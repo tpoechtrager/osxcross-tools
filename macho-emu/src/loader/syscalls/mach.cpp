@@ -39,15 +39,14 @@ const std::string& machSessionDir() {
   return g_session;
 }
 
-void machSessionCleanup() {
-  if (g_session.empty()) {
-    return;
-  }
-
+bool ownsMachSession() {
+  const std::string& dir = machSessionDir();
   std::string suffix = "-" + std::to_string(getpid());
+  return dir.size() >= suffix.size() && dir.compare(dir.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
 
-  if (g_session.size() < suffix.size() ||
-      g_session.compare(g_session.size() - suffix.size(), suffix.size(), suffix) != 0) {
+void machSessionCleanup() {
+  if (g_session.empty() || !ownsMachSession()) {
     return;
   }
 

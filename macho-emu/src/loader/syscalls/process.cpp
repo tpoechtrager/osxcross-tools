@@ -4,6 +4,7 @@
 #include "host.h"
 #include "support/path.h"
 #include "syscalls/mach-session.h"
+#include "support/process-times.h"
 #include "syscalls/signals.h"
 #include <algorithm>
 #include <sys/stat.h>
@@ -435,6 +436,10 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   native::RunnerAffinity::ForSpawn affinity;
 #endif
 
+  if (!exec) {
+    prepareChildTimes();
+  }
+
   if (exec) {
     if (int e = execError(path)) {
       throw std::system_error(e, std::generic_category());
@@ -443,6 +448,8 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     if (machine.cpu().realThreads()) { // no thread of the helper may outlive the program that this replaces
       machine.cpu().shutdown();
     }
+
+    reportTimes(); // of the helper that ran this program: execve ends it
 
     struct sigaction dfl, old[32];
     sigset_t oldMask;
@@ -872,31 +879,72 @@ bool Syscalls::childRunning() const {
   return false;
 }
 
-// Adds the user and system time of PID, from /proc/<pid>/stat (clock ticks), to RU.
-static void addProcessTimes(int pid, struct rusage& ru) {
-#ifdef __linux__
-  char path[64], buf[1024];
-  snprintf(path, sizeof path, "/proc/%d/stat", pid);
+static void addTime(struct timeval& t, uint64_t us) {
+  const struct timeval add = {(time_t)(us / 1000000), (suseconds_t)(us % 1000000)};
+  timeradd(&t, &add, &t);
+}
+
+// CPU time that the kernel does not count for the children of this process: with --native the program of a child runs
+// in its helper, which is not a child of the child's loader, or which the loader does not reap when it ends. The loader
+// of the child leaves those times in a file "t<pid>" in the directory of the run, and the parent reads it when it reaps
+// the child. A child that SIGKILL ends leaves none.
+static std::string timesFile(int pid) {
+  return machSessionDir() + "/t" + std::to_string(pid);
+}
+
+void Syscalls::prepareChildTimes() {
+  if (machine.options().native) {
+    mkdir(machSessionDir().c_str(), 0700);
+  }
+}
+
+void Syscalls::reportTimes() {
+  if (!machine.options().native || ownsMachSession()) {
+    return; // the first process of the run has no loader that waits for it
+  }
+
+  uint64_t user = childUserUs, system = childSystemUs;
+  machine.cpu().takeHelperTimes(user, system);
+
+  if (!user && !system) {
+    return;
+  }
+
   LoaderFdLimit raised;
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
-  ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+  // Appended: a program that replaces itself with execve has reported before.
+  int fd = open(timesFile(getpid()).c_str(), O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
 
   if (fd >= 0) {
+    dprintf(fd, "%llu %llu\n", (unsigned long long)user, (unsigned long long)system);
     close(fd);
   }
 
-  const char* p = n > 0 ? (buf[n] = 0, strrchr(buf, ')')) : nullptr;
-  unsigned long long utime = 0, stime = 0;
-  const long tick = sysconf(_SC_CLK_TCK);
+  childUserUs = childSystemUs = 0;
+}
 
-  // After the name: state, then fields 4 to 13, then utime and stime (fields 14 and 15).
-  if (p && tick > 0 && sscanf(p + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &utime, &stime) == 2) {
-    const struct timeval user = {(time_t)(utime / tick), (suseconds_t)(utime % tick * 1000000 / tick)};
-    const struct timeval sys = {(time_t)(stime / tick), (suseconds_t)(stime % tick * 1000000 / tick)};
-    timeradd(&ru.ru_utime, &user, &ru.ru_utime);
-    timeradd(&ru.ru_stime, &sys, &ru.ru_stime);
+// The times that the reaped child PID has left.
+void Syscalls::takeChildTimes(int pid, uint64_t& user, uint64_t& system) {
+  if (!machine.options().native) {
+    return;
   }
-#endif
+
+  const std::string path = timesFile(pid);
+  LoaderFdLimit raised;
+  FILE* f = fopen(path.c_str(), "re");
+
+  if (!f) {
+    return;
+  }
+
+  unsigned long long u, s;
+
+  while (fscanf(f, "%llu %llu", &u, &s) == 2) {
+    user += u;
+    system += s;
+  }
+
+  fclose(f);
+  unlink(path.c_str());
 }
 
 // waitpid() that leaves the child waitable (waitid with WNOWAIT), with the status word of the host.
@@ -977,6 +1025,8 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       }
 
       if (r == c) {
+        uint64_t user = 0, system = 0; // nobody waits for this child: drop them
+        takeChildTimes(c, user, system);
         children.erase(c);
       } else if (r == 0) { // WNOHANG: still running
         running = true;
@@ -1019,6 +1069,13 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
 
   if (got && !peek && (WIFEXITED(status) || WIFSIGNALED(status))) {
     children.erase(got);
+
+    uint64_t user = 0, system = 0;
+    takeChildTimes(got, user, system);
+    childUserUs += user;
+    childSystemUs += system;
+    addTime(ru.ru_utime, user);
+    addTime(ru.ru_stime, system);
   }
 
   if (r1 && got) {
@@ -1223,7 +1280,13 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
 
       // With --native the program runs in the helper: add its times to those of the loader, which works for it.
       if (who == RUSAGE_SELF && machine.cpu().hostPid() > 0) {
-        addProcessTimes(machine.cpu().hostPid(), ru);
+        uint64_t user = 0, system = 0;
+        addProcessTimes(machine.cpu().hostPid(), user, system);
+        addTime(ru.ru_utime, user);
+        addTime(ru.ru_stime, system);
+      } else if (who == RUSAGE_CHILDREN) {
+        addTime(ru.ru_utime, childUserUs);
+        addTime(ru.ru_stime, childSystemUs);
       }
 
       writeUsage(b, ru);

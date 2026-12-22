@@ -790,6 +790,7 @@ void Signals::defaultAction(int sig) {
   // The loader ends by the signal itself, so that a waiting parent sees it. No core file of the loader.
   fflush(nullptr);
   m.shutdown();
+  m.calls.reportTimes();
   int hs = toHost(sig);
 
   if (hs) {

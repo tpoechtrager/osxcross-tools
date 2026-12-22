@@ -175,6 +175,7 @@ void Machine::exitWith(const std::function<int()>& program) {
   }
 
   fflush(nullptr);
+  calls.reportTimes();
   machSessionCleanup();
 
   if (faultSig && args.guestChild) {

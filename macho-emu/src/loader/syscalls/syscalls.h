@@ -42,6 +42,8 @@ public:
   void yieldRetry();        // switch threads and return -NetRetry
   // Whether a child process that the guest started has not ended yet.
   bool childRunning() const;
+  // At the end of this process, for the parent that reaps it: the CPU time that the kernel does not give it.
+  void reportTimes();
   // A 64-bit program for iOS and the other devices: the address space ends where it ends on such a device
   // (vm-region.cpp), and mmap stays below that.
   bool deviceLayout = false;
@@ -70,6 +72,9 @@ private:
   std::set<int> files;        // host descriptors the program opened
   std::set<int> cloexec;      // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has it
   std::set<int> children;     // processes that the guest started and did not reap yet
+  uint64_t childUserUs = 0, childSystemUs = 0; // of reaped children, in addition to what the kernel counts
+  void prepareChildTimes();
+  void takeChildTimes(int pid, uint64_t& user, uint64_t& system);
   std::set<int> sockets;      // the ones of them that are sockets
   std::map<int, int> noSigpipe; // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
   std::map<int, int> shutSides; // sockets that shutdown() was called on: 1 read side, 2 write side

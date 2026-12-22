@@ -162,6 +162,7 @@ public:
   // vfork.cpp
   bool canVfork() const override;
   pid_t vforkProcess(const std::function<pid_t()>& hostFork) override;
+  void takeHelperTimes(uint64_t& user, uint64_t& system) override;
 
   bool isVforkChild() const override {
     return parent.count != nullptr;
@@ -375,6 +376,7 @@ private:
   std::map<uint64_t, uint64_t> fileback; // ranges that are still the file (start, end; whole pages)
 
   pid_t pid = -1;
+  uint64_t lostUserUs = 0, lostSystemUs = 0; // of helpers that ended without being reaped (takeHelperTimes)
   int lifeFd = -1; // of a helper that a fork made: the write end of its lifeline
   int pidFd = -1;  // and its pidfd
   bool stopped = false;

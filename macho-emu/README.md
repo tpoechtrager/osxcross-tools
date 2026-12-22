@@ -1340,6 +1340,8 @@ With `--native`:
 - `vfork` copies like `fork` with `--green-threads` when the program has more than one thread, in the child of another  
   `vfork`, and on a host without `pidfd_open` (Linux before 5.3).
 - In the child of `vfork`, `dlopen` and `dlclose` fail until `exec`.
+- The CPU time of a child (`wait4`, `getrusage(RUSAGE_CHILDREN)`) includes that of the process that ran its  
+  program. A child that `SIGKILL` ends reports only that of its loader.
 - `fork` fails with `ENOMEM` without memory for the copy, and with `EAGAIN` without processes or descriptors.  
   The parent goes on as before.
 - `execve` ends the program with exit status 119 when the host cannot start the file for a reason that the loader does  

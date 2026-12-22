@@ -399,6 +399,8 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()>& hostFork, Vfork* shar
 
 // The rest of the state in the child: only the thread of CH exists, in this process and in the helper.
 void NativeCpu::becomeChild(Chan& ch, int table) {
+  lostUserUs = lostSystemUs = 0;
+
   for (Vfork* v : vforks) { // of other threads of the parent
     close(v->sock);
   }

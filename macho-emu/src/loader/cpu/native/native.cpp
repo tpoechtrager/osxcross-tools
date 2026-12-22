@@ -24,6 +24,7 @@
 #include <memory>
 #include <thread>
 #include "support/fds.h"
+#include "support/process-times.h"
 #include "cpu/cpu.h"
 #include "macho/macho.h"
 
@@ -787,7 +788,22 @@ Fail NativeCpu::helperFailure() {
   throw helperFailure();
 }
 
+void NativeCpu::takeHelperTimes(uint64_t& user, uint64_t& system) {
+  user += lostUserUs;
+  system += lostSystemUs;
+  lostUserUs = lostSystemUs = 0;
+
+  if (pid > 0) {
+    addProcessTimes(pid, user, system);
+  }
+}
+
 void NativeCpu::killHelper(bool wait) {
+  // The times of a helper that is reaped here go to this process and from there to its parent.
+  if (pid > 0 && (lifeFd >= 0 || !wait)) {
+    addProcessTimes(pid, lostUserUs, lostSystemUs);
+  }
+
   if (pid > 0 && lifeFd >= 0) {
     killForkedHelper(wait);
     pid = -2;
