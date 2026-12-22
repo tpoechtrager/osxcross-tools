@@ -1322,6 +1322,8 @@ Real implementations of the functions that are easy to miss:
 - `gethostid` (0), `getdomainname` (empty), `adjtime` (`EPERM`), `sbrk` (a region of its own of 4 MB that does not  
   shrink) and `brk` (`ENOMEM`), as for an unprivileged program on macOS 26.  
 - On Intel macOS also `finite`, `drem`, `gamma` (`tgamma`, as on Darwin), `significand` and `nlist`.  
+- `inet_network`, `inet_netof`, `inet_lnaof`, `inet_makeaddr`, `inet_net_pton`, `inet_net_ntop` and the IPv6  
+  option and routing header calls `inet6_opt_*`, `inet6_rth_*` and `inet6_option_*` (FreeBSD's).  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 

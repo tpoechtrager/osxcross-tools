@@ -14,3 +14,5 @@ static inline void* bsd_reallocarray(void* p, size_t n, size_t size) {
 #define __UNCONST(p) ((void *)(uintptr_t)(const void *)(p))
 #define __predict_false(x) __builtin_expect((x) != 0, 0)
 #define __predict_true(x) __builtin_expect((x) != 0, 1)
+
+#define roundup2(x, y) (((x) + ((y) - 1)) & ~((y) - 1))

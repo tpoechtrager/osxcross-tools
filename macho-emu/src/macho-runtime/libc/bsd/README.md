@@ -16,6 +16,10 @@ include path and `shim/compat.h` included.
 | `setmode.c`, `getbsize.c` | FreeBSD 14.3.0 `lib/libc/gen` | BSD, 3 clauses | none |
 | `strtofflags.c` | FreeBSD 14.3.0 `lib/libc/gen` | BSD, 3 clauses | flags that Darwin lacks are left out, `restricted`, `compressed`, `datavault` and `dataless` added, `uhidden` removed, order of macOS 26 |
 | `getcap.c` | FreeBSD 14.3.0 `lib/libc/gen` | BSD, 3 clauses | none; `shim/db.h` has no Berkeley DB, so `<file>.db` is not read |
+| `inet_lnaof.c`, `inet_makeaddr.c`, `inet_netof.c`, `inet_network.c` | FreeBSD 14.3.0 `lib/libc/inet` | BSD, 3 clauses | none; `shim/port_before.h` drops the weak aliases |
+| `inet_net_ntop.c`, `inet_net_pton.c` | ISC, as in FreeBSD 14.3.0 `lib/libc/inet` | ISC | none |
+| `ip6opt.c` | KAME, as in FreeBSD 14.3.0 `lib/libc/net` | BSD, 3 clauses | none; compiled with the RFC 2292 values of the SDK |
+| `rthdr.c` | KAME, as in FreeBSD 14.3.0 `lib/libc/net` | BSD, 3 clauses | the `inet6_rthdr_*` of RFC 2292 removed; the addresses are found by the size of the header, not of `struct ip6_rthdr0` |
 
 `fparseln` and `hsearch` are the runtime's own: the BSD files of `fparseln` and of the older `hcreate` have a
 license with an advertising clause.
