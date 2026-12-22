@@ -942,8 +942,14 @@ that runtime.
 
 The ASan of the GCC fork (`libasan.8.dylib` with `libstdc++.6.dylib` and `libgcc_s.1.1.dylib` next to the program)
 runs the same programs: [tests/asan-gcc/](tests/asan-gcc/) builds them with the fork's GCC (`GCC_TARGET=<install dir>`),
-for x86_64 only, and compares exit status and the error lines (no frames: the Mac symbolizes with `atos`, the emulator
-has none) with macOS 26. Skipped without such a GCC. The aarch64 libasan of the fork does not start yet.
+for x86_64 and arm64, and compares exit status and the error lines (no frames: the Mac symbolizes with `atos`, the
+emulator has none) with macOS 26 (x86_64 programs). `selftest.sh` runs them for both; they are skipped without such a GCC.
+All pass for x86_64 (`--native` and Unicorn) and arm64 (Unicorn). The arm64 runtime needs 16 TB for its shadow memory,
+so it cannot run natively on an aarch64 host with 39-bit addresses.
+
+```sh
+EMU_ARCH=arm64 EMU_NATIVE=0 tests/asan-gcc/run.sh [id ...]
+```
 
 ### Native mode
 

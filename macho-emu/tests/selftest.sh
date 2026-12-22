@@ -879,9 +879,9 @@ vm_dyn_check() {
   [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
   [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
 }
-# AddressSanitizer of the GCC fork (tests/asan-gcc/run.sh, x86_64 only; skipped without a GCC with libasan).
+# AddressSanitizer of the GCC fork (tests/asan-gcc/run.sh; skipped without a GCC with libasan).
 asan_gcc_check() {
-  [ $EMU_ARCH = x86_64 ] || return
+  case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
   [ "${EMU_PREBUILT:-0}" != 1 ] || return
   local out rc
   out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$EMU_ARCH EMU_RUN="$EMU_RUN" ASAN_GCC_OUT="$OUT/asan-gcc" \

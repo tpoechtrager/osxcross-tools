@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
 # AddressSanitizer of the GCC fork (libasan.8.dylib): the programs of tests/asan, built with GCC -fsanitize=address, give
-# the same exit status and the same error lines as on macOS 26 (<id>.expected, reduced by normalize.py). Only
-# x86_64. GCC_TARGET is the installation directory of the GCC fork with libasan (default: the target of
-# tests/gcc-blocks-ci in the scratch area of the maintainer); without it the script says "skipped" and succeeds.
-#   --gen-expected [host]   run the programs on a Mac by ssh (default 192.0.2.12) and write the .expected files.
+# the same exit status and the same error lines as on macOS 26 (<id>.expected, reduced by normalize.py; they come from
+# the x86_64 programs). Run: EMU_ARCH=x86_64|arm64 tests/asan-gcc/run.sh [id ...]
+# GCC_TARGET is the installation directory of the GCC fork with libasan (default: the target of tests/gcc-blocks-ci in
+# the scratch area of the maintainer); without it the script says "skipped" and succeeds.
+#   --gen-expected [host]   run the programs on a Mac by ssh (default 192.0.2.12) and write the .expected files. Only
+#                           for x86_64.
 # Native mode (--native) is the default, EMU_NATIVE=0 selects Unicorn.
-export EMU_ARCH=x86_64 EMU_PLATFORM=macos
+export EMU_ARCH=${EMU_ARCH:-x86_64} EMU_PLATFORM=macos
 . "$(dirname "$0")/../../env.sh"
 A=$B/tests/asan-gcc; AS=$B/tests/asan
 GCC_TARGET=${GCC_TARGET:-$HOME/dev/oc-implementations/tests/gcc-blocks-ci/target}
-GCC=$(ls "$GCC_TARGET"/bin/x86_64-apple-darwin*-gcc 2>/dev/null | grep -E 'darwin[0-9.]+-gcc$' | tail -1)
+case $EMU_ARCH in
+  x86_64) CPU=x86_64;;
+  arm64) CPU=aarch64;;
+  *) echo "asan-gcc: EMU_ARCH must be x86_64 or arm64"; exit 2;;
+esac
+GCC=$(ls "$GCC_TARGET"/bin/$CPU-apple-darwin*-gcc 2>/dev/null | grep -E 'darwin[0-9.]+-gcc$' | tail -1)
 GXX=${GCC%gcc}g++
-LIBDIR=$(ls -d "$GCC_TARGET"/x86_64-apple-darwin*/lib 2>/dev/null | tail -1)
+LIBDIR=$(ls -d "$GCC_TARGET"/$CPU-apple-darwin*/lib 2>/dev/null | tail -1)
 EMU_RUN=${EMU_RUN:-emu-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
-OUT=${ASAN_GCC_OUT:-$TMPDIR/asan-gcc}
+OUT=${ASAN_GCC_OUT:-$TMPDIR/asan-gcc-$EMU_ARCH}
 GEN=; MACHOST=192.0.2.12
 if [ "$1" = --gen-expected ]; then GEN=1; shift; case $1 in *.*.*.*) MACHOST=$1; shift;; esac; fi
 ONLY=" $* "
@@ -34,6 +41,7 @@ for id in $(ids); do
 done
 render() { echo "exit $(cat "$OUT/$1.rc")"; echo "--- stdout"; cat "$OUT/$1.out"; echo "--- report"; python3 -I "$A/normalize.py" < "$OUT/$1.err"; }
 if [ -n "$GEN" ]; then
+  [ $EMU_ARCH = x86_64 ] || { echo "asan-gcc: --gen-expected needs EMU_ARCH=x86_64"; exit 2; }
   D=agents/asan-gcc-tests/run
   ssh "$MACHOST" "mkdir -p $D" || exit 1
   rsync -a --delete "$OUT/" "$MACHOST:$D/" --exclude '*.rc' --exclude '*.out' --exclude '*.err' --exclude '*.log' --exclude '*.actual' --exclude '*.diff' || exit 1
@@ -61,5 +69,5 @@ for id in $(ids); do
     echo "FAIL $id: report differs from $id.expected"; head -12 "$OUT/$id.diff"; fail=$((fail+1))
   fi
 done
-echo "asan-gcc x86_64: $n tests, $fail failed"
+echo "asan-gcc $EMU_ARCH: $n tests, $fail failed"
 [ $fail = 0 ]
