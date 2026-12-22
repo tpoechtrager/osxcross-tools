@@ -8,7 +8,8 @@
 #                           the .expected files. Only for x86_64: the binary of the PC runs on the Mac.
 # Native mode (--native) is the default, EMU_NATIVE=0 selects Unicorn. ASAN_RT is the runtime dylib (default: that of
 # the LLVM of clang), ASAN_EXTRA_OPTIONS is appended to ASAN_OPTIONS of every run in the emulator.
-# Without the runtime or an SDK the script says "skipped" and succeeds.
+# ASAN_PREBUILT=1 runs the programs that an earlier run built into ASAN_OUT (copied to a host without SDK and ld64, such
+# as a phone). Without the runtime or an SDK the script says "skipped" and succeeds.
 export EMU_ARCH=${EMU_ARCH:-x86_64} EMU_PLATFORM=macos
 . "$(dirname "$0")/../../env.sh"
 A=$B/tests/asan
@@ -26,12 +27,13 @@ done
 ONLY=" $* "
 RT_ASAN=${ASAN_RT:-$(ls "$CLANG_DIR"/../lib/clang/*/lib/darwin/libclang_rt.asan_osx_dynamic.dylib 2>/dev/null | tail -1)}
 SYMBOLIZER=$CLANG_DIR/llvm-symbolizer
-[ -f "$RT_ASAN" ] || { echo "asan: skipped, no libclang_rt.asan_osx_dynamic.dylib (ASAN_RT)"; exit 0; }
-[ -d "$SDK" ] || { echo "asan: $EMU_ARCH skipped, no SDK"; exit 0; }
-[ -x "$LD" ] || { echo "asan: skipped, no ld64"; exit 0; }
+PRE=${ASAN_PREBUILT:-0}
+[ -x "$SYMBOLIZER" ] || SYMBOLIZER=$(command -v llvm-symbolizer)
+[ $PRE = 1 ] || [ -f "$RT_ASAN" ] || { echo "asan: skipped, no libclang_rt.asan_osx_dynamic.dylib (ASAN_RT)"; exit 0; }
+[ $PRE = 1 ] || [ -d "$SDK" ] || { echo "asan: $EMU_ARCH skipped, no SDK"; exit 0; }
+[ $PRE = 1 ] || [ -x "$LD" ] || { echo "asan: skipped, no ld64"; exit 0; }
 NATIVE_OPT=; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
-mkdir -p "$OUT"; cp "$RT_ASAN" "$OUT/"
-RTNAME=$(basename "$RT_ASAN")
+mkdir -p "$OUT"; [ $PRE = 1 ] || cp "$RT_ASAN" "$OUT/"
 fail=0; n=0
 ids() { awk '!/^#/ && NF {print $1}' "$A/TESTS"; }
 field() { awk -v id="$1" '$1 == id {print}' "$A/TESTS"; }   # the line of a test
@@ -63,6 +65,7 @@ render() { # id: the exit status, stdout and the normalized report of a run in $
 }
 for id in $(ids); do
   [ "$ONLY" != "  " ] && [[ $ONLY != *" $id "* ]] && continue
+  [ $PRE = 1 ] && continue
   if ! build "$id"; then echo "FAIL $id: does not build (see $OUT/$id.cc.log)"; fail=$((fail+1)); n=$((n+1)); continue; fi
 done
 if [ -n "$GEN" ]; then
