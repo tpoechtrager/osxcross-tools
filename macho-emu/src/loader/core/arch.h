@@ -15,13 +15,18 @@ extern uint64_t g_stack_size; // default 8 MB (Darwin), --stack-mb changes it
 const uint64_t HEAP_BASE = 0x20000000;
 const uint64_t HEAP_LIMIT = 0x60000000;
 // Above the dylibs of a 64-bit program (from 0x300000000) and below the area of the native helper
-// (0x4000000000). Untouched pages cost no memory.
-const uint64_t HEAP64_BASE = 0x1000000000ull;
+// (0x4000000000). Untouched pages cost no memory. The lowest free address is used first, so the mappings lie below
+// 64 GB as on macOS, unless the program needs more than that: AddressSanitizer of an arm64 program puts its shadow
+// memory above RESERVED64_LIMIT and treats everything below as memory of the program.
+const uint64_t HEAP64_BASE = 0x400000000ull;
 const uint64_t HEAP64_LIMIT = 0x3f00000000ull;
+// The range that xnu keeps from every arm64 process of macOS (MACH_VM_MIN/MAX_GPU_CARVEOUT_ADDRESS of
+// <mach/arm/vm_param.h>). It holds the upper part of the mmap area and the native helper here.
+const uint64_t RESERVED64_BASE = 0x1000000000ull;
+const uint64_t RESERVED64_LIMIT = 0x7000000000ull;
 // The end of the address space of a 64-bit program for iOS and the other devices (MACH_VM_JUMBO_ADDRESS of xnu,
-// see Syscalls::darwinMax), and the mmap area of such a program: above the dylibs, up to that end.
+// see Syscalls::darwinMax), and of the mmap area of such a program.
 const uint64_t DEVICE_VM_MAX = 0xfc0000000ull;
-const uint64_t DEVICE_HEAP64_BASE = 0x400000000ull;
 const uint64_t VM_BASE = 0x60000000; // vm_allocate and vm_remap, up to the stack
 const uint64_t VM_LIMIT = 0x68000000;
 const uint64_t CLREX_STUB =

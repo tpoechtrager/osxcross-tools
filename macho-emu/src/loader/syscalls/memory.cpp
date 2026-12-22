@@ -115,7 +115,7 @@ void Syscalls::unmapRange(uint64_t a, uint64_t e) {
 void Syscalls::initMaps() {
   if (!mapsReady) {
     lowMap.init(HEAP_BASE, HEAP_LIMIT);
-    highMap.init(deviceLayout ? DEVICE_HEAP64_BASE : HEAP64_BASE, deviceLayout ? DEVICE_VM_MAX : HEAP64_LIMIT);
+    highMap.init(HEAP64_BASE, deviceLayout ? DEVICE_VM_MAX : HEAP64_LIMIT);
     mapsReady = true;
   }
 }
@@ -162,25 +162,44 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     m.unmap(s, n);
   };
 
-  bool far = false;
+  // The parts of a MAP_FIXED mapping inside the areas of mmap and outside them. The areas must know their part, or
+  // a later mmap gets an address inside the mapping.
+  auto parts = [&](auto inside, auto outside) {
+    uint64_t a = addr, e = addr + size;
+
+    for (AddrRanges* area : {&lowMap, &highMap}) {
+      uint64_t s = std::max(a, area->begin()), t = std::min(e, area->end());
+
+      if (s < t) {
+        if (a < s) {
+          outside(a, s);
+        }
+
+        inside(*area, s, t);
+        a = t;
+      }
+    }
+
+    if (a < e) {
+      outside(a, e);
+    }
+  };
 
   if (fixed) {
     // Inside the areas of mmap, where the loader keeps nothing of its own, or where nothing is mapped (except
     // other such mappings).
-    if (addr + size < addr) {
+    bool free = addr + size > addr;
+
+    if (free) {
+      parts([](AddrRanges&, uint64_t, uint64_t) {}, [&](uint64_t s, uint64_t t) { free = free && farFree(s, t); });
+    }
+
+    if (!free) {
       return -NoMemory;
     }
 
-    if (!r->contains(addr, addr + size) && !(r = &lowMap)->contains(addr, addr + size)) {
-      if (!farFree(addr, addr + size)) {
-        return -NoMemory;
-      }
-
-      releaseFar(addr, addr + size);
-      far = true;
-    } else {
-      r->take(addr, addr + size, page, unmap);
-    }
+    parts([&](AddrRanges& area, uint64_t s, uint64_t t) { area.take(s, t, page, unmap); },
+          [&](uint64_t s, uint64_t t) { releaseFar(s, t); });
   } else if (!r->alloc(size, page, &addr)) {
     return -NoMemory;
   }
@@ -216,15 +235,14 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     }
   }
 
-  if (ok && far) {
-    farMaps[addr] = addr + size;
+  if (ok && fixed) {
+    parts([](AddrRanges&, uint64_t, uint64_t) {}, [&](uint64_t s, uint64_t t) { farMaps[s] = t; });
   }
 
   if (!ok) {
-    if (far) {
-      // nothing was reserved
-    } else if (fixed) {
-      r->release(addr, addr + size, page, [](uint64_t, uint64_t) {});
+    if (fixed) {
+      parts([&](AddrRanges& area, uint64_t s, uint64_t t) { area.release(s, t, page, [](uint64_t, uint64_t) {}); },
+            [](uint64_t, uint64_t) {});
     } else {
       r->cancel(addr, size, page);
     }

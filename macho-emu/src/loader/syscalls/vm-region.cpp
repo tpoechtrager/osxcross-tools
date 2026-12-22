@@ -69,13 +69,34 @@ uint64_t Syscalls::addressLimit() {
 // The first region that ends above ADDR, in pages of the program: where the host has smaller pages (4 KB under a
 // 16 KB arm64 program), the regions that share a page of the program are one region. Where the host has less
 // address space than Darwin, the part above its limit is one region without access, so that a program that sizes
-// its mappings by Darwin's limit does not choose addresses there.
+// its mappings by Darwin's limit does not choose addresses there. The free parts of RESERVED64_BASE to
+// RESERVED64_LIMIT are regions without access for an arm64 program that is not for a device.
 bool Syscalls::vmRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) {
   Memory& m = machine.mem();
   uint64_t limit = addressLimit(), page = machine.arch().page, s, e;
   int p;
+  const ArchInfo& a = machine.arch();
+  bool found = m.region(addr, start, end, prot) && *start < limit;
 
-  if (m.region(addr, start, end, prot) && *start < limit) {
+  if (a.wide && a.a64 && !deviceLayout) {
+    uint64_t next = std::min(found ? *start - *start % page : limit, RESERVED64_LIMIT), from = RESERVED64_BASE;
+
+    if (addr < next && next > from) {
+      // ADDR is in a gap: the region starts where the mapping before it ends.
+      while (from <= addr && m.region(from, &s, &e, &p) && s <= addr) {
+        from = roundup(e, page);
+      }
+
+      if (from < next) {
+        *start = from;
+        *end = next;
+        *prot = 0;
+        return true;
+      }
+    }
+  }
+
+  if (found) {
     *start -= *start % page;
     *end = std::min(roundup(*end, page), limit);
 
@@ -86,8 +107,6 @@ bool Syscalls::vmRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot
 
     return true;
   }
-
-  const ArchInfo& a = machine.arch();
 
   if (a.wide && limit < darwinMax() && addr < darwinMax()) {
     *start = limit;

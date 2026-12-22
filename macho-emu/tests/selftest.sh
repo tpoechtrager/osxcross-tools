@@ -395,6 +395,9 @@ vm-region-far vm-region 0 -- --timeout 60 --env FAR=40"
 # A reservation of 4 TB, parts of which are mapped, protected and unmapped (the allocator of ASan).
 TABLE="$TABLE
 vm-reserve vm-reserve 0 -- --timeout 30"
+# Where mmap puts the mappings of a 64-bit program, and a MAP_FIXED mapping that crosses the end of its range.
+TABLE="$TABLE
+mem-layout mem-layout 0 -- --timeout 60"
 # Thread lists for LeakSanitizer (libc/mach.c): only the calling thread, which cannot be suspended.
 TABLE="$TABLE
 mach-threads mach-threads 0"

@@ -73,9 +73,10 @@ x16, r12 or rax. Both backends implement `Memory` so the loader and system calls
 guest addresses without knowing which backend owns the mapping.
 
 `mmap` and `munmap` (`syscalls/memory.cpp`) use a first-fit allocator over a range of addresses, which merges
-free neighbours (`syscalls/ranges.h`). 64-bit guests get 64 GB to 252 GB (`HEAP64_BASE`, above the dylibs and
+free neighbours (`syscalls/ranges.h`). 64-bit guests get 16 GB to 252 GB (`HEAP64_BASE`, above the dylibs and
 below the helper area of the native runner), 32-bit guests 0x20000000 to 0x60000000. Each block is followed
-by an unmapped guard page. `munmap` unmaps the pages, which the native runner frees on the host. Everything that
+by an unmapped guard page. A `MAP_FIXED` mapping that crosses the end of the range takes its part of it, and the rest
+goes to `farMaps`. `munmap` unmaps the pages, which the native runner frees on the host. Everything that
 must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: the table `owner` of
 `emu_tself` covers only the first 4 GB); in a 32-bit guest it is the same call as `mmap`.
 

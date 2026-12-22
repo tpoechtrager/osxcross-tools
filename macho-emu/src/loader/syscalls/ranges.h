@@ -14,6 +14,14 @@ public:
     free_[lo] = hi;
   }
 
+  uint64_t begin() const {
+    return lo_;
+  }
+
+  uint64_t end() const {
+    return hi_;
+  }
+
   bool contains(uint64_t a, uint64_t e) const {
     return lo_ <= a && a < e && e <= hi_;
   }
