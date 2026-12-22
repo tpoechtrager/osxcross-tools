@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>
 
 static int rounds = 2000;
 
@@ -112,6 +113,23 @@ static void *reader(void *arg)
     }
   return 0;
 }
+/* Two readers hold the lock at the same time: each waits inside it for the other one, 10 s at most. The readers above
+   can miss each other on a loaded host. */
+static int rboth;
+static void *reader2(void *arg)
+{
+  long ok = 0;
+  (void) arg;
+  pthread_rwlock_rdlock(&rw);
+  __atomic_add_fetch(&rboth, 1, __ATOMIC_SEQ_CST);
+  for (int i = 0; i < 10000 && !ok; i++)
+    {
+      ok = __atomic_load_n(&rboth, __ATOMIC_SEQ_CST) == 2;
+      if (!ok) usleep(1000);
+    }
+  pthread_rwlock_unlock(&rw);
+  return (void *) ok;
+}
 static void *writer(void *arg)
 {
   (void) arg;
@@ -178,7 +196,12 @@ int main(void)
   for (int i = 0; i < n; i++) pthread_join(t[i], 0);
   printf("rwlock a=%d b=%d maxreaders=%d rbad=%d wbad=%d\n", ra, rb, maxreaders, rbad, wbad);
   if (rbad || wbad || ra != rb || ra != 2 * (rounds / 4)) return 13;
-  if (maxreaders < 2) return 14;
+  void *r0, *r1;
+  pthread_create(&t[0], 0, reader2, 0);
+  pthread_create(&t[1], 0, reader2, 0);
+  pthread_join(t[0], &r0);
+  pthread_join(t[1], &r1);
+  if (!r0 || !r1) return 14;
 
   for (int i = 0; i < NW; i++) pthread_create(&t[i], 0, bwaiter, 0);
   for (;;)
