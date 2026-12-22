@@ -183,19 +183,12 @@ bool pushProjectLevels(const project::Project &project,
     pushBuildSettings(config->buildSettings, table, warnings);
   }
 
+  for (const auto &entry : request.overrides)
+    table.push(entry.first, entry.second);
+
   if (!request.xcconfig.empty() &&
       !pushXCConfig(request.xcconfig, project, table, warnings, error))
     return false;
-
-  for (const auto &entry : request.overrides) {
-    settings::Assignment assignment;
-
-    if (!settings::parseKey(entry.first, assignment))
-      continue;
-
-    assignment.value = entry.second;
-    table.push(assignment);
-  }
 
   return true;
 }

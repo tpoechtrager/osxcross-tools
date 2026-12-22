@@ -69,14 +69,18 @@ TEST("build settings on the command line") {
   std::string error;
   REQUIRE(program::parseOptions(
       {"FOO=bar", "OTHER_CFLAGS=-DCLI=1 $(inherited)", "EMPTY=",
-       "A[arch=x86_64]=x", "-list"},
+       "A[arch=x86_64]=x", "1X-Y=2", "=1", "FOO=$(inherited) 2", "-list"},
       options, error));
-  REQUIRE(options.settings.size() == 4u);
+  // The last value of a setting counts, "=1" is ignored, and there are no
+  // conditions (all measured).
+  REQUIRE(options.settings.size() == 5u);
   CHECK_EQ(options.settings[0].first, "FOO");
-  CHECK_EQ(options.settings[0].second, "bar");
+  CHECK_EQ(options.settings[0].second, "$(inherited) 2");
   CHECK_EQ(options.settings[1].second, "-DCLI=1 $(inherited)");
   CHECK_EQ(options.settings[2].second, "");
-  CHECK_EQ(options.settings[3].first, "A[arch=x86_64]");
+  CHECK_EQ(options.settings[3].first, "A");
+  CHECK_EQ(options.settings[3].second, "x86_64]=x");
+  CHECK_EQ(options.settings[4].first, "1X-Y");
   CHECK(options.list);
 }
 
@@ -93,11 +97,9 @@ TEST("unknown actions are kept for the program to report") {
   // Apple's xcodebuild reports them after the invocation line.
   program::Options options;
   std::string error;
-  REQUIRE(program::parseOptions({"build", "frobnicate", "1X=2"}, options,
-                                error));
-  REQUIRE(options.actions.size() == 3u);
+  REQUIRE(program::parseOptions({"build", "frobnicate"}, options, error));
+  REQUIRE(options.actions.size() == 2u);
   CHECK_EQ(options.actions[1], "frobnicate");
-  CHECK_EQ(options.actions[2], "1X=2");
   CHECK(program::isAction("build"));
   CHECK(!program::isAction("frobnicate"));
 }

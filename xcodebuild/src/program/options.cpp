@@ -14,11 +14,12 @@
 
 #include "program/options.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 #include <vector>
 
-#include "settings/assignment.h"
+#include "common/base/util/text.h"
 
 namespace program {
 namespace {
@@ -28,32 +29,37 @@ const char *const Actions[] = {
     "test-without-building", "install", "installsrc", "clean", "docbuild",
 };
 
-// NAME=value with a setting name (with conditions) before the '='.
+// NAME=value, split at the first '='. The name may have any characters and
+// ends before a '['. Apple's xcodebuild has no conditions here:
+// "X[sdk=macosx*]=1" sets X to "macosx*]=1".
 bool isSetting(const std::string &arg, std::string &name,
                std::string &value) {
-  if (arg.empty() || arg[0] == '-')
+  const size_t equals = arg.find('=');
+
+  if (equals == std::string::npos || arg[0] == '-')
     return false;
 
-  // The '=' after the brackets of the conditions.
-  size_t equals = arg.find_first_of("[=");
-
-  while (equals != std::string::npos && arg[equals] == '[') {
-    const size_t close = arg.find(']', equals);
-    equals = close == std::string::npos ? close
-                                        : arg.find_first_of("[=", close);
-  }
-
-  if (equals == std::string::npos)
-    return false;
-
-  settings::Assignment assignment;
-
-  if (!settings::parseKey(arg.substr(0, equals), assignment))
-    return false;
-
-  name = arg.substr(0, equals);
+  name = util::trimBlanks(arg.substr(0, std::min(equals, arg.find('['))));
   value = arg.substr(equals + 1);
   return true;
+}
+
+// The last value of a setting counts; $(inherited) in it does not stand for
+// the earlier ones.
+void addSetting(const std::string &name, const std::string &value,
+                Options &options) {
+  // Apple's xcodebuild ignores "=1".
+  if (name.empty())
+    return;
+
+  for (auto &setting : options.settings) {
+    if (setting.first == name) {
+      setting.second = value;
+      return;
+    }
+  }
+
+  options.settings.push_back(std::make_pair(name, value));
 }
 
 } // unnamed namespace
@@ -147,7 +153,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
              arg == "-hideShellScriptEnvironment")
       continue;
     else if (isSetting(arg, name, settingValue))
-      options.settings.push_back(std::make_pair(name, settingValue));
+      addSetting(name, settingValue, options);
     else if (!arg.empty() && arg[0] == '-') {
       error = "invalid option '" + arg + "'";
       return false;

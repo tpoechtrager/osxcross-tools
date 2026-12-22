@@ -162,8 +162,10 @@ TEST("xcconfig files, the project, the target and the command line") {
   build::Request request = makeRequest();
   request.configuration = "Debug";
   request.xcconfig = ut::tmpDir() + "/extra.xcconfig";
+  // Measured: the file of -xcconfig overrides also the command line.
   request.overrides.push_back(
       std::make_pair("GCC_PREPROCESSOR_DEFINITIONS", "CLI=1 $(inherited)"));
+  request.overrides.push_back(std::make_pair("PRODUCT_NAME", "from-cli"));
   build::TargetSettings result;
   std::string error;
   REQUIRE(build::makeSettings(project, *project.findTarget("util"), request,
@@ -184,11 +186,13 @@ TEST("conditions on the configuration and the SDK") {
                                  .c_str());
   const project::Project project = readTestProject("tool", "tool.xcodeproj");
   build::Request request = makeRequest();
-  request.overrides = {{"A[config=Debug]", "debug"},
-                       {"A[config=Release]", "release"},
-                       {"B[sdk=macosx*]", "mac"},
-                       {"B[sdk=iphoneos*]", "ios"},
-                       {"C[arch=x86_64]", "intel"}};
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/extra.xcconfig",
+                        "A[config=Debug] = debug\n"
+                        "A[config=Release] = release\n"
+                        "B[sdk=macosx*] = mac\n"
+                        "B[sdk=iphoneos*] = ios\n"
+                        "C[arch=x86_64] = intel\n"));
+  request.xcconfig = ut::tmpDir() + "/extra.xcconfig";
   build::TargetSettings result;
   std::string error;
   REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,

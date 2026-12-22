@@ -23,8 +23,8 @@
 //   2. defaults, product type and platform (build/defaults.h)
 //   3. the .xcconfig of the project's configuration, then its settings
 //   4. the .xcconfig of the target's configuration, then its settings
-//   5. the file of -xcconfig
-//   6. the command line (NAME=value, -sdk, -arch)
+//   5. the command line (NAME=value, -sdk, -arch)
+//   6. the file of -xcconfig, which overrides also the command line
 //   7. the settings that are added to those of the project
 //      (HEADER_SEARCH_PATHS), the SDK (SDKROOT as a path), and ARCHS for a
 //      build of the active architecture
