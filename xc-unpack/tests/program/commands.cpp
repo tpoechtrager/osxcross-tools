@@ -468,6 +468,16 @@ TEST("a container that cannot be read is refused") {
     }
   }
 
+  for (const char *command : {"info", "ls"}) {
+    Result large = runTool({command, in("udif-apfs-gpt-4096")});
+    CHECK_EQ(large.status, 4);
+    CHECK_CONTAINS(large.err, "4096 byte sectors is not supported");
+  }
+
+  Result forced = runTool({"--format", "apfs", "ls", in("cpio-odc")});
+  CHECK_EQ(forced.status, 1);
+  CHECK_CONTAINS(forced.err, "there is no APFS container");
+
   Result none = runTool({"ls", in("udif-no-volume")});
   CHECK_EQ(none.status, 4);
   CHECK_CONTAINS(none.err, "no HFS+ volume");

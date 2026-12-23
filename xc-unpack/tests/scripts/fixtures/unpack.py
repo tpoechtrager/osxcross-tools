@@ -963,6 +963,9 @@ def apfs_cases(directory):
     add(directory, "apfs-fusion",
         apfs_disk([plain], nx_incompat=apfs.NX_VERSION2 | apfs.NX_FUSION))
 
+    for name, image in apfs.refused_disks():
+        add(directory, "udif-apfs-" + name, image)
+
     # A byte of a file of a sealed volume is changed, and of the seal.
     changed = apfs_model(sealed=True)
     image = bytearray(apfs_disk([changed]))
