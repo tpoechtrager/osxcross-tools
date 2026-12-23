@@ -18,9 +18,7 @@
 #include <set>
 
 #include "common/base/util/bytes.h"
-#include "common/formats/compress/lzfse.h"
-#include "common/formats/compress/lzvn.h"
-#include "common/formats/compress/zlib.h"
+#include "common/formats/image/decmpfs.h"
 
 namespace image {
 
@@ -33,13 +31,8 @@ const uint32_t AttributesFileId = 8;
 // Seconds between 1904-01-01 and 1970-01-01.
 const int64_t HfsEpochOffset = 2082844800;
 const size_t MaxDepth = 256;
-// The largest symbolic link target and decmpfs attribute that are read.
+// The largest symbolic link target that is read.
 const size_t MaxLinkSize = 4096;
-const size_t MaxInlineSize = 1u << 20;
-// The largest content of a file with data in the attribute (zlib expands by
-// at most about 1000, and the attribute is at most 4 KiB).
-const uint64_t MaxInlineContent = 16u << 20;
-const uint32_t CompressedBlockSize = 65536;
 const uint32_t UfCompressed = 0x20;
 const uint32_t TypeFolder = 1;
 const uint32_t TypeFile = 2;
@@ -530,9 +523,6 @@ struct HfsVolume::Impl {
         attributes(false), privateDirectory(0), directoryInodes(0),
         linkedEntries(0), maxLinkedEntries(0) {}
 
-  bool readCompressedFork(const HfsEntry &entry, uint64_t offset,
-                          uint8_t *buffer, size_t size,
-                          std::string &error) const;
   bool readFork(const HfsEntry &entry, uint64_t offset, uint8_t *buffer,
                 size_t size, std::string &error) const;
   bool completeExtents(const Fork &fork, uint32_t fileId, uint8_t forkType,
@@ -910,7 +900,7 @@ bool HfsVolume::Impl::fillCompression(const uint8_t *record, HfsEntry &entry,
               if (dataLength >= 16 && util::readBE32(data) == 0x10) {
                 const size_t size = util::readBE32(data + 12);
 
-                if (size <= dataLength - 16 && size <= MaxInlineSize) {
+                if (size <= dataLength - 16 && size <= MaxDecmpfsAttribute) {
                   value.assign(data + 16, data + 16 + size);
                   found = true;
                 }
@@ -922,35 +912,15 @@ bool HfsVolume::Impl::fillCompression(const uint8_t *record, HfsEntry &entry,
       return false;
   }
 
-  if (!found || value.size() < 16 || memcmp(value.data(), "fpmc", 4) != 0) {
-    entry.storage = HfsEntry::UNSUPPORTED;
-    entry.compression = 0;
+  if (!parseDecmpfs(value, entry, error))
+    return false;
+
+  if (entry.storage != HfsEntry::COMPRESSED_RSRC)
     return true;
-  }
 
-  entry.compression = util::readLE32(value.data() + 4);
-  entry.size = util::readLE64(value.data() + 8);
-
-  if (entry.compression == 3 || entry.compression == 7 ||
-      entry.compression == 11) {
-    if (entry.size > MaxInlineContent) {
-      error = "implausible size of a file with its data in an attribute";
-      return false;
-    }
-
-    entry.storage = HfsEntry::COMPRESSED_ATTR;
-    entry.inlineData.assign(value.begin() + 16, value.end());
-  } else if (entry.compression == 4 || entry.compression == 8 ||
-             entry.compression == 12) {
-    entry.storage = HfsEntry::COMPRESSED_RSRC;
-    const Fork rsrc = parseFork(record + 168);
-    entry.rsrcSize = rsrc.logicalSize;
-    return completeExtents(rsrc, fileId, 0xff, entry.rsrcExtents, error);
-  } else {
-    entry.storage = HfsEntry::UNSUPPORTED;
-  }
-
-  return true;
+  const Fork rsrc = parseFork(record + 168);
+  entry.rsrcSize = rsrc.logicalSize;
+  return completeExtents(rsrc, fileId, 0xff, entry.rsrcExtents, error);
 }
 
 // Fills an entry from a catalog record of a file (or of the inode of a hard
@@ -1121,214 +1091,6 @@ bool HfsVolume::Impl::readFork(const HfsEntry &entry, uint64_t offset,
                      error);
 }
 
-namespace {
-
-enum Algorithm { ZLIB, LZVN, LZFSE };
-
-// The algorithm of a decmpfs type of the compressed kinds.
-Algorithm algorithmOf(uint32_t type) {
-  return type == 7 || type == 8 ? LZVN : type == 11 || type == 12 ? LZFSE
-                                                                   : ZLIB;
-}
-
-// A block of a compressed file. zlib data is stored (after the first byte) if
-// that byte has 0x0f in its low bits. LZVN data is stored after 0x06, which a
-// stream cannot start with (it would be the end of the stream). LZFSE data is
-// stored after 0xff, as macOS 26 writes it, or 0x06; a stream starts with
-// "bvx".
-bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
-                 uint8_t *out, size_t outSize, std::string &error) {
-  if (inSize == 0) {
-    error = "empty compressed block";
-    return false;
-  }
-
-  if (algorithm == ZLIB && (in[0] & 0x0f) == 0x0f) {
-    if (inSize - 1 != outSize) {
-      error = "stored block of the wrong size";
-      return false;
-    }
-
-    memcpy(out, in + 1, outSize);
-    return true;
-  }
-
-  if (algorithm != ZLIB &&
-      (in[0] == 0x06 || (algorithm == LZFSE && in[0] == 0xff))) {
-    if (inSize - 1 != outSize) {
-      error = "stored block of the wrong size";
-      return false;
-    }
-
-    memcpy(out, in + 1, outSize);
-    return true;
-  }
-
-  size_t produced = 0;
-
-  if (algorithm == LZVN) {
-    if (!compress::decodeLzvn(in, inSize, out, outSize, produced, error))
-      return false;
-
-    if (produced != outSize) {
-      error = "compressed block of the wrong size";
-      return false;
-    }
-
-    return true;
-  }
-
-  if (algorithm == LZFSE) {
-    // One byte of room tells a stream that is too long from one that fits.
-    std::vector<uint8_t> room(outSize + 1);
-
-    if (!compress::decodeLzfse(in, inSize, room.data(), room.size(), produced,
-                               error))
-      return false;
-
-    if (produced != outSize) {
-      error = "compressed block of the wrong size";
-      return false;
-    }
-
-    memcpy(out, room.data(), outSize);
-    return true;
-  }
-
-  const compress::ZlibResult result =
-      compress::decodeZlib(in, inSize, out, outSize, produced, error);
-
-  if (result == compress::ZLIB_TOO_LARGE || (result == compress::ZLIB_OK &&
-                                             produced != outSize)) {
-    error = "compressed block of the wrong size";
-    return false;
-  }
-
-  return result == compress::ZLIB_OK;
-}
-
-} // unnamed namespace
-
-// The data of a file whose blocks are in the resource fork (decmpfs types 4,
-// 8 and 12). The blocks decode to 64 KiB each but the last. For type 4 the
-// fork is a resource fork: a header whose first word is the offset of the
-// block table, which has the number of blocks (little endian) and the offset
-// (from the table) and size of each block. For types 8 and 12 it is only a
-// table of the offsets of the blocks (little endian, from the start of the
-// fork) with one more offset than there are blocks, so that the size of a
-// block is the difference of two offsets.
-bool HfsVolume::Impl::readCompressedFork(const HfsEntry &entry,
-                                         uint64_t offset, uint8_t *buffer,
-                                         size_t size,
-                                         std::string &error) const {
-  const Algorithm algorithm = algorithmOf(entry.compression);
-  const uint64_t expected =
-      entry.size / CompressedBlockSize +
-      (entry.size % CompressedBlockSize != 0);
-  const uint64_t first = offset / CompressedBlockSize;
-  const uint64_t last = (offset + size - 1) / CompressedBlockSize;
-  // Where the offset and the size of block 'b' are.
-  std::vector<uint64_t> starts, lengths;
-
-  if (algorithm == ZLIB) {
-    uint8_t head[16];
-
-    if (!reader.read(entry.rsrcExtents, entry.rsrcSize, 0, head, 16, error))
-      return false;
-
-    const uint64_t tableAt = static_cast<uint64_t>(util::readBE32(head)) + 4;
-    uint8_t countBytes[4];
-
-    if (!reader.read(entry.rsrcExtents, entry.rsrcSize, tableAt, countBytes,
-                     4, error))
-      return false;
-
-    if (util::readLE32(countBytes) != expected) {
-      error = "the block table of a compressed file does not match its size";
-      return false;
-    }
-
-    std::vector<uint8_t> table(static_cast<size_t>(last - first + 1) * 8);
-
-    if (!reader.read(entry.rsrcExtents, entry.rsrcSize,
-                     tableAt + 4 + first * 8, table.data(), table.size(),
-                     error))
-      return false;
-
-    for (uint64_t b = first; b <= last; b++) {
-      const uint8_t *row = table.data() + (b - first) * 8;
-      starts.push_back(tableAt + util::readLE32(row));
-      lengths.push_back(util::readLE32(row + 4));
-    }
-  } else {
-    uint8_t firstOffset[4];
-
-    if (!reader.read(entry.rsrcExtents, entry.rsrcSize, 0, firstOffset, 4,
-                     error))
-      return false;
-
-    // The first offset is the size of the table.
-    const uint64_t tableSize = (expected + 1) * 4;
-
-    if (tableSize > UINT32_MAX || tableSize > entry.rsrcSize ||
-        util::readLE32(firstOffset) != tableSize) {
-      error = "the block table of a compressed file does not match its size";
-      return false;
-    }
-
-    std::vector<uint8_t> table(static_cast<size_t>(last - first + 2) * 4);
-
-    if (!reader.read(entry.rsrcExtents, entry.rsrcSize, first * 4,
-                     table.data(), table.size(), error))
-      return false;
-
-    for (uint64_t b = first; b <= last; b++) {
-      const uint64_t from = util::readLE32(table.data() + (b - first) * 4);
-      const uint64_t to = util::readLE32(table.data() + (b - first + 1) * 4);
-
-      if (from < tableSize || to <= from || to > entry.rsrcSize) {
-        error = "invalid compressed block";
-        return false;
-      }
-
-      starts.push_back(from);
-      lengths.push_back(to - from);
-    }
-  }
-
-  std::vector<uint8_t> packed, plain;
-
-  for (uint64_t b = first; b <= last; b++) {
-    const uint64_t at = starts[static_cast<size_t>(b - first)];
-    const uint64_t packedSize = lengths[static_cast<size_t>(b - first)];
-    const uint64_t blockStart = b * CompressedBlockSize;
-    const size_t plainSize = static_cast<size_t>(std::min<uint64_t>(
-        CompressedBlockSize, entry.size - blockStart));
-
-    if (packedSize > CompressedBlockSize * 2u) {
-      error = "invalid compressed block";
-      return false;
-    }
-
-    packed.resize(static_cast<size_t>(packedSize));
-    plain.resize(plainSize);
-
-    if (!reader.read(entry.rsrcExtents, entry.rsrcSize, at, packed.data(),
-                     packed.size(), error) ||
-        !decodeBlock(algorithm, packed.data(), packed.size(), plain.data(),
-                     plain.size(), error))
-      return false;
-
-    const uint64_t from = std::max<uint64_t>(offset, blockStart);
-    const uint64_t to =
-        std::min<uint64_t>(offset + size, blockStart + plainSize);
-    memcpy(buffer + (from - offset), plain.data() + (from - blockStart),
-           static_cast<size_t>(to - from));
-  }
-
-  return true;
-}
-
 bool HfsVolume::readFile(const HfsEntry &entry, uint64_t offset,
                          uint8_t *buffer, size_t size,
                          std::string &error) const {
@@ -1340,34 +1102,16 @@ bool HfsVolume::readFile(const HfsEntry &entry, uint64_t offset,
   if (size == 0)
     return true;
 
-  switch (entry.storage) {
-  case HfsEntry::PLAIN:
+  if (entry.storage == HfsEntry::PLAIN)
     return impl->readFork(entry, offset, buffer, size, error);
 
-  case HfsEntry::COMPRESSED_ATTR: {
-    std::vector<uint8_t> whole(static_cast<size_t>(entry.size));
-
-    if (!decodeBlock(algorithmOf(entry.compression), entry.inlineData.data(),
-                     entry.inlineData.size(), whole.data(), whole.size(),
-                     error))
-      return false;
-
-    memcpy(buffer, whole.data() + offset, size);
-    return true;
-  }
-
-  case HfsEntry::COMPRESSED_RSRC:
-    return impl->readCompressedFork(entry, offset, buffer, size, error);
-
-  default:
-    break;
-  }
-
-  error = entry.compression == 0
-              ? "a compressed file without its decmpfs attribute"
-              : "unsupported HFS compression type " +
-                    std::to_string(entry.compression);
-  return false;
+  return readDecmpfs(
+      entry,
+      [&](uint64_t at, uint8_t *part, size_t partSize, std::string &reason) {
+        return impl->reader.read(entry.rsrcExtents, entry.rsrcSize, at, part,
+                                 partSize, reason);
+      },
+      offset, buffer, size, error);
 }
 
 bool HfsVolume::readResourceFork(const HfsEntry &entry, uint64_t offset,

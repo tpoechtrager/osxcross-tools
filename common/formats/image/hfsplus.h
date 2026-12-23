@@ -30,12 +30,8 @@
 //     MaxLinkedEntries entries below such links make walk() fail. This
 //     layout is that of Apple's HFS sources; no volume with such a link was
 //     read.
-//   - HFS compression (decmpfs): zlib (types 3 and 4), LZVN (types 7 and 8)
-//     and LZFSE (types 11 and 12), with the data in the attribute (odd
-//     types) or in the resource fork (even types); the entry gives the
-//     uncompressed size and the reading returns uncompressed data. LZFSE
-//     needs the LZFSE library (see compress/lzfse.h); without it a read of
-//     such a file fails. Other types make a read fail.
+//   - HFS compression (decmpfs), see decmpfs.h: the entry gives the
+//     uncompressed size and the reading returns uncompressed data.
 //
 // Names are UTF-8 from the UTF-16 of the volume, as stored (decomposed). A
 // '/' in a name on the volume is the ':' of the POSIX name, as the BSD layer
