@@ -59,7 +59,7 @@ xc-unpack [options] <command> <file> [arguments]
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
 | `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
 | `--max-size <bytes>` | `x`: stop when more than that many bytes of file data would be written (default 68719476736, 64 GiB). |
-| `-j <n>`, `--jobs <n>` | `x`, `ls`, `cat`: the threads that decode AEA segments and pbzx chunks (default: the processors, at most 8). `x` of a disk image: the threads that read and decode the next files while one thread writes; `-j 1` starts none. The output is the same with any number; writing stays on one thread. |
+| `-j <n>`, `--jobs <n>` | `x`, `ls`, `cat`: the threads that decode AEA segments and pbzx chunks (default: the processors, at most 8). `x` of a disk image: the threads that decode, create and write the files, each in another directory; `-j 1` starts none. The other formats write with one thread. The result is the same with any number. |
 | `-v`, `--verbose` | After `ls` and `cat`, print what was checked and what was not to the standard error. `x`: one line for each entry when it is complete (see [`x`](#x)). |
 
 The options can stand anywhere. `--` ends them.
@@ -296,8 +296,9 @@ A leading `./` of a name or path is ignored.
   Apple Archive, AEA and HFS+ are read once and stop at the entry. A target that does not exist is  
   created after the first pass.
 - If `x` fails, files that were completed and names that were replaced stay as they are, and names  
-  that were not reached are unchanged. Nothing is rolled back. The file that was being written  
-  and its temporary file are removed. A rename that fails with an I/O error (on a network file  
+  that were not reached are unchanged. The file that was being written and its temporary file are  
+  removed, and with several threads also what this run already created for later entries. Nothing  
+  else is rolled back. A rename that fails with an I/O error (on a network file  
   system, for example) can leave either the old or the new entry.
 
 What is refused or not taken over:
@@ -350,7 +351,13 @@ directories that `x` created keep the mode 0700 and the time of the creation, an
 links are missing. cpio finds the errors of the gzip stream in a first pass before it writes. The  
 streams of Apple Archive and AEA are read once, so that a damaged segment stops them in the  
 middle. The checksum of the stored bytes of a XAR member is checked before its file is created.  
-Nothing is deleted, and nothing that the archive does not name is changed.
+Nothing that was in the target before is deleted, and nothing that the archive does not name is  
+changed.
+
+With several threads, a disk image leaves the same after a failure: files and directories that  
+were created for entries after the failed one are removed again. A run that is killed, or a disk  
+that is full, can leave more or less than a run with `-j 1`. With few descriptors (`ulimit -n`  
+below 124) or a umask that removes permissions of the owner, `x` writes with one thread.
 
 `x` assumes that nothing else changes the target directory while it runs. Another process that  
 moves or replaces directories in it can make it write elsewhere. A directory that is reachable  

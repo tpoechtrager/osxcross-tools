@@ -24,7 +24,6 @@
 #include <memory>
 #include <string>
 
-#include "common/base/util/ordered-pool.h"
 #include "common/formats/extract/extractor.h"
 #include "common/formats/image/volume.h"
 #include "handler/handler.h"
@@ -67,23 +66,21 @@ public:
 // "x": writes the entries. The first selected path of a file with hard links
 // is written, the later ones become hard links to it.
 //
-// The thread that walks the volume also writes, in the order of the entries.
-// With more than one thread, workers read and decode the content of the next
-// entries into buffers while it does. The memory for the buffers is limited
-// by the number of threads.
+// With more than one thread, threads read, decode and create the files while
+// the volume is walked. The result and the errors are those of one thread.
 class Extracter : public image::VolumeVisitor {
 public:
-  // 'threads' is the number of workers; 1 reads in the writing thread and
-  // starts none. The volume and the extractor must outlive the object.
+  // 'threads' is the number of threads that write; 1 writes in the thread
+  // that walks the volume and starts none. The extractor is ready for
+  // entries. The volume and the extractor must outlive the object, and the
+  // volume must outlive the extractor.
   Extracter(const image::Volume &volume, unpack::Extractor &extractor,
             unsigned threads);
-  // Ends the workers; what was not written yet is dropped.
-  ~Extracter();
 
   Action entry(const image::VolumeEntry &e) override;
 
-  // Writes the entries that are still queued. Call it after the walk, also
-  // after one that failed: the error of an earlier entry comes first.
+  // Waits until the entries are written. Call it after the walk, also after
+  // one that failed: the error of an earlier entry comes first.
   void finish();
 
   const image::Volume &volume;
@@ -95,19 +92,13 @@ public:
   std::string error;
 
 private:
-  struct Item;
-  class Job;
+  // The content of a file of the volume.
+  class Content;
 
+  // For an error in 'error' that did not come from the extractor.
   Action stop();
-  // Adds the item to the batch and queues the batch when it is full. Without
-  // workers each item is a batch that is read and written at once. False
-  // after a failure.
-  bool add(Item &&item);
-  // Queues the batch; writes older ones first while the limits are reached.
-  bool submit();
-  bool writeNext();
-  bool write(Job &job);
-  bool write(Item &item);
+  // For the result of the extractor.
+  Action result(bool written);
 
   // The first path of a linked inode that was written, and what its later
   // links must agree with.
@@ -118,14 +109,7 @@ private:
     int64_t mtime;
   };
 
-  size_t maxJobs;
-  size_t maxBytes;
-  size_t pendingJobs;
-  size_t pendingBytes;
-  std::unique_ptr<Job> batch; // not queued yet
   std::map<uint64_t, Source> sources; // by inode number
-  // Last, so that the workers are joined first. Null without workers.
-  std::unique_ptr<util::OrderedPool> pool;
 };
 
 // "rsrc": the raw resource fork of the file.

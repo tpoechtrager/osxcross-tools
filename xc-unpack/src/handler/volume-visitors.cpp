@@ -36,75 +36,36 @@ bool needsLzfse(const image::VolumeEntry &entry) {
          !compress::lzfseAvailable();
 }
 
-// What the workers may hold for each thread: the jobs that wait to be written
-// and the bytes of their content.
-const size_t JobsPerThread = 16;
-const size_t BytesPerThread = 8u << 20;
-// A job collects small entries, so that the threads hand over less often.
-const size_t ItemsPerJob = 32;
-const size_t BytesPerJob = 512u << 10;
-
 } // unnamed namespace
 
-// One piece of an entry: the start of it, at most PieceSize bytes of the
-// content of a file, or both.
-struct Extracter::Item {
-  Item() : begin(false), end(false), offset(0), size(0), ok(true) {}
-
-  // Reads what the entry needs.
-  void read(const image::Volume &volume) {
-    if (begin && header.type == unpack::Entry::SYMLINK) {
-      ok = volume.readLink(*entry, header.link, reason);
-    } else if (size != 0) {
-      data.resize(size);
-      ok = volume.readFile(*entry, offset, data.data(), size, reason);
-    }
-  }
-
-  std::shared_ptr<const image::VolumeEntry> entry;
-  unpack::Entry header;
-  // If not empty, the entry is a hard link of the file with this path.
-  std::string linkSource;
-  bool begin; // the first piece of the entry
-  bool end;   // the last one
-  uint64_t offset;
-  size_t size;
-  std::vector<uint8_t> data;
-  bool ok;
-  std::string reason;
-};
-
-class Extracter::Job : public util::OrderedJob {
+class Extracter::Content : public unpack::FileContent {
 public:
-  explicit Job(const image::Volume &volume) : volume(volume), bytes(0) {}
+  Content(const image::Volume &volume, const image::VolumeEntry &entry)
+      : entry(entry), volume(volume) {}
 
-  // Runs on a worker, or on the writing thread if there are none.
-  void run() override {
-    for (Item &item : items)
-      item.read(volume);
+  bool read(uint64_t offset, uint8_t *buffer, size_t size,
+            std::string &error) override {
+    return volume.readFile(entry, offset, buffer, size, error);
   }
 
+  size_t getMemory() const override {
+    return sizeof(*this) + entry.path.size() + entry.inlineData.size() +
+           (entry.extents.size() + entry.rsrcExtents.size()) *
+               sizeof(image::VolumeExtent);
+  }
+
+  const image::VolumeEntry entry;
+
+private:
   const image::Volume &volume;
-  std::vector<Item> items;
-  size_t bytes; // of the content that the items read
 };
 
 Extracter::Extracter(const image::Volume &volume,
                      unpack::Extractor &extractor, unsigned threads)
-    : volume(volume), extractor(extractor), failed(false), unsupported(false),
-      maxJobs(static_cast<size_t>(threads) * JobsPerThread),
-      maxBytes(static_cast<size_t>(threads) * BytesPerThread),
-      pendingJobs(0), pendingBytes(0) {
-  if (threads > 1) {
-    pool.reset(new util::OrderedPool(threads, maxJobs));
-
-    // No thread could be started: read in this thread.
-    if (pool->getThreadCount() == 0)
-      pool.reset();
-  }
+    : volume(volume), extractor(extractor), failed(false),
+      unsupported(false) {
+  extractor.startThreads(threads);
 }
-
-Extracter::~Extracter() {}
 
 image::VolumeVisitor::Action Lister::entry(const image::VolumeEntry &e) {
   static const char *const Types[] = {"file", "dir", "symlink", "other"};
@@ -245,27 +206,26 @@ image::VolumeVisitor::Action Extracter::entry(const image::VolumeEntry &e) {
   }
 
   bool selected = false;
-  std::string reason;
 
-  if (!extractor.scan(x, selected, reason)) {
-    // What the earlier entries fail with comes first.
-    finish();
-
-    if (!failed)
-      error = reason;
-
+  if (!extractor.scan(x, selected, error))
     return stop();
-  }
 
   if (!selected)
     return CONTINUE;
 
-  std::shared_ptr<const image::VolumeEntry> copy;
+  if (x.type == unpack::Entry::DIRECTORY)
+    return result(extractor.makeDirectory(x, error));
 
-  if (x.type != unpack::Entry::DIRECTORY)
-    copy = std::make_shared<image::VolumeEntry>(e);
+  if (x.type == unpack::Entry::SYMLINK) {
+    if (!volume.readLink(e, x.link, error)) {
+      unsupported = needsLzfse(e);
+      return stop();
+    }
 
-  if (x.type == unpack::Entry::FILE && e.linkInode != 0 &&
+    return result(extractor.makeSymlink(x, error));
+  }
+
+  if (e.linkInode != 0 &&
       (x.mode & 0400 & ~platform::getUmask()) != 0) {
     const std::map<uint64_t, Source>::const_iterator it =
         sources.find(e.linkInode);
@@ -273,14 +233,8 @@ image::VolumeVisitor::Action Extracter::entry(const image::VolumeEntry &e) {
     if (it == sources.end()) {
       // The map takes memory of the same kind as the hard link records of
       // the other formats.
-      if (!extractor.planLink(e.path, reason)) {
-        finish();
-
-        if (!failed)
-          error = reason;
-
+      if (!extractor.planLink(e.path, error))
         return stop();
-      }
 
       Source &source = sources[e.linkInode];
       source.path = e.path;
@@ -289,140 +243,43 @@ image::VolumeVisitor::Action Extracter::entry(const image::VolumeEntry &e) {
       source.mtime = x.mtime;
     } else if (it->second.size == e.size && it->second.mode == x.mode &&
                it->second.mtime == x.mtime) {
-      // The link has nothing to read.
-      Item item;
-      item.header = x;
-      item.linkSource = it->second.path;
-      return add(std::move(item)) ? CONTINUE : stop();
+      return result(extractor.makeHardLink(it->second.path, x, error));
     }
   }
 
-  const uint64_t content = x.type == unpack::Entry::FILE ? e.size : 0;
-  uint64_t offset = 0;
-
-  do {
-    Item item;
-    item.entry = copy;
-    item.header = x;
-    item.begin = offset == 0;
-    item.offset = offset;
-    item.size = static_cast<size_t>(
-        std::min<uint64_t>(PieceSize, content - offset));
-    offset += item.size;
-    item.end = offset == content;
-
-    if (!add(std::move(item)))
-      return stop();
-  } while (offset < content);
-
-  return CONTINUE;
+  return result(
+      extractor.writeFile(x, std::make_shared<Content>(volume, e), error));
 }
 
 void Extracter::finish() {
-  if (!failed && batch && !submit())
-    failed = true;
-
-  while (!failed && pendingJobs != 0) {
-    if (!writeNext())
-      failed = true;
-  }
+  if (!failed)
+    result(extractor.settle(error));
 }
 
 image::VolumeVisitor::Action Extracter::stop() {
   failed = true;
+
+  // What the earlier entries fail with comes first.
+  if (!extractor.settle(error)) {
+    unsupported = false;
+    result(false);
+  }
+
   return STOP;
 }
 
-bool Extracter::add(Item &&item) {
-  if (!pool) {
-    item.read(volume);
-    return write(item);
-  }
+image::VolumeVisitor::Action Extracter::result(bool written) {
+  if (written)
+    return CONTINUE;
 
-  if (!batch)
-    batch.reset(new Job(volume));
+  const Content *const content =
+      static_cast<const Content *>(extractor.getUnreadable());
 
-  batch->bytes += item.size;
-  batch->items.push_back(std::move(item));
-  return (batch->items.size() < ItemsPerJob && batch->bytes < BytesPerJob) ||
-         submit();
-}
+  if (content != nullptr)
+    unsupported = needsLzfse(content->entry);
 
-bool Extracter::submit() {
-  while (pendingJobs >= maxJobs ||
-         (pendingJobs != 0 && pendingBytes + batch->bytes > maxBytes)) {
-    if (!writeNext())
-      return false;
-  }
-
-  const size_t bytes = batch->bytes;
-
-  if (!pool->submit(std::move(batch))) {
-    error = "internal error: cannot queue an entry";
-    return false;
-  }
-
-  pendingJobs++;
-  pendingBytes += bytes;
-  return true;
-}
-
-bool Extracter::writeNext() {
-  const std::unique_ptr<util::OrderedJob> next = pool->take();
-
-  if (!next) {
-    error = "internal error: a queued entry is missing";
-    return false;
-  }
-
-  Job &job = static_cast<Job &>(*next);
-  pendingJobs--;
-  pendingBytes -= job.bytes;
-  return write(job);
-}
-
-bool Extracter::write(Job &job) {
-  for (Item &item : job.items) {
-    if (!write(item))
-      return false;
-  }
-
-  return true;
-}
-
-bool Extracter::write(Item &item) {
-  if (!item.linkSource.empty())
-    return extractor.makeHardLink(item.linkSource, item.header, error);
-
-  if (item.header.type == unpack::Entry::DIRECTORY)
-    return extractor.makeDirectory(item.header, error);
-
-  if (item.header.type == unpack::Entry::SYMLINK) {
-    if (!item.ok) {
-      unsupported = needsLzfse(*item.entry);
-      error = item.reason;
-      return false;
-    }
-
-    return extractor.makeSymlink(item.header, error);
-  }
-
-  if (item.begin && !extractor.beginFile(item.header, true,
-                                         std::vector<unpack::Entry>(), error))
-    return false;
-
-  if (!item.ok) {
-    unsupported = needsLzfse(*item.entry);
-    error = "cannot read '" + util::escape(item.header.path) +
-            "': " + item.reason;
-    return false;
-  }
-
-  if (item.size != 0 &&
-      !extractor.write(item.data.data(), item.size, error))
-    return false;
-
-  return !item.end || extractor.endFile(error);
+  failed = true;
+  return STOP;
 }
 
 image::VolumeVisitor::Action Finder::entry(const image::VolumeEntry &e) {
