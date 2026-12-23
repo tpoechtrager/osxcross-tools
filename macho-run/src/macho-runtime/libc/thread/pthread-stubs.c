@@ -99,6 +99,8 @@ extern void emu_tyield(void);
 /* The thread ends. The loader (or the kernel, for a host thread) sets *tid to 0 and wakes its waiters when
    the thread no longer uses its stack. */
 extern void emu_texit(volatile int* tid) __attribute__((noreturn));
+/* Set by mach/mach-ipc.c when a thread first waits there: a static program without Mach ports does not need that file. */
+void (*volatile emu_mach_thread_exit)(void);
 
 /* --- locks --- */
 typedef int wait_fn(volatile void* addr, unsigned val, unsigned long us);
@@ -772,6 +774,8 @@ void pthread_exit(void* r) {
   int id = emu_tself();
   struct thr* th = T[id];
 
+  if (emu_mach_thread_exit)
+    emu_mach_thread_exit();
   /* The cleanup handlers run first, then the destructors of the keys. */
   while (th->cleanup) {
     struct cleanup* c = th->cleanup;

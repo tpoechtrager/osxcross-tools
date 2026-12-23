@@ -45,6 +45,7 @@ extern int mach_timebase_info(unsigned* info); /* numerator and denominator */
 extern int emu_clock_ns(int id, unsigned long long* ns);
 extern long emu_mach_session(char* buf, unsigned long size); /* the directory of the run, see syscalls/mach.cpp */
 extern name_t mach_task_self_;
+extern void (*volatile emu_mach_thread_exit)(void); /* called by pthread_exit */
 extern int vm_allocate(name_t task, unsigned long* addr, unsigned long size, int flags);
 extern int vm_deallocate(name_t task, unsigned long addr, unsigned long size);
 
@@ -225,6 +226,7 @@ struct entry {
 struct waiter {
   struct waiter* next;
   volatile int* word;
+  void* thread;
   int kicked;
 };
 
@@ -773,16 +775,48 @@ static unsigned long wait_us(int timed, unsigned long long deadline) {
   return t >= deadline ? 0 : emu_wait_us(deadline - t);
 }
 
+/* A signal handler can leave a wait with longjmp or pthread_exit. Its thread then no longer waits, and above all does not
+   read the socket. */
+static void drop_left_waits(void* thread) {
+  struct waiter** pp = &waiters;
+
+  while (*pp) {
+    struct waiter* w = *pp;
+
+    if (w->thread != thread) {
+      pp = &w->next;
+      continue;
+    }
+    *pp = w->next; /* not freed: with a handler that waits itself, the wait goes on afterwards */
+    if (poller == w)
+      poller = 0;
+  }
+}
+
+static void thread_exit(void) {
+  if (!__atomic_load_n(&waiters, __ATOMIC_RELAXED))
+    return;
+  ipc_lock();
+  drop_left_waits(pthread_self());
+  if (net_active() && !poller && waiters)
+    wake_word(waiters->word);
+  ipc_unlock();
+}
+
 /* Waits until *WORD differs from VAL, at most US microseconds. Called with the lock held; returns with it held. */
 static void wait_word(volatile int* word, int val, unsigned long us) {
-  struct waiter **pp, *w = free_waiters;
+  struct waiter **pp, *w;
 
+  drop_left_waits(pthread_self());
+  w = free_waiters;
   /* Not on the stack: a signal handler may leave the wait with longjmp. */
   if (w)
     free_waiters = w->next;
   else if (!(w = malloc(sizeof *w)))
     return;
+  emu_mach_thread_exit = thread_exit;
   w->word = word;
+  w->thread = pthread_self();
   w->kicked = 0;
   w->next = waiters;
   waiters = w;
@@ -1703,15 +1737,17 @@ static void destroy_set(struct entry* e) {
 static void drop_receive(struct entry* e) {
   struct port* p = e->port;
 
+  /* destroy_port may release the lock while a notification waits for room at another process. E is not used after
+     that. A send right becomes a dead name in the next lookup. */
   e->type &= ~T_RECEIVE;
-  destroy_port(p);
-  if (e->type & T_SEND) {
-    check_dead(e);
+  if (e->type) {
+    p->refs++;
   } else {
     p->name = 0;
     remove_entry(e);
-    port_unref(p);
   }
+  destroy_port(p);
+  port_unref(p);
 }
 
 static void drop_send_once(struct entry* e) {
@@ -2740,8 +2776,15 @@ static struct port* find_export(unsigned gid) {
   return find_ident(getpid(), gid);
 }
 
-/* Drops dead ports that only the identity table still holds. */
-static void unexport_dead(void) {
+/* Whether only the identity table still holds P and P is dead, or a port of another process that can get a new proxy. A
+   port whose receive right has left this process stays: it forwards. */
+static int unused_ident(const struct port* p) {
+  if (p->refs != 1)
+    return 0;
+  return p->dead || (p->remote_pid && p->remote_pid == p->ident_pid && !p->dnrequests && !p->nsrequest.port);
+}
+
+static void unexport_unused(void) {
   unsigned i;
 
   for (i = 0; i < 64; i++) {
@@ -2750,7 +2793,7 @@ static void unexport_dead(void) {
     while (*pp) {
       struct export* x = *pp;
 
-      if (x->port->dead && x->port->refs == 1) {
+      if (unused_ident(x->port)) {
         *pp = x->next;
         port_unref(x->port);
         free(x);
@@ -3075,17 +3118,18 @@ static int check_peers(void) {
         continue;
       sock_path(&a, p->remote_pid);
       if (sendto(net_fd, &ping, sizeof ping, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a) < 0 &&
-          (errno == ENOENT || errno == ECONNREFUSED))
+          (errno == ENOENT || errno == ECONNREFUSED)) {
+        p->refs++; /* keeps X in the list: the lock may be free for a moment, see drop_receive */
         destroy_port(p);
+        p->refs--;
+      }
     }
   }
   return found;
 }
 
 /* Reads what arrived on the socket into the queues. Called with the lock held. */
-static int net_drain(void) {
-  int watching;
-
+static void net_read(void) {
   for (;;) {
     ssize_t n = recv(net_fd, net_buf, WIRE_MAX + 512, MSG_DONTWAIT);
     unsigned magic;
@@ -3126,8 +3170,15 @@ static int net_drain(void) {
     poller->kicked = 0;
     wake_poller();
   }
+}
+
+/* net_read, and what is due from time to time. The result is that of check_peers. */
+static int net_drain(void) {
+  int watching;
+
+  net_read();
   watching = check_peers();
-  unexport_dead();
+  unexport_unused();
   return watching;
 }
 
@@ -3181,6 +3232,7 @@ static void remote_wait(struct waiter* w, int val, unsigned long us) {
 static int remote_send(struct kmsg* m, int timed, unsigned long long deadline) {
   struct port* dest = m->dest.port;
   struct sockaddr_un a;
+  struct pollfd pf = {-1, POLLIN, 0};
   unsigned char* b;
   unsigned len, i;
   int r = 0;
@@ -3200,6 +3252,7 @@ static int remote_send(struct kmsg* m, int timed, unsigned long long deadline) {
     goto fail;
   }
 
+  pf.fd = net_fd;
   sock_path(&a, dest->remote_pid);
   if (len > WIRE_MAX) {
     char path[200];
@@ -3240,9 +3293,11 @@ static int remote_send(struct kmsg* m, int timed, unsigned long long deadline) {
         r = MACH_SEND_TIMED_OUT;
         break;
       }
+      /* The other process may be blocked too, in a send to this one. */
       ipc_unlock();
-      usleep(1000);
+      poll(&pf, 1, 1);
       ipc_lock();
+      net_read();
       continue;
     }
     /* the process has ended: its socket is gone */

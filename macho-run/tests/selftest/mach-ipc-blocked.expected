@@ -1,0 +1,5 @@
+first message: 0 value 1, in time
+after siglongjmp: 0 value 2, in time
+after pthread_exit: 0 value 3, in time
+port with waiting messages: child 0, dead name 0
+both send first: 0 0
