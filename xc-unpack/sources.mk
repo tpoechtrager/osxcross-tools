@@ -12,6 +12,7 @@ LIB_SRCS = \
   handler/handler.cpp \
   handler/macbinary.cpp \
   handler/pbzx.cpp \
+  handler/pending-links.cpp \
   handler/registry.cpp \
   handler/stream.cpp \
   handler/udif.cpp \

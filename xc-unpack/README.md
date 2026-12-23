@@ -303,6 +303,16 @@ data, each link keeps its own. A link without data in a group in which several l
 error, because it is not known which data it should get. A XAR hard link must refer to one entry  
 that holds the data, not to a symbolic link, a directory, an id that does not exist or another link.
 
+In an Apple Archive (also in pbzx or AEA), the file records with the same hard link cluster (the  
+field `HLC`) are links of one file. `x` gives a record without data (no `DAT` field) the data of  
+the record of its cluster that has it, before or after it, also if that one is not selected. If the  
+data is needed after it was passed, `x` reads the part of the archive that holds it a second time  
+and decodes only the chunks or segments of that part. A record with a `DAT` field, also an empty  
+one, keeps its own data. It is an error if no record of the cluster has data, or if several have  
+data and a selected record has none. `ls` and `cat` show the records as they are stored, so a link  
+without data has the size 0 there. This was tested with archives written by the tests, not yet with  
+archives of `aa archive`.
+
 Directories that only hold an entry get the mode 0700. A directory that has an entry of its own  
 gets its mode and time after everything else is written, deepest first, so that a mode without  
 access does not stop the entries below it. Symbolic links are created last, with the target as  

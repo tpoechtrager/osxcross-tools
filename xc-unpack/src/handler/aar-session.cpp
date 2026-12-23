@@ -14,9 +14,24 @@
 #include "handler/aar-session.h"
 
 #include "common/base/util/bytes.h"
+#include "common/base/util/text.h"
+#include "common/formats/extract/cpio-extraction.h"
 #include "listing/listing.h"
 
 namespace handler {
+
+namespace {
+
+std::string quote(const std::string &path) {
+  return "'" + util::escape(path) + "'";
+}
+
+std::string severalData(const std::string &path) {
+  return quote(path) + " is a hard link without data, but several entries of "
+         "its cluster have data and it is not known which";
+}
+
+} // unnamed namespace
 
 AarSession::AarSession(Context &context, Mode mode,
                        ExtractSession *extraction)
@@ -37,7 +52,9 @@ bool AarSession::feed(const uint8_t *data, size_t size) {
   return ok;
 }
 
-Status AarSession::finish() {
+Status AarSession::finish(const archive::Source &source,
+                          const std::vector<archive::PbzxChunk> &chunks,
+                          const archive::ChunkDecoder *decoder) {
   if (failed)
     return FAILED;
 
@@ -52,6 +69,10 @@ Status AarSession::finish() {
   if (mode == EXTRACT) {
     context.output.notChecked("the contents of the entries (an Apple "
                               "Archive has no checksums)");
+
+    if (!finishLinks(source, chunks, decoder))
+      return FAILED;
+
     return extraction->finish();
   }
 
@@ -134,6 +155,9 @@ archive::AarHandler::Action AarSession::extractEntry(
   bool selected = false;
   bool ok = extractor.scan(current, selected, extractError);
 
+  if (ok && entry.isRegular() && entry.hasHardLinkCluster)
+    return extractLink(entry, selected);
+
   if (ok && selected) {
     if (entry.isDirectory())
       ok = extractor.makeDirectory(current, extractError);
@@ -152,6 +176,103 @@ archive::AarHandler::Action AarSession::extractEntry(
   }
 
   return inFile && entry.size > 0 ? READ_DATA : SKIP_DATA;
+}
+
+// As for cpio: the links without data get the data of the one record that
+// has it, which can come before or after them. A record with data of its own
+// keeps it.
+archive::AarHandler::Action AarSession::extractLink(
+    const archive::AarEntry &entry, bool selected) {
+  unpack::Extractor &extractor = extraction->extractor();
+  const bool known = clusters.count(entry.hardLinkCluster) != 0;
+
+  if (!known && (clusters.size() >= unpack::MaxCpioLinkGroups ||
+                 !extractor.planLink(entry.path, extractError))) {
+    if (extractError.empty())
+      extractError = "the archive has too many hard link clusters";
+
+    failed = true;
+    return STOP;
+  }
+
+  Cluster &cluster = clusters[entry.hardLinkCluster];
+  LinkGroup &group = cluster.group;
+  bool ok = true;
+
+  if (entry.hasData) {
+    if (++cluster.data > 1 && cluster.linked) {
+      extractError = severalData(entry.path);
+      ok = false;
+    } else if (cluster.data == 1) {
+      group.path = entry.path;
+      group.written = selected;
+      group.dataOffset = entry.dataOffset;
+      group.size = entry.size;
+    }
+
+    // The links that came before get their copies now.
+    std::vector<unpack::Entry> links;
+
+    if (ok && cluster.data == 1)
+      links.swap(group.pending);
+
+    if (ok && (selected || !links.empty())) {
+      ok = extractor.beginFile(current, selected, links, extractError);
+      inFile = ok;
+    }
+  } else if (selected) {
+    cluster.linked = true;
+
+    if (cluster.data > 1) {
+      extractError = severalData(entry.path);
+      ok = false;
+    } else if (cluster.data == 1 && group.size == 0) {
+      // Nothing to copy or to read again.
+      ok = extractor.beginFile(current, true, std::vector<unpack::Entry>(),
+                               extractError);
+      inFile = ok;
+    } else if (cluster.data == 1 && group.written) {
+      current.size = group.size;
+      ok = extractor.copyFile(group.path, current, extractError);
+    } else {
+      ok = extractor.planLink(entry.path, extractError);
+
+      if (ok)
+        group.pending.push_back(current);
+    }
+  }
+
+  if (!ok) {
+    failed = true;
+    return STOP;
+  }
+
+  return inFile && entry.size > 0 ? READ_DATA : SKIP_DATA;
+}
+
+bool AarSession::finishLinks(const archive::Source &source,
+                             const std::vector<archive::PbzxChunk> &chunks,
+                             const archive::ChunkDecoder *decoder) {
+  std::vector<const LinkGroup *> groups;
+
+  for (const auto &item : clusters) {
+    const Cluster &cluster = item.second;
+
+    if (cluster.group.pending.empty())
+      continue;
+
+    if (cluster.data == 0) {
+      context.error = quote(cluster.group.pending.front().path) +
+                      " is a hard link without data, and no entry of its "
+                      "cluster has data";
+      return false;
+    }
+
+    groups.push_back(&cluster.group);
+  }
+
+  return writePending(context, source, chunks, decoder, groups,
+                      extraction->extractor());
 }
 
 archive::AarHandler::Action AarSession::entry(const archive::AarEntry &entry) {

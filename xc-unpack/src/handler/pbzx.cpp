@@ -107,7 +107,7 @@ Status PbzxHandler::runArchive(Context &context, AarSession::Mode mode,
 
   context.output.notChecked("the chunks (only the integrity check of the "
                             "compression, if any)");
-  return session.finish();
+  return session.finish(*context.source, chunks, nullptr);
 }
 
 const char *kindName(char kind) {

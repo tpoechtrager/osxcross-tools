@@ -17,12 +17,15 @@
 // "ls", "cat <path>" and "x" on an Apple Archive stream that comes in pieces
 // (from a file or from the segments of an AEA file).
 
+#include <map>
 #include <memory>
+#include <vector>
 
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/aar.h"
 #include "handler/extract-session.h"
 #include "handler/handler.h"
+#include "handler/pending-links.h"
 
 namespace handler {
 
@@ -42,8 +45,12 @@ public:
   // was refused.
   bool done() const { return finished || reader.stopped(); }
 
-  // After the last piece: the status of the command.
-  Status finish();
+  // After the last piece: the status of the command. 'x' reads the data of
+  // the hard links that are still pending again, from the 'chunks' of
+  // 'source' that hold the stream (see writePending()).
+  Status finish(const archive::Source &source,
+                const std::vector<archive::PbzxChunk> &chunks,
+                const archive::ChunkDecoder *decoder);
 
   Action entry(const archive::AarEntry &entry) override;
   bool data(const archive::AarEntry &entry, const uint8_t *data,
@@ -51,9 +58,23 @@ public:
   bool entryEnd(const archive::AarEntry &entry) override;
 
 private:
+  // The records of one hard link cluster.
+  struct Cluster {
+    Cluster() : data(0), linked(false) {}
+
+    LinkGroup group; // 'group' describes the first record with data
+    size_t data;     // records with data
+    bool linked;     // a selected link without data takes its data from here
+  };
+
   bool writeLine(const archive::AarEntry &entry, const std::string &hash);
   bool writeText(const std::string &text);
   Action extractEntry(const archive::AarEntry &entry);
+  // A selected or unselected regular file that has a hard link cluster.
+  Action extractLink(const archive::AarEntry &entry, bool selected);
+  bool finishLinks(const archive::Source &source,
+                   const std::vector<archive::PbzxChunk> &chunks,
+                   const archive::ChunkDecoder *decoder);
 
   Context &context;
   Mode mode;
@@ -69,6 +90,7 @@ private:
   unpack::Entry current;
   bool inFile;
   std::string extractError;
+  std::map<uint64_t, Cluster> clusters;
 };
 
 } // namespace handler

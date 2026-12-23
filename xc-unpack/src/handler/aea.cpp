@@ -178,7 +178,7 @@ Status AeaHandler::run(Context &context, Mode mode,
   if (!context.request.verifySignature)
     context.output.notChecked("the MACs and the signature");
 
-  return session ? session->finish() : OK;
+  return session ? session->finish(*context.source, chunks, &decoder) : OK;
 }
 
 // The SHA-256 of the segments is checked as in cat, unless --no-verify.

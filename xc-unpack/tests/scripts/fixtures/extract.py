@@ -430,6 +430,110 @@ def model_cases(case):
              lines=[["T", "zip", "dir", "700", "0", "-", "?"]])
 
 
+def aar_link(name, data, cluster, perm=0o644, mtime=1700000000, times=True):
+    """A file record of an Apple Archive with the hard link cluster
+    'cluster' (None: none). 'data' None: no DAT field."""
+    fields = [aar.u("TYP1", ord("F")), aar.p("PATP", name),
+              aar.u("MOD2", 0o100000 | perm)]
+    if times:
+        fields.append(("MTMT", struct.pack("<qI", mtime, 0)))
+    if cluster is not None:
+        fields.append(aar.u("HLC4", cluster))
+    if data is None:
+        return aar.record(fields)
+    fields.append(aar.blob(len(data)))
+    return aar.record(fields) + data
+
+
+def pbzz(stream, size):
+    chunks = [(len(stream[i:i + size]), zlib.compress(stream[i:i + size]),
+               False) for i in range(0, len(stream), size)]
+    return unpack.pbzx.stream(chunks, max(size, 64), b"pbzz")
+
+
+def aar_link_cases(case):
+    data = common.text_bytes("link", 5000)
+    other = common.text_bytes("other", 700)
+    a = E("a", "file", 0o644, data)
+    b = E("b", "file", 0o755, data, mtime=1700000100)
+    c = E("c", "file", 0o600, data, mtime=1700000200)
+    filler = aar_link("fill", other, None)
+    first_data = (filler + aar_link("a", data, 5) +
+                  aar_link("b", None, 5, 0o755, 1700000100) +
+                  aar_link("c", None, 5, 0o600, 1700000200))
+    middle = (aar_link("a", None, 5) +
+              aar_link("b", data, 5, 0o755, 1700000100) + filler +
+              aar_link("c", None, 5, 0o600, 1700000200))
+    fill = E("fill", "file", 0o644, other)
+    # The containers differ in how the data is read a second time: from the
+    # file itself, from pbzz chunks and from AEA segments.
+    for suffix, wrap in (("", lambda s: s),
+                         ("-pbzz", lambda s: pbzz(s, 700)),
+                         ("-aea", lambda s: unpack.aea.build(s, 4096, 4))):
+        for name, stream in (("first", first_data), ("middle", middle)):
+            prefix = "x-aar-links-" + name + suffix
+            archive = wrap(stream)
+            case.add(prefix, archive, lines=expected([fill, a, b, c]))
+            for part in (["c"], ["a"], ["b"], ["a", "c"]):
+                case.add(prefix + "-" + "".join(part), archive, args=part,
+                         lines=expected([a, b, c], part))
+    # Data of more than one piece of 1 MiB, so that the second read of the
+    # file itself crosses a border.
+    big = common.random_bytes("aarbig", 2500000)
+    case.add("x-aar-links-big",
+             aar_link("x", b"x" * 1000, None) + aar_link("a", big, 5) +
+             aar_link("c", None, 5), args=["c"],
+             lines=expected([E("c", "file", 0o644, big)]))
+    # Two clusters, and only one of the records with the data selected.
+    two = (first_data + aar_link("x", other, 6) +
+           aar_link("y", None, 6, 0o700))
+    y = E("y", "file", 0o700, other)
+    case.add("x-aar-links-two", two, args=["b", "x", "y"],
+             lines=expected([b, E("x", "file", 0o644, other), y]))
+    case.add("x-aar-links-two-pending", two, args=["c", "y"],
+             lines=expected([c, y]))
+    # A record with data of its own keeps it.
+    case.add("x-aar-links-own-data",
+             aar_link("a", data, 5) + aar_link("b", other, 5),
+             lines=expected([a, E("b", "file", 0o644, other)]))
+    # An empty DAT is data, and a record without one outside a cluster is
+    # an empty file.
+    case.add("x-aar-links-empty",
+             aar_link("e", None, 8) + aar_link("a", b"", 8) +
+             aar_link("b", None, 8) + aar_link("n", None, None),
+             lines=expected([E(n, "file", 0o644, b"") for n in "eabn"]))
+    case.add("x-aar-links-empty-dat",
+             aar_link("a", data, 5) + aar_link("b", b"", 5),
+             lines=expected([a, E("b", "file", 0o644, b"")]))
+    case.add("x-aar-links-empty-not-selected",
+             aar_link("a", b"", 8) + aar_link("b", None, 8), args=["b"],
+             lines=expected([E("b", "file", 0o644, b"")]))
+    # No record of the cluster has data.
+    case.add("x-aar-links-no-data",
+             aar_link("a", None, 5) + aar_link("b", None, 5) + filler,
+             status=1, error="'a' is a hard link without data, and no entry",
+             lines=expected([fill]))
+    case.add("x-aar-links-no-data-selected",
+             aar_link("a", data, 4) + aar_link("b", None, 5), args=["b"],
+             status=1, error="'b' is a hard link without data, and no entry",
+             lines=[])
+    # Several records have data: which one a record without would get is
+    # not known.
+    case.add("x-aar-links-several",
+             aar_link("a", data, 5) + aar_link("b", other, 5) +
+             aar_link("c", None, 5), status=1,
+             error="'c' is a hard link without data, but several",
+             lines=expected([a, E("b", "file", 0o644, other)]))
+    case.add("x-aar-links-several-after",
+             aar_link("c", None, 5) + aar_link("a", data, 5) +
+             aar_link("b", other, 5), status=1,
+             error="'b' is a hard link without data, but several",
+             lines=expected([a, E("c", "file", 0o644, data)]))
+    case.add("x-aar-links-max-size", first_data, args=["b", "c"],
+             options=["--max-size", "9999"], status=1, error="--max-size",
+             lines=[])
+
+
 def hostile_cases(case):
     f = lambda name, data=b"x": item(name, 0o100644, data, 1)  # noqa: E731
     d = lambda name, mode=0o755: item(name, 0o040000 | mode)  # noqa: E731
@@ -717,6 +821,7 @@ def write(directory):
     os.makedirs(directory, exist_ok=True)
     case = Case(directory)
     model_cases(case)
+    aar_link_cases(case)
     hostile_cases(case)
     with open(os.path.join(directory, "x-cases.list"), "w") as f:
         f.write("\n".join(case.names) + "\n")

@@ -29,6 +29,7 @@
 #include "common/formats/extract/cpio-extraction.h"
 #include "handler/chunks.h"
 #include "handler/extract-session.h"
+#include "handler/pending-links.h"
 #include "handler/stream.h"
 #include "listing/listing.h"
 
@@ -85,19 +86,6 @@ std::string lower(std::string text) {
 
   return text;
 }
-
-// A file with several links, by its first one.
-struct LinkGroup {
-  LinkGroup() : written(false), dataOffset(0), size(0) {}
-
-  std::string path;
-  bool written;        // the file was written, so that it can be copied
-  uint64_t dataOffset; // of the data in the cpio stream
-  uint64_t size;
-  // The selected links that need the data of a first link that was not
-  // written.
-  std::vector<unpack::Entry> pending;
-};
 
 // "x": writes the entries as they come. The first link of a file has the
 // data. A later link whose data is the placeholder is copied from the file
@@ -238,7 +226,7 @@ public:
     return true;
   }
 
-  // The files with pending links, in the order of their data.
+  // The files with pending links.
   std::vector<const LinkGroup *> pendingGroups() const {
     std::vector<const LinkGroup *> result;
 
@@ -247,10 +235,6 @@ public:
         result.push_back(&item.second);
     }
 
-    std::sort(result.begin(), result.end(),
-              [](const LinkGroup *a, const LinkGroup *b) {
-                return a->dataOffset < b->dataOffset;
-              });
     return result;
   }
 
@@ -379,88 +363,6 @@ bool chunkHead(const archive::Source &pbzx, const archive::PbzxChunk &chunk,
 
   count = std::min(size, out.size());
   memcpy(head, out.data(), count);
-  return true;
-}
-
-// Writes the pending links of the groups, which are sorted by the position
-// of their data. Decodes only the chunks that hold this data, each once.
-bool writePending(Context &context, const archive::Source &pbzx,
-                  const std::vector<archive::PbzxChunk> &chunks,
-                  const std::vector<const LinkGroup *> &groups,
-                  unpack::Extractor &extractor) {
-  std::vector<archive::PbzxChunk> needed;
-  size_t next = 0;
-
-  // The data of the first links does not overlap, so one walk over the
-  // chunks is enough.
-  for (const LinkGroup *group : groups) {
-    const uint64_t end = group->dataOffset + group->size;
-
-    while (next < chunks.size() &&
-           chunks[next].start + chunks[next].size <= group->dataOffset)
-      ++next;
-
-    for (size_t i = next; i < chunks.size() && chunks[i].start < end; ++i) {
-      if (needed.empty() || needed.back().start < chunks[i].start)
-        needed.push_back(chunks[i]);
-    }
-  }
-
-  size_t chunk = 0, group = 0;
-  uint64_t done = 0; // of the data of the current group
-  bool open = false;
-
-  if (!decodeInOrder(
-          pbzx, needed, nullptr, context.request.jobs,
-          [&](const std::vector<uint8_t> &data, std::string &error) {
-            const uint64_t start = needed[chunk++].start;
-            const uint64_t end = start + data.size();
-
-            while (group < groups.size()) {
-              const LinkGroup &current = *groups[group];
-              const uint64_t offset = current.dataOffset + done;
-
-              if (offset >= end)
-                break;
-
-              if (!open) {
-                if (!extractor.beginFile(current.pending.front(), false,
-                                         current.pending, error))
-                  return false;
-
-                open = true;
-              }
-
-              const size_t part = static_cast<size_t>(std::min<uint64_t>(
-                  current.size - done, end - offset));
-
-              if (!extractor.write(data.data() + (offset - start), part,
-                                   error))
-                return false;
-
-              done += part;
-
-              if (done < current.size)
-                break;
-
-              if (!extractor.endFile(error))
-                return false;
-
-              open = false;
-              done = 0;
-              ++group;
-            }
-
-            return true;
-          },
-          context.error))
-    return false;
-
-  if (group != groups.size()) {
-    context.error = "the pbzx stream ends inside the data of a hard link";
-    return false;
-  }
-
   return true;
 }
 
@@ -699,7 +601,7 @@ Status extractPbzx(Context &context, const archive::Source *pbzx,
     return FAILED;
   }
 
-  if (!writePending(context, *pbzx, chunks, writer.pendingGroups(),
+  if (!writePending(context, *pbzx, chunks, nullptr, writer.pendingGroups(),
                     session.extractor()))
     return FAILED;
 

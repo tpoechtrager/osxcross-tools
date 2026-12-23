@@ -38,7 +38,22 @@ Status run(Context &context, AarSession::Mode mode,
     position += part;
   }
 
-  return session.finish();
+  // The stream is the file: chunks that are stored as they are, for the
+  // second read of the data of hard links.
+  std::vector<archive::PbzxChunk> chunks;
+
+  for (uint64_t position = 0;
+       mode == AarSession::EXTRACT && position < source.size();) {
+    archive::PbzxChunk chunk;
+    chunk.offset = chunk.start = position;
+    chunk.size = chunk.storedSize =
+        std::min<uint64_t>(PieceSize, source.size() - position);
+    chunk.raw = true;
+    chunks.push_back(chunk);
+    position += chunk.size;
+  }
+
+  return session.finish(source, chunks, nullptr);
 }
 
 class AarFormatHandler : public Handler {
