@@ -51,13 +51,11 @@ struct emu_source {
   uint64_t deadline;      // 0: not armed
   int resumed, cancelled;
   dispatch_block_t handler, cancel_handler;
-#ifdef EMU_CF_DARLING
   int extra_refs;
   void* context;
   dispatch_function_t handler_f, cancel_handler_f;
   int running;        // handler calls in progress, under port_lock
   int cancel_pending; // cancelled while running: finished by the last handler call
-#endif
 };
 
 static struct emu_port ports[NPORTS];
@@ -259,7 +257,6 @@ static uint64_t ns_to_abs(uint64_t ns) {
 
 // Runs the handlers of the dispatch timer sources whose deadline has passed. Called with port_lock held; drops it
 // while a handler runs.
-#ifdef EMU_CF_DARLING
 void emu_cf_dispatch_release(dispatch_object_t object);
 
 // What follows the cancellation of a source. As in libdispatch, only after its handler has returned: the cancel
@@ -274,7 +271,6 @@ static void source_finish(struct emu_source* s) {
   if (s->cancel_handler_f)
     s->cancel_handler_f(s->context); // may release the source
 }
-#endif
 
 static void run_sources(uint64_t now, uint64_t* next) {
   for (;;) {
@@ -291,7 +287,6 @@ static void run_sources(uint64_t now, uint64_t* next) {
       return;
     s->deadline = 0; // the run loop's sources fire once (interval DISPATCH_TIME_FOREVER)
     dispatch_block_t h = s->handler;
-#ifdef EMU_CF_DARLING
     // The source can be that of another thread's run loop, which may cancel and release it meanwhile.
     dispatch_function_t f = s->handler_f;
     void* context = s->context;
@@ -309,12 +304,6 @@ static void run_sources(uint64_t now, uint64_t* next) {
       source_finish(s);
     emu_cf_dispatch_release((dispatch_object_t){._ds = (void*)s});
     pthread_mutex_lock(&port_lock);
-#else
-    pthread_mutex_unlock(&port_lock);
-    if (h)
-      h();
-    pthread_mutex_lock(&port_lock);
-#endif
   }
 }
 
@@ -471,30 +460,18 @@ void emu_cf_dispatch_source_cancel(dispatch_source_t source) {
       *pp = s->next;
       break;
     }
-#ifdef EMU_CF_DARLING
   int running = s->running;
   s->cancel_pending = running != 0;
   pthread_mutex_unlock(&port_lock);
   if (!running)
     source_finish(s);
-#else
-  pthread_mutex_unlock(&port_lock);
-  if (s->cancel_handler) {
-    s->cancel_handler();
-    Block_release(s->cancel_handler);
-  }
-  if (s->handler)
-    Block_release(s->handler);
-#endif
 }
 
 void emu_cf_dispatch_release(dispatch_object_t object) {
-#ifdef EMU_CF_DARLING
   struct emu_source* s = (struct emu_source*)(void*)object._ds;
   if (__atomic_fetch_sub(&s->extra_refs, 1, __ATOMIC_ACQ_REL) > 0)
     return;
-#endif
-  free(object._ds);
+  free(s);
 }
 
 #ifdef EMU_CF_DARLING
