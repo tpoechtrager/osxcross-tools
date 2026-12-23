@@ -381,6 +381,7 @@ int fcntl(int fd, int cmd, ...) {
     case F_GETLK:
     case F_SETLK:
     case F_SETLKW:
+    case F_PREALLOCATE:
     case F_GETPATH:
     case F_GETPATH_NOFIRMLINK:
     case F_OFD_GETLK:
@@ -739,6 +740,18 @@ int chflags(const char* path, unsigned int flags) {
 
 int lchflags(const char* path, unsigned int flags) {
   return set_flags(path, flags, 1);
+}
+
+int fchflags(int fd, unsigned int flags) {
+  struct stat st;
+
+  if (fstat(fd, &st))
+    return -1;
+  if (flags) {
+    errno = ENOTSUP;
+    return -1;
+  }
+  return 0;
 }
 
 /* Linux cannot change the mode of a symbolic link; macOS can. */

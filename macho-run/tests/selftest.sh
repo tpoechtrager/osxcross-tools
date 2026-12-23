@@ -792,7 +792,8 @@ libc-more-membership libc-more-membership 0 -- --timeout 60"
 # Tests of single calls of macOS programs, with the output of macOS 27.
 if [ "$MACHO_RUN_PLATFORM" = macos ] && [ $KIND != i386 ]; then
   TABLE="$TABLE
-stack-guard stack-guard 0 -- --timeout 60"
+stack-guard stack-guard 0 -- --timeout 60
+fs-preallocate fs-preallocate 0"
 fi
 # arm64e: Unicorn needs about 0.7 us for the signature of a call. Without the tests that make more than 100 million calls
 # to compare the tables of the C library.

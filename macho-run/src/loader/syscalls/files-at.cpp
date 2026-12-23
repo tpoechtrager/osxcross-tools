@@ -6,8 +6,11 @@
 #include "core/machine.h"
 #include "host.h"
 #include "system-version.h"
+#include <algorithm>
 #include <cerrno>
 #include <climits>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -61,6 +64,7 @@ enum DarwinFcntl {
   FNoCache = 48,
   FGetPath = 50,
   FFullFsync = 51,
+  FPreallocate = 42,
   FGlobalNoCache = 55,
   FNoDirect = 62,
   FDupFdCloexec = 67,
@@ -755,6 +759,65 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
 
 // fcntl with the commands and flag values of Darwin. ARG is an integer or the address of a guest structure.
 // INTERRUPTED: what Machine::blockingCall returned when a signal ended the wait for a lock.
+// fcntl(F_PREALLOCATE) of a fstore_t: flags, position mode, offset, length and the number of bytes allocated. As on macOS,
+// the space comes after what the file already has, and the size of the file does not change.
+void Syscalls::preallocate(int fd, uint64_t store, bool& ok) {
+  Memory& m = machine.mem();
+  struct FStore {
+    uint32_t flags;
+    int32_t mode;
+    int64_t offset, length, allocated;
+  } s;
+  const int FromPhysicalEnd = 3; // F_PEOFPOSMODE
+  struct stat st;
+  auto fail = [&](int e) {
+    errno = e;
+    ok = false;
+  };
+
+  if (!m.read(store, &s, sizeof s)) {
+    return fail(EFAULT);
+  }
+
+  if (fstat(fd, &st) < 0) {
+    return fail(errno);
+  }
+
+  if (!S_ISREG(st.st_mode)) {
+    return fail(S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode) ? EBADF : ENOTTY);
+  }
+
+  if (s.mode != FromPhysicalEnd || s.offset || s.length < 0) {
+    return fail(EINVAL);
+  }
+
+  s.allocated = s.length;
+
+  if (s.length) {
+#if defined(__linux__) && defined(FALLOC_FL_KEEP_SIZE)
+    const int64_t end = std::max<int64_t>(st.st_blocks * 512ll, st.st_size);
+
+    if (s.length > INT64_MAX - end) {
+      return fail(EFBIG);
+    }
+
+    if (machine.unlocked([&] { return fallocate(fd, FALLOC_FL_KEEP_SIZE, end, s.length); }) < 0) {
+      return fail(errno == EOPNOTSUPP ? ENOTSUP : errno);
+    }
+#elif defined(__APPLE__)
+    fstore_t host = {s.flags, F_PEOFPOSMODE, 0, s.length, 0};
+
+    if (fcntl(fd, F_PREALLOCATE, &host) < 0) {
+      return fail(errno);
+    }
+#else
+    return fail(ENOTSUP); // no call that keeps the size of the file
+#endif
+  }
+
+  m.mustWrite(store + offsetof(FStore, allocated), &s.allocated, sizeof s.allocated);
+}
+
 void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok, int64_t& interrupted) {
   Memory& m = machine.mem();
   auto fail = [&](int e) {
@@ -982,6 +1045,9 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
     case FGlobalNoCache:
     case FNoDirect:
       return;
+
+    case FPreallocate:
+      return preallocate(fd, (uint64_t)arg, ok);
 
     default: {
       // Darwin passes an unknown command of a vnode on to the file system: ENOTTY. Pipes and sockets are no vnodes

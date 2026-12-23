@@ -154,7 +154,7 @@ void cfmakeraw(struct termios* t) {
   t->c_cc[VTIME] = 0;
 }
 
-/* The window size, FIONBIO, FIONREAD and SIOCATMARK, and the attributes and the setup of a pseudo terminal. */
+/* The window size, FIONBIO, FIONREAD, SIOCATMARK, FIOCLEX and FIONCLEX, and the attributes and the setup of a pseudo terminal. */
 int ioctl(int fd, unsigned long req, ...) {
   va_list ap;
   void* arg;
@@ -202,6 +202,9 @@ int ioctl(int fd, unsigned long req, ...) {
 
     return 0;
   }
+
+  if (req == FIOCLEX || req == FIONCLEX)
+    return fcntl(fd, F_SETFD, req == FIOCLEX ? FD_CLOEXEC : 0);
 
   errno = ENOTTY;
   return -1;
