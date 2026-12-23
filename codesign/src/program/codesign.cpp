@@ -23,6 +23,7 @@
 #include "bundle/changes.h"
 #include "bundle/code.h"
 #include "bundle/detached.h"
+#include "bundle/structure.h"
 #include "common/crypto/cms/cms.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
@@ -1461,6 +1462,15 @@ int removeFile(const Options &options, const std::string &path,
   if (util::isDirectory(path)) {
     if (!bundle::openBundle(path, options.bundleVersion, opened, error))
       return fail(path, error);
+
+    verify::Status status;
+
+    if (!bundle::checkSignatureFiles(opened, status, error))
+      return fail(path, error);
+
+    // Apple's codesign has changed the main executable when it says this.
+    if (status != verify::VALID)
+      return fail(path, verify::getMessage(status));
 
     // Apple's codesign also succeeds for such a bundle without a
     // signature.

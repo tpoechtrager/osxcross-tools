@@ -40,6 +40,11 @@ bool checkRoot(const Bundle &bundle, verify::Status &status,
 bool checkSignatureDirectory(const Bundle &bundle, verify::Status &status,
                              std::string &error);
 
+// Whether _CodeSignature/ has only regular files. Apple's codesign does not
+// remove a signature if it has a directory or a link.
+bool checkSignatureFiles(const Bundle &bundle, verify::Status &status,
+                         std::string &error);
+
 // Checks everything that Apple's codesign checks unless --no-strict, when it
 // signs and when it verifies: both of
 // the above, that the executable and the Info.plist are regular files

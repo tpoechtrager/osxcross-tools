@@ -201,6 +201,26 @@ bool checkSignatureDirectory(const Bundle &bundle, verify::Status &status,
   return true;
 }
 
+bool checkSignatureFiles(const Bundle &bundle, verify::Status &status,
+                         std::string &error) {
+  status = verify::VALID;
+  const std::string path = util::joinPath(bundle.contentDir, "_CodeSignature");
+  std::vector<Item> items;
+
+  if (!util::isDirectory(path))
+    return true;
+
+  if (!readDirectory(path, items, error))
+    return false;
+
+  for (const Item &item : items) {
+    if (item.info.type != platform::FILE_REGULAR)
+      status = verify::UNSEALED_ROOT;
+  }
+
+  return true;
+}
+
 bool checkStructure(const Bundle &bundle, bool quick, verify::Status &status,
                     std::string &error) {
   status = verify::VALID;

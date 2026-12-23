@@ -1078,3 +1078,36 @@ TEST("a link whose target is not UTF-8 is not sealed") {
                              "link is not UTF-8");
   CHECK(!ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
 }
+
+// As Apple's codesign on macOS 26, also with --dryrun and --no-strict.
+TEST("--remove-signature with a directory or link in _CodeSignature") {
+  for (const bool link : {false, true}) {
+    ut::Context context(link ? "link" : "directory");
+    const std::string app = harness::makeMacApp();
+    REQUIRE(harness::runCodesign({"-f", "-s", "-", "--deep", app}).exitCode ==
+            0);
+    const std::string item = app + "/Contents/_CodeSignature/extra";
+
+    if (link)
+      REQUIRE(ut::makeSymlink("CodeResources", item));
+    else
+      REQUIRE(ut::writeFile(item + "/file", ""));
+
+    util::Bytes before, after;
+    REQUIRE(util::readRegularFile(app + "/Contents/MacOS/App", before));
+
+    for (const std::string option : {"--dryrun", "--no-strict"}) {
+      const ut::RunResult result =
+          harness::runCodesign({"--remove-signature", option, app});
+      CHECK_EQ(result.exitCode, 1);
+      CHECK_EQ(result.err,
+               app + ": unsealed contents present in the bundle root\n");
+    }
+
+    REQUIRE(util::readRegularFile(app + "/Contents/MacOS/App", after));
+    CHECK(before == after);
+    CHECK(util::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
+    // makeMacApp() writes over the app in the next round.
+    REQUIRE(!rename(app.c_str(), (app + (link ? ".2" : ".1")).c_str()));
+  }
+}
