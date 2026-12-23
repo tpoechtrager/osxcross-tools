@@ -1,6 +1,6 @@
 /* Mach semaphores (semaphore_create and the rest of <mach/semaphore.h>). A semaphore is a counter, a generation
    number that semaphore_signal_all advances, and a futex word that every change moves, so that waiters of green and
-   real threads sleep in emu_fwait. The port number is an index into a table whose entries are never freed: a thread
+   real threads sleep in emu_fwait_sig. The port number is an index into a table whose entries are never freed: a thread
    that waits on a destroyed semaphore finds the flag and returns, and no number is used twice. */
 #include <emu-fork.h>
 #include <stddef.h>
@@ -9,7 +9,7 @@
 
 typedef unsigned int port_t;
 
-extern int emu_fwait(volatile void* addr, unsigned val, unsigned long us); /* 0 woken, 1 timeout, 2 word differs */
+extern int emu_fwait_sig(volatile void* addr, unsigned val, unsigned long us); /* a signal ends the wait */
 extern int emu_fwake(volatile void* addr, long n);
 extern unsigned long emu_wait_us(unsigned long long ns);
 extern int emu_clock_ns(int id, unsigned long long* ns);
@@ -203,7 +203,7 @@ static int wait_ns(port_t sem, long long ns) {
 
     seq = s->seq;
     emu_unlock(&s->lock);
-    emu_fwait(&s->seq, (unsigned)seq, us);
+    emu_fwait_sig(&s->seq, (unsigned)seq, us);
     emu_lock(&s->lock);
   }
 }

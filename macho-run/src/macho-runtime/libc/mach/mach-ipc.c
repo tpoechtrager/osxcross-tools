@@ -5,7 +5,7 @@
    The kernel side lives here, in the C library: one table maps the names of the task to entries, an entry holds the
    rights of one name, and a port is a message queue. A message in a queue is kept in a form that does not depend on
    the layout of the descriptors (struct kmsg), with the rights it carries. All of it is protected by one lock.
-   Waiting threads sleep in emu_fwait on the sequence word of the port or the port set.
+   Waiting threads sleep in emu_fwait_sig on the sequence word of the port or the port set.
 
    Other processes of the same run (children and their children, see emu_mach_session) are reached through a
    datagram socket per process in a directory of the run. A port that another process can send to is known
@@ -36,7 +36,7 @@ typedef unsigned long long context_t; /* mach_port_context_t: 64 bits on i386 to
 typedef unsigned long context_t;
 #endif
 
-extern int emu_fwait(volatile void* addr, unsigned val, unsigned long us); /* 0 woken, 1 timeout, 2 word differs */
+extern int emu_fwait_sig(volatile void* addr, unsigned val, unsigned long us); /* a signal ends the wait */
 extern int emu_fwake(volatile void* addr, long n);
 extern unsigned long emu_wait_us(unsigned long long ns);
 extern int emu_clock_ns(int id, unsigned long long* ns);
@@ -723,7 +723,7 @@ static void wait_word(volatile int* word, int val, unsigned long us) {
   if (net_active())
     remote_wait(word, val, us);
   else
-    emu_fwait(word, (unsigned)val, us);
+    emu_fwait_sig(word, (unsigned)val, us);
   ipc_lock();
 }
 
@@ -2787,7 +2787,7 @@ static void remote_wait(volatile int* word, int val, unsigned long us) {
     }
     poller = 0;
   } else {
-    emu_fwait(word, (unsigned)val, slice);
+    emu_fwait_sig(word, (unsigned)val, slice);
   }
 }
 

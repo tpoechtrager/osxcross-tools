@@ -73,19 +73,28 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
   const int id = (int)a[0];
   uint64_t st[IPC_EMU_WORDS] = {0};
 
-  // A blocking call of the host: CALL(FLAGS) returns -errno of Darwin or the result. False: retry later.
+  // A blocking call of the host: CALL(FLAGS) returns -errno of Darwin or the result, and leaves errno. A signal ends it
+  // with EINTR, also after a handler with SA_RESTART. False: retry later.
   auto blocking = [&](int flags, int64_t& r, auto call) {
-    if (cooperative() && !(flags & IPC_NOWAIT)) {
+    if (flags & IPC_NOWAIT) {
+      r = call(flags);
+    } else if (cooperative()) {
       r = call(flags | IPC_NOWAIT);
 
       if (r == -darwin::TryAgain || r == -D_ENOMSG) {
+        if (int64_t g = interruptedRetry(false)) {
+          r = g;
+          return true;
+        }
+
         usleep(1000);
         yieldRetry(); // sets the result -EMU_IPC_RETRY
         return false;
       }
     } else {
-      Machine::HostWait unlocked(machine);
-      r = call(flags);
+      if (int64_t g = machine.blockingCall(false, r, [&] { return call(flags); })) {
+        r = g;
+      }
     }
 
     return true;

@@ -593,9 +593,17 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
 
       break;
 
-    case AtOp::Fcntl:
-      fcntlCall((int)fdArg, (int)count, off, result, ok);
+    case AtOp::Fcntl: {
+      int64_t interrupted = 0;
+      fcntlCall((int)fdArg, (int)count, off, result, ok, interrupted);
+
+      if (interrupted) {
+        machine.setRet(-interrupted);
+        return;
+      }
+
       break;
+    }
 
     case AtOp::Flock: { // flock(fd, operation) with the values of Darwin (the same as on Linux)
       int fd = (int)fdArg;
@@ -619,7 +627,9 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
 
       int rc;
 
-      if (int64_t g = machine.blockingCall(true, rc, [&] { return flock(fd, op); })) {
+      if (op & (LOCK_NB | LOCK_UN)) {
+        rc = flock(fd, op);
+      } else if (int64_t g = machine.blockingCall(true, rc, [&] { return flock(fd, op); })) {
         machine.setRet(-g);
         return;
       }
@@ -742,7 +752,8 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
 }
 
 // fcntl with the commands and flag values of Darwin. ARG is an integer or the address of a guest structure.
-void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok) {
+// INTERRUPTED: what Machine::blockingCall returned when a signal ended the wait for a lock.
+void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok, int64_t& interrupted) {
   Memory& m = machine.mem();
   auto fail = [&](int e) {
     errno = e;
@@ -907,9 +918,11 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
 
       int rc;
 
-      {
-        Machine::HostWait unlocked(machine);
+      if (cmd == FGetLk || cmd == FSetLk) {
         rc = fcntl(fd, hc, &fl);
+      } else if (int64_t g = machine.blockingCall(true, rc, [&] { return fcntl(fd, hc, &fl); })) {
+        interrupted = g;
+        return;
       }
 
       if (rc < 0) {

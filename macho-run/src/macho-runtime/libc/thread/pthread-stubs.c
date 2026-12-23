@@ -63,7 +63,7 @@ int emu_fwait(volatile void* addr, unsigned val, unsigned long us) {
 extern int emu_fwait_sig_raw(volatile void* addr, unsigned val, unsigned long us);
 extern int emu_clock_ns(int id, uint64_t* ns);
 
-static int emu_fwait_sig(volatile void* addr, unsigned val, unsigned long us) {
+int emu_fwait_sig(volatile void* addr, unsigned val, unsigned long us) {
   uint64_t t0 = 0, t1;
   int timed = us != NOTIMEOUT && emu_clock_ns(6, &t0) == 0, r;
 
@@ -101,7 +101,9 @@ extern void emu_tyield(void);
 extern void emu_texit(volatile int* tid) __attribute__((noreturn));
 
 /* --- locks --- */
-void emu_lock(volatile int* l) {
+typedef int wait_fn(volatile void* addr, unsigned val, unsigned long us);
+
+static inline __attribute__((always_inline)) void lock(volatile int* l, wait_fn* wait) {
   int c = 0;
 
   if (__atomic_compare_exchange_n(l, &c, 1, 0, ACQ, __ATOMIC_RELAXED))
@@ -114,9 +116,19 @@ void emu_lock(volatile int* l) {
 
   c = __atomic_exchange_n(l, 2, ACQ);
   while (c) {
-    emu_fwait(l, 2, NOTIMEOUT);
+    wait(l, 2, NOTIMEOUT);
     c = __atomic_exchange_n(l, 2, ACQ);
   }
+}
+
+/* A lock of the C library. No handler runs during the wait: it could find another lock of the library held. */
+void emu_lock(volatile int* l) {
+  lock(l, emu_fwait);
+}
+
+/* A lock of the program. A signal interrupts the wait: its handler runs, or it ends the program, and the wait goes on. */
+void emu_lock_user(volatile int* l) {
+  lock(l, emu_fwait_sig);
 }
 
 void emu_unlock(volatile int* l) {
@@ -215,17 +227,19 @@ static struct holder self_owner(int shared) {
   return o;
 }
 
+static inline int is_owner(const struct holder* o, const struct holder* me) {
+  return o->low == me->low && o->high == me->high;
+}
+
+static inline void set_owner(struct holder* o, const struct holder* me) {
+  o->high = me->high;
+  o->low = me->low;
+}
+
 static int owned(const struct holder* o, int shared) {
   struct holder me = self_owner(shared);
 
-  return o->low == me.low && o->high == me.high;
-}
-
-static void set_owner(struct holder* o, int shared) {
-  struct holder me = self_owner(shared);
-
-  o->high = me.high;
-  o->low = me.low;
+  return is_owner(o, &me);
 }
 
 /* Without tlock: the caller may have suspended the thread that holds it. The structs are never freed. */
@@ -1186,24 +1200,26 @@ static struct mtx* mprep(void* m) {
 
 int pthread_mutex_trylock(void* m) {
   struct mtx* p = mprep(m);
+  struct holder me = self_owner(p->shared);
   int c = 0;
 
-  if (p->type == 2 && owned(&p->owner, p->shared)) {
+  if (p->type == 2 && is_owner(&p->owner, &me)) {
     p->count++;
     return 0;
   }
 
   if (!__atomic_compare_exchange_n(&p->lock, &c, 1, 0, ACQ, __ATOMIC_RELAXED))
     return EBUSY;
-  set_owner(&p->owner, p->shared);
+  set_owner(&p->owner, &me);
   p->count = 1;
   return 0;
 }
 
 int pthread_mutex_lock(void* m) {
   struct mtx* p = mprep(m);
+  struct holder me = self_owner(p->shared); /* before the lock is taken, which keeps the time with it short */
 
-  if (p->type && owned(&p->owner, p->shared)) {
+  if (p->type && is_owner(&p->owner, &me)) {
     if (p->type == 2) {
       p->count++;
       return 0;
@@ -1212,8 +1228,8 @@ int pthread_mutex_lock(void* m) {
     return EDEADLK;
   }
 
-  emu_lock(&p->lock); /* a self-deadlock of a normal mutex ends in the deadlock report of the loader (green threads) */
-  set_owner(&p->owner, p->shared);
+  emu_lock_user(&p->lock); /* a self-deadlock of a normal mutex ends in the deadlock report of the loader (green threads) */
+  set_owner(&p->owner, &me);
   p->count = 1;
   return 0;
 }
@@ -1282,9 +1298,10 @@ int pthread_cond_broadcast(void* c) {
 static int cond_wait(void* c, void* m, unsigned long us) {
   struct cnd* cv = c;
   struct mtx* p = mprep(m);
+  struct holder me = self_owner(p->shared);
   int count = p->count, r;
 
-  if (!owned(&p->owner, p->shared))
+  if (!is_owner(&p->owner, &me))
     return EPERM;
   cancel_point(); /* with the mutex held, as a cleanup handler expects it */
   int seq = __atomic_load_n(&cv->seq, SEQ);
@@ -1292,8 +1309,8 @@ static int cond_wait(void* c, void* m, unsigned long us) {
   p->owner.low = 0;
   mutex_free(p);
   r = cwait(&cv->seq, seq, us);
-  emu_lock(&p->lock);
-  set_owner(&p->owner, p->shared);
+  emu_lock_user(&p->lock);
+  set_owner(&p->owner, &me);
   p->count = count;
   cancel_point();
   return r == 1 ? ETIMEDOUT : 0;
@@ -1333,7 +1350,7 @@ int pthread_once(void* o, void (*fn)(void)) {
   }
 
   while (__atomic_load_n(&p->state, ACQ) == 1)
-    emu_fwait(&p->state, 1, NOTIMEOUT);
+    emu_fwait_sig(&p->state, 1, NOTIMEOUT);
   return 0;
 }
 
@@ -1373,11 +1390,12 @@ int pthread_rwlock_tryrdlock(void* l) {
 
 int pthread_rwlock_trywrlock(void* l) {
   struct rw* p = l;
+  struct holder me = self_owner(p->shared);
   int s = 0;
 
   if (!__atomic_compare_exchange_n(&p->state, &s, -1, 0, ACQ, __ATOMIC_RELAXED))
-    return s < 0 && owned(&p->writer, p->shared) ? EDEADLK : EBUSY; /* macOS: EDEADLK when the caller is the writer */
-  set_owner(&p->writer, p->shared);
+    return s < 0 && is_owner(&p->writer, &me) ? EDEADLK : EBUSY; /* macOS: EDEADLK when the caller is the writer */
+  set_owner(&p->writer, &me);
   return 0;
 }
 
@@ -1388,7 +1406,7 @@ int pthread_rwlock_rdlock(void* l) {
     int s = __atomic_load_n(&p->state, ACQ);
 
     if (s < 0)
-      emu_fwait(&p->state, s, NOTIMEOUT);
+      emu_fwait_sig(&p->state, s, NOTIMEOUT);
     else if (__atomic_compare_exchange_n(&p->state, &s, s + 1, 0, ACQ, __ATOMIC_RELAXED))
       return 0;
   }
@@ -1396,12 +1414,13 @@ int pthread_rwlock_rdlock(void* l) {
 
 int pthread_rwlock_wrlock(void* l) {
   struct rw* p = l;
+  struct holder me = self_owner(p->shared);
 
   for (;;) {
     int s = __atomic_load_n(&p->state, ACQ);
 
     if (s) {
-      emu_fwait(&p->state, s, NOTIMEOUT);
+      emu_fwait_sig(&p->state, s, NOTIMEOUT);
       continue;
     }
 
@@ -1409,7 +1428,7 @@ int pthread_rwlock_wrlock(void* l) {
       break;
   }
 
-  set_owner(&p->writer, p->shared);
+  set_owner(&p->writer, &me);
   return 0;
 }
 
@@ -1594,25 +1613,30 @@ static int differs(const void* a, uint64_t v, size_t size) {
   }
 }
 
-/* Wait while the SIZE bytes at ADDR equal V: 0 woken or changed, 1 timeout (US = -1: none). The loader waits
+/* Wait while the SIZE bytes at ADDR equal V: 0 woken or changed, ETIMEDOUT (US = -1: no limit), EINTR after a signal. The loader waits
    on words of 4 bytes. A wait on another size waits on the first 4 bytes and looks again every 10 ms, because
    a change of the other bytes alone does not end the wait of the futex. */
 static int wait_addr(void* addr, uint64_t v, size_t size, unsigned long us) {
   if (differs(addr, v, size))
     return 0;
-  if (size == 4)
-    return emu_fwait(addr, (unsigned)v, us) == 1;
+  if (size == 4) {
+    int r = emu_fwait_sig(addr, (unsigned)v, us);
+
+    return r == 1 ? ETIMEDOUT : r == 3 ? EINTR : 0;
+  }
 
   for (;;) {
     unsigned long slice = us != NOTIMEOUT && us < 10000 ? us : 10000;
-    int r = emu_fwait(addr, *(volatile unsigned*)addr, slice);
+    int r = emu_fwait_sig(addr, *(volatile unsigned*)addr, slice);
 
+    if (r == 3)
+      return EINTR;
     if (r != 1 || differs(addr, v, size))
       return 0;
     if (us != NOTIMEOUT) {
       us -= slice;
       if (!us)
-        return 1;
+        return ETIMEDOUT;
     }
   }
 }
@@ -1620,7 +1644,7 @@ static int wait_addr(void* addr, uint64_t v, size_t size, unsigned long us) {
 /* The low byte of OP: UL_COMPARE_AND_WAIT 1, UL_COMPARE_AND_WAIT_SHARED 3, UL_COMPARE_AND_WAIT64 5 and
    UL_COMPARE_AND_WAIT64_SHARED 6. */
 int __ulock_wait(unsigned op, void* addr, unsigned long long v, unsigned t) {
-  return wait_addr(addr, v, (op & 0xff) >= 5 ? 8 : 4, t ? t : NOTIMEOUT) ? -ETIMEDOUT : 0;
+  return -wait_addr(addr, v, (op & 0xff) >= 5 ? 8 : 4, t ? t : NOTIMEOUT);
 }
 
 int __ulock_wake(unsigned op, void* addr, unsigned long long v) {
@@ -1628,23 +1652,25 @@ int __ulock_wake(unsigned op, void* addr, unsigned long long v) {
   return fwake(addr, op & 0x100 ? -1 : 1, (op & 0xff) == 3 || (op & 0xff) == 6) ? 0 : -ENOENT;
 }
 
+static int sync_wait(void* a, unsigned long long v, size_t s, unsigned long us) {
+  int e = wait_addr(a, v, s, us);
+
+  if (!e)
+    return 0;
+  errno = e;
+  return -1;
+}
+
 int os_sync_wait_on_address(void* a, unsigned long long v, size_t s, unsigned long f) {
   (void)f;
-  wait_addr(a, v, s, NOTIMEOUT);
-  return 0;
+  return sync_wait(a, v, s, NOTIMEOUT);
 }
 
 int os_sync_wait_on_address_with_timeout(void* a, unsigned long long v, size_t s, unsigned long f,
                                          unsigned c, unsigned long long ns) {
   (void)f;
   (void)c;
-
-  if (wait_addr(a, v, s, ns / 1000 > 0x7ffffff0ULL ? 0x7ffffff0UL : (unsigned long)(ns / 1000))) {
-    errno = ETIMEDOUT;
-    return -1;
-  }
-
-  return 0;
+  return sync_wait(a, v, s, ns / 1000 > 0x7ffffff0ULL ? 0x7ffffff0UL : (unsigned long)(ns / 1000));
 }
 
 int os_sync_wake_by_address_any(void* a, size_t s, unsigned long f) {

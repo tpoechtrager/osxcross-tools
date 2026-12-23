@@ -20,7 +20,7 @@ typedef int clockid_t;
 extern int clock_gettime(clockid_t, struct timespec*);
 #endif
 
-extern void emu_lock(volatile int* lock);
+extern void emu_lock_user(volatile int* lock);
 extern void emu_unlock(volatile int* lock);
 extern void uuid_unparse(const unsigned char uu[16], char out[37]);
 
@@ -355,12 +355,12 @@ void abort_report_np(const char* fmt, ...) {
 
 /* ---- os_unfair_lock: a word that is 0 when unlocked (the lock of the C library) ---- */
 void os_unfair_lock_lock(volatile int* lock) {
-  emu_lock(lock);
+  emu_lock_user(lock);
 }
 
 void os_unfair_lock_lock_with_options(volatile int* lock, unsigned long options) {
   (void)options;
-  emu_lock(lock);
+  emu_lock_user(lock);
 }
 
 _Bool os_unfair_lock_trylock(volatile int* lock) {
@@ -386,7 +386,7 @@ void os_unfair_lock_assert_not_owner(const volatile int* lock) {
 char os_lock_type_unfair[32] __asm__("__os_lock_type_unfair");
 
 void os_lock_lock(void* lock) {
-  emu_lock((volatile int*)((char*)lock + sizeof(void*)));
+  emu_lock_user((volatile int*)((char*)lock + sizeof(void*)));
 }
 
 void os_lock_unlock(void* lock) {

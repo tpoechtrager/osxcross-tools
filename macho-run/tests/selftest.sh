@@ -329,6 +329,7 @@ thr-signal-state thr-signal-state 0 -- --timeout 60
 thr-wait thr-wait 0 -- --timeout 60
 thr-fds thr-fds 0 -- --timeout 60
 pthread-shared pthread-shared 0 -- --timeout 60
+sig-locks sig-locks 0 -- --timeout 60
 thr-sleep thr-sleep 0 -- --timeout 60
 thr-sync-api thr-sync-api 0 -- --timeout 60
 thr-thread-api thr-thread-api 0 -- --timeout 60

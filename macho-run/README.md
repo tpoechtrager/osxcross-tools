@@ -1138,8 +1138,10 @@ Limits:
 - A signal from a timer, from the host or from another thread waits until the thread is outside the C library  
   or in a call that blocks. Such a call is interrupted as on Darwin: `read`, `write`, `recv`, `send`, `accept`  
   and `waitpid` fail with `EINTR`, or start again after a handler with `SA_RESTART`. `poll`, `select`, `connect`,  
-  `sem_wait`, `sleep`, `usleep` and `nanosleep` always fail with `EINTR` (`sleep` returns the seconds left), and the wait of  
-  a condition variable returns 0. `flock` and the locks of `fcntl` are not interrupted.
+  `sem_wait`, `semop`, `msgsnd`, `msgrcv`, `sleep`, `usleep` and `nanosleep` always fail with `EINTR` (`sleep` returns  
+  the seconds left), and the wait of a condition variable returns 0. `flock` and `fcntl` with `F_SETLKW` follow  
+  `SA_RESTART` as `read` does. A thread that waits for a mutex, an rwlock, `os_unfair_lock`, a Mach message or semaphore or  
+  in `dispatch_semaphore_wait`, `dispatch_group_wait` or `dispatch_sync` runs the handler and goes on waiting.
 - Under Unicorn and with `--green-threads`, the timer of `setitimer` follows the [clock](#time-and-cpus) of the  
   program. With `--native`, the segment registers in `uc_mcontext` read as 0. The FP and SIMD registers are not  
   in `uc_mcontext` in either mode, but they are restored. A handler cannot change the segment registers of i386.

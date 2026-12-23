@@ -200,6 +200,11 @@ its channel), found from the stack pointer in the signal handler.
   calls `futex` (the shared kind, because the kernel wakes the tid word of an ended thread that way)  
   and `sched_yield`. The thread that ends clears its tid word, tells the loader and exits.  
   A new thread starts with an empty signal mask, as it inherits the one of the handler.
+- `emu_fwait` keeps the signals blocked: the C library uses it for its own locks, and a handler could find another one  
+  held. `emu_fwait_sig` lets a signal end the wait. It is for the waits of the program (`emu_lock_user`,  
+  `pthread_cond_wait`, `DISPATCH_EMU_FUTEX_SIGNALS` in libdispatch), whose caller waits again after the handler. During  
+  the first 100 us the helper leaves SIGALRM blocked and then looks whether one is pending, because most waits for a  
+  mutex are shorter and changing the mask costs two system calls.
 - `thread_suspend` (`NativeCpu::suspendThread`) counts in the channel of the thread and returns when the thread has  
   stopped. A thread whose message the loader has is stopped already: `serve` answers it only after the last  
   `thread_resume` (`park`), and delivers signals after that. A thread that runs is interrupted with SIGALRM, every  

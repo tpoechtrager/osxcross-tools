@@ -68,6 +68,7 @@ typedef unsigned int reg_t;
 #define NR_gettid 224
 #define NR_futex 240
 #define NR_sigprocmask 175
+#define NR_sigpending 176
 #define NR_exit 1
 #define NR_sched_yield 158
 #define NR_sched_getaffinity 242
@@ -105,6 +106,7 @@ typedef unsigned long reg_t;
 #define NR_gettid 178
 #define NR_futex 98
 #define NR_sigprocmask 135
+#define NR_sigpending 136
 #define NR_exit 93
 #define NR_sched_yield 124
 #define NR_sched_getaffinity 123
@@ -142,6 +144,7 @@ typedef unsigned long reg_t;
 #define NR_gettid 186
 #define NR_futex 202
 #define NR_sigprocmask 14
+#define NR_sigpending 127
 #define NR_exit 60
 #define NR_sched_yield 24
 #define NR_sched_getaffinity 204
@@ -180,6 +183,7 @@ typedef unsigned int reg_t;
 #define NR_gettid 224
 #define NR_futex 240
 #define NR_sigprocmask 175
+#define NR_sigpending 176
 #define NR_exit 1
 #define NR_sched_yield 158
 #define NR_sched_getaffinity 242
@@ -884,6 +888,13 @@ static int wait_end(struct shared* sh) {
   return __atomic_load_n(&sh->stop, __ATOMIC_SEQ_CST) != 0;
 }
 
+/* The futex call of emu_fwait, for at most US microseconds, or without a limit if all bits of a word are set. */
+static long futex_wait(const reg_t* r, u64 us) {
+  uptr ts[2] = {(uptr)(us / 1000000), (uptr)(us % 1000000 * 1000)};
+
+  return sc(NR_futex, (long)(r[S_A0] & wmask), 0, (u32)r[S_A0 + 1], us == wmask ? 0 : (long)ts, 0, 0);
+}
+
 /* Real threads: the calls of the runtime that the helper does itself. Returns 1 when REGS holds the result, 2 when the
  * loader also wants the thread stopped, 0 when the call is one for the loader. */
 static int local_call(struct hthr* t, reg_t* r) {
@@ -896,16 +907,28 @@ static int local_call(struct hthr* t, reg_t* r) {
                           which says whether the program has a signal to take (3) or the wait goes on (4). */
     static const u64 alrm = 1ull << (SIGALRM - 1);
     u64 us = r[S_A0 + 2] & wmask;
-    uptr ts[2] = {(uptr)(us / 1000000), (uptr)(us % 1000000 * 1000)};
     long k;
     int stop;
 
     wait_begin(t->sh, r);
-    if (num == 0x1100)
-      sc(NR_sigprocmask, 1 /* SIG_UNBLOCK */, (long)&alrm, 0, 8, 0, 0);
-    k = sc(NR_futex, (long)(r[S_A0] & wmask), 0, (u32)r[S_A0 + 1], us == wmask ? 0 : (long)ts, 0, 0);
     if (num == 0x1100) {
-      sc(NR_sigprocmask, 0 /* SIG_BLOCK */, (long)&alrm, 0, 8, 0, 0);
+      /* Most waits for a mutex end within microseconds: they do without the two calls for the signal mask. */
+      const u64 first = us < 100 ? us : 100;
+
+      k = futex_wait(r, first);
+      if (k == -110) {
+        u64 pending = 0;
+
+        sc(NR_sigpending, (long)&pending, 8, 0, 0, 0, 0);
+        sc(NR_sigprocmask, 1 /* SIG_UNBLOCK */, (long)&alrm, 0, 8, 0, 0);
+        if (pending & alrm)
+          k = -4;
+        else if (us > first)
+          k = futex_wait(r, us == wmask ? us : us - first);
+        sc(NR_sigprocmask, 0 /* SIG_BLOCK */, (long)&alrm, 0, 8, 0, 0);
+      }
+    } else {
+      k = futex_wait(r, us);
     }
 
     stop = wait_end(t->sh);

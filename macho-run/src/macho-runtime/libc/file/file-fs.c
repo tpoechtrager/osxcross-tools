@@ -394,7 +394,16 @@ int fcntl(int fd, int cmd, ...) {
   }
 
   va_end(ap);
-  return (int)call(OP_FCNTL, fd, 0, cmd, arg, 0);
+
+  /* EMU_NET_RETRY: a handler with SA_RESTART interrupted the wait for a lock. */
+  int e, r;
+
+  do {
+    r = (int)fsop(OP_FCNTL, fd, 0, cmd, arg, 0, &e);
+  } while (e == EMU_NET_RETRY);
+  if (e)
+    errno = e;
+  return r;
 }
 
 int dup(int fd) {
