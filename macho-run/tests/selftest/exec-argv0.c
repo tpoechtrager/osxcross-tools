@@ -1,8 +1,9 @@
-/* A program that is started with an argv[0] other than its path, and with signals that its parent ignores. The .expected
+/* A program that is started with an argv[0] other than its path, which does not change getprogname, and with signals that its parent ignores. The .expected
    file is the output on macOS 27. */
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -29,6 +30,7 @@ int main(int argc, char** argv) {
   if (argc > 1 && (!strcmp(argv[1], "child") || !strcmp(argv[1], "last"))) {
     printf("%s: %s HUP %s, INT %s, USR1 %s, PIPE %s, CHLD %s\n", argv[1], argv[0], handling(SIGHUP), handling(SIGINT),
            handling(SIGUSR1), handling(SIGPIPE), handling(SIGCHLD));
+    printf("name %s\n", strrchr(argv[0], '/') || strcmp(getprogname(), argv[0]) ? "of the file" : "of argv[0]");
     fflush(stdout);
     return 0;
   }

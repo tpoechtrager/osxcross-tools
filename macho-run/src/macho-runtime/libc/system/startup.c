@@ -48,8 +48,16 @@ void __libc_init(void* sp) {
   uintptr_t* w = sp;
   int argc = w[0];
   environ = (char**)(w + 1 + argc + 1);
-  if (argc > 0)
-    emu_set_progname(((char**)(w + 1))[0]);
+  if (argc > 0) {
+    static const char key[] = "executable_path="; /* the first apple string */
+    char** apple = environ;
+
+    while (*apple++)
+      ;
+    /* On macOS the name is that of the file. argv[0] can be anything, such as "-sh". */
+    emu_set_progname(*apple && !strncmp(*apple, key, sizeof key - 1) ? *apple + sizeof key - 1 : ((char**)(w + 1))[0]);
+  }
+
   emu_set_args(argc, (char**)(w + 1));
   init_ctype();
 #if defined(__i386__) || defined(__x86_64__) || defined(__arm64__)
