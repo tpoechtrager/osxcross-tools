@@ -1,8 +1,8 @@
 /* Replaces instructions that the CPU lacks in the text of the program, so that only the first executions of each raise
  * SIGILL. Used by the signal handlers of helper.c.
  *
- * An instruction that has one with the same operands in ARMv8.0 becomes that one. RCpc2 becomes a branch to a stub
- * that does the work. Stubs lie in areas that the loader keeps free near the text of each image. Only the ranges
+ * An instruction that has one with the same operands in ARMv8.0 becomes that one. LSE and RCpc2 become a branch to a
+ * stub that does the work. Stubs lie in areas that the loader keeps free near the text of each image. Only the ranges
  * of text that the loader has announced are changed: pages of files that no other process shares.
  *
  * The program must not see that it runs in a stub: a handler that uses the registers of the program calls patch_leave()
@@ -77,10 +77,13 @@ int patch_has_stub(uint32_t insn);
 
 /* A stub. The first word raises SIGILL and leads to the emulation of the instruction, see on_fault() in helper.c. On a
  * chip with different cores some may have the instruction: they execute it and take the branch behind it. */
-#define STUB_CODE 5
+#define STUB_CODE 16
 struct patch_stub {
-  uint32_t insn, next; /* the original instruction, a branch to the one behind it */
-  uint32_t commit;     /* the index in CODE of the instruction behind the access */
+  uint32_t insn, next;          /* the original instruction, a branch to the one behind it */
+  uint8_t commit;               /* the index in CODE of the instruction behind the access; LSE: cbnz behind the store */
+  uint8_t flags_from, flags_to; /* from and up to these, scratch[2] has NZCV of the program; 0: nowhere */
+  uint8_t branch;               /* the index of the branch at the end */
+  uint8_t scratch[4];           /* LSE: registers that the stub saves and uses, see build_lse() */
   uint32_t code[STUB_CODE];
 };
 #endif

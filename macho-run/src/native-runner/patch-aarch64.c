@@ -151,6 +151,10 @@ static unsigned emit(struct code* c, uint32_t word) {
   return c->count++;
 }
 
+static uint32_t registers(unsigned rm, unsigned rn, unsigned rd) {
+  return rm << 16 | rn << 5 | rd;
+}
+
 static uint32_t branch(uint64_t from, uint64_t to) {
   return 0x14000000 | ((uint32_t)((int64_t)(to - from) >> 2) & 0x3ffffff);
 }
@@ -159,13 +163,98 @@ static uint64_t branch_target(uint32_t insn, uint64_t pc) {
   return pc + (uint64_t)((int64_t)((uint64_t)insn << 38) >> 36);
 }
 
-enum { DMB_ISH = 0xd5033bbf };
+enum { DMB_ISH = 0xd5033bbf, FRAME = 160 /* 128 bytes below sp belong to the program */ };
+
+/* x9 to x17, without those of the instruction. */
+static void choose_scratch(uint32_t insn, uint8_t scratch[4]) {
+  unsigned r = 9;
+
+  for (int i = 0; i < 4; r++)
+    if (r != RD(insn) && r != RN(insn) && r != RM(insn))
+      scratch[i++] = (uint8_t)r;
+}
+
+/* Until the commit no register of the program changes besides the scratch registers and sp, so that patch_leave() can
+ * restart the instruction. There is one store and one commit. The order of ldaxr, stlxr and dmb ish is at least that of
+ * every variant of the instruction. Register 31 is the zero register in all forms here that take an operand of the
+ * program.
+ *
+ *         stp   a, b, [sp, #-160]!
+ *         stp   c, d, [sp, #16]
+ *         add   d, sp, #160          if the base is sp
+ *     1:  ldaxr a, [base]
+ *         ...                        b: the new value
+ *         stlxr c, b, [base]
+ * commit: cbnz  c, 1b
+ *         dmb   ish
+ *         mov   result, a            unless it is xzr
+ *         ldp   c, d, [sp, #16]
+ *         ldp   a, b, [sp], #160
+ *         b     site + 4 */
+static void build_lse(uint32_t insn, struct patch_stub* s, struct code* c) {
+  const int is_cas = a64_decode(insn) == A64_CAS;
+  const unsigned size = insn >> 30, op = insn >> 12 & 15, operand = RM(insn);
+  const uint32_t sf = size == 3 ? 1u << 31 : 0, small = size < 2;
+  const uint32_t half = size == 1 ? 0x2000 : 0; /* of uxtb and sxtb: makes them uxth and sxth */
+  uint32_t base = RN(insn), new_value;
+
+  choose_scratch(insn, s->scratch);
+  const uint32_t a = s->scratch[0], b = s->scratch[1], w = s->scratch[2], d = s->scratch[3];
+  const unsigned result = is_cas ? RM(insn) : RD(insn);
+
+  emit(c, 0xa9800000 | (-FRAME / 8 & 127) << 15 | b << 10 | 31 << 5 | a);
+  emit(c, 0xa9000000 | 2 << 15 | d << 10 | 31 << 5 | w);
+  if (base == 31) {
+    emit(c, 0x91000000 | FRAME << 10 | 31 << 5 | d);
+    base = d;
+  }
+
+  const unsigned retry = emit(c, size << 30 | 0x085ffc00 | base << 5 | a); /* ldaxr */
+
+  new_value = b;
+  if (is_cas) { /* a value that differs is stored again, as the emulation does */
+    emit(c, sf | 0x2a0003e0 | registers(RD(insn), 0, b)); /* mov b, new */
+    emit(c, sf | 0x4a000000 | registers(operand, a, w));  /* eor w, a, expected */
+    if (small)
+      emit(c, 0x53001c00 | half | registers(0, w, w)); /* uxtb w, w */
+    emit(c, sf | 0x34000000 | 2 << 5 | w);             /* cbz w, stlxr */
+    emit(c, sf | 0x2a0003e0 | registers(a, 0, b));     /* mov b, a */
+  } else if (op == 8) { /* swp */
+    new_value = operand;
+  } else if (op < 4) { /* ldadd, ldclr, ldeor, ldset: add, bic, eor, orr */
+    static const uint32_t operations[] = {0x0b000000, 0x0a200000, 0x4a000000, 0x2a000000};
+
+    emit(c, sf | operations[op] | registers(operand, a, b));
+  } else { /* ldsmax, ldsmin, ldumax, ldumin */
+    static const uint32_t conditions[] = {12, 11, 8, 3}; /* gt, lt, hi, lo */
+    const int is_signed = op < 6;
+
+    emit(c, 0xd53b4200 | w); /* mrs w, nzcv */
+    if (small && is_signed)
+      emit(c, 0x13001c00 | half | registers(0, a, a)); /* sxtb a, a */
+    if (small)                                         /* cmp a, operand, uxtb or sxtb */
+      s->flags_from = (uint8_t)emit(c, 0x6b20001f | (is_signed ? 0x8000 : 0) | half | registers(operand, a, 0));
+    else
+      s->flags_from = (uint8_t)emit(c, sf | 0x6b00001f | registers(operand, a, 0));
+    s->flags_from++;
+    emit(c, sf | 0x1a800000 | conditions[op - 4] << 12 | registers(operand, a, b)); /* csel b, a, operand */
+    s->flags_to = (uint8_t)emit(c, 0xd51b4200 | w);                                 /* msr nzcv, w */
+  }
+
+  emit(c, size << 30 | 0x0800fc00 | registers(w, base, new_value)); /* stlxr */
+  s->commit = (uint8_t)emit(c, 0x35000000 | ((retry - c->count) & 0x7ffff) << 5 | w);
+  emit(c, DMB_ISH);
+  if (result != 31)
+    emit(c, small ? 0x53001c00 | half | registers(0, a, result) : sf | 0x2a0003e0 | registers(a, 0, result));
+  emit(c, 0xa9400000 | 2 << 15 | d << 10 | 31 << 5 | w);
+  emit(c, 0xa8c00000 | FRAME / 8 << 15 | b << 10 | 31 << 5 | a);
+}
 
 /* ldapur and stlur: ldur and stur, which have the same fields, with barriers. No other register and no stack. */
 static void build_rcpc2(uint32_t insn, struct patch_stub* s, struct code* c) {
   if (!(insn >> 22 & 3))
     emit(c, DMB_ISH);
-  s->commit = emit(c, (insn & 0xc0ffffff) | 0x38000000) + 1;
+  s->commit = (uint8_t)(emit(c, (insn & 0xc0ffffff) | 0x38000000) + 1);
   emit(c, DMB_ISH);
 }
 
@@ -192,14 +281,20 @@ static uint64_t build_stub(uint32_t insn, uint64_t site, struct area* a) {
   a->next += sizeof *s;
   s->insn = insn;
   s->next = branch(at + 4, site + 4);
-  build_rcpc2(insn, s, &c);
+  if (a64_decode(insn) == A64_LDAPUR)
+    build_rcpc2(insn, s, &c);
+  else
+    build_lse(insn, s, &c);
+  s->branch = (uint8_t)c.count;
   emit(&c, branch((uint64_t)&s->code[c.count], site + 4));
   clean_cache(at, at + sizeof *s);
   return (uint64_t)s->code;
 }
 
 int patch_has_stub(uint32_t insn) {
-  return a64_decode(insn) == A64_LDAPUR;
+  const enum a64_kind kind = a64_decode(insn);
+
+  return kind == A64_ATOMIC || kind == A64_CAS || kind == A64_LDAPUR;
 }
 
 uint32_t patch_direct(uint32_t insn) {
@@ -350,10 +445,49 @@ int patch_original(uint64_t pc, uint32_t* insn, uint64_t* site) {
   return s != 0;
 }
 
+static uint64_t zero_extend(uint64_t value, unsigned size) {
+  const unsigned unused = 64 - (8u << size);
+
+  return value << unused >> unused;
+}
+
+/* INDEX is that of the next instruction in the code. */
+static enum patch_left leave_lse(const struct patch_stub* s, unsigned index, uint64_t* x, uint64_t* pstate, int fault) {
+  const uint8_t* r = s->scratch;
+  const int done = index > s->commit || (index == s->commit && !(uint32_t)x[r[2]]);
+
+  if (index == s->branch) /* the frame is gone, and all registers are those of the program */
+    return PATCH_BEHIND;
+  if (index == 0)
+    return PATCH_BEFORE;
+
+  if (done) {
+    const unsigned result = a64_decode(s->insn) == A64_CAS ? RM(s->insn) : RD(s->insn);
+
+    if (result != 31)
+      x[result] = zero_extend(x[r[0]], s->insn >> 30);
+  } else if (s->flags_from && index >= s->flags_from && index <= s->flags_to) {
+    *pstate = (*pstate & ~0xf0000000ull) | (x[r[2]] & 0xf0000000ull);
+  }
+
+  /* The second stp has not changed a register yet. A fault behind the commit is that of a ldp: another thread has
+   * unmapped the stack, so the scratch registers are lost, and the caller reports the fault. In every other case that
+   * happens between the interruption and these loads: then they fail in the same way. In the handler of a fault the
+   * signal is blocked, and such a failure ends the program. */
+  if (index > 1 && !(fault && done))
+    for (unsigned i = 0; i < 4; i++) {
+      uint64_t value;
+
+      if (access_read8(x[31] + i * 8, &value) == ACCESS_DONE)
+        x[r[i]] = value;
+    }
+  x[31] += FRAME;
+  return done ? PATCH_BEHIND : PATCH_BEFORE;
+}
+
 enum patch_left patch_leave(uint64_t* x, uint64_t* pc, uint64_t* pstate, int fault) {
   enum patch_left left = PATCH_OUTSIDE;
 
-  (void)x, (void)pstate; /* the stubs change no other registers */
   patch_lock();
   const struct area* a = area_of(*pc);
 
@@ -364,8 +498,10 @@ enum patch_left patch_leave(uint64_t* x, uint64_t* pc, uint64_t* pstate, int fau
 
     if (offset < code)
       left = offset ? PATCH_BEHIND : PATCH_BEFORE; /* offset 4: a CPU that has the instruction has executed it */
-    else
+    else if (a64_decode(s->insn) == A64_LDAPUR)
       left = (offset - code) / 4 >= s->commit ? PATCH_BEHIND : PATCH_BEFORE;
+    else
+      left = leave_lse(s, (unsigned)(offset - code) / 4, x, pstate, fault);
 
     /* The barrier of the stub that may have been skipped. */
     if (left == PATCH_BEHIND)
