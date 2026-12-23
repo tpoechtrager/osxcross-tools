@@ -80,8 +80,19 @@ def listing(data):
     return ("\n".join(lines) + "\n").encode("utf-8"), entries
 
 
-def check_with_cpio(data, entries):
+def find_cpio():
+    """GNU's or libarchive's cpio. That of OpenBSD has neither --quiet nor
+    long names."""
     tool = shutil.which("cpio")
+    if tool and subprocess.run([tool, "--version"], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL).returncode == 0:
+        return tool
+    return None
+
+
+def check_with_cpio(data, entries):
+    tool = find_cpio()
     if not tool:
         return
     p = subprocess.run([tool, "-it", "--quiet"], input=data,
@@ -134,7 +145,7 @@ def tool_cases(m):
                                stdout=subprocess.PIPE, check=True
                                ).stdout.decode("utf-8")
         names = "\n".join(sorted(names.splitlines())) + "\n"
-        cpio = shutil.which("cpio")
+        cpio = find_cpio()
         tar = shutil.which("bsdtar")
         for fmt in ("odc", "newc", "crc"):
             if cpio:
