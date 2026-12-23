@@ -67,10 +67,12 @@ lists, `NSInvocation` (calls), key-value coding and observing, timers and the ru
 Their expected output follows Apple's documentation and was not compared with a Mac.
 
 `CFMachPort` and `CFMessagePort` work in the run loop and with a dispatch queue, `CFMessagePort` also between processes of the run.  
-[cf-ports.c](../../tests/selftest/cf-ports.c) and [cf-ports-proc.c](../../tests/selftest/cf-ports-proc.c) test them. Their expected output is that of macOS 27.
+[cf-ports.c](../../tests/selftest/cf-ports.c) and [cf-ports-proc.c](../../tests/selftest/cf-ports-proc.c) test them. Their expected output is that of macOS 27.  
+`NSPort`, `NSMachPort` and `NSPortMessage` work in the run loop ([foundation-ports.m](../../tests/selftest/foundation-ports.m)).
 
 Does not work:
 
+- `NSMessagePort`, `NSSocketPort`, `NSPortNameServer` and `NSConnection`.
 - As on macOS, a child of `fork` cannot use the run loop if the parent has used CoreFoundation. It has to `exec`.
 - There is no ICU: `NSDateFormatter` and `NSNumberFormatter` raise an exception when they format or parse,
   `NSRegularExpression` returns `nil`, and there is no locale data, calendar other than the built-in Gregorian

@@ -1,0 +1,48 @@
+--- a/src/NSThread.m
++++ b/src/NSThread.m
+@@ -21,6 +21,8 @@
+ #import <objc/message.h>
+ #import <execinfo.h>
+ 
++// Changed by macho-run, 2026-12-23: performSelector:onThread: keeps the order of the calls and its run loop.
++
+ CFRunLoopRef _CFRunLoopGet0(pthread_t t);
+ CFTypeRef _CFRunLoopGet2(CFRunLoopRef rl);
+ 
+@@ -472,10 +474,15 @@
+ 
+ - (void)_nq:(_NSThreadPerformInfo *)info
+ {
++    // The run loop handles its sources by their order: the selectors are performed in the order of the calls
++    static CFIndex lastOrder;
++    CFIndex order;
+     @synchronized(self) {
+         [_performers addObject:info];
++        order = __atomic_add_fetch(&lastOrder, 1, __ATOMIC_RELAXED);
+     }
+-    CFRunLoopRef rl = _CFRunLoopGet0(_thread);
++    // The selector may end the thread, and with it its run loop, before this method returns
++    CFRunLoopRef rl = (CFRunLoopRef)CFRetain(_CFRunLoopGet0(_thread));
+     CFRunLoopSourceContext ctx = {
+         .version = 0,
+         .info = info,
+@@ -483,13 +490,16 @@
+     };
+     // A single source, added to every mode: the selector is performed once, and the source the
+     // performer removes is the one that was added
+-    info->source = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &ctx);
++    CFRunLoopSourceRef source = CFRunLoopSourceCreate(kCFAllocatorDefault, order, &ctx);
++    info->source = (CFRunLoopSourceRef)CFRetain(source);
+     for (NSString *mode in info->modes)
+     {
+-        CFRunLoopAddSource(rl, info->source, (CFStringRef)mode);
++        CFRunLoopAddSource(rl, source, (CFStringRef)mode);
+     }
+-    CFRunLoopSourceSignal(info->source);
++    CFRunLoopSourceSignal(source);
++    CFRelease(source);
+     CFRunLoopWakeUp(rl);
++    CFRelease(rl);
+ }
+ 
+ @end

@@ -1,0 +1,38 @@
+NSPort port: NSMachPort valid 1
+alloc init: NSMachPort
+NSMachPort port: NSMachPort
+rights 0x30000
+same port: same object 1 equal 1 reserved 0
+delegate 1
+nothing to do: run 1 messages 0
+send 1
+run 1 messages 1 id 42 parts 3 main 1
+parts 'abc' 0, reply port same 1, part port same 1
+no reply port: 1
+run 1 messages 2 id 7 parts 0 reply port 0
+big: 1
+run 1 same 1
+full queue: sent 5 ok 0 exception none
+notification: valid 0
+invalidated: valid 0 notifications 1 rights 0
+again: notifications 1
+run 1
+send to an invalid port: 0 exception NSInvalidSendPortException
+add an invalid port: exception none
+port 0: 0
+options 0: run 1 value 1
+rights after invalidate 0x30000
+options 1: run 1 value 3
+rights after invalidate 0x20000
+options 2: run 1 value 7
+rights after invalidate 0x100000
+options 3: run 1 value 15
+rights after invalidate 0
+port died: notifications 1 valid 0
+released: rights 0x30000
+300 ports
+on the thread: 1
+idle 1
+100 more: 101
+on the main thread: 15
+done

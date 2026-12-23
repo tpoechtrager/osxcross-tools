@@ -1,0 +1,196 @@
+--- a/src/NSPort.m
++++ b/src/NSPort.m
+@@ -22,6 +22,43 @@
+ 
+ extern CFMachPortContext *_CFMachPortGetContext(CFMachPortRef mp);
+ 
++// Changed by macho-run, 2026-12-23: the options for the rights have an effect, one notification for an invalidated
++// port, messages without a reply port or without descriptors, NO when the time for sending is over, reply ports
++// without a send right.
++
++// The context of the CFMachPort: the delegate first, as setDelegate: and delegate expect it.
++struct port_info {
++    id delegate;
++    NSMachPortOptions options;
++    mach_port_t port;
++};
++
++static void release_rights(mach_port_t port, NSMachPortOptions options)
++{
++    if (options & NSMachPortDeallocateSendRight) {
++        mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_SEND, -1);
++    }
++    if (options & NSMachPortDeallocateReceiveRight) {
++        mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_RECEIVE, -1);
++    }
++}
++
++// Called once, when the CFMachPort becomes invalid.
++static void release_info(const void *info)
++{
++    const struct port_info *p = info;
++    release_rights(p->port, p->options);
++    free((void *) info);
++}
++
++// How a send right for PORT goes into a message.
++static mach_msg_type_name_t send_disposition(mach_port_t port)
++{
++    mach_port_type_t type = 0;
++    mach_port_type(mach_task_self(), port, &type);
++    return (type & MACH_PORT_TYPE_RECEIVE) ? MACH_MSG_TYPE_MAKE_SEND : MACH_MSG_TYPE_COPY_SEND;
++}
++
+ @interface NSMachPort ()
+ 
+ - (BOOL) sendBeforeTime: (NSTimeInterval) time
+@@ -244,7 +281,7 @@
+     NSMachPort *sendPort = (NSMachPort *) [NSMachPort portWithMachPort: message->header.msgh_remote_port];
+     uint32_t msgid = message->header.msgh_id;
+ 
+-    NSUInteger count = message->body.msgh_descriptor_count;
++    NSUInteger count = (message->header.msgh_bits & MACH_MSGH_BITS_COMPLEX) ? message->body.msgh_descriptor_count : 0;
+     NSMutableArray *components = [NSMutableArray arrayWithCapacity: count];
+ 
+     char *descriptor = (char *) (message + 1);
+@@ -253,7 +290,9 @@
+         if (type_descriptor->type == MACH_MSG_PORT_DESCRIPTOR) {
+             mach_msg_port_descriptor_t *port_descriptor = (mach_msg_port_descriptor_t *) descriptor;
+             NSMachPort *port = (NSMachPort *) [NSMachPort portWithMachPort: port_descriptor->name];
+-            [components addObject: port];
++            if (port != nil) {
++                [components addObject: port];
++            }
+             descriptor += sizeof(mach_msg_port_descriptor_t);
+         } else if (type_descriptor->type == MACH_MSG_OOL_DESCRIPTOR) {
+             mach_msg_ool_descriptor_t *ool_descriptor = (mach_msg_ool_descriptor_t *) descriptor;
+@@ -296,16 +335,15 @@
+         }
+     } else {
+         [self dealloc];
+-        // Now, the real plot twist: options are ignored,
+-        // and the port rights never get released.
+-        (void) options;
+ 
+-        id *delegateRef = (id *)calloc(sizeof(id), 1);
++        struct port_info *info = calloc(1, sizeof(*info));
++        info->options = options;
++        info->port = machPort;
+         CFMachPortContext context = {
+             0,
+-            delegateRef,
++            info,
+             NULL,
+-            (void (*)(const void *)) &free,
++            &release_info,
+             NULL
+         };
+         Boolean shouldFreeInfo = false;
+@@ -317,7 +355,10 @@
+             &shouldFreeInfo
+         );
+         if (shouldFreeInfo) {
+-            free(context.info);
++            free(info);
++        }
++        if (self == nil) {
++            return nil;
+         }
+         CFMachPortSetInvalidationCallBack((CFMachPortRef) self, _NSPortDeathNotify);
+     }
+@@ -350,6 +391,9 @@
+     else
+     {
+         CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, (CFMachPortRef) self, 0);
++        if (source == NULL) { // the port is invalid
++            return;
++        }
+         CFRunLoopAddSource([runLoop getCFRunLoop], source, (CFStringRef) mode);
+         CFRelease(source);
+     }
+@@ -364,6 +408,9 @@
+     else
+     {
+         CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, (CFMachPortRef) self, 0);
++        if (source == NULL) {
++            return;
++        }
+         CFRunLoopRemoveSource([runLoop getCFRunLoop], source, (CFStringRef) mode);
+         CFRelease(source);
+     }
+@@ -371,32 +418,22 @@
+ 
+ - (void) invalidate
+ {
+-    BOOL invalidated = NO;
+     if ([self class] != [NSMachPort class])
+     {
+         if (_machPort != 0)
+         {
+             [self setDelegate: nil];
+-            mach_port_deallocate(mach_task_self(), _machPort);
++            release_rights(_machPort, _flags);
+             _machPort = 0;
+-            invalidated = YES;
++            [[NSNotificationCenter defaultCenter] postNotificationName: NSPortDidBecomeInvalidNotification
++                                                                object: self
++                                                              userInfo: nil];
+         }
+     }
+     else
+     {
+-        if (CFMachPortIsValid((CFMachPortRef) self))
+-        {
+-            uint32_t mach_port = CFMachPortGetPort((CFMachPortRef) self);
+-            CFMachPortInvalidate((CFMachPortRef) self);
+-            mach_port_deallocate(0, mach_port);
+-            invalidated = YES;
+-        }
+-    }
+-    if (invalidated)
+-    {
+-        [[NSNotificationCenter defaultCenter] postNotificationName: NSPortDidBecomeInvalidNotification
+-                                                            object: self
+-                                                          userInfo: nil];
++        // _NSPortDeathNotify posts the notification.
++        CFMachPortInvalidate((CFMachPortRef) self);
+     }
+ }
+ 
+@@ -468,7 +505,7 @@
+     size_t size = sizeof(*message) + count * sizeof(mach_msg_descriptor_t);
+     message = calloc(1, size);
+ 
+-    mach_msg_type_name_t reply_type_name = (receivePort != MACH_PORT_NULL) ? MACH_MSG_TYPE_MAKE_SEND : 0;
++    mach_msg_type_name_t reply_type_name = (receivePort != nil) ? send_disposition([(NSMachPort *) receivePort machPort]) : 0;
+     message->header.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, reply_type_name) | MACH_MSGH_BITS_COMPLEX;
+     message->header.msgh_remote_port = [(NSMachPort *) sendPort machPort];
+     message->header.msgh_local_port = [(NSMachPort *) receivePort machPort];
+@@ -482,7 +519,7 @@
+             NSMachPort *port = (NSMachPort *) component;
+             mach_msg_port_descriptor_t *port_descriptor = (mach_msg_port_descriptor_t *) descriptor;
+             port_descriptor->name = [port machPort];
+-            port_descriptor->disposition = MACH_MSG_TYPE_COPY_SEND; // ???
++            port_descriptor->disposition = send_disposition(port_descriptor->name);
+             port_descriptor->type = MACH_MSG_PORT_DESCRIPTOR;
+             descriptor += sizeof(mach_msg_port_descriptor_t);
+         } else if ([component respondsToSelector: @selector(bytes)]) {
+@@ -500,6 +537,9 @@
+     }
+ 
+     mach_msg_option_t options = MACH_SEND_MSG;
++    if (!(time > 0)) {
++        time = 0;
++    }
+     BOOL useTimeout = time * 1000 < UINT_MAX;
+     if (useTimeout) {
+         options |= MACH_SEND_TIMEOUT;
+@@ -519,6 +559,8 @@
+     switch (kr) {
+         case MACH_MSG_SUCCESS:
+              return YES;
++        case MACH_SEND_TIMED_OUT:
++            return NO;
+         case MACH_SEND_INVALID_DEST:
+             [NSException raise: NSInvalidSendPortException
+                         format: @"%s: invalid send port", __PRETTY_FUNCTION__];

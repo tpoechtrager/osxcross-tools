@@ -1860,6 +1860,8 @@ if [ -f "$RT/foundation-runtime" ]; then
     -framework CoreFoundation
   objc_cf_check cf-ports-proc "$B/tests/selftest/cf-ports-proc.c" "$B/tests/selftest/cf-ports-proc.expected" \
     -framework CoreFoundation
+  objc_cf_check foundation-ports "$B/tests/selftest/foundation-ports.m" "$B/tests/selftest/foundation-ports.expected" \
+    -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
   objc_cf_check foundation-load "$B/tests/selftest/foundation-load.m" "$B/tests/selftest/foundation-load.expected" \
     -fobjc-arc -framework Foundation
   objc_cf_check foundation-limits "$B/tests/selftest/foundation-limits.m" "$B/tests/selftest/foundation-limits.expected" \
