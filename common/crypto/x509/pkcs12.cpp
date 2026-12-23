@@ -35,8 +35,7 @@ const char *const OIDPBMAC1 = "1.2.840.113549.1.5.14";
 // Iteration counts above this are taken for a broken or hostile file.
 const int64_t MaxIterations = 10000000;
 
-// Nested SafeContents bags and constructed OCTET STRINGs deeper than this
-// are rejected.
+// Nested SafeContents bags deeper than this are rejected.
 const int MaxNesting = 8;
 
 struct HashName {
@@ -145,37 +144,6 @@ util::Bytes toBMPString(const std::string &text) {
   result.push_back(0);
   result.push_back(0);
   return result;
-}
-
-// The content of an OCTET STRING or of an IMPLICIT one with 'tag', also
-// when it is constructed from parts (BER). 'depth' is the number of
-// constructed strings around the element.
-bool readOctets(const der::Element &element, uint8_t primitiveTag,
-                util::Bytes &octets, int depth = 0) {
-  if (element.tag == primitiveTag) {
-    octets = element.getContent();
-    return true;
-  }
-
-  if (element.tag != (primitiveTag | der::Constructed) || depth >= MaxNesting)
-    return false;
-
-  der::Reader reader(element);
-  util::Bytes result;
-
-  while (!reader.atEnd()) {
-    der::Element part;
-    util::Bytes partOctets;
-
-    if (!reader.next(part) ||
-        !readOctets(part, der::TagOctetString, partOctets, depth + 1))
-      return false;
-
-    result.insert(result.end(), partOctets.begin(), partOctets.end());
-  }
-
-  octets = result;
-  return true;
 }
 
 bool readAlgorithm(der::Reader &reader, std::string &oid,
@@ -363,7 +331,7 @@ PKCS12Status Reader::read(const util::Bytes &file, std::string &error) {
   der::Reader wrapperReader(wrapper);
 
   if (!wrapperReader.next(octets) ||
-      !readOctets(octets, der::TagOctetString, content))
+      !der::readOctets(octets, der::TagOctetString, content))
     return fail(PKCS12_INVALID, "not a PKCS#12 file", error);
 
   if (present) {
@@ -404,7 +372,7 @@ PKCS12Status Reader::read(const util::Bytes &file, std::string &error) {
     util::Bytes safeContents;
 
     if (oid == OIDData) {
-      if (!readOctets(inner, der::TagOctetString, safeContents))
+      if (!der::readOctets(inner, der::TagOctetString, safeContents))
         return fail(PKCS12_INVALID, "invalid PKCS#12 contents", error);
     } else if (oid == OIDEncryptedData) {
       // EncryptedData (RFC 5652, 8) with an EncryptedContentInfo.
@@ -424,7 +392,7 @@ PKCS12Status Reader::read(const util::Bytes &file, std::string &error) {
       if (!infoFields.read(der::TagOID, contentType) ||
           !readAlgorithm(infoFields, algorithm, parameters) ||
           !infoFields.next(encrypted) ||
-          !readOctets(encrypted, der::contextTag(0, /*constructed=*/false),
+          !der::readOctets(encrypted, der::contextTag(0, /*constructed=*/false),
                       input))
         return fail(PKCS12_INVALID, "invalid PKCS#12 contents", error);
 
@@ -748,7 +716,7 @@ PKCS12Status Reader::readBag(const der::Element &bag, int depth,
     if (value.tag != der::TagSequence ||
         !readAlgorithm(keyReader, algorithm, parameters) ||
         !keyReader.next(encrypted) ||
-        !readOctets(encrypted, der::TagOctetString, key))
+        !der::readOctets(encrypted, der::TagOctetString, key))
       return fail(PKCS12_INVALID, "invalid PKCS#12 contents", error);
 
     util::Bytes decrypted;
@@ -787,7 +755,7 @@ PKCS12Status Reader::readBag(const der::Element &bag, int depth,
 
     if (certOID == OIDX509Certificate) {
       if (!certValueReader.next(certValue) ||
-          !readOctets(certValue, der::TagOctetString, certificate))
+          !der::readOctets(certValue, der::TagOctetString, certificate))
         return fail(PKCS12_INVALID, "invalid PKCS#12 contents", error);
 
       certificates.push_back(certificate);

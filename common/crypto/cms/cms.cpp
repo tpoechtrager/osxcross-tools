@@ -448,10 +448,10 @@ bool parseContentInfo(const util::Bytes &ber, ParsedSignedData &result,
   if (present) {
     der::Reader octetReader(explicitContent);
 
-    if (!octetReader.read(der::TagOctetString, octets))
+    // Apple's tools write one string; BER also allows parts.
+    if (!octetReader.next(octets) ||
+        !der::readOctets(octets, der::TagOctetString, result.content))
       return fail("invalid CMS signature", error);
-
-    result.content = octets.getContent();
   }
 
   if (!fields.readOptional(der::contextTag(0, true), certificates, present))

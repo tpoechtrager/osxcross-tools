@@ -1117,6 +1117,38 @@ util::Bytes signToken(const std::string &name, const util::Bytes &tstInfo,
   return util::toBytes(token);
 }
 
+// The token with its content in a constructed OCTET STRING of two parts.
+util::Bytes splitContent(const util::Bytes &token) {
+  util::Bytes data;
+  REQUIRE(der::convertBER(token, data));
+  der::Reader top(data);
+  der::Element contentInfo;
+  REQUIRE(top.next(contentInfo));
+  const std::vector<der::Element> info = children(contentInfo);
+  const std::vector<der::Element> signedData =
+      children(children(info.at(1)).at(0));
+  const std::vector<der::Element> encapsulated = children(signedData.at(2));
+  const util::Bytes content =
+      children(encapsulated.at(1)).at(0).getContent();
+  const util::Bytes first(content.begin(), content.begin() + 10),
+      second(content.begin() + 10, content.end());
+  std::vector<util::Bytes> fields;
+
+  for (const der::Element &field : signedData)
+    fields.push_back(field.getEncoding());
+
+  fields[2] = der::sequence(
+      {encapsulated.at(0).getEncoding(),
+       der::encode(der::contextTag(0, true),
+                   {der::encode(der::TagOctetString | der::Constructed,
+                                {der::octetString(first),
+                                 der::octetString(second)})})});
+  return der::sequence(
+      {info.at(0).getEncoding(),
+       der::encode(der::contextTag(0, true),
+                   {encodeAll(der::TagSequence, fields)})});
+}
+
 cms::TimestampStatus verifyToken(const util::Bytes &token,
                                  const util::Bytes &signature,
                                  std::string &error) {
@@ -1147,4 +1179,20 @@ TEST("time-stamp tokens of authorities with other algorithms") {
                        signature, error),
            cms::TIMESTAMP_BAD_ALGORITHM);
   CHECK_EQ(error, "unsupported digest algorithm of the time-stamp authority");
+}
+
+TEST("content of CMS signatures in parts") {
+  harness::requireOpenSSL();
+  const util::Bytes signature = util::toBytes("the signature value");
+  std::string error;
+  makeAuthority("tsa", "rsa:2048");
+  // After the authority, so that its time is within the validity.
+  const util::Bytes tstInfo = makeTSTInfo(signature);
+  CHECK_EQ(verifyToken(splitContent(signToken("tsa", tstInfo)), signature,
+                       error),
+           cms::TIMESTAMP_VALID);
+  // openssl writes a constructed string with indefinite lengths.
+  CHECK_EQ(verifyToken(signToken("tsa", tstInfo, "sha256", {"-stream"}),
+                       signature, error),
+           cms::TIMESTAMP_VALID);
 }

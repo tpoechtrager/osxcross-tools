@@ -130,6 +130,12 @@ bool parseInteger(const Element &element, int64_t &value);
 // An OBJECT IDENTIFIER in dotted form: "1.2.840.113549.1.7.2".
 bool parseOID(const Element &element, std::string &oid);
 
+// The content of an OCTET STRING or of an IMPLICIT one with 'primitiveTag',
+// also when it is constructed from parts (BER). Fails for more than 8
+// nested constructed strings.
+bool readOctets(const Element &element, uint8_t primitiveTag,
+                util::Bytes &octets);
+
 // UTCTime ("YYMMDDHHMMSSZ") or GeneralizedTime ("YYYYMMDDHHMMSSZ") as
 // seconds since 1970 in UTC.
 bool parseTime(const Element &element, int64_t &seconds);

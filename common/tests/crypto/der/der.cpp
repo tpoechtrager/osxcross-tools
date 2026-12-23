@@ -302,3 +302,30 @@ TEST("BER with indefinite lengths becomes DER") {
   deep.insert(deep.end(), 200, 0);
   CHECK(!der::convertBER(deep, der));
 }
+
+TEST("OCTET STRINGs constructed from parts") {
+  // 24 0a: 04 01 61, and 24 05: 04 01 62, 04 00.
+  const util::Bytes data = {0x24, 0x0a, 0x04, 0x01, 0x61, 0x24,
+                            0x05, 0x04, 0x01, 0x62, 0x04, 0x00};
+  der::Reader reader(data);
+  der::Element element;
+  REQUIRE(reader.next(element));
+  util::Bytes octets = {1};
+  REQUIRE(der::readOctets(element, der::TagOctetString, octets));
+  CHECK_EQ(util::toString(octets), "ab");
+  CHECK(!der::readOctets(element, der::contextTag(0, false), octets));
+
+  util::Bytes nested = der::octetString({0x61});
+
+  for (int i = 0; i < 9; ++i) {
+    ut::Context context(std::to_string(i));
+    der::Reader parts(nested);
+    REQUIRE(parts.next(element));
+    CHECK(der::readOctets(element, der::TagOctetString, octets));
+    nested = der::encode(der::TagOctetString | der::Constructed, nested);
+  }
+
+  der::Reader parts(nested);
+  REQUIRE(parts.next(element));
+  CHECK(!der::readOctets(element, der::TagOctetString, octets));
+}

@@ -307,7 +307,45 @@ std::string twoDigits(unsigned value) {
          static_cast<char>('0' + value % 10);
 }
 
+// Constructed OCTET STRINGs deeper than this are rejected.
+const int MaxStringNesting = 8;
+
+// 'depth' is the number of constructed strings around the element.
+bool readOctetParts(const Element &element, uint8_t primitiveTag, int depth,
+                    util::Bytes &octets) {
+  if (element.tag == primitiveTag) {
+    util::append(octets, element.getContent());
+    return true;
+  }
+
+  if (element.tag != (primitiveTag | Constructed) || depth >= MaxStringNesting)
+    return false;
+
+  Reader reader(element);
+
+  while (!reader.atEnd()) {
+    Element part;
+
+    if (!reader.next(part) ||
+        !readOctetParts(part, TagOctetString, depth + 1, octets))
+      return false;
+  }
+
+  return true;
+}
+
 } // unnamed namespace
+
+bool readOctets(const Element &element, uint8_t primitiveTag,
+                util::Bytes &octets) {
+  util::Bytes result;
+
+  if (!readOctetParts(element, primitiveTag, 0, result))
+    return false;
+
+  octets = result;
+  return true;
+}
 
 bool parseTime(const Element &element, int64_t &seconds) {
   const bool utc = element.tag == TagUTCTime;
