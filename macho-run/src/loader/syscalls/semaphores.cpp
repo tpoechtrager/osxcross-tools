@@ -10,6 +10,7 @@
 // still end (--timeout). A signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "host.h"
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <ctime>
@@ -154,6 +155,38 @@ int unlinkSem(const std::string& name) {
   return fallbackDir().empty() ? sem_unlink(name.c_str()) : unlink((fallbackDir() + name).c_str());
 }
 
+// sem_timedwait of S until END (CLOCK_REALTIME). macOS has none: it polls, with growing pauses. A signal ends the
+// pause, so the call fails with EINTR as sem_timedwait does.
+int timedWait(sem_t* s, const timespec& end) {
+#ifdef __APPLE__
+  for (long pause = 20000;; pause = std::min(2 * pause, 1000000L)) {
+    if (sem_trywait(s) == 0) {
+      return 0;
+    }
+
+    if (errno != EAGAIN) {
+      return -1;
+    }
+
+    timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+
+    if (now.tv_sec > end.tv_sec || (now.tv_sec == end.tv_sec && now.tv_nsec >= end.tv_nsec)) {
+      errno = ETIMEDOUT;
+      return -1;
+    }
+
+    const timespec d = {0, pause};
+
+    if (nanosleep(&d, nullptr) != 0) {
+      return -1;
+    }
+  }
+#else
+  return sem_timedwait(s, &end);
+#endif
+}
+
 // The guest's name, or false when it is too long (ENAMETOOLONG) or unreadable.
 bool guestName(Memory& m, uint64_t addr, std::string& name, int& error) {
   name.clear();
@@ -275,7 +308,7 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
         }
 
         // Darwin's sem_wait fails with EINTR after a handler, also one with SA_RESTART.
-        if (int64_t g = machine.blockingCall(false, r, [&] { return sem_timedwait(s, &t); })) {
+        if (int64_t g = machine.blockingCall(false, r, [&] { return timedWait(s, t); })) {
           machine.setRet(g);
           return;
         }

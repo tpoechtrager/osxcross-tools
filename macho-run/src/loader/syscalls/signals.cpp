@@ -275,8 +275,12 @@ void Signals::useCpuTime(int pid) {
     cpuStat = -1;
   }
 
+#ifdef __APPLE__
+  cpuClock = CLOCK_PROCESS_CPUTIME_ID; // PID is 0: macOS has no --native, and no clock_getcpuclockid
+#else
   clockid_t ck;
   cpuClock = pid && clock_getcpuclockid(pid, &ck) == 0 ? ck : CLOCK_PROCESS_CPUTIME_ID;
+#endif
   cpuPid = pid;
 
   if (pid) {
