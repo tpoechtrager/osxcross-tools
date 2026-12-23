@@ -127,9 +127,8 @@ static uint64_t round_to_integer(uint64_t value, unsigned bits, unsigned limit, 
     }
   }
 
-  if (unbiased >= (int)limit - 1) { /* only -2^(LIMIT - 1) itself is in range */
-    if (sign && unbiased == (int)limit - 1 && !fraction)
-      return value;
+  /* A negative number below -2^(LIMIT - 1) is in range if it has a fraction and rounds to that. */
+  if (unbiased >= (int)limit || (unbiased == (int)limit - 1 && (!sign || (fraction && unbiased >= (int)mantissa)))) {
     *flags |= FPSR_IOC;
     return too_large;
   }
@@ -155,8 +154,8 @@ static uint64_t round_to_integer(uint64_t value, unsigned bits, unsigned limit, 
   }
   integer += (unsigned)up;
 
-  /* Rounding can reach 2^(LIMIT - 1), which only a negative number may. */
-  if (!sign && integer >= 1ull << (limit - 1)) {
+  /* Only a negative number may reach 2^(LIMIT - 1). */
+  if (integer > (1ull << (limit - 1)) - !sign) {
     *flags |= FPSR_IOC;
     return too_large;
   }

@@ -576,6 +576,48 @@ static void check_pointer_authentication(void) {
   expect("pacga: code", x[1], 0);
 }
 
+/* frint32z and frint32x of doubles at the ends of the range of a 32-bit integer, with the exception bits of FPSR. */
+static void check_round_limits(void) {
+  static const struct {
+    double value;
+    unsigned rounding; /* RMode of FPCR for frint32x; 3 is what frint32z does */
+    double result;
+    uint32_t fpsr;
+  } cases[] = {
+      {-2147483648.0, 0, -2147483648.0, 0},      {-2147483648.5, 0, -2147483648.0, 0x10},
+      {-2147483648.75, 0, -2147483648.0, 1},     {-2147483648.75, 1, -2147483648.0, 0x10},
+      {-2147483648.25, 2, -2147483648.0, 1},     {-2147483648.75, 3, -2147483648.0, 0x10},
+      {-2147483649.0, 3, -2147483648.0, 1},      {2147483647.25, 0, 2147483647.0, 0x10},
+      {2147483647.5, 0, -2147483648.0, 1},       {2147483647.75, 3, 2147483647.0, 0x10},
+      {2147483648.0, 3, -2147483648.0, 1},
+  };
+
+  for (unsigned i = 0; i < 2 * (sizeof cases / sizeof cases[0]); i++) {
+    const unsigned k = i / 2;
+    const uint32_t insn = i % 2 ? 0x1e684022 : 0x1e68c022; /* frint32z, frint32x d2, d1 */
+    struct regs cpu = {0}, emu;
+    uint32_t fpsr = 0, fpcr = cases[k].rounding << 22;
+    uint64_t pstate = 0, result;
+    struct emu_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
+
+    if (i % 2 && cases[k].rounding != 3)
+      continue;
+    memcpy(&cpu.v[1][0], &cases[k].value, 8);
+    memcpy(&result, &cases[k].result, 8);
+    cpu.x[31] = (uint64_t)memory + MEMORY / 2;
+    cpu.fpcr = fpcr;
+    emu = cpu;
+    expect("frint32 at the limit", emulate_insn(insn, &s), EMU_DONE);
+    expect("frint32 at the limit: result", emu.v[2][0], result);
+    expect("frint32 at the limit: FPSR", fpsr, cases[k].fpsr);
+    if (cpu_has(SECOND(1ul << 8))) {
+      run_insn(insn, &cpu);
+      expect("frint32 at the limit: result of the CPU", cpu.v[2][0], result);
+      expect("frint32 at the limit: FPSR of the CPU", cpu.fpsr, cases[k].fpsr);
+    }
+  }
+}
+
 static int dc_cvac_faults(uint64_t address) {
   if (sigsetjmp(native_fault, 1))
     return 1;
@@ -635,6 +677,7 @@ static int check_state(void) {
   check_pstate_bit("SSBS", 1u << 12, 0xd503403f, 0xd51b42c3, 0xd53b42c3, cpu_has(1ul << 28) ? native_ssbs : 0,
                    native_ssbs_immediate);
   check_pointer_authentication();
+  check_round_limits();
   check_cache_clean("dc cvap", 0xd50b7c21, 1ul << 16, native_cvap);
   check_cache_clean("dc cvadp", 0xd50b7d21, SECOND(1ul << 0), native_cvadp);
   expect("cfp rctx", emulate_insn(0xd50b7381, &s), EMU_DONE);
