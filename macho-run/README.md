@@ -1,10 +1,10 @@
 # macho-run
 
-`macho-run` runs Mach-O command-line programs on Linux and macOS.
+`macho-run` runs Mach-O command-line programs on Linux.
 
 It supports two modes:
-- **[Native mode](docs/using/native-mode.md)** is the default on Linux when the program can run on the host CPU.
-- **[Unicorn](docs/using/unicorn.md)** emulates the CPU on macOS and when a program cannot run natively on Linux.
+- **[Native mode](docs/using/native-mode.md)** is the default when the program can run on the host CPU.
+- **[Unicorn](docs/using/unicorn.md)** emulates the CPU when a program cannot run natively.
 
 `macho-run` runs binaries for the following platforms:
 
@@ -19,7 +19,7 @@ It supports two modes:
 ## Contents
 
 - [What it can run](#what-it-can-run)
-- [Building on Linux](#building-on-linux)
+- [Building](#building)
 - [Running a program](#running-a-program)
 - [Compiling a first test](#compiling-a-first-test)
 - [Documentation](#documentation)
@@ -33,57 +33,73 @@ The loader accepts thin and universal binaries for these architectures.
 - 64-bit `ARM`: `arm64`, `arm64e` and `arm64_32` (32-bit pointers)
 - Intel: `i386` and `x86_64`
 
-All of these architectures can run natively on Linux with a compatible CPU and kernel.  
-Native `arm64` execution needs an `aarch64` CPU (ARMv8.0 or later). ARMv8.4 or later is recommended.
+All of these architectures can run natively with a compatible CPU and kernel.  
+Native `arm64` execution needs an `aarch64` CPU (ARMv8.0 or later). ARMv8.4 or later is [recommended](docs/using/native-mode.md#cpu-requirements).
 
 Examples of programs that run in `macho-run` include
 
-- [Compiler test programs](docs/using/compiler-testing.md), including GCC's C torture tests and C++ ABI tests
+- [Xcode command-line tools](docs/using/xcode-tools.md), including `clang`, `ld`, `otool` and `dsymutil`
+- [Compiler test programs](docs/using/compiler-testing.md), including GCC's C torture tests and C++ ABI tests.  
+  `macho-run` was used extensively to port our [GCC fork](https://github.com/tpoechtrager/gcc-apple-platforms)
+  to `arm64_32`, `armv7`, `armv7k`, `armv7s` and `armv6`.
 - Command-line programs you compile yourself, such as the [first test below](#compiling-a-first-test)
-- [Xcode command-line tools](docs/using/xcode-tools.md), including `clang`, `ld`, `nm` and `clang-format`
 
 The runtime provides a subset of the system libraries.  
 Apps that require UIKit won't run.
 
-**Only run programs you trust.**  
-They can read and write your files and start programs
-on the host with your privileges, even under emulation.
+## Building
 
-## Building on Linux
+### Dependencies
 
-You need `bash` with `wait -n`, `git`, `make`, `cmake`, `python3` and a C++14 compiler.  
-Put `clang`, `clang++` and `llvm-ar` from a recent LLVM release in your `PATH`.  
-Building the bundled version of `unicorn` also requires `libatomic`.
+- An SDK for each platform you want to use (see [Build](#build))
 
-On Debian and Ubuntu, install the build dependencies with
+<!-- Separate lists, so that only the SDK has a gap. -->
+
+- `bash` with `wait -n`, `git`, `make`, `cmake`, `python3` and a C++14 compiler
+- `clang`, `clang++` and `llvm-ar` from a recent LLVM release in your `PATH`
+- Optional: `pkg-config` and `unicorn`
+
+On Debian and Ubuntu, install the packages with
 
 ```sh
 sudo apt update
 sudo apt install build-essential git cmake python3 clang llvm lld \
   libxml2-dev uuid-dev zlib1g-dev
+sudo apt install pkg-config libunicorn-dev  # optional
 ```
 
-Use a released version of `clang`.  
-The first build downloads runtime sources and, if needed, Unicorn and linker tools.  
-See the [Linux setup](docs/building/linux.md) for details or
-follow the [macOS instructions](docs/building/macos.md).
+### Build
+
+- **SDKs:** Put the [SDKs](docs/building/sdks.md) you want to use in `sdks/`, extracted or as a tarball.
+
+  For macOS programs, you can use the [OSXCross Open SDK](https://github.com/tpoechtrager/osxcross-open-sdk), for example.  
+  Use the full SDK (`MacOSX26.5-open-sdk-*.tar.xz`) for `x86_64` and `arm64`.  
+  For `i386`, use the core SDK of macOS 10.13 (`MacOSX10.13-open-core-sdk-*.tar.xz`).
+
+  For other platforms, you can use our [xc-sdk-gen](../xc-sdk-gen/README.md) utility to extract the SDKs from Xcode.  
+  It can also extract macOS SDKs from Xcode and the Command Line Tools.
+
+- **Clang:** Use a released version of Clang, not one built from LLVM's development branch.  
+  The build downloads the source code of LLVM's libraries, such as libc++, for exactly that version.
+
+- **Unicorn:** If no suitable version of Unicorn is installed, the first build downloads and builds it.
+
+Then run
 
 ```sh
-make -j"$(getconf _NPROCESSORS_ONLN)" loader
+make -j"$(nproc)"
 ```
 
-## Running a program
+Add `CORE=1` for a smaller build without [Foundation and libraries such as curl](docs/development/linking.md).  
+See the [setup guide](docs/building/setup.md) for details.
 
-Dynamically linked programs need a runtime for their target platform and architecture.  
-On Linux, put the [matching SDK](docs/building/sdks.md) in `sdks/` and run `make rt` before starting the program.  
-On macOS, follow the [runtime setup instructions](docs/building/macos.md).
+## Running a program
 
 ```sh
 ./macho-run ./program
 ```
 
-On Linux, `macho-run` runs a compatible slice natively and falls back to Unicorn when needed.  
-Build the native helpers with `make helpers` if you built only the loader.  
+`macho-run` runs a compatible slice natively and falls back to Unicorn when needed.  
 Use `--unicorn` to force emulation or `--native` to require native execution.  
 See [native mode and CPU requirements](docs/using/native-mode.md).
 
@@ -93,13 +109,11 @@ With `--clean-env`, the program gets only the variables set by `--env`.
 
 ## Compiling a first test
 
-Put an unpacked iPhoneOS SDK with `arm64` support in `sdks/` or create a symbolic link there.  
-Build the runtime, then compile and run the included test.
+This test needs an iPhoneOS SDK with `arm64` support in `sdks/`.  
+After `make`, compile and run it with
 
 ```sh
-export EMU_ARCH=arm64
-src/macho-runtime/build.sh
-
+export MACHO_RUN_ARCH=arm64
 tests/clang-ref -O2 -c tests/selftest/print.c -o tmp/print.o
 tests/link-static -o tmp/print tmp/print.o
 ./macho-run --clean-env --env TEST=1 tmp/print hello
@@ -117,11 +131,9 @@ To try your own code, replace `tests/selftest/print.c` with your source file.
 
 | Guide | Covers |
 |---|---|
-| [docs/building/linux.md](docs/building/linux.md) | Linux dependencies, downloads and a first `arm64` test. |
+| [docs/building/setup.md](docs/building/setup.md) | Dependencies, downloads and a first `arm64` test. |
 | [docs/building/releases.md](docs/building/releases.md) | Build and install Linux packages, and check kernel requirements. |
-| [docs/building/macos.md](docs/building/macos.md) | Host setup and restrictions on macOS. |
 | [docs/building/sdks.md](docs/building/sdks.md) | SDK selection and supported architecture combinations. |
-| [docs/building/targets.md](docs/building/targets.md) | Make targets, runtimes and tests. |
 
 ### Running programs
 
@@ -134,7 +146,7 @@ To try your own code, replace `tests/selftest/print.c` with your source file.
 | [docs/using/debugging.md](docs/using/debugging.md) | Tracing execution and attaching LLDB or GDB. |
 | [docs/using/sanitizers.md](docs/using/sanitizers.md) | Finding undefined behavior and memory errors. |
 | [docs/using/compiler-testing.md](docs/using/compiler-testing.md) | Comparing compiler output and running test suites. |
-| [docs/using/limits.md](docs/using/limits.md) | Known limits of the runtime, native mode and macOS hosts. |
+| [docs/using/limits.md](docs/using/limits.md) | Known limits of the runtime and native mode. |
 
 ### Development
 
@@ -155,6 +167,7 @@ To try your own code, replace `tests/selftest/print.c` with your source file.
 | [docs/development/libraries.md](docs/development/libraries.md) | Files, math, regular expressions, dispatch and backtraces. |
 | [docs/development/locales.md](docs/development/locales.md) | Locales and wide characters. |
 | [docs/development/malloc.md](docs/development/malloc.md) | Allocation and malloc zones. |
+| [docs/development/targets.md](docs/development/targets.md) | Make targets, runtimes and tests. |
 | [docs/development/contributing.md](docs/development/contributing.md) | Source tree and development workflow. |
 | [docs/development/licenses.md](docs/development/licenses.md) | Licenses, credits and third-party code. |
 

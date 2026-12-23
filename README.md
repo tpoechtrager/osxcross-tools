@@ -20,13 +20,13 @@ You can build each tool separately or use them together with [OSXCross](https://
 | [codesign](codesign/README.md) | Sign and verify binaries, bundles and disk images. |
 | [pkgutil](pkgutil/README.md) | Inspect, expand and reassemble installer packages. |
 | [productsign](productsign/README.md) | Sign installer packages with an installer identity. |
-| [macho-run](macho-run/README.md) | Run Mach-O command-line programs natively on Linux or with CPU emulation. |
+| [macho-run](macho-run/README.md) | Run Mach-O command-line programs on Linux, natively or with CPU emulation. |
 
 ## Building
 
 ### Build dependencies
 
-These requirements apply to all projects except [macho-run](macho-run/README.md#building-on-linux), which is built separately.
+These requirements apply to all projects except [macho-run](macho-run/README.md#building), which is built separately.
 
 - GNU `make` (`gmake` on BSD)
 - `clang` or `gcc` with C++11 support

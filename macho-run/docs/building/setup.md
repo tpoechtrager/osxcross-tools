@@ -1,4 +1,4 @@
-# Run a first test on Linux
+# Setup and a first test
 
 Start in `macho-run/`.  
 For this example, put an unpacked iPhoneOS SDK with `arm64` support in `sdks/`.  
@@ -34,16 +34,14 @@ It loads
 `libunicorn.so.2` (`libunicorn.2.dylib` on macOS) with `dlopen` when it first needs Unicorn.  
 Native execution never loads it, so a host without Unicorn can run compatible programs.  
 If the library is missing, the loader prints an error.  
-Set `EMU_UNICORN_LIB=<path>` to load a library from another location.  
+Set `MACHO_RUN_UNICORN_LIB=<path>` to load a library from another location.  
 `make UNICORN_DLOPEN=0 loader` links the system library at build time instead.  
 Without a system Unicorn, the build compiles Unicorn 2.1.4 and links it statically.  
 `make UNICORN_SYSTEM=0 loader` builds 2.1.4 even with a system Unicorn.
 
 ```sh
-make -j"$(getconf _NPROCESSORS_ONLN)" loader
-export EMU_ARCH=arm64
-src/macho-runtime/build.sh
-
+make -j"$(nproc)"
+export MACHO_RUN_ARCH=arm64
 tests/clang-ref -O2 -c tests/selftest/print.c -o tmp/print.o
 tests/link-static -o tmp/print tmp/print.o
 ./macho-run --clean-env --env TEST=1 tmp/print hello
@@ -62,7 +60,7 @@ To test GCC's builtins as well, pass `--helpers=/path/to/libgcc.a` to `tests/lin
 
 If you already have a Mach-O executable, run `./macho-run ./program [args...]`.  
 The loader reads the architecture from the executable.  
-`EMU_ARCH` and `EMU_PLATFORM` tell the build and test scripts what to compile.
+`MACHO_RUN_ARCH` tells the test scripts what to compile.
 
 On 32-bit x86 hosts, system Unicorn 2.1.4 gives incorrect results for some vector instructions.  
 Build the patched copy with `make UNICORN_SYSTEM=0 loader` on those hosts.

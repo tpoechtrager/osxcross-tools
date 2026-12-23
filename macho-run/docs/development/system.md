@@ -78,8 +78,8 @@ work with real and green threads; a wait that nothing ends is a deadlock for the
 
 macOS programs see macOS 26.0, whatever SDK the runtime was built with.  
 Set the environment variable
-`EMU_OS_VERSION` of the loader (not of the program) to `MAJOR[.MINOR[.PATCH]]` to change it, for example
-`EMU_OS_VERSION=15.5 macho-run ./program`.  
+`MACHO_RUN_OS_VERSION` of the loader (not of the program) to `MAJOR[.MINOR[.PATCH]]` to change it, for example
+`MACHO_RUN_OS_VERSION=15.5 macho-run ./program`.  
 MAJOR is 10 to 99.  
 A malformed value is an error. iOS, tvOS,
 watchOS, visionOS and Mac Catalyst programs see the version of the SDK and ignore the variable.

@@ -91,10 +91,10 @@ If one of the two is missing, the program ends with status 118 and a message.
 - A program that puts code into memory itself has to sign the pointer to it, as on macOS.
 
 The tests are in [tests/arm64e/](../../tests/arm64e/) (run by `tests/selftest.sh` for `arm64`), and
-`EMU_ARCH=arm64e tests/selftest.sh` runs the `arm64` tests as `arm64e` programs.  
+`MACHO_RUN_ARCH=arm64e tests/selftest.sh` runs the `arm64` tests as `arm64e` programs.  
 To run the first on a host without an SDK, copy the directory that they were built into:
 
 ```sh
 ARM64E_OUT=$PWD/arm64e tests/arm64e/run.sh -v                                # builds and runs
-ARM64E_OUT=$PWD/arm64e ARM64E_PREBUILT=1 EMU_NATIVE=1 tests/arm64e/run.sh -v  # on the other host
+ARM64E_OUT=$PWD/arm64e ARM64E_PREBUILT=1 MACHO_RUN_NATIVE=1 tests/arm64e/run.sh -v  # on the other host
 ```

@@ -46,6 +46,8 @@ On the RK3399, an emulated instruction took about 4 µs on a Cortex-A72 and 7 µ
 - An emulated atomic can wait for a contended word. On the RK3399 the measured wait reached 90 ms.
 - The handler cannot emulate instructions in execute-only memory protected by EPAN.
 - Emulated floating-point instructions do not raise a signal for enabled floating-point traps.
+- Emulated AES uses lookup tables, so its timing depends on the data.
+- A signal handler shares the emulated DIT and SSBS bits with the code it interrupted.
 - A CPU without FP16 does not retain `FPCR.FZ16`, so half-precision subnormals are not flushed to zero.
 
 An unhandled `SIGILL` ends the guest with status 111.  

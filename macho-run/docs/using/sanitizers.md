@@ -15,8 +15,8 @@ casts, division, `nonnull`, `bool` and `enum` values, `vptr`, fatal errors, stac
 exit status, stdout and report with the same binary on macOS 26; they use the `normalize.py` of the ASan tests.
 
 ```sh
-EMU_ARCH=x86_64 tests/ubsan/run.sh -v [id ...]      # --native by default, EMU_NATIVE=0 for Unicorn
-EMU_ARCH=x86_64 tests/ubsan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
+MACHO_RUN_ARCH=x86_64 tests/ubsan/run.sh -v [id ...]      # --native by default, MACHO_RUN_NATIVE=0 for Unicorn
+MACHO_RUN_ARCH=x86_64 tests/ubsan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
 ```
 
 `selftest.sh` runs them like the ASan tests.  
@@ -35,8 +35,8 @@ stdout and the report with the report of the same binary on macOS 26.
 `normalize.py` drops addresses, offsets and the frames of other libraries first.
 
 ```sh
-EMU_ARCH=x86_64 tests/asan/run.sh -v [id ...]      # --native by default, EMU_NATIVE=0 for Unicorn
-EMU_ARCH=x86_64 tests/asan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
+MACHO_RUN_ARCH=x86_64 tests/asan/run.sh -v [id ...]      # --native by default, MACHO_RUN_NATIVE=0 for Unicorn
+MACHO_RUN_ARCH=x86_64 tests/asan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
 ```
 
 LeakSanitizer is part of this runtime.  
@@ -69,7 +69,7 @@ macOS are compared after the name of the runtime is changed; `normalize.py` also
 the spelling `Hint:` of the zero page hint of Xcode's runtime.
 
 ```sh
-EMU_ARCH=arm64 ASAN_PLATFORM=ios ASAN_RT=<Xcode>/usr/lib/clang/21/lib/darwin/libclang_rt.asan_ios_dynamic.dylib \
+MACHO_RUN_ARCH=arm64 ASAN_PLATFORM=ios ASAN_RT=<Xcode>/usr/lib/clang/21/lib/darwin/libclang_rt.asan_ios_dynamic.dylib \
   ASAN_CFLAGS="-mllvm -asan-guard-against-version-mismatch=0" tests/asan/run.sh -v
 ```
 
@@ -86,5 +86,5 @@ The `arm64` runtime needs 16 TB for its shadow memory,
 so it cannot run natively on an `aarch64` host with 39-bit addresses.
 
 ```sh
-EMU_ARCH=arm64 EMU_NATIVE=0 tests/asan-gcc/run.sh [id ...]
+MACHO_RUN_ARCH=arm64 MACHO_RUN_NATIVE=0 tests/asan-gcc/run.sh [id ...]
 ```

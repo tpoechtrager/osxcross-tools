@@ -1,8 +1,7 @@
 # Native mode
 
-On Linux, `macho-run` runs a program natively when the CPU and the kernel support it.  
-Otherwise it uses [Unicorn](unicorn.md), which is much slower, and prints the reason.  
-On macOS hosts it always uses Unicorn.
+`macho-run` runs a program natively when the CPU and the kernel support it.  
+Otherwise it uses [Unicorn](unicorn.md), which is much slower, and prints the reason.
 
 | Option | Effect |
 |---|---|
@@ -27,9 +26,10 @@ Set `MACHO_RUN_QUIET=1` to hide the messages about Unicorn and missing CPU featu
 
 - ARMv8.0 is the first version of the 64-bit ARM architecture, so every `aarch64` CPU meets the minimum.
 - CPUs such as the Cortex-A53 and Cortex-A72 lack many instructions that Apple's compilers use.  
-  `macho-run` [emulates most of them](#missing-arm64-instructions) in native mode, so programs run, but some run slower.
+  `macho-run` [emulates them](#missing-arm64-instructions) in native mode, so programs run, but some run slower.  
+  This is still much faster than running them in [Unicorn](unicorn.md).
 - ARMv8.4 has nearly all of these instructions in hardware.  
-  FP16, FHM and SHA3 are optional there, and `macho-run` emulates them if they are missing.
+  The others, such as FP16 and AES, are optional there, and `macho-run` emulates them if they are missing.
 - `uname -m` prints `aarch64` on a 64-bit ARM system, and `lscpu` shows the CPU model and its features.
 
 `arm64e`:
@@ -52,13 +52,22 @@ Set `MACHO_RUN_QUIET=1` to hide the messages about Unicorn and missing CPU featu
 
 ## Missing arm64 instructions
 
-When the CPU lacks them, `macho-run` emulates the instructions of these features:  
-LSE, RCpc, RCpc2, DotProd, SHA3, RDM, FP16, FHM, FCMA and JSCVT.
+Programs built for the Apple M1 use instructions that older CPUs lack.  
+In native mode, `macho-run` emulates these features when the CPU does not have them:
 
-It lists the missing features when a program for macOS, Mac Catalyst or a simulator starts.  
-Programs that use these instructions heavily run slower.
+- **Atomics and memory ordering:** LSE, RCpc, RCpc2 and LOR
+- **Math:** FP16, FHM, FCMA, RDM, DotProd, JSCVT and FRINTTS
+- **Cryptography and checksums:** AES, PMULL, SHA1, SHA256, SHA512, SHA3 and CRC32
+- **Other:** FlagM, FlagM2, SB, DIT, SSBS, DPB, DPB2 and SPECRES
+- **Pointer authentication in `arm64` programs:**  
+  Clang emits these instructions with `-mbranch-protection=pac-ret`.  
+  They run, but the pointers are not checked. This does not apply to `arm64e` programs,  
+  which still need a [CPU with pointer authentication](#cpu-requirements).
 
-AES, PMULL, SHA1 and SHA2 are not emulated.  
+It lists the most important missing features when a program for macOS, Mac Catalyst or a simulator starts.  
+Programs that use these instructions heavily run slower.  
+On an RK3399, `clang` takes an estimated 1.2 times as long for a tiny file and 2.4 times as long for a larger one.
+
 A program that uses an unsupported instruction ends with status 111.
 
 Without LSE2 (ARMv8.4), 16-byte atomic loads and stores can tear.  

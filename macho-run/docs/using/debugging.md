@@ -15,11 +15,11 @@ Everything after it goes into the program's `argv`.
 | `--stack-mb N` | Set the main thread's stack size in MiB (default 8). |
 | `--arch NAME` | Run the [slice](../development/architectures.md#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64e`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
 | `--no-ptrauth` | Run an `arm64e` program without [pointer authentication](../development/architectures.md#arm64e-and-pointer-authentication). |
-| `--cpu NAME` | Select Unicorn. Override the [default CPU](../building/sdks.md#pick-an-sdk). Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`, and for `i386` `coreduo` (the first Intel Macs) and `core2duo`. |
+| `--cpu NAME` | Select Unicorn. Override the [default CPU model](unicorn.md#cpu-models). |
 | `--check-align` | Select Unicorn. Check alignment on 32-bit `ARM` for instructions such as `ldrd`, `stm` and `vldm`. This slows execution considerably. |
 | `--slice N` | Select Unicorn. Give each runnable thread N instructions per turn (default 20000). |
 | `--slice-us US` | In native mode with `--green-threads`, give each runnable thread US microseconds per turn (default 1000). |
-| `--fixed-clock` | Use deterministic clocks. `time` and `gettimeofday` return 0 and `clock_gettime` advances by one microsecond for every reading. The environment variable `EMU_FIXED_CLOCK=1` does the same. Use it when output must be the same on every run. |
+| `--fixed-clock` | Use deterministic clocks. `time` and `gettimeofday` return 0 and `clock_gettime` advances by one microsecond for every reading. The environment variable `MACHO_RUN_FIXED_CLOCK=1` does the same. Use it when output must be the same on every run. |
 | `--green-threads` | In native mode, schedule guest threads on one CPU. Unicorn already does this. |
 | `--unicorn` | Emulate the CPU with Unicorn. |
 | `--native` | Require native execution on Linux or fail. |

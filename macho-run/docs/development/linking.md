@@ -136,8 +136,11 @@ message that names the option.
 
 ### Optional libraries
 
-`OPTLIBS` adds open source libraries of `/usr/lib` to the runtimes.  
-It is off by default.  
+The macOS runtimes include open source versions of several libraries of `/usr/lib` and Foundation.  
+`make CORE=1` builds the runtimes without them.  
+The runtimes for other platforms have them only if you select them with `OPTLIBS`.
+
+`OPTLIBS` selects the libraries for all platforms.  
 The value is `all` or names from the table, separated by spaces or commas:
 
 ```sh
@@ -146,7 +149,7 @@ make rt-all OPTLIBS=all
 ```
 
 `make rt` builds a runtime again when its configuration changes: the SDK, `OBJC`, `COREFOUNDATION`, `LIBCXX`,
-`ZLIB` or the selected libraries, so a build without `OPTLIBS` removes them.  
+`ZLIB` or the selected libraries, so `make CORE=1` removes them.  
 It also builds a runtime again whose last build failed.  
 The sources are archives that are downloaded into `tmp/optlibs/`, checked against
 their SHA-256 and unpacked anew for each build.  

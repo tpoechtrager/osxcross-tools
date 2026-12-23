@@ -23,9 +23,9 @@ For example, to run GCC's `execute.exp` for `arm64_32`, adjust the SDK and libra
 Use `execute.exp=2000*` in single quotes to narrow the run to matching tests.
 
 ```sh
-G=/path/to/gcc EMU_RUN=macho-run EMU_ARCH=arm64_32 EMU_VERSION_MIN=10.2 \
+G=/path/to/gcc MACHO_RUN_LOADER=macho-run MACHO_RUN_ARCH=arm64_32 MACHO_RUN_VERSION_MIN=10.2 \
   GCC_UNDER_TEST="arm64_32-apple-darwin27.3-gcc -mwatchos-version-min=10.2 -isysroot $PWD/sdks/WatchOS27.3.sdk" \
-  EMU_HELPERS="/path/to/libgcc.a /path/to/libemutls_w.a" \
+  MACHO_RUN_HELPERS="/path/to/libgcc.a /path/to/libemutls_w.a" \
   tests/run-dejagnu.sh -o "$PWD/tmp/dg" execute.exp
 ```
 

@@ -38,19 +38,15 @@ In testing, Clang from Xcode 27.3 ran natively on the RK3399 and produced the sa
 
 ## Setup
 
-Follow the [README](../../README.md) to build the emulator.  
-Include libc++ and zlib in the macOS runtime:
+[Build](../../README.md#building) `macho-run` with a MacOSX SDK, then set the paths used below:
 
 ```sh
-make loader helpers
-make rt
 TC=/path/to/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr
 SDK=sdks/MacOSX27.3.sdk
 ```
 
-Older versions of Xcode need the [optional libraries](../development/linking.md#optional-libraries).  
-The `clang` of
-Xcode 12.2, for example, is linked against `libncurses`: build the runtimes with `make rt OPTLIBS=ncurses`.
+Some older versions of Xcode do not work with a `CORE=1` build.  
+The `clang` of Xcode 12.2, for example, needs `libncurses`.
 
 Keep the directory layout under `$TC` intact.  
 `clang` needs `lib/clang/<version>`.  

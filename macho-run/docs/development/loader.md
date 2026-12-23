@@ -58,6 +58,7 @@ Registers come by the names of the target description (`Cpu::debugReg`), those o
 Check `core/arch.h` before using a register value as an address.  
 On `arm64_32`, registers are 64 bits wide but pointers and Mach-O headers use the 32-bit layout.  
 The CPU still executes `AArch64` instructions.  
+The loader keeps the mappings of such a program below 4 GB.  
 `takeRestart` handles instruction fetches above 4 GB when the low 32 bits point to mapped code.
 
 ## Loading an image
