@@ -128,6 +128,8 @@ private:
   void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);
   int64_t mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd, uint64_t off, bool low);
   void unmapRange(uint64_t a, uint64_t e);
+  void releaseVm(uint64_t a, uint64_t e);
+  bool inFar(uint64_t a) const;
   void initMaps();
   int64_t shmAttach(int id, uint64_t addr, int flags);
   void sysIpc(uint64_t op, uint64_t block);
@@ -155,9 +157,9 @@ private:
   void sysStat(uint64_t r0, uint64_t r1, uint64_t r2);
   void sysFileops(uint64_t r0);
   void sysFileAt(uint64_t r0, int64_t* b);
+  void preallocate(int fd, uint64_t store, bool& ok);
   void fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok, int64_t& interrupted);
   bool hostFd(int64_t fd, int& out);
-  void preallocate(int fd, uint64_t store, bool& ok);
   int openHost(int dirfd, const char* path, uint64_t flags, uint64_t mode);
   void sysSpawn(uint64_t r0);
   void sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2);

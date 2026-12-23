@@ -98,6 +98,13 @@ void Syscalls::unmapRange(uint64_t a, uint64_t e) {
   }
 
   releaseFar(a, e);
+  releaseVm(a, e);
+}
+
+// The pages of vm_allocate in [a, e).
+void Syscalls::releaseVm(uint64_t a, uint64_t e) {
+  Memory& m = machine.mem();
+  uint64_t page = machine.arch().page;
 
   // Runs of pages in one call: Unicorn splits its region at every call.
   for (auto it = vmPages.lower_bound(a / page); it != vmPages.end() && *it < e / page;) {
@@ -199,7 +206,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
 
   if (fixed) {
     // Inside the areas of mmap, where the loader keeps nothing of its own, or where nothing is mapped (except
-    // other such mappings).
+    // other such mappings and memory of vm_allocate).
     bool free = addr + size > addr;
 
     if (free) {
@@ -211,7 +218,10 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     }
 
     parts([&](AddrRanges& area, uint64_t s, uint64_t t) { area.take(s, t, page, unmap); },
-          [&](uint64_t s, uint64_t t) { releaseFar(s, t); });
+          [&](uint64_t s, uint64_t t) {
+            releaseFar(s, t);
+            releaseVm(s, t);
+          });
   } else if (!r->alloc(size, page, &addr)) {
     return -NoMemory;
   }
@@ -487,7 +497,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         bool any = false;
 
         for (uint64_t p = pg; p < pg + n; p++) {
-          if (vmPages.count(p)) {
+          if (vmPages.count(p) || inFar(p * page)) {
             busy = p;
             any = true;
           }

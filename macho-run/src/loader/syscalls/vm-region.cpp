@@ -120,10 +120,17 @@ bool Syscalls::vmRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot
   return false;
 }
 
-// [a, e) is below the limit and holds nothing but MAP_FIXED mappings outside the areas of mmap, which a new one
-// replaces.
+// A MAP_FIXED mapping outside the areas of mmap holds A.
+bool Syscalls::inFar(uint64_t a) const {
+  auto it = farMaps.upper_bound(a);
+
+  return it != farMaps.begin() && a < std::prev(it)->second;
+}
+
+// [a, e) is below the limit and holds nothing but MAP_FIXED mappings outside the areas of mmap and memory of
+// vm_allocate, which a new one replaces.
 bool Syscalls::farFree(uint64_t a, uint64_t e) {
-  uint64_t s, t;
+  uint64_t s, t, page = machine.arch().page;
   int prot;
 
   if (e > addressLimit()) {
@@ -131,21 +138,15 @@ bool Syscalls::farFree(uint64_t a, uint64_t e) {
   }
 
   for (uint64_t p = a; p < e && machine.mem().region(p, &s, &t, &prot) && s < e; p = t) {
-    // The part of [s, t) in [a, e) must be covered by farMaps.
-    uint64_t c = std::max(s, a), ce = std::min(t, e);
-    auto it = farMaps.upper_bound(c);
-
-    if (it != farMaps.begin()) {
-      --it;
-    }
-
-    while (c < ce && it != farMaps.end() && it->first <= c) {
-      c = std::max(c, it->second);
-      ++it;
-    }
-
-    if (c < ce) {
-      return false;
+    // The part of [s, t) in [a, e) must be covered by farMaps and vmPages.
+    for (uint64_t c = std::max(s, a), ce = std::min(t, e); c < ce;) {
+      if (inFar(c)) {
+        c = std::prev(farMaps.upper_bound(c))->second;
+      } else if (vmPages.count(c / page)) {
+        c = (c / page + 1) * page;
+      } else {
+        return false;
+      }
     }
   }
 

@@ -94,7 +94,10 @@ Unicorn has no AVX2, so the baseline runs there.
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on `arm64` and `arm64_32`,
   4 KiB on `x86_64`, `i386` and 32-bit `ARM`), the host and task queries and the semaphores of
   [System queries](system.md#system-queries), [Mach messages](system.md#mach-messages), `vm_allocate`, `vm_deallocate`,
-  `vm_remap`, `vm_protect` and the `mach_vm_*` variants of the first three.  
+  `vm_remap`, `vm_protect` and the `mach_vm_*` variants of the first three, `vm_map`, `mach_vm_map` and
+  `mach_vm_remap`.  
+  Two addresses cannot share their pages: `mach_vm_remap` copies, and fails with `KERN_NOT_SUPPORTED` for writable pages
+  unless the caller asks for a copy.  
   See [Memory](memory.md#memory) for `mmap` and the other memory calls.
 
 ## Strings, numbers and memory
