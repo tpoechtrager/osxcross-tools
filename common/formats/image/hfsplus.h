@@ -23,6 +23,13 @@
 //   - symbolic links (the data fork holds the target),
 //   - hard links: the entry of a link has the data and attributes of the
 //     file in the private directory,
+//   - hard links of directories: the link is a directory with the attributes
+//     and the entries of the directory "dir_<n>" in a second private
+//     directory, so that the same entries are listed under each link. A
+//     missing directory, a directory that contains itself and more than
+//     MaxLinkedEntries entries below such links make walk() fail. This
+//     layout is that of Apple's HFS sources; no volume with such a link was
+//     read.
 //   - HFS compression (decmpfs): zlib (types 3 and 4), LZVN (types 7 and 8)
 //     and LZFSE (types 11 and 12), with the data in the attribute (odd
 //     types) or in the resource fork (even types); the entry gives the
@@ -32,8 +39,8 @@
 //
 // Names are UTF-8 from the UTF-16 of the volume, as stored (decomposed). A
 // '/' in a name on the volume is the ':' of the POSIX name, as the BSD layer
-// of macOS shows it. The directory of the inodes of hard links is not
-// listed.
+// of macOS shows it. The two private directories of the hard links, directly
+// below the root, are not listed.
 //
 // walk() uses the B-tree caches and must not run twice at the same time.
 // readFile() and readLink() only read from the disk and can be called by
@@ -47,6 +54,10 @@
 #include "common/formats/archive/source.h"
 
 namespace image {
+
+// The most entries that walk() passes from below hard links of directories,
+// which can name one directory many times.
+const uint64_t MaxLinkedEntries = 1u << 22;
 
 struct HfsExtent {
   uint32_t start; // in allocation blocks
@@ -85,7 +96,8 @@ struct HfsEntry {
   uint64_t size;
   uint32_t fileId;
   bool hasPermissions;
-  // The number of the inode if the entry is a hard link, else 0.
+  // The number of the inode if the entry is a hard link (of a file or a
+  // directory), else 0.
   uint32_t linkInode;
 
   Storage storage;
@@ -133,7 +145,8 @@ public:
 
   // Calls the visitor for every entry below the root. Fails if the catalog
   // is damaged; the entries that were passed before stay passed.
-  bool walk(HfsVisitor &visitor, std::string &error);
+  bool walk(HfsVisitor &visitor, std::string &error,
+            uint64_t maxLinkedEntries = MaxLinkedEntries);
 
   // Reads 'size' bytes of the content from 'offset'; the range must be inside
   // the size of the entry.

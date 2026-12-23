@@ -68,7 +68,9 @@ class Item:
 
     def __init__(self, path, kind, **kw):
         self.path = path
-        self.kind = kind          # dir, file, symlink
+        # dir, file, symlink, or dirlink: a hard link of the directory
+        # "dir_<inode>" of the private directory of directories.
+        self.kind = kind
         self.content = kw.get("content", b"")
         self.target = kw.get("target", "")
         self.mode = kw.get("mode", 0o644 if kind == "file" else 0o755)
@@ -207,7 +209,7 @@ class Builder:
         # The data of the files.
         overflow = []                      # (fileID, fork, extents)
         for item in stored:
-            if item.kind == "dir":
+            if item.kind in ("dir", "dirlink"):
                 continue
             if item.inode:
                 continue
@@ -294,6 +296,15 @@ class Builder:
         hard link)."""
         src = source or item
         date = src.mtime + EPOCH
+        if item.kind == "dirlink":
+            # An alias with the flag of a link chain; the Finder's alias
+            # files do not have the flag.
+            return (u16(HFS_FILE) + u16(0x0022 if item.inode else 0x0002) +
+                    u32(0) + u32(item.cnid) + u32(date) * 5 +
+                    u32(item.uid) + u32(item.gid) + bytes(2) +
+                    u16(0o100644) + u32(item.inode) + b"fdrpMACS" +
+                    b"\x80\x00" + bytes(6) + bytes(16) + u32(0) + u32(0) +
+                    self.fork_data(0, []) + self.fork_data(0, []))
         flags = 0
         ftype, creator, special = b"\0\0\0\0", b"\0\0\0\0", 0
         data_size = len(src.content) if src.kind == "file" else \
@@ -362,7 +373,8 @@ class Builder:
                                                                 [])))
                     thread = HFS_FOLDER_THREAD
                 else:
-                    source = self.inodes[item.inode] if item.inode else None
+                    source = self.inodes[item.inode] \
+                        if item.inode and item.kind != "dirlink" else None
                     rec = self.file_record(item, source)
                     thread = HFS_FILE_THREAD
                 records.append((parent_cnid, name, rec))
@@ -381,7 +393,7 @@ class Builder:
     def attribute_tree(self):
         records = []
         for item in self.stored:
-            if item.kind == "dir" or item.inode:
+            if item.kind in ("dir", "dirlink") or item.inode:
                 continue
             if not item.compress and not item.extra_attrs:
                 continue
@@ -585,17 +597,35 @@ class Builder:
     def listing(self):
         rows = []
 
-        def walk(path):
+        def walk(path, shown):
             for item in sorted(self.children.get(path, []),
                                key=lambda i: self.sort_name(i.path)):
-                rows.append(self.row(item))
+                if item.path == DIRECTORY_INODES and item.kind == "dir":
+                    continue
+                name = shown + item.path.rpartition("/")[2]
+                if item.kind == "dirlink" and item.inode:
+                    target = self.by_path[
+                        "%s/dir_%d" % (DIRECTORY_INODES, item.inode)]
+                    rows.append("%s\tdir\t%o\t%d\t%d\t%d\t0\t%d\tplain\t\n" %
+                                (name, 0o040000 | target.mode, target.uid,
+                                 target.gid, target.mtime, item.inode))
+                    walk(target.path, name + "/")
+                    continue
+                if item.kind == "dirlink":
+                    # A file of the Finder's alias kind without the flag.
+                    rows.append("%s\tfile\t100644\t%d\t%d\t%d\t0\t0\t"
+                                "plain\t%s\n" %
+                                (name, item.uid, item.gid, item.mtime,
+                                 hashlib.sha1(b"").hexdigest()))
+                    continue
+                rows.append(self.row(item, name))
                 if item.kind == "dir":
-                    walk(item.path)
+                    walk(item.path, name + "/")
 
-        walk("")
+        walk("", "")
         return "".join(rows)
 
-    def row(self, item):
+    def row(self, item, path):
         src = self.inodes[item.inode] if item.inode else item
         # The model has the POSIX name, with ':' where the volume has '/',
         # which the reader shows as ':' again.
@@ -628,8 +658,42 @@ class Builder:
                 storage = "decmpfs-rsrc"
         link = item.inode
         return "%s\t%s\t%o\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n" % (
-            item.path, typ, mode, src.uid, src.gid,
+            path, typ, mode, src.uid, src.gid,
             src.mtime, size, link, storage, extra)
+
+
+# The directory of the hard-linked directories, directly below the root.
+DIRECTORY_INODES = ".HFS+ Private Directory Data\r"
+
+
+def directory_link_model(extra=(), cr_names=True):
+    """Hard links of directories: two to one directory, one of them nested in
+    the directory of another, an alias file without the flag, and folders
+    that only look like the private ones. 'extra' are more items. Without
+    'cr_names' there is no listed name with a CR."""
+    b = Builder()
+    private = DIRECTORY_INODES
+    b.add(private, "dir", mode=0o555)
+    b.add(private + "/dir_21", "dir", mode=0o750, mtime=1450000000)
+    b.add(private + "/dir_21/inside.txt", "file", content=b"in 21\n")
+    b.add(private + "/dir_21/sub", "dir")
+    b.add(private + "/dir_21/sub/deep", "file", content=b"deep\n")
+    b.add(private + "/dir_21/nested", "dirlink", inode=22)
+    b.add(private + "/dir_22", "dir", mtime=1460000000)
+    b.add(private + "/dir_22/leaf", "file", content=b"leaf\n")
+    b.add("first", "dirlink", inode=21)
+    b.add("second", "dir")
+    b.add("second/again", "dirlink", inode=21)
+    b.add("second/alias", "dirlink")
+    # Only the exact names directly below the root are private.
+    if cr_names:
+        b.add("second/" + private, "dir")
+        b.add("second/" + private + "/kept", "file", content=b"kept\n")
+    b.add(".HFS+ Private Directory Data", "dir")
+    b.add(".HFS+ Private Directory Data/kept", "file", content=b"kept\n")
+    for args, kw in extra:
+        b.add(*args, **kw)
+    return b
 
 
 def sample(seed, size):
@@ -746,8 +810,24 @@ def write(directory):
     n.add("nomode-dir", "dir", nomode=True)
     cases.append(("no-permissions", n.build(), n.listing()))
 
+    d = directory_link_model()
+    cases.append(("directory-links", d.build(), d.listing()))
+
     for name, image, listing in cases:
         m.add(name, "hfsplus", image, listing.encode("utf-8"))
+
+    # Directory links that cannot be listed: the directory is missing, or
+    # it contains itself.
+    private = DIRECTORY_INODES
+    for name, extra in (
+            ("directory-link-missing",
+             [(("zz", "dirlink"), dict(inode=99))]),
+            ("directory-link-cycle",
+             [((private + "/dir_23", "dir"), {}),
+              ((private + "/dir_23/self", "dirlink"), dict(inode=23)),
+              (("zz", "dirlink"), dict(inode=23))])):
+        m.add(name, "hfsplus-links", directory_link_model(extra).build(),
+              None)
 
     for name, image, listing in cases[:1] + cases[2:3]:
         check_with_7z(name, image, listing)

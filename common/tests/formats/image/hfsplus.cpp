@@ -134,6 +134,9 @@ TEST("hfsplus lists the files of the fixtures and reads their content") {
   CHECK(cases.size() >= 4);
 
   for (const harness::Case &entry : cases) {
+    if (!entry.ok)
+      continue;
+
     ut::Context context(entry.name);
     archive::MemorySource source(entry.input);
     image::HfsVolume volume;
@@ -267,6 +270,58 @@ TEST("hfsplus walk can skip a directory and stop") {
   }
 }
 
+TEST("hfsplus refuses directory hard links that cannot be listed") {
+  int seen = 0;
+
+  for (const harness::Case &entry : harness::loadCases("hfsplus")) {
+    const bool missing = entry.name == "directory-link-missing";
+
+    if (!missing && entry.name != "directory-link-cycle")
+      continue;
+
+    ut::Context context(entry.name);
+    archive::MemorySource source(entry.input);
+    image::HfsVolume volume;
+    std::string error;
+    REQUIRE(volume.open(source, error));
+    Lister lister(volume);
+    CHECK(!volume.walk(lister, error));
+    CHECK_EQ(error, missing ? "'zz': the directory of a directory hard link "
+                              "is missing"
+                            : "the catalog has a directory that contains "
+                              "itself: 'zz/self'");
+    seen++;
+  }
+
+  CHECK_EQ(seen, 2);
+}
+
+TEST("hfsplus limits the entries below directory hard links") {
+  int seen = 0;
+
+  for (const harness::Case &entry : harness::loadCases("hfsplus")) {
+    if (entry.name != "directory-links")
+      continue;
+
+    archive::MemorySource source(entry.input);
+    image::HfsVolume volume;
+    std::string error;
+    REQUIRE(volume.open(source, error));
+    // Two links of a directory with 5 entries, those of its own link
+    // included. The count starts again with each walk.
+    Lister first(volume);
+    CHECK(volume.walk(first, error, 10));
+    Lister second(volume);
+    CHECK(volume.walk(second, error, 10));
+    Lister third(volume);
+    CHECK(!volume.walk(third, error, 9));
+    CHECK_CONTAINS(error, "more than 9 entries");
+    seen++;
+  }
+
+  CHECK_EQ(seen, 1);
+}
+
 TEST("hfsplus checks compressed block tables on partial reads") {
   for (const harness::Case &fixture : harness::loadCases("hfsplus")) {
     if (fixture.name != "hfsplus")
@@ -320,7 +375,8 @@ TEST("hfsplus survives damaged volumes") {
   std::vector<harness::Case> cases = harness::loadCases("hfsplus");
 
   for (const harness::Case &entry : cases) {
-    if (entry.name != "hfsplus" && entry.name != "hfsx")
+    if (entry.name != "hfsplus" && entry.name != "hfsx" &&
+        entry.name != "directory-links")
       continue;
 
     uint32_t state = 4711;

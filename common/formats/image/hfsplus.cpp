@@ -101,6 +101,36 @@ std::vector<uint16_t> inodeDirectoryName() {
   return name;
 }
 
+// The directory of the directories that have hard links.
+std::vector<uint16_t> directoryInodeDirectoryName() {
+  return ascii16(".HFS+ Private Directory Data\r");
+}
+
+// A file record that is a hard link of a directory: the flag of a link
+// chain, and the type and creator of an alias. An alias file that the Finder
+// made does not have the flag.
+bool isDirectoryLink(const std::vector<uint8_t> &record) {
+  return record.size() >= 248 && (util::readBE16(record.data() + 2) & 0x20) &&
+         memcmp(record.data() + 48, "fdrp", 4) == 0 &&
+         memcmp(record.data() + 52, "MACS", 4) == 0;
+}
+
+// The attributes of the folder record 'record' (at least 88 bytes).
+void fillFolder(const uint8_t *record, const std::string &path,
+                HfsEntry &entry) {
+  entry.path = path;
+  entry.type = HfsEntry::DIRECTORY;
+  entry.fileId = util::readBE32(record + 8);
+  entry.uid = util::readBE32(record + 32);
+  entry.gid = util::readBE32(record + 36);
+  const uint32_t fileMode = util::readBE16(record + 42);
+  entry.hasPermissions = fileMode != 0;
+  entry.mode = entry.hasPermissions ? fileMode : (040000 | 0755);
+  const uint32_t modified = util::readBE32(record + 16);
+  entry.mtime = modified == 0 ? 0 : static_cast<int64_t>(modified) -
+                                        HfsEpochOffset;
+}
+
 struct Fork {
   Fork() : logicalSize(0), totalBlocks(0) {
     memset(extents, 0, sizeof(extents));
@@ -500,7 +530,8 @@ struct Child {
 struct HfsVolume::Impl {
   Impl()
       : disk(nullptr), blockSize(0), totalBlocks(0), hfsx(false),
-        attributes(false), privateDirectory(0) {}
+        attributes(false), privateDirectory(0), directoryInodes(0),
+        linkedEntries(0), maxLinkedEntries(0) {}
 
   bool readCompressedFork(const HfsEntry &entry, uint64_t offset,
                           uint8_t *buffer, size_t size,
@@ -511,14 +542,17 @@ struct HfsVolume::Impl {
                        std::vector<HfsExtent> &out, std::string &error);
   bool listChildren(uint32_t parent, std::vector<Child> &children,
                     std::string &error);
+  bool findRecord(uint32_t parent, const std::string &name, uint32_t type,
+                  size_t size, Child &child, bool &found, std::string &error);
   bool findInode(uint32_t inode, Child &file, std::string &error);
+  bool findDirectoryInode(uint32_t inode, Child &folder, std::string &error);
   bool fillFile(const Child &child, const std::string &path, HfsEntry &entry,
                 std::string &error);
   bool fillCompression(const uint8_t *record, HfsEntry &entry,
                        std::string &error);
   bool visitDirectory(uint32_t directory, const std::string &prefix,
-                      HfsVisitor &visitor, size_t depth, bool &stop,
-                      std::string &error);
+                      HfsVisitor &visitor, size_t depth, bool linked,
+                      bool &stop, std::string &error);
 
   const archive::Source *disk;
   ForkReader reader;
@@ -529,7 +563,11 @@ struct HfsVolume::Impl {
   BTree extentsTree;
   BTree attributesTree;
   bool attributes;
-  uint32_t privateDirectory;
+  uint32_t privateDirectory; // of the inodes of hard-linked files
+  uint32_t directoryInodes;  // of hard-linked directories
+  // The entries below hard links of directories in this walk.
+  uint64_t linkedEntries;
+  uint64_t maxLinkedEntries;
   std::set<uint32_t> visited;
 };
 
@@ -649,7 +687,7 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
 
   name = toUtf8(top[0].name);
 
-  // The directory of the inodes of hard links is a child of the root.
+  // The directories of the inodes of hard links are children of the root.
   std::vector<Child> rootChildren;
 
   if (!impl->listChildren(RootFolderId, rootChildren, error))
@@ -657,10 +695,16 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
 
   const std::vector<uint16_t> inodes = inodeDirectoryName();
 
+  const std::vector<uint16_t> directories = directoryInodeDirectoryName();
+
   for (const Child &child : rootChildren) {
-    if (child.type == TypeFolder && child.record.size() >= 88 &&
-        child.name == inodes)
+    if (child.type != TypeFolder || child.record.size() < 88)
+      continue;
+
+    if (child.name == inodes)
       impl->privateDirectory = util::readBE32(child.record.data() + 8);
+    else if (child.name == directories)
+      impl->directoryInodes = util::readBE32(child.record.data() + 8);
   }
 
   return true;
@@ -770,6 +814,33 @@ bool HfsVolume::Impl::listChildren(uint32_t parent,
       error);
 }
 
+// The record of the given type and at least 'size' bytes with the name in
+// the directory 'parent'.
+bool HfsVolume::Impl::findRecord(uint32_t parent, const std::string &name,
+                                 uint32_t type, size_t size, Child &child,
+                                 bool &found, std::string &error) {
+  CatalogSearch search;
+  search.parent = parent;
+  search.binary = hfsx;
+  search.name = ascii16(name.c_str());
+  found = false;
+
+  return catalog.scan(
+      search,
+      [&](const uint8_t *key, size_t keyLength, const uint8_t *data,
+          size_t dataLength) {
+        if (search(key, keyLength) == 0 && dataLength >= size &&
+            util::readBE16(data) == type) {
+          child.type = type;
+          child.record.assign(data, data + dataLength);
+          found = true;
+        }
+
+        return false;
+      },
+      error);
+}
+
 // The record of the file "iNode<number>" in the directory of the inodes.
 bool HfsVolume::Impl::findInode(uint32_t inode, Child &file,
                                 std::string &error) {
@@ -778,30 +849,32 @@ bool HfsVolume::Impl::findInode(uint32_t inode, Child &file,
     return false;
   }
 
-  CatalogSearch search;
-  search.parent = privateDirectory;
-  search.binary = hfsx;
-  search.name = ascii16(("iNode" + std::to_string(inode)).c_str());
   bool found = false;
 
-  if (!catalog.scan(
-          search,
-          [&](const uint8_t *key, size_t keyLength, const uint8_t *data,
-              size_t dataLength) {
-            if (search(key, keyLength) == 0 && dataLength >= 248 &&
-                util::readBE16(data) == TypeFile) {
-              file.type = TypeFile;
-              file.record.assign(data, data + dataLength);
-              found = true;
-            }
-
-            return false;
-          },
-          error))
+  if (!findRecord(privateDirectory, "iNode" + std::to_string(inode), TypeFile,
+                  248, file, found, error))
     return false;
 
   if (!found) {
     error = "the inode of a hard link is missing";
+    return false;
+  }
+
+  return true;
+}
+
+// The record of the folder "dir_<number>" of a hard-linked directory.
+bool HfsVolume::Impl::findDirectoryInode(uint32_t inode, Child &folder,
+                                         std::string &error) {
+  bool found = false;
+
+  if (directoryInodes != 0 &&
+      !findRecord(directoryInodes, "dir_" + std::to_string(inode), TypeFolder,
+                  88, folder, found, error))
+    return false;
+
+  if (!found) {
+    error = "the directory of a directory hard link is missing";
     return false;
   }
 
@@ -950,9 +1023,14 @@ bool HfsVolume::Impl::fillFile(const Child &child, const std::string &path,
 bool HfsVolume::Impl::visitDirectory(uint32_t directory,
                                      const std::string &prefix,
                                      HfsVisitor &visitor, size_t depth,
-                                     bool &stop, std::string &error) {
+                                     bool linked, bool &stop,
+                                     std::string &error) {
   if (depth > MaxDepth || !visited.insert(directory).second) {
     error = "the catalog has a directory that contains itself";
+
+    if (!prefix.empty())
+      error += ": '" + prefix + "'";
+
     return false;
   }
 
@@ -962,6 +1040,7 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
     return false;
 
   const std::vector<uint16_t> inodes = inodeDirectoryName();
+  const std::vector<uint16_t> directories = directoryInodeDirectoryName();
 
   for (const Child &child : children) {
     if (child.record.size() < 88) {
@@ -969,29 +1048,38 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
       return false;
     }
 
-    // The directory of the inodes of hard links is not part of the tree.
+    // The directories of the inodes of hard links are not part of the tree.
     if (directory == RootFolderId && child.type == TypeFolder &&
-        child.name == inodes)
+        (child.name == inodes || child.name == directories))
       continue;
+
+    if (linked && ++linkedEntries > maxLinkedEntries) {
+      error = "the directory hard links of the volume hold more than " +
+              std::to_string(maxLinkedEntries) + " entries";
+      return false;
+    }
 
     const std::string path = prefix.empty()
                                  ? toUtf8(child.name)
                                  : prefix + "/" + toUtf8(child.name);
     HfsEntry entry;
+    bool isDirectory = child.type == TypeFolder;
+    bool directoryLink = false;
 
-    if (child.type == TypeFolder) {
-      const uint8_t *record = child.record.data();
-      entry.path = path;
-      entry.type = HfsEntry::DIRECTORY;
-      entry.fileId = util::readBE32(record + 8);
-      entry.uid = util::readBE32(record + 32);
-      entry.gid = util::readBE32(record + 36);
-      const uint32_t fileMode = util::readBE16(record + 42);
-      entry.hasPermissions = fileMode != 0;
-      entry.mode = entry.hasPermissions ? fileMode : (040000 | 0755);
-      const uint32_t modified = util::readBE32(record + 16);
-      entry.mtime = modified == 0 ? 0 : static_cast<int64_t>(modified) -
-                                            HfsEpochOffset;
+    if (isDirectory) {
+      fillFolder(child.record.data(), path, entry);
+    } else if (isDirectoryLink(child.record)) {
+      const uint32_t inode = util::readBE32(child.record.data() + 44);
+      Child folder;
+
+      if (!findDirectoryInode(inode, folder, error)) {
+        error = "'" + path + "': " + error;
+        return false;
+      }
+
+      fillFolder(folder.record.data(), path, entry);
+      entry.linkInode = inode;
+      isDirectory = directoryLink = true;
     } else if (!fillFile(child, path, entry, error)) {
       return false;
     }
@@ -1003,9 +1091,9 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
       return true;
     }
 
-    if (child.type == TypeFolder && action != HfsVisitor::SKIP) {
-      if (!visitDirectory(entry.fileId, path, visitor, depth + 1, stop,
-                          error))
+    if (isDirectory && action != HfsVisitor::SKIP) {
+      if (!visitDirectory(entry.fileId, path, visitor, depth + 1,
+                          linked || directoryLink, stop, error))
         return false;
 
       if (stop)
@@ -1017,10 +1105,14 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
   return true;
 }
 
-bool HfsVolume::walk(HfsVisitor &visitor, std::string &error) {
+bool HfsVolume::walk(HfsVisitor &visitor, std::string &error,
+                     uint64_t maxLinkedEntries) {
   impl->visited.clear();
+  impl->linkedEntries = 0;
+  impl->maxLinkedEntries = maxLinkedEntries;
   bool stop = false;
-  return impl->visitDirectory(RootFolderId, "", visitor, 0, stop, error);
+  return impl->visitDirectory(RootFolderId, "", visitor, 0, false, stop,
+                              error);
 }
 
 bool HfsVolume::Impl::readFork(const HfsEntry &entry, uint64_t offset,
