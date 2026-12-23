@@ -27,7 +27,8 @@
 // Values are strings (quoted with " or ', or unquoted from the characters
 // A-Z a-z 0-9 _ $ / : . -), data in angle brackets, arrays in parentheses
 // with an optional comma after the last element, and dictionaries in
-// braces, where every entry ends with a semicolon. Keys are strings.
+// braces, where every entry ends with a semicolon. Keys are strings, and
+// "key;" is short for "key = key;".
 // Comments are // to the end of the line and /* */.
 
 #include <string>
@@ -47,6 +48,10 @@ namespace plist {
 // On an error, returns false, resets value to NONE and sets error to a
 // message with the line number ("line 3: expected ';'").
 bool parseOpenStep(const std::string &text, Value &value, std::string &error);
+
+// Like parseOpenStep(), but also reads the text of a .strings file: the
+// entries of a dictionary without braces around them, or none.
+bool parseStrings(const std::string &text, Value &value, std::string &error);
 
 } // namespace plist
 

@@ -144,6 +144,34 @@ TEST("dictionaries keep their keys in file order and repeated keys") {
   CHECK_EQ(value["b"].string, "3");
 }
 
+TEST("a key without a value") {
+  CHECK_EQ(parsed("{ a; \"b c\"; }"), "{a=s\"a\";b c=s\"b c\";}");
+}
+
+// As builtin-copyStrings of Xcode reads these texts.
+TEST("the text of a .strings file") {
+  const char *const texts[][2] = {
+      {"", "{}"},
+      {"// comment\n", "{}"},
+      {"\"a\" = \"b\";\n/* x */ c = d;\n", "{a=s\"b\";c=s\"d\";}"},
+      {"a = b;\nc;\n", "{a=s\"b\";c=s\"c\";}"},
+      {"\"a\" = {b = c;};", "{a={b=s\"c\";};}"},
+      {"{ a = b; }", "{a=s\"b\";}"},
+      {"nonsense", "s\"nonsense\""},
+  };
+  plist::Value value;
+  std::string error;
+
+  for (const auto &text : texts) {
+    REQUIRE(plist::parseStrings(text[0], value, error));
+    CHECK_EQ(dump(value), text[1]);
+  }
+
+  CHECK(!plist::parseStrings("\"a\" = ", value, error));
+  CHECK_EQ(error, "line 1: expected a value before the end");
+  CHECK(!plist::parseStrings("\"", value, error));
+}
+
 TEST("comments") {
   CHECK_EQ(parsed("/* x */ { // y\n a /* k */ = /* v */ b; } // end"),
            "{a=s\"b\";}");

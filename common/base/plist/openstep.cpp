@@ -142,11 +142,16 @@ struct Parser {
   }
 
   bool parseDict(Value &value, int depth) {
-    value.type = Value::DICT;
     ++pos; // '{'
+    return parseEntries(value, depth, /*braces=*/true);
+  }
+
+  // The entries of a dictionary, up to '}' or to the end of the text.
+  bool parseEntries(Value &value, int depth, bool braces) {
+    value.type = Value::DICT;
 
     for (;;) {
-      if (consume('}'))
+      if (braces ? consume('}') : skipSpace() && atEnd())
         return true;
 
       if (!error.empty())
@@ -164,6 +169,12 @@ struct Parser {
         return fail("expected '}' before the end");
       } else if (!parseUnquoted(key)) {
         return false;
+      }
+
+      if (consume(';')) {
+        value.keys.push_back(key);
+        value.values.push_back(makeString(key));
+        continue;
       }
 
       if (!expect('='))
@@ -350,6 +361,21 @@ bool parseOpenStep(const std::string &text, Value &value, std::string &error) {
 
   if (parser.error.empty())
     parser.fail("unexpected text after the value");
+
+  error = parser.error;
+  value = Value();
+  return false;
+}
+
+bool parseStrings(const std::string &text, Value &value, std::string &error) {
+  if (parseOpenStep(text, value, error))
+    return true;
+
+  Parser parser(text);
+  error.clear();
+
+  if (parser.parseEntries(value, 0, /*braces=*/false))
+    return true;
 
   error = parser.error;
   value = Value();
