@@ -643,6 +643,25 @@ TEST("a large file can be finished before its directory goes on") {
   ut::removeAll(path);
 }
 
+TEST("a link that fails on a thread keeps later links of an old directory") {
+  Setup setup;
+  setup.replace = true;
+  setup.prepare = [](const std::string &path) {
+    REQUIRE(ut::makeDirs(path + "/old"));
+    REQUIRE(ut::makeSymlink("before", path + "/old/link"));
+  };
+  std::vector<Item> items(1, file("new/x", "file"));
+  items.push_back(symbolicLink("old/first", "x"));
+  items.push_back(symbolicLink("new/x", "x"));
+  items.push_back(symbolicLink("old/link", "after"));
+  items.push_back(symbolicLink("old/fresh", "after"));
+  const std::string text = sameOutcome(items, setup);
+  CHECK_CONTAINS(text, "failed: 'new/x' collides");
+  CHECK_CONTAINS(text, "-> before\n");
+  CHECK_CONTAINS(text, "/old/first ");
+  CHECK_NOT_CONTAINS(text, "after");
+}
+
 TEST("a file is written while another one waits for its data") {
   // Each content waits until the other is read, so one thread would hang.
   struct Both {

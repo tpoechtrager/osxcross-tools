@@ -1456,6 +1456,11 @@ bool Extractor::writeLink(const Link &link, std::string &error) {
     return true;
   }
 
+  // This thread creates or replaces the link itself, which is not undone if
+  // an earlier one fails on a thread.
+  if (!settle(error))
+    return false;
+
   if (!checkExisting(parent, components.back(), link.path, Entry::SYMLINK,
                      REUSE, replacing, error) ||
       !writeSymlink(*parent.dir, link.entry, components.back(), link.path,
