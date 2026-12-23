@@ -4,7 +4,7 @@ libFuzzer targets for the parsers of `common/`. They need Clang with libFuzzer a
 ASan and UBSan by default (`SANITIZE=`). The targets of the tools are in  
 [../../xc-unpack/fuzz/](../../xc-unpack/fuzz/) (the whole of xc-unpack),  
 [../../xc-sdk-gen/fuzz/](../../xc-sdk-gen/fuzz/), [../../codesign/fuzz/](../../codesign/fuzz/) and  
-[../../xcodebuild/fuzz/](../../xcodebuild/fuzz/).
+[../../xc-project-build/fuzz/](../../xc-project-build/fuzz/).
 
 ```sh
 make -C common/fuzz -j8            # common/fuzz/obj/fuzz-<target>
@@ -16,7 +16,7 @@ common/fuzz/obj/fuzz-xar -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
 The first corpus directory gets the new inputs; keep it outside the repository. `make corpus` writes  
 the start corpora from the fixtures of the tests (`tests/scripts/gen-fixtures.py`) and, with the  
 `openssl` tool, from the test PKI and from [signed-xar.py](signed-xar.py). `make corpus` in  
-`codesign/fuzz` and `xcodebuild/fuzz` writes more seeds for some of these targets into their  
+`codesign/fuzz` and `xc-project-build/fuzz` writes more seeds for some of these targets into their  
 `obj/corpus/for-common/`; copy them into the corpus of the same target.
 
 ## Targets

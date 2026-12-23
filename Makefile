@@ -1,4 +1,4 @@
-# Builds codesign, xcodebuild, xc-sdk-gen, xc-unpack, productsign and pkgutil.
+# Builds codesign, xc-project-build, xc-sdk-gen, xc-unpack, productsign and pkgutil.
 #
 #   make                  builds all of them
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
@@ -15,7 +15,7 @@
 # macho-run/ is separate and not built, tested or cleaned here. It has its own
 # Makefile.
 
-TOOLS = codesign xcodebuild xc-sdk-gen xc-unpack productsign pkgutil
+TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil
 
 # The libraries of common/ are built once, with the flags of the tools, before
 # the tools start, so that make -j does not build them in several places. The
@@ -51,7 +51,7 @@ $(TOOLS): common-lib
 
 install:
 	$(MAKE) -C codesign install
-	$(MAKE) -C xcodebuild install
+	$(MAKE) -C xc-project-build install
 	$(MAKE) -C xc-sdk-gen install
 	$(MAKE) -C xc-unpack install
 	$(MAKE) -C productsign install
@@ -59,7 +59,7 @@ install:
 
 check:
 	$(MAKE) -C codesign check
-	$(MAKE) -C xcodebuild check
+	$(MAKE) -C xc-project-build check
 	$(MAKE) -C xc-sdk-gen check
 	$(MAKE) -C xc-unpack check
 	$(MAKE) -C productsign check
@@ -73,7 +73,7 @@ check-incremental:
 
 clean:
 	$(MAKE) -C codesign clean
-	$(MAKE) -C xcodebuild clean
+	$(MAKE) -C xc-project-build clean
 	$(MAKE) -C xc-sdk-gen clean
 	$(MAKE) -C xc-unpack clean
 	$(MAKE) -C productsign clean

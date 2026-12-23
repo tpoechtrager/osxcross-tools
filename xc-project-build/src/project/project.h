@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_PROJECT_PROJECT_H
-#define OSXCROSS_XCODEBUILD_PROJECT_PROJECT_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_PROJECT_PROJECT_H
+#define OSXCROSS_XC_PROJECT_BUILD_PROJECT_PROJECT_H
 
 // The object model of an Xcode project (Foo.xcodeproj/project.pbxproj).
 //
@@ -23,7 +23,7 @@
 // the ID of the PBXProject. Objects refer to each other by ID.
 //
 // The model has one struct per kind of object, with the fields that
-// xcodebuild uses. Every object is also kept as it was read (Object), so
+// xc-project-build uses. Every object is also kept as it was read (Object), so
 // that fields without a member are not lost. Objects of an unknown type
 // are kept and reported in Project::warnings.
 
@@ -327,4 +327,4 @@ bool parseProject(const std::string &text, const std::string &xcodeprojPath,
 
 } // namespace project
 
-#endif // OSXCROSS_XCODEBUILD_PROJECT_PROJECT_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_PROJECT_PROJECT_H

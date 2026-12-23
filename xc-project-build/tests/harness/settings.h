@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,13 +8,13 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
 
-#ifndef OSXCROSS_XCODEBUILD_TESTS_HARNESS_SETTINGS_H
-#define OSXCROSS_XCODEBUILD_TESTS_HARNESS_SETTINGS_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_SETTINGS_H
+#define OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_SETTINGS_H
 
 // -showBuildSettings of a test project, with the output split into the
 // settings of each target.
@@ -48,7 +48,7 @@ struct SettingsResult {
   std::vector<std::string> targets() const;
 };
 
-// Runs xcodebuild with "-showBuildSettings" and the arguments in the test
+// Runs xc-project-build with "-showBuildSettings" and the arguments in the test
 // project 'project', with the fake SDKs of harness/sdk.h in PATH.
 SettingsResult showBuildSettings(const std::string &project,
                                  const std::vector<std::string> &args);
@@ -58,4 +58,4 @@ std::vector<SettingsBlock> parseSettings(const std::string &text);
 
 } // namespace harness
 
-#endif // OSXCROSS_XCODEBUILD_TESTS_HARNESS_SETTINGS_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_SETTINGS_H

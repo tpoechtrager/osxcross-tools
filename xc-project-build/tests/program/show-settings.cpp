@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,13 +8,13 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-// -showBuildSettings of the xcodebuild program. The expected output is that
-// of Apple's xcodebuild 26.6 for the tool project, with the paths of the
-// Mac replaced; settings that this xcodebuild does not have yet are not
+// -showBuildSettings of the xc-project-build program. The expected output is
+// that of Apple's xcodebuild 26.6 for the tool project, with the paths of the
+// Mac replaced; settings that xc-project-build does not have yet are not
 // checked.
 
 #include <string>
@@ -28,8 +28,8 @@ namespace {
 
 ut::RunResult showSettings(const std::vector<std::string> &args) {
   const std::string bin = harness::makeFakeSDKs();
-  return harness::runXcodebuild(args, harness::projectDir("tool"),
-                                {"PATH=" + bin + ":/usr/bin:/bin"});
+  return harness::runProgram(args, harness::projectDir("tool"),
+                             {"PATH=" + bin + ":/usr/bin:/bin"});
 }
 
 } // unnamed namespace
@@ -43,7 +43,7 @@ TEST("-showBuildSettings of a target") {
   CHECK_EQ(result.err, "");
   CHECK_EQ(result.out.substr(0, result.out.find("    ACTION")),
            "Command line invocation:\n"
-           "    " + harness::xcodebuildPath() +
+           "    " + harness::programPath() +
                " -project tool.xcodeproj -target tool -configuration Debug "
                "-showBuildSettings\n"
                "\n"

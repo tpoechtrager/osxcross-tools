@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-// -dry-run of the xcodebuild program: the planned steps of the targets in
+// -dry-run of the xc-project-build program: the planned steps of the targets in
 // the order of their dependencies.
 
 #include <string>
@@ -27,8 +27,8 @@ namespace {
 ut::RunResult runIn(const std::string &project,
                     const std::vector<std::string> &args) {
   const std::string bin = harness::makeFakeSDKs();
-  return harness::runXcodebuild(args, harness::projectDir(project),
-                                {"PATH=" + bin + ":/usr/bin:/bin"});
+  return harness::runProgram(args, harness::projectDir(project),
+                             {"PATH=" + bin + ":/usr/bin:/bin"});
 }
 
 } // unnamed namespace
@@ -80,7 +80,13 @@ TEST("-dry-run creates the products directory once") {
 TEST("actions other than build and clean are not supported") {
   const ut::RunResult result = runIn("tool", {"archive"});
   CHECK_EQ(result.exitCode, 64);
-  CHECK_EQ(result.err, "xcodebuild: error: the action 'archive' is not "
+  CHECK_EQ(result.err, "xc-project-build: error: the action 'archive' is not "
+                       "supported; only build and clean are\n");
+
+  const ut::RunResult linked = harness::runProgram(
+      {"-project", "tool.xcodeproj", "archive"}, harness::projectDir("tool"),
+      {}, harness::linkPath());
+  CHECK_EQ(linked.err, "xcodebuild: error: the action 'archive' is not "
                        "supported; only build and clean are\n");
 }
 

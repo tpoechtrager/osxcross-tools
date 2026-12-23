@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Clones the open source projects of real-projects.txt, builds them with
-# this xcodebuild and the OSXCross in PATH, and compares the exit code with
+# xc-project-build and the OSXCross in PATH, and compares the exit code with
 # the expected result of each line. The projects are not part of the
 # repository; they are cloned into the work directory.
 #
@@ -9,8 +9,9 @@
 #   --list FILE   the list (default: real-projects.txt next to the script)
 #   --only TEXT   only the lines that contain TEXT
 #
-# Variables: XCODEBUILD (default: xcodebuild of the repository), CODESIGN
-# (osxcross-codesign, passed on to xcodebuild).
+# Variables: XCODEBUILD (default: the link xcodebuild of the
+# repository), CODESIGN
+# (osxcross-codesign, passed on to the program).
 #
 # Each line of the list is "URL | commit | arguments | result". The clone
 # has the submodules of the commit, and the arguments run in its root. A

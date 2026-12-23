@@ -19,7 +19,7 @@ The simulators, tvOS, watchOS and visionOS use the same rules.
 - **Signing.**  
   Provisioning profiles are unsupported.  
   Xcode fails if an entitlement needs one;
-  `xcodebuild` signs without it.
+  `xc-project-build` signs without it.
 - **Host tools.**  
   Build scripts use the host's tools, including `sed` and `ln`.  
   LLVM's `libtool`

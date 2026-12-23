@@ -1,7 +1,10 @@
-# osxcross-xcodebuild
+# osxcross-xc-project-build
 
-`xcodebuild` builds Xcode projects and workspaces on Linux and BSD with OSXCross.  
+`xc-project-build` builds Xcode projects and workspaces on Linux and BSD with OSXCross.  
 It uses the targets, schemes and build settings in your project.
+
+The build also creates the link `xcodebuild` to it, so that projects and scripts that call  
+`xcodebuild` keep working.
 
 ## Contents
 
@@ -32,7 +35,7 @@ You can list targets, configurations and schemes without OSXCross or an SDK.
 Try the sample project included in this directory.
 
 ```sh
-./xcodebuild -project tests/projects/tool/tool.xcodeproj -list
+./xc-project-build -project tests/projects/tool/tool.xcodeproj -list
 ```
 
 Look for the `tool` target and the `Debug` and `Release` configurations.
@@ -64,9 +67,9 @@ to your build command.
 Both `-list` and `-showBuildSettings` accept `-json` for use in scripts.
 
 ```sh
-./xcodebuild -project MyApp.xcodeproj -list
-./xcodebuild -project MyApp.xcodeproj -target MyApp -configuration Release -showBuildSettings
-./xcodebuild -project MyApp.xcodeproj -target MyApp -configuration Release
+./xc-project-build -project MyApp.xcodeproj -list
+./xc-project-build -project MyApp.xcodeproj -target MyApp -configuration Release -showBuildSettings
+./xc-project-build -project MyApp.xcodeproj -target MyApp -configuration Release
 ```
 
 Target builds put products in `build/` next to the project by default.  
@@ -79,8 +82,8 @@ Use `-list` to find the scheme name.
 You can also use `-scheme` with `-project`.
 
 ```sh
-./xcodebuild -workspace MyApp.xcworkspace -list
-./xcodebuild -workspace MyApp.xcworkspace -scheme MyApp -derivedDataPath ./DerivedData
+./xc-project-build -workspace MyApp.xcworkspace -list
+./xc-project-build -workspace MyApp.xcworkspace -scheme MyApp -derivedDataPath ./DerivedData
 ```
 
 This puts products in `./DerivedData/Build/Products/`.  

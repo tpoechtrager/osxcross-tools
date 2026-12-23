@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_PROGRAM_SELECTION_H
-#define OSXCROSS_XCODEBUILD_PROGRAM_SELECTION_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_PROGRAM_SELECTION_H
+#define OSXCROSS_XC_PROJECT_BUILD_PROGRAM_SELECTION_H
 
 // Which targets the options select, and the request for their settings.
 
@@ -70,4 +70,4 @@ bool applyDestination(const std::string &destination, Selection &selection,
 
 } // namespace program
 
-#endif // OSXCROSS_XCODEBUILD_PROGRAM_SELECTION_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_PROGRAM_SELECTION_H

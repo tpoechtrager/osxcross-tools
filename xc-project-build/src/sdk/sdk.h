@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_SDK_SDK_H
-#define OSXCROSS_XCODEBUILD_SDK_SDK_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_SDK_SDK_H
+#define OSXCROSS_XC_PROJECT_BUILD_SDK_SDK_H
 
 // SDKs and platforms. An SDK is found by its name ("macosx",
 // "macosx26.5", "iphoneos") through the xcrun of OSXCross, or by its path,
@@ -24,7 +24,7 @@
 
 namespace sdk {
 
-// What xcodebuild knows of a platform. The values for macosx and
+// What xc-project-build knows of a platform. The values for macosx and
 // iphoneos are those of Xcode 26.6; the others follow the same pattern.
 struct Platform {
   const char *name;              // PLATFORM_NAME: "macosx"
@@ -81,4 +81,4 @@ std::string formatVersionNumber(const std::string &version, int components);
 
 } // namespace sdk
 
-#endif // OSXCROSS_XCODEBUILD_SDK_SDK_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_SDK_SDK_H

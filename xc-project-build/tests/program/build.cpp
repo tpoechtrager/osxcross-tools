@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -39,7 +39,7 @@ ut::RunResult build(const std::string &dir,
   std::vector<std::string> environment = {
       "PATH=" + harness::makeFakeToolchain() + ":/usr/bin:/bin"};
   environment.insert(environment.end(), env.begin(), env.end());
-  return harness::runXcodebuild(args, dir, environment);
+  return harness::runProgram(args, dir, environment);
 }
 
 // Sets the modification time of a file into the future, as an edit after

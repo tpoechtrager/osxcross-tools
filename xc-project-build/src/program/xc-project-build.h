@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,14 +8,14 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_PROGRAM_XCODEBUILD_H
-#define OSXCROSS_XCODEBUILD_PROGRAM_XCODEBUILD_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_PROGRAM_XC_PROJECT_BUILD_H
+#define OSXCROSS_XC_PROJECT_BUILD_PROGRAM_XC_PROJECT_BUILD_H
 
-// The xcodebuild program: reads the command line, opens the project or
+// The xc-project-build program: reads the command line, opens the project or
 // workspace and runs what the options ask for.
 
 namespace program {
@@ -34,4 +34,4 @@ int run(int argc, char **argv);
 
 } // namespace program
 
-#endif // OSXCROSS_XCODEBUILD_PROGRAM_XCODEBUILD_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_PROGRAM_XC_PROJECT_BUILD_H

@@ -1,7 +1,7 @@
 # Coding style
 
-These rules cover C++ in `common/` and the tools (codesign, xcodebuild, xc-sdk-gen, xc-unpack,  
-productsign and pkgutil), including tests and fuzz targets. They follow the OSXCross compiler  
+These rules cover C++ in `common/` and the tools (codesign, xc-project-build, xc-sdk-gen,  
+xc-unpack, productsign and pkgutil), including tests and fuzz targets. They follow the OSXCross compiler  
 wrapper's style. They do not apply to `macho-run/`, which keeps its own style.
 
 ## Language and platforms
@@ -39,8 +39,8 @@ there and select the source in `common/sources.mk`. Leave out the Windows file, 
 - Include the enum name in an unknown value to avoid clashes between unscoped enums in the same  
   namespace.
 - Follow the module directory for namespaces. Use `plist` in `common/base/plist/`,  
-  `crypto::openssl` in `common/crypto/openssl/` and `project` in `xcodebuild/src/project/`. Keep  
-  `src/main.cpp` at global scope.
+  `crypto::openssl` in `common/crypto/openssl/` and `project` in  
+  `xc-project-build/src/project/`. Keep `src/main.cpp` at global scope.
 
 Use `OSXCROSS_TOOLS_<NAME>` for shared environment variables, such as `OSXCROSS_TOOLS_CRYPTO`. For  
 new tool-specific variables use `OSXCROSS_TOOLS_<TOOL>_<NAME>`. Give each variable one spelling,  
@@ -88,7 +88,7 @@ namespace `extract` of its own. It may use `compress` and `archive` and nothing 
 
 Give each tool's source directories one job each. A layer may use its own code and the layers  
 below it. See the source layouts for [codesign](codesign/docs/development.md#source-layout),  
-[xcodebuild](xcodebuild/docs/development.md#development),  
+[xc-project-build](xc-project-build/docs/development.md#development),  
 [xc-sdk-gen](xc-sdk-gen/docs/implementation.md#source-layout) and  
 [xc-unpack](xc-unpack/docs/development.md#source-layout).
 
@@ -158,11 +158,12 @@ parameter comments. They check line length, tabs, trailing whitespace, pointer s
 headers. A clean run is silent and exits with status 0.
 
 The common checker also checks include layers. Add rules for new directories it does not cover.  
-Both common and xcodebuild check fuzz targets. xcodebuild skips `tests/projects/`. The codesign,  
+Both common and xc-project-build check fuzz targets.  
+xc-project-build skips `tests/projects/`. The codesign,  
 xc-sdk-gen, xc-unpack, productsign and pkgutil formatting checks cover `src/` and `tests/`, those  
 of xc-unpack and pkgutil also `fuzz/`. xc-sdk-gen, xc-unpack, productsign and pkgutil also check  
 for direct includes of compression libraries in those directories and `fuzz/`.
 
-For changes to one part, prefix the commit subject with `[common]`, `[codesign]`, `[xcodebuild]`,  
-`[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]` or `[pkgutil]`, followed by  
+For changes to one part, prefix the commit subject with `[common]`, `[codesign]`,  
+`[xc-project-build]`, `[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]` or `[pkgutil]`, followed by  
 `<area>: <Imperative summary>`, as in `[common] Refactor: Move the base library into common/base`.

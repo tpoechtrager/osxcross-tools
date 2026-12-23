@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_PLAN_PLAN_H
-#define OSXCROSS_XCODEBUILD_PLAN_PLAN_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_PLAN_PLAN_H
+#define OSXCROSS_XC_PROJECT_BUILD_PLAN_PLAN_H
 
 // The steps that build a target, in the form of Apple's build log:
 //
@@ -27,7 +27,7 @@
 // Resources, Copy Files and Run Script phases, Info.plist, the symbolic
 // links of frameworks, universal binaries, dSYM files, entitlements and
 // signing. Commands that start with "builtin-", and the MkDir, SymLink and
-// Touch steps, are done by xcodebuild itself (src/exec/).
+// Touch steps, are done by xc-project-build itself (src/exec/).
 
 #include <map>
 #include <string>
@@ -117,10 +117,10 @@ std::string formatStep(const Step &step, const std::string &targetName,
 
 // An argument as the build log shows it: a backslash before characters
 // that a shell would interpret, such as spaces and '='. Not the quoting of
-// the invocation line (quoteInvocationArgument in program/xcodebuild.cpp),
-// which uses double quotes.
+// the invocation line (quoteInvocationArgument in
+// program/xc-project-build.cpp), which uses double quotes.
 std::string quotePlanArgument(const std::string &arg);
 
 } // namespace plan
 
-#endif // OSXCROSS_XCODEBUILD_PLAN_PLAN_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_PLAN_PLAN_H

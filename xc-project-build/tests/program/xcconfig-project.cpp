@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -126,7 +126,7 @@ TEST("xcconfig: the block of -xcconfig is sorted and evaluated") {
   REQUIRE(ut::writeFile(dir + "/p.xcconfig",
                         "#include \"inc.xcconfig\"\nP_ONE = 1\n"
                         "P_SDK[sdk=macosx*] = mac\n"));
-  ut::RunResult result = harness::runXcodebuild(
+  ut::RunResult result = harness::runProgram(
       {"-project", "xcconfig.xcodeproj", "-target", "xcconfig",
        "-showBuildSettings", "-xcconfig", "p.xcconfig"},
       dir);
@@ -141,7 +141,7 @@ TEST("xcconfig: the block of -xcconfig is sorted and evaluated") {
 
   REQUIRE(ut::writeFile(dir + "/h.xcconfig",
                         "P_ONE = 1\n   # hash line\nP_TWO = 2\n"));
-  result = harness::runXcodebuild(
+  result = harness::runProgram(
       {"-project", "xcconfig.xcodeproj", "-target", "xcconfig",
        "-showBuildSettings", "-xcconfig", "h.xcconfig"},
       dir);
@@ -156,7 +156,7 @@ TEST("xcconfig: the block of -xcconfig is sorted and evaluated") {
 
 TEST("xcconfig: a missing -xcconfig file is ignored") {
   // Measured: exit code 0 and no message.
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-project", "xcconfig.xcodeproj", "-target", "xcconfig",
        "-showBuildSettings", "-xcconfig", "nope.xcconfig"},
       harness::projectDir("xcconfig"));

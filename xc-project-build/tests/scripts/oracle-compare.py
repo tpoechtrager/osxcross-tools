@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Compares the output of this xcodebuild with the output of Apple's
+# Compares the output of xc-project-build with the output of Apple's
 # xcodebuild that was measured on a Mac (the "oracle", which is not part of
 # the repository):
 #
@@ -9,8 +9,8 @@
 #
 # Each measured file starts with the command line that produced it
 # ("Command line invocation:"), or, for JSON files, the command line is
-# derived from the text file of the same name. The script runs this
-# xcodebuild with the same arguments in the project directory and compares:
+# derived from the text file of the same name. The script runs
+# xc-project-build with the same arguments in the project directory and compares:
 #
 #   list.txt, list.json   line by line, after the invocation line
 #   settings/*            setting by setting; paths of the Mac (the project,
@@ -20,8 +20,8 @@
 #   apple/_cli/*          the command line cases (<case>.cmd, .rc, .out,
 #                         .err): the exit code, the error message, the
 #                         invocation and, for -list and -showBuildSettings,
-#                         the output. Cases for features that this
-#                         xcodebuild does not have (-version, -showsdks,
+#                         the output. Cases for features that
+#                         xc-project-build does not have (-version, -showsdks,
 #                         -help) and builds are skipped.
 #   build.txt             the build plan: the steps of the -verbose build log
 #                         against the steps of -dry-run, see "The build plan"
@@ -30,9 +30,9 @@
 # Usage: oracle-compare.py [--oracle DIR] [--xcodebuild PATH] [--verbose]
 #                          [--no-plan] [--build [--sdk PATH]] [name...]
 #
-# The SDK is found through the xcrun of OSXCross in PATH, as by xcodebuild
+# The SDK is found through the xcrun of OSXCross in PATH, as by the program
 # itself. Exits with 1 if any file differs in a setting that both sides
-# have or in a setting that only this xcodebuild has; settings that only
+# have or in a setting that only xc-project-build has; settings that only
 # Apple's has are counted, and listed with --verbose.
 #
 # If Apple's xcodebuild found an SDK that this host does not have (the
@@ -206,7 +206,7 @@ def strip_invocation(text):
     if lines[:1] == ["Command line invocation:"]:
         lines = lines[3:]
     # Messages of IDERunDestination and the destination warning come from
-    # parts of Xcode that this xcodebuild does not have.
+    # parts of Xcode that xc-project-build does not have.
     return [line for line in lines
             if "IDERunDestination" not in line
             and "WARNING: Using the first of multiple" not in line
@@ -255,7 +255,7 @@ def compare_project(name, oracle, xcodebuild, report):
         # The Mac of the oracle has no iOS platform support. For the scheme
         # of an iOS app, Apple's xcodebuild found no destination; for that
         # of an iOS library, it showed the settings for Mac Catalyst
-        # (ios-arch-lib), which this xcodebuild does not support. Here a
+        # (ios-arch-lib), which xc-project-build does not support. Here a
         # platform has a destination if xcrun finds its SDK.
         if "Found no destinations" in read(text_path) or any(
                 values.get("EFFECTIVE_PLATFORM_NAME") == "-maccatalyst"
@@ -265,7 +265,7 @@ def compare_project(name, oracle, xcodebuild, report):
             continue
         if code != 0 and apple:
             report.failed = True
-            print("%s: xcodebuild failed: %s" % (label, err.strip()))
+            print("%s: xc-project-build failed: %s" % (label, err.strip()))
             continue
         for target in sorted(set(apple) | set(ours)):
             if target not in ours or target not in apple:
@@ -278,7 +278,7 @@ def compare_project(name, oracle, xcodebuild, report):
                                     project_dir, name)
 
 
-# The cases of apple/_cli that this xcodebuild does not run: they build, or
+# The cases of apple/_cli that xc-project-build does not run: they build, or
 # are about -version, -showsdks and -help, or -showdestinations, which lists
 # the devices and simulators that Xcode knows.
 CLI_SKIPPED = ("configuration-nope", "no-action", "help", "version",
@@ -474,13 +474,13 @@ def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
 #       cd <directory>
 #       <command>
 #
-# -dry-run prints the steps of this xcodebuild in the same form. The steps
+# -dry-run prints the steps of xc-project-build in the same form. The steps
 # are compared by kind and title, the commands argument by argument, after
 # the paths of both sides have been replaced by placeholders. Apple's steps
 # are run in parallel and in an order that depends on the scheduler; only
 # the order listed in ORDERED_KINDS is compared.
 #
-# Apple's log has steps that this xcodebuild does not have on purpose, and
+# Apple's log has steps that xc-project-build does not have on purpose, and
 # arguments that it does not pass. They are listed here with their reasons.
 # ---------------------------------------------------------------------------
 
@@ -512,7 +512,7 @@ SKIPPED_STEPS = [
      "link of the stub of GenerateTAPI"),
 ]
 
-# Arguments of Apple's commands that this xcodebuild does not pass, with the
+# Arguments of Apple's commands that xc-project-build does not pass, with the
 # number of arguments after it that belong to it.
 SKIPPED_ARGUMENTS = {
     "-ivfsstatcache": (1, "stat cache of the SDK, only for Xcode's Clang"),
@@ -530,7 +530,7 @@ SKIPPED_ARGUMENT_PREFIXES = {
 SKIPPED_ARGUMENT_REGEXES = {
     # Below <OBJ>, or below <SRC>/build when OBJROOT is the default.
     r"^-[LF](<OBJ>|<SRC>/build)/EagerLinkingTBDs/":
-        "the directory of the stubs of GenerateTAPI, which this xcodebuild "
+        "the directory of the stubs of GenerateTAPI, which xc-project-build "
         "does not generate",
 }
 
@@ -620,8 +620,8 @@ def parse_steps(text):
 
 class PlanNormalizer:
     """Replaces the paths of one side by placeholders. args is the
-    invocation of Apple's log, whose SYMROOT and OBJROOT are used for this
-    xcodebuild too."""
+    invocation of Apple's log, whose SYMROOT and OBJROOT are used for
+    xc-project-build too."""
 
     def __init__(self, project, side_is_apple, name, args):
         roots = dict(arg.split("=", 1) for arg in args
@@ -694,7 +694,8 @@ def drop_skipped_arguments(tokens):
 
 def normalize_command(tokens):
     """Reduces the program to its name: Apple calls the tools of the
-    toolchain by their path, this xcodebuild through xcrun."""
+    toolchain by their path, xc-project-build through
+    xcrun."""
     if tokens and tokens[0] == "xcrun":
         tokens = tokens[1:]
     if tokens:
@@ -831,7 +832,7 @@ def build_logs(apple_dir):
 # Their settings are.
 PLAN_SKIPPED_PROJECTS = {
     "resources": "asset catalogs, .xib and .xcstrings files need actool, "
-                 "ibtool and xcstringstool of Xcode, which this xcodebuild "
+                 "ibtool and xcstringstool of Xcode, which xc-project-build "
                  "does not run (README)",
 }
 
@@ -840,7 +841,7 @@ PLAN_SKIPPED_PROJECTS = {
 PLAN_SKIPPED_LOGS = {
     ("prefix-header", "build-m3_PchYes.txt"):
         "Xcode precompiles the prefix header (ProcessPCH) into folders "
-        "named after a hash of its own; this xcodebuild includes the "
+        "named after a hash of its own; xc-project-build includes the "
         "header as it is",
     ("prefix-header", "build-m3_PchYesNotUsed.txt"):
         "the same as build-m3_PchYes.txt",
@@ -888,7 +889,7 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
     out, err, code = run(xcodebuild, args + ["-dry-run"], project_dir)
     if code != 0:
         report.failed = True
-        print("%s: xcodebuild failed: %s" % (label, err.strip()))
+        print("%s: xc-project-build failed: %s" % (label, err.strip()))
         return
 
     apple = PlanSide(parse_steps(apple_text),
@@ -973,7 +974,7 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
 # ---------------------------------------------------------------------------
 
 # Paths of Apple's trees (regular expressions for the path below the build
-# directory) that this xcodebuild does not write.
+# directory) that xc-project-build does not write.
 TREE_APPLE_ONLY = [
     (r"/ExplicitPrecompiledModules(/|$)|/SwiftExplicitPrecompiledModules",
      "explicit module builds of Xcode's scheduler"),
@@ -990,10 +991,10 @@ TREE_APPLE_ONLY = [
      "logs and the description of a DerivedData directory"),
 ]
 
-# Paths that only this xcodebuild writes.
+# Paths that only xc-project-build writes.
 TREE_OURS_ONLY = [
     (r"/XCBuildData/osxcross-build-state\.txt$",
-     "the records of this xcodebuild for incremental builds"),
+     "the records of xc-project-build for incremental builds"),
     (r"_lto\.o$", "ld64.lld creates the path of -object_path_lto as a "
      "directory, also without LTO"),
 ]
@@ -1676,6 +1677,8 @@ def compare_touch(apple_log, project, mac_dd, our_dd, sdk, xcodebuild):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--oracle", default=DEFAULT_ORACLE)
+    # The program under test. The default is its link xcodebuild, so that the
+    # invocation line compares with Apple's.
     parser.add_argument("--xcodebuild", default=os.path.join(ROOT,
                                                              "xcodebuild"))
     parser.add_argument("--verbose", action="store_true")

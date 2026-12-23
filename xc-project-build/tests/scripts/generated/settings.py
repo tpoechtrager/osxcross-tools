@@ -191,7 +191,7 @@ def settings_result(output, name):
         return {"error": entry["error"]}
     settings = entry["buildSettings"]
     prefix = name + "_"
-    # This xcodebuild changes the case of ASCII letters only.
+    # xc-project-build changes the case of ASCII letters only.
     fold = str.maketrans("ÄÖÜÉ", "äöüé")
     return {key[len(prefix):]: value.replace(prefix, "@").translate(fold)
             for key, value in settings.items() if key.startswith(prefix)}

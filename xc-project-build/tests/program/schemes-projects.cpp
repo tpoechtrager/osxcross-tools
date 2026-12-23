@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -26,14 +26,14 @@
 namespace {
 
 std::string invocation(const std::string &arguments) {
-  return "Command line invocation:\n    " + harness::xcodebuildPath() + " " +
+  return "Command line invocation:\n    " + harness::programPath() + " " +
          arguments + "\n\n";
 }
 
 } // unnamed namespace
 
 TEST("schemes: -list has shared and automatic schemes in one sorted list") {
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-project", "schemes.xcodeproj", "-list"},
       harness::projectDir("schemes"));
   CHECK_EQ(result.exitCode, 0);
@@ -64,7 +64,7 @@ TEST("schemes: -list has shared and automatic schemes in one sorted list") {
 }
 
 TEST("schemes: -list -json") {
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-project", "schemes.xcodeproj", "-list", "-json"},
       harness::projectDir("schemes"));
   CHECK_EQ(result.exitCode, 0);
@@ -117,7 +117,7 @@ TEST("schemes: the settings of a scheme come from its actions") {
 }
 
 TEST("multi-target: -list keeps the targets in the order of the project") {
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-project", "multi-target.xcodeproj", "-list", "-json"},
       harness::projectDir("multi-target"));
   CHECK_EQ(result.exitCode, 0);
@@ -144,7 +144,7 @@ TEST("multi-target: -list keeps the targets in the order of the project") {
 }
 
 TEST("cli-sort: schemes are sorted without regard to case") {
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-list"}, harness::projectDir("cli-sort"));
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.out, "    Targets:\n"

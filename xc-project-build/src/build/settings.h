@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_BUILD_SETTINGS_H
-#define OSXCROSS_XCODEBUILD_BUILD_SETTINGS_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_BUILD_SETTINGS_H
+#define OSXCROSS_XC_PROJECT_BUILD_BUILD_SETTINGS_H
 
 // The build settings of a target in a configuration. The levels, from the
 // lowest to the highest:
@@ -104,4 +104,4 @@ bool makeSettings(const project::Project &project,
 
 } // namespace build
 
-#endif // OSXCROSS_XCODEBUILD_BUILD_SETTINGS_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_BUILD_SETTINGS_H

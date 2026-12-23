@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,13 +8,14 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
-// The XML reader of xcodebuild (src/project/xml.h): the settings it gives the
-// shared reader of common (what it accepts and refuses) and its messages. Each
-// row is a document and the tree it gives, or "error: <message>". The rules of
-// the reader itself are tested in common/tests/base/xml/.
+// The XML reader of xc-project-build (src/project/xml.h): the settings it
+// gives the shared reader of common (what it accepts and refuses) and its
+// messages. Each row is a document and the tree it gives, or
+// "error: <message>". The rules of the reader itself are tested in
+// common/tests/base/xml/.
 
 #include <string>
 #include <vector>

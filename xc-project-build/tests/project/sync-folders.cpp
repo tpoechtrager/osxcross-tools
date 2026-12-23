@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -17,8 +17,9 @@
 // build phases are those that Xcode 26.6 wrote into the PIF of the same
 // projects (one line for each file: phase, path, header visibility, flags,
 // platform filters). The Tool target of sync-folders names two folders;
-// Xcode mixes the second one into the first, xcodebuild appends it (a known
-// difference), so the expected lines are in the order of the folders.
+// Xcode mixes the second one into the first, xc-project-build appends it
+// (a known difference), so the expected lines are in the order of the
+// folders.
 
 #include <string>
 #include <vector>

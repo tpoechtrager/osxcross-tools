@@ -1,4 +1,5 @@
 /obj/
+/xc-project-build
 /xcodebuild
 /tests/obj/
 __pycache__/

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -56,12 +56,12 @@ TEST("workspace: HEADER_SEARCH_PATHS adds the include of the products") {
 }
 
 TEST("workspace: -list of a workspace") {
-  ut::RunResult result = harness::runXcodebuild(
+  ut::RunResult result = harness::runProgram(
       {"-workspace", "ws.xcworkspace", "-list"},
       harness::projectDir("workspace"));
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.out,
-           "Command line invocation:\n    " + harness::xcodebuildPath() +
+           "Command line invocation:\n    " + harness::programPath() +
                " -workspace ws.xcworkspace -list\n\n"
                "Information about workspace \"ws\":\n"
                "    Schemes:\n"
@@ -69,9 +69,9 @@ TEST("workspace: -list of a workspace") {
                "        Lib\n"
                "\n");
 
-  result = harness::runXcodebuild({"-workspace", "ws.xcworkspace", "-list",
-                                   "-json"},
-                                  harness::projectDir("workspace"));
+  result = harness::runProgram({"-workspace", "ws.xcworkspace", "-list",
+                                "-json"},
+                               harness::projectDir("workspace"));
   CHECK_EQ(result.out, "{\n"
                        "  \"workspace\" : {\n"
                        "    \"name\" : \"ws\",\n"

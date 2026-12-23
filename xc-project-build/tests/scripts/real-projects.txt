@@ -65,7 +65,7 @@ https://github.com/Tencent/MMKV.git | 007a393cd5e255e9aa68d6648f7179159bdf0f9d |
 https://github.com/SVProgressHUD/SVProgressHUD.git | ece669b5010693024572bcf7bfd5ebede904859f | -project SVProgressHUD.xcodeproj -target SVProgressHUD-Framework CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/jdg/MBProgressHUD.git | 4a7c5f3e53cdea77c5dcb8578c2ee5acacdf6781 | -project MBProgressHUD.xcodeproj -target "MBProgressHUD Framework" CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/SnapKit/Masonry.git | 8bd77ea92bbe995e14c454f821200b222e5a8804 | -project Masonry.xcodeproj -target "Masonry OSX" MACOSX_DEPLOYMENT_TARGET=10.13 | builds
-https://github.com/microsoft/plcrashreporter.git | 0254f941c646b1ed17b243654723d0f071e990d0 | -project CrashReporter.xcodeproj -target "CrashReporter macOS" | fails: mach_exc.defs needs mig, which neither xcodebuild nor OSXCross has
+https://github.com/microsoft/plcrashreporter.git | 0254f941c646b1ed17b243654723d0f071e990d0 | -project CrashReporter.xcodeproj -target "CrashReporter macOS" | fails: mach_exc.defs needs mig, which neither xc-project-build nor OSXCross has
 https://github.com/Instagram/IGListKit.git | dc22d6399fc192c7ec7fe02f512aeee35c251505 | -project IGListKit.xcodeproj -target IGListDiffKit-macOS | builds
 https://github.com/Instagram/IGListKit.git | dc22d6399fc192c7ec7fe02f512aeee35c251505 | -project IGListKit.xcodeproj -target IGListKit-macOS MACOSX_DEPLOYMENT_TARGET=11.0 | builds
 https://github.com/Instagram/IGListKit.git | dc22d6399fc192c7ec7fe02f512aeee35c251505 | -project IGListKit.xcodeproj -target IGListKit CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=15.0 | builds

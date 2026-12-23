@@ -16,7 +16,7 @@ You can build each tool separately or use them together with [OSXCross](https://
 |---|---|
 | [xc-sdk-gen](xc-sdk-gen/README.md) | Extract SDKs from Xcode and Command Line Tools downloads. |
 | [xc-unpack](xc-unpack/README.md) | Browse and extract Apple archives, disk images and APFS containers. |
-| [xcodebuild](xcodebuild/README.md) | Build Xcode projects and workspaces with OSXCross. |
+| [xc-project-build](xc-project-build/README.md) | Build Xcode projects and workspaces with OSXCross. |
 | [codesign](codesign/README.md) | Sign and verify binaries, bundles and disk images. |
 | [pkgutil](pkgutil/README.md) | Inspect, expand and reassemble installer packages. |
 | [productsign](productsign/README.md) | Sign installer packages with an installer identity. |
@@ -78,3 +78,6 @@ Run `make -C macho-run check` separately.
 
 See [LICENSE](LICENSE) and the license files in each project.  
 `macho-run` and its runtime have separate [license terms](macho-run/docs/development/licenses.md).
+
+Apple, Xcode and macOS are trademarks of Apple Inc.  
+This project is not affiliated with Apple.

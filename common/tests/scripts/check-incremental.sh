@@ -19,7 +19,7 @@ cc=${CC:-$(printf '%s\n' "$cxx" |
 jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 if command -v gmake >/dev/null 2>&1; then gnuMake=gmake; else gnuMake=make; fi
 
-tools="codesign xcodebuild xc-sdk-gen xc-unpack productsign pkgutil"
+tools="codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil"
 
 command -v "${cxx%% *}" >/dev/null 2>&1 || {
   echo "check-incremental.sh: no compiler $cxx" >&2
@@ -285,8 +285,8 @@ if grep -q '^crypto: openssl' "$out"; then
   esac
 fi
 
-# A default backend that is not compiled in is an error. xcodebuild uses
-# only MD5 and builds without OpenSSL, whatever the others use.
+# A default backend that is not compiled in is an error. xc-project-build
+# uses only MD5 and builds without OpenSSL, whatever the others use.
 for args in "CRYPTO=bultin" "CRYPTO=openssl ENABLE_OPENSSL=0" \
     "CRYPTO=builtin BUILTIN=0"; do
   # $args is split into the arguments.
@@ -302,7 +302,7 @@ change
 build
 if grep -q '^crypto: openssl' "$out"; then
   build CRYPTO=openssl
-  echo "ok   make CRYPTO=openssl builds xcodebuild, too"
+  echo "ok   make CRYPTO=openssl builds xc-project-build, too"
 fi
 
 change
@@ -414,7 +414,7 @@ done
 runFake -C "$src" -n PCH=1 COMMON_LIB_OBJ="$work/dry-obj"
 echo "ok   make -n without built libraries"
 
-# The test programs of codesign and xcodebuild and the programs that they test.
+# The test programs of codesign and xc-project-build and the programs that they test.
 # Each one has to be linked again after its library was switched back to one
 # that was kept, and after a source was removed from the list.
 linkedAgain() {
@@ -431,14 +431,14 @@ buildTests() {
   runFake -C "$src/$tool/tests" ENABLE_OPENSSL=1 "$@" \
     "$src/$tool/tests/obj/unit-tests" "$src/$tool/tests/obj/$tool"
 }
-for tool in codesign xcodebuild; do
+for tool in codesign xc-project-build; do
   programs="$tool/tests/obj/unit-tests $tool/tests/obj/$tool"
   buildTests
   change
   buildTests
   expectNothing "$tool/tests: no change"
   # codesign compiles everything again with another default backend.
-  if [ "$tool" = xcodebuild ]; then
+  if [ "$tool" = xc-project-build ]; then
     change
     buildTests CRYPTO=builtin
     change
@@ -458,7 +458,7 @@ done
 # linked again after their crypto library was switched back.
 mkdir -p "$src/common/fuzz/obj/pki" &&
   : > "$src/common/fuzz/obj/pki/developer-id-installer-identity.pem" || exit 1
-for part in codesign common pkgutil xc-sdk-gen xc-unpack xcodebuild; do
+for part in codesign common pkgutil xc-sdk-gen xc-unpack xc-project-build; do
   runFuzz() { runFake -C "$src/$part/fuzz" "$@"; }
   # Libraries of another part with the same flags would not be counted.
   echo "first version for $part" > "$work/version"

@@ -1,5 +1,5 @@
 # Builds the tests of the test framework itself (tests/framework.cpp).
-# codesign and xcodebuild build the framework into their own tests.
+# codesign and xc-project-build build the framework into their own tests.
 #
 #   make              builds obj/self-tests
 #   make check        builds and runs them

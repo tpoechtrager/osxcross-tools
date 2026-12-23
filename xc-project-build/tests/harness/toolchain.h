@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_TESTS_HARNESS_TOOLCHAIN_H
-#define OSXCROSS_XCODEBUILD_TESTS_HARNESS_TOOLCHAIN_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_TOOLCHAIN_H
+#define OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_TOOLCHAIN_H
 
 // Fake compilers and tools for builds without OSXCross.
 
@@ -44,4 +44,4 @@ std::string readToolLog(const std::string &tool);
 
 } // namespace harness
 
-#endif // OSXCROSS_XCODEBUILD_TESTS_HARNESS_TOOLCHAIN_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_TOOLCHAIN_H

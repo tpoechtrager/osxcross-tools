@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-// -list and -list -json of the xcodebuild program. The expected output is
+// -list and -list -json of the xc-project-build program. The expected output is
 // that of Apple's xcodebuild 26.6 for the same projects, with the path of
 // the program in the invocation line replaced.
 
@@ -23,13 +23,13 @@
 #include "test-framework/test.h"
 
 TEST("-list of a project without scheme files") {
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-project", "tool.xcodeproj", "-list"}, harness::projectDir("tool"));
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.err, "");
   CHECK_EQ(result.out,
            "Command line invocation:\n"
-           "    " + harness::xcodebuildPath() +
+           "    " + harness::programPath() +
                " -project tool.xcodeproj -list\n"
                "\n"
                "Information about project \"tool\":\n"
@@ -49,7 +49,7 @@ TEST("-list of a project without scheme files") {
 }
 
 TEST("-list -json of a project") {
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-project", "tool.xcodeproj", "-list", "-json"},
       harness::projectDir("tool"));
   CHECK_EQ(result.exitCode, 0);
@@ -73,13 +73,13 @@ TEST("-list -json of a project") {
 
 TEST("the project in the current directory") {
   const ut::RunResult result =
-      harness::runXcodebuild({"-list", "-json"}, harness::projectDir("tool"));
+      harness::runProgram({"-list", "-json"}, harness::projectDir("tool"));
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.out, "\"name\" : \"tool\"");
 }
 
 TEST("arguments with spaces are quoted in the invocation line") {
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-list", "OTHER_CFLAGS=-DCLI=1 $(inherited)"},
       harness::projectDir("tool"));
   CHECK_CONTAINS(result.out,
@@ -89,7 +89,7 @@ TEST("arguments with spaces are quoted in the invocation line") {
 TEST("the invocation line quotes empty arguments, quotes and backslashes") {
   // Plain: '$' and '=' do not need quotes. Quoted: spaces, tabs, quotes
   // and backslashes, which get a backslash themselves.
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-list", "A=$B", "C=", "D=a\tb", "E=q\"x", "F=b\\s", "G=it's", ""},
       harness::projectDir("tool"));
   CHECK_CONTAINS(result.out,
@@ -113,7 +113,7 @@ TEST("shared schemes and a workspace") {
                               "Everything.xcscheme",
                         scheme));
 
-  ut::RunResult result = harness::runXcodebuild(
+  ut::RunResult result = harness::runProgram(
       {"-workspace", "ws.xcworkspace", "-list"}, dir);
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.out, "Information about workspace \"ws\":\n"
@@ -122,7 +122,7 @@ TEST("shared schemes and a workspace") {
                              "        tool\n"
                              "\n");
 
-  result = harness::runXcodebuild(
+  result = harness::runProgram(
       {"-workspace", "ws.xcworkspace", "-list", "-json"}, dir);
   CHECK_EQ(result.out, "{\n"
                        "  \"workspace\" : {\n"
@@ -136,26 +136,26 @@ TEST("shared schemes and a workspace") {
 }
 
 TEST("errors of the program") {
-  ut::RunResult result = harness::runXcodebuild({"-foo"});
+  ut::RunResult result = harness::runProgram({"-foo"});
   CHECK_EQ(result.exitCode, 64);
   CHECK_EQ(result.err.substr(0, result.err.find("\n\nUsage")),
            "xcodebuild: error: invalid option '-foo'");
   CHECK_EQ(result.out, "");
 
-  result = harness::runXcodebuild({"-list"});
+  result = harness::runProgram({"-list"});
   CHECK_EQ(result.exitCode, 66);
   CHECK_EQ(result.err, "xcodebuild: error: The directory " + ut::tmpDir() +
                            " does not contain an Xcode project, workspace "
                            "or package.\n");
 
-  result = harness::runXcodebuild({"-project", "none.xcodeproj", "-list"});
+  result = harness::runProgram({"-project", "none.xcodeproj", "-list"});
   CHECK_EQ(result.exitCode, 66);
   CHECK_EQ(result.err,
            "xcodebuild: error: 'none.xcodeproj' does not exist.\n");
 
   REQUIRE(ut::writeFile(ut::tmpDir() + "/a.xcodeproj/project.pbxproj", "{"));
   REQUIRE(ut::writeFile(ut::tmpDir() + "/b.xcodeproj/project.pbxproj", "{"));
-  result = harness::runXcodebuild({"-list"});
+  result = harness::runProgram({"-list"});
   CHECK_EQ(result.err, "xcodebuild: error: The directory " + ut::tmpDir() +
                            " contains 2 projects, including multiple "
                            "projects with the current extension "
@@ -163,7 +163,7 @@ TEST("errors of the program") {
                            "the -project option.\n");
   CHECK_EQ(result.exitCode, 78);
 
-  result = harness::runXcodebuild({"-project", "a.xcodeproj", "-list"});
+  result = harness::runProgram({"-project", "a.xcodeproj", "-list"});
   CHECK_EQ(result.exitCode, 65);
   CHECK_EQ(result.err, "xcodebuild: error: " + ut::tmpDir() +
                            "/a.xcodeproj/project.pbxproj: line 1: expected "

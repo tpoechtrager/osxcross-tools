@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -21,10 +21,12 @@
 
 namespace harness {
 
-ut::RunResult runXcodebuild(const std::vector<std::string> &args,
-                            const std::string &dir,
-                            const std::vector<std::string> &env) {
-  std::vector<std::string> command(1, xcodebuildPath());
+ut::RunResult runProgram(const std::vector<std::string> &args,
+                         const std::string &dir,
+                         const std::vector<std::string> &env,
+                         const std::string &program) {
+  std::vector<std::string> command(1, program.empty() ? programPath()
+                                                      : program);
   command.insert(command.end(), args.begin(), args.end());
 
   std::vector<std::string> environment = {
@@ -57,7 +59,11 @@ ut::RunResult runXcodebuild(const std::vector<std::string> &args,
                         6 * ut::DefaultTimeoutSeconds);
 }
 
-std::string xcodebuildPath() { return ut::executableDir() + "/xcodebuild"; }
+std::string programPath() {
+  return ut::executableDir() + "/xc-project-build";
+}
+
+std::string linkPath() { return ut::executableDir() + "/xcodebuild"; }
 
 std::string projectDir(const std::string &name) {
   return ut::sourceDir() + "/tests/projects/" + name;

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -95,7 +95,7 @@ TEST("ios-app: -sdk macosx builds the same target for macOS") {
   CHECK_EQ(result.get("IPHONEOS_DEPLOYMENT_TARGET"), "15.0");
 }
 
-// Runs xcodebuild in ios-app with an xcrun that knows only macosx, as on
+// Runs xc-project-build in ios-app with an xcrun that knows only macosx, as on
 // the Mac of the oracle, which has no iOS platform support installed.
 ut::RunResult runMacOnly(const std::vector<std::string> &args) {
   harness::makeFakeSDKs();
@@ -104,8 +104,8 @@ ut::RunResult runMacOnly(const std::vector<std::string> &args) {
                         "#!/bin/sh\n[ \"$2\" = macosx ] && echo " +
                             harness::fakeSDKPath("macosx") + "\n",
                         0755));
-  return harness::runXcodebuild(args, harness::projectDir("ios-app"),
-                                {"PATH=" + bin + ":/usr/bin:/bin"});
+  return harness::runProgram(args, harness::projectDir("ios-app"),
+                             {"PATH=" + bin + ":/usr/bin:/bin"});
 }
 
 TEST("ios-app: a scheme for iOS has no destination without an iOS SDK") {
@@ -136,7 +136,7 @@ TEST("ios-app: a scheme for iOS has no destination without an iOS SDK") {
 
 TEST("ios-app: -destination without an iOS SDK") {
   // Apple's message continues with the destinations that are not
-  // installed, which this xcodebuild does not know.
+  // installed, which xc-project-build does not know.
   ut::RunResult result = runMacOnly(
       {"-project", "ios-app.xcodeproj", "-scheme", "ios-app", "-destination",
        "generic/platform=iOS", "-showBuildSettings"});

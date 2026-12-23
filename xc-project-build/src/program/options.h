@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,20 +8,21 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_PROGRAM_OPTIONS_H
-#define OSXCROSS_XCODEBUILD_PROGRAM_OPTIONS_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_PROGRAM_OPTIONS_H
+#define OSXCROSS_XC_PROJECT_BUILD_PROGRAM_OPTIONS_H
 
-// The command line of xcodebuild:
+// The command line of xc-project-build:
 //
-//   xcodebuild [-project P | -workspace W] [-scheme S | -target T... |
-//              -alltargets] [-configuration C] [-sdk SDK] [-arch A]...
-//              [-destination D] [-xcconfig F] [-derivedDataPath D]
-//              [NAME=value]... [-list | -showBuildSettings] [-json]
-//              [-dry-run] [action]...
+//   xc-project-build [-project P | -workspace W]
+//                    [-scheme S | -target T... | -alltargets]
+//                    [-configuration C] [-sdk SDK] [-arch A]...
+//                    [-destination D] [-xcconfig F] [-derivedDataPath D]
+//                    [NAME=value]... [-list | -showBuildSettings] [-json]
+//                    [-dry-run] [action]...
 
 #include <string>
 #include <utility>
@@ -76,4 +77,4 @@ bool isAction(const std::string &name);
 
 } // namespace program
 
-#endif // OSXCROSS_XCODEBUILD_PROGRAM_OPTIONS_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_PROGRAM_OPTIONS_H

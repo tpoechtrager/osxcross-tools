@@ -29,7 +29,7 @@ See the [codesign test Makefile](../codesign/tests/Makefile) for how to link the
 ## Running the tests
 
 From the repository root, run `make -C test-framework check` to test the framework itself.  
-Use `make -C codesign check` or `make -C xcodebuild check` to run a tool's suite.
+Use `make -C codesign check` or `make -C xc-project-build check` to run a tool's suite.
 
 ## License
 

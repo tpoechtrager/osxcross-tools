@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#include "program/xcodebuild.h"
+#include "program/xc-project-build.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -40,29 +40,49 @@
 namespace program {
 namespace {
 
+// The name of the link that the build installs next to the program, for
+// projects and scripts that call Apple's program.
+const char *const LinkName = "xcodebuild";
+const char *const ProgramName = "xc-project-build";
+
+// The name for messages of our own. Run through the link, they stay as
+// those of a program of that name. Messages that imitate Apple's always say
+// "xcodebuild".
+const char *getOwnName(const std::string &argv0) {
+  return util::getBaseName(argv0) == LinkName ? LinkName : ProgramName;
+}
+
 void printError(const std::string &message) {
   std::cerr << "xcodebuild: error: " << message << std::endl;
 }
 
-// The forms of the command line that this xcodebuild supports.
-void printUsage() {
-  std::cerr
-      << "\nUsage: xcodebuild [-project <projectname>] "
-         "[[-target <targetname>]...|-alltargets]\n"
-         "                  [-configuration <configurationname>] "
-         "[-arch <architecture>]...\n"
-         "                  [-sdk <sdkname>|<sdkpath>] [-xcconfig <file>] "
-         "[-showBuildSettings [-json]]\n"
-         "                  [<buildsetting>=<value>]... "
-         "[<buildaction>]...\n"
-         "       xcodebuild [-project <projectname>] -scheme <schemeName> "
-         "[-derivedDataPath <path>]\n"
-         "                  [-configuration <configurationname>] "
-         "[-showBuildSettings [-json]]\n"
-         "       xcodebuild -workspace <workspacename> -scheme <schemeName> "
-         "[-showBuildSettings]\n"
-         "       xcodebuild -list [[-project <projectname>]|"
-         "[-workspace <workspacename>]] [-json]\n";
+// The forms of the command line that xc-project-build supports.
+void printUsage(const std::string &name) {
+  // The continuation lines start below the first option.
+  const std::string indent(std::string("Usage: ").size() + name.size() + 1,
+                           ' ');
+  std::cerr << "\nUsage: " << name
+            << " [-project <projectname>] "
+               "[[-target <targetname>]...|-alltargets]\n"
+            << indent
+            << "[-configuration <configurationname>] "
+               "[-arch <architecture>]...\n"
+            << indent
+            << "[-sdk <sdkname>|<sdkpath>] [-xcconfig <file>] "
+               "[-showBuildSettings [-json]]\n"
+            << indent << "[<buildsetting>=<value>]... [<buildaction>]...\n"
+            << "       " << name
+            << " [-project <projectname>] -scheme <schemeName> "
+               "[-derivedDataPath <path>]\n"
+            << indent
+            << "[-configuration <configurationname>] "
+               "[-showBuildSettings [-json]]\n"
+            << "       " << name
+            << " -workspace <workspacename> -scheme <schemeName> "
+               "[-showBuildSettings]\n"
+            << "       " << name
+            << " -list [[-project <projectname>]|"
+               "[-workspace <workspacename>]] [-json]\n";
 }
 
 std::string getCurrentDir() {
@@ -77,10 +97,22 @@ std::string getCurrentDir() {
   return buffer.data();
 }
 
+// The real path of the program at path. If that is the link, its name is
+// kept and only the directory is that of the program.
+std::string resolveProgramPath(const std::string &path) {
+  const std::string real = util::getRealPath(path);
+
+  if (util::getBaseName(path) != LinkName ||
+      util::getBaseName(real) != ProgramName)
+    return real;
+
+  return util::joinPath(util::getDirName(real), LinkName);
+}
+
 // The absolute path of the program, as Apple's xcodebuild shows its own.
 std::string getProgramPath(const std::string &argv0) {
   if (argv0.find('/') != std::string::npos)
-    return util::getRealPath(argv0);
+    return resolveProgramPath(argv0);
 
   const char *path = getenv("PATH");
   const std::string list = path ? path : "";
@@ -97,7 +129,7 @@ std::string getProgramPath(const std::string &argv0) {
     const std::string candidate = util::joinPath(dir, argv0);
 
     if (util::isExecutable(candidate) && util::isRegularFile(candidate))
-      return util::getRealPath(candidate);
+      return resolveProgramPath(candidate);
 
     start = end + 1;
   }
@@ -629,7 +661,7 @@ int run(int argc, char **argv) {
 
   if (!parseOptions(args, options, error)) {
     printError(error);
-    printUsage();
+    printUsage(getOwnName(argv[0]));
     return USAGE_ERROR;
   }
 
@@ -711,8 +743,8 @@ int run(int argc, char **argv) {
 
   for (const std::string &action : options.actions) {
     if (action != "build" && action != "clean") {
-      printError("the action '" + action + "' is not supported; only build "
-                 "and clean are");
+      std::cerr << getOwnName(argv[0]) << ": error: the action '" << action
+                << "' is not supported; only build and clean are" << std::endl;
       return USAGE_ERROR;
     }
   }

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,15 +8,15 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_TESTS_HARNESS_PROGRAM_H
-#define OSXCROSS_XCODEBUILD_TESTS_HARNESS_PROGRAM_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_PROGRAM_H
+#define OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_PROGRAM_H
 
-// Runs the xcodebuild binary that tests/Makefile builds
-// (tests/obj/xcodebuild).
+// Runs the xc-project-build binary that tests/Makefile builds
+// (tests/obj/xc-project-build).
 
 #include <string>
 #include <vector>
@@ -25,17 +25,22 @@
 
 namespace harness {
 
-// Runs xcodebuild with the arguments in dir (default: the temporary
+// Runs xc-project-build with the arguments in dir (default: the temporary
 // directory of the test); 'env' adds "NAME=value" entries to a minimal
 // environment of PATH=/usr/bin:/bin, HOME=<the temporary directory> and
-// USER=tester, or replaces them.
-ut::RunResult runXcodebuild(const std::vector<std::string> &args,
-                            const std::string &dir = std::string(),
-                            const std::vector<std::string> &env =
-                                std::vector<std::string>());
+// USER=tester, or replaces them. 'program' is the path to run instead of
+// programPath().
+ut::RunResult runProgram(const std::vector<std::string> &args,
+                         const std::string &dir = std::string(),
+                         const std::vector<std::string> &env =
+                          std::vector<std::string>(),
+                         const std::string &program = std::string());
 
 // The path of the binary, as the invocation line shows it.
-std::string xcodebuildPath();
+std::string programPath();
+
+// The path of the link xcodebuild to the binary.
+std::string linkPath();
 
 // The directory of a test project in tests/projects/.
 std::string projectDir(const std::string &name);
@@ -46,4 +51,4 @@ std::string copyProject(const std::string &name);
 
 } // namespace harness
 
-#endif // OSXCROSS_XCODEBUILD_TESTS_HARNESS_PROGRAM_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_TESTS_HARNESS_PROGRAM_H

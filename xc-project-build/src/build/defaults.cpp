@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -123,7 +123,7 @@ const Default Defaults[] = {
     {"VERSION_INFO_STRING", "\"@(#)PROGRAM:$(PRODUCT_NAME)  "
                             "PROJECT:$(PROJECT_NAME)-"
                             "$(CURRENT_PROJECT_VERSION)\""},
-    // The version of Xcode that this xcodebuild follows, as the xcodebuild
+    // The version of Xcode that xc-project-build follows, as the xcodebuild
     // of OSXCross reports it with -version. Info.plist files get it.
     {"XCODE_PRODUCT_BUILD_VERSION", "17F113"},
     {"XCODE_VERSION_ACTUAL", "2660"},

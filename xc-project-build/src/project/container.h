@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_PROJECT_CONTAINER_H
-#define OSXCROSS_XCODEBUILD_PROJECT_CONTAINER_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_PROJECT_CONTAINER_H
+#define OSXCROSS_XC_PROJECT_BUILD_PROJECT_CONTAINER_H
 
 // What -project or -workspace opens: a project, or a workspace with its
 // projects, and the schemes of both.
@@ -68,7 +68,7 @@ Scheme makeTargetScheme(const Project &project, const Target &target);
 bool openContainer(const std::string &path, const std::string &user,
                    Container &container, std::string &error);
 
-// The project or workspace that xcodebuild uses in a directory without
+// The project or workspace that xc-project-build uses in a directory without
 // -project and -workspace: the only .xcodeproj, else the only
 // .xcworkspace. False with a message if there is none or more than one;
 // 'ambiguous' (if given) tells the second case. Apple's message for a
@@ -81,4 +81,4 @@ bool findContainer(const std::string &dir, std::string &path,
 
 } // namespace project
 
-#endif // OSXCROSS_XCODEBUILD_PROJECT_CONTAINER_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_PROJECT_CONTAINER_H

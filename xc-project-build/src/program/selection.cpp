@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -232,7 +232,7 @@ bool selectTargets(const Options &options,
   }
 
   // -workspace without -scheme is an error of the options; this is a
-  // workspace that xcodebuild found in the directory.
+  // workspace that xc-project-build found in the directory.
   if (container.isWorkspace) {
     error = "Unable to open workspace '" + util::getBaseName(container.path) +
             "', and no scheme name was provided.";

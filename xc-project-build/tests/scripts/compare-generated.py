@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Compares this xcodebuild with Apple's on generated projects. The projects
+# Compares xc-project-build with Apple's on generated projects. The projects
 # go to a Mac with ssh and rsync, Apple's xcodebuild runs there, and its
 # output comes back. A seed always gives the same case.
 #
@@ -42,7 +42,7 @@ def main():
     parser.add_argument("--codesign", default="", metavar="DIR",
                         help="the directory of the codesign for products")
     parser.add_argument("--work", default=os.path.join(
-        tempfile.gettempdir(), "xcodebuild-generated"))
+        tempfile.gettempdir(), "xc-project-build-generated"))
     parser.add_argument("--variant", default="mac",
                         help="mac, mac-release, simulator, ios, and for "
                         "build also ios-release and universal")

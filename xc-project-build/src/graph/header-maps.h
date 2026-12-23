@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_GRAPH_HEADER_MAPS_H
-#define OSXCROSS_XCODEBUILD_GRAPH_HEADER_MAPS_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_GRAPH_HEADER_MAPS_H
+#define OSXCROSS_XC_PROJECT_BUILD_GRAPH_HEADER_MAPS_H
 
 // The header maps that Xcode writes for a target T with the product name
 // P, and what they contain, as measured with Xcode 26.6:
@@ -87,4 +87,4 @@ makeHeaderMaps(const project::Project &project,
 
 } // namespace graph
 
-#endif // OSXCROSS_XCODEBUILD_GRAPH_HEADER_MAPS_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_GRAPH_HEADER_MAPS_H

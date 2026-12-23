@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,13 +8,13 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
 // tests/scripts/oracle-compare.py with a small oracle of its own: the tool
 // project, its -list output as Apple's xcodebuild writes it, and the
-// -showBuildSettings output of this xcodebuild with the paths of a Mac put
+// -showBuildSettings output of xc-project-build with the paths of a Mac put
 // in, as if Apple's xcodebuild had written it.
 
 #include <string>
@@ -69,14 +69,14 @@ std::string makeOracle(const std::string &bin, const std::string &from,
                    "is not passed then \"Release\" is used.\n\n"
                    "    Schemes:\n        tool\n\n"));
 
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-project", "tool.xcodeproj", "-target", "tool", "-configuration",
        "Debug", "-showBuildSettings"},
       oracle + "/projects/tool", {"PATH=" + bin + ":/usr/bin:/bin"});
   REQUIRE(result.exitCode == 0);
 
   std::string settings = result.out;
-  replaceAll(settings, harness::xcodebuildPath(),
+  replaceAll(settings, harness::programPath(),
              "/Applications/Xcode.app/Contents/Developer/usr/bin/"
              "xcodebuild");
   replaceAll(settings, oracle + "/projects/tool", MacProject);
@@ -93,7 +93,7 @@ std::string makeOracle(const std::string &bin, const std::string &from,
 }
 
 // Compares with the oracle; with 'haveSDK' false, xcrun finds no SDK for
-// this xcodebuild.
+// xc-project-build.
 ut::RunResult compare(const std::string &from, const std::string &to,
                       bool haveSDK = true) {
   const std::string bin = harness::makeFakeSDKs();
@@ -104,7 +104,7 @@ ut::RunResult compare(const std::string &from, const std::string &to,
   return ut::runProcess(
       {harness::requirePython(), "-I",
        ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
-       oracle, "--xcodebuild", harness::xcodebuildPath(), "tool"},
+       oracle, "--xcodebuild", harness::linkPath(), "tool"},
       {std::string("PATH=") + (haveSDK ? bin : noSDK) + ":/usr/bin:/bin",
        "HOME=" + ut::tmpDir(), "USER=tester"});
 }
@@ -180,14 +180,14 @@ ut::RunResult compareCLI(const std::string &oracle, const std::string &name) {
   return ut::runProcess(
       {harness::requirePython(), "-I",
        ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
-       oracle, "--xcodebuild", harness::xcodebuildPath(), "_cli/" + name},
+       oracle, "--xcodebuild", harness::linkPath(), "_cli/" + name},
       {"PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir(), "USER=tester"});
 }
 
 const char *const MacBin = "/Applications/Xcode.app/Contents/Developer/"
                            "Toolchains/XcodeDefault.xctoolchain/usr/bin/";
 
-// An oracle whose build.txt is the -dry-run output of this xcodebuild for
+// An oracle whose build.txt is the -dry-run output of xc-project-build for
 // the tool project in the form of Apple's log: paths of the Mac, the tools
 // of the toolchain called by their path.
 struct PlanOracle {
@@ -204,7 +204,7 @@ PlanOracle makePlanOracle(const std::string &bin) {
                          {"PATH=/usr/bin:/bin"})
               .exitCode == 0);
 
-  const ut::RunResult result = harness::runXcodebuild(
+  const ut::RunResult result = harness::runProgram(
       {"-project", "tool.xcodeproj", "-alltargets", "-configuration",
        "Debug", "ARCHS=x86_64", "-dry-run"},
       oracle.dir + "/projects/tool", {"PATH=" + bin + ":/usr/bin:/bin"});
@@ -212,7 +212,7 @@ PlanOracle makePlanOracle(const std::string &bin) {
 
   std::string log = result.out;
   replaceAll(log, " -dry-run\n", "\n");
-  replaceAll(log, harness::xcodebuildPath(),
+  replaceAll(log, harness::programPath(),
              "/Applications/Xcode.app/Contents/Developer/usr/bin/"
              "xcodebuild");
   replaceAll(log, oracle.dir + "/projects/tool", MacProject);
@@ -228,7 +228,7 @@ ut::RunResult comparePlan(const PlanOracle &oracle, const std::string &bin) {
   return ut::runProcess(
       {harness::requirePython(), "-I",
        ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
-       oracle.dir, "--xcodebuild", harness::xcodebuildPath(), "tool"},
+       oracle.dir, "--xcodebuild", harness::linkPath(), "tool"},
       {"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + ut::tmpDir(),
        "USER=tester"});
 }
@@ -416,7 +416,7 @@ TEST("a build is compared with Apple's tree") {
   const ut::RunResult result = ut::runProcess(
       {harness::requirePython(), "-I",
        ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
-       oracle, "--xcodebuild", harness::xcodebuildPath(), "--no-plan",
+       oracle, "--xcodebuild", harness::linkPath(), "--no-plan",
        "--build", "tool"},
       {"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + ut::tmpDir(),
        "USER=tester", "TMPDIR=" + ut::tmpDir()});

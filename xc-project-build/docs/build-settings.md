@@ -12,8 +12,8 @@ These commands build the sample iOS app for the simulator and for a device.
 
 ```sh
 app=tests/projects/ios-app/ios-app.xcodeproj
-./xcodebuild -project "$app" -scheme ios-app -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=YES
-./xcodebuild -project "$app" -scheme ios-app -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+./xc-project-build -project "$app" -scheme ios-app -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=YES
+./xc-project-build -project "$app" -scheme ios-app -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
 ```
 
 The sample project disables signing.  
@@ -47,7 +47,7 @@ To start over, pass `clean build`.
 Actions run in the order you specify.
 
 ```sh
-./xcodebuild -project MyApp.xcodeproj -alltargets clean build
+./xc-project-build -project MyApp.xcodeproj -alltargets clean build
 ```
 
 **Check the output paths before cleaning.**  

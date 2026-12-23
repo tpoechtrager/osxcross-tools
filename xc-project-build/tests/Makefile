@@ -1,7 +1,8 @@
-# Builds the tests of xcodebuild.
+# Builds the tests of xc-project-build.
 #
-#   make              builds obj/unit-tests, the xcodebuild binary for the
-#                     program tests and the test data
+#   make              builds obj/unit-tests, the xc-project-build binary for
+#                     the program tests with its link xcodebuild, and the
+#                     test data
 #   make check        builds and runs everything
 #   make clean
 #
@@ -13,7 +14,7 @@
 #   V=1               print the whole commands instead of "CXX <file>"
 #
 # Everything is built into tests/obj/, with the sanitizers, and not into the
-# obj/ of xcodebuild.
+# obj/ of xc-project-build.
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
@@ -59,7 +60,7 @@ COVERAGE_OBJ = $(OBJ)/coverage-exec.o
 COVERAGE_LINK = -Wl,--wrap=execvp -Wl,--wrap=raise $(COVERAGE_OBJ)
 endif
 
-XCODEBUILD_FLAGS = -std=c++11 -I$(SRC)
+TOOL_FLAGS = -std=c++11 -I$(SRC)
 
 # The harness and the tests, in tests/ and up to two levels
 # below it. The sources of the test projects are not part of them.
@@ -83,7 +84,7 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
-# xcodebuild uses only the builtin MD5 of the crypto module, so it does not
+# xc-project-build uses only the builtin MD5 of the crypto module, so it does not
 # use OpenSSL (ENABLE_OPENSSL=1 would).
 ENABLE_OPENSSL ?= 0
 CRYPTO_MD5_ONLY = 1
@@ -92,10 +93,11 @@ COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk
 
-XCODEBUILD_BIN = $(OBJ)/xcodebuild
+PROGRAM_BIN = $(OBJ)/xc-project-build
+PROGRAM_LINK = $(OBJ)/xcodebuild
 
 .PHONY: all check clean FORCE
-all: $(TEST_BIN) $(XCODEBUILD_BIN)
+all: $(TEST_BIN) $(PROGRAM_BIN) $(PROGRAM_LINK)
 
 # Objects are rebuilt if the compiler or its flags change.
 CONFIG = $(CXX)|$(CXX_ID)|$(SANITIZE)|$(OPTIMIZE)|$(COVERAGE)
@@ -108,9 +110,9 @@ $(OBJ)/.config: FORCE
 	  printf '%s\n' "$$UT_CONFIG" > $@
 
 # A recipe is one line, so that V=1 prints each command as one line.
-LIB_FLAGS = $(COMMON_FLAGS) $(XCODEBUILD_FLAGS) -I$(abspath $(ROOT)/..) \
+LIB_FLAGS = $(COMMON_FLAGS) $(TOOL_FLAGS) -I$(abspath $(ROOT)/..) \
             $(RECOVER)
-TEST_FLAGS = $(COMMON_FLAGS) $(XCODEBUILD_FLAGS) -I$(HERE) \
+TEST_FLAGS = $(COMMON_FLAGS) $(TOOL_FLAGS) -I$(HERE) \
              -I$(abspath $(ROOT)/..) \
              -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
@@ -162,11 +164,14 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK)
 
 # The program that the tests in tests/program/ run.
-$(XCODEBUILD_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ) \
+$(PROGRAM_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ) \
   $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) \
 	  $(COVERAGE_LINK)
+
+$(PROGRAM_LINK): $(PROGRAM_BIN)
+	ln -sf xc-project-build $@
 
 check: all
 	$(TEST_BIN)

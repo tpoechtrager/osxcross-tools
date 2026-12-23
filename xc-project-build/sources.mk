@@ -1,5 +1,5 @@
 # Shared by Makefile, tests/Makefile and fuzz/Makefile: the sources of
-# xcodebuild without main.cpp, relative to src/.
+# xc-project-build without main.cpp, relative to src/.
 LIB_SRCS = \
   project/project.cpp \
   project/sync-folders.cpp \
@@ -26,4 +26,4 @@ LIB_SRCS = \
   program/list.cpp \
   program/selection.cpp \
   program/show-settings.cpp \
-  program/xcodebuild.cpp
+  program/xc-project-build.cpp

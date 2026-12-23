@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Builds the tests of xcodebuild and runs them.
+# Builds the tests of xc-project-build and runs them.
 #
 # Usage: run.sh [--list] [--verbose] [-j N] [--no-fork]
 #               [--color | --no-color] [--exclude=filter...] [filter...]

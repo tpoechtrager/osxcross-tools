@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
@@ -60,7 +60,7 @@ std::string jsonArray(const Names &names, const std::string &indent) {
 
 std::string getList(const ListCase &c) {
   return std::string("Command line invocation:\n    ") +
-         harness::xcodebuildPath() + " -project " + c.project +
+         harness::programPath() + " -project " + c.project +
          ".xcodeproj -list\n\n"
          "Information about project \"" + c.project + "\":\n" +
          section("Targets", c.targets) +
@@ -129,13 +129,13 @@ TEST("-list and -list -json of the test projects") {
 
   for (const ListCase &c : cases) {
     ut::Context context(c.project);
-    ut::RunResult result = harness::runXcodebuild(
+    ut::RunResult result = harness::runProgram(
         {"-project", std::string(c.project) + ".xcodeproj", "-list"},
         harness::projectDir(c.project));
     CHECK_EQ(result.exitCode, 0);
     CHECK_EQ(result.out, getList(c));
 
-    result = harness::runXcodebuild(
+    result = harness::runProgram(
         {"-project", std::string(c.project) + ".xcodeproj", "-list", "-json"},
         harness::projectDir(c.project));
     CHECK_EQ(result.out, getListJSON(c));

@@ -1,21 +1,22 @@
 # Getting started
 
-Run these commands from the `xcodebuild/` directory after installing the
+Run these commands from the `xc-project-build/` directory after installing the
 [build dependencies](../../README.md#building).
 
 ## Inspect a project
 
-Build `xcodebuild` and list the targets, configurations and schemes in the sample project.  
+Build `xc-project-build` and list the targets, configurations and schemes in the sample project.  
 This works without OSXCross or an Apple SDK.
 
 ```sh
 make
 project=tests/projects/tool/tool.xcodeproj
-./xcodebuild -project "$project" -list
+./xc-project-build -project "$project" -list
 ```
 
 You should see a target named `tool` and two configurations, `Debug` and `Release`.  
-To install `xcodebuild` in `$HOME/.local/bin/`, run `make install PREFIX="$HOME/.local"`.
+To install `xc-project-build` and its link `xcodebuild` in `$HOME/.local/bin/`,  
+run `make install PREFIX="$HOME/.local"`.
 
 ## Build the sample tool
 
@@ -41,7 +42,7 @@ export CODESIGN="$PWD/../codesign/codesign"
 Build the `tool` target in the `Release` configuration and inspect the resulting executable.
 
 ```sh
-./xcodebuild -project "$project" -target tool -configuration Release
+./xc-project-build -project "$project" -target tool -configuration Release
 file tests/projects/tool/build/Release/tool
 ```
 

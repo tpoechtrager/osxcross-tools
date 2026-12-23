@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_PROJECT_SYNC_FOLDERS_H
-#define OSXCROSS_XCODEBUILD_PROJECT_SYNC_FOLDERS_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_PROJECT_SYNC_FOLDERS_H
+#define OSXCROSS_XC_PROJECT_BUILD_PROJECT_SYNC_FOLDERS_H
 
 // Synchronized folders (Xcode 16, objectVersion 77): a
 // PBXFileSystemSynchronizedRootGroup is a folder on disk whose files belong
@@ -21,7 +21,7 @@
 //
 // resolveSyncFolders() turns each folder into ordinary objects: file
 // references and groups below the root group, and build files in the build
-// phases of the targets, so that the rest of xcodebuild needs no special
+// phases of the targets, so that the rest of xc-project-build needs no special
 // case. The rules are those that Apple's xcodebuild showed in the PIF of
 // the project (measured with Xcode 26.6); where a rule is derived from few
 // samples, the code says so.
@@ -54,4 +54,4 @@ void resolveSyncFolders(Project &project);
 
 } // namespace project
 
-#endif // OSXCROSS_XCODEBUILD_PROJECT_SYNC_FOLDERS_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_PROJECT_SYNC_FOLDERS_H

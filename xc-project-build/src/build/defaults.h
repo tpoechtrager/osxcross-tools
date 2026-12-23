@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_BUILD_DEFAULTS_H
-#define OSXCROSS_XCODEBUILD_BUILD_DEFAULTS_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_BUILD_DEFAULTS_H
+#define OSXCROSS_XC_PROJECT_BUILD_BUILD_DEFAULTS_H
 
 // The default values of build settings, below everything that a project
 // sets. They are written as references to other settings, so that a
@@ -64,4 +64,4 @@ void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table);
 
 } // namespace build
 
-#endif // OSXCROSS_XCODEBUILD_BUILD_DEFAULTS_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_BUILD_DEFAULTS_H

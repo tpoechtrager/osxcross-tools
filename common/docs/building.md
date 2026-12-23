@@ -86,7 +86,7 @@ for the effect):
 | `BUILTIN=0` | Omit the builtin backend (its SHA code stays). |
 | `CRYPTO=openssl\|builtin` | The default backend. Selecting a backend that was not compiled in is an error. |
 
-`xcodebuild` uses only the built-in MD5 implementation. It defaults to `ENABLE_OPENSSL=0` and accepts `CRYPTO=openssl` for builds shared with the other tools.  
+`xc-project-build` uses only the built-in MD5 implementation. It defaults to `ENABLE_OPENSSL=0` and accepts `CRYPTO=openssl` for builds shared with the other tools.  
 If both backends are compiled in, the environment variable `OSXCROSS_TOOLS_CRYPTO=openssl|builtin`
 selects one when a program runs.
 

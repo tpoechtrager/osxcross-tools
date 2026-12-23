@@ -1,4 +1,4 @@
-# Builds the libFuzzer targets of xcodebuild. Not part of the normal build.
+# Builds the libFuzzer targets of xc-project-build. Not part of the normal build.
 #
 #   make                 builds obj/fuzz-<target> for every target
 #   make corpus          copies the matching files of tests/projects/ into
@@ -45,7 +45,7 @@ LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.
-# xcodebuild uses only the builtin MD5 of the crypto module, so it does not
+# xc-project-build uses only the builtin MD5 of the crypto module, so it does not
 # use OpenSSL (ENABLE_OPENSSL=1 would).
 ENABLE_OPENSSL ?= 0
 CRYPTO_MD5_ONLY = 1

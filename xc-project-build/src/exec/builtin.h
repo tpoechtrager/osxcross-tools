@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross xc-project-build                                          *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,14 +8,14 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_EXEC_BUILTIN_H
-#define OSXCROSS_XCODEBUILD_EXEC_BUILTIN_H
+#ifndef OSXCROSS_XC_PROJECT_BUILD_EXEC_BUILTIN_H
+#define OSXCROSS_XC_PROJECT_BUILD_EXEC_BUILTIN_H
 
-// The steps of a build plan that xcodebuild does itself. Xcode runs the
+// The steps of a build plan that xc-project-build does itself. Xcode runs the
 // "builtin-" commands of its log in its own process, and so do these
 // steps here. The MkDir, SymLink and Touch steps are also done here,
 // although the log shows programs for them: /bin/ln -sfh is not a command
@@ -28,7 +28,7 @@
 
 namespace exec {
 
-// True if xcodebuild does the step itself: a step that writes a file
+// True if xc-project-build does the step itself: a step that writes a file
 // (WriteAuxiliaryFile), a "builtin-" command, MkDir, SymLink and Touch.
 bool isBuiltin(const plan::Step &step);
 
@@ -48,4 +48,4 @@ bool convertStrings(const std::string &input, const std::string &encoding,
 
 } // namespace exec
 
-#endif // OSXCROSS_XCODEBUILD_EXEC_BUILTIN_H
+#endif // OSXCROSS_XC_PROJECT_BUILD_EXEC_BUILTIN_H

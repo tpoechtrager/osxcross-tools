@@ -395,7 +395,7 @@ def compare_batch(options, directory):
     text, error, code = run_ours(options, directory, args + ["-dry-run"])
     ours = steps_of(text, os.path.realpath(directory), False)
     if code:
-        print("this xcodebuild failed in %s: %s" % (directory, error[-500:]))
+        print("xc-project-build failed in %s: %s" % (directory, error[-500:]))
     out = []
     for name, case in json.loads(read(directory + "/cases.json")):
         a, o = apple.get(name, {}), ours.get(name, {})
