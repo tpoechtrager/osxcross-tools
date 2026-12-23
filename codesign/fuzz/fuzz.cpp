@@ -56,7 +56,6 @@ FUZZ_UNUSED void readSignature(const util::Bytes &data) {
 
   display::Description description;
   display::describe(description, macho::Image(), embedded, 4);
-  identity::getCertificates(embedded);
 
   verify::Options options;
   options.verifyCMS = identity::verifyCMS;

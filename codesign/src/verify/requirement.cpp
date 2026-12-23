@@ -14,6 +14,7 @@
 #include "verify/requirement.h"
 
 #include "policy/directory.h"
+#include "sign/identifier.h"
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"
@@ -58,9 +59,10 @@ std::string getImplicitRequirement(
   return text;
 }
 
-requirements::Context makeContext(
-    const signature::EmbeddedSignature &embedded, const macho::Image &image,
-    const plist::Value *infoPlist, plist::Value &entitlementsStorage) {
+requirements::Context makeContext(const VerifiedCode &code,
+                                  plist::Value &infoPlistStorage,
+                                  plist::Value &entitlementsStorage) {
+  const signature::EmbeddedSignature &embedded = code.getSignature();
   requirements::Context context;
   util::Bytes blob;
   const signature::CodeDirectory &best =
@@ -68,8 +70,11 @@ requirements::Context makeContext(
   context.identifier = embedded.getPrimary().identifier;
   context.cdHash = signature::getCDHash(blob, best.hashType);
   context.cdHash.resize(20);
-  context.platform = image.getPlatform();
-  context.infoPlist = infoPlist;
+  context.platform = code.getPlatform();
+  context.certificates = code.getCertificates();
+
+  if (sign::parseInfoPlistSection(code.getInfoPlist(), infoPlistStorage))
+    context.infoPlist = &infoPlistStorage;
 
   std::string error;
   const blob::Entry *der =

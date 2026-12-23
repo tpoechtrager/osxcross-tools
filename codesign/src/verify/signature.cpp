@@ -16,6 +16,7 @@
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"
+#include "policy/directory.h"
 
 namespace verify {
 
@@ -152,16 +153,28 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
       return false;
   }
 
-  if (!(primary.flags & signature::FlagAdhoc)) {
+  VerifiedCode verified;
+  const signature::CodeDirectory &best = policy::getBestDirectory(embedded);
+
+  if (!(best.flags & signature::FlagAdhoc)) {
     std::string error;
 
     if (!options.verifyCMS)
       return fail(result, "the CMS signature cannot be checked");
 
-    if (!options.verifyCMS(embedded, error))
+    if (!options.verifyCMS(embedded, verified.certificates, error))
       return fail(result, error);
   }
 
+  const util::Bytes infoPlistHash =
+      best.getSpecialSlot(signature::SlotInfo);
+
+  if (infoPlistHash != util::Bytes(infoPlistHash.size(), 0))
+    verified.infoPlist = components.infoPlist;
+
+  verified.embedded = embedded;
+  verified.platform = components.platform;
+  result.verified.push_back(verified);
   return true;
 }
 

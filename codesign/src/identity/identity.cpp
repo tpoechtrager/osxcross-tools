@@ -271,6 +271,7 @@ bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
 }
 
 bool verifyCMS(const signature::EmbeddedSignature &embedded,
+               std::vector<requirements::Certificate> &certificates,
                std::string &error) {
   const util::Bytes der = embedded.getCMS();
 
@@ -307,24 +308,14 @@ bool verifyCMS(const signature::EmbeddedSignature &embedded,
   const std::string &teamID = embedded.getPrimary().teamID;
   const auto team = data.chain.front().subject.find("OU");
 
-  if (teamID.empty() || team == data.chain.front().subject.end() ||
-      team->second == teamID || !isAppleDeveloperChain(data.chain))
-    return true;
+  if (!teamID.empty() && team != data.chain.front().subject.end() &&
+      team->second != teamID && isAppleDeveloperChain(data.chain)) {
+    error = "the team ID does not match the certificate";
+    return false;
+  }
 
-  error = "the team ID does not match the certificate";
-  return false;
-}
-
-std::vector<requirements::Certificate> getCertificates(
-    const signature::EmbeddedSignature &embedded) {
-  cms::SignedData data;
-  std::string error;
-
-  if (embedded.getCMS().empty() ||
-      !cms::parse(embedded.getCMS(), data, error))
-    return std::vector<requirements::Certificate>();
-
-  return convertChain(data.chain);
+  certificates = convertChain(data.chain);
+  return true;
 }
 
 } // namespace identity

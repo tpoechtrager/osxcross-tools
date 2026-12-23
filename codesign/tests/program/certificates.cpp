@@ -19,6 +19,7 @@
 #include "harness/csverify.h"
 #include "common/tests/harness/openssl.h"
 #include "harness/program.h"
+#include "harness/signatures.h"
 #include "identity/identity.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -145,6 +146,78 @@ TEST("a changed CMS signature is found") {
   CHECK_CONTAINS(display.err, "\nAuthority=(unavailable)\nInfo.plist=");
   CHECK_NOT_CONTAINS(display.err, "Time");
   CHECK(!ut::pathExists(pki.dir + "/cert0"));
+}
+
+TEST("the certificates of a CMS signature of other code do not count") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string good = harness::copyMachO("arm64-exe", "good");
+  const std::string forged = harness::copyMachO("x86_64-exe", "forged");
+  const std::string requirement =
+      "identifier com.example.tool and certificate root = H\"" +
+      sha1Of(pki.rootPEM) + "\"";
+
+  for (const std::string &path : {good, forged})
+    REQUIRE(harness::runCodesign({"-s", pki.identityPEM, "-i",
+                                  "com.example.tool", path})
+                .exitCode == 0);
+
+  ut::RunResult result = harness::runCodesign({"-v", "-R=" + requirement,
+                                               good});
+  CHECK_EQ(result.exitCode, 0);
+
+  // The CMS signature of an ad hoc signature is not checked. As with
+  // Apple's codesign on macOS 26, the signature is valid but has no
+  // certificates.
+  const std::vector<blob::Entry> goodBlobs = harness::readBlobs(good);
+  const blob::Entry *cms =
+      blob::find(goodBlobs, signature::SlotSignature);
+  REQUIRE(cms);
+  std::vector<blob::Entry> blobs = harness::readBlobs(forged);
+  harness::setBlob(blobs, signature::SlotSignature, cms->payload);
+  harness::editDirectory(blobs, [](signature::CodeDirectory &directory) {
+    directory.flags |= signature::FlagAdhoc;
+  });
+  harness::writeBlobs(forged, blobs);
+  result = harness::runCodesign({"-v", forged});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign({"-v", "-R=" + requirement, forged});
+  CHECK_EQ(result.exitCode, 3);
+  CHECK_EQ(result.err, "test-requirement: code failed to satisfy specified "
+                       "code requirement(s)\n");
+}
+
+TEST("the CodeDirectory that identifies the code decides on the CMS") {
+  // Measured with Apple's codesign on macOS 26: with several
+  // CodeDirectories, the flag adhoc of the SHA-256 one counts.
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string requirement =
+      "-R=certificate root = H\"" + sha1Of(pki.rootPEM) + "\"";
+
+  for (bool adhocPrimary : {true, false}) {
+    ut::Context context(adhocPrimary ? "primary" : "alternate");
+    const std::string path = harness::copyMachO("arm64-exe", "tool");
+    REQUIRE(harness::runCodesign({"-s", pki.identityPEM,
+                                  "--digest-algorithm=sha1,sha256", path})
+                .exitCode == 0);
+    std::vector<blob::Entry> blobs = harness::readBlobs(path);
+    harness::editDirectory(
+        blobs,
+        [](signature::CodeDirectory &directory) {
+          directory.flags |= signature::FlagAdhoc;
+        },
+        adhocPrimary ? signature::SlotCodeDirectory
+                     : signature::SlotAlternateCodeDirectories);
+    harness::writeBlobs(path, blobs);
+
+    // The signer did not sign the changed CodeDirectory.
+    CHECK_EQ(harness::runCodesign({"-v", requirement, path}).exitCode,
+             adhocPrimary ? 1 : 3);
+
+    harness::signBlobs(blobs, harness::readIdentity(pki.identityPEM));
+    harness::writeBlobs(path, blobs);
+    CHECK_EQ(harness::runCodesign({"-v", requirement, path}).exitCode,
+             adhocPrimary ? 0 : 3);
+  }
 }
 
 TEST("a bundle signed with a certificate") {

@@ -84,14 +84,11 @@ private:
 
 // Checks the CMS signature of a signature that is not ad hoc: the
 // signature over the first CodeDirectory, the CDHashes of all of them, the
-// chain, and the team ID. For verify::Options::verifyCMS.
+// chain, and the team ID. For verify::Options::verifyCMS. On success,
+// 'certificates' is the checked chain, the signer first.
 bool verifyCMS(const signature::EmbeddedSignature &embedded,
+               std::vector<requirements::Certificate> &certificates,
                std::string &error);
-
-// The certificates of the CMS signature, the signer first, for
-// requirements; empty for ad-hoc signatures.
-std::vector<requirements::Certificate> getCertificates(
-    const signature::EmbeddedSignature &embedded);
 
 } // namespace identity
 

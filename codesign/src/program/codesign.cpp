@@ -726,17 +726,14 @@ int signFile(const Options &options, const sign::Options &signOptions,
 // Verification
 //
 
-// Checks the designated requirement and the one of -R against a
-// signature. Returns 3 after a message if one is not satisfied, as Apple's
-// codesign does. 'image' is empty for a disk image.
+// Checks the designated requirement and the one of -R against the verified
+// code. Returns 3 after a message if one is not satisfied, as Apple's
+// codesign does.
 int checkRequirements(const Options &options, const std::string &path,
-                      const signature::EmbeddedSignature &embedded,
-                      const macho::Image &image,
-                      const plist::Value *infoPlist) {
-  plist::Value entitlements;
-  requirements::Context context =
-      verify::makeContext(embedded, image, infoPlist, entitlements);
-  context.certificates = identity::getCertificates(embedded);
+                      const verify::VerifiedCode &code) {
+  plist::Value infoPlist, entitlements;
+  const requirements::Context context =
+      verify::makeContext(code, infoPlist, entitlements);
   std::string error;
   bool satisfied = false;
 
@@ -747,8 +744,8 @@ int checkRequirements(const Options &options, const std::string &path,
     util::Bytes designated;
     bool isExplicit = false;
 
-    if (!verify::getDesignatedRequirement(embedded, designated, isExplicit,
-                                          error) ||
+    if (!verify::getDesignatedRequirement(code.getSignature(), designated,
+                                          isExplicit, error) ||
         !requirements::evaluate(designated, context, satisfied, error))
       return fail(path, error);
 
@@ -795,62 +792,6 @@ int checkRequirements(const Options &options, const std::string &path,
 
     if (options.verbosity >= 1)
       std::cerr << path << ": explicit requirement satisfied\n";
-  }
-
-  return 0;
-}
-
-bool readSliceSignature(const Options &options, const util::Bytes &slice,
-                        const macho::Image &image,
-                        signature::EmbeddedSignature &embedded,
-                        std::string &error) {
-  if (options.external)
-    return options.external->read(image.cpuType, embedded, error);
-
-  return signature::readEmbeddedSignature(slice, image, embedded, error);
-}
-
-// checkRequirements() for the first selected architecture of a Mach-O
-// file.
-int checkMachORequirements(const Options &options, const std::string &path,
-                           const util::Bytes &data,
-                           const plist::Value *infoPlist) {
-  macho::Container container;
-  std::string error;
-
-  if (!macho::parseContainer(data, container, error))
-    return fail(path, error);
-
-  for (const macho::Slice &entry : container.slices) {
-    if (!options.architecture.empty() &&
-        macho::getArchName(entry.cpuType, entry.cpuSubtype) !=
-            options.architecture)
-      continue;
-
-    const util::Bytes slice(
-        data.begin() + static_cast<ptrdiff_t>(entry.offset),
-        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
-    macho::Image image;
-    signature::EmbeddedSignature embedded;
-
-    if (!macho::parseImage(slice, image, error) ||
-        !readSliceSignature(options, slice, image, embedded, error))
-      return fail(path, error);
-
-    if (!infoPlist && image.infoPlistSize) {
-      static plist::Value embeddedInfo;
-
-      if (sign::parseInfoPlistSection(
-              util::Bytes(slice.begin() + static_cast<ptrdiff_t>(
-                                              image.infoPlistOffset),
-                          slice.begin() + static_cast<ptrdiff_t>(
-                                              image.infoPlistOffset +
-                                              image.infoPlistSize)),
-              embeddedInfo))
-        infoPlist = &embeddedInfo;
-    }
-
-    return checkRequirements(options, path, embedded, image, infoPlist);
   }
 
   return 0;
@@ -977,55 +918,22 @@ int verifyFile(const Options &options, const std::string &path) {
     return 1;
   }
 
-  if (plain)
-    return checkRequirements(options, path, generic, macho::Image(), nullptr);
-
-  if (isBundle) {
-    bundle::Bundle opened;
-    signature::EmbeddedSignature embedded;
-    std::string error;
-
-    if (!bundle::openBundle(target, version, opened, error))
-      return fail(path, error);
-
-    if (opened.detached) {
-      if (!(options.external
-                ? options.external->read(0, embedded, error)
-                : bundle::readDetachedSignature(opened, embedded, error)))
-        return fail(path, error);
-
-      return checkRequirements(options, path, embedded, macho::Image(),
-                               &opened.infoPlist);
-    }
-
-    if (!util::readFile(opened.executablePath, data))
-      return failErrno(opened.executablePath);
-
-    return checkMachORequirements(options, path, data, &opened.infoPlist);
-  }
-
-  if (isDiskImage(data)) {
-    dmg::Image image;
-    signature::EmbeddedSignature embedded;
-    std::string error;
-
-    if (!dmg::parseImage(data, image, error) ||
-        !(options.external
-              ? options.external->read(0, embedded, error)
-              : dmg::readDiskImageSignature(data, image, embedded,
-                                                  error)))
-      return fail(path, error);
-
-    return checkRequirements(options, path, embedded, macho::Image(),
-                             nullptr);
-  }
-
-  return checkMachORequirements(options, path, data, nullptr);
+  return checkRequirements(options, path, result.verified.front());
 }
 
 //
 // Display
 //
+
+bool readSliceSignature(const Options &options, const util::Bytes &slice,
+                        const macho::Image &image,
+                        signature::EmbeddedSignature &embedded,
+                        std::string &error) {
+  if (options.external)
+    return options.external->read(image.cpuType, embedded, error);
+
+  return signature::readEmbeddedSignature(slice, image, embedded, error);
+}
 
 int writeOutput(const std::string &target, const util::Bytes &data) {
   if (!util::writeFile(target, data))
@@ -1186,8 +1094,10 @@ int describeSignature(const Options &options, display::Description description,
   // Apple's codesign shows neither the certificates nor the times of a
   // CMS signature that is not valid, also if only its time-stamp token is
   // not.
+  std::vector<requirements::Certificate> certificates;
+
   if (!embedded.getCMS().empty() &&
-      (!identity::verifyCMS(embedded, error) ||
+      (!identity::verifyCMS(embedded, certificates, error) ||
        !cms::parse(embedded.getCMS(), signedData, error))) {
     description.authorities.push_back("(unavailable)");
   } else if (!embedded.getCMS().empty()) {

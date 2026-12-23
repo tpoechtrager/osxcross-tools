@@ -138,6 +138,7 @@ TEST("a signature that is not ad hoc needs a CMS check") {
 
   bool called = false;
   verifyOptions.verifyCMS = [&](const signature::EmbeddedSignature &embedded,
+                                std::vector<requirements::Certificate> &,
                                 std::string &message) {
     called = true;
     CHECK(embedded.getCMS().empty());

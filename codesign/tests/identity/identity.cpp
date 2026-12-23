@@ -93,7 +93,9 @@ TEST("the team ID is only compared for Apple's developer certificates") {
   REQUIRE(macho::parseImage(data, image, error));
   REQUIRE(signature::readEmbeddedSignature(data, image, embedded, error));
   CHECK_EQ(embedded.getPrimary().teamID, "OTHERTEAM1");
-  CHECK(identity::verifyCMS(embedded, error));
+  std::vector<requirements::Certificate> certificates;
+  CHECK(identity::verifyCMS(embedded, certificates, error));
+  CHECK_EQ(certificates.size(), 3u);
 }
 
 TEST("no team ID from certificates outside of Apple's PKI") {

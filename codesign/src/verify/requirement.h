@@ -21,9 +21,9 @@
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
-#include "common/base/macho/image.h"
 #include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/embedded.h"
+#include "verify/signature.h"
 
 namespace verify {
 
@@ -41,12 +41,12 @@ bool getDesignatedRequirement(const signature::EmbeddedSignature &embedded,
 std::string getImplicitRequirement(
     const signature::EmbeddedSignature &embedded);
 
-// The identifier, CDHash, platform and entitlements of the signature, and
-// the Info.plist ('infoPlist' may be null). The certificates are filled in
-// by the caller.
-requirements::Context makeContext(
-    const signature::EmbeddedSignature &embedded, const macho::Image &image,
-    const plist::Value *infoPlist, plist::Value &entitlementsStorage);
+// What a requirement can ask about code: the identifier, CDHash, platform,
+// certificates, entitlements and Info.plist. The context points into 'code'
+// and into the two plists, which only store values.
+requirements::Context makeContext(const VerifiedCode &code,
+                                  plist::Value &infoPlistStorage,
+                                  plist::Value &entitlementsStorage);
 
 } // namespace verify
 

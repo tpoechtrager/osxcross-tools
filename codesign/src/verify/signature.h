@@ -21,8 +21,10 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "common/base/util/bytes.h"
+#include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/detached.h"
 
 namespace verify {
@@ -58,10 +60,13 @@ struct Options {
   // more than it allows (kSecCSStrictValidate).
   bool strict;
 
-  // Checks the CMS signature of a signature that is not ad hoc; sets the
-  // message and returns false if it is not valid. Without it, such
-  // signatures are invalid.
-  std::function<bool(const signature::EmbeddedSignature &, std::string &)>
+  // Checks the CMS signature of a signature that is not ad hoc and returns
+  // the certificates that it has accepted, the signer first; sets the
+  // message and returns false if the signature is not valid. Without it,
+  // such signatures are invalid.
+  std::function<bool(const signature::EmbeddedSignature &,
+                     std::vector<requirements::Certificate> &,
+                     std::string &)>
       verifyCMS;
 };
 
@@ -82,19 +87,11 @@ enum Status {
   NO_ARCHITECTURE, // the file does not have Options::architecture
 };
 
-struct Result {
-  Result() : status(VALID) {}
-
-  Status status;
-  std::string detail;       // what is wrong, for -vvv
-  std::string architecture; // of the problem, for universal files
-};
-
 // The files whose hashes special slots 1, 3 and 6 hold. They are not
 // blobs of the signature.
 struct Components {
   Components() : hasInfoPlist(false), hasResources(false),
-                 hasRepSpecific(false) {}
+                 hasRepSpecific(false), platform(0) {}
 
   bool hasInfoPlist;
   util::Bytes infoPlist;
@@ -102,13 +99,64 @@ struct Components {
   util::Bytes resources;
   bool hasRepSpecific;
   util::Bytes repSpecific;
+  uint32_t platform; // of the Mach-O file; 0 for other code
+};
+
+struct Result;
+
+// A signature that checkSignature() has accepted. Only checkSignature()
+// makes these objects, and makeContext() takes nothing else, so that a
+// requirement never sees a certificate or an Info.plist that was not
+// checked.
+class VerifiedCode {
+public:
+  const signature::EmbeddedSignature &getSignature() const {
+    return embedded;
+  }
+
+  // The accepted certificates of the CMS signature, the signer first; none
+  // for an ad hoc signature, whatever its CMS blob contains.
+  const std::vector<requirements::Certificate> &getCertificates() const {
+    return certificates;
+  }
+
+  // Empty if the signature does not seal an Info.plist.
+  const util::Bytes &getInfoPlist() const { return infoPlist; }
+
+  uint32_t getPlatform() const { return platform; }
+
+private:
+  friend bool checkSignature(const uint8_t *code, uint64_t codeLimit,
+                             const signature::EmbeddedSignature &embedded,
+                             const Components &components,
+                             const Options &options, Result &result);
+
+  VerifiedCode() : platform(0) {}
+
+  signature::EmbeddedSignature embedded;
+  std::vector<requirements::Certificate> certificates;
+  util::Bytes infoPlist;
+  uint32_t platform;
+};
+
+struct Result {
+  Result() : status(VALID) {}
+
+  Status status;
+  std::string detail;       // what is wrong, for -vvv
+  std::string architecture; // of the problem, for universal files
+  // Each signature that was accepted, one for each checked architecture.
+  // Complete only if 'status' is VALID.
+  std::vector<VerifiedCode> verified;
 };
 
 // Checks every CodeDirectory of 'embedded': that it covers 'code' up to
 // 'codeLimit', the hash of every page, the hashes of the blobs and of
 // 'components' in the special slots, and that all of them name the same
-// code. Then the CMS signature with options.verifyCMS. Sets
-// result.status to INVALID and returns false otherwise.
+// code. Then the CMS signature with options.verifyCMS, unless the
+// CodeDirectory that identifies the code (policy::getBestDirectory()) is
+// ad hoc. Adds the signature to result.verified, or sets result.status to
+// INVALID and returns false.
 bool checkSignature(const uint8_t *code, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const Components &components, const Options &options,

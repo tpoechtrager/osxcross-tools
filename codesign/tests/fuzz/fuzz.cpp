@@ -38,9 +38,25 @@
 #include "test-framework/test.h"
 #include "verify/dmg.h"
 #include "verify/macho.h"
+#include "verify/requirement.h"
 #include "common/crypto/x509/x509.h"
 
 namespace {
+
+void checkRequirements(const verify::Result &result) {
+  for (const verify::VerifiedCode &code : result.verified) {
+    plist::Value infoPlist, entitlements;
+    const requirements::Context context =
+        verify::makeContext(code, infoPlist, entitlements);
+    util::Bytes requirement;
+    bool isExplicit = false, satisfied = false;
+    std::string error;
+
+    if (verify::getDesignatedRequirement(code.getSignature(), requirement,
+                                         isExplicit, error))
+      requirements::evaluate(requirement, context, satisfied, error);
+  }
+}
 
 // Runs everything that reads signed Mach-O files.
 void readEverything(const util::Bytes &data) {
@@ -52,7 +68,7 @@ void readEverything(const util::Bytes &data) {
 
   verify::Options options;
   options.verifyCMS = identity::verifyCMS;
-  verify::verifyMachO(data, options);
+  checkRequirements(verify::verifyMachO(data, options));
 
   for (const macho::Slice &entry : container.slices) {
     const util::Bytes slice(
@@ -72,8 +88,6 @@ void readEverything(const util::Bytes &data) {
     if (const blob::Entry *set =
             blob::find(embedded.blobs, signature::SlotRequirements))
       requirements::decompile(set->payload, text, error);
-
-    identity::getCertificates(embedded);
   }
 
   util::Bytes copy = data;
@@ -98,12 +112,11 @@ void readDiskImage(const util::Bytes &data) {
 
   verify::Options options;
   options.verifyCMS = identity::verifyCMS;
-  verify::verifyDiskImage(data, options);
+  checkRequirements(verify::verifyDiskImage(data, options));
 
   if (dmg::readDiskImageSignature(data, image, embedded, error)) {
     display::Description description;
     display::describe(description, macho::Image(), embedded, 4);
-    identity::getCertificates(embedded);
   }
 
   util::Bytes copy = data;
