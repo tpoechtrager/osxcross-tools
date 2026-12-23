@@ -1210,7 +1210,8 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
   struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0}; /* fpsr and fpcr are in front of v0 */
   uint64_t insn;
 
-  if (in_helper(uc) || access_load4(r[S_PC], &insn) != ACCESS_DONE) {
+  /* An si_code that is not positive: sent with kill, not raised by the instruction at pc. */
+  if (in_helper(uc) || *(int*)((char*)info + 8) <= 0 || access_load4(r[S_PC], &insn) != ACCESS_DONE) {
     on_fault(sig, info, uc);
     return;
   }

@@ -116,6 +116,7 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   runtime. `SIGALRM` stays blocked until the loop has succeeded. On an RK3399, a Cortex-A53 waited up to 90 ms for  
   one operation while a Cortex-A72 changed the same word without a pause. The same loop in the program itself  
   waited as long (93 ms).  
+  A `SIGILL` that was sent with `kill` goes to the loader, whatever the instruction at the pc is.  
   [insn-aarch64.h](src/native-runner/insn-aarch64.h) decodes the instructions for the helper and for the messages of  
   the loader (`core/cpu-features.cpp`). To emulate another feature, add it there, in `emulate_insn` and in  
   `arm64Features`.
