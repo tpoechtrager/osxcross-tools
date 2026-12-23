@@ -247,6 +247,10 @@ const FlagBit MSG_FLAGS[] = {
 #endif
 };
 
+// A flag of the C library (libc/mach/mach-ipc.c) for calls with MSG_DONTWAIT that it makes with a lock held: no signal
+// handler may run before they return.
+const int GUEST_MSG_LOCKED = 0x40000000;
+
 const int MSG_RECEIVED = 0x1 | 0x8 | 0x10 | 0x20; // flags that recvmsg reports in msg_flags
 
 int toHostMsg(int flags) {
@@ -829,6 +833,7 @@ private:
   int64_t doBind();
   int64_t doAccept();
   int64_t doConnect();
+  template <class F> int64_t transfer(ssize_t& n, int guestFlags, F call);
   int64_t doSendTo();
   int64_t doRecvFrom();
   int64_t doSendMsg();
@@ -1137,6 +1142,17 @@ int64_t NetCall::doConnect() {
   return rc == 0 ? 0 : fail(errno);
 }
 
+// The host call of the send and receive functions, see Machine::blockingCall. With MSG_DONTWAIT it does not wait, and
+// no signal ends it.
+template <class F> int64_t NetCall::transfer(ssize_t& n, int guestFlags, F call) {
+  if (toHostMsg(guestFlags) & MSG_DONTWAIT) {
+    machine.promptCall(n, call, !(guestFlags & GUEST_MSG_LOCKED));
+    return 0;
+  }
+
+  return machine.blockingCall(true, n, call);
+}
+
 // sendto(fd, buf, len, flags, addr, addrlen)
 int64_t NetCall::doSendTo() {
   int fd = (int)(int32_t)a[0];
@@ -1177,7 +1193,7 @@ int64_t NetCall::doSendTo() {
 
   ssize_t n;
 
-  if (int64_t g = machine.blockingCall(true, n, [&] {
+  if (int64_t g = transfer(n, (int)(int32_t)a[3], [&] {
         return sendto(fd, data.data(), len, flags, a[4] ? (sockaddr*)&ss : nullptr, hl);
       })) {
     return g;
@@ -1213,7 +1229,9 @@ int64_t NetCall::doRecvFrom() {
   socklen_t hl = sizeof ss;
   ssize_t n;
 
-  if (int64_t g = machine.blockingCall(true, n, [&] { return recvfrom(fd, data.data(), len, flags, (sockaddr*)&ss, &hl); })) {
+  if (int64_t g = transfer(n, (int)(int32_t)a[3], [&] {
+        return recvfrom(fd, data.data(), len, flags, (sockaddr*)&ss, &hl);
+      })) {
     return g;
   }
 
@@ -1432,7 +1450,7 @@ int64_t NetCall::doSendMsg() {
   hm.msg_controllen = cbuf.size();
   ssize_t n;
 
-  if (int64_t g = machine.blockingCall(true, n, [&] { return sendmsg(fd, &hm, flags); })) {
+  if (int64_t g = transfer(n, (int)(int32_t)a[2], [&] { return sendmsg(fd, &hm, flags); })) {
     return g;
   }
 
@@ -1504,7 +1522,7 @@ int64_t NetCall::doRecvMsg() {
 #endif
   ssize_t n;
 
-  if (int64_t g = machine.blockingCall(true, n, [&] { return recvmsg(fd, &hm, flags); })) {
+  if (int64_t g = transfer(n, (int)(int32_t)a[2], [&] { return recvmsg(fd, &hm, flags); })) {
     return g;
   }
 

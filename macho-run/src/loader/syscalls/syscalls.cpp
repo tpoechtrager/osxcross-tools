@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <system_error>
 #include <unistd.h>
@@ -39,6 +40,12 @@ static bool terminalClosed(int fd) {
   (void)fd;
   return false;
 #endif
+}
+
+// A read or write of a regular file does not wait, so no signal ends it.
+static bool regularFile(int fd) {
+  struct stat st;
+  return fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
 }
 
 // The calls that take pointers of the program straight to the kernel on Darwin.
@@ -161,8 +168,12 @@ void Syscalls::serveCall(uint64_t num) {
 
       ssize_t n;
 
+      auto writeIt = [&] { return write((int)r0, data.data(), r2); };
+
       // A write to a full pipe blocks.
-      if (int64_t g = machine.blockingCall(true, n, [&] { return write((int)r0, data.data(), r2); })) {
+      if (regularFile((int)r0)) {
+        machine.promptCall(n, writeIt);
+      } else if (int64_t g = machine.blockingCall(true, n, writeIt)) {
         machine.setRet(g);
         return;
       }
@@ -205,8 +216,12 @@ void Syscalls::serveCall(uint64_t num) {
       Machine::HostBuffer data(m, r1, r2, true);
       ssize_t n = 0;
 
-      if (r2) {
-        if (int64_t g = machine.blockingCall(true, n, [&] { return read((int)r0, data.data(), r2); })) {
+      auto readIt = [&] { return read((int)r0, data.data(), r2); };
+
+      if (r2 && regularFile((int)r0)) {
+        machine.promptCall(n, readIt);
+      } else if (r2) {
+        if (int64_t g = machine.blockingCall(true, n, readIt)) {
           machine.setRet(g);
           return;
         }

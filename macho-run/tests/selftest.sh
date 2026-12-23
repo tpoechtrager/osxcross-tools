@@ -474,7 +474,8 @@ sigpipe-default sigpipe 141 -- --timeout 60 --env MODE=default"
 # (sig-eintr.expected). THREADS=1 keeps a second thread alive, so that the green threads take turns.
 TABLE="$TABLE
 sig-eintr sig-eintr 0 -- --timeout 120
-sig-eintr-threads sig-eintr 0 -- --timeout 120 --env THREADS=1"
+sig-eintr-threads sig-eintr 0 -- --timeout 120 --env THREADS=1
+sig-nowait sig-nowait 0"
 # The math library (libc/libm) and the floating-point environment
 TABLE="$TABLE
 libm-math libm-math 0

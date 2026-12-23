@@ -182,6 +182,19 @@ public:
     }
   }
 
+  // A host call that does not wait. It keeps its result R when the thread has a signal to take; the handler runs before
+  // the guest call returns, or without TAKESIGNAL later, outside the C library.
+  template <class R, class F> void promptCall(R& r, F call, bool takeSignal = true) {
+    r = unlocked(call);
+    int e = errno;
+
+    if (takeSignal) {
+      sigs.interruptCall(true);
+    }
+
+    errno = e;
+  }
+
   // The trace log (--trace), or null: stderr or the file of --trace=FILE. The loader opens
   // the file itself; the guest never sees its descriptor.
   FILE* traceOut = nullptr;

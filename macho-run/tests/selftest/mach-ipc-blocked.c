@@ -205,6 +205,7 @@ int main(void) {
   pthread_t t;
   struct itimerval timer = {{0, 0}, {0, 100000}};
   message m;
+  volatile int i;
   int st = -1, r;
   pid_t pid;
 
@@ -222,6 +223,13 @@ int main(void) {
     setitimer(ITIMER_REAL, &timer, 0);
     receive(quiet, &m, 0);
   }
+  /* The same at different points of mach_msg: the signal may find the thread at work, not only asleep. */
+  for (i = 0; i < 300; i++)
+    if (sigsetjmp(left, 1) == 0) {
+      timer.it_value.tv_usec = 50 + 7 * i;
+      setitimer(ITIMER_REAL, &timer, 0);
+      receive(quiet, &m, 0);
+    }
   round_trip("after siglongjmp", name, port, 2);
   pthread_create(&t, 0, wait_quiet, 0);
   usleep(200000);

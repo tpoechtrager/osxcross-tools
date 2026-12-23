@@ -66,6 +66,8 @@ Limits:
   or in a call that blocks.  
   Such a call is interrupted as on Darwin: `read`, `write`, `recv`, `send`, `accept`
   and `waitpid` fail with `EINTR`, or start again after a handler with `SA_RESTART`.  
+  A `read` or `write` of a regular file and a call with `MSG_DONTWAIT` do not block: the handler runs, and the call  
+  keeps its result.  
   `poll`, `select`, `connect`,
   `sem_wait`, `sleep`, `usleep` and `nanosleep` always fail with `EINTR` (`sleep` returns the seconds left), and the wait of
   a condition variable returns 0.  

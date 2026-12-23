@@ -132,6 +132,11 @@ extern int vm_deallocate(name_t task, unsigned long addr, unsigned long size);
 
 #define NOTIMEOUT ((unsigned long)-1)
 
+/* No signal handler may run while this file holds its lock: it could leave with longjmp or send a message itself. The
+   loader takes signals in read, write and the socket calls, so the calls below use pread, pwrite and the flag
+   0x40000000 (GUEST_MSG_LOCKED in src/loader/syscalls/net.cpp). */
+#define SOCKET_FLAGS (MSG_DONTWAIT | 0x40000000)
+
 /* The names that the IPC table hands out. Smaller names are those of the other Mach objects of the runtime (the
    task and host ports, thread ports, semaphores): mach_port_deallocate accepts them and does nothing. */
 #define FIRST_NAME 0x20000u
@@ -3072,7 +3077,7 @@ static void deliver(const unsigned char* b, unsigned len) {
 
     if (w.sender[5] && (int)w.sender[5] != getpid()) {
       sock_path(&a, (int)w.sender[5]);
-      sendto(net_fd, dead, sizeof dead, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a);
+      sendto(net_fd, dead, sizeof dead, SOCKET_FLAGS, (struct sockaddr*)&a, sizeof a);
     }
     free_kmsg_rights(m);
     free_kmsg(m);
@@ -3118,7 +3123,7 @@ static int check_peers(void) {
       if (!due)
         continue;
       sock_path(&a, p->remote_pid);
-      if (sendto(net_fd, &ping, sizeof ping, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a) < 0 &&
+      if (sendto(net_fd, &ping, sizeof ping, SOCKET_FLAGS, (struct sockaddr*)&a, sizeof a) < 0 &&
           (errno == ENOENT || errno == ECONNREFUSED)) {
         p->refs++; /* keeps X in the list: the lock may be free for a moment, see drop_receive */
         destroy_port(p);
@@ -3132,7 +3137,7 @@ static int check_peers(void) {
 /* Reads what arrived on the socket into the queues. Called with the lock held. */
 static void net_read(void) {
   for (;;) {
-    ssize_t n = recv(net_fd, net_buf, WIRE_MAX + 512, MSG_DONTWAIT);
+    ssize_t n = recv(net_fd, net_buf, WIRE_MAX + 512, SOCKET_FLAGS);
     unsigned magic;
 
     if (n < 0)
@@ -3160,7 +3165,7 @@ static void net_read(void) {
       fd = open((char*)net_buf + 8, O_RDONLY);
       unlink((char*)net_buf + 8);
       b = fd >= 0 ? malloc(total) : 0;
-      if (b && read(fd, b, total) == (ssize_t)total)
+      if (b && pread(fd, b, total, 0) == (ssize_t)total)
         deliver(b, total);
       free(b);
       if (fd >= 0)
@@ -3192,7 +3197,7 @@ static void wake_poller(void) {
     return;
   poller->kicked = 1;
   sock_path(&a, getpid());
-  sendto(net_fd, &ping, sizeof ping, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a);
+  sendto(net_fd, &ping, sizeof ping, SOCKET_FLAGS, (struct sockaddr*)&a, sizeof a);
 }
 
 /* One thread at a time waits on the socket and reads the messages for all of them; the others wait on their words
@@ -3220,7 +3225,7 @@ static void remote_wait(struct waiter* w, int val, unsigned long us) {
     w->kicked = 0;
     poller = w;
     ipc_unlock();
-    r = poll(&pf, 1, left / 1000 >= 0x7fffffff ? -1 : (int)((left + 999) / 1000));
+    r = poll(&pf, 1, left / 1000 >= 0x7fffffff ? -1 : (int)(left / 1000 + (left % 1000 != 0)));
     ipc_lock();
     if (poller != w) /* the child of a fork in a signal handler */
       return;
@@ -3263,7 +3268,7 @@ static int remote_send(struct kmsg* m, int timed, unsigned long long deadline) {
 
     snprintf(path, sizeof path, "%s/m%d.%u", net_dir, (int)getpid(), net_file_seq++);
     fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd < 0 || write(fd, b, len) != (ssize_t)len) {
+    if (fd < 0 || pwrite(fd, b, len, 0) != (ssize_t)len) {
       if (fd >= 0)
         close(fd);
       unlink(path);
@@ -3287,7 +3292,7 @@ static int remote_send(struct kmsg* m, int timed, unsigned long long deadline) {
   }
 
   for (;;) {
-    if (sendto(net_fd, b, len, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a) == (ssize_t)len)
+    if (sendto(net_fd, b, len, SOCKET_FLAGS, (struct sockaddr*)&a, sizeof a) == (ssize_t)len)
       break;
     if (errno == EAGAIN || errno == ENOBUFS || errno == EINTR) {
       if (wait_us(timed, deadline) == 0) {
@@ -3382,7 +3387,7 @@ static int read_reg_file(const char* name, int* pid, unsigned* gid) {
   fd = open(path, O_RDONLY);
   if (fd < 0)
     return 0;
-  n = read(fd, buf, sizeof buf - 1);
+  n = pread(fd, buf, sizeof buf - 1, 0);
   close(fd);
   if (n <= 0)
     return 0;
@@ -3415,7 +3420,7 @@ static int write_reg_file(const char* name, struct port* p) {
   if (fd < 0)
     return -1;
   snprintf(buf, sizeof buf, "%d %u\n", pid, gid);
-  ok = write(fd, buf, strlen(buf)) == (ssize_t)strlen(buf);
+  ok = pwrite(fd, buf, strlen(buf), 0) == (ssize_t)strlen(buf);
   close(fd);
   /* link fails when the name exists: two processes cannot both register it */
   ok = ok && link(tmp, path) == 0;
