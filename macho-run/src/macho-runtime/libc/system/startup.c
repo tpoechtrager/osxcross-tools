@@ -52,7 +52,7 @@ void __libc_init(void* sp) {
     emu_set_progname(((char**)(w + 1))[0]);
   emu_set_args(argc, (char**)(w + 1));
   init_ctype();
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__i386__) || defined(__x86_64__) || defined(__arm64__)
   extern void emu_tsd_main(void);
   emu_tsd_main();
 #endif

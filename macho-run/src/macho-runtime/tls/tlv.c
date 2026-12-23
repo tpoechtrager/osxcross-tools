@@ -48,7 +48,7 @@ void _tlv_atexit(void (*func)(void*), void* arg) {
 
   d->next = dtors[me];
   dtors[me] = d;
-  pthread_setspecific(0, d);
+  pthread_setspecific(256, d); /* TLV_KEY of libc/thread/pthread-stubs.c */
 }
 
 /* The current thread ends: call what _tlv_atexit has registered. A function may register more. */

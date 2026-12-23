@@ -48,6 +48,11 @@ public:
   // A 64-bit program for iOS and the other devices: the address space ends where it ends on such a device
   // (vm-region.cpp), and mmap stays below that.
   bool deviceLayout = false;
+  // The program may replace and unmap [a, e), which the loader has mapped outside the areas of mmap (memory.cpp).
+  void ownMapping(uint64_t a, uint64_t e) {
+    farMaps[a] = e;
+  }
+
   uint64_t threadId() const; // the number of the running guest thread
   // The end of the timeout of a poll that yields and is called again (green threads), by thread, in ms of the
   // host's monotonic clock.

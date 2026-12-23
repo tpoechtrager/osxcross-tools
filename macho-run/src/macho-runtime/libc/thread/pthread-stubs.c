@@ -11,17 +11,22 @@
    of the thread (the signature and the list of cleanup handlers) are what pthread_cleanup_push and pop use. The
    thread number (1 is the main thread) is thr.id. */
 #include <emu-fork.h>
+#include <emu-interface.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
 #define MAXT 4096 /* threads at a time, the main thread included */
-#define MAXKEYS 512 /* PTHREAD_KEYS_MAX of Darwin */
+/* The keys of Darwin: 0 to 255 are fixed slots of the system libraries (Go keeps a value in slot 6 without asking),
+   pthread_key_create hands out the ones after them. 256 and 257 are taken when main starts, as on macOS. */
+#define FIRSTKEY 256
+#define MAXKEYS 768
 #define DEF_STACK (512 << 10) /* the default of Darwin */
 #if defined(__arm__) || defined(__arm64__) /* PTHREAD_STACK_MIN of <limits.h>, which -ffreestanding hides */
 #define STACK_MIN 16384
@@ -159,18 +164,20 @@ struct thr {
   volatile int tid;  /* not 0 while the thread runs; emu_texit sets it to 0 when the stack is free */
   void* result;
   int err;             /* errno of the thread */
-  void* keys[MAXKEYS]; /* pthread_getspecific values */
   void* sjlj;          /* head of the chain of SJLJ frames (see emu_sjlj_slot) */
   int policy, priority; /* pthread_setschedparam: stored, the loader does not use them */
   unsigned starts;      /* threads that had this slot before the current one, see emu_thread_starts */
   int qos, qos_priority; /* requested QoS class, 0 for none, QOS_OPTED_OUT: kept, the loader does not use it */
-#if defined(__i386__) || defined(__x86_64__)
-  void* tsd[2];        /* at %gs, as Darwin's TSD slots: 0 the pthread_t, 1 the address of errno (see tsd_init) */
-#endif
   /* The stack of the thread (the main thread has the stack of the loader). The runtime allocates it, aligned to 64 KB,
      and keeps it for the next thread of this slot of the same size. */
   void* stack;
   unsigned long stack_size;
+  /* The slots of Darwin's thread-specific data: 0 the pthread_t, 1 the address of errno (tsd_init), from FIRSTKEY on
+     the values of pthread_getspecific. Programs read them inline, through %gs or TPIDRRO_EL0. */
+#ifdef __arm64__
+  __attribute__((aligned(4096))) /* see tp_thread */
+#endif
+  void* tsd[MAXKEYS];
 };
 /* The slots are allocated when a thread first uses them (thr_slot), 4096 of them would be 2 MB. */
 static struct thr main_thr = {.sig = SIG_THREAD, .id = 1, .state = 1, .tid = 1, .policy = 1, .priority = 31};
@@ -194,10 +201,12 @@ static volatile unsigned short owner[NOWNER];
 static volatile int tlock;          /* state, detached, the choice of a free slot; the keys and their destructors */
 EMU_FORK_LOCK(tlock, EMU_RANK_THREADS);
 
-/* A register with the number of the thread, for code that runs on a stack of the program (sigaltstack, makecontext).
-   x86: %gs, see tsd_init. ARM: the thread register that user code can write, which Darwin does not use for the thread
-   data; code of Apple takes the low bits of TPIDR_EL0 for the number of the CPU, so they stay 0. */
-#if defined(__i386__) || defined(__x86_64__)
+/* A register that leads to the thread, for code that runs on a stack of the program (sigaltstack, makecontext).
+   x86: %gs, the address of TSD. 64-bit ARM: TPIDR_EL0 with the same address. Darwin has it in TPIDRRO_EL0, which only
+   the kernel can write, so the loader turns the reads of that register in the code of the program into reads of
+   TPIDR_EL0 (src/loader/macho/thread-register.cpp). Code of Apple takes the low bits of TPIDR_EL0 for the number of the
+   CPU, so they stay 0. 32-bit ARM: the thread register that user code can write, with the number of the thread. */
+#if defined(__i386__) || defined(__x86_64__) || defined(__arm64__)
 static int tp_set; /* tsd_init succeeded for the main thread */
 
 static unsigned long tp_thread(void) {
@@ -206,39 +215,35 @@ static unsigned long tp_thread(void) {
   if (tp_set)
 #ifdef __i386__
     __asm__("movl %%gs:0, %0" : "=r"(th));
-#else
+#elif defined(__x86_64__)
     __asm__("movq %%gs:0, %0" : "=r"(th));
+#else
+  {
+    uint64_t v;
+
+    __asm__ volatile("mrs %0, TPIDR_EL0" : "=r"(v));
+    if (v)
+      th = *(struct thr**)(unsigned long)v;
+  }
 #endif
   return th ? (unsigned long)th->id : 1;
 }
 #else
 #define TP_SHIFT 12
-#ifndef __arm64__
 __attribute__((target("arm"), noinline)) /* Thumb-1 has no access to it */
-#endif
 static unsigned long tp_thread(void) {
   unsigned long v;
 
-#ifdef __arm64__
-  __asm__ volatile("mrs %0, TPIDR_EL0" : "=r"(v));
-#else
   __asm__ volatile("mrc p15, 0, %0, c13, c0, 2" : "=r"(v));
-#endif
   v >>= TP_SHIFT;
   return v > 1 && v <= MAXT && T[v] ? v : 1; /* 0 in the main thread */
 }
 
-#ifndef __arm64__
 __attribute__((target("arm"), noinline))
-#endif
 static void tp_init(struct thr* th) {
   unsigned long v = (unsigned long)th->id << TP_SHIFT;
 
-#ifdef __arm64__
-  __asm__ volatile("msr TPIDR_EL0, %0" : : "r"(v));
-#else
   __asm__ volatile("mcr p15, 0, %0, c13, c0, 2" : : "r"(v));
-#endif
 }
 #endif
 
@@ -343,15 +348,15 @@ static void forget_thread(int id) {
 }
 
 /* --- keys --- */
-/* Key 0 is reserved for the functions of _tlv_atexit. dyld does the same: it creates a key at process start and
+/* The first key is reserved for the functions of _tlv_atexit. dyld does the same: it creates a key at process start and
    runs the list as its destructor, so the list runs in the first round, before the keys that the program (or
-   emutls) creates later. _tlv_atexit sets the value of key 0 for the current thread. */
-#define TLV_KEY 0
+   emutls) creates later. _tlv_atexit sets the value of that key for the current thread. */
+#define TLV_KEY FIRSTKEY
 static void tlv_key_dtor(void* v) {
   (void)v;
   emu_tlv_run_dtors();
 }
-static int key_used[MAXKEYS] = {[TLV_KEY] = 1};
+static int key_used[MAXKEYS] = {[40 ... TLV_KEY + 1] = 1}; /* macOS lets a program set the fixed slots from 40 on */
 static void (*key_dtor[MAXKEYS])(void*) = {[TLV_KEY] = tlv_key_dtor};
 typedef unsigned long key_t_;
 
@@ -359,12 +364,12 @@ int pthread_key_create(key_t_* key, void (*dtor)(void*)) {
   int i;
 
   emu_lock(&tlock);
-  for (i = TLV_KEY + 1; i < MAXKEYS; i++)
+  for (i = TLV_KEY + 2; i < MAXKEYS; i++)
     if (!key_used[i]) {
       key_dtor[i] = dtor;
 
       for (int t = 1; t <= tmax; t++)
-        T[t]->keys[i] = NULL;
+        T[t]->tsd[i] = NULL;
       __atomic_store_n(&key_used[i], 1, REL);
       emu_unlock(&tlock);
       *key = i;
@@ -374,8 +379,18 @@ int pthread_key_create(key_t_* key, void (*dtor)(void*)) {
   return EAGAIN;
 }
 
+/* A slot below the keys of the program, for the C library itself: the first key of a program is 258, as on macOS. */
+int emu_private_key_create(key_t_* key, void (*dtor)(void*)) {
+  static int next = FIRSTKEY;
+  int i = __atomic_sub_fetch(&next, 1, REL);
+
+  key_dtor[i] = dtor;
+  *key = (key_t_)i;
+  return 0;
+}
+
 int pthread_key_delete(key_t_ key) {
-  if (key == TLV_KEY || key >= MAXKEYS || !key_used[key])
+  if (key <= TLV_KEY + 1 || key >= MAXKEYS || !key_used[key])
     return EINVAL;
   key_used[key] = 0;
   return 0;
@@ -384,12 +399,12 @@ int pthread_key_delete(key_t_ key) {
 int pthread_setspecific(key_t_ key, const void* v) {
   if (key >= MAXKEYS || !key_used[key])
     return EINVAL;
-  CUR->keys[key] = (void*)v;
+  CUR->tsd[key] = (void*)v;
   return 0;
 }
 
 void* pthread_getspecific(key_t_ key) {
-  return key < MAXKEYS && key_used[key] ? CUR->keys[key] : NULL;
+  return key < MAXKEYS && (key_used[key] || key < FIRSTKEY) ? CUR->tsd[key] : NULL;
 }
 
 /* --- threads --- */
@@ -567,17 +582,22 @@ int pthread_attr_setscope(void* a, int s) {
   return 0;
 }
 
-#if defined(__i386__) || defined(__x86_64__)
-extern long emu_set_tp(void* base, unsigned long slot);
-
-/* Darwin's i386 and x86_64 code finds the data of the current thread at %gs (libpthread's tsd_private.h: slot 0
-   _PTHREAD_TSD_SLOT_PTHREAD_SELF, slot 1 _PTHREAD_TSD_SLOT_ERRNO). The loader points the %gs of the calling thread at
-   TSD (on i386 natively a descriptor per slot of T, so a thread keeps its own when the threads take turns on one host
+#if defined(__i386__) || defined(__x86_64__) || defined(__arm64__)
+/* Darwin's code finds the data of the current thread at %gs or TPIDRRO_EL0 (libpthread's tsd_private.h: slot 0
+   _PTHREAD_TSD_SLOT_PTHREAD_SELF, slot 1 _PTHREAD_TSD_SLOT_ERRNO). On x86 the loader points the %gs of the calling
+   thread at TSD (on i386 natively a descriptor per slot of T, so a thread keeps its own when the threads take turns on one host
    thread). AddressSanitizer takes %gs:0 as the start of the thread's TLS and clears the shadow of 4 KB from there. */
 static int tsd_init(struct thr* th) {
   th->tsd[0] = th;
   th->tsd[1] = &th->err;
+#ifdef __arm64__
+  __asm__ volatile("msr TPIDR_EL0, %0" : : "r"((uint64_t)(unsigned long)th->tsd));
+  return 1;
+#else
+  extern long emu_set_tp(void* base, unsigned long slot);
+
   return emu_set_tp(th->tsd, th->id) == 0;
+#endif
 }
 
 void emu_tsd_main(void) {
@@ -608,7 +628,7 @@ static void thread_main(void* (*fn)(void*), void* arg) {
 
   __asm__ volatile("fninit\n\tldmxcsr %0" : : "m"(mxcsr));
 #endif
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__i386__) || defined(__x86_64__) || defined(__arm64__)
   tsd_init(CUR);
 #else
   tp_init(CUR);
@@ -633,7 +653,7 @@ static struct thr* thr_alloc(void) {
   }
 
   t = (struct thr*)chunk;
-  chunk += (sizeof *t + 15) & ~(size_t)15;
+  chunk += (sizeof *t + 15) & ~(size_t)15; /* on 64-bit ARM a multiple of 4096, as the chunk */
   left -= (sizeof *t + 15) & ~(size_t)15;
   return t;
 }
@@ -734,7 +754,7 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   th->cancel_pending = th->cancel_off = th->cancel_async = 0;
   th->cwait = 0;
   th->name[0] = 0;
-  memset(th->keys, 0, sizeof th->keys);
+  memset(th->tsd, 0, sizeof th->tsd);
   th->starts++;
   th->sjlj = NULL;
   /* Darwin takes them from the attributes, whatever their inherit flag says (macOS 26). */
@@ -790,10 +810,10 @@ void pthread_exit(void* r) {
   for (int round = 0; round < 4; round++) {
     int again = 0;
 
-    for (int i = 0; i < MAXKEYS; i++)
-      if (key_used[i] && th->keys[i]) {
-        void* v = th->keys[i];
-        th->keys[i] = NULL;
+    for (int i = 40; i < MAXKEYS; i++)
+      if (key_used[i] && th->tsd[i]) {
+        void* v = th->tsd[i];
+        th->tsd[i] = NULL;
         if (key_dtor[i]) {
           key_dtor[i](v);
           again = 1;
@@ -1642,7 +1662,12 @@ int pthread_getschedparam(unsigned long t, int* policy, int* param) {
 size_t pthread_get_stacksize_np(unsigned long t) {
   struct thr* th = tptr(t);
 
-  return !th ? 0 : th->stack ? th->stack_size : (size_t)8 << 20;
+  if (th && !th->stack) {
+    struct rlimit r; /* the size that the loader gave the main thread */
+
+    return getrlimit(RLIMIT_STACK, &r) ? (size_t)8 << 20 : (size_t)r.rlim_cur;
+  }
+  return th ? th->stack_size : 0;
 }
 
 void* pthread_get_stackaddr_np(unsigned long t) {
@@ -1650,7 +1675,7 @@ void* pthread_get_stackaddr_np(unsigned long t) {
 
   if (!th)
     return NULL;
-  return th->stack ? (char*)th->stack + th->stack_size : (void*)(((unsigned long)__builtin_frame_address(0) | 4095) + 1);
+  return th->stack ? (char*)th->stack + th->stack_size : (void*)EMU_STACK_TOP;
 }
 
 /* --- __ulock and os_sync (libc++ waits and wakes with these) --- */

@@ -55,15 +55,18 @@ system call such as `read` is no cancellation point.
 `pthread_kill` with signal 0 checks that the thread exists;
 a signal reaches the thread it names (see [Signals](signals.md#signals)).  
 `pthread_attr_setstack` uses the size and ignores the address.  
-There are up to 511 thread-specific keys (`PTHREAD_KEYS_MAX`).  
+There are up to 510 thread-specific keys for a program, 258 to 767 as on macOS.  
 The hook of `pthread_introspection_hook_install` gets the events of Apple's libpthread: create and destroy
 on the creating or joining thread, start and terminate on the thread itself, and destroy of a detached
 thread on the thread itself.  
 The address and size are those of the stack.  
-On `i386` and `x86_64`, `%gs` of each thread points at two of Darwin's thread data slots: `%gs:0` is the
-`pthread_t`, the next word (`%gs:4`, `%gs:8`) the address of `errno`.  
-The other slots hold other data, and the values of `pthread_getspecific` are not there.  
-`arm64` programs read 0 from `tpidrro_el0` (natively Linux keeps it 0).
+On `i386` and `x86_64`, `%gs` of each thread points at Darwin's thread data, a word per key: `%gs:0` is the
+`pthread_t`, the next word (`%gs:4`, `%gs:8`) the address of `errno`, and word 6 is where Go keeps its goroutine.  
+On `arm64` it is `TPIDRRO_EL0`, which a program for Linux cannot set. When the loader maps a dyld-linked program or a dylib,
+it changes the instructions that read this register to read `TPIDR_EL0` instead
+([thread-register.cpp](../../src/loader/macho/thread-register.cpp)).  
+Code that the program writes itself and static programs read 0 from `TPIDRRO_EL0`.  
+Test: [thr-fixed-slots.c](../../tests/selftest/thr-fixed-slots.c).
 
 POSIX semaphores are named ones, as on Darwin: `sem_open`, `sem_close`, `sem_unlink`, `sem_post`, `sem_wait` and
 `sem_trywait` use a named semaphore of the host (a file in `/tmp` when the host has no `/dev/shm`), so other guest processes share

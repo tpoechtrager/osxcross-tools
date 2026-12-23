@@ -116,6 +116,7 @@ private:
   Image* find(const std::string& name, Image* img, bool& found, bool noload = false);
   Image* loadDylib(const std::string& path, const std::string& real, Image* loader);
   void map(Image* img);
+  void redirectThreadRegister(Image* img); // thread-register.cpp
   void loadDeps(Image* img);
   bool search(Image* k, const std::string& name, uint64_t& addr, bool& weak,
               std::unordered_set<Image*>* seen = nullptr);

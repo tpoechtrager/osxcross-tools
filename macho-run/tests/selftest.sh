@@ -789,6 +789,11 @@ libc-more-inet libc-more-inet 0 -- --timeout 60
 libc-more-db libc-more-db 0 -- --timeout 300
 libc-more-asl libc-more-asl 0 -- --timeout 60
 libc-more-membership libc-more-membership 0 -- --timeout 60"
+# Tests of single calls of macOS programs, with the output of macOS 27.
+if [ "$MACHO_RUN_PLATFORM" = macos ] && [ $KIND != i386 ]; then
+  TABLE="$TABLE
+stack-guard stack-guard 0 -- --timeout 60"
+fi
 # arm64e: Unicorn needs about 0.7 us for the signature of a call. Without the tests that make more than 100 million calls
 # to compare the tables of the C library.
 [ $MACHO_RUN_ARCH = arm64e ] && TABLE=$(echo "$TABLE" | grep -vE '^(mb-classes|mb-codesets|iconv-map) ')
@@ -1331,6 +1336,9 @@ dyn_check() {
 }
 # What the programs of Go, Rust and others need of the start of a process: the thread data at a fixed address, and on x86_64
 # a program for macOS 10.7 (LC_VERSION_MIN_MACOSX) with LC_UNIXTHREAD and without main.
+thr_fixed_slots_check() {
+  case $KIND in arm64|x86_64) dyn_check thr-fixed-slots;; esac
+}
 unixthread_start_check() {
   [ $KIND = x86_64 ] && [ "$MACHO_RUN_PLATFORM" = macos ] || return
   dyn_check unixthread-start -target x86_64-apple-macos10.7 -nostartfiles -Wl,-e,_begin
@@ -1485,6 +1493,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ preflight =~ $MACHO_RUN_ONLY ]]; then prefligh
 if [ -n "$MACHO_RUN_ONLY" ] && [[ getsect-framework =~ $MACHO_RUN_ONLY ]]; then getsect_framework_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ asan =~ $MACHO_RUN_ONLY ]]; then asan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ vm-region-dyn =~ $MACHO_RUN_ONLY ]]; then vm_dyn_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-fixed-slots =~ $MACHO_RUN_ONLY ]]; then thr_fixed_slots_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ unixthread-start =~ $MACHO_RUN_ONLY ]]; then unixthread_start_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ ubsan =~ $MACHO_RUN_ONLY ]]; then ubsan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ asan-gcc =~ $MACHO_RUN_ONLY ]]; then asan_gcc_check; fi
@@ -1834,6 +1843,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && getsect_framework_check
 [ -z "$MACHO_RUN_ONLY" ] && asan_check
 [ -z "$MACHO_RUN_ONLY" ] && vm_dyn_check
+[ -z "$MACHO_RUN_ONLY" ] && thr_fixed_slots_check
 [ -z "$MACHO_RUN_ONLY" ] && unixthread_start_check
 [ -z "$MACHO_RUN_ONLY" ] && ubsan_check
 [ -z "$MACHO_RUN_ONLY" ] && asan_gcc_check

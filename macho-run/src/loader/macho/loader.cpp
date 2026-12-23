@@ -400,6 +400,10 @@ void DynLoader::map(Image* img) {
                                      img->path.c_str(), s.name.c_str(), (unsigned long long)addr));
     }
   }
+
+  if (get<uint32_t>(img->d, 4) == CPU_TYPE_ARM64) {
+    redirectThreadRegister(img);
+  }
 }
 
 void DynLoader::loadDeps(Image* img) {

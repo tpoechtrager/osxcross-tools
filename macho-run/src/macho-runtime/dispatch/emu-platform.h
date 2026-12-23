@@ -43,6 +43,11 @@
 #include <mach/port.h>
 #include <Block.h>
 #include "darwin-compat.h"
+#ifndef __cplusplus
+/* The key of libdispatch comes from the fixed slots, not from the keys of the program (pthread-stubs.c). */
+extern int emu_private_key_create(pthread_key_t*, void (*)(void*));
+#define pthread_key_create emu_private_key_create
+#endif
 #include "../include/emu-objc.h"
 #if __has_include(<sys/kdebug.h>)
 #include <sys/kdebug.h>

@@ -14,7 +14,7 @@
 #include "emu-locale.h"
 
 extern int __mb_cur_max;
-extern int pthread_key_create(unsigned long*, void (*)(void*));
+extern int emu_private_key_create(unsigned long*, void (*)(void*)); /* pthread-stubs.c */
 extern int pthread_setspecific(unsigned long, const void*);
 extern void* pthread_getspecific(unsigned long);
 
@@ -525,13 +525,11 @@ void* uselocale(void* l) {
     return prev;
   if (!has_thread_key()) {
     emu_lock(&state_lock);
-    if (!thread_key_made && !pthread_key_create(&thread_key, 0))
+    if (!thread_key_made) {
+      emu_private_key_create(&thread_key, 0);
       __atomic_store_n(&thread_key_made, 1, __ATOMIC_RELEASE);
-    emu_unlock(&state_lock);
-    if (!has_thread_key()) {
-      errno = ENOMEM;
-      return 0;
     }
+    emu_unlock(&state_lock);
   }
   install();
   pthread_setspecific(thread_key, l == GLOBAL_LOCALE ? 0 : l);

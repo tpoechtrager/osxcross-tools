@@ -1,5 +1,6 @@
 #pragma once
 #include "support/bytes.h"
+#include "../../macho-runtime/include/emu-interface.h"
 
 inline uint64_t roundup(uint64_t x, uint64_t page = 0x1000) {
   return (x + page - 1) & ~(page - 1);
@@ -8,7 +9,7 @@ inline uint64_t roundup(uint64_t x, uint64_t page = 0x1000) {
 // Address space of the guest.
 const uint64_t PAGE = 0x1000;
 const uint64_t PAGE64 = 0x4000; // arm64 page size of Darwin: mmap, vm_allocate, getpagesize
-const uint64_t STACK_TOP = 0x70000000;
+const uint64_t STACK_TOP = EMU_STACK_TOP;
 extern uint64_t g_stack_size; // default 8 MB (Darwin), --stack-mb changes it
 // mmap of every guest below 4 GB. 64-bit guests use it only for what must lie below 4 GB (the stacks of
 // the threads, see emu_map_low); their other mappings come from HEAP64_BASE to HEAP64_LIMIT.

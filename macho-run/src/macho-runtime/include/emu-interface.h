@@ -10,6 +10,9 @@
  * in the first 4096 bytes of the file, and the one of a runtime by the symbol emu_interface. */
 #define MACHO_RUN_INTERFACE_TAG "macho-run interface"
 
+/* The end of the main thread's stack (Machine::buildStack). */
+#define EMU_STACK_TOP 0x70000000
+
 struct emu_interface {
   char tag[sizeof MACHO_RUN_INTERFACE_TAG];
   unsigned int number; /* little endian */

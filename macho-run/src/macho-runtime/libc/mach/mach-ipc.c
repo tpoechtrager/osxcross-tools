@@ -2527,12 +2527,13 @@ kern_t mach_port_request_notification(name_t task, name_t name, int id, unsigned
 
 /* ---- MIG reply ports and the special ports of the task */
 
+extern int emu_private_key_create(unsigned long*, void (*)(void*)); /* pthread-stubs.c */
 static pthread_key_t reply_key;
 static int reply_key_made;
 static pthread_once_t reply_once = PTHREAD_ONCE_INIT;
 
 static void reply_key_init(void) {
-  pthread_key_create(&reply_key, 0);
+  emu_private_key_create(&reply_key, 0);
   reply_key_made = 1;
 }
 
