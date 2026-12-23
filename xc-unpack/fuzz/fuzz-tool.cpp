@@ -28,8 +28,8 @@
 //
 // and the others the options: bit 3 --no-verify, bit 4 -j 1 (else -j 2),
 // bit 5 -v, bit 6 --verify-signature, bit 7 --raw. The bits 0-3 of the
-// format byte name a format for --format (1 to 15, in the order of
-// detect.cpp), 0 detects it.
+// format byte name a format for --format (1 to 16, in the order of
+// detect.cpp; the bits 0-4), 0 and larger values detect it.
 //
 // What is checked: "x" changes nothing outside its directory (the scratch
 // directory holds only the input and that directory afterwards), and the
@@ -56,7 +56,8 @@ const char *const ExtractLimit = "16777216";
 
 const char *const Formats[] = {"xar", "xip", "pbzx", "aea", "aar", "cpio",
                                "gzip", "gzip-cpio", "macbinary", "udif",
-                               "xz", "bzip2", "xz-cpio", "bzip2-cpio", "pkg"};
+                               "xz", "bzip2", "xz-cpio", "bzip2-cpio", "pkg",
+                               "apfs"};
 
 // Counts what the program writes, and fails a write past OutputLimit as a
 // full disk would.
@@ -124,7 +125,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     return 0;
 
   const uint8_t mode = data[0];
-  const uint8_t format = data[1] & 15;
+  const uint8_t format = data[1] & 31;
   const std::string path(reinterpret_cast<const char *>(data) + 3, data[2]);
   const size_t start = 3 + size_t(data[2]);
 
@@ -147,7 +148,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (mode & 128)
     options.push_back("--raw");
 
-  if (format != 0) {
+  if (format != 0 && format <= sizeof(Formats) / sizeof(*Formats)) {
     options.push_back("--format");
     options.push_back(Formats[format - 1]);
   }
