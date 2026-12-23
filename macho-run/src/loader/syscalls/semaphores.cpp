@@ -10,6 +10,7 @@
 // still end (--timeout). A signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "host.h"
+#include <atomic>
 #include <cerrno>
 #include <ctime>
 #include <fcntl.h>
@@ -81,19 +82,25 @@ const std::string& fallbackDir() {
 
 // Creates FILE with a semaphore in it. The file gets its name when it is complete. False: errno.
 bool createSem(const std::string& file, mode_t mode, unsigned value) {
-  std::string temp = file + ".XXXXXX";
-  int fd = mkstemp(&temp[0]);
+  // Not mkstemp: open applies the umask to MODE. Reading the umask means changing it, and other threads create files
+  // meanwhile.
+  static std::atomic<unsigned> number;
+  std::string temp;
+  int fd;
+
+  do {
+    temp = file + "." + std::to_string(getpid()) + "." + std::to_string(number++);
+    fd = open(temp.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, mode);
+  } while (fd < 0 && errno == EEXIST);
+
   sem_t s;
 
   if (fd < 0) {
     return false;
   }
 
-  const mode_t mask = umask(0);
-  umask(mask);
-
   bool ok = sem_init(&s, 1, value) == 0 && write(fd, &s, sizeof s) == (ssize_t)sizeof s &&
-            fchmod(fd, mode & ~mask) == 0 && link(temp.c_str(), file.c_str()) == 0;
+            link(temp.c_str(), file.c_str()) == 0;
   int e = errno;
   close(fd);
   unlink(temp.c_str());
