@@ -192,14 +192,62 @@ static volatile unsigned short owner[NOWNER];
 static volatile int tlock;          /* state, detached, the choice of a free slot; the keys and their destructors */
 EMU_FORK_LOCK(tlock, EMU_RANK_THREADS);
 
-/* The number of the thread that runs this code (1: the main thread). There is no register that
-   holds it: the thread is the one whose stack contains the stack pointer. Anything that is not the stack
-   of a thread is the stack of the main thread. */
+/* A register with the number of the thread, for code that runs on a stack of the program (sigaltstack, makecontext).
+   x86: %gs, see tsd_init. ARM: the thread register that user code can write, which Darwin does not use for the thread
+   data; code of Apple takes the low bits of TPIDR_EL0 for the number of the CPU, so they stay 0. */
+#if defined(__i386__) || defined(__x86_64__)
+static int tp_set; /* tsd_init succeeded for the main thread */
+
+static unsigned long tp_thread(void) {
+  struct thr* th = NULL;
+
+  if (tp_set)
+#ifdef __i386__
+    __asm__("movl %%gs:0, %0" : "=r"(th));
+#else
+    __asm__("movq %%gs:0, %0" : "=r"(th));
+#endif
+  return th ? (unsigned long)th->id : 1;
+}
+#else
+#define TP_SHIFT 12
+#ifndef __arm64__
+__attribute__((target("arm"), noinline)) /* Thumb-1 has no access to it */
+#endif
+static unsigned long tp_thread(void) {
+  unsigned long v;
+
+#ifdef __arm64__
+  __asm__ volatile("mrs %0, TPIDR_EL0" : "=r"(v));
+#else
+  __asm__ volatile("mrc p15, 0, %0, c13, c0, 2" : "=r"(v));
+#endif
+  v >>= TP_SHIFT;
+  return v > 1 && v <= MAXT && T[v] ? v : 1; /* 0 in the main thread */
+}
+
+#ifndef __arm64__
+__attribute__((target("arm"), noinline))
+#endif
+static void tp_init(struct thr* th) {
+  unsigned long v = (unsigned long)th->id << TP_SHIFT;
+
+#ifdef __arm64__
+  __asm__ volatile("msr TPIDR_EL0, %0" : : "r"(v));
+#else
+  __asm__ volatile("mcr p15, 0, %0, c13, c0, 2" : : "r"(v));
+#endif
+}
+#endif
+
+/* The number of the thread that runs this code (1: the main thread). The thread is the one whose stack contains the
+   stack pointer; this works before the register is set. Another address belongs to the main thread or to a stack of the
+   program, and the register tells. */
 unsigned long emu_tself(void) {
   unsigned long g = (unsigned long)__builtin_frame_address(0) >> GSHIFT;
   unsigned id = g < NOWNER ? owner[g] : 0;
 
-  return id ? id : 1;
+  return id ? id : tp_thread();
 }
 #define CUR T[emu_tself()]
 
@@ -524,14 +572,14 @@ extern long emu_set_tp(void* base, unsigned long slot);
    _PTHREAD_TSD_SLOT_PTHREAD_SELF, slot 1 _PTHREAD_TSD_SLOT_ERRNO). The loader points the %gs of the calling thread at
    TSD (on i386 natively a descriptor per slot of T, so a thread keeps its own when the threads take turns on one host
    thread). AddressSanitizer takes %gs:0 as the start of the thread's TLS and clears the shadow of 4 KB from there. */
-static void tsd_init(struct thr* th) {
+static int tsd_init(struct thr* th) {
   th->tsd[0] = th;
   th->tsd[1] = &th->err;
-  emu_set_tp(th->tsd, th->id);
+  return emu_set_tp(th->tsd, th->id) == 0;
 }
 
 void emu_tsd_main(void) {
-  tsd_init(&main_thr);
+  tp_set = tsd_init(&main_thr);
 }
 #endif
 
@@ -560,6 +608,8 @@ static void thread_main(void* (*fn)(void*), void* arg) {
 #endif
 #if defined(__i386__) || defined(__x86_64__)
   tsd_init(CUR);
+#else
+  tp_init(CUR);
 #endif
   introspect(2, T[emu_tself()]); /* PTHREAD_INTROSPECTION_THREAD_START */
   pthread_exit(fn(arg));

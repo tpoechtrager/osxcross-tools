@@ -177,8 +177,12 @@ rwlocks on them with atomic operations. A wake call is skipped when no thread of
 (`nwaiters`), except for objects with `PTHREAD_PROCESS_SHARED`. The owner of such a mutex or rwlock contains the  
 process id next to the thread number (`struct holder`). The running thread is found from the stack pointer  
 (`emu_tself` in `libc/thread/pthread-stubs.c`: the runtime allocates the thread stacks, aligned to  
-64 KB, and keeps a table with the thread number for every 64 KB of them), not from a register or a  
-global that the loader writes.
+64 KB, 512 KB in 64-bit programs, and keeps a table with the thread number for every such block).  
+An address outside of these stacks is on the stack of the main thread or on one that the program  
+allocated (`sigaltstack`, `makecontext`). A register then tells the thread: `%gs` on x86, which points  
+to the thread data as on Darwin, and `TPIDR_EL0` or `TPIDRURW` on ARM with the thread number above  
+12 zero bits. The thread sets it when it starts; until then only the table is right. With green  
+threads the helper switches the register together with the others (`ctx_save`, `ctx_restore`).
 
 ### Real threads (`--native` without `--green-threads`)
 

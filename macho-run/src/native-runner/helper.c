@@ -789,6 +789,8 @@ static struct ctx {
   u32 pad;
 #if defined(__x86_64__)
   reg_t gsbase; /* emu_set_tp: the kernel keeps it per host thread, green threads take it with them */
+#elif !defined(__i386__)
+  reg_t tp;     /* the same for the thread register of ARM (pthread-stubs.c) */
 #endif
   char fp[CTX_FP] __attribute__((aligned(64)));
 } ctxs[NSLOTS] __attribute__((aligned(64)));
@@ -801,6 +803,14 @@ static void copy(void* d, const void* s, uptr n) {
     *dw++ = *sw++;
 }
 
+#if defined(__aarch64__)
+#define GET_TP(v) __asm__ volatile("mrs %0, tpidr_el0" : "=r"(v))
+#define SET_TP(v) __asm__ volatile("msr tpidr_el0, %0" : : "r"(v))
+#elif defined(__arm__)
+#define GET_TP(v) __asm__ volatile("mrc p15, 0, %0, c13, c0, 2" : "=r"(v))
+#define SET_TP(v) __asm__ volatile("mcr p15, 0, %0, c13, c0, 2" : : "r"(v))
+#endif
+
 static void ctx_save(void* uc, u64 slot) {
   struct ctx* c = &ctxs[slot];
   u32 size;
@@ -812,6 +822,8 @@ static void ctx_save(void* uc, u64 slot) {
   c->fpsize = size;
 #if defined(__x86_64__)
   sc(NR_arch_prctl, 0x1004, (long)&c->gsbase, 0, 0, 0, 0); /* ARCH_GET_GS */
+#elif defined(GET_TP)
+  GET_TP(c->tp);
 #endif
   if (fp)
     copy(c->fp, fp, size);
@@ -827,6 +839,8 @@ static void ctx_restore(void* uc, u64 slot) {
     copy(fp, c->fp, size);
 #if defined(__x86_64__)
   sc(NR_arch_prctl, 0x1001, (long)c->gsbase, 0, 0, 0, 0); /* ARCH_SET_GS */
+#elif defined(SET_TP)
+  SET_TP(c->tp);
 #endif
 }
 
@@ -842,6 +856,8 @@ static void ctx_start(void* uc) {
       c->r[i] = 0;
 #if defined(__x86_64__)
   c->gsbase = 0;
+#elif defined(SET_TP)
+  c->tp = 0;
 #endif
 }
 

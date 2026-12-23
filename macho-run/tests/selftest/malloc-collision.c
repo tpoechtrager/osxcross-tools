@@ -1,6 +1,6 @@
-// Threads that use the same cache of malloc at the same time: two whose numbers are equal modulo 64, and threads whose
-// stack is not their own (sigaltstack, makecontext), which the C library takes for the main thread. No block may have
-// two owners. ROUNDS is the number of blocks that each of them allocates.
+// Threads that use the same cache of malloc at the same time: their numbers are equal modulo 64. Two of them run on
+// stacks that are not their own (sigaltstack, makecontext). No block may have two owners. ROUNDS is the number of blocks
+// that each of them allocates.
 #define _XOPEN_SOURCE 600
 #define _DARWIN_C_SOURCE
 #include <signal.h>
@@ -15,8 +15,8 @@ void make_context(ucontext_t*, void (*)(void), int, ...) __asm__("_makecontext")
 int swap_context(ucontext_t*, const ucontext_t*) __asm__("_swapcontext") __attribute__((returns_twice));
 
 #define LIVE 100
-#define USERS 4 /* the main thread, the thread with its cache, and the two on other stacks */
-#define PARKED 70
+#define USERS 4 /* the main thread (1) and the threads 65, 129 and 193 */
+#define PARKED 192
 
 static long rounds;
 static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
@@ -57,16 +57,6 @@ static void wait_for_start(void) {
     sched_yield();
 }
 
-static void* same_cache(void* arg) {
-  pthread_mutex_lock(&gate); /* parked until all numbers are given out */
-  pthread_mutex_unlock(&gate);
-  if (thread_number() == 65) {
-    wait_for_start();
-    use_heap(1);
-  }
-  return arg;
-}
-
 static void on_signal(int s) {
   char here;
 
@@ -76,7 +66,7 @@ static void on_signal(int s) {
   use_heap(2);
 }
 
-static void* signal_stack(void* arg) {
+static void signal_stack(void) {
   stack_t st;
 
   memset(&st, 0, sizeof st);
@@ -84,7 +74,6 @@ static void* signal_stack(void* arg) {
   st.ss_size = sizeof stacks[0];
   CHECK(alt_stack(&st, NULL) == 0);
   CHECK(pthread_kill(pthread_self(), SIGUSR1) == 0);
-  return arg;
 }
 
 static void on_context(void) {
@@ -95,7 +84,7 @@ static void on_context(void) {
   use_heap(3);
 }
 
-static void* context_stack(void* arg) {
+static void context_stack(void) {
   static ucontext_t mine, other;
 
   CHECK(get_context(&other) == 0);
@@ -104,6 +93,25 @@ static void* context_stack(void* arg) {
   other.uc_link = &mine;
   make_context(&other, on_context, 0);
   CHECK(swap_context(&mine, &other) == 0);
+}
+
+static void* same_cache(void* arg) {
+  pthread_mutex_lock(&gate); /* parked until all numbers are given out */
+  pthread_mutex_unlock(&gate);
+
+  switch (thread_number()) {
+    case 65:
+      wait_for_start();
+      use_heap(1);
+      break;
+    case 129:
+      signal_stack();
+      break;
+    case 193:
+      context_stack();
+      break;
+  }
+
   return arg;
 }
 
@@ -115,7 +123,7 @@ static int by_address(const void* a, const void* b) {
 
 int main(void) {
   static uintptr_t all[USERS * LIVE][2];
-  pthread_t parked[PARKED], other[2];
+  pthread_t parked[PARKED];
   struct sigaction sa;
   size_t n = 0;
 
@@ -128,8 +136,6 @@ int main(void) {
   pthread_mutex_lock(&gate);
   for (int i = 0; i < PARKED; i++)
     CHECK(pthread_create(&parked[i], NULL, same_cache, NULL) == 0);
-  CHECK(pthread_create(&other[0], NULL, signal_stack, NULL) == 0);
-  CHECK(pthread_create(&other[1], NULL, context_stack, NULL) == 0);
   pthread_mutex_unlock(&gate);
   while (GET(ready) < USERS - 1)
     sched_yield();
@@ -137,8 +143,6 @@ int main(void) {
   use_heap(0);
   for (int i = 0; i < PARKED; i++)
     pthread_join(parked[i], NULL);
-  pthread_join(other[0], NULL);
-  pthread_join(other[1], NULL);
 
   for (unsigned u = 0; u < USERS; u++)
     for (int k = 0; k < LIVE; k++)

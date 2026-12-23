@@ -1,21 +1,14 @@
 // The caches of malloc when a thread stops while it holds one, and when no memory can be mapped. Built with the
 // HEAP_CHECK objects of the runtime (heapcheck/), which have the hooks below; malloc_zone_statistics checks all lists
 // there and aborts when a block is neither free nor in use.
-#define _XOPEN_SOURCE 600
-#define _DARWIN_C_SOURCE
 #include <errno.h>
 #include <mach/mach.h>
 #include <sys/wait.h>
-#include <ucontext.h>
 #include <unistd.h>
 #include "malloc-test.h"
 #include "watchos-processes.h"
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 // The headers of watchOS mark these as unavailable, but the C library has them.
-int get_context(ucontext_t*) __asm__("_getcontext") __attribute__((returns_twice));
-void make_context(ucontext_t*, void (*)(void), int, ...) __asm__("_makecontext");
-int swap_context(ucontext_t*, const ucontext_t*) __asm__("_swapcontext") __attribute__((returns_twice));
 kern_return_t suspend_thread(thread_act_t) __asm__("_thread_suspend");
 kern_return_t resume_thread(thread_act_t) __asm__("_thread_resume");
 
@@ -51,7 +44,7 @@ static void hold(void) {
     sched_yield();
 }
 
-static void on_context(void) {
+static void* hold_a_cache(void* arg) {
   void* p[20];
 
   for (int k = 0; k < 20; k++)
@@ -63,20 +56,28 @@ static void on_context(void) {
   void* q = alloc(100);
   SET(heap_test_held, NULL);
   release(q);
+  return arg;
 }
 
-/* On a stack that the C library does not know, so that the thread uses the cache of the main thread. */
-static void* hold_a_cache(void* arg) {
-  static char stack[128 * 1024] __attribute__((aligned(16)));
-  static ucontext_t mine, other;
-
-  CHECK(get_context(&other) == 0);
-  other.uc_stack.ss_sp = stack;
-  other.uc_stack.ss_size = sizeof stack;
-  other.uc_link = &mine;
-  make_context(&other, on_context, 0);
-  CHECK(swap_context(&mine, &other) == 0);
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+static void* parked(void* arg) {
+  pthread_mutex_lock(&gate);
+  pthread_mutex_unlock(&gate);
   return arg;
+}
+
+/* Starts F in thread 65, which has the cache of the main thread (its number modulo 64). */
+static pthread_t start_with_same_cache(void* (*f)(void*)) {
+  pthread_t t[63], r;
+
+  pthread_mutex_lock(&gate);
+  for (int i = 0; i < 63; i++)
+    CHECK(pthread_create(&t[i], NULL, parked, NULL) == 0);
+  CHECK(pthread_create(&r, NULL, f, NULL) == 0 && pthread_mach_thread_np(r) == 65);
+  pthread_mutex_unlock(&gate);
+  for (int i = 0; i < 63; i++)
+    CHECK(pthread_join(t[i], NULL) == 0);
+  return r;
 }
 
 /* Allocates and frees; every block is intact. */
@@ -163,7 +164,7 @@ static void held_cache(int suspend) {
 
   heap_statistics();
   held = go_on = 0;
-  CHECK(pthread_create(&t, NULL, hold_a_cache, NULL) == 0);
+  t = start_with_same_cache(hold_a_cache);
   while (!GET(held))
     sched_yield();
   if (suspend)

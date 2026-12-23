@@ -22,11 +22,10 @@
    caches move free blocks (BLK_FREE set, the plain capacity in size, next links
    the list), and blk_use makes one a block in use, which is counted once.  */
 
-/* Locks the cache for this thread; NULL if it is locked already.  emu_tself is only a hint: it names the main thread on
-   a stack that is not the one of the thread (sigaltstack, makecontext), and two threads can have the same cache.  So
-   each cache has a lock.  Nobody waits for it: the caller uses the heap instead.  A thread that is suspended while it
-   holds a cache therefore blocks neither the others nor fork.  The holder does not wait either: no heap_lock, no call
-   of the loader and no callback until cache_release.  */
+/* Locks the cache for this thread; NULL if it is locked already.  Two threads can have the same cache, so each cache has
+   a lock.  Nobody waits for it: the caller uses the heap instead.  A thread that is suspended while it holds a cache
+   therefore blocks neither the others nor fork.  The holder does not wait either: no heap_lock, no call of the loader
+   and no callback until cache_release.  */
 static struct heap_cache* cache_try(void) {
   struct heap_cache* h = &heap_caches[emu_tself() % HEAP_CACHES];
   int c = 0;

@@ -525,6 +525,9 @@ syslog syslog 0"
 # getcontext, makecontext and swapcontext (libc/thread/ucontext.c).
 TABLE="$TABLE
 ucontext ucontext 0"
+# Threads on stacks of the program: SA_ONSTACK and contexts (emu_tself in libc/thread/pthread-stubs.c).
+TABLE="$TABLE
+thr-foreign-stack thr-foreign-stack 0 -- --timeout 60"
 # IP_PKTINFO and IPV6_PKTINFO in sendmsg and recvmsg.
 TABLE="$TABLE
 udp-pktinfo udp-pktinfo 0"
@@ -647,7 +650,7 @@ if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
 fi
 # The threads of Unicorn take turns on one CPU: the open of a FIFO and F_SETLKW cannot wait for another of them.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
-  TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed -E 's/^(thr-end|thr-fds|pthread-shared|stdio-locks) .*/& --env TURNS=1/')
+  TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed -E 's/^(thr-end|thr-fds|thr-foreign-stack|pthread-shared|stdio-locks) .*/& --env TURNS=1/')
 fi
 # Real threads cannot detect a deadlock: the time limit ends the run (117).
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
