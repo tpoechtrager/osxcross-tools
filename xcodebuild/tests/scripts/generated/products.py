@@ -146,11 +146,11 @@ def make_batch(directory, cases, variant):
     write(directory + "/cases.json", json.dumps(cases))
 
 
-def normalize(tree):
-    """Leaves out what the SDK and the version of Xcode decide."""
+def normalize(text):
+    """The tree without what the SDK and the version of Xcode decide."""
     # The file system of a Mac can decompose the characters of names.
-    tree = {unicodedata.normalize("NFC", path): entry
-            for path, entry in tree.items()}
+    tree = json.loads(unicodedata.normalize(
+        "NFC", json.dumps(json.loads(text), ensure_ascii=False)))
     for entry in tree.values():
         if entry[0] == "plist" and isinstance(entry[3], dict):
             entry[3].pop("BuildMachineOSBuild", None)
@@ -192,10 +192,18 @@ def differences_of(apple, ours):
     return out
 
 
+# What only Apple's codesign rejects.
+STRICT = re.compile(
+    r"(?m)^CodeSign .*\(in target '([^']+)'.*\n(?:    .*\n|/.*replacing .*\n)*"
+    r"/.*: (?:unsealed contents present in the bundle root|"
+    r"code object is not signed at all)$")
+
+
 def compare_batch(options, directory):
     """[(name, case, lines)] of the cases that differ."""
-    apple = normalize(json.loads(read(directory + "/apple.tree")))
+    apple = normalize(read(directory + "/apple.tree"))
     failed = builds.failed_targets(read(directory + "/apple.err"))
+    strict = set(STRICT.findall(read(directory + "/apple.out")))
     new_directory(directory + "/build")
     args = [a for a in json.loads(read(directory + "/args.json"))
             if a != "-alltargets" and not a.startswith("-IDE")]
@@ -217,14 +225,15 @@ def compare_batch(options, directory):
                           stdout=subprocess.PIPE, check=True).stdout.decode()
     write(directory + "/ours.tree", tree)
     shutil.rmtree(directory + "/build")
-    ours = normalize(json.loads(tree))
+    ours = normalize(tree)
     out = []
     for name, case in cases:
         lines = []
         # How far a build gets that fails on both sides is not compared.
         broken = [name + target["name"] for target in case["targets"]
                   if name + target["name"] in failed and
-                  codes[name + target["name"]]]
+                  (codes[name + target["name"]] or
+                   name + target["name"] in strict)]
         broken += [name + target["name"] for target in case["targets"]
                    if any(name + other in broken
                           for other in target.get("dependencies", []))]
@@ -235,7 +244,7 @@ def compare_batch(options, directory):
                 lines.append("%s fails only for %s" % (
                     target, "apple" if target in failed else "ours"))
         mine = re.compile(r"(^|/|lib)%s[A-Z]" % name)
-        skip = re.compile("(%s)[./]" % "|".join(broken) if broken else "$^")
+        skip = re.compile("(%s)([./ ]|$)" % "|".join(broken) if broken else "$^")
         lines += differences_of(
             *({path: e for path, e in tree.items()
                if mine.search(path) and not skip.search(path)}

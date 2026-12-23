@@ -136,7 +136,7 @@ def random_target(r, files, kind, name):
     for _ in range(r.choice([0, 0, 1, 2])):
         phase = {"spec": r.choice(FOLDERS[kind]),
                  "path": r.choice(["", "", "sub", "a/b", "x y",
-                                   "$(TARGET_NAME)", "Sub/"]),
+                                   "$(TARGET_NAME)", "Up/"]),
                  "files": [add_resource(r, files, name)
                            for _ in range(r.randrange(1, 4))]}
         if r.random() < .3:
