@@ -1629,8 +1629,9 @@ kern_t mach_port_insert_right(name_t task, name_t name, name_t poly, unsigned po
 
   ipc_lock();
   if (check_copyin(poly, poly_type, 1)) {
+    r = lookup(poly) ? KERN_INVALID_RIGHT : KERN_INVALID_NAME;
     ipc_unlock();
-    return lookup(poly) ? KERN_INVALID_RIGHT : KERN_INVALID_NAME;
+    return r;
   }
 
   p = lookup(poly)->port;
@@ -2314,13 +2315,17 @@ static void sock_path(struct sockaddr_un* a, int pid) {
 
 struct reg;
 static void reg_cleanup(void);
+static void ipc_lock(void);
+static void ipc_unlock(void);
 
 static void net_exit(void) {
   struct sockaddr_un a;
 
   if (net_fd < 0)
     return;
+  ipc_lock(); /* other threads may register names meanwhile */
   reg_cleanup();
+  ipc_unlock();
   sock_path(&a, getpid());
   unlink(a.sun_path);
 }
