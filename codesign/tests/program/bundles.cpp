@@ -1056,3 +1056,17 @@ TEST("a file name that is not UTF-8 is not sealed") {
                              "not UTF-8");
   CHECK(!ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
 }
+
+TEST("a link whose target is not UTF-8 is not sealed") {
+  const std::string app = harness::makeMacApp();
+
+  if (!ut::makeSymlink("a\xff.txt", app + "/Contents/Resources/bad"))
+    SKIP("the filesystem takes only UTF-8 names");
+
+  const ut::RunResult result =
+      harness::runCodesign({"-s", "-", "--deep", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "/Contents/Resources/bad: the target of the "
+                             "link is not UTF-8");
+  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
+}
