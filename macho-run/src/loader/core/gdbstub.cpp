@@ -1,4 +1,5 @@
 #include "support/fds.h"
+#include "support/color.h"
 #include "core/gdbstub.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -500,7 +501,7 @@ void GdbStub::waitForDebugger() {
   socklen_t len = sizeof sa;
   getsockname(listenFd, (sockaddr*)&sa, &len);
   port = ntohs(sa.sin_port);
-  fprintf(stderr, "macho-run: waiting for a debugger on 127.0.0.1:%d\n", port);
+  fprintf(stderr, "%s waiting for a debugger on 127.0.0.1:%d\n", color::Style().note("macho-run:").c_str(), port);
   fflush(stderr);
 
   do {

@@ -4,6 +4,7 @@
      spawn PATH ARGS    posix_spawn PATH and wait for it; spawn-env: with only SPAWNED=1 as the environment
      fork PATH ARGS     fork, execv and wait
      exec PATH ARGS     execv in this process
+     wait               reads from standard input
      sigill HOW         an illegal instruction: plain, handler (exits with 7), ignore or block
    The instruction is undefined on every CPU. Its encoding is that of an RDM (arm64) or a VEX (x86) instruction. */
 #include <signal.h>
@@ -68,6 +69,10 @@ int main(int argc, char **argv)
     for (char **e = environ; *e; e++)
       emu += !strncmp(*e, "EMU_", 4);
     printf("emu=%d\n", emu);
+  } else if (!strcmp(what, "wait")) {
+    char c;
+
+    return read(0, &c, 1) != 1;
   } else if (!strcmp(what, "sigill")) {
     const char *how = argc > 2 ? argv[2] : "plain";
 

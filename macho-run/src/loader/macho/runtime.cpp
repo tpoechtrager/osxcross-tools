@@ -1,4 +1,5 @@
 #include "support/path.h"
+#include "support/color.h"
 #include "macho/loader.h"
 #include <climits>
 #include <cstdlib>
@@ -177,10 +178,10 @@ void DynLoader::publish(const Bytes& ldImage, const SymMap& ldSyms) {
   tlsNext = t + 1;
   if (table_full) {
     fprintf(stderr,
-            "macho-run: warning: the C library tables of the emulator hold %zu images; the others "
+            "%s the C library tables of the emulator hold %zu images; the others "
             "are not "
             "listed for dyld_image_count, the unwinder, thread-local variables and initializers\n",
-            RT_TABLE_ENTRIES);
+            color::Style().warning("macho-run: warning:").c_str(), RT_TABLE_ENTRIES);
   }
 }
 
@@ -213,8 +214,8 @@ void DynLoader::writeTls(Image* img) {
   }
 
   if ((size_t)tlsNext >= RT_TABLE_ENTRIES) {
-    fprintf(stderr, "macho-run: warning: no entry for the thread-local variables of %s\n",
-            img->path.c_str());
+    fprintf(stderr, "%s no entry for the thread-local variables of %s\n",
+            color::Style().warning("macho-run: warning:").c_str(), img->path.c_str());
     return;
   }
 

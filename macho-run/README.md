@@ -115,6 +115,8 @@ macho-run: arm64 program on an x86_64 host: running in Unicorn (much slower).
 `MACHO_RUN_QUIET=1` in the environment turns off this line and the CPU warning below. Errors are  
 still reported.
 
+The messages of the loader have colors only when stderr is a terminal. `NO_COLOR=1` turns them off.
+
 A universal x86_64 and arm64 binary runs its x86_64 slice natively on an x86_64 host. Its arm64 slice  
 needs `--arch arm64` and runs under Unicorn.
 

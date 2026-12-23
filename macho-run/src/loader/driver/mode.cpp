@@ -2,6 +2,7 @@
 #include "core/arch.h"
 #include "core/cpu-features.h"
 #include "cpu/cpu.h"
+#include "support/color.h"
 #include "macho/macho.h"
 #include <cstring>
 #include <sys/utsname.h>
@@ -126,7 +127,9 @@ void selectMode(Options& o, const char* option) {
   }
 
   if (!reason.empty() && !o.unicornNoted) {
-    fprintf(stderr, "macho-run: %s: running in Unicorn (much slower).%s\n", reason.c_str(), hint.c_str());
+    const color::Style style;
+    fprintf(stderr, "%s %s: running in Unicorn (much slower).%s\n", style.note("macho-run:").c_str(),
+            style.strong(reason).c_str(), style.markup(hint).c_str());
   }
 
   // Children of a program that runs under Unicorn do not repeat the message.

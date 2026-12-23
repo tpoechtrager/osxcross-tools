@@ -1,4 +1,5 @@
 #include "syscalls/host-terminal.h"
+#include "support/color.h"
 #include "support/fds.h"
 #include "core/machine.h"
 #include "core/cpu-features.h"
@@ -143,11 +144,13 @@ void Machine::checkHostCpu(const Bytes& image) {
     v84 = v84 || (m != "FP16" && m != "FHM" && m != "SHA3");
   }
 
+  const color::Style style;
   // The empty line separates the warning from the output of the program.
   fprintf(stderr,
-          "macho-run: Your CPU lacks %s. macho-run emulates these instructions (slower).\n"
-          "%sUse --unicorn to emulate a compatible CPU (much slower).\n\n",
-          listFeatures(missing).c_str(), v84 ? "An ARMv8.4+ host CPU is recommended. " : "");
+          "%s Your CPU lacks %s. macho-run emulates these instructions (slower).\n"
+          "%sUse %s to emulate a compatible CPU (much slower).\n\n",
+          style.warning("macho-run:").c_str(), style.strong(listFeatures(missing)).c_str(),
+          v84 ? "An ARMv8.4+ host CPU is recommended. " : "", style.option("--unicorn").c_str());
   args.cpuWarned = true;
 }
 
@@ -235,12 +238,20 @@ void Machine::exitWith(const std::function<int()>& program) {
   try {
     code = program();
   } catch (Fail& e) {
-    fprintf(stderr, "macho-run: %s\n", e.what());
+    const color::Style style;
+    std::string prefix = "macho-run:", text = e.what();
+
+    if (text.compare(0, 16, "internal error: ") == 0) {
+      prefix += " internal error:";
+      text.erase(0, 16);
+    }
+
+    fprintf(stderr, "%s %s\n", style.error(prefix).c_str(), style.markup(text).c_str());
     code = e.code;
     faultSig = e.sig ? e.sig : darwinSignalOf(e.code);
     shutdown(); // the helper must not outlive the loader
   } catch (std::exception& e) { // loader bug: never mistake it for a program result
-    fprintf(stderr, "macho-run: internal error: %s\n", e.what());
+    fprintf(stderr, "%s %s\n", color::Style().error("macho-run: internal error:").c_str(), e.what());
     code = EXIT_INTERNAL;
     shutdown();
   }

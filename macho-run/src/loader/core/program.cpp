@@ -1,4 +1,5 @@
 #include "core/machine.h"
+#include "support/color.h"
 #include "syscalls/system-version.h"
 #include "../../macho-runtime/include/emu-sysinfo.h"
 #include <climits>
@@ -68,8 +69,9 @@ static void mapCommPage(Memory& m) {
 // The arm64e program runs without pointer authentication: say so once, not again for the programs that it starts.
 void Machine::notePtrauth(const std::string& reason) {
   if (!args.ptrauthNoted) {
-    fprintf(stderr, "macho-run: pointer authentication is not performed for this arm64e program (%s)\n",
-            reason.c_str());
+    const color::Style style;
+    fprintf(stderr, "%s pointer authentication is not performed for this arm64e program (%s)\n",
+            style.warning("macho-run:").c_str(), style.markup(reason).c_str());
     args.ptrauthNoted = true;
   }
 }

@@ -1,4 +1,5 @@
 #include "support/fds.h"
+#include "support/color.h"
 #include "cpu/native/affinity.h"
 #include "core/machine.h"
 #include "host.h"
@@ -539,8 +540,8 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     }
 
     if (machine.cpu().realThreads()) {
-      fprintf(stderr, "macho-run: execve %s failed after the helper ended: %s\n", path.c_str(),
-              strerror(e));
+      fprintf(stderr, "%s execve %s failed after the helper ended: %s\n",
+              color::Style().error("macho-run:").c_str(), path.c_str(), strerror(e));
       _exit(EXIT_INTERNAL);
     }
 

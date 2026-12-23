@@ -35,6 +35,8 @@ if [ "${MODE_PREBUILT:-0}" != 1 ]; then
   done
   "$LIPO" -create "$OUT/fat-x86_64" "$OUT/fat-arm64" -output "$OUT/fat64" &&
     "$LIPO" -create "$OUT/fat-armv7" "$OUT/fat-arm64" -output "$OUT/fat-arm" || exit 1
+  # For the warning about pointer authentication (tests/color.py), if its runtime is built.
+  [ ! -d "$B/build/macho-runtime/arm64e-macos" ] || build arm64e arm64e macos "$S/mode.c"
   # x86_64h is x86_64 with another CPU subtype (at offset 8 of the header).
   cp "$OUT/x86_64" "$OUT/x86_64h" && printf '\010' | dd of="$OUT/x86_64h" bs=1 seek=8 conv=notrunc 2> /dev/null
   "$LIPO" -create "$OUT/x86_64" "$OUT/x86_64h" -output "$OUT/fat-h" || exit 1
@@ -216,6 +218,13 @@ done
 t "environment that the parent gives" 0 "FOO unset
 SPAWNED=1
 emu=0" "" env FOO=host "$R" "$P" spawn-env "$P" env FOO SPAWNED
+
+# The colors of the messages on a terminal.
+MACOS= ARM64E=
+[ $HOST != aarch64 ] || MACOS=$OUT/arm64-macos
+[ ! -x "$OUT/arm64e" ] || ARM64E=$OUT/arm64e
+n=$((n+1))
+python3 "$B/tests/color.py" "$R" "$P" "$FOREIGN" "$MACOS" "$ARM64E" || fail=$((fail+1))
 
 echo "mode: $n checks, $fail failed"
 [ $fail = 0 ]

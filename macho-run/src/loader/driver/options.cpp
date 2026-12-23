@@ -1,4 +1,5 @@
 #include "support/fds.h"
+#include "support/color.h"
 #include "options.h"
 #include "driver/mode.h"
 #include "macho/macho.h"
@@ -25,7 +26,8 @@ static const char* USAGE =
 
 [[noreturn]] static void usageError(const std::string& msg) {
   fputs(USAGE, stderr);
-  fprintf(stderr, "macho-run: error: %s\n", msg.c_str());
+  const color::Style style;
+  fprintf(stderr, "%s %s\n", style.error("macho-run: error:").c_str(), style.markup(msg).c_str());
   exit(2);
 }
 

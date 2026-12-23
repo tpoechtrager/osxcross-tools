@@ -1,4 +1,5 @@
 #include "core/machine.h"
+#include "support/color.h"
 #include "syscalls/host-terminal.h"
 #include <chrono>
 #include <csignal>
@@ -10,13 +11,18 @@ static double nowS() {
   return duration<double>(system_clock::now().time_since_epoch()).count();
 }
 
+static const char TimeLimit[] = " time limit reached while the loader waited in a host call\n";
+static const std::string PlainTimeLimit = std::string("macho-run:") + TimeLimit;
+// Built here: the signal handler may not allocate.
+static const std::string ColoredTimeLimit = color::Style(true).error("macho-run:") + TimeLimit;
+
 // --timeout is checked between the runs of the CPU and enforced inside a run by the CPU backend. Neither
 // helps while the loader itself waits in a host call (a read from a pipe or terminal, waitpid), so
 // a host timer ends the process a little later. It only runs the signal-safe part of the report.
 static void onWatchdog(int) {
-  static const char msg[] = "macho-run: time limit reached while the loader waited in a host call\n";
+  const std::string& msg = color::enabled() ? ColoredTimeLimit : PlainTimeLimit;
 
-  ssize_t n = write(2, msg, sizeof msg - 1);
+  ssize_t n = write(2, msg.data(), msg.size());
 
   (void)n;
   hostTerminal::restore();
