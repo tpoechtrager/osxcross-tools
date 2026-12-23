@@ -440,7 +440,7 @@ bool Signals::forkChild() {
   procPending = 0;
   hostPending = 0;
   stopped = false;
-  retry = false;
+  retry = waitsEnd = false;
   kickIds.clear();
   hostWaiters.clear();
   timerAt = timerInterval = 0;
@@ -568,8 +568,8 @@ void Signals::watch() {
       interruptHostCalls();
       again = 10;
       tcv.notify_all();
-    } else if (again > 0) {
-      again--;
+    } else if (waitsEnd || again > 0) {
+      again = std::max(again - 1, 0);
       interruptHostCalls();
     }
 
@@ -583,7 +583,7 @@ void Signals::watch() {
       wait = std::min(wait, 0.002);
     }
 
-    if (kick || again > 0) {
+    if (kick || waitsEnd || again > 0) {
       wait = std::min(wait, 0.001);
     }
 
@@ -1658,6 +1658,17 @@ void Signals::interruptHostCalls() {
   for (pthread_t th : hostWaiters) {
     pthread_kill(th, interruptSignal());
   }
+}
+
+void Signals::interruptWaits(bool on) {
+  std::lock_guard<std::mutex> l(tmu);
+
+  if (on) {
+    startWatcher();
+    wake();
+  }
+
+  waitsEnd = on;
 }
 
 // The first signal that thread T takes now and that interrupts a call: a handler, or a default action that ends

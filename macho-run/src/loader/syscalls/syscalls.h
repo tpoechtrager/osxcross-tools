@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <map>
 #include <set>
 #include <string>
@@ -72,6 +73,20 @@ private:
   std::set<int> files;        // host descriptors the program opened
   std::set<int> cloexec;      // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has it
   std::set<int> children;     // processes that the guest started and did not reap yet
+  int starting = 0;           // fork and posix_spawn calls that run now
+  std::set<int> earlyReaped;  // children that another thread reaped before the call that started them knew them
+  int childWaits = 0;         // threads that wait for any child in the host
+  std::atomic<bool> childless{false}; // no child is left for them
+
+  struct Starting { // around a call that starts a process
+    explicit Starting(Syscalls& c);
+    ~Starting();
+    Syscalls& c;
+  };
+
+  void childStarted(int pid);
+  void childReaped(int pid);
+  void waitsChanged();
   uint64_t childUserUs = 0, childSystemUs = 0; // of reaped children, in addition to what the kernel counts
   void prepareChildTimes();
   void takeChildTimes(int pid, uint64_t& user, uint64_t& system);

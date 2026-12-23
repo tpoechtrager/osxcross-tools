@@ -75,6 +75,8 @@ public:
   void hostCallBegin();
   void hostCallEnd();
   int64_t interruptCall(bool restartable);
+  // While ON, the timer thread interrupts the host calls every millisecond, without a signal of the guest.
+  void interruptWaits(bool on);
 
   // For the scheduler: whether thread ID has a signal that ends an interruptible wait (emu_fwait_sig). If so, the
   // signal is delivered before the wait returns.
@@ -175,6 +177,7 @@ private:
   int cpuPid = 0; // the helper of --native, whose user time ITIMER_VIRTUAL counts; 0: the loader
   bool retry = false; // a pending signal waits for the thread to leave the C library
   std::set<uint64_t> kickIds; // threads with a signal to take: interrupted until they take it (Cpu::kickThread)
+  bool waitsEnd = false;      // interruptWaits
   bool quit = false;
   std::thread watcher;
   int wakeFd[2] = {-1, -1};

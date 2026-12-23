@@ -326,6 +326,7 @@ thr-many thr-many 0 -- --timeout 60
 thr-deadlock thr-deadlock 122 -- --timeout 60
 thr-end thr-end 0 -- --timeout 60
 thr-signal-state thr-signal-state 0 -- --timeout 60
+thr-wait thr-wait 0 -- --timeout 60
 thr-sleep thr-sleep 0 -- --timeout 60
 thr-sync-api thr-sync-api 0 -- --timeout 60
 thr-thread-api thr-thread-api 0 -- --timeout 60

@@ -215,6 +215,8 @@ its channel), found from the stack pointer in the signal handler.
   its signals.
 - Order of the locks: the loader lock, `Signals::tmu` (what the timer thread uses), `Signals::wmu` (the threads in  
   host calls), `NativeCpu::tidMu`. The timer thread never takes the loader lock.
+- The helper is a child of the loader, so the host never answers ECHILD to a wait for any child. When the last child  
+  of the program has been reaped, the timer thread interrupts the other waits (`Syscalls::waitsChanged`).
 - No pinning to one CPU (`RunnerAffinity`) in this mode. The helper asks for `SIGKILL`  
   when the loader ends. `exec` ends the helper before it replaces the loader.
 - A deadlock cannot be detected: `--timeout` ends the run with 117.

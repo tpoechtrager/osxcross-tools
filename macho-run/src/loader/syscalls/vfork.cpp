@@ -22,6 +22,7 @@ void Syscalls::shareMemory(int more) {
 
 void Syscalls::sysFork(bool share) {
   prepareChildTimes();
+  Starting call(*this);
   auto hostFork = [&] { return machine.sigs.fork(); };
   pid_t pid;
 
@@ -44,6 +45,10 @@ void Syscalls::sysFork(bool share) {
     machine.sched.forkChild();
     machine.armWatchdog();
     children.clear();
+    earlyReaped.clear();
+    starting = 1; // this call
+    childWaits = 0;
+    childless = false;
     childUserUs = childSystemUs = 0;
     kqueues.forkChild();
 
@@ -51,7 +56,7 @@ void Syscalls::sysFork(bool share) {
       machine.gdb->forked();
     }
   } else if (pid > 0) {
-    children.insert(pid);
+    childStarted(pid);
   }
 
   machine.setRet(pid < 0 ? -processError(errno) : pid);

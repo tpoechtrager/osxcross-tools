@@ -802,6 +802,7 @@ void Syscalls::sysSpawn(uint64_t r0) {
     }
 
     std::string program = m.cstring(path);
+    Starting call(*this);
     const bool setExec = attr.flags & SpawnSetExec;
     int pid = -1;
 
@@ -872,7 +873,7 @@ void Syscalls::sysSpawn(uint64_t r0) {
       pid = start(program);
     }
 
-    children.insert(pid);
+    childStarted(pid);
 
     if (pidp) {
       int32_t p32 = pid;
@@ -906,8 +907,9 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
   } // ENOTSUP
 
   try {
+    Starting call(*this);
     int pid = startProcess(false, m.cstring(r1), pointerVector(argvp), processEnv(envp), nullptr);
-    children.insert(pid);
+    childStarted(pid);
 
     if (r0) {
       int32_t p32 = pid;
@@ -917,6 +919,45 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
     machine.setRet(0);
   } catch (std::system_error& e) {
     machine.setRet(processError(e.code().value()));
+  }
+}
+
+// The calls release the lock of the loader. The new process can end, and another thread can reap it, before they return.
+Syscalls::Starting::Starting(Syscalls& c) : c(c) {
+  c.starting++;
+}
+
+Syscalls::Starting::~Starting() {
+  if (!--c.starting) {
+    c.earlyReaped.clear();
+  }
+
+  c.waitsChanged();
+}
+
+void Syscalls::childStarted(int pid) {
+  if (!earlyReaped.erase(pid)) {
+    children.insert(pid);
+    waitsChanged();
+  }
+}
+
+void Syscalls::childReaped(int pid) {
+  if (!children.erase(pid) && starting) {
+    earlyReaped.insert(pid);
+  }
+
+  waitsChanged();
+}
+
+// The helper is a child of the loader too, so the host does not end a wait for any child with ECHILD after the last one
+// of the program: the timer thread interrupts it, and sysWait returns the error.
+void Syscalls::waitsChanged() {
+  const bool end = childWaits && children.empty() && !starting;
+
+  if (end != childless) {
+    childless = end;
+    machine.sigs.interruptWaits(end);
   }
 }
 
@@ -1052,10 +1093,15 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
 
   // With --native the helper is a child of the loader too, in its process group, and never ends before it: a
   // wait for any child must not block on it.
-  if (machine.options().native && (pid == -1 || pid == 0 || -pid == getpgrp()) && children.empty()) {
+  const bool any = machine.options().native && (pid == -1 || pid == 0 || -pid == getpgrp());
+
+  if (any && children.empty() && !starting) {
     machine.setRet(-ECHILD);
     return;
   }
+
+  // Green threads: the other threads run while no child has changed.
+  bool yield = cooperative() && !(options & WNOHANG);
 
   // SA_NOCLDWAIT with --native, where the host does not reap (see Signals::noChildWait): wait for the children
   // that are meant, reap them without a status, and fail with ECHILD as xnu does.
@@ -1073,18 +1119,30 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       int st;
       pid_t r;
 
-      {
-        Machine::HostWait unlocked(machine);
-        r = wait4(c, &st, options, nullptr);
+      auto wait = [&] { return wait4(c, &st, options | (yield ? WNOHANG : 0), nullptr); };
+
+      if (int64_t g = machine.blockingCall(true, r, wait)) {
+        machine.setRet(g);
+        return;
       }
 
       if (r == c) {
         uint64_t user = 0, system = 0; // nobody waits for this child: drop them
         takeChildTimes(c, user, system);
-        children.erase(c);
+        childReaped(c);
       } else if (r == 0) { // WNOHANG: still running
         running = true;
       }
+    }
+
+    if (yield && running) {
+      if (int64_t g = interruptedRetry(true)) {
+        machine.setRet(g);
+      } else {
+        yieldRetry();
+      }
+
+      return;
     }
 
     machine.setRet(running ? 0 : -ECHILD);
@@ -1095,14 +1153,29 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   struct rusage ru;
   pid_t got;
 
-  // Green threads: the other threads run while no child has changed.
-  bool yield = cooperative() && !(options & WNOHANG);
+  if (any) {
+    childWaits++;
+    waitsChanged();
+  }
 
-  if (int64_t g = machine.blockingCall(true, got, [&] {
-        const int o = options | (yield ? WNOHANG : 0);
-        return peek ? peekChild(pid, &status, o) : wait4(pid, &status, o, &ru);
-      })) {
-    machine.setRet(g);
+  const int64_t interrupted = machine.blockingCall(true, got, [&]() -> pid_t {
+    if (any && childless) {
+      errno = ECHILD;
+      return -1;
+    }
+
+    const int o = options | (yield ? WNOHANG : 0);
+    return peek ? peekChild(pid, &status, o) : wait4(pid, &status, o, &ru);
+  });
+  const int error = errno;
+
+  if (any) {
+    childWaits--;
+    waitsChanged();
+  }
+
+  if (interrupted) {
+    machine.setRet(interrupted);
     return;
   }
 
@@ -1117,12 +1190,12 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   }
 
   if (got < 0) {
-    machine.setRet(-processError(errno));
+    machine.setRet(-processError(error));
     return;
   }
 
   if (got && !peek && (WIFEXITED(status) || WIFSIGNALED(status))) {
-    children.erase(got);
+    childReaped(got);
 
     uint64_t user = 0, system = 0;
     takeChildTimes(got, user, system);
