@@ -1269,6 +1269,17 @@ def valid_cases():
         path += "/d"
         d.add(path, "dir")
     add("deep-250", Container([d]))
+
+    # macOS makes and lists directories as deep as a path of 1024 bytes
+    # allows.
+    d = Volume("Deeper")
+    path = "d"
+    d.add(path, "dir")
+    for i in range(1, 500):
+        path += "/d"
+        d.add(path, "dir")
+    d.add(path + "/f", content=b"deep")
+    add("deep-500", Container([d]))
     return cases
 
 

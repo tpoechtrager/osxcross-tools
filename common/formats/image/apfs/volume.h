@@ -50,9 +50,11 @@ class ApfsVolume : public Volume {
 public:
   struct Limits {
     Limits()
-        : depth(256), directoryBytes(256u << 20), records(1ull << 30) {}
+        : depth(512), directoryBytes(256u << 20), records(1ull << 30) {}
 
-    size_t depth; // of directories, the root has 0
+    // Of directories, the root has 0. A path of PATH_MAX (1024) bytes, the
+    // longest that macOS takes, has at most 512 components.
+    size_t depth;
     // For the entries of all directories that are open at the same time: that
     // which is listed and those above it.
     size_t directoryBytes;
