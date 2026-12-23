@@ -31,6 +31,7 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -99,7 +100,8 @@ public:
   uint64_t size() const override { return diskSize; }
 
   // Reads bytes of the disk. Sectors that no block covers read as zeros. May
-  // be called by several threads at once.
+  // be called by several threads at once; a block that one of them decodes is
+  // not decoded by the others, which wait for it.
   bool read(uint64_t offset, uint8_t *buffer, size_t size,
             std::string &error) const override;
 
@@ -125,6 +127,9 @@ private:
   };
   mutable std::map<size_t, Entry> cache;
   mutable uint64_t cached;
+  // The blocks that a thread decodes now; 'decoded' is signaled for each.
+  mutable std::set<size_t> decoding;
+  mutable platform::Condition decoded;
 };
 
 } // namespace image

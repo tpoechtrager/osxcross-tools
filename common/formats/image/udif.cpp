@@ -310,35 +310,46 @@ bool UdifImage::readBlock(size_t index, uint64_t offsetInBlock,
   Decoded data;
   {
     platform::MutexLock lock(mutex);
-    std::map<size_t, Entry>::iterator it = cache.find(index);
 
-    if (it != cache.end()) {
-      order.splice(order.begin(), order, it->second.position);
-      data = it->second.data;
+    for (;;) {
+      std::map<size_t, Entry>::iterator it = cache.find(index);
+
+      if (it != cache.end()) {
+        order.splice(order.begin(), order, it->second.position);
+        data = it->second.data;
+        break;
+      }
+
+      if (decoding.insert(index).second)
+        break; // this thread decodes it
+
+      decoded.wait(mutex);
     }
   }
 
   if (!data) {
-    if (!decode(index, data, error))
+    const bool ok = decode(index, data, error);
+    platform::MutexLock lock(mutex);
+    decoding.erase(index);
+    decoded.notifyAll();
+
+    // A thread that waited decodes it again and gets the error itself.
+    if (!ok)
       return false;
 
-    platform::MutexLock lock(mutex);
+    order.push_front(index);
+    Entry entry;
+    entry.data = data;
+    entry.position = order.begin();
+    cache[index] = entry;
+    cached += data->size();
 
-    if (!cache.count(index)) {
-      order.push_front(index);
-      Entry entry;
-      entry.data = data;
-      entry.position = order.begin();
-      cache[index] = entry;
-      cached += data->size();
-
-      // Drop the oldest blocks, but keep the one that was just added.
-      while (cached > cacheLimit && order.size() > 1) {
-        const size_t oldest = order.back();
-        order.pop_back();
-        cached -= cache[oldest].data->size();
-        cache.erase(oldest);
-      }
+    // Drop the oldest blocks, but keep the one that was just added.
+    while (cached > cacheLimit && order.size() > 1) {
+      const size_t oldest = order.back();
+      order.pop_back();
+      cached -= cache[oldest].data->size();
+      cache.erase(oldest);
     }
   }
 

@@ -15,9 +15,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <map>
+#include <thread>
 
+#include "common/base/platform/platform.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
@@ -39,7 +42,72 @@ bool readDisk(const Bytes &image, Bytes &disk, uint64_t cacheBytes,
   return udif.read(0, disk.data(), disk.size(), error);
 }
 
+// A source that counts the reads of each offset and takes its time, so that
+// two threads are in the same block at once.
+class CountingSource : public archive::Source {
+public:
+  explicit CountingSource(const Bytes &data) : data(data) {}
+
+  uint64_t size() const override { return data.size(); }
+
+  bool read(uint64_t offset, uint8_t *buffer, size_t count,
+            std::string &error) const override {
+    {
+      platform::MutexLock lock(mutex);
+      reads[offset]++;
+    }
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    return data.read(offset, buffer, count, error);
+  }
+
+  archive::MemorySource data;
+  mutable platform::Mutex mutex;
+  mutable std::map<uint64_t, int> reads;
+};
+
 } // unnamed namespace
+
+TEST("udif decodes a block once when several threads want it") {
+  const std::vector<harness::Case> cases = harness::loadCases("udif");
+
+  for (const harness::Case &entry : cases) {
+    if (!entry.ok || entry.name.compare(0, 5, "lzfse") == 0)
+      continue;
+
+    ut::Context context(entry.name);
+    CountingSource source(entry.input);
+    image::UdifImage udif(1u << 30);
+    std::string error;
+    REQUIRE(udif.open(source, error));
+    source.reads.clear();
+    std::atomic<int> wrong(0);
+    std::vector<platform::Thread> threads(6);
+
+    for (platform::Thread &thread : threads) {
+      REQUIRE(thread.start([&]() {
+        Bytes disk(static_cast<size_t>(udif.size()));
+        std::string reason;
+
+        if (!udif.read(0, disk.data(), disk.size(), reason) ||
+            disk != entry.expected)
+          wrong++;
+      }));
+    }
+
+    for (platform::Thread &thread : threads)
+      thread.join();
+
+    CHECK_EQ(wrong.load(), 0);
+    for (const image::UdifBlock &block : udif.blocks()) {
+      if (block.type == image::UDIF_ZERO || block.type == image::UDIF_RAW ||
+          block.type == image::UDIF_IGNORE)
+        continue;
+
+      CHECK_EQ(source.reads[block.offset], 1);
+    }
+  }
+}
 
 // The images are written by scripts/fixtures/udif.py with Python's zlib and
 // bz2 and a small ADC encoder; the expected disk is what the writer was given.
