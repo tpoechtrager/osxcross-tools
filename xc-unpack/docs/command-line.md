@@ -23,7 +23,7 @@ xc-unpack [options] <command> <file> [arguments]
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
 | `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
-| `--max-size <bytes>` | `x`: stop when more than that many bytes of file data would be written (default 68719476736, 64 GiB). Disk image hard links count once, plus any fallback copies. |
+| `--max-size <bytes>` | `x`: stop when more than that many bytes of file data would be written (default 68719476736, 64 GiB). The data of hard links counts once, plus any fallback copies. |
 | `-j <n>`, `--jobs <n>` | `x`, `ls`, `cat`: the threads that decode AEA segments and pbzx chunks (default: the processors, at most 8). For disk image extraction, workers also create and write files. `-j 1` starts no workers. Other formats write on one thread. Successful output is independent of the worker count. |
 | `-v`, `--verbose` | After `ls` and `cat`, print what was checked and what was not to the standard error. `x`: one line for each entry when it is complete (see [`x`](formats.md#x)). |
 

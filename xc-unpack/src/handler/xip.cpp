@@ -84,9 +84,10 @@ std::string lower(std::string text) {
 }
 
 // "x": writes the entries as they come. The first link of a file has the
-// data. A later link whose data is the placeholder is copied from the file
-// that was written for the first one. If that was not selected, the link is
-// left for writePending().
+// data. A later link whose data is the placeholder becomes a hard link to the
+// file that was written for the first one. If that was not selected, the link
+// is left for writePending(). A later link with data of its own is compared
+// with the first file written for the group (beginSameFile()).
 class XipWriter : public archive::CpioHandler {
 public:
   explicit XipWriter(unpack::Extractor &extractor)
@@ -125,6 +126,10 @@ public:
         LinkGroup group;
         group.path = current.path;
         group.written = selected;
+
+        if (selected)
+          group.file = current;
+
         group.dataOffset = e.dataOffset;
         group.size = e.size;
         groups[key] = group;
@@ -140,8 +145,7 @@ public:
         return READ_DATA;
       }
 
-      if (!extractor.beginFile(current, true, std::vector<unpack::Entry>(),
-                               error))
+      if (!beginFile())
         return stop();
 
       mode = FILE;
@@ -196,15 +200,17 @@ public:
         return (failed = true, false);
       }
 
-      if (carrier->written)
-        return extractor.copyFile(carrier->path, current, error) ||
-               (failed = true, false);
-
       if (current.size != carrier->size) {
         error = quote(current.path) + " is a hard link to " +
                 quote(carrier->path) + ", which has another size";
         return (failed = true, false);
       }
+
+      // A file that its owner may not read is written at each path, from the
+      // data that writePending() reads again.
+      if (carrier->written && unpack::Extractor::canLink(carrier->file))
+        return extractor.makeHardLink(carrier->path, current, error) ||
+               (failed = true, false);
 
       if (!extractor.planLink(current.path, error))
         return (failed = true, false);
@@ -245,6 +251,18 @@ private:
     return STOP;
   }
 
+  // Starts the file of the current entry, which has data of its own.
+  bool beginFile() {
+    if (carrier != nullptr && !carrier->file.path.empty())
+      return extractor.beginSameFile(carrier->file, current, error);
+
+    if (carrier != nullptr)
+      carrier->file = current;
+
+    return extractor.beginFile(current, true, std::vector<unpack::Entry>(),
+                               error);
+  }
+
   // A link that may be the placeholder: nothing is written until it is
   // clear that it is not. 'head' is the start of the placeholder text that
   // was seen and 'zeros' the zeros after it.
@@ -272,8 +290,7 @@ private:
   bool startFile(const uint8_t *rest, size_t size) {
     mode = FILE;
 
-    if (!extractor.beginFile(current, true, std::vector<unpack::Entry>(),
-                             error))
+    if (!beginFile())
       return (failed = true, false);
 
     if (!head.empty() &&

@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <memory>
 
 #include "common/base/util/bytes.h"
@@ -555,6 +556,13 @@ Status XarHandler::extract(Context &context) {
   std::vector<const archive::XarFile *> data(files.size(), nullptr);
   PackageParts parts;
   std::vector<size_t> partOf(files.size(), SIZE_MAX);
+  // The entries whose data a selected hard link has, and the first file that
+  // was written for each.
+  std::set<const archive::XarFile *> referenced;
+  std::map<const archive::XarFile *, unpack::Entry> written;
+  // Package preflight: the data that was counted, and whether later paths can
+  // be hard links to the first file of it.
+  std::map<const archive::XarFile *, bool> counted;
 
   if (!openParts(context, reader, parts) || !session.openExisting())
     return FAILED;
@@ -636,10 +644,20 @@ Status XarHandler::extract(Context &context) {
     if (unknownEncoding(context, *holder))
       return UNSUPPORTED;
 
-    if (package && (!extractor.planBytes(x, 1, context.error) ||
-                    (holder->hasData &&
-                     !checkMember(context, reader, *holder))))
-      return FAILED;
+    if (holder != &file)
+      referenced.insert(holder);
+
+    if (package) {
+      const bool linked = counted.count(holder) != 0 && counted[holder];
+
+      if (!linked && !extractor.planBytes(x, 1, context.error))
+        return FAILED;
+
+      counted.insert(std::make_pair(holder, unpack::Extractor::canLink(x)));
+
+      if (holder->hasData && !checkMember(context, reader, *holder))
+        return FAILED;
+    }
 
     if (holder->hasData && holder->encoding == archive::XarFile::STORED &&
         holder->length != holder->size) {
@@ -678,6 +696,21 @@ Status XarHandler::extract(Context &context) {
         return FAILED;
     } else {
       uint64_t offset = 0, length = 0;
+      const bool shared = referenced.count(data[i]) != 0;
+
+      if (shared) {
+        const auto first = written.find(data[i]);
+
+        if (first != written.end() &&
+            unpack::Extractor::canLink(first->second)) {
+          if (!extractor.makeHardLink(first->second.path, x, context.error))
+            return FAILED;
+
+          continue;
+        }
+
+        written.insert(std::make_pair(data[i], x));
+      }
 
       if (data[i]->hasData &&
           (!reader.dataRange(*data[i], offset, length, context.error) ||

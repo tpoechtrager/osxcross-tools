@@ -16,6 +16,10 @@
 # known (a directory that was made for what is in it), or "-" if the archive
 # has none and the time must be that of the extraction.
 #
+#   H TAB path TAB path...    paths that must be one file (hard links); all
+#                             other files must be separate ones
+#   anylinks                  the links are not checked (disk images)
+#
 # x-cases.list names the cases. The test makes the layout
 #
 #   work/target      the directory that is extracted into
@@ -55,6 +59,27 @@ def t_line(e, mtime="same", perm=None):
     p = e.perm if perm is None else perm
     return ["T", path, "file", "%o" % (p & 0o777), str(len(e.data)),
             sha256(e.data), str(when)]
+
+
+def hard(*paths):
+    """The line that says that the paths are one file."""
+    return ["H"] + [unpack.escape(p) for p in paths]
+
+
+def as_links(entries, of):
+    """The entries with the mode and time of 'of', which hard links share."""
+    return [E(e.path, "file", of.perm, of.data, mtime=of.mtime)
+            for e in entries]
+
+
+def one_file(entries, of=None, others=()):
+    """The lines for hard links of one file with the mode and time of 'of'
+    (the first of 'entries'), and for the files 'others' beside them."""
+    of = of or entries[0]
+    lines = expected(as_links(entries, of) + list(others))
+    if len(entries) > 1:
+        lines.append(hard(*[e.path for e in entries]))
+    return lines
 
 
 def selected(path, selection):
@@ -125,7 +150,7 @@ def newc(items):
 def hfs_expected(model, selection):
     """T lines from the listing of the volume model: the permission bits,
     the size, the SHA-1 and the target are those of the model."""
-    lines = []
+    lines = [["anylinks"]]
     for row in model.listing().splitlines():
         f = row.split("\t")
         path, kind, mode, mtime, size, extra = f[0], f[1], int(f[2], 8), \
@@ -140,8 +165,8 @@ def hfs_expected(model, selection):
         else:
             lines.append(["T", path, "file", "%o" % (mode & 0o777), size,
                           "sha1:" + extra, mtime])
-    have = set(line[1] for line in lines)
-    for line in list(lines):
+    have = set(line[1] for line in lines[1:])
+    for line in list(lines[1:]):
         parts = line[1].split("/")
         for i in range(1, len(parts)):
             parent = "/".join(parts[:i])
@@ -186,28 +211,30 @@ def model_cases(case):
     data = common.text_bytes("link", 500)
     pair = [E("one", "file", 0o644, data), E("two", "file", 0o640, data,
                                              mtime=1700000500)]
-    hard = [item("one", 0o100644, data, 9, 2),
-            item("two", 0o100640, data, 9, 2, 1700000500)]
-    want = expected(pair)
-    case.add("x-cpio-odc-links", unpack.cpio_odc(hard), lines=want)
-    # newc: the data is with the last link.
-    first = dict(hard[0], data=b"")
-    case.add("x-cpio-newc-links", newc([first, hard[1]]), lines=want)
+    two_links = [item("one", 0o100644, data, 9, 2),
+                 item("two", 0o100640, data, 9, 2, 1700000500)]
+    # Every link has the data: the file has the mode and time of the first.
+    case.add("x-cpio-odc-links", unpack.cpio_odc(two_links),
+             lines=one_file(pair))
+    # newc: the data is with the last link, whose mode and time count.
+    first = dict(two_links[0], data=b"")
+    case.add("x-cpio-newc-links", newc([first, two_links[1]]),
+             lines=one_file(pair, pair[1]))
     # The carrier is the first link, or one in the middle.
-    third = dict(hard[1], name="three", mtime=1700000900, mode=0o100600)
-    mid = dict(hard[0], name="mid")
+    third = dict(two_links[1], name="three", mtime=1700000900, mode=0o100600)
+    mid = dict(two_links[0], name="mid")
     tri = [E("one", "file", 0o644, data), E("mid", "file", 0o644, data),
            E("three", "file", 0o600, data, mtime=1700000900)]
     case.add("x-cpio-links-first-carrier",
-             newc([hard[0], dict(mid, data=b""), dict(third, data=b"")]),
-             lines=expected(tri))
+             newc([two_links[0], dict(mid, data=b""),
+                   dict(third, data=b"")]), lines=one_file(tri))
     case.add("x-cpio-links-middle-carrier",
-             newc([dict(hard[0], data=b""), mid, dict(third, data=b"")]),
-             lines=expected(tri))
+             newc([dict(two_links[0], data=b""), mid,
+                   dict(third, data=b"")]), lines=one_file(tri, tri[1]))
     # The carrier is not selected: the selected links still get the data.
     case.add("x-cpio-links-carrier-not-selected",
-             newc([dict(hard[0], data=b""), hard[1]]), args=["one"],
-             lines=expected(pair, ["one"]))
+             newc([dict(two_links[0], data=b""), two_links[1]]),
+             args=["one"], lines=expected(pair, ["one"]))
     # Several links with data and a selected one without: ambiguous.
     amb = [item("a", 0o100644, b"xx", 4, 3), item("b", 0o100644, b"yy", 4, 3),
            item("c", 0o100644, b"", 4, 3)]
@@ -222,10 +249,10 @@ def model_cases(case):
     xip = [item("a", 0o100644, data, 9, 3), item("b", 0o100755, canary, 9, 3,
                                                   1700000100),
            item("c", 0o100600, canary, 9, 3, 1700000200)]
-    case.add("x-cpio-odc-canary", unpack.cpio_odc(xip),
-             lines=expected([E("a", "file", 0o644, data),
-                             E("b", "file", 0o755, data, mtime=1700000100),
-                             E("c", "file", 0o600, data, mtime=1700000200)]))
+    abc = [E("a", "file", 0o644, data),
+           E("b", "file", 0o755, data, mtime=1700000100),
+           E("c", "file", 0o600, data, mtime=1700000200)]
+    case.add("x-cpio-odc-canary", unpack.cpio_odc(xip), lines=one_file(abc))
     case.add("x-cpio-odc-canary-selected", unpack.cpio_odc(xip),
              args=["c"], lines=expected([E("c", "file", 0o600, data,
                                            mtime=1700000200)]))
@@ -254,14 +281,12 @@ def model_cases(case):
     links = newc([dict(e, nlink=3) for e in
                   (first, mid, dict(third, data=b""))])
     wrapped = unpack.pbzx.stream(unpack.pbzx.chunk_bytes(links, 200))
-    case.add("x-pbzx-newc-links", wrapped, lines=expected(tri))
+    case.add("x-pbzx-newc-links", wrapped, lines=one_file(tri, tri[1]))
     case.add("x-pbzx-newc-selected", wrapped, args=["one"],
              lines=expected(tri, ["one"]))
     case.add("x-pbzx-odc-links", unpack.pbzx.stream(
         unpack.pbzx.chunk_bytes(unpack.cpio_odc(xip), 200)),
-        lines=expected([E("a", "file", 0o644, data),
-                        E("b", "file", 0o755, data, mtime=1700000100),
-                        E("c", "file", 0o600, data, mtime=1700000200)]))
+        lines=one_file(abc))
     # Apple Archive and cpio streams in pbzz chunks.
     archive = unpack.aar_stream(entries)
     chunks = [(len(archive[i:i + 20000]), zlib.compress(archive[i:i + 20000]),
@@ -285,9 +310,7 @@ def model_cases(case):
     case.add("x-xip-select", unpack.xip_archive(odc_all), args=["d/a.txt"],
              lines=expected(entries, ["d/a.txt"]))
     case.add("x-xip-links", unpack.xip_archive(unpack.cpio_odc(xip)),
-             lines=expected([E("a", "file", 0o644, data),
-                             E("b", "file", 0o755, data, mtime=1700000100),
-                             E("c", "file", 0o600, data, mtime=1700000200)]))
+             lines=one_file(abc))
     # A selected link whose first link is not selected gets the data of the
     # first link after the first pass.
     linked_c = E("c", "file", 0o600, data, mtime=1700000200)
@@ -298,7 +321,7 @@ def model_cases(case):
         unpack.pbzx.chunk_bytes(unpack.cpio_odc(xip), 200)), args=["c"],
         lines=expected([linked_c]))
     case.add("x-xip-links-max-size", unpack.xip_archive(unpack.cpio_odc(xip)),
-             args=["b", "c"], options=["--max-size", "999"], status=1,
+             args=["b", "c"], options=["--max-size", "499"], status=1,
              error="--max-size", lines=[])
     # The data of the selected link is its own, so the first link is not
     # needed.
@@ -321,9 +344,9 @@ def model_cases(case):
         archive = unpack.xip_archive(unpack.cpio_odc(two), chunk)
         case.add("x-xip-links-two-files" + suffix, archive,
                  args=["b", "c", "y"],
-                 lines=expected([linked_b, linked_c, linked_y]))
+                 lines=one_file([linked_b, linked_c], others=[linked_y]))
         case.add("x-xip-links-mixed" + suffix, archive, args=["a", "b", "y"],
-                 lines=expected([first_a, linked_b, linked_y]))
+                 lines=one_file([first_a, linked_b], others=[linked_y]))
     # The data of the first link starts at a chunk border and spans several
     # chunks.
     stream = unpack.cpio_odc(xip)
@@ -413,7 +436,7 @@ def model_cases(case):
 
     # XAR hard links.
     case.add("x-xar-hardlinks", unpack.xar_archive(
-        pair, links={"two": "one"}), lines=want)
+        pair, links={"two": "one"}), lines=one_file(pair))
 
     # The model of the HFS+ volume. The entry with a compression type that
     # is not known cannot be read, so it is not selected.
@@ -512,10 +535,16 @@ def aar_link_cases(case):
         for name, stream in (("first", first_data), ("middle", middle)):
             prefix = "x-aar-links-" + name + suffix
             archive = wrap(stream)
-            case.add(prefix, archive, lines=expected([fill, a, b, c]))
+            # The mode and time are those of the record with the data, or
+            # of the first selected one if that is not selected.
+            carrier = a if name == "first" else b
+            case.add(prefix, archive,
+                     lines=one_file([a, b, c], carrier, [fill]))
             for part in (["c"], ["a"], ["b"], ["a", "c"]):
+                chosen = [e for e in (a, b, c) if e.path in part]
+                of = carrier if carrier in chosen else chosen[0]
                 case.add(prefix + "-" + "".join(part), archive, args=part,
-                         lines=expected([a, b, c], part))
+                         lines=one_file(chosen, of))
     # Data of more than one piece of 1 MiB, so that the second read of the
     # file itself crosses a border.
     big = common.random_bytes("aarbig", 2500000)
@@ -528,7 +557,7 @@ def aar_link_cases(case):
            aar_link("y", None, 6, 0o700))
     y = E("y", "file", 0o700, other)
     case.add("x-aar-links-two", two, args=["b", "x", "y"],
-             lines=expected([b, E("x", "file", 0o644, other), y]))
+             lines=one_file([E("x", "file", 0o644, other), y], others=[b]))
     case.add("x-aar-links-two-pending", two, args=["c", "y"],
              lines=expected([c, y]))
     # A record with data of its own keeps it.
@@ -540,7 +569,8 @@ def aar_link_cases(case):
     case.add("x-aar-links-empty",
              aar_link("e", None, 8) + aar_link("a", b"", 8) +
              aar_link("b", None, 8) + aar_link("n", None, None),
-             lines=expected([E(n, "file", 0o644, b"") for n in "eabn"]))
+             lines=one_file([E(n, "file", 0o644, b"") for n in "eab"],
+                          others=[E("n", "file", 0o644, b"")]))
     case.add("x-aar-links-empty-dat",
              aar_link("a", data, 5) + aar_link("b", b"", 5),
              lines=expected([a, E("b", "file", 0o644, b"")]))
@@ -567,10 +597,157 @@ def aar_link_cases(case):
              aar_link("c", None, 5) + aar_link("a", data, 5) +
              aar_link("b", other, 5), status=1,
              error="'b' is a hard link without data, but several",
-             lines=expected([a, E("c", "file", 0o644, data)]))
+             lines=expected([a]))
     case.add("x-aar-links-max-size", first_data, args=["b", "c"],
-             options=["--max-size", "9999"], status=1, error="--max-size",
+             options=["--max-size", "4999"], status=1, error="--max-size",
              lines=[])
+
+
+def link_cases(case):
+    """What makes paths one file, and what does not."""
+    data = common.text_bytes("same", 500)
+    other = common.text_bytes("diff", 500)
+    a, b, c = (E(n, "file", 0o644, data) for n in "abc")
+    odd = E("b", "file", 0o644, other)
+    # The same inode number with one link says nothing.
+    single = [item("a", 0o100644, data, 0), item("b", 0o100644, data, 0)]
+    case.add("x-cpio-single-inode", newc(single), lines=expected([a, b]))
+    case.add("x-pbzx-single-inode", unpack.pbzx.stream(
+        unpack.pbzx.chunk_bytes(unpack.cpio_odc(single), 200)),
+        lines=expected([a, b]))
+    # One link of three has other data, of the same size.
+    mixed = [item("a", 0o100644, data, 9, 3), item("b", 0o100644, other, 9, 3),
+             item("c", 0o100644, data, 9, 3)]
+    for name, wrap in (
+            ("cpio-odc", unpack.cpio_odc), ("cpio-newc", newc),
+            ("xip", lambda i: unpack.xip_archive(unpack.cpio_odc(i))),
+            ("pbzx", lambda i: unpack.pbzx.stream(
+                unpack.pbzx.chunk_bytes(unpack.cpio_odc(i), 200)))):
+        case.add("x-" + name + "-one-differs", wrap(mixed),
+                 lines=one_file([a, c], others=[odd]))
+    case.add("x-cpio-one-differs-max-size", unpack.cpio_odc(mixed),
+             options=["--max-size", "999"], status=1, error="--max-size",
+             lines=expected([a]))
+    aar_mixed = (aar_link("a", data, 5) + aar_link("b", other, 5) +
+                 aar_link("c", data, 5))
+    case.add("x-aar-one-differs", aar_mixed,
+             lines=one_file([a, c], others=[odd]))
+    # A later link of more than one piece of 1 MiB that differs in its last
+    # byte, and one that does not: what was equal is copied from the first.
+    big = common.random_bytes("samebig", 2500000)
+    near = big[:-1] + bytes([big[-1] ^ 1])
+    large = [item("a", 0o100644, big, 9, 3), item("b", 0o100644, near, 9, 3),
+             item("c", 0o100644, big, 9, 3)]
+    want = one_file([E("a", "file", 0o644, big), E("c", "file", 0o644, big)],
+                  others=[E("b", "file", 0o644, near)])
+    case.add("x-cpio-big-differs", unpack.cpio_odc(large), lines=want)
+    case.add("x-aar-big-differs", aar_link("a", big, 5) +
+             aar_link("b", near, 5) + aar_link("c", big, 5), lines=want)
+    # A file that its owner may not read is written at each path.
+    closed = [item("a", 0o100200, data, 9, 2), item("b", 0o100200, data, 9, 2)]
+    want = expected([E("a", "file", 0o200, data),
+                     E("b", "file", 0o200, data)])
+    case.add("x-cpio-unreadable-links", unpack.cpio_odc(closed), lines=want)
+    case.add("x-cpio-unreadable-carrier",
+             newc([dict(closed[0], data=b""), closed[1]]), lines=want)
+    xip = [closed[0], dict(closed[1], data=b"NULLcanary" + bytes(490))]
+    case.add("x-xip-unreadable-links",
+             unpack.xip_archive(unpack.cpio_odc(xip)), lines=want)
+    case.add("x-aar-unreadable-links",
+             aar_link("a", data, 5, 0o200) + aar_link("b", None, 5, 0o200),
+             lines=want)
+    case.add("x-cpio-unreadable-max-size", unpack.cpio_odc(closed),
+             options=["--max-size", "999"], status=1, error="--max-size",
+             lines=expected([E("a", "file", 0o200, data)]))
+    # A link to a file in a directory, and one that comes before the
+    # directory has an entry.
+    dirs = [item("d", 0o040755), item("d/a", 0o100644, data, 9, 2),
+            item("e/f/b", 0o100644, data, 9, 2)]
+    want = one_file([E("d/a", "file", 0o644, data),
+                   E("e/f/b", "file", 0o644, data)],
+                  others=[E("d", "dir", 0o755)])
+    case.add("x-cpio-links-dirs", newc(dirs), lines=want)
+    # The path of the first file again, as a link of it: nothing is linked.
+    for name, path in (("x-cpio-link-to-itself", "a"),
+                       ("x-cpio-link-to-itself-dir", "d/a")):
+        again = item(path, 0o100644, data, 9, 2)
+        case.add(name, unpack.cpio_odc([again, again]), status=1,
+                 error="collides" if "/" in path else "",
+                 lines=expected([E(path, "file", 0o644, data)]))
+    # Cut off in the data of the second link: no link is made, and nothing
+    # is left of it.
+    pair = [item("a", 0o100644, data, 9, 2), item("b", 0o100644, data, 9, 2)]
+    odc = unpack.cpio_odc(pair)
+    cut = odc[:odc.index(data, odc.index(data) + 1) + 250]
+    # Two passes read a cpio file: nothing is written. One pass reads a .xip.
+    case.add("x-cpio-links-cut", cut, status=1, lines=[])
+    case.add("x-xip-links-cut", unpack.xip_archive(cut), status=1,
+             lines=expected([a]))
+    stream = aar_link("a", data, 5) + aar_link("b", data, 5)
+    case.add("x-aar-links-cut", stream[:-250], status=1, lines=expected([a]))
+    # XAR: the link can come before the entry with the data.
+    two = [E("one", "file", 0o640, data, mtime=1700000500),
+           E("two", "file", 0o644, data)]
+    case.add("x-xar-hardlinks-link-first", unpack.xar_archive(
+        two, links={"one": "two"}), lines=one_file(two))
+    case.add("x-xar-hardlinks-closed", unpack.xar_archive(
+        [E("one", "file", 0o200, data), E("two", "file", 0o200, data)],
+        links={"two": "one"}),
+        lines=expected([E("one", "file", 0o200, data),
+                        E("two", "file", 0o200, data)]))
+    # Packages: Payload and Scripts are archives of their own, and the same
+    # numbers in both mean nothing. The whole package is counted before
+    # anything is written.
+    info = unpack.text_member("PackageInfo", "<pkg-info/>")
+
+    def package(payload, scripts=None):
+        members = [info, E("Payload", "file", 0o644,
+                           gzip.compress(payload, 6, mtime=0))]
+        if scripts:
+            members.append(E("Scripts", "file", 0o644,
+                             gzip.compress(scripts, 6, mtime=0)))
+        return unpack.xar_archive(members)
+
+    def view(*names):
+        return [E("PackageInfo", "file", info.perm, info.data,
+                  mtime=info.mtime)] + [
+            E(n, "file", 0o644, other if n == "Payload/b" else data)
+            for n in names] + [
+            E(n, "dir", 0o755) for n in sorted(set(
+                x.split("/")[0] for x in names))]
+
+    pair = [item("a", 0o100644, data, 9, 2), item("b", 0o100644, data, 9, 2)]
+    odc = unpack.cpio_odc(pair)
+    want = expected(view("Payload/a", "Payload/b", "Scripts/a", "Scripts/b"))
+    want = [line if line[1] != "Payload/b" else
+            t_line(E("Payload/b", "file", 0o644, data)) for line in want]
+    want += [hard("Payload/a", "Payload/b"), hard("Scripts/a", "Scripts/b")]
+    case.add("x-pkg-links", package(odc, odc), lines=want)
+    want = expected(view("Payload/a", "Payload/b"))
+    want[[line[1] for line in want].index("Payload/b")] = t_line(
+        E("Payload/b", "file", 0o644, data))
+    want.append(hard("Payload/a", "Payload/b"))
+    once = len(info.data) + len(data)
+    case.add("x-pkg-links-max-size", package(odc),
+             options=["--max-size", str(once)], lines=want)
+    case.add("x-pkg-links-max-size-over", package(odc),
+             options=["--max-size", str(once - 1)], status=1,
+             error="--max-size", lines=[])
+    differ = [pair[0], item("b", 0o100644, other, 9, 2)]
+    case.add("x-pkg-differs-max-size", package(unpack.cpio_odc(differ)),
+             options=["--max-size", str(once + len(other) - 1)], status=1,
+             error="--max-size", lines=[])
+    want = expected(view("Payload/a", "Payload/b"))
+    case.add("x-pkg-differs", package(unpack.cpio_odc(differ)),
+             options=["--max-size", str(once + len(other))], lines=want)
+    # newc: the carrier is not selected, one copy is counted.
+    last = [item(n, 0o100644, b"", 9, 3) for n in "bc"]
+    last.append(item("d", 0o100644, data, 9, 3))
+    want = one_file([E("Payload/b", "file", 0o644, data),
+                   E("Payload/c", "file", 0o644, data)])
+    case.add("x-pkg-newc-links-selected", package(newc(last)),
+             args=["Payload/b", "Payload/c"],
+             options=["--max-size", str(len(data))], lines=want)
 
 
 def hostile_cases(case):
@@ -841,7 +1018,7 @@ def hostile_cases(case):
     case.add("h-pkg-limit-links", package([
         item("a", 0o100644, b"", 3, 2),
         item("b", 0o100644, b"hello", 3, 2)]),
-        options=["--max-size", "9"], args=["Payload"], status=1)
+        options=["--max-size", "4"], args=["Payload"], status=1)
 
     # A hard-link group whose carrier is not selected is in the model cases.
     # A deep tree that is still allowed.
@@ -860,6 +1037,7 @@ def write(directory):
     os.makedirs(directory, exist_ok=True)
     case = Case(directory)
     model_cases(case)
+    link_cases(case)
     aar_link_cases(case)
     hostile_cases(case)
     with open(os.path.join(directory, "x-cases.list"), "w") as f:

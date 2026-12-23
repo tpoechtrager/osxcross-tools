@@ -230,12 +230,15 @@ public:
   bool makeSymlink(const Entry &entry, std::string &error);
 
   // Starts a regular file: its data comes through write() and endFile() ends
-  // it. The file is created if 'writeHere' is true. 'copies' are more paths
-  // (copies of a hard link) that get the same data and their own mode and
-  // time; their sizes are those of 'entry'. At least one of the two must name
-  // a file.
+  // it. The file is created if 'writeHere' is true. 'links' are more paths of
+  // the same file; their sizes are those of 'entry'. endFile() makes hard
+  // links to the first path for them (see makeHardLink()), which then share
+  // its mode and time. If canLink() is false for the first path, each gets a
+  // copy with its own mode and time. 'entry' with 'writeHere' or a link must
+  // name a file.
   bool beginFile(const Entry &entry, bool writeHere,
-                 const std::vector<Entry> &copies, std::string &error);
+                 const std::vector<Entry> &links, std::string &error);
+
   // Whether later paths of the file that was written for 'source' can be hard
   // links to it. Its owner must be able to read it: a copy, where no link can
   // be made, and beginSameFile() read it again.
@@ -265,16 +268,10 @@ public:
   // The content whose read() was the error; null if it was another one.
   const FileContent *getUnreadable() const { return unreadable.get(); }
 
-  // Writes 'entry' as a copy of the file that was written for 'sourcePath'
-  // (a path as in the archive, of a file that this run completed). For the
-  // later links of a hard-linked file whose data an archive has only once.
-  bool copyFile(const std::string &sourcePath, const Entry &entry,
-                std::string &error);
-
   // Takes the name of 'entry' for a hard link to the file that was written
   // for 'sourcePath' (a path as in the archive, of a file that this run
-  // completed and that its owner may read). finish() creates the link; where
-  // the file system cannot, it writes a copy. The size of a linked file
+  // completed and for which canLink() is true). finish() creates the link;
+  // where the file system cannot, it writes a copy. The size of a linked file
   // counts against maxBytes once, that of a copy again.
   bool makeHardLink(const std::string &sourcePath, const Entry &entry,
                     std::string &error);
@@ -470,7 +467,8 @@ private:
   OutputFile output;
   uint64_t fileSize;
   Entry primary;
-  std::vector<Entry> copies;
+  // The other paths of the file that is being written.
+  std::vector<Entry> pendingLinks;
   // beginSameFile(): the data is compared with 'compareSource', 'compared'
   // bytes of it were equal, and there is no output file.
   bool comparing;

@@ -1055,47 +1055,13 @@ bool Extractor::countBytes(uint64_t &total, const Entry &entry, uint64_t count,
   return true;
 }
 
-bool Extractor::copyFile(const std::string &sourcePath, const Entry &entry,
-                         std::string &error) {
-  std::vector<std::string> components;
-  std::string reason;
-  Parent parent;
-  platform::FileReader reader;
-
-  if (output.exists) {
-    error = "internal error: a file is still open";
-    return false;
-  }
-
-  if (!splitName(sourcePath, components, reason) || components.empty()) {
-    error = "internal error: no file to copy";
-    return false;
-  }
-
-  if (!reserveBytes(entry, 1, error) ||
-      !openParent(components, true, parent, error))
-    return false;
-
-  if (!parent.dir->openFile(components.back(), reader)) {
-    error = "cannot read " + quote(sourcePath) + " again to copy it: " +
-            systemError();
-    return false;
-  }
-
-  if (reader.getSize() != entry.size) {
-    error = quote(entry.path) + " is a hard link to " + quote(sourcePath) +
-            ", which has another size";
-    return false;
-  }
-
-  primary = Entry();
-  primary.path = sourcePath;
-  primary.size = entry.size;
-  return copyTo(reader, entry, CLAIM, error);
+bool Extractor::canLink(const Entry &source) {
+  return !source.hasMode ||
+         (source.mode & 0400 & ~platform::getUmask()) != 0;
 }
 
 bool Extractor::beginFile(const Entry &entry, bool writeHere,
-                          const std::vector<Entry> &more,
+                          const std::vector<Entry> &links,
                           std::string &error) {
   if (output.exists || comparing || tree) {
     error = tree ? "internal error: threads write the files"
@@ -1108,29 +1074,24 @@ bool Extractor::beginFile(const Entry &entry, bool writeHere,
   if (writeHere)
     targets.push_back(entry);
 
-  targets.insert(targets.end(), more.begin(), more.end());
+  targets.insert(targets.end(), links.begin(), links.end());
 
   if (targets.empty()) {
     error = "internal error: no file to write";
     return false;
   }
 
-  if (!reserveBytes(entry, targets.size(), error))
+  if (!reserveBytes(entry, canLink(targets[0]) ? 1 : targets.size(), error))
     return false;
 
   primary = targets[0];
   primary.size = entry.size;
-  copies.assign(targets.begin() + 1, targets.end());
+  pendingLinks.assign(targets.begin() + 1, targets.end());
 
-  for (Entry &copy : copies)
-    copy.size = entry.size;
+  for (Entry &link : pendingLinks)
+    link.size = entry.size;
 
   return createFile(primary, CLAIM, error);
-}
-
-bool Extractor::canLink(const Entry &source) {
-  return !source.hasMode ||
-         (source.mode & 0400 & ~platform::getUmask()) != 0;
 }
 
 bool Extractor::beginSameFile(const Entry &source, const Entry &entry,
@@ -1171,7 +1132,7 @@ bool Extractor::beginSameFile(const Entry &source, const Entry &entry,
 
 bool Extractor::separateFile(std::string &error) {
   comparing = false;
-  copies.clear();
+  pendingLinks.clear();
 
   if (!reserveBytes(primary, 1, error) || !createFile(primary, CLAIM, error))
     return false;
@@ -1350,9 +1311,11 @@ bool Extractor::endFile(std::string &error) {
 
   // The copies read the file again. It is still private (0600), and the
   // descriptor stays valid when the mode is set and the file is renamed.
+  const bool link = canLink(primary);
   platform::FileReader reader;
 
-  if (!copies.empty() && !parentDir().openFile(output.name, reader)) {
+  if (!link && !pendingLinks.empty() &&
+      !parentDir().openFile(output.name, reader)) {
     error = "cannot read " + quote(primary.path) + " again to copy it: " +
             systemError();
     removeCurrent(&error);
@@ -1364,11 +1327,12 @@ bool Extractor::endFile(std::string &error) {
     return false;
   }
 
-  const std::vector<Entry> pending(copies);
-  copies.clear();
+  std::vector<Entry> others;
+  others.swap(pendingLinks);
 
-  for (const Entry &copy : pending) {
-    if (!copyTo(reader, copy, CLAIM, error))
+  for (const Entry &other : others) {
+    if (link ? !makeHardLink(primary.path, other, error)
+             : !copyTo(reader, other, CLAIM, error))
       return false;
   }
 

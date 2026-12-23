@@ -183,8 +183,9 @@ archive::AarHandler::Action AarSession::extractEntry(
 }
 
 // As for cpio: the links without data get the data of the one record that
-// has it, which can come before or after them. A record with data of its own
-// keeps it.
+// has it, which can come before or after them, as hard links. A record with
+// data of its own is compared with the first file written for the cluster and
+// becomes a hard link to it if both are the same.
 archive::AarHandler::Action AarSession::extractLink(
     const archive::AarEntry &entry, bool selected) {
   unpack::Extractor &extractor = extraction->extractor();
@@ -220,7 +221,22 @@ archive::AarHandler::Action AarSession::extractLink(
     if (ok && cluster.data == 1)
       links.swap(group.pending);
 
-    if (ok && (selected || !links.empty())) {
+    if (ok && selected && links.empty() && !group.file.path.empty()) {
+      ok = extractor.beginSameFile(group.file, current, extractError);
+      inFile = ok;
+    } else if (ok && (selected || !links.empty())) {
+      if (group.file.path.empty()) {
+        group.file = selected ? current : links.front();
+        group.file.size = entry.size;
+      }
+
+      // The first pending link got the data of a record that is not selected:
+      // the later links without data are links to it.
+      if (!selected && !links.empty()) {
+        group.path = links.front().path;
+        group.written = true;
+      }
+
       ok = extractor.beginFile(current, selected, links, extractError);
       inFile = ok;
     }
@@ -231,13 +247,22 @@ archive::AarHandler::Action AarSession::extractLink(
       extractError = severalData(entry.path);
       ok = false;
     } else if (cluster.data == 1 && group.size == 0) {
-      // Nothing to copy or to read again.
-      ok = extractor.beginFile(current, true, std::vector<unpack::Entry>(),
-                               extractError);
-      inFile = ok;
-    } else if (cluster.data == 1 && group.written) {
+      // Nothing to link or to read again.
+      if (!group.file.path.empty() && group.file.size == 0 &&
+          unpack::Extractor::canLink(group.file)) {
+        ok = extractor.makeHardLink(group.file.path, current, extractError);
+      } else {
+        if (group.file.path.empty())
+          group.file = current;
+
+        ok = extractor.beginFile(current, true, std::vector<unpack::Entry>(),
+                                 extractError);
+        inFile = ok;
+      }
+    } else if (cluster.data == 1 && group.written &&
+               unpack::Extractor::canLink(group.file)) {
       current.size = group.size;
-      ok = extractor.copyFile(group.path, current, extractError);
+      ok = extractor.makeHardLink(group.path, current, extractError);
     } else {
       ok = extractor.planLink(entry.path, extractError);
 

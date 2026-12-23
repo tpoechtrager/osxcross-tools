@@ -13,6 +13,7 @@
 
 #include "common/formats/extract/cpio-extraction.h"
 
+#include <map>
 #include <set>
 #include <utility>
 #include <vector>
@@ -27,12 +28,18 @@ namespace {
 
 const size_t MaxTargetSize = MaxCpioTargetSize;
 
+// 64-bit FNV-1a, to tell in the package preflight whether links of a file
+// store the same data. A collision only makes the byte count too small: the
+// writing compares the data itself and counts again.
+const uint64_t FnvOffset = 14695981039346656037ull;
+const uint64_t FnvPrime = 1099511628211ull;
+
 // "x", first pass: checks all names and the selection, and notes the hard
 // links. Nothing is written.
 //
 // In the cpio archives of an Xcode .xip only the first link of a file has the
 // data. The other links have the size of the file, but their data is the
-// bytes "NULLcanary" and zeros, which "cpio -i" of Apple replaces by a link.
+// bytes "NULLcanary" and zeros, and "xip --expand" of Apple makes them links.
 // Such a link is noted as a link without data, so that it gets the data of
 // the first one. The data of every other link is its own, as in other odc
 // archives.
@@ -41,12 +48,13 @@ public:
   ExtractScanner(unpack::Extractor &extractor, archive::CpioLinks &links,
                  bool package)
       : extractor(extractor), links(links), failed(false), probing(false),
-        package(package), selected(false), probeOffset(0),
-        probeMatches(true) {}
+        package(package), hashing(false), hash(0), selected(false),
+        probeOffset(0), probeMatches(true) {}
 
   Action entry(const archive::CpioEntry &e) override {
     selected = false;
     probing = false;
+    hashing = false;
     failed = true;
 
     if (!extractor.scan(convert(e), selected, error))
@@ -83,6 +91,12 @@ public:
       probing = true;
       probeOffset = 0;
       probeMatches = true;
+    }
+
+    hashing = package && selected && e.isRegular() && e.nlink > 1;
+    hash = FnvOffset;
+
+    if (probing || hashing) {
       failed = false;
       return READ_DATA;
     }
@@ -96,10 +110,18 @@ public:
 
   bool data(const archive::CpioEntry &, const uint8_t *bytes,
             size_t size) override {
-    if (!probing) {
+    if (!probing && !hashing) {
       target.append(reinterpret_cast<const char *>(bytes), size);
       return true;
     }
+
+    if (hashing) {
+      for (size_t i = 0; i < size; i++)
+        hash = (hash ^ bytes[i]) * FnvPrime;
+    }
+
+    if (!probing)
+      return true;
 
     for (size_t i = 0; i < size && probeMatches; i++) {
       const uint64_t at = probeOffset + i;
@@ -121,25 +143,69 @@ public:
       return !failed;
     }
 
-    if (!probing)
+    if (!probing && !hashing)
       return true;
 
-    probing = false;
     archive::CpioEntry noted = e;
 
-    if (probeMatches)
+    if (probing && probeMatches)
       noted.size = 0;
 
+    probing = false;
     failed = !note(noted);
     return !failed;
   }
 
   bool note(const archive::CpioEntry &e) {
-    if (package && selected && e.isRegular() &&
-        !extractor.planBytes(convert(e), 1, error))
+    if (package && selected && e.isRegular() && !count(e))
       return false;
 
     return links.note(e, selected, error);
+  }
+
+  // Counts the bytes of a selected file of a package: those of a link that
+  // will be a hard link to the first file of its group count once.
+  bool count(const archive::CpioEntry &e) {
+    const unpack::Entry entry = convert(e);
+
+    if (e.nlink > 1 && e.size > 0) {
+      const bool linkable = unpack::Extractor::canLink(entry);
+      carriers[e.headerOffset] = linkable;
+      const First first = {e.size, hash, linkable};
+      const auto found =
+          firsts.insert(std::make_pair(std::make_pair(e.dev, e.ino), first));
+
+      if (!found.second && found.first->second.linkable &&
+          found.first->second.size == e.size &&
+          found.first->second.hash == hash)
+        return true;
+    }
+
+    return extractor.planBytes(entry, 1, error);
+  }
+
+  // The bytes that the links without data of 'group' add to those of count().
+  bool countGroup(const archive::CpioLinkGroup &group) {
+    unpack::Entry entry;
+    entry.path = group.names.front();
+    entry.size = group.size;
+    const auto carrier = carriers.find(group.carrier);
+    uint64_t copies = group.names.size();
+
+    if (carrier != carriers.end()) {
+      if (carrier->second)
+        copies = 0;
+    } else {
+      // The first link gets the data.
+      unpack::Entry first = entry;
+      first.hasMode = true;
+      first.mode = group.modes.front() & 07777;
+
+      if (unpack::Extractor::canLink(first))
+        copies = 1;
+    }
+
+    return extractor.planBytes(entry, copies, error);
   }
 
   static unpack::Entry convert(const archive::CpioEntry &e) {
@@ -152,18 +218,32 @@ public:
   std::string error;
 
 private:
+  // The first selected link with data of a file in a package.
+  struct First {
+    uint64_t size;
+    uint64_t hash;
+    bool linkable;
+  };
+
   bool probing;
   bool package;
+  bool hashing;
+  uint64_t hash;
   std::string target;
   bool selected;
   uint64_t probeOffset;
   bool probeMatches;
   // The (device, inode) of the files that have a link already.
   std::set<std::pair<uint64_t, uint64_t> > groups;
+  std::map<std::pair<uint64_t, uint64_t>, First> firsts;
+  // The selected links with data of a package by header offset, and whether
+  // other paths can be links to them.
+  std::map<uint64_t, bool> carriers;
 };
 
 // "x", second pass: writes the entries. A link without data gets its data
-// when the link that has it is read.
+// when the link that has it is read, as a hard link to the file written then.
+// A link with data of its own is compared with that file (beginSameFile()).
 class ExtractWriter : public archive::CpioHandler {
 public:
   ExtractWriter(unpack::Extractor &extractor, const archive::CpioLinks &links)
@@ -185,20 +265,20 @@ public:
       if (action.defer || !action.readData)
         return SKIP_DATA;
 
-      std::vector<unpack::Entry> copies;
+      std::vector<unpack::Entry> others;
 
       if (action.group != nullptr) {
         for (size_t i = 0; i < action.group->names.size(); i++) {
-          unpack::Entry copy = current;
-          copy.path = action.group->names[i];
-          copy.mode = action.group->modes[i] & 07777;
-          copy.mtime = static_cast<int64_t>(action.group->mtimes[i]);
-          copy.size = action.group->size;
-          copies.push_back(copy);
+          unpack::Entry other = current;
+          other.path = action.group->names[i];
+          other.mode = action.group->modes[i] & 07777;
+          other.mtime = static_cast<int64_t>(action.group->mtimes[i]);
+          other.size = action.group->size;
+          others.push_back(other);
         }
       }
 
-      if (!extractor.beginFile(current, action.writeHere, copies, error))
+      if (!beginFile(e, action.writeHere, others))
         return stop();
 
       inFile = true;
@@ -263,6 +343,30 @@ private:
     return STOP;
   }
 
+  // Starts the file of 'e', which is current, or the first of 'others'.
+  bool beginFile(const archive::CpioEntry &e, bool writeHere,
+                 const std::vector<unpack::Entry> &others) {
+    if (e.nlink < 2)
+      return extractor.beginFile(current, writeHere, others, error);
+
+    const std::pair<uint64_t, uint64_t> key(e.dev, e.ino);
+    const auto first = written.find(key);
+
+    if (first != written.end() && others.empty())
+      return extractor.beginSameFile(first->second, current, error);
+
+    if (first == written.end()) {
+      if (!extractor.planLink(e.name, error))
+        return false;
+
+      written[key] = writeHere || others.empty() ? current : others.front();
+    }
+
+    return extractor.beginFile(current, writeHere, others, error);
+  }
+
+  // The first file that was written for each file with several links.
+  std::map<std::pair<uint64_t, uint64_t>, unpack::Entry> written;
   unpack::Entry current;
   bool inFile;
   bool isLink;
@@ -331,12 +435,10 @@ bool CpioExtraction::scan(std::string &error) {
 
   if (package) {
     for (const archive::CpioLinkGroup &group : impl->links.groups()) {
-      Entry copy;
-      copy.path = group.names.front();
-      copy.size = group.size;
-
-      if (!impl->extractor.planBytes(copy, group.names.size(), error))
+      if (!scanner.countGroup(group)) {
+        error = scanner.error;
         return false;
+      }
     }
   }
 

@@ -36,7 +36,10 @@ struct LinkGroup {
   LinkGroup() : written(false), dataOffset(0), size(0) {}
 
   std::string path;
-  bool written;        // the file was written, so that it can be copied
+  bool written;        // the file was written, so that it can be linked to
+  // The first file of the group that was written: what later paths are linked
+  // to. Its path is empty before that.
+  unpack::Entry file;
   uint64_t dataOffset; // of the data in the decoded stream
   uint64_t size;
   // The selected links that still need the data.

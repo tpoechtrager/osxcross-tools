@@ -584,6 +584,30 @@ TEST("a compared file with more or less data than its size is an error") {
   CHECK(!ut::pathExists(target.path + "/g"));
 }
 
+TEST("paths of a file are links, or files if its owner may not read it") {
+  for (const unsigned mode : {0640u, 0200u}) {
+    Target target("extract-begin-links-" + std::to_string(mode));
+    unpack::Limits limits;
+    limits.maxBytes = mode == 0200 ? 6 : 3;
+    unpack::Extractor extractor(target.root, limits,
+                                std::vector<std::string>());
+    std::string error;
+    REQUIRE(extractor.rootReady(error));
+    const unpack::Entry one = makeEntry("one", unpack::Entry::FILE, mode, 3);
+    const unpack::Entry two = makeEntry("two", unpack::Entry::FILE, mode, 3);
+    REQUIRE(extractor.beginFile(one, true, std::vector<unpack::Entry>(1, two),
+                                error));
+    REQUIRE(feed(extractor, "abc", error));
+    REQUIRE(extractor.endFile(error));
+    REQUIRE(extractor.finish(error));
+    CHECK_EQ(sameFile(target.path + "/one", target.path + "/two"),
+             mode != 0200);
+    CHECK_EQ(unpack::Extractor::canLink(one), mode != 0200);
+    chmod((target.path + "/two").c_str(), 0600);
+    CHECK_EQ(contentOf(target.path + "/two"), "abc");
+  }
+}
+
 TEST("hard links are made at the end, also below closed directories") {
   Target target("extract-hardlinks");
   unpack::Limits limits;

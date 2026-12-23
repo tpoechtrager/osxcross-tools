@@ -8,6 +8,7 @@
 - [`cat`](#cat)
 - [`x`](#x)
 - [Into a directory that has content](#into-a-directory-that-has-content)
+- [Hard links](#hard-links)
 
 `xc-unpack` identifies a file by its contents.  
 It uses the first match in this order.
@@ -67,7 +68,7 @@ The blocks of a UDIF image can be raw, zero, ignore, zlib, bzip2, ADC, LZMA (typ
 stream) and, with `LZFSE=1`, LZFSE (`ULFO`).  
 An image with a block of another type is refused when it is opened.
 
-In HFS+ images, regular hard links have the target's data and attributes.  
+In HFS+ images, regular hard links have the target's data and attributes ([extraction](#hard-links)).  
 Directory hard links list and extract a copy of the target tree at each link.  
 Missing targets, cycles and directory-link expansion beyond 4,194,304 entries are errors.  
 The internal HFS+ hard-link directories are omitted from listings.
@@ -178,7 +179,7 @@ Distribution  Resources/...  Foo.pkg/Bom  Foo.pkg/Payload/Applications/...   (pr
 - Before writing, `x` checks the cpio archives and selected XAR members, including data ranges,
   sizes and checksums.  
   It checks symbolic link targets and exact path conflicts and counts all
-  selected file data, including hard link copies, against `--max-size`.  
+  selected file data against `--max-size`, the data of hard links once.  
   It decodes compressed
   members again when writing.  
   The [extraction rules](#x) apply to every entry.
@@ -201,7 +202,7 @@ entries on one.
 `cat` without a path writes the decoded cpio stream.  
 In the cpio archive of a `.xip` only the first link of a hard-linked file has the data.  
 The later links have `NULLcanary` and zeros.  
-`x` copies the first link's data into selected later links, even when the first link is outside the selection.  
+`x` makes later links hard links to the file of the first one. If the first link is outside the selection, the first selected link gets its data.  
 If needed, it decodes the chunks containing the data again. A link with missing data before the original is an error.  
 `cat <path>` writes the file data for a later link. `ls` and `cat` without a path still show the stored stream entries.  
 Because the stream is read once, a damaged chunk stops `x` in the middle, as with AEA, and the
@@ -309,24 +310,6 @@ What is refused or not taken over:
 | A XAR member with an encoding that is not zlib, bzip2, xz, lzma or stored | Status 4 ("not supported"), before anything is written. |
 | More than `--max-size` bytes, 50 million entries, a path deeper than 1024 components, more than 1 GiB of names and related records that have to be kept, a link target of more than 64 KiB | Error. |
 
-Extraction from HFS+ and APFS preserves file hard links where the destination file system permits them.  
-The first selected path gets the data. The other paths link to it or receive a copy if linking fails with a supported file system error.  
-The summary reports links and copies separately. `--max-size` counts linked file data once and charges each fallback copy separately.  
-Hard-linked HFS+ directories and hard links in other archive formats are extracted as copies.  
-In cpio archives of the new format the data is with one link; the
-other links get a copy of it, also if the link that has it is not selected, and every copy counts
-for `--max-size`.  
-In the cpio stream of an Xcode `.xip` only the first link has data.  
-The later
-links have the size of the file but the bytes `NULLcanary` and zeros (`cpio -i` of Apple replaces
-them by links).  
-`x` gives them the data of the first link.  
-In other archives in which every link has data, each link keeps its own.  
-A link without data in a group in which several links have data is an
-error, because it is not known which data it should get.  
-A XAR hard link must refer to one entry
-that holds the data, not to a symbolic link, a directory, an id that does not exist or another link.
-
 Directories that only hold an entry get the mode 0700.  
 A directory that has an entry of its own
 gets its mode and time after everything else is written, deepest first, so that a mode without
@@ -364,3 +347,33 @@ writes: the percent of the input that was read, the files and the bytes written,
 
 Windows: `x` is refused as a whole (status 4).  
 The tool builds.
+
+### Hard links
+
+`x` writes the paths of one file as hard links. The archive says which paths are one file:
+
+| Format | Paths of one file |
+|---|---|
+| Disk images | HFS+ and APFS hard links. Hard-linked HFS+ directories are extracted as copies. |
+| cpio, also compressed, in pbzx, in a `.xip` or in a package | The same device and inode in one cpio archive, with a link count above 1. |
+| XAR | A hard link entry and the entry that it refers to. |
+| Apple Archive, also in pbzx and AEA | The same hard link cluster (`HLC`). |
+
+In archives, a path becomes a link only if the archive stores no data for it or the same data as for the first path written.  
+A path with other data is a file of its own.  
+`x` compares the data while it reads the archive and does not keep it in memory.
+
+- All links have the mode and time of the entry that was written, the first selected one with data.  
+  `aa extract`, `ditto -x` and `pkgutil --expand-full` do the same on macOS 26. `cpio -idm` takes those of the last entry.
+- `--max-size` counts the data of a linked file once.
+- Links are made after all files are written and before the symbolic links. After an error no hard link is made.
+- If the file system cannot make a link, `x` writes a copy, which counts against `--max-size` again. The summary reports links and copies separately.
+- A file that its owner may not read (after the umask) is written at each path.
+
+A link without data gets the data of its file even if the entry that has it is not selected.  
+In cpio archives of the new format, one link has the data.  
+In the cpio stream of an Xcode `.xip`, only the first link has it. The later ones have the size of the file but the bytes `NULLcanary` and zeros.  
+If several links of a file have data and another one has none, `x` stops with an error, because it is not known which data is right.  
+A XAR hard link must refer to one entry that holds the data, not to a symbolic link, a directory, an id that does not exist or another link.
+
+For Xcode 27.3, `x` makes the same 6006 groups of links as `xip --expand` of macOS 27.3.

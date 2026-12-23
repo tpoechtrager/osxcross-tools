@@ -22,6 +22,7 @@
 #include <cstring>
 #include <ctime>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -57,7 +58,7 @@ namespace {
 using harness::Result;
 
 struct Row {
-  Row() : permission(0), size(0), mtime(0) {}
+  Row() : permission(0), size(0), mtime(0), device(0), inode(0) {}
 
   std::string kind;
   unsigned permission;
@@ -65,6 +66,7 @@ struct Row {
   std::string data; // "sha256:<hex>", or the target of a link
   std::string sha1; // of a file
   int64_t mtime;
+  uint64_t device, inode;
 };
 
 typedef std::map<std::string, Row> Tree;
@@ -124,6 +126,8 @@ void readTree(const std::string &root, const std::string &prefix, Tree &tree,
     row.permission = info.mode & 07777;
     row.size = info.size;
     row.mtime = info.modificationTime / 1000000000;
+    row.device = info.device;
+    row.inode = info.file;
 
     if (info.type == platform::FILE_DIRECTORY) {
       row.kind = "dir";
@@ -161,13 +165,16 @@ void readTree(const std::string &root, const std::string &prefix, Tree &tree,
 }
 
 struct Expectation {
-  Expectation() : status(0) {}
+  Expectation() : status(0), anyLinks(false) {}
 
   int status;
   std::string error;
   std::vector<std::string> args;
   std::vector<std::string> options;
   std::vector<std::vector<std::string> > rows;
+  // The paths that are one file each, and whether they are not checked.
+  std::vector<std::vector<std::string> > links;
+  bool anyLinks;
 };
 
 Expectation readExpectation(const std::string &name) {
@@ -190,6 +197,11 @@ Expectation readExpectation(const std::string &name) {
       expectation.options.assign(fields.begin() + 1, fields.end());
     else if (fields[0] == "T")
       expectation.rows.push_back(fields);
+    else if (fields[0] == "H")
+      expectation.links.push_back(
+          std::vector<std::string>(fields.begin() + 1, fields.end()));
+    else if (fields[0] == "anylinks")
+      expectation.anyLinks = true;
   }
 
   return expectation;
@@ -260,6 +272,52 @@ std::string compareTree(const Tree &tree,
   }
 
   return problems;
+}
+
+// The files that are one, against the H lines: those and no others.
+std::string compareLinks(const Tree &tree, const Expectation &expectation) {
+  if (expectation.anyLinks)
+    return std::string();
+
+  std::map<std::pair<uint64_t, uint64_t>, std::set<std::string> > files;
+
+  for (const std::pair<const std::string, Row> &item : tree) {
+    if (item.second.kind == "file")
+      files[std::make_pair(item.second.device, item.second.inode)].insert(
+          item.first);
+  }
+
+  std::set<std::set<std::string> > have, want;
+
+  for (const auto &item : files) {
+    if (item.second.size() > 1)
+      have.insert(item.second);
+  }
+
+  for (const std::vector<std::string> &group : expectation.links) {
+    std::set<std::string> paths;
+
+    for (const std::string &path : group)
+      paths.insert(unescape(path));
+
+    want.insert(paths);
+  }
+
+  if (have == want)
+    return std::string();
+
+  std::string text = "the hard links are";
+
+  for (const std::set<std::string> &group : have) {
+    text += " {";
+
+    for (const std::string &path : group)
+      text += " " + path;
+
+    text += " }";
+  }
+
+  return text + ", expected " + std::to_string(want.size()) + " groups; ";
 }
 
 // Files outside the target that a hostile archive might want.
@@ -363,6 +421,7 @@ std::string runCase(const std::string &name, Sentinels &sentinels) {
   }
 
   problems += compareTree(tree, expectation.rows);
+  problems += compareLinks(tree, expectation);
 
   if (sentinels.snapshot() != sentinels.before)
     problems += "something outside the target changed: " +
@@ -581,8 +640,8 @@ TEST("x checks its options") {
   CHECK(ut::pathExists(target + "/d/a.txt"));
 }
 
-TEST("x counts every copy of a hard link against --max-size") {
-  // Two links of 500 bytes: 1000 bytes in the target.
+TEST("x counts the data of hard links once against --max-size") {
+  // Two links of one file of 500 bytes.
   const std::string odc = harness::dataFile("x-cpio-odc-links.in");
   const std::string newc = harness::dataFile("x-cpio-newc-links.in");
   const std::string xar = harness::dataFile("x-xar-hardlinks.in");
@@ -591,24 +650,24 @@ TEST("x counts every copy of a hard link against --max-size") {
 
   for (const std::string &archive : {odc, newc}) {
     Result result = runX(archive, work + std::to_string(number++),
-                         {"--max-size", "999"}, {});
+                         {"--max-size", "499"}, {});
     CHECK_EQ(result.status, 1);
     CHECK_CONTAINS(result.err, "--max-size");
     result = runX(archive, work + std::to_string(number++),
-                  {"--max-size", "1000"}, {});
+                  {"--max-size", "500"}, {});
     CHECK_EQ(result.status, 0);
   }
 
   const std::string pbzx = harness::dataFile("x-pbzx-newc-links.in");
   Result limited = runX(pbzx, work + std::to_string(number++),
-                        {"--max-size", "1499"}, {});
+                        {"--max-size", "499"}, {});
   CHECK_EQ(limited.status, 1);
   CHECK_CONTAINS(limited.err, "--max-size");
 
   Result result = runX(xar, work + std::to_string(number++),
-                       {"--max-size", "999"}, {});
+                       {"--max-size", "499"}, {});
   CHECK_EQ(result.status, 1);
-  result = runX(xar, work + std::to_string(number++), {"--max-size", "1000"},
+  result = runX(xar, work + std::to_string(number++), {"--max-size", "500"},
                 {});
   CHECK_EQ(result.status, 0);
 }
@@ -1124,7 +1183,7 @@ TEST("x -f replaces files and links and keeps the data of other names") {
   }
 }
 
-TEST("x -f replaces the copies of hard links, each by its own file") {
+TEST("x -f replaces files and links by hard links") {
   const char *const names[] = {"x-cpio-odc-links", "x-cpio-newc-links",
                                "x-xar-hardlinks"};
 
@@ -1146,8 +1205,9 @@ TEST("x -f replaces the copies of hard links, each by its own file") {
     std::string problems;
     readTree(s.target, "", tree, problems);
     expectSame(name + " tree", problems + compareTree(tree,
-                                                      expectation.rows), "");
-    CHECK(inodeOf(s.target + "/one") != inodeOf(s.target + "/two"));
+                                                      expectation.rows) +
+                                  compareLinks(tree, expectation), "");
+    CHECK_EQ(inodeOf(s.target + "/one"), inodeOf(s.target + "/two"));
     expectSame(name + " outside", s.snapshot(), s.before);
     expectSame(name + " leftovers", leftovers(s.target), "");
   }
@@ -1407,7 +1467,9 @@ TEST("x of an Xcode .xip gives the tree with any number of threads") {
       std::string problems;
       readTree(s.target, "", tree, problems);
       expectSame(std::string(name) + " -j" + jobs + " tree",
-                 problems + compareTree(tree, expectation.rows), "");
+                 problems + compareTree(tree, expectation.rows) +
+                     compareLinks(tree, expectation),
+                 "");
       expectSame("outside", s.snapshot(), s.before);
     }
   }

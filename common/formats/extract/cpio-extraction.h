@@ -27,6 +27,12 @@
 // is none, and the package preflight of the extractor (conflicts, links, byte
 // limits) runs in scan().
 //
+// Paths that are links of one file (the same device and inode, and more than
+// one link) become hard links if they have no data of their own or the same
+// data as the first one written. A link whose data differs is a file of its
+// own. The shared file has the mode and the time of the entry that was
+// written.
+//
 // The bytes of the archive come from a feed, which reads them again for each
 // pass, so that every kind of stream (plain, gzip, pbzx, the Content of an
 // .xip) can be used without this code knowing it.
