@@ -24,6 +24,8 @@ public:
   bool isKqueue(int fd) const;
   // The child of a fork has no kqueues, as on Darwin.
   void forkChild();
+  // Around fork(): a thread that ends removes its pipe without the lock of the loader.
+  static void forkLock(bool on);
 
   // A signal was sent to the process (Darwin's number). Async-signal-safe: a handler of the host may call it.
   static void noteSignal(int sig);

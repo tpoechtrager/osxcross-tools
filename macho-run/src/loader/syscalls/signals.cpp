@@ -411,12 +411,14 @@ pid_t Signals::fork() {
   pthread_sigmask(SIG_SETMASK, &all, &old);
   tmu.lock();
   wmu.lock();
+  Kqueues::forkLock(true);
   m.cpu().forkLock(true);
 
   pid_t pid = ::fork();
   int e = errno;
 
   m.cpu().forkLock(false);
+  Kqueues::forkLock(false);
   wmu.unlock();
   tmu.unlock();
 

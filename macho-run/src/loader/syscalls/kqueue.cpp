@@ -242,6 +242,14 @@ void Kqueues::noteSignal(int sig) {
   }
 }
 
+void Kqueues::forkLock(bool on) {
+  if (on) {
+    waitMu.lock();
+  } else {
+    waitMu.unlock();
+  }
+}
+
 void Kqueues::notifyNoted() {
   if (sigNoted.exchange(false)) {
     notify();
@@ -343,6 +351,8 @@ void Kqueues::forkChild() {
   queues.clear();
 
   // The pipes are shared with the parent, also that of this thread. The other threads do not exist here.
+  std::lock_guard<std::mutex> l(waitMu);
+
   for (WakePipe* p : wakePipes) {
     p->drop();
   }

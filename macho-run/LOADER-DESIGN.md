@@ -237,7 +237,8 @@ its channel), found from the stack pointer in the signal handler.
   the host opens files and sockets while the lock is free, so `runWithOwnFiles` calls it in a thread with a descriptor  
   table of its own (`CLOSE_RANGE_UNSHARE`) when the program has more than one thread.
 - Order of the locks: the loader lock, `Signals::tmu` (what the timer thread uses), `Signals::wmu` (the threads in  
-  host calls), `NativeCpu::tidMu`. The timer thread never takes the loader lock.
+  host calls), `waitMu` in `kqueue.cpp` (the pipes of the threads in `kevent`), `NativeCpu::tidMu`. The timer thread  
+  never takes the loader lock. A thread that ends takes `waitMu` without it, so `Signals::fork` holds all of them.
 - The helper is a child of the loader, so the host never answers ECHILD to a wait for any child. When the last child  
   of the program has been reaped, the timer thread interrupts the other waits (`Syscalls::waitsChanged`).
 - No pinning to one CPU (`RunnerAffinity`) in this mode. The helper asks for `SIGKILL`  
