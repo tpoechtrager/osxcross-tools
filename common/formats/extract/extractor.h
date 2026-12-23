@@ -236,6 +236,19 @@ public:
   // a file.
   bool beginFile(const Entry &entry, bool writeHere,
                  const std::vector<Entry> &copies, std::string &error);
+  // Whether later paths of the file that was written for 'source' can be hard
+  // links to it. Its owner must be able to read it: a copy, where no link can
+  // be made, and beginSameFile() read it again.
+  static bool canLink(const Entry &source);
+
+  // Starts a later path of a file that this run completed for 'source', whose
+  // data the archive stores again. write() compares the data with that file
+  // and writes nothing while it is the same; endFile() then makes a hard link
+  // (see makeHardLink()). From the first byte that differs, 'entry' is a file
+  // of its own. It is one from the start if the sizes differ or canLink() is
+  // false.
+  bool beginSameFile(const Entry &source, const Entry &entry,
+                     std::string &error);
   bool write(const uint8_t *data, size_t size, std::string &error);
   bool endFile(std::string &error);
 
@@ -387,6 +400,9 @@ private:
   // failed on a thread makes it false, and its error comes first.
   bool settled(bool done, std::string &error);
   bool finishFile(const Entry &entry, std::string &error);
+  // The data differs from the source of beginSameFile(): creates the file and
+  // copies what was equal so far.
+  bool separateFile(std::string &error);
   bool copyTo(const platform::FileReader &source, const Entry &entry,
               CheckMode mode, std::string &error);
   // The directory of the first 'components.size() - 1' components, which
@@ -455,6 +471,13 @@ private:
   uint64_t fileSize;
   Entry primary;
   std::vector<Entry> copies;
+  // beginSameFile(): the data is compared with 'compareSource', 'compared'
+  // bytes of it were equal, and there is no output file.
+  bool comparing;
+  uint64_t compared;
+  std::string compareSource;
+  platform::FileReader compareReader;
+  std::vector<uint8_t> compareBuffer;
   std::shared_ptr<FileContent> unreadable;
 
   // Null without threads.

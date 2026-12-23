@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 
 #include "common/base/util/format.h"
 #include "common/base/util/text.h"
@@ -93,7 +94,7 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
       written(0), progress(nullptr), replace(false), linked(0), linkCopies(0),
       rootNames(nullptr), maxLevels(openLevels()), deepDepth(0),
       missing(false), lastParent(&root),
-      fileSize(0) {}
+      fileSize(0), comparing(false), compared(0) {}
 
 Extractor::~Extractor() { removeCurrent(); }
 
@@ -1096,7 +1097,7 @@ bool Extractor::copyFile(const std::string &sourcePath, const Entry &entry,
 bool Extractor::beginFile(const Entry &entry, bool writeHere,
                           const std::vector<Entry> &more,
                           std::string &error) {
-  if (output.exists || tree) {
+  if (output.exists || comparing || tree) {
     error = tree ? "internal error: threads write the files"
                  : "internal error: a file is still open";
     return false;
@@ -1127,7 +1128,122 @@ bool Extractor::beginFile(const Entry &entry, bool writeHere,
   return createFile(primary, CLAIM, error);
 }
 
+bool Extractor::canLink(const Entry &source) {
+  return !source.hasMode ||
+         (source.mode & 0400 & ~platform::getUmask()) != 0;
+}
+
+bool Extractor::beginSameFile(const Entry &source, const Entry &entry,
+                              std::string &error) {
+  if (output.exists || comparing || tree || source.size != entry.size ||
+      !canLink(source))
+    return beginFile(entry, true, std::vector<Entry>(), error);
+
+  std::vector<std::string> components;
+  std::string reason;
+
+  if (!splitName(source.path, components, reason) || components.empty()) {
+    error = "internal error: no file to link to";
+    return false;
+  }
+
+  if (!openSource(components, error))
+    return false;
+
+  if (!linkSource.openFile(components.back(), compareReader)) {
+    error = "cannot read " + quote(source.path) + " again to compare it: " +
+            systemError();
+    return false;
+  }
+
+  if (compareReader.getSize() != entry.size) {
+    compareReader.close();
+    return beginFile(entry, true, std::vector<Entry>(), error);
+  }
+
+  primary = entry;
+  compareSource = source.path;
+  fileSize = entry.size;
+  compared = 0;
+  comparing = true;
+  return true;
+}
+
+bool Extractor::separateFile(std::string &error) {
+  comparing = false;
+  copies.clear();
+
+  if (!reserveBytes(primary, 1, error) || !createFile(primary, CLAIM, error))
+    return false;
+
+  compareBuffer.resize(CopyPieceSize);
+
+  for (uint64_t offset = 0; offset < compared;) {
+    const size_t want = static_cast<size_t>(
+        std::min<uint64_t>(compareBuffer.size(), compared - offset));
+    size_t count = 0;
+
+    if (!compareReader.read(offset, compareBuffer.data(), want, count) ||
+        count != want) {
+      error = "cannot read " + quote(compareSource) + " again to copy it";
+      removeCurrent(&error);
+      return false;
+    }
+
+    if (!output.writer.write(compareBuffer.data(), want)) {
+      error = "cannot write " + quote(primary.path) + ": " + systemError();
+      removeCurrent(&error);
+      return false;
+    }
+
+    offset += want;
+    written += want;
+  }
+
+  compareReader.close();
+  return true;
+}
+
 bool Extractor::write(const uint8_t *data, size_t size, std::string &error) {
+  if (comparing) {
+    if (size > fileSize - compared) {
+      error = quote(primary.path) + " has more data than its size";
+      removeCurrent(&error);
+      return false;
+    }
+
+    compareBuffer.resize(CopyPieceSize);
+    size_t same = 0;
+
+    while (same < size) {
+      const size_t want = std::min(compareBuffer.size(), size - same);
+      size_t count = 0;
+
+      if (!compareReader.read(compared + same, compareBuffer.data(), want,
+                              count) ||
+          count != want) {
+        error = "cannot read " + quote(compareSource) +
+                " again to compare it";
+        removeCurrent(&error);
+        return false;
+      }
+
+      if (memcmp(compareBuffer.data(), data + same, want) != 0)
+        break;
+
+      same += want;
+    }
+
+    if (same == size) {
+      compared += size;
+      return true;
+    }
+
+    // What this piece has in common with the source is written from it.
+    if (!separateFile(error))
+      return false;
+  }
+
   if (!output.exists) {
     error = "internal error: no file is open";
     return false;
@@ -1209,6 +1325,18 @@ bool Extractor::copyTo(const platform::FileReader &source, const Entry &entry,
 }
 
 bool Extractor::endFile(std::string &error) {
+  if (comparing) {
+    if (compared != fileSize) {
+      error = quote(primary.path) + " has less data than its size";
+      removeCurrent(&error);
+      return false;
+    }
+
+    comparing = false;
+    compareReader.close();
+    return makeHardLink(compareSource, primary, error);
+  }
+
   if (!output.exists) {
     error = "internal error: no file is open";
     return false;
@@ -1342,6 +1470,8 @@ bool Extractor::placeFile(const Entry &entry,
 // Removes the file that is open. 'error', if given, gets what could not be
 // removed.
 void Extractor::removeCurrent(std::string *error) {
+  comparing = false;
+  compareReader.close();
   output.remove(parentDir(), error);
 }
 
@@ -1394,7 +1524,7 @@ bool Extractor::finishDirectory(const std::string &path,
 }
 
 bool Extractor::finish(std::string &error) {
-  if (output.exists) {
+  if (output.exists || comparing) {
     error = "internal error: a file is still open";
     return false;
   }

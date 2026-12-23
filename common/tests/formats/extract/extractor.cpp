@@ -486,7 +486,103 @@ bool putLink(unpack::Extractor &extractor, const std::string &source,
          extractor.makeHardLink(source, entry, error);
 }
 
+bool feed(unpack::Extractor &extractor, const std::string &data,
+          std::string &error) {
+  return extractor.write(reinterpret_cast<const uint8_t *>(data.data()),
+                         data.size(), error);
+}
+
+// beginSameFile() with the data in two pieces, as a format would.
+bool putSame(unpack::Extractor &extractor, const unpack::Entry &source,
+             const std::string &path, const std::string &data,
+             std::string &error) {
+  const unpack::Entry entry =
+      makeEntry(path, unpack::Entry::FILE, 0600, data.size());
+  bool selected = false;
+  return extractor.scan(entry, selected, error) &&
+         extractor.beginSameFile(source, entry, error) &&
+         feed(extractor, data.substr(0, data.size() / 3), error) &&
+         feed(extractor, data.substr(data.size() / 3), error) &&
+         extractor.endFile(error);
+}
+
 } // unnamed namespace
+
+TEST("a file with the same data is a hard link, one with other data is not") {
+  Target target("extract-same");
+  // More than one piece of 1 MiB.
+  std::string data(2500000, 'a');
+
+  for (size_t i = 0; i < data.size(); i += 777)
+    data[i] = static_cast<char>(i);
+
+  std::string last = data, first = data;
+  last[last.size() - 1] ^= 1;
+  first[0] ^= 1;
+  unpack::Limits limits;
+  // The file, two that differ and one of another size.
+  limits.maxBytes = 3 * data.size() + 3;
+  unpack::Extractor extractor(target.root, limits, std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  const unpack::Entry source =
+      makeEntry("d/f", unpack::Entry::FILE, 0640, data.size());
+  REQUIRE(put(extractor, source, data, error));
+  REQUIRE(putSame(extractor, source, "d/same", data, error));
+  REQUIRE(putSame(extractor, source, "new/same", data, error));
+  REQUIRE(putSame(extractor, source, "last", last, error));
+  REQUIRE(putSame(extractor, source, "first", first, error));
+  REQUIRE(putSame(extractor, source, "short", "abc", error));
+  REQUIRE(putSame(extractor, source, "over", data, error));
+  REQUIRE(extractor.finish(error));
+
+  for (const char *path : {"d/same", "new/same", "over"}) {
+    ut::Context context(path);
+    CHECK(sameFile(target.path + "/d/f", target.path + "/" + path));
+  }
+
+  CHECK(!sameFile(target.path + "/d/f", target.path + "/last"));
+  CHECK(contentOf(target.path + "/last") == last);
+  CHECK(contentOf(target.path + "/first") == first);
+  CHECK_EQ(contentOf(target.path + "/short"), "abc");
+  CHECK_EQ(modeOf(target.path + "/d/same"), 0640u & ~platform::getUmask());
+  CHECK_EQ(modeOf(target.path + "/last"), 0600u & ~platform::getUmask());
+  CHECK_CONTAINS(extractor.summary(), ", 3 hard links");
+}
+
+TEST("a file that differs counts against the limit again") {
+  Target target("extract-same-limit");
+  unpack::Limits limits;
+  limits.maxBytes = 5;
+  unpack::Extractor extractor(target.root, limits, std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  const unpack::Entry source = makeEntry("f", unpack::Entry::FILE, 0644, 3);
+  REQUIRE(put(extractor, source, "abc", error));
+  CHECK(!putSame(extractor, source, "g", "abd", error));
+  CHECK_CONTAINS(error, "limit");
+  CHECK(!ut::pathExists(target.path + "/g"));
+}
+
+TEST("a compared file with more or less data than its size is an error") {
+  Target target("extract-same-size");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  const unpack::Entry source = makeEntry("f", unpack::Entry::FILE, 0644, 3);
+  const unpack::Entry entry = makeEntry("g", unpack::Entry::FILE, 0644, 3);
+  REQUIRE(put(extractor, source, "abc", error));
+  REQUIRE(extractor.beginSameFile(source, entry, error));
+  CHECK(!extractor.finish(error));
+  CHECK(!feed(extractor, "abcd", error));
+  CHECK_CONTAINS(error, "more data");
+  REQUIRE(extractor.beginSameFile(source, entry, error));
+  REQUIRE(feed(extractor, "ab", error));
+  CHECK(!extractor.endFile(error));
+  CHECK_CONTAINS(error, "less data");
+  CHECK(!ut::pathExists(target.path + "/g"));
+}
 
 TEST("hard links are made at the end, also below closed directories") {
   Target target("extract-hardlinks");
