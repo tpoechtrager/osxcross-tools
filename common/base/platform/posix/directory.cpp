@@ -23,6 +23,7 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -66,13 +67,20 @@ bool timeFits(int64_t seconds, uint32_t nanoseconds) {
 }
 
 // Lifts the umask for the lifetime of the object, so that something that is
-// created gets the mode that was asked for.
+// created gets the mode that was asked for. Does nothing if the umask of the
+// process (see getUmask()) removes none of the bits of 'mode'.
 class UmaskLift {
 public:
-  UmaskLift() : old(umask(0)) {}
-  ~UmaskLift() { umask(old); }
+  explicit UmaskLift(mode_t mode)
+      : lifted((getUmask() & mode) != 0), old(lifted ? umask(0) : 0) {}
+
+  ~UmaskLift() {
+    if (lifted)
+      umask(old);
+  }
 
 private:
+  bool lifted;
   mode_t old;
 };
 
@@ -123,6 +131,17 @@ bool isValidDirectoryEntryName(const std::string &name) {
 unsigned getUmask() {
   static const unsigned Mask = static_cast<unsigned>(readUmask());
   return Mask;
+}
+
+unsigned getDescriptorLimit() {
+  struct rlimit limit;
+
+  if (getrlimit(RLIMIT_NOFILE, &limit) != 0)
+    return 0;
+
+  // RLIM_INFINITY is the largest value of the type.
+  return static_cast<unsigned>(
+      std::min<uint64_t>(static_cast<uint64_t>(limit.rlim_cur), 1u << 20));
 }
 
 Directory::Directory() : handle(-1) {}
@@ -186,7 +205,7 @@ bool Directory::makeChild(const std::string &name, Directory &child) {
   // With a umask that removes bits of 0700 the new directory could not be
   // entered, so the mask is lifted for the call.
   {
-    const UmaskLift lift;
+    const UmaskLift lift(0700);
 
     if (mkdirat(fd(*this), name.c_str(), 0700) != 0)
       return false;
@@ -204,7 +223,7 @@ bool Directory::createFile(const std::string &name, FileWriter &writer) {
   writer.close();
   int descriptor;
   // The same for the file: it is read again to make copies.
-  const UmaskLift lift;
+  const UmaskLift lift(0600);
 
   if (!openDescriptor(fd(*this), name.c_str(),
                       O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,

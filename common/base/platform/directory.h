@@ -43,6 +43,10 @@ bool isValidDirectoryEntryName(const std::string &name);
 // have it removed, as open() and mkdir() do.
 unsigned getUmask();
 
+// The most descriptors that the process may have open at once (RLIMIT_NOFILE);
+// 0 if it is not known.
+unsigned getDescriptorLimit();
+
 class Directory {
 public:
   Directory();
@@ -61,8 +65,9 @@ public:
 
   // Creates a subdirectory, which must not exist (errno EEXIST if it does,
   // also for a link), and opens it. It is created with the permission bits
-  // 0700 whatever the umask is, so that it can be entered; setMode() gives it
-  // its final mode.
+  // 0700, also if the umask of getUmask() removes some of them, so that it
+  // can be entered; setMode() gives it its final mode. createFile() does the
+  // same with 0600. A later change of the umask is not seen.
   bool makeChild(const std::string &name, Directory &child);
 
   // Creates a new regular file with the permission bits 0600, open for

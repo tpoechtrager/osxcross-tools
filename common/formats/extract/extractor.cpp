@@ -28,6 +28,19 @@ namespace {
 // The size of the pieces in which a file is copied.
 const size_t CopyPieceSize = 1u << 20;
 
+// The most directories of a path that are kept open. A process with a low
+// limit of descriptors keeps fewer, and none leaves room for the files and
+// the input.
+const size_t MaxOpenLevels = 32;
+const unsigned SpareDescriptors = 64;
+
+size_t openLevels() {
+  const unsigned limit = platform::getDescriptorLimit();
+  return limit <= SpareDescriptors
+             ? 0
+             : std::min<size_t>(limit - SpareDescriptors, MaxOpenLevels);
+}
+
 // What a path costs in memory besides its bytes.
 const uint64_t EntryOverhead = 64;
 
@@ -63,6 +76,17 @@ std::string notEntered(platform::Directory &from, const std::string &name,
          platform::getErrorMessage(errorNumber);
 }
 
+// The order of paths in which '/' is below every other byte, so that the
+// entries below a directory follow it.
+bool beforeInTree(const std::string &a, const std::string &b) {
+  return std::lexicographical_compare(
+      a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
+        const unsigned left = x == '/' ? 0 : static_cast<unsigned char>(x);
+        const unsigned right = y == '/' ? 0 : static_cast<unsigned char>(y);
+        return left < right;
+      });
+}
+
 } // unnamed namespace
 
 Limits::Limits()
@@ -76,7 +100,7 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
       plannedBytes(0), plannedMemory(0), retained(0), bytes(0), files(0),
       directories(0), links(0), stripped(0),
       written(0), progress(nullptr), replace(false), rootNames(nullptr),
-      cacheValid(false), cacheExists(false), cacheNames(nullptr),
+      maxLevels(openLevels()), deepDepth(0), missing(false), lastParent(&root),
       fileOpen(false), replacing(false), fileSize(0) {}
 
 Extractor::~Extractor() { removeCurrent(); }
@@ -288,9 +312,7 @@ void Extractor::startSecondPass() {
   plannedMemory = 0;
   // What a first pass found while it only looked is not true after the
   // directories are created.
-  cache.close();
-  cachePath.clear();
-  cacheValid = false;
+  closeDirectories();
 }
 
 bool Extractor::checkSelection(std::string &error) const {
@@ -422,69 +444,113 @@ bool Extractor::checkExisting(const Parent &parent, const std::string &name,
   return true;
 }
 
-// Opens the directory that holds the last component of 'components'. With
-// 'create' the missing directories above it are created as private ones;
-// without it the walk stops at the first one that is missing and 'result'
-// has no directory. A directory that existed before is entered, not
-// changed; one that did not is created, and a name that the file system
-// finds although the list of the directory above does not have it is an
-// alias of an existing name.
+void Extractor::closeDirectories() {
+  levels.clear();
+  deep.dir.close();
+  deepDepth = 0;
+  deepPath.clear();
+  missing = false;
+  lastParent = &root;
+}
+
+// Keeps 'dir', the directory at 'depth' of 'components', whose ancestors are
+// the open ones. 'dir' gets the descriptor that was replaced, if any.
+void Extractor::addLevel(const std::vector<std::string> &components,
+                         size_t depth, platform::Directory &dir,
+                         Names *names) {
+  if (depth > maxLevels) {
+    deep.dir.swap(dir);
+    deep.names = names;
+    deepDepth = depth;
+    deepPath = joinName(components, depth);
+    return;
+  }
+
+  while (levels.size() >= depth)
+    levels.pop_back();
+
+  levels.emplace_back();
+  Level &level = levels.back();
+  level.name = components[depth - 1];
+  level.dir.swap(dir);
+  level.names = names;
+}
+
 bool Extractor::openParent(const std::vector<std::string> &components,
                            bool create, Parent &result, std::string &error) {
-  const size_t count = components.size() - 1;
-  const std::string path = joinName(components, count);
+  return openDirectory(components, components.size() - 1, create, result,
+                       error);
+}
 
-  if (cacheValid && path == cachePath && (cacheExists || !create)) {
-    result.dir = cacheExists ? &parentDir() : nullptr;
-    result.names = cacheNames;
+// Opens the directory of the first 'count' components. With 'create' the
+// missing directories of it are created as private ones; without it the walk
+// stops at the first one that is missing and 'result' has no directory. A
+// directory that existed before is entered, not changed; one that did not is
+// created, and a name that the file system finds although the list of the
+// directory above does not have it is an alias of an existing name.
+bool Extractor::openDirectory(const std::vector<std::string> &components,
+                              size_t count, bool create, Parent &result,
+                              std::string &error) {
+  if (missing && !create && joinName(components, count) == missingPath) {
+    result = Parent();
     return true;
   }
 
-  cache.close();
-  cachePath.clear();
-  cacheValid = false;
-  cacheExists = false;
-  cacheNames = nullptr;
+  missing = false;
 
-  if (count == 0) {
-    cacheValid = cacheExists = true;
-    cacheNames = rootNames;
-    result.dir = &root;
-    result.names = rootNames;
-    return true;
+  // The open ancestors that are on the path stay.
+  size_t depth = 0;
+
+  while (depth < levels.size() && depth < count &&
+         levels[depth].name == components[depth])
+    depth++;
+
+  while (levels.size() > depth)
+    levels.pop_back();
+
+  Level *from = depth == 0 ? nullptr : &levels[depth - 1];
+
+  if (depth == maxLevels && deepDepth != 0 && deepDepth <= count &&
+      joinName(components, deepDepth) == deepPath) {
+    from = &deep;
+    depth = deepDepth;
+  } else {
+    deep.dir.close();
+    deepDepth = 0;
+    deepPath.clear();
   }
 
-  platform::Directory current, next;
-  platform::Directory *from = &root;
-  Names *fromNames = rootNames;
-  std::string prefix;
-  bool missing = false;
+  std::string prefix = joinName(components, depth);
 
-  for (size_t i = 0; i < count; i++) {
-    if (i != 0)
-      prefix += '/';
-
-    prefix += components[i];
-    const std::string &name = components[i];
+  while (depth < count) {
+    platform::Directory &above = from != nullptr ? from->dir : root;
+    Names *aboveNames = from != nullptr ? from->names : rootNames;
+    const std::string &name = components[depth];
+    platform::Directory next;
     Names *nextNames = nullptr;
     size_t index = 0;
 
+    if (depth != 0)
+      prefix += '/';
+
+    prefix += name;
+
     if (created.find(prefix) != created.end()) {
-      if (!from->openChild(name, next)) {
+      if (!above.openChild(name, next)) {
         error = "cannot open " + quote(prefix) + ": " + systemError();
         return false;
       }
-    } else if (fromNames != nullptr && fromNames->find(name, index)) {
+    } else if (aboveNames != nullptr && aboveNames->find(name, index)) {
       // It existed before: enter it. A file or link at the name is an error
       // for the entry, also with replacement.
-      if (fromNames->claimed[index]) {
+      if (aboveNames->claimed[index]) {
         error = quote(prefix) + " collides with another entry: a file and "
                 "a directory with one name";
         return false;
       }
 
-      if (!from->openChild(name, next)) {
-        error = notEntered(*from, name, prefix, errno);
+      if (!above.openChild(name, next)) {
+        error = notEntered(above, name, prefix, errno);
         return false;
       }
 
@@ -494,7 +560,7 @@ bool Extractor::openParent(const std::vector<std::string> &components,
       if (!retain(prefix.size(), error))
         return false;
 
-      if (!from->makeChild(name, next))
+      if (!above.makeChild(name, next))
         return collision(prefix, errno, error);
 
       created[prefix] = DirectoryInfo();
@@ -504,8 +570,8 @@ bool Extractor::openParent(const std::vector<std::string> &components,
       // found now, so that nothing is written before the error.
       platform::FileInfo info;
 
-      if (fromNames != nullptr) {
-        if (from->getInfo(name, info))
+      if (aboveNames != nullptr) {
+        if (above.getInfo(name, info))
           return collision(prefix, EEXIST, error);
 
         if (errno != ENOENT) {
@@ -515,28 +581,19 @@ bool Extractor::openParent(const std::vector<std::string> &components,
       }
 
       missing = true;
-      break;
+      missingPath = joinName(components, count);
+      result = Parent();
+      return true;
     }
 
-    current.swap(next);
-    from = &current;
-    fromNames = nextNames;
+    depth++;
+    addLevel(components, depth, next, nextNames);
+    from = depth > maxLevels ? &deep : &levels[depth - 1];
   }
 
-  cachePath = path;
-  cacheValid = true;
-
-  if (missing) {
-    result.dir = nullptr;
-    result.names = nullptr;
-    return true;
-  }
-
-  cache.swap(current);
-  cacheExists = true;
-  cacheNames = fromNames;
-  result.dir = &cache;
-  result.names = fromNames;
+  result.dir = from != nullptr ? &from->dir : &root;
+  result.names = from != nullptr ? from->names : rootNames;
+  lastParent = result.dir;
   return true;
 }
 
@@ -625,6 +682,8 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
 
     it = created.insert(std::make_pair(path, DirectoryInfo())).first;
     directories++;
+    // The entries of the directory come next, as a rule.
+    addLevel(components, components.size(), child, nullptr);
   } else if (it->second.explicitEntry) {
     error = quote(entry.path) + " is a directory that is in the archive "
             "twice";
@@ -1059,59 +1118,52 @@ bool Extractor::finish(std::string &error) {
   }
 
   deferred.clear();
-  cache.close();
-  cachePath.clear();
-  cacheValid = false;
 
-  // Directories with an entry of their own, the deepest first, so that a
-  // mode without access does not stop the ones below it.
-  std::vector<std::pair<size_t, std::string> > order;
+  // Directories with an entry of their own, each after those below it, so
+  // that a mode without access does not stop them. In reverse order of the
+  // tree the directories of one directory follow each other.
+  typedef std::pair<const std::string, DirectoryInfo> Created;
+  std::vector<const Created *> order;
 
-  for (const std::pair<const std::string, DirectoryInfo> &item : created) {
+  for (const Created &item : created) {
     if (item.second.explicitEntry)
-      order.push_back(std::make_pair(
-          static_cast<size_t>(std::count(item.first.begin(),
-                                         item.first.end(), '/')),
-          item.first));
+      order.push_back(&item);
   }
 
   std::sort(order.begin(), order.end(),
-            [](const std::pair<size_t, std::string> &a,
-               const std::pair<size_t, std::string> &b) {
-              return a.first > b.first;
+            [](const Created *a, const Created *b) {
+              return beforeInTree(b->first, a->first);
             });
 
-  for (const std::pair<size_t, std::string> &item : order) {
-    const DirectoryInfo &info = created[item.second];
+  for (const Created *item : order) {
+    const std::string &path = item->first;
+    const DirectoryInfo &info = item->second;
     std::vector<std::string> components;
     std::string reason;
-    splitName(item.second, components, reason);
-    platform::Directory current, next;
-    platform::Directory *from = &root;
+    Parent directory;
+    splitName(path, components, reason);
 
-    for (const std::string &component : components) {
-      if (!from->openChild(component, next)) {
-        error = "cannot open " + quote(item.second) + ": " + systemError();
-        return false;
-      }
+    if (!openDirectory(components, components.size(), false, directory, error))
+      return false;
 
-      current.swap(next);
-      from = &current;
-    }
-
-    if (!current.setMode(info.hasMode ? info.mode : 0777)) {
-      error = "cannot set the mode of " + quote(item.second) + ": " +
-              systemError();
+    if (directory.dir == nullptr) {
+      error = "cannot open " + quote(path) + ": " +
+              platform::getErrorMessage(ENOENT);
       return false;
     }
 
-    if (info.hasMtime && !current.setModificationTime(info.mtime)) {
-      error = "cannot set the time of " + quote(item.second) + ": " +
-              systemError();
+    if (!directory.dir->setMode(info.hasMode ? info.mode : 0777)) {
+      error = "cannot set the mode of " + quote(path) + ": " + systemError();
+      return false;
+    }
+
+    if (info.hasMtime && !directory.dir->setModificationTime(info.mtime)) {
+      error = "cannot set the time of " + quote(path) + ": " + systemError();
       return false;
     }
   }
 
+  closeDirectories();
   return checkSelection(error);
 }
 

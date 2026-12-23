@@ -328,8 +328,13 @@ TEST("Directory works with a umask that removes the owner bits") {
   const std::string root = makeRoot("dir-umask");
   platform::Directory directory, child, again;
   platform::FileWriter writer;
-  REQUIRE(directory.openRoot(root));
   const UmaskScope scope(0777);
+
+  // The umask is read once, on first use.
+  if (platform::getUmask() != 0777)
+    SKIP("the umask was read before; run without --no-fork");
+
+  REQUIRE(directory.openRoot(root));
   REQUIRE(directory.makeChild("d", child));
   CHECK_EQ(statOf(root + "/d").st_mode & 07777, 0700u);
   REQUIRE(child.createFile("f", writer));

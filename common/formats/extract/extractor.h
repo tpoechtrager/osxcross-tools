@@ -54,10 +54,11 @@
 // Directories that this run creates above an entry that has no entry of its
 // own get the mode 0700. The mode and the time of a directory that this run
 // created and that has an entry are set when everything else is written,
-// deepest first. After a failure these directories keep the mode 0700 and
-// the creation time.
+// each after the directories below it. After a failure these directories keep
+// the mode 0700 and the creation time.
 
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <utility>
 #include <string>
@@ -257,6 +258,16 @@ private:
 
   enum CheckMode { CHECK, CLAIM, REUSE };
 
+  // A directory of the current path that is kept open. 'names' is null for
+  // one that this run created.
+  struct Level {
+    Level() : names(nullptr) {}
+
+    std::string name;
+    platform::Directory dir;
+    Names *names;
+  };
+
   struct DirectoryInfo {
     DirectoryInfo()
         : explicitEntry(false), hasMode(false), mode(0), hasMtime(false),
@@ -286,15 +297,18 @@ private:
   bool retainPlan(uint64_t bytes, std::string &error);
   bool openParent(const std::vector<std::string> &components, bool create,
                   Parent &result, std::string &error);
+  bool openDirectory(const std::vector<std::string> &components, size_t count,
+                     bool create, Parent &result, std::string &error);
+  void addLevel(const std::vector<std::string> &components, size_t depth,
+                platform::Directory &dir, Names *names);
+  void closeDirectories();
   bool namesOf(platform::Directory &dir, const std::string &path,
                Names *&names, std::string &error);
   bool checkExisting(const Parent &parent, const std::string &name,
                      const std::string &path, Entry::Type type,
                      CheckMode mode, bool &replacing, std::string &error);
   bool isInput(const platform::FileInfo &info) const;
-  platform::Directory &parentDir() {
-    return cachePath.empty() ? root : cache;
-  }
+  platform::Directory &parentDir() { return *lastParent; }
   bool collision(const std::string &path, int errorNumber,
                  std::string &error) const;
   bool countBytes(uint64_t &total, const Entry &entry, uint64_t count,
@@ -338,14 +352,22 @@ private:
   std::map<FileKey, Names> existing;
   Names *rootNames;
 
-  // The parent of the last file or directory, so that the entries of one
-  // directory do not walk the path again. Empty path: the root. A parent
-  // that does not exist (found without creating) is cached as well.
-  platform::Directory cache;
-  std::string cachePath;
-  bool cacheValid;
-  bool cacheExists;
-  Names *cacheNames;
+  // The open directories of the path that was used last, so that a step to a
+  // child, a sibling or back does not walk the path again: levels[i] is the
+  // directory at depth i + 1, for at most 'maxLevels' of them. 'deep' is
+  // the last directory below those, at depth 'deepDepth' (0: none) with the
+  // path 'deepPath'; directories between the two are not kept open.
+  const size_t maxLevels;
+  std::deque<Level> levels;
+  Level deep;
+  size_t deepDepth;
+  std::string deepPath;
+  // A directory that did not exist when it was last looked for without
+  // creating it.
+  bool missing;
+  std::string missingPath;
+  // The directory that openParent() returned last.
+  platform::Directory *lastParent;
 
   // The file that is being written: under a temporary name if it replaces
   // an entry, until it is renamed to 'finalName'.

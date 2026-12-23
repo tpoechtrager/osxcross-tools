@@ -36,6 +36,8 @@ bool isValidDirectoryEntryName(const std::string &name) {
 
 unsigned getUmask() { return 0; }
 
+unsigned getDescriptorLimit() { return 0; }
+
 Directory::Directory() : handle(-1) {}
 Directory::~Directory() {}
 void Directory::close() {}

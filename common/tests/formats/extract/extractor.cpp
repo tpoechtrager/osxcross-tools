@@ -244,4 +244,219 @@ TEST("the limits and the selection") {
   CHECK(!wanted.checkSelection(error));
 }
 
+namespace {
+
+// "d0/d1/.../d<depth-1>".
+std::string deepPath(size_t depth) {
+  std::string path;
+
+  for (size_t i = 0; i < depth; i++)
+    path += (i ? "/d" : "d") + std::to_string(i);
+
+  return path;
+}
+
+} // unnamed namespace
+
+// The open ancestors are limited, and the deeper directories are opened
+// again. The entries go down, come back and go to siblings.
+TEST("a tree deeper than the open directories is written where it belongs") {
+  Target target("extract-deep");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  const std::string deep = deepPath(80);
+  const std::vector<std::string> directories = {
+      deepPath(80), deepPath(31), deepPath(32), deepPath(33),
+      deepPath(32) + "/x", deepPath(40) + "/y/z", deepPath(1) + "/w",
+      deepPath(79) + "/s", deepPath(33) + "/x"};
+
+  for (const std::string &directory : directories) {
+    ut::Context context(directory);
+    REQUIRE(put(extractor, makeEntry(directory, unpack::Entry::DIRECTORY, 0500),
+                "", error));
+  }
+
+  const std::vector<std::string> files = {
+      deep + "/f", deep + "/g", deepPath(33) + "/f", deepPath(34) + "/f",
+      deepPath(33) + "/g", deepPath(2) + "/f", deep + "/h",
+      deepPath(50) + "/f", deepPath(49) + "/f", deepPath(33) + "/x/f",
+      deepPath(32) + "/x/f", "top"};
+
+  for (const std::string &file : files) {
+    ut::Context context(file);
+    REQUIRE(put(extractor,
+                makeEntry(file, unpack::Entry::FILE, 0644, file.size()), file,
+                error));
+  }
+
+  REQUIRE(extractor.finish(error));
+
+  for (const std::string &file : files)
+    CHECK_EQ(contentOf(target.path + "/" + file), file);
+
+  for (const std::string &directory : directories)
+    CHECK_EQ(modeOf(target.path + "/" + directory),
+             0500u & ~platform::getUmask());
+
+  // Implicit directories keep their private mode.
+  CHECK_EQ(modeOf(target.path + "/" + deepPath(50)), 0700u);
+
+  for (const std::string &directory : directories)
+    chmod((target.path + "/" + directory).c_str(), 0700);
+}
+
+// Modes without write or search permission are set after everything below
+// them was written, also between names that sort around the '/'.
+TEST("directories without permissions get their modes and times") {
+  Target target("extract-closed");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  const std::vector<std::string> directories = {"a", "a-x", "a/b", "a/b/c",
+                                                "a/c", "a0"};
+
+  for (size_t i = 0; i < directories.size(); i++) {
+    unpack::Entry entry = makeEntry(directories[i], unpack::Entry::DIRECTORY,
+                                    i % 2 ? 0 : 0400);
+    entry.hasMtime = true;
+    entry.mtime = 1000000 + static_cast<int64_t>(i);
+    REQUIRE(put(extractor, entry, "", error));
+  }
+
+  for (const std::string &directory : directories)
+    REQUIRE(put(extractor, makeEntry(directory + "/f", unpack::Entry::FILE,
+                                     0644, 1), "f", error));
+
+  unpack::Entry link = makeEntry("a/b/l", unpack::Entry::SYMLINK, 0777);
+  link.link = "f";
+  REQUIRE(put(extractor, link, "", error));
+  REQUIRE(extractor.finish(error));
+
+  for (size_t i = 0; i < directories.size(); i++) {
+    ut::Context context(directories[i]);
+    const std::string path = target.path + "/" + directories[i];
+    struct stat info;
+    REQUIRE(lstat(path.c_str(), &info) == 0);
+    CHECK_EQ(info.st_mode & 0777u,
+             static_cast<unsigned>((i % 2 ? 0 : 0400) &
+                                   ~platform::getUmask()));
+    CHECK_EQ(info.st_mtime, static_cast<time_t>(1000000 + i));
+    chmod(path.c_str(), 0700);
+  }
+}
+
+// The file system of the tests is case sensitive: both are created.
+TEST("names that differ only in case are different names") {
+  Target target("extract-case");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  const std::vector<std::string> files = {"a/f", "A/f", "a/B/f", "a/b/f",
+                                          "A/B/f", "a/f2"};
+
+  for (const std::string &file : files)
+    REQUIRE(put(extractor,
+                makeEntry(file, unpack::Entry::FILE, 0644, file.size()), file,
+                error));
+
+  REQUIRE(extractor.finish(error));
+
+  for (const std::string &file : files)
+    CHECK_EQ(contentOf(target.path + "/" + file), file);
+}
+
+TEST("links out of the target are not followed while the path changes") {
+  Target target("extract-outside-links");
+  const std::string outside = ut::tmpDir() + "/extract-outside-links-out";
+  ut::removeAll(outside);
+  REQUIRE(ut::makeDirs(outside));
+  REQUIRE(ut::writeFile(outside + "/f", "old"));
+  REQUIRE(ut::makeDirs(target.path + "/a/b"));
+  REQUIRE(ut::makeSymlink(outside, target.path + "/a/b/link"));
+  REQUIRE(ut::makeSymlink(outside + "/f", target.path + "/a/file"));
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  extractor.setReplace(true);
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("a/b/c/f", unpack::Entry::FILE, 0644, 1),
+              "c", error));
+  // The link below the open directories is never entered.
+  CHECK(!put(extractor,
+             makeEntry("a/b/link/f", unpack::Entry::FILE, 0644, 1), "x",
+             error));
+  REQUIRE(put(extractor, makeEntry("a/file", unpack::Entry::FILE, 0644, 3),
+              "new", error));
+  CHECK(!put(extractor, makeEntry("a/b/link/g", unpack::Entry::FILE, 0644, 1),
+             "x", error));
+  REQUIRE(extractor.finish(error));
+  CHECK_EQ(contentOf(outside + "/f"), "old");
+  CHECK(!ut::pathExists(outside + "/g"));
+  CHECK_EQ(contentOf(target.path + "/a/file"), "new");
+}
+
+// A name that was taken by a file cannot be entered as a directory later,
+// also when its parent is still open.
+TEST("an error in the middle leaves what was written") {
+  Target target("extract-middle");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("a/b", unpack::Entry::DIRECTORY, 0500), "",
+              error));
+  REQUIRE(put(extractor, makeEntry("a/b/f", unpack::Entry::FILE, 0644, 1),
+              "f", error));
+  CHECK(!put(extractor, makeEntry("a/b/f/g", unpack::Entry::FILE, 0644, 1),
+             "g", error));
+  CHECK(!put(extractor, makeEntry("a/b/f", unpack::Entry::FILE, 0644, 1), "h",
+             error));
+  CHECK_EQ(contentOf(target.path + "/a/b/f"), "f");
+  CHECK_EQ(modeOf(target.path + "/a/b"), 0700u);
+  REQUIRE(put(extractor, makeEntry("a/c", unpack::Entry::FILE, 0644, 1), "c",
+              error));
+  CHECK_EQ(contentOf(target.path + "/a/c"), "c");
+}
+
+// The umask is read once, so this only holds in a test process of its own.
+TEST("a umask that removes bits of 0600 or 0700 is lifted") {
+  const std::string path = ut::tmpDir() + "/extract-umask";
+  ut::removeAll(path);
+  REQUIRE(ut::makeDirs(path));
+  const mode_t mask = 0277;
+  const mode_t old = umask(mask);
+
+  if (platform::getUmask() != mask) {
+    umask(old);
+    SKIP("the umask was read before; run without --no-fork");
+  }
+
+  platform::Directory root;
+  REQUIRE(root.openRoot(path));
+  unpack::Extractor extractor(root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  const unpack::Entry file = makeEntry("d/e/f", unpack::Entry::FILE, 0666, 3);
+  bool selected = false;
+  REQUIRE(extractor.scan(file, selected, error));
+  // The copy reads the first file again.
+  const std::vector<unpack::Entry> copies(
+      1, makeEntry("d/e/g", unpack::Entry::FILE, 0666, 3));
+  REQUIRE(extractor.beginFile(file, true, copies, error));
+  REQUIRE(extractor.write(reinterpret_cast<const uint8_t *>("abc"), 3,
+                          error));
+  REQUIRE(extractor.endFile(error));
+  REQUIRE(extractor.finish(error));
+  CHECK_EQ(modeOf(path + "/d/e/f"), 0400u);
+  CHECK_EQ(modeOf(path + "/d/e/g"), 0400u);
+  CHECK_EQ(modeOf(path + "/d/e"), 0700u);
+  CHECK_EQ(umask(mask), mask);
+  umask(old);
+}
+
 #endif
