@@ -234,13 +234,16 @@ Verification checks the cryptographic signature (CMS) and the certificate chain.
 be valid for code signing and end at a self-signed root in the signature, but the root need not  
 be a trusted one. To require a specific root, use a code requirement such as  
 `anchor apple generic` (Apple's root, also for developers), `anchor apple` (Apple's own  
-software) or `certificate root = H"..."`. A chain that is not valid gives `CSSMERR_TP_NOT_TRUSTED` with the  
-reason in parentheses, for example when the root is missing from the signature. Expired  
-certificates give `CSSMERR_TP_CERT_EXPIRED` if they were not valid at the time of the timestamp.  
-Without a timestamp they are accepted, unless the code was signed with `-o expires`.
+software) or `certificate root = H"..."`. A chain that is not valid gives  
+`CSSMERR_TP_NOT_TRUSTED` with the reason in parentheses, for example when the root is missing  
+from the signature. Expired certificates give `CSSMERR_TP_CERT_EXPIRED` if they were not valid at  
+the time of the timestamp. Without a timestamp they are accepted, unless the code was signed with  
+`-o expires`.
 
-Neither signing nor verification checks whether macOS trusts the timestamp authority's root.  
-Apple's `codesign -v` can therefore reject a timestamp that passes verification here.
+If the certificate chain ends at Apple's root, the timestamp must come from an authority under  
+Apple's root, too. For other chains, neither signing nor verification checks whether macOS trusts  
+the root of the timestamp authority. Apple's `codesign -v` can therefore reject a timestamp that  
+passes verification here, and the time shown is only as reliable as that authority.
 
 ## Detached signatures
 
