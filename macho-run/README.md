@@ -387,6 +387,46 @@ and saves the executables, compiler and linker logs, stdout and stderr in `tmp/s
 platforms separate. To add a regression test, put the source in [tests/selftest/](tests/selftest/)  
 and add the expected status to the appropriate table in the script.
 
+## Release packages
+
+`tools/release.sh` builds packages for x86_64, i386, arm64 and armv7 Linux on an x86_64 Linux PC.  
+The programs in them are static (glibc 2.41 of Debian 13), contain Unicorn and need Linux 3.2 (arm64:  
+3.7) or newer, whatever the distribution. The script needs no root and no Docker, only Clang, lld, the LLVM tools,  
+`cmake`, `make`, `git`, `curl`, `ar`, GNU `tar`, `xz` and `python3`. It downloads the  
+[open macOS SDK](https://github.com/tpoechtrager/osxcross-open-sdk), packages of Debian, Unicorn and the  
+sources of the runtime.
+
+```sh
+tools/release.sh
+```
+
+The packages go to `build/release/`, as `.tar.xz` and `.deb`, with their checksums in `SHA256SUMS`.  
+They contain the runtimes for x86_64, arm64, arm64e and i386 macOS. Programs for other architectures and  
+platforms run only if they are statically linked.
+
+| Option | Meaning |
+|---|---|
+| `--local-sdks` | A runtime for every SDK in `sdks/`. The files have `-local-sdks` in their names. Do not publish them, they were built with Apple's SDKs. |
+| `--hosts x86_64,arm64` | Only these hosts (default: all four). |
+| `--formats deb` | Only these formats (`tar.xz`, `deb`). |
+| `--version 1.0` | The version (default: the date of the last commit). |
+| `--output <dir>` | Another directory for the packages. |
+
+To install a package, use one of these:
+
+```sh
+sudo tar -xJf macho-run-<version>-linux-x86_64.tar.xz -C /opt
+sudo dpkg -i macho-run-<version>-linux-x86_64.deb
+```
+
+Both put the files into `/opt/macho-run`. The `.deb` also makes `/usr/bin/macho-run`. With the  
+`.tar.xz`, run `/opt/macho-run/macho-run` or make that link yourself. The file `SOURCES` in the package  
+lists the commit and the origin of the sources, and `licenses/` has the license texts.  
+`/opt/macho-run/tools/binfmt.sh` lets the kernel [run Mach-O files directly](#run-mach-o-files-directly).
+
+A static glibc would load name service modules from the system, so these programs look up host names  
+only in `/etc/hosts` and DNS. Names that only other modules know, such as mDNS names, are not found.
+
 ## Dynamic linking
 
 For a dynamically linked program the loader maps `build/macho-runtime/<variant>/libsystem`  
