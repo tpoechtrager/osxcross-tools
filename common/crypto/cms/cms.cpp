@@ -666,21 +666,6 @@ struct TSTInfo {
   util::Bytes nonce; // unsigned without leading zeros; empty if none
 };
 
-// Whether "YYYYMMDD..." names a day that its month has. parseTime() takes
-// every day up to 31.
-bool isDayOfMonth(const std::string &text) {
-  const auto number = [&](size_t at, size_t count) {
-    return std::stoi(text.substr(at, count));
-  };
-  const int year = number(0, 4), month = number(4, 2), day = number(6, 2);
-  const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-  const int days = month == 2 ? (leap ? 29 : 28)
-                   : month == 4 || month == 6 || month == 9 || month == 11
-                       ? 30
-                       : 31;
-  return day <= days;
-}
-
 // The extensions of a TSTInfo, [1] IMPLICIT Extensions. None is known, so
 // none may be critical.
 bool checkTSTExtensions(const der::Element &extensions) {
@@ -760,8 +745,7 @@ bool parseTSTInfo(const util::Bytes &der, TSTInfo &info) {
                                           util::toBytes(text));
   der::Reader timeReader(encoded);
 
-  if (!timeReader.next(element) || !der::parseTime(element, info.time) ||
-      !isDayOfMonth(text))
+  if (!timeReader.next(element) || !der::parseTime(element, info.time))
     return false;
 
   if (!fields.readOptional(der::TagSequence, element, present) ||
