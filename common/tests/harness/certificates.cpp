@@ -116,7 +116,8 @@ std::string makeLeaf(const TestPKI &pki, const std::string &name,
               "/CN=" + commonName + "/OU=TEAM123456/O=Test/C=US"});
   std::vector<std::string> command = {
       "x509", "-req", "-in", d + name + ".csr", "-CA", pki.intermediatePEM,
-      "-CAkey", d + "int.key", "-set_serial", "9", "-out", d + name + ".pem"};
+      "-CAkey", d + "int.key", "-set_serial", "9", "-extfile", d + "leaf.ext",
+      "-out", d + name + ".pem"};
   command.insert(command.end(), options.begin(), options.end());
   runOpenSSL(command);
   return d + name;

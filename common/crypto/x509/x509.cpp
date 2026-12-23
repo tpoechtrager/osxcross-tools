@@ -510,6 +510,18 @@ bool checkVersion(const der::Element &wrapper) {
 
 } // unnamed namespace
 
+std::string getCommonName(const util::Bytes &name) {
+  der::Reader reader(name);
+  der::Element sequence;
+  std::map<std::string, std::string> attributes;
+
+  if (!reader.read(der::TagSequence, sequence) ||
+      !parseName(sequence, attributes))
+    return std::string();
+
+  return attributes["CN"];
+}
+
 bool parseCertificate(const util::Bytes &data, Certificate &certificate,
                       std::string &error) {
   Certificate result;

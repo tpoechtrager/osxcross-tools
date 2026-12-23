@@ -27,13 +27,17 @@
 #include <string>
 #include <vector>
 
+#include "common/crypto/trust/chain.h"
 #include "common/crypto/x509/x509.h"
 
 namespace identity {
 
 // What differs between the tools that look up an identity.
 struct LookupPolicy {
-  LookupPolicy() : isEligible(nullptr) {}
+  LookupPolicy() : isEligible(nullptr) {
+    chain.allowCASigner = true;
+    chain.knownExtensionArc = "1.2.840.113635.100.6.1";
+  }
 
   // The environment variables for the password of a PKCS#12 file: the
   // password itself and the file that has it. Both are named in messages.
@@ -48,6 +52,12 @@ struct LookupPolicy {
   // The message for a file whose one identity is not eligible, such as
   // "the identity is not an installer identity".
   std::string ineligibleMessage;
+
+  // What the chain of the identity must satisfy, besides that it is complete
+  // and that each certificate is signed by the next one. The default accepts
+  // a self-signed certificate and Apple's extensions. The validity is up to
+  // findIdentity().
+  trust::Policy chain;
 };
 
 // $XDG_CONFIG_HOME/osxcross/keychains, or ~/.config/osxcross/keychains if
@@ -56,12 +66,16 @@ struct LookupPolicy {
 std::string getDefaultKeychain();
 
 // The identity that 'name' selects:
-// - an existing file with exactly one identity (extension), or
+// - an existing file with exactly one identity (extension), whose certificate
+//   must be valid now, or
 // - the identity in the keychains whose certificate has this SHA-1 (40
 //   hexadecimal digits) or whose common name contains 'name', ignoring
 //   case. Certificates outside of their validity period and those that
 //   the policy does not accept are left out; Apple's tools leave out
-//   those that have expired.
+//   those that have expired. An empty name selects nothing.
+// The chain of the identity ends with a self-signed certificate; that an
+// issuer is missing is an error. Issuers that have expired are only used
+// without others that are valid, as Apple's codesign does.
 // Private keys and certificates of all files of the keychains are
 // combined, so that a key, its certificate and the issuers may be in
 // separate files. 'keychains' empty means the default keychain.

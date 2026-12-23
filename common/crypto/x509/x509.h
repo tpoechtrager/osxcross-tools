@@ -77,6 +77,10 @@ struct Certificate {
   util::Bytes signature;
 };
 
+// The common name in an encoded Name, such as Certificate::issuer; empty
+// without one.
+std::string getCommonName(const util::Bytes &name);
+
 // A public key of another kind than RSA, P-256 and P-384 gives
 // UNKNOWN_KEY_TYPE, also one with explicit curve parameters.
 bool parseCertificate(const util::Bytes &der, Certificate &certificate,

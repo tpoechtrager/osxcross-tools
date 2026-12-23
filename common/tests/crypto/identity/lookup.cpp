@@ -16,6 +16,7 @@
 #include <cstdlib>
 
 #include "common/tests/harness/certificates.h"
+#include "common/tests/harness/openssl.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -48,6 +49,51 @@ std::string makeKeychain(const std::string &pki,
 
   return dir;
 }
+
+std::string contentOf(const std::string &path) {
+  std::string content;
+  REQUIRE(ut::readFile(path, content));
+  return content;
+}
+
+// Writes the files of ut::tmpDir() with these names into one PEM file.
+std::string join(const std::string &file,
+                 const std::vector<std::string> &names) {
+  std::string content;
+
+  for (const std::string &name : names)
+    content += contentOf(ut::tmpDir() + "/" + name);
+
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/" + file, content));
+  return ut::tmpDir() + "/" + file;
+}
+
+// The error of a lookup that must fail; empty if it does not.
+std::string findError(const std::string &name,
+                      const std::vector<std::string> &keychains = {}) {
+  x509::Identity found;
+  std::string error;
+  return identity::findIdentity(name, keychains, identity::LookupPolicy(),
+                                found, error)
+             ? std::string()
+             : error;
+}
+
+// The options of openssl for a validity, after the check that it has them.
+std::vector<std::string> validFrom(const std::string &begin,
+                                   const std::string &end) {
+  const ut::RunResult probe = ut::runProcess(
+      {harness::requireOpenSSL(), "x509", "-help"}, {"PATH=/usr/bin:/bin"});
+
+  if (probe.err.find("-not_after") == std::string::npos)
+    SKIP("openssl x509 has no -not_before and -not_after (OpenSSL 3.4)");
+
+  return {"-not_before", begin + "0101000000Z", "-not_after",
+          end + "0101000000Z"};
+}
+
+const char *const CA = "basicConstraints=critical,CA:TRUE\n";
+const char *const Leaf = "keyUsage=critical,digitalSignature\n";
 
 } // unnamed namespace
 
@@ -89,6 +135,122 @@ TEST("a file with one identity of another kind is refused") {
         std::string::npos);
   CHECK(identity::findIdentity(pki + "/mac-installer-identity.pem", {},
                                installerPolicy(), found, error));
+}
+
+TEST("an empty name selects nothing") {
+  const std::string pki = harness::makeApplePKI();
+  const std::string dir = makeKeychain(pki, {"developer-id"});
+  CHECK_EQ(findError("D", {dir}), "");
+  CHECK_EQ(findError("", {dir}), ": no identity found");
+}
+
+TEST("a chain without one of the issuers is refused") {
+  harness::makeCertificate("root", "", CA);
+  harness::makeCertificate("ca", "root", CA);
+  harness::makeCertificate("leaf", "ca", Leaf);
+  harness::makeCertificate("alone", "", Leaf);
+  const std::string advice =
+      " is missing; put it into the file or the keychain directory";
+  const std::string noCA =
+      "the certificate of the issuer \"Test ca\" of \"Test leaf\"" + advice;
+
+  const std::string leafOnly = join("only.pem", {"leaf.key", "leaf.pem"});
+  CHECK_EQ(findError(leafOnly), leafOnly + ": " + noCA);
+  CHECK_EQ(findError("Test leaf", {leafOnly}), "Test leaf: " + noCA);
+
+  const std::string p12 = ut::tmpDir() + "/only.p12";
+  harness::runOpenSSL({"pkcs12", "-export", "-inkey", "leaf.key", "-in",
+                       "leaf.pem", "-out", p12, "-passout", "pass:"});
+  CHECK_EQ(findError(p12), p12 + ": " + noCA);
+
+  const std::string withRoot =
+      join("with-root.pem", {"leaf.key", "leaf.pem", "root.pem"});
+  CHECK_EQ(findError(withRoot), withRoot + ": " + noCA);
+
+  const std::string noRoot =
+      join("no-root.pem", {"leaf.key", "leaf.pem", "ca.pem"});
+  CHECK_EQ(findError(noRoot), noRoot + ": the certificate of the issuer "
+                                       "\"Test root\" of \"Test ca\"" +
+                                  advice);
+
+  CHECK_EQ(findError(join("all.pem", {"root.pem", "leaf.pem", "leaf.key",
+                                      "ca.pem"})),
+           "");
+  CHECK_EQ(findError("Test leaf", {leafOnly, noRoot, withRoot}), "");
+  // A self-signed certificate is its own root.
+  CHECK_EQ(findError(join("self.pem", {"alone.key", "alone.pem"})), "");
+}
+
+TEST("two issuers with the same name") {
+  harness::makeCertificate("root", "", CA);
+  harness::makeCertificate("ca", "root", CA);
+  harness::makeCertificate("leaf", "ca", Leaf);
+  const std::string issuer = join("ca1.pem", {"ca.pem"});
+  harness::makeCertificate("ca", "root", CA);
+  const std::string identity =
+      contentOf(join("id.pem", {"leaf.key", "leaf.pem", "root.pem"}));
+  const std::string right = contentOf(issuer), wrong =
+      contentOf(ut::tmpDir() + "/ca.pem");
+  const std::string file = ut::tmpDir() + "/keys.pem";
+
+  for (const std::string &cas : {right + wrong, wrong + right}) {
+    REQUIRE(ut::writeFile(file, identity + cas));
+    x509::Identity found;
+    std::string error;
+    REQUIRE(identity::findIdentity(file, {}, identity::LookupPolicy(), found,
+                                   error));
+    REQUIRE(found.chain.size() == 3);
+    CHECK(x509::isSignedBy(found.chain[0], found.chain[1], error));
+  }
+
+  REQUIRE(ut::writeFile(file, identity + wrong));
+  CHECK_CONTAINS(findError(file),
+                 "\"Test leaf\" is not signed by \"Test ca\"");
+}
+
+TEST("a file with an expired certificate or one that is not valid yet") {
+  harness::makeCertificate("root", "", CA);
+  harness::makeCertificate("old", "root", Leaf, "1",
+                           validFrom("2015", "2016"));
+  harness::makeCertificate("new", "root", Leaf, "1",
+                           validFrom("2098", "2099"));
+  const std::string old = join("a.pem", {"old.key", "old.pem", "root.pem"});
+  const std::string next = join("b.pem", {"new.key", "new.pem", "root.pem"});
+  CHECK_EQ(findError(old),
+           old + ": the certificate \"Test old\" has expired");
+  CHECK_EQ(findError(next),
+           next + ": the certificate \"Test new\" is not valid yet");
+}
+
+// Measured with Apple's codesign on macOS 26, which also signs with an issuer
+// that has expired.
+TEST("an issuer that is valid comes before one that has expired") {
+  harness::makeCertificate("root", "", CA);
+  harness::makeCertificate("ca", "root", CA);
+  harness::makeCertificate("leaf", "ca", Leaf);
+  const std::string d = ut::tmpDir() + "/";
+  // The same key and name.
+  std::vector<std::string> command = {
+      "x509", "-req", "-in", d + "ca.csr", "-CA", d + "root.pem", "-CAkey",
+      d + "root.key", "-set_serial", "8", "-extfile", d + "ca.ext", "-out",
+      d + "expired.pem"};
+  const std::vector<std::string> period = validFrom("2015", "2016");
+  command.insert(command.end(), period.begin(), period.end());
+  harness::runOpenSSL(command);
+
+  for (const std::vector<std::string> &cas :
+       {std::vector<std::string>{"ca.pem", "expired.pem"},
+        std::vector<std::string>{"expired.pem", "ca.pem"},
+        std::vector<std::string>{"expired.pem"}}) {
+    std::vector<std::string> names = {"leaf.key", "leaf.pem", "root.pem"};
+    names.insert(names.end(), cas.begin(), cas.end());
+    x509::Identity found;
+    std::string error;
+    REQUIRE(identity::findIdentity(join("keys.pem", names), {},
+                                   identity::LookupPolicy(), found, error));
+    REQUIRE(found.chain.size() == 3);
+    CHECK_EQ(found.chain[1].notAfter == 1451606400, cas.size() == 1);
+  }
 }
 
 #ifndef _WIN32

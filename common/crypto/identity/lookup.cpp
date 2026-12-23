@@ -200,6 +200,10 @@ std::vector<keychain::Entry> select(
   const std::string lowerName = lowercaseForIdentityMatch(name);
   std::vector<keychain::Entry> found;
 
+  // Every name contains the empty one, which an unset variable gives.
+  if (name.empty())
+    return found;
+
   for (const keychain::Entry &entry : entries) {
     const x509::Certificate &leaf = entry.identity.chain.front();
 
@@ -218,6 +222,56 @@ std::vector<keychain::Entry> select(
   }
 
   return found;
+}
+
+// Replaces the chain of the identity by one from the certificates of all files
+// that leads to a self-signed certificate and satisfies the policy.
+bool completeChain(const keychain::Reader &reader, const LookupPolicy &policy,
+                   x509::Identity &identity, std::string &error) {
+  std::vector<x509::Certificate> certificates;
+  std::vector<util::Bytes> anchors;
+  trust::Policy chainPolicy = policy.chain;
+  chainPolicy.time = static_cast<int64_t>(time(nullptr));
+  chainPolicy.ignoreValidity = false;
+
+  for (const keychain::File &file : reader.files()) {
+    for (const x509::Certificate &certificate : file.contents.certificates) {
+      certificates.push_back(certificate);
+
+      if (certificate.issuer == certificate.subjectName)
+        anchors.push_back(certificate.der);
+    }
+  }
+
+  const x509::Certificate leaf = identity.chain.front();
+  std::string reason;
+
+  if (trust::verifyChain(leaf, certificates, anchors, chainPolicy,
+                         identity.chain, reason))
+    return true;
+
+  chainPolicy.ignoreValidity = true;
+
+  if (trust::verifyChain(leaf, certificates, anchors, chainPolicy,
+                         identity.chain, reason))
+    return true;
+
+  // The chain of buildIdentities() ends where an issuer is missing.
+  const x509::Certificate &last = identity.chain.back();
+  bool missing = last.issuer != last.subjectName;
+
+  for (const x509::Certificate &certificate : certificates)
+    missing = missing && certificate.subjectName != last.issuer;
+
+  if (missing)
+    error = "the certificate of the issuer \"" +
+            x509::getCommonName(last.issuer) + "\" of \"" +
+            last.commonName +
+            "\" is missing; put it into the file or the keychain directory";
+  else
+    error = reason;
+
+  return false;
 }
 
 } // unnamed namespace
@@ -255,7 +309,21 @@ bool findIdentity(const std::string &name,
       return false;
     }
 
+    const x509::Certificate &leaf = all.front().identity.chain.front();
+    const int64_t now = static_cast<int64_t>(time(nullptr));
+
+    if (now < leaf.notBefore || now > leaf.notAfter) {
+      error = file + ": the certificate \"" + leaf.commonName + "\" " +
+              (now < leaf.notBefore ? "is not valid yet" : "has expired");
+      return false;
+    }
+
     identity = all.front().identity;
+
+    if (!completeChain(reader, policy, identity, error)) {
+      error = file + ": " + error;
+      return false;
+    }
 
     if (source)
       *source = file;
@@ -299,6 +367,11 @@ bool findIdentity(const std::string &name,
   }
 
   identity = found.front().identity;
+
+  if (!completeChain(reader, policy, identity, error)) {
+    error = name + ": " + error;
+    return false;
+  }
 
   if (source)
     *source = found.front().keychain;
