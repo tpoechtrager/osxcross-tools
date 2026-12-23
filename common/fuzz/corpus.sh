@@ -207,12 +207,12 @@ if "partitions" in targets:
 
 if "apfs" in targets:
     # Changes of a container that fuzz-apfs.cpp makes: none, and one in each
-    # block that has a structure.
+    # block that has a structure, and in the values of the leaves.
     for flags in range(8):
         with open(os.path.join(out, "apfs", "whole-%d" % flags), "wb") as f:
             f.write(bytes([flags]))
-        for block in range(1, 20):
-            for offset in (32, 40, 56, 128, 4056):
+        for block in [*range(1, 40), 85, 86]:
+            for offset in (0, 8, 32, 40, 56, 128, 3700, 3900, 4000, 4056):
                 name = "change-%d-%d-%d" % (flags, block, offset)
                 with open(os.path.join(out, "apfs", name), "wb") as f:
                     f.write(bytes([flags, block, offset & 255, offset >> 8, 0,
