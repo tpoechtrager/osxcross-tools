@@ -20,6 +20,7 @@
 #include "common/crypto/crypto.h"
 #include "common/crypto/trust/chain.h"
 #include "common/codesign/signature/code-directory.h"
+#include "common/codesign/signature/slots.h"
 #include "policy/directory.h"
 
 namespace identity {
@@ -159,6 +160,36 @@ verify::Status checkChain(const signature::EmbeddedSignature &embedded,
 
   data.chain = path;
   return verify::VALID;
+}
+
+// Whether the verification accepts a new CMS signature. It would not with a
+// time-stamp and an issuer that has expired, for example.
+bool checkFinishedCMS(const std::vector<util::Bytes> &codeDirectories,
+                      const util::Bytes &der, std::string &error) {
+  std::vector<blob::Entry> entries = {
+      {signature::SlotCodeDirectory, codeDirectories.front()}};
+
+  for (size_t i = 1; i < codeDirectories.size(); ++i)
+    entries.push_back(
+        {static_cast<uint32_t>(signature::SlotAlternateCodeDirectories + i -
+                               1),
+         codeDirectories[i]});
+
+  entries.push_back({signature::SlotSignature,
+                     blob::make(blob::MagicBlobWrapper, der)});
+  const util::Bytes superBlob =
+      blob::makeSuperBlob(blob::MagicEmbeddedSignature, entries);
+  signature::EmbeddedSignature embedded;
+  cms::SignedData data;
+  std::string reason;
+
+  if (signature::parseEmbeddedSignature(superBlob.data(), superBlob.size(),
+                                        embedded, reason) &&
+      checkCMS(embedded, data, reason) == verify::VALID)
+    return true;
+
+  error = "the new signature would not be valid: " + reason;
+  return false;
 }
 
 } // unnamed namespace
@@ -341,19 +372,20 @@ bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
         crypto::hash(signature::getHashAlgorithm(hashTypes[i]),
                      codeDirectories[i])});
 
-  if (!hasTimestampURL)
-    return cms::sign(identity, codeDirectories.front(), hashes, signingTime,
-                     der, error);
+  cms::Timestamper timestamper;
 
-  const http::URL &url = timestampURL;
+  if (hasTimestampURL) {
+    const http::URL &url = timestampURL;
+    timestamper = [&url](const util::Bytes &signature, util::Bytes &token,
+                         std::string &message) {
+      return getTimestampToken(url, signature, TimestampTimeoutSeconds, token,
+                               message);
+    };
+  }
+
   return cms::sign(identity, codeDirectories.front(), hashes, signingTime,
-                   der, error,
-                   [&url](const util::Bytes &signature, util::Bytes &token,
-                          std::string &message) {
-                     return getTimestampToken(url, signature,
-                                              TimestampTimeoutSeconds, token,
-                                              message);
-                   });
+                   der, error, timestamper) &&
+         checkFinishedCMS(codeDirectories, der, error);
 }
 
 bool isAcceptedAuthority(

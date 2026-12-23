@@ -88,6 +88,10 @@ so the order may differ from Apple's concurrent verifier.
 `--deep`. If signing or timestamping fails, the original files stay in place. The tool needs  
 space for temporary files and write access to the directories containing the files it replaces.
 
+Before anything is written, `codesign` checks a new signature that was made with a certificate in  
+the same way as the verification. It does not write a signature that would not be valid, for  
+example one with a time-stamp when the certificate of an issuer has expired.
+
 If a file replacement fails, `codesign` tries to restore the originals in reverse order. If  
 restoration fails, the error message identifies the backup to recover. Each bundle on the  
 command line is handled separately. A crash or power loss can interrupt the update.

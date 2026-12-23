@@ -249,6 +249,43 @@ TEST("the validity of certificates at the time of a token") {
   }
 }
 
+TEST("a signature that would not be valid is not written") {
+  const std::string openssl = harness::requireOpenSSL();
+
+  if (ut::runProcess({openssl, "x509", "-help"}, {"PATH=/usr/bin:/bin"})
+          .err.find("-not_after") == std::string::npos)
+    SKIP("openssl x509 has no -not_before and -not_after (OpenSSL 3.4)");
+
+  // The certificate of the issuer has expired.
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string d = pki.dir + "/";
+  harness::runOpenSSL({"x509", "-req", "-in", d + "int.csr", "-CA",
+                       pki.rootPEM, "-CAkey", d + "root.key", "-set_serial",
+                       "4", "-extfile", d + "int.ext", "-not_before",
+                       "20150101000000Z", "-not_after", "20160101000000Z",
+                       "-out", d + "old.pem"});
+  const std::string file = d + "old-identity.pem";
+  REQUIRE(ut::writeFile(file, readText(pki.leafKey) + readText(pki.leafPEM) +
+                                  readText(d + "old.pem") +
+                                  readText(pki.rootPEM)));
+
+  const std::string tsa = harness::makeTestTSA();
+  harness::TestTSAServer server(tsa, "reply");
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string before = readText(path);
+  ut::RunResult result = harness::runCodesign(
+      {"-s", file, "--timestamp=" + server.getURL(), path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(server.getRequestCount(), 1);
+  CHECK_EQ(result.err, path + ": the new signature would not be valid: "
+                              "\"Test Developer ID CA\" has expired\n");
+  CHECK(readText(path) == before);
+
+  result = harness::runCodesign({"-s", file, "--timestamp=none", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+}
+
 TEST("a public time-stamp authority") {
   const char *url = getenv("CODESIGN_TEST_TIMESTAMP_URL");
 
