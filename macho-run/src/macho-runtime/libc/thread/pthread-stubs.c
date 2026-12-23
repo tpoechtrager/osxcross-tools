@@ -1448,8 +1448,9 @@ int pthread_rwlock_init(void* l, const void* a) {
 }
 
 int pthread_rwlock_destroy(void* l) {
-  (void)l;
-  return 0;
+  struct rw* p = l;
+
+  return __atomic_load_n(&p->state, ACQ) ? EBUSY : 0;
 }
 
 int pthread_rwlock_tryrdlock(void* l) {
@@ -1479,9 +1480,11 @@ int pthread_rwlock_rdlock(void* l) {
   for (;;) {
     int s = __atomic_load_n(&p->state, ACQ);
 
-    if (s < 0)
+    if (s < 0) {
+      if (owned(&p->writer, p->shared))
+        return EDEADLK;
       emu_fwait_sig(&p->state, s, NOTIMEOUT);
-    else if (__atomic_compare_exchange_n(&p->state, &s, s + 1, 0, ACQ, __ATOMIC_RELAXED))
+    } else if (__atomic_compare_exchange_n(&p->state, &s, s + 1, 0, ACQ, __ATOMIC_RELAXED))
       return 0;
   }
 }
@@ -1494,6 +1497,8 @@ int pthread_rwlock_wrlock(void* l) {
     int s = __atomic_load_n(&p->state, ACQ);
 
     if (s) {
+      if (s < 0 && is_owner(&p->writer, &me))
+        return EDEADLK;
       emu_fwait_sig(&p->state, s, NOTIMEOUT);
       continue;
     }

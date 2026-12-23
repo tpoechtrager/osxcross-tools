@@ -431,7 +431,9 @@ std::vector<uint8_t> toGuestAddr(const sockaddr* sa, socklen_t len) {
   return out;
 }
 
-enum class OptKind { Int, Timeval, Linger, Raw, NoSigpipe, SourceMreq, GroupReq, GroupSourceReq, Bytes };
+enum class OptKind {
+  Int, Timeval, Linger, Raw, NoSigpipe, SourceMreq, GroupReq, GroupSourceReq, Bytes, PeerCred, PeerPid
+};
 
 struct OptInfo {
   int level;
@@ -646,6 +648,23 @@ bool mapOption(int level, int name, OptInfo& o) {
       return false;
   }
 
+  return false;
+}
+
+// The options of SOL_LOCAL, which has the number of IPPROTO_IP.
+bool mapLocalOption(int fd, int level, int name, OptInfo& o) {
+#if defined(__linux__) && defined(SO_PEERCRED)
+  int domain = 0;
+  socklen_t len = sizeof domain;
+
+  if (level == 0 && name >= 1 && name <= 3 && getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) == 0 &&
+      domain == AF_UNIX) {
+    o.kind = name == 1 ? OptKind::PeerCred : OptKind::PeerPid;
+    return true;
+  }
+#else
+  (void)fd, (void)level, (void)name, (void)o;
+#endif
   return false;
 }
 
@@ -1815,7 +1834,8 @@ int64_t NetCall::doGetOpt() {
     return -EFault;
   }
 
-  if (!mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o)) {
+  if (!mapLocalOption(fd, (int)(int32_t)a[1], (int)(int32_t)a[2], o) &&
+      !mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o)) {
     return badOption((int)(int32_t)a[1]);
   }
 
@@ -1876,6 +1896,30 @@ int64_t NetCall::doGetOpt() {
 
       break;
     }
+
+#if defined(__linux__) && defined(SO_PEERCRED)
+    case OptKind::PeerCred:
+    case OptKind::PeerPid: {
+      ucred cred;
+      socklen_t l = sizeof cred;
+      rc = getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &l);
+
+      if (rc == 0 && cred.uid == (uid_t)-1) { // no peer
+        rc = -1;
+        errno = ENOTCONN;
+      } else if (rc == 0 && o.kind == OptKind::PeerPid) {
+        put32(out, (uint32_t)cred.pid);
+        outLen = 4;
+      } else if (rc == 0) { // struct xucred: version, uid, number of groups, 16 groups
+        put32(out + 4, cred.uid);
+        put32(out + 8, 1);
+        put32(out + 12, cred.gid);
+        outLen = 76;
+      }
+
+      break;
+    }
+#endif
 
     default: {
       socklen_t l = sizeof out;
@@ -2005,6 +2049,13 @@ int64_t NetCall::doPoll() {
 
     if (invalid[i]) {
       ev = 0x20;
+    }
+
+    // Darwin reports the end of a pipe or terminal as readable too.
+    if (ev & 0x10) {
+      uint16_t requested;
+      memcpy(&requested, &raw[i * 8 + 4], 2);
+      ev |= requested & (0x1 | 0x40);
     }
 
     uint16_t rev = (uint16_t)ev;

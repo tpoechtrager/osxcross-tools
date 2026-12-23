@@ -658,7 +658,8 @@ printf-grouping printf-grouping 0
 file-darwin file-darwin 0
 stdio-darwin stdio-darwin 0
 quick-exit quick-exit 3
-exec-argv0 exec-argv0 0"
+exec-argv0 exec-argv0 0
+peer-closed peer-closed 0"
 # MACHO_RUN_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
 if [ "${MACHO_RUN_HOSTTESTS:-0}" = 1 ]; then

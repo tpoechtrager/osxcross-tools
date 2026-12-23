@@ -168,7 +168,8 @@ Unicorn has no AVX2, so the baseline runs there.
   `SO_KEEPALIVE`, `SO_LINGER`, `SO_SNDBUF`, `SO_RCVBUF`, `SO_SNDTIMEO`, `SO_RCVTIMEO`, `SO_ERROR`, `SO_TYPE`,
   `SO_NOSIGPIPE`), `TCP_NODELAY`, `TCP_MAXSEG`, `TCP_KEEPALIVE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`, `IPV6_V6ONLY` and the IP
   and IPv6 TTL, TOS and multicast options (also
-  source-specific ones and the `MCAST_*` options of RFC 3678).  
+  source-specific ones and the `MCAST_*` options of RFC 3678), and `LOCAL_PEERCRED` (with one group),
+  `LOCAL_PEERPID` and `LOCAL_PEEREPID` of local sockets on a Linux host.  
   Other options fail with `ENOPROTOOPT`.  
   A blocking call waits in the host
   with real threads (`--native`), so only its thread waits.  
