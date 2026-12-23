@@ -147,7 +147,8 @@ def chunk_fork(data, encode, stored_first=False, marker=b"\x06"):
 
 
 ATTR_KINDS = ("attr", "attr-stored", "lzvn-attr", "lzvn-attr-stored",
-              "lzfse-attr", "lzfse-attr-stored", "type9", "type14")
+              "lzfse-attr", "lzfse-attr-stored", "type9", "type14",
+              "type5")
 RSRC_KINDS = ("rsrc", "rsrc-stored-first", "rsrc-stored-last", "lzvn-rsrc",
               "lzvn-rsrc-stored-first", "lzfse-rsrc",
               "lzfse-rsrc-stored-first", "type10")
@@ -431,8 +432,10 @@ class Builder:
                     value = decmpfs(9, size, b"\xcc" + item.content)
                 elif item.compress == "type10":
                     value = decmpfs(10, size, b"")
-                else:
+                elif item.compress == "type14":
                     value = decmpfs(14, size, b"")
+                else:
+                    value = decmpfs(5, size, b"")
                 attrs.append(("com.apple.decmpfs", value))
             for name, value in attrs:
                 key = (u16(0) + u32(item.cnid) + u32(0) + units(name))
@@ -662,7 +665,7 @@ class Builder:
             size = len(src.content)
             storage = "plain"
             extra = hashlib.sha1(src.content).hexdigest()
-            if src.compress == "type14":
+            if src.compress in ("type5", "type14"):
                 storage = "unsupported"
                 extra = "ERROR"
             elif src.compress in ATTR_KINDS:
@@ -793,6 +796,8 @@ def model(hfsx=False):
           compress="type10")
     # Type 14 (LZBITMAP) is not read.
     b.add("zip/type14", "file", content=sample("t14", 100), compress="type14")
+    # A type that no tool reads.
+    b.add("zip/type5", "file", content=sample("t5", 100), compress="type5")
     b.add("zip/with-attrs", "file", content=sample("xa", 500),
           compress="attr",
           attrs=[("com.apple.FinderInfo", bytes(32)),
