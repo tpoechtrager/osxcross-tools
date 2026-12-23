@@ -1280,6 +1280,8 @@ arm64e_check() {
   out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_RUN="$EMU_RUN" ARM64E_OUT="$OUT/arm64e" \
     ARM64E_REQUIRE_CHECKED=$require ARM64E_PREBUILT=${EMU_PREBUILT:-0} EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/arm64e/run.sh" 2>&1); rc=$?
   case $out in *"arm64e: skipped"*) echo "limit arm64e: $(echo "$out" | head -1)"; return;; esac
+  case $out in *"this CPU lacks the pointer authentication instructions"*)
+    echo "limit arm64e: not run with --native, the CPU has no pointer authentication"; return;; esac
   echo "$out" | sed -n 's/^arm64e: \(checked signatures: not run.*\)/limit arm64e: \1/p'
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^arm64e: '; echo "FAIL arm64e: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
