@@ -453,8 +453,9 @@ bool collectNested(const Bundle &bundle, bool strict,
   if (bundle.resources.empty())
     return true;
 
-  const std::vector<Rule> rules = {makeRule(NestedDirs, 10, false, false,
-                                            true)};
+  // The nested code of the seal: in NestedDirs, and directly in the content
+  // directory.
+  const std::vector<Rule> rules = getDefaultRules(bundle.resources).rules2;
   std::vector<Entry> entries;
 
   if (!walk(bundle, rules, /*nestedAware=*/true, strict, std::string(),

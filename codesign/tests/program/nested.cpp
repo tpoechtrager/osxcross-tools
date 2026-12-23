@@ -102,6 +102,32 @@ TEST("code nested in nested code") {
                      "--validated:" + shownLib + "\n");
 }
 
+TEST("--deep signs code directly in Contents/ and Versions/A/") {
+  const std::string app = harness::makeMacApp();
+  const std::string top = app + "/Contents/top.dylib";
+  const std::string extra =
+      app + "/Contents/Frameworks/Lib.framework/Versions/A/libextra.dylib";
+  harness::copyMachO("arm64-dylib", "extra.dylib");
+  std::string data;
+  REQUIRE(ut::readFile(ut::tmpDir() + "/extra.dylib", data));
+  REQUIRE(ut::writeFile(top, data, 0755));
+  REQUIRE(ut::writeFile(extra, data, 0755));
+
+  ut::RunResult result = harness::runCodesign({"-s", "-", "--deep", app});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+
+  for (const std::string &path : {top, extra}) {
+    ut::Context context(path);
+    result = harness::runCodesign({"-d", "-v", path});
+    CHECK_CONTAINS(result.err, "flags=0x2(adhoc)");
+  }
+
+  result = harness::runCodesign({"-v", "--deep", "--strict", app});
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+}
+
 TEST("frameworks that share their content directory by links") {
   // Level i has two frameworks whose Versions/Current is level i + 1, so
   // 2^30 paths lead to the last one.
