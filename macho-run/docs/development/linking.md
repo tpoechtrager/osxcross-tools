@@ -120,15 +120,17 @@ from the runtime directory by its file name.
 
 | File | Built | Contents |
 |---|---|---|
-| `libresolv.9.dylib` | always | `res_9_ninit` (fails), `res_9_getservers` and `res_9_ndestroy` (do nothing). |
+| `libresolv.9.dylib` | always | `res_9_ninit` and `res_9_nsearch` (fail), `res_9_getservers`, `res_9_nclose` and `res_9_ndestroy` (do nothing). |
 | `libxar.1.dylib` | always | The 19 functions that `ld-classic` of the Command Line Tools imports. They fail (null pointer or -1): no archive can be opened. |
 | `libc++.1.dylib`, `libc++abi.dylib` | unless `LIBCXX=0`, every variant | libc++ and libc++abi of the llvm-project version of your Clang, configured like the SDK's. `libc++.1.dylib` re-exports `libc++abi.dylib`. Exceptions: DWARF (`arm64`, `arm64_32`, `armv7k`, `x86_64`) or SjLj (`armv6`, `armv7`, `armv7s`). |
 | `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from the pinned tarball of zlib.net. |
 | `libobjc.A.dylib` | `arm64`, `arm64e`, `arm64_32` and `x86_64` unless `OBJC=0` or `LIBCXX=0` | The [Objective-C runtime](frameworks.md#objective-c-and-corefoundation). |
 | `CoreFoundation` | `arm64` and `x86_64` macOS unless `COREFOUNDATION=0` | [CoreFoundation](frameworks.md#objective-c-and-corefoundation) of swift-corelibs-foundation. |
 | `SystemConfiguration` | with `CoreFoundation` | The `kSCPropNetProxies*` keys and `SCDynamicStoreCopyProxies`, which returns an empty dictionary: there are no system proxies. |
+| `Security` | with `CoreFoundation` | Certificates and policies as objects, random bytes and error texts. There is no keychain, and a certificate is never trusted: `SecTrustEvaluateWithError` always fails. |
+| `IOKit` | with `CoreFoundation` | A registry without entries: searches find nothing, and there are no power sources. |
 | `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | where the two above are not built; 32-bit `ARM` only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](../using/xcode-tools.md) imports. They are found by their file name, also below `/System/Library/`. `CoreAnalytics` is always a stand-in, and `Foundation` without `OPTLIBS=foundation` ([Foundation](frameworks.md#foundation)). |
-| `SystemConfiguration`, `CoreServices` | `arm64` and `x86_64` macOS | Stand-ins that programs link by default, such as curl: `SCDynamicStoreCopyProxies` returns no dictionary, `CoreServices` is empty. |
+| `SystemConfiguration`, `CoreServices` | `arm64` and `x86_64` macOS | Stand-ins that programs link by default, such as curl: `SCDynamicStoreCopyProxies` returns no dictionary. `LSOpenCFURLRef` finds no application, and `FSEventStreamCreate` returns no stream. |
 
 `make` fetches `libcxx`, `libcxxabi` and `libc` of llvm-project into `tmp/` on the first build (not with `LIBCXX=0`).  
 With `LIBCXX=0` or `ZLIB=0` a program that needs `/usr/lib/libc++.1.dylib` fails with status 118 and a

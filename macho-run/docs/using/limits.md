@@ -22,6 +22,8 @@ See [Unicorn](unicorn.md#limits) for the limits of emulation.
   initializers, thread-local storage and unwinding can fail.  
   See [dlopen and the image list](../development/linking.md#dlopen-and-the-image-list)
   for what `dlopen` supports.
+- Programs that verify TLS certificates with `Security.framework`, such as those of Go, get an error for every certificate.  
+  Programs with OpenSSL use the certificates of the host (`/etc/ssl/cert.pem`).
 - Terminal settings can be changed on a Linux host only, and they are not restored after `SIGKILL`
   (see [Terminals](../development/processes.md#terminals)).  
   A nested run whose parents have ended counts as the outermost one.

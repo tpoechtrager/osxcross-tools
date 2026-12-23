@@ -1,0 +1,359 @@
+// Security.framework as far as command-line programs need it to load and to go on without a keychain: certificates and
+// policies as objects that hold their data, and errors for the rest. There is no keychain, no trust store and no check of
+// certificates here: a trust evaluation always fails, whatever it is given.
+#include <CoreFoundation/CoreFoundation.h>
+#include <CFRuntime.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+#define EXPORT __attribute__((visibility("default")))
+#define STRING(name, value) EXPORT const CFStringRef name = CFSTR(value);
+
+STRING(kSecClass, "class")
+STRING(kSecClassCertificate, "cert")
+STRING(kSecMatchLimit, "m_Limit")
+STRING(kSecMatchLimitAll, "m_LimitAll")
+STRING(kSecReturnRef, "r_Ref")
+STRING(kSecPolicyAppleSSL, "1.2.840.113635.100.1.3")
+STRING(kSecPolicyAppleRevocation, "1.2.840.113635.100.1.21")
+STRING(kSecPolicyOid, "SecPolicyOid")
+STRING(kSecPolicyName, "SecPolicyName")
+STRING(kSecPolicyClient, "SecPolicyClient")
+
+enum {
+  Success = 0,
+  Param = -50,
+  NotAvailable = -25291,
+  ItemNotFound = -25300,
+  NoDefaultKeychain = -25307,
+  ServiceNotAvailable = -67585,
+};
+
+// A certificate holds its DER data, a policy its properties, a trust the certificates.
+typedef struct {
+  CFRuntimeBase base;
+  CFTypeRef value;
+} Object;
+
+static CFTypeID certificateType, policyType, trustType;
+static pthread_once_t once = PTHREAD_ONCE_INIT;
+
+static void finalize(CFTypeRef object) {
+  CFTypeRef value = ((const Object*)object)->value;
+
+  if (value) {
+    CFRelease(value);
+  }
+}
+
+static Boolean equal(CFTypeRef a, CFTypeRef b) {
+  return CFEqual(((const Object*)a)->value, ((const Object*)b)->value);
+}
+
+static CFHashCode hash(CFTypeRef object) {
+  return CFHash(((const Object*)object)->value);
+}
+
+static const CFRuntimeClass certificateClass = {.className = "SecCertificate", .finalize = finalize, .equal = equal, .hash = hash};
+static const CFRuntimeClass policyClass = {.className = "SecPolicy", .finalize = finalize, .equal = equal, .hash = hash};
+static const CFRuntimeClass trustClass = {.className = "SecTrust", .finalize = finalize};
+
+static void registerTypes(void) {
+  certificateType = _CFRuntimeRegisterClass(&certificateClass);
+  policyType = _CFRuntimeRegisterClass(&policyClass);
+  trustType = _CFRuntimeRegisterClass(&trustClass);
+}
+
+static CFTypeID typeOf(const CFTypeID* type) {
+  pthread_once(&once, registerTypes);
+  return *type;
+}
+
+// Takes over the reference to VALUE.
+static CFTypeRef create(const CFTypeID* type, CFTypeRef value) {
+  Object* o = value ? (Object*)_CFRuntimeCreateInstance(NULL, typeOf(type), sizeof(Object) - sizeof(CFRuntimeBase), NULL) : NULL;
+
+  if (o) {
+    o->value = value;
+  } else if (value) {
+    CFRelease(value);
+  }
+
+  return o;
+}
+
+static Boolean is(CFTypeRef object, const CFTypeID* type) {
+  return object && CFGetTypeID(object) == typeOf(type);
+}
+
+EXPORT CFTypeID SecCertificateGetTypeID(void) {
+  return typeOf(&certificateType);
+}
+
+EXPORT CFTypeID SecPolicyGetTypeID(void) {
+  return typeOf(&policyType);
+}
+
+EXPORT CFTypeID SecTrustGetTypeID(void) {
+  return typeOf(&trustType);
+}
+
+// Only the outer SEQUENCE of the DER data is checked: its length has to be that of the data.
+static Boolean isSequence(CFDataRef data) {
+  const uint8_t* p = CFDataGetBytePtr(data);
+  CFIndex n = CFDataGetLength(data), length = 0, head = 2;
+
+  if (n < 2 || p[0] != 0x30) {
+    return 0;
+  }
+
+  if (p[1] < 0x80) {
+    length = p[1];
+  } else {
+    int bytes = p[1] & 0x7f;
+
+    if (!bytes || bytes > 4 || n < 2 + bytes) {
+      return 0;
+    }
+
+    for (int i = 0; i < bytes; i++) {
+      length = length << 8 | p[2 + i];
+    }
+
+    head += bytes;
+  }
+
+  return length == n - head;
+}
+
+EXPORT CFTypeRef SecCertificateCreateWithData(CFAllocatorRef allocator, CFDataRef data) {
+  return data && isSequence(data) ? create(&certificateType, CFDataCreateCopy(allocator, data)) : NULL;
+}
+
+EXPORT CFDataRef SecCertificateCopyData(CFTypeRef certificate) {
+  return is(certificate, &certificateType) ? CFRetain(((const Object*)certificate)->value) : NULL;
+}
+
+static CFMutableDictionaryRef properties(CFStringRef oid) {
+  CFMutableDictionaryRef d =
+      CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+
+  if (d) {
+    CFDictionarySetValue(d, kSecPolicyOid, oid);
+  }
+
+  return d;
+}
+
+EXPORT CFTypeRef SecPolicyCreateSSL(Boolean server, CFStringRef hostname) {
+  CFMutableDictionaryRef d = properties(kSecPolicyAppleSSL);
+
+  if (d && hostname) {
+    CFDictionarySetValue(d, kSecPolicyName, hostname);
+  }
+
+  if (d && !server) {
+    CFDictionarySetValue(d, kSecPolicyClient, kCFBooleanTrue);
+  }
+
+  return create(&policyType, d);
+}
+
+EXPORT CFTypeRef SecPolicyCreateRevocation(CFOptionFlags flags) {
+  (void)flags;
+  return create(&policyType, properties(kSecPolicyAppleRevocation));
+}
+
+EXPORT CFDictionaryRef SecPolicyCopyProperties(CFTypeRef policy) {
+  return is(policy, &policyType) ? CFDictionaryCreateCopy(NULL, ((const Object*)policy)->value) : NULL;
+}
+
+EXPORT OSStatus SecTrustCreateWithCertificates(CFTypeRef certificates, CFTypeRef policies, CFTypeRef* trust) {
+  CFArrayRef list = NULL;
+
+  (void)policies;
+
+  if (!trust) {
+    return Param;
+  }
+
+  *trust = NULL;
+
+  if (is(certificates, &certificateType)) {
+    list = CFArrayCreate(NULL, &certificates, 1, &kCFTypeArrayCallBacks);
+  } else if (certificates && CFGetTypeID(certificates) == CFArrayGetTypeID() && CFArrayGetCount(certificates) > 0) {
+    for (CFIndex i = 0; i < CFArrayGetCount(certificates); i++) {
+      if (!is(CFArrayGetValueAtIndex(certificates, i), &certificateType)) {
+        return Param;
+      }
+    }
+
+    list = CFArrayCreateCopy(NULL, certificates);
+  }
+
+  *trust = create(&trustType, list);
+  return *trust ? Success : Param;
+}
+
+EXPORT CFStringRef SecCopyErrorMessageString(OSStatus status, void* reserved) {
+  static const struct {
+    OSStatus status;
+    CFStringRef text;
+  } known[] = {
+      {Success, CFSTR("No error.")},
+      {Param, CFSTR("One or more parameters passed to a function were not valid.")},
+      {NotAvailable, CFSTR("No keychain is available. You may need to restart your computer.")},
+      {ItemNotFound, CFSTR("The specified item could not be found in the keychain.")},
+      {NoDefaultKeychain, CFSTR("A default keychain could not be found.")},
+      {ServiceNotAvailable, CFSTR("The required service is not available.")},
+  };
+
+  (void)reserved;
+
+  for (size_t i = 0; i < sizeof known / sizeof *known; i++) {
+    if (known[i].status == status) {
+      return CFRetain(known[i].text);
+    }
+  }
+
+  return CFStringCreateWithFormat(NULL, NULL, CFSTR("OSStatus %d"), (int)status);
+}
+
+EXPORT bool SecTrustEvaluateWithError(CFTypeRef trust, CFErrorRef* error) {
+  (void)trust;
+
+  if (error) {
+    const void* key = kCFErrorLocalizedDescriptionKey;
+    const void* text = CFSTR("macho-run cannot verify certificates");
+
+    *error = CFErrorCreateWithUserInfoKeysAndValues(NULL, kCFErrorDomainOSStatus, ServiceNotAvailable, &key, &text, 1);
+  }
+
+  return false;
+}
+
+// The older call. The result of a trust that was not evaluated is kSecTrustResultInvalid (0).
+EXPORT OSStatus SecTrustEvaluate(CFTypeRef trust, uint32_t* result) {
+  (void)trust;
+
+  if (result) {
+    *result = 0;
+  }
+
+  return ServiceNotAvailable;
+}
+
+// There is a chain after a successful evaluation only.
+EXPORT CFArrayRef SecTrustCopyCertificateChain(CFTypeRef trust) {
+  (void)trust;
+  return NULL;
+}
+
+// What the evaluation, which fails anyway, would take into account.
+EXPORT OSStatus SecTrustSetVerifyDate(CFTypeRef trust, CFDateRef date) {
+  return is(trust, &trustType) && date ? Success : Param;
+}
+
+EXPORT OSStatus SecTrustSetOCSPResponse(CFTypeRef trust, CFTypeRef response) {
+  (void)response;
+  return is(trust, &trustType) ? Success : Param;
+}
+
+EXPORT OSStatus SecTrustSettingsCopyTrustSettings(CFTypeRef certificate, uint32_t domain, CFArrayRef* settings) {
+  (void)domain;
+
+  if (settings) {
+    *settings = NULL;
+  }
+
+  return is(certificate, &certificateType) && settings ? ItemNotFound : Param;
+}
+
+EXPORT OSStatus SecItemCopyMatching(CFDictionaryRef query, CFTypeRef* result) {
+  if (result) {
+    *result = NULL;
+  }
+
+  return query ? ItemNotFound : Param;
+}
+
+EXPORT int SecRandomCopyBytes(const void* random, size_t count, void* bytes) {
+  (void)random;
+  arc4random_buf(bytes, count);
+  return 0;
+}
+
+// The keychain calls. None of them has a keychain to work on.
+EXPORT OSStatus SecKeychainCopyDomainDefault(int domain, CFTypeRef* keychain) {
+  (void)domain;
+
+  if (keychain) {
+    *keychain = NULL;
+  }
+
+  return NoDefaultKeychain;
+}
+
+EXPORT OSStatus SecKeychainAddGenericPassword(CFTypeRef keychain, uint32_t serviceSize, const char* service,
+                                              uint32_t accountSize, const char* account, uint32_t size, const void* data,
+                                              CFTypeRef* item) {
+  (void)keychain;
+  (void)serviceSize;
+  (void)service;
+  (void)accountSize;
+  (void)account;
+  (void)size;
+  (void)data;
+
+  if (item) {
+    *item = NULL;
+  }
+
+  return NotAvailable;
+}
+
+EXPORT OSStatus SecKeychainFindGenericPassword(CFTypeRef keychain, uint32_t serviceSize, const char* service,
+                                               uint32_t accountSize, const char* account, uint32_t* size, void** data,
+                                               CFTypeRef* item) {
+  (void)keychain;
+  (void)serviceSize;
+  (void)service;
+  (void)accountSize;
+  (void)account;
+
+  if (size) {
+    *size = 0;
+  }
+
+  if (data) {
+    *data = NULL;
+  }
+
+  if (item) {
+    *item = NULL;
+  }
+
+  return ItemNotFound;
+}
+
+EXPORT OSStatus SecKeychainItemModifyAttributesAndData(CFTypeRef item, const void* attributes, uint32_t size,
+                                                       const void* data) {
+  (void)item;
+  (void)attributes;
+  (void)size;
+  (void)data;
+  return NotAvailable;
+}
+
+EXPORT OSStatus SecKeychainItemDelete(CFTypeRef item) {
+  (void)item;
+  return NotAvailable;
+}
+
+// No call here returns data that would have to be freed.
+EXPORT OSStatus SecKeychainItemFreeContent(void* attributes, void* data) {
+  (void)attributes;
+  (void)data;
+  return Success;
+}
