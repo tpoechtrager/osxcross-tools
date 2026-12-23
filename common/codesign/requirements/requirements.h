@@ -91,9 +91,10 @@ struct Context {
   uint32_t platform;
 };
 
-// The SHA-1 of the DER of Apple Root CA, which "anchor apple" and
-// "anchor apple generic" name.
-extern const char *const AppleRootCASHA1;
+// Whether a certificate is a root that "anchor apple" and "anchor apple
+// generic" name: Apple Root CA, G2 or G3, as SecIsAppleTrustAnchor() of
+// macOS 27.
+bool isAppleRoot(const util::Bytes &der);
 
 bool evaluate(const util::Bytes &requirement, const Context &context,
               bool &satisfied, std::string &error);

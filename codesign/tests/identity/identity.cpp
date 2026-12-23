@@ -21,6 +21,7 @@
 #include "common/codesign/requirements/requirements.h"
 #include "sign/macho.h"
 #include "common/codesign/signature/embedded.h"
+#include "common/crypto/identity/apple-certificates.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -194,4 +195,30 @@ TEST("designated requirements under other roots name a certificate") {
     REQUIRE(requirements::decompile(blob, decompiled, error));
     CHECK_EQ(decompiled, text);
   }
+}
+
+TEST("designated requirements under Apple Root CA - G3") {
+  std::string error;
+  x509::Certificate leaf, issuer, root;
+  leaf.commonName = "Apple Distribution: Example (ABCDE12345)";
+
+  for (const util::Bytes &der : identity::getAppleIntermediates()) {
+    REQUIRE(x509::parseCertificate(der, issuer, error));
+
+    if (issuer.subject["OU"] == "G6")
+      break;
+  }
+
+  for (const util::Bytes &der : identity::getAppleRoots()) {
+    REQUIRE(x509::parseCertificate(der, root, error));
+
+    if (root.subjectName == issuer.issuer)
+      break;
+  }
+
+  REQUIRE(root.commonName == "Apple Root CA - G3");
+  CHECK_EQ(identity::makeDesignatedRequirement("a.b", {leaf, issuer, root}),
+           "identifier \"a.b\" and anchor apple generic and certificate "
+           "leaf[subject.CN] = \"Apple Distribution: Example (ABCDE12345)\" "
+           "and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */");
 }

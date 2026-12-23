@@ -26,8 +26,20 @@
 
 namespace requirements {
 
-const char *const AppleRootCASHA1 =
-    "611e5b662c593a08ff58d14ae22452d198df6c60";
+bool isAppleRoot(const util::Bytes &der) {
+  const std::string hash = util::toHex(crypto::hash(crypto::SHA1, der));
+
+  for (const char *root : {
+           "611e5b662c593a08ff58d14ae22452d198df6c60", // Apple Root CA
+           "14698989bfb2950921a42452646d37b50af017e2", // Apple Root CA - G2
+           "b52cb02fd567e0359fe8fa4d4c41037970fe01b0", // Apple Root CA - G3
+       }) {
+    if (hash == root)
+      return true;
+  }
+
+  return false;
+}
 
 namespace {
 
@@ -1497,8 +1509,7 @@ const Certificate *getCertificate(const Context &context, int32_t slot) {
 
 bool hasAppleRoot(const Context &context) {
   const Certificate *root = getCertificate(context, SlotRoot);
-  return root && util::toHex(crypto::hash(crypto::SHA1, root->der)) ==
-                     AppleRootCASHA1;
+  return root && isAppleRoot(root->der);
 }
 
 // Whether Apple signed the code as its own software. The certificates of

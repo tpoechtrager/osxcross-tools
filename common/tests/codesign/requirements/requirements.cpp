@@ -15,6 +15,7 @@
 
 #include "common/base/util/text.h"
 #include "common/crypto/crypto.h"
+#include "common/crypto/identity/apple-certificates.h"
 #include "common/tests/harness/certificates.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -717,6 +718,18 @@ TEST("anchor apple") {
   context.certificates.clear();
   CHECK(!satisfies("anchor apple", context));
   CHECK(!satisfies("anchor apple generic", context));
+
+  // Apple Root CA - G3 counts, too.
+  const std::vector<util::Bytes> roots = identity::getAppleRoots();
+  CHECK_EQ(roots.size(), 2u);
+
+  for (const util::Bytes &appleRoot : roots) {
+    root.der = appleRoot;
+    context.certificates = {leaf, issuer, root};
+    CHECK(satisfies("anchor apple", context));
+    context.certificates = {developer, developerCA, root};
+    CHECK(satisfies("anchor apple generic", context));
+  }
 }
 
 TEST("an escaped backslash only for text that codesign wrote itself") {

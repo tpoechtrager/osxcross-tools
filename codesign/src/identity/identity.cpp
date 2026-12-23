@@ -64,8 +64,7 @@ std::vector<requirements::Certificate> convertChain(
 }
 
 bool isAppleRoot(const x509::Certificate &certificate) {
-  return util::toHex(crypto::hash(crypto::SHA1, certificate.der)) ==
-         requirements::AppleRootCASHA1;
+  return requirements::isAppleRoot(certificate.der);
 }
 
 // A chain of a development, distribution or Developer ID certificate of
