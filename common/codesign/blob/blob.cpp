@@ -74,7 +74,7 @@ bool parseSuperBlob(const uint8_t *data, size_t size, uint32_t magic,
   const size_t payloadStart = 12 + 8 * static_cast<size_t>(count);
   const size_t lowestOffset = profile.allowOffsetInIndex ? 0 : payloadStart;
   // Bound the bytes copied even if multiple indexes name the same blob.
-  size_t remaining = length - payloadStart;
+  size_t remaining = length - lowestOffset;
 
   for (uint32_t i = 0; i < count; ++i) {
     const uint32_t type = util::readBE32(data + 12 + 8 * i);

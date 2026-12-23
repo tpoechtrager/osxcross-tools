@@ -39,7 +39,8 @@ const char *const Generic = "invalid requirement set";
 // What parseSet() accepts, as it is today (blob::RequirementSetProfile): the
 // length field is the size of the buffer, a requirement needs at least 12
 // bytes, a requirement may start in the index and the requirements may
-// overlap. Every failure has the same message.
+// overlap, but not be larger than the set together. Every failure has the
+// same message.
 TEST("what a requirement set may look like") {
   const uint32_t magic = blob::MagicRequirements;
   // A requirement of 12 bytes: magic, length and the kind.
@@ -70,6 +71,11 @@ TEST("what a requirement set may look like") {
             words({0xfade0c00, 16, 1, 12, 0})),
        true, 2},
 
+      // Each entry would need memory for its own copy.
+      {"three entries with a requirement of half the set",
+       join(words({magic, 68, 3, 1, 36, 3, 36, 4, 36, 0xfade0c00, 32}),
+            util::Bytes(24)),
+       false, 0},
       {"empty", util::Bytes(), false, 0},
       {"shorter than the header", words({magic, 12}), false, 0},
       {"another magic", words({0xfade0cc0, 12, 0}), false, 0},

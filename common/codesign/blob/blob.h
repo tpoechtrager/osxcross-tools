@@ -73,7 +73,9 @@ struct Profile {
   uint32_t minBlobLength;
   // The offset of an entry may point into the index.
   bool allowOffsetInIndex;
-  // The blobs together must not be larger than what follows the index.
+  // The blobs together must not be larger than the part of the buffer in
+  // which they may start. Overlapping blobs could otherwise need far more
+  // memory than the buffer.
   bool boundTotal;
 };
 
@@ -83,8 +85,9 @@ struct Profile {
 constexpr Profile SuperBlobProfile = {false, MaxBlobSize, 8, false, true};
 
 // The profile of a set of requirements: the buffer is the whole set, blobs of
-// at least 12 bytes, which may start in the index and may overlap.
-constexpr Profile RequirementSetProfile = {true, 0, 12, true, false};
+// at least 12 bytes, which may start in the index. They may overlap, but not
+// be larger than the set together.
+constexpr Profile RequirementSetProfile = {true, 0, 12, true, true};
 
 // Reads an indexed blob with this magic. 'size' is the size of the buffer.
 // Fails if the buffer is not such a blob for the profile, with the message of
