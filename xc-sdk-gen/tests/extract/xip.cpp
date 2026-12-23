@@ -528,8 +528,9 @@ TEST("bad inputs") {
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "not a XAR archive");
 
-  // A XAR archive that is not an Xcode: the archives of the XAR tests.
-  const std::string other = ut::dataDir() + "/xar/bsdtar-none.in";
+  // A XAR archive that is not an Xcode: one of the XAR tests. Not one of
+  // bsdtar, which is built without XAR on some systems.
+  const std::string other = ut::dataDir() + "/xar/no-content.in";
   result = runTool({"-o", dir, other});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "no Content");

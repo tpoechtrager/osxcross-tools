@@ -216,6 +216,7 @@ def synthetic_cases(m):
               trailer=common.random_bytes("trailer", 2905)))
     add(m, "xip-no-signature", build(entries))
     add(m, "xip-empty-content", build([("Content", b""), ("Metadata", meta)]))
+    add(m, "no-content", build([("Metadata", meta)]))
     # The digest of the table: SHA-256 is checked as well, MD5 is not.
     add(m, "xip-toc-sha256", build(entries, toc_digest="sha256"))
     add(m, "xip-toc-md5", build(entries, toc_digest="md5"))
