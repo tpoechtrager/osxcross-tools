@@ -530,6 +530,15 @@ static struct thr* thr_alloc(void) {
   return t;
 }
 
+/* Give back the slot of a thread that did not start. Under tlock: once the slot is free, another pthread_create
+   may take it. */
+static void free_slot(struct thr* th) {
+  emu_lock(&tlock);
+  th->tid = 0;
+  th->state = 0;
+  emu_unlock(&tlock);
+}
+
 int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void* arg) {
   const struct attr* a = attr;
   int id, e;
@@ -583,16 +592,14 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
     unsigned long base;
 
     if ((long)p == -1 || !p) {
-      th->state = 0;
-      th->tid = 0;
+      free_slot(th);
       return EAGAIN;
     }
 
     base = ((unsigned long)p + GRAIN - 1) & ~(GRAIN - 1);
     if ((base + size) >> GSHIFT > NOWNER) { /* beyond the table: give it back */
       munmap(p, size + GRAIN);
-      th->state = 0;
-      th->tid = 0;
+      free_slot(th);
       return EAGAIN;
     }
 
@@ -635,8 +642,7 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
 
   if (e) {
     __atomic_sub_fetch(&emu_threads, 1, SEQ);
-    th->state = 0;
-    th->tid = 0;
+    free_slot(th);
     return e;
   }
   *t = (unsigned long)th;
