@@ -268,6 +268,7 @@ server is left to the system and can take longer.
 - `--timestamp=none` disables the request. Ad hoc signatures never include a timestamp.
 
 `SOURCE_DATE_EPOCH=<seconds>` (extension) sets the signing time in seconds since the Unix epoch.  
+Signing with a certificate fails if it is not a number or is outside the years 0 to 9999.  
 It does not set the time returned by the timestamp service.
 
 Verification checks the cryptographic signature (CMS) and the certificate chain. The chain must  

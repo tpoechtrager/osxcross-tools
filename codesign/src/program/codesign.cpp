@@ -340,9 +340,16 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
     if (!options.hasTimestamp && identity::isTimestampedByDefault(found.chain))
       http::parseURL(identity::DefaultTimestampURL, timestampURL);
 
+    int64_t signingTime = 0;
+
+    if (!util::getSigningTime(signingTime, error)) {
+      std::cerr << "codesign: " << error << "\n";
+      return 1;
+    }
+
     const bool timestamp = !noTimestamp && !timestampURL.host.empty();
     signer.reset(new identity::CertificateSigner(
-        found, util::getSigningTime(),
+        found, signingTime,
         timestamp ? &timestampURL : nullptr));
     signOptions.signer = signer.get();
   }

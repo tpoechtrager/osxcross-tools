@@ -10,7 +10,7 @@ Code that the tools share:
 | `base/http/` | HTTP POST requests (time-stamp authorities). |
 | `base/util/bytes.*` | Byte buffers, byte order, hexadecimal text. |
 | `base/util/text.*` | Base64, UTF-8, and string primitives: prefix and suffix tests, trimming, ASCII lower case, escaping of control characters. |
-| `base/util/output-file.*`, `signing-time.*` | `OutputFile`: a file that appears at its destination only when it is complete (temporary file, checked close, rename; the input is never the destination). `getSigningTime()`: SOURCE_DATE_EPOCH or now. |
+| `base/util/output-file.*`, `signing-time.*` | `OutputFile`: a file that appears at its destination only when it is complete (temporary file, checked close, rename; the input is never the destination). `getSigningTime()`: SOURCE_DATE_EPOCH or now; an invalid SOURCE_DATE_EPOCH is an error. |
 | `base/util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `base/util/format.*` | Sizes, durations and plurals as short text for messages. |
 | `base/util/glob.*` | Shell patterns for file names. |

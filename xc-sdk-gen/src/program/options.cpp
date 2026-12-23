@@ -361,7 +361,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     long long number = 0;
 
     if (!parseNumber(epoch, 0, 2000000000, number)) {
-      error = "SOURCE_DATE_EPOCH is not a number of seconds";
+      error = "SOURCE_DATE_EPOCH is not a number of seconds: \"" + epoch +
+              "\"";
       return false;
     }
 

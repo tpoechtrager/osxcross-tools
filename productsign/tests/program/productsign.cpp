@@ -258,6 +258,18 @@ TEST("SOURCE_DATE_EPOCH makes the output reproducible") {
   CHECK(first.find("2023-11-14T22:13:20") == std::string::npos);
 }
 
+TEST("an invalid SOURCE_DATE_EPOCH is an error") {
+  Setup setup;
+  setenv("SOURCE_DATE_EPOCH", "soon", 1);
+  const auto result = harness::runTool(
+      setup.args("Developer ID Installer", {"--timestamp=none"}));
+  unsetenv("SOURCE_DATE_EPOCH");
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err,
+                 "SOURCE_DATE_EPOCH is not a number of seconds: \"soon\"");
+  CHECK(!ut::pathExists(setup.output));
+}
+
 TEST("by default the CMS signature has a time-stamp of the authority") {
   harness::requireOpenSSL();
   Setup setup;

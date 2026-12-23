@@ -157,7 +157,9 @@ int run(const std::vector<std::string> &args, std::ostream &,
 
   archive::XarSignSettings settings;
   settings.identity = &identity;
-  settings.signingTime = util::getSigningTime();
+
+  if (!util::getSigningTime(settings.signingTime, error))
+    return fail(err, error);
 
   if (options.timestamp) {
     std::string text = DefaultTimestampURL;

@@ -288,7 +288,8 @@ TEST("a wrong SOURCE_DATE_EPOCH is a usage error") {
                            xip("sorted")});
   unsetenv("SOURCE_DATE_EPOCH");
   CHECK_EQ(result.status, 2);
-  CHECK_CONTAINS(result.err, "SOURCE_DATE_EPOCH");
+  CHECK_CONTAINS(result.err,
+                 "SOURCE_DATE_EPOCH is not a number of seconds: \"yesterday\"");
 }
 
 TEST("--list -v adds a table with the details of each SDK") {

@@ -13,6 +13,7 @@
 
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <cstdlib>
 #include <unistd.h>
 
 #include "common/base/platform/directory.h"
@@ -138,6 +139,33 @@ TEST("symbolic links are not followed, the output is replaced and refused "
   result =
       harness::runTool({"--flatten", dir, ut::tmpDir() + "/no/such/x.pkg"});
   CHECK_EQ(result.status, 1);
+}
+
+TEST("SOURCE_DATE_EPOCH is the creation time of a flattened package") {
+  harness::requirePython();
+  const std::string dir = makeTree("epoch-src");
+  const std::string pkg = ut::tmpDir() + "/epoch.pkg";
+
+  setenv("SOURCE_DATE_EPOCH", "never", 1);
+  harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err,
+           "pkgutil: SOURCE_DATE_EPOCH is not a number of seconds: "
+           "\"never\"\n");
+  CHECK(!ut::pathExists(pkg));
+
+  // The last second that fits: nanoseconds would not fit in 64 bits.
+  setenv("SOURCE_DATE_EPOCH", "253402300799", 1);
+  result = harness::runTool({"--flatten", dir, pkg});
+  unsetenv("SOURCE_DATE_EPOCH");
+  CHECK_EQ(result.status, 0);
+  harness::runPython(R"(
+import struct, zlib
+d = open('epoch.pkg', 'rb').read()
+hs, tl = struct.unpack('>H', d[4:6])[0], struct.unpack('>Q', d[8:16])[0]
+toc = zlib.decompress(d[hs:hs + tl])
+assert b'<creation-time>9999-12-31T23:59:59Z</creation-time>' in toc, toc
+)");
 }
 
 TEST("a path inside the tree, also of the root directory") {

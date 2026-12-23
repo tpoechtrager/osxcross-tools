@@ -135,8 +135,7 @@ bool signDigest(const Profile &profile, const x509::PrivateKey &key,
   return true;
 }
 
-// GeneralizedTime has four digits for the year; SOURCE_DATE_EPOCH may name
-// another one.
+// GeneralizedTime has four digits for the year.
 bool checkSigningTime(int64_t time, std::string &error) {
   // 0000-01-01 00:00:00 and 9999-12-31 23:59:59.
   if (time < -62167219200LL || time > 253402300799LL)

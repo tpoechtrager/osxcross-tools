@@ -23,6 +23,7 @@
 #include "identity/identity.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
+#include "common/base/util/file.h"
 #include "verify/macho.h"
 
 namespace {
@@ -42,6 +43,21 @@ std::string sha1Of(const std::string &pem) {
 }
 
 } // unnamed namespace
+
+TEST("an invalid SOURCE_DATE_EPOCH is an error") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  util::Bytes before, after;
+  REQUIRE(util::readRegularFile(path, before));
+  const ut::RunResult result = harness::runCodesign(
+      {"-fs", pki.identityPEM, "--timestamp=none", path},
+      {"SOURCE_DATE_EPOCH=253402300800"});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, "codesign: SOURCE_DATE_EPOCH is outside the years 0 to "
+                       "9999: \"253402300800\"\n");
+  REQUIRE(util::readRegularFile(path, after));
+  CHECK(before == after);
+}
 
 TEST("sign with a certificate, verify and display") {
   for (const char *keyType : {"rsa:2048", "ec:P-256"}) {

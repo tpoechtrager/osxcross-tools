@@ -14,7 +14,9 @@
 #include "common/base/util/signing-time.h"
 
 #include <cstdlib>
+#include <cstdint>
 #include <ctime>
+#include <string>
 
 #include "test-framework/test.h"
 
@@ -30,23 +32,56 @@ void setEpoch(const char *value) {
 } // unnamed namespace
 
 #ifndef _WIN32
+namespace {
+
+int64_t getTime() {
+  int64_t seconds = -1;
+  std::string error;
+  REQUIRE(util::getSigningTime(seconds, error));
+  return seconds;
+}
+
+} // unnamed namespace
+
 TEST("SOURCE_DATE_EPOCH sets the signing time") {
   setEpoch("1700000000");
-  CHECK_EQ(util::getSigningTime(), 1700000000);
+  CHECK_EQ(getTime(), 1700000000);
   setEpoch("0");
-  CHECK_EQ(util::getSigningTime(), 0);
+  CHECK_EQ(getTime(), 0);
+  setEpoch("253402300799");
+  CHECK_EQ(getTime(), INT64_C(253402300799));
+  setEpoch("-62167219200");
+  CHECK_EQ(getTime(), INT64_C(-62167219200));
 
   const int64_t before = static_cast<int64_t>(time(nullptr));
 
-  // Not a decimal number: the current time.
-  for (const char *value : {"", "12x", "abc", " 5x"}) {
+  for (const char *value : {"", static_cast<const char *>(nullptr)}) {
     setEpoch(value);
-    const int64_t now = util::getSigningTime();
+    const int64_t now = getTime();
     CHECK(now >= before && now <= before + 5);
   }
 
   setEpoch(nullptr);
-  const int64_t now = util::getSigningTime();
-  CHECK(now >= before && now <= before + 5);
+}
+
+TEST("an invalid SOURCE_DATE_EPOCH") {
+  const auto check = [](const char *value, const char *reason) {
+    ut::Context context(value);
+    setEpoch(value);
+    int64_t seconds = 0;
+    std::string error;
+    CHECK(!util::getSigningTime(seconds, error));
+    CHECK_EQ(error, "SOURCE_DATE_EPOCH " + std::string(reason) + ": \"" +
+                        value + "\"");
+  };
+
+  for (const char *value : {"12x", "abc", " 5", "5 ", "+5", "-", "1.5"})
+    check(value, "is not a number of seconds");
+
+  for (const char *value : {"253402300800", "-62167219201",
+                            "99999999999999999999"})
+    check(value, "is outside the years 0 to 9999");
+
+  setEpoch(nullptr);
 }
 #endif

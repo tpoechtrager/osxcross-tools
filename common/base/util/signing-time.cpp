@@ -13,26 +13,43 @@
 
 #include "common/base/util/signing-time.h"
 
+#include <cerrno>
 #include <cstdlib>
 #include <ctime>
-#include <string>
 
 #include "common/base/platform/platform.h"
 
 namespace util {
 
-int64_t getSigningTime() {
+bool getSigningTime(int64_t &seconds, std::string &error) {
   std::string epoch;
 
-  if (platform::getEnvironment("SOURCE_DATE_EPOCH", epoch)) {
-    char *end = nullptr;
-    const long long value = strtoll(epoch.c_str(), &end, 10);
-
-    if (!epoch.empty() && !*end)
-      return value;
+  if (!platform::getEnvironment("SOURCE_DATE_EPOCH", epoch) || epoch.empty()) {
+    seconds = static_cast<int64_t>(time(nullptr));
+    return true;
   }
 
-  return static_cast<int64_t>(time(nullptr));
+  // strtoll() also takes white space and "+".
+  const size_t digits = epoch[0] == '-' ? 1 : 0;
+
+  if (epoch.size() == digits ||
+      epoch.find_first_not_of("0123456789", digits) != std::string::npos) {
+    error = "SOURCE_DATE_EPOCH is not a number of seconds: \"" + epoch + "\"";
+    return false;
+  }
+
+  errno = 0;
+  const long long value = strtoll(epoch.c_str(), nullptr, 10);
+
+  // 0000-01-01 00:00:00 and 9999-12-31 23:59:59.
+  if (errno || value < -62167219200LL || value > 253402300799LL) {
+    error = "SOURCE_DATE_EPOCH is outside the years 0 to 9999: \"" + epoch +
+            "\"";
+    return false;
+  }
+
+  seconds = value;
+  return true;
 }
 
 } // namespace util

@@ -89,13 +89,17 @@ bool openThrough(const std::string &root, const std::vector<std::string> &parts,
   return holder.openFile(parts.back(), reader);
 }
 
-std::string formatTime(int64_t nanoseconds) {
-  const util::CivilTime time = util::toCivilTime(nanoseconds / 1000000000);
+std::string formatSeconds(int64_t seconds) {
+  const util::CivilTime time = util::toCivilTime(seconds);
   char buffer[64];
   snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02dT%02d:%02d:%02dZ",
            static_cast<long long>(time.year), time.month, time.day,
            time.hour, time.minute, time.second);
   return buffer;
+}
+
+std::string formatTime(int64_t nanoseconds) {
+  return formatSeconds(nanoseconds / 1000000000);
 }
 
 xml::Element element(const std::string &name, const std::string &text = "") {
@@ -303,6 +307,14 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     return 1;
   }
 
+  int64_t creationTime = 0;
+  std::string timeError;
+
+  if (!util::getSigningTime(creationTime, timeError)) {
+    err << "pkgutil: " << timeError << "\n";
+    return 1;
+  }
+
   platform::Directory top;
   std::vector<Item> items;
   std::map<std::pair<uint64_t, uint64_t>, int> firstLink;
@@ -431,8 +443,8 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   }
 
   xml::Element toc = element("toc");
-  toc.children.push_back(element(
-      "creation-time", formatTime(util::getSigningTime() * 1000000000)));
+  toc.children.push_back(
+      element("creation-time", formatSeconds(creationTime)));
   xml::Element checksum = element("checksum");
   checksum.attributes.push_back({"style", "sha1"});
   checksum.children.push_back(element("offset", "0"));
