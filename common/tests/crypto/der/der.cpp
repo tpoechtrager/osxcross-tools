@@ -249,11 +249,15 @@ TEST("times") {
   REQUIRE(der::parseTime(element, seconds));
   CHECK_EQ(seconds, 951782400);
 
-  const util::Bytes bad = util::toBytes(std::string("\x17\x0d") +
-                                        "001301000000Z");
-  der::Reader badReader(bad);
-  REQUIRE(badReader.next(element));
-  CHECK(!der::parseTime(element, seconds));
+  // A 13th month, and days that the month does not have.
+  for (const char *text : {"001301000000Z", "010229000000Z", "260231000000Z",
+                           "260431000000Z", "260100000000Z"}) {
+    ut::Context context(text);
+    const util::Bytes bad = util::toBytes(std::string("\x17\x0d") + text);
+    der::Reader badReader(bad);
+    REQUIRE(badReader.next(element));
+    CHECK(!der::parseTime(element, seconds));
+  }
 }
 
 TEST("valid and invalid OIDs") {

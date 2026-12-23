@@ -160,7 +160,7 @@ bool parseExtensions(const der::Element &wrapper, Certificate &certificate) {
   der::Reader outer(wrapper);
   der::Element list;
 
-  if (!outer.read(der::TagSequence, list))
+  if (!outer.read(der::TagSequence, list) || !outer.atEnd())
     return false;
 
   der::Reader extensions(list);
@@ -471,6 +471,45 @@ bool parseSEC1(const der::Element &sequence, const der::Element *outer,
 
 } // unnamed namespace
 
+namespace {
+
+// The algorithm of the signature: in the signed part of a certificate, and
+// again outside of it, where nothing protects it. Both must be the same
+// (RFC 5280, 4.1.1.2). The algorithms with RSA have NULL as parameters or
+// none (RFC 4055, 2.1).
+bool parseSignatureAlgorithm(const der::Element &inner,
+                             const der::Element &outer, std::string &oid) {
+  if (inner.getEncoding() != outer.getEncoding())
+    return false;
+
+  der::Reader reader(outer);
+  der::Element type, parameters;
+  bool rsa = false;
+
+  if (!reader.read(der::TagOID, type) || !der::parseOID(type, oid))
+    return false;
+
+  if (reader.atEnd())
+    return true;
+
+  if (!reader.next(parameters) || !reader.atEnd())
+    return false;
+
+  getSignatureHash(oid, rsa);
+  return !rsa || (parameters.tag == der::TagNull && parameters.size == 0);
+}
+
+// The optional version: 0 to 2 for X.509 v1 to v3.
+bool checkVersion(const der::Element &wrapper) {
+  der::Reader reader(wrapper);
+  der::Element element;
+  int64_t version = 0;
+  return reader.read(der::TagInteger, element) && reader.atEnd() &&
+         der::parseInteger(element, version) && version >= 0 && version <= 2;
+}
+
+} // unnamed namespace
+
 bool parseCertificate(const util::Bytes &data, Certificate &certificate,
                       std::string &error) {
   Certificate result;
@@ -484,8 +523,8 @@ bool parseCertificate(const util::Bytes &data, Certificate &certificate,
 
   if (!parts.read(der::TagSequence, tbs) ||
       !parts.read(der::TagSequence, algorithm) ||
-      !parseAlgorithm(algorithm, result.signatureAlgorithm) ||
-      !parts.read(der::TagBitString, signature) || signature.size < 1)
+      !parts.read(der::TagBitString, signature) || !parts.atEnd() ||
+      signature.size < 1 || signature.content[0] != 0)
     return fail("invalid certificate", error);
 
   result.der = data;
@@ -498,8 +537,11 @@ bool parseCertificate(const util::Bytes &data, Certificate &certificate,
   bool present = false;
 
   if (!fields.readOptional(der::contextTag(0, true), element, present) ||
+      (present && !checkVersion(element)) ||
       !fields.read(der::TagInteger, serial) ||
       !fields.read(der::TagSequence, element) ||
+      !parseSignatureAlgorithm(element, algorithm,
+                               result.signatureAlgorithm) ||
       !fields.read(der::TagSequence, issuer) ||
       !fields.read(der::TagSequence, validity) ||
       !fields.read(der::TagSequence, subject) ||
@@ -513,7 +555,7 @@ bool parseCertificate(const util::Bytes &data, Certificate &certificate,
   der::Reader times(validity);
   der::Element notBefore, notAfter;
 
-  if (!times.next(notBefore) || !times.next(notAfter) ||
+  if (!times.next(notBefore) || !times.next(notAfter) || !times.atEnd() ||
       !der::parseTime(notBefore, result.notBefore) ||
       !der::parseTime(notAfter, result.notAfter) ||
       !parseName(subject, result.subject) || !parsePublicKey(spki, result))
@@ -521,14 +563,17 @@ bool parseCertificate(const util::Bytes &data, Certificate &certificate,
 
   result.commonName = result.subject["CN"];
 
-  while (!fields.atEnd()) {
-    if (!fields.next(element))
-      return fail("invalid certificate", error);
+  // issuerUniqueID and subjectUniqueID, which nobody uses, and extensions.
+  if (!fields.readOptional(der::contextTag(1, false), element, present) ||
+      !fields.readOptional(der::contextTag(2, false), element, present) ||
+      !fields.readOptional(der::contextTag(3, true), element, present))
+    return fail("invalid certificate", error);
 
-    if (element.tag == der::contextTag(3, true) &&
-        !parseExtensions(element, result))
-      return fail("invalid certificate extensions", error);
-  }
+  if (present && !parseExtensions(element, result))
+    return fail("invalid certificate extensions", error);
+
+  if (!fields.atEnd())
+    return fail("invalid certificate", error);
 
   certificate = result;
   return true;

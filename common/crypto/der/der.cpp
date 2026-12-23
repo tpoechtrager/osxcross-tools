@@ -374,10 +374,17 @@ bool parseTime(const Element &element, int64_t &seconds) {
       minute > 59 || second > 60)
     return false;
 
-  seconds = daysFromCivil(year, static_cast<unsigned>(month),
-                          static_cast<unsigned>(day)) *
-                86400 +
-            hour * 3600 + minute * 60 + second;
+  const int64_t days = daysFromCivil(year, static_cast<unsigned>(month),
+                                     static_cast<unsigned>(day));
+  int64_t realYear;
+  unsigned realMonth, realDay;
+  civilFromDays(days, realYear, realMonth, realDay);
+
+  // February 31 would be a day in March.
+  if (realDay != static_cast<unsigned>(day))
+    return false;
+
+  seconds = days * 86400 + hour * 3600 + minute * 60 + second;
   return true;
 }
 

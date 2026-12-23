@@ -13,6 +13,9 @@
 
 #include "common/crypto/x509/x509.h"
 
+#include <functional>
+
+#include "common/crypto/der/der.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
 #include "test-framework/files.h"
@@ -54,6 +57,48 @@ std::string tlv(const std::string &tag, const std::string &content) {
     length = {static_cast<uint8_t>(size)};
 
   return tag + util::toHex(length) + content;
+}
+
+// The elements of a certificate, to put one together that openssl does not
+// write.
+struct CertificateParts {
+  std::vector<util::Bytes> tbs; // [0], serial, algorithm, ..., [3]
+  util::Bytes algorithm;
+  util::Bytes signature; // with the byte of the unused bits
+  util::Bytes rest;      // after the signature
+};
+
+std::vector<util::Bytes> split(const util::Bytes &encoding) {
+  der::Reader outer(encoding);
+  der::Element list, element;
+  std::vector<util::Bytes> result;
+  REQUIRE(outer.next(list));
+  der::Reader reader(list);
+
+  while (!reader.atEnd()) {
+    REQUIRE(reader.next(element));
+    result.push_back(element.getEncoding());
+  }
+
+  return result;
+}
+
+bool parsesWith(const util::Bytes &certificate,
+                const std::function<void(CertificateParts &)> &edit) {
+  const std::vector<util::Bytes> top = split(certificate);
+  REQUIRE(top.size() == 3);
+  der::Reader reader(top[2]);
+  der::Element bits;
+  REQUIRE(reader.next(bits));
+  CertificateParts parts = {split(top[0]), top[1], bits.getContent(), {}};
+  REQUIRE(parts.tbs.size() == 8);
+  edit(parts);
+  const util::Bytes changed = der::sequence(
+      {der::sequence(parts.tbs), parts.algorithm,
+       der::encode(der::TagBitString, parts.signature), parts.rest});
+  x509::Certificate result;
+  std::string error;
+  return x509::parseCertificate(changed, result, error);
 }
 
 x509::Certificate readCertificate(const std::string &pem) {
@@ -143,6 +188,78 @@ TEST("the fields of certificates") {
   x509::Certificate changed = leaf;
   changed.tbs[changed.tbs.size() / 2] ^= 1;
   CHECK(!x509::isSignedBy(changed, intermediate, error));
+}
+
+TEST("certificates with a changed structure are refused") {
+  harness::makeTestPKI();
+  const util::Bytes good =
+      readCertificate(ut::tmpDir() + "/pki/leaf.pem").der;
+  const util::Bytes sha384 = der::sequence(
+      {der::oid("1.2.840.113549.1.1.12"), der::null()});
+  const auto version = [](int64_t number) {
+    return der::encode(der::contextTag(0, true), der::integer(number));
+  };
+  CHECK(parsesWith(good, [](CertificateParts &) {}));
+
+  // The algorithms are different, or have other parameters than NULL.
+  CHECK(!parsesWith(good, [&](CertificateParts &parts) {
+    parts.algorithm = sha384;
+  }));
+  CHECK(parsesWith(good, [&](CertificateParts &parts) {
+    parts.algorithm = parts.tbs[2] = sha384;
+  }));
+
+  for (const util::Bytes &parameters :
+       {der::integer(1), der::encode(der::TagNull, util::Bytes(1, 0)),
+        der::encode(der::TagSequence, util::Bytes())})
+    CHECK(!parsesWith(good, [&](CertificateParts &parts) {
+      parts.algorithm = parts.tbs[2] = der::sequence(
+          {der::oid("1.2.840.113549.1.1.11"), parameters});
+    }));
+
+  CHECK(!parsesWith(good, [&](CertificateParts &parts) {
+    parts.algorithm = parts.tbs[2] =
+        der::sequence({der::oid("1.2.840.113549.1.1.11"), der::null(),
+                       der::null()});
+  }));
+
+  // More elements than a certificate has.
+  CHECK(!parsesWith(good, [](CertificateParts &parts) {
+    parts.rest = der::null();
+  }));
+  CHECK(!parsesWith(good, [](CertificateParts &parts) {
+    parts.tbs.push_back(der::null());
+  }));
+  CHECK(!parsesWith(good, [](CertificateParts &parts) {
+    parts.tbs.insert(parts.tbs.begin() + 7, der::null());
+  }));
+  CHECK(!parsesWith(good, [](CertificateParts &parts) {
+    parts.tbs.push_back(parts.tbs[7]);
+  }));
+
+  // The unique identifiers of X.509 v2 come before the extensions.
+  CHECK(parsesWith(good, [](CertificateParts &parts) {
+    parts.tbs.insert(parts.tbs.begin() + 7,
+                     der::encode(der::contextTag(1, false),
+                                 util::Bytes(2, 0)));
+  }));
+  CHECK(!parsesWith(good, [](CertificateParts &parts) {
+    parts.tbs.push_back(
+        der::encode(der::contextTag(1, false), util::Bytes(2, 0)));
+  }));
+
+  CHECK(!parsesWith(good, [](CertificateParts &parts) {
+    parts.signature[0] = 1;
+  }));
+
+  CHECK(parsesWith(good, [&](CertificateParts &parts) {
+    parts.tbs[0] = version(1);
+  }));
+
+  for (int64_t number : {int64_t(-1), int64_t(3), int64_t(1) << 40})
+    CHECK(!parsesWith(good, [&](CertificateParts &parts) {
+      parts.tbs[0] = version(number);
+    }));
 }
 
 TEST("extensions with a text") {
