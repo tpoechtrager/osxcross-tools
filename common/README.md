@@ -139,6 +139,12 @@ They are build variables of every tool that uses `formats`:
 | `CC=<compiler>` | The C compiler for the pinned libraries (default: derived from `CXX`). |
 | `HOST_CXX=<compiler>`, `OWN_SHASUM=1` | The compiler of the build machine for the checksum tool (default: `c++`), and use that tool even if the system has one (tests). |
 
+### Keys in memory
+
+The crypto library does not clear private keys or passwords from memory, with either backend.  
+Copies of them stay in the memory of a process until it exits, so they can end up in a core dump or  
+in swap. The builtin backend also has no protection against timing or cache side channels.
+
 ## Platform
 
 Code in the tools does not call POSIX or Windows functions for files, the environment, the

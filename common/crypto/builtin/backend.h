@@ -23,7 +23,8 @@
 //
 // Constant run time is not a goal: the time and the memory accesses of the
 // RSA and ECDSA operations depend on the private key. The backend gives no
-// protection against timing or cache side channels.
+// protection against timing or cache side channels. Neither backend clears
+// private keys from memory.
 //
 // The methods are defined in backend.cpp, rsa.cpp, ecdsa.cpp and
 // cipher.cpp.
