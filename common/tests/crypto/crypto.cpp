@@ -277,6 +277,55 @@ TEST("RSA signatures are the ones of openssl pkeyutl") {
   }
 }
 
+TEST("RSA keys beyond the limits of the modulus and the exponent") {
+  harness::requireOpenSSL();
+  const util::Bytes digest = hex(std::string(64, '5'));
+  // 2^64 + 13, one bit more than 64.
+  const util::Bytes longExponent = hex("01000000000000000d");
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    crypto::RSAPublicKey key;
+    std::string error;
+    // 4096 bits.
+    key.modulus = util::Bytes(512, 0xff);
+    key.publicExponent = longExponent;
+    CHECK(!backend->verifyRSA(key, crypto::SHA256, digest.data(),
+                              digest.size(), util::Bytes(512, 1), error));
+    CHECK_EQ(error, "invalid RSA key: the public exponent is too long for a "
+                    "modulus of 4096 bits");
+    key.modulus = util::Bytes(1025, 0xff);
+    key.publicExponent = {0x01, 0x00, 0x01};
+    CHECK(!backend->verifyRSA(key, crypto::SHA256, digest.data(),
+                              digest.size(), util::Bytes(1025, 1), error));
+    CHECK_EQ(error, "RSA keys with a modulus of 8200 bits are not supported");
+    // Leading zeros do not count.
+    key.modulus = util::Bytes(1025, 0xff);
+    key.modulus[0] = 0;
+    CHECK(!backend->verifyRSA(key, crypto::SHA256, digest.data(),
+                              digest.size(), util::Bytes(1024, 1), error));
+    CHECK(error.find("modulus of") == std::string::npos);
+  }
+
+  // Up to 3072 bits, the exponent may be long.
+  const std::string path = ut::tmpDir() + "/long-e.pem";
+  harness::runOpenSSL({"genpkey", "-algorithm", "RSA", "-pkeyopt",
+                       "rsa_keygen_bits:3072", "-pkeyopt",
+                       "rsa_keygen_pubexp:18446744073709551629", "-out",
+                       path});
+  const crypto::RSAPrivateKey key = readRSAKey(path);
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    util::Bytes signature;
+    std::string error;
+    REQUIRE(backend->signRSA(key, crypto::SHA256, digest.data(), digest.size(),
+                             signature, error));
+    CHECK(backend->verifyRSA({key.modulus, key.publicExponent}, crypto::SHA256,
+                             digest.data(), digest.size(), signature, error));
+  }
+}
+
 TEST("RSA keys with leading zero bytes in their integers") {
   const std::string keyPath = harness::generateKey("rsa:2048", "key.pem");
   crypto::RSAPrivateKey key = readRSAKey(keyPath);

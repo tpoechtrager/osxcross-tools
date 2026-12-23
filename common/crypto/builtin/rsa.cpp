@@ -25,9 +25,6 @@ namespace builtin {
 
 namespace {
 
-// The largest modulus that Montgomery (bignum.cpp) handles.
-const size_t MaxModulusBits = 16384;
-
 // The DER encoding of DigestInfo up to the digest (RFC 8017, 9.2, note 1).
 const uint8_t Sha1Prefix[] = {0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b,
                               0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04,
@@ -93,14 +90,6 @@ bool encode(HashAlgorithm algorithm, const uint8_t *digest,
 
 // Checks n and e and returns the size of the modulus in bytes, or 0.
 size_t checkPublicKey(const BigNum &n, const BigNum &e, std::string &error) {
-  const size_t bits = n.bitLength();
-
-  if (bits > MaxModulusBits) {
-    error = "RSA keys with a modulus of " + std::to_string(bits) +
-            " bits are not supported";
-    return 0;
-  }
-
   if (!n.isOdd()) {
     error = "invalid RSA key: the modulus is even";
     return 0;
@@ -154,6 +143,9 @@ bool BuiltinBackend::signRSA(const RSAPrivateKey &key,
   if (!checkDigest(algorithm, digestSize, error))
     return false;
 
+  if (!checkRSAPublicKey({key.modulus, key.publicExponent}, error))
+    return false;
+
   BigNum n = toBigNum(key.modulus), e = toBigNum(key.publicExponent);
   const size_t size = checkPublicKey(n, e, error);
 
@@ -195,6 +187,9 @@ bool BuiltinBackend::verifyRSA(const RSAPublicKey &key,
                                const Bytes &signature,
                                std::string &error) const {
   if (!checkDigest(algorithm, digestSize, error))
+    return false;
+
+  if (!checkRSAPublicKey(key, error))
     return false;
 
   BigNum n = toBigNum(key.modulus), e = toBigNum(key.publicExponent);

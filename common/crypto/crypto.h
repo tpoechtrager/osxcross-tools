@@ -88,6 +88,12 @@ struct RSAPublicKey {
   Bytes publicExponent;  // e
 };
 
+// The limits of RSA public keys that all backends share, checked before the
+// key is used: a modulus of at most 8192 bits, and an exponent of at most
+// 64 bits if the modulus has more than 3072 bits, as OpenSSL requires. A
+// longer exponent makes one verification take seconds.
+bool checkRSAPublicKey(const RSAPublicKey &key, std::string &error);
+
 // The fields of RSAPrivateKey in RFC 8017, A.1.2, without otherPrimeInfos
 // (two-prime keys only).
 struct RSAPrivateKey {

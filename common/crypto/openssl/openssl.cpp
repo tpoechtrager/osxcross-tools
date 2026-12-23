@@ -563,6 +563,7 @@ public:
     PKey key;
 
     return checkDigest(algorithm, digestSize, error) &&
+           checkRSAPublicKey({rsa.modulus, rsa.publicExponent}, error) &&
            makeRSAPrivateKey(rsa, key, error) &&
            signDigest(key.get(), /*rsa=*/true, algorithm, digest, digestSize,
                       signature, error);
@@ -574,6 +575,7 @@ public:
     PKey key;
 
     return checkDigest(algorithm, digestSize, error) &&
+           checkRSAPublicKey(rsa, error) &&
            makeRSAPublicKey(rsa, key, error) &&
            verifyDigest(key.get(), /*rsa=*/true, algorithm, digest,
                         digestSize, signature, error);

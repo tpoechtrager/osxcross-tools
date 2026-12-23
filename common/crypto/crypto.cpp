@@ -95,6 +95,47 @@ size_t getBlockSize(BlockCipher cipher) {
   return 0;
 }
 
+namespace {
+
+// The number of bits of an unsigned big-endian number.
+size_t bitLength(const Bytes &value) {
+  size_t i = 0;
+
+  while (i < value.size() && value[i] == 0)
+    ++i;
+
+  if (i == value.size())
+    return 0;
+
+  size_t bits = (value.size() - i) * 8;
+
+  for (uint8_t mask = 0x80; !(value[i] & mask); mask >>= 1)
+    --bits;
+
+  return bits;
+}
+
+} // unnamed namespace
+
+bool checkRSAPublicKey(const RSAPublicKey &key, std::string &error) {
+  const size_t bits = bitLength(key.modulus);
+
+  if (bits > 8192) {
+    error = "RSA keys with a modulus of " + std::to_string(bits) +
+            " bits are not supported";
+    return false;
+  }
+
+  if (bits > 3072 && bitLength(key.publicExponent) > 64) {
+    error = "invalid RSA key: the public exponent is too long for a modulus "
+            "of " +
+            std::to_string(bits) + " bits";
+    return false;
+  }
+
+  return true;
+}
+
 std::vector<const Backend *> getBackends() {
   std::vector<const Backend *> backends;
 
