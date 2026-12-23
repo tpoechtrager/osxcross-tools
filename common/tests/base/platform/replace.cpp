@@ -193,6 +193,45 @@ TEST("replaceFile keeps the extended attributes") {
   CHECK_EQ(getAttribute(path, "org.example.note"), "keep");
 }
 
+TEST("replaceFile sets attributes") {
+  const std::string path = ut::tmpDir() + "/file";
+  REQUIRE(ut::writeFile(path, "old"));
+
+  if (!setAttribute(path, "org.example.note", "keep")) {
+    CHECK(!util::replaceFile(path, util::Bytes(), {{"org.example.a", {1}}}));
+    CHECK_EQ(errno, ENOTSUP);
+    CHECK_EQ(read(path), "old");
+    CHECK_EQ(list(), "file ");
+    SKIP("no extended attributes in the file system of the test");
+  }
+
+  const util::Bytes value = util::toBytes(std::string("text"));
+  REQUIRE(!chmod(path.c_str(), 0555));
+  REQUIRE(util::replaceFile(path, util::toBytes(std::string("new")),
+                            {{"com.apple.cs.CodeDirectory", value},
+                             {"com.apple.cs.CodeSignature", {}}}));
+  CHECK_EQ(getMode(path), 0555u);
+  CHECK_EQ(getAttribute(path, "org.example.note"), "keep");
+  CHECK_EQ(getAttribute(path, "com.apple.cs.CodeSignature"), "");
+
+  util::Bytes data(3, 0);
+  REQUIRE(platform::getAttribute(path, "com.apple.cs.CodeDirectory", data));
+  CHECK(data == value);
+  REQUIRE(platform::getAttribute(path, "com.apple.cs.CodeSignature", data));
+  CHECK(data.empty());
+  CHECK(!platform::getAttribute(path, "com.apple.cs.Missing", data));
+  CHECK_EQ(errno, ENOENT);
+  CHECK(!platform::getAttribute(path + "x", "org.example.note", data));
+
+#ifdef __linux__
+  // The kernel allows 64 KB. The old file stays.
+  CHECK(!util::replaceFile(path, util::Bytes(),
+                           {{"org.example.big", util::Bytes(70000)}}));
+  CHECK_EQ(read(path), "new");
+  CHECK_EQ(list(), "file ");
+#endif
+}
+
 TEST("replaceFile and the owner of the file") {
   if (geteuid() != 0)
     SKIP("needs root, such as that of unshare --map-auto --map-root-user");

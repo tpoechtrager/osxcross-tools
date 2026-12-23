@@ -62,18 +62,25 @@ ssize_t readAttribute(int fd, const std::string &name, void *data,
 #endif
 }
 
-// A file system without attributes is no reason to fail.
-void writeAttribute(int fd, const std::string &name,
-                    const std::vector<char> &data) {
+bool writeAttribute(int fd, const std::string &name, const void *data,
+                    size_t size) {
 #if defined(__APPLE__)
-  fsetxattr(fd, name.c_str(), data.data(), data.size(), 0, 0);
+  return !fsetxattr(fd, name.c_str(), data, size, 0, 0);
 #elif defined(__linux__)
-  fsetxattr(fd, name.c_str(), data.data(), data.size(), 0);
+  return !fsetxattr(fd, name.c_str(), data, size, 0);
 #else
-  extattr_set_fd(fd, EXTATTR_NAMESPACE_USER, name.c_str(), data.data(),
-                 data.size());
+  return extattr_set_fd(fd, EXTATTR_NAMESPACE_USER, name.c_str(), data,
+                        size) == static_cast<ssize_t>(size);
 #endif
 }
+
+#ifdef __linux__
+const char AttributePrefix[] = "user.";
+const int MissingAttribute = ENODATA;
+#else
+const char AttributePrefix[] = "";
+const int MissingAttribute = ENOATTR;
+#endif
 
 std::vector<std::string> splitNames(const std::vector<char> &list) {
   std::vector<std::string> names;
@@ -144,8 +151,9 @@ void copyAttributes(int from, int to) {
 
     std::vector<char> data(static_cast<size_t>(length));
 
+    // A file system without attributes is no reason to fail.
     if (readAttribute(from, name, data.data(), data.size()) == length)
-      writeAttribute(to, name, data);
+      writeAttribute(to, name, data.data(), data.size());
   }
 }
 
@@ -169,7 +177,24 @@ void copyACL(int from, int to) {
 #endif
 }
 
-bool copyMetadata(int from, int to, const struct stat &info) {
+bool setAttributes(int fd, const std::vector<Attribute> &attributes) {
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+  for (const Attribute &item : attributes) {
+    if (!writeAttribute(fd, AttributePrefix + item.name, item.data.data(),
+                        item.data.size()))
+      return false;
+  }
+
+  return true;
+#else
+  (void)fd;
+  errno = ENOTSUP;
+  return attributes.empty();
+#endif
+}
+
+bool copyMetadata(int from, int to, const struct stat &info,
+                  const std::vector<Attribute> &attributes) {
   mode_t mode = info.st_mode & 07777;
 
   // Only root can keep the owner of a file of somebody else. Without it,
@@ -187,7 +212,7 @@ bool copyMetadata(int from, int to, const struct stat &info) {
   copyAttributes(from, to);
 #endif
 
-  if (fchmod(to, mode))
+  if (!setAttributes(to, attributes) || fchmod(to, mode))
     return false;
 
   copyACL(from, to);
@@ -211,8 +236,47 @@ const int BlockedSignals[] = {SIGINT, SIGTERM, SIGHUP};
 
 } // unnamed namespace
 
+bool getAttribute(const std::string &path, const std::string &name,
+                  std::vector<uint8_t> &data) {
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+  const int fd =
+      open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
+
+  if (fd < 0)
+    return false;
+
+  const std::string stored = AttributePrefix + name;
+  ssize_t size = readAttribute(fd, stored, nullptr, 0);
+
+  if (size >= 0) {
+    data.resize(static_cast<size_t>(size));
+
+    // Without a buffer, only the size would be read again.
+    if (size > 0)
+      size = readAttribute(fd, stored, data.data(), data.size());
+  }
+
+  const int saved = errno;
+  close(fd);
+  errno = saved == MissingAttribute ? ENOENT : saved;
+
+  if (size < 0)
+    return false;
+
+  data.resize(static_cast<size_t>(size));
+  return true;
+#else
+  (void)path;
+  (void)name;
+  (void)data;
+  errno = ENOTSUP;
+  return false;
+#endif
+}
+
 bool createReplacement(const std::string &original, const std::string &path,
-                       const std::vector<uint8_t> &data) {
+                       const std::vector<uint8_t> &data,
+                       const std::vector<Attribute> &attributes) {
   int from = -1;
   struct stat info;
 
@@ -244,7 +308,9 @@ bool createReplacement(const std::string &original, const std::string &path,
 
   const int to = static_cast<int>(writer.handle);
   bool ok = writer.write(data.data(), data.size()) &&
-            (from < 0 || copyMetadata(from, to, info)) && sync(to);
+            (from < 0 ? setAttributes(to, attributes)
+                      : copyMetadata(from, to, info, attributes)) &&
+            sync(to);
   int saved = errno;
 
   if (!writer.close() && ok) {

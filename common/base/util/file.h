@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 
 namespace util {
@@ -36,8 +37,11 @@ bool readRegularFile(const std::string &path, Bytes &data);
 // it, which is then renamed, so that a program that has the old file open keeps
 // its content and a failure leaves the old file. The new file has the metadata
 // of the old one (platform::createReplacement()). A symbolic link is followed.
-// Fails if the directory is not writable.
-bool replaceFile(const std::string &path, const Bytes &data);
+// Fails if the directory is not writable, or if one of the attributes cannot be
+// set.
+bool replaceFile(const std::string &path, const Bytes &data,
+                 const std::vector<platform::Attribute> &attributes =
+                     std::vector<platform::Attribute>());
 
 // Creates or overwrites a file ("-" is the standard output).
 bool writeFile(const std::string &path, const Bytes &data);

@@ -165,6 +165,13 @@ public:
   uint64_t written;
 };
 
+// An extended attribute of the user. The name is that of macOS; on Linux it is
+// stored with "user." in front.
+struct Attribute {
+  std::string name;
+  std::vector<uint8_t> data;
+};
+
 // Writes a new file at 'path', which must not exist, that is to be renamed over
 // 'original'. It gets the owner, the mode, the ACL and the extended attributes
 // of the user of 'original', but not com.apple.cs.*, the signature of a file
@@ -172,9 +179,17 @@ public:
 // ACLs and attributes that cannot be set are ignored. Windows: only the
 // read-only attribute. If 'original' is empty, the file is like any new one.
 // The data is on the disk when the function returns; no file is left after an
-// error.
+// error. 'attributes' are set as well, and it is an error if one cannot be set.
 bool createReplacement(const std::string &original, const std::string &path,
-                       const std::vector<uint8_t> &data);
+                       const std::vector<uint8_t> &data,
+                       const std::vector<Attribute> &attributes =
+                           std::vector<Attribute>());
+
+// Reads an extended attribute; links are followed. errno is ENOENT if the file
+// has none of this name, and ENOTSUP if the system or the file system has no
+// attributes (always on OpenBSD and Windows).
+bool getAttribute(const std::string &path, const std::string &name,
+                  std::vector<uint8_t> &data);
 
 // Copies the content of a file to a new file with 'mode'; 'to' must not
 // exist.

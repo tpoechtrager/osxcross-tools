@@ -42,8 +42,20 @@ BOOL WINAPI holdControl(DWORD type) {
 
 } // unnamed namespace
 
+bool getAttribute(const std::string &, const std::string &,
+                  std::vector<uint8_t> &) {
+  errno = ENOTSUP;
+  return false;
+}
+
 bool createReplacement(const std::string &original, const std::string &path,
-                       const std::vector<uint8_t> &data) {
+                       const std::vector<uint8_t> &data,
+                       const std::vector<Attribute> &attributes) {
+  if (!attributes.empty()) {
+    errno = ENOTSUP;
+    return false;
+  }
+
   FileInfo info;
 
   if (!original.empty() && !getFileInfo(original, /*followLinks=*/true, info))

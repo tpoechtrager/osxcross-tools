@@ -64,6 +64,7 @@ MODULE_SRCS_codesign = \
   codesign/signature/detached.cpp \
   codesign/signature/embedded.cpp \
   codesign/signature/resources.cpp \
+  codesign/signature/separate.cpp \
   codesign/signature/xcode.cpp \
   codesign/signature/entitlements.cpp
 
