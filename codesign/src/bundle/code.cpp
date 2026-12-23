@@ -349,11 +349,18 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
   return true;
 }
 
+// What the checks of a bundle and of the nested code in it share.
+struct CheckState {
+  std::vector<ResourceScope> scopes;
+  // The bundles whose contents were checked, or are being checked (false),
+  // by the real paths of the content directory and the main code.
+  std::map<std::string, bool> contents;
+};
+
 bool checkContents(const Bundle &bundle, const std::string &shownContent,
                    bool deep, const verify::Options &codeOptions,
-                   const util::Bytes &resources,
-                   std::vector<ResourceScope> &scopes, VerifyResult &result,
-                   std::string &error);
+                   const util::Bytes &resources, CheckState &state,
+                   VerifyResult &result, std::string &error);
 
 // Checks nested code as Apple's codesign does while it checks the resources
 // of the bundle that contains it: with options.quick unless 'deep' is set,
@@ -363,9 +370,9 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
 bool checkNestedCode(const std::string &code, const std::string &shown,
                      const std::string &version, bool deep,
                      const verify::Options &codeOptions,
-                     const util::Bytes &requirement,
-                     std::vector<ResourceScope> &scopes, VerifyResult &result,
-                     bool &satisfied, std::string &error) {
+                     const util::Bytes &requirement, CheckState &state,
+                     VerifyResult &result, bool &satisfied,
+                     std::string &error) {
   const bool isBundle = util::isDirectory(code);
   verify::Options options = codeOptions;
   options.quick = !deep;
@@ -423,7 +430,7 @@ bool checkNestedCode(const std::string &code, const std::string &shown,
   if (isBundle) {
     if (deep &&
         !checkContents(bundle, getShownContentDir(bundle, shown, version),
-                       deep, codeOptions, resources, scopes, result, error))
+                       deep, codeOptions, resources, state, result, error))
       return false;
 
     if (options.strict && result.isValid() &&
@@ -444,8 +451,7 @@ bool checkNestedCode(const std::string &code, const std::string &shown,
 bool checkOtherVersions(const std::string &framework,
                         const std::string &shown, bool deep,
                         const verify::Options &codeOptions,
-                        const util::Bytes &requirement,
-                        std::vector<ResourceScope> &scopes,
+                        const util::Bytes &requirement, CheckState &state,
                         std::vector<std::string> &progress, bool &valid,
                         std::string &error) {
   const std::string dir = util::joinPath(framework, "Versions");
@@ -473,7 +479,7 @@ bool checkOtherVersions(const std::string &framework,
     bool satisfied = false;
     std::string ignored;
     valid = checkNestedCode(framework, shown, name, deep, codeOptions,
-                            requirement, scopes, result, satisfied,
+                            requirement, state, result, satisfied,
                             ignored) &&
             satisfied && result.isValid();
     progress.insert(progress.end(), result.progress.begin(),
@@ -491,9 +497,26 @@ bool checkOtherVersions(const std::string &framework,
 // fails ends up in result.code and result.subcomponent.
 bool checkContents(const Bundle &bundle, const std::string &shownContent,
                    bool deep, const verify::Options &codeOptions,
-                   const util::Bytes &resources,
-                   std::vector<ResourceScope> &scopes, VerifyResult &result,
-                   std::string &error) {
+                   const util::Bytes &resources, CheckState &state,
+                   VerifyResult &result, std::string &error) {
+  // Symbolic links in place of Contents/ or Versions/Current/ can lead to the
+  // same directory on any number of paths, which grows with a power of the
+  // depth. One check is enough: if it fails, the whole bundle is not valid.
+  const std::string &code = bundle.executablePath.empty()
+                                ? bundle.infoPlistPath
+                                : bundle.executablePath;
+  const std::string key = util::getRealPath(bundle.contentDir) + '\0' +
+                          util::getRealPath(code);
+  const auto inserted = state.contents.emplace(key, false);
+  bool &checked = inserted.first->second;
+
+  if (!inserted.second) {
+    if (!checked)
+      error = shownContent + ": the bundle contains itself";
+
+    return checked;
+  }
+
   bool failed = false;
 
   const NestedCodeCheck nested = [&](const std::string &code,
@@ -504,7 +527,7 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
     VerifyResult inner;
 
     if (!checkNestedCode(code, shown, std::string(), deep, codeOptions,
-                         requirement, scopes, inner, satisfied, message))
+                         requirement, state, inner, satisfied, message))
       return false;
 
     result.progress.insert(result.progress.end(), inner.progress.begin(),
@@ -521,7 +544,7 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
       bool valid = false;
 
       if (!checkOtherVersions(code, shown, deep, codeOptions, requirement,
-                              scopes, result.progress, valid, message))
+                              state, result.progress, valid, message))
         return false;
 
       if (!valid)
@@ -545,7 +568,7 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
   options.strict = codeOptions.strict;
   options.strictSymlinks = codeOptions.strictSymlinks;
   options.strictSideband = codeOptions.strictSideband;
-  options.scopes = &scopes;
+  options.scopes = &state.scopes;
 
   // As Apple's codesign, which checks the resources once, for the first
   // architecture.
@@ -557,6 +580,8 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
 
   if (!checkCodeResources(bundle, resources, options, nested, found, error))
     return false;
+
+  checked = true;
 
   if (failed)
     return true;
@@ -600,11 +625,11 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
     // Nested code need not have the architecture of -a. All of its
     // architectures are checked.
     nested.architecture.clear();
-    std::vector<ResourceScope> scopes;
+    CheckState state;
 
     if (!checkContents(bundle,
                        getShownContentDir(bundle, shownRoot, version), deep,
-                       nested, resources, scopes, result, error))
+                       nested, resources, state, result, error))
       return false;
   }
 

@@ -376,7 +376,11 @@ write them:
 - Mach-O files with two `LC_CODE_SIGNATURE` commands, or whose signature precedes the code  
 - CodeDirectories with different identifiers, or that do not cover all parts of the signature  
 - apps with an architecture that does not seal the resources  
-- resource rules or sets of requirements that need too much time or memory
+- resource rules or sets of requirements that need too much time or memory  
+- bundles that contain themselves through symbolic links  
+
+With `-a`, Apple's `codesign` ignores data between the slices of a universal file and checks nested  
+code only for the architecture of the Mac. This tool checks both completely.
 
 ## Build options
 

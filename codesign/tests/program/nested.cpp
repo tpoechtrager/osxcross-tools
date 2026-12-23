@@ -102,6 +102,82 @@ TEST("code nested in nested code") {
                      "--validated:" + shownLib + "\n");
 }
 
+TEST("frameworks that share their content directory by links") {
+  // Level i has two frameworks whose Versions/Current is level i + 1, so
+  // 2^30 paths lead to the last one.
+  const int levels = 30;
+  const std::string app = harness::makeMacApp();
+  const std::string contents = app + "/Contents";
+  const std::string tool = harness::copyMachO("arm64-exe", "tool");
+  std::string data;
+  REQUIRE(ut::readFile(tool, data));
+  const auto getLevel = [&](int i) {
+    return i ? contents + "/Resources/L" + std::to_string(i) : contents;
+  };
+  const auto sign = [](const std::string &path) {
+    return harness::runCodesign(
+               {"-f", "-s", "-", "-r=designated => always", path})
+        .exitCode;
+  };
+
+  for (int i = 0; i <= levels; ++i) {
+    if (i) {
+      REQUIRE(ut::writeFile(getLevel(i) + "/tool", data, 0755));
+      harness::writeInfoPlist(getLevel(i) + "/Resources/Info.plist",
+                              "com.example.level", "tool");
+    }
+
+    for (const char *name : {"X", "Y"}) {
+      const std::string versions = getLevel(i) + "/Frameworks/" + name +
+                                   ".framework/Versions";
+
+      if (i < levels) {
+        REQUIRE(ut::makeDirs(versions));
+        REQUIRE(ut::makeSymlink((i ? "../../../../L" :
+                                     "../../../Resources/L") +
+                                    std::to_string(i + 1),
+                                versions + "/Current"));
+      }
+    }
+  }
+
+  for (int i = levels - 1; i >= 0; --i)
+    REQUIRE(sign(getLevel(i) + "/Frameworks/X.framework") == 0);
+
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", contents +
+                                "/Frameworks/Lib.framework",
+                                contents + "/PlugIns/Plugin.bundle",
+                                contents + "/MacOS/helper"})
+              .exitCode == 0);
+  REQUIRE(sign(app) == 0);
+
+  // As Apple's codesign on macOS 26, which needs very long for the second
+  // one.
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 1);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", "--no-strict", app}).exitCode,
+           0);
+
+  // The seal of the app covers this file, too; look only at the framework.
+  const std::string framework = contents + "/Frameworks/X.framework";
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", "--no-strict", framework})
+               .exitCode,
+           0);
+  REQUIRE(ut::writeFile(getLevel(levels) + "/Resources/added", "x"));
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", "--no-strict", framework})
+               .exitCode,
+           1);
+
+  // A framework that contains itself.
+  const std::string link =
+      getLevel(2) + "/Frameworks/X.framework/Versions/Current";
+  REQUIRE(unlink(link.c_str()) == 0);
+  REQUIRE(ut::makeSymlink("../../../../L1", link));
+  const ut::RunResult result =
+      harness::runCodesign({"-v", "--deep", "--no-strict", framework});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, ": the bundle contains itself\n");
+}
+
 TEST("every architecture of nested code must satisfy the sealed requirement") {
   const std::string app = harness::makeMacApp();
   const std::string helper = app + "/Contents/MacOS/helper";
