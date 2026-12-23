@@ -628,6 +628,21 @@ TEST("a source that a phase lists twice is compiled once") {
   CHECK_CONTAINS(warnings[0], "Skipping duplicate build file");
 }
 
+TEST("the directory of the products can have spaces and quotes") {
+  const std::string build = ut::tmpDir() + "/it's a build";
+  Planned p;
+  makePlan("tool", "tool", {{"ARCHS", "x86_64"}, {"SYMROOT", build},
+                            {"LIBRARY_SEARCH_PATHS", "/l1 /l2"}}, p);
+  const plan::Step *link = findStep(p.steps, "Ld");
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(link && compile);
+  CHECK_CONTAINS(join(link->command), " -L" + build + "/Debug -L/l1 -L/l2 -F" +
+                                          build + "/Debug -filelist ");
+  CHECK_CONTAINS(join(compile->command),
+                 " -I" + build + "/Debug/include -I");
+  CHECK_CONTAINS(join(compile->command), " -F" + build + "/Debug ");
+}
+
 TEST("scripts, copy phases and per-file flags") {
   Planned p;
   makePlan("model", "tool", {{"ARCHS", "x86_64"}}, p);
