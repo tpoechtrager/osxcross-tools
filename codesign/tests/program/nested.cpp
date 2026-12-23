@@ -131,7 +131,14 @@ TEST("--deep signs code directly in Contents/ and Versions/A/") {
 TEST("frameworks that share their content directory by links") {
   // Level i has two frameworks whose Versions/Current is level i + 1, so
   // 2^30 paths lead to the last one.
+#ifdef __APPLE__
+  // macOS resolves at most 32 links in a path of at most 1024 bytes, and
+  // each level adds a link and 40 bytes. 2^18 paths are still too many to
+  // check each of them.
+  const int levels = 18;
+#else
   const int levels = 30;
+#endif
   const std::string app = harness::makeMacApp();
   const std::string contents = app + "/Contents";
   const std::string tool = harness::copyMachO("arm64-exe", "tool");
