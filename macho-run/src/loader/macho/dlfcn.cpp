@@ -96,7 +96,7 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
     from = images[0];
   }
 
-  const size_t before = images.size();
+  const size_t before = images.size(), ownedBefore = owned.size();
   const uint64_t savedNext = nextBase;
   const auto savedFree = freeRanges;
   Image* img = nullptr;
@@ -117,6 +117,10 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
       for (auto it = byPath.begin(); it != byPath.end();) {
         it = it->second == k ? byPath.erase(it) : std::next(it);
       }
+    }
+
+    for (size_t i = ownedBefore; i < owned.size(); i++) {
+      owned[i]->dropFile();
     }
 
     images.resize(before);
@@ -413,6 +417,7 @@ void DynLoader::unloadPending() {
     clearTls(k);
     freeRanges.push_back({k->mapLo, roundup(k->mapSize + 0x10000, 0x10000)});
     k->loaded = false;
+    k->dropFile();
   }
 
   pending.clear();

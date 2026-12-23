@@ -57,6 +57,14 @@ public:
     return weakDefs.count(n) != 0;
   }
 
+  // The image is gone, but DynLoader keeps the object because its number is the handle: give the file (a mapping and a
+  // descriptor) and the symbols back.
+  void dropFile() {
+    d = Bytes();
+    exports_ = SymMap();
+    weakDefs.clear();
+  }
+
   uint64_t segEnd() const; // highest address (as linked) of the mapped segments
 
   std::string path;

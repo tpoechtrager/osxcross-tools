@@ -386,6 +386,14 @@ void DynLoader::map(Image* img) {
 
     if (!mem.mapFile(addr, roundup(s.vmsize, page), MEM_ALL, img->d, s.fileoff, s.filesize,
                      (s.initprot & 2) != 0)) {
+      while (si-- > 0) { // dlopen goes on after this error
+        const SegCmd& mapped = img->segs[si];
+
+        if (mapped.vmsize && mapped.name != "__PAGEZERO") {
+          mem.unmap(mapped.vmaddr + img->slide, roundup(mapped.vmsize, page));
+        }
+      }
+
       throw Fail(EXIT_BAD_IMAGE, fmt("%s: segment %s at 0x%llx overlaps another image",
                                      img->path.c_str(), s.name.c_str(), (unsigned long long)addr));
     }
