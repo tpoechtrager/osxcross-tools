@@ -1241,3 +1241,66 @@ TEST("the signature algorithm of the signer") {
     }
   }
 }
+
+TEST("the fields of time-stamp tokens") {
+  harness::requireOpenSSL();
+  const util::Bytes signature = util::toBytes("the signature value");
+  std::string error;
+  makeAuthority("tsa", "rsa:2048");
+  const auto check = [&](const util::Bytes &tstInfo) {
+    return verifyToken(signToken("tsa", tstInfo), signature, error);
+  };
+  const std::string time = now().substr(0, 14);
+  const util::Bytes extensionValue = der::octetString({5, 0});
+  const util::Bytes extension =
+      der::sequence({der::oid("1.2.3.4"), extensionValue});
+  const util::Bytes critical = der::sequence(
+      {der::oid("1.2.3.4"), der::boolean(true), extensionValue});
+  const util::Bytes tsa =
+      der::encode(der::contextTag(0, true),
+                  {der::encode(der::contextTag(6, false),
+                               util::toBytes("http://tsa"))});
+
+  // accuracy, ordering, nonce, tsa and a non-critical extension.
+  util::Bytes all = der::sequence({der::integer(1)});
+  util::append(all, der::boolean(false));
+  util::append(all, der::integer(5));
+  util::append(all, tsa);
+  util::append(all, der::encode(der::contextTag(1, true), extension));
+  CHECK_EQ(check(makeTSTInfo(signature, now(), 1, all)), cms::TIMESTAMP_VALID);
+  CHECK_EQ(check(makeTSTInfo(signature, time + ".5Z")), cms::TIMESTAMP_VALID);
+
+  for (const util::Bytes &tstInfo : std::vector<util::Bytes>{
+           makeTSTInfo(signature, now(), 9),
+           makeTSTInfo(signature, now(), 1,
+                       der::encode(der::contextTag(1, true), critical)),
+           makeTSTInfo(signature, now(), 1, der::null()),
+           makeTSTInfo(signature, time + ".xyzZ"),
+           makeTSTInfo(signature, time + ".Z"),
+           makeTSTInfo(signature, "20270230000000Z"),
+           makeTSTInfo(signature, "20270431000000Z"),
+       }) {
+    ut::Context context(util::toHex(tstInfo));
+    CHECK_EQ(check(tstInfo), cms::TIMESTAMP_MALFORMED);
+  }
+
+  util::Bytes trailing = makeTSTInfo(signature);
+  util::append(trailing, der::null());
+  CHECK_EQ(check(trailing), cms::TIMESTAMP_MALFORMED);
+
+  // No signed attributes, and attributes without the content type.
+  const util::Bytes tstInfo = makeTSTInfo(signature);
+  const util::Bytes direct = signToken("tsa", tstInfo, "sha256", {"-noattr"});
+  harness::TestPKI authority;
+  authority.leafKey = ut::tmpDir() + "/tsa.key";
+  const util::Bytes messageDigest = makeAttribute(
+      OIDMessageDigest,
+      der::octetString(crypto::hash(crypto::SHA256, tstInfo)));
+
+  for (const util::Bytes &token :
+       {direct, signAttributes(authority, direct, {messageDigest})}) {
+    CHECK_EQ(verifyToken(token, signature, error),
+             cms::TIMESTAMP_BAD_SIGNATURE);
+    CHECK_CONTAINS(error, "content type");
+  }
+}

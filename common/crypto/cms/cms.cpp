@@ -656,20 +656,62 @@ struct TSTInfo {
   util::Bytes nonce; // unsigned without leading zeros; empty if none
 };
 
-// TSTInfo: version, policy, messageImprint, serialNumber, genTime,
-// accuracy, ordering, nonce, ... Fractions of seconds are dropped.
+// Whether "YYYYMMDD..." names a day that its month has. parseTime() takes
+// every day up to 31.
+bool isDayOfMonth(const std::string &text) {
+  const auto number = [&](size_t at, size_t count) {
+    return std::stoi(text.substr(at, count));
+  };
+  const int year = number(0, 4), month = number(4, 2), day = number(6, 2);
+  const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+  const int days = month == 2 ? (leap ? 29 : 28)
+                   : month == 4 || month == 6 || month == 9 || month == 11
+                       ? 30
+                       : 31;
+  return day <= days;
+}
+
+// The extensions of a TSTInfo, [1] IMPLICIT Extensions. None is known, so
+// none may be critical.
+bool checkTSTExtensions(const der::Element &extensions) {
+  der::Reader reader(extensions);
+
+  while (!reader.atEnd()) {
+    der::Element extension, oid, critical, value;
+    bool present = false;
+
+    if (!reader.read(der::TagSequence, extension))
+      return false;
+
+    der::Reader fields(extension);
+
+    if (!fields.read(der::TagOID, oid) ||
+        !fields.readOptional(der::TagBoolean, critical, present) ||
+        (present && (critical.size != 1 || critical.content[0] != 0)) ||
+        !fields.read(der::TagOctetString, value) || !fields.atEnd())
+      return false;
+  }
+
+  return true;
+}
+
+// TSTInfo: version 1, policy, messageImprint, serialNumber, genTime,
+// accuracy, ordering, nonce, tsa, extensions. Fractions of seconds are
+// dropped.
 bool parseTSTInfo(const util::Bytes &der, TSTInfo &info) {
   der::Reader top(der);
   der::Element sequence, version, policy, imprint, serial, time, element;
   der::Element algorithm, algorithmOID, hash;
   bool present = false;
+  int64_t versionNumber = 0;
 
-  if (!top.read(der::TagSequence, sequence))
+  if (!top.read(der::TagSequence, sequence) || !top.atEnd())
     return false;
 
   der::Reader fields(sequence);
 
   if (!fields.read(der::TagInteger, version) ||
+      !der::parseInteger(version, versionNumber) || versionNumber != 1 ||
       !fields.read(der::TagOID, policy) ||
       !fields.read(der::TagSequence, imprint) ||
       !fields.read(der::TagInteger, serial) ||
@@ -694,14 +736,22 @@ bool parseTSTInfo(const util::Bytes &der, TSTInfo &info) {
   std::string text(time.content, time.content + time.size);
   const size_t dot = text.find('.');
 
-  if (dot != std::string::npos && !text.empty() && text.back() == 'Z')
+  if (dot != std::string::npos && !text.empty() && text.back() == 'Z') {
+    const std::string fraction = text.substr(dot + 1, text.size() - dot - 2);
+
+    if (fraction.empty() ||
+        fraction.find_first_not_of("0123456789") != std::string::npos)
+      return false;
+
     text = text.substr(0, dot) + "Z";
+  }
 
   const util::Bytes encoded = der::encode(der::TagGeneralizedTime,
                                           util::toBytes(text));
   der::Reader timeReader(encoded);
 
-  if (!timeReader.next(element) || !der::parseTime(element, info.time))
+  if (!timeReader.next(element) || !der::parseTime(element, info.time) ||
+      !isDayOfMonth(text))
     return false;
 
   if (!fields.readOptional(der::TagSequence, element, present) ||
@@ -709,7 +759,15 @@ bool parseTSTInfo(const util::Bytes &der, TSTInfo &info) {
       !fields.readOptional(der::TagInteger, element, present))
     return false;
 
-  return !present || der::parseUnsigned(element, info.nonce);
+  if (present && !der::parseUnsigned(element, info.nonce))
+    return false;
+
+  if (!fields.readOptional(der::contextTag(0, true), element, present) ||
+      !fields.readOptional(der::contextTag(1, true), element, present) ||
+      (present && !checkTSTExtensions(element)))
+    return false;
+
+  return fields.atEnd();
 }
 
 // The time of a time-stamp token, without checking it; 0 if it cannot be
@@ -1095,6 +1153,10 @@ TimestampStatus verifyTimestampToken(const util::Bytes &token,
     error = "the signature of the time-stamp authority is not valid";
     return TIMESTAMP_BAD_SIGNATURE;
   }
+
+  // RFC 5652, 5.3: the attributes tie the signature to the content type.
+  if (!checkSignedAttributes(data, error))
+    return TIMESTAMP_BAD_SIGNATURE;
 
   std::vector<x509::Certificate> path;
 
