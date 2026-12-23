@@ -1909,6 +1909,8 @@ if [ -f "$RT/foundation-runtime" ]; then
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
   objc_cf_check foundation-dispatch "$B/tests/selftest/foundation-dispatch.m" \
     "$B/tests/selftest/foundation-dispatch.expected" -O0 -fobjc-arc -framework Foundation
+  objc_cf_check foundation-operation "$B/tests/selftest/foundation-operation.m" \
+    "$B/tests/selftest/foundation-operation.expected" -fobjc-arc -Wno-arc-retain-cycles -framework Foundation
   objc_cf_check foundation-load "$B/tests/selftest/foundation-load.m" "$B/tests/selftest/foundation-load.expected" \
     -fobjc-arc -framework Foundation
   objc_cf_check foundation-limits "$B/tests/selftest/foundation-limits.m" "$B/tests/selftest/foundation-limits.expected" \

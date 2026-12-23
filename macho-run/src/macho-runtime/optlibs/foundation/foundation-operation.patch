@@ -1,0 +1,28 @@
+--- a/src/NSOperation.m
++++ b/src/NSOperation.m
+@@ -5,6 +5,8 @@
+ //  Copyright (c) 2014 Apportable. All rights reserved.
+ //
+ 
++// Changed by macho-run, 2026-12-23: the completion block is released.
++
+ #import <Foundation/NSOperation.h>
+ #include "CFOnce.h"
+ #import <Foundation/NSProgress.h>
+@@ -224,6 +226,7 @@
+     [_dependencyLock release];
+     _dependencyLock = nil;
+     _operation = nil;
++    Block_release(_completionBlock);
+     [super dealloc];
+ }
+ 
+@@ -481,6 +484,8 @@
+ #endif /* __BLOCKS__ */
+ 
+             pthread_mutex_unlock(&_NSOperationLock);
++            // Not kept, as on macOS: the block often captures the operation.
++            [_operation setCompletionBlock:nil];
+             
+ #if __BLOCKS__
+ if (block)
