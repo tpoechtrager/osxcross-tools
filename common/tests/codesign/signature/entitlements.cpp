@@ -98,6 +98,15 @@ TEST("entitlements that cannot be encoded") {
        plistText("<dict><key>a</key><integer>18446744073709551615</integer>"
                  "</dict>"),
        "the integer 18446744073709551615 is too large for the entitlements"},
+      {"binary", "bplist00", "the entitlements are a binary property list, not "
+                             "XML"},
+      {"repeated key",
+       plistText("<dict><key>a</key><true/><key>a</key><false/></dict>"),
+       "the entitlements have the key \"a\" twice"},
+      {"repeated key inside",
+       plistText("<dict><key>a</key><array><dict><key>b</key><true/>"
+                 "<key>b</key><true/></dict></array></dict>"),
+       "the entitlements have the key \"b\" twice"},
   };
 
   for (const Case &c : cases) {
@@ -107,6 +116,22 @@ TEST("entitlements that cannot be encoded") {
     CHECK(!signature::encodeEntitlements(c.plist, der, error));
     CHECK_EQ(error, c.error);
   }
+}
+
+TEST("entitlement integers with a leading zero are decimal") {
+  const auto encode = [](const std::string &number) {
+    util::Bytes der;
+    std::string error;
+    REQUIRE(signature::encodeEntitlements(
+        plistText("<dict><key>a</key><integer>" + number + "</integer></dict>"),
+        der, error));
+    return der;
+  };
+
+  CHECK(encode("010") == encode("10"));
+  CHECK(encode("-010") == encode("-10"));
+  CHECK(encode("0x10") == encode("16"));
+  CHECK(encode("-0x10") == encode("-16"));
 }
 
 TEST("damaged DER entitlements") {

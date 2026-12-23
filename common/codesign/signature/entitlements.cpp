@@ -90,7 +90,12 @@ bool encodeValue(const plist::Value &value, int depth, bool allowData,
     // integers.
     char *end = nullptr;
     errno = 0;
-    const long long number = strtoll(value.string.c_str(), &end, 0);
+    const char *text = value.string.c_str();
+    // A leading zero does not make it octal.
+    const int base = value.string.find_first_of("xX") == std::string::npos
+                         ? 10
+                         : 16;
+    const long long number = strtoll(text, &end, base);
 
     if (*end || errno) {
       error = "the integer " + value.string + " is too large for the " +
@@ -232,10 +237,33 @@ bool decodeValue(const der::Element &element, int depth, plist::Value &value,
   }
 }
 
+const std::string *findRepeatedKey(const plist::Value &value) {
+  std::vector<std::string> keys = value.keys;
+  std::sort(keys.begin(), keys.end());
+  const auto repeated = std::adjacent_find(keys.begin(), keys.end());
+
+  if (repeated != keys.end())
+    return &*std::find(value.keys.begin(), value.keys.end(), *repeated);
+
+  for (const plist::Value &element : value.values) {
+    if (const std::string *key = findRepeatedKey(element))
+      return key;
+  }
+
+  return nullptr;
+}
+
 } // unnamed namespace
 
 bool encodeEntitlements(const std::string &plist, util::Bytes &der,
                         std::string &error) {
+  // Apple's codesign refuses a binary property list, which would go into the
+  // XML slot as it is.
+  if (!plist.compare(0, 6, "bplist")) {
+    error = "the entitlements are a binary property list, not XML";
+    return false;
+  }
+
   plist::Value root;
 
   if (!plist::parse(plist, root)) {
@@ -245,6 +273,11 @@ bool encodeEntitlements(const std::string &plist, util::Bytes &der,
 
   if (!root.isDict()) {
     error = "the entitlements are not a dictionary";
+    return false;
+  }
+
+  if (const std::string *key = findRepeatedKey(root)) {
+    error = "the entitlements have the key \"" + *key + "\" twice";
     return false;
   }
 
