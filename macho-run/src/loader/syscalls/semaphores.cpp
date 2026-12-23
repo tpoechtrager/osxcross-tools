@@ -1,8 +1,9 @@
 // POSIX named semaphores (sem_open and the rest): Call::SemOpen and Call::Sem.
 //
 // A guest semaphore is a named semaphore of the host, so that other guest processes (and their loaders) share it. The
-// host name is "/macho-run-sem." and the Darwin name in hex: Darwin's names are plain strings ("a", "/a" and "/a/b"
-// are three different semaphores) that host names cannot hold. The runtime gets a number that indexes `sems`.
+// host name is "/macho-run-sem." and the Darwin name in hex (a macOS host: a hash of it): Darwin's names are plain
+// strings ("a", "/a" and "/a/b" are three different semaphores) that host names cannot hold. The runtime gets a
+// number that indexes `sems`.
 //
 // A wait that would block with green threads (Unicorn, --native --green-threads) and other threads must not stop
 // them: the loader waits a millisecond, then the thread yields and the runtime calls again (-SemRetry, the value of
@@ -50,6 +51,18 @@ int semError(int e) {
 }
 
 std::string hostName(const std::string& name) {
+#ifdef __APPLE__
+  // A name of the host has at most 31 characters: a hash (FNV-1a) of the guest's name stands for it.
+  uint64_t hash = 0xcbf29ce484222325ull;
+
+  for (unsigned char c : name) {
+    hash = (hash ^ c) * 0x100000001b3ull;
+  }
+
+  char host[32];
+  snprintf(host, sizeof host, "/macho-run.%016llx", (unsigned long long)hash);
+  return host;
+#else
   static const char hex[] = "0123456789abcdef";
   std::string h = "/macho-run-sem.";
 
@@ -59,6 +72,7 @@ std::string hostName(const std::string& name) {
   }
 
   return h;
+#endif
 }
 
 // glibc keeps named semaphores as files in /dev/shm. A chroot or a container may not have it (sem_open then fails with
