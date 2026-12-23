@@ -843,26 +843,84 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
 
 bool cleanBuild(const std::vector<Target> &targets, bool buildDirectories,
                 std::string &error) {
-  for (const Target &target : targets) {
-    std::vector<std::string> paths = {target.table.get("TARGET_TEMP_DIR")};
+  std::vector<std::string> sources;
 
-    if (buildDirectories) {
-      paths.push_back(target.table.get("SYMROOT"));
-      paths.push_back(target.table.get("OBJROOT"));
+  for (const Target &target : targets) {
+    for (const std::string &path :
+         {target.table.get("SRCROOT"),
+          target.table.get("PROJECT_FILE_PATH")}) {
+      if (!path.empty())
+        sources.push_back(util::getRealPath(path));
+    }
+  }
+
+  const auto hasSources = [&sources](const std::string &path) {
+    const std::string real = util::getRealPath(path);
+
+    for (const std::string &source : sources) {
+      if (real == "/" || isIn(source, real))
+        return true;
+    }
+
+    return false;
+  };
+
+  for (const Target &target : targets) {
+    const settings::Table &table = target.table;
+    std::vector<std::string> paths = {table.get("TARGET_TEMP_DIR")};
+    std::vector<std::string> buildDirs;
+    const std::string stateFile = State::getPath(table.get("OBJROOT"));
+    State state;
+    state.load(stateFile);
+
+    for (const std::string &dir :
+         {table.get("SYMROOT"), table.get("OBJROOT")}) {
+      if (buildDirectories)
+        paths.push_back(dir);
+
+      if (!dir.empty() && !hasSources(dir))
+        buildDirs.push_back(util::getRealPath(dir));
     }
 
     for (const plan::Step &step : target.steps) {
+      state.erase(getKey(target, step));
+
       // The products directory itself stays, as with Xcode.
-      if (step.kind != "CreateBuildDirectory")
-        paths.insert(paths.end(), step.outputs.begin(), step.outputs.end());
+      if (step.kind == "CreateBuildDirectory")
+        continue;
+
+      for (const std::string &path : step.outputs) {
+        // A script can name a file next to the sources as its output, which
+        // may be under version control.
+        bool remove = step.kind != "PhaseScriptExecution";
+
+        for (const std::string &dir : buildDirs)
+          remove |= isIn(util::getRealPath(path), dir);
+
+        if (remove)
+          paths.push_back(path);
+      }
     }
 
     for (const std::string &path : paths) {
-      if (!path.empty() && !util::removeTree(path)) {
+      if (path.empty())
+        continue;
+
+      if (hasSources(path)) {
+        error = "unable to remove '" + path +
+                "': the sources of the project are in it";
+        return false;
+      }
+
+      if (!util::removeTree(path)) {
         error = "unable to remove '" + path + "'";
         return false;
       }
     }
+
+    // The outputs outside of the build directories are still there.
+    if (util::pathExists(stateFile))
+      state.save(stateFile);
   }
 
   return true;

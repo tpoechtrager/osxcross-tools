@@ -56,7 +56,9 @@ Actions run in the order you specify.
 For a target build, `clean` removes the entire
 `build/` directory or the directories specified by `SYMROOT` and `OBJROOT`.  
 For a scheme build,
-it removes the selected targets' products and intermediate files.
+it removes the selected targets' products and intermediate files.  
+`clean` refuses to remove a directory that contains the project,
+and keeps the outputs of scripts outside of `SYMROOT` and `OBJROOT`.
 
 If a compilation fails, other sources can still compile.  
 The build skips linking, lists the failed steps on standard error and exits with status 65.

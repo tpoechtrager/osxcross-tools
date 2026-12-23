@@ -276,6 +276,39 @@ TEST("clean removes the build directory") {
   CHECK_CONTAINS(getKinds(again.out), "CompileC,Ld,CodeSign");
 }
 
+TEST("clean does not remove the sources") {
+  const std::string dir = harness::copyProject("tool");
+
+  for (const std::string setting : {"SYMROOT", "OBJROOT"}) {
+    const ut::RunResult result =
+        build(dir, {"-alltargets", setting + "=" + dir, "clean"});
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.err, "unable to remove '" + dir +
+                                   "': the sources of the project are in it");
+    CHECK(util::pathExists(dir + "/main.c"));
+  }
+}
+
+TEST("clean keeps the outputs of scripts outside of the build directories") {
+  const std::string dir = harness::copyProject("multi-target");
+  const std::string file = dir + "/multi-target.xcodeproj/project.pbxproj";
+  const std::string output = "\"$(DERIVED_FILE_DIR)/info.txt\",";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  REQUIRE(text.find(output) != std::string::npos);
+  text.replace(text.find(output), output.size(), output + " App/extra.txt,");
+  REQUIRE(ut::writeFile(file, text));
+  const std::vector<std::string> args = {
+      "-scheme", "App", "-derivedDataPath", dir + "/dd", "ARCHS=x86_64"};
+  std::vector<std::string> clean = args;
+  clean.push_back("clean");
+  REQUIRE(build(dir, args).exitCode == 0);
+  CHECK_EQ(build(dir, clean).exitCode, 0);
+  CHECK(util::pathExists(dir + "/App/extra.txt"));
+  // The script runs again although this output is still there.
+  CHECK_CONTAINS(getKinds(build(dir, args).out), "PhaseScriptExecution");
+}
+
 TEST("clean of a scheme removes the products and intermediate files") {
   // Measured with clean-tool-scheme: the products directory and
   // XCBuildData stay.

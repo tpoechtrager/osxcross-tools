@@ -68,7 +68,8 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
 // buildDirectories, SYMROOT and OBJROOT go as a whole, as Apple's
 // xcodebuild removes build/ for a clean without a scheme (measured with
 // -alltargets clean); a scheme keeps them. False with a message if
-// something cannot be removed.
+// something cannot be removed, or if a directory to remove has the sources of
+// a target in it. Outputs of scripts outside of SYMROOT and OBJROOT stay.
 bool cleanBuild(const std::vector<Target> &targets, bool buildDirectories,
                 std::string &error);
 
