@@ -125,15 +125,15 @@ def resource_fork(data, stored_block=None):
     return head + u32(len(section)) + section + footer
 
 
-def chunk_fork(data, encode, stored_first=False):
+def chunk_fork(data, encode, stored_first=False, marker=b"\x06"):
     """The resource fork of a type 8 or 12 file: the offsets of the chunks
     (little endian, one more than there are chunks) and the chunks, each of
-    64 KiB of data but the last. A chunk is stored (after 0x06) if
+    64 KiB of data but the last. A chunk is stored (after 'marker') if
     'stored_first' is set and it is the first."""
     chunks = []
     for i, part in enumerate(pack_blocks(data)):
         if stored_first and i == 0:
-            chunks.append(b"\x06" + part)
+            chunks.append(marker + part)
         else:
             chunks.append(encode(part))
     offset = 4 * (len(chunks) + 1)
@@ -146,9 +146,10 @@ def chunk_fork(data, encode, stored_first=False):
 
 
 ATTR_KINDS = ("attr", "attr-stored", "lzvn-attr", "lzvn-attr-stored",
-              "lzfse-attr", "type9")
+              "lzfse-attr", "lzfse-attr-stored", "type9")
 RSRC_KINDS = ("rsrc", "rsrc-stored-first", "rsrc-stored-last", "lzvn-rsrc",
-              "lzvn-rsrc-stored-first", "lzfse-rsrc")
+              "lzvn-rsrc-stored-first", "lzfse-rsrc",
+              "lzfse-rsrc-stored-first")
 
 
 def decmpfs(kind, size, payload):
@@ -228,8 +229,10 @@ class Builder:
                 if item.compress.startswith("lzvn-rsrc"):
                     item.rsrc = chunk_fork(item.content, lzvn.compress,
                                            item.compress.endswith("first"))
-                elif item.compress == "lzfse-rsrc":
-                    item.rsrc = chunk_fork(item.content, lzfse.encode)
+                elif item.compress.startswith("lzfse-rsrc"):
+                    item.rsrc = chunk_fork(item.content, lzfse.encode,
+                                           item.compress.endswith("first"),
+                                           b"\xff")
                 else:
                     item.rsrc = resource_fork(item.content, stored)
                 item.rsrc_extents = self.allocate(item.rsrc, 1)
@@ -416,7 +419,9 @@ class Builder:
                     value = decmpfs(8, size, b"")
                 elif item.compress == "lzfse-attr":
                     value = decmpfs(11, size, lzfse.encode(item.content))
-                elif item.compress == "lzfse-rsrc":
+                elif item.compress == "lzfse-attr-stored":
+                    value = decmpfs(11, size, b"\xff" + item.content)
+                elif item.compress.startswith("lzfse-rsrc"):
                     value = decmpfs(12, size, b"")
                 else:
                     value = decmpfs(9, size, item.content)
@@ -765,6 +770,13 @@ def model(hfsx=False):
           compress="lzfse-attr")
     b.add("zip/lzfse-rsrc", "file", content=sample("l12", 200000),
           compress="lzfse-rsrc")
+    # Stored LZFSE blocks need no LZFSE library. macOS 26 marks them with 0xff.
+    b.add("zip/stored-ff-attr", "file",
+          content=common.random_bytes("ffa", 300),
+          compress="lzfse-attr-stored")
+    b.add("zip/stored-ff-rsrc", "file",
+          content=common.random_bytes("ffr", 40000),
+          compress="lzfse-rsrc-stored-first")
     # Type 9 is not read.
     b.add("zip/type9", "file", content=sample("t9", 100), compress="type9")
     b.add("zip/with-attrs", "file", content=sample("xa", 500),
@@ -840,7 +852,7 @@ def check_with_7z(name, image, listing):
     This does not set the expected result, which is the model. 7z does not
     resolve hard links and does not read the LZFSE files of the fixtures (it
     wants the LZFSE blocks of the library, not LZVN blocks in an LZFSE
-    stream) and type 9."""
+    stream), stored LZFSE blocks after 0xff and type 9."""
     tool = shutil.which("7z")
     if not tool:
         return
@@ -856,7 +868,7 @@ def check_with_7z(name, image, listing):
             f = line.split("\t")
             if len(f) < 10 or f[1] != "file" or f[7] != "0" or \
                     f[9] == "ERROR" or f[0].endswith("rsrc-stored-last") or \
-                    "lzfse" in f[0]:
+                    "lzfse" in f[0] or "stored-ff" in f[0]:
                 continue
             # 7z writes ':' of a name as '_'.
             file = root + "/" + f[0].replace(":", "_")

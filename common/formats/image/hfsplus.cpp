@@ -1132,10 +1132,11 @@ Algorithm algorithmOf(uint32_t type) {
                                                                    : ZLIB;
 }
 
-// A block of a compressed file. zlib data is stored if the first byte has
-// 0x0f in its low bits. LZVN and LZFSE data is stored (after that byte) if
-// the first byte is 0x06, which an LZVN stream cannot start with (it would be
-// the end of the stream) and an LZFSE stream starts with "bvx".
+// A block of a compressed file. zlib data is stored (after the first byte) if
+// that byte has 0x0f in its low bits. LZVN data is stored after 0x06, which a
+// stream cannot start with (it would be the end of the stream). LZFSE data is
+// stored after 0xff, as macOS 26 writes it, or 0x06; a stream starts with
+// "bvx".
 bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
                  uint8_t *out, size_t outSize, std::string &error) {
   if (inSize == 0) {
@@ -1153,7 +1154,8 @@ bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
     return true;
   }
 
-  if (algorithm != ZLIB && in[0] == 0x06) {
+  if (algorithm != ZLIB &&
+      (in[0] == 0x06 || (algorithm == LZFSE && in[0] == 0xff))) {
     if (inSize - 1 != outSize) {
       error = "stored block of the wrong size";
       return false;
