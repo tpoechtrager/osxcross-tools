@@ -47,8 +47,8 @@ struct VolumeEntry {
   // How the content of a file is stored.
   enum Storage {
     PLAIN,           // the data fork
-    COMPRESSED_ATTR, // decmpfs type 3, 7 or 11: the data in the attribute
-    COMPRESSED_RSRC, // decmpfs type 4, 8 or 12: blocks in the resource fork
+    COMPRESSED_ATTR, // decmpfs type 3, 7, 9 or 11: data in the attribute
+    COMPRESSED_RSRC, // decmpfs type 4, 8, 10 or 12: resource fork blocks
     UNSUPPORTED      // another decmpfs type: 'compression' has it
   };
 

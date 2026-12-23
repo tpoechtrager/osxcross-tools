@@ -4,10 +4,10 @@
 # bytes), so that the trees have several levels. They hold plain files, files
 # with many extents (the extents overflow file), symbolic links, hard links
 # (the private directory of the inodes), HFS compression (decmpfs types 3 and
-# 4, and types the reader does not support), names with other characters than
-# ASCII, and an HFS wrapper around a volume. If 7z is installed, the writer
-# checks that it lists the same paths and sizes (so that the volumes are
-# valid), but the expected data is the model.
+# 4, 7 to 12, and a type the reader does not support), names with other
+# characters than ASCII, and an HFS wrapper around a volume. If 7z is
+# installed, the writer checks that it lists the same paths and sizes (so that
+# the volumes are valid), but the expected data is the model.
 #
 # The case files are the volume (<name>.in) and the expected listing
 # (<name>.out) in the format of xc-unpack "ls -s" for HFS+: path, type, mode
@@ -80,7 +80,8 @@ class Item:
         self.fragments = kw.get("fragments", 1)
         # None, one of ATTR_KINDS (the data in the attribute) or RSRC_KINDS
         # (in the resource fork): zlib is "attr" and "rsrc", LZVN "lzvn-...",
-        # LZFSE "lzfse-...", "type9" is a type that is not read.
+        # LZFSE "lzfse-...", stored data is "type9" and "type10", "type14" is
+        # a type that is not read.
         self.compress = kw.get("compress")
         self.inode = kw.get("inode", 0)        # link to an inode of this number
         self.is_inode = kw.get("is_inode", 0)  # this file is the inode N
@@ -146,10 +147,10 @@ def chunk_fork(data, encode, stored_first=False, marker=b"\x06"):
 
 
 ATTR_KINDS = ("attr", "attr-stored", "lzvn-attr", "lzvn-attr-stored",
-              "lzfse-attr", "lzfse-attr-stored", "type9")
+              "lzfse-attr", "lzfse-attr-stored", "type9", "type14")
 RSRC_KINDS = ("rsrc", "rsrc-stored-first", "rsrc-stored-last", "lzvn-rsrc",
               "lzvn-rsrc-stored-first", "lzfse-rsrc",
-              "lzfse-rsrc-stored-first")
+              "lzfse-rsrc-stored-first", "type10")
 
 
 def decmpfs(kind, size, payload):
@@ -226,7 +227,10 @@ class Builder:
                 stored = {"rsrc-stored-first": 0,
                           "rsrc-stored-last": len(pack_blocks(
                               item.content)) - 1}.get(item.compress)
-                if item.compress.startswith("lzvn-rsrc"):
+                if item.compress == "type10":
+                    item.rsrc = chunk_fork(item.content,
+                                           lambda part: b"\xcc" + part)
+                elif item.compress.startswith("lzvn-rsrc"):
                     item.rsrc = chunk_fork(item.content, lzvn.compress,
                                            item.compress.endswith("first"))
                 elif item.compress.startswith("lzfse-rsrc"):
@@ -423,8 +427,12 @@ class Builder:
                     value = decmpfs(11, size, b"\xff" + item.content)
                 elif item.compress.startswith("lzfse-rsrc"):
                     value = decmpfs(12, size, b"")
+                elif item.compress == "type9":
+                    value = decmpfs(9, size, b"\xcc" + item.content)
+                elif item.compress == "type10":
+                    value = decmpfs(10, size, b"")
                 else:
-                    value = decmpfs(9, size, item.content)
+                    value = decmpfs(14, size, b"")
                 attrs.append(("com.apple.decmpfs", value))
             for name, value in attrs:
                 key = (u16(0) + u32(item.cnid) + u32(0) + units(name))
@@ -654,7 +662,7 @@ class Builder:
             size = len(src.content)
             storage = "plain"
             extra = hashlib.sha1(src.content).hexdigest()
-            if src.compress == "type9":
+            if src.compress == "type14":
                 storage = "unsupported"
                 extra = "ERROR"
             elif src.compress in ATTR_KINDS:
@@ -777,8 +785,14 @@ def model(hfsx=False):
     b.add("zip/stored-ff-rsrc", "file",
           content=common.random_bytes("ffr", 40000),
           compress="lzfse-rsrc-stored-first")
-    # Type 9 is not read.
+    # Stored data (types 9 and 10), as macOS writes it.
     b.add("zip/type9", "file", content=sample("t9", 100), compress="type9")
+    b.add("zip/type10", "file", content=common.random_bytes("t10", 200000),
+          compress="type10")
+    b.add("zip/type10-exact", "file", content=sample("t10e", 131072),
+          compress="type10")
+    # Type 14 (LZBITMAP) is not read.
+    b.add("zip/type14", "file", content=sample("t14", 100), compress="type14")
     b.add("zip/with-attrs", "file", content=sample("xa", 500),
           compress="attr",
           attrs=[("com.apple.FinderInfo", bytes(32)),
@@ -852,7 +866,8 @@ def check_with_7z(name, image, listing):
     This does not set the expected result, which is the model. 7z does not
     resolve hard links and does not read the LZFSE files of the fixtures (it
     wants the LZFSE blocks of the library, not LZVN blocks in an LZFSE
-    stream), stored LZFSE blocks after 0xff and type 9."""
+    stream), stored LZFSE blocks after 0xff and type 10. The layout of types 9
+    and 10 was read back by the kernel of macOS 27."""
     tool = shutil.which("7z")
     if not tool:
         return
@@ -868,7 +883,7 @@ def check_with_7z(name, image, listing):
             f = line.split("\t")
             if len(f) < 10 or f[1] != "file" or f[7] != "0" or \
                     f[9] == "ERROR" or f[0].endswith("rsrc-stored-last") or \
-                    "lzfse" in f[0] or "stored-ff" in f[0]:
+                    "lzfse" in f[0] or "stored-ff" in f[0] or "type10" in f[0]:
                 continue
             # 7z writes ':' of a name as '_'.
             file = root + "/" + f[0].replace(":", "_")

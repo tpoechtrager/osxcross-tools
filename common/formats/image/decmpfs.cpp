@@ -30,19 +30,23 @@ namespace {
 const uint64_t MaxInlineContent = 16u << 20;
 const uint32_t CompressedBlockSize = 65536;
 
-enum Algorithm { ZLIB, LZVN, LZFSE };
+enum Algorithm { STORED, ZLIB, LZVN, LZFSE };
 
 // The algorithm of a decmpfs type of the compressed kinds.
 Algorithm algorithmOf(uint32_t type) {
+  if (type == 9 || type == 10)
+    return STORED;
+
   return type == 7 || type == 8 ? LZVN : type == 11 || type == 12 ? LZFSE
                                                                    : ZLIB;
 }
 
-// A block of a compressed file. zlib data is stored (after the first byte) if
-// that byte has 0x0f in its low bits. LZVN data is stored after 0x06, which a
-// stream cannot start with (it would be the end of the stream). LZFSE data is
-// stored after 0xff, as macOS 26 writes it, or 0x06; a stream starts with
-// "bvx".
+// A block of a compressed file. The data of types 9 and 10 is stored after
+// 0xcc, the only byte that the kernel of macOS 27 reads. zlib data is stored
+// (after the first byte) if that byte has 0x0f in its low bits. LZVN data is
+// stored after 0x06, which a stream cannot start with (it would be the end of
+// the stream). LZFSE data is stored after 0xff, as macOS 26 writes it, or
+// 0x06; a stream starts with "bvx".
 bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
                  uint8_t *out, size_t outSize, std::string &error) {
   if (inSize == 0) {
@@ -50,7 +54,12 @@ bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
     return false;
   }
 
-  if (algorithm == ZLIB && (in[0] & 0x0f) == 0x0f) {
+  if (algorithm == STORED && in[0] != 0xcc) {
+    error = "invalid stored block";
+    return false;
+  }
+
+  if (algorithm == STORED || (algorithm == ZLIB && (in[0] & 0x0f) == 0x0f)) {
     if (inSize - 1 != outSize) {
       error = "stored block of the wrong size";
       return false;
@@ -115,10 +124,10 @@ bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
 }
 
 // The data of a file whose blocks are in the resource fork (decmpfs types 4,
-// 8 and 12). The blocks decode to 64 KiB each but the last. For type 4 the
+// 8, 10 and 12). The blocks decode to 64 KiB each but the last. For type 4 the
 // fork is a resource fork: a header whose first word is the offset of the
 // block table, which has the number of blocks (little endian) and the offset
-// (from the table) and size of each block. For types 8 and 12 it is only a
+// (from the table) and size of each block. For types 8, 10 and 12 it is only a
 // table of the offsets of the blocks (little endian, from the start of the
 // fork) with one more offset than there are blocks, so that the size of a
 // block is the difference of two offsets.
@@ -241,7 +250,7 @@ bool parseDecmpfs(const std::vector<uint8_t> &attribute, VolumeEntry &entry,
   entry.size = util::readLE64(attribute.data() + 8);
 
   if (entry.compression == 3 || entry.compression == 7 ||
-      entry.compression == 11) {
+      entry.compression == 9 || entry.compression == 11) {
     if (entry.size > MaxInlineContent) {
       error = "implausible size of a file with its data in an attribute";
       return false;
@@ -250,7 +259,7 @@ bool parseDecmpfs(const std::vector<uint8_t> &attribute, VolumeEntry &entry,
     entry.storage = VolumeEntry::COMPRESSED_ATTR;
     entry.inlineData.assign(attribute.begin() + 16, attribute.end());
   } else if (entry.compression == 4 || entry.compression == 8 ||
-             entry.compression == 12) {
+             entry.compression == 10 || entry.compression == 12) {
     entry.storage = VolumeEntry::COMPRESSED_RSRC;
   } else {
     // 13 and 14 are LZBITMAP, which is not read yet.

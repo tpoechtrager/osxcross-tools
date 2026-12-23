@@ -155,6 +155,44 @@ TEST("decmpfs reads stored data in the attribute") {
   CHECK_EQ(out[1], 3);
 }
 
+TEST("decmpfs reads stored data of type 9 after 0xcc") {
+  std::string error;
+  image::VolumeEntry entry;
+  REQUIRE(image::parseDecmpfs(attribute(9, 3, {0xcc, 1, 2, 3}), entry,
+                              error));
+  CHECK_EQ(entry.storage, image::VolumeEntry::COMPRESSED_ATTR);
+  uint8_t out[3];
+  REQUIRE(image::readDecmpfs(entry, reader(Bytes()), 0, out, 3, error));
+  CHECK(Bytes(out, out + 3) == Bytes({1, 2, 3}));
+
+  // Another first byte, too few and too many bytes.
+  for (const Bytes &payload :
+       {Bytes({0xff, 1, 2, 3}), Bytes({0xcc, 1, 2}),
+        Bytes({0xcc, 1, 2, 3, 4}), Bytes()}) {
+    REQUIRE(image::parseDecmpfs(attribute(9, 3, payload), entry, error));
+    CHECK(!image::readDecmpfs(entry, reader(Bytes()), 0, out, 3, error));
+  }
+}
+
+TEST("decmpfs reads type 10 blocks after 0xcc") {
+  const Bytes data = content(70000);
+  Bytes fork = storedChunks(data);
+  std::string error;
+  image::VolumeEntry entry;
+  REQUIRE(image::parseDecmpfs(attribute(10, data.size(), Bytes()), entry,
+                              error));
+  CHECK_EQ(entry.storage, image::VolumeEntry::COMPRESSED_RSRC);
+  entry.rsrcSize = fork.size();
+  Bytes out;
+  // The blocks of storedChunks() have 0x06.
+  CHECK(!readAll(entry, fork, 100000, out, error));
+
+  fork[12] = 0xcc;
+  fork[12 + 65537] = 0xcc;
+  REQUIRE(readAll(entry, fork, 100000, out, error));
+  CHECK(out == data);
+}
+
 TEST("decmpfs reads a resource fork through the given function") {
   const Bytes data = content(150000);
   const Bytes fork = storedChunks(data);

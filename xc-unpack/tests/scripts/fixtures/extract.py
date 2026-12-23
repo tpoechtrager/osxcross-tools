@@ -415,8 +415,8 @@ def model_cases(case):
     case.add("x-xar-hardlinks", unpack.xar_archive(
         pair, links={"two": "one"}), lines=want)
 
-    # The model of the HFS+ volume. The two entries with a compression type
-    # that is not known cannot be read, so they are not selected.
+    # The model of the HFS+ volume. The entry with a compression type that
+    # is not known cannot be read, so it is not selected.
     model = hfsplus.model()
     top = ["attrs-only", "bin", "docs", "frag", "links", "many", "zip/attr",
            "zip/attr-empty", "zip/attr-stored", "zip/rsrc-blocks",
@@ -424,7 +424,7 @@ def model_cases(case):
            "zip/rsrc-stored-first", "zip/rsrc-stored-last",
            "zip/lzvn-attr", "zip/lzvn-attr-stored", "zip/lzvn-rsrc",
            "zip/lzvn-rsrc-exact", "zip/lzvn-rsrc-stored-first",
-           "zip/with-attrs"]
+           "zip/type10", "zip/type10-exact", "zip/type9", "zip/with-attrs"]
     dmg = unpack.hfs_image(model)[0]
     case.add("x-udif", dmg, args=top, lines=hfs_expected(model, top))
     case.add("x-macbinary", unpack.macbinary_of(dmg), args=top,
@@ -435,10 +435,10 @@ def model_cases(case):
     case.add("x-udif-dirlinks", linked, lines=hfs_expected(links, []))
     case.add("x-udif-dirlinks-one", linked, args=["second/again"],
              lines=hfs_expected(links, ["second/again"]))
-    # The volume has two files that cannot be read; what comes before them
-    # stays, and the directories are not finished.
-    case.add("x-udif-unreadable", dmg, args=["zip/type9"], status=1,
-             error="zip/type9",
+    # The volume has a file that cannot be read; what comes before it stays,
+    # and the directories are not finished.
+    case.add("x-udif-unreadable", dmg, args=["zip/type14"], status=1,
+             error="zip/type14",
              lines=[["T", "zip", "dir", "700", "0", "-", "?"]])
 
 

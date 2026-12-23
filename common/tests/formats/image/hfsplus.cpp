@@ -206,9 +206,9 @@ TEST("hfsplus refuses reads that do not fit and links that are not links") {
           seen++;
         }
 
-        if (e.path == "zip/type9") {
+        if (e.path == "zip/type14") {
           CHECK(!volume.readFile(e, 0, &byte, 1, error));
-          CHECK_CONTAINS(error, "type 9");
+          CHECK_CONTAINS(error, "type 14");
           seen++;
         }
 

@@ -17,10 +17,10 @@
 // HFS compression (decmpfs), as HFS+ and APFS have it: the attribute
 // com.apple.decmpfs names the type and the uncompressed size of a file, and
 // the data is in the attribute or in the resource fork. The types are zlib (3
-// and 4), LZVN (7 and 8) and LZFSE (11 and 12), with the data in the
-// attribute (odd types) or in the resource fork (even types). LZFSE needs the
-// LZFSE library (see compress/lzfse.h); without it a read of such a file
-// fails. Other types make a read fail.
+// and 4), LZVN (7 and 8), stored (9 and 10) and LZFSE (11 and 12), with the
+// data in the attribute (odd types) or in the resource fork (even types).
+// LZFSE needs the LZFSE library (see compress/lzfse.h); without it a read of
+// such a file fails. Other types make a read fail.
 
 #include <cstddef>
 #include <cstdint>
