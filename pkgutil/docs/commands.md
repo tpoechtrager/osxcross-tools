@@ -102,8 +102,12 @@ Names that lead out of the directory and links in the
 path are refused as xc-unpack does ([xc-unpack](../../xc-unpack/docs/formats.md#x)).  
 A failure while writing, such as a damaged cpio stream, leaves what was written.
 
-Differences: the files of a hard link in a payload are written as copies, not as links (the link
-count differs).  
+Hard links in a payload or in `Scripts` are written as hard links, as Apple's tool does (checked on macOS 26 and 27.3).  
+They have the mode and time of the first entry with data.  
+A hard link entry in the table of contents of the package itself is written as a copy.
+
+Differences: Apple's tool links all entries with the same device, inode and size, and keeps the data of the first.  
+This tool keeps an entry with other data as a file of its own.  
 The messages for an existing directory are those of Apple's tool:
 `Error encountered while creating <directory>. Error 17: File exists` (`--expand`) and
 `Could not unarchive <package> (The operation couldn’t be completed. File exists)` (`--expand-full`).

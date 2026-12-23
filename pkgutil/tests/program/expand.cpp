@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <set>
 
 #include "common/tests/harness/xar-fixtures.h"
 #include "harness/run.h"
@@ -29,8 +30,11 @@ struct CpioItem {
   std::string data;
 };
 
-// A cpio archive in the portable ASCII format (odc).
-std::string makeCpio(const std::vector<CpioItem> &items) {
+// A cpio archive in the portable ASCII format (odc). The items with a name in
+// 'linked' are links of one file.
+std::string makeCpio(const std::vector<CpioItem> &items,
+                     const std::set<std::string> &linked =
+                         std::set<std::string>()) {
   std::string out;
 
   for (size_t i = 0; i <= items.size(); ++i) {
@@ -41,10 +45,12 @@ std::string makeCpio(const std::vector<CpioItem> &items) {
     else
       item.name = "TRAILER!!!";
 
+    const bool link = linked.count(item.name) != 0;
     char header[80];
     snprintf(header, sizeof(header),
              "070707%06o%06o%06o%06o%06o%06o%06o%011o%06o%011o", 0,
-             static_cast<unsigned>(i + 1), item.mode, 0, 0, 1, 0, 1700000000,
+             static_cast<unsigned>(link ? 1000 : i + 1), item.mode, 0, 0,
+             link ? static_cast<unsigned>(linked.size()) : 1, 0, 1700000000,
              static_cast<unsigned>(item.name.size() + 1),
              static_cast<unsigned>(item.data.size()));
     out += header;
@@ -83,9 +89,10 @@ unsigned modeOf(const std::string &path) {
 // A package with Bom, Payload and Scripts (cpio archives of the items).
 struct Package {
   Package(const std::string &name, const std::vector<CpioItem> &scripts,
-          const std::vector<CpioItem> &payload) {
+          const std::vector<CpioItem> &payload,
+          const std::set<std::string> &linked = std::set<std::string>()) {
     scriptsData = makeCpio(scripts);
-    payloadData = makeCpio(payload);
+    payloadData = makeCpio(payload, linked);
     path = writePackage(name,
                         member("1", "Bom", 0, "BOM") +
                             member("2", "Payload", 3, payloadData) +
@@ -147,6 +154,32 @@ TEST("--expand-full also expands the Payload, with links and empty files") {
   CHECK_EQ(std::string(link, 5), "hello");
   CHECK(ut::pathExists(dir + "/Payload/Applications"));
   CHECK_EQ(contentOf(dir + "/Scripts/postinstall"), "#!/bin/sh\nexit 0\n");
+}
+
+TEST("--expand-full writes the hard links of a payload as hard links") {
+  // "c" is a link of the group with other data of the same size.
+  Package package("links.pkg", ScriptItems,
+                  {{".", 040755, ""},
+                   {"./a", 0100755, "data"},
+                   {"./b", 0100644, "data"},
+                   {"./c", 0100644, "else"}},
+                  {"./a", "./b", "./c"});
+  const std::string dir = ut::tmpDir() + "/expanded-links";
+  ut::removeAll(dir);
+  const harness::Result result =
+      harness::runTool({"--expand-full", package.path, dir});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  struct stat a, b, c;
+  REQUIRE(lstat((dir + "/Payload/a").c_str(), &a) == 0);
+  REQUIRE(lstat((dir + "/Payload/b").c_str(), &b) == 0);
+  REQUIRE(lstat((dir + "/Payload/c").c_str(), &c) == 0);
+  CHECK_EQ(a.st_ino, b.st_ino);
+  CHECK(a.st_ino != c.st_ino);
+  // The mode is that of the first entry.
+  CHECK_EQ(modeOf(dir + "/Payload/b"), 0755u);
+  CHECK_EQ(contentOf(dir + "/Payload/b"), "data");
+  CHECK_EQ(contentOf(dir + "/Payload/c"), "else");
 }
 
 TEST("--expand refuses more than 64 GiB of data") {
