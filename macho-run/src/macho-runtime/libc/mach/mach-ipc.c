@@ -827,7 +827,7 @@ static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** 
   if (h.local && h.local == h.remote && rdisp == MOVE_SEND_ONCE && ldisp == MOVE_SEND_ONCE)
     return MACH_SEND_INVALID_REPLY;
 
-  off = sizeof h + 4;
+  off = sizeof h + ((h.bits & BITS_COMPLEX) ? 4 : 0);
   for (i = 0; i < ndesc; i++) {
     const unsigned char* d = msg + off;
 

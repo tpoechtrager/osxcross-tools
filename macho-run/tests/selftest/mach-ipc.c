@@ -87,6 +87,25 @@ static kern_return_t recv_simple(mach_port_t port, small_rcv* m, mach_msg_option
   return mach_msg(&m->h, MACH_RCV_MSG | opt, 0, size, port, tmo, MACH_PORT_NULL);
 }
 
+/* A message without a body. Prints only if something is wrong: the runtime once copied 4 GB for it. */
+static void header_only(void) {
+  mach_port_t p = new_port();
+  long long t = now_ms();
+  mach_msg_header_t h;
+  small_rcv m;
+
+  memset(&h, 0, sizeof h);
+  h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MAKE_SEND, 0);
+  h.msgh_size = sizeof h;
+  h.msgh_remote_port = p;
+  kern_return_t s = mach_msg(&h, MACH_SEND_MSG, sizeof h, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
+  kern_return_t r = recv_simple(p, &m, 0, sizeof m, 0);
+
+  t = now_ms() - t;
+  if (s || r || m.h.msgh_size != sizeof h || t > 1000)
+    P("header only: send %#x, receive %#x, size %u, %lld ms", s, r, m.h.msgh_size, t);
+}
+
 static void rights(void) {
   mach_port_t p = new_port(), q = new_port();
   kern_return_t r;
@@ -717,6 +736,7 @@ int main(void) {
   task = mach_task_self();
   setvbuf(stdout, 0, _IOLBF, 0);
   P("== rights");
+  header_only();
   rights();
   P("== simple");
   simple();
