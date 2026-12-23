@@ -150,7 +150,9 @@ def normalize(text):
     """The tree without what the SDK and the version of Xcode decide."""
     # The file system of a Mac can decompose the characters of names.
     tree = json.loads(unicodedata.normalize(
-        "NFC", json.dumps(json.loads(text), ensure_ascii=False)))
+        "NFC", re.sub(r"(?<=\")(macosx|iphoneos|iphonesimulator)\d+\.\d+",
+                      r"\1", json.dumps(json.loads(text),
+                                        ensure_ascii=False))))
     for entry in tree.values():
         if entry[0] == "plist" and isinstance(entry[3], dict):
             entry[3].pop("BuildMachineOSBuild", None)
@@ -182,8 +184,8 @@ def differences_of(apple, ours):
             if a[:3] != o[:3]:
                 out.append("%s: apple %s | ours %s" % (path, a[:3], o[:3]))
             for key in sorted(set(a[3]) | set(o[3])):
-                x, y = (json.dumps(e[3][key]) if key in e[3] else "none"
-                        for e in (a, o))
+                x, y = (json.dumps(e[3][key], sort_keys=True)
+                        if key in e[3] else "none" for e in (a, o))
                 if x != y:
                     out.append("%s %s: apple %s | ours %s" % (path, key, x,
                                                               y))
@@ -196,7 +198,8 @@ def differences_of(apple, ours):
 STRICT = re.compile(
     r"(?m)^CodeSign .*\(in target '([^']+)'.*\n(?:    .*\n|/.*replacing .*\n)*"
     r"/.*: (?:unsealed contents present in the bundle root|"
-    r"code object is not signed at all)$")
+    r"code object is not signed at all|"
+    r"internal error in Code Signing subsystem)$")
 
 
 def compare_batch(options, directory):
@@ -244,7 +247,8 @@ def compare_batch(options, directory):
                 lines.append("%s fails only for %s" % (
                     target, "apple" if target in failed else "ours"))
         mine = re.compile(r"(^|/|lib)%s[A-Z]" % name)
-        skip = re.compile("(%s)([./ ]|$)" % "|".join(broken) if broken else "$^")
+        skip = re.compile("(%s)(?![A-Za-z0-9])" % "|".join(broken)
+                          if broken else "$^")
         lines += differences_of(
             *({path: e for path, e in tree.items()
                if mine.search(path) and not skip.search(path)}
