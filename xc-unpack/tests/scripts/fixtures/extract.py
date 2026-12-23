@@ -429,6 +429,19 @@ def model_cases(case):
     case.add("x-udif", dmg, args=top, lines=hfs_expected(model, top))
     case.add("x-macbinary", unpack.macbinary_of(dmg), args=top,
              lines=hfs_expected(model, top))
+    # Files of several pieces and more data than the threads may hold at once.
+    big = hfsplus.Builder()
+    big.add("big", "dir")
+    for i in range(5):
+        big.add("big/%d" % i, "file",
+                content=common.text_bytes("big%d" % i, (3 << 20) + 7 * i))
+    big.add("big/link", "symlink", target="0")
+    big.add("small", "dir")
+    for i in range(60):
+        big.add("small/%02d" % i, "file",
+                content=common.text_bytes("small%d" % i, 100 * i))
+    case.add("x-udif-big", unpack.hfs_image(big)[0],
+             lines=hfs_expected(big, []))
     # Each hard link of a directory gets the entries of the directory.
     links = hfsplus.directory_link_model(cr_names=False)
     linked = unpack.hfs_image(links)[0]

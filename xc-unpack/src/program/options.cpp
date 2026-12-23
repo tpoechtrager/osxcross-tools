@@ -96,7 +96,9 @@ std::string usage() {
          "68719476736)\n"
          "  -j, --jobs <n>    x, ls, cat: the threads that decode AEA segments "
          "and pbzx\n"
-         "                    chunks (default: the processors, at most 8)\n"
+         "                    chunks; x of a disk image: the threads that read "
+         "ahead\n"
+         "                    (default: the processors, at most 8)\n"
          "  -v, --verbose     tell what was checked and what was not; x: list "
          "the entries\n"
          "  -h, --help        this text\n";

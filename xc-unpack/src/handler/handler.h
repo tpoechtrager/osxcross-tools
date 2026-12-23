@@ -63,8 +63,8 @@ struct Request {
   bool verifySignature; // --verify-signature
   size_t partition;
   unsigned threads; // bench
-  // The threads that decode AEA segments and pbzx chunks (-j); 0: the
-  // processors, at most 8.
+  // The threads that decode AEA segments and pbzx chunks, and that read ahead
+  // for "x" of a disk image (-j); 0: the processors, at most 8.
   unsigned jobs;
   // "x": the target directory (-C), the paths to extract (as splitName()
   // accepts them; none means all) and the limit for the data (--max-size).

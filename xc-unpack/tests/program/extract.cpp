@@ -1456,6 +1456,98 @@ TEST("--format xar reads a .xip as a XAR archive") {
   CHECK_EQ(slurp(target + "/Metadata").size(), 3000u);
 }
 
+namespace {
+
+// What "x -v" with 'jobs' threads says and leaves in the target.
+std::string outcome(const std::string &archive, const std::string &jobs,
+                    const std::vector<std::string> &paths) {
+  const std::string target = ut::tmpDir() + "/jobs/target";
+  ut::removeAll(ut::tmpDir() + "/jobs");
+  REQUIRE(ut::makeDirs(ut::tmpDir() + "/jobs"));
+  const Result result = runX(archive, target, {"-v", "-j", jobs}, paths);
+  std::string text = "status " + std::to_string(result.status) + "\n" +
+                     result.out;
+  // The summary has the time.
+  std::string messages = result.err;
+  const size_t at = messages.find(" in ", messages.find("Extracted "));
+
+  if (at != std::string::npos)
+    messages.erase(at, messages.find('\n', at) - at);
+
+  text += messages;
+  Tree tree;
+  std::string problems;
+
+  if (ut::pathExists(target))
+    readTree(target, "", tree, problems);
+
+  for (const Tree::value_type &item : tree) {
+    const Row &row = item.second;
+    text += item.first + " " + row.kind + " " +
+            std::to_string(row.permission) + " " + std::to_string(row.size) +
+            " " + (row.kind == "file" ? slurp(target + "/" + item.first)
+                                      : row.data) +
+            "\n";
+  }
+
+  return text + problems;
+}
+
+} // unnamed namespace
+
+TEST("x of a disk image does the same with any number of threads") {
+  struct Case {
+    const char *name;
+    const char *path;
+  };
+
+  const Case cases[] = {{"x-udif-big", ""},
+                        {"x-udif-big", "big"},
+                        {"x-udif", ""},
+                        {"x-udif-dirlinks", ""},
+                        {"x-udif-unreadable", "zip/type14"},
+                        {"udif-full", ""},
+                        {"udif-full", "zip/lzfse-attr"}};
+
+  for (const Case &item : cases) {
+    ut::Context context(std::string(item.name) + " " + item.path);
+    const std::string archive =
+        harness::dataFile(std::string(item.name) + ".in");
+    const std::vector<std::string> paths =
+        *item.path ? std::vector<std::string>(1, item.path)
+                   : std::vector<std::string>();
+    const std::string expected = outcome(archive, "1", paths);
+
+    for (const char *jobs : {"2", "3", "8"})
+      CHECK(outcome(archive, jobs, paths) == expected);
+  }
+}
+
+// A block that cannot be decoded stops at the same entry, with the same
+// message, and what came before it is there.
+TEST("x of a damaged disk image fails the same with any number of threads") {
+  const std::string image = slurp(harness::dataFile("x-udif-big.in"));
+  const std::string archive = ut::tmpDir() + "/damaged.dmg";
+  int failures = 0;
+
+  for (size_t i = 1; i < 16; i++) {
+    std::string damaged = image;
+
+    for (size_t k = 0; k < 8; k++)
+      damaged[image.size() / 20 * i + k] ^= 0x55;
+
+    REQUIRE(ut::writeFile(archive, damaged, 0644));
+    ut::Context context("damage " + std::to_string(i));
+    const std::string expected = outcome(archive, "1", {});
+    failures += expected.compare(0, 9, "status 0\n") != 0;
+
+    for (const char *jobs : {"2", "8"})
+      CHECK(outcome(archive, jobs, {}) == expected);
+  }
+
+  CHECK(failures > 3);
+}
+
 TEST("x enters a target that has content for disk images, and -f again") {
   for (const char *format : {"x-udif", "x-macbinary"}) {
     const std::string name = format;

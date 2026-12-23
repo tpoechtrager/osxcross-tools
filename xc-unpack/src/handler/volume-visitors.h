@@ -18,8 +18,12 @@
 // visitors of its walk. They use image::Volume only, so every handler of an
 // image with a volume can use them.
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string>
 
+#include "common/base/util/ordered-pool.h"
 #include "common/formats/extract/extractor.h"
 #include "common/formats/image/volume.h"
 #include "handler/handler.h"
@@ -60,13 +64,25 @@ public:
 };
 
 // "x": writes the entries. A hard link is a copy: every entry has the data.
+//
+// The thread that walks the volume also writes, in the order of the entries.
+// With more than one thread, workers read and decode the content of the next
+// entries into buffers while it does. The memory for the buffers is limited
+// by the number of threads.
 class Extracter : public image::VolumeVisitor {
 public:
-  Extracter(const image::Volume &volume, unpack::Extractor &extractor)
-      : volume(volume), extractor(extractor), failed(false),
-        unsupported(false) {}
+  // 'threads' is the number of workers; 1 reads in the writing thread and
+  // starts none. The volume and the extractor must outlive the object.
+  Extracter(const image::Volume &volume, unpack::Extractor &extractor,
+            unsigned threads);
+  // Ends the workers; what was not written yet is dropped.
+  ~Extracter();
 
   Action entry(const image::VolumeEntry &e) override;
+
+  // Writes the entries that are still queued. Call it after the walk, also
+  // after one that failed: the error of an earlier entry comes first.
+  void finish();
 
   const image::Volume &volume;
   unpack::Extractor &extractor;
@@ -77,8 +93,27 @@ public:
   std::string error;
 
 private:
+  struct Item;
+  class Job;
+
   Action stop();
-  bool writeFile(const image::VolumeEntry &e, const unpack::Entry &x);
+  // Adds the item to the batch and queues the batch when it is full. Without
+  // workers each item is a batch that is read and written at once. False
+  // after a failure.
+  bool add(Item &&item);
+  // Queues the batch; writes older ones first while the limits are reached.
+  bool submit();
+  bool writeNext();
+  bool write(Job &job);
+  bool write(Item &item);
+
+  size_t maxJobs;
+  size_t maxBytes;
+  size_t pendingJobs;
+  size_t pendingBytes;
+  std::unique_ptr<Job> batch; // not queued yet
+  // Last, so that the workers are joined first. Null without workers.
+  std::unique_ptr<util::OrderedPool> pool;
 };
 
 // "rsrc": the raw resource fork of the file.

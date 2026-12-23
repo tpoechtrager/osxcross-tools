@@ -59,7 +59,7 @@ xc-unpack [options] <command> <file> [arguments]
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
 | `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
 | `--max-size <bytes>` | `x`: stop when more than that many bytes of file data would be written (default 68719476736, 64 GiB). |
-| `-j <n>`, `--jobs <n>` | `x`, `ls`, `cat`: the threads that decode AEA segments and pbzx chunks (default: the processors, at most 8). The output is the same with any number; writing stays on one thread. |
+| `-j <n>`, `--jobs <n>` | `x`, `ls`, `cat`: the threads that decode AEA segments and pbzx chunks (default: the processors, at most 8). `x` of a disk image: the threads that read and decode the next files while one thread writes; `-j 1` starts none. The output is the same with any number; writing stays on one thread. |
 | `-v`, `--verbose` | After `ls` and `cat`, print what was checked and what was not to the standard error. `x`: one line for each entry when it is complete (see [`x`](#x)). |
 
 The options can stand anywhere. `--` ends them.

@@ -25,6 +25,7 @@
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "handler/chunks.h"
 #include "handler/extract-session.h"
 #include "handler/handler.h"
 #include "handler/volume-visitors.h"
@@ -237,7 +238,11 @@ Status UdifHandler::cat(Context &context) {
 }
 
 Status UdifHandler::extract(Context &context) {
-  image::UdifImage udif;
+  const unsigned threads = decoderThreads(context.request.jobs);
+  // Room for the blocks that the workers decode ahead of the writing.
+  image::UdifImage udif(
+      threads > 1 ? (32u << 20) + static_cast<uint64_t>(threads) * (8u << 20)
+                  : 32u << 20);
   image::HfsDisk disk;
   Status status = OK;
 
@@ -249,14 +254,14 @@ Status UdifHandler::extract(Context &context) {
   if (!session.open())
     return FAILED;
 
-  Extracter extracter(disk.volume(), session.extractor());
+  Extracter extracter(disk.volume(), session.extractor(), threads);
+  std::string walkError;
+  const bool walked = disk.volume().walk(extracter, walkError);
+  extracter.finish();
 
-  if (!disk.volume().walk(extracter, context.error) || extracter.failed) {
+  if (!walked || extracter.failed) {
     context.unsupportedCompression = extracter.unsupported;
-
-    if (extracter.failed)
-      context.error = extracter.error;
-
+    context.error = extracter.failed ? extracter.error : walkError;
     return FAILED;
   }
 
