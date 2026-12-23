@@ -144,7 +144,9 @@ static int check_options(void)
   struct timeval tv = { 2, 500000 }, back;
   l = sizeof back;
   CHECK(setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) == 0);
-  CHECK(getsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &back, &l) == 0 && l == sizeof back && back.tv_sec == 2 && back.tv_usec == 500000);
+  /* Linux rounds the time up to its tick. */
+  CHECK(getsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &back, &l) == 0 && l == sizeof back && back.tv_sec == 2 &&
+        back.tv_usec >= 500000 && back.tv_usec <= 510000);
   struct linger lg = { 1, 3 }, lgb;
   l = sizeof lgb;
   CHECK(setsockopt(s, SOL_SOCKET, SO_LINGER, &lg, sizeof lg) == 0);

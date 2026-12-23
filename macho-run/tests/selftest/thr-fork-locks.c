@@ -69,8 +69,11 @@ static void use(struct state* s) {
 static void* work(void* arg) {
   struct state s = {.uid = 100000};
   s.message = asl_new(ASL_TYPE_MSG);
-  while (!stop)
+  while (!stop) {
     use(&s);
+    if (part == NAMES) /* a lookup can take 10 ms: without a gap, the threads keep the lock from fork */
+      usleep(200);
+  }
   return arg;
 }
 
