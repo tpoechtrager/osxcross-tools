@@ -1344,6 +1344,34 @@ TEST("entitlements of the sandbox, the hardened runtime and none") {
   REQUIRE(packaging);
   CHECK_NOT_CONTAINS(packaging->content, "application-identifier");
 
+  // Without the setting, the identifier is that of the Info.plist.
+  const std::string info = ut::tmpDir() + "/Info.plist";
+  REQUIRE(ut::writeFile(info, "{ CFBundleIdentifier = \"org.x.y\"; }"));
+  makePlan("tool", "tool",
+           {{"PRODUCT_BUNDLE_IDENTIFIER", ""}, {"INFOPLIST_FILE", info}}, p);
+  packaging = findStep(p.steps, "ProcessProductPackaging");
+  REQUIRE(packaging);
+  CHECK_CONTAINS(packaging->content, "<string>org.x.y</string>");
+
+  // Debugging is not allowed in a product to install, whatever the file
+  // of the project says.
+  const std::string file = ut::tmpDir() + "/debug.entitlements";
+  REQUIRE(ut::writeFile(
+      file, "<plist><dict><key>com.apple.security.get-task-allow</key>"
+            "<true/><key>k</key><true/></dict></plist>"));
+
+  for (const char *keep : {"NO", "YES"}) {
+    makePlan("app", "app",
+             {{"CODE_SIGN_ENTITLEMENTS", file},
+              {"DEPLOYMENT_POSTPROCESSING", "YES"},
+              {"ENTITLEMENTS_DONT_REMOVE_GET_TASK_ALLOW", keep}},
+             p);
+    packaging = findStep(p.steps, "ProcessProductPackaging");
+    REQUIRE(packaging);
+    CHECK_EQ(packaging->content.find("get-task-allow") != std::string::npos,
+             std::string(keep) == "YES");
+  }
+
   // An app without base entitlements and without a file has none.
   makePlan("app", "app",
            {{"ARCHS", "x86_64"},

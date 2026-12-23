@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/plist/openstep.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
 #include "common/base/util/glob.h"
@@ -1759,12 +1760,31 @@ struct Planner {
            !getArchs(table).empty();
   }
 
+  // Projects without PRODUCT_BUNDLE_IDENTIFIER have the identifier only in
+  // their Info.plist.
+  std::string getBundleIdentifier() const {
+    const std::string identifier = table.get("PRODUCT_BUNDLE_IDENTIFIER");
+    util::Bytes data;
+    plist::Value info;
+    std::string error;
+
+    if (!identifier.empty() || table.get("INFOPLIST_FILE").empty() ||
+        !util::readFile(getInfoPlistSource(), data))
+      return identifier;
+
+    const std::string text = util::toString(data);
+
+    if (!plist::parse(text, info) && !plist::parseOpenStep(text, info, error))
+      return identifier;
+
+    return table.expand(info["CFBundleIdentifier"].string);
+  }
+
   // The entitlements of the signature, or with simulated those that a
   // product for a simulator has in its sections, as Simulator does not read
   // the signature. source has those of CODE_SIGN_ENTITLEMENTS.
   plist::Value getEntitlements(const plist::Value &source, bool simulated) {
-    const std::string bundleIdentifier =
-        table.get("PRODUCT_BUNDLE_IDENTIFIER");
+    const std::string bundleIdentifier = getBundleIdentifier();
     const std::string team = table.get("DEVELOPMENT_TEAM");
     const bool executable = table.get("MACH_O_TYPE") == "mh_execute";
     const bool hasBase =
@@ -1812,11 +1832,14 @@ struct Planner {
                 plist::makeString(bundleIdentifier));
 
     // Lets a debugger attach.
-    if (hasBase && !isYes(table, "DEPLOYMENT_POSTPROCESSING") &&
-        value["com.apple.security.get-task-allow"].type ==
-            plist::Value::NONE)
-      value.set("com.apple.security.get-task-allow",
-                plist::makeBoolean(true));
+    const char *const debugging = "com.apple.security.get-task-allow";
+
+    if (!isYes(table, "DEPLOYMENT_POSTPROCESSING")) {
+      if (hasBase && value[debugging].type == plist::Value::NONE)
+        value.set(debugging, plist::makeBoolean(true));
+    } else if (!isYes(table, "ENTITLEMENTS_DONT_REMOVE_GET_TASK_ALLOW")) {
+      value.remove(debugging);
+    }
 
     addCapabilities(value);
     return value;
