@@ -112,28 +112,57 @@ std::atomic<uint64_t> generation{0}; // changes with every signal and notify: a 
 
 std::mutex waitMu;
 std::set<int> waiters; // the write ends of the pipes of the threads that wait in kevent
-thread_local int wakePipe[2] = {-1, -1};
-thread_local int wakePid = 0;
 
-bool wakeReady() {
-  if (wakePipe[0] >= 0 && wakePid == getpid()) {
+// The pipe that ends the poll of one thread.
+struct WakePipe {
+  int fd[2] = {-1, -1};
+
+  ~WakePipe();
+  bool open();
+  void drop();
+};
+
+std::set<WakePipe*> wakePipes; // of all threads; waitMu protects it
+thread_local WakePipe wakePipe;
+
+// The caller holds waitMu.
+void WakePipe::drop() {
+  waiters.erase(fd[1]);
+
+  for (int& f : fd) {
+    if (f >= 0) {
+      close(f);
+      f = -1;
+    }
+  }
+}
+
+WakePipe::~WakePipe() {
+  std::lock_guard<std::mutex> l(waitMu);
+  drop();
+  wakePipes.erase(this);
+}
+
+bool WakePipe::open() {
+  if (fd[0] >= 0) {
     return true;
   }
 
   LoaderFdLimit raised;
 
-  if (pipe(wakePipe) != 0) {
-    wakePipe[0] = wakePipe[1] = -1;
+  if (pipe(fd) != 0) {
+    fd[0] = fd[1] = -1;
     return false;
   }
 
-  for (int& fd : wakePipe) {
-    fd = loaderFd(fd);
-    fcntl(fd, F_SETFD, FD_CLOEXEC);
-    fcntl(fd, F_SETFL, O_NONBLOCK);
+  for (int& f : fd) {
+    f = loaderFd(f);
+    fcntl(f, F_SETFD, FD_CLOEXEC);
+    fcntl(f, F_SETFL, O_NONBLOCK);
   }
 
-  wakePid = getpid();
+  std::lock_guard<std::mutex> l(waitMu);
+  wakePipes.insert(this);
   return true;
 }
 
@@ -295,8 +324,10 @@ void Kqueues::closed(int fd) {
 
 void Kqueues::forkChild() {
   for (auto& q : queues) {
-    for (auto& k : q->notes) {
-      detach(*q, *k);
+    for (auto& k : q->notes) { // not detach: inotify_rm_watch would remove the watch of the parent, too
+      if (k->pidfd >= 0) {
+        close(k->pidfd);
+      }
     }
 
     if (q->inotifyFd >= 0) {
@@ -311,12 +342,12 @@ void Kqueues::forkChild() {
 
   queues.clear();
 
-  // The threads that waited are the parent's.
-  for (int fd : waiters) {
-    close(fd);
+  // The pipes are shared with the parent, also that of this thread. The other threads do not exist here.
+  for (WakePipe* p : wakePipes) {
+    p->drop();
   }
 
-  waiters.clear();
+  wakePipes.clear();
 }
 
 int64_t Kqueues::create() {
@@ -1063,12 +1094,12 @@ int64_t Kqueues::kevent(const uint64_t* a) {
       pfds.push_back(pollfd{q->inotifyFd, POLLIN, 0});
     }
 
-    bool registered = !coop && wakeReady();
+    bool registered = !coop && wakePipe.open();
 
     if (registered) {
-      pfds.push_back(pollfd{wakePipe[0], POLLIN, 0});
+      pfds.push_back(pollfd{wakePipe.fd[0], POLLIN, 0});
       std::lock_guard<std::mutex> l(waitMu);
-      waiters.insert(wakePipe[1]);
+      waiters.insert(wakePipe.fd[1]);
     }
 
     double left = wake - t;
@@ -1091,12 +1122,12 @@ int64_t Kqueues::kevent(const uint64_t* a) {
     if (registered) {
       {
         std::lock_guard<std::mutex> l(waitMu);
-        waiters.erase(wakePipe[1]);
+        waiters.erase(wakePipe.fd[1]);
       }
 
       char buf[64];
 
-      while (read(wakePipe[0], buf, sizeof buf) > 0) {
+      while (read(wakePipe.fd[0], buf, sizeof buf) > 0) {
       }
     }
 

@@ -310,6 +310,7 @@ net net 0 -- --timeout 60
 kqueue kqueue 0 -- --timeout 60
 kqueue-eintr kqueue-eintr 0 -- --timeout 60
 kqueue-eintr-threads kqueue-eintr 0 -- --timeout 60 --env THREADS=1
+kqueue-fork kqueue-fork 0 -- --timeout 60
 thr-mutex thr-mutex 0 -- --timeout 60
 libc-pthread libc-pthread 0 -- --timeout 60
 thr-cond thr-cond 0 -- --timeout 60
