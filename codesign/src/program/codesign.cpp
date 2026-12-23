@@ -184,9 +184,9 @@ void makeRequirementSet(bool designated, util::Bytes &blob) {
 }
 
 // The requirements of -r or -R: text after '=', or a file with text or a
-// compiled blob. With 'designated', see makeRequirementSet(). As Apple's
-// codesign, "$self.identifier" in text is replaced by 'identifier' before the
-// text is read.
+// compiled blob. With 'designated', for -r, see makeRequirementSet(). As
+// Apple's codesign, "$self.identifier" in the text of -r, but not of -R, is
+// replaced by 'identifier' before the text is read.
 bool readRequirements(const std::string &argument, bool designated,
                       util::Bytes &blob, std::string &error,
                       const std::string &identifier = "self") {
@@ -229,7 +229,8 @@ bool readRequirements(const std::string &argument, bool designated,
 
   const std::string variable = "$self.identifier";
 
-  for (size_t pos = text.find(variable); pos != std::string::npos;
+  for (size_t pos = designated ? text.find(variable) : std::string::npos;
+       pos != std::string::npos;
        pos = text.find(variable, pos + identifier.size()))
     text.replace(pos, variable.size(), identifier);
 

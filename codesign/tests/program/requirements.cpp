@@ -277,6 +277,17 @@ TEST("$self.identifier in a requirement") {
   CHECK_EQ(harness::runCodesign({"-d", "-r-", path}).out,
            "designated => identifier \"my.id\"\n");
 
+  // Not in -R, where it is a string like any other.
+  REQUIRE(harness::runCodesign({"-f", "-s", "-", "-i", "self", path})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign(
+               {"-v", "-R=identifier \"$self.identifier\"", path})
+               .exitCode,
+           3);
+  CHECK_EQ(harness::runCodesign({"-v", "-R=identifier $self.identifier", path})
+               .exitCode,
+           1);
+
   // Every piece of code gets its own.
   const std::string app = harness::makeMacApp();
   REQUIRE(harness::runCodesign(
