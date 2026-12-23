@@ -51,7 +51,8 @@ const char *const Listed[] = {
     "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
     "xar-compressed",  "xar-encodings", "xar-compressed-nosum",
     "xip",             "xip-one-chunk",
-    "udif",            "udif-full",     "udif-lzma",      "macbinary"};
+    "udif",            "udif-full",     "udif-lzma",      "macbinary",
+    "udif-dirlinks"};
 
 // The path of a line of a .cat file, which has \xNN and \\ for control
 // characters and backslashes.

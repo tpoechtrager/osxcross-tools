@@ -423,6 +423,12 @@ def model_cases(case):
     case.add("x-udif", dmg, args=top, lines=hfs_expected(model, top))
     case.add("x-macbinary", unpack.macbinary_of(dmg), args=top,
              lines=hfs_expected(model, top))
+    # Each hard link of a directory gets the entries of the directory.
+    links = hfsplus.directory_link_model(cr_names=False)
+    linked = unpack.hfs_image(links)[0]
+    case.add("x-udif-dirlinks", linked, lines=hfs_expected(links, []))
+    case.add("x-udif-dirlinks-one", linked, args=["second/again"],
+             lines=hfs_expected(links, ["second/again"]))
     # The volume has two files that cannot be read; what comes before them
     # stays, and the directories are not finished.
     case.add("x-udif-unreadable", dmg, args=["zip/type9"], status=1,

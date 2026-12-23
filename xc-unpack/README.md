@@ -169,6 +169,14 @@ path  type  mode  uid  gid  mtime  size  linkInode  storage  extra
 of a symbolic link, with `-s` the SHA-1 of a file, or `ERROR <reason>`. The line `volume '<name>'
 ...` goes to the standard error. HFS+ volumes use the first partition that holds one.
 
+The two directories in which HFS+ keeps the targets of hard links, `HFS+ Private Data` and  
+`.HFS+ Private Directory Data` (both directly below the root), are not listed, as in macOS. A hard  
+link of a file has its data and attributes. A hard link of a directory is listed as a directory  
+with the entries of its target under each link, its `linkInode` not 0, and `x` writes a copy of the  
+tree for each. A missing target, a directory that contains itself and more than 4194304 entries  
+below such links are errors. No volume with a hard-linked directory was available; the layout is  
+that of Apple's HFS sources.
+
 APFS is not supported. For an image without an HFS+ volume that holds an APFS container, `ls`, `cat`,  
 `x` and `rsrc` say so and exit with status 4, and `info` names the partition.
 

@@ -940,6 +940,10 @@ def hfs_cases(directory):
     dmg, disk, plain, lss, cat = hfs_case(directory, "udif",
                                           hfsplus.hfsx_model())
     hfs_case(directory, "udif-full", hfsplus.model())
+    # Hard links of directories. The expectations are lines, so no name with
+    # a CR.
+    hfs_case(directory, "udif-dirlinks",
+             hfsplus.directory_link_model(cr_names=False))
     # The same volume in blocks of LZFSE data (ULFO, they need the library).
     hfs_case(directory, "udif-lzfse", hfsplus.hfsx_model(), "lzfse")
     # The same volume in blocks that are xz streams (ULMO).
