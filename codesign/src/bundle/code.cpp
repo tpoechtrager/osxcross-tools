@@ -318,8 +318,6 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
 
   // Apple's codesign wants the resources of a bundle sealed
   // (SecStaticCode::loadResources(), errSecCSResourcesNotFound).
-  std::string ignored;
-
   if (result.status == verify::VALID && options.external &&
       !bundle.detached) {
     if (!options.hasResources)
@@ -336,11 +334,13 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
     return true;
   }
 
-  if (result.status == verify::VALID && !options.quick &&
-      (bundle.detached ||
-       readFirstSignature(bundle.executablePath, embedded, ignored))) {
+  if (result.status != verify::VALID || options.quick)
+    return true;
+
+  for (const verify::VerifiedCode &code : result.verified) {
     const util::Bytes slot =
-        embedded.getPrimary().getSpecialSlot(signature::SlotResources);
+        code.getSignature().getPrimary().getSpecialSlot(
+            signature::SlotResources);
 
     if (slot.empty() || slot == util::Bytes(slot.size(), 0))
       result.status = verify::NO_RESOURCES;

@@ -13,6 +13,8 @@
 
 // Checks bundles whose CodeResources was not written by codesign.
 
+#include <cstdio>
+
 #include <unistd.h>
 
 #include "common/base/plist/plist.h"
@@ -185,5 +187,25 @@ TEST("CodeResources without one of its parts") {
     value = app.sealed;
     value.set("files2", plist::makeString("x"));
     CHECK_EQ(app.check(value, option), invalid);
+  }
+}
+
+TEST("every architecture seals CodeResources") {
+  const App app("sha256");
+  const std::string executable = app.contents + "MacOS/App";
+  const std::string arm = ut::tmpDir() + "/arm";
+  const std::string x86 = harness::copyMachO("x86_64-exe", "x86");
+  REQUIRE(harness::runCodesign({"-s", "-", x86}).exitCode == 0);
+  REQUIRE(!rename(executable.c_str(), arm.c_str()));
+
+  for (const std::vector<std::string> &slices :
+       {std::vector<std::string>({arm, x86}),
+        std::vector<std::string>({x86, arm})}) {
+    ut::Context context(slices.front());
+    harness::writeUniversal(executable, slices);
+    CHECK_EQ(harness::runCodesign({"-v", app.root}).err,
+             app.root + ": code has no resources but signature indicates they "
+                        "must be present\n");
+    CHECK_EQ(harness::runCodesign({"-v", "-a", "arm64", app.root}).err, "");
   }
 }
