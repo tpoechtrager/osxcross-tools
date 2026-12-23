@@ -994,27 +994,26 @@ void writeValue(const Value &value, size_t level, std::string &out) {
       break;
     }
 
-    // The last member of a repeated key counts, as for the reader.
     std::vector<std::pair<std::string, const Value *>> members;
 
-    for (size_t i = 0; i < value.keys.size(); ++i) {
-      bool repeated = false;
+    for (size_t i = 0; i < value.keys.size(); ++i)
+      members.push_back(std::make_pair(value.keys[i], &value.values[i]));
 
-      for (size_t k = i + 1; k < value.keys.size(); ++k)
-        repeated = repeated || value.keys[k] == value.keys[i];
+    std::stable_sort(members.begin(), members.end(),
+                     [](const std::pair<std::string, const Value *> &a,
+                        const std::pair<std::string, const Value *> &b) {
+                       return a.first < b.first;
+                     });
 
-      if (!repeated)
-        members.push_back(std::make_pair(value.keys[i], &value.values[i]));
-    }
-
-    std::sort(members.begin(), members.end(),
-              [](const std::pair<std::string, const Value *> &a,
-                 const std::pair<std::string, const Value *> &b) {
-                return a.first < b.first;
-              });
     out += indent + "<dict>\n";
 
-    for (const auto &member : members) {
+    for (size_t i = 0; i < members.size(); ++i) {
+      const auto &member = members[i];
+
+      // The last member of a repeated key counts, as for the reader.
+      if (i + 1 < members.size() && members[i + 1].first == member.first)
+        continue;
+
       out += indent + "\t<key>" + escapeXML(member.first) + "</key>\n";
       writeValue(*member.second, level + 1, out);
     }

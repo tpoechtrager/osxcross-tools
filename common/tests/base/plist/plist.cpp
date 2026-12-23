@@ -15,6 +15,7 @@
 // the reader come from the OSXCross compiler wrapper.
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -415,6 +416,25 @@ TEST("the last of repeated keys counts, in both formats") {
       ut::dataDir() + "/plist/cases/bin-dict-last-key-wins.plist", binary));
   REQUIRE(parses(binary, root));
   CHECK_EQ(root["k"].string, "2");
+}
+
+TEST("writing a large dictionary does not take quadratic time") {
+  // As CodeResources of an app with many files. Comparing every key with
+  // every other one takes minutes.
+  plist::Value root = plist::makeDict();
+
+  for (int i = 0; i < 200000; ++i) {
+    root.keys.push_back("Resources/file" + std::to_string(i));
+    root.values.push_back(plist::makeInteger(i));
+  }
+
+  root.keys.push_back("Resources/file0");
+  root.values.push_back(plist::makeInteger(-1));
+  const auto start = std::chrono::steady_clock::now();
+  const std::string text = plist::writeXML(root);
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(30));
+  CHECK_CONTAINS(text, "<key>Resources/file0</key>\n\t<integer>-1</integer>");
+  CHECK(text.find("<integer>0</integer>") == std::string::npos);
 }
 
 TEST("a failed parse resets the value") {

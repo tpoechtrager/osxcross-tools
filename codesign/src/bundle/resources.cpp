@@ -460,7 +460,9 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
     if (!makeEntry(entry, hashTypes, nested, value, error))
       return false;
 
-    files.set(entry.path, value);
+    // Value::set() searches all keys, and every path is new.
+    files.keys.push_back(entry.path);
+    files.values.push_back(std::move(value));
   }
 
   return true;
