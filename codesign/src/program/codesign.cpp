@@ -1068,8 +1068,8 @@ int displayRequirements(
   return writeOutput(options.requirements, util::toBytes(text));
 }
 
-// The signatures of the architectures that can be read, in the order of
-// macho::getSliceOrder() with the native one first.
+// The signatures of the architectures that can be read, or only of that of -a,
+// in the order of macho::getSliceOrder() with the native one first.
 std::vector<signature::EmbeddedSignature> readMachOSignatures(
     const Options &options, const util::Bytes &data,
     const macho::Container &container) {
@@ -1077,6 +1077,12 @@ std::vector<signature::EmbeddedSignature> readMachOSignatures(
 
   for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/true)) {
     const macho::Slice &entry = container.slices[i];
+
+    if (!options.architecture.empty() &&
+        macho::getArchName(entry.cpuType, entry.cpuSubtype) !=
+            options.architecture)
+      continue;
+
     const util::Bytes slice(
         data.begin() + static_cast<ptrdiff_t>(entry.offset),
         data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));

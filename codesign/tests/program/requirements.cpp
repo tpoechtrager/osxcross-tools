@@ -14,6 +14,8 @@
 // Requirements on the command line: -r when signing and displaying, the
 // designated requirement and -R when verifying.
 
+#include <set>
+
 #include "common/tests/harness/certificates.h"
 #include "harness/bundles.h"
 #include "harness/csverify.h"
@@ -117,6 +119,18 @@ TEST("without requirements, the CDHash designates the code") {
   CHECK_EQ(result.out, "# designated => cdhash H\"" +
                            check.get("0.cd0.cdhash") + "\" or cdhash H\"" +
                            check.get("1.cd0.cdhash") + "\"\n");
+
+  // As on macOS 26, -a selects the requirement, too.
+  std::set<std::string> shown;
+
+  for (const char *arch : {"x86_64", "arm64"})
+    shown.insert(harness::runCodesign({"-d", "-r-", "-a", arch, path}).out);
+
+  CHECK(shown ==
+        (std::set<std::string>{
+            "# designated => cdhash H\"" + check.get("0.cd0.cdhash") + "\"\n",
+            "# designated => cdhash H\"" + check.get("1.cd0.cdhash") +
+                "\"\n"}));
 
   const std::string first = "cdhash H\"" + check.get("0.cd0.cdhash") + "\"";
   CHECK_EQ(harness::runCodesign({"-v", "-R=" + first, path}).exitCode, 3);
