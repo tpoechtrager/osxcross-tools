@@ -810,7 +810,10 @@ void pthread_exit(void* r) {
   for (int round = 0; round < 4; round++) {
     int again = 0;
 
-    for (int i = 40; i < MAXKEYS; i++)
+    /* The keys of the program first, as on macOS: its destructors still see the locale of uselocale. */
+    for (int n = 0; n < MAXKEYS; n++) {
+      int i = (n + FIRSTKEY) % MAXKEYS;
+
       if (key_used[i] && th->tsd[i]) {
         void* v = th->tsd[i];
         th->tsd[i] = NULL;
@@ -819,6 +822,8 @@ void pthread_exit(void* r) {
           again = 1;
         }
       }
+    }
+
     if (!again)
       break;
   }

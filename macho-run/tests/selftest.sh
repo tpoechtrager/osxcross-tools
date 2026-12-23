@@ -660,6 +660,7 @@ fnmatch-multibyte fnmatch-multibyte 0
 printf-grouping printf-grouping 0
 file-darwin file-darwin 0
 stdio-darwin stdio-darwin 0
+thr-key-order thr-key-order 0
 quick-exit quick-exit 3
 exec-argv0 exec-argv0 0
 peer-closed peer-closed 0
