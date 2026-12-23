@@ -254,12 +254,39 @@ bool walk(const Bundle &bundle, const std::vector<Rule> &rules,
   return true;
 }
 
-plist::Value hashData(crypto::HashAlgorithm algorithm,
-                      const util::Bytes &data) {
-  return plist::makeData(util::toString(crypto::hash(algorithm, data)));
+// The entry of a file with its hash of each type, as Apple's codesign on macOS
+// 26 writes it. SHA-1 alone needs no dictionary.
+plist::Value makeFileEntry(const util::Bytes &data,
+                           const std::vector<uint8_t> &hashTypes,
+                           bool optional) {
+  const auto hash = [&](uint8_t type) {
+    return plist::makeData(util::toString(
+        signature::hashData(type, data.data(), data.size())));
+  };
+
+  if (!optional && hashTypes.size() == 1 &&
+      hashTypes.front() == signature::HashTypeSHA1)
+    return hash(signature::HashTypeSHA1);
+
+  plist::Value value = plist::makeDict();
+
+  for (uint8_t type : {signature::HashTypeSHA1, signature::HashTypeSHA256,
+                       signature::HashTypeSHA256Truncated,
+                       signature::HashTypeSHA384}) {
+    if (std::find(hashTypes.begin(), hashTypes.end(), type) != hashTypes.end())
+      value.set(type == signature::HashTypeSHA1
+                    ? "hash"
+                    : "hash" + std::to_string(type),
+                hash(type));
+  }
+
+  if (optional)
+    value.set("optional", plist::makeBoolean(true));
+
+  return value;
 }
 
-bool makeEntry(const Entry &entry, bool sha1, bool version2,
+bool makeEntry(const Entry &entry, const std::vector<uint8_t> &hashTypes,
                const NestedCodeInfo &nested, plist::Value &value,
                std::string &error) {
   if (entry.kind == SYMLINK_ENTRY) {
@@ -295,29 +322,7 @@ bool makeEntry(const Entry &entry, bool sha1, bool version2,
     return false;
   }
 
-  if (!version2) {
-    value = hashData(crypto::SHA1, data);
-
-    if (entry.rule->optional) {
-      plist::Value dict = plist::makeDict();
-      dict.set("hash", value);
-      dict.set("optional", plist::makeBoolean(true));
-      value = dict;
-    }
-
-    return true;
-  }
-
-  value = plist::makeDict();
-
-  if (sha1)
-    value.set("hash", hashData(crypto::SHA1, data));
-
-  value.set("hash2", hashData(crypto::SHA256, data));
-
-  if (entry.rule->optional)
-    value.set("optional", plist::makeBoolean(true));
-
+  value = makeFileEntry(data, hashTypes, entry.rule->optional);
   return true;
 }
 
@@ -409,9 +414,9 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
 }
 
 bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
-                bool version2, bool sha1, const NestedCodeInfo &nested,
-                plist::Value &files, std::string &error,
-                Sideband sideband = IGNORE_XATTRS) {
+                bool version2, const std::vector<uint8_t> &hashTypes,
+                const NestedCodeInfo &nested, plist::Value &files,
+                std::string &error, Sideband sideband = IGNORE_XATTRS) {
   std::vector<Entry> entries;
 
   if (!walk(bundle, rules, version2, /*strict=*/true, std::string(), entries,
@@ -427,7 +432,7 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
         !checkSideband(entry.fullPath, sideband, error))
       return false;
 
-    if (!makeEntry(entry, sha1, version2, nested, value, error))
+    if (!makeEntry(entry, hashTypes, nested, value, error))
       return false;
 
     files.set(entry.path, value);
@@ -669,16 +674,17 @@ bool checkMainSideband(const Bundle &bundle, Sideband sideband,
           checkSideband(bundle.executablePath, sideband, error));
 }
 
-bool buildCodeResources(const Bundle &bundle, bool sha1,
+bool buildCodeResources(const Bundle &bundle,
+                        const std::vector<uint8_t> &hashTypes,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband sideband) {
   const Rules rules = getDefaultRules(bundle.resources);
   plist::Value files, files2;
 
-  if (!buildFiles(bundle, rules.rules, /*version2=*/false, sha1, nested,
-                  files, error) ||
-      !buildFiles(bundle, rules.rules2, /*version2=*/true, sha1, nested,
-                  files2, error, sideband))
+  if (!buildFiles(bundle, rules.rules, /*version2=*/false,
+                  {signature::HashTypeSHA1}, nested, files, error) ||
+      !buildFiles(bundle, rules.rules2, /*version2=*/true, hashTypes,
+                  nested, files2, error, sideband))
     return false;
 
   plist::Value root = plist::makeDict();

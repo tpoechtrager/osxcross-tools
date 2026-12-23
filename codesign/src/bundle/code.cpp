@@ -154,25 +154,19 @@ bool readIdentity(const std::string &path, CodeIdentity &identity,
   return getMachOIdentity(data, identity, error);
 }
 
-// Whether CodeResources gets the SHA-1 of each file: if the signature has
-// a SHA-1 CodeDirectory, which is the default for a bundle without a main
-// executable and for executables with old deployment targets.
-bool usesSHA1(const Bundle &bundle, const sign::Options &options) {
-  if (!options.hashTypes.empty()) {
-    for (uint8_t type : options.hashTypes) {
-      if (type == signature::HashTypeSHA1)
-        return true;
-    }
-
-    return false;
-  }
+// The hash types of the CodeDirectories that sign::signMachO() or
+// sign::signDetached() will make.
+std::vector<uint8_t> getHashTypes(const Bundle &bundle,
+                                  const sign::Options &options) {
+  if (!options.hashTypes.empty())
+    return options.hashTypes;
 
   if (bundle.detached)
-    return true;
+    return {signature::HashTypeSHA1, signature::HashTypeSHA256};
 
   util::Bytes data;
-  return util::readRegularFile(bundle.executablePath, data) &&
-         sign::getDefaultHashTypes(data).front() == signature::HashTypeSHA1;
+  util::readRegularFile(bundle.executablePath, data);
+  return sign::getDefaultHashTypes(data);
 }
 
 bool signFile(const std::string &path, const std::string &name,
@@ -718,7 +712,7 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
 
   util::Bytes resources;
 
-  if (!buildCodeResources(bundle, usesSHA1(bundle, options.sign), nested,
+  if (!buildCodeResources(bundle, getHashTypes(bundle, options.sign), nested,
                           resources, error, options.sideband))
     return false;
 

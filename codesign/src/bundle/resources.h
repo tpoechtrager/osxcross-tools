@@ -99,10 +99,12 @@ bool checkSideband(const std::string &path, Sideband mode, std::string &error);
 bool checkMainSideband(const Bundle &bundle, Sideband mode,
                        std::string &error);
 
-// The content of CodeResources for the bundle as it is now. 'sha1' adds
-// the SHA-1 "hash" to the entries of files2, which systems before macOS
-// 10.11.4 and iOS 11 need.
-bool buildCodeResources(const Bundle &bundle, bool sha1,
+// The content of CodeResources for the bundle as it is now. The entries of
+// files2 have a hash for each of 'hashTypes', the types of the CodeDirectories
+// of the signature. The verification wants all of them. Systems before macOS
+// 10.11.4 and iOS 11 need SHA-1.
+bool buildCodeResources(const Bundle &bundle,
+                        const std::vector<uint8_t> &hashTypes,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband mode = CHECK_XATTRS);
 

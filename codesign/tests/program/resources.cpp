@@ -63,6 +63,43 @@ struct App {
 
 } // unnamed namespace
 
+TEST("CodeResources has a hash for each CodeDirectory") {
+  const std::string content = "resource a\n";
+  const plist::Value sha1 = hash(crypto::SHA1, content);
+
+  struct {
+    const char *types;
+    std::vector<std::string> keys;
+  } const cases[] = {
+      // Measured with Apple's codesign on macOS 26, except for
+      // sha256_truncated, which it does not know.
+      {"sha1", {}},
+      {"sha256", {"hash2"}},
+      {"sha384", {"hash4"}},
+      {"sha256_truncated", {"hash3"}},
+      {"sha1,sha256", {"hash", "hash2"}},
+      {"sha384,sha256", {"hash2", "hash4"}},
+      {"sha1,sha384", {"hash", "hash4"}},
+  };
+
+  for (const auto &item : cases) {
+    ut::Context context(item.types);
+    const App app(item.types);
+    const plist::Value &seal = app.sealed["files2"]["Resources/a.txt"];
+    CHECK(app.sealed["files"]["Resources/a.txt"].string == sha1.string);
+
+    if (item.keys.empty()) {
+      CHECK(seal.type == plist::Value::DATA);
+      CHECK(seal.string == sha1.string);
+    } else {
+      CHECK(seal.keys == item.keys);
+    }
+
+    CHECK_EQ(harness::runCodesign({"-v", "--deep", app.root}).err, "");
+    ut::removeAll(app.root);
+  }
+}
+
 TEST("a file needs its hash for each CodeDirectory") {
   const std::string content = "resource a\n";
   const plist::Value sha1 = hash(crypto::SHA1, content);
