@@ -5,7 +5,9 @@
  *
  * emulate [RUNS [NAME]]: RUNS per group (100000), only the groups whose name contains NAME.
  * emulate --checksum [RUNS [NAME]]: runs the vector groups in the emulation only, on any arm64 CPU, and prints a
- * checksum of the results of each. It must be the same as on a CPU that has the instructions. */
+ * checksum of the results of each. It must be the same as on a CPU that has the instructions.
+ * emulate --all [STEP [NAME]]: every instruction of FP16 with one operand, with all rounding modes, with and without DN
+ * and FZ16, with every STEPth value (1: with all). */
 #include "../../src/native-runner/emulate-aarch64.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,6 +108,15 @@ static uint64_t random_float(unsigned bits) {
   return sign << (bits - 1) | exponent << mantissa | (m & fraction);
 }
 
+/* An integer of any size with few bits: often halfway between two numbers in half precision. */
+static uint64_t random_integer(void) {
+  uint64_t value = random64() & random64() & random64();
+
+  if (below(4))
+    value >>= below(64);
+  return below(4) ? value : -value;
+}
+
 /* A signed integer of BITS bits, often at an end of the range, where results saturate. */
 static uint64_t random_lane(unsigned bits) {
   const uint64_t min = 1ull << (bits - 1), edges[] = {min, min + 1, min - 1, min - 2, ~0ull, 0, 1, min >> 1};
@@ -135,13 +146,16 @@ static unsigned random_reg(void) {
   return r == 28 || r == 29 ? 31 : r;
 }
 
-/* UNARY has one vector register, or one and a general one: Rm is part of the instruction. */
-enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR, UNARY };
+/* UNARY has one vector register, or one and a general one: Rm is part of the instruction. COMPARE has no Rd,
+ * COMPARE_ZERO only Rn and IMMEDIATE only Rd. */
+enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR, UNARY, COMPARE, COMPARE_ZERO, IMMEDIATE };
+
+#define HALF (1ul << 9 | 1ul << 10) /* scalar and vector */
 
 static const struct group {
   const char* name;
   unsigned long hwcap;
-  uint32_t insn, random; /* RANDOM: the bits besides the registers that are free */
+  uint32_t insn, random; /* RANDOM: the bits besides the registers that are free, without the reserved encodings */
   enum operands operands;
   int lanes; /* what the vector registers hold, see random_vector() */
 } groups[] = {
@@ -174,6 +188,27 @@ static const struct group {
     {"sqrdmlah, sqrdmlsh .s by element", 1ul << 12, 0x2f80d000, 0x40302800, VECTOR, -32},
     {"sqrdmlah, sqrdmlsh h by element", 1ul << 12, 0x7f40d000, 0x00302800, VECTOR, -16},
     {"sqrdmlah, sqrdmlsh s by element", 1ul << 12, 0x7f80d000, 0x00302800, VECTOR, -32},
+    {"half: fmov, fabs, fneg, fsqrt, frint*", HALF, 0x1ee04000, 0x00078000, UNARY, 16},
+    {"half: fcvt*, scvtf, ucvtf, fmov", HALF, 0x1ee00000, 0x801f0000, UNARY, 16},
+    {"half: fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x1ec00000, 0x801ffc00, UNARY, 16},
+    {"half: fmov of an immediate", HALF, 0x1ee01000, 0x001fe000, IMMEDIATE, 16},
+    {"half: fcmp, fcmpe", HALF, 0x1ee02000, 0x00000010, COMPARE, 16},
+    {"half: fcmp, fcmpe with 0", HALF, 0x1ee02008, 0x00000010, COMPARE_ZERO, 16},
+    {"half: fccmp, fccmpe", HALF, 0x1ee00400, 0x0000f01f, COMPARE, 16},
+    {"half: fcsel", HALF, 0x1ee00c00, 0x0000f000, VECTOR, 16},
+    {"half: fmul ... fnmul", HALF, 0x1ee00800, 0x0000f000, VECTOR, 16},
+    {"half: fmadd, fmsub, fnmadd, fnmsub", HALF, 0x1fc00000, 0x0020fc00, VECTOR, 16},
+    {"half: three vectors", HALF, 0x0e400400, 0x60803800, VECTOR, 16},
+    {"half: three scalars", HALF, 0x5e400400, 0x20803800, VECTOR, 16},
+    {"half: vector by element", HALF, 0x0f000000, 0x6030f800, VECTOR, 16},
+    {"half: scalar by element", HALF, 0x5f000000, 0x2030f800, VECTOR, 16},
+    {"half: two vectors", HALF, 0x0e780800, 0x6081f000, UNARY, 16},
+    {"half: two scalars", HALF, 0x5e780800, 0x2081f000, UNARY, 16},
+    {"half: all elements", HALF, 0x0e300800, 0x4081f000, UNARY, 16},
+    {"half: pair of scalars", HALF, 0x5e300800, 0x0081f000, UNARY, 16},
+    {"half: vector fmov of an immediate", HALF, 0x0f00fc00, 0x400703e0, IMMEDIATE, 16},
+    {"half: vector fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x0f10e400, 0x600f1800, UNARY, 16},
+    {"half: scalar fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x5f10e400, 0x200f1800, UNARY, 16},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */
@@ -188,8 +223,17 @@ static void hash(const void* data, size_t size) {
     checksum = (checksum ^ *p++) * 0x100000001b3;
 }
 
+static uint32_t random_insn(const struct group* g) {
+  uint32_t insn;
+
+  do
+    insn = g->insn | ((uint32_t)random64() & g->random);
+  while (a64_decode(insn) == A64_UNKNOWN);
+  return insn;
+}
+
 static int check(const struct group* g, int only_emulation) {
-  uint32_t insn = g->insn | ((uint32_t)random64() & g->random);
+  uint32_t insn = random_insn(g);
   unsigned rd = random_reg(), rn = random_reg(), rm = random_reg();
   unsigned size = insn >> 30, bytes = 1u << size;
   struct regs start, cpu, emu;
@@ -198,7 +242,7 @@ static int check(const struct group* g, int only_emulation) {
   struct emu_state s = {emu.x, emu.v, &fpsr, &fpcr, &pstate};
 
   for (int i = 0; i < 32; i++) {
-    start.x[i] = random_value();
+    start.x[i] = g->lanes == 16 ? random_integer() : random_value();
     start.v[i][0] = random_vector(g->lanes);
     start.v[i][1] = random_vector(g->lanes);
   }
@@ -207,7 +251,7 @@ static int check(const struct group* g, int only_emulation) {
   start.fpcr = random64() & (0xf << 22 | 1 << 19);
   start.fpsr = below(4) ? 0 : random64() & 0x0800009f;
   start.nzcv = random64() & 0xf0000000;
-  for (int i = 0; i < MEMORY; i += 8) {
+  for (int i = 0; i < MEMORY && g->operands < VECTOR; i += 8) {
     uint64_t value = random_value();
 
     memcpy(memory + i, &value, 8);
@@ -255,8 +299,12 @@ static int check(const struct group* g, int only_emulation) {
   if (rn != 31)
     start.x[31] = (uint64_t)memory + MEMORY / 2;
 
-  insn |= rd | rn << 5;
-  if (g->operands == ATOMIC || g->operands == CAS || g->operands == CASP || g->operands == VECTOR)
+  if (g->operands < COMPARE || g->operands == IMMEDIATE)
+    insn |= rd;
+  if (g->operands != IMMEDIATE)
+    insn |= rn << 5;
+  if (g->operands == ATOMIC || g->operands == CAS || g->operands == CASP || g->operands == VECTOR ||
+      g->operands == COMPARE)
     insn |= rm << 16;
 
   memcpy(before, memory, MEMORY);
@@ -306,10 +354,57 @@ static int check(const struct group* g, int only_emulation) {
   return 1;
 }
 
+/* All instructions of a group with one operand in half precision, see --all above. Returns the number of failures. */
+static int check_all(const struct group* g, unsigned step) {
+  int failed = 0;
+  uint32_t bits = 0;
+
+  do {
+    uint32_t insn = g->insn | bits | 1 << 5 | (g->operands == UNARY ? 2 : 0); /* from v1 or x1 to v2 or x2 */
+    unsigned count = insn >> 28 & 1 ? 1 : 8;
+
+    bits = (bits - g->random) & g->random; /* the next combination of the free bits */
+    if (a64_decode(insn) == A64_UNKNOWN)
+      continue;
+
+    for (unsigned mode = 0; mode < 16; mode++)
+      for (unsigned value = 0; value < 0x10000; value += step * count) {
+        struct regs cpu = {0}, emu;
+        uint32_t fpsr = 0, fpcr = (mode & 3) << 22 | (mode >> 2 & 1) << 19 | (mode >> 3) << 25;
+        uint64_t pstate = 0;
+        struct emu_state s = {emu.x, emu.v, &fpsr, &fpcr, &pstate};
+
+        cpu.x[1] = (uint64_t)(int16_t)value << value % 47;
+        cpu.x[31] = (uint64_t)memory + MEMORY / 2;
+        cpu.fpcr = fpcr;
+        for (unsigned i = 0; i < 8; i++)
+          cpu.v[1][i / 4] |= (uint64_t)((value + i * step) & 0xffff) << i % 4 * 16;
+        emu = cpu;
+        enum emu_result result = emulate_insn(insn, &s);
+        run_insn(insn, &cpu);
+
+        if (result == EMU_DONE && !memcmp(cpu.v, emu.v, sizeof cpu.v) && !memcmp(cpu.x, emu.x, sizeof cpu.x) &&
+            cpu.fpsr == fpsr && cpu.nzcv == pstate)
+          continue;
+        if (failed++ < 5)
+          printf("%s: 0x%08x, FPCR %#x, value %#x: v2 %#llx %#llx, x2 %#llx, FPSR %#x, NZCV %#llx\n"
+                 "  CPU: v2 %#llx %#llx, x2 %#llx, FPSR %#x, NZCV %#llx\n",
+                 g->name, (unsigned)insn, (unsigned)fpcr, value, (unsigned long long)emu.v[2][0],
+                 (unsigned long long)emu.v[2][1], (unsigned long long)emu.x[2], (unsigned)fpsr,
+                 (unsigned long long)pstate, (unsigned long long)cpu.v[2][0], (unsigned long long)cpu.v[2][1],
+                 (unsigned long long)cpu.x[2], (unsigned)cpu.fpsr, (unsigned long long)cpu.nzcv);
+      }
+  } while (bits);
+
+  return failed;
+}
+
 int main(int argc, char** argv) {
   const int only_emulation = argc > 1 && !strcmp(argv[1], "--checksum");
   argc -= only_emulation, argv += only_emulation;
-  const int n = argc > 1 ? atoi(argv[1]) : 100000;
+  const int all = argc > 1 && !strcmp(argv[1], "--all");
+  argc -= all, argv += all;
+  const int n = argc > 1 ? atoi(argv[1]) : all ? 1 : 100000;
   const char* filter = argc > 2 ? argv[2] : "";
   int failed = 0;
 
@@ -328,6 +423,15 @@ int main(int argc, char** argv) {
       continue;
     if (!only_emulation && !(getauxval(AT_HWCAP) & groups[i].hwcap)) {
       printf("%s: skipped, the CPU lacks it\n", groups[i].name);
+      continue;
+    }
+
+    if (all) {
+      if (groups[i].lanes == 16 && (groups[i].operands == UNARY || groups[i].operands == COMPARE_ZERO)) {
+        bad = check_all(&groups[i], (unsigned)n);
+        printf("%s: all values: %s\n", groups[i].name, bad ? "FAILED" : "ok");
+        failed |= bad;
+      }
       continue;
     }
 

@@ -1,12 +1,6 @@
 /* See emulate-aarch64.h. */
 #include "emulate-aarch64.h"
 
-/* The register fields of an instruction. */
-#define RD(insn) ((insn)&31)
-#define RN(insn) ((insn) >> 5 & 31)
-#define RA(insn) ((insn) >> 10 & 31)
-#define RM(insn) ((insn) >> 16 & 31)
-
 /* An operand: register 31 is the zero register. */
 static uint64_t reg(const struct emu_state* s, unsigned r) {
   return r == 31 ? 0 : s->x[r];

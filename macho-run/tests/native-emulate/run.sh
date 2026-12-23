@@ -25,7 +25,8 @@ if [ "$(uname -sm)" = "Linux aarch64" ]; then
   "$CLANG_DIR/clang" -std=c11 -O2 $WARN "$S/emulate.c" "$S/run-insn-aarch64.S" "${EMULATION[@]}" -o "$OUT/emulate" &&
     "$CLANG_DIR/clang" -std=c11 -O2 $WARN -pthread "$S/order.c" "${EMULATION[@]}" -o "$OUT/order" ||
     { echo "native-emulate: cannot build the tests of the emulation"; exit 1; }
-  run emulate "$OUT/emulate"
+  run emulate "$OUT/emulate" 20000
+  run emulate-all "$OUT/emulate" --all 251
   run order "$OUT/order"
   grep -h skipped "$OUT/emulate.log" "$OUT/order.log"
 fi

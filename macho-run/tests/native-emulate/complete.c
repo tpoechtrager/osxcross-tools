@@ -105,7 +105,9 @@ static int check(const char* group, const char* with, const char* without) {
   for (uint32_t top = 0; top < TOPS; top++)
     for (unsigned i = 0; i < LOWS; i++) {
       uint32_t w = top << 10 | lows[i];
-      unsigned char s = seen[top * LOWS + i];
+      /* fcmp with 0: llvm-mc ignores Rm and prints an encoding with 0 there. */
+      uint32_t printed_top = (w & 0xff20fc07) == 0x1e202000 && w & 8 ? top & ~(31u << 6) : top;
+      unsigned char s = seen[printed_top * LOWS + i];
 
       if (!in_space(w))
         continue;

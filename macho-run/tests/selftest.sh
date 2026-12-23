@@ -124,7 +124,7 @@ if [ -n "$NATIVE_OPT" ]; then
     TABLE="$TABLE
 a64-m1-insns a64-m1-insns 0"
     M1=
-    for i in atomics:LSE lrcpc:RCpc ilrcpc:RCpc2 asimddp:DotProd sha3:SHA3 jscvt:JSCVT asimdrdm:RDM fcma:FCMA; do
+    for i in atomics:LSE lrcpc:RCpc ilrcpc:RCpc2 asimddp:DotProd sha3:SHA3 jscvt:JSCVT asimdrdm:RDM fcma:FCMA asimdhp:FP16; do
       grep -m1 ^Features /proc/cpuinfo 2>/dev/null | grep -qw "${i%:*}" && M1="$M1 ${i#*:}"
     done
     [ -z "$M1" ] || echo "limit a64-m1: the CPU has$M1, so the tests run these instructions without the emulation";;

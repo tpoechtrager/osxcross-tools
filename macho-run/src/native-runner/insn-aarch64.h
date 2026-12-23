@@ -1,7 +1,6 @@
 /* Which A64 instruction a word is, for the CPU features that code for Apple's platforms uses and an ARMv8.0 CPU lacks.
  * Used by the helper (C, freestanding) and the loader (C++14), on every host.
- * LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FCMA and JSCVT are matched exactly: a reserved encoding is A64_UNKNOWN. The
- * patterns of the other features also match reserved encodings. */
+ * A reserved encoding is A64_UNKNOWN. */
 #ifndef INSN_AARCH64_H
 #define INSN_AARCH64_H
 #include <stdint.h>
@@ -70,20 +69,74 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xbf60fc00, 0x2e20cc00, A64_FHM},
       {0xbfc0b400, 0x0f800000, A64_FHM},
       {0xbfc0b400, 0x2f808000, A64_FHM},
-      {0xffff7c00, 0x1ee24000, A64_UNKNOWN}, /* fcvt from half precision is in every ARMv8 CPU */
-      {0x7fc00000, 0x1ec00000, A64_FP16},
-      {0xffc00000, 0x1fc00000, A64_FP16},
-      {0x9f60c400, 0x0e400400, A64_FP16},
-      {0xdf60c400, 0x5e400400, A64_FP16},
-      {0x9f7e0c00, 0x0e780800, A64_FP16},
-      {0xdf7e0c00, 0x5e780800, A64_FP16},
-      {0xbf7fcc00, 0x0e30c800, A64_FP16},
-      {0xff7e0c00, 0x5e300800, A64_FP16},
-      {0xbfc0b400, 0x0f001000, A64_FP16},
-      {0x9fc0f400, 0x0f009000, A64_FP16},
+      /* FP16, scalar. fcvt from and to half precision is in every ARMv8 CPU. */
+      {0x7fe6fc00, 0x1ee00000, A64_FP16}, /* fcvt[npmz][su] */
+      {0x7ff8fc00, 0x1ee00000, A64_FP16}, /* scvtf, ucvtf, fcvta[su], fmov with a general register */
+      {0xfffe0000, 0x9ec20000, A64_FP16}, /* scvtf, ucvtf of a fixed-point X */
+      {0xfffe8000, 0x1ec28000, A64_FP16}, /* the same of W: at most 32 fractional bits */
+      {0xfffe0000, 0x9ed80000, A64_FP16}, /* fcvtz[su] to a fixed-point X */
+      {0xfffe8000, 0x1ed88000, A64_FP16}, /* the same to W */
+      {0xfffe7c00, 0x1ee04000, A64_FP16}, /* fmov, fabs, fneg, fsqrt */
+      {0xfffe7c00, 0x1ee44000, A64_FP16}, /* frint[npmz] */
+      {0xfffffc00, 0x1ee64000, A64_FP16}, /* frinta */
+      {0xffff7c00, 0x1ee74000, A64_FP16}, /* frintx, frinti */
+      /* Rm should be 0 for a comparison with 0. LLVM and the Cortex-A510, A710 and X2 ignore it. */
+      {0xffe0fc07, 0x1ee02000, A64_FP16}, /* fcmp, fcmpe */
+      {0xffe01fe0, 0x1ee01000, A64_FP16}, /* fmov of an immediate */
+      {0xffe00c00, 0x1ee00400, A64_FP16}, /* fccmp, fccmpe */
+      {0xffe08c00, 0x1ee00800, A64_FP16}, /* fmul ... fminnm */
+      {0xffe0fc00, 0x1ee08800, A64_FP16}, /* fnmul */
+      {0xffe00c00, 0x1ee00c00, A64_FP16}, /* fcsel */
+      {0xffc00000, 0x1fc00000, A64_FP16}, /* fmadd, fmsub, fnmadd, fnmsub */
+      /* FP16, vectors: three registers of the same type */
+      {0x9f60fc00, 0x0e400400, A64_FP16}, /* fmaxnm, fminnm, fmaxnmp, fminnmp */
+      {0xbf60fc00, 0x0e400c00, A64_FP16}, /* fmla, fmls */
+      {0x9f60dc00, 0x0e401400, A64_FP16}, /* fadd, fsub, faddp, fabd, fmax, fmin, fmaxp, fminp */
+      {0x9fe0fc00, 0x0e401c00, A64_FP16}, /* fmulx, fmul */
+      {0xbfe0fc00, 0x0e402400, A64_FP16}, /* fcmeq */
+      {0xbf60f400, 0x2e402400, A64_FP16}, /* fcmge, fcmgt, facge, facgt */
+      {0xbf60fc00, 0x0e403c00, A64_FP16}, /* frecps, frsqrts */
+      {0xbfe0fc00, 0x2e403c00, A64_FP16}, /* fdiv */
+      /* the scalar ones of them */
+      {0xffe0fc00, 0x5e401c00, A64_FP16}, /* fmulx */
+      {0xffe0fc00, 0x5e402400, A64_FP16}, /* fcmeq */
+      {0xff60fc00, 0x5e403c00, A64_FP16}, /* frecps, frsqrts */
+      {0xff60f400, 0x7e402400, A64_FP16}, /* fcmge, fcmgt, facge, facgt */
+      {0xffe0fc00, 0x7ec01400, A64_FP16}, /* fabd */
+      /* FP16, vectors: one register */
+      {0x9fffec00, 0x0ef8c800, A64_FP16}, /* fcm* with 0 */
+      {0xbffffc00, 0x0ef8e800, A64_FP16}, /* fcmlt with 0 */
+      {0x9ffffc00, 0x0ef8f800, A64_FP16}, /* fabs, fneg */
+      {0xbf7ffc00, 0x0e798800, A64_FP16}, /* frintn, frintp */
+      {0xbffffc00, 0x2e798800, A64_FP16}, /* frinta */
+      {0x9f7ffc00, 0x0e799800, A64_FP16}, /* frint[mzxi] */
+      {0x9f7fec00, 0x0e79a800, A64_FP16}, /* fcvt[npmz][su] */
+      {0x9ffffc00, 0x0e79c800, A64_FP16}, /* fcvta[su] */
+      {0x9f7ffc00, 0x0e79d800, A64_FP16}, /* scvtf, ucvtf, frecpe, frsqrte */
+      {0xbffffc00, 0x2ef9f800, A64_FP16}, /* fsqrt */
+      /* the scalar ones of them */
+      {0xdfffec00, 0x5ef8c800, A64_FP16}, /* fcm* with 0 */
+      {0xfffffc00, 0x5ef8e800, A64_FP16}, /* fcmlt with 0 */
+      {0xdf7fec00, 0x5e79a800, A64_FP16}, /* fcvt[npmz][su] */
+      {0xdffffc00, 0x5e79c800, A64_FP16}, /* fcvta[su] */
+      {0xdf7ffc00, 0x5e79d800, A64_FP16}, /* scvtf, ucvtf, frecpe, frsqrte */
+      {0xfffffc00, 0x5ef9f800, A64_FP16}, /* frecpx */
+      /* FP16, pairs and all elements */
+      {0xbf7ffc00, 0x0e30c800, A64_FP16}, /* fmaxnmv, fminnmv */
+      {0xbf7ffc00, 0x0e30f800, A64_FP16}, /* fmaxv, fminv */
+      {0xff7ffc00, 0x5e30c800, A64_FP16}, /* fmaxnmp, fminnmp */
+      {0xfffffc00, 0x5e30d800, A64_FP16}, /* faddp */
+      {0xff7ffc00, 0x5e30f800, A64_FP16}, /* fmaxp, fminp */
+      /* FP16, by element, immediate, fixed point: vector, scalar */
+      {0xbfc0b400, 0x0f001000, A64_FP16}, /* fmla, fmls */
       {0xffc0b400, 0x5f001000, A64_FP16},
+      {0x9fc0f400, 0x0f009000, A64_FP16}, /* fmul, fmulx */
       {0xdfc0f400, 0x5f009000, A64_FP16},
-      {0xbff8fc00, 0x0f00fc00, A64_FP16},
+      {0xbff8fc00, 0x0f00fc00, A64_FP16}, /* fmov */
+      {0x9ff0fc00, 0x0f10e400, A64_FP16}, /* scvtf, ucvtf */
+      {0xdff0fc00, 0x5f10e400, A64_FP16},
+      {0x9ff0fc00, 0x0f10fc00, A64_FP16}, /* fcvtzs, fcvtzu */
+      {0xdff0fc00, 0x5f10fc00, A64_FP16},
   };
 
   for (unsigned i = 0; i < sizeof patterns / sizeof patterns[0]; i++)

@@ -60,6 +60,65 @@ static const struct {
     {0x2f524020, A64_UNKNOWN},     /* mls v0.4h, v1.4h, v2.h[1] */
     {0x1ee22820, A64_FP16},        /* fadd h0, h1, h2 */
     {0x4e420c20, A64_FP16},        /* fmla v0.8h, v1.8h, v2.8h */
+    {0x1ee04020, A64_FP16},        /* fmov h0, h1 */
+    {0x1ee1c3df, A64_FP16},        /* fsqrt h31, h30 */
+    {0x1ee44020, A64_FP16},        /* frintn h0, h1 */
+    {0x1ee64020, A64_FP16},        /* frinta h0, h1 */
+    {0x1ee74020, A64_FP16},        /* frintx h0, h1 */
+    {0x1ee7c020, A64_FP16},        /* frinti h0, h1 */
+    {0x1ee00020, A64_FP16},        /* fcvtns w0, h1 */
+    {0x9ef90020, A64_FP16},        /* fcvtzu x0, h1 */
+    {0x9ee40020, A64_FP16},        /* fcvtas x0, h1 */
+    {0x1ee203e0, A64_FP16},        /* scvtf h0, wzr */
+    {0x9ee30020, A64_FP16},        /* ucvtf h0, x1 */
+    {0x1ee60020, A64_FP16},        /* fmov w0, h1 */
+    {0x9ee70020, A64_FP16},        /* fmov h0, x1 */
+    {0x1ec28020, A64_FP16},        /* scvtf h0, w1, #32 */
+    {0x9ec30020, A64_FP16},        /* ucvtf h0, x1, #64 */
+    {0x1ed8fc20, A64_FP16},        /* fcvtzs w0, h1, #1 */
+    {0x9ed90020, A64_FP16},        /* fcvtzu x0, h1, #64 */
+    {0x1ee12000, A64_FP16},        /* fcmp h0, h1 */
+    {0x1ee02018, A64_FP16},        /* fcmpe h0, #0.0 */
+    {0x1ee12008, A64_FP16},        /* fcmp h0, #0.0 with Rm 1, which is ignored */
+    {0x1eee1000, A64_FP16},        /* fmov h0, #1.0 */
+    {0x1ee1141f, A64_FP16},        /* fccmpe h0, h1, #15, ne */
+    {0x1ee21820, A64_FP16},        /* fdiv h0, h1, h2 */
+    {0x1ee28820, A64_FP16},        /* fnmul h0, h1, h2 */
+    {0x1ee20c20, A64_FP16},        /* fcsel h0, h1, h2, eq */
+    {0x1fe28c20, A64_FP16},        /* fnmsub h0, h1, h2, h3 */
+    {0x6ec20420, A64_FP16},        /* fminnmp v0.8h, v1.8h, v2.8h */
+    {0x0ec20c20, A64_FP16},        /* fmls v0.4h, v1.4h, v2.4h */
+    {0x6ec21420, A64_FP16},        /* fabd v0.8h, v1.8h, v2.8h */
+    {0x2e421c20, A64_FP16},        /* fmul v0.4h, v1.4h, v2.4h */
+    {0x0e422420, A64_FP16},        /* fcmeq v0.4h, v1.4h, v2.4h */
+    {0x2ec22c20, A64_FP16},        /* facgt v0.4h, v1.4h, v2.4h */
+    {0x4ec23c20, A64_FP16},        /* frsqrts v0.8h, v1.8h, v2.8h */
+    {0x6e423c20, A64_FP16},        /* fdiv v0.8h, v1.8h, v2.8h */
+    {0x5e421c20, A64_FP16},        /* fmulx h0, h1, h2 */
+    {0x5e423c20, A64_FP16},        /* frecps h0, h1, h2 */
+    {0x7e422c20, A64_FP16},        /* facge h0, h1, h2 */
+    {0x7ec21420, A64_FP16},        /* fabd h0, h1, h2 */
+    {0x6ef8d820, A64_FP16},        /* fcmle v0.8h, v1.8h, #0.0 */
+    {0x5ef8e820, A64_FP16},        /* fcmlt h0, h1, #0.0 */
+    {0x2ef8f820, A64_FP16},        /* fneg v0.4h, v1.4h */
+    {0x0ef98820, A64_FP16},        /* frintp v0.4h, v1.4h */
+    {0x2e798820, A64_FP16},        /* frinta v0.4h, v1.4h */
+    {0x6ef99820, A64_FP16},        /* frinti v0.8h, v1.8h */
+    {0x0e79b820, A64_FP16},        /* fcvtms v0.4h, v1.4h */
+    {0x7e79c820, A64_FP16},        /* fcvtau h0, h1 */
+    {0x7e79d820, A64_FP16},        /* ucvtf h0, h1 */
+    {0x6ef9d820, A64_FP16},        /* frsqrte v0.8h, v1.8h */
+    {0x6ef9f820, A64_FP16},        /* fsqrt v0.8h, v1.8h */
+    {0x5ef9f820, A64_FP16},        /* frecpx h0, h1 */
+    {0x0eb0c820, A64_FP16},        /* fminnmv h0, v1.4h */
+    {0x4e30f820, A64_FP16},        /* fmaxv h0, v1.8h */
+    {0x5e30d820, A64_FP16},        /* faddp h0, v1.2h */
+    {0x5eb0f820, A64_FP16},        /* fminp h0, v1.2h */
+    {0x0f3f1820, A64_FP16},        /* fmla v0.4h, v1.4h, v15.h[7] */
+    {0x7f329020, A64_FP16},        /* fmulx h0, h1, v2.h[3] */
+    {0x4f04fc00, A64_FP16},        /* fmov v0.8h, #-2.0 */
+    {0x0f10e420, A64_FP16},        /* scvtf v0.4h, v1.4h, #16 */
+    {0x7f1ffc20, A64_FP16},        /* fcvtzu h0, h1, #1 */
     {0x4e22ec20, A64_FHM},         /* fmlal v0.4s, v1.4h, v2.4h */
     {0x6e82cc20, A64_FCMA},        /* fcmla v0.4s, v1.4s, v2.4s, #90 */
     {0x1e7e0020, A64_JSCVT},       /* fjcvtzs w0, d1 */
@@ -89,6 +148,16 @@ static const struct {
     {0x6e221c20, A64_UNKNOWN}, /* eor v0.16b, v1.16b, v2.16b */
     {0x2e62c020, A64_UNKNOWN}, /* umull v0.4s, v1.4h, v2.4h */
     {0xd503201f, A64_UNKNOWN}, /* nop */
+    {0x1e23c020, A64_UNKNOWN}, /* fcvt h0, s1 */
+    {0x1e63c020, A64_UNKNOWN}, /* fcvt h0, d1 */
+    {0x0e216820, A64_UNKNOWN}, /* fcvtn v0.4h, v1.4s */
+    {0x4e217820, A64_UNKNOWN}, /* fcvtl2 v0.4s, v1.8h */
+    {0x1e380020, A64_UNKNOWN}, /* fcvtzs w0, s1 */
+    {0x4e22d420, A64_UNKNOWN}, /* fadd v0.4s, v1.4s, v2.4s */
+    {0x7e30c820, A64_UNKNOWN}, /* fmaxnmp s0, v1.2s */
+    {0x4fa21820, A64_UNKNOWN}, /* fmla v0.4s, v1.4s, v2.s[3] */
+    {0x4f30e420, A64_UNKNOWN}, /* scvtf v0.4s, v1.4s, #16 */
+    {0x4f03f600, A64_UNKNOWN}, /* fmov v0.4s, #1.0 */
     /* Later features, encoded next to the ones above */
     {0xce420c20, A64_UNKNOWN}, /* sm3ss1 v0.4s, v1.4s, v2.4s, v3.4s */
     {0xce628020, A64_UNKNOWN}, /* sha512h q0, q1, v2.2d */
@@ -120,6 +189,21 @@ static const struct {
     {0x7fc0d000, A64_UNKNOWN}, /* by element, size 3 */
     {0x2e429420, A64_UNKNOWN}, /* udot of halfwords */
     {0x2fc2e020, A64_UNKNOWN}, /* udot by element, size 3 */
+    {0x1ec24020, A64_UNKNOWN}, /* scvtf h0, w1 with 48 fractional bits */
+    {0x1ed04020, A64_UNKNOWN}, /* conversion with fixed point, rmode 2 */
+    {0x1eea0020, A64_UNKNOWN}, /* scvtf with rmode 1 */
+    {0x1ee26020, A64_UNKNOWN}, /* fcmp with op 1 */
+    {0x1ee01020, A64_UNKNOWN}, /* fmov of an immediate with Rn 1 */
+    {0x1ee3c020, A64_UNKNOWN}, /* scalar operation 7 with one operand */
+    {0x1ee29820, A64_UNKNOWN}, /* scalar operation 9 with two operands */
+    {0x0e422c20, A64_UNKNOWN}, /* three vectors, opcode 5 without U */
+    {0x2e420c20, A64_UNKNOWN}, /* the same, opcode 1 with U */
+    {0x5e421420, A64_UNKNOWN}, /* fadd as a scalar of the vector instructions */
+    {0x2ef98820, A64_UNKNOWN}, /* two vectors, opcode 0x18 with U and bit 23 */
+    {0x5ef8f820, A64_UNKNOWN}, /* fabs as a scalar of the vector instructions */
+    {0x0e30d820, A64_UNKNOWN}, /* faddv */
+    {0x2f021020, A64_UNKNOWN}, /* fmla by element with U */
+    {0x0f08e420, A64_UNKNOWN}, /* scvtf of bytes */
 };
 
 int main(void) {

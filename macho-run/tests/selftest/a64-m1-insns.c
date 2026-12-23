@@ -1,5 +1,5 @@
-/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FCMA and JSCVT, which Clang uses for the Apple M1. A CPU
-   without them raises SIGILL, and macho-run --native emulates them: the results are in the right registers, the others
+/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FP16, FCMA and JSCVT, which Clang uses for the Apple M1. A
+   CPU without them raises SIGILL, and macho-run --native emulates them: the results are in the right registers, the others
    and the flags keep their values, and the program goes on behind the instruction. tests/native-emulate/ has the tests
    of the results. */
 #include <arm_neon.h>
@@ -203,6 +203,41 @@ FCMA static void fcma(void)
   check("fcadd, imaginary", vgetq_lane_f64(a, 1) == 12, 1);
 }
 
+#define HALF __attribute__((noinline, target("fullfp16")))
+
+/* Half precision: results in vector and general registers, the flags, and FPSR and FPCR of the program. */
+HALF static void fp16(void)
+{
+  uint16x8_t a = { 0x3c00, 0x4000, 0x7c00, 0x0001, 0xbc00, 0x3555, 0x7bff, 0x8000 }; /* 1, 2, inf, 2^-24, -1, ... */
+  uint16x8_t b = { 0x1000, 0x4200, 0xfc00, 0x3c00, 0x3c00, 0x4200, 0x7bff, 0x0000 }; /* 2^-11, 3, -inf, 1, ... */
+  uint16x8_t r = vdupq_n_u16(0xffff);
+  uint64_t fpcr, seen, fpsr, flags, x;
+
+  /* towards plus infinity */
+  __asm__ volatile("mrs %1, fpcr\n\tmsr fpcr, %6\n\tmsr fpsr, xzr\n\tfadd %0.8h, %4.8h, %5.8h\n\t"
+                   "mrs %2, fpcr\n\tmrs %3, fpsr\n\tmsr fpcr, %1"
+                   : "=&w"(r), "=&r"(fpcr), "=&r"(seen), "=&r"(fpsr) : "w"(a), "w"(b), "r"(1ull << 22));
+  check("fadd .8h", vgetq_lane_u64(vreinterpretq_u64_u16(r), 0), 0x3c017e0045003c01);
+  check("fadd .8h, upper half", vgetq_lane_u64(vreinterpretq_u64_u16(r), 1), 0x00007c0042ab0000);
+  check("fadd .8h, fpsr", fpsr, 0x15); /* invalid, overflow, inexact */
+  check("fadd .8h, fpcr", seen, 1 << 22);
+
+  __asm__ volatile("fmla %0.4h, %1.4h, %2.h[1]" : "+w"(r) : "w"(vdupq_n_u16(0x3c00)), "w"(b)); /* 3 added */
+  check("fmla .4h", vgetq_lane_u64(vreinterpretq_u64_u16(r), 0), 0x44007e0048004400);
+  check("fmla .4h, upper half", vgetq_lane_u64(vreinterpretq_u64_u16(r), 1), 0);
+  __asm__ volatile("fdiv %h0, %h1, %h2" : "=w"(r) : "w"(a), "w"(vdupq_n_u16(0x4200)));
+  check("fdiv h", vgetq_lane_u64(vreinterpretq_u64_u16(r), 0), 0x3555);
+  check("fdiv h, upper half", vgetq_lane_u64(vreinterpretq_u64_u16(r), 1), 0);
+
+  __asm__ volatile("msr fpsr, xzr\n\tfcmp %h3, %h4\n\tmrs %0, nzcv\n\tfcvtzs %w1, %h5\n\tmrs %2, fpsr"
+                   : "=&r"(flags), "=&r"(x), "=r"(fpsr) : "w"(a), "w"(b), "w"(vdupq_n_u16(0xfc00)) : "cc");
+  check("fcmp h", flags >> 28, 2);
+  check("fcvtzs h", x, 0x80000000);
+  check("fcvtzs h, fpsr", fpsr, 1);
+  __asm__ volatile("scvtf %h0, %1" : "=w"(r) : "r"(-3ll));
+  check("scvtf h", vgetq_lane_u64(vreinterpretq_u64_u16(r), 0), 0xc200);
+}
+
 int main(void)
 {
   lse();
@@ -211,5 +246,6 @@ int main(void)
   jscvt();
   rdm();
   fcma();
+  fp16();
   return failed;
 }

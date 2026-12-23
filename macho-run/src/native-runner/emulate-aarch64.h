@@ -1,9 +1,15 @@
-/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FCMA and JSCVT for CPUs without them.
- * It knows the registers and the memory of the program, but no signals and nothing of the loader. */
+/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FP16, FCMA and JSCVT for CPUs
+ * without them. It knows the registers and the memory of the program, but no signals and nothing of the loader. */
 #ifndef EMULATE_AARCH64_H
 #define EMULATE_AARCH64_H
 #include "insn-aarch64.h"
 #include <stdint.h>
+
+/* The register fields of an instruction. */
+#define RD(insn) ((insn)&31)
+#define RN(insn) ((insn) >> 5 & 31)
+#define RA(insn) ((insn) >> 10 & 31)
+#define RM(insn) ((insn) >> 16 & 31)
 
 struct emu_state {
   uint64_t* x;      /* x0 ... x30, then sp */
