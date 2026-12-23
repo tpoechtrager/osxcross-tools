@@ -25,6 +25,7 @@ OUT := $(EMU)/build/loader
 UC_SRC := $(TMP)/unicorn-src
 UC_BUILD := $(TMP)/unicorn-build
 UC_LIB := $(UC_BUILD)/libunicorn.a
+UC_PATCHES := $(wildcard patches/unicorn-*.patch)
 UC_CC ?=
 UC_JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 HOST_OS := $(shell uname -s)
@@ -99,7 +100,11 @@ UC_ENV := CC="$(UC_CC)"
 UC_CMAKE := -DCMAKE_C_COMPILER="$(UC_CC)" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$(UC_PROCESSOR)
 endif
 
-$(UC_LIB): $(UC_SRC)/CMakeLists.txt
+# A patch that is applied already (the source is shared by the builds of all hosts) is left alone.
+$(UC_LIB): $(UC_SRC)/CMakeLists.txt $(UC_PATCHES)
+	for p in $(abspath $(UC_PATCHES)); do \
+	  git -C $(UC_SRC) apply --reverse --check $$p 2>/dev/null || git -C $(UC_SRC) apply $$p || exit 1; \
+	done
 	$(UC_ENV) cmake -S $(UC_SRC) -B $(UC_BUILD) -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
 	  -DUNICORN_ARCH="arm;aarch64;x86" -DUNICORN_BUILD_TESTS=OFF $(UC_CMAKE)
 	cmake --build $(UC_BUILD) -j$(UC_JOBS)

@@ -102,6 +102,7 @@ print print 0
 vm a64-vm 0
 vfp a64-fp 0
 neon a64-neon 0
+movi a64-movi 0
 sp a64-sp 0
 setjmp a64-setjmp 0
 varargs a64-varargs 0
