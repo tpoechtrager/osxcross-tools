@@ -13,7 +13,7 @@ import struct
 import time
 import zlib
 
-from . import aar, aea, common, hfsdisk, hfsplus, lzfse, pbzx, udif
+from . import aar, aea, apfs, common, hfsdisk, hfsplus, lzfse, pbzx, udif
 
 
 class E:
@@ -869,22 +869,134 @@ def pkg_cases(directory):
 
 # Disk images
 
+def apfs_model(name="Fixture", marker=b"", **kw):
+    """The files of the APFS cases, on a volume of the APFS writer. The names
+    have no control characters: the expected listing does not escape them."""
+    v = apfs.Volume(name, **kw)
+    v.add("d", "dir", mode=0o755)
+    v.add("d/a.txt", content=common.text_bytes("a", 3000) + marker)
+    v.add("d/empty", mode=0o600)
+    v.add("d/run", content=b"\xcf\xfa\xed\xfe", mode=0o4755, uid=0, gid=0)
+    v.add("d/lnk", "symlink", target="a.txt", mode=0o777)
+    v.add("big.bin", content=common.random_bytes("big", 70000),
+          mtime=1700000100 * apfs.SECOND)
+    v.add("two", link="d/a.txt")
+    v.add("packed", content=common.text_bytes("packed", 70000),
+          compress="zlib-rsrc")
+    v.add("inline", content=common.text_bytes("inline", 2000),
+          compress="lzvn-attr")
+    v.add("fork", content=b"data fork\n",
+          attrs=[(apfs.RSRC_ATTR, common.text_bytes("rsrc", 9000))])
+    return v
+
+
+def apfs_disk(volumes, **kw):
+    return apfs.Container(volumes, **kw).build()
+
+
+def mixed_disk(volume, container):
+    """An Apple partition map with an HFS+ volume and an APFS container."""
+    block = hfsdisk.BLOCK
+    sizes = [len(volume) // block, len(container) // block]
+    starts = [8, 8 + sizes[0]]
+    disk = bytearray((starts[1] + sizes[1]) * block)
+    struct.pack_into(">2sHIH", disk, 0, b"ER", block, len(disk) // block, 0)
+    parts = [(b"Apple", b"Apple_partition_map", 1, 3),
+             (b"Macintosh", b"Apple_HFS", starts[0], sizes[0]),
+             (b"Container", b"Apple_APFS", starts[1], sizes[1])]
+    for i, (name, kind, start, count) in enumerate(parts):
+        struct.pack_into(">2sHIII32s32s", disk, (i + 1) * block, b"PM", 0,
+                         len(parts), start, count, name, kind)
+    disk[starts[0] * block:starts[0] * block + len(volume)] = volume
+    disk[starts[1] * block:starts[1] * block + len(container)] = container
+    return bytes(disk)
+
+
+def apfs_listed(directory, name, volume, data, info=None):
+    """A case with the expectations of "ls", "ls -s" and "cat" of the
+    volume, which the writer of the container gave."""
+    lss = volume.listing()
+    plain = ""
+    cat = []
+    for line in lss.splitlines(True):
+        fields = line.rstrip("\n").split("\t")
+        if fields[1] == "file":
+            cat.append("\t".join([fields[0], "sha1", fields[9]]))
+            fields[9] = ""
+        elif fields[1] == "dir":
+            cat.append("\t".join([fields[0], "dir"]))
+        else:
+            cat.append("\t".join([fields[0], "symlink", fields[9]]))
+        plain += "\t".join(fields) + "\n"
+    add(directory, name, data, plain, lss, "\n".join(cat) + "\n", info=info)
+
+
 def apfs_cases(directory):
-    """Disks with an APFS container, of which only the magic number "NXSB"
-    at offset 32 is real: in a partition of an Apple map, and as the whole
-    disk. And a disk with no file system at all."""
-    container = bytearray(64 * hfsdisk.BLOCK)
-    container[32:36] = b"NXSB"
-    empty = bytes(len(container))
-    disks = (("apfs", hfsdisk.apm_disk(bytes(container), True),
-              ["partition 2: APFS, not supported"]),
-             ("apfs-whole", bytes(container),
-              ["partition 0: APFS, not supported"]),
-             ("no-volume", hfsdisk.apm_disk(empty, True), None))
-    for name, disk, info in disks:
+    """APFS containers: without a disk image around them, in a UDIF image
+    with a GUID partition table, with several volumes, sealed, next to an HFS+
+    volume and damaged."""
+    plain = apfs_model()
+    raw = apfs_disk([plain])
+    apfs_listed(directory, "apfs-raw", plain, raw, info=[
+        "format: APFS container", "volume 0: 'Fixture', role none, "
+        "case-insensitive, not encrypted, not sealed"])
+    apfs_listed(directory, "udif-apfs", plain, apfs.udif_image(raw), info=[
+        "partition 0: APFS container, blocks of 4096 bytes",
+        "volume 0: 'Fixture', role none, case-insensitive, not encrypted, "
+        "not sealed"])
+    sealed = apfs_model(sealed=True, case_sensitive=True, role=1)
+    apfs_listed(directory, "apfs-sealed", sealed, apfs_disk([sealed]), info=[
+        "volume 0: 'Fixture', role System, case-sensitive, not encrypted, "
+        "sealed (the signature of the root hash is not checked)"])
+
+    add(directory, "udif-apfs-two", apfs.udif_image(apfs_disk(
+        [apfs_model("First"), apfs_model("Second", marker=b"2")])), info=[
+            "volume 0: 'First'", "volume 1: 'Second'"])
+    add(directory, "apfs-twins", apfs_disk(
+        [apfs_model("Twin"), apfs_model("Twin", marker=b"2")]))
+    add(directory, "apfs-encrypted", apfs_disk(
+        [apfs_model("Locked", encrypted=True), apfs_model("Open")]), info=[
+            "volume 0: 'Locked', role none, case-insensitive, encrypted, "
+            "not sealed; cannot be read: the volume is encrypted"])
+    add(directory, "apfs-encrypted-only",
+        apfs_disk([apfs_model("Locked", encrypted=True)]))
+    add(directory, "apfs-fusion",
+        apfs_disk([plain], nx_incompat=apfs.NX_VERSION2 | apfs.NX_FUSION))
+
+    # A byte of a file of a sealed volume is changed, and of the seal.
+    changed = apfs_model(sealed=True)
+    image = bytearray(apfs_disk([changed]))
+    image[changed.item("big.bin").extents[0][2] * apfs.BS] ^= 1
+    add(directory, "apfs-data-changed", bytes(image))
+    add(directory, "apfs-broken-seal", apfs_disk(
+        [apfs_model(sealed=True, broken_xid=apfs.XID - 3)]),
+        info=["broken seal, changed by transaction 97"])
+
+    lzfse_volume = apfs.Volume("Fixture")
+    lzfse_volume.add("packed", content=common.text_bytes("lz", 3000),
+                     compress="lzfse-attr")
+    add(directory, "apfs-lzfse", apfs_disk([lzfse_volume]))
+
+    # Only the magic number: a damaged container, in a partition of an Apple
+    # map and as a whole file. And a disk without a file system.
+    magic = bytearray(64 * hfsdisk.BLOCK)
+    magic[32:36] = b"NXSB"
+    empty = bytes(len(magic))
+    disks = (("apfs-magic", hfsdisk.apm_disk(bytes(magic), True)),
+             ("no-volume", hfsdisk.apm_disk(empty, True)))
+    for name, disk in disks:
         add(directory, "udif-" + name, udif.build(
-            disk, [("Disk", 0, 0, [("zlib", len(disk) // hfsdisk.BLOCK)])]),
-            info=info)
+            disk, [("Disk", 0, 0, [("zlib", len(disk) // hfsdisk.BLOCK)])]))
+    add(directory, "apfs-magic", bytes(magic))
+
+    model = hfsplus.hfsx_model()
+    disk = mixed_disk(model.build(), raw)
+    add(directory, "udif-mixed", udif.build(
+        disk, [("Disk", 0, 0, [("zlib", len(disk) // hfsdisk.BLOCK)])]),
+        lss=model.listing())
+    add(directory, "udif-mixed-apfs", udif.build(
+        disk, [("Disk", 0, 0, [("zlib", len(disk) // hfsdisk.BLOCK)])]),
+        lss=plain.listing())
 
 
 def hfs_image(model, kind="zlib", wrapper=False):

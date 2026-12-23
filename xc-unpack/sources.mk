@@ -5,6 +5,7 @@ LIB_SRCS = \
   handler/aar-session.cpp \
   handler/aar.cpp \
   handler/aea.cpp \
+  handler/apfs.cpp \
   handler/chunks.cpp \
   handler/compressed.cpp \
   handler/cpio.cpp \

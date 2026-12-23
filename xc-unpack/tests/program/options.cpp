@@ -66,6 +66,24 @@ TEST("-j takes a number of threads for x, ls and cat") {
   CHECK(error.find("only for x, ls and cat") != std::string::npos);
 }
 
+TEST("--volume takes a name or number for ls, cat, x and rsrc") {
+  program::Options o;
+  std::string error;
+
+  for (const char *command : {"ls", "x"}) {
+    REQUIRE(parse({command, "a", "--volume", "Data"}, o, error));
+    CHECK(o.request.hasVolume);
+    CHECK_EQ(o.request.volume, "Data");
+  }
+
+  REQUIRE(parse({"cat", "--volume=1", "a", "path"}, o, error));
+  CHECK_EQ(o.request.volume, "1");
+  CHECK(!parse({"info", "a", "--volume", "1"}, o, error));
+  CHECK_CONTAINS(error, "--volume is only for");
+  CHECK(!parse({"ls", "a", "--volume"}, o, error));
+  CHECK_CONTAINS(error, "needs a name or number");
+}
+
 TEST("x takes the target, the limit and the paths") {
   program::Options o;
   std::string error;

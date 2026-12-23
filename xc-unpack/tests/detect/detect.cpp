@@ -58,6 +58,10 @@ TEST("every format is detected") {
                       {"xz-cpio", detect::XZ_CPIO},
                       {"xz-cpio-odc", detect::XZ_CPIO},
                       {"bzip2-cpio", detect::BZIP2_CPIO},
+                      {"apfs-raw", detect::APFS},
+                      {"apfs-sealed", detect::APFS},
+                      {"apfs-magic", detect::APFS},
+                      {"udif-apfs", detect::UDIF},
                       {"pkg-flat", detect::PKG},
                       {"pkg-product", detect::PKG},
                       {"pkg-opaque", detect::PKG},
@@ -87,6 +91,16 @@ TEST("files of no known format are not detected") {
   CHECK_EQ(detectCase("udif-disk"), detect::UNKNOWN_FORMAT);
 }
 
+TEST("the magic number of APFS does not take files from other formats") {
+  // "NXSB" at offset 32 without a superblock behind it.
+  std::string bytes = harness::readData("gzip.in");
+  REQUIRE(bytes.size() > 36);
+  bytes.replace(32, 4, "NXSB");
+  archive::MemorySource gzip(
+      reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
+  CHECK_EQ(detect::detectFormat(gzip), detect::GZIP);
+}
+
 TEST("a disk image whose data starts like a gzip file is a disk image") {
   // The first bytes of a data fork are compressed data. The detection looks
   // at the trailer first.
@@ -107,7 +121,7 @@ TEST("a MacBinary file whose data fork ends with the trailer is MacBinary") {
 }
 
 TEST("the names of the formats round trip") {
-  for (int i = detect::XAR; i <= detect::PKG; i++) {
+  for (int i = detect::XAR; i <= detect::APFS; i++) {
     detect::Format parsed = detect::UNKNOWN_FORMAT;
     const detect::Format format = static_cast<detect::Format>(i);
     REQUIRE(detect::parseFormatName(detect::formatName(format), parsed));

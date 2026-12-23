@@ -73,14 +73,17 @@ std::string usage() {
          "file with\n"
          "                           that many threads\n"
          "  rsrc <image> <path>      the resource fork of a file of the "
-         "HFS+ volume\n"
+         "HFS+ or APFS volume\n"
          "\n"
          "options:\n"
          "  --format <name>   do not detect the format (" +
          detect::formatNames() +
          ")\n"
          "  --no-verify       skip the optional checks of the data (AEA "
-         "segments, XAR members)\n"
+         "segments, XAR members,\n"
+         "                    data of sealed APFS volumes)\n"
+         "  --volume <v>      ls, cat, x, rsrc: the APFS volume, by name or "
+         "number\n"
          "  --verify-signature\n"
          "                    require Apple's signature on a .aea, .xip "
          "or .pkg file\n"
@@ -130,6 +133,19 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       hash = true;
     } else if (arg == "--raw") {
       options.request.raw = true;
+    } else if (arg == "--volume" || arg.compare(0, 9, "--volume=") == 0) {
+      if (arg == "--volume") {
+        if (i + 1 >= args.size()) {
+          error = "--volume needs a name or number";
+          return false;
+        }
+
+        options.request.volume = args[++i];
+      } else {
+        options.request.volume = arg.substr(9);
+      }
+
+      options.request.hasVolume = true;
     } else if (arg == "--no-verify") {
       options.request.verify = false;
     } else if (arg == "--verify-signature") {
@@ -235,6 +251,12 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   if (options.request.verifySignature && command != "info" &&
       command != "ls" && command != "cat" && command != "x") {
     error = "--verify-signature is only for info, ls, cat and x";
+    return false;
+  }
+
+  if (options.request.hasVolume && command != "ls" && command != "cat" &&
+      command != "x" && command != "rsrc") {
+    error = "--volume is only for ls, cat, x and rsrc";
     return false;
   }
 

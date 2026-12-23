@@ -50,8 +50,12 @@ public:
 
   size_t getMemory() const override {
     return sizeof(*this) + entry.path.size() + entry.inlineData.size() +
+           entry.unreadable.size() + entry.rsrcData.size() +
            (entry.extents.size() + entry.rsrcExtents.size()) *
-               sizeof(image::VolumeExtent);
+               sizeof(image::VolumeExtent) +
+           (entry.hashes.ranges.size() + entry.rsrcHashes.ranges.size()) *
+               sizeof(image::DataHashes::Range) +
+           entry.hashes.digests.size() + entry.rsrcHashes.digests.size();
   }
 
   const image::VolumeEntry entry;

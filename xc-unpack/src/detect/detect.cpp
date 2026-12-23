@@ -22,6 +22,7 @@
 #include "common/formats/compress/bzip2.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/xz.h"
+#include "common/formats/image/apfs/container.h"
 
 namespace detect {
 
@@ -48,7 +49,8 @@ const Name Names[] = {
     {BZIP2, "bzip2", "bzip2 stream"},
     {XZ_CPIO, "xz-cpio", "xz-compressed cpio archive"},
     {BZIP2_CPIO, "bzip2-cpio", "bzip2-compressed cpio archive"},
-    {PKG, "pkg", "installer package"}};
+    {PKG, "pkg", "installer package"},
+    {APFS, "apfs", "APFS container"}};
 
 class SourceInput : public compress::StreamInput {
 public:
@@ -239,6 +241,9 @@ Format detectFormat(const archive::Source &source) {
       return UDIF;
   }
 
+  if (image::apfs::Container::detect(source))
+    return APFS;
+
   uint8_t head[6];
   const size_t size = static_cast<size_t>(
       std::min<uint64_t>(sizeof(head), source.size()));
@@ -270,6 +275,13 @@ Format detectFormat(const archive::Source &source) {
 
   if (size >= 2 && head[0] == 0x1f && head[1] == 0x8b)
     return holdsCpio(source, COMPRESSION_GZIP) ? GZIP_CPIO : GZIP;
+
+  uint8_t magic[4];
+
+  if (source.size() >= 36 &&
+      source.read(32, magic, sizeof(magic), error) &&
+      memcmp(magic, "NXSB", sizeof(magic)) == 0)
+    return APFS;
 
   return UNKNOWN_FORMAT;
 }

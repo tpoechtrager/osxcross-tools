@@ -25,6 +25,7 @@
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "handler/apfs.h"
 #include "handler/chunks.h"
 #include "handler/extract-session.h"
 #include "handler/handler.h"
@@ -61,16 +62,14 @@ unsigned long long big(uint64_t value) {
   return static_cast<unsigned long long>(value);
 }
 
-// An APFS container starts with its superblock, which has the magic number
-// "NXSB" after the 32 bytes of the object header. There is no reader for
-// APFS; this is only for the messages.
-bool holdsApfs(const archive::Source &disk, const image::Partition &p) {
-  uint8_t magic[4];
+// A GUID partition table of a disk with sectors of 4096 bytes.
+bool hasLargeSectorGpt(const archive::Source &disk) {
+  uint8_t magic[8];
   std::string error;
 
-  return p.size >= 36 &&
-         disk.read(p.offset + 32, magic, sizeof(magic), error) &&
-         memcmp(magic, "NXSB", sizeof(magic)) == 0;
+  return disk.size() >= 4096 + sizeof(magic) &&
+         disk.read(4096, magic, sizeof(magic), error) &&
+         memcmp(magic, "EFI PART", sizeof(magic)) == 0;
 }
 
 class UdifHandler : public Handler {
@@ -87,40 +86,63 @@ public:
 
 private:
   static bool openVolume(Context &context, image::UdifImage &udif,
-                         image::HfsDisk &disk, Status &status);
+                         image::HfsDisk &disk, ApfsCommand command,
+                         Status &status);
 };
 
+// True if the command goes on with the HFS+ volume of 'disk'. An image with
+// APFS volumes and no HFS+ volume, or with --volume, runs the command on APFS
+// and ends with 'status'.
 bool UdifHandler::openVolume(Context &context, image::UdifImage &udif,
-                             image::HfsDisk &disk, Status &status) {
+                             image::HfsDisk &disk, ApfsCommand command,
+                             Status &status) {
   if (!udif.open(*context.source, context.error,
                  &context.unsupportedCompression)) {
     status = FAILED;
     return false;
   }
 
-  switch (disk.open(udif, context.error)) {
-  case image::HfsDisk::OPENED:
-    return true;
-  case image::HfsDisk::NO_VOLUME: {
-    std::vector<image::Partition> partitions;
-    std::string error;
-    context.error = "no HFS+ volume";
-    status = UNSUPPORTED;
+  const image::HfsDisk::Result result = disk.open(udif, context.error);
 
-    if (image::readPartitions(udif, partitions, error)) {
-      for (const image::Partition &p : partitions) {
-        if (holdsApfs(udif, p))
-          context.error = "the image holds an APFS volume; APFS is not "
-                          "supported";
-      }
-    }
-
-    return false;
-  }
-  default:
+  if (result != image::HfsDisk::OPENED &&
+      result != image::HfsDisk::NO_VOLUME) {
     status = FAILED;
     return false;
   }
+
+  std::vector<image::Partition> partitions;
+  std::string error;
+  const bool apfs = image::readPartitions(udif, partitions, error) &&
+                    hasApfs(udif, partitions);
+  const bool hfs = result == image::HfsDisk::OPENED;
+
+  if (apfs && (!hfs || context.request.hasVolume)) {
+    context.error.clear();
+    status = runApfs(context, udif, partitions, command);
+    return false;
+  }
+
+  if (context.request.hasVolume) {
+    context.error = "--volume: the image has no APFS volume";
+    status = UNSUPPORTED;
+    return false;
+  }
+
+  if (hfs) {
+    if (apfs)
+      context.output.printError("the image has an HFS+ and an APFS volume; "
+                                "this is the HFS+ volume (--volume selects "
+                                "an APFS volume)\n");
+
+    return true;
+  }
+
+  context.error = hasLargeSectorGpt(udif)
+                      ? "a partition table with 4096 byte sectors is not "
+                        "supported"
+                      : "no HFS+ volume";
+  status = UNSUPPORTED;
+  return false;
 }
 
 Status UdifHandler::info(Context &context) {
@@ -168,9 +190,18 @@ Status UdifHandler::info(Context &context) {
     out.print("partition %llu: %s %s '%s' offset %llu size %llu\n", big(i),
               p.scheme.c_str(), p.type.c_str(), p.name.c_str(), big(p.offset),
               big(p.size));
+  }
 
-    if (holdsApfs(udif, p))
-      out.print("partition %llu: APFS, not supported\n", big(i));
+  const Status status = describeApfs(context, udif, partitions,
+                                     /*labels=*/true);
+
+  if (status != OK)
+    return status;
+
+  if (hasLargeSectorGpt(udif)) {
+    context.error = "a partition table with 4096 byte sectors is not "
+                    "supported";
+    return UNSUPPORTED;
   }
 
   out.checked("the block tables and the position of every block");
@@ -184,7 +215,7 @@ Status UdifHandler::list(Context &context) {
   image::HfsDisk disk;
   Status status = OK;
 
-  if (!openVolume(context, udif, disk, status))
+  if (!openVolume(context, udif, disk, APFS_LIST, status))
     return status;
 
   const image::HfsVolume &volume = disk.volume();
@@ -217,7 +248,7 @@ Status UdifHandler::cat(Context &context) {
   image::HfsDisk disk;
   Status status = OK;
 
-  if (!openVolume(context, udif, disk, status))
+  if (!openVolume(context, udif, disk, APFS_CAT, status))
     return status;
 
   Catter catter(context, disk.volume());
@@ -246,7 +277,7 @@ Status UdifHandler::extract(Context &context) {
   image::HfsDisk disk;
   Status status = OK;
 
-  if (!openVolume(context, udif, disk, status))
+  if (!openVolume(context, udif, disk, APFS_EXTRACT, status))
     return status;
 
   ExtractSession session(context);
@@ -368,7 +399,7 @@ Status UdifHandler::rsrc(Context &context) {
   image::HfsDisk disk;
   Status status = OK;
 
-  if (!openVolume(context, udif, disk, status))
+  if (!openVolume(context, udif, disk, APFS_RSRC, status))
     return status;
 
   Finder finder(context, disk.volume());

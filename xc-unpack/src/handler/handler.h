@@ -51,7 +51,7 @@ const uint64_t DefaultMaxSize = 64ull << 30;
 struct Request {
   Request()
       : hasPath(false), hash(false), raw(false), verify(true),
-        verifySignature(false), partition(0),
+        verifySignature(false), partition(0), hasVolume(false),
         threads(1), jobs(0), replace(false), inputKnown(false),
         maxSize(DefaultMaxSize) {}
 
@@ -62,6 +62,9 @@ struct Request {
   bool verify; // false with --no-verify
   bool verifySignature; // --verify-signature
   size_t partition;
+  // --volume: the name or number of an APFS volume.
+  bool hasVolume;
+  std::string volume;
   unsigned threads; // bench
   // The threads that decode AEA segments and pbzx chunks, and that read ahead
   // for "x" of a disk image (-j); 0: the processors, at most 8.

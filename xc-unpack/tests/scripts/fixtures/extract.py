@@ -32,7 +32,7 @@ import zlib
 import os
 import struct
 
-from . import aar, common, hfsplus, unpack
+from . import aar, apfs, common, hfsplus, unpack
 from .unpack import E
 
 SENTINEL_NAMES = ["../sentinel", "../outside/victim"]
@@ -453,6 +453,15 @@ def model_cases(case):
     case.add("x-udif-dirlinks", linked, lines=hfs_expected(links, []))
     case.add("x-udif-dirlinks-one", linked, args=["second/again"],
              lines=hfs_expected(links, ["second/again"]))
+    # APFS: the same model in a container without a disk image and in one.
+    volume = unpack.apfs_model()
+    container = unpack.apfs_disk([volume])
+    case.add("x-apfs-raw", container, lines=hfs_expected(volume, []))
+    case.add("x-apfs-udif", apfs.udif_image(container), args=["d", "two"],
+             lines=hfs_expected(volume, ["d", "two"]))
+    case.add("x-apfs-sealed",
+             unpack.apfs_disk([unpack.apfs_model(sealed=True)]),
+             lines=hfs_expected(volume, []))
     # The volume has a file that cannot be read; what comes before it stays,
     # and the directories are not finished.
     case.add("x-udif-unreadable", dmg, args=["zip/type5"], status=1,

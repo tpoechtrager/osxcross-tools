@@ -3,8 +3,9 @@
 Shows what is inside Apple archive and disk image formats, writes one entry or the decoded
 stream to the standard output, and extracts the entries into a directory. It reads `.xip` and
 `.pkg` (installer packages, XAR), `pbzx`, `.aea`, Apple Archive, cpio, gzip, xz, bzip2, MacBinary
-(`.dmg.bin`) and UDIF disk images (`.dmg`) with HFS+ volumes. It never writes archives or images. It is a thin driver over the
-readers in [../common/formats/](../common/formats/).
+(`.dmg.bin`), UDIF disk images (`.dmg`) with HFS+ or APFS volumes and APFS containers without an  
+image around them (the cryptexes of macOS and iOS). It never writes archives or images. It is a thin  
+driver over the readers in [../common/formats/](../common/formats/).
 
 ## Build
 
@@ -48,12 +49,13 @@ xc-unpack [options] <command> <file> [arguments]
 | `cat <file> [<path>]` | One entry, or without a path the decoded stream, to the standard output. |
 | `dump <image> <n>` | Partition `n` (from 0) of a disk image. |
 | `bench <file> <threads>` | Decodes the whole disk of an image, or the content of a `.xip` or AEA file, with that many threads and prints the speed. Writes nothing. AEA: checks the SHA-256 of the segments unless `--no-verify`. `.xip`: does not compute the SHA-1 of `Content`. |
-| `rsrc <image> <path>` | The raw resource fork of a file of the HFS+ volume. |
+| `rsrc <image> <path>` | The raw resource fork of a file of the HFS+ or APFS volume. |
 
 | Option | Meaning |
 |---|---|
-| `--format <name>` | Do not detect the format. The names are `xar`, `xip`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`, `bzip2`, `bzip2-cpio`, `pkg`, `macbinary` and `udif`. |
-| `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksums of a XAR member in `cat` and `x`. |
+| `--format <name>` | Do not detect the format. The names are `xar`, `xip`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`, `bzip2`, `bzip2-cpio`, `pkg`, `macbinary`, `udif` and `apfs`. |
+| `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, the checksums of a XAR member in `cat` and `x`, and the hashes of the file data of a sealed APFS volume. |
+| `--volume <name or number>` | `ls`, `cat`, `x`, `rsrc`: the APFS volume, see [APFS](#apfs). |
 | `--verify-signature` | `info`, `ls`, `cat`, `x` of a `.aea`, `.xip` or `.pkg`: require Apple's signature before the command writes anything. For a `.dmg` or `.dmg.bin`: require a [known Xcode archive](../common/formats/known-archives/README.md) (see [Signatures](#signatures)). Not with `--no-verify`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
@@ -73,15 +75,18 @@ order, and the first that matches wins:
    the disk image inside it).
 2. UDIF: the `koly` trailer in the last 512 bytes (the first bytes of a disk image are compressed
    data and can look like another format).
-3. The magic number at the start: `xar!` (an Xcode `.xip` if the stored member `Content` starts with  
+3. An APFS container without an image around it: `NXSB` at offset 32 and a valid checksum of the  
+   first block. It is tested before the magic numbers, which its checksum can look like.
+4. The magic number at the start: `xar!` (an Xcode `.xip` if the stored member `Content` starts with  
    `pbzx`, an installer package if the table of contents has a file `Distribution` or `Payload` at  
    the top level or a file `Payload` in a top level directory `<name>.pkg`), `pbzx` (also `pbze`,  
    `pbzz`, `pbz4` and `pbzb`, the same layout with other compressions), `AEA1`, `AA01`, the cpio  
    magics (`070707`, `070701`, `070702`), gzip (`1f 8b`), xz and bzip2.
-4. A gzip, xz or bzip2 file whose decoded bytes start with a cpio magic is a compressed cpio
+5. A gzip, xz or bzip2 file whose decoded bytes start with a cpio magic is a compressed cpio
    archive (`gzip-cpio`, `xz-cpio`, `bzip2-cpio`), else a plain stream.
 
-A file that none of these matches is an unknown format. A file that matches but is damaged inside
+A file that none of these matches but has `NXSB` at offset 32 is a damaged APFS container. Any other  
+file that none of these matches is an unknown format. A file that matches but is damaged inside
 is reported as recognized but unreadable. `--format` skips the detection.
 
 An Xcode `.xip` is a XAR archive with a stored member `Content` (a pbzx stream of an odc cpio
@@ -91,7 +96,7 @@ file as a plain XAR archive and lists the members.
 
 The commands open gzip, xz and bzip2 streams containing cpio, pbz streams containing cpio or Apple  
 Archive, AEA files containing Apple Archive, MacBinary files containing UDIF and UDIF images  
-containing HFS+. Within XAR, they open the cpio archive in Xcode's `Content` and the installer  
+containing HFS+ or APFS. Within XAR, they open the cpio archive in Xcode's `Content` and the installer  
 members `Payload` and `Scripts` described below. Other members stay opaque.
 
 | Format | `info` | `ls` | `cat <path>` | `cat` | `dump` | `bench` | `rsrc` | `x` |
@@ -105,8 +110,9 @@ members `Payload` and `Scripts` described below. Other members stay opaque.
 | cpio (odc, newc, crc) | yes | yes | yes | no | no | no | no | yes |
 | gzip, xz, bzip2, plain | yes | no | no | decoded stream | no | no | no | no |
 | gzip, xz, bzip2 with cpio | yes | cpio inside | yes | decoded cpio stream | no | no | no | yes |
-| MacBinary | yes | HFS+ of the image | yes (HFS+) | the data fork | yes | yes | yes | yes (HFS+) |
-| UDIF | yes | HFS+ volume | yes (HFS+) | no | yes | yes | yes | yes (HFS+) |
+| MacBinary | yes | volume of the image | yes | the data fork | yes | yes | yes | yes |
+| UDIF | yes | HFS+ or APFS volume | yes | no | yes | yes | yes | yes |
+| APFS container | yes | APFS volume | yes | no | no | no | yes | yes |
 
 A command that the format does not have exits with status 4 and says so. A standalone xz or bzip2
 file is handled as a gzip file is: `cat` writes the decoded stream (several streams one after the
@@ -119,13 +125,13 @@ it is opened.
 
 ### LZFSE, LZVN and LZBITMAP
 
-LZVN is always read: HFS+ files of the decmpfs types 7 (data in the attribute) and 8 (in the  
+LZVN is always read: HFS+ and APFS files of the decmpfs types 7 (data in the attribute) and 8 (in the  
 resource fork), and no other format here uses it on its own. The stored types 9 and 10 and the  
 LZBITMAP types 13 and 14 are read as well and need no library. LZFSE needs a build with `LZFSE=1` (default: off). It is the compression  
 of Apple Archive streams (`aa archive` uses it by default, `pbze`), of AEA files (compression `e`),  
-of ULFO disk images and of HFS+ files of the decmpfs types 11 and 12. Without the library, commands  
+of ULFO disk images and of HFS+ and APFS files of the decmpfs types 11 and 12. Without the library, commands  
 that need to decode LZFSE exit with status 4 and name the build option. On an otherwise readable  
-HFS+ volume, `ls` can list the metadata without decoding the files. If a file needs LZFSE, `ls -s`  
+HFS+ or APFS volume, `ls` can list the metadata without decoding the files. If a file needs LZFSE, `ls -s`  
 marks it with `ERROR` and exits with status 2. It also does this for unknown decmpfs types. For  
 these types `cat` and `x` exit with status 1.
 
@@ -185,8 +191,34 @@ which counts against `--max-size` again, and the summary tells both numbers. A f
 owner may not read (after the umask) is written at each path. After an error no hard link is  
 made. The archive formats other than disk images write a copy for each link.
 
-APFS is not supported. For an image without an HFS+ volume that holds an APFS container, `ls`, `cat`,  
-`x` and `rsrc` say so and exit with status 4, and `info` names the partition.
+### APFS
+
+`info`, `ls`, `cat`, `x` and `rsrc` work on the volumes of a container in a partition of a disk image,  
+or in a file of its own. An image with an HFS+ volume and an APFS container shows the HFS+ volume and  
+says so; `--volume` selects an APFS volume.
+
+`info` lists the volumes with their number, name, role, case sensitivity, encryption and seal. With  
+one volume that can be read, the commands take it. With several, they exit with status 4 and list  
+them, and `--volume` takes a name or a number of the list.
+
+```sh
+xc-unpack ls Runtime.dmg
+xc-unpack x os.dmg --volume 0 -C out
+```
+
+The listing has the columns of HFS+. The entries of a directory come in the byte order of their  
+names. `rsrc` writes the stored fork (of a compressed file the compressed data) and fails for a file  
+without one.
+
+Encrypted volumes, Fusion drives, GUID partition tables with sectors of 4096 bytes, volumes sealed  
+with SHA-512/256 and volumes that are to be reverted to a snapshot are refused with status 4.  
+Snapshots are not listed. Files whose content is not in the image (dataless) are listed, but not  
+read. If the newest checkpoint of a container cannot be used, the commands take an older one and  
+warn about it.
+
+A sealed volume has hashes. The hashes of the file system tree are always checked. `x`, `cat` and  
+`ls -s` also check the hashes of the file data, unless `--no-verify`. The signature of the root hash  
+is not checked. A broken seal (the volume was changed after sealing) is reported.
 
 ### Installer packages
 
@@ -293,7 +325,7 @@ A leading `./` of a name or path is ignored.
   for hard link records across all package components.
 - For cpio, XAR and installer packages every selected destination is checked in a first pass, before  
   anything is created: an existing name without `-f`, a type that does not fit, a link in a path.  
-  Apple Archive, AEA and HFS+ are read once and stop at the entry. A target that does not exist is  
+  Apple Archive, AEA, HFS+ and APFS are read once and stop at the entry. A target that does not exist is  
   created after the first pass.
 - If `x` fails, files that were completed and names that were replaced stay as they are, and names  
   that were not reached are unchanged. The file that was being written and its temporary file are  
@@ -310,7 +342,7 @@ What is refused or not taken over:
 | Device, FIFO, socket or other type | Error, if selected. |
 | setuid, setgid and sticky bits | Not set. The other permission bits are, with the umask removed. |
 | Owner and group | Not set. |
-| Extended attributes, resource forks, flags, HFS+ compression attributes | Not written. Compressed HFS+ files are written decompressed. |
+| Extended attributes, resource forks, flags, HFS+ compression attributes | Not written. Compressed HFS+ and APFS files are written decompressed. |
 | A time that the archive does not have (AEA) | The time of the extraction. |
 | A XAR member with an encoding that is not zlib, bzip2, xz, lzma or stored | Status 4 ("not supported"), before anything is written. |
 | More than `--max-size` bytes, 50 million entries, a path deeper than 1024 components, more than 1 GiB of names and related records that have to be kept, a link target of more than 64 KiB | Error. |
@@ -394,6 +426,7 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 | bzip2 | The CRC-32 of each block and of the stream. | |
 | MacBinary | The CRC-16 of the header. | The resource fork. |
 | UDIF | The block tables and the position of every block. | The CRC-32 of the data fork and of the blocks, the signature. |
+| APFS | The checksums of the structures; of a sealed volume the hashes of the file system tree and of the file data that was read (unless `--no-verify`). | The file data of a volume that is not sealed, the signature of the root hash. |
 
 `cat` writes while it decodes, so an error at the end (a gzip CRC, a late AEA segment) can leave
 partial output. For XAR, `cat` checks the stored checksum before writing. It can only check the  
@@ -484,7 +517,7 @@ nothing changes.
 | 1 | An error: a wrong command line, a file that cannot be read, a recognized format that is damaged, a missing entry, a checksum that does not match, an extraction that failed. Output that was written before the error stays. |
 | 2 | `ls` finished but could not read the content of some entries. |
 | 3 | Unknown format. |
-| 4 | The command or a feature is not supported for the format, or the data uses a compression that the build or the tool does not have (LZFSE without `LZFSE=1`, LZ4, LZBITMAP). |
+| 4 | The command or a feature is not supported for the format, the choice of a volume is open, or the data uses a compression that the build or the tool does not have (LZFSE without `LZFSE=1`, LZ4, LZBITMAP). |
 
 ## Source layout
 
@@ -492,7 +525,7 @@ nothing changes.
 |---|---|
 | `src/detect/` | the detection of the format and the names of the formats |
 | `common/formats/extract/` | `x`: the checks of names and the extractor, which writes a tree into a directory and knows nothing of the formats (shared with other tools) |
-| `src/handler/` | the commands of each format (`xar` with the installer packages, `pbzx`, `aea`, `aar`, `cpio`, `compressed`, `macbinary`, `udif`) and the helpers that they share, among them the session of `x` and the visitors of a volume |
+| `src/handler/` | the commands of each format (`xar` with the installer packages, `pbzx`, `aea`, `aar`, `cpio`, `compressed`, `macbinary`, `udif`, `apfs`) and the helpers that they share, among them the session of `x` and the visitors of a volume |
 | `src/listing/` | the lines of `ls` |
 | `src/io/` | where the output goes |
 | `src/program/` | the command line |

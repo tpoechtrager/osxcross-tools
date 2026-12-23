@@ -24,6 +24,7 @@ std::unique_ptr<Handler> createCompressedHandler(detect::Format format);
 std::unique_ptr<Handler> createMacBinaryHandler();
 std::unique_ptr<Handler> createUdifHandler();
 std::unique_ptr<Handler> createXipHandler();
+std::unique_ptr<Handler> createApfsHandler();
 
 std::unique_ptr<Handler> createHandler(detect::Format format) {
   switch (format) {
@@ -55,6 +56,8 @@ std::unique_ptr<Handler> createHandler(detect::Format format) {
     return createMacBinaryHandler();
   case detect::UDIF:
     return createUdifHandler();
+  case detect::APFS:
+    return createApfsHandler();
   default:
     break;
   }

@@ -52,7 +52,7 @@ const char *const Listed[] = {
     "xar-compressed",  "xar-encodings", "xar-compressed-nosum",
     "xip",             "xip-one-chunk",
     "udif",            "udif-full",     "udif-lzma",      "macbinary",
-    "udif-dirlinks"};
+    "udif-dirlinks",   "apfs-raw",      "udif-apfs",      "apfs-sealed"};
 
 // The path of a line of a .cat file, which has \xNN and \\ for control
 // characters and backslashes.
@@ -430,26 +430,11 @@ TEST("a disk image without an HFS+ volume has no entries to list") {
   CHECK_EQ(result.status, 3);
 }
 
-TEST("a disk image with an APFS volume says that APFS is not supported") {
-  for (const char *name : {"udif-apfs", "udif-apfs-whole"}) {
+TEST("info names the APFS volumes of images and containers") {
+  for (const char *name :
+       {"apfs-raw", "udif-apfs", "apfs-sealed", "udif-apfs-two",
+        "apfs-encrypted", "apfs-broken-seal"}) {
     ut::Context context(name);
-
-    for (const char *command : {"ls", "x", "cat"}) {
-      ut::Context inner(command);
-      std::vector<std::string> args = {command, in(name)};
-
-      if (std::string(command) == "cat")
-        args.push_back("a");
-      else if (std::string(command) == "x")
-        args.insert(args.end(), {"-C", in(name) + "-target"});
-
-      Result result = runTool(args);
-      CHECK_EQ(result.status, 4);
-      CHECK_CONTAINS(result.err, "the image holds an APFS volume; APFS is "
-                                 "not supported");
-      CHECK(result.out.empty());
-    }
-
     Result info = runTool({"info", in(name)});
     CHECK_EQ(info.status, 0);
 
@@ -458,11 +443,164 @@ TEST("a disk image with an APFS volume says that APFS is not supported") {
       CHECK_CONTAINS(info.out, line);
   }
 
+  // Only a sealed volume has a root hash.
+  CHECK(runTool({"info", in("apfs-raw")}).out.find("root hash") ==
+        std::string::npos);
+  CHECK_CONTAINS(runTool({"info", in("apfs-sealed")}).out,
+                 "not checked: the signature of the root hash");
+}
+
+TEST("a container that cannot be read is refused") {
+  Result fusion = runTool({"ls", in("apfs-fusion")});
+  CHECK_EQ(fusion.status, 4);
+  CHECK_CONTAINS(fusion.err, "Fusion drives are not supported");
+  CHECK_EQ(runTool({"info", in("apfs-fusion")}).status, 4);
+
+  // Only the magic number is there.
+  for (const char *name : {"apfs-magic", "udif-apfs-magic"}) {
+    ut::Context context(name);
+
+    for (const char *command : {"info", "ls"}) {
+      Result result = runTool({command, in(name)});
+      CHECK_EQ(result.status, 1);
+      CHECK_CONTAINS(result.err, "the container superblock in block 0 is "
+                                 "damaged");
+    }
+  }
+
   Result none = runTool({"ls", in("udif-no-volume")});
   CHECK_EQ(none.status, 4);
   CHECK_CONTAINS(none.err, "no HFS+ volume");
   Result info = runTool({"info", in("udif-no-volume")});
   CHECK(info.out.find("APFS") == std::string::npos);
+}
+
+TEST("--volume chooses one of the APFS volumes") {
+  Result several = runTool({"ls", in("udif-apfs-two")});
+  CHECK_EQ(several.status, 4);
+  CHECK(several.out.empty());
+  CHECK_CONTAINS(several.err, "several volumes; choose one with --volume: "
+                              "0 'First', 1 'Second'");
+
+  const Result first = runTool({"cat", "--volume", "First",
+                                in("udif-apfs-two"), "d/a.txt"});
+  const Result second = runTool({"cat", "--volume=1", in("udif-apfs-two"),
+                                 "d/a.txt"});
+  CHECK_EQ(first.status, 0);
+  CHECK_EQ(second.status, 0);
+  CHECK_EQ(first.out.size(), 3000u);
+  // The files of the second volume end with its marker.
+  CHECK_EQ(second.out, first.out + "2");
+
+  Result missing = runTool({"ls", "--volume", "2", in("udif-apfs-two")});
+  CHECK_EQ(missing.status, 1);
+  CHECK_CONTAINS(missing.err, "no such volume '2'");
+
+  Result twins = runTool({"ls", "--volume", "Twin", in("apfs-twins")});
+  CHECK_EQ(twins.status, 4);
+  CHECK_CONTAINS(twins.err, "several volumes have the name 'Twin'");
+  CHECK_EQ(runTool({"ls", "--volume", "1", in("apfs-twins")}).status, 0);
+
+  // The only volume that can be read is taken, the encrypted one is not.
+  Result open = runTool({"ls", in("apfs-encrypted")});
+  CHECK_EQ(open.status, 0);
+  CHECK_CONTAINS(open.err, "volume 'Open'");
+  Result locked = runTool({"ls", "--volume", "Locked", in("apfs-encrypted")});
+  CHECK_EQ(locked.status, 4);
+  CHECK_CONTAINS(locked.err, "volume 'Locked': the volume is encrypted");
+  Result only = runTool({"ls", in("apfs-encrypted-only")});
+  CHECK_EQ(only.status, 4);
+  CHECK(only.out.empty());
+  CHECK_CONTAINS(only.err, "the volume is encrypted");
+
+  Result hfs = runTool({"ls", "--volume", "0", in("udif")});
+  CHECK_EQ(hfs.status, 4);
+  CHECK_CONTAINS(hfs.err, "the image has no APFS volume");
+  Result other = runTool({"ls", "--volume", "0", in("cpio-odc")});
+  CHECK_EQ(other.status, 4);
+  CHECK_CONTAINS(other.err, "--volume is only for APFS volumes");
+}
+
+TEST("an image with HFS+ and APFS shows HFS+ unless --volume is given") {
+  Result hfs = runTool({"ls", "-s", in("udif-mixed")});
+  CHECK_EQ(hfs.status, 0);
+  CHECK_CONTAINS(hfs.err, "this is the HFS+ volume");
+  CHECK_EQ(hfs.out, harness::readData("udif-mixed.lss"));
+  Result apfs = runTool({"ls", "-s", "--volume", "Fixture", in("udif-mixed")});
+  CHECK_EQ(apfs.status, 0);
+  CHECK_EQ(apfs.out, harness::readData("udif-mixed-apfs.lss"));
+}
+
+TEST("the data of a sealed APFS volume is checked unless --no-verify") {
+  Result list = runTool({"ls", "-s", in("apfs-data-changed")});
+  CHECK_EQ(list.status, 2);
+  CHECK_CONTAINS(list.out, "does not match its hash");
+  Result cat = runTool({"cat", in("apfs-data-changed"), "big.bin"});
+  CHECK_EQ(cat.status, 1);
+  CHECK_CONTAINS(cat.err, "does not match its hash");
+  Result x = runTool({"x", in("apfs-data-changed"), "-C",
+                      ut::tmpDir() + "/changed", "--", "big.bin"});
+  CHECK_EQ(x.status, 1);
+  CHECK(!ut::pathExists(ut::tmpDir() + "/changed/big.bin"));
+  // Plain "ls" reads no file.
+  CHECK_EQ(runTool({"ls", in("apfs-data-changed")}).status, 0);
+
+  Result skipped = runTool({"cat", "--no-verify", "-v",
+                            in("apfs-data-changed"), "big.bin"});
+  CHECK_EQ(skipped.status, 0);
+  CHECK_EQ(skipped.out.size(), 70000u);
+  CHECK_CONTAINS(skipped.err, "the hashes of the file data (--no-verify)");
+  CHECK_EQ(runTool({"ls", "-s", "--no-verify", in("apfs-data-changed")}).status,
+           0);
+
+  Result checked = runTool({"-v", "cat", in("apfs-sealed"), "d/a.txt"});
+  CHECK_EQ(checked.status, 0);
+  CHECK_CONTAINS(checked.err, "the hashes of the file data that was read");
+  Result broken = runTool({"ls", in("apfs-broken-seal")});
+  CHECK_EQ(broken.status, 0);
+  CHECK_CONTAINS(broken.err, "the seal of volume 'Fixture' is broken");
+}
+
+TEST("rsrc writes the resource fork of an APFS file, or fails") {
+  Result fork = runTool({"rsrc", in("apfs-raw"), "fork"});
+  CHECK_EQ(fork.status, 0);
+  CHECK_EQ(fork.out.size(), 9000u);
+
+  for (const char *path : {"two", "d"}) {
+    ut::Context context(path);
+    Result none = runTool({"rsrc", in("apfs-raw"), path});
+    CHECK_EQ(none.status, 1);
+    CHECK(none.out.empty());
+    CHECK_CONTAINS(none.err, "has no resource fork");
+  }
+
+  Result missing = runTool({"rsrc", in("apfs-raw"), "nothing"});
+  CHECK_EQ(missing.status, 1);
+  CHECK_CONTAINS(missing.err, "no such file");
+}
+
+TEST("APFS files with LZFSE need a build with LZFSE") {
+  Result list = runTool({"ls", "-s", in("apfs-lzfse")});
+  Result cat = runTool({"cat", in("apfs-lzfse"), "packed"});
+
+  if (compress::lzfseAvailable()) {
+    CHECK_EQ(list.status, 0);
+    CHECK_EQ(cat.status, 0);
+    CHECK_EQ(cat.out.size(), 3000u);
+  } else {
+    CHECK_EQ(list.status, 2);
+    CHECK_CONTAINS(list.out, "LZFSE=1");
+    CHECK_EQ(cat.status, 4);
+    CHECK_CONTAINS(cat.err, "LZFSE=1");
+  }
+}
+
+TEST("an APFS container has no partitions or decoded stream") {
+  CHECK_EQ(runTool({"dump", in("apfs-raw"), "0"}).status, 4);
+  CHECK_EQ(runTool({"bench", in("apfs-raw"), "1"}).status, 4);
+  Result cat = runTool({"cat", in("apfs-raw")});
+  CHECK_EQ(cat.status, 1);
+  CHECK_CONTAINS(cat.err, "need a path");
 }
 
 TEST("dump writes a partition and the bytes are the volume") {

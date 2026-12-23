@@ -259,6 +259,13 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     return handler::UNKNOWN;
   }
 
+  if (options.request.hasVolume && format != detect::APFS &&
+      format != detect::UDIF && format != detect::MACBINARY) {
+    output.printError("xc-unpack: %s: --volume is only for APFS volumes\n",
+                      options.file.c_str());
+    return handler::UNSUPPORTED;
+  }
+
   // The AEA handler checks each segment as it reads it.
   if (options.request.verifySignature && format != detect::AEA) {
     const handler::Status checked =
