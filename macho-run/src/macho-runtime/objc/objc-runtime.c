@@ -1825,6 +1825,27 @@ static pthread_mutex_t* prop_lock(const void* p) {
   return &prop_locks[((uintptr_t)p >> 4) & 7];
 }
 
+// The locks of both sides of a copy: one side is the instance variable, the other a variable of the caller, and
+// the getter and the setter of a property have them the other way round. As in objc4, in the order of the array.
+static void lock_props(const void* a, const void* b, int on) {
+  pthread_mutex_t* x = prop_lock(a);
+  pthread_mutex_t* y = prop_lock(b);
+  if (x > y) {
+    pthread_mutex_t* t = x;
+    x = y;
+    y = t;
+  }
+  if (on) {
+    pthread_mutex_lock(x);
+    if (y != x)
+      pthread_mutex_lock(y);
+  } else {
+    if (y != x)
+      pthread_mutex_unlock(y);
+    pthread_mutex_unlock(x);
+  }
+}
+
 id objc_getProperty(id self, SEL _cmd, ptrdiff_t offset, BOOL atomic) {
   (void)_cmd;
   if (offset == 0)
@@ -1889,20 +1910,18 @@ void objc_setProperty_nonatomic_copy(id self, SEL _cmd, id value, ptrdiff_t offs
 void objc_copyStruct(void* dest, const void* src, ptrdiff_t size, BOOL atomic, BOOL hasStrong) {
   (void)hasStrong;
   if (atomic) {
-    pthread_mutex_t* l1 = prop_lock(src);
-    pthread_mutex_lock(l1);
+    lock_props(src, dest, 1);
     memmove(dest, src, size);
-    pthread_mutex_unlock(l1);
+    lock_props(src, dest, 0);
   } else {
     memmove(dest, src, size);
   }
 }
 
 void objc_copyCppObjectAtomic(void* dest, const void* src, void (*copy)(void*, const void*)) {
-  pthread_mutex_t* l = prop_lock(src);
-  pthread_mutex_lock(l);
+  lock_props(src, dest, 1);
   copy(dest, src);
-  pthread_mutex_unlock(l);
+  lock_props(src, dest, 0);
 }
 
 // for-in over a collection that changes: Foundation raises an exception; without Foundation the program ends.
