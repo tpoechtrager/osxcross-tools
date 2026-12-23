@@ -1,5 +1,6 @@
 /* Writes selftest/time-zone-table.h: the results of the host's localtime and mktime for a few zones around
-   their DST changes. Run on a Linux host with the tz database: cc -o gen gen-time-zone-table.c && ./gen > selftest/time-zone-table.h */
+   their DST changes. Run on a Linux host with the tz database: cc -o gen gen-time-zone-table.c && ./gen > selftest/time-zone-table.h
+   The table has the choice of macOS, which differs, for 7 times that exist twice; keep these lines. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>

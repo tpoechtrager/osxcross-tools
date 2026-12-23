@@ -180,8 +180,8 @@ int main(void) {
     failures++;
   }
 
-  /* timegm left tm_isdst 0: macOS reads the fields with the standard offset of the zone (5 hours here) */
-  if (timelocal(&tm) != 1720000000 + 24 * 3600 + 5 * 3600) {
+  /* timelocal ignores the tm_isdst 0 that timegm left: daylight saving time is in effect (4 hours here) */
+  if (timelocal(&tm) != 1720000000 + 24 * 3600 + 4 * 3600) {
     printf("time-zone: timelocal\n");
     failures++;
   }

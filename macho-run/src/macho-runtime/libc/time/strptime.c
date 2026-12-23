@@ -96,6 +96,23 @@ static int digits(const char** s, int len) {
   return v;
 }
 
+/* The number of a year or century field: at most LEN characters, a sign included. 0 if there is none. */
+static int signed_field(const char** s, int len, int* value) {
+  const char* p = *s;
+  int neg = *p == '-';
+
+  if (neg || *p == '+') {
+    p++;
+    len--;
+  }
+  if ((*value = digits(&p, len)) < 0)
+    return 0;
+  if (neg)
+    *value = -*value;
+  *s = p;
+  return 1;
+}
+
 struct state {
   int flags, gmt, century, relyear, week, day_offset; /* week: the number of %U or %W, day_offset: 0 (%U) or 1 (%W) */
 };
@@ -132,7 +149,7 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
         st->flags |= F_WDAY | F_MONTH | F_MDAY | F_YEAR;
         break;
       case 'C':
-        if ((i = digits(&buf, 2)) < 0)
+        if (!signed_field(&buf, 2, &i))
           return NULL;
         st->century = i;
         break;
@@ -190,6 +207,8 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
         break;
       case 'M':
       case 'S':
+        if (!*buf || is_space((unsigned char)*buf)) /* as in the BSD function: a missing minute or second is accepted */
+          break;
         if ((i = digits(&buf, 2)) < 0 || i > (c == 'M' ? 59 : 60))
           return NULL;
         if (c == 'M')
@@ -205,7 +224,7 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
         break;
       case 'I':
       case 'l':
-        if ((i = digits(&buf, 2)) < 1 || i > 12)
+        if ((i = digits(&buf, 2)) < 0 || i > 12)
           return NULL;
         tm->tm_hour = i;
         break;
@@ -261,7 +280,9 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
         break;
       case 'd':
       case 'e':
-        while (*buf == ' ')
+        if (*buf == ' ')
+          buf++;
+        if (c == 'e' && *buf == ' ')
           buf++;
         if ((i = digits(&buf, 2)) < 0 || i > 31)
           return NULL;
@@ -297,19 +318,13 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
       }
       case 'Y':
       case 'y': {
-        int neg = 0;
-
         if (!*buf || is_space((unsigned char)*buf))
           break;
-        if (c == 'Y' && *buf == '-') {
-          neg = 1;
-          buf++;
-        }
-        if ((i = digits(&buf, c == 'Y' ? 4 : 2)) < 0)
+        if (!signed_field(&buf, c == 'Y' ? 4 : 2, &i))
           return NULL;
         if (c == 'Y') {
           st->relyear = -1;
-          tm->tm_year = (neg ? -i : i) - 1900;
+          tm->tm_year = i - 1900;
           st->century = -1;
         } else {
           st->relyear = i;

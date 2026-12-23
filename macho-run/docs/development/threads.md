@@ -117,8 +117,8 @@ The guest inherits `TZ` from the host. Use `--env TZ=<zone>` to override it.
 glibc.  
 `%z` of `strftime` is the offset of the zone for `tm_isdst`, not `tm_gmtoff`.  
 `mktime` with `tm_isdst` 0
-or 1 takes the offset of that kind even when it is not in effect, and `mktime` and `timegm` fail for times
-before 1900.  
+or 1 takes the offset of that kind even when it is not in effect, `timelocal` ignores `tm_isdst`,
+and `mktime` and `timegm` fail for times before 1900.  
 `%p` of `strptime` changes the hour parsed so far: `%I %p` works, `%p %I` loses the PM.  
 `clock_settime` and `settimeofday` fail with `EPERM`.  
 Known differences from macOS: before the first transition

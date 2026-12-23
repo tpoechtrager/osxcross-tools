@@ -650,6 +650,9 @@ libc-sort-more libc-sort-more 0
 libc-err libc-err 0
 libc-bsd-helpers libc-bsd-helpers 0
 libc-getcap libc-getcap 0"
+# Calls that behave differently on Darwin and Linux, or that Darwin adds. The .expected files are the output on macOS 27.
+TABLE="$TABLE
+time-local time-local 0"
 # MACHO_RUN_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
 if [ "${MACHO_RUN_HOSTTESTS:-0}" = 1 ]; then
