@@ -350,6 +350,11 @@ verify::Status checkCMS(const signature::EmbeddedSignature &embedded,
   if (!cms::verify(der, embedded.directoryBlobs.front(), data, error))
     return verify::INVALID;
 
+  if (!data.detached) {
+    error = "the CMS signature contains data";
+    return verify::INVALID;
+  }
+
   std::vector<cms::CodeDirectoryHash> hashes;
 
   for (size_t i = 0; i < embedded.directories.size(); ++i) {

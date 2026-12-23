@@ -723,6 +723,7 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
   result.cdHashes = signer.cdHashes;
   result.hasCDHashes2 = signer.hasCDHashes2;
   result.cdHashes2 = signer.cdHashes2;
+  result.detached = data.detached;
   std::string reason;
   result.strict =
       isDetachedData(data) && checkSignedAttributes(data, reason);

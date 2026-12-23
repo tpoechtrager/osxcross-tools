@@ -70,7 +70,7 @@ bool signPackage(const x509::Identity &identity, const util::Bytes &content,
 struct SignedData {
   SignedData()
       : signingTime(0), timestamp(0), hasCDHashes(false),
-        hasCDHashes2(false), strict(false) {}
+        hasCDHashes2(false), detached(true), strict(false) {}
 
   std::vector<x509::Certificate> certificates; // in the order of the CMS
   std::vector<x509::Certificate> chain; // the signer and its issuers
@@ -89,6 +89,7 @@ struct SignedData {
   std::vector<util::Bytes> cdHashes;
   bool hasCDHashes2;
   std::vector<std::pair<std::string, util::Bytes>> cdHashes2;
+  bool detached; // without encapsulated content, which verify() ignores
   // The SignedData is detached id-data, and the signed attributes have this
   // content type and the message digest, each once and with one value
   // (RFC 5652, 11.1 and 11.2). verify() does not demand that.

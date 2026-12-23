@@ -260,6 +260,35 @@ TEST("the CDHashes in the signed attributes") {
            1);
 }
 
+TEST("CMS signatures of openssl") {
+  // Measured with Apple's codesign on macOS 26.
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", pki.identityPEM, path}).exitCode == 0);
+  std::vector<blob::Entry> blobs = harness::readBlobs(path);
+
+  const auto verify = [&](const std::vector<std::string> &options) {
+    std::vector<std::string> command = {
+        "cms", "-sign", "-binary", "-md", "sha256", "-outform", "DER",
+        "-signer", pki.leafPEM, "-inkey", pki.leafKey, "-certfile",
+        pki.dir + "/chain.pem"};
+    command.insert(command.end(), options.begin(), options.end());
+    harness::setBlob(
+        blobs, signature::SlotSignature,
+        blob::make(blob::MagicBlobWrapper,
+                   util::toBytes(harness::runOpenSSL(
+                                     command,
+                                     util::toString(blobs.front().payload))
+                                     .out)));
+    harness::writeBlobs(path, blobs);
+    return harness::runCodesign({"-v", path}).exitCode;
+  };
+
+  CHECK_EQ(verify({}), 0);
+  // With the CodeDirectory as encapsulated content.
+  CHECK_EQ(verify({"-nodetach"}), 1);
+}
+
 TEST("the certificate chain must be valid for code signing") {
   // All cases were measured with Apple's codesign on macOS 26, except the
   // issuer for TLS servers, which it accepts.
