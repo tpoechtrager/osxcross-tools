@@ -454,8 +454,8 @@ def model_cases(case):
              lines=hfs_expected(links, ["second/again"]))
     # The volume has a file that cannot be read; what comes before it stays,
     # and the directories are not finished.
-    case.add("x-udif-unreadable", dmg, args=["zip/type14"], status=1,
-             error="zip/type14",
+    case.add("x-udif-unreadable", dmg, args=["zip/type5"], status=1,
+             error="zip/type5",
              lines=[["T", "zip", "dir", "700", "0", "-", "?"]])
 
 
