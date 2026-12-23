@@ -908,6 +908,9 @@ int64_t NetCall::run(NetOp op) {
         return -EInval;
       }
 
+#ifdef __APPLE__
+      return shutdown(fd, how) != 0 ? fail(errno) : 0;
+#else
       // Linux accepts the shutdown of an unconnected TCP socket in part (ENOTCONN, but later reads see the end of the
       // stream).
       if (unconnected(fd)) {
@@ -934,6 +937,7 @@ int64_t NetCall::run(NetOp op) {
 
       shutSides[fd] = have | need;
       return 0;
+#endif
     }
 
     case NetOp::GetSockName:
