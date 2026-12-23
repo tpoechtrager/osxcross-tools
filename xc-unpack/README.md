@@ -324,8 +324,9 @@ and decodes only the chunks or segments of that part. A record with a `DAT` fiel
 one, keeps its own data. It is an error if no record of the cluster has data, or if several have  
 data and a selected record has none. `cat <path>` of a record without data writes the same data as  
 `x`. It reads the whole stream first and then the part that holds the data once more. `ls` shows  
-the records as they are stored, so a link without data has the size 0 there. `aa archive` of macOS 26 stores the data with every link.  
-`aa convert` of a newc cpio archive writes links without data.
+the records as they are stored, so a link without data has the size 0 there. `aa archive` of  
+macOS 26 stores the data with every link. `aa convert` of a newc cpio archive writes links without  
+data.
 
 Extended attributes, ACLs and the other fields of a record besides the data are skipped. Two  
 records for one path, as `aa append` can write them, are an error like any other duplicate.
