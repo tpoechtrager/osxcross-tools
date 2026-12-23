@@ -1,0 +1,148 @@
+#include "own-files-thread.h"
+#include "fds.h"
+
+#ifdef __linux__
+#include <atomic>
+#include <condition_variable>
+#include <csignal>
+#include <deque>
+#include <fcntl.h>
+#include <mutex>
+#include <pthread.h>
+#include <sched.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#ifndef CLOSE_RANGE_UNSHARE
+#define CLOSE_RANGE_UNSHARE (1U << 1)
+#endif
+
+namespace {
+
+struct Job {
+  const std::function<void()>* call;
+  bool done = false;
+};
+
+struct Workers {
+  const pid_t pid = getpid();
+  std::mutex mu;
+  std::condition_variable work, finished;
+  std::deque<Job*> jobs;
+  int free = 0; // threads without a job
+  bool shared = false; // the host does not give a thread its own table
+};
+
+// Gives the calling thread an empty descriptor table. A copy of a descriptor of the program would keep a pipe open that
+// the program closes.
+bool ownTable() {
+#ifdef SYS_close_range
+  const bool empty = syscall(SYS_close_range, 0U, ~0U, CLOSE_RANGE_UNSHARE) == 0;
+#else
+  const bool empty = false;
+#endif
+
+  if (!empty) { // before Linux 5.9
+    if (unshare(CLONE_FILES) != 0) {
+      return false;
+    }
+
+    for (int fd = 0; fd < 2 * fdBase(); fd++) {
+      close(fd);
+    }
+  }
+
+  // Else messages of the library to stderr would go into one of its own files.
+  if (open("/dev/null", O_RDWR) == 0) {
+    dup(0);
+    dup(0);
+  }
+
+  return true;
+}
+
+void* serve(void* arg) {
+  Workers& w = *(Workers*)arg;
+  const bool own = ownTable();
+  std::unique_lock<std::mutex> l(w.mu);
+  w.shared = w.shared || !own;
+
+  for (;;) {
+    while (w.jobs.empty()) {
+      if (w.free > 1) { // one waiting thread is enough
+        w.free--;
+        return nullptr;
+      }
+
+      w.work.wait(l);
+    }
+
+    Job* j = w.jobs.front();
+    w.jobs.pop_front();
+    w.free--;
+    l.unlock();
+    (*j->call)();
+    l.lock();
+    j->done = true;
+    w.free++;
+    w.finished.notify_all();
+  }
+}
+
+// The state is never freed, because the threads wait until the process ends.
+Workers& workers() {
+  static std::atomic<Workers*> current{nullptr};
+  Workers* w = current;
+
+  if (!w || w->pid != getpid()) { // after fork: the threads are in the parent
+    Workers* fresh = new Workers;
+
+    if (current.compare_exchange_strong(w, fresh)) {
+      return *fresh;
+    }
+
+    delete fresh;
+  }
+
+  return *w;
+}
+
+bool startWorker(Workers& w) {
+  sigset_t all, old;
+  pthread_t t;
+  sigfillset(&all);
+  pthread_sigmask(SIG_SETMASK, &all, &old); // the signals belong to the other threads
+  const bool ok = pthread_create(&t, nullptr, serve, &w) == 0;
+  pthread_sigmask(SIG_SETMASK, &old, nullptr);
+
+  if (ok) {
+    w.free++;
+    pthread_detach(t);
+  }
+
+  return ok;
+}
+
+} // namespace
+
+void runWithOwnFiles(const std::function<void()>& call) {
+  Workers& w = workers();
+  Job j;
+  j.call = &call;
+  std::unique_lock<std::mutex> l(w.mu);
+
+  if (w.shared || (w.free <= (int)w.jobs.size() && !startWorker(w))) {
+    l.unlock();
+    call();
+    return;
+  }
+
+  w.jobs.push_back(&j);
+  w.work.notify_one();
+  w.finished.wait(l, [&] { return j.done; });
+}
+#else
+void runWithOwnFiles(const std::function<void()>& call) {
+  call();
+}
+#endif

@@ -141,6 +141,10 @@ public:
     return real;
   }
 
+  bool threadsRun() const override {
+    return real && live > 1;
+  }
+
   int hostPid() const override {
     return pid > 0 ? (int)pid : 0;
   }

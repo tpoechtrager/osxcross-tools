@@ -290,7 +290,15 @@ void Syscalls::dispatchCall() {
         return;
       }
 
-      if (dup2(from, to) < 0) {
+      int r = dup2(from, to);
+
+      // Linux: another thread opens a file and has the number TO already. That is over soon, unless it is a FIFO.
+      for (int i = 0; r < 0 && errno == EBUSY && i < 100; i++) {
+        usleep(50);
+        r = dup2(from, to);
+      }
+
+      if (r < 0) {
         machine.setRet(-processError(errno));
         return;
       }

@@ -259,22 +259,39 @@ Signals::Thread& Signals::cur() {
   return t;
 }
 
+// The CPU time that ITIMER_VIRTUAL and ITIMER_PROF count: of the helper PID, or without one of the loader. The caller
+// holds the loader lock and tmu. The timer thread has only tmu and must not open a descriptor: it would take a low
+// number, which the program can use for dup2 at the same time.
+void Signals::useCpuTime(int pid) {
+  pid = std::max(pid, 0);
+
+  if (pid == cpuPid) {
+    return;
+  }
+
+  if (cpuStat >= 0) {
+    close(cpuStat);
+    cpuStat = -1;
+  }
+
+  clockid_t ck;
+  cpuClock = pid && clock_getcpuclockid(pid, &ck) == 0 ? ck : CLOCK_PROCESS_CPUTIME_ID;
+  cpuPid = pid;
+
+  if (pid) {
+    LoaderFdLimit raised;
+    cpuStat = loaderFd(open(("/proc/" + std::to_string(pid) + "/stat").c_str(), O_RDONLY | O_CLOEXEC));
+  }
+}
+
 // The CPU time of the program: of the helper of --native, else of the loader, which runs the program under Unicorn.
 // USER_ONLY (ITIMER_VIRTUAL): the user time; of the helper from /proc/<pid>/stat (clock ticks).
 double Signals::cpuNow(bool userOnly) {
   timespec ts;
 
   if (userOnly && cpuPid > 0) {
-    char path[64], buf[1024];
-    snprintf(path, sizeof path, "/proc/%d/stat", cpuPid);
-    LoaderFdLimit raised;
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
-
-    if (fd >= 0) {
-      close(fd);
-    }
-
+    char buf[1024];
+    ssize_t n = pread(cpuStat, buf, sizeof buf - 1, 0);
     const char* p = n > 0 ? (buf[n] = 0, strrchr(buf, ')')) : nullptr;
     unsigned long utime = 0;
 
@@ -1582,17 +1599,15 @@ void Signals::syscall(uint64_t num) {
       }
 
       // ITIMER_VIRTUAL counts the user time of the program, ITIMER_PROF its user and system time.
-      if (r0 != 0) {
-        int hp = m.cpu().hostPid();
-        clockid_t ck;
-        cpuClock = hp > 0 && clock_getcpuclockid(hp, &ck) == 0 ? ck : CLOCK_PROCESS_CPUTIME_ID;
-        cpuPid = hp > 0 ? hp : 0;
-      }
-
       // struct itimerval: it_interval, it_value; struct timeval: tv_sec (a word), tv_usec (4 bytes).
       const uint64_t tv = ws == 8 ? 16 : 8;
       uint64_t outAddr = num == guest::Call::GetITimer ? r1 : r2;
       std::lock_guard<std::mutex> l(tmu);
+
+      if (r0 != 0) {
+        useCpuTime(m.cpu().hostPid());
+      }
+
       double& at = r0 ? cpuAt[r0 - 1] : timerAt;
       double& interval = r0 ? cpuInterval[r0 - 1] : timerInterval;
       const double clock = r0 ? cpuNow(r0 == 1) : now();

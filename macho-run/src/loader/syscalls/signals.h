@@ -176,6 +176,7 @@ private:
   double cpuAt[2] = {0, 0}, cpuInterval[2] = {0, 0};
   clockid_t cpuClock = CLOCK_PROCESS_CPUTIME_ID;
   int cpuPid = 0; // the helper of --native, whose user time ITIMER_VIRTUAL counts; 0: the loader
+  int cpuStat = -1; // /proc/<cpuPid>/stat
   std::set<uint64_t> kickIds; // threads with a signal to take: interrupted until they take it (Cpu::kickThread)
   std::atomic<bool> urgent{false};    // a new signal: interrupt the program at once
   std::atomic<uint32_t> refused{0};   // signals that wait for a thread to leave the C library: not urgent
@@ -191,6 +192,7 @@ private:
   bool forkChild();
   uint64_t curId();
   double now();
+  void useCpuTime(int pid);
   double cpuNow(bool userOnly);
   void startWatcher();
   void watch();

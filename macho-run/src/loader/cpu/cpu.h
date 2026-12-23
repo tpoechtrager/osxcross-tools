@@ -168,6 +168,11 @@ public:
     return false;
   }
 
+  // Whether other threads of the program run while the current one is in the loader.
+  virtual bool threadsRun() const {
+    return false;
+  }
+
   // The host process that runs the guest code when it is not the loader itself (the helper of --native), or 0.
   virtual int hostPid() const {
     return 0;

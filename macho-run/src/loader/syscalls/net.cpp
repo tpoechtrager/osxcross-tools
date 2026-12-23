@@ -13,6 +13,7 @@
 #include "core/machine.h"
 #include "host.h"
 #include "net-interfaces.h"
+#include "support/own-files-thread.h"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>
@@ -20,6 +21,7 @@
 #include <set>
 #include <string>
 #include <fcntl.h>
+#include <functional>
 #include <algorithm>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -817,6 +819,7 @@ private:
   int64_t doGetOpt();
   int64_t doPoll();
   int64_t doIoctl();
+  void resolve(const std::function<void()>& call);
   int64_t doGetAddrInfo();
   int64_t doGetNameInfo();
   bool readIov(uint64_t iov, uint32_t count, std::vector<std::pair<uint64_t, uint64_t>>& out,
@@ -2038,6 +2041,17 @@ int64_t NetCall::doIoctl() {
   return mem.write(a[2], &v, 4) ? 0 : -EFault;
 }
 
+// Runs a call of the resolver of the host, which opens sockets and files, without the loader lock.
+void NetCall::resolve(const std::function<void()>& call) {
+  if (!machine.cpu().threadsRun()) {
+    call();
+    return;
+  }
+
+  Machine::HostWait unlocked(machine);
+  runWithOwnFiles(call);
+}
+
 // getaddrinfo(node, service, hints, out, outsize). HINTS is null or four ints: flags, family, socktype, protocol.
 // The result is a list in the guest's buffer, in this layout (little endian, as the loader writes it):
 //   u32 count, then per entry: u32 family, socktype, protocol, addrlen, namelen; the address (Darwin layout) and
@@ -2097,10 +2111,9 @@ int64_t NetCall::doGetAddrInfo() {
   addrinfo* res = nullptr;
   int rc;
 
-  {
-    Machine::HostWait unlocked(machine);
+  resolve([&] {
     rc = getaddrinfo(hasNode ? node.c_str() : nullptr, hasService ? service.c_str() : nullptr, hp, &res);
-  }
+  });
 
   if (rc != 0) {
     return darwinGaiError(rc);
@@ -2172,12 +2185,17 @@ int64_t NetCall::doGetNameInfo() {
 
   char host[1025], serv[64];
   int rc;
-
-  {
-    Machine::HostWait unlocked(machine);
+  auto call = [&] {
     rc = getnameinfo((sockaddr*)&ss, hl, a[2] ? host : nullptr, a[2] ? hostLen : 0,
                      a[4] ? serv : nullptr, a[4] ? servLen : 0,
                      mapBits(NI_FLAGS, sizeof NI_FLAGS / sizeof NI_FLAGS[0], flags, true));
+  };
+
+  // An IPv4 address and a port as numbers need no file.
+  if (ss.ss_family == AF_INET && (!a[2] || (flags & 0x2)) && (!a[4] || (flags & 0x8))) {
+    call();
+  } else {
+    resolve(call);
   }
 
   if (rc != 0) {

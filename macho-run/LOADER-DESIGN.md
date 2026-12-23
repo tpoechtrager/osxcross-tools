@@ -219,6 +219,10 @@ its channel), found from the stack pointer in the signal handler.
   library, so such a try costs a few microseconds. After the next new signal every thread reports to the loader once  
   more (`Cpu::newSignal`), because another thread may be able to take that one. The signals of `setitimer` leave the  
   program some time after each interruption (`Signals::interrupted`), so that a fast timer cannot stop it.
+- The threads share the descriptor table with the loader. A descriptor of the loader may have a low number only while  
+  the loader lock is held, as `dup2` of the program runs with it; `loaderFd` moves it away before that. The resolver of  
+  the host opens files and sockets while the lock is free, so `runWithOwnFiles` calls it in a thread with a descriptor  
+  table of its own (`CLOSE_RANGE_UNSHARE`) when the program has more than one thread.
 - Order of the locks: the loader lock, `Signals::tmu` (what the timer thread uses), `Signals::wmu` (the threads in  
   host calls), `NativeCpu::tidMu`. The timer thread never takes the loader lock.
 - The helper is a child of the loader, so the host never answers ECHILD to a wait for any child. When the last child  
