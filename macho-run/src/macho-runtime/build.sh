@@ -4,6 +4,7 @@
 # compiler-rt. A GCC test replaces it with libgcc.
 set -e
 . "$(dirname "$0")/../../env.sh"
+. "$B/src/macho-runtime/fetch.sh"
 # A64: AArch64 code, as arm64 and arm64e (LP64, arm64e with signed pointers) and arm64_32 (ILP32, 32-bit pointers and a
 # 32-bit Mach-O file).
 # X64: x86_64 (LP64, the simulators and Mac Catalyst); it shares the 64-bit parts of the C library with arm64.

@@ -24,23 +24,12 @@ esac
 # unpack into a directory of its own, anew each time: only the checked archive is kept between builds. Sets OPT_SRC
 # to the top directory of the archive and adds the line of the archive to sources.txt, with the first URL.
 opt_fetch() {
-  local f=$1 sum=$2 d=$TMPDIR/optlibs u got
+  local f=$1 sum=$2 d=$TMPDIR/optlibs
   shift 2
   echo "$f $sum $1" >>"$OPT_LIC/sources.txt"
   mkdir -p "$d/archives"
-  if [ ! -f "$d/archives/$f" ]; then
-    for u in "$@"; do
-      echo "Fetching $u" >&2
-      curl -fsSL -o "$d/archives/$f.part" "$u" && mv "$d/archives/$f.part" "$d/archives/$f" && break
-    done
-  fi
-  [ -f "$d/archives/$f" ] || {
+  fetch_archive "$d/archives/$f" "$sum" "$@" || {
     echo "build.sh: cannot fetch $f" >&2
-    exit 1
-  }
-  got=$( (sha256sum "$d/archives/$f" 2>/dev/null || shasum -a 256 "$d/archives/$f") | cut -d' ' -f1)
-  [ "$got" = "$sum" ] || {
-    echo "build.sh: $d/archives/$f has the wrong checksum ($got)" >&2
     exit 1
   }
   rm -rf "$OPTX/$f"

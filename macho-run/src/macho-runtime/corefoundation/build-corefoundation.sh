@@ -5,7 +5,8 @@
 # the tag of swift-foundation-icu with the same version. CoreFoundation is built without ICU (icu-stubs.c).
 # swift-corelibs-foundation.patch adapts the sources for this build; emu-cf.c has the rest. The file
 # corefoundation-runtime in the runtime directory tells selftest.sh that CoreFoundation is the real one.
-# It uses the variables and functions of build.sh: O, CF, TMPDIR, par, wait_jobs, dylib_link_as, run, step.
+# It uses the variables and functions of build.sh: O, CF, TMPDIR, par, wait_jobs, dylib_link_as, run, step,
+# fetch_archive, install_dir.
 step "CoreFoundation"
 SCFV=6.4.4
 SCFSUM=b1348bbb9975bded83626e930e288ded59874d139d2806eda71fca588cc2899f
@@ -13,20 +14,19 @@ C=$B/src/macho-runtime/corefoundation
 SCF=$TMPDIR/swift-corelibs-foundation-swift-$SCFV-RELEASE
 if [ ! -f "$SCF/.emu-patched" ]; then
   echo "Fetching swift-corelibs-foundation $SCFV into $SCF" >&2
-  rm -rf "$SCF"
-  curl -fsSL -o "$TMPDIR/swift-corelibs-foundation-$SCFV.tar.gz" \
-    "https://github.com/swiftlang/swift-corelibs-foundation/archive/refs/tags/swift-$SCFV-RELEASE.tar.gz"
-  [ "$(sha256sum "$TMPDIR/swift-corelibs-foundation-$SCFV.tar.gz" 2>/dev/null | cut -d' ' -f1 ||
-    shasum -a 256 "$TMPDIR/swift-corelibs-foundation-$SCFV.tar.gz" | cut -d' ' -f1)" = "$SCFSUM" ] || {
-    echo "build.sh: swift-corelibs-foundation-$SCFV.tar.gz has the wrong checksum" >&2
+  fetch_archive "$TMPDIR/swift-corelibs-foundation-$SCFV.tar.gz" "$SCFSUM" \
+    "https://github.com/swiftlang/swift-corelibs-foundation/archive/refs/tags/swift-$SCFV-RELEASE.tar.gz" || {
+    echo "build.sh: cannot fetch swift-corelibs-foundation-$SCFV.tar.gz" >&2
     exit 1
   }
-  tar -xzf "$TMPDIR/swift-corelibs-foundation-$SCFV.tar.gz" -C "$TMPDIR"
-  patch -s -p1 -d "$SCF/Sources/CoreFoundation" < "$C/swift-corelibs-foundation.patch" || {
+  scftmp=$(mktemp -d "$SCF.XXXXXX")
+  tar -xzf "$TMPDIR/swift-corelibs-foundation-$SCFV.tar.gz" -C "$scftmp" --strip-components=1
+  patch -s -p1 -d "$scftmp/Sources/CoreFoundation" < "$C/swift-corelibs-foundation.patch" || {
     echo "build.sh: swift-corelibs-foundation.patch does not apply" >&2
     exit 1
   }
-  touch "$SCF/.emu-patched"
+  touch "$scftmp/.emu-patched"
+  install_dir "$scftmp" "$SCF" .emu-patched
 fi
 ICU=$TMPDIR/swift-foundation-icu-$SCFV
 # The commit of the tag. A checkout of another commit or with changed files is fetched again.
