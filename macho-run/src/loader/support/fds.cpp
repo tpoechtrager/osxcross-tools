@@ -66,6 +66,18 @@ LoaderFdLimit::~LoaderFdLimit() {
   errno = e;
 }
 
+int programFd(int fd) {
+  rlimit rl;
+
+  if (fd >= 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0 && (rlim_t)fd >= rl.rlim_cur) {
+    close(fd);
+    errno = EMFILE;
+    return -1;
+  }
+
+  return fd;
+}
+
 int loaderFd(int fd) {
   if (fd < 0 || fd >= g_base) {
     return fd;

@@ -318,6 +318,8 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
       fd = machine.unlocked(openIt);
     }
 
+    fd = programFd(fd);
+
     if (fd < 0) {
       return -errno;
     }

@@ -266,6 +266,7 @@ readdir readdir 0
 spawn-host spawn-host 0 -- --timeout 60
 fork-exec fork-exec 0 -- --timeout 60
 exec-children exec-children 0 -- --timeout 60
+open-limit open-limit 0 -- --timeout 120
 mkstemp mkstemp 0
 libc-posix-extra libc-posix-extra 0
 libc-match-uuid libc-match-uuid 0
@@ -659,7 +660,7 @@ if [ -n "$NATIVE_OPT" ] && [ $EMU_ARCH != x86_64 ]; then
 fi
 # Unicorn and the green threads of the native mode run on one CPU: fewer rounds for the stress tests.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
-  TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-blocks thr-blocks 0 -- --timeout 120)$/\1 --env ROUNDS=1000/')
+  TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-blocks thr-blocks 0 -- --timeout 120)$/\1 --env ROUNDS=1000/; s/^open-limit .*/& --env ROUNDS=300/')
 fi
 # With real threads: more than 2 GB of blocks that one thread allocates and another one frees, and longer runs.
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then

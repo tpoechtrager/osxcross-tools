@@ -16,6 +16,10 @@ struct LoaderFdLimit {
   LoaderFdLimit& operator=(const LoaderFdLimit&) = delete;
 };
 
+// FD, which a call without the loader lock has made for the program. Another thread may have had a LoaderFdLimit
+// meanwhile: a descriptor beyond the limit of the program is closed, with -1 and EMFILE. Call it with the lock.
+int programFd(int fd);
+
 // Moves a descriptor of the loader (close-on-exec) to fdBase() or above and returns it. -1 stays -1 and errno.
 int loaderFd(int fd);
 
