@@ -20,9 +20,12 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <pthread.h>
 #include <chrono>
+#include <functional>
 #include <map>
 #include <memory>
+#include <system_error>
 #include <thread>
 #include "syscalls/host-terminal.h"
 #include "support/fds.h"
@@ -46,6 +49,33 @@ const Slots SLOTS_X86 = {18, 8, 10, 7, 7, 12, 0, {1, 2, 3, 4, 5, 6}, 0};
 
 // i386: eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags.
 const Slots SLOTS_I386 = {10, 4, 8, 7, 7, 6, 0, {1, 2, 3, 4, 5, 6}, 0};
+
+// A detached thread that runs BODY. A 32-bit loader has 3 or 4 GB of addresses, which the usual stacks of 8 MB fill
+// with a few hundred threads of the program: its threads get 512 KB.
+static void startServer(std::function<void()> body) {
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+
+  if (sizeof(void*) == 4) {
+    pthread_attr_setstacksize(&attr, 512 << 10);
+  }
+
+  std::unique_ptr<std::function<void()>> arg(new std::function<void()>(std::move(body)));
+  pthread_t t;
+  const int err = pthread_create(&t, &attr, [](void* p) -> void* {
+    std::unique_ptr<std::function<void()>> f(static_cast<std::function<void()>*>(p));
+    (*f)();
+    return nullptr;
+  }, arg.get());
+  pthread_attr_destroy(&attr);
+
+  if (err) {
+    throw std::system_error(err, std::generic_category());
+  }
+
+  arg.release();
+}
 
 static double nowS() {
   timespec ts;
@@ -1317,13 +1347,13 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   live++;
 
   // The thread of the loader serves the channel; it ends with the thread or the program.
-  std::thread([this, raw] {
+  startServer([this, raw] {
     std::unique_lock<std::mutex> l(lock); // serve starts with the lock held
     serve(*raw, l);
     finish(*raw, l);
     raw->served = true;
     dropEnded();
-  }).detach();
+  });
   return 0;
 }
 } // namespace
