@@ -1,0 +1,113 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+// Signatures with blobs that codesign does not write.
+
+#include "verify/signature.h"
+
+#include "common/base/macho/image.h"
+#include "common/codesign/signature/slots.h"
+#include "harness/bundles.h"
+#include "harness/program.h"
+#include "harness/signatures.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+// The blobs of a program that is signed ad hoc with --digest-algorithm=
+// 'types'.
+class Program {
+public:
+  explicit Program(const std::string &types = "sha256")
+      : path(harness::copyMachO("arm64-exe", "tool")) {
+    REQUIRE(harness::runCodesign({"-f", "-s", "-", "--digest-algorithm=" +
+                                  types, path})
+                .exitCode == 0);
+    blobs = harness::readBlobs(path);
+  }
+
+  // Adds a blob whose hash is in the special slot 'slot' of the CodeDirectory
+  // if 'covered' is set.
+  void addBlob(uint32_t slot, bool covered) {
+    util::Bytes payload;
+    util::appendBE32(payload, blob::MagicBlobWrapper);
+    util::appendBE32(payload, 12);
+    util::appendBE32(payload, 0x61626364);
+    harness::setBlob(blobs, slot, payload);
+
+    if (!covered)
+      return;
+
+    harness::editDirectory(blobs, [&](signature::CodeDirectory &directory) {
+      if (directory.specialSlots.size() < slot)
+        directory.specialSlots.resize(
+            slot, util::Bytes(directory.getHashSize(), 0));
+
+      directory.specialSlots[slot - 1] = signature::hashData(
+          directory.hashType, payload.data(), payload.size());
+    });
+  }
+
+  verify::Result check(bool quick = false) const {
+    std::string data, error;
+    REQUIRE(ut::readFile(path, data));
+    macho::Image image;
+    const util::Bytes code = util::toBytes(data);
+    REQUIRE(macho::parseImage(code, image, error));
+    const util::Bytes superBlob =
+        blob::makeSuperBlob(blob::MagicEmbeddedSignature, blobs);
+    signature::EmbeddedSignature embedded;
+    REQUIRE(signature::parseEmbeddedSignature(
+        superBlob.data(), superBlob.size(), embedded, error));
+    verify::Options options;
+    options.quick = quick;
+    verify::Result result;
+    const bool valid =
+        verify::checkSignature(code.data(), image.signatureOffset, embedded,
+                               verify::Components(), options, result);
+    CHECK_EQ(valid, result.status == verify::VALID);
+    CHECK_EQ(valid, !result.verified.empty());
+    return result;
+  }
+
+  std::string path;
+  std::vector<blob::Entry> blobs;
+};
+
+} // unnamed namespace
+
+TEST("blobs that stand for a file") {
+  const Program program;
+  CHECK_EQ(program.check().status, verify::VALID);
+
+  // Apple's codesign on macOS 26 has the same results.
+  const struct {
+    uint32_t slot;
+    verify::Status status;
+  } cases[] = {
+      {signature::SlotInfo, verify::INVALID_INFO_PLIST},
+      {signature::SlotResources, verify::INVALID_RESOURCE_DIRECTORY},
+      {signature::SlotApplication, verify::INVALID},
+      {signature::SlotRepSpecific, verify::INVALID},
+      {12, verify::VALID},
+  };
+
+  for (const auto &item : cases) {
+    ut::Context context(std::to_string(item.slot));
+    Program changed = program;
+    changed.addBlob(item.slot, /*covered=*/true);
+    CHECK_EQ(changed.check().status, item.status);
+    CHECK_EQ(changed.check(/*quick=*/true).status, item.status);
+  }
+}

@@ -135,6 +135,31 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
   return true;
 }
 
+// A blob in these slots would be compared with the CodeDirectory instead of
+// the file that it stands for.
+bool checkBlobs(const signature::EmbeddedSignature &embedded, Result &result) {
+  for (const blob::Entry &entry : embedded.blobs) {
+    switch (entry.type) {
+    case signature::SlotInfo:
+      fail(result, "the signature contains an Info.plist");
+      result.status = INVALID_INFO_PLIST;
+      return false;
+    case signature::SlotResources:
+      fail(result, "the signature contains CodeResources");
+      result.status = INVALID_RESOURCE_DIRECTORY;
+      return false;
+    case signature::SlotApplication:
+    case signature::SlotRepSpecific:
+      return fail(result, "the signature contains a blob of special slot " +
+                              std::to_string(entry.type));
+    default:
+      break;
+    }
+  }
+
+  return true;
+}
+
 } // unnamed namespace
 
 const char *getMessage(Status status) {
@@ -193,6 +218,9 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const Components &components, const Options &options,
                     Result &result) {
+  if (!checkBlobs(embedded, result))
+    return false;
+
   const signature::CodeDirectory &primary = embedded.getPrimary();
 
   for (const signature::CodeDirectory &directory : embedded.directories) {
