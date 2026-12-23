@@ -55,7 +55,8 @@ struct byref
 
 /* Threads share the blocks and the __block variables on the heap, so the
    reference count in the low bits of FLAGS changes atomically.  The other bits
-   are constant once the object is on the heap.  */
+   are constant once the object is on the heap.  As in libclosure, a count that
+   has reached its maximum stays there, and the object is never freed.  */
 static int
 on_heap (const int *flags)
 {
@@ -65,15 +66,25 @@ on_heap (const int *flags)
 static void
 add_reference (int *flags)
 {
-  __atomic_fetch_add (flags, 1, __ATOMIC_RELAXED);
+  int old = __atomic_load_n (flags, __ATOMIC_RELAXED);
+
+  while ((old & BLOCK_REFCOUNT_MASK) != BLOCK_REFCOUNT_MASK
+	 && !__atomic_compare_exchange_n (flags, &old, old + 1, 1,
+					  __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+    ;
 }
 
 /* Nonzero if this was the last reference.  */
 static int
 drop_reference (int *flags)
 {
-  return !(__atomic_sub_fetch (flags, 1, __ATOMIC_ACQ_REL)
-	   & BLOCK_REFCOUNT_MASK);
+  int old = __atomic_load_n (flags, __ATOMIC_RELAXED);
+
+  while ((old & BLOCK_REFCOUNT_MASK) != BLOCK_REFCOUNT_MASK)
+    if (__atomic_compare_exchange_n (flags, &old, old - 1, 1,
+				     __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
+      return !((old - 1) & BLOCK_REFCOUNT_MASK);
+  return 0;
 }
 
 void *

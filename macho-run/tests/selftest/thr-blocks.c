@@ -1,5 +1,6 @@
 /* The reference counts of a block and of a __block variable on the heap, changed by 8 threads that start together:
-   the counts must be the same afterwards. ROUNDS (environment) sets the rounds of each thread. Needs -fblocks. */
+   the counts must be the same afterwards. ROUNDS (environment) sets the rounds of each thread. A count that reaches
+   its maximum stays there. Needs -fblocks. */
 #include <Block.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -73,5 +74,19 @@ int main(void) {
   printf("variable: %s, value %d\n", *variable_flags == variable_before ? "same count" : "wrong count", variable);
   bad |= *variable_flags != variable_before || variable != 42;
   Block_release(shared);
+
+  /* The count has 16 bits: with more references than it holds, the block is never freed. It must not be freed while
+     references are left. */
+  int (^many)(void) = Block_copy(^{
+    return variable;
+  });
+  int *many_flags = &((struct block*)many)->flags;
+
+  for (long i = 0; i < 65536; i++)
+    (void)Block_copy(many);
+  int full = *many_flags & 0xffff;
+  Block_release(many);
+  printf("65537 references: %s\n", full == 0xffff && (*many_flags & 0xffff) == 0xffff ? "count stays" : "wrong count");
+  bad |= full != 0xffff || (*many_flags & 0xffff) != 0xffff;
   return bad;
 }
