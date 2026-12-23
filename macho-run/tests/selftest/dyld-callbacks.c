@@ -87,7 +87,7 @@ static int fork_in_callback(void) {
     usleep(1000);
   pid_t p = fork();
   if (!p) {
-    dlsym(RTLD_DEFAULT, "printf");
+    _dyld_register_func_for_remove_image(slow); /* takes the lock */
     _exit(0);
   }
   int ok = p > 0 && ends(p);

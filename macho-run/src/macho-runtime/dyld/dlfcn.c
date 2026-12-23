@@ -1,7 +1,9 @@
 /* dlopen, dlsym, dlclose, dlerror and dladdr. The loader finds, maps and binds the images (emu_dyld,
    src/loader/syscalls/dyld.cpp); this side runs their initializers and terminators and the callbacks of
-   _dyld_register_func_for_add_image and _remove_image. One recursive lock, as in dyld: an initializer may call
-   dlopen. */
+   _dyld_register_func_for_add_image and _remove_image. One recursive lock keeps other threads out of dlopen and
+   dlclose until the initializers, terminators and callbacks are done, as in dyld: an initializer may call dlopen.
+   An initializer may also wait for a thread that calls dlsym, so the functions that run no code of an image take
+   no lock: the loader serves one request at a time. */
 #include <dlfcn.h>
 #include <emu-ptrauth.h>
 #include <stdint.h>
@@ -125,7 +127,9 @@ void* dlopen(const char* path, int mode) {
   inits = malloc(MAX_ENTRIES * 5 * sizeof *inits);
   if (!inits)
     return 0;
-  emu_dyld_lock();
+  const int locked = !(mode & RTLD_NOLOAD); /* nothing to run without a new image */
+  if (locked)
+    emu_dyld_lock();
   if (call(&r, OP_OPEN, (word)path, (word)mode, (word)__builtin_return_address(0), inits, MAX_ENTRIES) == 0) {
     h = (void*)r.result;
     /* Each new image (initializer ranges and mach header), dependencies first. dyld tells the callbacks about
@@ -136,7 +140,8 @@ void* dlopen(const char* path, int mode) {
       emu_run_init_entry(inits + 5 * i);
   }
 
-  emu_dyld_unlock();
+  if (locked)
+    emu_dyld_unlock();
   free(inits);
   return h;
 }
@@ -144,14 +149,10 @@ void* dlopen(const char* path, int mode) {
 /* Whether dlopen would succeed, without running initializers or keeping what it loaded (the loader rolls back). */
 _Bool dlopen_preflight(const char* path) {
   struct request r;
-  _Bool ok;
 
   if (!path || !*path)
     return 0;
-  emu_dyld_lock();
-  ok = call(&r, OP_PREFLIGHT, (word)path, (word)RTLD_LAZY, (word)__builtin_return_address(0), 0, 0) == 0;
-  emu_dyld_unlock();
-  return ok;
+  return call(&r, OP_PREFLIGHT, (word)path, (word)RTLD_LAZY, (word)__builtin_return_address(0), 0, 0) == 0;
 }
 
 void* dlsym(void* handle, const char* name) {
@@ -159,9 +160,7 @@ void* dlsym(void* handle, const char* name) {
 
   if (!name)
     return 0;
-  emu_dyld_lock();
   call(&r, OP_SYM, (word)handle, (word)name, (word)__builtin_return_address(0), 0, 0);
-  emu_dyld_unlock();
 #ifdef __arm64e__
   if (r.count) /* the symbol is code: dyld gives a function pointer */
     return EMU_SIGN_FUNCTION(r.result);
@@ -216,10 +215,7 @@ int dladdr(const void* addr, Dl_info* info) {
   struct request r;
   unsigned long out[5];
 
-  emu_dyld_lock();
-  long rc = call(&r, OP_ADDR, (word)addr, 0, 0, out, 1);
-  emu_dyld_unlock();
-  if (rc != 0)
+  if (call(&r, OP_ADDR, (word)addr, 0, 0, out, 1) != 0)
     return 0;
 
   info->dli_fname = (const char*)out[0];

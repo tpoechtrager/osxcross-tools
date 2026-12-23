@@ -1063,6 +1063,8 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
   dlcc "$S/interpose-libc.c" "$D/sub/libinterposelibc.dylib" -Wl,-rpath,@loader_path/sub -o "$D/interpose-libc"
   dlcc -DEMU_ONLY "$S/dyld-queries.c" -o "$D/dyld-queries"
   dlcc "$S/dyld-callbacks.c" -o "$D/dyld-callbacks"
+  dlcc -dynamiclib -install_name @rpath/libdlinit.dylib "$S/dlfcn-init-lib.c" -o "$D/sub/libdlinit.dylib"
+  dlcc "$S/dlfcn-init.c" -o "$D/dlfcn-init"
   dlcc "$S/dlfcn-many.c" -o "$D/dlfcn-many"
   dlcc -dynamiclib -install_name @rpath/libcxaexit.dylib "$S/cxa-exit-lib.c" -o "$D/sub/libcxaexit.dylib"
   dlcc "$S/cxa-exit.c" "$D/sub/libcxaexit.dylib" -Wl,-rpath,@loader_path/sub -o "$D/cxa-exit"
@@ -1085,6 +1087,10 @@ n=$((n+1))
 n=$((n+1))
 "$EMU_RUN" $RUN_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dyld-queries: check $rc failed: $(tail -1 "$OUT/dyld-queries.err")"; fail=$((fail+1)); }
+# An initializer that waits for a thread that calls dlsym (selftest/dlfcn-init.c).
+n=$((n+1))
+"$EMU_RUN" $RUN_OPT "$D/dlfcn-init" > "$OUT/dlfcn-init.out" 2> "$OUT/dlfcn-init.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dlfcn-init: exit $rc: $(cat "$OUT/dlfcn-init.out")$(tail -1 "$OUT/dlfcn-init.err")"; fail=$((fail+1)); }
 # The descriptors of unloaded images (selftest/dlfcn-many.c).
 n=$((n+1))
 (ulimit -Sn 1024; ulimit -Hn 2048; exec "$EMU_RUN" $RUN_OPT "$D/dlfcn-many") > "$OUT/dlfcn-many.out" 2> "$OUT/dlfcn-many.err"; rc=$?

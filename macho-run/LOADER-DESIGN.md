@@ -307,7 +307,9 @@ across Mach port calls. Their lock is not in the list, as the child resets it (`
 
 The lock of `dlopen` is not taken either. Initializers and image callbacks run under it, and one of them may  
 wait for the thread that forks. The child resets the lock when another thread held it (`emu_dyld_after_fork`),  
-so it can see an image whose initializers have not run to the end.
+so it can see an image whose initializers have not run to the end. `dlsym`, `dladdr`, `dlopen_preflight` and  
+`dlopen` with `RTLD_NOLOAD` run no code of an image and do not take it: an initializer may wait for a thread that  
+calls them.
 
 The caches of `malloc` are not registered: `fork` takes those that are free after all other locks and never  
 waits for one (`emu_heap_fork`), because their holder may be suspended. The others stay locked in the child,  
