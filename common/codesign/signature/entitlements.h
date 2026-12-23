@@ -33,8 +33,10 @@ namespace signature {
 // with the members sorted by the bytes of their keys, arrays as SEQUENCE,
 // booleans, integers and UTF8Strings. Other types (real, date, data) cannot
 // be encoded, as with Apple's codesign. Fails if the property list cannot be
-// read or is binary, has no dictionary at the top, a repeated key or a type
-// that cannot be encoded.
+// read or is binary, has no dictionary at the top, a repeated or empty key,
+// a type that cannot be encoded or values in more than 12 dictionaries and
+// arrays, or if its XML has what Apple's codesign does not read, such as
+// CDATA sections or CR between elements.
 bool encodeEntitlements(const std::string &plist, util::Bytes &der,
                         std::string &error);
 

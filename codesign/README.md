@@ -92,7 +92,9 @@ Without `CFBundleIdentifier`, the identifier of the app is `CFBundleName` or, wi
 derived from the name of the app directory. `-i` sets another one. In the requirements of `-r`,  
 `$self.identifier` stands for the identifier of the code that is signed.
 
-A file of entitlements must be an XML property list with each key once.
+A file of entitlements must be an XML property list with each key once. As Apple's `codesign`,  
+this tool refuses XML that macOS does not read, such as CDATA sections, numeric character  
+references, comments inside of values or lines that end in CR LF.
 
 ### If signing fails
 
