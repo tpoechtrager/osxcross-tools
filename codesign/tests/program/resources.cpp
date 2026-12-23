@@ -13,6 +13,8 @@
 
 // Checks bundles whose CodeResources was not written by codesign.
 
+#include <unistd.h>
+
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
@@ -125,4 +127,63 @@ TEST("an entry of CodeResources that is only a hash") {
   CHECK_EQ(app.check(value), "");
   REQUIRE(ut::writeFile(app.contents + "Resources/a.txt", "changed\n"));
   CHECK_CONTAINS(app.check(value), "file modified: ");
+}
+
+TEST("CodeResources of version 1") {
+  const App app("sha1");
+  plist::Value value = app.sealed;
+  value.remove("rules2");
+  value.remove("files2");
+  const std::string text = app.contents + "Resources/a.txt";
+  CHECK_EQ(app.check(value),
+           app.root + ": resource envelope is obsolete (version 1 "
+                      "signature)\n");
+  CHECK_EQ(app.check(value, "--no-strict"), "");
+
+  // It seals Resources/ without its links.
+  REQUIRE(ut::makeSymlink("a.txt", app.contents + "Resources/new-link"));
+  REQUIRE(ut::writeFile(app.contents + "MacOS/new", "new"));
+  CHECK_EQ(app.check(value, "--no-strict"), "");
+
+  REQUIRE(ut::writeFile(text, "changed\n"));
+  CHECK_CONTAINS(app.check(value, "--no-strict"),
+                 "file modified: " + text + "\n");
+  REQUIRE(!unlink(text.c_str()));
+  CHECK_CONTAINS(app.check(value, "--no-strict"),
+                 "file missing: " + text + "\n");
+  REQUIRE(ut::makeSymlink("en.lproj", text));
+  CHECK_CONTAINS(app.check(value, "--no-strict"),
+                 "file modified: " + text + "\n");
+  REQUIRE(ut::writeFile(app.contents + "Resources/new.txt", "new"));
+  CHECK_CONTAINS(app.check(value, "--no-strict"), "file added: ");
+}
+
+TEST("CodeResources without one of its parts") {
+  const App app("sha1,sha256");
+  const std::string missing = app.root + ": code has no resources but "
+                                         "signature indicates they must be "
+                                         "present\n";
+  const std::string invalid =
+      app.root + ": the sealed resource directory is invalid\n";
+
+  for (const char *option : {"--strict", "--no-strict"}) {
+    ut::Context context(option);
+
+    for (const char *key : {"rules", "files"}) {
+      plist::Value value = app.sealed;
+      value.remove(key);
+      CHECK_EQ(app.check(value, option), missing);
+      value.set(key, plist::makeString("x"));
+      CHECK_EQ(app.check(value, option), missing);
+    }
+
+    plist::Value value = app.sealed;
+    value.remove("rules2");
+    CHECK_EQ(app.check(value, option), invalid);
+    value.set("rules2", plist::makeString("x"));
+    CHECK_EQ(app.check(value, option), invalid);
+    value = app.sealed;
+    value.set("files2", plist::makeString("x"));
+    CHECK_EQ(app.check(value, option), invalid);
+  }
 }

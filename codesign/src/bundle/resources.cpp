@@ -664,33 +664,21 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
   return true;
 }
 
-bool hasWeakRules(const util::Bytes &data, const std::string &resources,
-                  bool &version1) {
-  plist::Value stored;
-  version1 = false;
-
-  if (!plist::parse(util::toString(data), stored) || !stored.isDict())
-    return false;
-
-  const plist::Value &rules = stored["rules2"];
-
-  if (!rules.isDict()) {
-    version1 = stored["rules"].isDict();
-    return false;
-  }
-
+bool hasWeakRules(const plist::Value &rules, bool version1,
+                  const std::string &resources) {
   // BundleDiskRep::allowedResourceOmissions().
   const std::string allowed[] = {"^(.*/)?\\.DS_Store$", "^Info\\.plist$",
                                  "^PkgInfo$",
                                  "^" + resources +
                                      ".*\\.lproj/locversion.plist$"};
+  const char *const all = version1 ? "^Resources/" : "^.*";
   bool coversAll = false;
 
   for (size_t i = 0; i < rules.keys.size(); ++i) {
     const std::string &pattern = rules.keys[i];
     const plist::Value &value = rules.values[i];
 
-    if (pattern == "^.*" && value.type == plist::Value::BOOLEAN &&
+    if (pattern == all && value.type == plist::Value::BOOLEAN &&
         value.boolean) {
       coversAll = true;
       continue;
@@ -710,7 +698,7 @@ bool hasWeakRules(const util::Bytes &data, const std::string &resources,
 
 namespace {
 
-// How an entry of files2 seals what it names.
+// How an entry of files or files2 seals what it names.
 enum SealKind { HASH_SEAL, SYMLINK_SEAL, NESTED_SEAL };
 
 struct Seal {
@@ -720,9 +708,9 @@ struct Seal {
   bool optional;
 };
 
-// The entries of files2 as ResourceSeal of Apple's libsecurity_codesigning
-// reads them. The CDHash of nested code is not looked at: code that satisfies
-// the requirement may have been signed again.
+// The entries of files or files2 as ResourceSeal of Apple's
+// libsecurity_codesigning reads them. The CDHash of nested code is not looked
+// at: code that satisfies the requirement may have been signed again.
 bool readSeals(const plist::Value &files, std::map<std::string, Seal> &seals,
                std::string &detail) {
   for (size_t i = 0; i < files.keys.size(); ++i) {
@@ -800,38 +788,48 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         std::string &error) {
   plist::Value stored;
 
-  if (!plist::parse(util::toString(data), stored) || !stored.isDict() ||
-      !stored["files2"].isDict()) {
+  if (!plist::parse(util::toString(data), stored) || !stored.isDict()) {
     error = "invalid CodeResources";
     return false;
   }
 
-  // Apple's codesign checks the rules before the files
-  // (SecStaticCode::validateResources()).
-  bool version1 = false;
-
-  if (options.strict &&
-      (hasWeakRules(data, bundle.resources, version1) || version1)) {
-    result.status = version1 ? verify::WEAK_RESOURCE_ENVELOPE
-                             : verify::WEAK_RESOURCE_RULES;
+  // The order of these checks is that of Apple's codesign, which wants
+  // version 1 in every file (SecStaticCode::loadResources() and
+  // validateResources()).
+  if (!stored["rules"].isDict() || !stored["files"].isDict()) {
+    result.status = verify::NO_RESOURCES;
     return true;
+  }
+
+  const bool version1 = stored["files2"].type == plist::Value::NONE;
+  const plist::Value &storedRules = stored[version1 ? "rules" : "rules2"];
+  const plist::Value &files = stored[version1 ? "files" : "files2"];
+
+  if (!storedRules.isDict() || !files.isDict()) {
+    result.status = verify::INVALID_SEALED_RESOURCES;
+    return true;
+  }
+
+  if (options.strict) {
+    if (hasWeakRules(storedRules, version1, bundle.resources))
+      result.status = verify::WEAK_RESOURCE_RULES;
+    else if (version1)
+      result.status = verify::WEAK_RESOURCE_ENVELOPE;
+
+    if (result.status != verify::VALID)
+      return true;
   }
 
   std::vector<Rule> rules;
 
-  if (!stored["rules2"].isDict()) {
-    error = "the resource rules are missing";
-    return false;
-  }
-
-  if (!rulesFromPlist(stored["rules2"], rules, result.detail)) {
+  if (!rulesFromPlist(storedRules, rules, result.detail)) {
     result.status = verify::INVALID_RESOURCE_RULES;
     return true;
   }
 
   std::map<std::string, Seal> seals;
 
-  if (!readSeals(stored["files2"], seals, result.detail)) {
+  if (!readSeals(files, seals, result.detail)) {
     result.status = verify::INVALID_SEALED_RESOURCES;
     return true;
   }
@@ -880,6 +878,10 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
     const bool first = added.empty() && modified.empty();
 
     if (found == seals.end()) {
+      // Version 1 does not know symbolic links.
+      if (version1 && entry.kind == SYMLINK_ENTRY)
+        continue;
+
       added.push_back("file added: " + entry.path);
       continue;
     }

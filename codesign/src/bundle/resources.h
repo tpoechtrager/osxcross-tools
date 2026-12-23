@@ -106,16 +106,16 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband mode = CHECK_XATTRS);
 
-// Whether the CodeResources 'data' of a bundle has only version 1 rules
-// ('version1') or weak rules (SecStaticCode::hasWeakResourceRules() of
-// Apple's libsecurity_codesigning): rules2 without "^.*" = true, or an omit
-// rule other than those of .DS_Store, Info.plist, PkgInfo and
-// locversion.plist in the resource directory 'resources'
+// Whether the rules2 of a CodeResources file, or its rules with 'version1',
+// are weak (SecStaticCode::hasWeakResourceRules() of Apple's
+// libsecurity_codesigning): they are without "^.*" = true ("^Resources/" in
+// version 1), or have an omit rule other than those of .DS_Store, Info.plist,
+// PkgInfo and locversion.plist in the resource directory 'resources'
 // (Bundle::resources).
-bool hasWeakRules(const util::Bytes &data, const std::string &resources,
-                  bool &version1);
+bool hasWeakRules(const plist::Value &rules, bool version1,
+                  const std::string &resources);
 
-// The content directory (real path) and the rules of files2 of a bundle
+// The content directory (real path) and the rules of a bundle
 // whose resources are being checked.
 struct ResourceScope {
   std::string root;
@@ -127,7 +127,7 @@ struct ResourceOptions {
       : strict(false), strictSymlinks(false), strictSideband(false),
         scopes(nullptr) {}
 
-  // Refuses the rules that hasWeakRules() finds.
+  // Refuses version 1 and the rules that hasWeakRules() finds.
   bool strict;
   // A symbolic link must resolve to /System/ or /Library/ (absolute links),
   // or to a path that the rules of this bundle or of one of 'scopes'

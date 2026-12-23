@@ -27,7 +27,8 @@ std::string checkRules(const bundle::Bundle &bundle,
                        const std::string &rules) {
   const std::string data =
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-      "<plist version=\"1.0\"><dict><key>files2</key><dict/>"
+      "<plist version=\"1.0\"><dict><key>files</key><dict/>"
+      "<key>rules</key><dict/><key>files2</key><dict/>"
       "<key>rules2</key><dict>" + rules + "</dict></dict></plist>";
   bundle::ResourceResult result;
   std::string error;
@@ -166,7 +167,8 @@ TEST("the rule false omits a file") {
   REQUIRE(bundle::openBundle(app, "", bundle, error));
   const auto check = [&](const std::string &rule) {
     const std::string data =
-        "<plist version=\"1.0\"><dict><key>files2</key><dict/>"
+        "<plist version=\"1.0\"><dict><key>files</key><dict/>"
+        "<key>rules</key><dict/><key>files2</key><dict/>"
         "<key>rules2</key><dict><key>^Resources/a.txt$</key>" + rule +
         "<key>^Resources/a</key><dict><key>weight</key><real>0</real></dict>"
         "</dict></dict></plist>";
@@ -185,23 +187,19 @@ TEST("weak resource rules") {
   // SecStaticCode::hasWeakResourceRules() and
   // BundleDiskRep::allowedResourceOmissions() of Apple's
   // libsecurity_codesigning.
-  const auto weak = [](const std::string &rules2,
-                       const std::string &resources, bool &version1) {
-    const std::string data =
-        "<plist version=\"1.0\"><dict><key>files</key><dict/>"
-        "<key>rules</key><dict/>" +
-        (rules2.empty() ? std::string()
-                        : "<key>files2</key><dict/><key>rules2</key><dict>" +
-                              rules2 + "</dict>") +
-        "</dict></plist>";
-    return bundle::hasWeakRules(util::toBytes(data), resources, version1);
+  const auto weak = [](const std::string &rules, const std::string &resources,
+                       bool version1) {
+    plist::Value value;
+    REQUIRE(plist::parse("<plist version=\"1.0\"><dict>" + rules +
+                             "</dict></plist>",
+                         value));
+    return bundle::hasWeakRules(value, version1, resources);
   };
   const std::string all = "<key>^.*</key><true/>";
   const std::string omit = "<dict><key>omit</key><true/></dict>";
-  bool version1 = true;
+  const bool version1 = false;
 
   CHECK(!weak(all, "Resources/", version1));
-  CHECK(!version1);
   CHECK(!weak(all + "<key>^Info\\.plist$</key>" + omit +
                   "<key>^PkgInfo$</key>" + omit +
                   "<key>^(.*/)?\\.DS_Store$</key>" + omit +
@@ -219,6 +217,10 @@ TEST("weak resource rules") {
   CHECK(weak("<key>^x</key><false/>", "", version1));
   CHECK(weak("<key>^.*</key><dict><key>weight</key><real>1</real></dict>",
              "", version1));
-  CHECK(!weak("", "Resources/", version1));
-  CHECK(version1);
+  CHECK(weak("", "Resources/", version1));
+  CHECK(weak(all, "Resources/", /*version1=*/true));
+  CHECK(!weak("<key>^Resources/</key><true/>", "Resources/",
+              /*version1=*/true));
+  CHECK(weak("<key>^Resources/</key><true/><key>^Resources/x</key>" + omit,
+             "Resources/", /*version1=*/true));
 }

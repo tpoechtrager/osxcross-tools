@@ -122,7 +122,9 @@ therefore refuses other files next to `Contents/`, in the root directory of a fr
 from the root directory of a framework into `Versions/Current/`. All versions of a nested framework  
 must have a valid signature. The main executable and `Info.plist` must not be symbolic links.  
 A universal Mach-O file must not have data that belongs to none of its architectures.  
-`--no-strict` turns these checks off.
+`--no-strict` turns these checks off. It also accepts bundles whose signature has only resource  
+rules of version 1, which codesign wrote before OS X 10.9 (`resource envelope is obsolete`). They  
+do not seal nested code or symbolic links.
 
 Use `--strict=symlinks` to check where symbolic links point. This rejects broken links, loops  
 and links to files that the resource rules leave out, such as `Info.plist`. Relative links must  
