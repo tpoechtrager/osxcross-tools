@@ -1,4 +1,5 @@
 #include "core/cpu-features.h"
+#include "../../native-runner/insn-aarch64.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -139,57 +140,7 @@ std::string listFeatures(const std::vector<std::string>& names) {
 }
 
 const char* a64Feature(uint32_t insn) {
-  static const struct {
-    uint32_t mask, value;
-    const char* name;
-  } patterns[] = {
-      // Before LSE: the encodings of LDAPR lie among those of the atomic memory operations.
-      {0x3ffffc00, 0x38bfc000, "RCpc"},
-      {0x3f200c00, 0x19000000, "RCpc2"},
-      {0x3f200c00, 0x38200000, "LSE"},
-      {0x3fa07c00, 0x08a07c00, "LSE"}, // cas
-      {0xbfa07c00, 0x08207c00, "LSE"}, // casp
-      {0xbf20f400, 0x2e008400, "RDM"},
-      {0xff20f400, 0x7e008400, "RDM"},
-      {0xbf00d400, 0x2f00d000, "RDM"},
-      {0xff00d400, 0x7f00d000, "RDM"},
-      {0x9fe0fc00, 0x0e809400, "DotProd"},
-      {0x9fc0f400, 0x0f80e000, "DotProd"},
-      {0xbf20e400, 0x2e00c400, "FCMA"},
-      {0xbf20ec00, 0x2e00e400, "FCMA"},
-      {0xbf009400, 0x2f001000, "FCMA"},
-      {0xfffffc00, 0x1e7e0000, "JSCVT"},
-      {0xffe08000, 0xce000000, "SHA3"}, // eor3
-      {0xffe08000, 0xce200000, "SHA3"}, // bcax
-      {0xffe0fc00, 0xce608c00, "SHA3"}, // rax1
-      {0xffe00000, 0xce800000, "SHA3"}, // xar
-      {0xbf60fc00, 0x0e20ec00, "FHM"},
-      {0xbf60fc00, 0x2e20cc00, "FHM"},
-      {0xbfc0b400, 0x0f800000, "FHM"},
-      {0xbfc0b400, 0x2f808000, "FHM"},
-      {0xffff7c00, 0x1ee24000, ""}, // fcvt from half precision is in every ARMv8 CPU
-      {0x7fc00000, 0x1ec00000, "FP16"},
-      {0xffc00000, 0x1fc00000, "FP16"},
-      {0x9f60c400, 0x0e400400, "FP16"},
-      {0xdf60c400, 0x5e400400, "FP16"},
-      {0x9f7e0c00, 0x0e780800, "FP16"},
-      {0xdf7e0c00, 0x5e780800, "FP16"},
-      {0xbf7fcc00, 0x0e30c800, "FP16"},
-      {0xff7e0c00, 0x5e300800, "FP16"},
-      {0xbfc0b400, 0x0f001000, "FP16"},
-      {0x9fc0f400, 0x0f009000, "FP16"},
-      {0xffc0b400, 0x5f001000, "FP16"},
-      {0xdfc0f400, 0x5f009000, "FP16"},
-      {0xbff8fc00, 0x0f00fc00, "FP16"},
-  };
-
-  for (const auto& p : patterns) {
-    if ((insn & p.mask) == p.value) {
-      return p.name;
-    }
-  }
-
-  return "";
+  return a64_feature(a64_decode(insn));
 }
 
 std::string x86Feature(const uint8_t* insn, const std::vector<std::string>& missing) {

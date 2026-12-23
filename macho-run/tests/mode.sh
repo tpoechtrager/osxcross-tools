@@ -159,9 +159,9 @@ if [ $HOST = x86_64 ]; then
   NEED="~program terminated by SIGILL: instruction bytes c5 fc ff c0 (needs AVX2)"
   W="env MACHO_RUN_TEST_CPU_WITHOUT=avx2"
 else
-  ILL="~program terminated by SIGILL: instruction 0x3820e000 (LSE) (--unicorn emulates a compatible CPU, much slower)"
-  NEED="~program terminated by SIGILL: instruction 0x3820e000 needs LSE, which your CPU lacks (--unicorn emulates"
-  W="env MACHO_RUN_TEST_CPU_WITHOUT=lse"
+  ILL="~program terminated by SIGILL: instruction 0x2e008400 (RDM) (--unicorn emulates a compatible CPU, much slower)"
+  NEED="~program terminated by SIGILL: instruction 0x2e008400 needs RDM, which your CPU lacks (--unicorn emulates"
+  W="env MACHO_RUN_TEST_CPU_WITHOUT=rdm"
 fi
 for green in "" --green-threads; do
   t "sigill, handler $green" 7 handled "" "$R" $green "$P" sigill handler

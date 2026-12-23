@@ -5,7 +5,7 @@
      fork PATH ARGS     fork, execv and wait
      exec PATH ARGS     execv in this process
      sigill HOW         an illegal instruction: plain, handler (exits with 7), ignore or block
-   The instruction is undefined on every CPU. Its encoding is that of an LSE (arm64) or a VEX (x86) instruction. */
+   The instruction is undefined on every CPU. Its encoding is that of an RDM (arm64) or a VEX (x86) instruction. */
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,7 +31,7 @@ static void illegal(void)
 #if defined(__x86_64__) || defined(__i386__)
   __asm__ volatile(".byte 0xc5, 0xfc, 0xff, 0xc0");
 #elif defined(__aarch64__)
-  __asm__ volatile(".inst 0x3820e000");
+  __asm__ volatile(".inst 0x2e008400");
 #else
   __builtin_trap();
 #endif

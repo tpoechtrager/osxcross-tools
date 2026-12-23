@@ -1,0 +1,117 @@
+/* a64_decode (src/native-runner/insn-aarch64.h) with words that llvm-mc assembled. Built as C and as C++14. */
+#include "../../src/native-runner/insn-aarch64.h"
+#include <stdio.h>
+#include <string.h>
+
+static const struct {
+  uint32_t insn;
+  enum a64_kind kind;
+} table[] = {
+    {0x38210062, A64_ATOMIC},      /* ldaddb w1, w2, [x3] */
+    {0x78fe03ff, A64_ATOMIC},      /* ldaddalh w30, wzr, [sp] */
+    {0xb8211062, A64_ATOMIC},      /* ldclr w1, w2, [x3] */
+    {0xf8a12062, A64_ATOMIC},      /* ldeora x1, x2, [x3] */
+    {0x38613062, A64_ATOMIC},      /* ldsetlb w1, w2, [x3] */
+    {0x78214062, A64_ATOMIC},      /* ldsmaxh w1, w2, [x3] */
+    {0xf8215062, A64_ATOMIC},      /* ldsmin x1, x2, [x3] */
+    {0xb8216062, A64_ATOMIC},      /* ldumax w1, w2, [x3] */
+    {0xf8e17062, A64_ATOMIC},      /* lduminal x1, x2, [x3] */
+    {0xb8218062, A64_ATOMIC},      /* swp w1, w2, [x3] */
+    {0x38e18062, A64_ATOMIC},      /* swpalb w1, w2, [x3] */
+    {0x08a17c62, A64_CAS},         /* casb w1, w2, [x3] */
+    {0x48e1fc62, A64_CAS},         /* casalh w1, w2, [x3] */
+    {0x88a17c62, A64_CAS},         /* cas w1, w2, [x3] */
+    {0xc8ffffe2, A64_CAS},         /* casal xzr, x2, [sp] */
+    {0x08227cc4, A64_CASP},        /* casp w2, w3, w4, w5, [x6] */
+    {0x487effe0, A64_CASP},        /* caspal x30, xzr, x0, x1, [sp] */
+    {0x19100041, A64_LDAPUR},      /* stlurb w1, [x2, #-256] */
+    {0x194ff041, A64_LDAPUR},      /* ldapurb w1, [x2, #255] */
+    {0x19800041, A64_LDAPUR},      /* ldapursb x1, [x2] */
+    {0x19c00041, A64_LDAPUR},      /* ldapursb w1, [x2] */
+    {0x59000041, A64_LDAPUR},      /* stlurh w1, [x2] */
+    {0x59400041, A64_LDAPUR},      /* ldapurh w1, [x2] */
+    {0x59800041, A64_LDAPUR},      /* ldapursh x1, [x2] */
+    {0x59c00041, A64_LDAPUR},      /* ldapursh w1, [x2] */
+    {0x99000041, A64_LDAPUR},      /* stlur w1, [x2] */
+    {0x99400041, A64_LDAPUR},      /* ldapur w1, [x2] */
+    {0x99800041, A64_LDAPUR},      /* ldapursw x1, [x2] */
+    {0xd9000041, A64_LDAPUR},      /* stlur x1, [x2] */
+    {0xd94083e1, A64_LDAPUR},      /* ldapur x1, [sp, #8] */
+    {0xce020c20, A64_EOR3},        /* eor3 v0.16b, v1.16b, v2.16b, v3.16b */
+    {0xce220c20, A64_BCAX},        /* bcax v0.16b, v1.16b, v2.16b, v3.16b */
+    {0xce628c20, A64_RAX1},        /* rax1 v0.2d, v1.2d, v2.2d */
+    {0xce82fc20, A64_XAR},         /* xar v0.2d, v1.2d, v2.2d, #63 */
+    {0x2e829420, A64_DOT},         /* udot v0.2s, v1.8b, v2.8b */
+    {0x4e829420, A64_DOT},         /* sdot v0.4s, v1.16b, v2.16b */
+    {0x6fa2e820, A64_DOT_ELEMENT}, /* udot v0.4s, v1.16b, v2.4b[3] */
+    {0x0fbfe020, A64_DOT_ELEMENT}, /* sdot v0.2s, v1.8b, v31.4b[1] */
+    {0x2e428420, A64_RDM},         /* sqrdmlah v0.4h, v1.4h, v2.4h */
+    {0x7fa2f020, A64_RDM},         /* sqrdmlsh s0, s1, v2.s[1] */
+    {0x1ee22820, A64_FP16},        /* fadd h0, h1, h2 */
+    {0x4e420c20, A64_FP16},        /* fmla v0.8h, v1.8h, v2.8h */
+    {0x4e22ec20, A64_FHM},         /* fmlal v0.4s, v1.4h, v2.4h */
+    {0x6e82cc20, A64_FCMA},        /* fcmla v0.4s, v1.4s, v2.4s, #90 */
+    {0x1e7e0020, A64_JSCVT},       /* fjcvtzs w0, d1 */
+    /* ARMv8.0 */
+    {0x88dffc41, A64_UNKNOWN}, /* ldar w1, [x2] */
+    {0x885ffc41, A64_UNKNOWN}, /* ldaxr w1, [x2] */
+    {0x8801fc62, A64_UNKNOWN}, /* stlxr w1, w2, [x3] */
+    {0xc87f0861, A64_UNKNOWN}, /* ldxp x1, x2, [x3] */
+    {0xc8218c82, A64_UNKNOWN}, /* stlxp w1, x2, x3, [x4] */
+    {0x38636841, A64_UNKNOWN}, /* ldrb w1, [x2, x3] */
+    {0xb8404041, A64_UNKNOWN}, /* ldur w1, [x2, #4] */
+    {0xb8804441, A64_UNKNOWN}, /* ldrsw x1, [x2], #4 */
+    {0x1ee24020, A64_UNKNOWN}, /* fcvt s0, h1 */
+    {0x6e221c20, A64_UNKNOWN}, /* eor v0.16b, v1.16b, v2.16b */
+    {0x2e62c020, A64_UNKNOWN}, /* umull v0.4s, v1.4h, v2.4h */
+    {0xd503201f, A64_UNKNOWN}, /* nop */
+    /* Later features, encoded next to the ones above */
+    {0xce420c20, A64_UNKNOWN}, /* sm3ss1 v0.4s, v1.4s, v2.4s, v3.4s */
+    {0xce628020, A64_UNKNOWN}, /* sha512h q0, q1, v2.2d */
+    {0x4e829c20, A64_UNKNOWN}, /* usdot v0.4s, v1.16b, v2.16b */
+    {0x6e42fc20, A64_UNKNOWN}, /* bfdot v0.4s, v1.8h, v2.8h */
+    {0xf83fd020, A64_UNKNOWN}, /* ld64b x0, [x1] */
+    {0x1dc00820, A64_UNKNOWN}, /* ldapur q0, [x1] */
+    {0x99800841, A64_UNKNOWN}, /* stlr w1, [x2, #-4]! */
+    {0x19221061, A64_UNKNOWN}, /* ldclrp x1, x2, [x3] */
+    /* Reserved */
+    {0x3820e000, A64_UNKNOWN}, /* atomic operation 14 */
+    {0x38219062, A64_UNKNOWN}, /* atomic operation 9 */
+    {0x08237cc4, A64_UNKNOWN}, /* casp with an odd first register */
+    {0x08227cc5, A64_UNKNOWN}, /* casp with an odd third register */
+    {0x99c00041, A64_UNKNOWN}, /* ldapursw to W */
+    {0xd9800041, A64_UNKNOWN}, /* sign extension of a doubleword */
+    {0xd9c00041, A64_UNKNOWN},
+    {0x2e429420, A64_UNKNOWN}, /* udot of halfwords */
+    {0x2fc2e020, A64_UNKNOWN}, /* udot by element, size 3 */
+};
+
+int main(void) {
+  int failed = 0;
+
+  for (unsigned i = 0; i < sizeof table / sizeof table[0]; i++) {
+    enum a64_kind kind = a64_decode(table[i].insn);
+
+    if (kind != table[i].kind) {
+      printf("0x%08x: kind %d, expected %d\n", (unsigned)table[i].insn, (int)kind, (int)table[i].kind);
+      failed++;
+    }
+  }
+
+  /* All ldaprb, ldaprh and ldapr. */
+  for (uint32_t i = 0; i < 4096; i++) {
+    uint32_t insn = 0x38bfc000 | i >> 10 << 30 | (i & 1023);
+
+    if (a64_decode(insn) != A64_LDAPR) {
+      printf("0x%08x: not ldapr\n", (unsigned)insn);
+      failed++;
+    }
+  }
+
+  if (strcmp(a64_feature(A64_CASP), "LSE") || strcmp(a64_feature(A64_LDAPUR), "RCpc2") || *a64_feature(A64_UNKNOWN)) {
+    printf("wrong names of the features\n");
+    failed++;
+  }
+
+  return failed != 0;
+}
