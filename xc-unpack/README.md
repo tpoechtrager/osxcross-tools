@@ -321,8 +321,11 @@ data is needed after it was passed, `x` reads the part of the archive that holds
 and decodes only the chunks or segments of that part. A record with a `DAT` field, also an empty  
 one, keeps its own data. It is an error if no record of the cluster has data, or if several have  
 data and a selected record has none. `ls` and `cat` show the records as they are stored, so a link  
-without data has the size 0 there. This was tested with archives written by the tests, not yet with  
-archives of `aa archive`.
+without data has the size 0 there. `aa archive` of macOS 26 stores the data with every link.  
+`aa convert` of a newc cpio archive writes links without data.
+
+Extended attributes, ACLs and the other fields of a record besides the data are skipped. Two  
+records for one path, as `aa append` can write them, are an error like any other duplicate.
 
 Directories that only hold an entry get the mode 0700. A directory that has an entry of its own  
 gets its mode and time after everything else is written, deepest first, so that a mode without  

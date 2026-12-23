@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 #include "common/base/util/bytes.h"
 
@@ -52,7 +53,8 @@ uint64_t readInteger(const uint8_t *p, size_t width) {
 
 AarReader::AarReader(AarHandler &handler)
     : handler(handler), state(HEADER), position(0), readData(false),
-      recordFill(0), recordSize(0), dataLeft(0) {}
+      recordFill(0), recordSize(0), dataLeft(0), skipBefore(0),
+      skipAfter(0) {}
 
 void AarReader::start(uint64_t offset) {
   state = HEADER;
@@ -60,6 +62,8 @@ void AarReader::start(uint64_t offset) {
   recordFill = 0;
   recordSize = 0;
   dataLeft = 0;
+  skipBefore = 0;
+  skipAfter = 0;
   readData = false;
   current = AarEntry();
 }
@@ -106,6 +110,7 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
     size_t width = 0;
     size_t stringSize = 0;
     unsigned bit = 0;
+    bool integer = false;
 
     switch (kind) {
     case '1':
@@ -113,6 +118,26 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
     case '4':
     case '8':
       width = kind - '0';
+      integer = true;
+      break;
+    // Checksums and hashes of 4 to 64 bytes.
+    case 'F':
+      width = 4;
+      break;
+    case 'G':
+      width = 20;
+      break;
+    case 'H':
+      width = 32;
+      break;
+    case 'I':
+      width = 48;
+      break;
+    case 'J':
+      width = 64;
+      break;
+    case 'S':
+      width = 8;
       break;
     case 'P':
     case 'A':
@@ -145,18 +170,25 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
 
       value = p + at;
       at += stringSize;
-    } else if (kind != 'T') {
+    } else if (integer || kind == 'A' || kind == 'B' || kind == 'C') {
       number = readInteger(value, width);
     }
 
     if (kind == 'A' || kind == 'B' || kind == 'C') {
-      if (!isKey(key, "DAT"))
-        return fail("a blob other than the data in the record" + where,
-                    error);
+      // The blobs follow the record in the order of their fields. Only the
+      // data is read; extended attributes (XAT), ACLs and others are not.
+      if (isKey(key, "DAT")) {
+        bit = HAS_DATA;
+        current.hasData = true;
+        current.size = number;
+      } else {
+        uint64_t &skip = current.hasData ? skipAfter : skipBefore;
 
-      bit = HAS_DATA;
-      current.hasData = true;
-      current.size = number;
+        if (number > std::numeric_limits<uint64_t>::max() - skip)
+          return fail("a blob is too large in the record" + where, error);
+
+        skip += number;
+      }
     } else if (kind == '1' && isKey(key, "TYP")) {
       bit = HAS_TYPE;
       current.type = static_cast<uint8_t>(number);
@@ -166,34 +198,34 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
     } else if (kind == 'P' && isKey(key, "LNK")) {
       bit = HAS_LINK;
       current.link.assign(reinterpret_cast<const char *>(value), stringSize);
-    } else if (kind != 'P' && kind != 'T' && isKey(key, "UID")) {
+    } else if (integer && isKey(key, "UID")) {
       bit = HAS_UID;
       current.uid = static_cast<uint32_t>(number);
 
       if (number > 0xffffffffu)
         return fail("invalid user in the record" + where, error);
-    } else if (kind != 'P' && kind != 'T' && isKey(key, "GID")) {
+    } else if (integer && isKey(key, "GID")) {
       bit = HAS_GID;
       current.gid = static_cast<uint32_t>(number);
 
       if (number > 0xffffffffu)
         return fail("invalid group in the record" + where, error);
-    } else if (kind != 'P' && kind != 'T' && isKey(key, "MOD")) {
+    } else if (integer && isKey(key, "MOD")) {
       bit = HAS_MODE;
       current.mode = static_cast<uint32_t>(number);
 
       if (number > 0xffffffffu)
         return fail("invalid mode in the record" + where, error);
-    } else if (kind != 'P' && kind != 'T' && isKey(key, "HLC")) {
+    } else if (integer && isKey(key, "HLC")) {
       bit = HAS_CLUSTER;
       current.hasHardLinkCluster = true;
       current.hardLinkCluster = number;
-    } else if (kind == 'T' && isKey(key, "MTM")) {
+    } else if ((kind == 'S' || kind == 'T') && isKey(key, "MTM")) {
       bit = HAS_MTIME;
       current.hasMtime = true;
       current.mtimeSeconds = static_cast<int64_t>(readInteger(value, 8));
       current.mtimeNanoseconds =
-          static_cast<uint32_t>(readInteger(value + 8, 4));
+          kind == 'T' ? static_cast<uint32_t>(readInteger(value + 8, 4)) : 0;
     }
 
     if ((seen & bit) != 0)
@@ -208,7 +240,13 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
       (current.path.empty() && current.type != 'D'))
     return fail("a record without type or path" + where, error);
 
-  current.dataOffset = current.headerOffset + size;
+  // Without a DAT field, every blob counts as one that follows the data.
+  if (!current.hasData) {
+    skipAfter = skipBefore;
+    skipBefore = 0;
+  }
+
+  current.dataOffset = current.headerOffset + size + skipBefore;
   return true;
 }
 
@@ -216,6 +254,8 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
 // ready for the data.
 bool AarReader::finishRecord(const uint8_t *p, size_t size,
                              std::string &error) {
+  skipBefore = skipAfter = 0;
+
   if (!parseRecord(p, size, error))
     return false;
 
@@ -229,12 +269,25 @@ bool AarReader::finishRecord(const uint8_t *p, size_t size,
   readData = action == AarHandler::READ_DATA;
   dataLeft = current.size;
 
+  if (skipBefore != 0) {
+    state = SKIP_BEFORE;
+    return true;
+  }
+
+  return startData(error);
+}
+
+bool AarReader::startData(std::string &error) {
   if (dataLeft != 0) {
     state = DATA;
     return true;
   }
 
-  state = HEADER;
+  return endEntry(error);
+}
+
+bool AarReader::endEntry(std::string &error) {
+  state = skipAfter != 0 ? SKIP_AFTER : HEADER;
 
   if (!handler.entryEnd(current))
     return fail("Apple Archive handler failed", error);
@@ -329,10 +382,32 @@ bool AarReader::feed(const uint8_t *data, size_t size, std::string &error) {
       if (dataLeft != 0)
         break;
 
-      state = HEADER;
+      if (!endEntry(error))
+        return false;
 
-      if (!handler.entryEnd(current))
-        return fail("Apple Archive handler failed", error);
+      break;
+    }
+
+    case SKIP_BEFORE:
+    case SKIP_AFTER: {
+      if (size == 0)
+        return true;
+
+      uint64_t &left = state == SKIP_BEFORE ? skipBefore : skipAfter;
+      const size_t take = static_cast<size_t>(std::min<uint64_t>(left, size));
+
+      position += take;
+      data += take;
+      size -= take;
+      left -= take;
+
+      if (left != 0)
+        break;
+
+      if (state == SKIP_AFTER)
+        state = HEADER;
+      else if (!startData(error))
+        return false;
 
       break;
     }
@@ -352,8 +427,9 @@ bool AarReader::finish(std::string &error) {
   if (state == STOPPED)
     return true;
 
-  return fail(state == DATA ? "the Apple Archive stream ends inside file data"
-                            : "the Apple Archive stream ends inside a record",
+  return fail(state == HEADER
+                  ? "the Apple Archive stream ends inside a record"
+                  : "the Apple Archive stream ends inside file data",
               error);
 }
 

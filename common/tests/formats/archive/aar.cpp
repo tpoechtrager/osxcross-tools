@@ -251,7 +251,7 @@ TEST("the Apple Archive reader matches the reference on the fixtures") {
     }
   }
 
-  CHECK_EQ(good, 9u);
+  CHECK_EQ(good, 11u);
 }
 
 TEST("the Apple Archive reader skips data without delivering it") {
@@ -367,7 +367,7 @@ TEST("the Apple Archive reader refuses the invalid streams") {
     }
   }
 
-  CHECK_EQ(invalid, 22u);
+  CHECK_EQ(invalid, 23u);
 }
 
 // Every prefix of a stream is valid so far; the reader is between two
@@ -382,10 +382,12 @@ TEST("the Apple Archive reader is between entries where entries end") {
 
     Listing listing = parseListing(entry.expected);
     std::set<uint64_t> boundaries;
-    boundaries.insert(0);
+    boundaries.insert(listing.end);
 
+    // Blobs after the data belong to the record, so an entry ends where the
+    // next one starts.
     for (const Expected &e : listing.entries)
-      boundaries.insert(e.data + e.size);
+      boundaries.insert(e.header);
 
     for (size_t length = 0; length <= entry.input.size(); length++) {
       ut::Context context(entry.name + ", " + std::to_string(length) +

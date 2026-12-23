@@ -61,6 +61,7 @@ def parse(data):
         at = pos + 6
         end = pos + length
         seen = set()
+        skip = {"before": 0, "after": 0}
         while at < end:
             key = data[at:at + 4].decode("latin1")
             at += 4
@@ -76,12 +77,19 @@ def parse(data):
             elif kind == "T":
                 value = struct.unpack_from("<qI", data, at)
                 at += 12
+            elif kind == "S":
+                value = (struct.unpack_from("<q", data, at)[0], 0)
+                at += 8
+            elif kind in "FGHIJ":
+                value = None
+                at += {"F": 4, "G": 20, "H": 32, "I": 48, "J": 64}[kind]
             elif kind in "ABC":
                 width = {"A": 2, "B": 4, "C": 8}[kind]
                 value = int.from_bytes(data[at:at + width], "little")
                 at += width
                 if key[:3] != "DAT":
-                    raise ValueError("blob")
+                    skip["after" if "DATA" in seen or "DATB" in seen or
+                         "DATC" in seen else "before"] += value
             else:
                 raise ValueError("type %r" % kind)
             if at > end:
@@ -101,7 +109,7 @@ def parse(data):
                 e["gid"] = value
             elif key[:3] == "MOD" and kind in "1248":
                 e["mode"] = value
-            elif key == "MTMT":
+            elif key in ("MTMS", "MTMT"):
                 e["mtime"] = value
             elif key[:3] == "DAT":
                 e["size"] = value
@@ -116,7 +124,10 @@ def parse(data):
         for name in ("uid", "gid", "mode"):
             if e[name] > 0xffffffff:
                 raise ValueError(name)
-        pos = e["data"] + e["size"]
+        if not e["has_data"]:
+            skip = {"before": 0, "after": skip["before"]}
+        e["data"] += skip["before"]
+        pos = e["data"] + e["size"] + skip["after"]
         if pos > len(data):
             raise ValueError("data cut")
         entries.append(e)
@@ -249,6 +260,41 @@ def write(directory_name):
     )
     good("other-fields", extra)
 
+    # Two archives of macOS 26, byte for byte. The first is "aa archive -a raw
+    # -include-field sh1,sh2,cks" of a directory with two hard links, one of
+    # them with an extended attribute, a file with an ACL and a symbolic link:
+    # MTMS, MTMT, CKSF, SH1G, SH2H, and XATA and ACLA after DATA.
+    good("aa-fields", bytes.fromhex(
+        "414130313f00545950314450415450000055494432f60147494431144d4f4432ed"
+        "01464c47310043544d53d2029649000000004d544d53d202964900000000414130"
+        "31950054595031465041545001006655494432f60147494431144d4f4432a40146"
+        "4c47310043544d53d2029649000000004d544d53d202964900000000434b5346d6"
+        "8b54425348314703cfd743661f07975fa2f1220c5194cbaff4845153483248edea"
+        "aff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb444154"
+        "410400584154410c00484c4331006162630a0c000000757365722e6b0076414130"
+        "31950054595031465041545001006755494432f60147494431144d4f4432a40146"
+        "4c47310043544d53d2029649000000004d544d53d202964900000000434b5346d6"
+        "8b54425348314703cfd743661f07975fa2f1220c5194cbaff4845153483248edea"
+        "aff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb444154"
+        "410400584154410c00484c4331006162630a0c000000757365722e6b0076414130"
+        "31980054595031465041545001006e55494432f60147494431144d4f4432a40146"
+        "4c47310043544d54d2029649000000000065cd1d4d544d54d20296490000000000"
+        "65cd1d434b5346c627ef9b53483147ab0680a89434e6411d9838b675ea87c2c11c"
+        "379e53483248a4fb621495a0122493b2203591c448903c472e306a1ede54fabad8"
+        "29e01075c044415441020041434c411e006e0a1e00000044000000000000000000"
+        "200000000000004765766572796f6e65414130314700545950314c504154500100"
+        "734c4e4b5001006655494432f60147494431144d4f4432ed01464c47310043544d"
+        "53d2029649000000004d544d53d202964900000000"))
+    # "aa convert -a raw" of a newc cpio archive of the same directory without
+    # the symbolic link: of the hard links only the second has DATA.
+    good("aa-convert", bytes.fromhex(
+        "41413031380054595031465041545003002e2f664d4f4432a4014d544d53d20296"
+        "4900000000494e4f3452bd69004e4c4b3102484c433100414130313e0054595031"
+        "465041545003002e2f674d4f4432a4014d544d53d202964900000000494e4f3452"
+        "bd69004e4c4b3102484c4331004441544104006162630a41413031390054595031"
+        "465041545003002e2f6e4d4f4432a4014d544d53d202964900000000494e4f3456"
+        "bd69004e4c4b31014441544102006e0a"))
+
     # Hard link clusters of every width. A link with no DAT field, one with
     # data and one with an empty DAT.
     good("hard-links", b"".join(
@@ -295,8 +341,12 @@ def write(directory_name):
                                   ("DATA", b"\1\0"), ("DATB", b"\1\0\0\0")]))
     raw("unknown-type", record([u("TYP1", ord("D")), p("PATP", "x"),
                                 ("ABCX", b"1234")]))
-    raw("other-blob", record([u("TYP1", ord("F")), p("PATP", "x"),
-                              ("XATA", b"\1\0")]) + b"z")
+    raw("blob-cut", record([u("TYP1", ord("F")), p("PATP", "x"),
+                            ("XATA", b"\2\0")]) + b"z")
+    raw("blob-too-large",
+        record([u("TYP1", ord("F")), p("PATP", "x"),
+                ("XATC", struct.pack("<Q", 2**64 - 1)),
+                ("ACLA", b"\1\0")]) + b"z")
     raw("string-cut", record([u("TYP1", ord("D")),
                               ("PATP", struct.pack("<H", 50) + b"short")]))
     raw("time-cut", record([u("TYP1", ord("D")), p("PATP", "x"),

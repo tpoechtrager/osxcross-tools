@@ -24,17 +24,24 @@
 // character of the key sizes:
 //
 //   1 2 4 8  an unsigned integer of that many bytes
+//   F G H I J  a checksum or hash of 4, 20, 32, 48 or 64 bytes
 //   P        a u16 length and that many bytes (a string, no NUL)
+//   S        a time: i64 seconds
 //   T        a time: i64 seconds, u32 nanoseconds
 //   A B C    a blob of up to 2^16, 2^32 or 2^64 bytes: the field holds the
 //            size, the bytes follow the record
 //
 // The reader uses TYP1 (the type, 'F', 'D' or 'L'), PATP, LNKP, UID, GID,
-// MOD (with the type bits), MTMT, HLC (the hard link cluster) and the blob
-// DAT, which is the data of a file. Other keys are skipped if their type is
-// one of the above, except blobs; every other type fails, because the size of
-// the value is not known. The stream has no trailer: it ends after the last
-// record or data.
+// MOD (with the type bits), MTMS or MTMT, HLC (the hard link cluster) and the
+// blob DAT, which is the data of a file. Other keys are skipped if their type
+// is one of the above, other blobs with their bytes; every other type fails,
+// because the size of the value is not known. The stream has no trailer: it
+// ends after the last record or blob.
+//
+// "aa archive" of macOS 26 writes MTMS for a time without nanoseconds, the
+// blobs XAT and ACL after DAT, and with more fields the hashes above. It
+// stores the data with every hard link. "aa convert" of a newc cpio archive
+// writes links without DAT.
 // Records with the same HLC are hard links of one file. A link may have no
 // DAT field and then has the data of another record of its cluster, which
 // the reader leaves to the user. The Xcode files have no HLC and hold every
@@ -48,9 +55,9 @@
 // entries can be found again later.
 //
 // Xcode_27.3.aea has only TYP1, PATP, LNKP, UID1, GID1, MOD2, FLG1, AFT1,
-// DATA and DATB. The types T and C and the keys MTMT, HLC and DATC are not in
-// it; they are written from what is known of the format, so the tests with
-// them only show that the reader and the writer in tests/scripts agree.
+// DATA and DATB. The type C and the key DATC have not been seen in any
+// archive; they are written from what is known of the format, so the tests
+// with them only show that the reader and the writer in tests/scripts agree.
 
 #include <cstddef>
 #include <cstdint>
@@ -147,7 +154,7 @@ public:
   bool atEntryBoundary() const { return state == HEADER && recordFill == 0; }
 
 private:
-  enum State { HEADER, DATA, STOPPED, FAILED };
+  enum State { HEADER, SKIP_BEFORE, DATA, SKIP_AFTER, STOPPED, FAILED };
 
   static const size_t PrefixSize = 6;
 
@@ -155,6 +162,8 @@ private:
   bool checkPrefix(const uint8_t *prefix, std::string &error);
   bool parseRecord(const uint8_t *record, size_t size, std::string &error);
   bool finishRecord(const uint8_t *record, size_t size, std::string &error);
+  bool startData(std::string &error);
+  bool endEntry(std::string &error);
 
   AarHandler &handler;
   State state;
@@ -165,6 +174,8 @@ private:
   size_t recordFill;
   size_t recordSize;
   uint64_t dataLeft;
+  uint64_t skipBefore; // blobs in front of DAT that are still to come
+  uint64_t skipAfter;  // and those after it
 };
 
 } // namespace archive
