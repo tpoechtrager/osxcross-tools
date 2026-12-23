@@ -111,8 +111,8 @@ int readCode(const std::string &path, util::Bytes &data,
   if (!util::pathExists(path))
     return failErrno(path);
 
-  if (!util::readFile(path, data))
-    return failErrno(path);
+  if (!util::readRegularFile(path, data))
+    return errno == ENOTSUP ? fail(path, Unsuitable) : failErrno(path);
 
   if (isDiskImage(data)) {
     dmg::Image image;
@@ -405,7 +405,7 @@ std::string getBundleFormat(const bundle::Bundle &bundle) {
                : std::string(app ? "app bundle with " : "bundle with ") +
                      "generic";
 
-  if (!util::readFile(bundle.executablePath, data) ||
+  if (!util::readRegularFile(bundle.executablePath, data) ||
       !macho::parseContainer(data, container, error))
     return "bundle";
 
@@ -564,7 +564,7 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   if ((options.force || signOptions.external) &&
       (opened.detached
            ? bundle::hasDetachedSignature(opened)
-           : util::readFile(opened.executablePath, data) &&
+           : util::readRegularFile(opened.executablePath, data) &&
                  hasSignature(data, linkerSigned) && !linkerSigned))
     std::cerr << path << (signOptions.external
                              ? ": not disturbing embedded signature\n"
@@ -1181,7 +1181,7 @@ int displayDetachedBundle(const Options &options, const std::string &path,
   description.hasInfoPlist = true;
   description.infoPlistData = opened.infoPlistData;
   description.infoPlist = opened.infoPlist;
-  util::readFile(opened.getCodeResourcesPath(), description.resources);
+  util::readRegularFile(opened.getCodeResourcesPath(), description.resources);
 
   if (int status =
           describeSignature(options, description, macho::Image(), embedded))
@@ -1295,7 +1295,8 @@ int displayFile(const Options &options, const std::string &path) {
       description.hasInfoPlist = true;
       description.infoPlistData = opened.infoPlistData;
       description.infoPlist = opened.infoPlist;
-      util::readFile(opened.getCodeResourcesPath(), description.resources);
+      util::readRegularFile(opened.getCodeResourcesPath(),
+                            description.resources);
       // Where stapler puts the ticket, as Apple's
       // copyStapledTicketInBundle() looks for it.
       description.stapledTicket =

@@ -55,6 +55,47 @@ bool writeAll(int fd, const uint8_t *data, size_t size) {
   return true;
 }
 
+// Reads up to the end of the file and closes it.
+bool readAll(int fd, std::vector<uint8_t> &data) {
+  struct stat st;
+  std::vector<uint8_t> result;
+
+  // Size the buffer from the file size to avoid regrowing it. One more byte
+  // leaves room for the read that returns EOF. The file may change while it
+  // is read, so the loop still reads until EOF.
+  if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0)
+    result.resize(static_cast<size_t>(st.st_size) + 1);
+
+  size_t used = 0;
+
+  for (;;) {
+    if (used == result.size())
+      result.resize(used + 65536);
+
+    const ssize_t count = read(fd, result.data() + used, result.size() - used);
+
+    if (count < 0) {
+      if (errno == EINTR)
+        continue;
+
+      const int saved = errno;
+      close(fd);
+      errno = saved;
+      return false;
+    }
+
+    if (count == 0)
+      break;
+
+    used += static_cast<size_t>(count);
+  }
+
+  result.resize(used);
+  close(fd);
+  data.swap(result);
+  return true;
+}
+
 FileType getType(mode_t mode) {
   if (S_ISREG(mode))
     return FILE_REGULAR;
@@ -135,47 +176,28 @@ bool listDirectory(const std::string &path,
 
 bool readFile(const std::string &path, std::vector<uint8_t> &data) {
   const int fd = open(path.c_str(), O_RDONLY);
+  return fd >= 0 && readAll(fd, data);
+}
+
+bool readRegularFile(const std::string &path, std::vector<uint8_t> &data) {
+  // Without O_NONBLOCK, open() waits for a writer of a FIFO. The flag has no
+  // effect on regular files.
+  const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOCTTY);
 
   if (fd < 0)
     return false;
 
   struct stat st;
-  std::vector<uint8_t> result;
+  const bool known = !fstat(fd, &st);
 
-  // Size the buffer from the file size to avoid regrowing it. One more byte
-  // leaves room for the read that returns EOF. The file may change while it
-  // is read, so the loop still reads until EOF.
-  if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0)
-    result.resize(static_cast<size_t>(st.st_size) + 1);
+  if (known && S_ISREG(st.st_mode))
+    return readAll(fd, data);
 
-  size_t used = 0;
-
-  for (;;) {
-    if (used == result.size())
-      result.resize(used + 65536);
-
-    const ssize_t count = read(fd, result.data() + used, result.size() - used);
-
-    if (count < 0) {
-      if (errno == EINTR)
-        continue;
-
-      const int saved = errno;
-      close(fd);
-      errno = saved;
-      return false;
-    }
-
-    if (count == 0)
-      break;
-
-    used += static_cast<size_t>(count);
-  }
-
-  result.resize(used);
+  const int saved =
+      !known ? errno : S_ISDIR(st.st_mode) ? EISDIR : ENOTSUP;
   close(fd);
-  data.swap(result);
-  return true;
+  errno = saved;
+  return false;
 }
 
 bool writeFile(const std::string &path, const std::vector<uint8_t> &data,

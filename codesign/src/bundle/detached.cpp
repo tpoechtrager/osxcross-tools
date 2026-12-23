@@ -111,7 +111,7 @@ bool readDetachedSignature(const Bundle &bundle,
   for (const SlotFile &file : SlotFiles) {
     util::Bytes data;
 
-    if (!util::readFile(getSlotPath(bundle, file.name), data))
+    if (!util::readRegularFile(getSlotPath(bundle, file.name), data))
       continue;
 
     // An ad-hoc signature has an empty CodeSignature.

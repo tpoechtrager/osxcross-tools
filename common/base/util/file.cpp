@@ -24,6 +24,10 @@ bool readFile(const std::string &path, Bytes &data) {
   return platform::readFile(path, data);
 }
 
+bool readRegularFile(const std::string &path, Bytes &data) {
+  return platform::readRegularFile(path, data);
+}
+
 bool replaceFile(const std::string &path, const Bytes &data) {
   return platform::replaceFile(path, data);
 }

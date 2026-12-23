@@ -115,7 +115,7 @@ bool openBundle(const std::string &path, const std::string &version,
   }
 
   const bool hasInfo =
-      util::readFile(result.infoPlistPath, result.infoPlistData);
+      util::readRegularFile(result.infoPlistPath, result.infoPlistData);
 
   if (hasInfo && (!plist::parse(util::toString(result.infoPlistData),
                                 result.infoPlist) ||
@@ -176,7 +176,7 @@ bool openBundle(const std::string &path, const std::string &version,
     // with the file as the code ("bundle with generic").
     util::Bytes data;
 
-    if (!util::readFile(result.executablePath, data)) {
+    if (!util::readRegularFile(result.executablePath, data)) {
       error = result.executablePath + ": cannot read the file";
       return false;
     }

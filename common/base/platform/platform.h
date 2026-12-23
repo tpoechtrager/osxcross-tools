@@ -92,6 +92,10 @@ bool listDirectory(const std::string &path,
 
 bool readFile(const std::string &path, std::vector<uint8_t> &data);
 
+// Fails with EISDIR or ENOTSUP for anything but a regular file, without
+// waiting for the other end of a FIFO.
+bool readRegularFile(const std::string &path, std::vector<uint8_t> &data);
+
 // Creates, overwrites or appends to a file; "-" is the standard output.
 bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
                bool append = false);

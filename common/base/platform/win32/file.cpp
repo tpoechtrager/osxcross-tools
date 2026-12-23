@@ -360,6 +360,42 @@ std::wstring nativeEntry(const std::string &path) {
   return toNativePath(expandLinks(path, /*followLast=*/false));
 }
 
+// Reads up to the end of the file.
+bool readAll(const Handle &file, std::vector<uint8_t> &data) {
+  std::vector<uint8_t> result;
+  LARGE_INTEGER size;
+
+  // Size the buffer from the file size to avoid regrowing it. One more byte
+  // leaves room for the read that returns EOF. The file may change while it
+  // is read, so the loop still reads until EOF.
+  if (GetFileSizeEx(file.handle, &size) && size.QuadPart > 0)
+    result.resize(static_cast<size_t>(size.QuadPart) + 1);
+
+  size_t used = 0;
+
+  for (;;) {
+    if (used == result.size())
+      result.resize(used + 65536);
+
+    DWORD count = 0;
+    const size_t room = result.size() - used;
+    const DWORD request =
+        room > 0x40000000 ? 0x40000000 : static_cast<DWORD>(room);
+
+    if (!ReadFile(file.handle, result.data() + used, request, &count, nullptr))
+      return fail(GetLastError());
+
+    if (count == 0)
+      break;
+
+    used += count;
+  }
+
+  result.resize(used);
+  data.swap(result);
+  return true;
+}
+
 } // unnamed namespace
 
 bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info) {
@@ -410,42 +446,23 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data) {
   Handle file(CreateFileW(nativePath(path).c_str(), GENERIC_READ, ShareAll,
                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
                           nullptr));
+  return file.isValid() ? readAll(file, data) : fail(GetLastError());
+}
+
+bool readRegularFile(const std::string &path, std::vector<uint8_t> &data) {
+  Handle file(CreateFileW(nativePath(path).c_str(), GENERIC_READ, ShareAll,
+                          nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                          nullptr));
 
   if (!file.isValid())
     return fail(GetLastError());
 
-  std::vector<uint8_t> result;
-  LARGE_INTEGER size;
-
-  // Size the buffer from the file size to avoid regrowing it. One more byte
-  // leaves room for the read that returns EOF. The file may change while it
-  // is read, so the loop still reads until EOF.
-  if (GetFileSizeEx(file.handle, &size) && size.QuadPart > 0)
-    result.resize(static_cast<size_t>(size.QuadPart) + 1);
-
-  size_t used = 0;
-
-  for (;;) {
-    if (used == result.size())
-      result.resize(used + 65536);
-
-    DWORD count = 0;
-    const size_t room = result.size() - used;
-    const DWORD request =
-        room > 0x40000000 ? 0x40000000 : static_cast<DWORD>(room);
-
-    if (!ReadFile(file.handle, result.data() + used, request, &count, nullptr))
-      return fail(GetLastError());
-
-    if (count == 0)
-      break;
-
-    used += count;
+  if (GetFileType(file.handle) != FILE_TYPE_DISK) {
+    errno = ENOTSUP;
+    return false;
   }
 
-  result.resize(used);
-  data.swap(result);
-  return true;
+  return readAll(file, data);
 }
 
 bool writeFile(const std::string &path, const std::vector<uint8_t> &data,

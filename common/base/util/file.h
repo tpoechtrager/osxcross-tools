@@ -26,6 +26,12 @@ namespace util {
 
 bool readFile(const std::string &path, Bytes &data);
 
+// Reads a file that comes from someone else, such as the content of a
+// bundle. Fails for anything but a regular file (or a link to one): with
+// EISDIR for a directory, with ENOTSUP for a FIFO, which could block forever,
+// or a device, which may have no end.
+bool readRegularFile(const std::string &path, Bytes &data);
+
 // Replaces the content of an existing file and keeps its mode. The data is
 // written to a new file next to it, which is then renamed, so that a
 // program that has the old file open keeps its content and a failure

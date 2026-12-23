@@ -127,7 +127,8 @@ struct ResourceOptions {
       : strict(false), strictSymlinks(false), strictSideband(false),
         scopes(nullptr) {}
 
-  // Refuses version 1 and the rules that hasWeakRules() finds.
+  // Refuses version 1, the rules that hasWeakRules() finds, and FIFOs, sockets
+  // and devices.
   bool strict;
   // A symbolic link must resolve to /System/ or /Library/ (absolute links),
   // or to a path that the rules of this bundle or of one of 'scopes'

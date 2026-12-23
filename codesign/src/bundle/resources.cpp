@@ -170,14 +170,15 @@ bool isExcluded(const Bundle &bundle, const std::string &path) {
 
 bool isMachOFile(const std::string &path) {
   util::Bytes data;
-  return util::readFile(path, data) && macho::isMachO(data);
+  return util::readRegularFile(path, data) && macho::isMachO(data);
 }
 
 // Walks the content directory with the rules of files2 (nestedAware) or of
-// files.
+// files. With 'strict', a FIFO, a socket or a device is an error, whatever the
+// rules say; else it is ignored.
 bool walk(const Bundle &bundle, const std::vector<Rule> &rules,
-          bool nestedAware, const std::string &dir, std::vector<Entry> &out,
-          std::string &error) {
+          bool nestedAware, bool strict, const std::string &dir,
+          std::vector<Entry> &out, std::string &error) {
   std::vector<std::string> names;
   const std::string fullDir =
       dir.empty() ? bundle.contentDir : util::joinPath(bundle.contentDir, dir);
@@ -196,14 +197,30 @@ bool walk(const Bundle &bundle, const std::vector<Rule> &rules,
 
     const Rule *rule = matchRule(rules, path);
 
-    if (util::isSymlink(fullPath)) {
+    platform::FileInfo info;
+
+    if (!platform::getFileInfo(fullPath, /*followLinks=*/false, info)) {
+      error = fullPath + ": " + platform::getErrorMessage(errno);
+      return false;
+    }
+
+    if (info.type == platform::FILE_OTHER) {
+      if (!strict)
+        continue;
+
+      error = "unsupported resource found (something not a directory, file or "
+              "symlink)";
+      return false;
+    }
+
+    if (info.type == platform::FILE_SYMLINK) {
       if (nestedAware && rule && !rule->omit)
         out.push_back({SYMLINK_ENTRY, path, fullPath, rule});
 
       continue;
     }
 
-    if (util::isDirectory(fullPath)) {
+    if (info.type == platform::FILE_DIRECTORY) {
       // Apple's codesign takes any directory with a dot in its name as a
       // nested bundle (ResourceBuilder::scan()), such as Xcode's
       // .dvtplugin and .xrplugin bundles.
@@ -213,7 +230,7 @@ bool walk(const Bundle &bundle, const std::vector<Rule> &rules,
         continue;
       }
 
-      if (!walk(bundle, rules, nestedAware, path, out, error))
+      if (!walk(bundle, rules, nestedAware, strict, path, out, error))
         return false;
 
       continue;
@@ -265,7 +282,7 @@ bool makeEntry(const Entry &entry, bool sha1, bool version2,
 
   util::Bytes data;
 
-  if (!util::readFile(entry.fullPath, data)) {
+  if (!util::readRegularFile(entry.fullPath, data)) {
     error = entry.fullPath + ": cannot read the file";
     return false;
   }
@@ -389,7 +406,8 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
                 Sideband sideband = IGNORE_XATTRS) {
   std::vector<Entry> entries;
 
-  if (!walk(bundle, rules, version2, std::string(), entries, error))
+  if (!walk(bundle, rules, version2, /*strict=*/true, std::string(), entries,
+            error))
     return false;
 
   files = plist::makeDict();
@@ -421,8 +439,8 @@ bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
                                             true)};
   std::vector<Entry> entries;
 
-  if (!walk(bundle, rules, /*nestedAware=*/true, std::string(), entries,
-            error))
+  if (!walk(bundle, rules, /*nestedAware=*/true, /*strict=*/true,
+            std::string(), entries, error))
     return false;
 
   for (const Entry &entry : entries) {
@@ -754,7 +772,7 @@ bool matchesHashes(const Entry &entry, const plist::Value &seal,
   matches = !hashTypes.empty();
   valid = true;
 
-  if (!util::readFile(entry.fullPath, data)) {
+  if (!util::readRegularFile(entry.fullPath, data)) {
     error = entry.fullPath + ": cannot read the file";
     return false;
   }
@@ -845,8 +863,8 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
   } pop{stack};
   std::vector<Entry> entries;
 
-  if (!walk(bundle, rules, /*nestedAware=*/true, std::string(), entries,
-            error))
+  if (!walk(bundle, rules, /*nestedAware=*/true, options.strict, std::string(),
+            entries, error))
     return false;
 
   for (const Entry &entry : entries) {

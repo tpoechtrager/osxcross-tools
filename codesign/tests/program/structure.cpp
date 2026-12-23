@@ -323,3 +323,43 @@ TEST("checkRoot without a signature") {
   ut::removeAll(app);
   CHECK(!bundle::checkRoot(bundle, status, error));
 }
+
+TEST("a FIFO in a bundle or instead of a file") {
+  const std::string app = makeSignedApp();
+  const std::string contents = app + "/Contents/";
+  const std::string unsupported =
+      app + ": unsupported resource found (something not a directory, file or "
+            "symlink)\n";
+  const std::string pipe = contents + "Resources/pipe";
+  REQUIRE(!mkfifo(pipe.c_str(), 0600));
+  CHECK_EQ(check(app, {}), unsupported);
+  CHECK_EQ(check(app, {"--no-strict"}), "");
+  REQUIRE(!unlink(pipe.c_str()));
+  CHECK_EQ(check(app, {}), "");
+
+  const auto replace = [&](const std::string &path,
+                           const std::string &message) {
+    ut::Context context(path);
+    const std::string saved = ut::tmpDir() + "/saved";
+    REQUIRE(!rename(path.c_str(), saved.c_str()));
+    REQUIRE(!mkfifo(path.c_str(), 0600));
+    CHECK_EQ(check(app, {}), app + ": " + message + "\n");
+    REQUIRE(!rename(saved.c_str(), path.c_str()));
+  };
+  replace(contents + "Resources/a.txt",
+          "unsupported resource found (something not a directory, file or "
+          "symlink)");
+  replace(contents + "Info.plist",
+          "bundle format unrecognized, invalid, or unsuitable");
+  replace(contents + "_CodeSignature/CodeResources",
+          "invalid resource directory (directory or signature have been "
+          "modified)");
+  replace(contents + "MacOS/App", "code object is not signed at all");
+
+  // Apple's codesign on macOS 26 waits for a writer.
+  const std::string fifo = ut::tmpDir() + "/fifo";
+  REQUIRE(!mkfifo(fifo.c_str(), 0600));
+  CHECK_EQ(check(fifo, {}),
+           fifo + ": object file format unrecognized, invalid, or "
+                  "unsuitable\n");
+}

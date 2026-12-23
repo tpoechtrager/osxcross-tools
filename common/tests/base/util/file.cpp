@@ -18,6 +18,8 @@
 #include <string>
 #include <vector>
 
+#include <cerrno>
+
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -42,6 +44,32 @@ TEST("directories with their parents") {
   CHECK(util::makeDirectories(dir));
   REQUIRE(ut::writeFile(ut::tmpDir() + "/file", "x"));
   CHECK(!util::makeDirectories(ut::tmpDir() + "/file/d"));
+}
+
+TEST("readRegularFile does not read other files") {
+  const std::string file = ut::tmpDir() + "/file";
+  const std::string link = ut::tmpDir() + "/link";
+  const std::string fifo = ut::tmpDir() + "/fifo";
+  util::Bytes data;
+  REQUIRE(ut::writeFile(file, "content"));
+  REQUIRE(ut::makeSymlink("file", link));
+  REQUIRE(util::readRegularFile(file, data));
+  CHECK_EQ(util::toString(data), "content");
+  data.clear();
+  REQUIRE(util::readRegularFile(link, data));
+  CHECK_EQ(util::toString(data), "content");
+
+  // Without a writer, readFile() would wait for one.
+  REQUIRE(mkfifo(fifo.c_str(), 0600) == 0);
+  CHECK(!util::readRegularFile(fifo, data));
+  CHECK_EQ(errno, ENOTSUP);
+  CHECK(!util::readRegularFile("/dev/zero", data));
+  CHECK_EQ(errno, ENOTSUP);
+  CHECK(!util::readRegularFile(ut::tmpDir(), data));
+  CHECK_EQ(errno, EISDIR);
+  CHECK(!util::readRegularFile(ut::tmpDir() + "/missing", data));
+  CHECK_EQ(errno, ENOENT);
+  CHECK_EQ(util::toString(data), "content");
 }
 
 TEST("a tree is copied with links and modes, without excluded names") {

@@ -84,7 +84,7 @@ bool readFirstSignature(const std::string &path,
   util::Bytes data;
   macho::Container container;
 
-  if (!util::readFile(path, data) ||
+  if (!util::readRegularFile(path, data) ||
       !macho::parseContainer(data, container, error)) {
     error = "code object is not signed at all";
     return false;
@@ -146,7 +146,7 @@ bool readIdentity(const std::string &path, CodeIdentity &identity,
 
   util::Bytes data;
 
-  if (!util::readFile(code, data)) {
+  if (!util::readRegularFile(code, data)) {
     error = "code object is not signed at all";
     return false;
   }
@@ -171,7 +171,7 @@ bool usesSHA1(const Bundle &bundle, const sign::Options &options) {
     return true;
 
   util::Bytes data;
-  return util::readFile(bundle.executablePath, data) &&
+  return util::readRegularFile(bundle.executablePath, data) &&
          sign::getDefaultHashTypes(data).front() == signature::HashTypeSHA1;
 }
 
@@ -180,7 +180,7 @@ bool signFile(const std::string &path, const std::string &name,
               CodeIdentity *prepared, std::string &error) {
   util::Bytes data;
 
-  if (!util::readFile(path, data)) {
+  if (!util::readRegularFile(path, data)) {
     error = path + ": cannot read the file";
     return false;
   }
@@ -280,7 +280,7 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
     options.hasResources = !resources.empty();
   } else {
     options.hasResources =
-        util::readFile(bundle.getCodeResourcesPath(), resources);
+        util::readRegularFile(bundle.getCodeResourcesPath(), resources);
   }
 
   options.resources = resources;
@@ -306,7 +306,7 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
     verify::checkSignature(bundle.detachedCode.data(),
                            bundle.detachedCode.size(), embedded, components,
                            options, result);
-  } else if (util::readFile(bundle.executablePath, executable)) {
+  } else if (util::readRegularFile(bundle.executablePath, executable)) {
     result = verify::verifyMachO(executable, options);
   } else {
     error = bundle.executablePath + ": cannot read the file";
@@ -384,7 +384,7 @@ bool checkNestedCode(const std::string &code, const std::string &shown,
     if (bundle.versioned)
       shownPrepared = getShownContentDir(bundle, shown, version) +
                       (version.empty() ? "/." : "");
-  } else if (util::readFile(code, data)) {
+  } else if (util::readRegularFile(code, data)) {
     result.code = verify::verifyMachO(data, options);
   } else {
     error = code + ": cannot read the file";
@@ -711,7 +711,7 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
     mainOptions.identifier = bundle.getIdentifier();
 
   if (options.output) {
-    if (!util::readFile(bundle.executablePath, *options.output)) {
+    if (!util::readRegularFile(bundle.executablePath, *options.output)) {
       error = bundle.executablePath + ": cannot read the file";
       return false;
     }
