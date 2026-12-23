@@ -23,7 +23,7 @@
 // 'link' is the target of a symbolic link, or the path of the file that a
 // hard link refers to. A field that the format does not have, or that the
 // archive does not give, is "-". The sha1 column is there with -s. The
-// listing of HFS+ volumes has its own columns (see handler/udif.cpp).
+// listing of HFS+ volumes has its own columns (see handler/volume-visitors.h).
 //
 // Control characters (below 0x20 and 0x7f) and backslashes in paths and
 // link targets are written as \xNN and \\, unless the raw form is wanted,

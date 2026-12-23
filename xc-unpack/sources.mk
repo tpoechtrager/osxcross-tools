@@ -16,6 +16,7 @@ LIB_SRCS = \
   handler/registry.cpp \
   handler/stream.cpp \
   handler/udif.cpp \
+  handler/volume-visitors.cpp \
   handler/xar.cpp \
   handler/xip.cpp \
   io/output.cpp \

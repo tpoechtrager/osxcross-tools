@@ -522,6 +522,10 @@ TEST("rsrc writes the resource fork of a compressed file") {
     Result result = runTool({"rsrc", in("udif-full"), f[0]});
     CHECK_EQ(result.status, 0);
     CHECK(!result.out.empty());
+    // The forks of a volume behind an HFS wrapper are at another place.
+    Result wrapped = runTool({"rsrc", in("udif-wrapper"), f[0]});
+    CHECK_EQ(wrapped.status, 0);
+    CHECK_EQ(wrapped.out, result.out);
     checked++;
   }
 

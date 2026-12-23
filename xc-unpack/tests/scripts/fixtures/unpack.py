@@ -887,9 +887,9 @@ def apfs_cases(directory):
             info=info)
 
 
-def hfs_image(model, kind="zlib"):
+def hfs_image(model, kind="zlib", wrapper=False):
     """The UDIF image of a volume model: (dmg, disk, volume)."""
-    volume = model.build()
+    volume = model.build(wrapper=wrapper)
     assert len(volume) % hfsdisk.BLOCK == 0
     disk = hfsdisk.apm_disk(volume, True)
     dmg = udif.build(disk, [("Disk (Apple_HFS : 0)", 0, 0,
@@ -940,6 +940,9 @@ def hfs_cases(directory):
     dmg, disk, plain, lss, cat = hfs_case(directory, "udif",
                                           hfsplus.hfsx_model())
     hfs_case(directory, "udif-full", hfsplus.model())
+    # The same files in a volume inside an HFS wrapper.
+    add(directory, "udif-wrapper",
+        hfs_image(hfsplus.model(), wrapper=True)[0])
     # Hard links of directories. The expectations are lines, so no name with
     # a CR.
     hfs_case(directory, "udif-dirlinks",
