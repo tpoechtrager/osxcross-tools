@@ -252,13 +252,16 @@ local_sdk_dir() { # sets SDKDIR
   run sdk "$B/tools/unpack-sdks.sh" "$SDKDIR"
 }
 
-# build_all <log name> <OPTLIBS> <variants, empty for every one>
+# build_all <log name> <OPTLIBS, empty for CORE=1> <variants, empty for every one>
 build_all() {
+  # Without a list the runtimes get no optional library.
+  local core=0
+  [ -n "$2" ] || core=1
   # The ld64 of an earlier build in tmp/cctools may have an outdated RUNPATH.
   run "$1" env -u EMU_ARCH -u EMU_PLATFORM -u EMU_CPU -u EMU_VERSION_MIN -u EMU_LDFLAGS -u OBJC \
     -u COREFOUNDATION -u LIBCXX -u ZLIB -u SDKROOT -u MACOSX_DEPLOYMENT_TARGET \
     LD_LIBRARY_PATH="$B/tmp/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    EMU_SDK_DIR="$SDKDIR" EMU_BUILD_DIR="$RTDIR" V=1 OPTLIBS="$2" EMU_VARIANTS="$3" \
+    EMU_SDK_DIR="$SDKDIR" EMU_BUILD_DIR="$RTDIR" V=1 CORE="$core" OPTLIBS="$2" EMU_VARIANTS="$3" \
     "$B/src/macho-runtime/build-all.sh"
 }
 

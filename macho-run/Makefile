@@ -5,7 +5,10 @@
 #                  symlinks macho-run and macho-binfmt (the interpreter of tools/binfmt.sh) next to this Makefile
 #   make helpers   build/native-runner/helper32, helper64, helper-x86_64 and helper-i386
 #   make rt        build/macho-runtime/*, built again when a file of src/macho-runtime/ or env.sh changed;
-#                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0
+#                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0.
+#                  The macOS runtimes also get the other open source libraries of /usr/lib and Foundation; one that
+#                  cannot be built is left out with a warning. CORE=1 builds core runtimes without them.
+#                  OPTLIBS="names" or OPTLIBS=all selects them for every platform, and a failure is an error
 #   make rt-all    every runtime again
 #   make check     self tests: arm64, arm64e, armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the tests of
 #                  split-libc.py, symbol-variants.py and the emulated arm64 instructions (tests/native-emulate), on

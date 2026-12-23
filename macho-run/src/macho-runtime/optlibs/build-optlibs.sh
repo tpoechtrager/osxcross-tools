@@ -1,15 +1,16 @@
-# Sourced by build.sh when OPTLIBS is set: open source libraries as /usr/lib dylibs of the runtime. OPTLIBS is "all"
-# or names of OPT_ALL, separated by spaces or commas. Each library has a script <name>.sh here; a library for which
-# the SDK has no stub is skipped. It uses the variables and functions of build.sh: B, O, SDK, CF, LD, J, TMPDIR, par,
-# wait_jobs, run, step.
+# Sourced by build.sh when the runtime gets optional libraries (OPT_LIST and OPT_MODE of optlib_selection): open
+# source libraries as /usr/lib dylibs of the runtime, and Foundation. Each library has a script <name>.sh here,
+# which runs in a subshell of its own; a library for which the SDK has no stub is skipped. With OPT_MODE=default a
+# library that cannot be built is left out: its files are removed and a line goes to <runtime directory>.skipped
+# (name, what makes a retry useful, reason). The scripts use the variables and functions of build.sh: B, O, SDK, CF,
+# LD, J, TMPDIR, par, wait_jobs, run, step.
 OPTD=$B/src/macho-runtime/optlibs
-. "$OPTD/optlib-names.sh"
-OPT_LIST=$(optlib_list "$OPTLIBS") || exit 1
 OPTB=$O/optbuild
 # The unpacked sources of this runtime (one directory per variant, as variants can be built at the same time).
 OPTX=$TMPDIR/optlibs/src/$(basename "$O")
 rm -rf "$OPTB" "$OPTX"
 mkdir -p "$OPTB"
+NC_B=$OPTB/ncurses # libedit uses the headers there
 # The license texts of the libraries and, in sources.txt, a line with file name, SHA-256 and URL for every archive.
 OPT_LIC=$O/licenses
 mkdir -p "$OPT_LIC"
@@ -20,6 +21,13 @@ case $EMU_ARCH in
   *) OPT_HOST=arm-apple-darwin ;; # 32-bit ARM and arm64_32 (32-bit pointers)
 esac
 
+# opt_die <reason>: stop the build of the current library.
+opt_die() {
+  echo "$*" >"$OPTB/reason"
+  echo "build.sh: $*" >&2
+  exit 1
+}
+
 # opt_fetch <file name> <sha256> <url>...: download into TMPDIR/optlibs (each URL in turn), check the SHA-256 and
 # unpack into a directory of its own, anew each time: only the checked archive is kept between builds. Sets OPT_SRC
 # to the top directory of the archive and adds the line of the archive to sources.txt, with the first URL.
@@ -29,8 +37,8 @@ opt_fetch() {
   echo "$f $sum $1" >>"$OPT_LIC/sources.txt"
   mkdir -p "$d/archives"
   fetch_archive "$d/archives/$f" "$sum" "$@" || {
-    echo "build.sh: cannot fetch $f" >&2
-    exit 1
+    echo "fetch:$f $sum $*" >"$OPTB/retry"
+    opt_die "cannot download $f"
   }
   rm -rf "$OPTX/$f"
   mkdir -p "$OPTX/$f"
@@ -58,9 +66,8 @@ opt_configure() {
     CFLAGS=-O2 AR="$CLANG_DIR/llvm-ar" RANLIB="$CLANG_DIR/llvm-ranlib" NM="$CLANG_DIR/llvm-nm" LD="$LD" \
     STRIP="$CLANG_DIR/llvm-strip" BUILD_CC="$CLANG_DIR/clang" PKG_CONFIG=false \
     "$s/configure" --build="$(sh "$OPT_CONFIG_GUESS")" --host="$OPT_HOST" --prefix=/usr "$@") || {
-    echo "build.sh: configure failed in $b" >&2
     tail -30 "$b/config.log" >&2
-    exit 1
+    opt_die "configure failed in $b"
   }
 }
 
@@ -68,10 +75,7 @@ opt_configure() {
 opt_make() {
   local d=$1
   shift
-  SDKROOT=$SDK make -C "$d" -j"$J" "$@" || {
-    echo "build.sh: make failed in $d" >&2
-    exit 1
-  }
+  SDKROOT=$SDK make -C "$d" -j"$J" "$@" || opt_die "make failed in $d"
 }
 
 # opt_dylib <file name> <current version> <compatibility version> <linker inputs>...: link $O/<file name> with the
@@ -82,10 +86,7 @@ opt_dylib() {
   SDKROOT=$SDK run "$LD" -arch "$EMU_ARCH" -dylib -install_name "/usr/lib/$n" -current_version "$cur" \
     -compatibility_version "$compat" $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" -dead_strip_dylibs "$@" \
     "$O/libhelpers.a" -lSystem -o "$O/$n" 2>&1 | grep -v "directory not found for option '-F" || true
-  [ -f "$O/$n" ] || {
-    echo "build.sh: cannot link $n" >&2
-    exit 1
-  }
+  [ -f "$O/$n" ] || opt_die "cannot link $n"
   opt_check_imports "$n"
 }
 
@@ -98,9 +99,8 @@ opt_check_imports() {
   missing=$("$CLANG_DIR/llvm-nm" -u "$d/$1" | awk '{ print $NF }' | sort -u | comm -23 - "$OPTB/defined" |
     grep -vx -e dyld_stub_binder | tr '\n' ' ')
   [ -z "$missing" ] || {
-    echo "build.sh: $1 imports symbols that the runtime does not have: $missing" >&2
     rm -f "$d/$1"
-    exit 1
+    opt_die "$1 imports symbols that the runtime does not have: $missing"
   }
 }
 
@@ -125,7 +125,7 @@ foundation_sdk_check() {
     [ -e "$SDK/System/Library/Frameworks/${h%%/*}.framework/${h#*/}" ] || missing="$missing ${h##*/}"
   done
   [ -z "$missing" ] && return 0
-  OPT_SKIP="the SDK lacks the headers$missing"
+  OPT_SKIP="the SDK lacks the headers$missing" OPT_WARN=1
   case " $(echo "$OPTLIBS" | tr ',' ' ') " in
     *" foundation "*)
       echo "build.sh: OPTLIBS=foundation: $OPT_SKIP ($SDK)" >&2
@@ -135,11 +135,22 @@ foundation_sdk_check() {
   return 1
 }
 
-# opt_wanted <name>: whether the library is built for this runtime.
+# opt_wanted <name>: whether the library is built for this runtime. Else OPT_SKIP has the reason, and OPT_WARN is 1
+# when the SDK and the architecture should have it.
 opt_wanted() {
+  OPT_WARN=0 OPT_SKIP="the SDK has no $(optlib_stub "$1")"
   case $1 in
     # The iOS SDKs have no libcurl; programs there link against the library of the runtime.
-    curl) return 0 ;;
+    curl)
+      # On macOS, configure links these frameworks, which the 10.13 core SDK lacks. OPTLIBS goes on and fails there.
+      [ "$OPT_MODE" = default ] || return 0
+      local f missing=
+      for f in CoreFoundation CoreServices SystemConfiguration; do
+        [ -d "$SDK/System/Library/Frameworks/$f.framework" ] || missing="$missing $f"
+      done
+      OPT_SKIP="the SDK lacks the frameworks$missing" OPT_WARN=1
+      [ -z "$missing" ]
+      ;;
     # Foundation builds on CoreFoundation and the Objective-C runtime, for x86_64 and arm64 macOS.
     foundation)
       OPT_SKIP="it needs x86_64 or arm64 macOS with CoreFoundation and Objective-C"
@@ -151,19 +162,73 @@ opt_wanted() {
   esac
 }
 
-for opt in $OPT_LIST; do
-  if opt_wanted "$opt"; then
-    step "Optional library $opt"
-    opt_t0=$SECONDS
+# opt_skip <name> <retry> <reason>: record a library that OPT_MODE=default leaves out. <retry> is "-", or what
+# build-all.sh checks to build the runtime again: "program:<names>" or "fetch:<file name> <sha256> <url>...".
+opt_skip() {
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$O.skipped"
+  echo "WARNING: library $1 left out of the runtime $(basename "$O"): $3" >&2
+  [ "$1" != foundation ] || echo "$3" >"$O/foundation.skipped"
+}
+
+# opt_build <name>: run <name>.sh. With OPT_MODE=default, what a failed one wrote into the runtime is removed.
+opt_build() {
+  local opt=$1 t0=$SECONDS rc f reason retry
+  step "Optional library $opt"
+  ls -A "$O" >"$OPTB/files"
+  ls -A "$OPT_LIC" >"$OPTB/license-files"
+  cp "$OPT_LIC/sources.txt" "$OPTB/sources.txt"
+  rm -f "$OPTB/reason" "$OPTB/retry"
+  # Not as a condition of if or ||: bash would ignore set -e in the script.
+  set +e
+  (
+    set -e
     . "$OPTD/$opt.sh"
-    echo "  $opt: $((SECONDS - opt_t0)) s"
-  else
-    if [ "$opt" = foundation ]; then
-      echo "  optional library $opt: skipped, $OPT_SKIP"
-      echo "$OPT_SKIP" >"$O/foundation.skipped"
-    else
-      echo "  optional library $opt: skipped, the SDK has no $(optlib_stub "$opt")"
-    fi
+  )
+  rc=$?
+  set -e
+  if [ $rc = 0 ]; then
+    echo "  $opt: $((SECONDS - t0)) s"
+    return
   fi
+  [ "$OPT_MODE" = default ] || exit 1
+  for f in $(ls -A "$O"); do
+    grep -qxF -e "$f" "$OPTB/files" || rm -rf "${O:?}/$f"
+  done
+  for f in $(ls -A "$OPT_LIC"); do
+    grep -qxF -e "$f" "$OPTB/license-files" || rm -rf "${OPT_LIC:?}/$f"
+  done
+  cp "$OPTB/sources.txt" "$OPT_LIC/sources.txt"
+  reason=$(cat "$OPTB/reason" 2>/dev/null) || reason="the build failed"
+  retry=$(cat "$OPTB/retry" 2>/dev/null) || retry=-
+  opt_skip "$opt" "$retry" "$reason"
+}
+
+for opt in $OPT_LIST; do
+  if ! opt_wanted "$opt"; then
+    if [ "$OPT_MODE" = default ] && [ "$OPT_WARN" = 1 ]; then
+      opt_skip "$opt" - "$OPT_SKIP"
+    else
+      echo "  optional library $opt: skipped, $OPT_SKIP"
+      [ "$opt" != foundation ] || echo "$OPT_SKIP" >"$O/foundation.skipped"
+    fi
+    continue
+  fi
+  if [ "$OPT_MODE" = default ] && [ "$opt" = edit ] && [ ! -f "$O/libncurses.5.4.dylib" ]; then
+    opt_skip edit - "it needs ncurses, which was not built"
+    continue
+  fi
+  missing=
+  for f in $(optlib_programs "$opt"); do
+    command -v "$f" >/dev/null 2>&1 || missing="$missing $f"
+  done
+  if [ -n "$missing" ]; then
+    [ "$OPT_MODE" = default ] || {
+      echo "build.sh: library $opt: the host lacks$missing" >&2
+      exit 1
+    }
+    opt_skip "$opt" "program:${missing# }" "the host lacks$missing"
+    continue
+  fi
+  opt_build "$opt"
 done
 rm -rf "$OPTB" "$OPTX"

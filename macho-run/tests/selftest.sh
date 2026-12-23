@@ -1333,7 +1333,7 @@ ubsan_check() {
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^ubsan '; echo "FAIL ubsan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
-# The libraries of OPTLIBS that the runtime has: for each a program linked against the SDK's stub.
+# The optional libraries that the runtime has: for each a program linked against the SDK's stub.
 # optlib_check <name> <dylib of the runtime> <compiler arguments>...
 optlib_check() {
   local name=$1 lib=$2 rc; shift 2
@@ -1847,7 +1847,8 @@ if [ -f "$RT/corefoundation-runtime" ]; then
   objc_cf_check sc-proxies "$B/tests/selftest/sc-proxies.c" "$B/tests/selftest/sc-proxies.expected" \
     -framework SystemConfiguration -framework CoreFoundation
 fi
-# Foundation of OPTLIBS=foundation (optlibs/foundation.sh). A runtime that was built with it (see <runtime>.config)
+# Foundation (optlibs/foundation.sh), in full macOS runtimes and with OPTLIBS=foundation. A runtime that was built
+# with it (see <runtime>.config)
 # must have it, unless the build said why it skipped it; a runtime that was built without it must not.
 # foundation-more writes into its current directory.
 if grep -qs '^OPTLIBS=.*foundation' "$RT.config" && [ "$EMU_PLATFORM" = macos ] && [ ! -f "$RT/foundation.skipped" ] &&
@@ -1855,10 +1856,10 @@ if grep -qs '^OPTLIBS=.*foundation' "$RT.config" && [ "$EMU_PLATFORM" = macos ] 
   n=$((n+1))
   for f in foundation-runtime Foundation CoreFoundation licenses/foundation/APPLE_LICENSE \
     licenses/foundation/darling-foundation-LICENSE licenses/foundation/darling-corefoundation-LICENSE; do
-    [ -f "$RT/$f" ] || { echo "FAIL foundation: built with OPTLIBS=foundation, but $f is missing"; fail=$((fail+1)); }
+    [ -f "$RT/$f" ] || { echo "FAIL foundation: built with Foundation, but $f is missing"; fail=$((fail+1)); }
   done
 elif [ -f "$RT/foundation-runtime" ] && ! grep -qs '^OPTLIBS=.*foundation' "$RT.config"; then
-  echo "FAIL foundation: the runtime has Foundation, but was not built with OPTLIBS=foundation"; fail=$((fail+1))
+  echo "FAIL foundation: the runtime has Foundation, but was not built with it"; fail=$((fail+1))
 fi
 if [ -f "$RT/foundation-runtime" ]; then
   objc_cf_check foundation-basic "$B/tests/selftest/foundation-basic.m" "$B/tests/selftest/foundation-basic.expected" \

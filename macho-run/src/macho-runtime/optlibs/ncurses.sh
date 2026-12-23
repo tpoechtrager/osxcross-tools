@@ -7,7 +7,6 @@ opt_fetch ncurses-6.5.tar.gz 136d91bc269a9a5785e5f9e980bc76ab57428f604ce3e5a5a90
   https://ftp.gnu.org/gnu/ncurses/ncurses-6.5.tar.gz https://invisible-mirror.net/archives/ncurses/ncurses-6.5.tar.gz
 opt_license ncurses "$OPT_SRC/COPYING"
 NC_SRC=$OPTB/ncurses-src
-NC_B=$OPTB/ncurses
 cp -r "$OPT_SRC" "$NC_SRC"
 # A terminfo database has subdirectories named by the first letter (Linux) or by its hex code (macOS): read both.
 python3 - "$NC_SRC/ncurses/tinfo/read_entry.c" <<'PY'

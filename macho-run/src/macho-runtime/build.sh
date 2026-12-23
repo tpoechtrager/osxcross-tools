@@ -5,6 +5,9 @@
 set -e
 . "$(dirname "$0")/../../env.sh"
 . "$B/src/macho-runtime/fetch.sh"
+. "$B/src/macho-runtime/optlibs/optlib-names.sh"
+# Stops before anything is built. CORE and OPTLIBS choose the optional libraries (optlib_selection).
+optlib_selection
 # A64: AArch64 code, as arm64 and arm64e (LP64, arm64e with signed pointers) and arm64_32 (ILP32, 32-bit pointers and a
 # 32-bit Mach-O file).
 # X64: x86_64 (LP64, the simulators and Mac Catalyst); it shares the 64-bit parts of the C library with arm64.
@@ -31,7 +34,7 @@ O=$RT
 . "$B/src/macho-runtime/config.sh"
 CONFIG=$(runtime_config)
 # Written again at the end: a runtime whose build failed counts as not built.
-rm -f "$O.config"
+rm -f "$O.config" "$O.skipped"
 rm -rf "$O"
 mkdir -p "$O/obj" "$O/hobj"
 
@@ -580,6 +583,6 @@ if [ $A64 = 1 ] && [ "$EMU_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}" = 1 ]
     /System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration \
     "$O/usrlib/systemconfiguration.o" "$O/CoreFoundation"
 fi
-[ -n "${OPTLIBS:-}" ] && . "$B/src/macho-runtime/optlibs/build-optlibs.sh"
+[ -z "$OPT_LIST" ] || . "$B/src/macho-runtime/optlibs/build-optlibs.sh"
 printf '%s\n' "$CONFIG" >"$O.config"
 echo "Done: $O"

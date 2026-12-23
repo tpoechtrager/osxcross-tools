@@ -2,10 +2,7 @@
 # ncurses of OPTLIBS, built just before. The C library has no vis family: libedit builds its own.
 opt_fetch libedit-20260512-3.1.tar.gz 432d5e7ea8b0116dd39f2eca7bc11d0eed77faa6b77ea526ace89907c23ea4a0 \
   https://thrysoee.dk/editline/libedit-20260512-3.1.tar.gz
-[ -f "$O/libncurses.5.4.dylib" ] || {
-  echo "build.sh: libedit needs ncurses, which this SDK has no stub for" >&2
-  exit 1
-}
+[ -f "$O/libncurses.5.4.dylib" ] || opt_die "libedit needs ncurses, which this SDK has no stub for"
 opt_license libedit "$OPT_SRC/COPYING"
 ED_B=$OPTB/libedit
 opt_configure "$ED_B" "$OPT_SRC" --disable-shared --enable-static --disable-examples --enable-widec \

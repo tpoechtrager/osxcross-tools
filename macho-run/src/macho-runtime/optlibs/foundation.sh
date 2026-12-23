@@ -40,10 +40,10 @@ rmdir "$FNDB/cf/submodules/swift-corelibs-foundation"
 mkdir "$FNDB/cf/submodules/swift-corelibs-foundation"
 fnd_copy "$FNDB/cf/submodules/swift-corelibs-foundation"
 for p in "$FND"/corefoundation-*.patch; do
-  [ ! -f "$p" ] || patch -s -p1 -d "$FNDB/cf" <"$p" || { echo "build.sh: $p does not apply" >&2; exit 1; }
+  [ ! -f "$p" ] || patch -s -p1 -d "$FNDB/cf" <"$p" || opt_die "$p does not apply"
 done
 for p in "$FND"/foundation-*.patch; do
-  [ ! -f "$p" ] || patch -s -p1 -d "$FNDB/fnd" <"$p" || { echo "build.sh: $p does not apply" >&2; exit 1; }
+  [ ! -f "$p" ] || patch -s -p1 -d "$FNDB/fnd" <"$p" || opt_die "$p does not apply"
 done
 
 # The headers of ICU are those of build-corefoundation.sh, under the names that Darling includes.
