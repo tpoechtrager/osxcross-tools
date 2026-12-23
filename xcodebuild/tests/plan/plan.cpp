@@ -802,6 +802,24 @@ TEST("the rules for property lists and strings files") {
            "builtin-copyPlist --convert binary1 --outdir " + dir +
                "/build/Debug/app.app/Contents/Resources/Sub -- " + dir +
                "/data.plist");
+
+  // A file is signed by its type, not a bundle that no target builds.
+  for (const char *type : {"compiled.mach-o.dylib", "wrapper.plug-in"}) {
+    for (auto &ref : other.project.fileReferences) {
+      if (ref.second.path == "data.plist" || ref.second.path == "data.x") {
+        ref.second.path = "data.x";
+        ref.second.lastKnownFileType = type;
+        ref.second.explicitFileType.clear();
+      }
+    }
+
+    for (auto &file : other.project.buildFiles)
+      file.second.attributes = {"CodeSignOnCopy"};
+
+    CHECK_EQ(findStep(planCopyFiles(other), "CodeSign", "/Sub/data.x") !=
+                 nullptr,
+             std::string(type) == "compiled.mach-o.dylib");
+  }
 }
 
 TEST("EXCLUDED_SOURCE_FILE_NAMES and INCLUDED_SOURCE_FILE_NAMES") {
@@ -1430,6 +1448,7 @@ TEST("the entitlements of an app for a simulator") {
   Planned p;
   makePlan("ios-app", "ios-app",
            {{"SDKROOT", "iphonesimulator"},
+            {"ENABLE_HARDENED_RUNTIME", "YES"},
             {"CODE_SIGNING_ALLOWED", "YES"},
             {"CODE_SIGN_IDENTITY", ""},
             {"PRODUCT_BUNDLE_IDENTIFIER", "org.example.app"},

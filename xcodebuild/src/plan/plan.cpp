@@ -1325,8 +1325,12 @@ struct Planner {
     const std::string copied = util::joinPath(dir, util::getBaseName(source));
     Step &copy = addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
 
-    if (getSuffix(source) != "framework")
+    if (getSuffix(source) != "framework") {
+      if (codeSign && hasCode(id))
+        signCopy(copied);
+
       return;
+    }
 
     // Xcode copies a framework again in every build, signs the copy and the
     // product again and processes the Info.plist again (measured with
@@ -1349,19 +1353,34 @@ struct Planner {
     return getSuffix(parent) == "lproj" ? util::joinPath(dir, parent) : dir;
   }
 
-  // Signs a framework that was copied into the product. The signature is
-  // that of the version folder of a macOS framework.
-  void signCopy(const std::string &framework) {
+  // True if Xcode signs the copies of a file: by its type, so not for a
+  // "wrapper.plug-in", the type of bundles that no target builds.
+  bool hasCode(const std::string &id) const {
+    const auto ref = project.fileReferences.find(id);
+
+    if (ref == project.fileReferences.end())
+      return false;
+
+    const std::string &type = ref->second.fileType();
+    return util::startsWith(type, "compiled.mach-o") ||
+           type == "wrapper.application" || type == "wrapper.app-extension" ||
+           type == "wrapper.cfbundle" || type == "wrapper.xpc-service";
+  }
+
+  // Signs a file or bundle that was copied into the product. The signature
+  // is that of the version folder of a macOS framework.
+  void signCopy(const std::string &copied) {
     const std::string identity = getIdentity();
 
     if (!isYes(table, "CODE_SIGNING_ALLOWED") || identity.empty())
       return;
 
     const std::string path =
-        table.get("PLATFORM_NAME") == "macosx"
-            ? util::joinPath(framework,
+        getSuffix(copied) == "framework" &&
+                table.get("PLATFORM_NAME") == "macosx"
+            ? util::joinPath(copied,
                              "Versions/" + table.get("FRAMEWORK_VERSION"))
-            : framework;
+            : copied;
     Step &step = addStep("CodeSign", getTitlePath(path));
     step.command = {"codesign",
                     "--force",
@@ -1398,8 +1417,11 @@ struct Planner {
     } else {
       step.command = {"builtin-copyPlist"};
 
-      if (table.get("PLIST_FILE_OUTPUT_FORMAT") == "binary")
-        append(step.command, {"--convert", "binary1"});
+      const std::string format = table.get("PLIST_FILE_OUTPUT_FORMAT");
+
+      if (format == "binary" || format == "XML")
+        append(step.command,
+               {"--convert", format == "XML" ? "xml1" : "binary1"});
     }
 
     append(step.command, {"--outdir", dir, "--", source});
@@ -2053,7 +2075,7 @@ struct Planner {
     Step &step = addStep("CodeSign", getTitlePath(path));
     step.command = {"codesign", "--force", "--sign", identity};
 
-    if (isYes(table, "ENABLE_HARDENED_RUNTIME"))
+    if (isYes(table, "ENABLE_HARDENED_RUNTIME") && !isSimulator())
       append(step.command, {"-o", "runtime"});
 
     if (!entitlements.empty()) {
