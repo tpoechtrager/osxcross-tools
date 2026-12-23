@@ -266,7 +266,9 @@ bool signXar(const Source &input, const XarSignSettings &settings,
   checksum.children.push_back(
       makeElement("size", std::to_string(ChecksumSize)));
 
+  // Attributes and other elements, such as <subdoc>, stay.
   xml::Element newToc = makeElement("toc");
+  newToc.attributes = toc->attributes;
   newToc.children.push_back(
       makeElement("creation-time", formatTime(settings.signingTime)));
   newToc.children.push_back(checksum);
@@ -278,7 +280,10 @@ bool signXar(const Source &input, const XarSignSettings &settings,
   newToc.children.insert(newToc.children.end(), body.children.begin(),
                          body.children.end());
   xml::Element newRoot = makeElement("xar");
-  newRoot.children.push_back(newToc);
+  newRoot.attributes = root.attributes;
+
+  for (const xml::Element &child : root.children)
+    newRoot.children.push_back(&child == toc ? newToc : child);
 
   std::string text;
 

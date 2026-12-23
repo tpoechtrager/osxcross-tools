@@ -311,3 +311,41 @@ TEST("tables that cannot be rewritten are refused") {
   CHECK(!sign(package, x509::Identity(), none, output, error));
   CHECK_EQ(error, "no signing identity");
 }
+
+TEST("elements and attributes outside of the files stay") {
+  const std::string pki = harness::makeApplePKI();
+  const x509::Identity identity =
+      readIdentity(pki + "/developer-id-installer-identity.pem");
+  const std::string content = "01234";
+  const std::string toc =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xar extra=\"root\">"
+      "<subdoc subdoc_name=\"mysub\"><x><y>1</y></x></subdoc>"
+      "<toc kind=\"table\">" +
+      harness::makeFileElement("1", "a", 0, content) + "</toc></xar>";
+  const std::string compressed = harness::storeZlib(toc);
+  std::string input("xar!\x00\x1c\x00\x01", 8);
+
+  for (uint64_t value : {static_cast<uint64_t>(compressed.size()),
+                         static_cast<uint64_t>(toc.size())})
+    for (int shift = 56; shift >= 0; shift -= 8)
+      input += static_cast<char>((value >> shift) & 0xff);
+
+  input += std::string(4, '\0') + compressed + content;
+  std::string output, error;
+  REQUIRE(sign(input, identity, cms::Timestamper(), output, error));
+  const util::Bytes data = util::toBytes(output);
+  archive::MemorySource source(data);
+  archive::XarReader reader;
+  reader.setKeepTable(true);
+  REQUIRE(reader.open(source, error));
+  const xml::Element &root = reader.getTable();
+  std::string value;
+  CHECK(root.attribute("extra", value) && value == "root");
+  const xml::Element *subdoc = root.findChild("subdoc");
+  REQUIRE(subdoc != nullptr);
+  CHECK(subdoc->attribute("subdoc_name", value) && value == "mysub");
+  REQUIRE(subdoc->findChild("x") != nullptr);
+  const xml::Element *table = root.findChild("toc");
+  REQUIRE(table != nullptr);
+  CHECK(table->attribute("kind", value) && value == "table");
+}
