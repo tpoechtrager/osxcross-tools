@@ -181,12 +181,15 @@ bool copyMetadata(int from, int to, const struct stat &info) {
     (void)ignored;
   }
 
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+  // Before the mode: a read-only file takes no attributes, not even from its
+  // owner through a descriptor that can write.
+  copyAttributes(from, to);
+#endif
+
   if (fchmod(to, mode))
     return false;
 
-#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
-  copyAttributes(from, to);
-#endif
   copyACL(from, to);
   return true;
 }

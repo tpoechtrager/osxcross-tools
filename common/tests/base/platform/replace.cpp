@@ -184,6 +184,13 @@ TEST("replaceFile keeps the extended attributes") {
   CHECK_EQ(getAttribute(path, "org.example.note"), "keep");
   CHECK_EQ(getAttribute(path, "org.example.empty"), "");
   CHECK_EQ(getAttribute(path, "com.apple.cs.CodeSignature"), "none");
+
+  // Of a read-only file, too.
+  REQUIRE(!chmod(path.c_str(), 0555));
+  REQUIRE(util::replaceFile(path, util::toBytes(std::string("newer"))));
+  CHECK_EQ(read(path), "newer");
+  CHECK_EQ(getMode(path), 0555u);
+  CHECK_EQ(getAttribute(path, "org.example.note"), "keep");
 }
 
 TEST("replaceFile and the owner of the file") {
