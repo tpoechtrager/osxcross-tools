@@ -571,6 +571,36 @@ TEST("a script without outputs runs in every build with a warning") {
   CHECK_EQ(run->warning, "");
 }
 
+TEST("paths of a script phase are relative to SRCROOT") {
+  Planned p;
+  makePlan("names", "names (Mac)", {{"ARCHS", "x86_64"}}, p);
+  const project::Target *target = p.project.findTarget("names (Mac)");
+  REQUIRE(target);
+  const std::string list = ut::tmpDir() + "/in.xcfilelist";
+  REQUIRE(ut::writeFile(list, "# comment\n\n$(SRCROOT)/a b.h\r\nc.h\n"));
+
+  for (auto &phase : p.project.buildPhases) {
+    phase.second.inputPaths = {"in.txt"};
+    phase.second.outputPaths = {"gen/out.h"};
+    phase.second.inputFileListPaths = {list};
+    phase.second.dependencyFile = "$(DERIVED_FILE_DIR)/script.d";
+  }
+
+  const std::vector<plan::Step> steps =
+      plan::planTarget(p.project, *target, p.settings.table, {});
+  const plan::Step *run = findStep(steps, "PhaseScriptExecution");
+  REQUIRE(run);
+  const std::string dir = harness::projectDir("names");
+  REQUIRE(run->inputs.size() == 5);
+  CHECK_EQ(run->inputs[1], dir + "/in.txt");
+  CHECK_EQ(run->inputs[2], list);
+  CHECK_EQ(run->inputs[3], dir + "/a b.h");
+  CHECK_EQ(run->inputs[4], dir + "/c.h");
+  CHECK_EQ(join(run->outputs), dir + "/gen/out.h");
+  CHECK_EQ(run->dependencyFile,
+           p.settings.table.get("DERIVED_FILE_DIR") + "/script.d");
+}
+
 TEST("scripts, copy phases and per-file flags") {
   Planned p;
   makePlan("model", "tool", {{"ARCHS", "x86_64"}}, p);

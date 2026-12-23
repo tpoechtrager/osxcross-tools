@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -1738,6 +1739,37 @@ struct Planner {
     step.barrier = true;
   }
 
+  // A path of a script phase; a relative one is in SRCROOT, where the script
+  // runs. Empty if the setting that it consists of is.
+  std::string getScriptPath(const std::string &path) const {
+    const std::string expanded = table.expand(path);
+    return expanded.empty() || expanded[0] == '/'
+               ? expanded
+               : util::joinPath(table.get("SRCROOT"), expanded);
+  }
+
+  // The files that a file list (.xcfilelist) of a script phase names, one in
+  // each line.
+  std::vector<std::string> readFileList(const std::string &path) const {
+    std::vector<std::string> files;
+    util::Bytes data;
+
+    if (!util::readFile(path, data))
+      return files;
+
+    std::istringstream lines(util::toString(data));
+    std::string line;
+
+    while (std::getline(lines, line)) {
+      line = util::trimSpace(line);
+
+      if (!line.empty() && line[0] != '#')
+        files.push_back(getScriptPath(line));
+    }
+
+    return files;
+  }
+
   void runScript(const project::BuildPhase &phase) {
     const std::string name = phase.name.empty() ? "Run Script" : phase.name;
     const std::string script = util::joinPath(
@@ -1758,10 +1790,10 @@ struct Planner {
     step.inputs = {script};
 
     for (const std::string &path : phase.inputPaths)
-      step.inputs.push_back(table.expand(path));
+      step.inputs.push_back(getScriptPath(path));
 
     for (const std::string &path : phase.outputPaths)
-      step.outputs.push_back(table.expand(path));
+      step.outputs.push_back(getScriptPath(path));
 
     // The variables of Apple's log for the paths of the phase.
     for (size_t i = 1; i < step.inputs.size(); ++i)
@@ -1778,6 +1810,15 @@ struct Planner {
             "SCRIPT_INPUT_FILE_LIST_COUNT=0",
             "SCRIPT_OUTPUT_FILE_COUNT=" + std::to_string(step.outputs.size()),
             "SCRIPT_OUTPUT_FILE_LIST_COUNT=0"});
+
+    for (const std::string &path : phase.inputFileListPaths) {
+      const std::string list = getScriptPath(path);
+      step.inputs.push_back(list);
+      append(step.inputs, readFileList(list));
+    }
+
+    if (!phase.dependencyFile.empty())
+      step.dependencyFile = getScriptPath(phase.dependencyFile);
 
     // Without outputs, Xcode cannot tell whether the script is needed.
     step.barrier = true;
