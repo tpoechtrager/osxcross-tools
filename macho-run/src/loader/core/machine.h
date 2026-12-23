@@ -35,7 +35,7 @@ public:
     sigs.threadPoint(afterCall);
   }
 
-  void endProcess(const std::function<int()>& result) override;
+  [[noreturn]] void endProcess(const std::function<int()>& result) override;
   std::string faultMessage(const Fault& f) override;
 
   // Runs PROGRAM, whose result is the exit status, and ends the process as main() does.

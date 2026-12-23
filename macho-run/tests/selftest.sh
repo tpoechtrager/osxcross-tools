@@ -324,6 +324,7 @@ thr-fp thr-fp 0 -- --timeout 60
 thr-preempt thr-preempt 0 -- --timeout 60 --env ROUNDS=400 --slice 1500
 thr-many thr-many 0 -- --timeout 60
 thr-deadlock thr-deadlock 122 -- --timeout 60
+thr-end thr-end 0 -- --timeout 60
 thr-sleep thr-sleep 0 -- --timeout 60
 thr-sync-api thr-sync-api 0 -- --timeout 60
 thr-thread-api thr-thread-api 0 -- --timeout 60
@@ -633,9 +634,9 @@ fi
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^malloc-handoff malloc-handoff 0 .*/& --env BLOCKS=2500000/; s/^malloc-collision.*/& --env ROUNDS=200000/; s/^malloc-fork.*/& --env ROUNDS=100/')
 fi
-# The threads of Unicorn take turns on one CPU: the open of a FIFO cannot wait for another of them.
+# The threads of Unicorn take turns on one CPU: the open of a FIFO and F_SETLKW cannot wait for another of them.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
-  TABLE=$(echo "$TABLE" | grep -v '^open-fifo ')
+  TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed 's/^thr-end .*/& --env TURNS=1/')
 fi
 # Real threads cannot detect a deadlock: the time limit ends the run (117).
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then

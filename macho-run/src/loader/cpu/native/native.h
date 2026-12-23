@@ -145,7 +145,7 @@ public:
     return pid > 0 ? (int)pid : 0;
   }
 
-  int runThreads(uint64_t start, uint64_t timeout_us) override;
+  [[noreturn]] void runThreads(uint64_t start, uint64_t timeout_us) override;
 
   int spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t id) override;
 
@@ -312,7 +312,7 @@ private:
   void signalHelperLocked(int sig);
   void setHelper(pid_t p);
 
-  Chan* primary = &mainChan; // the thread of this process that watches the time limit and ends the run
+  Chan* primary = &mainChan; // the thread of this process that watches the time limit and the end of the last thread
   double limit = 0;          // the time limit, 0: none
 
   double limitOf(const Chan& c) const {
@@ -370,7 +370,7 @@ private:
   std::mutex lock;                // real threads: the lock of the loader state
   std::condition_variable endCv;  // the program ended, or a thread ended
   int live = 1;                   // threads of the program that have not ended
-  bool ended = false;
+  bool ended = false;             // the thread that sets it keeps the lock and ends the process (finish)
   bool exited = false;            // by exit or abort
   bool timedOut = false;
   std::exception_ptr error;       // what ended the program
@@ -450,7 +450,9 @@ private:
   // Real threads: serve the channel of a thread until the thread or the program ends. L holds the lock
   // except while the loader waits for the helper.
   void serve(Chan& c, std::unique_lock<std::mutex>& l);
-  int awaitEnd(std::unique_lock<std::mutex>& l);
+  void awaitEnd(std::unique_lock<std::mutex>& l);
   void endProgram(std::exception_ptr e);
+  int threadsResult() const;
+  void finish(Chan& c, std::unique_lock<std::mutex>& l);
 };
 } // namespace native

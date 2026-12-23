@@ -882,7 +882,8 @@ void NativeCpu::hostWait(bool begin) {
   }
 }
 
-// The program ends: E is the reason (null: it called exit or all its threads ended). The caller holds the lock.
+// The program ends: E is the reason (null: it called exit, all its threads ended or the time is over). The caller holds
+// the lock and keeps it.
 void NativeCpu::endProgram(std::exception_ptr e) {
   if (!ended) {
     ended = true;
@@ -1161,7 +1162,7 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
   }
 }
 
-int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
+void NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   limit = timeout_us ? nowS() + timeout_us * 1e-6 : 0;
   std::unique_lock<std::mutex> l(lock);
   started = true;
@@ -1192,11 +1193,12 @@ int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, fd, true, nullptr, false});
   sendBlock(mainChan);
   serve(mainChan, l);
-  return awaitEnd(l);
+  finish(mainChan, l);
+  abort(); // the primary thread does not return from finish
 }
 
-// The primary thread has ended (or the program): wait for the others. Returns how the program ended.
-int NativeCpu::awaitEnd(std::unique_lock<std::mutex>& l) {
+// The guest thread of the primary thread has ended: wait for the others.
+void NativeCpu::awaitEnd(std::unique_lock<std::mutex>& l) {
   while (!ended && live > 0) {
     if (limit) {
       double left = limit - nowS();
@@ -1204,7 +1206,7 @@ int NativeCpu::awaitEnd(std::unique_lock<std::mutex>& l) {
       if (left <= 0) {
         timedOut = true;
         endProgram(nullptr);
-        break;
+        return;
       }
 
       endCv.wait_for(l, std::chrono::duration<double>(left));
@@ -1212,7 +1214,10 @@ int NativeCpu::awaitEnd(std::unique_lock<std::mutex>& l) {
       endCv.wait(l);
     }
   }
+}
 
+// How the program ended.
+int NativeCpu::threadsResult() const {
   if (error) {
     std::rethrow_exception(error);
   }
@@ -1222,6 +1227,21 @@ int NativeCpu::awaitEnd(std::unique_lock<std::mutex>& l) {
   }
 
   return exited ? ProgramExit : AllThreadsEnded;
+}
+
+// After serve(). The thread that ended the program ends the process as well. It keeps the lock until then, so no other
+// thread of the loader goes on, and it waits for none of them: they may be in host calls that never return.
+void NativeCpu::finish(Chan& ch, std::unique_lock<std::mutex>& l) {
+  if (!ended) {
+    if (&ch != primary) {
+      return; // only this thread has ended
+    }
+
+    awaitEnd(l);
+  }
+
+  tlk = &l; // for shutdown()
+  handler->endProcess([this] { return threadsResult(); });
 }
 
 int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t id) {
@@ -1261,10 +1281,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   std::thread([this, raw] {
     std::unique_lock<std::mutex> l(lock); // serve starts with the lock held
     serve(*raw, l);
-
-    if (raw == primary) { // this process is the child of a fork by this thread
-      handler->endProcess([&] { return awaitEnd(l); });
-    }
+    finish(*raw, l);
   }).detach();
   return 0;
 }

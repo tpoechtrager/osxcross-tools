@@ -79,11 +79,9 @@ public:
     (void)words;
   }
 
-  // The process is the child of a fork by a thread other than the first: the run ends on that thread. RESULT waits for
-  // the end of the program and returns what runThreads would. Does not return.
-  virtual void endProcess(const std::function<int()>& result) {
-    (void)result;
-  }
+  // Real threads: the program has ended, and this process ends on the current thread, whichever it is. RESULT returns
+  // a Cpu::ThreadsResult or throws Fail.
+  [[noreturn]] virtual void endProcess(const std::function<int()>& result) = 0;
 };
 
 struct CpuOptions {
@@ -161,7 +159,8 @@ public:
   }
 
   // Real threads (the native runner without --green-threads): every guest thread runs on a host thread.
-  // The loader then does not schedule; runThreads serves the threads until the program ends.
+  // The loader then does not schedule; runThreads serves the threads until the program ends, which ends this process
+  // (CpuHandler::endProcess).
   virtual bool realThreads() const {
     return false;
   }
@@ -173,8 +172,8 @@ public:
 
   enum ThreadsResult { ProgramExit, AllThreadsEnded, TimeLimit };
 
-  // Run the program from START. PROGRAM_EXIT: the program called exit or abort (Machine::exitStatus is set).
-  virtual int runThreads(uint64_t start, uint64_t timeout_us) {
+  // Run the program from START. ProgramExit: it called exit or abort (Machine::exitStatus is set).
+  [[noreturn]] virtual void runThreads(uint64_t start, uint64_t timeout_us) {
     (void)start;
     (void)timeout_us;
     throw Fail(EXIT_INTERNAL, "runThreads is not supported");

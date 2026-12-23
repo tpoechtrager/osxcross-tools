@@ -205,9 +205,10 @@ its channel), found from the stack pointer in the signal handler.
   lock of the loader, so a thread that needs the lock to come to a stop gets it. `thread_get_state` of a thread that is  
   not suspended holds it for that moment.
 - The program ends when a thread calls `exit` or `abort`, faults, the time limit passes, or the last  
-  thread ends. The thread of the loader that notices it records the reason, kills the helper and  
-  wakes the first one, which throws it from `runThreads`. `main.cpp` does not delete the machine, so that  
-  threads of the loader that are still running do not use freed objects.
+  thread ends. The thread of the loader that notices it kills the helper and ends the process itself  
+  (`NativeCpu::finish`, `Machine::endProcess`). It keeps the loader lock until `_exit`, so no other  
+  thread of the loader goes on, and it does not wait for them: they may be in host calls that only the end  
+  of the process ends.
 - No pinning to one CPU (`RunnerAffinity`) in this mode. The helper asks for `SIGKILL`  
   when the loader ends. `exec` ends the helper before it replaces the loader.
 - A deadlock cannot be detected: `--timeout` ends the run with 117.
@@ -232,8 +233,8 @@ process. Instead the new loader holds the write end of a pipe (the lifeline, clo
 from the kernel (`O_ASYNC`, `F_SETSIG`) when it closes. The loader sends signals through a pidfd, so a reused process id  
 does no harm. `setpgid` and `setsid` of the program are repeated in the helper, so that signals of a terminal reach both.
 
-The thread that called `fork` ends the process of the child, also when it is not the first one of the loader  
-(`CpuHandler::endProcess`).
+In the child, the thread that called `fork` takes the place of the first one: it watches the time limit and the end of  
+the last thread (`NativeCpu::primary`).
 
 `fork` of the runtime ([libc/process/fork.c](src/macho-runtime/libc/process/fork.c)) takes the locks of the C library first, because  
 their owners do not exist in the child. A static lock is registered with `EMU_FORK_LOCK` and a rank  

@@ -109,7 +109,7 @@ int Machine::execute(uint64_t entry) {
       left = s > 1 ? (uint64_t)s : 1;
     }
 
-    return threadsResult(cpu_->runThreads(entry, left));
+    cpu_->runThreads(entry, left); // does not return
   }
 
   // A backend that can (Unicorn) ends a slice only outside the C library itself. Not with --max-insns or a
