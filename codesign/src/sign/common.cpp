@@ -101,12 +101,12 @@ bool makeMetadata(const Options &options,
   else if (old && (options.preserve & PreserveRequirements) &&
            blob::find(old->blobs, signature::SlotRequirements))
     requirements = blob::find(old->blobs, signature::SlotRequirements)->payload;
-  else if (options.signer)
-    requirements =
-        options.signer->getDesignatedRequirement(metadata.identifier);
-  else
+  else if (!options.signer)
     requirements =
         blob::make(blob::MagicRequirements, util::Bytes(4, 0));
+  else if (!options.signer->getDesignatedRequirement(metadata.identifier,
+                                                     requirements, error))
+    return false;
 
   metadata.blobs.clear();
   metadata.blobs.push_back({signature::SlotRequirements, requirements});

@@ -37,8 +37,9 @@ public:
 
   // The designated requirement of code with this identifier: a
   // requirements blob (MagicRequirements) with one entry.
-  virtual util::Bytes getDesignatedRequirement(
-      const std::string &identifier) const = 0;
+  virtual bool getDesignatedRequirement(const std::string &identifier,
+                                        util::Bytes &set,
+                                        std::string &error) const = 0;
 
   // CMS SignedData (DER) over the first CodeDirectory blob, with the
   // CDHashes of all of them. hashTypes has the hash type of each one.

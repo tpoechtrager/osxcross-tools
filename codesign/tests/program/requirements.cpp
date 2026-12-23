@@ -14,6 +14,7 @@
 // Requirements on the command line: -r when signing and displaying, the
 // designated requirement and -R when verifying.
 
+#include "common/tests/harness/certificates.h"
 #include "harness/csverify.h"
 #include "harness/program.h"
 #include "harness/signatures.h"
@@ -191,4 +192,51 @@ TEST("the platform of a requirement is that of the CodeDirectory") {
   harness::writeBlobs(path, blobs);
   CHECK_EQ(harness::runCodesign({"-v", "-R=platform = 16", path}).exitCode, 0);
   CHECK_EQ(harness::runCodesign({"-v", "-R=platform = 0", path}).exitCode, 3);
+}
+
+TEST("-r refuses an empty or damaged requirement") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string file = ut::tmpDir() + "/requirement";
+  std::string original;
+  REQUIRE(ut::readFile(path, original));
+
+  // An empty text, an empty file and a blob whose length is too large.
+  const std::string blob("\xfa\xde\x0c\x01\x00\x00\x00\x64\x00\x00\x00\x00",
+                         12);
+
+  for (const std::string &content : {std::string(), blob}) {
+    REQUIRE(ut::writeFile(file, content));
+
+    for (const std::string &argument : {std::string("-r="),
+                                        "-r" + file}) {
+      ut::Context context(argument);
+      const ut::RunResult result =
+          harness::runCodesign({"-f", "-s", "-", argument, path});
+      CHECK_EQ(result.exitCode, 1);
+      std::string data;
+      REQUIRE(ut::readFile(path, data));
+      CHECK(data == original);
+    }
+  }
+
+  // Apple's codesign accepts data after the blob; it is not written.
+  REQUIRE(ut::writeFile(
+      file,
+      std::string("\xfa\xde\x0c\x01\x00\x00\x00\x0c\x00\x00\x00\x00", 12) +
+          "junk"));
+  REQUIRE(harness::runCodesign({"-f", "-s", "-", "-r", file, path})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+}
+
+TEST("the designated requirement of an identifier with a backslash") {
+  const std::string pki = harness::makeApplePKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const ut::RunResult result = harness::runCodesign(
+      {"-f", "-s", pki + "/developer-id-identity.pem", "--timestamp=none",
+       "-i", "a\\b", path});
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+  CHECK_CONTAINS(harness::runCodesign({"-d", "-r-", path}).out,
+                 "identifier \"a\\\\b\"");
 }

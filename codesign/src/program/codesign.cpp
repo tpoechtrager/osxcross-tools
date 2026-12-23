@@ -174,9 +174,16 @@ bool parsePreserve(const std::string &list, unsigned &preserve) {
   return true;
 }
 
+// With 'designated', a single expression becomes the designated requirement
+// of a requirement set.
+void makeRequirementSet(bool designated, util::Bytes &blob) {
+  if (designated && blob::getMagic(blob) == blob::MagicRequirement)
+    blob = blob::makeSuperBlob(blob::MagicRequirements,
+                               {{requirements::TypeDesignated, blob}});
+}
+
 // The requirements of -r or -R: text after '=', or a file with text or a
-// compiled blob. With 'designated', a single expression becomes the
-// designated requirement of a requirement set.
+// compiled blob. With 'designated', see makeRequirementSet().
 bool readRequirements(const std::string &argument, bool designated,
                       util::Bytes &blob, std::string &error) {
   std::string text;
@@ -195,21 +202,33 @@ bool readRequirements(const std::string &argument, bool designated,
 
     if (magic == blob::MagicRequirements ||
         magic == blob::MagicRequirement) {
+      // Data after the blob is left out, as Apple's codesign accepts it.
+      const uint32_t length = util::readBE32(data.data() + 4);
+      std::string ignored, decompiled;
+
+      if (length >= 8 && length <= data.size())
+        data.resize(length);
+
+      if (data.size() != length ||
+          !requirements::decompile(data, decompiled, ignored)) {
+        error = "invalid or corrupted code requirement(s)";
+        return false;
+      }
+
       blob = data;
-    } else {
-      text = util::toString(data);
+      makeRequirementSet(designated, blob);
+      return true;
     }
+
+    text = util::toString(data);
   }
 
-  if (!text.empty() && !requirements::compile(text, blob, error)) {
+  if (!requirements::compile(text, blob, error)) {
     error = "invalid requirement: " + error;
     return false;
   }
 
-  if (designated && blob::getMagic(blob) == blob::MagicRequirement)
-    blob = blob::makeSuperBlob(blob::MagicRequirements,
-                               {{requirements::TypeDesignated, blob}});
-
+  makeRequirementSet(designated, blob);
   return true;
 }
 

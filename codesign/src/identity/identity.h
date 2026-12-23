@@ -72,8 +72,9 @@ public:
                     const http::URL *timestampURL = nullptr);
 
   std::string getTeamID() const override;
-  util::Bytes getDesignatedRequirement(
-      const std::string &identifier) const override;
+  bool getDesignatedRequirement(const std::string &identifier,
+                                util::Bytes &set,
+                                std::string &error) const override;
   bool sign(const std::vector<util::Bytes> &codeDirectories,
             const std::vector<uint8_t> &hashTypes, util::Bytes &cms,
             std::string &error) const override;

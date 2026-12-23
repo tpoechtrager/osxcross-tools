@@ -347,18 +347,21 @@ std::string CertificateSigner::getTeamID() const {
              : team->second;
 }
 
-util::Bytes CertificateSigner::getDesignatedRequirement(
-    const std::string &identifier) const {
+bool CertificateSigner::getDesignatedRequirement(
+    const std::string &identifier, util::Bytes &set,
+    std::string &error) const {
   util::Bytes requirement;
-  std::string error;
 
   if (!requirements::compileExpression(
           makeDesignatedRequirement(identifier, identity.chain), requirement,
-          error))
-    return util::Bytes();
+          error, /*escapedBackslash=*/true)) {
+    error = "cannot make the designated requirement: " + error;
+    return false;
+  }
 
-  return blob::makeSuperBlob(blob::MagicRequirements,
-                             {{requirements::TypeDesignated, requirement}});
+  set = blob::makeSuperBlob(blob::MagicRequirements,
+                            {{requirements::TypeDesignated, requirement}});
+  return true;
 }
 
 bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
