@@ -14,6 +14,7 @@
 #include "common/crypto/cms/cms.h"
 
 #include <algorithm>
+#include <set>
 
 #include "common/base/plist/plist.h"
 #include "common/crypto/crypto.h"
@@ -598,10 +599,16 @@ bool checkTimestampChain(const x509::Certificate &authority,
   policy.allowCASigner = true;
   policy.ignoreValidity = true;
   std::vector<util::Bytes> anchors;
+  std::set<util::Bytes> names;
 
+  for (const x509::Certificate &certificate : certificates)
+    names.insert(certificate.subjectName);
+
+  // By name only: checking the signature of each certificate with the key of
+  // each possible issuer takes too long for a token with many of them.
   for (const x509::Certificate &certificate : certificates) {
     if (certificate.issuer == certificate.subjectName ||
-        !x509::findIssuer(certificate, certificates))
+        !names.count(certificate.issuer))
       anchors.push_back(certificate.der);
   }
 

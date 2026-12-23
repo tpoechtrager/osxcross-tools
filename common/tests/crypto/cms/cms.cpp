@@ -284,6 +284,27 @@ util::Bytes replaceSignerIdentifier(const util::Bytes &ber,
                    {encodeAll(der::TagSequence, fields)})});
 }
 
+// Replaces the certificates of a DER-encoded ContentInfo with 'certificates',
+// one or more encoded certificates.
+util::Bytes replaceCertificates(const util::Bytes &der,
+                                const util::Bytes &certificates) {
+  der::Reader top(der);
+  der::Element contentInfo;
+  REQUIRE(top.next(contentInfo));
+  const std::vector<der::Element> info = children(contentInfo);
+  std::vector<util::Bytes> fields;
+
+  for (const der::Element &field : children(children(info.at(1)).at(0)))
+    fields.push_back(field.tag == der::contextTag(0, true)
+                         ? der::encode(field.tag, certificates)
+                         : field.getEncoding());
+
+  return der::sequence(
+      {info.at(0).getEncoding(),
+       der::encode(der::contextTag(0, true),
+                   {encodeAll(der::TagSequence, fields)})});
+}
+
 // The value of the signature of the signer of a CMS ContentInfo.
 util::Bytes getSignatureValue(const util::Bytes &ber) {
   util::Bytes data;
@@ -410,21 +431,8 @@ TEST("time-stamp authorities that are not valid") {
                        "DER", "-out", tsa + "/other.der"});
   std::string other;
   REQUIRE(ut::readFile(tsa + "/other.der", other));
-  der::Reader top(token);
-  der::Element contentInfo;
-  REQUIRE(top.next(contentInfo));
-  const std::vector<der::Element> info = children(contentInfo);
-  std::vector<util::Bytes> fields;
-
-  for (const der::Element &field : children(children(info.at(1)).at(0)))
-    fields.push_back(field.tag == der::contextTag(0, true)
-                         ? der::encode(field.tag, util::toBytes(other))
-                         : field.getEncoding());
-
-  const util::Bytes withoutUsage = der::sequence(
-      {info.at(0).getEncoding(),
-       der::encode(der::contextTag(0, true),
-                   {encodeAll(der::TagSequence, fields)})});
+  const util::Bytes withoutUsage =
+      replaceCertificates(token, util::toBytes(other));
   cms::TimestampToken result;
   std::string error;
   CHECK_EQ(cms::verifyTimestampToken(withoutUsage, signature, util::Bytes(),
@@ -463,6 +471,36 @@ TEST("time-stamp authorities that are not valid") {
                harness::makeTimestampToken(expired, signature), signature,
                util::Bytes(), result, error),
            cms::TIMESTAMP_BAD_TIME);
+}
+
+TEST("a time-stamp token with many certificates") {
+  harness::requireOpenSSL();
+  const std::string tsa = harness::makeTestTSA();
+  const util::Bytes signature = util::toBytes("the signature value");
+  const std::string d = ut::tmpDir() + "/";
+  const std::string ca = "basicConstraints=critical,CA:TRUE\n";
+  // Two authorities that issued each other.
+  harness::makeCertificate("a", "", ca);
+  const std::string b = harness::makeCertificate("b", "a", ca);
+  const std::string a = harness::makeCertificate("a", "b", ca);
+  std::string certificates =
+      harness::runOpenSSL({"x509", "-in", tsa + "/tsa.pem", "-outform", "DER"})
+          .out;
+
+  // Checking each of them with the key of each possible issuer would take
+  // longer than a test may run.
+  for (int i = 0; i < 4000; ++i)
+    certificates += a + b;
+
+  cms::TimestampToken result;
+  std::string error;
+  CHECK_EQ(cms::verifyTimestampToken(
+               replaceCertificates(
+                   harness::makeTimestampToken(tsa, signature),
+                   util::toBytes(certificates)),
+               signature, util::Bytes(), result, error),
+           cms::TIMESTAMP_VALID);
+  CHECK_EQ(result.chain.size(), 1u);
 }
 
 TEST("CMS signatures with a time-stamp token") {
