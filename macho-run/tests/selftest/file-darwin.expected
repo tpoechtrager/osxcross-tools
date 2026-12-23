@@ -9,6 +9,9 @@ mkdirat: -1 Bad address
 readlink: -1 Bad address
 chdir: -1 Bad address
 truncate: -1 Bad address
+stat: -1 Bad address
+lstat: -1 Bad address
+fstatat: -1 Bad address
 hole 1 data 1
 data at 0: 0
 SEEK_DATA after the end: -1 Device not configured

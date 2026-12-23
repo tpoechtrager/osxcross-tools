@@ -72,7 +72,8 @@ void Syscalls::dispatchCall() {
     if (!failsWithEfault(num)) {
       throw;
     }
-    machine.setRet(num == guest::Call::FileOp ? EFAULT : -EFAULT); // FileOp returns the positive error
+    // FileInfo and FileOp return the positive error.
+    machine.setRet(num == guest::Call::FileInfo || num == guest::Call::FileOp ? EFAULT : -EFAULT);
   }
 }
 

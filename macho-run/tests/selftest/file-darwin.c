@@ -41,6 +41,9 @@ int main(void) {
   result("readlink", readlink((char*)8, root, sizeof root));
   result("chdir", chdir((char*)8));
   result("truncate", truncate((char*)8, 0));
+  result("stat", stat((char*)8, &a));
+  result("lstat", lstat((char*)8, &a));
+  result("fstatat", fstatat(AT_FDCWD, (char*)8, &a, 0));
 
   fd = open("sparse", O_RDWR | O_CREAT, 0600);
   pwrite(fd, "x", 1, 0);
