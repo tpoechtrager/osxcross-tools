@@ -31,6 +31,12 @@ The expectations never come from the output of the tool. The HFS+ listings are t
 volume model of `common`. Damaged and unknown files (`*-cut`, `*-bad-*`, `unknown`, `empty`) have
 no expectation but the exit status and the kind of message.
 
+## Comparing with another reader
+
+`scripts/compare-extract.py` compares what `x` wrote from a real archive with what another tool  
+wrote (bsdtar, 7z, or `xip`, `aa` and `hdiutil` of macOS), and compares five selections with the  
+complete tree. It is not part of `run.sh`; the head of the script lists its commands.
+
 ## Files
 
 | Path | Tests |
