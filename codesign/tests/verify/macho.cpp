@@ -14,6 +14,7 @@
 #include "verify/macho.h"
 
 #include "common/tests/harness/macho-fixtures.h"
+#include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
 #include "sign/macho.h"
 #include "test-framework/test.h"
@@ -116,6 +117,47 @@ TEST("the architecture of a problem and a missing architecture") {
       verify::verifyMachO(harness::readMachO("universal"), verify::Options());
   CHECK_EQ(notSigned.status, verify::NOT_SIGNED);
   CHECK_EQ(notSigned.architecture, "x86_64");
+}
+
+TEST("data of a universal file that belongs to no architecture") {
+  const util::Bytes good = signedFixture("universal3");
+  macho::Container container;
+  std::string error;
+  REQUIRE(macho::parseContainer(good, container, error));
+  REQUIRE(container.slices.size() == 3);
+  const auto check = [](const util::Bytes &data, bool strict) {
+    verify::Options options;
+    options.strict = strict;
+    return verify::verifyMachO(data, options).status;
+  };
+  CHECK_EQ(check(good, true), verify::VALID);
+
+  // After the last slice, also zeros.
+  for (uint8_t byte : {0, 1}) {
+    util::Bytes data = good;
+    data.push_back(byte);
+    CHECK_EQ(check(data, true), verify::BAD_MAIN_EXECUTABLE);
+    CHECK_EQ(check(data, false), verify::VALID);
+  }
+
+  // After the header and between two slices.
+  for (uint64_t offset : {container.headerSize,
+                          container.slices[1].offset - 1}) {
+    util::Bytes data = good;
+    REQUIRE(data[offset] == 0);
+    data[offset] = 1;
+    CHECK_EQ(check(data, true), verify::BAD_MAIN_EXECUTABLE);
+    CHECK_EQ(check(data, false), verify::VALID);
+  }
+
+  // More padding than the alignment (2^14) needs.
+  util::Bytes data = good;
+  const macho::Slice &last = container.slices[2];
+  data.insert(data.begin() + static_cast<ptrdiff_t>(last.offset), 0x4000, 0);
+  util::writeBE32(data.data() + 8 + 2 * 20 + 8,
+                  static_cast<uint32_t>(last.offset + 0x4000));
+  CHECK_EQ(check(data, true), verify::BAD_MAIN_EXECUTABLE);
+  CHECK_EQ(check(data, false), verify::VALID);
 }
 
 TEST("a signature that is not ad hoc needs a CMS check") {

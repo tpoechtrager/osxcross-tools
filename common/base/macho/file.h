@@ -36,10 +36,11 @@ struct Slice {
 };
 
 struct Container {
-  Container() : fat(false), fat64(false) {}
+  Container() : fat(false), fat64(false), headerSize(0) {}
 
   bool fat;   // a universal file
   bool fat64; // with 64-bit offsets and sizes (fat_arch_64)
+  uint64_t headerSize; // of the universal header with its list of slices
   std::vector<Slice> slices;
 };
 

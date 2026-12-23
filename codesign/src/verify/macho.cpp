@@ -13,6 +13,9 @@
 
 #include "verify/macho.h"
 
+#include <algorithm>
+#include <vector>
+
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
 #include "common/base/macho/macho.h"
@@ -106,6 +109,38 @@ bool checkSlice(const util::Bytes &slice, const Options &options,
                         components, options, result);
 }
 
+// Whether each byte of a universal file belongs to its header or to one of
+// the slices, which have a signature each, or is padding: zeros, and
+// between two slices less of them than the alignment. Apple's codesign on
+// macOS 26 allows any number of zeros after the header, but no byte after
+// the last slice (Universal::Universal() of Apple's
+// libsecurity_utilities).
+bool hasOnlyPadding(const util::Bytes &data,
+                    const macho::Container &container) {
+  std::vector<macho::Slice> slices = container.slices;
+  std::sort(slices.begin(), slices.end(),
+            [](const macho::Slice &a, const macho::Slice &b) {
+              return a.offset < b.offset;
+            });
+  uint64_t end = container.headerSize;
+
+  for (size_t i = 0; i < slices.size(); ++i) {
+    const macho::Slice &slice = slices[i];
+
+    if (i && slice.offset - end >= uint64_t(1) << slice.align)
+      return false;
+
+    if (std::any_of(data.begin() + static_cast<ptrdiff_t>(end),
+                    data.begin() + static_cast<ptrdiff_t>(slice.offset),
+                    [](uint8_t byte) { return byte != 0; }))
+      return false;
+
+    end = slice.offset + slice.size;
+  }
+
+  return end == data.size();
+}
+
 } // unnamed namespace
 
 Result verifyMachO(const util::Bytes &data, const Options &options) {
@@ -158,6 +193,10 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
       break;
     }
   }
+
+  if (result.status == VALID && options.strict && container.fat &&
+      !hasOnlyPadding(data, container))
+    fail(result, BAD_MAIN_EXECUTABLE, "data between or after the slices");
 
   return result;
 }

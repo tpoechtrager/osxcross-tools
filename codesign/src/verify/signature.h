@@ -60,6 +60,8 @@ enum Status {
   // Info.plist than its current version.
   AMBIGUOUS_BUNDLE,
   NOT_REGULAR_FILE, // the main executable or Info.plist is a symbolic link
+  // A universal file with data that belongs to no architecture.
+  BAD_MAIN_EXECUTABLE,
   UNSUITABLE,  // not a Mach-O file, or a damaged one
   NO_ARCHITECTURE, // the file does not have Options::architecture
 };

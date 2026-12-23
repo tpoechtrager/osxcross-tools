@@ -121,6 +121,7 @@ therefore refuses other files next to `Contents/`, in the root directory of a fr
 `_CodeSignature/`. It accepts what the Finder and Xcode put there, such as `.DS_Store` or the links  
 from the root directory of a framework into `Versions/Current/`. All versions of a nested framework  
 must have a valid signature. The main executable and `Info.plist` must not be symbolic links.  
+A universal Mach-O file must not have data that belongs to none of its architectures.  
 `--no-strict` turns these checks off.
 
 Use `--strict=symlinks` to check where symbolic links point. This rejects broken links, loops  

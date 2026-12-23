@@ -104,6 +104,8 @@ bool parseContainer(const util::Bytes &data, Container &container,
     return false;
   }
 
+  result.headerSize = headerEnd;
+
   for (uint32_t i = 0; i < count; ++i) {
     const uint8_t *entry = data.data() + FatHeaderSize + i * entrySize;
     Slice slice;

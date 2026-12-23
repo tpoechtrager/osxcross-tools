@@ -178,6 +178,8 @@ const char *getMessage(Status status) {
   case NOT_REGULAR_FILE:
     return "the main executable or Info.plist must be a regular file (no "
            "symlinks, etc.)";
+  case BAD_MAIN_EXECUTABLE:
+    return "main executable failed strict validation";
   case UNSUITABLE:
     return "object file format unrecognized, invalid, or unsuitable";
   }
