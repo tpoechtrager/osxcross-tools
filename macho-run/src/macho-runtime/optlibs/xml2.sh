@@ -3,6 +3,7 @@
 # or that of OPTLIBS=iconv).
 opt_fetch libxml2-2.13.9.tar.xz a2c9ae7b770da34860050c309f903221c67830c86e4a7e760692b803df95143a \
   https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.9.tar.xz
+opt_license libxml2 "$OPT_SRC/Copyright"
 XML_B=$OPTB/libxml2
 XML_Z=--without-zlib
 [ "${ZLIB:-1}" != 1 ] || XML_Z=--with-zlib

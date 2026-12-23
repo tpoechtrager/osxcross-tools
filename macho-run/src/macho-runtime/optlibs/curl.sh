@@ -2,6 +2,7 @@
 # is linked into libcurl and exports nothing, so it does not clash with an OpenSSL of the program.
 opt_fetch libressl-4.4.1.tar.gz 290cdf1b53c086255dc302f118b98602a444e9ae6d11e9bfdd8c9b1b60aa3a22 \
   https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.4.1.tar.gz
+opt_license libressl "$OPT_SRC/COPYING"
 SSL_B=$OPTB/libressl
 SSL_P=$OPTB/libressl-prefix
 # The directory of openssl.cnf does not exist: the configuration of the host's OpenSSL has settings that LibreSSL
@@ -23,6 +24,7 @@ done
 "$CLANG_DIR/llvm-ar" r "$SSL_P/usr/lib/libcrypto.a" "$OPTB/libressl-rng.o"
 opt_fetch curl-8.24.0.tar.xz fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 \
   https://curl.se/download/curl-8.24.0.tar.xz
+opt_license curl "$OPT_SRC/COPYING"
 CURL_B=$OPTB/curl
 # Without the call of SCDynamicStoreCopyProxies on macOS: it only prepares NAT64, and SystemConfiguration and
 # CoreFoundation would be needed for it.

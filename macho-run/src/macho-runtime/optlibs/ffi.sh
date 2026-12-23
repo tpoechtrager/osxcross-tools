@@ -5,6 +5,7 @@
 [ "$EMU_ARCH" = arm64e ] && return 0
 opt_fetch libffi-3.8.3.tar.gz ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2 \
   https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz
+opt_license libffi "$OPT_SRC/LICENSE"
 FFI_B=$OPTB/ffi
 opt_configure "$FFI_B" "$OPT_SRC" --disable-shared --enable-static --disable-docs --disable-multi-os-directory \
   --disable-exec-static-tramp >"$OPTB/ffi-configure.log"

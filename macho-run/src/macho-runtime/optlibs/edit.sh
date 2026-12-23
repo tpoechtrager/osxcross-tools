@@ -6,6 +6,7 @@ opt_fetch libedit-20260512-3.1.tar.gz 432d5e7ea8b0116dd39f2eca7bc11d0eed77faa6b7
   echo "build.sh: libedit needs ncurses, which this SDK has no stub for" >&2
   exit 1
 }
+opt_license libedit "$OPT_SRC/COPYING"
 ED_B=$OPTB/libedit
 opt_configure "$ED_B" "$OPT_SRC" --disable-shared --enable-static --disable-examples --enable-widec \
   CPPFLAGS="-I$NC_B/include" LDFLAGS="-L$O" ac_cv_func_vis=no ac_cv_func_unvis=no ac_cv_func_strvis=no \

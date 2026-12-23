@@ -10,6 +10,10 @@ OPTB=$O/optbuild
 OPTX=$TMPDIR/optlibs/src/$(basename "$O")
 rm -rf "$OPTB" "$OPTX"
 mkdir -p "$OPTB"
+# The license texts of the libraries and, in sources.txt, a line with file name, SHA-256 and URL for every archive.
+OPT_LIC=$O/licenses
+mkdir -p "$OPT_LIC"
+: >"$OPT_LIC/sources.txt"
 case $EMU_ARCH in
   x86_64 | i386) OPT_HOST=$EMU_ARCH-apple-darwin ;;
   arm64 | arm64e) OPT_HOST=aarch64-apple-darwin ;;
@@ -18,10 +22,11 @@ esac
 
 # opt_fetch <file name> <sha256> <url>...: download into TMPDIR/optlibs (each URL in turn), check the SHA-256 and
 # unpack into a directory of its own, anew each time: only the checked archive is kept between builds. Sets OPT_SRC
-# to the top directory of the archive.
+# to the top directory of the archive and adds the line of the archive to sources.txt, with the first URL.
 opt_fetch() {
   local f=$1 sum=$2 d=$TMPDIR/optlibs u got
   shift 2
+  echo "$f $sum $1" >>"$OPT_LIC/sources.txt"
   mkdir -p "$d/archives"
   if [ ! -f "$d/archives/$f" ]; then
     for u in "$@"; do
@@ -43,6 +48,14 @@ opt_fetch() {
   tar -xf "$d/archives/$f" -C "$OPTX/$f" --no-same-owner
   OPT_SRC=$(echo "$OPTX/$f"/*)
   OPT_CONFIG_GUESS=$(ls "$OPT_SRC/config.guess" "$OPT_SRC"/*/config.guess 2>/dev/null | head -1)
+}
+
+# opt_license <library> <file>...: copy the license texts into licenses/<library> of the runtime.
+opt_license() {
+  local d=$OPT_LIC/$1
+  shift
+  mkdir -p "$d"
+  cp "$@" "$d/"
 }
 
 # opt_configure <build directory> <source directory> <arguments>...: cross configure for the runtime. Configure tests

@@ -151,7 +151,8 @@ It also builds a runtime again whose last build failed.
 The sources are archives that are downloaded into `tmp/optlibs/`, checked against
 their SHA-256 and unpacked anew for each build.  
 A library whose stub the SDK of a platform does not have is skipped there.  
-A program linked against the SDK finds the library in the runtime directory.
+A program linked against the SDK finds the library in the runtime directory.  
+The license texts are in `licenses/` of that directory.
 
 | Name | Files | Source and license | Contents |
 |---|---|---|---|

@@ -2,6 +2,7 @@
 opt_fetch xz-5.8.5.tar.xz 753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 \
   https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz \
   https://tukaani.org/xz/xz-5.8.5.tar.xz
+opt_license xz "$OPT_SRC/COPYING" "$OPT_SRC/COPYING.0BSD"
 LZ_B=$OPTB/lzma
 opt_configure "$LZ_B" "$OPT_SRC" --disable-shared --enable-static --disable-xz --disable-xzdec --disable-lzmadec \
   --disable-lzmainfo --disable-lzma-links --disable-scripts --disable-doc --disable-nls --enable-threads=posix \
