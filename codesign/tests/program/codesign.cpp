@@ -20,6 +20,8 @@
 #include "harness/csverify.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "harness/program.h"
+#include "harness/signatures.h"
+#include "common/codesign/signature/slots.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -280,6 +282,32 @@ TEST("entitlements in and out") {
                                  ut::tmpDir() + "/bad.plist", path});
   CHECK_EQ(result.exitCode, 1);
   CHECK_CONTAINS(result.err, "Failed to parse entitlements");
+}
+
+TEST("preserved entitlements get the DER slot") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/e.plist", Entitlements));
+  REQUIRE(harness::runCodesign({"-s", "-", "--entitlements",
+                                ut::tmpDir() + "/e.plist", path})
+              .exitCode == 0);
+
+  // A signature as older tools wrote it, with the XML slot only.
+  std::vector<blob::Entry> blobs = harness::readBlobs(path);
+
+  for (size_t i = 0; i < blobs.size(); ++i) {
+    if (blobs[i].type == signature::SlotDEREntitlements) {
+      blobs.erase(blobs.begin() + static_cast<ptrdiff_t>(i));
+      break;
+    }
+  }
+
+  harness::writeBlobs(path, blobs);
+  REQUIRE(harness::runCodesign(
+              {"-f", "-s", "-", "--preserve-metadata=entitlements", path})
+              .exitCode == 0);
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  CHECK(check.isValid());
+  CHECK_EQ(check.get("0.slots"), "0,2,5,7,65536");
 }
 
 TEST("verification finds changes") {

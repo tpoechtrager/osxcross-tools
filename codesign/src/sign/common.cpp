@@ -116,10 +116,18 @@ bool makeMetadata(const Options &options,
       return false;
   } else if (takesEntitlements && old &&
              (options.preserve & PreserveEntitlements)) {
-    for (uint32_t slot :
-         {signature::SlotEntitlements, signature::SlotDEREntitlements}) {
-      if (const blob::Entry *entry = blob::find(old->blobs, slot))
-        metadata.blobs.push_back(*entry);
+    const blob::Entry *xml =
+        blob::find(old->blobs, signature::SlotEntitlements);
+
+    // As Apple's codesign, make the DER slot from the XML slot again. Old
+    // signatures have only XML.
+    if (xml) {
+      if (!makeEntitlementBlobs(util::toString(xml->payload), metadata.blobs,
+                                error))
+        return false;
+    } else if (const blob::Entry *der = blob::find(
+                   old->blobs, signature::SlotDEREntitlements)) {
+      metadata.blobs.push_back(*der);
     }
   }
 
