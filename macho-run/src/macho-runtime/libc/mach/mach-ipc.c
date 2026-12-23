@@ -194,6 +194,7 @@ struct port {
   name_t name;      /* the entry of this task with the receive right or a send right of the port, 0 if none */
   struct kmsg *head, *tail;
   unsigned count, qlimit, seqno, mscount, srights, sorights;
+  unsigned moves; /* how often the receive right went into a message: this ends the waits for messages */
   struct pset** sets; /* the port sets that the port is in */
   unsigned nsets, capsets;
   volatile int seq; /* futex word: every enqueue, dequeue and destruction changes it */
@@ -573,6 +574,7 @@ static void destroy_port(struct port* p) {
     m->desc[0].r.type = 'R';
     p->refs++;
     p->mscount = 0;
+    p->moves++;
     remove_from_sets(p);
     wake_port(p);
     if (m->dest.port->remote_pid) {
@@ -657,7 +659,9 @@ static struct right copyin(name_t name, unsigned disp) {
     case MOVE_RECEIVE:
       r.type = 'R';
       e->type &= ~T_RECEIVE;
+      r.port->moves++;
       remove_from_sets(r.port);
+      wake_port(r.port);
       if (!e->type) {
         r.port->name = 0;
         remove_entry(e);
@@ -1289,6 +1293,7 @@ static kern_t do_receive(void* msg, unsigned option, unsigned size, name_t name,
   struct entry* e;
   struct port* p = 0;
   struct pset* s = 0;
+  unsigned moves = 0;
   kern_t r = 0;
 
   if (timed)
@@ -1304,6 +1309,7 @@ static kern_t do_receive(void* msg, unsigned option, unsigned size, name_t name,
   if (e->type & T_RECEIVE) {
     p = e->port;
     p->refs++;
+    moves = p->moves;
   } else {
     s = e->set;
     s->refs++;
@@ -1317,7 +1323,7 @@ static kern_t do_receive(void* msg, unsigned option, unsigned size, name_t name,
 
     if (net_active())
       net_drain();
-    if ((p && p->dead) || (s && s->dead)) {
+    if ((p && (p->dead || p->moves != moves)) || (s && s->dead)) {
       r = MACH_RCV_PORT_CHANGED;
       break;
     }
@@ -1755,6 +1761,20 @@ static void drop_receive(struct entry* e) {
   port_unref(p);
 }
 
+/* Removes entry E of a port with all its rights. E goes first, for the reason given in drop_receive. */
+static void drop_entry(struct entry* e) {
+  struct port* p = e->port;
+  unsigned type = e->type;
+
+  p->name = 0;
+  remove_entry(e);
+  if (type & T_SEND)
+    drop_send(p);
+  if (type & T_RECEIVE)
+    destroy_port(p);
+  port_unref(p);
+}
+
 static void drop_send_once(struct entry* e) {
   struct right r = {e->port, 'O'};
 
@@ -1885,18 +1905,7 @@ kern_t mach_port_destroy(name_t task, name_t name) {
   } else if (e->type & T_DEAD_NAME) {
     remove_entry(e);
   } else {
-    struct port* p = e->port;
-
-    if (e->type & T_SEND)
-      drop_send(p);
-    e->type &= ~T_SEND;
-    if (e->type & T_RECEIVE) {
-      drop_receive(e);
-    } else {
-      p->name = 0;
-      remove_entry(e);
-      port_unref(p);
-    }
+    drop_entry(e);
   }
   ipc_unlock();
   return 0;
@@ -2421,11 +2430,10 @@ kern_t mach_port_destruct(name_t task, name_t name, int srdelta, context_t guard
   if (r == 0 && srdelta && (!(e->type & T_SEND) || (int)e->urefs + srdelta < 0))
     r = KERN_INVALID_VALUE;
   if (r == 0) {
-    if (srdelta && (e->urefs += srdelta) == 0) {
-      e->type &= ~T_SEND;
-      drop_send(p);
-    }
-    drop_receive(e);
+    if (srdelta && (e->urefs += srdelta) == 0)
+      drop_entry(e);
+    else
+      drop_receive(e);
   }
   ipc_unlock();
   return r;
