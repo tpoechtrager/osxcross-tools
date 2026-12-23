@@ -33,6 +33,9 @@ enum Status {
   VALID,
   NOT_SIGNED,  // "code object is not signed at all"
   INVALID,     // the code or the signature were modified
+  // The parts of the signature, or the signatures of the architectures, do
+  // not fit together.
+  UNSUPPORTED_SIGNATURE,
   UNTRUSTED,   // the certificate chain is not valid for code signing
   // A certificate was not valid at the time of the time-stamp, or now if
   // the signature asks for that (kSecCodeSignatureForceExpiration).

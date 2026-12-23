@@ -148,6 +148,17 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
   if (!found)
     fail(result, NO_ARCHITECTURE, "");
 
+  // As SecStaticCode::handleOtherArchitectures() of Apple's
+  // libsecurity_codesigning.
+  for (const VerifiedCode &code : result.verified) {
+    if (code.getSignature().getPrimary().teamID !=
+        result.verified.front().getSignature().getPrimary().teamID) {
+      fail(result, UNSUPPORTED_SIGNATURE,
+           "the architectures have different team IDs");
+      break;
+    }
+  }
+
   return result;
 }
 

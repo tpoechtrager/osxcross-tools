@@ -886,6 +886,9 @@ int verifyFile(const Options &options, const std::string &path) {
   case verify::INVALID:
     message = "invalid signature (code or signature have been modified)";
     break;
+  case verify::UNSUPPORTED_SIGNATURE:
+    message = "invalid or unsupported format for signature";
+    break;
   case verify::UNTRUSTED:
     message = "CSSMERR_TP_NOT_TRUSTED";
     break;

@@ -134,3 +134,45 @@ TEST("-R holds for every architecture") {
              0);
   }
 }
+
+TEST("the architectures must have one team ID") {
+  // Measured with Apple's codesign on macOS 26.
+  const std::string arm = harness::copyMachO("arm64-exe", "arm");
+  const std::string x86 = harness::copyMachO("x86_64-exe", "x86");
+  const std::string path = ut::tmpDir() + "/universal";
+  const auto setTeam = [](const std::string &file, const std::string &team) {
+    // The blobs need the room of a signature with the empty CMS blob.
+    std::vector<blob::Entry> blobs = harness::readBlobs(file);
+    harness::editDirectory(blobs, [&](signature::CodeDirectory &directory) {
+      directory.version = signature::VersionExecSegment;
+      directory.teamID = team;
+    });
+    harness::writeBlobs(file, blobs);
+  };
+
+  for (const std::string &file : {arm, x86})
+    REQUIRE(harness::runCodesign({"-s", "-", "-i", "one", file}).exitCode ==
+            0);
+
+  setTeam(arm, "TEAM000001");
+  REQUIRE(harness::runCodesign({"-v", arm}).exitCode == 0);
+
+  for (const char *team : {"TEAM000001", "TEAM000002", ""}) {
+    ut::Context context(team);
+
+    if (*team)
+      setTeam(x86, team);
+    else
+      REQUIRE(harness::runCodesign({"-f", "-s", "-", "-i", "one", x86})
+                  .exitCode == 0);
+
+    harness::writeUniversal(path, {arm, x86});
+    const ut::RunResult result = harness::runCodesign({"-v", path});
+    const bool same = team == std::string("TEAM000001");
+    CHECK_EQ(result.exitCode, same ? 0 : 1);
+    CHECK_EQ(result.err, same ? std::string()
+                              : path + ": invalid or unsupported format for "
+                                       "signature\n");
+    CHECK_EQ(harness::runCodesign({"-v", "-a", "arm64", path}).exitCode, 0);
+  }
+}
