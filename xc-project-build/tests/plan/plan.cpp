@@ -601,6 +601,33 @@ TEST("paths of a script phase are relative to SRCROOT") {
            p.settings.table.get("DERIVED_FILE_DIR") + "/script.d");
 }
 
+TEST("a source that a phase lists twice is compiled once") {
+  Planned p;
+  makePlan("tool", "tool", {{"ARCHS", "x86_64"}}, p);
+  const project::Target *target = p.project.findTarget("tool");
+  REQUIRE(target);
+
+  for (auto &phase : p.project.buildPhases) {
+    if (phase.second.type == project::SOURCES)
+      phase.second.files.push_back(phase.second.files[0]);
+  }
+
+  std::vector<std::string> warnings;
+  const std::vector<plan::Step> steps = plan::planTarget(
+      p.project, *target, p.settings.table, {}, &warnings);
+  size_t count = 0;
+
+  for (const plan::Step &step : steps)
+    count += step.kind == "CompileC";
+
+  CHECK_EQ(count, 1u);
+  const plan::Step *compile = findStep(steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(compile->outputs[0], "/main.o");
+  REQUIRE(warnings.size() == 1);
+  CHECK_CONTAINS(warnings[0], "Skipping duplicate build file");
+}
+
 TEST("scripts, copy phases and per-file flags") {
   Planned p;
   makePlan("model", "tool", {{"ARCHS", "x86_64"}}, p);

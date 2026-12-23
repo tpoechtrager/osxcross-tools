@@ -705,7 +705,24 @@ struct Planner {
         if (!language.empty())
           source.language = language;
 
-        sources.push_back(source);
+        const auto same = [&source](const Source &other) {
+          return other.path == source.path;
+        };
+
+        // Two steps would write one object, and it would be linked twice.
+        if (std::none_of(sources.begin(), sources.end(), same)) {
+          sources.push_back(source);
+          continue;
+        }
+
+        const std::string warning =
+            "warning: Skipping duplicate build file in Compile Sources build "
+            "phase: " + source.path + " (in target '" + target.name +
+            "' from project '" + project.name + "')";
+
+        if (std::find(warnings.begin(), warnings.end(), warning) ==
+            warnings.end())
+          warnings.push_back(warning);
       }
     }
 
