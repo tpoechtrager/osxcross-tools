@@ -67,12 +67,64 @@ Use plain English in comments, documentation, logs, commits, pull requests and c
 - Keep documentation current when user-visible behavior changes. Explain unfamiliar terms before  
   using them. Give prerequisites, working commands, expected results and limitations. Support  
   claims about compatibility, speed, security and coverage with evidence.
-- Wrap Markdown prose at about 100 columns. End each line except the last of a paragraph or list  
-  item with two spaces. Leave tables and code blocks unwrapped.
 - Answer questions directly. Keep progress updates short and specific about findings, errors and  
   blockers. Skip routine steps, canned replies and unnecessary recaps.
 - Before finishing, check the facts and punctuation. Simplify dense wording and remove text that  
   adds no information.
+
+## Documentation
+
+### Main README layout
+
+1. Start with the project name and a short introduction. Say what the tool does and which hosts,  
+   inputs or targets matter to a first-time user. Give major compatibility facts their own  
+   paragraph or list.
+2. Add `## Contents` after the introduction. Use a flat bulleted list of links to the main  
+   `##` sections, in page order. Leave a blank line before the first section. Skip the horizontal  
+   rule.
+3. Use headings for the jobs readers come to do, such as `Inspecting an archive` and  
+   `Extracting files`. Put prerequisites and warnings beside the command they affect. Show a  
+   working example early, and describe output only when it helps the reader check the result.
+4. Near the end, add `## Documentation` with a two-column table headed `Guide` and `Covers`.  
+   Link each relevant guide and describe what the reader will find there in one short sentence.  
+   Group a large set of guides under headings such as `Building`, `Running programs` and  
+   `Development`. Finish with `## License`.
+
+The root README introduces the suite, lists its tools in a table with one short sentence per  
+tool, and gives the shared build and install commands. Include a copyable Debian and Ubuntu  
+package command. Individual tool READMEs focus on usage. A short link to the shared build  
+instructions can sit beside the first example. `macho-run` has its own build instructions.  
+For `common`, lead with the libraries, their dependencies and how to use them. Follow with where  
+to add shared code and how to run tests.
+
+### Guide layout
+
+Give each guide a descriptive title and start with the action or behavior it covers. Use short  
+sections in the order the reader needs them. Add a linked contents list when a guide has several  
+substantial sections.
+
+Keep complete option tables, format details and platform limits in guides. Put implementation  
+details in developer guides and test procedures in the test documentation. Keep guidance in one  
+place and link to it where it is needed. Use lowercase filenames with hyphens.
+
+### Markdown and examples
+
+- Use plain English and sentence-case headings. Write directly about the tool. Prefer a short  
+  link such as `See [Building](../README.md#building) for build and install commands.` when it  
+  answers a practical question. Skip remarks about the README itself and obvious instructions.
+- Keep one thought per paragraph. Use a blank line when the topic changes. Use two trailing  
+  spaces at a sentence boundary when related statements should appear on consecutive lines.  
+  Leave line wraps within a sentence soft so the browser can wrap it naturally. Keep source  
+  prose near 100 columns where practical. Leave tables and code blocks unwrapped.
+- Use bullets for lists of peers such as supported platforms, modes or architectures. Place  
+  the lead-in next to the list it introduces. Use tables when readers compare commands, options  
+  or formats. Keep cells short.
+- Use inline code for commands, options, environment variables, package names, paths and  
+  architecture names such as `arm64` and `x86_64`. Put copyable shell commands in fenced  
+  `sh` blocks. In a tool's directory, use `./tool` consistently for the binary built there.
+- Check examples, supported platforms and limits against the code. Say which cases were tested  
+  when that matters. Use relative links within the repository and check their targets and  
+  heading anchors after edits.
 
 ## common
 
