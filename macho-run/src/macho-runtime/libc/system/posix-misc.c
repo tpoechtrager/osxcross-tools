@@ -16,6 +16,9 @@
 #include <sys/socket.h>
 
 size_t strnlen(const char*, size_t); /* not declared by the iOS 4.2 SDK */
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0x01000000
+#endif
 #ifndef CLOCK_MONOTONIC /* the iOS 4.2 SDK has no clock_gettime; the C library has one */
 #define CLOCK_MONOTONIC 6
 extern int clock_gettime(int, struct timespec*);

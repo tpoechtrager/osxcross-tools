@@ -8,6 +8,10 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#ifndef VM_FLAGS_OVERWRITE /* not in the iOS 4.2 SDK */
+#define VM_FLAGS_OVERWRITE 0x4000
+#endif
+
 extern int emu_vm_accessible(uint64_t addr, uint64_t size, int prot); /* mach-vm-region.c */
 extern long emu_vm_query(long what, unsigned long addr, uint64_t* block);
 
