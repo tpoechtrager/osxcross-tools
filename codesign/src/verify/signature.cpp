@@ -164,6 +164,8 @@ const char *getMessage(Status status) {
     return "resource envelope is obsolete (custom omit rules)";
   case WEAK_RESOURCE_ENVELOPE:
     return "resource envelope is obsolete (version 1 signature)";
+  case INVALID_RESOURCE_RULES:
+    return "invalid resource specification rule(s)";
   case INVALID_SEALED_RESOURCES:
     return "the sealed resource directory is invalid";
   case UNSEALED_ROOT:

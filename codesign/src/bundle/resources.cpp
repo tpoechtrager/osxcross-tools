@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <iterator>
 #include <cerrno>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -324,36 +325,56 @@ plist::Value rulesToPlist(const std::vector<Rule> &rules) {
   return dict;
 }
 
-bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
-                    std::string &error) {
-  if (!dict.isDict()) {
-    error = "the resource rules are missing";
+// Apple's codesign takes signed and unsigned 32-bit integers and compares
+// them unsigned; other numbers are an error.
+bool readWeight(const plist::Value &value, double &weight) {
+  if (value.type != plist::Value::INTEGER && value.type != plist::Value::REAL)
     return false;
-  }
 
+  const double number = strtod(value.string.c_str(), nullptr);
+
+  if (!(number >= INT32_MIN && number <= UINT32_MAX) ||
+      number != std::floor(number))
+    return false;
+
+  weight = static_cast<uint32_t>(static_cast<int64_t>(number));
+  return true;
+}
+
+bool readFlag(const plist::Value &value, bool &flag) {
+  flag = value.boolean;
+  return value.type == plist::Value::NONE ||
+         value.type == plist::Value::BOOLEAN;
+}
+
+// False if a rule is one that Apple's codesign does not accept.
+bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
+                    std::string &detail) {
   size_t budget = MaxPatternBudget;
 
   for (size_t i = 0; i < dict.keys.size(); ++i) {
     const plist::Value &value = dict.values[i];
     double weight = 1;
     bool omit = false, optional = false, nested = false;
+    bool ok = true;
 
-    if (value.isDict()) {
-      if (!value["weight"].string.empty())
-        weight = atof(value["weight"].string.c_str());
-
-      omit = value["omit"].boolean;
-      optional = value["optional"].boolean;
-      nested = value["nested"].boolean;
-    } else if (value.type != plist::Value::BOOLEAN || !value.boolean) {
-      continue;
+    if (value.type == plist::Value::BOOLEAN) {
+      omit = !value.boolean;
+    } else {
+      const plist::Value &number = value["weight"];
+      ok = value.isDict() &&
+           (number.type == plist::Value::NONE || readWeight(number, weight)) &&
+           readFlag(value["omit"], omit) &&
+           readFlag(value["optional"], optional) &&
+           readFlag(value["nested"], nested);
     }
 
-    rules.push_back(makeRule(dict.keys[i], weight, omit, optional, nested,
-                             budget));
+    if (ok)
+      rules.push_back(makeRule(dict.keys[i], weight, omit, optional, nested,
+                               budget));
 
-    if (!rules.back().regex) {
-      error = "invalid resource rule " + dict.keys[i];
+    if (!ok || !rules.back().regex) {
+      detail = "invalid resource rule " + dict.keys[i];
       return false;
     }
   }
@@ -777,8 +798,15 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
 
   std::vector<Rule> rules;
 
-  if (!rulesFromPlist(stored["rules2"], rules, error))
+  if (!stored["rules2"].isDict()) {
+    error = "the resource rules are missing";
     return false;
+  }
+
+  if (!rulesFromPlist(stored["rules2"], rules, result.detail)) {
+    result.status = verify::INVALID_RESOURCE_RULES;
+    return true;
+  }
 
   std::map<std::string, Seal> seals;
 

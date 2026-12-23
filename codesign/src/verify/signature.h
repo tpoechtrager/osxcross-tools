@@ -49,6 +49,7 @@ enum Status {
   // to omit, or only version 1 rules.
   WEAK_RESOURCE_RULES,
   WEAK_RESOURCE_ENVELOPE,
+  INVALID_RESOURCE_RULES,
   // CodeResources has entries that cannot be understood.
   INVALID_SEALED_RESOURCES,
   // Contents that nothing seals, next to Contents/ or in _CodeSignature/.

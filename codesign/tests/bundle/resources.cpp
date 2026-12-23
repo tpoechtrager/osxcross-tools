@@ -22,14 +22,9 @@
 namespace {
 
 // Checks an app against a CodeResources file with these rules in "rules2"
-// and no files. Returns the error; empty if the file was accepted.
-std::string checkWithRules(const bundle::Bundle &bundle,
-                           const std::vector<std::string> &patterns) {
-  std::string rules;
-
-  for (const std::string &pattern : patterns)
-    rules += "<key>" + pattern + "</key><true/>";
-
+// and no files. Returns the detail if the rules are invalid, else "".
+std::string checkRules(const bundle::Bundle &bundle,
+                       const std::string &rules) {
   const std::string data =
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
       "<plist version=\"1.0\"><dict><key>files2</key><dict/>"
@@ -39,7 +34,24 @@ std::string checkWithRules(const bundle::Bundle &bundle,
   bundle::checkCodeResources(bundle, util::Bytes(data.begin(), data.end()),
                              bundle::ResourceOptions(), nullptr, result,
                              error);
-  return error;
+
+  if (!error.empty())
+    return error;
+
+  CHECK_EQ(result.status, result.detail.empty()
+                              ? verify::VALID
+                              : verify::INVALID_RESOURCE_RULES);
+  return result.detail;
+}
+
+std::string checkWithRules(const bundle::Bundle &bundle,
+                           const std::vector<std::string> &patterns) {
+  std::string rules;
+
+  for (const std::string &pattern : patterns)
+    rules += "<key>" + pattern + "</key><true/>";
+
+  return checkRules(bundle, rules);
 }
 
 std::string checkWithRule(const bundle::Bundle &bundle,
@@ -113,6 +125,60 @@ TEST("CodeResources rules that need too much time or memory") {
   CHECK_CONTAINS(checkWithRules(bundle, patterns), message);
   patterns.resize(5);
   CHECK_EQ(checkWithRules(bundle, patterns), "");
+}
+
+TEST("the values of CodeResources rules") {
+  bundle::Bundle bundle;
+  std::string error;
+  REQUIRE(bundle::openBundle(harness::makeMacApp(), "", bundle, error));
+  const auto accepts = [&](const std::string &value) {
+    return checkRules(bundle, "<key>^x$</key>" + value).empty();
+  };
+  const auto dict = [](const std::string &content) {
+    return "<dict><key>" + content + "</dict>";
+  };
+  // As Apple's codesign on macOS 26.
+  CHECK(accepts("<true/>"));
+  CHECK(accepts("<false/>"));
+  CHECK(accepts("<dict/>"));
+  CHECK(accepts(dict("weight</key><real>-1</real>")));
+  CHECK(accepts(dict("weight</key><integer>4294967295</integer>")));
+  CHECK(accepts(dict("omit</key><false/>")));
+  CHECK(accepts(dict("unknown</key><string>x</string>")));
+
+  CHECK(!accepts("<integer>1</integer>"));
+  CHECK(!accepts("<real>1</real>"));
+  CHECK(!accepts("<string>x</string>"));
+  CHECK(!accepts("<array/>"));
+  CHECK(!accepts(dict("weight</key><string>20</string>")));
+  CHECK(!accepts(dict("weight</key><integer>4294967296</integer>")));
+  CHECK(!accepts(dict("weight</key><real>nan</real>")));
+  CHECK(!accepts(dict("weight</key><real>1.5</real>")));
+  CHECK(!accepts(dict("omit</key><integer>1</integer>")));
+  CHECK(!accepts(dict("optional</key><integer>1</integer>")));
+  CHECK(!accepts(dict("nested</key><string>true</string>")));
+}
+
+TEST("the rule false omits a file") {
+  const std::string app = harness::makeMacApp();
+  bundle::Bundle bundle;
+  std::string error;
+  REQUIRE(bundle::openBundle(app, "", bundle, error));
+  const auto check = [&](const std::string &rule) {
+    const std::string data =
+        "<plist version=\"1.0\"><dict><key>files2</key><dict/>"
+        "<key>rules2</key><dict><key>^Resources/a.txt$</key>" + rule +
+        "<key>^Resources/a</key><dict><key>weight</key><real>0</real></dict>"
+        "</dict></dict></plist>";
+    bundle::ResourceResult result;
+    CHECK(bundle::checkCodeResources(
+        bundle, util::toBytes(data), bundle::ResourceOptions(), nullptr,
+        result, error));
+    return result.problems;
+  };
+  CHECK_EQ(check("<true/>"),
+           std::vector<std::string>({"file added: Resources/a.txt"}));
+  CHECK_EQ(check("<false/>"), std::vector<std::string>());
 }
 
 TEST("weak resource rules") {
