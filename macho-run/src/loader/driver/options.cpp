@@ -14,7 +14,8 @@ extern char** environ;
 
 static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns", "--env",
                                          "--stack-mb", "--lib-dir", "--slice",  "--slice-us", "--arch",
-                                         "--gdb",    "--terminal-fd", "--child", "--old-helper"};
+                                         "--gdb",    "--terminal-fd", "--child", "--old-helper",
+                                         "--argv0"};
 
 static const char* USAGE =
     "usage: macho-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--clean-env] "
@@ -169,6 +170,7 @@ static Options parseBinfmtOptions(int argc, char** argv) {
 Options parseOptions(int argc, char** argv) {
   Options o;
   bool cleanEnv = false;
+  bool argv0Given = false;
   const char* unicornOption = nullptr;
   int i = 1;
   const char* name = strrchr(argv[0], '/');
@@ -321,6 +323,9 @@ Options parseOptions(int argc, char** argv) {
       o.children.push_back((int)toInt(a, val));
     } else if (a == "--old-helper") { // not in the usage text: see Options::oldHelper
       o.oldHelper = (int)toInt(a, val);
+    } else if (a == "--argv0") { // not in the usage text: see Options::argv0
+      o.argv0 = val;
+      argv0Given = true;
     } else if (a == "--green-threads") {
       if (has_val) {
         usageError("argument --green-threads: expected no value");
@@ -350,7 +355,10 @@ Options parseOptions(int argc, char** argv) {
   }
 
   o.program = argv[i++];
-  o.argv0 = o.program;
+
+  if (!argv0Given) {
+    o.argv0 = o.program;
+  }
 
   for (; i < argc; i++) {
     o.args.push_back(argv[i]);

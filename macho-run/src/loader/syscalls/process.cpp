@@ -442,6 +442,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       a.push_back(dd);
     }
 
+    if (!argv.empty() && argv[0] != path) {
+      a.push_back("--argv0");
+      a.push_back(argv[0]);
+    }
+
     a.push_back("--");
     a.push_back(path);
     a.insert(a.end(), argv.begin() + (argv.empty() ? 0 : 1), argv.end());

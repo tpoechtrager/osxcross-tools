@@ -595,9 +595,9 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     snprintf(p.comm, sizeof p.comm, "%s", stat.substr(lp + 1, rp - lp - 1).c_str());
 
     if (what == EMU_SYSINFO_SELF) { // the name of the guest program, not that of the loader
-      const std::string& argv0 = machine.options().argv0.empty() ? machine.options().program : machine.options().argv0;
-      size_t slash = argv0.rfind('/');
-      snprintf(p.comm, 17, "%s", argv0.c_str() + (slash == std::string::npos ? 0 : slash + 1));
+      const std::string& program = machine.options().program;
+      size_t slash = program.rfind('/');
+      snprintf(p.comm, 17, "%s", program.c_str() + (slash == std::string::npos ? 0 : slash + 1));
     }
 
     char state = '?';

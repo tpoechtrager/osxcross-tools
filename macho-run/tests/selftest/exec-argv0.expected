@@ -1,0 +1,3 @@
+child: other name HUP ignored, INT default, USR1 default, PIPE ignored, CHLD default
+status 0
+last: -login HUP ignored, INT default, USR1 default, PIPE default, CHLD default

@@ -226,8 +226,8 @@ Signals::~Signals() {
   }
 }
 
-// A program starts with the signals blocked that its parent had blocked. The loader keeps that mask as the
-// program's and unblocks the signals on the host, where the masks of the program do not exist.
+// A program starts with the signals ignored and blocked that its parent ignored and blocked. The loader keeps the mask
+// as the program's and unblocks the signals on the host, where the masks of the program do not exist.
 Signals::Signals(Machine& m) : m(m) {
   sigset_t blocked;
 
@@ -243,6 +243,20 @@ Signals::Signals(Machine& m) : m(m) {
 
   sigemptyset(&blocked);
   pthread_sigmask(SIG_SETMASK, &blocked, nullptr);
+
+  for (int s = 1; s < NSIG_D; s++) {
+    struct sigaction old;
+
+    if (s == D_PIPE ? m.options().ignoresSigpipe
+                    : toHost(s) && sigaction(toHost(s), nullptr, &old) == 0 && old.sa_handler == SIG_IGN) {
+      act[s].handler = 1;
+    }
+  }
+
+  if (act[D_CHLD].handler == 1) {
+    chldFlags = D_SA_NOCLDWAIT;
+    setHostAction(D_CHLD); // the loader needs the status of its helper
+  }
 }
 
 uint64_t Signals::curId() {

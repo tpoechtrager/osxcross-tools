@@ -44,7 +44,10 @@ struct Options {
   bool ptrauthNoted = false; // --ptrauth-noted, from the loader of the parent: it has said so already
   int gdbPort = -1;          // --gdb PORT: wait for a debugger (0: a free port)
   std::string program;
-  std::string argv0; // argv[0] of the guest: the program, or the name that a binfmt_misc start was given
+  // argv[0] of the guest: the program, the name that a binfmt_misc start was given, or the one of an exec or spawn of
+  // another macho-run (--argv0).
+  std::string argv0;
+  bool ignoresSigpipe = false; // SIGPIPE was ignored when macho-run started; the loader itself always ignores it
   int execFd = -1;   // binfmt_misc flag O: the kernel has opened the program (it may not be readable by path)
   std::vector<std::string> args;
 };

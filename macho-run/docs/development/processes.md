@@ -40,7 +40,9 @@ A host program gets the signal mask of the guest.
 The loader ignores `SIGPIPE`, so a host program
 gets the default action for it unless the guest ignores it too.  
 A signal that only the guest ignores
-has the default action in a host program, and a new `macho-run` starts with an empty mask.
+has the default action in a host program, and a new `macho-run` starts with an empty mask.  
+A program starts with the signals ignored that `macho-run` found ignored, as with `nohup`.  
+`argv[0]` of `execve` and `posix_spawn` reaches the program, also when it is not the path.
 
 The guest inherits the host environment unless `--clean-env` is set.  
 If `PATH` is missing, `getenv("PATH")` returns `/usr/local/bin:/usr/bin:/bin`.  
