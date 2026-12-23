@@ -50,6 +50,14 @@ MODULE_SRCS_formats = \
   formats/extract/names.cpp \
   formats/extract/output.cpp \
   formats/extract/tree-writer.cpp \
+  formats/image/apfs/btree.cpp \
+  formats/image/apfs/container.cpp \
+  formats/image/apfs/file-system.cpp \
+  formats/image/apfs/node-cache.cpp \
+  formats/image/apfs/node.cpp \
+  formats/image/apfs/object-map.cpp \
+  formats/image/apfs/object.cpp \
+  formats/image/apfs/volume-info.cpp \
   formats/image/decmpfs.cpp \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
