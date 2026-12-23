@@ -95,6 +95,7 @@ const std::string& fallbackDir() {
   return dir;
 }
 
+#ifdef __linux__
 // Creates FILE with a semaphore in it. The file gets its name when it is complete. False: errno.
 bool createSem(const std::string& file, mode_t mode, unsigned value) {
   // Not mkstemp: open applies the umask to MODE. Reading the umask means changing it, and other threads create files
@@ -122,43 +123,45 @@ bool createSem(const std::string& file, mode_t mode, unsigned value) {
   errno = e;
   return ok;
 }
+#endif
 
 sem_t* openSem(const std::string& name, int flags, mode_t mode, unsigned value) {
-  if (fallbackDir().empty()) {
-    return sem_open(name.c_str(), flags, mode, value);
-  }
+#ifdef __linux__
+  if (!fallbackDir().empty()) {
+    const std::string file = fallbackDir() + name;
 
-  const std::string file = fallbackDir() + name;
-
-  for (;;) {
-    if ((flags & O_CREAT) && !createSem(file, mode, value) && (errno != EEXIST || (flags & O_EXCL))) {
-      return SEM_FAILED;
-    }
-
-    int fd = open(file.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
-
-    if (fd < 0) {
-      if (errno == ENOENT && (flags & O_CREAT)) {
-        continue; // unlinked meanwhile
+    for (;;) {
+      if ((flags & O_CREAT) && !createSem(file, mode, value) && (errno != EEXIST || (flags & O_EXCL))) {
+        return SEM_FAILED;
       }
 
-      return SEM_FAILED;
+      int fd = open(file.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+
+      if (fd < 0) {
+        if (errno == ENOENT && (flags & O_CREAT)) {
+          continue; // unlinked meanwhile
+        }
+
+        return SEM_FAILED;
+      }
+
+      struct stat st;
+      void* p = MAP_FAILED;
+
+      if (fstat(fd, &st) == 0 && st.st_size == (off_t)sizeof(sem_t)) {
+        p = mmap(nullptr, sizeof(sem_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+      } else {
+        errno = EINVAL;
+      }
+
+      int e = errno;
+      close(fd);
+      errno = e;
+      return p == MAP_FAILED ? SEM_FAILED : (sem_t*)p;
     }
-
-    struct stat st;
-    void* p = MAP_FAILED;
-
-    if (fstat(fd, &st) == 0 && st.st_size == (off_t)sizeof(sem_t)) {
-      p = mmap(nullptr, sizeof(sem_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    } else {
-      errno = EINVAL;
-    }
-
-    int e = errno;
-    close(fd);
-    errno = e;
-    return p == MAP_FAILED ? SEM_FAILED : (sem_t*)p;
   }
+#endif
+  return sem_open(name.c_str(), flags, mode, value);
 }
 
 int closeSem(sem_t* s) {

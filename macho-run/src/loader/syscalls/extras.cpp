@@ -21,12 +21,14 @@
 
 namespace {
 
-constexpr int ENoAttr = 93;     // ENOATTR of Darwin
 constexpr int ENotSup = 45;     // ENOTSUP
+constexpr int EFault = 14;
+
+#ifdef __linux__
+constexpr int ENoAttr = 93;     // ENOATTR of Darwin
 constexpr int ERange = 34;
 constexpr int ENameTooLong = 63;
 constexpr int EInval = 22;
-constexpr int EFault = 14;
 constexpr int EBadF = 9;
 constexpr int ENotTty = 25;
 
@@ -40,7 +42,6 @@ int64_t fail() {
   return -fileError(errno);
 }
 
-#ifdef __linux__
 // The names of the program live in the "user." namespace of the host, whatever they are.
 const char* const UserPrefix = "user.";
 

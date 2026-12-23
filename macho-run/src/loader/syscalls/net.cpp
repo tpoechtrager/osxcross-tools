@@ -865,9 +865,9 @@ int64_t NetCall::run(NetOp op) {
     case NetOp::Bind: {
       sockaddr_storage ss;
       socklen_t hl;
-      uint8_t fam = 0;
 
 #ifdef SO_DOMAIN
+      uint8_t fam = 0;
       // The family of the address has to be the one of the socket, whatever its length.
       int domain = 0;
       socklen_t dl = sizeof domain;

@@ -65,6 +65,7 @@ uint32_t darwinFlags(uint32_t f) {
   return (f & IFF_MULTICAST) ? out | 0x8000 : out;
 }
 
+#ifdef __linux__
 uint32_t mtuOf(const char* name) {
   LoaderFdLimit raised;
   int s = socket(AF_INET, SOCK_DGRAM, 0);
@@ -84,7 +85,6 @@ uint32_t mtuOf(const char* name) {
   return mtu;
 }
 
-#ifdef __linux__
 // The link address (sockaddr_dl) and if_data of an AF_PACKET entry.
 void linkEntry(const ifaddrs* i, Record& r) {
   const sockaddr_ll* ll = reinterpret_cast<const sockaddr_ll*>(i->ifa_addr);
