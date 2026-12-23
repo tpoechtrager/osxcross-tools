@@ -151,6 +151,10 @@ emulation has these limits:
   trap, so macho-run cannot help.
 - A loop of `ldxr` and `stxr` with one of the emulated instructions in between never ends. Compilers do  
   not generate that.
+- An emulated atomic can wait for a long time while another core changes the same word in a loop of `ldxr`  
+  and `stxr` without a pause (up to 90 ms measured on the RK3399). The signals of the thread wait too.
+- Code in memory that is executable but not readable is not emulated on a CPU that enforces this (EPAN),  
+  because macho-run has to read the instruction. The program gets the `SIGILL`.
 
 An x86_64h program needs AVX, AVX2, FMA, F16C, BMI1, BMI2, LZCNT and MOVBE  
 (Haswell or later). Without them it ends with status 118 before it starts: Unicorn has no AVX, and a  
