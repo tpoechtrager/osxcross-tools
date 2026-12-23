@@ -1206,6 +1206,9 @@ TEST("entitlements of the sandbox, the hardened runtime and none") {
            {{"ARCHS", "x86_64"},
             {"ENABLE_APP_SANDBOX", "YES"},
             {"ENABLE_USER_SELECTED_FILES", "readonly"},
+            {"ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER", "readwrite"},
+            {"ENABLE_FILE_ACCESS_MUSIC_FOLDER", "YES"},
+            {"RUNTIME_EXCEPTION_ALLOW_JIT", "YES"},
             {"ENABLE_OUTGOING_NETWORK_CONNECTIONS", "YES"},
             {"ENABLE_RESOURCE_ACCESS_CAMERA", "YES"}},
            p);
@@ -1213,10 +1216,13 @@ TEST("entitlements of the sandbox, the hardened runtime and none") {
   REQUIRE(packaging);
 
   for (const char *name : {"app-sandbox", "device.camera", "network.client",
-                           "files.user-selected.read-only"})
+                           "files.user-selected.read-only",
+                           "files.downloads.read-write", "cs.allow-jit"})
     CHECK_CONTAINS(packaging->content,
                    std::string("\t<key>com.apple.security.") + name +
                        "</key>\n\t<true/>\n");
+
+  CHECK_NOT_CONTAINS(packaging->content, "assets.music");
 
   // With a file, a tool gets no application identifier.
   makePlan("tool", "tool",
@@ -1273,8 +1279,10 @@ TEST("the entitlements of an app for a simulator") {
       file, "<plist version=\"1.0\"><dict>"
             "<key>com.apple.security.app-sandbox</key><true/>"
             "<key>com.apple.security.application-groups</key>"
-            "<string>g</string><key>k</key>"
-            "<string>$(AppIdentifierPrefix)k</string></dict></plist>"));
+            "<string>g</string>"
+            "<key>com.apple.security.hardened-process</key><true/>"
+            "<key>k</key><string>$(AppIdentifierPrefix)k</string>"
+            "</dict></plist>"));
   Planned p;
   makePlan("ios-app", "ios-app",
            {{"SDKROOT", "iphonesimulator"},
@@ -1300,7 +1308,9 @@ TEST("the entitlements of an app for a simulator") {
                  "<dict>\n\t<key>application-identifier</key>\n"
                  "\t<string>FAKETEAMID.org.example.app</string>\n"
                  "\t<key>com.apple.security.application-groups</key>\n"
-                 "\t<string>g</string>\n\t<key>k</key>\n"
+                 "\t<string>g</string>\n"
+                 "\t<key>com.apple.security.hardened-process</key>\n"
+                 "\t<true/>\n\t<key>k</key>\n"
                  "\t<string>FAKETEAMID.k</string>\n</dict>");
   CHECK_CONTAINS(join(findStep(p.steps, "CodeSign")->command),
                  "codesign --force --sign - --entitlements ");

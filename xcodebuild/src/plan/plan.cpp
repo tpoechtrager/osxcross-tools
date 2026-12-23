@@ -1674,11 +1674,14 @@ struct Planner {
         const std::string &key = source.keys[i];
 
         if (!util::startsWith(key, "com.apple.security.") ||
-            key == "com.apple.security.application-groups")
+            key == "com.apple.security.application-groups" ||
+            key == "com.apple.security.hardened-process" ||
+            key == "com.apple.security.system-groups")
           value.set(key, source.values[i]);
       }
 
-      if (hasBase || addIdentifier)
+      if ((hasBase || addIdentifier) &&
+          value["application-identifier"].type == plist::Value::NONE)
         value.set("application-identifier", plist::makeString(identifier));
 
       if (addIdentifier) {
@@ -1706,21 +1709,71 @@ struct Planner {
       value.set("com.apple.security.get-task-allow",
                 plist::makeBoolean(true));
 
-    if (isYes(table, "ENABLE_APP_SANDBOX")) {
-      const plist::Value yes = plist::makeBoolean(true);
-      value.set("com.apple.security.app-sandbox", yes);
+    addCapabilities(value);
+    return value;
+  }
 
-      if (table.get("ENABLE_USER_SELECTED_FILES") == "readonly")
-        value.set("com.apple.security.files.user-selected.read-only", yes);
+  // Adds the entitlements of the settings for the sandbox and the hardened
+  // runtime. Xcode does not require ENABLE_APP_SANDBOX or
+  // ENABLE_HARDENED_RUNTIME for the others.
+  void addCapabilities(plist::Value &value) {
+    static const struct {
+      const char *setting;
+      const char *entitlement;
+    } Capabilities[] = {
+        {"ENABLE_APP_SANDBOX", "app-sandbox"},
+        {"ENABLE_INCOMING_NETWORK_CONNECTIONS", "network.server"},
+        {"ENABLE_OUTGOING_NETWORK_CONNECTIONS", "network.client"},
+        {"ENABLE_RESOURCE_ACCESS_AUDIO_INPUT", "device.audio-input"},
+        {"ENABLE_RESOURCE_ACCESS_BLUETOOTH", "device.bluetooth"},
+        {"ENABLE_RESOURCE_ACCESS_CALENDARS",
+         "personal-information.calendars"},
+        {"ENABLE_RESOURCE_ACCESS_CAMERA", "device.camera"},
+        {"ENABLE_RESOURCE_ACCESS_CONTACTS",
+         "personal-information.addressbook"},
+        {"ENABLE_RESOURCE_ACCESS_LOCATION", "personal-information.location"},
+        {"ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY",
+         "personal-information.photos-library"},
+        {"ENABLE_RESOURCE_ACCESS_PRINTING", "print"},
+        {"ENABLE_RESOURCE_ACCESS_USB", "device.usb"},
+        {"AUTOMATION_APPLE_EVENTS", "automation.apple-events"},
+        {"RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES",
+         "cs.allow-dyld-environment-variables"},
+        {"RUNTIME_EXCEPTION_ALLOW_JIT", "cs.allow-jit"},
+        {"RUNTIME_EXCEPTION_ALLOW_UNSIGNED_EXECUTABLE_MEMORY",
+         "cs.allow-unsigned-executable-memory"},
+        {"RUNTIME_EXCEPTION_DEBUGGING_TOOL", "cs.debugger"},
+        {"RUNTIME_EXCEPTION_DISABLE_EXECUTABLE_PAGE_PROTECTION",
+         "cs.disable-executable-page-protection"},
+        {"RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION",
+         "cs.disable-library-validation"},
+    };
+    static const struct {
+      const char *setting;
+      const char *entitlement;
+    } FileAccess[] = {
+        {"ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER", "files.downloads"},
+        {"ENABLE_FILE_ACCESS_MOVIES_FOLDER", "assets.movies"},
+        {"ENABLE_FILE_ACCESS_MUSIC_FOLDER", "assets.music"},
+        {"ENABLE_FILE_ACCESS_PICTURE_FOLDER", "assets.pictures"},
+        {"ENABLE_USER_SELECTED_FILES", "files.user-selected"},
+    };
+    const std::string prefix = "com.apple.security.";
+    const plist::Value yes = plist::makeBoolean(true);
 
-      if (isYes(table, "ENABLE_OUTGOING_NETWORK_CONNECTIONS"))
-        value.set("com.apple.security.network.client", yes);
-
-      if (isYes(table, "ENABLE_RESOURCE_ACCESS_CAMERA"))
-        value.set("com.apple.security.device.camera", yes);
+    for (const auto &capability : Capabilities) {
+      if (isYes(table, capability.setting))
+        value.set(prefix + capability.entitlement, yes);
     }
 
-    return value;
+    for (const auto &access : FileAccess) {
+      const std::string mode = table.get(access.setting);
+
+      if (mode == "readonly")
+        value.set(prefix + access.entitlement + ".read-only", yes);
+      else if (mode == "readwrite")
+        value.set(prefix + access.entitlement + ".read-write", yes);
+    }
   }
 
   // Writes a file with entitlements and returns its path. Entitlements of
