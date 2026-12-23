@@ -5,7 +5,8 @@
  *
  * emulate [RUNS [NAME]]: RUNS per group (100000), only the groups whose name contains NAME.
  * emulate --checksum [RUNS [NAME]]: runs the vector groups in the emulation only, on any arm64 CPU, and prints a
- * checksum of the results of each. It must be the same as on a CPU that has the instructions.
+ * checksum of the results of each. It must be the same as on a CPU that has the instructions. With CHECKSUM_RUNS, the
+ * default here, it must be the one in the table below.
  * emulate --all [STEP [NAME]]: every instruction of FP16 with one operand, with all rounding modes, with and without DN
  * and FZ16, with every STEPth value (1: with all). */
 #include "../../src/native-runner/emulate-aarch64.h"
@@ -152,6 +153,9 @@ static unsigned random_reg(void) {
  * COMPARE_ZERO only Rn and IMMEDIATE only Rd. */
 enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR, UNARY, COMPARE, COMPARE_ZERO, IMMEDIATE };
 
+/* Changes of the test data, of the name or of a group change the checksum. */
+#define CHECKSUM_RUNS 10000
+
 #define HALF (1ul << 9 | 1ul << 10) /* scalar and vector */
 
 static const struct group {
@@ -160,64 +164,65 @@ static const struct group {
   uint32_t insn, random; /* RANDOM: the bits besides the registers that are free, without the reserved encodings */
   enum operands operands;
   int lanes; /* what the vector registers hold, see random_vector() */
+  uint64_t checksum; /* of the vector groups, from a CPU on which the emulation agrees with the instructions */
 } groups[] = {
-    {"ldadd ... ldumin", 1ul << 8, 0x38200000, 0xc0c07000, ATOMIC, 0},
-    {"swp", 1ul << 8, 0x38208000, 0xc0c00000, ATOMIC, 0},
-    {"cas", 1ul << 8, 0x08a07c00, 0xc0408000, CAS, 0},
-    {"casp", 1ul << 8, 0x08207c00, 0x40408000, CASP, 0},
-    {"ldapr", 1ul << 15, 0x38bfc000, 0xc0000000, LOAD, 0},
-    {"ldapur, stlur", 1ul << 26, 0x19000000, 0xc05ff000, OFFSET, 0},
-    {"ldapurs", 1ul << 26, 0x19800000, 0x405ff000, OFFSET, 0},
-    {"ldapursw", 1ul << 26, 0x99800000, 0x001ff000, OFFSET, 0},
-    {"eor3", 1ul << 17, 0xce000000, 0x00007c00, VECTOR, 0},
-    {"bcax", 1ul << 17, 0xce200000, 0x00007c00, VECTOR, 0},
-    {"rax1", 1ul << 17, 0xce608c00, 0, VECTOR, 0},
-    {"xar", 1ul << 17, 0xce800000, 0x0000fc00, VECTOR, 0},
-    {"xar #0", 1ul << 17, 0xce800000, 0, VECTOR, 0},
-    {"udot, sdot", 1ul << 20, 0x0e809400, 0x60000000, VECTOR, 0},
-    {"udot, sdot by element", 1ul << 20, 0x0f80e000, 0x60200800, VECTOR, 0},
-    {"fjcvtzs", 1ul << 13, 0x1e7e0000, 0, UNARY, 64},
-    {"fcmla .s", 1ul << 14, 0x2e80c400, 0x40001800, VECTOR, 32},
-    {"fcmla .d", 1ul << 14, 0x6ec0c400, 0x00001800, VECTOR, 64},
-    {"fcadd .s", 1ul << 14, 0x2e80e400, 0x40001000, VECTOR, 32},
-    {"fcadd .d", 1ul << 14, 0x6ec0e400, 0x00001000, VECTOR, 64},
-    {"fcmla .h", 1ul << 14, 0x2e40c400, 0x40001800, VECTOR, 16},
-    {"fcadd .h", 1ul << 14, 0x2e40e400, 0x40001000, VECTOR, 16},
-    {"fcmla .h by element", 1ul << 14, 0x2f401000, 0x40206800, VECTOR, 16},
-    {"fcmla .s by element", 1ul << 14, 0x6f801000, 0x00006800, VECTOR, 32},
-    {"sqrdmlah, sqrdmlsh .h", 1ul << 12, 0x2e408400, 0x40000800, VECTOR, -16},
-    {"sqrdmlah, sqrdmlsh .s", 1ul << 12, 0x2e808400, 0x40000800, VECTOR, -32},
-    {"sqrdmlah, sqrdmlsh h", 1ul << 12, 0x7e408400, 0x00000800, VECTOR, -16},
-    {"sqrdmlah, sqrdmlsh s", 1ul << 12, 0x7e808400, 0x00000800, VECTOR, -32},
-    {"sqrdmlah, sqrdmlsh .h by element", 1ul << 12, 0x2f40d000, 0x40302800, VECTOR, -16},
-    {"sqrdmlah, sqrdmlsh .s by element", 1ul << 12, 0x2f80d000, 0x40302800, VECTOR, -32},
-    {"sqrdmlah, sqrdmlsh h by element", 1ul << 12, 0x7f40d000, 0x00302800, VECTOR, -16},
-    {"sqrdmlah, sqrdmlsh s by element", 1ul << 12, 0x7f80d000, 0x00302800, VECTOR, -32},
-    {"half: fmov, fabs, fneg, fsqrt, frint*", HALF, 0x1ee04000, 0x00078000, UNARY, 16},
-    {"half: fcvt*, scvtf, ucvtf, fmov", HALF, 0x1ee00000, 0x801f0000, UNARY, 16},
-    {"half: fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x1ec00000, 0x801ffc00, UNARY, 16},
-    {"half: fmov of an immediate", HALF, 0x1ee01000, 0x001fe000, IMMEDIATE, 16},
-    {"half: fcmp, fcmpe", HALF, 0x1ee02000, 0x00000010, COMPARE, 16},
-    {"half: fcmp, fcmpe with 0", HALF, 0x1ee02008, 0x00000010, COMPARE_ZERO, 16},
-    {"half: fccmp, fccmpe", HALF, 0x1ee00400, 0x0000f01f, COMPARE, 16},
-    {"half: fcsel", HALF, 0x1ee00c00, 0x0000f000, VECTOR, 16},
-    {"half: fmul ... fnmul", HALF, 0x1ee00800, 0x0000f000, VECTOR, 16},
-    {"half: fmadd, fmsub, fnmadd, fnmsub", HALF, 0x1fc00000, 0x0020fc00, VECTOR, 16},
-    {"half: three vectors", HALF, 0x0e400400, 0x60803800, VECTOR, 16},
-    {"half: three scalars", HALF, 0x5e400400, 0x20803800, VECTOR, 16},
-    {"half: vector by element", HALF, 0x0f000000, 0x6030f800, VECTOR, 16},
-    {"half: scalar by element", HALF, 0x5f000000, 0x2030f800, VECTOR, 16},
-    {"half: two vectors", HALF, 0x0e780800, 0x6081f000, UNARY, 16},
-    {"half: two scalars", HALF, 0x5e780800, 0x2081f000, UNARY, 16},
-    {"half: all elements", HALF, 0x0e300800, 0x4081f000, UNARY, 16},
-    {"half: pair of scalars", HALF, 0x5e300800, 0x0081f000, UNARY, 16},
-    {"half: vector fmov of an immediate", HALF, 0x0f00fc00, 0x400703e0, IMMEDIATE, 16},
-    {"half: vector fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x0f10e400, 0x600f1800, UNARY, 16},
-    {"half: scalar fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x5f10e400, 0x200f1800, UNARY, 16},
-    {"fmlal, fmlsl", 1ul << 23, 0x0e20ec00, 0x40800000, VECTOR, MIXED},
-    {"fmlal2, fmlsl2", 1ul << 23, 0x2e20cc00, 0x40800000, VECTOR, MIXED},
-    {"fmlal, fmlsl by element", 1ul << 23, 0x0f800000, 0x40304800, VECTOR, MIXED},
-    {"fmlal2, fmlsl2 by element", 1ul << 23, 0x2f808000, 0x40304800, VECTOR, MIXED},
+    {"ldadd ... ldumin", 1ul << 8, 0x38200000, 0xc0c07000, ATOMIC, 0, 0},
+    {"swp", 1ul << 8, 0x38208000, 0xc0c00000, ATOMIC, 0, 0},
+    {"cas", 1ul << 8, 0x08a07c00, 0xc0408000, CAS, 0, 0},
+    {"casp", 1ul << 8, 0x08207c00, 0x40408000, CASP, 0, 0},
+    {"ldapr", 1ul << 15, 0x38bfc000, 0xc0000000, LOAD, 0, 0},
+    {"ldapur, stlur", 1ul << 26, 0x19000000, 0xc05ff000, OFFSET, 0, 0},
+    {"ldapurs", 1ul << 26, 0x19800000, 0x405ff000, OFFSET, 0, 0},
+    {"ldapursw", 1ul << 26, 0x99800000, 0x001ff000, OFFSET, 0, 0},
+    {"eor3", 1ul << 17, 0xce000000, 0x00007c00, VECTOR, 0, 0x5f96d15fb4b1d21f},
+    {"bcax", 1ul << 17, 0xce200000, 0x00007c00, VECTOR, 0, 0x455e965c64887232},
+    {"rax1", 1ul << 17, 0xce608c00, 0, VECTOR, 0, 0x5bb28e82fae367d7},
+    {"xar", 1ul << 17, 0xce800000, 0x0000fc00, VECTOR, 0, 0xebf3c9ed71e42520},
+    {"xar #0", 1ul << 17, 0xce800000, 0, VECTOR, 0, 0x83b36915f58f711b},
+    {"udot, sdot", 1ul << 20, 0x0e809400, 0x60000000, VECTOR, 0, 0xe4863f7084a61c61},
+    {"udot, sdot by element", 1ul << 20, 0x0f80e000, 0x60200800, VECTOR, 0, 0xaa7b62eafff6e5e2},
+    {"fjcvtzs", 1ul << 13, 0x1e7e0000, 0, UNARY, 64, 0xe42eee3caee46f84},
+    {"fcmla .s", 1ul << 14, 0x2e80c400, 0x40001800, VECTOR, 32, 0xbf58d714eeb41446},
+    {"fcmla .d", 1ul << 14, 0x6ec0c400, 0x00001800, VECTOR, 64, 0x2746b63cef574893},
+    {"fcadd .s", 1ul << 14, 0x2e80e400, 0x40001000, VECTOR, 32, 0x2231f5681b101037},
+    {"fcadd .d", 1ul << 14, 0x6ec0e400, 0x00001000, VECTOR, 64, 0x4eec36f49bd45728},
+    {"fcmla .h", 1ul << 14, 0x2e40c400, 0x40001800, VECTOR, 16, 0x3d2d801c1a9640aa},
+    {"fcadd .h", 1ul << 14, 0x2e40e400, 0x40001000, VECTOR, 16, 0xae0949ff5a2441e7},
+    {"fcmla .h by element", 1ul << 14, 0x2f401000, 0x40206800, VECTOR, 16, 0xef021fbf2e509aad},
+    {"fcmla .s by element", 1ul << 14, 0x6f801000, 0x00006800, VECTOR, 32, 0x00dc5ad327138ca5},
+    {"sqrdmlah, sqrdmlsh .h", 1ul << 12, 0x2e408400, 0x40000800, VECTOR, -16, 0x1029b6407b815f4d},
+    {"sqrdmlah, sqrdmlsh .s", 1ul << 12, 0x2e808400, 0x40000800, VECTOR, -32, 0x7b91b5270ae287c8},
+    {"sqrdmlah, sqrdmlsh h", 1ul << 12, 0x7e408400, 0x00000800, VECTOR, -16, 0xab56e2463b8f61eb},
+    {"sqrdmlah, sqrdmlsh s", 1ul << 12, 0x7e808400, 0x00000800, VECTOR, -32, 0x33666a1a6a21369a},
+    {"sqrdmlah, sqrdmlsh .h by element", 1ul << 12, 0x2f40d000, 0x40302800, VECTOR, -16, 0x08ca3fc72f0176f0},
+    {"sqrdmlah, sqrdmlsh .s by element", 1ul << 12, 0x2f80d000, 0x40302800, VECTOR, -32, 0xbe6cd590added258},
+    {"sqrdmlah, sqrdmlsh h by element", 1ul << 12, 0x7f40d000, 0x00302800, VECTOR, -16, 0xb41a07a090bbcaa1},
+    {"sqrdmlah, sqrdmlsh s by element", 1ul << 12, 0x7f80d000, 0x00302800, VECTOR, -32, 0xe2a9229f30a4d2f0},
+    {"half: fmov, fabs, fneg, fsqrt, frint*", HALF, 0x1ee04000, 0x00078000, UNARY, 16, 0xb8010b519dd79e60},
+    {"half: fcvt*, scvtf, ucvtf, fmov", HALF, 0x1ee00000, 0x801f0000, UNARY, 16, 0xb6476fe2f3cecbbb},
+    {"half: fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x1ec00000, 0x801ffc00, UNARY, 16, 0x89443ea2b8f0df41},
+    {"half: fmov of an immediate", HALF, 0x1ee01000, 0x001fe000, IMMEDIATE, 16, 0x21a1a44823b0d211},
+    {"half: fcmp, fcmpe", HALF, 0x1ee02000, 0x00000010, COMPARE, 16, 0x163cf515a1a51971},
+    {"half: fcmp, fcmpe with 0", HALF, 0x1ee02008, 0x00000010, COMPARE_ZERO, 16, 0x872046717c42a39b},
+    {"half: fccmp, fccmpe", HALF, 0x1ee00400, 0x0000f01f, COMPARE, 16, 0xe7469fe6a7e82b93},
+    {"half: fcsel", HALF, 0x1ee00c00, 0x0000f000, VECTOR, 16, 0xa726abb0b159ab89},
+    {"half: fmul ... fnmul", HALF, 0x1ee00800, 0x0000f000, VECTOR, 16, 0x8c8c54bd62d7bfc5},
+    {"half: fmadd, fmsub, fnmadd, fnmsub", HALF, 0x1fc00000, 0x0020fc00, VECTOR, 16, 0x8149962c5d54aab5},
+    {"half: three vectors", HALF, 0x0e400400, 0x60803800, VECTOR, 16, 0x0bbb2090de156538},
+    {"half: three scalars", HALF, 0x5e400400, 0x20803800, VECTOR, 16, 0xe332f097e73797b8},
+    {"half: vector by element", HALF, 0x0f000000, 0x6030f800, VECTOR, 16, 0x631c3734fe76c78e},
+    {"half: scalar by element", HALF, 0x5f000000, 0x2030f800, VECTOR, 16, 0x1409c89406ab3700},
+    {"half: two vectors", HALF, 0x0e780800, 0x6081f000, UNARY, 16, 0xb7ef7f6e819fc1c0},
+    {"half: two scalars", HALF, 0x5e780800, 0x2081f000, UNARY, 16, 0x0db0b9adeb70734e},
+    {"half: all elements", HALF, 0x0e300800, 0x4081f000, UNARY, 16, 0xb82430e63debe302},
+    {"half: pair of scalars", HALF, 0x5e300800, 0x0081f000, UNARY, 16, 0x6d3794ffef15699d},
+    {"half: vector fmov of an immediate", HALF, 0x0f00fc00, 0x400703e0, IMMEDIATE, 16, 0x48e6e25b95fa12d1},
+    {"half: vector fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x0f10e400, 0x600f1800, UNARY, 16, 0xfcea998c6156abb5},
+    {"half: scalar fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x5f10e400, 0x200f1800, UNARY, 16, 0x5c5ab990465b5770},
+    {"fmlal, fmlsl", 1ul << 23, 0x0e20ec00, 0x40800000, VECTOR, MIXED, 0x51e5564d4e187e08},
+    {"fmlal2, fmlsl2", 1ul << 23, 0x2e20cc00, 0x40800000, VECTOR, MIXED, 0x2a99d3252fbbac4f},
+    {"fmlal, fmlsl by element", 1ul << 23, 0x0f800000, 0x40304800, VECTOR, MIXED, 0x89e622b3091f3ad1},
+    {"fmlal2, fmlsl2 by element", 1ul << 23, 0x2f808000, 0x40304800, VECTOR, MIXED, 0xd92ea2cbbc8f86eb},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */
@@ -415,9 +420,9 @@ int main(int argc, char** argv) {
   argc -= only_emulation, argv += only_emulation;
   const int all = argc > 1 && !strcmp(argv[1], "--all");
   argc -= all, argv += all;
-  const int n = argc > 1 ? atoi(argv[1]) : all ? 1 : 100000;
+  const int n = argc > 1 ? atoi(argv[1]) : all ? 1 : only_emulation ? CHECKSUM_RUNS : 100000;
   const char* filter = argc > 2 ? argv[2] : "";
-  int failed = 0;
+  int failed = 0, used = 0;
 
   code = mmap(0, 4096, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (code == MAP_FAILED) {
@@ -432,17 +437,18 @@ int main(int argc, char** argv) {
 
     if (!strstr(groups[i].name, filter) || (only_emulation && groups[i].operands < VECTOR))
       continue;
+    if (all && (groups[i].lanes != 16 || (groups[i].operands != UNARY && groups[i].operands != COMPARE_ZERO)))
+      continue;
+    used++;
     if (!only_emulation && !(getauxval(AT_HWCAP) & groups[i].hwcap)) {
       printf("%s: skipped, the CPU lacks it\n", groups[i].name);
       continue;
     }
 
     if (all) {
-      if (groups[i].lanes == 16 && (groups[i].operands == UNARY || groups[i].operands == COMPARE_ZERO)) {
-        bad = check_all(&groups[i], (unsigned)n);
-        printf("%s: all values: %s\n", groups[i].name, bad ? "FAILED" : "ok");
-        failed |= bad;
-      }
+      bad = check_all(&groups[i], (unsigned)n);
+      printf("%s: all values: %s\n", groups[i].name, bad ? "FAILED" : "ok");
+      failed |= bad;
       continue;
     }
 
@@ -454,11 +460,18 @@ int main(int argc, char** argv) {
 
     for (int k = 0; k < n && bad < 3; k++)
       bad += check(&groups[i], only_emulation);
-    if (only_emulation && !bad)
-      printf("%s: %016llx\n", groups[i].name, (unsigned long long)checksum);
-    else
+    if (only_emulation && !bad) {
+      bad = n == CHECKSUM_RUNS && checksum != groups[i].checksum;
+      printf("%s: %016llx%s\n", groups[i].name, (unsigned long long)checksum, bad ? ": FAILED" : "");
+    } else {
       printf("%s: %s\n", groups[i].name, bad ? "FAILED" : "ok");
+    }
     failed |= bad;
+  }
+
+  if (!used) {
+    printf("no group \"%s\"\n", filter);
+    return 1;
   }
 
   return failed != 0;

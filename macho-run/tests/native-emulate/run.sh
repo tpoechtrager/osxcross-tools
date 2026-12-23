@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The arm64 instructions that the native mode knows: the decoder (src/native-runner/insn-aarch64.h) on every host, and on
-# aarch64 Linux the emulation (emulate-aarch64.c) against those instructions that the CPU has, and its memory order.
+# aarch64 Linux the emulation (emulate-aarch64.c) against those instructions that the CPU has, against stored checksums, and its
+# memory order.
 # Without env.sh, which looks for an SDK.
 B=$(cd "$(dirname "$0")/../.." && pwd)
 CLANG_DIR=${CLANG_DIR:-$(dirname "$(command -v clang)")}
@@ -26,8 +27,12 @@ if [ "$(uname -sm)" = "Linux aarch64" ]; then
     "$CLANG_DIR/clang" -std=c11 -O2 $WARN -pthread "$S/order.c" "${EMULATION[@]}" -o "$OUT/order" ||
     { echo "native-emulate: cannot build the tests of the emulation"; exit 1; }
   run emulate "$OUT/emulate" 20000
+  run emulate-checksum "$OUT/emulate" --checksum
   run emulate-all "$OUT/emulate" --all 251
   run order "$OUT/order"
-  grep -h skipped "$OUT/emulate.log" "$OUT/order.log"
+  skipped=$(grep -c skipped "$OUT/emulate.log")
+  [ "$skipped" = 0 ] || echo "limit native-emulate: the CPU lacks the instructions of $skipped groups. emulate-checksum has" \
+    "checked those without access to memory, the others are not checked."
+  grep -h skipped "$OUT/order.log"
 fi
 exit $fail

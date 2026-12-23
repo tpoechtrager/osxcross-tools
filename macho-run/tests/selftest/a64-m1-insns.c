@@ -109,7 +109,8 @@ M1 static void vectors(void)
 
 #define JS __attribute__((noinline, target("jsconv")))
 
-/* fjcvtzs sets the flags and, in FPSR, cumulative bits. The FPU of the handler must not change what the program has. */
+/* fjcvtzs sets the flags and, in FPSR, cumulative bits. The source and the other registers
+ * keep their values. */
 JS static void jscvt(void)
 {
   static const struct {

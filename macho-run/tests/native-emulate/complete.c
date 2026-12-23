@@ -130,7 +130,9 @@ static int check(const char* group, const char* with, const char* without) {
     }
 
   printf("%s: %u instructions, %u words differ\n", *group ? group : "all", checked, failed);
-  return failed != 0;
+  if (!checked)
+    printf("nothing was checked\n");
+  return failed != 0 || !checked;
 }
 
 int main(int argc, char** argv) {
