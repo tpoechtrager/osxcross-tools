@@ -121,7 +121,7 @@ SymMap machoSymbols32(const Bytes& d, bool thumb = true); // 32-bit image (bit 0
 bool tlsRange(const Bytes& d, TlsRange& out);
 
 // directory in build/macho-runtime/ of the C library image for the platform of the 64-bit program D
-// (its LC_BUILD_VERSION).
+// (its LC_BUILD_VERSION or LC_VERSION_MIN_MACOSX).
 std::string systemDir64(const Bytes& d, const std::string& arch);
 // D is built for a device other than a Mac: iOS, tvOS, watchOS or visionOS, not a simulator or Mac Catalyst
 // (LC_BUILD_VERSION or LC_VERSION_MIN_*).

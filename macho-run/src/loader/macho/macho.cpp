@@ -759,6 +759,8 @@ std::string systemDir64(const Bytes& d, const std::string& arch) {
           return dir;
         }
       }
+    } else if (cmd == LC_VERSION_MIN_MACOSX) { // a minimum of macOS 10.13 or older
+      return arch + "-macos";
     }
   }
 
