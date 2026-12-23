@@ -1,0 +1,26 @@
+source in a child: exit 49 signal 0
+not resumed: quiet 1
+queued before the resume: lost 0 sum 7 empty 0 data 2 handle 1 mask 0
+sent later: lost 0 sum 15
+suspended: quiet 1
+resumed: lost 0 sum 31
+cancelled: 1
+after the cancel: quiet 1, queued 32
+level: lost 0 calls 4 value 7
+100 ports, 4 threads: lost 0 sum 8000
+port destroyed: quiet 1
+name again: 0, old source quiet 1
+new source: lost 0 value 3
+old source cancelled: lost 0 value 5
+send source: quiet 1 mask 1
+dead: lost 0 data 1 1, once 1, dead name references 1
+dead before the source: event 1 data 1, dead name references 1
+one after the other: lost 0
+send right released: quiet 1
+then the receive right: quiet 1
+port set: lost 0 sum 1
+port added: lost 0 sum 3
+receive source of port 0: 0, with a mask: 0
+send source with an unknown mask: 0
+receive source of a name that is no port: quiet 1
+done

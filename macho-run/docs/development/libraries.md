@@ -104,7 +104,8 @@ main queue with `dispatch_main`), barriers, target queues, suspension, queue-spe
 `dispatch_once`, `dispatch_apply`, `dispatch_after`, the block objects (`dispatch_block_create` and the like),
 `dispatch_data`, `dispatch_read` and `dispatch_write`.
 
-- Sources: timers, `DATA_ADD`, `DATA_OR`, and `READ` and `WRITE` on descriptors work. libdispatch does
+- Sources: timers, `DATA_ADD`, `DATA_OR`, `READ` and `WRITE` on descriptors, `MACH_RECV`, and `MACH_SEND` with
+  `DISPATCH_MACH_SEND_DEAD` work. `DISPATCH_MACH_SEND_POSSIBLE` is accepted but never reported. libdispatch does
   not use the C library's kqueue; [dispatch/kevent-local.c](../../src/macho-runtime/dispatch/kevent-local.c) stands in for
   the filters that these need.  
   A `SIGNAL`, `PROC` or `VNODE` source is created but never fires (with

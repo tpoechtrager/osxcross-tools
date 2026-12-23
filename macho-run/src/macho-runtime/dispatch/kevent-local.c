@@ -1,18 +1,21 @@
 /* The kqueue of libdispatch, in the process: the C library has no kevent system call. It knows the filters that
    libdispatch needs for its manager thread and for the simple sources: EVFILT_USER (the wake-up of the manager),
    EVFILT_TIMER (the timers of dispatch_after and of timer sources, with the clock flags of Darwin), EVFILT_READ
-   and EVFILT_WRITE (descriptors, through poll). Other filters fail with ENOTSUP. One kqueue per process:
-   libdispatch creates one.
+   and EVFILT_WRITE (descriptors, through poll), EVFILT_MACHPORT (a message waits in a port or port set; the event
+   carries no message) and EVFILT_EMU_MACH_SEND (the port of a send right died). Other filters fail with ENOTSUP. One
+   kqueue per process: libdispatch creates one.
 
    A wait sleeps on a futex word that every change and trigger of another thread changes, with the timeout of the
    next timer: the loader then advances the clock of green threads and Unicorn to it, which a thread that waits in
-   poll prevents. So descriptors are polled without a timeout, every millisecond while there are any. */
+   poll prevents. So descriptors are polled without a timeout, every millisecond while there are any. With Mach ports,
+   the C library waits instead (emu_mach_wait), as messages of other processes come through a socket. */
 #include "../include/emu-fork.h"
 #include <errno.h>
 #include <limits.h>
 #include <fcntl.h>
 #include <mach/mach_time.h>
 #include <poll.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +25,8 @@
 #include <unistd.h>
 
 #include "darwin-compat.h"
+
+#define DISPATCH_MACH_SEND_DEAD 1 /* <dispatch/source.h> */
 
 extern void emu_lock(volatile int* lock);
 extern void emu_unlock(volatile int* lock);
@@ -39,13 +44,16 @@ struct knote {
   uint32_t ufflags; /* EVFILT_USER: the fflags that the triggers set */
   uint64_t due;     /* EVFILT_TIMER: the deadline in ns of now_ns() */
   uint64_t period;  /* EVFILT_TIMER: ns, 0 for an absolute or one-shot timer */
+  unsigned long long port_id; /* Mach filters: what the name stands for */
+  int gone;         /* Mach filters: the port is gone or, for a send right, its death is reported */
 };
 
 static volatile int kq_lock;
 EMU_FORK_LOCK(kq_lock, EMU_RANK_OUTER);
 static struct knote* knotes;
 static int kq_fd = -1;
-static volatile unsigned seq; /* the futex word of the waits */
+static volatile int seq; /* the futex word of the waits */
+static int mach_used;         /* there was a knote with a Mach filter: emu_mach_wait waits, not emu_fwait */
 
 static uint64_t mach_ns(uint64_t t) {
   mach_timebase_info_data_t tb; /* not cached: threads would need memory order, and the call only fills it */
@@ -93,10 +101,15 @@ static void timer_set(struct knote* kn) {
   kn->due = now + ns;
 }
 
-static struct knote* find(int16_t filter, uintptr_t ident, struct knote*** link) {
+static int is_mach(int16_t filter) {
+  return filter == EVFILT_MACHPORT || filter == EVFILT_EMU_MACH_SEND;
+}
+
+/* A Mach name may have several knotes: those of ports that are gone, and one for what it stands for now. */
+static struct knote* find(int16_t filter, uintptr_t ident, void* udata, struct knote*** link) {
   struct knote** p;
   for (p = &knotes; *p; p = &(*p)->next)
-    if ((*p)->filter == filter && (*p)->ident == ident)
+    if ((*p)->filter == filter && (*p)->ident == ident && (!is_mach(filter) || (*p)->udata == udata))
       break;
   if (link)
     *link = p;
@@ -107,6 +120,10 @@ extern int emu_fwait(volatile void* addr, unsigned val, unsigned long us);
 extern int emu_fwake(volatile void* addr, long n);
 
 static void wake(void) {
+  if (__atomic_load_n(&mach_used, __ATOMIC_SEQ_CST)) {
+    emu_mach_wake(&seq);
+    return;
+  }
   __atomic_add_fetch(&seq, 1, __ATOMIC_SEQ_CST);
   emu_fwake(&seq, -1);
 }
@@ -120,16 +137,46 @@ int _dispatch_emu_kqueue(void) {
   return kq_fd;
 }
 
+/* Whether the port of KN has an event. DUE: see emu_mach_poll. */
+static int poll_port(struct knote* kn, unsigned long long* due) {
+  unsigned long long none = 0;
+
+  if (kn->gone)
+    return 0;
+  int r = emu_mach_poll((mach_port_t)kn->ident, kn->filter == EVFILT_EMU_MACH_SEND, &kn->port_id, due ? due : &none,
+                        &seq);
+  if (r < 0)
+    kn->gone = 1;
+  return r > 0;
+}
+
+bool _dispatch_emu_mach_gone(const struct kevent* ke) {
+  bool gone = false;
+
+  if (!is_mach(ke->filter))
+    return false;
+  emu_lock(&kq_lock);
+  struct knote* kn = find(ke->filter, ke->ident, ke->udata, 0);
+  if (kn) {
+    poll_port(kn, 0);
+    gone = kn->gone;
+  }
+  emu_unlock(&kq_lock);
+  return gone;
+}
+
 /* Apply one change. Returns 0 or an errno value. */
 static int change(const struct kevent* ke) {
   struct knote** link;
-  struct knote* kn = find(ke->filter, ke->ident, &link);
+  struct knote* kn = find(ke->filter, ke->ident, ke->udata, &link);
 
   switch (ke->filter) {
     case EVFILT_USER:
     case EVFILT_TIMER:
     case EVFILT_READ:
     case EVFILT_WRITE:
+    case EVFILT_MACHPORT:
+    case EVFILT_EMU_MACH_SEND:
       break;
     default:
       return ENOTSUP;
@@ -149,6 +196,15 @@ static int change(const struct kevent* ke) {
       kn->ident = ke->ident;
       kn->next = knotes;
       knotes = kn;
+    }
+    if (is_mach(kn->filter)) {
+      /* An old knote here belongs to a source that is gone: libdispatch drops the pending EV_DELETE when a new muxnote
+         gets the address of the old one. */
+      __atomic_store_n(&mach_used, 1, __ATOMIC_SEQ_CST);
+      kn->udata = ke->udata;
+      kn->port_id = 0;
+      kn->gone = 0;
+      poll_port(kn, 0);
     }
     kn->flags = ke->flags & (EV_ONESHOT | EV_CLEAR | EV_DISPATCH);
     kn->udata = ke->udata;
@@ -188,7 +244,7 @@ static int change(const struct kevent* ke) {
 static void after_delivery(struct knote* kn) {
   if (kn->flags & EV_ONESHOT) {
     struct knote** link;
-    find(kn->filter, kn->ident, &link);
+    find(kn->filter, kn->ident, kn->udata, &link);
     *link = kn->next;
     free(kn);
     return;
@@ -198,8 +254,8 @@ static void after_delivery(struct knote* kn) {
 }
 
 /* Collect the events that are ready. With poll: the descriptors of EVFILT_READ and EVFILT_WRITE that poll
-   reported in pfd (the same order as the list). Returns the number of events written to out. */
-static int collect(struct kevent* out, int n_out, struct pollfd* pfd, int npfd) {
+   reported in pfd (the same order as the list). *mach_due: see emu_mach_poll. Returns the number of events written to out. */
+static int collect(struct kevent* out, int n_out, struct pollfd* pfd, int npfd, unsigned long long* mach_due) {
   int n = 0, i = 0;
   uint64_t now = now_ns();
   struct knote *kn, *next;
@@ -254,6 +310,12 @@ static int collect(struct kevent* out, int n_out, struct pollfd* pfd, int npfd) 
           kn->due += (late + 1) * kn->period;
         }
       }
+    } else if (poll_port(kn, mach_due)) {
+      ready = 1;
+      if (kn->filter == EVFILT_EMU_MACH_SEND) {
+        ff = DISPATCH_MACH_SEND_DEAD;
+        kn->gone = 1;
+      }
     }
     if (!ready)
       continue;
@@ -304,14 +366,15 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
     uint64_t due = limit;
 
     emu_lock(&kq_lock);
-    unsigned s = seq;
+    int s = seq, ports = mach_used;
+    unsigned long long mach_due = 0;
     for (struct knote* kn = knotes; kn; kn = kn->next) {
       if ((kn->filter == EVFILT_READ || kn->filter == EVFILT_WRITE) && kn->enabled && npfd < 64)
         pfd[npfd++] = (struct pollfd){.fd = (int)kn->ident, .events = kn->filter == EVFILT_READ ? POLLIN : POLLOUT};
       if (kn->filter == EVFILT_TIMER && kn->enabled && kn->due < due)
         due = kn->due;
     }
-    n = collect(out, n_out, 0, 0);
+    n = collect(out, n_out, 0, 0, &mach_due);
     emu_unlock(&kq_lock);
     if (n)
       return n;
@@ -319,7 +382,7 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
       int r = poll(pfd, (nfds_t)npfd, 0);
       if (r > 0) {
         emu_lock(&kq_lock);
-        n = collect(out, n_out, pfd, npfd);
+        n = collect(out, n_out, pfd, npfd, &mach_due);
         emu_unlock(&kq_lock);
         if (n)
           return n;
@@ -327,6 +390,12 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
     }
 
     uint64_t now = now_ns();
+    if (mach_due) {
+      uint64_t t = mach_absolute_time();
+      t = now + (mach_due > t ? mach_ns(mach_due - t) : 0);
+      if (t < due)
+        due = t;
+    }
     if (limit != (uint64_t)-1 && now >= limit)
       return 0;
     unsigned long us = (unsigned long)-1;
@@ -334,8 +403,9 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
       us = due <= now ? 0 : (due - now + 999) / 1000 > 0x7ffffff0UL ? 0x7ffffff0UL : (unsigned long)((due - now + 999) / 1000);
     if (npfd && us > 1000)
       us = 1000;
-    if (us) {
-      emu_fwait(&seq, s, us);
-    }
+    if (us && ports)
+      emu_mach_wait(&seq, s, us);
+    else if (us)
+      emu_fwait(&seq, (unsigned)s, us);
   }
 }

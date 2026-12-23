@@ -33,4 +33,18 @@
 #define EV_RECEIPT 0x0040
 #endif
 uint64_t mach_continuous_time(void);
+
+/* libc/mach/mach-ipc.c */
+#include <mach/port.h>
+int emu_mach_poll(mach_port_t name, int dead_names, unsigned long long* id, unsigned long long* due, volatile int* word);
+void emu_mach_wait(volatile int* word, int val, unsigned long us);
+void emu_mach_wake(volatile int* word);
+mach_port_t emu_mach_signal_port(void);
+void emu_mach_signal_port_free(mach_port_t name);
+void emu_mach_signal(mach_port_t name);
+/* The filter of DISPATCH_SOURCE_TYPE_MACH_SEND, a number that Darwin does not use. */
+#define EVFILT_EMU_MACH_SEND (-120)
+#ifndef EVFILT_MACHPORT
+#define EVFILT_MACHPORT (-8)
+#endif
 int dprintf(int fd, const char* fmt, ...);

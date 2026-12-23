@@ -501,7 +501,7 @@ _dispatch_kevent_merge(dispatch_unote_t du, dispatch_kevent_t ke)
 			os_atomic_rmw_loop2o(du._dr, ds_pending_data, odata, ndata, relaxed, {
 				ndata = DISPATCH_SOURCE_GET_DATA(odata) | value;
 			});
-#if HAVE_MACH
+#if HAVE_MACH || DISPATCH_EMU
 		} else if (du._du->du_filter == EVFILT_MACHPORT) {
 			data = DISPATCH_MACH_RECV_MESSAGE;
 			os_atomic_store2o(du._dr, ds_pending_data, data, relaxed);
@@ -1151,6 +1151,13 @@ _dispatch_unote_register_muxed(dispatch_unote_t du)
 	bool installed = true;
 
 	dmn = _dispatch_muxnote_find(dmb, du._du->du_ident, du._du->du_filter);
+#if DISPATCH_EMU
+	// The port of an earlier source is gone, and its name may stand for another
+	// one: that muxnote stays for the earlier sources, this one gets its own.
+	if (dmn && _dispatch_emu_mach_gone(&dmn->dmn_kev)) {
+		dmn = NULL;
+	}
+#endif
 	if (dmn) {
 		uint32_t flags = du._du->du_fflags & ~dmn->dmn_kev.fflags;
 		if (flags) {
@@ -3164,6 +3171,38 @@ const dispatch_source_type_s _dispatch_mach_type_send = {
 };
 
 #endif // HAVE_MACH
+#if DISPATCH_EMU
+
+static dispatch_unote_t
+_dispatch_source_mach_send_create(dispatch_source_type_t dst,
+		uintptr_t handle, uintptr_t mask)
+{
+	if (!mask) {
+		// Preserve legacy behavior that (mask == 0) => DISPATCH_MACH_SEND_DEAD
+		mask = DISPATCH_MACH_SEND_DEAD;
+	}
+	if (!handle) {
+		handle = MACH_PORT_DEAD; // <rdar://problem/27651332>
+	}
+	return _dispatch_unote_create_with_handle(dst, handle, mask);
+}
+
+// kevent-local.c watches the name. DISPATCH_MACH_SEND_POSSIBLE (private) is
+// accepted, but never reported.
+const dispatch_source_type_s _dispatch_source_type_mach_send = {
+	.dst_kind       = "mach_send",
+	.dst_filter     = EVFILT_EMU_MACH_SEND,
+	.dst_flags      = EV_CLEAR,
+	.dst_mask       = DISPATCH_MACH_SEND_DEAD|DISPATCH_MACH_SEND_POSSIBLE,
+	.dst_action     = DISPATCH_UNOTE_ACTION_SOURCE_OR_FFLAGS,
+	.dst_size       = sizeof(struct dispatch_source_refs_s),
+	.dst_strict     = false,
+
+	.dst_create     = _dispatch_source_mach_send_create,
+	.dst_merge_evt  = _dispatch_source_merge_evt,
+};
+
+#endif // DISPATCH_EMU
 #pragma mark mach recv / reply
 #if HAVE_MACH
 
@@ -3246,6 +3285,8 @@ out:
 	}
 }
 
+#endif // HAVE_MACH
+#if HAVE_MACH || DISPATCH_EMU
 const dispatch_source_type_s _dispatch_source_type_mach_recv = {
 	.dst_kind       = "mach_recv",
 	.dst_filter     = EVFILT_MACHPORT,
@@ -3257,10 +3298,14 @@ const dispatch_source_type_s _dispatch_source_type_mach_recv = {
 
 	.dst_create     = _dispatch_unote_create_with_handle,
 	.dst_merge_evt  = _dispatch_source_merge_evt,
+#if HAVE_MACH
 	.dst_merge_msg  = NULL, // never receives messages directly
+#endif
 
 	.dst_per_trigger_qos = true,
 };
+#endif // HAVE_MACH || DISPATCH_EMU
+#if HAVE_MACH
 
 static void
 _dispatch_mach_notification_event(dispatch_unote_t du, uint32_t flags DISPATCH_UNUSED,

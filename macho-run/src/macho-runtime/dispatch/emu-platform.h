@@ -1,7 +1,8 @@
 /* Included first (-include) into every file of libdispatch. The C library of macho-run has Darwin's headers but not
-   Darwin's kernel: no Mach ports, no pthread workqueues, no private SPI. libdispatch is therefore built as for a
-   generic Unix: the system headers are included here with __APPLE__, then __APPLE__ and TARGET_OS_MAC are taken
-   away, so that libdispatch takes its portable code paths (an internal thread pool, kevent, futexes). */
+   Darwin's kernel: no pthread workqueues, no private SPI, and Mach ports only inside the library
+   (libc/mach/mach-ipc.c), which the kqueue of kevent-local.c knows. libdispatch is therefore built as for a generic
+   Unix, without HAVE_MACH: the system headers are included here with __APPLE__, then __APPLE__ and TARGET_OS_MAC are
+   taken away, so that libdispatch takes its portable code paths (an internal thread pool, kevent, futexes). */
 #include <TargetConditionals.h>
 #include <Availability.h>
 #include <sys/types.h>
@@ -39,6 +40,7 @@
 #include <time.h>
 #include <dlfcn.h>
 #include <mach/mach_time.h>
+#include <mach/port.h>
 #include <Block.h>
 #include "darwin-compat.h"
 #if __has_include(<sys/kdebug.h>)
@@ -87,5 +89,8 @@ typedef mach_port_t mach_voucher_t;
 int _dispatch_emu_kqueue(void);
 int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, struct kevent* out, int n_out,
                          const struct timespec* timeout);
+#define DISPATCH_MACH_RECV_MESSAGE 0x2 /* the data of a DISPATCH_SOURCE_TYPE_MACH_RECV event */
+/* Whether KE is a source of a Mach port that is gone. */
+bool _dispatch_emu_mach_gone(const struct kevent* ke);
 #define kqueue() _dispatch_emu_kqueue()
 #define kevent(kq, ch, nch, ev, nev, to) _dispatch_emu_kevent(kq, ch, nch, ev, nev, to)

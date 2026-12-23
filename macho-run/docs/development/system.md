@@ -138,7 +138,7 @@ Limits:
   still go there and are forwarded, so they are lost when the old process ends.
 - A process notices that another one has ended when it sends to it (the send fails with
   `MACH_SEND_INVALID_DEST` and the name becomes a dead name) or, for ports with a dead-name request, within
-  about 50 ms while one of its threads waits in `mach_msg`.  
+  about 50 ms while one of its threads waits in `mach_msg` or libdispatch watches a port.  
   No-senders notifications do not count the rights
   that other processes hold.
 - The queue limit does not hold up a sender in another process.
