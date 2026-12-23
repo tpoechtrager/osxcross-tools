@@ -22,6 +22,11 @@ static void run_all(void) {
 
     emu_lock(&fns_lock);
     if (!nfns) {
+      /* Under the same lock as the test: a destructor that another thread registers now goes into a new list,
+         with a new atexit(run_all). */
+      free(fns);
+      fns = NULL;
+      capacity = 0;
       emu_unlock(&fns_lock);
       break;
     }
@@ -30,10 +35,6 @@ static void run_all(void) {
     emu_unlock(&fns_lock);
     d.f(d.arg);
   }
-
-  free(fns);
-  fns = NULL;
-  capacity = 0;
 }
 
 static int cxa_atexit_locked(void (*f)(void*), void* arg, void* dso);
