@@ -1,16 +1,16 @@
 # Known limits
 
+See [Unicorn](unicorn.md#limits) for the limits of emulation.
+
 - The C library covers the functions needed by the tests and Clang.  
   For the limits of
   signals, see [Signals](../development/signals.md#signals).
-- Unicorn can miss unaligned accesses on `ARM` and unaligned `movaps` on `x86_64`.  
-  `--check-align` covers selected 32-bit `ARM` instructions only.
 - Native 32-bit `ARM` needs a CPU that runs `AArch32` and a kernel built with `CONFIG_COMPAT`.  
   Where only
   some cores run `AArch32` (the Dimensity 9000), the kernel moves the program to them itself
   (`allow_mismatched_32bit_el0`).
-- Natively, 32-bit programs that are not PIE need a low `vm.mmap_min_addr` (see [Native mode](native-mode.md#mode-selection)).
-- Under Unicorn and with `--green-threads`, `open` of a FIFO that waits for the other end stops all threads of
+- Natively, 32-bit programs that are not PIE need a low `vm.mmap_min_addr` (see [Address limits](../development/native-mode.md#address-limits)).
+- With `--green-threads`, `open` of a FIFO that waits for the other end stops all threads of
   the program.
 - Up to 4096 threads can run at a time in 64-bit programs.  
   Other programs take thread stacks (512 KB by
@@ -27,7 +27,6 @@
   A nested run whose parents have ended counts as the outermost one.
 - `arm64e`: `--native` does not authenticate pointers, and under Unicorn only programs for macOS do
   (see [`arm64e`](../development/architectures.md#arm64e-and-pointer-authentication)).
-- An `x86_64h` executable requires native execution on `x86_64` Linux with the [required CPU features](native-mode.md#missing-cpu-features). Unicorn lacks AVX support.
 
 ## macOS hosts
 

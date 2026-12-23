@@ -11,7 +11,7 @@ macho-run runs `clang` and `ld` from Xcode and the Command Line Tools.
 You can run them in two ways:
 
 - **Native (Linux only):** The host CPU runs the slice for its architecture.
-  On `arm64`, `macho-run` emulates [supported instructions the CPU lacks](native-mode.md#missing-cpu-features) at a performance cost.
+  On `arm64`, `macho-run` emulates [supported instructions the CPU lacks](native-mode.md#missing-arm64-instructions) at a performance cost.
 - **Unicorn:** Unicorn emulates the CPU.  
   It runs any slice on Linux and macOS hosts, but is much
   slower.
@@ -33,7 +33,7 @@ Xcode versions that still run on Intel Macs should have universal tools as well.
 With Unicorn, choose a slice with `--arch arm64` or `--arch x86_64`.
 
 The `arm64` slice uses instructions such as LSE atomics and RCpc loads.  
-On an RK3399, [native instruction emulation](native-mode.md#missing-cpu-features) handles instructions the CPU lacks.  
+On an RK3399, [native instruction emulation](native-mode.md#missing-arm64-instructions) handles instructions the CPU lacks.  
 In testing, Clang from Xcode 27.3 ran natively on the RK3399 and produced the same object files as on a Dimensity 9000.
 
 ## Setup

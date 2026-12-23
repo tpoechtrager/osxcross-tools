@@ -23,12 +23,14 @@ Under Unicorn, the loader looks for a slice in this order.
 
 `--cpu` gives preference to the selected CPU.  
 In [native mode](../using/native-mode.md), the loader prefers the host architecture.  
-On `x86_64`, it tries `x86_64` before `i386`.
+On `x86_64`, it tries `x86_64h` if the CPU supports it, then `x86_64` and `i386`.  
+Unicorn never runs `x86_64h`.
 
 The loader selects a matching slice for each dynamic library.  
 On 32-bit `ARM` it chooses the
 most capable subtype the CPU supports (`armv7s`, `armv7`, then `armv6`).  
-An `arm64e` program uses the `arm64e` slice when available and falls back to `arm64`.
+An `arm64e` program uses the `arm64e` slice when available and falls back to `arm64`.  
+In native mode on a CPU that supports `x86_64h`, `x86_64` programs also prefer the `x86_64h` slice, as on macOS.
 
 ## `arm64e` and pointer authentication
 
@@ -67,7 +69,7 @@ They run without authentication, and the loader says nothing.
 With `--native`, `dlopen` of one works only if the program
 also links an `arm64e` dylib: the keys can be switched off before the program starts, not later.
 
-`--native` needs a CPU with the instructions (FEAT_PAuth, `ARMv8`.3), also when the kernel has them
+`--native` needs a CPU with the instructions (FEAT_PAuth, ARMv8.3), also when the kernel has them
 switched off (`arm64.nopauth`).  
 Where the kernel has the keys on, the helper switches them off, for which it needs Linux 5.13.  
 If one of the two is missing, the program ends with status 118 and a message.

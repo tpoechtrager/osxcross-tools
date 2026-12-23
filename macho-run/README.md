@@ -3,8 +3,8 @@
 `macho-run` runs Mach-O command-line programs on Linux and macOS.
 
 It supports two modes:
-- **Native mode** is the default on Linux when the program can run on the host CPU.
-- **Unicorn** emulates the CPU on macOS and when a program cannot run natively on Linux.
+- **[Native mode](docs/using/native-mode.md)** is the default on Linux when the program can run on the host CPU.
+- **[Unicorn](docs/using/unicorn.md)** emulates the CPU on macOS and when a program cannot run natively on Linux.
 
 `macho-run` runs binaries for the following platforms:
 
@@ -33,7 +33,8 @@ The loader accepts thin and universal binaries for these architectures.
 - 64-bit `ARM`: `arm64`, `arm64e` and `arm64_32` (32-bit pointers)
 - Intel: `i386` and `x86_64`
 
-All of these architectures can run natively on Linux with a compatible CPU and kernel.
+All of these architectures can run natively on Linux with a compatible CPU and kernel.  
+Native `arm64` execution needs an `aarch64` CPU (ARMv8.0 or later). ARMv8.4 or later is recommended.
 
 Examples of programs that run in `macho-run` include
 
@@ -84,7 +85,11 @@ On macOS, follow the [runtime setup instructions](docs/building/macos.md).
 On Linux, `macho-run` runs a compatible slice natively and falls back to Unicorn when needed.  
 Build the native helpers with `make helpers` if you built only the loader.  
 Use `--unicorn` to force emulation or `--native` to require native execution.  
-See [mode selection and CPU requirements](docs/using/native-mode.md).
+See [native mode and CPU requirements](docs/using/native-mode.md).
+
+The program inherits the host environment.  
+Use `--env NAME=value` to add or replace a variable.  
+With `--clean-env`, the program gets only the variables set by `--env`.
 
 ## Compiling a first test
 
@@ -123,11 +128,13 @@ To try your own code, replace `tests/selftest/print.c` with your source file.
 | Guide | Covers |
 |---|---|
 | [docs/using/xcode-tools.md](docs/using/xcode-tools.md) | Using Clang, ld and other tools from Xcode. |
-| [docs/using/native-mode.md](docs/using/native-mode.md) | CPU requirements and running Mach-O files directly. |
+| [docs/using/native-mode.md](docs/using/native-mode.md) | When programs run natively, and which CPU they need. |
+| [docs/using/unicorn.md](docs/using/unicorn.md) | Running programs for another architecture, and the limits of emulation. |
+| [docs/using/binfmt.md](docs/using/binfmt.md) | Starting Mach-O files without `macho-run` in front. |
 | [docs/using/debugging.md](docs/using/debugging.md) | Tracing execution and attaching LLDB or GDB. |
 | [docs/using/sanitizers.md](docs/using/sanitizers.md) | Finding undefined behavior and memory errors. |
 | [docs/using/compiler-testing.md](docs/using/compiler-testing.md) | Comparing compiler output and running test suites. |
-| [docs/using/limits.md](docs/using/limits.md) | Known restrictions on emulation and native execution. |
+| [docs/using/limits.md](docs/using/limits.md) | Known limits of the runtime, native mode and macOS hosts. |
 
 ### Development
 
@@ -135,6 +142,7 @@ To try your own code, replace `tests/selftest/print.c` with your source file.
 |---|---|
 | [docs/development/overview.md](docs/development/overview.md) | How the loader, CPU and runtime fit together. |
 | [docs/development/loader.md](docs/development/loader.md) | Image loading, CPU backends and system calls. |
+| [docs/development/native-mode.md](docs/development/native-mode.md) | Mode selection, emulated instructions and binfmt_misc entries. |
 | [docs/development/linking.md](docs/development/linking.md) | Dynamic linking, optional libraries and C++ exceptions. |
 | [docs/development/frameworks.md](docs/development/frameworks.md) | Objective-C, CoreFoundation and Foundation. |
 | [docs/development/processes.md](docs/development/processes.md) | Child processes, terminals, file attributes and mounts. |
