@@ -3,6 +3,14 @@
 
 #define RD(insn) ((insn)&31)
 #define RN(insn) ((insn) >> 5 & 31)
+#define RM(insn) ((insn) >> 16 & 31)
+
+/* float-aarch64.S: fmadd (addend + n * m) and fadd of the CPU with the rounding mode, FZ and DN of FPCR. The exception
+ * bits that the operation raises are added to *FPSR. The values are in the low bits. */
+uint64_t float_fma32(uint64_t addend, uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
+uint64_t float_fma64(uint64_t addend, uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
+uint64_t float_add32(uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
+uint64_t float_add64(uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
 
 #define FPCR_FZ (1u << 24)
 
@@ -55,9 +63,61 @@ static void fjcvtzs(uint32_t insn, struct emu_state* s) {
   *s->pstate = (*s->pstate & ~0xf0000000ull) | (uint64_t)exact << 30; /* N, C and V are 0 */
 }
 
+/* Element I of BITS bits, 32 or 64. */
+static uint64_t element(const uint64_t* v, unsigned i, unsigned bits) {
+  return bits == 64 ? v[i] : (uint32_t)(v[i / 2] >> i % 2 * 32);
+}
+
+/* fcmla and fcadd: the elements are pairs of a real and an imaginary part. The order of the operands decides which NaN
+ * the result takes, and FPNeg flips the sign of a NaN too. */
+static void complex_arithmetic(uint32_t insn, struct emu_state* s) {
+  unsigned bits = insn >> 22 & 1 ? 64 : 32;
+  int by_element = insn >> 24 & 1, add = !by_element && (insn >> 13 & 1);
+  unsigned rotation = by_element ? insn >> 13 & 3 : add ? insn >> 12 & 1 : insn >> 11 & 3;
+  unsigned pairs = (insn >> 30 & 1 ? 128 : 64) / (2 * bits);
+  const uint64_t sign = 1ull << (bits - 1);
+  uint64_t result[2] = {0, 0};
+  uint32_t flags = 0;
+
+  for (unsigned p = 0; p < pairs; p++) {
+    unsigned q = by_element ? insn >> 11 & 1 : p;
+    uint64_t value[2];
+
+    for (unsigned part = 0; part < 2; part++) {
+      uint64_t d = element(s->v[RD(insn)], 2 * p + part, bits);
+
+      if (add) { /* #90 adds i * m, #270 subtracts it */
+        uint64_t m = element(s->v[RM(insn)], 2 * q + (part ^ 1), bits) ^ (part == rotation ? sign : 0);
+        uint64_t n = element(s->v[RN(insn)], 2 * p + part, bits);
+
+        value[part] = bits == 64 ? float_add64(n, m, *s->fpcr, &flags) : float_add32(n, m, *s->fpcr, &flags);
+      } else { /* #90 and #270 take the imaginary part of n, #90 and #180 negate the real part, ... */
+        unsigned n_part = rotation & 1, m_part = part ^ n_part;
+        int negate = part == 0 ? rotation == 1 || rotation == 2 : rotation >= 2;
+        uint64_t n = element(s->v[RN(insn)], 2 * p + n_part, bits);
+        uint64_t m = element(s->v[RM(insn)], 2 * q + m_part, bits) ^ (negate ? sign : 0);
+
+        value[part] = bits == 64 ? float_fma64(d, n, m, *s->fpcr, &flags) : float_fma32(d, n, m, *s->fpcr, &flags);
+      }
+    }
+
+    if (bits == 64) {
+      result[0] = value[0];
+      result[1] = value[1];
+    } else {
+      result[p] = value[0] | value[1] << 32;
+    }
+  }
+
+  s->v[RD(insn)][0] = result[0];
+  s->v[RD(insn)][1] = result[1];
+  *s->fpsr |= flags;
+}
+
 enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
-  if (kind != A64_JSCVT)
-    return EMU_UNKNOWN;
-  fjcvtzs(insn, s);
+  if (kind == A64_JSCVT)
+    fjcvtzs(insn, s);
+  else
+    complex_arithmetic(insn, s);
   return EMU_DONE;
 }

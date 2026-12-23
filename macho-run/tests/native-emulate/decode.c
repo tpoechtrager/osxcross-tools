@@ -63,6 +63,15 @@ static const struct {
     {0x4e22ec20, A64_FHM},         /* fmlal v0.4s, v1.4h, v2.4h */
     {0x6e82cc20, A64_FCMA},        /* fcmla v0.4s, v1.4s, v2.4s, #90 */
     {0x1e7e0020, A64_JSCVT},       /* fjcvtzs w0, d1 */
+    {0x2e85dc83, A64_FCMA},        /* fcmla v3.2s, v4.2s, v5.2s, #270 */
+    {0x6ec2d420, A64_FCMA},        /* fcmla v0.2d, v1.2d, v2.2d, #180 */
+    {0x2e82e420, A64_FCMA},        /* fcadd v0.2s, v1.2s, v2.2s, #90 */
+    {0x6eddf7df, A64_FCMA},        /* fcadd v31.2d, v30.2d, v29.2d, #270 */
+    {0x6f823820, A64_FCMA},        /* fcmla v0.4s, v1.4s, v2.s[1], #90 */
+    {0x2f621020, A64_FCMA},        /* fcmla v0.4h, v1.4h, v2.h[1], #0 */
+    {0x6f625820, A64_FCMA},        /* fcmla v0.8h, v1.8h, v2.h[3], #180 */
+    {0x6e42cc20, A64_FCMA},        /* fcmla v0.8h, v1.8h, v2.8h, #90 */
+    {0x2e42e420, A64_FCMA},        /* fcadd v0.4h, v1.4h, v2.4h, #90 */
     {0x1e7e03ff, A64_JSCVT},       /* fjcvtzs wzr, d31 */
     {0x1e780020, A64_UNKNOWN},     /* fcvtzs w0, d1 */
     {0x9e7e0020, A64_UNKNOWN},     /* fjcvtzs has no X form */
@@ -97,6 +106,13 @@ static const struct {
     {0x99c00041, A64_UNKNOWN}, /* ldapursw to W */
     {0xd9800041, A64_UNKNOWN}, /* sign extension of a doubleword */
     {0xd9c00041, A64_UNKNOWN},
+    {0x2ec2d420, A64_UNKNOWN},            /* fcmla of .1d */
+    {0x2e02c420, A64_UNKNOWN},            /* fcmla of bytes */
+    {0x2ec2e420, A64_UNKNOWN},            /* fcadd of .1d */
+    {0x2f821020, A64_UNKNOWN},            /* fcmla by element of .2s */
+    {0x2f621820, A64_UNKNOWN},            /* fcmla by element of .4h with index 2 */
+    {0x6fa21020, A64_UNKNOWN},            /* fcmla by element of .4s with L */
+    {0x6fc21020, A64_UNKNOWN},            /* fcmla by element of doubles */
     {0x2e008400, A64_UNKNOWN}, /* sqrdmlah of bytes */
     {0x2ec28420, A64_UNKNOWN}, /* sqrdmlah of doublewords */
     {0x7e008400, A64_UNKNOWN},

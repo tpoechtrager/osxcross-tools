@@ -4,8 +4,8 @@
  * not.
  *
  * emulate [RUNS [NAME]]: RUNS per group (100000), only the groups whose name contains NAME.
- * emulate --checksum [RUNS [NAME]]: runs the vector groups in the emulation only, on any arm64 CPU, and prints a checksum
- * of the results of each. It must be the same as on a CPU that has the instructions. */
+ * emulate --checksum [RUNS [NAME]]: runs the vector groups in the emulation only, on any arm64 CPU, and prints a
+ * checksum of the results of each. It must be the same as on a CPU that has the instructions. */
 #include "../../src/native-runner/emulate-aarch64.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -161,6 +161,11 @@ static const struct group {
     {"udot, sdot", 1ul << 20, 0x0e809400, 0x60000000, VECTOR, 0},
     {"udot, sdot by element", 1ul << 20, 0x0f80e000, 0x60200800, VECTOR, 0},
     {"fjcvtzs", 1ul << 13, 0x1e7e0000, 0, UNARY, 64},
+    {"fcmla .s", 1ul << 14, 0x2e80c400, 0x40001800, VECTOR, 32},
+    {"fcmla .d", 1ul << 14, 0x6ec0c400, 0x00001800, VECTOR, 64},
+    {"fcadd .s", 1ul << 14, 0x2e80e400, 0x40001000, VECTOR, 32},
+    {"fcadd .d", 1ul << 14, 0x6ec0e400, 0x00001000, VECTOR, 64},
+    {"fcmla .s by element", 1ul << 14, 0x6f801000, 0x00006800, VECTOR, 32},
     {"sqrdmlah, sqrdmlsh .h", 1ul << 12, 0x2e408400, 0x40000800, VECTOR, -16},
     {"sqrdmlah, sqrdmlsh .s", 1ul << 12, 0x2e808400, 0x40000800, VECTOR, -32},
     {"sqrdmlah, sqrdmlsh h", 1ul << 12, 0x7e408400, 0x00000800, VECTOR, -16},

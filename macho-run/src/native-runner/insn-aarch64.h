@@ -1,7 +1,7 @@
 /* Which A64 instruction a word is, for the CPU features that code for Apple's platforms uses and an ARMv8.0 CPU lacks.
  * Used by the helper (C, freestanding) and the loader (C++14), on every host.
- * LSE, RCpc, RCpc2, SHA3, DotProd, RDM and JSCVT are matched exactly: a reserved encoding is A64_UNKNOWN. The patterns of the
- * other features also match reserved encodings. */
+ * LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FCMA and JSCVT are matched exactly: a reserved encoding is A64_UNKNOWN. The
+ * patterns of the other features also match reserved encodings. */
 #ifndef INSN_AARCH64_H
 #define INSN_AARCH64_H
 #include <stdint.h>
@@ -55,9 +55,16 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xbfc0d400, 0x2f80d000, A64_RDM},
       {0xffc0d400, 0x7f40d000, A64_RDM},
       {0xffc0d400, 0x7f80d000, A64_RDM},
-      {0xbf20e400, 0x2e00c400, A64_FCMA},
-      {0xbf20ec00, 0x2e00e400, A64_FCMA},
-      {0xbf009400, 0x2f001000, A64_FCMA},
+      /* FCMA: fcmla and fcadd of halves, singles (size 01, 10) and doubles (size 11, only with Q) */
+      {0xbfe0e400, 0x2e40c400, A64_FCMA},
+      {0xbfe0e400, 0x2e80c400, A64_FCMA},
+      {0xffe0e400, 0x6ec0c400, A64_FCMA},
+      {0xbfe0ec00, 0x2e40e400, A64_FCMA},
+      {0xbfe0ec00, 0x2e80e400, A64_FCMA},
+      {0xffe0ec00, 0x6ec0e400, A64_FCMA},
+      {0xffc09c00, 0x2f401000, A64_FCMA}, /* by element: half without Q has index 0 or 1 */
+      {0xffc09400, 0x6f401000, A64_FCMA},
+      {0xffe09400, 0x6f801000, A64_FCMA},
       {0xfffffc00, 0x1e7e0000, A64_JSCVT},
       {0xbf60fc00, 0x0e20ec00, A64_FHM},
       {0xbf60fc00, 0x2e20cc00, A64_FHM},

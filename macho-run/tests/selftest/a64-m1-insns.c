@@ -1,6 +1,7 @@
-/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM and JSCVT, which Clang uses for the Apple M1. A CPU without them raises
-   SIGILL, and macho-run --native emulates them: the results are in the right registers, the others and the flags keep
-   their values, and the program goes on behind the instruction. tests/native-emulate/ has the tests of the results. */
+/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FCMA and JSCVT, which Clang uses for the Apple M1. A CPU
+   without them raises SIGILL, and macho-run --native emulates them: the results are in the right registers, the others
+   and the flags keep their values, and the program goes on behind the instruction. tests/native-emulate/ has the tests
+   of the results. */
 #include <arm_neon.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -125,7 +126,8 @@ JS static void jscvt(void)
     uint64_t result = ~0ull, flags, fpsr, kept, x = 0x1234567890abcdef;
 
     __asm__ volatile("msr fpsr, xzr\n\tmsr nzcv, %6\n\tfjcvtzs %w0, %d4\n\tmrs %1, nzcv\n\tmrs %2, fpsr\n\t"
-                     "fmov %3, %d4" : "=r"(result), "=r"(flags), "=r"(fpsr), "=r"(kept), "+w"(d8), "+r"(x) : "r"(0xf0000000ull) : "cc");
+                     "fmov %3, %d4" : "=r"(result), "=r"(flags), "=r"(fpsr), "=r"(kept), "+w"(d8), "+r"(x)
+                     : "r"(0xf0000000ull) : "cc");
     check("fjcvtzs", result, cases[i].result);
     check("fjcvtzs, flags", flags >> 28, cases[i].flags);
     check("fjcvtzs, fpsr", fpsr, cases[i].fpsr);
@@ -156,6 +158,51 @@ RDM static void rdm(void)
   check("sqrdmlsh, fpsr", fpsr, 0);
 }
 
+#define FCMA __attribute__((noinline, target("complxnum")))
+
+#define ALL_VECTORS(op) \
+  op "1 {v0.2d-v3.2d}, [%0], #64\n\t" op "1 {v4.2d-v7.2d}, [%0], #64\n\t" op "1 {v8.2d-v11.2d}, [%0], #64\n\t" \
+  op "1 {v12.2d-v15.2d}, [%0], #64\n\t" op "1 {v16.2d-v19.2d}, [%0], #64\n\t" op "1 {v20.2d-v23.2d}, [%0], #64\n\t" \
+  op "1 {v24.2d-v27.2d}, [%0], #64\n\t" op "1 {v28.2d-v31.2d}, [%0], #64\n\t"
+
+/* The handler computes these with the FPU: with the FPCR of the program, here towards zero and with FZ, and the program
+ * keeps its FPCR and its vector registers. */
+FCMA static void fcma(void)
+{
+  static uint64_t in[32][2], out[32][2];
+  const float d[4] = { 1, 10, 20, 1 }, n[4] = { 0, 1, 0, 2 }, m[4] = { 4, -3 * 0x1p-25f, 3, 5 };
+  const uint64_t rounding = 0x1c00000; /* RZ and FZ */
+  uint64_t fpcr, seen, fpsr, *p = &in[0][0], *q = &out[0][0];
+
+  for (unsigned i = 0; i < 32; i++)
+    in[i][0] = in[i][1] = 0x0101010101010101 * (i + 1);
+  __builtin_memcpy(in[0], d, sizeof d);
+  __builtin_memcpy(in[1], n, sizeof n);
+  __builtin_memcpy(in[2], m, sizeof m);
+
+  __asm__ volatile(ALL_VECTORS("ld") "mrs %2, fpcr\n\tmsr fpcr, %5\n\tmsr fpsr, xzr\n\t"
+                   "fcmla v0.4s, v1.4s, v2.4s, #90\n\tmrs %3, fpcr\n\tmrs %4, fpsr\n\tmsr fpcr, %2\n\t"
+                   "mov %0, %1\n\t" ALL_VECTORS("st")
+                   : "+r"(p), "+r"(q), "=&r"(fpcr), "=&r"(seen), "=&r"(fpsr) : "r"(rounding)
+                   : "memory", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13",
+                     "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27",
+                     "v28", "v29", "v30", "v31");
+
+  check("fcmla", out[0][0], 0x416000003f800000); /* 1 + 3 * 2^-25 rounded towards zero, 14 */
+  check("fcmla, upper half", out[0][1], 0x40e0000041200000); /* 10, 7 */
+  check("fcmla, fpsr", fpsr, 0x10);
+  check("fcmla, fpcr", seen, rounding);
+  for (unsigned i = 1; i < 32; i++) {
+    check("fcmla, other registers", out[i][0], in[i][0]);
+    check("fcmla, other registers", out[i][1], in[i][1]);
+  }
+
+  float64x2_t a = { 1, 2 }, b = { 10, 20 };
+  __asm__ volatile("fcadd %0.2d, %0.2d, %1.2d, #90" : "+w"(a) : "w"(b));
+  check("fcadd, real", vgetq_lane_f64(a, 0) == -19, 1);
+  check("fcadd, imaginary", vgetq_lane_f64(a, 1) == 12, 1);
+}
+
 int main(void)
 {
   lse();
@@ -163,5 +210,6 @@ int main(void)
   vectors();
   jscvt();
   rdm();
+  fcma();
   return failed;
 }
