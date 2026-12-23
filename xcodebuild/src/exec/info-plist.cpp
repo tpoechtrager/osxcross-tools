@@ -21,6 +21,7 @@
 
 #include "common/base/plist/openstep.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "settings/plist.h"
 
 namespace exec {
@@ -361,6 +362,84 @@ bool addKeysOfSettings(plist::Value &dict, const settings::Table &table,
   return true;
 }
 
+// The architectures of the target replace those of the source. Xcode does
+// not know the names of older ones and keeps them.
+void addRequiredArchs(plist::Value &dict,
+                      const std::vector<std::string> &requiredArchs) {
+  const char *const key = "UIRequiredDeviceCapabilities";
+  const plist::Value old = dict[key];
+  plist::Value capabilities = old.isDict() ? plist::makeDict()
+                                           : plist::makeArray();
+  std::vector<std::string> found;
+
+  for (size_t i = 0; i < old.size(); ++i) {
+    const std::string name = old.isDict() ? old.keys[i] : old.values[i].string;
+
+    if (std::find(requiredArchs.begin(), requiredArchs.end(), name) !=
+        requiredArchs.end())
+      found.push_back(name);
+    else if (name == "armv7" || name == "armv7s" || name == "arm64" ||
+             name == "arm64e" || name == "x86_64")
+      continue;
+
+    if (old.isDict())
+      capabilities.set(name, old.values[i]);
+    else
+      capabilities.append(old.values[i]);
+  }
+
+  for (size_t i = requiredArchs.size(); i-- > 0;) {
+    const std::string &arch = requiredArchs[i];
+
+    if (capabilities.isDict())
+      capabilities.set(arch, plist::makeBoolean(true));
+    else if (std::find(found.begin(), found.end(), arch) == found.end())
+      capabilities.values.insert(capabilities.values.begin(),
+                                 plist::makeString(arch));
+  }
+
+  dict.set(key, capabilities);
+}
+
+// The device families in TARGETED_DEVICE_FAMILY that the platform has, or
+// all of the platform if there are none. Xcode ignores others, such as 6 of
+// Mac Catalyst.
+plist::Value getDeviceFamilies(const std::string &setting,
+                               const std::string &platform) {
+  std::string known = "1,2";
+
+  if (util::startsWith(platform, "appletv"))
+    known = "3";
+  else if (util::startsWith(platform, "watch"))
+    known = "4";
+  else if (util::startsWith(platform, "xr"))
+    known = "7";
+
+  plist::Value list = plist::makeArray();
+
+  for (const std::string &text : {setting, known}) {
+    long long family = 0;
+
+    for (char c : text + ",") {
+      if (c >= '0' && c <= '9') {
+        family = std::min(family * 10 + (c - '0'), 1000LL);
+        continue;
+      }
+
+      if (family > 0 && family < 10 &&
+          known.find(static_cast<char>('0' + family)) != std::string::npos)
+        list.append(plist::makeInteger(family));
+
+      family = 0;
+    }
+
+    if (list.size() > 0)
+      break;
+  }
+
+  return list;
+}
+
 } // unnamed namespace
 
 void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
@@ -408,44 +487,23 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
     return;
   }
 
-  if (!minimum.empty())
+  if (!minimum.empty() &&
+      !isVersionAtLeast(dict["MinimumOSVersion"].string, minimum))
     dict.set("MinimumOSVersion", plist::makeString(minimum));
 
-  const std::vector<std::string> families =
-      settings::splitList(table.get("TARGETED_DEVICE_FAMILY"));
+  if (table.isYes("INFOPLIST_ENFORCE_MINIMUM_OS") &&
+      dict["CFBundlePackageType"].string == "APPL" &&
+      !hasKey(dict, "LSMinimumSystemVersion") && !minimum.empty())
+    dict.set("LSMinimumSystemVersion", plist::makeString(minimum));
 
-  if (!dict["UIDeviceFamily"].isArray() && !families.empty()) {
-    plist::Value list = plist::makeArray();
+  // The setting replaces the families of the source.
+  const std::string families = table.get("TARGETED_DEVICE_FAMILY");
 
-    for (const std::string &item : families) {
-      size_t start = 0;
+  if (!families.empty())
+    dict.set("UIDeviceFamily", getDeviceFamilies(families, platform));
 
-      while (start <= item.size()) {
-        size_t end = item.find(',', start);
-
-        if (end == std::string::npos)
-          end = item.size();
-
-        if (end > start)
-          list.append(plist::makeInteger(
-              strtoll(item.substr(start, end - start).c_str(), nullptr, 10)));
-
-        start = end + 1;
-      }
-    }
-
-    dict.set("UIDeviceFamily", list);
-  }
-
-  if (!hasKey(dict, "UIRequiredDeviceCapabilities") &&
-      !requiredArchs.empty()) {
-    plist::Value list = plist::makeArray();
-
-    for (const std::string &arch : requiredArchs)
-      list.append(plist::makeString(arch));
-
-    dict.set("UIRequiredDeviceCapabilities", list);
-  }
+  if (!requiredArchs.empty())
+    addRequiredArchs(dict, requiredArchs);
 }
 
 bool addGeneratedInfoPlistKeys(plist::Value &dict,
@@ -497,10 +555,9 @@ bool addGeneratedInfoPlistKeys(plist::Value &dict,
   const std::string platform = table.get("PLATFORM_NAME");
 
   if (productType == "com.apple.product-type.application" &&
-      (platform == "iphoneos" || platform == "iphonesimulator") &&
-      (!hasKey(dict, "LSRequiresIPhoneOS") ||
-       dict["LSRequiresIPhoneOS"].isString()))
-    dict.set("LSRequiresIPhoneOS", plist::makeBoolean(true));
+      (platform == "iphoneos" || platform == "iphonesimulator"))
+    return mergeKey(dict, "LSRequiresIPhoneOS", plist::makeBoolean(true),
+                    error);
 
   return true;
 }

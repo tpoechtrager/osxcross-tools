@@ -339,6 +339,58 @@ TEST("strings instead of a list or a flag for iOS are replaced") {
   CHECK_EQ(dict["UISupportedInterfaceOrientations~ipad"].size(), 1u);
 }
 
+TEST("the settings of a device replace what the source has") {
+  const auto processApp = [](const std::string &source,
+                             const std::string &families) {
+    const std::string in = ut::tmpDir() + "/ios.plist";
+    const std::string out = ut::tmpDir() + "/ios-out.plist";
+    settings::Table table;
+    std::string error;
+    table.push("DEPLOYMENT_TARGET_SETTING_NAME", "IPHONEOS_DEPLOYMENT_TARGET");
+    table.push("IPHONEOS_DEPLOYMENT_TARGET", "15.0");
+    table.push("INFOPLIST_ENFORCE_MINIMUM_OS", "YES");
+    table.push("TARGETED_DEVICE_FAMILY", families);
+    REQUIRE(ut::writeFile(in, source));
+    REQUIRE(exec::processInfoPlist(
+        {in, "-producttype", "com.apple.product-type.application", "-platform",
+         "iphoneos", "-requiredArchitecture", "arm64", "-o", out},
+        table, error));
+    return readPlist(out);
+  };
+  const auto getItems = [](const plist::Value &list) {
+    std::string items;
+
+    for (const plist::Value &item : list.values)
+      items += item.string + " ";
+
+    return items;
+  };
+
+  plist::Value dict = processApp(
+      "{ CFBundlePackageType = APPL; MinimumOSVersion = 14;"
+      " UIDeviceFamily = (2); UIRequiredDeviceCapabilities = (armv7, gps); }",
+      "1,2,6");
+  CHECK_EQ(dict["MinimumOSVersion"].string, "15.0");
+  CHECK_EQ(dict["LSMinimumSystemVersion"].string, "15.0");
+  CHECK_EQ(getItems(dict["UIDeviceFamily"]), "1 2 ");
+  CHECK_EQ(getItems(dict["UIRequiredDeviceCapabilities"]), "arm64 gps ");
+  dict = processApp(
+      "{ MinimumOSVersion = 17.0; LSMinimumSystemVersion = 10.0;"
+      " UIRequiredDeviceCapabilities = (armv7s, x86_64, armv6, arm64e, arm64,"
+      " i386, gps); }", "3 1");
+  CHECK_EQ(dict["MinimumOSVersion"].string, "17.0");
+  CHECK_EQ(dict["LSMinimumSystemVersion"].string, "10.0");
+  CHECK_EQ(getItems(dict["UIDeviceFamily"]), "1 ");
+  CHECK_EQ(getItems(dict["UIRequiredDeviceCapabilities"]),
+           "armv6 arm64 i386 gps ");
+  dict = processApp("{ UIRequiredDeviceCapabilities = {armv7 = 1; x = 0;}; }",
+                    "4");
+  CHECK_EQ(getItems(dict["UIDeviceFamily"]), "1 2 ");
+  CHECK_EQ(dict["LSMinimumSystemVersion"].type, plist::Value::NONE);
+  CHECK_EQ(dict["UIRequiredDeviceCapabilities"].size(), 2u);
+  CHECK(dict["UIRequiredDeviceCapabilities"]["arm64"].boolean);
+}
+
 TEST("the later one of LSMinimumSystemVersion and the deployment target") {
   const std::vector<std::pair<std::string, std::string>> settings = {
       {"DEPLOYMENT_TARGET_SETTING_NAME", "MACOSX_DEPLOYMENT_TARGET"},

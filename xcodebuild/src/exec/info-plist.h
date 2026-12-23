@@ -30,8 +30,8 @@ namespace exec {
 // with Xcode 26.6 for macOS and iOS: the builds of the SDK and of Xcode
 // (DT*), CFBundleSupportedPlatforms, and the minimum system version. For
 // iOS and the other platforms also UIDeviceFamily (TARGETED_DEVICE_FAMILY)
-// and UIRequiredDeviceCapabilities with the required architectures. Only
-// the minimum system version replaces a key of the source.
+// and UIRequiredDeviceCapabilities with the required architectures. These
+// and the minimum system version replace what the source has.
 // BuildMachineOSBuild comes from MAC_OS_X_PRODUCT_BUILD_VERSION, which only
 // a Mac has; it is left out without the setting.
 void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
