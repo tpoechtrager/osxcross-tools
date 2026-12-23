@@ -26,7 +26,7 @@
 //   apfs::Cursor cursor(files.records());
 //   const apfs::Key first = apfs::makeRecordKey(id, apfs::RECORD_XATTR);
 //   bool ok = cursor.seek(first, error);
-//   while (ok && cursor.valid() && cursor.key().major == first.major) {
+//   while (ok && cursor.valid() && cursor.key().high == first.high) {
 //     ... cursor.keyData(size), cursor.valueData(size)
 //     ok = cursor.next(error);
 //   }

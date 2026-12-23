@@ -47,7 +47,7 @@ bool NodeLayout::isUnique(const Key &key) const {
   if (format == KEY_PAIR)
     return true;
 
-  switch (key.major & 15) {
+  switch (key.high & 15) {
   case RECORD_INODE:
   case RECORD_SIBLING_LINK:
   case RECORD_DSTREAM_ID:
@@ -192,12 +192,12 @@ Key Node::key(uint32_t index) const {
   case RECORD_SIBLING_LINK:
   case RECORD_FILE_EXTENT:
   case RECORD_FILE_INFO:
-    key.minor = util::readLE64(data + 8);
+    key.low = util::readLE64(data + 8);
     break;
   case RECORD_DIR_ENTRY:
     // The lower 10 bits are the length of the name.
     if (layout.format == KEY_RECORD_HASHED)
-      key.minor = util::readLE32(data + 8) >> 10;
+      key.low = util::readLE32(data + 8) >> 10;
 
     break;
   default:

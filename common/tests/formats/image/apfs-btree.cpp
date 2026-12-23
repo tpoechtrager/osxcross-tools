@@ -112,7 +112,7 @@ TEST("APFS keys are ordered by identifier, type and number") {
   CHECK(makeRecordKey(2, RECORD_FILE_EXTENT, 4096) <
         makeRecordKey(2, RECORD_FILE_EXTENT, 8192));
   CHECK(!(makeRecordKey(2, RECORD_INODE) < makeRecordKey(2, RECORD_INODE)));
-  CHECK(makeRecordKey(RecordIdMask, RECORD_INODE).major ==
+  CHECK(makeRecordKey(RecordIdMask, RECORD_INODE).high ==
         0xfffffffffffffff3ull);
 }
 
@@ -157,12 +157,12 @@ TEST("APFS cursor finds every record in trees of one to four levels") {
         CHECK_EQ(cursor.valid(), first <= count);
 
         if (cursor.valid()) {
-          CHECK_EQ(cursor.key().major >> 4, first * 10);
+          CHECK_EQ(cursor.key().high >> 4, first * 10);
           REQUIRE(cursor.next(error));
           CHECK_EQ(cursor.valid(), first < count);
 
           if (cursor.valid())
-            CHECK_EQ(cursor.key().major >> 4, first * 10 + 10);
+            CHECK_EQ(cursor.key().high >> 4, first * 10 + 10);
         }
 
         // The last record with 10 * n <= id.
@@ -171,7 +171,7 @@ TEST("APFS cursor finds every record in trees of one to four levels") {
         CHECK_EQ(cursor.valid(), last != 0);
 
         if (cursor.valid())
-          CHECK_EQ(cursor.key().major >> 4, last * 10);
+          CHECK_EQ(cursor.key().high >> 4, last * 10);
       }
     }
   }
@@ -191,10 +191,10 @@ TEST("APFS cursor goes to the previous leaf if a key is between two") {
   std::string error;
   REQUIRE(cursor.seekLast(makeRecordKey(50, RECORD_INODE), error));
   REQUIRE(cursor.valid());
-  CHECK_EQ(cursor.key().major >> 4, 40u);
+  CHECK_EQ(cursor.key().high >> 4, 40u);
   REQUIRE(cursor.seek(makeRecordKey(50, RECORD_INODE), error));
   REQUIRE(cursor.valid());
-  CHECK_EQ(cursor.key().major >> 4, 55u);
+  CHECK_EQ(cursor.key().high >> 4, 55u);
 }
 
 // Names with the same hash fill several leaves; the index has their key more
@@ -220,7 +220,7 @@ TEST("APFS cursor finds the first of equal keys") {
     size_t count = 0;
 
     while (cursor.valid() &&
-           cursor.key().major == makeRecordKey(35, RECORD_DIR_ENTRY).major) {
+           cursor.key().high == makeRecordKey(35, RECORD_DIR_ENTRY).high) {
       uint32_t size;
       const uint8_t *key = cursor.keyData(size);
       REQUIRE(size == 14);
@@ -234,7 +234,7 @@ TEST("APFS cursor finds the first of equal keys") {
 
   REQUIRE(cursor.seek(makeRecordKey(35, RECORD_DIR_ENTRY, 78), error));
   REQUIRE(cursor.valid());
-  CHECK_EQ(cursor.key().major >> 4, 40u);
+  CHECK_EQ(cursor.key().high >> 4, 40u);
 }
 
 // Every index node names its first child again and again, which the order of

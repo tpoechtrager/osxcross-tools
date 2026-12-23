@@ -58,32 +58,32 @@ enum KeyFormat {
 // A key as two numbers whose order is that of the tree.
 //
 // For KEY_PAIR they are the two numbers of the key. For the records of a
-// file system 'major' is the object identifier (60 bits) and the record type
-// (4 bits, the lowest). 'minor' is the second number of the key of
+// file system 'high' is the object identifier (60 bits) and the record type
+// (4 bits, the lowest). 'low' is the second number of the key of
 // SIBLING_LINK, FILE_EXTENT (the offset) and FILE_INFO, the 22-bit hash of
 // the name for KEY_RECORD_HASHED and 0 for all other records: names are not
 // part of the order that is known here.
 struct Key {
-  Key() : major(0), minor(0) {}
-  Key(uint64_t major, uint64_t minor) : major(major), minor(minor) {}
+  Key() : high(0), low(0) {}
+  Key(uint64_t high, uint64_t low) : high(high), low(low) {}
 
   bool operator==(const Key &other) const {
-    return major == other.major && minor == other.minor;
+    return high == other.high && low == other.low;
   }
   bool operator<(const Key &other) const {
-    return major != other.major ? major < other.major : minor < other.minor;
+    return high != other.high ? high < other.high : low < other.low;
   }
 
-  uint64_t major;
-  uint64_t minor;
+  uint64_t high;
+  uint64_t low;
 };
 
 const uint64_t RecordIdMask = 0x0fffffffffffffffull;
 
 // The key of a record of a file-system tree, for example to look for the
 // first record of a type. 'id' has at most 60 bits.
-inline Key makeRecordKey(uint64_t id, RecordType type, uint64_t minor = 0) {
-  return Key(id << 4 | type, minor);
+inline Key makeRecordKey(uint64_t id, RecordType type, uint64_t low = 0) {
+  return Key(id << 4 | type, low);
 }
 
 // What all nodes of a tree have in common.

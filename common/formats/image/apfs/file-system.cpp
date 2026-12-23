@@ -179,10 +179,10 @@ bool FileSystem::findExtents(uint64_t stream, uint64_t size, size_t maxExtents,
     return false;
 
   while (covered < size) {
-    if (!extentCursor->valid() || extentCursor->key().major != first.major)
+    if (!extentCursor->valid() || extentCursor->key().high != first.high)
       return fail("its extents end too early");
 
-    if (extentCursor->key().minor != covered)
+    if (extentCursor->key().low != covered)
       return fail("its extents have a gap or overlap");
 
     uint32_t valueSize;
@@ -226,8 +226,8 @@ bool FileSystem::findExtents(uint64_t stream, uint64_t size, size_t maxExtents,
 
   // Space behind the end of the stream is allowed, two places for one byte are
   // not.
-  if (extentCursor->valid() && extentCursor->key().major == first.major &&
-      extentCursor->key().minor < covered)
+  if (extentCursor->valid() && extentCursor->key().high == first.high &&
+      extentCursor->key().low < covered)
     return fail("its extents have a gap or overlap");
 
   return true;

@@ -127,7 +127,7 @@ void readVolume(Container &container, const VolumeInfo &info) {
 
     std::vector<Extent> extents;
 
-    if (files.findExtents(key.major >> 4, 12288, 3, extents, error)) {
+    if (files.findExtents(key.high >> 4, 12288, 3, extents, error)) {
       uint8_t bytes[12288];
       require(extents.size() <= 3);
       require(files.readStream(extents, 0, bytes, sizeof(bytes), error));

@@ -90,7 +90,7 @@ bool ObjectMap::find(uint64_t id, MappedObject &object, std::string &error) {
   if (!cursor->seekLast(Key(id, reader->transaction()), error))
     return false;
 
-  if (!cursor->valid() || cursor->key().major != id) {
+  if (!cursor->valid() || cursor->key().high != id) {
     error = "object " + std::to_string(id) + " is not in the object map";
     return false;
   }
