@@ -419,6 +419,7 @@ pid_t Signals::fork() {
   Kqueues::forkLock(true);
   m.cpu().forkLock(true);
 
+  machSessionDir(); // named after the first process of the run: the child must not choose one of its own
   pid_t pid = ::fork();
   int e = errno;
 

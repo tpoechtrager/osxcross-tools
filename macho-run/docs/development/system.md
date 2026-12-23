@@ -117,8 +117,9 @@ the audit token.
 Messages can carry port rights, out-of-line memory and port arrays.  
 Port sets, dead names,
 the send-once, no-senders and dead-name notifications, `mach_msg_destroy` and the MIG reply port
-(`mig_get_reply_port`) work too.  
-The return codes and reference counts match macOS 26 ([mach-ipc.c](../../tests/selftest/mach-ipc.c)).
+(`mig_get_reply_port`) work too, as do the timer ports of `mk_timer_create`.  
+The return codes and reference counts match macOS 26 and 27 ([mach-ipc.c](../../tests/selftest/mach-ipc.c),
+[mach-sets.c](../../tests/selftest/mach-sets.c), [mach-timeout.c](../../tests/selftest/mach-timeout.c)).
 
 `bootstrap_port`, `task_get_special_port` and `bootstrap_check_in`, `bootstrap_register` and
 `bootstrap_look_up` form a name service for the processes of the run, so that a program can talk to itself
@@ -141,5 +142,4 @@ Limits:
   No-senders notifications do not count the rights
   that other processes hold.
 - The queue limit does not hold up a sender in another process.
-- A port is in at most one port set: `mach_port_insert_member` into a second set moves it.
 - Vouchers and guarded port descriptors are not supported.

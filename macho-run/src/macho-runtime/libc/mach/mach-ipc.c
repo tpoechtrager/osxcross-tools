@@ -5,7 +5,8 @@
    The kernel side lives here, in the C library: one table maps the names of the task to entries, an entry holds the
    rights of one name, and a port is a message queue. A message in a queue is kept in a form that does not depend on
    the layout of the descriptors (struct kmsg), with the rights it carries. All of it is protected by one lock.
-   Waiting threads sleep in emu_fwait_sig on the sequence word of the port or the port set.
+   Waiting threads sleep in emu_fwait_sig on the sequence word of the port or the port set. The Mach port sources of
+   libdispatch use the same queues: see emu_mach_poll.
 
    Other processes of the same run (children and their children, see emu_mach_session) are reached through a
    datagram socket per process in a directory of the run. A port that another process can send to is known
@@ -39,6 +40,8 @@ typedef unsigned long context_t;
 extern int emu_fwait_sig(volatile void* addr, unsigned val, unsigned long us); /* a signal ends the wait */
 extern int emu_fwake(volatile void* addr, long n);
 extern unsigned long emu_wait_us(unsigned long long ns);
+extern unsigned long long mach_absolute_time(void);
+extern int mach_timebase_info(unsigned* info); /* numerator and denominator */
 extern int emu_clock_ns(int id, unsigned long long* ns);
 extern long emu_mach_session(char* buf, unsigned long size); /* the directory of the run, see syscalls/mach.cpp */
 extern name_t mach_task_self_;
@@ -185,13 +188,17 @@ struct port {
   name_t name;      /* the entry of this task with the receive right or a send right of the port, 0 if none */
   struct kmsg *head, *tail;
   unsigned count, qlimit, seqno, mscount, srights, sorights;
-  struct pset* set;
+  struct pset** sets; /* the port sets that the port is in */
+  unsigned nsets, capsets;
   volatile int seq; /* futex word: every enqueue, dequeue and destruction changes it */
+  int watched;      /* emu_mach_poll found no event: the next change wakes the kqueue of libdispatch */
   unsigned long long context;
   int guarded;
   struct right nsrequest;  /* no-senders notification */
   struct right pdrequest;  /* port-destroyed notification (accepted, never sent: receive rights do not move) */
   struct dnreq* dnrequests; /* dead-name notifications of send rights to this port */
+  unsigned long long timer_due; /* mk_timer_arm: when a message arrives (mach_absolute_time), 0 if not armed */
+  int is_timer;
   int remote_pid; /* a proxy: messages go to this process (the receive right is there, or it forwards them) */
 };
 
@@ -200,6 +207,7 @@ struct pset {
   int dead;
   unsigned refs;
   volatile int seq;
+  int watched;
   unsigned n, cap;
   struct port** members;
 };
@@ -208,15 +216,26 @@ struct entry {
   struct entry* next;
   name_t name;
   unsigned type, urefs; /* urefs of the send right or the dead name */
+  unsigned long long id; /* tells a name from an earlier use of the same number */
   struct port* port;
   struct pset* set;
 };
 
+/* A thread that waits for its word to change. */
+struct waiter {
+  struct waiter* next;
+  volatile int* word;
+  int kicked;
+};
+
 static volatile int lock;
+static struct waiter *waiters, *free_waiters;
+static struct waiter* poller; /* the one that waits for the socket of this process, for all of them */
+static volatile int* watch_word; /* the futex word of the kqueue of libdispatch */
 #define NBUCKETS 1024
 static struct entry* buckets[NBUCKETS];
 static unsigned next_index;
-static unsigned long long order_counter;
+static unsigned long long order_counter, entry_counter;
 static unsigned next_gid = 1;
 
 name_t bootstrap_port = BOOTSTRAP_NAME;
@@ -225,10 +244,11 @@ static void destroy_port(struct port* p);
 static void release_right(struct right r);
 static void free_kmsg(struct kmsg* m);
 static int remote_send(struct kmsg* m, int timed, unsigned long long deadline);
-static void remote_wait(volatile int* word, int val, unsigned long us);
+static void remote_wait(struct waiter* w, int val, unsigned long us);
 static int net_active(void);
 static void net_forget(void);
-static void net_drain(void);
+static int net_drain(void);
+static void forget_port(struct port* p);
 
 /* ---- Locking and the fork child */
 
@@ -238,6 +258,7 @@ void emu_mach_after_fork(void) {
   memset(buckets, 0, sizeof buckets);
   next_index = 0;
   lock = 0;
+  waiters = free_waiters = poller = 0;
   net_forget();
 }
 
@@ -263,8 +284,10 @@ static struct entry* find(name_t name) {
 }
 
 static void port_unref(struct port* p) {
-  if (--p->refs == 0)
+  if (--p->refs == 0) {
+    free(p->sets);
     free(p);
+  }
 }
 
 static void pset_unref(struct pset* s) {
@@ -316,6 +339,7 @@ static struct entry* new_entry(name_t name) {
   }
 
   e->name = name;
+  e->id = ++entry_counter;
   e->next = buckets[name % NBUCKETS];
   buckets[name % NBUCKETS] = e;
   return e;
@@ -338,13 +362,33 @@ static struct port* new_port(void) {
   return p;
 }
 
-static void wake_port(struct port* p) {
-  p->seq++;
-  emu_fwake(&p->seq, -1);
-  if (p->set) {
-    p->set->seq++;
-    emu_fwake(&p->set->seq, -1);
+static void wake_poller(void);
+
+static void wake_word(volatile int* word) {
+  __atomic_add_fetch(word, 1, __ATOMIC_SEQ_CST);
+  emu_fwake(word, -1);
+  if (poller && poller->word == word)
+    wake_poller();
+}
+
+static void wake_set(struct pset* s) {
+  wake_word(&s->seq);
+  if (s->watched) {
+    s->watched = 0;
+    wake_word(watch_word);
   }
+}
+
+static void wake_port(struct port* p) {
+  unsigned i;
+
+  wake_word(&p->seq);
+  if (p->watched) {
+    p->watched = 0;
+    wake_word(watch_word);
+  }
+  for (i = 0; i < p->nsets; i++)
+    wake_set(p->sets[i]);
 }
 
 /* ---- Notifications */
@@ -476,20 +520,30 @@ static void free_kmsg(struct kmsg* m) {
   free(m);
 }
 
-static void remove_from_set(struct port* p) {
-  struct pset* s = p->set;
+static int in_set(const struct port* p, const struct pset* s) {
   unsigned i;
 
-  if (!s)
-    return;
-  for (i = 0; i < s->n; i++)
-    if (s->members[i] == p) {
-      s->members[i] = s->members[--s->n];
-      break;
-    }
-  p->set = 0;
-  s->seq++;
-  emu_fwake(&s->seq, -1);
+  for (i = 0; i < p->nsets; i++)
+    if (p->sets[i] == s)
+      return 1;
+  return 0;
+}
+
+static void remove_from_set(struct port* p, struct pset* s) {
+  unsigned i;
+
+  for (i = 0; p->sets[i] != s; i++)
+    ;
+  p->sets[i] = p->sets[--p->nsets];
+  for (i = 0; s->members[i] != p; i++)
+    ;
+  s->members[i] = s->members[--s->n];
+  wake_set(s);
+}
+
+static void remove_from_sets(struct port* p) {
+  while (p->nsets)
+    remove_from_set(p, p->sets[p->nsets - 1]);
 }
 
 static void destroy_port(struct port* p) {
@@ -512,7 +566,7 @@ static void destroy_port(struct port* p) {
     m->desc[0].r.type = 'R';
     p->refs++;
     p->mscount = 0;
-    remove_from_set(p);
+    remove_from_sets(p);
     wake_port(p);
     if (m->dest.port->remote_pid) {
       remote_send(m, 0, 0); /* takes care of the rights of M */
@@ -525,7 +579,8 @@ static void destroy_port(struct port* p) {
 
   p->dead = 1;
   p->has_receive = 0;
-  remove_from_set(p);
+  p->timer_due = 0;
+  remove_from_sets(p);
 
   while ((m = p->head) != 0) {
     p->head = m->next;
@@ -560,6 +615,7 @@ static void destroy_port(struct port* p) {
   }
 
   wake_port(p);
+  forget_port(p);
 }
 
 /* Checks that NAME holds what DISP takes from it. */
@@ -594,7 +650,7 @@ static struct right copyin(name_t name, unsigned disp) {
     case MOVE_RECEIVE:
       r.type = 'R';
       e->type &= ~T_RECEIVE;
-      remove_from_set(r.port);
+      remove_from_sets(r.port);
       if (!e->type) {
         r.port->name = 0;
         remove_entry(e);
@@ -719,12 +775,37 @@ static unsigned long wait_us(int timed, unsigned long long deadline) {
 
 /* Waits until *WORD differs from VAL, at most US microseconds. Called with the lock held; returns with it held. */
 static void wait_word(volatile int* word, int val, unsigned long us) {
-  ipc_unlock();
-  if (net_active())
-    remote_wait(word, val, us);
-  else
+  struct waiter **pp, *w = free_waiters;
+
+  /* Not on the stack: a signal handler may leave the wait with longjmp. */
+  if (w)
+    free_waiters = w->next;
+  else if (!(w = malloc(sizeof *w)))
+    return;
+  w->word = word;
+  w->kicked = 0;
+  w->next = waiters;
+  waiters = w;
+
+  if (net_active()) {
+    remote_wait(w, val, us);
+  } else {
+    ipc_unlock();
     emu_fwait_sig(word, (unsigned)val, us);
-  ipc_lock();
+    ipc_lock();
+  }
+
+  for (pp = &waiters; *pp; pp = &(*pp)->next)
+    if (*pp == w) {
+      *pp = w->next;
+      w->next = free_waiters;
+      free_waiters = w;
+      break;
+    }
+
+  /* Somebody must wait for the socket: another thread takes it over if this one had it, or was to take it. */
+  if (net_active() && !poller && waiters)
+    wake_word(waiters->word);
 }
 
 /* ---- Message layout of the program */
@@ -915,6 +996,23 @@ static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** 
   return 0;
 }
 
+static void copyout_body(struct kmsg* m, unsigned char* msg);
+
+/* A message that found no room in time comes back to the sender as if it had received it: the rights and the memory
+   that it carries are the ones of the message now, and mach_msg_destroy releases them. */
+static void give_back(struct kmsg* m, unsigned char* msg) {
+  header h;
+
+  h.bits = m->other_bits | received_disp(m->dest.type) | received_disp(m->reply.type) << 8;
+  h.size = user_size(m);
+  h.remote = copyout(m->dest);
+  h.local = copyout(m->reply);
+  h.voucher = 0;
+  h.id = m->id;
+  memcpy(msg, &h, sizeof h);
+  copyout_body(m, msg);
+}
+
 static kern_t do_send(void* msg, unsigned option, unsigned size, unsigned timeout) {
   header h;
   struct entry* e;
@@ -954,8 +1052,14 @@ static kern_t do_send(void* msg, unsigned option, unsigned size, unsigned timeou
       int s = p->seq;
 
       if (us == 0) {
+        r = build_kmsg(msg, size, &m);
+        if (r == 0) {
+          give_back(m, msg);
+          free_kmsg(m);
+          r = MACH_SEND_TIMED_OUT;
+        }
         ipc_unlock();
-        return MACH_SEND_TIMED_OUT;
+        return r;
       }
       p->refs++;
       wait_word(&p->seq, s, us);
@@ -971,6 +1075,8 @@ static kern_t do_send(void* msg, unsigned option, unsigned size, unsigned timeou
 
   if (p->remote_pid) {
     r = remote_send(m, timed, deadline);
+    if (r == MACH_SEND_TIMED_OUT)
+      give_back(m, msg);
     free_kmsg(m);
     ipc_unlock();
     return r;
@@ -990,25 +1096,9 @@ static unsigned trailer_size(unsigned option) {
 }
 
 /* Copies message M out to MSG (the lock is held, M is off the queue). NAME is the receive right's name. */
-static void copyout_kmsg(struct kmsg* m, unsigned char* msg, name_t name, unsigned seqno, unsigned option,
-                         unsigned long long context) {
-  header h;
-  unsigned off = sizeof h, i, j, size = user_size(m), ts = trailer_size(option);
-  unsigned char t[76];
-
-  h.bits = m->other_bits | received_disp(m->reply.type) | received_disp(m->dest.type) << 8;
-  h.size = size;
-  h.remote = copyout(m->reply);
-  h.local = name;
-  h.voucher = 0;
-  h.id = m->id;
-
-  /* The destination right goes away with the receive: its count drops. */
-  if (m->dest.type == 'S')
-    drop_send(m->dest.port);
-  else if (m->dest.type == 'O')
-    m->dest.port->sorights--;
-  port_unref(m->dest.port);
+/* Writes what follows the header of M; the rights in it get names. */
+static void copyout_body(struct kmsg* m, unsigned char* msg) {
+  unsigned off = sizeof(header), i, j;
 
   if (m->other_bits & BITS_COMPLEX) {
     memcpy(msg + off, &m->ndesc, 4);
@@ -1050,6 +1140,29 @@ static void copyout_kmsg(struct kmsg* m, unsigned char* msg, name_t name, unsign
   }
 
   memcpy(msg + off, m->inline_data, m->inline_size);
+}
+
+static void copyout_kmsg(struct kmsg* m, unsigned char* msg, name_t name, unsigned seqno, unsigned option,
+                         unsigned long long context) {
+  header h;
+  unsigned size = user_size(m), ts = trailer_size(option);
+  unsigned char t[76];
+
+  h.bits = m->other_bits | received_disp(m->reply.type) | received_disp(m->dest.type) << 8;
+  h.size = size;
+  h.remote = copyout(m->reply);
+  h.local = name;
+  h.voucher = 0;
+  h.id = m->id;
+
+  /* The destination right goes away with the receive: its count drops. */
+  if (m->dest.type == 'S')
+    drop_send(m->dest.port);
+  else if (m->dest.type == 'O')
+    m->dest.port->sorights--;
+  port_unref(m->dest.port);
+
+  copyout_body(m, msg);
   memcpy(msg, &h, sizeof h);
 
   memset(t, 0, sizeof t);
@@ -1062,13 +1175,47 @@ static void copyout_kmsg(struct kmsg* m, unsigned char* msg, name_t name, unsign
   memcpy(msg + size, t, ts);
 }
 
-static struct port* oldest_member(struct pset* s) {
+static void signal_port(struct port* p, unsigned size);
+
+/* The message of a timer port (mk_timer_arm) whose time has come. DUE becomes the earlier one of DUE and the time
+   of the timer; 0 stands for no time. */
+static void check_timer(struct port* p, unsigned long long* due) {
+  if (!p->timer_due)
+    return;
+  if (p->timer_due > mach_absolute_time()) {
+    if (!*due || p->timer_due < *due)
+      *due = p->timer_due;
+    return;
+  }
+  p->timer_due = 0;
+  if (!p->head)
+    signal_port(p, 24); /* mk_timer_expire_msg_t: three unused 64-bit values */
+}
+
+/* US microseconds, or less when a timer is due before. */
+static unsigned long until_timer(unsigned long us, unsigned long long due) {
+  unsigned tb[2];
+  unsigned long long now = mach_absolute_time(), ns;
+  unsigned long t;
+
+  if (!due)
+    return us;
+  if (due <= now)
+    return 1;
+  mach_timebase_info(tb);
+  ns = tb[0] == tb[1] ? due - now : (unsigned long long)((double)(due - now) * tb[0] / tb[1]) + 1;
+  t = emu_wait_us(ns);
+  return us == NOTIMEOUT || t < us ? t : us;
+}
+
+static struct port* oldest_member(struct pset* s, unsigned long long* due) {
   struct port* best = 0;
   unsigned i;
 
   for (i = 0; i < s->n; i++) {
     struct port* p = s->members[i];
 
+    check_timer(p, due);
     if (p->head && (!best || p->head->order < best->head->order))
       best = p;
   }
@@ -1105,6 +1252,7 @@ static kern_t do_receive(void* msg, unsigned option, unsigned size, name_t name,
     struct port* from = p;
     struct kmsg* m;
     unsigned need;
+    unsigned long long due = 0;
 
     if (net_active())
       net_drain();
@@ -1114,7 +1262,9 @@ static kern_t do_receive(void* msg, unsigned option, unsigned size, name_t name,
     }
 
     if (s)
-      from = oldest_member(s);
+      from = oldest_member(s, &due);
+    else
+      check_timer(p, &due);
 
     if (from && from->head) {
       m = from->head;
@@ -1167,7 +1317,7 @@ static kern_t do_receive(void* msg, unsigned option, unsigned size, name_t name,
         r = MACH_RCV_TIMED_OUT;
         break;
       }
-      wait_word(word, v, us);
+      wait_word(word, v, until_timer(us, due));
     }
   }
 
@@ -1224,7 +1374,6 @@ static void destroy_name(name_t name, unsigned disp) {
   switch (disp) {
     case MOVE_SEND:
     case MOVE_SEND_ONCE:
-    case COPY_SEND:
       mach_port_deallocate(mach_task_self_, name);
       break;
     case MOVE_RECEIVE:
@@ -1278,6 +1427,158 @@ void mach_msg_destroy(void* msg) {
     }
     off += desc_size(d[11]);
   }
+}
+
+static kern_t new_receive(name_t want, name_t* out);
+static void drop_receive(struct entry* e);
+
+/* ---- Sources of libdispatch (dispatch/kevent-local.c) */
+
+/* The state of NAME for a source on its messages (a receive right or a port set), or with DEAD_NAMES for one that
+   waits until the port of a send right dies: 1 if there is an event, 0 if not, -1 if NAME no longer stands for what
+   it was at the first call, when *ID was 0. After a 0, WORD (the same for all calls) changes with the next event.
+   *DUE is the time of a timer port as in check_timer. */
+int emu_mach_poll(name_t name, int dead_names, unsigned long long* id, unsigned long long* due, volatile int* word) {
+  struct entry* e;
+  int r = -1;
+
+  ipc_lock();
+  watch_word = word;
+  e = lookup(name);
+  if (e && !*id)
+    *id = e->id;
+
+  if (!e || e->id != *id) {
+    r = -1;
+  } else if (dead_names) {
+    r = (e->type & T_DEAD_NAME) != 0;
+    if (!r && e->port)
+      e->port->watched = 1;
+  } else if (e->type & T_PORT_SET) {
+    r = oldest_member(e->set, due) != 0;
+    e->set->watched = !r;
+  } else if (e->type & T_RECEIVE) {
+    check_timer(e->port, due);
+    r = e->port->head != 0;
+    if (!r)
+      e->port->watched = 1;
+  }
+  ipc_unlock();
+  return r;
+}
+
+/* Waits until *WORD differs from VAL, at most US microseconds, and takes part in reading the socket meanwhile. The
+   other side changes the word and calls emu_mach_wake. */
+void emu_mach_wait(volatile int* word, int val, unsigned long us) {
+  ipc_lock();
+  if (*word == val)
+    wait_word(word, val, us);
+  ipc_unlock();
+}
+
+void emu_mach_wake(volatile int* word) {
+  ipc_lock();
+  wake_word(word);
+  ipc_unlock();
+}
+
+/* A port that only wakes the run loop (the main queue of libdispatch): a queue of one message without contents. */
+name_t emu_mach_signal_port(void) {
+  name_t n = 0;
+
+  ipc_lock();
+  if (new_receive(0, &n) == 0)
+    find(n)->port->qlimit = 1;
+  ipc_unlock();
+  return n;
+}
+
+void emu_mach_signal_port_free(name_t name) {
+  struct entry* e;
+
+  ipc_lock();
+  e = lookup(name);
+  if (e && (e->type & T_RECEIVE))
+    drop_receive(e);
+  ipc_unlock();
+}
+
+/* An empty message to port P of this task. */
+static void signal_port(struct port* p, unsigned size) {
+  struct kmsg* m = alloc_kmsg(0, size);
+
+  if (!m)
+    return;
+  p->refs++;
+  p->sorights++;
+  m->dest.port = p;
+  m->dest.type = 'O';
+  enqueue(p, m);
+}
+
+void emu_mach_signal(name_t name) {
+  struct entry* e;
+
+  ipc_lock();
+  e = lookup(name);
+  if (e && (e->type & T_RECEIVE) && !e->port->head)
+    signal_port(e->port, 0);
+  ipc_unlock();
+}
+
+/* ---- Timer ports: a receive right that gets a message when the time has come (<mach/mk_timer.h> of xnu) */
+
+name_t mk_timer_create(void) {
+  name_t n = 0;
+
+  ipc_lock();
+  if (new_receive(0, &n) == 0)
+    find(n)->port->is_timer = 1;
+  ipc_unlock();
+  return n;
+}
+
+/* The port of a timer, with the lock held, or 0 without it. */
+static struct port* timer_port(name_t name) {
+  struct entry* e;
+
+  ipc_lock();
+  e = lookup(name);
+  if (e && (e->type & T_RECEIVE) && e->port->is_timer)
+    return e->port;
+  ipc_unlock();
+  return 0;
+}
+
+kern_t mk_timer_destroy(name_t name) {
+  if (!timer_port(name))
+    return KERN_INVALID_ARGUMENT;
+  drop_receive(find(name));
+  ipc_unlock();
+  return 0;
+}
+
+kern_t mk_timer_arm(name_t name, unsigned long long expire_time) {
+  struct port* p = timer_port(name);
+
+  if (!p)
+    return KERN_INVALID_ARGUMENT;
+  p->timer_due = expire_time ? expire_time : 1;
+  wake_port(p); /* a thread that waits looks at the time again */
+  ipc_unlock();
+  return 0;
+}
+
+kern_t mk_timer_cancel(name_t name, unsigned long long* result_time) {
+  struct port* p = timer_port(name);
+
+  if (!p)
+    return KERN_INVALID_ARGUMENT;
+  if (result_time)
+    *result_time = p->timer_due;
+  p->timer_due = 0;
+  ipc_unlock();
+  return 0;
 }
 
 /* ---- mach_port_* */
@@ -1369,10 +1670,9 @@ static void destroy_set(struct entry* e) {
   struct pset* s = e->set;
 
   while (s->n)
-    remove_from_set(s->members[0]);
+    remove_from_set(s->members[s->n - 1], s);
   s->dead = 1;
-  s->seq++;
-  emu_fwake(&s->seq, -1);
+  wake_set(s);
   pset_unref(s);
   remove_entry(e);
 }
@@ -1713,24 +2013,35 @@ static kern_t member_and_set(name_t member, name_t set, struct entry** me, struc
   return 0;
 }
 
-static void add_to_set(struct port* p, struct pset* s) {
-  remove_from_set(p);
-  if (s->n == s->cap) {
-    unsigned cap = s->cap ? 2 * s->cap : 8;
-    struct port** m = realloc(s->members, cap * sizeof *m);
+static void* grow(void* a, unsigned n, unsigned* cap) {
+  void* p;
 
-    if (!m)
-      return;
-    s->members = m;
-    s->cap = cap;
-  }
-  s->members[s->n++] = p;
-  p->set = s;
-  s->seq++;
-  emu_fwake(&s->seq, -1);
+  if (n < *cap)
+    return a;
+  p = realloc(a, (*cap ? 2 * *cap : 4) * sizeof(void*));
+  if (p)
+    *cap = *cap ? 2 * *cap : 4;
+  return p;
 }
 
-/* A port is in one set at a time here; insert_member into a second set moves it. */
+static kern_t add_to_set(struct port* p, struct pset* s) {
+  struct port** m = grow(s->members, s->n, &s->cap);
+  struct pset** sets;
+
+  if (!m)
+    return KERN_RESOURCE_SHORTAGE;
+  s->members = m;
+  sets = grow(p->sets, p->nsets, &p->capsets);
+  if (!sets)
+    return KERN_RESOURCE_SHORTAGE;
+  p->sets = sets;
+  s->members[s->n++] = p;
+  p->sets[p->nsets++] = s;
+  wake_set(s);
+  return 0;
+}
+
+/* Takes the port out of all its sets and puts it into the set AFTER, if one is given. */
 kern_t mach_port_move_member(name_t task, name_t member, name_t after) {
   struct entry *me, *se;
   kern_t r;
@@ -1740,10 +2051,9 @@ kern_t mach_port_move_member(name_t task, name_t member, name_t after) {
   ipc_lock();
   r = member_and_set(member, after, &me, &se);
   if (r == 0) {
+    remove_from_sets(me->port);
     if (se)
-      add_to_set(me->port, se->set);
-    else
-      remove_from_set(me->port);
+      r = add_to_set(me->port, se->set);
   }
   ipc_unlock();
   return r;
@@ -1759,12 +2069,8 @@ kern_t mach_port_insert_member(name_t task, name_t member, name_t set) {
     return KERN_INVALID_NAME;
   ipc_lock();
   r = member_and_set(member, set, &me, &se);
-  if (r == 0) {
-    if (me->port->set == se->set)
-      r = KERN_ALREADY_IN_SET;
-    else
-      add_to_set(me->port, se->set);
-  }
+  if (r == 0)
+    r = in_set(me->port, se->set) ? KERN_ALREADY_IN_SET : add_to_set(me->port, se->set);
   ipc_unlock();
   return r;
 }
@@ -1780,10 +2086,10 @@ kern_t mach_port_extract_member(name_t task, name_t member, name_t set) {
   ipc_lock();
   r = member_and_set(member, set, &me, &se);
   if (r == 0) {
-    if (me->port->set != se->set)
-      r = KERN_NOT_IN_SET;
+    if (in_set(me->port, se->set))
+      remove_from_set(me->port, se->set);
     else
-      remove_from_set(me->port);
+      r = KERN_NOT_IN_SET;
   }
   ipc_unlock();
   return r;
@@ -1824,7 +2130,7 @@ kern_t mach_port_get_set_status(name_t task, name_t set, name_t** members, unsig
 #define INFO_EXT 7
 
 static void fill_status(struct port* p, unsigned* st) {
-  st[0] = p->set ? p->set->name : 0; /* mps_pset */
+  st[0] = p->nsets ? p->sets[0]->name : 0; /* mps_pset */
   st[1] = p->seqno;
   st[2] = p->mscount;
   st[3] = p->qlimit;
@@ -2256,6 +2562,7 @@ kern_t task_set_special_port(name_t task, int which, name_t port) {
 
 #define WIRE_MSG 0x4d454d51u  /* a message */
 #define WIRE_FILE 0x4d454d46u /* the message is in a file */
+#define WIRE_DEAD 0x4d454d44u /* the port of a message (process, number) has died */
 #define WIRE_PING 0x4d454d50u /* checks that the receiving process still exists; ignored */
 #define WIRE_MAX 60000u
 
@@ -2289,7 +2596,6 @@ static int net_fd = -1;
 static int net_state; /* 0 not tried, 1 the socket exists, -1 no directory */
 static char net_dir[160];
 static unsigned net_file_seq;
-static volatile int poller;
 static struct export* exports[64]; /* every port with an identity, by identity */
 static unsigned char* net_buf;
 
@@ -2303,7 +2609,6 @@ static void net_forget(void) {
     close(net_fd);
   net_fd = -1;
   net_state = 0;
-  poller = 0;
   memset(exports, 0, sizeof exports);
 }
 
@@ -2334,6 +2639,7 @@ static void net_exit(void) {
 static int net_init(void) {
   static int exit_registered;
   struct sockaddr_un a;
+  struct waiter* w;
   long n;
   int fd, size = 1 << 20;
 
@@ -2366,6 +2672,9 @@ static int net_init(void) {
     net_buf = malloc(WIRE_MAX + 512);
   net_fd = fd;
   net_state = 1;
+  /* The threads that already wait look at the socket from now on. */
+  for (w = waiters; w; w = w->next)
+    wake_word(w->word);
   if (!exit_registered) {
     exit_registered = 1;
     atexit(net_exit);
@@ -2692,6 +3001,13 @@ static void deliver(const unsigned char* b, unsigned len) {
   if (!m)
     return;
   if (!p || p->dead) {
+    unsigned dead[3] = {WIRE_DEAD, (unsigned)w.dest_pid, w.dest_gid};
+    struct sockaddr_un a;
+
+    if (w.sender[5] && (int)w.sender[5] != getpid()) {
+      sock_path(&a, (int)w.sender[5]);
+      sendto(net_fd, dead, sizeof dead, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a);
+    }
     free_kmsg_rights(m);
     free_kmsg(m);
     return;
@@ -2711,17 +3027,17 @@ static void deliver(const unsigned char* b, unsigned len) {
   enqueue(p, m);
 }
 
-/* A port of another process with dead-name requests dies when that process ends, as on Darwin, not only when a
-   send to it fails: every 50 ms a waiting thread checks that the socket of the process is still there. */
-static void check_peers(void) {
+/* A port of another process that is watched (dead-name requests, send sources of libdispatch) dies when that process
+   ends, as on Darwin, not only when a send to it fails: every 50 ms a waiting thread checks that the socket of the
+   process is still there. Returns whether there is such a port. */
+static int check_peers(void) {
   static unsigned long long last;
   unsigned long long t = now_ns();
+  int due = t - last >= 50000000ull, found = 0;
   unsigned i;
 
-  if (t - last < 50000000ull)
-    return;
-  last = t;
-
+  if (due)
+    last = t;
   for (i = 0; i < 64; i++) {
     struct export* x;
 
@@ -2730,7 +3046,10 @@ static void check_peers(void) {
       struct sockaddr_un a;
       unsigned ping = WIRE_PING;
 
-      if (!p->remote_pid || p->dead || !p->dnrequests)
+      if (!p->remote_pid || p->dead || (!p->dnrequests && !p->watched))
+        continue;
+      found = 1;
+      if (!due)
         continue;
       sock_path(&a, p->remote_pid);
       if (sendto(net_fd, &ping, sizeof ping, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a) < 0 &&
@@ -2738,10 +3057,13 @@ static void check_peers(void) {
         destroy_port(p);
     }
   }
+  return found;
 }
 
 /* Reads what arrived on the socket into the queues. Called with the lock held. */
-static void net_drain(void) {
+static int net_drain(void) {
+  int watching;
+
   for (;;) {
     ssize_t n = recv(net_fd, net_buf, WIRE_MAX + 512, MSG_DONTWAIT);
     unsigned magic;
@@ -2753,6 +3075,14 @@ static void net_drain(void) {
     memcpy(&magic, net_buf, 4);
     if (magic == WIRE_MSG) {
       deliver(net_buf, (unsigned)n);
+    } else if (magic == WIRE_DEAD && n == 12) {
+      struct port* p;
+      unsigned id[2];
+
+      memcpy(id, net_buf + 4, sizeof id);
+      p = find_ident((int)id[0], id[1]);
+      if (p && p->remote_pid)
+        destroy_port(p);
     } else if (magic == WIRE_FILE && n > 8) {
       unsigned total;
       unsigned char* b;
@@ -2770,28 +3100,62 @@ static void net_drain(void) {
         close(fd);
     }
   }
-  check_peers();
+  if (poller && poller->kicked) { /* that datagram may be gone now */
+    poller->kicked = 0;
+    wake_poller();
+  }
+  watching = check_peers();
   unexport_dead();
+  return watching;
 }
 
-/* One thread at a time waits on the socket, with turns of at most 10 ms; the others wait on their word for at most as
-   long, so that one of them takes over the socket when the first one has its message. */
-static void remote_wait(volatile int* word, int val, unsigned long us) {
-  unsigned long slice = us > 10000 ? 10000 : us;
+/* A datagram to the own socket ends the poll of the thread that waits there. */
+static void wake_poller(void) {
+  struct sockaddr_un a;
+  unsigned ping = WIRE_PING;
 
-  if (__sync_bool_compare_and_swap(&poller, 0, 1)) {
-    if (*word == val) {
-      struct pollfd pf = {net_fd, POLLIN, 0};
+  if (poller->kicked || !net_active())
+    return;
+  poller->kicked = 1;
+  sock_path(&a, getpid());
+  sendto(net_fd, &ping, sizeof ping, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a);
+}
 
-      poll(&pf, 1, (int)((slice + 999) / 1000));
-    }
+/* One thread at a time waits on the socket and reads the messages for all of them; the others wait on their words
+   (wait_word hands the socket over). Called with the lock held. */
+static void remote_wait(struct waiter* w, int val, unsigned long us) {
+  struct pollfd pf = {net_fd, POLLIN, 0};
+  unsigned long long deadline = us == NOTIMEOUT ? 0 : now_ns() + us * 1000ull;
+  int r = 0;
+
+  if (poller) {
+    ipc_unlock();
+    emu_fwait_sig(w->word, (unsigned)val, us);
+    ipc_lock();
+    return;
+  }
+
+  for (;;) {
+    int watching = net_drain();
+    unsigned long left = wait_us(us != NOTIMEOUT, deadline);
+
+    if (*w->word != val || left == 0 || r < 0)
+      break;
+    if (watching && left > 50000)
+      left = 50000;
+    w->kicked = 0;
+    poller = w;
+    ipc_unlock();
+    r = poll(&pf, 1, left / 1000 >= 0x7fffffff ? -1 : (int)((left + 999) / 1000));
+    ipc_lock();
+    if (poller != w) /* the child of a fork in a signal handler */
+      return;
     poller = 0;
-  } else {
-    emu_fwait_sig(word, (unsigned)val, slice);
   }
 }
 
-/* Sends M (whose destination is a proxy) to its process. Takes care of the rights of M in every case. */
+/* Sends M (whose destination is a proxy) to its process. Takes care of the rights of M, unless it returns
+   MACH_SEND_TIMED_OUT (only with TIMED). */
 static int remote_send(struct kmsg* m, int timed, unsigned long long deadline) {
   struct port* dest = m->dest.port;
   struct sockaddr_un a;
@@ -2870,6 +3234,8 @@ static int remote_send(struct kmsg* m, int timed, unsigned long long deadline) {
     unlink((char*)b + 8);
   }
   free(b);
+  if (r == MACH_SEND_TIMED_OUT)
+    return r;
   if (r)
     goto fail;
 
@@ -2990,6 +3356,33 @@ static void reg_cleanup(void) {
     }
 }
 
+static void drop_reg(struct reg** pp) {
+  struct reg* r = *pp;
+
+  *pp = r->next;
+  if (r->has_file) {
+    char path[400];
+
+    reg_file(path, sizeof path, r->name);
+    unlink(path);
+  }
+  release_right(r->right);
+  free(r);
+}
+
+/* The names of a port that has died can be registered again. */
+static void forget_port(struct port* p) {
+  struct reg** pp = &regs;
+
+  p->refs++;
+  while (*pp)
+    if ((*pp)->right.port == p)
+      drop_reg(pp);
+    else
+      pp = &(*pp)->next;
+  port_unref(p);
+}
+
 static struct reg* find_reg(const char* name) {
   struct reg* r;
 
@@ -3068,7 +3461,6 @@ kern_t bootstrap_look_up2(name_t bp, const char* name, name_t* sp, int pid, unsi
 }
 
 kern_t bootstrap_register(name_t bp, const char* name, name_t sp) {
-  struct reg* r;
   kern_t k;
   unsigned disp;
 
@@ -3080,20 +3472,11 @@ kern_t bootstrap_register(name_t bp, const char* name, name_t sp) {
 
     while (*pp && strncmp((*pp)->name, name, sizeof(*pp)->name))
       pp = &(*pp)->next;
-    r = *pp;
-    if (!r) {
+    if (!*pp) {
       ipc_unlock();
       return BOOTSTRAP_UNKNOWN_SERVICE;
     }
-    *pp = r->next;
-    if (r->has_file) {
-      char path[400];
-
-      reg_file(path, sizeof path, r->name);
-      unlink(path);
-    }
-    release_right(r->right);
-    free(r);
+    drop_reg(pp);
     ipc_unlock();
     return 0;
   }

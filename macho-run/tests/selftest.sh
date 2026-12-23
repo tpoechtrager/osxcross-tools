@@ -13,6 +13,8 @@ NATIVE_OPT=; NSUF=; [ "${EMU_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-n
 [ "${EMU_NATIVE:-0}" = 1 ] && [ "${EMU_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
 # The mode and the environment of the program do not depend on the host.
 MODE_OPT="${NATIVE_OPT:---unicorn} --clean-env"
+# Tests that count how often a waiting program wakes up need to know about green threads.
+GREEN_OPT=; [ "$NATIVE_OPT" = --native ] || GREEN_OPT=" --env GREEN=1"
 RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
 OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$EMU_ARCH$NSUF}; mkdir -p "$OUT"
 # A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
@@ -443,9 +445,11 @@ proc-ids proc-ids 0 -- --env UID=@UID@ --env EUID=@EUID@ --env GID=@GID@ --env E
 TABLE="$TABLE
 mach-ipc mach-ipc 0 -- --timeout 60
 mach-ipc-proc mach-ipc-proc 0 -- --timeout 60
-mach-ipc-fork mach-ipc-proc 0 -- --timeout 60 --env MODE=fork"
+mach-ipc-fork mach-ipc-proc 0 -- --timeout 60 --env MODE=fork
+mach-sets mach-sets 0 -- --timeout 120$GREEN_OPT
+mach-timeout mach-timeout 0"
 # The watchOS SDK marks mach_msg unavailable.
-case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^mach-ipc');; esac
+case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^mach-ipc\|^mach-sets\|^mach-timeout\|^dispatch-mach');; esac
 # Signals to handlers of the guest (src/loader/syscalls/signals.cpp). signals-term ends by SIGTERM: 128 + 15.
 TABLE="$TABLE
 signals signals 0 -- --timeout 60

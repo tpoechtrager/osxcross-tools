@@ -1,0 +1,17 @@
+sent: 0, bits 0x13, same size 1, same ports 1 1, id 5
+  rights: 0x30000 with 1 0x20000 with 0 0x30000 with 1
+reply port: 0x10000004, bits 0x1111, same size 1, same ports 1 1, id 5
+  rights: 0x30000 with 2 0x30000 with 1 0x30000 with 1
+  destroyed: 0x30000 with 1 0x30000 with 1 0x30000 with 1
+made right: 0x10000004, bits 0x11, same size 1, same ports 1 1, id 5
+  rights: 0x30000 with 2 0x30000 with 1 0x30000 with 1
+  destroyed: 0x30000 with 1 0x30000 with 1 0x30000 with 1
+reply once: 0x10000004, bits 0x1211, same size 1, same ports 1 0, id 5
+  rights: 0x30000 with 2 0x30000 with 1 0x30000 with 1
+  destroyed: 0x30000 with 1 0x30000 with 1 0x30000 with 1
+descriptors: 0x10000004, bits 0x80000011, same size 1, same ports 1 1, id 5
+  port 1 as 17, memory copied: "text", 100 bytes, deallocate 1, value 77
+  rights: 0x30000 with 2 0x30000 with 1 0x30000 with 2
+  destroyed: 0x30000 with 1 0x30000 with 1 0x30000 with 1
+  100 more: 0x30000 with 1 0x30000 with 1 0x30000 with 1
+  not sent: 0x30000 with 1 0x30000 with 1 0x30000 with 1
