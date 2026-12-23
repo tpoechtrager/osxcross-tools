@@ -4,7 +4,8 @@
 # (2020-06-22) and what was measured on images of macOS 27 where the two
 # differ: the directory hash has no terminating zero and no final complement,
 # times are signed, hashed trees name their children relative to the root,
-# and the data hashes of a compressed file cover its uncompressed content.
+# the data hashes of a compressed file cover its uncompressed content, and
+# attributes that are data streams have data hashes too.
 #
 # Containers have a ring of checkpoints, object maps and trees of as many
 # levels as the node limits of a case ask for, plain and sealed volumes, both
@@ -187,6 +188,8 @@ class Item:
         self.holes = kw.pop("holes", [])            # [(start, end)] in bytes
         self.fragments = kw.pop("fragments", 1)
         self.bsd_flags = kw.pop("bsd_flags", 0)
+        # Changes the resource fork of a compressed file.
+        self.fork_hook = kw.pop("fork_hook", None)
         assert not kw, kw
         for start, end in self.holes:
             assert start % BS == 0 and (end % BS == 0 or
@@ -647,13 +650,19 @@ class Container:
                     add(owner, FILE_EXTENT, logical,
                         u64(length) + u64(block) + u64(0), u64(logical))
 
-        def xattr(item, name, value, flags, stream=False):
+        def xattr(item, name, value, flags, stream=False, hashed=True):
+            """'hashed': the stream has data hashes on a sealed volume. That
+            is so for all but the forks of compressed files, whose hashes
+            are those of the content. (The sealer of macOS 27 refuses a
+            decmpfs attribute that is a stream.)"""
             raw = name.encode() + b"\0"
             if stream:
                 oid = new_oid_low()
                 item.streams[name] = oid
                 extents = self.allocate_stream(value)
                 extent_records(oid, extents)
+                if volume.sealed and hashed:
+                    data_hashes(oid, [e[:2] for e in extents], value)
                 alloced = sum(e[1] for e in extents)
                 xdata = u64(oid) + u64(len(value)) + u64(alloced) + \
                     u64(0) + u64(len(value)) + u64(0)
@@ -730,7 +739,9 @@ class Container:
                 usize = len(item.content)
                 if rsrc is not None:
                     iflags = iflags & ~INODE_NO_RSRC | INODE_HAS_RSRC
-                    xattr(item, RSRC_ATTR, rsrc, 0, stream=True)
+                    if item.fork_hook:
+                        rsrc = item.fork_hook(rsrc)
+                    xattr(item, RSRC_ATTR, rsrc, 0, stream=True, hashed=False)
                     if volume.sealed:
                         total = (usize + BS - 1) // BS * BS
                         data_hashes(item.streams[RSRC_ATTR], [(0, total)],
@@ -1126,6 +1137,7 @@ def tree_volume(name="Fixture", sparse=True, **kw):
     for name, ns in [("epoch", 0), ("y1999", 915148800 * SECOND + 123456789),
                      ("y2040", 2208988800 * SECOND + 1),
                      ("before-1970", -3600 * SECOND),
+                     ("before-1970-fraction", -3 * SECOND // 2),
                      ("max", (1 << 63) - 1)]:
         v.add("times/" + name, content=name.encode(), mtime=ns)
     path = "deep"
@@ -1195,6 +1207,11 @@ def valid_cases():
                                           case_sensitive=True)]))
     add("sealed-broken", Container([small(sealed=True, broken_xid=XID - 3)]))
     add("snapshots", Container([small_volume(snapshots=2)]))
+    # These flags are about the snapshots and a key that was used before, not
+    # about the files of a volume that is not encrypted.
+    add("dataless-snapshots",
+        Container([small_volume(extra_incompat=DATALESS_SNAPS)]))
+    add("enc-rolled", Container([small_volume(extra_incompat=ENC_ROLLED)]))
     add("stale-omap", Container([small(stale_omap=True)]))
     v = small_volume()
     v.add("orig", content=text("orig", 60000))
@@ -1278,8 +1295,6 @@ def refused_cases():
         small_volume(extra_incompat=INCOMPLETE_RESTORE))
     add("reserved-40", small_volume(extra_incompat=RESERVED_40))
     add("unknown-incompat", small_volume(extra_incompat=0x10000))
-    add("dataless-snapshots", small_volume(extra_incompat=DATALESS_SNAPS))
-    add("enc-rolled", small_volume(extra_incompat=ENC_ROLLED))
     add("revert-to-xid", small_volume(revert_to_xid=XID - 1))
     add("root-to-xid", small_volume(root_to_xid=XID - 1))
     add("sealed-sha512-256", small_volume(sealed=True, hash_type=2))
@@ -1365,6 +1380,16 @@ def damaged_cases():
         v.drec_hook = hook
         add(name, v)
 
+    # Two entries of one directory name the same directory.
+    v = small()
+
+    def second_name(item, f, v=v):
+        if item.path == "dir/a":
+            f["child"] = v.item("dir/sub").oid
+            f["flags"] = DT["dir"]
+    v.drec_hook = second_name
+    add("dir-two-names", v)
+
     deep = Volume("Deep")
     path = "d"
     deep.add(path, "dir")
@@ -1389,6 +1414,11 @@ def damaged_cases():
     rename("name-empty", b"\0")
     rename("name-no-nul", b"abc")
     rename("name-embedded-nul", b"a\0b\0")
+
+    def same_name(item, f):
+        if item.path == "dir/b":
+            f["raw"] = b"a\0"
+    with_hook("name-twice", "drec_hook", same_name)
 
     def name_length(name, delta):
         def records(builder, recs):
@@ -1529,6 +1559,53 @@ def damaged_cases():
     attr_value("decmpfs-corrupt-data", "attr-packed", DECMPFS_ATTR,
                lambda value: value[:25] + bytes([value[25] ^ 0x55]) +
                value[26:])
+
+    # Block tables that point out of the resource fork: the offset of the
+    # table, and the offset and size of the first block.
+    def fork(name, fmt, offset, *values):
+        v = small()
+
+        def change(data):
+            out = bytearray(data)
+            struct.pack_into(fmt, out, offset, *values)
+            return bytes(out)
+        v.item("packed").fork_hook = change
+        add(name, v)
+
+    fork("fork-table-outside", ">I", 0, 0xfffffff0)
+    fork("fork-table-at-end", ">I", 0, 0x1000000)
+    fork("fork-block-outside", "<II", 0x108, 0xfffffff0, 100)
+    fork("fork-block-past-end", "<II", 0x108, 12, 0x1ffff)
+
+    attr_value("symlink-without-nul", "sym", SYMLINK_ATTR,
+               lambda value: value[:2] + u16(5) + b"dir/a")
+    attr_value("symlink-embedded-nul", "sym", SYMLINK_ATTR,
+               lambda value: value[:7] + b"\0" + value[8:])
+    attr_value("symlink-empty", "sym", SYMLINK_ATTR,
+               lambda value: value[:2] + u16(1) + b"\0")
+    attr_value("xattr-no-kind", "sym", SYMLINK_ATTR,
+               lambda value: u16(4) + value[2:])
+    attr_value("xattr-two-kinds", "sym", SYMLINK_ATTR,
+               lambda value: u16(7) + value[2:])
+    attr_value("xattr-short-stream", "packed", RSRC_ATTR,
+               lambda value: value[:2] + u16(40) + value[4:44])
+
+    def drop_attr(attr):
+        raw = attr.encode() + b"\0"
+        return lambda builder, recs: [r for r in recs if not (
+            r[0][1] == XATTR and r[1][10:] == raw)]
+    with_hook("symlink-without-target", "records_hook",
+              drop_attr(SYMLINK_ATTR))
+    with_hook("decmpfs-missing", "records_hook", drop_attr(DECMPFS_ATTR))
+
+    def attr_twice(builder, recs):
+        out = []
+        for r in recs:
+            out.append(r)
+            if r[0][1] == XATTR and r[1][10:] == SYMLINK_ATTR.encode() + b"\0":
+                out.append(r)
+        return out
+    with_hook("xattr-twice", "records_hook", attr_twice)
 
     def no_fork(builder, recs):
         return [r for r in recs if not (r[0][1] == XATTR and
@@ -1721,6 +1798,53 @@ def damaged_cases():
     def wrong_blocks(info):
         return [info[0][:2] + (60000,) + info[0][3:]] + info[1:]
     sealed("sealed-hashed-length-huge", "info_hook", wrong_blocks)
+
+    # Hashes of "dir/b", which has 3 blocks and one hash.
+    def b_hash(name, change):
+        v = small(sealed=True)
+
+        def info(rows):
+            oid = v.item("dir/b").oid
+            out = []
+            for row in rows:
+                out += change(row) if row[0] == oid else [row]
+            return out
+        v.info_hook = info
+        add(name, v)
+
+    b_hash("sealed-hash-missing", lambda r: [])
+    b_hash("sealed-hash-missing-start", lambda r: [r[:1] + (BS, 2) + r[3:]])
+    b_hash("sealed-hash-missing-end", lambda r: [
+        r[:2] + (1, hashlib.sha256(text("b", 3 * BS)[:BS]).digest())])
+    b_hash("sealed-hash-behind-end", lambda r: [r, r[:1] + (3 * BS, 1) + r[3:]])
+    b_hash("sealed-hash-too-long", lambda r: [r[:2] + (4,) + r[3:]])
+    b_hash("sealed-hash-overlap", lambda r: [r, r[:1] + (BS, 1) + r[3:]])
+    b_hash("sealed-hash-unaligned", lambda r: [r[:1] + (100, 2) + r[3:]])
+    b_hash("sealed-hash-no-blocks", lambda r: [r[:2] + (0,) + r[3:]])
+    b_hash("sealed-hash-wrong-size", lambda r: [r[:3] + (r[3][:20],)])
+
+    # The sealer of macOS refuses holes, so there is no hash for one.
+    v = small(sealed=True)
+    v.add("hole", content=bytes(4 * BS), holes=[(0, 4 * BS)])
+    add("sealed-hole", v)
+
+    # The resource fork of a file that is not compressed.
+    v = small(sealed=True)
+    v.add("fork", content=b"data\n",
+          attrs=[(RSRC_ATTR, text("fork", 20000))])
+    v.info_hook = lambda info, v=v: [
+        (o, l, n, bytes(32) if o == v.item("fork").streams[RSRC_ATTR] else h)
+        for o, l, n, h in info]
+    add("sealed-fork-changed", v)
+
+    # The data of an attribute that is a stream.
+    v = small(sealed=True)
+    v.add("stream", content=text("s", 2000), compress="zlib-attr",
+          stream_decmpfs=True)
+    v.info_hook = lambda info, v=v: [
+        (o, l, n, bytes(32) if o == v.item("stream").streams[DECMPFS_ATTR]
+         else h) for o, l, n, h in info]
+    add("sealed-attribute-changed", v)
 
     def fext(name, fn):
         sealed(name, "fext_hook", fn)
