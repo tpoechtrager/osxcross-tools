@@ -145,53 +145,73 @@ const Default FlagDefaults[] = {
     {"AD_HOC_CODE_SIGNING_ALLOWED", "YES"},
 };
 
-// The settings of the bundle layout that a product type uses.
+// The settings of the bundle layout that a product type uses. A deep
+// bundle (macOS) has Contents/ with MacOS/ and Resources/; a shallow one
+// (iOS and the other platforms) has everything at its top. As in Xcode, a
+// setting for each value of SHALLOW_BUNDLE lets a project choose.
 const Default WrapperDefaults[] = {
     {"WRAPPER_SUFFIX", ".$(WRAPPER_EXTENSION)"},
     {"WRAPPER_NAME", "$(WRAPPER_PREFIX)$(PRODUCT_NAME)$(WRAPPER_SUFFIX)"},
     {"FULL_PRODUCT_NAME", "$(WRAPPER_NAME)"},
+    {"CONTENTS_FOLDER_PATH",
+     "$(CONTENTS_FOLDER_PATH_SHALLOW_BUNDLE_$(SHALLOW_BUNDLE))"},
+    {"CONTENTS_FOLDER_PATH_SHALLOW_BUNDLE_NO", "$(WRAPPER_NAME)/Contents"},
+    {"CONTENTS_FOLDER_PATH_SHALLOW_BUNDLE_YES", "$(WRAPPER_NAME)"},
+    {"EXECUTABLE_FOLDER_PATH",
+     "$(EXECUTABLE_FOLDER_PATH_SHALLOW_BUNDLE_$(SHALLOW_BUNDLE))"},
+    {"EXECUTABLE_FOLDER_PATH_SHALLOW_BUNDLE_NO",
+     "$(CONTENTS_FOLDER_PATH)/MacOS"},
+    {"EXECUTABLE_FOLDER_PATH_SHALLOW_BUNDLE_YES", "$(CONTENTS_FOLDER_PATH)"},
+    {"UNLOCALIZED_RESOURCES_FOLDER_PATH",
+     "$(UNLOCALIZED_RESOURCES_FOLDER_PATH_SHALLOW_BUNDLE_"
+     "$(SHALLOW_BUNDLE))"},
+    {"UNLOCALIZED_RESOURCES_FOLDER_PATH_SHALLOW_BUNDLE_NO",
+     "$(CONTENTS_FOLDER_PATH)/Resources"},
+    {"UNLOCALIZED_RESOURCES_FOLDER_PATH_SHALLOW_BUNDLE_YES",
+     "$(CONTENTS_FOLDER_PATH)"},
     {"EXECUTABLE_PATH", "$(EXECUTABLE_FOLDER_PATH)/$(EXECUTABLE_NAME)"},
     {"INFOPLIST_PATH", "$(CONTENTS_FOLDER_PATH)/Info.plist"},
     {"PKGINFO_PATH", "$(CONTENTS_FOLDER_PATH)/PkgInfo"},
+    {"EXECUTABLES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Executables"},
+    {"EXTENSIONS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Extensions"},
     {"FRAMEWORKS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Frameworks"},
+    {"SHARED_FRAMEWORKS_FOLDER_PATH",
+     "$(CONTENTS_FOLDER_PATH)/SharedFrameworks"},
     {"PLUGINS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PlugIns"},
     {"SHARED_SUPPORT_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/SharedSupport"},
     {"PUBLIC_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Headers"},
     {"PRIVATE_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PrivateHeaders"},
     {"MODULES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Modules"},
+    {"SYSTEM_EXTENSIONS_FOLDER_PATH",
+     "$(SYSTEM_EXTENSIONS_FOLDER_PATH_SHALLOW_BUNDLE_$(SHALLOW_BUNDLE))"},
+    {"SYSTEM_EXTENSIONS_FOLDER_PATH_SHALLOW_BUNDLE_NO",
+     "$(CONTENTS_FOLDER_PATH)/Library/SystemExtensions"},
+    {"SYSTEM_EXTENSIONS_FOLDER_PATH_SHALLOW_BUNDLE_YES",
+     "$(CONTENTS_FOLDER_PATH)/SystemExtensions"},
+    {"XPCSERVICES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/XPCServices"},
     {"LOCALIZED_RESOURCES_FOLDER_PATH",
      "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/$(DEVELOPMENT_LANGUAGE).lproj"},
-};
-
-// A deep bundle (macOS) has Contents/ with MacOS/ and Resources/; a
-// shallow one (iOS and the other platforms) has everything at its top.
-const Default DeepBundleDefaults[] = {
-    {"CONTENTS_FOLDER_PATH", "$(WRAPPER_NAME)/Contents"},
-    {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/MacOS"},
-    {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Resources"},
-};
-
-const Default ShallowBundleDefaults[] = {
-    {"CONTENTS_FOLDER_PATH", "$(WRAPPER_NAME)"},
-    {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
-    {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
+    {"DOCUMENTATION_FOLDER_PATH",
+     "$(LOCALIZED_RESOURCES_FOLDER_PATH)/Documentation"},
+    {"JAVA_FOLDER_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Java"},
+    {"SCRIPTS_FOLDER_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Scripts"},
 };
 
 // Frameworks keep their files in Versions/A on macOS, with Info.plist in
 // Resources/ and the signature on Versions/A.
-const Default DeepFrameworkDefaults[] = {
-    {"VERSIONS_FOLDER_PATH", "$(WRAPPER_NAME)/Versions"},
-    {"CONTENTS_FOLDER_PATH", "$(VERSIONS_FOLDER_PATH)/$(FRAMEWORK_VERSION)"},
-    {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
-    {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Resources"},
+const Default FrameworkLayoutDefaults[] = {
+    {"VERSIONS_FOLDER_PATH",
+     "$(VERSIONS_FOLDER_PATH_SHALLOW_BUNDLE_$(SHALLOW_BUNDLE))"},
+    {"VERSIONS_FOLDER_PATH_SHALLOW_BUNDLE_NO", "$(WRAPPER_NAME)/Versions"},
+    {"VERSIONS_FOLDER_PATH_SHALLOW_BUNDLE_YES", "$(WRAPPER_NAME)"},
+    {"CONTENTS_FOLDER_PATH_SHALLOW_BUNDLE_NO",
+     "$(VERSIONS_FOLDER_PATH)/$(FRAMEWORK_VERSION)"},
+    {"EXECUTABLE_FOLDER_PATH_SHALLOW_BUNDLE_NO", "$(CONTENTS_FOLDER_PATH)"},
+    {"EXECUTABLES_FOLDER_PATH", "$(LOCALIZED_RESOURCES_FOLDER_PATH)"},
     {"INFOPLIST_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Info.plist"},
     {"PKGINFO_PATH", "$(WRAPPER_NAME)/PkgInfo"},
     {"SHARED_SUPPORT_FOLDER_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)"},
     {"CODESIGNING_FOLDER_PATH", "$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)"},
-};
-
-const Default ShallowFrameworkDefaults[] = {
-    {"SHARED_SUPPORT_FOLDER_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)"},
 };
 
 const Default DylibDefaults[] = {
@@ -358,7 +378,8 @@ void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
                              const std::string *projectInstallPath,
                              settings::Table &table) {
-  const bool deep = std::string(platform.name) == "macosx";
+  table.push("SHALLOW_BUNDLE",
+             std::string(platform.name) == "macosx" ? "NO" : "YES");
 
   if (productType.empty())
     table.push("CODE_SIGNING_ALLOWED", "NO");
@@ -372,16 +393,8 @@ void pushProductTypeDefaults(const std::string &productType,
     if (type.wrapper) {
       pushAll(WrapperDefaults, table);
 
-      if (type.framework && deep)
-        pushAll(DeepFrameworkDefaults, table);
-      else if (deep)
-        pushAll(DeepBundleDefaults, table);
-      else
-        pushAll(ShallowBundleDefaults, table);
-
-      if (type.framework && !deep)
-        pushAll(ShallowFrameworkDefaults, table);
-
+      if (type.framework)
+        pushAll(FrameworkLayoutDefaults, table);
     }
 
     if (type.dylib)

@@ -1527,9 +1527,10 @@ struct Planner {
   // The links of a framework with versions: Versions/Current and one for
   // each folder and the executable.
   void linkFramework() {
-    const std::string versions = table.get("VERSIONS_FOLDER_PATH");
-
-    if (versions.empty() || getWrapperDir().empty())
+    // A shallow framework has no versions: its folder is the wrapper.
+    if (table.get("VERSIONS_FOLDER_PATH").empty() ||
+        getWrapperDir().empty() ||
+        table.get("CONTENTS_FOLDER_PATH") == table.get("WRAPPER_NAME"))
       return;
 
     const std::string wrapper = getWrapperDir();
@@ -1541,7 +1542,8 @@ struct Planner {
 
     for (const char *setting :
          {"PUBLIC_HEADERS_FOLDER_PATH", "PRIVATE_HEADERS_FOLDER_PATH",
-          "MODULES_FOLDER_PATH", "UNLOCALIZED_RESOURCES_FOLDER_PATH"}) {
+          "MODULES_FOLDER_PATH", "UNLOCALIZED_RESOURCES_FOLDER_PATH",
+          "FRAMEWORKS_FOLDER_PATH", "PLUGINS_FOLDER_PATH"}) {
       const std::string dir = util::joinPath(table.get("TARGET_BUILD_DIR"),
                                              table.get(setting));
 

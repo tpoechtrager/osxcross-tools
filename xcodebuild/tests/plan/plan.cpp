@@ -750,11 +750,9 @@ TEST("the steps of an app") {
   CHECK_EQ(link->title, wrapper + "/Contents/MacOS/app normal");
 }
 
-TEST("a localized group in a Copy Files phase") {
-  // The files of the group are copied, not the folder that the group is in.
-  Planned p;
-  makePlan("app", "app", {{"ARCHS", "x86_64"}}, p);
-
+// Turns the Resources phase of app into a Copy Files phase to
+// Resources/Sub and plans app again.
+std::vector<plan::Step> planCopyFiles(Planned &p) {
   for (auto &phase : p.project.buildPhases) {
     if (phase.second.type != project::RESOURCES)
       continue;
@@ -764,9 +762,29 @@ TEST("a localized group in a Copy Files phase") {
     phase.second.dstPath = "Sub";
   }
 
-  const std::vector<plan::Step> steps =
-      plan::planTarget(p.project, *p.project.findTarget("app"),
-                       p.settings.table, {});
+  return plan::planTarget(p.project, *p.project.findTarget("app"),
+                          p.settings.table, {});
+}
+
+TEST("SHALLOW_BUNDLE = YES for macOS") {
+  Planned p;
+  makePlan("app", "app", {{"SHALLOW_BUNDLE", "YES"}}, p);
+  const std::string wrapper =
+      harness::projectDir("app") + "/build/Debug/app.app";
+  const plan::Step *info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_CONTAINS(info->title, wrapper + "/Info.plist ");
+  CHECK(findStep(p.steps, "CpResource", wrapper + "/data.txt "));
+  makePlan("framework", "MyFW", {{"SHALLOW_BUNDLE", "YES"}}, p);
+  CHECK(!findStep(p.steps, "SymLink"));
+}
+
+TEST("a localized group in a Copy Files phase") {
+  // The files of the group are copied, not the folder that the group is in.
+  Planned p;
+  makePlan("app", "app", {{"ARCHS", "x86_64"}}, p);
+
+  const std::vector<plan::Step> steps = planCopyFiles(p);
   const std::string dir = harness::projectDir("app");
   const std::string sub =
       dir + "/build/Debug/app.app/Contents/Resources/Sub/";
