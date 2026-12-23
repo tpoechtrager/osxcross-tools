@@ -19,9 +19,10 @@ CASES = ("sorted", "tree", "chunk-512", "one-chunk", "toolchain-lib",
          "names", "no-macos")
 
 
-def stream(tree, order="path"):
+def stream(tree, order="path", no_data=()):
     """The Apple Archive of a tree: sorted by path, or in the order of the
-    cpio archive of the .xip ("tree": a parent before its children)."""
+    cpio archive of the .xip ("tree": a parent before its children). The files
+    of 'no_data' are hard links without a DAT field."""
     if order == "path":
         paths = sorted(tree.entries, key=lambda p: p.encode("utf-8"))
     else:
@@ -33,6 +34,10 @@ def stream(tree, order="path"):
             out += aar.directory(p, 0o40000 | e.mode)
         elif e.kind == xip.LINK:
             out += aar.symlink(p, e.link, 0o120000 | e.mode)
+        elif p in no_data:
+            out += aar.record([aar.u("TYP1", ord("F")), aar.p("PATP", p),
+                               aar.u("MOD2", 0o100000 | e.mode),
+                               aar.u("HLC1", 1)])
         else:
             out += aar.regular(p, e.data, 0o100000 | e.mode)
     return out
@@ -81,6 +86,22 @@ def write(directory):
     m.add("aea-unsorted", "aea", aea.build(stream(tree, "tree"), 4096, 256),
           b"")
     xip.write_expectation(m, "aea-unsorted", tree)
+
+    # A hard link without data, in an SDK, in the toolchain files that an SDK
+    # gets, and in a directory that is not extracted.
+    tree = cases["sorted"][1]
+    dev = "Xcode.app/Contents/Developer"
+    for name, path in (
+            ("sdk", dev + "/Platforms/MacOSX.platform/Developer/SDKs/"
+             "MacOSX.sdk/usr/include/stdio.h"),
+            ("toolchain", dev + "/Toolchains/XcodeDefault.xctoolchain/usr/"
+             "include/c++/v1/vector"),
+            ("outside", dev + "/Platforms/DriverKit.platform/Developer/SDKs/"
+             "DriverKit.sdk/SDKSettings.json")):
+        assert path in tree.entries, path
+        data = aea.build(stream(tree, no_data=(path,)), 4096, 256)
+        m.add("aea-nodata-" + name, "aea", data, b"")
+    xip.write_expectation(m, "aea-nodata-outside", tree)
 
     # A segment with a byte changed in a raw copy of the data: only the
     # SHA-256 of the segment finds it. Segments of random data are stored

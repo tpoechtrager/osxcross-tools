@@ -115,6 +115,26 @@ TEST("an Xcode in an .aea file gives the same tarballs as the .xip") {
   }
 }
 
+TEST("a hard link without data that would be extracted is an error") {
+  for (const char *name : {"aea-nodata-sdk", "aea-nodata-toolchain"}) {
+    for (const char *index : {"--full-index", "--full-scan"}) {
+      ut::Context context(std::string(name) + " " + index);
+      const std::string dir = freshDirectory(std::string("out-") + name);
+      harness::Result result =
+          runTool({index, "-p", "all", "-o", dir, input(name)});
+      CHECK_EQ(result.status, 1);
+      CHECK_CONTAINS(result.err, "is a hard link without data");
+      CHECK(filesIn(dir).empty());
+    }
+  }
+
+  const std::string dir = freshDirectory("out-aea-nodata-outside");
+  harness::Result result =
+      runTool({"-p", "all", "-o", dir, input("aea-nodata-outside")});
+  CHECK_EQ(result.status, 0);
+  checkTarballs("aea-nodata-outside", dir);
+}
+
 TEST("the search by path is used for sorted records and not for others") {
   harness::Result result = runTool({"-v", "-p", "all", "-o",
                                     freshDirectory("search-1"),

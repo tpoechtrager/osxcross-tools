@@ -332,8 +332,9 @@ copy to every SDK and path that needs it.
 
 **AEA.** Apple Archive records are sorted by path. The indexer samples every eighth segment,  
 then narrows the search to the ranges containing SDKs and toolchain files. It falls back to  
-a full index for small archives or if it detects out-of-order paths. Each hard link carries  
-its own data. Entries without timestamps share the time of extraction unless normalized  
+a full index for small archives or if it detects out-of-order paths. In Xcode archives each  
+hard link carries its own data. A link without data in an SDK or in a toolchain file that an SDK  
+gets is an error. Entries without timestamps share the time of extraction unless normalized  
 with `--reproducible`.
 
 **Disk images.** The reader walks the HFS+ catalog twice, first to locate SDKs and then to  

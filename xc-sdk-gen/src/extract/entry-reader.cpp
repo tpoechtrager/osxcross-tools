@@ -90,6 +90,8 @@ public:
     current.size = e.isSymlink() ? e.link.size() : e.size;
     current.headerOffset = e.headerOffset;
     current.dataOffset = e.dataOffset;
+    current.linkWithoutData =
+        e.isRegular() && e.hasHardLinkCluster && !e.hasData;
 
     if ((current.mode & 0170000) == 0) {
       current.mode |= e.isDirectory() ? 0040000

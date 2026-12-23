@@ -281,6 +281,7 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
     t.uid = e.uid;
     t.gid = e.gid;
     t.mtime = static_cast<int64_t>(e.mtime);
+    t.linkWithoutData = e.linkWithoutData;
     spoolData.clear();
     spooling = true;
     pendingGroup = group;

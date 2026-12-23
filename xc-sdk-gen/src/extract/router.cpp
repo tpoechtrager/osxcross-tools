@@ -176,6 +176,11 @@ archive::CpioHandler::Action Router::entry(const archive::CpioEntry &e) {
   if (active.empty())
     return SKIP_DATA;
 
+  if (e.linkWithoutData) {
+    fail(e.name + " is a hard link without data, which is not supported");
+    return STOP;
+  }
+
   held.clear();
 
   if (e.isSymlink()) {
@@ -348,6 +353,10 @@ bool Router::finishTarget(Target &target) {
 
       continue;
     }
+
+    if (source.linkWithoutData)
+      return fail(source.path + " of the toolchain is a hard link without "
+                  "data, which is not supported");
 
     for (const std::string &parent : sdk::parentDirectories(addition.target)) {
       if (!makeDirectory(parent, nullptr))

@@ -36,7 +36,8 @@ struct ToolchainEntry {
   enum Type { FILE, DIRECTORY, SYMLINK };
 
   ToolchainEntry()
-      : type(FILE), mode(0), uid(0), gid(0), mtime(0) {}
+      : type(FILE), mode(0), uid(0), gid(0), mtime(0),
+        linkWithoutData(false) {}
 
   Type type;
   std::string path;
@@ -46,6 +47,7 @@ struct ToolchainEntry {
   int64_t mtime;
   std::string link;           // SYMLINK: the target
   std::vector<uint8_t> data;  // FILE
+  bool linkWithoutData; // a hard link whose data is in another record
 };
 
 struct Addition {

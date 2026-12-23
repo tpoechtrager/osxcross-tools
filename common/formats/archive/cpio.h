@@ -38,13 +38,14 @@ namespace archive {
 struct CpioEntry {
   CpioEntry()
       : dev(0), ino(0), mode(0), uid(0), gid(0), nlink(0), rdev(0), mtime(0),
-        size(0), headerOffset(0), dataOffset(0) {}
+        size(0), headerOffset(0), dataOffset(0), linkWithoutData(false) {}
 
   // Clears all fields, but keeps the memory of the name for the next entry.
   void reset() {
     name.clear();
     dev = ino = rdev = mtime = size = headerOffset = dataOffset = 0;
     mode = uid = gid = nlink = 0;
+    linkWithoutData = false;
   }
 
   std::string name;
@@ -59,6 +60,9 @@ struct CpioEntry {
   uint64_t size;         // the bytes of data
   uint64_t headerOffset; // of the header in the stream
   uint64_t dataOffset;   // of the first byte of data
+  // For records of an Apple Archive (no cpio entry has it): a hard link
+  // whose data is in another record.
+  bool linkWithoutData;
 
   bool isDirectory() const { return (mode & 0170000) == 0040000; }
   bool isRegular() const { return (mode & 0170000) == 0100000; }
