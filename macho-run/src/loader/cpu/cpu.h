@@ -79,6 +79,9 @@ public:
     (void)words;
   }
 
+  // Real threads: guest thread ID has ended, and no new thread has its number yet.
+  virtual void threadGone(uint64_t id) = 0;
+
   // Real threads: the program has ended, and this process ends on the current thread, whichever it is. RESULT returns
   // a Cpu::ThreadsResult or throws Fail.
   [[noreturn]] virtual void endProcess(const std::function<int()>& result) = 0;

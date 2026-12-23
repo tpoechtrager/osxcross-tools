@@ -51,8 +51,11 @@ public:
   // After a system call under Unicorn or with green threads: stops the run when a signal is to be taken now.
   void afterCall();
 
-  // Before ThreadCreate and ThreadExit (R0 is their argument).
+  // Before ThreadCreate (R0 is its argument).
   void threadCall(uint64_t num, uint64_t r0);
+
+  // Thread ID has ended: forget its mask, its pending signals and its frames.
+  void threadGone(uint64_t id);
 
   // The current thread wrote to a pipe or socket without a reader: SIGPIPE.
   void sigpipe();

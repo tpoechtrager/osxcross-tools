@@ -716,10 +716,14 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& 
       memcpy(&tid, &buf[rb + 40], 8);
       std::lock_guard<std::mutex> l(tidMu);
 
-      if (kind == TrapThreadExit) {
-        tids.erase(ch.id);
-      } else {
+      if (kind != TrapThreadExit) {
         tids[ch.id] = (int)tid;
+      } else {
+        auto it = tids.find(ch.id);
+
+        if (it != tids.end() && it->second == (int)tid) { // else a new thread has the number already
+          tids.erase(it);
+        }
       }
     }
 
@@ -920,6 +924,7 @@ void NativeCpu::threadEnded(Chan& ch) {
   // The runtime gives the number to a new thread as soon as the tid word is clear, which can be earlier.
   if (findThread(ch.id) == &ch) {
     chans.erase(ch.id);
+    handler->threadGone(ch.id);
   }
 
   freeRecords.push_back(ch.record);

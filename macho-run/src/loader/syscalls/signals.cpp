@@ -1385,10 +1385,17 @@ void Signals::syscall(uint64_t num) {
       }
 
       if (sig) {
+        auto it = threads.find(r0);
+
+        if (it == threads.end()) { // it has just ended
+          m.setRet(-D_ESRCH);
+          return;
+        }
+
         Info i;
         i.pid = getpid();
         i.uid = getuid();
-        Thread& to = threads[r0];
+        Thread& to = it->second;
         raiseThread(to, sig, i);
 
         if (&to == &t) {
@@ -1554,37 +1561,43 @@ void Signals::syscall(uint64_t num) {
   }
 }
 
-// Before a thread call: a new thread starts with the mask of its creator, an ended thread is forgotten.
+// Before a thread call: a new thread starts with the mask of its creator.
 void Signals::threadCall(uint64_t num, uint64_t r0) {
   const ArchInfo& ai = m.arch();
 
   if (num == guest::Call::ThreadCreate) {
     uint64_t id = m.mem().readWord(r0 + 5 * ai.ws, ai.ws);
-    Thread nt;
-    nt.mask = cur().mask;
-    threads[id] = nt;
+    const uint32_t mask = cur().mask;
+
+    // Real threads: the number can be the one of a thread whose end the loader has not seen yet.
+    threadGone(id);
+    threads[id].mask = mask;
     masksChanged();
-  } else if (num == guest::Call::ThreadExit) {
-    auto it = threads.find(curId());
+  }
+}
 
-    if (it != threads.end()) {
-      for (Frame& f : it->second.frames) {
-        m.cpu().contextFree(f.ctx);
-      }
+void Signals::threadGone(uint64_t id) {
+  auto it = threads.find(id);
 
-      threads.erase(it);
-      masksChanged();
+  if (it != threads.end()) {
+    for (Frame& f : it->second.frames) {
+      m.cpu().contextFree(f.ctx);
     }
 
-    std::lock_guard<std::mutex> l(tmu);
-    kickIds.erase(curId());
+    threads.erase(it);
+    masksChanged();
   }
+
+  std::lock_guard<std::mutex> l(tmu);
+  kickIds.erase(id);
 }
 
 // ---- Blocking host calls and waits that a signal interrupts ----
 
+// With real threads another thread can install the first handler while this one waits. The interrupting signal is not
+// blocked before the timer thread exists (hostCallEnd), so its mask need not change then.
 void Signals::hostCallBegin() {
-  if (!interruptible) {
+  if (!interruptible && !m.cpu().realThreads()) {
     return;
   }
 
@@ -1603,10 +1616,13 @@ void Signals::hostCallBegin() {
   }
 
   inHostCall = true;
-  sigset_t s;
-  sigemptyset(&s);
-  sigaddset(&s, interruptSignal());
-  pthread_sigmask(SIG_UNBLOCK, &s, nullptr);
+
+  if (interruptible) {
+    sigset_t s;
+    sigemptyset(&s);
+    sigaddset(&s, interruptSignal());
+    pthread_sigmask(SIG_UNBLOCK, &s, nullptr);
+  }
 }
 
 // The signal stays blocked outside the host call, so that no other call of the loader fails with EINTR. One that
@@ -1616,12 +1632,15 @@ void Signals::hostCallEnd() {
     return;
   }
 
-  sigset_t s;
-  sigemptyset(&s);
-  sigaddset(&s, interruptSignal());
-  pthread_sigmask(SIG_BLOCK, &s, nullptr);
   inHostCall = false;
-  std::lock_guard<std::mutex> l(wmu);
+  std::lock_guard<std::mutex> l(wmu); // no signal is sent meanwhile
+
+  if (interruptible) {
+    sigset_t s;
+    sigemptyset(&s);
+    sigaddset(&s, interruptSignal());
+    pthread_sigmask(SIG_BLOCK, &s, nullptr);
+  }
 
   for (size_t i = 0; i < hostWaiters.size(); i++) {
     if (pthread_equal(hostWaiters[i], pthread_self())) {

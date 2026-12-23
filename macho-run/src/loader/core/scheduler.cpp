@@ -337,6 +337,8 @@ void Scheduler::switchTo(Thread* nxt) {
   Cpu& c = m.cpu();
 
   if (nxt != cur) {
+    uint64_t ended = 0;
+
     if (cur->state != DONE) {
       clearMonitor();
       cur->ctx = c.contextSave();
@@ -347,6 +349,7 @@ void Scheduler::switchTo(Thread* nxt) {
 
       for (size_t i = 0; i < order.size(); i++) {
         if (order[i].get() == cur) {
+          ended = cur->id;
           order.erase(order.begin() + i);
           break;
         }
@@ -362,6 +365,10 @@ void Scheduler::switchTo(Thread* nxt) {
     }
 
     cur = nxt;
+
+    if (ended) { // not before: the loader still asks for the signals of the current thread
+      m.sigs.threadGone(ended);
+    }
   }
 
   if (nxt->hasRet) {
@@ -396,7 +403,13 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
           sp = top - 8;
         }
 
-        m.setRet(m.cpu().spawnThread(b[0], sp, b[1], b[2], b[5]));
+        int error = m.cpu().spawnThread(b[0], sp, b[1], b[2], b[5]);
+
+        if (error) {
+          m.sigs.threadGone(b[5]);
+        }
+
+        m.setRet(error);
         break;
       }
 

@@ -209,6 +209,12 @@ its channel), found from the stack pointer in the signal handler.
   (`NativeCpu::finish`, `Machine::endProcess`). It keeps the loader lock until `_exit`, so no other  
   thread of the loader goes on, and it does not wait for them: they may be in host calls that only the end  
   of the process ends.
+- The timer thread (`Signals::watch`) interrupts a thread of the program for a signal: in its code with SIGALRM, in a  
+  host call of the loader (`Machine::blockingCall`) with a signal of the loader's own. It repeats that every  
+  millisecond until the thread has taken the signal. When a thread ends, `Signals::threadGone` forgets its mask and  
+  its signals.
+- Order of the locks: the loader lock, `Signals::tmu` (what the timer thread uses), `Signals::wmu` (the threads in  
+  host calls), `NativeCpu::tidMu`. The timer thread never takes the loader lock.
 - No pinning to one CPU (`RunnerAffinity`) in this mode. The helper asks for `SIGKILL`  
   when the loader ends. `exec` ends the helper before it replaces the loader.
 - A deadlock cannot be detected: `--timeout` ends the run with 117.

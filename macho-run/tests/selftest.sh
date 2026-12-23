@@ -325,6 +325,7 @@ thr-preempt thr-preempt 0 -- --timeout 60 --env ROUNDS=400 --slice 1500
 thr-many thr-many 0 -- --timeout 60
 thr-deadlock thr-deadlock 122 -- --timeout 60
 thr-end thr-end 0 -- --timeout 60
+thr-signal-state thr-signal-state 0 -- --timeout 60
 thr-sleep thr-sleep 0 -- --timeout 60
 thr-sync-api thr-sync-api 0 -- --timeout 60
 thr-thread-api thr-thread-api 0 -- --timeout 60

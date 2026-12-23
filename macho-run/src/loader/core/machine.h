@@ -35,6 +35,10 @@ public:
     sigs.threadPoint(afterCall);
   }
 
+  void threadGone(uint64_t id) override {
+    sigs.threadGone(id);
+  }
+
   [[noreturn]] void endProcess(const std::function<int()>& result) override;
   std::string faultMessage(const Fault& f) override;
 
