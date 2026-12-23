@@ -52,6 +52,10 @@ static const struct {
     {0x4e22ec20, A64_FHM},         /* fmlal v0.4s, v1.4h, v2.4h */
     {0x6e82cc20, A64_FCMA},        /* fcmla v0.4s, v1.4s, v2.4s, #90 */
     {0x1e7e0020, A64_JSCVT},       /* fjcvtzs w0, d1 */
+    {0x1e7e03ff, A64_JSCVT},       /* fjcvtzs wzr, d31 */
+    {0x1e780020, A64_UNKNOWN},     /* fcvtzs w0, d1 */
+    {0x9e7e0020, A64_UNKNOWN},     /* fjcvtzs has no X form */
+    {0x1e3e0020, A64_UNKNOWN},     /* nor one from single precision */
     /* ARMv8.0 */
     {0x88dffc41, A64_UNKNOWN}, /* ldar w1, [x2] */
     {0x885ffc41, A64_UNKNOWN}, /* ldaxr w1, [x2] */

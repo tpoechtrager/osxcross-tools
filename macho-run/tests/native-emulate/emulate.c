@@ -125,7 +125,8 @@ static unsigned random_reg(void) {
   return r == 28 || r == 29 ? 31 : r;
 }
 
-enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR };
+/* UNARY has one vector register, or one and a general one: Rm is part of the instruction. */
+enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR, UNARY };
 
 static const struct group {
   const char* name;
@@ -149,6 +150,7 @@ static const struct group {
     {"xar #0", 1ul << 17, 0xce800000, 0, VECTOR, 0},
     {"udot, sdot", 1ul << 20, 0x0e809400, 0x60000000, VECTOR, 0},
     {"udot, sdot by element", 1ul << 20, 0x0f80e000, 0x60200800, VECTOR, 0},
+    {"fjcvtzs", 1ul << 13, 0x1e7e0000, 0, UNARY, 64},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */
@@ -194,7 +196,7 @@ static int check(const struct group* g, int only_emulation) {
     bytes = size & 1 ? 16 : 8;
   }
 
-  if (g->operands != VECTOR) {
+  if (g->operands < VECTOR) {
     unsigned char* p = memory + MEMORY / 2;
 
     if (rn != 31)
@@ -299,7 +301,7 @@ int main(int argc, char** argv) {
   for (unsigned i = 0; i < sizeof groups / sizeof groups[0]; i++) {
     int bad = 0;
 
-    if (!strstr(groups[i].name, filter) || (only_emulation && groups[i].operands != VECTOR))
+    if (!strstr(groups[i].name, filter) || (only_emulation && groups[i].operands < VECTOR))
       continue;
     if (!only_emulation && !(getauxval(AT_HWCAP) & groups[i].hwcap)) {
       printf("%s: skipped, the CPU lacks it\n", groups[i].name);

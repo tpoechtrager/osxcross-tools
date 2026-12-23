@@ -1,4 +1,4 @@
-/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3 and DotProd for CPUs without them. It knows the registers
+/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3, DotProd and JSCVT for CPUs without them. It knows the registers
  * and the memory of the program, but no signals and nothing of the loader. */
 #ifndef EMULATE_AARCH64_H
 #define EMULATE_AARCH64_H
@@ -20,6 +20,9 @@ enum emu_result {
 };
 
 enum emu_result emulate_insn(uint32_t insn, struct emu_state* s);
+
+/* emulate-float-aarch64.c: JSCVT and FCMA in single and double precision. s->v is not 0. */
+enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_state* s);
 
 /* emulate-half-aarch64.c: half precision. s->v is not 0. */
 enum emu_result emulate_half(enum a64_kind kind, uint32_t insn, struct emu_state* s);

@@ -1,6 +1,6 @@
 /* Which A64 instruction a word is, for the CPU features that code for Apple's platforms uses and an ARMv8.0 CPU lacks.
  * Used by the helper (C, freestanding) and the loader (C++14), on every host.
- * LSE, RCpc, RCpc2, SHA3 and DotProd are matched exactly: a reserved encoding is A64_UNKNOWN. The patterns of the
+ * LSE, RCpc, RCpc2, SHA3, DotProd and JSCVT are matched exactly: a reserved encoding is A64_UNKNOWN. The patterns of the
  * other features also match reserved encodings. */
 #ifndef INSN_AARCH64_H
 #define INSN_AARCH64_H

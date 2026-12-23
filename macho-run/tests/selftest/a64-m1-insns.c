@@ -1,4 +1,4 @@
-/* Instructions of LSE, RCpc, RCpc2, SHA3 and DotProd, which Clang uses for the Apple M1. A CPU without them raises
+/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd and JSCVT, which Clang uses for the Apple M1. A CPU without them raises
    SIGILL, and macho-run --native emulates them: the results are in the right registers, the others and the flags keep
    their values, and the program goes on behind the instruction. tests/native-emulate/ has the tests of the results. */
 #include <arm_neon.h>
@@ -106,10 +106,42 @@ M1 static void vectors(void)
   check("fpcr", seen, 1 << 24);
 }
 
+#define JS __attribute__((noinline, target("jsconv")))
+
+/* fjcvtzs sets the flags and, in FPSR, cumulative bits. The FPU of the handler must not change what the program has. */
+JS static void jscvt(void)
+{
+  static const struct {
+    double value;
+    uint32_t result;
+    unsigned flags, fpsr; /* NZCV; IOC 1, IXC 0x10 */
+  } cases[] = {
+    { 42, 42, 4, 0 }, { -1.5, 0xffffffff, 0, 0x10 }, { -0.0, 0, 0, 0 }, { 4294967301.0, 5, 0, 1 },
+    { -2147483648.0, 0x80000000, 4, 0 }, { 2147483648.0, 0x80000000, 0, 1 }, { 1.0 / 0.0, 0, 0, 1 },
+  };
+
+  for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    register double d8 __asm__("d8") = cases[i].value;
+    uint64_t result = ~0ull, flags, fpsr, kept, x = 0x1234567890abcdef;
+
+    __asm__ volatile("msr fpsr, xzr\n\tmsr nzcv, %6\n\tfjcvtzs %w0, %d4\n\tmrs %1, nzcv\n\tmrs %2, fpsr\n\t"
+                     "fmov %3, %d4" : "=r"(result), "=r"(flags), "=r"(fpsr), "=r"(kept), "+w"(d8), "+r"(x) : "r"(0xf0000000ull) : "cc");
+    check("fjcvtzs", result, cases[i].result);
+    check("fjcvtzs, flags", flags >> 28, cases[i].flags);
+    check("fjcvtzs, fpsr", fpsr, cases[i].fpsr);
+    double d = cases[i].value;
+    uint64_t bits;
+    __builtin_memcpy(&bits, &d, 8);
+    check("fjcvtzs, source", kept, bits);
+    check("fjcvtzs, other register", x, 0x1234567890abcdef);
+  }
+}
+
 int main(void)
 {
   lse();
   rcpc();
   vectors();
+  jscvt();
   return failed;
 }

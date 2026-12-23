@@ -244,6 +244,8 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
         return EMU_UNKNOWN;
       dot_product(kind, insn, s);
       return EMU_DONE;
+    case A64_JSCVT:
+      return s->v ? emulate_float(kind, insn, s) : EMU_UNKNOWN;
     case A64_FP16:
     case A64_FHM:
       return s->v ? emulate_half(kind, insn, s) : EMU_UNKNOWN;
