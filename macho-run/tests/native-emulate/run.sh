@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # The arm64 instructions that the native mode knows: the decoder (src/native-runner/insn-aarch64.h) on every host, and on
 # aarch64 Linux the emulation (emulate-aarch64.c) against those instructions that the CPU has, and its memory order.
-. "$(dirname "$0")/../../env.sh"
+# Without env.sh, which looks for an SDK.
+B=$(cd "$(dirname "$0")/../.." && pwd)
+CLANG_DIR=${CLANG_DIR:-$(dirname "$(command -v clang)")}
+TMPDIR=${EMU_TMP:-$B/tmp}
 S=$B/tests/native-emulate
 OUT=$TMPDIR/native-emulate; mkdir -p "$OUT"
 WARN="-Wall -Wextra -Werror"
