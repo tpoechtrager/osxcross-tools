@@ -348,9 +348,13 @@ TEST("directories without permissions get their modes and times") {
   }
 }
 
-// The file system of the tests is case sensitive: both are created.
 TEST("names that differ only in case are different names") {
   Target target("extract-case");
+  REQUIRE(ut::writeFile(target.path + "/probe", "x"));
+
+  if (ut::pathExists(target.path + "/PROBE"))
+    SKIP("the file system does not distinguish case");
+
   unpack::Extractor extractor(target.root, unpack::Limits(),
                               std::vector<std::string>());
   std::string error;
