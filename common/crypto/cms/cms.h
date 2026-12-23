@@ -77,8 +77,7 @@ struct SignedData {
   int64_t timestamp;
   // The authority of the time-stamp token and the issuers in the token, as
   // far as it has them; only verify() sets it. The token's signature and
-  // the links of this chain are checked, not that it ends at a trusted
-  // root.
+  // this chain are checked, not that it ends at a trusted root.
   std::vector<x509::Certificate> timestampChain;
   std::vector<util::Bytes> cdHashes;    // of the property list attribute
   // The SignedData is detached id-data, and the signed attributes have this
@@ -117,11 +116,11 @@ enum TimestampStatus {
   // The authority's signature over the TSTInfo does not match, or its
   // certificate is not in the token.
   TIMESTAMP_BAD_SIGNATURE,
-  // The chain of the authority is broken, or its certificate lacks the
-  // extended key usage timeStamping.
+  // The chain of the authority is not valid for time-stamping, such as
+  // without the extended key usage timeStamping.
   TIMESTAMP_UNTRUSTED,
   TIMESTAMP_WRONG_NONCE,
-  // The time is outside the validity of the authority's certificate.
+  // The time is outside the validity of a certificate of the chain.
   TIMESTAMP_BAD_TIME,
   // The message imprint is neither SHA-1 nor SHA-256.
   TIMESTAMP_BAD_ALGORITHM,

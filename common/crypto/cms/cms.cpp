@@ -16,6 +16,7 @@
 #include "common/base/plist/plist.h"
 #include "common/crypto/crypto.h"
 #include "common/crypto/der/der.h"
+#include "common/crypto/trust/chain.h"
 
 namespace cms {
 
@@ -564,6 +565,31 @@ bool checkChain(const std::vector<x509::Certificate> &chain,
   return true;
 }
 
+// Checks the chain of a time-stamp authority without its validity, up to a
+// certificate of the token whose issuer is not there: most authorities
+// omit their root.
+bool checkTimestampChain(const x509::Certificate &authority,
+                         const std::vector<x509::Certificate> &certificates,
+                         std::vector<x509::Certificate> &path,
+                         std::string &error) {
+  trust::Policy policy;
+  policy.extendedKeyUsage = OIDTimeStamping;
+  policy.signerKeyUsage =
+      x509::KeyUsageDigitalSignature | x509::KeyUsageContentCommitment;
+  policy.allowCASigner = true;
+  policy.ignoreValidity = true;
+  std::vector<util::Bytes> anchors;
+
+  for (const x509::Certificate &certificate : certificates) {
+    if (certificate.issuer == certificate.subjectName ||
+        !x509::findIssuer(certificate, certificates))
+      anchors.push_back(certificate.der);
+  }
+
+  return trust::verifyChain(authority, certificates, anchors, policy, path,
+                            error);
+}
+
 // The fields of a TSTInfo (RFC 3161, 2.4.2) that are checked.
 struct TSTInfo {
   TSTInfo() : time(0) {}
@@ -972,14 +998,10 @@ TimestampStatus verifyTimestampToken(const util::Bytes &token,
     return TIMESTAMP_BAD_SIGNATURE;
   }
 
-  if (!checkChain(chain, error))
-    return TIMESTAMP_UNTRUSTED;
+  std::vector<x509::Certificate> path;
 
-  if (!chain.front().extendedKeyUsages.count(OIDTimeStamping)) {
-    error = "the certificate of the time-stamp authority is not for "
-            "time-stamping";
+  if (!checkTimestampChain(chain.front(), data.certificates, path, error))
     return TIMESTAMP_UNTRUSTED;
-  }
 
   // The nonce of the token has no leading zeros (DER integers do not).
   util::Bytes expected = nonce;
@@ -992,11 +1014,13 @@ TimestampStatus verifyTimestampToken(const util::Bytes &token,
     return TIMESTAMP_WRONG_NONCE;
   }
 
-  if (info.time < chain.front().notBefore ||
-      info.time > chain.front().notAfter) {
-    error = "the time-stamp is outside the validity of the certificate of "
-            "the time-stamp authority";
-    return TIMESTAMP_BAD_TIME;
+  for (const x509::Certificate &certificate : path) {
+    if (info.time < certificate.notBefore ||
+        info.time > certificate.notAfter) {
+      error = "the time-stamp is outside the validity of the certificates of "
+              "the time-stamp authority";
+      return TIMESTAMP_BAD_TIME;
+    }
   }
 
   const crypto::HashAlgorithm algorithm =
@@ -1013,7 +1037,7 @@ TimestampStatus verifyTimestampToken(const util::Bytes &token,
   }
 
   result.time = info.time;
-  result.chain = chain;
+  result.chain = path;
   return TIMESTAMP_VALID;
 }
 

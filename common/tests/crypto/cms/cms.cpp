@@ -389,6 +389,25 @@ TEST("time-stamp authorities that are not valid") {
                                      result, error),
            cms::TIMESTAMP_UNTRUSTED);
 
+  // An authority whose issuer may not issue certificates.
+  const std::string ca = "basicConstraints=critical,CA:TRUE\n";
+  harness::makeCertificate("root", "", ca);
+  const std::string good = harness::makeAppleTSA("good", "root");
+  REQUIRE(cms::verifyTimestampToken(
+              harness::makeTimestampToken(good, signature), signature,
+              util::Bytes(), result, error) == cms::TIMESTAMP_VALID);
+  CHECK_EQ(result.chain.size(), 2u);
+  const std::string bad = harness::makeAppleTSA("bad", "root");
+  harness::runOpenSSL({"x509", "-req", "-in", ut::tmpDir() + "/badca.csr",
+                       "-CA", ut::tmpDir() + "/root.pem", "-CAkey",
+                       ut::tmpDir() + "/root.key", "-set_serial", "7",
+                       "-out", ut::tmpDir() + "/badca.pem"});
+  CHECK_EQ(cms::verifyTimestampToken(
+               harness::makeTimestampToken(bad, signature), signature,
+               util::Bytes(), result, error),
+           cms::TIMESTAMP_UNTRUSTED);
+  CHECK_EQ(error, "\"Test badca\" is not a certification authority");
+
   // A certificate that expired before the time of the token. openssl
   // knows -not_before from 3.4 on.
   if (!harness::isOpenSSL3() ||
