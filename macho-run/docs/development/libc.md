@@ -114,7 +114,7 @@ Unicorn has no AVX2, so the baseline runs there.
   Output and input of floating point numbers are exact and
   rounded to nearest, ties to even.  
   The decimal point of `printf`, `scanf` and `strtod` is the one of `LC_NUMERIC`
-  (`,` in `de_DE`); the thousands grouping of `%'d` is not implemented.  
+  (`,` in `de_DE`), and the `'` flag of `printf` separates the thousands as that locale does.  
   `ecvt`, `fcvt` and `gcvt` round like `printf`; their results for zero, infinity, NaN and negative digit counts are those of macOS 26.  
   On `x86_64`, `%La` of a `long double` prints the top nibble of the 64-bit mantissa before the point (`0xcp-2`
   for 3.0L), as Darwin does.  

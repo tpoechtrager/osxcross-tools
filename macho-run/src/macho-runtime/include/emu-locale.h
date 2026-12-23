@@ -64,6 +64,8 @@ struct emu_locale_ops {
   const char* (*radix)(const void* loc);         /* the decimal point of LC_NUMERIC */
   /* The string EMU_TIME_* + i of LC_TIME; NULL in the C locale. */
   const char* (*time)(const void* loc, int i);
+  /* The thousands separator and the grouping of LC_NUMERIC, as in struct lconv. */
+  const char* (*grouping)(const void* loc, const char** separator);
 };
 extern const struct emu_locale_ops* emu_locale_ops;
 

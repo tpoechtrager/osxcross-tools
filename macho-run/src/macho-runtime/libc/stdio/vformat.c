@@ -26,6 +26,7 @@ extern int btowc(int);
 #define F_SPACE 4
 #define F_ALT 8
 #define F_ZERO 16
+#define F_GROUP 32 /* thousands separators */
 
 #if __LDBL_MANT_DIG__ == 64
 #define DMAX 11600 /* digits of 2^-16445, the smallest x87 value, with 64 significant bits */
@@ -106,6 +107,65 @@ static void emit_fill(struct out* o, char c, long n) {
     emit(o, b, (size_t)k);
     n -= k;
   }
+}
+
+/* The separators of the ' flag. */
+struct grouping {
+  const char* sizes; /* as lconv.grouping; NULL without separators */
+  const char* sep;
+  int wide;   /* the separator for wide output */
+  long width; /* of the separator */
+};
+
+static struct grouping grouping_for(const struct out* o, int flags) {
+  struct grouping g = {0};
+  long long state[2] = {0, 0};
+
+  if (!(flags & F_GROUP) || !emu_locale_ops)
+    return g;
+  g.sizes = emu_locale_ops->grouping(EMU_CURRENT_LOCALE, &g.sep);
+
+  if (!*g.sizes || !*g.sep) {
+    g.sizes = 0;
+  } else if (o->wf) {
+    g.width = 1;
+    if (mbrtowc(&g.wide, g.sep, 4, state) > 4)
+      g.wide = ' ';
+  } else {
+    g.width = (long)strlen(g.sep);
+  }
+
+  return g;
+}
+
+static void emit_separator(struct out* o, const struct grouping* g) {
+  if (o->wf)
+    emit_wide(o, &g->wide, 1);
+  else
+    emit(o, g->sep, (size_t)g->width);
+}
+
+/* The number of separators among NDIG digits. *AT: whether one stands right before them. */
+static long separators(const struct grouping* g, long ndig, int* at) {
+  const char* size = g->sizes;
+  long n = 0;
+
+  *at = 0;
+  if (!size)
+    return 0;
+
+  while (*size > 0 && *size < 127 && ndig >= *size) {
+    ndig -= *size;
+    if (!ndig) {
+      *at = 1;
+      break;
+    }
+    n++;
+    if (size[1])
+      size++;
+  }
+
+  return n;
 }
 
 /* A finite or special floating point value: m * 2^e. */
@@ -323,8 +383,12 @@ static int utoa_(char* end, unsigned long long v, int base, int upper) {
    and the digits; it only applies without a precision. */
 static void emit_num(struct out* o, const char* sign, const char* prefix, const char* digits, int ndig, int width,
                      int prec, int flags) {
-  long zeros = prec > ndig ? prec - ndig : 0;
-  long len = (long)strlen(sign) + (long)strlen(prefix) + zeros + ndig;
+  struct grouping g = grouping_for(o, flags);
+  int at;
+  long nsep = separators(&g, ndig, &at);
+  long chars = ndig + nsep * g.width;
+  long zeros = prec > chars ? prec - chars : 0;
+  long len = (long)strlen(sign) + (long)strlen(prefix) + zeros + chars;
   long sp = width > len ? width - len : 0;
 
   if ((flags & F_ZERO) && !(flags & F_MINUS) && prec < 0) {
@@ -337,7 +401,17 @@ static void emit_num(struct out* o, const char* sign, const char* prefix, const 
   emit(o, sign, strlen(sign));
   emit(o, prefix, strlen(prefix));
   emit_fill(o, '0', zeros);
-  emit(o, digits, (size_t)ndig);
+
+  if (!nsep) {
+    emit(o, digits, (size_t)ndig);
+  } else {
+    for (int i = 0; i < ndig; i++) {
+      separators(&g, ndig - i, &at);
+      if (i && at)
+        emit_separator(o, &g);
+      emit(o, digits + i, 1);
+    }
+  }
 
   if (flags & F_MINUS)
     emit_fill(o, ' ', sp);
@@ -352,7 +426,7 @@ static void emit_special(struct out* o, const struct fpv* v, int upper, int widt
   /* A NaN prints without a sign, as in Darwin's libc. */
   const char* sign = v->cls == 2 ? "" : fp_sign(v->neg, flags);
 
-  emit_num(o, sign, "", s, 3, width, -1, flags & ~F_ZERO);
+  emit_num(o, sign, "", s, 3, width, -1, flags & ~(F_ZERO | F_GROUP));
 }
 
 /* %e, %f, %g and their upper case forms. */
@@ -364,6 +438,8 @@ static void fmt_decimal(struct out* o, const struct fpv* v, char conv, int width
   int style, nint, nfrac, point, ex = 0, explen = 0, i;
   char expbuf[12];
   long len, sp, zeros = 0;
+  struct grouping g;
+  int at;
 
   if (v->cls) {
     emit_special(o, v, upper, width, flags);
@@ -420,8 +496,9 @@ static void fmt_decimal(struct out* o, const struct fpv* v, char conv, int width
   }
 
   nfrac = prec;
+  g = grouping_for(o, style == 'f' ? flags : 0);
   point = nfrac > 0 || (flags & F_ALT);
-  len = (long)strlen(sign) + nint + point + nfrac + explen;
+  len = (long)strlen(sign) + nint + separators(&g, nint, &at) * g.width + point + nfrac + explen;
   sp = width > len ? width - len : 0;
 
   if ((flags & F_ZERO) && !(flags & F_MINUS)) {
@@ -441,6 +518,12 @@ static void fmt_decimal(struct out* o, const struct fpv* v, char conv, int width
     /* digit index i of the number: 0.d0d1d2... * 10^pt */
     for (i = 0; i < nint; i++) {
       char c = style == 'e' ? dec_digit(&r, 0) : (r.pt > 0 ? dec_digit(&r, i) : '0');
+
+      if (g.sizes && i && (separators(&g, nint - i, &at), at)) {
+        emit(o, buf, (size_t)nb);
+        nb = 0;
+        emit_separator(o, &g);
+      }
 
       buf[nb++] = c;
       if (nb == (int)sizeof buf) {
@@ -724,7 +807,7 @@ static int parse_spec(const char** pf, struct spec* s) {
     else if (*f == '0')
       s->flags |= F_ZERO;
     else if (*f == '\'')
-      ; /* thousands grouping: the C locale has none */
+      s->flags |= F_GROUP;
     else
       break;
   }
@@ -1124,6 +1207,8 @@ static int format(struct out* out, const char* f, va_list ap) {
         if ((flags & F_ALT) && base == 8 && prec <= n && (n == 0 || nb[sizeof nb - n] != '0'))
           nb[sizeof nb - ++n] = '0';
 
+        if (base == 16)
+          flags &= ~F_GROUP;
         emit_num(&o, "", prefix, nb + sizeof nb - n, n, width, prec, flags);
       } break;
 
@@ -1134,7 +1219,7 @@ static int format(struct out* out, const char* f, va_list ap) {
 
         if (prec == 0 && u == 0)
           n = 0;
-        emit_num(&o, "", "0x", nb + sizeof nb - n, n, width, prec, flags);
+        emit_num(&o, "", "0x", nb + sizeof nb - n, n, width, prec, flags & ~F_GROUP);
       } break;
 
       case 'f':
