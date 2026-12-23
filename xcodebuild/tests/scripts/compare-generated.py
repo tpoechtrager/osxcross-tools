@@ -46,6 +46,9 @@ def main():
     parser.add_argument("--variant", default="mac",
                         help="mac, mac-release, simulator, ios, and for "
                         "build also ios-release and universal")
+    parser.add_argument("--cases", metavar="FILE",
+                        help="info-plist, resources: compare the cases of a "
+                        "file, one JSON object for each line")
     parser.add_argument("--single", metavar="TYPE",
                         help="build: one case for each value of each "
                         "setting, for a tool, static, dynamic, bundle, "
@@ -69,6 +72,8 @@ def main():
         parser.error("--host is missing")
     options.xcodebuild = os.path.abspath(options.xcodebuild)
     options.work = os.path.abspath(options.work)
+    if options.cases:
+        options.cases = os.path.abspath(options.cases)
     PHASES[options.phase].run(options)
 
 

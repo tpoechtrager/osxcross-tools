@@ -165,7 +165,7 @@ def one(name):
                               stdout=subprocess.PIPE).stdout
         open(path + "/apple.tree", "wb").write(tree)
     shutil.rmtree(path + "/build", ignore_errors=True)
-with concurrent.futures.ThreadPoolExecutor(2) as pool:
+with concurrent.futures.ThreadPoolExecutor(4) as pool:
     list(pool.map(one, sorted(os.listdir(root))))
 '''
 

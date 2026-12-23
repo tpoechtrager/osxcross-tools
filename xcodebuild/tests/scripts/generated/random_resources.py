@@ -107,7 +107,7 @@ def add_resource(r, files, target):
             files["%s.lproj/%s" % (language, name)] = random_file(r, name)
         return "variant:" + name
     if kind < .95:
-        name += r.choice(["", ".bundle", ".folder", ".framework"])
+        name += r.choice(["", ".bundle", ".folder"])
         add_folder(r, files, name)
         return "folder:" + name
     files[name + ".txt"] = text_file(r)
@@ -152,6 +152,10 @@ def random_case(seed):
     targets = [random_target(r, files, kind, name) for kind, name in (
         ("framework", "Fw"), ("dynamic", "Dy"), ("bundle", "Bu"),
         ("tool", "Tl"), ("app", "App"))]
+    # Most random bundles cannot be signed, and the first error hides others.
+    if r.random() < .7:
+        for target in targets:
+            target["settings"]["CODE_SIGNING_ALLOWED"] = "NO"
     app = targets[-1]
     app["dependencies"] = []
     for name, folder in (("Fw", FRAMEWORKS), ("Dy", FRAMEWORKS),

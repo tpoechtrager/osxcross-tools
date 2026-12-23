@@ -3,12 +3,14 @@
 # A case has several targets and files. The products are compared file by
 # file: kind, permissions, contents, and property lists key by key.
 
+import concurrent.futures
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 
 from generated import builds, random_plists, random_resources
 from generated.project import (Project, new_directory, read, run_apple,
@@ -105,6 +107,9 @@ class CaseWriter:
                 [self.build_file(path, [role] if role else None)
                  for path, role in target["headers"]])
         add("PBXSourcesBuildPhase", "-sources", [self.reference(source)])
+        if target.get("frameworks"):
+            add("PBXFrameworksBuildPhase", "-frameworks",
+                [self.reference(path) for path in target["frameworks"]])
         if target.get("resources"):
             add("PBXResourcesBuildPhase", "-resources",
                 [self.reference(path) for path in target["resources"]])
@@ -131,7 +136,7 @@ def make_batch(directory, cases, variant):
         CaseWriter(project, directory, name, case)
     settings = {"SDKROOT": "macosx", "MACOSX_DEPLOYMENT_TARGET": "11.0",
                 "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
-                "ONLY_ACTIVE_ARCH": "NO"}
+                "ALWAYS_SEARCH_USER_PATHS": "NO", "ONLY_ACTIVE_ARCH": "NO"}
     project.write(directory, {
         "Debug": (dict(settings, GCC_OPTIMIZATION_LEVEL="0"), None),
         "Release": (settings, None)})
@@ -143,6 +148,9 @@ def make_batch(directory, cases, variant):
 
 def normalize(tree):
     """Leaves out what the SDK and the version of Xcode decide."""
+    # The file system of a Mac can decompose the characters of names.
+    tree = {unicodedata.normalize("NFC", path): entry
+            for path, entry in tree.items()}
     for entry in tree.values():
         if entry[0] == "plist" and isinstance(entry[3], dict):
             entry[3].pop("BuildMachineOSBuild", None)
@@ -213,15 +221,25 @@ def compare_batch(options, directory):
     out = []
     for name, case in cases:
         lines = []
+        # How far a build gets that fails on both sides is not compared.
+        broken = [name + target["name"] for target in case["targets"]
+                  if name + target["name"] in failed and
+                  codes[name + target["name"]]]
+        broken += [name + target["name"] for target in case["targets"]
+                   if any(name + other in broken
+                          for other in target.get("dependencies", []))]
         for target in case["targets"]:
             target = name + target["name"]
-            if (target in failed) != bool(codes[target]):
+            if (target in failed) != bool(codes[target]) and \
+                    target not in broken:
                 lines.append("%s fails only for %s" % (
                     target, "apple" if target in failed else "ours"))
         mine = re.compile(r"(^|/|lib)%s[A-Z]" % name)
+        skip = re.compile("(%s)[./]" % "|".join(broken) if broken else "$^")
         lines += differences_of(
-            {path: e for path, e in apple.items() if mine.search(path)},
-            {path: e for path, e in ours.items() if mine.search(path)})
+            *({path: e for path, e in tree.items()
+               if mine.search(path) and not skip.search(path)}
+              for tree in (apple, ours)))
         if lines:
             out.append((name, case, lines))
     return out
@@ -234,15 +252,23 @@ def run(options):
              range(options.first, options.first + options.count)]
     root = "%s/%s-%s-%d" % (options.work, options.phase, options.variant,
                             options.first)
-    size = options.size or 20
+    if options.cases:
+        cases = [("C%d" % i, json.loads(line)) for i, line in
+                 enumerate(read(options.cases).splitlines())]
+        root = "%s/%s-%s" % (options.work, os.path.basename(options.cases),
+                             options.variant)
+    # Xcode stops a build when it finds a cycle.
+    size = options.size or (20 if options.phase == "info-plist" else 3)
     if not options.only_compare:
         new_directory(root)
         for i in range(0, len(cases), size):
             make_batch("%s/%04d" % (root, i), cases[i:i + size],
                        options.variant)
         run_apple(options, root, read(COLLECT))
-    found = [entry for directory in sorted(os.listdir(root))
-             for entry in compare_batch(options, root + "/" + directory)]
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        found = sum(pool.map(
+            lambda directory: compare_batch(options, root + "/" + directory),
+            sorted(os.listdir(root))), [])
     print("%d of %d cases differ" % (len(found), len(cases)))
     for name, case, lines in found[:options.show]:
         print("--- %s %s" % (name, json.dumps(case["targets"])[:600]))
