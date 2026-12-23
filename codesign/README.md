@@ -82,6 +82,12 @@ Use `-vv` to also check the designated requirement, the rule that identifies the
 Use `-vvv` to see which nested components the verifier checks. It lists them in file order,  
 so the order may differ from Apple's concurrent verifier.
 
+Without `CFBundleIdentifier`, the identifier of the app is `CFBundleName` or, without that, is  
+derived from the name of the app directory. `-i` sets another one. In the requirements of `-r`,  
+`$self.identifier` stands for the identifier of the code that is signed.
+
+A file of entitlements must be an XML property list with each key once.
+
 ### If signing fails
 
 `codesign` prepares all signatures for a bundle in memory, including nested code signed with  
@@ -246,7 +252,8 @@ OSXCROSS_CODESIGN_PASSWORD_FILE=/run/secrets/signing-password \
 
 For a Developer ID Application identity, `codesign` automatically requests a signed timestamp  
 from Apple's RFC 3161 service at `http://timestamp.apple.com/ts01`. The service receives a  
-SHA-256 hash of the signature. The request times out after 15 seconds.
+SHA-256 hash of the signature. The request times out after 15 seconds; resolving the name of the  
+server is left to the system and can take longer.
 
 - `--timestamp` requests a timestamp for other certificate types.
 - `--timestamp=<URL>` selects another service. Only plain HTTP is supported.
