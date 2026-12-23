@@ -28,17 +28,42 @@
 #include <string>
 #include <vector>
 
+#include "common/crypto/crypto.h"
+
 namespace image {
 
 // The most extents that one fork of an entry can have, so that an entry can
 // be copied and kept; walk() fails above it.
 const size_t MaxEntryExtents = 1u << 20;
 
+// The most hashes that one fork of an entry can have.
+const size_t MaxEntryHashes = 1u << 22;
+
 // A run of allocation blocks of the volume. The extents of a fork are in the
-// order of its bytes.
+// order of its bytes. On an APFS volume, a run that starts at block 0 is a
+// hole and reads as zeros; on an HFS+ volume block 0 is a block like others.
 struct VolumeExtent {
   uint64_t start; // in blocks of Volume::blockSize()
   uint64_t count;
+};
+
+// The hashes of the content of a fork, which a sealed APFS volume has. If
+// 'algorithm' is known, reading fails for bytes that differ from their hash
+// and for bytes that have none.
+struct DataHashes {
+  // Bytes of the content. The last range goes on to the end of a block.
+  struct Range {
+    uint64_t start;
+    uint64_t size;
+  };
+
+  DataHashes() : algorithm(crypto::UNKNOWN_HASH_ALGORITHM) {}
+
+  bool present() const { return algorithm != crypto::UNKNOWN_HASH_ALGORITHM; }
+
+  crypto::HashAlgorithm algorithm;
+  std::vector<Range> ranges;    // in the order of the content, no overlap
+  std::vector<uint8_t> digests; // one for each range, without space between
 };
 
 struct VolumeEntry {
@@ -81,10 +106,20 @@ struct VolumeEntry {
   uint32_t compression; // the decmpfs type, 0 if none
   std::vector<VolumeExtent> extents; // of the data fork
   uint64_t forkSize;                 // the logical size of that fork
-  std::vector<uint8_t> inlineData; // the attribute of COMPRESSED_ATTR
-  // The resource fork, if walk() resolved it (see readResourceFork()).
+  // The attribute of COMPRESSED_ATTR. On an APFS volume also the target of a
+  // symbolic link.
+  std::vector<uint8_t> inlineData;
+  // Of the content, for compressed files of the uncompressed content.
+  DataHashes hashes;
+  // Why the content cannot be read although the volume is not damaged, or
+  // empty. An example is a file whose content is not in the image.
+  std::string unreadable;
+  // The resource fork, if walk() resolved it (see readResourceFork()). It is
+  // in rsrcData if that is not empty, else in the extents.
   std::vector<VolumeExtent> rsrcExtents;
+  std::vector<uint8_t> rsrcData;
   uint64_t rsrcSize;
+  DataHashes rsrcHashes; // of the fork as it is stored
 };
 
 class VolumeVisitor {
@@ -129,7 +164,8 @@ public:
 
   // Reads 'size' bytes of the resource fork from 'offset'; the range must be
   // inside entry.rsrcSize, which is 0 for an entry whose resource fork walk()
-  // did not resolve.
+  // did not resolve. The bytes are those of the volume: the fork of a
+  // compressed file has compressed data, for which no volume has a hash.
   virtual bool readResourceFork(const VolumeEntry &entry, uint64_t offset,
                                 uint8_t *buffer, size_t size,
                                 std::string &error) const = 0;

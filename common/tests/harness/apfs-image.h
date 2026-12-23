@@ -99,6 +99,107 @@ inline util::Bytes numberLE(uint64_t value) {
   return bytes;
 }
 
+inline util::Bytes textBytes(const std::string &text) {
+  return util::Bytes(text.begin(), text.end());
+}
+
+// The types of the records of files.
+enum FileRecord {
+  FILE_INODE = 3,
+  FILE_ATTRIBUTE = 4,
+  FILE_EXTENT = 8,
+  FILE_NAME = 9,
+  FILE_HASH = 13
+};
+
+// An entry of the directory 'parent' on a volume with hashed names. The hash
+// is any number of 22 bits; the entries are in its order. 'type' is the upper
+// 4 bits of a mode.
+inline Record makeName(uint64_t parent, uint32_t hash, const std::string &name,
+                       uint64_t inode, unsigned type) {
+  util::Bytes rest;
+  appendLE(rest, hash << 10 | (name.size() + 1), 4);
+  util::append(rest, textBytes(name));
+  rest.push_back(0);
+  Record record = makeRecord(parent, FILE_NAME, rest, numberLE(inode));
+  appendLE(record.value, 0, 8);
+  appendLE(record.value, type, 2);
+  return record;
+}
+
+// An inode whose data stream has its own number. Without a stream, 'size' is
+// 0. 'uncompressed' is not 0 for a compressed file.
+inline Record makeInode(uint64_t id, uint64_t parent, unsigned mode,
+                        uint64_t size, uint64_t uncompressed = 0) {
+  Record record = makeRecord(id, FILE_INODE, util::Bytes(), numberLE(parent));
+  util::Bytes &value = record.value;
+  appendLE(value, id, 8);
+
+  for (int i = 0; i < 4; i++)
+    appendLE(value, 1700000000000000000ull, 8);
+
+  appendLE(value, uncompressed != 0 ? 0x40000 : 0x8000, 8);
+  appendLE(value, 1, 4);
+  appendLE(value, 0, 8);
+  appendLE(value, uncompressed != 0 ? 0x20 : 0, 4);
+  appendLE(value, 501, 4);
+  appendLE(value, 20, 4);
+  appendLE(value, mode, 2);
+  appendLE(value, 0, 2);
+  appendLE(value, uncompressed, 8);
+
+  if (size != 0) {
+    // One extended field: the data stream.
+    appendLE(value, 1, 2);
+    appendLE(value, 40, 2);
+    appendLE(value, 8 | 0x20 << 8 | 40 << 16, 4);
+    appendLE(value, size, 8);
+    value.resize(value.size() + 32);
+  }
+
+  return record;
+}
+
+inline Record makeAttribute(uint64_t id, const std::string &name,
+                            const util::Bytes &value, unsigned flags = 2) {
+  util::Bytes rest;
+  appendLE(rest, name.size() + 1, 2);
+  util::append(rest, textBytes(name));
+  rest.push_back(0);
+  Record record = makeRecord(id, FILE_ATTRIBUTE, rest, util::Bytes());
+  appendLE(record.value, flags, 2);
+  appendLE(record.value, value.size(), 2);
+  util::append(record.value, value);
+  return record;
+}
+
+inline Record makeStreamAttribute(uint64_t id, const std::string &name,
+                                  uint64_t stream, uint64_t size) {
+  util::Bytes value = numberLE(stream);
+  appendLE(value, size, 8);
+  value.resize(48);
+  return makeAttribute(id, name, value, 1);
+}
+
+// The hash of 'data', whole blocks that start at 'offset' of a stream.
+inline Record makeHash(uint64_t stream, uint64_t offset,
+                       const util::Bytes &data) {
+  util::Bytes value;
+  appendLE(value, data.size() / BlockSize, 2);
+  value.push_back(32);
+  util::append(value, crypto::hash(crypto::SHA256, data));
+  return makeRecord(stream, FILE_HASH, numberLE(1ull << 56 | offset), value);
+}
+
+// The extent of a volume that is not sealed.
+inline Record makeExtent(uint64_t stream, uint64_t offset, uint64_t length,
+                         uint64_t block) {
+  util::Bytes value = numberLE(length);
+  appendLE(value, block, 8);
+  appendLE(value, 0, 8);
+  return makeRecord(stream, FILE_EXTENT, numberLE(offset), value);
+}
+
 class Image {
 public:
   struct Extent {

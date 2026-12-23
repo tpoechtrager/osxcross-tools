@@ -38,13 +38,18 @@ enum HashType {
 // The upper 8 bits of the length of an extent are flags; none is defined.
 const uint64_t ExtentLengthMask = 0x00ffffffffffffffull;
 
+// The second number of the key of a FILE_INFO record: the kind and the offset.
+const unsigned InfoKindShift = 56;
+const uint64_t InfoDataHash = 1;
+const uint64_t InfoOffsetMask = (1ull << InfoKindShift) - 1;
+
 // Far above what a volume can hold; it keeps the sums below from
 // overflowing.
 const uint64_t MaxStreamSize = 1ull << 62;
 
 } // unnamed namespace
 
-FileSystem::FileSystem() : reader(nullptr) {}
+FileSystem::FileSystem() : reader(nullptr), passed(0) {}
 
 Result FileSystem::open(Container &container, const VolumeInfo &info,
                         std::string &error) {
@@ -97,6 +102,7 @@ Result FileSystem::open(Container &container, const VolumeInfo &info,
   }
 
   extentCursor.reset(new Cursor(info.sealed ? extentTree : recordTree));
+  hashCursor.reset(new Cursor(recordTree));
   return OPENED;
 }
 
@@ -219,6 +225,7 @@ bool FileSystem::findExtents(uint64_t stream, uint64_t size, size_t maxExtents,
     }
 
     covered += length;
+    passed++;
 
     if (!extentCursor->next(error))
       return false;
@@ -229,6 +236,70 @@ bool FileSystem::findExtents(uint64_t stream, uint64_t size, size_t maxExtents,
   if (extentCursor->valid() && extentCursor->key().high == first.high &&
       extentCursor->key().low < covered)
     return fail("its extents have a gap or overlap");
+
+  return true;
+}
+
+bool FileSystem::findHashes(uint64_t stream, uint64_t size, size_t maxHashes,
+                            DataHashes &hashes, std::string &error) {
+  hashes = DataHashes();
+
+  const auto fail = [&](const char *reason) {
+    error = "damaged hashes of data stream " + std::to_string(stream) + ": " +
+            reason;
+    return false;
+  };
+
+  if (!sealInfo.sealed || stream > RecordIdMask || size > MaxStreamSize)
+    return fail("invalid size or number, or the volume is not sealed");
+
+  const uint32_t blockBytes = reader->blockSize();
+  const uint64_t end = (size + blockBytes - 1) / blockBytes * blockBytes;
+  const size_t digestSize = crypto::getDigestSize(sealInfo.algorithm);
+  const Key first =
+      makeRecordKey(stream, RECORD_FILE_INFO, InfoDataHash << InfoKindShift);
+  uint64_t covered = 0;
+  hashes.algorithm = sealInfo.algorithm;
+
+  if (size == 0)
+    return true;
+
+  if (!hashCursor->seek(first, error))
+    return false;
+
+  while (hashCursor->valid() && hashCursor->key().high == first.high &&
+         hashCursor->key().low >> InfoKindShift == InfoDataHash) {
+    const uint64_t start = hashCursor->key().low & InfoOffsetMask;
+    uint32_t valueSize;
+    const uint8_t *value = hashCursor->valueData(valueSize);
+
+    // The length in blocks, the size of the hash and the hash.
+    if (valueSize != 3 + digestSize || value[2] != digestSize)
+      return fail("wrong size of a hash");
+
+    const uint64_t length =
+        static_cast<uint64_t>(util::readLE16(value)) * blockBytes;
+
+    if (length == 0 || length > MaxHashedSize || start % blockBytes != 0)
+      return fail("invalid range of a hash");
+
+    if (start < covered)
+      return fail("two hashes for the same data");
+
+    if (start > end || length > end - start)
+      return fail("a hash behind the end of the data");
+
+    if (hashes.ranges.size() >= maxHashes)
+      return fail("too many hashes");
+
+    hashes.ranges.push_back(DataHashes::Range{start, length});
+    hashes.digests.insert(hashes.digests.end(), value + 3, value + valueSize);
+    covered = start + length;
+    passed++;
+
+    if (!hashCursor->next(error))
+      return false;
+  }
 
   return true;
 }

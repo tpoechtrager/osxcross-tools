@@ -37,7 +37,8 @@
 // tree has a hash, which is always checked, up to the root hash in the
 // integrity object. Nothing here checks the signature of the root hash. The
 // extents are in a tree of their own, whose nodes have checksums but no
-// hashes: the hashes of the file data (the FILE_INFO records) cover them.
+// hashes: the hashes of the file data (the FILE_INFO records) cover them, see
+// findHashes().
 
 #include <cstdint>
 #include <memory>
@@ -48,16 +49,18 @@
 #include "common/formats/image/apfs/btree.h"
 #include "common/formats/image/apfs/container.h"
 #include "common/formats/image/apfs/object-map.h"
+#include "common/formats/image/volume.h"
 
 namespace image {
 namespace apfs {
 
 // A run of blocks of a stream. A stream is covered by its extents without a
-// gap, in the order of its bytes.
-struct Extent {
-  uint64_t start; // the first block, or 0 for a hole, which reads as zeros
-  uint64_t count; // in blocks
-};
+// gap, in the order of its bytes. Block 0 is a hole, which reads as zeros.
+typedef VolumeExtent Extent;
+
+// The most bytes that one hash of file data can cover. Reading one byte needs
+// all of them. Images that were seen have at most 16 KiB.
+const uint64_t MaxHashedSize = 1u << 20;
 
 struct Seal {
   Seal()
@@ -99,6 +102,19 @@ public:
   bool findExtents(uint64_t stream, uint64_t size, size_t maxExtents,
                    std::vector<Extent> &extents, std::string &error);
 
+  // Finds the hashes of the 'size' bytes of content that a stream has on a
+  // sealed volume. That is the content of the stream itself, but for the
+  // resource fork of a compressed file it is the uncompressed content of the
+  // file. Fails if a hash is damaged, covers more than MaxHashedSize bytes or
+  // is behind the content, or if there are more than 'maxHashes'. Content
+  // without a hash is not an error here, but when it is read (readHashed()).
+  bool findHashes(uint64_t stream, uint64_t size, size_t maxHashes,
+                  DataHashes &hashes, std::string &error);
+
+  // How many records findExtents() and findHashes() have read so far, for a
+  // limit of the work.
+  uint64_t recordsRead() const { return passed; }
+
   // Reads 'size' bytes at 'offset' of a stream. The extents must cover them.
   bool readStream(const std::vector<Extent> &extents, uint64_t offset,
                   uint8_t *buffer, size_t size, std::string &error) const;
@@ -112,6 +128,8 @@ private:
   Tree recordTree;
   Tree extentTree; // only of a sealed volume
   std::unique_ptr<Cursor> extentCursor;
+  std::unique_ptr<Cursor> hashCursor;
+  uint64_t passed;
 };
 
 } // namespace apfs

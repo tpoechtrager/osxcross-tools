@@ -35,8 +35,9 @@ namespace image {
 // The largest attribute that a reader loads.
 const size_t MaxDecmpfsAttribute = 1u << 20;
 
-// Reads 'size' bytes from 'offset' of the resource fork of a file; the range
-// is inside entry.rsrcSize.
+// Reads 'size' bytes from 'offset' of the resource fork of a file. It must
+// fail for a range that is not inside the fork: the offsets come from the
+// block table in the fork, which can be damaged.
 typedef std::function<bool(uint64_t offset, uint8_t *buffer, size_t size,
                            std::string &error)>
     ForkRead;
