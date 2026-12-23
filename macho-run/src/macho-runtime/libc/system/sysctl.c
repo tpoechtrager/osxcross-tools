@@ -142,7 +142,7 @@ static void product_version(char* s) {
 #if defined(__x86_64__)
 #define ARCH_NAME "x86_64"
 #define KERNEL_FLAVOR "X86_64"
-#elif defined(__arm64_32__)
+#elif defined(__ARM64_ARCH_8_32__)
 #define ARCH_NAME "arm64_32"
 #define KERNEL_FLAVOR "ARM64_32"
 #elif defined(__aarch64__)
@@ -238,7 +238,7 @@ _Bool _availability_version_check(uint32_t count, const struct emu_build_version
 int emu_cpu_type(void) {
 #if defined(__x86_64__)
   return CPU_TYPE_X86_64;
-#elif defined(__arm64_32__)
+#elif defined(__ARM64_ARCH_8_32__)
   return CPU_TYPE_ARM64_32;
 #elif defined(__aarch64__)
   return CPU_TYPE_ARM64;
@@ -252,7 +252,7 @@ int emu_cpu_subtype(void) {
   return CPU_SUBTYPE_X86_64_ALL;
 #elif defined(__arm64e__)
   return CPU_SUBTYPE_ARM64E;
-#elif defined(__arm64_32__)
+#elif defined(__ARM64_ARCH_8_32__)
   return CPU_SUBTYPE_ARM64_32_V8;
 #elif defined(__aarch64__)
   return CPU_SUBTYPE_ARM64_ALL;
