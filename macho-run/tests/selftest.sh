@@ -481,6 +481,9 @@ thread-calls thread-calls 0 -- --timeout 120"
 # fork while the timer thread of the loader holds its locks.
 TABLE="$TABLE
 fork-timer fork-timer 0 -- --timeout 120"
+# A fast timer while the program is mostly in the C library.
+TABLE="$TABLE
+timer-threads timer-threads 0 -- --timeout 60"
 # MAP_SHARED memory of a parent and its children; the copy that a child gets; fork with threads and signals.
 TABLE="$TABLE
 fork-shared-memory fork-shared-memory 0 -- --timeout 60

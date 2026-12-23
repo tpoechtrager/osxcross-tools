@@ -175,6 +175,25 @@ public:
 
   enum ThreadsResult { ProgramExit, AllThreadsEnded, TimeLimit };
 
+  // Real threads: the C library, inside which a thread takes no signal from outside. After holdSignal with the number
+  // of the last signal, an interruption has no effect on the thread there, until newSignal() (from any thread) counts
+  // the next signal. Number 0 ends it as well.
+  virtual void library(uint64_t start, uint64_t size) {
+    (void)start;
+    (void)size;
+  }
+
+  virtual void newSignal() {}
+
+  virtual uint32_t signalNumber() const {
+    return 0;
+  }
+
+  virtual void holdSignal(uint64_t id, uint32_t number) {
+    (void)id;
+    (void)number;
+  }
+
   // Run the program from START. ProgramExit: it called exit or abort (Machine::exitStatus is set).
   [[noreturn]] virtual void runThreads(uint64_t start, uint64_t timeout_us) {
     (void)start;

@@ -75,7 +75,7 @@ public:
   void hostCallBegin();
   void hostCallEnd();
   int64_t interruptCall(bool restartable);
-  // While ON, the timer thread interrupts the host calls every millisecond, without a signal of the guest.
+  // While ON, the timer thread interrupts the host calls every two milliseconds, without a signal of the guest.
   void interruptWaits(bool on);
 
   // For the scheduler: whether thread ID has a signal that ends an interruptible wait (emu_fwait_sig). If so, the
@@ -146,6 +146,7 @@ private:
     uint32_t savedMask = 0;
     bool hasFault = false;
     Fault fault;
+    uint32_t seen = 0; // Cpu::signalNumber() before the last look at the signals from outside
   };
 
   Machine& m;
@@ -175,8 +176,12 @@ private:
   double cpuAt[2] = {0, 0}, cpuInterval[2] = {0, 0};
   clockid_t cpuClock = CLOCK_PROCESS_CPUTIME_ID;
   int cpuPid = 0; // the helper of --native, whose user time ITIMER_VIRTUAL counts; 0: the loader
-  bool retry = false; // a pending signal waits for the thread to leave the C library
   std::set<uint64_t> kickIds; // threads with a signal to take: interrupted until they take it (Cpu::kickThread)
+  std::atomic<bool> urgent{false};    // a new signal: interrupt the program at once
+  std::atomic<uint32_t> refused{0};   // signals that wait for a thread to leave the C library: not urgent
+  bool fresh = false;                 // a timer has fired since the last interruption
+  double kickedAt = 0, repeatAt = 0;  // the last interruption, and when the next one for waiting signals is due
+  double runUntil = 0;                // until then the program runs without an interruption by the timer
   bool waitsEnd = false;      // interruptWaits
   bool quit = false;
   std::thread watcher;
@@ -190,13 +195,15 @@ private:
   void startWatcher();
   void watch();
   void wake();
+  void interrupted(bool refusal);
+  void timerFired(int sig);
   void setHostAction(int sig);
   void masksChanged();
   void collectHost();
   bool discarded(int sig);
   void raiseProc(int sig, const Info& i);
   void raiseThread(Thread& t, int sig, const Info& i);
-  bool deliverPending(Thread& t, bool async, uint64_t pc);
+  bool deliverPending(Thread& t, bool async, uint64_t pc, bool interruption);
   bool deliver(Thread& t, int sig, const Info& i);
   void defaultAction(int sig);
   void sigreturn(Thread& t);

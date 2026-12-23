@@ -15,7 +15,8 @@
  *                     7 start a thread (the next descriptor is the thread's own channel; address = pc, size = sp)
  *                     followed by 8 (address = first and size = second
  *                     argument, protection = the number of its record in the shared table), 9 real threads from now
- *                     on (address = size of a guest word, the next descriptor is the shared table, struct shared),
+ *                     on (address = size of a guest word, size and protection = start and size of the
+ *                     C library, the next descriptor is the shared table, struct shared),
  *                     13 the next descriptor is the lifeline of the child that 14 starts: fork this process, the next
  *                     descriptor is the channel of the child (see fork_child),
  *                     15 the process group is the address, or 0 for a new session.
@@ -279,12 +280,14 @@ struct shared {
   volatile u32 stop;
   volatile u32 waiting;
   volatile u32 tid; /* of the thread in the host, 0 until it runs */
-  u32 pad;
+  volatile u32 held; /* a signal waits until the thread leaves the C library: SIGALRM has no effect inside it, as long as
+                        this is the number of the last signal (LAST_SIGNAL); 0: none waits */
   reg_t r[REGS]; /* while WAITING is set: the registers of the program */
 };
 #define NSHARED 8192
 #define SHARED_SIZE 512
 static char shared[NSHARED][SHARED_SIZE] __attribute__((aligned(65536)));
+#define LAST_SIGNAL (*(volatile u32*)(shared[1] - sizeof(u32))) /* the loader counts it for each new signal */
 
 /* The state of a thread of the helper. Without real threads there is one, slot 0. */
 struct hthr {
@@ -292,6 +295,7 @@ struct hthr {
   int spawn_failed; /* the thread that a call of this one was to start does not exist */
   struct shared* sh;
   int claimed;   /* in use (a slot is free again when the kernel has cleared its tid word) */
+  reg_t waited;  /* the pc after the last system call if it was a wait, where a signal can be taken, else 0 */
   void* cur_uc;  /* the context of the signal that is being handled: the interrupted thread */
   volatile u32 alive; /* 1 while the thread exists; the kernel clears it when the thread has ended (CLONE_CHILD_CLEARTID) */
   /* The register block and, behind it, the kind of the message to the loader: one message. */
@@ -310,6 +314,7 @@ static char pool[NHT][POOL] __attribute__((aligned(POOL)));
 #define ME() ((struct hthr*)((uptr)__builtin_frame_address(0) & ~(uptr)(POOL - 1)))
 
 static int real;      /* real threads (op 9) */
+static u64 lib_start, lib_size; /* the C library, in which the program takes no signal */
 static u64 wmask;     /* the mask of a guest word: 0xffffffff for a 32-bit guest */
 static volatile u32 applied; /* real threads: the sequence number of the last operations applied */
 static u64 slice_us;  /* the time slice, 0: no preemption */
@@ -487,6 +492,8 @@ static int getmsg(struct hthr* t) {
         die(121);
       real = 1;
       wmask = op[1] == 4 ? 0xffffffffull : ~0ull;
+      lib_start = op[2];
+      lib_size = op[3];
       t->sh = (struct shared*)shared[0];
       t->sh->tid = (u32)t->out.tid;
       continue;
@@ -999,6 +1006,12 @@ static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
     return;
   }
 #endif
+  if (kind == 0) {
+    u64 num = t->out.r[S_NUM] & wmask;
+
+    t->waited = num == 0x1011 || num == 0x1100 || num == 0x1008 /* wait4 */ ? t->out.r[S_PC] : 0;
+  }
+
   if (real && kind == 0) {
     int done = local_call(t, t->out.r);
 
@@ -1045,7 +1058,16 @@ static void on_alarm(int sig, void* info, void* uc) {
   /* An interruption by the loader that arrives before the program runs (or while a thread starts) is dropped. */
   if (in_helper(uc))
     return;
-  interrupted(ME(), uc, info, 1);
+
+  struct hthr* t = ME();
+
+  if (real && t->sh->held && t->sh->held == LAST_SIGNAL && !t->sh->stop) {
+    from_uc(t->out.r, uc);
+    if ((t->out.r[S_PC] & wmask) - lib_start < lib_size && t->out.r[S_PC] != t->waited)
+      return; /* the loader could not deliver the signal here, and tries again soon */
+  }
+
+  interrupted(t, uc, info, 1);
 }
 
 /* The access of a SIGSEGV or SIGBUS: 1 read, 2 write, 0 not known. x86_64: bit 1 of the page fault error code

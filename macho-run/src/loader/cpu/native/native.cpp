@@ -183,23 +183,57 @@ void NativeCpu::setHelper(pid_t p) {
   hostTerminal::setHelper(p);
 }
 
+// The record of the thread ID, or -1 when it has ended.
+void NativeCpu::setRecord(uint64_t id, int number) {
+  std::lock_guard<std::mutex> l(tidMu);
+
+  if (number < 0) {
+    records.erase(id);
+  } else {
+    records[id] = number;
+  }
+}
+
 // A signal for the whole helper goes to any of its threads that does not block SIGALRM, mostly the first one; a
 // thread that loops on calls that the helper serves itself (emu_fwait) would rarely get it.
 void NativeCpu::kickThread(uint64_t id) {
   if (real) {
     std::lock_guard<std::mutex> l(tidMu);
-    auto it = tids.find(id);
+    auto it = records.find(id);
 
-    if (it != tids.end() && it->second && pid > 0 && started) {
-      if (helperRuns()) {
-        syscall(SYS_tgkill, pid, it->second, SIGALRM);
+    if (it != records.end()) {
+      const int tid = (int)__atomic_load_n(&record(it->second)->tid, __ATOMIC_ACQUIRE);
+
+      if (tid && pid > 0 && helperRuns()) {
+        syscall(SYS_tgkill, pid, tid, SIGALRM);
       }
-
-      return;
     }
+
+    return;
   }
 
   kick();
+}
+
+// From the timer thread: every thread reports the next interruption, wherever it is.
+void NativeCpu::newSignal() {
+  if (shared) {
+    uint32_t* n = lastSignal();
+
+    if (!__atomic_add_fetch(n, 1, __ATOMIC_SEQ_CST)) {
+      __atomic_add_fetch(n, 1, __ATOMIC_SEQ_CST);
+    }
+  }
+}
+
+uint32_t NativeCpu::signalNumber() const {
+  return shared ? __atomic_load_n(lastSignal(), __ATOMIC_SEQ_CST) : 0;
+}
+
+void NativeCpu::holdSignal(uint64_t id, uint32_t number) {
+  if (Chan* ch = real ? findThread(id) : nullptr) {
+    __atomic_store_n(&record(*ch)->held, number, __ATOMIC_SEQ_CST);
+  }
 }
 
 // The slots of the register block in the order of Darwin's thread state (see Cpu::threadState); -1: not in the
@@ -711,22 +745,6 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& 
     memcpy(&kind, &buf[rb], 8);
     memcpy(ch.fault, &buf[rb + 8], 32);
 
-    if (real) {
-      uint64_t tid;
-      memcpy(&tid, &buf[rb + 40], 8);
-      std::lock_guard<std::mutex> l(tidMu);
-
-      if (kind != TrapThreadExit) {
-        tids[ch.id] = (int)tid;
-      } else {
-        auto it = tids.find(ch.id);
-
-        if (it != tids.end() && it->second == (int)tid) { // else a new thread has the number already
-          tids.erase(it);
-        }
-      }
-    }
-
     loadBlock(ch.regs, buf.data());
     return Received;
   }
@@ -924,6 +942,7 @@ void NativeCpu::threadEnded(Chan& ch) {
   // The runtime gives the number to a new thread as soon as the tid word is clear, which can be earlier.
   if (findThread(ch.id) == &ch) {
     chans.erase(ch.id);
+    setRecord(ch.id, -1);
     handler->threadGone(ch.id);
   }
 
@@ -1195,7 +1214,9 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   }
 
   shared = static_cast<uint8_t*>(p);
-  ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, fd, true, nullptr, false});
+  setRecord(mainChan.id, mainChan.record);
+  *lastSignal() = 1;
+  ops.push_back({RealThreads, (uint64_t)guestWord, libStart, libSize, fd, true, nullptr, false});
   sendBlock(mainChan);
   serve(mainChan, l);
   finish(mainChan, l);
@@ -1275,6 +1296,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   }
 
   *record(*ch) = Shared();
+  setRecord(id, ch->record);
   ch->running = true; // it runs when the helper has the request
   chans[id] = raw;
   ops.push_back({Spawn, pc, sp, 0, sv[1], true, nullptr, false});

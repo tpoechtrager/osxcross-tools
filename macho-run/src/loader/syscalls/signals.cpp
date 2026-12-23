@@ -440,8 +440,11 @@ bool Signals::forkChild() {
   procPending = 0;
   hostPending = 0;
   stopped = false;
-  retry = waitsEnd = false;
+  waitsEnd = false;
   kickIds.clear();
+  urgent = fresh = false;
+  refused = 0;
+  repeatAt = runUntil = 0;
   hostWaiters.clear();
   timerAt = timerInterval = 0;
   cpuAt[0] = cpuAt[1] = cpuInterval[0] = cpuInterval[1] = 0;
@@ -485,6 +488,11 @@ void Signals::hostArrived(int sig, const siginfo_t* si) {
   h.status = status;
   Kqueues::noteSignal(sig); // before hostPending: a kevent that takes the signal must also see the count
   hostPending.fetch_or(bit(sig));
+
+  if (!(refused & bit(sig))) {
+    urgent = true;
+  }
+
   wake();
 }
 
@@ -523,22 +531,48 @@ void Signals::startWatcher() {
   watcher = std::thread([this] { watch(); });
 }
 
-// Wakes up for the timer, a signal of the host or a retry, and interrupts the CPU so that the loader gets the
-// thread. An interruption can be lost (Unicorn forgets a stop that comes just before it starts): while signals
-// from outside wait to be taken, the thread tries again every millisecond.
+// How often threads inside the C library are interrupted while a signal waits. The helper answers such an interruption
+// itself (Cpu::holdSignal), which takes a few microseconds.
+const double PROBE = 0.00005;
+
+// A thread was interrupted. REFUSAL: a signal waits because the thread is inside the C library. The program runs a while
+// before the next interruption for the timer or for waiting signals: one that comes at once finds the thread at the
+// same instruction, and the program stops. The pause depends on how long the interruption took, as slow CPUs need up to
+// half a millisecond for one. The caller holds tmu.
+void Signals::interrupted(bool refusal) {
+  const double t = now();
+  const double cost = std::min(std::max(t - kickedAt, 0.00002), 0.0005);
+
+  runUntil = t + 2 * cost;
+
+  if (refusal) {
+    repeatAt = t + (m.cpu().realThreads() ? PROBE : 3 * cost);
+  }
+}
+
+// A timer of the loader fired. The caller holds tmu.
+void Signals::timerFired(int sig) {
+  hostPending.fetch_or(bit(sig));
+
+  if (!(refused & bit(sig))) {
+    fresh = true;
+    repeatAt = std::min(repeatAt, runUntil);
+  }
+}
+
+// Wakes up for the timer, a signal of the host or a signal that waits, and interrupts the CPU so that the loader gets
+// the thread. An interruption can be lost (Unicorn forgets a stop that comes just before it starts): while signals wait
+// to be taken, the thread tries again, at the latest after a millisecond.
 void Signals::watch() {
   std::unique_lock<std::mutex> l(tmu);
   int again = 0; // host calls to interrupt again: a host signal can come just before the call blocks
+  double hostCallsAt = 0; // when they are due
 
   while (!quit) {
-    bool kick = retry || hostPending.load() != 0 || !kickIds.empty();
-    retry = false;
+    bool kick = urgent.exchange(false);
 
     Kqueues::notifyNoted();
-
-    if (fireTimerLocked()) {
-      kick = true;
-    }
+    fireTimerLocked();
 
     for (int k = 0; k < 2; k++) { // ITIMER_VIRTUAL: SIGVTALRM, ITIMER_PROF: SIGPROF, from the program itself
       double c = cpuAt[k] > 0 ? cpuNow(k == 0) : 0;
@@ -548,13 +582,24 @@ void Signals::watch() {
         hostInfo[sig].code = 0;
         hostInfo[sig].pid = getpid();
         hostInfo[sig].uid = getuid();
-        hostPending.fetch_or(bit(sig));
+        timerFired(sig);
         cpuAt[k] = cpuInterval[k] > 0 ? std::max(cpuAt[k] + cpuInterval[k], c) : 0;
-        kick = true;
       }
     }
 
-    if (kick) {
+    const double t = now();
+    const bool waiting = hostPending.load() || !kickIds.empty();
+
+    if (kick || (waiting && t >= repeatAt)) {
+      if (kick || fresh) {
+        m.cpu().newSignal();
+        fresh = false;
+        hostCallsAt = 0;
+      }
+
+      again = 10;
+      kickedAt = t;
+      repeatAt = t + (refused && m.cpu().realThreads() ? PROBE : 0.001);
       stopped = true;
 
       if (kickIds.empty() || hostPending.load()) {
@@ -565,11 +610,12 @@ void Signals::watch() {
         m.cpu().kickThread(id);
       }
 
-      interruptHostCalls();
-      again = 10;
       tcv.notify_all();
-    } else if (waitsEnd || again > 0) {
+    }
+
+    if ((waitsEnd || again > 0) && t >= hostCallsAt) {
       again = std::max(again - 1, 0);
+      hostCallsAt = t + 0.002;
       interruptHostCalls();
     }
 
@@ -583,14 +629,23 @@ void Signals::watch() {
       wait = std::min(wait, 0.002);
     }
 
-    if (kick || waitsEnd || again > 0) {
-      wait = std::min(wait, 0.001);
+    if (waitsEnd || again > 0) {
+      wait = std::min(wait, hostCallsAt - now());
+    }
+
+    if (waiting) {
+      wait = std::min(wait, repeatAt - now());
     }
 
     l.unlock();
     pollfd p = {wakeFd[0], POLLIN, 0};
-    int ms = wait > 0 ? (int)(wait * 1000) + 1 : 0;
-    poll(&p, 1, ms);
+#ifdef __APPLE__
+    poll(&p, 1, wait > 0 ? (int)(wait * 1000) + 1 : 0);
+#else
+    wait = std::max(wait, 0.0);
+    timespec ts = {(time_t)wait, (long)((wait - (time_t)wait) * 1e9)};
+    ppoll(&p, 1, &ts, nullptr);
+#endif
     char buf[64];
 
     while (read(wakeFd[0], buf, sizeof buf) > 0) {
@@ -818,8 +873,9 @@ void Signals::defaultAction(int sig) {
 }
 
 // Delivers the first pending signal that the thread does not block. ASYNC: the thread was interrupted from
-// outside; at a PC where asyncOk refuses, the signal waits (retry) and the thread is interrupted again later.
-bool Signals::deliverPending(Thread& t, bool async, uint64_t pc) {
+// outside, or a system call returns; at a PC where asyncOk refuses, the signal waits and the thread is interrupted
+// again later. INTERRUPTION: the thread is here because it was interrupted.
+bool Signals::deliverPending(Thread& t, bool async, uint64_t pc, bool interruption) {
   bool delivered = false;
 
   for (;;) {
@@ -831,15 +887,31 @@ bool Signals::deliverPending(Thread& t, bool async, uint64_t pc) {
 
     if (async && !asyncOk(pc)) {
       std::lock_guard<std::mutex> l(tmu);
-      retry = true;
-      kickIds.insert(curId());
+      const bool first = kickIds.insert(curId()).second;
+      refused |= ready;
+      m.cpu().holdSignal(curId(), t.seen);
       startWatcher();
-      wake();
+
+      if (interruption) {
+        interrupted(true);
+      }
+
+      if (interruption || first) { // the thread of the timer waits until then
+        wake();
+      }
+
       return delivered;
+    }
+
+    if (interruption) {
+      std::lock_guard<std::mutex> l(tmu);
+      interrupted(false);
+      interruption = false;
     }
 
     int sig = __builtin_ctz(ready) + 1;
     Info i;
+    refused &= ~bit(sig);
 
     if (t.pending & bit(sig)) {
       i = t.info[sig];
@@ -1067,27 +1139,52 @@ void Signals::faultLater(const Fault& f) {
   m.cpu().stop();
 }
 
-// The current thread has no signal left that it could take now: no more interruptions for it.
+// The current thread may have taken a signal: no more interruptions for threads that have none left to take.
 void Signals::settle(Thread& t) {
   masksChanged();
 
   if (!((procPending | t.pending) & ~t.mask)) {
     std::lock_guard<std::mutex> l(tmu);
-    kickIds.erase(curId());
+
+    for (auto it = kickIds.begin(); it != kickIds.end();) {
+      auto th = threads.find(*it);
+      const bool ready = th != threads.end() && ((procPending | th->second.pending) & ~th->second.mask);
+
+      if (ready) {
+        ++it;
+      } else {
+        m.cpu().holdSignal(*it, 0);
+        it = kickIds.erase(it);
+      }
+    }
+
+    if (refused && kickIds.empty()) {
+      refused = 0;
+    }
   }
 }
 
-// A thread other than the current one has a signal that it could take: interrupt the program again soon, until
-// the loader gets that thread.
+// A thread other than the current one has a signal that it could take: interrupt it until the loader gets it, at once
+// if the current one cannot take the signal.
 void Signals::checkOthers() {
-  uint64_t id = curId();
+  const uint64_t id = curId();
 
   for (auto& kv : threads) {
-    if (kv.first != id && ((procPending | kv.second.pending) & ~kv.second.mask)) {
+    const uint32_t ready = (procPending | kv.second.pending) & ~kv.second.mask;
+
+    if (kv.first != id && ready) {
       std::lock_guard<std::mutex> l(tmu);
+
+      if (!kickIds.insert(kv.first).second) {
+        continue;
+      }
+
       startWatcher();
-      retry = true;
-      kickIds.insert(kv.first);
+
+      if (ready & ~refused) {
+        urgent = true;
+      }
+
       wake();
       return;
     }
@@ -1121,7 +1218,7 @@ bool Signals::runLoopPoint(bool beforeSwitch) {
   // Before the switch the thread may have blocked; the scheduler then sets its result register when it resumes,
   // so only its own signals (raise, kill, an unblocked mask) are delivered here.
   if (sync || !beforeSwitch) {
-    deliverPending(t, !sync, m.reg(R_PC));
+    deliverPending(t, !sync, m.reg(R_PC), was);
   }
 
   if (t.hasSaved) { // sigsuspend without a delivered signal
@@ -1136,6 +1233,7 @@ bool Signals::runLoopPoint(bool beforeSwitch) {
 
 void Signals::threadPoint(bool afterCall) {
   Thread& t = cur();
+  t.seen = m.cpu().signalNumber();
   collectHost();
   bool sync = t.sync;
   t.sync = false;
@@ -1146,7 +1244,7 @@ void Signals::threadPoint(bool afterCall) {
   }
 
   uint64_t pc = afterCall ? returnAddress() : m.reg(R_PC);
-  deliverPending(t, !sync, pc);
+  deliverPending(t, !sync, pc, !afterCall);
 
   if (t.hasSaved) {
     t.mask = t.savedMask;
@@ -1396,6 +1494,7 @@ void Signals::syscall(uint64_t num) {
         i.pid = getpid();
         i.uid = getuid();
         Thread& to = it->second;
+        const bool pending = to.pending & bit(sig);
         raiseThread(to, sig, i);
 
         if (&to == &t) {
@@ -1403,8 +1502,12 @@ void Signals::syscall(uint64_t num) {
         } else {
           std::lock_guard<std::mutex> l(tmu);
           startWatcher();
-          retry = true;
           kickIds.insert(r0);
+
+          if (!pending) {
+            urgent = true;
+          }
+
           wake();
         }
       }
@@ -1734,7 +1837,7 @@ bool Signals::takesSignal(uint64_t id) {
 bool Signals::fireTimerLocked() {
   if (timerAt > 0 && now() >= timerAt) {
     Kqueues::noteSignal(D_ALRM); // before hostPending, as in hostArrived
-    hostPending.fetch_or(bit(D_ALRM));
+    timerFired(D_ALRM);
     Kqueues::notifyNoted();
     timerAt = timerInterval > 0 ? std::max(timerAt + timerInterval, now()) : 0;
     return true;

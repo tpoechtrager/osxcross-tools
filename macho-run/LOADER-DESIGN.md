@@ -210,9 +210,15 @@ its channel), found from the stack pointer in the signal handler.
   thread of the loader goes on, and it does not wait for them: they may be in host calls that only the end  
   of the process ends.
 - The timer thread (`Signals::watch`) interrupts a thread of the program for a signal: in its code with SIGALRM, in a  
-  host call of the loader (`Machine::blockingCall`) with a signal of the loader's own. It repeats that every  
-  millisecond until the thread has taken the signal. When a thread ends, `Signals::threadGone` forgets its mask and  
-  its signals.
+  host call of the loader (`Machine::blockingCall`) with a signal of the loader's own. It repeats that every one or  
+  two milliseconds until the thread has taken the signal. When a thread ends, `Signals::threadGone` forgets its mask  
+  and its signals.
+- Inside the C library a thread takes no signal, because the handler could find its locks held (`Signals::asyncOk`).  
+  The signal waits, and the loader notes that in the record of the thread (`Cpu::holdSignal`). The timer thread then  
+  sends SIGALRM every 50 us, and `on_alarm` in the helper returns at once while the thread is still inside the  
+  library, so such a try costs a few microseconds. After the next new signal every thread reports to the loader once  
+  more (`Cpu::newSignal`), because another thread may be able to take that one. The signals of `setitimer` leave the  
+  program some time after each interruption (`Signals::interrupted`), so that a fast timer cannot stop it.
 - Order of the locks: the loader lock, `Signals::tmu` (what the timer thread uses), `Signals::wmu` (the threads in  
   host calls), `NativeCpu::tidMu`. The timer thread never takes the loader lock.
 - The helper is a child of the loader, so the host never answers ECHILD to a wait for any child. When the last child  

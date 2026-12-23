@@ -68,7 +68,7 @@ struct Shared {
   uint32_t stop;    // the thread has to ask the loader after a futex wait
   uint32_t waiting; // the thread is in a futex wait, and the block holds its registers
   uint32_t tid;     // the thread in the host, 0 until it runs
-  uint32_t pad;
+  uint32_t held;    // the thread leaves SIGALRM alone inside the C library while this is the number of the last signal
 };
 
 enum { SharedCount = 8192, SharedSize = 512 }; // NSHARED and SHARED_SIZE of the helper
@@ -144,6 +144,15 @@ public:
   int hostPid() const override {
     return pid > 0 ? (int)pid : 0;
   }
+
+  void library(uint64_t start, uint64_t size) override {
+    libStart = start;
+    libSize = size;
+  }
+
+  void newSignal() override;
+  uint32_t signalNumber() const override;
+  void holdSignal(uint64_t id, uint32_t number) override;
 
   [[noreturn]] void runThreads(uint64_t start, uint64_t timeout_us) override;
 
@@ -294,8 +303,16 @@ private:
   std::vector<int> freeRecords;
   int usedRecords = 1;           // records that were given out at least once; 0 is that of the first thread
 
+  uint32_t* lastSignal() const {
+    return reinterpret_cast<uint32_t*>(shared + SharedSize) - 1;
+  }
+
+  Shared* record(int number) const {
+    return reinterpret_cast<Shared*>(shared + (size_t)number * SharedSize);
+  }
+
   Shared* record(const Chan& c) const {
-    return reinterpret_cast<Shared*>(shared + (size_t)c.record * SharedSize);
+    return record(c.record);
   }
 
   Chan* findThread(uint64_t id);
@@ -305,13 +322,15 @@ private:
   void threadEnded(Chan& c);
   void wakeAll();
 
-  // For kick and kickThread, which run without the lock of the loader: the thread ids in the host of the guest
-  // threads, and the writes of pid and pidFd.
+  // For kick and kickThread, which run without the lock of the loader: the records of the guest threads by their
+  // numbers, and the writes of pid and pidFd.
   std::mutex tidMu;
-  std::map<uint64_t, int> tids;
+  std::map<uint64_t, int> records;
+  void setRecord(uint64_t id, int number);
   void signalHelperLocked(int sig);
   void setHelper(pid_t p);
 
+  uint64_t libStart = 0, libSize = 0;
   Chan* primary = &mainChan; // the thread of this process that watches the time limit and the end of the last thread
   double limit = 0;          // the time limit, 0: none
 

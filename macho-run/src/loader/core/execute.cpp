@@ -109,6 +109,7 @@ int Machine::execute(uint64_t entry) {
       left = s > 1 ? (uint64_t)s : 1;
     }
 
+    cpu_->library(sched.libcStart(), sched.libcEnd() - sched.libcStart());
     cpu_->runThreads(entry, left); // does not return
   }
 

@@ -434,12 +434,13 @@ void NativeCpu::becomeChild(Chan& ch, int table) {
   if (real) {
     chans.clear();
     chans[ch.id] = &ch;
-    tids.clear();
+    records.clear();
     freeRecords.clear();
     usedRecords = 1;
     opSeq = 0;
     live = 1;
     ch.record = 0;
+    records[ch.id] = 0;
     ch.suspended = ch.inspected = 0;
     ch.newState.clear();
     new (&ch.cv) std::condition_variable;
@@ -451,7 +452,8 @@ void NativeCpu::becomeChild(Chan& ch, int table) {
       throw Fail(EXIT_INTERNAL, "cannot map the memory for the threads after a fork");
     }
 
-    ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, table, true, nullptr, false});
+    *lastSignal() = 1;
+    ops.push_back({RealThreads, (uint64_t)guestWord, libStart, libSize, table, true, nullptr, false});
   }
 }
 
