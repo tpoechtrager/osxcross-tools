@@ -117,7 +117,8 @@ sp+align a64-sp 0 -- --check-align
 fi
 if [ $KIND = arm64 ]; then
   TABLE="$TABLE
-tlv a64-tlv 0"
+tlv a64-tlv 0
+mem-huge mem-huge 0"
 fi
 # The instructions of the Apple M1 that --native emulates on a CPU without them.
 if [ -n "$NATIVE_OPT" ]; then

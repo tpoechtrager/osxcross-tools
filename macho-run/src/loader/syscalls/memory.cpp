@@ -140,6 +140,11 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     return -Invalid;
   }
 
+  // A 32-bit macho-run cannot hold it, and size_t would keep only the low 32 bits.
+  if (size != (size_t)size) {
+    return -NoMemory;
+  }
+
   prot &= MEM_ALL;
   struct stat st;
   int mode = 0;

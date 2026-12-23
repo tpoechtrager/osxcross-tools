@@ -98,6 +98,11 @@ void Syscalls::dispatchCall() {
         return;
       }
 
+      if (r2 > INT_MAX) { // as Darwin; size_t of a 32-bit macho-run would also cut it off
+        machine.setRet(-darwin::InvalidArgument);
+        return;
+      }
+
       bool socket = sockets.count((int)r0) != 0;
 
       if (!socketReady((int)r0, true)) {
@@ -140,6 +145,11 @@ void Syscalls::dispatchCall() {
     case guest::Call::Read: { // read(fd, buf, len): the standard descriptors and the opened files
       if ((int)r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
+        return;
+      }
+
+      if (r2 > INT_MAX) { // as Darwin; size_t of a 32-bit macho-run would also cut it off
+        machine.setRet(-darwin::InvalidArgument);
         return;
       }
 
