@@ -58,6 +58,9 @@ Image::Image(const std::string& p, Bytes data, bool wide_)
     } else if (cmd == LC_UNIXTHREAD) {
       unixthread = true; // programs for iOS before 6.0 start in crt1.o of the SDK; the loader
                          // starts main itself
+      if (get<uint32_t>(d, 4) == CPU_TYPE_X86_64 && get<uint32_t>(d, o + 8) == 4) { // x86_THREAD_STATE64
+        threadEntry = get<uint64_t>(d, o + 16 + 8 * 16);                            // rip
+      }
     } else if (cmd == LC_DYLD_INFO || cmd == LC_DYLD_INFO_ONLY) {
       for (int k = 0; k < 10; k++) {
         info[k] = get<uint32_t>(d, o + 8 + 4 * k);

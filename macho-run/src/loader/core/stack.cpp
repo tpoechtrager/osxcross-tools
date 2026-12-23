@@ -37,7 +37,7 @@ uint64_t Machine::buildStack(const std::vector<std::string>& argv,
     }
   }
 
-  uint64_t exe = putstr(argv[0]);
+  uint64_t exe = putstr("executable_path=" + args.program); // the kernel passes the path that execve got
   std::vector<uint64_t> words = {argv.size()};
   words.insert(words.end(), ptrs.begin(), ptrs.end());
   words.push_back(0);

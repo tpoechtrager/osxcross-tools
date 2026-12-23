@@ -247,7 +247,9 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   cpu_->setReg(R_SP, sp);
 
   if (dyn) {
-    cpu_->setReg(R_A0, sp);
+    // The low bit of the stack pointer is the flag for the start code of x86_64: the helper process sets only the first
+    // two argument registers.
+    cpu_->setReg(R_A0, sp | (dyld->startsLikeKernel ? 1 : 0));
     cpu_->setReg(R_A1, main_addr);
   }
 

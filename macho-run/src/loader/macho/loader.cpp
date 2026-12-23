@@ -624,7 +624,7 @@ void DynLoader::load(const Bytes& d, const std::string& path) {
   bool main_weak;
   bool has_main = mainimg->findExport("_main", main_sym, main_weak);
 
-  if (!mainimg->has_entryoff && !(mainimg->unixthread && has_main)) {
+  if (!mainimg->has_entryoff && !(mainimg->unixthread && (has_main || mainimg->threadEntry))) {
     throw Fail(EXIT_BAD_IMAGE, path + ": no LC_MAIN");
   }
 
@@ -725,7 +725,10 @@ uint64_t DynLoader::bind() {
   mapDyldHeader();
 
   if (!mainimg->has_entryoff) {
-    return mainAddress;
+    // The start code of crt1.o needs functions of an old libSystem. A program without main, such as one of Go's own
+    // linker, begins in its start code.
+    startsLikeKernel = !mainAddress;
+    return mainAddress ? mainAddress : mainimg->threadEntry + mainimg->slide;
   }
 
   uint64_t addr = mainimg->base + mainimg->slide + mainimg->entryoff;

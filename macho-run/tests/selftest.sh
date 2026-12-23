@@ -1316,6 +1316,25 @@ vm_dyn_check() {
   [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
   [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
 }
+# dyn_check <name> [clang options]: a test program linked with dyld, whose output has to be that of <name>.expected.
+dyn_check() {
+  local name=$1 rc; shift
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || { rm -f "$OUT/$name"
+    "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$@" "$B/tests/selftest/$name.c" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
+  n=$((n+1))
+  if [ ! -x "$OUT/$name" ]; then echo "FAIL $name: does not build"; fail=$((fail+1)); return; fi
+  "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/$name" arg1 > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
+  if [ $rc != 0 ]; then echo "FAIL $name: exit $rc: $(tail -1 "$OUT/$name.err")"; fail=$((fail+1))
+  elif ! diff "$B/tests/selftest/$name.expected" "$OUT/$name.out" > "$OUT/$name.diff"; then
+    echo "FAIL $name: output differs from $name.expected:"; head "$OUT/$name.diff"; fail=$((fail+1))
+  elif [ "$VERBOSE" = 1 ]; then echo "ok   $name"; fi
+}
+# What the programs of Go, Rust and others need of the start of a process: the thread data at a fixed address, and on x86_64
+# a program for macOS 10.7 (LC_VERSION_MIN_MACOSX) with LC_UNIXTHREAD and without main.
+unixthread_start_check() {
+  [ $KIND = x86_64 ] && [ "$MACHO_RUN_PLATFORM" = macos ] || return
+  dyn_check unixthread-start -target x86_64-apple-macos10.7 -nostartfiles -Wl,-e,_begin
+}
 # The directory for Mach IPC goes when a signal ends the program (selftest/mach-session.c).
 mach_session_check() {
   local P=$OUT/mach-session m=${MODES%% *} d
@@ -1466,6 +1485,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ preflight =~ $MACHO_RUN_ONLY ]]; then prefligh
 if [ -n "$MACHO_RUN_ONLY" ] && [[ getsect-framework =~ $MACHO_RUN_ONLY ]]; then getsect_framework_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ asan =~ $MACHO_RUN_ONLY ]]; then asan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ vm-region-dyn =~ $MACHO_RUN_ONLY ]]; then vm_dyn_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ unixthread-start =~ $MACHO_RUN_ONLY ]]; then unixthread_start_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ ubsan =~ $MACHO_RUN_ONLY ]]; then ubsan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ asan-gcc =~ $MACHO_RUN_ONLY ]]; then asan_gcc_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ arm64e =~ $MACHO_RUN_ONLY ]]; then arm64e_check; fi
@@ -1814,6 +1834,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && getsect_framework_check
 [ -z "$MACHO_RUN_ONLY" ] && asan_check
 [ -z "$MACHO_RUN_ONLY" ] && vm_dyn_check
+[ -z "$MACHO_RUN_ONLY" ] && unixthread_start_check
 [ -z "$MACHO_RUN_ONLY" ] && ubsan_check
 [ -z "$MACHO_RUN_ONLY" ] && asan_gcc_check
 [ -z "$MACHO_RUN_ONLY" ] && arm64e_check

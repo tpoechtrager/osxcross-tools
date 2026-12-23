@@ -19,8 +19,10 @@ public:
   void setEnvironment(const std::vector<std::string>& env);
   // Map the program D with its dylibs.
   void load(const Bytes& d, const std::string& path);
-  // Bind everything. Returns the address of main.
+  // Bind everything. Returns the address of main, or with startsLikeKernel that of the start code of the program, which
+  // wants the stack that the kernel lays out.
   uint64_t bind();
+  bool startsLikeKernel = false;
   // The first image that is not for arm64e, or null.
   const Image* notArm64e() const;
   // Whether an image other than the program is for arm64e.

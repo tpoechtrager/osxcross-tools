@@ -87,6 +87,7 @@ public:
   bool has_entryoff = false;
   uint64_t entryoff = 0;
   bool unixthread = false;
+  uint64_t threadEntry = 0; // LC_UNIXTHREAD of an x86_64 image: the linked address of the start code
   bool has_symtab = false;
   uint32_t symtab[4] = {0};
   bool has_dysymtab = false;
