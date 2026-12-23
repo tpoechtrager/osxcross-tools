@@ -5,6 +5,8 @@
 # after the other: build.sh compiles in parallel itself, and its first run fetches compiler-rt and builds ld64 into
 # tmp/, which two runs at once must not do.
 #   src/macho-runtime/build-all.sh [-f]     -f: build every variant again; V=0 hides the commands
+# EMU_VARIANTS limits the variants ("x86_64:macos arm64:macos"). With EMU_BUILD_DIR (see env.sh) the runtimes and
+# the logs go there.
 cd "$(dirname "$0")/../.." || exit 1
 force=0
 [ "$1" = -f ] && force=1
@@ -13,7 +15,10 @@ arm64:ios arm64:ios-sim arm64:tvos arm64:tvos-sim arm64:watchos arm64:watchos-si
 arm64:macabi arm64:macos arm64e:macos
 x86_64:ios-sim x86_64:tvos-sim x86_64:watchos-sim x86_64:xros-sim x86_64:macabi x86_64:macos
 i386:macos"
-mkdir -p tmp
+VARIANTS=${EMU_VARIANTS:-$VARIANTS}
+logs=${EMU_BUILD_DIR:+$EMU_BUILD_DIR/logs}
+logs=${logs:-tmp}
+mkdir -p tmp "$logs"
 # An unknown name in OPTLIBS stops before anything is built.
 if [ -n "${OPTLIBS:-}" ]; then
   . src/macho-runtime/optlibs/optlib-names.sh
@@ -57,17 +62,17 @@ for v in $VARIANTS; do
   fi
   # V=0: the output of build.sh goes only to tmp/<name>.log, not to the terminal.
   t0=$SECONDS
-  echo "Building the runtime $name (build/macho-runtime/$name, log: tmp/$name.log)"
+  echo "Building the runtime $name ($rt, log: $logs/$name.log)"
   if [ "${V:-1}" = 0 ]; then
-    EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh >"tmp/$name.log" 2>&1
+    EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh >"$logs/$name.log" 2>&1
   else
-    EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh 2>&1 | tee "tmp/$name.log"
+    EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh 2>&1 | tee "$logs/$name.log"
   fi
   if [ "${PIPESTATUS[0]}" = 0 ]; then
     echo "Runtime $name: OK ($((SECONDS - t0)) s)"
     built="$built $name"
   else
-    echo "Runtime $name: ERROR, see tmp/$name.log" >&2
+    echo "Runtime $name: ERROR, see $logs/$name.log" >&2
     failed="$failed $name"
   fi
 done
@@ -75,7 +80,7 @@ done
 [ -n "$skipped" ] && echo "Runtimes without an SDK, skipped:$skipped"
 [ -n "$nocatalyst" ] && echo "Runtimes without Mac Catalyst in the SDK, skipped:$nocatalyst"
 if [ -n "$failed" ]; then
-  echo "Runtimes FAILED:$failed (see tmp/<name>.log)" >&2
+  echo "Runtimes FAILED:$failed (see $logs/<name>.log)" >&2
   exit 1
 fi
 exit 0

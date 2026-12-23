@@ -104,6 +104,8 @@ echo "  ld64    $LD"
 echo "  llvm    $LLVM_SRC"
 echo "  output  $O"
 CF="-target ${EMU_ARCH}-apple-${EMU_OS}${EMU_RT_IOS:-$EMU_VER}${EMU_TSUF} $EMU_CPU -Wno-incompatible-sysroot -isysroot $SDK -O2 -g0 -Wall -fno-common"
+# No paths of the build machine in __FILE__ (assert messages).
+CF="$CF -ffile-prefix-map=$B/= -ffile-prefix-map=$TMPDIR/="
 # ld64 keeps no compact unwind info in a static executable: Clang has to emit the DWARF tables.
 case $EMU_ARCH in
   armv7k) CF="$CF -funwind-tables -femit-dwarf-unwind=always" ;;

@@ -72,11 +72,13 @@ else
 fi
 export EMU_CPU
 export EMU_OS EMU_LD_MIN EMU_LD_SDK EMU_PLATFORM EMU_TSUF
-RT=$B/build/macho-runtime/$EMU_ARCH
-[ "$EMU_ARCH" = arm64 ] && [ "$EMU_PLATFORM" != ios ] && RT=$B/build/macho-runtime/arm64-$EMU_PLATFORM
-[ "$EMU_ARCH" = x86_64 ] && [ "$EMU_PLATFORM" != ios-sim ] && RT=$B/build/macho-runtime/x86_64-$EMU_PLATFORM
-[ "$EMU_ARCH" = arm64e ] && RT=$B/build/macho-runtime/arm64e-macos
-[ "$EMU_ARCH" = i386 ] && RT=$B/build/macho-runtime/i386-macos
+# EMU_BUILD_DIR holds what is built (default build/).
+RTS=${EMU_BUILD_DIR:-$B/build}/macho-runtime
+RT=$RTS/$EMU_ARCH
+[ "$EMU_ARCH" = arm64 ] && [ "$EMU_PLATFORM" != ios ] && RT=$RTS/arm64-$EMU_PLATFORM
+[ "$EMU_ARCH" = x86_64 ] && [ "$EMU_PLATFORM" != ios-sim ] && RT=$RTS/x86_64-$EMU_PLATFORM
+[ "$EMU_ARCH" = arm64e ] && RT=$RTS/arm64e-macos
+[ "$EMU_ARCH" = i386 ] && RT=$RTS/i386-macos
 if [ "$EMU_ARCH" != armv7 ]; then
   export EMU_TARGET=${EMU_TARGET:-$EMU_ARCH-apple-$EMU_OS$EMU_VER}
 fi

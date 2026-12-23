@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Build the helpers of macho-run --native into build/native-runner/: helper32 (32-bit ARM Linux), helper64
 # (aarch64), helper-x86_64 and helper-i386. Static, no libc. Needs Clang with these targets and ld.lld; run it on
-# any host (override CC and LD if needed). The addresses must match AREA32 and AREA64 in src/loader/cpu/native/native.cpp.
+# any host (override CC and LD if needed; HELPERS_OUT is another output directory). The addresses must match AREA32 and AREA64 in src/loader/cpu/native/native.cpp.
 set -e
 D=$(cd "$(dirname "$0")" && pwd)
-OUT=$D/../../build/native-runner
+OUT=${HELPERS_OUT:-$D/../../build/native-runner}
 mkdir -p "$OUT"
 CC=${CC:-clang}
 LD=${LD:-ld.lld}
