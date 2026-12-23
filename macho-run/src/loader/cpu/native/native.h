@@ -292,7 +292,9 @@ private:
     int suspended = 0;             // calls of thread_suspend without a thread_resume
     int inspected = 0;             // accessThread calls that hold the thread for a moment
     bool running = false;          // the loader has answered the thread: it runs, or waits in the helper
+    int waits = 0;                 // threads in waitStopped for this one
     bool done = false;             // the thread has ended
+    bool served = false;           // and so has the thread of the loader that served it
     std::vector<uint64_t> newState; // registers of thread_set_state that the thread takes when it goes on
     int record = 0;                // its number in the shared table
     std::condition_variable cv;    // the thread stopped, ended or may go on
@@ -323,6 +325,7 @@ private:
   Chan* findThread(uint64_t id);
   void setStop(Chan& c);
   bool waitStopped(Chan& c);
+  void dropEnded();
   void park(Chan& c, std::unique_lock<std::mutex>& l);
   void threadEnded(Chan& c);
   void wakeAll();

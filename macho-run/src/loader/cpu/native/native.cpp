@@ -4,6 +4,7 @@
 // helper traps with seccomp. The registers are the slots of the register block of the system call
 // that is running.
 #ifndef __APPLE__
+#include <algorithm>
 #include <errno.h>
 #include <stdio.h>
 #include <sched.h>
@@ -961,6 +962,7 @@ void NativeCpu::setStop(Chan& ch) {
 // drops a signal that comes while it returns to the program, so the signal is repeated. False: the thread has ended.
 bool NativeCpu::waitStopped(Chan& ch) {
   Shared* s = record(ch);
+  ch.waits++;
 
   while (!ended && !ch.done && ch.held() && ch.running &&
          !__atomic_load_n(&s->waiting, __ATOMIC_SEQ_CST)) {
@@ -973,7 +975,15 @@ bool NativeCpu::waitStopped(Chan& ch) {
     ch.cv.wait_for(*tlk, std::chrono::milliseconds(1));
   }
 
+  ch.waits--;
   return !ch.done;
+}
+
+// Deletes the channels of the threads that have ended and that no other thread uses any more.
+void NativeCpu::dropEnded() {
+  workers.erase(std::remove_if(workers.begin(), workers.end(), [](const std::unique_ptr<Chan>& w) {
+    return w->served && !w->waits && !w->inspected;
+  }), workers.end());
 }
 
 // The current thread has stopped (the loader has its message): keep it while it is held, then give it the registers of
@@ -1309,6 +1319,8 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
     std::unique_lock<std::mutex> l(lock); // serve starts with the lock held
     serve(*raw, l);
     finish(*raw, l);
+    raw->served = true;
+    dropEnded();
   }).detach();
   return 0;
 }
