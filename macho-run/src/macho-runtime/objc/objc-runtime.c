@@ -845,7 +845,14 @@ static void load_image(const void* header) {
   pthread_mutex_unlock(&load_lock);
 }
 
+static void fork_prepare(void);
+static void fork_release(void);
+static void fork_child(void);
+
 __attribute__((constructor)) static void objc_init(void) {
+  // Before the callbacks below: the prepare handlers that the program registers run before this one and may
+  // send messages.
+  pthread_atfork(fork_prepare, fork_release, fork_child);
   _dyld_register_func_for_add_image(map_image);
   // Of crt/mod-init.c. The SDK's libSystem, which this library is linked against, does not have it.
   void (*set_image_init_func)(void (*)(const void*)) =
@@ -1811,7 +1818,8 @@ int objc_sync_exit(id obj) {
 
 // --- Properties ---------------------------------------------------------------------------------------------------
 // Atomic properties take one of a few locks chosen by the address of the instance variable.
-static pthread_mutex_t prop_locks[8] = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
+#define PROP_LOCKS 8
+static pthread_mutex_t prop_locks[PROP_LOCKS] = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
                                         PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
                                         PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
                                         PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER};
@@ -2799,4 +2807,41 @@ void* _objc_autoreleasePoolPush(void) {
 
 void _objc_autoreleasePoolPop(void* token) {
   objc_autoreleasePoolPop(token);
+}
+
+// --- fork ---------------------------------------------------------------------------------------------------------
+// Only the calling thread exists in the child, so fork takes every lock, as objc4 does. A thread that holds one of
+// them may take a later one, never an earlier one: load_lock is held around +load, the property locks around retain
+// methods and C++ copy functions, assoc_lock and weak_lock around retain methods (they send messages, which takes
+// runtime_lock). The others are held around no other lock (block_imp_lock, sync_lock, init_lock, rr_lock). The
+// mutexes of @synchronized that other threads hold stay locked in the child, as on Darwin.
+static void fork_prepare(void) {
+  lock_recursive(&load_lock);
+  for (int i = 0; i < PROP_LOCKS; i++)
+    pthread_mutex_lock(&prop_locks[i]);
+  lock_recursive(&assoc_lock);
+  lock_recursive(&weak_lock);
+  pthread_mutex_lock(&init_lock);
+  pthread_mutex_lock(&sync_lock);
+  lock_runtime();
+  pthread_mutex_lock(&block_imp_lock);
+  pthread_mutex_lock(&rr_lock);
+}
+
+static void fork_release(void) {
+  pthread_mutex_unlock(&rr_lock);
+  pthread_mutex_unlock(&block_imp_lock);
+  unlock_runtime();
+  pthread_mutex_unlock(&sync_lock);
+  pthread_mutex_unlock(&init_lock);
+  pthread_mutex_unlock(&weak_lock);
+  pthread_mutex_unlock(&assoc_lock);
+  for (int i = PROP_LOCKS - 1; i >= 0; i--)
+    pthread_mutex_unlock(&prop_locks[i]);
+  pthread_mutex_unlock(&load_lock);
+}
+
+static void fork_child(void) {
+  pthread_cond_init(&init_cond, NULL); // its waiters do not exist here
+  fork_release();
 }

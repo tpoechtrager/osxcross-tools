@@ -1731,6 +1731,7 @@ if [ -f "$RT/objc-runtime" ]; then
     -I"$B/tests/selftest" "$OUT/libobjc-slide-base.dylib" -Wl,-rpath,@executable_path -lobjc
   objc_cf_check objc-alloc "$B/tests/selftest/objc-alloc.m" "$B/tests/selftest/objc-alloc.expected" -fobjc-arc -lobjc
   objc_cf_check objc-race "$B/tests/selftest/objc-race.m" "$B/tests/selftest/objc-race.expected" -fobjc-arc -lobjc
+  objc_cf_check objc-fork "$B/tests/selftest/objc-fork.m" "$B/tests/selftest/objc-fork.expected" -fno-objc-arc -lobjc
   objc_cf_check objc-reflect "$B/tests/selftest/objc-reflect.m" "$B/tests/selftest/objc-reflect.expected" \
     -fobjc-arc -Wno-deprecated-declarations -lobjc
 fi
