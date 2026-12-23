@@ -102,8 +102,13 @@ IoResult connect(const std::string &host, const std::string &port,
 
   IoResult result = IO_FAILED;
   error = host + ": cannot connect";
+  int left = 0;
 
-  for (addrinfo *address = addresses; address; address = address->ai_next) {
+  for (addrinfo *address = addresses; address; address = address->ai_next)
+    ++left;
+
+  for (addrinfo *address = addresses; address;
+       address = address->ai_next, --left) {
     const SOCKET fd = ::socket(address->ai_family, address->ai_socktype,
                                address->ai_protocol);
 
@@ -121,16 +126,23 @@ IoResult connect(const std::string &host, const std::string &port,
                               static_cast<int>(address->ai_addrlen));
 
     if (connected != 0 && WSAGetLastError() == WSAEWOULDBLOCK) {
-      if (!waitFor(fd, /*write=*/true, deadline)) {
+      // Each address gets its share of the time that is left, so that one
+      // that does not answer leaves some for the others.
+      const Clock::time_point attempt = getDeadline(static_cast<int>(
+          std::chrono::duration_cast<std::chrono::milliseconds>(deadline -
+                                                                Clock::now())
+              .count() /
+          left));
+
+      if (!waitFor(fd, /*write=*/true, attempt)) {
         // A failed connection is reported as an exception: the time is
         // not over then.
-        const bool timedOut = Clock::now() >= deadline;
+        const bool timedOut = Clock::now() >= attempt;
         closesocket(fd);
 
         if (timedOut) {
           result = IO_TIMED_OUT;
           error = host + ": connection timed out";
-          break;
         }
 
         continue;

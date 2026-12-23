@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "common/base/platform/platform.h"
+#include "common/base/platform/net.h"
 
 #include <cerrno>
 #include <chrono>
@@ -67,6 +67,63 @@ Connection::~Connection() {
     close(static_cast<int>(handle));
 }
 
+IoResult connectAddresses(const std::string &host, const addrinfo *addresses,
+                          int timeoutMilliseconds, Connection &connection,
+                          std::string &error) {
+  const Clock::time_point deadline = getDeadline(timeoutMilliseconds);
+  int left = 0;
+
+  for (const addrinfo *address = addresses; address; address = address->ai_next)
+    ++left;
+
+  IoResult result = IO_FAILED;
+  error = host + ": cannot connect";
+
+  for (const addrinfo *address = addresses; address;
+       address = address->ai_next, --left) {
+    const int fd = ::socket(address->ai_family, address->ai_socktype,
+                            address->ai_protocol);
+
+    if (fd < 0)
+      continue;
+
+    if (fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) {
+      close(fd);
+      continue;
+    }
+
+    int connected = ::connect(fd, address->ai_addr, address->ai_addrlen);
+
+    if (connected < 0 && errno == EINPROGRESS) {
+      // Each address gets its share of the time that is left, so that one
+      // that does not answer, such as a broken IPv6 route, leaves some for
+      // the others.
+      if (!waitFor(fd, POLLOUT, getDeadline(remaining(deadline) / left))) {
+        close(fd);
+        result = IO_TIMED_OUT;
+        error = host + ": connection timed out";
+        continue;
+      }
+
+      int value = 0;
+      socklen_t size = sizeof(value);
+      connected = getsockopt(fd, SOL_SOCKET, SO_ERROR, &value, &size) == 0 &&
+                          value == 0
+                      ? 0
+                      : -1;
+    }
+
+    if (connected == 0) {
+      connection.handle = fd;
+      return IO_OK;
+    }
+
+    close(fd);
+  }
+
+  return result;
+}
+
 IoResult connect(const std::string &host, const std::string &port,
                  int timeoutMilliseconds, Connection &connection,
                  std::string &error) {
@@ -84,48 +141,9 @@ IoResult connect(const std::string &host, const std::string &port,
     return IO_FAILED;
   }
 
-  IoResult result = IO_FAILED;
-  error = host + ": cannot connect";
-
-  for (addrinfo *address = addresses; address; address = address->ai_next) {
-    const int fd = ::socket(address->ai_family, address->ai_socktype,
-                            address->ai_protocol);
-
-    if (fd < 0)
-      continue;
-
-    if (fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) {
-      close(fd);
-      continue;
-    }
-
-    int connected = ::connect(fd, address->ai_addr, address->ai_addrlen);
-
-    if (connected < 0 && errno == EINPROGRESS) {
-      if (!waitFor(fd, POLLOUT, deadline)) {
-        close(fd);
-        result = IO_TIMED_OUT;
-        error = host + ": connection timed out";
-        break;
-      }
-
-      int value = 0;
-      socklen_t size = sizeof(value);
-      connected = getsockopt(fd, SOL_SOCKET, SO_ERROR, &value, &size) == 0 &&
-                          value == 0
-                      ? 0
-                      : -1;
-    }
-
-    if (connected == 0) {
-      connection.handle = fd;
-      result = IO_OK;
-      break;
-    }
-
-    close(fd);
-  }
-
+  const IoResult result = connectAddresses(host, addresses,
+                                           remaining(deadline), connection,
+                                           error);
   freeaddrinfo(addresses);
   return result;
 }

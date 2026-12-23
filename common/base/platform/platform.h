@@ -412,6 +412,7 @@ enum IoResult { IO_OK, IO_FAILED, IO_TIMED_OUT };
 
 // Resolves the host and connects to the port. On failure, 'error' is the
 // whole message, with the host. Name resolution is not limited by the time.
+// Each address of the host gets a share of the time that is left.
 IoResult connect(const std::string &host, const std::string &port,
                  int timeoutMilliseconds, Connection &connection,
                  std::string &error);
