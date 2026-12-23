@@ -34,6 +34,8 @@ struct Expected {
   std::string mtime; // "-" or "seconds.nanoseconds"
   std::string path;
   std::string link;
+  std::string cluster; // "-" or a number
+  bool hasData;
 };
 
 struct Listing {
@@ -71,7 +73,7 @@ Listing parseListing(const Bytes &text) {
       from = tab + 1;
     }
 
-    REQUIRE(fields.size() == 10);
+    REQUIRE(fields.size() == 12);
     Expected e;
     e.header = std::stoull(fields[0]);
     e.data = std::stoull(fields[1]);
@@ -83,6 +85,8 @@ Listing parseListing(const Bytes &text) {
     e.mtime = fields[7];
     e.path = fields[8];
     e.link = fields[9];
+    e.cluster = fields[10];
+    e.hasData = fields[11] == "1";
     listing.entries.push_back(e);
   }
 
@@ -183,6 +187,10 @@ void checkEntries(const std::vector<archive::AarEntry> &entries,
     CHECK_EQ(got.uid, want.uid);
     CHECK_EQ(got.gid, want.gid);
     CHECK_EQ(mtimeText(got), want.mtime);
+    CHECK_EQ(got.hasHardLinkCluster ? std::to_string(got.hardLinkCluster)
+                                    : std::string("-"),
+             want.cluster);
+    CHECK_EQ(got.hasData, want.hasData);
   }
 }
 
@@ -243,7 +251,7 @@ TEST("the Apple Archive reader matches the reference on the fixtures") {
     }
   }
 
-  CHECK_EQ(good, 8u);
+  CHECK_EQ(good, 9u);
 }
 
 TEST("the Apple Archive reader skips data without delivering it") {
@@ -359,7 +367,7 @@ TEST("the Apple Archive reader refuses the invalid streams") {
     }
   }
 
-  CHECK_EQ(invalid, 21u);
+  CHECK_EQ(invalid, 22u);
 }
 
 // Every prefix of a stream is valid so far; the reader is between two

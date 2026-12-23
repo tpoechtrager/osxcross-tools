@@ -31,7 +31,8 @@ enum FieldBit {
   HAS_GID = 16,
   HAS_MODE = 32,
   HAS_MTIME = 64,
-  HAS_DATA = 128
+  HAS_DATA = 128,
+  HAS_CLUSTER = 256
 };
 
 bool isKey(const uint8_t *key, const char *prefix) {
@@ -154,6 +155,7 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
                     error);
 
       bit = HAS_DATA;
+      current.hasData = true;
       current.size = number;
     } else if (kind == '1' && isKey(key, "TYP")) {
       bit = HAS_TYPE;
@@ -182,6 +184,10 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
 
       if (number > 0xffffffffu)
         return fail("invalid mode in the record" + where, error);
+    } else if (kind != 'P' && kind != 'T' && isKey(key, "HLC")) {
+      bit = HAS_CLUSTER;
+      current.hasHardLinkCluster = true;
+      current.hardLinkCluster = number;
     } else if (kind == 'T' && isKey(key, "MTM")) {
       bit = HAS_MTIME;
       current.hasMtime = true;

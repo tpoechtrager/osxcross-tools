@@ -30,22 +30,26 @@
 //            size, the bytes follow the record
 //
 // The reader uses TYP1 (the type, 'F', 'D' or 'L'), PATP, LNKP, UID, GID,
-// MOD (with the type bits), MTMT and the blob DAT, which is the data of a
-// file. Other keys are skipped if their type is one of the above, except
-// blobs; every other type fails, because the size of the value is not
-// known. The stream has no trailer: it ends after the last record or data.
-// Hard links are not special: the Xcode files hold every link as a file with
-// its data. A stream that "aa archive -d <dir>" writes starts with the
-// directory itself, a record of type D with an empty path; the reader
-// reports it as an entry with an empty path (no other type may have one).
+// MOD (with the type bits), MTMT, HLC (the hard link cluster) and the blob
+// DAT, which is the data of a file. Other keys are skipped if their type is
+// one of the above, except blobs; every other type fails, because the size of
+// the value is not known. The stream has no trailer: it ends after the last
+// record or data.
+// Records with the same HLC are hard links of one file. A link may have no
+// DAT field and then has the data of another record of its cluster, which
+// the reader leaves to the user. The Xcode files have no HLC and hold every
+// link as a file with its data. A stream that "aa archive -d <dir>" writes
+// starts with the directory itself, a record of type D with an empty path;
+// the reader reports it as an entry with an empty path (no other type may
+// have one).
 //
 // Positions are those of the stream, so that a reader can start in the
 // middle of a stream, at the position of a record that is known, and so that
 // entries can be found again later.
 //
 // Xcode_27.3.aea has only TYP1, PATP, LNKP, UID1, GID1, MOD2, FLG1, AFT1,
-// DATA and DATB. The types T and C and the keys MTMT and DATC are not in it;
-// they are written from what is known of the format, so the tests with
+// DATA and DATB. The types T and C and the keys MTMT, HLC and DATC are not in
+// it; they are written from what is known of the format, so the tests with
 // them only show that the reader and the writer in tests/scripts agree.
 
 #include <cstddef>
@@ -57,7 +61,8 @@ namespace archive {
 
 struct AarEntry {
   AarEntry()
-      : type(0), mode(0), uid(0), gid(0), size(0), hasMtime(false),
+      : type(0), mode(0), uid(0), gid(0), size(0), hasData(false),
+        hasHardLinkCluster(false), hardLinkCluster(0), hasMtime(false),
         mtimeSeconds(0), mtimeNanoseconds(0), headerOffset(0), dataOffset(0) {
   }
 
@@ -68,6 +73,9 @@ struct AarEntry {
   uint32_t uid;
   uint32_t gid;
   uint64_t size;    // the bytes of data (0 if there is no blob)
+  bool hasData;     // there is a DAT field, also of size 0
+  bool hasHardLinkCluster;
+  uint64_t hardLinkCluster;
   bool hasMtime;    // the Xcode files have no times
   int64_t mtimeSeconds;
   uint32_t mtimeNanoseconds;

@@ -7,7 +7,8 @@
 #
 #   <header offset> TAB <data offset> TAB <size> TAB <type> TAB
 #   <mode in octal> TAB <uid> TAB <gid> TAB <mtime or -> TAB <path> TAB
-#   <link target>
+#   <link target> TAB <hard link cluster or -> TAB <1 if there is a DAT field,
+#   else 0>
 #
 # and ends with the line "end <length of the stream>". The test compares the
 # data with the bytes of the stream at <data offset>.
@@ -56,7 +57,7 @@ def parse(data):
             raise ValueError("length at %d" % pos)
         e = {"header": pos, "data": pos + length, "size": 0, "mode": 0,
              "uid": 0, "gid": 0, "mtime": None, "link": b"", "path": None,
-             "type": None}
+             "type": None, "cluster": None, "has_data": 0}
         at = pos + 6
         end = pos + length
         seen = set()
@@ -104,6 +105,9 @@ def parse(data):
                 e["mtime"] = value
             elif key[:3] == "DAT":
                 e["size"] = value
+                e["has_data"] = 1
+            elif key[:3] == "HLC" and kind in "1248":
+                e["cluster"] = value
         # The first record of "aa archive -d dir" is the directory itself:
         # type D and an empty path.
         if e["type"] is None or e["path"] is None or (
@@ -127,7 +131,8 @@ def listing(data):
         lines.append("\t".join(str(x) for x in (
             e["header"], e["data"], e["size"], chr(e["type"]),
             "%o" % e["mode"], e["uid"], e["gid"], mtime,
-            e["path"].decode("utf-8"), e["link"].decode("utf-8"))))
+            e["path"].decode("utf-8"), e["link"].decode("utf-8"),
+            "-" if e["cluster"] is None else e["cluster"], e["has_data"])))
     lines.append("end %d" % end)
     return ("\n".join(lines) + "\n").encode("utf-8")
 
@@ -244,6 +249,17 @@ def write(directory_name):
     )
     good("other-fields", extra)
 
+    # Hard link clusters of every width. A link with no DAT field, one with
+    # data and one with an empty DAT.
+    good("hard-links", b"".join(
+        record([u("TYP1", ord("F")), p("PATP", "link%d" % width),
+                u("HLC%d" % width, value)])
+        for width, value in ((1, 0), (2, 1), (4, 1 << 31), (8, (1 << 64) - 1)))
+        + record([u("TYP1", ord("F")), p("PATP", "data"), u("HLC2", 1),
+                  ("DATA", struct.pack("<H", 4))]) + b"data" +
+        record([u("TYP1", ord("F")), p("PATP", "empty"), u("HLC2", 7),
+                ("DATA", struct.pack("<H", 0))]))
+
     long_path = "p" * 65000
     # What "aa archive -d dir" writes first: the directory, with no path.
     good("root-directory", directory("") + regular("f", b"data"))
@@ -273,6 +289,8 @@ def write(directory_name):
     raw("empty-path", record([u("TYP1", ord("F")), p("PATP", "")]))
     raw("duplicate-type", record([u("TYP1", ord("D")), u("TYP1", ord("F")),
                                   p("PATP", "x")]))
+    raw("duplicate-cluster", record([u("TYP1", ord("F")), p("PATP", "x"),
+                                     u("HLC2", 1), u("HLC4", 1)]))
     raw("duplicate-data", record([u("TYP1", ord("F")), p("PATP", "x"),
                                   ("DATA", b"\1\0"), ("DATB", b"\1\0\0\0")]))
     raw("unknown-type", record([u("TYP1", ord("D")), p("PATP", "x"),
