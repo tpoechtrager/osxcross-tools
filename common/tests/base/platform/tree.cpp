@@ -83,6 +83,10 @@ namespace {
 std::string makeTree(const std::string &name) {
   const std::string root = ut::tmpDir() + "/" + name;
   ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root));
+  // New files get the group of their directory on BSD and macOS, and /tmp may
+  // belong to another group than the user.
+  REQUIRE(!chown(root.c_str(), static_cast<uid_t>(-1), getgid()));
   REQUIRE(ut::makeDirs(root + "/b"));
   REQUIRE(ut::makeDirs(root + "/empty"));
   REQUIRE(ut::writeFile(root + "/a.txt", "abc"));
