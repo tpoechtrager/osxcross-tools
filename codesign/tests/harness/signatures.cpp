@@ -91,8 +91,9 @@ void editDirectory(
   setBlob(blobs, slot, directory.encode());
 }
 
-void signBlobs(std::vector<blob::Entry> &blobs,
-               const x509::Identity &identity) {
+void signBlobs(
+    std::vector<blob::Entry> &blobs, const x509::Identity &identity,
+    const std::function<void(std::vector<cms::CodeDirectoryHash> &)> &edit) {
   std::vector<cms::CodeDirectoryHash> hashes;
   std::string error;
 
@@ -107,6 +108,9 @@ void signBlobs(std::vector<blob::Entry> &blobs,
         crypto::hash(signature::getHashAlgorithm(directory.hashType),
                      entry.payload)});
   }
+
+  if (edit)
+    edit(hashes);
 
   util::Bytes der;
 

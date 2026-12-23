@@ -350,22 +350,18 @@ verify::Status checkCMS(const signature::EmbeddedSignature &embedded,
   if (!cms::verify(der, embedded.directoryBlobs.front(), data, error))
     return verify::INVALID;
 
-  if (!data.cdHashes.empty()) {
-    if (data.cdHashes.size() != embedded.directories.size()) {
-      error = "the CDHashes of the CMS signature do not match";
-      return verify::INVALID;
-    }
+  std::vector<cms::CodeDirectoryHash> hashes;
 
-    for (size_t i = 0; i < embedded.directories.size(); ++i) {
-      util::Bytes hash = signature::getCDHash(
-          embedded.directoryBlobs[i], embedded.directories[i].hashType);
-      hash.resize(20);
+  for (size_t i = 0; i < embedded.directories.size(); ++i) {
+    const uint8_t type = embedded.directories[i].hashType;
+    hashes.push_back(cms::CodeDirectoryHash{
+        type, crypto::hash(signature::getHashAlgorithm(type),
+                           embedded.directoryBlobs[i])});
+  }
 
-      if (hash != data.cdHashes[i]) {
-        error = "the CDHashes of the CMS signature do not match";
-        return verify::INVALID;
-      }
-    }
+  if (!cms::checkCDHashes(data, hashes)) {
+    error = "the CDHashes of the CMS signature do not match";
+    return verify::INVALID;
   }
 
   const verify::Status status = checkChain(embedded, data, error);

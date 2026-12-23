@@ -220,6 +220,46 @@ TEST("the CodeDirectory that identifies the code decides on the CMS") {
   }
 }
 
+TEST("the CDHashes in the signed attributes") {
+  // Measured with Apple's codesign on macOS 26.
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const x509::Identity identity = harness::readIdentity(pki.identityPEM);
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", pki.identityPEM,
+                                "--digest-algorithm=sha1,sha256", path})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+  const std::vector<blob::Entry> original = harness::readBlobs(path);
+
+  const auto verify = [&](
+      const std::function<void(std::vector<cms::CodeDirectoryHash> &)>
+          &edit) {
+    std::vector<blob::Entry> blobs = original;
+    harness::signBlobs(blobs, identity, edit);
+    harness::writeBlobs(path, blobs);
+    return harness::runCodesign({"-v", path}).exitCode;
+  };
+
+  CHECK_EQ(verify(nullptr), 0);
+  // Only the attribute with the complete hashes shows that.
+  CHECK_EQ(verify([](std::vector<cms::CodeDirectoryHash> &hashes) {
+             hashes[1].hash.back() ^= 1;
+           }),
+           1);
+  CHECK_EQ(verify([](std::vector<cms::CodeDirectoryHash> &hashes) {
+             hashes[1].hash.front() ^= 1;
+           }),
+           1);
+  CHECK_EQ(verify([](std::vector<cms::CodeDirectoryHash> &hashes) {
+             hashes.pop_back();
+           }),
+           1);
+  CHECK_EQ(verify([](std::vector<cms::CodeDirectoryHash> &hashes) {
+             hashes.push_back(hashes.back());
+           }),
+           1);
+}
+
 TEST("the certificate chain must be valid for code signing") {
   // All cases were measured with Apple's codesign on macOS 26, except the
   // issuer for TLS servers, which it accepts.

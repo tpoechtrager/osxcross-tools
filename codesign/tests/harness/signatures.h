@@ -23,6 +23,7 @@
 
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/code-directory.h"
+#include "common/crypto/cms/cms.h"
 #include "common/crypto/x509/x509.h"
 
 namespace harness {
@@ -46,8 +47,11 @@ void editDirectory(
     uint32_t slot = 0);
 
 // Replaces the CMS signature with one over the CodeDirectories of 'blobs'.
-void signBlobs(std::vector<blob::Entry> &blobs,
-               const x509::Identity &identity);
+// 'edit' may change their hashes in the signed attributes.
+void signBlobs(
+    std::vector<blob::Entry> &blobs, const x509::Identity &identity,
+    const std::function<void(std::vector<cms::CodeDirectoryHash> &)> &edit =
+        nullptr);
 
 // The identity of a PEM file with a key and the certificates.
 x509::Identity readIdentity(const std::string &path);

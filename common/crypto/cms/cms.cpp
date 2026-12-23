@@ -13,6 +13,8 @@
 
 #include "common/crypto/cms/cms.h"
 
+#include <algorithm>
+
 #include "common/base/plist/plist.h"
 #include "common/crypto/crypto.h"
 #include "common/crypto/der/der.h"
@@ -167,7 +169,8 @@ crypto::HashAlgorithm getDigestAlgorithm(const std::string &oid) {
 struct SignerInfo {
   SignerInfo()
       : contentTypeValues(0), messageDigestValues(0), signingTime(0),
-        hasTimestampToken(false), hasOtherUnsignedAttributes(false) {}
+        hasCDHashes(false), hasCDHashes2(false), hasTimestampToken(false),
+        hasOtherUnsignedAttributes(false) {}
 
   // IssuerAndSerialNumber, or the SubjectKeyIdentifier (version 3).
   util::Bytes issuer;
@@ -184,7 +187,10 @@ struct SignerInfo {
   util::Bytes messageDigest;
   size_t messageDigestValues;
   int64_t signingTime;
+  bool hasCDHashes;
   std::vector<util::Bytes> cdHashes;
+  bool hasCDHashes2;
+  std::vector<std::pair<std::string, util::Bytes>> cdHashes2;
   bool hasTimestampToken;
   util::Bytes timestampToken;
   bool hasOtherUnsignedAttributes;
@@ -226,14 +232,37 @@ bool parseAttributes(const der::Element &attributes, SignerInfo &info) {
     } else if (oid == OIDSigningTime) {
       if (!der::parseTime(value, info.signingTime))
         return false;
-    } else if (oid == OIDCDHashes && value.tag == der::TagOctetString) {
+    } else if (oid == OIDCDHashes) {
+      // What cannot be read becomes an entry that matches no CDHash.
       plist::Value root;
 
-      if (plist::parse(std::string(value.content,
-                                   value.content + value.size),
-                       root)) {
-        for (const plist::Value &hash : root["cdhashes"].values)
-          info.cdHashes.push_back(util::toBytes(hash.string));
+      if (info.hasCDHashes || count != 1 ||
+          value.tag != der::TagOctetString ||
+          !plist::parse(std::string(value.content,
+                                    value.content + value.size),
+                        root))
+        info.cdHashes.push_back(util::Bytes());
+
+      info.hasCDHashes = true;
+
+      for (const plist::Value &hash : root["cdhashes"].values)
+        info.cdHashes.push_back(util::toBytes(hash.string));
+    } else if (oid == OIDCDHashes2) {
+      der::Reader entries(values);
+      info.hasCDHashes2 = true;
+
+      while (entries.next(value)) {
+        der::Reader entry(value);
+        der::Element algorithm, hash;
+        std::string name;
+
+        if (value.tag == der::TagSequence &&
+            entry.read(der::TagOID, algorithm) &&
+            der::parseOID(algorithm, name) &&
+            entry.read(der::TagOctetString, hash))
+          info.cdHashes2.emplace_back(name, hash.getContent());
+        else
+          info.cdHashes2.emplace_back(std::string(), util::Bytes());
       }
     }
   }
@@ -690,7 +719,10 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
   result.timestamp = signer.hasTimestampToken
                          ? readTimestampTime(signer.timestampToken)
                          : 0;
+  result.hasCDHashes = signer.hasCDHashes;
   result.cdHashes = signer.cdHashes;
+  result.hasCDHashes2 = signer.hasCDHashes2;
+  result.cdHashes2 = signer.cdHashes2;
   std::string reason;
   result.strict =
       isDetachedData(data) && checkSignedAttributes(data, reason);
@@ -887,6 +919,40 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
   }
 
   data = result;
+  return true;
+}
+
+bool checkCDHashes(const SignedData &data,
+                   std::vector<CodeDirectoryHash> hashes) {
+  // The property list has the order of the hash types, whatever the order
+  // of the CodeDirectories.
+  std::stable_sort(hashes.begin(), hashes.end(),
+                   [](const CodeDirectoryHash &a, const CodeDirectoryHash &b) {
+                     return a.hashType < b.hashType;
+                   });
+
+  if ((data.hasCDHashes && data.cdHashes.size() != hashes.size()) ||
+      (data.hasCDHashes2 && data.cdHashes2.size() != hashes.size()))
+    return false;
+
+  for (size_t i = 0; i < hashes.size(); ++i) {
+    const util::Bytes &hash = hashes[i].hash;
+    const char *oid = getHashOID(hashes[i].hashType);
+
+    if (!oid || hash.size() < 20)
+      return false;
+
+    if (data.hasCDHashes &&
+        data.cdHashes[i] != util::Bytes(hash.begin(), hash.begin() + 20))
+      return false;
+
+    if (data.hasCDHashes2 &&
+        std::find(data.cdHashes2.begin(), data.cdHashes2.end(),
+                  std::make_pair(std::string(oid), hash)) ==
+            data.cdHashes2.end())
+      return false;
+  }
+
   return true;
 }
 

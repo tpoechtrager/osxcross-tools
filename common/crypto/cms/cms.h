@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/base/util/bytes.h"
@@ -67,7 +68,9 @@ bool signPackage(const x509::Identity &identity, const util::Bytes &content,
                  const Timestamper &timestamper = Timestamper());
 
 struct SignedData {
-  SignedData() : signingTime(0), timestamp(0), strict(false) {}
+  SignedData()
+      : signingTime(0), timestamp(0), hasCDHashes(false),
+        hasCDHashes2(false), strict(false) {}
 
   std::vector<x509::Certificate> certificates; // in the order of the CMS
   std::vector<x509::Certificate> chain; // the signer and its issuers
@@ -79,7 +82,13 @@ struct SignedData {
   // far as it has them; only verify() sets it. The token's signature and
   // this chain are checked, not that it ends at a trusted root.
   std::vector<x509::Certificate> timestampChain;
-  std::vector<util::Bytes> cdHashes;    // of the property list attribute
+  // The CDHashes of the two signed attributes that have them, if they are
+  // there: truncated to 20 bytes in the property list, and complete with
+  // the OID of the algorithm. checkCDHashes() compares them.
+  bool hasCDHashes;
+  std::vector<util::Bytes> cdHashes;
+  bool hasCDHashes2;
+  std::vector<std::pair<std::string, util::Bytes>> cdHashes2;
   // The SignedData is detached id-data, and the signed attributes have this
   // content type and the message digest, each once and with one value
   // (RFC 5652, 11.1 and 11.2). verify() does not demand that.
@@ -96,6 +105,12 @@ bool parse(const util::Bytes &der, SignedData &data, std::string &error);
 // is what requirements are for.
 bool verify(const util::Bytes &der, const util::Bytes &content,
             SignedData &data, std::string &error);
+
+// Whether each CDHashes attribute that is there names exactly the
+// CodeDirectories 'hashes'. True if there is none; the signature then covers
+// only the first CodeDirectory.
+bool checkCDHashes(const SignedData &data,
+                   std::vector<CodeDirectoryHash> hashes);
 
 // The code signatures of Xcode 6 and 7: detached id-data, in most without
 // signed attributes. Checks the first signer's signature over 'content'

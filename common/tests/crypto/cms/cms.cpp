@@ -91,6 +91,25 @@ TEST("SignedData that openssl cms -verify accepts") {
     util::Bytes sha256 = crypto::hash(crypto::SHA256, content);
     sha256.resize(20);
     CHECK(data.cdHashes[1] == sha256);
+    CHECK(data.hasCDHashes);
+    CHECK(data.hasCDHashes2);
+    std::vector<cms::CodeDirectoryHash> hashes = hashesOf(content);
+    CHECK(cms::checkCDHashes(data, hashes));
+    std::swap(hashes[0], hashes[1]);
+    CHECK(cms::checkCDHashes(data, hashes));
+
+    // Each attribute alone, and without a CodeDirectory or with another
+    // hash behind the first 20 bytes.
+    cms::SignedData list = data, pairs = data, none = data;
+    list.hasCDHashes2 = pairs.hasCDHashes = false;
+    none.hasCDHashes = none.hasCDHashes2 = false;
+    hashes[0].hash.back() ^= 1;
+    CHECK(cms::checkCDHashes(list, hashes));
+    CHECK(!cms::checkCDHashes(pairs, hashes));
+    CHECK(cms::checkCDHashes(none, hashes));
+    hashes.pop_back();
+    CHECK(!cms::checkCDHashes(list, hashes));
+    CHECK(!cms::checkCDHashes(pairs, hashes));
 
     CHECK(!cms::verify(der, util::toBytes("other"), data, error));
     CHECK_EQ(error, "the CMS signature does not match the CodeDirectory");
