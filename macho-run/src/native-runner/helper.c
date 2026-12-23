@@ -46,6 +46,12 @@
  * The register block has REGS slots: r0-r12, sp, lr, pc, cpsr, - (32-bit words) on ARM; x0-x30, sp, pc, pstate on
  * aarch64; rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, rbx, rbp, r12-r15, rflags on x86_64 (64-bit words);
  * eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags on i386 (32-bit words). */
+#include "../macho-runtime/include/emu-interface.h"
+
+/* helper.ld puts it behind the headers. */
+__attribute__((section(".interface"), used)) static const struct emu_interface interface_tag = {MACHO_RUN_INTERFACE_TAG,
+                                                                                            MACHO_RUN_INTERFACE};
+
 #if defined(__arm__)
 typedef unsigned int reg_t;
 #define REGS 18 /* even: 64-bit words follow the block */

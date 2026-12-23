@@ -9,6 +9,7 @@ SECTIONS
   . = BASE;
   __base = .;
   . += SIZEOF_HEADERS;
+  .interface : { KEEP(*(.interface)) } :image
   .text : { *(.text .text.*) } :image
   .data : { *(.data .data.* .rodata .rodata.*) } :image
   .bss : { *(.bss .bss.* COMMON) } :image

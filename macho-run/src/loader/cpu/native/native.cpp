@@ -5,6 +5,7 @@
 // that is running.
 #ifndef __APPLE__
 #include <algorithm>
+#include <cstddef>
 #include <errno.h>
 #include <stdio.h>
 #include <sched.h>
@@ -29,6 +30,8 @@
 #include <thread>
 #include "syscalls/host-terminal.h"
 #include "support/fds.h"
+#include "support/interface.h"
+#include "../../../macho-runtime/include/emu-interface.h"
 #include "support/process-times.h"
 #include "core/cpu-features.h"
 #include "cpu/cpu.h"
@@ -522,6 +525,27 @@ void NativeCpu::pushName() {
   ops.push_back({SetName, w[0], w[1], w[2], -1, false, nullptr, false});
 }
 
+// The interface number of the helper PATH, -1 if it has none. helper.ld puts it at the start of the file.
+static long long helperInterface(const std::string& path) {
+  char head[4096];
+  const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  const ssize_t n = fd < 0 ? -1 : read(fd, head, sizeof head);
+
+  if (fd >= 0) {
+    close(fd);
+  }
+
+  for (ssize_t i = 0; i + (ssize_t)sizeof(struct emu_interface) <= n; i++) {
+    if (memcmp(head + i, MACHO_RUN_INTERFACE_TAG, sizeof MACHO_RUN_INTERFACE_TAG) == 0) {
+      uint32_t number;
+      memcpy(&number, head + i + offsetof(struct emu_interface, number), sizeof number);
+      return number;
+    }
+  }
+
+  return -1;
+}
+
 void NativeCpu::launch() {
   std::string self(4096, 0);
   ssize_t n = readlink("/proc/self/exe", &self[0], self.size() - 1);
@@ -536,6 +560,8 @@ void NativeCpu::launch() {
   if (access(path.c_str(), X_OK) != 0) {
     throw Fail(EXIT_BAD_IMAGE, "cannot run " + path + " (build it with make native)");
   }
+
+  checkInterface(path, helperInterface(path), "native helper", "make native");
 
   LoaderFdLimit raised; // the helper keeps this limit: it receives a descriptor for every mapping
   int sv[2];

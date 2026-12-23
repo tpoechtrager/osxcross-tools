@@ -12,7 +12,7 @@
 #   make rt-all    every runtime again
 #   make check     self tests: arm64, arm64e, armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the tests of
 #                  split-libc.py, symbol-variants.py and the emulated arm64 instructions (tests/native-emulate), on
-#                  Linux tests/mode.sh (choice of the mode), then native: x86_64 and i386 on an x86_64 Linux host,
+#                  Linux tests/mode.sh (choice of the mode) and tests/interface.sh, then native: x86_64 and i386 on an x86_64 Linux host,
 #                  arm64, arm64_32 and armv7 on an aarch64 Linux host (armv7 needs a CPU with AArch32). macOS:
 #                  Unicorn only; native and rt are skipped there
 #   make clean     removes build/ and the symlinks; Unicorn, ld64 and compiler-rt in tmp/ stay
@@ -73,6 +73,7 @@ ifeq ($(HOST_ARCH)-$(HOST_OS),x86_64-Linux)
 endif
 ifeq ($(HOST_OS),Linux)
 	tests/mode.sh
+	tests/interface.sh
 endif
 ifeq ($(HOST_ARCH)-$(HOST_OS),aarch64-Linux)
 	EMU_NATIVE=1 EMU_ARCH=arm64 tests/selftest.sh

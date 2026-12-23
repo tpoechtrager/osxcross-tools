@@ -3,6 +3,8 @@
 #include "support/color.h"
 #include "syscalls/system-version.h"
 #include "../../macho-runtime/include/emu-sysinfo.h"
+#include "../../macho-runtime/include/emu-interface.h"
+#include "support/interface.h"
 #include <climits>
 #include <cstdlib>
 #include <sys/stat.h>
@@ -161,6 +163,11 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     libPath = lib;
     libHeader = textAddress(ld);
     syms = ai->reg64 || ai->x86 ? machoSymbols(ld) : machoSymbols32(ld);
+
+    const auto number = syms.find("_emu_interface");
+    struct emu_interface iface;
+    const bool numbered = number != syms.end() && m.read(number->second, &iface, sizeof iface);
+    checkInterface(lib, numbered ? (long long)iface.number : -1, "runtime", "make rt-all");
 
     dyld.reset(new DynLoader(m, syms, *ai, model, a.libDir, g_rt_dir + "/" + variant));
     dyld->setEnvironment(a.env);

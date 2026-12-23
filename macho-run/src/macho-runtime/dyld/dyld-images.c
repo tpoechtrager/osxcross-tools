@@ -4,6 +4,10 @@
    into emu_images; an entry without a mach header ends the list. */
 #include <stdbool.h>
 #include <stdint.h>
+#include "emu-interface.h"
+
+/* The loader checks it before it runs a program on this library. */
+const struct emu_interface emu_interface = {MACHO_RUN_INTERFACE_TAG, MACHO_RUN_INTERFACE};
 
 #define EMU_MAX_IMAGES 256
 #define EMU_NAME 200
