@@ -240,3 +240,29 @@ TEST("the designated requirement of an identifier with a backslash") {
   CHECK_CONTAINS(harness::runCodesign({"-d", "-r-", path}).out,
                  "identifier \"a\\\\b\"");
 }
+
+TEST("a set without a designated requirement gets the signer's") {
+  const std::string pki = harness::makeApplePKI();
+  const std::string identity = pki + "/developer-id-identity.pem";
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const auto sign = [&](const std::vector<std::string> &extra) {
+    std::vector<std::string> arguments = {"-f", "-s", identity,
+                                          "--timestamp=none"};
+    arguments.insert(arguments.end(), extra.begin(), extra.end());
+    arguments.push_back(path);
+    REQUIRE(harness::runCodesign(arguments).exitCode == 0);
+    return harness::runCodesign({"-d", "-r-", path}).out;
+  };
+
+  const std::string own = sign({});
+  REQUIRE(own.compare(0, 14, "designated => ") == 0);
+  // The entries in the order of their types.
+  CHECK_EQ(sign({"-r=library => anchor apple\nhost => anchor apple"}),
+           "host => anchor apple\n" + own + "library => anchor apple\n");
+  CHECK_EQ(sign({"-r=designated => anchor apple"}),
+           "designated => anchor apple\n");
+
+  REQUIRE(harness::runCodesign({"-f", "-s", "-", "-i", "tool", path})
+              .exitCode == 0);
+  CHECK_EQ(sign({"--preserve-metadata=requirements,identifier"}), own);
+}

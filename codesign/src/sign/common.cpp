@@ -13,6 +13,10 @@
 
 #include "sign/common.h"
 
+#include <algorithm>
+#include <vector>
+
+#include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/entitlements.h"
 #include "policy/names.h"
@@ -44,6 +48,40 @@ bool makeEntitlementBlobs(const std::string &entitlements,
                               util::toBytes(xml))});
   blobs.push_back({signature::SlotDEREntitlements,
                    blob::make(blob::MagicDEREntitlements, der)});
+  return true;
+}
+
+// As Apple's codesign, a signature with a certificate has the designated
+// requirement of the signer unless the given or preserved set names one.
+bool addDesignatedRequirement(const Signer &signer,
+                              const std::string &identifier,
+                              util::Bytes &set, std::string &error) {
+  std::vector<blob::Entry> entries, own;
+  std::string ignored;
+
+  if (!requirements::parseSet(set, entries, ignored))
+    return true;
+
+  for (const blob::Entry &entry : entries) {
+    if (entry.type == requirements::TypeDesignated)
+      return true;
+  }
+
+  util::Bytes designated;
+
+  if (!signer.getDesignatedRequirement(identifier, designated, error) ||
+      !requirements::parseSet(designated, own, error))
+    return false;
+
+  if (own.empty())
+    return true;
+
+  entries.insert(entries.end(), own.begin(), own.end());
+  std::sort(entries.begin(), entries.end(),
+            [](const blob::Entry &a, const blob::Entry &b) {
+              return a.type < b.type;
+            });
+  set = blob::makeSuperBlob(blob::MagicRequirements, entries);
   return true;
 }
 
@@ -106,6 +144,11 @@ bool makeMetadata(const Options &options,
         blob::make(blob::MagicRequirements, util::Bytes(4, 0));
   else if (!options.signer->getDesignatedRequirement(metadata.identifier,
                                                      requirements, error))
+    return false;
+
+  if (options.signer &&
+      !addDesignatedRequirement(*options.signer, metadata.identifier,
+                                requirements, error))
     return false;
 
   metadata.blobs.clear();
