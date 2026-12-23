@@ -1304,3 +1304,28 @@ TEST("the fields of time-stamp tokens") {
     CHECK_CONTAINS(error, "content type");
   }
 }
+
+TEST("signing times that do not fit in a certificate time") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const x509::Identity identity = readIdentity(pki);
+  const util::Bytes content = util::toBytes("the CodeDirectory");
+  util::Bytes der;
+  std::string error;
+
+  // The first second of the years 0 and 10000 is one too early and late.
+  for (int64_t time : {INT64_C(-62167219201), INT64_C(253402300800)}) {
+    ut::Context context(std::to_string(time));
+    CHECK(!cms::sign(identity, content, hashesOf(content), time, der, error));
+    CHECK_EQ(error, "the signing time is outside the years 0 to 9999");
+    error.clear();
+    CHECK(!cms::signPackage(identity, content, time, der, error));
+    CHECK_EQ(error, "the signing time is outside the years 0 to 9999");
+  }
+
+  // The last second of the year 9999.
+  cms::SignedData data;
+  REQUIRE(cms::sign(identity, content, hashesOf(content),
+                    INT64_C(253402300799), der, error));
+  REQUIRE(cms::verify(der, content, data, error));
+  CHECK_EQ(data.signingTime, INT64_C(253402300799));
+}

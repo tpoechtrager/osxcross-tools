@@ -135,6 +135,16 @@ bool signDigest(const Profile &profile, const x509::PrivateKey &key,
   return true;
 }
 
+// GeneralizedTime has four digits for the year; SOURCE_DATE_EPOCH may name
+// another one.
+bool checkSigningTime(int64_t time, std::string &error) {
+  // 0000-01-01 00:00:00 and 9999-12-31 23:59:59.
+  if (time < -62167219200LL || time > 253402300799LL)
+    return fail("the signing time is outside the years 0 to 9999", error);
+
+  return true;
+}
+
 // The certificates of 'all' from the signer to the root, as far as they
 // are there.
 std::vector<x509::Certificate> buildChain(
@@ -908,6 +918,9 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
   if (identity.chain.empty())
     return fail("the identity has no certificate", error);
 
+  if (!checkSigningTime(signingTime, error))
+    return false;
+
   std::vector<util::Bytes> hashes2;
 
   for (const CodeDirectoryHash &entry : hashes) {
@@ -946,6 +959,9 @@ bool signPackage(const x509::Identity &identity, const util::Bytes &content,
 
   if (identity.key.type != x509::RSA_KEY)
     return fail("package signatures need an RSA key", error);
+
+  if (!checkSigningTime(signingTime, error))
+    return false;
 
   const util::Bytes signedAttributes = der::setOf({
       attribute(OIDContentType, der::oid(OIDData)),
