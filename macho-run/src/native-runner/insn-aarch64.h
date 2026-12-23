@@ -1,5 +1,4 @@
 /* Which A64 instruction a word is, for the CPU features that code for Apple's platforms uses and an ARMv8.0 CPU lacks.
- * Used by the helper (C, freestanding) and the loader (C++14), on every host.
  * A reserved encoding is A64_UNKNOWN. */
 #ifndef INSN_AARCH64_H
 #define INSN_AARCH64_H

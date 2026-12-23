@@ -1,4 +1,4 @@
-/* a64_decode (src/native-runner/insn-aarch64.h) with words that llvm-mc assembled. Built as C and as C++14. */
+/* a64_decode (src/native-runner/insn-aarch64.h) with words that llvm-mc assembled. */
 #include "../../src/native-runner/insn-aarch64.h"
 #include <stdio.h>
 #include <string.h>

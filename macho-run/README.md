@@ -127,13 +127,13 @@ to the children too.
 Clang builds arm64 code for macOS, Mac Catalyst and the simulators for the Apple M1, which has  
 instructions that older ARMv8 CPUs lack. On such a CPU, the native mode emulates those of LSE (atomics  
 such as `ldadd`, `swp`, `cas` and `casp`), RCpc and RCpc2 (`ldapr`, `ldapur`, `stlur`), DotProd (`udot`,  
-`sdot`) and SHA3 (`eor3`, `bcax`, `rax1`, `xar`). It does not emulate RDM, FP16, FHM, FCMA and JSCVT.  
-Before a program for these platforms starts natively, the loader warns about the features that are  
-missing. This is the warning on an ARMv8.0 CPU such as the RK3399:
+`sdot`), SHA3 (`eor3`, `bcax`, `rax1`, `xar`), RDM (`sqrdmlah`, `sqrdmlsh`), FP16 (arithmetic with half  
+precision), FHM (`fmlal`, `fmlsl`), FCMA (`fcmla`, `fcadd`) and JSCVT (`fjcvtzs`). Before a program for  
+these platforms starts natively, the loader warns about the features that are missing. This is the  
+warning on an ARMv8.0 CPU such as the RK3399:
 
 ```text
-macho-run: Your CPU lacks LSE, RCpc, RCpc2, DotProd and SHA3. macho-run emulates these instructions (slower).
-macho-run: Your CPU lacks RDM, FP16, FHM, FCMA and JSCVT. Programs that use these instructions will crash.
+macho-run: Your CPU lacks LSE, RCpc, RCpc2, DotProd, SHA3, RDM, FP16, FHM, FCMA and JSCVT. macho-run emulates these instructions (slower).
 An ARMv8.4+ host CPU is recommended. Use --unicorn to emulate a compatible CPU (much slower).
 ```
 
@@ -153,6 +153,10 @@ emulation has these limits:
   not generate that.
 - An emulated atomic can wait for a long time while another core changes the same word in a loop of `ldxr`  
   and `stxr` without a pause (up to 90 ms measured on the RK3399). The signals of the thread wait too.
+- Floating-point exceptions that a program has enabled to trap do not raise a signal in an emulated  
+  instruction. The bits of FPSR are set.
+- A CPU without FP16 does not keep the bit FZ16 of FPCR. A program that sets it to flush half-precision  
+  subnormal numbers to zero still gets subnormal numbers.
 - Code in memory that is executable but not readable is not emulated on a CPU that enforces this (EPAN),  
   because macho-run has to read the instruction. The program gets the `SIGILL`.
 
@@ -162,7 +166,7 @@ CPU without LZCNT runs the instruction as BSR, with wrong results. A universal b
 x86_64 slice runs that one.
 
 A `SIGILL` without a handler of the program ends it with status 111. The message gives the  
-instruction and names the feature that it needs when the loader knows it.
+instruction and, for x86, the feature that it needs when the loader knows it.
 
 ### Hosts and programs
 

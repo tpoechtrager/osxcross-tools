@@ -136,8 +136,7 @@ fi
 if [ $HOST = aarch64 ]; then
   M=$OUT/arm64-macos
   V84="An ARMv8.4+ host CPU is recommended. Use --unicorn to emulate a compatible CPU (much slower)."
-  WARN="macho-run: Your CPU lacks LSE, RCpc, RCpc2, DotProd and SHA3. macho-run emulates these instructions (slower).
-macho-run: Your CPU lacks RDM, FP16, FHM, FCMA and JSCVT. Programs that use these instructions will crash.
+  WARN="macho-run: Your CPU lacks LSE, RCpc, RCpc2, DotProd, SHA3, RDM, FP16, FHM, FCMA and JSCVT. macho-run emulates these instructions (slower).
 $V84"
   W="env MACHO_RUN_TEST_CPU_WITHOUT=lse,rcpc,rcpc2,dotprod,sha3,rdm,fp16,fhm,fcma,jscvt"
   has_all=1
@@ -146,13 +145,10 @@ $V84"
   done
   if [ $has_all = 1 ]; then
     t "all features" 0 $NATIVE "" "$R" "$M"
-    t "missing emulated features" 0 $NATIVE "macho-run: Your CPU lacks LSE and RCpc2. macho-run emulates these instructions (slower).
+    t "two missing features" 0 $NATIVE "macho-run: Your CPU lacks LSE and RCpc2. macho-run emulates these instructions (slower).
 $V84" env MACHO_RUN_TEST_CPU_WITHOUT=rcpc2,lse "$R" "$M"
-    t "missing optional features" 0 $NATIVE "macho-run: Your CPU lacks SHA3. macho-run emulates these instructions (slower).
-macho-run: Your CPU lacks FP16. Programs that use these instructions will crash.
+    t "missing optional features" 0 $NATIVE "macho-run: Your CPU lacks SHA3 and FP16. macho-run emulates these instructions (slower).
 Use --unicorn to emulate a compatible CPU (much slower)." env MACHO_RUN_TEST_CPU_WITHOUT=sha3,fp16 "$R" "$M"
-    t "missing feature that is not emulated" 0 $NATIVE "macho-run: Your CPU lacks FCMA. Programs that use these instructions will crash.
-$V84" env MACHO_RUN_TEST_CPU_WITHOUT=fcma "$R" "$M"
   fi
   t "missing features" 0 $NATIVE "$WARN" $W "$R" "$M"
   t "missing features, --native" 0 $NATIVE "$WARN" $W "$R" --native "$M"
@@ -171,15 +167,13 @@ if [ $HOST = x86_64 ]; then
   NEED="~program terminated by SIGILL: instruction bytes c5 fc ff c0 (needs AVX2)"
   W="env MACHO_RUN_TEST_CPU_WITHOUT=avx2"
 else
-  # A reserved encoding of RDM: it names no feature, whatever the CPU lacks.
+  # A reserved encoding, which is not emulated.
   ILL="~program terminated by SIGILL: instruction 0x2e008400 (--unicorn emulates a compatible CPU, much slower)"
-  NEED=$ILL
-  W="env MACHO_RUN_TEST_CPU_WITHOUT=rdm"
 fi
 for green in "" --green-threads; do
   t "sigill, handler $green" 7 handled "" "$R" $green "$P" sigill handler
   t "sigill $green" 111 "" "$ILL" "$R" $green "$P" sigill
-  t "sigill, missing feature $green" 111 "" "$NEED" $W "$R" $green "$P" sigill
+  [ $HOST = aarch64 ] || t "sigill, missing feature $green" 111 "" "$NEED" $W "$R" $green "$P" sigill
   t "sigill, ignored $green" 111 "" "$ILL" "$R" $green "$P" sigill ignore
   t "sigill, blocked $green" 111 "" "$ILL" "$R" $green "$P" sigill block
 done

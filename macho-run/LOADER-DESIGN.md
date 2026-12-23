@@ -107,7 +107,11 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   name the slot.
 - On aarch64, `on_undefined_insn` in `native-runner/helper.c` handles `SIGILL` before the loader hears of it.  
   `emulate_insn` ([emulate-aarch64.c](src/native-runner/emulate-aarch64.c)) executes the instructions of LSE, RCpc,  
-  RCpc2, SHA3 and DotProd on the registers of the signal frame and knows nothing about signals or the loader.  
+  RCpc2, SHA3, DotProd and RDM on the registers of the signal frame and knows nothing about signals or the loader.  
+  JSCVT and FCMA are in `emulate-float-aarch64.c`, half precision (FP16, FHM and FCMA) is in  
+  `emulate-half-aarch64.c`. C code of the helper cannot use the FPU. Half precision is computed exactly with  
+  integers and rounded once; single and double precision use the FPU in  
+  [float-aarch64.S](src/native-runner/float-aarch64.S) with the FPCR of the program.  
   All its accesses to the memory of the program are in  
   [access-aarch64.S](src/native-runner/access-aarch64.S). When one faults, `on_fault` records the fault and  
   continues at `access_failed`, so that `emulate_insn` returns without having changed a register. The loader  
@@ -117,9 +121,8 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   one operation while a Cortex-A72 changed the same word without a pause. The same loop in the program itself  
   waited as long (93 ms).  
   A `SIGILL` that was sent with `kill` goes to the loader, whatever the instruction at the pc is.  
-  [insn-aarch64.h](src/native-runner/insn-aarch64.h) decodes the instructions for the helper and for the messages of  
-  the loader (`core/cpu-features.cpp`). To emulate another feature, add it there, in `emulate_insn` and in  
-  `arm64Features`.
+  [insn-aarch64.h](src/native-runner/insn-aarch64.h) decodes the instructions. To emulate another  
+  feature, add it there, in `emulate_insn` and in `missingArm64Features` (`core/cpu-features.cpp`).
 - `cpu/native/memory.cpp` keeps writable pages in shared memfds. Read-only file pages can stay  
   privately mapped in both processes until the loader writes to them or grants write access.  
   `promote` then copies those pages to shared memory so both processes see the change.

@@ -3,7 +3,6 @@
 #include "core/machine.h"
 #include "core/cpu-features.h"
 #include "syscalls/mach-session.h"
-#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -131,35 +130,23 @@ void Machine::checkHostCpu(const Bytes& image) {
     return;
   }
 
-  const MissingArm64Features missing = missingArm64Features();
+  const std::vector<std::string> missing = missingArm64Features();
 
-  if (missing.emulated.empty() && missing.unsupported.empty()) {
+  if (missing.empty()) {
     return;
   }
 
   // FP16, FHM and SHA3 are optional in ARMv8.4.
   bool v84 = false;
 
-  for (const auto* names : {&missing.emulated, &missing.unsupported}) {
-    for (const std::string& m : *names) {
-      v84 = v84 || (m != "FP16" && m != "FHM" && m != "SHA3");
-    }
+  for (const std::string& m : missing) {
+    v84 = v84 || (m != "FP16" && m != "FHM" && m != "SHA3");
   }
 
-  std::string text;
-
-  if (!missing.emulated.empty()) {
-    text += "macho-run: Your CPU lacks " + listFeatures(missing.emulated) +
-            ". macho-run emulates these instructions (slower).\n";
-  }
-
-  if (!missing.unsupported.empty()) {
-    text += "macho-run: Your CPU lacks " + listFeatures(missing.unsupported) +
-            ". Programs that use these instructions will crash.\n";
-  }
-
-  fprintf(stderr, "%s%sUse --unicorn to emulate a compatible CPU (much slower).\n", text.c_str(),
-          v84 ? "An ARMv8.4+ host CPU is recommended. " : "");
+  fprintf(stderr,
+          "macho-run: Your CPU lacks %s. macho-run emulates these instructions (slower).\n"
+          "%sUse --unicorn to emulate a compatible CPU (much slower).\n",
+          listFeatures(missing).c_str(), v84 ? "An ARMv8.4+ host CPU is recommended. " : "");
   args.cpuWarned = true;
 }
 
@@ -195,16 +182,7 @@ std::string Machine::faultMessage(const Fault& f) {
                                     : fmt(": instruction 0x%04x 0x%04x", first, word >> 16));
   }
 
-  const std::string feature = unsupportedArm64Feature(word);
-  const std::vector<std::string> lacking = missingArm64Features().unsupported;
-  const bool missing = std::find(lacking.begin(), lacking.end(), feature) != lacking.end();
-  std::string s = f.text + fmt(": instruction 0x%08x", word);
-
-  if (!feature.empty()) {
-    s += missing ? " needs " + feature + ", which your CPU lacks" : " (" + feature + ")";
-  }
-
-  return s + " (--unicorn emulates a compatible CPU, much slower)";
+  return f.text + fmt(": instruction 0x%08x (--unicorn emulates a compatible CPU, much slower)", word);
 }
 
 void Machine::openTrace() {

@@ -14,11 +14,9 @@ run() { # name command...
   local name=$1; shift
   if "$@" > "$OUT/$name.log" 2>&1; then echo "ok   $name"; else fail=1; echo "FAIL $name"; cat "$OUT/$name.log"; fi
 }
-"$CLANG_DIR/clang" -std=c99 -O2 $WARN "$S/decode.c" -o "$OUT/decode-c" &&
-  "$CLANG_DIR/clang++" -std=c++14 -O2 $WARN -x c++ "$S/decode.c" -o "$OUT/decode-cxx" ||
+"$CLANG_DIR/clang" -std=c99 -O2 $WARN "$S/decode.c" -o "$OUT/decode" ||
   { echo "native-emulate: cannot build the decoder test"; exit 1; }
-run decode-c "$OUT/decode-c"
-run decode-cxx "$OUT/decode-cxx"
+run decode "$OUT/decode"
 if [ "$(uname -sm)" = "Linux aarch64" ]; then
   R=$B/src/native-runner
   EMULATION=("$R/emulate-aarch64.c" "$R/access-aarch64.S" "$R/emulate-float-aarch64.c" "$R/float-aarch64.S"
