@@ -2,4 +2,5 @@
 # main.cpp, relative to src/.
 LIB_SRCS = \
   program/options.cpp \
+  program/package-output.cpp \
   program/program.cpp

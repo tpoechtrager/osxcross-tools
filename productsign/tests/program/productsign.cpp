@@ -12,8 +12,10 @@
  ***********************************************************************/
 
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
+#include <csignal>
 #include <cstdlib>
 #include <ctime>
 
@@ -26,6 +28,7 @@
 #include "common/tests/harness/timestamps.h"
 #include "common/tests/harness/xar-fixtures.h"
 #include "harness/run.h"
+#include "program/package-output.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -314,4 +317,37 @@ TEST("an existing output is replaced and a damaged input is refused") {
   result = harness::runTool(setup.args("Developer ID Installer",
                                        {"--cert", "x"}));
   CHECK_EQ(result.err, "productsign: error: --cert is not supported\n");
+}
+
+TEST("a signal removes the unfinished package") {
+  const std::string output = ut::tmpDir() + "/out.pkg";
+
+  for (int number : {SIGINT, SIGTERM, SIGHUP}) {
+    ut::Context context(std::to_string(number));
+    const pid_t child = fork();
+    REQUIRE(child >= 0);
+
+    if (!child) {
+      {
+        program::PackageOutput result(output, {});
+        const uint8_t byte = 0;
+
+        if (!result.write(&byte, 1) || raise(number) || result.write(&byte, 1))
+          _exit(1);
+      }
+
+      _exit(1);
+    }
+
+    int status = 0;
+    REQUIRE(waitpid(child, &status, 0) == child);
+    CHECK(WIFSIGNALED(status) && WTERMSIG(status) == number);
+    std::vector<platform::DirectoryEntry> entries;
+    REQUIRE(platform::listDirectory(ut::tmpDir(), entries));
+
+    for (const platform::DirectoryEntry &entry : entries)
+      CHECK(entry.name.find(".tmp-") == std::string::npos);
+
+    CHECK(!ut::pathExists(output));
+  }
 }

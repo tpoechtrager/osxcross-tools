@@ -17,15 +17,14 @@
 
 #include "common/base/http/http.h"
 #include "common/base/platform/platform.h"
-#include "common/base/util/output-file.h"
 #include "common/base/util/signing-time.h"
 #include "common/crypto/cms/timestamp-client.h"
 #include "common/crypto/identity/lookup.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/xar-sign.h"
 #include "common/formats/archive/xar.h"
-#include "common/formats/compress/output-sink.h"
 #include "program/options.h"
+#include "program/package-output.h"
 
 namespace program {
 
@@ -195,15 +194,10 @@ int run(const std::vector<std::string> &args, std::ostream &,
   if (source.getIdentity(device, file))
     inputs.push_back(std::make_pair(device, file));
 
-  util::OutputFile result;
+  PackageOutput result(options.output, inputs);
 
-  if (!result.open(options.output, /*overwrite=*/true, inputs, error))
-    return fail(err, error);
-
-  compress::OutputFileSink sink(result);
-
-  if (!archive::signXar(source, settings, sink, error))
-    return fail(err, error);
+  if (!archive::signXar(source, settings, result, error))
+    return fail(err, result.getError().empty() ? error : result.getError());
 
   if (!result.commit(error))
     return fail(err, error);
