@@ -79,18 +79,27 @@ typedef void (*image_fn)(const void* mh, intptr_t slide);
 #define EMU_MAX_CALLBACKS 64
 static image_fn add_fns[EMU_MAX_CALLBACKS], remove_fns[EMU_MAX_CALLBACKS];
 static int n_add, n_remove;
+extern void emu_dyld_lock(void); /* dlfcn.c: the lock of dlopen and dlclose */
+extern void emu_dyld_unlock(void);
 
-/* As dyld: the new callback hears of every image that is loaded already. */
+/* As dyld: the new callback hears of every image that is loaded already, and of every later one once. The
+   lock keeps dlopen out between the two; it is recursive, so a callback may call dlopen. */
 void _dyld_register_func_for_add_image(image_fn f) {
+  emu_dyld_lock();
+  uint32_t loaded = _dyld_image_count();
+
   if (n_add < EMU_MAX_CALLBACKS)
     add_fns[n_add++] = f;
-  for (uint32_t i = 0; i < _dyld_image_count(); i++)
+  for (uint32_t i = 0; i < loaded && i < _dyld_image_count(); i++)
     f(_dyld_get_image_header(i), _dyld_get_image_vmaddr_slide(i));
+  emu_dyld_unlock();
 }
 
 void _dyld_register_func_for_remove_image(image_fn f) {
+  emu_dyld_lock();
   if (n_remove < EMU_MAX_CALLBACKS)
     remove_fns[n_remove++] = f;
+  emu_dyld_unlock();
 }
 
 /* dlopen has loaded the image MH. */

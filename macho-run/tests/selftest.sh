@@ -330,6 +330,7 @@ thr-thread-api thr-thread-api 0 -- --timeout 60
 thr-cancel thr-cancel 0 -- --timeout 60
 thr-stress thr-stress 0 -- --timeout 120
 thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
+thr-atfork thr-atfork 0 -- --timeout 60
 time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
 time-format time-format 0 -- --timeout 60
 time-calendar time-calendar 0
@@ -1024,6 +1025,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
   dlcc -dynamiclib -install_name @rpath/libinterposelibc.dylib "$S/interpose-libc-lib.c" -o "$D/sub/libinterposelibc.dylib"
   dlcc "$S/interpose-libc.c" "$D/sub/libinterposelibc.dylib" -Wl,-rpath,@loader_path/sub -o "$D/interpose-libc"
   dlcc -DEMU_ONLY "$S/dyld-queries.c" -o "$D/dyld-queries"
+  dlcc "$S/dyld-callbacks.c" -o "$D/dyld-callbacks"
   dlcc $tlv "$S/dlfcn-main.c" "$D/link/libdlweak.dylib" -Wl,-weak_library,"$D/link/libdlgone.dylib" \
     -Wl,-rpath,/nonexistent/dl -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-main"
 fi
@@ -1043,6 +1045,10 @@ n=$((n+1))
 n=$((n+1))
 "$EMU_RUN" $RUN_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dyld-queries: check $rc failed: $(tail -1 "$OUT/dyld-queries.err")"; fail=$((fail+1)); }
+# _dyld_register_func_for_add_image from several threads at once (selftest/dyld-callbacks.c).
+n=$((n+1))
+"$EMU_RUN" $RUN_OPT "$D/dyld-callbacks" > "$OUT/dyld-callbacks.out" 2> "$OUT/dyld-callbacks.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dyld-callbacks: exit $rc: $(cat "$OUT/dyld-callbacks.out")$(tail -1 "$OUT/dyld-callbacks.err")"; fail=$((fail+1)); }
 # C++ weak definitions across images (LIBCXX=1, an SDK with the libc++ headers): selftest/dlfcn-cxx.cpp.
 [ -f "$RT/libc++.1.dylib" ] && [ -f "$SDK/usr/include/c++/v1/filesystem" ] || return
 if [ "${EMU_PREBUILT:-0}" != 1 ]; then

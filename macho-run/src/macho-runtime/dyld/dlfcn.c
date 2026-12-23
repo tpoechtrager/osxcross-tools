@@ -36,6 +36,15 @@ extern void emu_image_removed(const void* mh, intptr_t slide);
 #endif
 static pthread_mutex_t lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER;
 
+/* For the callbacks of dyld-images.c, which this lock guards as well. */
+void emu_dyld_lock(void) {
+  pthread_mutex_lock(&lock);
+}
+
+void emu_dyld_unlock(void) {
+  pthread_mutex_unlock(&lock);
+}
+
 /* The message of the last failure of each thread (4096 is MAXT of pthread-stubs.c), NULL once dlerror has
    returned it. */
 #define ERRSIZE 1024

@@ -20,15 +20,22 @@ __attribute__((weak)) void emu_zones_lock(int on) { (void)on; } /* malloc-zone.c
 #define MAX_ATFORK 64
 static void (*atfork[MAX_ATFORK][3])(void);
 static int n_atfork;
+static volatile int atfork_lock; /* n_atfork and the next free entry; entries below n_atfork do not change */
+EMU_FORK_LOCK(atfork_lock, EMU_RANK_OUTER);
 
 int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void)) {
-  if (n_atfork == MAX_ATFORK)
-    return ENOMEM;
-  atfork[n_atfork][0] = prepare;
-  atfork[n_atfork][1] = parent;
-  atfork[n_atfork][2] = child;
-  n_atfork++;
-  return 0;
+  int r = ENOMEM;
+
+  emu_lock(&atfork_lock);
+  if (n_atfork != MAX_ATFORK) {
+    atfork[n_atfork][0] = prepare;
+    atfork[n_atfork][1] = parent;
+    atfork[n_atfork][2] = child;
+    n_atfork++;
+    r = 0;
+  }
+  emu_unlock(&atfork_lock);
+  return r;
 }
 
 extern struct emu_fork_lock locks_start[] __asm("section$start$__DATA$__emu_forklock");
@@ -91,14 +98,19 @@ static pid_t copy_process(void) {
 }
 
 pid_t fork(void) {
-  for (int i = n_atfork - 1; i >= 0; i--)
+  /* The handlers run without the lock, as they may register more. Those come too late for this fork. */
+  emu_lock(&atfork_lock);
+  int n = n_atfork;
+  emu_unlock(&atfork_lock);
+
+  for (int i = n - 1; i >= 0; i--)
     if (atfork[i][0])
       atfork[i][0]();
 
   pid_t pid = copy_process();
   int e = errno;
 
-  for (int i = 0; i < n_atfork; i++)
+  for (int i = 0; i < n; i++)
     if (atfork[i][pid ? 1 : 2])
       atfork[i][pid ? 1 : 2]();
 
