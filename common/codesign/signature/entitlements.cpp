@@ -464,7 +464,7 @@ const std::string *findRepeatedKey(const plist::Value &value) {
 } // unnamed namespace
 
 bool encodeEntitlements(const std::string &plist, util::Bytes &der,
-                        std::string &error) {
+                        std::string &error, bool preserved) {
   // Apple's codesign refuses a binary property list, which would go into the
   // XML slot as it is.
   if (!plist.compare(0, 6, "bplist")) {
@@ -481,7 +481,7 @@ bool encodeEntitlements(const std::string &plist, util::Bytes &der,
 
   int line = 0;
 
-  if (!StrictXML(plist).check(line)) {
+  if (!preserved && !StrictXML(plist).check(line)) {
     error = "syntax error near line " + std::to_string(line);
     return false;
   }

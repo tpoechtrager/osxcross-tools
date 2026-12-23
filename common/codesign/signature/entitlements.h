@@ -36,9 +36,10 @@ namespace signature {
 // read or is binary, has no dictionary at the top, a repeated or empty key,
 // a type that cannot be encoded or values in more than 12 dictionaries and
 // arrays, or if its XML has what Apple's codesign does not read, such as
-// CDATA sections or CR between elements.
+// CDATA sections or CR between elements. 'preserved' accepts such XML: Apple's
+// codesign on macOS 27 does if it comes from the old signature.
 bool encodeEntitlements(const std::string &plist, util::Bytes &der,
-                        std::string &error);
+                        std::string &error, bool preserved = false);
 
 // Constraints use the same DER dictionary format but also allow data.
 bool encodeDictionaryDER(const plist::Value &root, bool allowData,

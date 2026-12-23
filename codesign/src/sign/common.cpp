@@ -26,7 +26,7 @@ namespace sign {
 
 namespace {
 
-bool makeEntitlementBlobs(const std::string &entitlements,
+bool makeEntitlementBlobs(const std::string &entitlements, bool preserved,
                           std::vector<blob::Entry> &blobs,
                           std::string &error) {
   // A complete blob, as codesign -d --entitlements :- writes it with
@@ -40,7 +40,7 @@ bool makeEntitlementBlobs(const std::string &entitlements,
 
   util::Bytes der;
 
-  if (!signature::encodeEntitlements(xml, der, error))
+  if (!signature::encodeEntitlements(xml, der, error, preserved))
     return false;
 
   blobs.push_back({signature::SlotEntitlements,
@@ -169,7 +169,8 @@ bool makeMetadata(const Options &options,
   metadata.blobs.push_back({signature::SlotRequirements, requirements});
 
   if (takesEntitlements && options.hasEntitlements) {
-    if (!makeEntitlementBlobs(options.entitlements, metadata.blobs, error))
+    if (!makeEntitlementBlobs(options.entitlements, /*preserved=*/false,
+                              metadata.blobs, error))
       return false;
   } else if (takesEntitlements && old &&
              (options.preserve & PreserveEntitlements)) {
@@ -179,8 +180,8 @@ bool makeMetadata(const Options &options,
     // As Apple's codesign, make the DER slot from the XML slot again. Old
     // signatures have only XML.
     if (xml) {
-      if (!makeEntitlementBlobs(util::toString(xml->payload), metadata.blobs,
-                                error))
+      if (!makeEntitlementBlobs(util::toString(xml->payload),
+                                /*preserved=*/true, metadata.blobs, error))
         return false;
     } else if (const blob::Entry *der = blob::find(
                    old->blobs, signature::SlotDEREntitlements)) {

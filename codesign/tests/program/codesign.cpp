@@ -310,6 +310,42 @@ TEST("preserved entitlements get the DER slot") {
   CHECK_EQ(check.get("0.slots"), "0,2,5,7,65536");
 }
 
+// Apple's codesign on macOS 27 refuses such XML only in a file.
+TEST("preserved entitlements may have XML that a file may not have") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/e.plist", Entitlements));
+  REQUIRE(harness::runCodesign({"-s", "-", "--entitlements",
+                                ut::tmpDir() + "/e.plist", path})
+              .exitCode == 0);
+  std::vector<blob::Entry> blobs = harness::readBlobs(path);
+  std::string xml, der;
+
+  for (blob::Entry &entry : blobs) {
+    if (entry.type == signature::SlotEntitlements) {
+      xml = util::toString(entry.payload);
+      const size_t line = xml.find("\n<plist");
+      REQUIRE(line != std::string::npos);
+      xml[line] = '\r';
+      entry.payload = util::toBytes(xml);
+    } else if (entry.type == signature::SlotDEREntitlements) {
+      der = util::toString(entry.payload);
+    }
+  }
+
+  harness::writeBlobs(path, blobs);
+  const ut::RunResult result = harness::runCodesign(
+      {"-f", "-s", "-", "--preserve-metadata=entitlements", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(harness::checkSignature(path).isValid());
+
+  for (const blob::Entry &entry : harness::readBlobs(path)) {
+    if (entry.type == signature::SlotEntitlements)
+      CHECK(util::toString(entry.payload) == xml);
+    else if (entry.type == signature::SlotDEREntitlements)
+      CHECK(util::toString(entry.payload) == der);
+  }
+}
+
 TEST("verification finds changes") {
   const std::string path = harness::copyMachO("universal", "fat");
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
