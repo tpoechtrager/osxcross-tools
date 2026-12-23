@@ -20,6 +20,8 @@
 extern int emu_fill_kinfo_proc(int pid, struct kinfo_proc* k);
 extern long emu_sysinfo(long what, void* buf, unsigned long size, long arg);
 
+#define MAXPIDS 8192
+
 /* All process numbers of the host, in increasing order; the count, at most MAX. */
 static int host_pids(int* pids, int max) {
   DIR* d = opendir("/proc");
@@ -197,8 +199,7 @@ int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* 
     return 0;
 
   /* KERN_PROC_ALL, or one of the lists with an argument (the process group, the uid or the real uid) */
-  static int pids[8192];
-  int count = host_pids(pids, 8192), kept = 0;
+  int count, kept = 0;
   size_t want = 0, have = oldlenp ? *oldlenp : 0;
   struct kinfo_proc* out = oldp;
 
@@ -208,6 +209,15 @@ int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* 
     errno = EPERM;
     return -1;
   }
+
+  /* One list per call: other threads may collect theirs at the same time. */
+  int* pids = malloc(MAXPIDS * sizeof *pids);
+
+  if (!pids) {
+    errno = ENOMEM;
+    return -1;
+  }
+  count = host_pids(pids, MAXPIDS);
 
   for (int i = 0; i < count; i++) {
     struct kinfo_proc k;
@@ -229,6 +239,7 @@ int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* 
     if (out && want <= have)
       out[kept++] = k;
   }
+  free(pids);
 
   if (!oldlenp)
     return 0;
@@ -509,9 +520,15 @@ int proc_pidinfo(int pid, int flavor, uint64_t arg, void* buffer, int buffersize
 }
 
 int proc_listpids(uint32_t type, uint32_t typeinfo, void* buffer, int buffersize) {
-  static int pids[8192];
-  int count = host_pids(pids, 8192), kept = 0, room = buffersize / (int)sizeof(int);
+  int* pids = malloc(MAXPIDS * sizeof *pids);
+  int count, kept = 0, room = buffersize / (int)sizeof(int);
   int* out = buffer;
+
+  if (!pids) {
+    errno = ENOMEM;
+    return -1;
+  }
+  count = host_pids(pids, MAXPIDS);
 
   for (int i = 0; i < count; i++) {
     int ppid = 0, pgrp = 0;
@@ -534,6 +551,7 @@ int proc_listpids(uint32_t type, uint32_t typeinfo, void* buffer, int buffersize
           continue;
         break;
       default:
+        free(pids);
         errno = EINVAL;
         return -1;
     }
@@ -543,6 +561,7 @@ int proc_listpids(uint32_t type, uint32_t typeinfo, void* buffer, int buffersize
     kept++;
   }
 
+  free(pids);
   if (out && kept > room)
     kept = room;
   return kept * (int)sizeof(int);

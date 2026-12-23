@@ -8,4 +8,5 @@ no such process: 0
 proc_listpids size: 1
 proc_listpids contains this process: 1
 children of the parent contain this process: 1
+lists from four threads at once: 0 bad
 fd list: standard descriptors 3

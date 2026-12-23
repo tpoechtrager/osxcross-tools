@@ -2,11 +2,31 @@
    prints. Needs the macOS SDK (<libproc.h>). */
 #include <libproc.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/proc_info.h>
 #include <unistd.h>
+
+static int bad[4];
+
+/* Lists from several threads at once: each one has the program once and no process twice. */
+static void* list_pids(void* arg) {
+  int* wrong = arg;
+  pid_t me = getpid(), p[8192];
+
+  for (int k = 0; k < 300; k++) {
+    int n = proc_listpids(PROC_ALL_PIDS, 0, p, sizeof p) / (int)sizeof(pid_t), found = 0, twice = 0;
+
+    for (int i = 0; i < n; i++) {
+      found += p[i] == me;
+      twice += i && p[i] == p[i - 1];
+    }
+    *wrong += found != 1 || twice;
+  }
+  return 0;
+}
 
 int main(int argc, char** argv) {
   pid_t me = getpid();
@@ -65,6 +85,14 @@ int main(int argc, char** argv) {
     if (pids[i] == me)
       found = 1;
   printf("children of the parent contain this process: %d\n", found);
+
+  pthread_t t[4];
+
+  for (int i = 0; i < 4; i++)
+    pthread_create(&t[i], 0, list_pids, &bad[i]);
+  for (int i = 0; i < 4; i++)
+    pthread_join(t[i], 0);
+  printf("lists from four threads at once: %d bad\n", bad[0] + bad[1] + bad[2] + bad[3]);
 
   struct proc_fdinfo fds[256];
   int std = 0;
