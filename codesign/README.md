@@ -277,11 +277,34 @@ Apple's root, too. For other chains, neither signing nor verification checks whe
 the root of the timestamp authority. Apple's `codesign -v` can therefore reject a timestamp that  
 passes verification here, and the time shown is only as reliable as that authority.
 
+## Scripts and other single files
+
+Files that are not Mach-O, such as scripts, object files and static archives, can be signed on  
+their own, too. As on macOS, the signature is stored in extended attributes of the file  
+(`com.apple.cs.*`) and the content stays the same.
+
+```sh
+./codesign -s - script.sh
+./codesign -vv script.sh
+./codesign --remove-signature script.sh
+```
+
+- On Linux, the names of the attributes start with `user.`. A Mac does not see the signature, even if  
+  the attributes are copied with the file.  
+- Many programs do not copy extended attributes. Without them, the file is unsigned.  
+- ext4 usually has room for about 4 KB of attributes. That is enough for an ad-hoc signature, but not  
+  for most signatures with a certificate. `codesign` then reports an error and leaves the file as it is.  
+- OpenBSD and Windows have no such attributes.
+
+Use a detached signature in these cases.
+
+Apple's `codesign` also adds a requirement for the interpreter named in the first line of a  
+script, taken from the signature of that program. This tool does not.
+
 ## Detached signatures
 
 Use `-D` (`--detached`) to save the signature in a separate file. This works even if the input  
-is read-only or already has an embedded signature. You can also sign individual files such as  
-scripts, object files and static archives this way.
+is read-only or already has an embedded signature.
 
 ```sh
 ./codesign -s - --detached program.sig program

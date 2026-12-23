@@ -16,11 +16,8 @@
 
 // The signature of a bundle without a main executable. Apple's codesign
 // signs its Info.plist as the code and keeps each blob of the signature in
-// a file of _CodeSignature/, next to CodeResources, with the names of
-// CodeDirectory::canonicalSlotName(): CodeDirectory, CodeRequirements,
-// CodeEntitlements, CodeEntitlementDER, CodeSignature (the CMS signature
-// without a blob header, empty for ad-hoc signatures), and the alternate
-// CodeDirectories as CodeRequirements-1, CodeRequirements-2, ...
+// a file of _CodeSignature/, next to CodeResources. See
+// common/codesign/signature/separate.h for the names.
 
 #include <string>
 #include <vector>

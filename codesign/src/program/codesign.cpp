@@ -49,6 +49,7 @@
 #include "common/codesign/signature/embedded.h"
 #include "common/codesign/signature/constraints.h"
 #include "common/codesign/signature/entitlements.h"
+#include "common/codesign/signature/separate.h"
 #include "verify/dmg.h"
 #include "verify/macho.h"
 #include "verify/requirement.h"
@@ -77,8 +78,8 @@ bool isDiskImage(const util::Bytes &data) {
   return !macho::isMachO(data) && dmg::isDiskImage(data);
 }
 
-// With -D, archives and relocatable objects are signed as plain files,
-// even when a universal header wraps them.
+// Archives and relocatable objects are signed as plain files, even when a
+// universal header wraps them.
 bool isGeneric(const util::Bytes &data) {
   if (!macho::isMachO(data))
     return !isDiskImage(data);
@@ -126,6 +127,60 @@ int readCode(const std::string &path, util::Bytes &data,
     return fail(path, message);
 
   return 0;
+}
+
+//
+// Files that are not Mach-O
+//
+
+const char AttributePrefix[] = "com.apple.cs.";
+
+// The signature in the extended attributes of a file.
+verify::Status readAttributes(const std::string &path,
+                              signature::EmbeddedSignature &embedded,
+                              std::string &error) {
+  util::Bytes data;
+
+  if (!platform::getAttribute(path, std::string(AttributePrefix) +
+                                        "CodeDirectory", data)) {
+    if (errno == ENOENT || errno == ENOTSUP)
+      return verify::NOT_SIGNED;
+
+    error = platform::getErrorMessage(errno);
+    return verify::INVALID;
+  }
+
+  const auto read = [&path](const std::string &name, util::Bytes &value) {
+    return platform::getAttribute(path, AttributePrefix + name, value);
+  };
+  return signature::joinSignature(read, embedded, error) ? verify::VALID
+                                                         : verify::INVALID;
+}
+
+int writeAttributes(const std::string &path, const util::Bytes &data,
+                    const util::Bytes &superBlob) {
+  std::vector<signature::SeparateBlob> blobs;
+  std::vector<platform::Attribute> attributes;
+  std::string error;
+
+  if (!signature::splitSignature(superBlob, blobs, error))
+    return fail(path, error);
+
+  for (signature::SeparateBlob &item : blobs)
+    attributes.push_back({AttributePrefix + item.name, std::move(item.data)});
+
+  // The attributes of an old signature are not copied to the new file.
+  if (util::replaceFile(path, data, attributes))
+    return 0;
+
+  // ext4 has room for 4 KB of attributes, less than a signature with a
+  // certificate needs.
+  if (errno == ENOSPC || errno == E2BIG || errno == ENOTSUP)
+    return fail(path, "cannot store the signature in extended attributes: " +
+                          platform::getErrorMessage(errno) +
+                          "; use --detached");
+
+  return failErrno(path);
 }
 
 //
@@ -687,13 +742,28 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
   util::Bytes data;
 
-  if (int status = readCode(path, data, signOptions.external))
+  if (int status = readCode(path, data, /*allowGeneric=*/true))
     return status;
 
   std::string identifier, format;
+  bool plain = false;
   const std::string name = util::getBaseName(path);
 
-  if (signOptions.external && isGeneric(data)) {
+  if (isGeneric(data)) {
+    signature::EmbeddedSignature old;
+    const bool hasOld = readAttributes(path, old, error) == verify::VALID;
+
+    if (hasOld && signOptions.external)
+      std::cerr << path << ": not disturbing embedded signature\n";
+    else if (hasOld && !options.force)
+      return fail(path, "is already signed");
+    else if (hasOld)
+      std::cerr << path << ": replacing existing signature\n";
+
+    if (!signOptions.external &&
+        !bundle::checkSideband(path, signingSideband(options), error))
+      return fail(path, error);
+
     const util::Bytes id = signOptions.signer
                                ? util::Bytes()
                                : crypto::hash(crypto::SHA1, data);
@@ -703,9 +773,23 @@ int signFile(const Options &options, const sign::Options &signOptions,
                      : signOptions.identifier;
     util::Bytes output;
 
-    if (!sign::signDetached(data, identifier, signOptions, nullptr, output,
-                            error))
+    if (!sign::signDetached(data, identifier, signOptions,
+                            hasOld && !signOptions.external ? &old : nullptr,
+                            output, error))
       return fail(path, error);
+
+    plain = !signOptions.external;
+
+    // It may be the one of the old signature.
+    if (plain && hasOld &&
+        signature::parseEmbeddedSignature(output.data(), output.size(), old,
+                                          error))
+      identifier = old.getPrimary().identifier;
+
+    if (plain && !options.dryRun) {
+      if (int status = writeAttributes(path, data, output))
+        return status;
+    }
 
     data.swap(output);
     format = "generic";
@@ -753,7 +837,7 @@ int signFile(const Options &options, const sign::Options &signOptions,
     format = display::getFormat(container);
   }
 
-  if (!options.dryRun) {
+  if (!options.dryRun && !plain) {
     if (signOptions.external) {
       if (int status = writeDetached(options, data))
         return status;
@@ -880,8 +964,7 @@ int verifyFile(const Options &options, const std::string &path) {
         std::cerr << line << "\n";
     }
   } else {
-    if (int status = readCode(path, data, options.external != nullptr,
-                              NotSigned))
+    if (int status = readCode(path, data, /*allowGeneric=*/true))
       return status;
 
     if (options.strictSideband) {
@@ -891,16 +974,23 @@ int verifyFile(const Options &options, const std::string &path) {
         return fail(path, error);
     }
 
-    plain = options.external && isGeneric(data);
+    plain = isGeneric(data);
 
     if (plain) {
       std::string error;
 
-      if (!options.external->read(0, generic, error))
+      if (!options.external)
+        result.status = readAttributes(path, generic, error);
+      else if (!options.external->read(0, generic, error))
         return fail(path, error);
 
-      verify::checkSignature(data.data(), data.size(), generic,
-                             verify::Components(), verifyOptions, result);
+      if (result.status == verify::VALID &&
+          !verify::checkSignature(data.data(), data.size(), generic,
+                                  verify::Components(), verifyOptions,
+                                  result) &&
+          result.status == verify::INVALID &&
+          generic.getPrimary().codeLimit < data.size())
+        result.status = verify::UNSUPPORTED_SIGNATURE;
     } else {
       result = isDiskImage(data) ? verify::verifyDiskImage(data, verifyOptions)
                                  : verify::verifyMachO(data, verifyOptions);
@@ -1266,15 +1356,21 @@ int displayFile(const Options &options, const std::string &path) {
       return fail(path, error);
   }
 
-  if (int status = readCode(codePath, data, options.external != nullptr,
+  if (int status = readCode(codePath, data,
+                            options.external || opened.root.empty(),
                             NotSigned))
     return status;
 
-  if (options.external && opened.root.empty() && isGeneric(data)) {
+  if (opened.root.empty() && isGeneric(data)) {
     signature::EmbeddedSignature embedded;
     std::string error;
 
-    if (!options.external->read(0, embedded, error))
+    // Apple's codesign does not tell a damaged signature from none here.
+    if (!options.external &&
+        readAttributes(path, embedded, error) != verify::VALID)
+      return fail(path, NotSigned);
+
+    if (options.external && !options.external->read(0, embedded, error))
       return fail(path, error);
 
     display::Description description;
@@ -1399,8 +1495,23 @@ int removeFile(const Options &options, const std::string &path,
     codePath = opened.executablePath;
   }
 
-  if (int status = readCode(codePath, data))
+  if (int status = readCode(codePath, data, opened.root.empty()))
     return status;
+
+  if (opened.root.empty() && isGeneric(data)) {
+    signature::EmbeddedSignature old;
+
+    // The new file has no signature. A file without one stays as it is.
+    if (options.dryRun ||
+        readAttributes(path, old, error) == verify::NOT_SIGNED)
+      return 0;
+
+    if (!util::replaceFile(path, data))
+      return failErrno(path);
+
+    written.push_back(path);
+    return 0;
+  }
 
   // Apple's codesign cannot remove the signature of a disk image.
   if (isDiskImage(data))

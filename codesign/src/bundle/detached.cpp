@@ -13,44 +13,20 @@
 
 #include "bundle/detached.h"
 
-#include <cerrno>
-#include <cstring>
+#include <algorithm>
+#include <utility>
+#include <vector>
 
 #include "bundle/changes.h"
-#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
-#include "common/codesign/blob/blob.h"
-#include "common/codesign/signature/slots.h"
+#include "common/codesign/signature/separate.h"
 
 namespace bundle {
 
 namespace {
 
-struct SlotFile {
-  uint32_t slot;
-  const char *name;
-};
-
-const SlotFile SlotFiles[] = {
-    {signature::SlotCodeDirectory, "CodeDirectory"},
-    {signature::SlotRequirements, "CodeRequirements"},
-    {signature::SlotEntitlements, "CodeEntitlements"},
-    {signature::SlotDEREntitlements, "CodeEntitlementDER"},
-    {signature::SlotLaunchConstraintSelf, "LaunchConstraintSelf"},
-    {signature::SlotLaunchConstraintParent, "LaunchConstraintParent"},
-    {signature::SlotLaunchConstraintResponsible, "LaunchConstraintResponsible"},
-    {signature::SlotLibraryConstraint, "LibraryConstraint"},
-    {signature::SlotAlternateCodeDirectories, "CodeRequirements-1"},
-    {signature::SlotAlternateCodeDirectories + 1, "CodeRequirements-2"},
-    {signature::SlotAlternateCodeDirectories + 2, "CodeRequirements-3"},
-    {signature::SlotAlternateCodeDirectories + 3, "CodeRequirements-4"},
-    {signature::SlotAlternateCodeDirectories + 4, "CodeRequirements-5"},
-    {signature::SlotSignature, "CodeSignature"},
-};
-
-std::string getSlotPath(const Bundle &bundle, const char *name) {
-  return util::joinPath(bundle.contentDir,
-                        std::string("_CodeSignature/") + name);
+std::string getBlobPath(const Bundle &bundle, const std::string &name) {
+  return util::joinPath(bundle.contentDir, "_CodeSignature/" + name);
 }
 
 } // unnamed namespace
@@ -58,18 +34,17 @@ std::string getSlotPath(const Bundle &bundle, const char *name) {
 void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths) {
   // codesign lists alternate CodeDirectories but not CodeRequirements.
   for (const char *name : {"CodeDirectory", "CodeSignature", "CodeResources"}) {
-    const std::string path = getSlotPath(bundle, name);
+    const std::string path = getBlobPath(bundle, name);
 
     if (util::isRegularFile(path))
       paths.push_back(path);
   }
 
-  for (const SlotFile &file : SlotFiles) {
-    if (file.slot < signature::SlotAlternateCodeDirectories ||
-        file.slot >= signature::SlotSignature)
+  for (const std::string &name : signature::getSeparateNames()) {
+    if (name.compare(0, 17, "CodeRequirements-"))
       continue;
 
-    const std::string path = getSlotPath(bundle, file.name);
+    const std::string path = getBlobPath(bundle, name);
 
     if (util::isRegularFile(path))
       paths.push_back(path);
@@ -77,16 +52,12 @@ void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths) {
 }
 
 bool hasDetachedSignature(const Bundle &bundle) {
-  return util::isRegularFile(getSlotPath(bundle, "CodeDirectory"));
+  return util::isRegularFile(getBlobPath(bundle, "CodeDirectory"));
 }
 
 bool isDetachedFile(const std::string &name) {
-  for (const SlotFile &file : SlotFiles) {
-    if (name == file.name)
-      return true;
-  }
-
-  return false;
+  const std::vector<std::string> &names = signature::getSeparateNames();
+  return std::find(names.begin(), names.end(), name) != names.end();
 }
 
 bool readDetachedSignature(const Bundle &bundle,
@@ -97,25 +68,11 @@ bool readDetachedSignature(const Bundle &bundle,
     return false;
   }
 
-  std::vector<blob::Entry> entries;
-
-  for (const SlotFile &file : SlotFiles) {
-    util::Bytes data;
-
-    if (!util::readRegularFile(getSlotPath(bundle, file.name), data))
-      continue;
-
-    // An ad-hoc signature has an empty CodeSignature.
-    if (file.slot == signature::SlotSignature)
-      data = blob::make(blob::MagicBlobWrapper, data);
-
-    entries.push_back({file.slot, data});
-  }
-
-  const util::Bytes superBlob =
-      blob::makeSuperBlob(blob::MagicEmbeddedSignature, entries);
-  return signature::parseEmbeddedSignature(superBlob.data(), superBlob.size(),
-                                           embedded, error);
+  return signature::joinSignature(
+      [&bundle](const std::string &name, util::Bytes &data) {
+        return util::readRegularFile(getBlobPath(bundle, name), data);
+      },
+      embedded, error);
 }
 
 bool writeDetachedSignature(const Bundle &bundle, const util::Bytes &superBlob,
@@ -128,41 +85,22 @@ bool writeDetachedSignature(const Bundle &bundle, const util::Bytes &superBlob,
 bool prepareDetachedSignature(const Bundle &bundle,
                               const util::Bytes &superBlob,
                               Changes &changes, std::string &error) {
-  std::vector<blob::Entry> entries;
+  std::vector<signature::SeparateBlob> blobs;
 
-  if (!blob::parseSuperBlob(superBlob.data(), superBlob.size(),
-                            blob::MagicEmbeddedSignature,
-                            blob::SuperBlobProfile, entries, error))
+  if (!signature::splitSignature(superBlob, blobs, error))
     return false;
 
-  for (const blob::Entry &entry : entries) {
-    bool known = false;
+  for (const std::string &name : signature::getSeparateNames()) {
+    const auto found = std::find_if(
+        blobs.begin(), blobs.end(),
+        [&name](const signature::SeparateBlob &item) {
+          return item.name == name;
+        });
 
-    for (const SlotFile &file : SlotFiles)
-      known |= file.slot == entry.type;
-
-    if (!known) {
-      error = "no file for slot " + std::to_string(entry.type);
-      return false;
-    }
-  }
-
-  for (const SlotFile &file : SlotFiles) {
-    const std::string path = getSlotPath(bundle, file.name);
-    const blob::Entry *found = nullptr;
-
-    for (const blob::Entry &entry : entries) {
-      if (file.slot == entry.type)
-        found = &entry;
-    }
-
-    if (!found)
-      changes.remove(path);
-    else if (file.slot == signature::SlotSignature)
-      changes.write(path, util::Bytes(found->payload.begin() + 8,
-                                      found->payload.end()));
+    if (found == blobs.end())
+      changes.remove(getBlobPath(bundle, name));
     else
-      changes.write(path, found->payload);
+      changes.write(getBlobPath(bundle, name), std::move(found->data));
   }
 
   return true;
@@ -171,8 +109,8 @@ bool prepareDetachedSignature(const Bundle &bundle,
 bool removeDetachedSignature(const Bundle &bundle, std::string &error) {
   Changes changes;
 
-  for (const SlotFile &file : SlotFiles)
-    changes.remove(getSlotPath(bundle, file.name));
+  for (const std::string &name : signature::getSeparateNames())
+    changes.remove(getBlobPath(bundle, name));
 
   changes.remove(bundle.getCodeResourcesPath());
   return changes.apply(error);

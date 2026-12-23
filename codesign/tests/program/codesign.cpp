@@ -345,13 +345,6 @@ TEST("files that are not signed or not Mach-O") {
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, object + ": code object is not signed at all\n");
 
-  REQUIRE(ut::writeFile(ut::tmpDir() + "/script", "#!/bin/sh\n"));
-  result = harness::runCodesign({"-s", "-", ut::tmpDir() + "/script"});
-  CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, ut::tmpDir() + "/script: object file format "
-                                      "unrecognized, invalid, or "
-                                      "unsuitable\n");
-
   result = harness::runCodesign({"-v", ut::tmpDir() + "/missing"});
   CHECK_EQ(result.err, ut::tmpDir() + "/missing: No such file or directory\n");
 }
@@ -412,8 +405,11 @@ TEST("remove the signature, dry runs and the file list") {
 
 TEST("several files, with and without --continue") {
   const std::string a = harness::copyMachO("arm64-exe", "a");
-  const std::string b = harness::copyMachO("arm64-object", "b");
+  const std::string b = harness::copyMachO("arm64-exe", "b");
   const std::string c = harness::copyMachO("x86_64-exe", "c");
+  std::string core = readText(b);
+  core[12] = 4; // MH_CORE
+  REQUIRE(ut::writeFile(b, core));
 
   ut::RunResult result = harness::runCodesign({"-s", "-", a, b, c});
   CHECK_EQ(result.exitCode, 1);

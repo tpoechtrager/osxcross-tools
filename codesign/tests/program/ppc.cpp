@@ -389,9 +389,8 @@ TEST("detached signatures of PowerPC files") {
   }
 }
 
-TEST("objects and archives of PowerPC stay generic with --detached") {
-  // An archive and a relocatable object are signed as plain files when
-  // they are detached, also in a universal file with PowerPC slices.
+TEST("objects and archives of PowerPC are signed as plain files") {
+  // Also in a universal file with PowerPC slices.
   const std::string path = ut::tmpDir() + "/lib.a";
   const std::string sig = path + ".sig";
   REQUIRE(ut::writeFile(path, "!<arch>\n" + std::string(8192, 'x')));
@@ -404,7 +403,6 @@ TEST("objects and archives of PowerPC stay generic with --detached") {
   util::writeBE32(object.data() + 12, macho::FileTypeObject);
   const std::string objectPath = ut::tmpDir() + "/obj.o";
   REQUIRE(ut::writeFile(objectPath, util::toString(object)));
-  CHECK_EQ(harness::runCodesign({"-s", "-", objectPath}).exitCode, 1);
   const std::string objectSig = objectPath + ".sig";
   CHECK_EQ(harness::runCodesign({"-s", "-", "-P", "4096", "-D", objectSig,
                                  objectPath}).exitCode,
