@@ -369,6 +369,20 @@ verify::Status checkCMS(const signature::EmbeddedSignature &embedded,
     return verify::INVALID;
   }
 
+  // Old signatures have no CDHashes. The other CodeDirectories are then not
+  // signed, so they must not say anything that the first one does not.
+  if (!data.hasCDHashes && !data.hasCDHashes2) {
+    const signature::CodeDirectory &primary = embedded.getPrimary();
+
+    for (const signature::CodeDirectory &directory : embedded.directories) {
+      if (directory.flags != primary.flags ||
+          directory.platform != primary.platform) {
+        error = "an alternate CodeDirectory is not signed";
+        return verify::INVALID;
+      }
+    }
+  }
+
   const verify::Status status = checkChain(embedded, data, error);
 
   if (status != verify::VALID)

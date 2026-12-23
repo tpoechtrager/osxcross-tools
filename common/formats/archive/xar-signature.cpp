@@ -125,6 +125,12 @@ XarSignatureStatus readCms(const XarReader &reader,
     return fail(XAR_SIGNATURE_INVALID, "the CMS signature: " + reason,
                 error);
 
+  if (!data.hasSignedAttributes)
+    return fail(XAR_SIGNATURE_INVALID,
+                "the CMS signature: invalid signed attributes in the CMS "
+                "signature",
+                error);
+
   return XAR_SIGNATURE_VALID;
 }
 

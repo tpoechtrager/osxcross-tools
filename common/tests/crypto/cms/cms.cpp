@@ -717,7 +717,10 @@ TEST("a direct CMS signature covers the detached content") {
   CHECK_EQ(data.chain.front().commonName,
            "Developer ID Application: Test (TEAM123456)");
   CHECK(!cms::verifyDirect(direct, util::toBytes("other"), data, error));
-  CHECK(!cms::verify(direct, content, data, error));
+  REQUIRE(cms::verify(direct, content, data, error));
+  CHECK(!data.hasSignedAttributes);
+  CHECK(!data.strict);
+  CHECK(!cms::verify(direct, util::toBytes("other"), data, error));
 
   command.push_back("-nodetach");
   const util::Bytes attached =

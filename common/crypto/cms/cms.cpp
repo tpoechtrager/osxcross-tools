@@ -710,9 +710,6 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
   if (!parseContentInfo(ber, data, error))
     return false;
 
-  if (data.signer.signedAttributes.empty())
-    return fail("invalid signed attributes in the CMS signature", error);
-
   signer = data.signer;
   result.certificates = data.certificates;
   result.signingTime = signer.signingTime;
@@ -724,6 +721,7 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
   result.hasCDHashes2 = signer.hasCDHashes2;
   result.cdHashes2 = signer.cdHashes2;
   result.detached = data.detached;
+  result.hasSignedAttributes = !signer.signedAttributes.empty();
   std::string reason;
   result.strict =
       isDetachedData(data) && checkSignedAttributes(data, reason);

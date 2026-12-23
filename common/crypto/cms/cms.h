@@ -70,7 +70,8 @@ bool signPackage(const x509::Identity &identity, const util::Bytes &content,
 struct SignedData {
   SignedData()
       : signingTime(0), timestamp(0), hasCDHashes(false),
-        hasCDHashes2(false), detached(true), strict(false) {}
+        hasCDHashes2(false), detached(true),
+        hasSignedAttributes(false), strict(false) {}
 
   std::vector<x509::Certificate> certificates; // in the order of the CMS
   std::vector<x509::Certificate> chain; // the signer and its issuers
@@ -90,6 +91,8 @@ struct SignedData {
   bool hasCDHashes2;
   std::vector<std::pair<std::string, util::Bytes>> cdHashes2;
   bool detached; // without encapsulated content, which verify() ignores
+  // Without signed attributes, the signature covers the content itself.
+  bool hasSignedAttributes;
   // The SignedData is detached id-data, and the signed attributes have this
   // content type and the message digest, each once and with one value
   // (RFC 5652, 11.1 and 11.2). verify() does not demand that.
@@ -99,11 +102,11 @@ struct SignedData {
 // Reads SignedData without checking it, for codesign -d.
 bool parse(const util::Bytes &der, SignedData &data, std::string &error);
 
-// Checks the signature of the signer over the signed attributes, the
-// message digest of 'content', the signatures of the chain and a
-// time-stamp token. Unsigned attributes other than a time-stamp token
-// fail, as with Apple's codesign. Trust in the root is not checked; that
-// is what requirements are for.
+// Checks the signature of the signer over the signed attributes and the
+// message digest of 'content', or over 'content' without signed attributes,
+// the signatures of the chain and a time-stamp token. Unsigned attributes
+// other than a time-stamp token fail, as with Apple's codesign. Trust in the
+// root is not checked; that is what requirements are for.
 bool verify(const util::Bytes &der, const util::Bytes &content,
             SignedData &data, std::string &error);
 

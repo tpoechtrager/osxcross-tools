@@ -287,6 +287,32 @@ TEST("CMS signatures of openssl") {
   CHECK_EQ(verify({}), 0);
   // With the CodeDirectory as encapsulated content.
   CHECK_EQ(verify({"-nodetach"}), 1);
+
+  // Without signed attributes, as Xcode 6 and 7 wrote some signatures.
+  CHECK_EQ(verify({"-noattr"}), 0);
+  CHECK_CONTAINS(harness::runCodesign({"-dvv", path}).err,
+                 "Authority=Developer ID Application: Test (TEAM123456)\n");
+  harness::editDirectory(blobs, [](signature::CodeDirectory &directory) {
+    directory.flags |= signature::FlagRuntime;
+  });
+  harness::writeBlobs(path, blobs);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 1);
+
+  // An additional CodeDirectory that nobody signed must not say anything
+  // else. Apple's codesign accepts other flags in it.
+  REQUIRE(harness::runCodesign({"-f", "-s", pki.identityPEM,
+                                "--digest-algorithm=sha1,sha256", path})
+              .exitCode == 0);
+  blobs = harness::readBlobs(path);
+  CHECK_EQ(verify({"-noattr"}), 0);
+  harness::editDirectory(
+      blobs,
+      [](signature::CodeDirectory &directory) {
+        directory.flags |= signature::FlagRuntime;
+      },
+      signature::SlotAlternateCodeDirectories);
+  harness::writeBlobs(path, blobs);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 1);
 }
 
 TEST("the certificate chain must be valid for code signing") {

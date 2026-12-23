@@ -120,6 +120,8 @@ struct Archive {
   std::string stampedData;
   // The CMS signature of openssl holds the signed content.
   bool attachedCms = false;
+  // The CMS signature of openssl has no signed attributes.
+  bool directCms = false;
 };
 
 x509::Identity readIdentity(const std::string &name,
@@ -263,6 +265,9 @@ std::string makeArchive(const Archive &spec) {
     if (spec.attachedCms)
       command.push_back("-nodetach");
 
+    if (spec.directCms)
+      command.push_back("-noattr");
+
     harness::runOpenSSL(command);
     cms = readTmp("toc.cms");
     REQUIRE(cms.size() + 16 <= cmsSlot);
@@ -384,6 +389,13 @@ TEST("CMS signatures of XAR archives that fail") {
   CHECK(check(changed, makeTrust(), result, error) ==
         archive::XAR_SIGNATURE_INVALID);
   CHECK_CONTAINS(error, "data after the CMS signature");
+
+  // A valid CMS signature without signed attributes.
+  spec.directCms = true;
+  CHECK(check(makeArchive(spec), makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "invalid signed attributes");
+  spec.directCms = false;
 
   // A CMS signer for another purpose, with a valid RSA signature.
   harness::makeCertificate("codesigner", "int",
