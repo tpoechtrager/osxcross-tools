@@ -370,6 +370,14 @@ For compatibility with existing scripts, `osxcross-codesign` accepts but ignores
 A successful verification tells you that the signature matches the content checked. It does  
 not tell you whether macOS trusts the signer or will allow the app to run.
 
+Verification rejects some files that Apple's `codesign` on macOS 26 accepts. Signing tools do not  
+write them:
+
+- Mach-O files with two `LC_CODE_SIGNATURE` commands, or whose signature precedes the code  
+- CodeDirectories with different identifiers, or that do not cover all parts of the signature  
+- apps with an architecture that does not seal the resources  
+- resource rules or sets of requirements that need too much time or memory
+
 ## Build options
 
 The build checks for a working copy of OpenSSL (3.0 or later) or LibreSSL and prints the  
