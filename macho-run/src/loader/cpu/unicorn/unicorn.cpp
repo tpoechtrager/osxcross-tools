@@ -119,12 +119,35 @@ public:
   struct Block {
     uint8_t* p;
     uint64_t size;
-    bool shared; // with other processes
+    bool shared;   // with other processes
+    bool readOnly; // the host pages cannot be written
   };
 
   // Guest ranges that are host memory (mapFile, mapHostFile, mapShared). The guest works with 4 KB pages, the host
   // may have larger ones: P need not be host page aligned, and several blocks can share a host page.
   std::map<uint64_t, Block> blocks;
+  bool readOnlyBlocks = false; // there is or was a block with readOnly
+
+  // Whether a block whose host pages cannot be written overlaps [addr, addr + n).
+  bool readOnlyHost(uint64_t addr, uint64_t n) const {
+    if (!readOnlyBlocks) {
+      return false;
+    }
+
+    auto it = blocks.upper_bound(addr);
+
+    if (it != blocks.begin()) {
+      --it;
+    }
+
+    for (; it != blocks.end() && it->first < addr + n; ++it) {
+      if (it->second.readOnly && it->first + it->second.size > addr) {
+        return true;
+      }
+    }
+
+    return false;
+  }
 
   static uint64_t hostPage() {
     static const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
@@ -402,11 +425,11 @@ public:
           it = blocks.erase(it);
 
           if (s < cs) {
-            blocks[s] = {p, cs - s, b.shared};
+            blocks[s] = {p, cs - s, b.shared, b.readOnly};
           }
 
           if (ce < e) {
-            blocks[ce] = {p + (ce - s), e - ce, b.shared};
+            blocks[ce] = {p + (ce - s), e - ce, b.shared, b.readOnly};
           }
         } else {
           ++it;
@@ -438,9 +461,9 @@ public:
       return false;
     }
 
-    // A file that is not open for writing is mapped privately: the program cannot write it, and
-    // a write of the loader (a system call that fills a buffer) must not fault in this process.
-    if (fb && mmap(m, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd,
+    // Also shared for a file that is not open for writing: macOS does not show later writes of the file in a private
+    // mapping. The program cannot make it writable, and write() and hostPtr() refuse the range.
+    if (fb && mmap(m, fb, writable ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED | MAP_FIXED, fd,
                    (off_t)(off - delta)) == MAP_FAILED) {
       munmap(m, len);
       return false;
@@ -453,7 +476,8 @@ public:
       return false;
     }
 
-    blocks[addr] = {p, size, true};
+    blocks[addr] = {p, size, true, !writable};
+    readOnlyBlocks |= !writable;
     return true;
   }
 
@@ -478,7 +502,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size, true};
+    blocks[addr] = {(uint8_t*)p, size, true, false};
     return true;
   }
 
@@ -513,7 +537,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size, true};
+    blocks[addr] = {(uint8_t*)p, size, true, false};
     return true;
   }
 
@@ -530,7 +554,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {p, size, false};
+    blocks[addr] = {p, size, false, false};
     return true;
   }
 
@@ -568,7 +592,7 @@ public:
     return found;
   }
 
-  uint8_t* hostPtr(uint64_t addr, size_t n, bool) override {
+  uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override {
     auto l = lazyAt(addr);
 
     if (l != lazy.end()) {
@@ -582,7 +606,8 @@ public:
     }
 
     --it;
-    return addr - it->first < it->second.size && n <= it->second.size - (addr - it->first)
+    return addr - it->first < it->second.size && n <= it->second.size - (addr - it->first) &&
+                   !(write && it->second.readOnly)
                ? it->second.p + (addr - it->first)
                : nullptr;
   }
@@ -596,6 +621,11 @@ public:
   }
 
   bool write(uint64_t addr, const void* buf, size_t n) override {
+    // uc_mem_write ignores the protection of the guest, so it would fault here.
+    if (readOnlyHost(addr, n)) {
+      return false;
+    }
+
     if (!lazy.empty()) {
       lazyTouch(addr, n);
     }
