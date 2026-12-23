@@ -48,10 +48,7 @@ bool signDetached(const util::Bytes &code,
 
   for (uint8_t type : detachedOptions.hashTypes) {
     signature::CodeDirectory directory;
-    // The lowest version with the fields in use, as in Apple's
-    // CodeDirectory::Builder.
-    directory.version = teamID.empty() ? signature::VersionScatter
-                                       : signature::VersionTeamID;
+    directory.version = getDirectoryVersion(code.size(), teamID);
     directory.flags = metadata.flags;
     directory.identifier = metadata.identifier;
     directory.teamID = teamID;

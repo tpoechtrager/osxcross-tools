@@ -17,6 +17,7 @@
 #include "common/base/udif/trailer.h"
 #include "dmg/dmg.h"
 #include "harness/csverify.h"
+#include "sign/common.h"
 #include "common/codesign/signature/code-directory.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -60,6 +61,17 @@ const std::string Entitlements =
     "</dict></plist>\n";
 
 } // unnamed namespace
+
+TEST("the CodeDirectory version of a large file has codeLimit64") {
+  CHECK_EQ(sign::getDirectoryVersion(0xffffffffu, ""),
+           signature::VersionScatter);
+  CHECK_EQ(sign::getDirectoryVersion(0xffffffffu, "TEAM123456"),
+           signature::VersionTeamID);
+  CHECK_EQ(sign::getDirectoryVersion(0x100000000ULL, ""),
+           signature::VersionCodeLimit64);
+  CHECK_EQ(sign::getDirectoryVersion(0x100000000ULL, "TEAM123456"),
+           signature::VersionCodeLimit64);
+}
 
 TEST("ad-hoc signatures of disk images") {
   for (const char *name : {"small.dmg", "mid.dmg"}) {

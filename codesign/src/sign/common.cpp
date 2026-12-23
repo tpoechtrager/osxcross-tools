@@ -131,6 +131,13 @@ bool makeMetadata(const Options &options,
   return true;
 }
 
+uint32_t getDirectoryVersion(uint64_t codeLimit, const std::string &teamID) {
+  if (codeLimit > 0xffffffffu)
+    return signature::VersionCodeLimit64;
+
+  return teamID.empty() ? signature::VersionScatter : signature::VersionTeamID;
+}
+
 uint32_t countSpecialSlots(const std::vector<blob::Entry> &blobs,
                            uint32_t lowest) {
   uint32_t count = lowest;

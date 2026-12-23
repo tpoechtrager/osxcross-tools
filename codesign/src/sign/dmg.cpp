@@ -86,11 +86,8 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
 
   for (uint8_t type : imageOptions.hashTypes) {
     signature::CodeDirectory directory;
-    // The lowest version with the fields in use, as in Apple's
-    // CodeDirectory::Builder; a disk image has no executable segment and
-    // no runtime version.
-    directory.version = teamID.empty() ? signature::VersionScatter
-                                       : signature::VersionTeamID;
+    // A disk image has no executable segment and no runtime version.
+    directory.version = getDirectoryVersion(image.dataEnd, teamID);
     directory.flags = metadata.flags;
     directory.identifier = metadata.identifier;
     directory.teamID = teamID;

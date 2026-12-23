@@ -49,6 +49,11 @@ bool makeMetadata(const Options &options,
                   bool takesEntitlements, Metadata &metadata,
                   std::string &error);
 
+// The version of the CodeDirectory of a disk image or a detached signature:
+// the lowest one with the fields in use, as in Apple's
+// CodeDirectory::Builder. A code limit above 32 bits needs codeLimit64.
+uint32_t getDirectoryVersion(uint64_t codeLimit, const std::string &teamID);
+
 // The number of special slots: the highest slot of a blob, at least
 // 'lowest'.
 uint32_t countSpecialSlots(const std::vector<blob::Entry> &blobs,
