@@ -263,13 +263,26 @@ bool completeChain(const keychain::Reader &reader, const LookupPolicy &policy,
   for (const x509::Certificate &certificate : certificates)
     missing = missing && certificate.subjectName != last.issuer;
 
-  if (missing)
-    error = "the certificate of the issuer \"" +
-            x509::getCommonName(last.issuer) + "\" of \"" +
-            last.commonName +
-            "\" is missing; put it into the file or the keychain directory";
-  else
+  if (!missing) {
     error = reason;
+    return false;
+  }
+
+  error = "the certificate of the issuer \"" +
+          x509::getCommonName(last.issuer) + "\" of \"" + last.commonName +
+          "\" is missing; put it into the file or the keychain directory";
+
+  // The files with a password are only opened for an identity.
+  std::string locked;
+
+  for (const keychain::File &file : reader.files()) {
+    if (file.locked)
+      locked += (locked.empty() ? "" : ", ") + file.path;
+  }
+
+  if (!locked.empty())
+    error += " (not opened, because another file has the identity, and with "
+             "a password: " + locked + ")";
 
   return false;
 }

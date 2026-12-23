@@ -181,6 +181,27 @@ TEST("a chain without one of the issuers is refused") {
   CHECK_EQ(findError(join("self.pem", {"alone.key", "alone.pem"})), "");
 }
 
+TEST("an issuer that is only in a file with a password") {
+  harness::makeCertificate("root", "", CA);
+  harness::makeCertificate("ca", "root", CA);
+  harness::makeCertificate("leaf", "ca", Leaf);
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+  std::string content;
+  REQUIRE(ut::readFile(join("only.pem", {"leaf.key", "leaf.pem"}), content));
+  REQUIRE(ut::writeFile(dir + "/leaf.pem", content));
+  join("issuers.pem", {"ca.pem", "root.pem"});
+  harness::runOpenSSL({"pkcs12", "-export", "-nokeys", "-in", "issuers.pem",
+                       "-out", "keychain/issuers.p12", "-passout",
+                       "pass:secret"});
+
+  CHECK_EQ(findError("Test leaf", {dir}),
+           "Test leaf: the certificate of the issuer \"Test ca\" of \"Test "
+           "leaf\" is missing; put it into the file or the keychain directory "
+           "(not opened, because another file has the identity, and with a "
+           "password: " + dir + "/issuers.p12)");
+}
+
 TEST("two issuers with the same name") {
   harness::makeCertificate("root", "", CA);
   harness::makeCertificate("ca", "root", CA);
