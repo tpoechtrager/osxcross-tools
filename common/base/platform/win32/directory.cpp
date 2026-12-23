@@ -48,6 +48,15 @@ void Directory::swap(Directory &other) {
 }
 
 bool Directory::openRoot(const std::string &) { return unsupported(); }
+bool Directory::duplicate(Directory &) const { return unsupported(); }
+bool Directory::makeHardLink(const Directory &, const std::string &,
+                             const std::string &) {
+  return unsupported();
+}
+bool Directory::makeTempHardLink(const Directory &, const std::string &,
+                                 std::string &) {
+  return unsupported();
+}
 bool Directory::openChild(const std::string &, Directory &) {
   return unsupported();
 }

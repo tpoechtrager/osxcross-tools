@@ -459,4 +459,172 @@ TEST("a umask that removes bits of 0600 or 0700 is lifted") {
   umask(old);
 }
 
+namespace {
+
+struct stat statOf(const std::string &path) {
+  struct stat info;
+  REQUIRE(lstat(path.c_str(), &info) == 0);
+  return info;
+}
+
+bool sameFile(const std::string &a, const std::string &b) {
+  const struct stat first = statOf(a), second = statOf(b);
+  return first.st_dev == second.st_dev && first.st_ino == second.st_ino;
+}
+
+// scan() and makeHardLink(), as a format would.
+bool putLink(unpack::Extractor &extractor, const std::string &source,
+             const std::string &path, std::string &error,
+             uint64_t size = 1) {
+  const unpack::Entry entry = makeEntry(path, unpack::Entry::FILE, 0640, size);
+  bool selected = false;
+  return extractor.scan(entry, selected, error) &&
+         extractor.makeHardLink(source, entry, error);
+}
+
+} // unnamed namespace
+
+TEST("hard links are made at the end, also below closed directories") {
+  Target target("extract-hardlinks");
+  unpack::Limits limits;
+  // The data counts once.
+  limits.maxBytes = 3;
+  unpack::Extractor extractor(target.root, limits, std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("d", unpack::Entry::DIRECTORY, 0500), "",
+              error));
+  REQUIRE(put(extractor, makeEntry("d/e", unpack::Entry::DIRECTORY, 0500), "",
+              error));
+  REQUIRE(put(extractor, makeEntry("d/e/f", unpack::Entry::FILE, 0640, 3),
+              "abc", error));
+  REQUIRE(putLink(extractor, "d/e/f", "d/e/g", error, 3));
+  REQUIRE(putLink(extractor, "d/e/f", "top", error, 3));
+  // A parent without an entry of its own is created.
+  REQUIRE(putLink(extractor, "d/e/f", "x/y/h", error, 3));
+  REQUIRE(put(extractor, makeEntry("t", unpack::Entry::FILE, 0644, 0), "",
+              error));
+  REQUIRE(putLink(extractor, "t", "d/t", error, 0));
+  CHECK(!ut::pathExists(target.path + "/top"));
+  REQUIRE(extractor.finish(error));
+
+  for (const char *path : {"d/e/g", "top", "x/y/h"}) {
+    ut::Context context(path);
+    CHECK(sameFile(target.path + "/d/e/f", target.path + "/" + path));
+  }
+
+  CHECK(sameFile(target.path + "/t", target.path + "/d/t"));
+  CHECK_EQ(statOf(target.path + "/top").st_nlink, 4u);
+  CHECK_EQ(contentOf(target.path + "/x/y/h"), "abc");
+  CHECK_EQ(modeOf(target.path + "/top"), 0640u & ~platform::getUmask());
+  CHECK_EQ(modeOf(target.path + "/d/e"), 0500u & ~platform::getUmask());
+  CHECK_CONTAINS(extractor.summary(), "2 files");
+  CHECK_CONTAINS(extractor.summary(), ", 4 hard links");
+  CHECK_NOT_CONTAINS(extractor.summary(), "copies");
+  chmod((target.path + "/d").c_str(), 0700);
+  chmod((target.path + "/d/e").c_str(), 0700);
+}
+
+TEST("a hard link does not replace a name without -f and collides") {
+  Target target("extract-hardlink-names");
+  REQUIRE(ut::writeFile(target.path + "/old", "old"));
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("f", unpack::Entry::FILE, 0644, 1), "x",
+              error));
+  CHECK(!putLink(extractor, "f", "old", error));
+  CHECK_CONTAINS(error, "exists");
+  CHECK(!putLink(extractor, "f", "../out", error));
+  CHECK(!putLink(extractor, "../f", "g", error));
+  REQUIRE(putLink(extractor, "f", "g", error));
+  // The name is taken; a file with it is found when the links are made.
+  REQUIRE(put(extractor, makeEntry("g", unpack::Entry::FILE, 0644, 1), "y",
+              error));
+  CHECK(!extractor.finish(error));
+  CHECK_CONTAINS(error, "collides");
+  CHECK_EQ(contentOf(target.path + "/g"), "y");
+  CHECK_EQ(contentOf(target.path + "/old"), "old");
+  CHECK(!ut::pathExists(target.path + "/../out"));
+}
+
+TEST("a hard link replaces files and links with -f, and follows none") {
+  Target target("extract-hardlink-replace");
+  const std::string outside = ut::tmpDir() + "/extract-hardlink-outside";
+  ut::removeAll(outside);
+  REQUIRE(ut::makeDirs(outside));
+  REQUIRE(ut::writeFile(outside + "/victim", "victim"));
+  REQUIRE(ut::writeFile(target.path + "/file", "old"));
+  REQUIRE(ut::makeSymlink(outside + "/victim", target.path + "/soft"));
+  REQUIRE(ut::makeSymlink(outside, target.path + "/dir"));
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  extractor.setReplace(true);
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("f", unpack::Entry::FILE, 0644, 1), "x",
+              error));
+  REQUIRE(putLink(extractor, "f", "file", error));
+  REQUIRE(putLink(extractor, "f", "soft", error));
+  CHECK(!putLink(extractor, "f", "dir/l", error));
+  REQUIRE(extractor.finish(error));
+  CHECK(sameFile(target.path + "/f", target.path + "/file"));
+  CHECK(sameFile(target.path + "/f", target.path + "/soft"));
+  CHECK_EQ(contentOf(outside + "/victim"), "victim");
+  CHECK_EQ(statOf(outside + "/victim").st_nlink, 1u);
+  CHECK(!ut::pathExists(outside + "/l"));
+  std::vector<std::string> names;
+  REQUIRE(target.root.listNames(names, 1 << 20));
+  CHECK_EQ(names.size(), 4u);
+}
+
+TEST("no hard link is made after an error") {
+  Target target("extract-hardlink-error");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("f", unpack::Entry::FILE, 0644, 1), "x",
+              error));
+  REQUIRE(putLink(extractor, "f", "g", error));
+  CHECK(!put(extractor, makeEntry("f", unpack::Entry::FILE, 0644, 1), "y",
+             error));
+  CHECK(!ut::pathExists(target.path + "/g"));
+}
+
+// ext4 allows 65000 links to a file and the BSDs 32767; other file systems
+// take them all.
+TEST("a hard link that the file system refuses is a copy") {
+  Target target("extract-hardlink-limit");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("f", unpack::Entry::FILE, 0644, 1), "x",
+              error));
+  // Small directories, which every file system searches fast.
+  const int count = 66000;
+  const auto name = [](int i) {
+    return "d" + std::to_string(i / 500) + "/" + std::to_string(i);
+  };
+
+  for (int i = 0; i < count; i++)
+    REQUIRE(putLink(extractor, "f", name(i), error));
+
+  REQUIRE(extractor.finish(error));
+  const struct stat first = statOf(target.path + "/f");
+  const std::string last = target.path + "/" + name(count - 1);
+  CHECK_EQ(contentOf(last), "x");
+
+  if (first.st_nlink < static_cast<nlink_t>(count) + 1) {
+    CHECK(!sameFile(target.path + "/f", last));
+    CHECK_CONTAINS(extractor.summary(), "as copies");
+  } else {
+    CHECK(sameFile(target.path + "/f", last));
+  }
+
+  ut::removeAll(target.path);
+}
+
 #endif

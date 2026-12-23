@@ -344,6 +344,38 @@ TEST("Directory works with a umask that removes the owner bits") {
   CHECK_EQ(statOf(root + "/d/f").st_mode & 07777, 0600u);
 }
 
+TEST("Directory makes hard links, also of a symbolic link itself") {
+  const std::string root = makeRoot("dir-hardlink");
+  const std::string outside = makeRoot("dir-hardlink-outside");
+  REQUIRE(ut::writeFile(outside + "/victim", "keep", 0644));
+  REQUIRE(ut::writeFile(root + "/f", "x", 0644));
+  REQUIRE(ut::makeSymlink(outside + "/victim", root + "/soft"));
+  platform::Directory directory, other;
+  REQUIRE(directory.openRoot(root));
+  REQUIRE(directory.duplicate(other));
+  REQUIRE(directory.makeHardLink(other, "f", "g"));
+  CHECK_EQ(statOf(root + "/g").st_ino, statOf(root + "/f").st_ino);
+  CHECK(!directory.makeHardLink(other, "f", "g"));
+  CHECK_EQ(errno, EEXIST);
+  CHECK(!directory.makeHardLink(other, "f", "a/b"));
+  CHECK_EQ(errno, EINVAL);
+  CHECK(!directory.makeHardLink(other, "..", "h"));
+  CHECK_EQ(errno, EINVAL);
+  // The link is linked, not what it points to.
+  REQUIRE(directory.makeHardLink(other, "soft", "soft2"));
+  struct stat info;
+  REQUIRE(lstat((root + "/soft2").c_str(), &info) == 0);
+  CHECK(S_ISLNK(info.st_mode));
+  CHECK_EQ(statOf(outside + "/victim").st_nlink, 1u);
+
+  // rename() over another name of the same file does nothing.
+  std::string temporary;
+  REQUIRE(directory.makeTempHardLink(other, "f", temporary));
+  REQUIRE(directory.renameEntry(temporary, "g"));
+  CHECK(ut::pathExists(root + "/" + temporary));
+  CHECK(directory.removeFile(temporary));
+}
+
 TEST("Directory leaves a directory without permissions to the caller") {
   const std::string root = makeRoot("dir-zero");
   platform::Directory directory, child, again;

@@ -58,6 +58,9 @@ public:
   // a symbolic link (also not one that points to a directory).
   bool openRoot(const std::string &path);
 
+  // Makes 'other' another handle of this directory; 'other' is closed first.
+  bool duplicate(Directory &other) const;
+
   // Opens an existing subdirectory; 'child' is closed first. Fails if the
   // name is a symbolic link, also one to a directory (errno ELOOP, ENOTDIR or
   // EMLINK, depending on the system). 'child' must be another object.
@@ -87,6 +90,17 @@ public:
   // Creates a symbolic link with this target, as stored. The name must not
   // exist.
   bool makeSymlink(const std::string &target, const std::string &name);
+
+  // Creates a hard link with the name 'name' to the entry 'source' of the
+  // directory 'from'. The name must not exist (errno EEXIST). A symbolic link
+  // at 'source' is linked itself, not followed. Fails for example with EMLINK,
+  // EPERM, ENOTSUP, EOPNOTSUPP or EXDEV where no link can be made.
+  bool makeHardLink(const Directory &from, const std::string &source,
+                    const std::string &name);
+
+  // Like makeHardLink() under a temporary name, as makeTempFile().
+  bool makeTempHardLink(const Directory &from, const std::string &source,
+                        std::string &name);
 
   // Like makeSymlink() under a temporary name, as makeTempFile().
   bool makeTempSymlink(const std::string &target, std::string &name);

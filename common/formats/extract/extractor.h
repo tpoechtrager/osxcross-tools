@@ -24,7 +24,9 @@
 //    Nothing is created outside the directory, below a symbolic link, or by
 //    following one: the tree is written with the functions of
 //    platform::Directory, a name at a time, and symbolic links are created
-//    after everything else.
+//    after everything else. A hard link is made to a file that this run
+//    wrote, before the symbolic links, and only takes a name that could be
+//    given to a file.
 //  - A name is created once. A second entry with the same path, a file where
 //    a directory was, and a name that the file system treats as one that was
 //    already created (case, Unicode normalization) are errors.
@@ -212,9 +214,17 @@ public:
   bool copyFile(const std::string &sourcePath, const Entry &entry,
                 std::string &error);
 
-  // Creates the symbolic links and sets the modes and times of the
-  // directories that this run created. Fails if checkSelection() does, after
-  // doing all of it.
+  // Takes the name of 'entry' for a hard link to the file that was written
+  // for 'sourcePath' (a path as in the archive, of a file that this run
+  // completed and that its owner may read). finish() creates the link; where
+  // the file system cannot, it writes a copy. The size of a linked file
+  // counts against maxBytes once, that of a copy again.
+  bool makeHardLink(const std::string &sourcePath, const Entry &entry,
+                    std::string &error);
+
+  // Creates the hard links, then the symbolic links, and sets the modes and
+  // times of the directories that this run created. Fails if checkSelection()
+  // does, after doing all of it.
   bool finish(std::string &error);
 
   // Removes the file that is being written, if there is one, and adds to
@@ -225,7 +235,8 @@ public:
   void setProgress(Progress *receiver) { progress = receiver; }
 
   // What was written: "Extracted 3 files, 1 directories, 0 symbolic links
-  // (1.20 MB)".
+  // (1.20 MB)", followed by ", 2 hard links" and ", 1 hard links as copies"
+  // if there are any.
   std::string summary() const;
   // How many entries did not get their setuid, setgid or sticky bits; empty
   // if none.
@@ -290,6 +301,11 @@ private:
     int64_t mtime;
   };
 
+  struct HardLink {
+    std::string source; // as joinName() gives it
+    Entry entry;
+  };
+
   bool check(const Entry &entry, std::vector<std::string> &components,
              std::string &error) const;
   bool checkTarget(const Entry &entry, std::string &error) const;
@@ -314,10 +330,15 @@ private:
   bool countBytes(uint64_t &total, const Entry &entry, uint64_t count,
                   std::string &error);
   bool reserveBytes(const Entry &entry, uint64_t count, std::string &error);
-  bool createFile(const Entry &entry, std::string &error);
+  bool createFile(const Entry &entry, CheckMode mode, std::string &error);
   bool finishFile(const Entry &entry, std::string &error);
   bool copyTo(const platform::FileReader &source, const Entry &entry,
-              std::string &error);
+              CheckMode mode, std::string &error);
+  // The directory of the first 'components.size() - 1' components, which
+  // this run wrote into; kept in 'linkSource'.
+  bool openSource(const std::vector<std::string> &components,
+                  std::string &error);
+  bool writeHardLink(const HardLink &link, std::string &error);
   bool writeSymlink(platform::Directory &dir, const Link &link,
                     const std::string &name, bool replacing,
                     std::string &error);
@@ -346,6 +367,11 @@ private:
   // The directories that this run created, by path.
   std::map<std::string, DirectoryInfo> created;
   std::vector<Link> deferred;
+  std::vector<HardLink> hardLinks;
+  uint64_t linked, linkCopies;
+  // The directory of the source of the last hard link, and its path.
+  platform::Directory linkSource;
+  std::string linkSourcePath;
 
   // The names of the directories that existed before, by the identity of the
   // directory, so that two paths to one directory share them.

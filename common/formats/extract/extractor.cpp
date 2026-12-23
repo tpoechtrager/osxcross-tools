@@ -99,8 +99,9 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
       matched(selection.size(), false), secondPass(false), entries(0),
       plannedBytes(0), plannedMemory(0), retained(0), bytes(0), files(0),
       directories(0), links(0), stripped(0),
-      written(0), progress(nullptr), replace(false), rootNames(nullptr),
-      maxLevels(openLevels()), deepDepth(0), missing(false), lastParent(&root),
+      written(0), progress(nullptr), replace(false), linked(0), linkCopies(0),
+      rootNames(nullptr), maxLevels(openLevels()), deepDepth(0),
+      missing(false), lastParent(&root),
       fileOpen(false), replacing(false), fileSize(0) {}
 
 Extractor::~Extractor() { removeCurrent(); }
@@ -748,7 +749,163 @@ bool Extractor::makeSymlink(const Entry &entry, std::string &error) {
   return true;
 }
 
-bool Extractor::createFile(const Entry &entry, std::string &error) {
+bool Extractor::makeHardLink(const std::string &sourcePath, const Entry &entry,
+                             std::string &error) {
+  std::vector<std::string> components, source;
+  std::string reason;
+  HardLink link;
+
+  if (!check(entry, components, error))
+    return false;
+
+  if (components.empty()) {
+    error = quote(entry.path) + ": the name is empty";
+    return false;
+  }
+
+  if (!splitName(sourcePath, source, reason) || source.empty()) {
+    error = "internal error: no file to link to";
+    return false;
+  }
+
+  link.source = joinName(source, source.size());
+  link.entry = entry;
+
+  if (!retain(link.source.size() + entry.path.size(), error))
+    return false;
+
+  // The link is created at the end, but its name is taken now, as for a
+  // symbolic link.
+  Parent parent;
+  bool replacingHere = false;
+
+  if (!openParent(components, false, parent, error))
+    return false;
+
+  if (parent.dir != nullptr &&
+      !checkExisting(parent, components.back(),
+                     joinName(components, components.size()), Entry::FILE,
+                     CLAIM, replacingHere, error))
+    return false;
+
+  if (hasSpecialBits(entry))
+    stripped++;
+
+  hardLinks.push_back(link);
+  return true;
+}
+
+bool Extractor::openSource(const std::vector<std::string> &components,
+                           std::string &error) {
+  const std::string path = joinName(components, components.size() - 1);
+
+  if (linkSource.isOpen() && path == linkSourcePath)
+    return true;
+
+  linkSource.close();
+  platform::Directory current, next;
+  platform::Directory *from = &root;
+
+  for (size_t i = 0; i + 1 < components.size(); i++) {
+    if (!from->openChild(components[i], next)) {
+      error = "cannot open " + quote(joinName(components, i + 1)) + ": " +
+              systemError();
+      return false;
+    }
+
+    current.swap(next);
+    from = &current;
+  }
+
+  // The root is opened again, so that 'linkSource' is always its own.
+  if (components.size() == 1 && !root.duplicate(current)) {
+    error = "cannot open the target again: " + systemError();
+    return false;
+  }
+
+  linkSource.swap(current);
+  linkSourcePath = path;
+  return true;
+}
+
+// Creates one deferred hard link, or a copy where no link can be made. With
+// replacement the new entry has a temporary name first.
+bool Extractor::writeHardLink(const HardLink &link, std::string &error) {
+  std::vector<std::string> components, source;
+  std::string reason;
+  Parent parent;
+  bool replacingHere = false;
+  splitName(link.entry.path, components, reason);
+  splitName(link.source, source, reason);
+  const std::string path = joinName(components, components.size());
+
+  if (!openParent(components, true, parent, error) ||
+      !checkExisting(parent, components.back(), path, Entry::FILE, REUSE,
+                     replacingHere, error) ||
+      !openSource(source, error))
+    return false;
+
+  const std::string &name = components.back();
+  std::string made = name;
+  const bool done =
+      replacingHere
+          ? parent.dir->makeTempHardLink(linkSource, source.back(), made)
+          : parent.dir->makeHardLink(linkSource, source.back(), name);
+
+  if (!done) {
+    const int errorNumber = errno;
+
+    if (errorNumber != EPERM && errorNumber != EMLINK &&
+        errorNumber != ENOTSUP && errorNumber != EOPNOTSUPP &&
+        errorNumber != EXDEV)
+      return collision(path, errorNumber, error);
+
+    platform::FileReader reader;
+
+    if (!reserveBytes(link.entry, 1, error))
+      return false;
+
+    if (!linkSource.openFile(source.back(), reader)) {
+      error = "cannot read " + quote(link.source) + " again to copy it: " +
+              systemError();
+      return false;
+    }
+
+    if (reader.getSize() != link.entry.size) {
+      error = quote(link.entry.path) + " is a hard link to " +
+              quote(link.source) + ", which has another size";
+      return false;
+    }
+
+    primary = Entry();
+    primary.path = link.source;
+    primary.size = link.entry.size;
+    linkCopies++;
+    return copyTo(reader, link.entry, REUSE, error);
+  }
+
+  if (replacingHere) {
+    const bool renamed = parent.dir->renameEntry(made, name);
+
+    if (!renamed)
+      error = "cannot replace " + quote(path) + ": " + systemError();
+
+    // rename() does nothing if both names are the same file already.
+    if (!parent.dir->removeFile(made) && errno != ENOENT && !renamed)
+      error += "; cannot remove " + quote(made) + ": " + systemError();
+
+    if (!renamed)
+      return false;
+  }
+
+  linked++;
+  announce(util::escape(link.entry.path) +
+           (replacingHere ? " (replaced)" : ""));
+  return true;
+}
+
+bool Extractor::createFile(const Entry &entry, CheckMode mode,
+                           std::string &error) {
   std::vector<std::string> components;
 
   if (!check(entry, components, error))
@@ -767,7 +924,7 @@ bool Extractor::createFile(const Entry &entry, std::string &error) {
 
   bool replaceHere = false;
 
-  if (!checkExisting(parent, components.back(), path, entry.type, CLAIM,
+  if (!checkExisting(parent, components.back(), path, entry.type, mode,
                      replaceHere, error))
     return false;
 
@@ -862,7 +1019,7 @@ bool Extractor::copyFile(const std::string &sourcePath, const Entry &entry,
   primary = Entry();
   primary.path = sourcePath;
   primary.size = entry.size;
-  return copyTo(reader, entry, error);
+  return copyTo(reader, entry, CLAIM, error);
 }
 
 bool Extractor::beginFile(const Entry &entry, bool writeHere,
@@ -895,7 +1052,7 @@ bool Extractor::beginFile(const Entry &entry, bool writeHere,
   for (Entry &copy : copies)
     copy.size = entry.size;
 
-  return createFile(primary, error);
+  return createFile(primary, CLAIM, error);
 }
 
 bool Extractor::write(const uint8_t *data, size_t size, std::string &error) {
@@ -961,8 +1118,8 @@ bool Extractor::finishFile(const Entry &entry, std::string &error) {
 }
 
 bool Extractor::copyTo(const platform::FileReader &source, const Entry &entry,
-                       std::string &error) {
-  if (!createFile(entry, error))
+                       CheckMode mode, std::string &error) {
+  if (!createFile(entry, mode, error))
     return false;
 
   std::vector<uint8_t> buffer(
@@ -1034,7 +1191,7 @@ bool Extractor::endFile(std::string &error) {
   copies.clear();
 
   for (const Entry &copy : pending) {
-    if (!copyTo(reader, copy, error))
+    if (!copyTo(reader, copy, CLAIM, error))
       return false;
   }
 
@@ -1097,6 +1254,14 @@ bool Extractor::finish(std::string &error) {
     error = "internal error: a file is still open";
     return false;
   }
+
+  for (const HardLink &link : hardLinks) {
+    if (!writeHardLink(link, error))
+      return false;
+  }
+
+  hardLinks.clear();
+  linkSource.close();
 
   for (const Link &link : deferred) {
     std::vector<std::string> components;
@@ -1175,7 +1340,15 @@ std::string Extractor::summary() const {
            static_cast<unsigned long long>(directories),
            static_cast<unsigned long long>(links),
            util::formatBytes(bytes).c_str());
-  return text;
+  std::string result = text;
+
+  if (linked != 0)
+    result += ", " + std::to_string(linked) + " hard links";
+
+  if (linkCopies != 0)
+    result += ", " + std::to_string(linkCopies) + " hard links as copies";
+
+  return result;
 }
 
 std::string Extractor::strippedNote() const {

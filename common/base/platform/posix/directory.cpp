@@ -180,6 +180,22 @@ bool Directory::openRoot(const std::string &path) {
   return true;
 }
 
+bool Directory::duplicate(Directory &other) const {
+  if (!isOpen() || &other == this) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  const int copy = fcntl(fd(*this), F_DUPFD_CLOEXEC, 0);
+
+  if (copy < 0)
+    return false;
+
+  other.close();
+  other.handle = copy;
+  return true;
+}
+
 bool Directory::openChild(const std::string &name, Directory &child) {
   if (!isOpen() || &child == this || !isValidDirectoryEntryName(name)) {
     errno = isOpen() ? EINVAL : EBADF;
@@ -314,6 +330,45 @@ bool Directory::makeTempSymlink(const std::string &target,
       return false;
 
     if (makeSymlink(target, candidate)) {
+      name = candidate;
+      return true;
+    }
+
+    if (errno != EEXIST)
+      return false;
+  }
+
+  errno = EEXIST;
+  return false;
+}
+
+bool Directory::makeHardLink(const Directory &from, const std::string &source,
+                             const std::string &name) {
+  if (!isOpen() || !from.isOpen() || !isValidDirectoryEntryName(source) ||
+      !isValidDirectoryEntryName(name)) {
+    errno = isOpen() && from.isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  // Without AT_SYMLINK_FOLLOW a symbolic link is not followed.
+  return linkat(fd(from), source.c_str(), fd(*this), name.c_str(), 0) == 0;
+}
+
+bool Directory::makeTempHardLink(const Directory &from,
+                                 const std::string &source,
+                                 std::string &name) {
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  for (int i = 0; i < TempNameTries; i++) {
+    std::string candidate;
+
+    if (!randomTempName(candidate))
+      return false;
+
+    if (makeHardLink(from, source, candidate)) {
       name = candidate;
       return true;
     }
