@@ -328,6 +328,7 @@ struct class_info {
   size_t nproperties;
   uint32_t instance_start;    // of class_ro, moved along if the superclass has grown
   pthread_t initializing_thread;
+  struct class_info* next_initializing;
 };
 
 enum {
@@ -338,6 +339,7 @@ enum {
   CI_LOADED = 64,         // +load was called
   CI_ROOT = 128,
   CI_INSTANTIATED = 256,  // the runtime has made an instance
+  CI_INITIALIZE_LOST = 512, // fork left the thread behind that runs +initialize
 };
 
 // The empty cache that the compiler puts into the class structures. A realized class has its class_info there.
@@ -644,6 +646,7 @@ IMP objc_msg_lookup(id self, SEL sel) {
 // --- +initialize -----------------------------------------------------------------------------------------------
 static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t init_cond = PTHREAD_COND_INITIALIZER;
+static struct class_info* initializing; // the classes whose +initialize runs; under init_lock
 
 static void initialize_class(Class cls) {
   struct class_info* ci = class_info(cls);
@@ -657,6 +660,11 @@ static void initialize_class(Class cls) {
       pthread_mutex_unlock(&init_lock);
       return;
     }
+    if (ci->flags & CI_INITIALIZE_LOST) {
+      pthread_mutex_unlock(&init_lock); // abort may run a handler of the program
+      _objc_fatal("+[%s initialize] may have been in progress in another thread when fork() was called. "
+                  "We cannot safely call it or ignore it in the fork() child process. Crashing instead.", ci->name);
+    }
     if (!(ci->flags & CI_INITIALIZING))
       break;
     if (pthread_equal(ci->initializing_thread, pthread_self())) {
@@ -668,6 +676,8 @@ static void initialize_class(Class cls) {
   }
   __atomic_fetch_or(&ci->flags, CI_INITIALIZING, __ATOMIC_RELAXED);
   ci->initializing_thread = pthread_self();
+  ci->next_initializing = initializing;
+  initializing = ci;
   pthread_mutex_unlock(&init_lock);
   IMP imp = lookup_imp(cls->isa, SEL_initialize);
   if (imp)
@@ -675,6 +685,11 @@ static void initialize_class(Class cls) {
   pthread_mutex_lock(&init_lock);
   __atomic_fetch_or(&ci->flags, CI_INITIALIZED, __ATOMIC_RELEASE);
   __atomic_fetch_and(&ci->flags, ~CI_INITIALIZING, __ATOMIC_RELAXED);
+  for (struct class_info** p = &initializing; *p; p = &(*p)->next_initializing)
+    if (*p == ci) {
+      *p = ci->next_initializing;
+      break;
+    }
   pthread_cond_broadcast(&init_cond);
   pthread_mutex_unlock(&init_lock);
 }
@@ -2867,6 +2882,10 @@ static void fork_release(void) {
 
 static void fork_child(void) {
   pthread_cond_init(&init_cond, NULL); // its waiters do not exist here
+  // A +initialize of another thread never ends here. macOS 26 ends the child when it uses that class.
+  for (struct class_info* ci = initializing; ci; ci = ci->next_initializing)
+    if (!pthread_equal(ci->initializing_thread, pthread_self()))
+      __atomic_fetch_or(&ci->flags, CI_INITIALIZE_LOST, __ATOMIC_RELAXED);
   // As on macOS 26, no other thread holds @synchronized any more.
   for (struct sync_data* d = sync_list; d; d = d->next)
     if (pthread_mutex_trylock(&d->mutex))

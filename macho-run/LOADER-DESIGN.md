@@ -317,7 +317,8 @@ which uses the heap instead.
 
 The Objective-C runtime is a library of its own and takes its locks in `pthread_atfork` handlers  
 ([objc/objc-runtime.c](src/macho-runtime/objc/objc-runtime.c)), before the locks above. Their order is in the  
-comment there. As on macOS 26, an object that another thread held with `@synchronized` is free in the child.
+comment there. As on macOS 26, an object that another thread held with `@synchronized` is free in the child, and a  
+class whose `+initialize` another thread ran at that moment ends the child with `SIGABRT` when it uses the class.
 
 ### vfork with `--native`
 

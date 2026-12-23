@@ -5,3 +5,4 @@ lock 3: 40 forks
 lock 4: 40 forks
 lock 5: 40 forks
 @synchronized: ok
++initialize: ok
