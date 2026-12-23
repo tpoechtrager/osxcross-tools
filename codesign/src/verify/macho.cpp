@@ -53,6 +53,26 @@ bool isCode(const util::Bytes &slice) {
   }
 }
 
+// Whether the signature is behind the load commands and all segments. It
+// covers only what is in front of it.
+bool isBehindContent(const macho::Image &image) {
+  const uint64_t offset = image.signatureOffset;
+
+  if (offset < uint64_t(image.headerSize) + image.commandsSize)
+    return false;
+
+  const macho::Segment *linkedit = image.findSegment("__LINKEDIT");
+
+  for (const macho::Segment &segment : image.segments) {
+    const uint64_t size = &segment == linkedit ? 0 : segment.fileSize;
+
+    if (segment.fileSize && segment.fileOffset + size > offset)
+      return false;
+  }
+
+  return true;
+}
+
 bool checkSlice(const util::Bytes &slice, const Options &options,
                 Result &result) {
   macho::Image image;
@@ -64,13 +84,12 @@ bool checkSlice(const util::Bytes &slice, const Options &options,
   if (!options.external && !image.hasSignature)
     return fail(result, NOT_SIGNED, "");
 
+  if (image.hasSignature && !isBehindContent(image))
+    return fail(result, INVALID, "the signature does not cover the code");
+
   signature::EmbeddedSignature embedded;
 
   if (options.external) {
-    if (image.hasSignature &&
-        image.signatureOffset < image.headerSize + image.commandsSize)
-      return fail(result, INVALID, "the signature overlaps the Mach-O header");
-
     if (image.hasSignature &&
         uint64_t(image.signatureOffset) + image.signatureSize != slice.size())
       return fail(result, INVALID, "data after the embedded signature");

@@ -15,6 +15,8 @@
 
 #include "verify/signature.h"
 
+#include <algorithm>
+
 #include "common/base/macho/image.h"
 #include "common/codesign/signature/slots.h"
 #include "harness/bundles.h"
@@ -22,6 +24,7 @@
 #include "harness/signatures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
+#include "verify/macho.h"
 
 namespace {
 
@@ -86,6 +89,39 @@ public:
 };
 
 } // unnamed namespace
+
+TEST("a signature in front of the code") {
+  // The CodeDirectory covers only the load commands. Apple's codesign accepts
+  // this file.
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-f", "-s", "-", path}).exitCode == 0);
+  std::vector<blob::Entry> blobs = harness::readBlobs(path);
+  std::string text, error;
+  REQUIRE(ut::readFile(path, text));
+  util::Bytes data = util::toBytes(text);
+  macho::Image image;
+  REQUIRE(macho::parseImage(data, image, error));
+  REQUIRE(verify::verifyMachO(data, verify::Options()).status ==
+          verify::VALID);
+
+  const uint32_t offset =
+      static_cast<uint32_t>(image.headerSize) + image.commandsSize;
+  util::writeLE32(data.data() + image.signatureCommandOffset + 8, offset);
+  util::writeLE32(data.data() + image.signatureCommandOffset + 12,
+                  static_cast<uint32_t>(data.size()) - offset);
+  harness::editDirectory(blobs, [&](signature::CodeDirectory &directory) {
+    directory.codeLimit = offset;
+    directory.codeSlots = signature::hashPages(
+        data.data(), offset, directory.getPageSize(), directory.hashType);
+  });
+  const util::Bytes superBlob =
+      blob::makeSuperBlob(blob::MagicEmbeddedSignature, blobs);
+  std::copy(superBlob.begin(), superBlob.end(),
+            data.begin() + static_cast<ptrdiff_t>(offset));
+  const verify::Result result = verify::verifyMachO(data, verify::Options());
+  CHECK_EQ(result.status, verify::INVALID);
+  CHECK_EQ(result.detail, "the signature does not cover the code");
+}
 
 TEST("blobs that stand for a file") {
   const Program program;
