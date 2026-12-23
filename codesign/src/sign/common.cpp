@@ -51,16 +51,23 @@ bool makeEntitlementBlobs(const std::string &entitlements,
   return true;
 }
 
+// The verification checks only the hash of the set of an old signature.
+bool isValidSet(const util::Bytes &set) {
+  std::vector<blob::Entry> entries;
+  std::string text, ignored;
+  return requirements::parseSet(set, entries, ignored) &&
+         requirements::decompile(set, text, ignored);
+}
+
 // As Apple's codesign, a signature with a certificate has the designated
 // requirement of the signer unless the given or preserved set names one.
 bool addDesignatedRequirement(const Signer &signer,
                               const std::string &identifier,
                               util::Bytes &set, std::string &error) {
   std::vector<blob::Entry> entries, own;
-  std::string ignored;
 
-  if (!requirements::parseSet(set, entries, ignored))
-    return true;
+  if (!requirements::parseSet(set, entries, error))
+    return false;
 
   for (const blob::Entry &entry : entries) {
     if (entry.type == requirements::TypeDesignated)
@@ -138,14 +145,20 @@ bool makeMetadata(const Options &options,
     if (!options.requirements(metadata.identifier, requirements, error))
       return false;
   } else if (old && (options.preserve & PreserveRequirements) &&
-           blob::find(old->blobs, signature::SlotRequirements))
+             blob::find(old->blobs, signature::SlotRequirements)) {
     requirements = blob::find(old->blobs, signature::SlotRequirements)->payload;
-  else if (!options.signer)
+
+    if (!isValidSet(requirements)) {
+      error = "invalid or corrupted code requirement(s)";
+      return false;
+    }
+  } else if (!options.signer) {
     requirements =
         blob::make(blob::MagicRequirements, util::Bytes(4, 0));
-  else if (!options.signer->getDesignatedRequirement(metadata.identifier,
-                                                     requirements, error))
+  } else if (!options.signer->getDesignatedRequirement(metadata.identifier,
+                                                       requirements, error)) {
     return false;
+  }
 
   if (options.signer &&
       !addDesignatedRequirement(*options.signer, metadata.identifier,

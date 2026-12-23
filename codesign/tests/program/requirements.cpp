@@ -20,8 +20,35 @@
 #include "harness/program.h"
 #include "harness/signatures.h"
 #include "common/codesign/requirements/requirements.h"
+#include "common/codesign/signature/slots.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
+
+namespace {
+
+// Writes the blobs as an ad hoc signature that seals them.
+void writeSealed(const std::string &path, std::vector<blob::Entry> blobs) {
+  harness::editDirectory(blobs, [&](signature::CodeDirectory &directory) {
+    directory.flags |= signature::FlagAdhoc;
+    directory.specialSlots.clear();
+
+    for (const blob::Entry &entry : blobs) {
+      if (entry.type == 0 ||
+          entry.type >= signature::SlotAlternateCodeDirectories)
+        continue;
+
+      directory.specialSlots.resize(entry.type);
+      directory.specialSlots.back() =
+          signature::hashData(directory.hashType, entry.payload.data(),
+                              entry.payload.size());
+    }
+  });
+  harness::setBlob(blobs, signature::SlotSignature,
+                   blob::make(blob::MagicBlobWrapper, util::Bytes()));
+  harness::writeBlobs(path, blobs);
+}
+
+} // unnamed namespace
 
 TEST("explicit requirements, displayed and checked") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
@@ -228,6 +255,44 @@ TEST("-r refuses an empty or damaged requirement") {
   REQUIRE(harness::runCodesign({"-f", "-s", "-", "-r", file, path})
               .exitCode == 0);
   CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+}
+
+TEST("--preserve-metadata refuses a damaged requirement set") {
+  // Such as codesign once wrote for an empty -r.
+  const std::string pki = harness::makeApplePKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", pki + "/developer-id-identity.pem",
+                                "--timestamp=none", path})
+              .exitCode == 0);
+  const std::vector<blob::Entry> blobs = harness::readBlobs(path);
+  util::Bytes operation = blob::make(blob::MagicRequirement,
+                                     {0, 0, 0, 1, 0, 0, 0, 0x77});
+
+  for (const util::Bytes &set :
+       {blob::make(blob::MagicRequirements, {0, 0, 0, 5}),
+        blob::make(blob::MagicRequirement, {0, 0, 0, 0}),
+        blob::makeSuperBlob(blob::MagicRequirements,
+                            {{requirements::TypeDesignated, operation}})}) {
+    ut::Context context(util::toHex(set));
+    std::vector<blob::Entry> changed = blobs;
+    harness::setBlob(changed, signature::SlotRequirements, set);
+    writeSealed(path, changed);
+    REQUIRE(harness::runCodesign({"-v", path}).exitCode == 0);
+    std::string before, after;
+    REQUIRE(ut::readFile(path, before));
+
+    for (const std::string &identity :
+         {std::string("-"), pki + "/developer-id-identity.pem"}) {
+      const ut::RunResult result = harness::runCodesign(
+          {"-f", "-s", identity, "--timestamp=none",
+           "--preserve-metadata=requirements", path});
+      CHECK_EQ(result.exitCode, 1);
+      CHECK_CONTAINS(result.err, "invalid or corrupted code requirement(s)");
+    }
+
+    REQUIRE(ut::readFile(path, after));
+    CHECK(before == after);
+  }
 }
 
 TEST("the designated requirement of an identifier with a backslash") {
