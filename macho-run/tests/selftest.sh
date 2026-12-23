@@ -671,6 +671,9 @@ fi
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
   TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed -E 's/^(thr-end|thr-fds|thr-foreign-stack|pthread-shared|stdio-locks) .*/& --env TURNS=1/')
 fi
+# The green threads of the native mode are not switched inside the C library: the threads of thr-create-fail that spend
+# their time in pthread_create keep the CPU for too long.
+[ "${EMU_GREEN:-0}" = 1 ] && TABLE=$(echo "$TABLE" | grep -v '^thr-create-fail ')
 # Real threads cannot detect a deadlock: the time limit ends the run (117).
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-deadlock thr-deadlock) 122 -- --timeout 60/\1 117 -- --timeout 3/; s/^(thr-sleep thr-sleep 0 -- --timeout 60)$/\1 --env REAL=1/')
