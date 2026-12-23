@@ -282,7 +282,7 @@ A leading `./` of a name or path is ignored.
   collisions that depend on the file system can leave the first entry in place.  
   The 1 GiB limit
   for retained names includes existing directory contents, the package path index and an allowance
-  for hard link records across all package components.
+  for the hard link records of a cpio archive or of all components of a package.
 - For cpio, XAR and installer packages every selected destination is checked in a first pass, before
   anything is created: an existing name without `-f`, a type that does not fit, a link in a path.  
   Apple Archive, AEA and disk image volumes are read in entry order and stop at the entry.  

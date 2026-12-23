@@ -2125,6 +2125,47 @@ TEST("package components share the hard link budget") {
   CHECK_CONTAINS(error, "2000");
 }
 
+TEST("the hard links of a cpio archive count against the memory limit") {
+  std::vector<ArchiveItem> items;
+
+  for (int i = 0; i < 4; i++)
+    items.push_back(ArchiveItem("f" + std::to_string(i), FileMode, "x",
+                                static_cast<unsigned>(40 + i)));
+
+  std::string data = newcArchive(items);
+  unpack::Limits limits;
+  limits.maxRetainedBytes = 2000;
+  io::StdioSink sink(stderr);
+  io::Output output(sink, sink);
+  handler::Request request;
+  std::string error;
+
+  // Files with one link are not kept.
+  {
+    archive::MemorySource source(
+        reinterpret_cast<const uint8_t *>(data.data()), data.size());
+    handler::Context context(source, request, output);
+    Rig rig("cpio-budget-files", limits);
+    handler::CpioExtraction extraction(context, source, handler::CpioPart(),
+                                       *rig.extractor);
+    CHECK(extraction.scan(error));
+  }
+
+  // Now with two links each. An entry takes 120 bytes: the header, the name and
+  // the data, padded.
+  for (size_t i = 0; i < items.size(); i++)
+    data.replace(i * 120 + 38, 8, hex8(2));
+
+  archive::MemorySource source(
+      reinterpret_cast<const uint8_t *>(data.data()), data.size());
+  handler::Context context(source, request, output);
+  Rig rig("cpio-budget-links", limits);
+  handler::CpioExtraction extraction(context, source, handler::CpioPart(),
+                                     *rig.extractor);
+  CHECK(!extraction.scan(error));
+  CHECK_CONTAINS(error, "too many names and link records");
+}
+
 TEST("package preflight charges the memory for symbolic link targets") {
   const std::string data = newcArchive({
       ArchiveItem("first", FileMode, "data"),

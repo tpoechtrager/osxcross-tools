@@ -123,6 +123,9 @@ public:
           return stop();
         }
 
+        if (!extractor.planLink(current.path, error))
+          return stop();
+
         LinkGroup group;
         group.path = current.path;
         group.written = selected;
