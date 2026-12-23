@@ -35,7 +35,8 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0x3f20fc00, 0x38208000, A64_ATOMIC}, /* swp */
       {0x3fa07c00, 0x08a07c00, A64_CAS},
       {0xbfa17c01, 0x08207c00, A64_CASP}, /* with an even Rs and Rt */
-      {0x3ffffc00, 0x38bfc000, A64_LDAPR},
+      /* Rs should be 31. LLVM and a Cortex-A510 ignore it, on a Cortex-A710 another one is undefined. */
+      {0x3fe0fc00, 0x38a0c000, A64_LDAPR},
       {0x3fa00c00, 0x19000000, A64_LDAPUR}, /* stlur, ldapur: opc is 0x */
       {0xbfa00c00, 0x19800000, A64_LDAPUR}, /* ldapursb, ldapursh to X or W: opc is 1x */
       {0xffe00c00, 0x99800000, A64_LDAPUR}, /* ldapursw */

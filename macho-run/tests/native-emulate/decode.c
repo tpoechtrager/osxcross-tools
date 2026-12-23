@@ -98,9 +98,9 @@ int main(void) {
     }
   }
 
-  /* All ldaprb, ldaprh and ldapr. */
-  for (uint32_t i = 0; i < 4096; i++) {
-    uint32_t insn = 0x38bfc000 | i >> 10 << 30 | (i & 1023);
+  /* All ldaprb, ldaprh and ldapr, with any Rs (bits 20 to 16). */
+  for (uint32_t i = 0; i < 1u << 17; i++) {
+    uint32_t insn = 0x38a0c000 | i >> 15 << 30 | (i >> 10 & 31) << 16 | (i & 1023);
 
     if (a64_decode(insn) != A64_LDAPR) {
       printf("0x%08x: not ldapr\n", (unsigned)insn);
