@@ -878,3 +878,56 @@ TEST("a package signature with a time-stamp token and with an EC key") {
   CHECK(!cms::signPackage(x509::Identity(), content, 0, der, error));
   CHECK_EQ(error, "the identity has no certificate");
 }
+
+TEST("two certification authorities with the same name") {
+  harness::requireOpenSSL();
+  const std::string d = ut::tmpDir() + "/";
+  const std::string ca = "basicConstraints=critical,CA:TRUE\n";
+  const auto parse = [](const std::string &der) {
+    x509::Certificate certificate;
+    std::string error;
+    REQUIRE(x509::parseCertificate(util::toBytes(der), certificate, error));
+    return certificate;
+  };
+  const x509::Certificate root = parse(harness::makeCertificate("root", "",
+                                                                ca));
+  const x509::Certificate first = parse(harness::makeCertificate("ca", "root",
+                                                                 ca));
+  const x509::Certificate leaf1 = parse(harness::makeCertificate("leaf1",
+                                                                 "ca", ca));
+  // The CA with another key.
+  const x509::Certificate second = parse(harness::makeCertificate("ca", "root",
+                                                                  ca));
+  const x509::Certificate leaf2 = parse(harness::makeCertificate("leaf2",
+                                                                 "ca", ca));
+  REQUIRE(first.subjectName == second.subjectName);
+
+  const std::vector<x509::Certificate> both = {first, second},
+                                       reversed = {second, first};
+  CHECK(x509::findIssuer(leaf1, both)->der == first.der);
+  CHECK(x509::findIssuer(leaf1, reversed)->der == first.der);
+  CHECK(x509::findIssuer(leaf2, both)->der == second.der);
+  CHECK(x509::findIssuer(leaf2, reversed)->der == second.der);
+  CHECK(x509::findIssuer(root, both) == nullptr);
+
+  // The certificates are a SET OF in the order of their DER encoding, so
+  // one of the two leaves comes with its issuer first.
+  for (const x509::Certificate &leaf : {leaf1, leaf2}) {
+    ut::Context context(leaf.commonName);
+    std::string pem, error;
+    REQUIRE(ut::readFile(d + leaf.commonName.substr(5) + ".key", pem));
+    x509::KeyFile contents;
+    REQUIRE(x509::readKeyFile(util::toBytes(pem), "", contents, error) ==
+            x509::PKCS12_OK);
+    x509::Identity identity;
+    identity.key = contents.keys.at(0);
+    identity.chain = {leaf, first, second, root};
+    const util::Bytes content = util::toBytes("content");
+    util::Bytes der;
+    cms::SignedData data;
+    REQUIRE(cms::sign(identity, content, hashesOf(content), 0, der, error));
+    CHECK(cms::verify(der, content, data, error));
+    REQUIRE(data.chain.size() == 3u);
+    CHECK(data.chain[1].der == (leaf.der == leaf1.der ? first : second).der);
+  }
+}

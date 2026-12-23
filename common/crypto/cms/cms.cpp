@@ -139,12 +139,7 @@ std::vector<x509::Certificate> buildChain(
 
   while (chain.size() < 10 &&
          chain.back().issuer != chain.back().subjectName) {
-    const x509::Certificate *issuer = nullptr;
-
-    for (const x509::Certificate &certificate : all) {
-      if (certificate.subjectName == chain.back().issuer)
-        issuer = &certificate;
-    }
+    const x509::Certificate *issuer = x509::findIssuer(chain.back(), all);
 
     if (!issuer)
       break;

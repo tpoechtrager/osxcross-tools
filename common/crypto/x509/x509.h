@@ -90,6 +90,12 @@ bool decodeECDSASignature(const util::Bytes &der, crypto::Curve curve,
 bool isSignedBy(const Certificate &certificate, const Certificate &issuer,
                 std::string &error);
 
+// The last of 'candidates' with the name of the issuer of 'certificate',
+// those that signed it first: a CA that was renewed with another key has
+// several certificates of one name. Null if there is none.
+const Certificate *findIssuer(const Certificate &certificate,
+                              const std::vector<Certificate> &candidates);
+
 struct PrivateKey {
   PrivateKey() : type(UNKNOWN_KEY_TYPE) {}
 

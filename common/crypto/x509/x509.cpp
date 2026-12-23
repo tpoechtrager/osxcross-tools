@@ -583,6 +583,24 @@ bool isSignedBy(const Certificate &certificate, const Certificate &issuer,
                              signature, error);
 }
 
+const Certificate *findIssuer(const Certificate &certificate,
+                              const std::vector<Certificate> &candidates) {
+  const Certificate *named = nullptr, *signer = nullptr;
+  std::string ignored;
+
+  for (const Certificate &candidate : candidates) {
+    if (candidate.subjectName != certificate.issuer)
+      continue;
+
+    named = &candidate;
+
+    if (isSignedBy(certificate, candidate, ignored))
+      signer = &candidate;
+  }
+
+  return signer ? signer : named;
+}
+
 bool parsePrivateKey(const util::Bytes &data, PrivateKey &key,
                      std::string &error) {
   PrivateKey result;
