@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The arm64 instructions that the native mode knows: the decoder (src/native-runner/insn-aarch64.h), on every host.
+# The arm64 instructions that the native mode knows: the decoder (src/native-runner/insn-aarch64.h) on every host, and on
+# aarch64 Linux the emulation (emulate-aarch64.c) against those instructions that the CPU has.
 . "$(dirname "$0")/../../env.sh"
 S=$B/tests/native-emulate
 OUT=$TMPDIR/native-emulate; mkdir -p "$OUT"
@@ -14,4 +15,11 @@ run() { # name command...
   { echo "native-emulate: cannot build the decoder test"; exit 1; }
 run decode-c "$OUT/decode-c"
 run decode-cxx "$OUT/decode-cxx"
+if [ "$(uname -sm)" = "Linux aarch64" ]; then
+  R=$B/src/native-runner
+  "$CLANG_DIR/clang" -std=c11 -O2 $WARN "$S/emulate.c" "$S/run-insn-aarch64.S" "$R/emulate-aarch64.c" "$R/access-aarch64.S" \
+    -o "$OUT/emulate" || { echo "native-emulate: cannot build the test of the emulation"; exit 1; }
+  run emulate "$OUT/emulate"
+  grep skipped "$OUT/emulate.log"
+fi
 exit $fail

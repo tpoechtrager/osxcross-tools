@@ -8,7 +8,7 @@
 #                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0
 #   make rt-all    every runtime again
 #   make check     self tests: arm64, arm64e, armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the tests of
-#                  split-libc.py and of the arm64 decoder (tests/native-emulate), on Linux tests/mode.sh (choice of the mode), then native: x86_64 and i386 on an x86_64 Linux host, arm64, arm64_32 and
+#                  split-libc.py and of the emulated arm64 instructions (tests/native-emulate), on Linux tests/mode.sh (choice of the mode), then native: x86_64 and i386 on an x86_64 Linux host, arm64, arm64_32 and
 #                  armv7 on an aarch64 Linux host (armv7 needs a CPU with AArch32). macOS: Unicorn only; helpers
 #                  and rt are skipped there
 #   make clean     removes build/ and the symlinks; Unicorn, ld64 and compiler-rt in tmp/ stay

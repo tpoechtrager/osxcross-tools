@@ -340,7 +340,9 @@ EMU_RUN=macho-run EMU_ARCH=arm64 tests/selftest.sh -v
 `make check` runs arm64, arm64e, armv7, x86_64 and i386 under Unicorn. On x86_64 Linux it also runs x86_64  
 natively, on aarch64 Linux arm64, arm64_32 and armv7 (armv7 needs a CPU with AArch32, such as the RK3399).  
 On Linux it also runs [mode.sh](tests/mode.sh), the tests of the choice between the two modes.  
-It builds the loader but leaves the runtimes and helpers alone. A target without an SDK is  
+[native-emulate/run.sh](tests/native-emulate/run.sh) tests the decoder of the arm64 instructions that the  
+native mode knows. On aarch64 Linux it also compares their emulation with the instructions of the CPU.  
+`make check` builds the loader but leaves the runtimes and helpers alone. A target without an SDK is  
 skipped. On a Mac, use the [prebuilt tests](#running-on-macos).
 
 The tests deliberately crash some programs. [selftest.sh](tests/selftest.sh) checks their exit codes  

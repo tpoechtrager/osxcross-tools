@@ -1,0 +1,51 @@
+/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3 and DotProd for CPUs without them. It knows the registers
+ * and the memory of the program, but no signals and nothing of the loader. */
+#ifndef EMULATE_AARCH64_H
+#define EMULATE_AARCH64_H
+#include <stdint.h>
+
+struct emu_state {
+  uint64_t* x;      /* x0 ... x30, then sp */
+  uint64_t (*v)[2]; /* v0 ... v31, 0 if there are none: then the vector instructions are EMU_UNKNOWN */
+};
+
+enum emu_result {
+  EMU_UNKNOWN, /* not an instruction that is emulated: nothing has changed */
+  EMU_DONE,    /* executed; the caller advances the pc */
+  EMU_FAULT,   /* an access has failed: no register has changed */
+  EMU_SP_ALIGN /* sp is the base register and not aligned to 16 bytes: nothing has changed */
+};
+
+enum emu_result emulate_insn(uint32_t insn, struct emu_state* s);
+
+/* access-aarch64.S: all accesses to the memory of the program. */
+enum access_result {
+  ACCESS_DONE,
+  ACCESS_DIFFERENT, /* compare and swap: the memory did not have the expected value and keeps its own */
+  ACCESS_FAULT
+};
+
+/* With acquire semantics. The value is zero-extended. */
+enum access_result access_load1(uint64_t address, uint64_t* value);
+enum access_result access_load2(uint64_t address, uint64_t* value);
+enum access_result access_load4(uint64_t address, uint64_t* value);
+enum access_result access_load8(uint64_t address, uint64_t* value);
+
+/* With release semantics. */
+enum access_result access_store1(uint64_t address, uint64_t value);
+enum access_result access_store2(uint64_t address, uint64_t value);
+enum access_result access_store4(uint64_t address, uint64_t value);
+enum access_result access_store8(uint64_t address, uint64_t value);
+
+/* Compare and swap, a full barrier. Only the bits of *EXPECTED that the access has are compared. *EXPECTED becomes the
+ * value that was in memory, zero-extended, unless the access faults. */
+enum access_result access_cas1(uint64_t address, uint64_t* expected, uint64_t value);
+enum access_result access_cas2(uint64_t address, uint64_t* expected, uint64_t value);
+enum access_result access_cas4(uint64_t address, uint64_t* expected, uint64_t value);
+enum access_result access_cas8(uint64_t address, uint64_t* expected, uint64_t value);
+enum access_result access_cas16(uint64_t address, uint64_t expected[2], uint64_t low, uint64_t high);
+
+/* The functions above lie between access_begin and access_end. When one of them faults, a signal handler continues it at
+ * access_failed, which returns ACCESS_FAULT to its caller. */
+extern char access_begin[], access_end[], access_failed[];
+#endif
