@@ -13,7 +13,7 @@ extern char** environ;
 
 static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns", "--env",
                                          "--stack-mb", "--lib-dir", "--slice",  "--slice-us", "--arch",
-                                         "--gdb",    "--terminal-fd"};
+                                         "--gdb",    "--terminal-fd", "--child", "--old-helper"};
 
 static const char* USAGE =
     "usage: macho-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--clean-env] "
@@ -315,6 +315,10 @@ Options parseOptions(int argc, char** argv) {
       o.guestChild = true;
     } else if (a == "--terminal-fd") { // not in the usage text: see Options::terminalFd
       o.terminalFd = (int)toInt(a, val);
+    } else if (a == "--child") { // not in the usage text: see Options::children
+      o.children.push_back((int)toInt(a, val));
+    } else if (a == "--old-helper") { // not in the usage text: see Options::oldHelper
+      o.oldHelper = (int)toInt(a, val);
     } else if (a == "--green-threads") {
       if (has_val) {
         usageError("argument --green-threads: expected no value");

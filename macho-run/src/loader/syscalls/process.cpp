@@ -137,6 +137,16 @@ static void childSignals(const Syscalls::SpawnAttr* attr, sigset_t* mask, sigset
 // Descriptors that the parent left open across exec belong to the guest, as on Darwin: pipes and files that a
 // guest passed to this one, or redirections of the shell. On the host they get close-on-exec like the others.
 void Syscalls::adoptInherited() {
+  children.insert(machine.options().children.begin(), machine.options().children.end());
+
+  // The program would get it as a child of its own from wait().
+  const pid_t helper = machine.options().oldHelper;
+
+  if (helper > 0 && waitpid(helper, nullptr, WNOHANG) == 0) {
+    kill(helper, SIGKILL);
+    waitpid(helper, nullptr, 0);
+  }
+
   std::vector<int> fds;
 #ifdef __linux__
   if (DIR* d = opendir("/proc/self/fd")) {
@@ -405,6 +415,20 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 
     if (machine.options().cpuWarned) {
       a.push_back("--cpu-warned");
+    }
+
+    // execve keeps the children, and the new program may wait for them.
+    if (exec) {
+      for (int pid : children) {
+        a.push_back("--child");
+        a.push_back(fmt("%d", pid));
+      }
+
+      // With real threads it is gone before the execve.
+      if (!machine.cpu().realThreads() && machine.cpu().hostPid() > 0) {
+        a.push_back("--old-helper");
+        a.push_back(fmt("%d", machine.cpu().hostPid()));
+      }
     }
 
     for (auto& kv : env) {

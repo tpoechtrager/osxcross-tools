@@ -30,6 +30,10 @@ struct Options {
   bool guestChild = false;
   // The descriptor of hostTerminal::prepareExec() after an execve (--terminal-fd, not in the usage text), or -1.
   int terminalFd = -1;
+  // From before an execve, not in the usage text: the children of the program (--child) and the helper of --native
+  // that ran it (--old-helper), or 0.
+  std::vector<int> children;
+  int oldHelper = 0;
   bool fixedClock = false; // the clocks stand still: gettimeofday and time are 0, clock_gettime counts calls
   // EMU_OS_VERSION: the macOS version that macOS programs see, as major * 10000 + minor * 100 + patch (0: not set),
   // and its text for the loader of a child process.
