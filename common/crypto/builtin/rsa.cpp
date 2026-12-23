@@ -39,6 +39,9 @@ const uint8_t Sha512Prefix[] = {0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60,
                                 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
                                 0x03, 0x05, 0x00, 0x04, 0x40};
 
+const char *const InvalidSignatureKey =
+    "invalid RSA key: it does not make valid signatures";
+
 BigNum toBigNum(const Bytes &bytes) {
   return BigNum::fromBytes(bytes.data(), bytes.size());
 }
@@ -174,6 +177,12 @@ bool BuiltinBackend::signRSA(const RSAPrivateKey &key,
     }
 
     s = modN.power(m, d);
+
+    // Never return a signature that does not verify.
+    if (modN.power(s, e) != m) {
+      error = InvalidSignatureKey;
+      return false;
+    }
   }
 
   signature.resize(size);

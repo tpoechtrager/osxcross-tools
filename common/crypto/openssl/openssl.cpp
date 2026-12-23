@@ -562,11 +562,28 @@ public:
                std::string &error) const override {
     PKey key;
 
-    return checkDigest(algorithm, digestSize, error) &&
-           checkRSAPublicKey({rsa.modulus, rsa.publicExponent}, error) &&
-           makeRSAPrivateKey(rsa, key, error) &&
-           signDigest(key.get(), /*rsa=*/true, algorithm, digest, digestSize,
-                      signature, error);
+    Bytes result;
+
+    if (!checkDigest(algorithm, digestSize, error) ||
+        !checkRSAPublicKey({rsa.modulus, rsa.publicExponent}, error) ||
+        !makeRSAPrivateKey(rsa, key, error) ||
+        !signDigest(key.get(), /*rsa=*/true, algorithm, digest, digestSize,
+                    result, error))
+      return false;
+
+    // OpenSSL checks the result of the CRT values and falls back to d, but
+    // does not check what d gives. Never return a signature that does not
+    // verify.
+    std::string reason;
+
+    if (!verifyDigest(key.get(), /*rsa=*/true, algorithm, digest, digestSize,
+                      result, reason)) {
+      error = "invalid RSA key: it does not make valid signatures";
+      return false;
+    }
+
+    signature = result;
+    return true;
   }
 
   bool verifyRSA(const RSAPublicKey &rsa, HashAlgorithm algorithm,

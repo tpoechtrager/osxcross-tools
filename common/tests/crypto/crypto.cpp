@@ -326,6 +326,47 @@ TEST("RSA keys beyond the limits of the modulus and the exponent") {
   }
 }
 
+TEST("no signature from a damaged RSA key") {
+  harness::requireOpenSSL();
+  const crypto::RSAPrivateKey key =
+      readRSAKey(harness::generateKey("rsa:2048", "key.pem"));
+  const util::Bytes digest = hex(std::string(64, '5'));
+  // Bit 100 of d, and of p, dp and both.
+  const auto damage = [](util::Bytes value) {
+    value[value.size() - 13] ^= 0x10;
+    return value;
+  };
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    for (int variant = 0; variant < 3; ++variant) {
+      ut::Context context(std::string(backend->getName()) + " " +
+                          std::to_string(variant));
+      crypto::RSAPrivateKey damaged = key;
+      damaged.privateExponent = damage(key.privateExponent);
+
+      if (variant != 1)
+        damaged.prime1 = damage(key.prime1);
+
+      if (variant != 0)
+        damaged.exponent1 = damage(key.exponent1);
+
+      util::Bytes signature;
+      std::string error;
+      CHECK(!backend->signRSA(damaged, crypto::SHA256, digest.data(),
+                              digest.size(), signature, error));
+      CHECK(signature.empty());
+    }
+
+    // With the CRT values alone, a damaged d does not matter.
+    crypto::RSAPrivateKey damaged = key;
+    damaged.privateExponent = damage(key.privateExponent);
+    util::Bytes signature;
+    std::string error;
+    CHECK(backend->signRSA(damaged, crypto::SHA256, digest.data(),
+                           digest.size(), signature, error));
+  }
+}
+
 TEST("RSA keys with leading zero bytes in their integers") {
   const std::string keyPath = harness::generateKey("rsa:2048", "key.pem");
   crypto::RSAPrivateKey key = readRSAKey(keyPath);
