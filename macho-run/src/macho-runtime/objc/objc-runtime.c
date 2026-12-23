@@ -1774,6 +1774,13 @@ struct sync_data {
 static struct sync_data* sync_list;
 static pthread_mutex_t sync_lock = PTHREAD_MUTEX_INITIALIZER;
 
+static void init_sync_mutex(struct sync_data* d) {
+  pthread_mutexattr_t a;
+  pthread_mutexattr_init(&a);
+  pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+  pthread_mutex_init(&d->mutex, &a);
+}
+
 static struct sync_data* sync_get(id obj, int create) {
   pthread_mutex_lock(&sync_lock);
   struct sync_data* d = sync_list;
@@ -1781,10 +1788,7 @@ static struct sync_data* sync_get(id obj, int create) {
     ;
   if (!d && create) {
     d = calloc(1, sizeof *d);
-    pthread_mutexattr_t a;
-    pthread_mutexattr_init(&a);
-    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
-    pthread_mutex_init(&d->mutex, &a);
+    init_sync_mutex(d);
     d->obj = obj;
     d->next = sync_list;
     sync_list = d;
@@ -2834,8 +2838,7 @@ void _objc_autoreleasePoolPop(void* token) {
 // Only the calling thread exists in the child, so fork takes every lock, as objc4 does. A thread that holds one of
 // them may take a later one, never an earlier one: load_lock is held around +load, the property locks around retain
 // methods and C++ copy functions, assoc_lock and weak_lock around retain methods (they send messages, which takes
-// runtime_lock). The others are held around no other lock (block_imp_lock, sync_lock, init_lock, rr_lock). The
-// mutexes of @synchronized that other threads hold stay locked in the child, as on Darwin.
+// runtime_lock). The others are held around no other lock (block_imp_lock, sync_lock, init_lock, rr_lock).
 static void fork_prepare(void) {
   lock_recursive(&load_lock);
   for (int i = 0; i < PROP_LOCKS; i++)
@@ -2864,5 +2867,11 @@ static void fork_release(void) {
 
 static void fork_child(void) {
   pthread_cond_init(&init_cond, NULL); // its waiters do not exist here
+  // As on macOS 26, no other thread holds @synchronized any more.
+  for (struct sync_data* d = sync_list; d; d = d->next)
+    if (pthread_mutex_trylock(&d->mutex))
+      init_sync_mutex(d);
+    else
+      pthread_mutex_unlock(&d->mutex);
   fork_release();
 }
