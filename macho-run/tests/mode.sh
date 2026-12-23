@@ -151,6 +151,9 @@ $V84" env MACHO_RUN_TEST_CPU_WITHOUT=rcpc2,lse "$R" "$M"
 Use --unicorn to emulate a compatible CPU (much slower)." env MACHO_RUN_TEST_CPU_WITHOUT=sha3,fp16 "$R" "$M"
   fi
   t "missing features" 0 $NATIVE "$WARN" $W "$R" "$M"
+  t "missing features, empty line before the output" 0 "$WARN
+
+$NATIVE" "" sh -c '"$@" 2>&1' sh $W "$R" "$M"
   t "missing features, --native" 0 $NATIVE "$WARN" $W "$R" --native "$M"
   t "missing features, quiet" 0 $NATIVE "" $W MACHO_RUN_QUIET=1 "$R" "$M"
   t "missing features, --unicorn" 0 $UNI "" $W "$R" --unicorn "$M"

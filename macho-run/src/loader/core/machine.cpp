@@ -143,9 +143,10 @@ void Machine::checkHostCpu(const Bytes& image) {
     v84 = v84 || (m != "FP16" && m != "FHM" && m != "SHA3");
   }
 
+  // The empty line separates the warning from the output of the program.
   fprintf(stderr,
           "macho-run: Your CPU lacks %s. macho-run emulates these instructions (slower).\n"
-          "%sUse --unicorn to emulate a compatible CPU (much slower).\n",
+          "%sUse --unicorn to emulate a compatible CPU (much slower).\n\n",
           listFeatures(missing).c_str(), v84 ? "An ARMv8.4+ host CPU is recommended. " : "");
   args.cpuWarned = true;
 }
