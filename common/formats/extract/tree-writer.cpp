@@ -614,6 +614,13 @@ void TreeWriter::runNode(Node &node, std::vector<uint8_t> &buffer) {
       }
     }
 
+    // The worker that has the content now may have finished the operation, and
+    // the caller may have freed it.
+    if (!done) {
+      operation = next;
+      continue;
+    }
+
     platform::MutexLock lock(mutex);
 
     if (operation->made && operation->kind == Operation::DIRECTORY)
@@ -626,9 +633,7 @@ void TreeWriter::runNode(Node &node, std::vector<uint8_t> &buffer) {
       rest(*operation->child);
     }
 
-    if (done)
-      finished(*operation);
-
+    finished(*operation);
     operation = next;
   }
 

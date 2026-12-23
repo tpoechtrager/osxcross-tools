@@ -607,6 +607,42 @@ TEST("a target with content is the same with any number of threads") {
   CHECK_CONTAINS(sameOutcome(broken, setup), "it is not followed");
 }
 
+// The content of a large file is written apart from its directory. Another
+// thread can be done with it, and the caller can free it, before the thread
+// of the directory goes on. ThreadSanitizer always sees that, the address
+// sanitizer sometimes.
+TEST("a large file can be finished before its directory goes on") {
+  const std::string path = ut::tmpDir() + "/tree-writer-large";
+  const Item large = unreadable("large/x", (256u << 10) + 1, 0, 0);
+
+  for (int i = 0; i < 50; i++) {
+    ut::removeAll(path);
+    REQUIRE(ut::makeDirs(path));
+    platform::Directory root;
+    std::string error;
+    REQUIRE(root.openRoot(path));
+    unpack::Extractor extractor(root, unpack::Limits(),
+                                std::vector<std::string>());
+    REQUIRE(extractor.rootReady(error));
+    extractor.startThreads(4);
+
+    // These keep the other threads awake.
+    for (int k = 0; k < 40; k++) {
+      const Item small = file("d" + std::to_string(k), "x");
+      Entry entry = small.entry;
+      entry.path += "/x";
+      REQUIRE(extractor.writeFile(entry, std::make_shared<Content>(small),
+                                  error));
+    }
+
+    extractor.writeFile(large.entry, std::make_shared<Content>(large), error);
+    CHECK(!extractor.settle(error));
+    CHECK_CONTAINS(error, "cannot read 'large/x': broken data");
+  }
+
+  ut::removeAll(path);
+}
+
 TEST("a file is written while another one waits for its data") {
   // Each content waits until the other is read, so one thread would hang.
   struct Both {
