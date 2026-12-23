@@ -254,6 +254,8 @@ TEST("the encodings of strings files") {
   REQUIRE(plist::parse(out, value));
   CHECK_EQ(value["a"].string, "b");
   CHECK(!convert("\"a\" = ", "binary"));
+  REQUIRE(convert("a = b;", "xml1"));
+  CHECK_CONTAINS(out, "<key>a</key>\n\t<string>b</string>");
 }
 
 TEST("property lists are copied or converted, and strings files checked") {

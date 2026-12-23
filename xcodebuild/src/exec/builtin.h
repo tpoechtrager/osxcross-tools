@@ -39,10 +39,10 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
 // The text of a .strings file in an encoding, as builtin-copyStrings
 // writes it: UTF-16 (little-endian, with a byte order mark), UTF-16LE,
-// UTF-16BE, UTF-8, or binary for a binary property list. The input is UTF-8
+// UTF-16BE, UTF-8, or binary or xml1 for a property list. The input is UTF-8
 // or UTF-16 with a byte order mark. False with a message for input that is
-// not valid text or, for binary, not a property list, and for another
-// encoding.
+// not valid text or, for binary and xml1, not a property list, and for
+// another encoding.
 bool convertStrings(const std::string &input, const std::string &encoding,
                     std::string &output, std::string &error);
 

@@ -164,7 +164,7 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
   return true;
 }
 
-// builtin-copyPlist [--convert binary1] --outdir <directory> -- <source>,
+// builtin-copyPlist [--convert binary1|xml1] --outdir <directory> -- <source>,
 // builtin-copyStrings [--validate] [--outputencoding <encoding>]
 // --outfilename <name> --outdir <directory> -- <source>
 bool runCopyPlist(const std::vector<std::string> &args, std::string &error) {
@@ -453,7 +453,7 @@ bool convertStrings(const std::string &input, const std::string &encoding,
     return false;
   }
 
-  if (encoding == "binary") {
+  if (encoding == "binary" || encoding == "xml1") {
     const std::string text = isBinary ? input : encodeUTF8(units);
     plist::Value value;
 
@@ -461,7 +461,8 @@ bool convertStrings(const std::string &input, const std::string &encoding,
         !plist::parseStrings(text, value, error))
       return false;
 
-    output = plist::writeBinary(value);
+    output = encoding == "xml1" ? plist::writeXML(value)
+                                : plist::writeBinary(value);
     return true;
   }
 
