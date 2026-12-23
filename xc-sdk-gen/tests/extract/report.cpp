@@ -216,24 +216,34 @@ TEST("a wait that takes long says what it waits for") {
                           []() { return 1.0; });
   CHECK_EQ(quick.str(), "");
 
-  // Long, without a terminal: one line.
+  // Long, without a terminal: one line. The wait ends when the notice has been
+  // seen, not after a fixed time, which a loaded machine can spend without
+  // running the loop. The limit stops the test if the notice never comes.
   std::chrono::steady_clock::time_point begin =
       std::chrono::steady_clock::now();
   const auto late = [&begin]() {
     return std::chrono::steady_clock::now() - begin >
            std::chrono::milliseconds(1500);
   };
+  const auto givenUp = [&begin]() {
+    return std::chrono::steady_clock::now() - begin >
+           std::chrono::seconds(30);
+  };
   const auto half = []() { return 0.5; };
   std::ostringstream piped;
   extract::Reporter plain(piped, extract::NORMAL, false);
-  extract::waitWithNotice(plain, "Waiting", late, half);
+  extract::waitWithNotice(
+      plain, "Waiting",
+      [&]() { return !piped.str().empty() || givenUp(); }, half);
   CHECK_EQ(piped.str(), "Waiting ...\n");
 
   // With a terminal: the progress line with the percent.
   begin = std::chrono::steady_clock::now();
   std::ostringstream terminal;
   extract::Reporter live(terminal, extract::NORMAL, true);
-  extract::waitWithNotice(live, "Waiting", late, half);
+  extract::waitWithNotice(
+      live, "Waiting",
+      [&]() { return !terminal.str().empty() || givenUp(); }, half);
   CHECK_CONTAINS(terminal.str(), "\r  Waiting: 50%");
 
   // With a tick function the caller says what to show: the line "Waiting ..."
@@ -242,7 +252,8 @@ TEST("a wait that takes long says what it waits for") {
   int ticks = 0;
   std::ostringstream ticked;
   extract::Reporter pipe(ticked, extract::NORMAL, false);
-  extract::waitWithNotice(pipe, "Waiting", late, half,
+  extract::waitWithNotice(pipe, "Waiting",
+                          [&]() { return ticks >= 2 || givenUp(); }, half,
                           [&ticks]() { ticks++; });
   CHECK_EQ(ticked.str(), "Waiting ...\n");
   CHECK(ticks >= 2);
@@ -251,8 +262,10 @@ TEST("a wait that takes long says what it waits for") {
   begin = std::chrono::steady_clock::now();
   std::ostringstream tickTerminal;
   extract::Reporter tickLive(tickTerminal, extract::NORMAL, true);
-  extract::waitWithNotice(tickLive, "Waiting", late, half,
-                          [&tickLive]() { tickLive.progress("  custom"); });
+  extract::waitWithNotice(
+      tickLive, "Waiting",
+      [&]() { return !tickTerminal.str().empty() || givenUp(); }, half,
+      [&tickLive]() { tickLive.progress("  custom"); });
   CHECK_CONTAINS(tickTerminal.str(), "custom");
   CHECK(tickTerminal.str().find("50%") == std::string::npos);
 
