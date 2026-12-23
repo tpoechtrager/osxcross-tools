@@ -233,4 +233,11 @@ bool checkStructure(const Bundle &bundle, bool quick, verify::Status &status,
   return checkRoot(bundle, status, error);
 }
 
+bool hasOwnContents(const Bundle &bundle) {
+  const std::string root = util::getRealPath(bundle.root);
+  const std::string content = util::getRealPath(bundle.contentDir);
+  return content == root ||
+         content.compare(0, root.size() + 1, root + "/") == 0;
+}
+
 } // namespace bundle

@@ -130,6 +130,11 @@ A universal Mach-O file must not have data that belongs to none of its architect
 rules of version 1, which codesign wrote before OS X 10.9 (`resource envelope is obsolete`). They  
 do not seal nested code or symbolic links.
 
+Signing refuses such a bundle, too, before it writes anything. `--no-strict` signs it nevertheless,  
+except for a main executable that is a symbolic link. Old files in `_CodeSignature/` are removed.  
+With `--deep`, `Contents/` and `Versions/Current` of nested code must not lead out of the nested  
+bundle, whatever the options, so that no other bundle is signed.
+
 Use `--strict=symlinks` to check where symbolic links point. This rejects broken links, loops  
 and links to files that the resource rules leave out, such as `Info.plist`. Relative links must  
 resolve inside the bundle's content directory, for example to a file of a nested framework. With  
@@ -388,6 +393,11 @@ write them:
 - apps with an architecture that does not seal the resources  
 - resource rules or sets of requirements that need too much time or memory  
 - bundles that contain themselves through symbolic links  
+- certificates and signatures with RSA keys of more than 8192 bits  
+- CMS signatures whose signature algorithm is not RSA PKCS #1 v1.5 or ECDSA with SHA-1 or SHA-2,  
+  or does not fit the key  
+- time-stamp tokens that do not follow RFC 3161, such as those with an unknown version, a critical  
+  extension or data after the content  
 
 With `-a`, Apple's `codesign` ignores data between the slices of a universal file and checks nested  
 code only for the architecture of the Mac. This tool checks both completely.

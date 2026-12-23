@@ -72,9 +72,11 @@ typedef std::function<bool(const std::string &path, util::Bytes &cdHash,
 // The nested code of a bundle, deepest first, in the order in which it
 // must be signed: directories with a dot in their name and Mach-O files
 // in the places where macOS bundles have nested code (Frameworks/,
-// PlugIns/, MacOS/, ...), also in shallow bundles.
-bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
-                    std::string &error);
+// PlugIns/, MacOS/, ...), also in shallow bundles. A nested bundle must have
+// its content itself, not a link to it (hasOwnContents()). 'strict' is as
+// in ResourceOptions.
+bool findNestedCode(const Bundle &bundle, bool strict,
+                    std::vector<std::string> &paths, std::string &error);
 
 enum SidebandMode { IGNORE_XATTRS, CHECK_XATTRS, STRIP_XATTRS };
 
@@ -102,9 +104,10 @@ bool checkMainSideband(const Bundle &bundle, Sideband mode,
 // The content of CodeResources for the bundle as it is now. The entries of
 // files2 have a hash for each of 'hashTypes', the types of the CodeDirectories
 // of the signature. The verification wants all of them. Systems before macOS
-// 10.11.4 and iOS 11 need SHA-1.
+// 10.11.4 and iOS 11 need SHA-1. 'strict' refuses FIFOs, sockets and devices,
+// which are ignored otherwise.
 bool buildCodeResources(const Bundle &bundle,
-                        const std::vector<uint8_t> &hashTypes,
+                        const std::vector<uint8_t> &hashTypes, bool strict,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband mode = CHECK_XATTRS);
 

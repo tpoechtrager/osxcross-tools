@@ -24,6 +24,7 @@
 #include "common/crypto/crypto.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
+#include "common/base/platform/platform.h"
 #include "sign/detached.h"
 #include "sign/identifier.h"
 #include "sign/macho.h"
@@ -631,6 +632,58 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
          checkStructure(bundle, /*quick=*/false, result.code.status, error);
 }
 
+// Refuses a bundle that the verification would refuse for its structure.
+bool checkSigningStructure(const Bundle &bundle, bool strict,
+                           std::string &error) {
+  verify::Status status = verify::VALID;
+
+  if (strict) {
+    if (!checkStructure(bundle, /*quick=*/true, status, error))
+      return false;
+  } else if (util::isSymlink(bundle.executablePath)) {
+    // Its target would be signed and then be sealed as another file.
+    status = verify::NOT_REGULAR_FILE;
+  }
+
+  if (status == verify::VALID)
+    return true;
+
+  error = verify::getMessage(status);
+  return false;
+}
+
+// Removes what an older signature left in _CodeSignature/, as Apple's
+// purgeMetaDirectory() (BundleDiskRep in libsecurity_codesigning) does.
+bool removeOldFiles(const Bundle &bundle, bool strict, Changes &changes,
+                    std::string &error) {
+  const std::string directory =
+      util::getDirName(bundle.getCodeResourcesPath());
+  std::vector<platform::DirectoryEntry> entries;
+
+  // Changes refuses a link.
+  if (!util::isDirectory(directory) || util::isSymlink(directory))
+    return true;
+
+  if (!platform::listDirectory(directory, entries)) {
+    error = directory + ": cannot read the directory";
+    return false;
+  }
+
+  for (const platform::DirectoryEntry &entry : entries) {
+    if (entry.type != platform::FILE_REGULAR) {
+      if (strict) {
+        error = verify::getMessage(verify::UNSEALED_ROOT);
+        return false;
+      }
+    } else if (entry.name != "CodeResources" &&
+               !(bundle.detached && isDetachedFile(entry.name))) {
+      changes.remove(util::joinPath(directory, entry.name));
+    }
+  }
+
+  return true;
+}
+
 // The parent must seal the new signatures while the old files are
 // still in place. Nested code is visited from the leaves upwards.
 using Signatures = std::map<std::string, CodeIdentity>;
@@ -656,14 +709,15 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
     return false;
   }
 
-  if (!checkMainSideband(bundle, options.sideband, error))
+  if (!checkSigningStructure(bundle, options.strict, error) ||
+      !checkMainSideband(bundle, options.sideband, error))
     return false;
 
   // -D must not modify nested code. Seal its existing signature.
   if (options.deep && !options.output) {
     std::vector<std::string> nested;
 
-    if (!findNestedCode(bundle, nested, error))
+    if (!findNestedCode(bundle, options.strict, nested, error))
       return false;
 
     // Apple's codesign signs nested code with all options of the outer
@@ -712,12 +766,17 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
 
   util::Bytes resources;
 
-  if (!buildCodeResources(bundle, getHashTypes(bundle, options.sign), nested,
-                          resources, error, options.sideband))
+  if (!buildCodeResources(bundle, getHashTypes(bundle, options.sign),
+                          options.strict, nested, resources, error,
+                          options.sideband))
     return false;
 
-  if (!options.output && !options.dryRun)
+  if (!options.output) {
+    if (!removeOldFiles(bundle, options.strict, changes, error))
+      return false;
+
     changes.write(bundle.getCodeResourcesPath(), resources);
+  }
 
   if (bundle.detached)
     return signDetachedBundle(bundle, options.sign, resources, options.output,

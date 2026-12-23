@@ -40,13 +40,19 @@ bool checkRoot(const Bundle &bundle, verify::Status &status,
 bool checkSignatureDirectory(const Bundle &bundle, verify::Status &status,
                              std::string &error);
 
-// Checks everything that Apple's codesign checks unless --no-strict: both of
+// Checks everything that Apple's codesign checks unless --no-strict, when it
+// signs and when it verifies: both of
 // the above, that the executable and the Info.plist are regular files
 // (NOT_REGULAR_FILE), and that a framework shows its own ones in its root
 // directory (AMBIGUOUS_BUNDLE). With 'quick', as for nested code without
 // --deep, _CodeSignature/ is left out.
 bool checkStructure(const Bundle &bundle, bool quick, verify::Status &status,
                     std::string &error);
+
+// Whether Contents/ or the current version is a directory of the bundle, and
+// not a link to one outside of it, which may belong to another bundle or
+// contain this one.
+bool hasOwnContents(const Bundle &bundle);
 
 } // namespace bundle
 

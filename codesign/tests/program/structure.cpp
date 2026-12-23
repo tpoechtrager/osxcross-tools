@@ -95,6 +95,19 @@ std::string check(const std::string &path,
   return result.err;
 }
 
+// Signs again and returns the message of an error.
+std::string sign(const std::string &path,
+                 std::vector<std::string> options = {}) {
+  options.insert(options.begin(), {"-f", "-s", "-"});
+  options.push_back(path);
+  const ut::RunResult result = harness::runCodesign(options);
+  const std::string note = path + ": replacing existing signature\n";
+  CHECK_EQ(result.err.compare(0, note.size(), note), 0);
+  const std::string message = result.err.substr(note.size());
+  CHECK_EQ(result.exitCode, message.empty() ? 0 : 1);
+  return message;
+}
+
 } // unnamed namespace
 
 TEST("unsealed contents in the root directory of an app") {
@@ -118,6 +131,9 @@ TEST("unsealed contents in the root directory of an app") {
     CHECK_EQ(check(app, {}),
              item.message ? app + ": " + item.message + "\n" : std::string());
     CHECK_EQ(check(app, {"--no-strict"}), "");
+    CHECK_EQ(sign(app),
+             item.message ? app + ": " + item.message + "\n" : std::string());
+    CHECK_EQ(sign(app, {"--no-strict"}), "");
   }
 }
 
@@ -170,6 +186,16 @@ TEST("unsealed contents in the root directory of a framework") {
                             : std::string());
 
     CHECK_EQ(check(app, {"--no-strict"}), "");
+
+    // Nested code that is already signed is not checked, as on macOS 26.
+    CHECK_EQ(sign(app), "");
+    CHECK_EQ(sign(app, {"--deep"}),
+             item.message ? app + ": " + item.message +
+                                "\nIn subcomponent: " + lib + "\n"
+                          : std::string());
+    CHECK_EQ(sign(lib),
+             item.message ? lib + ": " + item.message + "\n" : std::string());
+    CHECK_EQ(sign(app, {"--deep", "--no-strict"}), "");
   }
 }
 
@@ -294,6 +320,108 @@ TEST("unsealed contents in _CodeSignature") {
   CHECK_EQ(check(bundle, {}), "");
 }
 
+TEST("signing cleans _CodeSignature") {
+  const std::string app = makeSignedApp();
+  const std::string dir = app + "/Contents/_CodeSignature";
+  const std::string lib = app + LibPath + "/Versions/A/_CodeSignature";
+  const auto list = [&](const std::string &path) {
+    std::vector<std::string> names;
+    CHECK(util::listDirectory(path, names));
+    std::string text;
+    for (const std::string &name : names)
+      text += name + " ";
+    return text;
+  };
+
+  // The parts of a detached signature are of no use for an app, either.
+  for (const char *name : {"notes.txt", "CodeDirectory", "CodeSignature",
+                           "CodeRequirements-1", ".DS_Store"}) {
+    REQUIRE(ut::writeFile(dir + "/" + name, "text\n"));
+    REQUIRE(ut::writeFile(lib + "/" + name, "text\n"));
+  }
+
+  const std::string all = list(dir);
+  CHECK_EQ(sign(app, {"--dryrun"}), "");
+  CHECK_EQ(harness::runCodesign(
+               {"-s", "-", "-D", ut::tmpDir() + "/detached", app})
+               .exitCode,
+           0);
+  CHECK_EQ(list(dir), all);
+  CHECK_EQ(sign(app, {"--deep"}), "");
+  CHECK_EQ(list(dir), "CodeResources ");
+  CHECK_EQ(list(lib), "CodeResources ");
+  CHECK_EQ(check(app, {"--deep"}), "");
+
+  for (const Case &item : {Case{"directory", directory("evil"), nullptr},
+                           Case{"link", linkTo("evil", "CodeResources"),
+                                nullptr}}) {
+    ut::Context context(item.name);
+    REQUIRE(ut::writeFile(dir + "/notes.txt", "text\n"));
+    item.change(dir);
+    CHECK_EQ(sign(app), app + ": " + UnsealedRoot + "\n");
+    CHECK_EQ(list(dir), "CodeResources evil notes.txt ");
+    CHECK_EQ(sign(app, {"--no-strict"}), "");
+    CHECK_EQ(list(dir), "CodeResources evil ");
+    ut::removeAll(dir + "/evil");
+  }
+
+  // A bundle without an executable keeps its signature there.
+  const std::string bundle = ut::tmpDir() + "/Data.bundle";
+  harness::writeInfoPlist(bundle + "/Contents/Info.plist", "com.example.data",
+                          "");
+  REQUIRE(harness::runCodesign({"-s", "-", bundle}).exitCode == 0);
+  const std::string signature = bundle + "/Contents/_CodeSignature";
+  const std::string files = list(signature);
+  REQUIRE(ut::writeFile(signature + "/notes.txt", "text\n"));
+  CHECK_EQ(sign(bundle), "");
+  CHECK_EQ(list(signature), files);
+  CHECK_EQ(check(bundle, {}), "");
+}
+
+TEST("signing keeps to the content of nested bundles") {
+  // The content of each of them is that of another app.
+  const std::string app = makeSignedApp();
+  const std::string other = ut::tmpDir() + "/other";
+  const std::string plugin = app + "/Contents/PlugIns/Plugin.bundle/Contents";
+  const std::string current = app + LibPath + "/Versions/Current";
+  const auto readAll = [&]() {
+    std::string text;
+
+    for (const char *name : {"/Lib", "/MacOS/Plugin"}) {
+      std::string data;
+      ut::readFile(other + name, data);
+      text += data;
+    }
+
+    return text;
+  };
+
+  for (const std::string &link : {plugin, current}) {
+    ut::Context context(link);
+    const std::string moved =
+        link == plugin ? plugin : app + LibPath + "/Versions/A";
+    REQUIRE(!rename(moved.c_str(), other.c_str()));
+    unlink(link.c_str());
+    REQUIRE(ut::makeSymlink(other, link));
+    const std::string before = readAll();
+    const std::string expected =
+        app + ": " + (link == plugin ? UnsealedRoot : UnsealedFramework) +
+        "\nIn subcomponent: " +
+        (link == plugin ? app + "/Contents/PlugIns/Plugin.bundle"
+                        : app + LibPath) + "\n";
+    CHECK_EQ(sign(app, {"--deep", "-i", "other"}), expected);
+    CHECK_EQ(sign(app, {"--deep", "-i", "other", "--no-strict"}), expected);
+    CHECK(readAll() == before);
+    REQUIRE(!unlink(link.c_str()));
+    REQUIRE(!rename(other.c_str(), moved.c_str()));
+
+    if (link == current)
+      REQUIRE(ut::makeSymlink("A", current));
+
+    CHECK_EQ(check(app, {"--deep"}), "");
+  }
+}
+
 TEST("the main executable and Info.plist are regular files") {
   for (const char *name : {"MacOS/App", "Info.plist"}) {
     ut::Context context(name);
@@ -305,11 +433,25 @@ TEST("the main executable and Info.plist are regular files") {
     REQUIRE(ut::makeSymlink(moved, path));
     CHECK_EQ(check(app, {}), app + ": " + NotRegular + "\n");
     CHECK_EQ(check(app, {"--no-strict"}), "");
+    CHECK_EQ(sign(app), app + ": " + NotRegular + "\n");
+    CHECK_EQ(sign(app, {"--deep"}), app + ": " + NotRegular + "\n");
+    // Apple's codesign puts a file in place of the link to the executable.
+    CHECK_EQ(sign(app, {"--no-strict"}),
+             std::string(name) == "Info.plist"
+                 ? ""
+                 : app + ": " + NotRegular + "\n");
+    CHECK(util::isSymlink(path));
   }
+
+  // The same in a framework.
+  const std::string lib = ut::tmpDir() + "/App.app" + LibPath;
+  const std::string executable = lib + "/Versions/A/Lib";
+  REQUIRE(!rename(executable.c_str(), (executable + "2").c_str()));
+  REQUIRE(ut::makeSymlink("Lib2", executable));
+  CHECK_EQ(sign(lib), lib + ": " + NotRegular + "\n");
 }
 
 TEST("checkRoot without a signature") {
-  // As signing can use it.
   const std::string app = harness::makeMacApp();
   bundle::Bundle bundle;
   std::string error;
@@ -334,6 +476,9 @@ TEST("a FIFO in a bundle or instead of a file") {
   REQUIRE(!mkfifo(pipe.c_str(), 0600));
   CHECK_EQ(check(app, {}), unsupported);
   CHECK_EQ(check(app, {"--no-strict"}), "");
+  CHECK_EQ(sign(app), unsupported);
+  CHECK_EQ(sign(app, {"--no-strict"}), "");
+  CHECK_EQ(sign(app, {"--no-strict", "--deep"}), "");
   REQUIRE(!unlink(pipe.c_str()));
   CHECK_EQ(check(app, {}), "");
 
@@ -344,6 +489,8 @@ TEST("a FIFO in a bundle or instead of a file") {
     REQUIRE(!rename(path.c_str(), saved.c_str()));
     REQUIRE(!mkfifo(path.c_str(), 0600));
     CHECK_EQ(check(app, {}), app + ": " + message + "\n");
+    // Apple's codesign on macOS 26 waits for a writer of CodeResources.
+    CHECK_EQ(harness::runCodesign({"-f", "-s", "-", app}).exitCode, 1);
     REQUIRE(!rename(saved.c_str(), path.c_str()));
   };
   replace(contents + "Resources/a.txt",
@@ -362,6 +509,13 @@ TEST("a FIFO in a bundle or instead of a file") {
   CHECK_EQ(check(fifo, {}),
            fifo + ": object file format unrecognized, invalid, or "
                   "unsuitable\n");
+  CHECK_EQ(harness::runCodesign({"-s", "-", fifo}).exitCode, 1);
+
+  // A device has no end.
+  REQUIRE(!unlink((contents + "Info.plist").c_str()));
+  REQUIRE(ut::makeSymlink("/dev/zero", contents + "Info.plist"));
+  CHECK_EQ(harness::runCodesign({"-f", "-s", "-", app}).err,
+           app + ": bundle format unrecognized, invalid, or unsuitable\n");
 }
 
 TEST("a symbolic link .DS_Store") {

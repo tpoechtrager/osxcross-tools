@@ -34,11 +34,13 @@ bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
 
 struct SignOptions {
   SignOptions()
-      : deep(false), dryRun(false), sideband(CHECK_XATTRS), output(nullptr) {}
+      : deep(false), dryRun(false), strict(true), sideband(CHECK_XATTRS),
+        output(nullptr) {}
 
   sign::Options sign;
   bool deep;                 // sign nested code first
   bool dryRun;               // compute signatures without writing them
+  bool strict;               // refuse what checkStructure() finds
   Sideband sideband;
   util::Bytes *output;       // -D: the signature instead of file edits
   std::string bundleVersion; // of a versioned framework
@@ -46,7 +48,8 @@ struct SignOptions {
 
 // Signs a bundle: the nested code if 'deep' is set (otherwise it must be
 // signed already), then _CodeSignature/CodeResources and the main
-// executable, or the files of detached.h for a bundle without one.
+// executable, or the files of detached.h for a bundle without one. Other
+// files in _CodeSignature are removed.
 // No changes are installed until all signatures are ready. If installing
 // a file fails, restore earlier files in reverse order.
 bool signBundle(const std::string &path, const SignOptions &options,

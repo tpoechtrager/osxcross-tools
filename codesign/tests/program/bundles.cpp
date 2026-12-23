@@ -742,7 +742,7 @@ TEST("a late write failure rolls back nested code and its resource seals") {
   REQUIRE(ut::makeDirs(seal));
   const auto result = harness::runCodesign(
       {"-fs", "-", "--deep", "-i", "test.new", "--digest-algorithm=sha1",
-       app});
+       "--no-strict", app});
   REQUIRE(result.exitCode == 1);
   CHECK_CONTAINS(result.err, "CodeResources: not a regular file");
   REQUIRE(ut::readFile(helper, data));
@@ -765,7 +765,8 @@ TEST("failed first signing removes new nested signature directories") {
   REQUIRE(ut::makeDirs(seal));
   std::string before, after;
   REQUIRE(ut::readFile(lib + "Lib", before));
-  const auto result = harness::runCodesign({"-s", "-", "--deep", app});
+  const auto result =
+      harness::runCodesign({"-s", "-", "--deep", "--no-strict", app});
   REQUIRE(result.exitCode == 1);
   CHECK_CONTAINS(result.err, "CodeResources: not a regular file");
   CHECK(!ut::pathExists(lib + "_CodeSignature"));

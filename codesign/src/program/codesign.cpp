@@ -576,6 +576,7 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   bundleOptions.sign = signOptions;
   bundleOptions.deep = options.deep;
   bundleOptions.dryRun = options.dryRun;
+  bundleOptions.strict = !options.noStrict;
   bundleOptions.sideband = signingSideband(options);
   bundleOptions.bundleVersion = opened.versioned
                                     ? util::getBaseName(opened.contentDir)

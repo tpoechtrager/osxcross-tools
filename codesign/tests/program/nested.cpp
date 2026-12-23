@@ -116,7 +116,8 @@ TEST("frameworks that share their content directory by links") {
   };
   const auto sign = [](const std::string &path) {
     return harness::runCodesign(
-               {"-f", "-s", "-", "-r=designated => always", path})
+               {"-f", "-s", "-", "-r=designated => always", "--no-strict",
+                path})
         .exitCode;
   };
 
@@ -150,6 +151,19 @@ TEST("frameworks that share their content directory by links") {
                                 contents + "/MacOS/helper"})
               .exitCode == 0);
   REQUIRE(sign(app) == 0);
+
+  // --deep would sign the levels again on each path, or a level that contains
+  // itself without an end.
+  const std::string message =
+      app + ": unsealed contents present in the root directory of an embedded "
+            "framework\nIn subcomponent: " +
+      contents + "/Frameworks/X.framework\n";
+  CHECK_CONTAINS(harness::runCodesign({"-f", "-s", "-", "--deep", app}).err,
+                 message);
+  CHECK_CONTAINS(harness::runCodesign(
+                     {"-f", "-s", "-", "--deep", "--no-strict", app})
+                     .err,
+                 message);
 
   // As Apple's codesign on macOS 26, which needs very long for the second
   // one.

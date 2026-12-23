@@ -33,6 +33,7 @@
 #include <utility>
 #include <vector>
 
+#include "bundle/structure.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/codesign/requirements/requirements.h"
@@ -416,11 +417,11 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
 bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
                 bool version2, const std::vector<uint8_t> &hashTypes,
                 const NestedCodeInfo &nested, plist::Value &files,
-                std::string &error, Sideband sideband = IGNORE_XATTRS) {
+                bool strict, std::string &error,
+                Sideband sideband = IGNORE_XATTRS) {
   std::vector<Entry> entries;
 
-  if (!walk(bundle, rules, version2, /*strict=*/true, std::string(), entries,
-            error))
+  if (!walk(bundle, rules, version2, strict, std::string(), entries, error))
     return false;
 
   files = plist::makeDict();
@@ -441,8 +442,8 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
   return true;
 }
 
-bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
-                   std::string &error) {
+bool collectNested(const Bundle &bundle, bool strict,
+                   std::vector<std::string> &paths, std::string &error) {
   // The rules of shallow bundles have no nested code: they seal it as
   // plain files, and Apple's codesign --deep does not sign it.
   if (bundle.resources.empty())
@@ -452,8 +453,8 @@ bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
                                             true)};
   std::vector<Entry> entries;
 
-  if (!walk(bundle, rules, /*nestedAware=*/true, /*strict=*/true,
-            std::string(), entries, error))
+  if (!walk(bundle, rules, /*nestedAware=*/true, strict, std::string(),
+            entries, error))
     return false;
 
   for (const Entry &entry : entries) {
@@ -462,13 +463,21 @@ bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
 
     if (util::isDirectory(entry.fullPath)) {
       Bundle inner;
+      bool ok = openBundle(entry.fullPath, std::string(), inner, error);
 
-      if (!openBundle(entry.fullPath, std::string(), inner, error)) {
-        error = entry.fullPath + ": " + error;
+      if (ok && !hasOwnContents(inner)) {
+        error = verify::getMessage(inner.versioned
+                                       ? verify::UNSEALED_FRAMEWORK_ROOT
+                                       : verify::UNSEALED_ROOT);
+        ok = false;
+      }
+
+      if (!ok) {
+        error += "\nIn subcomponent: " + entry.fullPath;
         return false;
       }
 
-      if (!collectNested(inner, paths, error))
+      if (!collectNested(inner, strict, paths, error))
         return false;
     }
 
@@ -533,10 +542,10 @@ bool validDestination(const Bundle &bundle, const std::string &path,
 
 } // unnamed namespace
 
-bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
-                    std::string &error) {
+bool findNestedCode(const Bundle &bundle, bool strict,
+                    std::vector<std::string> &paths, std::string &error) {
   paths.clear();
-  return collectNested(bundle, paths, error);
+  return collectNested(bundle, strict, paths, error);
 }
 
 #if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
@@ -675,16 +684,16 @@ bool checkMainSideband(const Bundle &bundle, Sideband sideband,
 }
 
 bool buildCodeResources(const Bundle &bundle,
-                        const std::vector<uint8_t> &hashTypes,
+                        const std::vector<uint8_t> &hashTypes, bool strict,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband sideband) {
   const Rules rules = getDefaultRules(bundle.resources);
   plist::Value files, files2;
 
   if (!buildFiles(bundle, rules.rules, /*version2=*/false,
-                  {signature::HashTypeSHA1}, nested, files, error) ||
+                  {signature::HashTypeSHA1}, nested, files, strict, error) ||
       !buildFiles(bundle, rules.rules2, /*version2=*/true, hashTypes,
-                  nested, files2, error, sideband))
+                  nested, files2, strict, error, sideband))
     return false;
 
   plist::Value root = plist::makeDict();
