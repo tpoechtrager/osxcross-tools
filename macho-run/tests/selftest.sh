@@ -481,6 +481,7 @@ regex regex 0"
 TABLE="$TABLE
 mem-protect mem-protect 0
 mem-file mem-file 0
+mem-file-offset mem-file-offset 0
 mem-guard-ok mem-guard 0 -- --env MODE=ok
 mem-guard-read mem-guard 115 -- --env MODE=read
 mem-guard-write mem-guard 115 -- --env MODE=write

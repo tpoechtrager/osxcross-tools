@@ -62,7 +62,9 @@ uint8_t* hostBlock(const Bytes& d, uint64_t off, uint64_t filesize, uint64_t siz
   }
 
   uint64_t foff = d.fileOff() + off;
-  if (foff % 4096) {
+  const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
+
+  if (foff % page) {
     return nullptr;
   }
 
@@ -71,7 +73,7 @@ uint8_t* hostBlock(const Bytes& d, uint64_t off, uint64_t filesize, uint64_t siz
     return nullptr;
   }
 
-  uint64_t fp = filesize & ~4095ull;
+  uint64_t fp = filesize & ~(page - 1); // a mapping of a part of a host page would show the file behind FILESIZE
   if (fp &&
       mmap(p, fp, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, d.fd(), foff) == MAP_FAILED) {
     munmap(p, size);

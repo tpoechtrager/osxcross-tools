@@ -122,7 +122,44 @@ public:
     bool shared; // with other processes
   };
 
-  std::map<uint64_t, Block> blocks; // guest ranges that are host memory (mapFile, mapHostFile, mapShared)
+  // Guest ranges that are host memory (mapFile, mapHostFile, mapShared). The guest works with 4 KB pages, the host
+  // may have larger ones: P need not be host page aligned, and several blocks can share a host page.
+  std::map<uint64_t, Block> blocks;
+
+  static uint64_t hostPage() {
+    static const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
+    return page;
+  }
+
+  // Unmaps the host pages of [p, p + n), which no block or lazy range holds any more, except those that a remaining
+  // one shares.
+  void releaseHost(uint8_t* p, uint64_t n) {
+    const uintptr_t mask = (uintptr_t)hostPage() - 1, a = (uintptr_t)p, e = a + (uintptr_t)n;
+    uintptr_t lo = a & ~mask, hi = (e + mask) & ~mask;
+    auto keep = [&](uint8_t* q, uint64_t size) {
+      const uintptr_t s = (uintptr_t)q, t = s + (uintptr_t)size;
+
+      if (s < a && t > lo) {
+        lo = (a + mask) & ~mask;
+      }
+
+      if (t > e && s < hi) {
+        hi = e & ~mask;
+      }
+    };
+
+    for (auto& b : blocks) {
+      keep(b.second.p, b.second.size);
+    }
+
+    for (auto& l : lazy) {
+      keep(l.second.p, l.second.end - l.first);
+    }
+
+    if (lo < hi) {
+      munmap((void*)lo, hi - lo);
+    }
+  }
 
   // A mapping of LazyMap bytes or more (the shadow memory of AddressSanitizer: terabytes) is host memory with
   // MAP_NORESERVE, whose pages exist once they are touched. Unicorn does not get it as one region: uc_mem_unmap and a
@@ -264,8 +301,8 @@ public:
 
   // The pages of a large mapping go back to the host instead of being overwritten with zeros page by page.
   bool discard(uint64_t addr, uint64_t size) override {
-    uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE), e = addr + size;
-    bool all = e > addr && addr % hp == 0 && size % hp == 0;
+    uint64_t e = addr + size;
+    bool all = e > addr;
 
     lazyWalk(addr, e, [](uint64_t, uint64_t) {}, [&](uint64_t, uint64_t) { return all = false; });
 
@@ -273,10 +310,35 @@ public:
       return Memory::discard(addr, size);
     }
 
-    return lazyWalk(addr, e, [&](uint64_t s, uint64_t t) {
+    bool ok = true;
+
+    lazyWalk(addr, e, [&](uint64_t s, uint64_t t) {
       auto it = lazyAt(s);
-      madvise(it->second.p + (s - it->first), t - s, MADV_DONTNEED);
+      ok = discardHost(it->second.p + (s - it->first), t - s) && ok;
     }, [](uint64_t, uint64_t) { return false; });
+
+    return ok;
+  }
+
+  // Zeros [p, p + n) of a lazy range. The host pages that lie inside go back to the host.
+  static bool discardHost(uint8_t* p, uint64_t n) {
+    const uintptr_t mask = (uintptr_t)hostPage() - 1, a = (uintptr_t)p, e = a + (uintptr_t)n;
+    const uintptr_t lo = (a + mask) & ~mask, hi = e & ~mask;
+
+    if (lo >= hi) {
+      memset(p, 0, (size_t)n);
+      return true;
+    }
+
+    memset(p, 0, lo - a);
+    memset((void*)hi, 0, e - hi);
+#ifdef __linux__
+    return madvise((void*)lo, hi - lo, MADV_DONTNEED) == 0;
+#else
+    // MADV_DONTNEED of other hosts keeps the contents.
+    return mmap((void*)lo, hi - lo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED,
+                -1, 0) != MAP_FAILED;
+#endif
   }
 
   bool protect(uint64_t addr, uint64_t size, int prot) override {
@@ -313,8 +375,10 @@ public:
       }
 
       for (auto it = lazy.lower_bound(s); it != lazy.end() && it->first < e;) {
-        munmap(it->second.p, it->second.end - it->first);
+        uint8_t* p = it->second.p;
+        const uint64_t n = it->second.end - it->first;
         it = lazy.erase(it);
+        releaseHost(p, n);
       }
     }, [&](uint64_t s, uint64_t e) { return unmapRegions(s, e - s); });
   }
@@ -324,27 +388,33 @@ public:
 
     if (ok) { // the host memory of the blocks that overlap: unmap that part, keep the rest
       uint64_t end = addr + size;
+      std::vector<std::pair<uint8_t*, uint64_t>> removed;
 
       for (auto it = blocks.begin(); it != blocks.end();) {
         uint64_t s = it->first, e = s + it->second.size;
 
         if (s < end && addr < e) {
           uint64_t cs = std::max(s, addr), ce = std::min(e, end);
-          uint8_t* p = it->second.p;
-          const bool shared = it->second.shared;
-          munmap(p + (cs - s), ce - cs);
+          const Block b = it->second;
+          uint8_t* p = b.p;
+
+          removed.push_back({p + (cs - s), ce - cs});
           it = blocks.erase(it);
 
           if (s < cs) {
-            blocks[s] = {p, cs - s, shared};
+            blocks[s] = {p, cs - s, b.shared};
           }
 
           if (ce < e) {
-            blocks[ce] = {p + (ce - s), e - ce, shared};
+            blocks[ce] = {p + (ce - s), e - ce, b.shared};
           }
         } else {
           ++it;
         }
+      }
+
+      for (auto& r : removed) {
+        releaseHost(r.first, r.second);
       }
     }
 
@@ -353,32 +423,37 @@ public:
 
   bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
                    bool writable) override {
-    uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE), fb = std::min(size, roundup(filebytes, hp));
+    // The host maps from the host page that holds OFF; the guest gets the pointer inside of it.
+    const uint64_t hp = hostPage(), delta = off % hp;
 
-    if (!size || addr % hp || size % hp || off % hp) {
+    if (!size || addr % 4096 || size % 4096 || off % 4096) {
       return false;
     }
 
-    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    const uint64_t len = roundup(delta + size, hp);
+    const uint64_t fb = filebytes ? std::min(len, roundup(delta + filebytes, hp)) : 0;
+    void* m = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 
-    if (p == MAP_FAILED) {
+    if (m == MAP_FAILED) {
       return false;
     }
 
     // A file that is not open for writing is mapped privately: the program cannot write it, and
     // a write of the loader (a system call that fills a buffer) must not fault in this process.
-    if (fb && mmap(p, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd,
-                   (off_t)off) == MAP_FAILED) {
-      munmap(p, size);
+    if (fb && mmap(m, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd,
+                   (off_t)(off - delta)) == MAP_FAILED) {
+      munmap(m, len);
       return false;
     }
+
+    uint8_t* p = (uint8_t*)m + delta;
 
     if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
-      munmap(p, size);
+      munmap(m, len);
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size, true};
+    blocks[addr] = {p, size, true};
     return true;
   }
 
@@ -388,9 +463,7 @@ public:
   }
 
   bool mapShared(uint64_t addr, uint64_t size, int prot) override {
-    uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE);
-
-    if (!size || addr % hp || size % hp) {
+    if (!size || addr % 4096 || size % 4096) {
       return false;
     }
 
@@ -410,13 +483,13 @@ public:
   }
 
   bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override {
-    uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE);
+    const uint64_t hp = hostPage(), len = roundup(size, hp);
 
-    if (!size || addr % hp || size % hp || roundup(shmbytes, hp) > size) {
+    if (!size || addr % 4096 || size % 4096 || shmbytes > size) {
       return false;
     }
 
-    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void* p = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 
     if (p == MAP_FAILED) {
       return false;
@@ -436,7 +509,7 @@ public:
     }
 
     if (q != p || ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
-      munmap(p, size);
+      munmap(p, len);
       return false;
     }
 

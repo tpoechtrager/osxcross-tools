@@ -326,8 +326,9 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         uint64_t a = std::max(f.first, r0), e = std::min(f.second.end, r0 + size);
         uint8_t* p = a < e ? m.hostPtr(a, e - a, false) : nullptr;
 
-        if (p) {
-          msync(p, e - a, r2 & MsAsync ? MS_ASYNC : MS_SYNC);
+        if (p) { // the host wants the start of one of its pages, which can be larger than the guest's
+          const uintptr_t head = (uintptr_t)p % (uintptr_t)sysconf(_SC_PAGESIZE);
+          msync(p - head, e - a + head, r2 & MsAsync ? MS_ASYNC : MS_SYNC);
         }
       }
 
