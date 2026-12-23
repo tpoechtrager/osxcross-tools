@@ -3,9 +3,18 @@
 #include "syscalls/host-terminal.h"
 #include <csignal>
 #include <cstdlib>
+#if defined(MACHO_RUN_STATIC) && defined(__GLIBC__)
+#include <nss.h>
+#endif
 #include "core/machine.h"
 
 int main(int argc, char** argv) {
+#if defined(MACHO_RUN_STATIC) && defined(__GLIBC__)
+  // A static glibc loads the modules of /etc/nsswitch.conf from the system, which need not fit it: getaddrinfo
+  // crashed with the resolve module of systemd. Names that only such modules know (mDNS) are not found.
+  __nss_configure_lookup("hosts", "files dns");
+  __nss_configure_lookup("services", "files");
+#endif
   signal(SIGPIPE, SIG_IGN); // a write to a closed pipe is an error of the call
   initFds();
 
