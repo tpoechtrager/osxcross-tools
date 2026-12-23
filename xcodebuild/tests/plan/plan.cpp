@@ -910,6 +910,13 @@ TEST("no dSYM without debugging symbols") {
             {"GCC_GENERATE_DEBUGGING_SYMBOLS", "NO"}},
            p);
   CHECK(!findStep(p.steps, "GenerateDSYMFile"));
+
+  // Nor for a relocatable object.
+  makePlan("ios-app", "ios-app",
+           {{"DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym"},
+            {"MACH_O_TYPE", "mh_object"}},
+           p);
+  CHECK(!findStep(p.steps, "GenerateDSYMFile"));
 }
 
 TEST("an iOS app requires its architecture") {

@@ -1121,7 +1121,8 @@ struct Planner {
   void generateDSYM(const std::string &binary) {
     if (table.get("DEBUG_INFORMATION_FORMAT") != "dwarf-with-dsym" ||
         !isYesByDefault(table, "GCC_GENERATE_DEBUGGING_SYMBOLS") ||
-        table.get("MACH_O_TYPE") == "staticlib")
+        table.get("MACH_O_TYPE") == "staticlib" ||
+        table.get("MACH_O_TYPE") == "mh_object")
       return;
 
     const std::string dsym = util::joinPath(table.get("DWARF_DSYM_FOLDER_PATH"),
