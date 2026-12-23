@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #include "common/base/util/file.h"
+#include "common/tests/harness/macho-fixtures.h"
 #include "harness/bundles.h"
 #include "harness/program.h"
 #include "harness/signatures.h"
@@ -524,4 +525,42 @@ TEST("a signed script where nested code is") {
 
   CHECK_EQ(harness::runCodesign({"-f", "-s", "-", app}).exitCode, 0);
   CHECK_EQ(harness::runCodesign({"-v", "--deep", "--strict", app}).exitCode, 0);
+}
+
+// Apple's codesign takes them as files that are not Mach-O.
+TEST("objects and universal archives where nested code is") {
+  const std::string archive = "!<arch>\n" + std::string(8, 'x');
+  util::Bytes universal(28);
+  util::writeBE32(universal.data(), 0xcafebabe);
+  util::writeBE32(universal.data() + 4, 1);
+  util::writeBE32(universal.data() + 8, 0x0100000c); // arm64
+  util::writeBE32(universal.data() + 16, 32);
+  util::writeBE32(universal.data() + 20,
+                  static_cast<uint32_t>(archive.size()));
+  universal.resize(32);
+  const std::string files[] = {
+      util::toString(harness::readMachO("arm64-object")),
+      util::toString(universal) + archive};
+
+  for (const std::string &data : files) {
+    ut::Context context(data[0] == files[0][0] ? "object" : "archive");
+    std::string real;
+    const std::string app = makeSignedApp(real);
+    const std::string file = app + "/Contents/Frameworks/extra";
+    REQUIRE(ut::writeFile(file, data));
+
+    ut::RunResult result = harness::runCodesign({"-f", "-s", "-", app});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_CONTAINS(result.err, "code object is not signed at all\n"
+                               "In subcomponent: " + util::getRealPath(file));
+
+    result = harness::runCodesign({"-f", "-s", "-", "--deep", app});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(harness::runCodesign({"-v", "--deep", "--strict", app}).exitCode,
+             0);
+
+    // Signed in its extended attributes, if the file system has them.
+    if (harness::runCodesign({"-s", "-", file}).exitCode == 0)
+      CHECK_EQ(harness::runCodesign({"-f", "-s", "-", app}).exitCode, 0);
+  }
 }

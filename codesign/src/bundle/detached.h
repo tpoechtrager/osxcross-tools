@@ -35,6 +35,11 @@ class Changes;
 // signature of a file that is not Mach-O.
 extern const char AttributePrefix[];
 
+// Whether 'data', which is Mach-O, has only relocatable objects and static
+// archives. They are signed as files that are not Mach-O, even when a
+// universal header wraps them.
+bool isObjectOrArchive(const util::Bytes &data);
+
 // Reads that signature: NOT_SIGNED without one, INVALID with 'error' for a
 // damaged one.
 verify::Status readAttributeSignature(const std::string &path,

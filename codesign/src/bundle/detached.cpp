@@ -15,10 +15,13 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstring>
 #include <utility>
 #include <vector>
 
 #include "bundle/changes.h"
+#include "common/base/macho/file.h"
+#include "common/base/macho/macho.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/codesign/signature/separate.h"
@@ -34,6 +37,30 @@ std::string getBlobPath(const Bundle &bundle, const std::string &name) {
 }
 
 } // unnamed namespace
+
+bool isObjectOrArchive(const util::Bytes &data) {
+  macho::Container container;
+  std::string error;
+
+  if (!macho::parseContainer(data, container, error))
+    return false;
+
+  for (const macho::Slice &entry : container.slices) {
+    const uint8_t *start = data.data() + entry.offset;
+
+    if (entry.size >= 8 && !memcmp(start, "!<arch>\n", 8))
+      continue;
+
+    bool is64, bigEndian;
+
+    if (entry.size < 16 ||
+        !macho::readThinMagic(start, entry.size, is64, bigEndian) ||
+        macho::read32(start + 12, bigEndian) != macho::FileTypeObject)
+      return false;
+  }
+
+  return true;
+}
 
 verify::Status readAttributeSignature(const std::string &path,
                                       signature::EmbeddedSignature &embedded,

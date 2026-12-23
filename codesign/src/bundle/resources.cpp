@@ -174,9 +174,11 @@ bool isExcluded(const Bundle &bundle, const std::string &path) {
          util::joinPath(bundle.contentDir, path) == code;
 }
 
+// Apple's codesign takes objects and static archives as other files.
 bool isMachOFile(const std::string &path) {
   util::Bytes data;
-  return util::readRegularFile(path, data) && macho::isMachO(data);
+  return util::readRegularFile(path, data) && macho::isMachO(data) &&
+         !isObjectOrArchive(data);
 }
 
 // Walks the content directory with the rules of files2 (nestedAware) or of

@@ -79,33 +79,10 @@ bool isDiskImage(const util::Bytes &data) {
   return !macho::isMachO(data) && dmg::isDiskImage(data);
 }
 
-// Archives and relocatable objects are signed as plain files, even when a
-// universal header wraps them.
+// Files that are signed in their extended attributes.
 bool isGeneric(const util::Bytes &data) {
-  if (!macho::isMachO(data))
-    return !isDiskImage(data);
-
-  macho::Container container;
-  std::string error;
-
-  if (!macho::parseContainer(data, container, error))
-    return false;
-
-  for (const macho::Slice &entry : container.slices) {
-    const uint8_t *start = data.data() + entry.offset;
-
-    if (entry.size >= 8 && !memcmp(start, "!<arch>\n", 8))
-      continue;
-
-    bool is64, bigEndian;
-
-    if (entry.size < 16 ||
-        !macho::readThinMagic(start, entry.size, is64, bigEndian) ||
-        macho::read32(start + 12, bigEndian) != macho::FileTypeObject)
-      return false;
-  }
-
-  return true;
+  return macho::isMachO(data) ? bundle::isObjectOrArchive(data)
+                              : !isDiskImage(data);
 }
 
 // 'message' is the error for a file that is neither Mach-O nor a disk image.
