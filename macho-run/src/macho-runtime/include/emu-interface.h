@@ -4,7 +4,7 @@
 #ifndef EMU_INTERFACE_H
 #define EMU_INTERFACE_H
 
-#define MACHO_RUN_INTERFACE 1
+#define MACHO_RUN_INTERFACE 2
 
 /* The native helpers and the runtime hold a struct emu_interface. The loader finds the one of a helper by the text,
  * in the first 4096 bytes of the file, and the one of a runtime by the symbol emu_interface. */
