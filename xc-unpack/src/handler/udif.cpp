@@ -116,10 +116,10 @@ public:
 
     const bool raw = context.request.raw;
     const bool ok = context.output.print(
-        "%s\t%s\t%o\t%u\t%u\t%lld\t%llu\t%u\t%s\t%s\n",
+        "%s\t%s\t%o\t%u\t%u\t%lld\t%llu\t%llu\t%s\t%s\n",
         (raw ? e.path : util::escape(e.path)).c_str(), Types[e.type],
         e.mode, e.uid, e.gid, static_cast<long long>(e.mtime), big(e.size),
-        e.linkInode, Storage[e.storage],
+        big(e.linkInode), Storage[e.storage],
         (raw || extra.compare(0, 5, "ERROR") == 0 ? extra
                                                   : util::escape(extra))
             .c_str());

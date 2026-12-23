@@ -42,9 +42,7 @@
 // of macOS shows it. The two private directories of the hard links, directly
 // below the root, are not listed.
 //
-// walk() uses the B-tree caches and must not run twice at the same time.
-// readFile() and readLink() only read from the disk and can be called by
-// several threads at once.
+// The threads that can call it are those of volume.h.
 
 #include <cstdint>
 #include <map>
@@ -52,6 +50,7 @@
 #include <vector>
 
 #include "common/formats/archive/source.h"
+#include "common/formats/image/volume.h"
 
 namespace image {
 
@@ -59,111 +58,44 @@ namespace image {
 // which can name one directory many times.
 const uint64_t MaxLinkedEntries = 1u << 22;
 
-struct HfsExtent {
-  uint32_t start; // in allocation blocks
-  uint32_t count;
-};
+// The entry, extent and visitor of a volume (see volume.h), under the names
+// that the users of this reader have.
+typedef VolumeExtent HfsExtent;
+typedef VolumeEntry HfsEntry;
+typedef VolumeVisitor HfsVisitor;
 
-struct HfsEntry {
-  enum Type { FILE, DIRECTORY, SYMLINK, OTHER };
-
-  // How the content of a file is stored.
-  enum Storage {
-    PLAIN,           // the data fork
-    COMPRESSED_ATTR, // decmpfs type 3, 7 or 11: the data in the attribute
-    COMPRESSED_RSRC, // decmpfs type 4, 8 or 12: blocks in the resource fork
-    UNSUPPORTED      // another decmpfs type: 'compression' has it
-  };
-
-  HfsEntry()
-      : type(FILE), mode(0), uid(0), gid(0), mtime(0), size(0), fileId(0),
-        hasPermissions(false), linkInode(0), storage(PLAIN), compression(0),
-        forkSize(0), rsrcSize(0) {}
-
-  // The path from the root of the volume, without the name of the volume and
-  // without a leading '/'.
-  std::string path;
-  Type type;
-  // The permissions and the file type bits of st_mode. If the volume has no
-  // permissions for the entry, the defaults 0755 for directories and
-  // 0644 for files, and hasPermissions is false.
-  uint32_t mode;
-  uint32_t uid;
-  uint32_t gid;
-  int64_t mtime; // Unix time
-  // The size of the content (uncompressed for compressed files); 0 for
-  // directories.
-  uint64_t size;
-  uint32_t fileId;
-  bool hasPermissions;
-  // The number of the inode if the entry is a hard link (of a file or a
-  // directory), else 0.
-  uint32_t linkInode;
-
-  Storage storage;
-  uint32_t compression; // the decmpfs type, 0 if none
-  std::vector<HfsExtent> extents; // of the data fork (or resource fork)
-  uint64_t forkSize;              // the logical size of that fork
-  std::vector<uint8_t> inlineData; // the attribute of COMPRESSED_ATTR
-  std::vector<HfsExtent> rsrcExtents;
-  uint64_t rsrcSize;
-};
-
-class HfsVisitor {
-public:
-  enum Action {
-    CONTINUE,
-    SKIP, // for a directory: do not list what is in it
-    STOP  // end the walk; walk() succeeds
-  };
-
-  virtual ~HfsVisitor() {}
-
-  // A directory is passed before its entries. The entry is valid during the
-  // call only.
-  virtual Action entry(const HfsEntry &entry) = 0;
-};
-
-class HfsVolume {
+class HfsVolume : public Volume {
 public:
   HfsVolume();
   ~HfsVolume();
-
-  HfsVolume(const HfsVolume &) = delete;
-  HfsVolume &operator=(const HfsVolume &) = delete;
 
   // 'partition' is the volume (its offset 0 is the start of the partition)
   // and must stay valid. Fails with a message if it is not HFS+ or HFSX or
   // if the volume header or the trees are invalid.
   bool open(const archive::Source &partition, std::string &error);
 
-  bool isCaseSensitive() const { return caseSensitive; }
-  uint32_t blockSize() const { return allocationSize; }
+  bool walk(VolumeVisitor &visitor, std::string &error) override {
+    return walk(visitor, error, MaxLinkedEntries);
+  }
 
-  // The name of the volume, which is the name of the root directory.
-  const std::string &volumeName() const { return name; }
+  // The same with another limit for the entries below directory hard links.
+  bool walk(VolumeVisitor &visitor, std::string &error,
+            uint64_t maxLinkedEntries);
 
-  // Calls the visitor for every entry below the root. Fails if the catalog
-  // is damaged; the entries that were passed before stay passed.
-  bool walk(HfsVisitor &visitor, std::string &error,
-            uint64_t maxLinkedEntries = MaxLinkedEntries);
+  bool readFile(const VolumeEntry &entry, uint64_t offset, uint8_t *buffer,
+                size_t size, std::string &error) const override;
 
-  // Reads 'size' bytes of the content from 'offset'; the range must be inside
-  // the size of the entry.
-  bool readFile(const HfsEntry &entry, uint64_t offset, uint8_t *buffer,
-                size_t size, std::string &error) const;
+  bool readLink(const VolumeEntry &entry, std::string &target,
+                std::string &error) const override;
 
-  // The target of a symbolic link.
-  bool readLink(const HfsEntry &entry, std::string &target,
-                std::string &error) const;
+  // Only compressed files with data in the resource fork have one here.
+  bool readResourceFork(const VolumeEntry &entry, uint64_t offset,
+                        uint8_t *buffer, size_t size,
+                        std::string &error) const override;
 
 private:
   struct Impl;
   Impl *impl;
-
-  bool caseSensitive;
-  uint32_t allocationSize;
-  std::string name;
 };
 
 // A file of a volume as a source of bytes, for the readers of archives. The

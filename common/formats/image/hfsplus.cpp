@@ -170,16 +170,13 @@ struct ForkReader {
     uint64_t covered = 0;
 
     for (size_t i = 0; i < extents.size() && size > 0; i++) {
-      const uint64_t length = static_cast<uint64_t>(extents[i].count) *
-                              blockSize;
+      const uint64_t length = extents[i].count * blockSize;
 
       if (offset < covered + length) {
         const uint64_t inside = offset - covered;
         const size_t part = static_cast<size_t>(
             std::min<uint64_t>(size, length - inside));
-        const uint64_t at = base +
-                            static_cast<uint64_t>(extents[i].start) *
-                                blockSize + inside;
+        const uint64_t at = base + extents[i].start * blockSize + inside;
 
         if (!disk->read(at, buffer, part, error))
           return false;
@@ -571,8 +568,7 @@ struct HfsVolume::Impl {
   std::set<uint32_t> visited;
 };
 
-HfsVolume::HfsVolume() : impl(new Impl), caseSensitive(false),
-                         allocationSize(0) {}
+HfsVolume::HfsVolume() : impl(new Impl) {}
 
 HfsVolume::~HfsVolume() { delete impl; }
 
@@ -768,7 +764,7 @@ bool HfsVolume::Impl::completeExtents(const Fork &fork, uint32_t fileId,
       return false;
     }
 
-    if (out.size() > (1u << 20)) {
+    if (out.size() > MaxEntryExtents) {
       error = "a fork has too many extents";
       return false;
     }
@@ -1017,7 +1013,8 @@ bool HfsVolume::Impl::fillFile(const Child &child, const std::string &path,
 
   entry.storage = HfsEntry::PLAIN;
   entry.forkSize = data.logicalSize;
-  return completeExtents(data, entry.fileId, 0, entry.extents, error);
+  return completeExtents(data, static_cast<uint32_t>(entry.fileId), 0,
+                         entry.extents, error);
 }
 
 bool HfsVolume::Impl::visitDirectory(uint32_t directory,
@@ -1092,7 +1089,9 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
     }
 
     if (isDirectory && action != HfsVisitor::SKIP) {
-      if (!visitDirectory(entry.fileId, path, visitor, depth + 1,
+      // A catalog node ID of HFS+ has 32 bits.
+      if (!visitDirectory(static_cast<uint32_t>(entry.fileId), path, visitor,
+                          depth + 1,
                           linked || directoryLink, stop, error))
         return false;
 
@@ -1369,6 +1368,13 @@ bool HfsVolume::readFile(const HfsEntry &entry, uint64_t offset,
               : "unsupported HFS compression type " +
                     std::to_string(entry.compression);
   return false;
+}
+
+bool HfsVolume::readResourceFork(const HfsEntry &entry, uint64_t offset,
+                                 uint8_t *buffer, size_t size,
+                                 std::string &error) const {
+  return impl->reader.read(entry.rsrcExtents, entry.rsrcSize, offset, buffer,
+                           size, error);
 }
 
 bool HfsVolume::readLink(const HfsEntry &entry, std::string &target,

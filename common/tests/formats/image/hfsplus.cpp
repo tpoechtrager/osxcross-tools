@@ -110,11 +110,12 @@ public:
       extra = contentHash(volume, e, piece);
     }
 
-    char line[64];
-    snprintf(line, sizeof(line), "\t%s\t%o\t%u\t%u\t%lld\t%llu\t%u\t%s\t",
+    char line[96];
+    snprintf(line, sizeof(line), "\t%s\t%o\t%u\t%u\t%lld\t%llu\t%llu\t%s\t",
              Types[e.type], e.mode, e.uid, e.gid,
              static_cast<long long>(e.mtime),
-             static_cast<unsigned long long>(e.size), e.linkInode,
+             static_cast<unsigned long long>(e.size),
+             static_cast<unsigned long long>(e.linkInode),
              Storage[e.storage]);
     text += e.path + line + extra + "\n";
     return CONTINUE;
@@ -511,4 +512,64 @@ TEST("hfsplus content can be read by several threads at once") {
 
     CHECK_EQ(failures.load(), 0);
   }
+}
+
+// Through the common interface: the volume in an HFS wrapper has its forks
+// behind the wrapper, so it must give the same bytes as the plain volume.
+TEST("hfsplus reads resource forks through the volume interface") {
+  struct Collect : public image::VolumeVisitor {
+    Action entry(const image::VolumeEntry &e) override {
+      if (e.storage == image::VolumeEntry::COMPRESSED_RSRC)
+        entries.push_back(e);
+
+      return CONTINUE;
+    }
+
+    std::vector<image::VolumeEntry> entries;
+  };
+
+  std::vector<Bytes> forks[2];
+
+  for (const harness::Case &fixture : harness::loadCases("hfsplus")) {
+    const bool wrapped = fixture.name == "hfsplus-wrapper";
+
+    if (!wrapped && fixture.name != "hfsplus")
+      continue;
+
+    ut::Context context(fixture.name);
+    archive::MemorySource source(fixture.input);
+    image::HfsVolume hfs;
+    std::string error;
+    REQUIRE(hfs.open(source, error));
+    image::Volume &volume = hfs;
+    CHECK_EQ(volume.volumeName(), "Fixture");
+    Collect collect;
+    REQUIRE(volume.walk(collect, error));
+
+    for (const image::VolumeEntry &e : collect.entries) {
+      ut::Context entryContext(e.path);
+      Bytes fork(static_cast<size_t>(e.rsrcSize));
+      REQUIRE(fork.size() > 4);
+      REQUIRE(volume.readResourceFork(e, 0, fork.data(), fork.size(), error));
+
+      // The header of the resource fork of type 4, and the block table of
+      // types 8 and 12, which starts with its own size.
+      if (e.compression == 4) {
+        CHECK(fork[0] == 0 && fork[1] == 0 && fork[2] == 1 && fork[3] == 0);
+      } else {
+        const uint32_t tableSize = static_cast<uint32_t>(
+            (e.size / 65536 + (e.size % 65536 != 0) + 1) * 4);
+        CHECK_EQ(fork[0] | fork[1] << 8 | fork[2] << 16, tableSize);
+      }
+
+      uint8_t last;
+      REQUIRE(volume.readResourceFork(e, e.rsrcSize - 1, &last, 1, error));
+      CHECK_EQ(last, fork.back());
+      CHECK(!volume.readResourceFork(e, e.rsrcSize, &last, 1, error));
+      forks[wrapped].push_back(fork);
+    }
+  }
+
+  CHECK(forks[0].size() >= 5);
+  CHECK(forks[0] == forks[1]);
 }
