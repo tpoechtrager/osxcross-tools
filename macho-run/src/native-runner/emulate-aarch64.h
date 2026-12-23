@@ -45,6 +45,23 @@ enum access_result access_cas4(uint64_t address, uint64_t* expected, uint64_t va
 enum access_result access_cas8(uint64_t address, uint64_t* expected, uint64_t value);
 enum access_result access_cas16(uint64_t address, uint64_t expected[2], uint64_t low, uint64_t high);
 
+/* The atomic operations of LSE by their names there, each a full barrier: access_ldadd1 and so on. OPERAND has 64 bits: a
+ * smaller one is extended, with its sign for ldsmax and ldsmin and with zeros for the others. *OLD becomes the value that
+ * was in memory, zero-extended. */
+typedef enum access_result access_atomic(uint64_t address, uint64_t operand, uint64_t* old);
+#define ACCESS_ATOMIC(operation) \
+  extern access_atomic access_##operation##1, access_##operation##2, access_##operation##4, access_##operation##8
+ACCESS_ATOMIC(ldadd);
+ACCESS_ATOMIC(ldclr);
+ACCESS_ATOMIC(ldeor);
+ACCESS_ATOMIC(ldset);
+ACCESS_ATOMIC(ldsmax);
+ACCESS_ATOMIC(ldsmin);
+ACCESS_ATOMIC(ldumax);
+ACCESS_ATOMIC(ldumin);
+ACCESS_ATOMIC(swp);
+#undef ACCESS_ATOMIC
+
 /* The functions above lie between access_begin and access_end. When one of them faults, a signal handler continues it at
  * access_failed, which returns ACCESS_FAULT to its caller. */
 extern char access_begin[], access_end[], access_failed[];

@@ -76,44 +76,20 @@ static enum access_result cas(uint64_t address, unsigned size, uint64_t* expecte
   }
 }
 
-/* The value that the atomic operation OP (bits 15 to 12 of the instruction) writes. */
-static uint64_t combine(unsigned op, unsigned size, uint64_t old, uint64_t operand) {
-  switch (op) {
-    case 0: /* ldadd */
-      return old + operand;
-    case 1: /* ldclr */
-      return old & ~operand;
-    case 2: /* ldeor */
-      return old ^ operand;
-    case 3: /* ldset */
-      return old | operand;
-    case 4: /* ldsmax */
-      return sign_extend(old, size) > sign_extend(operand, size) ? old : operand;
-    case 5: /* ldsmin */
-      return sign_extend(old, size) < sign_extend(operand, size) ? old : operand;
-    case 6: /* ldumax */
-      return old > operand ? old : operand;
-    case 7: /* ldumin */
-      return old < operand ? old : operand;
-    default: /* swp */
-      return operand;
-  }
-}
-
 static enum emu_result atomic(uint32_t insn, struct emu_state* s) {
-  unsigned size = insn >> 30, op = insn >> 12 & 15;
-  uint64_t operand = zero_extend(reg(s, RM(insn)), size), address, old;
-  enum access_result r;
+#define SIZES(operation) {access_##operation##1, access_##operation##2, access_##operation##4, access_##operation##8}
+  static access_atomic* const operations[][4] = { /* by bits 15 to 12 of the instruction */
+      SIZES(ldadd), SIZES(ldclr), SIZES(ldeor), SIZES(ldset), SIZES(ldsmax),
+      SIZES(ldsmin), SIZES(ldumax), SIZES(ldumin), SIZES(swp)};
+#undef SIZES
+  unsigned size = insn >> 30, op = insn >> 12 & 15, is_signed = op == 4 || op == 5;
+  uint64_t operand = reg(s, RM(insn)), address, old;
 
   if (!base(s, RN(insn), &address))
     return EMU_SP_ALIGN;
 
-  r = load(address, size, &old);
-  if (r == ACCESS_DONE)
-    do
-      r = cas(address, size, &old, combine(op, size, old, operand));
-    while (r == ACCESS_DIFFERENT);
-  if (r == ACCESS_FAULT)
+  operand = is_signed ? (uint64_t)sign_extend(operand, size) : zero_extend(operand, size);
+  if (operations[op][size](address, operand, &old) == ACCESS_FAULT)
     return EMU_FAULT;
 
   set_reg(s, RD(insn), old);

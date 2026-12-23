@@ -111,10 +111,11 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   All its accesses to the memory of the program are in  
   [access-aarch64.S](src/native-runner/access-aarch64.S). When one faults, `on_fault` records the fault and  
   continues at `access_failed`, so that `emulate_insn` returns without having changed a register. The loader  
-  then gets the fault with the registers of the program and the pc at the instruction. The accesses are  
-  loops of `ldaxr` and `stlxr`, so they are atomic towards the same loops in the runtime.  
-  `SIGALRM` stays blocked until such a loop has succeeded, which took up to 10 ms on an RK3399 while another core  
-  wrote to the same address without a pause.  
+  then gets the fault with the registers of the program and the pc at the instruction. An atomic operation is  
+  one loop of `ldaxr` and `stlxr` with the computation in between, so it is atomic towards the same loops in the  
+  runtime. `SIGALRM` stays blocked until the loop has succeeded. On an RK3399, a Cortex-A53 waited up to 90 ms for  
+  one operation while a Cortex-A72 changed the same word without a pause. The same loop in the program itself  
+  waited as long (93 ms).  
   [insn-aarch64.h](src/native-runner/insn-aarch64.h) decodes the instructions for the helper and for the messages of  
   the loader (`core/cpu-features.cpp`). To emulate another feature, add it there, in `emulate_insn` and in  
   `arm64Features`.

@@ -41,6 +41,66 @@ access_cas\size:
   ret
 .endm
 
+// An atomic operation of LSE. It must compute the new value between ldaxr and stlxr: a compare and swap with a value that
+// was computed before fails after every change by another thread, and against a loop without a pause it can take several
+// times as long. compute_OPERATION gets the old value in x3 and the operand in x1 and leaves the new value in x4.
+.macro atomic operation, size, suffix, r, extend
+  .globl    access_\operation\size
+access_\operation\size:
+  dmb       ish
+1:
+  ldaxr\suffix \r\()3, [x0]
+  compute_\operation \extend, \r\()3
+  stlxr\suffix w5, \r\()4, [x0]
+  cbnz      w5, 1b
+  dmb       ish
+  str       x3, [x2]
+  mov       w0, #0
+  ret
+.endm
+
+.macro compute_ldadd extend, value
+  add       x4, x3, x1
+.endm
+
+.macro compute_ldclr extend, value
+  bic       x4, x3, x1
+.endm
+
+.macro compute_ldeor extend, value
+  eor       x4, x3, x1
+.endm
+
+.macro compute_ldset extend, value
+  orr       x4, x3, x1
+.endm
+
+.macro compute_ldsmax extend, value
+  \extend   x6, \value
+  cmp       x6, x1
+  csel      x4, x3, x1, gt
+.endm
+
+.macro compute_ldsmin extend, value
+  \extend   x6, \value
+  cmp       x6, x1
+  csel      x4, x3, x1, lt
+.endm
+
+.macro compute_ldumax extend, value
+  cmp       x3, x1
+  csel      x4, x3, x1, hi
+.endm
+
+.macro compute_ldumin extend, value
+  cmp       x3, x1
+  csel      x4, x3, x1, lo
+.endm
+
+.macro compute_swp extend, value
+  mov       x4, x1
+.endm
+
   load      1, ldarb, w2
   load      2, ldarh, w2
   load      4, ldar, w2
@@ -72,6 +132,13 @@ access_cas16:
   stp       x6, x7, [x1]
   cset      w0, ne
   ret
+
+  .irp      operation, ldadd, ldclr, ldeor, ldset, ldsmax, ldsmin, ldumax, ldumin, swp
+  atomic    \operation, 1, b, w, sxtb
+  atomic    \operation, 2, h, w, sxth
+  atomic    \operation, 4, , w, sxtw
+  atomic    \operation, 8, , x, mov
+  .endr
 
   .globl    access_failed
 access_failed:
