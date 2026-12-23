@@ -122,7 +122,8 @@ fi
 if [ -n "$NATIVE_OPT" ]; then
   case $EMU_ARCH in arm64 | arm64_32)
     TABLE="$TABLE
-a64-m1-insns a64-m1-insns 0"
+a64-m1-insns a64-m1-insns 0
+a64-m1-half a64-m1-half 0"
     M1=
     for i in atomics:LSE lrcpc:RCpc ilrcpc:RCpc2 asimddp:DotProd sha3:SHA3 jscvt:JSCVT asimdrdm:RDM fcma:FCMA asimdhp:FP16 \
              asimdfhm:FHM; do
@@ -813,6 +814,7 @@ check() { # id mode
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
   case $name in thr-dispatch | thr-blocks | dispatch-queues | dispatch-after | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
+  [ "$name" = a64-m1-half ] && cflags="-O3 -ffast-math -mcpu=apple-m1"
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
   local heap=(); [[ $id == *+heapcheck ]] && heap=("$RT"/heapcheck/*.o)

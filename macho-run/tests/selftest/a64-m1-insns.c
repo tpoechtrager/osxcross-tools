@@ -253,6 +253,19 @@ FHM static void fhm(void)
   check("fmlsl, upper half", vgetq_lane_u64(vreinterpretq_u64_f32(d), 1), 0);
 }
 
+#define FCMA_HALF __attribute__((noinline, target("complxnum,fullfp16")))
+
+FCMA_HALF static void fcma_half(void)
+{
+  uint16x8_t d = { 0x3c00, 0x4000 }, n = { 0x4000, 0x4200 }, m = { 0x4400, 0x4500 }; /* 1+2i, 2+3i, 4+5i */
+
+  /* Together, #0 and #90 add the product, -7+22i. */
+  __asm__ volatile("fcmla %0.4h, %1.4h, %2.4h, #0\n\tfcmla %0.4h, %1.4h, %2.h[0], #90" : "+w"(d) : "w"(n), "w"(m));
+  check("fcmla .4h", vgetq_lane_u64(vreinterpretq_u64_u16(d), 0), 0x4e00c600); /* -6+24i */
+  __asm__ volatile("fcadd %0.8h, %1.8h, %2.8h, #270" : "=w"(d) : "w"(n), "w"(m));
+  check("fcadd .8h", vgetq_lane_u64(vreinterpretq_u64_u16(d), 0), 0xbc004700); /* 2+3i - i(4+5i) = 7-i */
+}
+
 int main(void)
 {
   lse();
@@ -263,5 +276,6 @@ int main(void)
   fcma();
   fp16();
   fhm();
+  fcma_half();
   return failed;
 }

@@ -1,4 +1,4 @@
-/* Emulation of the instructions of FP16 and FHM. See emulate-aarch64.h.
+/* Emulation of the instructions of FP16, FHM and of FCMA in half precision. See emulate-aarch64.h.
  *
  * The arithmetic is done with integers. The magnitude of a finite number is an integer times 2^-24, that of a product
  * an integer times 2^-48, and that of a sum of both fits into 82 bits. So each result is exact until round_half rounds
@@ -725,12 +725,41 @@ static void multiply_add_long(struct fp* f, uint32_t insn, struct emu_state* s) 
   s->v[RD(insn)][1] = result[1];
 }
 
+/* fcmla and fcadd: the elements are pairs of a real and an imaginary part. As in emulate-float-aarch64.c, a negated
+ * factor or addend changes its sign even if it is a NaN. */
+static void complex_arithmetic(struct fp* f, uint32_t insn, struct emu_state* s) {
+  const uint64_t *n = s->v[RN(insn)], *m = s->v[RM(insn)], *d = s->v[RD(insn)];
+  int is_by_element = insn >> 24 & 1, is_add = !is_by_element && insn >> 13 & 1;
+  unsigned rotation = is_by_element ? insn >> 13 & 3 : is_add ? insn >> 12 & 1 : insn >> 11 & 3; /* times 90 degrees */
+  unsigned index = (insn >> 11 & 1) << 1 | (insn >> 21 & 1);
+  uint64_t result[2] = {0, 0};
+
+  for (unsigned i = 0; i < elements(insn); i++) {
+    unsigned part = i & 1, m_pair = is_by_element ? 2 * index : i - part;
+    uint32_t value;
+
+    if (is_add) { /* #90 adds i * m, #270 subtracts it */
+      value = operate(f, OP_ADD, 0, element(n, i), element(m, i ^ 1) ^ (part == rotation ? SIGN : 0));
+    } else { /* the real or the imaginary part of n, times m rotated */
+      unsigned n_part = rotation & 1;
+      int is_negative = part ? rotation >= 2 : rotation == 1 || rotation == 2;
+
+      value = multiply_add(f, element(d, i), element(n, i - part + n_part),
+                           element(m, m_pair + (part ^ n_part)) ^ (is_negative ? SIGN : 0), 0);
+    }
+    set_element(result, i, value);
+  }
+
+  s->v[RD(insn)][0] = result[0];
+  s->v[RD(insn)][1] = result[1];
+}
+
 enum emu_result emulate_half(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
   struct fp f = {*s->fpcr, 0};
 
   if (kind == A64_FCMA)
-    return EMU_UNKNOWN;
-  if (kind == A64_FHM)
+    complex_arithmetic(&f, insn, s);
+  else if (kind == A64_FHM)
     multiply_add_long(&f, insn, s);
   else if ((insn >> 25 & 0x3f) == 0x0f) /* bit 30 is 0, bits 28 to 25 are 1: not the vector instructions */
     scalar(&f, insn, s);
