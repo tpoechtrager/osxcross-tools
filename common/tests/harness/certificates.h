@@ -25,6 +25,10 @@
 
 namespace harness {
 
+// Apple Root CA, from https://www.apple.com/certificateauthority/: the DER
+// encoding in base64.
+extern const char *const AppleRootCA;
+
 struct TestPKI {
   std::string dir;
   std::string rootPEM, intermediatePEM, leafPEM, leafKey;
