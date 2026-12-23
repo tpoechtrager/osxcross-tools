@@ -136,6 +136,7 @@ a64-m1-half a64-m1-half 0"
     [ -z "$M1" ] || echo "limit a64-m1: the CPU has$M1, so the tests run these instructions without the emulation";;
   esac
   [ $MACHO_RUN_ARCH = arm64 ] && TABLE="$TABLE
+a64-pauth-fail a64-pauth-fail 0
 a64-m1-faults a64-m1-faults 0
 a64-m1-threads a64-m1-threads 0 -- --timeout 120
 a64-m1-threads+green a64-m1-threads 0 -- --green-threads --timeout 120"

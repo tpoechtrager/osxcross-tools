@@ -1223,9 +1223,17 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
                             fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS], (uint64_t*)&r[S_PC],
                             &t->pstate_bits};
   uint64_t insn;
+  int code = *(int*)((char*)info + 8);
 
   /* An si_code that is not positive: sent with kill, not raised by the instruction at pc. */
-  if (in_helper(uc) || *(int*)((char*)info + 8) <= 0 || access_load4(r[S_PC], &insn) != ACCESS_DONE) {
+  if (in_helper(uc) || code <= 0 || access_load4(r[S_PC], &insn) != ACCESS_DONE) {
+    on_fault(sig, info, uc);
+    return;
+  }
+
+  /* A CPU with FEAT_FPAC raises SIGILL for a signature that is wrong. Linux then reports ILL_ILLOPN, and ILL_ILLOPC for
+   * an instruction that the CPU lacks. */
+  if (code == 2 /* ILL_ILLOPN */ && a64_is_pauth(a64_decode((u32)insn))) {
     on_fault(sig, info, uc);
     return;
   }

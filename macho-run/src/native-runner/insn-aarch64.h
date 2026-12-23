@@ -216,6 +216,10 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
   return A64_UNKNOWN;
 }
 
+static inline int a64_is_pauth(enum a64_kind kind) {
+  return kind >= A64_PAUTH_BRANCH && kind <= A64_PACGA;
+}
+
 /* The name of the feature, "" for A64_UNKNOWN. */
 static inline const char* a64_feature(enum a64_kind kind) {
   switch (kind) {
