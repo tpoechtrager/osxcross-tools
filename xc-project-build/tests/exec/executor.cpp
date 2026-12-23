@@ -15,6 +15,7 @@
 // Running the steps of a build (src/exec/executor.h, src/exec/state.h),
 // with shell commands as steps.
 
+#include <cstdio>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -176,6 +177,114 @@ TEST("colors do not make steps run again") {
   // Other settings still make the script run again.
   target.table.push("OTHER", "1");
   CHECK_EQ(runSteps({target}), "script\n");
+}
+
+// The first step copies the state as an interrupted build would leave it.
+TEST("a step that was interrupted runs again") {
+  const std::string file = exec::State::getPath(ut::tmpDir() + "/obj");
+  const plan::Step first = makeStep("compile", "object");
+  plan::Step second = first;
+  second.command[2] += "; cp " + file + " interrupted";
+  REQUIRE(runSteps({makeTarget("t", {first})}) == "compile\n");
+  REQUIRE(runSteps({makeTarget("t", {second})}) == "compile\n");
+  REQUIRE(util::removeTree(file));
+  REQUIRE(rename((ut::tmpDir() + "/interrupted").c_str(), file.c_str()) == 0);
+
+  // The object can be that of the second command.
+  CHECK_EQ(runSteps({makeTarget("t", {first})}), "compile\n");
+  CHECK_EQ(runSteps({makeTarget("t", {first})}), "");
+}
+
+TEST("signing is made up for after a failed build") {
+  const std::string input = ut::tmpDir() + "/input";
+  plan::Step check = makeStep("check", "");
+  check.command[2] = "test ! -e bad";
+  check.always = check.barrier = true;
+  plan::Step sign = makeStep("sign", "");
+  sign.barrier = sign.afterChanges = true;
+  const exec::Target target =
+      makeTarget("t", {makeStep("copy", "copied", {input}), check, sign});
+  REQUIRE(ut::writeFile(input, "1"));
+  REQUIRE(runSteps({target}) == "copy\nsign\n");
+
+  REQUIRE(ut::writeFile(input, "2"));
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/bad", ""));
+  std::ostringstream out;
+  REQUIRE(exec::runBuild({target}, exec::Options(), out).size() == 1);
+
+  REQUIRE(util::removeTree(ut::tmpDir() + "/bad"));
+  CHECK_EQ(runSteps({target}), "sign\n");
+  CHECK_EQ(runSteps({target}), "");
+}
+
+TEST("a file that changes while a step runs makes it run again") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/input", "1"));
+  REQUIRE(ut::writeFile(dir + "/header", "1"));
+  plan::Step compile = makeStep("compile", "object", {dir + "/input"});
+  compile.dependencyFile = dir + "/object.d";
+  compile.command[2] += "; echo 'dependencies: header' > object.d";
+  plan::Step sign = makeStep("sign", "");
+  sign.barrier = sign.afterChanges = true;
+  // Edits a file once, while the build runs.
+  const std::string edit = "; if [ -e edit ]; then sleep 0.05; "
+                           "echo 2 > $(cat edit); rm edit; fi";
+  plan::Step editing = compile;
+  editing.command[2] += edit;
+
+  for (const std::string file : {"input", "header"}) {
+    REQUIRE(ut::writeFile(dir + "/edit", file));
+    REQUIRE(util::removeTree(dir + "/object"));
+    const exec::Target target = makeTarget("t", {editing, sign});
+    CHECK_EQ(runSteps({target}), "compile\nsign\n");
+    CHECK_EQ(runSteps({target}), "compile\nsign\n");
+    CHECK_EQ(runSteps({target}), "");
+  }
+
+  // The same after the step, before signing.
+  plan::Step late = makeStep("late", "late-output", {dir + "/object"});
+  late.command[2] += edit;
+  const exec::Target target = makeTarget("t", {compile, late, sign});
+  REQUIRE(ut::writeFile(dir + "/edit", "input"));
+  CHECK_EQ(runSteps({target}), "compile\nlate\nsign\n");
+  CHECK_EQ(runSteps({target}), "compile\nlate\nsign\n");
+  CHECK_EQ(runSteps({target}), "");
+}
+
+TEST("a changed file that the linker read makes the step run again") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/libf.a", "1"));
+  plan::Step link = makeStep("link", "binary");
+  link.dependencyFile = dir + "/info.dat";
+  link.command[2] += "; printf '\\000ld64\\000\\020" + dir +
+                     "/libf.a\\000\\021" + dir +
+                     "/libf.dylib\\000\\100binary\\000' > info.dat";
+  const exec::Target target = makeTarget("t", {link});
+  CHECK_EQ(runSteps({target}), "link\n");
+  CHECK_EQ(runSteps({target}), "");
+  REQUIRE(ut::writeFile(dir + "/libf.a", "2"));
+  CHECK_EQ(runSteps({target}), "link\n");
+  // One that the linker did not find comes before the other.
+  REQUIRE(ut::writeFile(dir + "/libf.dylib", "1"));
+  CHECK_EQ(runSteps({target}), "link\n");
+  CHECK_EQ(runSteps({target}), "");
+}
+
+TEST("a file in a copied folder makes the copy run again") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(util::makeDirectories(dir + "/folder/sub"));
+  REQUIRE(ut::writeFile(dir + "/folder/sub/file", "1"));
+  plan::Step copy = makeStep("copy", "");
+  copy.command = {"builtin-copy", dir + "/folder", dir + "/out"};
+  copy.inputs = {dir + "/folder"};
+  copy.outputs = {dir + "/out/folder"};
+  const exec::Target target = makeTarget("t", {copy});
+  runSteps({target});
+  REQUIRE(ut::writeFile(dir + "/folder/sub/file", "2"));
+  runSteps({target});
+  std::string text;
+  REQUIRE(ut::readFile(dir + "/out/folder/sub/file", text));
+  CHECK_EQ(text, "2");
 }
 
 TEST("after a failure, only compiling goes on") {

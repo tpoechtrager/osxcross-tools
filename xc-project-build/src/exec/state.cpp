@@ -19,6 +19,7 @@
 
 #include <cstdio>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 
 namespace exec {
@@ -42,7 +43,12 @@ void State::load(const std::string &path) {
     std::string key;
     Record record;
 
-    if (fields >> key >> record.signature >> record.inputs)
+    if (!(fields >> key >> record.signature >> record.inputs))
+      continue;
+
+    if (record.signature == "-")
+      records.erase(key);
+    else
       records[key] = record;
   }
 }
@@ -77,5 +83,20 @@ void State::set(const std::string &key, const Record &record) {
 }
 
 void State::erase(const std::string &key) { records.erase(key); }
+
+void State::append(const std::string &path, const std::string &key) const {
+  Record record;
+
+  if (!find(key, record))
+    record.signature = record.inputs = "-";
+
+  // The line before can be the incomplete one of an interrupted build.
+  const std::string line =
+      "\n" + key + " " + record.signature + " " + record.inputs + "\n";
+
+  if (!util::makeDirectories(util::getDirName(path)) ||
+      !platform::writeFile(path, util::toBytes(line), /*append=*/true))
+    platform::removeFile(path);
+}
 
 } // namespace exec

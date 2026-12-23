@@ -27,7 +27,9 @@
 //
 // The key names the step, the signature its command, the inputs the
 // modification times of the files it read. All three are MD5 digests in
-// hexadecimal.
+// hexadecimal. During a build, changes are appended to the file, so that it
+// is right if the build is interrupted: "<key> - -" removes a record, and
+// of several lines for a key the last one counts.
 
 #include <map>
 #include <string>
@@ -54,6 +56,10 @@ public:
   bool find(const std::string &key, Record &record) const;
   void set(const std::string &key, const Record &record);
   void erase(const std::string &key);
+
+  // Appends the record of a step to the file, or that it has none. If the
+  // file cannot be written, it is removed: without a state, all steps run.
+  void append(const std::string &path, const std::string &key) const;
 
 private:
   std::map<std::string, Record> records;

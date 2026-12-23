@@ -141,6 +141,15 @@ TEST("a changed source, header or command line builds again") {
   CHECK_CONTAINS(result.out, " -O1 ");
 }
 
+TEST("another compiler builds again") {
+  const std::string dir = harness::copyProject("tool");
+  const std::vector<std::string> args = {"-alltargets", "-configuration",
+                                         "Debug", "ARCHS=x86_64"};
+  REQUIRE(build(dir, args).exitCode == 0);
+  CHECK_EQ(getKinds(build(dir, args, {"FAKE_VERSION=2"}).out),
+           "CompileC,Ld,CodeSign");
+}
+
 TEST("an output that is removed is made again") {
   const std::string dir = harness::copyProject("tool");
   const std::vector<std::string> args = {"-alltargets", "ARCHS=x86_64"};

@@ -38,7 +38,8 @@ To sign a device build, you need a development team (`DEVELOPMENT_TEAM`) and a s
 `build` is the default action.  
 Run the same command again to rebuild only what changed.  
 A step runs again if its command changes, an output is missing or an input changes, including
-headers listed in compiler dependency files.  
+headers listed in compiler dependency files and libraries that the linker read.  
+Another version of the compiler builds everything again.  
 A target is signed again if any of its steps ran.  
 Scripts without declared outputs and copies of embedded frameworks run on every build.
 

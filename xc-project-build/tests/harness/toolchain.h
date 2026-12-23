@@ -31,6 +31,8 @@ namespace harness {
 //   FAKE_FAIL=<name>      clang fails for the source of that file name
 //   FAKE_SLEEP=<seconds>  clang waits and writes "start" and "end" to
 //                         toolLog() + ".parallel"
+//   FAKE_VERSION=<version>  what "xcrun clang --version" prints; that call
+//                         is not in toolLog()
 //   FAKE_NO_DSYMUTIL=1    "xcrun -f dsymutil" fails
 //
 // Returns the bin directory.

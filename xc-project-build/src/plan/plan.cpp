@@ -917,6 +917,19 @@ struct Planner {
     }
   }
 
+  // The file in which the linker or libtool lists what it reads.
+  static std::string
+  getLinkDependencyFile(const std::vector<std::string> &command) {
+    auto arg = std::find(command.begin(), command.end(), "-dependency_info");
+
+    while (arg != command.end() && ++arg != command.end()) {
+      if (*arg != "-Xlinker")
+        return *arg;
+    }
+
+    return std::string();
+  }
+
   // Links the objects of one architecture into output.
   void link(const std::vector<Source> &sources, const std::string &arch,
             const std::string &output, bool single) {
@@ -967,6 +980,7 @@ struct Planner {
       append(step.command, {"-o", output});
       addLinkInputs(archTable, inputs);
       step.inputs = inputs;
+      step.dependencyFile = getLinkDependencyFile(step.command);
       return;
     }
 
@@ -1038,6 +1052,7 @@ struct Planner {
     append(c, {"-o", output});
     step.inputs = inputs;
     step.outputs = {output};
+    step.dependencyFile = getLinkDependencyFile(c);
   }
 
   void compileAndLink(bool linkNow, bool &linked) {

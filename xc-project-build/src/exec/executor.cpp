@@ -15,14 +15,17 @@
 #include "exec/executor.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "common/base/platform/process.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "common/crypto/md5.h"
 #include "exec/builtin.h"
 #include "exec/state.h"
@@ -42,9 +45,38 @@ std::string digest(const std::vector<std::string> &parts) {
   return util::toHex(util::toBytes(crypto::md5(text)));
 }
 
-// The files after the colon of a .d file that the compiler wrote with
-// -MMD: "dependencies: a.c \<newline> b.h". A backslash escapes a space in
-// a name, "$$" is a dollar sign.
+// If path is dir or in it.
+bool isIn(const std::string &path, const std::string &dir) {
+  return path == dir || util::startsWith(path, dir + "/");
+}
+
+// The files that the linker wrote with -dependency_info: entries of a type
+// byte and a name that ends with a zero byte. Type 0x10 is a file that was
+// read, 0x11 one that was not found.
+std::vector<std::string> parseLinkDependencies(const std::string &text) {
+  std::vector<std::string> files;
+
+  for (size_t i = 0; i < text.size();) {
+    const char type = text[i];
+    const size_t end = text.find('\0', i + 1);
+
+    if (end == std::string::npos)
+      break;
+
+    if (type == 0x10 || type == 0x11)
+      files.push_back(text.substr(i + 1, end - i - 1));
+
+    i = end + 1;
+  }
+
+  return files;
+}
+
+// The files of the dependency file of a step. That of the linker starts with
+// a zero byte. For the others, these are the files after the colon of a .d
+// file that the compiler wrote with -MMD:
+// "dependencies: a.c \<newline> b.h". A backslash escapes a space in a name,
+// "$$" is a dollar sign.
 std::vector<std::string> readDependencyFile(const std::string &path) {
   std::vector<std::string> files;
   util::Bytes data;
@@ -53,6 +85,10 @@ std::vector<std::string> readDependencyFile(const std::string &path) {
     return files;
 
   const std::string text = util::toString(data);
+
+  if (!text.empty() && text[0] == 0)
+    return parseLinkDependencies(text);
+
   size_t i = text.find(": ");
 
   if (i == std::string::npos)
@@ -96,8 +132,117 @@ std::vector<std::string> getParents(const std::string &path) {
   return parents;
 }
 
+// The files of a directory with their sizes and modification times: those of
+// the directory do not change with the contents of its files.
+void addTree(const std::string &path, std::vector<std::string> &parts) {
+  platform::FileInfo info;
+  std::string target;
+  std::vector<std::string> names;
+  parts.push_back(path);
+
+  if (!platform::getFileInfo(path, /*followLinks=*/false, info))
+    return;
+
+  if (info.type == platform::FILE_SYMLINK && util::readLink(path, target))
+    parts.push_back(target);
+
+  if (info.type != platform::FILE_DIRECTORY) {
+    parts.push_back(std::to_string(info.size));
+    parts.push_back(std::to_string(info.modificationTime));
+  } else if (util::listDirectory(path, names)) {
+    for (const std::string &name : names)
+      addTree(util::joinPath(path, name), parts);
+  }
+}
+
+// What the state keeps of the inputs of a step: paths and modification
+// times.
+typedef std::map<std::string, std::string> Inputs;
+
+// The state of an input. A missing one counts as such, so that it can appear
+// later.
+std::string getInputState(const plan::Step &step, const std::string &path) {
+  const std::string file = path.empty() || path[0] == '/'
+                               ? path
+                               : util::joinPath(step.dir, path);
+  int64_t time = 0;
+
+  if (!util::getModificationTime(file, time))
+    return "-";
+
+  if (step.command.empty() || step.command[0] != "builtin-copy" ||
+      !util::isDirectory(file))
+    return std::to_string(time);
+
+  std::vector<std::string> parts;
+  addTree(file + "/", parts);
+  return digest(parts);
+}
+
+Inputs readInputs(const plan::Step &step) {
+  Inputs inputs;
+
+  for (const std::string &path : step.inputs)
+    inputs[path] = getInputState(step, path);
+
+  return inputs;
+}
+
+// The current time in nanoseconds, as a modification time.
+int64_t getTime() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+             std::chrono::system_clock::now().time_since_epoch())
+      .count();
+}
+
+// Adds the files of the dependency file. One that changed after startTime,
+// in nanoseconds, may have changed after the step read it. It gets a state
+// that makes the step run again. startTime 0 stands for a step that did not
+// run.
+void addDependencies(const plan::Step &step, int64_t startTime,
+                     Inputs &inputs) {
+  if (step.dependencyFile.empty())
+    return;
+
+  for (const std::string &path : readDependencyFile(step.dependencyFile)) {
+    if (inputs.count(path))
+      continue;
+
+    const std::string state = getInputState(step, path);
+    inputs[path] = state;
+
+    if (!startTime || state == "-")
+      continue;
+
+    // A time in the future says nothing.
+    const int64_t time = std::stoll(state);
+
+    if (time >= startTime && time <= getTime())
+      inputs[path] = "changed";
+  }
+}
+
+std::string getDigest(const Inputs &inputs) {
+  std::vector<std::string> parts;
+
+  for (const auto &input : inputs) {
+    parts.push_back(input.first);
+    parts.push_back(input.second);
+  }
+
+  return digest(parts);
+}
+
+std::string getKey(const Target &target, const plan::Step &step) {
+  return digest({step.global ? std::string() : target.projectName,
+                 step.global ? std::string() : target.name, step.kind,
+                 step.title});
+}
+
 struct Node {
-  Node() : target(0), step(nullptr), pending(0), state(WAITING), ran(false) {}
+  Node()
+      : target(0), step(nullptr), pending(0), state(WAITING), ran(false),
+        startTime(0) {}
 
   enum State { WAITING, READY, RUNNING, DONE };
 
@@ -107,13 +252,16 @@ struct Node {
   size_t pending; // dependencies that have not finished
   State state;
   bool ran;
+  int64_t startTime;
+  Inputs inputs; // as they were when the step started
 };
 
 class Executor {
 public:
   Executor(const std::vector<Target> &t, const Options &o, std::ostream &s)
       : targets(t), options(o), out(s), targetRan(t.size(), false),
-        failed(false), checkedDsymutil(false), haveDsymutil(false) {}
+        failed(false), checkedDsymutil(false), haveDsymutil(false),
+        checkedCompiler(false) {}
 
   std::vector<std::string> run() {
     makeGraph();
@@ -153,7 +301,7 @@ public:
         }
 
         if (isBuiltin(*node.step)) {
-          prepareOutputs(*node.step);
+          prepare(index);
           std::string error;
           const bool ok =
               runBuiltin(*node.step, targets[node.target].table, error);
@@ -173,7 +321,7 @@ public:
         Running entry;
         entry.node = index;
         std::string error;
-        prepareOutputs(*node.step);
+        prepare(index);
 
         if (!start(*node.step, targets[node.target], entry.process, error)) {
           print(node, "error: " + error + "\n");
@@ -237,6 +385,8 @@ private:
   std::map<size_t, std::string> settingsDigests;
   bool checkedDsymutil;
   bool haveDsymutil;
+  bool checkedCompiler;
+  std::string compilerVersion;
 
   void addEdge(size_t from, size_t to) {
     if (from == to)
@@ -339,10 +489,20 @@ private:
   }
 
   std::string getKey(const Node &node) const {
-    const Target &target = targets[node.target];
-    return digest({node.step->global ? std::string() : target.projectName,
-                   node.step->global ? std::string() : target.name,
-                   node.step->kind, node.step->title});
+    return exec::getKey(targets[node.target], *node.step);
+  }
+
+  // The version of the compiler, which the command of a step does not show:
+  // another toolchain in PATH, or a new one in the same place.
+  const std::string &getCompilerVersion() {
+    if (!checkedCompiler) {
+      int exitCode = -1;
+      platform::captureOutput({"xcrun", "clang", "--version"},
+                              compilerVersion, exitCode);
+      checkedCompiler = true;
+    }
+
+    return compilerVersion;
   }
 
   const std::string &getSettingsDigest(size_t target) {
@@ -376,6 +536,9 @@ private:
     parts.insert(parts.end(), step.environment.begin(),
                  step.environment.end());
 
+    if (!step.command.empty() && step.command[0] == "xcrun")
+      parts.push_back(getCompilerVersion());
+
     // These steps read the build settings themselves.
     if (step.kind == "PhaseScriptExecution" ||
         step.kind == "ProcessInfoPlistFile")
@@ -384,34 +547,8 @@ private:
     return digest(parts);
   }
 
-  // The modification times of the inputs and of the headers of the .d
-  // file. A missing input counts as such, so that it can appear later.
-  static std::string getInputs(const plan::Step &step) {
-    std::vector<std::string> paths = step.inputs;
-
-    if (!step.dependencyFile.empty()) {
-      const std::vector<std::string> headers =
-          readDependencyFile(step.dependencyFile);
-      paths.insert(paths.end(), headers.begin(), headers.end());
-    }
-
-    std::sort(paths.begin(), paths.end());
-    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
-    std::vector<std::string> parts;
-
-    for (const std::string &path : paths) {
-      int64_t time = 0;
-      parts.push_back(path);
-      parts.push_back(util::getModificationTime(path, time)
-                          ? std::to_string(time)
-                          : "-");
-    }
-
-    return digest(parts);
-  }
-
-  State &getState(const Node &node) {
-    const std::string objRoot = targets[node.target].table.get("OBJROOT");
+  State &getState(size_t target) {
+    const std::string objRoot = targets[target].table.get("OBJROOT");
     auto found = states.find(objRoot);
 
     if (found != states.end())
@@ -422,11 +559,35 @@ private:
     return state;
   }
 
-  bool needsToRun(const Node &node) {
+  void append(size_t target, const std::string &key) {
+    getState(target).append(
+        State::getPath(targets[target].table.get("OBJROOT")), key);
+  }
+
+  // The steps for the product as a whole run again after one of the target
+  // ran, in the next build if this one does not get that far. first is the
+  // first node that can be one of them.
+  void setTargetRan(size_t target, size_t first) {
+    targetRan[target] = true;
+
+    for (size_t i = first; i < nodes.size(); ++i) {
+      Record record;
+
+      if (nodes[i].target != target || !nodes[i].step ||
+          !nodes[i].step->afterChanges ||
+          !getState(target).find(getKey(nodes[i]), record))
+        continue;
+
+      getState(target).erase(getKey(nodes[i]));
+      append(target, getKey(nodes[i]));
+    }
+  }
+
+  bool needsToRun(Node &node) {
     const plan::Step &step = *node.step;
     Record record;
 
-    if (step.always || !getState(node).find(getKey(node), record) ||
+    if (step.always || !getState(node.target).find(getKey(node), record) ||
         record.signature != getSignature(node))
       return true;
 
@@ -438,7 +599,9 @@ private:
     if (step.afterChanges && targetRan[node.target])
       return true;
 
-    return record.inputs != getInputs(step);
+    node.inputs = readInputs(step);
+    addDependencies(step, /*startTime=*/0, node.inputs);
+    return record.inputs != getDigest(node.inputs);
   }
 
   // dsymutil is optional: without it, there is no dSYM file.
@@ -460,10 +623,24 @@ private:
     return !haveDsymutil;
   }
 
-  // The directories of the outputs, which Xcode creates before a step.
-  static void prepareOutputs(const plan::Step &step) {
-    for (const std::string &path : step.outputs)
+  // Before a step runs: creates the directories of its outputs, as Xcode, and
+  // removes its record. If the build is interrupted, its outputs can be
+  // incomplete.
+  void prepare(size_t index) {
+    Node &node = nodes[index];
+
+    for (const std::string &path : node.step->outputs)
       util::makeDirectories(util::getDirName(path));
+
+    node.startTime = getTime();
+    node.inputs = readInputs(*node.step);
+    getState(node.target).erase(getKey(node));
+    append(node.target, getKey(node));
+
+    // A script without outputs runs in every build; Xcode does not sign
+    // the product again for it.
+    if (!node.step->always || !node.step->outputs.empty())
+      setTargetRan(node.target, index + 1);
   }
 
   bool start(const plan::Step &step, const Target &target,
@@ -525,17 +702,32 @@ private:
 
   // Signing changes the binary that earlier steps of the target read,
   // such as GenerateDSYMFile. Their records take the signed file, as
-  // otherwise each build would make the dSYM file and sign again.
+  // otherwise each build would make the dSYM file and sign again. The last
+  // argument of the step is what it changed.
   void updateInputs(size_t index) {
-    State &state = getState(nodes[index]);
+    const std::string &changed = nodes[index].step->command.back();
+    State &state = getState(nodes[index].target);
 
     for (size_t i = index; i-- > 0 && nodes[i].target == nodes[index].target;) {
+      Node &node = nodes[i];
       Record record;
 
-      if (nodes[i].step && state.find(getKey(nodes[i]), record)) {
-        record.inputs = getInputs(*nodes[i].step);
-        state.set(getKey(nodes[i]), record);
+      if (!state.find(getKey(node), record))
+        continue;
+
+      for (auto &input : node.inputs) {
+        if (isIn(input.first, changed))
+          input.second = getInputState(*node.step, input.first);
       }
+
+      const std::string inputs = getDigest(node.inputs);
+
+      if (record.inputs == inputs)
+        continue;
+
+      record.inputs = inputs;
+      state.set(getKey(node), record);
+      append(node.target, getKey(node));
     }
   }
 
@@ -544,24 +736,15 @@ private:
     node.state = Node::DONE;
     node.ran = ran;
 
-    if (ran && node.step) {
-      // A script without outputs runs in every build; Xcode does not sign
-      // the product again for it.
-      if (!node.step->always || !node.step->outputs.empty())
-        targetRan[node.target] = true;
+    if (ran && ok && node.step) {
+      addDependencies(*node.step, node.startTime, node.inputs);
+      Record record;
+      record.signature = getSignature(node);
+      record.inputs = getDigest(node.inputs);
+      getState(node.target).set(getKey(node), record);
+      append(node.target, getKey(node));
 
-      State &state = getState(node);
-
-      if (ok) {
-        Record record;
-        record.signature = getSignature(node);
-        record.inputs = getInputs(*node.step);
-        state.set(getKey(node), record);
-      } else {
-        state.erase(getKey(node));
-      }
-
-      if (ok && node.step->afterChanges)
+      if (node.step->afterChanges)
         updateInputs(index);
     }
 
