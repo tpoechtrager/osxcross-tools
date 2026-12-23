@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <map>
 #include <vector>
 
@@ -346,6 +347,18 @@ public:
   bool failed;
 };
 
+// An APFS container starts with its superblock, which has the magic number
+// "NXSB" after the 32 bytes of the object header. There is no reader for
+// APFS; this is only for the messages.
+bool holdsApfs(const archive::Source &disk, const image::Partition &p) {
+  uint8_t magic[4];
+  std::string error;
+
+  return p.size >= 36 &&
+         disk.read(p.offset + 32, magic, sizeof(magic), error) &&
+         memcmp(magic, "NXSB", sizeof(magic)) == 0;
+}
+
 class UdifHandler : public Handler {
 public:
   detect::Format format() const override { return detect::UDIF; }
@@ -374,10 +387,22 @@ bool UdifHandler::openVolume(Context &context, image::UdifImage &udif,
   switch (disk.open(udif, context.error)) {
   case image::HfsDisk::OPENED:
     return true;
-  case image::HfsDisk::NO_VOLUME:
+  case image::HfsDisk::NO_VOLUME: {
+    std::vector<image::Partition> partitions;
+    std::string error;
     context.error = "no HFS+ volume";
     status = UNSUPPORTED;
+
+    if (image::readPartitions(udif, partitions, error)) {
+      for (const image::Partition &p : partitions) {
+        if (holdsApfs(udif, p))
+          context.error = "the image holds an APFS volume; APFS is not "
+                          "supported";
+      }
+    }
+
     return false;
+  }
   default:
     status = FAILED;
     return false;
@@ -429,6 +454,9 @@ Status UdifHandler::info(Context &context) {
     out.print("partition %llu: %s %s '%s' offset %llu size %llu\n", big(i),
               p.scheme.c_str(), p.type.c_str(), p.name.c_str(), big(p.offset),
               big(p.size));
+
+    if (holdsApfs(udif, p))
+      out.print("partition %llu: APFS, not supported\n", big(i));
   }
 
   out.checked("the block tables and the position of every block");

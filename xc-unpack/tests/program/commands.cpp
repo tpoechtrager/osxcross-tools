@@ -379,6 +379,41 @@ TEST("a disk image without an HFS+ volume has no entries to list") {
   CHECK_EQ(result.status, 3);
 }
 
+TEST("a disk image with an APFS volume says that APFS is not supported") {
+  for (const char *name : {"udif-apfs", "udif-apfs-whole"}) {
+    ut::Context context(name);
+
+    for (const char *command : {"ls", "x", "cat"}) {
+      ut::Context inner(command);
+      std::vector<std::string> args = {command, in(name)};
+
+      if (std::string(command) == "cat")
+        args.push_back("a");
+      else if (std::string(command) == "x")
+        args.insert(args.end(), {"-C", in(name) + "-target"});
+
+      Result result = runTool(args);
+      CHECK_EQ(result.status, 4);
+      CHECK_CONTAINS(result.err, "the image holds an APFS volume; APFS is "
+                                 "not supported");
+      CHECK(result.out.empty());
+    }
+
+    Result info = runTool({"info", in(name)});
+    CHECK_EQ(info.status, 0);
+
+    for (const std::string &line :
+         harness::splitLines(harness::readData(std::string(name) + ".info")))
+      CHECK_CONTAINS(info.out, line);
+  }
+
+  Result none = runTool({"ls", in("udif-no-volume")});
+  CHECK_EQ(none.status, 4);
+  CHECK_CONTAINS(none.err, "no HFS+ volume");
+  Result info = runTool({"info", in("udif-no-volume")});
+  CHECK(info.out.find("APFS") == std::string::npos);
+}
+
 TEST("dump writes a partition and the bytes are the volume") {
   const std::string volume = harness::readData("udif.part2");
   Result result = runTool({"dump", in("udif"), "2"});

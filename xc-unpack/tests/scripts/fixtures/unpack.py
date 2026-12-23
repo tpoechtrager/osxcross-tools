@@ -869,6 +869,24 @@ def pkg_cases(directory):
 
 # Disk images
 
+def apfs_cases(directory):
+    """Disks with an APFS container, of which only the magic number "NXSB"
+    at offset 32 is real: in a partition of an Apple map, and as the whole
+    disk. And a disk with no file system at all."""
+    container = bytearray(64 * hfsdisk.BLOCK)
+    container[32:36] = b"NXSB"
+    empty = bytes(len(container))
+    disks = (("apfs", hfsdisk.apm_disk(bytes(container), True),
+              ["partition 2: APFS, not supported"]),
+             ("apfs-whole", bytes(container),
+              ["partition 0: APFS, not supported"]),
+             ("no-volume", hfsdisk.apm_disk(empty, True), None))
+    for name, disk, info in disks:
+        add(directory, "udif-" + name, udif.build(
+            disk, [("Disk", 0, 0, [("zlib", len(disk) // hfsdisk.BLOCK)])]),
+            info=info)
+
+
 def hfs_image(model, kind="zlib"):
     """The UDIF image of a volume model: (dmg, disk, volume)."""
     volume = model.build()
@@ -954,6 +972,7 @@ def write(directory):
     xip_cases(directory)
     pkg_cases(directory)
     hfs_cases(directory)
+    apfs_cases(directory)
     add(directory, "unknown", common.random_bytes("unknown", 3000))
     add(directory, "empty", b"")
     add(directory, "short", b"ab")

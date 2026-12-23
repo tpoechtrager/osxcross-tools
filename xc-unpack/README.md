@@ -169,6 +169,9 @@ path  type  mode  uid  gid  mtime  size  linkInode  storage  extra
 of a symbolic link, with `-s` the SHA-1 of a file, or `ERROR <reason>`. The line `volume '<name>'
 ...` goes to the standard error. HFS+ volumes use the first partition that holds one.
 
+APFS is not supported. For an image without an HFS+ volume that holds an APFS container, `ls`, `cat`,  
+`x` and `rsrc` say so and exit with status 4, and `info` names the partition.
+
 ### Installer packages
 
 A `.pkg` is a XAR archive. It is a flat component package (`Bom`, `PackageInfo`, `Payload`,  
