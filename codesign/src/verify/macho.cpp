@@ -102,7 +102,6 @@ bool checkSlice(const util::Bytes &slice, const Options &options,
                                             image.infoPlistSize));
   components.hasResources = options.hasResources;
   components.resources = options.resources;
-  components.platform = image.getPlatform();
   const uint64_t limit = image.hasSignature ? image.signatureOffset
                                             : slice.size();
   return checkSignature(slice.data(), limit, embedded,

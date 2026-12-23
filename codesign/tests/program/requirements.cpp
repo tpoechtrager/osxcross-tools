@@ -176,3 +176,19 @@ TEST("the architectures must have one team ID") {
     CHECK_EQ(harness::runCodesign({"-v", "-a", "arm64", path}).exitCode, 0);
   }
 }
+
+TEST("the platform of a requirement is that of the CodeDirectory") {
+  // As with Apple's codesign on macOS 26. arm64-ios is built for platform 2.
+  const std::string path = harness::copyMachO("arm64-ios", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "-R=platform = 0", path}).exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", "-R=platform = 2", path}).exitCode, 3);
+
+  std::vector<blob::Entry> blobs = harness::readBlobs(path);
+  harness::editDirectory(blobs, [](signature::CodeDirectory &directory) {
+    directory.platform = 16;
+  });
+  harness::writeBlobs(path, blobs);
+  CHECK_EQ(harness::runCodesign({"-v", "-R=platform = 16", path}).exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", "-R=platform = 0", path}).exitCode, 3);
+}

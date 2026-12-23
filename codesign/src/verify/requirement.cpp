@@ -70,7 +70,7 @@ requirements::Context makeContext(const VerifiedCode &code,
   context.identifier = embedded.getPrimary().identifier;
   context.cdHash = signature::getCDHash(blob, best.hashType);
   context.cdHash.resize(20);
-  context.platform = code.getPlatform();
+  context.platform = best.platform;
   context.certificates = code.getCertificates();
 
   if (sign::parseInfoPlistSection(code.getInfoPlist(), infoPlistStorage))

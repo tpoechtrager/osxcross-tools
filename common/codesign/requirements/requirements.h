@@ -80,6 +80,8 @@ struct Context {
   std::vector<Certificate> certificates; // the signer first
   const plist::Value *infoPlist;
   const plist::Value *entitlements;
+  // The platform byte of the CodeDirectory: 0 unless Apple signed the code as
+  // part of an operating system. Not the platform of LC_BUILD_VERSION.
   uint32_t platform;
 };
 

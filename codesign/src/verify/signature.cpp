@@ -229,7 +229,6 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
     verified.infoPlist = components.infoPlist;
 
   verified.embedded = embedded;
-  verified.platform = components.platform;
   result.verified.push_back(verified);
   return true;
 }

@@ -114,7 +114,7 @@ struct Options {
 // blobs of the signature.
 struct Components {
   Components() : hasInfoPlist(false), hasResources(false),
-                 hasRepSpecific(false), platform(0) {}
+                 hasRepSpecific(false) {}
 
   bool hasInfoPlist;
   util::Bytes infoPlist;
@@ -122,7 +122,6 @@ struct Components {
   util::Bytes resources;
   bool hasRepSpecific;
   util::Bytes repSpecific;
-  uint32_t platform; // of the Mach-O file; 0 for other code
 };
 
 struct Result;
@@ -146,20 +145,17 @@ public:
   // Empty if the signature does not seal an Info.plist.
   const util::Bytes &getInfoPlist() const { return infoPlist; }
 
-  uint32_t getPlatform() const { return platform; }
-
 private:
   friend bool checkSignature(const uint8_t *code, uint64_t codeLimit,
                              const signature::EmbeddedSignature &embedded,
                              const Components &components,
                              const Options &options, Result &result);
 
-  VerifiedCode() : platform(0) {}
+  VerifiedCode() {}
 
   signature::EmbeddedSignature embedded;
   std::vector<requirements::Certificate> certificates;
   util::Bytes infoPlist;
-  uint32_t platform;
 };
 
 struct Result {
