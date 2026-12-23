@@ -117,8 +117,12 @@ bool parseFlags(const std::string &text, uint32_t &flags,
 
 bool parseInfoPlistFlags(const plist::Value &value, uint32_t &flags) {
   if (value.type == plist::Value::INTEGER) {
+    // A leading zero does not make it octal.
+    const int base = value.string.find_first_of("xX") == std::string::npos
+                         ? 10
+                         : 16;
     flags = static_cast<uint32_t>(
-        strtoull(value.string.c_str(), nullptr, 0));
+        strtoull(value.string.c_str(), nullptr, base));
     return true;
   }
 

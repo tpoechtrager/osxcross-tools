@@ -48,6 +48,15 @@ TEST("the flags of CSFlags in Info.plist") {
   REQUIRE(policy::parseInfoPlistFlags(plist::makeInteger(0x100000), flags));
   CHECK_EQ(flags, 0x100000u);
 
+  // Property lists have no octal integers.
+  plist::Value integer = plist::makeInteger(0);
+  integer.string = "0100";
+  REQUIRE(policy::parseInfoPlistFlags(integer, flags));
+  CHECK_EQ(flags, 100u);
+  integer.string = "0x100";
+  REQUIRE(policy::parseInfoPlistFlags(integer, flags));
+  CHECK_EQ(flags, 0x100u);
+
   // codesign on macOS 26 refuses these.
   for (const char *text : {"", "none", "adhoc", "library", "Runtime",
                            "65536", "0x800", "kill,", "kill, hard"}) {
