@@ -287,6 +287,35 @@ TEST("a file in a copied folder makes the copy run again") {
   CHECK_EQ(text, "2");
 }
 
+TEST("files of a bundle that no step makes any more are removed") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(util::makeDirectories(dir + "/P.app"));
+  REQUIRE(util::makeDirectories(dir + "/outside"));
+  REQUIRE(ut::writeFile(dir + "/outside/kept", "1"));
+  REQUIRE(util::makeSymlink(dir + "/outside", dir + "/P.app/link"));
+  plan::Step sign = makeStep("sign", "");
+  sign.barrier = sign.afterChanges = true;
+  plan::Step script = makeStep("script", "P.app/script");
+  script.kind = "PhaseScriptExecution";
+  std::vector<plan::Step> steps = {
+      makeStep("a", "P.app/a"), makeStep("b", "P.app/b"),
+      makeStep("kept", "P.app/link/kept"), makeStep("other", "other"),
+      script, sign};
+  exec::Target target = makeTarget("t", steps);
+  target.table.push("TARGET_BUILD_DIR", dir);
+  target.table.push("WRAPPER_NAME", "P.app");
+  runSteps({target});
+
+  target.steps = {steps[0], sign};
+  CHECK_EQ(runSteps({target}), "sign\n");
+  CHECK(util::pathExists(dir + "/P.app/a"));
+  CHECK(!util::pathExists(dir + "/P.app/b"));
+  CHECK(util::pathExists(dir + "/outside/kept"));
+  CHECK(util::pathExists(dir + "/other"));
+  CHECK(util::pathExists(dir + "/P.app/script"));
+  CHECK_EQ(runSteps({target}), "");
+}
+
 TEST("after a failure, only compiling goes on") {
   // Measured with two-src: the other sources are compiled, nothing is
   // linked.

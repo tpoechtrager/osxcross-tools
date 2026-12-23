@@ -265,6 +265,7 @@ public:
 
   std::vector<std::string> run() {
     makeGraph();
+    removeStaleFiles();
 
     for (size_t i = 0; i < nodes.size(); ++i) {
       if (!nodes[i].pending)
@@ -490,6 +491,78 @@ private:
 
   std::string getKey(const Node &node) const {
     return exec::getKey(targets[node.target], *node.step);
+  }
+
+  // Removes the files that an earlier build put into the bundle of a target
+  // and that no step makes any more, such as a resource that the project
+  // does not have now. Files that scripts write are left alone.
+  void removeStaleFiles() {
+    std::set<std::string> current;
+
+    for (const Node &node : nodes) {
+      if (node.step && node.step->kind != "MkDir" &&
+          node.step->kind != "CreateBuildDirectory")
+        current.insert(node.step->outputs.begin(), node.step->outputs.end());
+    }
+
+    for (size_t t = 0; t < targets.size(); ++t) {
+      const settings::Table &table = targets[t].table;
+      const std::string name = table.get("WRAPPER_NAME");
+
+      if (name.empty())
+        continue;
+
+      const std::string bundle =
+          util::joinPath(table.get("TARGET_BUILD_DIR"), name);
+      const std::string key =
+          digest({targets[t].projectName, targets[t].name, bundle});
+      std::set<std::string> files;
+
+      for (const plan::Step &step : targets[t].steps) {
+        if (step.kind == "MkDir" || step.kind == "PhaseScriptExecution")
+          continue;
+
+        for (const std::string &path : step.outputs) {
+          if (path != bundle && isIn(path, bundle))
+            files.insert(path);
+        }
+      }
+
+      State &state = getState(t);
+
+      for (const std::string &path : state.getOutputs(key)) {
+        if (!isStale(path, bundle, current))
+          continue;
+
+        setTargetRan(t, 0);
+
+        if (util::removeTree(path))
+          out << "note: Removed stale file '" << path << "'" << std::endl;
+        else
+          files.insert(path);
+      }
+
+      if (state.getOutputs(key) != files) {
+        state.setOutputs(key, files);
+        state.save(State::getPath(table.get("OBJROOT")));
+      }
+    }
+  }
+
+  static bool isStale(const std::string &path, const std::string &bundle,
+                      const std::set<std::string> &current) {
+    if (current.count(path) || !util::pathExists(path))
+      return false;
+
+    // A step can make a file in it, or copy a directory around it.
+    for (const std::string &output : current) {
+      if (isIn(output, path) || isIn(path, output))
+        return false;
+    }
+
+    // Not through a link or ".." to a place outside.
+    return isIn(util::getRealPath(util::getDirName(path)),
+                util::getRealPath(bundle));
   }
 
   // The version of the compiler, which the command of a step does not show:

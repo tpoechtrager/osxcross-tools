@@ -40,6 +40,7 @@ Run the same command again to rebuild only what changed.
 A step runs again if its command changes, an output is missing or an input changes, including
 headers listed in compiler dependency files and libraries that the linker read.  
 Another version of the compiler builds everything again.  
+A resource or header that you remove from a target is also removed from its bundle.  
 A target is signed again if any of its steps ran.  
 Scripts without declared outputs and copies of embedded frameworks run on every build.
 

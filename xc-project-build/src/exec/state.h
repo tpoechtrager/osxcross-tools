@@ -30,8 +30,15 @@
 // hexadecimal. During a build, changes are appended to the file, so that it
 // is right if the build is interrupted: "<key> - -" removes a record, and
 // of several lines for a key the last one counts.
+//
+// The files that a target put into its bundle are kept as
+//
+//   output <bundle> <path>
+//
+// where <bundle> is a digest that names the target and the bundle.
 
 #include <map>
+#include <set>
 #include <string>
 
 namespace exec {
@@ -61,8 +68,14 @@ public:
   // file cannot be written, it is removed: without a state, all steps run.
   void append(const std::string &path, const std::string &key) const;
 
+  // The files that a target put into its bundle.
+  const std::set<std::string> &getOutputs(const std::string &bundle);
+  void setOutputs(const std::string &bundle,
+                  const std::set<std::string> &paths);
+
 private:
   std::map<std::string, Record> records;
+  std::map<std::string, std::set<std::string>> outputs;
 };
 
 } // namespace exec

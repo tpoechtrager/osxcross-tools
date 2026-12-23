@@ -30,6 +30,7 @@ std::string State::getPath(const std::string &objRoot) {
 
 void State::load(const std::string &path) {
   records.clear();
+  outputs.clear();
   util::Bytes data;
 
   if (!util::readFile(path, data))
@@ -46,7 +47,10 @@ void State::load(const std::string &path) {
     if (!(fields >> key >> record.signature >> record.inputs))
       continue;
 
-    if (record.signature == "-")
+    if (key == "output")
+      outputs[record.signature].insert(
+          line.substr(key.size() + record.signature.size() + 2));
+    else if (record.signature == "-")
       records.erase(key);
     else
       records[key] = record;
@@ -59,6 +63,11 @@ bool State::save(const std::string &path) const {
   for (const auto &entry : records)
     text += entry.first + " " + entry.second.signature + " " +
             entry.second.inputs + "\n";
+
+  for (const auto &entry : outputs) {
+    for (const std::string &file : entry.second)
+      text += "output " + entry.first + " " + file + "\n";
+  }
 
   // A new file that replaces the old one, so that an interrupted build
   // does not leave half a file.
@@ -97,6 +106,21 @@ void State::append(const std::string &path, const std::string &key) const {
   if (!util::makeDirectories(util::getDirName(path)) ||
       !platform::writeFile(path, util::toBytes(line), /*append=*/true))
     platform::removeFile(path);
+}
+
+const std::set<std::string> &State::getOutputs(const std::string &bundle) {
+  return outputs[bundle];
+}
+
+void State::setOutputs(const std::string &bundle,
+                       const std::set<std::string> &paths) {
+  outputs[bundle].clear();
+
+  // The file has one line for each path.
+  for (const std::string &path : paths) {
+    if (path.find('\n') == std::string::npos)
+      outputs[bundle].insert(path);
+  }
 }
 
 } // namespace exec
