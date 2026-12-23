@@ -17,6 +17,12 @@ reads the metadata that Clang emits for Apple's modern runtime (`__objc_classlis
 - ARC, `__weak`, `@autoreleasepool`, the hand-over of returned objects without the pool (as objc4 does it),
   properties, associated objects, `@synchronized`.
 - Blocks are objects of the classes `__NSStackBlock__`, `__NSMallocBlock__` and `__NSGlobalBlock__`.
+- Dispatch objects, `os_log` handles and the few XPC objects have the classes that they have on macOS
+  (`OS_dispatch_queue_serial`, `OS_os_log`, ...).  
+  `dispatch_retain`, `-retain`, ARC and `CFRetain` of [Foundation](#foundation)'s CoreFoundation share one reference count.  
+  The classes are in `libsystem` ([include/emu-objc.h](../../src/macho-runtime/include/emu-objc.h)).
+  `libobjc` fills them in when it is loaded, so a program without Objective-C does not need it.  
+  The default CoreFoundation has no bridging: do not pass these objects to its functions.
 - `@try`, `@catch`, `@finally` and `@throw` are C++ exceptions of `libc++abi.dylib`, as on Darwin, so they need
   `LIBCXX=1`.
 - A handler of `objc_setForwardHandler` gets the messages that no method answers.
@@ -69,6 +75,8 @@ Their expected output follows Apple's documentation and was not compared with a 
 `CFMachPort` and `CFMessagePort` work in the run loop and with a dispatch queue, `CFMessagePort` also between processes of the run.  
 [cf-ports.c](../../tests/selftest/cf-ports.c) and [cf-ports-proc.c](../../tests/selftest/cf-ports-proc.c) test them. Their expected output is that of macOS 27.  
 `NSPort`, `NSMachPort` and `NSPortMessage` work in the run loop ([foundation-ports.m](../../tests/selftest/foundation-ports.m)).
+
+A `dispatch_data_t` is an `NSData`, as on macOS, but the private class `_NSDispatchData` between the two is missing.
 
 Does not work:
 

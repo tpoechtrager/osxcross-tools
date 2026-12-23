@@ -2,6 +2,7 @@
    It follows Block_private.h of the blocks runtime: the flags, the layout of
    the descriptor and of the byref structure.  The C library of the emulator
    has no blocks runtime, so a test that uses blocks links this file.  */
+#include <emu-objc.h>
 #include <emu-ptrauth.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,8 @@
 void *_NSConcreteStackBlock[32];
 void *_NSConcreteGlobalBlock[32];
 void *_NSConcreteMallocBlock[32];
+
+const struct emu_objc_hooks *emu_objc_hooks;
 
 enum
 {

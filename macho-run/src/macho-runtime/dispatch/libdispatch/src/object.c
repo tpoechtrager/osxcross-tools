@@ -156,6 +156,9 @@ _dispatch_object_finalize(dispatch_object_t dou)
 {
 #if USE_OBJC
 	objc_destructInstance((id)dou._do);
+#elif DISPATCH_EMU
+	const struct emu_objc_hooks *objc = emu_objc_hooks;
+	if (objc) objc->destruct(dou._do);
 #else
 	(void)dou;
 #endif

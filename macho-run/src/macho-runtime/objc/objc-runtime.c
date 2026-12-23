@@ -19,6 +19,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "objc-private.h"
+#include "../include/emu-objc.h"
 
 // --- Locks ------------------------------------------------------------------------------------------------------
 // runtime_lock: classes, selectors, protocols, method tables (recursive: the functions that take it call each other).
@@ -228,7 +229,7 @@ BOOL sel_isMapped(SEL sel) {
 static SEL SEL_initialize, SEL_load, SEL_dealloc, SEL_retain, SEL_release, SEL_autorelease,
     SEL_alloc, SEL_allocWithZone, SEL_init, SEL_new, SEL_cxx_construct, SEL_cxx_destruct, SEL_resolveInstanceMethod,
     SEL_resolveClassMethod, SEL_forwardingTargetForSelector, SEL_copy, SEL_mutableCopy,
-    SEL_isKindOfClass, SEL_respondsToSelector, SEL_retainWeakReference, SEL_tryRetain;
+    SEL_isKindOfClass, SEL_respondsToSelector, SEL_retainWeakReference, SEL_tryRetain, SEL_allowsWeakReference;
 
 static void init_selectors(void) {
   SEL_initialize = sel_registerName("initialize");
@@ -252,6 +253,7 @@ static void init_selectors(void) {
   SEL_respondsToSelector = sel_registerName("respondsToSelector:");
   SEL_retainWeakReference = sel_registerName("retainWeakReference");
   SEL_tryRetain = sel_registerName("_tryRetain");
+  SEL_allowsWeakReference = sel_registerName("allowsWeakReference");
 }
 
 // --- Classes ------------------------------------------------------------------------------------------------------
@@ -792,12 +794,13 @@ static void call_load(Class cls) {
 }
 
 intptr_t _dyld_get_image_slide(const void* mh);
-static void setup_block_classes(void);
-static int blocks_ready;
+static void setup_library_classes(void);
+extern const struct mach_header __dso_handle; // this library
+static int self_mapped;
 
 static void map_image(const struct mach_header* mh, intptr_t slide) {
   size_t n;
-  if (!image_section(mh, slide, "__objc_imageinfo", &n, 1))
+  if (!image_section(mh, slide, "__objc_imageinfo", &n, 1) || (mh == &__dso_handle && self_mapped))
     return;
   lock_runtime();
   if (!SEL_initialize)
@@ -824,8 +827,10 @@ static void map_image(const struct mach_header* mh, intptr_t slide) {
           ((struct protocol*)protocol_names.vals[i])->isa = protocol_class;
     }
   }
-  if (!blocks_ready && sm_slot(&class_names, "__NSMallocBlock__", 0))
-    setup_block_classes();
+  if (mh == &__dso_handle) {
+    setup_library_classes();
+    self_mapped = 1;
+  }
   struct category** cats = image_section(mh, slide, "__objc_catlist", &n, sizeof(struct category*));
   for (size_t i = 0; i < n; i++)
     attach_category(cats[i]);
@@ -864,29 +869,54 @@ static void fork_prepare(void);
 static void fork_release(void);
 static void fork_child(void);
 
+static const struct emu_os_objects* os_objects;
+static void destruct_os_object(void* obj);
+void* objc_autoreleasePoolPush(void);
+void objc_autoreleasePoolPop(void* token);
+
+__attribute__((visibility("hidden"))) const struct emu_os_objects* _emu_objc_os_objects(void) {
+  return os_objects;
+}
+
 __attribute__((constructor)) static void objc_init(void) {
   // Before the callbacks below: the prepare handlers that the program registers run before this one and may
   // send messages.
   pthread_atfork(fork_prepare, fork_release, fork_child);
-  _dyld_register_func_for_add_image(map_image);
-  // Of crt/mod-init.c. The SDK's libSystem, which this library is linked against, does not have it.
+  // Of crt/mod-init.c and dispatch/objc-classes.c. The SDK's libSystem, which this library is linked against, does not
+  // have them.
   void (*set_image_init_func)(void (*)(const void*)) =
       (void (*)(void (*)(const void*)))dlsym(RTLD_DEFAULT, "emu_set_image_init_func");
-  if (!set_image_init_func)
+  const struct emu_os_objects* (*attach)(const struct emu_objc_hooks*) =
+      (const struct emu_os_objects* (*)(const struct emu_objc_hooks*))dlsym(RTLD_DEFAULT, "emu_objc_attach");
+  if (!set_image_init_func || !attach)
     _objc_fatal("the C library is older than libobjc: build the runtime again");
+  static const struct emu_objc_hooks hooks = {
+    .retain = (void* (*)(void*))objc_retain,
+    .release = (void (*)(void*))objc_release,
+    .destruct = destruct_os_object,
+    .pool_push = objc_autoreleasePoolPush,
+    .pool_pop = objc_autoreleasePoolPop,
+  };
+  os_objects = attach(&hooks);
+  // This library first: the classes of the other images may have superclasses in libSystem's storage.
+  map_image(&__dso_handle, _dyld_get_image_slide(&__dso_handle));
+  _dyld_register_func_for_add_image(map_image);
   set_image_init_func(load_image);
 }
 
-// --- Blocks -------------------------------------------------------------------------------------------------------
-// libsystem's _NSConcrete*Block are 32 words of zeros. They become copies of the block classes of NSObject.m, as on
-// Darwin, so a block answers messages and the reference counting functions below.
+// --- Classes in libSystem -----------------------------------------------------------------------------------------
+// The objects of libSystem point to class structures in its own data, which are zeros until this library is loaded:
+// _NSConcrete*Block for blocks (32 words) and the classes of emu_os_objects (dispatch queues, os_log handles, ...;
+// five words). They become copies of the classes of NSObject.m and os-objects.m, as on Darwin, so that these objects
+// answer messages and the reference counting functions below.
 extern void* _NSConcreteStackBlock[32];
 extern void* _NSConcreteMallocBlock[32];
 extern void* _NSConcreteGlobalBlock[32];
-static Class stack_block_class, malloc_block_class, global_block_class;
 
-static void setup_block_class(void* storage, const char* name, Class* out) {
+static void move_class(const char* name, void* storage) {
   void** slot = sm_slot(&class_names, name, 0);
+  if (!slot)
+    _objc_fatal("the C library has the class %s, which libobjc does not know: build the runtime again", name);
   Class model = *slot;
   Class c = (Class)storage;
 #ifdef __arm64e__
@@ -894,6 +924,8 @@ static void setup_block_class(void* storage, const char* name, Class* out) {
 #else
   memcpy(c, model, sizeof(struct objc_class));
 #endif
+  // The superclass may have moved before.
+  c->superclass = *sm_slot(&class_names, class_ro(model->superclass)->name, 0);
   struct class_info* ci = calloc(1, sizeof *ci);
   *ci = *class_info(model);
   ci->cls = c;
@@ -901,15 +933,16 @@ static void setup_block_class(void* storage, const char* name, Class* out) {
   ci->cache_cap = ci->cache_used = 0;
   ci->flags |= CI_INITIALIZED;
   c->cache[0] = ci;
+  class_info(c->isa)->nonmeta = c;
   *slot = c;
-  *out = c;
 }
 
-static void setup_block_classes(void) {
-  blocks_ready = 1;
-  setup_block_class(_NSConcreteStackBlock, "__NSStackBlock__", &stack_block_class);
-  setup_block_class(_NSConcreteMallocBlock, "__NSMallocBlock__", &malloc_block_class);
-  setup_block_class(_NSConcreteGlobalBlock, "__NSGlobalBlock__", &global_block_class);
+static void setup_library_classes(void) {
+  move_class("__NSStackBlock__", _NSConcreteStackBlock);
+  move_class("__NSMallocBlock__", _NSConcreteMallocBlock);
+  move_class("__NSGlobalBlock__", _NSConcreteGlobalBlock);
+  for (const struct emu_os_class* c = os_objects->classes; c->name; c++)
+    move_class(c->name, c->storage);
 }
 
 // --- Object functions ---------------------------------------------------------------------------------------------
@@ -1069,6 +1102,11 @@ void* objc_destructInstance(id obj) {
   return obj;
 }
 
+// An object of libSystem, whose memory libSystem frees.
+static void destruct_os_object(void* obj) {
+  objc_destructInstance(obj);
+}
+
 static struct ptrmap refcounts; // object -> extra retains, with RC_DEALLOCATING once it is being deallocated
 #define RC_DEALLOCATING ((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1))
 
@@ -1088,7 +1126,7 @@ id object_dispose(id obj) {
 // call them directly unless the class overrides one of the reference counting methods.
 // NSObject's own implementations, to see whether a class overrides them. Looked up together under runtime_lock.
 static struct {
-  IMP alloc, allocWithZone, retain, release, autorelease, retainWeakReference, tryRetain;
+  IMP alloc, allocWithZone, retain, release, autorelease, retainWeakReference, tryRetain, allowsWeakReference;
 } nsobject;
 
 static int nsobject_imps(void) {
@@ -1105,6 +1143,7 @@ static int nsobject_imps(void) {
     nsobject.autorelease = lookup_imp(ns, SEL_autorelease);
     nsobject.retainWeakReference = lookup_imp(ns, SEL_retainWeakReference);
     nsobject.tryRetain = lookup_imp(ns, SEL_tryRetain);
+    nsobject.allowsWeakReference = lookup_imp(ns, SEL_allowsWeakReference);
     __atomic_store_n(&done, 1, __ATOMIC_RELEASE);
   }
   unlock_runtime();
@@ -1606,6 +1645,13 @@ static int deallocating(id obj) {
 }
 
 id objc_storeWeak(id* location, id obj) {
+  // As in objc4, a class with its own allowsWeakReference is asked. The lookups take runtime_lock, so they come before
+  // weak_lock; the caller holds the object.
+  if (obj && nsobject_imps()) {
+    IMP ask = lookup_imp(obj->isa, SEL_allowsWeakReference);
+    if (ask && ask != nsobject.allowsWeakReference && !((BOOL(*)(id, SEL))ask)(obj, SEL_allowsWeakReference))
+      obj = nil;
+  }
   lock_recursive(&weak_lock);
   id old = *location;
   if (old)

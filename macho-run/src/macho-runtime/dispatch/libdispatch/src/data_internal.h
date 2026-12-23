@@ -52,6 +52,12 @@ _OS_OBJECT_DECL_PROTOCOL(dispatch_data, dispatch_object);
 #define DISPATCH_DATA_EMPTY_CLASS DISPATCH_VTABLE(data_empty)
 #else
 DISPATCH_CLASS_DECL(data, OBJECT);
+#if DISPATCH_EMU
+// By hand: dispatch_data_empty is a macro, which DISPATCH_SUBCLASS_DECL would
+// expand.
+extern const struct dispatch_data_vtable_s _dispatch_data_empty_vtable
+		__asm__("_OBJC_CLASS_$_OS_dispatch_data_empty");
+#endif
 #define DISPATCH_DATA_CLASS DISPATCH_VTABLE(data)
 #endif // DISPATCH_DATA_IS_BRIDGED_TO_NSDATA
 

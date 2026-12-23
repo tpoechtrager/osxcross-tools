@@ -1831,6 +1831,11 @@ if [ -f "$RT/objc-runtime" ]; then
   objc_cf_check objc-rr-race "$B/tests/selftest/objc-rr-race.m" "$B/tests/selftest/objc-rr-race.expected" -fno-objc-arc -lobjc
   objc_cf_check objc-reflect "$B/tests/selftest/objc-reflect.m" "$B/tests/selftest/objc-reflect.expected" \
     -fobjc-arc -Wno-deprecated-declarations -lobjc
+  # Without optimization ARC keeps every retain and release. The open SDK's libobjc.tbd lacks the function after -U.
+  objc_cf_check objc-dispatch "$B/tests/selftest/objc-dispatch.m" "$B/tests/selftest/objc-dispatch.expected" \
+    -O0 -fobjc-arc -lobjc -Wl,-U,_objc_retainAutoreleaseReturnValue
+  objc_cf_check dispatch-objc-later "$B/tests/selftest/dispatch-objc-later.c" "$B/tests/selftest/dispatch-objc-later.expected" \
+    -DWITHOUT_LIBOBJC
 fi
 if [ -f "$RT/corefoundation-runtime" ]; then
   objc_cf_check cf-basic "$B/tests/selftest/cf-basic.c" "$B/tests/selftest/cf-basic.expected" -fblocks \

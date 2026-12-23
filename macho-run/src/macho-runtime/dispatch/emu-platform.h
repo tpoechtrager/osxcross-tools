@@ -43,6 +43,7 @@
 #include <mach/port.h>
 #include <Block.h>
 #include "darwin-compat.h"
+#include "../include/emu-objc.h"
 #if __has_include(<sys/kdebug.h>)
 #include <sys/kdebug.h>
 #endif

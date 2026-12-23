@@ -39,8 +39,12 @@
 		OS_OBJC_CLASS_RAW_SYMBOL_NAME(DISPATCH_CLASS(name))
 #else
 #define OS_OBJECT_CLASS_SYMBOL(name) _##name##_vtable
+#if DISPATCH_EMU
+#define OS_OBJC_CLASS_RAW_SYMBOL_NAME(name) "_OBJC_CLASS_$_" OS_STRINGIFY(name)
+#else
 #define OS_OBJC_CLASS_RAW_SYMBOL_NAME(name) \
 		"__" OS_STRINGIFY(name) "_vtable"
+#endif
 #define DISPATCH_CLASS_SYMBOL(name) _dispatch_##name##_vtable
 #define DISPATCH_CLASS_RAW_SYMBOL_NAME(name) \
 		"__dispatch_" OS_STRINGIFY(name) "_vtable"
@@ -154,6 +158,7 @@
 #endif // OS_OBJECT_HAVE_OBJC2
 #else
 #define OS_OBJECT_VTABLE_SUBCLASS_INSTANCE(name, ctype, xdispose, dispose, ...) \
+		OS_OBJECT_EMU_CLASS_DATA \
 		const struct ctype##_vtable_s OS_OBJECT_CLASS_SYMBOL(name) = { \
 			._os_obj_xref_dispose = xdispose, \
 			._os_obj_dispose = dispose, \
@@ -428,10 +433,15 @@ typedef struct _os_object_vtable_s {
 
 typedef struct _os_object_s {
 	_OS_OBJECT_HEADER(
-	const _os_object_vtable_s *os_obj_isa,
+	const _os_object_vtable_s *OS_OBJECT_EMU_ISA os_obj_isa,
 	os_obj_ref_cnt,
 	os_obj_xref_cnt);
 } _os_object_s;
+
+#if DISPATCH_EMU
+extern const _os_object_vtable_s _os_object_vtable
+		__asm__(OS_OBJC_CLASS_RAW_SYMBOL_NAME(OS_object));
+#endif
 
 #if OS_OBJECT_HAVE_OBJC1
 #define OS_OBJECT_STRUCT_HEADER(x) \
@@ -443,7 +453,7 @@ typedef struct _os_object_s {
 #else
 #define OS_OBJECT_STRUCT_HEADER(x) \
 	_OS_OBJECT_HEADER(\
-	const struct x##_vtable_s *do_vtable, \
+	const struct x##_vtable_s *OS_OBJECT_EMU_ISA do_vtable, \
 	do_ref_cnt, \
 	do_xref_cnt)
 #endif

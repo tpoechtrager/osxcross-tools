@@ -206,6 +206,7 @@ for f in allocator apply benchmark data init introspection io object once queue 
 done
 cc_obj "dispatch-block.o" clang++ $LDF -std=c++11 -nostdinc++ -fno-rtti -c "$LD_SRC/libdispatch/src/block.cpp"
 cc_obj "dispatch-kevent-local.o" clang $CF -c "$LD_SRC/kevent-local.c"
+cc_obj "dispatch-objc-classes.o" clang $LDF -c "$LD_SRC/objc-classes.c"
 cc_obj "dispatch-mach-stubs.o" clang $CF -c "$LD_SRC/mach-stubs.c"
 # CommonCrypto computes on the caller's data only, so the scheduler may preempt it (no emulibc.h)
 cc_obj "commoncrypto.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/commoncrypto.c"

@@ -2,6 +2,7 @@
    the emulator had: string and path functions, mkdtemp and mkpath_np, the page size variables, the os_unfair_lock
    family, the _simple_ string buffers of libsystem_platform (ld of the Command Line Tools), and stubs for logging,
    signposts and XPC (they do nothing). */
+#include <emu-objc.h>
 #include <errno.h>
 #include <limits.h>
 #include <mach/mach_types.h>
@@ -531,14 +532,6 @@ char* _simple_getenv(const char* const* envp, const char* name) {
 }
 
 /* ---- logging, signposts and XPC: nothing happens ---- */
-void* os_log_create(const char* subsystem, const char* category) {
-  static char log[16];
-
-  (void)subsystem;
-  (void)category;
-  return log;
-}
-
 _Bool os_signpost_enabled(void* log) {
   (void)log;
   return 0;
@@ -553,13 +546,18 @@ void _os_signpost_emit_with_name_impl(void* dso, ...) {
   (void)dso;
 }
 
+/* XPC objects are Objective-C objects. These are never freed. */
+void* emu_class_xpc_object[5] = {0};
+void* emu_class_xpc_dictionary[5] = {0};
+void* emu_class_xpc_error[5] = {0};
+
 void* xpc_dictionary_create(const char* const* keys, void* const* values, size_t count) {
-  static char dict[16];
+  static struct emu_os_object dict = EMU_OS_OBJECT_STATIC(emu_class_xpc_dictionary);
 
   (void)keys;
   (void)values;
   (void)count;
-  return dict;
+  return &dict;
 }
 
 void xpc_dictionary_set_bool(void* dict, const char* key, _Bool value) {
@@ -581,7 +579,10 @@ void xpc_dictionary_set_string(void* dict, const char* key, const char* value) {
 }
 
 /* clangd imports the XPC service entry points. It uses them only when started as an XPC service. */
-char xpc_error_connection_invalid[64] __asm__("__xpc_error_connection_invalid");
+struct {
+  struct emu_os_object head;
+  char unused[48];
+} xpc_error_connection_invalid __asm__("__xpc_error_connection_invalid") = {EMU_OS_OBJECT_STATIC(emu_class_xpc_error), {0}};
 char xpc_type_dictionary[64] __asm__("__xpc_type_dictionary");
 
 void xpc_connection_cancel(void* c) {

@@ -1,6 +1,6 @@
 # Sourced by build.sh for arm64, arm64e, arm64_32 and x86_64 unless OBJC=0 or LIBCXX=0: build the Objective-C runtime
-# (objc-runtime.c, NSObject.m) as /usr/lib/libobjc.A.dylib in place of the stand-in (usrlib/objc.c). It needs
-# libc++abi.dylib for exceptions. The file objc-runtime in the runtime directory tells selftest.sh that the
+# (objc-runtime.c, NSObject.m, os-objects.m) as /usr/lib/libobjc.A.dylib in place of the stand-in (usrlib/objc.c). It
+# needs libc++abi.dylib for exceptions. The file objc-runtime in the runtime directory tells selftest.sh that the
 # runtime is the real one.
 # It uses the variables and functions of build.sh: O, CF, EMU_ARCH, par, wait_jobs, run, step, LD, SDK.
 step "Objective-C runtime"
@@ -12,6 +12,7 @@ par clang $CF -c "$OBJC_SRC/objc-runtime.c" -o "$O/objcobj/objc-runtime.o"
 par clang $CF -c "$OBJC_SRC/objc-exception.c" -o "$O/objcobj/objc-exception.o"
 par clang $CF -c "$OBJC_SRC/$MSG" -o "$O/objcobj/objc-msg.o"
 par clang $CF -fno-objc-arc -c "$OBJC_SRC/NSObject.m" -o "$O/objcobj/NSObject.o"
+par clang $CF -fno-objc-arc -c "$OBJC_SRC/os-objects.m" -o "$O/objcobj/os-objects.o"
 wait_jobs
 rm -f "$O/libobjc.A.dylib"
 SDKROOT=$SDK run "$LD" -arch "$EMU_ARCH" -dylib -install_name /usr/lib/libobjc.A.dylib -current_version 228 \

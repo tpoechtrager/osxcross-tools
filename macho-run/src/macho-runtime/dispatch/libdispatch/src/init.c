@@ -632,6 +632,20 @@ DISPATCH_VTABLE_INSTANCE(data,
 	.do_debug       = _dispatch_data_debug,
 	.do_invoke      = _dispatch_object_no_invoke,
 );
+#if DISPATCH_EMU // a class of its own, as the one of Darwin's data.m
+OS_OBJECT_EMU_CLASS_DATA
+const struct dispatch_data_vtable_s _dispatch_data_empty_vtable = {
+	._os_obj_xref_dispose = _dispatch_xref_dispose,
+	._os_obj_dispose = _dispatch_dispose,
+	._os_obj_vtable = {
+		.do_kind        = "data_empty",
+		.do_type        = DISPATCH_DATA_TYPE,
+		.do_dispose     = _dispatch_data_dispose,
+		.do_debug       = _dispatch_data_debug,
+		.do_invoke      = _dispatch_object_no_invoke,
+	},
+};
+#endif
 #endif
 
 DISPATCH_VTABLE_INSTANCE(queue_attr,
@@ -854,6 +868,9 @@ const dispatch_block_t _dispatch_data_destructor_inline = ^{
 struct dispatch_data_s _dispatch_data_empty = {
 #if DISPATCH_DATA_IS_BRIDGED_TO_NSDATA
 	.do_vtable = DISPATCH_DATA_EMPTY_CLASS,
+#elif DISPATCH_EMU
+	DISPATCH_GLOBAL_OBJECT_HEADER(data_empty),
+	.do_next = DISPATCH_OBJECT_LISTLESS,
 #else
 	DISPATCH_GLOBAL_OBJECT_HEADER(data),
 	.do_next = DISPATCH_OBJECT_LISTLESS,
@@ -1569,7 +1586,11 @@ _dispatch_client_callout4(void *ctxt, dispatch_mach_reason_t reason,
 
 #if !USE_OBJC
 
+#if DISPATCH_EMU
+OS_OBJECT_EMU_CLASS_DATA const _os_object_vtable_s _os_object_vtable = { };
+#else
 static const _os_object_vtable_s _os_object_vtable;
+#endif
 
 void
 _os_object_init(void)
@@ -1626,6 +1647,12 @@ _os_object_dispose(_os_object_t obj)
 void*
 os_retain(void *obj)
 {
+#if DISPATCH_EMU
+	const struct emu_objc_hooks *objc = emu_objc_hooks;
+	if (objc) {
+		return objc->retain(obj);
+	}
+#endif
 	if (likely(obj)) {
 		return _os_object_retain(obj);
 	}
@@ -1636,6 +1663,12 @@ os_retain(void *obj)
 void
 os_release(void *obj)
 {
+#if DISPATCH_EMU
+	const struct emu_objc_hooks *objc = emu_objc_hooks;
+	if (objc) {
+		return objc->release(obj);
+	}
+#endif
 	if (likely(obj)) {
 		return _os_object_release(obj);
 	}
