@@ -179,6 +179,9 @@ ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to avoid instruc
 emits for its default Apple M1 target and that have to be emulated.  
 See [missing CPU features](#missing-cpu-features).
 
+A 32-bit macho-run runs 32-bit programs natively: i386 on an x86 kernel and 32-bit ARM on an ARM  
+one, 32-bit or 64-bit. 64-bit programs run under Unicorn, and `--native` refuses them with status 118.
+
 arm64_32 programs run in the same helper as arm64 programs. The loader keeps all of their memory below 4 GB,  
 as under Unicorn. A branch to an address with garbage in the upper half, which Clang emits for an  
 indirect `goto`, continues at the lower half, as on the processor of a watch. On a universal watchOS  

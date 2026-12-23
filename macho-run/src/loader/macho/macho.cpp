@@ -485,8 +485,12 @@ std::string defaultCpu(const std::string& path, bool native) {
 
   uint32_t magic = h[0], cpu = h[1], sub = h[2];
   if (native && magic == 0xbebafeca) { // FAT_MAGIC, big endian
-#ifdef __x86_64__
+#if defined(__x86_64__)
     return "haswell";
+#elif defined(__i386__)
+    return "penryn";
+#elif defined(__arm__)
+    return "a8";
 #else
     return "max";
 #endif

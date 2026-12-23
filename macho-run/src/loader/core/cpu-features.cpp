@@ -6,7 +6,7 @@
 #ifdef __linux__
 #include <sys/auxv.h>
 #include <sys/personality.h>
-#ifdef __x86_64__
+#if defined(__x86_64__) || defined(__i386__)
 #include <cpuid.h>
 #endif
 #endif
@@ -39,6 +39,24 @@ bool removedForTest(const char* name) {
 } // namespace
 #endif
 
+bool nativeHostRuns(ArchKind arch) {
+#if !defined(__linux__)
+  (void)arch;
+  return false;
+#elif defined(__x86_64__)
+  return arch == ARCH_X86_64 || arch == ARCH_I386;
+#elif defined(__i386__)
+  return arch == ARCH_I386;
+#elif defined(__aarch64__)
+  return arch == ARCH_ARM64 || arch == ARCH_ARM64_32 || arch == ARCH_ARM32;
+#elif defined(__arm__)
+  return arch == ARCH_ARM32;
+#else
+  (void)arch;
+  return false;
+#endif
+}
+
 bool hostHasAarch32() {
 #if defined(__linux__) && defined(__aarch64__)
   // arm64 Linux refuses the 32-bit personality on a CPU without AArch32 at EL0.
@@ -50,6 +68,8 @@ bool hostHasAarch32() {
   }
 
   return has && !removedForTest("aarch32");
+#elif defined(__linux__) && defined(__arm__)
+  return !removedForTest("aarch32"); // a 32-bit build runs on such a CPU
 #else
   return false;
 #endif
@@ -95,7 +115,7 @@ std::vector<std::string> missingArm64Features() {
 
 std::vector<std::string> missingHaswellFeatures() {
   std::vector<std::string> missing;
-#if defined(__linux__) && defined(__x86_64__)
+#if defined(__linux__) && (defined(__x86_64__) || defined(__i386__))
   unsigned a, b, c1 = 0, d, b7 = 0, c81 = 0;
 
   if (!__get_cpuid(1, &a, &b, &c1, &d)) {

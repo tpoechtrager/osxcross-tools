@@ -27,15 +27,29 @@ static Bytes nativeSlice(const Options& o) {
     return Bytes();
   }
 
-  const uint32_t cpu = get<uint32_t>(d, 4);
-#if defined(__x86_64__)
-  const bool runs = cpu == CPU_TYPE_X86_64 || cpu == CPU_TYPE_I386;
-#elif defined(__aarch64__)
-  const bool runs = cpu == CPU_TYPE_ARM64 || cpu == CPU_TYPE_ARM64_32 || cpu == CPU_TYPE_ARM;
-#else
-  const bool runs = false;
-#endif
-  return runs ? d : Bytes();
+  ArchKind arch;
+
+  switch (get<uint32_t>(d, 4)) {
+    case CPU_TYPE_X86_64:
+      arch = ARCH_X86_64;
+      break;
+    case CPU_TYPE_I386:
+      arch = ARCH_I386;
+      break;
+    case CPU_TYPE_ARM64:
+      arch = ARCH_ARM64;
+      break;
+    case CPU_TYPE_ARM64_32:
+      arch = ARCH_ARM64_32;
+      break;
+    case CPU_TYPE_ARM:
+      arch = ARCH_ARM32;
+      break;
+    default:
+      return Bytes();
+  }
+
+  return nativeHostRuns(arch) ? d : Bytes();
 }
 
 // Why D, the native slice of the program, cannot run natively, as far as this is known before the start; "" if it
@@ -106,7 +120,13 @@ void selectMode(Options& o, const char* option) {
           utsname u;
           uname(&u);
           const bool an = strchr("aeiox", u.machine[0]) != nullptr;
-          reason = arch + " program on " + (an ? "an " : "a ") + u.machine + " host";
+
+          // The host may well run it natively: a 64-bit kernel with a 32-bit macho-run.
+          if (sizeof(void*) == 4 && (arch.find("x86_64") == 0 || arch.find("arm64") == 0)) {
+            reason = arch + " program, but this macho-run is 32-bit";
+          } else {
+            reason = arch + " program on " + (an ? "an " : "a ") + u.machine + " host";
+          }
         }
       }
 #else

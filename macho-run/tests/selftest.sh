@@ -1612,7 +1612,10 @@ for a in x86_64 i386; do
 done
 "$LIPO" -create "$OUT/fatarch-x86_64" "$OUT/fatarch-i386" -output "$OUT/fatarch" 2> "$OUT/fatarch.lipo.log"
 "$LIPO" -create "$OUT/fatarch-i386" -output "$OUT/fatarch-i386only" 2>> "$OUT/fatarch.lipo.log"
-for t in -:64 i386:86 x86_64:64 cpu-coreduo:86 only-:86; do
+FAT='-:64 i386:86 x86_64:64 cpu-coreduo:86 only-:86'
+# A 32-bit macho-run (byte 5 of its ELF header is 1) runs the i386 slice natively and refuses the x86_64 one.
+[ -n "$NATIVE_OPT" ] && [ "$(od -An -tu1 -j4 -N1 "$EMU_RUN" | tr -d ' ')" = 1 ] && FAT='-:86 i386:86 x86_64:118 cpu-coreduo:86 only-:86'
+for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; f=fatarch
   case $a in only-) f=fatarch-i386only;; -) ;; cpu-*) opts="--cpu ${a#cpu-}";; *) opts="--arch $a";; esac
   "$EMU_RUN" $RUN_OPT $opts "$OUT/$f" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))

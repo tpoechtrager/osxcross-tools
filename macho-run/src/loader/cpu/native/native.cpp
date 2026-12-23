@@ -27,6 +27,7 @@
 #include "syscalls/host-terminal.h"
 #include "support/fds.h"
 #include "support/process-times.h"
+#include "core/cpu-features.h"
 #include "cpu/cpu.h"
 #include "macho/macho.h"
 
@@ -1346,16 +1347,17 @@ uint64_t hostLowestAddress() {
 
 std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHandler* h,
                                    bool real) {
-  const std::string& program = argv[0];
-  utsname u;
-  uname(&u);
-  std::string host = u.machine;
-  bool x86 = arch == ARCH_X86_64 || arch == ARCH_I386;
+  if (!nativeHostRuns(arch)) {
+    const std::string program = argv[0] + ": --native runs " + archInfo(arch).name + " programs ";
 
-  if (host != (x86 ? "x86_64" : "aarch64")) {
-    const char* kind = arch == ARCH_I386 ? "i386" : x86 ? "x86_64" : "ARM";
-    throw Fail(EXIT_BAD_IMAGE, program + ": --native runs " + kind + " programs on " +
-                                   (x86 ? "x86_64" : "aarch64") + " hosts only, this one is " + host);
+    if (sizeof(void*) == 4 && archInfo(arch).wide) {
+      throw Fail(EXIT_BAD_IMAGE, program + "with a 64-bit macho-run only");
+    }
+
+    utsname u;
+    uname(&u);
+    throw Fail(EXIT_BAD_IMAGE, program + "on " + (archInfo(arch).x86 ? "x86" : "aarch64") +
+                                   " hosts only, this one is " + u.machine);
   }
 
   return std::unique_ptr<Cpu>(new native::NativeCpu(arch, argv, h, real));

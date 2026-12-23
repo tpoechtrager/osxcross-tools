@@ -2,16 +2,23 @@
 # The choice between the native mode and Unicorn, the messages of macho-run about it, its children and the environment
 # of the programs (tests/selftest/mode.c). Run: tests/mode.sh [-v]. Needs the runtimes of x86_64, i386, arm64,
 # arm64-macos, arm64_32 and armv7. MODE_PREBUILT=1 runs the programs that an earlier run built into MODE_OUT, copied to
-# a host without SDK and ld64, such as a phone.
+# a host without SDK and ld64, such as a phone. MODE_RUN is another loader to test (a relative path is relative to the
+# macho-run directory); it needs Unicorn. A 32-bit one is checked as the host of i386 or armv7 programs.
 . "$(dirname "$0")/../env.sh"
-R=$B/macho-run
+R=${MODE_RUN:-macho-run}; case $R in /*) ;; *) R=$B/$R;; esac
 OUT=${MODE_OUT:-$TMPDIR/mode}; mkdir -p "$OUT"
 VERBOSE=0; [ "$1" = -v ] && VERBOSE=1
 # The tests set these.
 unset MACHO_RUN_QUIET MACHO_RUN_UNICORN MACHO_RUN_TEST_CPU_WITHOUT
 HOST=$(uname -m)
 [ "$(uname -s)" = Linux ] && { [ "$HOST" = x86_64 ] || [ "$HOST" = aarch64 ]; } || { echo "mode: skipped, no native mode on this host"; exit 0; }
+# Byte 5 of the ELF header of a 32-bit loader is 1.
+[ "$(od -An -tu1 -j4 -N1 "$R" | tr -d ' ')" != 1 ] || { [ "$HOST" = x86_64 ] && HOST=i386 || HOST=arm; }
 CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
+# With a 32-bit loader a native 32-bit ARM program sees only the CPUs that have AArch32, on some SoCs not all.
+if [ $HOST = arm ] && [ -r /sys/devices/system/cpu/aarch32_el0 ]; then
+  CPUS=$(tr , '\n' < /sys/devices/system/cpu/aarch32_el0 | awk -F- '{ n += $NF - $1 + 1 } END { print n }')
+fi
 [ "$CPUS" != 1 ] || { echo "mode: skipped, one CPU: the programs cannot tell the modes apart"; exit 0; }
 
 build() { # name arch platform source [link options]
@@ -61,10 +68,11 @@ unicorn() { echo "macho-run: $1: running in Unicorn (much slower)."; }
 NATIVE=cpus=$CPUS UNI=cpus=1
 
 case $HOST in
-x86_64) P=$OUT/x86_64 FOREIGN=$OUT/arm64 FOREIGN_ARCH=arm64 AN="an x86_64";;
-aarch64) P=$OUT/arm64 FOREIGN=$OUT/x86_64 FOREIGN_ARCH=x86_64 AN="an aarch64";;
+x86_64) P=$OUT/x86_64 FOREIGN=$OUT/arm64 FLINE=$(unicorn "arm64 program on an x86_64 host");;
+aarch64) P=$OUT/arm64 FOREIGN=$OUT/x86_64 FLINE=$(unicorn "x86_64 program on an aarch64 host");;
+i386) P=$OUT/i386 FOREIGN=$OUT/arm64 FLINE=$(unicorn "arm64 program, but this macho-run is 32-bit");;
+arm) P=$OUT/armv7 FOREIGN=$OUT/arm64 FLINE=$(unicorn "arm64 program, but this macho-run is 32-bit");;
 esac
-FLINE=$(unicorn "$FOREIGN_ARCH program on $AN host")
 
 # The choice of the mode.
 t "no option" 0 $NATIVE "" "$R" "$P"
@@ -75,8 +83,9 @@ t "other architecture, --unicorn" 0 $UNI "" "$R" --unicorn "$FOREIGN"
 t "other architecture, --native" 118 "" "~--native runs" "$R" --native "$FOREIGN"
 t "--native --unicorn" 2 "" "~mutually exclusive" "$R" --native --unicorn "$P"
 t "--native --gdb" 2 "" "~--gdb needs Unicorn" "$R" --native --gdb 0 "$P"
-t "--check-align" 0 $UNI "$(unicorn "--check-align needs Unicorn")" "$R" --check-align "$P"
-[ $HOST = x86_64 ] && CPU=haswell || CPU=max
+# --check-align is for 32-bit ARM, and the armv7 build of this program faults under it.
+[ $HOST = arm ] || t "--check-align" 0 $UNI "$(unicorn "--check-align needs Unicorn")" "$R" --check-align "$P"
+case $HOST in x86_64) CPU=haswell;; aarch64) CPU=max;; i386) CPU=penryn;; arm) CPU=a8;; esac
 t "--cpu" 0 $UNI "$(unicorn "--cpu needs Unicorn")" "$R" --cpu $CPU "$P"
 t "--max-insns" 0 $UNI "$(unicorn "--max-insns needs Unicorn")" "$R" --max-insns 100000000 "$P"
 t "--slice" 0 $UNI "$(unicorn "--slice needs Unicorn")" "$R" --slice 1000 "$P"
@@ -99,6 +108,21 @@ if [ $HOST = x86_64 ]; then
     t "below mmap_min_addr" 0 $UNI "~: running in Unicorn (much slower). Set vm.mmap_min_addr=4096" "$R" "$OUT/lowtext"
     t "below mmap_min_addr, --native" 118 "" "~below vm.mmap_min_addr" "$R" --native "$OUT/lowtext"
   fi
+elif [ $HOST = i386 ]; then
+  # fat64 has an x86_64 and an arm64 slice, neither of which runs on the CPU here.
+  t "universal without a host slice" 9 "" "$(unicorn "armv7 program on $(uname -m | sed 's/^/an /') host")" "$R" "$OUT/fat-arm"
+  t "universal --arch x86_64" 64 "" "$(unicorn "x86_64 program, but this macho-run is 32-bit")" "$R" --arch x86_64 "$OUT/fat64"
+  t "x86_64 program" 0 $UNI "$(unicorn "x86_64 program, but this macho-run is 32-bit")" "$R" "$OUT/x86_64"
+  if [ "$(cat /proc/sys/vm/mmap_min_addr)" -gt 4096 ]; then
+    t "below mmap_min_addr" 0 $UNI "~: running in Unicorn (much slower). Set vm.mmap_min_addr=4096" "$R" "$OUT/lowtext"
+    t "below mmap_min_addr, --native" 118 "" "~below vm.mmap_min_addr" "$R" --native "$OUT/lowtext"
+  fi
+  t "--native, 64-bit program" 118 "" "~--native runs x86_64 programs with a 64-bit macho-run only" "$R" --native "$OUT/x86_64"
+elif [ $HOST = arm ]; then
+  t "universal armv7 and arm64" 9 "" "" "$R" "$OUT/fat-arm"
+  t "universal --arch arm64" 8 "" "$(unicorn "arm64 program, but this macho-run is 32-bit")" "$R" --arch arm64 "$OUT/fat-arm"
+  t "arm64_32" 0 $UNI "$(unicorn "arm64_32 program, but this macho-run is 32-bit")" "$R" "$OUT/arm64_32"
+  t "--native, 64-bit program" 118 "" "~--native runs arm64 programs with a 64-bit macho-run only" "$R" --native "$OUT/arm64"
 else
   t "universal" 8 "" "" "$R" "$OUT/fat64"
   t "universal --arch x86_64" 64 "" "$(unicorn "x86_64 program on an aarch64 host")" "$R" --arch x86_64 "$OUT/fat64"
@@ -111,7 +135,7 @@ else
 fi
 
 # macho-binfmt, as the kernel starts it: PATH ARGV0 ARG...
-BF=$B/macho-binfmt
+BF=$OUT/macho-binfmt; ln -sfn "$R" "$BF"
 t "binfmt" 0 $NATIVE "" "$BF" "$P" prog
 t "binfmt, MACHO_RUN_UNICORN=1" 0 $UNI "" env MACHO_RUN_UNICORN=1 "$BF" "$P" prog
 t "binfmt, other architecture" 0 $UNI "$FLINE" "$BF" "$FOREIGN" prog
@@ -167,14 +191,17 @@ $NATIVE" "" sh -c '"$@" 2>&1' sh $W "$R" "$M"
 fi
 
 # SIGILL: a handler of the program takes it, else the loader says which instruction it was.
-if [ $HOST = x86_64 ]; then
+case $HOST in
+x86_64 | i386)
   ILL="~program terminated by SIGILL: instruction bytes c5 fc ff c0"
   NEED="~program terminated by SIGILL: instruction bytes c5 fc ff c0 (needs AVX2)"
-  W="env MACHO_RUN_TEST_CPU_WITHOUT=avx2"
-else
+  W="env MACHO_RUN_TEST_CPU_WITHOUT=avx2";;
+aarch64)
   # A reserved encoding, which is not emulated.
-  ILL="~program terminated by SIGILL: instruction 0x2e008400 (--unicorn emulates a compatible CPU, much slower)"
-fi
+  ILL="~program terminated by SIGILL: instruction 0x2e008400 (--unicorn emulates a compatible CPU, much slower)";;
+esac
+# The armv7 program traps with a breakpoint instruction.
+if [ $HOST != arm ]; then
 for green in "" --green-threads; do
   t "sigill, handler $green" 7 handled "" "$R" $green "$P" sigill handler
   t "sigill $green" 111 "" "$ILL" "$R" $green "$P" sigill
@@ -182,6 +209,7 @@ for green in "" --green-threads; do
   t "sigill, ignored $green" 111 "" "$ILL" "$R" $green "$P" sigill ignore
   t "sigill, blocked $green" 111 "" "$ILL" "$R" $green "$P" sigill block
 done
+fi
 
 # Children choose the mode for their own file, --native and --unicorn pass on.
 for how in spawn fork exec; do
