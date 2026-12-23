@@ -43,6 +43,9 @@ extern off_t emu_lseek(int, off_t, int);
 #ifndef AT_REMOVEDIR
 #define AT_REMOVEDIR 0x0080
 #endif
+#ifdef EMU_OLD_SDK
+int fstatat(int, const char*, struct stat*, int); /* file-info.c */
+#endif
 
 #ifndef SSIZE_MAX
 #define SSIZE_MAX LONG_MAX
