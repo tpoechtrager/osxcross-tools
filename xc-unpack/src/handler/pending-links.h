@@ -52,6 +52,13 @@ bool writePending(Context &context, const archive::Source &source,
                   std::vector<const LinkGroup *> groups,
                   unpack::Extractor &extractor);
 
+// Writes 'size' bytes at 'offset' of the decoded stream to the output, as
+// writePending() reads them. False with the reason in the context.
+bool writeRange(Context &context, const archive::Source &source,
+                const std::vector<archive::PbzxChunk> &chunks,
+                const archive::ChunkDecoder *decoder, uint64_t offset,
+                uint64_t size);
+
 } // namespace handler
 
 #endif // XC_UNPACK_HANDLER_PENDING_LINKS_H

@@ -37,7 +37,8 @@ AarSession::AarSession(Context &context, Mode mode,
                        ExtractSession *extraction)
     : context(context), mode(mode), reader(*this),
       wanted(normalizePath(context.request.path)), found(false),
-      finished(false), failed(false), hashing(false), partial(false),
+      finished(false), failed(false), linkWanted(false), wantedCluster(0),
+      hashing(false), partial(false),
       extraction(extraction), inFile(false) {
   reader.start(0);
 }
@@ -65,6 +66,9 @@ Status AarSession::finish(const archive::Source &source,
     context.error = "no such entry: " + context.request.path;
     return FAILED;
   }
+
+  if (mode == CAT && linkWanted && !catLink(source, chunks, decoder))
+    return FAILED;
 
   if (mode == EXTRACT) {
     context.output.notChecked("the contents of the entries (an Apple "
@@ -275,6 +279,49 @@ bool AarSession::finishLinks(const archive::Source &source,
                       extraction->extractor());
 }
 
+bool AarSession::noteCluster(const archive::AarEntry &entry) {
+  if (!entry.isRegular() || !entry.hasHardLinkCluster)
+    return true;
+
+  if (clusters.count(entry.hardLinkCluster) == 0 &&
+      clusters.size() >= unpack::MaxCpioLinkGroups) {
+    context.error = "the archive has too many hard link clusters";
+    failed = true;
+    return false;
+  }
+
+  Cluster &cluster = clusters[entry.hardLinkCluster];
+
+  if (entry.hasData && ++cluster.data == 1) {
+    cluster.group.path = entry.path;
+    cluster.group.dataOffset = entry.dataOffset;
+    cluster.group.size = entry.size;
+  }
+
+  return true;
+}
+
+bool AarSession::catLink(const archive::Source &source,
+                         const std::vector<archive::PbzxChunk> &chunks,
+                         const archive::ChunkDecoder *decoder) {
+  const Cluster &cluster = clusters[wantedCluster];
+
+  if (cluster.data == 0) {
+    context.error = quote(context.request.path) +
+                    " is a hard link without data, and no entry of its "
+                    "cluster has data";
+    return false;
+  }
+
+  if (cluster.data > 1) {
+    context.error = severalData(context.request.path);
+    return false;
+  }
+
+  return writeRange(context, source, chunks, decoder, cluster.group.dataOffset,
+                    cluster.group.size);
+}
+
 archive::AarHandler::Action AarSession::entry(const archive::AarEntry &entry) {
   // The directory that the archive was made from (see aar.h): not an entry
   // of the tree.
@@ -294,6 +341,9 @@ archive::AarHandler::Action AarSession::entry(const archive::AarEntry &entry) {
 
     return writeLine(entry, std::string()) ? SKIP_DATA : STOP;
   }
+
+  if (!noteCluster(entry))
+    return STOP;
 
   if (found || normalizePath(entry.path) != wanted)
     return SKIP_DATA;
@@ -319,6 +369,14 @@ archive::AarHandler::Action AarSession::entry(const archive::AarEntry &entry) {
   }
 
   hashing = false;
+
+  // The record with the data can come later, so the whole stream is read.
+  if (entry.hasHardLinkCluster && !entry.hasData) {
+    linkWanted = true;
+    wantedCluster = entry.hardLinkCluster;
+    return SKIP_DATA;
+  }
+
   return READ_DATA;
 }
 
@@ -361,7 +419,7 @@ bool AarSession::entryEnd(const archive::AarEntry &entry) {
     return writeLine(entry, util::toHex(digest, sizeof(digest)));
   }
 
-  if (found && entry.isRegular())
+  if (found && !linkWanted && entry.isRegular())
     finished = true;
 
   return true;

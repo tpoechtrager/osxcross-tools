@@ -47,6 +47,10 @@ namespace unpack {
 const size_t MaxCpioLinkGroups = 1000000;
 // The longest symbolic link target that is read.
 const size_t MaxCpioTargetSize = 65536;
+// The data of a link that only stands for the first link of its file starts
+// with this text, and the rest of it are zeros (cpio of Xcode .xip files).
+const char CpioPlaceholder[] = "NULLcanary";
+const size_t CpioPlaceholderSize = sizeof(CpioPlaceholder) - 1;
 
 // The entry of the extractor for a cpio entry.
 Entry cpioToEntry(const archive::CpioEntry &entry);

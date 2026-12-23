@@ -25,10 +25,6 @@ namespace unpack {
 
 namespace {
 
-// The data of a link that only stands for the first link of its file (see
-// ExtractScanner).
-const char PlaceholderText[] = "NULLcanary";
-const size_t PlaceholderSize = sizeof(PlaceholderText) - 1;
 const size_t MaxTargetSize = MaxCpioTargetSize;
 
 // "x", first pass: checks all names and the selection, and notes the hard
@@ -82,7 +78,7 @@ public:
     }
 
     // Is it a later link whose data is the placeholder?
-    if (e.isRegular() && e.nlink > 1 && e.size >= PlaceholderSize &&
+    if (e.isRegular() && e.nlink > 1 && e.size >= CpioPlaceholderSize &&
         !groups.insert(std::make_pair(e.dev, e.ino)).second) {
       probing = true;
       probeOffset = 0;
@@ -108,8 +104,8 @@ public:
     for (size_t i = 0; i < size && probeMatches; i++) {
       const uint64_t at = probeOffset + i;
       probeMatches = bytes[i] ==
-                     (at < PlaceholderSize
-                          ? static_cast<uint8_t>(PlaceholderText[at])
+                     (at < CpioPlaceholderSize
+                          ? static_cast<uint8_t>(CpioPlaceholder[at])
                           : 0);
     }
 

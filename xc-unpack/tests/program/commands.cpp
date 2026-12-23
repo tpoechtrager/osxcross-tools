@@ -242,6 +242,56 @@ TEST("cat reads a hard link without data from the link that has it") {
   CHECK_EQ(first.out, last.out);
 }
 
+TEST("cat gives a link without data the data of its file, like x") {
+  // The archives of the "x" tests: a is the link with data in the .xip and
+  // cpio ones, b in the Apple Archive ones with "middle".
+  struct Row {
+    const char *name, *link, *carrier;
+  };
+  const Row rows[] = {
+      {"x-xip-links", "b", "a"},
+      {"x-xip-links", "c", "a"},
+      {"x-xip-links-chunk-border", "c", "a"},
+      {"x-cpio-odc-canary", "c", "a"},
+      {"x-pbzx-odc-links", "c", "a"},
+      {"x-aar-links-first", "b", "a"},
+      {"x-aar-links-first-pbzz", "c", "a"},
+      {"x-aar-links-first-aea", "c", "a"},
+      {"x-aar-links-middle", "a", "b"},
+      {"x-aar-links-middle", "c", "b"},
+      {"x-aar-links-middle-pbzz", "a", "b"},
+      {"x-aar-links-middle-aea", "c", "b"},
+      {"x-aar-links-big", "c", "a"},
+  };
+
+  for (const Row &row : rows) {
+    ut::Context context(std::string(row.name) + " " + row.link);
+    Result link = runTool({"cat", in(row.name), row.link});
+    Result carrier = runTool({"cat", in(row.name), row.carrier});
+    CHECK_EQ(link.status, 0);
+    CHECK_EQ(carrier.status, 0);
+    CHECK(carrier.out.size() > 100);
+    CHECK_EQ(link.out.size(), carrier.out.size());
+    CHECK(link.out == carrier.out);
+  }
+
+  // Data that only starts like the placeholder is the link's own.
+  Result near = runTool({"cat", in("x-cpio-odc-near-canary"), "b"});
+  CHECK_EQ(near.status, 0);
+  CHECK_EQ(near.out.size(), 500u);
+  CHECK_EQ(near.out.substr(0, 10), std::string("NULLcanary"));
+  CHECK_EQ(near.out.back(), 'x');
+
+  Result none = runTool({"cat", in("x-aar-links-no-data"), "a"});
+  CHECK_EQ(none.status, 1);
+  CHECK(none.out.empty());
+  CHECK_CONTAINS(none.err, "no entry of its cluster has data");
+  Result several = runTool({"cat", in("x-aar-links-several"), "c"});
+  CHECK_EQ(several.status, 1);
+  CHECK(several.out.empty());
+  CHECK_CONTAINS(several.err, "several entries");
+}
+
 TEST("cat without a path writes the decoded stream or the data fork") {
   const char *const raws[] = {"gzip-cpio", "aea", "aea-zlib",      "pbzx",
                               "gzip",      "macbinary", "xip",

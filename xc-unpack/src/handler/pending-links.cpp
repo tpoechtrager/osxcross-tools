@@ -111,4 +111,50 @@ bool writePending(Context &context, const archive::Source &source,
   return true;
 }
 
+bool writeRange(Context &context, const archive::Source &source,
+                const std::vector<archive::PbzxChunk> &chunks,
+                const archive::ChunkDecoder *decoder, uint64_t offset,
+                uint64_t size) {
+  std::vector<archive::PbzxChunk> needed;
+  const uint64_t end = offset + size;
+
+  for (const archive::PbzxChunk &chunk : chunks) {
+    if (chunk.start < end && chunk.start + chunk.size > offset)
+      needed.push_back(chunk);
+  }
+
+  size_t chunk = 0;
+  uint64_t done = 0;
+
+  if (!decodeInOrder(
+          source, needed, decoder, context.request.jobs,
+          [&](const std::vector<uint8_t> &data, std::string &error) {
+            const uint64_t start = needed[chunk++].start;
+            const uint64_t from = std::max(offset, start);
+            const uint64_t to = std::min<uint64_t>(end, start + data.size());
+
+            if (from >= to)
+              return true;
+
+            const size_t part = static_cast<size_t>(to - from);
+
+            if (!context.output.write(data.data() + (from - start), part)) {
+              error = "cannot write the output";
+              return false;
+            }
+
+            done += part;
+            return true;
+          },
+          context.error))
+    return false;
+
+  if (done != size) {
+    context.error = "the stream ends inside the data of a hard link";
+    return false;
+  }
+
+  return true;
+}
+
 } // namespace handler

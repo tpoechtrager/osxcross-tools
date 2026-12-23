@@ -225,7 +225,8 @@ only the first link of a hard-linked file has the data. The later links have `NU
 `x` copies the data of the first link into each later link, as `cpio -i` of Apple does. If the first  
 link is not selected, `x` decodes the chunks that hold its data once more after it has read the  
 archive, and writes the data to the selected links. A link without data before the first link is an  
-error. `ls` and `cat` show the bytes of the later links as they are stored.  
+error. `cat <path>` of a later link writes the data of the first link, as `x` would. `ls` and `cat`  
+without a path show the bytes of the later links as they are stored.  
 Because the stream is read once, a damaged chunk stops `x` in the middle, as with AEA, and the  
 entries that were written stay. The SHA-1 of `Content` in the table of contents is checked after the  
 whole stream was read (`--no-verify` skips it). A mismatch is an error at the end, and the extracted  
@@ -237,7 +238,8 @@ A path matches an entry if both are equal after removing a leading `./` and a tr
 first entry with that path is used. A symbolic link is not followed: `cat` writes its target and a
 newline. A directory is an error (status 1), and so is an entry that is not a regular file, a
 symbolic link or a directory. In a cpio archive a hard link without data (new format) is read from
-the first link that has data. XAR hard links read the original.
+the first link that has data, and a later link with `NULLcanary` and zeros (`.xip`) from the first
+link. For Apple Archive hard links without data see [`x`](#x). XAR hard links read the original.
 
 ### `x`
 
@@ -320,8 +322,9 @@ the record of its cluster that has it, before or after it, also if that one is n
 data is needed after it was passed, `x` reads the part of the archive that holds it a second time  
 and decodes only the chunks or segments of that part. A record with a `DAT` field, also an empty  
 one, keeps its own data. It is an error if no record of the cluster has data, or if several have  
-data and a selected record has none. `ls` and `cat` show the records as they are stored, so a link  
-without data has the size 0 there. `aa archive` of macOS 26 stores the data with every link.  
+data and a selected record has none. `cat <path>` of a record without data writes the same data as  
+`x`. It reads the whole stream first and then the part that holds the data once more. `ls` shows  
+the records as they are stored, so a link without data has the size 0 there. `aa archive` of macOS 26 stores the data with every link.  
 `aa convert` of a newc cpio archive writes links without data.
 
 Extended attributes, ACLs and the other fields of a record besides the data are skipped. Two  

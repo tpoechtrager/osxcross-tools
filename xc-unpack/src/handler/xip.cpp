@@ -37,10 +37,6 @@ namespace handler {
 
 namespace {
 
-// The data of a link that only stands for the first link of its file: the
-// first link has the data, the others this text and zeros.
-const char PlaceholderText[] = "NULLcanary";
-const size_t PlaceholderSize = sizeof(PlaceholderText) - 1;
 // The most files with several links that are remembered.
 const size_t MaxLinkGroups = 1000000;
 // The longest symbolic link target that is read.
@@ -139,7 +135,7 @@ public:
       return SKIP_DATA;
 
     if (e.isRegular()) {
-      if (linked && e.size >= PlaceholderSize) {
+      if (linked && e.size >= unpack::CpioPlaceholderSize) {
         mode = PROBE;
         return READ_DATA;
       }
@@ -255,8 +251,9 @@ private:
   bool probe(const uint8_t *bytes, size_t size) {
     size_t i = 0;
 
-    while (i < size && head.size() < PlaceholderSize) {
-      if (bytes[i] != static_cast<uint8_t>(PlaceholderText[head.size()]))
+    while (i < size && head.size() < unpack::CpioPlaceholderSize) {
+      if (bytes[i] !=
+          static_cast<uint8_t>(unpack::CpioPlaceholder[head.size()]))
         return startFile(bytes + i, size - i);
 
       head.push_back(bytes[i++]);

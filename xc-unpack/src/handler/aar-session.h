@@ -45,9 +45,9 @@ public:
   // was refused.
   bool done() const { return finished || reader.stopped(); }
 
-  // After the last piece: the status of the command. 'x' reads the data of
-  // the hard links that are still pending again, from the 'chunks' of
-  // 'source' that hold the stream (see writePending()).
+  // After the last piece: the status of the command. 'x' and 'cat' read the
+  // data of hard links without data again, from the 'chunks' of 'source' that
+  // hold the stream (see writePending()).
   Status finish(const archive::Source &source,
                 const std::vector<archive::PbzxChunk> &chunks,
                 const archive::ChunkDecoder *decoder);
@@ -72,6 +72,12 @@ private:
   Action extractEntry(const archive::AarEntry &entry);
   // A selected or unselected regular file that has a hard link cluster.
   Action extractLink(const archive::AarEntry &entry, bool selected);
+  // "cat": notes where the data of the hard link clusters is.
+  bool noteCluster(const archive::AarEntry &entry);
+  // "cat" of a link without data.
+  bool catLink(const archive::Source &source,
+               const std::vector<archive::PbzxChunk> &chunks,
+               const archive::ChunkDecoder *decoder);
   bool finishLinks(const archive::Source &source,
                    const std::vector<archive::PbzxChunk> &chunks,
                    const archive::ChunkDecoder *decoder);
@@ -83,6 +89,8 @@ private:
   bool found;
   bool finished;
   bool failed;
+  bool linkWanted; // "cat" found a hard link without data
+  uint64_t wantedCluster;
   bool hashing;
   bool partial;
   std::unique_ptr<crypto::Hasher> hasher;

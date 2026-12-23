@@ -43,7 +43,7 @@ Status run(Context &context, AarSession::Mode mode,
   std::vector<archive::PbzxChunk> chunks;
 
   for (uint64_t position = 0;
-       mode == AarSession::EXTRACT && position < source.size();) {
+       mode != AarSession::LIST && position < source.size();) {
     archive::PbzxChunk chunk;
     chunk.offset = chunk.start = position;
     chunk.size = chunk.storedSize =

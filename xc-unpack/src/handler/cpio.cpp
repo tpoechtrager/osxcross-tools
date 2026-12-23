@@ -299,18 +299,20 @@ private:
   const std::string *carrierHash;
 };
 
-// "cat <path>". In a "new" format archive the data of a hard-linked file is
-// with the last link, so an empty link is read from the first link that
-// has data, in a second pass.
+// "cat <path>". A link without data is read from the link that has it, in a
+// second pass: in a "new" format archive an empty link from the first link
+// that has data, and a later link whose data is the placeholder from the
+// first link.
 class Catter : public archive::CpioHandler {
 public:
   Catter(Context &context, const std::string &wanted)
       : context(context), wanted(wanted), found(false), done(false),
         failed(false), needCarrier(false), dev(0), ino(0), haveCarrier(false),
-        carrier(0), useCarrier(false), reading(false) {}
+        carrier(0), useCarrier(false), reading(false), probing(false),
+        probed(0), carrierSize(0) {}
 
   Action entry(const archive::CpioEntry &e) override {
-    if (done && !needCarrier)
+    if ((done && !needCarrier) || (needCarrier && haveCarrier))
       return STOP;
 
     if (useCarrier) {
@@ -336,8 +338,19 @@ public:
       return SKIP_DATA;
     }
 
-    if (found || normalizePath(e.name) != wanted)
+    if (found)
       return SKIP_DATA;
+
+    const bool linked = e.isRegular() && e.nlink > 1;
+    const std::pair<uint64_t, uint64_t> key(e.dev, e.ino);
+
+    if (normalizePath(e.name) != wanted) {
+      if (linked && firstLinks.size() < MaxLinkGroups)
+        firstLinks.insert(
+            std::make_pair(key, std::make_pair(e.headerOffset, e.size)));
+
+      return SKIP_DATA;
+    }
 
     found = true;
     target.clear();
@@ -371,6 +384,17 @@ public:
       return SKIP_DATA;
     }
 
+    if (linked && e.size >= unpack::CpioPlaceholderSize) {
+      const auto first = firstLinks.find(key);
+
+      if (first != firstLinks.end()) {
+        probing = true;
+        probed = 0;
+        carrier = first->second.first;
+        carrierSize = first->second.second;
+      }
+    }
+
     return READ_DATA;
   }
 
@@ -381,13 +405,10 @@ public:
       return true;
     }
 
-    if (!context.output.write(bytes, size)) {
-      context.error = "cannot write the output";
-      failed = true;
-      return false;
-    }
+    if (probing)
+      return probe(bytes, size);
 
-    return true;
+    return write(bytes, size);
   }
 
   bool entryEnd(const archive::CpioEntry &e) override {
@@ -395,6 +416,21 @@ public:
       if (reading)
         done = true;
 
+      return true;
+    }
+
+    if (probing) {
+      probing = false;
+
+      // Everything was the placeholder.
+      if (carrierSize != e.size) {
+        context.error = "'" + e.name + "' is a hard link to a file of "
+                        "another size";
+        failed = true;
+        return false;
+      }
+
+      needCarrier = haveCarrier = true;
       return true;
     }
 
@@ -425,12 +461,67 @@ public:
   bool failed;
 
 private:
+  bool write(const uint8_t *bytes, size_t size) {
+    if (context.output.write(bytes, size))
+      return true;
+
+    context.error = "cannot write the output";
+    failed = true;
+    return false;
+  }
+
+  // 'probed' bytes so far are those of the placeholder and are held back. A
+  // byte that differs shows that the data is the link's own.
+  bool probe(const uint8_t *bytes, size_t size) {
+    size_t i = 0;
+
+    while (i < size &&
+           bytes[i] == (probed < unpack::CpioPlaceholderSize
+                            ? static_cast<uint8_t>(
+                                  unpack::CpioPlaceholder[probed])
+                            : 0)) {
+      i++;
+      probed++;
+    }
+
+    if (i == size)
+      return true;
+
+    probing = false;
+    const uint64_t text =
+        std::min<uint64_t>(probed, unpack::CpioPlaceholderSize);
+
+    if (!write(reinterpret_cast<const uint8_t *>(unpack::CpioPlaceholder),
+               static_cast<size_t>(text)))
+      return false;
+
+    const std::vector<uint8_t> zeros(65536, 0);
+
+    for (uint64_t left = probed - text; left > 0;) {
+      const size_t part =
+          static_cast<size_t>(std::min<uint64_t>(left, zeros.size()));
+
+      if (!write(zeros.data(), part))
+        return false;
+
+      left -= part;
+    }
+
+    return write(bytes + i, size - i);
+  }
+
   bool needCarrier;
   uint64_t dev, ino;
   bool haveCarrier;
   uint64_t carrier;
   bool useCarrier;
   bool reading;
+  bool probing;
+  uint64_t probed;
+  uint64_t carrierSize;
+  // The header offset and size of the first link of each file.
+  std::map<std::pair<uint64_t, uint64_t>, std::pair<uint64_t, uint64_t> >
+      firstLinks;
   std::string target;
 };
 

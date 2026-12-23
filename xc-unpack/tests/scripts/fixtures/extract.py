@@ -239,6 +239,12 @@ def model_cases(case):
     case.add("x-cpio-odc-short-canary", unpack.cpio_odc(short),
              lines=expected([E("a", "file", 0o644, b"xyz"),
                              E("b", "file", 0o644, b"NUL")]))
+    # Data that starts like the placeholder but is the link's own.
+    near = b"NULLcanary" + bytes(len(data) - 11) + b"x"
+    case.add("x-cpio-odc-near-canary", unpack.cpio_odc(
+        [item("a", 0o100644, data, 9, 2), item("b", 0o100644, near, 9, 2)]),
+        lines=expected([E("a", "file", 0o644, data),
+                        E("b", "file", 0o644, near)]))
     # A pbzx file with a cpio archive in it.
     case.add("x-pbzx", unpack.pbzx.stream(unpack.pbzx.chunk_bytes(nc, 16384)),
              lines=tree)
