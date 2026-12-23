@@ -1771,7 +1771,7 @@ struct Planner {
         executable &&
         isYesByDefault(table, "CODE_SIGN_INJECT_BASE_ENTITLEMENTS");
     // A product without a bundle gets its identifier here.
-    const bool addIdentifier = table.get("WRAPPER_EXTENSION").empty() &&
+    const bool addIdentifier = getWrapperDir().empty() &&
                                table.get("CODE_SIGN_ENTITLEMENTS").empty();
     plist::Value value = plist::makeDict();
 
@@ -1946,7 +1946,7 @@ struct Planner {
     plist::Value source = plist::makeDict();
 
     // Frameworks and bundles only get those that the project has.
-    if (!hasSource && !executable && !table.get("WRAPPER_EXTENSION").empty())
+    if (!hasSource && !executable && !getWrapperDir().empty())
       return;
 
     if (!file.empty()) {
@@ -2007,7 +2007,7 @@ struct Planner {
       return;
 
     // A framework or bundle without an Info.plist is not signed.
-    if (!table.get("WRAPPER_EXTENSION").empty() &&
+    if (!getWrapperDir().empty() &&
         table.get("MACH_O_TYPE") != "mh_execute" &&
         getInfoPlistSource().empty())
       return;
@@ -2175,7 +2175,7 @@ getProductHeaders(const project::Project &project,
   // multi-target). An app has them in <WRAPPER_NAME>/Headers (measured
   // with m3-hmapdeps).
   const std::string wrapper =
-      table.get("WRAPPER_EXTENSION").empty()
+      table.get("WRAPPER_NAME").empty()
           ? table.get("TARGET_BUILD_DIR")
           : util::joinPath(table.get("TARGET_BUILD_DIR"),
                            table.get("WRAPPER_NAME"));

@@ -1295,6 +1295,7 @@ TEST("entitlements of the sandbox, the hardened runtime and none") {
   makePlan("tool", "tool",
            {{"ARCHS", "x86_64"},
             {"PRODUCT_BUNDLE_IDENTIFIER", "org.example.tool"},
+            {"WRAPPER_EXTENSION", "unused"},
             {"ENABLE_APP_SANDBOX", "YES"},
             {"ENABLE_HARDENED_RUNTIME", "YES"}},
            p);
