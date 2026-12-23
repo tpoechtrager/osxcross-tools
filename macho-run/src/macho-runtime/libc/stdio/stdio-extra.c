@@ -228,7 +228,8 @@ FILE* popen(const char* cmd, const char* type) {
       posix_spawn_file_actions_addclose(&fa, child);
   }
 
-  posix_spawn_file_actions_addclose(&fa, parent);
+  if (!both || parent > 1) /* else the socket of the child has replaced it */
+    posix_spawn_file_actions_addclose(&fa, parent);
   /* The command does not inherit the pipes of the earlier popen calls. */
   n = emu_stdio_popen_fds(others, 63);
 

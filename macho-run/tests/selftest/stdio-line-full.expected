@@ -1,0 +1,16 @@
+fputs: -1 Resource temporarily unavailable
+ferror: 1 
+fputs without a newline: 2 
+fwrite: 0 
+fprintf: -1 Resource temporarily unavailable
+fclose 0
+line
+ab12
+7
+fputws: -1 Resource temporarily unavailable
+fputwc: -1 Resource temporarily unavailable
+fclose 0
+wide
+
+popen: echo
+pclose 0

@@ -660,6 +660,7 @@ fnmatch-multibyte fnmatch-multibyte 0
 printf-grouping printf-grouping 0
 file-darwin file-darwin 0
 stdio-darwin stdio-darwin 0
+stdio-line-full stdio-line-full 0
 thr-key-order thr-key-order 0
 quick-exit quick-exit 3
 exec-argv0 exec-argv0 0
@@ -716,7 +717,7 @@ fi
 # Older SDKs do not declare quick_exit.
 grep -qs at_quick_exit "$SDK"/usr/include/{,_}stdlib.h || TABLE=$(echo "$TABLE" | grep -v '^quick-exit ')
 # watchOS has no execv and popen.
-case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(exec-sigmask|exec-argv0|stdio-darwin) ');; esac
+case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(exec-sigmask|exec-argv0|stdio-darwin|stdio-line-full) ');; esac
 # fork with --native works as vfork for 64-bit programs only.
 case $KIND in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin|waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
 # watchOS marks fork and exec unavailable.

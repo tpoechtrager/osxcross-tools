@@ -849,9 +849,15 @@ static size_t sfwrite(FILE* fp, const char* p, size_t n) {
     }
 
     if (upto) { /* up to the last newline, then out */
-      if (put_buffered(fp, p, upto, &done) || sflush(fp)) {
+      if (put_buffered(fp, p, upto, &done)) {
         set_w(fp);
         return done;
+      }
+
+      if (sflush(fp)) { /* what is still in the buffer does not count, so that the caller sees the error */
+        size_t left = (size_t)(fp->_p - fp->_bf._base);
+
+        return done > left ? done - left : 0;
       }
 
       p += upto;
