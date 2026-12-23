@@ -314,6 +314,10 @@ struct class_info {
   uint32_t instance_size;
   uint32_t flags;             // CI_*; atomic once other threads can see the class
   struct method_table methods;
+  // The class's own .cxx_construct and .cxx_destruct, or NULL. Objects are made and destroyed without
+  // runtime_lock, so these are not looked up in `methods`, which another thread may be growing.
+  struct objc_method* cxx_construct;
+  struct objc_method* cxx_destruct;
   struct cache_entry* cache;
   size_t cache_cap, cache_used;
   unsigned long cache_generation;
@@ -331,8 +335,6 @@ enum {
   CI_INITIALIZED = 2,
   CI_INITIALIZING = 4,
   CI_CUSTOM_RR = 8,       // overrides retain/release/autorelease/retainCount
-  CI_CXX_CONSTRUCT = 16,  // has its own .cxx_construct
-  CI_CXX_DESTRUCT = 32,
   CI_LOADED = 64,         // +load was called
   CI_ROOT = 128,
   CI_INSTANTIATED = 256,  // the runtime has made an instance
@@ -394,9 +396,9 @@ static void add_properties(struct class_info* ci, const struct property_list* li
   ci->properties[ci->nproperties++] = list;
 }
 
-static int has_own_method(Class cls, SEL sel) {
-  struct class_info* ci = class_info(cls);
-  return ci && mt_get(&ci->methods, sel) != NULL;
+static void cache_cxx_methods(struct class_info* ci) {
+  __atomic_store_n(&ci->cxx_construct, mt_get(&ci->methods, SEL_cxx_construct), __ATOMIC_RELEASE);
+  __atomic_store_n(&ci->cxx_destruct, mt_get(&ci->methods, SEL_cxx_destruct), __ATOMIC_RELEASE);
 }
 
 static void realize_class(Class cls);
@@ -448,10 +450,7 @@ static void realize_class(Class cls) {
   if (ro->base_protocols)
     for (uintptr_t i = 0; i < ro->base_protocols->count; i++)
       ro->base_protocols->list[i] = remap_protocol(ro->base_protocols->list[i]);
-  if (has_own_method(cls, SEL_cxx_construct))
-    ci->flags |= CI_CXX_CONSTRUCT;
-  if (has_own_method(cls, SEL_cxx_destruct))
-    ci->flags |= CI_CXX_DESTRUCT;
+  cache_cxx_methods(ci);
   if (!(ci->flags & CI_META)) {
     void** slot = sm_slot(&class_names, ro->name, 1);
     if (!*slot)
@@ -742,8 +741,7 @@ static void attach_category(struct category* cat) {
   if (cat->protocols)
     for (uintptr_t i = 0; i < cat->protocols->count; i++)
       cat->protocols->list[i] = remap_protocol(cat->protocols->list[i]);
-  if (has_own_method(cls, SEL_cxx_destruct))
-    __atomic_fetch_or(&ci->flags, CI_CXX_DESTRUCT, __ATOMIC_RELAXED);
+  cache_cxx_methods(ci);
 }
 
 // The +load of a method list (of the class itself or of one category), or NULL.
@@ -1008,10 +1006,9 @@ static void call_cxx_construct(id obj, Class cls) {
   if (!cls)
     return;
   call_cxx_construct(obj, cls->superclass);
-  if (class_info(cls)->flags & CI_CXX_CONSTRUCT) {
-    struct objc_method* m = mt_get(&class_info(cls)->methods, SEL_cxx_construct);
+  struct objc_method* m = __atomic_load_n(&class_info(cls)->cxx_construct, __ATOMIC_ACQUIRE);
+  if (m)
     ((id(*)(id, SEL))m->imp)(obj, SEL_cxx_construct);
-  }
 }
 
 id objc_constructInstance(Class cls, void* bytes) {
@@ -1045,11 +1042,11 @@ static void assoc_remove(id obj);
 void* objc_destructInstance(id obj) {
   if (!obj)
     return obj;
-  for (Class c = obj->isa; c; c = c->superclass)
-    if (class_info(c)->flags & CI_CXX_DESTRUCT) {
-      struct objc_method* m = mt_get(&class_info(c)->methods, SEL_cxx_destruct);
+  for (Class c = obj->isa; c; c = c->superclass) {
+    struct objc_method* m = __atomic_load_n(&class_info(c)->cxx_destruct, __ATOMIC_ACQUIRE);
+    if (m)
       ((void (*)(id, SEL))m->imp)(obj, SEL_cxx_destruct);
-    }
+  }
   assoc_remove(obj);
   weak_clear(obj);
   return obj;
@@ -2502,13 +2499,14 @@ Class objc_duplicateClass(Class cls, const char* name, size_t extra) {
   ci->cls = copy;
   ci->name = ro->name;
   ci->instance_size = from->instance_size;
-  ci->flags = from->flags & (CI_INITIALIZED | CI_CXX_CONSTRUCT | CI_CXX_DESTRUCT | CI_ROOT);
+  ci->flags = from->flags & (CI_INITIALIZED | CI_ROOT);
   for (size_t i = 0; i < from->methods.cap; i++)
     if (from->methods.slots[i]) {
       struct objc_method* m = malloc(sizeof *m);
       *m = *from->methods.slots[i];
       mt_put(&ci->methods, m);
     }
+  cache_cxx_methods(ci);
   for (size_t i = 0; i < from->nprotocols; i++)
     add_protocols(ci, from->protocols[i]);
   for (size_t i = 0; i < from->nproperties; i++)
