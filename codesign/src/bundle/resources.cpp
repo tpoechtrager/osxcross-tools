@@ -34,6 +34,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/codesign/requirements/requirements.h"
+#include "common/codesign/signature/code-directory.h"
 #include "common/crypto/crypto.h"
 #include "common/base/macho/file.h"
 
@@ -730,8 +731,9 @@ bool readSeals(const plist::Value &files, std::map<std::string, Seal> &seals,
     const plist::Value &symlink = value["symlink"];
     const plist::Value &optional = value["optional"];
     Seal seal = {HASH_SEAL, &value, util::Bytes(), optional.boolean};
-    bool ok = value.isDict() && (optional.type == plist::Value::NONE ||
-                                 optional.type == plist::Value::BOOLEAN);
+    bool ok = (value.isDict() || value.type == plist::Value::DATA) &&
+              (optional.type == plist::Value::NONE ||
+               optional.type == plist::Value::BOOLEAN);
 
     if (requirement.type != plist::Value::NONE) {
       std::string ignored;
@@ -755,19 +757,38 @@ bool readSeals(const plist::Value &files, std::map<std::string, Seal> &seals,
   return true;
 }
 
-bool matchesHash(const Entry &entry, const plist::Value &seal, bool &matches,
-                 std::string &error) {
+// Compares the file with its hash of each type. 'valid' is false if the seal
+// does not have one of them.
+bool matchesHashes(const Entry &entry, const plist::Value &seal,
+                   const std::vector<uint8_t> &hashTypes, bool &matches,
+                   bool &valid, std::string &error) {
   util::Bytes data;
+  matches = !hashTypes.empty();
+  valid = true;
 
   if (!util::readFile(entry.fullPath, data)) {
     error = entry.fullPath + ": cannot read the file";
     return false;
   }
 
-  const plist::Value &hash = seal["hash2"];
-  matches = hash.type == plist::Value::DATA &&
-            hash.string ==
-                util::toString(crypto::hash(crypto::SHA256, data));
+  for (uint8_t type : hashTypes) {
+    const std::string name = "hash" + std::to_string(type);
+    const plist::Value *hash = &seal[name.c_str()];
+
+    // SHA-1 has no number, and the other types may use its name.
+    if (hash->type == plist::Value::NONE || type == signature::HashTypeSHA1)
+      hash = seal.type == plist::Value::DATA ? &seal : &seal["hash"];
+
+    if (hash->type != plist::Value::DATA) {
+      valid = false;
+      return true;
+    }
+
+    if (hash->string != util::toString(signature::hashData(type, data.data(),
+                                                           data.size())))
+      matches = false;
+  }
+
   return true;
 }
 
@@ -892,8 +913,17 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
       if (!matches && first)
         result.nestedCodeModified = true;
     } else if (!util::isDirectory(entry.fullPath)) {
-      if (!matchesHash(entry, *seal.value, matches, error))
+      bool valid = false;
+
+      if (!matchesHashes(entry, *seal.value, options.hashTypes, matches, valid,
+                         error))
         return false;
+
+      if (!valid) {
+        result.status = verify::INVALID_SEALED_RESOURCES;
+        result.detail = "invalid entry for " + entry.path;
+        return true;
+      }
     }
 
     if (!matches)

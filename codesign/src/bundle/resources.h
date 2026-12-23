@@ -134,6 +134,9 @@ struct ResourceOptions {
   // include; else it is "file modified".
   bool strictSymlinks;
   bool strictSideband;
+  // The hash types of the CodeDirectories (signature::HashTypeSHA1, ...).
+  // A file must match its hash of each of them.
+  std::vector<uint8_t> hashTypes;
   // The bundles that contain this one, the innermost one last. This bundle is
   // added to them while its nested code is checked.
   std::vector<ResourceScope> *scopes;

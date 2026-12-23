@@ -546,6 +546,13 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
   options.strictSymlinks = codeOptions.strictSymlinks;
   options.strictSideband = codeOptions.strictSideband;
   options.scopes = &scopes;
+
+  // As Apple's codesign, which checks the resources once, for the first
+  // architecture.
+  for (const signature::CodeDirectory &directory :
+       result.code.verified.front().getSignature().directories)
+    options.hashTypes.push_back(directory.hashType);
+
   ResourceResult found;
 
   if (!checkCodeResources(bundle, resources, options, nested, found, error))
