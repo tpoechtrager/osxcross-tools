@@ -238,6 +238,18 @@ static const struct {
     {0x1ac25420, A64_CRC32}, /* crc32ch w0, w1, w2 */
     {0x1ac25820, A64_CRC32}, /* crc32cw w0, w1, w2 */
     {0x9add5ffe, A64_CRC32}, /* crc32cx w30, wzr, x29 */
+    {0x1e284020, A64_FRINTTS}, /* frint32z s0, s1 */
+    {0x1e28c020, A64_FRINTTS}, /* frint32x s0, s1 */
+    {0x1e294020, A64_FRINTTS}, /* frint64z s0, s1 */
+    {0x1e29c020, A64_FRINTTS}, /* frint64x s0, s1 */
+    {0x1e684020, A64_FRINTTS}, /* frint32z d0, d1 */
+    {0x1e69c020, A64_FRINTTS}, /* frint64x d0, d1 */
+    {0x0e21e820, A64_FRINTTS}, /* frint32z v0.2s, v1.2s */
+    {0x6e21e820, A64_FRINTTS}, /* frint32x v0.4s, v1.4s */
+    {0x4e61f820, A64_FRINTTS}, /* frint64z v0.2d, v1.2d */
+    {0x6e61f820, A64_FRINTTS}, /* frint64x v0.2d, v1.2d */
+    {0x4e21f820, A64_FRINTTS}, /* frint64z v0.4s, v1.4s */
+    {0x6e61e820, A64_FRINTTS}, /* frint32x v0.2d, v1.2d */
     {0x0e284800, A64_UNKNOWN}, /* aese with Q 0 */
     {0x4e684800, A64_UNKNOWN}, /* aese with size 1 */
     {0x4e288800, A64_UNKNOWN}, /* two registers, opcode 8 */
@@ -255,6 +267,9 @@ static const struct {
     {0x1ac04c00, A64_UNKNOWN}, /* crc32x with W */
     {0x9ac04000, A64_UNKNOWN}, /* crc32b with X */
     {0x1ac06000, A64_UNKNOWN}, /* two sources, opcode 24 */
+    {0x1ea84000, A64_UNKNOWN}, /* frint32z of type 2 */
+    {0x1ee84000, A64_UNKNOWN}, /* frint32z of halfwords */
+    {0x0e61e800, A64_UNKNOWN}, /* frint32z of .1d */
 };
 
 int main(void) {

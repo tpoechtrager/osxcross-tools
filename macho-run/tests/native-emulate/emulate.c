@@ -157,9 +157,12 @@ enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR, UNARY, COMPARE, COMPARE
 #define CHECKSUM_RUNS 10000
 
 #define HALF (1ul << 9 | 1ul << 10) /* scalar and vector */
+#define SECOND(bits) ((bits) | 1ul << 63) /* of AT_HWCAP2 */
 
 static int cpu_has(unsigned long hwcap) {
-  return (getauxval(AT_HWCAP) & hwcap) == hwcap;
+  unsigned long bits = hwcap & ~(1ul << 63);
+
+  return (getauxval(hwcap >> 63 ? AT_HWCAP2 : AT_HWCAP) & bits) == bits;
 }
 
 static const struct group {
@@ -241,6 +244,10 @@ static const struct group {
     {"crc32b, crc32h, crc32cb, crc32ch", 1ul << 7, 0x1ac04000, 0x00001400, VECTOR, 0, 0xe99dca82a06c9bb5},
     {"crc32w, crc32cw", 1ul << 7, 0x1ac04800, 0x00001000, VECTOR, 0, 0xa563e18b3255726f},
     {"crc32x, crc32cx", 1ul << 7, 0x9ac04c00, 0x00001000, VECTOR, 0, 0x0518048275a56e76},
+    {"frint32*, frint64* s", SECOND(1ul << 8), 0x1e284000, 0x00018000, UNARY, 32, 0xba2fc0b7145c32cc},
+    {"frint32*, frint64* d", SECOND(1ul << 8), 0x1e684000, 0x00018000, UNARY, 64, 0xa7080e147d7a256d},
+    {"frint32*, frint64* .s", SECOND(1ul << 8), 0x0e21e800, 0x60001000, UNARY, 32, 0x59f318de8328119e},
+    {"frint32*, frint64* .d", SECOND(1ul << 8), 0x4e61e800, 0x20001000, UNARY, 64, 0x0627b0956a06b5f7},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */

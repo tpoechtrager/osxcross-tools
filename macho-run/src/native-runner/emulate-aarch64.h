@@ -30,7 +30,7 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s);
 /* emulate-crypto-aarch64.c: AES, PMULL, SHA1, SHA256, SHA512 and CRC32. */
 enum emu_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct emu_state* s);
 
-/* emulate-float-aarch64.c: JSCVT and FCMA in single and double precision. s->v is not 0. */
+/* emulate-float-aarch64.c: FRINTTS, JSCVT and FCMA in single and double precision. s->v is not 0. */
 enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_state* s);
 
 /* emulate-half-aarch64.c: half precision. s->v is not 0. */

@@ -291,6 +291,7 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
         return emulate_half(kind, insn, s);
       return emulate_float(kind, insn, s);
     case A64_JSCVT:
+    case A64_FRINTTS:
       return s->v ? emulate_float(kind, insn, s) : EMU_UNKNOWN;
     case A64_AES:
     case A64_PMULL:

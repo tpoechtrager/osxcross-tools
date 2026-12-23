@@ -27,7 +27,8 @@ enum a64_kind {
   A64_SHA1,
   A64_SHA256,
   A64_SHA512,
-  A64_CRC32
+  A64_CRC32,
+  A64_FRINTTS
 };
 
 static inline enum a64_kind a64_decode(uint32_t insn) {
@@ -163,6 +164,10 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xffe0e800, 0x1ac04000, A64_CRC32},
       {0xffe0ec00, 0x1ac04800, A64_CRC32},
       {0xffe0ec00, 0x9ac04c00, A64_CRC32},
+      /* FRINTTS: scalar, vectors of singles, of two doubles */
+      {0xffbe7c00, 0x1e284000, A64_FRINTTS},
+      {0x9fffec00, 0x0e21e800, A64_FRINTTS},
+      {0xdfffec00, 0x4e61e800, A64_FRINTTS},
   };
 
   for (unsigned i = 0; i < sizeof patterns / sizeof patterns[0]; i++)
@@ -212,6 +217,8 @@ static inline const char* a64_feature(enum a64_kind kind) {
       return "SHA512";
     case A64_CRC32:
       return "CRC32";
+    case A64_FRINTTS:
+      return "FRINTTS";
     case A64_UNKNOWN:
       break;
   }

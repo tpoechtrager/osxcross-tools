@@ -1,5 +1,5 @@
 /* The decoder (src/native-runner/insn-aarch64.h) against llvm-mc for RDM, FP16, FHM, FCMA, JSCVT, AES, PMULL, SHA1,
- * SHA256, SHA3 and SHA512, see complete.sh. These instructions have bits 27 to 25 set. All values of bits 10 to 31 with that are tried, with a few of bits 0 to 9:
+ * SHA256, SHA3, SHA512 and FRINTTS, see complete.sh. These instructions have bits 27 to 25 set. All values of bits 10 to 31 with that are tried, with a few of bits 0 to 9:
  * fcmp and fccmp have opcode bits in Rd, fmov of an immediate needs 0 in Rn.
  *
  * complete gen PART PARTS: the words, as input for llvm-mc --disassemble.
@@ -40,7 +40,7 @@ static int gen(unsigned part, unsigned parts) {
 }
 
 static const enum a64_kind kinds[] = {A64_RDM,    A64_FP16,  A64_FHM,  A64_FCMA,   A64_JSCVT,  A64_AES,  A64_PMULL,  A64_SHA1,
-                                      A64_SHA256, A64_SHA512, A64_EOR3, A64_BCAX,   A64_RAX1,   A64_XAR};
+                                      A64_SHA256, A64_SHA512, A64_EOR3, A64_BCAX,   A64_RAX1,   A64_XAR,  A64_FRINTTS};
 
 static int is_checked(enum a64_kind kind) {
   for (unsigned i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
@@ -68,6 +68,8 @@ static enum a64_kind kind_of(const char* mnemonic) {
     return A64_RAX1;
   if (!strcmp(mnemonic, "xar"))
     return A64_XAR;
+  if (!strncmp(mnemonic, "frint32", 7) || !strncmp(mnemonic, "frint64", 7))
+    return A64_FRINTTS;
   if (!strcmp(mnemonic, "fjcvtzs"))
     return A64_JSCVT;
   if (!strncmp(mnemonic, "sqrdml", 6))

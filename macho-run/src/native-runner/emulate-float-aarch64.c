@@ -1,4 +1,4 @@
-/* Emulation of the instructions of JSCVT and of FCMA in single and double precision. See emulate-aarch64.h. */
+/* Emulation of the instructions of FRINTTS, JSCVT and of FCMA in single and double precision. See emulate-aarch64.h. */
 #include "emulate-aarch64.h"
 
 #define FPCR_FZ (1u << 24)
@@ -103,9 +103,100 @@ static void complex_arithmetic(uint32_t insn, struct emu_state* s) {
   *s->fpsr |= flags;
 }
 
+/* VALUE, a number of BITS bits, rounded to an integer of LIMIT bits (32 or 64) and returned in its own format. A NaN,
+ * an infinity and a number whose integer is out of range give -2^(LIMIT - 1) and raise Invalid Operation. */
+static uint64_t round_to_integer(uint64_t value, unsigned bits, unsigned limit, unsigned rounding, int fz,
+                                 uint32_t* flags) {
+  const unsigned mantissa = bits == 64 ? 52 : 23;
+  const int bias = bits == 64 ? 1023 : 127, top = bits == 64 ? 0x7ff : 0xff;
+  const uint64_t sign = value & 1ull << (bits - 1), fraction = value & ((1ull << mantissa) - 1);
+  const int exponent = (int)(value >> mantissa & (unsigned)top);
+  const uint64_t too_large = sign | 1ull << (bits - 1) | (uint64_t)(bias + (int)limit - 1) << mantissa;
+  const int unbiased = exponent - bias;
+
+  if (exponent == top) {
+    *flags |= FPSR_IOC;
+    return too_large;
+  }
+  if (exponent == 0) {
+    if (!fraction)
+      return value;
+    if (fz) {
+      *flags |= FPSR_IDC;
+      return sign;
+    }
+  }
+
+  if (unbiased >= (int)limit - 1) { /* only -2^(LIMIT - 1) itself is in range */
+    if (sign && unbiased == (int)limit - 1 && !fraction)
+      return value;
+    *flags |= FPSR_IOC;
+    return too_large;
+  }
+  if (unbiased >= (int)mantissa)
+    return value;
+
+  /* The integer part and the rest, in units of the last bit of VALUE. Below 1/2 only whether it is 0 matters. */
+  uint64_t significand = exponent ? fraction | 1ull << mantissa : 1;
+  int shift = exponent && unbiased >= -1 ? (int)mantissa - unbiased : (int)mantissa + 2;
+  uint64_t integer = significand >> shift, rest = significand & ((1ull << shift) - 1), half = 1ull << (shift - 1);
+  int up = 0;
+
+  switch (rounding) {
+    case 0: /* to the nearest, halfway to the even one */
+      up = rest > half || (rest == half && (integer & 1));
+      break;
+    case 1: /* towards +infinity */
+      up = rest && !sign;
+      break;
+    case 2: /* towards -infinity */
+      up = rest && sign;
+      break;
+  }
+  integer += (unsigned)up;
+
+  /* Rounding can reach 2^(LIMIT - 1), which only a negative number may. */
+  if (!sign && integer >= 1ull << (limit - 1)) {
+    *flags |= FPSR_IOC;
+    return too_large;
+  }
+  if (rest)
+    *flags |= FPSR_IXC;
+  if (!integer)
+    return sign;
+
+  int high = 63 - __builtin_clzll(integer); /* at most MANTISSA + 1, when the integer is exact all the same */
+  uint64_t digits = high <= (int)mantissa ? integer << ((int)mantissa - high) : integer >> (high - (int)mantissa);
+
+  return sign | (uint64_t)(bias + high) << mantissa | (digits & ((1ull << mantissa) - 1));
+}
+
+/* frint32z, frint32x, frint64z and frint64x, of a scalar or of a vector. */
+static void round_integers(uint32_t insn, struct emu_state* s) {
+  int scalar = insn >> 28 & 1;
+  unsigned bits = insn >> 22 & 1 ? 64 : 32;
+  unsigned limit = insn >> (scalar ? 16 : 12) & 1 ? 64 : 32;
+  int exact = scalar ? insn >> 15 & 1 : insn >> 29 & 1; /* x: the rounding mode of FPCR; z: towards 0 */
+  unsigned rounding = exact ? *s->fpcr >> 22 & 3 : 3;
+  unsigned lanes = scalar ? 1 : (insn >> 30 & 1 ? 128 : 64) / bits;
+  uint64_t result[2] = {0, 0};
+  uint32_t flags = 0;
+
+  for (unsigned i = 0; i < lanes; i++)
+    result[i * bits / 64] |=
+        round_to_integer(element(s->v[RN(insn)], i, bits), bits, limit, rounding, !!(*s->fpcr & FPCR_FZ), &flags)
+        << i * bits % 64;
+
+  s->v[RD(insn)][0] = result[0];
+  s->v[RD(insn)][1] = result[1];
+  *s->fpsr |= flags;
+}
+
 enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
   if (kind == A64_JSCVT)
     fjcvtzs(insn, s);
+  else if (kind == A64_FRINTTS)
+    round_integers(insn, s);
   else
     complex_arithmetic(insn, s);
   return EMU_DONE;
