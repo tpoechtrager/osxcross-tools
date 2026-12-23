@@ -16,16 +16,20 @@ sudo dpkg -i macho-run-<version>-linux-x86_64.deb
 ```
 
 Both formats install to `/opt/macho-run`. The Debian package also installs the `/usr/bin/macho-run` link.  
-The package includes source provenance in `SOURCES` and license texts under `licenses/`.
+The package lists the origin and SHA-256 of the sources in `SOURCES` and has the license texts under `licenses/`.
 
 The default packages include `x86_64`, `arm64`, `arm64e` and `i386` macOS runtimes built with the released [OSXCross Open SDK](https://github.com/tpoechtrager/osxcross-open-sdk).  
-They omit `OPTLIBS`. For dynamically linked programs on other targets, build the matching runtime.  
+The `x86_64` and `arm64` runtimes have all [optional libraries](../development/linking.md#optional-libraries) and [Foundation](../development/frameworks.md#foundation).  
+`arm64e` has all but `ffi` and Foundation, and `i386` only `iconv`.  
+A `.tar.xz` is about 14 MB (60 MB unpacked), with `--no-optlibs` about 6 MB.  
+For dynamically linked programs on other targets, build the matching runtime.  
 Static builds resolve host names through `/etc/hosts` and DNS.
 
 | Option | Effect |
 |---|---|
 | `--open-sdks DIR` | Use self-built open SDK archives from DIR. |
 | `--local-sdks` | Use the SDKs in `sdks/`. Keep these packages for local use only. |
+| `--no-optlibs` | Leave out the optional libraries and Foundation. The files have `-no-optlibs` in their names. |
 | `--hosts LIST` | Build for a comma-separated subset of host architectures. |
 | `--formats LIST` | Build `tar.xz`, `deb` or both. |
 | `--version VERSION` | Set the package version. |

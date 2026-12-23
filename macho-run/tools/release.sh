@@ -9,7 +9,13 @@ CACHE=$B/tmp/release-cache
 JOBS=${JOBS:-$(nproc)}
 
 # Variants of src/macho-runtime/build-all.sh in the default packages. i386 uses the 10.13 SDK, the newest one with i386.
-DEFAULT_RUNTIMES="x86_64:macos arm64:macos arm64e:macos i386:macos"
+RUNTIMES_64="x86_64:macos arm64:macos arm64e:macos"
+RUNTIMES_32="i386:macos"
+DEFAULT_RUNTIMES="$RUNTIMES_64 $RUNTIMES_32"
+# The optional libraries of these runtimes (OPTLIBS). The 10.13 SDK lacks CoreFoundation, which curl of all needs.
+OPTLIBS_64=all
+OPTLIBS_32="iconv"
+. "$B/src/macho-runtime/optlibs/optlib-names.sh"
 
 SDK_URL=https://github.com/tpoechtrager/osxcross-open-sdk/releases/download/c5f472a
 SDK_FILE=MacOSX26.5-open-sdk-c5f472a.tar.xz
@@ -69,6 +75,7 @@ usage: tools/release.sh [options]
   --open-sdks DIR  open SDKs from DIR, such as out/ of osxcross-open-sdk, instead of the released ones
   --local-sdks     runtimes for every SDK in sdks/ instead of the open macOS SDK; do not publish these packages
   --hosts LIST     hosts of the packages, from x86_64,i386,arm64,armv7 (default all)
+  --no-optlibs     runtimes without the optional libraries and Foundation; the files have -no-optlibs in their names
   --version V      version of the packages (default: the date of the last commit, YYYY.MM.DD)
   --formats LIST   from tar.xz,deb (default both)
   --output DIR     where the packages go (default build/release/)
@@ -245,24 +252,81 @@ local_sdk_dir() { # sets SDKDIR
   run sdk "$B/tools/unpack-sdks.sh" "$SDKDIR"
 }
 
+# build_all <log name> <OPTLIBS> <variants, empty for every one>
+build_all() {
+  # The ld64 of an earlier build in tmp/cctools may have an outdated RUNPATH.
+  run "$1" env -u EMU_ARCH -u EMU_PLATFORM -u EMU_CPU -u EMU_VERSION_MIN -u EMU_LDFLAGS -u OBJC \
+    -u COREFOUNDATION -u LIBCXX -u ZLIB -u SDKROOT -u MACOSX_DEPLOYMENT_TARGET \
+    LD_LIBRARY_PATH="$B/tmp/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    EMU_SDK_DIR="$SDKDIR" EMU_BUILD_DIR="$RTDIR" V=1 OPTLIBS="$2" EMU_VARIANTS="$3" \
+    "$B/src/macho-runtime/build-all.sh"
+}
+
 build_runtimes() { # open | local; sets RTDIR and RUNTIMES (directory names)
   RTDIR=$WORK/rt-$1
-  local variants=()
   if [ "$1" = open ]; then
     open_sdk_dir
-    variants=(EMU_VARIANTS="$DEFAULT_RUNTIMES")
   else
     local_sdk_dir
   fi
   mkdir -p "$RTDIR"
-  step "Building the runtimes (log: build/release-work/log/runtimes.log)"
-  # The ld64 of an earlier build in tmp/cctools may have an outdated RUNPATH.
-  run runtimes env -u EMU_ARCH -u EMU_PLATFORM -u EMU_CPU -u EMU_VERSION_MIN -u EMU_LDFLAGS -u OPTLIBS -u OBJC \
-    -u COREFOUNDATION -u LIBCXX -u ZLIB -u SDKROOT -u MACOSX_DEPLOYMENT_TARGET \
-    LD_LIBRARY_PATH="$B/tmp/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    EMU_SDK_DIR="$SDKDIR" EMU_BUILD_DIR="$RTDIR" V=1 ${variants[@]+"${variants[@]}"} "$B/src/macho-runtime/build-all.sh"
+  step "Building the runtimes (logs: build/release-work/log/runtimes*.log)"
+  if [ "$OPTIONAL" = 1 ]; then
+    build_all runtimes "$OPTLIBS_64" "$RUNTIMES_64"
+    build_all runtimes-i386 "$OPTLIBS_32" "$RUNTIMES_32"
+    if [ "$1" = local ]; then
+      # The other variants of build-all.sh, without optional libraries.
+      local others
+      # shellcheck disable=SC2086
+      others=$(sed -n '/^VARIANTS="/,/"$/p' "$B/src/macho-runtime/build-all.sh" | tr -d '"' | sed 's/^VARIANTS=//' |
+        tr ' ' '\n' | grep -vxF -f <(printf '%s\n' $DEFAULT_RUNTIMES) | tr '\n' ' ')
+      build_all runtimes-others "" "$others"
+    fi
+  elif [ "$1" = open ]; then
+    build_all runtimes "" "$DEFAULT_RUNTIMES"
+  else
+    build_all runtimes "" ""
+  fi
   select_runtimes "$1"
+  [ "$OPTIONAL" = 0 ] || check_optlibs
   step "Runtimes: $RUNTIMES"
+}
+
+optlib_files() { # library; prints its files in the runtime directory
+  case $1 in
+    iconv) echo libiconv.2.dylib ;;
+    ncurses) echo libncurses.5.4.dylib libform.5.4.dylib libmenu.5.4.dylib libpanel.5.4.dylib ;;
+    edit) echo libedit.3.dylib ;;
+    bz2) echo libbz2.1.0.dylib ;;
+    lzma) echo liblzma.5.dylib ;;
+    expat) echo libexpat.1.dylib ;;
+    ffi) echo libffi.dylib ;;
+    sqlite3) echo libsqlite3.dylib ;;
+    xml2) echo libxml2.2.dylib ;;
+    curl) echo libcurl.4.dylib ;;
+    foundation) echo foundation-runtime Foundation CoreFoundation ;;
+    *) die "release.sh does not know the files of the optional library $1" ;;
+  esac
+}
+
+# build-optlibs.sh skips what an SDK has no stub or headers for: in a package, only the known gaps may be missing.
+check_optlibs() {
+  local v name list lib files f
+  for v in $DEFAULT_RUNTIMES; do
+    name=${v%%:*}-${v#*:}
+    case " $RUNTIMES " in *" $name "*) ;; *) continue ;; esac # --local-sdks without this SDK
+    case " $RUNTIMES_32 " in *" $v "*) list=$OPTLIBS_32 ;; *) list=$OPTLIBS_64 ;; esac
+    for lib in $(optlib_list "$list"); do
+      case $name:$lib in
+        arm64e-macos:ffi) continue ;;        # its closures fail an authentication
+        arm64e-macos:foundation) continue ;; # built for x86_64 and arm64 only
+      esac
+      files=$(optlib_files "$lib")
+      for f in $files; do
+        [ -f "$RTDIR/macho-runtime/$name/$f" ] || die "the runtime $name lacks $f of the optional library $lib"
+      done
+    done
+  done
 }
 
 # Only runtimes of this configuration: for the open SDK those of DEFAULT_RUNTIMES, else every one that was built
@@ -304,11 +368,25 @@ stage_runtimes() { # package directory
     # The dylibs, frameworks and marker files are at the top; the directories hold sources and objects.
     for f in "$src"/*; do
       [ -f "$f" ] || continue
-      case $f in *.o | *.a | *.err) continue ;; esac
-      cp -p "$f" "$dst/"
+      case $f in *.o | *.a | *.err | *.skipped) continue ;; esac
+      cp -Pp "$f" "$dst/" # the other names of the optional libraries are symlinks
     done
-    [ ! -d "$src/licenses" ] || cp -Rp "$src/licenses" "$dst/"
   done
+}
+
+# The license texts that the runtime builds collected, of every runtime into one directory.
+stage_optlib_licenses() { # directory
+  local r src
+  for r in $RUNTIMES; do
+    src=$RTDIR/macho-runtime/$r/licenses
+    [ ! -d "$src" ] || cp -Rp "$src/." "$1/"
+  done
+  rm -f "$1/sources.txt" # in SOURCES
+  # The changes to the LGPL library Foundation and to CoreFoundation.
+  if [ -d "$1/foundation" ]; then
+    mkdir -p "$1/foundation/patches"
+    cp "$B"/src/macho-runtime/optlibs/foundation/*.patch "$1/foundation/patches/"
+  fi
 }
 
 # The first comment of every runtime source with a copyright notice: the BSD licenses require it with the binaries.
@@ -348,6 +426,7 @@ stage_licenses() { # directory
   # zlib.h starts with its license; the tar file has no other copy.
   sed -n '1,/\*\//p' "$B/tmp/zlib-$(zlib_version)/zlib.h" >"$d/runtime/zlib"
   source_notices >"$d/runtime/source-notices"
+  stage_optlib_licenses "$d"
 }
 
 zlib_version() { sed -n 's/^ZV=//p' "$B/src/macho-runtime/usrlib/build-zlib.sh"; }
@@ -374,12 +453,42 @@ stage_sources_file() { # file host
     if [ "$SDKS" = open ]; then
       local from=$SDK_URL/
       [ -z "$OPEN_SDKS" ] || from="built from https://github.com/tpoechtrager/osxcross-open-sdk, "
-      echo "  SDK: $from$SDK_FILE"
-      case " $DEFAULT_RUNTIMES " in *" i386:macos "*) echo "  SDK for i386: $from$SDK_I386_FILE" ;; esac
+      echo "  SDK: $from$SDK_FILE (SHA-256 $SDK_SHA)"
+      case " $DEFAULT_RUNTIMES " in *" i386:macos "*) echo "  SDK for i386: $from$SDK_I386_FILE (SHA-256 $SDK_I386_SHA)" ;; esac
     else
       echo "  SDKs: Apple SDKs of the build machine"
     fi
+    echo
+    stage_optlib_sources
   } >"$1"
+}
+
+stage_optlib_sources() {
+  if [ "$OPTIONAL" = 0 ]; then
+    echo "Optional libraries and Foundation: none (--no-optlibs)"
+    return
+  fi
+  local r list=() _ sum url
+  for r in $RUNTIMES; do
+    [ ! -f "$RTDIR/macho-runtime/$r/licenses/sources.txt" ] || list+=("$RTDIR/macho-runtime/$r/licenses/sources.txt")
+  done
+  cat <<'EOF'
+Optional libraries: all of them for x86_64 and arm64, all but libffi and Foundation for arm64e, iconv only for i386.
+libiconv.2 is part of macho-run. The other sources, with their SHA-256:
+EOF
+  cat "${list[@]}" | LC_ALL=C sort -u | while read -r _ sum url; do
+    echo "  $url"
+    echo "    $sum"
+  done
+  cat <<'EOF'
+macho-run changes some of them while it builds them: see src/macho-runtime/optlibs/<name>.sh, optlibs/*.c and
+optlibs/foundation/ at the commit of macho-run above. The build of Foundation leaves out the files with a GPL notice.
+
+Foundation (LGPL-2.1) and CoreFoundation are files of their own, build/macho-runtime/<x86_64 or arm64>-macos/
+{Foundation,CoreFoundation}, and can be replaced. To rebuild them, check out that commit of macho-run, put the SDK
+above into macho-run/sdks/ and run "make rt OPTLIBS=foundation". Changes to the sources go into a file
+src/macho-runtime/optlibs/foundation/foundation-<name>.patch or corefoundation-<name>.patch, which the build applies.
+EOF
 }
 
 stage_package() { # host; sets STAGE
@@ -464,6 +573,7 @@ EOF
 # ---- main ------------------------------------------------------------------------------------------------------------
 
 SDKS=open
+OPTIONAL=1
 OPEN_SDKS=
 HOSTS="x86_64 i386 arm64 armv7"
 FORMATS="tar.xz deb"
@@ -473,6 +583,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --open-sdks) OPEN_SDKS=${2?}; shift ;;
     --local-sdks) SDKS=local ;;
+    --no-optlibs) OPTIONAL=0 ;;
     --hosts) HOSTS=${2?}; HOSTS=${HOSTS//,/ }; shift ;;
     --version) VERSION=${2?}; shift ;;
     --formats) FORMATS=${2?}; FORMATS=${FORMATS//,/ }; shift ;;
@@ -509,6 +620,7 @@ fi
 OUTPUT=$(cd "$OUTPUT" && pwd -P)
 suffix=
 [ "$SDKS" = local ] && suffix=-local-sdks
+[ "$OPTIONAL" = 1 ] || suffix=$suffix-no-optlibs
 
 fetch_unicorn
 build_helpers
