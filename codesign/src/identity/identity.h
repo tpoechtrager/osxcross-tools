@@ -25,8 +25,10 @@
 #include "common/codesign/requirements/requirements.h"
 #include "sign/options.h"
 #include "common/codesign/signature/embedded.h"
+#include "common/crypto/cms/cms.h"
 #include "common/crypto/identity/lookup.h"
 #include "common/crypto/x509/x509.h"
+#include "verify/signature.h"
 
 namespace identity {
 
@@ -84,11 +86,19 @@ private:
 
 // Checks the CMS signature of a signature that is not ad hoc: the
 // signature over the first CodeDirectory, the CDHashes of all of them, the
-// chain, and the team ID. For verify::Options::verifyCMS. On success,
-// 'certificates' is the checked chain, the signer first.
-bool verifyCMS(const signature::EmbeddedSignature &embedded,
-               std::vector<requirements::Certificate> &certificates,
-               std::string &error);
+// certificate chain, and the team ID. The chain must be valid for code
+// signing and end at a self-issued certificate of the CMS signature, which
+// need not be trusted; that is what requirements are for. On success,
+// 'data.chain' is the accepted chain. Returns verify::VALID, INVALID,
+// UNTRUSTED or EXPIRED, with the reason in 'error'.
+verify::Status checkCMS(const signature::EmbeddedSignature &embedded,
+                        cms::SignedData &data, std::string &error);
+
+// checkCMS() for verify::Options::verifyCMS; 'certificates' is the accepted
+// chain, the signer first.
+verify::Status verifyCMS(const signature::EmbeddedSignature &embedded,
+                         std::vector<requirements::Certificate> &certificates,
+                         std::string &error);
 
 } // namespace identity
 

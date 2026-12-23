@@ -162,8 +162,14 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
     if (!options.verifyCMS)
       return fail(result, "the CMS signature cannot be checked");
 
-    if (!options.verifyCMS(embedded, verified.certificates, error))
-      return fail(result, error);
+    const Status status =
+        options.verifyCMS(embedded, verified.certificates, error);
+
+    if (status != VALID) {
+      fail(result, error);
+      result.status = status;
+      return false;
+    }
   }
 
   const util::Bytes infoPlistHash =

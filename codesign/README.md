@@ -216,8 +216,14 @@ SHA-256 hash of the signature. The request times out after 15 seconds.
 `SOURCE_DATE_EPOCH=<seconds>` (extension) sets the signing time in seconds since the Unix epoch.  
 It does not set the time returned by the timestamp service.
 
-Verification checks the cryptographic signature (CMS) and the certificate chain. To require a  
-specific root, use a code requirement such as `anchor apple` or `certificate root = H"..."`.  
+Verification checks the cryptographic signature (CMS) and the certificate chain. The chain must  
+be valid for code signing and end at a self-signed root in the signature, but the root need not  
+be a trusted one. To require a specific root, use a code requirement such as `anchor apple` or  
+`certificate root = H"..."`. A chain that is not valid gives `CSSMERR_TP_NOT_TRUSTED` with the  
+reason in parentheses, for example when the root is missing from the signature. Expired  
+certificates give `CSSMERR_TP_CERT_EXPIRED` if they were not valid at the time of the timestamp.  
+Without a timestamp they are accepted, unless the code was signed with `-o expires`.
+
 Neither signing nor verification checks whether macOS trusts the timestamp authority's root.  
 Apple's `codesign -v` can therefore reject a timestamp that passes verification here.
 

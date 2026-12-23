@@ -29,6 +29,27 @@
 
 namespace verify {
 
+enum Status {
+  VALID,
+  NOT_SIGNED,  // "code object is not signed at all"
+  INVALID,     // the code or the signature were modified
+  UNTRUSTED,   // the certificate chain is not valid for code signing
+  // A certificate was not valid at the time of the time-stamp, or now if
+  // the signature asks for that (kSecCodeSignatureForceExpiration).
+  EXPIRED,
+  INVALID_INFO_PLIST, // Info.plist does not match special slot 1
+  // CodeResources is missing or does not match special slot 3.
+  INVALID_RESOURCE_DIRECTORY,
+  // A bundle whose signature does not seal its resources.
+  NO_RESOURCES,
+  // Resource rules that omit files that Apple's codesign does not allow
+  // to omit, or only version 1 rules.
+  WEAK_RESOURCE_RULES,
+  WEAK_RESOURCE_ENVELOPE,
+  UNSUITABLE,  // not a Mach-O file, or a damaged one
+  NO_ARCHITECTURE, // the file does not have Options::architecture
+};
+
 struct Options {
   Options()
       : external(nullptr), hasInfoPlist(false), hasResources(false),
@@ -62,29 +83,12 @@ struct Options {
 
   // Checks the CMS signature of a signature that is not ad hoc and returns
   // the certificates that it has accepted, the signer first; sets the
-  // message and returns false if the signature is not valid. Without it,
-  // such signatures are invalid.
-  std::function<bool(const signature::EmbeddedSignature &,
-                     std::vector<requirements::Certificate> &,
-                     std::string &)>
+  // message and returns another status than VALID if the signature is not
+  // valid. Without it, such signatures are invalid.
+  std::function<Status(const signature::EmbeddedSignature &,
+                       std::vector<requirements::Certificate> &,
+                       std::string &)>
       verifyCMS;
-};
-
-enum Status {
-  VALID,
-  NOT_SIGNED,  // "code object is not signed at all"
-  INVALID,     // the code or the signature were modified
-  INVALID_INFO_PLIST, // Info.plist does not match special slot 1
-  // CodeResources is missing or does not match special slot 3.
-  INVALID_RESOURCE_DIRECTORY,
-  // A bundle whose signature does not seal its resources.
-  NO_RESOURCES,
-  // Resource rules that omit files that Apple's codesign does not allow
-  // to omit, or only version 1 rules.
-  WEAK_RESOURCE_RULES,
-  WEAK_RESOURCE_ENVELOPE,
-  UNSUITABLE,  // not a Mach-O file, or a damaged one
-  NO_ARCHITECTURE, // the file does not have Options::architecture
 };
 
 // The files whose hashes special slots 1, 3 and 6 hold. They are not
@@ -155,8 +159,8 @@ struct Result {
 // 'components' in the special slots, and that all of them name the same
 // code. Then the CMS signature with options.verifyCMS, unless the
 // CodeDirectory that identifies the code (policy::getBestDirectory()) is
-// ad hoc. Adds the signature to result.verified, or sets result.status to
-// INVALID and returns false.
+// ad hoc. Adds the signature to result.verified, or sets result.status and
+// returns false.
 bool checkSignature(const uint8_t *code, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const Components &components, const Options &options,

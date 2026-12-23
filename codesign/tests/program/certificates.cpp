@@ -220,6 +220,189 @@ TEST("the CodeDirectory that identifies the code decides on the CMS") {
   }
 }
 
+TEST("the certificate chain must be valid for code signing") {
+  // All cases were measured with Apple's codesign on macOS 26, except the
+  // issuer for TLS servers, which it accepts.
+  harness::requireOpenSSL();
+  const std::string ca = "basicConstraints=critical,CA:TRUE\n";
+  const std::string caUsage = "keyUsage=critical,keyCertSign\n";
+  const std::string usage = "keyUsage=critical,digitalSignature\n";
+  const std::string purpose = "extendedKeyUsage=critical,codeSigning\n";
+  const std::string leaf =
+      "basicConstraints=critical,CA:FALSE\n" + usage + purpose;
+  harness::makeCertificate("root", "", ca + caUsage);
+  harness::makeCertificate("plainroot", "", caUsage);
+  harness::makeCertificate("developer", "root", leaf);
+  harness::makeCertificate("noconstraints", "root", caUsage);
+  harness::makeCertificate("nocertsign", "root", ca + usage);
+  harness::makeCertificate("pathlen", "root",
+                           "basicConstraints=critical,CA:TRUE,pathlen:0\n");
+  harness::makeCertificate("below", "pathlen", ca + caUsage);
+  harness::makeCertificate("tls", "root",
+                           ca + caUsage + "extendedKeyUsage=serverAuth\n");
+  harness::makeCertificate("int", "root", ca + caUsage);
+
+  struct Case {
+    const char *name;
+    std::vector<std::string> issuers; // of the signer, up to the root
+    std::string extensions;
+    const char *error; // empty: valid
+  };
+  const std::vector<Case> cases = {
+      {"good", {"int", "root"}, leaf, ""},
+      {"commitment", {"root"}, "keyUsage=nonRepudiation\n" + purpose, ""},
+      {"casigner", {"root"}, ca + usage + purpose, ""},
+      {"self", {}, usage + purpose, ""},
+      {"known",
+       {"root"},
+       leaf + "1.2.840.113635.100.6.1.99=critical,ASN1:NULL\n",
+       ""},
+      // A developer who issues a certificate for another name.
+      {"bydeveloper",
+       {"developer", "root"},
+       leaf,
+       "\"Test developer\" is not a certification authority"},
+      {"byplain",
+       {"noconstraints", "root"},
+       leaf,
+       "\"Test noconstraints\" is not a certification authority"},
+      {"plain",
+       {"plainroot"},
+       leaf,
+       "\"Test plainroot\" is not a certification authority"},
+      {"nosign",
+       {"nocertsign", "root"},
+       leaf,
+       "\"Test nocertsign\" may not sign certificates"},
+      {"long",
+       {"below", "pathlen", "root"},
+       leaf,
+       "\"Test pathlen\" allows a shorter path"},
+      {"bytls",
+       {"tls", "root"},
+       leaf,
+       "\"Test tls\" is not valid for the purpose 1.3.6.1.5.5.7.3.3"},
+      {"nousage",
+       {"root"},
+       purpose,
+       "the signer \"Test nousage\" may not make digital signatures"},
+      {"nopurpose",
+       {"root"},
+       usage,
+       "the signer \"Test nopurpose\" is not valid for the purpose "
+       "1.3.6.1.5.5.7.3.3"},
+      {"server",
+       {"root"},
+       usage + "extendedKeyUsage=serverAuth\n",
+       "the signer \"Test server\" is not valid for the purpose "
+       "1.3.6.1.5.5.7.3.3"},
+      {"unknown",
+       {"root"},
+       leaf + "1.2.3.4=critical,ASN1:NULL\n",
+       "\"Test unknown\" has an unsupported critical extension 1.2.3.4"},
+      {"noroot",
+       {"int"},
+       leaf,
+       "the root certificate is not in the CMS signature"},
+  };
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", harness::makeTestPKI().identityPEM,
+                                path})
+              .exitCode == 0);
+  const std::vector<blob::Entry> original = harness::readBlobs(path);
+
+  for (const Case &test : cases) {
+    ut::Context context(test.name);
+    const std::string d = ut::tmpDir() + "/";
+    harness::makeCertificate(
+        test.name, test.issuers.empty() ? "" : test.issuers.front(),
+        test.extensions);
+    std::string pem;
+
+    for (const std::string &file :
+         {test.name + std::string(".key"), test.name + std::string(".pem")}) {
+      std::string text;
+      REQUIRE(ut::readFile(d + file, text));
+      pem += text;
+    }
+
+    for (const std::string &issuer : test.issuers) {
+      std::string text;
+      REQUIRE(ut::readFile(d + issuer + ".pem", text));
+      pem += text;
+    }
+
+    REQUIRE(ut::writeFile(d + "identity.pem", pem));
+    std::vector<blob::Entry> blobs = original;
+    harness::signBlobs(blobs, harness::readIdentity(d + "identity.pem"));
+    harness::writeBlobs(path, blobs);
+
+    const ut::RunResult result = harness::runCodesign({"-v", path});
+    const ut::RunResult shown = harness::runCodesign({"-dvv", path});
+
+    if (!*test.error) {
+      CHECK_EQ(result.exitCode, 0);
+      CHECK_EQ(result.err, "");
+      CHECK_CONTAINS(shown.err, "Authority=Test " + std::string(test.name));
+    } else {
+      CHECK_EQ(result.exitCode, 1);
+      CHECK_CONTAINS(result.err, ": CSSMERR_TP_NOT_TRUSTED (" +
+                                     std::string(test.error) + ")\n");
+      CHECK_CONTAINS(shown.err, "Authority=(unavailable)\n");
+    }
+  }
+}
+
+TEST("expired certificates and the flag expires") {
+  harness::requireOpenSSL();
+
+  if (!harness::isOpenSSL3() ||
+      harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
+          std::string::npos)
+    SKIP("openssl req has no -not_before");
+
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string leaf = harness::makeLeaf(
+      pki, "old", {"-not_before", "20200101000000Z", "-not_after",
+                   "20210101000000Z", "-extfile", pki.dir + "/leaf.ext"});
+  std::string pem;
+
+  for (const std::string &file : {leaf + ".key", leaf + ".pem",
+                                  pki.intermediatePEM, pki.rootPEM}) {
+    std::string text;
+    REQUIRE(ut::readFile(file, text));
+    pem += text;
+  }
+
+  const std::string expired = pki.dir + "/expired.pem";
+  REQUIRE(ut::writeFile(expired, pem));
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", pki.identityPEM, path}).exitCode == 0);
+  const std::vector<blob::Entry> original = harness::readBlobs(path);
+
+  for (bool force : {false, true}) {
+    std::vector<blob::Entry> blobs = original;
+    harness::editDirectory(
+        blobs, [force](signature::CodeDirectory &directory) {
+          if (force)
+            directory.flags |= signature::FlagForceExpiration;
+        });
+    harness::signBlobs(blobs, harness::readIdentity(pki.identityPEM));
+    harness::writeBlobs(path, blobs);
+    CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+
+    harness::signBlobs(blobs, harness::readIdentity(expired));
+    harness::writeBlobs(path, blobs);
+    const ut::RunResult result = harness::runCodesign({"-v", path});
+    CHECK_EQ(result.exitCode, force ? 1 : 0);
+    CHECK_EQ(result.err,
+             !force ? std::string()
+                    : path + ": CSSMERR_TP_CERT_EXPIRED (\"Developer ID "
+                             "Application: Test (TEAM123456)\" has "
+                             "expired)\nIn architecture: arm64\n");
+  }
+}
+
 TEST("a bundle signed with a certificate") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string app = harness::makeMacApp();

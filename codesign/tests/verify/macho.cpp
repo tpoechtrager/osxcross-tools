@@ -143,9 +143,10 @@ TEST("a signature that is not ad hoc needs a CMS check") {
     called = true;
     CHECK(embedded.getCMS().empty());
     message = "no signer";
-    return false;
+    return verify::EXPIRED;
   };
   result = verify::verifyMachO(data, verifyOptions);
   CHECK(called);
+  CHECK_EQ(result.status, verify::EXPIRED);
   CHECK_EQ(result.detail, "no signer");
 }

@@ -874,6 +874,12 @@ int verifyFile(const Options &options, const std::string &path) {
   case verify::INVALID:
     message = "invalid signature (code or signature have been modified)";
     break;
+  case verify::UNTRUSTED:
+    message = "CSSMERR_TP_NOT_TRUSTED";
+    break;
+  case verify::EXPIRED:
+    message = "CSSMERR_TP_CERT_EXPIRED";
+    break;
   case verify::INVALID_INFO_PLIST:
     message = "invalid Info.plist (plist or signature have been modified)";
     break;
@@ -902,7 +908,13 @@ int verifyFile(const Options &options, const std::string &path) {
   // the changed files only from -vv on, and on the standard output. It
   // prints no details of the failed check, also not with -vvvvvv.
   if (message) {
-    std::cerr << path << ": " << message << "\n";
+    std::cerr << path << ": " << message;
+
+    if (result.status == verify::UNTRUSTED ||
+        result.status == verify::EXPIRED)
+      std::cerr << " (" << result.detail << ")";
+
+    std::cerr << "\n";
 
     if (!bundleResult.subcomponent.empty())
       std::cerr << "In subcomponent: " << bundleResult.subcomponent << "\n";
@@ -1094,11 +1106,8 @@ int describeSignature(const Options &options, display::Description description,
   // Apple's codesign shows neither the certificates nor the times of a
   // CMS signature that is not valid, also if only its time-stamp token is
   // not.
-  std::vector<requirements::Certificate> certificates;
-
   if (!embedded.getCMS().empty() &&
-      (!identity::verifyCMS(embedded, certificates, error) ||
-       !cms::parse(embedded.getCMS(), signedData, error))) {
+      identity::checkCMS(embedded, signedData, error) != verify::VALID) {
     description.authorities.push_back("(unavailable)");
   } else if (!embedded.getCMS().empty()) {
     for (const x509::Certificate &certificate : signedData.chain)
