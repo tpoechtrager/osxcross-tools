@@ -6,6 +6,35 @@
 #include <climits>
 #endif
 
+// On macOS /etc, /tmp and /var are links into /private, and programs have paths such as /private/etc/ssl/cert.pem built
+// in. /etc/ssl/cert.pem holds the root certificates there; distributions keep them under other names.
+std::string hostPath(const std::string& path) {
+  static const std::string prefix = "/private";
+  static const bool hostHasPrivate = access(prefix.c_str(), F_OK) == 0;
+  std::string p = path;
+
+  if (!hostHasPrivate) {
+    for (const char* dir : {"/etc", "/tmp", "/var"}) {
+      const std::string d = prefix + dir;
+
+      if (p.compare(0, d.size(), d) == 0 && (p.size() == d.size() || p[d.size()] == '/')) {
+        p.erase(0, prefix.size());
+        break;
+      }
+    }
+  }
+
+  if (p == "/etc/ssl/cert.pem" && access(p.c_str(), F_OK) != 0) {
+    for (const char* file : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt"}) {
+      if (access(file, F_OK) == 0) {
+        return file;
+      }
+    }
+  }
+
+  return p;
+}
+
 std::string joinPath(const std::string& a, const std::string& b) {
   if (!b.empty() && b[0] == '/') {
     return b;

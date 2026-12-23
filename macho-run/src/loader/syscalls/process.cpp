@@ -837,17 +837,17 @@ void Syscalls::sysSpawn(uint64_t r0) {
         actions.push_back(SpawnAction{action, (int)k[1], (int)k[2], 0, ""});
       } else if (action == Action::Open) {
         actions.push_back(
-            SpawnAction{action, (int)k[1], hostOpenFlags(k[2]), (int)k[3], m.cstring(ap)});
+            SpawnAction{action, (int)k[1], hostOpenFlags(k[2]), (int)k[3], m.path(ap)});
       } else if (action == Action::Close || action == Action::Inherit || action == Action::Fchdir) {
         actions.push_back(SpawnAction{action, (int)k[1], 0, 0, ""});
       } else if (action == Action::Chdir) {
-        actions.push_back(SpawnAction{action, -1, 0, 0, m.cstring(ap)});
+        actions.push_back(SpawnAction{action, -1, 0, 0, m.path(ap)});
       } else {
         throw std::system_error(EINVAL, std::generic_category());
       }
     }
 
-    std::string program = m.cstring(path);
+    std::string program = m.path(path);
     Starting call(*this);
     const bool setExec = attr.flags & SpawnSetExec;
     int pid = -1;
@@ -954,7 +954,7 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
 
   try {
     Starting call(*this);
-    int pid = startProcess(false, m.cstring(r1), pointerVector(argvp), processEnv(envp), nullptr);
+    int pid = startProcess(false, m.path(r1), pointerVector(argvp), processEnv(envp), nullptr);
     childStarted(pid);
 
     if (r0) {

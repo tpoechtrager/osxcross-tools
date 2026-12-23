@@ -1,6 +1,8 @@
 #pragma once
 #include <string>
 
+// The path on the host for the path PATH of the program.
+std::string hostPath(const std::string& path);
 std::string abspath(const std::string& p); // like Python's os.path.abspath
 std::string dirnameOf(const std::string& p);
 

@@ -322,7 +322,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
         break;
       }
 
-      if (fd < 0 && (a[0] == 0 || (path = m.cstring(a[0])).empty())) {
+      if (fd < 0 && (a[0] == 0 || (path = m.path(a[0])).empty())) {
         r = -EFault;
         break;
       }

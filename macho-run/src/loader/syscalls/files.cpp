@@ -217,7 +217,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
           return;
         }
 
-        e = hostStat(absolute ? AT_FDCWD : dirfd, m.cstring(a[1]).c_str(), (a[2] & darwin::SymlinkNoFollow) != 0, v);
+        e = hostStat(absolute ? AT_FDCWD : dirfd, m.path(a[1]).c_str(), (a[2] & darwin::SymlinkNoFollow) != 0, v);
       } else if (query == FileInfo::Fstat) {
         if (!files.count((int)r0) && (int)r0 > 2) {
           machine.setRet(darwin::BadDescriptor);
@@ -226,7 +226,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
 
         e = hostStat((int)r0, nullptr, false, v);
       } else {
-        e = hostStat(AT_FDCWD, m.cstring(r0).c_str(), query == FileInfo::Lstat, v);
+        e = hostStat(AT_FDCWD, m.path(r0).c_str(), query == FileInfo::Lstat, v);
       }
 
       if (e) {
@@ -239,7 +239,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     }
 
     case FileInfo::Access: { // access(path, mode)
-      std::string path = m.cstring(r0);
+      std::string path = m.path(r0);
 
       if (isClosedFdPath(path.c_str())) {
         fail(EBADF);
@@ -290,7 +290,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         }
 
         path = buf;
-      } else if (query == FileInfo::Realpath && isSystemVersionPath(m.cstring(r0).c_str())) {
+      } else if (query == FileInfo::Realpath && isSystemVersionPath(m.path(r0).c_str())) {
         path = SYSTEM_VERSION_PATH;
       } else if (query == FileInfo::ExecutablePath && !machine.executablePath.empty()) {
         path = machine.executablePath;
@@ -298,7 +298,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         char buf[4096];
 
         if (!realpath(query == FileInfo::ExecutablePath ? machine.options().program.c_str()
-                                                        : m.cstring(r0).c_str(),
+                                                        : m.path(r0).c_str(),
                       buf)) {
           fail(errno);
           return;
@@ -503,14 +503,14 @@ void Syscalls::sysFileops(uint64_t r0) {
       break;
 
     case FileOp::Rename: {
-      std::string from = m.cstring(buf), to = m.cstring(count);
+      std::string from = m.path(buf), to = m.path(count);
 
       ok = machine.unlocked([&] { return rename(from.c_str(), to.c_str()); }) == 0;
       break;
     }
 
     case FileOp::Chmod:
-      ok = chmod(m.cstring(buf).c_str(), (mode_t)(off & 07777)) == 0;
+      ok = chmod(m.path(buf).c_str(), (mode_t)(off & 07777)) == 0;
       break;
 
     case FileOp::Fchmod:
@@ -518,11 +518,11 @@ void Syscalls::sysFileops(uint64_t r0) {
       break;
 
     case FileOp::Truncate:
-      ok = truncate(m.cstring(buf).c_str(), off) == 0;
+      ok = truncate(m.path(buf).c_str(), off) == 0;
       break;
 
     case FileOp::Utimensat: { // utimensat: access and modification time in ns, -1 now, -2 unchanged
-      std::string path = m.cstring(buf);
+      std::string path = m.path(buf);
       struct timespec ts[2];
       int64_t v[2] = {count, off};
 
@@ -545,15 +545,15 @@ void Syscalls::sysFileops(uint64_t r0) {
     }
 
     case FileOp::Rmdir:
-      ok = rmdir(m.cstring(buf).c_str()) == 0;
+      ok = rmdir(m.path(buf).c_str()) == 0;
       break;
 
     case FileOp::Mkdir:
-      ok = mkdir(m.cstring(buf).c_str(), (mode_t)(off & 07777)) == 0;
+      ok = mkdir(m.path(buf).c_str(), (mode_t)(off & 07777)) == 0;
       break;
 
     case FileOp::Chdir:
-      ok = chdir(m.cstring(buf).c_str()) == 0;
+      ok = chdir(m.path(buf).c_str()) == 0;
       break;
 
     case FileOp::ListDir: { // every entry of the directory FD, packed (macho-runtime/libc/file/file-extra.c); the result is the size
@@ -626,11 +626,11 @@ void Syscalls::sysFileops(uint64_t r0) {
       break;
 
     case FileOp::Symlink: // symlink(target, linkpath)
-      ok = symlink(m.cstring(buf).c_str(), m.cstring(count).c_str()) == 0;
+      ok = symlink(m.cstring(buf).c_str(), m.path(count).c_str()) == 0;
       break;
 
     case FileOp::Link: // link(existing, new)
-      ok = link(m.cstring(buf).c_str(), m.cstring(count).c_str()) == 0;
+      ok = link(m.path(buf).c_str(), m.path(count).c_str()) == 0;
       break;
 
     case FileOp::Readlink: { // readlink(path, out at COUNT, size OFF); no NUL
@@ -639,7 +639,7 @@ void Syscalls::sysFileops(uint64_t r0) {
         return;
       }
 
-      if (isSystemVersionPath(m.cstring(buf).c_str())) { // no link
+      if (isSystemVersionPath(m.path(buf).c_str())) { // no link
         errno = EINVAL;
         ok = false;
         break;
@@ -647,7 +647,7 @@ void Syscalls::sysFileops(uint64_t r0) {
 
       std::vector<char> out((size_t)off + 1);
       // Darwin accepts a buffer of size 0 and returns 0; Linux fails with EINVAL.
-      ssize_t n = readlink(m.cstring(buf).c_str(), out.data(), off ? (size_t)off : 1);
+      ssize_t n = readlink(m.path(buf).c_str(), out.data(), off ? (size_t)off : 1);
 
       if (n > 0 && !off) {
         n = 0;

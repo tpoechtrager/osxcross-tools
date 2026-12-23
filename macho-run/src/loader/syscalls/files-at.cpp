@@ -385,7 +385,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
-      int fd = openHost(dirfd, m.cstring(buf).c_str(), (uint64_t)count, (uint64_t)off);
+      int fd = openHost(dirfd, m.path(buf).c_str(), (uint64_t)count, (uint64_t)off);
 
       if (fd < 0) {
         errno = -fd;
@@ -402,7 +402,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
-      ok = mkdirat(dirfd, m.cstring(buf).c_str(), (mode_t)(off & 07777)) == 0;
+      ok = mkdirat(dirfd, m.path(buf).c_str(), (mode_t)(off & 07777)) == 0;
       break;
 
     case AtOp::Mkfifoat:
@@ -410,7 +410,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
-      ok = mkfifoat(dirfd, m.cstring(buf).c_str(), (mode_t)(off & 07777)) == 0;
+      ok = mkfifoat(dirfd, m.path(buf).c_str(), (mode_t)(off & 07777)) == 0;
       break;
 
     case AtOp::Unlinkat:
@@ -422,7 +422,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         errno = EINVAL;
         ok = false;
       } else {
-        ok = unlinkat(dirfd, m.cstring(buf).c_str(), hostAtFlags((int)count)) == 0;
+        ok = unlinkat(dirfd, m.path(buf).c_str(), hostAtFlags((int)count)) == 0;
 
         if (!ok && errno == EISDIR && !(count & darwin::RemoveDir)) {
           errno = EPERM; // Darwin refuses to unlink a directory with EPERM
@@ -437,7 +437,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
       }
 
       {
-        std::string from = m.cstring(buf), to = m.cstring(count);
+        std::string from = m.path(buf), to = m.path(count);
 
         ok = machine.unlocked([&] { return renameat(dirfd, from.c_str(), dirfd2, to.c_str()); }) == 0;
       }
@@ -449,7 +449,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
-      ok = symlinkat(m.cstring(buf).c_str(), dirfd, m.cstring(count).c_str()) == 0;
+      ok = symlinkat(m.cstring(buf).c_str(), dirfd, m.path(count).c_str()) == 0;
       break;
 
     case AtOp::Readlinkat: { // readlinkat(dirfd, path, out = count, size = off); no NUL
@@ -462,7 +462,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
-      if (isSystemVersionPath(m.cstring(buf).c_str())) { // no link
+      if (isSystemVersionPath(m.path(buf).c_str())) { // no link
         errno = EINVAL;
         ok = false;
         break;
@@ -470,7 +470,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
 
       std::vector<char> out((size_t)off + 1);
       // Darwin accepts a buffer of size 0 and returns 0; Linux fails with EINVAL.
-      ssize_t n = readlinkat(dirfd, m.cstring(buf).c_str(), out.data(), off ? (size_t)off : 1);
+      ssize_t n = readlinkat(dirfd, m.path(buf).c_str(), out.data(), off ? (size_t)off : 1);
 
       if (n > 0 && !off) {
         n = 0;
@@ -498,7 +498,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         errno = EINVAL;
         ok = false;
       } else {
-        ok = linkat(dirfd, m.cstring(buf).c_str(), dirfd2, m.cstring(count).c_str(),
+        ok = linkat(dirfd, m.path(buf).c_str(), dirfd2, m.path(count).c_str(),
                     hostAtFlags((int)extra)) == 0;
       }
 
@@ -513,7 +513,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         errno = EINVAL;
         ok = false;
       } else {
-        ok = fchmodat(dirfd, m.cstring(buf).c_str(), (mode_t)(off & 07777), hostAtFlags((int)count)) == 0;
+        ok = fchmodat(dirfd, m.path(buf).c_str(), (mode_t)(off & 07777), hostAtFlags((int)count)) == 0;
       }
 
       break;
@@ -527,7 +527,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         errno = EINVAL;
         ok = false;
       } else {
-        ok = fchownat(dirfd, m.cstring(buf).c_str(), (uid_t)count, (gid_t)off, hostAtFlags((int)extra)) == 0;
+        ok = fchownat(dirfd, m.path(buf).c_str(), (uid_t)count, (gid_t)off, hostAtFlags((int)extra)) == 0;
       }
 
       break;
@@ -562,7 +562,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         errno = EINVAL;
         ok = false;
       } else {
-        ok = utimensat(dirfd, m.cstring(buf).c_str(), ts, hostAtFlags((int)extra)) == 0;
+        ok = utimensat(dirfd, m.path(buf).c_str(), ts, hostAtFlags((int)extra)) == 0;
       }
 
       break;
@@ -578,7 +578,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         ok = false;
       } else {
         // Darwin ignores mode bits other than R_OK, W_OK and X_OK.
-        std::string path = m.cstring(buf);
+        std::string path = m.path(buf);
 
         bool slash = false;
 
@@ -671,7 +671,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
           where = "/";
         }
       } else {
-        where = m.cstring(buf);
+        where = m.path(buf);
         rc = statfs(where.c_str(), &sf);
 
         if (rc == 0) {

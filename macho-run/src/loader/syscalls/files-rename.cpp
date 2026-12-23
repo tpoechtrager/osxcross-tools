@@ -81,7 +81,7 @@ void Syscalls::sysRenameFlags(uint64_t block) {
     return;
   }
 
-  std::string from = m.cstring(a[1]), to = m.cstring(a[3]);
+  std::string from = m.path(a[1]), to = m.path(a[3]);
   int dirfd = AT_FDCWD, dirfd2 = AT_FDCWD;
 
   // A directory descriptor does not matter for an absolute path.

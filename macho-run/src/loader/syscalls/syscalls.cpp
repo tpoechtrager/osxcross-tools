@@ -185,7 +185,7 @@ void Syscalls::dispatchCall() {
     case guest::Call::Open:
     case guest::Call::OpenWithErrno: { // open(path, flags, mode): Darwin flag values, host file
                                        // system
-      std::string path = m.cstring(r0);
+      std::string path = m.path(r0);
       int fd = openHost(AT_FDCWD, path.c_str(), r1, r2);
 
       if (fd < 0) {
@@ -216,7 +216,7 @@ void Syscalls::dispatchCall() {
 
       return;
     case guest::Call::Unlink: // unlink(path)
-      if (unlink(m.cstring(r0).c_str()) == 0) {
+      if (unlink(m.path(r0).c_str()) == 0) {
         machine.setRet(0);
       } else {
         machine.setRet(-fileError(errno == EISDIR ? EPERM : errno)); // Darwin: EPERM for a directory
@@ -491,7 +491,7 @@ void Syscalls::dispatchCall() {
           attr.sigignored = sig[1];
         }
 
-        startProcess(true, m.cstring(r0), pointerVector(r1), env, nullptr,
+        startProcess(true, m.path(r0), pointerVector(r1), env, nullptr,
                      num == guest::Call::Execve ? &attr : nullptr);
       } catch (std::system_error& e) {
         machine.setRet(-processError(e.code().value()));

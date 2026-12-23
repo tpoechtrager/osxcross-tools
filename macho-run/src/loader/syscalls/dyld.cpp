@@ -44,12 +44,12 @@ void Syscalls::sysDyld(uint64_t req) {
         break;
       }
 
-      result = dl->dlopen(m.cstring(word(Arg1)), word(Arg2), word(Arg3), entries, err);
+      result = dl->dlopen(m.path(word(Arg1)), word(Arg2), word(Arg3), entries, err);
       ok = result != 0;
       break;
 
     case Preflight:
-      ok = dl->dlopen(m.cstring(word(Arg1)), word(Arg2), word(Arg3), entries, err, true) != 0;
+      ok = dl->dlopen(m.path(word(Arg1)), word(Arg2), word(Arg3), entries, err, true) != 0;
       break;
 
     case Sym:

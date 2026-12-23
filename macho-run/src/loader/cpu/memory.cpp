@@ -1,4 +1,5 @@
 #include "cpu/memory.h"
+#include "support/path.h"
 
 uint64_t g_stack_size = 0x800000;
 
@@ -54,6 +55,10 @@ std::string Memory::cstring(uint64_t addr) {
   }
 
   return out;
+}
+
+std::string Memory::path(uint64_t addr) {
+  return hostPath(cstring(addr));
 }
 
 uint8_t* hostBlock(const Bytes& d, uint64_t off, uint64_t filesize, uint64_t size) {
