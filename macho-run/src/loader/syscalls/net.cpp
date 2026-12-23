@@ -14,6 +14,7 @@
 #include "host.h"
 #include "net-interfaces.h"
 #include "support/own-files-thread.h"
+#include "support/path.h"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>
@@ -368,8 +369,11 @@ int toHostAddr(const uint8_t* g, size_t len, sockaddr_storage& ss, socklen_t& ho
         n++;
       }
 
+      const std::string path = hostPath(std::string((const char*)g + 2, n));
+
       un->sun_family = AF_UNIX;
-      memcpy(un->sun_path, g + 2, n);
+      n = path.size();
+      memcpy(un->sun_path, path.data(), n);
       hostLen = (socklen_t)(offsetof(sockaddr_un, sun_path) + n + (n ? 1 : 0));
       return 0;
     }

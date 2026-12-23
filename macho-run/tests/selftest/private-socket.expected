@@ -1,0 +1,4 @@
+bind 0
+listen 0
+connect 0
+in /tmp: 0

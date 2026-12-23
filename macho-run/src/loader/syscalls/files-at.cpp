@@ -5,6 +5,7 @@
 #include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
+#include "support/path.h"
 #include "system-version.h"
 #include <algorithm>
 #include <cerrno>
@@ -299,6 +300,13 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
     return -EBADF;
   }
 
+  std::string readable;
+
+  if ((hf & O_ACCMODE) == O_RDONLY && !(hf & (O_CREAT | O_TRUNC))) {
+    readable = hostPathToRead(path);
+    path = readable.c_str();
+  }
+
   bool slash = false;
   int fd;
 
@@ -582,7 +590,7 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         ok = false;
       } else {
         // Darwin ignores mode bits other than R_OK, W_OK and X_OK.
-        std::string path = m.path(buf);
+        std::string path = count & W_OK ? m.path(buf) : hostPathToRead(m.path(buf));
 
         bool slash = false;
 

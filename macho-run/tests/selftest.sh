@@ -662,6 +662,7 @@ file-darwin file-darwin 0
 stdio-darwin stdio-darwin 0
 stdio-line-full stdio-line-full 0
 thr-key-order thr-key-order 0
+private-socket private-socket 0
 quick-exit quick-exit 3
 exec-argv0 exec-argv0 0
 peer-closed peer-closed 0

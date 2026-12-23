@@ -1,6 +1,7 @@
 #include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
+#include "support/path.h"
 #include "system-version.h"
 #include <cerrno>
 #include <cstring>
@@ -217,7 +218,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
           return;
         }
 
-        e = hostStat(absolute ? AT_FDCWD : dirfd, m.path(a[1]).c_str(), (a[2] & darwin::SymlinkNoFollow) != 0, v);
+        e = hostStat(absolute ? AT_FDCWD : dirfd, hostPathToRead(m.path(a[1])).c_str(), (a[2] & darwin::SymlinkNoFollow) != 0, v);
       } else if (query == FileInfo::Fstat) {
         if (!files.count((int)r0) && (int)r0 > 2) {
           machine.setRet(darwin::BadDescriptor);
@@ -226,7 +227,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
 
         e = hostStat((int)r0, nullptr, false, v);
       } else {
-        e = hostStat(AT_FDCWD, m.path(r0).c_str(), query == FileInfo::Lstat, v);
+        e = hostStat(AT_FDCWD, hostPathToRead(m.path(r0)).c_str(), query == FileInfo::Lstat, v);
       }
 
       if (e) {
@@ -239,7 +240,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     }
 
     case FileInfo::Access: { // access(path, mode)
-      std::string path = m.path(r0);
+      std::string path = r1 & W_OK ? m.path(r0) : hostPathToRead(m.path(r0));
 
       if (isClosedFdPath(path.c_str())) {
         fail(EBADF);
@@ -298,7 +299,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         char buf[4096];
 
         if (!realpath(query == FileInfo::ExecutablePath ? machine.options().program.c_str()
-                                                        : m.path(r0).c_str(),
+                                                        : hostPathToRead(m.path(r0)).c_str(),
                       buf)) {
           fail(errno);
           return;
