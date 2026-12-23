@@ -90,6 +90,11 @@ int emu_fwake(volatile void* addr, long n) { /* wake n (-1: all) waiters of addr
     return 0;
   return emu_fwake_raw(addr, n);
 }
+
+/* SHARED: the waiters can be in other processes, which nwaiters does not count. */
+static int fwake(volatile void* addr, long n, int shared) {
+  return shared ? emu_fwake_raw(addr, n) : emu_fwake(addr, n);
+}
 extern void emu_tyield(void);
 /* The thread ends. The loader (or the kernel, for a host thread) sets *tid to 0 and wakes its waiters when
    the thread no longer uses its stack. */
@@ -185,6 +190,43 @@ unsigned long emu_tself(void) {
   return id ? id : 1;
 }
 #define CUR T[emu_tself()]
+
+/* The owner of a lock. LOW is the thread number, for a lock that processes share with the low 19 bits of the process id
+   above it. HIGH is then the rest of the process id with the thread number. Only the owner writes them, and another
+   thread can read one from before a change and one from after it. Both contain the thread number, so that it takes itself
+   for the owner only if a thread with its number in a process with an id that differs by a multiple of 2^19 had the lock
+   as well. */
+struct holder {
+  volatile unsigned low, high;
+};
+static volatile int own_pid; /* 0: not known yet */
+
+static struct holder self_owner(int shared) {
+  struct holder o = {(unsigned)emu_tself(), 0};
+
+  if (shared) {
+    unsigned pid = (unsigned)own_pid;
+
+    if (!pid)
+      own_pid = (int)(pid = (unsigned)getpid());
+    o.high = o.low | pid >> 19 << 13;
+    o.low |= pid << 13;
+  }
+  return o;
+}
+
+static int owned(const struct holder* o, int shared) {
+  struct holder me = self_owner(shared);
+
+  return o->low == me.low && o->high == me.high;
+}
+
+static void set_owner(struct holder* o, int shared) {
+  struct holder me = self_owner(shared);
+
+  o->high = me.high;
+  o->low = me.low;
+}
 
 /* Without tlock: the caller may have suspended the thread that holds it. The structs are never freed. */
 int emu_thread_runs(unsigned id) {
@@ -719,6 +761,7 @@ void emu_threads_after_fork(void) {
   }
 
   nwaiters = 0;
+  own_pid = 0;
   emu_threads = self != 1;
 }
 
@@ -1000,7 +1043,8 @@ int nanosleep(const struct timespec* req, struct timespec* rem) {
 struct mtx {
   long sig;
   volatile int lock; /* the futex word: 0 free, 1 locked, 2 locked with waiters */
-  int owner, count, type;
+  int count, type, shared;
+  struct holder owner; /* LOW is 0 while the mutex is free */
 }; /* type: 0 normal, 1 errorcheck, 2 recursive */
 
 /* pthread_mutexattr_t is the signature and 8 bytes (32-bit) or 8 + 8 bytes. */
@@ -1108,8 +1152,10 @@ int pthread_mutex_setprioceiling(void* m, int v, int* old) {
 int pthread_mutex_init(void* m, const void* attr) {
   struct mtx* p = m;
   p->sig = SIG_MUTEX;
-  p->lock = p->owner = p->count = 0;
+  p->lock = p->count = 0;
+  p->owner.low = p->owner.high = 0;
   p->type = attr ? ((const struct mattr*)attr)->type : 0;
+  p->shared = attr && ((const struct mattr*)attr)->pshared == 1;
   return 0;
 }
 
@@ -1140,25 +1186,24 @@ static struct mtx* mprep(void* m) {
 
 int pthread_mutex_trylock(void* m) {
   struct mtx* p = mprep(m);
-  int me = emu_tself(), c = 0;
+  int c = 0;
 
-  if (p->type && p->owner == me && p->type == 2) {
+  if (p->type == 2 && owned(&p->owner, p->shared)) {
     p->count++;
     return 0;
   }
 
   if (!__atomic_compare_exchange_n(&p->lock, &c, 1, 0, ACQ, __ATOMIC_RELAXED))
     return EBUSY;
-  p->owner = me;
+  set_owner(&p->owner, p->shared);
   p->count = 1;
   return 0;
 }
 
 int pthread_mutex_lock(void* m) {
   struct mtx* p = mprep(m);
-  int me = emu_tself();
 
-  if (p->type && p->owner == me) {
+  if (p->type && owned(&p->owner, p->shared)) {
     if (p->type == 2) {
       p->count++;
       return 0;
@@ -1168,24 +1213,36 @@ int pthread_mutex_lock(void* m) {
   }
 
   emu_lock(&p->lock); /* a self-deadlock of a normal mutex ends in the deadlock report of the loader (green threads) */
-  p->owner = me;
+  set_owner(&p->owner, p->shared);
   p->count = 1;
   return 0;
+}
+
+static void mutex_free(struct mtx* p) {
+  if (__atomic_exchange_n(&p->lock, 0, REL) == 2)
+    fwake(&p->lock, 1, p->shared);
 }
 
 int pthread_mutex_unlock(void* m) {
   struct mtx* p = mprep(m);
 
-  if (p->type && p->owner != (int)emu_tself())
+  if (p->type && !owned(&p->owner, p->shared))
     return EPERM;
-  if (!p->owner)
-    return p->type ? EPERM : 0;
+  if (!p->owner.low)
+    return 0;
   if (--p->count > 0)
     return 0;
-  p->owner = 0;
-  emu_unlock(&p->lock);
+  p->owner.low = 0;
+  mutex_free(p);
   return 0;
 }
+
+/* The attributes of condition variables and rwlocks: the signature and a word for the sharing, 1 is
+   PTHREAD_PROCESS_SHARED, 2 PTHREAD_PROCESS_PRIVATE. */
+struct pattr {
+  long sig;
+  int pshared;
+};
 
 /* --- condition variables --- */
 /* The word after the signature counts the signals. A waiter reads it before it releases the mutex and sleeps
@@ -1193,12 +1250,13 @@ int pthread_mutex_unlock(void* m) {
 struct cnd {
   long sig;
   volatile int seq;
+  int shared;
 };
 
 int pthread_cond_init(void* c, const void* a) {
-  (void)a;
   ((struct cnd*)c)->sig = 0x3CB0B1BB;
   ((struct cnd*)c)->seq = 0;
+  ((struct cnd*)c)->shared = a && ((const struct pattr*)a)->pshared == 1;
   return 0;
 }
 
@@ -1210,32 +1268,32 @@ int pthread_cond_destroy(void* c) {
 int pthread_cond_signal(void* c) {
   struct cnd* p = c;
   __atomic_add_fetch(&p->seq, 1, SEQ);
-  emu_fwake(&p->seq, 1);
+  fwake(&p->seq, 1, p->shared);
   return 0;
 }
 
 int pthread_cond_broadcast(void* c) {
   struct cnd* p = c;
   __atomic_add_fetch(&p->seq, 1, SEQ);
-  emu_fwake(&p->seq, -1);
+  fwake(&p->seq, -1, p->shared);
   return 0;
 }
 
 static int cond_wait(void* c, void* m, unsigned long us) {
   struct cnd* cv = c;
   struct mtx* p = mprep(m);
-  int count = p->count, r, me = emu_tself();
+  int count = p->count, r;
 
-  if (p->owner != me)
+  if (!owned(&p->owner, p->shared))
     return EPERM;
   cancel_point(); /* with the mutex held, as a cleanup handler expects it */
   int seq = __atomic_load_n(&cv->seq, SEQ);
 
-  p->owner = 0;
-  emu_unlock(&p->lock);
+  p->owner.low = 0;
+  mutex_free(p);
   r = cwait(&cv->seq, seq, us);
   emu_lock(&p->lock);
-  p->owner = me;
+  set_owner(&p->owner, p->shared);
   p->count = count;
   cancel_point();
   return r == 1 ? ETIMEDOUT : 0;
@@ -1284,14 +1342,17 @@ int pthread_once(void* o, void (*fn)(void)) {
 struct rw {
   long sig;
   volatile int state;
-  int writer;
+  int shared;
+  struct holder writer; /* LOW is 0 without one */
 };
 
 int pthread_rwlock_init(void* l, const void* a) {
   struct rw* p = l;
-  (void)a;
+
   p->sig = 0x2DA8B3B4;
-  p->state = p->writer = 0;
+  p->state = 0;
+  p->writer.low = p->writer.high = 0;
+  p->shared = a && ((const struct pattr*)a)->pshared == 1;
   return 0;
 }
 
@@ -1307,7 +1368,7 @@ int pthread_rwlock_tryrdlock(void* l) {
   while (s >= 0)
     if (__atomic_compare_exchange_n(&p->state, &s, s + 1, 0, ACQ, __ATOMIC_RELAXED))
       return 0;
-  return p->writer == emu_tself() ? EDEADLK : EBUSY; /* macOS: EDEADLK when the caller is the writer */
+  return owned(&p->writer, p->shared) ? EDEADLK : EBUSY; /* macOS: EDEADLK when the caller is the writer */
 }
 
 int pthread_rwlock_trywrlock(void* l) {
@@ -1315,8 +1376,8 @@ int pthread_rwlock_trywrlock(void* l) {
   int s = 0;
 
   if (!__atomic_compare_exchange_n(&p->state, &s, -1, 0, ACQ, __ATOMIC_RELAXED))
-    return s < 0 && p->writer == emu_tself() ? EDEADLK : EBUSY; /* macOS: EDEADLK when the caller is the writer */
-  p->writer = emu_tself();
+    return s < 0 && owned(&p->writer, p->shared) ? EDEADLK : EBUSY; /* macOS: EDEADLK when the caller is the writer */
+  set_owner(&p->writer, p->shared);
   return 0;
 }
 
@@ -1348,7 +1409,7 @@ int pthread_rwlock_wrlock(void* l) {
       break;
   }
 
-  p->writer = emu_tself();
+  set_owner(&p->writer, p->shared);
   return 0;
 }
 
@@ -1357,7 +1418,7 @@ int pthread_rwlock_unlock(void* l) {
   int s = __atomic_load_n(&p->state, ACQ);
 
   if (s < 0) {
-    p->writer = 0;
+    p->writer.low = 0;
     __atomic_store_n(&p->state, 0, REL);
   } else if (s > 0) {
     while (!__atomic_compare_exchange_n(&p->state, &s, s - 1, 0, REL, __ATOMIC_RELAXED))
@@ -1368,21 +1429,24 @@ int pthread_rwlock_unlock(void* l) {
     return 0; /* macOS accepts the unlock of a lock that nobody holds */
   }
 
-  emu_fwake(&p->state, -1);
+  fwake(&p->state, -1, p->shared);
   return 0;
 }
 
 /* --- attributes of condition variables and rwlocks, and the rest of the thread interface --- */
-/* Both attribute types are the signature and a word for the sharing; 0 stands for PTHREAD_PROCESS_PRIVATE (2). */
-struct pattr {
-  long sig;
-  int pshared;
-};
+int pthread_condattr_init(void* a) {
+  ((struct pattr*)a)->sig = 0x434E4441;
+  ((struct pattr*)a)->pshared = 2;
+  return 0;
+}
+
+int pthread_condattr_destroy(void* a) {
+  ((struct pattr*)a)->sig = 0;
+  return 0;
+}
 
 int pthread_condattr_getpshared(const void* a, int* v) {
-  int p = ((const struct pattr*)a)->pshared;
-
-  *v = p ? p : 2;
+  *v = ((const struct pattr*)a)->pshared;
   return 0;
 }
 
@@ -1553,13 +1617,15 @@ static int wait_addr(void* addr, uint64_t v, size_t size, unsigned long us) {
   }
 }
 
+/* The low byte of OP: UL_COMPARE_AND_WAIT 1, UL_COMPARE_AND_WAIT_SHARED 3, UL_COMPARE_AND_WAIT64 5 and
+   UL_COMPARE_AND_WAIT64_SHARED 6. */
 int __ulock_wait(unsigned op, void* addr, unsigned long long v, unsigned t) {
-  return wait_addr(addr, v, (op & 0xff) == 5 ? 8 : 4, t ? t : NOTIMEOUT) ? -ETIMEDOUT : 0;
+  return wait_addr(addr, v, (op & 0xff) >= 5 ? 8 : 4, t ? t : NOTIMEOUT) ? -ETIMEDOUT : 0;
 }
 
 int __ulock_wake(unsigned op, void* addr, unsigned long long v) {
   (void)v;
-  return emu_fwake(addr, op & 0x100 ? -1 : 1) ? 0 : -ENOENT;
+  return fwake(addr, op & 0x100 ? -1 : 1, (op & 0xff) == 3 || (op & 0xff) == 6) ? 0 : -ENOENT;
 }
 
 int os_sync_wait_on_address(void* a, unsigned long long v, size_t s, unsigned long f) {
@@ -1583,9 +1649,8 @@ int os_sync_wait_on_address_with_timeout(void* a, unsigned long long v, size_t s
 
 int os_sync_wake_by_address_any(void* a, size_t s, unsigned long f) {
   (void)s;
-  (void)f;
 
-  if (emu_fwake(a, 1))
+  if (fwake(a, 1, f & 1)) /* OS_SYNC_WAKE_BY_ADDRESS_SHARED */
     return 0;
   errno = ENOENT;
   return -1;
@@ -1593,9 +1658,8 @@ int os_sync_wake_by_address_any(void* a, size_t s, unsigned long f) {
 
 int os_sync_wake_by_address_all(void* a, size_t s, unsigned long f) {
   (void)s;
-  (void)f;
 
-  if (emu_fwake(a, -1))
+  if (fwake(a, -1, f & 1))
     return 0;
   errno = ENOENT;
   return -1;

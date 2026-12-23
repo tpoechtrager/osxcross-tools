@@ -894,7 +894,8 @@ Unicorn runs `pthread_create` and `std::thread` on a single emulated CPU. Thread
 in round-robin order. A blocking call gives up the rest of the turn. If all threads are waiting,  
 the clock jumps to the next timeout, so a lone `sleep(3600)` returns immediately. It does not jump  
 past the timer of `setitimer` or `alarm`, whose signal can end the sleep, and not at all while a child  
-process of the program runs. If no thread has a timeout, the loader reports a deadlock.
+process of the program runs or a thread waits for a lock in shared memory. If no thread has a timeout, the loader  
+reports a deadlock.
 
 Try a smaller `--slice` to change how threads interleave. The scheduler avoids switching threads  
 inside the C library. Tests that depend on two cores executing simultaneously won't reproduce  
@@ -917,6 +918,10 @@ Unicorn: no switch inside the C library, the virtual clock and exit 122. The tur
 system call that the program made itself returns. A thread that calls functions of the C library back  
 to back is only switched when its turn ends in its own code, which can take some hundred milliseconds  
 on a loaded host.
+
+Mutexes, condition variables and rwlocks with `PTHREAD_PROCESS_SHARED` work between processes. Under Unicorn the  
+atomic instructions of two processes are not atomic for each other, so a lock that both use at the same moment can  
+fail there. With green threads, a waiter notices the change of another process after up to 0.5 ms.
 
 `pthread_t` is a pointer to the thread's structure, as on Darwin, so `pthread_cleanup_push` and  
 `pthread_cleanup_pop` work. `pthread_cancel` takes effect at a cancellation point: `pthread_testcancel`,  

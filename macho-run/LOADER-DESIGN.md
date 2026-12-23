@@ -152,7 +152,9 @@ return conventions, so a new call needs a row there. Without `--trace` the cost 
 `core/scheduler.cpp` (Unicorn and `--native --green-threads`) saves and restores the contexts of the CPU backend. A thread in the runtime's  
 `__emulibc` section can finish a non-reentrant operation before another thread runs. When no  
 thread is runnable, the scheduler advances virtual time to the earliest deadline or reports  
-deadlock if there is none.
+deadlock if there is none. A thread that waits for a word in shared memory (`Memory::isShared`) can  
+be waiting for another process, whose `emu_fwake` does not reach this scheduler. The scheduler then  
+looks at the word every 0.5 ms and does not advance the time.
 
 `Syscalls::startProcess` in `syscalls/process.cpp` starts the programs of the guest. A Mach-O file runs  
 through `macho-run` again (`isMachO`; on a macOS host only the program of the run), anything else through  
@@ -171,7 +173,9 @@ Wait and wake are one pair of calls, `emu_fwait(address, value, microseconds)` a
 `emu_fwake(address, n)`, with the meaning of `futex(2)`: the scheduler blocks a thread only if the  
 word still has the value, and `emu_texit(tid)` clears a word and wakes its waiters when the  
 thread has ended. The C library builds its mutexes, condition variables, once controls and  
-rwlocks on them with atomic operations. The running thread is found from the stack pointer  
+rwlocks on them with atomic operations. A wake call is skipped when no thread of the process waits  
+(`nwaiters`), except for objects with `PTHREAD_PROCESS_SHARED`. The owner of such a mutex or rwlock contains the  
+process id next to the thread number (`struct holder`). The running thread is found from the stack pointer  
 (`emu_tself` in `libc/thread/pthread-stubs.c`: the runtime allocates the thread stacks, aligned to  
 64 KB, and keeps a table with the thread number for every 64 KB of them), not from a register or a  
 global that the loader writes.

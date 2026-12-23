@@ -26,6 +26,11 @@ public:
     return false;
   }
 
+  // Whether another process can have the page of ADDR: a shared mapping, a file that is mapped shared or a segment.
+  virtual bool isShared(uint64_t) const {
+    return false;
+  }
+
   virtual bool protect(uint64_t addr, uint64_t size, int prot) = 0;
   virtual bool unmap(uint64_t addr, uint64_t size) = 0;
   virtual bool read(uint64_t addr, void* buf, size_t n) = 0;

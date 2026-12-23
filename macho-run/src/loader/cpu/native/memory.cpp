@@ -90,6 +90,17 @@ bool NativeCpu::map(uint64_t addr, uint64_t size, int prot) {
   return mapInit(addr, size, prot, nullptr, 0);
 }
 
+bool NativeCpu::isShared(uint64_t addr) const {
+  auto it = regions.upper_bound(addr);
+
+  if (it == regions.begin()) {
+    return false;
+  }
+
+  const Region& r = std::prev(it)->second;
+  return addr < r.end && (r.shared || r.file || !r.mem);
+}
+
 bool NativeCpu::mapShared(uint64_t addr, uint64_t size, int prot) {
   return mapInit(addr, size, prot, nullptr, 0, true);
 }

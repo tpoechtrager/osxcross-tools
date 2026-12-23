@@ -3,8 +3,9 @@
 // emulated CPU: a thread runs for a slice of instructions (Options::slice) or until it blocks,
 // yields or ends. A thread is not preempted inside the part of the C library that is not reentrant
 // (section __emulibc). When every thread waits, the virtual clock jumps to the earliest timeout, but
-// not past the timer of setitimer and not while a child process runs; when none has a timeout the program is deadlocked (exit 122). The scheduler only uses the
-// architecture neutral interface of Cpu (register roles, context_*).
+// not past the timer of setitimer, not while a child process runs and not while a thread waits for a word in shared
+// memory; when none has a timeout the program is deadlocked (exit 122). The scheduler only uses the architecture neutral
+// interface of Cpu (register roles, context_*).
 #pragma once
 #include "syscalls/abi.h"
 #include <functional>
@@ -96,6 +97,8 @@ private:
     Cpu::Context ctx = nullptr; // saved state; null while running or before the first run
     State state = READY;
     uint64_t key = 0; // address it waits on
+    uint32_t value = 0;  // the word at that address when the wait began
+    bool shared = false; // another process can change the word: nobody in this one tells the scheduler
     bool hasDeadline = false;
     double deadline = 0; // virtual time of its timeout
     uint64_t seq = 0;    // order of blocking: the wakeup order
@@ -122,7 +125,7 @@ private:
   uint64_t libcLo = 0, libcHi = 0; // the part of the C library in which a thread is not preempted
 
   double now() const;
-  void block(uint64_t key, uint64_t us);
+  void block(uint64_t key, uint32_t value, uint64_t us);
   uint64_t wake(uint64_t key, int64_t n);
   Thread* pick();
   void clearMonitor();

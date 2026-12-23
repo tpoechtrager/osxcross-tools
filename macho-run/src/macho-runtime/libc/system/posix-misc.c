@@ -191,18 +191,6 @@ uint64_t kdebug_trace_string(unsigned debugid, uint64_t str_id, const char* str)
   return 0;
 }
 
-/* ---- threads ---- */
-
-int pthread_condattr_init(void* attr) {
-  memset(attr, 0, 16);
-  return 0;
-}
-
-int pthread_condattr_destroy(void* attr) {
-  (void)attr;
-  return 0;
-}
-
 /* ---- strings, files and time stamps, as programs that Clang compiles (SQLite, for one) use them ---- */
 #include <sys/stat.h>
 #include <sys/time.h>

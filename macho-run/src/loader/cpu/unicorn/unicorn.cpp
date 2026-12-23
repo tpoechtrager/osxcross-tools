@@ -119,6 +119,7 @@ public:
   struct Block {
     uint8_t* p;
     uint64_t size;
+    bool shared; // with other processes
   };
 
   std::map<uint64_t, Block> blocks; // guest ranges that are host memory (mapFile, mapHostFile, mapShared)
@@ -330,15 +331,16 @@ public:
         if (s < end && addr < e) {
           uint64_t cs = std::max(s, addr), ce = std::min(e, end);
           uint8_t* p = it->second.p;
+          const bool shared = it->second.shared;
           munmap(p + (cs - s), ce - cs);
           it = blocks.erase(it);
 
           if (s < cs) {
-            blocks[s] = {p, cs - s};
+            blocks[s] = {p, cs - s, shared};
           }
 
           if (ce < e) {
-            blocks[ce] = {p + (ce - s), e - ce};
+            blocks[ce] = {p + (ce - s), e - ce, shared};
           }
         } else {
           ++it;
@@ -376,8 +378,13 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size};
+    blocks[addr] = {(uint8_t*)p, size, true};
     return true;
+  }
+
+  bool isShared(uint64_t addr) const override {
+    auto it = blocks.upper_bound(addr);
+    return it != blocks.begin() && (--it)->second.shared && addr - it->first < it->second.size;
   }
 
   bool mapShared(uint64_t addr, uint64_t size, int prot) override {
@@ -398,7 +405,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size};
+    blocks[addr] = {(uint8_t*)p, size, true};
     return true;
   }
 
@@ -433,7 +440,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size};
+    blocks[addr] = {(uint8_t*)p, size, true};
     return true;
   }
 
@@ -450,7 +457,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {p, size};
+    blocks[addr] = {p, size, false};
     return true;
   }
 

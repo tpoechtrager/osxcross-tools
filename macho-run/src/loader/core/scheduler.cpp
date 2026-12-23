@@ -101,12 +101,14 @@ uint64_t Scheduler::curPc() {
   return m.cpu().reg(R_PC); // ARM32: includes the Thumb bit
 }
 
-void Scheduler::block(uint64_t key, uint64_t us) {
+void Scheduler::block(uint64_t key, uint32_t value, uint64_t us) {
   Thread* th = cur;
   uint64_t all = m.arch().ws == 4 ? 0xffffffffull : ~0ull;
   us &= all;
   th->state = BLOCKED;
   th->key = key;
+  th->value = value;
+  th->shared = m.mem().isShared(key);
   th->hasDeadline = us != all; // all ones: no timeout
 
   if (th->hasDeadline) {
@@ -152,9 +154,19 @@ Scheduler::Thread* Scheduler::pick() {
 
   for (;;) {
     double t = now();
-    bool sigWaits = false, interrupted = false;
+    bool sigWaits = false, interrupted = false, sharedWaits = false;
 
     for (auto& th : order) {
+      uint32_t word;
+
+      if (th->state == BLOCKED && th->shared) {
+        sharedWaits = true;
+
+        if (m.mem().read(th->key, &word, 4) && word != th->value) {
+          th->state = READY; // as after emu_fwake, HASRET and RET are set
+        }
+      }
+
       if (th->state == BLOCKED && th->hasDeadline && th->deadline <= t) {
         th->state = READY;
         th->hasRet = true;
@@ -222,11 +234,16 @@ Scheduler::Thread* Scheduler::pick() {
     // The clock does not jump over the timer of setitimer: its signal may end a wait.
     double timer = m.sigs.nextTimer();
 
-    // It does not jump at all while a child process runs: the program may wait for it, by polling or for SIGCHLD.
+    // It does not jump at all while a child process runs: the program may wait for it, by polling or for SIGCHLD. The
+    // same while a thread waits for a word in shared memory, which another process may change.
     const double next = dl && timer > 0 ? std::min(timer, earliest) : dl ? earliest : timer;
 
-    if (next > t && m.calls.childRunning()) {
-      const double left = std::min(next - t, 0.05);
+    if (sharedWaits ? next <= 0 || next > t : next > t && m.calls.childRunning()) {
+      double left = sharedWaits ? 0.0005 : 0.05;
+
+      if (next > 0) {
+        left = std::min(left, next - t);
+      }
 
       if (sigWaits) {
         m.sigs.waitHost(left);
@@ -433,7 +450,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
         break;
       }
 
-      block(r0, m.reg(R_A2));
+      block(r0, (uint32_t)r1, m.reg(R_A2));
       break;
     }
 
@@ -454,7 +471,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
         break;
       }
 
-      block(r0, m.reg(R_A2));
+      block(r0, (uint32_t)r1, m.reg(R_A2));
       cur->sigWait = true;
       break;
     }

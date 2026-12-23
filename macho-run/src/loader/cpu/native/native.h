@@ -85,6 +85,7 @@ public:
   // ---- Memory ----
   bool map(uint64_t addr, uint64_t size, int prot) override;
 
+  bool isShared(uint64_t addr) const override;
   bool mapShared(uint64_t addr, uint64_t size, int prot) override;
 
   bool protect(uint64_t addr, uint64_t size, int prot) override;
