@@ -133,7 +133,13 @@ bool listDirectory(const std::string &path,
 
   std::vector<DirectoryEntry> result;
 
-  while (const dirent *entry = readdir(dir)) {
+  for (;;) {
+    errno = 0;
+    const dirent *entry = readdir(dir);
+
+    if (!entry)
+      break;
+
     const std::string name = entry->d_name;
 
     if (name == "." || name == "..")
@@ -165,7 +171,15 @@ bool listDirectory(const std::string &path,
     result.push_back(item);
   }
 
+  // At the end of the directory, errno does not change.
+  const int error = errno;
   closedir(dir);
+
+  if (error) {
+    errno = error;
+    return false;
+  }
+
   std::sort(result.begin(), result.end(),
             [](const DirectoryEntry &a, const DirectoryEntry &b) {
               return a.name < b.name;
