@@ -371,8 +371,8 @@ done
 wait_jobs
 if [ $I386 = 1 ]; then
   # The variant names of the functions ($UNIX2003 and the like) that the C library does not define itself.
-  llvm-nm -m -g "$O"/obj/*.o >"$O/variants.nm"
-  run python3 "$B/src/macho-runtime/tools/symbol-variants.py" "$SDK" i386 "$O/variants.nm" "$O/src/variants.S"
+  llvm-nm -m -g "$O"/obj/*.o >"$O/src/variants.nm"
+  run python3 "$B/src/macho-runtime/tools/symbol-variants.py" "$SDK" i386 "$O/src/variants.nm" "$O/src/variants.S"
   run clang $CF -c "$O/src/variants.S" -o "$O/obj/variants.o"
 fi
 echo "llvm-ar rcs $O/libc.a $O/obj/*.o"
