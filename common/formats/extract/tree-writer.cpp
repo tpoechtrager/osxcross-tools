@@ -283,7 +283,8 @@ void TreeWriter::fillFile(const Handle &parent,
 void TreeWriter::add(std::unique_ptr<Operation> operation) {
   Operation &added = *operation;
   added.number = nextNumber++;
-  added.bytes = sizeof(added) + 2 * added.path.size() + added.line.size() +
+  added.bytes = sizeof(added) + added.path.size() + added.entry.path.size() +
+                added.entry.link.size() + added.line.size() +
                 (added.content ? added.content->getMemory() : 0);
 
   // Below the limit again a quarter is free, so that this thread is not
