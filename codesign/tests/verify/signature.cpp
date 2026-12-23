@@ -111,3 +111,15 @@ TEST("blobs that stand for a file") {
     CHECK_EQ(changed.check(/*quick=*/true).status, item.status);
   }
 }
+
+TEST("a blob that no CodeDirectory covers") {
+  // Apple's codesign accepts it.
+  Program program;
+  program.addBlob(signature::SlotDEREntitlements, /*covered=*/false);
+
+  for (bool quick : {false, true}) {
+    const verify::Result result = program.check(quick);
+    CHECK_EQ(result.status, verify::INVALID);
+    CHECK_EQ(result.detail, "the blob of special slot 7 is not covered");
+  }
+}

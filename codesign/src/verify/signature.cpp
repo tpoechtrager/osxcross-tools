@@ -101,6 +101,15 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
                               " has been modified");
   }
 
+  // A blob in a special slot must be covered by the CodeDirectory.
+  for (const blob::Entry &entry : embedded.blobs) {
+    if (entry.type > directory.specialSlots.size() &&
+        entry.type < signature::SlotAlternateCodeDirectories)
+      return fail(result, "the blob of special slot " +
+                              std::to_string(entry.type) +
+                              " is not covered");
+  }
+
   // The signature covers everything before it.
   if (directory.codeLimit != codeLimit)
     return fail(result, "the code limit is not the start of the signature");
@@ -121,15 +130,6 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
   for (size_t i = 0; i < hashes.size(); ++i) {
     if (hashes[i] != directory.codeSlots[i])
       return fail(result, "page " + std::to_string(i) + " has been modified");
-  }
-
-  // A blob in a special slot must be covered by the CodeDirectory.
-  for (const blob::Entry &entry : embedded.blobs) {
-    if (entry.type > directory.specialSlots.size() &&
-        entry.type < signature::SlotAlternateCodeDirectories)
-      return fail(result, "the blob of special slot " +
-                              std::to_string(entry.type) +
-                              " is not covered");
   }
 
   return true;
