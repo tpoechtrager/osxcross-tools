@@ -1,6 +1,6 @@
 /* A fault of an instruction of LSE, RCpc or RCpc2 is that of the instruction itself, also when macho-run --native
-   emulates it: the signal, si_code, si_addr, the pc, the kind of access and unchanged registers. The unaligned addresses
-   cross a boundary of 16 bytes, because a CPU with LSE2 accepts the others. */
+   emulates it or has replaced it: the signal, si_code, si_addr, the pc, the kind of access and unchanged registers. The
+   unaligned addresses cross a boundary of 16 bytes, because a CPU with LSE2 accepts the others. */
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -20,6 +20,9 @@ static volatile struct {
 } got;
 static uint64_t insn_pc; /* of the instruction of the running test */
 static int failed;
+/* Execute each instruction twice without a fault before the one with a fault, so that macho-run has replaced it. */
+static int replaced;
+static _Alignas(16) char good[64];
 
 static void on_fault(int sig, siginfo_t *si, void *context)
 {
@@ -62,18 +65,21 @@ static void expect(const char *insn, const uint64_t *after, int sig, int code, u
 
 /* Runs INSN with x0 to x5 set, x2 to BASE, between BEFORE and BEHIND. */
 #define TRY_BETWEEN(before, insn, behind, base, sig, code, addr, write)                                                \
-  do {                                                                                                                 \
+  for (volatile int left = replaced ? 2 : 0; left >= 0; left--) { /* volatile: one copy of INSN */                     \
     register uint64_t x0 __asm__("x0") = start[0];                                                                     \
     register uint64_t x1 __asm__("x1") = start[1];                                                                     \
-    register uint64_t x2 __asm__("x2") = (uint64_t) (base);                                                            \
+    register uint64_t x2 __asm__("x2") = left ? (uint64_t) good + 16 : (uint64_t) (base);                              \
     register uint64_t x3 __asm__("x3") = start[3];                                                                     \
     register uint64_t x4 __asm__("x4") = start[4];                                                                     \
     register uint64_t x5 __asm__("x5") = start[5];                                                                     \
     __asm__ volatile("adr x9, 1f\n\tstr x9, [%6]\n\t" before "\n1:\n\t" insn "\n\t" behind                             \
                      : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x3), "+r"(x4), "+r"(x5) : "r"(&insn_pc) : "x9", "memory");   \
     uint64_t after[6] = { x0, x1, x2, x3, x4, x5 };                                                                    \
-    expect(insn " (" #base ")", after, sig, code, (uint64_t) (addr), write, (uint64_t) (base));                        \
-  } while (0)
+    if (left == 0)                                                                                                     \
+      expect(insn " (" #base ")", after, sig, code, (uint64_t) (addr), write, (uint64_t) (base));                      \
+    else                                                                                                               \
+      failed |= got.count != 0;                                                                                        \
+  }
 
 #define TRY(insn, base, sig, code, addr, write) TRY_BETWEEN("", insn, "", base, sig, code, addr, write)
 
@@ -109,6 +115,8 @@ M1 static void test(char *unmapped, char *none, char *readonly, char *data)
   TRY("cas w0, w1, [x2]", data + 13, SIGBUS, BUS_ADRALN, data + 13, READ);
   TRY("casp x0, x1, x4, x5, [x2]", data + 8, SIGBUS, BUS_ADRALN, data + 8, READ);
   TRY("ldaprh w0, [x2]", data + 15, SIGBUS, BUS_ADRALN, data + 15, READ);
+  if (replaced) /* by a store that need not be aligned */
+    return;
   TRY("stlur w0, [x2, #5]", data + 8, SIGBUS, BUS_ADRALN, data + 13, WRITE);
 
   /* sp has to be aligned to 16 bytes also for the access of a byte. */
@@ -139,7 +147,8 @@ int main(void)
   sigaction(SIGILL, &sa, 0);
 
   /* 16 bytes into the page, so that the negative offsets stay in it. */
-  test(p + page + 16, p + 3 * page + 16, p + 5 * page, data);
+  for (replaced = 0; replaced < 2; replaced++)
+    test(p + page + 16, p + 3 * page + 16, p + 5 * page, data);
   for (int i = 0; i < 32; i++)
     failed |= data[i];
   return failed;

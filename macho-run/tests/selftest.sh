@@ -872,6 +872,36 @@ check() { # id mode
   if [ $ok = 1 ]; then [ "$VERBOSE" = 1 ] && echo "ok   $id $mode (exit $rc): $(tail -1 "$OUT/$id$mode.err")"
   else echo "FAIL $id $mode: exit $rc, expected $want: $(tail -1 "$OUT/$id$mode.err")"; fail=$((fail+1)); fi
 }
+# The instructions that --native replaces (native-runner/patch-aarch64.c), only in dyld-linked programs, and the switch
+# MACHO_RUN_PATCH. The programs that the table runs as static ones, and dylibs that take turns at an address.
+patch_check() {
+local D=$OUT/patch S=$B/tests/selftest i t rc replaced programs="a64-patch a64-m1-faults"
+[ -n "$NATIVE_OPT" ] || return 0
+case $MACHO_RUN_ARCH in arm64) programs="$programs a64-m1-threads";; arm64_32) programs=a64-patch;; *) return 0;; esac
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+  rm -rf "$D"; mkdir -p "$D"
+  for t in $programs a64-patch-dl; do
+    "$CLANG_REF" -O2 -fuse-ld="$LD" "$S/$t.c" -o "$D/$t" >> "$D.ld.log" 2>&1
+  done
+  for i in 1 2; do
+    "$CLANG_REF" -O2 -fuse-ld="$LD" -DSTEP=$i -dynamiclib -install_name @loader_path/lib$i.dylib "$S/a64-patch-lib.c" \
+      -o "$D/lib$i.dylib" >> "$D.ld.log" 2>&1
+  done
+fi
+for t in $programs "a64-patch-dl $D/lib1.dylib $D/lib2.dylib 40"; do
+  if [ ! -x "$D/${t%% *}" ]; then
+    echo "FAIL ${t%% *}: does not build (see $D.ld.log)"; n=$((n+1)); fail=$((fail+1)); continue
+  fi
+  for i in 1 0; do
+    n=$((n+1))
+    MACHO_RUN_INSN_COUNTS=1 MACHO_RUN_PATCH=$i "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$D/"$t > "$D/out" 2> "$D/err"; rc=$?
+    grep -q ' replaced\.LSE=' "$D/err"; replaced=$((1 - $?))
+    grep -m1 ^Features /proc/cpuinfo | grep -qw atomics && replaced=$i
+    [ $rc = 0 ] && [ $replaced = $i ] ||
+      { echo "FAIL ${t%% *} MACHO_RUN_PATCH=$i: exit $rc: $(cat "$D/out" "$D/err" | tail -2)"; fail=$((fail+1)); }
+  done
+done
+}
 # The loader's MACHO_RUN_OS_VERSION sets the version of macOS programs (os-version.c, built for the table) and is checked at
 # the start.
 os_version_check() {
@@ -1440,6 +1470,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ arm64e =~ $MACHO_RUN_ONLY ]]; then arm64e_chec
 if [ -n "$MACHO_RUN_ONLY" ] && [[ backtrace =~ $MACHO_RUN_ONLY ]]; then backtrace_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ fp-start =~ $MACHO_RUN_ONLY ]]; then fp_start_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ personality =~ $MACHO_RUN_ONLY ]]; then personality_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ patch =~ $MACHO_RUN_ONLY ]]; then patch_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ os-version =~ $MACHO_RUN_ONLY ]]; then os_version_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ system-version =~ $MACHO_RUN_ONLY ]]; then system_version_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ framework-standins =~ $MACHO_RUN_ONLY ]]; then framework_standin_check; fi
@@ -1777,6 +1808,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && cxx_threads_check
 [ -z "$MACHO_RUN_ONLY" ] && dlfcn_check
 [ -z "$MACHO_RUN_ONLY" ] && preflight_check
+[ -z "$MACHO_RUN_ONLY" ] && patch_check
 [ -z "$MACHO_RUN_ONLY" ] && getsect_framework_check
 [ -z "$MACHO_RUN_ONLY" ] && asan_check
 [ -z "$MACHO_RUN_ONLY" ] && vm_dyn_check
