@@ -89,6 +89,15 @@ bool hasDetachedSignature(const Bundle &bundle) {
   return util::isRegularFile(getSlotPath(bundle, "CodeDirectory"));
 }
 
+bool isDetachedFile(const std::string &name) {
+  for (const SlotFile &file : SlotFiles) {
+    if (name == file.name)
+      return true;
+  }
+
+  return false;
+}
+
 bool readDetachedSignature(const Bundle &bundle,
                            signature::EmbeddedSignature &embedded,
                            std::string &error) {

@@ -137,6 +137,54 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
 
 } // unnamed namespace
 
+const char *getMessage(Status status) {
+  switch (status) {
+  case VALID:
+  case NO_ARCHITECTURE:
+    break;
+  case NOT_SIGNED:
+    return "code object is not signed at all";
+  case INVALID:
+    return "invalid signature (code or signature have been modified)";
+  case UNSUPPORTED_SIGNATURE:
+    return "invalid or unsupported format for signature";
+  case UNTRUSTED:
+    return "CSSMERR_TP_NOT_TRUSTED";
+  case EXPIRED:
+    return "CSSMERR_TP_CERT_EXPIRED";
+  case INVALID_INFO_PLIST:
+    return "invalid Info.plist (plist or signature have been modified)";
+  case INVALID_RESOURCE_DIRECTORY:
+    return "invalid resource directory (directory or signature have been "
+           "modified)";
+  case NO_RESOURCES:
+    return "code has no resources but signature indicates they must be "
+           "present";
+  case WEAK_RESOURCE_RULES:
+    return "resource envelope is obsolete (custom omit rules)";
+  case WEAK_RESOURCE_ENVELOPE:
+    return "resource envelope is obsolete (version 1 signature)";
+  case INVALID_SEALED_RESOURCES:
+    return "the sealed resource directory is invalid";
+  case UNSEALED_ROOT:
+    return "unsealed contents present in the bundle root";
+  case UNSEALED_FRAMEWORK_ROOT:
+    return "unsealed contents present in the root directory of an embedded "
+           "framework";
+  case BAD_FRAMEWORK_VERSION:
+    return "embedded framework contains modified or invalid version";
+  case AMBIGUOUS_BUNDLE:
+    return "bundle format is ambiguous (could be app or framework)";
+  case NOT_REGULAR_FILE:
+    return "the main executable or Info.plist must be a regular file (no "
+           "symlinks, etc.)";
+  case UNSUITABLE:
+    return "object file format unrecognized, invalid, or unsuitable";
+  }
+
+  return nullptr;
+}
+
 bool checkSignature(const uint8_t *code, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const Components &components, const Options &options,

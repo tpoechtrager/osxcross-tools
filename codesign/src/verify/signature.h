@@ -51,9 +51,21 @@ enum Status {
   WEAK_RESOURCE_ENVELOPE,
   // CodeResources has entries that cannot be understood.
   INVALID_SEALED_RESOURCES,
+  // Contents that nothing seals, next to Contents/ or in _CodeSignature/.
+  UNSEALED_ROOT,
+  UNSEALED_FRAMEWORK_ROOT,
+  // A version of a nested framework that is not the current one.
+  BAD_FRAMEWORK_VERSION,
+  // The root directory of a framework shows another executable or
+  // Info.plist than its current version.
+  AMBIGUOUS_BUNDLE,
+  NOT_REGULAR_FILE, // the main executable or Info.plist is a symbolic link
   UNSUITABLE,  // not a Mach-O file, or a damaged one
   NO_ARCHITECTURE, // the file does not have Options::architecture
 };
+
+// The message of Apple's codesign; nullptr for VALID and NO_ARCHITECTURE.
+const char *getMessage(Status status);
 
 struct Options {
   Options()

@@ -39,6 +39,10 @@ void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths);
 // True if the bundle has _CodeSignature/CodeDirectory.
 bool hasDetachedSignature(const Bundle &bundle);
 
+// Whether a file of _CodeSignature/ with this name holds a blob of the
+// signature.
+bool isDetachedFile(const std::string &name);
+
 // Reads the files as one signature. Fails with "code object is not signed
 // at all" without _CodeSignature/CodeDirectory.
 bool readDetachedSignature(const Bundle &bundle,

@@ -55,6 +55,10 @@ bool signBundle(const std::string &path, const SignOptions &options,
 struct VerifyResult {
   VerifyResult() : nestedCodeModified(false), invalidSymlink(false) {}
 
+  bool isValid() const {
+    return code.status == verify::VALID && problems.empty();
+  }
+
   verify::Result code;               // the main code, or nested code
   std::vector<std::string> problems; // of the sealed resources
   // The first problem is nested code that does not match its seal.

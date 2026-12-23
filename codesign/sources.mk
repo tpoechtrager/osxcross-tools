@@ -19,6 +19,7 @@ LIB_SRCS = \
   verify/requirement.cpp \
   bundle/bundle.cpp \
   bundle/resources.cpp \
+  bundle/structure.cpp \
   bundle/detached.cpp \
   bundle/changes.cpp \
   bundle/code.cpp \

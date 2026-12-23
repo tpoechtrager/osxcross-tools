@@ -863,58 +863,18 @@ int verifyFile(const Options &options, const std::string &path) {
     }
   }
 
-  const char *message = nullptr;
-
-  switch (result.status) {
-  case verify::VALID:
-    if (bundleResult.invalidSymlink)
-      message = "invalid destination for symbolic link in bundle";
-    else if (!bundleResult.problems.empty())
-      message = bundleResult.nestedCodeModified
-                    ? "nested code is modified or invalid"
-                    : "a sealed resource is missing or invalid";
-    break;
-  case verify::NOT_SIGNED:
-    message = NotSigned;
-    break;
-  case verify::INVALID:
-    message = "invalid signature (code or signature have been modified)";
-    break;
-  case verify::UNSUPPORTED_SIGNATURE:
-    message = "invalid or unsupported format for signature";
-    break;
-  case verify::UNTRUSTED:
-    message = "CSSMERR_TP_NOT_TRUSTED";
-    break;
-  case verify::EXPIRED:
-    message = "CSSMERR_TP_CERT_EXPIRED";
-    break;
-  case verify::INVALID_INFO_PLIST:
-    message = "invalid Info.plist (plist or signature have been modified)";
-    break;
-  case verify::INVALID_RESOURCE_DIRECTORY:
-    message = "invalid resource directory (directory or signature have "
-              "been modified)";
-    break;
-  case verify::WEAK_RESOURCE_RULES:
-    message = "resource envelope is obsolete (custom omit rules)";
-    break;
-  case verify::WEAK_RESOURCE_ENVELOPE:
-    message = "resource envelope is obsolete (version 1 signature)";
-    break;
-  case verify::NO_RESOURCES:
-    message = "code has no resources but signature indicates they must be "
-              "present";
-    break;
-  case verify::INVALID_SEALED_RESOURCES:
-    message = "the sealed resource directory is invalid";
-    break;
-  case verify::UNSUITABLE:
-    return fail(path, Unsuitable);
-  case verify::NO_ARCHITECTURE:
+  if (result.status == verify::NO_ARCHITECTURE)
     return fail(path, "architecture " + options.architecture +
                           " not found in the file");
-  }
+
+  const char *message = verify::getMessage(result.status);
+
+  if (!message && bundleResult.invalidSymlink)
+    message = "invalid destination for symbolic link in bundle";
+  else if (!message && !bundleResult.problems.empty())
+    message = bundleResult.nestedCodeModified
+                  ? "nested code is modified or invalid"
+                  : "a sealed resource is missing or invalid";
 
   // In the order of Apple's codesign. Apple's codesign on macOS 26 lists
   // the changed files only from -vv on, and on the standard output. It

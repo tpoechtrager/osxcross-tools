@@ -116,6 +116,13 @@ only the outer signature. A dry run can still write this list.
 
 ### Checking bundle resources
 
+`CodeResources` covers only the contents of `Contents/` or of one framework version. Verification  
+therefore refuses other files next to `Contents/`, in the root directory of a framework and in  
+`_CodeSignature/`. It accepts what the Finder and Xcode put there, such as `.DS_Store` or the links  
+from the root directory of a framework into `Versions/Current/`. All versions of a nested framework  
+must have a valid signature. The main executable and `Info.plist` must not be symbolic links.  
+`--no-strict` turns these checks off.
+
 Use `--strict=symlinks` to check where symbolic links point. This rejects broken links, loops  
 and links to files that the resource rules leave out, such as `Info.plist`. Relative links must  
 resolve inside the bundle's content directory, for example to a file of a nested framework. With  
@@ -140,7 +147,7 @@ it checks the corresponding extended attributes in the user namespace. The check
 have no effect on Windows or OpenBSD. With `--dryrun`, attributes are left intact.
 
 When verifying, `--strict` and `--strict=all` enable both checks. Use `--no-strict` or  
-`--strict=none` to disable them.
+`--strict=none` to disable them and the checks for unsealed contents.
 
 To check only the main code and its bound `Info.plist`, use `--ignore-resources`. This skips  
 `CodeResources`, resource files, symbolic links and nested code, even with `--deep`. A successful  
@@ -404,7 +411,7 @@ Run `make check` to build and run the [test suite](tests/README.md).
 | `src/verify/` | Checking signatures. |
 | `src/display/` | The output of `codesign -d`. |
 | `src/identity/` | Finding identities in keychains (the files and the identities are read by `common/crypto/keychain/`; which files, which identity and the passwords are decided here), signing with them, checking CMS signatures. |
-| `src/bundle/` | Bundles: their layout, `_CodeSignature/CodeResources` and nested code. |
+| `src/bundle/` | Bundles: their layout, `_CodeSignature/CodeResources`, contents that it does not seal, and nested code. |
 | `src/program/` | The command line. |
 
 ## License

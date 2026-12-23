@@ -20,6 +20,7 @@
 #include "bundle/changes.h"
 #include "bundle/detached.h"
 #include "bundle/resources.h"
+#include "bundle/structure.h"
 #include "common/crypto/crypto.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
@@ -348,17 +349,146 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
   return true;
 }
 
-bool checkBundle(const std::string &path, const std::string &shownRoot,
-                 const std::string &version, bool deep,
-                 const verify::Options &codeOptions, VerifyResult &result,
-                 std::string &error);
+bool checkContents(const Bundle &bundle, const std::string &shownContent,
+                   bool deep, const verify::Options &codeOptions,
+                   const util::Bytes &resources,
+                   std::vector<ResourceScope> &scopes, VerifyResult &result,
+                   std::string &error);
 
-// Checks the files that CodeResources seals and the nested code in them,
-// as Apple's codesign does while it checks the resources of a bundle:
-// nested code with options.quick unless 'deep' is set, and with the
-// requirement that CodeResources has for it. As with Apple's codesign, all
-// of it is checked; the first nested code that fails ends up in result.code
-// and result.subcomponent.
+// Checks nested code as Apple's codesign does while it checks the resources
+// of the bundle that contains it: with options.quick unless 'deep' is set,
+// and with the requirement that CodeResources has for it, whose result is in
+// 'satisfied' if the signature is valid. 'version' selects the version of a
+// framework. Returns false after an error that ends the check.
+bool checkNestedCode(const std::string &code, const std::string &shown,
+                     const std::string &version, bool deep,
+                     const verify::Options &codeOptions,
+                     const util::Bytes &requirement,
+                     std::vector<ResourceScope> &scopes, VerifyResult &result,
+                     bool &satisfied, std::string &error) {
+  const bool isBundle = util::isDirectory(code);
+  verify::Options options = codeOptions;
+  options.quick = !deep;
+  Bundle bundle;
+  util::Bytes data, resources;
+  std::string shownPrepared = shown;
+  satisfied = true;
+
+  if (isBundle) {
+    if (!openBundle(code, version, bundle, error) ||
+        !checkMainCode(bundle, options, resources, result.code, error)) {
+      error += "\nIn subcomponent: " + shown;
+      return false;
+    }
+
+    if (bundle.versioned)
+      shownPrepared = getShownContentDir(bundle, shown, version) +
+                      (version.empty() ? "/." : "");
+  } else if (util::readFile(code, data)) {
+    result.code = verify::verifyMachO(data, options);
+  } else {
+    error = code + ": cannot read the file";
+    return false;
+  }
+
+  // As for a file that is not Mach-O and named on the command line.
+  if (result.code.status == verify::UNSUITABLE)
+    result.code.status = verify::NOT_SIGNED;
+
+  // Apple's codesign checks CodeResources after "--prepared".
+  const bool resourcesFailed =
+      result.code.status == verify::INVALID_RESOURCE_DIRECTORY ||
+      result.code.status == verify::NO_RESOURCES;
+
+  if (result.code.status != verify::VALID && !resourcesFailed)
+    return true;
+
+  // Code that does not satisfy its seal is a problem of the resources.
+  if (result.code.status != verify::INVALID_RESOURCE_DIRECTORY) {
+    std::string ignored;
+
+    if (!verify::checkRequirement(result.code.verified, requirement,
+                                  satisfied, ignored))
+      satisfied = false;
+
+    if (!satisfied)
+      return true;
+  }
+
+  result.progress.push_back("--prepared:" + shownPrepared);
+
+  if (resourcesFailed)
+    return true;
+
+  if (isBundle) {
+    if (deep &&
+        !checkContents(bundle, getShownContentDir(bundle, shown, version),
+                       deep, codeOptions, resources, scopes, result, error))
+      return false;
+
+    if (options.strict && result.isValid() &&
+        !checkStructure(bundle, options.quick, result.code.status, error))
+      return false;
+  }
+
+  if (result.isValid())
+    result.progress.push_back("--validated:" + shownPrepared);
+
+  return true;
+}
+
+// Checks the versions of a nested framework that are not the current one:
+// each of them can be loaded by its path, and must satisfy the requirement,
+// too (SecStaticCode::validateOtherVersions() of Apple's
+// libsecurity_codesigning).
+bool checkOtherVersions(const std::string &framework,
+                        const std::string &shown, bool deep,
+                        const verify::Options &codeOptions,
+                        const util::Bytes &requirement,
+                        std::vector<ResourceScope> &scopes,
+                        std::vector<std::string> &progress, bool &valid,
+                        std::string &error) {
+  const std::string dir = util::joinPath(framework, "Versions");
+  const std::string current =
+      util::getRealPath(util::joinPath(dir, "Current"));
+  std::vector<std::string> names;
+  valid = true;
+
+  if (!util::isDirectory(dir))
+    return true;
+
+  if (!util::listDirectory(dir, names)) {
+    error = dir + ": cannot read the directory";
+    return false;
+  }
+
+  for (const std::string &name : names) {
+    const std::string path = util::joinPath(dir, name);
+
+    if (util::isSymlink(path) || !util::isDirectory(path) ||
+        name == "Current" || util::getRealPath(path) == current)
+      continue;
+
+    VerifyResult result;
+    bool satisfied = false;
+    std::string ignored;
+    valid = checkNestedCode(framework, shown, name, deep, codeOptions,
+                            requirement, scopes, result, satisfied,
+                            ignored) &&
+            satisfied && result.isValid();
+    progress.insert(progress.end(), result.progress.begin(),
+                    result.progress.end());
+
+    if (!valid)
+      return true;
+  }
+
+  return true;
+}
+
+// Checks the files that CodeResources seals and the nested code in them. As
+// with Apple's codesign, all of it is checked; the first nested code that
+// fails ends up in result.code and result.subcomponent.
 bool checkContents(const Bundle &bundle, const std::string &shownContent,
                    bool deep, const verify::Options &codeOptions,
                    const util::Bytes &resources,
@@ -372,90 +502,42 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
     const std::string shown = util::joinPath(
         shownContent, code.substr(bundle.contentDir.size() + 1));
     VerifyResult inner;
-    verify::Options options = codeOptions;
-    options.quick = !deep;
-    Bundle innerBundle;
-    util::Bytes data, innerResources;
-    std::string shownPrepared = shown;
-    satisfied = true;
 
-    const auto fail = [&]() {
-      if (failed)
-        return true;
-
-      failed = true;
-      result.code = inner.code;
-      result.problems = inner.problems;
-      result.nestedCodeModified = inner.nestedCodeModified;
-      result.invalidSymlink = inner.invalidSymlink;
-      result.subcomponent =
-          inner.subcomponent.empty() ? shown : inner.subcomponent;
-      return true;
-    };
-
-    if (util::isDirectory(code)) {
-      if (!openBundle(code, std::string(), innerBundle, message) ||
-          !checkMainCode(innerBundle, options, innerResources, inner.code,
-                         message)) {
-        message += "\nIn subcomponent: " + shown;
-        return false;
-      }
-
-      if (innerBundle.versioned)
-        shownPrepared += "/Versions/Current/.";
-    } else if (util::readFile(code, data)) {
-      inner.code = verify::verifyMachO(data, options);
-    } else {
-      message = code + ": cannot read the file";
+    if (!checkNestedCode(code, shown, std::string(), deep, codeOptions,
+                         requirement, scopes, inner, satisfied, message))
       return false;
-    }
 
-    // Apple's codesign checks CodeResources after "--prepared".
-    const bool resourcesFailed =
-        inner.code.status == verify::INVALID_RESOURCE_DIRECTORY ||
-        inner.code.status == verify::NO_RESOURCES;
+    result.progress.insert(result.progress.end(), inner.progress.begin(),
+                           inner.progress.end());
 
-    if (inner.code.status != verify::VALID && !resourcesFailed) {
-      // As for a file that is not Mach-O and named on the command line.
-      if (inner.code.status == verify::UNSUITABLE)
-        inner.code.status = verify::NOT_SIGNED;
+    if (!satisfied)
+      return true;
 
-      return fail();
-    }
+    const std::string suffix = ".framework";
 
-    // Code that does not satisfy its seal is a problem of the resources.
-    if (inner.code.status != verify::INVALID_RESOURCE_DIRECTORY) {
-      std::string ignored;
+    if (codeOptions.strict && inner.isValid() &&
+        code.size() > suffix.size() &&
+        !code.compare(code.size() - suffix.size(), suffix.size(), suffix)) {
+      bool valid = false;
 
-      if (!verify::checkRequirement(inner.code.verified, requirement,
-                                    satisfied, ignored))
-        satisfied = false;
-
-      if (!satisfied)
-        return true;
-    }
-
-    result.progress.push_back("--prepared:" + shownPrepared);
-
-    if (resourcesFailed)
-      return fail();
-
-    if (deep && util::isDirectory(code)) {
-      if (!checkContents(innerBundle,
-                         getShownContentDir(innerBundle, shown,
-                                            std::string()),
-                         deep, codeOptions, innerResources, scopes, inner,
-                         message))
+      if (!checkOtherVersions(code, shown, deep, codeOptions, requirement,
+                              scopes, result.progress, valid, message))
         return false;
 
-      result.progress.insert(result.progress.end(), inner.progress.begin(),
-                             inner.progress.end());
-
-      if (inner.code.status != verify::VALID || !inner.problems.empty())
-        return fail();
+      if (!valid)
+        inner.code.status = verify::BAD_FRAMEWORK_VERSION;
     }
 
-    result.progress.push_back("--validated:" + shownPrepared);
+    if (inner.isValid() || failed)
+      return true;
+
+    failed = true;
+    result.code = inner.code;
+    result.problems = inner.problems;
+    result.nestedCodeModified = inner.nestedCodeModified;
+    result.invalidSymlink = inner.invalidSymlink;
+    result.subcomponent =
+        inner.subcomponent.empty() ? shown : inner.subcomponent;
     return true;
   };
 
@@ -502,14 +584,22 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
       !checkMainCode(bundle, codeOptions, resources, result.code, error))
     return false;
 
-  if (result.code.status != verify::VALID || codeOptions.ignoreResources)
+  if (result.code.status != verify::VALID)
     return true;
 
-  verify::Options nested = codeOptions;
-  nested.external = nullptr;
-  std::vector<ResourceScope> scopes;
-  return checkContents(bundle, getShownContentDir(bundle, shownRoot, version),
-                       deep, nested, resources, scopes, result, error);
+  if (!codeOptions.ignoreResources) {
+    verify::Options nested = codeOptions;
+    nested.external = nullptr;
+    std::vector<ResourceScope> scopes;
+
+    if (!checkContents(bundle,
+                       getShownContentDir(bundle, shownRoot, version), deep,
+                       nested, resources, scopes, result, error))
+      return false;
+  }
+
+  return !codeOptions.strict || !result.isValid() ||
+         checkStructure(bundle, /*quick=*/false, result.code.status, error);
 }
 
 // The parent must seal the new signatures while the old files are
