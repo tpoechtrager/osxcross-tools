@@ -360,3 +360,19 @@ TEST("settings that decide other settings") {
                table.get("LIBRARY_SEARCH_PATHS"),
            "");
 }
+
+TEST("a condition on the SDK decides about the default search paths") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.xcconfig = ut::tmpDir() + "/paths.xcconfig";
+  REQUIRE(ut::writeFile(
+      request.xcconfig,
+      "ENABLE_DEFAULT_HEADER_SEARCH_PATHS[sdk=macosx*] = NO\n"));
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK_EQ(result.table.get("HEADER_SEARCH_PATHS"), "");
+}

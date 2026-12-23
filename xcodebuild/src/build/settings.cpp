@@ -392,16 +392,16 @@ bool makeSettings(const project::Project &project,
                          table, ignored, error))
     return false;
 
+  table.setConditionValues(getConditions(
+      result.configuration,
+      result.haveSDK ? result.sdk.canonicalName : sdkName));
+
   // An aggregate target has no product to search for headers in.
   if (!target.productType.empty())
     pushImplicitSettings(table);
 
   if (result.haveSDK)
     pushSDKSettings(result.sdk, table);
-
-  table.setConditionValues(getConditions(
-      result.configuration,
-      result.haveSDK ? result.sdk.canonicalName : sdkName));
 
   pushDerivedSettings(table);
 
