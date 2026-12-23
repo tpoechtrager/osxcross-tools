@@ -326,6 +326,44 @@ TEST("RSA keys beyond the limits of the modulus and the exponent") {
   }
 }
 
+TEST("RSA keys with an exponent or modulus that is not valid") {
+  harness::requireOpenSSL();
+  const crypto::RSAPrivateKey key =
+      readRSAKey(harness::generateKey("rsa:2048", "key.pem"));
+  const util::Bytes digest = hex(std::string(64, '5'));
+  // With e = 1, the padded digest is its own signature.
+  util::Bytes padded = hex("0001" + std::string(2 * (256 - 54), 'f') +
+                           "003031300d060960864801650304020105000420" +
+                           util::toHex(digest));
+  REQUIRE(padded.size() == 256);
+  util::Bytes evenModulus = key.modulus;
+  evenModulus.back() &= 0xfe;
+
+  struct Case {
+    util::Bytes modulus, exponent;
+    const char *error;
+  };
+
+  for (const Case &entry : std::vector<Case>{
+           {key.modulus, {1}, "the public exponent is out of range"},
+           {key.modulus, {}, "the public exponent is out of range"},
+           {key.modulus, key.modulus, "the public exponent is out of range"},
+           {key.modulus, {1, 0, 0}, "the public exponent is even"},
+           {evenModulus, {1, 0, 1}, "the modulus is even"},
+       }) {
+    for (const crypto::Backend *backend : crypto::getBackends()) {
+      ut::Context context(std::string(backend->getName()) + " " + entry.error);
+      crypto::RSAPublicKey publicKey;
+      publicKey.modulus = entry.modulus;
+      publicKey.publicExponent = entry.exponent;
+      std::string error;
+      CHECK(!backend->verifyRSA(publicKey, crypto::SHA256, digest.data(),
+                                digest.size(), padded, error));
+      CHECK_CONTAINS(error, entry.error);
+    }
+  }
+}
+
 TEST("no signature from a damaged RSA key") {
   harness::requireOpenSSL();
   const crypto::RSAPrivateKey key =

@@ -13,6 +13,7 @@
 
 #include "common/crypto/crypto.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <iostream>
@@ -115,6 +116,20 @@ size_t bitLength(const Bytes &value) {
   return bits;
 }
 
+// Whether a < b, both unsigned big-endian numbers.
+bool isLess(const Bytes &a, const Bytes &b) {
+  const size_t bitsA = bitLength(a), bitsB = bitLength(b);
+
+  if (bitsA != bitsB)
+    return bitsA < bitsB;
+
+  const size_t size = (bitsA + 7) / 8;
+  return std::lexicographical_compare(a.end() - static_cast<ptrdiff_t>(size),
+                                      a.end(),
+                                      b.end() - static_cast<ptrdiff_t>(size),
+                                      b.end());
+}
+
 } // unnamed namespace
 
 bool checkRSAPublicKey(const RSAPublicKey &key, std::string &error) {
@@ -123,6 +138,22 @@ bool checkRSAPublicKey(const RSAPublicKey &key, std::string &error) {
   if (bits > 8192) {
     error = "RSA keys with a modulus of " + std::to_string(bits) +
             " bits are not supported";
+    return false;
+  }
+
+  if (key.modulus.empty() || !(key.modulus.back() & 1)) {
+    error = "invalid RSA key: the modulus is even";
+    return false;
+  }
+
+  if (bitLength(key.publicExponent) < 2 ||
+      !isLess(key.publicExponent, key.modulus)) {
+    error = "invalid RSA key: the public exponent is out of range";
+    return false;
+  }
+
+  if (!(key.publicExponent.back() & 1)) {
+    error = "invalid RSA key: the public exponent is even";
     return false;
   }
 

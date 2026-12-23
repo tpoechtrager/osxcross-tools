@@ -91,22 +91,6 @@ bool encode(HashAlgorithm algorithm, const uint8_t *digest,
   return true;
 }
 
-// Checks n and e and returns the size of the modulus in bytes, or 0.
-size_t checkPublicKey(const BigNum &n, const BigNum &e, std::string &error) {
-  if (!n.isOdd()) {
-    error = "invalid RSA key: the modulus is even";
-    return 0;
-  }
-
-  // RFC 8017, 3.1: 3 <= e <= n - 1.
-  if (e.bitLength() < 2 || !(e < n)) {
-    error = "invalid RSA key: the public exponent is out of range";
-    return 0;
-  }
-
-  return n.byteLength();
-}
-
 // Whether p or q can be a factor of n and a modulus for Montgomery, which
 // must be odd and greater than 1.
 bool isFactorCandidate(const BigNum &value, const BigNum &n) {
@@ -150,10 +134,7 @@ bool BuiltinBackend::signRSA(const RSAPrivateKey &key,
     return false;
 
   BigNum n = toBigNum(key.modulus), e = toBigNum(key.publicExponent);
-  const size_t size = checkPublicKey(n, e, error);
-
-  if (!size)
-    return false;
+  const size_t size = n.byteLength();
 
   Bytes encoded;
 
@@ -202,10 +183,7 @@ bool BuiltinBackend::verifyRSA(const RSAPublicKey &key,
     return false;
 
   BigNum n = toBigNum(key.modulus), e = toBigNum(key.publicExponent);
-  const size_t size = checkPublicKey(n, e, error);
-
-  if (!size)
-    return false;
+  const size_t size = n.byteLength();
 
   // RFC 8017, 8.2.2, step 1.
   if (signature.size() != size) {
