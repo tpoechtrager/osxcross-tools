@@ -142,6 +142,16 @@ int main(void) {
   CHECK(v == u && !strcmp(querylocale(LC_NUMERIC_MASK, u), "en_US.UTF-8"));
   CHECK(!strcmp(localeconv_l(u)->thousands_sep, ","));
   CHECK(!strcmp(localeconv_l(LC_C_LOCALE)->thousands_sep, ""));
+  // Every locale has its own results, so a call for another one does not change them.
+  locale_t en = newlocale(LC_ALL_MASK, "en_US.UTF-8", 0), de = newlocale(LC_ALL_MASK, "de_DE.UTF-8", 0);
+  struct lconv* len = localeconv_l(en);
+  char* cen = nl_langinfo_l(CRNCYSTR, en);
+  struct lconv* lde = localeconv_l(de);
+  char* cde = nl_langinfo_l(CRNCYSTR, de);
+  CHECK(!strcmp(len->decimal_point, ".") && !strcmp(lde->decimal_point, ","));
+  CHECK(!strcmp(cen, "-$") && !strcmp(cde, "+\xe2\x82\xac"));
+  freelocale(en);
+  freelocale(de);
   locale_t d = duplocale(u);
   CHECK(d && d != u && !strcmp(querylocale(LC_CTYPE_MASK, d), "en_US.UTF-8"));
   freelocale(d);

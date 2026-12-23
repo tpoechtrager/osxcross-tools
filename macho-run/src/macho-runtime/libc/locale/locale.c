@@ -30,13 +30,25 @@ extern void* pthread_getspecific(unsigned long);
 #define NAMELEN 40
 #define GLOBAL_LOCALE ((void*)-1)
 
+/* struct lconv of Darwin: ten strings, then fourteen char fields. */
+struct lconv {
+  char *decimal_point, *thousands_sep, *grouping, *int_curr_symbol, *currency_symbol, *mon_decimal_point,
+      *mon_thousands_sep, *mon_grouping, *positive_sign, *negative_sign;
+  char int_frac_digits, frac_digits, p_cs_precedes, p_sep_by_space, n_cs_precedes, n_sep_by_space,
+      p_sign_posn, n_sign_posn, int_p_cs_precedes, int_n_cs_precedes, int_p_sep_by_space,
+      int_n_sep_by_space, int_p_sign_posn, int_n_sign_posn;
+};
+
 /* A locale: the name of every category as given, and the entry of ldefs that it means (-1: C or POSIX). */
 struct xloc {
   char name[NCAT][NAMELEN];
   short def[NCAT];
+  /* The results of localeconv_l and nl_langinfo_l(CRNCYSTR): as on Darwin, every locale has its own. */
+  struct lconv conv;
+  char crncy[64];
 };
 
-static const struct xloc c_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
+static struct xloc c_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
 static struct xloc global_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
 static volatile int state_lock;
 EMU_FORK_LOCK(state_lock, EMU_RANK_OUTER);
@@ -547,18 +559,8 @@ int emu_collate_locale(const void* loc, const char** name, const unsigned short*
 
 /* ---- localeconv and nl_langinfo ---- */
 
-/* struct lconv of Darwin: ten strings, then fourteen char fields. */
-struct lconv {
-  char *decimal_point, *thousands_sep, *grouping, *int_curr_symbol, *currency_symbol, *mon_decimal_point,
-      *mon_thousands_sep, *mon_grouping, *positive_sign, *negative_sign;
-  char int_frac_digits, frac_digits, p_cs_precedes, p_sep_by_space, n_cs_precedes, n_sep_by_space,
-      p_sign_posn, n_sign_posn, int_p_cs_precedes, int_n_cs_precedes, int_p_sep_by_space,
-      int_n_sep_by_space, int_p_sign_posn, int_n_sign_posn;
-};
-
 struct lconv* localeconv_l(void* loc) {
-  static struct lconv lc;
-  const struct xloc* l = resolve(loc);
+  struct xloc* l = (struct xloc*)resolve(loc);
   int nd = l->def[CAT_NUMERIC], md = l->def[CAT_MONETARY];
   struct lconv c = {".", "", "", "", "", "", "", "", "", "", 127, 127, 127, 127, 127, 127, 127, 127,
                     127, 127, 127, 127, 127, 127};
@@ -589,8 +591,8 @@ struct lconv* localeconv_l(void* loc) {
     c.p_sign_posn = c.int_p_sign_posn = m->n[6];
     c.n_sign_posn = c.int_n_sign_posn = m->n[7];
   }
-  lc = c;
-  return &lc;
+  l->conv = c; /* threads that share the locale write the same values */
+  return &l->conv;
 }
 
 struct lconv* localeconv(void) {
@@ -631,8 +633,7 @@ static int time_index(int item) {
 }
 
 char* nl_langinfo_l(int item, void* loc) {
-  static char crncy[64];
-  const struct xloc* l = resolve(loc);
+  struct xloc* l = (struct xloc*)resolve(loc);
   int d;
 
   if (item < 0 || item >= (int)(sizeof langinfo / sizeof *langinfo))
@@ -666,11 +667,11 @@ char* nl_langinfo_l(int item, void* loc) {
     m = &lmon[ldefs[d].mon];
     cs = str(m->cs);
     pos = m->n[2];
-    if (!*cs || pos != m->n[4] || strlen(cs) > sizeof crncy - 2)
+    if (!*cs || pos != m->n[4] || strlen(cs) > sizeof l->crncy - 2)
       return (char*)cs;
-    crncy[0] = pos == 1 ? '-' : pos == 0 ? '+' : !strcmp(cs, str(m->mdp)) ? '.' : '-';
-    strcpy(crncy + 1, cs);
-    return crncy;
+    l->crncy[0] = pos == 1 ? '-' : pos == 0 ? '+' : !strcmp(cs, str(m->mdp)) ? '.' : '-';
+    strcpy(l->crncy + 1, cs);
+    return l->crncy;
   }
   return (char*)langinfo[item];
 }
