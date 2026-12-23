@@ -76,6 +76,9 @@ bool Changes::prepare(File &file, std::string &error) {
   }
 
   if (!platform::getFileInfo(parent, false, info)) {
+    if (errno == ENOENT && file.erase)
+      return true;
+
     if (errno != ENOENT || !platform::makeDirectory(parent, 0755)) {
       error = parent + ": " + platform::getErrorMessage(errno);
       return false;

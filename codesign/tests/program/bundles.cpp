@@ -20,6 +20,9 @@
 #include <sys/extattr.h>
 #endif
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cerrno>
 #include <cstdio>
 
@@ -77,6 +80,29 @@ TEST("sign, verify, display and unsign an app") {
   result = harness::runCodesign({"-v", app});
   CHECK_EQ(result.err, app + ": code object is not signed at all\n"
                               "In architecture: arm64\n");
+}
+
+TEST("a bundle signature that cannot be removed leaves the executable") {
+  if (!geteuid())
+    SKIP("root writes into any directory");
+
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  util::Bytes before, after;
+  REQUIRE(util::readRegularFile(app + "/Contents/MacOS/App", before));
+  const std::string directory = app + "/Contents/_CodeSignature";
+  REQUIRE(chmod(directory.c_str(), 0500) == 0);
+  CHECK_EQ(harness::runCodesign({"--remove-signature", app}).exitCode, 1);
+  REQUIRE(chmod(directory.c_str(), 0700) == 0);
+  REQUIRE(util::readRegularFile(app + "/Contents/MacOS/App", after));
+  CHECK(before == after);
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
+}
+
+TEST("removing no signature makes no _CodeSignature") {
+  const std::string app = harness::makeMacApp();
+  CHECK_EQ(harness::runCodesign({"--remove-signature", app}).exitCode, 0);
+  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature"));
 }
 
 TEST("an app bundle has the package type APPL") {

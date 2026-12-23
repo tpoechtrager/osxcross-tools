@@ -53,15 +53,6 @@ std::string getSlotPath(const Bundle &bundle, const char *name) {
                         std::string("_CodeSignature/") + name);
 }
 
-bool removeFile(const std::string &path, std::string &error) {
-  if (!platform::removeFile(path) && errno != ENOENT) {
-    error = path + ": " + platform::getErrorMessage(errno);
-    return false;
-  }
-
-  return true;
-}
-
 } // unnamed namespace
 
 void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths) {
@@ -178,12 +169,13 @@ bool prepareDetachedSignature(const Bundle &bundle,
 }
 
 bool removeDetachedSignature(const Bundle &bundle, std::string &error) {
-  for (const SlotFile &file : SlotFiles) {
-    if (!removeFile(getSlotPath(bundle, file.name), error))
-      return false;
-  }
+  Changes changes;
 
-  return removeFile(bundle.getCodeResourcesPath(), error);
+  for (const SlotFile &file : SlotFiles)
+    changes.remove(getSlotPath(bundle, file.name));
+
+  changes.remove(bundle.getCodeResourcesPath());
+  return changes.apply(error);
 }
 
 } // namespace bundle

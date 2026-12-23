@@ -20,6 +20,7 @@
 #include <memory>
 
 #include "bundle/bundle.h"
+#include "bundle/changes.h"
 #include "bundle/code.h"
 #include "bundle/detached.h"
 #include "common/crypto/cms/cms.h"
@@ -1387,20 +1388,22 @@ int removeFile(const Options &options, const std::string &path,
   if (options.dryRun)
     return 0;
 
-  if (!util::replaceFile(codePath, data))
-    return failErrno(path);
+  if (opened.root.empty()) {
+    if (!util::replaceFile(codePath, data))
+      return failErrno(path);
+  } else {
+    // The resources of a bundle are sealed by the removed signature, so both
+    // go or neither does. Apple's codesign leaves the empty _CodeSignature
+    // directory.
+    bundle::Changes changes;
+    changes.write(codePath, std::move(data));
+    changes.remove(opened.getCodeResourcesPath());
 
-  written.push_back(codePath);
-
-  // The resources of a bundle are sealed by the removed signature. Apple's
-  // codesign leaves the empty _CodeSignature directory.
-  if (!opened.root.empty()) {
-    const std::string resources = opened.getCodeResourcesPath();
-
-    if (!platform::removeFile(resources) && errno != ENOENT)
-      return failErrno(resources);
+    if (!changes.apply(error))
+      return fail(path, error);
   }
 
+  written.push_back(codePath);
   return 0;
 }
 
