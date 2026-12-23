@@ -1367,6 +1367,18 @@ unixthread_start_check() {
   [ $KIND = x86_64 ] && [ "$MACHO_RUN_PLATFORM" = macos ] || return
   dyn_check unixthread-start -target x86_64-apple-macos10.7 -nostartfiles -Wl,-e,_begin
 }
+# A program that starts with SIGCHLD ignored. The loader gets that from the shell.
+start_sigchld_check() {
+  case $MACHO_RUN_ARCH in armv7k|arm64_32) return;; esac # no posix_spawn
+  local P=$OUT/start-sigchld
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] ||
+    "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/start-sigchld.c" -o "$P" > "$P.ld.log" 2>&1
+  n=$((n+1))
+  (trap '' CHLD; exec "$MACHO_RUN_LOADER" $RUN_OPT "$P") > "$P.out" 2>&1
+  if ! diff "$B/tests/selftest/start-sigchld.expected" "$P.out" > "$P.diff"; then
+    echo "FAIL start-sigchld: output differs from start-sigchld.expected:"; head "$P.diff"; fail=$((fail+1))
+  fi
+}
 # The directory for Mach IPC goes when a signal ends the program (selftest/mach-session.c).
 mach_session_check() {
   local P=$OUT/mach-session m=${MODES%% *} d
@@ -1519,6 +1531,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ asan =~ $MACHO_RUN_ONLY ]]; then asan_check; f
 if [ -n "$MACHO_RUN_ONLY" ] && [[ vm-region-dyn =~ $MACHO_RUN_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-fixed-slots =~ $MACHO_RUN_ONLY ]]; then thr_fixed_slots_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ unixthread-start =~ $MACHO_RUN_ONLY ]]; then unixthread_start_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ start-sigchld =~ $MACHO_RUN_ONLY ]]; then start_sigchld_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ ubsan =~ $MACHO_RUN_ONLY ]]; then ubsan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ asan-gcc =~ $MACHO_RUN_ONLY ]]; then asan_gcc_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ arm64e =~ $MACHO_RUN_ONLY ]]; then arm64e_check; fi
@@ -1869,6 +1882,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && vm_dyn_check
 [ -z "$MACHO_RUN_ONLY" ] && thr_fixed_slots_check
 [ -z "$MACHO_RUN_ONLY" ] && unixthread_start_check
+[ -z "$MACHO_RUN_ONLY" ] && start_sigchld_check
 [ -z "$MACHO_RUN_ONLY" ] && ubsan_check
 [ -z "$MACHO_RUN_ONLY" ] && asan_gcc_check
 [ -z "$MACHO_RUN_ONLY" ] && arm64e_check

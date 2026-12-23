@@ -254,8 +254,8 @@ Signals::Signals(Machine& m) : m(m) {
   }
 
   if (act[D_CHLD].handler == 1) {
-    chldFlags = D_SA_NOCLDWAIT;
-    setHostAction(D_CHLD); // the loader needs the status of its helper
+    // As on macOS, the program can still wait for its children: only its own sigaction gives it SA_NOCLDWAIT.
+    setHostAction(D_CHLD);
   }
 }
 
@@ -732,7 +732,8 @@ void Signals::setHostAction(int sig) {
   } else if (act[sig].handler == 0) {
     sa.sa_handler = hostTerminal::defaultHandler(hs);
   } else if (act[sig].handler == 1) {
-    sa.sa_handler = reapsHelper ? SIG_DFL : SIG_IGN; // SIG_DFL ignores SIGCHLD too
+    // SIG_DFL ignores SIGCHLD too, and the host does not reap the children.
+    sa.sa_handler = reapsHelper || (sig == D_CHLD && !(chldFlags & D_SA_NOCLDWAIT)) ? SIG_DFL : SIG_IGN;
   } else {
     startWatcher();
     sa.sa_sigaction = onHostSignal;
