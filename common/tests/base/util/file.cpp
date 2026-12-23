@@ -14,6 +14,7 @@
 
 // Files and paths (base/util/file.h).
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -23,6 +24,14 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#ifdef __linux__
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#endif
 
 #include "common/base/util/file.h"
 #include "test-framework/files.h"
@@ -34,6 +43,29 @@ unsigned getMode(const std::string &path) {
   struct stat st;
   return lstat(path.c_str(), &st) ? 0u : st.st_mode & 07777u;
 }
+
+#ifdef __linux__
+// Lets the kernel return EIO for each attempt of this process to read a
+// directory. False if it does not have the filters.
+bool failToReadDirectories() {
+  struct sock_filter filter[] = {
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+#ifdef SYS_getdents
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_getdents, 1, 0),
+#else
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_getdents64, 1, 0),
+#endif
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_getdents64, 0, 1),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EIO),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+  };
+  struct sock_fprog program;
+  program.len = sizeof(filter) / sizeof(filter[0]);
+  program.filter = filter;
+  return !prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) &&
+         !prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program);
+}
+#endif
 
 } // unnamed namespace
 
@@ -71,6 +103,37 @@ TEST("readRegularFile does not read other files") {
   CHECK_EQ(errno, ENOENT);
   CHECK_EQ(util::toString(data), "content");
 }
+
+#ifdef __linux__
+TEST("an error while a directory is read") {
+  enum { NOT_REPORTED = 1, WRONG_ERROR, NO_FILTER };
+  const std::string dir = ut::tmpDir() + "/dir";
+  REQUIRE(ut::writeFile(dir + "/file", "x"));
+  const pid_t pid = fork();
+  REQUIRE(pid >= 0);
+
+  if (!pid) {
+    std::vector<std::string> names;
+
+    if (!failToReadDirectories())
+      _exit(NO_FILTER);
+
+    if (util::listDirectory(dir, names))
+      _exit(NOT_REPORTED);
+
+    _exit(errno == EIO ? 0 : WRONG_ERROR);
+  }
+
+  int status = 0;
+  REQUIRE(waitpid(pid, &status, 0) == pid);
+  REQUIRE(WIFEXITED(status));
+
+  if (WEXITSTATUS(status) == NO_FILTER)
+    SKIP("the kernel does not filter system calls");
+
+  CHECK_EQ(WEXITSTATUS(status), 0);
+}
+#endif
 
 TEST("a tree is copied with links and modes, without excluded names") {
   const std::string from = ut::tmpDir() + "/My.framework";
