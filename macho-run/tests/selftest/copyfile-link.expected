@@ -1,0 +1,148 @@
+link, all, destination 0: 0 
+  d: link to t old
+link, all, destination 1: 0 
+  d: 'old contents' old
+link, all, destination 2: 0 
+  d: link to o old
+  o: 'other' mode 600
+link, all, destination 3: 0 
+  d: link to nowhere old
+link, data, destination 0: 0 
+  d: link to t
+link, data, destination 1: 0 
+  d: 'old contents'
+link, data, destination 2: 0 
+  d: link to o
+  o: 'other' mode 600
+link, data, destination 3: 0 
+  d: link to nowhere
+link, stat, destination 0: 0 
+  d: link to t old
+link, stat, destination 1: 0 
+  d: 'old contents' old
+link, stat, destination 2: 0 
+  d: link to o old
+  o: 'other' mode 600
+link, stat, destination 3: 0 
+  d: link to nowhere old
+link, none, destination 0: 0 
+  d: link to t
+link, none, destination 1: 0 
+  d: 'old contents'
+link, none, destination 2: 0 
+  d: link to o
+  o: 'other' mode 600
+link, none, destination 3: 0 
+  d: link to nowhere
+link, clone, destination 0: 0 
+  d: link to t old
+link, clone, destination 1: -1 File exists
+  d: 'old contents'
+link, clone, destination 2: -1 File exists
+  d: link to o
+  o: 'other' mode 600
+link, clone, destination 3: 0 
+  d: link to nowhere old
+link, exclusive, destination 0: 0 
+  d: link to t old
+link, exclusive, destination 1: -1 File exists
+  d: 'old contents'
+link, exclusive, destination 2: -1 File exists
+  d: link to o
+  o: 'other' mode 600
+link, exclusive, destination 3: 0 
+  d: link to nowhere old
+link, unlink, destination 0: 0 
+  d: link to t old
+link, unlink, destination 1: 0 
+  d: link to t old
+link, unlink, destination 2: 0 
+  d: link to t old
+  o: 'other' mode 600
+link, unlink, destination 3: 0 
+  d: link to nowhere old
+link, move, destination 0: 0 
+  d: link to t old
+  l: gone
+link, move, destination 1: 0 
+  d: 'old contents' old
+  l: gone
+link, move, destination 2: 0 
+  d: link to o old
+  o: 'other' mode 600
+  l: gone
+link, move, destination 3: 0 
+  d: link to nowhere old
+  l: gone
+link onto itself: 0 
+  l: link to t old
+data onto mode 444: 0 
+  mode 444
+  d: 'new'
+data onto mode 400: 0 
+  mode 400
+  d: 'new'
+data onto mode 555: 0 
+  mode 555
+  d: 'new'
+data onto mode 0: -1 Permission denied
+  mode 0
+  d: 'old contents'
+data onto mode 44: -1 Permission denied
+  mode 44
+  d: 'old contents'
+all onto mode 444: 0 
+  mode 640
+  d: 'new' xattr
+all onto mode 400: 0 
+  mode 640
+  d: 'new' xattr
+all onto mode 555: 0 
+  mode 640
+  d: 'new' xattr
+all onto mode 0: -1 Permission denied
+  mode 0
+  d: 'old contents'
+all onto mode 44: -1 Permission denied
+  mode 44
+  d: 'old contents'
+stat onto mode 444: 0 
+  mode 640
+  d: 'old contents'
+stat onto mode 400: 0 
+  mode 640
+  d: 'old contents'
+stat onto mode 555: 0 
+  mode 640
+  d: 'old contents'
+stat onto mode 0: -1 Permission denied
+  mode 0
+  d: 'old contents'
+stat onto mode 44: -1 Permission denied
+  mode 44
+  d: 'old contents'
+xattr onto mode 444: 0 
+  mode 444
+  d: 'old contents' xattr
+xattr onto mode 400: 0 
+  mode 400
+  d: 'old contents' xattr
+xattr onto mode 555: 0 
+  mode 555
+  d: 'old contents' xattr
+xattr onto mode 0: -1 Permission denied
+  mode 0
+  d: 'old contents'
+xattr onto mode 44: -1 Permission denied
+  mode 44
+  d: 'old contents'
+new copy of a read-only file: 0 
+  d: 'new' mode 444 xattr
+without the status: 0 
+  d: 'new' mode 644 xattr
+state 0: 0, open after free: 1 1
+state 1: 0, open after free: 0 0
+state 2: 0, open after free: 0 1
+state 3: 0, open after free: 1 0
+state 4: 0, open after free: 1 1
+state 5: 0, open after free: 0 1

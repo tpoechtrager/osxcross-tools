@@ -4,6 +4,7 @@
    copied. */
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/syslimits.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -79,6 +80,9 @@ static void close_files(struct copyfile_state* s) {
 
 int copyfile_state_free(struct copyfile_state* s) {
   if (s) {
+    /* On macOS a state that has the name of a file also closes a descriptor that the caller set for it. */
+    s->opened_in |= s->src && s->in >= 0;
+    s->opened_out |= s->dst && s->out >= 0;
     close_files(s);
     free(s->src);
     free(s->dst);
@@ -272,9 +276,65 @@ int fcopyfile(int from, int to, struct copyfile_state* state, unsigned flags) {
   return copy_open_files(from, to, s, flags);
 }
 
+/* COPYFILE_NOFOLLOW_SRC of a symbolic link copies the link, with any flags. As on macOS, something else at the
+   destination keeps its contents and gets the owner and times of the link. It also keeps its mode: a Linux link has none. */
+static int copy_link(struct copyfile_state* s, const struct stat* st, unsigned flags) {
+  char target[PATH_MAX];
+  ssize_t n = readlink(s->src, target, sizeof target - 1);
+  int saved = errno;
+
+  if (n < 0)
+    return -1;
+  target[n] = 0;
+
+  if (flags & CF_UNLINK)
+    unlink(s->dst);
+
+  if (symlink(target, s->dst) < 0 && (errno != EEXIST || (flags & CF_EXCL)))
+    return -1;
+  errno = saved;
+
+  if (flags & CF_STAT) {
+    struct timespec times[2] = {st->st_atimespec, st->st_mtimespec};
+
+    (void)lchown(s->dst, st->st_uid, st->st_gid);
+    errno = saved;
+
+    if (utimensat(AT_FDCWD, s->dst, times, AT_SYMLINK_NOFOLLOW) < 0)
+      return -1;
+  }
+
+  return flags & CF_MOVE ? unlink(s->src) : 0;
+}
+
+/* Opens the destination. macOS also writes to a file of the caller that its mode only lets it read: *mode gets that mode,
+   which the caller restores, and stays -1 otherwise. */
+static int open_destination(const char* name, int oflags, mode_t create, int* mode) {
+  struct stat st;
+  int fd = open(name, oflags, create);
+
+  if (fd >= 0 || errno != EACCES)
+    return fd;
+
+  if (stat(name, &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & (S_IRUSR | S_IWUSR)) == S_IRUSR &&
+      chmod(name, (st.st_mode & 07777) | S_IWUSR) == 0) {
+    fd = open(name, oflags, create);
+
+    if (fd >= 0) {
+      *mode = st.st_mode & 07777;
+      return fd;
+    }
+
+    (void)chmod(name, st.st_mode & 07777);
+  }
+
+  errno = EACCES;
+  return -1;
+}
+
 static int copy_named(struct copyfile_state* s, unsigned flags) {
   struct stat st, old;
-  int oflags;
+  int oflags, mode = -1, rc;
 
   if ((s->in >= 0 ? fstat(s->in, &st) : flags & CF_NOFOLLOW_SRC ? lstat(s->src, &st) : stat(s->src, &st)) < 0)
     return -1;
@@ -291,7 +351,7 @@ static int copy_named(struct copyfile_state* s, unsigned flags) {
   if (s->out < 0 && !(flags & CF_EXCL)) {
     int saved = errno;
 
-    if ((flags & CF_NOFOLLOW_DST ? lstat(s->dst, &old) : stat(s->dst, &old)) == 0 && old.st_dev == st.st_dev &&
+    if (((flags & CF_NOFOLLOW_DST) || S_ISLNK(st.st_mode) ? lstat(s->dst, &old) : stat(s->dst, &old)) == 0 && old.st_dev == st.st_dev &&
         old.st_ino == st.st_ino)
       return 0;
     errno = saved;
@@ -299,6 +359,9 @@ static int copy_named(struct copyfile_state* s, unsigned flags) {
 
   if (flags & CF_CLONE)
     flags |= CF_ACL | CF_STAT | CF_XATTR | CF_DATA | CF_EXCL;
+
+  if (S_ISLNK(st.st_mode))
+    return copy_link(s, &st, flags);
 
   if (s->in < 0) {
     s->in = open(s->src, O_RDONLY | O_CLOEXEC | ((flags & CF_NOFOLLOW_SRC) ? O_NOFOLLOW : 0));
@@ -321,7 +384,9 @@ static int copy_named(struct copyfile_state* s, unsigned flags) {
       errno = saved;
     }
 
-    s->out = open(s->dst, oflags, st.st_mode & 0777);
+    /* A new file can be written by its owner until COPYFILE_STAT sets the mode, as on macOS; Linux needs that for the
+       extended attributes. */
+    s->out = open_destination(s->dst, oflags, (st.st_mode & 0777) | S_IWUSR, &mode);
 
     if (s->out < 0) {
       s->out = -2;
@@ -331,7 +396,16 @@ static int copy_named(struct copyfile_state* s, unsigned flags) {
     s->opened_out = 1;
   }
 
-  if (copy_open_files(s->in, s->out, s, flags) < 0)
+  rc = copy_open_files(s->in, s->out, s, flags);
+
+  if (mode >= 0 && (rc < 0 || !(flags & CF_STAT))) {
+    int saved = errno;
+
+    (void)fchmod(s->out, (mode_t)mode);
+    errno = saved;
+  }
+
+  if (rc < 0)
     return -1;
   return flags & CF_MOVE ? unlink(s->src) : 0;
 }
