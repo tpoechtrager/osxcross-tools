@@ -27,6 +27,8 @@ UC_CC ?=
 UC_JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 HOST_OS := $(shell uname -s)
 CPPFLAGS += -I.
+# 32-bit hosts: 64-bit file offsets and time_t (64-bit hosts have them anyway).
+CPPFLAGS += -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64
 SRCS := main.cpp $(wildcard core/*.cpp driver/*.cpp syscalls/*.cpp support/*.cpp \
                      macho/*.cpp cpu/*.cpp cpu/native/*.cpp)
 ifeq ($(UNICORN),1)
