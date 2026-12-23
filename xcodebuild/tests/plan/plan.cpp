@@ -1484,6 +1484,32 @@ TEST("the search paths of searchpaths") {
                                           dir + "/fw -filelist ");
 }
 
+TEST("system headers in directories that are searched already") {
+  static const struct {
+    const char *user;
+    const char *header;
+    const char *system;
+    const char *flags;
+  } Cases[] = {
+      {"", "inc", "inc other", " -Iinc -isystem other "},
+      {"inc", "", "inc other/", " -isystem other "},
+      {"", "", "inc other inc", " -isystem inc -isystem other -I"},
+      {"", "inc/", "inc", "/include -Iinc -I"},
+  };
+
+  for (const auto &c : Cases) {
+    Planned p;
+    makePlan("tool", "tool",
+             {{"USER_HEADER_SEARCH_PATHS", c.user},
+              {"HEADER_SEARCH_PATHS", c.header},
+              {"SYSTEM_HEADER_SEARCH_PATHS", c.system}},
+             p);
+    const plan::Step *compile = findStep(p.steps, "CompileC");
+    REQUIRE(compile);
+    CHECK_CONTAINS(join(compile->command), c.flags);
+  }
+}
+
 TEST("a recursive search path") {
   // Apple's log of the configuration Recursive of searchpaths has -Iinc,
   // -Ffw and -Llib for $(SRCROOT)/inc/** and the others, relative to the

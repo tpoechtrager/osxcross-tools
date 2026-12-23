@@ -89,7 +89,9 @@ std::vector<std::string> getSearchPaths(const settings::Table &table,
 
   for (const std::string &entry : getList(table, setting)) {
     if (entry.size() < 3 || entry.compare(entry.size() - 3, 3, "/**") != 0) {
-      dirs.push_back(entry);
+      const size_t end = entry.find_last_not_of('/');
+      dirs.push_back(end == std::string::npos ? "/"
+                                              : entry.substr(0, end + 1));
       continue;
     }
 
@@ -389,12 +391,13 @@ struct Planner {
   }
 
   // As measured, a target with modules compiles with the overlay if any
-  // target of the project defines a module.
-  bool usesOverlay() const {
-    if (!isYes(table, "CLANG_ENABLE_MODULES"))
+  // target of the project defines a module. t has the settings of an
+  // architecture.
+  bool usesOverlay(const settings::Table &t) const {
+    if (!isYes(t, "CLANG_ENABLE_MODULES"))
       return false;
 
-    if (isYes(table, "DEFINES_MODULE"))
+    if (isYes(t, "DEFINES_MODULE"))
       return true;
 
     for (const auto &product : products) {
@@ -408,7 +411,7 @@ struct Planner {
   // With the overlay, the framework headers of the other targets are found
   // in their products, which the overlay maps to the sources. Without it,
   // the map of all targets has them.
-  std::vector<std::string> getHeaderMapFlags() {
+  std::vector<std::string> getHeaderMapFlags(const settings::Table &t) {
     std::vector<std::string> flags;
 
     if (!isYes(table, "USE_HEADERMAP"))
@@ -419,7 +422,7 @@ struct Planner {
     flags = {"-iquote", base + "-generated-files.hmap",
              "-I" + base + "-own-target-headers.hmap"};
 
-    if (usesOverlay())
+    if (usesOverlay(t))
       append(flags, {"-I" + base + "-all-non-framework-target-headers.hmap",
                      "-ivfsoverlay", getOverlayPath()});
     else
@@ -435,20 +438,30 @@ struct Planner {
     // finds the user headers as well.
     const bool always = isYesByDefault(t, "ALWAYS_SEARCH_USER_PATHS");
 
-    for (const std::string &dir :
-         getSearchPaths(t, "USER_HEADER_SEARCH_PATHS")) {
+    std::vector<std::string> searched =
+        getSearchPaths(t, "USER_HEADER_SEARCH_PATHS");
+
+    for (const std::string &dir : searched) {
       if (always)
         flags.push_back("-I" + dir);
       else
         append(flags, {"-iquote", dir});
     }
 
-    for (const std::string &dir : getHeaderSearchPaths(t))
+    for (const std::string &dir : getHeaderSearchPaths(t)) {
       flags.push_back("-I" + dir);
+      searched.push_back(dir);
+    }
 
+    // Xcode leaves out directories that are searched already.
     for (const std::string &dir :
-         getSearchPaths(t, "SYSTEM_HEADER_SEARCH_PATHS"))
+         getSearchPaths(t, "SYSTEM_HEADER_SEARCH_PATHS")) {
+      if (std::find(searched.begin(), searched.end(), dir) != searched.end())
+        continue;
+
       append(flags, {"-isystem", dir});
+      searched.push_back(dir);
+    }
 
     if (isYesByDefault(t, "ENABLE_DEFAULT_HEADER_SEARCH_PATHS")) {
       const std::string derived = t.get("DERIVED_FILE_DIR");
@@ -799,7 +812,7 @@ struct Planner {
     std::vector<std::string> &c = step.command;
     c = {"-target", getTriple(archTable, arch)};
     append(c, getCompilerOptions(archTable, language));
-    append(c, getHeaderMapFlags());
+    append(c, getHeaderMapFlags(archTable));
     append(c, getSearchPathFlags(archTable));
     append(c, getOtherCompilerFlags(archTable, cxx));
     c = sortCompilerArguments(c);
@@ -2071,12 +2084,17 @@ struct Planner {
     append(headers, moduleMaps);
 
     // The overlay is written once for all targets, by the first.
-    if (usesOverlay())
-      headers.push_back(getOverlayPath());
+    const std::string overlay = getOverlayPath();
 
     for (Step &step : steps) {
-      if (step.kind == "CompileC")
-        append(step.inputs, headers);
+      if (step.kind != "CompileC")
+        continue;
+
+      append(step.inputs, headers);
+
+      if (std::find(step.command.begin(), step.command.end(), overlay) !=
+          step.command.end())
+        step.inputs.push_back(overlay);
     }
   }
 
