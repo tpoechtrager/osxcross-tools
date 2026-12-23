@@ -143,6 +143,20 @@ TEST("a chain to the anchor passes") {
   CHECK(verify(pki.signer, {pki.intermediate}, pki.root, policy, error));
 }
 
+TEST("the hash algorithms of certificate signatures") {
+  harness::requireOpenSSL();
+  const x509::Certificate root = makeCertificate("root", "", RootExt);
+
+  for (const char *hash : {"-sha1", "-sha256", "-sha384", "-sha512"}) {
+    ut::Context context(hash);
+    const x509::Certificate signer =
+        makeCertificate("signer", "root", SignerExt, "3650", {hash});
+    std::string error;
+    CHECK(x509::isSignedBy(signer, root, error));
+    CHECK(!x509::isSignedBy(root, signer, error));
+  }
+}
+
 TEST("chains that do not reach the anchor") {
   harness::requireOpenSSL();
   const PKI pki = makePKI();

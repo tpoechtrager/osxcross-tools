@@ -37,6 +37,7 @@ const char *const OIDTimeStamping = "1.3.6.1.5.5.7.3.8";
 const char *const OIDSHA1 = "1.3.14.3.2.26";
 const char *const OIDSHA256 = "2.16.840.1.101.3.4.2.1";
 const char *const OIDSHA384 = "2.16.840.1.101.3.4.2.2";
+const char *const OIDSHA512 = "2.16.840.1.101.3.4.2.3";
 const char *const OIDRSAWithSHA1 = "1.2.840.113549.1.1.5";
 const char *const OIDRSAWithSHA256 = "1.2.840.113549.1.1.11";
 const char *const OIDECDSAWithSHA256 = "1.2.840.10045.4.3.2";
@@ -162,6 +163,9 @@ crypto::HashAlgorithm getDigestAlgorithm(const std::string &oid) {
 
   if (oid == OIDSHA384)
     return crypto::SHA384;
+
+  if (oid == OIDSHA512)
+    return crypto::SHA512;
 
   return crypto::UNKNOWN_HASH_ALGORITHM;
 }

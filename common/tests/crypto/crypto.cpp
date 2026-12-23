@@ -157,6 +157,7 @@ TEST("digest sizes and names") {
   CHECK_EQ(crypto::getDigestSize(crypto::SHA1), 20u);
   CHECK_EQ(crypto::getDigestSize(crypto::SHA256), 32u);
   CHECK_EQ(crypto::getDigestSize(crypto::SHA384), 48u);
+  CHECK_EQ(crypto::getDigestSize(crypto::SHA512), 64u);
   CHECK_EQ(crypto::getDigestSize(crypto::UNKNOWN_HASH_ALGORITHM), 0u);
   CHECK_EQ(crypto::getHashAlgorithmName(crypto::SHA384), "sha384");
   CHECK_EQ(crypto::getCurveFieldSize(crypto::P256), 32u);
@@ -200,7 +201,7 @@ TEST("a hasher takes data in pieces and starts over after finish") {
 
   for (const crypto::Backend *backend : crypto::getBackends()) {
     for (crypto::HashAlgorithm algorithm :
-         {crypto::SHA1, crypto::SHA256, crypto::SHA384}) {
+         {crypto::SHA1, crypto::SHA256, crypto::SHA384, crypto::SHA512}) {
       ut::Context context(std::string(backend->getName()) + " " +
                           crypto::getHashAlgorithmName(algorithm));
       const std::string expected = digestOf(*backend, algorithm, data);
@@ -246,7 +247,7 @@ TEST("RSA signatures are the ones of openssl pkeyutl") {
     publicKey.publicExponent = key.publicExponent;
 
     for (crypto::HashAlgorithm algorithm :
-         {crypto::SHA1, crypto::SHA256, crypto::SHA384}) {
+         {crypto::SHA1, crypto::SHA256, crypto::SHA384, crypto::SHA512}) {
       const char *name = crypto::getHashAlgorithmName(algorithm);
       const util::Bytes digest =
           crypto::hash(algorithm, util::toBytes(std::string("data ") + bits));

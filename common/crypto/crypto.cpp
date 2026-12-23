@@ -36,6 +36,8 @@ size_t getDigestSize(HashAlgorithm algorithm) {
     return 32;
   case SHA384:
     return 48;
+  case SHA512:
+    return 64;
   case UNKNOWN_HASH_ALGORITHM:
     break;
   }
@@ -51,6 +53,8 @@ const char *getHashAlgorithmName(HashAlgorithm algorithm) {
     return "sha256";
   case SHA384:
     return "sha384";
+  case SHA512:
+    return "sha512";
   case UNKNOWN_HASH_ALGORITHM:
     break;
   }
@@ -64,6 +68,7 @@ size_t getHashBlockSize(HashAlgorithm algorithm) {
   case SHA256:
     return 64;
   case SHA384:
+  case SHA512:
     return 128;
   case UNKNOWN_HASH_ALGORITHM:
     break;

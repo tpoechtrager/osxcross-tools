@@ -64,6 +64,9 @@ void checkVectors() {
   CHECK_EQ(digest<crypto::builtin::Sha384>(abc, 3),
            "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"
            "8086072ba1e7cc2358baeca134c825a7");
+  CHECK_EQ(digest<crypto::builtin::Sha512>(abc, 3),
+           "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
+           "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
 
   // NIST: the 448-bit message of FIPS 180-4 (two blocks after padding).
   const util::Bytes long448 = util::toBytes(
@@ -93,7 +96,8 @@ void checkAgainstHashlib() {
     const util::Bytes data = pattern(size);
     got += digest<crypto::builtin::Sha1>(data, 1000000) + " " +
            digest<crypto::builtin::Sha256>(data, 1000000) + " " +
-           digest<crypto::builtin::Sha384>(data, 1000000) + "\n";
+           digest<crypto::builtin::Sha384>(data, 1000000) + " " +
+           digest<crypto::builtin::Sha512>(data, 1000000) + "\n";
 
     // Pieces must not change the result.
     for (size_t piece : {size_t(1), size_t(3), size_t(63), size_t(64),
@@ -106,6 +110,8 @@ void checkAgainstHashlib() {
                digest<crypto::builtin::Sha256>(data, 1000000));
       CHECK_EQ(digest<crypto::builtin::Sha384>(data, piece),
                digest<crypto::builtin::Sha384>(data, 1000000));
+      CHECK_EQ(digest<crypto::builtin::Sha512>(data, piece),
+               digest<crypto::builtin::Sha512>(data, 1000000));
     }
   }
 
@@ -115,7 +121,8 @@ void checkAgainstHashlib() {
       "    n = int(size)\n"
       "    d = bytes((i * 31 + n + (i >> 9)) & 255 for i in range(n))\n"
       "    print(hashlib.sha1(d).hexdigest(), hashlib.sha256(d).hexdigest(),\n"
-      "          hashlib.sha384(d).hexdigest())\n",
+      "          hashlib.sha384(d).hexdigest(),\n"
+      "          hashlib.sha512(d).hexdigest())\n",
       [&] {
         std::vector<std::string> args;
 

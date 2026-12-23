@@ -130,7 +130,7 @@ const uint32_t Sha256K[64] = {
 
 // FIPS 180-4, 4.2.3: the first 64 bits of the fractional parts of the cube
 // roots of the first 80 primes.
-const uint64_t Sha384K[80] = {
+const uint64_t Sha512K[80] = {
     0x428a2f98d728ae22ULL, 0x7137449123ef65cdULL,
     0xb5c0fbcfec4d3b2fULL, 0xe9b5dba58189dbbcULL,
     0x3956c25bf348b538ULL, 0x59f111f1b605d019ULL,
@@ -180,6 +180,14 @@ const uint32_t Sha256Initial[8] = {
     0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 };
 
+// FIPS 180-4, 5.3.5: the same of the first eight primes.
+const uint64_t Sha512Initial[8] = {
+    0x6a09e667f3bcc908ULL, 0xbb67ae8584caa73bULL,
+    0x3c6ef372fe94f82bULL, 0xa54ff53a5f1d36f1ULL,
+    0x510e527fade682d1ULL, 0x9b05688c2b3e6c1fULL,
+    0x1f83d9abfb41bd6bULL, 0x5be0cd19137e2179ULL,
+};
+
 // FIPS 180-4, 5.3.4: the first 64 bits of the fractional parts of the square
 // roots of the ninth through sixteenth primes.
 const uint64_t Sha384Initial[8] = {
@@ -216,7 +224,8 @@ constexpr size_t Sha1::BlockSize;
 constexpr size_t Sha256::DigestSize;
 constexpr size_t Sha256::BlockSize;
 constexpr size_t Sha384::DigestSize;
-constexpr size_t Sha384::BlockSize;
+constexpr size_t Sha512::DigestSize;
+constexpr size_t Sha512::BlockSize;
 
 //
 // The compression functions of SHA-1 and SHA-256. On x86 CPUs with the SHA
@@ -606,34 +615,43 @@ void sha256CompressGeneric(uint32_t *state, const uint8_t *blocks,
 } // unnamed namespace
 
 //
-// SHA-384 (FIPS 180-4, 6.4 and 6.5)
+// SHA-512 and SHA-384 (FIPS 180-4, 6.4 and 6.5)
 //
 
-void Sha384::reset() {
-  std::memcpy(state, Sha384Initial, sizeof(state));
+Sha512::Sha512() : Sha512(Sha512Initial, DigestSize) {}
+
+Sha512::Sha512(const uint64_t *initial, size_t digestSize)
+    : initial(initial), digestSize(digestSize) {
+  reset();
+}
+
+Sha384::Sha384() : Sha512(Sha384Initial, DigestSize) {}
+
+void Sha512::reset() {
+  std::memcpy(state, initial, sizeof(state));
   bufferSize = 0;
   totalSize = 0;
 }
 
-void Sha384::update(const uint8_t *data, size_t size) {
+void Sha512::update(const uint8_t *data, size_t size) {
   totalSize += size;
-  bufferedUpdate(*this, buffer, bufferSize, data, size, &Sha384::compress);
+  bufferedUpdate(*this, buffer, bufferSize, data, size, &Sha512::compress);
 }
 
-void Sha384::finish(uint8_t *digest) {
+void Sha512::finish(uint8_t *digest) {
   // The length field has 16 bytes; its upper 8 stay zero.
-  pad(*this, buffer, bufferSize, totalSize, 16, &Sha384::compress);
+  pad(*this, buffer, bufferSize, totalSize, 16, &Sha512::compress);
 
-  for (int i = 0; i < 6; ++i)
+  for (size_t i = 0; i < digestSize / 8; ++i)
     storeBE64(digest + 8 * i, state[i]);
 }
 
-void Sha384::compress(const uint8_t *blocks, size_t count) {
+void Sha512::compress(const uint8_t *blocks, size_t count) {
   for (; count; --count, blocks += BlockSize)
     compressBlock(blocks);
 }
 
-void Sha384::compressBlock(const uint8_t *block) {
+void Sha512::compressBlock(const uint8_t *block) {
   uint64_t w[80];
 
   for (int t = 0; t < 16; ++t)
@@ -653,7 +671,7 @@ void Sha384::compressBlock(const uint8_t *block) {
   for (int t = 0; t < 80; ++t) {
     uint64_t sum1 = rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41);
     uint64_t ch = (e & f) ^ (~e & g);
-    uint64_t t1 = h + sum1 + ch + Sha384K[t] + w[t];
+    uint64_t t1 = h + sum1 + ch + Sha512K[t] + w[t];
     uint64_t sum0 = rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39);
     uint64_t maj = (a & b) ^ (a & c) ^ (b & c);
     uint64_t t2 = sum0 + maj;

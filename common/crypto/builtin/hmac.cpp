@@ -24,7 +24,7 @@ Hmac::Hmac(HashAlgorithm algorithm, const uint8_t *key, size_t keySize)
   assert(hasher);
 
   // The block size of the hash (FIPS 180-4, 1).
-  const size_t blockSize = algorithm == SHA384 ? 128 : 64;
+  const size_t blockSize = getHashBlockSize(algorithm);
   Bytes block(blockSize, 0);
 
   if (keySize > blockSize) {

@@ -52,6 +52,8 @@ std::unique_ptr<Hasher> BuiltinBackend::createHasher(
     return std::unique_ptr<Hasher>(new BuiltinHasher<Sha256, SHA256>);
   case SHA384:
     return std::unique_ptr<Hasher>(new BuiltinHasher<Sha384, SHA384>);
+  case SHA512:
+    return std::unique_ptr<Hasher>(new BuiltinHasher<Sha512, SHA512>);
   case UNKNOWN_HASH_ALGORITHM:
     break;
   }
@@ -61,7 +63,7 @@ std::unique_ptr<Hasher> BuiltinBackend::createHasher(
 
 bool checkDigest(HashAlgorithm algorithm, size_t digestSize,
                  std::string &error) {
-  if (algorithm != SHA1 && algorithm != SHA256 && algorithm != SHA384) {
+  if (!getDigestSize(algorithm)) {
     error = "unsupported hash algorithm";
     return false;
   }

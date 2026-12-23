@@ -29,7 +29,7 @@
 #ifndef OSXCROSS_COMMON_CRYPTO_BUILTIN_SHA_H
 #define OSXCROSS_COMMON_CRYPTO_BUILTIN_SHA_H
 
-// SHA-1, SHA-256 and SHA-384 after FIPS 180-4. Each class hashes one
+// SHA-1, SHA-256, SHA-384 and SHA-512 after FIPS 180-4. Each class hashes one
 // message at a time: update() any number of times, then finish(), which
 // writes DigestSize bytes. reset() starts the next message.
 
@@ -41,8 +41,8 @@ namespace builtin {
 
 // The code that compresses the blocks of SHA-1 and SHA-256: "sha-ni" if the
 // CPU has the SHA extensions of x86, else "generic". The environment variable
-// OSXCROSS_TOOLS_SHA=generic selects the generic C code. SHA-384 always uses
-// C.
+// OSXCROSS_TOOLS_SHA=generic selects the generic C code. SHA-384 and SHA-512
+// always use C.
 const char *getShaImplementation();
 
 // For the tests: true selects the generic code for SHA-1 and SHA-256, false
@@ -88,29 +88,41 @@ private:
   uint64_t totalSize;
 };
 
-// SHA-384 is SHA-512 with other initial values and a truncated result
-// (FIPS 180-4, 6.5).
-class Sha384 {
+class Sha512 {
 public:
-  static constexpr size_t DigestSize = 48;
+  static constexpr size_t DigestSize = 64;
   static constexpr size_t BlockSize = 128;
 
-  Sha384() { reset(); }
+  Sha512();
   void reset();
   void update(const uint8_t *data, size_t size);
   void finish(uint8_t *digest);
+
+protected:
+  Sha512(const uint64_t *initial, size_t digestSize);
 
 private:
   void compress(const uint8_t *blocks, size_t count);
 
   void compressBlock(const uint8_t *block);
 
+  const uint64_t *initial;
+  size_t digestSize;
   uint64_t state[8];
   uint8_t buffer[BlockSize];
   size_t bufferSize;
   // Messages are far below 2^64 bytes, so the upper half of the 128-bit
   // length field is always zero.
   uint64_t totalSize;
+};
+
+// SHA-384 is SHA-512 with other initial values and a truncated result
+// (FIPS 180-4, 6.5).
+class Sha384 : public Sha512 {
+public:
+  static constexpr size_t DigestSize = 48;
+
+  Sha384();
 };
 
 } // namespace builtin

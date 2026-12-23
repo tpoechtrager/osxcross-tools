@@ -36,7 +36,7 @@ const char *const P256Order =
     "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
 
 const crypto::HashAlgorithm Algorithms[] = {crypto::SHA1, crypto::SHA256,
-                                            crypto::SHA384};
+                                            crypto::SHA384, crypto::SHA512};
 
 struct Backends {
   const crypto::Backend *builtin;

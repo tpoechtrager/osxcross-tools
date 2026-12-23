@@ -313,9 +313,11 @@ crypto::HashAlgorithm getSignatureHash(const std::string &oid, bool &rsa) {
       {"1.2.840.113549.1.1.5", crypto::SHA1, true},
       {"1.2.840.113549.1.1.11", crypto::SHA256, true},
       {"1.2.840.113549.1.1.12", crypto::SHA384, true},
+      {"1.2.840.113549.1.1.13", crypto::SHA512, true},
       {"1.2.840.10045.4.1", crypto::SHA1, false},
       {"1.2.840.10045.4.3.2", crypto::SHA256, false},
       {"1.2.840.10045.4.3.3", crypto::SHA384, false},
+      {"1.2.840.10045.4.3.4", crypto::SHA512, false},
   };
 
   for (const Algorithm &algorithm : Algorithms) {

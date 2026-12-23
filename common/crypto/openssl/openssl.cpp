@@ -111,6 +111,8 @@ const EVP_MD *getDigest(HashAlgorithm algorithm) {
     return EVP_sha256();
   case SHA384:
     return EVP_sha384();
+  case SHA512:
+    return EVP_sha512();
   case UNKNOWN_HASH_ALGORITHM:
     break;
   }

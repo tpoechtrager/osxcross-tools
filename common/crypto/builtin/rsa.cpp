@@ -38,6 +38,9 @@ const uint8_t Sha256Prefix[] = {0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60,
 const uint8_t Sha384Prefix[] = {0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60,
                                 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
                                 0x02, 0x05, 0x00, 0x04, 0x30};
+const uint8_t Sha512Prefix[] = {0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60,
+                                0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
+                                0x03, 0x05, 0x00, 0x04, 0x40};
 
 BigNum toBigNum(const Bytes &bytes) {
   return BigNum::fromBytes(bytes.data(), bytes.size());
@@ -60,9 +63,13 @@ bool encode(HashAlgorithm algorithm, const uint8_t *digest,
     prefix = Sha256Prefix;
     prefixSize = sizeof(Sha256Prefix);
     break;
-  default:
+  case SHA384:
     prefix = Sha384Prefix;
     prefixSize = sizeof(Sha384Prefix);
+    break;
+  default:
+    prefix = Sha512Prefix;
+    prefixSize = sizeof(Sha512Prefix);
     break;
   }
 

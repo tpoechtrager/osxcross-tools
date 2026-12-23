@@ -47,17 +47,18 @@ enum HashAlgorithm {
   SHA1,
   SHA256,
   SHA384,
+  SHA512,
   UNKNOWN_HASH_ALGORITHM
 };
 
-// 20, 32 or 48; 0 for UNKNOWN_HASH_ALGORITHM.
+// 20, 32, 48 or 64; 0 for UNKNOWN_HASH_ALGORITHM.
 size_t getDigestSize(HashAlgorithm algorithm);
 
-// "sha1", "sha256", "sha384" or "unknown".
+// "sha1", "sha256", "sha384", "sha512" or "unknown".
 const char *getHashAlgorithmName(HashAlgorithm algorithm);
 
 // The size of the blocks that the hash compresses, for HMAC: 64 for SHA1
-// and SHA256, 128 for SHA384, 0 for UNKNOWN_HASH_ALGORITHM.
+// and SHA256, 128 for SHA384 and SHA512, 0 for UNKNOWN_HASH_ALGORITHM.
 size_t getHashBlockSize(HashAlgorithm algorithm);
 
 // Incremental hash. A Hasher is used by one thread at a time; separate
@@ -151,7 +152,8 @@ size_t getBlockSize(BlockCipher cipher);
  *
  * 'digest' is always the hash of the signed data computed with
  * 'algorithm'; 'digestSize' must be getDigestSize(algorithm), otherwise the
- * method fails. Every method accepts SHA1, SHA256 and SHA384.
+ * method fails. Every method accepts SHA1, SHA256, SHA384
+ * and SHA512.
  *
  * A Backend has no mutable state; its const methods may be called from
  * several threads at once.
@@ -164,7 +166,7 @@ public:
   // "openssl" or "builtin".
   virtual const char *getName() const = 0;
 
-  // Never returns null for SHA1, SHA256 and SHA384; returns null for
+  // Never returns null for the four algorithms; returns null for
   // UNKNOWN_HASH_ALGORITHM.
   virtual std::unique_ptr<Hasher> createHasher(
       HashAlgorithm algorithm) const = 0;

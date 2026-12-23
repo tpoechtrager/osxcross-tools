@@ -35,7 +35,7 @@ util::Bytes hex(const std::string &text) {
 }
 
 const crypto::HashAlgorithm Algorithms[] = {crypto::SHA1, crypto::SHA256,
-                                            crypto::SHA384};
+                                            crypto::SHA384, crypto::SHA512};
 
 // The value of the openssl kdf PKCS12KDF, without the colons.
 std::string opensslPKCS12Key(crypto::HashAlgorithm algorithm,

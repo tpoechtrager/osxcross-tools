@@ -126,7 +126,7 @@ TEST("the keys and hash algorithms of a signer") {
   for (const char *keyType : {"rsa:2048", "ec:P-256", "ec:P-384"}) {
     const harness::TestPKI pki = harness::makeTestPKI(keyType, keyType + 3);
 
-    for (const char *digest : {"sha1", "sha256", "sha384"}) {
+    for (const char *digest : {"sha1", "sha256", "sha384", "sha512"}) {
       ut::Context context(std::string(keyType) + " " + digest);
       const util::Bytes der = util::toBytes(
           harness::runOpenSSL({"cms", "-sign", "-binary", "-md", digest,

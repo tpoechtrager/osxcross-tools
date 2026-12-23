@@ -41,7 +41,7 @@ namespace {
 const char *const Unchanged = "unchanged";
 
 const crypto::HashAlgorithm Algorithms[] = {
-    crypto::SHA1, crypto::SHA256, crypto::SHA384,
+    crypto::SHA1, crypto::SHA256, crypto::SHA384, crypto::SHA512,
     crypto::UNKNOWN_HASH_ALGORITHM};
 
 const char *const P256Order =
