@@ -37,6 +37,7 @@
 #include "bundle/structure.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/crypto/crypto.h"
@@ -299,8 +300,17 @@ bool makeEntry(const Entry &entry, const std::vector<uint8_t> &hashTypes,
       return false;
     }
 
+    if (!util::isUTF8(target)) {
+      error = entry.fullPath + ": the target of the link is not UTF-8";
+      return false;
+    }
+
     value = plist::makeDict();
     value.set("symlink", plist::makeString(target));
+
+    if (entry.rule->optional)
+      value.set("optional", plist::makeBoolean(true));
+
     return true;
   }
 
@@ -314,6 +324,10 @@ bool makeEntry(const Entry &entry, const std::vector<uint8_t> &hashTypes,
     value = plist::makeDict();
     value.set("cdhash", plist::makeData(util::toString(cdHash)));
     value.set("requirement", plist::makeString(requirement));
+
+    if (entry.rule->optional)
+      value.set("optional", plist::makeBoolean(true));
+
     return true;
   }
 
@@ -429,6 +443,12 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
 
   for (const Entry &entry : entries) {
     plist::Value value;
+
+    // CodeResources is UTF-8.
+    if (!util::isUTF8(entry.path)) {
+      error = entry.fullPath + ": the file name is not UTF-8";
+      return false;
+    }
 
     if (Changes::isTemporary(entry.fullPath, error))
       return false;

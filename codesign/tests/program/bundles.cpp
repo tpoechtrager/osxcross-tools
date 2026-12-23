@@ -1027,3 +1027,32 @@ TEST("the identifier of a bundle without CFBundleIdentifier") {
                      std::string("\nIdentifier=") + c.identifier + "\n");
   }
 }
+
+TEST("links in a localization are optional") {
+  const std::string app = harness::makeMacApp();
+  const std::string lproj = app + "/Contents/Resources/de.lproj";
+  REQUIRE(ut::writeFile(lproj + "/x.strings", "\"a\" = \"b\";\n"));
+  REQUIRE(ut::makeSymlink("x.strings", lproj + "/y.strings"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  REQUIRE(remove((lproj + "/y.strings").c_str()) == 0);
+  REQUIRE(remove((lproj + "/x.strings").c_str()) == 0);
+  REQUIRE(rmdir(lproj.c_str()) == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+}
+
+TEST("a file name that is not UTF-8 is not sealed") {
+  const std::string app = harness::makeMacApp();
+  const std::string name = app + "/Contents/Resources/a\xff.txt";
+
+  if (FILE *file = fopen(name.c_str(), "w"))
+    fclose(file);
+  else
+    SKIP("the filesystem takes only UTF-8 names");
+
+  const ut::RunResult result =
+      harness::runCodesign({"-s", "-", "--deep", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "/Contents/Resources/a\xff.txt: the file name is "
+                             "not UTF-8");
+  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
+}
