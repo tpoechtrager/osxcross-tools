@@ -1,6 +1,6 @@
 /* Which A64 instruction a word is, for the CPU features that code for Apple's platforms uses and an ARMv8.0 CPU lacks.
  * Used by the helper (C, freestanding) and the loader (C++14), on every host.
- * LSE, RCpc, RCpc2, SHA3, DotProd and JSCVT are matched exactly: a reserved encoding is A64_UNKNOWN. The patterns of the
+ * LSE, RCpc, RCpc2, SHA3, DotProd, RDM and JSCVT are matched exactly: a reserved encoding is A64_UNKNOWN. The patterns of the
  * other features also match reserved encodings. */
 #ifndef INSN_AARCH64_H
 #define INSN_AARCH64_H
@@ -46,10 +46,15 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xffe00000, 0xce800000, A64_XAR},
       {0x9fe0fc00, 0x0e809400, A64_DOT},
       {0x9fc0f400, 0x0f80e000, A64_DOT_ELEMENT},
-      {0xbf20f400, 0x2e008400, A64_RDM},
-      {0xff20f400, 0x7e008400, A64_RDM},
-      {0xbf00d400, 0x2f00d000, A64_RDM},
-      {0xff00d400, 0x7f00d000, A64_RDM},
+      /* RDM: halfwords and words (size 01 and 10) */
+      {0xbfe0f400, 0x2e408400, A64_RDM},
+      {0xbfe0f400, 0x2e808400, A64_RDM},
+      {0xffe0f400, 0x7e408400, A64_RDM},
+      {0xffe0f400, 0x7e808400, A64_RDM},
+      {0xbfc0d400, 0x2f40d000, A64_RDM}, /* by element */
+      {0xbfc0d400, 0x2f80d000, A64_RDM},
+      {0xffc0d400, 0x7f40d000, A64_RDM},
+      {0xffc0d400, 0x7f80d000, A64_RDM},
       {0xbf20e400, 0x2e00c400, A64_FCMA},
       {0xbf20ec00, 0x2e00e400, A64_FCMA},
       {0xbf009400, 0x2f001000, A64_FCMA},

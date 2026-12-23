@@ -216,6 +216,47 @@ static void dot_product(enum a64_kind kind, uint32_t insn, struct emu_state* s) 
   s->v[RD(insn)][1] = result[1];
 }
 
+/* Element I of 8 << SIZE bits, with its sign. */
+static int64_t element(const uint64_t* v, unsigned i, unsigned size) {
+  unsigned bit = i * (8u << size);
+
+  return sign_extend(v[bit / 64] >> bit % 64, size);
+}
+
+/* sqrdmlah and sqrdmlsh of halfwords and words: D plus or minus twice the product, rounded, the upper half of that
+ * with saturation. QC of FPSR records a saturation. */
+static void rounding_multiply_add(uint32_t insn, struct emu_state* s) {
+  unsigned size = insn >> 22 & 3, bits = 8u << size, rm = RM(insn), index = 0;
+  int scalar = insn >> 28 & 1, by_element = insn >> 24 & 1;
+  unsigned lanes = scalar ? 1 : (insn >> 30 & 1 ? 128 : 64) / bits;
+  int64_t factor = (insn >> (by_element ? 13 : 11) & 1) ? -2 : 2, max = (int64_t)((1ull << (bits - 1)) - 1);
+  uint64_t result[2] = {0, 0};
+
+  if (by_element) {
+    index = (insn >> 11 & 1) << 1 | (insn >> 21 & 1);
+    if (size == 1) {
+      index = index << 1 | (insn >> 20 & 1);
+      rm &= 15;
+    }
+  }
+
+  for (unsigned i = 0; i < lanes; i++) {
+    int64_t n = element(s->v[RN(insn)], i, size), m = element(s->v[rm], by_element ? index : i, size);
+    __int128 sum = ((__int128)element(s->v[RD(insn)], i, size) << bits) + (__int128)factor * n * m +
+                   ((__int128)1 << (bits - 1));
+    __int128 high = sum >> bits;
+
+    if (high > max || high < -max - 1) {
+      high = high > max ? max : -max - 1;
+      *s->fpsr |= 1u << 27; /* QC */
+    }
+    result[i * bits / 64] |= zero_extend((uint64_t)high, size) << i * bits % 64;
+  }
+
+  s->v[RD(insn)][0] = result[0];
+  s->v[RD(insn)][1] = result[1];
+}
+
 enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
   enum a64_kind kind = a64_decode(insn);
 
@@ -243,6 +284,11 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
       if (!s->v)
         return EMU_UNKNOWN;
       dot_product(kind, insn, s);
+      return EMU_DONE;
+    case A64_RDM:
+      if (!s->v)
+        return EMU_UNKNOWN;
+      rounding_multiply_add(insn, s);
       return EMU_DONE;
     case A64_JSCVT:
       return s->v ? emulate_float(kind, insn, s) : EMU_UNKNOWN;

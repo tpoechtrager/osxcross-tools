@@ -1,4 +1,4 @@
-/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3, DotProd and JSCVT for CPUs without them. It knows the registers
+/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM and JSCVT for CPUs without them. It knows the registers
  * and the memory of the program, but no signals and nothing of the loader. */
 #ifndef EMULATE_AARCH64_H
 #define EMULATE_AARCH64_H

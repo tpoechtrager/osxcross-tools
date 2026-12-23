@@ -106,14 +106,24 @@ static uint64_t random_float(unsigned bits) {
   return sign << (bits - 1) | exponent << mantissa | (m & fraction);
 }
 
-/* 64 bits of floating-point numbers of BITS bits, of integers if BITS is 0. */
-static uint64_t random_vector(unsigned bits) {
+/* A signed integer of BITS bits, often at an end of the range, where results saturate. */
+static uint64_t random_lane(unsigned bits) {
+  const uint64_t min = 1ull << (bits - 1), edges[] = {min, min + 1, min - 1, min - 2, ~0ull, 0, 1, min >> 1};
+  const uint64_t value = below(2) ? random64() : edges[below(sizeof edges / sizeof edges[0])];
+
+  return value & (~0ull >> (64 - bits));
+}
+
+/* 64 bits of numbers: floating-point numbers of LANES bits if that is positive, integers of -LANES bits if it is
+ * negative, random_value() if it is 0. */
+static uint64_t random_vector(int lanes) {
+  const unsigned bits = (unsigned)abs(lanes);
   uint64_t value = 0;
 
   if (!bits)
     return random_value();
   for (unsigned i = 0; i < 64; i += bits)
-    value |= random_float(bits) << i;
+    value |= (lanes > 0 ? random_float(bits) : random_lane(bits)) << i;
   return value;
 }
 
@@ -133,7 +143,7 @@ static const struct group {
   unsigned long hwcap;
   uint32_t insn, random; /* RANDOM: the bits besides the registers that are free */
   enum operands operands;
-  unsigned fp; /* the vector registers hold floating-point numbers of this many bits */
+  int lanes; /* what the vector registers hold, see random_vector() */
 } groups[] = {
     {"ldadd ... ldumin", 1ul << 8, 0x38200000, 0xc0c07000, ATOMIC, 0},
     {"swp", 1ul << 8, 0x38208000, 0xc0c00000, ATOMIC, 0},
@@ -151,6 +161,14 @@ static const struct group {
     {"udot, sdot", 1ul << 20, 0x0e809400, 0x60000000, VECTOR, 0},
     {"udot, sdot by element", 1ul << 20, 0x0f80e000, 0x60200800, VECTOR, 0},
     {"fjcvtzs", 1ul << 13, 0x1e7e0000, 0, UNARY, 64},
+    {"sqrdmlah, sqrdmlsh .h", 1ul << 12, 0x2e408400, 0x40000800, VECTOR, -16},
+    {"sqrdmlah, sqrdmlsh .s", 1ul << 12, 0x2e808400, 0x40000800, VECTOR, -32},
+    {"sqrdmlah, sqrdmlsh h", 1ul << 12, 0x7e408400, 0x00000800, VECTOR, -16},
+    {"sqrdmlah, sqrdmlsh s", 1ul << 12, 0x7e808400, 0x00000800, VECTOR, -32},
+    {"sqrdmlah, sqrdmlsh .h by element", 1ul << 12, 0x2f40d000, 0x40302800, VECTOR, -16},
+    {"sqrdmlah, sqrdmlsh .s by element", 1ul << 12, 0x2f80d000, 0x40302800, VECTOR, -32},
+    {"sqrdmlah, sqrdmlsh h by element", 1ul << 12, 0x7f40d000, 0x00302800, VECTOR, -16},
+    {"sqrdmlah, sqrdmlsh s by element", 1ul << 12, 0x7f80d000, 0x00302800, VECTOR, -32},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */
@@ -176,8 +194,8 @@ static int check(const struct group* g, int only_emulation) {
 
   for (int i = 0; i < 32; i++) {
     start.x[i] = random_value();
-    start.v[i][0] = random_vector(g->fp);
-    start.v[i][1] = random_vector(g->fp);
+    start.v[i][0] = random_vector(g->lanes);
+    start.v[i][1] = random_vector(g->lanes);
   }
   start.host_sp = start.host_fpcr = 0;
   /* RMode, FZ, DN and FZ16 (RES0 without FP16). FPSR starts with some of its cumulative bits. */

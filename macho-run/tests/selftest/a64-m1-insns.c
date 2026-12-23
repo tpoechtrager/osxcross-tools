@@ -1,4 +1,4 @@
-/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd and JSCVT, which Clang uses for the Apple M1. A CPU without them raises
+/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM and JSCVT, which Clang uses for the Apple M1. A CPU without them raises
    SIGILL, and macho-run --native emulates them: the results are in the right registers, the others and the flags keep
    their values, and the program goes on behind the instruction. tests/native-emulate/ has the tests of the results. */
 #include <arm_neon.h>
@@ -137,11 +137,31 @@ JS static void jscvt(void)
   }
 }
 
+#define RDM __attribute__((noinline, target("rdm")))
+
+/* QC of FPSR (bit 27) records that sqrdmlah and sqrdmlsh saturated. */
+RDM static void rdm(void)
+{
+  int16x4_t d = { 100, 32767, -32768, 0 }, n = { 16384, 32767, 32767, -32768 }, m = { 4, 32767, 32767, -32768 };
+  uint64_t fpsr;
+
+  __asm__ volatile("msr fpsr, xzr\n\tsqrdmlah %0.4h, %2.4h, %3.4h\n\tmrs %1, fpsr" : "+w"(d), "=r"(fpsr)
+                   : "w"(n), "w"(m));
+  check("sqrdmlah", vget_lane_u64(vreinterpret_u64_s16(d), 0), 0x7ffffffe7fff0066);
+  check("sqrdmlah, fpsr", fpsr, 1 << 27);
+  int32x2_t e = { 10, -10 };
+  __asm__ volatile("msr fpsr, xzr\n\tsqrdmlsh %0.2s, %2.2s, %3.s[1]\n\tmrs %1, fpsr" : "+w"(e), "=r"(fpsr)
+                   : "w"(vdup_n_s32(1 << 30)), "w"(vcombine_s32((int32x2_t) { 0, 6 }, (int32x2_t) { 0, 0 })));
+  check("sqrdmlsh", vget_lane_u64(vreinterpret_u64_s32(e), 0), 0xfffffff300000007);
+  check("sqrdmlsh, fpsr", fpsr, 0);
+}
+
 int main(void)
 {
   lse();
   rcpc();
   vectors();
   jscvt();
+  rdm();
   return failed;
 }

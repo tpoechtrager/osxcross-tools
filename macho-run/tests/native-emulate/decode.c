@@ -47,6 +47,17 @@ static const struct {
     {0x0fbfe020, A64_DOT_ELEMENT}, /* sdot v0.2s, v1.8b, v31.4b[1] */
     {0x2e428420, A64_RDM},         /* sqrdmlah v0.4h, v1.4h, v2.4h */
     {0x7fa2f020, A64_RDM},         /* sqrdmlsh s0, s1, v2.s[1] */
+    {0x6e428420, A64_RDM},         /* sqrdmlah v0.8h, v1.8h, v2.8h */
+    {0x2e9d8fdf, A64_RDM},         /* sqrdmlsh v31.2s, v30.2s, v29.2s */
+    {0x7e428420, A64_RDM},         /* sqrdmlah h0, h1, h2 */
+    {0x7e858c83, A64_RDM},         /* sqrdmlsh s3, s4, s5 */
+    {0x6fa2d820, A64_RDM},         /* sqrdmlah v0.4s, v1.4s, v2.s[3] */
+    {0x2f7ff820, A64_RDM},         /* sqrdmlsh v0.4h, v1.4h, v15.h[7] */
+    {0x7f52d820, A64_RDM},         /* sqrdmlah h0, h1, v2.h[5] */
+    {0x7f9ff820, A64_RDM},         /* sqrdmlsh s0, s1, v31.s[2] */
+    {0x6ea2b420, A64_UNKNOWN},     /* sqrdmulh v0.4s, v1.4s, v2.4s */
+    {0x0e629020, A64_UNKNOWN},     /* sqdmlal v0.4s, v1.4h, v2.4h */
+    {0x2f524020, A64_UNKNOWN},     /* mls v0.4h, v1.4h, v2.h[1] */
     {0x1ee22820, A64_FP16},        /* fadd h0, h1, h2 */
     {0x4e420c20, A64_FP16},        /* fmla v0.8h, v1.8h, v2.8h */
     {0x4e22ec20, A64_FHM},         /* fmlal v0.4s, v1.4h, v2.4h */
@@ -86,6 +97,11 @@ static const struct {
     {0x99c00041, A64_UNKNOWN}, /* ldapursw to W */
     {0xd9800041, A64_UNKNOWN}, /* sign extension of a doubleword */
     {0xd9c00041, A64_UNKNOWN},
+    {0x2e008400, A64_UNKNOWN}, /* sqrdmlah of bytes */
+    {0x2ec28420, A64_UNKNOWN}, /* sqrdmlah of doublewords */
+    {0x7e008400, A64_UNKNOWN},
+    {0x2f00d000, A64_UNKNOWN}, /* by element, size 0 */
+    {0x7fc0d000, A64_UNKNOWN}, /* by element, size 3 */
     {0x2e429420, A64_UNKNOWN}, /* udot of halfwords */
     {0x2fc2e020, A64_UNKNOWN}, /* udot by element, size 3 */
 };
