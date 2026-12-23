@@ -165,8 +165,8 @@ static int child(int how, int handler) {
       struct flock fl = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
 
       close(hold[1]);
-      fcntl(file, F_SETLK, &fl);
-      if (write(ready[1], "", 1) == 1)
+      /* The holder of the round without a handler may not have ended yet and still have the lock. */
+      if (fcntl(file, F_SETLKW, &fl) == 0 && write(ready[1], "", 1) == 1)
         read(hold[0], &c, 1); /* until the waiting process ends */
       _exit(0);
     }
