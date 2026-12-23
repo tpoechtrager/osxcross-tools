@@ -8,9 +8,10 @@
 #                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0
 #   make rt-all    every runtime again
 #   make check     self tests: arm64, arm64e, armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the tests of
-#                  split-libc.py and of the emulated arm64 instructions (tests/native-emulate), on Linux tests/mode.sh (choice of the mode), then native: x86_64 and i386 on an x86_64 Linux host, arm64, arm64_32 and
-#                  armv7 on an aarch64 Linux host (armv7 needs a CPU with AArch32). macOS: Unicorn only; helpers
-#                  and rt are skipped there
+#                  split-libc.py, symbol-variants.py and the emulated arm64 instructions (tests/native-emulate), on
+#                  Linux tests/mode.sh (choice of the mode), then native: x86_64 and i386 on an x86_64 Linux host,
+#                  arm64, arm64_32 and armv7 on an aarch64 Linux host (armv7 needs a CPU with AArch32). macOS:
+#                  Unicorn only; helpers and rt are skipped there
 #   make clean     removes build/ and the symlinks; Unicorn, ld64 and compiler-rt in tmp/ stay
 # CXX selects the compiler of the loader (default clang++; make CXX=g++). V=0 hides the output of the ld64 and
 # runtime builds and of the downloads. tmp/cctools.log and tmp/<runtime>.log have it in both cases.
@@ -60,6 +61,8 @@ check: loader
 	EMU_NATIVE=0 EMU_ARCH=i386 tests/selftest.sh
 	tests/binfmt-magic.sh
 	python3 tests/split-libc-test.py
+	python3 tests/symbol-variants-test.py
+	python3 tests/symbol-variants-test.py
 	tests/native-emulate/run.sh
 ifeq ($(HOST_ARCH)-$(HOST_OS),x86_64-Linux)
 	EMU_NATIVE=1 EMU_ARCH=x86_64 tests/selftest.sh

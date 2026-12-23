@@ -7,7 +7,8 @@ units, and programs for old macOS versions still import the plain names. The C l
 under one of these names (the one its own headers chose, or the plain name of an assembler stub), so a
 program or another unit of the library can import a name that it does not define.
 
-The names that count are the exports of the SDK's libSystem for ARCH (usr/lib/system/*.tbd) and the undefined
+The names that count are the exports of the SDK's libSystem for ARCH (usr/lib/libSystem.tbd and
+usr/lib/system/*.tbd) and the undefined
 symbols of the library (the output of llvm-nm -m -g: "(undefined) external name" or
 "address (segment,section) external name"). Two names are variants
 of each other when they are equal without $UNIX2003, $NOCANCEL and $1050; $INODE64 stays, because it changes
@@ -30,40 +31,26 @@ def key(name):
 
 
 def tbd_symbols(path, arch):
-    """The exported symbols of ARCH in a .tbd file of version 1 to 3 (archs: lists)."""
+    """The exported symbols of ARCH in a .tbd file (archs: lists up to version 3, targets: from version 4)."""
     out = set()
     archs = []
-    collecting = False
     text = open(path, encoding="utf-8", errors="replace").read()
 
-    for line in text.splitlines():
-        m = re.match(r"\s*-?\s*archs:\s*\[(.*)\]", line)
-        if m:
-            archs = [a.strip() for a in m.group(1).split(",")]
-            collecting = False
-            continue
-        m = re.match(r"\s*(symbols|weak-def-symbols|thread-local-symbols):\s*\[(.*)", line)
-        if m:
-            collecting = arch in archs
-            line = m.group(2)
-        elif not collecting or re.match(r"\s*[a-z-]+:", line):
-            collecting = False
-            continue
-        if collecting:
-            end = "]" in line
-            for tok in line.split("]")[0].split(","):
-                tok = tok.strip().strip("'\"")
-                if tok:
-                    out.add(tok)
-            if end:
-                collecting = False
+    for m in re.finditer(r"^[ \t]*(?:-[ \t]+)?([a-z-]+):[ \t]*\[([^\]]*)\]", text, re.M):
+        name = m.group(1)
+        items = [i.strip().strip("'\"") for i in m.group(2).split(",")]
+        if name in ("archs", "targets"):
+            archs = [i.split("-")[0] for i in items]
+        elif name in ("symbols", "weak-symbols", "weak-def-symbols", "thread-local-symbols") and arch in archs:
+            out.update(i for i in items if i)
     return out
 
 
 def main():
     sdk, arch, nm, out = sys.argv[1:5]
     wanted = set()
-    for tbd in glob.glob(os.path.join(sdk, "usr/lib/system/*.tbd")):
+    # An SDK may list everything in libSystem.tbd and have no usr/lib/system/ (the open SDK).
+    for tbd in glob.glob(os.path.join(sdk, "usr/lib/system/*.tbd")) + glob.glob(os.path.join(sdk, "usr/lib/libSystem.tbd")):
         wanted |= tbd_symbols(tbd, arch)
 
     defined, text = set(), set()
