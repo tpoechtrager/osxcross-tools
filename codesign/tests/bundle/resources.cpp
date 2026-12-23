@@ -21,21 +21,30 @@
 
 namespace {
 
-// Checks an app against a CodeResources file with one rule in "rules2" and
-// no files. Returns the error; empty if the file was accepted.
-std::string checkWithRule(const bundle::Bundle &bundle,
-                          const std::string &pattern) {
+// Checks an app against a CodeResources file with these rules in "rules2"
+// and no files. Returns the error; empty if the file was accepted.
+std::string checkWithRules(const bundle::Bundle &bundle,
+                           const std::vector<std::string> &patterns) {
+  std::string rules;
+
+  for (const std::string &pattern : patterns)
+    rules += "<key>" + pattern + "</key><true/>";
+
   const std::string data =
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
       "<plist version=\"1.0\"><dict><key>files2</key><dict/>"
-      "<key>rules2</key><dict><key>" + pattern + "</key><true/></dict>"
-      "</dict></plist>";
+      "<key>rules2</key><dict>" + rules + "</dict></dict></plist>";
   bundle::ResourceResult result;
   std::string error;
   bundle::checkCodeResources(bundle, util::Bytes(data.begin(), data.end()),
                              bundle::ResourceOptions(), nullptr, result,
                              error);
   return error;
+}
+
+std::string checkWithRule(const bundle::Bundle &bundle,
+                          const std::string &pattern) {
+  return checkWithRules(bundle, {pattern});
 }
 
 std::string repeat(const std::string &text, size_t count) {
@@ -66,8 +75,8 @@ TEST("CodeResources rules with deeply nested groups") {
   bundle::Bundle bundle;
   std::string error;
   REQUIRE(bundle::openBundle(harness::makeMacApp(), "", bundle, error));
-  // These needed hundreds of megabytes with glibc's regcomp.
-  CHECK_EQ(checkWithRule(bundle, repeat("(", 18) + "p" + repeat(")+", 18)),
+  // glibc's regcomp needs much memory for these.
+  CHECK_EQ(checkWithRule(bundle, repeat("(", 14) + "p" + repeat(")+", 14)),
            "");
   CHECK_EQ(checkWithRule(bundle, repeat("(", 100) + "p" + repeat(")*", 100)),
            "");
@@ -84,6 +93,26 @@ TEST("CodeResources rules with repetitions that real rules use") {
   CHECK_EQ(checkWithRule(bundle, "^(a+)(b+)(c+)(d+)(e+)(f+)(g+)(h+)(i+)$"),
            "");
   CHECK_EQ(checkWithRule(bundle, "^a" + repeat("\\+", 40) + "$"), "");
+}
+
+TEST("CodeResources rules that need too much time or memory") {
+  bundle::Bundle bundle;
+  std::string error;
+  REQUIRE(bundle::openBundle(harness::makeMacApp(), "", bundle, error));
+  const std::string message = "invalid resource rule ";
+  const std::string group = repeat("(", 6) + "()" + repeat("{255})", 6);
+  CHECK_EQ(checkWithRule(bundle, group), message + group);
+
+  // Each of them is accepted, but the limit is for all of them.
+  std::vector<std::string> patterns;
+
+  for (int i = 0; i < 100; ++i)
+    patterns.push_back("^p" + std::to_string(i) + "(a{100}){100}$");
+
+  CHECK_EQ(checkWithRule(bundle, patterns[0]), "");
+  CHECK_CONTAINS(checkWithRules(bundle, patterns), message);
+  patterns.resize(5);
+  CHECK_EQ(checkWithRules(bundle, patterns), "");
 }
 
 TEST("weak resource rules") {

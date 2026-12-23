@@ -1011,6 +1011,19 @@ TEST("limits of the pattern") {
   CHECK(!regex.compile("((a{255}){255}){255}"));
   CHECK(regex.compile("(a{255}){255}"));
   CHECK(!regex.search(repeat("a", 300)));
+  // Copies of an empty group count, too.
+  CHECK(!regex.compile(repeat("(", 6) + "()" + repeat("{255})", 6)));
+}
+
+TEST("a limit for several patterns") {
+  util::Regex regex;
+  size_t budget = 1000;
+  REQUIRE(regex.compile("a{255}", budget));
+  CHECK(budget > 0);
+  CHECK(budget < 1000 - 255);
+  CHECK(!regex.compile("(a{255}){2}", budget));
+  CHECK_EQ(budget, 0u);
+  CHECK(!regex.compile("a", budget));
 }
 
 TEST("a long text is searched in linear time") {

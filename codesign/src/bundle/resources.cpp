@@ -40,9 +40,13 @@ namespace bundle {
 
 namespace {
 
+// The budget for the patterns of a CodeResources file. The default rules
+// need about 700.
+constexpr size_t MaxPatternBudget = 1 << 17;
+
 // A rule without a compiled expression if the pattern is invalid.
 Rule makeRule(const std::string &pattern, double weight, bool omit,
-              bool optional, bool nested) {
+              bool optional, bool nested, size_t &budget) {
   Rule rule;
   rule.pattern = pattern;
   rule.weight = weight;
@@ -51,10 +55,16 @@ Rule makeRule(const std::string &pattern, double weight, bool omit,
   rule.nested = nested;
   std::shared_ptr<util::Regex> regex = std::make_shared<util::Regex>();
 
-  if (regex->compile(pattern))
+  if (regex->compile(pattern, budget))
     rule.regex = regex;
 
   return rule;
+}
+
+Rule makeRule(const std::string &pattern, double weight, bool omit,
+              bool optional, bool nested) {
+  size_t budget = util::Regex::DefaultBudget;
+  return makeRule(pattern, weight, omit, optional, nested, budget);
 }
 
 // The resource rules of Apple's codesign (ResourceBuilder in
@@ -321,6 +331,8 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
     return false;
   }
 
+  size_t budget = MaxPatternBudget;
+
   for (size_t i = 0; i < dict.keys.size(); ++i) {
     const plist::Value &value = dict.values[i];
     double weight = 1;
@@ -337,7 +349,8 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
       continue;
     }
 
-    rules.push_back(makeRule(dict.keys[i], weight, omit, optional, nested));
+    rules.push_back(makeRule(dict.keys[i], weight, omit, optional, nested,
+                             budget));
 
     if (!rules.back().regex) {
       error = "invalid resource rule " + dict.keys[i];

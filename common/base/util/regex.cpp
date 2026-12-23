@@ -20,7 +20,6 @@ namespace util {
 
 namespace {
 
-constexpr size_t MaxProgramSize = 1 << 20;
 constexpr size_t MaxDepth = 512;
 constexpr unsigned MaxRepeat = 255;
 
@@ -603,12 +602,17 @@ private:
   }
 };
 
-// Writes the steps of a syntax tree; false if there are too many.
+// Writes the steps of a syntax tree; false if they need more than 'budget'.
 class Generator {
 public:
-  explicit Generator(std::vector<RegexStep> &steps) : program(steps) {}
+  Generator(std::vector<RegexStep> &steps, size_t &budget)
+      : program(steps), budget(budget) {}
 
   bool generate(const Node &node) {
+    // An empty group has no steps, but copies of it take time, too.
+    if (!spend())
+      return false;
+
     switch (node.kind) {
     case Node::EMPTY:
       return true;
@@ -644,9 +648,18 @@ public:
 
 private:
   std::vector<RegexStep> &program;
+  size_t &budget;
+
+  bool spend() {
+    if (budget == 0)
+      return false;
+
+    --budget;
+    return true;
+  }
 
   bool emit(RegexOp op, uint32_t x = 0, uint32_t y = 0) {
-    if (program.size() >= MaxProgramSize)
+    if (!spend())
       return false;
 
     RegexStep step;
@@ -735,6 +748,11 @@ private:
 } // unnamed namespace
 
 bool Regex::compile(const std::string &pattern) {
+  size_t budget = DefaultBudget;
+  return compile(pattern, budget);
+}
+
+bool Regex::compile(const std::string &pattern, size_t &budget) {
   program.clear();
   sets.clear();
   Parser parser(pattern, sets);
@@ -743,7 +761,7 @@ bool Regex::compile(const std::string &pattern) {
   if (!root)
     return false;
 
-  Generator generator(program);
+  Generator generator(program, budget);
 
   if (!generator.generate(*root)) {
     program.clear();

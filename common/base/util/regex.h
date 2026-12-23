@@ -81,10 +81,18 @@ struct RegexStep {
 
 class Regex {
 public:
+  // The limit of a pattern: about two for each of its parts, once the
+  // repetitions are written out.
+  static constexpr size_t DefaultBudget = 1 << 21;
+
   // The patterns that Apple accepts are accepted, except those that need
-  // more than a million steps once the repetitions are written out, or
-  // that nest more than 512 groups. False for an invalid pattern.
+  // more than the budget or that nest more than 512 groups. False for an
+  // invalid pattern.
   bool compile(const std::string &pattern);
+
+  // Takes what the pattern needs from 'budget', so that a limit can apply
+  // to several patterns together.
+  bool compile(const std::string &pattern, size_t &budget);
 
   // True if the pattern matches anywhere in the text.
   bool search(const std::string &text) const;
