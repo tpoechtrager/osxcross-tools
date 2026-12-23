@@ -66,6 +66,7 @@ usage() {
   cat <<'USAGE'
 usage: tools/release.sh [options]
 
+  --open-sdks DIR  open SDKs from DIR, such as out/ of osxcross-open-sdk, instead of the released ones
   --local-sdks     runtimes for every SDK in sdks/ instead of the open macOS SDK; do not publish these packages
   --hosts LIST     hosts of the packages, from x86_64,i386,arm64,armv7 (default all)
   --version V      version of the packages (default: the date of the last commit, YYYY.MM.DD)
@@ -180,14 +181,36 @@ build_helpers() {
 
 # ---- runtimes --------------------------------------------------------------------------------------------------------
 
-open_sdk_dir() { # downloads and unpacks the open SDKs; sets SDKDIR
+# The newest archive in OPEN_SDKS that matches the pattern.
+newest_open_sdk() { # pattern; sets FOUND
+  local f
+  FOUND=
+  for f in "$OPEN_SDKS"/$1; do
+    [ -f "$f" ] || continue
+    if [ -z "$FOUND" ] || [ "$f" -nt "$FOUND" ]; then FOUND=$f; fi
+  done
+  [ -n "$FOUND" ] || die "no $1 in $OPEN_SDKS"
+}
+
+use_open_sdks() { # --open-sdks: replaces the released SDKs
+  newest_open_sdk 'MacOSX26.*-open-sdk-*.tar.xz'
+  SDK_FILE=${FOUND##*/} SDK_SHA=$(sha_of "$FOUND")
+  newest_open_sdk 'MacOSX10.13-open-core-sdk-*.tar.xz'
+  SDK_I386_FILE=${FOUND##*/} SDK_I386_SHA=$(sha_of "$FOUND")
+}
+
+open_sdk_dir() { # downloads (or takes from OPEN_SDKS) and unpacks the open SDKs; sets SDKDIR
   local files=("$SDK_FILE $SDK_SHA") f sha
   case " $DEFAULT_RUNTIMES " in *" i386:macos "*) files+=("$SDK_I386_FILE $SDK_I386_SHA") ;; esac
   SDKDIR=$WORK/sdk-open-$(printf '%s\n' "${files[@]}" | sha256sum | cut -c1-12)
   mkdir -p "$SDKDIR"
   for f in "${files[@]}"; do
     read -r f sha <<<"$f"
-    fetch "$SDK_URL/$f" "$sha" "$CACHE/$f"
+    if [ -n "$OPEN_SDKS" ]; then
+      cp "$OPEN_SDKS/$f" "$CACHE/$f"
+    else
+      fetch "$SDK_URL/$f" "$sha" "$CACHE/$f"
+    fi
     ln -sfn "$CACHE/$f" "$SDKDIR/$f"
   done
   step "Unpacking the open SDK"
@@ -349,8 +372,10 @@ stage_sources_file() { # file host
     echo "  zlib: https://zlib.net/fossils/zlib-$(zlib_version).tar.gz"
     echo "  CoreFoundation: https://github.com/swiftlang/swift-corelibs-foundation, tag swift-$scf-RELEASE"
     if [ "$SDKS" = open ]; then
-      echo "  SDK: $SDK_URL/$SDK_FILE"
-      case " $DEFAULT_RUNTIMES " in *" i386:macos "*) echo "  SDK for i386: $SDK_URL/$SDK_I386_FILE" ;; esac
+      local from=$SDK_URL/
+      [ -z "$OPEN_SDKS" ] || from="built from https://github.com/tpoechtrager/osxcross-open-sdk, "
+      echo "  SDK: $from$SDK_FILE"
+      case " $DEFAULT_RUNTIMES " in *" i386:macos "*) echo "  SDK for i386: $from$SDK_I386_FILE" ;; esac
     else
       echo "  SDKs: Apple SDKs of the build machine"
     fi
@@ -438,12 +463,14 @@ EOF
 # ---- main ------------------------------------------------------------------------------------------------------------
 
 SDKS=open
+OPEN_SDKS=
 HOSTS="x86_64 i386 arm64 armv7"
 FORMATS="tar.xz deb"
 VERSION=
 OUTPUT=$B/build/release
 while [ $# -gt 0 ]; do
   case $1 in
+    --open-sdks) OPEN_SDKS=${2?}; shift ;;
     --local-sdks) SDKS=local ;;
     --hosts) HOSTS=${2?}; HOSTS=${HOSTS//,/ }; shift ;;
     --version) VERSION=${2?}; shift ;;
@@ -454,6 +481,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+[ -z "$OPEN_SDKS" ] || [ "$SDKS" = open ] || die "--open-sdks and --local-sdks exclude each other"
 for h in $HOSTS; do host_info "$h"; done
 for f in $FORMATS; do case $f in tar.xz | deb) ;; *) die "unknown format $f (tar.xz, deb)" ;; esac; done
 
@@ -473,6 +501,10 @@ SOURCE_DATE=$(git -C "$B" log -1 --format=%ct)
 case $VERSION in *[!0-9A-Za-z.+~]* | [!0-9]* | '') die "bad version '$VERSION' (digit first, then letters, digits, . + ~)" ;; esac
 
 mkdir -p "$WORK/log" "$CACHE" "$OUTPUT"
+if [ -n "$OPEN_SDKS" ]; then
+  OPEN_SDKS=$(cd "$OPEN_SDKS" && pwd -P)
+  use_open_sdks
+fi
 OUTPUT=$(cd "$OUTPUT" && pwd -P)
 suffix=
 [ "$SDKS" = local ] && suffix=-local-sdks

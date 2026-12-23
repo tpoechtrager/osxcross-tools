@@ -406,6 +406,7 @@ platforms run only if they are statically linked.
 
 | Option | Meaning |
 |---|---|
+| `--open-sdks <dir>` | The newest open SDKs in this directory, such as `out/` of a checkout of osxcross-open-sdk, instead of the released ones: `MacOSX26.*-open-sdk-*.tar.xz` and `MacOSX10.13-open-core-sdk-*.tar.xz`. |
 | `--local-sdks` | A runtime for every SDK in `sdks/`. The files have `-local-sdks` in their names. Do not publish them, they were built with Apple's SDKs. |
 | `--hosts x86_64,arm64` | Only these hosts (default: all four). |
 | `--formats deb` | Only these formats (`tar.xz`, `deb`). |
