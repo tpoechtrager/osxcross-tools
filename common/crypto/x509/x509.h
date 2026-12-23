@@ -95,7 +95,8 @@ bool isSignedBy(const Certificate &certificate, const Certificate &issuer,
 
 // The last of 'candidates' with the name of the issuer of 'certificate',
 // those that signed it first: a CA that was renewed with another key has
-// several certificates of one name. Null if there is none.
+// several certificates of one name. At most 16 signatures are checked,
+// beginning with the last candidate. Null if there is none.
 const Certificate *findIssuer(const Certificate &certificate,
                               const std::vector<Certificate> &candidates);
 

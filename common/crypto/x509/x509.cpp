@@ -33,6 +33,9 @@ const char *const OIDBasicConstraints = "2.5.29.19";
 const char *const OIDKeyUsage = "2.5.29.15";
 const char *const OIDSubjectKeyIdentifier = "2.5.29.14";
 
+// Signatures that findIssuer() checks among certificates of one name.
+const size_t MaxIssuerChecks = 16;
+
 bool fail(const std::string &message, std::string &error) {
   error = message;
   return false;
@@ -593,20 +596,29 @@ bool isSignedBy(const Certificate &certificate, const Certificate &issuer,
 
 const Certificate *findIssuer(const Certificate &certificate,
                               const std::vector<Certificate> &candidates) {
-  const Certificate *named = nullptr, *signer = nullptr;
-  std::string ignored;
+  std::vector<const Certificate *> named;
 
   for (const Certificate &candidate : candidates) {
-    if (candidate.subjectName != certificate.issuer)
-      continue;
-
-    named = &candidate;
-
-    if (isSignedBy(certificate, candidate, ignored))
-      signer = &candidate;
+    if (candidate.subjectName == certificate.issuer)
+      named.push_back(&candidate);
   }
 
-  return signer ? signer : named;
+  if (named.empty())
+    return nullptr;
+
+  // A signature file may bring any number of certificates of one name.
+  size_t checks = 0;
+  std::string ignored;
+
+  for (size_t i = named.size(); i-- > 0 && named.size() > 1;) {
+    if (isSignedBy(certificate, *named[i], ignored))
+      return named[i];
+
+    if (++checks == MaxIssuerChecks)
+      break;
+  }
+
+  return named.back();
 }
 
 bool parsePrivateKey(const util::Bytes &data, PrivateKey &key,
@@ -806,12 +818,8 @@ std::vector<Identity> buildIdentities(const KeyFile &contents) {
       while (identity.chain.size() < 10 &&
              identity.chain.back().issuer !=
                  identity.chain.back().subjectName) {
-        const Certificate *issuer = nullptr;
-
-        for (const Certificate &other : contents.certificates) {
-          if (other.subjectName == identity.chain.back().issuer)
-            issuer = &other;
-        }
+        const Certificate *issuer =
+            findIssuer(identity.chain.back(), contents.certificates);
 
         if (!issuer)
           break;

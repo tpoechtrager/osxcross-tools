@@ -309,7 +309,7 @@ bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
 }
 
 // The signer and the certificates of 'all' that lead from it to the root, as
-// far as they are there (by issuer name; not a validated path).
+// far as they are there (not a validated path).
 std::vector<x509::Certificate> buildChain(
     const x509::Certificate &signer,
     const std::vector<x509::Certificate> &all) {
@@ -317,13 +317,7 @@ std::vector<x509::Certificate> buildChain(
 
   while (chain.size() < 10 &&
          chain.back().issuer != chain.back().subjectName) {
-    const x509::Certificate *issuer = nullptr;
-
-    for (const x509::Certificate &certificate : all) {
-      if (certificate.subjectName == chain.back().issuer &&
-          certificate.der != chain.back().der)
-        issuer = &certificate;
-    }
+    const x509::Certificate *issuer = x509::findIssuer(chain.back(), all);
 
     if (!issuer)
       break;

@@ -1012,6 +1012,13 @@ TEST("two certification authorities with the same name") {
   CHECK(x509::findIssuer(leaf2, reversed)->der == second.der);
   CHECK(x509::findIssuer(root, both) == nullptr);
 
+  // Only the last 16 certificates of the name are checked.
+  std::vector<x509::Certificate> many(16, second);
+  many.insert(many.begin(), first);
+  CHECK(x509::findIssuer(leaf1, many)->der == second.der);
+  many.erase(many.end() - 1);
+  CHECK(x509::findIssuer(leaf1, many)->der == first.der);
+
   // The certificates are a SET OF in the order of their DER encoding, so
   // one of the two leaves comes with its issuer first.
   for (const x509::Certificate &leaf : {leaf1, leaf2}) {
@@ -1021,6 +1028,19 @@ TEST("two certification authorities with the same name") {
     x509::KeyFile contents;
     REQUIRE(x509::readKeyFile(util::toBytes(pem), "", contents, error) ==
             x509::PKCS12_OK);
+    // The identity of the key with its issuer, in both orders of the CAs.
+    for (const std::vector<x509::Certificate> &cas : {both, reversed}) {
+      contents.certificates = cas;
+      contents.certificates.push_back(leaf);
+      contents.certificates.push_back(root);
+      const std::vector<x509::Identity> identities =
+          x509::buildIdentities(contents);
+      REQUIRE(identities.size() == 1u);
+      REQUIRE(identities[0].chain.size() == 3u);
+      CHECK(identities[0].chain[1].der ==
+            (leaf.der == leaf1.der ? first : second).der);
+    }
+
     x509::Identity identity;
     identity.key = contents.keys.at(0);
     identity.chain = {leaf, first, second, root};

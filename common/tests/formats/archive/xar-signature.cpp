@@ -1423,3 +1423,21 @@ TEST("supplemental intermediates help build a path and are never anchors") {
         archive::XAR_SIGNATURE_UNTRUSTED);
   CHECK(trust.anchors == makeInstallerTrust(false).anchors);
 }
+
+TEST("the listed chain has the issuer that signed, not only its name") {
+  harness::requireOpenSSL();
+  makeInstallerPKI();
+  // The intermediate renewed with another key: the same name, and listed
+  // after the one that signed the signer.
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/iint-old.der",
+                        readTmp("iint.der")));
+  harness::makeCertificate("iint", "root", InstallerIntermediateExt);
+  Archive spec = installerArchive();
+  spec.certificates = {"isigner", "iint-old", "iint", "root"};
+  archive::XarSignatureDetail detail;
+  std::string error;
+  CHECK(inspect(makeArchive(spec), makeInstallerTrust(), detail, error) ==
+        archive::XAR_SIGNATURE_VALID);
+  REQUIRE(detail.chain.size() == 3u);
+  CHECK_EQ(util::toString(detail.chain[1].der), readTmp("iint-old.der"));
+}
