@@ -76,6 +76,13 @@ void emu_tls_free(void) {
   blocks[me] = 0;
 }
 
+/* The thread with the number ID does not exist any more (pthread-stubs.c). What it left stays allocated, as on
+   Darwin in a child of fork. */
+void emu_tls_forget(int id) {
+  blocks[id] = 0;
+  dtors[id] = 0;
+}
+
 /* Address of the variable of descriptor DESC (thunk, key, offset); called by __tlv_bootstrap. */
 void* emu_tls_get(emu_word* desc) {
   for (int i = 0; i < 256; i++) {

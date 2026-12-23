@@ -95,6 +95,14 @@ extern unsigned long emu_tself(void);
 static dispatch_queue_global_t _dispatch_emu_worker_rq[4097];
 static bool _dispatch_emu_in_hook[4097];
 
+// The thread with the number id does not exist any more (pthread-stubs.c).
+void
+emu_workqueue_forget(int id)
+{
+	_dispatch_emu_worker_rq[id] = NULL;
+	_dispatch_emu_in_hook[id] = false;
+}
+
 void
 _dispatch_emu_will_block(void)
 {

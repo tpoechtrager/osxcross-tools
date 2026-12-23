@@ -222,6 +222,19 @@ void** emu_sjlj_slot(void) {
    (macho-runtime/tls/tlv.c has the real ones). */
 __attribute__((weak)) void emu_tls_free(void) {}
 __attribute__((weak)) void emu_tlv_run_dtors(void) {}
+/* Drop what other parts of the library keep by thread number for an ended thread with the number ID, before a new
+   thread takes it or in a child of fork: thread-local blocks, the message of dlerror and the data of libdispatch. */
+__attribute__((weak)) void emu_tls_forget(int id) { (void)id; }
+__attribute__((weak)) void emu_dyld_forget(int id) { (void)id; }
+__attribute__((weak)) void emu_dispatch_forget(int id) { (void)id; }
+__attribute__((weak)) void emu_workqueue_forget(int id) { (void)id; }
+
+static void forget_thread(int id) {
+  emu_tls_forget(id);
+  emu_dyld_forget(id);
+  emu_dispatch_forget(id);
+  emu_workqueue_forget(id);
+}
 
 /* --- keys --- */
 /* Key 0 is reserved for the functions of _tlv_atexit. dyld does the same: it creates a key at process start and
@@ -558,6 +571,8 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   th->detached = detach;
   th->tid = id;
   emu_unlock(&tlock);
+  /* A signal handler that ran while the thread before ended may have left something. */
+  forget_thread(id);
 
   if (!th->stack || th->stack_size != size) {
 #ifdef __LP64__
@@ -693,6 +708,7 @@ void emu_threads_after_fork(void) {
     if (i != self) {
       T[i]->state = 0;
       T[i]->tid = 0;
+      forget_thread(i);
     }
   }
 

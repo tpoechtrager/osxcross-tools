@@ -332,6 +332,7 @@ thr-stress thr-stress 0 -- --timeout 120
 thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
 thr-atfork thr-atfork 0 -- --timeout 60
 thr-fork-locks thr-fork-locks 0 -- --timeout 120
+thr-fork-tls thr-fork-tls 0 -- --timeout 30
 time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
 time-format time-format 0 -- --timeout 60
 time-calendar time-calendar 0
@@ -394,6 +395,8 @@ stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60
 stdio-thread stdio-thread 0 -- --timeout 120
 thr-files thr-files 0 -- --timeout 60"
+# thr-fork-tls has __thread variables, which these targets have from iOS 9 on only (the test tlv).
+case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k) TABLE=$(echo "$TABLE" | grep -v '^thr-fork-tls ');; esac
 # The iPhoneOS 4.2 SDK (armv6) lacks most of what dispatch-queues uses (block objects, queue-specific data).
 [ $EMU_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues ')
 # Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits

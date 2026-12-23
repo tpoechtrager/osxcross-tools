@@ -67,6 +67,11 @@ void emu_dyld_after_fork(void) {
 static char* errbuf[4097];
 static char errset[4097];
 
+/* The thread with the number ID does not exist any more (pthread-stubs.c). */
+void emu_dyld_forget(int id) {
+  errset[id] = 0;
+}
+
 static char* thread_errbuf(void) {
   unsigned long me = emu_tself();
 

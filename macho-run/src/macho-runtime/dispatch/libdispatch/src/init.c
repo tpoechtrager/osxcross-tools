@@ -127,11 +127,20 @@ void (*_dispatch_end_NSAutoReleasePool)(void *);
 #if DISPATCH_EMU
 extern unsigned long emu_tself(void);
 
+// Up to 4096 threads (pthread-stubs.c); only a thread itself sets its slot.
+static struct dispatch_tsd *tsd[4097];
+
+// The thread with the number id does not exist any more (pthread-stubs.c).
+// libdispatch_tsd_init clears the block for the next one.
+void
+emu_dispatch_forget(int id)
+{
+	if (tsd[id]) tsd[id]->tid = 0;
+}
+
 struct dispatch_tsd *
 _dispatch_emu_tsd(void)
 {
-	// Up to 4096 threads (pthread-stubs.c); only a thread itself sets its slot.
-	static struct dispatch_tsd *tsd[4097];
 	unsigned long id = emu_tself();
 	struct dispatch_tsd *t = tsd[id];
 	if (unlikely(!t)) {
