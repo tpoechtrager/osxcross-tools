@@ -242,7 +242,72 @@ bool isVersion(const std::string &version) {
   return true;
 }
 
-void addKeysOfSettings(plist::Value &dict, const settings::Table &table) {
+const char *getTypeName(const plist::Value &value) {
+  switch (value.type) {
+  case plist::Value::ARRAY:
+    return "array";
+  case plist::Value::DICT:
+    return "dictionary";
+  case plist::Value::STRING:
+    return "string";
+  case plist::Value::BOOLEAN:
+    return "boolean";
+  case plist::Value::INTEGER:
+    return "integer";
+  case plist::Value::REAL:
+    return "real";
+  default:
+    return "other";
+  }
+}
+
+// Adds a key that comes from the settings. As in Xcode, a simple value
+// replaces another one, a list adds the items that the source does not
+// have, and the keys of a dictionary are added. Other types do not fit
+// together.
+bool mergeKey(plist::Value &dict, const std::string &key,
+              const plist::Value &value, std::string &error) {
+  const plist::Value old = dict[key.c_str()];
+  const bool simple = !value.isArray() && !value.isDict();
+
+  if (old.type == plist::Value::NONE ||
+      (simple && !old.isArray() && !old.isDict())) {
+    dict.set(key, value);
+    return true;
+  }
+
+  plist::Value merged = old;
+
+  if (value.isArray() && old.isArray()) {
+    for (const plist::Value &item : value.values) {
+      bool known = false;
+
+      for (const plist::Value &oldItem : old.values)
+        known = known || (oldItem.isString() && oldItem.string == item.string);
+
+      if (!known)
+        merged.append(item);
+    }
+  } else if (value.isArray() && old.isDict() &&
+             key == "UIRequiredDeviceCapabilities") {
+    for (const plist::Value &item : value.values)
+      merged.set(item.string, plist::makeBoolean(true));
+  } else if (value.isDict() && old.isDict()) {
+    for (size_t i = 0; i < value.size(); ++i)
+      merged.set(value.keys[i], value.values[i]);
+  } else {
+    error = std::string("tried to merge ") + getTypeName(value) +
+            " value for key '" + key + "' onto " + getTypeName(old) +
+            " value";
+    return false;
+  }
+
+  dict.set(key, merged);
+  return true;
+}
+
+bool addKeysOfSettings(plist::Value &dict, const settings::Table &table,
+                       std::string &error) {
   const std::string prefix = "INFOPLIST_KEY_";
 
   for (const auto &entry : SettingKeys) {
@@ -260,26 +325,27 @@ void addKeysOfSettings(plist::Value &dict, const settings::Table &table) {
       key = key.substr(0, device) +
             (key.compare(device, 5, "_iPad") == 0 ? "~ipad" : "~iphone");
 
+    plist::Value added = plist::makeString(value);
+
     if (entry.type == LIST) {
-      plist::Value list = plist::makeArray();
+      added = plist::makeArray();
 
       for (const std::string &item : settings::splitList(value))
-        list.append(plist::makeString(item));
-
-      // An empty list keeps that of the source.
-      if (list.size() > 0 || !dict[key.c_str()].isArray())
-        dict.set(key, list);
+        added.append(plist::makeString(item));
     } else if (entry.type == FLAG) {
-      dict.set(key, plist::makeBoolean(settings::isYes(value)));
-    } else {
-      dict.set(key, plist::makeString(value));
+      added = plist::makeBoolean(settings::isYes(value));
     }
+
+    if (!mergeKey(dict, key, added, error))
+      return false;
   }
 
   if (table.isYes(prefix + "UILaunchScreen_Generation")) {
     plist::Value screen = plist::makeDict();
     screen.set("UILaunchScreen", plist::makeDict());
-    dict.set("UILaunchScreen", screen);
+
+    if (!mergeKey(dict, "UILaunchScreen", screen, error))
+      return false;
   }
 
   if (table.isYes(prefix + "UIApplicationSceneManifest_Generation")) {
@@ -287,8 +353,12 @@ void addKeysOfSettings(plist::Value &dict, const settings::Table &table) {
     manifest.set("UIApplicationSupportsMultipleScenes",
                  plist::makeBoolean(true));
     manifest.set("UISceneConfigurations", plist::makeDict());
-    dict.set("UIApplicationSceneManifest", manifest);
+
+    if (!mergeKey(dict, "UIApplicationSceneManifest", manifest, error))
+      return false;
   }
+
+  return true;
 }
 
 } // unnamed namespace
@@ -332,7 +402,7 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
   // The deployment target replaces an older LSMinimumSystemVersion of the
   // source, but not a newer one.
   if (platform == "macosx") {
-    if (!minimum.empty() &&
+    if (!minimum.empty() && !dict["LSMinimumSystemVersion"].isArray() &&
         !isVersionAtLeast(dict["LSMinimumSystemVersion"].string, minimum))
       dict.set("LSMinimumSystemVersion", plist::makeString(minimum));
     return;
@@ -378,9 +448,10 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
   }
 }
 
-void addGeneratedInfoPlistKeys(plist::Value &dict,
+bool addGeneratedInfoPlistKeys(plist::Value &dict,
                                const settings::Table &table,
-                               const std::string &productType) {
+                               const std::string &productType,
+                               std::string &error) {
   static const struct {
     const char *key;
     const char *setting;
@@ -394,24 +465,33 @@ void addGeneratedInfoPlistKeys(plist::Value &dict,
   };
   // The settings replace the keys of a source Info.plist; without
   // MARKETING_VERSION and CURRENT_PROJECT_VERSION, its versions are
-  // removed (measured with ios-app, whose Info.plist has both versions).
+  // removed (measured with ios-app, whose Info.plist has both versions),
+  // and without PRODUCT_BUNDLE_IDENTIFIER, its identifier.
   // Other empty settings keep the key of the source.
   for (const auto &entry : Keys) {
     const std::string setting = entry.setting;
 
-    if (!table.get(setting).empty())
-      setIfDefined(dict, entry.key, table, entry.setting);
-    else if (setting == "MARKETING_VERSION" ||
-             setting == "CURRENT_PROJECT_VERSION")
-      dict.remove(entry.key);
+    const std::string value = table.get(setting);
+
+    if (value.empty()) {
+      if (setting == "MARKETING_VERSION" ||
+          setting == "CURRENT_PROJECT_VERSION" ||
+          setting == "PRODUCT_BUNDLE_IDENTIFIER")
+        dict.remove(entry.key);
+    } else if (!mergeKey(dict, entry.key, plist::makeString(value), error)) {
+      return false;
+    }
   }
 
-  dict.set("CFBundleInfoDictionaryVersion", plist::makeString("6.0"));
+  const std::string packageType = table.get("PRODUCT_BUNDLE_PACKAGE_TYPE");
 
-  setIfDefined(dict, "CFBundlePackageType", table,
-               "PRODUCT_BUNDLE_PACKAGE_TYPE");
-
-  addKeysOfSettings(dict, table);
+  if (!mergeKey(dict, "CFBundleInfoDictionaryVersion",
+                plist::makeString("6.0"), error) ||
+      (!packageType.empty() &&
+       !mergeKey(dict, "CFBundlePackageType", plist::makeString(packageType),
+                 error)) ||
+      !addKeysOfSettings(dict, table, error))
+    return false;
 
   // Measured for an app on iphoneos and iphonesimulator.
   const std::string platform = table.get("PLATFORM_NAME");
@@ -421,6 +501,8 @@ void addGeneratedInfoPlistKeys(plist::Value &dict,
       (!hasKey(dict, "LSRequiresIPhoneOS") ||
        dict["LSRequiresIPhoneOS"].isString()))
     dict.set("LSRequiresIPhoneOS", plist::makeBoolean(true));
+
+  return true;
 }
 
 bool processInfoPlist(const std::vector<std::string> &args,
@@ -487,8 +569,19 @@ bool processInfoPlist(const std::vector<std::string> &args,
   if (expandSettings)
     settings::expandPropertyList(dict, table, /*expandKeys=*/false);
 
-  if (table.isYes("GENERATE_INFOPLIST_FILE"))
-    addGeneratedInfoPlistKeys(dict, table, productType);
+  if (table.isYes("GENERATE_INFOPLIST_FILE") &&
+      !addGeneratedInfoPlistKeys(dict, table, productType, error))
+    return false;
+
+  const plist::Value &capabilities = dict["UIRequiredDeviceCapabilities"];
+
+  if (capabilities.type != plist::Value::NONE && !capabilities.isArray() &&
+      !capabilities.isDict()) {
+    error = std::string("'UIRequiredDeviceCapabilities' must be an array or "
+                        "dictionary but it is a ") +
+            getTypeName(capabilities) + " (file " + source + ")";
+    return false;
+  }
 
   const std::string minimum = dict["LSMinimumSystemVersion"].string;
 

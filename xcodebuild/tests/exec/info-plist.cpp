@@ -189,8 +189,9 @@ TEST("the generated keys of an iOS app") {
   table.push("INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents",
              "YES");
   plist::Value dict = plist::makeDict();
-  exec::addGeneratedInfoPlistKeys(dict, table,
-                                  "com.apple.product-type.application");
+  std::string error;
+  CHECK(exec::addGeneratedInfoPlistKeys(
+      dict, table, "com.apple.product-type.application", error));
   CHECK_EQ(getKeys(dict),
            "CFBundleInfoDictionaryVersion,CFBundlePackageType,"
            "UIApplicationSupportsIndirectInputEvents,"
@@ -252,6 +253,60 @@ TEST("the types of the INFOPLIST_KEY_ settings") {
   const plist::Value &manifest = dict["UIApplicationSceneManifest"];
   CHECK(manifest["UIApplicationSupportsMultipleScenes"].boolean);
   CHECK(manifest["UISceneConfigurations"].isDict());
+}
+
+TEST("the settings are merged with the source") {
+  const std::string prefix = "INFOPLIST_KEY_";
+  const std::vector<std::pair<std::string, std::string>> settings = {
+      {"GENERATE_INFOPLIST_FILE", "YES"},
+      {prefix + "CFBundleDisplayName", "name"},
+      {prefix + "UIRequiredDeviceCapabilities", "b c c"},
+      {prefix + "UISupportedInterfaceOrientations", "d"},
+      {prefix + "UILaunchScreen_Generation", "YES"}};
+  plist::Value dict = process(
+      "{ CFBundleDisplayName = 1; UIRequiredDeviceCapabilities = (a, b);"
+      " UILaunchScreen = {UILaunchScreen = {y = 2;}; x = 1;};"
+      " LSMinimumSystemVersion = (a); CFBundleIdentifier = \"org.x.y\"; }",
+      "macosx", settings);
+  CHECK(!dict["CFBundleIdentifier"].isString());
+  CHECK_EQ(dict["CFBundleDisplayName"].string, "name");
+  CHECK_EQ(dict["UIRequiredDeviceCapabilities"].size(), 4u);
+  CHECK_EQ(dict["UILaunchScreen"]["x"].string, "1");
+  CHECK_EQ(dict["UILaunchScreen"]["UILaunchScreen"].size(), 0u);
+  CHECK(dict["LSMinimumSystemVersion"].isArray());
+  dict = process("{ UIRequiredDeviceCapabilities = {a = 1;}; }", "macosx",
+                 settings);
+  CHECK(dict["UIRequiredDeviceCapabilities"]["b"].boolean);
+
+  static const struct {
+    const char *source;
+    const char *error;
+  } Errors[] = {
+      {"{ CFBundleDisplayName = (a); }",
+       "tried to merge string value for key 'CFBundleDisplayName' onto array "
+       "value"},
+      {"{ UISupportedInterfaceOrientations = a; }",
+       "tried to merge array value for key 'UISupportedInterfaceOrientations' "
+       "onto string value"},
+      {"{ UILaunchScreen = a; }",
+       "tried to merge dictionary value for key 'UILaunchScreen' onto string "
+       "value"},
+  };
+
+  settings::Table table;
+
+  for (const auto &setting : settings)
+    table.push(setting.first, setting.second);
+
+  for (const auto &test : Errors) {
+    const std::string in = ut::tmpDir() + "/bad.plist";
+    std::string error;
+    REQUIRE(ut::writeFile(in, test.source));
+    CHECK(!exec::processInfoPlist({in, "-platform", "macosx", "-o",
+                                   ut::tmpDir() + "/out"},
+                                  table, error));
+    CHECK_EQ(error, test.error);
+  }
 }
 
 TEST("keys without a value or for another platform are removed") {
@@ -321,18 +376,19 @@ TEST("an iOS Simulator app gets LSRequiresIPhoneOS") {
   // Apple's xcodebuild 26.6 adds it for ios-app with -sdk iphonesimulator
   // and GENERATE_INFOPLIST_FILE = YES, not without generation.
   settings::Table table;
+  std::string error;
   table.push("PLATFORM_NAME", "iphonesimulator");
   plist::Value dict = plist::makeDict();
-  exec::addGeneratedInfoPlistKeys(dict, table,
-                                  "com.apple.product-type.application");
+  CHECK(exec::addGeneratedInfoPlistKeys(
+      dict, table, "com.apple.product-type.application", error));
   CHECK(dict["LSRequiresIPhoneOS"].type == plist::Value::BOOLEAN);
   CHECK(dict["LSRequiresIPhoneOS"].boolean);
 
   settings::Table mac;
   mac.push("PLATFORM_NAME", "macosx");
   dict = plist::makeDict();
-  exec::addGeneratedInfoPlistKeys(dict, mac,
-                                  "com.apple.product-type.application");
+  CHECK(exec::addGeneratedInfoPlistKeys(
+      dict, mac, "com.apple.product-type.application", error));
   CHECK(dict["LSRequiresIPhoneOS"].type == plist::Value::NONE);
 }
 
@@ -349,8 +405,9 @@ TEST("generated keys replace those of the source") {
   dict.set("CFBundleShortVersionString", plist::makeString("1.0"));
   dict.set("CFBundleVersion", plist::makeString("1"));
   dict.set("UILaunchScreen", plist::makeDict());
-  exec::addGeneratedInfoPlistKeys(dict, table,
-                                  "com.apple.product-type.application");
+  std::string error;
+  CHECK(exec::addGeneratedInfoPlistKeys(
+      dict, table, "com.apple.product-type.application", error));
   CHECK_EQ(dict["CFBundleExecutable"].string, "ios-app");
   CHECK(dict["CFBundleShortVersionString"].type == plist::Value::NONE);
   CHECK(dict["CFBundleVersion"].type == plist::Value::NONE);
