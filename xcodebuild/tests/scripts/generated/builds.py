@@ -495,14 +495,19 @@ def run_cases(options, root, cases):
 
 def run(options):
     excluded = options.exclude.split(",")
-    if options.single:
+    name = options.single or options.first
+    if options.cases:
+        cases = [("C%d" % i, json.loads(line)) for i, line in
+                 enumerate(read(options.cases).splitlines())]
+        name = os.path.basename(options.cases)
+    elif options.single:
         cases = [("T%d" % i, case) for i, case in
                  enumerate(single_cases(options.single, excluded))]
     else:
         cases = [("S%d" % seed, random_case(seed, excluded)) for seed in
                  range(options.first, options.first + options.count)]
     found = run_cases(options, "%s/build-%s-%s" % (
-        options.work, options.variant, options.single or options.first),
+        options.work, options.variant, name),
         cases)
     print("%d of %d cases differ" % (len(found), len(cases)))
     kinds = {}

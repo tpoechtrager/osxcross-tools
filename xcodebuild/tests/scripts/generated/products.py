@@ -153,8 +153,14 @@ def normalize(text):
         "NFC", re.sub(r"(?<=\")(macosx|iphoneos|iphonesimulator)\d+\.\d+",
                       r"\1", json.dumps(json.loads(text),
                                         ensure_ascii=False))))
-    for entry in tree.values():
+    for path, entry in tree.items():
         if entry[0] == "plist" and isinstance(entry[3], dict):
+            if path.endswith("/_CodeSignature/CodeResources"):
+                # Apple's codesign lists the main executable of an iOS
+                # bundle if its name is not ASCII.
+                for key in ("files", "files2"):
+                    entry[3][key] = [name for name in entry[3].get(key, [])
+                                     if "/" in name or name.isascii()]
             entry[3].pop("BuildMachineOSBuild", None)
             for key in entry[3]:
                 if key.startswith("DT"):
