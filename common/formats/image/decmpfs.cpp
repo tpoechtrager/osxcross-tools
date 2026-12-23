@@ -17,6 +17,7 @@
 #include <cstring>
 
 #include "common/base/util/bytes.h"
+#include "common/formats/compress/lzbitmap.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/lzvn.h"
 #include "common/formats/compress/zlib.h"
@@ -30,12 +31,15 @@ namespace {
 const uint64_t MaxInlineContent = 16u << 20;
 const uint32_t CompressedBlockSize = 65536;
 
-enum Algorithm { STORED, ZLIB, LZVN, LZFSE };
+enum Algorithm { STORED, ZLIB, LZVN, LZFSE, LZBITMAP };
 
 // The algorithm of a decmpfs type of the compressed kinds.
 Algorithm algorithmOf(uint32_t type) {
   if (type == 9 || type == 10)
     return STORED;
+
+  if (type == 13 || type == 14)
+    return LZBITMAP;
 
   return type == 7 || type == 8 ? LZVN : type == 11 || type == 12 ? LZFSE
                                                                    : ZLIB;
@@ -46,7 +50,9 @@ Algorithm algorithmOf(uint32_t type) {
 // (after the first byte) if that byte has 0x0f in its low bits. LZVN data is
 // stored after 0x06, which a stream cannot start with (it would be the end of
 // the stream). LZFSE data is stored after 0xff, as macOS 26 writes it, or
-// 0x06; a stream starts with "bvx".
+// 0x06; a stream starts with "bvx". LZBITMAP data is stored after 0xff; the
+// kernel of macOS 27 reads no other first byte than that and the "ZBM" of a
+// stream.
 bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
                  uint8_t *out, size_t outSize, std::string &error) {
   if (inSize == 0) {
@@ -69,8 +75,9 @@ bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
     return true;
   }
 
-  if (algorithm != ZLIB &&
-      (in[0] == 0x06 || (algorithm == LZFSE && in[0] == 0xff))) {
+  if ((algorithm == LZVN && in[0] == 0x06) ||
+      (algorithm == LZFSE && (in[0] == 0x06 || in[0] == 0xff)) ||
+      (algorithm == LZBITMAP && in[0] == 0xff)) {
     if (inSize - 1 != outSize) {
       error = "stored block of the wrong size";
       return false;
@@ -82,8 +89,13 @@ bool decodeBlock(Algorithm algorithm, const uint8_t *in, size_t inSize,
 
   size_t produced = 0;
 
-  if (algorithm == LZVN) {
-    if (!compress::decodeLzvn(in, inSize, out, outSize, produced, error))
+  if (algorithm == LZVN || algorithm == LZBITMAP) {
+    // Bytes after the end of a stream are ignored; macOS pads the LZBITMAP
+    // blocks of the resource fork with zeros.
+    if (!(algorithm == LZVN ? compress::decodeLzvn
+                            : compress::decodeLzbitmap)(in, inSize, out,
+                                                        outSize, produced,
+                                                        error))
       return false;
 
     if (produced != outSize) {
@@ -250,7 +262,8 @@ bool parseDecmpfs(const std::vector<uint8_t> &attribute, VolumeEntry &entry,
   entry.size = util::readLE64(attribute.data() + 8);
 
   if (entry.compression == 3 || entry.compression == 7 ||
-      entry.compression == 9 || entry.compression == 11) {
+      entry.compression == 9 || entry.compression == 11 ||
+      entry.compression == 13) {
     if (entry.size > MaxInlineContent) {
       error = "implausible size of a file with its data in an attribute";
       return false;
@@ -259,10 +272,10 @@ bool parseDecmpfs(const std::vector<uint8_t> &attribute, VolumeEntry &entry,
     entry.storage = VolumeEntry::COMPRESSED_ATTR;
     entry.inlineData.assign(attribute.begin() + 16, attribute.end());
   } else if (entry.compression == 4 || entry.compression == 8 ||
-             entry.compression == 10 || entry.compression == 12) {
+             entry.compression == 10 || entry.compression == 12 ||
+             entry.compression == 14) {
     entry.storage = VolumeEntry::COMPRESSED_RSRC;
   } else {
-    // 13 and 14 are LZBITMAP, which is not read yet.
     entry.storage = VolumeEntry::UNSUPPORTED;
   }
 

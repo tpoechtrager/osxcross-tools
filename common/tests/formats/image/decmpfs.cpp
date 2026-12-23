@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
 
 typedef std::vector<uint8_t> Bytes;
@@ -113,9 +114,9 @@ TEST("decmpfs takes type and size from the attribute") {
   CHECK(fork.inlineData.empty());
 
   image::VolumeEntry other;
-  REQUIRE(image::parseDecmpfs(attribute(14, 5, Bytes()), other, error));
+  REQUIRE(image::parseDecmpfs(attribute(15, 5, Bytes()), other, error));
   CHECK_EQ(other.storage, image::VolumeEntry::UNSUPPORTED);
-  CHECK_EQ(other.compression, 14u);
+  CHECK_EQ(other.compression, 15u);
   CHECK_EQ(other.size, 5u);
 }
 
@@ -224,4 +225,130 @@ TEST("decmpfs reads a resource fork through the given function") {
   Bytes cut(fork.begin(), fork.begin() + 100);
   entry.rsrcSize = cut.size();
   CHECK(!readAll(entry, cut, 1000, out, error));
+}
+
+namespace {
+
+// The LZBITMAP stream of the fixtures with that name, and its content.
+const harness::Case &lzbitmapCase(const char *name) {
+  static const std::vector<harness::Case> Cases =
+      harness::loadCases("lzbitmap");
+
+  for (const harness::Case &entry : Cases)
+    if (entry.name == name)
+      return entry;
+
+  FAIL(std::string("no case ") + name);
+  return Cases.front();
+}
+
+// The offsets of the blocks and the blocks, as types 8 to 14 have them.
+Bytes forkOf(const std::vector<Bytes> &blocks) {
+  Bytes out;
+  uint32_t offset = static_cast<uint32_t>(4 * (blocks.size() + 1));
+
+  for (const Bytes &block : blocks) {
+    putLE(out, offset, 4);
+    offset += static_cast<uint32_t>(block.size());
+  }
+
+  putLE(out, offset, 4);
+
+  for (const Bytes &block : blocks)
+    out.insert(out.end(), block.begin(), block.end());
+
+  return out;
+}
+
+Bytes storedBlock(const Bytes &data, uint8_t marker) {
+  Bytes out = {marker};
+  out.insert(out.end(), data.begin(), data.end());
+  return out;
+}
+
+} // unnamed namespace
+
+TEST("decmpfs reads LZBITMAP data in the attribute") {
+  const harness::Case &apple = lzbitmapCase("apple-mixed3000");
+  std::string error;
+  image::VolumeEntry entry;
+
+  // A stream of Apple's library, one with bytes after its end, and the data
+  // stored after 0xff.
+  Bytes padded = apple.input;
+  padded.resize(padded.size() + 40);
+
+  for (const Bytes &payload :
+       {apple.input, padded, storedBlock(apple.expected, 0xff)}) {
+    REQUIRE(image::parseDecmpfs(
+        attribute(13, apple.expected.size(), payload), entry, error));
+    CHECK_EQ(entry.storage, image::VolumeEntry::COMPRESSED_ATTR);
+    Bytes out;
+    REQUIRE(readAll(entry, Bytes(), 100000, out, error));
+    CHECK(out == apple.expected);
+  }
+
+  // Other markers that the kernel of macOS 27 refuses, sizes that do not
+  // match, and a cut stream.
+  Bytes cut = apple.input;
+  cut.resize(cut.size() - 7);
+  const uint64_t size = apple.expected.size();
+  const std::vector<std::pair<uint64_t, Bytes>> bad = {
+      {size, storedBlock(apple.expected, 0x06)},
+      {size, storedBlock(apple.expected, 0xcc)},
+      {size, apple.expected},
+      {size - 1, storedBlock(apple.expected, 0xff)},
+      {size + 1, storedBlock(apple.expected, 0xff)},
+      {size - 1, apple.input},
+      {size + 1, apple.input},
+      {size, cut},
+      {size, Bytes()}};
+
+  for (const std::pair<uint64_t, Bytes> &damaged : bad) {
+    REQUIRE(image::parseDecmpfs(
+        attribute(13, damaged.first, damaged.second), entry, error));
+    Bytes out;
+    CHECK(!readAll(entry, Bytes(), 100000, out, error));
+    CHECK(!error.empty());
+  }
+}
+
+TEST("decmpfs reads LZBITMAP blocks of the resource fork") {
+  const harness::Case &first = lzbitmapCase("apple-records65536");
+  const harness::Case &second = lzbitmapCase("apple-zeros65536");
+  const Bytes third = content(1000);
+  Bytes data = first.expected;
+  data.insert(data.end(), second.expected.begin(), second.expected.end());
+  data.insert(data.end(), third.begin(), third.end());
+  // macOS pads the blocks with zeros.
+  Bytes padded = second.input;
+  padded.resize(padded.size() + 500);
+  const Bytes fork =
+      forkOf({first.input, padded, storedBlock(third, 0xff)});
+  std::string error;
+  image::VolumeEntry entry;
+  REQUIRE(image::parseDecmpfs(attribute(14, data.size(), Bytes()), entry,
+                              error));
+  CHECK_EQ(entry.storage, image::VolumeEntry::COMPRESSED_RSRC);
+  entry.rsrcSize = fork.size();
+  Bytes out;
+
+  for (size_t piece : {size_t(4097), size_t(65537), size_t(200000)}) {
+    REQUIRE(readAll(entry, fork, piece, out, error));
+    CHECK(out == data);
+  }
+
+  // A damaged block fails the reads of that block only.
+  Bytes broken = fork;
+  broken[16] ^= 1; // the magic of the first block
+  CHECK(!readAll(entry, broken, 100000, out, error));
+  CHECK_CONTAINS(error, "not an LZBITMAP stream");
+  uint8_t byte;
+  REQUIRE(image::readDecmpfs(entry, reader(broken), 70000, &byte, 1, error));
+  CHECK_EQ(byte, data[70000]);
+
+  // A block with another size than its place in the file has.
+  const Bytes swapped = forkOf({second.input, first.input, third});
+  entry.rsrcSize = swapped.size();
+  CHECK(!readAll(entry, swapped, 100000, out, error));
 }

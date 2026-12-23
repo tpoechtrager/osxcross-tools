@@ -103,9 +103,9 @@ TEST("hfsplus refuses reads that do not fit and links that are not links") {
           seen++;
         }
 
-        if (e.path == "zip/type14" || e.path == "zip/type5") {
+        if (e.path == "zip/type5") {
           CHECK(!volume.readFile(e, 0, &byte, 1, error));
-          CHECK_CONTAINS(error, e.path == "zip/type5" ? "type 5" : "type 14");
+          CHECK_CONTAINS(error, "type 5");
           seen++;
         }
 
@@ -130,7 +130,7 @@ TEST("hfsplus refuses reads that do not fit and links that are not links") {
     } check(volume);
 
     REQUIRE(volume.walk(check, error));
-    CHECK_EQ(check.seen, compress::lzfseAvailable() ? 4 : 5);
+    CHECK_EQ(check.seen, compress::lzfseAvailable() ? 3 : 4);
   }
 }
 

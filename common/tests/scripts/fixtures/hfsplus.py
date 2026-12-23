@@ -28,7 +28,7 @@ import subprocess
 import tempfile
 import zlib
 
-from . import common, lzfse, lzvn
+from . import common, lzbitmap, lzfse, lzvn
 
 BS = 4096              # allocation block
 NODE = 512             # node size of all trees
@@ -80,8 +80,8 @@ class Item:
         self.fragments = kw.get("fragments", 1)
         # None, one of ATTR_KINDS (the data in the attribute) or RSRC_KINDS
         # (in the resource fork): zlib is "attr" and "rsrc", LZVN "lzvn-...",
-        # LZFSE "lzfse-...", stored data is "type9" and "type10", "type14" is
-        # a type that is not read.
+        # LZFSE "lzfse-...", stored data is "type9" and "type10", LZBITMAP
+        # "type13..." and "type14"; "type5" is a type that is not read.
         self.compress = kw.get("compress")
         self.inode = kw.get("inode", 0)        # link to an inode of this number
         self.is_inode = kw.get("is_inode", 0)  # this file is the inode N
@@ -147,11 +147,11 @@ def chunk_fork(data, encode, stored_first=False, marker=b"\x06"):
 
 
 ATTR_KINDS = ("attr", "attr-stored", "lzvn-attr", "lzvn-attr-stored",
-              "lzfse-attr", "lzfse-attr-stored", "type9", "type14",
-              "type5")
+              "lzfse-attr", "lzfse-attr-stored", "type9", "type13",
+              "type13-stored", "type5")
 RSRC_KINDS = ("rsrc", "rsrc-stored-first", "rsrc-stored-last", "lzvn-rsrc",
               "lzvn-rsrc-stored-first", "lzfse-rsrc",
-              "lzfse-rsrc-stored-first", "type10")
+              "lzfse-rsrc-stored-first", "type10", "type14")
 
 
 def decmpfs(kind, size, payload):
@@ -231,6 +231,10 @@ class Builder:
                 if item.compress == "type10":
                     item.rsrc = chunk_fork(item.content,
                                            lambda part: b"\xcc" + part)
+                elif item.compress == "type14":
+                    # A block without a vector is stored.
+                    item.rsrc = chunk_fork(item.content,
+                                           lzbitmap.block_of)
                 elif item.compress.startswith("lzvn-rsrc"):
                     item.rsrc = chunk_fork(item.content, lzvn.compress,
                                            item.compress.endswith("first"))
@@ -432,6 +436,10 @@ class Builder:
                     value = decmpfs(9, size, b"\xcc" + item.content)
                 elif item.compress == "type10":
                     value = decmpfs(10, size, b"")
+                elif item.compress == "type13":
+                    value = decmpfs(13, size, lzbitmap.block_of(item.content))
+                elif item.compress == "type13-stored":
+                    value = decmpfs(13, size, b"\xff" + item.content)
                 elif item.compress == "type14":
                     value = decmpfs(14, size, b"")
                 else:
@@ -665,7 +673,7 @@ class Builder:
             size = len(src.content)
             storage = "plain"
             extra = hashlib.sha1(src.content).hexdigest()
-            if src.compress in ("type5", "type14"):
+            if src.compress == "type5":
                 storage = "unsupported"
                 extra = "ERROR"
             elif src.compress in ATTR_KINDS:
@@ -794,9 +802,17 @@ def model(hfsx=False):
           compress="type10")
     b.add("zip/type10-exact", "file", content=sample("t10e", 131072),
           compress="type10")
-    # Type 14 (LZBITMAP) is not read.
-    b.add("zip/type14", "file", content=sample("t14", 100), compress="type14")
-    # A type that no tool reads.
+    # LZBITMAP (types 13 and 14) with Apple's streams (see lzbitmap.py). The
+    # third block of the type 14 file is stored.
+    vectors = lzbitmap.inputs()
+    b.add("zip/type13", "file", content=vectors["mixed3000"],
+          compress="type13")
+    b.add("zip/type13-stored", "file", content=sample("t13s", 100),
+          compress="type13-stored")
+    b.add("zip/type14", "file",
+          content=vectors["records65536"] + vectors["zeros65536"] +
+          common.random_bytes("t14", 18928), compress="type14")
+    # A type that is not read.
     b.add("zip/type5", "file", content=sample("t5", 100), compress="type5")
     b.add("zip/with-attrs", "file", content=sample("xa", 500),
           compress="attr",
@@ -871,8 +887,8 @@ def check_with_7z(name, image, listing):
     This does not set the expected result, which is the model. 7z does not
     resolve hard links and does not read the LZFSE files of the fixtures (it
     wants the LZFSE blocks of the library, not LZVN blocks in an LZFSE
-    stream), stored LZFSE blocks after 0xff and type 10. The layout of types 9
-    and 10 was read back by the kernel of macOS 27."""
+    stream), stored LZFSE blocks after 0xff, type 10 and LZBITMAP. The layout
+    of types 9, 10, 13 and 14 was read back by the kernel of macOS 27."""
     tool = shutil.which("7z")
     if not tool:
         return
@@ -888,7 +904,8 @@ def check_with_7z(name, image, listing):
             f = line.split("\t")
             if len(f) < 10 or f[1] != "file" or f[7] != "0" or \
                     f[9] == "ERROR" or f[0].endswith("rsrc-stored-last") or \
-                    "lzfse" in f[0] or "stored-ff" in f[0] or "type10" in f[0]:
+                    "lzfse" in f[0] or "stored-ff" in f[0] or "type10" in f[0] or \
+                    "type13" in f[0] or "type14" in f[0]:
                 continue
             # 7z writes ':' of a name as '_'.
             file = root + "/" + f[0].replace(":", "_")
