@@ -579,7 +579,9 @@ IMP _emu_objc_lookup(id* receiver, SEL sel, Class start) {
   id self = *receiver;
   Class cls = start ? start : self->isa;
   struct class_info* ci = class_info(cls);
-  if (!ci || !(class_info(ci->flags & CI_META ? ci->nonmeta : cls)->flags & CI_INITIALIZED)) {
+  /* Acquire: what +initialize wrote must be visible with the flag. */
+  if (!ci || !(__atomic_load_n(&class_info(ci->flags & CI_META ? ci->nonmeta : cls)->flags, __ATOMIC_ACQUIRE) &
+               CI_INITIALIZED)) {
     lock_runtime();
     realize_class(cls);
     ci = class_info(cls);
@@ -645,7 +647,7 @@ static pthread_cond_t init_cond = PTHREAD_COND_INITIALIZER;
 
 static void initialize_class(Class cls) {
   struct class_info* ci = class_info(cls);
-  if (ci->flags & CI_INITIALIZED)
+  if (__atomic_load_n(&ci->flags, __ATOMIC_ACQUIRE) & CI_INITIALIZED)
     return;
   if (cls->superclass)
     initialize_class(cls->superclass);

@@ -242,16 +242,14 @@ static struct emu_port* port_ready(mach_port_name_t name, uint64_t now, uint64_t
 }
 
 static uint64_t abs_to_ns(uint64_t t) {
-  static mach_timebase_info_data_t tb;
-  if (!tb.denom)
-    mach_timebase_info(&tb);
+  mach_timebase_info_data_t tb;
+  mach_timebase_info(&tb);
   return t / tb.denom * tb.numer + t % tb.denom * tb.numer / tb.denom;
 }
 
 static uint64_t ns_to_abs(uint64_t ns) {
-  static mach_timebase_info_data_t tb;
-  if (!tb.denom)
-    mach_timebase_info(&tb);
+  mach_timebase_info_data_t tb;
+  mach_timebase_info(&tb);
   return ns / tb.numer * tb.denom + ns % tb.numer * tb.denom / tb.numer;
 }
 

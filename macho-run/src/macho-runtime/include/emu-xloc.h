@@ -2,14 +2,22 @@
    null locale is the C locale and LC_GLOBAL_LOCALE the global one. */
 extern void* uselocale(void*);
 extern void* newlocale(int, const char*, void*);
+extern int freelocale(void*);
 
 static inline void* emu_enter_locale(void* loc) {
   static void* c_locale;
 
   if (!loc) {
-    if (!c_locale)
-      c_locale = newlocale(0x3f /* LC_ALL_MASK */, "C", 0);
-    loc = c_locale;
+    loc = __atomic_load_n(&c_locale, __ATOMIC_ACQUIRE);
+    if (!loc) {
+      void* made = newlocale(0x3f /* LC_ALL_MASK */, "C", 0);
+
+      /* Another thread may have published its own first: then LOC is that one. */
+      if (__atomic_compare_exchange_n(&c_locale, &loc, made, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        loc = made;
+      else
+        freelocale(made);
+    }
   }
   return uselocale(loc);
 }

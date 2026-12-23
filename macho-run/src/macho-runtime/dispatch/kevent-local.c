@@ -48,9 +48,9 @@ static int kq_fd = -1;
 static volatile unsigned seq; /* the futex word of the waits */
 
 static uint64_t mach_ns(uint64_t t) {
-  static mach_timebase_info_data_t tb;
-  if (!tb.denom)
-    mach_timebase_info(&tb);
+  mach_timebase_info_data_t tb; /* not cached: threads would need memory order, and the call only fills it */
+
+  mach_timebase_info(&tb);
   return tb.numer == tb.denom ? t : t / tb.denom * tb.numer + t % tb.denom * tb.numer / tb.denom;
 }
 

@@ -123,8 +123,13 @@ static int ucd_lower(int c) {
 
 /* ---- locale objects ---- */
 
+/* Acquire: a thread that sees the flag without the lock must see the key. */
+static int has_thread_key(void) {
+  return __atomic_load_n(&thread_key_made, __ATOMIC_ACQUIRE);
+}
+
 static const struct xloc* thread_locale(void) {
-  const struct xloc* l = thread_key_made ? pthread_getspecific(thread_key) : 0;
+  const struct xloc* l = has_thread_key() ? pthread_getspecific(thread_key) : 0;
 
   return l ? l : &global_locale;
 }
@@ -512,18 +517,18 @@ int freelocale(void* l) {
 }
 
 void* uselocale(void* l) {
-  void* prev = thread_key_made ? pthread_getspecific(thread_key) : 0;
+  void* prev = has_thread_key() ? pthread_getspecific(thread_key) : 0;
 
   if (!prev)
     prev = GLOBAL_LOCALE;
   if (!l)
     return prev;
-  if (!thread_key_made) {
+  if (!has_thread_key()) {
     emu_lock(&state_lock);
     if (!thread_key_made && !pthread_key_create(&thread_key, 0))
-      thread_key_made = 1;
+      __atomic_store_n(&thread_key_made, 1, __ATOMIC_RELEASE);
     emu_unlock(&state_lock);
-    if (!thread_key_made) {
+    if (!has_thread_key()) {
       errno = ENOMEM;
       return 0;
     }
