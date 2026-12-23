@@ -10,6 +10,8 @@
 #   make STATIC=1   a static program with Unicorn built from source (needs the static C, C++ and atomic libraries)
 # For another Linux host, CXX and UC_CC are compilers for it (such as scripts around Clang with --target and --sysroot),
 # UC_PROCESSOR is its CMake name (x86_64, i386, aarch64, arm); give OUT and UC_BUILD directories of their own.
+# For a macOS host (with OSXCross) also pass HOST_OS=Darwin, UNICORN_SYSTEM=0, UC_PROCESSOR=arm64 or x86_64, and
+# UC_AR and UC_RANLIB of the cross tools. An arm64 program must then be signed (codesign -f -s - macho-run).
 # Make predefines CXX, so "CXX ?=" would keep its g++.
 ifeq ($(origin CXX),default)
 CXX := clang++
@@ -90,14 +92,21 @@ $(UC_SRC)/CMakeLists.txt:
 # a pkg-config binary that it never uses, so PKG_CONFIG=false stands in for it when there is none.
 UC_ENV :=
 ifeq ($(HOST_OS),Darwin)
-UC_ENV := ARCHFLAGS="-arch $(shell uname -m)" $(if $(shell command -v pkg-config 2>/dev/null),,PKG_CONFIG=false)
+UC_ARCH := $(or $(UC_PROCESSOR),$(shell uname -m))
+UC_ENV := ARCHFLAGS="-arch $(UC_ARCH)" $(if $(shell command -v pkg-config 2>/dev/null),,PKG_CONFIG=false)
 endif
 
 # Unicorn's configure script does not see the flags of CMake, only CC: UC_CC has to contain them.
 UC_CMAKE :=
 ifneq ($(UC_CC),)
-UC_ENV := CC="$(UC_CC)"
-UC_CMAKE := -DCMAKE_C_COMPILER="$(UC_CC)" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$(UC_PROCESSOR)
+UC_ENV += CC="$(UC_CC)"
+UC_CMAKE := -DCMAKE_C_COMPILER="$(UC_CC)" -DCMAKE_SYSTEM_PROCESSOR=$(UC_PROCESSOR)
+ifeq ($(HOST_OS),Darwin)
+UC_CMAKE += -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_OSX_ARCHITECTURES=$(UC_PROCESSOR)
+else
+UC_CMAKE += -DCMAKE_SYSTEM_NAME=Linux
+endif
+UC_CMAKE += $(if $(UC_AR),-DCMAKE_AR=$(UC_AR)) $(if $(UC_RANLIB),-DCMAKE_RANLIB=$(UC_RANLIB))
 endif
 
 # A patch that is applied already (the source is shared by the builds of all hosts) is left alone.
