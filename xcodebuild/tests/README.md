@@ -76,7 +76,6 @@ tests/scripts/compare-generated.py --host mac settings 0 1000    # seeds 0 to 99
 tests/scripts/compare-generated.py --host mac build --variant ios 0 200
 tests/scripts/compare-generated.py --host mac build --single tool  # each value of each setting
 tests/scripts/compare-generated.py --host mac build --reduce 5 0 200  # shrink the first 5
-tests/scripts/compare-generated.py --host mac resources --cases FILE  # written cases, one per line
 tests/scripts/compare-generated.py --only-compare build 0 200    # with the last output of the Mac
 ```
 
@@ -139,3 +138,11 @@ block in a child process and checks how it ends.
 
 **Known bugs.** Test the correct behavior and mark the test with  
 `TEST_XFAIL("what is wrong", "name")`. Once the bug is fixed, the runner reports xpass and fails.
+
+To compare resource processing with Apple's `xcodebuild`, run the resource cases on a Mac.
+
+```sh
+tests/scripts/compare-generated.py --host mac resources --cases FILE
+```
+
+`FILE` lists the cases to run, one per line.

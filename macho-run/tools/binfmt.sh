@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Registers macho-run with the Linux kernel (binfmt_misc), so that Mach-O programs start directly.
-# See "Run Mach-O files directly" in README.md.
+# See "Run Mach-O files directly" in docs/using/native-mode.md.
 
 usage() {
   cat <<USAGE

@@ -27,15 +27,8 @@ the file `<name>.in` and the expectations, which Python computes from the model:
 | `xip*.in` | an Xcode .xip (XAR with a stored pbzx `Content` of an odc cpio archive and a bzip2 `Metadata`) with the listings, `cat` data and info of `cpio-odc`; `xip-bad-sha1` and `xip-bad-chunk` are damaged |
 | `x-*.in`, `h-*.in` and `.x` | for `x`: the archive of the model or a hostile one, and what must be in the target afterwards (see `scripts/fixtures/extract.py`); `x-cases.list` names them |
 
-The expectations never come from the output of the tool. The HFS+ and APFS listings are those of
-the volume models of `common`. Damaged and unknown files (`*-cut`, `*-bad-*`, `unknown`, `empty`) have
+The expectations never come from the output of the tool. HFS+ and APFS listing expectations come from the volume models in `common`. Damaged and unknown files (`*-cut`, `*-bad-*`, `unknown`, `empty`) have
 no expectation but the exit status and the kind of message.
-
-## Comparing with another reader
-
-`scripts/compare-extract.py` compares what `x` wrote from a real archive with what another tool  
-wrote (bsdtar, 7z, or `xip`, `aa` and `hdiutil` of macOS), and compares five selections with the  
-complete tree. It is not part of `run.sh`; the head of the script lists its commands.
 
 ## Files
 
@@ -47,3 +40,9 @@ complete tree. It is not part of `run.sh`; the head of the script lists its comm
 | `program/commands.cpp` | every command and format, the exit statuses, partial output, `--no-verify`, `--format` |
 | `program/extract.cpp` | `x`: the tree of every format, the hostile archives with files outside the target that must not change, the target, a target that has content (`-f`, type conflicts, links in a path, the input, aliases on a case-insensitive file system), the limits, the extractor with small limits and with failures forced in the write and the rename |
 | `harness/run.cpp` | runs the program and reads the data |
+
+## Comparing with another reader
+
+[scripts/compare-extract.py](scripts/compare-extract.py) compares a complete extraction with another reader and checks five selective extractions against the full tree.  
+Supported references include `bsdtar`, `7z` and the macOS tools `xip`, `aa` and `hdiutil`.  
+Run it separately from `run.sh`. The script header lists the available commands.

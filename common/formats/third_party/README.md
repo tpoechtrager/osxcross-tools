@@ -8,8 +8,8 @@ directory with its version, a make fragment and a probe program, and a README wi
 | liblzma (xz-utils) | xz output, xz payloads (pbzx), xz XAR members and files, ULMO blocks, AEA segments | [xz/](xz/README.md) |
 | libdeflate | gzip output, zlib data (XAR, UDIF, HFS+) | [libdeflate/](libdeflate/README.md) |
 | libbz2 (bzip2) | bzip2 blocks of disk images, bzip2 XAR members and files | [bzip2/](bzip2/README.md) |
-| LZFSE (Apple) | LZFSE data of Apple Archive streams, AEA files, ULFO images and HFS+ files, only with `LZFSE=1` (default `0`) | [lzfse/](lzfse/README.md) |
-| Apple root and intermediate certificates | the trust anchors of AEA, XIP and package signatures and the issuers of signing identities, as C++ arrays | [apple-roots/](apple-roots/README.md) |
+| LZFSE (Apple) | LZFSE data of Apple Archive streams, AEA files, ULFO images and HFS+ and APFS files, only with `LZFSE=1` (default `0`) | [lzfse/](lzfse/README.md) |
+| Apple root and intermediate certificates | Trust anchors for AEA, XIP and package signatures, plus issuers for signing identities | [apple-roots/](apple-roots/README.md) |
 
 ## System library or pinned version
 
@@ -59,7 +59,7 @@ comes from Debian with Debian Snapshot as the fallback. Both copies must match t
 SHA-256. A checksum mismatch stops the build before extraction without trying another URL.
 
 The checksum comes from `sha256sum`, `shasum -a 256` or `sha256`, whichever exists first. If none
-exists, `fetch.sh` builds [`../../common/tools/shasum.cpp`](../../common/tools/shasum.cpp) with
+exists, `fetch.sh` builds [`../../tools/shasum.cpp`](../../tools/shasum.cpp) with
 `HOST_CXX` (default `c++`; in a cross build it must be the compiler of the machine that runs the
 build, not the target) into `third_party/download/`, checks it against the SHA-256 of `abc`, and uses
 it. `OWN_SHASUM=1` uses that tool even if the system has one.

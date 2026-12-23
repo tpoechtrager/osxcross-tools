@@ -107,18 +107,18 @@ and size through `archive::Source` without passing file handles. Stream output t
 - Allow only liblzma, libdeflate and libbz2 as required external libraries, and the
   LZFSE library of Apple as an optional one (`LZFSE=1`, default off), through  
   [common/formats](common/formats/third_party/README.md). Use  
-  [common/crypto](common/README.md#variables-of-the-crypto-library) for optional crypto backends.  
+  [common/crypto](common/docs/building.md#variables-of-the-crypto-library) for optional crypto backends.  
   Follow the [platform rules](CODING_STYLE.md#language-and-platforms) for all operating system  
   conditionals.
 - Test against Python's `zlib`, `lzma` and `tarfile`, or use `bsdtar`, `cpio`, `xz` or  
   hand-written vectors.
 - Bound working memory by `-j` regardless of input or SDK size. Allow a few words per chunk and  
-  per hard-linked SDK file in the index. See [memory limits](xc-sdk-gen/README.md#limits) for  
+  per hard-linked SDK file in the index. See [memory limits](xc-sdk-gen/docs/limits.md#memory-and-threads) for  
   temporary file buffers.
-- In the [cpio stream of an XIP](xc-sdk-gen/README.md#how-it-works), only the first link in  
+- In the [cpio stream of an XIP](xc-sdk-gen/docs/implementation.md#xip), only the first link in  
   archive order carries the file data. Use it for every link in that group. Never read a later  
   link's placeholder as file data.
-- In the [Apple Archive inside an AEA](xc-sdk-gen/README.md#apple-encrypted-archives), records  
+- In the [Apple Archive inside an AEA](xc-sdk-gen/docs/implementation.md#aea), records  
   have no timestamps and each hard link carries its own data. The  
   [first pass](xc-sdk-gen/src/extract/aea-index.cpp) checks bytewise path order when using it to  
   skip segments. Fall back to a sequential scan if the order fails. Check each segment's SHA-256  
@@ -139,6 +139,6 @@ and size through `archive::Source` without passing file handles. Stream output t
   or Unicode in the code; a collision is found by the file system refusing to create the name.
 - Keep the columns of `ls` for HFS+ volumes (`xc-sdk-gen/tests/scripts/compare-hfs.py` and
   `fix-extracted.py` parse them). Report what was checked and what was not (see the
-  [checks](xc-unpack/README.md#checks)). Never write "verified" in general.
+  [checks](xc-unpack/docs/checks.md#checks)). Never write "verified" in general.
 - Take the expected values of the tests from the model in `xc-unpack/tests/scripts/fixtures/`,
   Python or other tools, not from the output of `xc-unpack`.

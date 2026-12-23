@@ -87,10 +87,10 @@ namespace have the same name: its code is in the namespace `unpack`, because xc-
 namespace `extract` of its own. It may use `compress` and `archive` and nothing of a tool.
 
 Give each tool's source directories one job each. A layer may use its own code and the layers  
-below it. See the source layouts for [codesign](codesign/README.md#source-layout),  
-[xcodebuild](xcodebuild/README.md#development),  
-[xc-sdk-gen](xc-sdk-gen/README.md#source-layout) and  
-[xc-unpack](xc-unpack/README.md#source-layout).
+below it. See the source layouts for [codesign](codesign/docs/development.md#source-layout),  
+[xcodebuild](xcodebuild/docs/development.md#development),  
+[xc-sdk-gen](xc-sdk-gen/docs/implementation.md#source-layout) and  
+[xc-unpack](xc-unpack/docs/development.md#source-layout).
 
 Include shared headers by their full path from the repository root, as in  
 `#include "common/base/util/bytes.h"`. The build already includes the root. Do not add `-I` paths  

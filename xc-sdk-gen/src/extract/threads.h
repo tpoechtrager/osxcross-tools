@@ -38,7 +38,7 @@ const unsigned UsableMemoryPercent = 80;
 // slot the state of an encoder, its block and the data that it is given
 // (two chunks of 16 MiB); for gzip also the output buffers of the blocks. It
 // was within 10% of what was measured with Xcode 27.3 for xz, and above the
-// peak RSS for gz (see README.md).
+// peak RSS for gz (see docs/limits.md).
 uint64_t estimateMemory(unsigned slots, size_t tarballs, int level,
                         OutputFormat format = FORMAT_XZ);
 

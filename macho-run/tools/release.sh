@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build release packages of macho-run on an x86_64 Linux PC. The programs are static (glibc of Debian 13, with
-# Unicorn built in) and the packages unpack to /opt/macho-run. See "Release packages" in README.md.
+# Unicorn built in) and the packages unpack to /opt/macho-run. See docs/building/releases.md.
 set -euo pipefail
 
 B=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -394,6 +394,7 @@ stage_package() { # host; sets STAGE
   ln -s build/loader/macho-run "$p/macho-binfmt"
   cp "$B/tools/binfmt.sh" "$p/tools/"
   cp "$B/README.md" "$p/"
+  cp -R "$B/docs" "$p/"
   stage_runtimes "$p"
   stage_licenses "$p/licenses" "$1"
   stage_sources_file "$p/SOURCES" "$1"
