@@ -86,26 +86,35 @@ bool hostHasPauth() {
 std::vector<std::string> missingArm64Features() {
   std::vector<std::string> missing;
 #if defined(__linux__) && defined(__aarch64__)
-  const unsigned long caps = getauxval(AT_HWCAP);
-  // The bits of asm/hwcap.h, which older headers do not all define.
+  const unsigned long caps = getauxval(AT_HWCAP), caps2 = getauxval(AT_HWCAP2);
+  // The bits of asm/hwcap.h, which older headers do not all define. The helper also emulates FlagM2, SB, DIT, SSBS,
+  // DPB, DPB2, SPECRES, LOR and pointer authentication, which programs hardly notice: they are not listed.
   const struct {
     const char* name;
-    unsigned long bits;
+    unsigned long bits, bits2;
   } features[] = {
-      {"LSE", 1ul << 8},
-      {"RCpc", 1ul << 15},
-      {"RCpc2", 1ul << 26},
-      {"DotProd", 1ul << 20},
-      {"SHA3", 1ul << 17},
-      {"RDM", 1ul << 12},
-      {"FP16", 1ul << 9 | 1ul << 10},
-      {"FHM", 1ul << 23},
-      {"FCMA", 1ul << 14},
-      {"JSCVT", 1ul << 13},
+      {"LSE", 1ul << 8, 0},
+      {"RCpc", 1ul << 15, 0},
+      {"RCpc2", 1ul << 26, 0},
+      {"DotProd", 1ul << 20, 0},
+      {"AES", 1ul << 3, 0},
+      {"PMULL", 1ul << 4, 0},
+      {"SHA1", 1ul << 5, 0},
+      {"SHA256", 1ul << 6, 0},
+      {"SHA3", 1ul << 17, 0},
+      {"SHA512", 1ul << 21, 0},
+      {"CRC32", 1ul << 7, 0},
+      {"RDM", 1ul << 12, 0},
+      {"FP16", 1ul << 9 | 1ul << 10, 0},
+      {"FHM", 1ul << 23, 0},
+      {"FCMA", 1ul << 14, 0},
+      {"JSCVT", 1ul << 13, 0},
+      {"FRINTTS", 0, 1ul << 8},
+      {"FlagM", 1ul << 27, 0},
   };
 
   for (const auto& f : features) {
-    if ((caps & f.bits) != f.bits || removedForTest(f.name)) {
+    if ((caps & f.bits) != f.bits || (caps2 & f.bits2) != f.bits2 || removedForTest(f.name)) {
       missing.push_back(f.name);
     }
   }

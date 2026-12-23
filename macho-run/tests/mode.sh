@@ -201,19 +201,21 @@ fi
 if [ $HOST = aarch64 ]; then
   M=$OUT/arm64-macos
   V84="An ARMv8.4+ host CPU is recommended. Use --unicorn to emulate a compatible CPU (much slower)."
-  WARN="macho-run: Your CPU lacks LSE, RCpc, RCpc2, DotProd, SHA3, RDM, FP16, FHM, FCMA and JSCVT. macho-run emulates these instructions (slower).
+  NAMES="LSE, RCpc, RCpc2, DotProd, AES, PMULL, SHA1, SHA256, SHA3, SHA512, CRC32, RDM, FP16, FHM, FCMA, JSCVT, FRINTTS and FlagM"
+  WARN="macho-run: Your CPU lacks $NAMES. macho-run emulates these instructions (slower).
 $V84"
-  W="env MACHO_RUN_TEST_CPU_WITHOUT=lse,rcpc,rcpc2,dotprod,sha3,rdm,fp16,fhm,fcma,jscvt"
+  W="env MACHO_RUN_TEST_CPU_WITHOUT=lse,rcpc,rcpc2,dotprod,aes,pmull,sha1,sha256,sha3,sha512,crc32,rdm,fp16,fhm,fcma,jscvt,frintts,flagm"
   has_all=1
-  for f in atomics lrcpc ilrcpc asimddp sha3 asimdrdm fphp asimdhp asimdfhm fcma jscvt; do
+  for f in atomics lrcpc ilrcpc asimddp aes pmull sha1 sha2 sha512 sha3 crc32 asimdrdm fphp asimdhp asimdfhm fcma jscvt \
+    frint flagm; do
     grep -qw $f /proc/cpuinfo || has_all=0
   done
   if [ $has_all = 1 ]; then
     t "all features" 0 $NATIVE "" "$R" "$M"
     t "two missing features" 0 $NATIVE "macho-run: Your CPU lacks LSE and RCpc2. macho-run emulates these instructions (slower).
 $V84" env MACHO_RUN_TEST_CPU_WITHOUT=rcpc2,lse "$R" "$M"
-    t "missing optional features" 0 $NATIVE "macho-run: Your CPU lacks SHA3 and FP16. macho-run emulates these instructions (slower).
-Use --unicorn to emulate a compatible CPU (much slower)." env MACHO_RUN_TEST_CPU_WITHOUT=sha3,fp16 "$R" "$M"
+    t "missing optional features" 0 $NATIVE "macho-run: Your CPU lacks AES, SHA3, FP16 and FRINTTS. macho-run emulates these instructions (slower).
+Use --unicorn to emulate a compatible CPU (much slower)." env MACHO_RUN_TEST_CPU_WITHOUT=aes,sha3,fp16,frintts "$R" "$M"
   fi
   t "missing features" 0 $NATIVE "$WARN" $W "$R" "$M"
   t "missing features, empty line before the output" 0 "$WARN

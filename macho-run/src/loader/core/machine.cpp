@@ -4,11 +4,13 @@
 #include "core/machine.h"
 #include "core/cpu-features.h"
 #include "syscalls/mach-session.h"
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <iterator>
 #include <unistd.h>
 
 void Machine::setupArch(ArchKind k) {
@@ -124,8 +126,8 @@ ArchKind Machine::selectArchitecture(const Bytes& d, const CpuModel& model) {
   return kind;
 }
 
-// Apple's compilers use the features of the Apple CPUs. A program for a device can be built for an A7, which has none
-// of them; the other platforms start with the M1 or later.
+// Apple's compilers use the features of the Apple CPUs. A program for a device can be built for an A7, which has only
+// AES, PMULL, SHA1 and SHA256 of them; the other platforms start with the M1 or later.
 void Machine::checkHostCpu(const Bytes& image) {
   if (args.cpuWarned || !imageIs64(image) || !forMacOrSimulator(image)) {
     return;
@@ -137,11 +139,13 @@ void Machine::checkHostCpu(const Bytes& image) {
     return;
   }
 
-  // FP16, FHM and SHA3 are optional in ARMv8.4.
+  // ARMv8.4 does not require these: the cryptographic extensions and FP16 are optional in every version, and FRINTTS
+  // came with ARMv8.5.
+  const char* const optional[] = {"AES", "PMULL", "SHA1", "SHA256", "SHA512", "SHA3", "FP16", "FHM", "FRINTTS"};
   bool v84 = false;
 
   for (const std::string& m : missing) {
-    v84 = v84 || (m != "FP16" && m != "FHM" && m != "SHA3");
+    v84 = v84 || std::find(std::begin(optional), std::end(optional), m) == std::end(optional);
   }
 
   const color::Style style;
