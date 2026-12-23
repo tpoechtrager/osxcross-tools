@@ -19,6 +19,11 @@
 # format column of the manifest says what a reader has to do:
 #   apfs          read it and list it as expected
 #   apfs-udif     the same, a container in a UDIF image with a GPT
+#   apfs-damaged  fail: the container is malformed
+#   apfs-refused  fail: the volume needs a feature that is not read
+# A case that is refused or damaged in one file still has a listing when the
+# rest can be read (<name>.out is missing then, as for the other errors).
+#
 # If 7z is installed, the writer checks that it reads the valid containers
 # (7z checks the checksums and, of a sealed volume, the hashes of the nodes
 # and of plain files, not those of compressed files). See SKIP_7Z for what it
@@ -1256,6 +1261,477 @@ def flip(image, offset, mask=0x40):
     return bytes(out)
 
 
+def refused_cases():
+    """(name, image): features that are not read."""
+    out = []
+
+    def add(name, volume=None, **kw):
+        out.append((name, Container([volume or small_volume()], **kw).build()))
+
+    enc = small_volume(encrypted=True)
+    add("encrypted", enc)
+    add("fusion", nx_incompat=NX_VERSION2 | NX_FUSION)
+    add("nx-version1", nx_incompat=0x1)
+    add("nx-unknown-incompat", nx_incompat=NX_VERSION2 | 0x10000)
+    add("noncontiguous-descriptors", noncontiguous=True)
+    add("incomplete-restore",
+        small_volume(extra_incompat=INCOMPLETE_RESTORE))
+    add("reserved-40", small_volume(extra_incompat=RESERVED_40))
+    add("unknown-incompat", small_volume(extra_incompat=0x10000))
+    add("dataless-snapshots", small_volume(extra_incompat=DATALESS_SNAPS))
+    add("enc-rolled", small_volume(extra_incompat=ENC_ROLLED))
+    add("revert-to-xid", small_volume(revert_to_xid=XID - 1))
+    add("root-to-xid", small_volume(root_to_xid=XID - 1))
+    add("sealed-sha512-256", small_volume(sealed=True, hash_type=2))
+    add("sealed-unknown-hash", small_volume(sealed=True, hash_type=99))
+    return out
+
+
+def refused_disks():
+    """A UDIF image whose GPT has sectors of 4096 bytes."""
+    container = Container([small_volume()]).build()
+    disk = bytearray(gpt_disk(container))
+    header = disk[512:604]
+    big = bytearray(len(disk) * 8)
+    big[0:512] = disk[0:512]
+    big[4096:4096 + 92] = header
+    big[8192:8192 + 16384] = disk[1024:1024 + 16384]
+    start = 40 * 4096
+    big[start:start + len(container)] = container
+    return [("gpt-4096", udif_disk(bytes(big[:start + len(container) + BS])))]
+
+
+# --- hostile and damaged containers
+
+ROOT_LEVEL = -1
+
+
+def entry_pos(node, i):
+    """Where entry i of a node is: (place in the table of contents, key
+    offset, key length, value offset, value length). Nodes of variable size."""
+    flags, = struct.unpack_from("<H", node, 32)
+    toc_len, = struct.unpack_from("<H", node, 42)
+    keys = 56 + toc_len
+    end = BS - (40 if flags & NODE_ROOT else 0)
+    toc = 56 + 8 * i
+    k, kl, v, vl = struct.unpack_from("<HHHH", node, toc)
+    return toc, keys + k, kl, end - v, vl
+
+
+def node_damage(tree, level, fn, index=0):
+    """A node_hook that calls fn(node) for one node; the level ROOT_LEVEL is
+    the root."""
+    def hook(name, lvl, n, node):
+        if name != tree or n != index:
+            return
+        if lvl == level or level == ROOT_LEVEL and node[32] & NODE_ROOT:
+            fn(node)
+    return hook
+
+
+def put(fmt, offset, *values):
+    return lambda node: struct.pack_into(fmt, node, offset, *values)
+
+
+def find(records, oid, kind):
+    return [r for r in records if r[0][0] == oid and r[0][1] == kind]
+
+
+def damaged_cases():
+    """(name, image): containers that a reader must refuse (or, where only
+    one file is damaged, fail on that file)."""
+    out = []
+
+    def add(name, volume, **kw):
+        out.append((name, Container([volume], **kw).build()))
+
+    def with_hook(name, attr, hook, **kw):
+        volume = small(**kw)
+        setattr(volume, attr, hook)
+        add(name, volume)
+
+    # -- the directory graph
+    for name, path, target in (
+            ("dir-two-parents", "f00", "dir/sub"),
+            ("dir-cycle-self", "dir/sub/c", "dir/sub"),
+            ("dir-cycle-ancestor", "dir/sub/c", "dir"),
+            ("dir-cycle-root", "dir/sub/c", "")):
+        v = small()
+
+        def hook(item, f, path=path, target=target, v=v):
+            if item.path == path:
+                f["child"] = 2 if not target else v.item(target).oid
+                f["flags"] = DT["dir"]
+        v.drec_hook = hook
+        add(name, v)
+
+    deep = Volume("Deep")
+    path = "d"
+    deep.add(path, "dir")
+    for _ in range(5000):
+        path += "/d"
+        deep.add(path, "dir")
+    add("too-deep", deep)
+
+    # -- names
+    def rename(name, raw):
+        def hook(item, f):
+            if item.path == "dir/a":
+                f["raw"] = raw
+        v = small()
+        v.drec_hook = hook
+        add(name, v)
+
+    rename("name-slash", b"a/b\0")
+    rename("name-slash-up", b"../../evil\0")
+    rename("name-dot", b".\0")
+    rename("name-dotdot", b"..\0")
+    rename("name-empty", b"\0")
+    rename("name-no-nul", b"abc")
+    rename("name-embedded-nul", b"a\0b\0")
+
+    def name_length(name, delta):
+        def records(builder, recs):
+            for r in recs:
+                if r[0][1] == DIR_REC and r[1][12:] == b"a\0":
+                    word, = struct.unpack_from("<I", r[1], 8)
+                    r[1] = r[1][:8] + u32(word + delta) + r[1][12:]
+            return recs
+        with_hook(name, "records_hook", records)
+
+    name_length("name-length-too-long", 5)
+    name_length("name-length-too-short", -1)
+
+    # -- the directory records and the inodes
+    def drec_field(name, field, value):
+        def hook(item, f):
+            if item.path == "dir/a":
+                f[field] = value
+        with_hook(name, "drec_hook", hook)
+
+    drec_field("missing-inode", "child", 0x123456)
+    drec_field("child-reserved", "child", 5)
+    drec_field("child-zero", "child", 0)
+    drec_field("type-mismatch-dir", "flags", DT["dir"])
+    drec_field("type-mismatch-symlink", "flags", DT["symlink"])
+
+    def inode_field(name, field, value, path="dir/b"):
+        def hook(item, f):
+            if item.path == path:
+                f[field] = value
+        with_hook(name, "inode_hook", hook)
+
+    inode_field("mode-without-type", "mode", 0o644)
+    inode_field("xfield-dstream-short", "xf",
+                [(XF_DSTREAM, 0x20, bytes(16))])
+    inode_field("dstream-size-too-large", "xf",
+                [(XF_DSTREAM, 0x20, struct.pack("<QQQQQ", 1 << 40, 3 * BS, 0,
+                                                0, 0))])
+    inode_field("uncompressed-size-wrong", "usize", 99, "attr-packed")
+
+    def inode_value(name, patch, path="dir/b"):
+        v = small()
+
+        def records(builder, recs):
+            for r in find(recs, v.item(path).oid, INODE):
+                r[2] = patch(r[2])
+            return recs
+        v.records_hook = records
+        add(name, v)
+
+    inode_value("inode-value-short", lambda value: value[:60])
+    inode_value("xfield-count-too-large",
+                lambda value: value[:92] + u16(500) + value[94:])
+    inode_value("xfield-size-outside",
+                lambda value: value[:96 + 2] + u16(0xfff0) + value[100:])
+
+    def drec_value_short(builder, recs):
+        for r in recs:
+            if r[0][1] == DIR_REC and r[1][12:] == b"a\0":
+                r[2] = r[2][:6]
+        return recs
+    with_hook("drec-value-short", "records_hook", drec_value_short)
+
+    # -- extents
+    def extents(name, fn, path="dir/b"):
+        def hook(item, ext):
+            return fn(ext) if item.path == path else ext
+        with_hook(name, "extents_hook", hook)
+
+    extents("extent-outside", lambda e: [(0, e[0][1], 10 ** 6)])
+    extents("extent-past-end", lambda e: [(0, e[0][1], 1 << 20)])
+    extents("extent-block-overflow", lambda e: [(0, e[0][1], 1 << 62)])
+    extents("extent-unaligned-length", lambda e: [(0, e[0][1] - 100,
+                                                   e[0][2])])
+    extents("extent-zero-length", lambda e: [(0, 0, e[0][2]), e[0]])
+    extents("extent-overlap", lambda e: [e[0], (BS, BS, e[0][2])])
+    extents("extent-gap", lambda e: [(0, BS, e[0][2]),
+                                     (2 * BS, BS, e[0][2] + 2)])
+    extents("extent-not-at-zero", lambda e: [(BS, 2 * BS, e[0][2])])
+    extents("extent-sum-short", lambda e: [(0, BS, e[0][2])])
+    extents("extent-length-overflow", lambda e: [(0, (1 << 56) - BS,
+                                                  e[0][2])])
+
+    # -- attributes that are data streams
+    def stream_size(name, path, attr, size):
+        v = small()
+
+        def records(builder, recs):
+            raw = attr.encode() + b"\0"
+            for r in find(recs, v.item(path).oid, XATTR):
+                if r[1][10:] == raw:
+                    r[2] = r[2][:12] + u64(size) + r[2][20:]
+            return recs
+        v.records_hook = records
+        add(name, v)
+
+    stream_size("rsrc-stream-huge", "packed", RSRC_ATTR, 1 << 62)
+
+    # a link and a compressed file whose attributes are data streams of
+    # 1 GiB
+    def attr_stream(name, path, attr, value):
+        v = small()
+
+        def records(builder, recs):
+            item = v.item(path)
+            raw = attr.encode() + b"\0"
+            for r in find(recs, item.oid, XATTR):
+                if r[1][10:] == raw:
+                    xdata = u64(0x7777) + u64(value) + u64(value) + \
+                        bytes(24)
+                    r[2] = u16(0x1 | (0x4 if attr == SYMLINK_ATTR else 0)) + \
+                        u16(len(xdata)) + xdata
+            return recs
+        v.records_hook = records
+        add(name, v)
+
+    attr_stream("symlink-stream-huge", "sym", SYMLINK_ATTR, 1 << 30)
+    attr_stream("decmpfs-stream-huge", "attr-packed", DECMPFS_ATTR, 1 << 30)
+
+    def attr_value(name, path, attr, fn):
+        v = small()
+
+        def records(builder, recs):
+            raw = attr.encode() + b"\0"
+            for r in find(recs, v.item(path).oid, XATTR):
+                if r[1][10:] == raw:
+                    r[2] = fn(r[2])
+            return recs
+        v.records_hook = records
+        add(name, v)
+
+    attr_value("xattr-length-outside", "sym", SYMLINK_ATTR,
+               lambda value: value[:2] + u16(3000) + value[4:])
+    attr_value("decmpfs-bad-magic", "attr-packed", DECMPFS_ATTR,
+               lambda value: value[:4] + b"XXXX" + value[8:])
+    attr_value("decmpfs-short", "attr-packed", DECMPFS_ATTR,
+               lambda value: u16(2) + u16(8) + value[4:12])
+    attr_value("decmpfs-corrupt-data", "attr-packed", DECMPFS_ATTR,
+               lambda value: value[:25] + bytes([value[25] ^ 0x55]) +
+               value[26:])
+
+    def no_fork(builder, recs):
+        return [r for r in recs if not (r[0][1] == XATTR and
+                                        r[1][10:] == RSRC_ATTR.encode() +
+                                        b"\0")]
+    with_hook("decmpfs-without-fork", "records_hook", no_fork)
+
+    # -- the object maps
+    def omap(name, fn, **kw):
+        v = small(**kw)
+        v.omap_hook = fn
+        add(name, v)
+
+    def change_root(fn):
+        def hook(entries):
+            root = min(e[0] for e in entries)
+            return [fn(e) if e[0] == root else e for e in entries]
+        return hook
+
+    omap("omap-deleted", change_root(lambda e: e[:2] + (1,) + e[3:]))
+    omap("omap-encrypted", change_root(lambda e: e[:2] + (4,) + e[3:]))
+    omap("omap-noheader-on-plain-node",
+         change_root(lambda e: e[:2] + (8,) + e[3:]))
+    omap("omap-address-outside", change_root(lambda e: e[:4] + (10 ** 7,)))
+    omap("omap-bad-size", change_root(lambda e: e[:3] + (100,) + e[4:]))
+    omap("omap-only-newer", change_root(lambda e: e[:1] + (XID + 1,) + e[2:]))
+    omap("omap-missing", lambda es: [e for e in es
+                                     if e[0] != min(x[0] for x in es)])
+
+    def two_volumes(name, hook):
+        c = Container([small_volume("First"),
+                       small_volume("Second", marker=" 2")])
+        c.com_hook = hook
+        out.append((name, c.build()))
+
+    two_volumes("volumes-same-block",
+                lambda es: [es[0], es[1][:4] + es[0][4:]])
+
+    v = small_volume()
+    v.sb_hook = put("<I", 36, 1)
+    add("volume-index-mismatch", v)
+
+    # -- the nodes of the trees
+    def node(name, tree, level, fn, index=0, **kw):
+        v = small(**kw)
+        v.node_hook = node_damage(tree, level, fn, index)
+        add(name, v)
+
+    for tree in ("fs", "omap"):
+        node(tree + "-node-oid", tree, 0, put("<Q", 8, 0x9999))
+        node(tree + "-node-xid-future", tree, 0, put("<Q", 16, XID + 1))
+        node(tree + "-node-type", tree, 0, put("<I", 24, OMAP))
+        node(tree + "-node-subtype", tree, 0, put("<I", 28, FEXT_TREE))
+        node(tree + "-node-level", tree, 0, put("<H", 34, 1))
+    node("node-nkeys-huge", "fs", 0, put("<I", 36, 0x100000))
+    node("node-nkeys-zero-in-index", "fs", 1, put("<I", 36, 0))
+    node("node-table-space-huge", "fs", 0, put("<HH", 40, 0, 0xfff0))
+    node("node-table-offset-outside", "fs", 0, put("<HH", 40, 0xfff0, 8))
+
+    def entry(fmt, what, value):
+        def fn(n):
+            toc = entry_pos(n, 0)[0]
+            struct.pack_into(fmt, n, toc + what, value)
+        return fn
+
+    node("key-offset-outside", "fs", 0, entry("<H", 0, 0xfff0))
+    node("key-length-outside", "fs", 0, entry("<H", 2, 0xfff0))
+    node("value-offset-outside", "fs", 0, entry("<H", 4, 0xfff0))
+    node("value-ghost", "fs", 0, entry("<H", 4, 0xffff))
+    node("value-length-outside", "fs", 0, entry("<H", 6, 0xfff0))
+    node("key-too-short", "fs", 0, entry("<H", 2, 4))
+
+    # An index entry that names the root (a loop) or nothing.
+    def child(value):
+        def fn(n):
+            _, _, _, vpos, _ = entry_pos(n, 0)
+            struct.pack_into("<Q", n, vpos, value)
+        return fn
+
+    node("child-is-root", "fs", 1, child(0x1001))
+    node("child-missing", "fs", 1, child(0xdead0))
+
+    def node_size(n):
+        struct.pack_into("<I", n, BS - 40 + 4, 6000)
+
+    node("node-size-bad", "fs", ROOT_LEVEL, node_size)
+    node("root-without-root-flag", "fs", ROOT_LEVEL, put("<H", 32, 0))
+    node("fixed-flag-on-variable", "fs", 0, put("<H", 32,
+                                                 NODE_LEAF | NODE_FIXED))
+
+    # -- checksums, superblocks
+    def flip_block(name, key, offset=300, **kw):
+        c = Container([small(**kw)])
+        image = c.build()
+        out.append((name, flip(image, c.node_blocks[key] * BS + offset)))
+
+    flip_block("fs-node-checksum", ("fs", 0, 0))
+    flip_block("omap-node-checksum", ("omap", 0, 0))
+    v = small_volume()
+    c = Container([v])
+    image = c.build()
+    at = struct.unpack_from("<Q", image, c.node_blocks[("com", 0, 0)] * BS +
+                            BS - 40 - 16 + 8)[0]
+    out.append(("volume-checksum", flip(image, at * BS + 800)))
+    out.append(("all-superblocks-bad", Container([small_volume()],
+                                                 ring=4).build()))
+    name, image = out[-1]
+    bad = bytearray(image)
+    for i in range(0, 5):
+        if bad[i * BS + 32:i * BS + 36] == b"NXSB":
+            bad[i * BS + 200] ^= 1
+    out[-1] = (name, bytes(bad))
+
+    def sb_patch(name, fmt, offset, value):
+        v = small_volume()
+        v.sb_hook = put(fmt, offset, value)
+        add(name, v)
+
+    sb_patch("volume-magic", "<I", 32, 0x12345678)
+    sb_patch("volume-root-missing", "<Q", 136, 0x4444)
+    sb_patch("volume-omap-outside", "<Q", 128, 10 ** 7)
+
+    def nx_patch(name, fmt, offset, value):
+        c = Container([small_volume()])
+        c.nx_hook = lambda state, sb: struct.pack_into(fmt, sb, offset, value)
+        out.append((name, c.build()))
+
+    nx_patch("block-size-not-power-of-two", "<I", 36, 5000)
+    nx_patch("block-size-too-small", "<I", 36, 2048)
+    nx_patch("block-size-too-large", "<I", 36, 1 << 20)
+    nx_patch("block-count-huge", "<Q", 40, 1 << 60)
+    nx_patch("descriptor-base-outside", "<Q", 112, 10 ** 9)
+    nx_patch("descriptor-blocks-huge", "<I", 104, 0x7fffffff)
+    nx_patch("omap-oid-outside", "<Q", 160, 10 ** 9)
+    nx_patch("volume-oid-unknown", "<Q", 184, 0x5555)
+
+    container = Container([small_volume()]).build()
+    out.append(("truncated", container[:len(container) // 2]))
+    out.append(("only-block-zero", container[:BS]))
+
+    # -- sealed volumes
+    def sealed(name, attr, hook, **kw):
+        v = small(sealed=True, **kw)
+        setattr(v, attr, hook)
+        add(name, v)
+
+    def flip_hash(block):
+        block[128] ^= 1
+
+    sealed("sealed-root-hash", "integrity_hook", flip_hash)
+    sealed("sealed-hash-offset-outside", "integrity_hook",
+           put("<I", 44, 5000))
+
+    def sealed_flip(name, key, offset):
+        c = Container([small(sealed=True)])
+        image = c.build()
+        out.append((name, flip(image, c.node_blocks[key] * BS + offset)))
+
+    sealed_flip("sealed-leaf-changed", ("fs", 0, 0), 500)
+    sealed_flip("sealed-leaf-free-space-changed", ("fs", 0, 0), 2000)
+    sealed_flip("sealed-index-changed", ("fs", 1, 0), 40)
+
+    def sealed_child_value(n):
+        _, _, _, vpos, _ = entry_pos(n, 0)
+        struct.pack_into("<Q", n, vpos, (1 << 64) - 5)
+
+    sealed("sealed-child-overflow", "node_hook",
+           node_damage("fs", 1, sealed_child_value))
+    sealed("sealed-child-outside", "node_hook",
+           node_damage("fs", 1, lambda n: struct.pack_into(
+               "<Q", n, entry_pos(n, 0)[3], 0x10000)))
+    # The data of a file, plain and compressed, differs from its hashes.
+    for name, path in (("sealed-data-changed", "dir/b"),
+                       ("sealed-compressed-data-changed", "packed")):
+        v = small(sealed=True)
+        c = Container([v])
+        image = c.build()
+        item = v.item(path)
+        if path == "packed":
+            content = item.content
+            digest = hashlib.sha256(content[:4 * BS]).digest()
+            wrong = hashlib.sha256(b"wrong").digest()
+            v = small(sealed=True)
+            v.info_hook = lambda info, digest=digest, wrong=wrong: [
+                (o, l, n, wrong if h == digest else h) for o, l, n, h in info]
+            out.append((name, Container([v]).build()))
+        else:
+            out.append((name, flip(image, item.extents[0][2] * BS + 7)))
+
+    def wrong_blocks(info):
+        return [info[0][:2] + (60000,) + info[0][3:]] + info[1:]
+    sealed("sealed-hashed-length-huge", "info_hook", wrong_blocks)
+
+    def fext(name, fn):
+        sealed(name, "fext_hook", fn)
+
+    fext("fext-outside", lambda p: [(k, v[:8] + u64(10 ** 6))
+                                    for k, v in p])
+    fext("fext-unaligned", lambda p: [(k, u64(100) + v[8:]) for k, v in p])
+    fext("fext-missing", lambda p: p[1:])
+    return out
+
+
 # --- the cases in files
 
 def write_case(m, name, fmt, image, listings=None):
@@ -1342,4 +1818,10 @@ def write(directory):
         write_case(m, name, "apfs-udif", udif_image(image),
                    [volume.listing()])
 
+    for name, image in refused_cases():
+        write_case(m, name, "apfs-refused", image)
+    for name, image in refused_disks():
+        write_case(m, name, "apfs-refused", image)
+    for name, image in damaged_cases():
+        write_case(m, name, "apfs-damaged", image)
     m.close()
