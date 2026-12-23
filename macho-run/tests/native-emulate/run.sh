@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The arm64 instructions that the native mode knows: the decoder (src/native-runner/insn-aarch64.h) on every host, and on
-# aarch64 Linux the emulation (emulate-aarch64.c) against those instructions that the CPU has.
+# aarch64 Linux the emulation (emulate-aarch64.c) against those instructions that the CPU has, and its memory order.
 . "$(dirname "$0")/../../env.sh"
 S=$B/tests/native-emulate
 OUT=$TMPDIR/native-emulate; mkdir -p "$OUT"
@@ -17,9 +17,12 @@ run decode-c "$OUT/decode-c"
 run decode-cxx "$OUT/decode-cxx"
 if [ "$(uname -sm)" = "Linux aarch64" ]; then
   R=$B/src/native-runner
-  "$CLANG_DIR/clang" -std=c11 -O2 $WARN "$S/emulate.c" "$S/run-insn-aarch64.S" "$R/emulate-aarch64.c" "$R/access-aarch64.S" \
-    -o "$OUT/emulate" || { echo "native-emulate: cannot build the test of the emulation"; exit 1; }
+  EMULATION=("$R/emulate-aarch64.c" "$R/access-aarch64.S")
+  "$CLANG_DIR/clang" -std=c11 -O2 $WARN "$S/emulate.c" "$S/run-insn-aarch64.S" "${EMULATION[@]}" -o "$OUT/emulate" &&
+    "$CLANG_DIR/clang" -std=c11 -O2 $WARN -pthread "$S/order.c" "${EMULATION[@]}" -o "$OUT/order" ||
+    { echo "native-emulate: cannot build the tests of the emulation"; exit 1; }
   run emulate "$OUT/emulate"
-  grep skipped "$OUT/emulate.log"
+  run order "$OUT/order"
+  grep -h skipped "$OUT/emulate.log" "$OUT/order.log"
 fi
 exit $fail

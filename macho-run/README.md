@@ -360,7 +360,8 @@ EMU_RUN=macho-run EMU_ARCH=arm64 tests/selftest.sh -v
 natively, on aarch64 Linux arm64, arm64_32 and armv7 (armv7 needs a CPU with AArch32, such as the RK3399).  
 On Linux it also runs [mode.sh](tests/mode.sh), the tests of the choice between the two modes.  
 [native-emulate/run.sh](tests/native-emulate/run.sh) tests the decoder of the arm64 instructions that the  
-native mode knows. On aarch64 Linux it also compares their emulation with the instructions of the CPU.  
+native mode knows. On aarch64 Linux it also compares their emulation with the instructions of the CPU  
+and tests the memory order of the emulated atomics.  
 `make check` builds the loader but leaves the runtimes and helpers alone. A target without an SDK is  
 skipped. On a Mac, use the [prebuilt tests](#running-on-macos).
 
