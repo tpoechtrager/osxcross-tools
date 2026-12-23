@@ -639,6 +639,16 @@ TEST("rsrc writes the resource fork of an APFS file, or fails") {
     CHECK_CONTAINS(none.err, "has no resource fork");
   }
 
+  // The hashes of a sealed volume cover this fork, but not the stored fork of
+  // a compressed file.
+  Result checked = runTool({"-v", "rsrc", in("apfs-sealed"), "fork"});
+  CHECK_EQ(checked.status, 0);
+  CHECK_CONTAINS(checked.err, "checked: the hashes of the resource fork");
+  Result packed = runTool({"-v", "rsrc", in("apfs-sealed"), "packed"});
+  CHECK_EQ(packed.status, 0);
+  CHECK_CONTAINS(packed.err, "not checked: the resource fork, which has "
+                             "compressed data");
+
   Result missing = runTool({"rsrc", in("apfs-raw"), "nothing"});
   CHECK_EQ(missing.status, 1);
   CHECK_CONTAINS(missing.err, "no such file");

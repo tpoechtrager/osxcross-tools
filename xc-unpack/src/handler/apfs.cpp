@@ -264,7 +264,7 @@ private:
 class ForkPrinter : public image::VolumeVisitor {
 public:
   ForkPrinter(Context &context, const image::Volume &volume)
-      : finder(context, volume), missing(false) {}
+      : finder(context, volume), missing(false), hashed(false) {}
 
   Action entry(const image::VolumeEntry &e) override {
     if (normalizePath(e.path) == finder.wanted && e.rsrcSize == 0) {
@@ -272,11 +272,15 @@ public:
       return STOP;
     }
 
+    // A fork without a data stream is in the file system tree.
+    hashed = e.rsrcHashes.present() || !e.rsrcData.empty();
     return finder.entry(e);
   }
 
   Finder finder;
   bool missing;
+  // On a sealed volume: whether hashes cover the bytes of the fork.
+  bool hashed;
 };
 
 Status listStatus(Context &context, const Lister &lister) {
@@ -336,6 +340,14 @@ Status runOnVolume(Context &context, apfs::ApfsVolume &volume,
     if (!printer.finder.found) {
       context.error = "no such file";
       return FAILED;
+    }
+
+    if (volume.seal().sealed && context.request.verify) {
+      if (printer.hashed)
+        context.output.checked("the hashes of the resource fork");
+      else
+        context.output.notChecked("the resource fork, which has compressed "
+                                  "data; the hashes are those of the content");
     }
 
     return OK;
