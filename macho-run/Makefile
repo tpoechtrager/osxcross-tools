@@ -25,9 +25,9 @@ V ?= 1
 
 all: loader native rt
 
-# Every SDK archive in EMU_SDK_DIR (default sdks/) is unpacked before an SDK is looked for.
+# Every SDK archive in MACHO_RUN_SDK_DIR (default sdks/) is unpacked before an SDK is looked for.
 unpack-sdks:
-	tools/unpack-sdks.sh "$${EMU_SDK_DIR:-sdks}"
+	tools/unpack-sdks.sh "$${MACHO_RUN_SDK_DIR:-sdks}"
 
 rt rt-all check: unpack-sdks
 
@@ -55,30 +55,30 @@ rt-all:
 	V=$(V) src/macho-runtime/build-all.sh -f
 endif
 
-# EMU_NATIVE is set for every run, so that one from the environment does not turn the Unicorn runs native.
+# MACHO_RUN_NATIVE is set for every run, so that one from the environment does not turn the Unicorn runs native.
 check: loader
-	EMU_NATIVE=0 EMU_ARCH=arm64 tests/selftest.sh
-	EMU_NATIVE=0 EMU_ARCH=arm64e tests/selftest.sh
-	EMU_NATIVE=0 EMU_ARCH=armv7 tests/selftest.sh
-	EMU_NATIVE=0 EMU_ARCH=x86_64 tests/selftest.sh
-	EMU_NATIVE=0 EMU_ARCH=i386 tests/selftest.sh
+	MACHO_RUN_NATIVE=0 MACHO_RUN_ARCH=arm64 tests/selftest.sh
+	MACHO_RUN_NATIVE=0 MACHO_RUN_ARCH=arm64e tests/selftest.sh
+	MACHO_RUN_NATIVE=0 MACHO_RUN_ARCH=armv7 tests/selftest.sh
+	MACHO_RUN_NATIVE=0 MACHO_RUN_ARCH=x86_64 tests/selftest.sh
+	MACHO_RUN_NATIVE=0 MACHO_RUN_ARCH=i386 tests/selftest.sh
 	tests/binfmt-magic.sh
 	python3 tests/split-libc-test.py
 	python3 tests/symbol-variants-test.py
 	python3 tests/symbol-variants-test.py
 	tests/native-emulate/run.sh
 ifeq ($(HOST_ARCH)-$(HOST_OS),x86_64-Linux)
-	EMU_NATIVE=1 EMU_ARCH=x86_64 tests/selftest.sh
-	EMU_NATIVE=1 EMU_ARCH=i386 tests/selftest.sh
+	MACHO_RUN_NATIVE=1 MACHO_RUN_ARCH=x86_64 tests/selftest.sh
+	MACHO_RUN_NATIVE=1 MACHO_RUN_ARCH=i386 tests/selftest.sh
 endif
 ifeq ($(HOST_OS),Linux)
 	tests/mode.sh
 	tests/interface.sh
 endif
 ifeq ($(HOST_ARCH)-$(HOST_OS),aarch64-Linux)
-	EMU_NATIVE=1 EMU_ARCH=arm64 tests/selftest.sh
-	EMU_NATIVE=1 EMU_ARCH=arm64_32 tests/selftest.sh
-	EMU_NATIVE=1 EMU_ARCH=armv7 tests/selftest.sh
+	MACHO_RUN_NATIVE=1 MACHO_RUN_ARCH=arm64 tests/selftest.sh
+	MACHO_RUN_NATIVE=1 MACHO_RUN_ARCH=arm64_32 tests/selftest.sh
+	MACHO_RUN_NATIVE=1 MACHO_RUN_ARCH=armv7 tests/selftest.sh
 endif
 
 clean:

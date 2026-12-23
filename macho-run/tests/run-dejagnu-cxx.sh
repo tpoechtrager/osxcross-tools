@@ -12,7 +12,7 @@ export TOOL=g++
 export GXX_UNDER_TEST="$GB/xg++ -B$GB/ ${MODE--marm} $INC $OPTS"
 lib=$S/libsupc++/.libs/libsupc++.a
 [ -n "$LIBSTDCXX" ] && lib="$S/src/.libs/libstdc++.a"
-export EMU_HELPERS="$lib $L/libgcc/libgcc.a $L/libgcc/${EHLIB:-libemutls_w.a}"
+export MACHO_RUN_HELPERS="$lib $L/libgcc/libgcc.a $L/libgcc/${EHLIB:-libemutls_w.a}"
 if [ -n "$ALT" ]; then
   [ -n "$COMPAT_OPTS" ] || COMPAT_OPTS='[list {-marm -O0 -static} {-marm -O0}] [list {-marm -O2 -static} {-marm -O2}]'
   export EXTRA_SITE_EXP="set ALT_CXX_UNDER_TEST \"$D/gcc-shim $INC\"

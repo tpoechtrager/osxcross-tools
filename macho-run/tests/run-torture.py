@@ -33,7 +33,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SRC = os.path.join(os.environ['G'], 'gcc/testsuite/gcc.c-torture/execute') if os.environ.get('G') else None
-ARCH = os.environ.get('EMU_ARCH', 'armv6')
+ARCH = os.environ.get('MACHO_RUN_ARCH', 'armv6')
 TRIPLE = ('aarch64-apple-darwin27.3' if ARCH == 'arm64' else 'arm64_32-apple-darwin27.3' if ARCH == 'arm64_32'
           else 'x86_64-apple-darwin27.3' if ARCH == 'x86_64' else ARCH + '-apple-darwin10')
 UNSUPPORTED_TARGETS = {
@@ -379,8 +379,8 @@ def main():
                    help='gcc.c-torture/execute directory (default: the one of the GCC sources in G)')
     r.add_argument('--cc', default=os.path.join(HERE, 'clang-ref'))
     r.add_argument('--ld', default=os.path.join(HERE, 'link-static'))
-    r.add_argument('--run', default=os.environ.get('EMU_RUN', 'macho-run'),
-                   help='the loader, relative to the macho-run directory or an absolute path (default: $EMU_RUN, else macho-run)')
+    r.add_argument('--run', default=os.environ.get('MACHO_RUN_LOADER', 'macho-run'),
+                   help='the loader, relative to the macho-run directory or an absolute path (default: $MACHO_RUN_LOADER, else macho-run)')
     r.add_argument('--flags', default='-O2', help='flags for every test, for example "-O2 -marm"')
     r.add_argument('--groups', default='execute,ieee,builtins')
     r.add_argument('--preset', default='clang', choices=sorted(GROUP_FLAGS),

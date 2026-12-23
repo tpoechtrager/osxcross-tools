@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-/* The macOS release that macOS programs see without EMU_OS_VERSION, and its build. */
+/* The macOS release that macOS programs see without MACHO_RUN_OS_VERSION, and its build. */
 #define EMU_MACOS_VERSION 260000
 #define EMU_MACOS_BUILD "25A5279m"
 
@@ -22,7 +22,7 @@ enum {
   EMU_SYSINFO_CPU_TICKS = 1, /* ncpu times struct emu_cpu_ticks */
   EMU_SYSINFO_SELF = 2,      /* struct emu_proc_info of the loader process (the guest runs in it) */
   EMU_SYSINFO_PROC = 3,      /* struct emu_proc_info of the host process ARG; -1 when it does not exist */
-  EMU_SYSINFO_OS_VERSION = 4 /* uint64_t: the macOS version of EMU_OS_VERSION as major * 10000 + minor * 100 + patch,
+  EMU_SYSINFO_OS_VERSION = 4 /* uint64_t: the macOS version of MACHO_RUN_OS_VERSION as major * 10000 + minor * 100 + patch,
                                 0 when it is not set */
 };
 

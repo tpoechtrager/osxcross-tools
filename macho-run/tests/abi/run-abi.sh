@@ -29,7 +29,7 @@ python3 "$D/gen-structs.py"   # the test sr
 [ ${#tests[@]} = 0 ] && tests=($(cd "$D" && ls *-caller.c | sed 's/-caller.c//'))
 # armv7k: the stack is 16 byte aligned, so the test that calls with a misaligned stack does not apply,
 # and Clang assumes alignment of alloca'ed vectors that it does not give (see vecmem in ABI-DIFFERENCES.md).
-[ "$EMU_ARCH" = armv7k ] && [ ${#tests[@]} -gt 0 ] && tests=($(printf '%s\n' "${tests[@]}" | grep -vx -e stack -e vecmem))
+[ "$MACHO_RUN_ARCH" = armv7k ] && [ ${#tests[@]} -gt 0 ] && tests=($(printf '%s\n' "${tests[@]}" | grep -vx -e stack -e vecmem))
 OUT=${ABI_OUT:-$TMPDIR/abi}; mkdir -p "$OUT"
 fail=0; n=0
 run_variant() { # test level calleeCC callerCC label

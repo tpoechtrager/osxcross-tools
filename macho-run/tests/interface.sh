@@ -18,11 +18,11 @@ if [ "${INTERFACE_PREBUILT:-0}" != 1 ]; then
   for a in $ARCHS; do
     case $a in x86_64) platform=ios-sim ;; i386) platform=macos ;; *) platform=ios ;; esac
     flags=; case $a in i386 | armv7) flags="-pagezero_size 0x10000" ;; esac
-    env -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$a EMU_PLATFORM=$platform "$B/tests/clang-ref" -w -O2 -c "$OUT/main.c" \
+    env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a MACHO_RUN_PLATFORM=$platform "$B/tests/clang-ref" -w -O2 -c "$OUT/main.c" \
       -o "$OUT/$a.o" &&
-      env -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$a EMU_PLATFORM=$platform EMU_LDFLAGS="$flags" \
+      env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a MACHO_RUN_PLATFORM=$platform MACHO_RUN_LDFLAGS="$flags" \
         "$B/tests/link-static" -o "$OUT/$a-static" "$OUT/$a.o" &&
-      EMU_ARCH=$a EMU_PLATFORM=$platform "$B/tests/clang-ref" -w -O2 -fuse-ld="$LD" $([ -z "$flags" ] || echo -Wl,-pagezero_size,0x10000) \
+      MACHO_RUN_ARCH=$a MACHO_RUN_PLATFORM=$platform "$B/tests/clang-ref" -w -O2 -fuse-ld="$LD" $([ -z "$flags" ] || echo -Wl,-pagezero_size,0x10000) \
         "$OUT/main.c" -o "$OUT/$a-dynamic" || { echo "interface: cannot build the $a programs"; exit 1; }
   done
 fi

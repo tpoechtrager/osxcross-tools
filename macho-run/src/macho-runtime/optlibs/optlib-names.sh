@@ -38,7 +38,7 @@ optlib_options() {
   [ -z "${OPTLIBS:-}" ] || optlib_list "$OPTLIBS" >/dev/null
 }
 
-# optlib_selection: set OPT_LIST to the libraries of the runtime of EMU_PLATFORM, and OPT_MODE to
+# optlib_selection: set OPT_LIST to the libraries of the runtime of MACHO_RUN_PLATFORM, and OPT_MODE to
 #   named    those of OPTLIBS; one that cannot be built is an error
 #   default  all of them, for macOS without OPTLIBS and CORE=1; one that cannot be built is left out
 #   core     none
@@ -47,7 +47,7 @@ optlib_selection() {
   OPT_MODE=core OPT_LIST=
   if [ -n "${OPTLIBS:-}" ]; then
     OPT_MODE=named OPT_LIST=$(optlib_list "$OPTLIBS")
-  elif [ "${CORE:-0}" != 1 ] && [ "$EMU_PLATFORM" = macos ]; then
+  elif [ "${CORE:-0}" != 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ]; then
     OPT_MODE=default OPT_LIST=$(optlib_list all)
   fi
 }

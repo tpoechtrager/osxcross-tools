@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Starts Mach-O programs through the kernel's binfmt_misc, in a user namespace with its own binfmt_misc
 # mount (needs Linux 6.7 or later and unprivileged user namespaces; skipped otherwise). Registers with
-# tools/binfmt.sh, so the entries are the ones that the script writes. Builds a program for EMU_ARCH
+# tools/binfmt.sh, so the entries are the ones that the script writes. Builds a program for MACHO_RUN_ARCH
 # (default: the host's architecture) like selftest.sh.
 # usage: tests/binfmt-run.sh [-F]   (-F: register with the flag F)
-case $(uname -m) in x86_64) : "${EMU_ARCH:=x86_64}";; *) : "${EMU_ARCH:=arm64}";; esac
-export EMU_ARCH
+case $(uname -m) in x86_64) : "${MACHO_RUN_ARCH:=x86_64}";; *) : "${MACHO_RUN_ARCH:=arm64}";; esac
+export MACHO_RUN_ARCH
 . "$(dirname "$0")/../env.sh"
-OUT=${BINFMT_OUT:-$TMPDIR/binfmt-run-$EMU_ARCH}; mkdir -p "$OUT/bin"
+OUT=${BINFMT_OUT:-$TMPDIR/binfmt-run-$MACHO_RUN_ARCH}; mkdir -p "$OUT/bin"
 OPTS=; [ "$1" = -F ] && OPTS=-F
 
 if ! unshare -Urm sh -c 'mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc' 2> /dev/null; then

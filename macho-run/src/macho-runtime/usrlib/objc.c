@@ -1,6 +1,6 @@
 // /usr/lib/libobjc.A.dylib for the programs of macOS that import the Objective-C runtime without using it: the
 // linker of Xcode (ld) calls it for a JSON file that an option names, and for nothing in a normal link. There are no
-// classes: every message returns nil, and reference counting does nothing. EMU_OBJC_TRACE=1 in the environment
+// classes: every message returns nil, and reference counting does nothing. MACHO_RUN_OBJC_TRACE=1 in the environment
 // of the program prints the selector of each message to stderr.
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +12,7 @@ EXPORT void* objc_msgSend(void* self, const char* sel, ...) {
   static int trace = -1;
 
   if (trace < 0)
-    trace = getenv("EMU_OBJC_TRACE") != 0;
+    trace = getenv("MACHO_RUN_OBJC_TRACE") != 0;
 
   if (trace) {
     write(2, "objc_msgSend: ", 14);

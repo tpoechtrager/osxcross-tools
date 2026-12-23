@@ -53,9 +53,9 @@ static long long toInt(const std::string& opt, const std::string& v) {
   return x;
 }
 
-// EMU_OS_VERSION=MAJOR[.MINOR[.PATCH]]: the macOS version that macOS programs see. Empty is like unset.
+// MACHO_RUN_OS_VERSION=MAJOR[.MINOR[.PATCH]]: the macOS version that macOS programs see. Empty is like unset.
 static void readOsVersion(Options& o) {
-  const char* text = getenv("EMU_OS_VERSION");
+  const char* text = getenv("MACHO_RUN_OS_VERSION");
 
   if (!text || !*text) {
     return;
@@ -86,7 +86,7 @@ static void readOsVersion(Options& o) {
   }
 
   if (bad || part[0] < 10) {
-    usageError(std::string("EMU_OS_VERSION: invalid macOS version '") + text +
+    usageError(std::string("MACHO_RUN_OS_VERSION: invalid macOS version '") + text +
                "' (expected MAJOR[.MINOR[.PATCH]] such as 15.5 or 26.1: MAJOR 10 to 99, MINOR and PATCH 0 to 99)");
   }
 
@@ -179,7 +179,7 @@ Options parseOptions(int argc, char** argv) {
 
   readOsVersion(o);
   readQuiet(o);
-  const char* fixed = getenv("EMU_FIXED_CLOCK");
+  const char* fixed = getenv("MACHO_RUN_FIXED_CLOCK");
 
   if (fixed && !strcmp(fixed, "1")) {
     o.fixedClock = true;

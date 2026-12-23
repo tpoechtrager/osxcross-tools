@@ -1,6 +1,6 @@
 // The directory of a run for Mach IPC between its processes (macho-runtime/libc/mach/mach-ipc.c): each process that
 // uses it has a socket there, and the bootstrap names are files. The first macho-run of a run picks the directory,
-// creates nothing, and passes its path to the macho-run of its children in EMU_MACH_SESSION. The directory name
+// creates nothing, and passes its path to the macho-run of its children in MACHO_RUN_MACH_SESSION. The directory name
 // ends with the pid of that first macho-run, which removes it when it ends (also after exec, which keeps the pid).
 #include "support/fds.h"
 #include "core/machine.h"
@@ -20,7 +20,7 @@ const std::string& machSessionDir() {
     return g_session;
   }
 
-  const char* inherited = getenv("EMU_MACH_SESSION");
+  const char* inherited = getenv("MACHO_RUN_MACH_SESSION");
 
   if (inherited && *inherited) {
     g_session = inherited;

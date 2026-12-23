@@ -19,8 +19,8 @@ extern int posix_spawn_file_actions_destroy(void **);
 #include <fcntl.h>
 int main(void) {
   pid_t pid; int status, e;
-  char *args[] = {"sh", "-c", "test \"$EMU_PROCESS_TEST\" = value && exit 37", 0};
-  char *env[] = {"EMU_PROCESS_TEST=value", "PATH=/bin:/usr/bin", 0};
+  char *args[] = {"sh", "-c", "test \"$MACHO_RUN_PROCESS_TEST\" = value && exit 37", 0};
+  char *env[] = {"MACHO_RUN_PROCESS_TEST=value", "PATH=/bin:/usr/bin", 0};
   e = posix_spawn(&pid, "/bin/sh", 0, 0, args, env);
   if (e || waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || WEXITSTATUS(status) != 37) return 1;
   e = posix_spawnp(&pid, "sh", 0, 0, args, env);

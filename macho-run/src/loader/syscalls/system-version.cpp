@@ -57,7 +57,7 @@ int newFile() {
   int fd = memfd_create("SystemVersion.plist", MFD_CLOEXEC);
 #else
   const char* tmp = getenv("TMPDIR");
-  std::string name = std::string(tmp && *tmp ? tmp : "/tmp") + "/emu-version-XXXXXX";
+  std::string name = std::string(tmp && *tmp ? tmp : "/tmp") + "/macho-run-version-XXXXXX";
   int fd = mkstemp(&name[0]);
 #endif
 

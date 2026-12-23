@@ -34,7 +34,7 @@ extern int emu_cpu_count(void);
 #define SDK_VERSION 101500
 #endif
 #elif TARGET_OS_OSX
-/* macOS programs see macOS 26.0 whatever the SDK, or the version of the loader's EMU_OS_VERSION (os_version). */
+/* macOS programs see macOS 26.0 whatever the SDK, or the version of the loader's MACHO_RUN_OS_VERSION (os_version). */
 #define PLATFORM 0
 #define MACOS_PROGRAM 1
 #define SDK_VERSION EMU_MACOS_VERSION

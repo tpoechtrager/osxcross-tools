@@ -1,6 +1,6 @@
 /* For tests/mode.sh, which runs one mode per call:
      cpus               the number of CPUs that the program sees: 1 under Unicorn
-     env NAME...        NAME=VALUE or NAME unset, then how many variables start with EMU_
+     env NAME...        NAME=VALUE or NAME unset, then how many variables start with MACHO_RUN_
      spawn PATH ARGS    posix_spawn PATH and wait for it; spawn-env: with only SPAWNED=1 as the environment
      fork PATH ARGS     fork, execv and wait
      exec PATH ARGS     execv in this process
@@ -67,7 +67,7 @@ int main(int argc, char **argv)
         printf("%s unset\n", argv[i]);
     }
     for (char **e = environ; *e; e++)
-      emu += !strncmp(*e, "EMU_", 4);
+      emu += !strncmp(*e, "MACHO_RUN_", 10);
     printf("emu=%d\n", emu);
   } else if (!strcmp(what, "wait")) {
     char c;

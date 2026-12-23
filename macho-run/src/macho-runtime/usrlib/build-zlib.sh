@@ -20,8 +20,8 @@ for f in adler32 compress crc32 deflate gzclose gzlib gzread gzwrite infback inf
   par clang $CF -w -DHAVE_UNISTD_H -DHAVE_STDARG_H -I"$ZSRC" -c "$ZSRC/$f.c" -o "$O/zobj/$f.o"
 done
 wait_jobs
-SDKROOT=$SDK run "$LD" -arch "$EMU_ARCH" -dylib -install_name /usr/lib/libz.1.dylib -current_version 1.3.1 -compatibility_version 1.0.0 \
-  $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" "$O"/zobj/*.o "$O/libhelpers.a" -lSystem -o "$O/libz.1.dylib" 2>&1 | grep -v "directory not found for option '-F" || true
+SDKROOT=$SDK run "$LD" -arch "$MACHO_RUN_ARCH" -dylib -install_name /usr/lib/libz.1.dylib -current_version 1.3.1 -compatibility_version 1.0.0 \
+  $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" "$O"/zobj/*.o "$O/libhelpers.a" -lSystem -o "$O/libz.1.dylib" 2>&1 | grep -v "directory not found for option '-F" || true
 [ -f "$O/libz.1.dylib" ] || {
   echo "build.sh: cannot link libz.1.dylib" >&2
   exit 1

@@ -4,7 +4,7 @@
 runtime_config() {
   . "$B/src/macho-runtime/optlibs/optlib-names.sh"
   optlib_selection || return 1
-  printf '%s\n' "arch=$EMU_ARCH" "platform=$EMU_PLATFORM" "sdk=$SDK" "sdk-version=${SDK_VERSION:-}" \
+  printf '%s\n' "arch=$MACHO_RUN_ARCH" "platform=$MACHO_RUN_PLATFORM" "sdk=$SDK" "sdk-version=${SDK_VERSION:-}" \
     "OBJC=${OBJC:-1}" "COREFOUNDATION=${COREFOUNDATION:-1}" "LIBCXX=${LIBCXX:-1}" "ZLIB=${ZLIB:-1}" \
     "OPTLIBS=$(echo $OPT_LIST)"
   # A default build may leave libraries out, OPTLIBS=all does not: it has to build again.

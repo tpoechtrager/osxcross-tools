@@ -5,7 +5,7 @@
 # Without env.sh, which looks for an SDK.
 B=$(cd "$(dirname "$0")/../.." && pwd)
 CLANG_DIR=${CLANG_DIR:-$(dirname "$(command -v clang)")}
-TMPDIR=${EMU_TMP:-$B/tmp}
+TMPDIR=${MACHO_RUN_TMP:-$B/tmp}
 S=$B/tests/native-emulate
 OUT=$TMPDIR/native-emulate; mkdir -p "$OUT"
 WARN="-Wall -Wextra -Werror"

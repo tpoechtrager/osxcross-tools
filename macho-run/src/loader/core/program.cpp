@@ -149,10 +149,10 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
       ld = readImage(lib, ARM_V7, false);
     } catch (Fail&) {
       const auto split = variant.find('-');
-      std::string vars = "EMU_ARCH=" + variant.substr(0, split);
+      std::string vars = "MACHO_RUN_ARCH=" + variant.substr(0, split);
 
       if (split != std::string::npos) {
-        vars += " EMU_PLATFORM=" + variant.substr(split + 1);
+        vars += " MACHO_RUN_PLATFORM=" + variant.substr(split + 1);
       }
 
       throw Fail(EXIT_BAD_IMAGE, "cannot read " + lib + " (run " + vars +

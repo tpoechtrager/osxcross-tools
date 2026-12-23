@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # complete.sh [GROUP]: whether the decoder of the native mode knows exactly the instructions of RDM, FP16, FHM, FCMA,
 # JSCVT, AES, PMULL, SHA1, SHA256, SHA3, SHA512 and FRINTTS, or of one of them (rdm, fp16, ...). llvm-mc (LLVM_MC, else from the PATH) is the reference, see complete.c.
-# Takes a few seconds and some 100 MB in EMU_TMP, so it is not part of run.sh.
+# Takes a few seconds and some 100 MB in MACHO_RUN_TMP, so it is not part of run.sh.
 set -e
 B=$(cd "$(dirname "$0")/../.." && pwd)
 CLANG_DIR=${CLANG_DIR:-$(dirname "$(command -v clang)")}
 LLVM_MC=${LLVM_MC:-llvm-mc}
-OUT=${EMU_TMP:-$B/tmp}/native-emulate/complete
+OUT=${MACHO_RUN_TMP:-$B/tmp}/native-emulate/complete
 mkdir -p "$OUT"
 "$CLANG_DIR/clang" -std=c99 -O2 -Wall -Wextra -Werror -D_DEFAULT_SOURCE "$B/tests/native-emulate/complete.c" -o "$OUT/complete"
 PARTS=${PARTS:-4}

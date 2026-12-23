@@ -3,33 +3,33 @@
 # the way the table says. Run: selftest.sh [-v]
 . "$(dirname "$0")/../env.sh"
 # arm64e has the tests of arm64, linked for arm64e: under Unicorn with checked signatures.
-KIND=$EMU_ARCH; [ $EMU_ARCH = arm64e ] && KIND=arm64
-# EMU_RUN is the loader to test (default macho-run); a relative path is relative to the macho-run
+KIND=$MACHO_RUN_ARCH; [ $MACHO_RUN_ARCH = arm64e ] && KIND=arm64
+# MACHO_RUN_LOADER is the loader to test (default macho-run); a relative path is relative to the macho-run
 # directory.
-EMU_RUN=${EMU_RUN:-macho-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
-# EMU_NATIVE=1 runs the programs with macho-run --native (a host thread for every guest thread); with EMU_GREEN=1 also
+MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;; *) MACHO_RUN_LOADER=$B/$MACHO_RUN_LOADER;; esac
+# MACHO_RUN_NATIVE=1 runs the programs with macho-run --native (a host thread for every guest thread); with MACHO_RUN_GREEN=1 also
 # --green-threads (the threads take turns on one CPU).
-NATIVE_OPT=; NSUF=; [ "${EMU_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-native; }   # NSUF only names the output directory
-[ "${EMU_NATIVE:-0}" = 1 ] && [ "${EMU_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
+NATIVE_OPT=; NSUF=; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-native; }   # NSUF only names the output directory
+[ "${MACHO_RUN_NATIVE:-0}" = 1 ] && [ "${MACHO_RUN_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
 # The mode and the environment of the program do not depend on the host.
 MODE_OPT="${NATIVE_OPT:---unicorn} --clean-env"
 # Tests that count how often a waiting program wakes up need to know about green threads.
 GREEN_OPT=; [ "$NATIVE_OPT" = --native ] || GREEN_OPT=" --env GREEN=1"
 RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
-OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$EMU_ARCH$NSUF}; mkdir -p "$OUT"
+OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$MACHO_RUN_ARCH$NSUF}; mkdir -p "$OUT"
 # A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
-# runs link them above it (EMU_LDFLAGS and PAGEZERO). The loader moves PIE programs up itself.
+# runs link them above it (MACHO_RUN_LDFLAGS and PAGEZERO). The loader moves PIE programs up itself.
 PAGEZERO=
-if [ -n "$NATIVE_OPT" ] && [ $EMU_ARCH = i386 ] && [ "$(cat /proc/sys/vm/mmap_min_addr 2>/dev/null || echo 0)" -gt 4096 ]; then
-  PAGEZERO=-Wl,-pagezero_size,0x10000; export EMU_LDFLAGS="${EMU_LDFLAGS--pagezero_size 0x10000}"
+if [ -n "$NATIVE_OPT" ] && [ $MACHO_RUN_ARCH = i386 ] && [ "$(cat /proc/sys/vm/mmap_min_addr 2>/dev/null || echo 0)" -gt 4096 ]; then
+  PAGEZERO=-Wl,-pagezero_size,0x10000; export MACHO_RUN_LDFLAGS="${MACHO_RUN_LDFLAGS--pagezero_size 0x10000}"
 fi
-# EMU_PREBUILT=1: the test programs in $OUT were built on another host (a Linux run of this script, copied over, for
+# MACHO_RUN_PREBUILT=1: the test programs in $OUT were built on another host (a Linux run of this script, copied over, for
 # example to a Mac, where there are no SDKs and no ld64). Nothing is compiled or linked; every build command is a no-op.
 CLANG_REF=$B/tests/clang-ref; LINK_STATIC=$B/tests/link-static
-if [ "${EMU_PREBUILT:-0}" = 1 ]; then CLANG_REF=true; LINK_STATIC=true; LD=true; fi
+if [ "${MACHO_RUN_PREBUILT:-0}" = 1 ]; then CLANG_REF=true; LINK_STATIC=true; LD=true; fi
 # Without an SDK nothing can be built; env.sh has already said which one is missing.
-if [ "${EMU_PREBUILT:-0}" != 1 ] && [ ! -d "$SDK" ]; then
-  echo "selftest: $EMU_ARCH skipped, no SDK"
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && [ ! -d "$SDK" ]; then
+  echo "selftest: $MACHO_RUN_ARCH skipped, no SDK"
   exit 0
 fi
 # id source expected-exit-codes (space separated alternatives) [-- loader options]
@@ -70,14 +70,14 @@ bkpt bkpt 121
 print print 0
 vm vm 0
 '
-if [ $EMU_ARCH = armv6 ]; then
+if [ $MACHO_RUN_ARCH = armv6 ]; then
   TABLE=$(echo "$TABLE" | grep -vE '^(hint|aligned-multi)')
   for i in movw ubfx dmb sdiv neon rbit mls; do TABLE="$TABLE
 v7-$i v7-$i 111"; done
   TABLE="$TABLE
 v6-ok v6-ok 0"
 fi
-if [ $EMU_ARCH = armv7k ]; then
+if [ $MACHO_RUN_ARCH = armv7k ]; then
   # Cortex-A7: integer divide, 16 byte aligned stack, DWARF unwinding (forced unwind with cleanups).
   TABLE="$TABLE
 idiv idiv 0
@@ -124,7 +124,7 @@ mem-huge mem-huge 0"
 fi
 # The instructions of the Apple M1 that --native emulates on a CPU without them.
 if [ -n "$NATIVE_OPT" ]; then
-  case $EMU_ARCH in arm64 | arm64_32)
+  case $MACHO_RUN_ARCH in arm64 | arm64_32)
     TABLE="$TABLE
 a64-m1-insns a64-m1-insns 0
 a64-m1-half a64-m1-half 0"
@@ -135,26 +135,26 @@ a64-m1-half a64-m1-half 0"
     done
     [ -z "$M1" ] || echo "limit a64-m1: the CPU has$M1, so the tests run these instructions without the emulation";;
   esac
-  [ $EMU_ARCH = arm64 ] && TABLE="$TABLE
+  [ $MACHO_RUN_ARCH = arm64 ] && TABLE="$TABLE
 a64-m1-faults a64-m1-faults 0
 a64-m1-threads a64-m1-threads 0 -- --timeout 120
 a64-m1-threads+green a64-m1-threads 0 -- --green-threads --timeout 120"
 fi
-case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k)
+case $MACHO_RUN_ARCH in armv6 | armv7 | armv7s | armv7k)
   # The thread-local variables of Darwin on 32-bit ARM: ld64 needs iOS 9 (watchOS 2) for them.
   TABLE="$TABLE
 tlv a64-tlv 0
 thr-sjlj thr-sjlj 0 -- --timeout 60"
-  if [ $EMU_ARCH = armv7k ]; then TLV_TARGET=armv7k-apple-watchos2.0 TLV_MIN=2.0; else TLV_TARGET=$EMU_ARCH-apple-ios9.0 TLV_MIN=9.0; fi;;
+  if [ $MACHO_RUN_ARCH = armv7k ]; then TLV_TARGET=armv7k-apple-watchos2.0 TLV_MIN=2.0; else TLV_TARGET=$MACHO_RUN_ARCH-apple-ios9.0 TLV_MIN=9.0; fi;;
 esac
-if [ $EMU_ARCH = arm64_32 ]; then
+if [ $MACHO_RUN_ARCH = arm64_32 ]; then
   # ILP32 on AArch64: the checks that only apply to 4 byte pointers.
   TABLE="$TABLE
 ilp32 a32-ilp32 0
 highfetch a32-highfetch 0
 tls a32-tls 0"
 fi
-if [ $EMU_ARCH = x86_64 ]; then
+if [ $MACHO_RUN_ARCH = x86_64 ]; then
   # x86_64 (simulators and Mac Catalyst): one mode. 121 is a CPU exception that is no memory fault.
   TABLE='
 exit0 exit0 0
@@ -188,7 +188,7 @@ movaps x86-movaps 121~0 112
     TABLE=$(echo "$TABLE" | sed -E 's/^((nullwrite|jump0|writetext) [^ ]+) [0-9]+/\1 112/')
   fi
 fi
-if [ $EMU_ARCH = i386 ]; then
+if [ $MACHO_RUN_ARCH = i386 ]; then
   # i386 (macOS): the x86_64 tests without __int128, the comm page and ___chkstk_darwin (Clang calls no stack
   # probe on i386).
   TABLE='
@@ -433,9 +433,9 @@ stdio-thread stdio-thread 0 -- --timeout 120
 stdio-locks stdio-locks 0 -- --timeout 60
 thr-files thr-files 0 -- --timeout 60"
 # thr-fork-tls has __thread variables, which these targets have from iOS 9 on only (the test tlv).
-case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k) TABLE=$(echo "$TABLE" | grep -v '^thr-fork-tls ');; esac
+case $MACHO_RUN_ARCH in armv6 | armv7 | armv7s | armv7k) TABLE=$(echo "$TABLE" | grep -v '^thr-fork-tls ');; esac
 # The iPhoneOS 4.2 SDK (armv6) lacks most of what dispatch-queues uses (block objects, queue-specific data).
-[ $EMU_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues \|^dispatch-mach ')
+[ $MACHO_RUN_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues \|^dispatch-mach ')
 # Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits
 TABLE="$TABLE
 proc-fds proc-fds 0 -- --timeout 60
@@ -450,7 +450,7 @@ mach-ipc-fork mach-ipc-proc 0 -- --timeout 60 --env MODE=fork
 mach-sets mach-sets 0 -- --timeout 120$GREEN_OPT
 mach-timeout mach-timeout 0"
 # The watchOS SDK marks mach_msg unavailable.
-case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^mach-ipc\|^mach-sets\|^mach-timeout\|^dispatch-mach');; esac
+case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^mach-ipc\|^mach-sets\|^mach-timeout\|^dispatch-mach');; esac
 # Signals to handlers of the guest (src/loader/syscalls/signals.cpp). signals-term ends by SIGTERM: 128 + 15.
 TABLE="$TABLE
 signals signals 0 -- --timeout 60
@@ -528,7 +528,7 @@ fork-threads fork-threads 0 -- --timeout 120
 exec-format exec-format 0 -- --timeout 60
 signal-blocked signal-blocked 0 -- --timeout 60"
 # vfork shares the memory with --native, with green threads only while the program has one thread.
-VFORK=copy; [ -n "$NATIVE_OPT" ] && { VFORK=real; [ "${EMU_GREEN:-0}" = 1 ] && VFORK=green; }
+VFORK=copy; [ -n "$NATIVE_OPT" ] && { VFORK=real; [ "${MACHO_RUN_GREEN:-0}" = 1 ] && VFORK=green; }
 TABLE="$TABLE
 vfork vfork 0 -- --timeout 120 --env EXPECT=$VFORK"
 # The wait status of a child that a fault or a signal ends, for fork and posix_spawn (Machine::exitWith).
@@ -538,7 +538,7 @@ wait-fault wait-fault 0 -- --timeout 120"
 TABLE="$TABLE
 setenv-memory setenv-memory 0 -- --timeout 120 --env KEEP=original"
 # The watchOS SDK marks these calls unavailable.
-case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
+case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"
@@ -572,14 +572,14 @@ fd-inflight fd-inflight 0 -- --timeout 60"
 # The signal mask that execv passes on (src/loader/syscalls/signals.cpp).
 TABLE="$TABLE
 exec-sigmask exec-sigmask 0 -- --timeout 60"
-if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/thread/pthread-stubs.c, the helper, cpu/unicorn)
+if [ $MACHO_RUN_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/thread/pthread-stubs.c, the helper, cpu/unicorn)
   TABLE="$TABLE
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"
 fi
 # Locales, multibyte characters, wide characters and iconv (libc/locale/locale.c and the files next to it). locale-wide is
 # compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints
 # (locale-mac1 except the LC_TIME strings of de_DE).
-if [ $EMU_ARCH != armv6 ]; then
+if [ $MACHO_RUN_ARCH != armv6 ]; then
   TABLE="$TABLE
 locale-api locale-api 0
 locale-env-lang locale-env 0 -- --env MODE=lang --env LANG=en_US.UTF-8 --env LC_CTYPE=C
@@ -627,11 +627,11 @@ os-log os-log 0
 dispatch-after dispatch-after 0 -- --timeout 60
 passwd-group passwd-group 0 -- --env PWNAME=@PWNAME@ --env PWDIR=@PWDIR@ --env PWSHELL=@PWSHELL@ --env GRNAME=@GRNAME@
 libsystem-extra libsystem-extra 0 -- --timeout 60"
-if [ $EMU_ARCH = x86_64 ] && [ "$EMU_PLATFORM" = macos ]; then   # the names without $INODE64
+if [ $MACHO_RUN_ARCH = x86_64 ] && [ "$MACHO_RUN_PLATFORM" = macos ]; then   # the names without $INODE64
   TABLE="$TABLE
 stat-legacy stat-legacy 0"
 fi
-if [ "$EMU_PLATFORM" = macos ]; then   # wordexp is unavailable in the other SDKs
+if [ "$MACHO_RUN_PLATFORM" = macos ]; then   # wordexp is unavailable in the other SDKs
   TABLE="$TABLE
 wordexp wordexp 0 -- --timeout 60"
 fi
@@ -647,9 +647,9 @@ libc-sort-more libc-sort-more 0
 libc-err libc-err 0
 libc-bsd-helpers libc-bsd-helpers 0
 libc-getcap libc-getcap 0"
-# EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
+# MACHO_RUN_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
-if [ "${EMU_HOSTTESTS:-0}" = 1 ]; then
+if [ "${MACHO_RUN_HOSTTESTS:-0}" = 1 ]; then
   TABLE="$TABLE
 hostio hostio 0
 process process 0 -- --env INHERITED=guest
@@ -659,33 +659,33 @@ net-fork net-fork 0 -- --timeout 60
 exec-env exec-env 0 -- --timeout 60 --env INHERITED=guest
 asan-ios-calls-fork asan-ios-calls 0 -- --timeout 60 --env FORK=1"
 fi
-if [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ]; then   # no ldxr: lock cmpxchg
+if [ $MACHO_RUN_ARCH = x86_64 ] || [ $MACHO_RUN_ARCH = i386 ]; then   # no ldxr: lock cmpxchg
   TABLE=$(echo "$TABLE" | grep -v '^thr-excl ')
   TABLE="$TABLE
 thr-lock x86-lock 0 -- --timeout 60"
 fi
 # --native on ARM: a fault is a signal, and SIGSEGV and SIGBUS are 112 (alignment faults are SIGBUS, and the
 # kernel does not fault where Unicorn is told to, so the table accepts what the CPU does)
-if [ -n "$NATIVE_OPT" ] && [ $EMU_ARCH != x86_64 ]; then
+if [ -n "$NATIVE_OPT" ] && [ $MACHO_RUN_ARCH != x86_64 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^((nullwrite|jump0|writetext) [^ ]+) [0-9]+/\1 112/; s/ 116~0/ 112 0/; s/ 116( |$)/ 112\1/')
 fi
 # Unicorn and the green threads of the native mode run on one CPU: fewer rounds for the stress tests.
-if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
+if [ -z "$NATIVE_OPT" ] || [ "${MACHO_RUN_GREEN:-0}" = 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-blocks thr-blocks 0 -- --timeout 120)$/\1 --env ROUNDS=1000/; s/^open-limit .*/& --env ROUNDS=300/')
 fi
 # With real threads: more than 2 GB of blocks that one thread allocates and another one frees, and longer runs.
-if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
+if [ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^malloc-handoff malloc-handoff 0 .*/& --env BLOCKS=2500000/; s/^malloc-collision.*/& --env ROUNDS=200000/; s/^malloc-fork.*/& --env ROUNDS=100/')
 fi
 # The threads of Unicorn take turns on one CPU: the open of a FIFO and F_SETLKW cannot wait for another of them.
-if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
+if [ -z "$NATIVE_OPT" ] || [ "${MACHO_RUN_GREEN:-0}" = 1 ]; then
   TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed -E 's/^(thr-end|thr-fds|thr-foreign-stack|pthread-shared|stdio-locks) .*/& --env TURNS=1/')
 fi
 # The green threads of the native mode are not switched inside the C library: the threads of thr-create-fail that spend
 # their time in pthread_create keep the CPU for too long.
-[ "${EMU_GREEN:-0}" = 1 ] && TABLE=$(echo "$TABLE" | grep -v '^thr-create-fail ')
+[ "${MACHO_RUN_GREEN:-0}" = 1 ] && TABLE=$(echo "$TABLE" | grep -v '^thr-create-fail ')
 # Real threads cannot detect a deadlock: the time limit ends the run (117).
-if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
+if [ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-deadlock thr-deadlock) 122 -- --timeout 60/\1 117 -- --timeout 3/; s/^(thr-sleep thr-sleep 0 -- --timeout 60)$/\1 --env REAL=1/')
 fi
 # Natively the timer ends the turns of the green threads: shorter turns and more work than under Unicorn.
@@ -694,25 +694,25 @@ if [ -n "$NATIVE_OPT" ]; then
 fi
 # i386 does not have what these tests need yet: net, the 80-bit long double of libm-math, and mem-protect fails with an
 # unmapped read. fault-access and libsystem-extra are not checked on i386 yet.
-[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
+[ $MACHO_RUN_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
 # watchOS has no execv.
-case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^exec-sigmask ');; esac
+case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^exec-sigmask ');; esac
 # fork with --native works as vfork for 64-bit programs only.
 case $KIND in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin|waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
 # watchOS marks fork and exec unavailable.
-case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
+case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
 # iOS 4.2 (armv6) has neither pthread_threadid_np() nor clock_gettime(), and its headers lack what regex, connectx and
 # udp-pktinfo call.
-[ $EMU_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -vE '^(thr-id-fork|cpu-time|regex|connectx|udp-pktinfo) ')
+[ $MACHO_RUN_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -vE '^(thr-id-fork|cpu-time|regex|connectx|udp-pktinfo) ')
 # libproc.h exists in the macOS SDK only
-[ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && TABLE="$TABLE
+[ "$MACHO_RUN_PLATFORM" = macos ] && [ $MACHO_RUN_ARCH != i386 ] && TABLE="$TABLE
 libproc libproc 0 -- --timeout 60"
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1
-[ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
+[ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ] && CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
 # One host thread waits for the other end of a FIFO while the program runs on: only with real threads.
-[ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | sed 's/^thr-files .*/& --env FIFO=1/')
+[ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | sed 's/^thr-files .*/& --env FIFO=1/')
 # 1000 threads at once with real threads, fewer where they take turns on one CPU. 64-bit programs also run into the
 # limit of 4096 threads (the stacks of the others come from 1 GB of address space).
 LIVE=200; LIMIT=
@@ -743,15 +743,15 @@ TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
 # A native x86 run takes the AVX2 and SHA code when the host has the instructions: the tests require it then.
 CPUFEATURES=
 if [ -n "$NATIVE_OPT" ]; then
-  case $EMU_ARCH in x86_64 | i386)
+  case $MACHO_RUN_ARCH in x86_64 | i386)
     CPUFEATURES=" --env NATIVE=1"
-    grep -qw avx2 /proc/cpuinfo 2>/dev/null && [ $EMU_ARCH = x86_64 ] && CPUFEATURES="$CPUFEATURES --env HOST_AVX2=1"
+    grep -qw avx2 /proc/cpuinfo 2>/dev/null && [ $MACHO_RUN_ARCH = x86_64 ] && CPUFEATURES="$CPUFEATURES --env HOST_AVX2=1"
     grep -qw sha_ni /proc/cpuinfo 2>/dev/null && CPUFEATURES="$CPUFEATURES --env HOST_SHA=1" ;;
   esac
 fi
 [ -n "$NATIVE_OPT" ] && TABLE="$TABLE
 kqueue-turns-green kqueue-turns 0 -- --green-threads --timeout 20"
-if [ $EMU_ARCH = x86_64 ]; then
+if [ $MACHO_RUN_ARCH = x86_64 ]; then
   TABLE="$TABLE
 ymm-state ymm-state 0 -- --timeout 60@CPUFEATURES@"
   [ -n "$NATIVE_OPT" ] && TABLE="$TABLE
@@ -788,28 +788,28 @@ libc-more-asl libc-more-asl 0 -- --timeout 60
 libc-more-membership libc-more-membership 0 -- --timeout 60"
 # arm64e: Unicorn needs about 0.7 us for the signature of a call. Without the tests that make more than 100 million calls
 # to compare the tables of the C library.
-[ $EMU_ARCH = arm64e ] && TABLE=$(echo "$TABLE" | grep -vE '^(mb-classes|mb-codesets|iconv-map) ')
-# EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
-# of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
+[ $MACHO_RUN_ARCH = arm64e ] && TABLE=$(echo "$TABLE" | grep -vE '^(mb-classes|mb-codesets|iconv-map) ')
+# MACHO_RUN_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. MACHO_RUN_REPEAT=N runs each
+# of them N times (MACHO_RUN_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.
 stress() { # id mode want opts
   local id=$1 mode=$2 want=$3 opts=$4 i j=0 bad=0 rc w ok
-  for i in $(seq 1 "$EMU_REPEAT"); do
-    ( "$EMU_RUN" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.s$i.out" 2> "$OUT/$id$mode.s$i.err"
+  for i in $(seq 1 "$MACHO_RUN_REPEAT"); do
+    ( "$MACHO_RUN_LOADER" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.s$i.out" 2> "$OUT/$id$mode.s$i.err"
       echo $? > "$OUT/$id$mode.s$i.rc" ) &
-    j=$((j+1)); [ $j -ge "${EMU_JOBS:-6}" ] && { wait -n; j=$((j-1)); }
+    j=$((j+1)); [ $j -ge "${MACHO_RUN_JOBS:-6}" ] && { wait -n; j=$((j-1)); }
   done
   wait
-  for i in $(seq 1 "$EMU_REPEAT"); do
+  for i in $(seq 1 "$MACHO_RUN_REPEAT"); do
     rc=$(cat "$OUT/$id$mode.s$i.rc" 2>/dev/null); ok=0
     for w in $want; do [ "$rc" = "${w#*~}" ] || [ "$rc" = "${w%~*}" ] && ok=1; done
     if [ $ok = 1 ]; then rm -f "$OUT/$id$mode.s$i".*
     else bad=$((bad+1)); echo "FAIL $id $mode run $i: exit $rc: $(tail -1 "$OUT/$id$mode.s$i.err")"; fi
   done
-  [ $bad = 0 ] && echo "stress $id $mode: $EMU_REPEAT runs ok" || fail=$((fail+1))
+  [ $bad = 0 ] && echo "stress $id $mode: $MACHO_RUN_REPEAT runs ok" || fail=$((fail+1))
 }
 fail=0; n=0
-MODES='-marm -mthumb'; [ $EMU_ARCH = armv6 ] && MODES=-marm
+MODES='-marm -mthumb'; [ $MACHO_RUN_ARCH = armv6 ] && MODES=-marm
 [ $KIND = arm64 ] || [ $KIND = arm64_32 ] || [ $KIND = x86_64 ] || [ $KIND = i386 ] && MODES=none
 check() { # id mode
   local id=$1 mode=$2 want opts line name src modeflags=$2
@@ -824,15 +824,15 @@ check() { # id mode
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [ "$name" = a64-m1-half ] && cflags="-O3 -ffast-math -mcpu=apple-m1"
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
-  local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
+  local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env MACHO_RUN_TARGET=$TLV_TARGET MACHO_RUN_VERSION_MIN=$TLV_MIN)
   local heap=(); [[ $id == *+heapcheck ]] && heap=("$RT"/heapcheck/*.o)
   # A program of an earlier run must not run when this source no longer builds.
-  [ "${EMU_PREBUILT:-0}" = 1 ] || rm -f "$OUT/$id$mode" "$OUT/$id$mode.o"
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || rm -f "$OUT/$id$mode" "$OUT/$id$mode.o"
   "${tenv[@]}" "$CLANG_REF" -O2 $modeflags $cflags -c "$src" -o "$OUT/$id$mode.o" 2> "$OUT/$id$mode.cc.log" \
     && "${tenv[@]}" "$LINK_STATIC" -o "$OUT/$id$mode" "$OUT/$id$mode.o" "${heap[@]}" 2> "$OUT/$id$mode.ld.log"
   if [ ! -x "$OUT/$id$mode" ]; then echo "FAIL $id $mode: does not build"; fail=$((fail+1)); return; fi
-  if [ "${EMU_REPEAT:-1}" -gt 1 ]; then n=$((n+1)); stress "$id" "$mode" "$want" "$opts"; return; fi
-  "$EMU_RUN" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.out" 2> "$OUT/$id$mode.err"
+  if [ "${MACHO_RUN_REPEAT:-1}" -gt 1 ]; then n=$((n+1)); stress "$id" "$mode" "$want" "$opts"; return; fi
+  "$MACHO_RUN_LOADER" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.out" 2> "$OUT/$id$mode.err"
   local rc=$? ok=0 w
   for w in $want; do
     if [[ $w == *~* ]]; then
@@ -850,7 +850,7 @@ check() { # id mode
     fi
   fi
   local exp=$B/tests/selftest/$name.expected   # the output of the program on a Mac; .expected32 for 32-bit long
-  case $EMU_ARCH in armv6|armv7|armv7s|armv7k|arm64_32|i386) [ -f "$exp"32 ] && exp=$exp"32";; esac
+  case $MACHO_RUN_ARCH in armv6|armv7|armv7s|armv7k|arm64_32|i386) [ -f "$exp"32 ] && exp=$exp"32";; esac
   # "limit: ..." as the first line: the host lacks a feature, and the program has checked what it can.
   if [ $ok = 1 ] && [ -f "$exp" ] && [[ $(head -n 1 "$OUT/$id$mode.out") == "limit: "* ]]; then
     echo "limit $id $mode: $(head -n 1 "$OUT/$id$mode.out" | cut -c8-)"; exp=
@@ -871,7 +871,7 @@ check() { # id mode
   if [ $ok = 1 ]; then [ "$VERBOSE" = 1 ] && echo "ok   $id $mode (exit $rc): $(tail -1 "$OUT/$id$mode.err")"
   else echo "FAIL $id $mode: exit $rc, expected $want: $(tail -1 "$OUT/$id$mode.err")"; fail=$((fail+1)); fi
 }
-# The loader's EMU_OS_VERSION sets the version of macOS programs (os-version.c, built for the table) and is checked at
+# The loader's MACHO_RUN_OS_VERSION sets the version of macOS programs (os-version.c, built for the table) and is checked at
 # the start.
 os_version_check() {
 local exe=$OUT/os-version${MODES%% *} v rc
@@ -879,30 +879,30 @@ local exe=$OUT/os-version${MODES%% *} v rc
 for v in 15.5 10.15.6 27; do
   n=$((n+1))
   local want=$v; [ $v = 27 ] && want=27.0
-  EMU_OS_VERSION=$v "$EMU_RUN" $RUN_OPT --timeout 60 --env WANT_MAC=$want "$exe" > "$OUT/os-version-$v.out" 2>&1; rc=$?
-  [ $rc = 0 ] || { echo "FAIL os-version EMU_OS_VERSION=$v: exit $rc: $(tail -1 "$OUT/os-version-$v.out")"; fail=$((fail+1)); }
+  MACHO_RUN_OS_VERSION=$v "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 --env WANT_MAC=$want "$exe" > "$OUT/os-version-$v.out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL os-version MACHO_RUN_OS_VERSION=$v: exit $rc: $(tail -1 "$OUT/os-version-$v.out")"; fail=$((fail+1)); }
 done
 for v in 26. 9.0 26.100 1.2 26.0.0.1 ' 26' macOS; do
   n=$((n+1))
-  EMU_OS_VERSION=$v "$EMU_RUN" $RUN_OPT "$exe" > "$OUT/os-version-bad.out" 2>&1; rc=$?
-  if [ $rc != 2 ] || ! grep -q "EMU_OS_VERSION: invalid macOS version '$v'" "$OUT/os-version-bad.out"; then
-    echo "FAIL os-version EMU_OS_VERSION='$v': exit $rc: $(tail -1 "$OUT/os-version-bad.out")"; fail=$((fail+1))
+  MACHO_RUN_OS_VERSION=$v "$MACHO_RUN_LOADER" $RUN_OPT "$exe" > "$OUT/os-version-bad.out" 2>&1; rc=$?
+  if [ $rc != 2 ] || ! grep -q "MACHO_RUN_OS_VERSION: invalid macOS version '$v'" "$OUT/os-version-bad.out"; then
+    echo "FAIL os-version MACHO_RUN_OS_VERSION='$v': exit $rc: $(tail -1 "$OUT/os-version-bad.out")"; fail=$((fail+1))
   fi
 done
 }
-# The SystemVersion.plist of macOS programs: with EMU_OS_VERSION (system-version.c, built for the table), and as
+# The SystemVersion.plist of macOS programs: with MACHO_RUN_OS_VERSION (system-version.c, built for the table), and as
 # compiler-rt's __isOSVersionAtLeast reads it, which needs CoreFoundation.
 system_version_check() {
 local exe=$OUT/system-version${MODES%% *} rc v
 if [ -x "$exe" ]; then
   n=$((n+1))
-  EMU_OS_VERSION=15.5 "$EMU_RUN" $RUN_OPT --timeout 60 "$exe" > "$OUT/system-version-15.out" 2>&1; rc=$?
-  [ $rc = 0 ] || { echo "FAIL system-version EMU_OS_VERSION=15.5: exit $rc: $(tail -1 "$OUT/system-version-15.out")"; fail=$((fail+1)); }
+  MACHO_RUN_OS_VERSION=15.5 "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$exe" > "$OUT/system-version-15.out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL system-version MACHO_RUN_OS_VERSION=15.5: exit $rc: $(tail -1 "$OUT/system-version-15.out")"; fail=$((fail+1)); }
 fi
 local src=$(ls "$B"/tmp/llvm-project-*/compiler-rt/lib/builtins/os_version_check.c 2>/dev/null | head -1)
-[ -f "$RT/corefoundation-runtime" ] && [ "$EMU_PLATFORM" = macos ] && [ -n "$src" ] || return 0
+[ -f "$RT/corefoundation-runtime" ] && [ "$MACHO_RUN_PLATFORM" = macos ] && [ -n "$src" ] || return 0
 n=$((n+1))
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/system-version-rt"
   "$CLANG_REF" -O1 -fuse-ld="$LD" -fblocks "$B/tests/selftest/system-version-rt.c" "$src" -framework CoreFoundation \
     -o "$OUT/system-version-rt" > "$OUT/system-version-rt.ld.log" 2>&1
@@ -910,7 +910,7 @@ fi
 if [ ! -x "$OUT/system-version-rt" ]; then echo "FAIL system-version-rt: does not build"; fail=$((fail+1)); return; fi
 for v in '26 0 0' '15 5 0'; do
   local os=; [ "$v" = '15 5 0' ] && os=15.5
-  EMU_OS_VERSION=$os "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/system-version-rt" $v > "$OUT/system-version-rt.out" 2>&1; rc=$?
+  MACHO_RUN_OS_VERSION=$os "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/system-version-rt" $v > "$OUT/system-version-rt.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL system-version-rt $v: exit $rc: $(tail -1 "$OUT/system-version-rt.out")"; fail=$((fail+1)); }
 done
 }
@@ -919,7 +919,7 @@ preflight_check() {
 # dlopen_preflight (selftest/libc-preflight.c): a dylib that loads, one whose dependency is missing.
 local D=$OUT/preflight S=$B/tests/selftest rc
 dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$D.ld.log" 2>&1; }
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -rf "$D"; mkdir -p "$D"; : > "$D.ld.log"
   dlcc -dynamiclib -install_name @loader_path/libpreflight.dylib "$S/libc-preflight-lib.c" -o "$D/libpreflight.dylib"
   dlcc -dynamiclib -DGONE -install_name @loader_path/libpreflight-gone.dylib "$S/libc-preflight-lib.c" -o "$D/libpreflight-gone.dylib"
@@ -930,13 +930,13 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+1))
 if [ ! -x "$D/preflight" ]; then echo "FAIL preflight: does not build (see $D.ld.log)"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $RUN_OPT "$D/preflight" > "$D.out" 2> "$D.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/preflight" > "$D.out" 2> "$D.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL preflight: check $rc failed: $(tail -1 "$D.err")"; fail=$((fail+1)); }
 }
 getsect_framework_check() {
 # selftest/libc-more-getsect.c: a program and the framework whose section it reads.
 local D=$OUT/getsect S=$B/tests/selftest rc
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -rf "$D"; mkdir -p "$D/Probe.framework"
   "$CLANG_REF" -O2 -fuse-ld="$LD" -dynamiclib -DPROBE -install_name @executable_path/Probe.framework/Probe \
     "$S/libc-more-getsect.c" -o "$D/Probe.framework/Probe" > "$D.ld.log" 2>&1
@@ -944,19 +944,19 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+1))
 if [ ! -x "$D/getsect" ]; then echo "FAIL getsect-framework: does not build (see $D.ld.log)"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $RUN_OPT "$D/getsect" > "$D.out" 2> "$D.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/getsect" > "$D.out" 2> "$D.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL getsect-framework: check $rc failed: $(tail -1 "$D.err")"; fail=$((fail+1)); }
 }
 framework_standin_check() {
-[ "$EMU_PLATFORM" = macos ] && [ -f "$RT/SystemConfiguration" ] || return 0
+[ "$MACHO_RUN_PLATFORM" = macos ] && [ -f "$RT/SystemConfiguration" ] || return 0
 n=$((n+1))
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/framework-standins"
   "$CLANG_REF" -O1 -fuse-ld="$LD" "$B/tests/selftest/framework-standins.c" -framework CoreServices \
     -framework SystemConfiguration -framework CoreFoundation -o "$OUT/framework-standins" > "$OUT/framework-standins.ld.log" 2>&1
 fi
 if [ ! -x "$OUT/framework-standins" ]; then echo "FAIL framework-standins: does not build"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $RUN_OPT "$OUT/framework-standins" > "$OUT/framework-standins.out" 2>&1 || {
+"$MACHO_RUN_LOADER" $RUN_OPT "$OUT/framework-standins" > "$OUT/framework-standins.out" 2>&1 || {
   echo "FAIL framework-standins: $(tail -1 "$OUT/framework-standins.out")"; fail=$((fail+1)); }
 }
 [ "$1" = -v ] && VERBOSE=1
@@ -967,14 +967,14 @@ ${HOSTCC:-cc} -w -o "$OUT/locale-wide.host" "$B/tests/selftest/locale-wide.c" 2>
 # Real threads run at the same time: 4 busy threads take about as long as 1 (not 4 times as long). Only with --native
 # without --green-threads, and with at least 4 CPUs.
 parallel_check() {
-# Built in every run, so that a native run with EMU_PREBUILT=1 on another host has it.
+# Built in every run, so that a native run with MACHO_RUN_PREBUILT=1 on another host has it.
 hm=${MODES%% *}; [ "$hm" = none ] && hm=
 "$CLANG_REF" -O2 $hm -c "$B/tests/selftest/thr-parallel.c" -o "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.cc.log" \
   && "$LINK_STATIC" -o "$OUT/thr-parallel" "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.ld.log"
-if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && [ "$(nproc)" -ge 4 ]; then
+if [ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ] && [ "$(nproc)" -ge 4 ]; then
   n=$((n+1))
   if [ ! -x "$OUT/thr-parallel" ]; then echo "FAIL thr-parallel: does not build"; fail=$((fail+1)); else
-    tm() { local t0=$(date +%s.%N); env "$@" "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/thr-parallel" > /dev/null 2>&1; echo "$t0 $(date +%s.%N)" | awk '{printf "%.3f", $2 - $1}'; }
+    tm() { local t0=$(date +%s.%N); env "$@" "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/thr-parallel" > /dev/null 2>&1; echo "$t0 $(date +%s.%N)" | awk '{printf "%.3f", $2 - $1}'; }
     # Several tries: the CPUs of a phone or a build host may be busy.
     best=; t1=; t4=
     for try in 1 2 3; do
@@ -992,15 +992,15 @@ fi
 cxx_threads_check() {
 # Threads with libc++ (LIBCXX=1): std::thread, mutex and condition variable, exceptions and statics in several threads.
 # The test uses thread_local, which armv6, armv7 and armv7s do not have.
-case $EMU_ARCH in armv6|armv7|armv7s) return;; esac
+case $MACHO_RUN_ARCH in armv6|armv7|armv7s) return;; esac
 if [ -f "$RT/libc++.1.dylib" ]; then
-  if [ "${EMU_PREBUILT:-0}" != 1 ]; then
-    "$CLANG_REF" --driver-mode=g++ -O1 -std=c++20 -fuse-ld="$LD" $EMU_CXXFLAGS "$B/tests/selftest/thr-cxx.cpp" -o "$OUT/thr-cxx" > "$OUT/thr-cxx.ld.log" 2>&1
+  if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+    "$CLANG_REF" --driver-mode=g++ -O1 -std=c++20 -fuse-ld="$LD" $MACHO_RUN_CXXFLAGS "$B/tests/selftest/thr-cxx.cpp" -o "$OUT/thr-cxx" > "$OUT/thr-cxx.ld.log" 2>&1
   fi
-  if [ -x "$OUT/thr-cxx" ] || [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  if [ -x "$OUT/thr-cxx" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     n=$((n+1))
     if [ ! -x "$OUT/thr-cxx" ]; then echo "FAIL thr-cxx: does not build"; fail=$((fail+1)); else
-      "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/thr-cxx" > "$OUT/thr-cxx.out" 2> "$OUT/thr-cxx.err"; rc=$?
+      "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/thr-cxx" > "$OUT/thr-cxx.out" 2> "$OUT/thr-cxx.err"; rc=$?
       if [ $rc != 0 ]; then echo "FAIL thr-cxx: exit $rc: $(grep FAIL "$OUT/thr-cxx.out" | tr '\n' ' ')$(tail -1 "$OUT/thr-cxx.err")"; fail=$((fail+1)); fi
     fi
   fi
@@ -1011,13 +1011,13 @@ fi
 backtrace_check() {
 [ $KIND = arm64 ] || [ $KIND = x86_64 ] || return 0
 local rc
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/backtrace-dyn"
   "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/backtrace.c" -o "$OUT/backtrace-dyn" > "$OUT/backtrace-dyn.ld.log" 2>&1
 fi
 n=$((n+1))
 if [ ! -x "$OUT/backtrace-dyn" ]; then echo "FAIL backtrace: does not build"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/backtrace-dyn" arg1 > "$OUT/backtrace-dyn.out" 2>&1; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/backtrace-dyn" arg1 > "$OUT/backtrace-dyn.out" 2>&1; rc=$?
 if [ $rc != 0 ]; then echo "FAIL backtrace: exit $rc: $(tail -1 "$OUT/backtrace-dyn.out")"; fail=$((fail+1))
 elif ! diff -q "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" > /dev/null; then
   echo "FAIL backtrace: output differs from backtrace.expected:"
@@ -1028,13 +1028,13 @@ fi
 fp_start_check() {
 [ $KIND = arm64 ] || [ $KIND = x86_64 ] || return 0
 local rc
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/fp-start-dyn"
   "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/fp-start.c" -o "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.ld.log" 2>&1
 fi
 n=$((n+1))
 if [ ! -x "$OUT/fp-start-dyn" ]; then echo "FAIL fp-start: does not build"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.out" 2>&1; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.out" 2>&1; rc=$?
 [ $rc = 0 ] || { echo "FAIL fp-start: check $rc failed"; fail=$((fail+1)); }
 }
 personality_check() {
@@ -1042,7 +1042,7 @@ personality_check() {
 # library has it for the 64-bit targets and i386.
 case $KIND in arm64|arm64_32|x86_64|i386) ;; *) return;; esac
 [ -f "$RT/libc++.1.dylib" ] || return
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/personality"
   "$CLANG_REF" -O2 -fexceptions -c "$B/tests/selftest/personality-c.c" -o "$OUT/personality-c.o" > "$OUT/personality.ld.log" 2>&1 \
     && "$CLANG_REF" --driver-mode=g++ -O2 -fuse-ld="$LD" "$B/tests/selftest/personality-main.cpp" "$OUT/personality-c.o" \
@@ -1050,7 +1050,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+1))
 if [ ! -x "$OUT/personality" ]; then echo "FAIL personality: does not build"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $RUN_OPT "$OUT/personality" > "$OUT/personality.out" 2> "$OUT/personality.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$OUT/personality" > "$OUT/personality.out" 2> "$OUT/personality.err"; rc=$?
 if [ $rc != 0 ]; then echo "FAIL personality: exit $rc: $(tail -1 "$OUT/personality.err")"; fail=$((fail+1))
 elif ! diff "$B/tests/selftest/personality.expected" "$OUT/personality.out" > /dev/null; then
   echo "FAIL personality: output differs from personality.expected"; fail=$((fail+1)); fi
@@ -1059,9 +1059,9 @@ dlfcn_check() {
 # dlopen, dlsym, dlclose, dlerror, dladdr, weak imports and the image callbacks: the dylibs of
 # selftest/dlfcn-*.c in $OUT/dl (see dlfcn-main.c), then the program, also with DYLD_LIBRARY_PATH; interposing.
 local D=$OUT/dl L=$OUT/dl.ld.log S=$B/tests/selftest tlv= rc
-case $EMU_ARCH in armv6|armv7|armv7s) tlv=-DNO_TLV;; esac
+case $MACHO_RUN_ARCH in armv6|armv7|armv7s) tlv=-DNO_TLV;; esac
 dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$L" 2>&1; }
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -rf "$D"; mkdir -p "$D/sub" "$D/envdir" "$D/link"; : > "$L"
   dlcc -dynamiclib -install_name @rpath/libdldep.dylib "$S/dlfcn-dep.c" -o "$D/sub/libdldep.dylib"
   dlcc -dynamiclib $tlv -install_name @rpath/libdlplugin.dylib "$S/dlfcn-plugin.c" -L"$D/sub" -ldldep \
@@ -1092,39 +1092,39 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+3))
 if [ ! -x "$D/dlfcn-main" ] || [ ! -x "$D/dlfcn-interpose" ]; then echo "FAIL dlfcn: does not build (see $L)"; fail=$((fail+3)); return; fi
-"$EMU_RUN" $RUN_OPT "$D/dlfcn-main" > "$OUT/dlfcn.out" 2> "$OUT/dlfcn.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/dlfcn-main" > "$OUT/dlfcn.out" 2> "$OUT/dlfcn.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn: exit $rc: $(cat "$OUT/dlfcn.out")$(tail -1 "$OUT/dlfcn.err")"; fail=$((fail+1)); }
-"$EMU_RUN" $RUN_OPT --env DYLD_LIBRARY_PATH="$D/envdir" "$D/dlfcn-main" env > "$OUT/dlfcn-env.out" 2> "$OUT/dlfcn-env.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT --env DYLD_LIBRARY_PATH="$D/envdir" "$D/dlfcn-main" env > "$OUT/dlfcn-env.out" 2> "$OUT/dlfcn-env.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn env: exit $rc: $(cat "$OUT/dlfcn-env.out")$(tail -1 "$OUT/dlfcn-env.err")"; fail=$((fail+1)); }
-"$EMU_RUN" $RUN_OPT "$D/dlfcn-interpose" > "$OUT/dlfcn-interpose.out" 2> "$OUT/dlfcn-interpose.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/dlfcn-interpose" > "$OUT/dlfcn-interpose.out" 2> "$OUT/dlfcn-interpose.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-interpose: check $rc failed: $(tail -1 "$OUT/dlfcn-interpose.err")"; fail=$((fail+1)); }
 # Interposing of malloc and free also for the calls inside the C library (selftest/interpose-libc.c).
 n=$((n+1))
-"$EMU_RUN" $RUN_OPT "$D/interpose-libc" > "$OUT/interpose-libc.out" 2> "$OUT/interpose-libc.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/interpose-libc" > "$OUT/interpose-libc.out" 2> "$OUT/interpose-libc.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL interpose-libc: check $rc failed: $(tail -1 "$OUT/interpose-libc.err")"; fail=$((fail+1)); }
 # _NSGetArgv, getsectiondata, the header of dyld and no shared cache (selftest/dyld-queries.c).
 n=$((n+1))
-"$EMU_RUN" $RUN_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dyld-queries: check $rc failed: $(tail -1 "$OUT/dyld-queries.err")"; fail=$((fail+1)); }
 # An initializer that waits for a thread that calls dlsym (selftest/dlfcn-init.c).
 n=$((n+1))
-"$EMU_RUN" $RUN_OPT "$D/dlfcn-init" > "$OUT/dlfcn-init.out" 2> "$OUT/dlfcn-init.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/dlfcn-init" > "$OUT/dlfcn-init.out" 2> "$OUT/dlfcn-init.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-init: exit $rc: $(cat "$OUT/dlfcn-init.out")$(tail -1 "$OUT/dlfcn-init.err")"; fail=$((fail+1)); }
 # The descriptors of unloaded images (selftest/dlfcn-many.c).
 n=$((n+1))
-(ulimit -Sn 1024; ulimit -Hn 2048; exec "$EMU_RUN" $RUN_OPT "$D/dlfcn-many") > "$OUT/dlfcn-many.out" 2> "$OUT/dlfcn-many.err"; rc=$?
+(ulimit -Sn 1024; ulimit -Hn 2048; exec "$MACHO_RUN_LOADER" $RUN_OPT "$D/dlfcn-many") > "$OUT/dlfcn-many.out" 2> "$OUT/dlfcn-many.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-many: exit $rc: $(cat "$OUT/dlfcn-many.out")$(tail -1 "$OUT/dlfcn-many.err")"; fail=$((fail+1)); }
 # _dyld_register_func_for_add_image from several threads at once (selftest/dyld-callbacks.c).
 n=$((n+1))
-"$EMU_RUN" $RUN_OPT "$D/dyld-callbacks" > "$OUT/dyld-callbacks.out" 2> "$OUT/dyld-callbacks.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/dyld-callbacks" > "$OUT/dyld-callbacks.out" 2> "$OUT/dyld-callbacks.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dyld-callbacks: exit $rc: $(cat "$OUT/dyld-callbacks.out")$(tail -1 "$OUT/dyld-callbacks.err")"; fail=$((fail+1)); }
 # __cxa_atexit from a thread while exit frees the list of destructors (selftest/cxa-exit.c).
 n=$((n+1))
-"$EMU_RUN" $RUN_OPT "$D/cxa-exit" > "$OUT/cxa-exit.out" 2> "$OUT/cxa-exit.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/cxa-exit" > "$OUT/cxa-exit.out" 2> "$OUT/cxa-exit.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL cxa-exit: exit $rc: $(tail -1 "$OUT/cxa-exit.err")"; fail=$((fail+1)); }
 # C++ weak definitions across images (LIBCXX=1, an SDK with the libc++ headers): selftest/dlfcn-cxx.cpp.
 [ -f "$RT/libc++.1.dylib" ] && [ -f "$SDK/usr/include/c++/v1/filesystem" ] || return
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   local X=("$CLANG_REF" --driver-mode=g++ -O2 -std=c++17 -fuse-ld="$LD")
   "${X[@]}" -dynamiclib -install_name @rpath/libdlcxx.dylib "$S/dlfcn-cxx-lib.cpp" -o "$D/libdlcxx.dylib" >> "$L" 2>&1
   "${X[@]}" -dynamiclib -install_name @rpath/libdlcxx2.dylib "$S/dlfcn-cxx-lib.cpp" -o "$D/libdlcxx2.dylib" >> "$L" 2>&1
@@ -1132,7 +1132,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+1))
 if [ ! -x "$D/dlfcn-cxx" ]; then echo "FAIL dlfcn-cxx: does not build (see $L)"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $RUN_OPT "$D/dlfcn-cxx" > "$OUT/dlfcn-cxx.out" 2> "$OUT/dlfcn-cxx.err"; rc=$?
+"$MACHO_RUN_LOADER" $RUN_OPT "$D/dlfcn-cxx" > "$OUT/dlfcn-cxx.out" 2> "$OUT/dlfcn-cxx.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-cxx: exit $rc: $(cat "$OUT/dlfcn-cxx.out")$(tail -1 "$OUT/dlfcn-cxx.err")"; fail=$((fail+1)); }
 }
 # The debugger stub (macho-run --gdb, Unicorn only): LLDB and GDB connect to a -g program (selftest/gdbstub.c), stop at
@@ -1143,7 +1143,7 @@ gdbstub_check() {
   local P=$OUT/gdbstub L=$OUT/gdbstub.log lldb=${LLDB:-$(command -v lldb || command -v "$CLANG_DIR/lldb")} mode= w
   [ -n "$lldb" ] && [ -x "$lldb" ] || { echo "selftest: gdbstub skipped, no lldb"; return; }
   [ "$MODES" = none ] || mode=-mthumb
-  if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     rm -f "$P" "$P-dl" "$P-plugin.dylib"
     "$CLANG_REF" -g -O0 $mode -c "$B/tests/selftest/gdbstub.c" -o "$P.o" > "$L" 2>&1 \
       && "$CLANG_REF" -fuse-ld="$LD" "$P.o" -o "$P" >> "$L" 2>&1
@@ -1160,7 +1160,7 @@ gdbstub_check() {
     local name=$1 port= i cmd=(); shift
     while [ "$1" != -- ]; do cmd+=("$1"); shift; done; shift
     rm -f "$P.$name.err" "$P.$name.out" "$P.$name.prog"
-    ( "$EMU_RUN" $MODE_OPT --gdb 0 "${PROG:-$P}" "$@" > "$P.$name.prog" 2> "$P.$name.err"; echo "exit $?" >> "$P.$name.prog" ) &
+    ( "$MACHO_RUN_LOADER" $MODE_OPT --gdb 0 "${PROG:-$P}" "$@" > "$P.$name.prog" 2> "$P.$name.err"; echo "exit $?" >> "$P.$name.prog" ) &
     for i in $(seq 100); do
       port=$(sed -n 's/.*waiting for a debugger on 127.0.0.1:\([0-9]*\)$/\1/p' "$P.$name.err" 2> /dev/null)
       [ -n "$port" ] && break; sleep 0.1
@@ -1229,11 +1229,11 @@ stdio_tty_check() {
     && "$LINK_STATIC" -o "$OUT/stdio-tty" "$OUT/stdio-tty.o" 2> "$OUT/stdio-tty.ld.log"
   n=$((n+1))
   if [ ! -x "$OUT/stdio-tty" ]; then echo "FAIL stdio-tty: does not build"; fail=$((fail+1)); return; fi
-  got=$("$EMU_RUN" $RUN_OPT "$OUT/stdio-tty" 2>&1 < /dev/null | cat)
+  got=$("$MACHO_RUN_LOADER" $RUN_OPT "$OUT/stdio-tty" 2>&1 < /dev/null | cat)
   [ "$got" = "$(printf '12E3one two\nthree45P')" ] || { echo "FAIL stdio-tty: pipe: got '$got'"; fail=$((fail+1)); }
   if command -v script > /dev/null && script -q -E never -c true /dev/null > /dev/null 2>&1; then
     n=$((n+1))
-    got=$(script -q -e -E never -c "$EMU_RUN $RUN_OPT --timeout 20 $OUT/stdio-tty" /dev/null 2>&1 < /dev/null | tr -d '\r')
+    got=$(script -q -e -E never -c "$MACHO_RUN_LOADER $RUN_OPT --timeout 20 $OUT/stdio-tty" /dev/null 2>&1 < /dev/null | tr -d '\r')
     [ "$got" = "$(printf '1one two\n2E3three4P5')" ] || { echo "FAIL stdio-tty: terminal: got '$got'"; fail=$((fail+1)); }
   fi
 }
@@ -1249,24 +1249,24 @@ tty_check() {
     [ -x "$OUT/$p" ] || { echo "FAIL $p: does not build"; n=$((n+1)); fail=$((fail+1)); return; }
   done
   n=$((n+1))
-  python3 "$B/tests/tty-host.py" "$OUT/tty-settings" "$OUT/tty-password" "$EMU_RUN" $RUN_OPT || fail=$((fail+1))
+  python3 "$B/tests/tty-host.py" "$OUT/tty-settings" "$OUT/tty-password" "$MACHO_RUN_LOADER" $RUN_OPT || fail=$((fail+1))
 }
 # AddressSanitizer reports (tests/asan/run.sh builds its own programs for macOS, x86_64 and arm64, in the mode of this
 # run; skipped without LLVM's ASan runtime).
 asan_check() {
-  case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
-  [ "${EMU_PREBUILT:-0}" != 1 ] || return
+  case $MACHO_RUN_ARCH in arm64|x86_64) ;; *) return;; esac
+  [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return
   local out rc
-  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$EMU_ARCH EMU_RUN="$EMU_RUN" ASAN_OUT="$OUT/asan" \
-    EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan/run.sh" 2>&1); rc=$?
+  out=$(env -u MACHO_RUN_PLATFORM -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$MACHO_RUN_ARCH MACHO_RUN_LOADER="$MACHO_RUN_LOADER" ASAN_OUT="$OUT/asan" \
+    MACHO_RUN_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan/run.sh" 2>&1); rc=$?
   case $out in *skipped*) echo "limit asan: $(echo "$out" | head -1)"; return;; esac
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^asan '; echo "FAIL asan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
   # As iOS programs with the runtime ASAN_IOS_RT (Xcode's libclang_rt.asan_ios_dynamic.dylib), when it is set.
-  [ $EMU_ARCH = arm64 ] && [ -f "${ASAN_IOS_RT:-}" ] || return
-  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=arm64 ASAN_PLATFORM=ios ASAN_RT="$ASAN_IOS_RT" \
-    ASAN_CFLAGS="-mllvm -asan-guard-against-version-mismatch=0" EMU_RUN="$EMU_RUN" ASAN_OUT="$OUT/asan-ios" \
-    EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan/run.sh" 2>&1); rc=$?
+  [ $MACHO_RUN_ARCH = arm64 ] && [ -f "${ASAN_IOS_RT:-}" ] || return
+  out=$(env -u MACHO_RUN_PLATFORM -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=arm64 ASAN_PLATFORM=ios ASAN_RT="$ASAN_IOS_RT" \
+    ASAN_CFLAGS="-mllvm -asan-guard-against-version-mismatch=0" MACHO_RUN_LOADER="$MACHO_RUN_LOADER" ASAN_OUT="$OUT/asan-ios" \
+    MACHO_RUN_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan/run.sh" 2>&1); rc=$?
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^asan '; echo "FAIL asan-ios: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
@@ -1275,11 +1275,11 @@ asan_check() {
 vm_dyn_check() {
   case $KIND in arm64|x86_64) ;; *) return;; esac
   local rc
-  [ "${EMU_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$B/tests/selftest/vm-region.c" -o "$OUT/vm-region-dyn" \
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$B/tests/selftest/vm-region.c" -o "$OUT/vm-region-dyn" \
     > "$OUT/vm-region-dyn.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$OUT/vm-region-dyn" ]; then echo "FAIL vm-region-dyn: does not build"; fail=$((fail+1)); return; fi
-  "$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/vm-region-dyn" > "$OUT/vm-region-dyn.out" 2>&1; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/vm-region-dyn" > "$OUT/vm-region-dyn.out" 2>&1; rc=$?
   [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
   [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
 }
@@ -1291,7 +1291,7 @@ mach_session_check() {
   n=$((n+1))
   if [ ! -x "$P" ]; then echo "FAIL mach-session: does not build"; fail=$((fail+1)); return; fi
   d=$(TMPDIR=/tmp mktemp -d)
-  (TMPDIR=$d "$EMU_RUN" $RUN_OPT --timeout 60 "$P" 15; echo $? > "$P.rc") 2> "$P.err"
+  (TMPDIR=$d "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$P" 15; echo $? > "$P.rc") 2> "$P.err"
   if [ "$(cat "$P.rc")" != 143 ] || [ -n "$(ls -A "$d")" ]; then
     echo "FAIL mach-session: exit $(cat "$P.rc"), left: $(ls -A "$d")"; fail=$((fail+1))
   fi
@@ -1301,9 +1301,9 @@ mach_session_check() {
 # run for arm64e needs the runtime with signed pointers, that for arm64 also passes without it, and says so.
 arm64e_check() {
   local out rc require=0
-  case $EMU_ARCH in arm64) ;; arm64e) [ -z "$NATIVE_OPT" ] || return 0; require=1;; *) return 0;; esac
-  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_RUN="$EMU_RUN" ARM64E_OUT="$OUT/arm64e" \
-    ARM64E_REQUIRE_CHECKED=$require ARM64E_PREBUILT=${EMU_PREBUILT:-0} EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/arm64e/run.sh" 2>&1); rc=$?
+  case $MACHO_RUN_ARCH in arm64) ;; arm64e) [ -z "$NATIVE_OPT" ] || return 0; require=1;; *) return 0;; esac
+  out=$(env -u MACHO_RUN_PLATFORM -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_LOADER="$MACHO_RUN_LOADER" ARM64E_OUT="$OUT/arm64e" \
+    ARM64E_REQUIRE_CHECKED=$require ARM64E_PREBUILT=${MACHO_RUN_PREBUILT:-0} MACHO_RUN_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/arm64e/run.sh" 2>&1); rc=$?
   case $out in *"arm64e: skipped"*) echo "limit arm64e: $(echo "$out" | head -1)"; return;; esac
   case $out in *"this CPU lacks the pointer authentication instructions"*)
     echo "limit arm64e: not run with --native, the CPU has no pointer authentication"; return;; esac
@@ -1313,22 +1313,22 @@ arm64e_check() {
 }
 # AddressSanitizer of the GCC fork (tests/asan-gcc/run.sh; skipped without a GCC with libasan).
 asan_gcc_check() {
-  case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
-  [ "${EMU_PREBUILT:-0}" != 1 ] || return
+  case $MACHO_RUN_ARCH in arm64|x86_64) ;; *) return;; esac
+  [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return
   local out rc
-  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$EMU_ARCH EMU_RUN="$EMU_RUN" ASAN_GCC_OUT="$OUT/asan-gcc" \
-    EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan-gcc/run.sh" 2>&1); rc=$?
+  out=$(env -u MACHO_RUN_PLATFORM -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$MACHO_RUN_ARCH MACHO_RUN_LOADER="$MACHO_RUN_LOADER" ASAN_GCC_OUT="$OUT/asan-gcc" \
+    MACHO_RUN_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan-gcc/run.sh" 2>&1); rc=$?
   case $out in *skipped*) echo "limit asan-gcc: $(echo "$out" | head -1)"; return;; esac
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^asan-gcc '; echo "FAIL asan-gcc: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
 # UndefinedBehaviorSanitizer reports (tests/ubsan/run.sh, like asan_check; skipped without LLVM's UBSan runtime).
 ubsan_check() {
-  case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
-  [ "${EMU_PREBUILT:-0}" != 1 ] || return
+  case $MACHO_RUN_ARCH in arm64|x86_64) ;; *) return;; esac
+  [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return
   local out rc
-  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$EMU_ARCH EMU_RUN="$EMU_RUN" UBSAN_OUT="$OUT/ubsan" \
-    EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/ubsan/run.sh" 2>&1); rc=$?
+  out=$(env -u MACHO_RUN_PLATFORM -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$MACHO_RUN_ARCH MACHO_RUN_LOADER="$MACHO_RUN_LOADER" UBSAN_OUT="$OUT/ubsan" \
+    MACHO_RUN_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/ubsan/run.sh" 2>&1); rc=$?
   case $out in *skipped*) echo "limit ubsan: $(echo "$out" | head -1)"; return;; esac
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^ubsan '; echo "FAIL ubsan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
@@ -1337,12 +1337,12 @@ ubsan_check() {
 # optlib_check <name> <dylib of the runtime> <compiler arguments>...
 optlib_check() {
   local name=$1 lib=$2 rc; shift 2
-  [ -f "$RT/$lib" ] && [ "${EMU_PREBUILT:-0}" != 1 ] || return 0
+  [ -f "$RT/$lib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return 0
   local t=optlib-$name${OPTLIB_TAG:-}
   n=$((n+1)); rm -f "$OUT/$t"
   "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/optlib-$name.c" "$@" -o "$OUT/$t" > "$OUT/$t.ld.log" 2>&1
   if [ ! -x "$OUT/$t" ]; then echo "FAIL $t: does not build"; fail=$((fail+1)); return; fi
-  (cd "$OUT" && exec "$EMU_RUN" $RUN_OPT --timeout 300 "$OUT/$t") > "$OUT/$t.out" 2> "$OUT/$t.err"; rc=$?
+  (cd "$OUT" && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 300 "$OUT/$t") > "$OUT/$t.out" 2> "$OUT/$t.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL $t: check $rc failed: $(tail -1 "$OUT/$t.err")"; fail=$((fail+1)); }
 }
 # optlib_lacks <stub> <symbol> <flag>: the flag when the .tbd of the SDK lacks the symbol.
@@ -1352,7 +1352,7 @@ optlib_lacks() {
 # HTTPS with the libcurl of OPTLIBS against local servers (tls-server.py) with a test CA. The iOS SDKs have no curl
 # headers, those of the macOS SDK are used.
 optlib_tls_check() {
-  [ -f "$RT/libcurl.4.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ] || return 0
+  [ -f "$RT/libcurl.4.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return 0
   if ! command -v openssl > /dev/null || ! command -v python3 > /dev/null; then
     echo "SKIP optlib-curl-tls: the host has no openssl or python3 for the test server"; return 0
   fi
@@ -1371,7 +1371,7 @@ optlib_tls_check() {
   read -r -a ports < "$d/ports"
   # name, expected CURLcode (60: certificate refused, 77: no CA certificates), environment, port, CURLOPT_CAINFO
   while read -r name want envs i url; do
-    (cd "$d" && exec "$EMU_RUN" $RUN_OPT --timeout 300 --env "$envs" "$OUT/$t" "https://127.0.0.1:${ports[$i]}/" $url) > "$d/$name.out" 2> "$d/$name.err"; got=$?
+    (cd "$d" && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 300 --env "$envs" "$OUT/$t" "https://127.0.0.1:${ports[$i]}/" $url) > "$d/$name.out" 2> "$d/$name.err"; got=$?
     [[ $got =~ ^($want)$ ]] ||
       { echo "FAIL $t $name: CURLcode $got, expected $want: $(tail -1 "$d/$name.err")"; fail=$((fail+1)); }
   done <<EOF
@@ -1395,7 +1395,7 @@ optlibs_check() {
   done
   optlib_check ncurses libncurses.5.4.dylib "${flags[@]}" -lncurses
   # A deployment target of macOS 15 binds the $NCURSES60 names.
-  [ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && [ -f "$SDK/usr/include/curses.h" ] &&
+  [ "$MACHO_RUN_PLATFORM" = macos ] && [ $MACHO_RUN_ARCH != i386 ] && [ -f "$SDK/usr/include/curses.h" ] &&
     OPTLIB_TAG=-ncurses60 optlib_check ncurses libncurses.5.4.dylib "${flags[@]}" -lncurses -mmacosx-version-min=15.0
   optlib_check edit libedit.3.dylib -ledit
   optlib_check bz2 libbz2.1.0.dylib -lbz2
@@ -1411,7 +1411,7 @@ optlibs_check() {
 # (memset, for example): the replacement could allocate and wait for a lock forever.
 fork_symbols_check() {
   local lib bad
-  [ "${EMU_PREBUILT:-0}" = 1 ] && return
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && return
   for lib in libc.a libc-interposable.a; do
     n=$((n+1))
     if [ "$("$CLANG_DIR/llvm-nm" -A --defined-only "$RT/$lib" 2> /dev/null | grep -cE ' _emu_heap_(after_)?fork$')" != 2 ]; then
@@ -1422,28 +1422,28 @@ fork_symbols_check() {
   done
 }
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
-  [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
+  [ -n "$MACHO_RUN_ONLY" ] && ! [[ $id =~ $MACHO_RUN_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
 done
-if [ -z "$EMU_ONLY" ] || [[ fork-symbols =~ $EMU_ONLY ]]; then fork_symbols_check; fi
-if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; fi
-if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
-if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
-if [ -n "$EMU_ONLY" ] && [[ preflight =~ $EMU_ONLY ]]; then preflight_check; fi
-if [ -n "$EMU_ONLY" ] && [[ getsect-framework =~ $EMU_ONLY ]]; then getsect_framework_check; fi
-if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
-if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
-if [ -n "$EMU_ONLY" ] && [[ ubsan =~ $EMU_ONLY ]]; then ubsan_check; fi
-if [ -n "$EMU_ONLY" ] && [[ asan-gcc =~ $EMU_ONLY ]]; then asan_gcc_check; fi
-if [ -n "$EMU_ONLY" ] && [[ arm64e =~ $EMU_ONLY ]]; then arm64e_check; fi
-if [ -n "$EMU_ONLY" ] && [[ backtrace =~ $EMU_ONLY ]]; then backtrace_check; fi
-if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
-if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
-if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; fi
-if [ -n "$EMU_ONLY" ] && [[ system-version =~ $EMU_ONLY ]]; then system_version_check; fi
-if [ -n "$EMU_ONLY" ] && [[ framework-standins =~ $EMU_ONLY ]]; then framework_standin_check; fi
-if [ -n "$EMU_ONLY" ] && [[ optlibs =~ $EMU_ONLY ]]; then optlibs_check; fi
-[ -n "$EMU_ONLY" ] && { # isatty, TIOCGWINSZ and tcgetattr: no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
+if [ -z "$MACHO_RUN_ONLY" ] || [[ fork-symbols =~ $MACHO_RUN_ONLY ]]; then fork_symbols_check; fi
+if [ -z "$MACHO_RUN_ONLY" ] || [[ thr-parallel =~ $MACHO_RUN_ONLY ]]; then parallel_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-cxx =~ $MACHO_RUN_ONLY ]]; then cxx_threads_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ dlfcn =~ $MACHO_RUN_ONLY ]]; then dlfcn_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ preflight =~ $MACHO_RUN_ONLY ]]; then preflight_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ getsect-framework =~ $MACHO_RUN_ONLY ]]; then getsect_framework_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ asan =~ $MACHO_RUN_ONLY ]]; then asan_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ vm-region-dyn =~ $MACHO_RUN_ONLY ]]; then vm_dyn_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ ubsan =~ $MACHO_RUN_ONLY ]]; then ubsan_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ asan-gcc =~ $MACHO_RUN_ONLY ]]; then asan_gcc_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ arm64e =~ $MACHO_RUN_ONLY ]]; then arm64e_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ backtrace =~ $MACHO_RUN_ONLY ]]; then backtrace_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ fp-start =~ $MACHO_RUN_ONLY ]]; then fp_start_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ personality =~ $MACHO_RUN_ONLY ]]; then personality_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ os-version =~ $MACHO_RUN_ONLY ]]; then os_version_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ system-version =~ $MACHO_RUN_ONLY ]]; then system_version_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ framework-standins =~ $MACHO_RUN_ONLY ]]; then framework_standin_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ optlibs =~ $MACHO_RUN_ONLY ]]; then optlibs_check; fi
+[ -n "$MACHO_RUN_ONLY" ] && { # isatty, TIOCGWINSZ and tcgetattr: no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
 "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
@@ -1451,40 +1451,40 @@ tm=${MODES%% *}; [ "$tm" = none ] && tm=
 n=$((n+1))
 if [ ! -x "$OUT/terminal" ]; then echo "FAIL terminal: does not build"; fail=$((fail+1))
 else
-  echo | "$EMU_RUN" $RUN_OPT "$OUT/terminal" none 2>&1 | cat > "$OUT/terminal.out"; rc=${PIPESTATUS[1]}
+  echo | "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/terminal" none 2>&1 | cat > "$OUT/terminal.out"; rc=${PIPESTATUS[1]}
   [ $rc = 0 ] || { echo "FAIL terminal: none: check $rc failed"; fail=$((fail+1)); }
   if command -v script > /dev/null && script -q -E never -c true /dev/null > /dev/null 2>&1; then
     n=$((n+1))
-    script -q -e -E never -c "stty rows 31 cols 97; $EMU_RUN $RUN_OPT $OUT/terminal tty 31 97" /dev/null > "$OUT/terminal.tty.out" 2>&1
+    script -q -e -E never -c "stty rows 31 cols 97; $MACHO_RUN_LOADER $RUN_OPT $OUT/terminal tty 31 97" /dev/null > "$OUT/terminal.tty.out" 2>&1
     rc=$?
     [ $rc = 0 ] || { echo "FAIL terminal: tty: check $rc failed (see $OUT/terminal.tty.out)"; fail=$((fail+1)); }
   fi
 fi
 stdio_tty_check
-[[ tty-settings =~ $EMU_ONLY ]] && tty_check
-[[ mach-session =~ $EMU_ONLY ]] && mach_session_check
-[ -z "$NATIVE_OPT" ] && [[ gdbstub =~ $EMU_ONLY ]] && gdbstub_check
+[[ tty-settings =~ $MACHO_RUN_ONLY ]] && tty_check
+[[ mach-session =~ $MACHO_RUN_ONLY ]] && mach_session_check
+[ -z "$NATIVE_OPT" ] && [[ gdbstub =~ $MACHO_RUN_ONLY ]] && gdbstub_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
 "$LINK_STATIC" --raw-exit -o "$OUT/print-raw" "$OUT/print${MODES%% *}.o" 2>/dev/null
-"$EMU_RUN" $RUN_OPT "$OUT/print-raw" arg1 | grep -q '^atexit$' && { echo "FAIL raw exit ran atexit handlers"; fail=$((fail+1)); }
+"$MACHO_RUN_LOADER" $RUN_OPT "$OUT/print-raw" arg1 | grep -q '^atexit$' && { echo "FAIL raw exit ran atexit handlers"; fail=$((fail+1)); }
 # A signed executable (LC_CODE_SIGNATURE) runs. CODESIGN is the codesign of OSXCross tools (or of macOS); it is
 # not part of the SDK, so the check is skipped without it.
 CODESIGN=${CODESIGN:-$(command -v codesign codesign.exe "$HOME/dev/osxcross-tools/codesign/codesign.exe" 2>/dev/null | head -1)}
-if [ "${EMU_PREBUILT:-0}" != 1 ] && [ -n "$CODESIGN" ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && [ -n "$CODESIGN" ]; then
   n=$((n+1))
   cp "$OUT/exit3${MODES%% *}" "$OUT/signed" \
     && "$CODESIGN" -s - -f "$OUT/signed" > "$OUT/signed.log" 2>&1
   if ! "$CLANG_DIR/llvm-objdump" --macho --private-headers "$OUT/signed" 2>/dev/null | grep -q LC_CODE_SIGNATURE; then
     echo "FAIL signed: codesign did not sign (see $OUT/signed.log)"; fail=$((fail+1))
   else
-    "$EMU_RUN" $RUN_OPT "$OUT/signed" > /dev/null 2> "$OUT/signed.err"; rc=$?
+    "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/signed" > /dev/null 2> "$OUT/signed.err"; rc=$?
     [ $rc = 3 ] || { echo "FAIL signed: exit $rc, expected 3: $(tail -1 "$OUT/signed.err")"; fail=$((fail+1)); }
   fi
 fi
 # The system call stubs are part of the C library: pthread_cond_wait releases the mutex and then calls emu_tblock,
 # and a switch in between (inside the stub) loses a wakeup. The scheduler only keeps __emulibc free of switches.
-if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))
   outside=$("$CLANG_DIR/llvm-nm" -m "$OUT/thr-cond${MODES%% *}" 2>&1 | grep -E ' _emu_(fwait|fwake|tyield)$' | grep -v '(__TEXT,__emulibc)')
   [ -n "$outside" ] && { echo "FAIL system call stubs outside __emulibc: $(echo $outside)"; fail=$((fail+1)); }
@@ -1500,7 +1500,7 @@ if [ ! -x "$OUT/hang-read" ]; then echo "FAIL hang-read: does not build"; fail=$
   rm -f "$OUT/hang.fifo"; mkfifo "$OUT/hang.fifo"
   sleep 20 > "$OUT/hang.fifo" & slp=$!
   t0=$SECONDS
-  "$EMU_RUN" $RUN_OPT --timeout 1 "$OUT/hang-read" < "$OUT/hang.fifo" > /dev/null 2> "$OUT/hang-read.err"; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT --timeout 1 "$OUT/hang-read" < "$OUT/hang.fifo" > /dev/null 2> "$OUT/hang-read.err"; rc=$?
   t1=$((SECONDS - t0))
   kill $slp 2>/dev/null; wait $slp 2>/dev/null
   if [ $rc != 117 ] || [ $t1 -ge 10 ]; then
@@ -1509,27 +1509,27 @@ if [ ! -x "$OUT/hang-read" ]; then echo "FAIL hang-read: does not build"; fail=$
 fi
 if [ $KIND != armv6 ] && [ $KIND != arm64 ] && [ $KIND != arm64_32 ] && [ $KIND != x86_64 ] && [ $KIND != i386 ]; then
 # Thumb entry point, without the runtime.
-raw_link() { "$LD" -arch $EMU_ARCH -static -e start $EMU_LD_MIN $EMU_VER -o "$@" 2>&1 | grep -v "directory not found"; }
+raw_link() { "$LD" -arch $MACHO_RUN_ARCH -static -e start $MACHO_RUN_LD_MIN $MACHO_RUN_VER -o "$@" 2>&1 | grep -v "directory not found"; }
 "$CLANG_REF" -c "$B/tests/selftest/thumbentry.S" -o "$OUT/thumbentry.o" && raw_link "$OUT/thumbentry" "$OUT/thumbentry.o"
-"$EMU_RUN" $RUN_OPT "$OUT/thumbentry"; rc=$?; n=$((n+1))
+"$MACHO_RUN_LOADER" $RUN_OPT "$OUT/thumbentry"; rc=$?; n=$((n+1))
 [ $rc = 42 ] || { echo "FAIL thumbentry: exit $rc, expected 42"; fail=$((fail+1)); }
 # A PIE image and a dyld linked image are refused.
 "$CLANG_REF" -c "$B/tests/selftest/thumbentry.S" -o "$OUT/pie.o"
 raw_link "$OUT/pie" -pie "$OUT/pie.o" >/dev/null 2>&1
-if [ -x "$OUT/pie" ]; then "$EMU_RUN" $RUN_OPT "$OUT/pie" 2>/dev/null; rc=$?; n=$((n+1))
+if [ -x "$OUT/pie" ]; then "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/pie" 2>/dev/null; rc=$?; n=$((n+1))
   [ $rc = 118 ] || { echo "FAIL pie: exit $rc, expected 118"; fail=$((fail+1)); }; fi
 fi
-if [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ]; then
+if [ $MACHO_RUN_ARCH = arm64_32 ] || [ $MACHO_RUN_ARCH = x86_64 ] || [ $MACHO_RUN_ARCH = i386 ]; then
 # A dyld-linked image (stubs, lazy and non-lazy pointers, bound by the loader to the C library image) and a
 # thread-local variable in one.
-TLS=a32-tls; [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ] && TLS=x86-tls
+TLS=a32-tls; [ $MACHO_RUN_ARCH = x86_64 ] || [ $MACHO_RUN_ARCH = i386 ] && TLS=x86-tls
 for name in print $TLS; do
   "$CLANG_REF" -O2 -c "$B/tests/selftest/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
-    && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
+    && SDKROOT=$SDK "$LD" -arch $MACHO_RUN_ARCH $MACHO_RUN_LD_MIN $MACHO_RUN_VERSION_MIN $MACHO_RUN_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
        -o "$OUT/dyn-$name" > "$OUT/dyn-$name.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$OUT/dyn-$name" ]; then echo "FAIL dyn-$name: does not build"; fail=$((fail+1)); continue; fi
-  "$EMU_RUN" $RUN_OPT "$OUT/dyn-$name" arg1 > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/dyn-$name" arg1 > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-$name: exit $rc: $(tail -1 "$OUT/dyn-$name.err")"; fail=$((fail+1)); continue; }
   if [ $name = print ] && ! diff -q "$OUT/print.host.out" "$OUT/dyn-$name.out" > /dev/null; then
     echo "FAIL dyn-$name: output differs"; fail=$((fail+1))
@@ -1541,11 +1541,11 @@ if [ $KIND = arm64 ] || [ $KIND = x86_64 ]; then
 # compared with what macOS 26 printed (selftest/backtrace-symbols.expected).
 name=backtrace-symbols
 "$CLANG_REF" -O2 -c "$B/tests/selftest/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
-  && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
+  && SDKROOT=$SDK "$LD" -arch $MACHO_RUN_ARCH $MACHO_RUN_LD_MIN $MACHO_RUN_VERSION_MIN $MACHO_RUN_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
      -o "$OUT/dyn-$name" > "$OUT/dyn-$name.ld.log" 2>&1
 n=$((n+1))
 if [ ! -x "$OUT/dyn-$name" ]; then echo "FAIL dyn-$name: does not build"; fail=$((fail+1))
-elif ! "$EMU_RUN" $RUN_OPT "$OUT/dyn-$name" > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; then
+elif ! "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/dyn-$name" > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; then
   echo "FAIL dyn-$name: exit $?: $(tail -1 "$OUT/dyn-$name.err")"; fail=$((fail+1))
 elif ! diff -q "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" > /dev/null; then
   echo "FAIL dyn-$name: output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" | head; fail=$((fail+1))
@@ -1554,30 +1554,30 @@ fi
 if [ $KIND = arm64 ] || [ $KIND = x86_64 ]; then
 # libutil (openpty and forkpty) is a stand-in in the runtime directory: a program that links it must load.
 "$CLANG_REF" -O2 -c "$B/tests/selftest/dyn-util.c" -o "$OUT/dyn-util.o" 2> "$OUT/dyn-util.cc.log" \
-  && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem -lutil "$OUT/dyn-util.o" \
+  && SDKROOT=$SDK "$LD" -arch $MACHO_RUN_ARCH $MACHO_RUN_LD_MIN $MACHO_RUN_VERSION_MIN $MACHO_RUN_LD_SDK -syslibroot "$SDK" -lSystem -lutil "$OUT/dyn-util.o" \
      -o "$OUT/dyn-util" > "$OUT/dyn-util.ld.log" 2>&1
 n=$((n+1))
 if [ ! -x "$OUT/dyn-util" ]; then echo "FAIL dyn-util: does not build"; fail=$((fail+1))
-elif ! "$EMU_RUN" $RUN_OPT "$OUT/dyn-util" > "$OUT/dyn-util.out" 2> "$OUT/dyn-util.err"; then
+elif ! "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/dyn-util" > "$OUT/dyn-util.out" 2> "$OUT/dyn-util.err"; then
   echo "FAIL dyn-util: exit $?: $(tail -1 "$OUT/dyn-util.err")"; fail=$((fail+1))
 fi
 fi
-if [ $EMU_ARCH = arm64_32 ]; then
+if [ $MACHO_RUN_ARCH = arm64_32 ]; then
 # An image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32), several
 # chain starts in a page, binds in data and thread-local variables. It is prebuilt, as the ld64 of this
 # directory cannot link chained fixups (see selftest/chained32.c).
-"$EMU_RUN" $RUN_OPT "$B/tests/selftest/chained32.arm64_32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
+"$MACHO_RUN_LOADER" $RUN_OPT "$B/tests/selftest/chained32.arm64_32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
 [ $rc = 0 ] && grep -q '^chained32: done$' "$OUT/chained32.out" \
   || { echo "FAIL chained32: exit $rc: $(head -3 "$OUT/chained32.out" "$OUT/chained32.err" | tr '\n' ' ')"; fail=$((fail+1)); }
 fi
-if [ $EMU_ARCH = x86_64 ]; then
+if [ $MACHO_RUN_ARCH = x86_64 ]; then
 # A universal binary (armv7, arm64, x86_64; the exit code names the slice that ran): without options the
 # emulator takes the 32-bit ARM slice, --native the slice of the host, --arch the named one.
-[ "${EMU_PREBUILT:-0}" = 1 ] && LIPO=true
+[ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true
 for a in armv7 arm64 x86_64; do
-  env -u EMU_TARGET -u EMU_PLATFORM -u EMU_VERSION_MIN EMU_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
+  env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
     -o "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.cc.log" \
-    && env -u EMU_TARGET -u EMU_PLATFORM -u EMU_VERSION_MIN EMU_ARCH=$a "$LINK_STATIC" -o "$OUT/fatarch-$a" \
+    && env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$LINK_STATIC" -o "$OUT/fatarch-$a" \
     "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.ld.log"
 done
 "$LIPO" -create "$OUT/fatarch-armv7" "$OUT/fatarch-arm64" "$OUT/fatarch-x86_64" -output "$OUT/fatarch" 2> "$OUT/fatarch.lipo.log"
@@ -1585,18 +1585,18 @@ if [ -n "$NATIVE_OPT" ]; then FAT='-:64 x86_64:64 armv7s:118'
 else FAT='-:9 armv7:9 arm64:8 x86_64:64 armv7s:118'; fi
 for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; [ $a != - ] && opts="--arch $a"
-  "$EMU_RUN" $RUN_OPT $opts "$OUT/fatarch" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
+  "$MACHO_RUN_LOADER" $RUN_OPT $opts "$OUT/fatarch" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL fatarch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
 done
 fi
-if [ $EMU_ARCH = arm64_32 ]; then
+if [ $MACHO_RUN_ARCH = arm64_32 ]; then
 # A universal watchOS binary (armv7k, arm64_32): without options the emulator takes the 32-bit ARM slice, --native
 # the arm64_32 one (an aarch64 host), --arch the named one.
-[ "${EMU_PREBUILT:-0}" = 1 ] && LIPO=true
+[ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true
 for a in armv7k arm64_32; do
-  env -u EMU_TARGET -u EMU_PLATFORM -u EMU_VERSION_MIN EMU_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
+  env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
     -o "$OUT/fatwatch-$a.o" 2> "$OUT/fatwatch.cc.log" \
-    && env -u EMU_TARGET -u EMU_PLATFORM -u EMU_VERSION_MIN EMU_ARCH=$a "$LINK_STATIC" -o "$OUT/fatwatch-$a" \
+    && env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$LINK_STATIC" -o "$OUT/fatwatch-$a" \
     "$OUT/fatwatch-$a.o" 2> "$OUT/fatwatch.ld.log"
 done
 "$LIPO" -create "$OUT/fatwatch-armv7k" "$OUT/fatwatch-arm64_32" -output "$OUT/fatwatch" 2> "$OUT/fatwatch.lipo.log"
@@ -1604,40 +1604,40 @@ if [ -n "$NATIVE_OPT" ]; then FAT='-:32 arm64_32:32 arm64:118'
 else FAT='-:9 armv7k:9 arm64_32:32 arm64:118'; fi
 for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; [ $a != - ] && opts="--arch $a"
-  "$EMU_RUN" $RUN_OPT $opts "$OUT/fatwatch" > /dev/null 2> "$OUT/fatwatch.err"; rc=$?; n=$((n+1))
+  "$MACHO_RUN_LOADER" $RUN_OPT $opts "$OUT/fatwatch" > /dev/null 2> "$OUT/fatwatch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL fatwatch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatwatch.err")"; fail=$((fail+1)); }
 done
 fi
-if [ $EMU_ARCH = i386 ]; then
+if [ $MACHO_RUN_ARCH = i386 ]; then
 # A universal binary with i386 and x86_64 (the exit code names the slice that ran): without options the emulator
 # takes x86_64, --arch i386 and an i386 processor (--cpu) take i386. One with only i386 runs its i386 slice.
-[ "${EMU_PREBUILT:-0}" = 1 ] && LIPO=true
+[ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true
 for a in x86_64 i386; do
-  env -u EMU_TARGET -u EMU_VERSION_MIN -u EMU_PLATFORM EMU_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
+  env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN -u MACHO_RUN_PLATFORM MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
     -o "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.cc.log" \
-    && env -u EMU_TARGET -u EMU_VERSION_MIN -u EMU_PLATFORM EMU_ARCH=$a "$LINK_STATIC" -o "$OUT/fatarch-$a" \
+    && env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN -u MACHO_RUN_PLATFORM MACHO_RUN_ARCH=$a "$LINK_STATIC" -o "$OUT/fatarch-$a" \
     "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.ld.log"
 done
 "$LIPO" -create "$OUT/fatarch-x86_64" "$OUT/fatarch-i386" -output "$OUT/fatarch" 2> "$OUT/fatarch.lipo.log"
 "$LIPO" -create "$OUT/fatarch-i386" -output "$OUT/fatarch-i386only" 2>> "$OUT/fatarch.lipo.log"
 FAT='-:64 i386:86 x86_64:64 cpu-coreduo:86 only-:86'
 # A 32-bit macho-run (byte 5 of its ELF header is 1) runs the i386 slice natively and refuses the x86_64 one.
-[ -n "$NATIVE_OPT" ] && [ "$(od -An -tu1 -j4 -N1 "$EMU_RUN" | tr -d ' ')" = 1 ] && FAT='-:86 i386:86 x86_64:118 cpu-coreduo:86 only-:86'
+[ -n "$NATIVE_OPT" ] && [ "$(od -An -tu1 -j4 -N1 "$MACHO_RUN_LOADER" | tr -d ' ')" = 1 ] && FAT='-:86 i386:86 x86_64:118 cpu-coreduo:86 only-:86'
 for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; f=fatarch
   case $a in only-) f=fatarch-i386only;; -) ;; cpu-*) opts="--cpu ${a#cpu-}";; *) opts="--arch $a";; esac
-  "$EMU_RUN" $RUN_OPT $opts "$OUT/$f" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
+  "$MACHO_RUN_LOADER" $RUN_OPT $opts "$OUT/$f" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL $f ${opts:-(no option)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
 done
 # Programs for macOS 10.4 to 10.6, linked by the Clang driver: LC_UNIXTHREAD and crt1.o of the SDK, and before 10.6
 # no LC_DYLD_INFO (the indirect symbol table and the relocations bind them).
-CC386="$CLANG_DIR/clang"; [ "${EMU_PREBUILT:-0}" = 1 ] && CC386=true
+CC386="$CLANG_DIR/clang"; [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && CC386=true
 for v in 10.4 10.5 10.6; do
   out=$OUT/dyn-print-$v
   "$CC386" -target i386-apple-macos$v -isysroot "$SDK" -O2 -fuse-ld="$LD" $PAGEZERO "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$out" ]; then echo "FAIL dyn-print $v: does not build"; fail=$((fail+1)); continue; fi
-  "$EMU_RUN" $RUN_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-print $v: exit $rc: $(tail -1 "$out.err")"; fail=$((fail+1)); continue; }
   diff -q "$OUT/print.host.out" "$out.out" > /dev/null || { echo "FAIL dyn-print $v: output differs"; fail=$((fail+1)); }
 done
@@ -1651,22 +1651,22 @@ cl -c -DDATA "$B/tests/selftest/classic-dylib.c" -o "$OUT/classic/data.o" && cl 
 n=$((n+1))
 if [ ! -x "$OUT/classic/classic-main" ]; then echo "FAIL classic-dylib: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $RUN_OPT "$OUT/classic/classic-main" > "$OUT/classic/out" 2>&1; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/classic/classic-main" > "$OUT/classic/out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL classic-dylib: exit $rc: $(tail -1 "$OUT/classic/out")"; fail=$((fail+1)); }
 fi
 # Natively, a program that starts below vm.mmap_min_addr is refused with a message (a PIE program moves up).
 if [ -n "$PAGEZERO" ]; then
-  EMU_LDFLAGS= "$LINK_STATIC" -o "$OUT/lowtext" "$OUT/printnone.o" 2> "$OUT/lowtext.ld.log"
-  "$EMU_RUN" $RUN_OPT "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext.err"; rc=$?; n=$((n+1))
+  MACHO_RUN_LDFLAGS= "$LINK_STATIC" -o "$OUT/lowtext" "$OUT/printnone.o" 2> "$OUT/lowtext.ld.log"
+  "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext.err"; rc=$?; n=$((n+1))
   [ $rc = 118 ] && grep -q "below vm.mmap_min_addr" "$OUT/lowtext.err" \
     || { echo "FAIL lowtext: exit $rc, expected 118: $(tail -1 "$OUT/lowtext.err")"; fail=$((fail+1)); }
   # Without --native it runs in Unicorn, with a line that says why.
-  "$EMU_RUN" --clean-env "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext-fallback.err"; rc=$?; n=$((n+1))
+  "$MACHO_RUN_LOADER" --clean-env "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext-fallback.err"; rc=$?; n=$((n+1))
   [ $rc = 0 ] && grep -q "below vm.mmap_min_addr (.*): running in Unicorn" "$OUT/lowtext-fallback.err" \
     || { echo "FAIL lowtext fallback: exit $rc, expected 0: $(tail -1 "$OUT/lowtext-fallback.err")"; fail=$((fail+1)); }
 fi
 fi
-case $EMU_ARCH in armv6|armv7|armv7s|armv7k)
+case $MACHO_RUN_ARCH in armv6|armv7|armv7s|armv7k)
 # A program linked by the Clang driver as for a device (PIE, libSystem; on armv6 crt1.o of the SDK and
 # LC_UNIXTHREAD), in ARM and Thumb mode. The loader binds its imports to the C library image.
 for mode in -marm -mthumb; do
@@ -1674,7 +1674,7 @@ for mode in -marm -mthumb; do
   "$CLANG_REF" -O2 $mode -fuse-ld="$LD" "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$out" ]; then echo "FAIL dyn-print $mode: does not build"; fail=$((fail+1)); continue; fi
-  "$EMU_RUN" $RUN_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-print $mode: exit $rc: $(tail -1 "$out.err")"; fail=$((fail+1)); continue; }
   diff -q "$OUT/print.host.out" "$out.out" > /dev/null || { echo "FAIL dyn-print $mode: output differs"; fail=$((fail+1)); }
 done;;
@@ -1685,10 +1685,10 @@ esac
   -o "$OUT/libselfdy.dylib" > "$OUT/dylib.ld.log" 2>&1 \
   && "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/dylib-main.c" -L"$OUT" -lselfdy -Wl,-rpath,@loader_path \
   -o "$OUT/dylib-main" >> "$OUT/dylib.ld.log" 2>&1
-if [ $EMU_ARCH = arm64_32 ] && [ -x "$OUT/dylib-main" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ $MACHO_RUN_ARCH = arm64_32 ] && [ -x "$OUT/dylib-main" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   # A universal dylib with an arm64 slice: an arm64_32 program loads the arm64_32 slice, as with dyld.
   mv "$OUT/libselfdy.dylib" "$OUT/libselfdy-arm64_32.dylib"
-  env -u EMU_TARGET -u EMU_PLATFORM -u EMU_VERSION_MIN EMU_ARCH=arm64 "$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" \
+  env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=arm64 "$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" \
     -install_name @rpath/libselfdy.dylib "$B/tests/selftest/dylib-lib.c" -o "$OUT/libselfdy-arm64.dylib" >> "$OUT/dylib.ld.log" 2>&1
   "$LIPO" -create "$OUT/libselfdy-arm64.dylib" "$OUT/libselfdy-arm64_32.dylib" \
     -output "$OUT/libselfdy.dylib" >> "$OUT/dylib.ld.log" 2>&1
@@ -1696,10 +1696,10 @@ fi
 n=$((n+2))
 if [ ! -x "$OUT/dylib-main" ]; then echo "FAIL dylib: does not build"; fail=$((fail+2))
 else
-  "$EMU_RUN" $RUN_OPT "$OUT/dylib-main" > "$OUT/dylib.out" 2>&1; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/dylib-main" > "$OUT/dylib.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL dylib: exit $rc: $(tail -1 "$OUT/dylib.out")"; fail=$((fail+1)); }
   mkdir -p "$OUT/nodylib" && cp "$OUT/dylib-main" "$OUT/nodylib/"
-  "$EMU_RUN" $RUN_OPT "$OUT/nodylib/dylib-main" > "$OUT/dylib-missing.out" 2>&1; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/nodylib/dylib-main" > "$OUT/dylib-missing.out" 2>&1; rc=$?
   [ $rc = 118 ] && grep -q "libselfdy.dylib, which was not found" "$OUT/dylib-missing.out" \
     || { echo "FAIL dylib missing: exit $rc, expected 118: $(tail -1 "$OUT/dylib-missing.out")"; fail=$((fail+1)); }
 fi
@@ -1714,7 +1714,7 @@ echo _dep_value > "$OUT/reexport.list"
 n=$((n+1))
 if [ ! -x "$OUT/reexport-main" ]; then echo "FAIL reexport: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $RUN_OPT "$OUT/reexport-main" > "$OUT/reexport.out" 2>&1; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/reexport-main" > "$OUT/reexport.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL reexport: exit $rc: $(tail -1 "$OUT/reexport.out")"; fail=$((fail+1)); }
 fi
 # The dylibs of /usr/lib that the runtime directory provides (libresolv.9.dylib): a program that imports them.
@@ -1722,7 +1722,7 @@ fi
 n=$((n+1))
 if [ ! -x "$OUT/dyn-resolv" ]; then echo "FAIL dyn-resolv: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $RUN_OPT "$OUT/dyn-resolv" > "$OUT/dyn-resolv.out" 2>&1; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/dyn-resolv" > "$OUT/dyn-resolv.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-resolv: exit $rc: $(tail -1 "$OUT/dyn-resolv.out")"; fail=$((fail+1)); }
 fi
 # libxar of the runtime directory (the stand-in that ld-classic of the Command Line Tools links).
@@ -1730,7 +1730,7 @@ fi
 n=$((n+1))
 if [ ! -x "$OUT/dyn-xar" ]; then echo "FAIL dyn-xar: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $RUN_OPT "$OUT/dyn-xar" > "$OUT/dyn-xar.out" 2>&1; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/dyn-xar" > "$OUT/dyn-xar.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-xar: exit $rc: $(tail -1 "$OUT/dyn-xar.out")"; fail=$((fail+1)); }
 fi
 # The stand-ins for the libraries that Xcode's ld imports (Objective-C runtime, Foundation, CoreFoundation, CoreAnalytics):
@@ -1740,22 +1740,22 @@ if [ -f "$RT/libobjc.A.dylib" ]; then
   XS_LIBS="$RT/libobjc.A.dylib $RT/Foundation $RT/CoreFoundation $RT/CoreAnalytics"; XS_DEF=
   if [ ! -f "$RT/Foundation" ]; then XS_LIBS=$RT/libobjc.A.dylib; XS_DEF=-DLIBOBJC_ONLY; fi
   [ -f "$RT/objc-runtime" ] && XS_DEF="$XS_DEF -DREAL_OBJC"
-  if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     "$CLANG_REF" -O2 $XS_DEF -fuse-ld="$LD" "$B/tests/selftest/usrlib-stubs.c" $XS_LIBS -o "$OUT/usrlib-stubs" > "$OUT/usrlib-stubs.ld.log" 2>&1
   fi
-  if [ -x "$OUT/usrlib-stubs" ] || [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  if [ -x "$OUT/usrlib-stubs" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     n=$((n+1))
     if [ ! -x "$OUT/usrlib-stubs" ]; then echo "FAIL usrlib-stubs: does not build"; fail=$((fail+1)); else
-      "$EMU_RUN" $RUN_OPT "$OUT/usrlib-stubs" > "$OUT/usrlib-stubs.out" 2>&1; rc=$?
+      "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/usrlib-stubs" > "$OUT/usrlib-stubs.out" 2>&1; rc=$?
       [ $rc = 0 ] || { echo "FAIL usrlib-stubs: check $rc failed: $(tail -1 "$OUT/usrlib-stubs.out")"; fail=$((fail+1)); }
     fi
   fi
 fi
 # libc++ of the runtime directory (built with LIBCXX=1): a C++ program linked against the libc++ of the SDK runs with
 # the libc++.1.dylib and libc++abi.dylib of the runtime directory (in ARM and Thumb mode on 32-bit ARM).
-if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ -f "$RT/libc++.1.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   # The DWARF tables only: with compact unwind the linker drops the FDEs, and libunwind of armv7k reads no compact unwind.
-  uw=; [ $EMU_ARCH = armv7k ] && uw=-femit-dwarf-unwind=dwarf-only
+  uw=; [ $MACHO_RUN_ARCH = armv7k ] && uw=-femit-dwarf-unwind=dwarf-only
   for mode in $MODES; do
     m=$mode; [ $m = none ] && m=
     lx=$OUT/libcxx$mode
@@ -1768,45 +1768,45 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
         "$RT/libc++.1.dylib" "$RT/libc++abi.dylib" -o "$lx" > "$lx.ld.log" 2>&1
     fi
     if [ ! -x "$lx" ]; then echo "FAIL libcxx $mode: does not build"; fail=$((fail+1)); else
-      "$EMU_RUN" $RUN_OPT --timeout 120 "$lx" > "$lx.out" 2> "$lx.err"; rc=$?
+      "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$lx" > "$lx.out" 2> "$lx.err"; rc=$?
       if [ $rc != 0 ]; then echo "FAIL libcxx $mode: exit $rc: $(grep FAIL "$lx.out" | tr '\n' ' ')$(tail -1 "$lx.err")"; fail=$((fail+1)); fi
     fi
   done
 fi
-[ -z "$EMU_ONLY" ] && cxx_threads_check
-[ -z "$EMU_ONLY" ] && dlfcn_check
-[ -z "$EMU_ONLY" ] && preflight_check
-[ -z "$EMU_ONLY" ] && getsect_framework_check
-[ -z "$EMU_ONLY" ] && asan_check
-[ -z "$EMU_ONLY" ] && vm_dyn_check
-[ -z "$EMU_ONLY" ] && ubsan_check
-[ -z "$EMU_ONLY" ] && asan_gcc_check
-[ -z "$EMU_ONLY" ] && arm64e_check
-[ -z "$EMU_ONLY" ] && backtrace_check
-[ -z "$EMU_ONLY" ] && fp_start_check
-[ -z "$EMU_ONLY" ] && personality_check
-[ -z "$EMU_ONLY" ] && os_version_check
-[ -z "$EMU_ONLY" ] && system_version_check
-[ -z "$EMU_ONLY" ] && framework_standin_check
+[ -z "$MACHO_RUN_ONLY" ] && cxx_threads_check
+[ -z "$MACHO_RUN_ONLY" ] && dlfcn_check
+[ -z "$MACHO_RUN_ONLY" ] && preflight_check
+[ -z "$MACHO_RUN_ONLY" ] && getsect_framework_check
+[ -z "$MACHO_RUN_ONLY" ] && asan_check
+[ -z "$MACHO_RUN_ONLY" ] && vm_dyn_check
+[ -z "$MACHO_RUN_ONLY" ] && ubsan_check
+[ -z "$MACHO_RUN_ONLY" ] && asan_gcc_check
+[ -z "$MACHO_RUN_ONLY" ] && arm64e_check
+[ -z "$MACHO_RUN_ONLY" ] && backtrace_check
+[ -z "$MACHO_RUN_ONLY" ] && fp_start_check
+[ -z "$MACHO_RUN_ONLY" ] && personality_check
+[ -z "$MACHO_RUN_ONLY" ] && os_version_check
+[ -z "$MACHO_RUN_ONLY" ] && system_version_check
+[ -z "$MACHO_RUN_ONLY" ] && framework_standin_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
-if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
+if [ -f "$RT/libz.1.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))
   "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/zlib.c" -lz -o "$OUT/zlib" > "$OUT/zlib.ld.log" 2>&1
   if [ ! -x "$OUT/zlib" ]; then echo "FAIL zlib: does not build"; fail=$((fail+1)); else
-    "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/zlib" > "$OUT/zlib.out" 2> "$OUT/zlib.err"; rc=$?
+    "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/zlib" > "$OUT/zlib.out" 2> "$OUT/zlib.err"; rc=$?
     [ $rc = 0 ] || { echo "FAIL zlib: check $rc failed: $(tail -1 "$OUT/zlib.err")"; fail=$((fail+1)); }
   fi
 fi
-[ -z "$EMU_ONLY" ] && optlibs_check
+[ -z "$MACHO_RUN_ONLY" ] && optlibs_check
 # The Objective-C runtime (objc/, marked by the file objc-runtime in the runtime directory) and CoreFoundation
 # (corefoundation/, marked by corefoundation-runtime): programs linked against the SDK's libobjc and CoreFoundation,
 # whose output must be what macOS 26 printed.
 objc_cf_check() {
   local name=$1 src=$2 want=$3; shift 3
   n=$((n+1))
-  [ "${EMU_PREBUILT:-0}" = 1 ] || { rm -f "$OUT/$name"; "$CLANG_REF" -O1 -fuse-ld="$LD" "$@" "$src" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || { rm -f "$OUT/$name"; "$CLANG_REF" -O1 -fuse-ld="$LD" "$@" "$src" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
   if [ ! -x "$OUT/$name" ]; then echo "FAIL $name: does not build"; fail=$((fail+1)); return; fi
-  (cd "$OUT" && exec "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/$name") > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
+  (cd "$OUT" && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/$name") > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
   if [ $rc != 0 ]; then echo "FAIL $name: exit $rc: $(tail -1 "$OUT/$name.err")"; fail=$((fail+1))
   elif ! diff -q "$want" "$OUT/$name.out" > /dev/null; then
     echo "FAIL $name: output differs from ${want##*/}:"; diff "$want" "$OUT/$name.out" | head; fail=$((fail+1))
@@ -1818,7 +1818,7 @@ if [ -f "$RT/objc-runtime" ]; then
   objc_cf_check objc-impblock "$B/tests/selftest/objc-impblock.m" "$B/tests/selftest/objc-impblock.expected" \
     -fobjc-arc -lobjc
   # Manual reference counting, and a superclass in a dylib that has grown (objc-slide-base.m).
-  [ "${EMU_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O1 -fuse-ld="$LD" -dynamiclib -install_name @rpath/libobjc-slide-base.dylib \
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O1 -fuse-ld="$LD" -dynamiclib -install_name @rpath/libobjc-slide-base.dylib \
     -I"$B/tests/selftest" "$B/tests/selftest/objc-slide-base.m" -lobjc -o "$OUT/libobjc-slide-base.dylib" > "$OUT/objc-slide-base.ld.log" 2>&1
   objc_cf_check objc-mrc "$B/tests/selftest/objc-mrc.m" "$B/tests/selftest/objc-mrc.expected" -fno-objc-arc \
     -I"$B/tests/selftest" "$OUT/libobjc-slide-base.dylib" -Wl,-rpath,@executable_path -lobjc
@@ -1851,8 +1851,8 @@ fi
 # with it (see <runtime>.config)
 # must have it, unless the build said why it skipped it; a runtime that was built without it must not.
 # foundation-more writes into its current directory.
-if grep -qs '^OPTLIBS=.*foundation' "$RT.config" && [ "$EMU_PLATFORM" = macos ] && [ ! -f "$RT/foundation.skipped" ] &&
-  { [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = arm64 ]; }; then
+if grep -qs '^OPTLIBS=.*foundation' "$RT.config" && [ "$MACHO_RUN_PLATFORM" = macos ] && [ ! -f "$RT/foundation.skipped" ] &&
+  { [ $MACHO_RUN_ARCH = x86_64 ] || [ $MACHO_RUN_ARCH = arm64 ]; }; then
   n=$((n+1))
   for f in foundation-runtime Foundation CoreFoundation licenses/foundation/APPLE_LICENSE \
     licenses/foundation/darling-foundation-LICENSE licenses/foundation/darling-corefoundation-LICENSE; do
@@ -1883,14 +1883,14 @@ if [ -f "$RT/foundation-runtime" ]; then
     echo "FAIL foundation-basic: NSLog wrote no line to stderr"; fail=$((fail+1)); }
 fi
 # --trace=FILE: the system call log of a small program (Open, Write, Read, Unlink, an error, Exit), in the
-# Unicorn run and, with EMU_NATIVE=1, in the --native run. The lines must come in this order.
+# Unicorn run and, with MACHO_RUN_NATIVE=1, in the --native run. The lines must come in this order.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
 "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/trace.c" -o "$OUT/trace.o" 2> "$OUT/trace.cc.log" \
   && "$LINK_STATIC" -o "$OUT/trace" "$OUT/trace.o" 2> "$OUT/trace.ld.log"
 n=$((n+1)); rm -f "$OUT/trace.log"
 if [ ! -x "$OUT/trace" ]; then echo "FAIL trace: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $RUN_OPT --trace="$OUT/trace.log" "$OUT/trace" "$OUT/trace.tmp" > /dev/null 2> "$OUT/trace.err"; rc=$?
+  "$MACHO_RUN_LOADER" $RUN_OPT --trace="$OUT/trace.log" "$OUT/trace" "$OUT/trace.tmp" > /dev/null 2> "$OUT/trace.err"; rc=$?
   TRACE_LINES=('^\[1\] OpenWithErrno\("[^"]*"\.*, O_WRONLY\|O_CREAT\|O_TRUNC, 0600\) = [0-9]+$'
     '^\[1\] Write\([0-9]+, 0x[0-9a-f]+, 6\) = 6$' '^\[1\] Close\([0-9]+\) = 0$'
     '^\[1\] OpenWithErrno\("[^"]*"\.*, O_RDONLY, 0\) = [0-9]+$' '^\[1\] Read\([0-9]+, 0x[0-9a-f]+, 16\) = 6$'
@@ -1911,7 +1911,7 @@ command -v bwrap > /dev/null && [ -x "$OUT/$1${MODES%% *}" ] || return 0
 local BW=(bwrap --bind / / --tmpfs /dev --dev-bind /dev/null /dev/null --dev-bind /dev/urandom /dev/urandom)
 "${BW[@]}" true 2> /dev/null || return 0
 n=$((n+1))
-"${BW[@]}" "$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/$1${MODES%% *}" > "$OUT/$1-no-shm.out" 2> "$OUT/$1-no-shm.err"
+"${BW[@]}" "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/$1${MODES%% *}" > "$OUT/$1-no-shm.out" 2> "$OUT/$1-no-shm.err"
 diff "$B/tests/selftest/$1.expected" "$OUT/$1-no-shm.out" > "$OUT/$1-no-shm.diff" \
   || { echo "FAIL $1 without /dev/shm:"; head "$OUT/$1-no-shm.diff"; fail=$((fail+1)); }
 }
@@ -1927,7 +1927,7 @@ n=$((n+1))
 if [ ! -x "$P" ]; then echo "FAIL fork-kill: does not build"; fail=$((fail+1)); return; fi
 members() { cat /proc/[0-9]*/stat 2> /dev/null | sed 's/^\([0-9]*\) (.*) /\1 /' | awk -v s=$sid '$5 == s && $2 != "Z" {print $1}'; }
 : > "$P.out"; set --; [ $how = vfork ] && set -- vfork
-setsid "$EMU_RUN" $RUN_OPT --timeout 60 "$P" "$@" > "$P.out" 2> "$P.err" &
+setsid "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$P" "$@" > "$P.out" 2> "$P.err" &
 sid=$!
 for i in $(seq 100); do [ "$(wc -l < "$P.out")" = 3 ] && break; sleep 0.1; done
 if [ "$(wc -l < "$P.out")" != 3 ]; then echo "FAIL fork-kill $how: does not start: $(tail -1 "$P.err")"; fail=$((fail+1)); fi
@@ -1945,11 +1945,11 @@ tm=${MODES%% *}; [ "$tm" = none ] && tm=
 n=$((n+1))
 if [ ! -x "$OUT/terminal" ]; then echo "FAIL terminal: does not build"; fail=$((fail+1))
 else
-  echo | "$EMU_RUN" $RUN_OPT "$OUT/terminal" none 2>&1 | cat > "$OUT/terminal.out"; rc=${PIPESTATUS[1]}
+  echo | "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/terminal" none 2>&1 | cat > "$OUT/terminal.out"; rc=${PIPESTATUS[1]}
   [ $rc = 0 ] || { echo "FAIL terminal: none: check $rc failed"; fail=$((fail+1)); }
   if command -v script > /dev/null && script -q -E never -c true /dev/null > /dev/null 2>&1; then
     n=$((n+1))
-    script -q -e -E never -c "stty rows 31 cols 97; $EMU_RUN $RUN_OPT $OUT/terminal tty 31 97" /dev/null > "$OUT/terminal.tty.out" 2>&1
+    script -q -e -E never -c "stty rows 31 cols 97; $MACHO_RUN_LOADER $RUN_OPT $OUT/terminal tty 31 97" /dev/null > "$OUT/terminal.tty.out" 2>&1
     rc=$?
     [ $rc = 0 ] || { echo "FAIL terminal: tty: check $rc failed (see $OUT/terminal.tty.out)"; fail=$((fail+1)); }
   fi

@@ -15,8 +15,8 @@ NC_B=$OPTB/ncurses # libedit uses the headers there
 OPT_LIC=$O/licenses
 mkdir -p "$OPT_LIC"
 : >"$OPT_LIC/sources.txt"
-case $EMU_ARCH in
-  x86_64 | i386) OPT_HOST=$EMU_ARCH-apple-darwin ;;
+case $MACHO_RUN_ARCH in
+  x86_64 | i386) OPT_HOST=$MACHO_RUN_ARCH-apple-darwin ;;
   arm64 | arm64e) OPT_HOST=aarch64-apple-darwin ;;
   *) OPT_HOST=arm-apple-darwin ;; # 32-bit ARM and arm64_32 (32-bit pointers)
 esac
@@ -83,8 +83,8 @@ opt_make() {
 opt_dylib() {
   local n=$1 cur=$2 compat=$3
   shift 3
-  SDKROOT=$SDK run "$LD" -arch "$EMU_ARCH" -dylib -install_name "/usr/lib/$n" -current_version "$cur" \
-    -compatibility_version "$compat" $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" -dead_strip_dylibs "$@" \
+  SDKROOT=$SDK run "$LD" -arch "$MACHO_RUN_ARCH" -dylib -install_name "/usr/lib/$n" -current_version "$cur" \
+    -compatibility_version "$compat" $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" -dead_strip_dylibs "$@" \
     "$O/libhelpers.a" -lSystem -o "$O/$n" 2>&1 | grep -v "directory not found for option '-F" || true
   [ -f "$O/$n" ] || opt_die "cannot link $n"
   opt_check_imports "$n"
@@ -154,8 +154,8 @@ opt_wanted() {
     # Foundation builds on CoreFoundation and the Objective-C runtime, for x86_64 and arm64 macOS.
     foundation)
       OPT_SKIP="it needs x86_64 or arm64 macOS with CoreFoundation and Objective-C"
-      case $EMU_ARCH in x86_64 | arm64) ;; *) return 1 ;; esac
-      [ "$EMU_PLATFORM" = macos ] && [ -f "$O/corefoundation-runtime" ] && [ -f "$O/objc-runtime" ] || return 1
+      case $MACHO_RUN_ARCH in x86_64 | arm64) ;; *) return 1 ;; esac
+      [ "$MACHO_RUN_PLATFORM" = macos ] && [ -f "$O/corefoundation-runtime" ] && [ -f "$O/objc-runtime" ] || return 1
       foundation_sdk_check
       ;;
     *) opt_has_stub "$(optlib_stub "$1")" ;;

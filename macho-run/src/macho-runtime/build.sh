@@ -12,17 +12,17 @@ optlib_selection
 # 32-bit Mach-O file).
 # X64: x86_64 (LP64, the simulators and Mac Catalyst); it shares the 64-bit parts of the C library with arm64.
 A64=0
-case $EMU_ARCH in arm64 | arm64e | arm64_32) A64=1 ;; esac
+case $MACHO_RUN_ARCH in arm64 | arm64e | arm64_32) A64=1 ;; esac
 X64=0
-[ "$EMU_ARCH" = x86_64 ] && {
+[ "$MACHO_RUN_ARCH" = x86_64 ] && {
   X64=1
   A64=1
 }
 # I386: i386 for macOS (ILP32 like 32-bit ARM, but the 64-bit parts of the C library and libunwind like x86_64).
 I386=0
-[ "$EMU_ARCH" = i386 ] && I386=1
+[ "$MACHO_RUN_ARCH" = i386 ] && I386=1
 [ -d "$SDK" ] || {
-  echo "build.sh: put an SDK of $SDKP with $EMU_ARCH into $EMU_SDK_DIR" >&2
+  echo "build.sh: put an SDK of $SDKP with $MACHO_RUN_ARCH into $MACHO_RUN_SDK_DIR" >&2
   exit 1
 }
 # The compiler helpers come from compiler-rt, the unwinder from libunwind, of the version of Clang.
@@ -101,17 +101,17 @@ compile_objects() {
   done
 }
 
-echo "build.sh: $EMU_ARCH${EMU_LD_SDK:+ for $EMU_PLATFORM}"
+echo "build.sh: $MACHO_RUN_ARCH${MACHO_RUN_LD_SDK:+ for $MACHO_RUN_PLATFORM}"
 echo "  SDK     $SDK"
 echo "  Clang   $CLANG_DIR/clang ($(command clang --version | head -1))"
 echo "  ld64    $LD"
 echo "  llvm    $LLVM_SRC"
 echo "  output  $O"
-CF="-target ${EMU_ARCH}-apple-${EMU_OS}${EMU_RT_IOS:-$EMU_VER}${EMU_TSUF} $EMU_CPU -Wno-incompatible-sysroot -isysroot $SDK -O2 -g0 -Wall -fno-common"
+CF="-target ${MACHO_RUN_ARCH}-apple-${MACHO_RUN_OS}${MACHO_RUN_RT_IOS:-$MACHO_RUN_VER}${MACHO_RUN_TSUF} $MACHO_RUN_CPU -Wno-incompatible-sysroot -isysroot $SDK -O2 -g0 -Wall -fno-common"
 # No paths of the build machine in __FILE__ (assert messages).
 CF="$CF -ffile-prefix-map=$B/= -ffile-prefix-map=$TMPDIR/="
 # ld64 keeps no compact unwind info in a static executable: Clang has to emit the DWARF tables.
-case $EMU_ARCH in
+case $MACHO_RUN_ARCH in
   armv7k) CF="$CF -funwind-tables -femit-dwarf-unwind=always" ;;
   arm64 | arm64e | arm64_32) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;; # "always" leaves compact unwind alone on arm64
   x86_64 | i386) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;;
@@ -124,7 +124,7 @@ CL="$CF -I$B/src/macho-runtime/include -include $B/src/macho-runtime/include/emu
 # Start code, system calls and support code of the C library
 CRT=crt1.S
 SYS=sys.S
-if [ "$EMU_ARCH" = arm64 ] || [ "$EMU_ARCH" = arm64e ]; then
+if [ "$MACHO_RUN_ARCH" = arm64 ] || [ "$MACHO_RUN_ARCH" = arm64e ]; then
   CRT=crt1-arm64.S
   SYS=sys-arm64.S
 fi
@@ -132,7 +132,7 @@ if [ $X64 = 1 ]; then
   CRT=crt1-x86_64.S
   SYS=sys-x86_64.S
 fi
-if [ "$EMU_ARCH" = arm64_32 ]; then
+if [ "$MACHO_RUN_ARCH" = arm64_32 ]; then
   CRT=crt1-arm64_32.S
   SYS=sys-arm64.S
 fi # sys-arm64.S: the same calls, registers and setjmp
@@ -221,7 +221,7 @@ cc_obj "commoncryptor.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-
 # the functions compute only and may be preempted.
 LM=$B/src/macho-runtime/libc/libm
 LMF="$CF -ffreestanding -fno-builtin -ffp-model=strict -fno-math-errno -I$LM/shim -I$LM/musl"
-case $EMU_ARCH in
+case $MACHO_RUN_ARCH in
   arm64 | arm64e | arm64_32) LM_ARCH=aarch64 ;;
   x86_64) LM_ARCH=x86_64 ;;
   *) LM_ARCH=none ;;
@@ -232,7 +232,7 @@ for f in "$LM"/musl/*.c; do
   cc_obj "libm-$b.o" clang $LMF -w -include "$LM/shim/libm-defs.h" -c "$f"
 done
 cc_obj "libm-darwin.o" clang $LMF -c "$LM/darwin.c"
-if [ "$EMU_PLATFORM" = macos ] && [ $X64$I386 != 00 ]; then
+if [ "$MACHO_RUN_PLATFORM" = macos ] && [ $X64$I386 != 00 ]; then
   cc_obj "libm-legacy-bsd.o" clang $LMF -c "$LM/legacy-bsd.c"
   cc_obj "nlist.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/macho/nlist.c"
 fi
@@ -243,10 +243,10 @@ RE=$B/src/macho-runtime/libc/regex
 for f in musl/regcomp musl/regexec musl/tre-mem darwin; do
   cc_obj "regex-${f#musl/}.o" clang $CF -ffreestanding -fno-builtin -c "$RE/$f.c"
 done
-if [ "$EMU_ARCH" = armv6 ]; then
+if [ "$MACHO_RUN_ARCH" = armv6 ]; then
   cc_obj "atomic8-armv6.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread/atomic8-armv6.c"
 fi
-if [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macos ] || [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macabi ] || [ $I386 = 1 ]; then # SDK of macOS
+if [ "$MACHO_RUN_ARCH$MACHO_RUN_PLATFORM" = x86_64macos ] || [ "$MACHO_RUN_ARCH$MACHO_RUN_PLATFORM" = x86_64macabi ] || [ $I386 = 1 ]; then # SDK of macOS
   cc_obj "macos-x86_64.o" clang $CF -c "$B/src/macho-runtime/libc/arch/macos-x86_64.c"
   cc_obj "stat-legacy-x86_64.o" clang $CF -D_DARWIN_NO_64_BIT_INODE -c "$B/src/macho-runtime/libc/file/stat-legacy-x86_64.c"
 fi
@@ -280,7 +280,7 @@ cc_obj "crt-externs.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-ru
 cc_obj "mach-o-sections.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/mach-o-sections.c"
 LU=$LLVM_SRC/libunwind
 # Unwinder (libunwind)
-if [ "$EMU_ARCH" = armv7k ]; then
+if [ "$MACHO_RUN_ARCH" = armv7k ]; then
   # armv7k uses DWARF exceptions. libunwind finds the tables through _dyld_find_unwind_sections (macho-runtime/unwind/dyld-unwind.c).
   # Its register save and restore code for ARM is for the EHABI only and is guarded by !__APPLE__: take it for Apple too.
   # The compact unwind code of libunwind has no 32 bit ARM variant, so the tables are DWARF only.
@@ -309,7 +309,7 @@ elif [ $A64 = 1 ] || [ $I386 = 1 ]; then
   # arm64, arm64e, arm64_32, x86_64, i386: LLVM's libunwind (compact unwind and DWARF), for GCC's and Clang's C++ exceptions.
   mkdir -p "$O/unw"
   LU_SRC=$LU/src
-  if [ "$EMU_ARCH" = arm64_32 ]; then
+  if [ "$MACHO_RUN_ARCH" = arm64_32 ]; then
     # With 32-bit pointers the unwind cursor is smaller than unw_cursor_t, and a native-only build wants
     # the two to be equal: accept a cursor that fits.
     cp -r "$LU/src" "$O/unw/src"
@@ -341,7 +341,7 @@ fi
 mkdir -p "$O/src"
 step "C library (one unit per function)"
 CTYPE_DEF=-D_EXTERNALIZE_CTYPE_INLINES_
-[ "$EMU_ARCH" = armv6 ] && CTYPE_DEF=-D_DONT_USE_CTYPE_INLINE_
+[ "$MACHO_RUN_ARCH" = armv6 ] && CTYPE_DEF=-D_DONT_USE_CTYPE_INLINE_
 UNIT_CL="$CL -ffreestanding -fno-builtin -D_FORTIFY_SOURCE=0 $CTYPE_DEF"
 # tools/split-libc.py cuts these files into one unit per function, with libc-data.c as the unit libc_data. The order of
 # the files is the order of their static functions and declarations in every unit.
@@ -462,14 +462,14 @@ clang $CF -ffreestanding -fno-builtin $IDEFS -c "$B/src/macho-runtime/dyld/inter
 # arm64 and arm64e only: the C library as a static image at its own address. The loader runs dyld-linked arm64
 # programs with it in place of libSystem (src/loader/core/program.cpp): it binds their imports to the
 # symbols of this image, which therefore holds all of libc.a.
-if [ "$EMU_ARCH" = arm64 ] || [ "$EMU_ARCH" = arm64e ]; then
+if [ "$MACHO_RUN_ARCH" = arm64 ] || [ "$MACHO_RUN_ARCH" = arm64e ]; then
   # The loader signs the pointers of the arm64e image, which it finds through __TEXT,__thread_starts.
   STARTS=
-  [ "$EMU_ARCH" = arm64e ] && STARTS=-threaded_starts_section
+  [ "$MACHO_RUN_ARCH" = arm64e ] && STARTS=-threaded_starts_section
   par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-arm64.S" -o "$O/dyld-start.o"
   export SDKROOT=$SDK
   wait_jobs
-  run "$LD" -arch $EMU_ARCH -static $STARTS -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
+  run "$LD" -arch $MACHO_RUN_ARCH -static $STARTS -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" \
     -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
@@ -478,16 +478,16 @@ if [ $X64 = 1 ]; then
   par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-x86_64.S" -o "$O/dyld-start.o"
   export SDKROOT=$SDK
   wait_jobs
-  run "$LD" -arch x86_64 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
+  run "$LD" -arch x86_64 -static -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" \
     -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # arm64_32: like armv7k, with the entry code of dyld-start-arm64_32.S.
-if [ "$EMU_ARCH" = arm64_32 ]; then
+if [ "$MACHO_RUN_ARCH" = arm64_32 ]; then
   par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-arm64_32.S" -o "$O/dyld-start.o"
   export SDKROOT=$SDK
   wait_jobs
-  run "$LD" -arch arm64_32 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" -syslibroot "$SDK" \
+  run "$LD" -arch arm64_32 -static -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" -syslibroot "$SDK" \
     -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
@@ -496,16 +496,16 @@ if [ $I386 = 1 ]; then
   par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-i386.S" -o "$O/dyld-start.o"
   export SDKROOT=$SDK
   wait_jobs
-  run "$LD" -arch i386 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
+  run "$LD" -arch i386 -static -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" \
     -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # 32-bit ARM: the same for dyld-linked 32-bit programs.
-case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k)
+case $MACHO_RUN_ARCH in armv6 | armv7 | armv7s | armv7k)
   par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-arm.S" -o "$O/dyld-start.o"
   export SDKROOT=$SDK
   wait_jobs
-  run "$LD" -arch $EMU_ARCH -static -e start_dyn $EMU_LD_MIN "$EMU_VER" -syslibroot "$SDK" \
+  run "$LD" -arch $MACHO_RUN_ARCH -static -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" -syslibroot "$SDK" \
     -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
   ;;
@@ -520,8 +520,8 @@ step "Dylibs of /usr/lib (the loader finds them in this directory by their file 
 dylib_link() {
   local n=$1
   shift
-  SDKROOT=$SDK run "$LD" -arch "$EMU_ARCH" -dylib -install_name "/usr/lib/$n" -current_version 1 -compatibility_version 1 \
-    $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" ${DYLIB_LD_EXTRA:-} "$@" -lSystem -o "$O/$n" 2>&1 | grep -v "directory not found for option '-F" || true
+  SDKROOT=$SDK run "$LD" -arch "$MACHO_RUN_ARCH" -dylib -install_name "/usr/lib/$n" -current_version 1 -compatibility_version 1 \
+    $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" ${DYLIB_LD_EXTRA:-} "$@" -lSystem -o "$O/$n" 2>&1 | grep -v "directory not found for option '-F" || true
   [ -f "$O/$n" ] || {
     echo "build.sh: cannot link $n" >&2
     exit 1
@@ -531,8 +531,8 @@ dylib_link() {
 dylib_link_as() {
   local n=$1 inst=$2
   shift 2
-  SDKROOT=$SDK run "$LD" -arch "$EMU_ARCH" -dylib -install_name "$inst" -current_version 1 -compatibility_version 1 \
-    $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" "$@" -lSystem -o "$O/$n" 2>&1 | grep -v "directory not found for option '-F" || true
+  SDKROOT=$SDK run "$LD" -arch "$MACHO_RUN_ARCH" -dylib -install_name "$inst" -current_version 1 -compatibility_version 1 \
+    $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" "$@" -lSystem -o "$O/$n" 2>&1 | grep -v "directory not found for option '-F" || true
   [ -f "$O/$n" ] || {
     echo "build.sh: cannot link $n" >&2
     exit 1
@@ -562,7 +562,7 @@ if [ $A64 = 1 ]; then
   dylib_link_as CoreAnalytics /System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics "$O/usrlib/coreanalytics.o"
 fi
 # Frameworks that a macOS program links by default in some build systems (usrlib/systemconfiguration.c).
-if [ $A64 = 1 ] && [ "$EMU_PLATFORM" = macos ]; then
+if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ]; then
   run clang $CF -ffreestanding -fvisibility=hidden -c "$U/systemconfiguration.c" -o "$O/usrlib/systemconfiguration.o"
   dylib_link_as SystemConfiguration /System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration "$O/usrlib/systemconfiguration.o"
   run clang $CF -ffreestanding -fvisibility=hidden -c "$U/coreservices.c" -o "$O/usrlib/coreservices.o"
@@ -575,7 +575,7 @@ fi
 if [ $A64 = 1 ] && [ "${OBJC:-1}" = 1 ] && [ -f "$O/libc++abi.dylib" ]; then
   . "$B/src/macho-runtime/objc/build-objc.sh"
 fi
-if [ $A64 = 1 ] && [ "$EMU_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}" = 1 ]; then
+if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}" = 1 ]; then
   . "$B/src/macho-runtime/corefoundation/build-corefoundation.sh"
   run clang $CF -ffreestanding -fvisibility=hidden -fconstant-cfstrings \
     -c "$B/src/macho-runtime/corefoundation/systemconfiguration.c" -o "$O/usrlib/systemconfiguration.o"

@@ -258,10 +258,10 @@ build_all() {
   local core=0
   [ -n "$2" ] || core=1
   # The ld64 of an earlier build in tmp/cctools may have an outdated RUNPATH.
-  run "$1" env -u EMU_ARCH -u EMU_PLATFORM -u EMU_CPU -u EMU_VERSION_MIN -u EMU_LDFLAGS -u OBJC \
+  run "$1" env -u MACHO_RUN_ARCH -u MACHO_RUN_PLATFORM -u MACHO_RUN_CPU -u MACHO_RUN_VERSION_MIN -u MACHO_RUN_LDFLAGS -u OBJC \
     -u COREFOUNDATION -u LIBCXX -u ZLIB -u SDKROOT -u MACOSX_DEPLOYMENT_TARGET \
     LD_LIBRARY_PATH="$B/tmp/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    EMU_SDK_DIR="$SDKDIR" EMU_BUILD_DIR="$RTDIR" V=1 CORE="$core" OPTLIBS="$2" EMU_VARIANTS="$3" \
+    MACHO_RUN_SDK_DIR="$SDKDIR" MACHO_RUN_BUILD_DIR="$RTDIR" V=1 CORE="$core" OPTLIBS="$2" MACHO_RUN_VARIANTS="$3" \
     "$B/src/macho-runtime/build-all.sh"
 }
 

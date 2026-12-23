@@ -35,7 +35,7 @@ struct Options {
   std::vector<int> children;
   int oldHelper = 0;
   bool fixedClock = false; // the clocks stand still: gettimeofday and time are 0, clock_gettime counts calls
-  // EMU_OS_VERSION: the macOS version that macOS programs see, as major * 10000 + minor * 100 + patch (0: not set),
+  // MACHO_RUN_OS_VERSION: the macOS version that macOS programs see, as major * 10000 + minor * 100 + patch (0: not set),
   // and its text for the loader of a child process.
   unsigned osVersion = 0;
   std::string osVersionText;

@@ -23,8 +23,8 @@ fi
 
 build() { # name arch platform source [link options]
   local name=$1 arch=$2 platform=$3 src=$4; shift 4
-  env -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$arch EMU_PLATFORM=$platform "$B/tests/clang-ref" -w -O2 -c "$src" -o "$OUT/$name.o" &&
-    env -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$arch EMU_PLATFORM=$platform EMU_LDFLAGS="$*" "$B/tests/link-static" \
+  env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$arch MACHO_RUN_PLATFORM=$platform "$B/tests/clang-ref" -w -O2 -c "$src" -o "$OUT/$name.o" &&
+    env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$arch MACHO_RUN_PLATFORM=$platform MACHO_RUN_LDFLAGS="$*" "$B/tests/link-static" \
       -o "$OUT/$name" "$OUT/$name.o" || { echo "mode: cannot build $name"; exit 1; }
 }
 if [ "${MODE_PREBUILT:-0}" != 1 ]; then
@@ -50,7 +50,7 @@ if [ "${MODE_PREBUILT:-0}" != 1 ]; then
   "$LIPO" -create "$OUT/x86_64" "$OUT/x86_64h" -output "$OUT/fat-h" || exit 1
   # Slices that differ: the exit code is 65 from the x86_64h slice and 64 from the x86_64 slice. fat-slice is a
   # program with both; main-dylib is an x86_64 program whose dylib libslice.dylib has both.
-  dynamic() { EMU_ARCH=x86_64 EMU_PLATFORM=ios-sim "$B/tests/clang-ref" -w -O2 -fuse-ld="$LD" "$@" || exit 1; }
+  dynamic() { MACHO_RUN_ARCH=x86_64 MACHO_RUN_PLATFORM=ios-sim "$B/tests/clang-ref" -w -O2 -fuse-ld="$LD" "$@" || exit 1; }
   haswell() { printf '\010' | dd of="$1" bs=1 seek=8 conv=notrunc 2> /dev/null; }
   for s in 64 65; do
     echo "int main(void) { return $s; }" > "$OUT/slice$s.c"

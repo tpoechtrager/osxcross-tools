@@ -473,11 +473,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   }
 
   // A child macho-run joins the Mach IPC directory of this run (syscalls/mach.cpp).
-  std::string machEnv = "EMU_MACH_SESSION=" + machSessionDir();
+  std::string machEnv = "MACHO_RUN_MACH_SESSION=" + machSessionDir();
 
-  // Its loader reads EMU_OS_VERSION too. The first entry wins over one in the guest environment.
+  // Its loader reads MACHO_RUN_OS_VERSION too. The first entry wins over one in the guest environment.
   const std::string& osVersion = machine.options().osVersionText;
-  std::string versionEnv = "EMU_OS_VERSION=" + osVersion;
+  std::string versionEnv = "MACHO_RUN_OS_VERSION=" + osVersion;
 
   if (loader) {
     ev.push_back(const_cast<char*>(machEnv.c_str()));

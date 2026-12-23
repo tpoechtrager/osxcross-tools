@@ -11,7 +11,7 @@
 namespace {
 
 void* openLibrary(std::string& tried) {
-  const char* env = getenv("EMU_UNICORN_LIB");
+  const char* env = getenv("MACHO_RUN_UNICORN_LIB");
 
   if (env && *env) {
     void* h = dlopen(env, RTLD_NOW | RTLD_LOCAL);
@@ -19,7 +19,7 @@ void* openLibrary(std::string& tried) {
     if (!h) {
       const char* err = dlerror();
 
-      throw Fail(EXIT_BAD_IMAGE, std::string("cannot load EMU_UNICORN_LIB=") + env + ": " + (err ? err : "?"));
+      throw Fail(EXIT_BAD_IMAGE, std::string("cannot load MACHO_RUN_UNICORN_LIB=") + env + ": " + (err ? err : "?"));
     }
 
     return h;
@@ -66,7 +66,7 @@ const UcApi* loadUnicorn() {
 
   if (!lib) {
     throw Fail(EXIT_BAD_IMAGE, "Unicorn mode needs libunicorn (" + tried +
-                                   "), which was not found. Install Unicorn 2.1 or newer, set EMU_UNICORN_LIB=<path to "
+                                   "), which was not found. Install Unicorn 2.1 or newer, set MACHO_RUN_UNICORN_LIB=<path to "
                                    "the library>, or use --native for the host architecture");
   }
 

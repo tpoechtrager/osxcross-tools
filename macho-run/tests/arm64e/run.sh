@@ -2,18 +2,18 @@
 # arm64e programs for macOS: pointer authentication, the pointer formats of arm64e and the choice between the slices
 # arm64 and arm64e. Run: tests/arm64e/run.sh [-v]
 #
-# EMU_NATIVE=1 runs the programs with --native (without pointer authentication), else they run under Unicorn, with
+# MACHO_RUN_NATIVE=1 runs the programs with --native (without pointer authentication), else they run under Unicorn, with
 # checked signatures if the runtime arm64e-macos exists, and with --no-ptrauth. ARM64E_REQUIRE_CHECKED=1: a missing
 # runtime is a failure. The last line says how many checks ran with checked signatures.
 # The programs go into ARM64E_OUT (default tmp/arm64e), which is emptied first: it must be a directory that this script
 # has made, or an empty one.
 # ARM64E_PREBUILT=1 runs the programs that an earlier run has built into ARM64E_OUT (for a host without SDK and ld64).
 # Without a macOS SDK or ld64 the script says "skipped" and succeeds.
-export EMU_ARCH=arm64 EMU_PLATFORM=macos
-unset EMU_TARGET EMU_VERSION_MIN
+export MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos
+unset MACHO_RUN_TARGET MACHO_RUN_VERSION_MIN
 . "$(dirname "$0")/../../env.sh"
 T=$B/tests/arm64e
-EMU_RUN=${EMU_RUN:-macho-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
+MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;; *) MACHO_RUN_LOADER=$B/$MACHO_RUN_LOADER;; esac
 OUT=${ARM64E_OUT:-$TMPDIR/arm64e}
 PRE=${ARM64E_PREBUILT:-0}
 VERBOSE=0; [ "$1" = -v ] && VERBOSE=1
@@ -22,7 +22,7 @@ if [ $PRE != 1 ]; then
     { echo "arm64e: skipped, no macOS SDK with arm64e"; exit 0; }
   [ -x "$LD" ] || { echo "arm64e: skipped, no ld64"; exit 0; }
 fi
-NATIVE=0; [ "${EMU_NATIVE:-0}" = 1 ] && NATIVE=1
+NATIVE=0; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && NATIVE=1
 BASE_OPTS=--clean-env; [ $NATIVE = 1 ] || BASE_OPTS="--unicorn --clean-env"
 fail=0; n=0
 bad() { echo "FAIL arm64e $*"; fail=$((fail+1)); }
@@ -110,8 +110,8 @@ if [ $PRE != 1 ]; then
   # Static programs, damaged ones too. They link the C library of the runtime arm64e-macos.
   if [ -f "$B/build/macho-runtime/arm64e-macos/libc.a" ]; then
     mkdir -p "$OUT/static"
-    EMU_ARCH=arm64e "$B/tests/clang-ref" -O1 -c "$T/static.c" -o "$OUT/static/ok.o" >> "$OUT/build.log" 2>&1
-    EMU_ARCH=arm64e "$B/tests/link-static" -o "$OUT/static/ok" "$OUT/static/ok.o" >> "$OUT/build.log" 2>&1
+    MACHO_RUN_ARCH=arm64e "$B/tests/clang-ref" -O1 -c "$T/static.c" -o "$OUT/static/ok.o" >> "$OUT/build.log" 2>&1
+    MACHO_RUN_ARCH=arm64e "$B/tests/link-static" -o "$OUT/static/ok" "$OUT/static/ok.o" >> "$OUT/build.log" 2>&1
     for f in flags size start overlap; do
       cp "$OUT/static/ok" "$OUT/static/$f"; python3 -I "$T/image.py" static-$f "$OUT/static/$f" || bad "static-$f: nothing to damage"
     done
@@ -131,7 +131,7 @@ fi
 run() {
   local name=$1 want=$2 rc; shift 2
   n=$((n+1))
-  "$EMU_RUN" $BASE_OPTS --timeout 120 $OPTS "$@" > "$OUT/out" 2> "$OUT/err"; rc=$?
+  "$MACHO_RUN_LOADER" $BASE_OPTS --timeout 120 $OPTS "$@" > "$OUT/out" 2> "$OUT/err"; rc=$?
   if [ $rc != "$want" ]; then
     bad "$name: exit $rc, expected $want: $(tail -1 "$OUT/out") $(tail -1 "$OUT/err")"; return 1
   fi

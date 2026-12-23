@@ -8,8 +8,8 @@
 # Example: run-dejagnu.sh -o /tmp/dg execute.exp=2000*
 . "$(dirname "$0")/../env.sh"
 TESTSUITE_DIR=${TESTSUITE_DIR:-${G:?set G to the directory of the GCC sources}/gcc/testsuite}
-TRIPLET=$EMU_ARCH-apple-darwin10
-[ "$EMU_ARCH" = arm64_32 ] && TRIPLET=arm64_32-apple-darwin27.3   # the triple of the GCC port, as for run-torture.py
+TRIPLET=$MACHO_RUN_ARCH-apple-darwin10
+[ "$MACHO_RUN_ARCH" = arm64_32 ] && TRIPLET=arm64_32-apple-darwin27.3   # the triple of the GCC port, as for run-torture.py
 OUT=$TMPDIR/dejagnu
 if [ "$1" = -o ]; then OUT=$2; shift 2; fi
 mkdir -p "$OUT"

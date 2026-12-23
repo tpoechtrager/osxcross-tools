@@ -3,91 +3,91 @@ B=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # CLANG_DIR is the directory of Clang and its LLVM tools, by default that of clang in PATH.
 CLANG_DIR=${CLANG_DIR:-$(dirname "$(command -v clang)")}
 
-# EMU_SDK_DIR holds the unpacked SDKs.
-EMU_SDK_DIR=${EMU_SDK_DIR:-$B/sdks}
+# MACHO_RUN_SDK_DIR holds the unpacked SDKs.
+MACHO_RUN_SDK_DIR=${MACHO_RUN_SDK_DIR:-$B/sdks}
 
 # The architecture (default armv7) and its default minimum version.
-EMU_ARCH=${EMU_ARCH:-armv7}
-case $EMU_ARCH in
-  armv6) EMU_VER=4.2;;
-  armv7k) EMU_VER=2.0;;
-  arm64_32) EMU_VER=5.0;;
-  arm64|arm64e|x86_64) EMU_VER=15.0;;
-  armv7|armv7s) EMU_VER=6.0;;
-  i386) EMU_VER=10.12;;
-  *) echo "env.sh: unknown EMU_ARCH '$EMU_ARCH' (armv6, armv7, armv7s, armv7k, arm64, arm64e, arm64_32, x86_64, i386)" >&2
+MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-armv7}
+case $MACHO_RUN_ARCH in
+  armv6) MACHO_RUN_VER=4.2;;
+  armv7k) MACHO_RUN_VER=2.0;;
+  arm64_32) MACHO_RUN_VER=5.0;;
+  arm64|arm64e|x86_64) MACHO_RUN_VER=15.0;;
+  armv7|armv7s) MACHO_RUN_VER=6.0;;
+  i386) MACHO_RUN_VER=10.12;;
+  *) echo "env.sh: unknown MACHO_RUN_ARCH '$MACHO_RUN_ARCH' (armv6, armv7, armv7s, armv7k, arm64, arm64e, arm64_32, x86_64, i386)" >&2
      return 1 2>/dev/null || exit 1;;
 esac
-export EMU_VERSION_MIN=${EMU_VERSION_MIN:-$EMU_VER}
+export MACHO_RUN_VERSION_MIN=${MACHO_RUN_VERSION_MIN:-$MACHO_RUN_VER}
 # armv7k and arm64_32 are watchOS architectures: other platform name, other linker option.
-if [ "$EMU_ARCH" = armv7k ] || [ "$EMU_ARCH" = arm64_32 ]; then EMU_OS=watchos; EMU_LD_MIN=-watchos_version_min; SDKP=WatchOS
-else EMU_OS=ios; EMU_LD_MIN=-ios_version_min; SDKP=iPhoneOS; fi
-# arm64 for the other Apple platforms: EMU_PLATFORM=ios-sim|tvos|watchos|xros|tvos-sim|watchos-sim|xros-sim|macabi|macos
-# (default ios). EMU_LD_MIN is then "-platform_version <ld64 name>" and EMU_LD_SDK the SDK version
+if [ "$MACHO_RUN_ARCH" = armv7k ] || [ "$MACHO_RUN_ARCH" = arm64_32 ]; then MACHO_RUN_OS=watchos; MACHO_RUN_LD_MIN=-watchos_version_min; SDKP=WatchOS
+else MACHO_RUN_OS=ios; MACHO_RUN_LD_MIN=-ios_version_min; SDKP=iPhoneOS; fi
+# arm64 for the other Apple platforms: MACHO_RUN_PLATFORM=ios-sim|tvos|watchos|xros|tvos-sim|watchos-sim|xros-sim|macabi|macos
+# (default ios). MACHO_RUN_LD_MIN is then "-platform_version <ld64 name>" and MACHO_RUN_LD_SDK the SDK version
 # that follows the minimum version. watchOS is also the platform of armv7k.
-EMU_LD_SDK=; EMU_TSUF=; LDP=; EMU_CPU=
+MACHO_RUN_LD_SDK=; MACHO_RUN_TSUF=; LDP=; MACHO_RUN_CPU=
 # arm64_32 defaults to apple-s4 (ARMv8.3, with the LSE atomics such as casal): the C library and the self tests must
 # also run with --native on an ARMv8.0 host.
-[ "$EMU_ARCH" = arm64_32 ] && EMU_CPU=-mcpu=generic
+[ "$MACHO_RUN_ARCH" = arm64_32 ] && MACHO_RUN_CPU=-mcpu=generic
 # x86_64 exists for the simulators, Mac Catalyst and macOS only: its default is ios-sim.
-if [ "$EMU_ARCH" = x86_64 ]; then EMU_PLATFORM=${EMU_PLATFORM:-ios-sim}; else EMU_PLATFORM=${EMU_PLATFORM:-ios}; fi
+if [ "$MACHO_RUN_ARCH" = x86_64 ]; then MACHO_RUN_PLATFORM=${MACHO_RUN_PLATFORM:-ios-sim}; else MACHO_RUN_PLATFORM=${MACHO_RUN_PLATFORM:-ios}; fi
 # arm64e: the runtime with signed pointers, for macOS only.
-if [ "$EMU_ARCH" = arm64e ]; then
-  [ "$EMU_PLATFORM" = ios ] && EMU_PLATFORM=macos
-  [ "$EMU_PLATFORM" = macos ] || { echo "env.sh: arm64e runs for EMU_PLATFORM=macos only, not $EMU_PLATFORM" >&2; return 2 2>/dev/null || exit 2; }
+if [ "$MACHO_RUN_ARCH" = arm64e ]; then
+  [ "$MACHO_RUN_PLATFORM" = ios ] && MACHO_RUN_PLATFORM=macos
+  [ "$MACHO_RUN_PLATFORM" = macos ] || { echo "env.sh: arm64e runs for MACHO_RUN_PLATFORM=macos only, not $MACHO_RUN_PLATFORM" >&2; return 2 2>/dev/null || exit 2; }
 fi
 # i386 runs for macOS only (the macOS SDKs up to 10.13 have its libraries).
-if [ "$EMU_ARCH" = i386 ]; then
-  [ "$EMU_PLATFORM" = ios ] && EMU_PLATFORM=macos
-  [ "$EMU_PLATFORM" = macos ] || { echo "env.sh: i386 runs for EMU_PLATFORM=macos only, not $EMU_PLATFORM" >&2; return 2 2>/dev/null || exit 2; }
+if [ "$MACHO_RUN_ARCH" = i386 ]; then
+  [ "$MACHO_RUN_PLATFORM" = ios ] && MACHO_RUN_PLATFORM=macos
+  [ "$MACHO_RUN_PLATFORM" = macos ] || { echo "env.sh: i386 runs for MACHO_RUN_PLATFORM=macos only, not $MACHO_RUN_PLATFORM" >&2; return 2 2>/dev/null || exit 2; }
 fi
-case $EMU_ARCH in x86_64) case $EMU_PLATFORM in ios-sim|tvos-sim|watchos-sim|xros-sim|macabi|macos) ;;
-  *) echo "env.sh: x86_64 runs for EMU_PLATFORM=ios-sim, tvos-sim, watchos-sim, xros-sim, macabi or macos, not $EMU_PLATFORM" >&2; return 2 2>/dev/null || exit 2;; esac;; esac
-if { [ "$EMU_ARCH" = arm64 ] && [ "$EMU_PLATFORM" != ios ]; } || [ "$EMU_ARCH" = arm64e ] || [ "$EMU_ARCH" = x86_64 ] || [ "$EMU_ARCH" = i386 ]; then
+case $MACHO_RUN_ARCH in x86_64) case $MACHO_RUN_PLATFORM in ios-sim|tvos-sim|watchos-sim|xros-sim|macabi|macos) ;;
+  *) echo "env.sh: x86_64 runs for MACHO_RUN_PLATFORM=ios-sim, tvos-sim, watchos-sim, xros-sim, macabi or macos, not $MACHO_RUN_PLATFORM" >&2; return 2 2>/dev/null || exit 2;; esac;; esac
+if { [ "$MACHO_RUN_ARCH" = arm64 ] && [ "$MACHO_RUN_PLATFORM" != ios ]; } || [ "$MACHO_RUN_ARCH" = arm64e ] || [ "$MACHO_RUN_ARCH" = x86_64 ] || [ "$MACHO_RUN_ARCH" = i386 ]; then
   TSUF=
-  case $EMU_PLATFORM in
-    ios-sim)     SDKP=iPhoneSimulator;  EMU_OS=ios;     EMU_VER=15.0; LDP=ios-simulator; TSUF=-simulator;;
-    tvos)        SDKP=AppleTVOS;        EMU_OS=tvos;    EMU_VER=15.0; LDP=tvos;;
-    tvos-sim)    SDKP=AppleTVSimulator; EMU_OS=tvos;    EMU_VER=15.0; LDP=tvos-simulator; TSUF=-simulator;;
-    watchos)     SDKP=WatchOS;          EMU_OS=watchos; EMU_VER=26.0; LDP=watchos;;
-    watchos-sim) SDKP=WatchSimulator;   EMU_OS=watchos; EMU_VER=26.0; LDP=watchos-simulator; TSUF=-simulator;;
-    xros)        SDKP=XROS;             EMU_OS=xros;    EMU_VER=1.0;  LDP=xros;;
-    xros-sim)    SDKP=XRSimulator;      EMU_OS=xros;    EMU_VER=1.0;  LDP=xros-simulator; TSUF=-simulator;;
-    macos)       SDKP=MacOSX;           EMU_OS=macos;   EMU_VER=12.0; LDP=macos;
-                 [ "$EMU_ARCH" = arm64 ] && EMU_CPU=-mcpu=generic   # not apple-m1: the C library must run on ARMv8.0 (--native)
-                 [ "$EMU_ARCH" = i386 ] && EMU_VER=10.12;;
-    macabi)      SDKP=MacOSX;           EMU_OS=ios;     EMU_VER=15.0; LDP=mac-catalyst; TSUF=-macabi;;
-    *) echo "env.sh: unknown EMU_PLATFORM $EMU_PLATFORM" >&2; return 2 2>/dev/null || exit 2;;
+  case $MACHO_RUN_PLATFORM in
+    ios-sim)     SDKP=iPhoneSimulator;  MACHO_RUN_OS=ios;     MACHO_RUN_VER=15.0; LDP=ios-simulator; TSUF=-simulator;;
+    tvos)        SDKP=AppleTVOS;        MACHO_RUN_OS=tvos;    MACHO_RUN_VER=15.0; LDP=tvos;;
+    tvos-sim)    SDKP=AppleTVSimulator; MACHO_RUN_OS=tvos;    MACHO_RUN_VER=15.0; LDP=tvos-simulator; TSUF=-simulator;;
+    watchos)     SDKP=WatchOS;          MACHO_RUN_OS=watchos; MACHO_RUN_VER=26.0; LDP=watchos;;
+    watchos-sim) SDKP=WatchSimulator;   MACHO_RUN_OS=watchos; MACHO_RUN_VER=26.0; LDP=watchos-simulator; TSUF=-simulator;;
+    xros)        SDKP=XROS;             MACHO_RUN_OS=xros;    MACHO_RUN_VER=1.0;  LDP=xros;;
+    xros-sim)    SDKP=XRSimulator;      MACHO_RUN_OS=xros;    MACHO_RUN_VER=1.0;  LDP=xros-simulator; TSUF=-simulator;;
+    macos)       SDKP=MacOSX;           MACHO_RUN_OS=macos;   MACHO_RUN_VER=12.0; LDP=macos;
+                 [ "$MACHO_RUN_ARCH" = arm64 ] && MACHO_RUN_CPU=-mcpu=generic   # not apple-m1: the C library must run on ARMv8.0 (--native)
+                 [ "$MACHO_RUN_ARCH" = i386 ] && MACHO_RUN_VER=10.12;;
+    macabi)      SDKP=MacOSX;           MACHO_RUN_OS=ios;     MACHO_RUN_VER=15.0; LDP=mac-catalyst; TSUF=-macabi;;
+    *) echo "env.sh: unknown MACHO_RUN_PLATFORM $MACHO_RUN_PLATFORM" >&2; return 2 2>/dev/null || exit 2;;
   esac
-  export EMU_VERSION_MIN=$EMU_VER
-  EMU_LD_MIN="-platform_version $LDP"
-  EMU_TSUF=$TSUF; EMU_TARGET=$EMU_ARCH-apple-$EMU_OS$EMU_VER$TSUF
+  export MACHO_RUN_VERSION_MIN=$MACHO_RUN_VER
+  MACHO_RUN_LD_MIN="-platform_version $LDP"
+  MACHO_RUN_TSUF=$TSUF; MACHO_RUN_TARGET=$MACHO_RUN_ARCH-apple-$MACHO_RUN_OS$MACHO_RUN_VER$TSUF
 fi
-# The SDK: the newest one in EMU_SDK_DIR of the platform whose libSystem has the architecture.
-if SDK_FOUND=$(python3 "$B/src/macho-runtime/tools/find-sdk.py" "$EMU_SDK_DIR" "$SDKP" "$EMU_ARCH"); then
+# The SDK: the newest one in MACHO_RUN_SDK_DIR of the platform whose libSystem has the architecture.
+if SDK_FOUND=$(python3 "$B/src/macho-runtime/tools/find-sdk.py" "$MACHO_RUN_SDK_DIR" "$SDKP" "$MACHO_RUN_ARCH"); then
   SDK=${SDK_FOUND%%$'\t'*}; SDK_VERSION=${SDK_FOUND#*$'\t'}
-  [ -n "$LDP" ] && EMU_LD_SDK=$SDK_VERSION
+  [ -n "$LDP" ] && MACHO_RUN_LD_SDK=$SDK_VERSION
 else
-  SDK=$EMU_SDK_DIR/no-$SDKP-SDK-for-$EMU_ARCH
+  SDK=$MACHO_RUN_SDK_DIR/no-$SDKP-SDK-for-$MACHO_RUN_ARCH
 fi
-export EMU_CPU
-export EMU_OS EMU_LD_MIN EMU_LD_SDK EMU_PLATFORM EMU_TSUF
-# EMU_BUILD_DIR holds what is built (default build/).
-RTS=${EMU_BUILD_DIR:-$B/build}/macho-runtime
-RT=$RTS/$EMU_ARCH
-[ "$EMU_ARCH" = arm64 ] && [ "$EMU_PLATFORM" != ios ] && RT=$RTS/arm64-$EMU_PLATFORM
-[ "$EMU_ARCH" = x86_64 ] && [ "$EMU_PLATFORM" != ios-sim ] && RT=$RTS/x86_64-$EMU_PLATFORM
-[ "$EMU_ARCH" = arm64e ] && RT=$RTS/arm64e-macos
-[ "$EMU_ARCH" = i386 ] && RT=$RTS/i386-macos
-if [ "$EMU_ARCH" != armv7 ]; then
-  export EMU_TARGET=${EMU_TARGET:-$EMU_ARCH-apple-$EMU_OS$EMU_VER}
+export MACHO_RUN_CPU
+export MACHO_RUN_OS MACHO_RUN_LD_MIN MACHO_RUN_LD_SDK MACHO_RUN_PLATFORM MACHO_RUN_TSUF
+# MACHO_RUN_BUILD_DIR holds what is built (default build/).
+RTS=${MACHO_RUN_BUILD_DIR:-$B/build}/macho-runtime
+RT=$RTS/$MACHO_RUN_ARCH
+[ "$MACHO_RUN_ARCH" = arm64 ] && [ "$MACHO_RUN_PLATFORM" != ios ] && RT=$RTS/arm64-$MACHO_RUN_PLATFORM
+[ "$MACHO_RUN_ARCH" = x86_64 ] && [ "$MACHO_RUN_PLATFORM" != ios-sim ] && RT=$RTS/x86_64-$MACHO_RUN_PLATFORM
+[ "$MACHO_RUN_ARCH" = arm64e ] && RT=$RTS/arm64e-macos
+[ "$MACHO_RUN_ARCH" = i386 ] && RT=$RTS/i386-macos
+if [ "$MACHO_RUN_ARCH" != armv7 ]; then
+  export MACHO_RUN_TARGET=${MACHO_RUN_TARGET:-$MACHO_RUN_ARCH-apple-$MACHO_RUN_OS$MACHO_RUN_VER}
 fi
-export EMU_ARCH
-export TMPDIR=${EMU_TMP:-$B/tmp}
+export MACHO_RUN_ARCH
+export TMPDIR=${MACHO_RUN_TMP:-$B/tmp}
 mkdir -p "$TMPDIR"
 
 # ld64: LD64=<path>; else ld64 of cctools-port in TMPDIR/cctools once it is built; else the ld of xcrun
-# (OSXCross with the stable or latest flavor) if it is ld64 with TAPI support and EMU_ARCH; else
+# (OSXCross with the stable or latest flavor) if it is ld64 with TAPI support and MACHO_RUN_ARCH; else
 # src/macho-runtime/build.sh builds ld64 into TMPDIR/cctools on its first run (ld64_build). lld (ld64.lld,
 # the llvm flavor of OSXCross) cannot link static programs or 32-bit ARM, and Apple's ld-prime (Xcode's ld) is not used here.
 ld64_usable() { # path; sets LD64_WHY when it is not usable
@@ -99,8 +99,8 @@ ld64_usable() { # path; sets LD64_WHY when it is not usable
     *) LD64_WHY="is not ld64"; return 1;;
   esac
   case $v in *"TAPI support using"*) ;; *) LD64_WHY="has no TAPI support (cannot read the .tbd stubs of the SDKs)"; return 1;; esac
-  echo "$v" | grep "configured to support archs:" | grep -qw -- "$EMU_ARCH" \
-    || { LD64_WHY="does not support $EMU_ARCH"; return 1; }
+  echo "$v" | grep "configured to support archs:" | grep -qw -- "$MACHO_RUN_ARCH" \
+    || { LD64_WHY="does not support $MACHO_RUN_ARCH"; return 1; }
 }
 LIPO=$CLANG_DIR/llvm-lipo   # not lipo of cctools-port: ld64 may come from elsewhere
 LD=$TMPDIR/cctools/bin/ld

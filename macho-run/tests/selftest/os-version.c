@@ -1,5 +1,5 @@
 /* The OS version that a program sees: kern.osproductversion, what follows from it, _availability_version_check (behind
-   __builtin_available), and the same in a child process. The loader's EMU_OS_VERSION sets the version of macOS
+   __builtin_available), and the same in a child process. The loader's MACHO_RUN_OS_VERSION sets the version of macOS
    programs; WANT_MAC is the version that they expect then (26.0 without it). */
 #include <TargetConditionals.h>
 #include <spawn.h>

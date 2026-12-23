@@ -1,40 +1,40 @@
 #!/usr/bin/env bash
 # Dynamic libraries in the emulator: C++ programs that GCC links against libstdc++.6.dylib (and C programs against
 # libgcc_s.1.1.dylib) run with the dylibs of GCC's install directory, and give the same output and exit status
-# as the same program linked statically. Run: EMU_ARCH=arm64 tests/dylib-tests.sh [test ...]
+# as the same program linked statically. Run: MACHO_RUN_ARCH=arm64 tests/dylib-tests.sh [test ...]
 #
-# EMU_ARCH, EMU_PLATFORM as for selftest.sh. GCC_TARGET is the directory of the cross GCC installs
+# MACHO_RUN_ARCH, MACHO_RUN_PLATFORM as for selftest.sh. GCC_TARGET is the directory of the cross GCC installs
 # (tests/gcc-16.2/target: bin/, SDKs/, gcc-<platform>/), GCC_ARM_WATCH the directory with gcc-armv7k and gcc-arm64_32
 # (tests/clang-emu). Tests: exception iostream vector thread threads cthreads (std::thread, std::mutex, condition variables, atomics) (the examples of the report on shared libraries),
 # eh-user tls (own types, thread-local variables), mylib (a dylib of its own, found through @rpath),
 # tlv (native thread-local variables of a dylib, Clang), gcc-s (libgcc_s as a dylib), loader (symbol lookup,
 # load order and limits of the loader, tests/dylibs/loader), utime (utimensat). Without arguments all of them.
 . "$(dirname "$0")/../env.sh"
-# EMU_RUN is the loader to test (default macho-run); a relative path is relative to the macho-run
+# MACHO_RUN_LOADER is the loader to test (default macho-run); a relative path is relative to the macho-run
 # directory.
-EMU_RUN=${EMU_RUN:-macho-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
-# EMU_NATIVE=1 runs the programs with --native, else they run under Unicorn.
-MODE_OPT=--unicorn; [ "${EMU_NATIVE:-0}" = 1 ] && MODE_OPT=--native
-RUN="$EMU_RUN $MODE_OPT --clean-env"
+MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;; *) MACHO_RUN_LOADER=$B/$MACHO_RUN_LOADER;; esac
+# MACHO_RUN_NATIVE=1 runs the programs with --native, else they run under Unicorn.
+MODE_OPT=--unicorn; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && MODE_OPT=--native
+RUN="$MACHO_RUN_LOADER $MODE_OPT --clean-env"
 T=${GCC_TARGET:-$HOME/dev/oc-implementations/tests/gcc-16.2/target}
 CE=${GCC_ARM_WATCH:-$HOME/dev/oc-implementations/tests/clang-emu}
 S=$B/tests/dylibs
-OUT=${DYLIB_TESTS_OUT:-$TMPDIR/dylib-tests-$EMU_ARCH$([ $EMU_ARCH = arm64 -o $EMU_ARCH = x86_64 ] && echo -$EMU_PLATFORM)}
+OUT=${DYLIB_TESTS_OUT:-$TMPDIR/dylib-tests-$MACHO_RUN_ARCH$([ $MACHO_RUN_ARCH = arm64 -o $MACHO_RUN_ARCH = x86_64 ] && echo -$MACHO_RUN_PLATFORM)}
 rm -rf "$OUT"; mkdir -p "$OUT"
 export PATH=$T/bin:$PATH
-PLAT=; { [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; } && case $EMU_PLATFORM in ios) PLAT=ios;; ios-sim) PLAT=ios-simulator;; macabi) PLAT=ios-macabi;; tvos-sim) PLAT=tvos-simulator;;
-  watchos-sim) PLAT=watchos-simulator;; xros-sim) PLAT=xros-simulator;; *) PLAT=$EMU_PLATFORM;; esac
+PLAT=; { [ $MACHO_RUN_ARCH = arm64 ] || [ $MACHO_RUN_ARCH = x86_64 ]; } && case $MACHO_RUN_PLATFORM in ios) PLAT=ios;; ios-sim) PLAT=ios-simulator;; macabi) PLAT=ios-macabi;; tvos-sim) PLAT=tvos-simulator;;
+  watchos-sim) PLAT=watchos-simulator;; xros-sim) PLAT=xros-simulator;; *) PLAT=$MACHO_RUN_PLATFORM;; esac
 DIRECT=
-case $EMU_ARCH in
+case $MACHO_RUN_ARCH in
   arm64) CXX=arm64-apple-$PLAT-g++; CC=arm64-apple-$PLAT-gcc; LIB=$T/gcc-$PLAT/aarch64-apple-darwin27.3/lib;;
   x86_64) CXX=x86_64-apple-$PLAT-g++; CC=x86_64-apple-$PLAT-gcc; LIB=$T/gcc-$PLAT/x86_64-apple-darwin27.3/lib;;
   armv7) CXX=armv7-apple-ios-g++; CC=armv7-apple-ios-gcc; LIB=$T/gcc-ios/armv7-apple-darwin27.3/lib;;
   armv7s) CXX=armv7s-apple-ios-g++; CC=armv7s-apple-ios-gcc; LIB=$T/gcc-ios/armv7s-apple-darwin27.3/lib;;
   armv6) CXX=armv6-apple-ios-g++; CC=armv6-apple-ios-gcc; LIB=$T/gcc-ios/armv6-apple-darwin27.3/lib;;
-  armv7k|arm64_32) DIRECT="-isysroot $SDK -mwatchos-version-min=$EMU_VERSION_MIN"
-    CXX=$CE/gcc-$EMU_ARCH/bin/$EMU_ARCH-apple-darwin27.3-g++; CC=$CE/gcc-$EMU_ARCH/bin/$EMU_ARCH-apple-darwin27.3-gcc
-    LIB=$CE/gcc-$EMU_ARCH/$EMU_ARCH-apple-darwin27.3/lib;;
-  *) echo "dylib-tests.sh: no compiler known for $EMU_ARCH" >&2; exit 2;;
+  armv7k|arm64_32) DIRECT="-isysroot $SDK -mwatchos-version-min=$MACHO_RUN_VERSION_MIN"
+    CXX=$CE/gcc-$MACHO_RUN_ARCH/bin/$MACHO_RUN_ARCH-apple-darwin27.3-g++; CC=$CE/gcc-$MACHO_RUN_ARCH/bin/$MACHO_RUN_ARCH-apple-darwin27.3-gcc
+    LIB=$CE/gcc-$MACHO_RUN_ARCH/$MACHO_RUN_ARCH-apple-darwin27.3/lib;;
+  *) echo "dylib-tests.sh: no compiler known for $MACHO_RUN_ARCH" >&2; exit 2;;
 esac
 LIBGCC=${LIBGCC:-$LIB}
 [ -e "$LIB/libstdc++.6.dylib" ] || { echo "dylib-tests.sh: no libstdc++.6.dylib in $LIB" >&2; exit 2; }
@@ -79,7 +79,7 @@ for t in $TESTS; do
     if [ $rc = 118 ] && grep -q "libmylib.dylib, which was not found" $D2/miss.out; then ok "mylib not found (exit 118)"; else bad "mylib: missing dylib gave exit $rc"; fi
     # A dylib of another 32-bit ARM architecture than the program is refused: armv7 for armv6 and armv7k,
     # armv7k for armv7 and armv7s (cpusubtype at offset 8 of the header).
-    case $EMU_ARCH in
+    case $MACHO_RUN_ARCH in
       armv6|armv7k) sub='\x09' other=armv7;;
       armv7|armv7s) sub='\x0c' other=armv7k;;
       *) sub=;;
@@ -121,7 +121,7 @@ for t in $TESTS; do
       [ $rc = 0 ] && [ "$out" = "null null" ] && ok "loader: missing weak imports with an addend are 0" || bad "loader addend missing: exit $rc: $out"
     else bad "loader addend: does not build (see $D/build.log)"; fi
     # ld64 writes the addends as int64_t (imports format 3), ld64.lld as int32_t (format 2) when they fit.
-    if [ $EMU_ARCH = arm64 ]; then
+    if [ $MACHO_RUN_ARCH = arm64 ]; then
       mkdir -p $D/lld && "$B/tests/clang-ref" -O2 -fuse-ld=lld -dynamiclib -install_name @rpath/libw.dylib -DARR "$L/lib.c" -o $D/lld/libw.dylib >> $D/build.log 2>&1 \
         && "$B/tests/clang-ref" -O2 -fuse-ld=lld -Wl,-fixup_chains "$L/addend.c" -L$D/lld -lw -o $D/lld/addend >> $D/build.log 2>&1
       if [ -x $D/lld/addend ] && llvm-objdump --macho --chained-fixups $D/lld/addend | grep -q "imports_format = 2"; then
@@ -179,7 +179,7 @@ for t in $TESTS; do
     continue;;
   tlv)
     # Native thread-local variables (Clang, arm64 and arm64_32 only: the others have no __thread) in a dylib and in the program.
-    case $EMU_ARCH in arm64|arm64_32) ;; *) continue;; esac
+    case $MACHO_RUN_ARCH in arm64|arm64_32) ;; *) continue;; esac
     D=$OUT/tlv; mkdir -p $D
     "$B/tests/clang-ref" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libtlv.dylib "$S/tlv-lib.c" -o $D/libtlv.dylib > $D/build.log 2>&1 \
       && "$B/tests/clang-ref" -O2 -fuse-ld="$LD" "$S/tlv-main.c" -L$D -ltlv -Wl,-rpath,@loader_path -o $D/main >> $D/build.log 2>&1
@@ -228,5 +228,5 @@ for t in $TESTS; do
     fi;;
   esac
 done
-echo "dylib-tests ($EMU_ARCH${PLAT:+ $PLAT}): $n checks, $fail failed"
+echo "dylib-tests ($MACHO_RUN_ARCH${PLAT:+ $PLAT}): $n checks, $fail failed"
 [ $fail = 0 ]

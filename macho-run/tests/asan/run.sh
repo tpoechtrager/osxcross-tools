@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # AddressSanitizer in the emulator: programs built with -fsanitize=address (LLVM's runtime dylib next to the program)
-# give the reports that the same binary gives on macOS. Run: EMU_ARCH=x86_64|arm64 tests/asan/run.sh [-v] [id ...]
+# give the reports that the same binary gives on macOS. Run: MACHO_RUN_ARCH=x86_64|arm64 tests/asan/run.sh [-v] [id ...]
 #
 # TESTS lists the programs. The report is reduced by normalize.py (no addresses, only the frames of the program and
 # of the runtime) and compared with <id>.expected, together with the exit status and stdout.
 #   --gen-expected [host]   build, run on a Mac by ssh (default 192.0.2.12, directory ~/asan-tests) and write
 #                           the .expected files. Only for x86_64: the binary of the PC runs on the Mac.
-# Native mode (--native) is the default, EMU_NATIVE=0 selects Unicorn. ASAN_RT is the runtime dylib (default: that of
+# Native mode (--native) is the default, MACHO_RUN_NATIVE=0 selects Unicorn. ASAN_RT is the runtime dylib (default: that of
 # the LLVM of clang), ASAN_EXTRA_OPTIONS is appended to ASAN_OPTIONS of every run in the emulator.
 # ASAN_PLATFORM=ios builds arm64 programs for iOS (the runtime libclang_rt.asan_ios_dynamic.dylib); ASAN_CFLAGS is
 # added to the compiler options (Xcode's runtime with a newer clang: -mllvm -asan-guard-against-version-mismatch=0).
 # ASAN_PREBUILT=1 runs the programs that an earlier run built into ASAN_OUT (copied to a host without SDK and ld64, such
 # as a phone). Without the runtime or an SDK the script says "skipped" and succeeds.
-export EMU_ARCH=${EMU_ARCH:-x86_64} EMU_PLATFORM=${ASAN_PLATFORM:-macos}
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-x86_64} MACHO_RUN_PLATFORM=${ASAN_PLATFORM:-macos}
 . "$(dirname "$0")/../../env.sh"
 A=$B/tests/asan
 [ -d "$TMPDIR/cctools/lib" ] && export LD_LIBRARY_PATH=$TMPDIR/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}   # libtapi of ld64
-EMU_RUN=${EMU_RUN:-macho-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
-OUT=${ASAN_OUT:-$TMPDIR/asan-$EMU_ARCH}
+MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;; *) MACHO_RUN_LOADER=$B/$MACHO_RUN_LOADER;; esac
+OUT=${ASAN_OUT:-$TMPDIR/asan-$MACHO_RUN_ARCH}
 GEN=; MACHOST=192.0.2.12; VERBOSE=0
 while [ $# -gt 0 ]; do
   case $1 in
@@ -27,8 +27,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 ONLY=" $* "
-case $EMU_PLATFORM in
-  macos) TARGET=$EMU_ARCH-apple-macos13.0 RT_NAME=osx;;
+case $MACHO_RUN_PLATFORM in
+  macos) TARGET=$MACHO_RUN_ARCH-apple-macos13.0 RT_NAME=osx;;
   ios) TARGET=arm64-apple-ios15.0 RT_NAME=ios;;
   *) echo "asan: ASAN_PLATFORM must be macos or ios"; exit 2;;
 esac
@@ -37,9 +37,9 @@ SYMBOLIZER=$CLANG_DIR/llvm-symbolizer
 PRE=${ASAN_PREBUILT:-0}
 [ -x "$SYMBOLIZER" ] || SYMBOLIZER=$(command -v llvm-symbolizer)
 [ $PRE = 1 ] || [ -f "$RT_ASAN" ] || { echo "asan: skipped, no libclang_rt.asan_${RT_NAME}_dynamic.dylib (ASAN_RT)"; exit 0; }
-[ $PRE = 1 ] || [ -d "$SDK" ] || { echo "asan: $EMU_ARCH skipped, no SDK"; exit 0; }
+[ $PRE = 1 ] || [ -d "$SDK" ] || { echo "asan: $MACHO_RUN_ARCH skipped, no SDK"; exit 0; }
 [ $PRE = 1 ] || [ -x "$LD" ] || { echo "asan: skipped, no ld64"; exit 0; }
-NATIVE_OPT=--unicorn; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
+NATIVE_OPT=--unicorn; [ "${MACHO_RUN_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
 # A runtime from outside the resource directory of clang (Xcode's) is linked by its path.
 link=(-fsanitize=address)
 case $RT_ASAN in "$CLANG_DIR"/../lib/clang/*) ;; ?*) link=("$OUT/${RT_ASAN##*/}");; esac
@@ -79,7 +79,7 @@ for id in $(ids); do
   if ! build "$id"; then echo "FAIL $id: does not build (see $OUT/$id.cc.log)"; fail=$((fail+1)); n=$((n+1)); continue; fi
 done
 if [ -n "$GEN" ]; then
-  [ $EMU_ARCH = x86_64 ] || { echo "asan: --gen-expected needs EMU_ARCH=x86_64"; exit 2; }
+  [ $MACHO_RUN_ARCH = x86_64 ] || { echo "asan: --gen-expected needs MACHO_RUN_ARCH=x86_64"; exit 2; }
   D=asan-tests/run
   ssh "$MACHOST" "mkdir -p $D" || exit 1
   rsync -a --delete "$OUT/" "$MACHOST:$D/" --exclude '*.rc' --exclude '*.out' --exclude '*.err' --exclude '*.log' --exclude '*.o' || exit 1
@@ -108,7 +108,7 @@ for id in $(ids); do
     o=; for v in $(envs "$id"); do case $v in ASAN_OPTIONS=*) o=${v#ASAN_OPTIONS=}:;; esac; done
     e+=(--env "ASAN_OPTIONS=$o$ASAN_EXTRA_OPTIONS")
   fi
-  "$EMU_RUN" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
+  "$MACHO_RUN_LOADER" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
   echo $? > "$OUT/$id.rc"
   render "$id" > "$OUT/$id.actual"
   xfail=0; case " $(field "$id") " in *" XFAIL "*) xfail=1;; esac
@@ -122,5 +122,5 @@ for id in $(ids); do
     echo "FAIL $id: report differs from $id.expected"; head -${ASAN_DIFF_LINES:-12} "$OUT/$id.diff"; fail=$((fail+1))
   fi
 done
-echo "asan $EMU_ARCH: $n tests, $fail failed"
+echo "asan $MACHO_RUN_ARCH: $n tests, $fail failed"
 [ $fail = 0 ]

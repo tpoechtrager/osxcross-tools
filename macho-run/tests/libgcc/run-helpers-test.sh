@@ -3,7 +3,7 @@
 # with GCC (libgcc.a), runs both in the emulator and compares the output (compare-helpers.py).
 D=$(cd "$(dirname "$0")" && pwd)
 . "$D/../abi-env.sh"
-export EMU_VERSION_MIN=${EMU_VERSION_MIN:-4.2}
+export MACHO_RUN_VERSION_MIN=${MACHO_RUN_VERSION_MIN:-4.2}
 O=${1:--O2}
 OUT=$TMPDIR/libgcc-test; mkdir -p "$OUT"
 LG=${LIBGCC:-$GBT/libgcc/libgcc.a}

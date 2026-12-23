@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # link-static [--raw-exit] [--helpers=<lib>|none] -o <out> <objects and libraries...>
-# Links a static executable for EMU_ARCH with ld64: crt1.o, the objects, libc.a and
+# Links a static executable for MACHO_RUN_ARCH with ld64: crt1.o, the objects, libc.a and
 # libhelpers.a. Extra ld options may be given. --raw-exit calls _exit when
 # main returns, without running atexit handlers. --helpers=<lib> uses another
 # helper library (for example libgcc.a) instead of libhelpers.a.
@@ -16,14 +16,14 @@ for a in "$@"; do
 done
 [ -x "$LD" ] || { echo "link-static: no ld64 at '$LD'; run make rt" >&2; exit 2; }
 export SDKROOT=$SDK
-# EMU_LDFLAGS: more ld options, such as -pagezero_size 0x10000 for a host whose vm.mmap_min_addr is above the
+# MACHO_RUN_LDFLAGS: more ld options, such as -pagezero_size 0x10000 for a host whose vm.mmap_min_addr is above the
 # 0x1000 (armv7) or 0x4000 (arm64_32) where the image starts (an Android phone: 32768).
 # A static image names its platform only when asked. The loader provides SystemVersion.plist to macOS programs
 # (and to all of i386).
-platform=; [ "$EMU_PLATFORM" = macos ] && [ "$EMU_ARCH" != i386 ] && platform=-version_load_command
+platform=; [ "$MACHO_RUN_PLATFORM" = macos ] && [ "$MACHO_RUN_ARCH" != i386 ] && platform=-version_load_command
 # The loader signs the pointers of an arm64e image, which it finds through __TEXT,__thread_starts.
-starts=; [ "$EMU_ARCH" = arm64e ] && starts=-threaded_starts_section
-out=$("$LD" -arch "$EMU_ARCH" -static $starts -e start $EMU_LD_MIN "${EMU_VERSION_MIN:-5.0}" $EMU_LD_SDK $platform -syslibroot "$SDK" $EMU_LDFLAGS \
+starts=; [ "$MACHO_RUN_ARCH" = arm64e ] && starts=-threaded_starts_section
+out=$("$LD" -arch "$MACHO_RUN_ARCH" -static $starts -e start $MACHO_RUN_LD_MIN "${MACHO_RUN_VERSION_MIN:-5.0}" $MACHO_RUN_LD_SDK $platform -syslibroot "$SDK" $MACHO_RUN_LDFLAGS \
   "$RT/$crt" "${args[@]}" "$RT/libc.a" $helpers 2>&1)
 rc=$?
 # ld64 warns about the missing default framework directory of the SDK; drop that.

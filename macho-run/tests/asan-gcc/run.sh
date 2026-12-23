@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
 # AddressSanitizer of the GCC fork (libasan.8.dylib): the programs of tests/asan, built with GCC -fsanitize=address, give
 # the same exit status and the same error lines as on macOS 26 (<id>.expected, reduced by normalize.py; they come from
-# the x86_64 programs). Run: EMU_ARCH=x86_64|arm64 tests/asan-gcc/run.sh [id ...]
+# the x86_64 programs). Run: MACHO_RUN_ARCH=x86_64|arm64 tests/asan-gcc/run.sh [id ...]
 # GCC_TARGET is the installation directory of the GCC fork with libasan (default: the target of tests/gcc-blocks-ci in
 # the scratch area of the maintainer); without it the script says "skipped" and succeeds.
 #   --gen-expected [host]   run the programs on a Mac by ssh (default 192.0.2.12) and write the .expected files. Only
 #                           for x86_64.
-# Native mode (--native) is the default, EMU_NATIVE=0 selects Unicorn.
-export EMU_ARCH=${EMU_ARCH:-x86_64} EMU_PLATFORM=macos
+# Native mode (--native) is the default, MACHO_RUN_NATIVE=0 selects Unicorn.
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-x86_64} MACHO_RUN_PLATFORM=macos
 . "$(dirname "$0")/../../env.sh"
 A=$B/tests/asan-gcc; AS=$B/tests/asan
 GCC_TARGET=${GCC_TARGET:-$HOME/dev/oc-implementations/tests/gcc-blocks-ci/target}
-case $EMU_ARCH in
+case $MACHO_RUN_ARCH in
   x86_64) CPU=x86_64;;
   arm64) CPU=aarch64;;
-  *) echo "asan-gcc: EMU_ARCH must be x86_64 or arm64"; exit 2;;
+  *) echo "asan-gcc: MACHO_RUN_ARCH must be x86_64 or arm64"; exit 2;;
 esac
 GCC=$(ls "$GCC_TARGET"/bin/$CPU-apple-darwin*-gcc 2>/dev/null | grep -E 'darwin[0-9.]+-gcc$' | tail -1)
 GXX=${GCC%gcc}g++
 LIBDIR=$(ls -d "$GCC_TARGET"/$CPU-apple-darwin*/lib 2>/dev/null | tail -1)
-EMU_RUN=${EMU_RUN:-macho-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
-OUT=${ASAN_GCC_OUT:-$TMPDIR/asan-gcc-$EMU_ARCH}
+MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;; *) MACHO_RUN_LOADER=$B/$MACHO_RUN_LOADER;; esac
+OUT=${ASAN_GCC_OUT:-$TMPDIR/asan-gcc-$MACHO_RUN_ARCH}
 GEN=; MACHOST=192.0.2.12
 if [ "$1" = --gen-expected ]; then GEN=1; shift; case $1 in *.*.*.*) MACHOST=$1; shift;; esac; fi
 ONLY=" $* "
 [ -x "$GCC" ] && [ -f "$LIBDIR/libasan.8.dylib" ] || { echo "asan-gcc: skipped, no GCC with libasan in GCC_TARGET"; exit 0; }
-NATIVE_OPT=--unicorn; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
+NATIVE_OPT=--unicorn; [ "${MACHO_RUN_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
 mkdir -p "$OUT"; cp "$LIBDIR"/libasan.8.dylib "$LIBDIR"/libstdc++.6.dylib "$LIBDIR"/libgcc_s.1.1.dylib "$OUT/"
 export PATH=$(dirname "$GCC"):$PATH
 fail=0; n=0
@@ -41,7 +41,7 @@ for id in $(ids); do
 done
 render() { echo "exit $(cat "$OUT/$1.rc")"; echo "--- stdout"; cat "$OUT/$1.out"; echo "--- report"; python3 -I "$A/normalize.py" < "$OUT/$1.err"; }
 if [ -n "$GEN" ]; then
-  [ $EMU_ARCH = x86_64 ] || { echo "asan-gcc: --gen-expected needs EMU_ARCH=x86_64"; exit 2; }
+  [ $MACHO_RUN_ARCH = x86_64 ] || { echo "asan-gcc: --gen-expected needs MACHO_RUN_ARCH=x86_64"; exit 2; }
   D=agents/asan-gcc-tests/run
   ssh "$MACHOST" "mkdir -p $D" || exit 1
   rsync -a --delete "$OUT/" "$MACHOST:$D/" --exclude '*.rc' --exclude '*.out' --exclude '*.err' --exclude '*.log' --exclude '*.actual' --exclude '*.diff' || exit 1
@@ -61,7 +61,7 @@ for id in $(ids); do
   [ -x "$OUT/$id" ] || continue
   n=$((n+1))
   e=(); for v in $(envs "$id"); do e+=(--env "$v"); done
-  "$EMU_RUN" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
+  "$MACHO_RUN_LOADER" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
   echo $? > "$OUT/$id.rc"
   render "$id" > "$OUT/$id.actual"
   if [ ! -f "$A/$id.expected" ]; then echo "FAIL $id: no $id.expected"; fail=$((fail+1))
@@ -69,5 +69,5 @@ for id in $(ids); do
     echo "FAIL $id: report differs from $id.expected"; head -12 "$OUT/$id.diff"; fail=$((fail+1))
   fi
 done
-echo "asan-gcc $EMU_ARCH: $n tests, $fail failed"
+echo "asan-gcc $MACHO_RUN_ARCH: $n tests, $fail failed"
 [ $fail = 0 ]

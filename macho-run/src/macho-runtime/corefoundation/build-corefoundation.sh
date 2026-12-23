@@ -51,7 +51,7 @@ S=$SCF/Sources/CoreFoundation
 CFF="$CF -w -fblocks -fconstant-cfstrings -DCF_BUILDING_CF -DDEPLOYMENT_RUNTIME_SWIFT=0 -DDEPLOYMENT_RUNTIME_OBJC=0
   -DHAVE_STRUCT_TIMESPEC -DEMU_CF=1 -DU_SHOW_CPLUSPLUS_API=0 -I$S/include -I$C/include -I$S/internalInclude
   -I$ICU/icuSources/include -include $S/internalInclude/CoreFoundation_Prefix.h"
-[ "$EMU_ARCH" = arm64e ] && CFF="-include $C/emu-cf-ptrauth.h $CFF"
+[ "$MACHO_RUN_ARCH" = arm64e ] && CFF="-include $C/emu-cf-ptrauth.h $CFF"
 mkdir -p "$O/cfobj"
 rm -f "$O"/cfobj/*.o
 for f in "$S"/*.c; do

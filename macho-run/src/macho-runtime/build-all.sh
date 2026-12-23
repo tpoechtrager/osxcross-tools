@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build the runtime (build/macho-runtime/<variant>) of every architecture and platform whose SDK is in EMU_SDK_DIR (default
+# Build the runtime (build/macho-runtime/<variant>) of every architecture and platform whose SDK is in MACHO_RUN_SDK_DIR (default
 # sdks/). A runtime is built again when a file of src/macho-runtime/ or env.sh is newer than its libc.a, or when its
 # configuration (config.sh) is not that of its last complete build, or when a library that the last build left out can
 # be built now (retry_possible). The others are skipped. The variants run one
 # after the other: build.sh compiles in parallel itself, and its first run fetches compiler-rt and builds ld64 into
 # tmp/, which two runs at once must not do.
 #   src/macho-runtime/build-all.sh [-f]     -f: build every variant again; V=0 hides the commands
-# EMU_VARIANTS limits the variants ("x86_64:macos arm64:macos"). With EMU_BUILD_DIR (see env.sh) the runtimes and
+# MACHO_RUN_VARIANTS limits the variants ("x86_64:macos arm64:macos"). With MACHO_RUN_BUILD_DIR (see env.sh) the runtimes and
 # the logs go there.
 cd "$(dirname "$0")/../.." || exit 1
 force=0
@@ -16,15 +16,15 @@ arm64:ios arm64:ios-sim arm64:tvos arm64:tvos-sim arm64:watchos arm64:watchos-si
 arm64:macabi arm64:macos arm64e:macos
 x86_64:ios-sim x86_64:tvos-sim x86_64:watchos-sim x86_64:xros-sim x86_64:macabi x86_64:macos
 i386:macos"
-VARIANTS=${EMU_VARIANTS:-$VARIANTS}
-logs=${EMU_BUILD_DIR:+$EMU_BUILD_DIR/logs}
+VARIANTS=${MACHO_RUN_VARIANTS:-$VARIANTS}
+logs=${MACHO_RUN_BUILD_DIR:+$MACHO_RUN_BUILD_DIR/logs}
 logs=${logs:-tmp}
 mkdir -p tmp "$logs"
 # A bad value of CORE or OPTLIBS stops before anything is built.
 . src/macho-runtime/optlibs/optlib-names.sh
 optlib_options || exit 1
 . src/macho-runtime/fetch.sh
-archives=${EMU_TMP:-tmp}/optlibs/archives
+archives=${MACHO_RUN_TMP:-tmp}/optlibs/archives
 nofetch=" "
 # retry_possible <runtime directory>: whether what made its last build leave a library out is gone: the missing
 # host programs are there now, or the download works.
@@ -54,7 +54,7 @@ retry_possible() {
 }
 # The first build fetches compiler-rt and libunwind and builds ld64, which takes several minutes. Do it
 # here, with a message on the terminal, not hidden in the log of the first variant.
-EMU_ARCH=armv7 bash -c '. ./env.sh >/dev/null && llvm_src compiler-rt/lib/builtins libunwind $([ "${LIBCXX:-1}" = 1 ] && echo libcxx libcxxabi libc) >/dev/null &&
+MACHO_RUN_ARCH=armv7 bash -c '. ./env.sh >/dev/null && llvm_src compiler-rt/lib/builtins libunwind $([ "${LIBCXX:-1}" = 1 ] && echo libcxx libcxxabi libc) >/dev/null &&
   { [ -x "$LD" ] || ld64_build; }' || exit 1
 built=
 skipped=
@@ -74,8 +74,8 @@ for v in $VARIANTS; do
   p=
   [ "$v" != "$a" ] && p=${v#*:}
   # env.sh names the runtime directory and the SDK of the variant.
-  info=$(EMU_ARCH=$a EMU_PLATFORM=$p bash -c '. ./env.sh >/dev/null && printf "%s\t%s" "$RT" "$SDK"') &&
-    config=$(EMU_ARCH=$a EMU_PLATFORM=$p bash -c '. ./env.sh >/dev/null && . "$B/src/macho-runtime/config.sh" && runtime_config') || {
+  info=$(MACHO_RUN_ARCH=$a MACHO_RUN_PLATFORM=$p bash -c '. ./env.sh >/dev/null && printf "%s\t%s" "$RT" "$SDK"') &&
+    config=$(MACHO_RUN_ARCH=$a MACHO_RUN_PLATFORM=$p bash -c '. ./env.sh >/dev/null && . "$B/src/macho-runtime/config.sh" && runtime_config') || {
     failed="$failed $v"
     continue
   }
@@ -102,9 +102,9 @@ for v in $VARIANTS; do
   t0=$SECONDS
   echo "Building the runtime $name ($rt, log: $logs/$name.log)"
   if [ "${V:-1}" = 0 ]; then
-    EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh >"$logs/$name.log" 2>&1
+    MACHO_RUN_ARCH=$a MACHO_RUN_PLATFORM=$p src/macho-runtime/build.sh >"$logs/$name.log" 2>&1
   else
-    EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh 2>&1 | tee "$logs/$name.log"
+    MACHO_RUN_ARCH=$a MACHO_RUN_PLATFORM=$p src/macho-runtime/build.sh 2>&1 | tee "$logs/$name.log"
   fi
   if [ "${PIPESTATUS[0]}" = 0 ]; then
     echo "Runtime $name: OK ($((SECONDS - t0)) s)"

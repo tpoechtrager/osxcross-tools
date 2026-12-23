@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # UndefinedBehaviorSanitizer in the emulator: programs built with -fsanitize=undefined (LLVM's runtime dylib next to the
-# program) give the reports that the same binary gives on macOS. Run: EMU_ARCH=x86_64|arm64 tests/ubsan/run.sh [-v] [id ...]
+# program) give the reports that the same binary gives on macOS. Run: MACHO_RUN_ARCH=x86_64|arm64 tests/ubsan/run.sh [-v] [id ...]
 #
 # TESTS lists the programs. The report is reduced by normalize.py (no addresses, only the frames of the program and
 # of the runtime) and compared with <id>.expected, together with the exit status and stdout.
 #   --gen-expected [host]   build, run on a Mac by ssh (default 192.0.2.12, directory ~/ubsan-tests) and write
 #                           the .expected files. Only for x86_64: the binary of the PC runs on the Mac.
-# Native mode (--native) is the default, EMU_NATIVE=0 selects Unicorn. ASAN_RT and UBSAN_RT are the runtime dylibs (default: those
+# Native mode (--native) is the default, MACHO_RUN_NATIVE=0 selects Unicorn. ASAN_RT and UBSAN_RT are the runtime dylibs (default: those
 # of the LLVM of clang).
 # UBSAN_PREBUILT=1 runs the programs that an earlier run built into UBSAN_OUT (copied to a host without SDK and ld64, such
 # as a phone). Without the runtime or an SDK the script says "skipped" and succeeds.
-export EMU_ARCH=${EMU_ARCH:-x86_64} EMU_PLATFORM=macos
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-x86_64} MACHO_RUN_PLATFORM=macos
 . "$(dirname "$0")/../../env.sh"
 A=$B/tests/ubsan
 [ -d "$TMPDIR/cctools/lib" ] && export LD_LIBRARY_PATH=$TMPDIR/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}   # libtapi of ld64
-EMU_RUN=${EMU_RUN:-macho-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
-OUT=${UBSAN_OUT:-$TMPDIR/ubsan-$EMU_ARCH}
+MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;; *) MACHO_RUN_LOADER=$B/$MACHO_RUN_LOADER;; esac
+OUT=${UBSAN_OUT:-$TMPDIR/ubsan-$MACHO_RUN_ARCH}
 GEN=; MACHOST=192.0.2.12; VERBOSE=0
 while [ $# -gt 0 ]; do
   case $1 in
@@ -32,9 +32,9 @@ SYMBOLIZER=$CLANG_DIR/llvm-symbolizer
 PRE=${UBSAN_PREBUILT:-0}
 [ -x "$SYMBOLIZER" ] || SYMBOLIZER=$(command -v llvm-symbolizer)
 [ $PRE = 1 ] || [ -f "$RT_UBSAN" ] || { echo "ubsan: skipped, no libclang_rt.ubsan_osx_dynamic.dylib (UBSAN_RT)"; exit 0; }
-[ $PRE = 1 ] || [ -d "$SDK" ] || { echo "ubsan: $EMU_ARCH skipped, no SDK"; exit 0; }
+[ $PRE = 1 ] || [ -d "$SDK" ] || { echo "ubsan: $MACHO_RUN_ARCH skipped, no SDK"; exit 0; }
 [ $PRE = 1 ] || [ -x "$LD" ] || { echo "ubsan: skipped, no ld64"; exit 0; }
-NATIVE_OPT=--unicorn; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
+NATIVE_OPT=--unicorn; [ "${MACHO_RUN_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
 mkdir -p "$OUT"; [ $PRE = 1 ] || cp "$RT_UBSAN" "$RT_UBSAN_MIN" "$OUT/"; [ -f "$RT_ASAN" ] && cp "$RT_ASAN" "$OUT/"
 fail=0; n=0
 ids() { awk '!/^#/ && NF {print $1}' "$A/TESTS"; }
@@ -50,9 +50,9 @@ build() { # id: compile and link (and dsymutil)
     *) cc=("$CLANG_DIR/clang");;
   esac
   # The object file stays: dsymutil reads the debug information from it (the debug map of the link).
-  "${cc[@]}" -target $EMU_ARCH-apple-macos13.0 -isysroot "$SDK" -Wno-incompatible-sysroot -O0 -g -fno-omit-frame-pointer \
+  "${cc[@]}" -target $MACHO_RUN_ARCH-apple-macos13.0 -isysroot "$SDK" -Wno-incompatible-sysroot -O0 -g -fno-omit-frame-pointer \
     "${opts[@]}" -c "$A/$src" -o "$OUT/$id.o" > "$OUT/$id.cc.log" 2>&1 \
-    && "${cc[@]}" -target $EMU_ARCH-apple-macos13.0 -isysroot "$SDK" -Wno-incompatible-sysroot "${san[@]}" \
+    && "${cc[@]}" -target $MACHO_RUN_ARCH-apple-macos13.0 -isysroot "$SDK" -Wno-incompatible-sysroot "${san[@]}" \
     -fuse-ld="$LD" "$OUT/$id.o" -o "$OUT/$id" -Wl,-rpath,@executable_path >> "$OUT/$id.cc.log" 2>&1 || return 1
   "$CLANG_DIR/dsymutil" "$OUT/$id" -o "$OUT/$id.dSYM" >> "$OUT/$id.cc.log" 2>&1
 }
@@ -73,7 +73,7 @@ for id in $(ids); do
   if ! build "$id"; then echo "FAIL $id: does not build (see $OUT/$id.cc.log)"; fail=$((fail+1)); n=$((n+1)); continue; fi
 done
 if [ -n "$GEN" ]; then
-  [ $EMU_ARCH = x86_64 ] || { echo "ubsan: --gen-expected needs EMU_ARCH=x86_64"; exit 2; }
+  [ $MACHO_RUN_ARCH = x86_64 ] || { echo "ubsan: --gen-expected needs MACHO_RUN_ARCH=x86_64"; exit 2; }
   D=asan-tests/run
   ssh "$MACHOST" "mkdir -p $D" || exit 1
   rsync -a --delete "$OUT/" "$MACHOST:$D/" --exclude '*.rc' --exclude '*.out' --exclude '*.err' --exclude '*.log' --exclude '*.o' || exit 1
@@ -97,7 +97,7 @@ for id in $(ids); do
   e=()
   for v in $(envs "$id"); do e+=(--env "$v"); done
   e+=(--env ASAN_SYMBOLIZER_PATH="$SYMBOLIZER" --env UBSAN_SYMBOLIZER_PATH="$SYMBOLIZER")
-  "$EMU_RUN" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
+  "$MACHO_RUN_LOADER" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
   echo $? > "$OUT/$id.rc"
   render "$id" > "$OUT/$id.actual"
   xfail=0; case " $(field "$id") " in *" XFAIL "*) xfail=1;; esac
@@ -111,5 +111,5 @@ for id in $(ids); do
     echo "FAIL $id: report differs from $id.expected"; head -${UBSAN_DIFF_LINES:-12} "$OUT/$id.diff"; fail=$((fail+1))
   fi
 done
-echo "ubsan $EMU_ARCH: $n tests, $fail failed"
+echo "ubsan $MACHO_RUN_ARCH: $n tests, $fail failed"
 [ $fail = 0 ]
