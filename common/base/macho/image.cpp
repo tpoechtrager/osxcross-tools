@@ -225,6 +225,11 @@ bool parseImage(const uint8_t *slice, size_t sliceSize, Image &image,
         return false;
       }
 
+      if (result.hasSignature) {
+        error = "more than one LC_CODE_SIGNATURE";
+        return false;
+      }
+
       result.hasSignature = true;
       result.signatureCommandOffset = pos;
       result.signatureOffset = read32(p + 8, be);

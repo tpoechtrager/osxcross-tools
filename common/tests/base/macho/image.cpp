@@ -177,6 +177,25 @@ TEST("zero-fill sections have no file offset") {
   CHECK_EQ(segment->sections[1].size, 0x10000u);
 }
 
+TEST("only one LC_CODE_SIGNATURE") {
+  util::Bytes data = harness::readMachO("x86_64-exe");
+  macho::Image image;
+  std::string error;
+
+  for (int count = 1; count <= 2; ++count) {
+    REQUIRE(macho::parseImage(data, image, error));
+    const size_t pos = image.headerSize + image.commandsSize;
+    REQUIRE(pos + 16 <= image.firstContentOffset);
+    util::writeLE32(data.data() + pos, 0x1d);
+    util::writeLE32(data.data() + pos + 4, 16);
+    util::writeLE32(data.data() + 16, image.commandCount + 1);
+    util::writeLE32(data.data() + 20, image.commandsSize + 16);
+    CHECK_EQ(macho::parseImage(data, image, error), count == 1);
+  }
+
+  CHECK_EQ(error, "more than one LC_CODE_SIGNATURE");
+}
+
 TEST("damaged load commands are errors") {
   const util::Bytes good = harness::readMachO("x86_64-exe");
   macho::Image image;
