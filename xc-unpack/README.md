@@ -177,6 +177,14 @@ tree for each. A missing target, a directory that contains itself and more than 
 below such links are errors. No volume with a hard-linked directory was available; the layout is  
 that of Apple's HFS sources.
 
+`x` of a disk image writes the first selected path of a file with hard links and makes the other  
+paths hard links to it, after all files are written and before the symbolic links, so their  
+mode and time are those of the one file. `--max-size` counts the data of such a file once. Where  
+the file system cannot make a link (`EPERM`, `ENOTSUP`, `EMLINK`, `EXDEV`), `x` writes a copy,  
+which counts against `--max-size` again, and the summary tells both numbers. A file that its  
+owner may not read (after the umask) is written at each path. After an error no hard link is  
+made. The archive formats other than disk images write a copy for each link.
+
 APFS is not supported. For an image without an HFS+ volume that holds an APFS container, `ls`, `cat`,  
 `x` and `rsrc` say so and exit with status 4, and `info` names the partition.
 

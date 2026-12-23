@@ -440,6 +440,10 @@ def model_cases(case):
     for i in range(60):
         big.add("small/%02d" % i, "file",
                 content=common.text_bytes("small%d" % i, 100 * i))
+    big.add("big/shared", "file", content=common.text_bytes("shared", 5000),
+            is_inode=9, mtime=1450000000)
+    big.add("small/linked-1", "file", inode=9)
+    big.add("small/linked-2", "file", inode=9)
     case.add("x-udif-big", unpack.hfs_image(big)[0],
              lines=hfs_expected(big, []))
     # Each hard link of a directory gets the entries of the directory.

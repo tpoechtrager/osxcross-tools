@@ -17,6 +17,7 @@
 #include <memory>
 #include <vector>
 
+#include "common/base/platform/directory.h"
 #include "common/base/util/text.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/compress/lzfse.h"
@@ -62,6 +63,8 @@ struct Extracter::Item {
 
   std::shared_ptr<const image::VolumeEntry> entry;
   unpack::Entry header;
+  // If not empty, the entry is a hard link of the file with this path.
+  std::string linkSource;
   bool begin; // the first piece of the entry
   bool end;   // the last one
   uint64_t offset;
@@ -262,6 +265,38 @@ image::VolumeVisitor::Action Extracter::entry(const image::VolumeEntry &e) {
   if (x.type != unpack::Entry::DIRECTORY)
     copy = std::make_shared<image::VolumeEntry>(e);
 
+  if (x.type == unpack::Entry::FILE && e.linkInode != 0 &&
+      (x.mode & 0400 & ~platform::getUmask()) != 0) {
+    const std::map<uint64_t, Source>::const_iterator it =
+        sources.find(e.linkInode);
+
+    if (it == sources.end()) {
+      // The map takes memory of the same kind as the hard link records of
+      // the other formats.
+      if (!extractor.planLink(e.path, reason)) {
+        finish();
+
+        if (!failed)
+          error = reason;
+
+        return stop();
+      }
+
+      Source &source = sources[e.linkInode];
+      source.path = e.path;
+      source.size = e.size;
+      source.mode = x.mode;
+      source.mtime = x.mtime;
+    } else if (it->second.size == e.size && it->second.mode == x.mode &&
+               it->second.mtime == x.mtime) {
+      // The link has nothing to read.
+      Item item;
+      item.header = x;
+      item.linkSource = it->second.path;
+      return add(std::move(item)) ? CONTINUE : stop();
+    }
+  }
+
   const uint64_t content = x.type == unpack::Entry::FILE ? e.size : 0;
   uint64_t offset = 0;
 
@@ -356,6 +391,9 @@ bool Extracter::write(Job &job) {
 }
 
 bool Extracter::write(Item &item) {
+  if (!item.linkSource.empty())
+    return extractor.makeHardLink(item.linkSource, item.header, error);
+
   if (item.header.type == unpack::Entry::DIRECTORY)
     return extractor.makeDirectory(item.header, error);
 

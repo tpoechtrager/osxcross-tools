@@ -1548,6 +1548,42 @@ TEST("x of a damaged disk image fails the same with any number of threads") {
   CHECK(failures > 3);
 }
 
+TEST("x makes the hard links of a disk image") {
+  const std::string work = ut::tmpDir() + "/hardlinks";
+  ut::removeAll(work);
+  REQUIRE(ut::makeDirs(work));
+  const std::string archive = harness::dataFile("x-udif-big.in");
+  const std::string target = work + "/target";
+  Result result = runX(archive, target, {"-v"}, {});
+  expectSame("status " + result.err, result.status, 0);
+  CHECK_CONTAINS(result.err, ", 2 hard links");
+
+  for (int pass = 0; pass < 2; pass++) {
+    struct stat first, info;
+    REQUIRE(lstat((target + "/big/shared").c_str(), &first) == 0);
+    CHECK_EQ(first.st_nlink, 3u);
+
+    for (const char *link : {"/small/linked-1", "/small/linked-2"}) {
+      REQUIRE(lstat((target + link).c_str(), &info) == 0);
+      CHECK_EQ(info.st_ino, first.st_ino);
+    }
+
+    expectSame("leftovers", leftovers(target), "");
+    result = runX(archive, target, {"-f", "-j", pass ? "1" : "4"}, {});
+    expectSame("again " + result.err, result.status, 0);
+  }
+
+  // The later paths are enough to get a file each; the first one that is
+  // selected is written.
+  result = runX(archive, work + "/part", {}, {"small"});
+  expectSame("part " + result.err, result.status, 0);
+  struct stat one, two;
+  REQUIRE(lstat((work + "/part/small/linked-1").c_str(), &one) == 0);
+  REQUIRE(lstat((work + "/part/small/linked-2").c_str(), &two) == 0);
+  CHECK_EQ(one.st_ino, two.st_ino);
+  CHECK_EQ(one.st_nlink, 2u);
+}
+
 TEST("x enters a target that has content for disk images, and -f again") {
   for (const char *format : {"x-udif", "x-macbinary"}) {
     const std::string name = format;

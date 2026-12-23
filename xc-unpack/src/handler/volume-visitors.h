@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -63,7 +64,8 @@ public:
   bool failed;
 };
 
-// "x": writes the entries. A hard link is a copy: every entry has the data.
+// "x": writes the entries. The first selected path of a file with hard links
+// is written, the later ones become hard links to it.
 //
 // The thread that walks the volume also writes, in the order of the entries.
 // With more than one thread, workers read and decode the content of the next
@@ -107,11 +109,21 @@ private:
   bool write(Job &job);
   bool write(Item &item);
 
+  // The first path of a linked inode that was written, and what its later
+  // links must agree with.
+  struct Source {
+    std::string path;
+    uint64_t size;
+    uint32_t mode;
+    int64_t mtime;
+  };
+
   size_t maxJobs;
   size_t maxBytes;
   size_t pendingJobs;
   size_t pendingBytes;
   std::unique_ptr<Job> batch; // not queued yet
+  std::map<uint64_t, Source> sources; // by inode number
   // Last, so that the workers are joined first. Null without workers.
   std::unique_ptr<util::OrderedPool> pool;
 };
