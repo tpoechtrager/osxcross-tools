@@ -4,7 +4,6 @@
    dlopen. */
 #include <dlfcn.h>
 #include <emu-ptrauth.h>
-#include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,18 +30,35 @@ extern void emu_finalize_range(uintptr_t lo, uintptr_t hi); /* include/cxa-atexi
 extern void emu_image_added(const void* mh);                /* dyld-images.c */
 extern void emu_image_removed(const void* mh, intptr_t slide);
 
-#ifndef PTHREAD_RECURSIVE_MUTEX_INITIALIZER /* the iPhoneOS 4.2 SDK lacks it; the signature of later SDKs */
-#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER {0x32AAABA2, {0}}
-#endif
-static pthread_mutex_t lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER;
+/* The lock, of this file's own making so that fork can see its owner. Also for the callbacks of dyld-images.c. */
+static volatile int lock;
+static volatile unsigned long owner; /* the number of the thread that holds it, 0: none */
+static unsigned depth;
 
-/* For the callbacks of dyld-images.c, which this lock guards as well. */
 void emu_dyld_lock(void) {
-  pthread_mutex_lock(&lock);
+  unsigned long me = emu_tself();
+
+  if (__atomic_load_n(&owner, __ATOMIC_RELAXED) != me) {
+    emu_lock(&lock);
+    __atomic_store_n(&owner, me, __ATOMIC_RELAXED);
+  }
+  depth++;
 }
 
 void emu_dyld_unlock(void) {
-  pthread_mutex_unlock(&lock);
+  if (!--depth) {
+    __atomic_store_n(&owner, 0, __ATOMIC_RELAXED);
+    emu_unlock(&lock);
+  }
+}
+
+/* The child of fork. A thread that held the lock does not exist here, unless it is the calling one. */
+void emu_dyld_after_fork(void) {
+  if (owner != emu_tself()) {
+    owner = 0;
+    depth = 0;
+    lock = 0;
+  }
 }
 
 /* The message of the last failure of each thread (4096 is MAXT of pthread-stubs.c), NULL once dlerror has
@@ -104,7 +120,7 @@ void* dlopen(const char* path, int mode) {
   inits = malloc(MAX_ENTRIES * 5 * sizeof *inits);
   if (!inits)
     return 0;
-  pthread_mutex_lock(&lock);
+  emu_dyld_lock();
   if (call(&r, OP_OPEN, (word)path, (word)mode, (word)__builtin_return_address(0), inits, MAX_ENTRIES) == 0) {
     h = (void*)r.result;
     /* Each new image (initializer ranges and mach header), dependencies first. dyld tells the callbacks about
@@ -115,7 +131,7 @@ void* dlopen(const char* path, int mode) {
       emu_run_init_entry(inits + 5 * i);
   }
 
-  pthread_mutex_unlock(&lock);
+  emu_dyld_unlock();
   free(inits);
   return h;
 }
@@ -127,9 +143,9 @@ _Bool dlopen_preflight(const char* path) {
 
   if (!path || !*path)
     return 0;
-  pthread_mutex_lock(&lock);
+  emu_dyld_lock();
   ok = call(&r, OP_PREFLIGHT, (word)path, (word)RTLD_LAZY, (word)__builtin_return_address(0), 0, 0) == 0;
-  pthread_mutex_unlock(&lock);
+  emu_dyld_unlock();
   return ok;
 }
 
@@ -138,9 +154,9 @@ void* dlsym(void* handle, const char* name) {
 
   if (!name)
     return 0;
-  pthread_mutex_lock(&lock);
+  emu_dyld_lock();
   call(&r, OP_SYM, (word)handle, (word)name, (word)__builtin_return_address(0), 0, 0);
-  pthread_mutex_unlock(&lock);
+  emu_dyld_unlock();
 #ifdef __arm64e__
   if (r.count) /* the symbol is code: dyld gives a function pointer */
     return EMU_SIGN_FUNCTION(r.result);
@@ -158,7 +174,7 @@ int dlclose(void* handle) {
   gone = malloc(MAX_ENTRIES * 5 * sizeof *gone);
   if (!gone)
     return -1;
-  pthread_mutex_lock(&lock);
+  emu_dyld_lock();
   if (call(&r, OP_CLOSE, (word)handle, 0, 0, gone, MAX_ENTRIES) != 0)
     rc = -1;
   else if (r.count) {
@@ -177,7 +193,7 @@ int dlclose(void* handle) {
     call(&r, OP_UNLOAD, 0, 0, 0, 0, 0);
   }
 
-  pthread_mutex_unlock(&lock);
+  emu_dyld_unlock();
   free(gone);
   return rc;
 }
@@ -195,9 +211,9 @@ int dladdr(const void* addr, Dl_info* info) {
   struct request r;
   unsigned long out[5];
 
-  pthread_mutex_lock(&lock);
+  emu_dyld_lock();
   long rc = call(&r, OP_ADDR, (word)addr, 0, 0, out, 1);
-  pthread_mutex_unlock(&lock);
+  emu_dyld_unlock();
   if (rc != 0)
     return 0;
 

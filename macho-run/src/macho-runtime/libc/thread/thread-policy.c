@@ -1,8 +1,8 @@
 /* thread_policy_set and thread_policy_get. The policies are hints about scheduling, which the host does: they are
    kept per thread and read back as on macOS 26, and change nothing else. */
+#include <emu-fork.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <pthread.h>
 
 extern int emu_thread_runs(unsigned id);
 extern unsigned emu_thread_starts(unsigned id);
@@ -22,7 +22,8 @@ struct policies {
 };
 
 static struct policies* list;
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int lock;
+EMU_FORK_LOCK(lock, EMU_RANK_OUTER);
 
 /* The number of integers of a flavor, 0 for an unknown one. */
 static unsigned words(int flavor) {
@@ -113,7 +114,7 @@ int thread_policy_set(unsigned thread, int flavor, int* info, unsigned count) {
   if (!n || count < n)
     return KERN_INVALID_ARGUMENT;
 
-  pthread_mutex_lock(&lock);
+  emu_lock(&lock);
   p = find(thread);
 
   if (!p) {
@@ -131,7 +132,7 @@ int thread_policy_set(unsigned thread, int flavor, int* info, unsigned count) {
       p->realtime = 0;
   }
 
-  pthread_mutex_unlock(&lock);
+  emu_unlock(&lock);
   return result;
 }
 
@@ -145,7 +146,7 @@ int thread_policy_get(unsigned thread, int flavor, int* info, unsigned* count, i
   if (!n || *count < n)
     return KERN_INVALID_ARGUMENT;
 
-  pthread_mutex_lock(&lock);
+  emu_lock(&lock);
   p = find(thread);
 
   if (!p || *get_default || (flavor == TIME_CONSTRAINT && !p->realtime) || (flavor == EXTENDED && p->realtime)) {
@@ -159,6 +160,6 @@ int thread_policy_get(unsigned thread, int flavor, int* info, unsigned* count, i
   for (unsigned i = 0; i < n; i++)
     info[i] = f[i];
 
-  pthread_mutex_unlock(&lock);
+  emu_unlock(&lock);
   return KERN_SUCCESS;
 }

@@ -3,6 +3,7 @@
    ones depends on the SDK and the minimum version. selftest/libc-atomic-old.c checks them against it. On armv6 the
    64-bit ones end in atomic8-armv6.c. */
 #include <TargetConditionals.h>
+#include <emu-fork.h>
 #include <sched.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -95,6 +96,7 @@ void _os_nospin_lock_unlock(volatile int32_t* l) {
    little for a double-word compare-and-swap on ARM. Unlike Apple's queues they are not safe to use in a signal
    handler. */
 static volatile int queue_lock;
+EMU_FORK_LOCK(queue_lock, EMU_RANK_VALUE);
 
 #define LINK(elem, offset) (*(void**)((char*)(elem) + (offset)))
 

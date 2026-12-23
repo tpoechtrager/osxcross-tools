@@ -237,10 +237,37 @@ The thread that called `fork` ends the process of the child, also when it is not
 
 `fork` of the runtime ([libc/process/fork.c](src/macho-runtime/libc/process/fork.c)) takes the locks of the C library first, because  
 their owners do not exist in the child. A static lock is registered with `EMU_FORK_LOCK` and a rank  
-([include/emu-fork.h](src/macho-runtime/include/emu-fork.h)): a thread that holds a lock may only take one of a  
-higher rank. Register every new lock that a child may need. The caches of `malloc` are not registered: `fork` takes those  
-that are free after all other locks and never waits for one (`emu_heap_fork`), because their holder may be suspended. The  
-others stay locked in the child, which uses the heap instead.
+([include/emu-fork.h](src/macho-runtime/include/emu-fork.h)). Register every new lock that a child may need.  
+
+A thread that holds a lock may only take one of a higher rank, never one of its own or a lower rank.  
+`fork` takes them from the lowest rank up, so it cannot deadlock with a thread that follows this rule.
+
+| Rank | Locks |
+|---|---|
+| `CALLS_OUT` (5) | `user_from_uid` names, asl. Their holders call `getpwuid`, `localtime`, `strftime` and `malloc`, which take locks of higher ranks. |
+| `OUTER` (10) | `pthread_atfork` list, `__cxa_atexit` list, dispatch timers, locale state, time zone, Mach semaphores, Mach clock ports, thread policies |
+| `LIST` (20) | stream list, `atexit` |
+| `VALUE` (30) | POSIX semaphore slots, `rand`, `random`, `rand48`, old atomic queues, `sbrk` |
+| `ENV` (40) | environment |
+| `THREADS` (50) | threads and keys |
+| zones | the zone list and the `force_lock` of every registered zone (`emu_zones_lock`) |
+| `HEAP` (60) | heap |
+
+The locks of `OUTER` and the ranks below may be held while `malloc` runs, so the zones come after them: a  
+zone of the program (AddressSanitizer) has a lock of its own that its `malloc` takes. The clock ports are held  
+across Mach port calls. Their lock is not in the list, as the child resets it (`emu_mach_after_fork`).  
+
+The lock of `dlopen` is not taken either. Initializers and image callbacks run under it, and one of them may  
+wait for the thread that forks. The child resets the lock when another thread held it (`emu_dyld_after_fork`),  
+so it can see an image whose initializers have not run to the end.
+
+The caches of `malloc` are not registered: `fork` takes those that are free after all other locks and never  
+waits for one (`emu_heap_fork`), because their holder may be suspended. The others stay locked in the child,  
+which uses the heap instead.
+
+The Objective-C runtime is a library of its own and takes its locks in `pthread_atfork` handlers  
+([objc/objc-runtime.c](src/macho-runtime/objc/objc-runtime.c)), before the locks above. Their order is in the  
+comment there.
 
 ### vfork with `--native`
 

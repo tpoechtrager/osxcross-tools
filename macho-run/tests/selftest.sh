@@ -331,6 +331,7 @@ thr-cancel thr-cancel 0 -- --timeout 60
 thr-stress thr-stress 0 -- --timeout 120
 thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
 thr-atfork thr-atfork 0 -- --timeout 60
+thr-fork-locks thr-fork-locks 0 -- --timeout 120
 time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
 time-format time-format 0 -- --timeout 60
 time-calendar time-calendar 0

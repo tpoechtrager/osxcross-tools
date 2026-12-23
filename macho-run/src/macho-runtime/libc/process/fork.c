@@ -14,6 +14,7 @@ extern void emu_threads_after_fork(void); /* pthread-stubs.c */
 extern uint64_t emu_heap_fork(void);      /* malloc.c */
 extern void emu_heap_after_fork(uint64_t held, int child);
 __attribute__((weak)) void emu_zones_lock(int on) { (void)on; } /* malloc-zone.c */
+__attribute__((weak)) void emu_dyld_after_fork(void) {}        /* dlfcn.c */
 
 /* pthread_atfork: PREPARE in the reverse order of registration before the fork, PARENT and CHILD in the order of
    registration after it. */
@@ -43,9 +44,7 @@ extern struct emu_fork_lock locks_end[] __asm("section$end$__DATA$__emu_forklock
 
 static void library_locks(int on) {
   long rank = 0;
-
-  if (on)
-    emu_zones_lock(1);
+  int zones = 0;
 
   for (;;) { /* one rank after the other */
     long next = 0;
@@ -59,6 +58,13 @@ static void library_locks(int on) {
       break;
     rank = next;
 
+    /* The holders of the locks before the heap allocate, which a zone of the program may do with a lock of its
+       own. */
+    if (on && !zones && rank >= EMU_RANK_HEAP) {
+      emu_zones_lock(1);
+      zones = 1;
+    }
+
     for (struct emu_fork_lock* l = locks_start; l < locks_end; l++) {
       if (l->rank != rank)
         continue;
@@ -71,6 +77,8 @@ static void library_locks(int on) {
 
   if (!on)
     emu_zones_lock(0);
+  else if (!zones)
+    emu_zones_lock(1);
 }
 
 static pid_t copy_process(void) {
@@ -80,8 +88,10 @@ static pid_t copy_process(void) {
   int r = emu_fork();
 
   emu_heap_after_fork(caches, r == 0);
-  if (r == 0)
+  if (r == 0) {
     emu_threads_after_fork(); /* before a lock wakes a waiter of the parent */
+    emu_dyld_after_fork();
+  }
   library_locks(0);
 
   if (r == 0) {

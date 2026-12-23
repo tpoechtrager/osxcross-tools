@@ -1,8 +1,8 @@
 /* The <asl.h> calls within one process: messages, queries and clients in memory, and the files that a client writes
    to (ASL_OPT_STDERR, asl_add_log_file, asl_add_output_file). There is no log daemon and no message store: what goes
    to no file is dropped, and asl_search finds nothing. */
+#include <emu-fork.h>
 #include <errno.h>
-#include <pthread.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -44,7 +44,8 @@ struct asl_object {
 typedef struct asl_object* asl_t;
 
 /* Guards all objects. A client is meant for one thread, but the default client is shared. */
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int lock;
+EMU_FORK_LOCK(lock, EMU_RANK_CALLS_OUT);
 static struct asl_object default_client = {TYPE_CLIENT, 1, 0, 0, 0, 0, FILTER_UPTO(LEVEL_NOTICE), 0, 0};
 
 static const char* const level_names[] = {"Emergency", "Alert", "Critical", "Error",
@@ -193,9 +194,9 @@ static int set_locked(asl_t object, const char* key, const char* value, uint32_t
     errno = EINVAL;
     return -1;
   }
-  pthread_mutex_lock(&lock);
+  emu_lock(&lock);
   r = set_pair(object, key, value, op);
-  pthread_mutex_unlock(&lock);
+  emu_unlock(&lock);
   return r;
 }
 
@@ -214,7 +215,7 @@ int asl_unset(asl_t object, const char* key) {
     errno = EINVAL;
     return -1;
   }
-  pthread_mutex_lock(&lock);
+  emu_lock(&lock);
   p = find(object, key);
   if (p) {
     free(p->key);
@@ -222,7 +223,7 @@ int asl_unset(asl_t object, const char* key) {
     object->n_pairs--;
     memmove(p, p + 1, (size_t)(object->pairs + object->n_pairs - p) * sizeof *p);
   }
-  pthread_mutex_unlock(&lock);
+  emu_unlock(&lock);
   return 0;
 }
 
@@ -268,9 +269,9 @@ int asl_add_output_file(asl_t client, int fd, const char* message_format, const 
     errno = EBADF;
     return -1;
   }
-  pthread_mutex_lock(&lock);
+  emu_lock(&lock);
   r = add_output(client ? client : &default_client, fd, message_format, time_format, filter, encoding);
-  pthread_mutex_unlock(&lock);
+  emu_unlock(&lock);
   return r;
 }
 
@@ -300,14 +301,14 @@ int asl_remove_log_file(asl_t client, int fd) {
 
   if (!client)
     client = &default_client;
-  pthread_mutex_lock(&lock);
+  emu_lock(&lock);
   o = find_output(client, fd);
   if (o) {
     free(o->message_format);
     free(o->time_format);
     *o = client->outputs[--client->n_outputs];
   }
-  pthread_mutex_unlock(&lock);
+  emu_unlock(&lock);
   return o ? 0 : -1;
 }
 
@@ -455,7 +456,7 @@ static int send_message(asl_t client, asl_t message, int level, const char* text
   snprintf(number, sizeof number, "%d", (int)getpid());
   set_pair(&full, "PID", number, 0);
 
-  pthread_mutex_lock(&lock);
+  emu_lock(&lock);
   sources[0] = client;
   sources[1] = message;
   for (int s = 0; s < 2; s++)
@@ -469,7 +470,7 @@ static int send_message(asl_t client, asl_t message, int level, const char* text
   for (uint32_t i = 0; i < client->n_outputs; i++)
     if (client->outputs[i].filter & (1 << level))
       write_line(&full, &client->outputs[i], level);
-  pthread_mutex_unlock(&lock);
+  emu_unlock(&lock);
 
   for (uint32_t i = 0; i < full.n_pairs; i++) {
     free(full.pairs[i].key);

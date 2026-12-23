@@ -1,6 +1,7 @@
 /* The clock service of Mach: host_get_clock_service and clock_get_time. The two clocks are ports of the task (so that
    mach_port_deallocate works), SYSTEM_CLOCK the time since the start of the host (without sleep) and CALENDAR_CLOCK
    the time of day. */
+#include <emu-fork.h>
 #include <mach/clock.h>
 #include <mach/clock_types.h>
 #include <mach/mach.h>
@@ -11,7 +12,8 @@ extern void emu_unlock(volatile int*);
 
 #define HOST_CLOCKS 2
 static mach_port_t ports[HOST_CLOCKS];
-static volatile int lock;
+static volatile int lock; /* ports */
+EMU_FORK_LOCK(lock, EMU_RANK_OUTER);
 
 kern_return_t host_get_clock_service(host_t host, clock_id_t id, clock_serv_t* clock) {
   (void)host;

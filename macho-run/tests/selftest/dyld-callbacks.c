@@ -1,8 +1,10 @@
 /* Threads that call _dyld_register_func_for_add_image at the same time: dlopen calls every one of them.
-   Each round is a child process with an empty list of its own. */
+   Each round is a child process with an empty list of its own. Then fork while a thread holds the lock of
+   dlopen: fork must not wait for it, and the child must be able to take it. */
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -48,6 +50,54 @@ static int round_of_threads(void) {
   return calls != N * EACH;
 }
 
+static volatile int inside, release;
+
+/* Runs under the lock of dlopen. */
+static void slow(const struct mach_header* mh, intptr_t slide) {
+  (void)mh, (void)slide;
+  inside = 1;
+  while (!release)
+    usleep(1000);
+}
+
+static void* hold(void* a) {
+  _dyld_register_func_for_add_image(slow);
+  return a;
+}
+
+/* The child of fork must end within 3 s. An alarm would not reach a child that waits for a mutex. */
+static int ends(pid_t p) {
+  int st = 0;
+  for (int i = 0; i < 3000; i++) {
+    if (waitpid(p, &st, WNOHANG) == p)
+      return !st;
+    usleep(1000);
+  }
+  kill(p, SIGKILL);
+  waitpid(p, &st, 0);
+  return 0;
+}
+
+static int fork_in_callback(void) {
+  pthread_t t;
+
+  if (pthread_create(&t, 0, hold, 0))
+    return 2;
+  while (!inside)
+    usleep(1000);
+  pid_t p = fork();
+  if (!p) {
+    dlsym(RTLD_DEFAULT, "printf");
+    _exit(0);
+  }
+  int ok = p > 0 && ends(p);
+  release = 1;
+  pthread_join(t, 0);
+  if (!ok)
+    puts("fork while dlopen is locked: the child hangs");
+  return !ok;
+}
+
 int main(void) {
   for (int r = 0; r < 20; r++) {
     int st = 0;
@@ -61,5 +111,5 @@ int main(void) {
     if (p < 0 || waitpid(p, &st, 0) != p || st)
       return 1;
   }
-  return 0;
+  return fork_in_callback();
 }
