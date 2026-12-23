@@ -17,6 +17,9 @@
 #              (manifest.txt)
 #   aea/       AEA files of profile 0 that a small writer makes
 #              (manifest.txt)
+#   apfs/      APFS containers, plain and sealed, valid, damaged and with
+#              features that are not read, with the listing of the valid ones
+#              (manifest.txt; fixtures/apfs.py)
 #   adc/       ADC streams from a small encoder in fixtures/adc.py
 #              (manifest.txt)
 #   xz/        xz streams written by Python's lzma and the xz tool
@@ -55,9 +58,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import (aar, adc, aea, common, cpio, cpiolinks,  # noqa: E402
-                      hfsdisk, hfsplus, inflate, lzfse, lzvn, partitions,
-                      pbzx, udif, xar,
+from fixtures import (aar, adc, aea, apfs, common, cpio,  # noqa: E402
+                      cpiolinks, hfsdisk, hfsplus, inflate, lzfse, lzvn,
+                      partitions, pbzx, udif, xar,
                       xardata, xarmeta, xarodd, xml, xz)
 from fixtures.json_cases import generate_json  # noqa: E402
 from fixtures.macho_cases import generate_macho  # noqa: E402
@@ -73,9 +76,9 @@ def main():
     generate_macho(out)
     generate_json()
 
-    for module in (aar, adc, aea, cpio, cpiolinks, hfsdisk, hfsplus, inflate,
-                   lzfse, lzvn, partitions, pbzx, udif, xar, xardata, xarmeta, xarodd,
-                   xml, xz):
+    for module in (aar, adc, aea, apfs, cpio, cpiolinks, hfsdisk, hfsplus,
+                   inflate, lzfse, lzvn, partitions, pbzx, udif, xar, xardata,
+                   xarmeta, xarodd, xml, xz):
         module.write(os.path.join(out, module.__name__.split(".")[-1]))
 
 
