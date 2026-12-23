@@ -101,10 +101,11 @@ TEST("the option names of the hash types") {
   types.clear();
   REQUIRE(policy::parseHashTypes("sha384,sha256_truncated,sha256,sha1",
                                  types));
-  const uint8_t expected[] = {signature::HashTypeSHA384,
-                              signature::HashTypeSHA256Truncated,
+  // In the order of the types, without repetitions.
+  const uint8_t expected[] = {signature::HashTypeSHA1,
                               signature::HashTypeSHA256,
-                              signature::HashTypeSHA1};
+                              signature::HashTypeSHA256Truncated,
+                              signature::HashTypeSHA384};
   CHECK(types == std::vector<uint8_t>(expected, expected + 4));
 
   types.clear();

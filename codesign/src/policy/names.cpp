@@ -13,6 +13,8 @@
 
 #include "policy/names.h"
 
+#include <algorithm>
+
 #include <cctype>
 #include <cstdlib>
 
@@ -185,6 +187,10 @@ bool parseHashTypes(const std::string &text, std::vector<uint8_t> &types) {
     start = comma + 1;
   }
 
+  // Apple's codesign orders the CodeDirectories by hash type, whatever the
+  // order of the option, and the CDHashes in the CMS signature follow them.
+  std::sort(types.begin(), types.end());
+  types.erase(std::unique(types.begin(), types.end()), types.end());
   return true;
 }
 

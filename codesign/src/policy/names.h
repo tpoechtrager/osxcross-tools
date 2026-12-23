@@ -49,8 +49,8 @@ std::string getHashTypeName(uint8_t hashType);
 
 // The hash types of the option --digest-algorithm: "sha1", "sha256",
 // "sha256_truncated" and "sha384" joined by ",". They are appended to
-// 'types'. Fails at the first name that is none of them, with the types
-// before it appended.
+// 'types', which is then sorted and without repetitions. Fails at the first
+// name that is none of them, with the types before it appended.
 bool parseHashTypes(const std::string &text, std::vector<uint8_t> &types);
 
 } // namespace policy

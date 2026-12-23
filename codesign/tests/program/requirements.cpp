@@ -290,3 +290,18 @@ TEST("$self.identifier in a requirement") {
                .out,
            "designated => identifier \"com.example.lib\"\n");
 }
+
+TEST("digest algorithms in another order with a certificate") {
+  const std::string pki = harness::makeApplePKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+
+  for (const char *digests : {"sha256,sha1", "sha384,sha256,sha384"}) {
+    ut::Context context(digests);
+    REQUIRE(harness::runCodesign(
+                {"-f", "-s", pki + "/developer-id-identity.pem",
+                 "--timestamp=none",
+                 std::string("--digest-algorithm=") + digests, path})
+                .exitCode == 0);
+    CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+  }
+}
