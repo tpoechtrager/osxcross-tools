@@ -295,7 +295,7 @@ Stubs that fail like a system without the feature (no abort, the errno values of
 
 | Functions                                                      | Result                           |
 |----------------------------------------------------------------|----------------------------------|
-| `clonefile`, `fsctl`, `gethostuuid`, `kdebug_trace`            | -1, `ENOTSUP`                    |
+| `clonefile`, `fsctl`, `kdebug_trace`                           | -1, `ENOTSUP`                    |
 | `tcgetattr`, `tcsetattr`                                       | -1, `ENOTTY`                     |
 
 ## File descriptors and process state

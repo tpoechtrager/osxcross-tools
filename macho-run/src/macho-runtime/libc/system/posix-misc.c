@@ -3,6 +3,7 @@
    services that the emulator does not have. They fail the way a system without the feature does. The errno
    values are those of Darwin. */
 #include <errno.h>
+#include <fcntl.h>
 #include <pwd.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -124,11 +125,39 @@ int getentropy(void* buf, size_t len) {
   return 0;
 }
 
+/* The UUID of this computer, made of the id that Linux and FreeBSD give an installation (or of the host name), which stays
+   the same between runs. A UUID of version 5, as on macOS. */
 int gethostuuid(unsigned char uu[16], const struct timespec* wait) {
-  (void)uu;
+  static const char* const files[] = {"/etc/machine-id", "/etc/hostid"};
+  char id[256] = "macho-run host ";
+  size_t used = strlen(id);
+  ssize_t n = 0;
+  unsigned char md[32];
+
   (void)wait;
-  errno = ENOTSUP;
-  return -1;
+
+  for (int i = 0; i < 2 && n <= 0; i++) {
+    int saved = errno, fd = open(files[i], O_RDONLY | O_CLOEXEC);
+
+    if (fd >= 0) {
+      n = read(fd, id + used, sizeof id - used);
+      close(fd);
+    }
+
+    errno = saved;
+  }
+
+  if (n <= 0) {
+    if (gethostname(id + used, sizeof id - used - 1) < 0)
+      return -1;
+    n = (ssize_t)strlen(id + used);
+  }
+
+  CC_SHA256(id, (uint32_t)(used + (size_t)n), md);
+  memcpy(uu, md, 16);
+  uu[6] = (unsigned char)((uu[6] & 0x0f) | 0x50);
+  uu[8] = (unsigned char)((uu[8] & 0x3f) | 0x80);
+  return 0;
 }
 
 /* ---- services that do not exist ---- */
@@ -301,22 +330,42 @@ typedef unsigned long sysarg_t;
 
 long emu_syscall6(const sysarg_t args[6], int number);
 
-int syscall(int number, ...) {
+/* __syscall is the same with a 64-bit result, for calls that return an offset or a pointer. */
+static long syscall_args(int number, va_list ap) {
   sysarg_t args[6];
-  va_list ap;
   long r;
 
-  va_start(ap, number);
   for (int i = 0; i < 6; i++)
     args[i] = va_arg(ap, unsigned long);
-  va_end(ap);
   r = emu_syscall6(args, number);
   if (r < 0 && r >= -4095) {
     errno = (int)-r;
     return -1;
   }
+  return r;
+}
+
+int syscall(int number, ...) {
+  va_list ap;
+  long r;
+
+  va_start(ap, number);
+  r = syscall_args(number, ap);
+  va_end(ap);
   return (int)r;
 }
+
+#ifdef __LP64__
+long __syscall(long number, ...) {
+  va_list ap;
+  long r;
+
+  va_start(ap, number);
+  r = syscall_args((int)number, ap);
+  va_end(ap);
+  return r;
+}
+#endif
 
 int nice(int increment) {
   errno = 0;

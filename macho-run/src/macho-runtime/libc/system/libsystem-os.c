@@ -578,6 +578,11 @@ void xpc_dictionary_set_string(void* dict, const char* key, const char* value) {
   (void)value;
 }
 
+/* Go's runtime calls it once before a fork and ignores the result. There are no date objects. */
+void* xpc_date_create_from_current(void) {
+  return 0;
+}
+
 /* clangd imports the XPC service entry points. It uses them only when started as an XPC service. */
 struct {
   struct emu_os_object head;

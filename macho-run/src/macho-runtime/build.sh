@@ -432,6 +432,9 @@ echo "llvm-ar rcs $O/libhelpers.a $O/hobj/*.o"
 rm -f "$O/libhelpers.a"
 llvm-ar rcs "$O/libhelpers.a" "$O"/hobj/*.o
 echo "  libhelpers.a: $n objects; not for this target: $skipped"
+# The __int128 helpers that programs import from libSystem: division and the conversions from and to float and double.
+INT128="-u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 -u ___floattidf -u ___floatuntidf -u ___floattisf
+  -u ___floatuntisf -u ___fixdfti -u ___fixunsdfti -u ___fixsfti -u ___fixunssfti"
 step "libsystem (the C library as the image that stands in for libSystem)"
 # The functions of dyld/interposable.c: libc-interposable.a is libc.a with their definitions renamed to
 # emu_real_<name> and with interposable.o, which defines <name>. The units of the split among them (the heap), memcpy,
@@ -470,7 +473,7 @@ if [ "$MACHO_RUN_ARCH" = arm64 ] || [ "$MACHO_RUN_ARCH" = arm64e ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch $MACHO_RUN_ARCH -static $STARTS -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" $INT128 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # x86_64: the same, with the entry code of dyld-start-x86_64.S.
@@ -479,7 +482,7 @@ if [ $X64 = 1 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch x86_64 -static -e start_dyn $MACHO_RUN_LD_MIN "$MACHO_RUN_VER" $MACHO_RUN_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" $INT128 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # arm64_32: like armv7k, with the entry code of dyld-start-arm64_32.S.

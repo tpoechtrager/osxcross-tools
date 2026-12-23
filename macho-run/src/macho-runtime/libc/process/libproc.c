@@ -255,6 +255,7 @@ int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* 
 }
 
 #if defined(__has_include) && __has_include(<libproc.h>)
+#include <dlfcn.h>
 #include <libproc.h>
 #include <mach-o/dyld.h>
 
@@ -297,6 +298,25 @@ int proc_pidpath(int pid, void* buffer, uint32_t size) {
 
   strcpy(buffer, real);
   return (int)strlen(real);
+}
+
+/* The file of the image that has ADDRESS, for the program itself. Without a file the result is an empty name, as on macOS. */
+int proc_regionfilename(int pid, uint64_t address, void* buffer, uint32_t size) {
+  Dl_info info;
+
+  if (!self(pid)) {
+    errno = EPERM;
+    return 0;
+  }
+  if (!dladdr((const void*)(uintptr_t)address, &info) || !info.dli_fname)
+    return 0;
+  if (strlen(info.dli_fname) >= size) {
+    errno = ENOMEM;
+    return 0;
+  }
+
+  strcpy(buffer, info.dli_fname);
+  return (int)strlen(info.dli_fname);
 }
 
 int proc_name(int pid, void* buffer, uint32_t size) {

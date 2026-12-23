@@ -1,7 +1,8 @@
 /* macOS x86_64: the calls with the struct stat and struct statfs of 32-bit inode numbers, which the plain names
    (without $INODE64) have there. Programs built with _DARWIN_NO_64_BIT_INODE and AddressSanitizer call them. They
    convert the result of the calls with $INODE64. Built with -D_DARWIN_NO_64_BIT_INODE, so that the headers declare
-   the old structs and the plain names. */
+   the old structs and the plain names. stat64 and the others are second names of the calls with $INODE64; Go programs
+   import them. */
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
@@ -104,4 +105,36 @@ int getmntinfo(struct statfs** out, int flags) {
   list = v;
   *out = v;
   return n;
+}
+
+int stat64(const char* path, struct stat64* s) {
+  return stat64_(path, s);
+}
+
+int lstat64(const char* path, struct stat64* s) {
+  return lstat64_(path, s);
+}
+
+int fstat64(int fd, struct stat64* s) {
+  return fstat64_(fd, s);
+}
+
+int fstatat64_(int, const char*, struct stat64*, int) __asm("_fstatat$INODE64");
+int fstatat64(int fd, const char* path, struct stat64* s, int flags) {
+  return fstatat64_(fd, path, s, flags);
+}
+
+int statfs64(const char* path, struct statfs64* s) {
+  return statfs64_(path, s);
+}
+
+int fstatfs64(int fd, struct statfs64* s) {
+  return fstatfs64_(fd, s);
+}
+
+/* select without the suffix $1050, which the headers add for macOS 10.5 and later. */
+int select1050(int, void*, void*, void*, void*) __asm("_select$1050");
+int select_plain(int n, void* r, void* w, void* e, void* tv) __asm("_select");
+int select_plain(int n, void* r, void* w, void* e, void* tv) {
+  return select1050(n, r, w, e, tv);
 }

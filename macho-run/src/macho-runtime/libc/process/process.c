@@ -214,6 +214,13 @@ int posix_spawnattr_destroy(void** p) {
 
 #define ATTR(p) ((struct attr*)*(p))
 
+/* Whether the child answers for its own privacy permissions. There are none to ask for here. */
+int responsibility_spawnattrs_setdisclaim(void** p, int disclaim) {
+  (void)p;
+  (void)disclaim;
+  return 0;
+}
+
 int posix_spawnattr_setflags(void** p, short flags) {
   if (!p || !*p)
     return EINVAL;

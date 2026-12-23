@@ -39,6 +39,21 @@ int task_set_exception_ports(void) {
   return 5;
 }
 
+int task_swap_exception_ports(void) {
+  return 5;
+}
+
+/* The program cannot trace another process, nor be traced by one: PT_DENY_ATTACH (31) has nothing to refuse. */
+int ptrace(int request, int pid, char* addr, int data) {
+  (void)pid;
+  (void)addr;
+  (void)data;
+  if (request == 31)
+    return 0;
+  errno = EPERM;
+  return -1;
+}
+
 #include <stdarg.h>
 #include <stdint.h>
 #include <sys/mman.h>

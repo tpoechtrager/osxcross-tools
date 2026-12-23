@@ -595,3 +595,12 @@ char* inet_ntoa(struct in_addr in) {
   ntop4((const unsigned char*)&in.s_addr, text);
   return text;
 }
+
+/* There are no netgroups on the host side, so nothing is in one. */
+int innetgr(const char* group, const char* host, const char* user, const char* domain) {
+  (void)group;
+  (void)host;
+  (void)user;
+  (void)domain;
+  return 0;
+}
