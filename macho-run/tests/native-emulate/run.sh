@@ -20,7 +20,7 @@ run decode "$OUT/decode"
 if [ "$(uname -sm)" = "Linux aarch64" ]; then
   R=$B/src/native-runner
   EMULATION=("$R/emulate-aarch64.c" "$R/access-aarch64.S" "$R/emulate-float-aarch64.c" "$R/float-aarch64.S"
-    "$R/emulate-half-aarch64.c" "$R/emulate-crypto-aarch64.c")
+    "$R/emulate-half-aarch64.c" "$R/emulate-crypto-aarch64.c" "$R/emulate-system-aarch64.c")
   "$CLANG_DIR/clang" -std=c11 -O2 $WARN "$S/emulate.c" "$S/run-insn-aarch64.S" "${EMULATION[@]}" -o "$OUT/emulate" &&
     "$CLANG_DIR/clang" -std=c11 -O2 $WARN -pthread "$S/order.c" "${EMULATION[@]}" -o "$OUT/order" ||
     { echo "native-emulate: cannot build the tests of the emulation"; exit 1; }

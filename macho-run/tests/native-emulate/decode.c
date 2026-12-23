@@ -250,6 +250,35 @@ static const struct {
     {0x6e61f820, A64_FRINTTS}, /* frint64x v0.2d, v1.2d */
     {0x4e21f820, A64_FRINTTS}, /* frint64z v0.4s, v1.4s */
     {0x6e61e820, A64_FRINTTS}, /* frint32x v0.2d, v1.2d */
+    {0xd500401f, A64_FLAGM}, /* cfinv */
+    {0xba1f842f, A64_FLAGM}, /* rmif x1, #63, #15 */
+    {0xba0007e0, A64_FLAGM}, /* rmif xzr, #0, #0 */
+    {0x3a00082d, A64_FLAGM}, /* setf8 w1 */
+    {0x3a004bed, A64_FLAGM}, /* setf16 wzr */
+    {0xd500405f, A64_FLAGM2}, /* axflag */
+    {0xd500403f, A64_FLAGM2}, /* xaflag */
+    {0xd50330ff, A64_SB}, /* sb */
+    {0xd503405f, A64_DIT}, /* msr dit, #0 */
+    {0xd503415f, A64_DIT}, /* msr dit, #1 */
+    {0xd51b42a3, A64_DIT}, /* msr dit, x3 */
+    {0xd53b42a3, A64_DIT}, /* mrs x3, dit */
+    {0xd503403f, A64_SSBS}, /* msr ssbs, #0 */
+    {0xd503413f, A64_SSBS}, /* msr ssbs, #1 */
+    {0xd51b42df, A64_SSBS}, /* msr ssbs, xzr */
+    {0xd53b42de, A64_SSBS}, /* mrs x30, ssbs */
+    {0xd50b7c21, A64_DPB}, /* dc cvap, x1 */
+    {0xd50b7d3f, A64_DPB2}, /* dc cvadp, xzr */
+    {0xd50b7381, A64_SPECRES}, /* cfp rctx, x1 */
+    {0xd50b73a2, A64_SPECRES}, /* dvp rctx, x2 */
+    {0xd50b73e3, A64_SPECRES}, /* cpp rctx, x3 */
+    {0x089f7c41, A64_LOR}, /* stllrb w1, [x2] */
+    {0x489f7c41, A64_LOR}, /* stllrh w1, [x2] */
+    {0x889f7c41, A64_LOR}, /* stllr w1, [x2] */
+    {0xc89f7fe1, A64_LOR}, /* stllr x1, [sp] */
+    {0x08df7c41, A64_LOR}, /* ldlarb w1, [x2] */
+    {0x48df7c41, A64_LOR}, /* ldlarh w1, [x2] */
+    {0x88df7c41, A64_LOR}, /* ldlar w1, [x2] */
+    {0xc8df7fe1, A64_LOR}, /* ldlar x1, [sp] */
     {0x0e284800, A64_UNKNOWN}, /* aese with Q 0 */
     {0x4e684800, A64_UNKNOWN}, /* aese with size 1 */
     {0x4e288800, A64_UNKNOWN}, /* two registers, opcode 8 */
@@ -270,6 +299,23 @@ static const struct {
     {0x1ea84000, A64_UNKNOWN}, /* frint32z of type 2 */
     {0x1ee84000, A64_UNKNOWN}, /* frint32z of halfwords */
     {0x0e61e800, A64_UNKNOWN}, /* frint32z of .1d */
+    {0xd500411f, A64_UNKNOWN}, /* cfinv with an immediate */
+    {0xba000410, A64_UNKNOWN}, /* rmif with o2 */
+    {0xba00080d, A64_UNKNOWN}, /* setf8 of X */
+    {0x3a00080c, A64_UNKNOWN}, /* setf8 with another mask */
+    {0xd50331ff, A64_UNKNOWN}, /* sb with CRm 1 */
+    {0xd503425f, A64_UNKNOWN}, /* msr dit, #2 */
+    {0xd503423f, A64_UNKNOWN}, /* msr ssbs, #2 */
+    {0xd51b4280, A64_UNKNOWN}, /* msr s3_3_c4_c2_4 */
+    {0xd51b42e0, A64_UNKNOWN}, /* msr tco */
+    {0xd50b7a21, A64_UNKNOWN}, /* dc cvac */
+    {0xd50b7c61, A64_UNKNOWN}, /* dc cgvap */
+    {0xd50b7e21, A64_UNKNOWN}, /* dc civac */
+    {0xd50b73c1, A64_UNKNOWN}, /* cosp rctx */
+    {0x08807c41, A64_UNKNOWN}, /* stllr with Rs 0 */
+    {0x089f0041, A64_UNKNOWN}, /* stllr with Rt2 0 */
+    {0x089ffc41, A64_UNKNOWN}, /* stlrb */
+    {0x08dffc41, A64_UNKNOWN}, /* ldarb */
 };
 
 int main(void) {

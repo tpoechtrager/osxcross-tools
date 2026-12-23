@@ -159,6 +159,24 @@ static enum emu_result load_store_offset(uint32_t insn, struct emu_state* s) {
   return EMU_DONE;
 }
 
+/* ldlar and stllr of LOR. */
+static enum emu_result load_store_ordered(uint32_t insn, struct emu_state* s) {
+  unsigned size = insn >> 30;
+  uint64_t address, value;
+
+  if (!base(s, RN(insn), &address))
+    return EMU_SP_ALIGN;
+
+  if (!(insn >> 22 & 1))
+    return store(address, size, reg(s, RD(insn))) == ACCESS_FAULT ? EMU_FAULT : EMU_DONE;
+
+  if (load(address, size, &value) == ACCESS_FAULT)
+    return EMU_FAULT;
+
+  set_reg(s, RD(insn), value);
+  return EMU_DONE;
+}
+
 static uint64_t rotate_right(uint64_t value, unsigned n) {
   return value >> n | value << (-n & 63);
 }
@@ -300,6 +318,17 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
     case A64_SHA512:
     case A64_CRC32:
       return emulate_crypto(kind, insn, s);
+    case A64_FLAGM:
+    case A64_FLAGM2:
+    case A64_SB:
+    case A64_DIT:
+    case A64_SSBS:
+    case A64_DPB:
+    case A64_DPB2:
+    case A64_SPECRES:
+      return emulate_system(kind, insn, s);
+    case A64_LOR: /* ldlar as ldar, stllr as stlr, which order more */
+      return load_store_ordered(insn, s);
     case A64_FP16:
     case A64_FHM:
       return s->v ? emulate_half(kind, insn, s) : EMU_UNKNOWN;

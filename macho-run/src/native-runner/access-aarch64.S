@@ -22,6 +22,12 @@ access_store\size:
   ret
 .endm
 
+  .globl    access_clean
+access_clean:
+  dc        cvac, x0
+  mov       w0, #0
+  ret
+
 // A value that differs is stored again: the instructions need the permission to write in this case too, and the pair of
 // ldaxp is one atomic value only if stlxp succeeds.
 .macro cas size, suffix, r, extend:vararg

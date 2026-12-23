@@ -16,6 +16,7 @@ struct emu_state {
   uint64_t (*v)[2]; /* v0 ... v31, 0 if there are none: then the vector instructions are EMU_UNKNOWN */
   uint32_t *fpsr, *fpcr; /* 0 if v is 0. The exception bits and QC of FPSR are only ever set. */
   uint64_t* pstate;      /* N, Z, C and V in bits 31 to 28 */
+  uint32_t* bits;        /* DIT (bit 24) and SSBS (bit 12) of a CPU without them; 0: msr and mrs of them are EMU_UNKNOWN */
 };
 
 enum emu_result {
@@ -29,6 +30,9 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s);
 
 /* emulate-crypto-aarch64.c: AES, PMULL, SHA1, SHA256, SHA512 and CRC32. */
 enum emu_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct emu_state* s);
+
+/* emulate-system-aarch64.c: the instructions without arithmetic on vectors, from FlagM to LOR. */
+enum emu_result emulate_system(enum a64_kind kind, uint32_t insn, struct emu_state* s);
 
 /* emulate-float-aarch64.c: FRINTTS, JSCVT and FCMA in single and double precision. s->v is not 0. */
 enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_state* s);
@@ -61,6 +65,9 @@ enum access_result access_store1(uint64_t address, uint64_t value);
 enum access_result access_store2(uint64_t address, uint64_t value);
 enum access_result access_store4(uint64_t address, uint64_t value);
 enum access_result access_store8(uint64_t address, uint64_t value);
+
+/* dc cvac of the line of ADDRESS. */
+enum access_result access_clean(uint64_t address);
 
 /* Compare and swap, a full barrier. Only the bits of *EXPECTED that the access has are compared. *EXPECTED becomes the
  * value that was in memory, zero-extended, unless the access faults. */

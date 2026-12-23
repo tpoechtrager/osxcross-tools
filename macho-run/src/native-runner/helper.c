@@ -308,6 +308,7 @@ struct hthr {
   reg_t waited;  /* the pc after the last system call if it was a wait, where a signal can be taken, else 0 */
   void* cur_uc;  /* the context of the signal that is being handled: the interrupted thread */
   volatile u32 alive; /* 1 while the thread exists; the kernel clears it when the thread has ended (CLONE_CHILD_CLEARTID) */
+  u32 pstate_bits;    /* aarch64: DIT and SSBS of the thread on a CPU without them, see emulate-aarch64.h */
   /* The register block and, behind it, the kind of the message to the loader: one message. */
   struct {
     reg_t r[REGS];
@@ -399,6 +400,7 @@ static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 rec) {
     last_slot = c;
   c->cur_uc = 0;
   c->spawn_failed = 0;
+  c->pstate_bits = 0;
   c->sh = (struct shared*)shared[rec];
   for (int i = 0; i < REGS; i++)
     c->out.r[i] = 0;
@@ -793,7 +795,7 @@ static reg_t start_flags(reg_t f) {
 static struct ctx {
   reg_t r[CTX_REGS];
   u32 fpsize;
-  u32 pad;
+  u32 pstate_bits; /* of struct hthr */
 #if defined(__x86_64__)
   reg_t gsbase; /* emu_set_tp: the kernel keeps it per host thread, green threads take it with them */
 #elif !defined(__i386__)
@@ -827,6 +829,7 @@ static void ctx_save(void* uc, u64 slot) {
     die(125);
   copy(c->r, UC_REGS(uc), sizeof c->r);
   c->fpsize = size;
+  c->pstate_bits = ME()->pstate_bits;
 #if defined(__x86_64__)
   sc(NR_arch_prctl, 0x1004, (long)&c->gsbase, 0, 0, 0, 0); /* ARCH_GET_GS */
 #elif defined(GET_TP)
@@ -842,6 +845,7 @@ static void ctx_restore(void* uc, u64 slot) {
   char* fp = fp_area(uc, &size);
 
   copy(UC_REGS(uc), c->r, sizeof c->r);
+  ME()->pstate_bits = c->pstate_bits;
   if (fp && size == c->fpsize)
     copy(fp, c->fp, size);
 #if defined(__x86_64__)
@@ -858,6 +862,7 @@ static void ctx_start(void* uc) {
 
   ctx_save(uc, 0);
   c->r[CTX_FLAGS] = start_flags(c->r[CTX_FLAGS]);
+  c->pstate_bits = 0;
   for (int i = 0; i < CTX_REGS; i++)
     if (i != CTX_FLAGS && !CTX_KEEP(i))
       c->r[i] = 0;
@@ -1209,7 +1214,8 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
   char* fp = fp_area(uc, &size);
   /* fpsr and fpcr are in front of v0 */
   struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0, fp ? (uint32_t*)fp : 0,
-                            fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS]};
+                            fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS],
+                            &t->pstate_bits};
   uint64_t insn;
 
   /* An si_code that is not positive: sent with kill, not raised by the instruction at pc. */

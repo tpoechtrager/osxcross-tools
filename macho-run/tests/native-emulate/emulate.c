@@ -1,7 +1,8 @@
 /* The emulation (src/native-runner/emulate-aarch64.c) against the CPU: each instruction runs twice from the same state,
  * with random registers and operands. All registers, FPSR, FPCR, NZCV and the memory must be the same afterwards. Skips
  * the instructions that the CPU lacks. The addresses are aligned: a CPU with LSE2 accepts some that the emulation does
- * not.
+ * not. Instructions that leave more than registers and memory behind (DIT, SSBS, dc cvap) have
+ * tests of their own, see check_state().
  *
  * emulate [RUNS [NAME]]: RUNS per group (100000), only the groups whose name contains NAME.
  * emulate --checksum [RUNS [NAME]]: runs the vector groups in the emulation only, on any arm64 CPU, and prints a
@@ -9,12 +10,16 @@
  * default here, it must be the one in the table below.
  * emulate --all [STEP [NAME]]: every instruction of FP16 with one operand, with all rounding modes, with and without DN
  * and FZ16, with every STEPth value (1: with all). */
+#define _GNU_SOURCE
 #include "../../src/native-runner/emulate-aarch64.h"
+#include <setjmp.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/auxv.h>
 #include <sys/mman.h>
+#include <ucontext.h>
 
 struct regs {
   uint64_t x[32]; /* x0 ... x30, sp */
@@ -150,8 +155,8 @@ static unsigned random_reg(void) {
 }
 
 /* UNARY has one vector register, or one and a general one: Rm is part of the instruction. COMPARE has no Rd,
- * COMPARE_ZERO only Rn and IMMEDIATE only Rd. */
-enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR, UNARY, COMPARE, COMPARE_ZERO, IMMEDIATE };
+ * COMPARE_ZERO only Rn, IMMEDIATE only Rd and NO_REGISTERS none. */
+enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR, UNARY, COMPARE, COMPARE_ZERO, IMMEDIATE, NO_REGISTERS };
 
 /* Changes of the test data, of the name or of a group change the checksum. */
 #define CHECKSUM_RUNS 10000
@@ -248,6 +253,13 @@ static const struct group {
     {"frint32*, frint64* d", SECOND(1ul << 8), 0x1e684000, 0x00018000, UNARY, 64, 0xa7080e147d7a256d},
     {"frint32*, frint64* .s", SECOND(1ul << 8), 0x0e21e800, 0x60001000, UNARY, 32, 0x59f318de8328119e},
     {"frint32*, frint64* .d", SECOND(1ul << 8), 0x4e61e800, 0x20001000, UNARY, 64, 0x0627b0956a06b5f7},
+    {"cfinv", 1ul << 27, 0xd500401f, 0, NO_REGISTERS, 0, 0xf7dca90f684f2180},
+    {"axflag, xaflag", SECOND(1ul << 7), 0xd500401f, 0x00000060, NO_REGISTERS, 0, 0x4f2bdeb95eae0e8d},
+    {"rmif", 1ul << 27, 0xba000400, 0x001f800f, COMPARE_ZERO, 0, 0x35fa8c9790055d03},
+    {"setf8, setf16", 1ul << 27, 0x3a00080d, 0x00004000, COMPARE_ZERO, 0, 0x67c0791605693286},
+    {"sb", 1ul << 29, 0xd50330ff, 0, NO_REGISTERS, 0, 0xc0ea63e2071cac5c},
+    /* LOR has no bit of its own: ARMv8.1, which LSE has too, requires it. */
+    {"stllr, ldlar", 1ul << 8, 0x089f7c00, 0xc0400000, LOAD, 0, 0},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */
@@ -342,7 +354,7 @@ static int check(const struct group* g, int only_emulation) {
 
   if (g->operands < COMPARE || g->operands == IMMEDIATE)
     insn |= rd;
-  if (g->operands != IMMEDIATE)
+  if (g->operands != IMMEDIATE && g->operands != NO_REGISTERS)
     insn |= rn << 5;
   if (g->operands == ATOMIC || g->operands == CAS || g->operands == CASP || g->operands == VECTOR ||
       g->operands == COMPARE)
@@ -443,6 +455,151 @@ static int check_all(const struct group* g, unsigned step) {
   return failed;
 }
 
+/* check_state() */
+
+static sigjmp_buf native_fault;
+static volatile struct {
+  uint64_t address, syndrome;
+  int code;
+} fault;
+
+/* As helper.c: a fault of an access of the emulation returns EMU_FAULT. Another one is of an instruction of the CPU. */
+static void on_fault(int sig, siginfo_t* info, void* context) {
+  mcontext_t* m = &((ucontext_t*)context)->uc_mcontext;
+
+  (void)sig;
+  fault.address = (uint64_t)info->si_addr;
+  fault.code = info->si_code;
+  fault.syndrome = 0;
+  for (const struct _aarch64_ctx* c = (const void*)m->__reserved; c->magic; c = (const void*)((const char*)c + c->size))
+    if (c->magic == ESR_MAGIC)
+      fault.syndrome = ((const struct esr_context*)c)->esr & 0x40; /* a write */
+  if (m->pc >= (uint64_t)access_begin && m->pc < (uint64_t)access_end) {
+    m->pc = (uint64_t)access_failed;
+    return;
+  }
+  siglongjmp(native_fault, 1);
+}
+
+static int state_failed;
+
+static void expect(const char* what, uint64_t got, uint64_t want) {
+  if (got == want)
+    return;
+  printf("%s: %#llx, expected %#llx\n", what, (unsigned long long)got, (unsigned long long)want);
+  state_failed = 1;
+}
+
+/* msr and mrs of DIT or SSBS. BIT is the bit of PSTATE, IMMEDIATE the msr with #0, WRITE and READ the msr and mrs of x3.
+ * With the CPU's register when it has one: NATIVE writes a value to it and reads it back. */
+static void check_pstate_bit(const char* name, uint32_t bit, uint32_t immediate, uint32_t write, uint32_t read,
+                             uint64_t (*native)(uint64_t), uint64_t (*native_immediate)(int)) {
+  uint64_t x[32] = {0}, pstate = 0;
+  uint32_t bits = ~bit & 0x01001000; /* the other one stays */
+  struct emu_state s = {.x = x, .pstate = &pstate, .bits = &bits};
+
+  for (int on = 1; on >= 0; on--) {
+    expect(name, emulate_insn(immediate | (uint32_t)on << 8 | 0, &s), EMU_DONE);
+    expect(name, bits, (~bit & 0x01001000) | (on ? bit : 0));
+    expect(name, emulate_insn(read, &s), EMU_DONE);
+    expect(name, x[3], on ? bit : 0);
+    if (native)
+      expect(name, native_immediate(on), x[3]);
+
+    x[3] = on ? ~0ull : ~(uint64_t)bit;
+    if (native)
+      expect(name, native(x[3]), x[3] & bit);
+    expect(name, emulate_insn(write, &s), EMU_DONE);
+    expect(name, bits & bit, on ? bit : 0);
+  }
+}
+
+#define PSTATE_REGISTER(name, reg, imm)                                                                               \
+  static uint64_t native_##name(uint64_t value) {                                                                     \
+    __asm__ volatile(".arch armv8.5-a+ssbs\n\tmsr " reg ", %0\n\tmrs %0, " reg : "+r"(value));                        \
+    return value;                                                                                                     \
+  }                                                                                                                   \
+  static uint64_t native_##name##_immediate(int on) {                                                                 \
+    uint64_t value;                                                                                                   \
+                                                                                                                      \
+    if (on)                                                                                                           \
+      __asm__ volatile(".arch armv8.5-a+ssbs\n\tmsr " imm ", #1\n\tmrs %0, " reg : "=r"(value));                      \
+    else                                                                                                              \
+      __asm__ volatile(".arch armv8.5-a+ssbs\n\tmsr " imm ", #0\n\tmrs %0, " reg : "=r"(value));                      \
+    return value;                                                                                                     \
+  }
+PSTATE_REGISTER(dit, "S3_3_C4_C2_5", "DIT")
+PSTATE_REGISTER(ssbs, "S3_3_C4_C2_6", "SSBS")
+
+static int dc_cvac_faults(uint64_t address) {
+  if (sigsetjmp(native_fault, 1))
+    return 1;
+  __asm__ volatile("dc cvac, %0" : : "r"(address) : "memory");
+  return 0;
+}
+
+/* dc cvap and dc cvadp of x1: they fault where dc cvac does, and as the CPU's own when it has them. */
+static void check_cache_clean(const char* name, uint32_t insn, unsigned long hwcap, void (*native)(uint64_t)) {
+  uint64_t x[32] = {0}, pstate = 0;
+  struct emu_state s = {.x = x, .pstate = &pstate};
+  char* page = mmap(0, 8192, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+  munmap(page + 4096, 4096);
+  x[1] = (uint64_t)page + 100; /* clean needs no permission to write */
+  expect(name, emulate_insn(insn, &s), EMU_DONE);
+  x[1] = (uint64_t)page + 4096 + 100;
+  if (!dc_cvac_faults(x[1])) { /* QEMU */
+    printf("%s: dc cvac of a bad address does not fault here: not checked\n", name);
+    munmap(page, 4096);
+    return;
+  }
+  expect(name, emulate_insn(insn, &s), EMU_FAULT);
+  expect(name, fault.address, x[1]);
+  if (cpu_has(hwcap)) {
+    uint64_t syndrome = fault.syndrome;
+    int code = fault.code;
+
+    if (!sigsetjmp(native_fault, 1)) {
+      native(x[1]);
+      expect("no fault of the CPU", 0, 1);
+    }
+    expect("si_addr of the CPU", fault.address, x[1]);
+    expect("si_code of the CPU", (uint64_t)fault.code, (uint64_t)code);
+    expect("write bit of the CPU", fault.syndrome, syndrome);
+  }
+  munmap(page, 4096);
+}
+
+static void native_cvap(uint64_t address) {
+  __asm__ volatile(".arch armv8.2-a\n\tsys #3, c7, c12, #1, %0" : : "r"(address) : "memory");
+}
+
+static void native_cvadp(uint64_t address) {
+  __asm__ volatile(".arch armv8.5-a\n\tsys #3, c7, c13, #1, %0" : : "r"(address) : "memory");
+}
+
+static int check_state(void) {
+  struct sigaction sa = {.sa_sigaction = on_fault, .sa_flags = SA_SIGINFO};
+  uint64_t x[32] = {0}, pstate = 0;
+  struct emu_state s = {.x = x, .pstate = &pstate};
+
+  sigaction(SIGSEGV, &sa, 0);
+  sigaction(SIGBUS, &sa, 0);
+  check_pstate_bit("DIT", 1u << 24, 0xd503405f, 0xd51b42a3, 0xd53b42a3, cpu_has(1ul << 24) ? native_dit : 0,
+                   native_dit_immediate);
+  check_pstate_bit("SSBS", 1u << 12, 0xd503403f, 0xd51b42c3, 0xd53b42c3, cpu_has(1ul << 28) ? native_ssbs : 0,
+                   native_ssbs_immediate);
+  check_cache_clean("dc cvap", 0xd50b7c21, 1ul << 16, native_cvap);
+  check_cache_clean("dc cvadp", 0xd50b7d21, SECOND(1ul << 0), native_cvadp);
+  expect("cfp rctx", emulate_insn(0xd50b7381, &s), EMU_DONE);
+  expect("dvp rctx", emulate_insn(0xd50b73a1, &s), EMU_DONE);
+  expect("cpp rctx", emulate_insn(0xd50b73e1, &s), EMU_DONE);
+  printf("state: %s%s%s%s%s\n", state_failed ? "FAILED" : "ok", cpu_has(1ul << 24) ? "" : ", DIT not on the CPU",
+         cpu_has(1ul << 28) ? "" : ", SSBS not on the CPU", cpu_has(1ul << 16) ? "" : ", dc cvap not on the CPU",
+         cpu_has(SECOND(1ul)) ? "" : ", dc cvadp not on the CPU");
+  return state_failed;
+}
+
 int main(int argc, char** argv) {
   const int only_emulation = argc > 1 && !strcmp(argv[1], "--checksum");
   argc -= only_emulation, argv += only_emulation;
@@ -495,6 +652,12 @@ int main(int argc, char** argv) {
       printf("%s: %s\n", groups[i].name, bad ? "FAILED" : "ok");
     }
     failed |= bad;
+  }
+
+  /* Without the CPU's instructions, the parts that compare with them are left out. */
+  if (!all && !only_emulation && strstr("state", filter)) {
+    used++;
+    failed |= check_state();
   }
 
   if (!used) {

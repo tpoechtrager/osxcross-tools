@@ -28,7 +28,16 @@ enum a64_kind {
   A64_SHA256,
   A64_SHA512,
   A64_CRC32,
-  A64_FRINTTS
+  A64_FRINTTS,
+  A64_FLAGM,   /* cfinv, rmif, setf8, setf16 */
+  A64_FLAGM2,  /* axflag, xaflag */
+  A64_SB,
+  A64_DIT,     /* msr and mrs of PSTATE.DIT */
+  A64_SSBS,    /* the same of PSTATE.SSBS */
+  A64_DPB,     /* dc cvap */
+  A64_DPB2,    /* dc cvadp */
+  A64_SPECRES, /* cfp, dvp and cpp rctx */
+  A64_LOR     /* ldlar, stllr */
 };
 
 static inline enum a64_kind a64_decode(uint32_t insn) {
@@ -168,6 +177,24 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xffbe7c00, 0x1e284000, A64_FRINTTS},
       {0x9fffec00, 0x0e21e800, A64_FRINTTS},
       {0xdfffec00, 0x4e61e800, A64_FRINTTS},
+      {0xffffffff, 0xd500401f, A64_FLAGM}, /* cfinv */
+      {0xffe07c10, 0xba000400, A64_FLAGM}, /* rmif */
+      {0xfffffc1f, 0x3a00080d, A64_FLAGM}, /* setf8 */
+      {0xfffffc1f, 0x3a00480d, A64_FLAGM}, /* setf16 */
+      {0xffffffff, 0xd500403f, A64_FLAGM2}, /* xaflag */
+      {0xffffffff, 0xd500405f, A64_FLAGM2}, /* axflag */
+      {0xffffffff, 0xd50330ff, A64_SB},
+      {0xfffffeff, 0xd503405f, A64_DIT}, /* msr dit, #0 or #1 */
+      {0xffdfffe0, 0xd51b42a0, A64_DIT}, /* msr, mrs */
+      {0xfffffeff, 0xd503403f, A64_SSBS},
+      {0xffdfffe0, 0xd51b42c0, A64_SSBS},
+      {0xffffffe0, 0xd50b7c20, A64_DPB},
+      {0xffffffe0, 0xd50b7d20, A64_DPB2},
+      {0xffffffe0, 0xd50b7380, A64_SPECRES}, /* cfp */
+      {0xffffffe0, 0xd50b73a0, A64_SPECRES}, /* dvp */
+      {0xffffffe0, 0xd50b73e0, A64_SPECRES}, /* cpp */
+      {0x3ffffc00, 0x089f7c00, A64_LOR},     /* stllr */
+      {0x3ffffc00, 0x08df7c00, A64_LOR},     /* ldlar */
   };
 
   for (unsigned i = 0; i < sizeof patterns / sizeof patterns[0]; i++)
@@ -219,6 +246,24 @@ static inline const char* a64_feature(enum a64_kind kind) {
       return "CRC32";
     case A64_FRINTTS:
       return "FRINTTS";
+    case A64_FLAGM:
+      return "FlagM";
+    case A64_FLAGM2:
+      return "FlagM2";
+    case A64_SB:
+      return "SB";
+    case A64_DIT:
+      return "DIT";
+    case A64_SSBS:
+      return "SSBS";
+    case A64_DPB:
+      return "DPB";
+    case A64_DPB2:
+      return "DPB2";
+    case A64_SPECRES:
+      return "SPECRES";
+    case A64_LOR:
+      return "LOR";
     case A64_UNKNOWN:
       break;
   }
