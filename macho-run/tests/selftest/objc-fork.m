@@ -104,6 +104,7 @@ static int ends(pid_t p, int sig) {
 int main(void) {
   pthread_t t;
   A* a = [A new];
+  setvbuf(stdout, 0, _IONBF, 0); // abort in the child would write the buffer again
   if (pthread_create(&t, 0, work, 0))
     return 1;
 
