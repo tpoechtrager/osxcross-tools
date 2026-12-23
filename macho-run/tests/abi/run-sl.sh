@@ -25,7 +25,7 @@ for t in "${nums[@]}"; do
   for v in "g_x c_y" "c_x g_y"; do
     set -- $v
     $D/../link-static -o "$OUT/$t-$1-$2" "$OUT/$t-g_main.o" "$OUT/$t-$1.o" "$OUT/$t-$2.o" 2>/dev/null
-    $D/../../macho-run --timeout 60 "$OUT/$t-$1-$2" > "$OUT/$t-$1-$2.out" 2>&1
+    $D/../../macho-run --unicorn --clean-env --timeout 60 "$OUT/$t-$1-$2" > "$OUT/$t-$1-$2.out" 2>&1
     rc=$?
     for f in $(grep -o "^fail [0-9]*\.[0-9]*" "$OUT/$t-$1-$2.out" | awk '{print $2}' | sort -u); do
       n=${f%.*}; m=${f#*.}

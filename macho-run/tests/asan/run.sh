@@ -39,7 +39,7 @@ PRE=${ASAN_PREBUILT:-0}
 [ $PRE = 1 ] || [ -f "$RT_ASAN" ] || { echo "asan: skipped, no libclang_rt.asan_${RT_NAME}_dynamic.dylib (ASAN_RT)"; exit 0; }
 [ $PRE = 1 ] || [ -d "$SDK" ] || { echo "asan: $EMU_ARCH skipped, no SDK"; exit 0; }
 [ $PRE = 1 ] || [ -x "$LD" ] || { echo "asan: skipped, no ld64"; exit 0; }
-NATIVE_OPT=; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
+NATIVE_OPT=--unicorn; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
 # A runtime from outside the resource directory of clang (Xcode's) is linked by its path.
 link=(-fsanitize=address)
 case $RT_ASAN in "$CLANG_DIR"/../lib/clang/*) ;; ?*) link=("$OUT/${RT_ASAN##*/}");; esac
@@ -108,7 +108,7 @@ for id in $(ids); do
     o=; for v in $(envs "$id"); do case $v in ASAN_OPTIONS=*) o=${v#ASAN_OPTIONS=}:;; esac; done
     e+=(--env "ASAN_OPTIONS=$o$ASAN_EXTRA_OPTIONS")
   fi
-  "$EMU_RUN" $NATIVE_OPT --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
+  "$EMU_RUN" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
   echo $? > "$OUT/$id.rc"
   render "$id" > "$OUT/$id.actual"
   xfail=0; case " $(field "$id") " in *" XFAIL "*) xfail=1;; esac

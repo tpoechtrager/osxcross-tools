@@ -228,6 +228,10 @@ static std::string sliceName(uint32_t cpu, uint32_t sub) {
   return fmt("cputype 0x%x subtype %u", cpu, sub);
 }
 
+std::string sliceArch(const Bytes& d) {
+  return sliceName(get<uint32_t>(d, 4), get<uint32_t>(d, 8));
+}
+
 std::string imageArchs(const std::string& path) {
   Bytes d = readFile(path);
   std::string s;
@@ -771,7 +775,7 @@ void checkLowest(Memory& mem, uint64_t addr, const std::string& path, const std:
   if (addr < mem.lowestAddress()) {
     throw Fail(EXIT_BAD_IMAGE,
                fmt("%s: segment %s at 0x%llx lies below vm.mmap_min_addr of the host (%llu): link with "
-                   "-pagezero_size 0x10000, lower vm.mmap_min_addr or use Unicorn",
+                   "-pagezero_size 0x10000, lower vm.mmap_min_addr or use --unicorn",
                    path.c_str(), seg.c_str(), (unsigned long long)addr,
                    (unsigned long long)mem.lowestAddress()));
   }
@@ -1065,34 +1069,4 @@ uint64_t loadImage(Memory& mem, const Bytes& d, const std::string& path) {
   }
 
   return loadMacho(mem, d, path, 32);
-}
-
-bool hasHostSlice(const std::string& path) {
-#ifdef __linux__
-  Bytes d;
-
-  try {
-    d = readFile(path);
-  } catch (Fail&) {
-    return false;
-  }
-
-#ifdef __x86_64__
-  auto runs = [](uint32_t ct) { return ct == CPU_TYPE_X86_64 || ct == CPU_TYPE_I386; };
-#else
-  auto runs = [](uint32_t ct) { return ct == CPU_TYPE_ARM64 || ct == CPU_TYPE_ARM64_32 || ct == CPU_TYPE_ARM; };
-#endif
-  bool found = false;
-
-  if (isFat(d)) {
-    forEachSlice(d, [&](uint32_t ct, uint32_t, const Bytes&) { found = found || runs(ct); });
-  } else if (d.size() >= 12 && (get<uint32_t>(d, 0) == MH_MAGIC || get<uint32_t>(d, 0) == MH_MAGIC_64)) {
-    found = runs(get<uint32_t>(d, 4));
-  }
-
-  return found;
-#else
-  (void)path;
-  return false;
-#endif
 }

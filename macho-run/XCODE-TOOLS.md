@@ -23,12 +23,12 @@ agreements before running the tools on other hardware.
 Only the two versions in the table were tested. Xcode versions that still run on Intel Macs  
 should have universal tools as well.
 
-`macho-run-native` selects the slice that matches the host's architecture. With Unicorn, choose a  
-slice with `--arch arm64` or `--arch x86_64`.
+`macho-run` runs the slice of the host natively. A slice of the other architecture runs under  
+Unicorn: choose it with `--arch arm64` or `--arch x86_64`.
 
 To run the arm64 slice natively, the CPU must support the instructions Apple uses, such as LSE  
 atomics and RCpc loads. The Dimensity 9000 (Redmi K50 Pro) supports them. The RK3399 does not, so  
-it can run the tools only under Unicorn.
+it can run the tools only under Unicorn (`--unicorn`).
 
 ## Setup
 
@@ -48,15 +48,16 @@ Keep the directory layout under `$TC` intact. `clang` needs `lib/clang/<version>
 `lib/libtapi.dylib`, `lib/libcodedirectory.dylib` and `lib/libLTO.dylib` relative to its own  
 location.
 
-Use `macho-run-native` to run the tools natively. `macho-run` uses Unicorn.
+On Linux, `macho-run` runs the tools [natively](README.md#native-mode) when the host has a slice of  
+theirs. `--native` makes it fail instead of falling back to Unicorn.
 
 ## Compile and link
 
 ```sh
-./macho-run-native "$TC/bin/clang" -target arm64-apple-macos14 -isysroot "$SDK" -c hello.c -o hello.o
-./macho-run-native "$TC/bin/clang" -target arm64-apple-macos14 -isysroot "$SDK" hello.c -o hello
-./macho-run-native "$TC/bin/clang++" -target arm64-apple-macos14 -isysroot "$SDK" -O2 hello.cpp -o hellopp
-./macho-run-native "$TC/bin/ld" -arch arm64 -platform_version macos 14.0 27.3 \
+./macho-run "$TC/bin/clang" -target arm64-apple-macos14 -isysroot "$SDK" -c hello.c -o hello.o
+./macho-run "$TC/bin/clang" -target arm64-apple-macos14 -isysroot "$SDK" hello.c -o hello
+./macho-run "$TC/bin/clang++" -target arm64-apple-macos14 -isysroot "$SDK" -O2 hello.cpp -o hellopp
+./macho-run "$TC/bin/ld" -arch arm64 -platform_version macos 14.0 27.3 \
   -syslibroot "$SDK" -lSystem hello.o -o hello
 ```
 

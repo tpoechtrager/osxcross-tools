@@ -54,7 +54,7 @@ run_variant() { # test level calleeCC callerCC label
     objs+=("$base-asm.o")
   done
   "$D/../link-static" -o "$base" "${objs[@]}" 2> "$base.ld.log" || { echo "FAIL $t $l $label: link: $(head -2 "$base.ld.log" | tr '\n' ' ' | cut -c1-120)"; return 1; }
-  "$D/../../macho-run" --timeout 60 $ABI_RUN_OPTS "$base" > "$base.out" 2> "$base.err"
+  "$D/../../macho-run" --timeout 60 $ABI_MODE_OPTS $ABI_RUN_OPTS "$base" > "$base.out" 2> "$base.err"
   local rc=$?
   [ $rc = 0 ] || { echo "FAIL $t $l $label: exit $rc $(tail -1 "$base.err" | cut -c1-100)"; return 1; }
   return 0

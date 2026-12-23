@@ -299,7 +299,10 @@ def run_one(test, args, workdir, group_flags):
     if rc != 0 or not os.path.exists(exe):
         open(base + '.ld.log', 'w').write(out)
         return 'NOLINK', test.name, first_error(out)
-    rc, out = sh(shlex.split(loader_path(args.run)) + ['--timeout', str(args.timeout), exe], args.timeout + 30)
+    # The mode and the environment of the program do not depend on the host: Unicorn unless --run has --native.
+    loader = shlex.split(loader_path(args.run))
+    mode = [] if '--native' in loader else ['--unicorn']
+    rc, out = sh(loader + mode + ['--clean-env', '--timeout', str(args.timeout), exe], args.timeout + 30)
     if rc == 0:
         _cleanup(base)
         return 'PASS', test.name, ''

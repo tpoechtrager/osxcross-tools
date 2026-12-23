@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# The choice between the native mode and Unicorn, the messages of macho-run about it, its children and the environment
+# of the programs (tests/selftest/mode.c). Run: tests/mode.sh [-v]. Needs the runtimes of x86_64, i386, arm64,
+# arm64-macos, arm64_32 and armv7. MODE_PREBUILT=1 runs the programs that an earlier run built into MODE_OUT, copied to
+# a host without SDK and ld64, such as a phone.
+. "$(dirname "$0")/../env.sh"
+R=$B/macho-run
+OUT=${MODE_OUT:-$TMPDIR/mode}; mkdir -p "$OUT"
+VERBOSE=0; [ "$1" = -v ] && VERBOSE=1
+# The tests set these.
+unset MACHO_RUN_QUIET MACHO_RUN_UNICORN MACHO_RUN_TEST_CPU_WITHOUT
+HOST=$(uname -m)
+[ "$(uname -s)" = Linux ] && { [ "$HOST" = x86_64 ] || [ "$HOST" = aarch64 ]; } || { echo "mode: skipped, no native mode on this host"; exit 0; }
+CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
+[ "$CPUS" != 1 ] || { echo "mode: skipped, one CPU: the programs cannot tell the modes apart"; exit 0; }
+
+build() { # name arch platform source [link options]
+  local name=$1 arch=$2 platform=$3 src=$4; shift 4
+  env -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$arch EMU_PLATFORM=$platform "$B/tests/clang-ref" -w -O2 -c "$src" -o "$OUT/$name.o" &&
+    env -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$arch EMU_PLATFORM=$platform EMU_LDFLAGS="$*" "$B/tests/link-static" \
+      -o "$OUT/$name" "$OUT/$name.o" || { echo "mode: cannot build $name"; exit 1; }
+}
+if [ "${MODE_PREBUILT:-0}" != 1 ]; then
+  S=$B/tests/selftest
+  build x86_64 x86_64 ios-sim "$S/mode.c"
+  build i386 i386 macos "$S/mode.c" -pagezero_size 0x10000
+  build lowtext i386 macos "$S/mode.c"
+  build arm64 arm64 ios "$S/mode.c"
+  build arm64-macos arm64 macos "$S/mode.c"
+  build arm64_32 arm64_32 ios "$S/mode.c"
+  build armv7 armv7 ios "$S/mode.c" -pagezero_size 0x10000
+  for a in x86_64 arm64 armv7; do
+    platform=ios; [ $a = x86_64 ] && platform=ios-sim
+    build fat-$a $a $platform "$S/fatarch.c" $([ $a = armv7 ] && echo -pagezero_size 0x10000)
+  done
+  "$LIPO" -create "$OUT/fat-x86_64" "$OUT/fat-arm64" -output "$OUT/fat64" &&
+    "$LIPO" -create "$OUT/fat-armv7" "$OUT/fat-arm64" -output "$OUT/fat-arm" || exit 1
+fi
+
+n=0; fail=0
+# t <description> <exit code> <standard output> <standard error> <command>...: the output and the error are compared as
+# a whole; "~text" means: contains this text, "*" means: anything.
+t() {
+  local name=$1 want=$2 out=$3 err=$4 rc o e ok=1; shift 4
+  n=$((n+1))
+  timeout 60 "$@" > "$OUT/out" 2> "$OUT/err"; rc=$?
+  o=$(cat "$OUT/out"); e=$(cat "$OUT/err")
+  [ $rc = "$want" ] || ok=0
+  match() { case $2 in '*') true;; '~'*) [[ $1 == *"${2#\~}"* ]];; *) [ "$1" = "$2" ];; esac; }
+  match "$o" "$out" || ok=0
+  match "$e" "$err" || ok=0
+  if [ $ok = 1 ]; then [ $VERBOSE = 0 ] || echo "ok   $name"
+  else fail=$((fail+1)); echo "FAIL $name: exit $rc, expected $want"; echo "  stdout: $o"; echo "  stderr: $e"; fi
+}
+unicorn() { echo "macho-run: $1: running in Unicorn (much slower)."; }
+NATIVE=cpus=$CPUS UNI=cpus=1
+
+case $HOST in
+x86_64) P=$OUT/x86_64 FOREIGN=$OUT/arm64 FOREIGN_ARCH=arm64 AN="an x86_64";;
+aarch64) P=$OUT/arm64 FOREIGN=$OUT/x86_64 FOREIGN_ARCH=x86_64 AN="an aarch64";;
+esac
+FLINE=$(unicorn "$FOREIGN_ARCH program on $AN host")
+
+# The choice of the mode.
+t "no option" 0 $NATIVE "" "$R" "$P"
+t "--native" 0 $NATIVE "" "$R" --native "$P"
+t "--unicorn" 0 $UNI "" "$R" --unicorn "$P"
+t "other architecture" 0 $UNI "$FLINE" "$R" "$FOREIGN"
+t "other architecture, --unicorn" 0 $UNI "" "$R" --unicorn "$FOREIGN"
+t "other architecture, --native" 118 "" "~--native runs" "$R" --native "$FOREIGN"
+t "--native --unicorn" 2 "" "~mutually exclusive" "$R" --native --unicorn "$P"
+t "--native --gdb" 2 "" "~--gdb needs Unicorn" "$R" --native --gdb 0 "$P"
+t "--check-align" 0 $UNI "$(unicorn "--check-align needs Unicorn")" "$R" --check-align "$P"
+[ $HOST = x86_64 ] && CPU=haswell || CPU=max
+t "--cpu" 0 $UNI "$(unicorn "--cpu needs Unicorn")" "$R" --cpu $CPU "$P"
+t "--max-insns" 0 $UNI "$(unicorn "--max-insns needs Unicorn")" "$R" --max-insns 100000000 "$P"
+t "--slice" 0 $UNI "$(unicorn "--slice needs Unicorn")" "$R" --slice 1000 "$P"
+t "--native ignores --slice" 0 $NATIVE "" "$R" --native --slice 1000 "$P"
+# --gdb waits for a debugger: look at what it has printed by then.
+"$R" --gdb 0 "$P" > /dev/null 2> "$OUT/gdb.err" & pid=$!
+for i in $(seq 100); do grep -q "waiting for a debugger" "$OUT/gdb.err" && break; sleep 0.1; done
+kill $pid 2> /dev/null; wait $pid 2> /dev/null
+n=$((n+1))
+[ "$(head -n 1 "$OUT/gdb.err")" = "$(unicorn "--gdb needs Unicorn")" ] || { fail=$((fail+1)); echo "FAIL --gdb: $(cat "$OUT/gdb.err")"; }
+
+# Universal files and --arch.
+if [ $HOST = x86_64 ]; then
+  t "universal" 64 "" "" "$R" "$OUT/fat64"
+  t "universal --arch x86_64" 64 "" "" "$R" --arch x86_64 "$OUT/fat64"
+  t "universal --arch arm64" 8 "" "$(unicorn "arm64 program on an x86_64 host")" "$R" --arch arm64 "$OUT/fat64"
+  t "universal without a host slice" 9 "" "$(unicorn "armv7 program on an x86_64 host")" "$R" "$OUT/fat-arm"
+  t "i386" 0 $NATIVE "" "$R" "$OUT/i386"
+  if [ "$(cat /proc/sys/vm/mmap_min_addr)" -gt 4096 ]; then
+    t "below mmap_min_addr" 0 $UNI "~: running in Unicorn (much slower). Set vm.mmap_min_addr=4096" "$R" "$OUT/lowtext"
+    t "below mmap_min_addr, --native" 118 "" "~below vm.mmap_min_addr" "$R" --native "$OUT/lowtext"
+  fi
+else
+  t "universal" 8 "" "" "$R" "$OUT/fat64"
+  t "universal --arch x86_64" 64 "" "$(unicorn "x86_64 program on an aarch64 host")" "$R" --arch x86_64 "$OUT/fat64"
+  t "universal armv7 and arm64" 8 "" "" "$R" "$OUT/fat-arm"
+  t "arm64_32" 0 $NATIVE "" "$R" "$OUT/arm64_32"
+  t "armv7" 0 $NATIVE "" "$R" "$OUT/armv7"
+  t "universal --arch armv7" 9 "" "" "$R" --arch armv7 "$OUT/fat-arm"
+  t "armv7 without AArch32" 0 $UNI "$(unicorn "armv7 program, but this CPU has no AArch32")" \
+    env MACHO_RUN_TEST_CPU_WITHOUT=aarch32 "$R" "$OUT/armv7"
+fi
+
+# macho-binfmt, as the kernel starts it: PATH ARGV0 ARG...
+BF=$B/macho-binfmt
+t "binfmt" 0 $NATIVE "" "$BF" "$P" prog
+t "binfmt, MACHO_RUN_UNICORN=1" 0 $UNI "" env MACHO_RUN_UNICORN=1 "$BF" "$P" prog
+t "binfmt, other architecture" 0 $UNI "$FLINE" "$BF" "$FOREIGN" prog
+t "binfmt, MACHO_RUN_QUIET=1" 0 $UNI "" env MACHO_RUN_QUIET=1 "$BF" "$FOREIGN" prog
+t "binfmt, environment" 0 "~FOO=host" "" env FOO=host "$BF" "$P" prog env FOO
+t "MACHO_RUN_UNICORN without binfmt" 0 $NATIVE "" env MACHO_RUN_UNICORN=1 "$R" "$P"
+t "MACHO_RUN_QUIET=1" 0 $UNI "" env MACHO_RUN_QUIET=1 "$R" "$FOREIGN"
+
+# Children choose the mode for their own file, --native and --unicorn pass on.
+for how in spawn fork exec; do
+  t "$how: child" 0 $NATIVE "" "$R" "$P" $how "$P"
+  t "$how: child of another architecture" 0 $UNI "$FLINE" "$R" "$P" $how "$FOREIGN"
+  t "$how: child of another architecture, quiet" 0 $UNI "" env MACHO_RUN_QUIET=1 "$R" "$P" $how "$FOREIGN"
+  t "$how: child of another architecture, --clean-env" 0 $UNI "$FLINE" "$R" --clean-env "$P" $how "$FOREIGN"
+  t "$how: --native child of another architecture" 118 "" "~--native runs" "$R" --native "$P" $how "$FOREIGN"
+  t "$how: --unicorn child" 0 $UNI "" "$R" --unicorn "$P" $how "$P"
+  t "$how: child of a program in Unicorn" 0 $NATIVE "$FLINE" "$R" "$FOREIGN" $how "$P"
+  t "$how: grandchild of another architecture" 0 $UNI "$FLINE" "$R" "$FOREIGN" $how "$P" $how "$FOREIGN"
+done
+
+# The environment.
+t "environment of the host" 0 "FOO=host
+emu=0" "" env -i FOO=host "$R" "$P" env FOO
+t "--env replaces and adds" 0 "FOO=x
+NEW=1
+emu=0" "" env -i FOO=host "$R" --env FOO=x --env NEW=1 "$P" env FOO NEW
+t "--clean-env" 0 "FOO unset
+NEW=1
+emu=0" "" env FOO=host "$R" --clean-env --env NEW=1 "$P" env FOO NEW
+t "environment under --unicorn" 0 "FOO=host
+emu=0" "" env -i FOO=host "$R" --unicorn "$P" env FOO
+t "--host-env is gone" 2 "" "~unrecognized arguments: --host-env" "$R" --host-env "$P"
+for how in spawn fork exec; do
+  t "$how: environment of a child" 0 "FOO=host
+NEW=1
+emu=0" "" env -i FOO=host "$R" --env NEW=1 "$P" $how "$P" env FOO NEW
+  t "$how: environment of a child, --clean-env" 0 "FOO unset
+NEW=1
+emu=0" "" env FOO=host "$R" --clean-env --env NEW=1 "$P" $how "$P" env FOO NEW
+done
+t "environment that the parent gives" 0 "FOO unset
+SPAWNED=1
+emu=0" "" env FOO=host "$R" "$P" spawn-env "$P" env FOO SPAWNED
+
+echo "mode: $n checks, $fail failed"
+[ $fail = 0 ]

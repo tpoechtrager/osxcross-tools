@@ -18,10 +18,11 @@ struct Options {
   int sliceUs = 1000; // --native: microseconds after which the next thread runs
   bool trace = false;
   std::string traceFile; // --trace=FILE: the log goes to this file instead of stderr
-  bool native = false;
-  // macho-run-native and macho-binfmt without --native: a program that the host cannot map (below
-  // vm.mmap_min_addr) runs under Unicorn instead.
-  bool nativeFallback = false;
+  bool native = false; // selectMode(): the program runs on the CPU of the host
+  bool nativeForced = false;  // --native: native or an error
+  bool unicornForced = false; // --unicorn, or MACHO_RUN_UNICORN=1 of macho-binfmt
+  // MACHO_RUN_QUIET=1, or from the loader of the parent (--unicorn-noted, not in the usage text): no line about Unicorn.
+  bool unicornNoted = false;
   // --guest-child (from the loader of the parent): a program of the emulator waits for this process, so a fault ends
   // it by the signal of Darwin and not by the exit status of the loader. Also set in the child of fork.
   bool guestChild = false;

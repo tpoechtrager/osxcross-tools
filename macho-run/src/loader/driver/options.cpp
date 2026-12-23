@@ -1,5 +1,6 @@
 #include "support/fds.h"
 #include "options.h"
+#include "driver/mode.h"
 #include "macho/macho.h"
 #include <cstdlib>
 #include <fcntl.h>
@@ -15,11 +16,11 @@ static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns
                                          "--gdb",    "--terminal-fd"};
 
 static const char* USAGE =
-    "usage: macho-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--host-env] "
+    "usage: macho-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--clean-env] "
     "[--check-align]\n"
     "                   [--stack-mb STACK_MB] [--lib-dir DIR] [--slice N] [--slice-us US] [--trace[=FILE]] [--fixed-clock] [--gdb PORT]\n"
     "                   [--no-ptrauth]\n"
-    "                   [--unicorn | --native [--green-threads]]\n"
+    "                   [--native | --unicorn] [--green-threads]\n"
     "                   program ...\n";
 
 [[noreturn]] static void usageError(const std::string& msg) {
@@ -91,11 +92,40 @@ static void readOsVersion(Options& o) {
   o.osVersionText = text;
 }
 
+// MACHO_RUN_QUIET=1: no line about Unicorn.
+static void readQuiet(Options& o) {
+  const char* text = getenv("MACHO_RUN_QUIET");
+
+  if (text && !strcmp(text, "1")) {
+    o.unicornNoted = true;
+  }
+}
+
+// The environment of the loader, without the variables that --env sets, then those.
+static void addHostEnv(Options& o) {
+  std::vector<std::string> merged;
+
+  for (char** e = environ; *e; e++) {
+    std::string name(*e, strcspn(*e, "="));
+    bool replaced = false;
+
+    for (const std::string& v : o.env) {
+      replaced = replaced || (v.size() > name.size() && v.compare(0, name.size(), name) == 0 && v[name.size()] == '=');
+    }
+
+    if (!replaced) {
+      merged.push_back(*e);
+    }
+  }
+
+  merged.insert(merged.end(), o.env.begin(), o.env.end());
+  o.env = merged;
+}
+
 // The kernel starts the interpreter of a binfmt_misc entry with the flags P and O (tools/binfmt.sh) as
 //   macho-binfmt PATH ARGV0 ARG...
 // and, with O, the opened program as the descriptor AT_EXECFD of the auxiliary vector. The program
-// runs like a native one: the environment of the process, no time limit, and --native if the file has a
-// slice for the host (MACHO_RUN_UNICORN=1 selects Unicorn anyway).
+// runs like one that macho-run starts without options: no time limit (MACHO_RUN_UNICORN=1 is --unicorn).
 static Options parseBinfmtOptions(int argc, char** argv) {
 #ifdef __linux__
   Options o;
@@ -112,9 +142,8 @@ static Options parseBinfmtOptions(int argc, char** argv) {
     o.args.push_back(argv[i]);
   }
 
-  for (char** e = environ; *e; e++) {
-    o.env.push_back(*e);
-  }
+  addHostEnv(o);
+  readQuiet(o);
 
   unsigned long fd = getauxval(AT_EXECFD);
 
@@ -125,9 +154,8 @@ static Options parseBinfmtOptions(int argc, char** argv) {
   }
 
   const char* uni = getenv("MACHO_RUN_UNICORN");
-  o.native = !(uni && !strcmp(uni, "1")) && hasHostSlice(o.program);
-  o.nativeFallback = o.native;
-  o.cpu = defaultCpu(o.program, o.native);
+  o.unicornForced = uni && !strcmp(uni, "1");
+  selectMode(o, nullptr);
   return o;
 #else
   (void)argc;
@@ -138,8 +166,8 @@ static Options parseBinfmtOptions(int argc, char** argv) {
 
 Options parseOptions(int argc, char** argv) {
   Options o;
-  bool unicorn = false;
-  bool hostEnv = false;
+  bool cleanEnv = false;
+  const char* unicornOption = nullptr;
   int i = 1;
   const char* name = strrchr(argv[0], '/');
 
@@ -147,17 +175,8 @@ Options parseOptions(int argc, char** argv) {
     return parseBinfmtOptions(argc, argv);
   }
 
-  // macho-run-native, a symlink to the loader that make creates, is macho-run --native.
-  if (strcmp(name ? name + 1 : argv[0], "macho-run-native") == 0) {
-#ifdef __APPLE__
-    usageError("macho-run-native: not supported on macOS (the native mode needs a Linux host)");
-#endif
-    o.native = true;
-    o.nativeFallback = true;
-    hostEnv = true;
-  }
-
   readOsVersion(o);
+  readQuiet(o);
   const char* fixed = getenv("EMU_FIXED_CLOCK");
 
   if (fixed && !strcmp(fixed, "1")) {
@@ -207,6 +226,14 @@ Options parseOptions(int argc, char** argv) {
       val = argv[++i];
     }
 
+    static const char* const UNICORN_OPTS[] = {"--gdb", "--check-align", "--cpu", "--max-insns", "--slice"};
+
+    for (const char* u : UNICORN_OPTS) {
+      if (!unicornOption && a == u) {
+        unicornOption = u;
+      }
+    }
+
     if (a == "--arch") {
       if (!archCpuModel(val)) {
         usageError("argument --arch: invalid choice: '" + val +
@@ -237,12 +264,12 @@ Options parseOptions(int argc, char** argv) {
       o.maxInsns = (uint64_t)toInt(a, val);
     } else if (a == "--env") {
       o.env.push_back(val);
-    } else if (a == "--host-env") {
+    } else if (a == "--clean-env") {
       if (has_val) {
-        usageError("argument --host-env: expected no value");
+        usageError("argument --clean-env: expected no value");
       }
 
-      hostEnv = true;
+      cleanEnv = true;
     } else if (a == "--stack-mb") {
       o.stackMb = (int)toInt(a, val);
     } else if (a == "--lib-dir") {
@@ -265,7 +292,7 @@ Options parseOptions(int argc, char** argv) {
         usageError("argument --unicorn: expected no value");
       }
 
-      unicorn = true;
+      o.unicornForced = true;
     } else if (a == "--fixed-clock") {
       if (has_val) {
         usageError("argument --fixed-clock: expected no value");
@@ -280,6 +307,8 @@ Options parseOptions(int argc, char** argv) {
       o.ptrauth = false;
     } else if (a == "--ptrauth-noted") { // not in the usage text: see Options::ptrauthNoted
       o.ptrauthNoted = true;
+    } else if (a == "--unicorn-noted") { // not in the usage text: see Options::unicornNoted
+      o.unicornNoted = true;
     } else if (a == "--guest-child") { // not in the usage text: see Options::guestChild
       o.guestChild = true;
     } else if (a == "--terminal-fd") { // not in the usage text: see Options::terminalFd
@@ -294,21 +323,18 @@ Options parseOptions(int argc, char** argv) {
 #ifdef __APPLE__
       usageError("argument --native: not supported on macOS (the native mode needs a Linux host)");
 #endif
-      o.native = true;
-      o.nativeFallback = false;
+      o.nativeForced = true;
     } else {
       usageError("unrecognized arguments: " + a);
     }
   }
 
-  if (unicorn && o.native) {
+  if (o.unicornForced && o.nativeForced) {
     usageError("--unicorn and --native are mutually exclusive");
   }
 
-  if (o.gdbPort >= 0) {
-    if (o.native) {
-      usageError("--gdb needs Unicorn: it does not work with --native");
-    }
+  if (o.gdbPort >= 0 && o.nativeForced) {
+    usageError("--gdb needs Unicorn: it does not work with --native");
   }
 
   if (i >= argc) {
@@ -322,30 +348,10 @@ Options parseOptions(int argc, char** argv) {
     o.args.push_back(argv[i]);
   }
 
-  if (hostEnv) {
-    // A variable that --env sets replaces the one of the process.
-    std::vector<std::string> merged;
-
-    for (char** e = environ; *e; e++) {
-      std::string name(*e, strcspn(*e, "="));
-      bool replaced = false;
-
-      for (const std::string& v : o.env) {
-        replaced = replaced || (v.size() > name.size() && v.compare(0, name.size(), name) == 0 && v[name.size()] == '=');
-      }
-
-      if (!replaced) {
-        merged.push_back(*e);
-      }
-    }
-
-    merged.insert(merged.end(), o.env.begin(), o.env.end());
-    o.env = merged;
+  if (!cleanEnv) {
+    addHostEnv(o);
   }
 
-  if (o.cpu.empty()) {
-    o.cpu = o.arch.empty() ? defaultCpu(o.program, o.native) : archCpuModel(o.arch);
-  }
-
+  selectMode(o, unicornOption);
   return o;
 }

@@ -365,7 +365,8 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       throw std::system_error(errno, std::generic_category());
     }
 
-    std::vector<std::string> a = {self, "--timeout", fmt("%g", machine.options().timeout)};
+    // --clean-env: the program's environment is what --env gives, not that of the new loader.
+    std::vector<std::string> a = {self, "--clean-env", "--timeout", fmt("%g", machine.options().timeout)};
 
     if (machine.options().fixedClock) {
       a.push_back("--fixed-clock");
@@ -387,13 +388,19 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       a.push_back(fmt("%d", terminal.fd));
     }
 
-    // Clang may launch itself for -cc1. Keep that compilation on the same backend.
-    if (machine.options().native) {
+    // The new loader chooses the mode for the file again, unless the mode was asked for.
+    if (machine.options().nativeForced) {
       a.push_back("--native");
+    } else if (machine.options().unicornForced) {
+      a.push_back("--unicorn");
+    }
 
-      if (machine.options().greenThreads) {
-        a.push_back("--green-threads");
-      }
+    if (machine.options().greenThreads) {
+      a.push_back("--green-threads");
+    }
+
+    if (machine.options().unicornNoted) {
+      a.push_back("--unicorn-noted");
     }
 
     for (auto& kv : env) {

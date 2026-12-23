@@ -91,6 +91,7 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86 = false,
 Bytes readArchImage(const std::string& path, const std::string& name);
 const char* archCpuModel(const std::string& name); // nullptr if NAME is no architecture
 std::string imageArchs(const std::string& path);   // "armv7, arm64", for messages
+std::string sliceArch(const Bytes& image);         // the architecture of a thin file
 // The slice of the dylib PATH for a program of CPU type CPU and subtype SUB, as dyld picks it: the
 // CPU type of the program, and for 32-bit ARM the best subtype that the processor (subtype WANT)
 // runs. A thin file is returned as it is; fails if a fat file has no such slice.
@@ -126,8 +127,6 @@ bool forMacOS(const Bytes& d);
 // Reads of PATH use the descriptor FD instead of opening the file. Needed for a program that the
 // kernel opened for us (binfmt_misc flag O) and that the user may execute but not read.
 void useOpenedProgram(const std::string& path, int fd);
-// A universal or thin file at PATH has a slice that the host runs natively (Linux only).
-bool hasHostSlice(const std::string& path);
 
 extern std::string g_emu_dir; // the macho-run directory
 extern std::string g_rt_dir;  // its build/macho-runtime/

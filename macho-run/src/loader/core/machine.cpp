@@ -228,16 +228,6 @@ int Machine::run() {
 
   const ArchKind kind = selectArchitecture(image, *model);
 
-  const uint64_t lowest = fixedLowest(image);
-
-  if (args.native && args.nativeFallback && lowest < hostLowestAddress()) {
-    fprintf(stderr,
-            "macho-run: warning: %s: segment at 0x%llx is below vm.mmap_min_addr (%llu); running under Unicorn "
-            "(slower). Set vm.mmap_min_addr=4096 or link with -pagezero_size 0x10000 to run natively.\n",
-            args.program.c_str(), (unsigned long long)lowest, (unsigned long long)hostLowestAddress());
-    args.native = false;
-  }
-
   setupArch(kind);
   const uint64_t entry = prepareProgram(image, *model);
 

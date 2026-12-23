@@ -23,6 +23,7 @@ if [ $PRE != 1 ]; then
   [ -x "$LD" ] || { echo "arm64e: skipped, no ld64"; exit 0; }
 fi
 NATIVE=0; [ "${EMU_NATIVE:-0}" = 1 ] && NATIVE=1
+BASE_OPTS=--clean-env; [ $NATIVE = 1 ] || BASE_OPTS="--unicorn --clean-env"
 fail=0; n=0
 bad() { echo "FAIL arm64e $*"; fail=$((fail+1)); }
 NOTE='^macho-run: pointer authentication is not performed for this arm64e program'
@@ -130,7 +131,7 @@ fi
 run() {
   local name=$1 want=$2 rc; shift 2
   n=$((n+1))
-  "$EMU_RUN" --timeout 120 $OPTS "$@" > "$OUT/out" 2> "$OUT/err"; rc=$?
+  "$EMU_RUN" $BASE_OPTS --timeout 120 $OPTS "$@" > "$OUT/out" 2> "$OUT/err"; rc=$?
   if [ $rc != "$want" ]; then
     bad "$name: exit $rc, expected $want: $(tail -1 "$OUT/out") $(tail -1 "$OUT/err")"; return 1
   fi

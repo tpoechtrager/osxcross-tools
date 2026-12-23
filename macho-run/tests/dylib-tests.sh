@@ -13,6 +13,9 @@
 # EMU_RUN is the loader to test (default macho-run); a relative path is relative to the macho-run
 # directory.
 EMU_RUN=${EMU_RUN:-macho-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
+# EMU_NATIVE=1 runs the programs with --native, else they run under Unicorn.
+MODE_OPT=--unicorn; [ "${EMU_NATIVE:-0}" = 1 ] && MODE_OPT=--native
+RUN="$EMU_RUN $MODE_OPT --clean-env"
 T=${GCC_TARGET:-$HOME/dev/oc-implementations/tests/gcc-16.2/target}
 CE=${GCC_ARM_WATCH:-$HOME/dev/oc-implementations/tests/clang-emu}
 S=$B/tests/dylibs
@@ -46,7 +49,7 @@ build() { # static|dynamic compiler output sources... [flags]
 fail=0; n=0
 ok() { n=$((n+1)); if [ "$VERBOSE" = 1 ]; then echo "ok   $*"; fi; }
 bad() { n=$((n+1)); fail=$((fail+1)); echo "FAIL $*"; }
-EMU="$EMU_RUN --timeout 120 --lib-dir $LIB --lib-dir $LIBGCC"
+EMU="$RUN --timeout 120 --lib-dir $LIB --lib-dir $LIBGCC"
 # Run the program, keep stdout (and stderr) in <out>.out, the exit status in <out>.rc.
 run() { local prog=$1; shift; $EMU "$@" "$prog" > "$prog.out" 2>&1; echo $? > "$prog.rc"; }
 same() { # test: static and dynamic give the same output and exit status
@@ -69,10 +72,10 @@ for t in $TESTS; do
     # The same from another directory, found only through the search directory option.
     mkdir -p $D/lib2 && cp $D/libmylib.dylib $D/lib2/ && D2=$OUT/mylib2 && mkdir -p $D2 \
       && build dynamic $CXX "$S/mylib/main.cc" -L$D/lib2 -lmylib -o $D2/main >> $D/build.log 2>&1
-    $EMU_RUN --timeout 120 --lib-dir $LIB --lib-dir $D/lib2 $D2/main > $D2/out 2>&1; rc=$?
+    $RUN --timeout 120 --lib-dir $LIB --lib-dir $D/lib2 $D2/main > $D2/out 2>&1; rc=$?
     if [ $rc = 0 ] && cmp -s $D2/out "$S/mylib/expected.txt"; then ok "mylib (--lib-dir)"; else bad "mylib --lib-dir: exit $rc"; fi
     # Without the directory the loader says what is missing.
-    $EMU_RUN --timeout 120 $D2/main > $D2/miss.out 2>&1; rc=$?
+    $RUN --timeout 120 $D2/main > $D2/miss.out 2>&1; rc=$?
     if [ $rc = 118 ] && grep -q "libmylib.dylib, which was not found" $D2/miss.out; then ok "mylib not found (exit 118)"; else bad "mylib: missing dylib gave exit $rc"; fi
     # A dylib of another 32-bit ARM architecture than the program is refused: armv7 for armv6 and armv7k,
     # armv7k for armv7 and armv7s (cpusubtype at offset 8 of the header).
@@ -83,7 +86,7 @@ for t in $TESTS; do
     esac
     if [ -n "$sub" ]; then
       mkdir -p $D/lib3 && cp $D/libmylib.dylib $D/lib3/ && printf "$sub" | dd of=$D/lib3/libmylib.dylib bs=1 seek=8 conv=notrunc 2> /dev/null
-      $EMU_RUN --timeout 120 --lib-dir $LIB --lib-dir $D/lib3 $D2/main > $D2/arch.out 2>&1; rc=$?
+      $RUN --timeout 120 --lib-dir $LIB --lib-dir $D/lib3 $D2/main > $D2/arch.out 2>&1; rc=$?
       if [ $rc = 118 ] && grep -q "a dylib for $other" $D2/arch.out; then ok "mylib for $other refused (exit 118)"; else bad "mylib for $other: exit $rc: $(head -2 $D2/arch.out)"; fi
     fi
     continue;;
@@ -122,7 +125,7 @@ for t in $TESTS; do
       mkdir -p $D/lld && "$B/tests/clang-ref" -O2 -fuse-ld=lld -dynamiclib -install_name @rpath/libw.dylib -DARR "$L/lib.c" -o $D/lld/libw.dylib >> $D/build.log 2>&1 \
         && "$B/tests/clang-ref" -O2 -fuse-ld=lld -Wl,-fixup_chains "$L/addend.c" -L$D/lld -lw -o $D/lld/addend >> $D/build.log 2>&1
       if [ -x $D/lld/addend ] && llvm-objdump --macho --chained-fixups $D/lld/addend | grep -q "imports_format = 2"; then
-        out=$($EMU_RUN --timeout 60 --lib-dir $D/lld $D/lld/addend 2>&1); rc=$?
+        out=$($RUN --timeout 60 --lib-dir $D/lld $D/lld/addend 2>&1); rc=$?
         [ $rc = 0 ] && [ "$out" = "1 1" ] && ok "loader: negative addend in chained imports format 2" || bad "loader addend (lld): exit $rc: $out"
       else bad "loader addend (lld): does not build with chained imports format 2 (see $D/build.log)"; fi
     fi
@@ -181,7 +184,7 @@ for t in $TESTS; do
     "$B/tests/clang-ref" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libtlv.dylib "$S/tlv-lib.c" -o $D/libtlv.dylib > $D/build.log 2>&1 \
       && "$B/tests/clang-ref" -O2 -fuse-ld="$LD" "$S/tlv-main.c" -L$D -ltlv -Wl,-rpath,@loader_path -o $D/main >> $D/build.log 2>&1
     if [ ! -x $D/main ]; then bad "tlv: does not build (see $D/build.log)"; continue; fi
-    $EMU_RUN --timeout 60 $D/main > $D/out 2>&1; rc=$?
+    $RUN --timeout 60 $D/main > $D/out 2>&1; rc=$?
     if [ $rc = 0 ] && [ "$(cat $D/out)" = "13 8 11 tls in a dylib" ]; then ok "tlv (native thread-local variables of a dylib)"; else bad "tlv: exit $rc: $(head -2 $D/out)"; fi
     continue;;
   gcc-s)
@@ -192,7 +195,7 @@ for t in $TESTS; do
     if ! llvm-otool -L "$OUT/d-gcc-s" | grep -q libgcc_s; then bad "gcc-s: the program does not link libgcc_s"; continue; fi
     run "$OUT/s-gcc-s"; run "$OUT/d-gcc-s"
     # the real libgcc_s is found through --lib-dir; without it the stand-in cannot do __modti3
-    $EMU_RUN --timeout 120 "$OUT/d-gcc-s" > "$OUT/d-gcc-s.nolib" 2>&1; rc=$?
+    $RUN --timeout 120 "$OUT/d-gcc-s" > "$OUT/d-gcc-s.nolib" 2>&1; rc=$?
     if [ $rc = 118 ] && grep -q "undefined symbol ___mod" "$OUT/d-gcc-s.nolib"; then ok "gcc-s without the dylib: the stand-in lacks __modti3 or __moddi3 (exit 118)"; else bad "gcc-s without the dylib: exit $rc"; fi
     same gcc-s;;
   cthreads)

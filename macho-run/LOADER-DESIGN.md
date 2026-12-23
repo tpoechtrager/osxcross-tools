@@ -6,12 +6,15 @@ Unicorn statically (own build) or loads the system library at the first use (see
 ## From the command line to the first instruction
 
 1. `driver/options.cpp` parses the arguments up to the executable name. The remaining arguments  
-   belong to the guest. `main.cpp` locates the runtime relative to the loader executable.
+   belong to the guest. Unless `--native` or `--unicorn` is given, `selectMode` in  
+   `driver/mode.cpp` then reads the slice of the host and picks the native mode, or Unicorn with a  
+   line that says why. `main.cpp` locates the runtime relative to the loader executable.
 2. `Machine::run` in `core/machine.cpp` selects a slice, checks the CPU model and creates the  
    backend. A universal binary may contain several usable slices. Only infer another CPU model  
    if the user left it unspecified. `--arch` takes exactly the named slice (`readArchImage`).  
-   Without it, the CPU model decides (`readImage`), and with `--native` the default model is  
-   that of the host (`defaultCpu`), so that the host's slice runs.
+   Without it, the CPU model decides (`readImage`), and in the native mode the default model is  
+   that of the host (`defaultCpu`), so that the host's slice runs. The checks of the CPU features  
+   of the host are in `core/cpu-features.cpp`.
 3. `core/program.cpp` maps the executable and any dylibs. `core/stack.cpp` lays out the initial  
    stack. A dynamic executable starts in the runtime's startup code with the stack pointer and  
    address of `main` in the first two argument registers.
@@ -153,7 +156,10 @@ deadlock if there is none.
 
 `Syscalls::startProcess` in `syscalls/process.cpp` starts the programs of the guest. A Mach-O file runs  
 through `macho-run` again (`isMachO`; on a macOS host only the program of the run), anything else through  
-the host's `posix_spawn` or `execve`, with the guest's environment and file actions. Directory listing is  
+the host's `posix_spawn` or `execve`, with the guest's environment and file actions. The arguments  
+of the new `macho-run` carry what it must not decide again: `--native` or `--unicorn` if asked for,  
+and in `--unicorn-noted` and `--cpu-warned` that the messages were printed. It gets `--clean-env` and  
+the guest environment as `--env`, so no variable of the loader reaches the program. Directory listing is  
 `FileOp::ListDir` in `syscalls/files.cpp`: the loader reads the whole directory and the C library keeps  
 the list in its `DIR` (`libc/file/file-extra.c`).  
 The operations with a directory descriptor, `fcntl`, locks, `statfs` and the full `struct stat` are  

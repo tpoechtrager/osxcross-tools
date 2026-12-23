@@ -11,7 +11,9 @@ EMU_RUN=${EMU_RUN:-macho-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; 
 # --green-threads (the threads take turns on one CPU).
 NATIVE_OPT=; NSUF=; [ "${EMU_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-native; }   # NSUF only names the output directory
 [ "${EMU_NATIVE:-0}" = 1 ] && [ "${EMU_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
-RUN_OPT="$NATIVE_OPT --timeout 60"   # a later --timeout replaces this one
+# The mode and the environment of the program do not depend on the host.
+MODE_OPT="${NATIVE_OPT:---unicorn} --clean-env"
+RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
 OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$EMU_ARCH$NSUF}; mkdir -p "$OUT"
 # A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
 # runs link them above it (EMU_LDFLAGS and PAGEZERO). The loader moves PIE programs up itself.
@@ -896,7 +898,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
     -framework SystemConfiguration -framework CoreFoundation -o "$OUT/framework-standins" > "$OUT/framework-standins.ld.log" 2>&1
 fi
 if [ ! -x "$OUT/framework-standins" ]; then echo "FAIL framework-standins: does not build"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/framework-standins" > "$OUT/framework-standins.out" 2>&1 || {
+"$EMU_RUN" $RUN_OPT "$OUT/framework-standins" > "$OUT/framework-standins.out" 2>&1 || {
   echo "FAIL framework-standins: $(tail -1 "$OUT/framework-standins.out")"; fail=$((fail+1)); }
 }
 [ "$1" = -v ] && VERBOSE=1
@@ -1078,7 +1080,7 @@ gdbstub_check() {
     local name=$1 port= i cmd=(); shift
     while [ "$1" != -- ]; do cmd+=("$1"); shift; done; shift
     rm -f "$P.$name.err" "$P.$name.out" "$P.$name.prog"
-    ( "$EMU_RUN" --gdb 0 "${PROG:-$P}" "$@" > "$P.$name.prog" 2> "$P.$name.err"; echo "exit $?" >> "$P.$name.prog" ) &
+    ( "$EMU_RUN" $MODE_OPT --gdb 0 "${PROG:-$P}" "$@" > "$P.$name.prog" 2> "$P.$name.err"; echo "exit $?" >> "$P.$name.prog" ) &
     for i in $(seq 100); do
       port=$(sed -n 's/.*waiting for a debugger on 127.0.0.1:\([0-9]*\)$/\1/p' "$P.$name.err" 2> /dev/null)
       [ -n "$port" ] && break; sleep 0.1
@@ -1558,9 +1560,9 @@ if [ -n "$PAGEZERO" ]; then
   "$EMU_RUN" $RUN_OPT "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext.err"; rc=$?; n=$((n+1))
   [ $rc = 118 ] && grep -q "below vm.mmap_min_addr" "$OUT/lowtext.err" \
     || { echo "FAIL lowtext: exit $rc, expected 118: $(tail -1 "$OUT/lowtext.err")"; fail=$((fail+1)); }
-  # Without an explicit --native (macho-run-native, macho-binfmt) it runs under Unicorn, with a warning.
-  "$B/macho-run-native" "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext-fallback.err"; rc=$?; n=$((n+1))
-  [ $rc = 0 ] && grep -q "below vm.mmap_min_addr (.*); running under Unicorn" "$OUT/lowtext-fallback.err" \
+  # Without --native it runs in Unicorn, with a line that says why.
+  "$EMU_RUN" --clean-env "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext-fallback.err"; rc=$?; n=$((n+1))
+  [ $rc = 0 ] && grep -q "below vm.mmap_min_addr (.*): running in Unicorn" "$OUT/lowtext-fallback.err" \
     || { echo "FAIL lowtext fallback: exit $rc, expected 0: $(tail -1 "$OUT/lowtext-fallback.err")"; fail=$((fail+1)); }
 fi
 fi

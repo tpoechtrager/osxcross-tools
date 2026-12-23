@@ -8,7 +8,8 @@
 #   EMU_RUNTIME  the directory with crt1.o, libc.a and libhelpers.a
 #                        (default: build/macho-runtime/<arch> of the emulator)
 #   EMU_RUN      the loader (default: macho-run)
-#   EMU_RUN_OPTIONS    options for macho-run (default: --timeout 10)
+#   EMU_RUN_OPTIONS    options for macho-run (default: --timeout 10). Without --native in them, the programs
+#                      run under Unicorn (--unicorn). They always start with an empty environment (--clean-env).
 
 load_generic_config "unix"
 process_multilib_options ""
@@ -40,7 +41,10 @@ if { [info exists env(EMU_RUN)] } {
 if { [file pathtype $emu_run] == "relative" } {
     set emu_run [file join $emu_dir $emu_run]
 }
-set_board_info exec_shell "$emu_run $run_options"
+if { [lsearch -exact $run_options --native] < 0 } {
+    set run_options "--unicorn $run_options"
+}
+set_board_info exec_shell "$emu_run --clean-env $run_options"
 
 # Static link without libSystem and libgcc: the compiler does not add start files
 # or libraries, the emulator's runtime does.

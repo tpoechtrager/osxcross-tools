@@ -34,7 +34,7 @@ PRE=${UBSAN_PREBUILT:-0}
 [ $PRE = 1 ] || [ -f "$RT_UBSAN" ] || { echo "ubsan: skipped, no libclang_rt.ubsan_osx_dynamic.dylib (UBSAN_RT)"; exit 0; }
 [ $PRE = 1 ] || [ -d "$SDK" ] || { echo "ubsan: $EMU_ARCH skipped, no SDK"; exit 0; }
 [ $PRE = 1 ] || [ -x "$LD" ] || { echo "ubsan: skipped, no ld64"; exit 0; }
-NATIVE_OPT=; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
+NATIVE_OPT=--unicorn; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
 mkdir -p "$OUT"; [ $PRE = 1 ] || cp "$RT_UBSAN" "$RT_UBSAN_MIN" "$OUT/"; [ -f "$RT_ASAN" ] && cp "$RT_ASAN" "$OUT/"
 fail=0; n=0
 ids() { awk '!/^#/ && NF {print $1}' "$A/TESTS"; }
@@ -97,7 +97,7 @@ for id in $(ids); do
   e=()
   for v in $(envs "$id"); do e+=(--env "$v"); done
   e+=(--env ASAN_SYMBOLIZER_PATH="$SYMBOLIZER" --env UBSAN_SYMBOLIZER_PATH="$SYMBOLIZER")
-  "$EMU_RUN" $NATIVE_OPT --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
+  "$EMU_RUN" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
   echo $? > "$OUT/$id.rc"
   render "$id" > "$OUT/$id.actual"
   xfail=0; case " $(field "$id") " in *" XFAIL "*) xfail=1;; esac

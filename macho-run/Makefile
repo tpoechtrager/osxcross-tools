@@ -2,14 +2,13 @@
 #   make           unpack the SDK archives in sdks/ (tools/unpack-sdks.sh), then all three; a runtime
 #                  only for the architectures and platforms whose SDK is in sdks/
 #   make loader    build/loader/macho-run (the first build fetches and builds Unicorn into tmp/), with the
-#                  symlinks macho-run, macho-run-native (= macho-run --native) and macho-binfmt (the interpreter of
-#                  tools/binfmt.sh) next to this Makefile
+#                  symlinks macho-run and macho-binfmt (the interpreter of tools/binfmt.sh) next to this Makefile
 #   make helpers   build/native-runner/helper32, helper64, helper-x86_64 and helper-i386
 #   make rt        build/macho-runtime/*, built again when a file of src/macho-runtime/ or env.sh changed;
 #                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0
 #   make rt-all    every runtime again
 #   make check     self tests: arm64, arm64e, armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the test of
-#                  split-libc.py, then native: x86_64 and i386 on an x86_64 Linux host, arm64, arm64_32 and
+#                  split-libc.py, on Linux tests/mode.sh (choice of the mode), then native: x86_64 and i386 on an x86_64 Linux host, arm64, arm64_32 and
 #                  armv7 on an aarch64 Linux host (armv7 needs a CPU with AArch32). macOS: Unicorn only; helpers
 #                  and rt are skipped there
 #   make clean     removes build/ and the symlinks; Unicorn, ld64 and compiler-rt in tmp/ stay
@@ -32,7 +31,6 @@ rt rt-all check: unpack-sdks
 loader:
 	$(MAKE) -C src/loader
 	ln -sf build/loader/macho-run macho-run
-	ln -sf build/loader/macho-run macho-run-native
 	ln -sf build/loader/macho-run macho-binfmt
 
 ifeq ($(HOST_OS),Darwin)
@@ -65,6 +63,9 @@ check: loader
 ifeq ($(HOST_ARCH)-$(HOST_OS),x86_64-Linux)
 	EMU_NATIVE=1 EMU_ARCH=x86_64 tests/selftest.sh
 	EMU_NATIVE=1 EMU_ARCH=i386 tests/selftest.sh
+endif
+ifeq ($(HOST_OS),Linux)
+	tests/mode.sh
 endif
 ifeq ($(HOST_ARCH)-$(HOST_OS),aarch64-Linux)
 	EMU_NATIVE=1 EMU_ARCH=arm64 tests/selftest.sh

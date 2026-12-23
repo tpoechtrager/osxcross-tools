@@ -17,5 +17,5 @@ for p in main x y; do
 done
 for v in "g_x c_y" "c_x g_y"; do set -- $v
   $D/../link-static -o "$O/r" "$O/g_main.o" "$O/$1.o" "$O/$2.o" 2>/dev/null
-  $D/../../macho-run --timeout 60 "$O/r" > "$O/out" 2>&1; echo "$1/$2 rc=$? $(grep -c '^fail' "$O/out") fails $(grep -v '^fail' "$O/out" | head -1 | cut -c1-80)"
+  $D/../../macho-run --unicorn --clean-env --timeout 60 "$O/r" > "$O/out" 2>&1; echo "$1/$2 rc=$? $(grep -c '^fail' "$O/out") fails $(grep -v '^fail' "$O/out" | head -1 | cut -c1-80)"
 done

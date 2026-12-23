@@ -4,8 +4,9 @@ macho-run runs Mach-O command-line programs on Linux and [macOS](#running-on-mac
 test the Darwin port of GCC. If GCC miscompiles a loop on armv7, you can run the test case on  
 an x86_64 PC, compile it again with Clang and compare the results. You don't need an iPhone.
 
-[Unicorn](https://www.unicorn-engine.org/) emulates the CPU by default. On a Linux machine with a  
-compatible CPU, you can also [run the same binary natively](#native-mode).
+On Linux, macho-run [runs a program on the host CPU](#native-mode) if the binary has an architecture  
+that the host runs. Otherwise [Unicorn](https://www.unicorn-engine.org/) emulates the CPU, which is  
+much slower.
 
 macho-run has its own Mach-O loader and a small C library. The runtime implements enough of  
 libSystem to run Apple's compiler and linker, `clang` and `ld` (ld-prime), from Xcode and the  
@@ -29,7 +30,7 @@ programs with your privileges. This applies in both modes.
  armv6, armv7, armv7s, armv7k, arm64, arm64e, arm64_32, x86_64, i386; iOS,
  watchOS, tvOS, visionOS, their simulators, Mac Catalyst, macOS
 
- $ macho-run [--arch A] [--cpu C] [--native] program [args]
+ $ macho-run [--arch A] [--native | --unicorn] program [args]
                                        │
                                        ▼
  ┌──────────────────────────── macho-run: loading ───────────────────────────┐
@@ -43,10 +44,10 @@ programs with your privileges. This applies in both modes.
  │ 4. rebase and bind (opcodes or chained fixups), lazy imports up front;    │
  │    an unresolved import stops here with exit 118                          │
  │ 5. publish images, initializers, TLS and unwind info to the runtime       │
- │ 6. stack with argv and envp (empty, plus --env); start in the startup     │
- │    code of the runtime, which runs the initializers and calls main        │
+ │ 6. stack with argv and envp (those of the host, plus --env); start in the │
+ │    startup code of the runtime, which runs initializers and calls main    │
  └─────────────────┬───────────────────────────────────────┬─────────────────┘
-                   │ default                               │ --native
+                   │ no native mode, or --unicorn          │ default, or --native
                    ▼                                       ▼
  ┌───────────── Unicorn ─────────────┐   ┌───────────── native ──────────────┐
  │ Emulates the CPU. Runs on any     │   │ Linux only, on the host's own     │
@@ -86,6 +87,72 @@ programs with your privileges. This applies in both modes.
                                        ▼
                               Linux or macOS host
 ```
+
+## Native mode
+
+On Linux, the program runs on the CPU of the host when it can. Unicorn is the fallback.
+
+| Call | Mode |
+|---|---|
+| `macho-run program` | native if the program has an architecture that the host runs, else Unicorn |
+| `--native` | native or an error, never Unicorn |
+| `--unicorn` | always Unicorn |
+| `--gdb`, `--check-align`, `--cpu`, `--max-insns`, `--slice` | Unicorn, unless `--native` is given |
+| `--arch NAME` | native if the host runs NAME, else Unicorn |
+
+`--native` and `--unicorn` are mutually exclusive, and `--native` rejects `--gdb`. It ignores the  
+other options that would select Unicorn.
+
+Unicorn is selected without `--unicorn` only if it is known before the start that the native mode  
+cannot work: the program has no slice for the host, it is 32-bit ARM and the CPU has no AArch32, it  
+is arm64e and the CPU has no pointer authentication (FEAT_PAuth), a segment lies below  
+`vm.mmap_min_addr`, or the host is a Mac. The loader then says why on stderr, once:
+
+```text
+macho-run: arm64 program on an x86_64 host: running in Unicorn (much slower).
+```
+
+`MACHO_RUN_QUIET=1` in the environment turns off this line. Errors are still reported.
+
+A universal x86_64 and arm64 binary runs its x86_64 slice natively on an x86_64 host. Its arm64 slice  
+needs `--arch arm64` and runs under Unicorn.
+
+A program that the guest starts gets the mode chosen again for its own file: a native program can  
+start one for another architecture, which then runs under Unicorn. `--native` and `--unicorn` apply  
+to the children too.
+
+### Hosts and programs
+
+On x86_64 Linux, x86_64 and i386 binaries run natively. i386 needs a kernel that runs 32-bit  
+programs (`CONFIG_IA32_EMULATION`). On aarch64 Linux you can run arm64, [arm64e](#arm64e-and-pointer-authentication) and arm64_32 binaries. For  
+32-bit ARM code you also need a CPU with AArch32 and a kernel built with `CONFIG_COMPAT`. On older  
+ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to avoid instructions that Clang  
+emits for its default Apple M1 target.
+
+arm64_32 programs run in the same helper as arm64 programs. The loader keeps all of their memory below 4 GB,  
+as under Unicorn. A branch to an address with garbage in the upper half, which Clang emits for an  
+indirect `goto`, continues at the lower half, as on the processor of a watch. On a universal watchOS  
+binary, the native mode picks the arm64_32 slice over armv7k.
+
+A helper process maps the program into memory shared with the loader. When the program makes  
+a system call, seccomp traps it and the helper passes the registers to the loader. Both modes  
+use the same system call handlers and C library. Each guest thread is a thread of the helper with  
+a channel of its own to a thread of the loader.
+
+The kernel refuses a mapping below `vm.mmap_min_addr`. A static armv7, armv7k or arm64_32 program  
+starts at 0x1000 or 0x4000, and every i386 program at 0x1000. Many hosts have a higher limit (Android  
+sets 32768, Arch Linux and Ubuntu 65536). The loader moves a PIE program above the limit, as dyld  
+would slide it. Other programs run under Unicorn, and `--native` refuses them with status 118. Lower  
+the limit as root (`sysctl vm.mmap_min_addr=4096`), or link the program with `-pagezero_size 0x10000`.  
+`EMU_LDFLAGS="-pagezero_size 0x10000" tests/selftest.sh` builds the static test programs that way.  
+`EMU_NATIVE=1 EMU_ARCH=i386 tests/selftest.sh` does this by itself when the limit is above 4096.
+
+Native mode runs [threads](#threads), up to 64 as under Unicorn. It ignores `--max-insns` and  
+`--check-align`. Use `--timeout` to stop a runaway test. The host CPU determines which  
+instructions work.  
+Without a [signal handler](#signals) of the program, `SIGILL` gives 111, `SIGSEGV` and `SIGBUS` give 112,  
+and `SIGFPE` and `SIGTRAP` give 121. For a memory fault, rerun under Unicorn to distinguish a bad read from a  
+write or fetch.
 
 ## Run a first test on Linux
 
@@ -132,10 +199,11 @@ src/macho-runtime/build.sh
 
 tests/clang-ref -O2 -c tests/selftest/print.c -o tmp/print.o
 tests/link-static -o tmp/print tmp/print.o
-./macho-run --env TEST=1 tmp/print hello
+./macho-run --clean-env --env TEST=1 tmp/print hello
 ```
 
-The first line should read `argc=2 argv1=hello env=TEST=1`. The last line, `atexit`, comes from  
+On an x86_64 host, this arm64 program runs under Unicorn, and the loader says so on stderr.  
+The first line of the output should read `argc=2 argv1=hello env=TEST=1`. The last line, `atexit`, comes from  
 a handler that [print.c](tests/selftest/print.c) registers before it calls `printf`.
 
 To try your own test case, replace `tests/selftest/print.c` with your source file. To test GCC, replace  
@@ -160,12 +228,13 @@ You can now copy the statically linked `tmp/print` from the [Linux example](#run
 to the same path on the Mac and run it without an iPhoneOS SDK.
 
 ```sh
-./macho-run --env TEST=1 tmp/print hello
+./macho-run --clean-env --env TEST=1 tmp/print hello
 ```
 
 For dynamically linked programs, run `make rt` on Linux and copy `build/macho-runtime/` to the  
 same location on the Mac. On macOS, `make` skips the runtimes and native helpers. The loader  
-runs everything under Unicorn and rejects `--native` with exit status 2.
+runs everything under Unicorn, says so on stderr unless you pass `--unicorn`, and rejects `--native`  
+with exit status 2.
 
 To run the arm64 self-tests, run `EMU_RUN=macho-run EMU_ARCH=arm64 tests/selftest.sh` on Linux  
 first. Copy `tmp/selftest-arm64/` along with the runtime, keeping the executable bits. Then  
@@ -232,7 +301,7 @@ The helpers need `clang` and `ld.lld` in `PATH`. You can override them with `CC=
 
 | Command | What it builds |
 |---|---|
-| `make loader` | `build/loader/macho-run` and the symlinks `macho-run` and `macho-run-native`. Clang builds it by default. Use `make CXX=g++ loader` to build with GCC. |
+| `make loader` | `build/loader/macho-run` and the symlinks `macho-run` and `macho-binfmt`. Clang builds it by default. Use `make CXX=g++ loader` to build with GCC. |
 | `make helpers` | The four Linux helpers in `build/native-runner/`. |
 | `make rt` | Missing runtimes and those whose sources or `env.sh` changed. The compiler and linker commands are also in `tmp/<variant>.log`. |
 | `make rt-all` | All available runtimes. Use this after switching SDKs or compilers. |
@@ -249,6 +318,7 @@ EMU_RUN=macho-run EMU_ARCH=arm64 tests/selftest.sh -v
 
 `make check` runs arm64, arm64e, armv7, x86_64 and i386 under Unicorn. On x86_64 Linux it also runs x86_64  
 natively, on aarch64 Linux arm64, arm64_32 and armv7 (armv7 needs a CPU with AArch32, such as the RK3399).  
+On Linux it also runs [mode.sh](tests/mode.sh), the tests of the choice between the two modes.  
 It builds the loader but leaves the runtimes and helpers alone. A target without an SDK is  
 skipped. On a Mac, use the [prebuilt tests](#running-on-macos).
 
@@ -280,7 +350,7 @@ that copies an executable away from its dylib.
 As dyld does, the loader first tries the file name in each directory of `DYLD_LIBRARY_PATH`, and after  
 the install name and `--lib-dir` the file name in each directory of `DYLD_FALLBACK_LIBRARY_PATH`  
 (default `/usr/local/lib:/usr/lib`; `/usr/lib` also means the runtime directory). Both variables come from  
-the environment that the program starts with (`--env`, `--host-env`); `setenv` in the program changes nothing.
+the environment that the program starts with (that of the host and `--env`); `setenv` in the program changes nothing.
 
 ```sh
 ./macho-run tmp/selftest-arm64/nodylib/dylib-main
@@ -533,7 +603,7 @@ How it works and what it costs with `--native` is in [C library notes](#c-librar
 
 | Program started by the guest | How it runs |
 |---|---|
-| Thin or universal Mach-O | A new `macho-run` process uses the same options and environment. |
+| Thin or universal Mach-O | A new `macho-run` process gets the same options and the guest environment. It [chooses the mode](#native-mode) for the file. |
 | Mach-O on a macOS host | Only the original guest executable runs under emulation again. Other Mach-O programs run natively. |
 | ELF executable (such as GNU `ld`) or script with a `#!` line | The host runs it directly. |
 | Script whose `#!` line names a Mach-O program | The loader runs that program, with the arguments that macOS passes. |
@@ -555,8 +625,8 @@ A host program gets the signal mask of the guest. The loader ignores `SIGPIPE`, 
 gets the default action for it unless the guest ignores it too. A signal that only the guest ignores  
 has the default action in a host program, and a new `macho-run` starts with an empty mask.
 
-`macho-run` starts the guest with an empty environment unless you pass `--env` or `--host-env`.  
-`macho-run-native` and `macho-binfmt` pass the environment of the calling process. If `PATH` is missing,  
+The program gets the environment of `macho-run`, and `--env` adds or replaces variables. With  
+`--clean-env` it starts with an empty environment and the variables of `--env`. If `PATH` is missing,  
 `getenv("PATH")` returns `/usr/local/bin:/usr/bin:/bin`. This lets programs such as Clang  
 find host tools by name. See [spawn-host.c](tests/selftest/spawn-host.c) for the tests.
 
@@ -566,8 +636,8 @@ find host tools by name. See [spawn-host.c](tests/selftest/spawn-host.c) for the
 works for standard input, output and error and for files the program opened, in Unicorn and native  
 mode. On a terminal, `TIOCGWINSZ` returns the host window size (24 by 80 if the host reports none); on  
 anything else both fail with `ENOTTY`. A change of the window size sends `SIGWINCH`.  
-Programs that choose escape sequences by `isatty(2)` and `TERM` need the environment of the host:  
-use `macho-run --host-env` or `macho-run-native`.
+Programs that choose escape sequences by `isatty(2)` and `TERM` find the latter in the environment of  
+the host, so do not pass `--clean-env` for them.
 
 On a Linux host a program can also read and change the settings of its terminals, including the one  
 that `macho-run` was started on (standard input, output, error or `/dev/tty`): `tcgetattr`,  
@@ -652,9 +722,9 @@ See [XCODE-TOOLS.md](XCODE-TOOLS.md) for setup, commands and timings.
 
 ### Universal binaries
 
-Without options, the loader runs the 32-bit ARM slice of a universal binary, then arm64,  
-arm64_32, x86_64 and i386. `--cpu` prefers the slice of its CPU, `--native` the slice of the host  
-(on x86_64: x86_64, then i386).  
+The native mode runs the slice of the host (on x86_64: x86_64, then i386; on aarch64: arm64, then  
+arm64_32 and 32-bit ARM). Under Unicorn, the loader runs the 32-bit ARM slice of a universal binary,  
+then arm64, arm64_32, x86_64 and i386, and `--cpu` prefers the slice of its CPU.  
 `--arch NAME` runs exactly that slice and fails with status 118 if the file has none.  
 Of the slices arm64 and arm64e, the loader takes arm64 unless you give `--arch arm64e`.
 
@@ -722,23 +792,23 @@ Put loader options before the executable. Everything after it goes into the prog
 | Option | Effect |
 |---|---|
 | `--timeout S` | Stop after S seconds of wall time (default 0: no limit). A program that waits in a host call, such as a `read` from a pipe, ends about a second later. |
-| `--max-insns N` | Stop after N instructions. Useful for reproducing a loop at the same instruction. |
-| `--env NAME=value` | Add one variable to the program's initially empty environment. Repeat for more variables. |
-| `--host-env` | Pass the environment of the calling process. A variable set with `--env` replaces the one of the process. `macho-run-native` and `macho-binfmt` do this without the option. The selftests use `macho-run --native` and keep the empty environment. |
+| `--max-insns N` | Select Unicorn and stop after N instructions. Useful for reproducing a loop at the same instruction. |
+| `--env NAME=value` | Add a variable to the program's environment, or replace one of the host. Repeat for more variables. |
+| `--clean-env` | Start with an empty environment instead of that of the host. |
 | `--lib-dir DIR` | Search DIR after the paths recorded in the binary. Repeat for more directories. |
 | `--trace[=FILE]` | Log every system call (thread, name, arguments, result), process launches and the frame chain on `abort()` to stderr, or to FILE. |
-| `--gdb PORT` | Wait for [LLDB or GDB](#debug-with-lldb-or-gdb) on 127.0.0.1:PORT before the first instruction (0: a free port, which the loader prints). Unicorn only. |
+| `--gdb PORT` | Wait for [LLDB or GDB](#debug-with-lldb-or-gdb) on 127.0.0.1:PORT before the first instruction (0: a free port, which the loader prints). Selects Unicorn. |
 | `--stack-mb N` | Set the main thread's stack size in MiB (default 8). |
 | `--arch NAME` | Run the [slice](#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64e`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
 | `--no-ptrauth` | Run an arm64e program without [pointer authentication](#arm64e-and-pointer-authentication). |
-| `--cpu NAME` | Override the [default CPU](#pick-an-sdk). Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`, and for i386 `coreduo` (the first Intel Macs) and `core2duo`. |
-| `--check-align` | Check alignment on 32-bit ARM for instructions such as `ldrd`, `stm` and `vldm`. This slows execution considerably. |
-| `--slice N` | Give each runnable thread N instructions per turn (default 20000). |
+| `--cpu NAME` | Override the [default CPU](#pick-an-sdk) of Unicorn and select Unicorn. Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`, and for i386 `coreduo` (the first Intel Macs) and `core2duo`. |
+| `--check-align` | Select Unicorn and check alignment on 32-bit ARM for instructions such as `ldrd`, `stm` and `vldm`. This slows execution considerably. |
+| `--slice N` | Select Unicorn and give each runnable thread N instructions per turn (default 20000). |
 | `--slice-us US` | With `--native --green-threads`, give each runnable thread US microseconds per turn (default 1000). |
 | `--fixed-clock` | Keep the clocks still, as before the emulator had real ones: `time` and `gettimeofday` return 0 and `clock_gettime` advances by one microsecond for every reading. The environment variable `EMU_FIXED_CLOCK=1` does the same. Use it when output must be the same on every run. |
-| `--green-threads` | With `--native`, let the threads take turns on one CPU as under Unicorn, instead of running each on a host thread. Without `--native` it changes nothing. |
-| `--unicorn` | Emulate the CPU with Unicorn (default). |
-| `--native` | Run on the host CPU (Linux only). |
+| `--green-threads` | In the native mode, let the threads take turns on one CPU as under Unicorn, instead of running each on a host thread. Under Unicorn it changes nothing. |
+| `--unicorn` | Emulate the CPU with Unicorn. |
+| `--native` | Run on the host CPU (Linux only) or fail. |
 
 The loader returns the program's exit status. `abort()` gives 134. For loader failures, check  
 stderr for the `macho-run:` diagnostic as well as the status. A test can return the same number.
@@ -789,7 +859,7 @@ runs the instruction again. Detaching lets the program run on without a debugger
 
 Limits:
 
-- Unicorn only: `--native` rejects `--gdb`.
+- Unicorn only: `--gdb` selects it, and `--native` rejects `--gdb`.
 - A stepped thread may block in a system call; the step then stops in the thread that runs next.
 - After `dlopen` and `dlclose`, GDB gets a stop that names the new list of images (`library:`), reads the list and  
   continues by itself, so a pending breakpoint in the new dylib works. LLDB learns of new images at its next stop.
@@ -1186,44 +1256,6 @@ so it cannot run natively on an aarch64 host with 39-bit addresses.
 EMU_ARCH=arm64 EMU_NATIVE=0 tests/asan-gcc/run.sh [id ...]
 ```
 
-### Native mode
-
-`./macho-run-native ./program` is shorthand for `./macho-run --native --host-env ./program`.  
-`./macho-run ./program` and `./macho-run --unicorn ./program` both use Unicorn.  
-The two mode flags are mutually exclusive.
-
-On x86_64 Linux, use `--native` for x86_64 and i386 binaries. i386 needs a kernel that runs 32-bit  
-programs (`CONFIG_IA32_EMULATION`). On aarch64 Linux you can run arm64, [arm64e](#arm64e-and-pointer-authentication) and arm64_32 binaries. For  
-32-bit ARM code you also need a CPU with AArch32 and a kernel built with `CONFIG_COMPAT`. On older  
-ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to avoid instructions that Clang  
-emits for its default Apple M1 target.
-
-arm64_32 programs run in the same helper as arm64 programs. The loader keeps all of their memory below 4 GB,  
-as under Unicorn. A branch to an address with garbage in the upper half, which Clang emits for an  
-indirect `goto`, continues at the lower half, as on the processor of a watch. On a universal watchOS  
-binary, `--native` picks the arm64_32 slice over armv7k.
-
-A helper process maps the program into memory shared with the loader. When the program makes  
-a system call, seccomp traps it and the helper passes the registers to the loader. Both modes  
-use the same system call handlers and C library. Each guest thread is a thread of the helper with  
-a channel of its own to a thread of the loader.
-
-The kernel refuses a mapping below `vm.mmap_min_addr`. A static armv7, armv7k or arm64_32 program  
-starts at 0x1000 or 0x4000, and every i386 program at 0x1000. Many hosts have a higher limit (Android  
-sets 32768, Arch Linux and Ubuntu 65536). The loader moves a PIE program above the limit, as dyld  
-would slide it. `--native` refuses other programs with status 118; `macho-run-native` and `macho-binfmt`  
-run them under Unicorn instead and print a warning. Lower the limit as root  
-(`sysctl vm.mmap_min_addr=4096`), or link the program with `-pagezero_size 0x10000`.  
-`EMU_LDFLAGS="-pagezero_size 0x10000" tests/selftest.sh` builds the static test programs that way.  
-`EMU_NATIVE=1 EMU_ARCH=i386 tests/selftest.sh` does this by itself when the limit is above 4096.
-
-Native mode runs [threads](#threads), up to 64 as under Unicorn. It ignores `--max-insns` and  
-`--check-align`. Use `--timeout` to stop a runaway test. The host CPU determines which  
-instructions work.  
-Without a [signal handler](#signals) of the program, `SIGILL` gives 111, `SIGSEGV` and `SIGBUS` give 112,  
-and `SIGFPE` and `SIGTRAP` give 121. For a memory fault, rerun under Unicorn to distinguish a bad read from a  
-write or fetch.
-
 ### Run Mach-O files directly
 
 On Linux, binfmt_misc can start Mach-O files without `macho-run` in front: `./clang --version`, or  
@@ -1285,10 +1317,8 @@ and to files that you name.
   and containers where the path does not exist. A rebuilt loader takes effect only after you  
   register again.
 
-**Behavior.** A program started this way runs like a host program, not like under `macho-run`:  
-it gets the environment of the calling process (`macho-run` starts with an empty one). The loader  
-uses native mode if the file has a slice for the host (x86_64 or i386 on x86_64; arm64, arm64_32 and  
-32-bit ARM on aarch64) and Unicorn otherwise.  
+**Behavior.** A program started this way runs as with `macho-run` without options: the same  
+[choice of the mode](#native-mode), the same messages and the environment of the calling process.  
 Set `MACHO_RUN_UNICORN=1` to use Unicorn anyway, for example on a CPU that lacks  
 instructions the program needs. There is no way to pass `--arch`, `--cpu` or `--env`. Use `macho-run`  
 for that. Programs that the guest starts run through `macho-run` as before.
@@ -1729,9 +1759,8 @@ Programs start in the C locale. As on Darwin, its code set is `US-ASCII`, but ev
 directory `/usr/share/locale` of macOS 26 (`en_US.UTF-8`, `de_DE`, `fr_FR.ISO8859-15`, `ja_JP.SJIS`, ...) and  
 `C`, `POSIX` (the name stays `POSIX`) and `C.UTF-8`. Other names fail with a null pointer, also `UTF-8`  
 (that directory has `LC_CTYPE` only, so it works for `LC_CTYPE` alone), `en_US.utf8` and `xx_YY.UTF-8`.  
-`setlocale(LC_ALL, "")` reads `LC_ALL`, `LC_<category>` and `LANG`. The environment of the guest is empty  
-unless `--env` sets it; programs started with `macho-run-native` also see that of the host, so they can switch  
-to UTF-8.  
+`setlocale(LC_ALL, "")` reads `LC_ALL`, `LC_<category>` and `LANG`. The environment of the guest is that of  
+the host, so programs can switch to UTF-8 as they would on the host, unless you pass `--clean-env`.  
 
 Every valid name has numeric, monetary, time and message data (`localeconv`, `nl_langinfo`): `de_DE` has  
 the decimal point `,`, `%d.%m.%Y` and German day names. The data are not those of macOS 26, though many  
@@ -1877,8 +1906,8 @@ The `notify_*` calls of `<notify.h>` ([libc/log/notify.c](src/macho-runtime/libc
   (see [Terminals](#terminals)). A nested run whose parents have ended counts as the outermost one.
 - arm64e: `--native` does not authenticate pointers, and under Unicorn only programs for macOS do  
   (see [arm64e](#arm64e-and-pointer-authentication)).
-- For an x86_64h executable, use `--native` on an  
-  x86_64 Linux host with the required CPU features. Unicorn lacks AVX support.
+- An x86_64h executable runs only natively, on an x86_64 Linux host with the required  
+  CPU features. Unicorn lacks AVX support.
 
 ## Working on the emulator
 

@@ -25,7 +25,7 @@ GEN=; MACHOST=192.0.2.12
 if [ "$1" = --gen-expected ]; then GEN=1; shift; case $1 in *.*.*.*) MACHOST=$1; shift;; esac; fi
 ONLY=" $* "
 [ -x "$GCC" ] && [ -f "$LIBDIR/libasan.8.dylib" ] || { echo "asan-gcc: skipped, no GCC with libasan in GCC_TARGET"; exit 0; }
-NATIVE_OPT=; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
+NATIVE_OPT=--unicorn; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
 mkdir -p "$OUT"; cp "$LIBDIR"/libasan.8.dylib "$LIBDIR"/libstdc++.6.dylib "$LIBDIR"/libgcc_s.1.1.dylib "$OUT/"
 export PATH=$(dirname "$GCC"):$PATH
 fail=0; n=0
@@ -61,7 +61,7 @@ for id in $(ids); do
   [ -x "$OUT/$id" ] || continue
   n=$((n+1))
   e=(); for v in $(envs "$id"); do e+=(--env "$v"); done
-  "$EMU_RUN" $NATIVE_OPT --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
+  "$EMU_RUN" $NATIVE_OPT --clean-env --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
   echo $? > "$OUT/$id.rc"
   render "$id" > "$OUT/$id.actual"
   if [ ! -f "$A/$id.expected" ]; then echo "FAIL $id: no $id.expected"; fail=$((fail+1))
