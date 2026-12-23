@@ -38,9 +38,10 @@ work, and without ICU: the functions that need ICU (localized comparison, calend
 formatters) fail or return nothing.  
 [swift-corelibs-foundation.patch](../../src/macho-runtime/corefoundation/swift-corelibs-foundation.patch) has the
 changes to its sources.  
-The run loop sleeps and wakes in a small replacement of Mach ports and timers inside
-CoreFoundation ([emu-cf.c](../../src/macho-runtime/corefoundation/emu-cf.c)): timers, `CFRunLoopRunInMode` with a
-timeout, `CFRunLoopStop` and `CFRunLoopPerformBlock` work; `CFMachPort` and `CFMessagePort` do not exist.  
+The run loop waits on the [Mach ports](system.md#mach-messages) of the runtime: timers, `CFRunLoopRunInMode` with a
+timeout, `CFRunLoopStop`, `CFRunLoopPerformBlock` and the main queue of libdispatch work.  
+`CFMachPort` and `CFMessagePort` exist only in the CoreFoundation of [Foundation](#foundation), because
+swift-corelibs-foundation does not have their sources.  
 Foundation (`NSString` and the other classes) is only there with `OPTLIBS=foundation`, which also replaces this
 CoreFoundation.
 
@@ -65,8 +66,12 @@ lists, `NSInvocation` (calls), key-value coding and observing, timers and the ru
 [foundation-limits.m](../../tests/selftest/foundation-limits.m) test these.  
 Their expected output follows Apple's documentation and was not compared with a Mac.
 
+`CFMachPort` and `CFMessagePort` work in the run loop and with a dispatch queue, `CFMessagePort` also between processes of the run.  
+[cf-ports.c](../../tests/selftest/cf-ports.c) and [cf-ports-proc.c](../../tests/selftest/cf-ports-proc.c) test them. Their expected output is that of macOS 27.
+
 Does not work:
 
+- As on macOS, a child of `fork` cannot use the run loop if the parent has used CoreFoundation. It has to `exec`.
 - There is no ICU: `NSDateFormatter` and `NSNumberFormatter` raise an exception when they format or parse,
   `NSRegularExpression` returns `nil`, and there is no locale data, calendar other than the built-in Gregorian
   one or time zone name.

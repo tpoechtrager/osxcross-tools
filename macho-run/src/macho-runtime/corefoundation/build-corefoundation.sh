@@ -67,6 +67,9 @@ par clang $CF -ffreestanding -fvisibility=hidden -DFOUNDATION_CLASSES='X(NSArray
   -c "$B/src/macho-runtime/usrlib/foundation.c" -o "$O/cfobj/foundation-classes.o"
 wait_jobs
 rm -f "$O/CoreFoundation"
+# Functions of libSystem for the run loop that the stubs of the SDKs lack: -U binds them when the program starts.
+CF_FLAT="-U _mk_timer_create -U _mk_timer_destroy -U _mk_timer_arm -U _mk_timer_cancel
+  -U __dispatch_get_main_queue_port_4CF -U __dispatch_main_queue_callback_4CF"
 dylib_link_as CoreFoundation /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation \
-  -alias_list "$S/SymbolAliases" -no_warn_inits "$O"/cfobj/*.o
+  -alias_list "$S/SymbolAliases" -no_warn_inits $CF_FLAT "$O"/cfobj/*.o
 touch "$O/corefoundation-runtime"

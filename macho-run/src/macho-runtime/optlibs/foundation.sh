@@ -145,13 +145,13 @@ for n in cfobj obj; do
 done
 
 # Linked and checked in a staging directory, and moved into the runtime only when everything succeeded. The open SDK's
-# libSystem stub lacks three functions that the runtime has; -U binds them by a flat lookup when the program starts.
+# libSystem stub lacks some functions that the runtime has; -U binds them by a flat lookup when the program starts.
 U=$D/cf
 fnd_rt=$O
 O=$FNDB/stage
 dylib_link_as CoreFoundation /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation \
   -compatibility_version 150 -current_version 1153.18 -no_warn_inits -alias_list "$U/SymbolAliases" \
-  -U _bootstrap_look_up2 -U _bootstrap_register2 -U _voucher_copy \
+  -U _bootstrap_look_up2 -U _bootstrap_register2 -U _voucher_copy $CF_FLAT \
   -alias '_OBJC_CLASS_$___NSCFConstantString' ___CFConstantStringClassReference \
   -sectcreate __UNICODE __csbitmaps "$U/CFCharacterSetBitmaps.bitmap" \
   -sectcreate __UNICODE __properties "$U/CFUniCharPropertyDatabase.data" \

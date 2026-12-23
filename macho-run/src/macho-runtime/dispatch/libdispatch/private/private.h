@@ -175,7 +175,7 @@ void _dispatch_prohibit_transition_to_multithreaded(bool prohibit);
  * SPI for CoreFoundation/Foundation ONLY
  */
 
-#if TARGET_OS_MAC
+#if TARGET_OS_MAC || DISPATCH_EMU
 #define DISPATCH_COCOA_COMPAT 1
 #elif defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(_WIN32)
 #define DISPATCH_COCOA_COMPAT 1
@@ -187,7 +187,7 @@ void _dispatch_prohibit_transition_to_multithreaded(bool prohibit);
 
 #define DISPATCH_CF_SPI_VERSION 20160712
 
-#if TARGET_OS_MAC
+#if TARGET_OS_MAC || DISPATCH_EMU
 typedef mach_port_t dispatch_runloop_handle_t;
 #elif defined(__linux__)
 typedef int dispatch_runloop_handle_t;

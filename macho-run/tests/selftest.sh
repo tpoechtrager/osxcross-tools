@@ -1856,6 +1856,10 @@ if [ -f "$RT/foundation-runtime" ]; then
     -fobjc-arc -fobjc-exceptions -framework Foundation
   objc_cf_check foundation-more "$B/tests/selftest/foundation-more.m" "$B/tests/selftest/foundation-more.expected" \
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
+  RUN_OPT="$RUN_OPT$GREEN_OPT" objc_cf_check cf-ports "$B/tests/selftest/cf-ports.c" "$B/tests/selftest/cf-ports.expected" -fblocks \
+    -framework CoreFoundation
+  objc_cf_check cf-ports-proc "$B/tests/selftest/cf-ports-proc.c" "$B/tests/selftest/cf-ports-proc.expected" \
+    -framework CoreFoundation
   objc_cf_check foundation-load "$B/tests/selftest/foundation-load.m" "$B/tests/selftest/foundation-load.expected" \
     -fobjc-arc -framework Foundation
   objc_cf_check foundation-limits "$B/tests/selftest/foundation-limits.m" "$B/tests/selftest/foundation-limits.expected" \

@@ -1,0 +1,51 @@
+message 9: 'child' info parent
+message 4: 'child' info parent
+child: exit 46 signal 0, server run 2
+created: 1 free info 0 valid 1 rights 0x30000
+context 1, same port 1 free info 1
+callback set 1
+queued before: run 2 sum 1 size 28
+next: run 2 sum 3
+from a thread: run 2 sum 7
+nothing: run 3 sum 7
+poll: run 4 sum 15
+invalidation callback: valid 0 info 1 main 1
+invalidated: valid 0 callbacks 1 source valid 0
+send afterwards: 0
+run 3 calls 4
+own port: run 2 sum 25
+invalidation callback: valid 0 info 10 main 1
+port died: valid 0 callbacks 2 source valid 0
+own port after the release: rights 0x30000
+released: rights 0x30000
+port 0: 0, no port: 0
+unknown remote: 0
+local: 1 free info 0 remote 0 valid 1
+name: 1
+same name: same object 1 free info 1
+message 1: 'hello' info context
+request with reply: 0 'answer'
+message 3: '' info context
+no answer: 0 reply 1
+message 4: 'hello' info context
+one way: 0
+server: run 2
+remote in the same thread: 1 is remote 1
+nobody answers: 0
+message 5: '' info context
+message 6: '' info context
+same thread: 0 reply 1
+message port invalid: context valid 0
+local valid 0 source valid 0
+dead port: -3
+remote valid 0
+no name: 1 name 0
+set name: 1
+remote of the new name: 1
+message 8: '' info context
+dispatch queue: 0 reply 1
+main queue: run 2 blocks 111
+dispatch_sync to the main queue: run 2 value 7
+timer: run 3 fired 1
+idle: 1
+done

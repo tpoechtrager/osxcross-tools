@@ -1,5 +1,4 @@
-// What CoreFoundation of Darling needs from libdispatch's private header, which the SDKs lack. libdispatch of
-// the runtime has the public interface only: foundation/compat.c has the functions.
+// What CoreFoundation of Darling needs from libdispatch's private header, which the SDKs lack.
 #ifndef EMU_DISPATCH_PRIVATE_H
 #define EMU_DISPATCH_PRIVATE_H
 #include <dispatch/dispatch.h>

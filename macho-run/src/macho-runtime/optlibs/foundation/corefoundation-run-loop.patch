@@ -5,8 +5,8 @@
  #include <Block_private.h>
  
 -#if DEPLOYMENT_TARGET_MACOSX && !DARLING_NO_LIBDISPATCH
-+// Changed by macho-run, 2026-12-23: the runtime's libdispatch has no private root queues with a port, so the
-+// timers are mk_timer only.
++// Changed by macho-run, 2026-12-23: the timers are mk_timer only. The run loop waits for them itself, without the
++// manager thread of libdispatch.
 +#if DEPLOYMENT_TARGET_MACOSX && !DARLING_NO_LIBDISPATCH && !defined(EMU_CF_DARLING)
  #define USE_DISPATCH_SOURCE_FOR_TIMERS 1
  #define USE_MK_TIMER_TOO 1

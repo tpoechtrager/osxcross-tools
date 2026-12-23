@@ -108,54 +108,7 @@ int _pthread_setspecific_direct(unsigned long slot, void* value) {
   return error ? error : pthread_setspecific(direct_keys[slot], value);
 }
 
-// --- Run loop ---------------------------------------------------------------------------------------------------------
-// The Mach ports and timers are those of corefoundation/emu-cf.c. Darling's CFRunLoop.c passes the time of a timer
-// as a struct UnsignedWide, which has the layout of a uint64_t.
-mach_port_name_t emu_cf_mk_timer_create(void);
-kern_return_t emu_cf_mk_timer_destroy(mach_port_name_t name);
-kern_return_t emu_cf_mk_timer_arm(mach_port_name_t name, uint64_t expire_time);
-kern_return_t emu_cf_mk_timer_cancel(mach_port_name_t name, void* result_time);
-void emu_cf_dispatch_source_set_timer(dispatch_source_t source, dispatch_time_t start, uint64_t interval,
-                                      uint64_t leeway);
-
-mach_port_name_t mk_timer_create(void) {
-  return emu_cf_mk_timer_create();
-}
-
-kern_return_t mk_timer_destroy(mach_port_name_t name) {
-  return emu_cf_mk_timer_destroy(name);
-}
-
-kern_return_t mk_timer_arm(mach_port_name_t name, uint64_t expire_time) {
-  return emu_cf_mk_timer_arm(name, expire_time);
-}
-
-kern_return_t mk_timer_cancel(mach_port_name_t name, void* result_time) {
-  return emu_cf_mk_timer_cancel(name, result_time);
-}
-
-void _dispatch_source_set_runloop_timer_4CF(dispatch_source_t source, dispatch_time_t start, uint64_t interval,
-                                            uint64_t leeway) {
-  emu_cf_dispatch_source_set_timer(source, start, interval, leeway);
-}
-
-// The private root queues for run loop timers of other threads.
-dispatch_queue_t _dispatch_runloop_root_queue_create_4CF(const char* label, unsigned long flags) {
-  return dispatch_queue_create(label, NULL);
-}
-
-mach_port_t _dispatch_runloop_root_queue_get_port_4CF(dispatch_queue_t queue) {
-  return MACH_PORT_NULL;
-}
-
-Boolean _dispatch_runloop_root_queue_perform_4CF(dispatch_queue_t queue) {
-  return false;
-}
-
-// CFMachPort makes dispatch sources of these types, which the runtime's libdispatch does not have.
-const long emu_source_type_mach_recv __asm__("__dispatch_source_type_mach_recv");
-const long emu_source_type_mach_send __asm__("__dispatch_source_type_mach_send");
-
+// --- Mach -------------------------------------------------------------------------------------------------------------
 kern_return_t mach_port_space_info(task_read_t task, ipc_info_space_t* info, ipc_info_name_array_t* table,
                                    mach_msg_type_number_t* table_count, ipc_info_tree_name_array_t* tree,
                                    mach_msg_type_number_t* tree_count) {
