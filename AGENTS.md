@@ -112,10 +112,14 @@ place and link to it where it is needed. Use lowercase filenames with hyphens.
 - Use plain English and sentence-case headings. Write directly about the tool. Prefer a short  
   link such as `See [Building](../README.md#building) for build and install commands.` when it  
   answers a practical question. Skip remarks about the README itself and obvious instructions.
+- Aim for sentences of medium length, about 10 to 20 words. Split longer ones and put each part on  
+  its own line. Join very short sentences that belong together, so that the text does not read  
+  like a list of fragments.
 - Keep one thought per paragraph. Use a blank line when the topic changes. Use two trailing  
   spaces at a sentence boundary when related statements should appear on consecutive lines.  
-  Leave line wraps within a sentence soft so the browser can wrap it naturally. Keep source  
-  prose near 100 columns where practical. Leave tables and code blocks unwrapped.
+  Break a sentence that is longer than about 100 columns the same way. Choose a natural point, such  
+  as a comma or a conjunction, that gives lines of similar length. Never leave one or two words  
+  alone on a line. Check the rendered page. Leave tables and code blocks unwrapped.
 - Use bullets for lists of peers such as supported platforms, modes or architectures. Place  
   the lead-in next to the list it introduces. Use tables when readers compare commands, options  
   or formats. Keep cells short.
