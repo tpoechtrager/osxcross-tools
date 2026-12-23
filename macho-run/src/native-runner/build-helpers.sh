@@ -19,7 +19,7 @@ build() { # name target base flags sources besides helper.c
   done
   $LD --defsym BASE="$base" -T "$D/helper.ld" -z max-page-size=4096 -z norelro -o "$OUT/$name" "${objs[@]}"
 }
-build helper32 armv7a-linux-gnueabihf 0xe0000000 "-marm -mfpu=none -mfloat-abi=soft -fno-pic" helper-arm.S
+build helper32 armv7a-linux-gnueabihf 0xa0000000 "-marm -mfpu=none -mfloat-abi=soft -fno-pic" helper-arm.S
 # A compiler that defaults to outline atomics (Clang on Arch Linux ARM) calls __aarch64_swp4_acq and the like,
 # which live in libgcc or compiler-rt and are not linked here.
 # No signed return addresses: the helper switches the keys off for arm64e programs.
@@ -29,4 +29,4 @@ $CC -target aarch64-linux-gnu -mno-outline-atomics -Werror -x c -c /dev/null -o 
 build helper64 aarch64-linux-gnu 0x4000000000 "$A64" helper-aarch64.S access-aarch64.S emulate-aarch64.c \
   emulate-float-aarch64.c float-aarch64.S emulate-half-aarch64.c
 build helper-x86_64 x86_64-linux-gnu 0x4000000000 "-mno-sse -mno-red-zone -fpie" helper-x86_64.S
-build helper-i386 i386-linux-gnu 0xe0000000 "-mno-sse -mno-mmx -fno-pic" helper-i386.S
+build helper-i386 i386-linux-gnu 0xa0000000 "-mno-sse -mno-mmx -fno-pic" helper-i386.S

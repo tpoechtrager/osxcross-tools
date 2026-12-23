@@ -81,6 +81,11 @@ public:
     return 0;
   }
 
+  // Mappings end here at the latest (the native runner: its helper, for a 32-bit program).
+  virtual uint64_t highestAddress() const {
+    return ~0ull;
+  }
+
   // The first mapping that ends above ADDR, as [*START, *END) with its protection. When a host process runs the
   // program (--native), its own mappings (the helper, its stack) count too. False when there is none above ADDR.
   virtual bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) {

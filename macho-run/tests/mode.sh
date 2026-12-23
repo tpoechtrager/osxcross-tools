@@ -32,6 +32,7 @@ if [ "${MODE_PREBUILT:-0}" != 1 ]; then
   build x86_64 x86_64 ios-sim "$S/mode.c"
   build i386 i386 macos "$S/mode.c" -pagezero_size 0x10000
   build lowtext i386 macos "$S/mode.c"
+  build hightext i386 macos "$S/mode.c" -pagezero_size 0x10000 -image_base 0xb0000000
   build arm64 arm64 ios "$S/mode.c"
   build arm64-macos arm64 macos "$S/mode.c"
   build arm64_32 arm64_32 ios "$S/mode.c"
@@ -96,6 +97,12 @@ for i in $(seq 100); do grep -q "waiting for a debugger" "$OUT/gdb.err" && break
 kill $pid 2> /dev/null; wait $pid 2> /dev/null
 n=$((n+1))
 [ "$(head -n 1 "$OUT/gdb.err")" = "$(unicorn "--gdb needs Unicorn")" ] || { fail=$((fail+1)); echo "FAIL --gdb: $(cat "$OUT/gdb.err")"; }
+
+# A fixed segment where the native mode keeps the helper of 32-bit programs.
+if [ $HOST = x86_64 ] || [ $HOST = i386 ]; then
+  t "above the helper" 0 $UNI "~above the 0xa0000000" "$R" "$OUT/hightext"
+  t "above the helper, --native" 118 "" "~where the native mode keeps its helper" "$R" --native "$OUT/hightext"
+fi
 
 # Universal files and --arch.
 if [ $HOST = x86_64 ]; then

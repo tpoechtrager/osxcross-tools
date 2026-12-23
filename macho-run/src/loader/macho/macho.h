@@ -111,6 +111,8 @@ std::vector<SegInfo> machoSegments(const Bytes& d);
 // The lowest address that the image needs at its linked address: its lowest segment (without __PAGEZERO), or ~0
 // for a dyld-linked PIE image, which the loader can move.
 uint64_t fixedLowest(const Bytes& d);
+// The end of the highest of those segments, or 0.
+uint64_t fixedHighest(const Bytes& d);
 SymMap machoSymbols(const Bytes& d); // external defined symbols, 64 bit or arm64_32
 SymMap machoSymbols32(const Bytes& d, bool thumb = true); // 32-bit image (bit 0 set for Thumb)
 bool tlsRange(const Bytes& d, TlsRange& out);
@@ -135,8 +137,9 @@ extern std::string g_rt_dir;  // its build/macho-runtime/
 
 // Map a static image and return its entry point. BITS is 32 or 64.
 uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bits);
-// Fails when segment SEG at ADDR lies below what the host lets the runner map (Memory::lowestAddress).
-void checkLowest(Memory& mem, uint64_t addr, const std::string& path, const std::string& seg);
+// Fails when segment SEG of SIZE bytes at ADDR lies outside what the runner can map (Memory::lowestAddress,
+// Memory::highestAddress).
+void checkAddress(Memory& mem, uint64_t addr, uint64_t size, const std::string& path, const std::string& seg);
 uint64_t loadImage(Memory& mem, const Bytes& d, const std::string& path);
 // The pointers of the static arm64e image D, which loadMacho has mapped: ld64 links them into chains with
 // -threaded_starts_section. Nothing to do for other images.

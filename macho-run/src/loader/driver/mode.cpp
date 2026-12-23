@@ -73,6 +73,14 @@ static std::string whyNotNative(const Bytes& d, std::string& hint) {
                (unsigned long long)hostLowestAddress());
   }
 
+  const uint32_t cpu = get<uint32_t>(d, 4);
+  const uint64_t highest = fixedHighest(d);
+
+  if ((cpu == CPU_TYPE_I386 || cpu == CPU_TYPE_ARM) && highest > HELPER32_BASE) {
+    return fmt("a segment ends at 0x%llx, above the 0x%llx that the native mode has for 32-bit programs",
+               (unsigned long long)highest, (unsigned long long)HELPER32_BASE);
+  }
+
   return "";
 }
 #endif

@@ -29,6 +29,10 @@ const uint64_t RESERVED64_LIMIT = 0x7000000000ull;
 const uint64_t DEVICE_VM_MAX = 0xfc0000000ull;
 const uint64_t VM_BASE = 0x60000000; // vm_allocate and vm_remap, up to the stack
 const uint64_t VM_LIMIT = 0x68000000;
+// The native mode keeps its helper for 32-bit programs from here up, so they cannot map anything there. A 32-bit
+// kernel gives a process 3 GB (ARM: 16 MB less). The helper has about 330 MB of stacks and ends below the vdso of
+// such a kernel. build-helpers.sh links it at this address.
+const uint64_t HELPER32_BASE = 0xa0000000;
 const uint64_t CLREX_STUB =
     0x7fff0000; // a page with one clrex instruction (threads: clear the exclusive monitor)
 

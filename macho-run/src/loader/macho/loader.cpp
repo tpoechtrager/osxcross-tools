@@ -382,7 +382,7 @@ void DynLoader::map(Image* img) {
                  img->path + ": segment " + s.name + " overlaps the heap or the stack");
     }
 
-    checkLowest(mem, addr, img->path, s.name);
+    checkAddress(mem, addr, roundup(s.vmsize, page), img->path, s.name);
 
     if (!mem.mapFile(addr, roundup(s.vmsize, page), MEM_ALL, img->d, s.fileoff, s.filesize,
                      (s.initprot & 2) != 0)) {

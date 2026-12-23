@@ -180,7 +180,10 @@ emits for its default Apple M1 target and that have to be emulated.
 See [missing CPU features](#missing-cpu-features).
 
 A 32-bit macho-run runs 32-bit programs natively: i386 on an x86 kernel and 32-bit ARM on an ARM  
-one, 32-bit or 64-bit. 64-bit programs run under Unicorn, and `--native` refuses them with status 118.
+one, 32-bit or 64-bit. 64-bit programs run under Unicorn, and `--native` refuses them with status 118.  
+The helper of a 32-bit program lies at 0xa0000000, also with a 64-bit macho-run. A program cannot  
+map anything from there up, and one with a fixed segment there runs under Unicorn. A 32-bit  
+macho-run also has at most 4 GB of addresses for the memory of the program and its own.
 
 arm64_32 programs run in the same helper as arm64 programs. The loader keeps all of their memory below 4 GB,  
 as under Unicorn. A branch to an address with garbage in the upper half, which Clang emits for an  

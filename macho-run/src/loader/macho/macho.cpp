@@ -536,21 +536,42 @@ static std::string name16(const Bytes& d, uint64_t o) {
   return std::string((const char*)d.data() + o, strnlen((const char*)d.data() + o, 16));
 }
 
-uint64_t fixedLowest(const Bytes& d) {
+// The segments of an image that the loader cannot move: none for a dyld-linked PIE image.
+static std::vector<SegInfo> fixedSegments(const Bytes& d) {
   if (get<uint32_t>(d, 12) == MH_EXECUTE && (get<uint32_t>(d, 24) & (MH_PIE | MH_DYLDLINK)) ==
                                                                 (MH_PIE | MH_DYLDLINK)) {
-    return ~0ull;
+    return {};
   }
 
-  uint64_t lo = ~0ull;
+  std::vector<SegInfo> out;
 
   for (auto& s : machoSegments(d)) {
     if (s.name != "__PAGEZERO" && s.vmsize) {
-      lo = std::min(lo, s.vmaddr);
+      out.push_back(s);
     }
   }
 
+  return out;
+}
+
+uint64_t fixedLowest(const Bytes& d) {
+  uint64_t lo = ~0ull;
+
+  for (auto& s : fixedSegments(d)) {
+    lo = std::min(lo, s.vmaddr);
+  }
+
   return lo;
+}
+
+uint64_t fixedHighest(const Bytes& d) {
+  uint64_t hi = 0;
+
+  for (auto& s : fixedSegments(d)) {
+    hi = std::max(hi, s.vmaddr + s.vmsize);
+  }
+
+  return hi;
 }
 
 // S_ATTR_PURE_INSTRUCTIONS and S_ATTR_SOME_INSTRUCTIONS.
@@ -795,7 +816,14 @@ int segmentProtection(int initprot) {
   return (initprot & 1 ? MEM_R : 0) | (initprot & 2 ? MEM_W : 0) | (initprot & 4 ? MEM_X : 0);
 }
 
-void checkLowest(Memory& mem, uint64_t addr, const std::string& path, const std::string& seg) {
+void checkAddress(Memory& mem, uint64_t addr, uint64_t size, const std::string& path, const std::string& seg) {
+  if (addr + size > mem.highestAddress()) {
+    throw Fail(EXIT_BAD_IMAGE,
+               fmt("%s: segment %s at 0x%llx reaches above 0x%llx, where the native mode keeps its helper: use "
+                   "--unicorn",
+                   path.c_str(), seg.c_str(), (unsigned long long)addr, (unsigned long long)mem.highestAddress()));
+  }
+
   if (addr < mem.lowestAddress()) {
     throw Fail(EXIT_BAD_IMAGE,
                fmt("%s: segment %s at 0x%llx lies below vm.mmap_min_addr of the host (%llu): link with "
@@ -943,7 +971,7 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
     }
 
     uint64_t size = roundup(s.vmsize);
-    checkLowest(mem, s.vmaddr, path, s.name);
+    checkAddress(mem, s.vmaddr, size, path, s.name);
 
     // Write while the pages are writable, then apply the segment's protection.
     mem.mmapOrDie(s.vmaddr, size, MEM_ALL);

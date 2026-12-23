@@ -86,6 +86,10 @@ uint64_t NativeCpu::lowestAddress() const {
   return hostLowestAddress();
 }
 
+uint64_t NativeCpu::highestAddress() const {
+  return area.hi <= (1ull << 32) ? area.lo : ~0ull;
+}
+
 bool NativeCpu::map(uint64_t addr, uint64_t size, int prot) {
   return mapInit(addr, size, prot, nullptr, 0);
 }

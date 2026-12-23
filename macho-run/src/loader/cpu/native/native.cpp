@@ -34,7 +34,8 @@
 #include "native.h"
 
 namespace native {
-const Area AREA32 = {0xe0000000ull, 1ull << 32};
+// Up to 4 GB: a 64-bit kernel puts the stack and the vdso of the helper there.
+const Area AREA32 = {HELPER32_BASE, 1ull << 32};
 const Area AREA64 = {0x4000000000ull, 0x4001000000ull};
 const Slots SLOTS_A32 = {18, 4, 15, 14, 13, 7, 12, {0, 1, 2, 3, 4, 5}, 0};
 const Slots SLOTS_A64 = {34, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
