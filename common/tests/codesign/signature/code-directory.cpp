@@ -109,12 +109,26 @@ TEST("a code limit above 4 GiB uses codeLimit64") {
   signature::CodeDirectory directory = sample();
   directory.codeLimit = 0x123456789ull;
   const util::Bytes blob = directory.encode();
-  CHECK_EQ(util::readBE32(blob.data() + 32), 0u);
+  CHECK_EQ(util::readBE32(blob.data() + 32), 0xffffffffu);
   CHECK_EQ(util::readBE64(blob.data() + 56), 0x123456789ull);
   signature::CodeDirectory read;
   std::string error;
   REQUIRE(signature::parseCodeDirectory(blob, read, error));
   CHECK_EQ(read.codeLimit, 0x123456789ull);
+}
+
+TEST("a version without codeLimit64 cannot hold a limit above 4 GiB") {
+  signature::CodeDirectory directory = sample();
+  directory.codeLimit = 0x100000000ull;
+
+  for (uint32_t version : {signature::VersionBase, signature::VersionScatter,
+                           signature::VersionTeamID}) {
+    directory.version = version;
+    CHECK(directory.encode().empty());
+  }
+
+  directory.version = signature::VersionCodeLimit64;
+  CHECK(!directory.encode().empty());
 }
 
 TEST("damaged CodeDirectories") {

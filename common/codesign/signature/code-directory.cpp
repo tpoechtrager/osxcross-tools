@@ -114,6 +114,9 @@ util::Bytes CodeDirectory::encode() const {
   const size_t length = hashOffset + codeSlots.size() * hashSize;
   const bool largeLimit = codeLimit > 0xffffffffu;
 
+  if (largeLimit && version < VersionCodeLimit64)
+    return util::Bytes();
+
   util::Bytes out;
   util::appendBE32(out, blob::MagicCodeDirectory);
   util::appendBE32(out, static_cast<uint32_t>(length));
@@ -123,7 +126,9 @@ util::Bytes CodeDirectory::encode() const {
   util::appendBE32(out, static_cast<uint32_t>(identOffset));
   util::appendBE32(out, static_cast<uint32_t>(specialSlots.size()));
   util::appendBE32(out, static_cast<uint32_t>(codeSlots.size()));
-  util::appendBE32(out, largeLimit ? 0 : static_cast<uint32_t>(codeLimit));
+  // Apple's codesign stores UINT32_MAX here if codeLimit64 has the value.
+  util::appendBE32(out, largeLimit ? 0xffffffffu
+                                   : static_cast<uint32_t>(codeLimit));
   out.push_back(static_cast<uint8_t>(hashSize));
   out.push_back(hashType);
   out.push_back(platform);

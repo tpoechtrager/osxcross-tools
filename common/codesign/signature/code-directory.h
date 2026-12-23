@@ -106,7 +106,8 @@ struct CodeDirectory {
   util::Bytes getSpecialSlot(uint32_t slot) const;
 
   // The blob, in the layout of 'version' (the fields of later versions
-  // are left out, those of earlier ones are written).
+  // are left out, those of earlier ones are written). Empty if codeLimit
+  // does not fit into 32 bits and 'version' is below VersionCodeLimit64.
   util::Bytes encode() const;
 };
 
