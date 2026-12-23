@@ -311,7 +311,7 @@ optlib_files() { # library; prints its files in the runtime directory
 
 # build-optlibs.sh skips what an SDK has no stub or headers for: in a package, only the known gaps may be missing.
 check_optlibs() {
-  local v name list lib files f
+  local v name list lib files f why
   for v in $DEFAULT_RUNTIMES; do
     name=${v%%:*}-${v#*:}
     case " $RUNTIMES " in *" $name "*) ;; *) continue ;; esac # --local-sdks without this SDK
@@ -323,7 +323,9 @@ check_optlibs() {
       esac
       files=$(optlib_files "$lib")
       for f in $files; do
-        [ -f "$RTDIR/macho-runtime/$name/$f" ] || die "the runtime $name lacks $f of the optional library $lib"
+        [ -f "$RTDIR/macho-runtime/$name/$f" ] && continue
+        why=$(cat "$RTDIR/macho-runtime/$name/$lib.skipped" 2>/dev/null) || why=
+        die "the runtime $name lacks $f of the optional library $lib${why:+: $why}"
       done
     done
   done

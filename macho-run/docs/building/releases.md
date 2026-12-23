@@ -22,6 +22,8 @@ The default packages include `x86_64`, `arm64`, `arm64e` and `i386` macOS runtim
 The `x86_64` and `arm64` runtimes have all [optional libraries](../development/linking.md#optional-libraries) and [Foundation](../development/frameworks.md#foundation).  
 `arm64e` has all but `ffi` and Foundation, and `i386` only `iconv`.  
 A `.tar.xz` is about 14 MB (60 MB unpacked), with `--no-optlibs` about 6 MB.  
+The released open SDKs that the script downloads lack headers that Foundation needs, so it stops with them.  
+Use `--open-sdks` with newer ones, or `--no-optlibs`.  
 For dynamically linked programs on other targets, build the matching runtime.  
 Static builds resolve host names through `/etc/hosts` and DNS.
 
