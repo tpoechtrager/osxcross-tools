@@ -119,7 +119,7 @@ foundation_sdk_check() {
     os/object.h servers/bootstrap.h spawn.h vproc.h xpc/xpc.h; do
     [ -e "$SDK/usr/include/$h" ] || missing="$missing $h"
   done
-  for h in CFNetwork/Headers/CFNetwork.h CoreFoundation/Headers/CFBase.h CoreGraphics/Headers/CoreGraphics.h; do
+  for h in CoreFoundation/Headers/CFBase.h CoreGraphics/Headers/CGGeometry.h; do
     [ -e "$SDK/System/Library/Frameworks/${h%%/*}.framework/${h#*/}" ] || missing="$missing ${h##*/}"
   done
   [ -z "$missing" ] && return 0

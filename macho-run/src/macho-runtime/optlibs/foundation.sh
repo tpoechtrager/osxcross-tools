@@ -52,14 +52,26 @@ for f in "$ICU"/icuSources/include/_foundation_unicode/*.h; do
 done
 # Where the SDK has CFCGTypes.h, its CoreGraphics headers need the types of it; the one of Darling is older.
 CGTYPES=$SDK/System/Library/Frameworks/CoreFoundation.framework/Headers/CFCGTypes.h
-[ ! -f "$CGTYPES" ] || ln -s "$CGTYPES" "$FNDB/gen/CoreFoundation/"
+if [ -f "$CGTYPES" ]; then
+  ln -s "$CGTYPES" "$FNDB/gen/CoreFoundation/"
+else
+  # Darling's own would define CGPoint and the other types a second time.
+  echo '#include <CoreGraphics/CGGeometry.h>' >"$FNDB/gen/CoreFoundation/CFCGTypes.h"
+fi
+# foundation/open-sdk/ has what the open SDK lacks. Its CoreGraphics headers are searched after the SDK
+# (-idirafter); the headers of Foundation replace Darling's, which need the Apple event types or CFNetwork.
+[ -d "$SDK/System/Library/Frameworks/CoreServices.framework/Frameworks/AE.framework" ] ||
+  cp "$FND"/open-sdk/Foundation/NSAppleEvent*.h "$FNDB/fnd/include/Foundation/"
+[ -d "$SDK/System/Library/Frameworks/CFNetwork.framework" ] ||
+  cp "$FND/open-sdk/Foundation/NSURLError.h" "$FNDB/fnd/include/Foundation/"
 
 D=$FNDB
 FNDF="$CF -w -fblocks -fconstant-cfstrings -fobjc-exceptions -fexceptions
   -include $FND/include/emu-prefix.h -include $D/cf/CoreFoundation_Prefix.h -include $D/cf/macros.h
   -DDARLING -DDEPLOYMENT_TARGET_MACOSX=1 -DINCLUDE_OBJC -D__CONSTANT_CFSTRINGS__=1 -D__CONSTANT_STRINGS__=1
   -DOBJC_OLD_DISPATCH_PROTOTYPES=1 -I$FND/include -I$D/gen -I$ICU/icuSources/include -I$D/cf/include -I$D/cf
-  -I$D/cf/include/CoreFoundation -I$D/fnd/include -I$D/fnd/include/Foundation -I$D/fnd/internal_include -I$D/fnd/src"
+  -I$D/cf/include/CoreFoundation -I$D/fnd/include -I$D/fnd/include/Foundation -I$D/fnd/internal_include -I$D/fnd/src
+  -idirafter $FND/open-sdk"
 FNDF_CF="-DCF_BUILDING_CF -DU_SHOW_DRAFT_API=1 -DU_SHOW_CPLUSPLUS_API=0 -DDISPATCH_SUPPORT=1"
 
 # fnd_sources <CMakeLists.txt> <variable>: the files of one list.
@@ -132,12 +144,14 @@ for n in cfobj obj; do
     -c "$D/icu-stubs-$n.c" -o "$D/$n/icu-stubs.o"
 done
 
-# Linked and checked in a staging directory, and moved into the runtime only when everything succeeded.
+# Linked and checked in a staging directory, and moved into the runtime only when everything succeeded. The open SDK's
+# libSystem stub lacks three functions that the runtime has; -U binds them by a flat lookup when the program starts.
 U=$D/cf
 fnd_rt=$O
 O=$FNDB/stage
 dylib_link_as CoreFoundation /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation \
   -compatibility_version 150 -current_version 1153.18 -no_warn_inits -alias_list "$U/SymbolAliases" \
+  -U _bootstrap_look_up2 -U _bootstrap_register2 -U _voucher_copy \
   -alias '_OBJC_CLASS_$___NSCFConstantString' ___CFConstantStringClassReference \
   -sectcreate __UNICODE __csbitmaps "$U/CFCharacterSetBitmaps.bitmap" \
   -sectcreate __UNICODE __properties "$U/CFUniCharPropertyDatabase.data" \

@@ -213,14 +213,15 @@ int _vproc_transaction_try_exit(int status) {
   return 0;
 }
 
-xpc_object_t xpc_array_create(xpc_object_t const* objects, size_t count) {
+// Foundation imports the two exported ones. Apple's headers give them default visibility, the open SDK's do not.
+__attribute__((visibility("default"))) xpc_object_t xpc_array_create(xpc_object_t const* objects, size_t count) {
   return NULL;
 }
 
 void xpc_array_set_string(xpc_object_t array, size_t index, const char* string) {
 }
 
-void xpc_dictionary_set_value(xpc_object_t dictionary, const char* key, xpc_object_t value) {
+__attribute__((visibility("default"))) void xpc_dictionary_set_value(xpc_object_t dictionary, const char* key, xpc_object_t value) {
 }
 
 // --- Directory search paths -------------------------------------------------------------------------------------------
