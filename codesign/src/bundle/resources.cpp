@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "bundle/changes.h"
+#include "bundle/detached.h"
 #include "bundle/structure.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
@@ -576,6 +577,36 @@ bool findNestedCode(const Bundle &bundle, bool strict,
                     std::vector<std::string> &paths, std::string &error) {
   paths.clear();
   return collectNested(bundle, strict, paths, error);
+}
+
+bool findUnsignedFile(const Bundle &bundle, bool strict, std::string &path,
+                      std::string &error) {
+  path.clear();
+
+  if (bundle.resources.empty())
+    return true;
+
+  // The entries point into the rules.
+  const std::vector<Rule> rules = getDefaultRules(bundle.resources).rules2;
+  std::vector<Entry> entries;
+
+  if (!walk(bundle, rules, /*nestedAware=*/true, strict, std::string(),
+            entries, error))
+    return false;
+
+  for (const Entry &entry : entries) {
+    signature::EmbeddedSignature embedded;
+    std::string ignored;
+
+    if (entry.kind == FILE_ENTRY && entry.rule->nested &&
+        readAttributeSignature(entry.fullPath, embedded, ignored) !=
+            verify::VALID) {
+      path = entry.fullPath;
+      break;
+    }
+  }
+
+  return true;
 }
 
 #if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)

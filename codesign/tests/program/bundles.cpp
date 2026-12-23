@@ -481,12 +481,20 @@ TEST("a versioned framework with Info.plist in the version directory") {
   REQUIRE(ut::makeSymlink("Versions/Current/Kit", lib + "/Kit"));
   REQUIRE(ut::writeFile(version + "/data.txt", "data"));
 
+  // A file in the version directory is code, as with Apple's codesign.
   ut::RunResult result = harness::runCodesign({"-s", "-", lib});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "code object is not signed at all\n"
+                             "In subcomponent: ");
+  REQUIRE(!remove((version + "/data.txt").c_str()));
+  REQUIRE(ut::writeFile(version + "/d/data.txt", "data"));
+
+  result = harness::runCodesign({"-s", "-", lib});
   CHECK_EQ(result.exitCode, 0);
   const harness::BundleCheck check = harness::checkBundle(
       version, version + "/Kit", version + "/Info.plist");
   CHECK_EQ(check.errors, "");
-  CHECK_EQ(check.files2, "data.txt");
+  CHECK_EQ(check.files2, "d/data.txt");
 
   std::string resources;
   REQUIRE(ut::readFile(version + "/_CodeSignature/CodeResources",

@@ -25,10 +25,21 @@
 #include "bundle/bundle.h"
 #include "common/base/util/bytes.h"
 #include "common/codesign/signature/embedded.h"
+#include "verify/signature.h"
 
 namespace bundle {
 
 class Changes;
+
+// What the names of the extended attributes start with that hold the
+// signature of a file that is not Mach-O.
+extern const char AttributePrefix[];
+
+// Reads that signature: NOT_SIGNED without one, INVALID with 'error' for a
+// damaged one.
+verify::Status readAttributeSignature(const std::string &path,
+                                      signature::EmbeddedSignature &embedded,
+                                      std::string &error);
 
 // The files in _CodeSignature that hold the signature of the Info.plist.
 void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths);

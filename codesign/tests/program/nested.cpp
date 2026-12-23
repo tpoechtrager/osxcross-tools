@@ -476,3 +476,52 @@ TEST("-a selects an architecture of the main executable only") {
 
   CHECK_EQ(harness::runCodesign({"-v", "-a", "i386", app}).exitCode, 1);
 }
+
+// Apple's codesign on macOS 26 takes every file in these places as code.
+TEST("files that are not Mach-O where nested code is must be signed") {
+  for (const std::string name : {"top", "MacOS/s.sh", "Helpers/.hidden",
+                                 "Frameworks/sub/x.txt",
+                                 "Frameworks/Lib.framework/Versions/A/a.map"}) {
+    ut::Context context(name);
+    std::string real;
+    const std::string app = makeSignedApp(real);
+    const std::string file = app + "/Contents/" + name;
+    const std::string target =
+        name.compare(0, 15, "Frameworks/Lib.") == 0
+            ? app + "/Contents/Frameworks/Lib.framework"
+            : app;
+    REQUIRE(ut::writeFile(file, "#!/bin/sh\n", 0755));
+
+    for (const std::vector<std::string> &extra :
+         {std::vector<std::string>(), std::vector<std::string>({"--no-strict"}),
+          std::vector<std::string>({"--dryrun"})}) {
+      std::vector<std::string> args = {"-f", "-s", "-", target};
+      args.insert(args.begin(), extra.begin(), extra.end());
+      const ut::RunResult result = harness::runCodesign(args);
+      CHECK_EQ(result.exitCode, 1);
+      CHECK_EQ(result.err,
+               target + ": replacing existing signature\n" + target +
+                   ": code object is not signed at all\nIn subcomponent: " +
+                   util::getRealPath(file) + "\n");
+    }
+
+    // --deep seals the file by its hash.
+    CHECK_EQ(harness::runCodesign({"-f", "-s", "-", "--deep", app}).exitCode,
+             0);
+    CHECK_EQ(harness::runCodesign({"-v", "--deep", "--strict", app}).exitCode,
+             0);
+  }
+}
+
+TEST("a signed script where nested code is") {
+  std::string real;
+  const std::string app = makeSignedApp(real);
+  const std::string script = app + "/Contents/MacOS/s.sh";
+  REQUIRE(ut::writeFile(script, "#!/bin/sh\n", 0755));
+
+  if (harness::runCodesign({"-s", "-", script}).exitCode)
+    SKIP("no extended attributes in the file system of the test");
+
+  CHECK_EQ(harness::runCodesign({"-f", "-s", "-", app}).exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", "--strict", app}).exitCode, 0);
+}

@@ -133,30 +133,6 @@ int readCode(const std::string &path, util::Bytes &data,
 // Files that are not Mach-O
 //
 
-const char AttributePrefix[] = "com.apple.cs.";
-
-// The signature in the extended attributes of a file.
-verify::Status readAttributes(const std::string &path,
-                              signature::EmbeddedSignature &embedded,
-                              std::string &error) {
-  util::Bytes data;
-
-  if (!platform::getAttribute(path, std::string(AttributePrefix) +
-                                        "CodeDirectory", data)) {
-    if (errno == ENOENT || errno == ENOTSUP)
-      return verify::NOT_SIGNED;
-
-    error = platform::getErrorMessage(errno);
-    return verify::INVALID;
-  }
-
-  const auto read = [&path](const std::string &name, util::Bytes &value) {
-    return platform::getAttribute(path, AttributePrefix + name, value);
-  };
-  return signature::joinSignature(read, embedded, error) ? verify::VALID
-                                                         : verify::INVALID;
-}
-
 int writeAttributes(const std::string &path, const util::Bytes &data,
                     const util::Bytes &superBlob) {
   std::vector<signature::SeparateBlob> blobs;
@@ -167,7 +143,8 @@ int writeAttributes(const std::string &path, const util::Bytes &data,
     return fail(path, error);
 
   for (signature::SeparateBlob &item : blobs)
-    attributes.push_back({AttributePrefix + item.name, std::move(item.data)});
+    attributes.push_back(
+        {bundle::AttributePrefix + item.name, std::move(item.data)});
 
   // The attributes of an old signature are not copied to the new file.
   if (util::replaceFile(path, data, attributes))
@@ -751,7 +728,8 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
   if (isGeneric(data)) {
     signature::EmbeddedSignature old;
-    const bool hasOld = readAttributes(path, old, error) == verify::VALID;
+    const bool hasOld =
+        bundle::readAttributeSignature(path, old, error) == verify::VALID;
 
     if (hasOld && signOptions.external)
       std::cerr << path << ": not disturbing embedded signature\n";
@@ -980,7 +958,8 @@ int verifyFile(const Options &options, const std::string &path) {
       std::string error;
 
       if (!options.external)
-        result.status = readAttributes(path, generic, error);
+        result.status =
+            bundle::readAttributeSignature(path, generic, error);
       else if (!options.external->read(0, generic, error))
         return fail(path, error);
 
@@ -1367,7 +1346,7 @@ int displayFile(const Options &options, const std::string &path) {
 
     // Apple's codesign does not tell a damaged signature from none here.
     if (!options.external &&
-        readAttributes(path, embedded, error) != verify::VALID)
+        bundle::readAttributeSignature(path, embedded, error) != verify::VALID)
       return fail(path, NotSigned);
 
     if (options.external && !options.external->read(0, embedded, error))
@@ -1503,7 +1482,7 @@ int removeFile(const Options &options, const std::string &path,
 
     // The new file has no signature. A file without one stays as it is.
     if (options.dryRun ||
-        readAttributes(path, old, error) == verify::NOT_SIGNED)
+        bundle::readAttributeSignature(path, old, error) == verify::NOT_SIGNED)
       return 0;
 
     if (!util::replaceFile(path, data))

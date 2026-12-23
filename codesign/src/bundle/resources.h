@@ -78,6 +78,12 @@ typedef std::function<bool(const std::string &path, util::Bytes &cdHash,
 bool findNestedCode(const Bundle &bundle, bool strict,
                     std::vector<std::string> &paths, std::string &error);
 
+// The first file in a place for nested code that is not Mach-O and has no
+// signature in its extended attributes, or an empty path. Apple's codesign
+// takes every file there as code, which has to be signed before the bundle.
+bool findUnsignedFile(const Bundle &bundle, bool strict, std::string &path,
+                      std::string &error);
+
 enum SidebandMode { IGNORE_XATTRS, CHECK_XATTRS, STRIP_XATTRS };
 
 struct Attribute {

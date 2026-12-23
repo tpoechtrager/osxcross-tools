@@ -14,14 +14,18 @@
 #include "bundle/detached.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <utility>
 #include <vector>
 
 #include "bundle/changes.h"
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/codesign/signature/separate.h"
 
 namespace bundle {
+
+const char AttributePrefix[] = "com.apple.cs.";
 
 namespace {
 
@@ -30,6 +34,27 @@ std::string getBlobPath(const Bundle &bundle, const std::string &name) {
 }
 
 } // unnamed namespace
+
+verify::Status readAttributeSignature(const std::string &path,
+                                      signature::EmbeddedSignature &embedded,
+                                      std::string &error) {
+  util::Bytes data;
+
+  if (!platform::getAttribute(path, std::string(AttributePrefix) +
+                                        "CodeDirectory", data)) {
+    if (errno == ENOENT || errno == ENOTSUP)
+      return verify::NOT_SIGNED;
+
+    error = platform::getErrorMessage(errno);
+    return verify::INVALID;
+  }
+
+  const auto read = [&path](const std::string &name, util::Bytes &value) {
+    return platform::getAttribute(path, AttributePrefix + name, value);
+  };
+  return signature::joinSignature(read, embedded, error) ? verify::VALID
+                                                         : verify::INVALID;
+}
 
 void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths) {
   // codesign lists alternate CodeDirectories but not CodeRequirements.

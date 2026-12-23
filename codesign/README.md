@@ -70,6 +70,12 @@ to sign nested components along with the app and to verify their contents recurs
 ./codesign --deep -vv Example.app
 ```
 
+Without `--deep`, every file in a place for nested code, such as `MacOS/`, `Frameworks/` or the  
+root of `Contents/` or of a framework version, must be signed before the bundle. This includes  
+scripts and text files, as with Apple's `codesign`. Sign such a file on its own first, or move  
+data to `Resources/`. With `--deep`, `codesign` seals a file that is not Mach-O by its hash.  
+Apple's `codesign` signs it in extended attributes instead, which many copies lose.
+
 Without `--deep`, verification checks each directly nested component's signature, its  
 `Info.plist` and its entry in the app's `CodeResources` file. Add `--deep` to check the  
 component's code, resources and any components it contains.

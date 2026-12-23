@@ -716,6 +716,19 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
       !checkMainSideband(bundle, options.sideband, error))
     return false;
 
+  if (!options.deep && !options.sealUnsigned) {
+    std::string unsignedFile;
+
+    if (!findUnsignedFile(bundle, options.strict, unsignedFile, error))
+      return false;
+
+    if (!unsignedFile.empty()) {
+      error = "code object is not signed at all\nIn subcomponent: " +
+              util::getRealPath(unsignedFile);
+      return false;
+    }
+  }
+
   // -D must not modify nested code. Seal its existing signature.
   if (options.deep && !options.output) {
     std::vector<std::string> nested;
@@ -727,6 +740,7 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
     // code, -i, -r and --entitlements included.
     SignOptions inner = options;
     inner.deep = false;
+    inner.sealUnsigned = true;
     inner.bundleVersion.clear();
 
     for (const std::string &code : nested) {
