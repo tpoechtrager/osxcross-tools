@@ -251,7 +251,8 @@ bool checkSliceSizes(const Container &container,
   for (uint64_t size : sizes) {
     const uint64_t offset = util::alignUp(end, SliceAlignment);
 
-    if (offset > 0xffffffffu || size > 0xffffffffu) {
+    // macOS also refuses to load a file with a slice that ends above 4 GiB.
+    if (offset + size > 0xffffffffu) {
       error = "the universal file would be too large for its 32-bit header";
       return false;
     }

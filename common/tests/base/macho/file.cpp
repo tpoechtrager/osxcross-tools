@@ -287,6 +287,14 @@ TEST("universal files with 32-bit entries end below 4 GiB") {
            "the universal file would be too large for its 32-bit header");
   CHECK(!macho::checkSliceSizes(container, {0x100000000ULL}, error));
 
+  // Nor may a slice end above 4 GiB. The first one starts at 16 KiB.
+  CHECK(macho::checkSliceSizes(container, {0xffffbfffULL}, error));
+  CHECK(!macho::checkSliceSizes(container, {0xffffc000ULL}, error));
+  CHECK(macho::checkSliceSizes(container, {0x7fff8000ULL, 0x7fffffffULL},
+                               error));
+  CHECK(!macho::checkSliceSizes(container, {0x7fffc000ULL, 0x80000000ULL},
+                                error));
+
   container.fat64 = true;
   CHECK(macho::checkSliceSizes(container, {0xffffc001ULL, 100}, error));
 }
