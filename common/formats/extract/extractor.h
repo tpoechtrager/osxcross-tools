@@ -41,7 +41,8 @@
 //    never replaced. Special files and a directory against a file or the
 //    other way round are errors. A name that the file system finds but that
 //    the directory did not list (another case or normalization) is an
-//    error. Nothing is rolled back after a failure.
+//    error. Nothing is rolled back after a failure, except what several
+//    threads created for the entries after the one that failed.
 //  - Only the permission bits rwxrwxrwx are set, never setuid, setgid or
 //    sticky, and never an owner. The umask applies. A time that the archive
 //    does not have is left as the creation gave it.
@@ -62,8 +63,9 @@
 #include <cstdint>
 #include <deque>
 #include <map>
-#include <utility>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/base/platform/directory.h"
@@ -115,6 +117,24 @@ struct Entry {
   std::string kind; // OTHER: what it is, for the message
 };
 
+// The content of a file, for writeFile().
+class FileContent {
+public:
+  virtual ~FileContent() {}
+
+  // Reads 'size' bytes from 'offset', in ascending order. With several
+  // threads it runs on one of them, at the same time as those of other
+  // files.
+  virtual bool read(uint64_t offset, uint8_t *buffer, size_t size,
+                    std::string &error) = 0;
+
+  // The bytes of memory that the object keeps while it waits.
+  virtual size_t getMemory() const = 0;
+};
+
+class TreeWriter;
+struct TreeNode;
+
 // Told how far the writing is, for a progress line.
 class Progress {
 public:
@@ -160,6 +180,16 @@ public:
   // Reads the names that the open root has. Call it once, when the root is
   // open and before the first entry is written.
   bool rootReady(std::string &error);
+
+  // Uses 'threads' threads to create what writeFile(), makeDirectory() and
+  // makeSymlink() are given, see tree-writer.h. Call it after setProgress()
+  // and rootReady(). The result is the same, also after an error, but a call
+  // can return true for an entry that fails later: a later call or finish()
+  // then fails with the first error in the order of the entries. Does nothing
+  // for less than two threads, or if the system does not allow it (few
+  // descriptors, a umask that removes owner bits). beginFile() and copyFile()
+  // cannot be used with it.
+  void startThreads(unsigned threads);
 
   Extractor(const Extractor &) = delete;
   Extractor &operator=(const Extractor &) = delete;
@@ -209,6 +239,19 @@ public:
   bool write(const uint8_t *data, size_t size, std::string &error);
   bool endFile(std::string &error);
 
+  // Writes a regular file with this content.
+  bool writeFile(const Entry &entry,
+                 const std::shared_ptr<FileContent> &content,
+                 std::string &error);
+
+  // Waits until everything is written that was given. False with the first
+  // error. For a caller that stops with an error of its own, which comes
+  // after those of the entries before.
+  bool settle(std::string &error);
+
+  // The content whose read() was the error; null if it was another one.
+  const FileContent *getUnreadable() const { return unreadable.get(); }
+
   // Writes 'entry' as a copy of the file that was written for 'sourcePath'
   // (a path as in the archive, of a file that this run completed). For the
   // later links of a hard-linked file whose data an archive has only once.
@@ -229,7 +272,8 @@ public:
   bool finish(std::string &error);
 
   // Removes the file that is being written, if there is one, and adds to
-  // 'error' what could not be removed. For a caller that stops early.
+  // 'error' what could not be removed. For a caller that stops early. Waits
+  // for the threads.
   void abandon(std::string &error);
 
   // Is told of every file and every piece of data written; may be null.
@@ -260,12 +304,14 @@ private:
 
   // The directory that holds the last component of a path. 'dir' is null if
   // the directory does not exist. 'names' is null for a directory that this
-  // run created.
+  // run created. With threads such a directory has a 'node' instead of
+  // 'dir', which only the threads use.
   struct Parent {
-    Parent() : dir(nullptr), names(nullptr) {}
+    Parent() : dir(nullptr), names(nullptr), node(nullptr) {}
 
     platform::Directory *dir;
     Names *names;
+    TreeNode *node;
   };
 
   enum CheckMode { CHECK, CLAIM, REUSE };
@@ -283,13 +329,16 @@ private:
   struct DirectoryInfo {
     DirectoryInfo()
         : hasEntry(false), hasMode(false), mode(0), hasMtime(false),
-          mtime(0) {}
+          mtime(0), node(nullptr) {}
+
+    Entry attributes() const;
 
     bool hasEntry;
     bool hasMode;
     uint32_t mode;
     bool hasMtime;
     int64_t mtime;
+    TreeNode *node; // with threads
   };
 
   struct Link {
@@ -309,6 +358,8 @@ private:
   bool retainPlan(uint64_t bytes, std::string &error);
   bool openParent(const std::vector<std::string> &components, bool create,
                   Parent &result, std::string &error);
+  bool findParent(const std::vector<std::string> &components, bool create,
+                  Parent &result, std::string &error);
   bool openDirectory(const std::vector<std::string> &components, size_t count,
                      bool create, Parent &result, std::string &error);
   void addLevel(const std::vector<std::string> &components, size_t depth,
@@ -325,6 +376,16 @@ private:
                   std::string &error);
   bool reserveBytes(const Entry &entry, uint64_t count, std::string &error);
   bool createFile(const Entry &entry, CheckMode mode, std::string &error);
+  bool placeDirectory(const Entry &entry, std::string &error);
+  bool placeSymlink(const Entry &entry, std::string &error);
+  bool placeHardLink(const std::string &sourcePath, const Entry &entry,
+                     std::string &error);
+  bool placeFile(const Entry &entry,
+                 const std::shared_ptr<FileContent> &content,
+                 std::string &error);
+  // The result of a call that did its part with 'done': an earlier entry that
+  // failed on a thread makes it false, and its error comes first.
+  bool settled(bool done, std::string &error);
   bool finishFile(const Entry &entry, std::string &error);
   bool copyTo(const platform::FileReader &source, const Entry &entry,
               CheckMode mode, std::string &error);
@@ -333,6 +394,9 @@ private:
   bool openSource(const std::vector<std::string> &components,
                   std::string &error);
   bool writeHardLink(const HardLink &link, std::string &error);
+  bool writeLink(const Link &link, std::string &error);
+  bool finishDirectory(const std::string &path, const DirectoryInfo &info,
+                       std::string &error);
   void removeCurrent(std::string *error = nullptr);
   void announce(const std::string &line);
 
@@ -391,6 +455,14 @@ private:
   uint64_t fileSize;
   Entry primary;
   std::vector<Entry> copies;
+  std::shared_ptr<FileContent> unreadable;
+
+  // Null without threads.
+  std::unique_ptr<TreeWriter> tree;
+  // An open directory that existed before, as the threads share it, and its
+  // path. After 'tree', which counts them.
+  std::shared_ptr<platform::Directory> shared;
+  std::string sharedPath;
 };
 
 } // namespace unpack

@@ -136,6 +136,9 @@ public:
   // Deletes a file or a symbolic link, not a directory.
   bool removeFile(const std::string &name);
 
+  // Deletes an empty directory.
+  bool removeDirectory(const std::string &name);
+
   // Whether the directory has no entries.
   bool isEmpty(bool &empty) const;
 

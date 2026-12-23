@@ -21,6 +21,7 @@
 #include "common/base/util/text.h"
 #include "common/formats/extract/names.h"
 #include "common/formats/extract/output.h"
+#include "common/formats/extract/tree-writer.h"
 
 namespace unpack {
 
@@ -96,12 +97,44 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
 
 Extractor::~Extractor() { removeCurrent(); }
 
+void Extractor::startThreads(unsigned threads) {
+  tree = TreeWriter::create(root, threads, progress);
+}
+
 void Extractor::announce(const std::string &line) {
-  if (progress != nullptr)
+  if (tree)
+    tree->note(line);
+  else if (progress != nullptr)
     progress->entry(line);
 }
 
-void Extractor::abandon(std::string &error) { removeCurrent(&error); }
+bool Extractor::settle(std::string &error) {
+  if (!tree || tree->settle(error))
+    return true;
+
+  unreadable = tree->getUnreadable();
+  return false;
+}
+
+bool Extractor::settled(bool done, std::string &error) {
+  return (!tree || (done && !tree->hasFailed()) || settle(error)) && done;
+}
+
+void Extractor::abandon(std::string &error) {
+  std::string earlier; // was reported, or there was none
+  removeCurrent(&error);
+  settle(earlier);
+}
+
+Entry Extractor::DirectoryInfo::attributes() const {
+  Entry entry;
+  entry.type = Entry::DIRECTORY;
+  entry.hasMode = hasMode;
+  entry.mode = mode;
+  entry.hasMtime = hasMtime;
+  entry.mtime = mtime;
+  return entry;
+}
 
 bool Extractor::Names::find(const std::string &name, size_t &index) const {
   const std::vector<std::string>::const_iterator it =
@@ -457,6 +490,60 @@ bool Extractor::openParent(const std::vector<std::string> &components,
                        error);
 }
 
+// openParent() for what the threads write: a directory that this run created
+// is not opened but found by its node, and with 'create' the missing ones
+// below it are given to the threads. What a single thread would find in it,
+// they find when they create the name.
+bool Extractor::findParent(const std::vector<std::string> &components,
+                           bool create, Parent &result, std::string &error) {
+  typedef std::map<std::string, DirectoryInfo>::iterator Iterator;
+  const size_t count = components.size() - 1;
+  size_t depth = count;
+  Iterator it = created.end();
+
+  if (tree) {
+    while (depth != 0 && (it = created.find(joinName(components, depth))) ==
+                             created.end())
+      depth--;
+  }
+
+  if (it == created.end()) {
+    if (!openParent(components, create, result, error))
+      return false;
+
+    if (!tree || result.dir == nullptr ||
+        (it = created.find(joinName(components, count))) == created.end())
+      return true;
+
+    // It did not exist, and this thread created it.
+    depth = count;
+  }
+
+  result = Parent();
+
+  if (it->second.node == nullptr)
+    it->second.node = tree->addDirectory(it->first);
+
+  while (depth < count) {
+    if (!create)
+      return true;
+
+    const std::string path = joinName(components, ++depth);
+
+    if (!retain(path.size(), error))
+      return false;
+
+    TreeNode *const node =
+        tree->makeDirectory(*it->second.node, path, std::string());
+    it = created.insert(std::make_pair(path, DirectoryInfo())).first;
+    it->second.node = node;
+    directories++;
+  }
+
+  result.node = it->second.node;
+  return true;
+}
+
 // Opens the directory of the first 'count' components. With 'create' the
 // missing directories of it are created as private ones; without it the walk
 // stops at the first one that is missing and 'result' has no directory. A
@@ -540,6 +627,9 @@ bool Extractor::openDirectory(const std::vector<std::string> &components,
 
       created[prefix] = DirectoryInfo();
       directories++;
+
+      if (tree)
+        tree->created(prefix);
     } else {
       // Not created yet. An entry that is there under another spelling is
       // found now, so that nothing is written before the error.
@@ -598,6 +688,10 @@ bool Extractor::checkDestination(const Entry &entry, std::string &error) {
 }
 
 bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
+  return settled(placeDirectory(entry, error), error);
+}
+
+bool Extractor::placeDirectory(const Entry &entry, std::string &error) {
   std::vector<std::string> components;
   Parent parent;
 
@@ -607,10 +701,13 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
   if (components.empty())
     return true;
 
-  if (!openParent(components, true, parent, error))
+  if (!findParent(components, true, parent, error))
     return false;
 
   const std::string path = joinName(components, components.size());
+  const std::string line =
+      util::escape(entry.path) +
+      (entry.path.empty() || entry.path.back() != '/' ? "/" : "");
   std::map<std::string, DirectoryInfo>::iterator it = created.find(path);
 
   if (it == created.end()) {
@@ -640,35 +737,42 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
       }
 
       own.explicitSeen = true;
-      announce(util::escape(entry.path) + (entry.path.empty() ||
-                                              entry.path.back() != '/'
-                                                  ? "/"
-                                                  : ""));
+      announce(line);
       return true;
     }
-
-    platform::Directory child;
 
     if (!retain(path.size(), error))
       return false;
 
-    if (!parent.dir->makeChild(components.back(), child))
-      return collision(path, errno, error);
+    TreeNode *node = nullptr;
+
+    if (parent.node != nullptr) {
+      node = tree->makeDirectory(*parent.node, path, line);
+    } else {
+      platform::Directory child;
+
+      if (!parent.dir->makeChild(components.back(), child))
+        return collision(path, errno, error);
+
+      if (tree)
+        tree->created(path);
+
+      announce(line);
+      // The entries of the directory come next, as a rule.
+      addLevel(components, components.size(), child, nullptr);
+    }
 
     it = created.insert(std::make_pair(path, DirectoryInfo())).first;
+    it->second.node = node;
     directories++;
-    // The entries of the directory come next, as a rule.
-    addLevel(components, components.size(), child, nullptr);
   } else if (it->second.hasEntry) {
     error = quote(entry.path) + " is a directory that is in the archive "
             "twice";
     return false;
+  } else {
+    announce(line);
   }
 
-  announce(util::escape(entry.path) + (entry.path.empty() ||
-                                          entry.path.back() != '/'
-                                              ? "/"
-                                              : ""));
   it->second.hasEntry = true;
   it->second.hasMode = entry.hasMode;
   it->second.mode = entry.mode & 0777;
@@ -682,6 +786,10 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
 }
 
 bool Extractor::makeSymlink(const Entry &entry, std::string &error) {
+  return settled(placeSymlink(entry, error), error);
+}
+
+bool Extractor::placeSymlink(const Entry &entry, std::string &error) {
   std::vector<std::string> components;
 
   if (!check(entry, components, error))
@@ -707,7 +815,7 @@ bool Extractor::makeSymlink(const Entry &entry, std::string &error) {
   Parent parent;
   bool replacing = false;
 
-  if (!openParent(components, false, parent, error))
+  if (!findParent(components, false, parent, error))
     return false;
 
   if (parent.dir != nullptr &&
@@ -722,6 +830,11 @@ bool Extractor::makeSymlink(const Entry &entry, std::string &error) {
 
 bool Extractor::makeHardLink(const std::string &sourcePath, const Entry &entry,
                              std::string &error) {
+  return settled(placeHardLink(sourcePath, entry, error), error);
+}
+
+bool Extractor::placeHardLink(const std::string &sourcePath,
+                              const Entry &entry, std::string &error) {
   std::vector<std::string> components, source;
   std::string reason;
   HardLink link;
@@ -750,7 +863,7 @@ bool Extractor::makeHardLink(const std::string &sourcePath, const Entry &entry,
   Parent parent;
   bool replacingHere = false;
 
-  if (!openParent(components, false, parent, error))
+  if (!findParent(components, false, parent, error))
     return false;
 
   if (parent.dir != nullptr &&
@@ -983,8 +1096,9 @@ bool Extractor::copyFile(const std::string &sourcePath, const Entry &entry,
 bool Extractor::beginFile(const Entry &entry, bool writeHere,
                           const std::vector<Entry> &more,
                           std::string &error) {
-  if (output.exists) {
-    error = "internal error: a file is still open";
+  if (output.exists || tree) {
+    error = tree ? "internal error: threads write the files"
+                 : "internal error: a file is still open";
     return false;
   }
 
@@ -1133,10 +1247,150 @@ bool Extractor::endFile(std::string &error) {
   return true;
 }
 
+bool Extractor::writeFile(const Entry &entry,
+                          const std::shared_ptr<FileContent> &content,
+                          std::string &error) {
+  if (tree)
+    return settled(placeFile(entry, content, error), error);
+
+  if (!beginFile(entry, true, std::vector<Entry>(), error))
+    return false;
+
+  std::vector<uint8_t> buffer(
+      static_cast<size_t>(std::min<uint64_t>(CopyPieceSize, entry.size)));
+
+  for (uint64_t offset = 0; offset < entry.size;) {
+    const size_t size = static_cast<size_t>(
+        std::min<uint64_t>(buffer.size(), entry.size - offset));
+    std::string reason;
+
+    if (!content->read(offset, buffer.data(), size, reason)) {
+      error = "cannot read " + quote(entry.path) + ": " + reason;
+      unreadable = content;
+      removeCurrent(&error);
+      return false;
+    }
+
+    if (!write(buffer.data(), size, error))
+      return false;
+
+    offset += size;
+  }
+
+  return endFile(error);
+}
+
+// Gives the file to the threads. In a directory that existed before, this
+// thread creates it.
+bool Extractor::placeFile(const Entry &entry,
+                          const std::shared_ptr<FileContent> &content,
+                          std::string &error) {
+  std::vector<std::string> components;
+  Parent parent;
+
+  if (!reserveBytes(entry, 1, error) || !check(entry, components, error))
+    return false;
+
+  if (components.empty()) {
+    error = quote(entry.path) + ": the name is empty";
+    return false;
+  }
+
+  if (!findParent(components, true, parent, error))
+    return false;
+
+  const std::string path = joinName(components, components.size());
+  std::string line = util::escape(entry.path);
+
+  if (parent.node != nullptr) {
+    tree->makeFile(*parent.node, path, entry, content, line);
+  } else {
+    const std::string above = joinName(components, components.size() - 1);
+    std::unique_ptr<OutputFile> file(new OutputFile);
+    bool replacing = false;
+
+    if (!checkExisting(parent, components.back(), path, Entry::FILE, CLAIM,
+                       replacing, error))
+      return false;
+
+    if ((!shared || above != sharedPath) &&
+        !tree->shareDirectory(*parent.dir, shared)) {
+      error = "cannot open " + quote(above) + ": " + systemError();
+      return false;
+    }
+
+    sharedPath = above;
+    tree->waitForFile();
+
+    if (!file->create(*parent.dir, components.back(), path, replacing, error))
+      return false;
+
+    if (replacing)
+      line += " (replaced)";
+
+    tree->fillFile(shared, std::move(file), path, entry, content, line);
+  }
+
+  files++;
+
+  if (hasSpecialBits(entry))
+    stripped++;
+
+  return true;
+}
+
 // Removes the file that is open. 'error', if given, gets what could not be
 // removed.
 void Extractor::removeCurrent(std::string *error) {
   output.remove(parentDir(), error);
+}
+
+bool Extractor::writeLink(const Link &link, std::string &error) {
+  std::vector<std::string> components;
+  std::string reason;
+  Parent parent;
+  bool replacing = false;
+  std::string line =
+      util::escape(link.entry.path) + " -> " + util::escape(link.entry.link);
+  splitName(link.path, components, reason);
+
+  if (!findParent(components, true, parent, error))
+    return false;
+
+  if (parent.node != nullptr) {
+    tree->makeSymlink(*parent.node, link.path, link.entry, line);
+    return true;
+  }
+
+  if (!checkExisting(parent, components.back(), link.path, Entry::SYMLINK,
+                     REUSE, replacing, error) ||
+      !writeSymlink(*parent.dir, link.entry, components.back(), link.path,
+                    replacing, error))
+    return false;
+
+  announce(line + (replacing ? " (replaced)" : ""));
+  return true;
+}
+
+// Sets the mode and the time of a directory that this run created.
+bool Extractor::finishDirectory(const std::string &path,
+                                const DirectoryInfo &info,
+                                std::string &error) {
+  std::vector<std::string> components;
+  std::string reason;
+  Parent directory;
+  splitName(path, components, reason);
+
+  if (!openDirectory(components, components.size(), false, directory, error))
+    return false;
+
+  if (directory.dir == nullptr) {
+    error = "cannot open " + quote(path) + ": " +
+            platform::getErrorMessage(ENOENT);
+    return false;
+  }
+
+  return setAttributes(*directory.dir, info.attributes(), path, error);
 }
 
 bool Extractor::finish(std::string &error) {
@@ -1145,81 +1399,73 @@ bool Extractor::finish(std::string &error) {
     return false;
   }
 
+  if (!settle(error))
+    return false;
+
+  if (tree)
+    written += tree->getWritten();
+
   for (const HardLink &link : hardLinks) {
     if (!writeHardLink(link, error))
-      return false;
+      return settled(false, error);
   }
 
   hardLinks.clear();
   linkSource.close();
 
   for (const Link &link : deferred) {
-    std::vector<std::string> components;
-    std::string reason;
-    Parent parent;
-    bool replacingHere = false;
-    splitName(link.path, components, reason);
-
-    if (!openParent(components, true, parent, error))
+    if (!settled(writeLink(link, error), error))
       return false;
-
-    if (!checkExisting(parent, components.back(), link.path, Entry::SYMLINK,
-                       REUSE, replacingHere, error))
-      return false;
-
-    if (!writeSymlink(*parent.dir, link.entry, components.back(), link.path,
-                      replacingHere, error))
-      return false;
-
-    announce(util::escape(link.entry.path) + " -> " +
-             util::escape(link.entry.link) +
-             (replacingHere ? " (replaced)" : ""));
   }
 
   deferred.clear();
 
-  // Directories with an entry of their own, each after those below it, so
-  // that a mode without access does not stop them. In reverse order of the
-  // tree the directories of one directory follow each other.
-  typedef std::pair<const std::string, DirectoryInfo> Created;
-  std::vector<const Created *> order;
+  // Nothing is created any more, which would change the times.
+  if (!settle(error))
+    return false;
 
-  for (const Created &item : created) {
-    if (item.second.hasEntry)
-      order.push_back(&item);
+  // Directories with an entry of their own. Those that their owner cannot
+  // use afterwards come last, each after those below it.
+  std::vector<std::pair<const std::string, DirectoryInfo> *> order;
+  std::vector<std::pair<const std::string, DirectoryInfo> *> closed;
+
+  for (std::pair<const std::string, DirectoryInfo> &item : created) {
+    if (!item.second.hasEntry)
+      continue;
+
+    const unsigned mode = item.second.hasMode ? item.second.mode : 0777;
+    ((mode & ~platform::getUmask() & 0700) == 0700 ? order : closed)
+        .push_back(&item);
   }
 
-  std::sort(order.begin(), order.end(),
-            [](const Created *a, const Created *b) {
+  std::sort(closed.begin(), closed.end(),
+            [](const std::pair<const std::string, DirectoryInfo> *a,
+               const std::pair<const std::string, DirectoryInfo> *b) {
               return beforeInTree(b->first, a->first);
             });
 
-  for (const Created *item : order) {
-    const std::string &path = item->first;
-    const DirectoryInfo &info = item->second;
-    std::vector<std::string> components;
-    std::string reason;
-    Parent directory;
-    splitName(path, components, reason);
+  for (std::pair<const std::string, DirectoryInfo> *item : order) {
+    DirectoryInfo &info = item->second;
 
-    if (!openDirectory(components, components.size(), false, directory, error))
-      return false;
+    if (!tree) {
+      if (!finishDirectory(item->first, info, error))
+        return false;
 
-    if (directory.dir == nullptr) {
-      error = "cannot open " + quote(path) + ": " +
-              platform::getErrorMessage(ENOENT);
-      return false;
+      continue;
     }
 
-    if (!directory.dir->setMode(info.hasMode ? info.mode : 0777)) {
-      error = "cannot set the mode of " + quote(path) + ": " + systemError();
-      return false;
-    }
+    if (info.node == nullptr)
+      info.node = tree->addDirectory(item->first);
 
-    if (info.hasMtime && !directory.dir->setModificationTime(info.mtime)) {
-      error = "cannot set the time of " + quote(path) + ": " + systemError();
+    tree->setAttributes(*info.node, info.attributes());
+  }
+
+  if (!settle(error))
+    return false;
+
+  for (const std::pair<const std::string, DirectoryInfo> *item : closed) {
+    if (!finishDirectory(item->first, item->second, error))
       return false;
-    }
   }
 
   closeDirectories();

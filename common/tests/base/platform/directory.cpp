@@ -141,6 +141,8 @@ TEST("Directory validates the name in every call") {
     CHECK_EQ(errno, EINVAL);
     CHECK(!directory.removeFile(name));
     CHECK_EQ(errno, EINVAL);
+    CHECK(!directory.removeDirectory(name));
+    CHECK_EQ(errno, EINVAL);
     CHECK(!directory.setSymlinkModificationTime(name, 1));
     CHECK_EQ(errno, EINVAL);
     CHECK(!directory.renameEntry(name, "ok"));
@@ -443,6 +445,19 @@ TEST("Directory describes entries and link targets, deletes them") {
   CHECK(directory.removeFile("f"));
   CHECK(!directory.removeFile("f"));
   bool empty = false;
+  // Only an empty directory, and no link to one.
+  platform::Directory child;
+  REQUIRE(directory.makeChild("d", child));
+  REQUIRE(ut::writeFile(root + "/d/f", "x"));
+  REQUIRE(ut::makeSymlink("d", root + "/link"));
+  CHECK(!directory.removeDirectory("d"));
+  CHECK(!directory.removeDirectory("link"));
+  CHECK_EQ(errno, ENOTDIR);
+  CHECK(!directory.removeDirectory("absent"));
+  CHECK_EQ(errno, ENOENT);
+  CHECK(child.removeFile("f"));
+  CHECK(directory.removeDirectory("d"));
+  CHECK(directory.removeFile("link"));
   REQUIRE(directory.isEmpty(empty));
   CHECK(empty);
 }

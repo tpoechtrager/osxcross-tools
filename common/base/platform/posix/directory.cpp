@@ -522,6 +522,15 @@ bool Directory::removeFile(const std::string &name) {
   return unlinkat(fd(*this), name.c_str(), 0) == 0;
 }
 
+bool Directory::removeDirectory(const std::string &name) {
+  if (!isOpen() || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  return unlinkat(fd(*this), name.c_str(), AT_REMOVEDIR) == 0;
+}
+
 bool Directory::isEmpty(bool &empty) const {
   if (!isOpen()) {
     errno = EBADF;
