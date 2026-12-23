@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 
 static volatile int stop, ticks;
 

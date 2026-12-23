@@ -12,6 +12,7 @@
 #include <sys/event.h>
 #include <sys/ipc.h>
 #include <sys/sem.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -33,9 +34,9 @@ static const char* const wait_names[] = {"read", "poll", "kevent", "semop", "wai
 static int end, pipe_fds[2], sem_id, lock_fd;
 
 static double now(void) {
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+  struct timeval t;
+  gettimeofday(&t, NULL);
+  return (double)t.tv_sec + (double)t.tv_usec / 1e6;
 }
 
 static void* ender(void* arg) {

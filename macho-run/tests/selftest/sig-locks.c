@@ -16,6 +16,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include "watchos-processes.h"
+#if TARGET_OS_WATCH /* the headers mark it as unavailable, the C library has it */
+mach_msg_return_t test_mach_msg(mach_msg_header_t*, mach_msg_option_t, mach_msg_size_t, mach_msg_size_t, mach_port_name_t,
+                                mach_msg_timeout_t, mach_port_name_t) __asm__("_mach_msg");
+#define mach_msg test_mach_msg
+#endif
 
 static int n;
 #define CHECK(c)                                                                                                       \
@@ -31,7 +36,7 @@ enum { Mutex, Recursive, Read, Write, Semaphore, Group, Sync, MachSemaphore, Mes
 static const char* const names[] = {"mutex", "recursive mutex", "rdlock", "wrlock", "dispatch semaphore", "dispatch group",
                                     "dispatch_sync", "Mach semaphore", "mach_msg", "semop", "msgrcv", "F_SETLKW"};
 static volatile int handled, held, released;
-static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER, recursive = PTHREAD_RECURSIVE_MUTEX_INITIALIZER;
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER, recursive;
 static pthread_rwlock_t rw = PTHREAD_RWLOCK_INITIALIZER;
 static dispatch_semaphore_t sem;
 static dispatch_group_t group;
@@ -113,7 +118,7 @@ static int waits(int how) {
     case Semaphore:
       return dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER) != 0;
     case Group:
-      return dispatch_group_wait(group, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)) != 0;
+      return dispatch_group_wait(group, dispatch_time(DISPATCH_TIME_NOW, 60 * (int64_t)NSEC_PER_SEC)) != 0;
     case Sync:
       dispatch_sync_f(queue, NULL, nothing);
       return 0;
@@ -188,6 +193,11 @@ int main(void) {
   char name[] = "/tmp/sig-locks.XXXXXX";
   int how = 0, status;
 
+  pthread_mutexattr_t a;
+
+  pthread_mutexattr_init(&a);
+  pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+  CHECK(pthread_mutex_init(&recursive, &a) == 0);
   file = mkstemp(name);
   CHECK(file >= 0 && unlink(name) == 0);
   sems = semget(IPC_PRIVATE, 1, 0600);
