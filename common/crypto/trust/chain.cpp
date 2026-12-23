@@ -30,6 +30,10 @@ const char *const OIDAnyExtendedKeyUsage = "2.5.29.37.0";
 // Certificates between the signer and the anchor; Apple's chains have one.
 const size_t MaxIntermediates = 6;
 
+// Signatures checked for one signer. Certificates that issued each other
+// allow a number of paths that grows with a power of their number.
+const size_t MaxSignatureChecks = 200;
+
 bool fail(const std::string &message, std::string &error) {
   error = message;
   return false;
@@ -140,34 +144,19 @@ bool checkSigner(const x509::Certificate &signer, const Policy &policy,
   return true;
 }
 
-bool isIssuer(const x509::Certificate &candidate,
-              const x509::Certificate &certificate, std::string &error) {
-  if (candidate.subjectName != certificate.issuer ||
-      candidate.der == certificate.der)
-    return false;
-
-  std::string reason;
-
-  if (!x509::isSignedBy(certificate, candidate, reason))
-    return fail(describe(certificate) + " is not signed by " +
-                    describe(candidate) + ": " + reason,
-                error);
-
-  return true;
-}
-
 struct Search {
   const std::vector<x509::Certificate> &untrusted;
   const std::vector<x509::Certificate> &anchors;
   const Policy &policy;
   std::vector<bool> used;
+  size_t signatureChecks;
   std::vector<x509::Certificate> path;
   std::string error;
 
   Search(const std::vector<x509::Certificate> &untrusted,
          const std::vector<x509::Certificate> &anchors, const Policy &policy)
       : untrusted(untrusted), anchors(anchors), policy(policy),
-        used(untrusted.size(), false) {}
+        used(untrusted.size(), false), signatureChecks(0) {}
 
   bool isAnchor(const x509::Certificate &certificate) const {
     for (const x509::Certificate &anchor : anchors) {
@@ -178,13 +167,33 @@ struct Search {
     return false;
   }
 
+  bool isIssuer(const x509::Certificate &candidate,
+                const x509::Certificate &certificate) {
+    if (candidate.subjectName != certificate.issuer ||
+        candidate.der == certificate.der ||
+        signatureChecks > MaxSignatureChecks)
+      return false;
+
+    if (++signatureChecks > MaxSignatureChecks)
+      return fail("too many possible certificate chains", error);
+
+    std::string reason;
+
+    if (!x509::isSignedBy(certificate, candidate, reason))
+      return fail(describe(certificate) + " is not signed by " +
+                      describe(candidate) + ": " + reason,
+                  error);
+
+    return true;
+  }
+
   // Extends 'path' from its last certificate, depth first.
   bool extend() {
     const x509::Certificate current = path.back();
     const size_t below = path.size() - 1;
 
     for (const x509::Certificate &anchor : anchors) {
-      if (isIssuer(anchor, current, error) &&
+      if (isIssuer(anchor, current) &&
           checkCertificate(anchor, policy, {}, false, error) &&
           checkIssuer(anchor, below, policy, error)) {
         path.push_back(anchor);
@@ -193,7 +202,8 @@ struct Search {
     }
 
     if (below >= MaxIntermediates)
-      return fail("the certificate chain is too long", error);
+      return signatureChecks <= MaxSignatureChecks &&
+             fail("the certificate chain is too long", error);
 
     for (size_t i = 0; i < untrusted.size(); ++i) {
       const x509::Certificate &candidate = untrusted[i];
@@ -202,7 +212,7 @@ struct Search {
       // anchor; it would only hide the reason why the anchors failed.
       if (used[i] || isAnchor(candidate) ||
           candidate.subjectName == candidate.issuer ||
-          !isIssuer(candidate, current, error) ||
+          !isIssuer(candidate, current) ||
           !checkCertificate(candidate, policy,
                             policy.intermediateExtensions, true, error) ||
           !checkIssuer(candidate, below, policy, error))

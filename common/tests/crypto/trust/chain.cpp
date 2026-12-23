@@ -414,3 +414,36 @@ TEST("the extended key usage of issuers and pinned intermediates") {
   CHECK(!verify(sub, {plain}, pki.root, policy, error));
   CHECK_CONTAINS(error, "is not valid for the purpose 1.2.3.4");
 }
+
+TEST("certificates that issued each other") {
+  harness::requireOpenSSL();
+  makeCertificate("root", "", RootExt);
+  makeCertificate("a", "root", RootExt);
+  makeCertificate("b", "a", RootExt);
+  const std::string d = ut::tmpDir() + "/";
+  std::vector<x509::Certificate> untrusted;
+
+  // Without the limit, twelve of each allow millions of paths.
+  for (int i = 0; i < 24; ++i) {
+    const std::string name = i % 2 ? "a" : "b", issuer = i % 2 ? "b" : "a";
+    const std::string out = d + "cross" + std::to_string(i) + ".pem";
+    harness::runOpenSSL({"x509", "-req", "-in", d + name + ".csr", "-CA",
+                         d + issuer + ".pem", "-CAkey", d + issuer + ".key",
+                         "-set_serial", std::to_string(100 + i), "-days",
+                         "3650", "-extfile", d + "a.ext", "-out", out});
+    untrusted.push_back(readCertificate(out));
+  }
+
+  const x509::Certificate signer = makeCertificate("signer", "a", SignerExt);
+  trust::Policy policy;
+  policy.time = signer.notBefore + 60;
+  std::string error;
+  CHECK(!verify(signer, untrusted, readCertificate(d + "root.pem"), policy,
+                error));
+  CHECK_EQ(error, "too many possible certificate chains");
+
+  // The link to the anchor is found, whatever its position.
+  untrusted.insert(untrusted.begin(), readCertificate(d + "a.pem"));
+  CHECK(verify(signer, untrusted, readCertificate(d + "root.pem"), policy,
+               error));
+}
