@@ -15,6 +15,8 @@
 
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/entitlements.h"
+#include "policy/names.h"
+#include "sign/identifier.h"
 
 namespace sign {
 
@@ -50,7 +52,8 @@ bool makeEntitlementBlobs(const std::string &entitlements,
 bool makeMetadata(const Options &options,
                   const signature::EmbeddedSignature *old,
                   const std::string &derivedIdentifier,
-                  bool takesEntitlements, Metadata &metadata,
+                  const util::Bytes &infoPlist, bool takesEntitlements,
+                  Metadata &metadata,
                   std::string &error) {
   const signature::CodeDirectory *oldDirectory =
       old ? &old->getPrimary() : nullptr;
@@ -65,11 +68,26 @@ bool makeMetadata(const Options &options,
     metadata.identifier = derivedIdentifier;
 
   metadata.flags = 0;
+  plist::Value info, declared;
 
-  if (options.hasFlags)
+  if (!infoPlist.empty() && parseInfoPlistSection(infoPlist, info))
+    declared = info["CSFlags"];
+
+  // The order of Apple's codesign on macOS 26: -o, CSFlags, the old flags.
+  if (options.hasFlags) {
     metadata.flags = options.flags;
-  else if (oldDirectory && (options.preserve & PreserveFlags))
-    metadata.flags = oldDirectory->flags;
+  } else if (declared.type != plist::Value::NONE) {
+    if (!policy::parseInfoPlistFlags(declared, metadata.flags)) {
+      error = "invalid or inappropriate API flag(s) specified";
+      return false;
+    }
+  } else if (oldDirectory) {
+    if (options.preserve & PreserveFlags)
+      metadata.flags = oldDirectory->flags;
+
+    if (options.preserve & PreserveRuntime)
+      metadata.flags |= oldDirectory->flags & signature::FlagRuntime;
+  }
 
   metadata.flags &= ~(signature::FlagAdhoc | signature::FlagLinkerSigned);
 

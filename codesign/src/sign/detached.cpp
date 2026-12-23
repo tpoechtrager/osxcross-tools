@@ -28,7 +28,7 @@ bool signDetached(const util::Bytes &code,
                   util::Bytes &superBlob, std::string &error) {
   Metadata metadata;
 
-  if (!makeMetadata(options, old, derivedIdentifier,
+  if (!makeMetadata(options, old, derivedIdentifier, options.infoPlist,
                     options.forceLibraryEntitlements, metadata, error))
     return false;
 

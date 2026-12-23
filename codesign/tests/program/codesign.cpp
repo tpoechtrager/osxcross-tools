@@ -195,6 +195,47 @@ TEST("an existing signature") {
   CHECK_EQ(harness::checkSignature(path).get("0.cd0.identifier"), "new.id");
 }
 
+TEST("--preserve-metadata=runtime keeps the hardened runtime") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", "-o", "runtime,kill",
+                                "--runtime-version", "11.0", path})
+              .exitCode == 0);
+  const auto flags = [&]() {
+    const std::string err = harness::runCodesign({"-dvvv", path}).err;
+    const size_t at = err.find("flags=");
+    REQUIRE(at != std::string::npos);
+    return err.substr(at, err.find(' ', at) - at) +
+           (err.find("Runtime Version=11.0.0") != std::string::npos ? " 11"
+                                                                    : "");
+  };
+  const auto resign = [&](std::vector<std::string> more) {
+    std::vector<std::string> args = {"-f", "-s", "-"};
+    args.insert(args.end(), more.begin(), more.end());
+    args.push_back(path);
+    REQUIRE(harness::runCodesign(args).exitCode == 0);
+  };
+
+  // What codesign on macOS 26 gives: only the runtime flag, with the old
+  // version, also with --runtime-version.
+  resign({"--preserve-metadata=identifier,entitlements,runtime",
+          "--runtime-version", "12.0"});
+  CHECK_EQ(flags(), "flags=0x10002(adhoc,runtime) 11");
+
+  // The other parts do not keep it.
+  for (const char *part : {"identifier", "requirements", "entitlements",
+                           "launch-constraints", "library-constraints"}) {
+    ut::Context context(part);
+    resign({"-o", "runtime"});
+    resign({"--preserve-metadata=" + std::string(part)});
+    CHECK_EQ(flags(), "flags=0x2(adhoc)");
+  }
+
+  // -o replaces the flags.
+  resign({"-o", "runtime", "--runtime-version", "11.0"});
+  resign({"--preserve-metadata=runtime,flags", "-o", "kill"});
+  CHECK_EQ(flags(), "flags=0x202(adhoc,kill)");
+}
+
 TEST("entitlements in and out") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
   REQUIRE(ut::writeFile(ut::tmpDir() + "/e.plist", Entitlements));

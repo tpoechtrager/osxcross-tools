@@ -113,6 +113,44 @@ bool parseFlags(const std::string &text, uint32_t &flags,
   return true;
 }
 
+bool parseInfoPlistFlags(const plist::Value &value, uint32_t &flags) {
+  if (value.type == plist::Value::INTEGER) {
+    flags = static_cast<uint32_t>(
+        strtoull(value.string.c_str(), nullptr, 0));
+    return true;
+  }
+
+  if (!value.isString())
+    return false;
+
+  uint32_t result = 0;
+  size_t start = 0;
+
+  while (start <= value.string.size()) {
+    size_t comma = value.string.find(',', start);
+
+    if (comma == std::string::npos)
+      comma = value.string.size();
+
+    const std::string name = value.string.substr(start, comma - start);
+    uint32_t flag = 0;
+
+    for (const FlagName &entry : FlagNames) {
+      if (name == entry.name && entry.flag != signature::FlagAdhoc)
+        flag = entry.flag;
+    }
+
+    if (!flag)
+      return false;
+
+    result |= flag;
+    start = comma + 1;
+  }
+
+  flags = result;
+  return true;
+}
+
 std::string getHashTypeName(uint8_t hashType) {
   for (const HashName &hash : HashNames) {
     if (hash.type == hashType)

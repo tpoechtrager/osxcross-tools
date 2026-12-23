@@ -23,6 +23,8 @@
 #include <string>
 #include <vector>
 
+#include "common/base/plist/plist.h"
+
 namespace policy {
 
 // The flag names in the order of the bits, joined by ",", as codesign -d
@@ -35,6 +37,11 @@ std::string getFlagNames(uint32_t flags);
 // 'error'.
 bool parseFlags(const std::string &text, uint32_t &flags,
                 std::string &error);
+
+// The value of the Info.plist key CSFlags, as Apple's codesign on macOS 26
+// reads it: names joined by "," (those of getFlagNames() without "adhoc") or
+// an integer. Numbers as strings and "library" are not accepted.
+bool parseInfoPlistFlags(const plist::Value &value, uint32_t &flags);
 
 // The name of a hash type in the output of -d: "sha1", "sha256",
 // "sha256 (truncated)", "sha384"; "unknown" otherwise.

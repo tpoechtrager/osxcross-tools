@@ -38,6 +38,27 @@ TEST("flag names") {
   CHECK(!policy::parseFlags("12x", flags, error));
 }
 
+TEST("the flags of CSFlags in Info.plist") {
+  uint32_t flags = 0;
+  REQUIRE(policy::parseInfoPlistFlags(plist::makeString("kill,hard"), flags));
+  CHECK_EQ(flags, 0x300u);
+  REQUIRE(policy::parseInfoPlistFlags(plist::makeString("library-validation"),
+                                      flags));
+  CHECK_EQ(flags, 0x2000u);
+  REQUIRE(policy::parseInfoPlistFlags(plist::makeInteger(0x100000), flags));
+  CHECK_EQ(flags, 0x100000u);
+
+  // codesign on macOS 26 refuses these.
+  for (const char *text : {"", "none", "adhoc", "library", "Runtime",
+                           "65536", "0x800", "kill,", "kill, hard"}) {
+    ut::Context context(text);
+    CHECK(!policy::parseInfoPlistFlags(plist::makeString(text), flags));
+  }
+
+  CHECK(!policy::parseInfoPlistFlags(plist::makeBoolean(true), flags));
+  CHECK(!policy::parseInfoPlistFlags(plist::makeArray(), flags));
+}
+
 TEST("every flag name is accepted as an option") {
   const struct {
     const char *name;

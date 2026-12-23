@@ -42,11 +42,14 @@ struct Metadata {
 // --preserve-metadata keeps parts of; nullptr if there is none that may be
 // used. 'derivedIdentifier' applies without -i and without a kept
 // identifier. Entitlements are only added if the code 'takesEntitlements'.
-// Fails for entitlements that cannot be encoded.
+// Without -o, the key CSFlags of 'infoPlist' (the Info.plist of the code,
+// empty if there is none) sets the flags. Fails for a CSFlags that names no
+// flags and for entitlements that cannot be encoded.
 bool makeMetadata(const Options &options,
                   const signature::EmbeddedSignature *old,
                   const std::string &derivedIdentifier,
-                  bool takesEntitlements, Metadata &metadata,
+                  const util::Bytes &infoPlist, bool takesEntitlements,
+                  Metadata &metadata,
                   std::string &error);
 
 // The version of the CodeDirectory of a disk image or a detached signature:

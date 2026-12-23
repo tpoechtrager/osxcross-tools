@@ -196,6 +196,29 @@ TEST("a stapled ticket is shown from -dvv on") {
   CHECK_NOT_CONTAINS(result.err, "Notarization Ticket");
 }
 
+TEST("CSFlags in Info.plist sets the flags") {
+  const std::string app = harness::makeMacApp();
+  REQUIRE(ut::writeFile(
+      app + "/Contents/Info.plist",
+      "<plist><dict><key>CFBundleIdentifier</key><string>com.example.app"
+      "</string><key>CFBundleExecutable</key><string>App</string>"
+      "<key>CSFlags</key><string>runtime</string></dict></plist>\n"));
+  const std::vector<std::string> sign = {"-f", "-s", "-", "--deep"};
+  const auto run = [&](std::vector<std::string> more) {
+    std::vector<std::string> args = sign;
+    args.insert(args.end(), more.begin(), more.end());
+    args.push_back(app);
+    REQUIRE(harness::runCodesign(args).exitCode == 0);
+    return harness::runCodesign({"-dv", app}).err;
+  };
+
+  CHECK_CONTAINS(run({}), "flags=0x10002(adhoc,runtime)");
+  // -o wins, and CSFlags wins over the old flags.
+  CHECK_CONTAINS(run({"-o", "kill"}), "flags=0x202(adhoc,kill)");
+  CHECK_CONTAINS(run({"--preserve-metadata=flags,runtime"}),
+                 "flags=0x10002(adhoc,runtime)");
+}
+
 TEST("a changed Info.plist") {
   // The messages of Apple's codesign on macOS 26 for an app whose
   // Info.plist changed after signing: only the Info.plist line of -d

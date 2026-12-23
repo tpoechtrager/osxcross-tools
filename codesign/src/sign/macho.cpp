@@ -147,8 +147,15 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
                                  options.forceLibraryEntitlements;
   Metadata metadata;
 
+  // Info.plist and CodeResources are hashed into slots 1 and 3, but are
+  // not part of the signature.
+  const bool hasInfoPlist = options.hasInfoPlist || image.infoPlistSize;
+  const util::Bytes infoPlist = options.hasInfoPlist
+                                    ? options.infoPlist
+                                    : getInfoPlistSection(slice.data(), image);
+
   if (!makeMetadata(options, useOld ? &old : nullptr, derivedIdentifier,
-                    takesEntitlements, metadata, error))
+                    infoPlist, takesEntitlements, metadata, error))
     return false;
 
   const std::string &identifier = metadata.identifier;
@@ -156,21 +163,15 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   uint32_t runtime = 0;
 
   if (flags & signature::FlagRuntime) {
-    if (options.hasRuntimeVersion)
-      runtime = options.runtimeVersion;
-    else if (oldDirectory && (options.preserve & PreserveRuntime) &&
-             oldDirectory->runtime)
+    // A preserved version wins over --runtime-version, as on macOS 26.
+    if (oldDirectory && (options.preserve & PreserveRuntime) &&
+        oldDirectory->runtime)
       runtime = oldDirectory->runtime;
+    else if (options.hasRuntimeVersion)
+      runtime = options.runtimeVersion;
     else if (!image.buildVersions.empty())
       runtime = image.buildVersions.front().sdk;
   }
-
-  // Info.plist and CodeResources are hashed into slots 1 and 3, but are
-  // not part of the signature.
-  const bool hasInfoPlist = options.hasInfoPlist || image.infoPlistSize;
-  const util::Bytes infoPlist = options.hasInfoPlist
-                                    ? options.infoPlist
-                                    : getInfoPlistSection(slice.data(), image);
 
   const std::vector<uint8_t> &hashTypes = options.hashTypes;
   const uint64_t pageSize =

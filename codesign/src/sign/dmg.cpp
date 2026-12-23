@@ -67,7 +67,8 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
 
   if (!makeMetadata(options, useOld ? &old : nullptr,
                     deriveImageIdentifier(image, fileName, options),
-                    options.forceLibraryEntitlements, metadata, error))
+                    util::Bytes(), options.forceLibraryEntitlements,
+                    metadata, error))
     return false;
 
   // Apple's codesign picks SHA-256 for disk images whatever their content
