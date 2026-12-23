@@ -49,6 +49,16 @@ std::string deriveIdentifier(const std::string &fileName,
                              const util::Bytes &infoPlist,
                              const util::Bytes &identification);
 
+// The identifier of the main code of a bundle. Without the key
+// CFBundleIdentifier in 'infoPlist' (the Info.plist of the bundle), a
+// nonempty CFBundleName is taken as it is, only with 'prefix' in front if it
+// has no dot, and without 'identification'. Without both, deriveIdentifier()
+// with 'bundleName', which is not the name of the executable.
+std::string deriveBundleIdentifier(const std::string &bundleName,
+                                   const std::string &prefix,
+                                   const util::Bytes &infoPlist,
+                                   const util::Bytes &identification);
+
 } // namespace sign
 
 #endif // OSXCROSS_CODESIGN_SIGN_IDENTIFIER_H

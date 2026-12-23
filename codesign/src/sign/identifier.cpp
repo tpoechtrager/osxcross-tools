@@ -86,4 +86,21 @@ std::string deriveIdentifier(const std::string &fileName,
   return identifier;
 }
 
+std::string deriveBundleIdentifier(const std::string &bundleName,
+                                   const std::string &prefix,
+                                   const util::Bytes &infoPlist,
+                                   const util::Bytes &identification) {
+  plist::Value info;
+
+  if (!infoPlist.empty() && parseInfoPlistSection(infoPlist, info) &&
+      info["CFBundleIdentifier"].type == plist::Value::NONE &&
+      info["CFBundleName"].isString() &&
+      !info["CFBundleName"].string.empty()) {
+    const std::string &name = info["CFBundleName"].string;
+    return name.find('.') == std::string::npos ? prefix + name : name;
+  }
+
+  return deriveIdentifier(bundleName, prefix, infoPlist, identification);
+}
+
 } // namespace sign

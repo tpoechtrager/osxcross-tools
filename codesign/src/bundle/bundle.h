@@ -59,6 +59,11 @@ struct Bundle {
   Bundle() : shallow(false), versioned(false), detached(false) {}
 
   std::string getIdentifier() const;
+  // What an identifier is derived from without CFBundleIdentifier: the name
+  // of the bundle's directory. A versioned bundle keeps the name of its
+  // executable, which frameworks name like themselves; Apple's codesign on
+  // macOS 26 gives "." for such a framework.
+  std::string getName() const;
   std::string getCodeResourcesPath() const;
 };
 

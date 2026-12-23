@@ -87,6 +87,10 @@ bool verifyBundle(const std::string &path, bool deep,
                   const verify::Options &codeOptions, VerifyResult &result,
                   std::string &error);
 
+// The identifier in the signature of the first architecture of a Mach-O
+// file, or an empty string.
+std::string readSignedIdentifier(const std::string &path);
+
 } // namespace bundle
 
 #endif // OSXCROSS_CODESIGN_BUNDLE_CODE_H

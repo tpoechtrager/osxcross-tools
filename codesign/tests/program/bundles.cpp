@@ -979,3 +979,51 @@ TEST("a different CFBundleExecutable does not select the app") {
   REQUIRE(harness::runCodesign({"-s", "-", main}).exitCode == 0);
   CHECK(!ut::pathExists(app + "/Contents/_CodeSignature"));
 }
+
+TEST("the identifier of a bundle without CFBundleIdentifier") {
+  struct Case {
+    const char *keys;
+    const char *prefix;
+    const char *identifier; // followed by "-" and the UUID if 'unique'
+    bool unique;
+  };
+
+  const Case cases[] = {
+      {"<key>CFBundleName</key><string>My.Name</string>", "p.", "My.Name",
+       false},
+      {"<key>CFBundleName</key><string>A B</string>", "p.", "p.A B", false},
+      {"<key>CFBundleName</key><string>Name</string>", "", "Name", false},
+      {"<key>CFBundleName</key><string></string>", "", "N9-1", true},
+      {"", "", "N9-1", true},
+      {"", "com.example.", "com.example.N9-1", false},
+      {"<key>CFBundleIdentifier</key><string></string>"
+       "<key>CFBundleName</key><string>My.Name</string>",
+       "", "N9-1", true},
+  };
+
+  for (const Case &c : cases) {
+    ut::Context context(std::string(c.keys) + " " + c.prefix);
+    const std::string app = ut::tmpDir() + "/N9-1.2.app";
+    REQUIRE(ut::writeFile(
+        app + "/Contents/Info.plist",
+        std::string("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    "<plist version=\"1.0\"><dict>"
+                    "<key>CFBundleExecutable</key><string>main</string>") +
+            c.keys + "</dict></plist>\n"));
+    const std::string main = app + "/Contents/MacOS/main";
+    REQUIRE(ut::writeFile(main, "")); // makes the directories
+    REQUIRE(rename(harness::copyMachO("arm64-exe", "main").c_str(),
+                   main.c_str()) == 0);
+    ut::RunResult result = harness::runCodesign(
+        {"-f", "-v", "-s", "-", "--prefix", c.prefix, app});
+    CHECK_EQ(result.exitCode, 0);
+    result = harness::runCodesign({"-dv", app});
+
+    if (c.unique)
+      CHECK_CONTAINS(result.err, std::string("\nIdentifier=") + c.identifier +
+                                     "-55554944");
+    else
+      CHECK_CONTAINS(result.err,
+                     std::string("\nIdentifier=") + c.identifier + "\n");
+  }
+}

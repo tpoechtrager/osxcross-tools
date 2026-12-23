@@ -61,6 +61,13 @@ std::string Bundle::getIdentifier() const {
   return identifier.isString() ? identifier.string : std::string();
 }
 
+std::string Bundle::getName() const {
+  if (versioned && !executablePath.empty())
+    return util::getBaseName(executablePath);
+
+  return util::getBaseName(util::getRealPath(root));
+}
+
 std::string Bundle::getCodeResourcesPath() const {
   return util::joinPath(contentDir, "_CodeSignature/CodeResources");
 }

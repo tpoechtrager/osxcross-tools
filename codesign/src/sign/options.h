@@ -93,6 +93,9 @@ struct Options {
   // _CodeSignature/CodeResources (special slot 3).
   bool hasInfoPlist;
   util::Bytes infoPlist;
+  // Set for the main code of a bundle. The identifier is then derived from
+  // the bundle, not from the name of the file (deriveBundleIdentifier()).
+  std::string bundleName;
   bool hasResources;
   util::Bytes resources;
 };

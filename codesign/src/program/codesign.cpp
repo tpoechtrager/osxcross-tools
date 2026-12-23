@@ -632,6 +632,8 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   } else if (opened.detached &&
              bundle::readDetachedSignature(opened, embedded, error)) {
     identifier = embedded.getPrimary().identifier;
+  } else if (identifier.empty()) {
+    identifier = bundle::readSignedIdentifier(opened.executablePath);
   }
 
   std::cerr << path << ": signed " << getBundleFormat(opened) << " ["

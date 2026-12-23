@@ -74,7 +74,7 @@ util::Bytes identifySlice(const uint8_t *slice, const macho::Image &image) {
 }
 
 std::string deriveSliceIdentifier(const util::Bytes &data,
-                                  const std::string &fileName,
+                                  std::string fileName,
                                   const Options &options,
                                   const macho::Container &container) {
   const macho::Slice &first = container.slices.front();
@@ -91,6 +91,14 @@ std::string deriveSliceIdentifier(const util::Bytes &data,
     if (!options.signer && (image.hasUUID || options.external))
       identification = identifySlice(begin, image);
   }
+
+  // The Info.plist of a bundle goes before the section of the executable.
+  if (!options.bundleName.empty() && options.hasInfoPlist)
+    return deriveBundleIdentifier(options.bundleName, options.prefix,
+                                  options.infoPlist, identification);
+
+  if (!options.bundleName.empty())
+    fileName = options.bundleName;
 
   return deriveIdentifier(fileName, options.prefix, infoPlist,
                           identification);

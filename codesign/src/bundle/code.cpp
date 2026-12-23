@@ -212,9 +212,9 @@ bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
   const util::Bytes identification =
       options.signer ? util::Bytes()
                      : crypto::hash(crypto::SHA1, bundle.detachedCode);
-  const std::string derived =
-      sign::deriveIdentifier(util::getBaseName(bundle.root), options.prefix,
-                             bundle.infoPlistData, identification);
+  const std::string derived = sign::deriveBundleIdentifier(
+      bundle.getName(), options.prefix, bundle.infoPlistData,
+      identification);
   util::Bytes superBlob;
 
   if (!sign::signDetached(bundle.detachedCode, derived, detached,
@@ -794,6 +794,8 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
   if (mainOptions.identifier.empty())
     mainOptions.identifier = bundle.getIdentifier();
 
+  mainOptions.bundleName = bundle.getName();
+
   if (options.output) {
     if (!util::readRegularFile(bundle.executablePath, *options.output)) {
       error = bundle.executablePath + ": cannot read the file";
@@ -811,6 +813,15 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
 }
 
 } // unnamed namespace
+
+std::string readSignedIdentifier(const std::string &path) {
+  signature::EmbeddedSignature embedded;
+  std::string ignored;
+
+  return readFirstSignature(path, embedded, ignored)
+             ? embedded.getPrimary().identifier
+             : std::string();
+}
 
 bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
                      std::string &requirement, std::string &error) {
