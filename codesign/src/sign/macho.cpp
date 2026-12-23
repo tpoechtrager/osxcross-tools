@@ -305,6 +305,16 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   return true;
 }
 
+bool checkSizes(const macho::Container &container,
+                const std::vector<util::Bytes> &slices, std::string &error) {
+  std::vector<uint64_t> sizes;
+
+  for (const util::Bytes &slice : slices)
+    sizes.push_back(slice.size());
+
+  return macho::checkSliceSizes(container, sizes, error);
+}
+
 } // unnamed namespace
 
 std::vector<uint8_t> getDefaultHashTypes(const util::Bytes &data) {
@@ -419,6 +429,9 @@ bool signMachO(util::Bytes &data, const std::string &fileName,
   }
 
   if (!options.external) {
+    if (!checkSizes(container, slices, error))
+      return false;
+
     data = macho::assemble(container, std::move(slices));
     return true;
   }
@@ -469,6 +482,9 @@ bool removeMachOSignature(util::Bytes &data, std::string &error) {
 
     slices.push_back(std::move(slice));
   }
+
+  if (!checkSizes(container, slices, error))
+    return false;
 
   data = macho::assemble(container, std::move(slices));
   return true;
