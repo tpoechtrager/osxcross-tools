@@ -447,6 +447,12 @@ bool convertStrings(const std::string &input, const std::string &encoding,
   if (!isBinary && !decodeText(input, units, error))
     return false;
 
+  // Apple's accepts an empty file and the mark of UTF-16BE alone.
+  if (input == "\xff\xfe") {
+    error = "no text after the byte order mark";
+    return false;
+  }
+
   if (encoding == "binary") {
     const std::string text = isBinary ? input : encodeUTF8(units);
     plist::Value value;

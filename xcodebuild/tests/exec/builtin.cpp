@@ -245,6 +245,7 @@ TEST("the encodings of strings files") {
   CHECK_EQ(out, "");
   CHECK(!convert("\xc3", "UTF-16"));
   CHECK(!convert(std::string("\xff\xfe" "a", 3), "UTF-16"));
+  CHECK(!convert("\xff\xfe", "UTF-16"));
   CHECK(!convert("a", "xml"));
 
   plist::Value value;

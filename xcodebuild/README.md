@@ -141,8 +141,9 @@ The simulators, tvOS, watchOS and visionOS use the same rules.
   create archives, build for Mac Catalyst or use `-showdestinations`. Destinations select a  
   platform and optionally an architecture. Device and simulator names and IDs are unsupported.
 - **Languages and resources.** Swift, Metal and `mig` sources (`.defs`) are unsupported.  
-  Apart from `.strings` files, resources are copied as-is. You need additional tools to compile  
-  asset catalogs, `.xib`, `.storyboard` and `.xcstrings` files or Core Data models.
+  Apart from property lists, `.strings` and `.stringsdict` files, resources are copied as-is. You need  
+  additional tools to compile asset catalogs, `.xib`, `.storyboard` and `.xcstrings` files or Core  
+  Data models.
 - **Signing.** Provisioning profiles are unsupported. Xcode fails if an entitlement needs one;  
   `xcodebuild` signs without it.
 - **Host tools.** Build scripts use the host's tools, including `sed` and `ln`. LLVM's `libtool`  
