@@ -363,3 +363,18 @@ TEST("a FIFO in a bundle or instead of a file") {
            fifo + ": object file format unrecognized, invalid, or "
                   "unsuitable\n");
 }
+
+TEST("a symbolic link .DS_Store") {
+  const std::string app = makeSignedApp();
+  const std::string message = app + ": .DS_Store files cannot be a symlink\n";
+
+  for (const char *name : {".DS_Store", ".ds_store"}) {
+    const std::string link = app + "/Contents/Resources/en.lproj/" + name;
+    REQUIRE(ut::makeSymlink("Localizable.strings", link));
+    CHECK_EQ(check(app, {}), message);
+    CHECK_EQ(check(app, {"--no-strict"}), message);
+    REQUIRE(!unlink(link.c_str()));
+  }
+
+  CHECK_EQ(check(app, {}), "");
+}

@@ -13,6 +13,8 @@
 
 #include "bundle/resources.h"
 
+#include <strings.h>
+
 #if defined(__APPLE__) || defined(__linux__)
 #include <sys/xattr.h>
 #elif defined(__FreeBSD__)
@@ -214,6 +216,12 @@ bool walk(const Bundle &bundle, const std::vector<Rule> &rules,
     }
 
     if (info.type == platform::FILE_SYMLINK) {
+      // The rules omit .DS_Store, so nothing would seal the link.
+      if (!strcasecmp(name.c_str(), ".DS_Store")) {
+        error = ".DS_Store files cannot be a symlink";
+        return false;
+      }
+
       if (nestedAware && rule && !rule->omit)
         out.push_back({SYMLINK_ENTRY, path, fullPath, rule});
 
