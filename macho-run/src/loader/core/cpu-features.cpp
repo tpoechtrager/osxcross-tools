@@ -157,6 +157,10 @@ std::vector<std::string> missingHaswellFeatures() {
   return missing;
 }
 
+bool nativeHostRunsHaswell() {
+  return nativeHostRuns(ARCH_X86_64) && missingHaswellFeatures().empty();
+}
+
 std::string listFeatures(const std::vector<std::string>& names) {
   std::string s;
 

@@ -30,6 +30,10 @@ public:
   void allowArm64e(bool allowed) {
     arm64eAllowed = allowed;
   }
+  // An x86_64 program: whether its dylibs give their x86_64h slice. Call before load.
+  void preferHaswell(bool prefer) {
+    haswell = prefer;
+  }
   // Another runtime directory, whose dylibs serve when that of the variant lacks one.
   void setFallbackDir(const std::string& dir) {
     rtFallbackDir = dir;
@@ -74,6 +78,7 @@ private:
   std::string rtFallbackDir;
   uint64_t page;
   bool arm64eAllowed = true;
+  bool haswell = false;
   uint64_t mainAddress = 0; // of _main, for a program without LC_MAIN
   std::vector<std::unique_ptr<Image>> owned;
   std::vector<Image*> images; // the program first, then the dylibs in the order they were loaded

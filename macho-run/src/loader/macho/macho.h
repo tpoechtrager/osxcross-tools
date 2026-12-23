@@ -85,8 +85,10 @@ struct TlsRange {
 
 // The bytes of the image of PATH. A fat file gives its x86_64 slice if X86 is set, its i386 slice if
 // I386 is set, its arm64 slice (else its arm64e slice) if ARM64 is set, else its 32-bit slice (WANT is the preferred ARM
-// subtype); the i386 slice comes last in every other choice. Empty if the file has no suitable slice.
-Bytes readImage(const std::string& path, int want, bool arm64, bool x86 = false, bool i386 = false);
+// subtype); the i386 slice comes last in every other choice. An x86_64h slice is taken with HASWELL, else only
+// if the file has neither x86_64 nor i386. Empty if the file has no suitable slice.
+Bytes readImage(const std::string& path, int want, bool arm64, bool x86 = false, bool i386 = false,
+                bool haswell = false);
 // The slice NAME (armv7, arm64, x86_64h, ...) of PATH; fails if the file has none.
 Bytes readArchImage(const std::string& path, const std::string& name);
 const char* archCpuModel(const std::string& name); // nullptr if NAME is no architecture
@@ -94,8 +96,9 @@ std::string imageArchs(const std::string& path);   // "armv7, arm64", for messag
 std::string sliceArch(const Bytes& image);         // the architecture of a thin file
 // The slice of the dylib PATH for a program of CPU type CPU and subtype SUB, as dyld picks it: the
 // CPU type of the program, and for 32-bit ARM the best subtype that the processor (subtype WANT)
-// runs. A thin file is returned as it is; fails if a fat file has no such slice.
-Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int want);
+// runs. An x86_64 program gets the x86_64h slice if HASWELL is set, like dyld on a Haswell Mac. A thin
+// file is returned as it is; fails if a fat file has no such slice.
+Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int want, bool haswell = false);
 bool imageIs64(const Bytes& d);  // thin arm64 or arm64e
 bool imageIsArm64e(const Bytes& d); // thin arm64e
 bool imageIsX86(const Bytes& d); // thin x86_64

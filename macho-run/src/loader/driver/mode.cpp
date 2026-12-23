@@ -19,7 +19,7 @@ static Bytes nativeSlice(const Options& o) {
 
     if (model) {
       d = readImage(o.program, model->subtype, model->kind == ARCH_ARM64, model->kind == ARCH_X86_64,
-                    model->kind == ARCH_I386);
+                    model->kind == ARCH_I386, nativeHostRunsHaswell());
     }
   }
 

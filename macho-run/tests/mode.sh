@@ -48,6 +48,24 @@ if [ "${MODE_PREBUILT:-0}" != 1 ]; then
   # x86_64h is x86_64 with another CPU subtype (at offset 8 of the header).
   cp "$OUT/x86_64" "$OUT/x86_64h" && printf '\010' | dd of="$OUT/x86_64h" bs=1 seek=8 conv=notrunc 2> /dev/null
   "$LIPO" -create "$OUT/x86_64" "$OUT/x86_64h" -output "$OUT/fat-h" || exit 1
+  # Slices that differ: the exit code is 65 from the x86_64h slice and 64 from the x86_64 slice. fat-slice is a
+  # program with both; main-dylib is an x86_64 program whose dylib libslice.dylib has both.
+  dynamic() { EMU_ARCH=x86_64 EMU_PLATFORM=ios-sim "$B/tests/clang-ref" -w -O2 -fuse-ld="$LD" "$@" || exit 1; }
+  haswell() { printf '\010' | dd of="$1" bs=1 seek=8 conv=notrunc 2> /dev/null; }
+  for s in 64 65; do
+    echo "int main(void) { return $s; }" > "$OUT/slice$s.c"
+    build slice$s x86_64 ios-sim "$OUT/slice$s.c"
+    echo "int slice(void) { return $s; }" > "$OUT/lib$s.c"
+    dynamic -dynamiclib -install_name @loader_path/libslice.dylib "$OUT/lib$s.c" -o "$OUT/lib$s.dylib"
+  done
+  echo "int slice(void); int main(void) { return slice(); }" > "$OUT/main-dylib.c"
+  haswell "$OUT/slice65" && haswell "$OUT/lib65.dylib" &&
+    "$LIPO" -create "$OUT/slice64" "$OUT/slice65" -output "$OUT/fat-slice" &&
+    "$LIPO" -create "$OUT/lib64.dylib" "$OUT/lib65.dylib" -output "$OUT/libslice.dylib" || exit 1
+  dynamic "$OUT/main-dylib.c" "$OUT/lib64.dylib" -o "$OUT/main-dylib"
+  echo "int main(void) { return 86; }" > "$OUT/slice86.c"
+  build slice86 i386 macos "$OUT/slice86.c" -pagezero_size 0x10000
+  "$LIPO" -create "$OUT/slice86" "$OUT/slice65" -output "$OUT/fat-i386-h" || exit 1
 fi
 
 n=0; fail=0
@@ -157,7 +175,21 @@ if [ $HOST = x86_64 ]; then
   if grep -qw avx2 /proc/cpuinfo; then
     t "x86_64h" 0 $NATIVE "" "$R" "$OUT/x86_64h"
     t "x86_64h, --unicorn" 118 "" "~Unicorn has no AVX" "$R" --unicorn "$OUT/x86_64h"
+    t "x86_64 and x86_64h" 65 "" "" "$R" "$OUT/fat-slice"
+    t "x86_64 and x86_64h, --arch x86_64" 64 "" "" "$R" --arch x86_64 "$OUT/fat-slice"
+    t "x86_64 and x86_64h, --arch x86_64h" 65 "" "" "$R" --arch x86_64h "$OUT/fat-slice"
+    t "x86_64 and x86_64h dylib" 65 "" "" "$R" "$OUT/main-dylib"
+    t "i386 and x86_64h" 65 "" "" "$R" "$OUT/fat-i386-h"
+    t "i386 and x86_64h, --arch x86_64h" 65 "" "" "$R" --arch x86_64h "$OUT/fat-i386-h"
   fi
+  t "x86_64 and x86_64h, --unicorn" 64 "" "" "$R" --unicorn "$OUT/fat-slice"
+  t "x86_64 and x86_64h, missing features, slice" 64 "" "" env MACHO_RUN_TEST_CPU_WITHOUT=avx2 "$R" "$OUT/fat-slice"
+  t "x86_64 and x86_64h dylib, --unicorn" 64 "" "" "$R" --unicorn "$OUT/main-dylib"
+  t "x86_64 and x86_64h dylib, missing features" 64 "" "" env MACHO_RUN_TEST_CPU_WITHOUT=avx2 "$R" "$OUT/main-dylib"
+  t "i386 and x86_64h, missing features" 86 "" "" env MACHO_RUN_TEST_CPU_WITHOUT=avx2 "$R" "$OUT/fat-i386-h"
+  t "i386 and x86_64h, missing features, --native" 86 "" "" env MACHO_RUN_TEST_CPU_WITHOUT=avx2 "$R" --native "$OUT/fat-i386-h"
+  t "i386 and x86_64h, --unicorn" 86 "" "" "$R" --unicorn "$OUT/fat-i386-h"
+  t "i386 and x86_64h, missing features, --arch x86_64h" 118 "" "$HMSG" env MACHO_RUN_TEST_CPU_WITHOUT=avx2,bmi2,fma "$R" --arch x86_64h "$OUT/fat-i386-h"
   t "x86_64h, missing features" 118 "" "$HMSG" env MACHO_RUN_TEST_CPU_WITHOUT=avx2,bmi2,fma "$R" "$OUT/x86_64h"
   t "x86_64h, missing features, quiet" 118 "" "$HMSG" env MACHO_RUN_QUIET=1 MACHO_RUN_TEST_CPU_WITHOUT=avx2,bmi2,fma "$R" "$OUT/x86_64h"
   t "x86_64h, missing features, --unicorn" 118 "" "$HMSG" env MACHO_RUN_TEST_CPU_WITHOUT=avx2,bmi2,fma "$R" --unicorn "$OUT/x86_64h"

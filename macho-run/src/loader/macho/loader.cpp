@@ -250,7 +250,7 @@ static std::string armNameStr(uint32_t sub) {
 
 Image* DynLoader::loadDylib(const std::string& path, const std::string& real, Image* loader) {
   Image* main = images[0];
-  Bytes d = readDylibImage(path, main->cpu, main->sub, want);
+  Bytes d = readDylibImage(path, main->cpu, main->sub, want, haswell);
 
   if (d.size() < 32) {
     throw Fail(EXIT_BAD_IMAGE, path + ": not a Mach-O file for this architecture");

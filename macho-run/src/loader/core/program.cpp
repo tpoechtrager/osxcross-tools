@@ -1,4 +1,5 @@
 #include "core/machine.h"
+#include "core/cpu-features.h"
 #include "support/color.h"
 #include "syscalls/system-version.h"
 #include "../../macho-runtime/include/emu-sysinfo.h"
@@ -163,6 +164,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
 
     dyld.reset(new DynLoader(m, syms, *ai, model, a.libDir, g_rt_dir + "/" + variant));
     dyld->setEnvironment(a.env);
+    dyld->preferHaswell(a.native && nativeHostRunsHaswell());
 
     if (checked) {
       dyld->setFallbackDir(g_rt_dir + "/" + runtimeVariant(d, *ai));

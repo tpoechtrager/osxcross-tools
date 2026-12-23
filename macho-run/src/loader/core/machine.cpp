@@ -285,7 +285,8 @@ int Machine::run() {
       !args.arch.empty()
           ? readArchImage(args.program, args.arch)
           : readImage(args.program, model->subtype, model->kind == ARCH_ARM64,
-                      model->kind == ARCH_X86_64, model->kind == ARCH_I386);
+                      model->kind == ARCH_X86_64, model->kind == ARCH_I386,
+                      args.native && nativeHostRunsHaswell());
 
   if (image.empty()) {
     const std::string what = args.cpuGiven ? "for --cpu " + args.cpu

@@ -280,7 +280,7 @@ Bytes readArchImage(const std::string& path, const std::string& arch) {
   return found;
 }
 
-Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int want) {
+Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int want, bool haswell) {
   Bytes d = readFile(path);
 
   if (!isFat(d)) {
@@ -290,12 +290,15 @@ Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int wa
   std::unordered_map<uint32_t, Bytes> arm; // by subtype
   Bytes same, other;                       // the subtype of the program, another subtype
 
+  // dyld grades the dylibs by the CPU of the Mac, not by the slice of the program.
+  const uint32_t best = cpu == CPU_TYPE_X86_64 && haswell ? CPU_SUBTYPE_X86_64_H : sub & 0xffffff;
+
   forEachSlice(d, [&](uint32_t ct, uint32_t st, const Bytes& sl) {
     st &= 0xffffff;
 
     if (ct == cpu && cpu == CPU_TYPE_ARM) {
       arm.emplace(st, sl);
-    } else if (ct == cpu && st == (sub & 0xffffff) && same.empty()) {
+    } else if (ct == cpu && st == best && same.empty()) {
       same = sl;
     } else if (ct == cpu && other.empty()) {
       other = sl;
@@ -329,7 +332,7 @@ Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int wa
                                  imageArchs(path) + ")");
 }
 
-Bytes readImage(const std::string& path, int want, bool arm64, bool x86, bool i386) {
+Bytes readImage(const std::string& path, int want, bool arm64, bool x86, bool i386, bool haswell) {
   Bytes d = readFile(path);
 
   if (isFat(d)) {
@@ -349,9 +352,10 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86, bool i3
         h32 = true;
       }
 
-      // x86_64h (subtype 8) needs AVX2 and FMA, which Unicorn lacks: take the plain x86_64 slice if
-      // there is one.
-      else if (ct == CPU_TYPE_X86_64 && (!hx || (sxh && (st & 0xffffff) != CPU_SUBTYPE_X86_64_H))) {
+      // x86_64h (subtype 8) needs a Haswell CPU, and Unicorn has no AVX: of two x86_64 slices, take x86_64h
+      // only with HASWELL, else the plain one.
+      else if (ct == CPU_TYPE_X86_64 &&
+               (!hx || (sxh != haswell && ((st & 0xffffff) == CPU_SUBTYPE_X86_64_H) == haswell))) {
         sx = sl;
         hx = true;
         sxh = (st & 0xffffff) == CPU_SUBTYPE_X86_64_H;
@@ -359,6 +363,12 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86, bool i3
         s386 = sl;
       }
     });
+
+    // Without HASWELL the i386 slice replaces a lone x86_64h slice. If there is neither, the x86_64h slice is
+    // returned and the run reports why it cannot run.
+    if (sxh && !haswell && !s386.empty()) {
+      sx = Bytes();
+    }
 
     auto arm = [&]() -> Bytes* {
       for (int s : std::initializer_list<int>{want, ARM_V7, ARM_V7S, ARM_V7K}) {

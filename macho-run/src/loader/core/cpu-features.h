@@ -18,6 +18,8 @@ bool hostHasPauth();
 std::vector<std::string> missingArm64Features();
 // The same for x86_64h code (Haswell). Empty unless the host is x86 Linux.
 std::vector<std::string> missingHaswellFeatures();
+// The native mode runs x86_64h code: an x86_64 host that lacks none of these features.
+bool nativeHostRunsHaswell();
 
 // "A, B and C".
 std::string listFeatures(const std::vector<std::string>& names);
