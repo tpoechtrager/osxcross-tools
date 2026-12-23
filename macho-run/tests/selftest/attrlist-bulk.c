@@ -176,9 +176,16 @@ int main(void) {
   while ((r = list(fd, 300, seen, 1)) > 0)
     ;
   CHECK(r == 0 && allOnce(seen, FILES));
-  snprintf(p, sizeof p, "%s/0", dir);
-  CHECK(rmdir(p) == 0);
-  snprintf(p, sizeof p, "rm -rf %s", dir);
-  CHECK(system(p) == 0);
+
+  for (int i = 0; i <= THREADS; i++) {
+    for (int k = 0; i && k < (i == THREADS ? MANY : FILES); k++) {
+      snprintf(p, sizeof p, "%s/%d/%d", dir, i, k);
+      CHECK(unlink(p) == 0);
+    }
+    snprintf(p, sizeof p, "%s/%d", dir, i);
+    CHECK(rmdir(p) == 0);
+  }
+
+  CHECK(rmdir(dir) == 0);
   return 0;
 }
