@@ -125,5 +125,7 @@ endif
 
 CRYPTO_FLAGS += -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"$(CRYPTO)"'
 
-# The choice of the backends and the library that the test found.
-CRYPTO_CONFIG = $(OPENSSL_USED)|$(CRYPTO)|$(OPENSSL_PROBE)|$(OPENSSL_LIBS)
+# The choice of the backends and the library that the test found. The reason
+# of a failed test is left out: it names the log, in a directory that changes
+# with LDFLAGS, and the objects do not depend on it.
+CRYPTO_CONFIG = $(OPENSSL_USED)|$(CRYPTO)|$(if $(OPENSSL_USED),$(OPENSSL_PROBE))|$(OPENSSL_LIBS)

@@ -298,6 +298,27 @@ expectProbes "another compiler"
 build
 expectNothing "no change after another compiler"
 
+# The same with an OpenSSL that cannot be used: the builtin crypto library
+# does not depend on LDFLAGS either.
+noOpenSSL() {
+  runMake -C "$src/xc-unpack" OPENSSL_CFLAGS='-include no-such-header.h'
+}
+mkdir -p "$work/ldflags2" || exit 1
+noOpenSSL
+if grep -q '^crypto: builtin (openssl.cpp does not build' "$out"; then
+  change
+  ldflags=-L$work/ldflags2
+  noOpenSSL
+  if [ "$(count)" = 0 ] && grep -qx 'L xc-unpack/xc-unpack' "$log"; then
+    echo "ok   other LDFLAGS without a usable OpenSSL"
+  else
+    fail "other LDFLAGS without a usable OpenSSL: compiled $(count)"
+    compiled | head -n 10
+  fi
+else
+  fail "a test of OpenSSL that fails: no fallback to the builtin backend"
+fi
+
 # The other checks use the fake compiler, so they build no precompiled header
 # and test no library of the system.
 rm -f "$work/version"
