@@ -1,6 +1,6 @@
 /* Atomic instructions of LSE in several threads, which macho-run --native emulates on a CPU without them: they are
-   atomic towards each other and towards ldxr and stxr, a pair is never torn, and a thread that is inside one can be
-   suspended, interrupted by a signal and copied by fork. ROUNDS=N sets the length. */
+   atomic towards each other and towards ldxr and stxr, and a thread that is inside one can be suspended, interrupted by
+   a signal and copied by fork. ROUNDS=N sets the length. */
 #include <mach/mach.h>
 #include <pthread.h>
 #include <signal.h>
@@ -99,7 +99,9 @@ static void test_count(void)
   CHECK(locked_counter == 2ull * (uint64_t) rounds);
 }
 
-/* Pairs. The comparisons of the readers fail, and what they see must be a pair that was stored. */
+/* Pairs. The comparisons of the readers fail, and what they see must be a pair that was stored. This does not show that
+   the emulation of casp stores the old pair back, which makes the load of a pair atomic: the Cortex cores that were tried
+   load it at once anyway. a64-m1-faults notices a missing store on a read-only page. */
 
 static _Alignas(16) uint64_t pair[2], half[1];
 static int stop;

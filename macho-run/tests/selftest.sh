@@ -120,11 +120,19 @@ tlv a64-tlv 0"
 fi
 # The instructions of the Apple M1 that --native emulates on a CPU without them.
 if [ -n "$NATIVE_OPT" ]; then
-  case $EMU_ARCH in arm64 | arm64_32) TABLE="$TABLE
-a64-m1-insns a64-m1-insns 0";; esac
+  case $EMU_ARCH in arm64 | arm64_32)
+    TABLE="$TABLE
+a64-m1-insns a64-m1-insns 0"
+    M1=
+    for i in atomics:LSE lrcpc:RCpc ilrcpc:RCpc2 asimddp:DotProd sha3:SHA3; do
+      grep -m1 ^Features /proc/cpuinfo 2>/dev/null | grep -qw "${i%:*}" && M1="$M1 ${i#*:}"
+    done
+    [ -z "$M1" ] || echo "limit a64-m1: the CPU has$M1, so the tests run these instructions without the emulation";;
+  esac
   [ $EMU_ARCH = arm64 ] && TABLE="$TABLE
 a64-m1-faults a64-m1-faults 0
-a64-m1-threads a64-m1-threads 0 -- --timeout 120"
+a64-m1-threads a64-m1-threads 0 -- --timeout 120
+a64-m1-threads+green a64-m1-threads 0 -- --green-threads --timeout 120"
 fi
 case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k)
   # The thread-local variables of Darwin on 32-bit ARM: ld64 needs iOS 9 (watchOS 2) for them.
