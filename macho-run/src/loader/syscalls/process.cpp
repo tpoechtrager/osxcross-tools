@@ -626,11 +626,19 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
           break;
 
         case Action::Chdir:
+#if defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
+          posix_spawn_file_actions_addchdir(&fa, a.path.c_str()); // macOS 26 deprecates the _np name
+#else
           posix_spawn_file_actions_addchdir_np(&fa, a.path.c_str());
+#endif
           break;
 
         case Action::Fchdir:
+#if defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
+          posix_spawn_file_actions_addfchdir(&fa, a.fd); // macOS 26 deprecates the _np name
+#else
           posix_spawn_file_actions_addfchdir_np(&fa, a.fd);
+#endif
           break;
       }
     }
