@@ -728,12 +728,14 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
 // Checks the designated requirement and the one of -R against the verified
 // code. Returns 3 after a message if one is not satisfied, as Apple's
-// codesign does.
+// codesign does. 'verified' has the signature of each architecture; on
+// macOS 26, Apple's codesign checks the designated requirement only for the
+// first one, but -R for all of them.
 int checkRequirements(const Options &options, const std::string &path,
-                      const verify::VerifiedCode &code) {
-  plist::Value infoPlist, entitlements;
-  const requirements::Context context =
-      verify::makeContext(code, infoPlist, entitlements);
+                      const std::vector<verify::VerifiedCode> &verified) {
+  if (verified.empty())
+    return fail(path, "no signature was checked");
+
   std::string error;
   bool satisfied = false;
 
@@ -741,6 +743,10 @@ int checkRequirements(const Options &options, const std::string &path,
   // with -vv and more; with -v alone, code that does not satisfy it is
   // valid.
   if (options.verbosity >= 1) {
+    const verify::VerifiedCode &code = verified.front();
+    plist::Value infoPlist, entitlements;
+    const requirements::Context context =
+        verify::makeContext(code, infoPlist, entitlements);
     util::Bytes designated;
     bool isExplicit = false;
 
@@ -780,14 +786,20 @@ int checkRequirements(const Options &options, const std::string &path,
       test = set.front().payload;
     }
 
-    if (!requirements::evaluate(test, context, satisfied, error))
-      return fail(path, error);
+    for (const verify::VerifiedCode &code : verified) {
+      plist::Value infoPlist, entitlements;
 
-    // Apple's codesign does not name the file in this message.
-    if (!satisfied) {
-      std::cerr << "test-requirement: code failed to satisfy specified "
-                   "code requirement(s)\n";
-      return 3;
+      if (!requirements::evaluate(
+              test, verify::makeContext(code, infoPlist, entitlements),
+              satisfied, error))
+        return fail(path, error);
+
+      // Apple's codesign does not name the file in this message.
+      if (!satisfied) {
+        std::cerr << "test-requirement: code failed to satisfy specified "
+                     "code requirement(s)\n";
+        return 3;
+      }
     }
 
     if (options.verbosity >= 1)
@@ -930,7 +942,7 @@ int verifyFile(const Options &options, const std::string &path) {
     return 1;
   }
 
-  return checkRequirements(options, path, result.verified.front());
+  return checkRequirements(options, path, result.verified);
 }
 
 //

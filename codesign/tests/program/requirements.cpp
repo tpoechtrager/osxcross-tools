@@ -16,6 +16,7 @@
 
 #include "harness/csverify.h"
 #include "harness/program.h"
+#include "harness/signatures.h"
 #include "common/codesign/requirements/requirements.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -88,7 +89,48 @@ TEST("without requirements, the CDHash designates the code") {
                            check.get("0.cd0.cdhash") + "\" or cdhash H\"" +
                            check.get("1.cd0.cdhash") + "\"\n");
 
-  result = harness::runCodesign(
-      {"-v", "-R=cdhash H\"" + check.get("0.cd0.cdhash") + "\"", path});
-  CHECK_EQ(result.exitCode, 0);
+  const std::string first = "cdhash H\"" + check.get("0.cd0.cdhash") + "\"";
+  CHECK_EQ(harness::runCodesign({"-v", "-R=" + first, path}).exitCode, 3);
+  CHECK_EQ(harness::runCodesign({"-v",
+                                 "-R=" + first + " or cdhash H\"" +
+                                     check.get("1.cd0.cdhash") + "\"",
+                                 path})
+               .exitCode,
+           0);
+}
+
+TEST("-R holds for every architecture") {
+  // As with Apple's codesign on macOS 26, but it checks the designated
+  // requirement only for the native architecture.
+  const std::string arm = harness::copyMachO("arm64-exe", "arm");
+  const std::string x86 = harness::copyMachO("x86_64-exe", "x86");
+  const std::string path = ut::tmpDir() + "/universal";
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "one", arm}).exitCode == 0);
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "two", x86}).exitCode == 0);
+
+  for (bool armFirst : {true, false}) {
+    ut::Context context(armFirst ? "arm64 first" : "x86_64 first");
+    harness::writeUniversal(path, armFirst
+                                      ? std::vector<std::string>{arm, x86}
+                                      : std::vector<std::string>{x86, arm});
+    CHECK_EQ(harness::runCodesign({"-vv", path}).exitCode, 0);
+
+    for (const char *identifier : {"one", "two"}) {
+      const std::string test = "-R=identifier " + std::string(identifier);
+      const ut::RunResult result = harness::runCodesign({"-v", test, path});
+      CHECK_EQ(result.exitCode, 3);
+      CHECK_EQ(result.err, "test-requirement: code failed to satisfy "
+                           "specified code requirement(s)\n");
+    }
+
+    CHECK_EQ(harness::runCodesign({"-v", "-R=identifier one", "-a", "arm64",
+                                   path})
+                 .exitCode,
+             0);
+    CHECK_EQ(harness::runCodesign({"-v", "-R=identifier one or identifier "
+                                         "two",
+                                   path})
+                 .exitCode,
+             0);
+  }
 }

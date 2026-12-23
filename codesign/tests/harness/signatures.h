@@ -53,6 +53,11 @@ void signBlobs(
     const std::function<void(std::vector<cms::CodeDirectoryHash> &)> &edit =
         nullptr);
 
+// Writes a universal file with the thin files 'slices', each aligned to 16
+// KiB as by lipo.
+void writeUniversal(const std::string &path,
+                    const std::vector<std::string> &slices);
+
 // The identity of a PEM file with a key and the certificates.
 x509::Identity readIdentity(const std::string &path);
 

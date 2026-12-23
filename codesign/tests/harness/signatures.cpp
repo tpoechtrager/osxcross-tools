@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "common/base/macho/image.h"
+#include "common/base/macho/macho.h"
 #include "common/codesign/signature/embedded.h"
 #include "common/codesign/signature/slots.h"
 #include "common/crypto/cms/cms.h"
@@ -120,6 +121,32 @@ void signBlobs(
 
   setBlob(blobs, signature::SlotSignature,
           blob::make(blob::MagicBlobWrapper, der));
+}
+
+void writeUniversal(const std::string &path,
+                    const std::vector<std::string> &slices) {
+  const uint32_t alignment = 14;
+  util::Bytes file;
+  util::appendBE32(file, macho::MagicFat);
+  util::appendBE32(file, static_cast<uint32_t>(slices.size()));
+  file.resize(8 + 20 * slices.size());
+
+  for (size_t i = 0; i < slices.size(); ++i) {
+    std::string data;
+    REQUIRE(ut::readFile(slices[i], data));
+    const util::Bytes slice = util::toBytes(data);
+    file.resize(util::alignUp(file.size(), uint64_t(1) << alignment));
+    uint8_t *entry = file.data() + 8 + 20 * i;
+    // The CPU type and subtype from the little-endian Mach-O header.
+    std::reverse_copy(slice.begin() + 4, slice.begin() + 8, entry);
+    std::reverse_copy(slice.begin() + 8, slice.begin() + 12, entry + 4);
+    util::writeBE32(entry + 8, static_cast<uint32_t>(file.size()));
+    util::writeBE32(entry + 12, static_cast<uint32_t>(slice.size()));
+    util::writeBE32(entry + 16, alignment);
+    util::append(file, slice);
+  }
+
+  REQUIRE(ut::writeFile(path, util::toString(file), 0755));
 }
 
 x509::Identity readIdentity(const std::string &path) {
