@@ -36,6 +36,7 @@ public:
   }
 
   void endProcess(const std::function<int()>& result) override;
+  std::string faultMessage(const Fault& f) override;
 
   // Runs PROGRAM, whose result is the exit status, and ends the process as main() does.
   [[noreturn]] void exitWith(const std::function<int()>& program);
@@ -215,6 +216,7 @@ private:
   int threadsResult(int r);
   void armWatchdog();
   ArchKind selectArchitecture(const Bytes& image, const CpuModel& model);
+  void checkHostCpu(const Bytes& image);
   void setupArch(ArchKind k);
 
   uint64_t reg(Reg r) {

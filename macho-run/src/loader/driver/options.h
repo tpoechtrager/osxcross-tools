@@ -21,8 +21,10 @@ struct Options {
   bool native = false; // selectMode(): the program runs on the CPU of the host
   bool nativeForced = false;  // --native: native or an error
   bool unicornForced = false; // --unicorn, or MACHO_RUN_UNICORN=1 of macho-binfmt
-  // MACHO_RUN_QUIET=1, or from the loader of the parent (--unicorn-noted, not in the usage text): no line about Unicorn.
+  // MACHO_RUN_QUIET=1, or from the loader of the parent (--unicorn-noted, --cpu-warned, not in the usage text): no line
+  // about Unicorn, no warning about the CPU.
   bool unicornNoted = false;
+  bool cpuWarned = false;
   // --guest-child (from the loader of the parent): a program of the emulator waits for this process, so a fault ends
   // it by the signal of Darwin and not by the exit status of the loader. Also set in the child of fork.
   bool guestChild = false;

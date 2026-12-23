@@ -181,7 +181,7 @@ int Machine::execute(uint64_t entry) {
         continue;
       }
 
-      throw Fail(f.code, f.text + ", " + where(), f.sig);
+      throw Fail(f.code, faultMessage(f) + ", " + where(), f.sig);
     }
 
     if (exitStatus >= 0) {

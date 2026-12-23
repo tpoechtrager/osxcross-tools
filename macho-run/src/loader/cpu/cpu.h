@@ -43,6 +43,11 @@ public:
   // on.
   virtual void interrupt(int intno) = 0;
 
+  // What to report for a fault that ends the program.
+  virtual std::string faultMessage(const Fault& f) {
+    return f.text;
+  }
+
   // The instruction `syscall` of x86_64.
   virtual void syscallInsn() {
     throw Fail(EXIT_INTERNAL, "syscallInsn");

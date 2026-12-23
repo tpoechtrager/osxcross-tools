@@ -112,7 +112,8 @@ is arm64e and the CPU has no pointer authentication (FEAT_PAuth), a segment lies
 macho-run: arm64 program on an x86_64 host: running in Unicorn (much slower).
 ```
 
-`MACHO_RUN_QUIET=1` in the environment turns off this line. Errors are still reported.
+`MACHO_RUN_QUIET=1` in the environment turns off this line and the CPU warning below. Errors are  
+still reported.
 
 A universal x86_64 and arm64 binary runs its x86_64 slice natively on an x86_64 host. Its arm64 slice  
 needs `--arch arm64` and runs under Unicorn.
@@ -121,13 +122,33 @@ A program that the guest starts gets the mode chosen again for its own file: a n
 start one for another architecture, which then runs under Unicorn. `--native` and `--unicorn` apply  
 to the children too.
 
+### Missing CPU features
+
+The loader does not scan the program for instructions. Before an arm64 program for macOS, Mac  
+Catalyst or a simulator starts natively, it checks that the CPU has LSE, RDM, FP16, FHM, DotProd,  
+RCpc, FCMA, JSCVT and SHA3, and warns about those that are missing:
+
+```text
+macho-run: Your CPU lacks LSE, RCpc and SHA3. Programs that use these instructions will crash.
+An ARMv8.4+ host CPU is recommended. Use --unicorn to emulate a compatible CPU (much slower).
+```
+
+The program runs anyway. An x86_64h program needs AVX, AVX2, FMA, F16C, BMI1, BMI2, LZCNT and MOVBE  
+(Haswell or later). Without them it ends with status 118 before it starts: Unicorn has no AVX, and a  
+CPU without LZCNT runs the instruction as BSR, with wrong results. A universal binary with a plain  
+x86_64 slice runs that one.
+
+A `SIGILL` without a handler of the program ends it with status 111. The message gives the  
+instruction and names the missing feature when the loader knows it.
+
 ### Hosts and programs
 
 On x86_64 Linux, x86_64 and i386 binaries run natively. i386 needs a kernel that runs 32-bit  
 programs (`CONFIG_IA32_EMULATION`). On aarch64 Linux you can run arm64, [arm64e](#arm64e-and-pointer-authentication) and arm64_32 binaries. For  
 32-bit ARM code you also need a CPU with AArch32 and a kernel built with `CONFIG_COMPAT`. On older  
 ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to avoid instructions that Clang  
-emits for its default Apple M1 target.
+emits for its default Apple M1 target. The loader does not look for such instructions in the program.  
+See [missing CPU features](#missing-cpu-features).
 
 arm64_32 programs run in the same helper as arm64 programs. The loader keeps all of their memory below 4 GB,  
 as under Unicorn. A branch to an address with garbage in the upper half, which Clang emits for an  
@@ -1907,7 +1928,7 @@ The `notify_*` calls of `<notify.h>` ([libc/log/notify.c](src/macho-runtime/libc
 - arm64e: `--native` does not authenticate pointers, and under Unicorn only programs for macOS do  
   (see [arm64e](#arm64e-and-pointer-authentication)).
 - An x86_64h executable runs only natively, on an x86_64 Linux host with the required  
-  CPU features. Unicorn lacks AVX support.
+  [CPU features](#missing-cpu-features). Unicorn lacks AVX support.
 
 ## Working on the emulator
 

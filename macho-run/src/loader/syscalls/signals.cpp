@@ -1103,7 +1103,7 @@ bool Signals::runLoopPoint(bool beforeSwitch) {
     Fault f = t.fault;
 
     if (!fault(f)) {
-      throw Fail(f.code, f.text + ", " + m.where(), f.sig);
+      throw Fail(f.code, m.faultMessage(f) + ", " + m.where(), f.sig);
     }
 
     return true;

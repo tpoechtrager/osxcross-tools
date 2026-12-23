@@ -4,7 +4,9 @@
      spawn PATH ARGS    posix_spawn PATH and wait for it; spawn-env: with only SPAWNED=1 as the environment
      fork PATH ARGS     fork, execv and wait
      exec PATH ARGS     execv in this process
-*/
+     sigill HOW         an illegal instruction: plain, handler (exits with 7), ignore or block
+   The instruction is undefined on every CPU. Its encoding is that of an LSE (arm64) or a VEX (x86) instruction. */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +18,24 @@
 #endif
 
 extern char **environ;
+
+static void handler(int sig)
+{
+  (void)sig;
+  write(1, "handled\n", 8);
+  _exit(7);
+}
+
+static void illegal(void)
+{
+#if defined(__x86_64__) || defined(__i386__)
+  __asm__ volatile(".byte 0xc5, 0xfc, 0xff, 0xc0");
+#elif defined(__aarch64__)
+  __asm__ volatile(".inst 0x3820e000");
+#else
+  __builtin_trap();
+#endif
+}
 
 #if !TARGET_OS_WATCH
 static int result(pid_t pid)
@@ -48,6 +68,22 @@ int main(int argc, char **argv)
     for (char **e = environ; *e; e++)
       emu += !strncmp(*e, "EMU_", 4);
     printf("emu=%d\n", emu);
+  } else if (!strcmp(what, "sigill")) {
+    const char *how = argc > 2 ? argv[2] : "plain";
+
+    if (!strcmp(how, "handler"))
+      signal(SIGILL, handler);
+    if (!strcmp(how, "ignore"))
+      signal(SIGILL, SIG_IGN);
+    if (!strcmp(how, "block")) {
+      sigset_t set;
+
+      sigemptyset(&set);
+      sigaddset(&set, SIGILL);
+      sigprocmask(SIG_BLOCK, &set, 0);
+    }
+    illegal();
+    return 1;
 #if !TARGET_OS_WATCH
   } else if (argc > 2 && (!strcmp(what, "spawn") || !strcmp(what, "spawn-env"))) {
     static char *only[] = { "SPAWNED=1", 0 };

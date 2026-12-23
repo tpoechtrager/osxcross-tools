@@ -403,6 +403,10 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       a.push_back("--unicorn-noted");
     }
 
+    if (machine.options().cpuWarned) {
+      a.push_back("--cpu-warned");
+    }
+
     for (auto& kv : env) {
       a.push_back("--env");
       a.push_back(kv);

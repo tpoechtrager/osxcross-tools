@@ -1141,7 +1141,7 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
         Fault f = faultOf(ch);
 
         if (!handler->trapFault(f)) {
-          throw Fail(f.code, f.text, f.sig);
+          throw Fail(f.code, handler->faultMessage(f), f.sig);
         }
       } else if (kind == TrapSliceEnd) { // the loader interrupted the thread for a signal
         handler->trapPoint(false);

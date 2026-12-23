@@ -123,6 +123,8 @@ std::string systemDir64(const Bytes& d, const std::string& arch);
 bool forEmbeddedDevice(const Bytes& d);
 // D is built for macOS (not Mac Catalyst or a simulator).
 bool forMacOS(const Bytes& d);
+// D is built for macOS, Mac Catalyst or a simulator (LC_BUILD_VERSION or LC_VERSION_MIN_MACOSX).
+bool forMacOrSimulator(const Bytes& d);
 
 // Reads of PATH use the descriptor FD instead of opening the file. Needed for a program that the
 // kernel opened for us (binfmt_misc flag O) and that the user may execute but not read.

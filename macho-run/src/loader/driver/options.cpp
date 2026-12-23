@@ -92,12 +92,12 @@ static void readOsVersion(Options& o) {
   o.osVersionText = text;
 }
 
-// MACHO_RUN_QUIET=1: no line about Unicorn.
+// MACHO_RUN_QUIET=1: no line about Unicorn and no warning about the CPU.
 static void readQuiet(Options& o) {
   const char* text = getenv("MACHO_RUN_QUIET");
 
   if (text && !strcmp(text, "1")) {
-    o.unicornNoted = true;
+    o.unicornNoted = o.cpuWarned = true;
   }
 }
 
@@ -309,6 +309,8 @@ Options parseOptions(int argc, char** argv) {
       o.ptrauthNoted = true;
     } else if (a == "--unicorn-noted") { // not in the usage text: see Options::unicornNoted
       o.unicornNoted = true;
+    } else if (a == "--cpu-warned") { // not in the usage text: see Options::cpuWarned
+      o.cpuWarned = true;
     } else if (a == "--guest-child") { // not in the usage text: see Options::guestChild
       o.guestChild = true;
     } else if (a == "--terminal-fd") { // not in the usage text: see Options::terminalFd

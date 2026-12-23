@@ -35,6 +35,9 @@ if [ "${MODE_PREBUILT:-0}" != 1 ]; then
   done
   "$LIPO" -create "$OUT/fat-x86_64" "$OUT/fat-arm64" -output "$OUT/fat64" &&
     "$LIPO" -create "$OUT/fat-armv7" "$OUT/fat-arm64" -output "$OUT/fat-arm" || exit 1
+  # x86_64h is x86_64 with another CPU subtype (at offset 8 of the header).
+  cp "$OUT/x86_64" "$OUT/x86_64h" && printf '\010' | dd of="$OUT/x86_64h" bs=1 seek=8 conv=notrunc 2> /dev/null
+  "$LIPO" -create "$OUT/x86_64" "$OUT/x86_64h" -output "$OUT/fat-h" || exit 1
 fi
 
 n=0; fail=0
@@ -114,6 +117,59 @@ t "binfmt, MACHO_RUN_QUIET=1" 0 $UNI "" env MACHO_RUN_QUIET=1 "$BF" "$FOREIGN" p
 t "binfmt, environment" 0 "~FOO=host" "" env FOO=host "$BF" "$P" prog env FOO
 t "MACHO_RUN_UNICORN without binfmt" 0 $NATIVE "" env MACHO_RUN_UNICORN=1 "$R" "$P"
 t "MACHO_RUN_QUIET=1" 0 $UNI "" env MACHO_RUN_QUIET=1 "$R" "$FOREIGN"
+
+# x86_64h.
+if [ $HOST = x86_64 ]; then
+  HMSG="macho-run: x86_64h program: your CPU lacks AVX2, FMA and BMI2 (Haswell or later required). Unicorn does not support AVX."
+  if grep -qw avx2 /proc/cpuinfo; then
+    t "x86_64h" 0 $NATIVE "" "$R" "$OUT/x86_64h"
+    t "x86_64h, --unicorn" 118 "" "~Unicorn has no AVX" "$R" --unicorn "$OUT/x86_64h"
+  fi
+  t "x86_64h, missing features" 118 "" "$HMSG" env MACHO_RUN_TEST_CPU_WITHOUT=avx2,bmi2,fma "$R" "$OUT/x86_64h"
+  t "x86_64h, missing features, quiet" 118 "" "$HMSG" env MACHO_RUN_QUIET=1 MACHO_RUN_TEST_CPU_WITHOUT=avx2,bmi2,fma "$R" "$OUT/x86_64h"
+  t "x86_64h, missing features, --unicorn" 118 "" "$HMSG" env MACHO_RUN_TEST_CPU_WITHOUT=avx2,bmi2,fma "$R" --unicorn "$OUT/x86_64h"
+  t "x86_64 and x86_64h, missing features" 0 $NATIVE "" env MACHO_RUN_TEST_CPU_WITHOUT=avx2 "$R" "$OUT/fat-h"
+  t "x86_64h, missing LZCNT" 118 "" "~your CPU lacks LZCNT (Haswell" env MACHO_RUN_TEST_CPU_WITHOUT=lzcnt "$R" "$OUT/x86_64h"
+fi
+
+# The warning about missing arm64 features: macOS, Mac Catalyst and simulator programs.
+if [ $HOST = aarch64 ]; then
+  M=$OUT/arm64-macos
+  WARN="macho-run: Your CPU lacks LSE, RCpc and SHA3. Programs that use these instructions will crash.
+An ARMv8.4+ host CPU is recommended. Use --unicorn to emulate a compatible CPU (much slower)."
+  OPT="macho-run: Your CPU lacks SHA3. Programs that use these instructions will crash.
+Use --unicorn to emulate a compatible CPU (much slower)."
+  W="env MACHO_RUN_TEST_CPU_WITHOUT=lse,rcpc,sha3"
+  t "all features" 0 $NATIVE "" "$R" "$M"
+  t "missing features" 0 $NATIVE "$WARN" $W "$R" "$M"
+  t "missing features, --native" 0 $NATIVE "$WARN" $W "$R" --native "$M"
+  t "missing optional feature" 0 $NATIVE "$OPT" env MACHO_RUN_TEST_CPU_WITHOUT=sha3 "$R" "$M"
+  t "missing features, quiet" 0 $NATIVE "" $W MACHO_RUN_QUIET=1 "$R" "$M"
+  t "missing features, --unicorn" 0 $UNI "" $W "$R" --unicorn "$M"
+  t "missing features, iOS program" 0 $NATIVE "" $W "$R" "$OUT/arm64"
+  t "warned once: spawn" 0 $NATIVE "$WARN" $W "$R" "$M" spawn "$M"
+  t "warned once: fork and exec" 0 $NATIVE "$WARN" $W "$R" "$M" fork "$M"
+  t "warned once: exec" 0 $NATIVE "$WARN" $W "$R" "$M" exec "$M"
+  t "warned in a child" 0 $NATIVE "$WARN" $W "$R" "$OUT/arm64" spawn "$M"
+fi
+
+# SIGILL: a handler of the program takes it, else the loader says which instruction it was.
+if [ $HOST = x86_64 ]; then
+  ILL="~program terminated by SIGILL: instruction bytes c5 fc ff c0"
+  NEED="~program terminated by SIGILL: instruction bytes c5 fc ff c0 (needs AVX2)"
+  W="env MACHO_RUN_TEST_CPU_WITHOUT=avx2"
+else
+  ILL="~program terminated by SIGILL: instruction 0x3820e000 (LSE) (--unicorn emulates a compatible CPU, much slower)"
+  NEED="~program terminated by SIGILL: instruction 0x3820e000 needs LSE, which your CPU lacks (--unicorn emulates"
+  W="env MACHO_RUN_TEST_CPU_WITHOUT=lse"
+fi
+for green in "" --green-threads; do
+  t "sigill, handler $green" 7 handled "" "$R" $green "$P" sigill handler
+  t "sigill $green" 111 "" "$ILL" "$R" $green "$P" sigill
+  t "sigill, missing feature $green" 111 "" "$NEED" $W "$R" $green "$P" sigill
+  t "sigill, ignored $green" 111 "" "$ILL" "$R" $green "$P" sigill ignore
+  t "sigill, blocked $green" 111 "" "$ILL" "$R" $green "$P" sigill block
+done
 
 # Children choose the mode for their own file, --native and --unicorn pass on.
 for how in spawn fork exec; do

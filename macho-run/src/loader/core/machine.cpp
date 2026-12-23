@@ -1,6 +1,7 @@
 #include "syscalls/host-terminal.h"
 #include "support/fds.h"
 #include "core/machine.h"
+#include "core/cpu-features.h"
 #include "syscalls/mach-session.h"
 #include <cerrno>
 #include <cstdio>
@@ -122,6 +123,81 @@ ArchKind Machine::selectArchitecture(const Bytes& d, const CpuModel& model) {
   return kind;
 }
 
+// Apple's compilers use the features of the Apple CPUs. A program for a device can be built for an A7, which has none
+// of them; the other platforms start with the M1 or later.
+void Machine::checkHostCpu(const Bytes& image) {
+  if (args.cpuWarned || !imageIs64(image) || !forMacOrSimulator(image)) {
+    return;
+  }
+
+  const std::vector<std::string> missing = missingArm64Features();
+
+  if (missing.empty()) {
+    return;
+  }
+
+  // FP16, FHM and SHA3 are optional in ARMv8.4.
+  bool v84 = false;
+
+  for (const std::string& m : missing) {
+    v84 = v84 || (m != "FP16" && m != "FHM" && m != "SHA3");
+  }
+
+  fprintf(stderr,
+          "macho-run: Your CPU lacks %s. Programs that use these instructions will crash.\n"
+          "%sUse --unicorn to emulate a compatible CPU (much slower).\n",
+          listFeatures(missing).c_str(), v84 ? "An ARMv8.4+ host CPU is recommended. " : "");
+  args.cpuWarned = true;
+}
+
+// A fault that the program does not handle. SIGILL of a native program: the CPU may lack the instruction.
+std::string Machine::faultMessage(const Fault& f) {
+  if (!args.native || f.sig != 4) {
+    return f.text;
+  }
+
+  uint8_t insn[4] = {};
+
+  if (!mem().read(f.addr, insn, 4)) {
+    return f.text;
+  }
+
+  uint32_t word;
+  memcpy(&word, insn, 4);
+
+  if (ai->x86) {
+    const std::string need = x86Feature(insn, missingHaswellFeatures());
+    return f.text + fmt(": instruction bytes %02x %02x %02x %02x", insn[0], insn[1], insn[2], insn[3]) +
+           (need.empty() ? "" : " (needs " + need + ")");
+  }
+
+  if (ai->kind == ARCH_ARM32) {
+    if (!(reg(R_PC) & 1)) {
+      return f.text + fmt(": instruction 0x%08x", word);
+    }
+
+    // Thumb: one halfword, or two that start with 0xe800 or more.
+    const uint32_t first = word & 0xffff;
+    return f.text + (first < 0xe800 ? fmt(": instruction 0x%04x", first)
+                                    : fmt(": instruction 0x%04x 0x%04x", first, word >> 16));
+  }
+
+  const std::string feature = a64Feature(word);
+  bool missing = false;
+
+  for (const std::string& m : missingArm64Features()) {
+    missing = missing || m == feature;
+  }
+
+  std::string s = f.text + fmt(": instruction 0x%08x", word);
+
+  if (!feature.empty()) {
+    s += missing ? " needs " + feature + ", which your CPU lacks" : " (" + feature + ")";
+  }
+
+  return s + " (--unicorn emulates a compatible CPU, much slower)";
+}
+
 void Machine::openTrace() {
   if (!args.trace) {
     return;
@@ -226,7 +302,21 @@ int Machine::run() {
     close(args.execFd);
   }
 
+  // Before selectArchitecture(), which names --native: neither mode runs such a program on this CPU.
+  if (imageIsX86(image) && (get<uint32_t>(image, 8) & 0xffffff) == CPU_SUBTYPE_X86_64_H) {
+    const std::vector<std::string> missing = missingHaswellFeatures();
+
+    if (!missing.empty()) {
+      throw Fail(EXIT_BAD_IMAGE, "x86_64h program: your CPU lacks " + listFeatures(missing) +
+                                     " (Haswell or later required). Unicorn does not support AVX.");
+    }
+  }
+
   const ArchKind kind = selectArchitecture(image, *model);
+
+  if (args.native) {
+    checkHostCpu(image);
+  }
 
   setupArch(kind);
   const uint64_t entry = prepareProgram(image, *model);
