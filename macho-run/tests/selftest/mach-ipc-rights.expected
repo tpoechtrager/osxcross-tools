@@ -1,0 +1,41 @@
+header: move and move: 0x10000003
+  a: send 1 receive 1 once 0 dead 0
+the same with two references: 0
+  a: send 0 receive 1 once 0 dead 0
+  receive: 0 bits 0x1111 reply 1
+header: move and copy: 0
+  a: send 0 receive 1 once 0 dead 0
+  receive: 0 bits 0x1111 reply 1
+header: copy and move: 0
+  a: send 0 receive 1 once 0 dead 0
+  receive: 0 bits 0x1111 reply 1
+header: a send-once right twice: 0x10000003
+  o: send 0 receive 0 once 1 dead 0
+header copy, descriptor move: 0
+  a: send 0 receive 1 once 0 dead 0
+  receive: 0 bits 0x80001100 reply 0 17
+  a: send 1 receive 1 once 0 dead 0
+header move, descriptor copy: 0x1000000a
+  a: send 0 receive 1 once 0 dead 0
+  receive: 0x10004003
+two moves: 0x1000000a
+  a: send 1 receive 1 once 0 dead 0
+  b: send 0 receive 1 once 0 dead 0
+  receive: 0x10004003
+copy and move: 0
+  b: send 0 receive 1 once 0 dead 0
+  receive: 0 bits 0x80001100 reply 0 17 17
+  b: send 2 receive 1 once 0 dead 0
+move and copy, with a reply port: 0x1000000a
+  b: send 0 receive 1 once 0 dead 0
+  receive: 0 bits 0x1200 reply 0
+two moves of a receive right: 0x1000000a
+  b: send 0 receive 0 once 0 dead 0
+two moves of a send-once right: 0x1000000a
+  o: send 0 receive 0 once 0 dead 0
+  receive: 0 bits 0x1200 reply 0
+an array with two moves: 0x1000000a
+  b: send 0 receive 1 once 0 dead 0
+  receive: 0x10004003
+the receive right of the destination: 0
+  a: send 0 receive 0 once 0 dead 1

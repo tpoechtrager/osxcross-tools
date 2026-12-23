@@ -871,8 +871,18 @@ static unsigned received_disp(char type) {
   return type == 'S' ? MOVE_SEND : type == 'O' ? MOVE_SEND_ONCE : type == 'R' ? MOVE_RECEIVE : 0;
 }
 
-/* Builds the message to send from the program's MSG: checks every right, then takes them. Returns 0 or the error
-   of mach_msg, with the lock held. */
+/* Takes the right of a descriptor, 0 if NAME does not hold it. An earlier descriptor may have taken it. */
+static int take_right(name_t name, unsigned disp, struct right* r) {
+  if (!name || name == PORT_DEAD)
+    return 1;
+  if (!port_disp(disp) || check_copyin(name, disp, 1))
+    return 0;
+  *r = copyin(name, disp);
+  return 1;
+}
+
+/* Builds the message to send from the program's MSG and takes its rights. Returns 0 or the error of mach_msg, with
+   the lock held. */
 static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** out) {
   header h;
   unsigned rdisp, ldisp, ndesc = 0, off = sizeof h, i, j;
@@ -905,35 +915,9 @@ static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** 
     h.local = 0; /* a reply port without a disposition carries no right */
   if (h.local && h.local != PORT_DEAD && (r = check_copyin(h.local, ldisp, MACH_SEND_INVALID_REPLY)) != 0)
     return r;
-  if (h.local && h.local == h.remote && rdisp == MOVE_SEND_ONCE && ldisp == MOVE_SEND_ONCE)
-    return MACH_SEND_INVALID_REPLY;
-
-  off = sizeof h + ((h.bits & BITS_COMPLEX) ? 4 : 0);
-  for (i = 0; i < ndesc; i++) {
-    const unsigned char* d = msg + off;
-
-    if (d[11] == DESC_PORT) {
-      name_t n;
-
-      memcpy(&n, d, 4);
-      if (n && n != PORT_DEAD && (!port_disp(d[10]) || check_copyin(n, d[10], 1)))
-        return MACH_SEND_INVALID_RIGHT;
-    } else if (d[11] == DESC_OOL_PORTS) {
-      void* a;
-      unsigned cnt;
-      name_t n;
-
-      get_ool(d, &a, &cnt);
-      if (cnt && !port_disp(d[10]))
-        return MACH_SEND_INVALID_RIGHT;
-      for (j = 0; j < cnt; j++) {
-        memcpy(&n, (char*)a + 4 * j, 4);
-        if (n && n != PORT_DEAD && check_copyin(n, d[10], 1))
-          return MACH_SEND_INVALID_RIGHT;
-      }
-    }
-    off += desc_size(d[11]);
-  }
+  if (h.local && h.local == h.remote && rdisp == ldisp &&
+      (rdisp == MOVE_SEND_ONCE || (rdisp == MOVE_SEND && lookup(h.remote)->urefs < 2)))
+    return MACH_SEND_INVALID_DEST;
 
   m = alloc_kmsg(ndesc, size - off);
   if (!m)
@@ -942,6 +926,16 @@ static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** 
   m->id = h.id;
   m->other_bits = h.bits & ~0x1f1f1fu;
   set_sender(m);
+  memcpy(m->inline_data, msg + off, m->inline_size);
+
+  /* The header comes first, as in the kernel: its rights are gone when one of the body is invalid. A copy of the same
+     right comes before the move. */
+  if (rdisp != MOVE_SEND)
+    m->dest = copyin(h.remote, rdisp);
+  if (h.local && h.local != PORT_DEAD)
+    m->reply = copyin(h.local, ldisp);
+  if (rdisp == MOVE_SEND)
+    m->dest = copyin(h.remote, rdisp);
 
   off = sizeof h + ((h.bits & BITS_COMPLEX) ? 4 : 0);
   for (i = 0; i < ndesc; i++) {
@@ -954,8 +948,8 @@ static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** 
       name_t n;
 
       memcpy(&n, d, 4);
-      if (n && n != PORT_DEAD)
-        k->r = copyin(n, d[10]);
+      if (!take_right(n, d[10], &k->r))
+        goto invalid;
     } else if (k->type == DESC_OOL || k->type == DESC_OOL_VOLATILE) {
       void* a;
 
@@ -972,14 +966,18 @@ static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** 
     } else {
       void* a;
       name_t n;
+      unsigned cnt;
 
-      get_ool(d, &a, &k->count);
+      get_ool(d, &a, &cnt);
       k->dealloc = d[8];
-      k->ports = calloc(k->count ? k->count : 1, sizeof *k->ports);
-      for (j = 0; j < k->count; j++) {
+      k->ports = calloc(cnt ? cnt : 1, sizeof *k->ports);
+      if (!k->ports)
+        goto invalid;
+      for (j = 0; j < cnt; j++) {
         memcpy(&n, (char*)a + 4 * j, 4);
-        if (n && n != PORT_DEAD && k->ports)
-          k->ports[j] = copyin(n, d[10]);
+        if (!take_right(n, d[10], &k->ports[j]))
+          goto invalid;
+        k->count++;
       }
       if (k->dealloc && k->count)
         vm_deallocate(mach_task_self_, (unsigned long)a, 4 * k->count);
@@ -987,12 +985,29 @@ static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** 
     off += desc_size(d[11]);
   }
 
-  m->inline_size = size - off;
-  memcpy(m->inline_data, msg + off, m->inline_size);
-  if (h.local && h.local != PORT_DEAD)
-    m->reply = copyin(h.local, ldisp);
-  m->dest = copyin(h.remote, rdisp);
   *out = m;
+  return 0;
+
+invalid:
+  free_kmsg_rights(m); /* those that were not taken yet have no port */
+  free_kmsg(m);
+  return MACH_SEND_INVALID_RIGHT;
+}
+
+/* Whether M carries the receive right of its destination: nobody could receive it. */
+static int holds_dest(const struct kmsg* m) {
+  unsigned i, j;
+
+  for (i = 0; i < m->ndesc; i++) {
+    const struct kdesc* k = &m->desc[i];
+
+    if (k->type == DESC_PORT && k->r.type == 'R' && k->r.port == m->dest.port)
+      return 1;
+    if (k->type == DESC_OOL_PORTS)
+      for (j = 0; j < k->count; j++)
+        if (k->ports[j].type == 'R' && k->ports[j].port == m->dest.port)
+          return 1;
+  }
   return 0;
 }
 
@@ -1071,6 +1086,13 @@ static kern_t do_send(void* msg, unsigned option, unsigned size, unsigned timeou
   if (r != 0) {
     ipc_unlock();
     return r;
+  }
+
+  if (holds_dest(m)) { /* the port dies with the message, as on Darwin */
+    free_kmsg_rights(m);
+    free_kmsg(m);
+    ipc_unlock();
+    return 0;
   }
 
   if (p->remote_pid) {

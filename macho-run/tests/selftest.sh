@@ -448,6 +448,7 @@ TABLE="$TABLE
 mach-ipc mach-ipc 0 -- --timeout 60
 mach-ipc-proc mach-ipc-proc 0 -- --timeout 60
 mach-ipc-fork mach-ipc-proc 0 -- --timeout 60 --env MODE=fork
+mach-ipc-rights mach-ipc-rights 0
 mach-sets mach-sets 0 -- --timeout 120$GREEN_OPT
 mach-timeout mach-timeout 0"
 # The watchOS SDK marks mach_msg unavailable.
