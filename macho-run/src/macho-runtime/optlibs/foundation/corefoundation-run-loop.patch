@@ -1,0 +1,13 @@
+--- a/CFRunLoop.c	2026-12-23 16:04:07.042814348 +0100
++++ b/CFRunLoop.c	2026-12-23 16:04:07.056477159 +0100
+@@ -93,7 +93,9 @@
+ #include <Block.h>
+ #include <Block_private.h>
+ 
+-#if DEPLOYMENT_TARGET_MACOSX && !DARLING_NO_LIBDISPATCH
++// Changed by macho-run, 2026-12-23: the runtime's libdispatch has no private root queues with a port, so the
++// timers are mk_timer only.
++#if DEPLOYMENT_TARGET_MACOSX && !DARLING_NO_LIBDISPATCH && !defined(EMU_CF_DARLING)
+ #define USE_DISPATCH_SOURCE_FOR_TIMERS 1
+ #define USE_MK_TIMER_TOO 1
+ #else

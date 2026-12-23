@@ -1,0 +1,35 @@
+--- a/NSDate.m	2026-12-23 17:42:17.756011264 +0100
++++ b/NSDate.m	2026-12-23 17:42:17.764946741 +0100
+@@ -206,12 +206,30 @@
+         CF_ONCE_BEGIN(once)
+             formatter = CFDateFormatterCreate(kCFAllocatorDefault, loc, kCFDateFormatterFullStyle, kCFDateFormatterFullStyle);
+             CFTimeZoneRef tz = CFTimeZoneCreateWithTimeIntervalFromGMT(kCFAllocatorDefault, 0.0); // All date descriptions seem to be based off of GMT
+-            CFDateFormatterSetProperty(formatter, kCFDateFormatterTimeZone, tz);
++            if (formatter) {
++                CFDateFormatterSetProperty(formatter, kCFDateFormatterTimeZone, tz);
++                CFDateFormatterSetFormat(formatter, CFSTR("yyyy-MM-dd HH:mm:ss '+0000'"));
++            }
+             CFRelease(tz);
+-            CFDateFormatterSetFormat(formatter, CFSTR("yyyy-MM-dd HH:mm:ss '+0000'"));
+         CF_ONCE_END(once);
+     }
+ 
++    // Changed by macho-run, 2026-12-23: without ICU there are no date formatters.
++    if (formatter == NULL)
++    {
++        double since = floor([self timeIntervalSince1970]);
++        struct tm tm;
++        char text[64] = "(date out of range)";
++        // Some 30 million years: beyond that the year does not fit into struct tm.
++        if (isfinite(since) && fabs(since) < 1e15)
++        {
++            time_t t = (time_t)since;
++            if (gmtime_r(&t, &tm) == NULL || strftime(text, sizeof text, "%Y-%m-%d %H:%M:%S +0000", &tm) == 0)
++                strlcpy(text, "(date out of range)", sizeof text);
++        }
++        return [(NSString *)CFStringCreateWithCString(NULL, text, kCFStringEncodingUTF8) autorelease];
++    }
++
+     if (loc == effectiveLocale)
+     {
+         effectiveFormatter = formatter;

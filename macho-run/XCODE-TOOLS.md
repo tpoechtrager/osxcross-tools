@@ -1,0 +1,126 @@
+# Xcode's clang and ld
+
+macho-run runs `clang` and `ld` from Xcode and the Command Line Tools. You can run them in two ways:
+
+- **Native (Linux only):** The host CPU runs the program directly, without emulation. The binary  
+  must contain a slice for the host's architecture:
+  - An x86_64 PC runs the x86_64 slice.
+  - An arm64 host, such as a board, a server or an Android phone with a Linux chroot, runs the  
+    arm64 slice if its CPU has the [instructions that Apple uses](#which-slice-runs-where).
+- **Unicorn:** Unicorn emulates the CPU. It runs any slice on Linux and macOS hosts, but is much  
+  slower.
+
+The Xcode and Command Line Tools license agreements govern where you may use the tools. Check the  
+agreements before running the tools on other hardware.
+
+## Which slice runs where
+
+| Tools | Slices |
+|---|---|
+| Xcode 27.3 | arm64 |
+| Command Line Tools 26.3 | x86_64 and arm64 |
+
+Only the two versions in the table were tested. Xcode versions that still run on Intel Macs  
+should have universal tools as well.
+
+`macho-run-native` selects the slice that matches the host's architecture. With Unicorn, choose a  
+slice with `--arch arm64` or `--arch x86_64`.
+
+To run the arm64 slice natively, the CPU must support the instructions Apple uses, such as LSE  
+atomics and RCpc loads. The Dimensity 9000 (Redmi K50 Pro) supports them. The RK3399 does not, so  
+it can run the tools only under Unicorn.
+
+## Setup
+
+Follow the [README](README.md) to build the emulator. Include libc++ and zlib in the macOS runtime:
+
+```sh
+make loader helpers
+make rt
+TC=/path/to/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr
+SDK=sdks/MacOSX27.3.sdk
+```
+
+Older versions of Xcode need the [optional libraries](README.md#optional-libraries). The `clang` of  
+Xcode 12.2, for example, is linked against `libncurses`: build the runtimes with `make rt OPTLIBS=ncurses`.
+
+Keep the directory layout under `$TC` intact. `clang` needs `lib/clang/<version>`. `ld` loads  
+`lib/libtapi.dylib`, `lib/libcodedirectory.dylib` and `lib/libLTO.dylib` relative to its own  
+location.
+
+Use `macho-run-native` to run the tools natively. `macho-run` uses Unicorn.
+
+## Compile and link
+
+```sh
+./macho-run-native "$TC/bin/clang" -target arm64-apple-macos14 -isysroot "$SDK" -c hello.c -o hello.o
+./macho-run-native "$TC/bin/clang" -target arm64-apple-macos14 -isysroot "$SDK" hello.c -o hello
+./macho-run-native "$TC/bin/clang++" -target arm64-apple-macos14 -isysroot "$SDK" -O2 hello.cpp -o hellopp
+./macho-run-native "$TC/bin/ld" -arch arm64 -platform_version macos 14.0 27.3 \
+  -syslibroot "$SDK" -lSystem hello.o -o hello
+```
+
+The two versions after `-platform_version` are the minimum version and the SDK version, in that  
+order. If you omit `-c`, the driver calls `ld` for you. `-flto` and `-flto=thin` work.
+
+`ld` signs arm64 macOS programs ad hoc, as it does on a Mac. For iOS and x86_64 macOS, `ld` signs  
+programs only if you pass `-adhoc_codesign`. For an iOS device, sign the program with `codesign`  
+afterwards.
+
+For both arm64 and x86_64 targets, the object files and programs were byte-for-byte identical to  
+those produced by the same tools on a Mac. Native mode and Unicorn also produced identical files.
+
+## Other tools
+
+The other command-line tools of the toolchains run in the same ways as `clang` and `ld`:
+
+- **Archives and universal binaries:** `ar`, `ranlib`, `libtool -static`, `lipo`
+- **Inspection:** `nm`, `llvm-nm`, `otool` (`otool-classic` and `llvm-otool`, also `-tV`), `llvm-objdump`,  
+  `size`, `llvm-size`, `strings`, `dyld_info`, `c++filt`
+- **Editing Mach-O files:** `strip`, `nmedit`, `install_name_tool`, `vtool`, `segedit`, `codesign_allocate`
+- **Debug information:** `dsymutil`, `dwarfdump`
+- **Source code:** `clang-format`, `clangd`
+
+Natively on an x86_64 host they run the x86_64 slices of the Command Line Tools 26.3. The arm64 slices of  
+both toolchains run natively if the host CPU supports arm64, and with Unicorn on any host.
+
+**Matching command output:** Of 1168 command lines, 1151 give the same result on the PC as on an Intel Mac.  
+The differences in the other 17 can all be explained: Linux has no `/System/Library/Frameworks/`, for  
+example, so `ld-classic` warns about the missing directory.
+
+## Speed
+
+Compile times of Xcode's `clang` in macho-run, with [Darling](https://www.darlinghq.org/) and a Linux  
+`clang` for comparison (`-O2 -c`, target `arm64-apple-macos14`, same SDK).
+
+On an x86_64 PC:
+
+| Source | Xcode clang, macho-run native | Xcode clang, macho-run Unicorn | Xcode clang, Darling | Linux clang 23.1.6 |
+|---|---:|---:|---:|---:|
+| `hello.c` | 0.04 s | 1.0 s | 0.16 s | 0.02 s |
+| `templates.cpp` (208 lines) | 1.03 s | 68 s | 1.06 s | 0.95 s |
+| SQLite amalgamation (`sqlite3.c`) | 8.7 s | 561 s | 9.7 s | 8.8 s |
+
+On an arm64 phone (Redmi K50 Pro, Dimensity 9000, fastest core):
+
+| Source | Xcode clang, macho-run native | Xcode clang, macho-run Unicorn | Xcode clang, Darling | Linux clang 23.1.7 |
+|---|---:|---:|---:|---:|
+| `hello.c` | 0.27 s | 2.1 s | 0.28 s | 0.08 s |
+| `templates.cpp` (208 lines) | 3.5 s | 195 s | 3.5 s | 3.8 s |
+| SQLite amalgamation (`sqlite3.c`) | 24.8 s | too long | 28.7 s | 29.2 s |
+
+## Tested
+
+On a Redmi K50 Pro (Dimensity 9000) running Arch Linux in a chroot on Android, Xcode 27.3's  
+arm64 `clang` successfully built a native Linux toolchain using macho-run's `--native` mode.  
+The build used CMake and Ninja to compile LLVM 23.1.7, including Clang, LLD and clang-tools-extra.
+
+Xcode's `clang` targeted Linux with `--target=aarch64-unknown-linux-gnu` and used the host's  
+linker via `--ld-path=/usr/bin/ld`. The resulting Linux Clang runs without any issues.
+
+This works because programs running under macho-run have direct access to the host's file  
+system and can launch native host programs. Xcode's `clang` can therefore use the host's  
+headers and libraries, including glibc and libstdc++, and invoke the system linker just like  
+a native Linux compiler.
+
+The funny thing is: The Clang we built runs faster than the host’s own Clang.

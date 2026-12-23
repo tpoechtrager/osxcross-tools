@@ -12,7 +12,7 @@
 # Variables on the command line (CXX, CXXFLAGS, PREFIX, V=0, PCH=0,
 # ENABLE_OPENSSL, ...) are passed on to the Makefiles of the tools.
 #
-# macho-emu/ is separate and not built, tested or cleaned here. It has its own
+# macho-run/ is separate and not built, tested or cleaned here. It has its own
 # Makefile.
 
 TOOLS = codesign xcodebuild xc-sdk-gen xc-unpack productsign pkgutil

@@ -2,7 +2,7 @@
 
 These rules cover C++ in `common/` and the tools (codesign, xcodebuild, xc-sdk-gen, xc-unpack,  
 productsign and pkgutil), including tests and fuzz targets. They follow the OSXCross compiler  
-wrapper's style. They do not apply to `macho-emu/`, which keeps its own style.
+wrapper's style. They do not apply to `macho-run/`, which keeps its own style.
 
 ## Language and platforms
 

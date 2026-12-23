@@ -1,0 +1,1322 @@
+// The native runner: the program runs on the CPU of the host in a helper process
+// (native-runner/helper.c). This process keeps the memory of the program (one memfd per mapping,
+// mapped here and, through SCM_RIGHTS, into the helper) and answers the system calls that the
+// helper traps with seccomp. The registers are the slots of the register block of the system call
+// that is running.
+#ifndef __APPLE__
+#include <errno.h>
+#include <stdio.h>
+#include <sched.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/uio.h>
+#include <sys/utsname.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+#include <chrono>
+#include <map>
+#include <memory>
+#include <thread>
+#include "syscalls/host-terminal.h"
+#include "support/fds.h"
+#include "support/process-times.h"
+#include "cpu/cpu.h"
+#include "macho/macho.h"
+
+#include "native.h"
+
+namespace native {
+const Area AREA32 = {0xe0000000ull, 1ull << 32};
+const Area AREA64 = {0x4000000000ull, 0x4001000000ull};
+const Slots SLOTS_A32 = {18, 4, 15, 14, 13, 7, 12, {0, 1, 2, 3, 4, 5}, 0};
+const Slots SLOTS_A64 = {34, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
+
+// x86_64: rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, rbx, rbp, r12-r15, rflags; the role LR is the
+// stack pointer.
+const Slots SLOTS_X86 = {18, 8, 10, 7, 7, 12, 0, {1, 2, 3, 4, 5, 6}, 0};
+
+// i386: eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags.
+const Slots SLOTS_I386 = {10, 4, 8, 7, 7, 6, 0, {1, 2, 3, 4, 5, 6}, 0};
+
+static double nowS() {
+  timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+
+static const char* sigName(int sig) {
+  switch (sig) {
+    case SIGILL:
+      return "SIGILL";
+    case SIGSEGV:
+      return "SIGSEGV";
+    case SIGBUS:
+      return "SIGBUS";
+    case SIGFPE:
+      return "SIGFPE";
+    case SIGTRAP:
+      return "SIGTRAP";
+    case SIGABRT:
+      return "SIGABRT";
+    case SIGKILL:
+      return "SIGKILL";
+    case SIGTERM:
+      return "SIGTERM";
+    case SIGSYS:
+      return "SIGSYS";
+    default:
+      return "a signal";
+  }
+}
+
+// Mach kernel results (mach/kern_return.h).
+enum { KernSuccess = 0, KernInvalidArgument = 4, KernFailure = 5, KernTerminated = 37 };
+
+thread_local NativeCpu::Chan* NativeCpu::tc = nullptr;
+thread_local std::unique_lock<std::mutex>* NativeCpu::tlk = nullptr;
+
+NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHandler* h, bool realThreads)
+    : handler(h), x86(arch == ARCH_X86_64), i386(arch == ARCH_I386), real(realThreads), guestArgv(argv) {
+#ifdef __linux__
+  if (!real) {
+    affinity.reset(new RunnerAffinity);
+  }
+#endif
+
+  if (arch == ARCH_X86_64) {
+    slots = &SLOTS_X86;
+    helper = "helper-x86_64";
+    area = AREA64;
+  } else if (arch == ARCH_I386) {
+    slots = &SLOTS_I386;
+    helper = "helper-i386";
+    area = AREA32;
+  } else if (arch == ARCH_ARM32) {
+    slots = &SLOTS_A32;
+    helper = "helper32";
+    area = AREA32;
+  } else {
+    slots = &SLOTS_A64;
+    helper = "helper64";
+    area = AREA64;
+  }
+
+  mainChan.regs.assign(slots->nregs, 0);
+  chans[mainChan.id] = &mainChan;
+  wmask = slots->wsize == 8 ? ~0ull : 0xffffffffull;
+  guestWord = arch == ARCH_ARM64_32 ? 4 : slots->wsize;
+
+  if (arch == ARCH_ARM64_32) {
+    ops.push_back({Addr32, 0, 0, 0, -1, false, nullptr, false});
+  }
+
+  try {
+    launch();
+  } catch (Fail&) {
+    setHelper(-1);
+  } // the helper starts now, while the loader parses and maps; run() reports a failure
+}
+
+NativeCpu::~NativeCpu() {
+  killHelper();
+
+  if (mainChan.sock >= 0) {
+    close(mainChan.sock);
+  }
+
+  for (auto& e : ops) {
+    if (e.owned) {
+      close(e.fd);
+    }
+  }
+
+  for (auto& kv : regions) {
+    release(kv.second);
+  }
+}
+
+uint64_t NativeCpu::regVal(int slot) const {
+  return slot >= 0 ? (tc ? tc->regs[slot] : mainChan.regs[slot]) : 0;
+}
+
+uint64_t NativeCpu::reg(Reg r) {
+  int s = slotOf(r);
+  return s < 0 ? 0 : C().regs[s];
+}
+
+void NativeCpu::setReg(Reg r, uint64_t v) {
+  int s = slotOf(r);
+
+  if (s >= 0) {
+    C().regs[s] = v & wmask;
+  }
+}
+
+void NativeCpu::stop() {
+  if (real) { // exit or abort of a thread: the program ends, all its threads with it
+    ended = exited = true;
+    killHelper(false);
+    wakeAll();
+    return;
+  }
+
+  stopped = true;
+}
+
+void NativeCpu::kick() {
+  std::lock_guard<std::mutex> l(tidMu);
+
+  if (started) {
+    signalHelperLocked(SIGALRM); // the helper reports the end of a time slice
+  }
+}
+
+void NativeCpu::setHelper(pid_t p) {
+  std::lock_guard<std::mutex> l(tidMu);
+  pid = p;
+  hostTerminal::setHelper(p);
+}
+
+// A signal for the whole helper goes to any of its threads that does not block SIGALRM, mostly the first one; a
+// thread that loops on calls that the helper serves itself (emu_fwait) would rarely get it.
+void NativeCpu::kickThread(uint64_t id) {
+  if (real) {
+    std::lock_guard<std::mutex> l(tidMu);
+    auto it = tids.find(id);
+
+    if (it != tids.end() && it->second && pid > 0 && started) {
+      if (helperRuns()) {
+        syscall(SYS_tgkill, pid, it->second, SIGALRM);
+      }
+
+      return;
+    }
+  }
+
+  kick();
+}
+
+// The slots of the register block in the order of Darwin's thread state (see Cpu::threadState); -1: not in the
+// block (the helper keeps it in the context).
+static int stateSlot(bool x86, bool i386, int i) {
+  if (x86) {
+    static const int s[21] = {0, 11, 8, 3, 1, 2, 12, 7, 5, 6, 4, 9, 13, 14, 15, 16, 10, 17, -1, -1, -1};
+    return s[i];
+  }
+
+  if (i386) { // eax, ebx, ecx, edx, edi, esi, ebp, esp, ss, eflags, eip, cs, ds, es, fs, gs
+    static const int s[16] = {0, 3, 1, 2, 5, 4, 6, 7, -1, 9, 8, -1, -1, -1, -1, -1};
+    return s[i];
+  }
+
+  return i; // ARM and arm64: the same order
+}
+
+std::vector<uint64_t> NativeCpu::threadState() {
+  return stateOf(C().regs);
+}
+
+void NativeCpu::setThreadState(const std::vector<uint64_t>& v) {
+  changeState(C().regs, v);
+}
+
+std::vector<uint64_t> NativeCpu::stateOf(const std::vector<uint64_t>& regs) const {
+  bool a32 = slots->wsize == 4 && !i386;
+  std::vector<uint64_t> v(x86 ? 21 : i386 ? 16 : a32 ? 17 : 34);
+
+  for (size_t i = 0; i < v.size(); i++) {
+    int s = stateSlot(x86, i386, (int)i);
+    v[i] = s < 0 ? 0 : regs[s];
+  }
+
+  if (a32) { // the Thumb bit of the pc is the T bit of the CPSR
+    v[16] = (v[16] & ~0x20ull) | (v[15] & 1) << 5;
+    v[15] &= ~1ull;
+  }
+
+  return v;
+}
+
+void NativeCpu::changeState(std::vector<uint64_t>& regs, const std::vector<uint64_t>& v) const {
+  bool a32 = slots->wsize == 4 && !i386;
+
+  for (size_t i = 0; i < v.size(); i++) {
+    int s = stateSlot(x86, i386, (int)i);
+
+    if (s >= 0) {
+      regs[s] = v[i] & wmask;
+    }
+  }
+
+  if (a32 && v.size() > 16) {
+    regs[15] = (v[15] & ~1ull) | (v[16] >> 5 & 1);
+  }
+}
+
+// The fault of a TrapFault message as Darwin reports it: SEGV_ACCERR (a protected page) is SIGBUS there.
+Fault NativeCpu::faultOf(const Chan& c) {
+  int sig = (int)c.fault[0], code = (int)c.fault[1];
+  Fault f = {EXIT_INTERNAL, std::string("program terminated by ") + sigName(sig)};
+  f.addr = c.fault[2] & wmask;
+  f.access = (int)c.fault[3];
+
+  switch (sig) {
+    case SIGSEGV:
+      f.code = EXIT_READ_FAULT;
+      f.sig = code == SEGV_ACCERR ? 10 : 11;
+      f.sigCode = code == SEGV_ACCERR ? 2 : 1;
+      break;
+
+    case SIGBUS:
+      f.code = EXIT_READ_FAULT;
+      f.sig = 10;
+      f.sigCode = code == BUS_ADRALN ? 1 : 2;
+      break;
+
+    case SIGILL:
+      f.code = EXIT_UNDEFINED;
+      f.sig = 4;
+      f.sigCode = 1;
+      break;
+
+    case SIGFPE: { // FPE_INTDIV 1 -> 7, FPE_INTOVF 2 -> 8, FPE_FLTDIV ... FPE_FLTSUB 3 ... 8 -> 1 ... 6
+      static const int map[9] = {0, 7, 8, 1, 2, 3, 4, 5, 6};
+      f.code = EXIT_OTHER_EXCEPTION;
+      f.sig = 8;
+      f.sigCode = code >= 1 && code <= 8 ? map[code] : 0;
+      break;
+    }
+
+    case SIGTRAP:
+      f.code = EXIT_OTHER_EXCEPTION;
+      f.sig = 5;
+      f.sigCode = 1;
+      break;
+  }
+
+  return f;
+}
+
+bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t count, Fault& fault) {
+  // Instruction counts do not exist natively; the time limit does.
+  double deadline = timeout_us ? nowS() + timeout_us * 1e-6 : 0;
+  stopped = false;
+  started = true;
+
+  if (pid == -1) {
+    launch();
+  }
+
+  if (count != sliceUs) {
+    sliceUs = count;
+    ops.push_back({SetSlice, count, 0, 0, -1, false, nullptr, false});
+  }
+
+  mainChan.regs[slots->pc] = start & wmask;
+  pushName();
+
+  try {
+    sendBlock(mainChan);
+
+    for (;;) {
+      uint64_t kind;
+
+      RecvResult rr = recvBlock(mainChan, deadline, kind);
+
+      if (rr == Eof) {
+        helperEnded();
+      }
+
+      if (rr == TimedOut) {
+        killHelper(false);
+        return true;
+      } // time limit: the caller reports it
+
+      if (kind == TrapSliceEnd) {
+        return true; // the scheduler decides which thread goes on
+      }
+
+      if (kind == TrapFault) {
+        fault = faultOf(mainChan);
+        return false; // the helper waits for the registers of a signal handler
+      }
+
+      trapped();
+
+      if (stopped) {
+        return true; // the helper waits for the next block; the destructor ends it
+      }
+
+      sendBlock(mainChan);
+    }
+  } catch (...) {
+    killHelper(false);
+    throw;
+  }
+}
+
+Cpu::Context NativeCpu::contextSave() {
+  Ctx* c = new Ctx{C().regs, 0};
+
+  if (!started) {
+    return c; // the start state: slot 0 of the helper, which it takes before the program starts
+  }
+
+  size_t s = 1;
+
+  while (s < slotUsed.size() && slotUsed[s]) {
+    s++;
+  }
+
+  if (s >= 4112) { // NSLOTS in native-runner/helper.c
+    delete c;
+    throw Fail(EXIT_INTERNAL, "too many thread contexts");
+  }
+
+  if (s >= slotUsed.size()) {
+    slotUsed.resize(s + 1);
+  }
+
+  slotUsed[s] = true;
+  c->slot = (int)s;
+  ops.push_back({CtxSave, s, 0, 0, -1, false, nullptr, false});
+  return c;
+}
+
+void NativeCpu::contextRestore(Context ctx) {
+  Ctx* c = static_cast<Ctx*>(ctx);
+  C().regs = c->regs;
+  ops.push_back({CtxRestore, (uint64_t)c->slot, 0, 0, -1, false, nullptr, false});
+}
+
+void NativeCpu::contextFree(Context ctx) {
+  Ctx* c = static_cast<Ctx*>(ctx);
+
+  if (c->slot > 0) {
+    slotUsed[c->slot] = false;
+  }
+
+  delete c;
+}
+
+// The instruction that the helper trapped: syscall, int $0x80 or svc.
+void NativeCpu::trapped() {
+  syncMemory();
+
+  if (x86) {
+    handler->syscallInsn();
+  } else if (i386) {
+    handler->interrupt(0x80);
+  } else {
+    handler->interrupt(2);
+  }
+}
+
+int NativeCpu::slotOf(Reg r) const {
+  switch (r) {
+    case R_PC:
+      return slots->pc;
+    case R_LR:
+      return slots->lr;
+    case R_SP:
+      return slots->sp;
+    case R_FP:
+      return slots->fp;
+    case R_NUM:
+      return slots->num;
+    case R_A0:
+    case R_A1:
+    case R_A2:
+    case R_A3:
+    case R_A4:
+    case R_A5:
+      return slots->a[r - R_A0];
+    case R_RET:
+      return slots->ret;
+    default:
+      return -1; // CPSR: no slot
+  }
+}
+
+// The helper names its process (and, by inheritance, its threads) after the program: htop and ps show it in the
+// column of the command. The name has 15 characters at most.
+void NativeCpu::pushName() {
+  const std::string& p = guestArgv[0];
+  std::string name = p.substr(p.rfind('/') == std::string::npos ? 0 : p.rfind('/') + 1).substr(0, 15);
+  uint64_t w[3] = {};
+
+  memcpy(w, name.data(), name.size());
+  ops.push_back({SetName, w[0], w[1], w[2], -1, false, nullptr, false});
+}
+
+void NativeCpu::launch() {
+  std::string self(4096, 0);
+  ssize_t n = readlink("/proc/self/exe", &self[0], self.size() - 1);
+
+  if (n <= 0) {
+    throw Fail(EXIT_INTERNAL, "cannot find the path of the loader");
+  }
+
+  self.resize(n);
+  std::string path = g_emu_dir + "/build/native-runner/" + helper;
+
+  if (access(path.c_str(), X_OK) != 0) {
+    throw Fail(EXIT_BAD_IMAGE, "cannot run " + path + " (build it with make helpers)");
+  }
+
+  LoaderFdLimit raised; // the helper keeps this limit: it receives a descriptor for every mapping
+  int sv[2];
+  if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
+    throw Fail(EXIT_INTERNAL, "socketpair failed");
+  }
+
+  sv[0] = loaderFd(sv[0]);
+  sv[1] = loaderFd(sv[1]);
+
+  fflush(stdout);
+  fflush(stderr);
+  const pid_t child = fork();
+
+  if (child < 0) {
+    close(sv[0]);
+    close(sv[1]);
+    throw Fail(EXIT_INTERNAL, "fork failed");
+  }
+
+  if (child == 0) {
+    if (sv[1] != 3) {
+      dup2(sv[1], 3);
+    } else {
+      fcntl(3, F_SETFD, 0);
+    }
+
+    // The helper does not use them. As a holder of the output pipes it would delay the end of file for the reader
+    // until its own exit.
+    int nul = open("/dev/null", O_RDWR);
+
+    if (nul > 2) {
+      dup2(nul, 0);
+      dup2(nul, 1);
+      dup2(nul, 2);
+    }
+
+    if (syscall(SYS_close_range, 4, ~0u, 0) != 0) { // old kernel: close what can be open
+      for (int fd = 4; fd < 1024; fd++) {
+        close(fd);
+      }
+    }
+
+    // ps and htop show the program and its arguments, not the path of the helper (which ignores its argv).
+    std::vector<char*> gav;
+
+    for (auto& a : guestArgv) {
+      gav.push_back(const_cast<char*>(a.c_str()));
+    }
+
+    gav.push_back(nullptr);
+    execv(path.c_str(), gav.data());
+
+    if (errno == E2BIG) { // too many or too long arguments: the helper does not need them
+      char* av[] = {const_cast<char*>(path.c_str()), nullptr};
+      execv(path.c_str(), av);
+    }
+
+    _exit(127);
+  }
+
+  setHelper(child);
+  close(sv[1]);
+  mainChan.sock = sv[0];
+}
+
+void NativeCpu::sendBlock(Chan& ch, bool go) {
+  if (!go && ops.empty()) {
+    return;
+  }
+
+  ch.running = go;
+  std::vector<Op> pending;
+  pending.swap(ops);
+
+  if (!vforks.empty()) {
+    noteChanges(pending);
+  }
+
+  size_t i = 0;
+  const size_t CHUNK = 128;
+  const size_t rb = (size_t)slots->nregs * slots->wsize;
+  do {
+    size_t k = std::min(CHUNK, pending.size() - i);
+    bool last = i + k >= pending.size();
+    std::vector<uint8_t> msg(24 + rb + k * 32);
+    // With real threads the helper applies the operations of different messages in the order of the numbers.
+    uint64_t hdr[3] = {k, last && go ? 1u : 0u, real && k ? ++opSeq : 0};
+    memcpy(msg.data(), hdr, 24);
+
+    for (int s = 0; s < slots->nregs; s++) {
+      if (slots->wsize == 8) {
+        memcpy(&msg[24 + s * 8], &ch.regs[s], 8);
+      } else {
+        uint32_t v = (uint32_t)ch.regs[s];
+        memcpy(&msg[24 + s * 4], &v, 4);
+      }
+    }
+
+    std::vector<int> fds;
+
+    for (size_t j = 0; j < k; j++) {
+      const Op& o = pending[i + j];
+      uint64_t w[4] = {o.kind, o.addr, o.size, o.prot};
+      memcpy(&msg[24 + rb + j * 32], w, 32);
+
+      if (o.kind == MappingOp::MapShared || o.kind == MappingOp::MapPrivate ||
+          o.kind == MappingOp::Spawn || o.kind == MappingOp::RealThreads || o.kind == MappingOp::ForkLife ||
+          o.kind == MappingOp::Fork) {
+        fds.push_back(o.fd);
+      }
+    }
+
+    iovec iov = {msg.data(), msg.size()};
+    msghdr mh;
+    memset(&mh, 0, sizeof mh);
+    mh.msg_iov = &iov;
+    mh.msg_iovlen = 1;
+    std::vector<char> ctl;
+
+    if (!fds.empty()) {
+      ctl.assign(CMSG_SPACE(fds.size() * sizeof(int)), 0);
+      mh.msg_control = ctl.data();
+      mh.msg_controllen = ctl.size();
+      cmsghdr* c = CMSG_FIRSTHDR(&mh);
+      c->cmsg_level = SOL_SOCKET;
+      c->cmsg_type = SCM_RIGHTS;
+      c->cmsg_len = CMSG_LEN(fds.size() * sizeof(int));
+      memcpy(CMSG_DATA(c), fds.data(), fds.size() * sizeof(int));
+    }
+
+    ssize_t r;
+
+    if (fds.empty()) {
+      r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL);
+    } else {
+      // The descriptors in flight of all processes of the user count against the descriptor limit of the sender.
+      // The program may have lowered its limit, and others receive theirs soon.
+      LoaderFdLimit raised;
+      const double until = nowS() + 10;
+
+      while ((r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL)) < 0 && errno == ETOOMANYREFS && nowS() < until) {
+        usleep(1000);
+      }
+
+      if (r < 0 && errno == ETOOMANYREFS) {
+        throw Fail(EXIT_INTERNAL, "cannot pass a descriptor to the helper: too many in flight for ulimit -n");
+      }
+    }
+
+    for (size_t j = 0; j < k; j++) {
+      if (pending[i + j].owned) {
+        close(pending[i + j].fd);
+      }
+    }
+
+    if (r < 0) { // the helper died: the next receive reports how
+      for (size_t j = k; i + j < pending.size(); j++) {
+        if (pending[i + j].owned) {
+          close(pending[i + j].fd);
+        }
+      }
+
+      return;
+    }
+
+    i += k;
+  } while (i < pending.size());
+}
+
+// Polls of a channel before the loader sleeps in poll(). On an x86_64 PC a wake-up costs about 57 us and the
+// polls save it. On the aarch64 phone (Dimensity 9000) they only cost: compiling hello.cpp took 1.33 s without and
+// 1.53 s with 200 polls, so only x86_64 polls. None with one CPU either, where the helper cannot run during them.
+static int spinTries() {
+  static const int tries = [] {
+#if defined(__x86_64__)
+    cpu_set_t set;
+
+    return sched_getaffinity(0, sizeof set, &set) == 0 && CPU_COUNT(&set) > 1 ? 200 : 0;
+#else
+    return 0;
+#endif
+  }();
+  return tries;
+}
+
+NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& kind) {
+  const size_t rb = (size_t)slots->nregs * slots->wsize;
+  std::vector<uint8_t> buf(rb + 48);
+
+  for (;;) {
+    int ms = -1;
+
+    if (deadline) {
+      double left = deadline - nowS();
+
+      if (left <= 0) {
+        return TimedOut;
+      }
+
+      ms = (int)(left * 1000) + 1;
+    }
+
+    // The program usually sends its next system call within a few microseconds. Waking a sleeping process
+    // takes several times that.
+    ssize_t n = -1;
+    bool again = true;
+
+    for (int i = 0; i < spinTries() && again; i++) {
+      n = ::recv(ch.sock, buf.data(), buf.size(), MSG_DONTWAIT);
+      // 0 is the end of the channel, unless the helper has sent its last message and closed the socket while this
+      // call looked at the queue (the kernel reports the close but not the message). poll() and a recv without
+      // MSG_DONTWAIT below see both.
+      again = (n < 0 && errno == EAGAIN) || n == 0;
+    }
+
+    if (again) {
+      pollfd p = {ch.sock, POLLIN, 0};
+      int pr = poll(&p, 1, ms);
+
+      if (pr < 0 && errno == EINTR) {
+        continue;
+      }
+
+      if (pr == 0) {
+        continue; // re-check the deadline
+      }
+
+      n = pr < 0 ? -1 : ::recv(ch.sock, buf.data(), buf.size(), 0);
+    }
+
+    if (n < 0 && errno == EINTR) {
+      continue;
+    }
+
+    if (n != (ssize_t)rb + 48) {
+      return Eof;
+    }
+
+    memcpy(&kind, &buf[rb], 8);
+    memcpy(ch.fault, &buf[rb + 8], 32);
+
+    if (real) {
+      uint64_t tid;
+      memcpy(&tid, &buf[rb + 40], 8);
+      std::lock_guard<std::mutex> l(tidMu);
+
+      if (kind == TrapThreadExit) {
+        tids.erase(ch.id);
+      } else {
+        tids[ch.id] = (int)tid;
+      }
+    }
+
+    loadBlock(ch.regs, buf.data());
+    return Received;
+  }
+}
+
+void NativeCpu::loadBlock(std::vector<uint64_t>& regs, const uint8_t* p) const {
+  for (int s = 0; s < slots->nregs; s++) {
+    if (slots->wsize == 8) {
+      memcpy(&regs[s], p + s * 8, 8);
+    } else {
+      uint32_t v;
+      memcpy(&v, p + s * 4, 4);
+      regs[s] = v;
+    }
+  }
+}
+
+Fail NativeCpu::helperFailure() {
+  const bool forked = lifeFd >= 0;
+  killHelper();
+
+  if (forked) { // its parent is another helper
+    return Fail(EXIT_INTERNAL, "the helper of the forked process ended");
+  }
+
+  int st = status;
+
+  if (WIFSIGNALED(st)) {
+    int sig = WTERMSIG(st);
+    int code = EXIT_INTERNAL, darwinSig = 0;
+
+    switch (sig) {
+      case SIGILL:
+        code = EXIT_UNDEFINED;
+        break;
+
+      case SIGBUS:
+        darwinSig = 10;
+        // fall through
+      case SIGSEGV:
+        code = EXIT_READ_FAULT;
+        break;
+
+      case SIGFPE:
+        darwinSig = 8;
+        // fall through
+      case SIGTRAP:
+        code = EXIT_OTHER_EXCEPTION;
+        break;
+    }
+
+    return Fail(code, std::string("program terminated by ") + sigName(sig), darwinSig);
+  }
+
+  int ex = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+
+  // The helper reports setup failures before it can return a register block.
+  enum HelperStatus { NoNewPrivilegesFailed = 122, InstallFilterFailed = 123 };
+
+  if (ex == NoNewPrivilegesFailed || ex == InstallFilterFailed) {
+    return Fail(
+        EXIT_INTERNAL,
+        "the helper cannot install its seccomp filter (the kernel needs CONFIG_SECCOMP_FILTER)");
+  }
+
+  enum PtrauthStatus { NoPtrauthInstructions = 118, PtrauthKeysStuck = 119 };
+
+  if (ex == NoPtrauthInstructions) {
+    return Fail(EXIT_BAD_IMAGE, "this CPU lacks the pointer authentication instructions of arm64e code (FEAT_PAuth, "
+                                "ARMv8.3): use --unicorn");
+  }
+
+  if (ex == PtrauthKeysStuck) {
+    return Fail(EXIT_BAD_IMAGE, "the kernel cannot switch pointer authentication off for arm64e code (Linux 5.13 "
+                                "or newer, or booted with arm64.nopauth): use --unicorn");
+  }
+
+  return Fail(EXIT_INTERNAL, fmt("the helper ended with status %d", ex));
+}
+
+[[noreturn]] void NativeCpu::helperEnded() {
+  throw helperFailure();
+}
+
+void NativeCpu::takeHelperTimes(uint64_t& user, uint64_t& system) {
+  user += lostUserUs;
+  system += lostSystemUs;
+  lostUserUs = lostSystemUs = 0;
+
+  if (pid > 0) {
+    addProcessTimes(pid, user, system);
+  }
+}
+
+void NativeCpu::killHelper(bool wait) {
+  // The times of a helper that is reaped here go to this process and from there to its parent.
+  if (pid > 0 && (lifeFd >= 0 || !wait)) {
+    addProcessTimes(pid, lostUserUs, lostSystemUs);
+  }
+
+  if (pid > 0 && lifeFd >= 0) {
+    killForkedHelper(wait);
+    setHelper(-2);
+    return;
+  }
+
+  if (pid > 0) {
+    const pid_t helperPid = pid;
+    kill(helperPid, SIGKILL);
+    setHelper(-2); // ended: a later run() would need a new helper. Before the wait, which frees the pid.
+    int st = 0;
+
+    if (!wait) {
+      return;
+    }
+
+    while (waitpid(helperPid, &st, 0) < 0 && errno == EINTR) {
+    }
+
+    status = st;
+  }
+}
+
+void NativeCpu::shutdown() {
+  if (!real) {
+    killHelper();
+    return;
+  }
+
+  // From the exec call, the thread holds the lock already; from main() after an error it does not.
+  std::unique_lock<std::mutex> l(lock, std::defer_lock);
+
+  if (!tlk || !tlk->owns_lock()) {
+    l.lock();
+  }
+
+  ended = true;
+  killHelper();
+  wakeAll();
+}
+
+// ---- Real threads ----
+
+uint64_t NativeCpu::threadId() const {
+  return real && tc ? tc->id : 0;
+}
+
+void NativeCpu::hostWait(bool begin) {
+  if (!real || !tlk) {
+    return;
+  }
+
+  if (begin) {
+    tlk->unlock();
+  } else {
+    tlk->lock();
+  }
+}
+
+// The program ends: E is the reason (null: it called exit or all its threads ended). The caller holds the lock.
+void NativeCpu::endProgram(std::exception_ptr e) {
+  if (!ended) {
+    ended = true;
+
+    if (e) {
+      error = e;
+    }
+
+    killHelper(false);
+  }
+
+  wakeAll();
+}
+
+void NativeCpu::wakeAll() {
+  endCv.notify_all();
+  wakeVforks();
+
+  for (auto& kv : chans) {
+    kv.second->cv.notify_all();
+  }
+}
+
+NativeCpu::Chan* NativeCpu::findThread(uint64_t id) {
+  auto it = chans.find(id);
+  return it == chans.end() ? nullptr : it->second;
+}
+
+void NativeCpu::threadEnded(Chan& ch) {
+  live--;
+  ch.done = true;
+  ch.running = false;
+
+  // The runtime gives the number to a new thread as soon as the tid word is clear, which can be earlier.
+  if (findThread(ch.id) == &ch) {
+    chans.erase(ch.id);
+  }
+
+  freeRecords.push_back(ch.record);
+  ch.cv.notify_all();
+  endCv.notify_all();
+}
+
+// The thread asks the loader after a futex wait when it is held or has registers of thread_set_state to take.
+void NativeCpu::setStop(Chan& ch) {
+  __atomic_store_n(&record(ch)->stop, ch.held() || !ch.newState.empty() ? 1u : 0u, __ATOMIC_SEQ_CST);
+}
+
+// The thread is held: wait until it runs no code of the program. It has stopped when the loader has its message, or
+// when it waits in a futex call of the helper, after which it sees Shared::stop. Elsewhere SIGALRM stops it; the helper
+// drops a signal that comes while it returns to the program, so the signal is repeated. False: the thread has ended.
+bool NativeCpu::waitStopped(Chan& ch) {
+  Shared* s = record(ch);
+
+  while (!ended && !ch.done && ch.held() && ch.running &&
+         !__atomic_load_n(&s->waiting, __ATOMIC_SEQ_CST)) {
+    int tid = (int)__atomic_load_n(&s->tid, __ATOMIC_ACQUIRE);
+
+    if (tid && pid > 0 && helperRuns()) {
+      syscall(SYS_tgkill, pid, tid, SIGALRM);
+    }
+
+    ch.cv.wait_for(*tlk, std::chrono::milliseconds(1));
+  }
+
+  return !ch.done;
+}
+
+// The current thread has stopped (the loader has its message): keep it while it is held, then give it the registers of
+// thread_set_state.
+void NativeCpu::park(Chan& ch, std::unique_lock<std::mutex>& l) {
+  const double deadline = limitOf(ch);
+
+  if (ch.held()) {
+    sendBlock(ch, false); // other threads must see the mappings that its call changed
+  }
+
+  while (ch.held() && !ended) {
+    if (!deadline) {
+      ch.cv.wait(l);
+      continue;
+    }
+
+    double left = deadline - nowS();
+
+    if (left <= 0) {
+      timedOut = true;
+      endProgram(nullptr);
+      return;
+    }
+
+    ch.cv.wait_for(l, std::chrono::duration<double>(left));
+  }
+
+  if (!ch.newState.empty()) {
+    changeState(ch.regs, ch.newState);
+    ch.newState.clear();
+    setStop(ch);
+  }
+}
+
+int NativeCpu::suspendThread(uint64_t id) {
+  Chan* ch = findThread(id);
+
+  if (!ch) {
+    return KernInvalidArgument;
+  }
+
+  ch->suspended++;
+  setStop(*ch);
+
+  if (ch == tc) {
+    return KernSuccess; // serve() keeps the answer to this call
+  }
+
+  return waitStopped(*ch) ? KernSuccess : KernTerminated;
+}
+
+int NativeCpu::resumeThread(uint64_t id) {
+  Chan* ch = findThread(id);
+
+  if (!ch) {
+    return KernInvalidArgument;
+  }
+
+  if (!ch->suspended) {
+    return KernFailure;
+  }
+
+  ch->suspended--;
+  setStop(*ch);
+  ch->cv.notify_all();
+  return KernSuccess;
+}
+
+int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t>& state, bool write) {
+  Chan* ch = findThread(id);
+
+  if (!ch) {
+    return KernInvalidArgument;
+  }
+
+  if (ch == tc) {
+    if (write) {
+      setThreadState(state);
+    } else {
+      state = threadState();
+    }
+
+    return KernSuccess;
+  }
+
+  // As xnu, hold a thread that is not suspended meanwhile.
+  ch->inspected++;
+  setStop(*ch);
+  bool alive = waitStopped(*ch);
+
+  if (alive && !ended) {
+    std::vector<uint64_t> regs(slots->nregs);
+
+    if (ch->running) { // in a futex wait of the helper; the thread that serves it may write ch->regs right now
+      loadBlock(regs, reinterpret_cast<uint8_t*>(record(*ch) + 1));
+    } else {
+      regs = ch->regs;
+    }
+
+    if (write) { // the loader may still work on a call of the thread, so the thread takes them when it goes on
+      ch->newState = state;
+    } else {
+      state = ch->newState.empty() ? stateOf(regs) : ch->newState;
+    }
+  }
+
+  ch->inspected--;
+
+  if (alive) {
+    setStop(*ch);
+    ch->cv.notify_all();
+  }
+
+  return alive ? KernSuccess : KernTerminated;
+}
+
+void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
+  struct Reset { // L is gone when the function returns
+    ~Reset() {
+      tlk = nullptr;
+    }
+  } reset;
+
+  tc = &ch;
+  tlk = &l;
+
+  for (;;) {
+    uint64_t kind = 0;
+    const double deadline = limitOf(ch);
+
+    l.unlock();
+    RecvResult rr = recvBlock(ch, deadline, kind);
+    l.lock();
+
+    if (ended) {
+      return;
+    }
+
+    ch.running = false;
+
+    if (ch.held()) {
+      ch.cv.notify_all();
+    }
+
+    if (rr == TimedOut) {
+      timedOut = true;
+      endProgram(nullptr);
+      return;
+    }
+
+    if (rr == Eof) {
+      if (!ch.started) { // the helper could not start the thread
+        threadEnded(ch);
+        return;
+      }
+
+      endProgram(std::make_exception_ptr(helperFailure()));
+      return;
+    }
+
+    ch.started = true;
+
+    if (kind == TrapFault && syncMemory()) { // another thread of the parent of a vfork may have mapped the address
+      sendBlock(ch);
+      continue;
+    }
+
+    if (kind == TrapThreadExit) {
+      close(ch.sock);
+      ch.sock = -1;
+      threadEnded(ch);
+      return;
+    }
+
+    try {
+      if (kind == TrapSyscall) {
+        trapped();
+      }
+
+      if (!ended) {
+        park(ch, l); // before a signal is delivered: that waits for the end of the suspension
+      }
+
+      if (ended) {
+        return;
+      }
+
+      if (kind == TrapFault) {
+        Fault f = faultOf(ch);
+
+        if (!handler->trapFault(f)) {
+          throw Fail(f.code, f.text, f.sig);
+        }
+      } else if (kind == TrapSliceEnd) { // the loader interrupted the thread for a signal
+        handler->trapPoint(false);
+      } else if (kind == TrapSyscall) {
+        handler->trapPoint(true);
+      }
+    } catch (...) {
+      endProgram(std::current_exception());
+      return;
+    }
+
+    if (ended) {
+      return;
+    }
+
+    sendBlock(ch);
+  }
+}
+
+int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
+  limit = timeout_us ? nowS() + timeout_us * 1e-6 : 0;
+  std::unique_lock<std::mutex> l(lock);
+  started = true;
+  mainChan.started = true; // an end of the channel is the end of the helper
+
+  if (pid == -1) {
+    launch();
+  }
+
+  mainChan.regs[slots->pc] = start & wmask;
+  pushName();
+
+  const size_t sharedBytes = (size_t)SharedCount * SharedSize;
+  int fd;
+  {
+    LoaderFdLimit raised;
+    fd = loaderFd(memfd_create("macho-run-threads", MFD_CLOEXEC));
+  }
+  void* p = fd >= 0 && ftruncate(fd, (off_t)sharedBytes) == 0
+                ? mmap(nullptr, sharedBytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
+                : MAP_FAILED;
+
+  if (p == MAP_FAILED) {
+    throw Fail(EXIT_INTERNAL, "cannot create the memory for the threads");
+  }
+
+  shared = static_cast<uint8_t*>(p);
+  ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, fd, true, nullptr, false});
+  sendBlock(mainChan);
+  serve(mainChan, l);
+  return awaitEnd(l);
+}
+
+// The primary thread has ended (or the program): wait for the others. Returns how the program ended.
+int NativeCpu::awaitEnd(std::unique_lock<std::mutex>& l) {
+  while (!ended && live > 0) {
+    if (limit) {
+      double left = limit - nowS();
+
+      if (left <= 0) {
+        timedOut = true;
+        endProgram(nullptr);
+        break;
+      }
+
+      endCv.wait_for(l, std::chrono::duration<double>(left));
+    } else {
+      endCv.wait(l);
+    }
+  }
+
+  if (error) {
+    std::rethrow_exception(error);
+  }
+
+  if (timedOut) {
+    return TimeLimit;
+  }
+
+  return exited ? ProgramExit : AllThreadsEnded;
+}
+
+int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t id) {
+  int sv[2];
+
+  LoaderFdLimit raised;
+
+  if ((freeRecords.empty() && usedRecords == SharedCount) ||
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
+    return 35; // EAGAIN
+  }
+
+  sv[0] = loaderFd(sv[0]);
+  sv[1] = loaderFd(sv[1]);
+  std::unique_ptr<Chan> ch(new Chan);
+  ch->sock = sv[0];
+  ch->id = id;
+  ch->regs.assign(slots->nregs, 0);
+  Chan* raw = ch.get();
+
+  if (freeRecords.empty()) {
+    ch->record = usedRecords++;
+  } else {
+    ch->record = freeRecords.back();
+    freeRecords.pop_back();
+  }
+
+  *record(*ch) = Shared();
+  ch->running = true; // it runs when the helper has the request
+  chans[id] = raw;
+  ops.push_back({Spawn, pc, sp, 0, sv[1], true, nullptr, false});
+  ops.push_back({SpawnArgs, a0, a1, (uint64_t)raw->record, -1, false, nullptr, false});
+  workers.push_back(std::move(ch));
+  live++;
+
+  // The thread of the loader serves the channel; it ends with the thread or the program.
+  std::thread([this, raw] {
+    std::unique_lock<std::mutex> l(lock); // serve starts with the lock held
+    serve(*raw, l);
+
+    if (raw == primary) { // this process is the child of a fork by this thread
+      handler->endProcess([&] { return awaitEnd(l); });
+    }
+  }).detach();
+  return 0;
+}
+} // namespace
+
+uint64_t hostLowestAddress() {
+  static const uint64_t lowest = [] {
+    unsigned long long v = 0;
+    FILE* f = fopen("/proc/sys/vm/mmap_min_addr", "r");
+
+    if (f) {
+      if (fscanf(f, "%llu", &v) != 1) {
+        v = 0;
+      }
+
+      fclose(f);
+    }
+
+    return (uint64_t)v;
+  }();
+  return lowest;
+}
+
+std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHandler* h,
+                                   bool real) {
+  const std::string& program = argv[0];
+  utsname u;
+  uname(&u);
+  std::string host = u.machine;
+  bool x86 = arch == ARCH_X86_64 || arch == ARCH_I386;
+
+  if (host != (x86 ? "x86_64" : "aarch64")) {
+    const char* kind = arch == ARCH_I386 ? "i386" : x86 ? "x86_64" : "ARM";
+    throw Fail(EXIT_BAD_IMAGE, program + ": --native runs " + kind + " programs on " +
+                                   (x86 ? "x86_64" : "aarch64") + " hosts only, this one is " + host);
+  }
+
+  return std::unique_ptr<Cpu>(new native::NativeCpu(arch, argv, h, real));
+}
+
+#else // macOS: the native mode needs seccomp, memfd and Linux system calls; driver/options.cpp
+      // rejects --native.
+
+#include "cpu/cpu.h"
+#include "support/bytes.h"
+
+uint64_t hostLowestAddress() {
+  return 0;
+}
+
+std::unique_ptr<Cpu> makeNativeCpu(ArchKind, const std::vector<std::string>&, CpuHandler*, bool) {
+  throw Fail(EXIT_BAD_IMAGE, "--native is not supported on macOS");
+}
+
+#endif
