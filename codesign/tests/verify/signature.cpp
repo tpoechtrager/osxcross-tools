@@ -123,3 +123,14 @@ TEST("a blob that no CodeDirectory covers") {
     CHECK_EQ(result.detail, "the blob of special slot 7 is not covered");
   }
 }
+
+TEST("two CodeDirectories with the same hash type") {
+  Program program("sha1,sha256");
+  CHECK_EQ(program.check().status, verify::VALID);
+  const blob::Entry *primary =
+      blob::find(program.blobs, signature::SlotCodeDirectory);
+  REQUIRE(primary);
+  harness::setBlob(program.blobs, signature::SlotAlternateCodeDirectories,
+                   util::Bytes(primary->payload));
+  CHECK_EQ(program.check().status, verify::UNSUPPORTED_SIGNATURE);
+}

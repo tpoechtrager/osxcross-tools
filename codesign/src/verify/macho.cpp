@@ -172,7 +172,8 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
       // not for CodeResources.
       if ((result.status == NOT_SIGNED && isCode(slice)) ||
           result.status == INVALID || result.status == UNTRUSTED ||
-          result.status == EXPIRED || result.status == INVALID_INFO_PLIST)
+          result.status == EXPIRED || result.status == INVALID_INFO_PLIST ||
+          result.status == UNSUPPORTED_SIGNATURE)
         result.architecture = arch;
 
       return result;

@@ -13,6 +13,8 @@
 
 #include "verify/signature.h"
 
+#include <set>
+
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"
@@ -222,8 +224,15 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
     return false;
 
   const signature::CodeDirectory &primary = embedded.getPrimary();
+  std::set<uint8_t> types;
 
   for (const signature::CodeDirectory &directory : embedded.directories) {
+    if (!types.insert(directory.hashType).second) {
+      fail(result, "two CodeDirectories have the same hash type");
+      result.status = UNSUPPORTED_SIGNATURE;
+      return false;
+    }
+
     if (directory.identifier != primary.identifier ||
         directory.teamID != primary.teamID)
       return fail(result, "the CodeDirectories do not agree");
