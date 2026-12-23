@@ -38,7 +38,7 @@ static void meet(int step) {
 static void* run(void* arg) {
   const int me = (int)(long)arg;
   uint64_t x[32] = {0};
-  struct emu_state s = {x, 0};
+  struct emu_state s = {.x = x};
   cpu_set_t set;
 
   CPU_ZERO(&set);

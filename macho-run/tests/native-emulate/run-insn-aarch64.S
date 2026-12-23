@@ -17,6 +17,14 @@ run_insn_begin:
   mov       x28, x0
   mov       x29, sp
   str       x29, [x28, #768]
+  mrs       x29, fpcr
+  str       x29, [x28, #800]
+  ldr       x29, [x28, #776]
+  msr       fpsr, x29
+  ldr       x29, [x28, #784]
+  msr       fpcr, x29
+  ldr       x29, [x28, #792]
+  msr       nzcv, x29
   .irp      i, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31
   ldr       q\i, [x28, #(256+16*\i)]
   .endr
@@ -34,6 +42,14 @@ run_insn_slot:
   str       x30, [x28, #240]
   mov       x29, sp
   str       x29, [x28, #248]
+  mrs       x29, fpsr
+  str       x29, [x28, #776]
+  mrs       x29, fpcr
+  str       x29, [x28, #784]
+  mrs       x29, nzcv
+  str       x29, [x28, #792]
+  ldr       x29, [x28, #800]
+  msr       fpcr, x29
   .irp      i, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31
   str       q\i, [x28, #(256+16*\i)]
   .endr

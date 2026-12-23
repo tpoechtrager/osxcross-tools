@@ -1207,7 +1207,9 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
   reg_t* r = UC_REGS(uc);
   u32 size;
   char* fp = fp_area(uc, &size);
-  struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0}; /* fpsr and fpcr are in front of v0 */
+  /* fpsr and fpcr are in front of v0 */
+  struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0, fp ? (uint32_t*)fp : 0,
+                            fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS]};
   uint64_t insn;
 
   /* An si_code that is not positive: sent with kill, not raised by the instruction at pc. */

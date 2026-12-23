@@ -2,11 +2,14 @@
  * and the memory of the program, but no signals and nothing of the loader. */
 #ifndef EMULATE_AARCH64_H
 #define EMULATE_AARCH64_H
+#include "insn-aarch64.h"
 #include <stdint.h>
 
 struct emu_state {
   uint64_t* x;      /* x0 ... x30, then sp */
   uint64_t (*v)[2]; /* v0 ... v31, 0 if there are none: then the vector instructions are EMU_UNKNOWN */
+  uint32_t *fpsr, *fpcr; /* 0 if v is 0. The exception bits and QC of FPSR are only ever set. */
+  uint64_t* pstate;      /* N, Z, C and V in bits 31 to 28 */
 };
 
 enum emu_result {
@@ -17,6 +20,9 @@ enum emu_result {
 };
 
 enum emu_result emulate_insn(uint32_t insn, struct emu_state* s);
+
+/* emulate-half-aarch64.c: half precision. s->v is not 0. */
+enum emu_result emulate_half(enum a64_kind kind, uint32_t insn, struct emu_state* s);
 
 /* access-aarch64.S: all accesses to the memory of the program. */
 enum access_result {

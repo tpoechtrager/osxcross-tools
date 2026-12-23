@@ -1,6 +1,5 @@
 /* See emulate-aarch64.h. */
 #include "emulate-aarch64.h"
-#include "insn-aarch64.h"
 
 /* The register fields of an instruction. */
 #define RD(insn) ((insn)&31)
@@ -245,6 +244,9 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
         return EMU_UNKNOWN;
       dot_product(kind, insn, s);
       return EMU_DONE;
+    case A64_FP16:
+    case A64_FHM:
+      return s->v ? emulate_half(kind, insn, s) : EMU_UNKNOWN;
     default:
       return EMU_UNKNOWN;
   }

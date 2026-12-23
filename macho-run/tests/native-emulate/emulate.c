@@ -1,6 +1,11 @@
 /* The emulation (src/native-runner/emulate-aarch64.c) against the CPU: each instruction runs twice from the same state,
- * with random registers and operands. All registers and the memory must be the same afterwards. Skips the instructions
- * that the CPU lacks. The addresses are aligned: a CPU with LSE2 accepts some that the emulation does not. */
+ * with random registers and operands. All registers, FPSR, FPCR, NZCV and the memory must be the same afterwards. Skips
+ * the instructions that the CPU lacks. The addresses are aligned: a CPU with LSE2 accepts some that the emulation does
+ * not.
+ *
+ * emulate [RUNS [NAME]]: RUNS per group (100000), only the groups whose name contains NAME.
+ * emulate --checksum [RUNS [NAME]]: runs the vector groups in the emulation only, on any arm64 CPU, and prints a checksum
+ * of the results of each. It must be the same as on a CPU that has the instructions. */
 #include "../../src/native-runner/emulate-aarch64.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +17,7 @@ struct regs {
   uint64_t x[32]; /* x0 ... x30, sp */
   uint64_t v[32][2];
   uint64_t host_sp;
+  uint64_t fpsr, fpcr, nzcv, host_fpcr;
 };
 
 extern char run_insn_begin[], run_insn_slot[], run_insn_end[]; /* run-insn-aarch64.S */
@@ -26,13 +32,13 @@ static void run_insn(uint32_t insn, struct regs* r) {
   ((void (*)(struct regs*))code)(r);
 }
 
-static uint64_t random64(void) {
-  static uint64_t s = 0x9e3779b97f4a7c15;
+static uint64_t seed;
 
-  s ^= s << 13;
-  s ^= s >> 7;
-  s ^= s << 17;
-  return s * 0x2545f4914f6cdd1d;
+static uint64_t random64(void) {
+  seed ^= seed << 13;
+  seed ^= seed >> 7;
+  seed ^= seed << 17;
+  return seed * 0x2545f4914f6cdd1d;
 }
 
 static unsigned below(unsigned n) {
@@ -46,6 +52,69 @@ static uint64_t random_value(void) {
                                    0x7f7f7f7f7f7f7f7f, 0x7f807f807f807f80};
 
   return below(2) ? random64() : edges[below(sizeof edges / sizeof edges[0])];
+}
+
+/* A floating-point number of BITS bits: the special values, numbers near 1 (so that sums cancel and the low bits of a
+ * result matter), numbers with few bits in the mantissa (results halfway between two numbers) and any bits. */
+static uint64_t random_float(unsigned bits) {
+  const unsigned mantissa = bits == 16 ? 10 : bits == 32 ? 23 : 52;
+  const uint64_t top = (1ull << (bits - 1 - mantissa)) - 1, bias = top >> 1;
+  const uint64_t fraction = (1ull << mantissa) - 1;
+  uint64_t sign = random64() & 1, exponent, m = random64() & fraction;
+
+  switch (below(12)) {
+    case 0: /* zero */
+      exponent = 0, m = 0;
+      break;
+    case 1: /* subnormal */
+      exponent = 0, m >>= below(mantissa);
+      break;
+    case 2: /* infinity */
+      exponent = top, m = 0;
+      break;
+    case 3: /* NaN: quiet or signaling */
+      exponent = top, m |= 1;
+      break;
+    case 4: /* the ends of the range */
+      exponent = below(2) ? 1 + below(3) : top - 1 - below(3);
+      if (below(2))
+        m = below(2) ? fraction : 0;
+      break;
+    case 5:
+    case 6:
+    case 7: /* few bits */
+      exponent = bias - 2 + below(5);
+      m &= below(2) ? fraction << (mantissa - 1 - below(4)) : 1ull << below(mantissa) | 1ull << below(mantissa);
+      break;
+    case 8:
+      exponent = bias - 3 + below(7);
+      break;
+    case 9: /* around the limits of the integers */
+      exponent = bias + 29 + below(36);
+      exponent = exponent < top ? exponent : bias + below(16);
+      if (below(2))
+        m &= fraction << below(mantissa);
+      break;
+    case 10: /* products that overflow or underflow */
+      exponent = below(2) ? bias / 2 - 4 + below(mantissa + 8) : bias + bias / 2 - 4 + below(8);
+      break;
+    default:
+      exponent = random64() & top;
+      break;
+  }
+
+  return sign << (bits - 1) | exponent << mantissa | (m & fraction);
+}
+
+/* 64 bits of floating-point numbers of BITS bits, of integers if BITS is 0. */
+static uint64_t random_vector(unsigned bits) {
+  uint64_t value = 0;
+
+  if (!bits)
+    return random_value();
+  for (unsigned i = 0; i < 64; i += bits)
+    value |= random_float(bits) << i;
+  return value;
 }
 
 /* run_insn needs x28 and x29. Few registers, so that they are often the same. */
@@ -63,40 +132,56 @@ static const struct group {
   unsigned long hwcap;
   uint32_t insn, random; /* RANDOM: the bits besides the registers that are free */
   enum operands operands;
+  unsigned fp; /* the vector registers hold floating-point numbers of this many bits */
 } groups[] = {
-    {"ldadd ... ldumin", 1ul << 8, 0x38200000, 0xc0c07000, ATOMIC},
-    {"swp", 1ul << 8, 0x38208000, 0xc0c00000, ATOMIC},
-    {"cas", 1ul << 8, 0x08a07c00, 0xc0408000, CAS},
-    {"casp", 1ul << 8, 0x08207c00, 0x40408000, CASP},
-    {"ldapr", 1ul << 15, 0x38bfc000, 0xc0000000, LOAD},
-    {"ldapur, stlur", 1ul << 26, 0x19000000, 0xc05ff000, OFFSET},
-    {"ldapurs", 1ul << 26, 0x19800000, 0x405ff000, OFFSET},
-    {"ldapursw", 1ul << 26, 0x99800000, 0x001ff000, OFFSET},
-    {"eor3", 1ul << 17, 0xce000000, 0x00007c00, VECTOR},
-    {"bcax", 1ul << 17, 0xce200000, 0x00007c00, VECTOR},
-    {"rax1", 1ul << 17, 0xce608c00, 0, VECTOR},
-    {"xar", 1ul << 17, 0xce800000, 0x0000fc00, VECTOR},
-    {"xar #0", 1ul << 17, 0xce800000, 0, VECTOR},
-    {"udot, sdot", 1ul << 20, 0x0e809400, 0x60000000, VECTOR},
-    {"udot, sdot by element", 1ul << 20, 0x0f80e000, 0x60200800, VECTOR},
+    {"ldadd ... ldumin", 1ul << 8, 0x38200000, 0xc0c07000, ATOMIC, 0},
+    {"swp", 1ul << 8, 0x38208000, 0xc0c00000, ATOMIC, 0},
+    {"cas", 1ul << 8, 0x08a07c00, 0xc0408000, CAS, 0},
+    {"casp", 1ul << 8, 0x08207c00, 0x40408000, CASP, 0},
+    {"ldapr", 1ul << 15, 0x38bfc000, 0xc0000000, LOAD, 0},
+    {"ldapur, stlur", 1ul << 26, 0x19000000, 0xc05ff000, OFFSET, 0},
+    {"ldapurs", 1ul << 26, 0x19800000, 0x405ff000, OFFSET, 0},
+    {"ldapursw", 1ul << 26, 0x99800000, 0x001ff000, OFFSET, 0},
+    {"eor3", 1ul << 17, 0xce000000, 0x00007c00, VECTOR, 0},
+    {"bcax", 1ul << 17, 0xce200000, 0x00007c00, VECTOR, 0},
+    {"rax1", 1ul << 17, 0xce608c00, 0, VECTOR, 0},
+    {"xar", 1ul << 17, 0xce800000, 0x0000fc00, VECTOR, 0},
+    {"xar #0", 1ul << 17, 0xce800000, 0, VECTOR, 0},
+    {"udot, sdot", 1ul << 20, 0x0e809400, 0x60000000, VECTOR, 0},
+    {"udot, sdot by element", 1ul << 20, 0x0f80e000, 0x60200800, VECTOR, 0},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */
 static _Alignas(16) unsigned char memory[MEMORY], before[MEMORY], emulated[MEMORY];
 
-static int check(const struct group* g) {
+static uint64_t checksum;
+
+static void hash(const void* data, size_t size) {
+  const unsigned char* p = data;
+
+  while (size--)
+    checksum = (checksum ^ *p++) * 0x100000001b3;
+}
+
+static int check(const struct group* g, int only_emulation) {
   uint32_t insn = g->insn | ((uint32_t)random64() & g->random);
   unsigned rd = random_reg(), rn = random_reg(), rm = random_reg();
   unsigned size = insn >> 30, bytes = 1u << size;
   struct regs start, cpu, emu;
-  struct emu_state s = {emu.x, emu.v};
+  uint32_t fpsr, fpcr;
+  uint64_t pstate;
+  struct emu_state s = {emu.x, emu.v, &fpsr, &fpcr, &pstate};
 
   for (int i = 0; i < 32; i++) {
     start.x[i] = random_value();
-    start.v[i][0] = random_value();
-    start.v[i][1] = random_value();
+    start.v[i][0] = random_vector(g->fp);
+    start.v[i][1] = random_vector(g->fp);
   }
-  start.host_sp = 0;
+  start.host_sp = start.host_fpcr = 0;
+  /* RMode, FZ, DN and FZ16 (RES0 without FP16). FPSR starts with some of its cumulative bits. */
+  start.fpcr = random64() & (0xf << 22 | 1 << 19);
+  start.fpsr = below(4) ? 0 : random64() & 0x0800009f;
+  start.nzcv = random64() & 0xf0000000;
   for (int i = 0; i < MEMORY; i += 8) {
     uint64_t value = random_value();
 
@@ -151,17 +236,36 @@ static int check(const struct group* g) {
 
   memcpy(before, memory, MEMORY);
   emu = start;
+  fpsr = (uint32_t)start.fpsr;
+  fpcr = (uint32_t)start.fpcr;
+  pstate = start.nzcv;
   enum emu_result result = emulate_insn(insn, &s);
+  if (only_emulation) {
+    hash(emu.x, 31 * sizeof emu.x[0]); /* x[31] is an address */
+    hash(emu.v, sizeof emu.v);
+    hash(&fpsr, sizeof fpsr);
+    hash(&pstate, sizeof pstate);
+    return result != EMU_DONE;
+  }
   memcpy(emulated, memory, MEMORY);
   memcpy(memory, before, MEMORY);
   cpu = start;
   run_insn(insn, &cpu);
 
   if (result == EMU_DONE && !memcmp(cpu.x, emu.x, sizeof cpu.x) && !memcmp(cpu.v, emu.v, sizeof cpu.v) &&
-      !memcmp(memory, emulated, MEMORY))
+      !memcmp(memory, emulated, MEMORY) && cpu.fpsr == fpsr && cpu.fpcr == fpcr && cpu.nzcv == pstate)
     return 0;
 
   printf("%s: 0x%08x: result %d\n", g->name, (unsigned)insn, (int)result);
+  printf("  FPCR %#llx, FPSR before %#llx, NZCV before %#llx\n", (unsigned long long)start.fpcr,
+         (unsigned long long)start.fpsr, (unsigned long long)start.nzcv);
+  if (cpu.fpsr != fpsr || cpu.nzcv != pstate || cpu.fpcr != fpcr)
+    printf("  FPSR %#x, CPU %#llx; NZCV %#llx, CPU %#llx\n", (unsigned)fpsr, (unsigned long long)cpu.fpsr,
+           (unsigned long long)pstate, (unsigned long long)cpu.nzcv);
+  printf("  operands: v%u = %#llx %#llx, v%u = %#llx %#llx, v%u = %#llx %#llx\n", rn,
+         (unsigned long long)start.v[rn][0], (unsigned long long)start.v[rn][1], rm, (unsigned long long)start.v[rm][0],
+         (unsigned long long)start.v[rm][1], rd, (unsigned long long)start.v[rd][0],
+         (unsigned long long)start.v[rd][1]);
   for (int i = 0; i < 32; i++) {
     if (cpu.x[i] != emu.x[i])
       printf("  x%d: %#llx, CPU %#llx, before %#llx\n", i, (unsigned long long)emu.x[i], (unsigned long long)cpu.x[i],
@@ -178,7 +282,10 @@ static int check(const struct group* g) {
 }
 
 int main(int argc, char** argv) {
+  const int only_emulation = argc > 1 && !strcmp(argv[1], "--checksum");
+  argc -= only_emulation, argv += only_emulation;
   const int n = argc > 1 ? atoi(argv[1]) : 100000;
+  const char* filter = argc > 2 ? argv[2] : "";
   int failed = 0;
 
   code = mmap(0, 4096, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -192,14 +299,25 @@ int main(int argc, char** argv) {
   for (unsigned i = 0; i < sizeof groups / sizeof groups[0]; i++) {
     int bad = 0;
 
-    if (!(getauxval(AT_HWCAP) & groups[i].hwcap)) {
+    if (!strstr(groups[i].name, filter) || (only_emulation && groups[i].operands != VECTOR))
+      continue;
+    if (!only_emulation && !(getauxval(AT_HWCAP) & groups[i].hwcap)) {
       printf("%s: skipped, the CPU lacks it\n", groups[i].name);
       continue;
     }
 
+    /* The same operands for a group on every host, whatever else runs. */
+    seed = 0x9e3779b97f4a7c15;
+    for (const char* c = groups[i].name; *c; c++)
+      seed = (seed ^ (unsigned char)*c) * 0x100000001b3;
+    checksum = 0xcbf29ce484222325;
+
     for (int k = 0; k < n && bad < 3; k++)
-      bad += check(&groups[i]);
-    printf("%s: %s\n", groups[i].name, bad ? "FAILED" : "ok");
+      bad += check(&groups[i], only_emulation);
+    if (only_emulation && !bad)
+      printf("%s: %016llx\n", groups[i].name, (unsigned long long)checksum);
+    else
+      printf("%s: %s\n", groups[i].name, bad ? "FAILED" : "ok");
     failed |= bad;
   }
 
