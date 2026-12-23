@@ -172,16 +172,15 @@ int copyfile_state_set(struct copyfile_state* s, uint32_t item, const void* in) 
 
 static int copy_data(int from, int to, struct copyfile_state* s) {
   char buf[65536];
-
-  s->copied = 0;
+  struct stat st;
 
   for (;;) {
     ssize_t n = read(from, buf, sizeof buf), off = 0;
 
     if (n < 0)
       return -1;
-    if (n == 0)
-      return 0;
+    if (n == 0) /* fcopyfile onto a longer file: its size becomes the number of bytes, wherever they were written */
+      return fstat(to, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > s->copied ? ftruncate(to, s->copied) : 0;
 
     while (off < n) {
       ssize_t w = write(to, buf + off, (size_t)(n - off));
@@ -246,8 +245,16 @@ static int copy_stat(int from, int to) {
 static int copy_open_files(int from, int to, struct copyfile_state* s, unsigned flags) {
   if (flags & CF_CHECK)
     return 0;
-  if ((flags & CF_DATA) && copy_data(from, to, s) < 0)
+  if ((flags & CF_DATA) && copy_data(from, to, s) < 0) {
+    int saved = errno;
+    struct stat st;
+
+    if (s->opened_out && fstat(to, &st) == 0 && S_ISREG(st.st_mode)) /* copyfile leaves no part of a file */
+      unlink(s->dst);
+    errno = saved;
     return -1;
+  }
+
   if ((flags & CF_XATTR) && copy_xattrs(from, to) < 0)
     return -1;
   if ((flags & CF_STAT) && copy_stat(from, to) < 0)
@@ -261,11 +268,12 @@ int fcopyfile(int from, int to, struct copyfile_state* state, unsigned flags) {
   close_files(s); /* of an earlier copy with this state */
   s->in = from;
   s->out = to;
+  s->copied = 0;
   return copy_open_files(from, to, s, flags);
 }
 
 static int copy_named(struct copyfile_state* s, unsigned flags) {
-  struct stat st;
+  struct stat st, old;
   int oflags;
 
   if ((s->in >= 0 ? fstat(s->in, &st) : flags & CF_NOFOLLOW_SRC ? lstat(s->src, &st) : stat(s->src, &st)) < 0)
@@ -276,10 +284,21 @@ static int copy_named(struct copyfile_state* s, unsigned flags) {
     return -1;
   }
 
-  if (flags & CF_CLONE)
-    flags |= CF_ACL | CF_STAT | CF_XATTR | CF_DATA;
   if (flags & CF_CHECK)
     return 0;
+
+  /* A copy of a file onto itself succeeds and changes nothing. Opening it for writing would empty it. */
+  if (s->out < 0 && !(flags & CF_EXCL)) {
+    int saved = errno;
+
+    if ((flags & CF_NOFOLLOW_DST ? lstat(s->dst, &old) : stat(s->dst, &old)) == 0 && old.st_dev == st.st_dev &&
+        old.st_ino == st.st_ino)
+      return 0;
+    errno = saved;
+  }
+
+  if (flags & CF_CLONE)
+    flags |= CF_ACL | CF_STAT | CF_XATTR | CF_DATA | CF_EXCL;
 
   if (s->in < 0) {
     s->in = open(s->src, O_RDONLY | O_CLOEXEC | ((flags & CF_NOFOLLOW_SRC) ? O_NOFOLLOW : 0));
@@ -295,12 +314,14 @@ static int copy_named(struct copyfile_state* s, unsigned flags) {
   if (s->out < 0) {
     oflags = O_WRONLY | O_CREAT | O_CLOEXEC | ((flags & CF_EXCL) ? O_EXCL : 0) | ((flags & CF_DATA) ? O_TRUNC : 0) |
              ((flags & CF_NOFOLLOW_DST) ? O_NOFOLLOW : 0);
-    s->out = open(s->dst, oflags, st.st_mode & 0777);
+    if (flags & CF_UNLINK) { /* other names of the old file keep its contents */
+      int saved = errno;
 
-    if (s->out < 0 && errno == EACCES && (flags & CF_UNLINK)) {
       unlink(s->dst);
-      s->out = open(s->dst, oflags, st.st_mode & 0777);
+      errno = saved;
     }
+
+    s->out = open(s->dst, oflags, st.st_mode & 0777);
 
     if (s->out < 0) {
       s->out = -2;
@@ -319,12 +340,14 @@ int copyfile(const char* from, const char* to, struct copyfile_state* state, uns
   struct copyfile_state local = {.in = -2, .out = -2}, *s = state ? state : &local;
   int rc = -1;
 
-  if (!from || !to) {
+  close_files(s); /* of an earlier copy with this state */
+  s->copied = 0;
+
+  if ((!from && s->in < 0) || (!to && s->out < 0)) { /* a descriptor of the state replaces a name */
     errno = EINVAL;
     return -1;
   }
 
-  close_files(s); /* of an earlier copy with this state */
   if (set_name(&s->src, from) == 0 && set_name(&s->dst, to) == 0)
     rc = copy_named(s, flags);
 

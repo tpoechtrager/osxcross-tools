@@ -812,6 +812,7 @@ if [ "$MACHO_RUN_PLATFORM" = macos ] && [ $KIND != i386 ]; then
 stack-guard stack-guard 0 -- --timeout 60
 fs-preallocate fs-preallocate 0
 copyfile-state copyfile-state 0
+copyfile-existing copyfile-existing 0
 mach-vm-map mach-vm-map 0
 net-connect-signal net-connect-signal 0 -- --timeout 60"
 fi
