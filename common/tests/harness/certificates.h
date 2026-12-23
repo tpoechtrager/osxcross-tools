@@ -34,7 +34,7 @@ struct TestPKI {
 };
 
 // Writes the PKI into ut::tmpDir()/<name>. 'keyType' is the type of the
-// leaf key: "rsa:2048" or "ec:P-256".
+// leaf key: "rsa:2048", "ec:P-256" or "ec:P-384".
 TestPKI makeTestPKI(const std::string &keyType = "rsa:2048",
                     const std::string &name = "pki");
 

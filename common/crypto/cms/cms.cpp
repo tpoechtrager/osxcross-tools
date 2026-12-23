@@ -555,25 +555,11 @@ bool checkSignature(const SignerInfo &signer, const x509::Certificate &leaf,
     valid = backend.verifyRSA(leaf.rsaKey, digestAlgorithm, digest.data(),
                               digest.size(), signer.signature, error);
   } else if (leaf.keyType == x509::EC_KEY) {
-    der::Reader reader(signer.signature);
-    der::Element sequence, r, s;
-    util::Bytes rBytes, sBytes;
-
-    if (reader.read(der::TagSequence, sequence)) {
-      der::Reader values(sequence);
-
-      if (values.read(der::TagInteger, r) &&
-          values.read(der::TagInteger, s) && der::parseUnsigned(r, rBytes) &&
-          der::parseUnsigned(s, sBytes) && rBytes.size() <= 32 &&
-          sBytes.size() <= 32) {
-        util::Bytes raw(32 - rBytes.size(), 0);
-        util::append(raw, rBytes);
-        raw.insert(raw.end(), 32 - sBytes.size(), 0);
-        util::append(raw, sBytes);
-        valid = backend.verifyECDSA(leaf.ecKey, digestAlgorithm,
-                                    digest.data(), digest.size(), raw, error);
-      }
-    }
+    util::Bytes raw;
+    valid = x509::decodeECDSASignature(signer.signature, leaf.ecKey.curve,
+                                       raw) &&
+            backend.verifyECDSA(leaf.ecKey, digestAlgorithm, digest.data(),
+                                digest.size(), raw, error);
   }
 
   if (!valid)

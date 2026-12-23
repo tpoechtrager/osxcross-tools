@@ -182,9 +182,9 @@ std::string generateKey(const std::string &type, const std::string &name) {
   if (!type.compare(0, 4, "rsa:")) {
     runOpenSSL({"genpkey", "-algorithm", "RSA", "-pkeyopt",
                 "rsa_keygen_bits:" + type.substr(4), "-out", path});
-  } else if (type == "ec:P-256") {
+  } else if (type == "ec:P-256" || type == "ec:P-384") {
     runOpenSSL({"genpkey", "-algorithm", "EC", "-pkeyopt",
-                "ec_paramgen_curve:P-256", "-pkeyopt",
+                "ec_paramgen_curve:" + type.substr(3), "-pkeyopt",
                 "ec_param_enc:named_curve", "-out", path});
   } else {
     FAIL("unknown key type " + type);

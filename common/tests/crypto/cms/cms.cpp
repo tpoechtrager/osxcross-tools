@@ -120,6 +120,29 @@ TEST("SignedData that openssl cms -verify accepts") {
   }
 }
 
+TEST("the keys and hash algorithms of a signer") {
+  const std::string text = "the CodeDirectory";
+
+  for (const char *keyType : {"rsa:2048", "ec:P-256", "ec:P-384"}) {
+    const harness::TestPKI pki = harness::makeTestPKI(keyType, keyType + 3);
+
+    for (const char *digest : {"sha1", "sha256", "sha384"}) {
+      ut::Context context(std::string(keyType) + " " + digest);
+      const util::Bytes der = util::toBytes(
+          harness::runOpenSSL({"cms", "-sign", "-binary", "-md", digest,
+                               "-outform", "DER", "-signer", pki.leafPEM,
+                               "-inkey", pki.leafKey, "-certfile",
+                               pki.intermediatePEM},
+                              text)
+              .out);
+      cms::SignedData data;
+      std::string error;
+      CHECK(cms::verify(der, util::toBytes(text), data, error));
+      CHECK(!cms::verify(der, util::toBytes("other"), data, error));
+    }
+  }
+}
+
 TEST("the CDHashes property list") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const util::Bytes content = util::toBytes("cd");

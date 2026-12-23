@@ -51,7 +51,7 @@ ut::RunResult runOpenSSL(const std::vector<std::string> &args,
 std::map<std::string, util::Bytes> readKeyFields(const std::string &keyPath);
 
 // Writes a new private key in PEM (PKCS#8) to ut::tmpDir()/name and returns
-// its path: "rsa:<bits>" or "ec:P-256".
+// its path: "rsa:<bits>", "ec:P-256" or "ec:P-384".
 std::string generateKey(const std::string &type, const std::string &name);
 
 } // namespace harness
