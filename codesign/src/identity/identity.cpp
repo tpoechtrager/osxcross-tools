@@ -124,10 +124,12 @@ verify::Status checkChain(const signature::EmbeddedSignature &embedded,
   const bool forceExpiration =
       policy::getBestDirectory(embedded).flags &
       signature::FlagForceExpiration;
+  // Not data.timestamp, which is 0 for the start of 1970, too.
+  const bool hasTimestamp = !data.timestampChain.empty();
 
-  if (data.timestamp || forceExpiration) {
+  if (hasTimestamp || forceExpiration) {
     trustPolicy.ignoreValidity = false;
-    trustPolicy.time = data.timestamp ? data.timestamp : time(nullptr);
+    trustPolicy.time = hasTimestamp ? data.timestamp : time(nullptr);
 
     if (!trust::verifyChain(data.chain.front(), data.certificates, anchors,
                             trustPolicy, path, error))
@@ -136,7 +138,7 @@ verify::Status checkChain(const signature::EmbeddedSignature &embedded,
 
   // Otherwise anybody could replace the token of Apple's authority by one
   // with another time.
-  if (data.timestamp && isAppleRoot(path.back()) &&
+  if (hasTimestamp && isAppleRoot(path.back()) &&
       !isAppleRoot(data.timestampChain.back())) {
     error = "the time-stamp of code signed under Apple's root is from another "
             "authority";

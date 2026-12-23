@@ -47,11 +47,13 @@ void editDirectory(
     uint32_t slot = 0);
 
 // Replaces the CMS signature with one over the CodeDirectories of 'blobs'.
-// 'edit' may change their hashes in the signed attributes.
+// 'edit' may change their hashes in the signed attributes, and 'timestamper'
+// makes a time-stamp token.
 void signBlobs(
     std::vector<blob::Entry> &blobs, const x509::Identity &identity,
     const std::function<void(std::vector<cms::CodeDirectoryHash> &)> &edit =
-        nullptr);
+        nullptr,
+    const cms::Timestamper &timestamper = cms::Timestamper());
 
 // Writes 'data' as CodeResources and seals it in the ad hoc signature of the
 // thin main executable.

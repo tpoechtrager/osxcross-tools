@@ -94,7 +94,8 @@ void editDirectory(
 
 void signBlobs(
     std::vector<blob::Entry> &blobs, const x509::Identity &identity,
-    const std::function<void(std::vector<cms::CodeDirectoryHash> &)> &edit) {
+    const std::function<void(std::vector<cms::CodeDirectoryHash> &)> &edit,
+    const cms::Timestamper &timestamper) {
   std::vector<cms::CodeDirectoryHash> hashes;
   std::string error;
 
@@ -116,7 +117,7 @@ void signBlobs(
   util::Bytes der;
 
   if (!cms::sign(identity, blobs.front().payload, hashes, 1700000000, der,
-                 error))
+                 error, timestamper))
     FAIL(error);
 
   setBlob(blobs, signature::SlotSignature,

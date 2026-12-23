@@ -24,10 +24,13 @@
 #include "harness/csverify.h"
 #include "common/tests/harness/openssl.h"
 #include "harness/program.h"
+#include "harness/signatures.h"
 #include "common/tests/harness/timestamps.h"
 #include "identity/identity.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
+#include "common/crypto/crypto.h"
+#include "common/crypto/der/der.h"
 #include "common/crypto/x509/x509.h"
 
 namespace {
@@ -190,6 +193,59 @@ TEST("time-stamp authorities that fail") {
     CHECK_EQ(harness::runCodesign({"-v", path}).err,
              path + ": code object is not signed at all\n"
                     "In architecture: arm64\n");
+  }
+}
+
+TEST("the validity of certificates at the time of a token") {
+  harness::requireOpenSSL();
+
+  if (!harness::isOpenSSL3() ||
+      harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
+          std::string::npos)
+    SKIP("openssl req has no -not_before");
+
+  const std::string tsa = harness::makeTestTSA(
+      "old", {"19600101000000Z", "20600101000000Z"});
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const x509::Identity identity = harness::readIdentity(pki.identityPEM);
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", pki.identityPEM, path}).exitCode == 0);
+  std::vector<blob::Entry> blobs = harness::readBlobs(path);
+
+  // The start of 1970 is a time like any other.
+  for (const char *time : {"20000101000000Z", "19700101000000Z",
+                           "19650101000000Z"}) {
+    ut::Context context(time);
+    harness::signBlobs(
+        blobs, identity, nullptr,
+        [&](const util::Bytes &signature, util::Bytes &token,
+            std::string &) {
+          const util::Bytes info = der::sequence({
+              der::integer(1),
+              der::oid("1.2.3.4.5.6"),
+              der::sequence({der::sequence({der::oid("2.16.840.1.101.3.4.2.1"),
+                                            der::null()}),
+                             der::octetString(crypto::hash(crypto::SHA256,
+                                                           signature))}),
+              der::integer(1),
+              der::encode(der::TagGeneralizedTime, util::toBytes(time)),
+          });
+          token = util::toBytes(
+              harness::runOpenSSL({"cms", "-sign", "-binary", "-md", "sha256",
+                                   "-nodetach", "-econtent_type",
+                                   "1.2.840.113549.1.9.16.1.4", "-signer",
+                                   tsa + "/tsa.pem", "-inkey",
+                                   tsa + "/tsa.key", "-outform", "DER"},
+                                  util::toString(info))
+                  .out);
+          return true;
+        });
+    harness::writeBlobs(path, blobs);
+    const ut::RunResult result = harness::runCodesign({"-v", path});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_CONTAINS(result.err, ": CSSMERR_TP_CERT_EXPIRED (\"Developer ID "
+                               "Application: Test (TEAM123456)\" is not "
+                               "valid yet)\n");
   }
 }
 
