@@ -281,6 +281,9 @@ int main(void) {
   R("UTF-8","ISO-2022-JP","\x1b$Bx");
   R("UTF-8","ISO-2022-JP","\x1b$B0! 0!");
   R("UTF-8","ISO-2022-JP","\x1b$B0!\n0!");
+  R("","UTF-8","a\xc3\xa4");
+  R("UTF-16LE","","\xc3\xa4");
+  R("char//TRANSLIT","UTF-8","\xc3\xa4");
   differs();
   names();
   return 0;

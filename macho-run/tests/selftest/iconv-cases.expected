@@ -113,6 +113,9 @@ UTF-8//IGNORE<-UTF-7 [61807a] o200: r=0 used=3 out=617a reset=0:
 UTF-8<-ISO-2022-JP [1b244278] o200: EINVAL used=0 out= reset=0:
 UTF-8<-ISO-2022-JP [1b24423021203021] o200: r=0 used=8 out=e4ba9c20e4ba9c reset=0:
 UTF-8<-ISO-2022-JP [1b244230210a3021] o200: r=0 used=8 out=e4ba9c0ae4ba9c reset=0:
+<-UTF-8 [61c3a4] o200: r=0 used=3 out=61c3a4 reset=0:
+UTF-16LE<- [c3a4] o200: r=0 used=2 out=e400 reset=0:
+char//TRANSLIT<-UTF-8 [c3a4] o200: r=0 used=2 out=c3a4 reset=0:
 ASCII//TRANSLIT<-UTF-8 [c384c39fc3a9c486e2809cc2a9c2bdc386c3b8] o200: EILSEQ used=13 out=224173732765274322286329 reset=0:
 UTF-8<-SHIFT_JIS [6182207a] o200: EILSEQ used=1 out=61 reset=0:
 SHIFT_JIS<-UTF-8 [6162e38182] o3: E2BIG used=2 out=6162 reset=0:

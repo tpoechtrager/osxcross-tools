@@ -33,6 +33,8 @@ and setting a value `EPERM`.
 | `kern.hostname`, `gethostname`, `uname().nodename` | The host name. |
 | `kern.boottime`, `vm.loadavg`, `vm.swapusage` | Boot time, load average and swap of the host. |
 | `kern.maxproc`, `kern.maxfiles` | `pid_max` (at most 99999) and `file-max` of the host. `kern.argmax` is `ARG_MAX` of the SDK. |
+| `kern.maxfilesperproc`, `kern.maxprocperuid` | The hard limit for open files, and two thirds of `kern.maxproc`. |
+| `kern.ipc.somaxconn`, `kern.safeboot`, `kern.hv_vmm_present` | 128, 0 and 0. |
 | `kern.proc.pid.<pid>` | `struct kinfo_proc` with pid, parent, name, status, user, group and start time of the process. Of another process, only if it is a host process. `P_TRACED` is never set. |
 
 `security.mac.*` and the other names are not there.

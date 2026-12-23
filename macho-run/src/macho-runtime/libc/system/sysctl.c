@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/sysctl.h>
 #include <sys/syslimits.h>
 #include <sys/utsname.h>
@@ -457,6 +458,7 @@ enum {
   V_CPUSUBTYPE, V_CPU64, V_TBFREQ, V_NPERFLEVELS, V_FLOATINGPT,
   K_OSTYPE, K_OSRELEASE, K_OSREV, K_VERSION, K_OSVERSION, K_PRODUCTVERSION, K_HOSTNAME, K_BOOTTIME, K_MAXPROC,
   K_MAXFILES, K_ARGMAX, K_POSIX1, K_SAVED_IDS, K_JOB_CONTROL, K_NGROUPS, K_PROC_PID,
+  K_MAXFILESPERPROC, K_MAXPROCPERUID, K_SOMAXCONN, K_ZERO,
   M_BRAND, M_CORES, M_THREADS, M_VENDOR, M_FAMILY, M_MODEL, M_STEPPING, M_FEATURES, M_LEAF7, M_CORES_PKG,
   I_LOADAVG, I_SWAPUSAGE,
   O_OPTIONAL,  /* hw.optional.*, ARG is the index in the table of the architecture */
@@ -482,6 +484,7 @@ static const struct ent ents[] = {
     {"hw.logicalcpu_max", CTL_HW, DYN, 0, V_LOGICALCPU},
     {"hw.packages", CTL_HW, DYN, 0, V_PACKAGES},
     {"hw.memsize", CTL_HW, HW_MEMSIZE, 0, V_MEMSIZE},
+    {"hw.memsize_usable", CTL_HW, DYN, 0, V_MEMSIZE},
     {"hw.physmem", CTL_HW, HW_PHYSMEM, 0, V_PHYSMEM},
     {"hw.usermem", CTL_HW, HW_USERMEM, 0, V_USERMEM},
     {"hw.pagesize", CTL_HW, HW_PAGESIZE, 0, V_PAGESIZE},
@@ -517,6 +520,11 @@ static const struct ent ents[] = {
     {"kern.saved_ids", CTL_KERN, KERN_SAVED_IDS, 0, K_SAVED_IDS},
     {"kern.job_control", CTL_KERN, KERN_JOB_CONTROL, 0, K_JOB_CONTROL},
     {"kern.ngroups", CTL_KERN, KERN_NGROUPS, 0, K_NGROUPS},
+    {"kern.maxfilesperproc", CTL_KERN, KERN_MAXFILESPERPROC, 0, K_MAXFILESPERPROC},
+    {"kern.maxprocperuid", CTL_KERN, KERN_MAXPROCPERUID, 0, K_MAXPROCPERUID},
+    {"kern.ipc.somaxconn", CTL_KERN, KERN_IPC, KIPC_SOMAXCONN, K_SOMAXCONN},
+    {"kern.safeboot", CTL_KERN, KERN_SAFEBOOT, 0, K_ZERO},
+    {"kern.hv_vmm_present", CTL_KERN, DYN, 0, K_ZERO},
     {"kern.proc.pid", CTL_KERN, KERN_PROC, KERN_PROC_PID, K_PROC_PID},
     {"machdep.cpu.brand_string", CTL_MACHDEP, DYN, 0, M_BRAND},
     {"machdep.cpu.core_count", CTL_MACHDEP, DYN, 0, M_CORES},
@@ -531,6 +539,7 @@ static const struct ent ents[] = {
     {"machdep.cpu.features", CTL_MACHDEP, DYN, 0, M_FEATURES},
     {"machdep.cpu.leaf7_features", CTL_MACHDEP, DYN, 0, M_LEAF7},
 #endif
+    {"vm.pagesize", CTL_VM, DYN, 0, V_PAGESIZE32},
     {"vm.loadavg", CTL_VM, VM_LOADAVG, 0, I_LOADAVG},
     {"vm.swapusage", CTL_VM, VM_SWAPUSAGE, 0, I_SWAPUSAGE},
 };
@@ -851,6 +860,23 @@ static int fetch(int id, int arg, const void* extra, struct out* o) {
       return 1;
     case K_MAXFILES:
       put_int(o, clamp_int(h.max_files));
+      return 1;
+    case K_MAXFILESPERPROC: {
+      struct rlimit limit;
+
+      if (getrlimit(RLIMIT_NOFILE, &limit) || limit.rlim_max > h.max_files)
+        limit.rlim_max = h.max_files;
+      put_int(o, clamp_int(limit.rlim_max));
+      return 1;
+    }
+    case K_MAXPROCPERUID:
+      put_int(o, (h.max_proc > 99999 ? 99999 : (long long)h.max_proc) * 2 / 3);
+      return 1;
+    case K_SOMAXCONN:
+      put_int(o, 128);
+      return 1;
+    case K_ZERO:
+      put_int(o, 0);
       return 1;
     case K_ARGMAX:
       put_int(o, ARG_MAX);

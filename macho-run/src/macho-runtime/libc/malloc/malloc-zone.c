@@ -423,3 +423,16 @@ void malloc_zone_log(malloc_zone_t* z, void* address) {
   (void)z;
   (void)address;
 }
+
+struct mstats mstats(void) {
+  malloc_statistics_t st = {0};
+  struct mstats m;
+
+  malloc_zone_statistics(0, &st);
+  m.bytes_total = st.size_allocated;
+  m.chunks_used = st.blocks_in_use;
+  m.bytes_used = st.size_in_use;
+  m.chunks_free = 0; /* the number of free blocks is not known */
+  m.bytes_free = st.size_allocated - st.size_in_use;
+  return m;
+}

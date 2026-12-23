@@ -2,7 +2,7 @@
 
 `malloc_default_zone`, `malloc_create_zone`, `malloc_destroy_zone`, the `malloc_zone_*` calls,
 `malloc_set_zone_name`, `malloc_default_purgeable_zone` and the list of registered zones (`malloc_zones`,
-`malloc_num_zones`, `malloc_zone_register`, `malloc_zone_unregister`) are in
+`malloc_num_zones`, `malloc_zone_register`, `malloc_zone_unregister`) and `mstats` are in
 [libc/malloc/malloc-zone.c](../../src/macho-runtime/libc/malloc/malloc-zone.c).  
 All zones of the C library allocate from the one heap, so `free` takes a block of any of them.  
 `malloc_zone_from_ptr` therefore names the first registered

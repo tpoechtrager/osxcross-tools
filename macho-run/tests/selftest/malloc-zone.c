@@ -119,5 +119,8 @@ int main(void) {
   p = valloc(10);
   printf("valloc page %d\n", ((uintptr_t)p & (getpagesize() - 1)) == 0);
   free(p);
+
+  struct mstats st = mstats();
+  printf("mstats %d %d %d\n", st.bytes_used > 0, st.chunks_used > 0, st.bytes_total >= st.bytes_used);
   return 0;
 }

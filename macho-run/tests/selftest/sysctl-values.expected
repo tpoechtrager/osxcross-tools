@@ -1,0 +1,7 @@
+kern.maxfilesperproc: size 4, set 1
+kern.maxprocperuid: size 4, set 1
+kern.ipc.somaxconn: size 4, set 1
+kern.safeboot: size 4, set 0
+kern.hv_vmm_present: size 4, set 0
+hw.memsize_usable: size 8, set 1
+vm.pagesize: size 4, set 1

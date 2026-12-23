@@ -22,6 +22,7 @@ static const struct {
   int enc;
 } names[] = {
   {"UTF-8", UTF8}, {"UTF8", UTF8},
+  {"", UTF8}, {"CHAR", UTF8}, /* UTF-8 in every locale */
   {"UTF-16", UTF16}, {"UTF16", UTF16}, {"UNICODE", UTF16},
   {"UCS-2", UTF16BE}, {"UCS-2BE", UTF16BE}, {"UTF-16BE", UTF16BE}, {"UTF16BE", UTF16BE}, {"CSUNICODE", UTF16BE},
   {"CSUNICODE11", UTF16BE}, {"ISO-10646-UCS-2", UTF16BE}, {"UNICODE-1-1", UTF16BE}, {"UNICODEBIG", UTF16BE},
