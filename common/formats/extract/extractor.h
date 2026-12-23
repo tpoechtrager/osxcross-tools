@@ -68,6 +68,7 @@
 
 #include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
+#include "common/formats/extract/output.h"
 
 namespace unpack {
 
@@ -281,10 +282,10 @@ private:
 
   struct DirectoryInfo {
     DirectoryInfo()
-        : explicitEntry(false), hasMode(false), mode(0), hasMtime(false),
+        : hasEntry(false), hasMode(false), mode(0), hasMtime(false),
           mtime(0) {}
 
-    bool explicitEntry;
+    bool hasEntry;
     bool hasMode;
     uint32_t mode;
     bool hasMtime;
@@ -292,13 +293,8 @@ private:
   };
 
   struct Link {
-    Link() : hasMtime(false), mtime(0) {}
-
-    std::string path;
-    std::string original; // as in the archive
-    std::string target;
-    bool hasMtime;
-    int64_t mtime;
+    std::string path; // as joinName() gives it
+    Entry entry;
   };
 
   struct HardLink {
@@ -325,8 +321,6 @@ private:
                      CheckMode mode, bool &replacing, std::string &error);
   bool isInput(const platform::FileInfo &info) const;
   platform::Directory &parentDir() { return *lastParent; }
-  bool collision(const std::string &path, int errorNumber,
-                 std::string &error) const;
   bool countBytes(uint64_t &total, const Entry &entry, uint64_t count,
                   std::string &error);
   bool reserveBytes(const Entry &entry, uint64_t count, std::string &error);
@@ -339,9 +333,6 @@ private:
   bool openSource(const std::vector<std::string> &components,
                   std::string &error);
   bool writeHardLink(const HardLink &link, std::string &error);
-  bool writeSymlink(platform::Directory &dir, const Link &link,
-                    const std::string &name, bool replacing,
-                    std::string &error);
   void removeCurrent(std::string *error = nullptr);
   void announce(const std::string &line);
 
@@ -395,13 +386,8 @@ private:
   // The directory that openParent() returned last.
   platform::Directory *lastParent;
 
-  // The file that is being written: under a temporary name if it replaces
-  // an entry, until it is renamed to 'finalName'.
-  platform::FileWriter writer;
-  bool fileOpen;
-  std::string fileName;
-  std::string finalName;
-  bool replacing;
+  // The file that is being written; 'exists' until it is complete.
+  OutputFile output;
   uint64_t fileSize;
   Entry primary;
   std::vector<Entry> copies;

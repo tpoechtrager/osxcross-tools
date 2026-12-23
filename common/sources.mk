@@ -48,6 +48,7 @@ MODULE_SRCS_formats = \
   formats/extract/cpio-extraction.cpp \
   formats/extract/extractor.cpp \
   formats/extract/names.cpp \
+  formats/extract/output.cpp \
   formats/image/decmpfs.cpp \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \

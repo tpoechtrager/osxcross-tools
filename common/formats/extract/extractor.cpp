@@ -20,6 +20,7 @@
 #include "common/base/util/format.h"
 #include "common/base/util/text.h"
 #include "common/formats/extract/names.h"
+#include "common/formats/extract/output.h"
 
 namespace unpack {
 
@@ -43,17 +44,6 @@ size_t openLevels() {
 
 // What a path costs in memory besides its bytes.
 const uint64_t EntryOverhead = 64;
-
-std::string quote(const std::string &path) {
-  return "'" + util::escape(path) + "'";
-}
-
-std::string systemError() { return platform::getErrorMessage(errno); }
-
-// The permission bits that are set; the others are never.
-unsigned permissionBits(const Entry &entry, unsigned fallback) {
-  return entry.hasMode ? entry.mode & 0777 : fallback;
-}
 
 bool hasSpecialBits(const Entry &entry) {
   return entry.hasMode && (entry.mode & 07000) != 0;
@@ -102,7 +92,7 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
       written(0), progress(nullptr), replace(false), linked(0), linkCopies(0),
       rootNames(nullptr), maxLevels(openLevels()), deepDepth(0),
       missing(false), lastParent(&root),
-      fileOpen(false), replacing(false), fileSize(0) {}
+      fileSize(0) {}
 
 Extractor::~Extractor() { removeCurrent(); }
 
@@ -339,22 +329,6 @@ bool Extractor::retain(uint64_t size, std::string &error) {
   }
 
   return true;
-}
-
-bool Extractor::collision(const std::string &path, int errorNumber,
-                          std::string &error) const {
-  if (errorNumber == EEXIST || errorNumber == ENOTDIR) {
-    error = quote(path) +
-            " collides with another entry: the same path twice, a file and "
-            "a directory with one name, or names that the file system "
-            "treats as the same (case, Unicode form), also with a name that "
-            "was in the target before";
-  } else {
-    error = "cannot create " + quote(path) + ": " +
-            platform::getErrorMessage(errorNumber);
-  }
-
-  return false;
 }
 
 // Decides what to do with a destination in a directory whose names are
@@ -685,7 +659,7 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
     directories++;
     // The entries of the directory come next, as a rule.
     addLevel(components, components.size(), child, nullptr);
-  } else if (it->second.explicitEntry) {
+  } else if (it->second.hasEntry) {
     error = quote(entry.path) + " is a directory that is in the archive "
             "twice";
     return false;
@@ -695,7 +669,7 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
                                           entry.path.back() != '/'
                                               ? "/"
                                               : ""));
-  it->second.explicitEntry = true;
+  it->second.hasEntry = true;
   it->second.hasMode = entry.hasMode;
   it->second.mode = entry.mode & 0777;
   it->second.hasMtime = entry.hasMtime;
@@ -723,12 +697,9 @@ bool Extractor::makeSymlink(const Entry &entry, std::string &error) {
 
   Link link;
   link.path = joinName(components, components.size());
-  link.original = entry.path;
-  link.target = entry.link;
-  link.hasMtime = entry.hasMtime;
-  link.mtime = entry.mtime;
+  link.entry = entry;
 
-  if (!retain(link.path.size() + link.target.size(), error))
+  if (!retain(link.path.size() + entry.link.size(), error))
     return false;
 
   // The link is created at the end, but its name is taken now, so that a
@@ -928,23 +899,10 @@ bool Extractor::createFile(const Entry &entry, CheckMode mode,
                      replaceHere, error))
     return false;
 
-  if (replaceHere) {
-    // The old entry stays until the new file is complete.
-    if (!parent.dir->makeTempFile(writer, fileName)) {
-      error = "cannot create a temporary file for " + quote(path) + ": " +
-              systemError();
-      return false;
-    }
-  } else {
-    if (!parent.dir->createFile(components.back(), writer))
-      return collision(path, errno, error);
+  if (!output.create(*parent.dir, components.back(), path, replaceHere,
+                     error))
+    return false;
 
-    fileName = components.back();
-  }
-
-  fileOpen = true;
-  finalName = components.back();
-  replacing = replaceHere;
   fileSize = entry.size;
   files++;
 
@@ -990,7 +948,7 @@ bool Extractor::copyFile(const std::string &sourcePath, const Entry &entry,
   Parent parent;
   platform::FileReader reader;
 
-  if (fileOpen) {
+  if (output.exists) {
     error = "internal error: a file is still open";
     return false;
   }
@@ -1025,7 +983,7 @@ bool Extractor::copyFile(const std::string &sourcePath, const Entry &entry,
 bool Extractor::beginFile(const Entry &entry, bool writeHere,
                           const std::vector<Entry> &more,
                           std::string &error) {
-  if (fileOpen) {
+  if (output.exists) {
     error = "internal error: a file is still open";
     return false;
   }
@@ -1056,18 +1014,18 @@ bool Extractor::beginFile(const Entry &entry, bool writeHere,
 }
 
 bool Extractor::write(const uint8_t *data, size_t size, std::string &error) {
-  if (!fileOpen) {
+  if (!output.exists) {
     error = "internal error: no file is open";
     return false;
   }
 
-  if (writer.getWritten() + size > fileSize) {
+  if (output.writer.getWritten() + size > fileSize) {
     error = quote(primary.path) + " has more data than its size";
     removeCurrent(&error);
     return false;
   }
 
-  if (!writer.write(data, size)) {
+  if (!output.writer.write(data, size)) {
     error = "cannot write " + quote(primary.path) + ": " + systemError();
     removeCurrent(&error);
     return false;
@@ -1081,39 +1039,18 @@ bool Extractor::write(const uint8_t *data, size_t size, std::string &error) {
   return true;
 }
 
-// Sets mode and time through the descriptor and closes the file.
 bool Extractor::finishFile(const Entry &entry, std::string &error) {
+  const bool replaced = output.replacing;
+
   if (hasSpecialBits(entry))
     stripped++;
 
-  if (!platform::setFileMode(writer, permissionBits(entry, 0666))) {
-    error = "cannot set the mode of " + quote(entry.path) + ": " +
-            systemError();
+  if (!output.close(entry, error) ||
+      !output.rename(parentDir(), entry, error))
     return false;
-  }
 
-  if (entry.hasMtime &&
-      !platform::setFileModificationTime(writer, entry.mtime)) {
-    error = "cannot set the time of " + quote(entry.path) + ": " +
-            systemError();
-    return false;
-  }
-
-  if (!writer.close()) {
-    error = "cannot write " + quote(entry.path) + ": " + systemError();
-    return false;
-  }
-
-  if (replacing && !parentDir().renameEntry(fileName, finalName)) {
-    error = "cannot replace " + quote(entry.path) + ": " + systemError();
-    return false;
-  }
-
-  // The name is the file's now, whether or not it replaced one.
-  fileName = finalName;
-  announce(util::escape(entry.path) +
-           (replacing ? " (replaced)" : ""));
-  replacing = false;
+  output.exists = false;
+  announce(util::escape(entry.path) + (replaced ? " (replaced)" : ""));
   return true;
 }
 
@@ -1136,7 +1073,7 @@ bool Extractor::copyTo(const platform::FileReader &source, const Entry &entry,
       return false;
     }
 
-    if (!writer.write(buffer.data(), want)) {
+    if (!output.writer.write(buffer.data(), want)) {
       error = "cannot write " + quote(entry.path) + ": " + systemError();
       removeCurrent(&error);
       return false;
@@ -1154,17 +1091,16 @@ bool Extractor::copyTo(const platform::FileReader &source, const Entry &entry,
     return false;
   }
 
-  fileOpen = false;
   return true;
 }
 
 bool Extractor::endFile(std::string &error) {
-  if (!fileOpen) {
+  if (!output.exists) {
     error = "internal error: no file is open";
     return false;
   }
 
-  if (writer.getWritten() != fileSize) {
+  if (output.writer.getWritten() != fileSize) {
     error = quote(primary.path) + " has less data than its size";
     removeCurrent(&error);
     return false;
@@ -1174,7 +1110,7 @@ bool Extractor::endFile(std::string &error) {
   // descriptor stays valid when the mode is set and the file is renamed.
   platform::FileReader reader;
 
-  if (!copies.empty() && !parentDir().openFile(fileName, reader)) {
+  if (!copies.empty() && !parentDir().openFile(output.name, reader)) {
     error = "cannot read " + quote(primary.path) + " again to copy it: " +
             systemError();
     removeCurrent(&error);
@@ -1186,7 +1122,6 @@ bool Extractor::endFile(std::string &error) {
     return false;
   }
 
-  fileOpen = false;
   const std::vector<Entry> pending(copies);
   copies.clear();
 
@@ -1198,59 +1133,14 @@ bool Extractor::endFile(std::string &error) {
   return true;
 }
 
-// Removes the file that is open, under the temporary name if it did not
-// replace its entry yet. 'error', if given, gets what could not be removed.
+// Removes the file that is open. 'error', if given, gets what could not be
+// removed.
 void Extractor::removeCurrent(std::string *error) {
-  if (!fileOpen)
-    return;
-
-  writer.close();
-  fileOpen = false;
-
-  if (!parentDir().removeFile(fileName) && errno != ENOENT && error != nullptr)
-    *error += "; cannot remove " + quote(fileName) + ": " + systemError();
-
-  replacing = false;
-}
-
-// Creates a deferred link, under a temporary name first if it replaces an
-// entry, and removes it again if something fails.
-bool Extractor::writeSymlink(platform::Directory &dir, const Link &link,
-                             const std::string &name, bool replacing,
-                             std::string &error) {
-  std::string made = name;
-
-  if (replacing) {
-    if (!dir.makeTempSymlink(link.target, made)) {
-      error = "cannot create a temporary link for " + quote(link.path) +
-              ": " + systemError();
-      return false;
-    }
-  } else if (!dir.makeSymlink(link.target, name)) {
-    return collision(link.path, errno, error);
-  }
-
-  // Not every system and file system can set the time of a link.
-  if (link.hasMtime && !dir.setSymlinkModificationTime(made, link.mtime) &&
-      errno != ENOSYS && errno != EOPNOTSUPP && errno != ENOTSUP)
-    error = "cannot set the time of " + quote(link.path) + ": " +
-            systemError();
-  else if (replacing && !dir.renameEntry(made, name))
-    error = "cannot replace " + quote(link.path) + ": " + systemError();
-  else {
-    announce(util::escape(link.original) + " -> " +
-             util::escape(link.target) + (replacing ? " (replaced)" : ""));
-    return true;
-  }
-
-  if (!dir.removeFile(made) && errno != ENOENT)
-    error += "; cannot remove " + quote(made) + ": " + systemError();
-
-  return false;
+  output.remove(parentDir(), error);
 }
 
 bool Extractor::finish(std::string &error) {
-  if (fileOpen) {
+  if (output.exists) {
     error = "internal error: a file is still open";
     return false;
   }
@@ -1277,9 +1167,13 @@ bool Extractor::finish(std::string &error) {
                        REUSE, replacingHere, error))
       return false;
 
-    if (!writeSymlink(*parent.dir, link, components.back(), replacingHere,
-                      error))
+    if (!writeSymlink(*parent.dir, link.entry, components.back(), link.path,
+                      replacingHere, error))
       return false;
+
+    announce(util::escape(link.entry.path) + " -> " +
+             util::escape(link.entry.link) +
+             (replacingHere ? " (replaced)" : ""));
   }
 
   deferred.clear();
@@ -1291,7 +1185,7 @@ bool Extractor::finish(std::string &error) {
   std::vector<const Created *> order;
 
   for (const Created &item : created) {
-    if (item.second.explicitEntry)
+    if (item.second.hasEntry)
       order.push_back(&item);
   }
 
