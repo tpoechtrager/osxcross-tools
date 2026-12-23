@@ -349,3 +349,15 @@ TEST("elements and attributes outside of the files stay") {
   REQUIRE(table != nullptr);
   CHECK(table->attribute("kind", value) && value == "table");
 }
+
+TEST("a member that does not match its checksum is refused") {
+  const std::string pki = harness::makeApplePKI();
+  const x509::Identity identity =
+      readIdentity(pki + "/developer-id-installer-identity.pem");
+  std::string input = harness::makeUnsignedPackage(), output, error;
+  // The last byte is the last one of the member Scripts.
+  input[input.size() - 1] ^= 1;
+  CHECK(!sign(input, identity, cms::Timestamper(), output, error));
+  CHECK_EQ(error, "the checksum of a member does not match");
+  CHECK(output.empty());
+}

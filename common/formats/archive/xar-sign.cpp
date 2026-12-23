@@ -41,6 +41,8 @@ struct Piece {
   uint64_t oldOffset;
   uint64_t length;
   uint64_t newOffset;
+  std::string checksumStyle; // of <archived-checksum>, in lower case
+  std::string checksum;      // hexadecimal, in lower case; may be empty
 };
 
 bool parseNumber(const std::string &text, uint64_t &value) {
@@ -89,6 +91,13 @@ bool collectPieces(xml::Element &element, std::vector<Piece> &pieces,
       Piece piece;
       piece.offset = offset;
       piece.newOffset = 0;
+
+      if (const xml::Element *checksum =
+              findChild(child, "archived-checksum")) {
+        checksum->attribute("style", piece.checksumStyle);
+        piece.checksumStyle = util::asciiLower(piece.checksumStyle);
+        piece.checksum = util::asciiLower(checksum->trimmedText());
+      }
 
       if ((child.name != "data" && child.name != "ea") || length == nullptr ||
           !parseNumber(offset->text, piece.oldOffset) ||
@@ -253,6 +262,26 @@ bool signXar(const Source &input, const XarSignSettings &settings,
     piece.newOffset = cursor;
     piece.offset->text = std::to_string(cursor);
     cursor += piece.length;
+  }
+
+  // A member that does not match its checksum would give a signed package
+  // that no tool accepts. Other hash types are not checked.
+  for (const Piece &piece : pieces) {
+    const bool sha256 = piece.checksumStyle == "sha256";
+
+    if ((!sha256 && piece.checksumStyle != "sha1") || piece.checksum.empty())
+      continue;
+
+    std::string digest;
+
+    if (!hashRange(input, heapStart + piece.oldOffset, piece.length, sha256,
+                   digest, error))
+      return false;
+
+    if (digest != piece.checksum) {
+      error = "the checksum of a member does not match";
+      return false;
+    }
   }
 
   std::vector<util::Bytes> certificates;
