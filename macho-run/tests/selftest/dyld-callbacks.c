@@ -1,5 +1,6 @@
 /* Threads that call _dyld_register_func_for_add_image at the same time: dlopen calls every one of them.
-   Each round is a child process with an empty list of its own. Then fork while a thread holds the lock of
+   Each round is a child process with an empty list of its own. A callback that another callback registers while dlopen
+   adds two images hears of each image once. Then fork while a thread holds the lock of
    dlopen: fork must not wait for it, and the child must be able to take it. */
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
@@ -48,6 +49,44 @@ static int round_of_threads(void) {
   if (calls != N * EACH)
     printf("%d of %d callbacks ran\n", calls, N * EACH);
   return calls != N * EACH;
+}
+
+static struct {
+  const void* mh;
+  int calls;
+} seen[1024];
+static int nseen, twice, registered;
+
+static void late(const struct mach_header* mh, intptr_t slide) {
+  (void)slide;
+  for (int i = 0; i < nseen; i++)
+    if (seen[i].mh == mh)
+      twice += ++seen[i].calls > 1;
+  seen[nseen].mh = mh;
+  seen[nseen++].calls = 1;
+}
+
+static void early(const struct mach_header* mh, intptr_t slide) {
+  (void)mh, (void)slide;
+  if (armed && !registered) {
+    registered = 1;
+    _dyld_register_func_for_add_image(late);
+  }
+}
+
+static int register_in_callback(void) {
+  _dyld_register_func_for_add_image(early);
+  armed = 1;
+  uint32_t before = _dyld_image_count();
+  if (!dlopen("@executable_path/sub/libdlplugin.dylib", RTLD_NOW)) {
+    puts(dlerror());
+    return 3;
+  }
+  if (_dyld_image_count() != before + 2 || !registered)
+    return 4;
+  if (twice || nseen != (int)_dyld_image_count())
+    printf("%d images, %d heard of, %d calls too many\n", (int)_dyld_image_count(), nseen, twice);
+  return twice || nseen != (int)_dyld_image_count();
 }
 
 static volatile int inside, release;
@@ -99,12 +138,12 @@ static int fork_in_callback(void) {
 }
 
 int main(void) {
-  for (int r = 0; r < 20; r++) {
+  for (int r = 0; r < 21; r++) {
     int st = 0;
     pid_t p = fork();
 
     if (!p) {
-      int rc = round_of_threads();
+      int rc = r < 20 ? round_of_threads() : register_in_callback();
       fflush(stdout);
       _exit(rc);
     }

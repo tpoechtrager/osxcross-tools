@@ -102,12 +102,20 @@ void _dyld_register_func_for_remove_image(image_fn f) {
   emu_dyld_unlock();
 }
 
-/* dlopen has loaded the image MH. */
-void emu_image_added(const void* mh) {
+static void image_added(const void* mh, int callbacks) {
   for (int i = 0; i < EMU_MAX_IMAGES && emu_images[i].mh; i++)
     if (emu_images[i].end && emu_images[i].mh == (uintptr_t)mh)
-      for (int k = 0; k < n_add; k++)
+      for (int k = 0; k < callbacks; k++)
         add_fns[k](mh, (intptr_t)emu_images[i].slide);
+}
+
+/* dlopen has loaded the N images of INITS (their mach header is word 4 of 5). All of them are in the list
+   already, so a callback that another callback registers now has heard of them in _dyld_register_func_for_add_image. */
+void emu_images_added(const unsigned long* inits, unsigned long n) {
+  const int callbacks = n_add;
+
+  for (unsigned long i = 0; i < n; i++)
+    image_added((const void*)inits[5 * i + 4], callbacks);
 }
 
 void emu_image_removed(const void* mh, intptr_t slide) {

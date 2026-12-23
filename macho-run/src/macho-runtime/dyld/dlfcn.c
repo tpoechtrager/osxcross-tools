@@ -29,7 +29,7 @@ extern long emu_dyld(struct request*);
 extern unsigned long emu_tself(void);
 extern void emu_run_init_entry(unsigned long* e);           /* crt/mod-init.c */
 extern void emu_finalize_range(uintptr_t lo, uintptr_t hi); /* include/cxa-atexit.h */
-extern void emu_image_added(const void* mh);                /* dyld-images.c */
+extern void emu_images_added(const unsigned long* inits, unsigned long n); /* dyld-images.c */
 extern void emu_image_removed(const void* mh, intptr_t slide);
 
 /* The lock, of this file's own making so that fork can see its owner. Also for the callbacks of dyld-images.c. */
@@ -131,12 +131,13 @@ void* dlopen(const char* path, int mode) {
   if (locked)
     emu_dyld_lock();
   if (call(&r, OP_OPEN, (word)path, (word)mode, (word)__builtin_return_address(0), inits, MAX_ENTRIES) == 0) {
+    const word n = r.count < MAX_ENTRIES ? r.count : MAX_ENTRIES;
+
     h = (void*)r.result;
     /* Each new image (initializer ranges and mach header), dependencies first. dyld tells the callbacks about
        them before it runs the initializers. */
-    for (word i = 0; i < r.count && i < MAX_ENTRIES; i++)
-      emu_image_added((const void*)inits[5 * i + 4]);
-    for (word i = 0; i < r.count && i < MAX_ENTRIES; i++)
+    emu_images_added(inits, n);
+    for (word i = 0; i < n; i++)
       emu_run_init_entry(inits + 5 * i);
   }
 
