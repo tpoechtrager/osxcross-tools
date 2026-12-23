@@ -155,5 +155,8 @@ Tests: [proc-sysctl.c](../../tests/selftest/proc-sysctl.c),
 `copyfile` and `fcopyfile` copy regular files with `COPYFILE_DATA`, `COPYFILE_STAT` (mode, owner, times) and
 `COPYFILE_XATTR` (the extended attributes above); `COPYFILE_ACL` does nothing, and directories
 (`COPYFILE_RECURSIVE`) fail with `ENOTSUP`.  
+A state of `copyfile_state_alloc` has the descriptors, the names, the number of bytes copied and the callback for the
+data.  
+`COPYFILE_CLONE` copies, `COPYFILE_CLONE_FORCE` fails with `ENOTSUP`.  
 `getfsstat` and `getmntinfo` list the mounts of `/proc/mounts` with `statfs` of each mount point.  
-Test: [copyfile-fsstat.c](../../tests/selftest/copyfile-fsstat.c).
+Tests: [copyfile-fsstat.c](../../tests/selftest/copyfile-fsstat.c), [copyfile-state.c](../../tests/selftest/copyfile-state.c).

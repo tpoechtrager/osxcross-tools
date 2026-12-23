@@ -21,23 +21,7 @@ extern int clock_gettime(int, struct timespec*);
 #endif
 
 extern int emu_dup2(int, int);
-
-/* ---- copyfile state ---- */
-
-struct copyfile_state {
-  int unused;
-};
-
-void* copyfile_state_alloc(void) {
-  return calloc(1, sizeof(struct copyfile_state));
-}
-
-int copyfile_state_free(void* state) {
-  free(state);
-  return 0;
-}
-
-/* fcopyfile and copyfile are in copyfile.c. */
+extern unsigned char* CC_SHA256(const void* data, uint32_t len, unsigned char* md);
 
 /* The tick of mach_absolute_time is that of mach_timebase_info: 24 MHz on arm64, as on Apple silicon (numer 125,
    denom 3), a nanosecond elsewhere. The other clocks count nanoseconds. */
