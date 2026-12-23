@@ -7,6 +7,8 @@
 #   make UNICORN_DLOPEN=0   link the system libunicorn directly (it must then be installed to run --native too)
 #   (macOS: Unicorn mode only; cmake must be in PATH, see README)
 #   make UNICORN=0  build without Unicorn (only a native runner)
+# For another Linux host, CXX and UC_CC are compilers for it (such as scripts around Clang with --target and --sysroot),
+# UC_PROCESSOR is its CMake name (x86_64, i386, aarch64, arm); give OUT and UC_BUILD directories of their own.
 # Make predefines CXX, so "CXX ?=" would keep its g++.
 ifeq ($(origin CXX),default)
 CXX := clang++
@@ -21,6 +23,8 @@ OUT := $(EMU)/build/loader
 UC_SRC := $(TMP)/unicorn-src
 UC_BUILD := $(TMP)/unicorn-build
 UC_LIB := $(UC_BUILD)/libunicorn.a
+UC_CC ?=
+UC_JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 HOST_OS := $(shell uname -s)
 CPPFLAGS += -I.
 SRCS := main.cpp $(wildcard core/*.cpp driver/*.cpp syscalls/*.cpp support/*.cpp \
@@ -80,10 +84,17 @@ ifeq ($(HOST_OS),Darwin)
 UC_ENV := ARCHFLAGS="-arch $(shell uname -m)" $(if $(shell command -v pkg-config 2>/dev/null),,PKG_CONFIG=false)
 endif
 
+# Unicorn's configure script does not see the flags of CMake, only CC: UC_CC has to contain them.
+UC_CMAKE :=
+ifneq ($(UC_CC),)
+UC_ENV := CC="$(UC_CC)"
+UC_CMAKE := -DCMAKE_C_COMPILER="$(UC_CC)" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$(UC_PROCESSOR)
+endif
+
 $(UC_LIB): $(UC_SRC)/CMakeLists.txt
 	$(UC_ENV) cmake -S $(UC_SRC) -B $(UC_BUILD) -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-	  -DUNICORN_ARCH="arm;aarch64;x86" -DUNICORN_BUILD_TESTS=OFF
-	cmake --build $(UC_BUILD) -j$(shell getconf _NPROCESSORS_ONLN)
+	  -DUNICORN_ARCH="arm;aarch64;x86" -DUNICORN_BUILD_TESTS=OFF $(UC_CMAKE)
+	cmake --build $(UC_BUILD) -j$(UC_JOBS)
 
 # Removes the objects and the program; keeps the Unicorn library.
 clean:

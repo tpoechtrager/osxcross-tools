@@ -10,8 +10,8 @@ struct UcApi {
   uc_err (*ctl)(uc_engine*, uc_control_type, ...);
   uc_err (*reg_read)(uc_engine*, int, void*);
   uc_err (*reg_write)(uc_engine*, int, const void*);
-  uc_err (*mem_read)(uc_engine*, uint64_t, void*, size_t);
-  uc_err (*mem_write)(uc_engine*, uint64_t, const void*, size_t);
+  decltype(&::uc_mem_read) mem_read;   // the size is size_t or uint64_t, which differ on 32-bit hosts
+  decltype(&::uc_mem_write) mem_write;
   uc_err (*mem_map)(uc_engine*, uint64_t, uint64_t, uint32_t);
   uc_err (*mem_map_ptr)(uc_engine*, uint64_t, uint64_t, uint32_t, void*);
   uc_err (*mem_unmap)(uc_engine*, uint64_t, uint64_t);
