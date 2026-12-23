@@ -1214,7 +1214,7 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
   char* fp = fp_area(uc, &size);
   /* fpsr and fpcr are in front of v0 */
   struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0, fp ? (uint32_t*)fp : 0,
-                            fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS],
+                            fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS], (uint64_t*)&r[S_PC],
                             &t->pstate_bits};
   uint64_t insn;
 
@@ -1230,6 +1230,8 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
       return;
     case EMU_DONE:
       r[S_PC] += 4;
+      return;
+    case EMU_JUMP:
       return;
     case EMU_FAULT: /* on_fault has recorded it */
       break;

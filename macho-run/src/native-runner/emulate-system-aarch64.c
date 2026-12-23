@@ -1,5 +1,5 @@
-/* Emulation of FlagM, FlagM2, SB, the PSTATE bits DIT and SSBS, dc cvap and cvadp and SPECRES. See
- * emulate-aarch64.h. */
+/* Emulation of FlagM, FlagM2, SB, the PSTATE bits DIT and SSBS, dc cvap and cvadp, SPECRES, LOR and pointer
+ * authentication. See emulate-aarch64.h. */
 #include "emulate-aarch64.h"
 
 enum { NZCV_Z = 4, NZCV_C = 2, NZCV_V = 1 };
@@ -59,6 +59,39 @@ static enum emu_result pstate_bit(enum a64_kind kind, uint32_t insn, struct emu_
   return EMU_DONE;
 }
 
+/* braa, blraa, retaa and their forms: the branch without the check of a signature, which no instruction has put there. */
+static enum emu_result branch(uint32_t insn, struct emu_state* s) {
+  unsigned opc = insn >> 21 & 7;
+  uint64_t target;
+
+  if (!s->pc)
+    return EMU_UNKNOWN;
+  target = reg(s, opc == 2 ? 30 : RN(insn)); /* ret: always x30 */
+  if (opc == 1)                               /* blr */
+    s->x[30] = *s->pc + 4;
+  *s->pc = target;
+  return EMU_JUMP;
+}
+
+/* ldraa and ldrab: a load of a doubleword with a signed offset of 10 bits, times 8, with or without writeback. */
+static enum emu_result load_authenticated(uint32_t insn, struct emu_state* s) {
+  unsigned rn = RN(insn);
+  uint64_t address = s->x[rn], value;
+  int64_t offset = (int64_t)((uint64_t)(insn >> 22 & 1) << 63 | (uint64_t)(insn >> 12 & 511) << 54) >> 54;
+
+  if (rn == 31 && address % 16)
+    return EMU_SP_ALIGN;
+  address += (uint64_t)(offset * 8);
+  if (access_read8(address, &value) == ACCESS_FAULT)
+    return EMU_FAULT;
+
+  if (insn >> 11 & 1)
+    s->x[rn] = address;
+  if (RD(insn) != 31)
+    s->x[RD(insn)] = value;
+  return EMU_DONE;
+}
+
 enum emu_result emulate_system(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
   switch (kind) {
     case A64_FLAGM:
@@ -75,6 +108,16 @@ enum emu_result emulate_system(enum a64_kind kind, uint32_t insn, struct emu_sta
     case A64_DPB: /* dc cvap and cvadp: cvac, which faults on the same addresses */
     case A64_DPB2:
       return access_clean(reg(s, RD(insn))) == ACCESS_FAULT ? EMU_FAULT : EMU_DONE;
+    case A64_PAUTH_BRANCH:
+      return branch(insn, s);
+    case A64_PAUTH_LOAD:
+      return load_authenticated(insn, s);
+    case A64_PAUTH_DATA: /* sign, authenticate and strip: the pointer stays as it is */
+      return EMU_DONE;
+    case A64_PACGA: /* there is no key: every code is 0 */
+      if (RD(insn) != 31)
+        s->x[RD(insn)] = 0;
+      return EMU_DONE;
     default:
       return EMU_UNKNOWN;
   }

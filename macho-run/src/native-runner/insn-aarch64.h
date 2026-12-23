@@ -37,7 +37,12 @@ enum a64_kind {
   A64_DPB,     /* dc cvap */
   A64_DPB2,    /* dc cvadp */
   A64_SPECRES, /* cfp, dvp and cpp rctx */
-  A64_LOR     /* ldlar, stllr */
+  A64_LOR,     /* ldlar, stllr */
+  /* Pointer authentication outside the hint space, which a CPU without it does not execute as nop. */
+  A64_PAUTH_BRANCH, /* braa, blraa, retaa and their forms */
+  A64_PAUTH_LOAD,   /* ldraa, ldrab */
+  A64_PAUTH_DATA,   /* pac, aut and xpac of a register */
+  A64_PACGA
 };
 
 static inline enum a64_kind a64_decode(uint32_t insn) {
@@ -195,6 +200,14 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xffffffe0, 0xd50b73e0, A64_SPECRES}, /* cpp */
       {0x3ffffc00, 0x089f7c00, A64_LOR},     /* stllr */
       {0x3ffffc00, 0x08df7c00, A64_LOR},     /* ldlar */
+      {0xfffffbff, 0xd65f0bff, A64_PAUTH_BRANCH}, /* retaa, retab */
+      {0xffdff81f, 0xd61f081f, A64_PAUTH_BRANCH}, /* braaz, brabz, blraaz, blrabz */
+      {0xffdff800, 0xd71f0800, A64_PAUTH_BRANCH}, /* braa, brab, blraa, blrab */
+      {0xff200400, 0xf8200400, A64_PAUTH_LOAD},
+      {0xffffe000, 0xdac10000, A64_PAUTH_DATA}, /* pacia ... autdb */
+      {0xffffe3e0, 0xdac123e0, A64_PAUTH_DATA}, /* paciza ... autdzb */
+      {0xfffffbe0, 0xdac143e0, A64_PAUTH_DATA}, /* xpaci, xpacd */
+      {0xffe0fc00, 0x9ac03000, A64_PACGA},
   };
 
   for (unsigned i = 0; i < sizeof patterns / sizeof patterns[0]; i++)
@@ -264,6 +277,11 @@ static inline const char* a64_feature(enum a64_kind kind) {
       return "SPECRES";
     case A64_LOR:
       return "LOR";
+    case A64_PAUTH_BRANCH:
+    case A64_PAUTH_LOAD:
+    case A64_PAUTH_DATA:
+    case A64_PACGA:
+      return "PAuth";
     case A64_UNKNOWN:
       break;
   }

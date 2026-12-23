@@ -279,6 +279,38 @@ static const struct {
     {0x48df7c41, A64_LOR}, /* ldlarh w1, [x2] */
     {0x88df7c41, A64_LOR}, /* ldlar w1, [x2] */
     {0xc8df7fe1, A64_LOR}, /* ldlar x1, [sp] */
+    {0xd65f0bff, A64_PAUTH_BRANCH}, /* retaa */
+    {0xd65f0fff, A64_PAUTH_BRANCH}, /* retab */
+    {0xd61f083f, A64_PAUTH_BRANCH}, /* braaz x1 */
+    {0xd61f0c5f, A64_PAUTH_BRANCH}, /* brabz x2 */
+    {0xd63f087f, A64_PAUTH_BRANCH}, /* blraaz x3 */
+    {0xd63f0fdf, A64_PAUTH_BRANCH}, /* blrabz x30 */
+    {0xd71f0822, A64_PAUTH_BRANCH}, /* braa x1, x2 */
+    {0xd71f0c3f, A64_PAUTH_BRANCH}, /* brab x1, sp */
+    {0xd73f0822, A64_PAUTH_BRANCH}, /* blraa x1, x2 */
+    {0xd73f0fdf, A64_PAUTH_BRANCH}, /* blrab x30, sp */
+    {0xf8200441, A64_PAUTH_LOAD}, /* ldraa x1, [x2] */
+    {0xf8e007e1, A64_PAUTH_LOAD}, /* ldrab x1, [sp, #-4096] */
+    {0xf83ffc41, A64_PAUTH_LOAD}, /* ldraa x1, [x2, #4088]! */
+    {0xdac10041, A64_PAUTH_DATA}, /* pacia x1, x2 */
+    {0xdac10441, A64_PAUTH_DATA}, /* pacib x1, x2 */
+    {0xdac10be1, A64_PAUTH_DATA}, /* pacda x1, sp */
+    {0xdac10c41, A64_PAUTH_DATA}, /* pacdb x1, x2 */
+    {0xdac11041, A64_PAUTH_DATA}, /* autia x1, x2 */
+    {0xdac11441, A64_PAUTH_DATA}, /* autib x1, x2 */
+    {0xdac11841, A64_PAUTH_DATA}, /* autda x1, x2 */
+    {0xdac11c41, A64_PAUTH_DATA}, /* autdb x1, x2 */
+    {0xdac123e1, A64_PAUTH_DATA}, /* paciza x1 */
+    {0xdac127e1, A64_PAUTH_DATA}, /* pacizb x1 */
+    {0xdac12be1, A64_PAUTH_DATA}, /* pacdza x1 */
+    {0xdac12fe1, A64_PAUTH_DATA}, /* pacdzb x1 */
+    {0xdac133e1, A64_PAUTH_DATA}, /* autiza x1 */
+    {0xdac137e1, A64_PAUTH_DATA}, /* autizb x1 */
+    {0xdac13be1, A64_PAUTH_DATA}, /* autdza x1 */
+    {0xdac13fe1, A64_PAUTH_DATA}, /* autdzb x1 */
+    {0xdac143e1, A64_PAUTH_DATA}, /* xpaci x1 */
+    {0xdac147ff, A64_PAUTH_DATA}, /* xpacd xzr */
+    {0x9adf3041, A64_PACGA}, /* pacga x1, x2, sp */
     {0x0e284800, A64_UNKNOWN}, /* aese with Q 0 */
     {0x4e684800, A64_UNKNOWN}, /* aese with size 1 */
     {0x4e288800, A64_UNKNOWN}, /* two registers, opcode 8 */
@@ -316,6 +348,14 @@ static const struct {
     {0x089f0041, A64_UNKNOWN}, /* stllr with Rt2 0 */
     {0x089ffc41, A64_UNKNOWN}, /* stlrb */
     {0x08dffc41, A64_UNKNOWN}, /* ldarb */
+    {0xd69f0bff, A64_UNKNOWN}, /* eretaa */
+    {0xd65f03c0, A64_UNKNOWN}, /* ret */
+    {0xd61f0020, A64_UNKNOWN}, /* br x1 */
+    {0xd71f0000, A64_UNKNOWN}, /* braa without the key */
+    {0xd65f0be0, A64_UNKNOWN}, /* retaa with Rm 0 */
+    {0xd503233f, A64_UNKNOWN}, /* paciasp */
+    {0xdac12000, A64_UNKNOWN}, /* paciza with Rn 0 */
+    {0xdac14800, A64_UNKNOWN}, /* one source of PAuth, opcode 18 */
 };
 
 int main(void) {

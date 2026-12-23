@@ -326,6 +326,10 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
     case A64_DPB:
     case A64_DPB2:
     case A64_SPECRES:
+    case A64_PAUTH_BRANCH:
+    case A64_PAUTH_LOAD:
+    case A64_PAUTH_DATA:
+    case A64_PACGA:
       return emulate_system(kind, insn, s);
     case A64_LOR: /* ldlar as ldar, stllr as stlr, which order more */
       return load_store_ordered(insn, s);

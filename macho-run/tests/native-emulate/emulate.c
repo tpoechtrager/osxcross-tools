@@ -1,7 +1,7 @@
 /* The emulation (src/native-runner/emulate-aarch64.c) against the CPU: each instruction runs twice from the same state,
  * with random registers and operands. All registers, FPSR, FPCR, NZCV and the memory must be the same afterwards. Skips
  * the instructions that the CPU lacks. The addresses are aligned: a CPU with LSE2 accepts some that the emulation does
- * not. Instructions that leave more than registers and memory behind (DIT, SSBS, dc cvap) have
+ * not. Instructions that leave more than registers and memory behind (DIT, SSBS, dc cvap, pointer authentication) have
  * tests of their own, see check_state().
  *
  * emulate [RUNS [NAME]]: RUNS per group (100000), only the groups whose name contains NAME.
@@ -531,6 +531,51 @@ static void check_pstate_bit(const char* name, uint32_t bit, uint32_t immediate,
 PSTATE_REGISTER(dit, "S3_3_C4_C2_5", "DIT")
 PSTATE_REGISTER(ssbs, "S3_3_C4_C2_6", "SSBS")
 
+static void check_pointer_authentication(void) {
+  static uint64_t data[4] = {11, 22, 33, 44};
+  uint64_t x[32] = {0}, pstate = 0, pc = 0x1000;
+  struct emu_state s = {.x = x, .pstate = &pstate, .pc = &pc};
+  static const struct {
+    uint32_t insn;
+    unsigned from;
+    int link;
+  } branches[] = {{0xd65f0bff, 30, 0} /* retaa */,        {0xd65f0fff, 30, 0} /* retab */,
+                  {0xd61f083f, 1, 0} /* braaz x1 */,      {0xd71f0822, 1, 0} /* braa x1, x2 */,
+                  {0xd63f0c7f, 3, 1} /* blrabz x3 */,     {0xd73f0c3f, 1, 1} /* blrab x1, sp */,
+                  {0xd73f0bc2, 30, 1} /* blraa x30, x2 */};
+
+  for (unsigned i = 0; i < sizeof branches / sizeof branches[0]; i++) {
+    for (int r = 0; r < 31; r++)
+      x[r] = 0x2000 + 16u * (unsigned)r;
+    pc = 0x1000;
+    expect("pauth: branch", emulate_insn(branches[i].insn, &s), EMU_JUMP);
+    expect("pauth: target", pc, 0x2000 + 16 * branches[i].from);
+    expect("pauth: link", x[30], branches[i].link ? 0x1004 : 0x2000 + 16 * 30);
+  }
+
+  x[2] = (uint64_t)&data[3];
+  expect("ldraa x1, [x2, #-8]", emulate_insn(0xf87ff441, &s), EMU_DONE);
+  expect("ldraa: value", x[1], 33);
+  expect("ldraa: base", x[2], (uint64_t)&data[3]);
+  x[2] = (uint64_t)&data[0];
+  expect("ldrab x1, [x2, #8]!", emulate_insn(0xf8a01c41, &s), EMU_DONE);
+  expect("ldrab: value", x[1], 22);
+  expect("ldrab: base", x[2], (uint64_t)&data[1]);
+  x[31] = (uint64_t)data + 8;
+  expect("ldraa x1, [sp] unaligned sp", emulate_insn(0xf82007e1, &s), EMU_SP_ALIGN);
+  x[2] = 8;
+  expect("ldraa of a bad address", emulate_insn(0xf8200441, &s), EMU_FAULT);
+  expect("ldraa: value after the fault", x[1], 22);
+
+  x[1] = 0x1234567890, x[2] = 7;
+  expect("pacia x1, x2", emulate_insn(0xdac10041, &s), EMU_DONE);
+  expect("autdzb x1", emulate_insn(0xdac13fe1, &s), EMU_DONE);
+  expect("xpaci x1", emulate_insn(0xdac143e1, &s), EMU_DONE);
+  expect("pauth: pointer", x[1], 0x1234567890);
+  expect("pacga x1, x2, x2", emulate_insn(0x9ac23041, &s), EMU_DONE);
+  expect("pacga: code", x[1], 0);
+}
+
 static int dc_cvac_faults(uint64_t address) {
   if (sigsetjmp(native_fault, 1))
     return 1;
@@ -589,6 +634,7 @@ static int check_state(void) {
                    native_dit_immediate);
   check_pstate_bit("SSBS", 1u << 12, 0xd503403f, 0xd51b42c3, 0xd53b42c3, cpu_has(1ul << 28) ? native_ssbs : 0,
                    native_ssbs_immediate);
+  check_pointer_authentication();
   check_cache_clean("dc cvap", 0xd50b7c21, 1ul << 16, native_cvap);
   check_cache_clean("dc cvadp", 0xd50b7d21, SECOND(1ul << 0), native_cvadp);
   expect("cfp rctx", emulate_insn(0xd50b7381, &s), EMU_DONE);

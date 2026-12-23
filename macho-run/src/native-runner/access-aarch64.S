@@ -22,6 +22,13 @@ access_store\size:
   ret
 .endm
 
+  .globl    access_read8
+access_read8:
+  ldr       x2, [x0]
+  str       x2, [x1]
+  mov       w0, #0
+  ret
+
   .globl    access_clean
 access_clean:
   dc        cvac, x0
