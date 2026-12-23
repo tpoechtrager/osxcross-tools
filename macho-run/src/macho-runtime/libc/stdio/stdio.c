@@ -112,8 +112,8 @@ FILE* __stdinp = &emu_std[0].f;
 FILE* __stdoutp = &emu_std[1].f;
 FILE* __stderrp = &emu_std[2].f;
 
-/* The list is locked on its own; a thread that holds it only try-locks a stream, so a stream lock and the list
-   lock are never waited for in both orders. */
+/* The list has a lock of its own. A thread that holds a stream may take it (fopen after flockfile), so a thread that
+   holds it never waits for a stream and calls no function of a stream. */
 static struct emu_fx* list = &emu_std[0].x;
 static volatile int list_lock;
 EMU_FORK_LOCK(list_lock, EMU_RANK_LIST);
@@ -136,19 +136,54 @@ FILE* emu_stdio_alloc(void) {
 static void unlist(struct emu_fx* x) {
   struct emu_fx** p;
 
-  emu_lock(&list_lock);
   for (p = &list; *p; p = &(*p)->next) {
     if (*p == x) {
       *p = x->next;
       break;
     }
   }
-  emu_unlock(&list_lock);
 }
 
 void emu_stdio_discard(FILE* fp) {
-  unlist(EMU_FX(fp));
+  struct emu_fx* x = EMU_FX(fp);
+
+  emu_lock(&list_lock);
+
+  if (x->refs) {
+    x->closed = 1;
+    fp = NULL;
+  } else {
+    unlist(x);
+  }
+
+  emu_unlock(&list_lock);
   free(fp);
+}
+
+/* A walk over the streams that have all of FLAGS set, without the lock of the list in between: the stream after X, or
+   the first one for NULL. The walk holds a reference to the stream, which the next call gives back; the caller locks
+   the stream and looks at the flags again. */
+static struct emu_fx* next_stream(struct emu_fx* x, int flags) {
+  struct emu_fx* n;
+  FILE* dead = NULL;
+
+  emu_lock(&list_lock);
+
+  for (n = x ? x->next : list; n; n = n->next) {
+    if (!n->closed && (n->fp->_flags & flags) == flags) {
+      n->refs++;
+      break;
+    }
+  }
+
+  if (x && --x->refs == 0 && x->closed) {
+    unlist(x);
+    dead = x->fp;
+  }
+
+  emu_unlock(&list_lock);
+  free(dead);
+  return n;
 }
 
 FILE* emu_stdio_new(int fd, int sflags, int oflags) {
@@ -184,15 +219,21 @@ void flockfile(FILE* fp) {
   x->depth = 1;
 }
 
-/* The child of fork (fork.c): the streams that other threads had locked are free. */
+/* The child of fork (fork.c): the streams that other threads had locked are free. The walks of other threads are gone;
+   a walk of this thread, which called fork in a function of a stream, has locked its stream. */
 void emu_stdio_after_fork(void) {
   unsigned long me = emu_tself();
 
-  for (struct emu_fx* x = list; x; x = x->next) {
+  for (struct emu_fx *x = list, *next; x; x = next) {
+    next = x->next;
+
     if (x->owner != me) {
       x->owner = 0;
       x->depth = 0;
       x->lk = 0;
+      x->refs = 0;
+      if (x->closed)
+        emu_stdio_discard(x->fp);
     }
   }
 }
@@ -526,7 +567,9 @@ size_t fread(void* ptr, size_t size, size_t count, FILE* fp) {
 
   if (count > (size_t)-1 / size) {
     errno = EINVAL;
+    flockfile(fp);
     fp->_flags |= __SERR;
+    funlockfile(fp);
     return 0;
   }
 
@@ -818,7 +861,9 @@ size_t fwrite(const void* ptr, size_t size, size_t count, FILE* fp) {
 
   if (count > (size_t)-1 / size) {
     errno = EINVAL;
+    flockfile(fp);
     fp->_flags |= __SERR;
+    funlockfile(fp);
     return 0;
   }
 
@@ -892,35 +937,24 @@ int getw(FILE* fp) {
 
 /* Flush the line buffered streams that are written, except one. */
 static void flush_line_buffered(FILE* except) {
-  struct emu_fx* x;
-  int zero = 0;
+  const int flags = __SLBF | __SWR;
 
-  /* Never wait for the list: a thread that holds a stream may be here while another one that holds the list waits
-     for that stream (fflush(NULL)). */
-  if (!__atomic_compare_exchange_n(&list_lock, &zero, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
-    return;
-
-  for (x = list; x; x = x->next) {
+  for (struct emu_fx* x = next_stream(NULL, flags); x; x = next_stream(x, flags)) {
     FILE* fp = x->fp;
 
-    if (fp != except && (fp->_flags & (__SLBF | __SWR)) == (__SLBF | __SWR) && !ftrylockfile(fp)) {
+    /* Not a stream that another thread holds: it may wait for the one that this thread holds. */
+    if (fp != except && !ftrylockfile(fp)) {
       sflush(fp);
       funlockfile(fp);
     }
   }
-  emu_unlock(&list_lock);
 }
 
 static int fflush_all(int locked) {
-  struct emu_fx* x;
   int r = 0;
 
-  emu_lock(&list_lock);
-  for (x = list; x; x = x->next) {
+  for (struct emu_fx* x = next_stream(NULL, __SWR); x; x = next_stream(x, __SWR)) {
     FILE* fp = x->fp;
-
-    if (!(fp->_flags & __SWR))
-      continue;
 
     if (locked) {
       flockfile(fp);
@@ -934,7 +968,7 @@ static int fflush_all(int locked) {
       sflush(fp);
     }
   }
-  emu_unlock(&list_lock);
+
   return r;
 }
 
@@ -988,7 +1022,9 @@ int ferror(FILE* fp) {
 }
 
 void clearerr(FILE* fp) {
+  flockfile(fp); /* the other flags of the stream change with its lock held */
   fp->_flags &= ~(__SERR | __SEOF);
+  funlockfile(fp);
 }
 
 int fileno(FILE* fp) {
@@ -1294,10 +1330,8 @@ int fclose(FILE* fp) {
   r = release(fp);
   funlockfile(fp);
 
-  if (!x->is_std) {
-    unlist(x);
-    free(fp);
-  }
+  if (!x->is_std)
+    emu_stdio_discard(fp);
 
   return r;
 }
@@ -1342,10 +1376,8 @@ FILE* freopen(const char* path, const char* mode, FILE* fp) {
     release(fp);
     funlockfile(fp);
 
-    if (!x->is_std) {
-      unlist(x);
-      free(fp);
-    }
+    if (!x->is_std)
+      emu_stdio_discard(fp);
 
     errno = err;
     return NULL;

@@ -738,13 +738,17 @@ int vsscanf(const char* s, const char* f, va_list ap) {
 
 int vfscanf(FILE* fp, const char* f, va_list ap) {
   struct src in;
+  int r;
 
   in.get = file_get;
   in.unget = file_unget;
   in.fp = fp;
   in.wf = NULL;
   in.nread = 0;
-  return __emu_vscanf(&in, f, ap);
+  flockfile(fp); /* the input of one call stays together */
+  r = __emu_vscanf(&in, f, ap);
+  funlockfile(fp);
+  return r;
 }
 
 int vscanf(const char* f, va_list ap) {

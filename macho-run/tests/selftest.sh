@@ -399,6 +399,7 @@ stdio-file stdio-file 0 -- --timeout 60
 stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60
 stdio-thread stdio-thread 0 -- --timeout 120
+stdio-locks stdio-locks 0 -- --timeout 60
 thr-files thr-files 0 -- --timeout 60"
 # thr-fork-tls has __thread variables, which these targets have from iOS 9 on only (the test tlv).
 case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k) TABLE=$(echo "$TABLE" | grep -v '^thr-fork-tls ');; esac
@@ -638,7 +639,7 @@ if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
 fi
 # The threads of Unicorn take turns on one CPU: the open of a FIFO and F_SETLKW cannot wait for another of them.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
-  TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed 's/^thr-end .*/& --env TURNS=1/')
+  TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed -E 's/^(thr-end|stdio-locks) .*/& --env TURNS=1/')
 fi
 # Real threads cannot detect a deadlock: the time limit ends the run (117).
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then

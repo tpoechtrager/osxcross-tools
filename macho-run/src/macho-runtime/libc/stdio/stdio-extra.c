@@ -98,12 +98,17 @@ ssize_t getline(char** lineptr, size_t* n, FILE* fp) {
 
 /* The line stays valid until the next call on the stream; FILE._lb holds it. */
 char* fgetln(FILE* fp, size_t* len) {
-  char* buf = (char*)fp->_lb._base;
-  size_t n = (size_t)fp->_lb._size;
-  ssize_t r = getdelim(&buf, &n, '\n', fp);
+  char* buf;
+  size_t n;
+  ssize_t r;
 
+  flockfile(fp);
+  buf = (char*)fp->_lb._base;
+  n = (size_t)fp->_lb._size;
+  r = getdelim(&buf, &n, '\n', fp);
   fp->_lb._base = (unsigned char*)buf;
   fp->_lb._size = (int)n;
+  funlockfile(fp);
   *len = r < 0 ? 0 : (size_t)r;
   return r < 0 ? NULL : buf;
 }

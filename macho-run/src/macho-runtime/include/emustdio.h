@@ -16,6 +16,8 @@ struct emu_fx {
   int* wline;           /* the line of fgetwln */
   size_t wline_size;    /* its elements */
   struct emu_fx* next; /* all streams, for fflush(NULL) and exit */
+  int refs;            /* the threads that are at this stream in a walk over the list */
+  int closed;          /* the last of them removes and frees the stream */
   FILE* fp;
 };
 

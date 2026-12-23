@@ -178,6 +178,7 @@ wchar* fgetws(wchar* s, int n, FILE* fp) {
 wchar* fgetwln(FILE* fp, size_t* len) {
   struct emu_fx* x = EMU_FX(fp);
   size_t n = 0;
+  wchar* line;
   int c = 0;
 
   flockfile(fp);
@@ -205,9 +206,10 @@ wchar* fgetwln(FILE* fp, size_t* len) {
     x->wline[n++] = c;
   }
 
+  line = n ? x->wline : NULL;
   funlockfile(fp);
   *len = n;
-  return n ? x->wline : NULL;
+  return line;
 }
 
 /* ---- output ---- */
