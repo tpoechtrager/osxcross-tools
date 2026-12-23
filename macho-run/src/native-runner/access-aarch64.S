@@ -29,6 +29,12 @@ access_read8:
   mov       w0, #0
   ret
 
+  .globl    access_write4
+access_write4:
+  str       w1, [x0]
+  mov       w0, #0
+  ret
+
   .globl    access_clean
 access_clean:
   dc        cvac, x0

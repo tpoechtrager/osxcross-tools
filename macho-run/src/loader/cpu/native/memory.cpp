@@ -212,6 +212,7 @@ bool NativeCpu::unmap(uint64_t addr, uint64_t size) {
   split(addr);
   split(end);
   forgetFileback(addr, end);
+  forgetStubs(addr, end);
 
   for (auto it = regions.lower_bound(addr); it != regions.end() && it->first < end;) {
     release(it->second);
@@ -491,6 +492,25 @@ bool NativeCpu::write(uint64_t addr, const void* buf, size_t n) {
 // runs: those of the program and the area of the helper. What is not the program's (the helper, its stack, the vdso
 // and vvar pages, some of which fault when read) has no access for the program.
 bool NativeCpu::region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) {
+  const bool found = hostRegion(addr, start, end, prot);
+  auto it = stubAreas.upper_bound(addr);
+
+  if (it != stubAreas.begin() && std::prev(it)->second > addr) {
+    --it;
+  }
+
+  // The helper may not have mapped the area yet.
+  if (it != stubAreas.end() && (!found || it->first < *start)) {
+    *start = it->first;
+    *end = it->second;
+    *prot = 0;
+    return true;
+  }
+
+  return found;
+}
+
+bool NativeCpu::hostRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) {
   FILE* f = pid > 0 ? fopen(fmt("/proc/%d/maps", (int)pid).c_str(), "re") : nullptr;
 
   if (f) {

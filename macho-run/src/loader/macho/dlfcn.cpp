@@ -112,6 +112,10 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
         }
       }
 
+      if (k->stubs) {
+        mem.unmap(k->stubs, k->stubSize);
+      }
+
       k->loaded = false;
 
       for (auto it = byPath.begin(); it != byPath.end();) {
@@ -168,6 +172,8 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
             throw Fail(EXIT_INTERNAL, "internal error: mem_protect");
           }
         }
+
+        patchImage(mem, images[i]->d, images[i]->slide, images[i]->stubs, images[i]->stubSize);
       }
     }
   } catch (Fail& f) {
@@ -406,6 +412,10 @@ void DynLoader::unloadPending() {
       if (s.vmsize && s.name != "__PAGEZERO") {
         mem.unmap(s.vmaddr + k->slide, roundup(s.vmsize, page));
       }
+    }
+
+    if (k->stubs) {
+      mem.unmap(k->stubs, k->stubSize);
     }
 
     if (k->slot >= 0) {

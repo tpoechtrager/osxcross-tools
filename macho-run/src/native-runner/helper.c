@@ -19,7 +19,10 @@
  *                     C library, the next descriptor is the shared table, struct shared),
  *                     13 the next descriptor is the lifeline of the child that 14 starts: fork this process, the next
  *                     descriptor is the channel of the child (see fork_child),
- *                     15 the process group is the address, or 0 for a new session.
+ *                     15 the process group is the address, or 0 for a new session,
+ *                     17 (aarch64) instructions in the text at address, size may be replaced (patch-aarch64.h), with
+ *                     stubs in the free area whose address is in the protection: its low 12 bits are the size in
+ *                     units of 64 KB, 18 (aarch64) the next descriptor is the memory for the counters of that.
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
  *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
@@ -29,8 +32,8 @@
  *                     host. Kind 5 answers operation 14: the first of the four u64 is the pid or a negative errno.
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
  * registers of a signal handler of the program. A fault of the helper's own code ends the helper with the signal.
- * On aarch64 the handler of SIGILL first tries to execute the instruction itself (emulate-aarch64.h). The loader does
- * not see an instruction that is emulated, only a fault of its access to memory.
+ * On aarch64 the handler of SIGILL first tries to execute the instruction itself (emulate-aarch64.h) and then to
+ * replace it (patch-aarch64.h). The loader does not see that, only a fault of an access to memory.
  * With real threads (op 9) every thread of the program is a thread of this process with a channel of its own, and a
  * message that has operations carries a sequence number (the third word of the header): threads apply the
  * operations in the order of the numbers. emu_fwait, emu_fwake, emu_tyield and emu_texit do not go to the loader:
@@ -210,7 +213,21 @@ typedef unsigned int reg_t;
 #endif
 
 #if defined(__aarch64__)
-#include "emulate-aarch64.h"
+#include "patch-aarch64.h"
+#else
+/* Nothing is replaced in the program. */
+static inline void patch_lock(void) {
+}
+
+static inline void patch_unlock(void) {
+}
+
+static inline void patch_unlock_child(void) {
+}
+
+static inline void patch_forget(unsigned long long start, unsigned long long size, int remapped) {
+  (void)start, (void)size, (void)remapped;
+}
 #endif
 
 typedef unsigned int u32;
@@ -452,6 +469,7 @@ static void fork_child(struct hthr* t, int sock, int life) {
   t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
   applied = 0;
   spawn_lock = 0;
+  patch_unlock_child();
   new_slice = 1; /* timers are not inherited */
 
   sc(NR_fcntl, life, 8 /* F_SETOWN */, (long)t->out.tid, 0, 0, 0);
@@ -542,12 +560,14 @@ static int getmsg(struct hthr* t) {
       int life = fork_life;
 
       fork_life = -1;
+      patch_lock(); /* with vfork the other threads run on, and the child gets their copy of the text */
       r = sc(NR_clone, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
       if (r == 0) {
         fork_child(t, *fd, life);
         return 0;
       }
 
+      patch_unlock();
       sc(NR_close, *fd++, 0, 0, 0, 0, 0);
       sc(NR_close, life, 0, 0, 0, 0, 0);
       t->out.kind = 5;
@@ -579,10 +599,32 @@ static int getmsg(struct hthr* t) {
       continue;
     }
 
+#if defined(__aarch64__)
+    if (op[0] == 17) {
+      patch_lock();
+      patch_add_text(op[1], op[2], op[3] & ~0xfffull, (op[3] & 0xfff) << 16);
+      patch_unlock();
+      continue;
+    }
+
+    if (op[0] == 18) {
+      if (!fd)
+        die(121);
+      r = sc(NR_mmap, 0, sizeof *patch_counters, 3, 1 /* MAP_SHARED */, *fd, 0);
+      sc(NR_close, *fd++, 0, 0, 0, 0, 0);
+      if (r > 0 || r <= -4096)
+        patch_counters = (struct patch_counters*)r;
+      continue;
+    }
+#endif
+
     if (op[0] == 12) { /* shmat with SHM_REMAP; SHM_RDONLY without PROT_WRITE, SHM_EXEC with PROT_EXEC */
       long flags = 040000 | (op[3] & 2 ? 0 : 010000) | (op[3] & 4 ? 0100000 : 0);
 
+      patch_lock();
+      patch_forget(op[1], op[2], 1);
       r = sc(NR_shmat, (long)(op[3] >> 8), op[1], flags, 0, 0, 0);
+      patch_unlock();
       if (r < 0 && r > -4096)
         die(121);
       continue;
@@ -605,6 +647,12 @@ static int getmsg(struct hthr* t) {
       continue;
     }
 
+    /* The instructions that are replaced must be those of the mapping that patch_add_text() was told about. A page that
+     * is only made readable and executable once more stays that. */
+    patch_lock();
+    if (op[0] != 1 || op[3] != 5)
+      patch_forget(op[1], op[2], op[0] != 1);
+
     if (op[0] == 0 || op[0] == 3) { /* MAP_SHARED or MAP_PRIVATE, with MAP_FIXED; the protection is in the low byte
                                        of op[3], the file offset in pages above it */
       long flags = (op[0] == 0 ? 0x01 : 0x02) | 0x10;
@@ -622,6 +670,7 @@ static int getmsg(struct hthr* t) {
     } else {
       r = sc(NR_munmap, op[1], op[2], 0, 0, 0, 0);
     }
+    patch_unlock();
 
     if (r < 0 && r > -4096)
       die(121);
@@ -1103,6 +1152,17 @@ static int in_helper(void* uc) {
   return (r[S_PC] & ~(reg_t)1) >= (uptr)__base && (r[S_PC] & ~(reg_t)1) < (uptr)__end;
 }
 
+/* The registers of the program in UC are those of the instruction that a stub stands for, or behind it. */
+static void leave_stub(void* uc) {
+#if defined(__aarch64__)
+  reg_t* r = UC_REGS(uc);
+
+  patch_leave((uint64_t*)r, (uint64_t*)&r[S_PC], (uint64_t*)&r[CTX_FLAGS], 0);
+#else
+  (void)uc;
+#endif
+}
+
 static void on_alarm(int sig, void* info, void* uc) {
   (void)sig;
 
@@ -1116,6 +1176,7 @@ static void on_alarm(int sig, void* info, void* uc) {
   if (in_helper(uc))
     return;
 
+  leave_stub(uc);
   struct hthr* t = ME();
 
   if (real && t->sh->held && t->sh->held == LAST_SIGNAL && !t->sh->stop) {
@@ -1173,6 +1234,24 @@ static void on_fault(int sig, void* info, void* uc) {
     return;
   }
 
+#if defined(__aarch64__)
+  if (*(int*)((char*)info + 8) > 0) {
+    reg_t* r = UC_REGS(uc);
+    uint32_t insn;
+    uint64_t site;
+
+    /* A fault in a stub is that of the instruction, which the emulation reports. It cannot run here, where a second
+     * fault with the same signal would end the helper. The first word of the stub is the instruction: it raises SIGILL.
+     * Only a CPU that has the instruction faults at that word itself. */
+    if (patch_original(pc, &insn, &site))
+      r[S_PC] = site;
+    else if (patch_leave((uint64_t*)r, (uint64_t*)&r[S_PC], (uint64_t*)&r[CTX_FLAGS], 1) == PATCH_BEFORE)
+      return;
+  } else {
+    leave_stub(uc);
+  }
+#endif
+
   record_fault(t, sig, info, uc);
   interrupted(t, uc, info, 3);
 }
@@ -1222,11 +1301,23 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
   struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0, fp ? (uint32_t*)fp : 0,
                             fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS], (uint64_t*)&r[S_PC],
                             &t->pstate_bits};
-  uint64_t insn;
-  int code = *(int*)((char*)info + 8);
+  uint64_t insn, site = r[S_PC];
+  uint32_t word;
+  int code = *(int*)((char*)info + 8), from_stub = 0;
 
   /* An si_code that is not positive: sent with kill, not raised by the instruction at pc. */
-  if (in_helper(uc) || code <= 0 || access_load4(r[S_PC], &insn) != ACCESS_DONE) {
+  if (in_helper(uc) || code <= 0) {
+    on_fault(sig, info, uc);
+    return;
+  }
+
+  /* From on_fault: the instruction has faulted in a stub. Its word in the program is the branch to the stub, and going
+   * there again would never end. */
+  if (patch_original(site, &word, &site)) {
+    from_stub = 1;
+    insn = word;
+    r[S_PC] = site;
+  } else if (access_load4(site, &insn) != ACCESS_DONE) {
     on_fault(sig, info, uc);
     return;
   }
@@ -1240,12 +1331,16 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
 
   switch (emulate_insn((u32)insn, &state)) {
     case EMU_UNKNOWN:
-      on_fault(sig, info, uc);
+      if (!patch_replaced((u32)insn, site))
+        on_fault(sig, info, uc);
       return;
     case EMU_DONE:
       r[S_PC] += 4;
-      return;
+      /* fall through */
     case EMU_JUMP:
+      patch_count(&patch_counters->emulated[a64_decode((u32)insn)]);
+      if (!from_stub && code == 1 /* ILL_ILLOPC */ && patch_seen(site))
+        patch_insn((u32)insn, site);
       return;
     case EMU_FAULT: /* on_fault has recorded it */
       break;

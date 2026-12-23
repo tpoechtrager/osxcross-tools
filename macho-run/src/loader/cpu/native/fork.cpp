@@ -455,6 +455,8 @@ void NativeCpu::becomeChild(Chan& ch, int table) {
     *lastSignal() = 1;
     ops.push_back({RealThreads, (uint64_t)guestWord, libStart, libSize, table, true, nullptr, false});
   }
+
+  startCounters(); // its own ones, after the fork the memory is that of the parent
 }
 
 // The child maps the copies of the memory over the mappings of the parent.

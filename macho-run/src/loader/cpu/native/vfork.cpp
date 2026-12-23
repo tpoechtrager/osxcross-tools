@@ -402,6 +402,7 @@ void NativeCpu::dropLocal(uint64_t a, uint64_t e) {
   split(a);
   split(e);
   forgetFileback(a, e);
+  forgetStubs(a, e);
 
   for (auto it = regions.lower_bound(a); it != regions.end() && it->first < e;) {
     munmap(it->second.local, it->second.end - it->second.start);

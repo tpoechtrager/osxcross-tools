@@ -143,6 +143,13 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
 // Fails when segment SEG of SIZE bytes at ADDR lies outside what the runner can map (Memory::lowestAddress,
 // Memory::highestAddress).
 void checkAddress(Memory& mem, uint64_t addr, uint64_t size, const std::string& path, const std::string& seg);
+// The size of the area for stubs that the runner wants for the text of the image D (Memory::stubSize), 0: none.
+uint64_t stubSizeOf(const Memory& mem, const Bytes& d);
+// The address of a free area of SIZE bytes near the program, whose segments are from LO to HI, 0: none.
+uint64_t findStubs(Memory& mem, uint64_t lo, uint64_t hi, uint64_t size);
+// Memory::patchText for the image D of a dyld-linked program, slid by SLIDE. The segments must have their final
+// protection.
+void patchImage(Memory& mem, const Bytes& d, uint64_t slide, uint64_t stubs, uint64_t stubSize);
 uint64_t loadImage(Memory& mem, const Bytes& d, const std::string& path);
 // The pointers of the static arm64e image D, which loadMacho has mapped: ld64 links them into chains with
 // -threaded_starts_section. Nothing to do for other images.

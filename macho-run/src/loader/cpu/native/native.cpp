@@ -152,11 +152,18 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHan
     ops.push_back({Addr32, 0, 0, 0, -1, false, nullptr, false});
   }
 
+  startPatches();
+  startCounters();
+
   try {
     launch();
   } catch (Fail&) {
     setHelper(-1);
   } // the helper starts now, while the loader parses and maps; run() reports a failure
+}
+
+const Slots* NativeCpu::a64Slots() {
+  return &SLOTS_A64;
 }
 
 NativeCpu::~NativeCpu() {
@@ -670,7 +677,7 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
 
       if (o.kind == MappingOp::MapShared || o.kind == MappingOp::MapPrivate ||
           o.kind == MappingOp::Spawn || o.kind == MappingOp::RealThreads || o.kind == MappingOp::ForkLife ||
-          o.kind == MappingOp::Fork) {
+          o.kind == MappingOp::Fork || o.kind == MappingOp::InsnCounts) {
         fds.push_back(o.fd);
       }
     }
@@ -899,6 +906,8 @@ void NativeCpu::takeHelperTimes(uint64_t& user, uint64_t& system) {
 }
 
 void NativeCpu::killHelper(bool wait) {
+  printCounters();
+
   // The times of a helper that is reaped here go to this process and from there to its parent.
   if (pid > 0 && (lifeFd >= 0 || !wait)) {
     addProcessTimes(pid, lostUserUs, lostSystemUs);

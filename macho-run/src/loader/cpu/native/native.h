@@ -46,7 +46,10 @@ enum MappingOp : uint64_t {
   ForkLife = 13, // the descriptor of the lifeline for the next Fork
   Fork = 14,     // the descriptor of the channel for the child; the helper answers with TrapForked
   SetGroup = 15, // address: the process group, 0 for a new session
-  PtrauthOff = 16 // arm64e: switch the keys of the thread off (new threads inherit that); ends the helper if it cannot
+  PtrauthOff = 16, // arm64e: switch the keys of the thread off (new threads inherit that); ends the helper if it cannot
+  PatchText = 17, // address, size: text in which the helper may replace instructions; prot: the area for its stubs,
+                  // with the size of the area in units of 64 KB in the low 12 bits
+  InsnCounts = 18 // the descriptor of the memory for InsnCounters
 };
 
 // The kind of a message of the helper after the register block.
@@ -69,6 +72,12 @@ struct Shared {
   uint32_t waiting; // the thread is in a futex wait, and the block holds its registers
   uint32_t tid;     // the thread in the host, 0 until it runs
   uint32_t held;    // the thread leaves SIGALRM alone inside the C library while this is the number of the last signal
+};
+
+// struct patch_counters in native-runner/patch-aarch64.h.
+struct InsnCounters {
+  uint64_t emulated[64], patched[64]; // by enum a64_kind
+  uint64_t retried, rewound, finished, faulted, noStub;
 };
 
 enum { SharedCount = 8192, SharedSize = 512 }; // NSHARED and SHARED_SIZE of the helper
@@ -116,6 +125,10 @@ public:
   bool write(uint64_t addr, const void* buf, size_t n) override;
 
   bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override;
+
+  uint64_t stubSize(uint64_t textSize) const override;
+  void patchText(uint64_t addr, uint64_t size, uint64_t stubs, uint64_t stubSize) override;
+  void printCounters() override;
 
   // ---- Cpu ----
   uint64_t regVal(int slot) const;
@@ -413,6 +426,15 @@ private:
   std::vector<Op> ops;
   std::map<uint64_t, uint64_t> fileback; // ranges that are still the file (start, end; whole pages)
 
+  // MACHO_RUN_PATCH: the areas of patchText (start, end), and the counters of MACHO_RUN_INSN_COUNTS (patch.cpp).
+  bool patches = false;
+  std::map<uint64_t, uint64_t> stubAreas;
+  InsnCounters* counters = nullptr;
+  static const Slots* a64Slots();
+  void startPatches();
+  void forgetStubs(uint64_t a, uint64_t e);
+  void startCounters();
+
   pid_t pid = -1;
   uint64_t lostUserUs = 0, lostSystemUs = 0; // of helpers that ended without being reaped (takeHelperTimes)
   int lifeFd = -1; // of a helper that a fork made: the write end of its lifeline
@@ -448,6 +470,8 @@ private:
   void release(Region& r);
 
   void forgetFileback(uint64_t a, uint64_t e);
+
+  bool hostRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot);
 
   // Make the file pages in ADDR..ADDR+N memfd pages (a copy of their contents), in this process and
   // in the helper.

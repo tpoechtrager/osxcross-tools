@@ -93,6 +93,17 @@ public:
     return false;
   }
 
+  // The size of the free area that patchText needs for SIZE bytes of text, a multiple of 64 KB. 0: this runner does not
+  // change the text of the program.
+  virtual uint64_t stubSize(uint64_t) const {
+    return 0;
+  }
+
+  // The text ADDR..ADDR+SIZE of an image has its final protection, readable and executable. The runner may replace
+  // instructions there that the CPU lacks, where the program still has the pages of the file. STUBS..STUBS+STUBSIZE is
+  // for the code that it adds: it must be free, and belongs to the runner until unmap.
+  virtual void patchText(uint64_t, uint64_t, uint64_t, uint64_t) {}
+
   // Write 8-byte pointers. A runner that checks the signatures of arm64e pointers signs them.
   virtual void writeAuthPointers(const std::vector<AuthPointer>& pointers);
 

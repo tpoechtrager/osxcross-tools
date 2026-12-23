@@ -263,6 +263,7 @@ void Machine::exitWith(const std::function<int()>& program) {
   fflush(nullptr);
   if (cpu_) { // null when the program could not be set up
     calls.reportTimes();
+    cpu_->printCounters();
   }
   machSessionCleanup();
   hostTerminal::restore();

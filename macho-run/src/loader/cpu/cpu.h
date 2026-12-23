@@ -257,6 +257,9 @@ public:
   // parent of this process: those that have ended without being reaped, and the one that still runs.
   virtual void takeHelperTimes(uint64_t&, uint64_t&) {}
 
+  // The diagnosis of MACHO_RUN_INSN_COUNTS=1, at the end of the program.
+  virtual void printCounters() {}
+
   // vfork(): the child uses the memory of this process, and the call returns here when the child has started another
   // program or has ended. False from canVfork: the runner can only copy.
   virtual bool canVfork() const {

@@ -843,6 +843,59 @@ void checkAddress(Memory& mem, uint64_t addr, uint64_t size, const std::string& 
   }
 }
 
+// Go runs on small stacks without a guard page and takes signals on another stack, so the stubs, which save registers
+// below the red zone, could write into a neighbouring stack.
+uint64_t stubSizeOf(const Memory& mem, const Bytes& d) {
+  uint64_t size = 0;
+
+  for (auto& seg : machoSegments(d)) {
+    size = seg.name == "__TEXT" ? seg.vmsize : size;
+
+    for (auto& s : seg.secs) {
+      if (s.name == "__go_buildinfo") {
+        return 0;
+      }
+    }
+  }
+
+  return size ? mem.stubSize(size) : 0;
+}
+
+uint64_t findStubs(Memory& mem, uint64_t lo, uint64_t hi, uint64_t size) {
+  // What the loader maps later: the heap, the stack and the dylibs of a 32-bit program lie from HEAP_BASE to 2 GB, the
+  // dylibs of a 64-bit program from 12 GB up.
+  auto usable = [&](uint64_t a) {
+    if (a < mem.lowestAddress() || (a + size > HEAP_BASE && (a < 1ull << 31 || a + size > 3ull << 32))) {
+      return false;
+    }
+
+    for (uint64_t p = a; p < a + size; p += PAGE) {
+      uint8_t b;
+
+      if (mem.read(p, &b, 1)) { // the C library, or another segment
+        return false;
+      }
+    }
+
+    return true;
+  };
+  const uint64_t unit = 0x10000, before = lo & ~(unit - 1), behind = roundup(hi, unit);
+
+  if (before > size && usable(before - size)) {
+    return before - size;
+  }
+
+  return size && usable(behind) ? behind : 0;
+}
+
+void patchImage(Memory& mem, const Bytes& d, uint64_t slide, uint64_t stubs, uint64_t stubSize) {
+  for (auto& seg : machoSegments(d)) {
+    if (stubs && seg.name == "__TEXT") {
+      mem.patchText(seg.vmaddr + slide, seg.vmsize, stubs, stubSize);
+    }
+  }
+}
+
 uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bits) {
   if (d.size() < 28) {
     throw Fail(EXIT_BAD_IMAGE, path + ": too short for a Mach-O file");

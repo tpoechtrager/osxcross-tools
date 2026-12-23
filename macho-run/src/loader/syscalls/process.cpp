@@ -479,8 +479,21 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   const std::string& osVersion = machine.options().osVersionText;
   std::string versionEnv = "MACHO_RUN_OS_VERSION=" + osVersion;
 
+  // And the switch and the diagnosis of the replaced instructions (cpu/native/patch.cpp).
+  std::vector<std::string> patchEnv;
+
+  for (const char* name : {"MACHO_RUN_PATCH", "MACHO_RUN_INSN_COUNTS"}) {
+    if (const char* value = getenv(name)) {
+      patchEnv.push_back(std::string(name) + "=" + value);
+    }
+  }
+
   if (loader) {
     ev.push_back(const_cast<char*>(machEnv.c_str()));
+
+    for (auto& v : patchEnv) {
+      ev.insert(ev.begin(), const_cast<char*>(v.c_str()));
+    }
 
     if (!osVersion.empty()) {
       ev.insert(ev.begin(), const_cast<char*>(versionEnv.c_str()));

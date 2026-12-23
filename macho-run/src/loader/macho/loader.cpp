@@ -320,11 +320,13 @@ Image* DynLoader::loadDylib(const std::string& path, const std::string& real, Im
     }
   }
 
+  // The area for stubs is in front of it: __TEXT is the first segment, and a branch reaches 128 MB.
   uint64_t size = roundup(img->segEnd() - lo, page);
-  uint64_t b = place(size);
-  img->slide = b - lo;
-  img->mapLo = b;
-  img->mapSize = size;
+  img->stubSize = stubSizeOf(mem, img->d);
+  img->mapSize = img->stubSize + size;
+  img->mapLo = place(img->mapSize);
+  img->stubs = img->stubSize ? img->mapLo : 0;
+  img->slide = img->mapLo + img->stubSize - lo;
   img->handle = (uint64_t)owned.size() << 4;
   map(img);
   images.push_back(img);
@@ -644,6 +646,12 @@ void DynLoader::load(const Bytes& d, const std::string& path) {
   byPath[realPath(path)] = mainimg;
   mainimg->handle = (uint64_t)owned.size() << 4;
   map(mainimg);
+  mainimg->stubSize = stubSizeOf(mem, d);
+
+  if (mainimg->stubSize) {
+    mainimg->stubs = findStubs(mem, lo + mainimg->slide, mainimg->segEnd() + mainimg->slide, mainimg->stubSize);
+  }
+
   loadDeps(mainimg);
   mainAddress = main_sym;
 
@@ -710,6 +718,8 @@ uint64_t DynLoader::bind() {
         throw Fail(EXIT_INTERNAL, "internal error: mem_protect");
       }
     }
+
+    patchImage(mem, img->d, img->slide, img->stubs, img->stubSize);
   }
 
   mapDyldHeader();
