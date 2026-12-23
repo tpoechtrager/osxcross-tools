@@ -158,6 +158,10 @@ enum operands { ATOMIC, CAS, CASP, LOAD, OFFSET, VECTOR, UNARY, COMPARE, COMPARE
 
 #define HALF (1ul << 9 | 1ul << 10) /* scalar and vector */
 
+static int cpu_has(unsigned long hwcap) {
+  return (getauxval(AT_HWCAP) & hwcap) == hwcap;
+}
+
 static const struct group {
   const char* name;
   unsigned long hwcap;
@@ -223,6 +227,20 @@ static const struct group {
     {"fmlal2, fmlsl2", 1ul << 23, 0x2e20cc00, 0x40800000, VECTOR, MIXED, 0x2a99d3252fbbac4f},
     {"fmlal, fmlsl by element", 1ul << 23, 0x0f800000, 0x40304800, VECTOR, MIXED, 0x89e622b3091f3ad1},
     {"fmlal2, fmlsl2 by element", 1ul << 23, 0x2f808000, 0x40304800, VECTOR, MIXED, 0xd92ea2cbbc8f86eb},
+    {"aese, aesd", 1ul << 3, 0x4e284800, 0x00001000, UNARY, 0, 0xc598e88d02bf9945},
+    {"aesmc, aesimc", 1ul << 3, 0x4e286800, 0x00001000, UNARY, 0, 0xce09f3c67bae2e39},
+    {"pmull, pmull2", 1ul << 4, 0x0ee0e000, 0x40000000, VECTOR, 0, 0xe3d3d6433f828152},
+    {"sha1c, sha1p, sha1m, sha1su0", 1ul << 5, 0x5e000000, 0x00003000, VECTOR, 0, 0x4713fac2c01810ee},
+    {"sha1h, sha1su1", 1ul << 5, 0x5e280800, 0x00001000, UNARY, 0, 0x278c2edb1ef9388c},
+    {"sha256h, sha256h2", 1ul << 6, 0x5e004000, 0x00001000, VECTOR, 0, 0x9d374a147a686101},
+    {"sha256su0", 1ul << 6, 0x5e282800, 0, UNARY, 0, 0x50c2119f7b05350d},
+    {"sha256su1", 1ul << 6, 0x5e006000, 0, VECTOR, 0, 0x7ebea95bb1697077},
+    {"sha512h, sha512h2", 1ul << 21, 0xce608000, 0x00000400, VECTOR, 0, 0xbbc572c0385658b9},
+    {"sha512su0", 1ul << 21, 0xcec08000, 0, UNARY, 0, 0x6161e9e3ed1a23bc},
+    {"sha512su1", 1ul << 21, 0xce608800, 0, VECTOR, 0, 0x0e6510115eb05577},
+    {"crc32b, crc32h, crc32cb, crc32ch", 1ul << 7, 0x1ac04000, 0x00001400, VECTOR, 0, 0xe99dca82a06c9bb5},
+    {"crc32w, crc32cw", 1ul << 7, 0x1ac04800, 0x00001000, VECTOR, 0, 0xa563e18b3255726f},
+    {"crc32x, crc32cx", 1ul << 7, 0x9ac04c00, 0x00001000, VECTOR, 0, 0x0518048275a56e76},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */
@@ -253,7 +271,7 @@ static int check(const struct group* g, int only_emulation) {
   struct regs start, cpu, emu;
   uint32_t fpsr, fpcr;
   uint64_t pstate;
-  struct emu_state s = {emu.x, emu.v, &fpsr, &fpcr, &pstate};
+  struct emu_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
 
   for (int i = 0; i < 32; i++) {
     start.x[i] = g->lanes == 16 ? random_integer() : random_value();
@@ -341,8 +359,11 @@ static int check(const struct group* g, int only_emulation) {
   cpu = start;
   run_insn(insn, &cpu);
 
+  /* A CPU without FP16 does not keep FZ16, which the instructions that it has ignore anyway. */
+  const uint32_t kept = cpu_has(HALF) ? fpcr : fpcr & ~(1u << 19);
+
   if (result == EMU_DONE && !memcmp(cpu.x, emu.x, sizeof cpu.x) && !memcmp(cpu.v, emu.v, sizeof cpu.v) &&
-      !memcmp(memory, emulated, MEMORY) && cpu.fpsr == fpsr && cpu.fpcr == fpcr && cpu.nzcv == pstate)
+      !memcmp(memory, emulated, MEMORY) && cpu.fpsr == fpsr && cpu.fpcr == kept && cpu.nzcv == pstate)
     return 0;
 
   printf("%s: 0x%08x: result %d\n", g->name, (unsigned)insn, (int)result);
@@ -388,7 +409,7 @@ static int check_all(const struct group* g, unsigned step) {
         struct regs cpu = {0}, emu;
         uint32_t fpsr = 0, fpcr = (mode & 3) << 22 | (mode >> 2 & 1) << 19 | (mode >> 3) << 25;
         uint64_t pstate = 0;
-        struct emu_state s = {emu.x, emu.v, &fpsr, &fpcr, &pstate};
+        struct emu_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
 
         cpu.x[1] = (uint64_t)(int16_t)value << value % 47;
         cpu.x[31] = (uint64_t)memory + MEMORY / 2;
@@ -440,7 +461,7 @@ int main(int argc, char** argv) {
     if (all && (groups[i].lanes != 16 || (groups[i].operands != UNARY && groups[i].operands != COMPARE_ZERO)))
       continue;
     used++;
-    if (!only_emulation && !(getauxval(AT_HWCAP) & groups[i].hwcap)) {
+    if (!only_emulation && !cpu_has(groups[i].hwcap)) {
       printf("%s: skipped, the CPU lacks it\n", groups[i].name);
       continue;
     }

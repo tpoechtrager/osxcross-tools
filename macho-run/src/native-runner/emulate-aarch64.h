@@ -1,5 +1,5 @@
-/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FP16, FHM, FCMA and JSCVT for CPUs
- * without them. It knows the registers and the memory of the program, but no signals and nothing of the loader. */
+/* Emulation of the arm64 instructions that code for the Apple M1 can use and an ARMv8.0 CPU lacks, see a64_kind in
+ * insn-aarch64.h. It knows the registers and the memory of the program, but no signals and nothing of the loader. */
 #ifndef EMULATE_AARCH64_H
 #define EMULATE_AARCH64_H
 #include "insn-aarch64.h"
@@ -26,6 +26,9 @@ enum emu_result {
 };
 
 enum emu_result emulate_insn(uint32_t insn, struct emu_state* s);
+
+/* emulate-crypto-aarch64.c: AES, PMULL, SHA1, SHA256, SHA512 and CRC32. */
+enum emu_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct emu_state* s);
 
 /* emulate-float-aarch64.c: JSCVT and FCMA in single and double precision. s->v is not 0. */
 enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_state* s);

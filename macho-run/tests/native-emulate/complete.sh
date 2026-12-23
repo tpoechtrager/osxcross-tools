@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# complete.sh [GROUP]: whether the decoder of the native mode knows exactly the instructions of RDM, FP16, FHM, FCMA and
-# JSCVT, or of one of them (rdm, fp16, ...). llvm-mc (LLVM_MC, else from the PATH) is the reference, see complete.c.
+# complete.sh [GROUP]: whether the decoder of the native mode knows exactly the instructions of RDM, FP16, FHM, FCMA,
+# JSCVT, AES, PMULL, SHA1, SHA256, SHA3 and SHA512, or of one of them (rdm, fp16, ...). llvm-mc (LLVM_MC, else from the PATH) is the reference, see complete.c.
 # Takes a few seconds and some 100 MB in EMU_TMP, so it is not part of run.sh.
 set -e
 B=$(cd "$(dirname "$0")/../.." && pwd)
@@ -15,7 +15,7 @@ disassemble() { # part name features
     "$LLVM_MC" --disassemble --show-encoding -triple=aarch64 -mattr="$3" > "$OUT/$2.$1" 2>/dev/null
 }
 for ((i = 0; i < PARTS; i++)); do
-  disassemble "$i" with +v8a,+neon,+rdm,+fullfp16,+fp16fml,+complxnum,+jsconv &
+  disassemble "$i" with +v8a,+neon,+rdm,+fullfp16,+fp16fml,+complxnum,+jsconv,+aes,+sha2,+sha3 &
   disassemble "$i" without +v8a,+neon &
 done
 wait

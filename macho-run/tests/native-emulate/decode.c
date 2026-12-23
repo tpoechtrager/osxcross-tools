@@ -164,7 +164,6 @@ static const struct {
     {0x4f03f600, A64_UNKNOWN}, /* fmov v0.4s, #1.0 */
     /* Later features, encoded next to the ones above */
     {0xce420c20, A64_UNKNOWN}, /* sm3ss1 v0.4s, v1.4s, v2.4s, v3.4s */
-    {0xce628020, A64_UNKNOWN}, /* sha512h q0, q1, v2.2d */
     {0x4e829c20, A64_UNKNOWN}, /* usdot v0.4s, v1.16b, v2.16b */
     {0x6e42fc20, A64_UNKNOWN}, /* bfdot v0.4s, v1.8h, v2.8h */
     {0xf83fd020, A64_UNKNOWN}, /* ld64b x0, [x1] */
@@ -210,6 +209,52 @@ static const struct {
     {0x0f08e420, A64_UNKNOWN}, /* scvtf of bytes */
     {0x0e62ec20, A64_UNKNOWN}, /* fmlal, size 1 */
     {0x0fc20020, A64_UNKNOWN}, /* fmlal by element, size 3 */
+    /* The features of the Apple M1 besides those above, and the encodings next to them */
+    {0x4e284841, A64_AES}, /* aese v1.16b, v2.16b */
+    {0x4e285883, A64_AES}, /* aesd v3.16b, v4.16b */
+    {0x4e286841, A64_AES}, /* aesmc v1.16b, v2.16b */
+    {0x4e287bdf, A64_AES}, /* aesimc v31.16b, v30.16b */
+    {0x0ee2e020, A64_PMULL}, /* pmull v0.1q, v1.1d, v2.1d */
+    {0x4ee2e020, A64_PMULL}, /* pmull2 v0.1q, v1.2d, v2.2d */
+    {0x5e020020, A64_SHA1}, /* sha1c q0, s1, v2.4s */
+    {0x5e021020, A64_SHA1}, /* sha1p q0, s1, v2.4s */
+    {0x5e022020, A64_SHA1}, /* sha1m q0, s1, v2.4s */
+    {0x5e023020, A64_SHA1}, /* sha1su0 v0.4s, v1.4s, v2.4s */
+    {0x5e280820, A64_SHA1}, /* sha1h s0, s1 */
+    {0x5e281820, A64_SHA1}, /* sha1su1 v0.4s, v1.4s */
+    {0x5e024020, A64_SHA256}, /* sha256h q0, q1, v2.4s */
+    {0x5e025020, A64_SHA256}, /* sha256h2 q0, q1, v2.4s */
+    {0x5e282820, A64_SHA256}, /* sha256su0 v0.4s, v1.4s */
+    {0x5e026020, A64_SHA256}, /* sha256su1 v0.4s, v1.4s, v2.4s */
+    {0xce628020, A64_SHA512}, /* sha512h q0, q1, v2.2d */
+    {0xce628420, A64_SHA512}, /* sha512h2 q0, q1, v2.2d */
+    {0xcec08020, A64_SHA512}, /* sha512su0 v0.2d, v1.2d */
+    {0xce628820, A64_SHA512}, /* sha512su1 v0.2d, v1.2d, v2.2d */
+    {0x1ac24020, A64_CRC32}, /* crc32b w0, w1, w2 */
+    {0x1ac24420, A64_CRC32}, /* crc32h w0, w1, w2 */
+    {0x1ac24820, A64_CRC32}, /* crc32w w0, w1, w2 */
+    {0x9ac24c20, A64_CRC32}, /* crc32x w0, w1, x2 */
+    {0x1ac25020, A64_CRC32}, /* crc32cb w0, w1, w2 */
+    {0x1ac25420, A64_CRC32}, /* crc32ch w0, w1, w2 */
+    {0x1ac25820, A64_CRC32}, /* crc32cw w0, w1, w2 */
+    {0x9add5ffe, A64_CRC32}, /* crc32cx w30, wzr, x29 */
+    {0x0e284800, A64_UNKNOWN}, /* aese with Q 0 */
+    {0x4e684800, A64_UNKNOWN}, /* aese with size 1 */
+    {0x4e288800, A64_UNKNOWN}, /* two registers, opcode 8 */
+    {0x6e284800, A64_UNKNOWN}, /* aese with U */
+    {0x0e62e000, A64_UNKNOWN}, /* pmull of halfwords */
+    {0x0ea2e000, A64_UNKNOWN}, /* pmull of words */
+    {0x2ee2e000, A64_UNKNOWN}, /* pmull with U */
+    {0x5e007000, A64_UNKNOWN}, /* three-register SHA, opcode 7 */
+    {0x5e800000, A64_UNKNOWN}, /* sha1c with size 2 */
+    {0x7e000000, A64_UNKNOWN}, /* sha1c with U */
+    {0x5e283800, A64_UNKNOWN}, /* two-register SHA, opcode 3 */
+    {0x5e680800, A64_UNKNOWN}, /* sha1h with size 1 */
+    {0xcec08400, A64_UNKNOWN}, /* sm4e */
+    {0xce60c000, A64_UNKNOWN}, /* sm3partw1 */
+    {0x1ac04c00, A64_UNKNOWN}, /* crc32x with W */
+    {0x9ac04000, A64_UNKNOWN}, /* crc32b with X */
+    {0x1ac06000, A64_UNKNOWN}, /* two sources, opcode 24 */
 };
 
 int main(void) {

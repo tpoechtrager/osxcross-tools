@@ -21,7 +21,13 @@ enum a64_kind {
   A64_FP16,
   A64_FHM,
   A64_FCMA,
-  A64_JSCVT
+  A64_JSCVT,
+  A64_AES,
+  A64_PMULL,   /* of two doublewords; that of bytes is in every ARMv8 CPU */
+  A64_SHA1,
+  A64_SHA256,
+  A64_SHA512,
+  A64_CRC32
 };
 
 static inline enum a64_kind a64_decode(uint32_t insn) {
@@ -136,6 +142,27 @@ static inline enum a64_kind a64_decode(uint32_t insn) {
       {0xdff0fc00, 0x5f10e400, A64_FP16},
       {0x9ff0fc00, 0x0f10fc00, A64_FP16}, /* fcvtzs, fcvtzu */
       {0xdff0fc00, 0x5f10fc00, A64_FP16},
+      /* AES: aese, aesd, aesmc, aesimc */
+      {0xffffcc00, 0x4e284800, A64_AES},
+      {0xbfe0fc00, 0x0ee0e000, A64_PMULL},
+      {0xffe0fc00, 0x5e000000, A64_SHA1}, /* sha1c */
+      {0xffe0fc00, 0x5e001000, A64_SHA1}, /* sha1p */
+      {0xffe0fc00, 0x5e002000, A64_SHA1}, /* sha1m */
+      {0xffe0fc00, 0x5e003000, A64_SHA1}, /* sha1su0 */
+      {0xfffffc00, 0x5e280800, A64_SHA1}, /* sha1h */
+      {0xfffffc00, 0x5e281800, A64_SHA1}, /* sha1su1 */
+      {0xffe0fc00, 0x5e004000, A64_SHA256}, /* sha256h */
+      {0xffe0fc00, 0x5e005000, A64_SHA256}, /* sha256h2 */
+      {0xffe0fc00, 0x5e006000, A64_SHA256}, /* sha256su1 */
+      {0xfffffc00, 0x5e282800, A64_SHA256}, /* sha256su0 */
+      {0xffe0fc00, 0xce608000, A64_SHA512}, /* sha512h */
+      {0xffe0fc00, 0xce608400, A64_SHA512}, /* sha512h2 */
+      {0xffe0fc00, 0xce608800, A64_SHA512}, /* sha512su1 */
+      {0xfffffc00, 0xcec08000, A64_SHA512}, /* sha512su0 */
+      /* CRC32: bytes and halfwords, words, doublewords; bit 12 selects the Castagnoli polynomial */
+      {0xffe0e800, 0x1ac04000, A64_CRC32},
+      {0xffe0ec00, 0x1ac04800, A64_CRC32},
+      {0xffe0ec00, 0x9ac04c00, A64_CRC32},
   };
 
   for (unsigned i = 0; i < sizeof patterns / sizeof patterns[0]; i++)
@@ -173,6 +200,18 @@ static inline const char* a64_feature(enum a64_kind kind) {
       return "FCMA";
     case A64_JSCVT:
       return "JSCVT";
+    case A64_AES:
+      return "AES";
+    case A64_PMULL:
+      return "PMULL";
+    case A64_SHA1:
+      return "SHA1";
+    case A64_SHA256:
+      return "SHA256";
+    case A64_SHA512:
+      return "SHA512";
+    case A64_CRC32:
+      return "CRC32";
     case A64_UNKNOWN:
       break;
   }
