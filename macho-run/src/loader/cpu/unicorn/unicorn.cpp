@@ -121,6 +121,7 @@ public:
     uint64_t size;
     bool shared;   // with other processes
     bool readOnly; // the host pages cannot be written
+    bool shm;      // a System V segment starts at P
   };
 
   // Guest ranges that are host memory (mapFile, mapHostFile, mapShared). The guest works with 4 KB pages, the host
@@ -421,15 +422,19 @@ public:
           const Block b = it->second;
           uint8_t* p = b.p;
 
+          if (b.shm && cs == s && ce == e) {
+            shmdt(p); // macOS does not count an munmap as a detach
+          }
+
           removed.push_back({p + (cs - s), ce - cs});
           it = blocks.erase(it);
 
           if (s < cs) {
-            blocks[s] = {p, cs - s, b.shared, b.readOnly};
+            blocks[s] = {p, cs - s, b.shared, b.readOnly, false};
           }
 
           if (ce < e) {
-            blocks[ce] = {p + (ce - s), e - ce, b.shared, b.readOnly};
+            blocks[ce] = {p + (ce - s), e - ce, b.shared, b.readOnly, false};
           }
         } else {
           ++it;
@@ -476,7 +481,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {p, size, true, !writable};
+    blocks[addr] = {p, size, true, !writable, false};
     readOnlyBlocks |= !writable;
     return true;
   }
@@ -502,7 +507,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size, true, false};
+    blocks[addr] = {(uint8_t*)p, size, true, false, false};
     return true;
   }
 
@@ -537,7 +542,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size, true, false};
+    blocks[addr] = {(uint8_t*)p, size, true, false, true};
     return true;
   }
 
@@ -554,7 +559,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {p, size, false, false};
+    blocks[addr] = {p, size, false, false, false};
     return true;
   }
 
