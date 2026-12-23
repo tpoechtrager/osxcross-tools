@@ -135,6 +135,43 @@ unsigned malloc_num_zones = 1;
 static volatile int zone_lock;
 static malloc_zone_t* purgeable_zone;
 
+/* malloc_size and malloc_zone_from_ptr walk the list without zone_lock, as a size function may call them again.
+   As libmalloc does, they count themselves in readers[epoch & 1]. A removal moves to the next epoch and waits for
+   the readers of the last one, so the caller may then free the zone. removal_lock orders the removals. */
+static volatile unsigned epoch, readers[2];
+static volatile int removal_lock;
+extern void emu_tyield(void);
+
+static unsigned enter_zone_list(void) {
+  for (;;) {
+    unsigned e = __atomic_load_n(&epoch, __ATOMIC_SEQ_CST);
+
+    __atomic_add_fetch(&readers[e & 1], 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&epoch, __ATOMIC_SEQ_CST) == e)
+      return e;
+    __atomic_sub_fetch(&readers[e & 1], 1, __ATOMIC_SEQ_CST);
+  }
+}
+
+/* Returns 0 when a zone was removed meanwhile: the others moved, so the walk may have missed one. */
+static int leave_zone_list(unsigned e) {
+  int same = __atomic_load_n(&epoch, __ATOMIC_SEQ_CST) == e;
+
+  __atomic_sub_fetch(&readers[e & 1], 1, __ATOMIC_SEQ_CST);
+  return same;
+}
+
+static malloc_zone_t* zone_at(unsigned i) {
+  return i < __atomic_load_n(&malloc_num_zones, __ATOMIC_ACQUIRE) ? __atomic_load_n(&zone_list[i], __ATOMIC_ACQUIRE)
+                                                                  : NULL;
+}
+
+/* The child of fork: the readers and removals of other threads do not exist. */
+void emu_zones_after_fork(void) {
+  readers[0] = readers[1] = 0;
+  removal_lock = 0;
+}
+
 /* fork (fork.c): no other thread changes the zones or allocates from one with locks of its own (AddressSanitizer). */
 void emu_zones_lock(int on) {
   if (on)
@@ -162,25 +199,35 @@ void malloc_zone_register(malloc_zone_t* z) {
   emu_lock(&zone_lock);
   if (malloc_num_zones < sizeof zone_list / sizeof *zone_list) {
     mprotect(zone_list, sizeof zone_list, PROT_READ | PROT_WRITE);
-    zone_list[malloc_num_zones++] = z;
+    __atomic_store_n(&zone_list[malloc_num_zones], z, __ATOMIC_RELEASE);
+    __atomic_store_n(&malloc_num_zones, malloc_num_zones + 1, __ATOMIC_RELEASE);
     mprotect(zone_list, sizeof zone_list, PROT_READ);
   }
   emu_unlock(&zone_lock);
 }
 
 void malloc_zone_unregister(malloc_zone_t* z) {
-  unsigned i;
+  unsigned i, old = 0;
+  int removed = 0;
 
+  emu_lock(&removal_lock);
   emu_lock(&zone_lock);
   for (i = 0; i < malloc_num_zones; i++)
     if (zone_list[i] == z) {
       mprotect(zone_list, sizeof zone_list, PROT_READ | PROT_WRITE);
-      memmove(zone_list + i, zone_list + i + 1, (malloc_num_zones - i - 1) * sizeof *zone_list);
-      zone_list[--malloc_num_zones] = 0;
+      for (unsigned k = i; k + 1 < malloc_num_zones; k++)
+        __atomic_store_n(&zone_list[k], zone_list[k + 1], __ATOMIC_RELEASE);
+      __atomic_store_n(&malloc_num_zones, malloc_num_zones - 1, __ATOMIC_RELEASE);
+      __atomic_store_n(&zone_list[malloc_num_zones], NULL, __ATOMIC_RELEASE);
       mprotect(zone_list, sizeof zone_list, PROT_READ);
+      old = __atomic_fetch_add(&epoch, 1, __ATOMIC_SEQ_CST);
+      removed = 1;
       break;
     }
   emu_unlock(&zone_lock);
+  while (removed && __atomic_load_n(&readers[old & 1], __ATOMIC_SEQ_CST))
+    emu_tyield();
+  emu_unlock(&removal_lock);
 }
 
 /* A zone of its own page, read-only after creation (as on macOS since 10.7; malloc_set_zone_name unprotects it).
@@ -310,14 +357,17 @@ void malloc_zone_batch_free(malloc_zone_t* z, void** p, unsigned count) {
 
 /* The registered zone that owns p: the first one whose size function claims it. */
 malloc_zone_t* malloc_zone_from_ptr(const void* p) {
-  unsigned i;
+  malloc_zone_t* z;
+  unsigned e;
 
   if (!p)
     return NULL;
-  for (i = 0; i < malloc_num_zones; i++)
-    if (malloc_zones[i]->size(malloc_zones[i], p))
-      return malloc_zones[i];
-  return NULL;
+  do {
+    e = enter_zone_list();
+    for (unsigned i = 0; (z = zone_at(i)) && !z->size(z, p); i++)
+      ;
+  } while (!leave_zone_list(e) && !z);
+  return z;
 }
 
 boolean_t malloc_zone_claimed_address(malloc_zone_t* z, void* p) {
@@ -326,11 +376,18 @@ boolean_t malloc_zone_claimed_address(malloc_zone_t* z, void* p) {
 
 size_t malloc_size(const void* p) {
   size_t n = emu_heap_size(p);
-  unsigned i;
+  unsigned e;
 
-  for (i = 0; !n && p && i < malloc_num_zones; i++)
-    if (malloc_zones[i]->size != heap_zone_size)
-      n = malloc_zones[i]->size(malloc_zones[i], p);
+  if (n || !p)
+    return n;
+  do {
+    malloc_zone_t* z;
+
+    e = enter_zone_list();
+    for (unsigned i = 0; !n && (z = zone_at(i)); i++)
+      if (z->size != heap_zone_size)
+        n = z->size(z, p);
+  } while (!leave_zone_list(e) && !n);
   return n;
 }
 

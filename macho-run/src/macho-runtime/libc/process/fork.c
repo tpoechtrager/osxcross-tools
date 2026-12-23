@@ -14,6 +14,7 @@ extern void emu_threads_after_fork(void); /* pthread-stubs.c */
 extern uint64_t emu_heap_fork(void);      /* malloc.c */
 extern void emu_heap_after_fork(uint64_t held, int child);
 __attribute__((weak)) void emu_zones_lock(int on) { (void)on; } /* malloc-zone.c */
+__attribute__((weak)) void emu_zones_after_fork(void) {}       /* malloc-zone.c */
 __attribute__((weak)) void emu_dyld_after_fork(void) {}        /* dlfcn.c */
 
 /* pthread_atfork: PREPARE in the reverse order of registration before the fork, PARENT and CHILD in the order of
@@ -91,6 +92,7 @@ static pid_t copy_process(void) {
   if (r == 0) {
     emu_threads_after_fork(); /* before a lock wakes a waiter of the parent */
     emu_dyld_after_fork();
+    emu_zones_after_fork();
   }
   library_locks(0);
 
