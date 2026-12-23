@@ -13,6 +13,7 @@
 
 #include "handler/apfs.h"
 
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -226,6 +227,39 @@ Status choose(Context &context, const std::vector<Found> &found,
   return OK;
 }
 
+// "ls -s" of a volume. Holes and blocks that are used many times let a small
+// image have files of any size, which would take years to read. The files that
+// go beyond a limit far above the size of the container are listed with an
+// error instead of their hash.
+class HashLister : public image::VolumeVisitor {
+public:
+  HashLister(Context &context, const image::Volume &volume,
+             uint64_t containerBytes)
+      : lister(context, volume),
+        left(DefaultMaxSize + std::min<uint64_t>(containerBytes,
+                                                 UINT64_MAX / 128) * 64) {}
+
+  Action entry(const image::VolumeEntry &e) override {
+    if (e.type != image::VolumeEntry::FILE || !e.unreadable.empty())
+      return lister.entry(e);
+
+    if (e.size > left) {
+      image::VolumeEntry unread = e;
+      unread.unreadable = "not read, the files have far more data than the "
+                          "image";
+      return lister.entry(unread);
+    }
+
+    left -= e.size;
+    return lister.entry(e);
+  }
+
+  Lister lister;
+
+private:
+  uint64_t left;
+};
+
 // "rsrc": the real resource fork. A file without one is an error.
 class ForkPrinter : public image::VolumeVisitor {
 public:
@@ -245,20 +279,33 @@ public:
   bool missing;
 };
 
+Status listStatus(Context &context, const Lister &lister) {
+  if (lister.writeFailed) {
+    context.error = "cannot write the output";
+    return FAILED;
+  }
+
+  return lister.failed ? PARTIAL : OK;
+}
+
 Status runOnVolume(Context &context, apfs::ApfsVolume &volume,
-                   ApfsCommand command) {
+                   uint64_t containerBytes, ApfsCommand command) {
+  if (command == APFS_LIST && context.request.hash) {
+    HashLister hashes(context, volume, containerBytes);
+
+    if (!volume.walk(hashes, context.error))
+      return FAILED;
+
+    return listStatus(context, hashes.lister);
+  }
+
   if (command == APFS_LIST) {
     Lister lister(context, volume);
 
     if (!volume.walk(lister, context.error))
       return FAILED;
 
-    if (lister.writeFailed) {
-      context.error = "cannot write the output";
-      return FAILED;
-    }
-
-    return lister.failed ? PARTIAL : OK;
+    return listStatus(context, lister);
   }
 
   if (command == APFS_CAT) {
@@ -554,7 +601,8 @@ Status runApfs(Context &context, const archive::Source &disk,
     context.output.printError("using volume %s; the others cannot be read\n",
                               quoted(info.name).c_str());
 
-  const Status status = runOnVolume(context, volume, command);
+  const Status status = runOnVolume(
+      context, volume, container.blockCount() * container.blockSize(), command);
 
   if (status == OK || status == PARTIAL)
     noteChecks(context, seal, command);

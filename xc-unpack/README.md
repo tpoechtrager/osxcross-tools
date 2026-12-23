@@ -211,6 +211,10 @@ The listing has the columns of HFS+. The entries of a directory come in the byte
 names. `rsrc` writes the stored fork (of a compressed file the compressed data) and fails for a file  
 without one.
 
+A small image can have files of any size, because holes and blocks that are used more than once take  
+no space. `ls -s` reads at most 64 GiB plus 64 times the size of the container. Files beyond that have  
+an error in place of the SHA-1, and the exit status is 2.
+
 Encrypted volumes, Fusion drives, GUID partition tables with sectors of 4096 bytes, volumes sealed  
 with SHA-512/256 and volumes that are to be reverted to a snapshot are refused with status 4.  
 Snapshots are not listed. Files whose content is not in the image (dataless) are listed, but not  

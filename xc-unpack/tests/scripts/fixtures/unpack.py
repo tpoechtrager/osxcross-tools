@@ -1024,6 +1024,19 @@ def apfs_cases(directory):
                      compress="lzfse-attr")
     add(directory, "apfs-lzfse", apfs_disk([lzfse_volume]))
 
+    # A hole can have any size.
+    huge = apfs_model()
+    size = (1 << 56) - apfs.BS
+    huge.extents_hook = lambda item, extents: \
+        [(0, size, 0)] if item.path == "big.bin" else extents
+
+    def huge_size(item, fields):
+        if item.path == "big.bin":
+            fields["xf"] = [(apfs.XF_DSTREAM, 0x20,
+                             struct.pack("<QQQQQ", size, size, 0, 0, 0))]
+    huge.inode_hook = huge_size
+    add(directory, "apfs-huge-hole", apfs_disk([huge]))
+
     apfs_partition_cases(directory, raw)
 
     # Only the magic number: a damaged container, in a partition of an Apple

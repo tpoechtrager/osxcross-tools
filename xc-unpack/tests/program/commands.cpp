@@ -524,6 +524,22 @@ TEST("an APFS container that is left out is named") {
                               "overlaps another one");
 }
 
+TEST("ls -s does not read APFS files that are far larger than the image") {
+  Result list = runTool({"ls", "-s", in("apfs-huge-hole")});
+  CHECK_EQ(list.status, 2);
+  CHECK_CONTAINS(list.out, "\t72057594037923840\t0\tplain\tERROR not read, "
+                           "the files have far more data than the image\n");
+
+  // The other files are read.
+  for (const std::string &line :
+       harness::splitLines(harness::readData("apfs-raw.lss"))) {
+    if (line.compare(0, 8, "big.bin\t") != 0)
+      CHECK_CONTAINS(list.out, line);
+  }
+
+  CHECK_EQ(runTool({"ls", in("apfs-huge-hole")}).status, 0);
+}
+
 TEST("--volume chooses one of the APFS volumes") {
   Result several = runTool({"ls", in("udif-apfs-two")});
   CHECK_EQ(several.status, 4);
