@@ -181,9 +181,9 @@ fetch_unicorn() { # once, so that the builds of the hosts do not clone it at the
   run unicorn-src make -C "$B/src/loader" STATIC=1 ../../tmp/unicorn-src/CMakeLists.txt
 }
 
-build_helpers() {
+build_native() {
   step "Helpers of --native"
-  run helpers env HELPERS_OUT="$WORK/helpers" CC=clang LD=ld.lld "$B/src/native-runner/build-helpers.sh"
+  run native env NATIVE_OUT="$WORK/native" CC=clang LD=ld.lld "$B/src/native-runner/build.sh"
 }
 
 # ---- runtimes --------------------------------------------------------------------------------------------------------
@@ -503,7 +503,7 @@ stage_package() { # host; sets STAGE
   mkdir -p "$p/build/loader" "$p/build/native-runner" "$p/tools"
   cp "$LOADER" "$p/build/loader/macho-run"
   llvm-strip "$p/build/loader/macho-run"
-  cp "$WORK"/helpers/helper* "$p/build/native-runner/"
+  cp "$WORK"/native/{arm,arm64,x86_64,i386} "$p/build/native-runner/"
   ln -s build/loader/macho-run "$p/macho-run"
   ln -s build/loader/macho-run "$p/macho-binfmt"
   cp "$B/tools/binfmt.sh" "$p/tools/"
@@ -521,7 +521,7 @@ stage_package() { # host; sets STAGE
 check_package() { # host
   local p=$STAGE/macho-run f out
   host_info "$1"
-  for f in "$p/build/loader/macho-run" "$p"/build/native-runner/helper*; do
+  for f in "$p/build/loader/macho-run" "$p"/build/native-runner/*; do
     out=$(llvm-readelf -l -d "$f")
     case $out in *INTERP* | *NEEDED*) die "$f is not static" ;; esac
   done
@@ -628,7 +628,7 @@ suffix=
 [ "$OPTIONAL" = 1 ] || suffix=$suffix-no-optlibs
 
 fetch_unicorn
-build_helpers
+build_native
 build_runtimes "$SDKS"
 step "License texts of Debian"
 debian_license_packages | unpack_debs "$WORK/sysroot/licenses"

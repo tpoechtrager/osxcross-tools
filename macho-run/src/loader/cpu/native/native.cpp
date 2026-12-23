@@ -124,19 +124,19 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHan
 
   if (arch == ARCH_X86_64) {
     slots = &SLOTS_X86;
-    helper = "helper-x86_64";
+    helper = "x86_64";
     area = AREA64;
   } else if (arch == ARCH_I386) {
     slots = &SLOTS_I386;
-    helper = "helper-i386";
+    helper = "i386";
     area = AREA32;
   } else if (arch == ARCH_ARM32) {
     slots = &SLOTS_A32;
-    helper = "helper32";
+    helper = "arm";
     area = AREA32;
   } else {
     slots = &SLOTS_A64;
-    helper = "helper64";
+    helper = "arm64";
     area = AREA64;
   }
 
@@ -534,7 +534,7 @@ void NativeCpu::launch() {
   std::string path = g_emu_dir + "/build/native-runner/" + helper;
 
   if (access(path.c_str(), X_OK) != 0) {
-    throw Fail(EXIT_BAD_IMAGE, "cannot run " + path + " (build it with make helpers)");
+    throw Fail(EXIT_BAD_IMAGE, "cannot run " + path + " (build it with make native)");
   }
 
   LoaderFdLimit raised; // the helper keeps this limit: it receives a descriptor for every mapping

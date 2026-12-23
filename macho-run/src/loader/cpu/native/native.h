@@ -10,7 +10,7 @@
 #include <sys/resource.h>
 
 namespace native {
-// The address range of the helper (native-runner/build-helpers.sh).
+// The address range of the helper (native-runner/build.sh).
 struct Area {
   uint64_t lo, hi;
 };

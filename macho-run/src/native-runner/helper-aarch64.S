@@ -1,4 +1,4 @@
-// Start code of helper64 (see helper.c). No libc.
+// Start code of the arm64 helper (see helper.c). No libc.
   .text
   .p2align  2
   .globl    _start

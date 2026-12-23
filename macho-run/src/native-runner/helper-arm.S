@@ -1,4 +1,4 @@
-@ Start code of helper32 (see helper.c). ARM state, no libc.
+@ Start code of the arm helper (see helper.c). ARM state, no libc.
   .syntax   unified
   .arm
   .text

@@ -1,4 +1,4 @@
-/* Linker script of the helpers: one segment (read, write, execute) at BASE (--defsym BASE=...), see build-helpers.sh.
+/* Linker script of the helpers: one segment (read, write, execute) at BASE (--defsym BASE=...), see build.sh.
  * __base and __end are the range of addresses from which the seccomp filter lets system calls through. */
 ENTRY(_start)
 PHDRS {

@@ -1,4 +1,4 @@
-# Start code of helper-x86_64 (see helper.c). No libc.
+# Start code of the x86_64 helper (see helper.c). No libc.
   .text
   .p2align  4
   .globl    _start

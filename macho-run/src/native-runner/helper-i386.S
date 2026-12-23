@@ -1,4 +1,4 @@
-# Start code of helper-i386 (see helper.c). No libc.
+# Start code of the i386 helper (see helper.c). No libc.
   .text
   .p2align  4
   .globl    _start

@@ -1,6 +1,6 @@
 
-/* Helper for macho-run --native: one source for 32-bit ARM (helper32), aarch64 (helper64), x86_64
- * (helper-x86_64) and i386 (helper-i386). A static Linux program without libc. The loader
+/* Helper for macho-run --native: one source for 32-bit ARM, aarch64, x86_64 and i386
+ * (the files arm, arm64, x86_64 and i386 in build/native-runner/). A static Linux program without libc. The loader
  * (src/loader/cpu/native/) starts it with a socket (descriptor 3, SOCK_SEQPACKET). The loader sends the memory of the Mach-O program as memfds (one per mapping, passed with
  * SCM_RIGHTS); the helper maps them at the addresses of the program, installs a seccomp filter and jumps into
  * the program. A system call of the program (anything outside this image) does not run: the filter returns
