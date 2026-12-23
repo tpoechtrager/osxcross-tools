@@ -1195,7 +1195,7 @@ gdbstub_check() {
   gdbstub_run lldb-segv "$lldb" -b -o "gdb-remote @PORT@" -o c -- a b &&
     gdbstub_match lldb-segv 'stop reason = signal SIGSEGV' 'gdbstub\.c:31'
   # GDB: "set osabi none" makes it take the dylibs from qXfer:libraries (its Darwin support looks for dyld instead).
-  w=$(case $KIND in arm64) echo aarch64;; armv*) echo arm;; x86_64) echo i386:x86-64;; i386) echo i386;; esac)
+  w=$(case $KIND in (arm64) echo aarch64;; (armv*) echo arm;; (x86_64) echo i386:x86-64;; (i386) echo i386;; esac)
   if command -v gdb > /dev/null && [ -n "$w" ] && gdb -nx -batch -ex "set architecture $w" > /dev/null 2>&1; then
     n=$((n+1))
     gdbstub_run gdb gdb -nx -batch -ex "set osabi none" -ex "target remote 127.0.0.1:@PORT@" -ex "info sharedlibrary" \
