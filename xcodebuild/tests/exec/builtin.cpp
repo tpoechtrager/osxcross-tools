@@ -21,6 +21,8 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
+#include "common/base/platform/platform.h"
+#include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
 #include "exec/builtin.h"
 #include "test-framework/files.h"
@@ -47,6 +49,12 @@ bool run(const plan::Step &step, std::string &error) {
   return exec::runBuiltin(step, settings::Table(), error);
 }
 
+unsigned getMode(const std::string &path) {
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo(path, /*followLinks=*/false, info));
+  return info.mode;
+}
+
 } // unnamed namespace
 
 TEST("which steps are builtin") {
@@ -55,6 +63,7 @@ TEST("which steps are builtin") {
   CHECK(exec::isBuiltin(makeStep("SymLink", {"/bin/ln", "-sfh", "A", "/x"})));
   CHECK(exec::isBuiltin(makeStep("Touch", {"/usr/bin/touch", "-c", "/x"})));
   CHECK(exec::isBuiltin(makeStep("CpResource", {"builtin-copy", "a", "b"})));
+  CHECK(exec::isBuiltin(makeStep("CopyPlistFile", {"builtin-copyPlist"})));
   CHECK(!exec::isBuiltin(makeStep("CompileC", {"xcrun", "clang"})));
   CHECK(!exec::isBuiltin(makeStep("CodeSign", {"codesign", "-s", "-"})));
 }
@@ -182,6 +191,16 @@ TEST("a source that is a link is copied as the file it points to") {
                                 ut::tmpDir() + "/out/new.txt"}),
               error));
   CHECK(util::isRegularFile(ut::tmpDir() + "/out/new.txt"));
+
+  // Only one link is followed.
+  REQUIRE(util::makeSymlink("data.txt", ut::tmpDir() + "/second"));
+  REQUIRE(run(makeStep("CpResource",
+                       {"builtin-copy", "-resolve-src-symlinks",
+                        ut::tmpDir() + "/second", ut::tmpDir() + "/out"}),
+              error));
+  std::string target;
+  REQUIRE(util::readLink(ut::tmpDir() + "/out/second", target));
+  CHECK_EQ(target, ut::tmpDir() + "/real.txt");
 }
 
 // Apple's build turns the 19 bytes of the Localizable.strings of the app
@@ -206,15 +225,89 @@ TEST("a strings file becomes UTF-16") {
 TEST("the encodings of strings files") {
   std::string out;
   std::string error;
-  REQUIRE(exec::convertStrings("\xef\xbb\xbf\xc3\xa4\xf0\x9f\x98\x80", out,
-                               error));
+  auto convert = [&](const std::string &text, const std::string &encoding) {
+    return exec::convertStrings(text, encoding, out, error);
+  };
+  const std::string text = "\xef\xbb\xbf\xc3\xa4\xf0\x9f\x98\x80";
+  REQUIRE(convert(text, "UTF-16"));
   CHECK_EQ(out, std::string("\xff\xfe\xe4\0\x3d\xd8\x00\xde", 8));
-  REQUIRE(exec::convertStrings(std::string("\xfe\xff\0a", 4), out, error));
+  REQUIRE(convert(text, "UTF-16BE"));
+  CHECK_EQ(out, std::string("\0\xe4\xd8\x3d\xde\0", 6));
+  REQUIRE(convert(text, "UTF-16LE"));
+  CHECK_EQ(out, std::string("\xe4\0\x3d\xd8\x00\xde", 6));
+  REQUIRE(convert(text, "UTF-8"));
+  CHECK_EQ(out, text.substr(3));
+  REQUIRE(convert(std::string("\xfe\xff\0a", 4), "UTF-16"));
   CHECK_EQ(out, std::string("\xff\xfe" "a\0", 4));
-  REQUIRE(exec::convertStrings(std::string("\xff\xfe" "a\0", 4), out, error));
+  REQUIRE(convert(std::string("\xff\xfe" "a\0", 4), "UTF-16"));
   CHECK_EQ(out, std::string("\xff\xfe" "a\0", 4));
-  CHECK(!exec::convertStrings("\xc3", out, error));
-  CHECK(!exec::convertStrings(std::string("\xff\xfe" "a", 3), out, error));
+  REQUIRE(convert("", "UTF-16"));
+  CHECK_EQ(out, "");
+  CHECK(!convert("\xc3", "UTF-16"));
+  CHECK(!convert(std::string("\xff\xfe" "a", 3), "UTF-16"));
+  CHECK(!convert("a", "xml"));
+
+  plist::Value value;
+  REQUIRE(convert("\"a\" = \"b\";\n", "binary"));
+  CHECK_EQ(out.substr(0, 8), "bplist00");
+  REQUIRE(plist::parse(out, value));
+  CHECK_EQ(value["a"].string, "b");
+  CHECK(!convert("\"a\" = ", "binary"));
+}
+
+TEST("property lists are copied or converted, and strings files checked") {
+  const std::string dir = ut::tmpDir();
+  std::string error;
+  std::string content;
+  auto copy = [&](std::vector<std::string> command, const std::string &name,
+                  const std::string &text) {
+    REQUIRE(ut::writeFile(dir + "/" + name, text));
+
+    for (const std::string &arg :
+         {std::string("--outdir"), dir + "/out", std::string("--"),
+          dir + "/" + name})
+      command.push_back(arg);
+
+    return run(makeStep("Copy", command), error) &&
+           ut::readFile(dir + "/out/" + name, content);
+  };
+  const std::string xml = "<plist><dict><key>a</key><string>b</string>"
+                          "</dict></plist>";
+  REQUIRE(copy({"builtin-copyPlist"}, "a.plist", xml));
+  CHECK_EQ(content, xml);
+  REQUIRE(copy({"builtin-copyPlist"}, "b.plist", "not a plist <"));
+
+  for (const std::string &text : {xml, std::string("{ a = b; }")}) {
+    REQUIRE(copy({"builtin-copyPlist", "--convert", "binary1"}, "c.plist",
+                 text));
+    CHECK_EQ(content.substr(0, 8), "bplist00");
+  }
+
+  CHECK(!copy({"builtin-copyPlist", "--convert", "binary1"}, "d.plist", ""));
+  CHECK(!copy({"builtin-copyPlist", "--convert", "binary1"}, "e.plist",
+              "not a plist <"));
+  CHECK(!copy({"builtin-copyStrings", "--validate"}, "a.strings",
+              "\"a\" = "));
+  REQUIRE(copy({"builtin-copyStrings", "--validate"}, "b.strings", ""));
+  CHECK_EQ(content, "");
+}
+
+TEST("copies get the modes 755 and 644") {
+  const std::string from = ut::tmpDir() + "/D";
+  REQUIRE(ut::writeFile(from + "/program", "p", 0700));
+  REQUIRE(ut::writeFile(from + "/data", "d", 0664));
+  REQUIRE(ut::writeFile(from + "/group", "g", 0610));
+  REQUIRE(util::makeSymlink("missing", from + "/link"));
+  std::string error;
+  REQUIRE(run(makeStep("CpResource",
+                       {"builtin-copy", from, ut::tmpDir() + "/out"}),
+              error));
+  const std::string to = ut::tmpDir() + "/out/D";
+  CHECK_EQ(getMode(to), 0755u);
+  CHECK_EQ(getMode(to + "/program"), 0755u);
+  CHECK_EQ(getMode(to + "/data"), 0644u);
+  CHECK_EQ(getMode(to + "/group"), 0644u);
+  CHECK(util::isSymlink(to + "/link"));
 }
 
 TEST("entitlements are written as planned") {

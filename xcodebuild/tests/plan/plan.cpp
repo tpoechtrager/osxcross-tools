@@ -766,6 +766,40 @@ std::vector<plan::Step> planCopyFiles(Planned &p) {
                           p.settings.table, {});
 }
 
+TEST("the rules for property lists and strings files") {
+  // The formats are those of the platform.
+  Planned p;
+  makePlan("app", "app", {{"SDKROOT", "iphonesimulator"}}, p);
+  const plan::Step *strings = findStep(p.steps, "CopyStringsFile");
+  REQUIRE(strings);
+  CHECK_CONTAINS(join(strings->command), "--outputencoding binary ");
+
+  // Copy Files phases use the rules only with this setting.
+  makePlan("app", "app", {}, p);
+  CHECK(!findStep(planCopyFiles(p), "CopyStringsFile"));
+  Planned other;
+  makePlan("app", "app",
+           {{"APPLY_RULES_IN_COPY_FILES", "YES"},
+            {"PLIST_FILE_OUTPUT_FORMAT", "binary"}},
+           other);
+
+  // data.txt becomes a property list.
+  for (auto &ref : other.project.fileReferences) {
+    if (ref.second.path == "data.txt")
+      ref.second.path = "data.plist";
+  }
+
+  const std::vector<plan::Step> steps = planCopyFiles(other);
+  CHECK(findStep(steps, "CopyStringsFile"));
+  const plan::Step *list = findStep(steps, "CopyPlistFile");
+  REQUIRE(list);
+  const std::string dir = harness::projectDir("app");
+  CHECK_EQ(join(list->command),
+           "builtin-copyPlist --convert binary1 --outdir " + dir +
+               "/build/Debug/app.app/Contents/Resources/Sub -- " + dir +
+               "/data.plist");
+}
+
 TEST("SHALLOW_BUNDLE = YES for macOS") {
   Planned p;
   makePlan("app", "app", {{"SHALLOW_BUNDLE", "YES"}}, p);

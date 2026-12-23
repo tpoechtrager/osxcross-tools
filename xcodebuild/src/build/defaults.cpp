@@ -89,6 +89,7 @@ const Default Defaults[] = {
     {"PER_ARCH_OBJECT_FILE_DIR",
      "$(OBJECT_FILE_DIR_$(CURRENT_VARIANT))/$(CURRENT_ARCH)"},
     {"PER_VARIANT_OBJECT_FILE_DIR", "$(OBJECT_FILE_DIR_$(CURRENT_VARIANT))"},
+    {"PLIST_FILE_OUTPUT_FORMAT", "same-as-input"},
     {"PROJECT_DERIVED_FILE_DIR", "$(PROJECT_TEMP_DIR)/DerivedSources"},
     {"PROJECT_TEMP_DIR", "$(PROJECT_TEMP_ROOT)/$(PROJECT_NAME).build"},
     {"PROJECT_TEMP_ROOT", "$(OBJROOT)"},
@@ -96,6 +97,7 @@ const Default Defaults[] = {
     {"SHARED_DERIVED_FILE_DIR", "$(BUILT_PRODUCTS_DIR)/DerivedSources"},
     {"SHARED_PRECOMPS_DIR", "$(OBJROOT)/SharedPrecompiledHeaders"},
     {"SKIP_INSTALL", "NO"},
+    {"STRINGS_FILE_OUTPUT_ENCODING", "UTF-16"},
     {"STRIP_INSTALLED_PRODUCT", "YES"},
     {"STRIP_STYLE", "all"},
     {"SYMROOT", "$(PROJECT_DIR)/build"},
@@ -474,6 +476,8 @@ void pushPlatformDefaults(const sdk::Platform &platform,
   table.push("DEAD_CODE_STRIPPING", "YES");
   table.push("DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym");
   table.push("INFOPLIST_OUTPUT_FORMAT", "binary");
+  table.push("PLIST_FILE_OUTPUT_FORMAT", "binary");
+  table.push("STRINGS_FILE_OUTPUT_ENCODING", "binary");
 }
 
 void pushImplicitSettings(settings::Table &table) {

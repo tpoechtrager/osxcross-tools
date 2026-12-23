@@ -1205,6 +1205,11 @@ struct Planner {
     makeLayoutDir(folder);
     usedDirs.insert(dir);
     dir = addLanguage(dir, source);
+
+    if (isYes(table, "APPLY_RULES_IN_COPY_FILES") &&
+        copyPropertyList(source, dir))
+      return;
+
     const std::string copied = util::joinPath(dir, util::getBaseName(source));
     Step &copy = addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
 
@@ -1258,6 +1263,39 @@ struct Planner {
     step.afterChanges = true;
   }
 
+  // The steps of Xcode's rules for .plist, .strings and .stringsdict files,
+  // which can convert them; false for other files.
+  bool copyPropertyList(const std::string &source, const std::string &dir) {
+    const std::string name = util::getBaseName(source);
+    const std::string suffix = getSuffix(name);
+    const bool strings = suffix == "strings" || suffix == "stringsdict";
+
+    if (!strings && suffix != "plist")
+      return false;
+
+    Step &step = addStep(strings ? "CopyStringsFile" : "CopyPlistFile",
+                         getTitlePath(util::joinPath(dir, name)) + " " +
+                             getTitlePath(source));
+
+    if (strings) {
+      const std::string encoding = table.get("STRINGS_FILE_OUTPUT_ENCODING");
+      step.command = {"builtin-copyStrings", "--validate",
+                      "--outputencoding",
+                      encoding.empty() ? "UTF-16" : encoding,
+                      "--outfilename", name};
+    } else {
+      step.command = {"builtin-copyPlist"};
+
+      if (table.get("PLIST_FILE_OUTPUT_FORMAT") == "binary")
+        append(step.command, {"--convert", "binary1"});
+    }
+
+    append(step.command, {"--outdir", dir, "--", source});
+    step.inputs = {source};
+    step.outputs = {util::joinPath(dir, name)};
+    return true;
+  }
+
   // The files of a Resources phase. The files of a localized group go to
   // the .lproj folder that they are in.
   void copyResource(const std::string &id) {
@@ -1272,28 +1310,9 @@ struct Planner {
     const std::string dir = addLanguage(folder, source);
     makeLayoutDir(folder);
     usedDirs.insert(folder);
-    const std::string name = util::getBaseName(source);
-    const std::string title = getTitlePath(util::joinPath(dir, name)) + " " +
-                              getTitlePath(source);
 
-    if (getSuffix(name) == "strings") {
-      Step &step = addStep("CopyStringsFile", title);
-      step.command = {"builtin-copyStrings",
-                      "--validate",
-                      "--outputencoding",
-                      "UTF-16",
-                      "--outfilename",
-                      name,
-                      "--outdir",
-                      dir,
-                      "--",
-                      source};
-      step.inputs = {source};
-      step.outputs = {util::joinPath(dir, name)};
-      return;
-    }
-
-    addCopy("CpResource", source, dir, /*phase=*/false, /*framework=*/false);
+    if (!copyPropertyList(source, dir))
+      addCopy("CpResource", source, dir, /*phase=*/false, /*framework=*/false);
   }
 
   void copyResources(const project::BuildPhase &phase) {

@@ -37,11 +37,14 @@ bool isBuiltin(const plan::Step &step);
 bool runBuiltin(const plan::Step &step, const settings::Table &table,
                 std::string &error);
 
-// The text of a .strings file in UTF-16 with a byte order mark, as
-// builtin-copyStrings writes it. The input is UTF-8 or UTF-16 with a byte
-// order mark. False with a message for input that is not valid text.
-bool convertStrings(const std::string &input, std::string &output,
-                    std::string &error);
+// The text of a .strings file in an encoding, as builtin-copyStrings
+// writes it: UTF-16 (little-endian, with a byte order mark), UTF-16LE,
+// UTF-16BE, UTF-8, or binary for a binary property list. The input is UTF-8
+// or UTF-16 with a byte order mark. False with a message for input that is
+// not valid text or, for binary, not a property list, and for another
+// encoding.
+bool convertStrings(const std::string &input, const std::string &encoding,
+                    std::string &output, std::string &error);
 
 } // namespace exec
 

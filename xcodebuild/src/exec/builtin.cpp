@@ -17,9 +17,12 @@
 #include <string>
 #include <vector>
 
+#include "common/base/platform/platform.h"
+#include "common/base/plist/openstep.h"
+#include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
-#include "common/codesign/signature/entitlements.h"
 #include "common/base/util/text.h"
+#include "common/codesign/signature/entitlements.h"
 #include "exec/info-plist.h"
 
 namespace exec {
@@ -49,12 +52,39 @@ bool isIn(const std::string &path, const std::string &dir) {
   return path == dir || util::startsWith(path, dir + "/");
 }
 
+// Gives files the mode 755 or 644, depending on the execute permission of
+// the owner, and directories 755. Links stay as they are.
+bool normalizeModes(const std::string &path) {
+  platform::FileInfo info;
+
+  if (!platform::getFileInfo(path, /*followLinks=*/false, info))
+    return false;
+
+  if (info.type == platform::FILE_SYMLINK)
+    return true;
+
+  if (info.type != platform::FILE_DIRECTORY)
+    return util::setMode(path, info.mode & 0100 ? 0755 : 0644);
+
+  std::vector<std::string> names;
+
+  if (!util::setMode(path, 0755) || !util::listDirectory(path, names))
+    return false;
+
+  for (const std::string &name : names) {
+    if (!normalizeModes(util::joinPath(path, name)))
+      return false;
+  }
+
+  return true;
+}
+
 // builtin-copy [options] <source>... <directory>: copies each source into
 // the directory, replacing what is there. -exclude names a pattern of
 // names to leave out; -resolve-src-symlinks copies what a source that is a
-// symbolic link points to. With -rename, the last argument is the path of
-// the copy. Stripping is not done: the binaries that a
-// build copies are signed, and Xcode does not strip those either.
+// symbolic link points to, which can be a link again. With -rename, the last
+// argument is the path of the copy. Stripping is not done: the binaries that
+// a build copies are signed, and Xcode does not strip those either.
 bool runCopy(const std::vector<std::string> &args, std::string &error) {
   std::vector<std::string> excludes;
   std::vector<std::string> paths;
@@ -94,8 +124,14 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
   }
 
   for (const std::string &path : paths) {
-    const std::string source =
-        resolve && util::isSymlink(path) ? util::getRealPath(path) : path;
+    std::string source = path;
+    std::string target;
+
+    if (resolve && util::readLink(path, target))
+      source = target[0] == '/'
+                   ? target
+                   : util::joinPath(util::getDirName(path), target);
+
     const std::string destination =
         rename ? last : util::joinPath(dir, util::getBaseName(path));
 
@@ -118,7 +154,8 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
     }
 
     if (!util::removeTree(destination) ||
-        !util::copyTree(source, destination, excludes)) {
+        !util::copyTree(source, destination, excludes) ||
+        !normalizeModes(destination)) {
       error = "unable to copy '" + path + "' to '" + destination + "'";
       return false;
     }
@@ -127,34 +164,63 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
   return true;
 }
 
-// builtin-copyStrings [--validate] [--outputencoding UTF-16]
+// builtin-copyPlist [--convert binary1] --outdir <directory> -- <source>,
+// builtin-copyStrings [--validate] [--outputencoding <encoding>]
 // --outfilename <name> --outdir <directory> -- <source>
-bool runCopyStrings(const std::vector<std::string> &args,
-                    std::string &error) {
+bool runCopyPlist(const std::vector<std::string> &args, std::string &error) {
+  const bool strings = args[0] == "builtin-copyStrings";
   std::string name;
   std::string dir;
+  std::string encoding = "UTF-16";
   std::string source;
+  bool convert = strings;
+  bool validate = false;
 
   for (size_t i = 1; i < args.size(); ++i) {
-    if (args[i] == "--outfilename" && i + 1 < args.size())
+    if (args[i] == "--validate") {
+      validate = true;
+    } else if (i + 1 == args.size()) {
+      break;
+    } else if (args[i] == "--convert") {
+      encoding = args[++i] == "binary1" ? "binary" : args[i];
+      convert = true;
+    } else if (args[i] == "--outfilename") {
       name = args[++i];
-    else if (args[i] == "--outdir" && i + 1 < args.size())
+    } else if (args[i] == "--outdir") {
       dir = args[++i];
-    else if (args[i] == "--outputencoding" && i + 1 < args.size())
-      ++i;
-    else if (args[i] == "--" && i + 1 < args.size())
+    } else if (args[i] == "--outputencoding") {
+      encoding = args[++i];
+    } else if (args[i] == "--") {
       source = args[++i];
+    }
   }
 
   util::Bytes data;
-  std::string converted;
 
   if (source.empty() || dir.empty() || !util::readFile(source, data)) {
     error = "unable to read file '" + source + "'";
     return false;
   }
 
-  if (!convertStrings(util::toString(data), converted, error)) {
+  const std::string text = util::toString(data);
+  std::string converted = text;
+  std::string binary;
+
+  bool ok = true;
+
+  // Unlike an empty .strings file, an empty property list is not valid.
+  if (strings ? util::startsWith(text, "bplist") : convert && text.empty()) {
+    error = "unexpected contents of the file";
+    ok = false;
+  }
+
+  if (ok && validate)
+    ok = convertStrings(text, "binary", binary, error);
+
+  if (ok && convert)
+    ok = convertStrings(text, encoding, converted, error);
+
+  if (!ok) {
     error = source + ": " + error;
     return false;
   }
@@ -256,6 +322,53 @@ bool decodeUTF8(const std::string &text, std::vector<unsigned> &units) {
   return true;
 }
 
+// Reads UTF-8, or UTF-16 with a byte order mark, as UTF-16 code units.
+bool decodeText(const std::string &input, std::vector<unsigned> &units,
+                std::string &error) {
+  const bool littleEndian = util::startsWith(input, "\xff\xfe");
+
+  if (!littleEndian && !util::startsWith(input, "\xfe\xff")) {
+    if (decodeUTF8(util::startsWith(input, "\xef\xbb\xbf") ? input.substr(3)
+                                                           : input,
+                   units))
+      return true;
+
+    error = "the text is neither UTF-8 nor UTF-16 with a byte order mark";
+    return false;
+  }
+
+  if (input.size() % 2) {
+    error = "the UTF-16 text has an odd number of bytes";
+    return false;
+  }
+
+  for (size_t i = 2; i < input.size(); i += 2) {
+    const unsigned first = static_cast<unsigned char>(input[i]);
+    const unsigned second = static_cast<unsigned char>(input[i + 1]);
+    units.push_back(littleEndian ? second << 8 | first : first << 8 | second);
+  }
+
+  return true;
+}
+
+std::string encodeUTF8(const std::vector<unsigned> &units) {
+  std::string out;
+
+  for (size_t i = 0; i < units.size(); ++i) {
+    unsigned code = units[i];
+
+    if (code >= 0xd800 && code < 0xdc00 && i + 1 < units.size() &&
+        units[i + 1] >= 0xdc00 && units[i + 1] < 0xe000)
+      code = 0x10000 + ((code - 0xd800) << 10) + (units[++i] - 0xdc00);
+    else if (code >= 0xd800 && code < 0xe000)
+      code = 0xfffd;
+
+    util::appendUTF8(out, code);
+  }
+
+  return out;
+}
+
 } // unnamed namespace
 
 bool isBuiltin(const plan::Step &step) {
@@ -307,8 +420,8 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
   if (name == "builtin-copy")
     return runCopy(c, error);
 
-  if (name == "builtin-copyStrings")
-    return runCopyStrings(c, error);
+  if (name == "builtin-copyStrings" || name == "builtin-copyPlist")
+    return runCopyPlist(c, error);
 
   if (name == "builtin-infoPlistUtility")
     return processInfoPlist(std::vector<std::string>(c.begin() + 1, c.end()),
@@ -324,39 +437,55 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
   return false;
 }
 
-bool convertStrings(const std::string &input, std::string &output,
-                    std::string &error) {
+bool convertStrings(const std::string &input, const std::string &encoding,
+                    std::string &output, std::string &error) {
+  const bool isBinary = util::startsWith(input, "bplist");
   std::vector<unsigned> units;
-  const bool littleEndian = util::startsWith(input, "\xff\xfe");
+  output.clear();
+  error.clear();
 
-  if (littleEndian || util::startsWith(input, "\xfe\xff")) {
-    if (input.size() % 2) {
-      error = "the UTF-16 text has an odd number of bytes";
+  if (!isBinary && !decodeText(input, units, error))
+    return false;
+
+  if (encoding == "binary") {
+    const std::string text = isBinary ? input : encodeUTF8(units);
+    plist::Value value;
+
+    if (!plist::parse(text, value) &&
+        !plist::parseStrings(text, value, error))
       return false;
-    }
 
-    for (size_t i = 2; i < input.size(); i += 2) {
-      const unsigned first = static_cast<unsigned char>(input[i]);
-      const unsigned second = static_cast<unsigned char>(input[i + 1]);
-      units.push_back(littleEndian ? second << 8 | first
-                                   : first << 8 | second);
-    }
-  } else {
-    const std::string text =
-        util::startsWith(input, "\xef\xbb\xbf") ? input.substr(3) : input;
-
-    if (!decodeUTF8(text, units)) {
-      error = "the text is neither UTF-8 nor UTF-16 with a byte order mark";
-      return false;
-    }
+    output = plist::writeBinary(value);
+    return true;
   }
 
-  // The byte order of the Mac: little-endian, with the mark in front.
-  output = "\xff\xfe";
+  if (isBinary) {
+    error = "a binary property list has no text encoding";
+    return false;
+  }
+
+  if (encoding == "UTF-8") {
+    output = encodeUTF8(units);
+    return true;
+  }
+
+  if (encoding != "UTF-16" && encoding != "UTF-16LE" &&
+      encoding != "UTF-16BE") {
+    error = "unsupported output encoding '" + encoding + "'";
+    return false;
+  }
+
+  const bool bigEndian = encoding == "UTF-16BE";
+
+  // The byte order of the Mac, with the mark in front.
+  if (encoding == "UTF-16" && !units.empty())
+    output = "\xff\xfe";
 
   for (unsigned unit : units) {
-    output += static_cast<char>(unit & 0xff);
-    output += static_cast<char>(unit >> 8);
+    const char low = static_cast<char>(unit & 0xff);
+    const char high = static_cast<char>(unit >> 8);
+    output += bigEndian ? high : low;
+    output += bigEndian ? low : high;
   }
 
   return true;
