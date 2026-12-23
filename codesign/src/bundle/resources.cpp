@@ -33,6 +33,7 @@
 #include <utility>
 #include <vector>
 
+#include "bundle/changes.h"
 #include "bundle/structure.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
@@ -429,6 +430,9 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
   for (const Entry &entry : entries) {
     plist::Value value;
 
+    if (Changes::isTemporary(entry.fullPath, error))
+      return false;
+
     if (sideband.mode != IGNORE_XATTRS && entry.kind != SYMLINK_ENTRY &&
         !checkSideband(entry.fullPath, sideband, error))
       return false;
@@ -460,6 +464,9 @@ bool collectNested(const Bundle &bundle, bool strict,
   for (const Entry &entry : entries) {
     if (entry.kind != NESTED_ENTRY)
       continue;
+
+    if (Changes::isTemporary(entry.fullPath, error))
+      return false;
 
     if (util::isDirectory(entry.fullPath)) {
       Bundle inner;

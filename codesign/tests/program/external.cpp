@@ -11,6 +11,9 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
+#include <csignal>
+
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -20,6 +23,7 @@
 #include "common/tests/harness/certificates.h"
 #include "harness/program.h"
 #include "test-framework/files.h"
+#include "test-framework/process.h"
 #include "test-framework/test.h"
 
 TEST("a detached signature leaves a read-only executable unchanged") {
@@ -49,6 +53,43 @@ TEST("a detached signature must not overwrite its input through an alias") {
   CHECK(harness::runCodesign({"-s", "-", "-D", path, path}).exitCode != 0);
   REQUIRE(ut::readFile(path, after));
   CHECK_EQ(original, after);
+}
+
+TEST("a write error leaves an existing detached signature") {
+  const std::string path = harness::copyMachO("arm64-exe");
+  const std::string sig = ut::tmpDir() + "/sig";
+  std::string before, after;
+  REQUIRE(harness::runCodesign({"-s", "-", "-D", sig, path}).exitCode == 0);
+  REQUIRE(ut::readFile(sig, before));
+  REQUIRE(!chmod(sig.c_str(), 0600));
+
+  EXPECT_EXIT(0, "") {
+    struct rlimit limit = {64, 64};
+    signal(SIGXFSZ, SIG_IGN);
+    REQUIRE(!setrlimit(RLIMIT_FSIZE, &limit));
+    CHECK_EQ(harness::runCodesign({"-s", "-", "-i", "other", "-D", sig, path})
+                 .exitCode,
+             1);
+  };
+  REQUIRE(ut::readFile(sig, after));
+  CHECK(before == after);
+
+  // It is replaced through a link, and keeps its mode.
+  struct stat st;
+  REQUIRE(ut::makeSymlink("sig", ut::tmpDir() + "/link"));
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "other", "-D",
+                                ut::tmpDir() + "/link", path})
+              .exitCode == 0);
+  REQUIRE(ut::readFile(sig, after));
+  CHECK(before != after);
+  REQUIRE(!stat(sig.c_str(), &st));
+  CHECK_EQ(st.st_mode & 0777, 0600u);
+
+  // Something else than a file is written to.
+  CHECK_EQ(harness::runCodesign({"-s", "-", "-D", "/dev/null", path}).exitCode,
+           0);
+  REQUIRE(!stat("/dev/null", &st));
+  CHECK(S_ISCHR(st.st_mode));
 }
 
 TEST("a bad detached signature cannot fall back to the embedded signature") {

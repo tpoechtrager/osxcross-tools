@@ -670,6 +670,9 @@ bool removeOldFiles(const Bundle &bundle, bool strict, Changes &changes,
   }
 
   for (const platform::DirectoryEntry &entry : entries) {
+    if (Changes::isTemporary(util::joinPath(directory, entry.name), error))
+      return false;
+
     if (entry.type != platform::FILE_REGULAR) {
       if (strict) {
         error = verify::getMessage(verify::UNSEALED_ROOT);

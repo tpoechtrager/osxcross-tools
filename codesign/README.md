@@ -92,9 +92,19 @@ Before anything is written, `codesign` checks a new signature that was made with
 the same way as the verification. It does not write a signature that would not be valid, for  
 example one with a time-stamp when the certificate of an issuer has expired.
 
-If a file replacement fails, `codesign` tries to restore the originals in reverse order. If  
-restoration fails, the error message identifies the backup to recover. Each bundle on the  
-command line is handled separately. A crash or power loss can interrupt the update.
+All new files of a bundle are written next to the old ones before the first one is replaced. Each  
+replacement is a single step, so no file is missing at any time. If one fails, `codesign` puts the  
+originals back. If that fails, the error message names the backup to recover. Ctrl-C, `SIGTERM` and  
+`SIGHUP` wait until all files are old or all are new. Each bundle on the command line is handled  
+separately.
+
+If the program is killed or the system crashes, directories named `.codesign-*` can stay in the  
+bundle, and some files can be new and others old. The next signing names such a directory. Delete it  
+and sign again.
+
+A replaced file keeps its mode, ACL and extended attributes, and its owner if `codesign` runs as  
+root or as the owner. Otherwise it belongs to the user who signs, without the setuid and setgid  
+bits. Other hard links keep the old content.
 
 ### Testing a signing command
 

@@ -14,6 +14,7 @@
 #ifndef OSXCROSS_CODESIGN_BUNDLE_CHANGES_H
 #define OSXCROSS_CODESIGN_BUNDLE_CHANGES_H
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -22,7 +23,10 @@
 namespace bundle {
 
 // One set of changes for the whole tree, including nested code. No files
-// are written until the outer signature has been computed.
+// are written until the outer signature has been computed. Then all new files
+// are written next to the old ones, and each is put in place in one step, so
+// that no file is ever missing. After an error, or a signal while the new
+// files are written, the old files are put back. Signals wait until then.
 class Changes {
 public:
   explicit Changes(bool dryRun = false) : dryRun(dryRun) {}
@@ -31,7 +35,15 @@ public:
   void remove(const std::string &path);
   bool apply(std::string &error);
 
+  // Whether a part of the path is a directory that apply() makes. It stays if
+  // the program is killed. 'error' then says what to do with it.
+  static bool isTemporary(const std::string &path, std::string &error);
+
   std::vector<Attribute> attributes;
+
+  // For tests: called with the path before each file is prepared and before it
+  // is put in place. False is an error.
+  std::function<bool(const std::string &path)> onStep;
 
 private:
   struct File {
@@ -39,8 +51,8 @@ private:
     util::Bytes data;
     bool erase;
     std::string temporary;
-    bool saved;
-    bool installed;
+    bool saved;     // there is a file to put back
+    bool installed; // the new file is in place, or the old one was removed
   };
 
   bool dryRun;

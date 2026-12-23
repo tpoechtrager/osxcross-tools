@@ -442,7 +442,11 @@ int writeDetached(const Options &options, const util::Bytes &signature) {
       return fail(path, "the detached signature must be outside the bundle");
   }
 
-  if (!util::writeFile(path == "-" ? "./-" : path, signature))
+  // A device or a pipe cannot be replaced.
+  const bool replace = !exists || out.type == platform::FILE_REGULAR;
+
+  if (!(replace ? util::replaceFile(resolved, signature)
+                : util::writeFile(path, signature)))
     return failErrno(path);
 
   return 0;

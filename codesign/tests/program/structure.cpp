@@ -378,6 +378,22 @@ TEST("signing cleans _CodeSignature") {
   CHECK_EQ(check(bundle, {}), "");
 }
 
+TEST("signing names what a killed codesign left") {
+  const std::string name = ".codesign-0123456789abcdef01234567";
+
+  for (const char *dir : {"Contents/_CodeSignature", "Contents/MacOS",
+                          "Contents/Frameworks", "Contents/Resources"}) {
+    ut::Context context(dir);
+    ut::removeAll(ut::tmpDir() + "/App.app");
+    const std::string app = makeSignedApp();
+    const std::string left = app + "/" + dir + "/" + name;
+    REQUIRE(ut::writeFile(left + "/old", "text"));
+
+    for (const char *option : {"--strict", "--deep", "--no-strict"})
+      CHECK_CONTAINS(sign(app, {option}), left + ": left by a codesign");
+  }
+}
+
 TEST("signing keeps to the content of nested bundles") {
   // The content of each of them is that of another app.
   const std::string app = makeSignedApp();

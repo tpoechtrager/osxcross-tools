@@ -599,6 +599,35 @@ TEST("sideband checks and strips disallowed attributes on resources") {
 #endif
 }
 
+TEST("signed files keep the other extended attributes") {
+  const std::string app = harness::makeMacApp();
+  const std::string code = app + "/Contents/MacOS/App";
+  const std::string helper = app + "/Contents/MacOS/helper";
+  const std::string file = harness::copyMachO("arm64-exe", "tool");
+  addAttribute(code, "com.apple.ResourceFork");
+
+  for (const std::string &path : {code, helper, file})
+    addAttribute(path, "org.example.keep");
+
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep",
+                                "--strip-disallowed-xattrs", app})
+              .exitCode == 0);
+  REQUIRE(harness::runCodesign({"-s", "-", file}).exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--strict", "--deep", app}).exitCode,
+           0);
+
+  for (const std::string &path : {code, helper, file}) {
+#ifdef __APPLE__
+    CHECK_EQ(getxattr(path.c_str(), "org.example.keep", nullptr, 0, 0, 0), 32);
+#elif defined(__linux__)
+    CHECK_EQ(getxattr(path.c_str(), "user.org.example.keep", nullptr, 0), 32);
+#else
+    CHECK_EQ(extattr_get_file(path.c_str(), EXTATTR_NAMESPACE_USER,
+                              "org.example.keep", nullptr, 0), 32);
+#endif
+  }
+}
+
 TEST("a failed attribute removal restores files and resource forks") {
   const std::string app = harness::makeMacApp();
   const std::string file = app + "/Contents/Resources/a.txt";
