@@ -3,6 +3,7 @@
 #include "core/machine.h"
 #include "core/cpu-features.h"
 #include "syscalls/mach-session.h"
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -130,23 +131,35 @@ void Machine::checkHostCpu(const Bytes& image) {
     return;
   }
 
-  const std::vector<std::string> missing = missingArm64Features();
+  const MissingArm64Features missing = missingArm64Features();
 
-  if (missing.empty()) {
+  if (missing.emulated.empty() && missing.unsupported.empty()) {
     return;
   }
 
   // FP16, FHM and SHA3 are optional in ARMv8.4.
   bool v84 = false;
 
-  for (const std::string& m : missing) {
-    v84 = v84 || (m != "FP16" && m != "FHM" && m != "SHA3");
+  for (const auto* names : {&missing.emulated, &missing.unsupported}) {
+    for (const std::string& m : *names) {
+      v84 = v84 || (m != "FP16" && m != "FHM" && m != "SHA3");
+    }
   }
 
-  fprintf(stderr,
-          "macho-run: Your CPU lacks %s. Programs that use these instructions will crash.\n"
-          "%sUse --unicorn to emulate a compatible CPU (much slower).\n",
-          listFeatures(missing).c_str(), v84 ? "An ARMv8.4+ host CPU is recommended. " : "");
+  std::string text;
+
+  if (!missing.emulated.empty()) {
+    text += "macho-run: Your CPU lacks " + listFeatures(missing.emulated) +
+            ". macho-run emulates these instructions (slower).\n";
+  }
+
+  if (!missing.unsupported.empty()) {
+    text += "macho-run: Your CPU lacks " + listFeatures(missing.unsupported) +
+            ". Programs that use these instructions will crash.\n";
+  }
+
+  fprintf(stderr, "%s%sUse --unicorn to emulate a compatible CPU (much slower).\n", text.c_str(),
+          v84 ? "An ARMv8.4+ host CPU is recommended. " : "");
   args.cpuWarned = true;
 }
 
@@ -182,13 +195,9 @@ std::string Machine::faultMessage(const Fault& f) {
                                     : fmt(": instruction 0x%04x 0x%04x", first, word >> 16));
   }
 
-  const std::string feature = a64Feature(word);
-  bool missing = false;
-
-  for (const std::string& m : missingArm64Features()) {
-    missing = missing || m == feature;
-  }
-
+  const std::string feature = unsupportedArm64Feature(word);
+  const std::vector<std::string> lacking = missingArm64Features().unsupported;
+  const bool missing = std::find(lacking.begin(), lacking.end(), feature) != lacking.end();
   std::string s = f.text + fmt(": instruction 0x%08x", word);
 
   if (!feature.empty()) {

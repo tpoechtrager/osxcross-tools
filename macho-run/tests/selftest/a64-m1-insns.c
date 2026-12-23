@@ -1,0 +1,115 @@
+/* Instructions of LSE, RCpc, RCpc2, SHA3 and DotProd, which Clang uses for the Apple M1. A CPU without them raises
+   SIGILL, and macho-run --native emulates them: the results are in the right registers, the others and the flags keep
+   their values, and the program goes on behind the instruction. tests/native-emulate/ has the tests of the results. */
+#include <arm_neon.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#define M1 __attribute__((noinline, target("lse,rcpc,rcpc-immo,sha3,dotprod")))
+
+/* A pointer of arm64_32 has 32 bits, the base register 64. */
+#define ADDR(p) "r"((uint64_t) (uintptr_t) (p))
+
+static int failed;
+
+static void check(const char *what, uint64_t got, uint64_t want)
+{
+  if (got != want) {
+    printf("%s: %#llx, expected %#llx\n", what, (unsigned long long) got, (unsigned long long) want);
+    failed = 1;
+  }
+}
+
+M1 static void lse(void)
+{
+  uint64_t a = 40, old;
+  uint32_t w = 7, seen = 7;
+  uint8_t b = 0x80;
+  uint64_t flags;
+  _Alignas(16) uint64_t pair[2] = { 1, 2 };
+
+  __asm__ volatile("ldaddal %2, %0, [%1]" : "=r"(old) : ADDR(&a), "r"(2ull) : "memory");
+  check("ldadd", old, 40);
+  check("ldadd, memory", a, 42);
+  __asm__ volatile("ldsmaxb %w2, %w0, [%1]" : "=r"(old) : ADDR(&b), "r"(1) : "memory");
+  check("ldsmaxb", old, 0x80);
+  check("ldsmaxb, memory", b, 1);
+  __asm__ volatile("swpa %w2, %w0, [%1]" : "=r"(old) : ADDR(&w), "r"(9) : "memory");
+  check("swp", old, 7);
+  __asm__ volatile("casl %w0, %w2, [%1]" : "+r"(seen) : ADDR(&w), "r"(11) : "memory");
+  check("cas, different", seen, 9);
+  __asm__ volatile("casl %w0, %w2, [%1]" : "+r"(seen) : ADDR(&w), "r"(11) : "memory");
+  check("cas, memory", w, 11);
+
+  register uint64_t x2 __asm__("x2") = 1;
+  register uint64_t x3 __asm__("x3") = 2;
+  register uint64_t x4 __asm__("x4") = 3;
+  register uint64_t x5 __asm__("x5") = 4;
+  __asm__ volatile("caspal x2, x3, x4, x5, [%4]" : "+r"(x2), "+r"(x3) : "r"(x4), "r"(x5), ADDR(pair) : "memory");
+  check("casp", x2 << 8 | x3, 0x102);
+  check("casp, memory", pair[0] << 8 | pair[1], 0x304);
+
+  __asm__ volatile("cmp %1, #0\n\tldadd %1, xzr, [%2]\n\tmrs %0, nzcv" : "=r"(flags) : "r"(-1ll), ADDR(&a)
+                   : "memory", "cc");
+  check("flags", flags >> 28, 10); /* N and C */
+  check("ldadd, xzr", a, 41);
+
+  /* sp as the base, and an instruction that is run often */
+  __asm__ volatile("str xzr, [sp, #-16]!\n\tmov x9, #1000\n1:\n\tldadd x9, x10, [sp]\n\tsub x9, x9, #1\n\t"
+                   "cbnz x9, 1b\n\tldr %0, [sp], #16" : "=r"(old) : : "x9", "x10", "memory");
+  check("ldadd, sp", old, 500500);
+}
+
+M1 static void rcpc(void)
+{
+  _Alignas(8) uint8_t m[16] = { 1, 2, 3, 0x84, 5, 6, 7, 0x88, 0, 0, 0, 0, 0xff };
+  uint64_t v;
+
+  __asm__ volatile("ldapr %0, [%1]" : "=r"(v) : ADDR(m) : "memory");
+  check("ldapr", v, 0x8807060584030201);
+  __asm__ volatile("ldaprb %w0, [%1]" : "=r"(v) : ADDR(m + 3) : "memory");
+  check("ldaprb", v, 0x84);
+  __asm__ volatile("ldapur %w0, [%1, #-4]" : "=r"(v) : ADDR(m + 8) : "memory");
+  check("ldapur", v, 0x88070605);
+  __asm__ volatile("ldapursh %w0, [%1, #2]" : "=r"(v) : ADDR(m) : "memory");
+  check("ldapursh, w", v, 0xffff8403);
+  __asm__ volatile("ldapursw %0, [%1, #4]" : "=r"(v) : ADDR(m) : "memory");
+  check("ldapursw", v, 0xffffffff88070605);
+  __asm__ volatile("stlurh %w0, [%1, #12]" : : "r"(0x12345), ADDR(m) : "memory");
+  check("stlurh", m[11] | m[12] << 8 | m[13] << 16 | m[14] << 24, 0x234500);
+}
+
+M1 static void vectors(void)
+{
+  uint64x2_t a = { 0x0123456789abcdef, 0xfedcba9876543210 }, b = { 0xff00ff00ff00ff00, 0x8000000000000001 };
+  uint64x2_t c = { 0x0f0f0f0f0f0f0f0f, 1 }, r;
+  uint32x4_t sum = { 1, 2, 3, 4 };
+  uint64_t fpcr, seen;
+
+  /* The vector registers are behind FPSR and FPCR in the signal frame. */
+  __asm__ volatile("mrs %0, fpcr\n\tmsr fpcr, %1" : "=&r"(fpcr) : "r"(1ull << 24));
+  __asm__ volatile("eor3 %0.16b, %1.16b, %2.16b, %3.16b" : "=w"(r) : "w"(a), "w"(b), "w"(c));
+  check("eor3", vgetq_lane_u64(r, 0), 0x0123456789abcdef ^ 0xff00ff00ff00ff00 ^ 0x0f0f0f0f0f0f0f0f);
+  check("eor3, upper half", vgetq_lane_u64(r, 1), 0xfedcba9876543210 ^ 0x8000000000000001 ^ 1);
+  __asm__ volatile("bcax %0.16b, %1.16b, %2.16b, %3.16b" : "=w"(r) : "w"(a), "w"(b), "w"(c));
+  check("bcax", vgetq_lane_u64(r, 0), 0x0123456789abcdef ^ 0xf000f000f000f000);
+  __asm__ volatile("rax1 %0.2d, %1.2d, %2.2d" : "=w"(r) : "w"(a), "w"(b));
+  check("rax1", vgetq_lane_u64(r, 1), 0xfedcba9876543210 ^ 3);
+  __asm__ volatile("xar %0.2d, %1.2d, %2.2d, #4" : "=w"(r) : "w"(a), "w"(vdupq_n_u64(0)));
+  check("xar", vgetq_lane_u64(r, 0), 0xf0123456789abcde);
+  __asm__ volatile("udot %0.4s, %1.16b, %2.16b" : "+w"(sum) : "w"(vdupq_n_u8(200)), "w"(vdupq_n_u8(3)));
+  check("udot", vgetq_lane_u32(sum, 3), 2404);
+  __asm__ volatile("sdot %0.2s, %1.8b, %2.4b[1]" : "+w"(sum) : "w"(vdupq_n_s8(-2)), "w"(vdupq_n_s8(5)));
+  check("sdot", vgetq_lane_u32(sum, 0), 2401 - 40);
+  check("sdot, upper half", vgetq_lane_u32(sum, 3), 0);
+  __asm__ volatile("mrs %0, fpcr\n\tmsr fpcr, %1" : "=&r"(seen) : "r"(fpcr));
+  check("fpcr", seen, 1 << 24);
+}
+
+int main(void)
+{
+  lse();
+  rcpc();
+  vectors();
+  return failed;
+}

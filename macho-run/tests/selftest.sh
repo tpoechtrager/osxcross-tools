@@ -118,6 +118,14 @@ if [ $KIND = arm64 ]; then
   TABLE="$TABLE
 tlv a64-tlv 0"
 fi
+# The instructions of the Apple M1 that --native emulates on a CPU without them.
+if [ -n "$NATIVE_OPT" ]; then
+  case $EMU_ARCH in arm64 | arm64_32) TABLE="$TABLE
+a64-m1-insns a64-m1-insns 0";; esac
+  [ $EMU_ARCH = arm64 ] && TABLE="$TABLE
+a64-m1-faults a64-m1-faults 0
+a64-m1-threads a64-m1-threads 0 -- --timeout 120"
+fi
 case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k)
   # The thread-local variables of Darwin on 32-bit ARM: ld64 needs iOS 9 (watchOS 2) for them.
   TABLE="$TABLE

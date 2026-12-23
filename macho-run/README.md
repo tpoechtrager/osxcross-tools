@@ -124,22 +124,41 @@ to the children too.
 
 ### Missing CPU features
 
-The loader does not scan the program for instructions. Before an arm64 program for macOS, Mac  
-Catalyst or a simulator starts natively, it checks that the CPU has LSE, RDM, FP16, FHM, DotProd,  
-RCpc, FCMA, JSCVT and SHA3, and warns about those that are missing:
+Clang builds arm64 code for macOS, Mac Catalyst and the simulators for the Apple M1, which has  
+instructions that older ARMv8 CPUs lack. On such a CPU, the native mode emulates those of LSE (atomics  
+such as `ldadd`, `swp`, `cas` and `casp`), RCpc and RCpc2 (`ldapr`, `ldapur`, `stlur`), DotProd (`udot`,  
+`sdot`) and SHA3 (`eor3`, `bcax`, `rax1`, `xar`). It does not emulate RDM, FP16, FHM, FCMA and JSCVT.  
+Before a program for these platforms starts natively, the loader warns about the features that are  
+missing. This is the warning on an ARMv8.0 CPU such as the RK3399:
 
 ```text
-macho-run: Your CPU lacks LSE, RCpc and SHA3. Programs that use these instructions will crash.
+macho-run: Your CPU lacks LSE, RCpc, RCpc2, DotProd and SHA3. macho-run emulates these instructions (slower).
+macho-run: Your CPU lacks RDM, FP16, FHM, FCMA and JSCVT. Programs that use these instructions will crash.
 An ARMv8.4+ host CPU is recommended. Use --unicorn to emulate a compatible CPU (much slower).
 ```
 
-The program runs anyway. An x86_64h program needs AVX, AVX2, FMA, F16C, BMI1, BMI2, LZCNT and MOVBE  
+The loader does not scan the program, so the warning does not mean that it uses the instructions. The  
+program runs anyway.
+
+An emulated instruction takes about 4 us on the Cortex-A72 and 7 us on the Cortex-A53 of an RK3399.  
+A program that executes very many of them, such as one that counts references in a loop, is slow. The  
+emulation has these limits:
+
+- An emulated instruction with an unaligned address raises `SIGBUS`. The M1 accepts such an address within  
+  16 bytes (LSE2).
+- Clang compiles atomic loads and stores of 16 bytes for the M1 to `ldp` and `stp`, which are atomic  
+  only with LSE2. On a CPU without it, another thread can see half of a store. These instructions do not  
+  trap, so macho-run cannot help.
+- A loop of `ldxr` and `stxr` with one of the emulated instructions in between never ends. Compilers do  
+  not generate that.
+
+An x86_64h program needs AVX, AVX2, FMA, F16C, BMI1, BMI2, LZCNT and MOVBE  
 (Haswell or later). Without them it ends with status 118 before it starts: Unicorn has no AVX, and a  
 CPU without LZCNT runs the instruction as BSR, with wrong results. A universal binary with a plain  
 x86_64 slice runs that one.
 
 A `SIGILL` without a handler of the program ends it with status 111. The message gives the  
-instruction and names the missing feature when the loader knows it.
+instruction and names the feature that it needs when the loader knows it.
 
 ### Hosts and programs
 
@@ -147,7 +166,7 @@ On x86_64 Linux, x86_64 and i386 binaries run natively. i386 needs a kernel that
 programs (`CONFIG_IA32_EMULATION`). On aarch64 Linux you can run arm64, [arm64e](#arm64e-and-pointer-authentication) and arm64_32 binaries. For  
 32-bit ARM code you also need a CPU with AArch32 and a kernel built with `CONFIG_COMPAT`. On older  
 ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to avoid instructions that Clang  
-emits for its default Apple M1 target. The loader does not look for such instructions in the program.  
+emits for its default Apple M1 target and that have to be emulated.  
 See [missing CPU features](#missing-cpu-features).
 
 arm64_32 programs run in the same helper as arm64 programs. The loader keeps all of their memory below 4 GB,  
@@ -170,7 +189,7 @@ the limit as root (`sysctl vm.mmap_min_addr=4096`), or link the program with `-p
 
 Native mode runs [threads](#threads), up to 64 as under Unicorn. It ignores `--max-insns` and  
 `--check-align`. Use `--timeout` to stop a runaway test. The host CPU determines which  
-instructions work.  
+instructions work, apart from the [emulated](#missing-cpu-features) ones.  
 Without a [signal handler](#signals) of the program, `SIGILL` gives 111, `SIGSEGV` and `SIGBUS` give 112,  
 and `SIGFPE` and `SIGTRAP` give 121. For a memory fault, rerun under Unicorn to distinguish a bad read from a  
 write or fetch.

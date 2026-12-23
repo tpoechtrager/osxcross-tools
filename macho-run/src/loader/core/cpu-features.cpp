@@ -64,21 +64,36 @@ bool hostHasPauth() {
 #endif
 }
 
-std::vector<std::string> missingArm64Features() {
-  std::vector<std::string> missing;
+namespace {
+
+// The bits of AT_HWCAP (asm/hwcap.h), which older headers do not all define.
+const struct Arm64Feature {
+  const char* name; // as a64_feature() returns it
+  unsigned long bits;
+  bool emulated; // by native-runner/emulate-aarch64.c
+} arm64Features[] = {
+    {"LSE", 1ul << 8, true},
+    {"RCpc", 1ul << 15, true},
+    {"RCpc2", 1ul << 26, true},
+    {"DotProd", 1ul << 20, true},
+    {"SHA3", 1ul << 17, true},
+    {"RDM", 1ul << 12, false},
+    {"FP16", 1ul << 9 | 1ul << 10, false},
+    {"FHM", 1ul << 23, false},
+    {"FCMA", 1ul << 14, false},
+    {"JSCVT", 1ul << 13, false},
+};
+
+} // namespace
+
+MissingArm64Features missingArm64Features() {
+  MissingArm64Features missing;
 #if defined(__linux__) && defined(__aarch64__)
-  // The bits of AT_HWCAP (asm/hwcap.h), which older headers do not all define.
-  static const struct {
-    const char* name;
-    unsigned long bits;
-  } features[] = {{"LSE", 1ul << 8},    {"RDM", 1ul << 12},   {"FP16", 1ul << 9 | 1ul << 10},
-                  {"FHM", 1ul << 23},   {"DotProd", 1ul << 20}, {"RCpc", 1ul << 15},
-                  {"FCMA", 1ul << 14},  {"JSCVT", 1ul << 13}, {"SHA3", 1ul << 17}};
   const unsigned long caps = getauxval(AT_HWCAP);
 
-  for (const auto& f : features) {
+  for (const Arm64Feature& f : arm64Features) {
     if ((caps & f.bits) != f.bits || removedForTest(f.name)) {
-      missing.push_back(f.name);
+      (f.emulated ? missing.emulated : missing.unsupported).push_back(f.name);
     }
   }
 #endif
@@ -139,8 +154,16 @@ std::string listFeatures(const std::vector<std::string>& names) {
   return s;
 }
 
-const char* a64Feature(uint32_t insn) {
-  return a64_feature(a64_decode(insn));
+std::string unsupportedArm64Feature(uint32_t insn) {
+  const std::string name = a64_feature(a64_decode(insn));
+
+  for (const Arm64Feature& f : arm64Features) {
+    if (name == f.name && !f.emulated) {
+      return name;
+    }
+  }
+
+  return "";
 }
 
 std::string x86Feature(const uint8_t* insn, const std::vector<std::string>& missing) {

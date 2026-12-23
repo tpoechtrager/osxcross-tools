@@ -135,15 +135,27 @@ fi
 # The warning about missing arm64 features: macOS, Mac Catalyst and simulator programs.
 if [ $HOST = aarch64 ]; then
   M=$OUT/arm64-macos
-  WARN="macho-run: Your CPU lacks LSE, RCpc and SHA3. Programs that use these instructions will crash.
-An ARMv8.4+ host CPU is recommended. Use --unicorn to emulate a compatible CPU (much slower)."
-  OPT="macho-run: Your CPU lacks SHA3. Programs that use these instructions will crash.
-Use --unicorn to emulate a compatible CPU (much slower)."
-  W="env MACHO_RUN_TEST_CPU_WITHOUT=lse,rcpc,sha3"
-  t "all features" 0 $NATIVE "" "$R" "$M"
+  V84="An ARMv8.4+ host CPU is recommended. Use --unicorn to emulate a compatible CPU (much slower)."
+  WARN="macho-run: Your CPU lacks LSE, RCpc, RCpc2, DotProd and SHA3. macho-run emulates these instructions (slower).
+macho-run: Your CPU lacks RDM, FP16, FHM, FCMA and JSCVT. Programs that use these instructions will crash.
+$V84"
+  W="env MACHO_RUN_TEST_CPU_WITHOUT=lse,rcpc,rcpc2,dotprod,sha3,rdm,fp16,fhm,fcma,jscvt"
+  has_all=1
+  for f in atomics lrcpc ilrcpc asimddp sha3 asimdrdm fphp asimdhp asimdfhm fcma jscvt; do
+    grep -qw $f /proc/cpuinfo || has_all=0
+  done
+  if [ $has_all = 1 ]; then
+    t "all features" 0 $NATIVE "" "$R" "$M"
+    t "missing emulated features" 0 $NATIVE "macho-run: Your CPU lacks LSE and RCpc2. macho-run emulates these instructions (slower).
+$V84" env MACHO_RUN_TEST_CPU_WITHOUT=rcpc2,lse "$R" "$M"
+    t "missing optional features" 0 $NATIVE "macho-run: Your CPU lacks SHA3. macho-run emulates these instructions (slower).
+macho-run: Your CPU lacks FP16. Programs that use these instructions will crash.
+Use --unicorn to emulate a compatible CPU (much slower)." env MACHO_RUN_TEST_CPU_WITHOUT=sha3,fp16 "$R" "$M"
+    t "missing feature that is not emulated" 0 $NATIVE "macho-run: Your CPU lacks FCMA. Programs that use these instructions will crash.
+$V84" env MACHO_RUN_TEST_CPU_WITHOUT=fcma "$R" "$M"
+  fi
   t "missing features" 0 $NATIVE "$WARN" $W "$R" "$M"
   t "missing features, --native" 0 $NATIVE "$WARN" $W "$R" --native "$M"
-  t "missing optional feature" 0 $NATIVE "$OPT" env MACHO_RUN_TEST_CPU_WITHOUT=sha3 "$R" "$M"
   t "missing features, quiet" 0 $NATIVE "" $W MACHO_RUN_QUIET=1 "$R" "$M"
   t "missing features, --unicorn" 0 $UNI "" $W "$R" --unicorn "$M"
   t "missing features, iOS program" 0 $NATIVE "" $W "$R" "$OUT/arm64"
@@ -162,6 +174,7 @@ else
   ILL="~program terminated by SIGILL: instruction 0x2e008400 (RDM) (--unicorn emulates a compatible CPU, much slower)"
   NEED="~program terminated by SIGILL: instruction 0x2e008400 needs RDM, which your CPU lacks (--unicorn emulates"
   W="env MACHO_RUN_TEST_CPU_WITHOUT=rdm"
+  grep -qw asimdrdm /proc/cpuinfo || ILL=$NEED
 fi
 for green in "" --green-threads; do
   t "sigill, handler $green" 7 handled "" "$R" $green "$P" sigill handler

@@ -105,6 +105,19 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) is a message of its own, with the signal, `si_code` and  
   `si_addr` after the kind. The loader's `contextSave` and `contextRestore` copy the register block and  
   name the slot.
+- On aarch64, `on_undefined_insn` in `native-runner/helper.c` handles `SIGILL` before the loader hears of it.  
+  `emulate_insn` ([emulate-aarch64.c](src/native-runner/emulate-aarch64.c)) executes the instructions of LSE, RCpc,  
+  RCpc2, SHA3 and DotProd on the registers of the signal frame and knows nothing about signals or the loader.  
+  All its accesses to the memory of the program are in  
+  [access-aarch64.S](src/native-runner/access-aarch64.S). When one faults, `on_fault` records the fault and  
+  continues at `access_failed`, so that `emulate_insn` returns without having changed a register. The loader  
+  then gets the fault with the registers of the program and the pc at the instruction. The accesses are  
+  loops of `ldaxr` and `stlxr`, so they are atomic towards the same loops in the runtime.  
+  `SIGALRM` stays blocked until such a loop has succeeded, which took up to 10 ms on an RK3399 while another core  
+  wrote to the same address without a pause.  
+  [insn-aarch64.h](src/native-runner/insn-aarch64.h) decodes the instructions for the helper and for the messages of  
+  the loader (`core/cpu-features.cpp`). To emulate another feature, add it there, in `emulate_insn` and in  
+  `arm64Features`.
 - `cpu/native/memory.cpp` keeps writable pages in shared memfds. Read-only file pages can stay  
   privately mapped in both processes until the loader writes to them or grants write access.  
   `promote` then copies those pages to shared memory so both processes see the change.

@@ -26,9 +26,10 @@ should have universal tools as well.
 `macho-run` runs the slice of the host natively. A slice of the other architecture runs under  
 Unicorn: choose it with `--arch arm64` or `--arch x86_64`.
 
-To run the arm64 slice natively, the CPU must support the instructions Apple uses, such as LSE  
-atomics and RCpc loads. The Dimensity 9000 (Redmi K50 Pro) supports them. The RK3399 does not, so  
-it can run the tools only under Unicorn (`--unicorn`).
+The arm64 slice uses instructions that older ARMv8 CPUs lack, such as LSE atomics and RCpc loads. The  
+Dimensity 9000 (Redmi K50 Pro) has them. On the RK3399, the native mode  
+[emulates them](README.md#missing-cpu-features), which makes the tools slower. `clang` of Xcode 27.3 was  
+tested there and wrote the same object files as on the Dimensity 9000.
 
 ## Setup
 

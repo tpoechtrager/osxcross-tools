@@ -29,6 +29,8 @@
  *                     host. Kind 5 answers operation 14: the first of the four u64 is the pid or a negative errno.
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
  * registers of a signal handler of the program. A fault of the helper's own code ends the helper with the signal.
+ * On aarch64 the handler of SIGILL first tries to execute the instruction itself (emulate-aarch64.h). The loader does
+ * not see an instruction that is emulated, only a fault of its access to memory.
  * With real threads (op 9) every thread of the program is a thread of this process with a channel of its own, and a
  * message that has operations carries a sequence number (the third word of the header): threads apply the
  * operations in the order of the numbers. emu_fwait, emu_fwake, emu_tyield and emu_texit do not go to the loader:
@@ -201,6 +203,10 @@ typedef unsigned int reg_t;
 #error "unsupported architecture"
 #endif
 
+#if defined(__aarch64__)
+#include "emulate-aarch64.h"
+#endif
+
 typedef unsigned int u32;
 typedef unsigned long long u64;
 typedef unsigned long uptr;
@@ -312,6 +318,7 @@ struct hthr {
   char buf[24 + REGS * 8 + MAXOPS * 32] __attribute__((aligned(8)));
   char ctl[MAXOPS * 4 + 64] __attribute__((aligned(8)));
 };
+_Static_assert(sizeof(struct hthr) <= HDR, "the signal stack begins at HDR");
 static char pool[NHT][POOL] __attribute__((aligned(POOL)));
 #define SLOT(i) ((struct hthr*)pool[i])
 /* The state of the thread that runs a signal handler: the signal stack of a thread is in its memory. */
@@ -1128,8 +1135,25 @@ static u64 fault_access(int sig, void* uc) {
 #endif
 }
 
+static void record_fault(struct hthr* t, int sig, void* info, void* uc) {
+  t->out.fsig = (u64)sig;
+  t->out.fcode = (u64)(long)*(int*)((char*)info + 8);
+  t->out.faddr = (u64)*(uptr*)((char*)info + (sizeof(uptr) == 8 ? 16 : 12)); /* si_addr */
+  t->out.faccess = fault_access(sig, uc);
+}
+
 static void on_fault(int sig, void* info, void* uc) {
   struct hthr* t = ME();
+
+#if defined(__aarch64__)
+  uptr pc = UC_REGS(uc)[S_PC];
+
+  if (pc >= (uptr)access_begin && pc < (uptr)access_end) { /* on_undefined_insn reports it */
+    record_fault(t, sig, info, uc);
+    UC_REGS(uc)[S_PC] = (uptr)access_failed;
+    return;
+  }
+#endif
 
   if (in_helper(uc)) { /* the default action: the fault happens again and ends the helper */
     uptr dfl[5] = {0, 0, 0, 0, 0}; /* a struct ksigaction with SIG_DFL */
@@ -1138,10 +1162,7 @@ static void on_fault(int sig, void* info, void* uc) {
     return;
   }
 
-  t->out.fsig = (u64)sig;
-  t->out.fcode = (u64)(long)*(int*)((char*)info + 8);
-  t->out.faddr = (u64)*(uptr*)((char*)info + (sizeof(uptr) == 8 ? 16 : 12)); /* si_addr */
-  t->out.faccess = fault_access(sig, uc);
+  record_fault(t, sig, info, uc);
   interrupted(t, uc, info, 3);
 }
 
@@ -1180,13 +1201,47 @@ static void addr32_install(void) {
     die(124);
 }
 
+/* SIGILL of the program: an instruction that this CPU lacks, or one that no CPU has. */
+static void on_undefined_insn(int sig, void* info, void* uc) {
+  struct hthr* t = ME();
+  reg_t* r = UC_REGS(uc);
+  u32 size;
+  char* fp = fp_area(uc, &size);
+  struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0}; /* fpsr and fpcr are in front of v0 */
+  uint64_t insn;
+
+  if (in_helper(uc) || access_load4(r[S_PC], &insn) != ACCESS_DONE) {
+    on_fault(sig, info, uc);
+    return;
+  }
+
+  switch (emulate_insn((u32)insn, &state)) {
+    case EMU_UNKNOWN:
+      on_fault(sig, info, uc);
+      return;
+    case EMU_DONE:
+      r[S_PC] += 4;
+      return;
+    case EMU_FAULT: /* on_fault has recorded it */
+      break;
+    case EMU_SP_ALIGN: /* as Linux reports it */
+      t->out.fsig = 7;  /* SIGBUS */
+      t->out.fcode = 1; /* BUS_ADRALN */
+      t->out.faddr = r[S_SP];
+      t->out.faccess = 1;
+      break;
+  }
+
+  interrupted(t, uc, info, 3);
+}
+
 /* arm64e (op 16): the program has unsigned pointers, so its instructions of pointer authentication must do nothing.
  * PR_PAC_SET_ENABLED_KEYS came with Linux 5.13. It fails with EINVAL on older kernels, but also where nothing is to be
  * done: when the kernel has the keys off (arm64.nopauth), and on a CPU without pointer authentication. Then look at what
  * the instructions do. */
 static volatile int pac_undefined;
 
-static void on_undefined(int sig, void* info, void* uc) {
+static void on_pac_probe(int sig, void* info, void* uc) {
   (void)sig;
   (void)info;
   pac_undefined = 1;
@@ -1213,7 +1268,7 @@ static int pac_signs(u64 p) {
 }
 
 static void ptrauth_off(void) {
-  struct ksigaction sa = {(uptr)on_undefined, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {0}}, old;
+  struct ksigaction sa = {(uptr)on_pac_probe, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {0}}, old;
   int off = sc(NR_prctl, 60 /* PR_PAC_SET_ENABLED_KEYS */, 15 /* IA, IB, DA, DB */, 0, 0, 0, 0) == 0;
 
   if (off && sc(NR_prctl, 61 /* PR_PAC_GET_ENABLED_KEYS */, 0, 0, 0, 0, 0) != 0)
@@ -1342,6 +1397,11 @@ void helper_main(void) {
   for (unsigned i = 0; i < sizeof faults / sizeof faults[0]; i++)
     if (sc(NR_sigaction, faults[i], (long)&fa, 0, 8, 0, 0))
       die(124);
+#if defined(__aarch64__)
+  fa.handler = (uptr)on_undefined_insn;
+  if (sc(NR_sigaction, 4 /* SIGILL */, (long)&fa, 0, 8, 0, 0))
+    die(124);
+#endif
   sc(NR_sigaction, 1 /* SIGHUP */, (long)ign, 0, 8, 0, 0);
   sc(NR_sigaction, 2 /* SIGINT */, (long)ign, 0, 8, 0, 0);
   sc(NR_sigaction, 3 /* SIGQUIT */, (long)ign, 0, 8, 0, 0);
