@@ -931,6 +931,50 @@ def apfs_listed(directory, name, volume, data, info=None):
     add(directory, name, data, plain, lss, "\n".join(cat) + "\n", info=info)
 
 
+def apfs_partition_cases(directory, good):
+    """Disks with two partitions of the type Apple_APFS: with a damaged
+    container next to one that can be read, with one container in both, and
+    with a container whose first blocks cannot be decompressed."""
+    block = hfsdisk.BLOCK
+    count = len(good) // block
+    other = apfs_disk([apfs_model("Other")])
+    assert len(other) == len(good)
+
+    def disk(first, second, starts):
+        data = bytearray((8 + 2 * count) * block)
+        struct.pack_into(">2sHIH", data, 0, b"ER", block, len(data) // block,
+                         0)
+        for i, start in enumerate(starts):
+            struct.pack_into(">2sHIII32s32s", data, (i + 1) * block, b"PM", 0,
+                             len(starts), start, count, b"Container",
+                             b"Apple_APFS")
+        data[8 * block:(8 + count) * block] = first
+        data[(8 + count) * block:] = second
+        return bytes(data)
+
+    def image(data, chunks):
+        return udif.build(data, [("Disk", 0, 0,
+                                  [("zlib", n) for n in chunks])])
+
+    damaged = bytearray(good)
+    damaged[200] ^= 1
+    whole = [8 + 2 * count]
+    add(directory, "udif-apfs-one-damaged", image(
+        disk(bytes(damaged), other, (8, 8 + count)), whole))
+    # The magic number is damaged, only the type of the partition is left.
+    damaged[32] ^= 1
+    add(directory, "udif-apfs-no-magic", image(
+        disk(bytes(damaged), bytes(len(good)), (8,)), whole))
+    add(directory, "udif-apfs-overlap", image(
+        disk(good, other, (8, 8)), whole))
+    # A chunk with the start of the container that is not zlib data.
+    data = disk(good, bytes(len(good)), (8,))
+    dmg = bytearray(image(data, [8, count, count]))
+    start = len(zlib.compress(data[:8 * block]))
+    dmg[start:start + 20] = b"\xff" * 20
+    add(directory, "udif-apfs-bad-chunk", bytes(dmg))
+
+
 def apfs_cases(directory):
     """APFS containers: without a disk image around them, in a UDIF image
     with a GUID partition table, with several volumes, sealed, next to an HFS+
@@ -979,6 +1023,8 @@ def apfs_cases(directory):
     lzfse_volume.add("packed", content=common.text_bytes("lz", 3000),
                      compress="lzfse-attr")
     add(directory, "apfs-lzfse", apfs_disk([lzfse_volume]))
+
+    apfs_partition_cases(directory, raw)
 
     # Only the magic number: a damaged container, in a partition of an Apple
     # map and as a whole file. And a disk without a file system.

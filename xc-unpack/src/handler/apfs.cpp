@@ -36,6 +36,12 @@ unsigned long long big(uint64_t value) {
 }
 
 bool holdsApfs(const archive::Source &disk, const image::Partition &p) {
+  // The magic number of a container can be damaged or unreadable. These are
+  // the types in a GUID partition table and in an Apple partition map.
+  if (p.type == "7c3457ef-0000-11aa-aa11-00306543ecac" ||
+      p.type == "Apple_APFS")
+    return true;
+
   uint8_t magic[4];
   std::string error;
 
@@ -59,6 +65,20 @@ struct Candidate {
   const apfs::VolumeInfo *info;
 };
 
+// Whether 'p' shares bytes with a partition of 'found'.
+bool overlapsFound(const std::vector<image::Partition> &partitions,
+                   const std::vector<Found> &found, const image::Partition &p) {
+  for (const Found &f : found) {
+    const image::Partition &other = partitions[f.partition];
+
+    if (p.offset < other.offset + other.size &&
+        other.offset < p.offset + p.size)
+      return true;
+  }
+
+  return false;
+}
+
 std::vector<Found> openContainers(
     const archive::Source &disk,
     const std::vector<image::Partition> &partitions) {
@@ -74,9 +94,16 @@ std::vector<Found> openContainers(
     f.partition = i;
     f.slice.reset(new archive::SliceSource(disk, p.offset, p.size));
     f.container.reset(new apfs::Container);
-    f.result = f.container->open(*f.slice, f.error);
 
-    // The magic number is there, so the superblock is damaged.
+    // A table can name the blocks of one container thousands of times.
+    if (overlapsFound(partitions, found, p)) {
+      f.result = apfs::DAMAGED;
+      f.error = "the partition overlaps another one";
+    } else {
+      f.result = f.container->open(*f.slice, f.error);
+    }
+
+    // The magic number or the type is there, so the superblock is damaged.
     if (f.result == apfs::NOT_APFS) {
       f.result = apfs::DAMAGED;
       f.error = "the container superblock in block 0 is damaged";
@@ -482,6 +509,15 @@ Status runApfs(Context &context, const archive::Source &disk,
                ApfsCommand command) {
   const std::vector<Found> found = openContainers(disk, partitions);
   const std::vector<Candidate> volumes = listVolumes(found);
+
+  // Without a volume that can be read, the error says what is wrong.
+  for (const Found &f : found) {
+    if (f.result != apfs::OPENED && !volumes.empty())
+      context.output.printError(
+          "warning: the APFS container in partition %llu cannot be read: %s\n",
+          big(f.partition), f.error.c_str());
+  }
+
   size_t index = 0;
   const Status chosen = choose(context, found, volumes, index);
 

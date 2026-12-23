@@ -485,6 +485,45 @@ TEST("a container that cannot be read is refused") {
   CHECK(info.out.find("APFS") == std::string::npos);
 }
 
+TEST("a partition of the type Apple_APFS that cannot be read is reported") {
+  const struct {
+    const char *name;
+    const char *reason;
+  } cases[] = {{"udif-apfs-no-magic", "superblock in block 0 is damaged"},
+               {"udif-apfs-bad-chunk", "unsupported zlib compression method"}};
+
+  for (const auto &c : cases) {
+    ut::Context context(c.name);
+
+    for (const char *command : {"info", "ls"}) {
+      Result result = runTool({command, in(c.name)});
+      CHECK_EQ(result.status, 1);
+      CHECK_CONTAINS(result.err, c.reason);
+    }
+
+    Result volume = runTool({"ls", "--volume", "0", in(c.name)});
+    CHECK_EQ(volume.status, 1);
+    CHECK_CONTAINS(volume.err, c.reason);
+  }
+}
+
+TEST("an APFS container that is left out is named") {
+  Result damaged = runTool({"ls", in("udif-apfs-one-damaged")});
+  CHECK_EQ(damaged.status, 0);
+  CHECK_CONTAINS(damaged.err, "volume 'Other'");
+  CHECK_CONTAINS(damaged.err,
+                 "warning: the APFS container in partition 0 cannot be read: "
+                 "the container superblock in block 0 is damaged");
+  CHECK_EQ(runTool({"info", in("udif-apfs-one-damaged")}).status, 1);
+
+  // A partition table with one container many times would take hours.
+  Result overlap = runTool({"ls", in("udif-apfs-overlap")});
+  CHECK_EQ(overlap.status, 0);
+  CHECK_CONTAINS(overlap.err, "volume 'Fixture'");
+  CHECK_CONTAINS(overlap.err, "partition 1 cannot be read: the partition "
+                              "overlaps another one");
+}
+
 TEST("--volume chooses one of the APFS volumes") {
   Result several = runTool({"ls", in("udif-apfs-two")});
   CHECK_EQ(several.status, 4);

@@ -199,7 +199,8 @@ says so; `--volume` selects an APFS volume.
 
 `info` lists the volumes with their number, name, role, case sensitivity, encryption and seal. With  
 one volume that can be read, the commands take it. With several, they exit with status 4 and list  
-them, and `--volume` takes a name or a number of the list.
+them, and `--volume` takes a name or a number of the list. A container that cannot be read is  
+named on standard error if another one in the image can.
 
 ```sh
 xc-unpack ls Runtime.dmg
