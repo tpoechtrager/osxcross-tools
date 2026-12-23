@@ -111,7 +111,8 @@ class Job:
                 # Output that the job wrote before it ended may still be on the way.
                 while text not in self.output and select.select([self.master], [], [], 0.2)[0]:
                     self.output += os.read(self.master, 4096)
-                check(text in self.output, "%r did not come: %s, output %r" % (text, self.event(), self.output))
+                if text not in self.output:
+                    raise Failed("%r did not come: %s, output %r" % (text, self.event(), self.output))
 
     def settings(self):
         return termios.tcgetattr(self.slave)
@@ -157,12 +158,17 @@ class Job:
 
 def helper_of(pid):
     """The helper of --native, None under Unicorn."""
-    try:
-        with open("/proc/%d/task/%d/children" % (pid, pid)) as f:
-            children = f.read().split()
-    except OSError:
-        return None
-    return int(children[0]) if children else None
+    for entry in os.listdir("/proc"):  # some kernels have no /proc/<pid>/task/<tid>/children
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % entry) as f:
+                parent = f.read().rsplit(")", 1)[1].split()[1]
+        except OSError:
+            continue
+        if int(parent) == pid:
+            return int(entry)
+    return None
 
 
 def echo_off(fd):
