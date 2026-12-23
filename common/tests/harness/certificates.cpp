@@ -138,7 +138,8 @@ std::string makeApplePKI(const std::string &name) {
       {"/bin/sh", "-c", "exec bash \"$0\" \"$1\"",
        std::string(UT_COMMON_DIR) + "/tests/scripts/mkpki.sh", dir},
       {"PATH=" + openssl.substr(0, openssl.rfind('/')) +
-       ":/usr/bin:/bin:/usr/local/bin"});
+       ":/usr/bin:/bin:/usr/local/bin"},
+      std::string(), std::string(), /*timeoutSeconds=*/60);
 
   if (result.exitCode != 0)
     FAIL("mkpki.sh failed:\n" + result.err);
