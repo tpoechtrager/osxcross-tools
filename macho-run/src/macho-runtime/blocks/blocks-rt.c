@@ -1,4 +1,4 @@
-/* A small blocks runtime for the emulator (single thread, malloc based).
+/* A small blocks runtime for the emulator (malloc based).
    It follows Block_private.h of the blocks runtime: the flags, the layout of
    the descriptor and of the byref structure.  The C library of the emulator
    has no blocks runtime, so a test that uses blocks links this file.  */
@@ -53,15 +53,38 @@ struct byref
   void (*EMU_BLOCK_FUNCTION destroy) (struct byref *);
 };
 
+/* Threads share the blocks and the __block variables on the heap, so the
+   reference count in the low bits of FLAGS changes atomically.  The other bits
+   are constant once the object is on the heap.  */
+static int
+on_heap (const int *flags)
+{
+  return __atomic_load_n (flags, __ATOMIC_RELAXED) & BLOCK_NEEDS_FREE;
+}
+
+static void
+add_reference (int *flags)
+{
+  __atomic_fetch_add (flags, 1, __ATOMIC_RELAXED);
+}
+
+/* Nonzero if this was the last reference.  */
+static int
+drop_reference (int *flags)
+{
+  return !(__atomic_sub_fetch (flags, 1, __ATOMIC_ACQ_REL)
+	   & BLOCK_REFCOUNT_MASK);
+}
+
 void *
 _Block_copy (const void *arg)
 {
   struct layout *b = (struct layout *) arg;
   if (!b)
     return 0;
-  if (b->flags & BLOCK_NEEDS_FREE)
+  if (on_heap (&b->flags))
     {
-      b->flags++;
+      add_reference (&b->flags);
       return b;
     }
   if (b->flags & BLOCK_IS_GLOBAL)
@@ -84,9 +107,9 @@ void
 _Block_release (const void *arg)
 {
   struct layout *b = (struct layout *) arg;
-  if (!b || !(b->flags & BLOCK_NEEDS_FREE))
+  if (!b || !on_heap (&b->flags))
     return;
-  if ((--b->flags & BLOCK_REFCOUNT_MASK) == 0)
+  if (drop_reference (&b->flags))
     {
       if (b->flags & BLOCK_HAS_COPY_DISPOSE)
 	b->descriptor->dispose (b);
@@ -102,7 +125,7 @@ _Block_object_assign (void *dest, const void *object, const int flags)
     case FIELD_IS_BYREF:
       {
 	struct byref *src = ((struct byref *) object)->forwarding;
-	if (!(src->flags & BLOCK_NEEDS_FREE))
+	if (!on_heap (&src->flags))
 	  {
 	    struct byref *c = malloc (src->size);
 	    memmove ((void *) c, src, src->size);
@@ -123,7 +146,7 @@ _Block_object_assign (void *dest, const void *object, const int flags)
 	  }
 	else
 	  {
-	    src->flags++;
+	    add_reference (&src->flags);
 	    *(void **) dest = src;
 	  }
 	break;
@@ -145,9 +168,9 @@ _Block_object_dispose (const void *object, const int flags)
     case FIELD_IS_BYREF:
       {
 	struct byref *src = ((struct byref *) object)->forwarding;
-	if (!(src->flags & BLOCK_NEEDS_FREE))
+	if (!on_heap (&src->flags))
 	  break;
-	if ((--src->flags & BLOCK_REFCOUNT_MASK) == 0)
+	if (drop_reference (&src->flags))
 	  {
 	    if (src->flags & BLOCK_HAS_COPY_DISPOSE)
 	      src->destroy (src);

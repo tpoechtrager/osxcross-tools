@@ -375,6 +375,7 @@ libc-aio-darwin libc-aio-darwin 0 -- --timeout 60"
 # libdispatch (dispatch/libdispatch) and the libSystem functions of Xcode's ld
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
+thr-blocks thr-blocks 0 -- --timeout 120
 dispatch-queues dispatch-queues 0 -- --timeout 120
 poll-timeout poll-timeout 0 -- --timeout 30
 ld-libc ld-libc 0
@@ -619,7 +620,7 @@ if [ -n "$NATIVE_OPT" ] && [ $EMU_ARCH != x86_64 ]; then
 fi
 # Unicorn and the green threads of the native mode run on one CPU: fewer rounds for the stress tests.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
-  TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/')
+  TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-blocks thr-blocks 0 -- --timeout 120)$/\1 --env ROUNDS=1000/')
 fi
 # With real threads: more than 2 GB of blocks that one thread allocates and another one frees, and longer runs.
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
@@ -763,7 +764,7 @@ check() { # id mode
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
-  case $name in thr-dispatch | dispatch-queues | dispatch-after | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
+  case $name in thr-dispatch | thr-blocks | dispatch-queues | dispatch-after | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
