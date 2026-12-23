@@ -41,6 +41,11 @@ namespace win32 {
 // are longer than MAX_PATH get the prefix "\\?\".
 std::wstring toNativePath(const std::string &path);
 
+// toNativePath() with the symbolic links of 'path' replaced by their targets,
+// since Windows cannot follow the ones that Linux makes. 'followLast' does
+// this for the last component too.
+std::wstring toLinkedPath(const std::string &path, bool followLast);
+
 std::wstring toWide(const std::string &text);
 std::string fromWide(const wchar_t *text, size_t length);
 std::string fromWide(const std::wstring &text);

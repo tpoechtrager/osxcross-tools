@@ -142,6 +142,19 @@ public:
 
 const DWORD ShareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 
+class Lock {
+public:
+  explicit Lock(SRWLOCK &value) : lock(value) {
+    AcquireSRWLockExclusive(&lock);
+  }
+  ~Lock() { ReleaseSRWLockExclusive(&lock); }
+  Lock(const Lock &) = delete;
+  Lock &operator=(const Lock &) = delete;
+
+private:
+  SRWLOCK &lock;
+};
+
 // Opens a file or a directory. 'link' opens a symbolic link itself.
 HANDLE openNative(const std::wstring &native, DWORD access, bool link) {
   const DWORD flags = FILE_FLAG_BACKUP_SEMANTICS |
@@ -308,6 +321,8 @@ bool queryLink(const std::wstring &native, std::string &target) {
 std::string expandLinks(const std::string &path, bool followLast) {
   // Directories that were found to be no links.
   static std::set<std::string> plain;
+  static SRWLOCK lock = SRWLOCK_INIT;
+  const Lock guard(lock);
   std::string current = path;
   int expansions = 0;
   size_t pos = platform::getRootLength(current);
@@ -397,6 +412,10 @@ bool readAll(const Handle &file, std::vector<uint8_t> &data) {
 }
 
 } // unnamed namespace
+
+std::wstring win32::toLinkedPath(const std::string &path, bool followLast) {
+  return toNativePath(expandLinks(path, followLast));
+}
 
 bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info) {
   return queryInfo(followLinks ? nativePath(path) : nativeEntry(path),

@@ -47,9 +47,9 @@ bool FileReader::open(const std::string &path) {
 
   // An overlapped handle has no file position and is not serialized by the
   // system, so that threads can read from it at the same time.
-  const HANDLE file =
-      CreateFileW(win32::toNativePath(path).c_str(), GENERIC_READ, ShareAll,
-                  nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+  const HANDLE file = CreateFileW(
+      win32::toLinkedPath(path, /*followLast=*/true).c_str(), GENERIC_READ,
+      ShareAll, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
 
   if (file == INVALID_HANDLE_VALUE) {
     win32::setErrnoFromLastError();
@@ -170,9 +170,11 @@ namespace {
 
 bool openForWriting(FileWriter &writer, const std::string &path,
                     DWORD disposition) {
-  const HANDLE file =
-      CreateFileW(win32::toNativePath(path).c_str(), GENERIC_WRITE, ShareAll,
-                  nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+  // CREATE_NEW must fail on a link that has the name.
+  const HANDLE file = CreateFileW(
+      win32::toLinkedPath(path, disposition != CREATE_NEW).c_str(),
+      GENERIC_WRITE, ShareAll, nullptr, disposition, FILE_ATTRIBUTE_NORMAL,
+      nullptr);
 
   if (file == INVALID_HANDLE_VALUE) {
     win32::setErrnoFromLastError();
