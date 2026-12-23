@@ -278,6 +278,21 @@ TEST("constructed OCTET STRINGs that are nested too deeply") {
   }
 }
 
+TEST("too many iterations in the parts of a file together") {
+  harness::requireOpenSSL3();
+  writeKeyAndCertificate("ec:P-256", "test");
+  // 10,000,000 iterations each for the MAC and the key. With an empty
+  // password the MAC is derived for both of its encodings, which uses up
+  // the budget before the key.
+  const util::Bytes file =
+      writePKCS12("", {"-certpbe", "NONE", "-iter", "10000000"});
+  std::vector<util::Bytes> keys, certificates;
+  std::string error;
+  CHECK(x509::readPKCS12(file, "", keys, certificates, error) ==
+        x509::PKCS12_INVALID);
+  CHECK_CONTAINS(error, "too many iterations");
+}
+
 TEST("broken files") {
   harness::requireOpenSSL();
   writeKeyAndCertificate("rsa:2048", "test");

@@ -35,6 +35,13 @@ const char *const OIDPBMAC1 = "1.2.840.113549.1.5.14";
 // Iteration counts above this are taken for a broken or hostile file.
 const int64_t MaxIterations = 10000000;
 
+// The iterations of all key derivations of one file, as the number of parts
+// that each may use MaxIterations has no limit.
+const int64_t MaxTotalIterations = 20000000;
+
+const char *const TooManyIterations =
+    "the PKCS#12 file needs too many iterations of its key derivations";
+
 // Nested SafeContents bags deeper than this are rejected.
 const int MaxNesting = 8;
 
@@ -237,7 +244,7 @@ public:
          std::vector<util::Bytes> &certificates)
       : backend(crypto::getBackend()), privateKeys(privateKeys),
         certificates(certificates), passwordCount(1), selected(0),
-        hasMAC(false) {
+        hasMAC(false), iterationsLeft(MaxTotalIterations) {
     passwords[0].utf8 = util::toBytes(password);
     passwords[0].bmp = toBMPString(password);
 
@@ -257,6 +264,13 @@ private:
                     std::string &error) {
     error = message;
     return status;
+  }
+
+  // Takes the iterations of a derivation that is about to be made from
+  // the budget of the file.
+  bool spend(uint32_t iterations) {
+    iterationsLeft -= iterations;
+    return iterationsLeft >= 0;
   }
 
   PKCS12Status checkMAC(const der::Element &macData,
@@ -286,6 +300,7 @@ private:
   // The password that the MAC confirmed, or 0 without MAC.
   int selected;
   bool hasMAC;
+  int64_t iterationsLeft;
 };
 
 PKCS12Status Reader::read(const util::Bytes &file, std::string &error) {
@@ -449,8 +464,12 @@ PKCS12Status Reader::checkMAC(const der::Element &macData,
     util::Bytes mac;
 
     if (!computeMAC(type, parameters, saltElement.getContent(), iterations,
-                    passwords[i], authSafe, mac))
+                    passwords[i], authSafe, mac)) {
+      if (iterationsLeft < 0)
+        return fail(PKCS12_INVALID, TooManyIterations, error);
+
       continue;
+    }
 
     supported = true;
 
@@ -484,6 +503,9 @@ bool Reader::computeMAC(const der::Element &algorithm,
 
   if (hash != crypto::UNKNOWN_HASH_ALGORITHM) {
     // RFC 7292, B.4: the key comes from the PKCS#12 key derivation.
+    if (!spend(iterations))
+      return false;
+
     const util::Bytes key = crypto::derivePKCS12Key(
         backend, hash, password.bmp, salt, iterations, 3,
         crypto::getDigestSize(hash));
@@ -511,7 +533,8 @@ bool Reader::computeMAC(const der::Element &algorithm,
 
   const crypto::HashAlgorithm macHash = findHash(HMACs, scheme);
 
-  if (macHash == crypto::UNKNOWN_HASH_ALGORITHM || !keySize)
+  if (macHash == crypto::UNKNOWN_HASH_ALGORITHM || !keySize ||
+      !spend(pbkdf2Iterations))
     return false;
 
   const util::Bytes key = crypto::pbkdf2(backend, prf, password.utf8,
@@ -586,6 +609,9 @@ PKCS12Status Reader::decryptWith(const Password &password,
         !readIterations(reader, iterations))
       return fail(PKCS12_INVALID, "invalid encryption parameters", error);
 
+    if (!spend(iterations))
+      return fail(PKCS12_INVALID, TooManyIterations, error);
+
     cipher = scheme.cipher;
     key = crypto::derivePKCS12Key(backend, crypto::SHA1, password.bmp,
                                   salt.getContent(), iterations, 1,
@@ -631,6 +657,9 @@ PKCS12Status Reader::decryptWith(const Password &password,
     if (!readPBKDF2(kdfParameters, salt, iterations, keySize, prf) ||
         keySize != schemeKeySize || schemeParameters.tag != der::TagOctetString)
       return fail(PKCS12_INVALID, "invalid encryption parameters", error);
+
+    if (!spend(iterations))
+      return fail(PKCS12_INVALID, TooManyIterations, error);
 
     iv = schemeParameters.getContent();
     key = crypto::pbkdf2(backend, prf, password.utf8, salt, iterations,
