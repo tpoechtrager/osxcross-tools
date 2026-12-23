@@ -120,6 +120,10 @@ static const struct {
     {0x0f10e420, A64_FP16},        /* scvtf v0.4h, v1.4h, #16 */
     {0x7f1ffc20, A64_FP16},        /* fcvtzu h0, h1, #1 */
     {0x4e22ec20, A64_FHM},         /* fmlal v0.4s, v1.4h, v2.4h */
+    {0x0ea2ec20, A64_FHM},         /* fmlsl v0.2s, v1.2h, v2.2h */
+    {0x6e22cc20, A64_FHM},         /* fmlal2 v0.4s, v1.4h, v2.4h */
+    {0x4fbf4820, A64_FHM},         /* fmlsl v0.4s, v1.4h, v15.h[7] */
+    {0x2f828020, A64_FHM},         /* fmlal2 v0.2s, v1.2h, v2.h[0] */
     {0x6e82cc20, A64_FCMA},        /* fcmla v0.4s, v1.4s, v2.4s, #90 */
     {0x1e7e0020, A64_JSCVT},       /* fjcvtzs w0, d1 */
     {0x2e85dc83, A64_FCMA},        /* fcmla v3.2s, v4.2s, v5.2s, #270 */
@@ -204,6 +208,8 @@ static const struct {
     {0x0e30d820, A64_UNKNOWN}, /* faddv */
     {0x2f021020, A64_UNKNOWN}, /* fmla by element with U */
     {0x0f08e420, A64_UNKNOWN}, /* scvtf of bytes */
+    {0x0e62ec20, A64_UNKNOWN}, /* fmlal, size 1 */
+    {0x0fc20020, A64_UNKNOWN}, /* fmlal by element, size 3 */
 };
 
 int main(void) {

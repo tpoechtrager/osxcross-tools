@@ -125,6 +125,8 @@ static uint64_t random_lane(unsigned bits) {
   return value & (~0ull >> (64 - bits));
 }
 
+#define MIXED 1 /* half or single precision in each register */
+
 /* 64 bits of numbers: floating-point numbers of LANES bits if that is positive, integers of -LANES bits if it is
  * negative, random_value() if it is 0. */
 static uint64_t random_vector(int lanes) {
@@ -209,6 +211,10 @@ static const struct group {
     {"half: vector fmov of an immediate", HALF, 0x0f00fc00, 0x400703e0, IMMEDIATE, 16},
     {"half: vector fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x0f10e400, 0x600f1800, UNARY, 16},
     {"half: scalar fcvtz*, scvtf, ucvtf with fixed point", HALF, 0x5f10e400, 0x200f1800, UNARY, 16},
+    {"fmlal, fmlsl", 1ul << 23, 0x0e20ec00, 0x40800000, VECTOR, MIXED},
+    {"fmlal2, fmlsl2", 1ul << 23, 0x2e20cc00, 0x40800000, VECTOR, MIXED},
+    {"fmlal, fmlsl by element", 1ul << 23, 0x0f800000, 0x40304800, VECTOR, MIXED},
+    {"fmlal2, fmlsl2 by element", 1ul << 23, 0x2f808000, 0x40304800, VECTOR, MIXED},
 };
 
 #define MEMORY 1024 /* the accesses are in the middle of it */
@@ -243,8 +249,10 @@ static int check(const struct group* g, int only_emulation) {
 
   for (int i = 0; i < 32; i++) {
     start.x[i] = g->lanes == 16 ? random_integer() : random_value();
-    start.v[i][0] = random_vector(g->lanes);
-    start.v[i][1] = random_vector(g->lanes);
+    int lanes = g->lanes != MIXED ? g->lanes : below(2) ? 16 : 32;
+
+    start.v[i][0] = random_vector(lanes);
+    start.v[i][1] = random_vector(lanes);
   }
   start.host_sp = start.host_fpcr = 0;
   /* RMode, FZ, DN and FZ16 (RES0 without FP16). FPSR starts with some of its cumulative bits. */

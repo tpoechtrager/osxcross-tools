@@ -1,8 +1,8 @@
-/* Emulation of the instructions of FP16. See emulate-aarch64.h.
+/* Emulation of the instructions of FP16 and FHM. See emulate-aarch64.h.
  *
  * The arithmetic is done with integers. The magnitude of a finite number is an integer times 2^-24, that of a product
  * an integer times 2^-48, and that of a sum of both fits into 82 bits. So each result is exact until round_half rounds
- * it, once. */
+ * it, once. Only fmlal and fmlsl, whose result is in single precision, use the FPU. */
 #include "emulate-aarch64.h"
 
 #define SIGN 0x8000u
@@ -689,12 +689,50 @@ static void vector(struct fp* f, uint32_t insn, struct emu_state* s) {
   s->v[RD(insn)][1] = result[1];
 }
 
+/* Half to single precision. This is exact, and a signaling NaN stays one: the fused operation deals with it. */
+static uint32_t widen(uint32_t a) {
+  uint32_t sign = (a & SIGN) << 16, value;
+  int top;
+
+  if (is_zero(a))
+    return sign;
+  if ((a & INFINITE) == INFINITE)
+    return sign | 0x7f800000 | (a & 0x3ff) << 13;
+
+  top = top_bit(magnitude(a));
+  value = (uint32_t)(magnitude(a) << 23 >> top);
+  return sign | (uint32_t)(top - 24 + 127) << 23 | (value & 0x7fffff);
+}
+
+/* fmlal, fmlsl from the lower half of the vectors, fmlal2, fmlsl2 from the upper half. */
+static void multiply_add_long(struct fp* f, uint32_t insn, struct emu_state* s) {
+  const uint64_t *n = s->v[RN(insn)], *d = s->v[RD(insn)];
+  int is_by_element = insn >> 24 & 1;
+  const uint64_t* m = s->v[is_by_element ? insn >> 16 & 15 : RM(insn)];
+  uint32_t negate = insn >> (is_by_element ? 14 : 23) & 1 ? SIGN : 0;
+  unsigned words = insn >> 30 & 1 ? 4 : 2, first = insn >> 29 & 1 ? words : 0;
+  unsigned index = (insn >> 11 & 1) << 2 | (insn >> 20 & 3);
+  uint64_t result[2] = {0, 0};
+
+  for (unsigned i = 0; i < words; i++) {
+    uint32_t a = flush(f, element(n, first + i)) ^ negate, b = flush(f, element(m, is_by_element ? index : first + i));
+    uint64_t sum = float_fma32((uint32_t)(d[i / 2] >> i % 2 * 32), widen(a), widen(b), f->fpcr, &f->raised);
+
+    result[i / 2] |= sum << i % 2 * 32;
+  }
+
+  s->v[RD(insn)][0] = result[0];
+  s->v[RD(insn)][1] = result[1];
+}
+
 enum emu_result emulate_half(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
   struct fp f = {*s->fpcr, 0};
 
-  if (kind != A64_FP16)
+  if (kind == A64_FCMA)
     return EMU_UNKNOWN;
-  if ((insn >> 25 & 0x3f) == 0x0f) /* bit 30 is 0, bits 28 to 25 are 1: not the vector instructions */
+  if (kind == A64_FHM)
+    multiply_add_long(&f, insn, s);
+  else if ((insn >> 25 & 0x3f) == 0x0f) /* bit 30 is 0, bits 28 to 25 are 1: not the vector instructions */
     scalar(&f, insn, s);
   else
     vector(&f, insn, s);

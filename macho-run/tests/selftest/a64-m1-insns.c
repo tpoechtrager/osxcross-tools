@@ -1,4 +1,4 @@
-/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FP16, FCMA and JSCVT, which Clang uses for the Apple M1. A
+/* Instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FP16, FHM, FCMA and JSCVT, which Clang uses for the Apple M1. A
    CPU without them raises SIGILL, and macho-run --native emulates them: the results are in the right registers, the others
    and the flags keep their values, and the program goes on behind the instruction. tests/native-emulate/ has the tests
    of the results. */
@@ -238,6 +238,21 @@ HALF static void fp16(void)
   check("scvtf h", vgetq_lane_u64(vreinterpretq_u64_u16(r), 0), 0xc200);
 }
 
+#define FHM __attribute__((noinline, target("fp16fml")))
+
+FHM static void fhm(void)
+{
+  float32x4_t d = { 1, 2, 3, 4 };
+  uint16x8_t n = { 0, 0, 0, 0, 0x3c00, 0x4000, 0x4200, 0x4400 }; /* 1, 2, 3, 4 in the upper half */
+
+  __asm__ volatile("fmlal2 %0.4s, %1.4h, %1.4h" : "+w"(d) : "w"(n));
+  check("fmlal2", vgetq_lane_u64(vreinterpretq_u64_f32(d), 0), 0x40c0000040000000);             /* 2, 6 */
+  check("fmlal2, upper half", vgetq_lane_u64(vreinterpretq_u64_f32(d), 1), 0x41a0000041400000); /* 12, 20 */
+  __asm__ volatile("fmlsl %0.2s, %1.2h, %1.h[5]" : "+w"(d) : "w"(n));
+  check("fmlsl", vgetq_lane_u64(vreinterpretq_u64_f32(d), 0), 0x40c0000040000000);
+  check("fmlsl, upper half", vgetq_lane_u64(vreinterpretq_u64_f32(d), 1), 0);
+}
+
 int main(void)
 {
   lse();
@@ -247,5 +262,6 @@ int main(void)
   rdm();
   fcma();
   fp16();
+  fhm();
   return failed;
 }

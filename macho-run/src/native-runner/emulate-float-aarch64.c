@@ -1,13 +1,6 @@
 /* Emulation of the instructions of JSCVT and of FCMA in single and double precision. See emulate-aarch64.h. */
 #include "emulate-aarch64.h"
 
-/* float-aarch64.S: fmadd (addend + n * m) and fadd of the CPU with the rounding mode, FZ and DN of FPCR. The exception
- * bits that the operation raises are added to *FPSR. The values are in the low bits. */
-uint64_t float_fma32(uint64_t addend, uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
-uint64_t float_fma64(uint64_t addend, uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
-uint64_t float_add32(uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
-uint64_t float_add64(uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
-
 #define FPCR_FZ (1u << 24)
 
 /* The cumulative bits of FPSR. */

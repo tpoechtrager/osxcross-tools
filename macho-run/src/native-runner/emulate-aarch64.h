@@ -1,4 +1,4 @@
-/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FP16, FCMA and JSCVT for CPUs
+/* Emulation of the arm64 instructions of LSE, RCpc, RCpc2, SHA3, DotProd, RDM, FP16, FHM, FCMA and JSCVT for CPUs
  * without them. It knows the registers and the memory of the program, but no signals and nothing of the loader. */
 #ifndef EMULATE_AARCH64_H
 #define EMULATE_AARCH64_H
@@ -32,6 +32,13 @@ enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_stat
 
 /* emulate-half-aarch64.c: half precision. s->v is not 0. */
 enum emu_result emulate_half(enum a64_kind kind, uint32_t insn, struct emu_state* s);
+
+/* float-aarch64.S: fmadd (addend + n * m) and fadd of the CPU with the rounding mode, FZ and DN of FPCR. The exception
+ * bits that the operation raises are added to *FPSR. The values are in the low bits. */
+uint64_t float_fma32(uint64_t addend, uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
+uint64_t float_fma64(uint64_t addend, uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
+uint64_t float_add32(uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
+uint64_t float_add64(uint64_t n, uint64_t m, uint64_t fpcr, uint32_t* fpsr);
 
 /* access-aarch64.S: all accesses to the memory of the program. */
 enum access_result {
