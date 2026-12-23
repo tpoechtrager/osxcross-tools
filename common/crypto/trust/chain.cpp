@@ -193,6 +193,19 @@ struct Search {
     return true;
   }
 
+  // An expired certificate must have been issued while its issuer was valid.
+  bool isIssuedInValidity(const x509::Certificate &certificate,
+                          const x509::Certificate &issuer) {
+    if (!policy.allowExpired || policy.ignoreValidity ||
+        (certificate.notBefore >= issuer.notBefore &&
+         certificate.notBefore <= issuer.notAfter))
+      return true;
+
+    return fail(describe(certificate) + " was issued outside the " +
+                    "validity of " + describe(issuer),
+                error);
+  }
+
   // Extends 'path' from its last certificate, depth first.
   bool extend() {
     const x509::Certificate current = path.back();
@@ -201,7 +214,8 @@ struct Search {
     for (const x509::Certificate &anchor : anchors) {
       if (isIssuer(anchor, current) &&
           checkCertificate(anchor, policy, {}, false, error) &&
-          checkIssuer(anchor, below, policy, error)) {
+          checkIssuer(anchor, below, policy, error) &&
+          isIssuedInValidity(current, anchor)) {
         path.push_back(anchor);
         return true;
       }
@@ -221,7 +235,8 @@ struct Search {
           !isIssuer(candidate, current) ||
           !checkCertificate(candidate, policy,
                             policy.intermediateExtensions, true, error) ||
-          !checkIssuer(candidate, below, policy, error))
+          !checkIssuer(candidate, below, policy, error) ||
+          !isIssuedInValidity(current, candidate))
         continue;
 
       bool marked = true;
@@ -289,20 +304,6 @@ bool verifyChain(const x509::Certificate &signer,
 
   if (!(policy.allowCASigner && search.isAnchor(signer)) && !search.extend())
     return fail(search.error, error);
-
-  // Each certificate must have been issued while its issuer was valid.
-  if (policy.allowExpired && !policy.ignoreValidity) {
-    for (size_t i = 0; i + 1 < search.path.size(); ++i) {
-      const x509::Certificate &certificate = search.path[i];
-      const x509::Certificate &issuer = search.path[i + 1];
-
-      if (certificate.notBefore < issuer.notBefore ||
-          certificate.notBefore > issuer.notAfter)
-        return fail(describe(certificate) + " was issued outside the " +
-                        "validity of " + describe(issuer),
-                    error);
-    }
-  }
 
   path = search.path;
   return true;

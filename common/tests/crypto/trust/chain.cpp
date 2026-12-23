@@ -385,6 +385,17 @@ TEST("expired certificates with allowExpired") {
   policy.allowExpired = true;
   CHECK(!verify(late, {early}, root, policy, error));
   CHECK_CONTAINS(error, "was issued outside the validity of");
+
+  // The same intermediate renewed with its key, in both orders.
+  const std::string d = ut::tmpDir() + "/";
+  harness::runOpenSSL({"x509", "-req", "-in", d + "earlyint.csr", "-CA",
+                       d + "longroot.pem", "-CAkey", d + "longroot.key",
+                       "-set_serial", "4711", "-days", "8900", "-extfile",
+                       d + "earlyint.ext", "-out", d + "renewed.pem"});
+  const x509::Certificate renewed = readCertificate(d + "renewed.pem");
+  REQUIRE(renewed.subjectName == early.subjectName);
+  CHECK(verify(late, {renewed, early}, root, policy, error));
+  CHECK(verify(late, {early, renewed}, root, policy, error));
 }
 
 TEST("the extended key usage of issuers and pinned intermediates") {
