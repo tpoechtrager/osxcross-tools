@@ -188,6 +188,28 @@ TEST("the input, the output and the identity are checked as Apple's does") {
   CHECK(!ut::pathExists(setup.output));
 }
 
+TEST("an identity needs a name and all of its issuers") {
+  const Setup setup;
+  harness::Result result = harness::runTool(setup.args(""));
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err,
+                 "Could not find appropriate signing identity for "
+                 "\xe2\x80\x9c\xe2\x80\x9d in keychain at ");
+
+  const std::string kind = setup.pki + "/developer-id-installer";
+  const std::string path = ut::tmpDir() + "/leaf.pem";
+  REQUIRE(ut::writeFile(path, read(kind + ".key") + read(kind + ".pem")));
+  result = harness::runTool(
+      {"--sign", path, "--timestamp=none", setup.input, setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err,
+           "productsign: error: " + path +
+               ": the certificate of the issuer \"Test Developer ID CA\" of "
+               "\"Developer ID Installer: Test Org (TEAM123456)\" is missing; "
+               "put it into the file or the keychain directory\n");
+  CHECK(access(setup.output.c_str(), F_OK) != 0);
+}
+
 TEST("a package is signed with an installer identity") {
   Setup setup;
   const std::string before = read(setup.input);
