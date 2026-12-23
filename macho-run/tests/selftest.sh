@@ -1272,6 +1272,20 @@ vm_dyn_check() {
   [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
   [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
 }
+# The directory for Mach IPC goes when a signal ends the program (selftest/mach-session.c).
+mach_session_check() {
+  local P=$OUT/mach-session m=${MODES%% *} d
+  [ "$m" = none ] && m=
+  "$CLANG_REF" -O2 $m -c "$B/tests/selftest/mach-session.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
+  n=$((n+1))
+  if [ ! -x "$P" ]; then echo "FAIL mach-session: does not build"; fail=$((fail+1)); return; fi
+  d=$(TMPDIR=/tmp mktemp -d)
+  (TMPDIR=$d "$EMU_RUN" $RUN_OPT --timeout 60 "$P" 15; echo $? > "$P.rc") 2> "$P.err"
+  if [ "$(cat "$P.rc")" != 143 ] || [ -n "$(ls -A "$d")" ]; then
+    echo "FAIL mach-session: exit $(cat "$P.rc"), left: $(ls -A "$d")"; fail=$((fail+1))
+  fi
+  rm -rf "$d"
+}
 # Programs for arm64e (tests/arm64e/run.sh, which builds its own programs for macOS; skipped without a macOS SDK). The
 # run for arm64e needs the runtime with signed pointers, that for arm64 also passes without it, and says so.
 arm64e_check() {
@@ -1437,6 +1451,7 @@ else
 fi
 stdio_tty_check
 [[ tty-settings =~ $EMU_ONLY ]] && tty_check
+[[ mach-session =~ $EMU_ONLY ]] && mach_session_check
 [ -z "$NATIVE_OPT" ] && [[ gdbstub =~ $EMU_ONLY ]] && gdbstub_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
@@ -1911,6 +1926,7 @@ stdio_tty_check
 tty_check
 for t in sem-posix posix-fileproc shm-processes; do no_shm_check $t; done
 fork_kill_check
+mach_session_check
 [ -z "$NATIVE_OPT" ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"
 [ $fail = 0 ]

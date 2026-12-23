@@ -2,6 +2,7 @@
 #include "support/fds.h"
 #include "syscalls/signals.h"
 #include "syscalls/host-terminal.h"
+#include "syscalls/mach-session.h"
 #include "core/machine.h"
 #include "syscalls/host.h"
 #include <cerrno>
@@ -869,6 +870,7 @@ void Signals::defaultAction(int sig) {
   fflush(nullptr);
   m.shutdown();
   m.calls.reportTimes();
+  machSessionCleanup();
   hostTerminal::restore();
   int hs = toHost(sig);
 
