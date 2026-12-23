@@ -330,6 +330,7 @@ kqueue kqueue 0 -- --timeout 60
 kqueue-eintr kqueue-eintr 0 -- --timeout 60
 kqueue-eintr-threads kqueue-eintr 0 -- --timeout 60 --env THREADS=1
 kqueue-fork kqueue-fork 0 -- --timeout 60
+kqueue-turns kqueue-turns 0 -- --timeout 20
 thr-mutex thr-mutex 0 -- --timeout 60
 libc-pthread libc-pthread 0 -- --timeout 60
 thr-cond thr-cond 0 -- --timeout 60
@@ -735,6 +736,8 @@ if [ -n "$NATIVE_OPT" ]; then
     grep -qw sha_ni /proc/cpuinfo 2>/dev/null && CPUFEATURES="$CPUFEATURES --env HOST_SHA=1" ;;
   esac
 fi
+[ -n "$NATIVE_OPT" ] && TABLE="$TABLE
+kqueue-turns-green kqueue-turns 0 -- --green-threads --timeout 20"
 if [ $EMU_ARCH = x86_64 ]; then
   TABLE="$TABLE
 ymm-state ymm-state 0 -- --timeout 60@CPUFEATURES@"

@@ -1028,6 +1028,25 @@ int64_t Kqueues::kevent(const uint64_t* a) {
       return -EBadf;
     }
 
+    // Green threads: the wait below was short. Switch to another thread before a look at the events, else a thread
+    // that calls kevent for a fast timer again and again keeps the CPU.
+    if (coop && !first) {
+      // Darwin ends kevent with EINTR for every signal that is taken, also with SA_RESTART.
+      // A signal that the kqueue counts gives an event instead (the handler runs and kevent returns the event).
+      if (int64_t g = calls.interruptedRetry(false)) {
+        if (!(flags & 2)) {
+          collect(*q, out, (size_t)nev);
+        }
+
+        if (out.empty()) {
+          return g;
+        }
+      } else {
+        calls.yieldRetry();
+        return -NetRetry;
+      }
+    }
+
     if (out.empty() && !(flags & 2)) { // KEVENT_FLAG_ERROR_EVENTS: only the errors of the changes
       collect(*q, out, (size_t)nev);
     }
@@ -1046,25 +1065,6 @@ int64_t Kqueues::kevent(const uint64_t* a) {
 
     if (timeout == 0 || t >= until || (flags & 1)) { // KEVENT_FLAG_IMMEDIATE
       return 0;
-    }
-
-    if (coop && !first) {
-      // Darwin ends kevent with EINTR for every signal that is taken, also with SA_RESTART.
-      // A signal that the kqueue counts gives an event instead (the handler runs and kevent returns the event).
-      if (int64_t g = calls.interruptedRetry(false)) {
-        if (!(flags & 2)) {
-          collect(*q, out, (size_t)nev);
-        }
-
-        if (out.empty()) {
-          return g;
-        }
-
-        continue;
-      }
-
-      calls.yieldRetry();
-      return -NetRetry;
     }
 
     // Wait for the descriptors, the inotify and pid descriptors, and the pipe of this thread.
