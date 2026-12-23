@@ -454,9 +454,25 @@ static long pathconf_value(int name) {
     case _PC_VDISABLE:
       return (errno = EINVAL, -1);
 #endif
+#ifdef _PC_NAME_CHARS_MAX
+    case _PC_NAME_CHARS_MAX:
+      return 255;
+#endif
+#ifdef _PC_CASE_SENSITIVE
+    case _PC_CASE_SENSITIVE: /* unlike the usual APFS volume, a host file system has two files for "a" and "A" */
+      return 1;
+#endif
+#ifdef _PC_CASE_PRESERVING
+    case _PC_CASE_PRESERVING:
+      return 1;
+#endif
 #ifdef _PC_FILESIZEBITS
     case _PC_FILESIZEBITS:
       return 56;
+#endif
+#ifdef _PC_MIN_HOLE_SIZE
+    case _PC_MIN_HOLE_SIZE:
+      return 4096;
 #endif
 #ifdef _PC_SYNC_IO
     case _PC_SYNC_IO:

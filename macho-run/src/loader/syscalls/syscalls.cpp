@@ -4,6 +4,7 @@
 #include <climits>
 #include <cstdlib>
 #include <fcntl.h>
+#include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <system_error>
 #include <unistd.h>
@@ -25,9 +26,51 @@ void Syscalls::dispatch() {
   machine.sigs.afterCall();
 }
 
+// Whether a read failed because nobody has the terminal of a pty master open. Linux reports EIO, Darwin the end of the
+// file.
+static bool terminalClosed(int fd) {
+#ifdef TIOCGPTN
+  int error = errno;
+  unsigned number;
+  bool closed = error == EIO && ioctl(fd, TIOCGPTN, &number) == 0;
+  errno = error;
+  return closed;
+#else
+  (void)fd;
+  return false;
+#endif
+}
+
+// The calls that take pointers of the program straight to the kernel on Darwin.
+static bool failsWithEfault(uint64_t num) {
+  switch (num) {
+    case guest::Call::OpenWithErrno:
+    case guest::Call::Unlink:
+    case guest::Call::FileInfo:
+    case guest::Call::FileOp:
+    case guest::Call::RenameFlags:
+    case guest::Call::Net:
+      return true;
+  }
+
+  return false;
+}
+
 void Syscalls::dispatchCall() {
-  Memory& m = machine.mem();
   const uint64_t num = machine.reg(R_NUM);
+
+  try {
+    serveCall(num);
+  } catch (const ProgramAddressFault&) {
+    if (!failsWithEfault(num)) {
+      throw;
+    }
+    machine.setRet(num == guest::Call::FileOp ? EFAULT : -EFAULT); // FileOp returns the positive error
+  }
+}
+
+void Syscalls::serveCall(uint64_t num) {
+  Memory& m = machine.mem();
   const uint64_t r0 = machine.reg(R_A0);
   const uint64_t r1 = machine.reg(R_A1);
   const uint64_t r2 = machine.reg(R_A2);
@@ -169,7 +212,7 @@ void Syscalls::dispatchCall() {
         }
       }
 
-      if (n < 0 && socket && unixStreamReset((int)r0)) {
+      if (n < 0 && (socket ? unixStreamReset((int)r0) : terminalClosed((int)r0))) {
         n = 0;
       }
 
@@ -268,6 +311,10 @@ void Syscalls::dispatchCall() {
         off = (int64_t)(r2 | (machine.reg(R_A3) << 32));
         whence = r1;
       } // the runtime normalizes off_t to r2:r3 and whence to r1
+
+      if (whence == 3 || whence == 4) { // Darwin's SEEK_HOLE and SEEK_DATA, the other way round on Linux
+        whence = whence == 3 ? SEEK_HOLE : SEEK_DATA;
+      }
 
       off_t pos = lseek((int)r0, off, (int)whence);
 

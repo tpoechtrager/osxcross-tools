@@ -133,7 +133,8 @@ Unicorn has no AVX2, so the baseline runs there.
 - The `*_l` variants of the `printf` and `scanf` families, `strtol_l` and the other integer conversions,
   `ato*_l`, `wcsto*_l`, `strptime_l`, `tolower_l` and `toupper_l` run their function with the given locale
   as the locale of the thread (a null locale is the C locale, as on Darwin).
-- Limits: `sysconf`, `pathconf`, `fpathconf` and `confstr` return the values of macOS 26.
+- Limits: `sysconf`, `pathconf`, `fpathconf` and `confstr` return the values of macOS 26, except
+  `_PC_CASE_SENSITIVE`, which is 1.
 - Memory: `malloc_size` of a pointer that malloc did not return is 0, `realloc(p, 0)` returns a minimum-size block,
   `aligned_alloc` needs a power of two and a size that is a multiple of it, and `valloc`, `reallocf` and the
   `malloc_zone_*` calls exist (see [Malloc zones](malloc.md#malloc-zones)).  

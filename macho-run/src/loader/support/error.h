@@ -28,4 +28,10 @@ struct Fail : std::runtime_error {
   Fail(int c, const std::string& m, int s = 0) : std::runtime_error(m), code(c), sig(s) {}
 };
 
+// An address of the program that it cannot read or write (Memory::mustRead and mustWrite). A file or socket call fails
+// with EFAULT; elsewhere it ends the program as any other Fail.
+struct ProgramAddressFault : Fail {
+  using Fail::Fail;
+};
+
 std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));

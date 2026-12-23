@@ -12,15 +12,15 @@ void Memory::mmapOrDie(uint64_t addr, uint64_t size, int prot) {
 
 void Memory::mustRead(uint64_t addr, void* buf, size_t n) {
   if (n && !read(addr, buf, n)) {
-    throw Fail(EXIT_INTERNAL, fmt("internal error: UcError('Invalid memory read') at 0x%llx",
-                                  (unsigned long long)addr));
+    throw ProgramAddressFault(EXIT_INTERNAL, fmt("internal error: UcError('Invalid memory read') at 0x%llx",
+                                                 (unsigned long long)addr));
   }
 }
 
 void Memory::mustWrite(uint64_t addr, const void* buf, size_t n) {
   if (n && !write(addr, buf, n)) {
-    throw Fail(EXIT_INTERNAL, fmt("internal error: UcError('Invalid memory write') at 0x%llx",
-                                  (unsigned long long)addr));
+    throw ProgramAddressFault(EXIT_INTERNAL, fmt("internal error: UcError('Invalid memory write') at 0x%llx",
+                                                 (unsigned long long)addr));
   }
 }
 

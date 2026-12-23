@@ -654,7 +654,8 @@ libc-getcap libc-getcap 0"
 TABLE="$TABLE
 time-local time-local 0
 fnmatch-multibyte fnmatch-multibyte 0
-printf-grouping printf-grouping 0"
+printf-grouping printf-grouping 0
+file-darwin file-darwin 0"
 # MACHO_RUN_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
 if [ "${MACHO_RUN_HOSTTESTS:-0}" = 1 ]; then

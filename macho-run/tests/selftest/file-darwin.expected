@@ -1,0 +1,27 @@
+open: -1 Bad address
+unlink: -1 Bad address
+mkdir: -1 Bad address
+rename: -1 Bad address
+access: -1 Bad address
+chmod: -1 Bad address
+unlinkat: -1 Bad address
+mkdirat: -1 Bad address
+readlink: -1 Bad address
+chdir: -1 Bad address
+truncate: -1 Bad address
+hole 1 data 1
+data at 0: 0
+SEEK_DATA after the end: -1 Device not configured
+link: 0 
+same file 1, links 2
+lchmod: 0 
+fchmodat: 0 
+mode 600
+realpath d/../sparse: found /sparse
+realpath symlink: found /sparse
+realpath missing: No such file or directory /missing
+realpath d/missing/x: No such file or directory /d/missing
+realpath d/: found /d
+realpath sparse/: found /sparse
+realpath NULL: 0 1
+pathconf 1 255

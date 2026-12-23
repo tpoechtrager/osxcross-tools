@@ -110,8 +110,99 @@ static char* path(const char* p, char* out, size_t size) {
   return out ? memcpy(out, buf, need) : NULL;
 }
 
+/* realpath failed for P. As realpath(3) of Darwin says, OUT gets the path that caused the error: the resolved path of
+   what exists and the first name that does not, for a link the one that it names. */
+static void unresolved(const char* p, char* out, int depth) {
+  char prefix[PATH_MAX], good[PATH_MAX], link[PATH_MAX];
+  size_t n = 0, len;
+  ssize_t target;
+
+  if (strlen(p) >= sizeof prefix)
+    return;
+
+  if (*p == '/')
+    strcpy(good, "/");
+  else if (emu_info(0, good, 5))
+    return;
+
+  for (;;) {
+    size_t start;
+
+    while (p[n] == '/')
+      n++;
+    start = n;
+    while (p[n] && p[n] != '/')
+      n++;
+    if (n == start)
+      return;
+
+    memcpy(prefix, p, n);
+    prefix[n] = 0;
+
+    if (!emu_info((uintptr_t)prefix, link, 4)) {
+      strcpy(good, link);
+      continue;
+    }
+
+    len = strlen(good);
+    if (len + 1 + (n - start) >= PATH_MAX)
+      return;
+    if (len > 1)
+      good[len++] = '/';
+    memcpy(good + len, p + start, n - start);
+    good[len + n - start] = 0;
+    target = readlink(good, link, sizeof link - 1);
+
+    if (target > 0 && depth < 32) {
+      link[target] = 0;
+
+      if (*link == '/') {
+        unresolved(link, out, depth + 1);
+        return;
+      }
+
+      if (len + (size_t)target < PATH_MAX) {
+        strcpy(good + len, link);
+        unresolved(good, out, depth + 1);
+        return;
+      }
+    }
+
+    strcpy(out, good);
+    return;
+  }
+}
+
 char* realpath(const char* p, char* out) {
-  return path(p, out, PATH_MAX);
+  char buf[PATH_MAX];
+  char* r;
+  size_t n;
+
+  if (!p) {
+    errno = EINVAL;
+    return NULL;
+  }
+
+  /* Darwin does not mind a slash behind a file. */
+  n = strlen(p);
+
+  if (n > 1 && n < sizeof buf && p[n - 1] == '/') {
+    memcpy(buf, p, n + 1);
+    while (n > 1 && buf[n - 1] == '/')
+      buf[--n] = 0;
+    p = buf;
+  }
+
+  r = path(p, out, PATH_MAX);
+
+  if (!r && out && *p) {
+    int e = errno;
+
+    unresolved(p, out, 0);
+    errno = e;
+  }
+
+  return r;
 }
 
 char* getcwd(char* out, size_t size) {

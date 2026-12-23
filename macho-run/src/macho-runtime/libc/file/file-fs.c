@@ -296,6 +296,16 @@ int linkat(int fromfd, const char* from, int tofd, const char* to, int flag) {
 }
 
 int fchmodat(int fd, const char* path, mode_t mode, int flag) {
+  struct stat st;
+
+  if (flag == AT_SYMLINK_NOFOLLOW) {
+    if (fstatat(fd, path, &st, flag))
+      return -1;
+    if (S_ISLNK(st.st_mode))
+      return 0; /* see lchmod */
+    flag = 0;
+  }
+
   return (int)call(OP_FCHMODAT, fd, path, flag, mode, 0);
 }
 
@@ -754,16 +764,15 @@ int fchflags(int fd, unsigned int flags) {
   return 0;
 }
 
-/* Linux cannot change the mode of a symbolic link; macOS can. */
+/* Linux cannot change the mode of a symbolic link. Darwin can, and ignores it when it follows the link: programs that
+   copy files, such as cp and tar, report an error if this fails. */
 int lchmod(const char* path, mode_t mode) {
   struct stat st;
 
   if (lstat(path, &st))
     return -1;
-  if (S_ISLNK(st.st_mode)) {
-    errno = ENOTSUP;
-    return -1;
-  }
+  if (S_ISLNK(st.st_mode))
+    return 0;
   return chmod(path, mode);
 }
 

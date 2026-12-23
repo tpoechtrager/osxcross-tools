@@ -630,7 +630,8 @@ void Syscalls::sysFileops(uint64_t r0) {
       break;
 
     case FileOp::Link: // link(existing, new)
-      ok = link(m.path(buf).c_str(), m.path(count).c_str()) == 0;
+      // Darwin links the file that a symbolic link names, Linux the symbolic link itself.
+      ok = linkat(AT_FDCWD, m.path(buf).c_str(), AT_FDCWD, m.path(count).c_str(), AT_SYMLINK_FOLLOW) == 0;
       break;
 
     case FileOp::Readlink: { // readlink(path, out at COUNT, size OFF); no NUL

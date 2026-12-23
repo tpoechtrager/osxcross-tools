@@ -124,6 +124,7 @@ private:
   uint64_t vmFloor = 0; // while there are any: vm_allocate starts at this page
   int childFile = NoChildFile; // while a call of the child of a vfork runs: the file to map, or -1
   void dispatchCall();
+  void serveCall(uint64_t num);
   void dispatchTraced();
   void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);
   int64_t mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd, uint64_t off, bool low);
