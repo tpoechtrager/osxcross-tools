@@ -60,16 +60,22 @@ bool checkCertificate(const x509::Certificate &certificate,
   if (certificate.hasDuplicateExtension)
     return fail(describe(certificate) + " has an extension twice", error);
 
-  if (policy.time < certificate.notBefore)
-    return fail(describe(certificate) + " is not valid yet", error);
+  if (!policy.ignoreValidity) {
+    if (policy.time < certificate.notBefore)
+      return fail(describe(certificate) + " is not valid yet", error);
 
-  if (policy.time > certificate.notAfter &&
-      !(mayExpire && policy.allowExpired))
-    return fail(describe(certificate) + " has expired", error);
+    if (policy.time > certificate.notAfter &&
+        !(mayExpire && policy.allowExpired))
+      return fail(describe(certificate) + " has expired", error);
+  }
+
+  const std::string arc = policy.knownExtensionArc + ".";
 
   for (const std::string &oid : certificate.criticalExtensions) {
     if (oid != OIDBasicConstraints && oid != OIDKeyUsage &&
-        oid != OIDExtendedKeyUsage && !contains(known, oid))
+        oid != OIDExtendedKeyUsage && !contains(known, oid) &&
+        (policy.knownExtensionArc.empty() ||
+         oid.compare(0, arc.size(), arc) != 0))
       return fail(describe(certificate) +
                       " has an unsupported critical extension " + oid,
                   error);
@@ -116,13 +122,13 @@ bool checkSigner(const x509::Certificate &signer, const Policy &policy,
                         error))
     return false;
 
-  if (signer.hasBasicConstraints && signer.isCA)
+  if (signer.hasBasicConstraints && signer.isCA && !policy.allowCASigner)
     return fail("the signer " + describe(signer) +
                     " is a certification authority",
                 error);
 
-  if (signer.hasKeyUsage &&
-      (signer.keyUsage & x509::KeyUsageDigitalSignature) == 0)
+  if (signer.hasKeyUsage ? (signer.keyUsage & policy.signerKeyUsage) == 0
+                         : policy.requireKeyUsage)
     return fail("the signer " + describe(signer) +
                     " may not make digital signatures",
                 error);
@@ -281,11 +287,11 @@ bool verifyChain(const x509::Certificate &signer,
   Search search(untrusted, parsed, policy);
   search.path.push_back(signer);
 
-  if (!search.extend())
+  if (!(policy.allowCASigner && search.isAnchor(signer)) && !search.extend())
     return fail(search.error, error);
 
   // Each certificate must have been issued while its issuer was valid.
-  if (policy.allowExpired) {
+  if (policy.allowExpired && !policy.ignoreValidity) {
     for (size_t i = 0; i + 1 < search.path.size(); ++i) {
       const x509::Certificate &certificate = search.path[i];
       const x509::Certificate &issuer = search.path[i + 1];

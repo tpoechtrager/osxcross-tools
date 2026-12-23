@@ -34,7 +34,10 @@
 namespace trust {
 
 struct Policy {
-  Policy() : time(0), allowExpired(false) {}
+  Policy()
+      : time(0), allowExpired(false), ignoreValidity(false),
+        signerKeyUsage(x509::KeyUsageDigitalSignature),
+        requireKeyUsage(false), allowCASigner(false) {}
 
   // The time in seconds since 1970 at which every certificate of the path,
   // the anchor included, must be valid.
@@ -44,17 +47,32 @@ struct Policy {
   // not yet valid still fails, the anchor must still be valid, and each
   // certificate must begin within the validity of its issuer.
   bool allowExpired;
+  // Check no validity period at all, also not that of the anchor; 'time'
+  // and 'allowExpired' then have no effect. For a signature without a
+  // trustworthy time of signing under anchors that say who signed and are
+  // not trusted.
+  bool ignoreValidity;
   // The signer must have an extendedKeyUsage with this OID (an empty
   // string accepts any signer, for tests of the other checks).
   std::string extendedKeyUsage;
   // The purpose that an issuer with an extendedKeyUsage must allow; empty
   // for 'extendedKeyUsage'. Needed when the signer has a sub-purpose.
   std::string issuerExtendedKeyUsage;
+  // The bits of the keyUsage extension of which the signer needs one, and
+  // whether it must have the extension.
+  uint16_t signerKeyUsage;
+  bool requireKeyUsage;
+  // Accept a signer that is a certification authority, and one that is
+  // itself an anchor, such as a self-signed certificate.
+  bool allowCASigner;
   // Extensions the signer and each intermediate must have, such as the
   // OIDs by which Apple marks the kind of a certificate. The extensions
   // in these lists may also be critical.
   std::vector<std::string> signerExtensions;
   std::vector<std::string> intermediateExtensions;
+  // Every certificate may have critical extensions below this OID, such as
+  // "1.2.3" for "1.2.3.4". Empty for none.
+  std::string knownExtensionArc;
   // If not empty, every intermediate must be one of these certificates,
   // by the lower-case hexadecimal SHA-256 of its DER encoding. For
   // intermediates that carry no marker extension.

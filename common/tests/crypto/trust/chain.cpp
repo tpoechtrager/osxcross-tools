@@ -447,3 +447,69 @@ TEST("certificates that issued each other") {
   CHECK(verify(signer, untrusted, readCertificate(d + "root.pem"), policy,
                error));
 }
+
+TEST("policies for anchors that are not trusted") {
+  harness::requireOpenSSL();
+  const char *const purposeLine = "extendedKeyUsage=1.2.840.113635.100.4.1\n";
+  const x509::Certificate root = makeCertificate("aroot", "", RootExt);
+  const x509::Certificate signer = makeCertificate(
+      "nonrepudiation", "aroot",
+      std::string("keyUsage=critical,nonRepudiation\n") + purposeLine);
+  const x509::Certificate withoutUsage =
+      makeCertificate("withoutusage", "aroot", purposeLine);
+  trust::Policy policy;
+  policy.time = signer.notBefore + 60;
+  policy.extendedKeyUsage = PurposeOID;
+  std::string error;
+
+  // The bits of the key usage.
+  CHECK(!verify(signer, {}, root, policy, error));
+  CHECK_CONTAINS(error, "may not make digital signatures");
+  policy.signerKeyUsage =
+      x509::KeyUsageDigitalSignature | x509::KeyUsageContentCommitment;
+  CHECK(verify(signer, {}, root, policy, error));
+  CHECK(verify(withoutUsage, {}, root, policy, error));
+  policy.requireKeyUsage = true;
+  CHECK(verify(signer, {}, root, policy, error));
+  CHECK(!verify(withoutUsage, {}, root, policy, error));
+  CHECK_CONTAINS(error, "may not make digital signatures");
+
+  // No validity period, also not that of the anchor.
+  policy.time = root.notAfter + 86400;
+  policy.allowExpired = true;
+  CHECK(!verify(signer, {}, root, policy, error));
+  CHECK_CONTAINS(error, "\"Test aroot\" has expired");
+  policy.ignoreValidity = true;
+  CHECK(verify(signer, {}, root, policy, error));
+  policy.time = 0;
+  CHECK(verify(signer, {}, root, policy, error));
+
+  // A self-signed certificate, and a CA as the signer.
+  const std::string both =
+      "keyUsage=critical,digitalSignature,keyCertSign\n" +
+      std::string(purposeLine);
+  const x509::Certificate self = makeCertificate("self", "", both);
+  const x509::Certificate ca = makeCertificate(
+      "ca", "aroot", "basicConstraints=critical,CA:TRUE\n" + both);
+  CHECK(!verify(self, {}, self, policy, error));
+  CHECK(!verify(ca, {}, root, policy, error));
+  CHECK_CONTAINS(error, "is a certification authority");
+  policy.allowCASigner = true;
+  std::vector<x509::Certificate> path;
+  CHECK(trust::verifyChain(self, {self}, {self.der}, policy, path, error));
+  CHECK_EQ(path.size(), 1u);
+  CHECK(verify(ca, {}, root, policy, error));
+  CHECK(!verify(self, {self}, root, policy, error));
+
+  // Critical extensions of one family.
+  const x509::Certificate marked = makeCertificate(
+      "marked", "aroot", both + "1.2.3.4=critical,ASN1:NULL\n");
+  CHECK(!verify(marked, {}, root, policy, error));
+  policy.knownExtensionArc = "1.2.3";
+  CHECK(verify(marked, {}, root, policy, error));
+  policy.knownExtensionArc = "1.2.3.4";
+  CHECK(!verify(marked, {}, root, policy, error));
+  policy.knownExtensionArc = "1.2.33";
+  CHECK(!verify(marked, {}, root, policy, error));
+  CHECK_CONTAINS(error, "unsupported critical extension 1.2.3.4");
+}

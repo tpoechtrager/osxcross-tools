@@ -34,6 +34,7 @@ enum KeyType { RSA_KEY, EC_KEY, UNKNOWN_KEY_TYPE };
 
 // Bits of the keyUsage extension (RFC 5280, 4.2.1.3).
 const uint16_t KeyUsageDigitalSignature = 1 << 0;
+const uint16_t KeyUsageContentCommitment = 1 << 1; // nonRepudiation
 const uint16_t KeyUsageKeyCertSign = 1 << 5;
 
 struct Certificate {
