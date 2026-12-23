@@ -1284,6 +1284,15 @@ TEST("the fields of time-stamp tokens") {
     CHECK_EQ(check(tstInfo), cms::TIMESTAMP_MALFORMED);
   }
 
+  // A token without a nonce, for a request with one.
+  const util::Bytes token = signToken("tsa", makeTSTInfo(signature));
+
+  for (const util::Bytes &nonce : {util::Bytes{5}, util::Bytes(8, 0)}) {
+    cms::TimestampToken result;
+    CHECK_EQ(cms::verifyTimestampToken(token, signature, nonce, result, error),
+             cms::TIMESTAMP_WRONG_NONCE);
+  }
+
   util::Bytes trailing = makeTSTInfo(signature);
   util::append(trailing, der::null());
   CHECK_EQ(check(trailing), cms::TIMESTAMP_MALFORMED);

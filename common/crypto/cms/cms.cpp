@@ -658,12 +658,13 @@ bool checkTimestampChain(const x509::Certificate &authority,
 
 // The fields of a TSTInfo (RFC 3161, 2.4.2) that are checked.
 struct TSTInfo {
-  TSTInfo() : time(0) {}
+  TSTInfo() : time(0), hasNonce(false) {}
 
   std::string imprintAlgorithm; // OID
   util::Bytes imprint;
   int64_t time;
-  util::Bytes nonce; // unsigned without leading zeros; empty if none
+  bool hasNonce;
+  util::Bytes nonce; // unsigned without leading zeros
 };
 
 // The extensions of a TSTInfo, [1] IMPLICIT Extensions. None is known, so
@@ -752,6 +753,8 @@ bool parseTSTInfo(const util::Bytes &der, TSTInfo &info) {
       !fields.readOptional(der::TagBoolean, element, present) ||
       !fields.readOptional(der::TagInteger, element, present))
     return false;
+
+  info.hasNonce = present;
 
   if (present && !der::parseUnsigned(element, info.nonce))
     return false;
@@ -1169,7 +1172,7 @@ TimestampStatus verifyTimestampToken(const util::Bytes &token,
   while (!expected.empty() && expected.front() == 0)
     expected.erase(expected.begin());
 
-  if (!nonce.empty() && info.nonce != expected) {
+  if (!nonce.empty() && (!info.hasNonce || info.nonce != expected)) {
     error = "the nonce of the time-stamp token does not match";
     return TIMESTAMP_WRONG_NONCE;
   }
