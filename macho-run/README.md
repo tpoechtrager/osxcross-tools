@@ -273,8 +273,13 @@ scripts what to compile.
 
 ## Running on macOS
 
-With the Xcode Command Line Tools installed and `cmake` in your `PATH`, build the C++ loader  
-on the Mac. Without Unicorn from Homebrew, the first build downloads and compiles it.
+A macOS host only emulates: the loader runs every program under Unicorn, also one that the Mac  
+could run itself, so programs run slowly. It says so on stderr unless you pass `--unicorn`, and  
+rejects `--native` with exit status 2.
+
+With Xcode or its Command Line Tools installed and `cmake` in your `PATH`, build the loader on  
+the Mac. Without Unicorn from Homebrew, the first build downloads and compiles it.  
+[src/loader/Makefile](src/loader/Makefile) says how to cross build it on Linux with OSXCross.
 
 ```sh
 make -j"$(getconf _NPROCESSORS_ONLN)" loader
@@ -288,22 +293,23 @@ to the same path on the Mac and run it without an iPhoneOS SDK.
 ```
 
 For dynamically linked programs, run `make rt` on Linux and copy `build/macho-runtime/` to the  
-same location on the Mac. On macOS, `make` skips the runtimes and native helpers. The loader  
-runs everything under Unicorn, says so on stderr unless you pass `--unicorn`, and rejects `--native`  
-with exit status 2.
+same location on the Mac. On macOS, `make` skips the runtimes and native helpers.
 
 To run the arm64 self-tests, run `EMU_RUN=macho-run EMU_ARCH=arm64 tests/selftest.sh` on Linux  
 first. Copy `tmp/selftest-arm64/` along with the runtime, keeping the executable bits. Then  
-run this on the Mac.
+run this on the Mac, and likewise for other architectures.
 
 ```sh
 EMU_PREBUILT=1 EMU_RUN=macho-run EMU_ARCH=arm64 tests/selftest.sh -v
 ```
 
 `EMU_PREBUILT=1` reuses the Mach-O binaries. You can ignore the SDK lookup warning in this mode.  
-The script still builds a local copy of `print.c` with `cc` to compare its output. If you also  
-copy `tmp/selftest-armv7/` and `tmp/selftest-x86_64/` and their runtimes, you can run all three  
-suites with `EMU_PREBUILT=1 make check`.
+The script still builds a local copy of `print.c` with `cc` to compare its output.  
+`EMU_ONLY=<regex>` runs only the tests whose name matches.
+
+Some tests fail on a macOS host. The loader has no pseudo terminals, terminal settings or  
+extended attributes there. `kqueue` reports no vnode events, the process and system queries  
+(`sysctl`, `task_info`) are incomplete, and tests that expect users in `/etc/passwd` fail.
 
 ## Pick an SDK
 
