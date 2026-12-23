@@ -44,16 +44,22 @@ void sys_dcache_flush(void* p, size_t n) {
   (void)n;
 }
 
-void __libc_init(void* sp) {
+/* Returns the apple strings, main's fourth argument. The start code must not look for them after the initializers: unsetenv
+   moves the entries of envp. */
+char** __libc_init(void* sp) {
   uintptr_t* w = sp;
   int argc = w[0];
+  char** apple;
+
   environ = (char**)(w + 1 + argc + 1);
+  apple = environ;
+
+  while (*apple++)
+    ;
+
   if (argc > 0) {
     static const char key[] = "executable_path="; /* the first apple string */
-    char** apple = environ;
 
-    while (*apple++)
-      ;
     /* On macOS the name is that of the file. argv[0] can be anything, such as "-sh". */
     emu_set_progname(*apple && !strncmp(*apple, key, sizeof key - 1) ? *apple + sizeof key - 1 : ((char**)(w + 1))[0]);
   }
@@ -64,4 +70,5 @@ void __libc_init(void* sp) {
   extern void emu_tsd_main(void);
   emu_tsd_main();
 #endif
+  return apple;
 }

@@ -13,12 +13,13 @@ start_dyn:
   bic       sp, r0, #15
   mov       r0, r4
   bl        ___libc_init
+  mov       r6, r0
   bl        _run_mod_init_dyn
   ldr       r0, [r4]
   add       r1, r4, #4
   add       r2, r1, r0, lsl #2
   add       r2, r2, #4
-  mov       r3, #0
+  mov       r3, r6
   blx       r5
   bl        _exit
   udf       #0

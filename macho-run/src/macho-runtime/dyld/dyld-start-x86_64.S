@@ -16,6 +16,7 @@ start_dyn:
   movq      %rdi, %rsp
   movq      %rbx, %rdi
   call      ___libc_init
+  movq      %rax, %r14
   call      _run_mod_init
   // After the initializers of this image: the program starts with the default floating point environment.
   fninit
@@ -28,7 +29,7 @@ start_dyn:
   movq      (%rbx), %rdi
   leaq      8(%rbx), %rsi
   leaq      16(%rbx,%rdi,8), %rdx
-  xorl      %ecx, %ecx
+  movq      %r14, %rcx
   call      *%r12
   movl      %eax, %edi
   call      _exit

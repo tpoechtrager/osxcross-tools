@@ -14,11 +14,12 @@ start:
   andq      $-16, %rsp
   movq      %rbx, %rdi
   call      ___libc_init
+  movq      %rax, %r12
   call      _run_mod_init
   movq      (%rbx), %rdi
   leaq      8(%rbx), %rsi
   leaq      16(%rbx,%rdi,8), %rdx
-  xorl      %ecx, %ecx
+  movq      %r12, %rcx
   call      _main
   movl      %eax, %edi
 #ifdef RAW_EXIT

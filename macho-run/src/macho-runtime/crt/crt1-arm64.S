@@ -9,12 +9,13 @@ start:
   and       sp, x19, #~15
   mov       x0, x19
   bl        ___libc_init
+  mov       x21, x0
   bl        _run_mod_init
   ldr       x0, [x19]
   add       x1, x19, #8
   add       x2, x1, x0, lsl #3
   add       x2, x2, #8
-  mov       x3, #0
+  mov       x3, x21
   bl        _main
 #ifdef RAW_EXIT
   bl        __exit

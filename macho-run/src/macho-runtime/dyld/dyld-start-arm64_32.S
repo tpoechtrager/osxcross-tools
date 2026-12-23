@@ -10,6 +10,7 @@ start_dyn:
   and       sp, x19, #~15
   mov       x0, x19
   bl        ___libc_init
+  mov       x21, x0
   bl        _run_mod_init
   // The initializers of this image compute with floating point (libdispatch): the program starts with the default floating point environment,
   // no exception flag set.
@@ -20,7 +21,7 @@ start_dyn:
   add       x1, x19, #4
   add       x2, x1, x0, lsl #2
   add       x2, x2, #4
-  mov       x3, #0
+  mov       x3, x21
   blr       x20
   bl        _exit
   brk       #0

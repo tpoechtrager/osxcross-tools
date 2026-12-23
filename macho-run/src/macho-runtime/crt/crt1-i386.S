@@ -10,6 +10,7 @@ start:
   subl      $16, %esp
   movl      %ebx, (%esp)
   call      ___libc_init
+  movl      %eax, %edi
   call      _run_mod_init
   movl      (%ebx), %eax
   leal      4(%ebx), %ecx
@@ -17,7 +18,7 @@ start:
   movl      %eax, 0(%esp)
   movl      %ecx, 4(%esp)
   movl      %edx, 8(%esp)
-  movl      $0, 12(%esp)
+  movl      %edi, 12(%esp)
   call      _main
   movl      %eax, (%esp)
 #ifdef RAW_EXIT

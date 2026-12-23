@@ -13,6 +13,7 @@ start_dyn:
   subl      $16, %esp
   movl      %ebx, (%esp)
   call      ___libc_init
+  movl      %eax, %edi
   call      _run_mod_init
   // After the initializers of this image: the program starts with the default floating point environment.
   fninit
@@ -26,7 +27,7 @@ start_dyn:
   movl      %eax, 0(%esp)
   movl      %ecx, 4(%esp)
   movl      %edx, 8(%esp)
-  movl      $0, 12(%esp)
+  movl      %edi, 12(%esp)
   call      *%esi
   movl      %eax, (%esp)
   call      _exit
