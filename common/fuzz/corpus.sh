@@ -205,6 +205,19 @@ if "partitions" in targets:
         with open(os.path.join(out, "partitions", name), "wb") as f:
             f.write(raw[:70000])
 
+if "apfs" in targets:
+    # Changes of a container that fuzz-apfs.cpp makes: none, and one in each
+    # block that has a structure.
+    for flags in range(8):
+        with open(os.path.join(out, "apfs", "whole-%d" % flags), "wb") as f:
+            f.write(bytes([flags]))
+        for block in range(1, 20):
+            for offset in (32, 40, 56, 128, 4056):
+                name = "change-%d-%d-%d" % (flags, block, offset)
+                with open(os.path.join(out, "apfs", name), "wb") as f:
+                    f.write(bytes([flags, block, offset & 255, offset >> 8, 0,
+                                   1]))
+
 
 def crc16(header):
     crc = 0
