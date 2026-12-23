@@ -490,3 +490,13 @@ TEST("file-list reports successful targets only and supports stdout") {
                {"-fs", "-", "--dryrun", "--file-list", "-", path}).out,
            path + "\n");
 }
+
+// As Apple's codesign on macOS 26.
+TEST("no library validation for i386") {
+  const std::string path = harness::copyMachO("i386-exe");
+  const ut::RunResult result =
+      harness::runCodesign({"-s", "-", "-o", "library", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err,
+                 "library validation flag cannot be used with an i386 binary");
+}

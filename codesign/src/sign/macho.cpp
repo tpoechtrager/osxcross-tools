@@ -168,6 +168,13 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
 
   const std::string &identifier = metadata.identifier;
   const uint32_t flags = metadata.flags;
+
+  if ((flags & signature::FlagLibraryValidation) &&
+      image.cpuType == macho::CPUTypeX86) {
+    error = "library validation flag cannot be used with an i386 binary";
+    return false;
+  }
+
   uint32_t runtime = 0;
 
   if (flags & signature::FlagRuntime) {
