@@ -282,16 +282,57 @@ def model_cases(case):
              lines=expected([E("a", "file", 0o644, data),
                              E("b", "file", 0o755, data, mtime=1700000100),
                              E("c", "file", 0o600, data, mtime=1700000200)]))
-    # A selected link whose first link is not selected has no data to copy.
+    # A selected link whose first link is not selected gets the data of the
+    # first link after the first pass.
+    linked_c = E("c", "file", 0o600, data, mtime=1700000200)
     case.add("x-xip-links-carrier-not-selected",
-             unpack.xip_archive(unpack.cpio_odc(xip)), args=["c"], status=1,
-             error="not selected", lines=[])
+             unpack.xip_archive(unpack.cpio_odc(xip)), args=["c"],
+             lines=expected([linked_c]))
+    case.add("x-pbzx-odc-links-carrier-not-selected", unpack.pbzx.stream(
+        unpack.pbzx.chunk_bytes(unpack.cpio_odc(xip), 200)), args=["c"],
+        lines=expected([linked_c]))
+    case.add("x-xip-links-max-size", unpack.xip_archive(unpack.cpio_odc(xip)),
+             args=["b", "c"], options=["--max-size", "999"], status=1,
+             error="--max-size", lines=[])
+    # The data of the selected link is its own, so the first link is not
+    # needed.
+    case.add("x-xip-own-data-carrier-not-selected",
+             unpack.xip_archive(unpack.cpio_odc(own)), args=["b"],
+             lines=expected([E("b", "file", 0o644, other)]))
+    # Two files with links: two of one and one of the other need the data,
+    # then only one of the two first links is selected. The second file is in
+    # the middle of unrelated data.
+    canary2 = b"NULLcanary" + bytes(len(other) - 10)
+    filler = common.random_bytes("filler", 3000)
+    two = xip + [item("fill", 0o100644, filler, 3),
+                 item("x", 0o100640, other, 11, 2, 1700000300),
+                 item("y", 0o100700, canary2, 11, 2, 1700000400)]
+    linked_b = E("b", "file", 0o755, data, mtime=1700000100)
+    linked_y = E("y", "file", 0o700, other, mtime=1700000400)
+    first_a = E("a", "file", 0o644, data)
+    for chunk in (64, 200, 1 << 20):
+        suffix = "-%d" % chunk
+        archive = unpack.xip_archive(unpack.cpio_odc(two), chunk)
+        case.add("x-xip-links-two-files" + suffix, archive,
+                 args=["b", "c", "y"],
+                 lines=expected([linked_b, linked_c, linked_y]))
+        case.add("x-xip-links-mixed" + suffix, archive, args=["a", "b", "y"],
+                 lines=expected([first_a, linked_b, linked_y]))
+    # The data of the first link starts at a chunk border and spans several
+    # chunks.
+    stream = unpack.cpio_odc(xip)
+    case.add("x-xip-links-chunk-border",
+             unpack.xip_archive(stream, stream.find(data)), args=["c"],
+             lines=expected([linked_c]))
     # A placeholder link that is shorter than its first link: copying the
     # first link would give another size.
     short_link = [xip[0], item("b", 0o100644, b"NULLcanary" + bytes(10), 9, 3)]
     case.add("x-xip-link-other-size", unpack.xip_archive(unpack.cpio_odc(
         short_link)), status=1, error="has another size",
         lines=expected([E("a", "file", 0o644, data)]))
+    case.add("x-xip-link-other-size-not-selected", unpack.xip_archive(
+        unpack.cpio_odc(short_link)), args=["b"], status=1,
+        error="has another size", lines=[])
     # A link without data before any link with data.
     case.add("x-xip-link-first", unpack.xip_archive(unpack.cpio_odc(
         [xip[1], xip[0]])), status=1, error="before the link that has it",

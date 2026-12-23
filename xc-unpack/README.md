@@ -211,9 +211,10 @@ uses two passes so a selected hard link can precede the entry with the data.
 `ls`, `cat <path>` and `x` read the pbzx chunks in order, `-j` of them on several threads, and the cpio  
 entries on one. `cat` without a path writes the decoded cpio stream. In the cpio archive of a `.xip`  
 only the first link of a hard-linked file has the data. The later links have `NULLcanary` and zeros.  
-`x` reads the archive once and copies the data of the first link into each later link, as `cpio -i`  
-of Apple does. A selected later link needs its first link selected too; a link without data before  
-the first link is an error. `ls` and `cat` show the bytes of the later links as they are stored.  
+`x` copies the data of the first link into each later link, as `cpio -i` of Apple does. If the first  
+link is not selected, `x` decodes the chunks that hold its data once more after it has read the  
+archive, and writes the data to the selected links. A link without data before the first link is an  
+error. `ls` and `cat` show the bytes of the later links as they are stored.  
 Because the stream is read once, a damaged chunk stops `x` in the middle, as with AEA, and the  
 entries that were written stay. The SHA-1 of `Content` in the table of contents is checked after the  
 whole stream was read (`--no-verify` skips it). A mismatch is an error at the end, and the extracted  
@@ -296,7 +297,8 @@ Hard links are written as copies. In cpio archives of the new format the data is
 other links get a copy of it, also if the link that has it is not selected, and every copy counts  
 for `--max-size`. In the cpio stream of an Xcode `.xip` only the first link has data. The later  
 links have the size of the file but the bytes `NULLcanary` and zeros (`cpio -i` of Apple replaces  
-them by links). `x` gives them the data of the first link. In other archives in which every link has  
+them by links). `x` gives them the data of the first link, also if that link is not selected (see  
+[`.xip` and pbzx](#xip-and-pbzx)). In other archives in which every link has  
 data, each link keeps its own. A link without data in a group in which several links have data is an  
 error, because it is not known which data it should get. A XAR hard link must refer to one entry  
 that holds the data, not to a symbolic link, a directory, an id that does not exist or another link.

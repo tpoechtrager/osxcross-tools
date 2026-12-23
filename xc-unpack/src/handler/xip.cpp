@@ -86,14 +86,28 @@ std::string lower(std::string text) {
   return text;
 }
 
+// A file with several links, by its first one.
+struct LinkGroup {
+  LinkGroup() : written(false), dataOffset(0), size(0) {}
+
+  std::string path;
+  bool written;        // the file was written, so that it can be copied
+  uint64_t dataOffset; // of the data in the cpio stream
+  uint64_t size;
+  // The selected links that need the data of a first link that was not
+  // written.
+  std::vector<unpack::Entry> pending;
+};
+
 // "x": writes the entries as they come. The first link of a file has the
 // data. A later link whose data is the placeholder is copied from the file
-// that was written for the first one.
+// that was written for the first one. If that was not selected, the link is
+// left for writePending().
 class XipWriter : public archive::CpioHandler {
 public:
   explicit XipWriter(unpack::Extractor &extractor)
       : failed(false), extractor(extractor), mode(NONE), zeros(0),
-        known(false) {}
+        carrier(nullptr) {}
 
   Action entry(const archive::CpioEntry &e) override {
     current = unpack::cpioToEntry(e);
@@ -101,8 +115,7 @@ public:
     target.clear();
     head.clear();
     zeros = 0;
-    known = false;
-    carrier = Group();
+    carrier = nullptr;
     bool selected = false;
 
     if (!extractor.scan(current, selected, error))
@@ -112,12 +125,11 @@ public:
 
     if (linked) {
       const std::pair<uint64_t, uint64_t> key(e.dev, e.ino);
-      const std::map<std::pair<uint64_t, uint64_t>, Group>::iterator it =
+      const std::map<std::pair<uint64_t, uint64_t>, LinkGroup>::iterator it =
           groups.find(key);
 
       if (it != groups.end()) {
-        known = true;
-        carrier = it->second;
+        carrier = &it->second;
       } else {
         if (groups.size() >= MaxLinkGroups) {
           error = "the archive has more than " +
@@ -126,9 +138,11 @@ public:
           return stop();
         }
 
-        Group group;
+        LinkGroup group;
         group.path = current.path;
         group.written = selected;
+        group.dataOffset = e.dataOffset;
+        group.size = e.size;
         groups[key] = group;
       }
     }
@@ -192,21 +206,27 @@ public:
     if (mode == PROBE) {
       mode = NONE;
       // Everything was the placeholder.
-      if (!known) {
+      if (carrier == nullptr) {
         error = quote(current.path) + " is a hard link without data before "
                 "the link that has it";
         return (failed = true, false);
       }
 
-      if (!carrier.written) {
+      if (carrier->written)
+        return extractor.copyFile(carrier->path, current, error) ||
+               (failed = true, false);
+
+      if (current.size != carrier->size) {
         error = quote(current.path) + " is a hard link to " +
-                quote(carrier.path) + ", which is not selected; select it "
-                "too";
+                quote(carrier->path) + ", which has another size";
         return (failed = true, false);
       }
 
-      return extractor.copyFile(carrier.path, current, error) ||
-             (failed = true, false);
+      if (!extractor.planLink(current.path, error))
+        return (failed = true, false);
+
+      carrier->pending.push_back(current);
+      return true;
     }
 
     if (mode == LINK) {
@@ -218,18 +238,27 @@ public:
     return true;
   }
 
+  // The files with pending links, in the order of their data.
+  std::vector<const LinkGroup *> pendingGroups() const {
+    std::vector<const LinkGroup *> result;
+
+    for (const auto &item : groups) {
+      if (!item.second.pending.empty())
+        result.push_back(&item.second);
+    }
+
+    std::sort(result.begin(), result.end(),
+              [](const LinkGroup *a, const LinkGroup *b) {
+                return a->dataOffset < b->dataOffset;
+              });
+    return result;
+  }
+
   bool failed;
   std::string error;
 
 private:
   enum Mode { NONE, FILE, PROBE, LINK };
-
-  struct Group {
-    Group() : written(false) {}
-
-    std::string path;
-    bool written; // the file was written, so that it can be copied
-  };
 
   Action stop() {
     failed = true;
@@ -286,14 +315,13 @@ private:
   }
 
   unpack::Extractor &extractor;
-  std::map<std::pair<uint64_t, uint64_t>, Group> groups;
+  std::map<std::pair<uint64_t, uint64_t>, LinkGroup> groups;
   unpack::Entry current;
   Mode mode;
   std::string target;
   std::vector<uint8_t> head;
   uint64_t zeros;
-  bool known;
-  Group carrier;
+  LinkGroup *carrier; // the group of the entry, null for its first link
 };
 
 bool checkPbzx(const std::vector<archive::PbzxChunk> &chunks,
@@ -354,15 +382,93 @@ bool chunkHead(const archive::Source &pbzx, const archive::PbzxChunk &chunk,
   return true;
 }
 
-} // unnamed namespace
+// Writes the pending links of the groups, which are sorted by the position
+// of their data. Decodes only the chunks that hold this data, each once.
+bool writePending(Context &context, const archive::Source &pbzx,
+                  const std::vector<archive::PbzxChunk> &chunks,
+                  const std::vector<const LinkGroup *> &groups,
+                  unpack::Extractor &extractor) {
+  std::vector<archive::PbzxChunk> needed;
+  size_t next = 0;
 
-bool runPbzxCpio(Context &context, const archive::Source &pbzx,
-                 archive::CpioHandler &handler, bool &complete) {
-  std::vector<archive::PbzxChunk> chunks;
-  complete = false;
+  // The data of the first links does not overlap, so one walk over the
+  // chunks is enough.
+  for (const LinkGroup *group : groups) {
+    const uint64_t end = group->dataOffset + group->size;
 
-  if (!archive::listPbzxChunks(pbzx, chunks, context.error) ||
-      !checkPbzx(chunks, context.error, context.unsupportedCompression))
+    while (next < chunks.size() &&
+           chunks[next].start + chunks[next].size <= group->dataOffset)
+      ++next;
+
+    for (size_t i = next; i < chunks.size() && chunks[i].start < end; ++i) {
+      if (needed.empty() || needed.back().start < chunks[i].start)
+        needed.push_back(chunks[i]);
+    }
+  }
+
+  size_t chunk = 0, group = 0;
+  uint64_t done = 0; // of the data of the current group
+  bool open = false;
+
+  if (!decodeInOrder(
+          pbzx, needed, nullptr, context.request.jobs,
+          [&](const std::vector<uint8_t> &data, std::string &error) {
+            const uint64_t start = needed[chunk++].start;
+            const uint64_t end = start + data.size();
+
+            while (group < groups.size()) {
+              const LinkGroup &current = *groups[group];
+              const uint64_t offset = current.dataOffset + done;
+
+              if (offset >= end)
+                break;
+
+              if (!open) {
+                if (!extractor.beginFile(current.pending.front(), false,
+                                         current.pending, error))
+                  return false;
+
+                open = true;
+              }
+
+              const size_t part = static_cast<size_t>(std::min<uint64_t>(
+                  current.size - done, end - offset));
+
+              if (!extractor.write(data.data() + (offset - start), part,
+                                   error))
+                return false;
+
+              done += part;
+
+              if (done < current.size)
+                break;
+
+              if (!extractor.endFile(error))
+                return false;
+
+              open = false;
+              done = 0;
+              ++group;
+            }
+
+            return true;
+          },
+          context.error))
+    return false;
+
+  if (group != groups.size()) {
+    context.error = "the pbzx stream ends inside the data of a hard link";
+    return false;
+  }
+
+  return true;
+}
+
+// Reads the cpio archive of the pbzx stream with the chunks of 'pbzx'.
+bool feedCpio(Context &context, const archive::Source &pbzx,
+              const std::vector<archive::PbzxChunk> &chunks,
+              archive::CpioHandler &handler, bool &complete) {
+  if (!checkPbzx(chunks, context.error, context.unsupportedCompression))
     return false;
 
   archive::CpioReader reader(handler);
@@ -391,15 +497,24 @@ bool runPbzxCpio(Context &context, const archive::Source &pbzx,
   return true;
 }
 
+} // unnamed namespace
+
+bool runPbzxCpio(Context &context, const archive::Source &pbzx,
+                 archive::CpioHandler &handler, bool &complete) {
+  std::vector<archive::PbzxChunk> chunks;
+  complete = false;
+
+  return archive::listPbzxChunks(pbzx, chunks, context.error) &&
+         feedCpio(context, pbzx, chunks, handler, complete);
+}
+
 bool runXipCpio(Context &context, archive::CpioHandler &handler,
                 bool &complete) {
   XipContent content;
   complete = false;
 
-  if (!content.open(*context.source, context.error))
-    return false;
-
-  return runPbzxCpio(context, *content.slice, handler, complete);
+  return content.open(*context.source, context.error) &&
+         feedCpio(context, *content.slice, content.chunks, handler, complete);
 }
 
 bool pbzxHead(const archive::Source &pbzx, uint8_t *head, size_t size,
@@ -552,7 +667,8 @@ Status xipStream(Context &context) {
 
 namespace {
 
-// "x" of the cpio archive in a pbzx stream, in one pass.
+// "x" of the cpio archive in a pbzx stream, in one pass, plus the chunks
+// that pending links need.
 Status extractPbzx(Context &context, const archive::Source *pbzx,
                    bool *complete) {
   ExtractSession session(context);
@@ -560,17 +676,32 @@ Status extractPbzx(Context &context, const archive::Source *pbzx,
   if (!session.open())
     return FAILED;
 
+  XipContent content;
+  std::vector<archive::PbzxChunk> chunks;
+
+  if (pbzx == nullptr) {
+    if (!content.open(*context.source, context.error))
+      return FAILED;
+
+    pbzx = content.slice.get();
+    chunks.swap(content.chunks);
+  } else if (!archive::listPbzxChunks(*pbzx, chunks, context.error)) {
+    return FAILED;
+  }
+
   XipWriter writer(session.extractor());
   *complete = false;
 
-  if (!(pbzx != nullptr ? runPbzxCpio(context, *pbzx, writer, *complete)
-                        : runXipCpio(context, writer, *complete)) ||
-      writer.failed) {
+  if (!feedCpio(context, *pbzx, chunks, writer, *complete) || writer.failed) {
     if (writer.failed)
       context.error = writer.error;
 
     return FAILED;
   }
+
+  if (!writePending(context, *pbzx, chunks, writer.pendingGroups(),
+                    session.extractor()))
+    return FAILED;
 
   const Status status = session.finish();
 
