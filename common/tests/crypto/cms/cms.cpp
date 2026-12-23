@@ -252,10 +252,10 @@ util::Bytes addUnsignedAttribute(const util::Bytes &ber,
                    {encodeAll(der::TagSequence, fields)})});
 }
 
-// Replaces the SignerIdentifier of the signer of a CMS ContentInfo with
-// 'sid' (an encoded element).
-util::Bytes replaceSignerIdentifier(const util::Bytes &ber,
-                                    const util::Bytes &sid) {
+// Replaces the field 'index' of the SignerInfo of a CMS ContentInfo with
+// 'value' (an encoded element).
+util::Bytes replaceSignerField(const util::Bytes &ber, size_t index,
+                               const util::Bytes &value) {
   util::Bytes data;
   REQUIRE(der::convertBER(ber, data));
   der::Reader top(data);
@@ -270,7 +270,7 @@ util::Bytes replaceSignerIdentifier(const util::Bytes &ber,
   for (const der::Element &field : children(signers.at(0)))
     signer.push_back(field.getEncoding());
 
-  signer.at(1) = sid;
+  signer.at(index) = value;
   std::vector<util::Bytes> fields;
 
   for (size_t i = 0; i + 1 < signedData.size(); ++i)
@@ -686,8 +686,8 @@ TEST("signers identified by their subject key identifier") {
   CHECK(data.chain.front().der == leaf.der);
 
   // Apple's packages wrap the identifier in an OCTET STRING.
-  const util::Bytes wrapped = replaceSignerIdentifier(
-      implicit, der::encode(der::contextTag(0, true),
+  const util::Bytes wrapped = replaceSignerField(
+      implicit, 1, der::encode(der::contextTag(0, true),
                             {der::octetString(leaf.subjectKeyIdentifier)}));
   REQUIRE(cms::verify(wrapped, content, data, error));
   CHECK(data.chain.front().der == leaf.der);
@@ -695,12 +695,12 @@ TEST("signers identified by their subject key identifier") {
   // No certificate with that identifier, and an empty identifier.
   util::Bytes other = leaf.subjectKeyIdentifier;
   other[0] ^= 1;
-  CHECK(!cms::verify(replaceSignerIdentifier(
-                         implicit, der::encode(der::contextTag(0, false),
+  CHECK(!cms::verify(replaceSignerField(
+                         implicit, 1, der::encode(der::contextTag(0, false),
                                                other)),
                      content, data, error));
-  CHECK(!cms::verify(replaceSignerIdentifier(
-                         implicit, der::encode(der::contextTag(0, false),
+  CHECK(!cms::verify(replaceSignerField(
+                         implicit, 1, der::encode(der::contextTag(0, false),
                                                util::Bytes())),
                      content, data, error));
   CHECK_EQ(error, "invalid signer in the CMS signature");
@@ -1195,4 +1195,49 @@ TEST("content of CMS signatures in parts") {
   CHECK_EQ(verifyToken(signToken("tsa", tstInfo, "sha256", {"-stream"}),
                        signature, error),
            cms::TIMESTAMP_VALID);
+}
+
+TEST("the signature algorithm of the signer") {
+  const std::string text = "the CodeDirectory";
+  const util::Bytes content = util::toBytes(text);
+  const char *const unsupported = "unsupported signature algorithm ";
+
+  for (const char *keyType : {"rsa:2048", "ec:P-256"}) {
+    const harness::TestPKI pki = harness::makeTestPKI(keyType, keyType + 3);
+    const bool rsa = keyType[0] == 'r';
+    const util::Bytes der = util::toBytes(
+        harness::runOpenSSL({"cms", "-sign", "-binary", "-md", "sha256",
+                             "-outform", "DER", "-signer", pki.leafPEM,
+                             "-inkey", pki.leafKey, "-certfile",
+                             pki.intermediatePEM},
+                            text)
+            .out);
+    const auto verifyWith = [&](const char *oid, std::string &error) {
+      cms::SignedData data;
+      // The fifth field, after the signed attributes.
+      return cms::verify(
+          replaceSignerField(der, 4, der::sequence({der::oid(oid)})), content,
+          data, error);
+    };
+
+    // RSASSA-PSS, ECDSA for RSA keys and RSA for EC keys, and 1.2.3.
+    for (const char *oid :
+         {"1.2.840.113549.1.1.10",
+          rsa ? "1.2.840.10045.4.3.2" : "1.2.840.113549.1.1.1", "1.2.3"}) {
+      ut::Context context(std::string(keyType) + " " + oid);
+      std::string error;
+      CHECK(!verifyWith(oid, error));
+      CHECK_CONTAINS(error, unsupported);
+    }
+
+    // The hash of the algorithm is not used.
+    for (const char *oid :
+         {rsa ? "1.2.840.113549.1.1.1" : "1.2.840.10045.2.1",
+          rsa ? "1.2.840.113549.1.1.5" : "1.2.840.10045.4.1",
+          rsa ? "1.2.840.113549.1.1.13" : "1.2.840.10045.4.3.4"}) {
+      ut::Context context(std::string(keyType) + " " + oid);
+      std::string error;
+      CHECK(verifyWith(oid, error));
+    }
+  }
 }

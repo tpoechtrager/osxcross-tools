@@ -171,6 +171,28 @@ crypto::HashAlgorithm getDigestAlgorithm(const std::string &oid) {
   return crypto::UNKNOWN_HASH_ALGORITHM;
 }
 
+// Whether 'oid' names a signature of the kind of key: RSA PKCS#1 v1.5
+// (rsaEncryption or shaXWithRSAEncryption) or ECDSA (id-ecPublicKey or
+// ecdsa-with-SHAx). The hash that it names is not used: the signature
+// uses digestAlgorithm, as for OpenSSL.
+bool isSignatureAlgorithm(const std::string &oid, x509::KeyType keyType) {
+  static const char *const RSA[] = {
+      "1.2.840.113549.1.1.1", "1.2.840.113549.1.1.5",
+      "1.2.840.113549.1.1.11", "1.2.840.113549.1.1.12",
+      "1.2.840.113549.1.1.13"};
+  static const char *const ECDSA[] = {
+      "1.2.840.10045.2.1", "1.2.840.10045.4.1", "1.2.840.10045.4.3.2",
+      "1.2.840.10045.4.3.3", "1.2.840.10045.4.3.4"};
+  const char *const(&names)[5] = keyType == x509::RSA_KEY ? RSA : ECDSA;
+
+  for (const char *name : names) {
+    if (oid == name)
+      return true;
+  }
+
+  return false;
+}
+
 struct SignerInfo {
   SignerInfo()
       : contentTypeValues(0), messageDigestValues(0), signingTime(0),
@@ -552,6 +574,14 @@ bool checkSignature(const SignerInfo &signer, const x509::Certificate &leaf,
     attributes[0] = der::TagSet;
     digest = crypto::hash(digestAlgorithm, attributes);
   }
+
+  // The signature does not cover signatureAlgorithm, so it could be
+  // changed without this check.
+  if (leaf.keyType != x509::UNKNOWN_KEY_TYPE &&
+      !isSignatureAlgorithm(signer.signatureAlgorithm, leaf.keyType))
+    return fail("unsupported signature algorithm " +
+                    signer.signatureAlgorithm + " in the CMS signature",
+                error);
 
   const crypto::Backend &backend = crypto::getBackend();
   bool valid = false;
