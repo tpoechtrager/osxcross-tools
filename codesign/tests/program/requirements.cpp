@@ -222,6 +222,63 @@ TEST("the platform of a requirement is that of the CodeDirectory") {
   CHECK_EQ(harness::runCodesign({"-v", "-R=platform = 0", path}).exitCode, 3);
 }
 
+TEST("code with damaged entitlements satisfies no requirement") {
+  // The results of codesign on macOS 26.
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string file = ut::tmpDir() + "/entitlements";
+  REQUIRE(ut::writeFile(file, "<plist version=\"1.0\"><dict><key>a</key>"
+                              "<true/></dict></plist>"));
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "tool", "--entitlements",
+                                file, path})
+              .exitCode == 0);
+  const std::vector<blob::Entry> blobs = harness::readBlobs(path);
+  const util::Bytes junk = util::toBytes(std::string("junk"));
+  const blob::Entry xml = {signature::SlotEntitlements,
+                           blob::make(blob::MagicEntitlements, junk)};
+  const blob::Entry der = {signature::SlotDEREntitlements,
+                           blob::make(blob::MagicDEREntitlements, junk)};
+  // The slot that is removed, the damaged blobs and the exit statuses for the
+  // identifier and for the entitlement.
+  const struct {
+    uint32_t removed;
+    std::vector<blob::Entry> changed;
+    int identifier, entitlement;
+  } cases[] = {
+      {0, {}, 0, 0},
+      {signature::SlotDEREntitlements, {}, 0, 0},
+      {0, {xml}, 0, 0},
+      {0, {der}, 3, 3},
+      {signature::SlotDEREntitlements, {xml}, 3, 3},
+      {0,
+       {{signature::SlotDEREntitlements,
+         blob::make(blob::MagicEntitlements, junk)}},
+       0,
+       3},
+  };
+
+  for (const auto &test : cases) {
+    ut::Context context(std::to_string(&test - cases));
+    std::vector<blob::Entry> changed;
+
+    for (const blob::Entry &entry : blobs) {
+      if (!test.removed || entry.type != test.removed)
+        changed.push_back(entry);
+    }
+
+    for (const blob::Entry &entry : test.changed)
+      harness::setBlob(changed, entry.type, entry.payload);
+
+    writeSealed(path, changed);
+    CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+    CHECK_EQ(harness::runCodesign({"-vv", path}).exitCode, test.identifier);
+    CHECK_EQ(harness::runCodesign({"-v", "-R=identifier tool", path}).exitCode,
+             test.identifier);
+    CHECK_EQ(harness::runCodesign({"-v", "-R=entitlement[a] exists", path})
+                 .exitCode,
+             test.entitlement);
+  }
+}
+
 TEST("-r refuses an empty or damaged requirement") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
   const std::string file = ut::tmpDir() + "/requirement";

@@ -45,16 +45,13 @@ namespace {
 
 void checkRequirements(const verify::Result &result) {
   for (const verify::VerifiedCode &code : result.verified) {
-    plist::Value infoPlist, entitlements;
-    const requirements::Context context =
-        verify::makeContext(code, infoPlist, entitlements);
     util::Bytes requirement;
     bool isExplicit = false, satisfied = false;
     std::string error;
 
     if (verify::getDesignatedRequirement(code.getSignature(), requirement,
                                          isExplicit, error))
-      requirements::evaluate(requirement, context, satisfied, error);
+      verify::evaluateRequirement(code, requirement, satisfied, error);
   }
 }
 

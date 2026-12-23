@@ -44,10 +44,18 @@ std::string getImplicitRequirement(
 
 // What a requirement can ask about code: the identifier, CDHash, platform,
 // certificates, entitlements and Info.plist. The context points into 'code'
-// and into the two plists, which only store values.
-requirements::Context makeContext(const VerifiedCode &code,
-                                  plist::Value &infoPlistStorage,
-                                  plist::Value &entitlementsStorage);
+// and into the two plists, which only store values. False if the entitlements
+// cannot be read; the context is then without them.
+bool makeContext(const VerifiedCode &code, plist::Value &infoPlistStorage,
+                 plist::Value &entitlementsStorage,
+                 requirements::Context &context);
+
+// Whether one architecture satisfies the requirement. As for Apple's codesign
+// on macOS 26, code with entitlements that cannot be read satisfies none. Fails
+// if the requirement is not valid.
+bool evaluateRequirement(const VerifiedCode &code,
+                         const util::Bytes &requirement, bool &satisfied,
+                         std::string &error);
 
 // Whether all of 'verified', the signatures of the architectures of a file,
 // satisfy the requirement. Fails if there are none.

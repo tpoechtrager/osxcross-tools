@@ -59,14 +59,14 @@ std::string getImplicitRequirement(
   return text;
 }
 
-requirements::Context makeContext(const VerifiedCode &code,
-                                  plist::Value &infoPlistStorage,
-                                  plist::Value &entitlementsStorage) {
+bool makeContext(const VerifiedCode &code, plist::Value &infoPlistStorage,
+                 plist::Value &entitlementsStorage,
+                 requirements::Context &context) {
   const signature::EmbeddedSignature &embedded = code.getSignature();
-  requirements::Context context;
   util::Bytes blob;
   const signature::CodeDirectory &best =
       policy::getBestDirectory(embedded, &blob);
+  context = requirements::Context();
   context.identifier = embedded.getPrimary().identifier;
   context.cdHash = signature::getCDHash(blob, best.hashType);
   context.cdHash.resize(20);
@@ -76,21 +76,46 @@ requirements::Context makeContext(const VerifiedCode &code,
   if (sign::parseInfoPlistSection(code.getInfoPlist(), infoPlistStorage))
     context.infoPlist = &infoPlistStorage;
 
-  std::string error;
   const blob::Entry *der =
       blob::find(embedded.blobs, signature::SlotDEREntitlements);
   const blob::Entry *xml =
       blob::find(embedded.blobs, signature::SlotEntitlements);
 
-  if ((der && signature::decodeEntitlements(
-                  util::Bytes(der->payload.begin() + 8, der->payload.end()),
-                  entitlementsStorage, error)) ||
-      (xml && plist::parse(std::string(xml->payload.begin() + 8,
-                                       xml->payload.end()),
-                           entitlementsStorage)))
-    context.entitlements = &entitlementsStorage;
+  if (!der && !xml)
+    return true;
 
-  return context;
+  // The XML is not looked at if there is DER, whatever that contains.
+  const util::Bytes &payload = (der ? der : xml)->payload;
+
+  if (blob::getMagic(payload) !=
+      (der ? blob::MagicDEREntitlements : blob::MagicEntitlements))
+    return true;
+
+  const util::Bytes data(payload.begin() + 8, payload.end());
+  std::string ignored;
+
+  if (!(der ? signature::decodeEntitlements(data, entitlementsStorage, ignored)
+            : plist::parse(util::toString(data), entitlementsStorage) &&
+                  entitlementsStorage.type == plist::Value::DICT))
+    return false;
+
+  context.entitlements = &entitlementsStorage;
+  return true;
+}
+
+bool evaluateRequirement(const VerifiedCode &code,
+                         const util::Bytes &requirement, bool &satisfied,
+                         std::string &error) {
+  plist::Value infoPlist, entitlements;
+  requirements::Context context;
+  const bool complete = makeContext(code, infoPlist, entitlements, context);
+
+  // Also without the entitlements, for the error of an invalid requirement.
+  if (!requirements::evaluate(requirement, context, satisfied, error))
+    return false;
+
+  satisfied = satisfied && complete;
+  return true;
 }
 
 bool checkRequirement(const std::vector<VerifiedCode> &verified,
@@ -104,11 +129,7 @@ bool checkRequirement(const std::vector<VerifiedCode> &verified,
   }
 
   for (const VerifiedCode &code : verified) {
-    plist::Value infoPlist, entitlements;
-
-    if (!requirements::evaluate(requirement,
-                                makeContext(code, infoPlist, entitlements),
-                                satisfied, error)) {
+    if (!evaluateRequirement(code, requirement, satisfied, error)) {
       satisfied = false;
       return false;
     }

@@ -791,15 +791,12 @@ int checkRequirements(const Options &options, const std::string &path,
   // valid.
   if (options.verbosity >= 1) {
     const verify::VerifiedCode &code = verified.front();
-    plist::Value infoPlist, entitlements;
-    const requirements::Context context =
-        verify::makeContext(code, infoPlist, entitlements);
     util::Bytes designated;
     bool isExplicit = false;
 
     if (!verify::getDesignatedRequirement(code.getSignature(), designated,
                                           isExplicit, error) ||
-        !requirements::evaluate(designated, context, satisfied, error))
+        !verify::evaluateRequirement(code, designated, satisfied, error))
       return fail(path, error);
 
     std::cerr << path << ": valid on disk";
