@@ -1,0 +1,11 @@
+# Apple's intermediate certificates, built into the programs that sign: an
+# identity whose files lack its issuer gets its chain from them (see
+# README.md). Read by fetch-roots.sh, in the format of manifest.txt. They are
+# never trust anchors.
+AppleWWDRCAG2.cer	https://www.apple.com/certificateauthority/AppleWWDRCAG2.cer	9ed4b3b88c6a339cf1387895bda9ca6ea31a6b5ce9edf7511845923b0c8ac94c	2026-12-23T10:28:01Z
+AppleWWDRCAG3.cer	https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer	dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f	2026-12-23T10:28:01Z
+AppleWWDRCAG4.cer	https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer	ea4757885538dd8cb59ff4556f676087d83c85e70902c122e42c0808b5bce14c	2026-12-23T10:28:01Z
+AppleWWDRCAG5.cer	https://www.apple.com/certificateauthority/AppleWWDRCAG5.cer	53fd008278e5a595fe1e908ae9c5e5675f26243264a5a6438c023e3ce2870760	2026-12-23T10:28:01Z
+AppleWWDRCAG6.cer	https://www.apple.com/certificateauthority/AppleWWDRCAG6.cer	bdd4ed6e74691f0c2bfd01be0296197af1379e0418e2d300efa9c3bef642ca30	2026-12-23T10:28:01Z
+DeveloperIDCA.cer	https://www.apple.com/certificateauthority/DeveloperIDCA.cer	7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f	2026-12-23T10:28:01Z
+DeveloperIDG2CA.cer	https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer	f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a	2026-12-23T10:28:01Z

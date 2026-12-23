@@ -12,7 +12,8 @@
 #
 # The program links the crypto and base libraries, which library.mk builds
 # with HOST_CXX into common/obj/. It uses the builtin SHA code only: the
-# crypto module is built without OpenSSL.
+# crypto module is built without OpenSSL, and without Apple's certificates,
+# whose checksums this program may be needed for.
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 HOST_CXX ?= c++
@@ -20,6 +21,7 @@ HOST_CXXFLAGS ?= -O1
 
 CXX := $(HOST_CXX)
 ENABLE_OPENSSL = 0
+export CRYPTO_APPLE_CERTS = 0
 COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = $(HOST_CXXFLAGS)
 include $(HERE)../library.mk

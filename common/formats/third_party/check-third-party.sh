@@ -209,6 +209,18 @@ else
   bad "apple-roots: the bytes or the table are not in apple-roots.inc"
 fi
 
+expect_ok "apple-roots: intermediates" env \
+  APPLE_ROOTS_MANIFEST="$work/roots.txt" \
+  APPLE_ROOTS_INTERMEDIATES="$work/roots.txt" \
+  APPLE_ROOTS_SOURCE="$work/roots-src" sh "$roots" "$work/roots-dl" \
+  "$work/roots-out"
+if grep -q -F '{"Test.cer", AppleIntermediate0, sizeof(AppleIntermediate0)}' \
+     "$work/roots-out/apple-intermediates.inc"; then
+  pass
+else
+  bad "apple-roots: the table is not in apple-intermediates.inc"
+fi
+
 touch "$work/roots-mark"
 sleep 1
 expect_ok "apple-roots: second run" env APPLE_ROOTS_MANIFEST="$work/roots.txt" \

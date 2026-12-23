@@ -28,7 +28,7 @@ productsign [options] --sign <identity> <input-product-path> <output-product-pat
 
 | Option | Meaning |
 |---|---|
-| `--sign <identity>` | The installer identity: the SHA-1 of its certificate (40 hexadecimal digits) or a part of its common name, ignoring case, or a file with one identity. Only certificates with the extended key usage of installer signing (1.2.840.113635.100.4.13 or 100.4.9) are considered, so "Developer ID Application" never matches. The certificates of all issuers up to the self-signed root must be there, too. |
+| `--sign <identity>` | The installer identity: the SHA-1 of its certificate (40 hexadecimal digits) or a part of its common name, ignoring case, or a file with one identity. Only certificates with the extended key usage of installer signing (1.2.840.113635.100.4.13 or 100.4.9) are considered, so "Developer ID Application" never matches. The certificates of all issuers up to the self-signed root are needed, too; Apple's Developer ID and Worldwide Developer Relations intermediates and roots are [built in](../common/formats/third_party/apple-roots/README.md). |
 | `--keychain <path>` | A keychain: a file or a directory of files (PEM, PKCS#12, DER certificates; see [codesign](../codesign/README.md#signing-with-a-certificate)). May be given more than once. Default: `~/.config/osxcross/keychains`. |
 | `--timestamp[=none]` | `--timestamp` is the default: the CMS signature gets a time-stamp token from Apple's authority, which needs the network. `--timestamp=none` leaves it out. Other values fail, as in Apple's tool. |
 | `--cert <name>` | Accepted and refused with an error: it is not implemented. |

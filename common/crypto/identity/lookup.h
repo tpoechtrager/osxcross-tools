@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 
+#include "common/crypto/identity/apple-certificates.h"
 #include "common/crypto/trust/chain.h"
 #include "common/crypto/x509/x509.h"
 
@@ -34,7 +35,9 @@ namespace identity {
 
 // What differs between the tools that look up an identity.
 struct LookupPolicy {
-  LookupPolicy() : isEligible(nullptr) {
+  LookupPolicy()
+      : isEligible(nullptr), builtinIntermediates(getAppleIntermediates()),
+        builtinRoots(getAppleRoots()) {
     chain.allowCASigner = true;
     chain.knownExtensionArc = "1.2.840.113635.100.6.1";
   }
@@ -58,6 +61,14 @@ struct LookupPolicy {
   // a self-signed certificate and Apple's extensions. The validity is up to
   // findIdentity().
   trust::Policy chain;
+
+  // Certificates in DER that complete a chain whose issuers the files do
+  // not have: Apple's (apple-certificates.h), other ones in tests. One is
+  // used only for a name that no certificate of the files has, and only if
+  // it has the key identifier that the certificate below names and has
+  // signed it.
+  std::vector<util::Bytes> builtinIntermediates;
+  std::vector<util::Bytes> builtinRoots;
 };
 
 // $XDG_CONFIG_HOME/osxcross/keychains, or ~/.config/osxcross/keychains if
@@ -74,8 +85,9 @@ std::string getDefaultKeychain();
 //   the policy does not accept are left out; Apple's tools leave out
 //   those that have expired. An empty name selects nothing.
 // The chain of the identity ends with a self-signed certificate; that an
-// issuer is missing is an error. Issuers that have expired are only used
-// without others that are valid, as Apple's codesign does.
+// issuer is missing, also among the built-in certificates, is an error.
+// Issuers that have expired are only used without others that are valid, as
+// Apple's codesign does.
 // Private keys and certificates of all files of the keychains are
 // combined, so that a key, its certificate and the issuers may be in
 // separate files. 'keychains' empty means the default keychain.

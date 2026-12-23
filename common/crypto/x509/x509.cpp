@@ -32,6 +32,7 @@ const char *const OIDExtendedKeyUsage = "2.5.29.37";
 const char *const OIDBasicConstraints = "2.5.29.19";
 const char *const OIDKeyUsage = "2.5.29.15";
 const char *const OIDSubjectKeyIdentifier = "2.5.29.14";
+const char *const OIDAuthorityKeyIdentifier = "2.5.29.35";
 
 // Signatures that findIssuer() checks among certificates of one name.
 const size_t MaxIssuerChecks = 16;
@@ -245,6 +246,18 @@ bool parseExtensions(const der::Element &wrapper, Certificate &certificate) {
         return false;
 
       certificate.subjectKeyIdentifier = identifier.getContent();
+    } else if (oid == OIDAuthorityKeyIdentifier) {
+      // Only a hint for the choice of an issuer: a certificate is not
+      // refused for its encoding.
+      der::Reader identifierList(value.content, value.size);
+      der::Element identifiers, identifier;
+
+      if (identifierList.read(der::TagSequence, identifiers)) {
+        der::Reader identifierReader(identifiers);
+
+        if (identifierReader.read(der::contextTag(0, false), identifier))
+          certificate.authorityKeyIdentifier = identifier.getContent();
+      }
     } else if (oid == OIDKeyUsage) {
       der::Reader usageList(value.content, value.size);
       der::Element bits;

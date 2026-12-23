@@ -148,6 +148,7 @@ CRYPTO_FLAGS =
 ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)
 # The test of OpenSSL runs here, and again in the make of the library, which
 # finds its result.
+THIRD_PARTY_SRC_ROOT = $(COMMON_LIB_OBJ)
 include $(COMMON_LIB_HERE)crypto/crypto.mk
 COMMON_LIB_FLAGS_crypto = $(COMMON_LIB_FLAGS) $(CRYPTO_FLAGS)
 COMMON_LIB_CONFIG_crypto = $(CRYPTO_CONFIG)

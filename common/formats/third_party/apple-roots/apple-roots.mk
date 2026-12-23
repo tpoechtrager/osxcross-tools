@@ -1,9 +1,12 @@
 # Makes the Apple root certificates of manifest.txt available to
-# formats/archive/apple-roots.cpp (see README.md). Included by external.mk,
-# which sets THIRD_PARTY_SRC_ROOT. It then uses:
+# formats/archive/apple-roots.cpp, and they and the intermediates of
+# intermediates.txt to crypto/identity/apple-certificates.cpp (see
+# README.md). Included by external.mk and crypto.mk, whose includers set
+# THIRD_PARTY_SRC_ROOT. They then use:
 #
 #   APPLE_ROOTS_CPPFLAGS  the include path of the generated
-#                         apple-roots/apple-roots.inc
+#                         apple-roots/apple-roots.inc and
+#                         apple-roots/apple-intermediates.inc
 #
 # Variables:
 #
@@ -14,6 +17,9 @@
 #                  download directory or in APPLE_ROOTS_SOURCE
 #   UPDATE_CERTS=1 compare the certificates with Apple's published files
 #                  now, not only once a week, and fail on a difference
+
+ifndef APPLE_ROOTS_MK
+APPLE_ROOTS_MK = 1
 
 APPLE_ROOTS_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
@@ -33,4 +39,6 @@ APPLE_ROOTS_FETCH := $(shell APPLE_ROOTS_SOURCE='$(APPLE_ROOTS_SOURCE)' \
 ifneq ($(APPLE_ROOTS_FETCH),)
 $(error cannot make the Apple root certificates available (see above))
 endif
+endif
+
 endif

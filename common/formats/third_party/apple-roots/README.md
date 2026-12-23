@@ -1,8 +1,10 @@
-# Apple root certificates
+# Apple root and intermediate certificates
 
 xc-sdk-gen and xc-unpack check the signatures of AEA, XIP and package archives against Apple root  
-certificates that are built into the programs. The repository holds no Apple certificate. It  
-holds [manifest.txt](manifest.txt), one line per certificate with four fields separated by tabs:
+certificates that are built into the programs. codesign and productsign complete the chain of a  
+signing identity with Apple intermediates and roots that are built in the same way. The repository  
+holds no Apple certificate. It holds [manifest.txt](manifest.txt) (the roots) and  
+[intermediates.txt](intermediates.txt), one line per certificate with four fields separated by tabs:
 
 | Field | Meaning |
 |---|---|
@@ -15,11 +17,12 @@ The validity of a certificate comes from the certificate itself, never from the 
 
 ## Build
 
-`fetch-roots.sh`, run by `apple-roots.mk` whenever a tool or the tests build the `formats`  
-library, downloads each file into `download/` (git-ignored) unless it is there, checks its  
-SHA-256 against the manifest and writes `common/obj/apple-roots/apple-roots.inc` with the bytes as  
-C++ arrays. `formats/archive/apple-roots.cpp` includes that file. The script writes it only  
-when its contents change, so a build without a change recompiles nothing. It uses `od` and  
+`fetch-roots.sh`, run by `apple-roots.mk` whenever a tool or the tests build the `formats` or  
+the `crypto` library, downloads each file into `download/` (git-ignored) unless it is there,  
+checks its SHA-256 against the manifest and writes `apple-roots.inc` and  
+`apple-intermediates.inc` in `common/obj/apple-roots/` with the bytes as C++ arrays.  
+`formats/archive/apple-roots.cpp` and `crypto/identity/apple-certificates.cpp` include them. The  
+script writes each only when its contents change, so a build without a change recompiles nothing. It uses `od` and  
 `sed` and the download and checksum tools of [fetch.sh](../README.md#download-and-checksum).
 
 | Variable | Meaning |
@@ -53,6 +56,22 @@ revocation and does not change programs that were built before.
 |---|---|---|
 | `AppleIncRootCertificate.cer` (Apple Root CA, 2006 to 2035) | XIP and package signatures | The chains of Xcode 12.5.1 and 27.3 XIPs and of the Command Line Tools 10.12, 10.13 and 10.14 packages end at it: signer "Software Update" (extended key usage 1.2.840.113635.100.4.1), issued by "Apple Software Update Certification Authority", issued by this root. |
 | `AppleRootCA-G3.cer` (Apple Root CA - G3, 2014 to 2039) | Profile 0 AEA signatures | The Xcode 27.3 AEA signer chains through Apple Platform Signing ECC CA 1 - G1 to this root. The embedded root matches the file from Apple. |
+
+## Which intermediates
+
+The ones that issue the certificates of developers and that have not expired:
+
+| File | Issues | Root above it |
+|---|---|---|
+| `DeveloperIDCA.cer` (until 2027-02-01), `DeveloperIDG2CA.cer` | Developer ID Application and Installer | Apple Root CA |
+| `AppleWWDRCAG3.cer`, `G4`, `G5` | Apple Development, Apple Distribution, Mac App Store | Apple Root CA |
+| `AppleWWDRCAG2.cer`, `AppleWWDRCAG6.cer` | the same, with ECDSA | Apple Root CA - G3 |
+
+An intermediate of them is only used to build the chain of a signing identity: if the files of the  
+keychain have no certificate with the name of the issuer, and if it has the key identifier that the  
+certificate below names and has signed it. It is not a trust anchor, and verification does not use  
+it. Apple's page also has the "Apple WWDR MP CA 1 - G1" below Apple Root CA - G2; it is not built  
+in.
 
 ## Rotation
 

@@ -60,6 +60,12 @@ BUILTIN_CRYPTO_SRCS := $(patsubst $(CRYPTO_DIR)/%,crypto/%,\
 endif
 
 include $(CRYPTO_DIR)/openssl-flags.mk
+# CRYPTO_APPLE_CERTS=0 leaves out Apple's built-in certificates, which
+# identity/lookup.h uses (tools/shasum.mk).
+CRYPTO_APPLE_CERTS ?= 1
+ifeq ($(CRYPTO_APPLE_CERTS),1)
+include $(CRYPTO_DIR)/../formats/third_party/apple-roots/apple-roots.mk
+endif
 
 # OPENSSL_USED is 1 or empty. CRYPTO_MESSAGE is what make prints.
 OPENSSL_USED =
@@ -105,6 +111,11 @@ MODULE_SRCS_crypto = \
   crypto/x509/x509.cpp
 CRYPTO_FLAGS =
 CRYPTO_LIBS =
+
+ifeq ($(CRYPTO_APPLE_CERTS),1)
+MODULE_SRCS_crypto += crypto/identity/apple-certificates.cpp
+CRYPTO_FLAGS += $(APPLE_ROOTS_CPPFLAGS)
+endif
 
 ifneq ($(OPENSSL_USED),)
 MODULE_SRCS_crypto += crypto/openssl/openssl.cpp

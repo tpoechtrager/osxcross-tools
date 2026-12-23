@@ -207,10 +207,11 @@ identity, you can pass its path directly to `-s` (extension).
 ```
 
 The certificate must be for code signing and valid now. The certificates of all its issuers up to  
-the self-signed root must be there, too. An export of the identity alone does not have them, and  
-`codesign` then names the first one that is missing. Apple's certificates are on its  
-[certificate authority page](https://www.apple.com/certificateauthority/). A Developer ID  
-identity, for example, needs the Developer ID CA that issued it and Apple Root CA.
+the self-signed root are needed, too. Apple's intermediates for Developer ID (G1, G2) and for  
+Worldwide Developer Relations (G2 to G6) and the two roots above them are  
+[built into the program](../common/formats/third_party/apple-roots/README.md), so an export with  
+the identity alone is enough for these (extension). Certificates in your files come first. For  
+other issuers, add their certificates; `codesign` names the first one that is missing.
 
 ### Make an identity available to build tools
 

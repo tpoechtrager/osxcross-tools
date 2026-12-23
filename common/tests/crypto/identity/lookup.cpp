@@ -95,6 +95,51 @@ std::vector<std::string> validFrom(const std::string &begin,
 const char *const CA = "basicConstraints=critical,CA:TRUE\n";
 const char *const Leaf = "keyUsage=critical,digitalSignature\n";
 
+// Certificates with the key identifiers, as Apple's have them.
+const char *const KeyedRoot = "basicConstraints=critical,CA:TRUE\n"
+                              "subjectKeyIdentifier=hash\n";
+const char *const KeyedCA = "basicConstraints=critical,CA:TRUE\n"
+                            "subjectKeyIdentifier=hash\n"
+                            "authorityKeyIdentifier=keyid\n";
+const char *const KeyedLeaf = "keyUsage=critical,digitalSignature\n"
+                              "authorityKeyIdentifier=keyid\n";
+
+util::Bytes certificateOf(const std::string &name) {
+  x509::Certificate certificate;
+  std::string error;
+  const std::string pem = contentOf(ut::tmpDir() + "/" + name + ".der");
+  const util::Bytes der = util::toBytes(pem);
+  REQUIRE(x509::parseCertificate(der, certificate, error));
+  return der;
+}
+
+// The common names of the chain that the lookup of 'file' gives with these
+// built-in certificates, or its error.
+std::string chainWith(const std::string &file,
+                      const std::vector<std::string> &intermediates,
+                      const std::vector<std::string> &roots) {
+  identity::LookupPolicy policy;
+  policy.builtinIntermediates.clear();
+  policy.builtinRoots.clear();
+
+  for (const std::string &name : intermediates)
+    policy.builtinIntermediates.push_back(certificateOf(name));
+
+  for (const std::string &name : roots)
+    policy.builtinRoots.push_back(certificateOf(name));
+
+  x509::Identity found;
+  std::string error, chain;
+
+  if (!identity::findIdentity(file, {}, policy, found, error))
+    return error;
+
+  for (const x509::Certificate &certificate : found.chain)
+    chain += (chain.empty() ? "" : ", ") + certificate.commonName;
+
+  return chain;
+}
+
 } // unnamed namespace
 
 TEST("without eligibility a common name of two kinds is ambiguous") {
@@ -179,6 +224,73 @@ TEST("a chain without one of the issuers is refused") {
   CHECK_EQ(findError("Test leaf", {leafOnly, noRoot, withRoot}), "");
   // A self-signed certificate is its own root.
   CHECK_EQ(findError(join("self.pem", {"alone.key", "alone.pem"})), "");
+}
+
+TEST("the built-in certificates complete a chain") {
+  harness::makeCertificate("root", "", KeyedRoot);
+  harness::makeCertificate("ca", "root", KeyedCA);
+  harness::makeCertificate("leaf", "ca", KeyedLeaf);
+  const std::string only = join("only.pem", {"leaf.key", "leaf.pem"});
+  const std::string full = "Test leaf, Test ca, Test root";
+
+  CHECK_EQ(chainWith(only, {"ca"}, {"root"}), full);
+  CHECK_EQ(chainWith(join("ca-too.pem", {"leaf.key", "leaf.pem", "ca.pem"}),
+                     {}, {"root"}),
+           full);
+  CHECK_EQ(chainWith(join("root-too.pem",
+                          {"leaf.key", "leaf.pem", "root.pem"}),
+                     {"ca"}, {}),
+           full);
+  CHECK_CONTAINS(chainWith(only, {"ca"}, {}),
+                 "the certificate of the issuer \"Test ca\" of \"Test "
+                 "leaf\" is missing");
+}
+
+TEST("a built-in certificate never replaces one of the files") {
+  harness::makeCertificate("root", "", KeyedRoot);
+  harness::makeCertificate("ca", "root", KeyedCA);
+  harness::makeCertificate("leaf", "ca", KeyedLeaf);
+  join("first.pem", {"ca.pem"});
+  const std::string der = contentOf(ut::tmpDir() + "/ca.der");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/first.der", der));
+  // The same name with another key: it did not sign the leaf.
+  harness::makeCertificate("ca", "root", KeyedCA);
+
+  const std::string wrong =
+      join("wrong.pem", {"leaf.key", "leaf.pem", "ca.pem"});
+  CHECK_CONTAINS(chainWith(wrong, {"first"}, {"root"}), "is missing");
+
+  // As a built-in one it is not taken either, by its key identifier.
+  const std::string only = join("only.pem", {"leaf.key", "leaf.pem"});
+  CHECK_CONTAINS(chainWith(only, {"ca"}, {"root"}), "is missing");
+  CHECK_EQ(chainWith(only, {"ca", "first"}, {"root"}),
+           "Test leaf, Test ca, Test root");
+}
+
+TEST("Apple's built-in intermediates are issued by the built-in roots") {
+  const identity::LookupPolicy policy;
+  CHECK_EQ(policy.builtinIntermediates.size(), 7u);
+  CHECK_EQ(policy.builtinRoots.size(), 2u);
+  std::string error;
+
+  for (const util::Bytes &der : policy.builtinIntermediates) {
+    x509::Certificate intermediate;
+    REQUIRE(x509::parseCertificate(der, intermediate, error));
+    CHECK(intermediate.isCA);
+    int issuers = 0;
+
+    for (const util::Bytes &rootDER : policy.builtinRoots) {
+      x509::Certificate root;
+      REQUIRE(x509::parseCertificate(rootDER, root, error));
+
+      if (root.subjectName == intermediate.issuer &&
+          root.subjectKeyIdentifier == intermediate.authorityKeyIdentifier &&
+          x509::isSignedBy(intermediate, root, error))
+        ++issuers;
+    }
+
+    CHECK_EQ(issuers, 1);
+  }
 }
 
 TEST("an issuer that is only in a file with a password") {

@@ -224,8 +224,77 @@ std::vector<keychain::Entry> select(
   return found;
 }
 
-// Replaces the chain of the identity by one from the certificates of all files
-// that leads to a self-signed certificate and satisfies the policy.
+// Adds to 'certificates', which are those of the files, the built-in ones
+// that are issuers of the leaf or of one of them, and to 'anchors' the roots
+// among those. The certificates of the files stay the only ones of their
+// names. False if nothing was added.
+bool addBuiltin(const LookupPolicy &policy, const x509::Certificate &leaf,
+                std::vector<x509::Certificate> &certificates,
+                std::vector<util::Bytes> &anchors) {
+  const size_t fileCount = certificates.size();
+  std::vector<x509::Certificate> builtin;
+  std::vector<bool> isRoot;
+  std::string ignored;
+
+  for (const auto *list :
+       {&policy.builtinIntermediates, &policy.builtinRoots}) {
+    for (const util::Bytes &der : *list) {
+      x509::Certificate certificate;
+
+      if (x509::parseCertificate(der, certificate, ignored)) {
+        builtin.push_back(certificate);
+        isRoot.push_back(list == &policy.builtinRoots);
+      }
+    }
+  }
+
+  std::vector<x509::Certificate> pending(certificates);
+  pending.push_back(leaf);
+
+  while (!pending.empty()) {
+    const x509::Certificate certificate = pending.back();
+    pending.pop_back();
+
+    if (certificate.issuer == certificate.subjectName ||
+        certificate.authorityKeyIdentifier.empty())
+      continue;
+
+    bool supplied = false;
+
+    for (size_t i = 0; i < fileCount; ++i) {
+      supplied =
+          supplied || certificates[i].subjectName == certificate.issuer;
+    }
+
+    if (supplied)
+      continue;
+
+    for (size_t i = 0; i < builtin.size(); ++i) {
+      const x509::Certificate &issuer = builtin[i];
+      bool added = false;
+
+      for (size_t n = fileCount; n < certificates.size(); ++n)
+        added = added || certificates[n].der == issuer.der;
+
+      if (added || issuer.subjectName != certificate.issuer ||
+          issuer.subjectKeyIdentifier != certificate.authorityKeyIdentifier ||
+          !x509::isSignedBy(certificate, issuer, ignored))
+        continue;
+
+      certificates.push_back(issuer);
+      pending.push_back(issuer);
+
+      if (isRoot[i])
+        anchors.push_back(issuer.der);
+    }
+  }
+
+  return certificates.size() > fileCount;
+}
+
+// Replaces the chain of the identity by one from the certificates of all
+// files, and if that is not enough also from the built-in ones, that leads to
+// a self-signed certificate and satisfies the policy.
 bool completeChain(const keychain::Reader &reader, const LookupPolicy &policy,
                    x509::Identity &identity, std::string &error) {
   std::vector<x509::Certificate> certificates;
@@ -246,15 +315,34 @@ bool completeChain(const keychain::Reader &reader, const LookupPolicy &policy,
   const x509::Certificate leaf = identity.chain.front();
   std::string reason;
 
-  if (trust::verifyChain(leaf, certificates, anchors, chainPolicy,
-                         identity.chain, reason))
+  // Valid issuers first; then also expired ones.
+  const auto verify = [&]() {
+    for (bool ignoreValidity : {false, true}) {
+      chainPolicy.ignoreValidity = ignoreValidity;
+
+      if (trust::verifyChain(leaf, certificates, anchors, chainPolicy,
+                             identity.chain, reason))
+        return true;
+    }
+
+    return false;
+  };
+
+  if (verify())
     return true;
 
-  chainPolicy.ignoreValidity = true;
+  // A chain that the built-in certificates do not complete either gets the
+  // message about the files.
+  const std::vector<x509::Certificate> fromFiles = certificates;
+  const std::string filesReason = reason;
 
-  if (trust::verifyChain(leaf, certificates, anchors, chainPolicy,
-                         identity.chain, reason))
-    return true;
+  if (addBuiltin(policy, leaf, certificates, anchors)) {
+    if (verify())
+      return true;
+
+    certificates = fromFiles;
+    reason = filesReason;
+  }
 
   // The chain of buildIdentities() ends where an issuer is missing.
   const x509::Certificate &last = identity.chain.back();

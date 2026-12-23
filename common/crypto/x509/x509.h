@@ -73,6 +73,9 @@ struct Certificate {
   bool hasDuplicateExtension;
   // The content of the subjectKeyIdentifier extension; empty without one.
   util::Bytes subjectKeyIdentifier;
+  // The keyIdentifier of the authorityKeyIdentifier extension; empty
+  // without one.
+  util::Bytes authorityKeyIdentifier;
   std::string signatureAlgorithm;   // OID
   util::Bytes signature;
 };

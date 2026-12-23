@@ -118,8 +118,10 @@ if [ ! -f "$BZ_DIR/bzlib.h" ]; then
     "$BZ_DIR" 1>&2 || status=1
 fi
 
-# The certificates of formats/archive/apple-roots.cpp.
-if [ ! -f obj/apple-roots/apple-roots.inc ]; then
+# The certificates of formats/archive/apple-roots.cpp and
+# crypto/identity/apple-certificates.cpp.
+if [ ! -f obj/apple-roots/apple-roots.inc ] ||
+   [ ! -f obj/apple-roots/apple-intermediates.inc ]; then
   sh formats/third_party/apple-roots/fetch-roots.sh \
     formats/third_party/apple-roots/download obj/apple-roots 1>&2 || status=1
 fi
@@ -274,7 +276,7 @@ check_layer() {
 BASE_LOW='common/base/(plist|util|platform|http|json|xml)'
 BASE='common/base/(plist|util|platform|http|json|xml|macho|hmap|udif)'
 CRYPTO='common/crypto'
-check_layer crypto "$BASE|$CRYPTO"
+check_layer crypto "$BASE|$CRYPTO|apple-roots"
 check_layer codesign/blob "$BASE|common/codesign/blob"
 check_layer codesign/requirements \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements)"
