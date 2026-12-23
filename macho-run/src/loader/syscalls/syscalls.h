@@ -95,6 +95,13 @@ private:
   std::map<int, int> shutSides; // sockets that shutdown() was called on: 1 read side, 2 write side
   Kqueues kqueues{machine, *this};
 
+  struct Listing {
+    std::vector<uint8_t> packed; // the entries
+    size_t last = 0;             // the offset of the record that the last call started with
+  };
+
+  std::map<int, Listing> listings; // of getattrlistbulk, by descriptor; the descriptor's offset is the position
+
   enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
 
   struct SpawnAction {

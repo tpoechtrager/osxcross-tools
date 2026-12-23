@@ -191,6 +191,7 @@ void Syscalls::dispatchCall() {
       // The standard descriptors are not in `files`, but the guest may close them (minigzip does).
       if (files.count((int)r0) || ((int)r0 <= 2 && fcntl((int)r0, F_GETFD) >= 0)) {
         kqueues.closed((int)r0);
+        listings.erase((int)r0);
         files.erase((int)r0);
         cloexec.erase((int)r0);
         sockets.erase((int)r0);
@@ -305,6 +306,7 @@ void Syscalls::dispatchCall() {
 
       if (from != to) {
         kqueues.closed(to);
+        listings.erase(to);
       }
 
       if (to > 2) {

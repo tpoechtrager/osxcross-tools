@@ -22,6 +22,8 @@ int emu_fgetattrlist(int fd, void* al, void* buf, size_t size, unsigned int opti
 int emu_setattrlist(const char* path, void* al, void* buf, size_t size, uint32_t options) __asm("_setattrlist");
 int emu_fsetattrlist(int fd, void* al, void* buf, size_t size, uint32_t options) __asm("_fsetattrlist");
 
+extern int emu_file_extra(int64_t*); /* the errno value, 0 for success */
+
 struct emu_attrlist {
   unsigned short bitmapcount, reserved;
   uint32_t commonattr, volattr, dirattr, fileattr, forkattr;
@@ -395,94 +397,98 @@ int getattrlistat(int dirfd, const char* path, void* al, void* buf, size_t size,
   return r;
 }
 
-/* Records for the entries of the directory FD that fit into the buffer; the number of records, 0 at the end. The
-   position is that of a DIR that stays open as long as FD does (one slot per descriptor, as the descriptor of Darwin
-   keeps its own offset). */
-static struct { int fd; DIR* dir; } bulk_state[16];
-
+/* Records for the entries of the directory FD that fit into the buffer; the number of records, 0 at the end. As on
+   Darwin, the position is the offset of the descriptor. The loader keeps the list of the entries, packed as described
+   in file-extra.c, and the offset counts its bytes. */
 int getattrlistbulk(int dirfd, void* al, void* buf, size_t size, uint64_t options) {
-  DIR* d = NULL;
-  int slot = -1;
+  enum { ENTRIES = 8192 };
+  struct out* o;
+  char* entries;
+  struct statfs fs;
+  size_t used;
+  int count, e = 0;
 
-  if (check(al) < 0)
+  if (check(al) < 0 || fstatfs(dirfd, &fs) < 0)
     return -1;
 
-  for (int i = 0; i < 16; i++)
-    if (bulk_state[i].dir && bulk_state[i].fd == dirfd)
-      slot = i;
+  o = malloc(sizeof *o);
+  entries = malloc(ENTRIES);
 
-  if (slot < 0) {
-    for (int i = 0; i < 16 && slot < 0; i++)
-      if (!bulk_state[i].dir)
-        slot = i;
-    if (slot < 0) {
-      errno = EMFILE;
-      return -1;
-    }
-
-    int dup_fd = dup(dirfd);
-
-    if (dup_fd < 0 || !(d = fdopendir(dup_fd))) {
-      if (dup_fd >= 0)
-        close(dup_fd);
-      errno = ENOTDIR;
-      return -1;
-    }
-
-    bulk_state[slot].fd = dirfd;
-    bulk_state[slot].dir = d;
+  if (!o || !entries) {
+    e = ENOMEM;
+    goto fail;
   }
 
-  d = bulk_state[slot].dir;
+again:;
+  int64_t start = lseek(dirfd, 0, SEEK_CUR), pos = start;
 
-  struct out* o = malloc(sizeof *o);
-  size_t used = 0;
-  int count = 0;
+  used = 0;
+  count = 0;
 
-  if (!o)
-    return -1;
+  if (start < 0) {
+    e = errno;
+    goto fail;
+  }
 
-  for (;;) {
-    long pos = telldir(d);
-    struct dirent* e = readdir(d);
-    struct stat st;
-    struct statfs fs;
+  for (int full = 0; !full;) {
+    int64_t req[] = {16, dirfd, (uintptr_t)entries, ENTRIES, pos, 0};
 
-    if (!e)
+    if ((e = emu_file_extra(req)))
+      goto fail;
+    if (!req[5])
       break;
-    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-      continue;
-    if (fstatat(dirfd, e->d_name, &st, AT_SYMLINK_NOFOLLOW) < 0 || fstatfs(dirfd, &fs) < 0)
-      continue;
-    if (build(o, al, &st, &fs, e->d_name, e->d_name, e->d_name, -1, (unsigned)options, 1) < 0) {
-      free(o);
-      return -1;
-    }
 
-    if (used + o->len > size) {
-      seekdir(d, pos);
-      if (!count) {
-        free(o);
-        errno = ERANGE;
-        return -1;
+    for (size_t at = 0; at < (size_t)req[5];) {
+      const char* name = entries + at + 16;
+      uint32_t reclen;
+      struct stat st;
+
+      memcpy(&reclen, entries + at + 8, 4);
+      at += reclen;
+
+      if (strcmp(name, ".") && strcmp(name, "..") && fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (build(o, al, &st, &fs, name, name, name, -1, (unsigned)options, 1) < 0) {
+          e = errno;
+          goto fail;
+        }
+
+        if (used + o->len > size) {
+          full = 1;
+          break;
+        }
+
+        memcpy((unsigned char*)buf + used, o->buf, o->len);
+        used += o->len;
+        count++;
       }
 
-      break;
+      pos += reclen;
     }
 
-    memcpy((unsigned char*)buf + used, o->buf, o->len);
-    used += o->len;
-    count++;
+    if (full && !count) {
+      e = ERANGE;
+      goto fail;
+    }
   }
 
+  if (pos != start) {
+    int64_t req[] = {17, dirfd, 0, start, pos, 0};
+
+    if ((e = emu_file_extra(req)))
+      goto fail;
+    if (!req[5]) /* another thread took these entries */
+      goto again;
+  }
+
+  free(entries);
   free(o);
-
-  if (!count) {
-    closedir(d);
-    bulk_state[slot].dir = NULL;
-  }
-
   return count;
+
+fail:
+  free(entries);
+  free(o);
+  errno = e;
+  return -1;
 }
 
 /* setattrlist: the times, the mode and the owner. */

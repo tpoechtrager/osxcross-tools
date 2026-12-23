@@ -63,9 +63,89 @@ enum class FileOp : uint64_t {
   Symlink = 13,
   Readlink = 14,
   Link = 15,
+  ReadDir = 16,
+  AdvanceDir = 17,
 };
 
 } // namespace
+
+// Appends the entries of the directory FD to PACKED: u64 inode, u32 record length, u16 name length, u8 type, a byte of
+// padding and the name with a NUL, padded to 8 bytes. The offset of FD does not change.
+static bool packDirectory(int fd, std::vector<uint8_t>& packed) {
+  LoaderFdLimit raised;
+  int d = loaderFd(openat(fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+  off_t before = -1;
+
+  if (d < 0 && errno == EACCES) { // no search permission: a copy, which shares the offset
+    before = lseek(fd, 0, SEEK_CUR);
+    d = loaderFd(fcntl(fd, F_DUPFD_CLOEXEC, 0));
+  }
+
+  DIR* dir = d < 0 ? nullptr : fdopendir(d);
+
+  if (!dir) {
+    int e = errno;
+
+    if (d >= 0) {
+      close(d);
+    }
+
+    errno = e;
+    return false;
+  }
+
+  rewinddir(dir);
+  // /dev/fd lists the descriptors of the program only.
+  char link[64];
+  ssize_t ln = readlink(fmt("/proc/self/fd/%d", d).c_str(), link, sizeof link - 1);
+  link[ln < 0 ? 0 : ln] = 0;
+  bool ownFds = link == fmt("/proc/%d/fd", (int)getpid());
+
+  while (struct dirent* e = readdir(dir)) {
+    if (ownFds && atoi(e->d_name) >= fdBase()) {
+      continue;
+    }
+
+    unsigned type = e->d_type;
+    size_t namlen = strlen(e->d_name);
+
+    if (type == DT_UNKNOWN) { // the file system does not say: ask
+      struct stat st;
+
+      if (fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+        type = (st.st_mode & S_IFMT) >> 12; // the DT_ values are the S_IFMT bits shifted
+      }
+    }
+
+    size_t reclen = 16 + ((namlen + 1 + 7) & ~(size_t)7);
+    uint8_t rec[16] = {0};
+    uint64_t ino = e->d_ino;
+    uint32_t rl = (uint32_t)reclen;
+    uint16_t nl = (uint16_t)namlen;
+    memcpy(rec, &ino, 8);
+    memcpy(rec + 8, &rl, 4);
+    memcpy(rec + 12, &nl, 2);
+    rec[14] = (uint8_t)type;
+    size_t at = packed.size();
+    packed.resize(at + reclen, 0);
+    memcpy(packed.data() + at, rec, 16);
+    memcpy(packed.data() + at + 16, e->d_name, namlen);
+  }
+
+  closedir(dir);
+
+  if (before >= 0) {
+    lseek(fd, before, SEEK_SET);
+  }
+
+  return true;
+}
+
+static size_t recordLength(const std::vector<uint8_t>& packed, size_t at) {
+  uint32_t length;
+  memcpy(&length, &packed[at + 8], 4);
+  return length;
+}
 
 // MemAvailable of the host (it counts the page cache that can be freed). Where there is no /proc/meminfo, the
 // pages that sysconf reports as free, or half of the physical memory.
@@ -364,7 +444,8 @@ void Syscalls::sysFileops(uint64_t r0) {
   }
 
   if ((operation == FileOp::Pread || operation == FileOp::Pwrite ||
-       operation == FileOp::Ftruncate || operation == FileOp::Fchmod || operation == FileOp::ListDir) &&
+       operation == FileOp::Ftruncate || operation == FileOp::Fchmod || operation == FileOp::ListDir ||
+       operation == FileOp::ReadDir || operation == FileOp::AdvanceDir) &&
       fd > 2 && !files.count((int)fd)) {
     machine.setRet(darwin::BadDescriptor);
     return;
@@ -476,59 +557,13 @@ void Syscalls::sysFileops(uint64_t r0) {
       break;
 
     case FileOp::ListDir: { // every entry of the directory FD, packed (macho-runtime/libc/file/file-extra.c); the result is the size
-      LoaderFdLimit raised;
-      int d = loaderFd(fcntl((int)fd, F_DUPFD_CLOEXEC, 0));
-      DIR* dir = d < 0 ? nullptr : fdopendir(d);
+      std::vector<uint8_t> packed;
 
-      if (!dir) {
-        if (d >= 0) {
-          close(d);
-        }
-
+      if (!packDirectory((int)fd, packed)) {
         ok = false;
         break;
       }
 
-      rewinddir(dir);
-      std::vector<uint8_t> packed;
-      // /dev/fd lists the descriptors of the program only.
-      char link[64];
-      ssize_t ln = readlink(fmt("/proc/self/fd/%d", d).c_str(), link, sizeof link - 1);
-      link[ln < 0 ? 0 : ln] = 0;
-      bool ownFds = link == fmt("/proc/%d/fd", (int)getpid());
-
-      while (struct dirent* e = readdir(dir)) {
-        if (ownFds && atoi(e->d_name) >= fdBase()) {
-          continue;
-        }
-
-        unsigned type = e->d_type;
-        size_t namlen = strlen(e->d_name);
-
-        if (type == DT_UNKNOWN) { // the file system does not say: ask
-          struct stat st;
-
-          if (fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
-            type = (st.st_mode & S_IFMT) >> 12; // the DT_ values are the S_IFMT bits shifted
-          }
-        }
-
-        size_t reclen = 16 + ((namlen + 1 + 7) & ~(size_t)7);
-        uint8_t rec[16] = {0};
-        uint64_t ino = e->d_ino;
-        uint32_t rl = (uint32_t)reclen;
-        uint16_t nl = (uint16_t)namlen;
-        memcpy(rec, &ino, 8);
-        memcpy(rec + 8, &rl, 4);
-        memcpy(rec + 12, &nl, 2);
-        rec[14] = (uint8_t)type;
-        size_t at = packed.size();
-        packed.resize(at + reclen, 0);
-        memcpy(packed.data() + at, rec, 16);
-        memcpy(packed.data() + at + 16, e->d_name, namlen);
-      }
-
-      closedir(dir);
       result = (int64_t)packed.size();
 
       if (count >= result && result) {
@@ -537,6 +572,58 @@ void Syscalls::sysFileops(uint64_t r0) {
 
       break;
     }
+
+    // For getattrlistbulk: the entries from the offset OFF of the packed list on that fit into COUNT bytes; the result
+    // is their size. The list is that of the first call and stays until the descriptor is closed: the positions of a
+    // host's directory can change when entries are removed (tmpfs of Linux before 6.6).
+    case FileOp::ReadDir: {
+      if (count < 0 || off < 0) {
+        machine.setRet(darwin::InvalidArgument);
+        return;
+      }
+
+      auto it = listings.find((int)fd);
+
+      if (!off || it == listings.end()) {
+        std::vector<uint8_t> packed;
+
+        if (!packDirectory((int)fd, packed)) {
+          ok = false;
+          break;
+        }
+
+        it = listings.insert({(int)fd, {}}).first;
+        it->second.packed.swap(packed);
+        it->second.last = 0;
+      }
+
+      const std::vector<uint8_t>& list = it->second.packed;
+      size_t from = (uint64_t)off < it->second.last ? 0 : it->second.last;
+
+      while (from < list.size() && from < (uint64_t)off) { // lseek of the program can point into a record
+        from += recordLength(list, from);
+      }
+
+      it->second.last = from;
+      size_t end = from;
+
+      while (end < list.size() && end + recordLength(list, end) - from <= (size_t)count) {
+        end += recordLength(list, end);
+      }
+
+      if (end > from) {
+        m.mustWrite(buf, list.data() + from, end - from);
+      }
+
+      result = (int64_t)(end - from);
+      break;
+    }
+
+    // Moves the offset of the directory FD from COUNT to OFF. The result is 0 when another thread moved it before.
+    case FileOp::AdvanceDir:
+      result = lseek((int)fd, 0, SEEK_CUR) == (off_t)count;
+      ok = !result || lseek((int)fd, (off_t)off, SEEK_SET) >= 0;
+      break;
 
     case FileOp::Symlink: // symlink(target, linkpath)
       ok = symlink(m.cstring(buf).c_str(), m.cstring(count).c_str()) == 0;

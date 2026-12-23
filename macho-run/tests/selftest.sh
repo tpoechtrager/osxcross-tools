@@ -230,6 +230,7 @@ pty-ctty pty-ctty 0 -- --timeout 60
 pty-pgrp pty-pgrp 0 -- --timeout 60
 attrlist attrlist 0 -- --timeout 60
 attrlist-volume attrlist-volume 0 -- --timeout 60
+attrlist-bulk attrlist-bulk 0 -- --timeout 60
 sysv-ipc sysv-ipc 0 -- --timeout 60
 libc-darwin-io libc-darwin-io 0 -- --timeout 60"
 fi
