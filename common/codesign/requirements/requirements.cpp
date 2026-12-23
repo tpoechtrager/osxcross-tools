@@ -215,7 +215,7 @@ size_t scanIdent(const std::string &text, size_t i) {
 }
 
 bool tokenize(const std::string &text, std::vector<Token> &tokens,
-              std::string &error) {
+              std::string &error, bool escapedBackslash = false) {
   size_t i = 0;
 
   while (i < text.size()) {
@@ -318,13 +318,15 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
       const std::string word = text.substr(start, i - start);
       tokens.push_back({isKeyword(word) ? KEYWORD : DOTKEY, word});
     } else if (c == '"') {
-      // The only escape is \" for a quote.
+      // The only escape is \" for a quote, unless 'escapedBackslash'.
       std::string value;
       ++i;
 
       while (i < text.size() && text[i] != '"') {
         if (text[i] == '\\') {
-          if (i + 1 == text.size() || text[i + 1] != '"') {
+          if (i + 1 == text.size() ||
+              (text[i + 1] != '"' &&
+               !(escapedBackslash && text[i + 1] == '\\'))) {
             error = "invalid escape in a string (only \\\" is allowed)";
             return false;
           }
@@ -1736,10 +1738,10 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
 } // unnamed namespace
 
 bool compileExpression(const std::string &text, util::Bytes &requirement,
-                       std::string &error) {
+                       std::string &error, bool escapedBackslash) {
   std::vector<Token> tokens;
 
-  if (!tokenize(text, tokens, error))
+  if (!tokenize(text, tokens, error, escapedBackslash))
     return false;
 
   Parser parser(tokens);

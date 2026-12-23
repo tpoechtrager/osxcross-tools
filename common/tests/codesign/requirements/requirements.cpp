@@ -718,3 +718,17 @@ TEST("anchor apple") {
   CHECK(!satisfies("anchor apple", context));
   CHECK(!satisfies("anchor apple generic", context));
 }
+
+TEST("an escaped backslash only for text that codesign wrote itself") {
+  util::Bytes requirement;
+  std::string error, text;
+  // csreq of macOS 26 refuses it.
+  CHECK(!requirements::compileExpression("identifier \"a\\\\b\"", requirement,
+                                         error));
+  REQUIRE(requirements::compileExpression("identifier \"a\\\\b\"", requirement,
+                                          error, true));
+  REQUIRE(requirements::decompile(requirement, text, error));
+  CHECK_EQ(text, "identifier \"a\\\\b\"");
+  CHECK_EQ(std::string(requirement.end() - 4, requirement.end()),
+           std::string("a\\b\0", 4));
+}

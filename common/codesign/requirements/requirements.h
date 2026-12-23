@@ -43,9 +43,12 @@ constexpr uint32_t TypeLibrary = 4;
 constexpr uint32_t TypePlugin = 5;
 
 // A requirement blob (0xfade0c00) of an expression such as
-// "identifier "a" and anchor apple".
+// "identifier "a" and anchor apple". In a quoted string, \" is the only
+// escape, as for Apple's csreq. 'escapedBackslash' also reads \\, which
+// decompile() and Apple's codesign write for a backslash but csreq does not
+// accept.
 bool compileExpression(const std::string &text, util::Bytes &requirement,
-                       std::string &error);
+                       std::string &error, bool escapedBackslash = false);
 
 // Requirement text: an expression, which gives a requirement blob, or
 // "type => expression" entries ("designated => ..."), which give a
