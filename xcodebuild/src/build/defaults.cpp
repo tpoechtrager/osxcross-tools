@@ -98,6 +98,7 @@ const Default Defaults[] = {
     {"REMOVE_GIT_FROM_RESOURCES", "YES"},
     {"REMOVE_HG_FROM_RESOURCES", "YES"},
     {"REMOVE_SVN_FROM_RESOURCES", "YES"},
+    {"SHALLOW_BUNDLE", "NO"},
     {"SHARED_DERIVED_FILE_DIR", "$(BUILT_PRODUCTS_DIR)/DerivedSources"},
     {"SHARED_PRECOMPS_DIR", "$(OBJROOT)/SharedPrecompiledHeaders"},
     {"SKIP_INSTALL", "NO"},
@@ -384,9 +385,6 @@ void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
                              const std::string *projectInstallPath,
                              settings::Table &table) {
-  table.push("SHALLOW_BUNDLE",
-             std::string(platform.name) == "macosx" ? "NO" : "YES");
-
   if (productType.empty())
     table.push("CODE_SIGNING_ALLOWED", "NO");
   else
@@ -397,6 +395,9 @@ void pushProductTypeDefaults(const std::string &productType,
       continue;
 
     if (type.wrapper) {
+      if (std::string(platform.name) != "macosx")
+        table.push("SHALLOW_BUNDLE", "YES");
+
       pushAll(WrapperDefaults, table);
 
       if (type.framework)

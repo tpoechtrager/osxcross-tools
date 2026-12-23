@@ -129,6 +129,14 @@ TEST("applications and bundles") {
   CHECK_EQ(table.get("SKIP_INSTALL"), "NO");
 }
 
+TEST("only bundles of device platforms are shallow") {
+  const char *app = "com.apple.product-type.application";
+  const char *tool = "com.apple.product-type.tool";
+  CHECK_EQ(makeTable(app, "macosx").get("SHALLOW_BUNDLE"), "NO");
+  CHECK_EQ(makeTable(app, "iphoneos").get("SHALLOW_BUNDLE"), "YES");
+  CHECK_EQ(makeTable(tool, "iphoneos").get("SHALLOW_BUNDLE"), "NO");
+}
+
 TEST("a target with an empty INSTALL_PATH is not installed") {
   // Measured with a tool and a static library with INSTALL_PATH = "" in
   // the target (m3-misc).
