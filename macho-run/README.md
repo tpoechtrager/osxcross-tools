@@ -945,8 +945,8 @@ or yields gives up the rest of its turn. The helper keeps the registers, the fla
 SIMD registers of each thread that does not run. The other rules of the scheduler apply as under  
 Unicorn: no switch inside the C library, the virtual clock and exit 122. The turn also ends where a  
 system call that the program made itself returns. A thread that calls functions of the C library back  
-to back is only switched when its turn ends in its own code, which can take some hundred milliseconds  
-on a loaded host.
+to back is only switched when its turn ends in its own code. That often takes some hundred milliseconds,  
+but a loop with nothing except `getaddrinfo` kept the CPU for more than 100 s.
 
 Mutexes, condition variables and rwlocks with `PTHREAD_PROCESS_SHARED` work between processes. Under Unicorn the  
 atomic instructions of two processes are not atomic for each other, so a lock that both use at the same moment can  
