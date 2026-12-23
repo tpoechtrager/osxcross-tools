@@ -134,8 +134,19 @@ _Block_release (const void *arg)
 void
 _Block_object_assign (void *dest, const void *object, const int flags)
 {
-  switch (flags & ~(FIELD_IS_WEAK | BYREF_CALLER))
+  /* As in libclosure, an object or a block in a __block variable is copied as
+     a plain pointer.  This is what manual reference counting expects; the code
+     of ARC does not call this function for its variables.  */
+  switch (flags & BYREF_CALLER ? BYREF_CALLER : flags & ~FIELD_IS_WEAK)
     {
+    case FIELD_IS_OBJECT:
+      {
+	const struct emu_objc_hooks *objc = __atomic_load_n (&emu_objc_hooks, __ATOMIC_ACQUIRE);
+	if (objc)
+	  objc->retain ((void *) object);
+	*(const void **) dest = object;
+	break;
+      }
     case FIELD_IS_BYREF:
       {
 	struct byref *src = ((struct byref *) object)->forwarding;
@@ -177,8 +188,15 @@ _Block_object_assign (void *dest, const void *object, const int flags)
 void
 _Block_object_dispose (const void *object, const int flags)
 {
-  switch (flags & ~(FIELD_IS_WEAK | BYREF_CALLER))
+  switch (flags & BYREF_CALLER ? BYREF_CALLER : flags & ~FIELD_IS_WEAK)
     {
+    case FIELD_IS_OBJECT:
+      {
+	const struct emu_objc_hooks *objc = __atomic_load_n (&emu_objc_hooks, __ATOMIC_ACQUIRE);
+	if (objc)
+	  objc->release ((void *) object);
+	break;
+      }
     case FIELD_IS_BYREF:
       {
 	struct byref *src = ((struct byref *) object)->forwarding;

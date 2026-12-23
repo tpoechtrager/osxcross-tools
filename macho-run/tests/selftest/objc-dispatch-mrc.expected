@@ -1,0 +1,11 @@
+new 1
+retained 3
+released 1
+captured 2
+block released 1
+probe in a block: 0
+block gone: 1
+__block 1
+__block gone: 2
+pool of a work item: 3
+global 1

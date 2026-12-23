@@ -1834,6 +1834,10 @@ if [ -f "$RT/objc-runtime" ]; then
   # Without optimization ARC keeps every retain and release. The open SDK's libobjc.tbd lacks the function after -U.
   objc_cf_check objc-dispatch "$B/tests/selftest/objc-dispatch.m" "$B/tests/selftest/objc-dispatch.expected" \
     -O0 -fobjc-arc -lobjc -Wl,-U,_objc_retainAutoreleaseReturnValue
+  objc_cf_check objc-dispatch-mrc "$B/tests/selftest/objc-dispatch-mrc.m" "$B/tests/selftest/objc-dispatch-mrc.expected" \
+    -fno-objc-arc -lobjc
+  objc_cf_check objc-dispatch-c "$B/tests/selftest/objc-dispatch-mrc.m" "$B/tests/selftest/objc-dispatch-mrc.expected" \
+    -fno-objc-arc -DOS_OBJECT_USE_OBJC=0 -lobjc
   objc_cf_check dispatch-objc-later "$B/tests/selftest/dispatch-objc-later.c" "$B/tests/selftest/dispatch-objc-later.expected" \
     -DWITHOUT_LIBOBJC
 fi
@@ -1867,6 +1871,8 @@ if [ -f "$RT/foundation-runtime" ]; then
     -framework CoreFoundation
   objc_cf_check foundation-ports "$B/tests/selftest/foundation-ports.m" "$B/tests/selftest/foundation-ports.expected" \
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
+  objc_cf_check foundation-dispatch "$B/tests/selftest/foundation-dispatch.m" \
+    "$B/tests/selftest/foundation-dispatch.expected" -O0 -fobjc-arc -framework Foundation
   objc_cf_check foundation-load "$B/tests/selftest/foundation-load.m" "$B/tests/selftest/foundation-load.expected" \
     -fobjc-arc -framework Foundation
   objc_cf_check foundation-limits "$B/tests/selftest/foundation-limits.m" "$B/tests/selftest/foundation-limits.expected" \
