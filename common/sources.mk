@@ -41,6 +41,7 @@ MODULE_SRCS_formats = \
   formats/compress/bzip2.cpp \
   formats/compress/gzip.cpp \
   formats/compress/gzip-reference.cpp \
+  formats/compress/lzbitmap.cpp \
   formats/compress/lzfse.cpp \
   formats/compress/lzvn.cpp \
   formats/compress/xz.cpp \

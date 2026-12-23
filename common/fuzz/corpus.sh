@@ -53,7 +53,7 @@ def cases(directory, limit):
     return result
 
 
-for target in ("xz", "adc", "lzvn"):
+for target in ("xz", "adc", "lzvn", "lzbitmap"):
     if target in targets:
         for name, fmt, raw in cases(target, 20000):
             with open(os.path.join(out, target, name), "wb") as f:

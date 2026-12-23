@@ -33,6 +33,8 @@
 #              volume in the third partition (fixtures/hfsdisk.py)
 #   hfsplus/   HFS+ and HFSX volumes that a small writer makes, with the
 #              listing of their files (fixtures/hfsplus.py)
+#   lzbitmap/  LZBITMAP streams of Apple's library and hand-made ones
+#              (manifest.txt)
 #   lzfse/     LZFSE buffers written by hand (manifest.txt)
 #   lzvn/      LZVN streams from a small encoder (manifest.txt)
 #   pbzkinds/  pbz? streams of Apple Archive (zlib, LZFSE, LZ4, LZBITMAP)
@@ -59,7 +61,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import (aar, adc, aea, apfs, common, cpio,  # noqa: E402
-                      cpiolinks, hfsdisk, hfsplus, inflate, lzfse, lzvn,
+                      cpiolinks, hfsdisk, hfsplus, inflate, lzbitmap, lzfse,
+                      lzvn,
                       partitions, pbzx, udif, xar,
                       xardata, xarmeta, xarodd, xml, xz)
 from fixtures.json_cases import generate_json  # noqa: E402
@@ -77,7 +80,7 @@ def main():
     generate_json()
 
     for module in (aar, adc, aea, apfs, cpio, cpiolinks, hfsdisk, hfsplus,
-                   inflate, lzfse, lzvn, partitions, pbzx, udif, xar, xardata,
+                   inflate, lzbitmap, lzfse, lzvn, partitions, pbzx, udif, xar, xardata,
                    xarmeta, xarodd, xml, xz):
         module.write(os.path.join(out, module.__name__.split(".")[-1]))
 

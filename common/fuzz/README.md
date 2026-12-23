@@ -28,7 +28,7 @@ the others have a file `fuzz-<target>.cpp` with a comment at the start that desc
 |---|---|
 | `xarsign` | a XAR archive or its parts, signed again; a mode byte first. The Makefile makes the identity with `mkpki.sh` (needs `openssl`) |
 | `xmlwrite` | XML: what the writer makes of a tree parses back to the same tree |
-| `xz`, `adc`, `lzvn` | a stream of the compression |
+| `xz`, `adc`, `lzvn`, `lzbitmap` | a stream of the compression |
 | `gzip` | a gzip stream, compared with libdeflate; a mode byte first |
 | `streams` | a zlib, bzip2, xz or .lzma stream for the stream decoders that XAR members use, compared with the decoders of whole buffers; a mode byte first |
 | `xar` | a XAR archive: the table, the data of every member, the signatures against the Apple roots and against anchors taken from the input |

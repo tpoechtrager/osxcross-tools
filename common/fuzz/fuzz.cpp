@@ -51,6 +51,7 @@
 #include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/adc.h"
+#include "common/formats/compress/lzbitmap.h"
 #include "common/formats/compress/lzvn.h"
 #include "common/formats/compress/sink.h"
 #include "common/formats/compress/xz.h"
@@ -99,6 +100,39 @@ FUZZ_UNUSED void fuzzLzvn(const uint8_t *data, size_t size) {
 
     if (compress::decodeLzvn(data, size, small.data(), small.size(),
                              smallSize, error) ||
+        smallSize > small.size() ||
+        !std::equal(small.begin(), small.begin() + smallSize, out.begin()))
+      __builtin_trap();
+  }
+}
+
+FUZZ_UNUSED void fuzzLzbitmap(const uint8_t *data, size_t size) {
+  std::vector<uint8_t> out(1u << 18);
+  size_t outSize = 0;
+  std::string error;
+  const bool ok = compress::decodeLzbitmap(data, size, out.data(), out.size(),
+                                           outSize, error);
+
+  if (outSize > out.size() || (!ok && error.empty()))
+    __builtin_trap();
+
+  // The same stream into a buffer of exactly its size, which ASan watches,
+  // and into one that is 1 byte too small.
+  if (ok && outSize > 0) {
+    std::vector<uint8_t> exact(outSize);
+    size_t exactSize = 0;
+
+    if (!compress::decodeLzbitmap(data, size, exact.data(), exact.size(),
+                                  exactSize, error) ||
+        exactSize != outSize ||
+        !std::equal(exact.begin(), exact.end(), out.begin()))
+      __builtin_trap();
+
+    std::vector<uint8_t> small(outSize - 1);
+    size_t smallSize = 0;
+
+    if (compress::decodeLzbitmap(data, size, small.data(), small.size(),
+                                 smallSize, error) ||
         smallSize > small.size() ||
         !std::equal(small.begin(), small.begin() + smallSize, out.begin()))
       __builtin_trap();
@@ -739,6 +773,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzAdc(data, size);
 #elif defined(FUZZ_TARGET_LZVN)
   fuzzLzvn(data, size);
+#elif defined(FUZZ_TARGET_LZBITMAP)
+  fuzzLzbitmap(data, size);
 #elif defined(FUZZ_TARGET_XAR)
   fuzzXar(data, size);
 #elif defined(FUZZ_TARGET_PBZX)
