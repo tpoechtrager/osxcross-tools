@@ -240,6 +240,28 @@ util::Bytes assemble(const Container &container,
   return out;
 }
 
+bool checkSliceSizes(const Container &container,
+                     const std::vector<uint64_t> &sizes, std::string &error) {
+  if (!container.fat || container.fat64)
+    return true;
+
+  // The layout of assemble().
+  uint64_t end = FatHeaderSize + sizes.size() * FatArchSize;
+
+  for (uint64_t size : sizes) {
+    const uint64_t offset = util::alignUp(end, SliceAlignment);
+
+    if (offset > 0xffffffffu || size > 0xffffffffu) {
+      error = "the universal file would be too large for its 32-bit header";
+      return false;
+    }
+
+    end = offset + size;
+  }
+
+  return true;
+}
+
 util::Bytes assemble(const Container &container,
                      std::vector<util::Bytes> &&slices) {
   if (!container.fat)

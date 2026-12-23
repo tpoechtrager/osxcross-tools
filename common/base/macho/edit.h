@@ -31,6 +31,11 @@ namespace macho {
 // no signature or it is not at the end of the file.
 bool removeSignature(util::Bytes &slice, std::string &error);
 
+// The offset of a signature that is appended to a slice of 'size' bytes:
+// aligned to 16 bytes. Fails if it does not fit into the 32-bit field of
+// LC_CODE_SIGNATURE.
+bool getAppendedOffset(uint64_t size, uint32_t &offset, std::string &error);
+
 // Returns the offset that reserveSignature() would return for the parsed
 // 'image' of 'slice', with the same failures, without changing the slice.
 bool getSignatureOffset(const util::Bytes &slice, const Image &image,

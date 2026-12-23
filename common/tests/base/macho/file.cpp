@@ -274,3 +274,19 @@ TEST("overlapping slices are an error") {
   CHECK(!macho::parseContainer(data, container, error));
   CHECK_EQ(error, "the architectures of the universal file overlap");
 }
+
+TEST("universal files with 32-bit entries end below 4 GiB") {
+  macho::Container container;
+  container.fat = true;
+  std::string error;
+
+  // The second slice starts at the first multiple of 16 KiB after the first.
+  CHECK(macho::checkSliceSizes(container, {0xffff8000ULL, 100}, error));
+  CHECK(!macho::checkSliceSizes(container, {0xffffc001ULL, 100}, error));
+  CHECK_EQ(error,
+           "the universal file would be too large for its 32-bit header");
+  CHECK(!macho::checkSliceSizes(container, {0x100000000ULL}, error));
+
+  container.fat64 = true;
+  CHECK(macho::checkSliceSizes(container, {0xffffc001ULL, 100}, error));
+}

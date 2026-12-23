@@ -344,3 +344,17 @@ TEST("a signature that is not at the end of the file") {
   CHECK(!macho::reserveSignature(data, 64, offset, error));
   CHECK_EQ(error, "the code signature is not at the end of the file");
 }
+
+TEST("a signature that would start above 4 GiB is refused") {
+  uint32_t offset = 0;
+  std::string error;
+  REQUIRE(macho::getAppendedOffset(0xffffffefULL, offset, error));
+  CHECK_EQ(offset, 0xfffffff0u);
+
+  // The offset must not wrap around.
+  for (uint64_t size : {0xfffffff1ULL, 4400000000ULL}) {
+    error.clear();
+    CHECK(!macho::getAppendedOffset(size, offset, error));
+    CHECK_EQ(error, "the file is too large for a code signature");
+  }
+}

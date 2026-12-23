@@ -112,11 +112,22 @@ bool locateSignature(const util::Bytes &slice, const Image &image,
     return false;
   }
 
-  offset = static_cast<uint32_t>(util::alignUp(slice.size(), 16));
-  return true;
+  return getAppendedOffset(slice.size(), offset, error);
 }
 
 } // unnamed namespace
+
+bool getAppendedOffset(uint64_t size, uint32_t &offset, std::string &error) {
+  const uint64_t aligned = util::alignUp(size, 16);
+
+  if (aligned < size || aligned > 0xffffffffu) {
+    error = "the file is too large for a code signature";
+    return false;
+  }
+
+  offset = static_cast<uint32_t>(aligned);
+  return true;
+}
 
 bool removeSignature(util::Bytes &slice, std::string &error) {
   Image image;

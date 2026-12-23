@@ -72,6 +72,12 @@ std::vector<size_t> getSliceOrder(const Container &container,
 util::Bytes assemble(const Container &container,
                      const std::vector<util::Bytes> &slices);
 
+// False if assemble() cannot write slices of these sizes, in the order of
+// container.slices: a universal file with 32-bit entries holds offsets and
+// sizes below 4 GiB.
+bool checkSliceSizes(const Container &container,
+                     const std::vector<uint64_t> &sizes, std::string &error);
+
 // The same, but a thin file moves its slice instead of copying it.
 util::Bytes assemble(const Container &container,
                      std::vector<util::Bytes> &&slices);
