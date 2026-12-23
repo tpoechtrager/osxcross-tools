@@ -61,6 +61,11 @@ std::vector<requirements::Certificate> convertChain(
   return result;
 }
 
+bool isAppleRoot(const x509::Certificate &certificate) {
+  return util::toHex(crypto::hash(crypto::SHA1, certificate.der)) ==
+         requirements::AppleRootCASHA1;
+}
+
 // A chain of a development, distribution or Developer ID certificate of
 // Apple, by the requirement of Apple's SecStaticCode::isAppleDeveloperCert.
 bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
@@ -128,6 +133,15 @@ verify::Status checkChain(const signature::EmbeddedSignature &embedded,
       return verify::EXPIRED;
   }
 
+  // Otherwise anybody could replace the token of Apple's authority by one
+  // with another time.
+  if (data.timestamp && isAppleRoot(path.back()) &&
+      !isAppleRoot(data.timestampChain.back())) {
+    error = "the time-stamp of code signed under Apple's root is from another "
+            "authority";
+    return verify::UNTRUSTED;
+  }
+
   data.chain = path;
   return verify::VALID;
 }
@@ -147,9 +161,7 @@ std::string makeDesignatedRequirement(
   // After DRMaker in Apple's libsecurity_codesigning (drmaker.cpp).
   const std::string start = "identifier " + quote(identifier);
   const x509::Certificate &leaf = chain.front();
-  const bool apple =
-      util::toHex(crypto::hash(crypto::SHA1, chain.back().der)) ==
-      requirements::AppleRootCASHA1;
+  const bool apple = isAppleRoot(chain.back());
 
   if (apple) {
     // A leaf, an intermediate with the marker of its kind, and the root.
