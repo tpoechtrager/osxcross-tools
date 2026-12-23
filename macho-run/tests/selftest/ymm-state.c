@@ -20,9 +20,11 @@ extern int emu_has_avx2(void); /* cpu-x86_64.c: memcpy uses AVX2 */
 
 static void* (*volatile copy)(void*, const void*, size_t) = memcpy;
 static volatile int signals, bad_copies;
-static char from[300], to[300];
+static char from[300];
 
 static void on_alarm(int sig) {
+  char to[sizeof from]; /* two threads can run the handler at the same time */
+
   (void)sig;
   memset(to, 0, sizeof to);
   copy(to, from, sizeof from);
