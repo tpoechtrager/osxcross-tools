@@ -13,6 +13,7 @@
 
 #include "common/codesign/requirements/requirements.h"
 
+#include "common/base/util/text.h"
 #include "common/crypto/crypto.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -34,6 +35,33 @@ std::string roundTrip(const std::string &text) {
   REQUIRE(requirements::decompile(compileOrFail(text), out, error));
   return out;
 }
+
+// Apple Root CA, from https://www.apple.com/certificateauthority/.
+const char *const AppleRootCA =
+    "MIIEuzCCA6OgAwIBAgIBAjANBgkqhkiG9w0BAQUFADBiMQswCQYDVQQGEwJVUzETMBEG"
+    "A1UEChMKQXBwbGUgSW5jLjEmMCQGA1UECxMdQXBwbGUgQ2VydGlmaWNhdGlvbiBBdXRo"
+    "b3JpdHkxFjAUBgNVBAMTDUFwcGxlIFJvb3QgQ0EwHhcNMDYwNDI1MjE0MDM2WhcNMzUw"
+    "MjA5MjE0MDM2WjBiMQswCQYDVQQGEwJVUzETMBEGA1UEChMKQXBwbGUgSW5jLjEmMCQG"
+    "A1UECxMdQXBwbGUgQ2VydGlmaWNhdGlvbiBBdXRob3JpdHkxFjAUBgNVBAMTDUFwcGxl"
+    "IFJvb3QgQ0EwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDkkakJH5HbHkdQ"
+    "6wXtXnmELes2oldMVeyLGYne+Uts9QerIjAC6Bg++FAJ039BqJj50cpmnCRrEdCju+Qb"
+    "KsMflZ56DKRHi1vUFjczy8QPTc4UadHJGXL1XQ7Vf1+b8iUDulWPTV0N8WQ1IxVLFVkd"
+    "s5T39pyez1C6wVhQZ48ItCD3y6wsIG9wtj8BMIy3Q88PnT3zK0koGsj+zrW5DtleHNbL"
+    "PbU6rfQPDgCSC7EhFi501TwN22IWq6NxkkdTVcGvL0Gz+PvjcM3mo0xFfh9Ma1CWQYnE"
+    "dGILEINBhzOKgbEwWOxaBDKMaLOPHd5lc/9nXmW8Sdh2nzMUZaF3lMktAgMBAAGjggF6"
+    "MIIBdjAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUK9Bp"
+    "R5R2Cf70a40uQKb3R01/CF4wHwYDVR0jBBgwFoAUK9BpR5R2Cf70a40uQKb3R01/CF4w"
+    "ggERBgNVHSAEggEIMIIBBDCCAQAGCSqGSIb3Y2QFATCB8jAqBggrBgEFBQcCARYeaHR0"
+    "cHM6Ly93d3cuYXBwbGUuY29tL2FwcGxlY2EvMIHDBggrBgEFBQcCAjCBthqBs1JlbGlh"
+    "bmNlIG9uIHRoaXMgY2VydGlmaWNhdGUgYnkgYW55IHBhcnR5IGFzc3VtZXMgYWNjZXB0"
+    "YW5jZSBvZiB0aGUgdGhlbiBhcHBsaWNhYmxlIHN0YW5kYXJkIHRlcm1zIGFuZCBjb25k"
+    "aXRpb25zIG9mIHVzZSwgY2VydGlmaWNhdGUgcG9saWN5IGFuZCBjZXJ0aWZpY2F0aW9u"
+    "IHByYWN0aWNlIHN0YXRlbWVudHMuMA0GCSqGSIb3DQEBBQUAA4IBAQBcNplMLXi37Yyb"
+    "3PN3m/J20ncwT8EfhYOFG5k9RzfyqZtAjizUsZAS2L70c5vu0mQPy3lPNNiiPvl4/2vI"
+    "B+x9OYOLUyDTOMSxv5pPCmv/K/xZpwUJfBdAVhEedNO3iyM7R6PVbyTi69G3cN8PReEn"
+    "yvFteO3ntRcXqNx+IjXKJdXZD9Zr1KIkIxH3oayPc4FgxhtbCS+SsvhESPBgOJ4V9T0m"
+    "ZyCKM2r3DYLP3uujL/lTaltkwGMzd/c6ByxW69oPIQ7aunMZT7XZNn/Bh1XZp5m5MkL7"
+    "2NVxnn6hUrcbvZNCJBIqxw8dtk2cXmPIS4AXUKqK1drk/NAJBzewdXUh";
 
 bool satisfies(const std::string &text,
                const requirements::Context &context) {
@@ -578,4 +606,44 @@ TEST("evaluation") {
                   context));
   CHECK(satisfies("info[Missing] absent and ! notarized", context));
   CHECK(!satisfies("certificate 5[subject.CN] exists", context));
+}
+
+TEST("anchor apple") {
+  std::string der;
+  REQUIRE(util::decodeBase64(AppleRootCA, der));
+  requirements::Certificate leaf, issuer, root;
+  leaf.extensions.insert("1.2.840.113635.100.6.22");
+  issuer.subject["CN"] = "Apple Code Signing Certification Authority";
+  issuer.subject["O"] = "Apple Inc.";
+  root.der = util::toBytes(der);
+  requirements::Context context;
+  context.certificates = {leaf, issuer, root};
+  CHECK(satisfies("anchor apple", context));
+  CHECK(satisfies("anchor apple generic", context));
+
+  // The certificate of a developer: below Apple's root, but not Apple.
+  requirements::Certificate developer, developerCA;
+  developer.subject["CN"] = "Developer ID Application: Example (ABCDE12345)";
+  developer.extensions.insert("1.2.840.113635.100.6.1.13");
+  developerCA.subject["CN"] = "Developer ID Certification Authority";
+  developerCA.subject["O"] = "Apple Inc.";
+  context.certificates = {developer, developerCA, root};
+  CHECK(!satisfies("anchor apple", context));
+  CHECK(satisfies("anchor apple generic", context));
+
+  context.certificates = {developer, issuer, root};
+  CHECK(!satisfies("anchor apple", context));
+  context.certificates = {leaf, developerCA, root};
+  CHECK(!satisfies("anchor apple", context));
+  requirements::Certificate other = issuer;
+  other.subject["O"] = "Example";
+  context.certificates = {leaf, other, root};
+  CHECK(!satisfies("anchor apple", context));
+  context.certificates = {leaf, issuer, issuer};
+  CHECK(!satisfies("anchor apple", context));
+  context.certificates = {root};
+  CHECK(!satisfies("anchor apple", context));
+  context.certificates.clear();
+  CHECK(!satisfies("anchor apple", context));
+  CHECK(!satisfies("anchor apple generic", context));
 }

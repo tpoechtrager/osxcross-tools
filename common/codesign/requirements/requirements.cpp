@@ -1375,6 +1375,33 @@ const Certificate *getCertificate(const Context &context, int32_t slot) {
   return index >= 0 && index < count ? &context.certificates[index] : nullptr;
 }
 
+bool hasAppleRoot(const Context &context) {
+  const Certificate *root = getCertificate(context, SlotRoot);
+  return root && util::toHex(crypto::hash(crypto::SHA1, root->der)) ==
+                     AppleRootCASHA1;
+}
+
+// Whether Apple signed the code as its own software. The certificates of
+// developers have Apple's root, too, but another CA below it and no marker
+// (Requirement::Interpreter::appleSigned() of Apple's
+// libsecurity_codesigning). Apple's codesign also accepts the ad hoc
+// signatures of the trust cache of the running system.
+bool isAppleSoftware(const Context &context) {
+  const Certificate *leaf = getCertificate(context, 0);
+  const Certificate *issuer = getCertificate(context, -2);
+
+  if (!hasAppleRoot(context) || !leaf || !issuer ||
+      !leaf->extensions.count("1.2.840.113635.100.6.22"))
+    return false;
+
+  const auto name = issuer->subject.find("CN");
+  const auto organization = issuer->subject.find("O");
+  return name != issuer->subject.end() &&
+         name->second == "Apple Code Signing Certification Authority" &&
+         organization != issuer->subject.end() &&
+         organization->second == "Apple Inc.";
+}
+
 // The value of a match on a date is not read: it never matches, since
 // dates in property lists and certificates are not known to the
 // evaluation.
@@ -1421,12 +1448,11 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
     result = context.identifier == util::toString(data);
     return true;
   case OP_APPLE_ANCHOR:
-  case OP_APPLE_GENERIC_ANCHOR: {
-    const Certificate *root = getCertificate(context, SlotRoot);
-    result = root && util::toHex(crypto::hash(crypto::SHA1, root->der)) ==
-                         AppleRootCASHA1;
+    result = isAppleSoftware(context);
     return true;
-  }
+  case OP_APPLE_GENERIC_ANCHOR:
+    result = hasAppleRoot(context);
+    return true;
   case OP_ANCHOR_HASH: {
     if (!reader.readWord(slot) || !reader.readData(data))
       return false;
