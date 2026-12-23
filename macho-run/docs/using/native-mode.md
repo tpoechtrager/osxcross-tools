@@ -65,8 +65,14 @@ In native mode, `macho-run` emulates these features when the CPU does not have t
   which still need a [CPU with pointer authentication](#cpu-requirements).
 
 It lists the most important missing features when a program for macOS, Mac Catalyst or a simulator starts.  
-Programs that use these instructions heavily run slower.  
-On an RK3399, `clang` takes an estimated 1.2 times as long for a tiny file and 2.4 times as long for a larger one.
+It replaces most atomics and memory-ordering instructions in the memory of a dyld-linked program  
+when they run for the second time, so only the first executions are slow.  
+Programs that use the other instructions heavily run slower.  
+On an RK3399, `clang` of Xcode 27.3 compiles a file with 150 functions in 9.3 s on a Cortex-A53  
+and in 4.6 s on a Cortex-A72. Without the replacement it takes 25.4 s and 13.7 s.
+
+Set `MACHO_RUN_PATCH=0` to emulate every execution instead, for example to find out whether  
+the replacement causes a problem.
 
 A program that uses an unsupported instruction ends with status 111.
 

@@ -50,6 +50,37 @@ On the RK3399, an emulated instruction took about 4 µs on a Cortex-A72 and 7 µ
 - A signal handler shares the emulated DIT and SSBS bits with the code it interrupted.
 - A CPU without FP16 does not retain `FPCR.FZ16`, so half-precision subnormals are not flushed to zero.
 
+### Replaced instructions
+
+After the second execution of an instruction, the helper replaces it in the text of the program  
+([patch-aarch64.c](../../src/native-runner/patch-aarch64.c)):
+
+| Instructions | Replacement |
+|---|---|
+| `ldapr`, `ldlar`, `stllr` | `ldar`, `stlr` |
+| `dc cvap`, `dc cvadp` | `dc cvac` |
+| `braa`, `blraa`, `retaa`, `ldraa`, `pacia`, `autia`, `xpaci`, `pacga` and their forms | the instruction without authentication, `nop`, or `mov` of 0 for `pacga` |
+| `ldapur`, `stlur` | a branch to a stub with `ldur` or `stur` and barriers |
+| `ldadd` to `ldumin`, `swp`, `cas` | a branch to a stub with a loop of `ldaxr` and `stlxr` |
+
+All other instructions, `casp` among them, are emulated every time.
+
+The loader announces the text of each dyld-linked image with operation 17 and leaves room for the stubs next to it.  
+Only pages that are still those of the file are changed. They are private to the helper process, so neither the loader  
+nor the file sees the change. Static programs and generated code are only emulated.
+
+A signal can arrive inside a stub. The handler then sets the registers to those before or behind the original  
+instruction (`patch_leave`). A fault inside a stub goes to the emulation, which reports it.
+
+- A stub for LSE saves registers from 160 to 128 bytes below `sp`.  
+  The loader makes no room for stubs in Go programs, because their stacks are small and have no guard page.
+- A program that reads its own text sees the replaced instructions.
+- `ldapur` and `stlur` accept every unaligned address once they are replaced, and such an access can tear.
+- `MACHO_RUN_PATCH=0` switches the replacement off.  
+  `MACHO_RUN_INSN_COUNTS=1` prints how many instructions each process has emulated and replaced.
+
+### Unknown instructions
+
 An unhandled `SIGILL` ends the guest with status 111.  
 The diagnostic names the missing CPU feature when the loader can identify it.
 

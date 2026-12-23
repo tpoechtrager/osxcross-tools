@@ -15,7 +15,8 @@ The paths below are relative to [src/loader/](../../src/loader/).
 ## From the command line to the first instruction
 
 [Mode selection](native-mode.md#mode-selection) runs in `driver/mode.cpp` before the loader starts the guest.  
-The AArch64 native helper handles unsupported instructions in its `SIGILL` handler.  
+The AArch64 native helper emulates unsupported instructions in its `SIGILL` handler and  
+[replaces some of them](native-mode.md#replaced-instructions).  
 Its instruction decoders and emulation routines live in [src/native-runner](../../src/native-runner/).  
 The helper performs guest memory accesses through recoverable assembly stubs and reports faults with the PC at the original instruction.  
 To emulate another CPU feature, extend the decoder in [insn-aarch64.h](../../src/native-runner/insn-aarch64.h),  
