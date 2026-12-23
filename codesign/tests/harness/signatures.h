@@ -53,6 +53,11 @@ void signBlobs(
     const std::function<void(std::vector<cms::CodeDirectoryHash> &)> &edit =
         nullptr);
 
+// Writes 'data' as CodeResources and seals it in the ad hoc signature of the
+// thin main executable.
+void sealResources(const std::string &executable,
+                   const std::string &codeResources, const std::string &data);
+
 // Writes a universal file with the thin files 'slices', each aligned to 16
 // KiB as by lipo.
 void writeUniversal(const std::string &path,

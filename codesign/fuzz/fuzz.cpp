@@ -161,12 +161,9 @@ void fuzz(const util::Bytes &data) {
   bundle::Bundle bundle;
   bundle.root = "/nonexistent-osxcross-fuzz/a.app";
   bundle.contentDir = bundle.root;
-  std::vector<std::string> problems;
-  const bundle::NestedCodeInfo nested = [](const std::string &, util::Bytes &,
-                                           std::string &, std::string &) {
-    return false;
-  };
-  bundle::checkCodeResources(bundle, data, nested, problems, error);
+  bundle::ResourceResult result;
+  bundle::checkCodeResources(bundle, data, bundle::ResourceOptions(), nullptr,
+                             result, error);
 #else
 #error "define FUZZ_TARGET_<NAME>"
 #endif

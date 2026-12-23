@@ -24,6 +24,7 @@
 #include "common/base/util/file.h"
 #include "harness/bundles.h"
 #include "harness/program.h"
+#include "harness/signatures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -99,6 +100,104 @@ TEST("code nested in nested code") {
                                   "Versions/Current/Frameworks/"
                                   "Sub.framework/Versions/Current/.") +
                      "--validated:" + shownLib + "\n");
+}
+
+TEST("every architecture of nested code must satisfy the sealed requirement") {
+  const std::string app = harness::makeMacApp();
+  const std::string helper = app + "/Contents/MacOS/helper";
+  const std::string x86 = harness::copyMachO("x86_64-exe", "x86");
+  const std::string arm = harness::copyMachO("arm64-exe", "arm");
+  const std::string otherX86 = harness::copyMachO("x86_64-exe", "other-x86");
+  const std::string otherArm = harness::copyMachO("arm64-exe", "other-arm");
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "helper", x86, arm})
+              .exitCode == 0);
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "other", otherX86, otherArm})
+              .exitCode == 0);
+  harness::writeUniversal(helper, {x86, arm});
+  REQUIRE(harness::runCodesign({"-s", "-",
+                                app + "/Contents/Frameworks/Lib.framework",
+                                app + "/Contents/PlugIns/Plugin.bundle", app})
+              .exitCode == 0);
+  REQUIRE(harness::runCodesign({"-v", "--deep", app}).exitCode == 0);
+
+  // Each architecture in turn is replaced by validly signed code that the
+  // seal does not name.
+  for (const std::vector<std::string> &slices :
+       {std::vector<std::string>{x86, otherArm},
+        std::vector<std::string>{otherX86, arm}}) {
+    harness::writeUniversal(helper, slices);
+    REQUIRE(harness::runCodesign({"-v", helper}).exitCode == 0);
+
+    for (const char *option : {"--deep", "--strict"}) {
+      ut::RunResult result = harness::runCodesign({"-vv", option, app});
+      CHECK_EQ(result.exitCode, 1);
+      CHECK_CONTAINS(result.err,
+                     app + ": nested code is modified or invalid\n");
+      CHECK_EQ(result.out, "file modified: " + util::getRealPath(helper) +
+                               "\n");
+    }
+  }
+}
+
+TEST("nested code is known by its sealed requirement, not by its CDHash") {
+  // As with Apple's codesign on macOS 26.
+  const std::string app = harness::makeMacApp();
+  const std::string helper = app + "/Contents/MacOS/helper";
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "helper",
+                                "-r=designated => identifier \"helper\"",
+                                helper})
+              .exitCode == 0);
+  REQUIRE(harness::runCodesign({"-s", "-",
+                                app + "/Contents/Frameworks/Lib.framework",
+                                app + "/Contents/PlugIns/Plugin.bundle", app})
+              .exitCode == 0);
+  const std::string shown = util::getRealPath(helper);
+
+  // Signed again: another CDHash, the same identifier.
+  REQUIRE(harness::runCodesign({"-s", "-", "-f", "-i", "helper", "-o",
+                                "runtime", helper})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+
+  REQUIRE(harness::runCodesign({"-s", "-", "-f", "-i", "other", helper})
+              .exitCode == 0);
+  ut::RunResult result = harness::runCodesign({"-vv", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, app + ": nested code is modified or invalid\n");
+  CHECK_EQ(result.out, "file modified: " + shown + "\n");
+
+  // Not code any more.
+  REQUIRE(ut::writeFile(helper, "text\n"));
+  result = harness::runCodesign({"-v", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": code object is not signed at all\n"
+                             "In subcomponent: " + shown + "\n");
+}
+
+TEST("nested code with a requirement that cannot be read") {
+  const std::string app = harness::makeMacApp();
+  const std::string resources = app + "/Contents/_CodeSignature/CodeResources";
+  const std::string executable = app + "/Contents/MacOS/App";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  std::string original;
+  REQUIRE(ut::readFile(resources, original));
+
+  for (const char *requirement :
+       {"<string>identifier</string>", "<string></string>", "<true/>"}) {
+    std::string data = original;
+    const size_t helper = data.find("<key>MacOS/helper</key>");
+    REQUIRE(helper != std::string::npos);
+    const std::string key = "<key>requirement</key>";
+    const size_t begin = data.find(key, helper) + key.size();
+    const size_t end = data.find("</string>", begin) + 9;
+    data.replace(begin, end - begin, requirement);
+    harness::sealResources(executable, resources, data);
+
+    ut::RunResult result = harness::runCodesign({"-v", app});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err,
+             app + ": the sealed resource directory is invalid\n");
+  }
 }
 
 TEST("nested bundles with any extension") {

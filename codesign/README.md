@@ -74,6 +74,10 @@ Without `--deep`, verification checks each directly nested component's signature
 `Info.plist` and its entry in the app's `CodeResources` file. Add `--deep` to check the  
 component's code, resources and any components it contains.
 
+`CodeResources` seals nested code with a requirement. Every architecture of the component must  
+satisfy it. A component that was signed again by the same signer still does, so its CDHash may  
+differ from the one that `CodeResources` lists.
+
 Use `-vv` to also check the designated requirement, the rule that identifies the signed code.  
 Use `-vvv` to see which nested components the verifier checks. It lists them in file order,  
 so the order may differ from Apple's concurrent verifier.

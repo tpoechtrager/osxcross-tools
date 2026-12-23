@@ -786,20 +786,14 @@ int checkRequirements(const Options &options, const std::string &path,
       test = set.front().payload;
     }
 
-    for (const verify::VerifiedCode &code : verified) {
-      plist::Value infoPlist, entitlements;
+    if (!verify::checkRequirement(verified, test, satisfied, error))
+      return fail(path, error);
 
-      if (!requirements::evaluate(
-              test, verify::makeContext(code, infoPlist, entitlements),
-              satisfied, error))
-        return fail(path, error);
-
-      // Apple's codesign does not name the file in this message.
-      if (!satisfied) {
-        std::cerr << "test-requirement: code failed to satisfy specified "
-                     "code requirement(s)\n";
-        return 3;
-      }
+    // Apple's codesign does not name the file in this message.
+    if (!satisfied) {
+      std::cerr << "test-requirement: code failed to satisfy specified "
+                   "code requirement(s)\n";
+      return 3;
     }
 
     if (options.verbosity >= 1)
@@ -911,6 +905,9 @@ int verifyFile(const Options &options, const std::string &path) {
   case verify::NO_RESOURCES:
     message = "code has no resources but signature indicates they must be "
               "present";
+    break;
+  case verify::INVALID_SEALED_RESOURCES:
+    message = "the sealed resource directory is invalid";
     break;
   case verify::UNSUITABLE:
     return fail(path, Unsuitable);

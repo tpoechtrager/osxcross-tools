@@ -123,6 +123,26 @@ void signBlobs(
           blob::make(blob::MagicBlobWrapper, der));
 }
 
+void sealResources(const std::string &executable,
+                   const std::string &codeResources, const std::string &data) {
+  REQUIRE(ut::writeFile(codeResources, data));
+  std::vector<blob::Entry> blobs = readBlobs(executable);
+
+  for (const blob::Entry &entry : readBlobs(executable)) {
+    if (blob::getMagic(entry.payload) != blob::MagicCodeDirectory)
+      continue;
+
+    editDirectory(blobs, [&](signature::CodeDirectory &directory) {
+      REQUIRE(directory.specialSlots.size() >= signature::SlotResources);
+      directory.specialSlots[signature::SlotResources - 1] = crypto::hash(
+          signature::getHashAlgorithm(directory.hashType),
+          util::toBytes(data));
+    }, entry.type);
+  }
+
+  writeBlobs(executable, blobs);
+}
+
 void writeUniversal(const std::string &path,
                     const std::vector<std::string> &slices) {
   const uint32_t alignment = 14;

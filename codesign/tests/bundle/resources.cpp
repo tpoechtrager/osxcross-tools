@@ -30,14 +30,11 @@ std::string checkWithRule(const bundle::Bundle &bundle,
       "<plist version=\"1.0\"><dict><key>files2</key><dict/>"
       "<key>rules2</key><dict><key>" + pattern + "</key><true/></dict>"
       "</dict></plist>";
-  std::vector<std::string> problems;
-  const bundle::NestedCodeInfo nested = [](const std::string &, util::Bytes &,
-                                           std::string &, std::string &) {
-    return false;
-  };
+  bundle::ResourceResult result;
   std::string error;
   bundle::checkCodeResources(bundle, util::Bytes(data.begin(), data.end()),
-                             nested, problems, error);
+                             bundle::ResourceOptions(), nullptr, result,
+                             error);
   return error;
 }
 

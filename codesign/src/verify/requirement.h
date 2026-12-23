@@ -18,6 +18,7 @@
 // evaluated against.
 
 #include <string>
+#include <vector>
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
@@ -47,6 +48,12 @@ std::string getImplicitRequirement(
 requirements::Context makeContext(const VerifiedCode &code,
                                   plist::Value &infoPlistStorage,
                                   plist::Value &entitlementsStorage);
+
+// Whether all of 'verified', the signatures of the architectures of a file,
+// satisfy the requirement. Fails if there are none.
+bool checkRequirement(const std::vector<VerifiedCode> &verified,
+                      const util::Bytes &requirement, bool &satisfied,
+                      std::string &error);
 
 } // namespace verify
 

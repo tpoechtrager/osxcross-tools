@@ -32,6 +32,7 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
+#include "common/codesign/requirements/requirements.h"
 #include "common/crypto/crypto.h"
 #include "common/base/macho/file.h"
 
@@ -672,13 +673,76 @@ bool hasWeakRules(const util::Bytes &data, const std::string &resources,
   return !coversAll;
 }
 
+namespace {
+
+// How an entry of files2 seals what it names.
+enum SealKind { HASH_SEAL, SYMLINK_SEAL, NESTED_SEAL };
+
+struct Seal {
+  SealKind kind;
+  const plist::Value *value;
+  util::Bytes requirement; // of NESTED_SEAL
+  bool optional;
+};
+
+// The entries of files2 as ResourceSeal of Apple's libsecurity_codesigning
+// reads them. The CDHash of nested code is not looked at: code that satisfies
+// the requirement may have been signed again.
+bool readSeals(const plist::Value &files, std::map<std::string, Seal> &seals,
+               std::string &detail) {
+  for (size_t i = 0; i < files.keys.size(); ++i) {
+    const plist::Value &value = files.values[i];
+    const plist::Value &requirement = value["requirement"];
+    const plist::Value &symlink = value["symlink"];
+    const plist::Value &optional = value["optional"];
+    Seal seal = {HASH_SEAL, &value, util::Bytes(), optional.boolean};
+    bool ok = value.isDict() && (optional.type == plist::Value::NONE ||
+                                 optional.type == plist::Value::BOOLEAN);
+
+    if (requirement.type != plist::Value::NONE) {
+      std::string ignored;
+      seal.kind = NESTED_SEAL;
+      ok = ok && requirement.isString() &&
+           requirements::compileExpression(requirement.string,
+                                           seal.requirement, ignored);
+    } else if (symlink.type != plist::Value::NONE) {
+      seal.kind = SYMLINK_SEAL;
+      ok = ok && symlink.isString();
+    }
+
+    if (!ok) {
+      detail = "invalid entry for " + files.keys[i];
+      return false;
+    }
+
+    seals[files.keys[i]] = seal;
+  }
+
+  return true;
+}
+
+bool matchesHash(const Entry &entry, const plist::Value &seal, bool &matches,
+                 std::string &error) {
+  util::Bytes data;
+
+  if (!util::readFile(entry.fullPath, data)) {
+    error = entry.fullPath + ": cannot read the file";
+    return false;
+  }
+
+  const plist::Value &hash = seal["hash2"];
+  matches = hash.type == plist::Value::DATA &&
+            hash.string ==
+                util::toString(crypto::hash(crypto::SHA256, data));
+  return true;
+}
+
+} // unnamed namespace
+
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
-                        const NestedCodeInfo &nested,
-                        std::vector<std::string> &problems,
-                        std::string &error, bool strictSymlinks,
-                        bool strictSideband,
-                        std::vector<ResourceScope> *scopes,
-                        bool *invalidSymlink) {
+                        const ResourceOptions &options,
+                        const NestedCodeCheck &nested, ResourceResult &result,
+                        std::string &error) {
   plist::Value stored;
 
   if (!plist::parse(util::toString(data), stored) || !stored.isDict() ||
@@ -687,111 +751,121 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
     return false;
   }
 
+  // Apple's codesign checks the rules before the files
+  // (SecStaticCode::validateResources()).
+  bool version1 = false;
+
+  if (options.strict &&
+      (hasWeakRules(data, bundle.resources, version1) || version1)) {
+    result.status = version1 ? verify::WEAK_RESOURCE_ENVELOPE
+                             : verify::WEAK_RESOURCE_RULES;
+    return true;
+  }
+
   std::vector<Rule> rules;
 
   if (!rulesFromPlist(stored["rules2"], rules, error))
     return false;
 
+  std::map<std::string, Seal> seals;
+
+  if (!readSeals(stored["files2"], seals, result.detail)) {
+    result.status = verify::INVALID_SEALED_RESOURCES;
+    return true;
+  }
+
   // This bundle is the innermost scope while its nested code is checked.
   std::vector<ResourceScope> ownScopes;
-  std::vector<ResourceScope> &stack = scopes ? *scopes : ownScopes;
+  std::vector<ResourceScope> &stack =
+      options.scopes ? *options.scopes : ownScopes;
   stack.push_back({util::getRealPath(bundle.contentDir), rules});
   struct Pop {
     std::vector<ResourceScope> &stack;
     ~Pop() { stack.pop_back(); }
   } pop{stack};
+  std::vector<Entry> entries;
 
-  const plist::Value &storedFiles = stored["files2"];
-  bool sha1 = false;
-
-  for (const plist::Value &value : storedFiles.values)
-    sha1 = sha1 || value["hash"].type == plist::Value::DATA;
-
-  plist::Value actual;
-  std::string nestedError;
-  const NestedCodeInfo tolerant = [&](const std::string &path,
-                                      util::Bytes &cdHash,
-                                      std::string &requirement,
-                                      std::string &message) {
-    // Nested code that cannot be read is reported as modified.
-    if (!nested(path, cdHash, requirement, message)) {
-      cdHash.clear();
-      requirement.clear();
-    }
-
-    return true;
-  };
-
-  if (!buildFiles(bundle, rules, /*version2=*/true, sha1, tolerant, actual,
-                  error, strictSideband ? CHECK_XATTRS : IGNORE_XATTRS))
+  if (!walk(bundle, rules, /*nestedAware=*/true, std::string(), entries,
+            error))
     return false;
 
-  // Apple's codesign on macOS 26 reads the attributes of the destination
-  // of a symbolic link, and a broken link ends the check with "No such
-  // file or directory". Signing does not check links.
-  for (size_t i = 0; strictSideband && i < actual.keys.size(); ++i) {
-    if (!actual.values[i]["symlink"].isString())
-      continue;
+  for (const Entry &entry : entries) {
+    if (!options.strictSideband)
+      break;
 
-    const std::string link = util::joinPath(bundle.contentDir, actual.keys[i]);
+    // Apple's codesign on macOS 26 reads the attributes of the destination
+    // of a symbolic link, and a broken link ends the check with "No such
+    // file or directory". Signing does not check links.
     platform::FileInfo info;
 
-    if (!platform::getFileInfo(link, /*followLinks=*/true, info)) {
+    if (entry.kind == SYMLINK_ENTRY &&
+        !platform::getFileInfo(entry.fullPath, /*followLinks=*/true, info)) {
       error = platform::getErrorMessage(errno);
       return false;
     }
 
-    if (!checkSideband(util::getRealPath(link), CHECK_XATTRS, error))
+    if (!checkSideband(entry.kind == SYMLINK_ENTRY
+                           ? util::getRealPath(entry.fullPath)
+                           : entry.fullPath,
+                       CHECK_XATTRS, error))
       return false;
   }
 
-  std::map<std::string, const plist::Value *> expected, found;
+  std::vector<std::string> added, modified, missing;
 
-  for (size_t i = 0; i < storedFiles.keys.size(); ++i)
-    expected[storedFiles.keys[i]] = &storedFiles.values[i];
+  for (const Entry &entry : entries) {
+    const auto found = seals.find(entry.path);
+    const bool first = added.empty() && modified.empty();
 
-  for (size_t i = 0; i < actual.keys.size(); ++i)
-    found[actual.keys[i]] = &actual.values[i];
-
-  const size_t first = problems.size();
-
-  if (invalidSymlink)
-    *invalidSymlink = false;
-
-  for (const auto &entry : expected) {
-    const auto other = found.find(entry.first);
-
-    if (other == found.end()) {
-      if (!(*entry.second)["optional"].boolean)
-        problems.push_back("file missing: " + entry.first);
-
+    if (found == seals.end()) {
+      added.push_back("file added: " + entry.path);
       continue;
     }
 
-    const plist::Value &a = *entry.second;
-    const plist::Value &b = *other->second;
-    const bool same = a["hash2"].string == b["hash2"].string &&
-                      a["cdhash"].string == b["cdhash"].string &&
-                      a["symlink"].string == b["symlink"].string &&
-                      a["hash2"].type == b["hash2"].type &&
-                      a["cdhash"].type == b["cdhash"].type;
+    const Seal seal = found->second;
+    seals.erase(found);
+    const bool isLink = entry.kind == SYMLINK_ENTRY;
+    bool matches = false;
 
-    if (!same) {
-      problems.push_back("file modified: " + entry.first);
-    } else if (strictSymlinks && b["symlink"].isString() &&
-               !validDestination(bundle, entry.first, b["symlink"].string,
-                                 stack)) {
-      if (invalidSymlink && problems.size() == first)
-        *invalidSymlink = true;
+    if (isLink != (seal.kind == SYMLINK_SEAL)) {
+      matches = false;
+    } else if (isLink) {
+      std::string target;
 
-      problems.push_back("file modified: " + entry.first);
+      if (!util::readLink(entry.fullPath, target)) {
+        error = entry.fullPath + ": cannot read the symbolic link";
+        return false;
+      }
+
+      matches = target == (*seal.value)["symlink"].string;
+
+      if (matches && options.strictSymlinks &&
+          !validDestination(bundle, entry.path, target, stack)) {
+        matches = false;
+        result.invalidSymlink = first;
+      }
+    } else if (seal.kind == NESTED_SEAL) {
+      if (!nested(entry.fullPath, seal.requirement, matches, error))
+        return false;
+
+      if (!matches && first)
+        result.nestedCodeModified = true;
+    } else if (!util::isDirectory(entry.fullPath)) {
+      if (!matchesHash(entry, *seal.value, matches, error))
+        return false;
     }
+
+    if (!matches)
+      modified.push_back("file modified: " + entry.path);
   }
 
-  for (const auto &entry : found) {
-    if (!expected.count(entry.first))
-      problems.push_back("file added: " + entry.first);
+  for (const auto &seal : seals) {
+    if (!seal.second.optional)
+      missing.push_back("file missing: " + seal.first);
   }
+
+  for (const std::vector<std::string> *list : {&added, &modified, &missing})
+    result.problems.insert(result.problems.end(), list->begin(), list->end());
 
   return true;
 }

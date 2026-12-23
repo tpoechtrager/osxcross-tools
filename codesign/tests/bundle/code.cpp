@@ -149,9 +149,9 @@ TEST("changed, added and missing resources") {
   REQUIRE(bundle::verifyBundle(app, /*deep=*/false, std::string(),
                                verify::Options(), result, error));
   CHECK_EQ(result.problems,
-           std::vector<std::string>({"file modified: " + resources + "a.txt",
-                                     "file added: " + resources +
-                                         "new.txt"}));
+           std::vector<std::string>({"file added: " + resources + "new.txt",
+                                     "file modified: " + resources +
+                                         "a.txt"}));
 }
 
 TEST("a changed nested framework is found") {

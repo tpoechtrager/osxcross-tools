@@ -49,6 +49,8 @@ enum Status {
   // to omit, or only version 1 rules.
   WEAK_RESOURCE_RULES,
   WEAK_RESOURCE_ENVELOPE,
+  // CodeResources has entries that cannot be understood.
+  INVALID_SEALED_RESOURCES,
   UNSUITABLE,  // not a Mach-O file, or a damaged one
   NO_ARCHITECTURE, // the file does not have Options::architecture
 };

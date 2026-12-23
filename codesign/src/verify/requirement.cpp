@@ -93,4 +93,31 @@ requirements::Context makeContext(const VerifiedCode &code,
   return context;
 }
 
+bool checkRequirement(const std::vector<VerifiedCode> &verified,
+                      const util::Bytes &requirement, bool &satisfied,
+                      std::string &error) {
+  satisfied = false;
+
+  if (verified.empty()) {
+    error = "no signature was checked";
+    return false;
+  }
+
+  for (const VerifiedCode &code : verified) {
+    plist::Value infoPlist, entitlements;
+
+    if (!requirements::evaluate(requirement,
+                                makeContext(code, infoPlist, entitlements),
+                                satisfied, error)) {
+      satisfied = false;
+      return false;
+    }
+
+    if (!satisfied)
+      return true;
+  }
+
+  return true;
+}
+
 } // namespace verify

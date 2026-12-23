@@ -18,8 +18,8 @@
 // bundle is sealed, and the hashes of the files. "rules" and "files" are
 // the format of OS X 10.8 and older (SHA-1 of the files under
 // Resources/); "rules2" and "files2" the current one, which also seals
-// nested code by its CDHash and designated requirement, and symbolic
-// links by their target.
+// nested code by its designated requirement (and its CDHash, for
+// information), and symbolic links by their target.
 
 #include <functional>
 #include <memory>
@@ -30,6 +30,7 @@
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/regex.h"
+#include "verify/signature.h"
 
 namespace bundle {
 
@@ -121,22 +122,54 @@ struct ResourceScope {
   std::vector<Rule> rules;
 };
 
-// Compares the bundle with its CodeResources, with the rules stored in
-// them. Each problem is a line as Apple's codesign prints it: "file
-// modified: <path>", "file added: <path>" or "file missing: <path>".
-// With 'strictSymlinks', a symbolic link must resolve to /System/ or
-// /Library/ (absolute links), or to a path that the rules of this bundle
-// or of one of 'scopes', the bundles that contain it, include; else it is
-// "file modified". 'invalidSymlink' tells whether the first problem is
-// such a link. The scope of this bundle is on 'scopes' while 'nested' is
-// called.
+struct ResourceOptions {
+  ResourceOptions()
+      : strict(false), strictSymlinks(false), strictSideband(false),
+        scopes(nullptr) {}
+
+  // Refuses the rules that hasWeakRules() finds.
+  bool strict;
+  // A symbolic link must resolve to /System/ or /Library/ (absolute links),
+  // or to a path that the rules of this bundle or of one of 'scopes'
+  // include; else it is "file modified".
+  bool strictSymlinks;
+  bool strictSideband;
+  // The bundles that contain this one, the innermost one last. This bundle is
+  // added to them while its nested code is checked.
+  std::vector<ResourceScope> *scopes;
+};
+
+struct ResourceResult {
+  ResourceResult()
+      : status(verify::VALID), nestedCodeModified(false),
+        invalidSymlink(false) {}
+
+  verify::Status status; // of CodeResources itself
+  std::string detail;
+  // Each problem is a line as Apple's codesign prints it: "file added:
+  // <path>", "file modified: <path>" or "file missing: <path>".
+  std::vector<std::string> problems;
+  // The first problem that was found is nested code that does not satisfy its
+  // sealed requirement, or a link that 'strictSymlinks' rejects.
+  bool nestedCodeModified;
+  bool invalidSymlink;
+};
+
+// Checks the signature of the nested code at 'path' (a full path; any file or
+// directory that CodeResources seals as nested code) and tells whether every
+// architecture satisfies 'requirement'. Code whose signature is not valid is
+// up to the caller, who gets nothing about it from checkCodeResources().
+typedef std::function<bool(const std::string &path,
+                           const util::Bytes &requirement, bool &satisfied,
+                           std::string &error)>
+    NestedCodeCheck;
+
+// Compares the bundle with its CodeResources, with the rules stored in them.
+// Returns false after an error that ends the check.
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
-                        const NestedCodeInfo &nested,
-                        std::vector<std::string> &problems,
-                        std::string &error, bool strictSymlinks = false,
-                        bool strictSideband = false,
-                        std::vector<ResourceScope> *scopes = nullptr,
-                        bool *invalidSymlink = nullptr);
+                        const ResourceOptions &options,
+                        const NestedCodeCheck &nested, ResourceResult &result,
+                        std::string &error);
 
 } // namespace bundle
 

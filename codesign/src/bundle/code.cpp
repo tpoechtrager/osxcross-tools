@@ -348,25 +348,6 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
   return true;
 }
 
-// The sealed CDHashes of the nested code in CodeResources, by path.
-std::map<std::string, std::string> getSealedCDHashes(
-    const util::Bytes &resources) {
-  std::map<std::string, std::string> sealed;
-  plist::Value stored;
-
-  if (!plist::parse(util::toString(resources), stored))
-    return sealed;
-
-  const plist::Value &files = stored["files2"];
-
-  for (size_t i = 0; i < files.keys.size(); ++i) {
-    if (files.values[i]["cdhash"].type == plist::Value::DATA)
-      sealed[files.keys[i]] = files.values[i]["cdhash"].string;
-  }
-
-  return sealed;
-}
-
 bool checkBundle(const std::string &path, const std::string &shownRoot,
                  const std::string &version, bool deep,
                  const verify::Options &codeOptions, VerifyResult &result,
@@ -375,50 +356,50 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
 // Checks the files that CodeResources seals and the nested code in them,
 // as Apple's codesign does while it checks the resources of a bundle:
 // nested code with options.quick unless 'deep' is set, and with the
-// CDHash that CodeResources has for it. As with Apple's codesign, all of
-// it is checked; the first nested code that fails ends up in result.code
+// requirement that CodeResources has for it. As with Apple's codesign, all
+// of it is checked; the first nested code that fails ends up in result.code
 // and result.subcomponent.
 bool checkContents(const Bundle &bundle, const std::string &shownContent,
                    bool deep, const verify::Options &codeOptions,
                    const util::Bytes &resources,
                    std::vector<ResourceScope> &scopes, VerifyResult &result,
                    std::string &error) {
-  // Apple's codesign checks the rules before the files
-  // (SecStaticCode::validateResources()).
-  bool version1 = false;
-
-  if (codeOptions.strict &&
-      (hasWeakRules(resources, bundle.resources, version1) || version1)) {
-    result.code.status = version1 ? verify::WEAK_RESOURCE_ENVELOPE
-                                  : verify::WEAK_RESOURCE_RULES;
-    return true;
-  }
-
-  const std::map<std::string, std::string> sealed =
-      getSealedCDHashes(resources);
   bool failed = false;
 
-  const NestedCodeInfo nested = [&](const std::string &code,
-                                    util::Bytes &cdHash,
-                                    std::string &requirement,
-                                    std::string &message) {
-    if (!getCodeIdentity(code, cdHash, requirement, message))
-      cdHash.clear();
-
-    const std::string relative = code.substr(bundle.contentDir.size() + 1);
-    const std::string shown = util::joinPath(shownContent, relative);
+  const NestedCodeCheck nested = [&](const std::string &code,
+                                     const util::Bytes &requirement,
+                                     bool &satisfied, std::string &message) {
+    const std::string shown = util::joinPath(
+        shownContent, code.substr(bundle.contentDir.size() + 1));
     VerifyResult inner;
     verify::Options options = codeOptions;
     options.quick = !deep;
     Bundle innerBundle;
     util::Bytes data, innerResources;
     std::string shownPrepared = shown;
+    satisfied = true;
+
+    const auto fail = [&]() {
+      if (failed)
+        return true;
+
+      failed = true;
+      result.code = inner.code;
+      result.problems = inner.problems;
+      result.nestedCodeModified = inner.nestedCodeModified;
+      result.invalidSymlink = inner.invalidSymlink;
+      result.subcomponent =
+          inner.subcomponent.empty() ? shown : inner.subcomponent;
+      return true;
+    };
 
     if (util::isDirectory(code)) {
       if (!openBundle(code, std::string(), innerBundle, message) ||
           !checkMainCode(innerBundle, options, innerResources, inner.code,
-                         message))
+                         message)) {
+        message += "\nIn subcomponent: " + shown;
         return false;
+      }
 
       if (innerBundle.versioned)
         shownPrepared += "/Versions/Current/.";
@@ -435,32 +416,29 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
         inner.code.status == verify::NO_RESOURCES;
 
     if (inner.code.status != verify::VALID && !resourcesFailed) {
-      if (!failed) {
-        failed = true;
-        result.code = inner.code;
-        result.subcomponent = shown;
-      }
+      // As for a file that is not Mach-O and named on the command line.
+      if (inner.code.status == verify::UNSUITABLE)
+        inner.code.status = verify::NOT_SIGNED;
 
-      return true;
+      return fail();
     }
 
-    // Code that does not match its seal is a problem of the resources.
-    const auto seal = sealed.find(relative);
+    // Code that does not satisfy its seal is a problem of the resources.
+    if (inner.code.status != verify::INVALID_RESOURCE_DIRECTORY) {
+      std::string ignored;
 
-    if (seal == sealed.end() || util::toString(cdHash) != seal->second)
-      return true;
+      if (!verify::checkRequirement(inner.code.verified, requirement,
+                                    satisfied, ignored))
+        satisfied = false;
+
+      if (!satisfied)
+        return true;
+    }
 
     result.progress.push_back("--prepared:" + shownPrepared);
 
-    if (resourcesFailed) {
-      if (!failed) {
-        failed = true;
-        result.code = inner.code;
-        result.subcomponent = shown;
-      }
-
-      return true;
-    }
+    if (resourcesFailed)
+      return fail();
 
     if (deep && util::isDirectory(code)) {
       if (!checkContents(innerBundle,
@@ -473,48 +451,41 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
       result.progress.insert(result.progress.end(), inner.progress.begin(),
                              inner.progress.end());
 
-      if (inner.code.status != verify::VALID || !inner.problems.empty()) {
-        if (!failed) {
-          failed = true;
-          result.code = inner.code;
-          result.problems = inner.problems;
-          result.nestedCodeModified = inner.nestedCodeModified;
-          result.invalidSymlink = inner.invalidSymlink;
-          result.subcomponent =
-              inner.subcomponent.empty() ? shown : inner.subcomponent;
-        }
-
-        return true;
-      }
+      if (inner.code.status != verify::VALID || !inner.problems.empty())
+        return fail();
     }
 
     result.progress.push_back("--validated:" + shownPrepared);
     return true;
   };
 
-  std::vector<std::string> problems;
-  bool invalidSymlink = false;
+  ResourceOptions options;
+  options.strict = codeOptions.strict;
+  options.strictSymlinks = codeOptions.strictSymlinks;
+  options.strictSideband = codeOptions.strictSideband;
+  options.scopes = &scopes;
+  ResourceResult found;
 
-  if (!checkCodeResources(bundle, resources, nested, problems, error,
-                          codeOptions.strictSymlinks,
-                          codeOptions.strictSideband, &scopes,
-                          &invalidSymlink))
+  if (!checkCodeResources(bundle, resources, options, nested, found, error))
     return false;
 
   if (failed)
     return true;
 
-  for (std::string &problem : problems) {
+  if (found.status != verify::VALID) {
+    result.code.status = found.status;
+    result.code.detail = found.detail;
+    return true;
+  }
+
+  result.nestedCodeModified = found.nestedCodeModified;
+  result.invalidSymlink = found.invalidSymlink;
+
+  for (const std::string &problem : found.problems) {
     const size_t colon = problem.find(": ");
-    const std::string relative = problem.substr(colon + 2);
-
-    if (result.problems.empty()) {
-      result.nestedCodeModified = sealed.count(relative) != 0;
-      result.invalidSymlink = invalidSymlink;
-    }
-
-    result.problems.push_back(problem.substr(0, colon + 2) +
-                              util::joinPath(shownContent, relative));
+    result.problems.push_back(
+        problem.substr(0, colon + 2) +
+        util::joinPath(shownContent, problem.substr(colon + 2)));
   }
 
   return true;
