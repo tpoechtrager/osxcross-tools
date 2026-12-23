@@ -32,7 +32,7 @@ libbz2, as xc-sdk-gen does (see
 built with `make CXX=x86_64-w64-mingw32-g++`.
 
 `make LZFSE=1` adds the LZFSE library of Apple (release 1.0, downloaded and checked like the
-others). Without it the tool does not read LZFSE data (see [LZFSE and LZVN](#lzfse-and-lzvn)).
+others). Without it the tool does not read LZFSE data (see [LZFSE and LZVN](#lzfse-lzvn-and-lzbitmap)).
 
 ## Command line
 
@@ -117,17 +117,17 @@ The blocks of a UDIF image can be raw, zero, ignore, zlib, bzip2, ADC, LZMA (typ
 stream) and, with `LZFSE=1`, LZFSE (`ULFO`). An image with a block of another type is refused when
 it is opened.
 
-### LZFSE and LZVN
+### LZFSE, LZVN and LZBITMAP
 
 LZVN is always read: HFS+ files of the decmpfs types 7 (data in the attribute) and 8 (in the  
-resource fork), and no other format here uses it on its own. The stored types 9 and 10 are read as  
-well and need no library. LZFSE needs a build with `LZFSE=1` (default: off). It is the compression  
+resource fork), and no other format here uses it on its own. The stored types 9 and 10 and the  
+LZBITMAP types 13 and 14 are read as well and need no library. LZFSE needs a build with `LZFSE=1` (default: off). It is the compression  
 of Apple Archive streams (`aa archive` uses it by default, `pbze`), of AEA files (compression `e`),  
 of ULFO disk images and of HFS+ files of the decmpfs types 11 and 12. Without the library, commands  
 that need to decode LZFSE exit with status 4 and name the build option. On an otherwise readable  
 HFS+ volume, `ls` can list the metadata without decoding the files. If a file needs LZFSE, `ls -s`  
-marks it with `ERROR` and exits with status 2. It also does this for unknown decmpfs types, such as  
-13 and 14 (LZBITMAP). For these types `cat` and `x` exit with status 1.
+marks it with `ERROR` and exits with status 2. It also does this for unknown decmpfs types. For  
+these types `cat` and `x` exit with status 1.
 
 Files produced by `aa archive` on macOS 26 with compression enabled use a chunked layout like pbzx.  
 The first four bytes identify the compression. `xc-unpack` reads `pbzx` (xz), `pbzz` (zlib) and,  

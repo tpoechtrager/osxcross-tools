@@ -424,7 +424,8 @@ def model_cases(case):
            "zip/rsrc-stored-first", "zip/rsrc-stored-last",
            "zip/lzvn-attr", "zip/lzvn-attr-stored", "zip/lzvn-rsrc",
            "zip/lzvn-rsrc-exact", "zip/lzvn-rsrc-stored-first",
-           "zip/type10", "zip/type10-exact", "zip/type9", "zip/with-attrs"]
+           "zip/type10", "zip/type10-exact", "zip/type13",
+           "zip/type13-stored", "zip/type14", "zip/type9", "zip/with-attrs"]
     dmg = unpack.hfs_image(model)[0]
     case.add("x-udif", dmg, args=top, lines=hfs_expected(model, top))
     case.add("x-macbinary", unpack.macbinary_of(dmg), args=top,

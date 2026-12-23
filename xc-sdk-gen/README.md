@@ -210,8 +210,8 @@ Command Line Tools images before Xcode 8.2 have no standalone SDK to extract.
 
 The disk image reader handles zlib, bzip2, ADC and LZMA (ULMO) blocks, and LZFSE (ULFO) blocks  
 if the tool is built with `LZFSE=1`. It supports HFS+ files that are compressed with zlib  
-(decmpfs types 3 and 4), LZVN (7 and 8), stored data (9 and 10) and, with `LZFSE=1`, LZFSE (11 and  
-12). Other types are not read. Without `LZFSE=1` the tool says that LZFSE data is not supported and names the option.
+(decmpfs types 3 and 4), LZVN (7 and 8), stored data (9 and 10), LZBITMAP (13 and 14) and, with  
+`LZFSE=1`, LZFSE (11 and 12). Other types are not read. Without `LZFSE=1` the tool says that LZFSE data is not supported and names the option.
 
 ### Input checks
 
