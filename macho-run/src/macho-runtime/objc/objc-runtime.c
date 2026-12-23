@@ -1837,22 +1837,24 @@ int objc_sync_exit(id obj) {
 }
 
 // --- Properties ---------------------------------------------------------------------------------------------------
-// Atomic properties take one of a few locks chosen by the address of the instance variable.
+// Atomic properties take one of a few locks chosen by the address of the instance variable. As in objc4, objects,
+// structs and C++ objects have locks of their own: a C++ copy function may use atomic properties of the other kinds.
 #define PROP_LOCKS 8
-static pthread_mutex_t prop_locks[PROP_LOCKS] = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
-                                        PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
-                                        PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
-                                        PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER};
+#define PROP_LOCKS_INIT {PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, \
+                         PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, \
+                         PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER}
+enum { PROP_CPP, PROP_OBJECT, PROP_STRUCT, PROP_KINDS }; // in the order in which a thread may take them
+static pthread_mutex_t prop_locks[PROP_KINDS][PROP_LOCKS] = {PROP_LOCKS_INIT, PROP_LOCKS_INIT, PROP_LOCKS_INIT};
 
-static pthread_mutex_t* prop_lock(const void* p) {
-  return &prop_locks[((uintptr_t)p >> 4) & 7];
+static pthread_mutex_t* prop_lock(int kind, const void* p) {
+  return &prop_locks[kind][((uintptr_t)p >> 4) & 7];
 }
 
 // The locks of both sides of a copy: one side is the instance variable, the other a variable of the caller, and
 // the getter and the setter of a property have them the other way round. As in objc4, in the order of the array.
-static void lock_props(const void* a, const void* b, int on) {
-  pthread_mutex_t* x = prop_lock(a);
-  pthread_mutex_t* y = prop_lock(b);
+static void lock_props(int kind, const void* a, const void* b, int on) {
+  pthread_mutex_t* x = prop_lock(kind, a);
+  pthread_mutex_t* y = prop_lock(kind, b);
   if (x > y) {
     pthread_mutex_t* t = x;
     x = y;
@@ -1876,7 +1878,7 @@ id objc_getProperty(id self, SEL _cmd, ptrdiff_t offset, BOOL atomic) {
   id* slot = (id*)((char*)self + offset);
   if (!atomic)
     return *slot;
-  pthread_mutex_t* l = prop_lock(slot);
+  pthread_mutex_t* l = prop_lock(PROP_OBJECT, slot);
   pthread_mutex_lock(l);
   id v = objc_retain(*slot);
   pthread_mutex_unlock(l);
@@ -1893,7 +1895,7 @@ static void set_property(id self, ptrdiff_t offset, id value, BOOL atomic, int c
     value = objc_retain(value);
   id old;
   if (atomic) {
-    pthread_mutex_t* l = prop_lock(slot);
+    pthread_mutex_t* l = prop_lock(PROP_OBJECT, slot);
     pthread_mutex_lock(l);
     old = *slot;
     *slot = value;
@@ -1933,18 +1935,18 @@ void objc_setProperty_nonatomic_copy(id self, SEL _cmd, id value, ptrdiff_t offs
 void objc_copyStruct(void* dest, const void* src, ptrdiff_t size, BOOL atomic, BOOL hasStrong) {
   (void)hasStrong;
   if (atomic) {
-    lock_props(src, dest, 1);
+    lock_props(PROP_STRUCT, src, dest, 1);
     memmove(dest, src, size);
-    lock_props(src, dest, 0);
+    lock_props(PROP_STRUCT, src, dest, 0);
   } else {
     memmove(dest, src, size);
   }
 }
 
 void objc_copyCppObjectAtomic(void* dest, const void* src, void (*copy)(void*, const void*)) {
-  lock_props(src, dest, 1);
+  lock_props(PROP_CPP, src, dest, 1);
   copy(dest, src);
-  lock_props(src, dest, 0);
+  lock_props(PROP_CPP, src, dest, 0);
 }
 
 // for-in over a collection that changes: Foundation raises an exception; without Foundation the program ends.
@@ -2856,8 +2858,8 @@ void _objc_autoreleasePoolPop(void* token) {
 // runtime_lock). The others are held around no other lock (block_imp_lock, sync_lock, init_lock, rr_lock).
 static void fork_prepare(void) {
   lock_recursive(&load_lock);
-  for (int i = 0; i < PROP_LOCKS; i++)
-    pthread_mutex_lock(&prop_locks[i]);
+  for (int i = 0; i < PROP_KINDS * PROP_LOCKS; i++)
+    pthread_mutex_lock(&prop_locks[0][i]);
   lock_recursive(&assoc_lock);
   lock_recursive(&weak_lock);
   pthread_mutex_lock(&init_lock);
@@ -2875,8 +2877,8 @@ static void fork_release(void) {
   pthread_mutex_unlock(&init_lock);
   pthread_mutex_unlock(&weak_lock);
   pthread_mutex_unlock(&assoc_lock);
-  for (int i = PROP_LOCKS - 1; i >= 0; i--)
-    pthread_mutex_unlock(&prop_locks[i]);
+  for (int i = PROP_KINDS * PROP_LOCKS - 1; i >= 0; i--)
+    pthread_mutex_unlock(&prop_locks[0][i]);
   pthread_mutex_unlock(&load_lock);
 }
 
