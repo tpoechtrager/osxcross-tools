@@ -1053,3 +1053,98 @@ TEST("two certification authorities with the same name") {
     CHECK(data.chain[1].der == (leaf.der == leaf1.der ? first : second).der);
   }
 }
+
+namespace {
+
+// A time-stamp authority with a key of 'keyType' and its self-signed
+// certificate, <ut::tmpDir()>/<name>.key and .pem.
+void makeAuthority(const std::string &name, const std::string &keyType) {
+  const std::string d = ut::tmpDir() + "/";
+  harness::generateKey(keyType, name + ".key");
+  harness::runOpenSSL({"req", "-x509", "-new", "-key", d + name + ".key",
+                       "-subj", "/CN=Test TSA/O=Test", "-days", "1",
+                       "-addext", "basicConstraints=critical,CA:FALSE",
+                       "-addext", "extendedKeyUsage=critical,timeStamping",
+                       "-out", d + name + ".pem"});
+}
+
+// The current time as a GeneralizedTime, within the validity of a
+// certificate of makeAuthority().
+std::string now() {
+  const util::Bytes time = der::time(::time(nullptr));
+  return "20" + std::string(time.begin() + 2, time.end());
+}
+
+// A TSTInfo for the SHA-256 of 'signature', followed by 'optional' fields.
+util::Bytes makeTSTInfo(const util::Bytes &signature,
+                        const std::string &genTime = now(),
+                        int version = 1,
+                        const util::Bytes &optional = util::Bytes()) {
+  util::Bytes fields = der::integer(version);
+  util::append(fields, der::oid("1.2.3.4.5.6"));
+  util::append(
+      fields,
+      der::sequence(
+          {der::sequence({der::oid("2.16.840.1.101.3.4.2.1"), der::null()}),
+           der::octetString(crypto::hash(crypto::SHA256, signature))}));
+  util::append(fields, der::integer(7));
+  util::append(fields, der::encode(der::TagGeneralizedTime,
+                                   util::toBytes(genTime)));
+  util::append(fields, optional);
+  return der::encode(der::TagSequence, fields);
+}
+
+// The token of the authority <name> over 'tstInfo', from openssl cms.
+util::Bytes signToken(const std::string &name, const util::Bytes &tstInfo,
+                      const std::string &digest = "sha256",
+                      const std::vector<std::string> &options =
+                          std::vector<std::string>()) {
+  const std::string d = ut::tmpDir() + "/";
+  REQUIRE(ut::writeFile(d + "tstinfo", util::toString(tstInfo)));
+  std::vector<std::string> command = {
+      "cms",       "-sign",       "-binary",
+      "-nodetach", "-outform",    "DER",
+      "-md",       digest,        "-econtent_type",
+      "1.2.840.113549.1.9.16.1.4", "-signer",
+      d + name + ".pem",           "-inkey",
+      d + name + ".key",           "-in",
+      d + "tstinfo",               "-out",
+      d + "token.der"};
+  command.insert(command.end(), options.begin(), options.end());
+  harness::runOpenSSL(command);
+  std::string token;
+  REQUIRE(ut::readFile(d + "token.der", token));
+  return util::toBytes(token);
+}
+
+cms::TimestampStatus verifyToken(const util::Bytes &token,
+                                 const util::Bytes &signature,
+                                 std::string &error) {
+  cms::TimestampToken result;
+  return cms::verifyTimestampToken(token, signature, util::Bytes(), result,
+                                   error);
+}
+
+} // unnamed namespace
+
+TEST("time-stamp tokens of authorities with other algorithms") {
+  harness::requireOpenSSL();
+  const util::Bytes signature = util::toBytes("the signature value");
+  std::string error;
+  makeAuthority("p384", "ec:P-384");
+  makeAuthority("rsa", "rsa:2048");
+
+  for (const char *name : {"p384", "rsa"}) {
+    for (const char *digest : {"sha384", "sha512"}) {
+      ut::Context context(std::string(name) + " " + digest);
+      CHECK_EQ(verifyToken(signToken(name, makeTSTInfo(signature), digest),
+                           signature, error),
+               cms::TIMESTAMP_VALID);
+    }
+  }
+
+  CHECK_EQ(verifyToken(signToken("rsa", makeTSTInfo(signature), "sha224"),
+                       signature, error),
+           cms::TIMESTAMP_BAD_ALGORITHM);
+  CHECK_EQ(error, "unsupported digest algorithm of the time-stamp authority");
+}

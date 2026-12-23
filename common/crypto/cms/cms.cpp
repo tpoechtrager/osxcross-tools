@@ -1055,6 +1055,12 @@ TimestampStatus verifyTimestampToken(const util::Bytes &token,
     return TIMESTAMP_BAD_SIGNATURE;
   }
 
+  if (getDigestAlgorithm(data.signer.digestAlgorithm) ==
+      crypto::UNKNOWN_HASH_ALGORITHM) {
+    error = "unsupported digest algorithm of the time-stamp authority";
+    return TIMESTAMP_BAD_ALGORITHM;
+  }
+
   if (!checkSignature(data.signer, chain.front(), data.content, error)) {
     error = "the signature of the time-stamp authority is not valid";
     return TIMESTAMP_BAD_SIGNATURE;
