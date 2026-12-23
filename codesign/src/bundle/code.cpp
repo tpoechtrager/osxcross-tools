@@ -597,6 +597,9 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
   if (!codeOptions.ignoreResources) {
     verify::Options nested = codeOptions;
     nested.external = nullptr;
+    // Nested code need not have the architecture of -a. All of its
+    // architectures are checked.
+    nested.architecture.clear();
     std::vector<ResourceScope> scopes;
 
     if (!checkContents(bundle,

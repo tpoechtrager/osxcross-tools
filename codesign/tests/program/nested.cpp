@@ -337,3 +337,19 @@ TEST("a missing CodeResources") {
   CHECK_EQ(result.err, app + ": code has no resources but signature "
                              "indicates they must be present\n");
 }
+
+TEST("-a selects an architecture of the main executable only") {
+  const std::string app = harness::makeMacApp();
+  // The nested code has arm64 or x86_64 only.
+  REQUIRE(!rename(harness::copyMachO("universal").c_str(),
+                  (app + "/Contents/MacOS/App").c_str()));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+
+  for (const char *arch : {"x86_64", "arm64"}) {
+    ut::Context context(arch);
+    CHECK_EQ(harness::runCodesign({"-v", "-a", arch, app}).err, "");
+    CHECK_EQ(harness::runCodesign({"-v", "-a", arch, "--deep", app}).err, "");
+  }
+
+  CHECK_EQ(harness::runCodesign({"-v", "-a", "i386", app}).exitCode, 1);
+}
