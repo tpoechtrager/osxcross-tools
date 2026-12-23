@@ -22,6 +22,7 @@
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
+#include "common/base/util/glob.h"
 #include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
@@ -218,14 +219,14 @@ struct Source {
   std::string compilerFlags;
 };
 
-// A path in the title of a step: Apple's log escapes its spaces with a
-// backslash, but not its parentheses ("names\ (Mac).build", measured with
-// names).
+// A path in the title of a step: Apple's log escapes whitespace, quotes and
+// backslashes with a backslash, but not other characters that are special
+// to a shell ("names\ (Mac).build").
 std::string getTitlePath(const std::string &path) {
   std::string out;
 
   for (char c : path) {
-    if (c == ' ')
+    if (c == ' ' || c == '\t' || c == '\'' || c == '"' || c == '\\')
       out += '\\';
 
     out += c;
@@ -289,6 +290,44 @@ struct Planner {
     Step &step = addStep("MkDir", getTitlePath(dir));
     step.command = {"/bin/mkdir", "-p", dir};
     step.outputs = {dir};
+  }
+
+  // The path of the product of another project that a reference proxy
+  // names; empty for other file references.
+  std::string getForeignProduct(const project::FileReference &ref,
+                                const std::string &name) const {
+    if (ref.isa != "PBXReferenceProxy")
+      return std::string();
+
+    for (const auto &product : products) {
+      if (product.second.foreign &&
+          util::getBaseName(product.second.productPath) == name)
+        return product.second.productPath;
+    }
+
+    return std::string();
+  }
+
+  // The path of a file. That of a product comes from the settings of its
+  // target, not from the reference: PRODUCT_NAME can differ from it.
+  std::string getFilePath(const std::string &id) const {
+    auto ref = project.fileReferences.find(id);
+
+    if (ref != project.fileReferences.end()) {
+      const std::string foreign =
+          getForeignProduct(ref->second, util::getBaseName(ref->second.path));
+
+      if (!foreign.empty())
+        return foreign;
+    }
+
+    for (const auto &product : products) {
+      if (!product.second.foreign && product.second.reference == id &&
+          !product.second.productPath.empty())
+        return product.second.productPath;
+    }
+
+    return getPath(project, table, id);
   }
 
   std::string getWrapperDir() {
@@ -520,7 +559,71 @@ struct Planner {
 
   // A build file of a phase, or nullptr if it does not exist or its
   // platform filters (platformFilter) exclude the platform of the build.
+  // True if one of the patterns of a setting matches the path. A pattern
+  // with slashes is compared with as many parts at the end of the path.
+  bool matchesPatterns(const std::string &setting,
+                       const std::string &path) const {
+    for (const std::string &pattern : getList(table, setting)) {
+      std::string rest = path;
+      std::string part = pattern;
+
+      for (;;) {
+        const size_t slash = rest.rfind('/');
+        const size_t patternSlash = part.rfind('/');
+
+        if (!util::matchGlob(part.substr(patternSlash + 1),
+                             rest.substr(slash + 1)))
+          break;
+
+        if (patternSlash == std::string::npos)
+          return true;
+
+        // An absolute pattern needs the whole path.
+        if (slash == std::string::npos || patternSlash == 0 || slash == 0) {
+          if (slash == 0 && patternSlash == 0)
+            return true;
+          break;
+        }
+
+        rest.resize(slash);
+        part.resize(patternSlash);
+      }
+    }
+
+    return false;
+  }
+
+  bool isExcluded(const std::string &path) const {
+    return matchesPatterns("EXCLUDED_SOURCE_FILE_NAMES", path) &&
+           !matchesPatterns("INCLUDED_SOURCE_FILE_NAMES", path);
+  }
+
+  // The files of a reference: those of a localized group, or the file.
+  // Without those that EXCLUDED_SOURCE_FILE_NAMES leaves out.
+  std::vector<std::string> getFiles(const std::string &reference) const {
+    std::vector<std::string> files = {reference};
+    auto ref = project.fileReferences.find(reference);
+
+    if (ref != project.fileReferences.end() &&
+        ref->second.isa == "PBXVariantGroup")
+      files = ref->second.children;
+
+    files.erase(std::remove_if(files.begin(), files.end(),
+                               [&](const std::string &file) {
+                                 return isExcluded(getFilePath(file));
+                               }),
+                files.end());
+    return files;
+  }
+
+  // A build file for the platform of the target; null for one that is not
+  // built.
   const project::BuildFile *findBuildFile(const std::string &id) const {
+    const project::BuildFile *file = findPlatformFile(id);
+    return file && !getFiles(file->fileRef).empty() ? file : nullptr;
+  }
+
+  const project::BuildFile *findPlatformFile(const std::string &id) const {
     static const struct {
       const char *platform;
       const char *filter;
@@ -730,22 +833,6 @@ struct Planner {
   // The flags of the files in the Frameworks phase. 'files' receives the
   // paths of the files, as far as they are known: the binary of a
   // framework, the library itself.
-  // The path of the product of another project that a reference proxy
-  // names; empty for other file references.
-  std::string getForeignProduct(const project::FileReference &ref,
-                                const std::string &name) const {
-    if (ref.isa != "PBXReferenceProxy")
-      return std::string();
-
-    for (const auto &product : products) {
-      if (!product.second.productPath.empty() &&
-          util::getBaseName(product.second.productPath) == name)
-        return product.second.productPath;
-    }
-
-    return std::string();
-  }
-
   std::vector<std::string>
   getLinkedLibraries(std::vector<std::string> &files) {
     std::vector<std::string> flags;
@@ -766,11 +853,13 @@ struct Planner {
         if (ref == project.fileReferences.end())
           continue;
 
-        const std::string name = util::getBaseName(ref->second.path);
-        const std::string suffix = getSuffix(name);
-        const std::string foreign = getForeignProduct(ref->second, name);
-        const std::string path =
-            foreign.empty() ? getPath(project, table, ref->first) : foreign;
+        const std::string foreign = getForeignProduct(
+            ref->second, util::getBaseName(ref->second.path));
+        const std::string path = getFilePath(ref->first);
+        const std::string name =
+            util::getBaseName(path.empty() ? ref->second.path : path);
+        // The kind of the file is that of the reference.
+        const std::string suffix = getSuffix(ref->second.path);
 
         // Apple's log has the path of a library of another project.
         if (!foreign.empty() && suffix != "framework") {
@@ -1041,9 +1130,21 @@ struct Planner {
   std::vector<std::string> getCopyCommand(const std::string &source,
                                           const std::string &dir, bool phase,
                                           bool framework) {
-    std::vector<std::string> c = {
-        "builtin-copy", "-exclude", ".DS_Store", "-exclude", "CVS",
-        "-exclude", ".svn", "-exclude", ".git", "-exclude", ".hg"};
+    static const struct {
+      const char *setting;
+      const char *name;
+    } Folders[] = {
+        {"REMOVE_CVS_FROM_RESOURCES", "CVS"},
+        {"REMOVE_SVN_FROM_RESOURCES", ".svn"},
+        {"REMOVE_GIT_FROM_RESOURCES", ".git"},
+        {"REMOVE_HG_FROM_RESOURCES", ".hg"},
+    };
+    std::vector<std::string> c = {"builtin-copy", "-exclude", ".DS_Store"};
+
+    for (const auto &folder : Folders) {
+      if (isYes(table, folder.setting))
+        append(c, {"-exclude", folder.name});
+    }
 
     if (framework)
       append(c, {"-exclude", "Headers", "-exclude", "PrivateHeaders",
@@ -1159,7 +1260,10 @@ struct Planner {
 
     // The log creates the folder of the bundle, not the subfolder (dstPath).
     std::string folder = dir;
-    const std::string subpath = table.expand(phase.dstPath);
+    std::string subpath = table.expand(phase.dstPath);
+
+    while (!subpath.empty() && subpath[subpath.size() - 1] == '/')
+      subpath.erase(subpath.size() - 1);
 
     if (!subpath.empty() && dir.size() > subpath.size() &&
         dir.compare(dir.size() - subpath.size(), subpath.size(), subpath) ==
@@ -1172,15 +1276,8 @@ struct Planner {
       if (!file)
         continue;
 
-      auto ref = project.fileReferences.find(file->fileRef);
-
-      if (ref != project.fileReferences.end() &&
-          ref->second.isa == "PBXVariantGroup") {
-        for (const std::string &child : ref->second.children)
-          copyFile(phase, *file, child, folder, dir);
-      } else {
-        copyFile(phase, *file, file->fileRef, folder, dir);
-      }
+      for (const std::string &id : getFiles(file->fileRef))
+        copyFile(phase, *file, id, folder, dir);
     }
   }
 
@@ -1189,7 +1286,7 @@ struct Planner {
   void copyFile(const project::BuildPhase &phase,
                 const project::BuildFile &file, const std::string &id,
                 const std::string &folder, std::string dir) {
-    const std::string source = getPath(project, table, id);
+    const std::string source = getFilePath(id);
 
     if (source.empty())
       return;
@@ -1203,7 +1300,7 @@ struct Planner {
     }
 
     makeLayoutDir(folder);
-    usedDirs.insert(dir);
+    usedDirs.insert(folder);
     dir = addLanguage(dir, source);
 
     if (isYes(table, "APPLY_RULES_IN_COPY_FILES") &&
@@ -1322,17 +1419,8 @@ struct Planner {
       if (!file)
         continue;
 
-      auto ref = project.fileReferences.find(file->fileRef);
-
-      if (ref == project.fileReferences.end())
-        continue;
-
-      if (ref->second.isa == "PBXVariantGroup") {
-        for (const std::string &child : ref->second.children)
-          copyResource(child);
-      } else {
-        copyResource(ref->first);
-      }
+      for (const std::string &id : getFiles(file->fileRef))
+        copyResource(id);
     }
   }
 

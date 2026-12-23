@@ -302,6 +302,13 @@ getProducts(const project::Project &project, const build::Request &request) {
       continue;
 
     product.productName = settings.table.get("PRODUCT_NAME");
+    product.reference = target->productReference;
+
+    if (!product.reference.empty())
+      product.productPath =
+          util::joinPath(settings.table.get("TARGET_BUILD_DIR"),
+                         settings.table.get("FULL_PRODUCT_NAME"));
+
     product.definesModule = settings.table.isYes("DEFINES_MODULE");
     product.productHeaders =
         plan::getProductHeaders(project, *target, settings.table);
@@ -451,6 +458,7 @@ bool makeTargets(const project::Container &container,
       product.productName = table.get("PRODUCT_NAME");
       product.productPath = util::joinPath(table.get("TARGET_BUILD_DIR"),
                                            table.get("FULL_PRODUCT_NAME"));
+      product.foreign = true;
     }
 
     for (const plan::Step &step :

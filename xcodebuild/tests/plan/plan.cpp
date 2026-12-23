@@ -73,6 +73,10 @@ void makePlan(const std::string &name, const std::string &targetName,
                                 error));
     products[each->id].definesModule =
         settings.table.get("DEFINES_MODULE") == "YES";
+    products[each->id].reference = each->productReference;
+    products[each->id].productPath = settings.table.get("TARGET_BUILD_DIR") +
+                                     "/" +
+                                     settings.table.get("FULL_PRODUCT_NAME");
     products[each->id].productHeaders = plan::getProductHeaders(
         planned.project, *each, settings.table);
   }
@@ -800,6 +804,45 @@ TEST("the rules for property lists and strings files") {
                "/data.plist");
 }
 
+TEST("EXCLUDED_SOURCE_FILE_NAMES and INCLUDED_SOURCE_FILE_NAMES") {
+  // The resources of app that Xcode copies: d(ata.txt), e(n.lproj) and
+  // de.lproj (D).
+  static const struct {
+    const char *excluded;
+    const char *included;
+    const char *copied;
+  } Cases[] = {
+      {"*.txt", "", "eD"},
+      {"DATA.TXT", "", "deD"},
+      {"Localizable.strings", "", "d"},
+      {"en.lproj/Localizable.strings", "", "dD"},
+      {"*.lproj/*", "", "d"},
+      {"en.lproj", "", "deD"},
+      {"/data.txt", "", "deD"},
+      {"$(SRCROOT)/data.txt", "", "eD"},
+      {"*", "*.txt", "d"},
+      {"data.txt de.lproj/*", "", "e"},
+      {"", "*.txt", "deD"},
+  };
+
+  for (const auto &c : Cases) {
+    Planned p;
+    makePlan("app", "app",
+             {{"EXCLUDED_SOURCE_FILE_NAMES", c.excluded},
+              {"INCLUDED_SOURCE_FILE_NAMES", c.included}},
+             p);
+    std::string copied;
+    copied += findStep(p.steps, "CpResource", "/data.txt") ? "d" : "";
+    copied += findStep(p.steps, "CopyStringsFile", "/en.lproj/") ? "e" : "";
+    copied += findStep(p.steps, "CopyStringsFile", "/de.lproj/") ? "D" : "";
+    CHECK_EQ(copied, c.copied);
+  }
+
+  Planned p;
+  makePlan("app", "app", {{"EXCLUDED_SOURCE_FILE_NAMES", "*.m *.c"}}, p);
+  CHECK(!findStep(p.steps, "CompileC"));
+}
+
 TEST("SHALLOW_BUNDLE = YES for macOS") {
   Planned p;
   makePlan("app", "app", {{"SHALLOW_BUNDLE", "YES"}}, p);
@@ -1137,6 +1180,19 @@ TEST("without a module in the project, there is no overlay in the flags") {
   compile = findStep(p.steps, "CompileC");
   REQUIRE(compile);
   CHECK_NOT_CONTAINS(join(compile->command), "-ivfsoverlay");
+}
+
+TEST("products are copied under the name that their target gives them") {
+  Planned p;
+  makePlan("multi-target", "App",
+           {{"ARCHS", "x86_64"}, {"PRODUCT_NAME", "$(TARGET_NAME)-x"}}, p);
+  const std::string dir =
+      harness::projectDir("multi-target") + "/build/Debug";
+  const plan::Step *embed = findStep(p.steps, "Copy", "Core");
+  REQUIRE(embed);
+  CHECK_CONTAINS(join(embed->command),
+                 " " + dir + "/Core-x.framework " + dir +
+                     "/App-x.app/Contents/Frameworks");
 }
 
 TEST("spaces of paths in titles") {
