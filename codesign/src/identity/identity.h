@@ -32,8 +32,9 @@
 
 namespace identity {
 
-// How codesign looks up the identity of -s: any certificate qualifies, and
-// the password of a PKCS#12 file comes from OSXCROSS_CODESIGN_PASSWORD or
+// How codesign looks up the identity of -s: the certificate must be for code
+// signing, with a chain that checkCMS() accepts, and the password of a PKCS#12
+// file comes from OSXCROSS_CODESIGN_PASSWORD or
 // OSXCROSS_CODESIGN_PASSWORD_FILE.
 LookupPolicy getLookupPolicy();
 

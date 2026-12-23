@@ -230,6 +230,67 @@ TEST("ambiguous names") {
            0);
 }
 
+// Measured with codesign on macOS 26.
+TEST("certificates that are not for code signing") {
+  const std::string pki = harness::makeApplePKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string installer = pki + "/developer-id-installer-identity.pem";
+  ut::RunResult result = harness::runCodesign({"-s", installer, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err,
+           installer + ": the certificate is not for code signing\n");
+  result = harness::runCodesign(
+      {"-s", "Developer ID", "--keychain", installer, path});
+  CHECK_EQ(result.err, "Developer ID: no identity found\n");
+
+  // The usual two identities next to each other.
+  result = harness::runCodesign(
+      {"-s", "Developer ID", "--keychain", installer, "--keychain",
+       pki + "/developer-id-identity.pem", path});
+  CHECK_EQ(result.exitCode, 0);
+
+  const std::string purpose = "extendedKeyUsage=codeSigning\n";
+  const std::string signing = "keyUsage=digitalSignature\n";
+
+  for (const auto &row : std::vector<std::pair<std::string, bool>>{
+           {signing + purpose, true},
+           {signing + "extendedKeyUsage=serverAuth,codeSigning\n", true},
+           {signing, false},
+           {signing + "extendedKeyUsage=anyExtendedKeyUsage\n", false},
+           {signing + "extendedKeyUsage=serverAuth\n", false},
+           {purpose, false},
+           {purpose + "keyUsage=nonRepudiation\n", false},
+           {purpose + "keyUsage=keyEncipherment\n", false}}) {
+    ut::Context context(row.first);
+    harness::makeCertificate("own", "", row.first);
+    const std::string file = ut::tmpDir() + "/own-identity.pem";
+    REQUIRE(ut::writeFile(file, contentOf(ut::tmpDir() + "/own.key") +
+                                    contentOf(ut::tmpDir() + "/own.pem")));
+    CHECK_EQ(harness::runCodesign({"-fs", file, path}).exitCode,
+             row.second ? 0 : 1);
+    result = harness::runCodesign(
+        {"-fs", "Test own", "--keychain", file, path});
+    CHECK_EQ(result.exitCode, row.second ? 0 : 1);
+    CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+  }
+}
+
+TEST("a chain without one of the issuers") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string before = contentOf(path);
+  const std::string file = ut::tmpDir() + "/leaf.pem";
+  REQUIRE(ut::writeFile(file, contentOf(pki.leafKey) +
+                                  contentOf(pki.leafPEM)));
+  const ut::RunResult result = harness::runCodesign({"-s", file, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err,
+           file + ": the certificate of the issuer \"Test Developer ID CA\" of "
+                  "\"Developer ID Application: Test (TEAM123456)\" is "
+                  "missing; put it into the file or the keychain directory\n");
+  CHECK(contentOf(path) == before);
+}
+
 TEST("certificates that have expired or are not valid yet are left out") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");

@@ -87,18 +87,33 @@ bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
          satisfied;
 }
 
+// What Apple's codesign on macOS 26 asks of the chain of a signer.
+trust::Policy getChainPolicy() {
+  trust::Policy policy;
+  policy.extendedKeyUsage = OIDCodeSigning;
+  policy.requireKeyUsage = true;
+  policy.signerKeyUsage =
+      x509::KeyUsageDigitalSignature | x509::KeyUsageContentCommitment;
+  policy.allowCASigner = true;
+  policy.knownExtensionArc = OIDAppleCertificateExtensions;
+  policy.ignoreValidity = true;
+  return policy;
+}
+
+// Measured with codesign on macOS 26: it finds no identity whose certificate
+// lacks the extended key usage or the key usage, or has them without
+// codeSigning or digitalSignature. The code would not be valid, either, except
+// with contentCommitment instead of digitalSignature.
+bool isCodeSigningCertificate(const x509::Certificate &leaf) {
+  return leaf.extendedKeyUsages.count(OIDCodeSigning) != 0 &&
+         (leaf.keyUsage & x509::KeyUsageDigitalSignature) != 0;
+}
+
 // Checks the chain of the signer as Apple's codesign does on macOS 26 and
 // replaces 'data.chain' with the accepted one.
 verify::Status checkChain(const signature::EmbeddedSignature &embedded,
                           cms::SignedData &data, std::string &error) {
-  trust::Policy trustPolicy;
-  trustPolicy.extendedKeyUsage = OIDCodeSigning;
-  trustPolicy.requireKeyUsage = true;
-  trustPolicy.signerKeyUsage =
-      x509::KeyUsageDigitalSignature | x509::KeyUsageContentCommitment;
-  trustPolicy.allowCASigner = true;
-  trustPolicy.knownExtensionArc = OIDAppleCertificateExtensions;
-  trustPolicy.ignoreValidity = true;
+  trust::Policy trustPolicy = getChainPolicy();
 
   // The root only says who signed, so the one of the signature will do.
   std::vector<util::Bytes> anchors;
@@ -152,6 +167,9 @@ LookupPolicy getLookupPolicy() {
   LookupPolicy policy;
   policy.passwordVariable = "OSXCROSS_CODESIGN_PASSWORD";
   policy.passwordFileVariable = "OSXCROSS_CODESIGN_PASSWORD_FILE";
+  policy.isEligible = isCodeSigningCertificate;
+  policy.ineligibleMessage = "the certificate is not for code signing";
+  policy.chain = getChainPolicy();
   return policy;
 }
 

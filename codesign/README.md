@@ -173,6 +173,12 @@ identity, you can pass its path directly to `-s` (extension).
 ./codesign -s identity.pem Example.app
 ```
 
+The certificate must be for code signing and valid now. The certificates of all its issuers up to  
+the self-signed root must be there, too. An export of the identity alone does not have them, and  
+`codesign` then names the first one that is missing. Apple's certificates are on its  
+[certificate authority page](https://www.apple.com/certificateauthority/). A Developer ID  
+identity, for example, needs the Developer ID CA that issued it and Apple Root CA.
+
 ### Make an identity available to build tools
 
 If your build runs `codesign -s "Apple Development"` without `--keychain`, put the identity in  
