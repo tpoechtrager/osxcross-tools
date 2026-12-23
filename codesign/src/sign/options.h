@@ -18,6 +18,7 @@
 // the main executable of a bundle, what the bundle adds.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -79,7 +80,11 @@ struct Options {
   // Entitlements also for code that is not an executable (MH_EXECUTE).
   bool forceLibraryEntitlements;
   bool hasRequirements;
-  util::Bytes requirements; // a requirements blob
+  // The requirements blob for code with this identifier, which the text of
+  // -r may name as $self.identifier.
+  std::function<bool(const std::string &identifier, util::Bytes &set,
+                     std::string &error)>
+      requirements;
   bool hasRuntimeVersion;
   uint32_t runtimeVersion;  // packed
   bool hasPageSize;

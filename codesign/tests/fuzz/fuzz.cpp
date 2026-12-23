@@ -138,9 +138,12 @@ TEST("damaged signed Mach-O files") {
   options.entitlements = "<plist><dict><key>a</key><true/></dict></plist>";
   options.hasRequirements = true;
   std::string error;
-  REQUIRE(requirements::compile("designated => identifier a and info[b] "
-                                "absent",
-                                options.requirements, error));
+  options.requirements = [](const std::string &, util::Bytes &set,
+                            std::string &message) {
+    return requirements::compile("designated => identifier a and info[b] "
+                                 "absent",
+                                 set, message);
+  };
 
   for (const char *name : {"arm64-exe", "universal3", "x86_64-versionmin"}) {
     util::Bytes data = harness::readMachO(name);

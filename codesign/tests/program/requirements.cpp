@@ -15,6 +15,7 @@
 // designated requirement and -R when verifying.
 
 #include "common/tests/harness/certificates.h"
+#include "harness/bundles.h"
 #include "harness/csverify.h"
 #include "harness/program.h"
 #include "harness/signatures.h"
@@ -265,4 +266,27 @@ TEST("a set without a designated requirement gets the signer's") {
   REQUIRE(harness::runCodesign({"-f", "-s", "-", "-i", "tool", path})
               .exitCode == 0);
   CHECK_EQ(sign({"--preserve-metadata=requirements,identifier"}), own);
+}
+
+TEST("$self.identifier in a requirement") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "my.id",
+                                "-r=designated => identifier $self.identifier",
+                                path})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-d", "-r-", path}).out,
+           "designated => identifier \"my.id\"\n");
+
+  // Every piece of code gets its own.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign(
+              {"-s", "-", "--deep",
+               "-r=designated => identifier \"$self.identifier\"", app})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-d", "-r-", app}).out,
+           "designated => identifier \"com.example.app\"\n");
+  CHECK_EQ(harness::runCodesign(
+               {"-d", "-r-", app + "/Contents/Frameworks/Lib.framework"})
+               .out,
+           "designated => identifier \"com.example.lib\"\n");
 }

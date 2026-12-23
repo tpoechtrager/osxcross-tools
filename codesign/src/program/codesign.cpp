@@ -184,9 +184,12 @@ void makeRequirementSet(bool designated, util::Bytes &blob) {
 }
 
 // The requirements of -r or -R: text after '=', or a file with text or a
-// compiled blob. With 'designated', see makeRequirementSet().
+// compiled blob. With 'designated', see makeRequirementSet(). As Apple's
+// codesign, "$self.identifier" in text is replaced by 'identifier' before the
+// text is read.
 bool readRequirements(const std::string &argument, bool designated,
-                      util::Bytes &blob, std::string &error) {
+                      util::Bytes &blob, std::string &error,
+                      const std::string &identifier = "self") {
   std::string text;
 
   if (!argument.empty() && argument[0] == '=') {
@@ -223,6 +226,12 @@ bool readRequirements(const std::string &argument, bool designated,
 
     text = util::toString(data);
   }
+
+  const std::string variable = "$self.identifier";
+
+  for (size_t pos = text.find(variable); pos != std::string::npos;
+       pos = text.find(variable, pos + identifier.size()))
+    text.replace(pos, variable.size(), identifier);
 
   if (!requirements::compile(text, blob, error)) {
     error = "invalid requirement: " + error;
@@ -365,12 +374,22 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
 
   if (options.hasRequirements) {
     std::string error;
+    util::Bytes set;
 
-    if (!readRequirements(options.requirements, /*designated=*/true,
-                          signOptions.requirements, error)) {
+    // Errors that do not depend on the identifier end the program here.
+    if (!readRequirements(options.requirements, /*designated=*/true, set,
+                          error)) {
       std::cerr << "codesign: " << error << "\n";
       return 1;
     }
+
+    const std::string argument = options.requirements;
+    signOptions.requirements = [argument](const std::string &identifier,
+                                          util::Bytes &result,
+                                          std::string &message) {
+      return readRequirements(argument, /*designated=*/true, result, message,
+                              identifier);
+    };
 
     signOptions.hasRequirements = true;
   }
