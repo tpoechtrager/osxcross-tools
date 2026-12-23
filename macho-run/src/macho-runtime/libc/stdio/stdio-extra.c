@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include "emustdio.h"
 
@@ -187,25 +188,27 @@ FILE* tmpfile(void) {
 /* ---- a command ---- */
 
 FILE* popen(const char* cmd, const char* type) {
-  int fds[2], reading, parent, child, target, others[64], n, i, err;
+  int fds[2], reading, both, parent, child, target, others[64], n, i, err;
   void* fa = NULL;
   char* argv[4];
   int pid;
   FILE* fp;
 
-  if (!type || (type[0] != 'r' && type[0] != 'w') || (type[1] && type[1] != 'e')) {
+  if (!type || (type[0] != 'r' && type[0] != 'w') || type[1 + strspn(type + 1, "+e")]) {
     errno = EINVAL;
     return NULL;
   }
 
   reading = type[0] == 'r';
 
-  if (pipe(fds) < 0)
+  both = strchr(type, '+') != NULL; /* reads the output of the command and writes its input */
+
+  if (both ? socketpair(AF_UNIX, SOCK_STREAM, 0, fds) < 0 : pipe(fds) < 0)
     return NULL;
   parent = reading ? fds[0] : fds[1];
   child = reading ? fds[1] : fds[0];
   target = reading ? 1 : 0;
-  fp = emu_stdio_new(parent, reading ? __SRD : __SWR, 0);
+  fp = emu_stdio_new(parent, both ? __SRW : reading ? __SRD : __SWR, 0);
 
   if (!fp) {
     close(fds[0]);
@@ -216,9 +219,13 @@ FILE* popen(const char* cmd, const char* type) {
 
   posix_spawn_file_actions_init(&fa);
 
+  if (both)
+    posix_spawn_file_actions_adddup2(&fa, child, !target);
+
   if (child != target) {
     posix_spawn_file_actions_adddup2(&fa, child, target);
-    posix_spawn_file_actions_addclose(&fa, child);
+    if (!both || child != !target)
+      posix_spawn_file_actions_addclose(&fa, child);
   }
 
   posix_spawn_file_actions_addclose(&fa, parent);

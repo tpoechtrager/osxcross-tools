@@ -138,7 +138,7 @@ __attribute__((unused)) static inline word word_at(const void* p) {
   return u->w;
 }
 
-#define MAXATEXIT 64
+#define MAXATEXIT 1024
 extern struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS]; /* tails: the last block of a bin above HEAP_CARVE */
 extern char *heap_cur, *heap_end;
 extern struct heap_cache heap_caches[HEAP_CACHES];

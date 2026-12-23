@@ -1,0 +1,12 @@
+fflush -1 Broken pipe
+fclose -1 Broken pipe
+fflush -1 Resource temporarily unavailable
+fflush 0
+kept
+fdopen w 0 Invalid argument
+fdopen r+ 0 Invalid argument
+fdopen r 1
+popen got line
+pclose 0
+200 registered
+200 handlers

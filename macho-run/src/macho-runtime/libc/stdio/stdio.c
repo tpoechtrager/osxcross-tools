@@ -686,6 +686,17 @@ static int sflush(FILE* fp) {
 
     if (t <= 0) {
       fp->_flags |= __SERR;
+
+      /* As on Darwin, what is left stays in the buffer for the next flush (EAGAIN) and fclose reports the error. */
+      if (!(fp->_flags & __SNBF)) {
+        int e = errno;
+
+        memmove(fp->_bf._base, p, (size_t)n);
+        fp->_p = fp->_bf._base + n;
+        set_w(fp);
+        errno = e;
+      }
+
       return EOF;
     }
 
@@ -1262,14 +1273,18 @@ FILE* fopen(const char* path, const char* mode) {
 }
 
 FILE* fdopen(int fd, const char* mode) {
-  int o, s;
+  int o, s, access;
   FILE* fp;
 
   if (emu_stdio_mode(mode, &o, &s))
     return NULL;
 
-  if (seek_errno(fd) == EBADF) {
-    errno = EBADF;
+  if ((access = fcntl(fd, F_GETFL)) < 0)
+    return NULL;
+  access &= O_ACCMODE;
+
+  if (access != O_RDWR && access != (o & O_ACCMODE)) {
+    errno = EINVAL;
     return NULL;
   }
 

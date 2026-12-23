@@ -655,7 +655,9 @@ TABLE="$TABLE
 time-local time-local 0
 fnmatch-multibyte fnmatch-multibyte 0
 printf-grouping printf-grouping 0
-file-darwin file-darwin 0"
+file-darwin file-darwin 0
+stdio-darwin stdio-darwin 0
+quick-exit quick-exit 3"
 # MACHO_RUN_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
 if [ "${MACHO_RUN_HOSTTESTS:-0}" = 1 ]; then
@@ -704,8 +706,10 @@ fi
 # i386 does not have what these tests need yet: net, the 80-bit long double of libm-math, and mem-protect fails with an
 # unmapped read. fault-access and libsystem-extra are not checked on i386 yet.
 [ $MACHO_RUN_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
-# watchOS has no execv.
-case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^exec-sigmask ');; esac
+# Older SDKs do not declare quick_exit.
+grep -qs at_quick_exit "$SDK"/usr/include/{,_}stdlib.h || TABLE=$(echo "$TABLE" | grep -v '^quick-exit ')
+# watchOS has no execv and popen.
+case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(exec-sigmask|stdio-darwin) ');; esac
 # fork with --native works as vfork for 64-bit programs only.
 case $KIND in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin|waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
 # watchOS marks fork and exec unavailable.

@@ -149,7 +149,7 @@ for f in \
   string/errno-strings string/string-extra string/string-chk string/wchar-string \
   stdio/stdio stdio/stdio-extra stdio/stdio-wide stdio/vformat stdio/scanf \
   stdlib/tsearch stdlib/wordexp stdlib/stdlib-random stdlib/stdlib-rand48 stdlib/stdlib-sort \
-  stdlib/stdlib-misc stdlib/getsubopt stdlib/strtod \
+  stdlib/stdlib-misc stdlib/getsubopt stdlib/strtod stdlib/quick-exit \
   malloc/malloc-zone malloc/malloc-extra malloc/malloc-type \
   locale/locale-variants locale/locale locale/ctype-locale locale/multibyte locale/collate locale/iconv \
   time/getdate time/time-zone time/strptime time/strftime \
