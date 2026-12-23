@@ -17,6 +17,7 @@
 #include "common/tests/harness/macho-fixtures.h"
 #include "common/tests/harness/openssl.h"
 #include "common/base/macho/image.h"
+#include "common/base/util/text.h"
 #include "common/codesign/requirements/requirements.h"
 #include "sign/macho.h"
 #include "common/codesign/signature/embedded.h"
@@ -109,6 +110,25 @@ TEST("no team ID from certificates outside of Apple's PKI") {
                                 identity::getLookupPolicy(), found, error));
   REQUIRE(found.chain.front().subject.at("OU") == "TEAM123456");
   CHECK_EQ(identity::CertificateSigner(found, 0).getTeamID(), "");
+}
+
+TEST("only Apple's time-stamp authority for code under Apple's root") {
+  std::string der, error;
+  REQUIRE(util::decodeBase64(harness::AppleRootCA, der));
+  x509::Certificate apple;
+  REQUIRE(x509::parseCertificate(util::toBytes(der), apple, error));
+  x509::Certificate leaf, other;
+  leaf.der = {1};
+  // The name of Apple's root is not enough.
+  other = apple;
+  other.der.back() ^= 1;
+
+  CHECK(identity::isAcceptedAuthority({leaf, apple}, {leaf, apple}));
+  CHECK(!identity::isAcceptedAuthority({leaf, apple}, {leaf, other}));
+  CHECK(!identity::isAcceptedAuthority({leaf, apple}, {leaf}));
+  CHECK(!identity::isAcceptedAuthority({leaf, apple}, {apple, leaf}));
+  CHECK(identity::isAcceptedAuthority({leaf, other}, {leaf, other}));
+  CHECK(identity::isAcceptedAuthority({leaf, other}, {leaf, apple}));
 }
 
 TEST("identifiers with a certificate have no UUID") {

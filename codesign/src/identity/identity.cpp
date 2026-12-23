@@ -136,10 +136,7 @@ verify::Status checkChain(const signature::EmbeddedSignature &embedded,
       return verify::EXPIRED;
   }
 
-  // Otherwise anybody could replace the token of Apple's authority by one
-  // with another time.
-  if (hasTimestamp && isAppleRoot(path.back()) &&
-      !isAppleRoot(data.timestampChain.back())) {
+  if (hasTimestamp && !isAcceptedAuthority(path, data.timestampChain)) {
     error = "the time-stamp of code signed under Apple's root is from another "
             "authority";
     return verify::UNTRUSTED;
@@ -339,6 +336,12 @@ bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
                                               TimestampTimeoutSeconds, token,
                                               message);
                    });
+}
+
+bool isAcceptedAuthority(
+    const std::vector<x509::Certificate> &chain,
+    const std::vector<x509::Certificate> &timestampChain) {
+  return !isAppleRoot(chain.back()) || isAppleRoot(timestampChain.back());
 }
 
 verify::Status checkCMS(const signature::EmbeddedSignature &embedded,
