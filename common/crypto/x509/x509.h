@@ -58,6 +58,8 @@ struct Certificate {
   crypto::RSAPublicKey rsaKey;
   crypto::ECPublicKey ecKey;
   std::set<std::string> extensions; // OIDs
+  // The extensions whose value is a UTF8String, by their OIDs.
+  std::map<std::string, std::string> extensionTexts;
   std::set<std::string> policies;   // certificatePolicies OIDs
   std::set<std::string> extendedKeyUsages; // OIDs
   std::set<std::string> criticalExtensions; // OIDs

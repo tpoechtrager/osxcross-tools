@@ -54,6 +54,7 @@ std::vector<requirements::Certificate> convertChain(
     entry.der = certificate.der;
     entry.subject = certificate.subject;
     entry.extensions = certificate.extensions;
+    entry.extensionTexts = certificate.extensionTexts;
     entry.policies = certificate.policies;
     result.push_back(entry);
   }

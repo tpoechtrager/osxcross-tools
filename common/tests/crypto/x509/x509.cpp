@@ -145,6 +145,21 @@ TEST("the fields of certificates") {
   CHECK(!x509::isSignedBy(changed, intermediate, error));
 }
 
+TEST("extensions with a text") {
+  harness::requireOpenSSL();
+  x509::Certificate certificate;
+  std::string error;
+  const std::string der = harness::makeCertificate(
+      "dated", "",
+      "1.2.840.113635.100.6.1.33=ASN1:UTF8String:20200101000000Z\n"
+      "1.2.840.113635.100.6.1.13=ASN1:NULL\n");
+  REQUIRE(x509::parseCertificate(util::toBytes(der), certificate, error));
+  CHECK_EQ(certificate.extensions.count("1.2.840.113635.100.6.1.13"), 1u);
+  CHECK_EQ(certificate.extensionTexts.count("1.2.840.113635.100.6.1.13"), 0u);
+  CHECK_EQ(certificate.extensionTexts["1.2.840.113635.100.6.1.33"],
+           "20200101000000Z");
+}
+
 TEST("an EC leaf key") {
   const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
   const x509::Certificate leaf = readCertificate(pki.leafPEM);

@@ -191,6 +191,12 @@ bool parseExtensions(const der::Element &wrapper, Certificate &certificate) {
         certificate.criticalExtensions.insert(oid);
     }
 
+    der::Reader valueReader(value.content, value.size);
+    der::Element text;
+
+    if (valueReader.next(text) && text.tag == der::TagUTF8String)
+      certificate.extensionTexts[oid] = util::toString(text.getContent());
+
     if (oid == OIDBasicConstraints) {
       der::Reader constraintList(value.content, value.size);
       der::Element constraints, element;

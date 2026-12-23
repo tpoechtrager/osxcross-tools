@@ -1338,35 +1338,153 @@ bool decompileRequirement(const util::Bytes &blob, std::string &text) {
 // Evaluation
 //
 
-bool matchValue(uint32_t match, const util::Bytes &expected, bool present,
-                const std::string &actual) {
-  const std::string value = util::toString(expected);
+// The operator and the right side of a match: a text or a time, or none for
+// MATCH_EXISTS and MATCH_ABSENT.
+struct Operand {
+  Operand() : op(MATCH_EXISTS), time(0) {}
 
-  switch (match) {
-  case MATCH_EXISTS:
-    return present;
-  case MATCH_ABSENT:
-    return !present;
+  uint32_t op;
+  std::string text;
+  int64_t time; // seconds since 2001-01-01 00:00:00 UTC
+};
+
+// CFStringCompare() of Apple's CoreFoundation with
+// kCFCompareNumerically: numbers in the texts compare by their value, so
+// "1.10" is greater than "1.9". Returns less than, equal to or greater than
+// 0.
+int compareNumerically(const std::string &a, const std::string &b) {
+  size_t i = 0, j = 0;
+
+  while (i < a.size() && j < b.size()) {
+    if (isDigit(a[i]) && isDigit(b[j])) {
+      const auto readNumber = [](const std::string &text, size_t &pos) {
+        size_t begin = pos;
+
+        while (pos < text.size() && isDigit(text[pos]))
+          ++pos;
+
+        while (begin + 1 < pos && text[begin] == '0')
+          ++begin;
+
+        return text.substr(begin, pos - begin);
+      };
+      const std::string x = readNumber(a, i), y = readNumber(b, j);
+
+      if (x.size() != y.size())
+        return x.size() < y.size() ? -1 : 1;
+
+      if (x != y)
+        return x < y ? -1 : 1;
+
+      continue;
+    }
+
+    if (a[i] != b[j])
+      return static_cast<unsigned char>(a[i]) <
+                     static_cast<unsigned char>(b[j])
+                 ? -1
+                 : 1;
+
+    ++i;
+    ++j;
+  }
+
+  return i < a.size() ? 1 : j < b.size() ? -1 : 0;
+}
+
+bool matchText(const Operand &match, const std::string &text) {
+  const std::string &value = match.text;
+
+  switch (match.op) {
   case MATCH_EQUAL:
-    return present && actual == value;
+    return text == value;
+  // CFStringFindWithOptions() does not find an empty text.
   case MATCH_CONTAINS:
-    return present && actual.find(value) != std::string::npos;
+    return !value.empty() && text.find(value) != std::string::npos;
   case MATCH_BEGINS_WITH:
-    return present && !actual.compare(0, value.size(), value);
+    return !value.empty() && !text.compare(0, value.size(), value);
   case MATCH_ENDS_WITH:
-    return present && actual.size() >= value.size() &&
-           !actual.compare(actual.size() - value.size(), value.size(), value);
+    return !value.empty() && text.size() >= value.size() &&
+           !text.compare(text.size() - value.size(), value.size(), value);
   case MATCH_LESS_THAN:
-    return present && actual < value;
+    return compareNumerically(text, value) < 0;
   case MATCH_GREATER_THAN:
-    return present && actual > value;
+    return compareNumerically(text, value) > 0;
   case MATCH_LESS_EQUAL:
-    return present && actual <= value;
+    return compareNumerically(text, value) <= 0;
   case MATCH_GREATER_EQUAL:
-    return present && actual >= value;
+    return compareNumerically(text, value) >= 0;
   default:
     return false;
   }
+}
+
+bool matchTime(const Operand &match, int64_t time) {
+  switch (match.op) {
+  case MATCH_ON:
+    return time == match.time;
+  case MATCH_BEFORE:
+    return time < match.time;
+  case MATCH_AFTER:
+    return time > match.time;
+  case MATCH_ON_OR_BEFORE:
+    return time <= match.time;
+  case MATCH_ON_OR_AFTER:
+    return time >= match.time;
+  default:
+    return false;
+  }
+}
+
+// A match on a value of a property list, as Requirement::Interpreter::Match
+// of Apple's libsecurity_codesigning: only a text matches a text and only a
+// date matches a time, false does not "exist", and one element of an array
+// is enough. Fails for a date that cannot be compared.
+bool matchValue(const Operand &match, const plist::Value &value, bool &result) {
+  result = false;
+
+  switch (value.type) {
+  case plist::Value::NONE:
+    result = match.op == MATCH_ABSENT;
+    return true;
+  case plist::Value::ARRAY:
+    for (const plist::Value &element : value.values) {
+      if (!matchValue(match, element, result))
+        return false;
+
+      if (result)
+        return true;
+    }
+
+    break;
+  case plist::Value::STRING:
+    result = matchText(match, value.string);
+    break;
+  case plist::Value::DATE:
+    if (match.op >= MATCH_ON && match.op <= MATCH_ON_OR_AFTER) {
+      // "2020-01-01T00:00:00Z" without the punctuation.
+      std::string text;
+
+      for (char c : value.string) {
+        if (isDigit(c) || c == 'Z')
+          text += c;
+      }
+
+      if (text.size() != 15 || value.string.size() != 20)
+        return false;
+
+      result = matchTime(match, parseTimestamp(text));
+    }
+
+    break;
+  default:
+    break;
+  }
+
+  if (match.op == MATCH_EXISTS)
+    result = value.type != plist::Value::BOOLEAN || value.boolean;
+
+  return true;
 }
 
 const Certificate *getCertificate(const Context &context, int32_t slot) {
@@ -1402,27 +1520,35 @@ bool isAppleSoftware(const Context &context) {
          organization->second == "Apple Inc.";
 }
 
-// The value of a match on a date is not read: it never matches, since
-// dates in property lists and certificates are not known to the
-// evaluation.
-bool readMatch(Reader &reader, uint32_t &match, util::Bytes &value) {
-  uint64_t seconds = 0;
-
-  if (!reader.readWord(match))
-    return false;
-
-  if (match >= MATCH_ON && match <= MATCH_ON_OR_AFTER)
-    return reader.readWord64(seconds);
-
-  return match == MATCH_EXISTS || match == MATCH_ABSENT ||
-         reader.readData(value);
+const plist::Value &getValue(const plist::Value *dict,
+                             const util::Bytes &key) {
+  static const plist::Value None;
+  return dict ? (*dict)[util::toString(key).c_str()] : None;
 }
 
-std::string getPlistText(const plist::Value &value) {
-  if (value.type == plist::Value::BOOLEAN)
-    return value.boolean ? "true" : "false";
+bool readMatch(Reader &reader, Operand &match) {
+  util::Bytes text;
+  uint64_t time = 0;
 
-  return value.string;
+  if (!reader.readWord(match.op))
+    return false;
+
+  if (match.op >= MATCH_ON && match.op <= MATCH_ON_OR_AFTER) {
+    if (!reader.readWord64(time))
+      return false;
+
+    match.time = static_cast<int64_t>(time);
+    return true;
+  }
+
+  if (match.op == MATCH_EXISTS || match.op == MATCH_ABSENT)
+    return true;
+
+  if (!reader.readData(text))
+    return false;
+
+  match.text = util::toString(text);
+  return true;
 }
 
 bool evaluateOp(Reader &reader, const Context &context, int depth,
@@ -1434,7 +1560,8 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
 
   const uint32_t op = word & ~OpFlagMask;
   util::Bytes data, value;
-  uint32_t slot = 0, match = 0;
+  uint32_t slot = 0;
+  Operand match;
 
   switch (op) {
   case OP_FALSE:
@@ -1467,10 +1594,9 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
     if (!reader.readData(data) || !reader.readData(value))
       return false;
 
-    result = context.infoPlist &&
-             (*context.infoPlist)[util::toString(data).c_str()].string ==
-                 util::toString(value);
-    return true;
+    match.op = MATCH_EQUAL;
+    match.text = util::toString(value);
+    return matchValue(match, getValue(context.infoPlist, data), result);
   case OP_AND:
   case OP_OR: {
     bool left = false, right = false;
@@ -1496,45 +1622,45 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
     return true;
   case OP_INFO_KEY_FIELD:
   case OP_ENTITLEMENT_FIELD: {
-    if (!reader.readData(data) || !readMatch(reader, match, value))
+    if (!reader.readData(data) || !readMatch(reader, match))
       return false;
 
-    const plist::Value *dict =
-        op == OP_INFO_KEY_FIELD ? context.infoPlist : context.entitlements;
-    const plist::Value none;
-    const plist::Value &entry =
-        dict ? (*dict)[util::toString(data).c_str()] : none;
-    result = matchValue(match, value, entry.type != plist::Value::NONE,
-                        getPlistText(entry));
-    return true;
+    return matchValue(match,
+                      getValue(op == OP_INFO_KEY_FIELD ? context.infoPlist
+                                                       : context.entitlements,
+                               data),
+                      result);
   }
   case OP_CERT_FIELD: {
     if (!reader.readWord(slot) || !reader.readData(data) ||
-        !readMatch(reader, match, value))
+        !readMatch(reader, match))
       return false;
 
     const Certificate *certificate =
         getCertificate(context, static_cast<int32_t>(slot));
     const std::string field = util::toString(data);
-    std::string actual;
-    bool present = false;
+    result = false;
 
+    // The compiler does not take this field, but Apple's codesign evaluates
+    // it, with the addresses of the subjectAltName extension.
+    if (certificate && field == "email")
+      return false;
+
+    // Without the certificate or the attribute, "absent" is false, too.
     if (certificate && !field.compare(0, 8, "subject.")) {
       const auto entry = certificate->subject.find(field.substr(8));
-      present = entry != certificate->subject.end();
 
-      if (present)
-        actual = entry->second;
+      if (entry != certificate->subject.end())
+        return matchValue(match, plist::makeString(entry->second), result);
     }
 
-    result = matchValue(match, value, present, actual);
     return true;
   }
   case OP_CERT_GENERIC:
   case OP_CERT_POLICY:
   case OP_CERT_FIELD_DATE: {
     if (!reader.readWord(slot) || !reader.readData(data) ||
-        !readMatch(reader, match, value))
+        !readMatch(reader, match))
       return false;
 
     const Certificate *certificate =
@@ -1547,14 +1673,34 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
     if (!oidReader.next(element) || !der::parseOID(element, oid))
       return false;
 
-    // A date field is an extension whose value is a date.
-    const std::set<std::string> *set =
-        certificate ? (op == OP_CERT_POLICY ? &certificate->policies
-                                            : &certificate->extensions)
-                    : nullptr;
-    const bool present = set && set->count(oid);
-    result = match == MATCH_EXISTS ? present
-                                   : match == MATCH_ABSENT && !present;
+    if (op == OP_CERT_FIELD_DATE) {
+      int64_t time = 0;
+
+      if (certificate) {
+        const auto entry = certificate->extensionTexts.find(oid);
+
+        if (entry != certificate->extensionTexts.end())
+          time = parseTimestamp(entry->second);
+      }
+
+      // Without the certificate or a date in the extension, only "absent" is
+      // true.
+      if (!time || match.op == MATCH_EXISTS || match.op == MATCH_ABSENT)
+        result = match.op == (time ? MATCH_EXISTS : MATCH_ABSENT);
+      else
+        result = matchTime(match, time);
+
+      return true;
+    }
+
+    const std::set<std::string> none;
+    const std::set<std::string> &set =
+        !certificate           ? none
+        : op == OP_CERT_POLICY ? certificate->policies
+                               : certificate->extensions;
+    // Without the certificate, "absent" is false, too.
+    result = certificate &&
+             match.op == (set.count(oid) ? MATCH_EXISTS : MATCH_ABSENT);
     return true;
   }
   case OP_TRUSTED_CERT:

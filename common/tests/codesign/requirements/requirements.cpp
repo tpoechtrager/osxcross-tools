@@ -581,11 +581,6 @@ TEST("evaluation") {
                   context));
   CHECK(!satisfies("certificate leaf[field.1.2.840.113635.100.6.2.6]",
                    context));
-  // The values of extensions are not known: a date field only exists.
-  CHECK(satisfies("certificate leaf[timestamp.1.2.840.113635.100.6.1.13]",
-                  context));
-  CHECK(!satisfies("certificate 1[timestamp.1.2.840.113635.100.6.1.13]",
-                   context));
   // In Apple's grammar, '*' is a token of its own; in quotes it is a
   // character.
   CHECK(satisfies("certificate leaf[subject.CN] = \"Developer ID\"*",
@@ -601,11 +596,113 @@ TEST("evaluation") {
                   context));
   CHECK(!satisfies("anchor apple generic", context));
   CHECK(satisfies("info[CFBundleVersion] = \"12\" and "
-                  "entitlement[\"com.apple.security.get-task-allow\"] = "
-                  "\"true\" and platform = 1",
+                  "entitlement[\"com.apple.security.get-task-allow\"] and "
+                  "platform = 1",
                   context));
   CHECK(satisfies("info[Missing] absent and ! notarized", context));
   CHECK(!satisfies("certificate 5[subject.CN] exists", context));
+}
+
+// The results of Apple's codesign on macOS 26 for an app with this
+// Info.plist, which has "certificate" requirements only where it is signed
+// with a certificate.
+TEST("matches on the values of property lists") {
+  plist::Value info;
+  REQUIRE(plist::parse(
+      "<plist><dict><key>Num</key><integer>10</integer><key>T</key><true/>"
+      "<key>F</key><false/><key>Str</key><string>10</string>"
+      "<key>Empty</key><string></string><key>Ver</key><string>1.10</string>"
+      "<key>Real</key><real>1.5</real><key>Data</key><data>YWI=</data>"
+      "<key>Date</key><date>2020-01-01T00:00:00Z</date><key>Arr</key><array>"
+      "<string>a</string><string>b</string></array><key>ArrN</key><array>"
+      "<integer>1</integer></array><key>Dict</key><dict><key>k</key>"
+      "<string>v</string></dict></dict></plist>",
+      info));
+  requirements::Context context;
+  context.infoPlist = &info;
+
+  for (const char *text :
+       {"info[Num] exists", "info[T] exists", "info[Missing] absent",
+        "info[Str] >= \"9\"", "info[Str] = \"10\"", "info[Arr] = \"b\"",
+        "info[Arr] exists", "info[Arr] >= \"a\"", "info[Arr] = *\"b\"*",
+        "info[Ver] >= \"1.9\"", "info[Ver] < \"1.10.00\"",
+        "info[Date] exists", "info[Dict] exists", "info[Empty] exists",
+        "info[Empty] = \"\"", "info[Str] >= \"010\"",
+        "info[Str] <= \"010\"", "info[Str] < \"18446744073709551627\"",
+        "info[Date] = timestamp \"20200101000000Z\"",
+        "info[Date] >= timestamp \"20200101000000Z\"",
+        "info[Date] > timestamp \"20190101000000Z\"", "! info[F] exists",
+        "! info[T] = \"true\"", "entitlement[x] absent"}) {
+    ut::Context name(text);
+    CHECK(satisfies(text, context));
+  }
+
+  for (const char *text :
+       {"info[F] exists", "info[Missing] exists", "info[F] absent",
+        "info[T] absent", "info[Arr] absent", "info[Num] = \"10\"",
+        "info[Num] >= \"9\"", "info[Num] < \"9\"", "info[T] = \"true\"",
+        "info[T] = \"1\"", "info[T] >= \"1\"", "info[Arr] = \"c\"",
+        "info[ArrN] = \"1\"", "info[Ver] < \"1.9\"",
+        "info[Ver] > \"1.10.0\"", "info[Ver] >= \"1.10a\"",
+        "info[Real] = \"1.5\"", "info[Date] = \"2020-01-01\"",
+        "info[Dict] = \"v\"", "info[Data] = \"ab\"", "info[Str] > \"010\"",
+        "info[Str] > \"18446744073709551626\"", "info[Str] = \"10000\"*",
+        "info[Str] = *\"\"*", "info[Str] = \"\"*", "info[Str] = *\"\"",
+        "info[Empty] = *\"\"*", "info[Empty] = \"\"*",
+        "info[Date] > timestamp \"20200101000000Z\"",
+        "info[Date] < timestamp \"20190101000000Z\""}) {
+    ut::Context name(text);
+    CHECK(!satisfies(text, context));
+  }
+}
+
+TEST("absent certificates and attributes") {
+  // Without the certificate, "absent" is false as well: a requirement that
+  // rules out an extension must not accept ad hoc code. As with Apple's
+  // codesign on macOS 26, date fields are the exception.
+  requirements::Context context;
+
+  for (const char *text :
+       {"certificate leaf[subject.CN] absent",
+        "certificate 3[subject.CN] absent",
+        "certificate leaf[field.1.2.3] absent",
+        "certificate leaf[policy.1.2.3] absent"}) {
+    ut::Context name(text);
+    CHECK(!satisfies(text, context));
+  }
+
+  CHECK(satisfies("certificate leaf[timestamp.1.2.3] absent", context));
+
+  requirements::Certificate leaf;
+  leaf.subject["CN"] = "Example";
+  leaf.extensions = {"1.2.4", "1.2.5"};
+  leaf.extensionTexts["1.2.4"] = "20200101000000Z";
+  leaf.extensionTexts["1.2.5"] = "text";
+  context.certificates = {leaf};
+
+  for (const char *text :
+       {"certificate leaf[field.1.2.3] absent",
+        "certificate leaf[policy.1.2.3] absent",
+        "certificate leaf[timestamp.1.2.4] exists",
+        "certificate leaf[timestamp.1.2.4] < timestamp \"20210101000000Z\"",
+        "certificate leaf[timestamp.1.2.5] absent",
+        "certificate leaf[subject.CN] >= \"Ex\""}) {
+    ut::Context name(text);
+    CHECK(satisfies(text, context));
+  }
+
+  for (const char *text :
+       {"certificate leaf[subject.CN] absent",
+        "certificate leaf[subject.O] absent",
+        "certificate 5[subject.CN] absent", "certificate 5[field.1.2.3] absent",
+        "certificate leaf[field.1.2.4] absent",
+        "certificate leaf[field.1.2.4] = \"x\"",
+        "certificate leaf[timestamp.1.2.4] absent",
+        "certificate leaf[timestamp.1.2.5] exists",
+        "certificate leaf[timestamp.1.2.4] > timestamp \"20210101000000Z\""}) {
+    ut::Context name(text);
+    CHECK(!satisfies(text, context));
+  }
 }
 
 TEST("anchor apple") {

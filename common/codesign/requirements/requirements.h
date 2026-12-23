@@ -69,6 +69,9 @@ struct Certificate {
   util::Bytes der;
   std::map<std::string, std::string> subject; // "CN", "OU", "O", ...
   std::set<std::string> extensions;           // OIDs, dotted
+  // The extensions whose value is a UTF8String, by their OIDs. Apple writes
+  // dates in this way.
+  std::map<std::string, std::string> extensionTexts;
   std::set<std::string> policies;             // OIDs, dotted
 };
 
