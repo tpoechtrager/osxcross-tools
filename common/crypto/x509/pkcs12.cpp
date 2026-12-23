@@ -35,7 +35,8 @@ const char *const OIDPBMAC1 = "1.2.840.113549.1.5.14";
 // Iteration counts above this are taken for a broken or hostile file.
 const int64_t MaxIterations = 10000000;
 
-// Nested SafeContents bags deeper than this are rejected.
+// Nested SafeContents bags and constructed OCTET STRINGs deeper than this
+// are rejected.
 const int MaxNesting = 8;
 
 struct HashName {
@@ -147,15 +148,16 @@ util::Bytes toBMPString(const std::string &text) {
 }
 
 // The content of an OCTET STRING or of an IMPLICIT one with 'tag', also
-// when it is constructed from parts (BER).
+// when it is constructed from parts (BER). 'depth' is the number of
+// constructed strings around the element.
 bool readOctets(const der::Element &element, uint8_t primitiveTag,
-                util::Bytes &octets) {
+                util::Bytes &octets, int depth = 0) {
   if (element.tag == primitiveTag) {
     octets = element.getContent();
     return true;
   }
 
-  if (element.tag != (primitiveTag | der::Constructed))
+  if (element.tag != (primitiveTag | der::Constructed) || depth >= MaxNesting)
     return false;
 
   der::Reader reader(element);
@@ -166,7 +168,7 @@ bool readOctets(const der::Element &element, uint8_t primitiveTag,
     util::Bytes partOctets;
 
     if (!reader.next(part) ||
-        !readOctets(part, der::TagOctetString, partOctets))
+        !readOctets(part, der::TagOctetString, partOctets, depth + 1))
       return false;
 
     result.insert(result.end(), partOctets.begin(), partOctets.end());

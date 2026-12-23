@@ -219,6 +219,65 @@ TEST("PBMAC1") {
                          error) == x509::PKCS12_WRONG_PASSWORD);
 }
 
+TEST("constructed OCTET STRINGs that are nested too deeply") {
+  // A PKCS#12 file without MAC with one part, an empty SafeContents, in
+  // 'levels' constructed OCTET STRINGs. They are inside the OCTET STRING
+  // of the AuthenticatedSafe, where the limit of der::convertBER() does not
+  // reach.
+  const auto wrap = [](size_t levels) {
+    // The headers, built from the inside out.
+    std::vector<util::Bytes> headers;
+    const util::Bytes primitive = der::octetString(der::sequence({}));
+    size_t size = primitive.size();
+
+    for (size_t i = 0; i < levels; ++i) {
+      util::Bytes header = {0x24};
+
+      if (size < 128) {
+        header.push_back(static_cast<uint8_t>(size));
+      } else {
+        const int count = size < 0x100 ? 1 : size < 0x10000 ? 2 : 3;
+        header.push_back(static_cast<uint8_t>(0x80 | count));
+
+        for (int shift = (count - 1) * 8; shift >= 0; shift -= 8)
+          header.push_back(static_cast<uint8_t>(size >> shift));
+      }
+
+      size += header.size();
+      headers.push_back(header);
+    }
+
+    util::Bytes content;
+
+    for (size_t i = headers.size(); i-- > 0;)
+      util::append(content, headers[i]);
+
+    util::append(content, primitive);
+    const std::string data = "1.2.840.113549.1.7.1";
+    const util::Bytes safe = der::sequence({der::sequence(
+        {der::oid(data), der::encode(der::contextTag(0, true), content)})});
+    return der::sequence(
+        {der::integer(3),
+         der::sequence({der::oid(data),
+                        der::encode(der::contextTag(0, true),
+                                    der::octetString(safe))})});
+  };
+  std::vector<util::Bytes> keys, certificates;
+  std::string error;
+
+  for (size_t levels : {0, 1, 8}) {
+    ut::Context context(std::to_string(levels));
+    CHECK(x509::readPKCS12(wrap(levels), "", keys, certificates, error) ==
+          x509::PKCS12_OK);
+  }
+
+  for (size_t levels : {9, 100, 100000}) {
+    ut::Context context(std::to_string(levels));
+    CHECK(x509::readPKCS12(wrap(levels), "", keys, certificates, error) ==
+          x509::PKCS12_INVALID);
+  }
+}
+
 TEST("broken files") {
   harness::requireOpenSSL();
   writeKeyAndCertificate("rsa:2048", "test");
