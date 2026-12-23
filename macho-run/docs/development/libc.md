@@ -125,8 +125,8 @@ Unicorn has no AVX2, so the baseline runs there.
   `qsort_b`, `heapsort` and `mergesort` sort like macOS.  
   `qsort`, `qsort_r`, `qsort_b` and `heapsort` call the
   comparison function in the order of macOS 26, so equal elements end up in the same order.
-- Patterns and ids: `fnmatch` with Darwin's flags (single-byte characters; a `[` without its `]` returns 2 once a
-  character is left to match, as on macOS 26), `getdate` with `DATEMSK` and `getdate_err`, `uuid_generate`, `uuid_generate_random`, `uuid_generate_time` (version 1 with a random node),
+- Patterns and ids: `fnmatch` with Darwin's flags, multibyte characters, classes and the ranges of the locale (an invalid
+  pattern, such as a `[` without its `]`, returns 2 once a character is left to match, as on macOS), `getdate` with `DATEMSK` and `getdate_err`, `uuid_generate`, `uuid_generate_random`, `uuid_generate_time` (version 1 with a random node),
   `uuid_parse`, `uuid_unparse` and its `_lower` and `_upper` forms, `uuid_compare`, `uuid_copy`, `uuid_clear`,
   `uuid_is_null`.  
   The regular expressions are in [Regular expressions](libraries.md#regular-expressions).
