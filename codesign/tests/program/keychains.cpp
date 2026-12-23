@@ -342,21 +342,24 @@ TEST("a PKCS#12 password from the environment or a file") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
 
   ut::RunResult result = harness::runCodesign(
-      {"-s", "Developer ID", "--keychain", pki.identityP12, path},
+      {"-s", "Developer ID", "--timestamp=none", "--keychain",
+       pki.identityP12, path},
       {"OSXCROSS_CODESIGN_PASSWORD=secret"});
   REQUIRE(result.exitCode == 0);
   CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
 
   const std::string file = ut::tmpDir() + "/password";
   const std::string env = "OSXCROSS_CODESIGN_PASSWORD_FILE=" + file;
-  const std::vector<std::string> args = {"-fs", pki.identityP12, path};
+  const std::vector<std::string> args = {"-fs", pki.identityP12,
+                                         "--timestamp=none", path};
   result = harness::runCodesign(args, {env});
   CHECK_EQ(result.exitCode, 1);
   CHECK_CONTAINS(result.err, "cannot read OSXCROSS_CODESIGN_PASSWORD_FILE");
 
   for (const char *text : {"secret", "secret\n", "secret\r\n"}) {
     REQUIRE(ut::writeFile(file, text));
-    REQUIRE(harness::runCodesign(args, {env}).exitCode == 0);
+    CHECK_EQ(harness::runCodesign(args, {env}).err,
+             path + ": replacing existing signature\n");
   }
 
   result = harness::runCodesign(args, {env, "OSXCROSS_CODESIGN_PASSWORD=x"});
