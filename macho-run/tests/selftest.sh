@@ -1746,6 +1746,7 @@ if [ -f "$RT/objc-runtime" ]; then
   objc_cf_check objc-fork "$B/tests/selftest/objc-fork.m" "$B/tests/selftest/objc-fork.expected" -fno-objc-arc -lobjc
   objc_cf_check objc-ivars "$B/tests/selftest/objc-ivars.m" "$B/tests/selftest/objc-ivars.expected" -fobjc-arc -lobjc
   objc_cf_check objc-atomic-struct "$B/tests/selftest/objc-atomic-struct.m" "$B/tests/selftest/objc-atomic-struct.expected" -fobjc-arc -lobjc
+  objc_cf_check objc-rr-race "$B/tests/selftest/objc-rr-race.m" "$B/tests/selftest/objc-rr-race.expected" -fno-objc-arc -lobjc
   objc_cf_check objc-reflect "$B/tests/selftest/objc-reflect.m" "$B/tests/selftest/objc-reflect.expected" \
     -fobjc-arc -Wno-deprecated-declarations -lobjc
 fi

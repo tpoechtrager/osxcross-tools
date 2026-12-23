@@ -1173,6 +1173,8 @@ static int class_has_default_rr(Class cls) {
   if (!ci || __atomic_load_n(&ci->rr_generation, __ATOMIC_ACQUIRE) != method_generation) {
     if (!nsobject_imps())
       return 1;
+    /* Before the lookups: a method that another thread adds during them leaves the result out of date. */
+    unsigned long generation = __atomic_load_n(&method_generation, __ATOMIC_ACQUIRE);
     int custom = lookup_imp(cls, SEL_retain) != nsobject.retain || lookup_imp(cls, SEL_release) != nsobject.release ||
                  lookup_imp(cls, SEL_autorelease) != nsobject.autorelease;
     ci = class_info(cls);
@@ -1181,7 +1183,7 @@ static int class_has_default_rr(Class cls) {
       __atomic_fetch_or(&ci->flags, CI_CUSTOM_RR, __ATOMIC_RELAXED);
     else
       __atomic_fetch_and(&ci->flags, ~CI_CUSTOM_RR, __ATOMIC_RELAXED);
-    __atomic_store_n(&ci->rr_generation, method_generation, __ATOMIC_RELEASE);
+    __atomic_store_n(&ci->rr_generation, generation, __ATOMIC_RELEASE);
     unlock_runtime();
   }
   return !(ci->flags & CI_CUSTOM_RR);
