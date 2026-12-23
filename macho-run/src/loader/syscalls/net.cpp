@@ -1104,6 +1104,12 @@ int64_t NetCall::doConnect() {
   }
 
   int rc;
+  const int fl = fcntl((int)(int32_t)a[0], F_GETFL);
+
+  // EINTR of a socket that does not block would tell the program that the connection is on its way.
+  if (fl >= 0 && (fl & O_NONBLOCK)) {
+    return connect((int)(int32_t)a[0], (sockaddr*)&ss, hl) == 0 ? 0 : fail(errno);
+  }
 
   if (int64_t g = machine.blockingCall(false, rc, [&] { return connect((int)(int32_t)a[0], (sockaddr*)&ss, hl); })) {
     return g;
