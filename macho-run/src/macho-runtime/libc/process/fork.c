@@ -16,6 +16,7 @@ extern void emu_heap_after_fork(uint64_t held, int child);
 __attribute__((weak)) void emu_zones_lock(int on) { (void)on; } /* malloc-zone.c */
 __attribute__((weak)) void emu_zones_after_fork(void) {}       /* malloc-zone.c */
 __attribute__((weak)) void emu_dyld_after_fork(void) {}        /* dlfcn.c */
+__attribute__((weak)) void emu_clock_after_fork(void) {}       /* mach-clock.c */
 
 /* pthread_atfork: PREPARE in the reverse order of registration before the fork, PARENT and CHILD in the order of
    registration after it. */
@@ -99,6 +100,7 @@ static pid_t copy_process(void) {
   if (r == 0) {
     emu_stdio_after_fork();
     emu_mach_after_fork();
+    emu_clock_after_fork(); /* its ports went with those of the parent */
   }
 
   if (r < 0) {

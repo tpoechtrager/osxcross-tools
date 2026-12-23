@@ -1,5 +1,5 @@
 /* fork while another thread is in a function of the C library that takes a lock: the child calls the function
-   once. */
+   once, and can use the clock service. */
 #include <TargetConditionals.h>
 #include <asl.h>
 #include <dlfcn.h>
@@ -87,6 +87,21 @@ static int ends(pid_t p) {
   return 0;
 }
 
+#if !TARGET_OS_WATCH
+/* The parent has a port of the clock service: its child gets one of its own. */
+static int clock_in_child(void) {
+  clock_serv_t c;
+  mach_timespec_t t;
+
+  if (host_get_clock_service(mach_host_self(), SYSTEM_CLOCK, &c))
+    return 0;
+  pid_t p = fork();
+  if (!p)
+    _exit(host_get_clock_service(mach_host_self(), SYSTEM_CLOCK, &c) || clock_get_time(c, &t));
+  return p > 0 && ends(p);
+}
+#endif
+
 int main(void) {
   struct state s = {.uid = 200000};
   pthread_t t[2];
@@ -118,6 +133,13 @@ int main(void) {
       failed = 1;
     }
   }
+
+#if !TARGET_OS_WATCH
+  if (!clock_in_child()) {
+    printf("clock: the child cannot read it\n");
+    failed = 1;
+  }
+#endif
 
   return failed;
 }

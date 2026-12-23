@@ -15,6 +15,11 @@ static mach_port_t ports[HOST_CLOCKS];
 static volatile int lock; /* ports */
 EMU_FORK_LOCK(lock, EMU_RANK_OUTER);
 
+/* Called in the child of fork (fork.c): the child does not have the ports of its parent. */
+void emu_clock_after_fork(void) {
+  ports[SYSTEM_CLOCK] = ports[CALENDAR_CLOCK] = 0;
+}
+
 kern_return_t host_get_clock_service(host_t host, clock_id_t id, clock_serv_t* clock) {
   (void)host;
 
