@@ -117,9 +117,10 @@ for the effect):
 | `ENABLE_OPENSSL=auto\|1\|0` | Probe OpenSSL 3.0 or later or LibreSSL (default), require it without the probe, or disable it. The probe result is part of the key of the library. Windows builds use `0`. |
 | `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Override the flags from `pkg-config libcrypto` or the fallback `-lcrypto`. |
 | `BUILTIN=0` | Omit the builtin backend (its SHA code stays). |
-| `CRYPTO=openssl\|builtin` | The default backend. |
+| `CRYPTO=openssl\|builtin` | The default backend. A backend that is not compiled in is an error. |
 
-xcodebuild uses only the builtin MD5 and sets `ENABLE_OPENSSL=0` unless you set it. If both backends are
+xcodebuild uses only the builtin MD5 and sets `ENABLE_OPENSSL=0` unless you set it; it accepts
+`CRYPTO=openssl`, which is meant for the other tools. If both backends are
 compiled in, the environment variable `OSXCROSS_TOOLS_CRYPTO=openssl|builtin`
 selects one when a program runs.
 

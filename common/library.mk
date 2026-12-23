@@ -211,7 +211,8 @@ ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)
 define common_lib_crypto_export
 $(COMMON_LIB_DIR_crypto)/libosxcross-tools-crypto.a: export $(1) := $$($(1))
 endef
-$(foreach v,ENABLE_OPENSSL BUILTIN CRYPTO OPENSSL_CFLAGS OPENSSL_LIBS,\
+$(foreach v,ENABLE_OPENSSL BUILTIN CRYPTO CRYPTO_MD5_ONLY OPENSSL_CFLAGS \
+  OPENSSL_LIBS,\
   $(eval $(call common_lib_crypto_export,$(v))))
 endif
 

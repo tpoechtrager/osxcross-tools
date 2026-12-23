@@ -86,6 +86,7 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 # xcodebuild uses only the builtin MD5 of the crypto module, so it does not
 # use OpenSSL (ENABLE_OPENSSL=1 would).
 ENABLE_OPENSSL ?= 0
+CRYPTO_MD5_ONLY = 1
 COMMON_MODULES = codesign crypto
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)

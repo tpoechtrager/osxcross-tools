@@ -285,6 +285,26 @@ if grep -q '^crypto: openssl' "$out"; then
   esac
 fi
 
+# A default backend that is not compiled in is an error. xcodebuild uses
+# only MD5 and builds without OpenSSL, whatever the others use.
+for args in "CRYPTO=bultin" "CRYPTO=openssl ENABLE_OPENSSL=0" \
+    "CRYPTO=builtin BUILTIN=0"; do
+  # $args is split into the arguments.
+  if env -i PATH="$PATH" HOME="$HOME" LC_ALL=C "$gnuMake" -C "$src" -n \
+      CXX="$work/cxx" CC="$cc" $args > "$out" 2>&1 ||
+      ! grep -q "not a backend that is compiled in" "$out"; then
+    fail "make $args is not refused"
+  else
+    echo "ok   make $args is refused"
+  fi
+done
+change
+build
+if grep -q '^crypto: openssl' "$out"; then
+  build CRYPTO=openssl
+  echo "ok   make CRYPTO=openssl builds xcodebuild, too"
+fi
+
 change
 pch=0
 build

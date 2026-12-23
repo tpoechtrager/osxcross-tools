@@ -18,7 +18,8 @@
 #                       is always compiled in.
 #   CRYPTO=openssl|builtin
 #                       the default backend (default: openssl if OpenSSL is
-#                       used, else builtin)
+#                       used, else builtin). A backend that is not compiled
+#                       in is an error.
 #
 # Both backends can be compiled in; OSXCROSS_TOOLS_CRYPTO then selects one at
 # run time (see crypto.h). The result of the test in auto mode is kept in
@@ -30,6 +31,8 @@
 #   CRYPTO_ROOT         the root of the repository
 #   CRYPTO_PROBE_DIR    where the result of the test is kept
 #   CXX, CXXFLAGS (may be empty), LDFLAGS, PLATFORM
+#   CRYPTO_MD5_ONLY=1   if it uses only MD5, so that CRYPTO=openssl for the
+#                       other tools is not an error without OpenSSL
 #
 # It sets:
 #
@@ -120,6 +123,15 @@ endif
 ifeq ($(OPENSSL_USED)$(BUILTIN_CRYPTO_SRCS),)
 ifeq ($(CRYPTO_CLEAN_ONLY),)
 $(error no crypto backend: OpenSSL is not used and BUILTIN=0)
+endif
+endif
+
+ifeq ($(CRYPTO_CLEAN_ONLY),)
+CRYPTO_BACKENDS := $(if $(OPENSSL_USED),openssl) \
+  $(if $(BUILTIN_CRYPTO_SRCS),builtin) $(if $(CRYPTO_MD5_ONLY),openssl)
+ifneq ($(filter-out $(CRYPTO_BACKENDS),$(CRYPTO)),)
+$(error CRYPTO=$(CRYPTO): not a backend that is compiled in \
+  (openssl needs OpenSSL, builtin needs BUILTIN other than 0))
 endif
 endif
 
