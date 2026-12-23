@@ -235,46 +235,6 @@ bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
   return ok;
 }
 
-bool replaceFile(const std::string &path, const std::vector<uint8_t> &data) {
-  const std::string target = getRealPath(path);
-  struct stat st;
-
-  if (stat(target.c_str(), &st))
-    return false;
-
-  std::string pattern = target + ".cstemp.XXXXXX";
-  std::vector<char> name(pattern.begin(), pattern.end());
-  name.push_back('\0');
-  const int fd = mkstemp(name.data());
-
-  if (fd >= 0) {
-    const bool ok = writeAll(fd, data.data(), data.size()) &&
-                    !fchmod(fd, st.st_mode & 07777);
-    int saved = errno;
-
-    if (close(fd) && ok)
-      saved = errno;
-
-    if (ok && !rename(name.data(), target.c_str()))
-      return true;
-
-    unlink(name.data());
-    errno = ok ? errno : saved;
-    return false;
-  }
-
-  const int out = open(target.c_str(), O_WRONLY | O_TRUNC);
-
-  if (out < 0)
-    return false;
-
-  const bool ok = writeAll(out, data.data(), data.size());
-  const int saved = errno;
-  close(out);
-  errno = saved;
-  return ok;
-}
-
 bool copyFile(const std::string &from, const std::string &to,
               unsigned mode) {
   const int in = open(from.c_str(), O_RDONLY);
@@ -322,6 +282,10 @@ bool renameFile(const std::string &from, const std::string &to) {
 
 bool renameFileOver(const std::string &from, const std::string &to) {
   return !rename(from.c_str(), to.c_str());
+}
+
+bool makeHardLink(const std::string &from, const std::string &to) {
+  return !link(from.c_str(), to.c_str());
 }
 
 bool removeFile(const std::string &path) { return !unlink(path.c_str()); }

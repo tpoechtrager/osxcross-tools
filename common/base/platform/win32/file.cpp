@@ -484,65 +484,6 @@ bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
   return writeAll(file.handle, data.data(), data.size());
 }
 
-bool replaceFile(const std::string &path, const std::vector<uint8_t> &data) {
-  const std::string target = getRealPath(path);
-  FileInfo info;
-
-  if (!getFileInfo(target, true, info))
-    return false;
-
-  const bool readOnly = !(info.mode & 0200);
-  static unsigned counter = 0;
-  const std::string temporary =
-      target + ".cstemp." + std::to_string(GetCurrentProcessId()) + "." +
-      std::to_string(counter++);
-  Handle file(CreateFileW(nativePath(temporary).c_str(), GENERIC_WRITE, 0,
-                          nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL,
-                          nullptr));
-
-  if (file.isValid()) {
-    const bool ok = writeAll(file.handle, data.data(), data.size());
-    const int saved = errno;
-    file.close();
-
-    if (ok) {
-      // Windows does not replace a read-only file.
-      clearReadOnly(target);
-
-      if (MoveFileExW(nativePath(temporary).c_str(),
-                      nativePath(target).c_str(),
-                      MOVEFILE_REPLACE_EXISTING)) {
-        if (readOnly)
-          makeReadOnly(target, true);
-
-        return true;
-      }
-
-      win32::setErrnoFromLastError();
-      DeleteFileW(nativePath(temporary).c_str());
-
-      if (readOnly)
-        makeReadOnly(target, true);
-
-      return false;
-    }
-
-    DeleteFileW(nativePath(temporary).c_str());
-    errno = saved;
-    return false;
-  }
-
-  // The directory is not writable: overwrite the file.
-  Handle out(CreateFileW(nativePath(target).c_str(), GENERIC_WRITE,
-                         FILE_SHARE_READ, nullptr, TRUNCATE_EXISTING,
-                         FILE_ATTRIBUTE_NORMAL, nullptr));
-
-  if (!out.isValid())
-    return fail(GetLastError());
-
-  return writeAll(out.handle, data.data(), data.size());
-}
-
 bool copyFile(const std::string &from, const std::string &to,
               unsigned mode) {
   if (!CopyFileW(nativePath(from).c_str(), nativeEntry(to).c_str(), TRUE))
@@ -566,8 +507,29 @@ bool renameFile(const std::string &from, const std::string &to) {
 }
 
 bool renameFileOver(const std::string &from, const std::string &to) {
-  if (!MoveFileExW(nativeEntry(from).c_str(), nativeEntry(to).c_str(),
-                   MOVEFILE_REPLACE_EXISTING))
+  const DWORD attributes = getAttributes(to);
+  // Windows does not replace a read-only file.
+  const bool readOnly = attributes != INVALID_FILE_ATTRIBUTES &&
+                        (attributes & FILE_ATTRIBUTE_READONLY);
+
+  if (readOnly)
+    clearReadOnly(to);
+
+  if (MoveFileExW(nativeEntry(from).c_str(), nativeEntry(to).c_str(),
+                  MOVEFILE_REPLACE_EXISTING))
+    return true;
+
+  const DWORD error = GetLastError();
+
+  if (readOnly)
+    makeReadOnly(to, true);
+
+  return fail(error);
+}
+
+bool makeHardLink(const std::string &from, const std::string &to) {
+  if (!CreateHardLinkW(nativeEntry(to).c_str(), nativeEntry(from).c_str(),
+                       nullptr))
     return fail(GetLastError());
 
   return true;

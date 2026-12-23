@@ -29,7 +29,34 @@ bool readRegularFile(const std::string &path, Bytes &data) {
 }
 
 bool replaceFile(const std::string &path, const Bytes &data) {
-  return platform::replaceFile(path, data);
+  const std::string target = getRealPath(path);
+  platform::FileInfo info;
+  const bool exists = platform::getFileInfo(target, true, info);
+
+  if (!exists && errno != ENOENT)
+    return false;
+
+  uint8_t random[8];
+
+  if (!platform::getRandomBytes(random, sizeof(random)))
+    return false;
+
+  // Not made of the name of the file, which may be as long as it can be.
+  const std::string temporary =
+      joinPath(getDirName(target), ".cstemp." + toHex(random, sizeof(random)));
+  platform::SignalBlock block;
+
+  if (!platform::createReplacement(exists ? target : std::string(), temporary,
+                                   data))
+    return false;
+
+  if (platform::renameFileOver(temporary, target))
+    return true;
+
+  const int error = errno;
+  platform::removeFile(temporary);
+  errno = error;
+  return false;
 }
 
 bool writeFile(const std::string &path, const Bytes &data) {

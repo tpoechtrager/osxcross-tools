@@ -165,12 +165,16 @@ public:
   uint64_t written;
 };
 
-// Replaces the content of an existing file and keeps its mode. The data is
-// written to a new file next to it, which is then renamed, so that a
-// program that has the old file open keeps its content and a failure
-// leaves the old file. If the directory is not writable, the file is
-// overwritten in place.
-bool replaceFile(const std::string &path, const std::vector<uint8_t> &data);
+// Writes a new file at 'path', which must not exist, that is to be renamed over
+// 'original'. It gets the owner, the mode, the ACL and the extended attributes
+// of the user of 'original', but not com.apple.cs.*, the signature of a file
+// that is not Mach-O. If the owner cannot be kept, it is not setuid or setgid.
+// ACLs and attributes that cannot be set are ignored. Windows: only the
+// read-only attribute. If 'original' is empty, the file is like any new one.
+// The data is on the disk when the function returns; no file is left after an
+// error.
+bool createReplacement(const std::string &original, const std::string &path,
+                       const std::vector<uint8_t> &data);
 
 // Copies the content of a file to a new file with 'mode'; 'to' must not
 // exist.
@@ -185,8 +189,31 @@ bool renameFile(const std::string &from, const std::string &to);
 // Moves a file over 'to' on the same filesystem. An existing file or symbolic
 // link at 'to' is replaced in one step (rename() on POSIX, MoveFileEx() with
 // MOVEFILE_REPLACE_EXISTING on Windows): a reader sees the old or the new
-// file and never none. Not for directories.
+// file and never none. Not for directories. If both are names of the same file,
+// POSIX keeps both.
 bool renameFileOver(const std::string &from, const std::string &to);
+
+// Gives a file a second name on the same filesystem. Not every filesystem can
+// do it, and Linux may allow it only for one's own files.
+bool makeHardLink(const std::string &from, const std::string &to);
+
+// Holds back what would end the program from outside (SIGINT, SIGTERM and
+// SIGHUP; on Windows the events of the console) for the lifetime of the
+// object, so that several files change together. The destructor lets it
+// happen.
+class SignalBlock {
+public:
+  SignalBlock();
+  ~SignalBlock();
+  SignalBlock(const SignalBlock &) = delete;
+  SignalBlock &operator=(const SignalBlock &) = delete;
+
+  // Whether something was held back.
+  bool isPending() const;
+
+private:
+  void *impl;
+};
 
 // Deletes a file or a symbolic link, not a directory.
 bool removeFile(const std::string &path);

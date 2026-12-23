@@ -32,11 +32,11 @@ bool readFile(const std::string &path, Bytes &data);
 // or a device, which may have no end.
 bool readRegularFile(const std::string &path, Bytes &data);
 
-// Replaces the content of an existing file and keeps its mode. The data is
-// written to a new file next to it, which is then renamed, so that a
-// program that has the old file open keeps its content and a failure
-// leaves the old file. If the directory is not writable, the file is
-// overwritten in place.
+// Replaces a file, or creates it. The data is written to a new file next to
+// it, which is then renamed, so that a program that has the old file open keeps
+// its content and a failure leaves the old file. The new file has the metadata
+// of the old one (platform::createReplacement()). A symbolic link is followed.
+// Fails if the directory is not writable.
 bool replaceFile(const std::string &path, const Bytes &data);
 
 // Creates or overwrites a file ("-" is the standard output).
