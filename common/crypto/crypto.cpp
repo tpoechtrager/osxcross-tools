@@ -135,7 +135,7 @@ bool isLess(const Bytes &a, const Bytes &b) {
 bool checkRSAPublicKey(const RSAPublicKey &key, std::string &error) {
   const size_t bits = bitLength(key.modulus);
 
-  if (bits > 8192) {
+  if (bits < 1024 || bits > 8192) {
     error = "RSA keys with a modulus of " + std::to_string(bits) +
             " bits are not supported";
     return false;

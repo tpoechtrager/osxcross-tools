@@ -442,7 +442,7 @@ write them:
 - apps with an architecture that does not seal the resources  
 - resource rules or sets of requirements that need too much time or memory  
 - bundles that contain themselves through symbolic links  
-- certificates and signatures with RSA keys of more than 8192 bits  
+- certificates and signatures with RSA keys of less than 1024 or more than 8192 bits  
 - CMS signatures whose signature algorithm is not RSA PKCS #1 v1.5 or ECDSA with SHA-1 or SHA-2,  
   or does not fit the key  
 - time-stamp tokens that do not follow RFC 3161, such as those with an unknown version, a critical  

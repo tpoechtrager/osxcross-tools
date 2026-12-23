@@ -305,6 +305,31 @@ TEST("RSA keys beyond the limits of the modulus and the exponent") {
     CHECK(!backend->verifyRSA(key, crypto::SHA256, digest.data(),
                               digest.size(), util::Bytes(1024, 1), error));
     CHECK(error.find("modulus of") == std::string::npos);
+
+    // 1023 bits, one less than the minimum.
+    key.modulus = util::Bytes(128, 0xff);
+    key.modulus[0] = 0x7f;
+    CHECK(!backend->verifyRSA(key, crypto::SHA256, digest.data(),
+                              digest.size(), util::Bytes(128, 1), error));
+    CHECK_EQ(error, "RSA keys with a modulus of 1023 bits are not supported");
+    // 1024 bits.
+    key.modulus[0] = 0xff;
+    CHECK(!backend->verifyRSA(key, crypto::SHA256, digest.data(),
+                              digest.size(), util::Bytes(128, 1), error));
+    CHECK(error.find("modulus of") == std::string::npos);
+  }
+
+  // A private key of 512 bits does not sign.
+  const crypto::RSAPrivateKey small =
+      readRSAKey(harness::generateKey("rsa:512", "small.pem"));
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    util::Bytes signature;
+    std::string error;
+    CHECK(!backend->signRSA(small, crypto::SHA256, digest.data(),
+                            digest.size(), signature, error));
+    CHECK_EQ(error, "RSA keys with a modulus of 512 bits are not supported");
   }
 
   // Up to 3072 bits, the exponent may be long.
