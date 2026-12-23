@@ -79,11 +79,10 @@ public:
         failed = false;
         return READ_DATA;
       }
-
-      if (e.isRegular() && e.nlink > 1 &&
-          !extractor.planLink(e.name, error))
-        return STOP;
     }
+
+    if (e.isRegular() && e.nlink > 1 && !extractor.planLink(e.name, error))
+      return STOP;
 
     // Is it a later link whose data is the placeholder?
     if (e.isRegular() && e.nlink > 1 && e.size >= CpioPlaceholderSize &&
