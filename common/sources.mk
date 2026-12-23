@@ -60,6 +60,7 @@ MODULE_SRCS_formats = \
   formats/image/apfs/object.cpp \
   formats/image/apfs/records.cpp \
   formats/image/apfs/volume-info.cpp \
+  formats/image/apfs/volume.cpp \
   formats/image/decmpfs.cpp \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
