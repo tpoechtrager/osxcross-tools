@@ -379,7 +379,7 @@ std::unique_ptr<Cpu> makeUnicornCpu(ArchKind arch, const CpuOptions& o, CpuHandl
 
 // Creates the experimental runner with dynarmic (dynarmic/dynarmic.cpp) for arm64 programs. Only with HAVE_DYNARMIC.
 // CACHEDIR is for the translations of real threads ("": they are not kept), with at most CACHESIZE megabytes.
-std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h, bool realThreads, const std::string& cacheDir, uint64_t cacheSize);
+std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h, bool ilp32, bool realThreads, const std::string& cacheDir, uint64_t cacheSize);
 
 // The commit of dynarmic that was built in.
 std::string dynarmicCommit();

@@ -48,10 +48,10 @@ refused() { # text options...
 for o in "--gdb 0" --check-align "--cpu max" "--max-insns 5"; do refused "${o%% *} needs Unicorn" $o; done
 refused "mutually exclusive" --unicorn
 refused "mutually exclusive" --native
-for a in arm64_32 armv7 x86_64; do # a program with only a header
+for a in armv7 x86_64; do # a program with only a header
   python3 - "$OUT/$a" $a <<'PY'
 import struct, sys
-kinds = {"arm64_32": (0x200000c, 1), "armv7": (12, 9), "x86_64": (0x1000007, 3)}
+kinds = {"armv7": (12, 9), "x86_64": (0x1000007, 3)}
 wide = sys.argv[2] == "x86_64"
 open(sys.argv[1], "wb").write(struct.pack("<7I", 0xfeedfacf if wide else 0xfeedface, *kinds[sys.argv[2]], 2, 0, 0, 0) + bytes(4096))
 PY

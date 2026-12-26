@@ -1,10 +1,11 @@
 # The dynarmic backend (experimental)
 
-A prototype that runs `arm64` and `arm64e` programs with [dynarmic](https://github.com/darlinghq/dynarmic) instead of Unicorn, on  
+A prototype that runs `arm64`, `arm64e` and `arm64_32` programs with [dynarmic](https://github.com/darlinghq/dynarmic) instead of Unicorn, on  
 x86_64 Linux hosts only. It is not in normal builds. A loader that is built with it uses it by default.
 
 - [Building and using it](#building-and-using-it)
 - [Choice of the backend](#choice-of-the-backend)
+- [arm64_32](#arm64_32)
 - [Messages](#messages)
 - [Memory](#memory)
 - [Running](#running)
@@ -41,13 +42,13 @@ The commands are in [build.sh](../../../src/loader/cpu/dynarmic/build.sh).
 Without an option, the loader chooses in this order:
 
 1. native mode, if the CPU of the host can run the program
-2. dynarmic, for `arm64` and `arm64e` programs
+2. dynarmic, for `arm64`, `arm64e` and `arm64_32` programs
 3. Unicorn, for everything else
 
 It uses Unicorn instead of dynarmic
 
 - with `--gdb`, `--check-align`, `--cpu` or `--max-insns`
-- for programs built with AddressSanitizer, LeakSanitizer or ThreadSanitizer, see [Memory](#memory)
+- for 64-bit programs built with AddressSanitizer, LeakSanitizer or ThreadSanitizer, see [Memory](#memory)
 - for programs with a segment above 64 TB
 - if it cannot reserve 64 TB of address space, for example because of `ulimit -v`
 
@@ -63,6 +64,17 @@ and `--max-insns`.
 
 Programs that the program starts choose again for their own file. After `--unicorn` or `--dynarmic` they get  
 the same option.
+
+## arm64_32
+
+`arm64_32` programs are AArch64 code with pointers of 4 bytes, so all their memory is below 4 GB.  
+**Jumps above 4 GB:** Clang loads some constants of 4 bytes with an 8-byte `ldr` and jumps to the result, for  
+example with an indirect `goto`. Apple's CPUs take only the low 32 bits. The backend goes on there if the low  
+half is mapped, as Unicorn does (`DynarmicCpu::ExceptionRaised`). Each such jump leaves the translated code.  
+Data accesses above 4 GB fault.
+
+A universal watchOS program with an `armv7k` slice runs that slice in Unicorn on an x86_64 host.  
+`--arch arm64_32` selects the other one, also together with `--dynarmic`.
 
 ## Messages
 
@@ -238,6 +250,7 @@ tests/dynarmic/cache.sh
 ```
 
 The first one runs the self-tests with `--dynarmic`, also for `arm64e`, and with `MACHO_RUN_GREEN=1` with green threads.  
+`MACHO_RUN_ARCH=arm64_32` without `MACHO_RUN_PLATFORM` runs those of `arm64_32`.  
 Without `MACHO_RUN_ONLY`, the larger checks at the end of the  
 script run too, and some of them use Unicorn.
 

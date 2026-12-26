@@ -25,8 +25,9 @@ const unsigned MaxSteps = 4096;
 thread_local DynarmicCpu::Thread* DynarmicCpu::tc = nullptr;
 thread_local std::unique_lock<std::mutex>* DynarmicCpu::tlk = nullptr;
 
-DynarmicCpu::DynarmicCpu(CpuHandler* h, bool realThreads, const std::string& cacheDir, uint64_t cacheSize)
-    : handler(h), real(realThreads) {
+DynarmicCpu::DynarmicCpu(CpuHandler* h, bool ilp32, bool realThreads, const std::string& cacheDir,
+                         uint64_t cacheSize)
+    : handler(h), ilp32(ilp32), real(realThreads) {
   void* p = reserveArena();
 
   if (p == MAP_FAILED) {
@@ -1247,6 +1248,15 @@ void DynarmicCpu::ExceptionRaised(uint64_t pc, A64::Exception e) {
     }
 
     Reading lock(*this);
+    const uint64_t low = (uint32_t)pc;
+
+    // arm64_32: Clang loads 4 byte constants with an 8 byte ldr and jumps to the result, and the CPU takes 32-bit
+    // addresses. The run goes on at the low half if that is mapped, as UnicornCpu::onFetchHigh.
+    if (ilp32 && pc != low && low && allowed(low, 4, 0)) {
+      jit.SetPC(low);
+      return;
+    }
+
     raise(pc, Fetch);
   } else {
     interrupt(e == A64::Exception::Breakpoint ? 7 : 1);
@@ -1382,6 +1392,7 @@ bool dynarmicCanReserve() {
   return true;
 }
 
-std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h, bool realThreads, const std::string& cacheDir, uint64_t cacheSize) {
-  return std::unique_ptr<Cpu>(new dynarmic::DynarmicCpu(h, realThreads, cacheDir, cacheSize));
+std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h, bool ilp32, bool realThreads, const std::string& cacheDir,
+                                     uint64_t cacheSize) {
+  return std::unique_ptr<Cpu>(new dynarmic::DynarmicCpu(h, ilp32, realThreads, cacheDir, cacheSize));
 }

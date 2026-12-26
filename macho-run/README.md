@@ -92,7 +92,7 @@ sudo apt install pkg-config libunicorn-dev  # optional
 
 - **Unicorn:** If no suitable version of Unicorn is installed, the first build downloads and builds it.
 
-- **dynarmic:** Add `DYNARMIC=1` to the command below to build it in. Then it is used by default for `arm64` and `arm64e` programs.
+- **dynarmic:** Add `DYNARMIC=1` to the command below to build it in. Then it is used by default for `arm64`, `arm64e` and `arm64_32` programs.
 
 Then run
 

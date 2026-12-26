@@ -264,8 +264,8 @@ static bool usesSanitizerMemory(const Options& o, const Bytes& d) {
   return false;
 }
 
-// Whether dynarmic can run the slice that would otherwise run under Unicorn: arm64 or arm64e, without an option or a feature
-// that dynarmic lacks.
+// Whether dynarmic can run the slice that would otherwise run under Unicorn: arm64, arm64e or arm64_32, without an
+// option or a feature that dynarmic lacks.
 static bool dynarmicRuns(const Options& o) {
   if (o.gdbPort >= 0 || o.checkAlign || o.cpuGiven || o.maxInsns) {
     return false;
@@ -281,8 +281,10 @@ static bool dynarmicRuns(const Options& o) {
                                   : readImage(o.program, model->subtype, model->kind == ARCH_ARM64,
                                               model->kind == ARCH_X86_64, model->kind == ARCH_I386);
 
-  return imageIs64(d) && fixedHighest(d) <= DynarmicMemoryEnd && !usesSanitizerMemory(o, d) &&
-         dynarmicCanReserve();
+  // All memory of an arm64_32 program is below 4 GB, also that of the sanitizers.
+  const bool fits = imageIsA32(d) || (imageIs64(d) && fixedHighest(d) <= DynarmicMemoryEnd && !usesSanitizerMemory(o, d));
+
+  return fits && dynarmicCanReserve();
 }
 
 std::string dynarmicHint(const Options& o, const char* lead) {

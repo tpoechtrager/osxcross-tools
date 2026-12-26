@@ -1,4 +1,4 @@
-// The experimental dynarmic backend (make DYNARMIC=1): arm64 and arm64e programs on x86_64 Linux. See
+// The experimental dynarmic backend (make DYNARMIC=1): arm64, arm64e and arm64_32 programs on x86_64 Linux. See
 // docs/development/loader/dynarmic.md.
 #pragma once
 #include <atomic>
@@ -45,7 +45,8 @@ enum Access { Read = 1, Write = 2, Fetch = 3 }; // Fault::access
 // threads, one after the other.
 class DynarmicCpu : public Cpu, private A64::UserCallbacks {
 public:
-  DynarmicCpu(CpuHandler* h, bool realThreads, const std::string& cacheDir, uint64_t cacheSize);
+  // ILP32: the program is arm64_32.
+  DynarmicCpu(CpuHandler* h, bool ilp32, bool realThreads, const std::string& cacheDir, uint64_t cacheSize);
 
   // ---- memory ----
   bool map(uint64_t addr, uint64_t size, int prot) override;
@@ -264,6 +265,7 @@ private:
   };
 
   CpuHandler* handler;
+  const bool ilp32; // pointers of 4 bytes: the upper half of an address or argument register is undefined
   const bool real;
   uint8_t* base; // of the reservation, which stays until the process ends
   Regions regions;

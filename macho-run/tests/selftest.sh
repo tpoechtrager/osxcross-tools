@@ -20,7 +20,8 @@ EMULATOR=--unicorn
 # MACHO_RUN_DYNARMIC=1 runs them with the experimental dynarmic backend, where the loader has it (make DYNARMIC=1);
 # with MACHO_RUN_GREEN=1 also --green-threads.
 if [ "${MACHO_RUN_DYNARMIC:-0}" = 1 ]; then
-  [ -z "$NATIVE_OPT" ] && [ $KIND = arm64 ] || { echo "selftest: skipped, dynarmic runs only arm64 and arm64e programs"; exit 0; }
+  [ -z "$NATIVE_OPT" ] && { [ $KIND = arm64 ] || [ $KIND = arm64_32 ]; } ||
+    { echo "selftest: skipped, dynarmic runs only arm64, arm64e and arm64_32 programs"; exit 0; }
   case $("$MACHO_RUN_LOADER" --dynarmic 2>&1) in *"without dynarmic"*) echo "selftest: skipped, $MACHO_RUN_LOADER has no dynarmic"; exit 0;; esac
   EMULATOR=--dynarmic; NSUF=-dynarmic
   [ "${MACHO_RUN_GREEN:-0}" = 1 ] && { EMULATOR="--dynarmic --green-threads"; NSUF=-dynarmic-green; }
@@ -1942,6 +1943,7 @@ for a in armv7k arm64_32; do
 done
 "$LIPO" -create "$OUT/fatwatch-armv7k" "$OUT/fatwatch-arm64_32" -output "$OUT/fatwatch" 2> "$OUT/fatwatch.lipo.log"
 if [ -n "$NATIVE_OPT" ]; then FAT='-:32 arm64_32:32 arm64:118'
+elif [ "$EMULATOR" != --unicorn ]; then FAT='arm64_32:32 arm64:118' # --dynarmic refuses the armv7k slice
 else FAT='-:9 armv7k:9 arm64_32:32 arm64:118'; fi
 for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; [ $a != - ] && opts="--arch $a"

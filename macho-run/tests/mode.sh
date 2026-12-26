@@ -313,7 +313,7 @@ elif [ $DY = 1 ]; then
       "$R" --dynarmic --no-ptrauth "$OUT/arm64e" brand
     t "arm64e --unicorn" 0 Unicorn "" "$R" --unicorn "$OUT/arm64e" brand
   fi
-  t "arm64_32" 0 Unicorn "$(unicorn "arm64_32 program on an x86_64 host")" "$R" "$OUT/arm64_32" brand
+  t "arm64_32" 0 dynarmic "$(dynarmic "arm64_32 program on an x86_64 host")" "$R" "$OUT/arm64_32" brand
   t "armv7" 0 Unicorn "$(unicorn "armv7 program on an x86_64 host")" "$R" "$OUT/armv7" brand
   t "arm64 --cpu" 0 Unicorn "$UMSG" "$R" --cpu max "$OUT/arm64" brand
   t "arm64 --check-align" 0 Unicorn "$UMSG" "$R" --check-align "$OUT/arm64" brand
@@ -330,7 +330,8 @@ elif [ $DY = 1 ]; then
   t "universal, --slice" 8 "" "$(dynarmic "--slice needs an emulator")" "$R" --slice 1000 "$OUT/fat64"
   t "arm64 --unicorn" 0 Unicorn "" "$R" --unicorn "$OUT/arm64" brand
   t "arm64 --dynarmic" 0 dynarmic "" "$R" --dynarmic "$OUT/arm64" brand
-  t "arm64_32 --dynarmic" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64_32" brand
+  t "arm64_32 --dynarmic" 0 dynarmic "" "$R" --dynarmic "$OUT/arm64_32" brand
+  t "armv7 --dynarmic" 118 "" "~--dynarmic runs only arm64 and arm64_32" "$R" --dynarmic "$OUT/armv7" brand
   t "arm64 MACHO_RUN_QUIET=1" 0 dynarmic "" env MACHO_RUN_QUIET=1 "$R" "$OUT/arm64" brand
   t "arm64 MACHO_RUN_UNICORN=1 without binfmt" 0 dynarmic "$DMSG" env MACHO_RUN_UNICORN=1 "$R" "$OUT/arm64" brand
   t "no 64 TB of address space" 0 Unicorn "$UMSG" bash -c 'ulimit -v 33554432; exec "$@"' sh "$R" "$OUT/arm64" brand
@@ -353,9 +354,10 @@ $UMSG" "$R" "$OUT/arm64" $how "$OUT/asan" brand
 $DMSG" "$R" "$OUT/asan" $how "$OUT/arm64" brand
     t "$how: arm64 grandchild through Unicorn" 0 dynarmic "$DMSG
 $UMSG" "$R" "$OUT/arm64" $how "$OUT/asan" $how "$OUT/arm64" brand
-    t "$how: --dynarmic, arm64_32 child" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64" $how "$OUT/arm64_32" brand
-    t "$how: arm64_32 child, MACHO_RUN_QUIET=1, --clean-env" 0 Unicorn "" env MACHO_RUN_QUIET=1 "$R" --clean-env \
-      "$OUT/arm64" $how "$OUT/arm64_32" brand
+    t "$how: --dynarmic, armv7 child" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64" $how "$OUT/armv7" brand
+    t "$how: armv7 child, MACHO_RUN_QUIET=1, --clean-env" 0 Unicorn "" env MACHO_RUN_QUIET=1 "$R" --clean-env \
+      "$OUT/arm64" $how "$OUT/armv7" brand
+    t "$how: arm64_32 child of arm64" 0 dynarmic "$DMSG" "$R" "$OUT/arm64" $how "$OUT/arm64_32" brand
   done
 
   # The hint after a fault: it is the last line of standard error, or not there.
