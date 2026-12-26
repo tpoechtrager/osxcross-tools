@@ -64,9 +64,9 @@ For a scheme build, it removes the selected targets' products and intermediate f
 `clean` only removes directories that a build created.  
 A build marks them with the file `.xc-project-build-directory`.  
 A directory that was there before the build gets no mark, even if it was empty.
-If one of the directories has no mark or contains the project,
+If a directory to remove has no mark, or is or contains a file or folder of the project,
 `clean` removes nothing and exits with status 65.  
-Directories in the DerivedData directory of a scheme need no mark.
+This also applies in the DerivedData directory of a scheme, where Xcode needs no mark.
 
 **Everything in a marked directory is removed**, including files that you put there.  
 A copy of a marked directory does not count as marked.  

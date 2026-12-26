@@ -608,6 +608,66 @@ int getProcessorCount() {
   return count > 0 ? static_cast<int>(count) : 1;
 }
 
+// The files and folders that the projects list, which clean keeps. Products
+// and other files in build directories are left out.
+std::vector<std::string>
+getReferencedFiles(const project::Container &container,
+                   const Selection &selection,
+                   const std::vector<exec::Target> &targets) {
+  static const std::set<std::string> OutputBases = {
+      "BUILD_DIR",           "BUILD_ROOT",
+      "BUILT_PRODUCTS_DIR",  "CONFIGURATION_BUILD_DIR",
+      "CONFIGURATION_TEMP_DIR", "DERIVED_FILES_DIR",
+      "DERIVED_FILE_DIR",    "DERIVED_SOURCES_DIR",
+      "DEVELOPER_DIR",       "DSTROOT",
+      "OBJROOT",             "PROJECT_TEMP_DIR",
+      "SDKROOT",             "SYMROOT",
+      "TARGET_BUILD_DIR",    "TARGET_TEMP_DIR"};
+  std::vector<std::string> files = {container.path, selection.request.xcconfig};
+
+  for (const project::Project &project : container.projects) {
+    const std::string root = project.sourceRoot();
+    files.push_back(project.path);
+
+    for (const auto &entry : project.fileReferences) {
+      project::Location location;
+
+      if (!project::locate(project, entry.first, location) ||
+          OutputBases.count(location.base))
+        continue;
+
+      std::vector<std::string> bases;
+
+      if (location.base == "SOURCE_ROOT") {
+        bases.push_back(root);
+      } else if (location.base.empty()) {
+        bases.push_back(!location.path.empty() && location.path[0] == '/'
+                            ? std::string()
+                            : root);
+      } else {
+        // A source tree that a setting names.
+        for (const exec::Target &target : targets) {
+          const std::string value = target.table.get(location.base);
+
+          if (!value.empty())
+            bases.push_back(value);
+        }
+      }
+
+      for (const std::string &base : bases) {
+        if (base.empty())
+          files.push_back(location.path);
+        else if (location.path.empty())
+          files.push_back(base);
+        else
+          files.push_back(util::joinPath(base, location.path));
+      }
+    }
+  }
+
+  return files;
+}
+
 // Runs the actions build and clean in the order of the command line.
 int build(const Options &options, const project::Container &container,
           const Selection &selection) {
@@ -625,9 +685,6 @@ int build(const Options &options, const project::Container &container,
   if (codesign && *codesign)
     execOptions.codesign = codesign;
 
-  // A target build has none.
-  const std::string derivedData =
-      selection.scheme ? selection.request.derivedDataPath : std::string();
   std::vector<std::string> actions = options.actions;
 
   if (actions.empty())
@@ -637,7 +694,9 @@ int build(const Options &options, const project::Container &container,
     std::string error;
 
     if (action == "clean") {
-      if (!exec::cleanBuild(targets, derivedData, error)) {
+      if (!exec::cleanBuild(
+              targets, getReferencedFiles(container, selection, targets),
+              selection.scheme != nullptr, error)) {
         printError(error);
         std::cout << "** CLEAN FAILED **\n\n";
         return FAILED;

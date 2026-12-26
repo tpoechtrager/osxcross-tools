@@ -564,7 +564,8 @@ TEST("clean of a scheme with an odd TARGET_TEMP_DIR") {
 }
 
 TEST("clean of a scheme with a directory that no build created") {
-  // Xcode 27.3 refuses it unless it is in DerivedData.
+  // Xcode 27.3 refuses it unless it is in DerivedData; there, too, only
+  // what a build created is removed.
   const std::string dir = harness::copyProject("tool");
   const std::string foreign = ut::tmpDir() + "/foreign";
   std::vector<std::string> args = {"-derivedDataPath", dir + "/dd",
@@ -581,9 +582,80 @@ TEST("clean of a scheme with a directory that no build created") {
 
   args[1] = ut::tmpDir();
   result = build(dir, args);
-  CHECK_EQ(result.exitCode, 0);
-  CHECK(!util::pathExists(foreign + "/Debug/tool"));
+  CHECK_EQ(result.exitCode, 65);
+  CHECK(util::pathExists(foreign + "/Debug/tool"));
   CHECK(util::pathExists(foreign + "/keep"));
+}
+
+TEST("clean of a scheme keeps a folder named like a product") {
+  const std::string dir = harness::copyProject("tool");
+  REQUIRE(ut::writeFile(dir + "/tool/src.c", "precious"));
+
+  // The project directory counts as a build directory here.
+  const ut::RunResult result =
+      build(dir, {"-scheme", "tool", "-derivedDataPath", ".",
+                  "CONFIGURATION_BUILD_DIR=" + dir, "clean"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(util::pathExists(dir + "/tool/src.c"));
+
+  // A file in its place is not removed either.
+  REQUIRE(util::removeTree(dir + "/tool"));
+  REQUIRE(ut::writeFile(dir + "/tool", "precious"));
+  CHECK_EQ(build(dir, {"-scheme", "tool", "-derivedDataPath", ".",
+                       "CONFIGURATION_BUILD_DIR=" + dir, "clean"})
+               .exitCode,
+           65);
+  CHECK(util::pathExists(dir + "/tool"));
+
+  // Also in a directory that a build created.
+  const std::string products = ut::tmpDir() + "/products";
+  std::vector<std::string> args = {
+      "-scheme",        "tool",        "-derivedDataPath",
+      dir + "/dd",      "ARCHS=x86_64", "CONFIGURATION_BUILD_DIR=" + products};
+  REQUIRE(build(dir, args).exitCode == 0);
+  REQUIRE(util::removeTree(products + "/tool"));
+  REQUIRE(ut::writeFile(products + "/tool/src.c", "precious"));
+  args.push_back("clean");
+  CHECK_EQ(build(dir, args).exitCode, 0);
+  CHECK(util::pathExists(products + "/tool/src.c"));
+}
+
+TEST("clean keeps a directory with a file that the project lists") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string out = ut::tmpDir() + "/out";
+  const std::string file = dir + "/tool.xcodeproj/project.pbxproj";
+  const std::string marker = "/* Begin PBXFileReference section */\n";
+  const std::vector<std::vector<std::string>> cases = {
+      {"-alltargets"},
+      {"-scheme", "tool", "-derivedDataPath", dir + "/dd"}};
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  REQUIRE(text.find(marker) != std::string::npos);
+  text.insert(text.find(marker) + marker.size(),
+              "\t\tAAAA00000000000000000001 = {isa = PBXFileReference; "
+              "name = data; path = \"" +
+                  out +
+                  "/Release/tool.dSYM/data\"; sourceTree = \"<absolute>\"; "
+                  "};\n");
+  REQUIRE(ut::writeFile(file, text));
+
+  for (const std::vector<std::string> &row : cases) {
+    ut::Context context(row[0]);
+    std::vector<std::string> args = row;
+    args.push_back("ARCHS=x86_64");
+    args.push_back("-configuration");
+    args.push_back("Release");
+    args.push_back("SYMROOT=" + out);
+    args.push_back("CONFIGURATION_BUILD_DIR=" + out + "/Release");
+    REQUIRE(build(dir, args).exitCode == 0);
+    REQUIRE(ut::writeFile(out + "/Release/tool.dSYM/data", "precious"));
+    args.push_back("clean");
+    const ut::RunResult result = build(dir, args);
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.err, "the sources of the project are in it");
+    CHECK(util::pathExists(out + "/Release/tool.dSYM/data"));
+    CHECK(util::pathExists(out + "/Release/tool"));
+  }
 }
 
 TEST("clean keeps the outputs of scripts outside of the build directories") {

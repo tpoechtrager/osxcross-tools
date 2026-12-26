@@ -71,19 +71,20 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
 bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
                   std::string &error);
 
-// Removes what a build made. Without a scheme (derivedData is empty), the
-// build directories go as a whole, as Apple's xcodebuild removes build/
-// (measured with -alltargets clean). With a scheme, they stay without the
-// outputs of the steps and the directory of each target's intermediate files
-// (TARGET_TEMP_DIR). Outputs outside of the build directories always stay.
+// Removes what a build made. Without a scheme, the build directories go as
+// a whole, as Apple's xcodebuild removes build/ (measured with -alltargets
+// clean). With a scheme, they stay without the outputs of the steps and the
+// directory of each target's intermediate files (TARGET_TEMP_DIR). Outputs
+// outside of the build directories always stay. referencedFiles are the
+// files and folders that the projects list.
 //
 // False with a message, and nothing is removed, if one of the build
 // directories is not marked as created by a build, if a directory to remove
-// has the sources of a target in it, or if a build is running in an OBJROOT.
-// As with Xcode, directories in derivedData, the DerivedData directory of a
-// scheme, need no mark.
+// is a source or has one in it, or if a build is running in an OBJROOT.
+// Xcode needs no mark in the DerivedData directory of a scheme; this does.
 bool cleanBuild(const std::vector<Target> &targets,
-                const std::string &derivedData, std::string &error);
+                const std::vector<std::string> &referencedFiles,
+                bool withScheme, std::string &error);
 
 } // namespace exec
 

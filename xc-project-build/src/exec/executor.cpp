@@ -836,6 +836,69 @@ private:
   }
 };
 
+// The files and directories that clean must keep: the sources and the
+// directories above them. They are kept as device and inode, so that
+// another spelling of a path, as on a case-insensitive file system, does
+// not get past the check.
+class Sources {
+public:
+  // Nothing to keep if the path does not exist. relative paths are taken from
+  // the current directory.
+  void add(const std::string &path) {
+    platform::FileInfo info;
+
+    if (path.empty() ||
+        !platform::getFileInfo(path, /*followLinks=*/false, info))
+      return;
+
+    // A link and what it points to.
+    if (info.type == platform::FILE_SYMLINK)
+      addWithParents(util::getRealPath(path));
+
+    const std::string name = util::getBaseName(path);
+    addWithParents(name == "." || name == ".."
+                       ? util::getRealPath(path)
+                       : util::joinPath(
+                             util::getRealPath(util::getDirName(path)), name));
+  }
+
+  bool has(const std::string &path) const {
+    platform::FileInfo info;
+    return platform::getFileInfo(path, /*followLinks=*/false, info) &&
+           identities.count(std::make_pair(info.device, info.file));
+  }
+
+private:
+  std::set<std::pair<uint64_t, uint64_t>> identities;
+
+  void addWithParents(const std::string &path) {
+    std::vector<std::string> paths = getParents(path);
+    paths.insert(paths.begin(), path);
+    paths.push_back("/");
+
+    for (const std::string &entry : paths) {
+      platform::FileInfo info;
+
+      if (platform::getFileInfo(entry, /*followLinks=*/false, info))
+        identities.insert(std::make_pair(info.device, info.file));
+    }
+  }
+};
+
+// The steps whose outputs are files. A directory in the place of one was
+// not made by a build.
+bool writesFiles(const plan::Step &step) {
+  for (const char *kind :
+       {"CompileC", "Ld", "Libtool", "CreateUniversalBinary",
+        "ProcessInfoPlistFile", "WriteAuxiliaryFile",
+        "ProcessProductPackaging", "ProcessProductPackagingDER"}) {
+    if (step.kind == kind)
+      return true;
+  }
+
+  return false;
+}
+
 std::string getSourcesError(const std::string &path) {
   return "unable to remove '" + path +
          "': the sources of the project are in it";
@@ -883,7 +946,8 @@ bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
 }
 
 bool cleanBuild(const std::vector<Target> &targets,
-                const std::string &derivedData, std::string &error) {
+                const std::vector<std::string> &referencedFiles,
+                bool withScheme, std::string &error) {
   BuildLock lock;
 
   for (const Target &target : targets) {
@@ -891,31 +955,71 @@ bool cleanBuild(const std::vector<Target> &targets,
       return false;
   }
 
-  std::vector<std::string> sources;
+  // What the steps write, and the directories that they build into.
+  std::set<std::string> written, files, ownDirs;
 
   for (const Target &target : targets) {
-    for (const std::string &path :
-         {target.table.get("SRCROOT"),
-          target.table.get("PROJECT_FILE_PATH")}) {
-      if (!path.empty())
-        sources.push_back(util::getRealPath(path));
+    for (const plan::Step &step : target.steps) {
+      written.insert(step.outputs.begin(), step.outputs.end());
+
+      if (writesFiles(step))
+        files.insert(step.outputs.begin(), step.outputs.end());
+    }
+
+    for (const char *name :
+         {"OBJROOT", "CONFIGURATION_BUILD_DIR", "TARGET_BUILD_DIR"}) {
+      const std::string dir = target.table.get(name);
+
+      if (!dir.empty())
+        ownDirs.insert(dir);
+    }
+  }
+
+  Sources sources;
+
+  // A project can list a file that a script generates.
+  for (const std::string &path : referencedFiles) {
+    if (!written.count(path))
+      sources.add(path);
+  }
+
+  for (const Target &target : targets) {
+    sources.add(target.table.get("SRCROOT"));
+    sources.add(target.table.get("PROJECT_FILE_PATH"));
+
+    // Inputs that no step makes, such as an Info.plist outside of SRCROOT.
+    // Those in the build directories can be products of other builds.
+    for (const plan::Step &step : target.steps) {
+      for (const std::string &input : step.inputs) {
+        const std::string path = input.empty() || input[0] == '/'
+                                     ? input
+                                     : util::joinPath(step.dir, input);
+        bool own = written.count(path) != 0;
+
+        for (const std::string &dir : ownDirs)
+          own = own || isIn(path, dir);
+
+        if (!own)
+          sources.add(path);
+      }
     }
   }
 
   const auto hasSources = [&sources](const std::string &path) {
     const std::string real = util::getRealPath(path);
-
-    for (const std::string &source : sources) {
-      if (real == "/" || isIn(source, real))
-        return true;
-    }
-
-    return false;
+    return real == "/" || sources.has(real);
   };
 
   // Everything is checked before the first file is removed.
   std::set<std::string> buildDirs;
+  std::map<std::string, std::string> unmarked; // real path -> the one given
   std::vector<std::string> paths;
+
+  const auto notCreatedError = [](const std::string &dir) {
+    return "unable to remove '" + dir + "': xc-project-build did not create "
+           "this directory. If it only has old build products, delete it "
+           "yourself";
+  };
 
   for (const Target &target : targets) {
     const std::string objRoot = target.table.get("OBJROOT");
@@ -930,7 +1034,7 @@ bool cleanBuild(const std::vector<Target> &targets,
 
       const std::string real = util::getRealPath(dir);
 
-      if (derivedData.empty()) {
+      if (!withScheme) {
         if (hasSources(dir)) {
           error = getSourcesError(dir);
           return false;
@@ -939,22 +1043,21 @@ bool cleanBuild(const std::vector<Target> &targets,
         paths.push_back(real);
       }
 
-      if (!isMarkedBuildDirectory(dir) &&
-          (derivedData.empty() ||
-           !isIn(real, util::getRealPath(derivedData)))) {
-        error = "unable to remove '" + dir + "': xc-project-build did not "
-                "create this directory. If it only has old build products, "
-                "delete it yourself";
+      if (isMarkedBuildDirectory(dir)) {
+        buildDirs.insert(real);
+      } else if (withScheme) {
+        // Only an error if something would be removed from it.
+        unmarked[real] = dir;
+      } else {
+        error = notCreatedError(dir);
         return false;
       }
-
-      buildDirs.insert(real);
     }
   }
 
   for (const Target &target : targets) {
     // The build directories go as a whole.
-    if (derivedData.empty())
+    if (!withScheme)
       break;
 
     std::vector<std::string> outputs = {target.table.get("TARGET_TEMP_DIR")};
@@ -972,21 +1075,41 @@ bool cleanBuild(const std::vector<Target> &targets,
       if (name.empty() || name == "." || name == "..")
         continue;
 
+      platform::FileInfo info;
+
+      if (files.count(path) &&
+          platform::getFileInfo(path, /*followLinks=*/false, info) &&
+          info.type == platform::FILE_DIRECTORY)
+        continue;
+
       // The output itself can be a link, which is not followed.
       const std::string real = util::joinPath(
           util::getRealPath(util::getDirName(path)), name);
+
+      bool inBuildDir = false;
 
       for (const std::string &dir : buildDirs) {
         if (real == dir || !isIn(real, dir))
           continue;
 
-        if (hasSources(real)) {
+        if (sources.has(real)) {
           error = getSourcesError(path);
           return false;
         }
 
         paths.push_back(real);
+        inBuildDir = true;
         break;
+      }
+
+      if (inBuildDir || !util::pathExists(real))
+        continue;
+
+      for (const auto &dir : unmarked) {
+        if (real != dir.first && isIn(real, dir.first)) {
+          error = notCreatedError(dir.second);
+          return false;
+        }
       }
     }
   }
