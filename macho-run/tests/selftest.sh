@@ -504,6 +504,7 @@ signals-term signals 143 -- --timeout 60 --env MODE=term
 signals-threadkill signals 0 -- --timeout 120 --env MODE=threadkill
 sigflags sigflags 0 -- --timeout 60
 sigdefault sigdefault 0 -- --timeout 300
+sigwait-outside sigwait-outside 0 -- --timeout 60
 sigchld sigchld 0 -- --timeout 60
 nocldwait nocldwait 9 -- --timeout 60
 sleep-child sleep-child 0 -- --timeout 60
@@ -514,6 +515,11 @@ if [ "$NATIVE_OPT" != --native ] && [ $MACHO_RUN_ARCH != armv6 ]; then
   TABLE="$TABLE
 long-waits long-waits 0 -- --timeout 120
 long-waits-fixed long-waits 0 -- --timeout 120 --fixed-clock --env FIXED=1"
+fi
+# A sigwait that no signal can end. Real threads wait for ever.
+if [ "$NATIVE_OPT" != --native ]; then
+  TABLE="$TABLE
+sigwait-none sigwait-outside 122 -- --timeout 60 --env MODE=none"
 fi
 # Signals that interrupt blocking calls: EINTR, or a restart with SA_RESTART, compared with macOS 26
 # (sig-eintr.expected). THREADS=1 keeps a second thread alive, so that the green threads take turns.

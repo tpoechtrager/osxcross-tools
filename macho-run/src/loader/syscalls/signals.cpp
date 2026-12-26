@@ -1331,7 +1331,7 @@ void Signals::sysSigsuspend(Thread& t, uint32_t mask) {
   // With one thread under Unicorn, or with real threads, the loader waits here for a signal from outside. Under
   // Unicorn with several threads, the runtime yields and asks again.
   if (!ready() && (!m.sched.multi() || m.cpu().realThreads())) {
-    if (!m.cpu().realThreads() && timerAt <= 0 && !watcher.joinable()) {
+    if (!m.cpu().realThreads() && timerAt <= 0 && !watcher.joinable() && !canArrive(~t.mask)) {
       t.mask = t.savedMask;
       t.hasSaved = false;
       throw Fail(EXIT_DEADLOCK, "sigsuspend waits for a signal that nothing can send, " + m.where());
@@ -1899,6 +1899,18 @@ void Signals::fireTimer() {
 bool Signals::hostSignalsPossible() {
   for (int sig = 1; sig < NSIG_D; sig++) {
     if (forwarded(sig) && act[sig].handler > 1) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool Signals::canArrive(uint32_t set) {
+  for (int sig = 1; sig < NSIG_D; sig++) {
+    // The host ignores SIGPIPE, and blocks SIGTTIN and SIGTTOU while the program does.
+    if ((set & bit(sig)) && forwarded(sig) && acts(sig) && act[sig].handler != 1 && sig != D_PIPE && sig != D_TTIN &&
+        sig != D_TTOU) {
       return true;
     }
   }

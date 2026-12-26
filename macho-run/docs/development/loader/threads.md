@@ -49,6 +49,9 @@ The other threads then get their turn, one after another.
 
 If no thread can run and none waits with a timeout, the program is deadlocked and ends with exit status 122.
 
+The only thread of a program can also wait in `pause`, `sigsuspend` or `sigwait` for a signal of another process.  
+The loader reports a deadlock there only if no such signal can end the wait, for example for an empty set of `sigwait`.
+
 The scheduler does not switch threads inside the `__emulibc` section, which contains most of the C library.  
 See [Code that green threads cannot interrupt](../runtime/c-library.md#code-that-green-threads-cannot-interrupt).  
 A thread that calls the C library in a tight loop can therefore run much longer than its turn.

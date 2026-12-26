@@ -225,4 +225,7 @@ private:
   std::vector<pthread_t> hostWaiters;
   std::atomic<bool> interruptible{false}; // a handler or the timer exists: host calls must be interruptible
   void sysSigwait(Thread& t, uint32_t set);
+  // Whether a signal of SET that another process sends can end a wait, though no handler and no timer exist. Without
+  // one, and without them, nothing ends a sigsuspend or sigwait of the only thread.
+  bool canArrive(uint32_t set);
 };
