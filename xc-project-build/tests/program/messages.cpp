@@ -170,3 +170,18 @@ TEST("several -destination build one after the other") {
   CHECK_CONTAINS(show.err, "You must specify exactly one -destination "
                            "argument.");
 }
+
+TEST("settings without effect give a warning") {
+  const ut::RunResult result = runTool(
+      {"-dry-run", "DEPLOYMENT_LOCATION=YES", "INFOPLIST_PREPROCESS=YES",
+       "INFOPLIST_FILE=x.plist", "CC=/usr/bin/gcc", "LIBTOOL=libtool",
+       "PROVISIONING_PROFILE_SPECIFIER=x"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "warning: DEPLOYMENT_LOCATION has no effect");
+  CHECK_CONTAINS(result.out, "warning: INFOPLIST_PREPROCESS has no effect");
+  CHECK_CONTAINS(result.out, "warning: CC has no effect, the build runs the "
+                             "tools that xcrun finds (in target 'tool'");
+  CHECK_NOT_CONTAINS(result.out, "warning: LIBTOOL");
+  // Ad-hoc signatures need no profile.
+  CHECK_NOT_CONTAINS(result.out, "PROVISIONING_PROFILE_SPECIFIER has");
+}

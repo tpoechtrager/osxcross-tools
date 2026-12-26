@@ -2571,6 +2571,60 @@ struct Planner {
     }
   }
 
+  // Settings that change what Xcode builds and have no effect here. Only
+  // values that would change the product are named.
+  void checkSettings() {
+    if (willSign() && !getWrapperDir().empty() && getIdentity() != "-") {
+      for (const char *setting :
+           {"PROVISIONING_PROFILE_SPECIFIER", "PROVISIONING_PROFILE"}) {
+        if (table.get(setting).empty())
+          continue;
+
+        warn(std::string("warning: ") + setting +
+             " has no effect, no provisioning profile is embedded" +
+             getWhere());
+        break;
+      }
+    }
+
+    if (isYes(table, "INFOPLIST_PREPROCESS") &&
+        !table.get("INFOPLIST_FILE").empty())
+      warn("warning: INFOPLIST_PREPROCESS has no effect, the Info.plist is "
+           "not preprocessed" +
+           getWhere());
+
+    if (isYes(table, "DEPLOYMENT_LOCATION"))
+      warn("warning: DEPLOYMENT_LOCATION has no effect, the product stays in "
+           "the build directory" +
+           getWhere());
+
+    // The tools that are used in place of these.
+    static const struct {
+      const char *setting;
+      const char *tools;
+    } Tools[] = {{"CC", "clang"},
+                 {"CXX", "clang++"},
+                 {"LD", "clang clang++ ld"},
+                 {"LDPLUSPLUS", "clang++"},
+                 {"LIBTOOL", "libtool"},
+                 {"TOOLCHAINS", ""}};
+
+    for (const auto &tool : Tools) {
+      const std::string value = table.get(tool.setting);
+
+      if (value.empty())
+        continue;
+
+      const std::vector<std::string> tools = settings::splitList(tool.tools);
+
+      if (std::find(tools.begin(), tools.end(), util::getBaseName(value)) ==
+          tools.end())
+        warn(std::string("warning: ") + tool.setting +
+             " has no effect, the build runs the tools that xcrun finds" +
+             getWhere());
+    }
+  }
+
   void warn(const std::string &warning) {
     if (std::find(warnings.begin(), warnings.end(), warning) ==
         warnings.end())
@@ -2596,6 +2650,9 @@ struct Planner {
 
     checkTarget();
     checkPackages();
+
+    if (target.kind == project::NATIVE)
+      checkSettings();
     checkTestFramework();
     writeOverlay();
     writeHeaderMaps();
