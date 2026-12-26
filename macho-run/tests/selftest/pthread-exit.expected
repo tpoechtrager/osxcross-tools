@@ -1,0 +1,47 @@
+== only status 0
+buffered
+cleanup main
+destructor main
+handler main_np=1 self_is_main=1 tsd=0
+== detached status 0
+destructor main
+late ends
+destructor late
+handler main_np=0 self_is_main=0 tsd=0
+== joinable status 0
+destructor main
+late ends
+destructor late
+handler main_np=0 self_is_main=0 tsd=0
+== unjoined status 0
+late ends
+destructor late
+main ends
+destructor main
+handler main_np=1 self_is_main=1 tsd=0
+== join-main status 0
+destructor main
+join 0 0x7
+handler main_np=0 self_is_main=0 tsd=0
+== fork-thread status 0
+child thread returns
+handler main_np=0 self_is_main=0 tsd=0
+child status 0
+handler main_np=0 self_is_main=0 tsd=0
+== fork-main status 0
+child ends
+destructor main
+handler main_np=1 self_is_main=1 tsd=0
+child status 0
+handler main_np=1 self_is_main=1 tsd=1
+== dispatch status 0
+once
+sync
+destructor main
+handler main_np=1 self_is_main=1 tsd=0
+== handler-thread status 0
+destructor main
+thread of the handler ran
+handler joined
+handler main_np=1 self_is_main=1 tsd=0
+done

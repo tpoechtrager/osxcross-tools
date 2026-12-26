@@ -398,6 +398,7 @@ thr-exit-abort thr-exit 134 -- --timeout 60 --env MODE=abort
 thr-exit-exit thr-exit 3 -- --timeout 60 --env MODE=exit
 thr-exit-main thr-exit 0 -- --timeout 60 --env MODE=main
 thr-exit-mainexit thr-exit 7 -- --timeout 60 --env MODE=mainexit
+pthread-exit pthread-exit 0 -- --timeout 60
 thr-malloc thr-malloc 0 -- --timeout 120
 bigheap bigheap 0 -- --timeout 300
 madvise madvise 0

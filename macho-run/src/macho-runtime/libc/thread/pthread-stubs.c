@@ -185,6 +185,10 @@ static struct thr main_thr = {.sig = SIG_THREAD, .id = 1, .state = 1, .tid = 1, 
 static struct thr* T[MAXT + 1] = {[1] = &main_thr};
 static int tmax = 1; /* the highest slot that has a struct */
 volatile unsigned emu_threads; /* started by pthread_create and not ended; free scales the pages it keeps by it */
+/* The threads that have not ended, the main thread and the workers included. When the last one ends, the program calls
+   exit(0), once: a handler of that call can start threads, and their end must not end the program in its middle. */
+static volatile int live = 1;
+static volatile int last_ended;
 
 /* The stacks of the threads by granule: owner[address >> GSHIFT] is the number of the thread whose stack contains the
    address, 0 for the rest. 64-bit programs take the stacks from the mmap area (up to 256 GB, the granule is 512 KB). The
@@ -773,9 +777,11 @@ static int thread_create(unsigned long* t, const void* attr, void* (*fn)(void*),
   if (!worker)
     introspect(1, th); /* PTHREAD_INTROSPECTION_THREAD_CREATE */
   __atomic_add_fetch(&emu_threads, 1, SEQ);
+  __atomic_add_fetch(&live, 1, SEQ);
   e = emu_tnew(block);
 
   if (e) {
+    __atomic_sub_fetch(&live, 1, SEQ);
     __atomic_sub_fetch(&emu_threads, 1, SEQ);
     free_slot(th);
     return e;
@@ -849,6 +855,9 @@ void pthread_exit(void* r) {
     if (__atomic_load_n(&th->detached, SEQ))
       introspect(4, th); /* PTHREAD_INTROSPECTION_THREAD_DESTROY */
   }
+  /* As on macOS, on the thread that ends last, after its destructors. */
+  if (!__atomic_sub_fetch(&live, 1, SEQ) && !__atomic_exchange_n(&last_ended, 1, SEQ))
+    exit(0);
   emu_tls_free();
   if (id != 1)
     __atomic_sub_fetch(&emu_threads, 1, SEQ);
@@ -872,6 +881,8 @@ void emu_threads_after_fork(void) {
   nwaiters = 0;
   own_pid = 0;
   emu_threads = self != 1;
+  live = 1;
+  last_ended = 0;
 }
 
 /* --- cancellation --- */
