@@ -2,8 +2,9 @@
 # Tests of the dynarmic backend that selftest.sh does not have: faults (faults.c), the options that it refuses, pointer
 # authentication (ptrauth.c, with the runtime arm64e-macos), threads that change the code or the memory of others
 # (code.c), threads that end while others look at them (ended.c), the order of memory accesses between threads
-# (litmus.c), and the results of arm64 instructions compared with those under Unicorn: each instruction of gen-insns.py
-# on its own and random sequences of them, with operands from a fixed seed. Takes about a minute.
+# (litmus.c), the rules of the Makefile that fetch for dynarmic (build-rules.sh), and the results of arm64 instructions
+# compared with those under Unicorn: each instruction of gen-insns.py on its own and random sequences of them, with
+# operands from a fixed seed. Takes about a minute.
 # Run: tests/dynarmic/run.sh [seed [sequences]]. Needs a loader with dynarmic (make DYNARMIC=1) and the runtime
 # arm64-macos. MACHO_RUN_LOADER is another loader to test.
 #
@@ -18,6 +19,7 @@ case $("$R" --dynarmic 2>&1) in *"without dynarmic"*) echo "dynarmic: skipped, $
 why=$("$B/tests/have-runtime.sh" arm64:macos) || { echo "dynarmic: skipped, $why"; exit 0; }
 
 fail=0
+"$B/tests/dynarmic/build-rules.sh" || fail=1
 for p in faults code ended litmus; do
   "$B/tests/clang-ref" -O1 -c "$B/tests/dynarmic/$p.c" -o "$OUT/$p.o" &&
     "$B/tests/link-static" -o "$OUT/$p" "$OUT/$p.o" || exit 1

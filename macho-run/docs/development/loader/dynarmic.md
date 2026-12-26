@@ -245,6 +245,7 @@ script run too, and some of them use Unicorn.
 [run.sh](../../../tests/dynarmic/run.sh) tests what a fault leaves behind and the instructions of pointer  
 authentication. It runs threads that change the code of others, and litmus tests of the memory order.  
 It checks that threads which end while others look at them do not stay in the loader.  
+[build-rules.sh](../../../tests/dynarmic/build-rules.sh), which it calls, tests the Makefile rules that fetch for dynarmic.  
 It also compares the results of about 1500 instructions, and of random sequences of them, with those  
 under Unicorn.  
 [cache.sh](../../../tests/dynarmic/cache.sh) tests the translations on disk. The tests do not use the directory of the  

@@ -182,13 +182,17 @@ $(TMP)/boost_1_92_0/boost/version.hpp:
 	. ../macho-runtime/fetch.sh && fetch_archive $(TMP)/boost_1_92_0.tar.bz2 \
 	  5c1d40cb8e19adbf740a4ec2da35b3e58f3f5804b1dce44deb53df72193cbc6c \
 	  https://archives.boost.io/release/1.92.0/source/boost_1_92_0.tar.bz2
-	tar -xjmf $(TMP)/boost_1_92_0.tar.bz2 -C $(TMP) boost_1_92_0/boost
+	@# Unpacked aside and renamed: version.hpp must not appear before all the other headers.
+	mkdir -p $(TMP)/boost.part
+	tar -xjmf $(TMP)/boost_1_92_0.tar.bz2 -C $(TMP)/boost.part boost_1_92_0/boost
+	. ../macho-runtime/fetch.sh && install_dir $(TMP)/boost.part/boost_1_92_0 $(TMP)/boost_1_92_0 boost/version.hpp
+	rmdir $(TMP)/boost.part
 	rm $(TMP)/boost_1_92_0.tar.bz2
 
 # Runs every time, but changes the file only after a build.
 $(DY_BUILD)/built: FORCE | $(DY_BOOST)/boost/version.hpp
 	@V="$(V)" cpu/dynarmic/build.sh $(DY_SRC) $(DY_BUILD) $(abspath $(DY_BOOST)) "$(firstword $(CXX))" $(UC_JOBS) \
-	  $(DYNARMIC_COMMIT)
+	  '$(DYNARMIC_COMMIT)'
 endif
 
 # Removes the objects and the program; keeps the Unicorn library.
