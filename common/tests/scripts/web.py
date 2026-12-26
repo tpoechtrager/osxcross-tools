@@ -43,8 +43,9 @@ import sys
 import threading
 import time
 
-NAMES = {"good": "localhost", "wrong": "other.example",
-         "expired": "localhost"}
+# The hosts of the certificates.
+NAMES = {"good": ["localhost"], "wrong": ["other.example"],
+         "expired": ["localhost"]}
 
 
 def run(*command, **options):
@@ -52,7 +53,7 @@ def run(*command, **options):
                    stderr=subprocess.PIPE, **options)
 
 
-def setup(directory, openssl):
+def setup(directory, openssl, names=NAMES):
     os.makedirs(directory)
     # The names are in files of their own: -subj does not replace them in every
     # version of LibreSSL.
@@ -65,10 +66,11 @@ def setup(directory, openssl):
               "default_md = sha256\npolicy = policy\nunique_subject = no\n"
               "[policy]\nCN = supplied\n")
 
-    for name, host in NAMES.items():
+    for name, hosts in names.items():
         config += ("[%s]\nbasicConstraints = critical,CA:FALSE\n"
                    "extendedKeyUsage = serverAuth\n"
-                   "subjectAltName = DNS:%s\n" % (name, host))
+                   "subjectAltName = %s\n"
+                   % (name, ",".join("DNS:" + host for host in hosts)))
 
     def write(name, text):
         with open(os.path.join(directory, name), "w") as f:
@@ -77,8 +79,8 @@ def setup(directory, openssl):
     for name in ("ca", "other-ca"):
         write(name + ".cnf", subject + "Test root " + name + "\n" + config)
 
-    for name, host in NAMES.items():
-        write(name + ".cnf", subject + host + "\n" + config)
+    for name, hosts in names.items():
+        write(name + ".cnf", subject + hosts[0] + "\n" + config)
 
     write("index.txt", "")
     write("serial", "1000\n")
@@ -91,7 +93,7 @@ def setup(directory, openssl):
              "-keyout", name + ".key", "-out", name + ".pem", "-days", "3650",
              "-config", name + ".cnf", "-extensions", "root")
 
-    for name in NAMES:
+    for name in names:
         tool("req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout",
              name + ".key", "-out", name + ".csr", "-config",
              name + ".cnf")

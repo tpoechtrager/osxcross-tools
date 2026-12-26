@@ -13,11 +13,6 @@
 
 #include "common/tests/harness/web-server.h"
 
-#include <csignal>
-
-#include <sys/wait.h>
-#include <unistd.h>
-
 #include "common/tests/harness/openssl.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/files.h"
@@ -64,41 +59,17 @@ std::vector<std::string> getTLSVersions() {
 
 WebServer::WebServer(const std::string &mode, const std::string &certificate,
                      const std::string &version)
-    : secure(!certificate.empty()), pid(-1) {
+    : secure(!certificate.empty()) {
   static int count = 0;
-  const std::string python = requirePython();
-  const std::string script = getScript();
   dir = ut::tmpDir() + "/web-server-" + std::to_string(++count);
   REQUIRE(ut::makeDirs(dir));
-  pid = fork();
-  REQUIRE(pid >= 0);
-
-  if (pid == 0) {
-    const char *const env[] = {"PATH=/usr/bin:/bin", nullptr};
-    execle(python.c_str(), python.c_str(), "-I", script.c_str(), "serve",
-           dir.c_str(), mode.c_str(), certificate.c_str(), version.c_str(),
-           nullptr, env);
-    _exit(127);
-  }
-
-  for (int i = 0; i < 500 && port.empty(); ++i) {
-    usleep(20000);
-    port = readLine(dir + "/port");
-  }
-
-  if (port.empty())
-    FAIL("web.py serve did not start");
-}
-
-WebServer::~WebServer() {
-  if (pid > 0) {
-    kill(pid, SIGKILL);
-    waitpid(pid, nullptr, 0);
-  }
+  server.reset(new ScriptServer(
+      getScript(), {"serve", dir, mode, certificate, version}, dir));
 }
 
 std::string WebServer::getURL(const std::string &path) const {
-  return (secure ? "https://localhost:" : "http://localhost:") + port + path;
+  return (secure ? "https://localhost:" : "http://localhost:") +
+         getPort() + path;
 }
 
 std::string WebServer::getRequest(int number) const {

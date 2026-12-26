@@ -18,8 +18,11 @@
 // tests/scripts/web.py. The tests that use them are skipped without python3,
 // and those that need certificates without openssl.
 
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "common/tests/harness/script-server.h"
 
 namespace harness {
 
@@ -41,11 +44,8 @@ public:
   explicit WebServer(const std::string &mode,
                      const std::string &certificate = std::string(),
                      const std::string &version = std::string());
-  ~WebServer();
-  WebServer(const WebServer &) = delete;
-  WebServer &operator=(const WebServer &) = delete;
 
-  const std::string &getPort() const { return port; }
+  const std::string &getPort() const { return server->getPort(); }
 
   // "http://localhost:<port><path>", or https with a certificate.
   std::string getURL(const std::string &path = "/") const;
@@ -59,9 +59,8 @@ public:
 
 private:
   std::string dir;
-  std::string port;
   bool secure;
-  int pid;
+  std::unique_ptr<ScriptServer> server;
 };
 
 } // namespace harness

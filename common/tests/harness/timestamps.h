@@ -18,10 +18,12 @@
 // by tests/scripts/tsa.py, and a local HTTP service with it. The tests
 // that use them are skipped without python3 or openssl.
 
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "common/base/util/bytes.h"
+#include "common/tests/harness/script-server.h"
 
 namespace harness {
 
@@ -54,9 +56,6 @@ util::Bytes makeTimestampToken(const std::string &tsa, const util::Bytes &data,
 class TestTSAServer {
 public:
   TestTSAServer(const std::string &tsa, const std::string &mode);
-  ~TestTSAServer();
-  TestTSAServer(const TestTSAServer &) = delete;
-  TestTSAServer &operator=(const TestTSAServer &) = delete;
 
   // "http://127.0.0.1:<port>/ts"
   std::string getURL() const { return url; }
@@ -68,7 +67,7 @@ public:
 private:
   std::string tsa;
   std::string url;
-  int pid;
+  std::unique_ptr<ScriptServer> server;
 };
 
 } // namespace harness
