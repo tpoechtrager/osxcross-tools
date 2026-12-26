@@ -2,6 +2,7 @@
 # relink-system.sh: after a change of macho-runtime/cxx/cxx-libc64.c only: compile it again into libc.a of the
 # current platform (MACHO_RUN_ARCH=arm64, MACHO_RUN_PLATFORM) and link libsystem again.
 set -e
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-arm64}
 . "$(dirname "$0")/../../env.sh"
 export PATH=$CLANG_DIR:$PATH
 O=$RT

@@ -4,6 +4,8 @@
 # dynamically linked program per architecture that the host runs natively. Run: tests/interface.sh. Needs the helpers
 # and the runtimes. INTERFACE_PREBUILT=1 runs the programs that an earlier run built into INTERFACE_OUT, on a host
 # without SDK and ld64.
+# Each build below names its architecture. Without one here, env.sh would export the target triple of the host.
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-armv7}
 . "$(dirname "$0")/../env.sh"
 OUT=${INTERFACE_OUT:-$TMPDIR/interface}; T=$OUT/tree
 case $(uname -s)-$(uname -m) in

@@ -6,6 +6,7 @@
 # shim (Clang). EXTRA_SITE_EXP is added to site.exp, for example set ALT_CC_UNDER_TEST ...
 # and COMPAT_OPTIONS.
 # Example: run-dejagnu.sh -o /tmp/dg execute.exp=2000*
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-armv7}
 . "$(dirname "$0")/../env.sh"
 TESTSUITE_DIR=${TESTSUITE_DIR:-${G:?set G to the directory of the GCC sources}/gcc/testsuite}
 TRIPLET=$MACHO_RUN_ARCH-apple-darwin10

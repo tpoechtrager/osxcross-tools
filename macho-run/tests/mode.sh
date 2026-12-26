@@ -4,6 +4,8 @@
 # arm64-macos, arm64_32 and armv7. MODE_PREBUILT=1 runs the programs that an earlier run built into MODE_OUT, copied to
 # a host without SDK and ld64, such as a phone. MODE_RUN is another loader to test (a relative path is relative to the
 # macho-run directory); it needs Unicorn. A 32-bit one is checked as the host of i386 or armv7 programs.
+# Each build below names its architecture. Without one here, env.sh would export the target triple of the host.
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-armv7}
 . "$(dirname "$0")/../env.sh"
 R=${MODE_RUN:-macho-run}; case $R in /*) ;; *) R=$B/$R;; esac
 OUT=${MODE_OUT:-$TMPDIR/mode}; mkdir -p "$OUT"

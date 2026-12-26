@@ -9,6 +9,7 @@
 # eh-user tls (own types, thread-local variables), mylib (a dylib of its own, found through @rpath),
 # tlv (native thread-local variables of a dylib, Clang), gcc-s (libgcc_s as a dylib), loader (symbol lookup,
 # load order and limits of the loader, tests/dylibs/loader), utime (utimensat). Without arguments all of them.
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-armv7}
 . "$(dirname "$0")/../env.sh"
 # MACHO_RUN_LOADER is the loader to test (default macho-run); a relative path is relative to the macho-run
 # directory.

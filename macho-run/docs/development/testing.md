@@ -16,6 +16,16 @@ It builds the loader, but not the native helpers and the runtimes. Run `make` fi
 For one architecture, call [selftest.sh](../../tests/selftest.sh) directly:
 
 ```sh
+tests/selftest.sh
+```
+
+This tests the architecture of the host with the macOS runtime, in native mode on Linux and under Unicorn  
+on other hosts. A 32-bit `ARM` host tests `armv7` for iOS.
+
+With `MACHO_RUN_ARCH`, the test runs under Unicorn and uses the default platform of that architecture,  
+which is `ios-sim` for `x86_64`:
+
+```sh
 MACHO_RUN_ARCH=arm64 tests/selftest.sh                          # Unicorn
 MACHO_RUN_ARCH=arm64 MACHO_RUN_NATIVE=1 tests/selftest.sh       # native mode
 ```
@@ -29,7 +39,7 @@ These variables control it:
 |---|---|
 | `MACHO_RUN_ARCH=<arch>` | architecture |
 | `MACHO_RUN_PLATFORM=<platform>` | platform, for example `macos` or `ios` |
-| `MACHO_RUN_NATIVE=1` | native mode |
+| `MACHO_RUN_NATIVE=1` | native mode, `0` selects Unicorn |
 | `MACHO_RUN_GREEN=1` | green threads, together with `MACHO_RUN_NATIVE=1` |
 | `MACHO_RUN_LOADER=<path>` | the loader to test |
 | `MACHO_RUN_HOSTTESTS=1` | also test files, error numbers and processes of the host |

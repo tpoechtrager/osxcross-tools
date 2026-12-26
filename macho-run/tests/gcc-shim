@@ -3,6 +3,7 @@
 # for armv7-apple-ios and the emulator's linker. Used to try the DejaGnu board
 # without a GCC. Set GCC_UNDER_TEST to this script.
 B=$(cd "$(dirname "$0")" && pwd)
+export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-armv7}
 cflags=(-Wno-error=unknown-argument -Wno-unknown-warning-option -Qunused-arguments -fno-common
         -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion
         -Wno-incompatible-pointer-types -Wno-return-mismatch -Wno-deprecated-non-prototype)

@@ -395,6 +395,8 @@ def main():
     c.add_argument('old')
     c.add_argument('new')
     a = ap.parse_args()
+    # For clang-ref and link-static, whose own default is the architecture of the host.
+    os.environ.setdefault('MACHO_RUN_ARCH', 'armv7')
     return cmd_compare(a) if a.cmd == 'compare' else cmd_run(a)
 
 

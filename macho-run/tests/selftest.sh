@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Self test of the emulator: every program of selftest/ in ARM and Thumb mode must end
 # the way the table says. Run: selftest.sh [-v]
-. "$(dirname "$0")/../env.sh"
+# Without MACHO_RUN_ARCH it tests the architecture of the host (see env.sh), in native mode on Linux.
+if [ -z "${MACHO_RUN_ARCH:-}" ] && [ "$(uname -s)" = Linux ]; then
+  export MACHO_RUN_NATIVE=${MACHO_RUN_NATIVE:-1}
+fi
+. "$(dirname "$0")/../env.sh" || exit
 # arm64e has the tests of arm64, linked for arm64e: under Unicorn with checked signatures.
 KIND=$MACHO_RUN_ARCH; [ $MACHO_RUN_ARCH = arm64e ] && KIND=arm64
 # MACHO_RUN_LOADER is the loader to test (default macho-run); a relative path is relative to the macho-run
@@ -32,6 +36,11 @@ if [ "${MACHO_RUN_PREBUILT:-0}" = 1 ]; then CLANG_REF=true; LINK_STATIC=true; LD
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && [ ! -d "$SDK" ]; then
   echo "selftest: $MACHO_RUN_ARCH skipped, no SDK"
   exit 0
+fi
+# A prebuilt run links nothing and needs no libc.a.
+if [ ! -f "$RT/libsystem" ] || { [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && [ ! -f "$RT/libc.a" ]; }; then
+  echo "selftest: no runtime for $MACHO_RUN_ARCH $MACHO_RUN_PLATFORM in $RT, run make" >&2
+  exit 1
 fi
 # id source expected-exit-codes (space separated alternatives) [-- loader options]
 # 116~0: should fault, but Unicorn does not (known limit, reported, not a failure)

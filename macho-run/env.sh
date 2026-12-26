@@ -6,8 +6,19 @@ CLANG_DIR=${CLANG_DIR:-$(dirname "$(command -v clang)")}
 # MACHO_RUN_SDK_DIR holds the unpacked SDKs.
 MACHO_RUN_SDK_DIR=${MACHO_RUN_SDK_DIR:-$B/sdks}
 
-# The architecture (default armv7) and its default minimum version.
-MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-armv7}
+# The architecture and its default minimum version. Without MACHO_RUN_ARCH it is that of the host, for macOS where
+# macOS has it.
+if [ -z "${MACHO_RUN_ARCH:-}" ]; then
+  case $(uname -m) in
+    x86_64 | amd64) MACHO_RUN_ARCH=x86_64;;
+    aarch64 | arm64) MACHO_RUN_ARCH=arm64;;
+    arm*) MACHO_RUN_ARCH=armv7;;
+    i?86) MACHO_RUN_ARCH=i386;;
+    *) echo "env.sh: no default architecture for a $(uname -m) host, set MACHO_RUN_ARCH" >&2
+       return 1 2>/dev/null || exit 1;;
+  esac
+  [ $MACHO_RUN_ARCH = armv7 ] || MACHO_RUN_PLATFORM=${MACHO_RUN_PLATFORM:-macos}
+fi
 case $MACHO_RUN_ARCH in
   armv6) MACHO_RUN_VER=4.2;;
   armv7k) MACHO_RUN_VER=2.0;;
