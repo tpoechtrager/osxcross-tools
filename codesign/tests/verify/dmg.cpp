@@ -19,6 +19,7 @@
 #include "sign/dmg.h"
 #include "common/codesign/signature/code-directory.h"
 #include "test-framework/files.h"
+#include "harness/encrypted-image.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -87,4 +88,34 @@ TEST("unsigned disk images") {
   CHECK_EQ(verify::verifyDiskImage(util::toBytes(content), verify::Options())
                .status,
            verify::NOT_SIGNED);
+}
+
+TEST("changes to a signed encrypted image are found") {
+  util::Bytes data = harness::makeEncryptedImage(5000);
+  std::string error;
+  REQUIRE(sign::signDiskImage(data, "small.dmg", sign::Options(), error));
+  CHECK_EQ(verify::verifyDiskImage(data, verify::Options()).status,
+           verify::VALID);
+
+  // The first and the last byte of the data and two of the header.
+  for (size_t offset : {size_t(4096), data.size() - 1, size_t(40),
+                        size_t(63)}) {
+    ut::Context context("offset " + std::to_string(offset));
+    util::Bytes changed = data;
+    changed[offset] ^= 1;
+    CHECK_EQ(verify::verifyDiskImage(changed, verify::Options()).status,
+             verify::INVALID);
+  }
+
+  // The key blobs behind the table and the free space are not signed.
+  util::Bytes changed = data;
+  changed[116] ^= 1;
+  changed[4095] ^= 1;
+  CHECK_EQ(verify::verifyDiskImage(changed, verify::Options()).status,
+           verify::VALID);
+
+  changed = data;
+  changed.push_back(0);
+  CHECK_EQ(verify::verifyDiskImage(changed, verify::Options()).status,
+           verify::INVALID);
 }

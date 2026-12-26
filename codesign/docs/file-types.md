@@ -15,18 +15,40 @@ Sign the finished image:
 ```
 
 This works with compressed images (UDZO, UDBZ, ULFO and ULMO) and with read-only images (UDRO).  
-Writable images (UDRW, `.sparseimage`) and CD masters (`.cdr`) are signed like  
+Writable images (UDRW, `.sparseimage`) and CD masters (`.cdr`) that are not encrypted are signed like  
 [any other file](#scripts-and-static-libraries): the signature is not in the image, but in its file attributes.
 
-Encrypted images are not supported. `codesign` signs them like any other file too, but Apple's tool  
-puts the signature into the image. Sign the image on a Mac instead.
-
 You can replace the signature with `-f`, but not remove it.  
+[Encrypted images](#encrypted-images) differ.  
 To give a disk image entitlements, add `--force-library-entitlements` to `--entitlements`.
 
 Large images need no memory or disk space for a copy. `codesign` only writes the new signature into  
 the file. If signing is interrupted, the data of the image stays as it is: run the command again.  
 An image with several hard links, or one that you may not write to, is copied and replaced instead.
+
+### Encrypted images
+
+Images that `hdiutil` encrypted, also writable ones and `.sparseimage` files, are signed with the  
+same commands. No password is needed, as the signature covers the encrypted data:
+
+```sh
+./codesign -s "Developer ID Application" Secret.dmg
+./codesign -vv Secret.dmg
+```
+
+The signature goes into the free space of the header of the image, so the size of the file stays.  
+An image of `hdiutil` has about 120 KB there. If the signature does not fit, `codesign` says so  
+and leaves the file as it is.
+
+`--remove-signature` works for these images, as with Apple's tool.
+
+Not supported:
+
+- images of the old format (version 1), which Apple's tool does not take as encrypted images either
+- `.sparsebundle` directories
+
+Images that are encrypted for a public key were not tested.  
+Whether Apple's notary service accepts an encrypted image was not checked.
 
 ## Scripts and static libraries
 

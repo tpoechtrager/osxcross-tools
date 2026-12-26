@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "common/base/udif/trailer.h"
+#include "dmg/encrypted.h"
 
 namespace dmg {
 
@@ -77,7 +78,11 @@ bool isDiskImage(const util::Bytes &data) {
 
 bool isDiskImage(const Source &source) {
   util::Bytes trailer;
-  return readTrailer(source, trailer);
+  return readTrailer(source, trailer) || isEncryptedImage(source);
+}
+
+const char *getFormatName(const Image &image) {
+  return image.encrypted ? "encrypted disk image" : "disk image";
 }
 
 bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
@@ -87,7 +92,11 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
 bool parseImage(const Source &source, Image &image, std::string &error) {
   util::Bytes trailer;
 
+  // As Apple's codesign, the trailer comes first.
   if (!readTrailer(source, trailer)) {
+    if (isEncryptedImage(source))
+      return parseEncryptedImage(source, image, error);
+
     error = "not a disk image";
     return false;
   }
@@ -100,6 +109,7 @@ bool parseImage(const Source &source, Image &image, std::string &error) {
   // Apple's codesign also takes the offset of an image without a
   // signature as the end of its data, and cuts it there when it signs.
   result.dataEnd = offset ? offset : trailerOffset;
+  result.signatureOffset = result.dataEnd;
   result.signatureSize = length;
 
   if (result.dataEnd > trailerOffset ||
@@ -118,9 +128,9 @@ bool parseImage(const Source &source, Image &image, std::string &error) {
     return false;
   }
 
-  result.trailer = std::move(trailer);
-  udif::setSignatureOffset(result.trailer.data(), result.dataEnd);
-  udif::setSignatureLength(result.trailer.data(), 0);
+  result.repSpecific = std::move(trailer);
+  udif::setSignatureOffset(result.repSpecific.data(), result.dataEnd);
+  udif::setSignatureLength(result.repSpecific.data(), 0);
   image = result;
   return true;
 }
@@ -141,7 +151,7 @@ bool readDiskImageSignature(const Source &source, const Image &image,
 
   util::Bytes blob(static_cast<size_t>(image.signatureSize));
 
-  if (!source.read(image.dataEnd, blob.data(), blob.size())) {
+  if (!source.read(image.signatureOffset, blob.data(), blob.size())) {
     error = "cannot read the signature";
     return false;
   }
@@ -151,7 +161,7 @@ bool readDiskImageSignature(const Source &source, const Image &image,
 }
 
 util::Bytes makeTrailer(const Image &image, size_t signatureSize) {
-  util::Bytes trailer = image.trailer;
+  util::Bytes trailer = image.repSpecific;
   udif::setSignatureLength(trailer.data(), signatureSize);
   return trailer;
 }

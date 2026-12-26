@@ -35,6 +35,15 @@ def main():
                                            signature_offset=1000))):
         common.write_file(os.path.join(out, "dmg", name), dmg.build(**args))
 
+    # Signed by Apple's codesign for the expected values of
+    # tests/program/dmg.cpp. two.dmg has the two key blobs of an image with
+    # a certificate.
+    for name, args in (("encrypted.dmg", dict(size=5000)),
+                       ("two.dmg", dict(size=100000,
+                                        blobs=((2, 564), (1, 616))))):
+        common.write_file(os.path.join(out, "dmg", name),
+                          dmg.build_encrypted(**args))
+
 
 if __name__ == "__main__":
     main()

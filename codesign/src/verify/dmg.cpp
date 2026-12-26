@@ -29,12 +29,15 @@ typedef std::pair<uint8_t, uint64_t> PageKind; // hash type and page size
 
 // Reads the image once for all CodeDirectories: the first call computes the
 // hashes of each of them that has the number of hashes that its pages need.
-PageHashes makePageHashes(const dmg::Source &source, uint64_t codeLimit,
+PageHashes makePageHashes(const dmg::Source &source, const dmg::Image &image,
                           const signature::EmbeddedSignature &embedded) {
   std::shared_ptr<std::map<PageKind, std::vector<util::Bytes>>> known(
       new std::map<PageKind, std::vector<util::Bytes>>);
 
-  return [&source, codeLimit, &embedded,
+  const uint64_t codeStart = image.dataStart;
+  const uint64_t codeLimit = image.dataEnd - image.dataStart;
+
+  return [&source, codeStart, codeLimit, &embedded,
           known](const signature::CodeDirectory &directory,
                  std::vector<util::Bytes> &hashes) {
     const PageKind kind(directory.hashType, directory.getPageSize());
@@ -54,10 +57,10 @@ PageHashes makePageHashes(const dmg::Source &source, uint64_t codeLimit,
       }
 
       std::vector<std::vector<util::Bytes>> computed;
-      const signature::ReadFunction read = [&source](uint64_t offset,
-                                                     uint8_t *buffer,
-                                                     size_t size) {
-        return source.read(offset, buffer, size);
+      const signature::ReadFunction read = [&source, codeStart](
+                                               uint64_t offset,
+                                               uint8_t *buffer, size_t size) {
+        return source.read(codeStart + offset, buffer, size);
       };
 
       if (!signature::hashPagesFrom(read, codeLimit, requests, computed))
@@ -99,9 +102,10 @@ Result verifyDiskImage(const dmg::Source &source, const Options &options) {
   } else {
     Components components;
     components.hasRepSpecific = true;
-    components.repSpecific = image.trailer;
-    checkSignature(makePageHashes(source, image.dataEnd, embedded),
-                   image.dataEnd, embedded, components, options, result);
+    components.repSpecific = image.repSpecific;
+    checkSignature(makePageHashes(source, image, embedded),
+                   image.dataEnd - image.dataStart, embedded, components,
+                   options, result);
   }
 
   return result;

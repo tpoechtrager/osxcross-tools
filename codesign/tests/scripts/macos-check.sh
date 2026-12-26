@@ -35,8 +35,9 @@
 #
 # The cases "dmg-*" sign synthetic disk images (tests/scripts/fixtures/
 # dmg.py). check also makes images with hdiutil (UDZO, UDBZ, ULFO, ULMO,
-# UDRO and APFS) for the cases "hd-*" and "cert-hd-*", which compare signs
-# with this codesign and compares byte by byte.
+# UDRO, APFS and an encrypted one with the password "test") for the cases
+# "hd-*" and "cert-hd-*", which compare signs with this codesign and
+# compares byte by byte.
 #
 # prepare needs ./codesign (make), Python 3, openssl and a Clang with
 # ld64.lld and llvm-lipo in PATH or in CODESIGN_TEST_CLANG (the bin
@@ -230,6 +231,10 @@ EOF
   cat <<'EOF'
 hd-again.dmg|hd-udzo.dmg|-s - ;; -f -s - -i com.example.again
 cert-hd-devid.dmg|hd-udzo.dmg|-s $ID_DEVID $CERT
+hd-encrypted.dmg|hd-encrypted.dmg|-s -
+hd-encrypted-again.dmg|hd-encrypted.dmg|-s - ;; -f -s - -i com.example.again
+hd-encrypted-remove.dmg|hd-encrypted.dmg|-s - ;; --remove-signature
+cert-hd-encrypted.dmg|hd-encrypted.dmg|-s $ID_DEVID $CERT
 EOF
 }
 
@@ -768,8 +773,8 @@ signWithApple() {
   restoreSearchList "$saved"
 }
 
-# Disk images in the UDIF formats of hdiutil for the cases "hd-*" and
-# "cert-hd-*". hdiutil attaches a new image while it copies the folder
+# Disk images in the UDIF formats of hdiutil and an encrypted one for the
+# cases "hd-*" and "cert-hd-*". hdiutil attaches a new image while it copies the folder
 # into it, and detaches it again.
 makeDiskImages() {
   local src=$dir/hd-src pair
@@ -786,6 +791,9 @@ makeDiskImages() {
   rm -f "$dir/input/hd-apfs.dmg"
   hdiutil create -quiet -srcfolder "$src" -volname Test -fs APFS \
     -format UDZO -o "$dir/input/hd-apfs.dmg" || exit 1
+  rm -f "$dir/input/hd-encrypted.dmg"
+  printf test | hdiutil create -quiet -size 1m -layout NONE \
+    -encryption AES-256 -stdinpass "$dir/input/hd-encrypted.dmg" || exit 1
   rm -rf "$src"
 }
 

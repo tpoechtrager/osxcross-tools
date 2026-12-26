@@ -14,7 +14,9 @@
 #ifndef OSXCROSS_CODESIGN_DMG_DMG_H
 #define OSXCROSS_CODESIGN_DMG_DMG_H
 
-// Disk images in Apple's UDIF format (.dmg) as code signing sees them.
+// Disk images as code signing sees them: Apple's UDIF format (.dmg) and the
+// encrypted images of hdiutil (see encrypted.h).
+//
 // UDIF puts its header, the 512-byte "koly" trailer, at the end of the
 // file. A signature goes between the data and the trailer, and two
 // big-endian fields in the reserved space of the trailer record its
@@ -26,6 +28,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
@@ -69,37 +72,58 @@ private:
   int64_t modificationTime;
 };
 
-// True for data that Apple's codesign takes as a disk image
-// (DiskImageRep::candidate()): a trailer with the magic "koly" and version
-// 4 at the end, and at least 8 bytes before it (measured with Apple's
-// codesign on macOS 26, which signs smaller files as plain files).
+// True for data that Apple's codesign takes as a disk image: the trailer of
+// UDIF (DiskImageRep::candidate()), with the magic "koly" and version 4 at
+// the end and at least 8 bytes before it (measured with Apple's codesign on
+// macOS 26, which signs smaller files as plain files), or the header of an
+// encrypted image.
 bool isDiskImage(const util::Bytes &data);
 bool isDiskImage(const Source &source);
 
-struct Image {
-  Image() : dataEnd(0), signatureSize(0) {}
-
-  // The end of the data that the signature covers, where the signature
-  // starts: the offset in the trailer, or the trailer if that is 0.
-  uint64_t dataEnd;
-  // 0 if the image is not signed.
-  uint64_t signatureSize;
-  // The trailer with dataEnd as the offset and 0 as the length of the
-  // signature: what Apple's codesign hashes into special slot 6 and
-  // identifies the image by.
-  util::Bytes trailer;
+// An entry of the authentication table of an encrypted image.
+struct AuthEntry {
+  uint32_t mechanism;
+  uint64_t offset;
+  uint64_t length;
 };
 
-// Reads the trailer of a disk image. Fails if the signature fields do not
-// describe a SuperBlob of an embedded signature right before the trailer,
-// as Apple's codesign does ("disk image format unrecognized, invalid, or
-// unsuitable").
+struct Image {
+  Image()
+      : encrypted(false), dataStart(0), dataEnd(0), signatureOffset(0),
+        signatureSize(0) {}
+
+  bool encrypted;
+  // The signature covers the bytes from dataStart to dataEnd. UDIF: from 0
+  // to where the signature starts, which is the offset in the trailer, or
+  // the trailer if that is 0. Encrypted: from the data fork to the end of
+  // the file.
+  uint64_t dataStart;
+  uint64_t dataEnd;
+  uint64_t signatureOffset;
+  // 0 if the image is not signed.
+  uint64_t signatureSize;
+  // What Apple's codesign hashes into special slot 6 and identifies the
+  // image by. UDIF: the trailer with dataEnd as the offset and 0 as the
+  // length of the signature. Encrypted: the header.
+  util::Bytes repSpecific;
+  // The authentication table of an encrypted image.
+  std::vector<AuthEntry> entries;
+};
+
+// "disk image" or "encrypted disk image", as Apple's codesign shows it.
+const char *getFormatName(const Image &image);
+
+// Reads the trailer or the header of a disk image. Fails for a UDIF image
+// whose signature fields do not describe a SuperBlob of an embedded
+// signature right before the trailer, and for the errors of
+// parseEncryptedImage() (Apple's codesign: "disk image format unrecognized,
+// invalid, or unsuitable").
 bool parseImage(const util::Bytes &data, Image &image, std::string &error);
 bool parseImage(const Source &source, Image &image, std::string &error);
 
 // Reads the embedded signature of a signed disk image (the SuperBlob at
-// image.dataEnd). Fails for an image that is not signed ("code object is not
-// signed at all") and for a signature that does not parse.
+// image.signatureOffset). Fails for an image that is not signed ("code object
+// is not signed at all") and for a signature that does not parse.
 bool readDiskImageSignature(const util::Bytes &data, const Image &image,
                             signature::EmbeddedSignature &signature,
                             std::string &error);
@@ -107,11 +131,11 @@ bool readDiskImageSignature(const Source &source, const Image &image,
                             signature::EmbeddedSignature &signature,
                             std::string &error);
 
-// The trailer of the image with a signature of 'signatureSize' bytes.
+// UDIF: the trailer of the image with a signature of 'signatureSize' bytes.
 util::Bytes makeTrailer(const Image &image, size_t signatureSize);
 
-// The data of the image up to image.dataEnd, 'signature' and the trailer
-// with the offset and the length of the signature.
+// UDIF: the data of the image up to image.dataEnd, 'signature' and the
+// trailer with the offset and the length of the signature.
 util::Bytes assemble(const util::Bytes &data, const Image &image,
                      const util::Bytes &signature);
 

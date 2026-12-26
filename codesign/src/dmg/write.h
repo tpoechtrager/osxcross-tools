@@ -24,9 +24,10 @@
 
 namespace dmg {
 
-// Puts 'signature' and the new trailer behind the data of the image at 'path',
-// which 'source' has read and 'image' describes.
+// Writes 'signature' into the image at 'path', which 'source' has read and
+// 'image' describes.
 //
+// UDIF: the signature and the new trailer go behind the data.
 // The file is changed in place. A trailer of the image without a signature is
 // written at the end of the file first, and cut off last, so that the file is
 // an image with the same data at every moment: a process that is killed leaves
@@ -37,6 +38,16 @@ namespace dmg {
 // short moments, although its data is complete: after the added trailer is
 // written and before the old magic is removed, and after the new magic is
 // written and before the file is cut.
+//
+// Encrypted: only the header before the data fork changes, to what
+// makeEncryptedHeader() gives, which moves the key blobs. In place, a copy
+// of the new contents of the authentication table is written into free space
+// first and the table is pointed to it, then the contents are written to
+// their place and the table is pointed there. The image is valid at every
+// moment: a process that is killed leaves it with the old or the new
+// signature. After an error it is not restored. If the free space is too
+// small for the copy, or the table does not fit into the first sector, the
+// file is replaced by a new one.
 //
 // A file that FileUpdater refuses (more than one name, not writable, setuid,
 // another user's, or with com.apple.cs.* attributes) is replaced by a new one

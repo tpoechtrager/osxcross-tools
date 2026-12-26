@@ -26,6 +26,7 @@
 #include "common/base/util/bytes.h"
 #include "common/codesign/signature/embedded.h"
 #include "harness/bundles.h"
+#include "harness/encrypted-image.h"
 #include "harness/program.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -117,4 +118,17 @@ TEST("a large resource is not loaded into memory") {
                resources["files2"]["Resources/large"]["hash2"].string)),
            "305b66a59d15b252092fbda9d0971123"
            "0c429f351897cbd430e7b55a35fd3b97");
+}
+
+TEST("a large encrypted disk image is not loaded into memory") {
+  const std::string path = ut::tmpDir() + "/large.dmg";
+  REQUIRE(ut::writeFile(
+      path, util::toString(harness::makeEncryptedImage(0, 122368))));
+  REQUIRE(!truncate(path.c_str(), LargeSize));
+
+  run({"-s", "-", path});
+  run({"-v", path});
+  run({"-dvvv", path});
+  run({"-f", "-s", "-", "-i", "other", path});
+  run({"--remove-signature", path});
 }

@@ -42,8 +42,8 @@ distribution, Developer ID), nested code first as Xcode does. `CODESIGN_TEST_IOS
 for iOS with an SDK, such as `arm64-apple-ios-clang` of OSXCross) builds the programs of these
 apps.
 
-`check` makes disk images with `hdiutil` in the UDIF formats UDZO, UDBZ, ULFO, ULMO and UDRO for
-the cases `hd-*` and `cert-hd-*`, signs all cases with Apple's codesign, compares the files byte by
+`check` makes disk images with `hdiutil` in the UDIF formats UDZO, UDBZ, ULFO, ULMO and UDRO and
+an encrypted image for the cases `hd-*` and `cert-hd-*`, signs all cases with Apple's codesign, compares the files byte by
 byte and verifies ours with `codesign -v --strict --deep`. For the cases `cert-*`, it imports the
 test identities into a temporary keychain and puts it into the user's keychain search list while it
 signs, then restores the list and deletes the keychain. `compare` runs this codesign `-d`, `-r-`,

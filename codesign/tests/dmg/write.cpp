@@ -19,7 +19,9 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
+#include "common/codesign/signature/embedded.h"
 #include "common/base/util/file.h"
+#include "harness/encrypted-image.h"
 #include "harness/program.h"
 #include "sign/dmg.h"
 #include "test-framework/files.h"
@@ -173,4 +175,127 @@ TEST("a signature is written through a symbolic link") {
   REQUIRE(writeImage(link, "a.new.identifier", error));
   CHECK_EQ(read(images.path), images.expected);
   CHECK_EQ(getInfo(link).type, platform::FILE_SYMLINK);
+}
+
+namespace {
+
+// An encrypted image with two key blobs, unsigned ('plain'), signed
+// ('old') and signed again ('expected').
+struct EncryptedImages {
+  explicit EncryptedImages(size_t headerSize = 4096)
+      : path(ut::tmpDir() + "/x.dmg"),
+        plain(util::toString(harness::makeEncryptedImage(
+            5000, headerSize, {{2, 56}, {1, 40}}))),
+        old(signedImage(plain, "old")),
+        expected(signedImage(old, "a.new.identifier", /*force=*/true)) {
+    REQUIRE(ut::writeFile(path, old));
+  }
+
+  std::string path, plain, old, expected;
+};
+
+std::string getIdentifier(const std::string &content) {
+  const util::Bytes data = util::toBytes(content);
+  dmg::Image image;
+  signature::EmbeddedSignature embedded;
+  std::string error;
+  REQUIRE(dmg::parseImage(data, image, error));
+
+  if (!image.signatureSize)
+    return std::string();
+
+  REQUIRE(dmg::readDiskImageSignature(data, image, embedded, error));
+  return embedded.getPrimary().identifier;
+}
+
+void checkContents(const std::string &state, const std::string &plain) {
+  CHECK(harness::getKeyBlobs(util::toBytes(state)) ==
+        harness::getKeyBlobs(util::toBytes(plain)));
+  CHECK(harness::getEncryptedData(util::toBytes(state)) ==
+        harness::getEncryptedData(util::toBytes(plain)));
+}
+
+} // unnamed namespace
+
+TEST("a signature is written into the header of an encrypted image") {
+  const EncryptedImages images;
+  const platform::FileInfo before = getInfo(images.path);
+  std::string error;
+  REQUIRE(writeImage(images.path, "a.new.identifier", error));
+  CHECK_EQ(read(images.path), images.expected);
+  CHECK_EQ(images.expected.size(), images.plain.size());
+  CHECK_EQ(getInfo(images.path).file, before.file);
+  checkContents(images.expected, images.plain);
+}
+
+TEST("an encrypted image is not destroyed at any step of writing") {
+  const EncryptedImages images;
+
+  // The first signature makes the table longer and moves the key blobs.
+  for (const std::string *start : {&images.plain, &images.old}) {
+    ut::Context context(start == &images.plain ? "unsigned" : "signed");
+    const std::string expected =
+        signedImage(*start, "a.new.identifier", /*force=*/true);
+    REQUIRE(ut::writeFile(images.path, *start));
+    std::vector<std::string> states;
+    std::string error;
+    REQUIRE(writeImage(images.path, "a.new.identifier", error, [&](int) {
+      states.push_back(read(images.path));
+      return true;
+    }));
+    REQUIRE(states.size() == 5u);
+    CHECK_EQ(states.back(), expected);
+
+    // What a process that is killed after a step leaves: the old signature
+    // or the new one, with all key blobs, and an image that can be signed.
+    for (size_t i = 0; i < states.size(); ++i) {
+      ut::Context step("after step " + std::to_string(i + 1));
+      CHECK_EQ(getIdentifier(states[i]),
+               i ? "a.new.identifier" : getIdentifier(*start));
+      checkContents(states[i], images.plain);
+      CHECK_EQ(signedImage(states[i], "a.new.identifier", /*force=*/true),
+               expected);
+    }
+  }
+}
+
+TEST("an error while writing leaves an encrypted image usable") {
+  const EncryptedImages images;
+
+  for (int failing = 1; failing <= 5; ++failing) {
+    ut::Context context("step " + std::to_string(failing));
+    REQUIRE(ut::writeFile(images.path, images.old));
+    std::string error;
+    CHECK(!writeImage(images.path, "a.new.identifier", error,
+                      [&](int step) { return step != failing; }));
+    CHECK_EQ(error, "stopped");
+    checkContents(read(images.path), images.plain);
+    CHECK_EQ(getIdentifier(read(images.path)),
+             failing > 1 ? "a.new.identifier" : "old");
+  }
+}
+
+TEST("an encrypted image without room for a copy of the header is replaced") {
+  // Room for the signature, but not for a second copy of it.
+  const EncryptedImages images(700);
+  const uint64_t file = getInfo(images.path).file;
+  std::string error;
+  int steps = 0;
+  REQUIRE(writeImage(images.path, "a.new.identifier", error, [&](int) {
+    ++steps;
+    return true;
+  }));
+  CHECK_EQ(steps, 0);
+  CHECK_EQ(read(images.path), images.expected);
+  CHECK(getInfo(images.path).file != file);
+}
+
+TEST("an encrypted image with two names is replaced") {
+  const EncryptedImages images;
+  const std::string other = ut::tmpDir() + "/other.dmg";
+  REQUIRE(!link(images.path.c_str(), other.c_str()));
+  std::string error;
+  REQUIRE(writeImage(images.path, "a.new.identifier", error));
+  CHECK_EQ(read(images.path), images.expected);
+  CHECK_EQ(read(other), images.old);
 }

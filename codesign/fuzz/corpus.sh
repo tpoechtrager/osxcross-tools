@@ -149,11 +149,11 @@ for f in arm64-exe x86_64-exe universal3 arm64-infoplist; do
   split "$work/s$n.sig" "adhoc$n"
 done
 
-for dmg in "$work"/data/dmg/small.dmg; do
-  [ -f "$dmg" ] || continue
-  cp "$dmg" "$work/signed.dmg"
+for name in small encrypted; do
+  [ -f "$work/data/dmg/$name.dmg" ] || continue
+  cp "$work/data/dmg/$name.dmg" "$work/signed.dmg"
   "$codesign" -s - -f "$work/signed.dmg" > /dev/null 2>&1 &&
-    cp "$work/signed.dmg" "$out/dmg/signed.dmg"
+    cp "$work/signed.dmg" "$out/dmg/signed-$name.dmg"
 done
 
 if [ -n "$havePKI" ]; then

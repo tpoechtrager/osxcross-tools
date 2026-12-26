@@ -14,11 +14,11 @@
 #ifndef OSXCROSS_CODESIGN_SIGN_DMG_H
 #define OSXCROSS_CODESIGN_SIGN_DMG_H
 
-// Signing disk images (UDIF) in the layout of Apple's codesign on macOS
-// 26: a CodeDirectory of version 0x20100 with one hash over the data up to
-// the signature (or one per page with --pagesize), SHA-256 by default, and
-// the trailer in special slot 6. Disk images take no runtime version, and
-// entitlements only with --force-library-entitlements.
+// Signing disk images in the layout of Apple's codesign on macOS 26 and 27:
+// a CodeDirectory of version 0x20100 with one hash over the data (or one per
+// page with --pagesize), SHA-256 by default, and the trailer of UDIF or the
+// header of an encrypted image in special slot 6. Disk images take no runtime
+// version, and entitlements only with --force-library-entitlements.
 
 #include <string>
 
@@ -29,8 +29,9 @@
 namespace sign {
 
 // Signs the disk image in 'data', which is replaced on success: the old
-// signature, if options.force allows to replace it, and the trailer are
-// written again after the data. 'fileName' is the name without
+// signature is replaced if options.force allows it. UDIF: the signature and
+// the trailer are written after the data. Encrypted: the signature goes into
+// the header, and the size stays. 'fileName' is the name without
 // directories, for the identifier. With options.external only the
 // detached signature is returned in data.
 bool signDiskImage(util::Bytes &data, const std::string &fileName,

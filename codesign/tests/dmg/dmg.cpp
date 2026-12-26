@@ -80,12 +80,12 @@ TEST("the trailer of an unsigned image") {
   // The trailer of the file with the offset filled in.
   util::Bytes expected(data.begin() + 1000, data.end());
   util::writeBE64(expected.data() + 296, 1000);
-  CHECK(image.trailer == expected);
+  CHECK(image.repSpecific == expected);
 
   // An offset without a length ends the data, as with Apple's codesign.
   REQUIRE(dmg::parseImage(makeImage(1000, 600), image, error));
   CHECK_EQ(image.dataEnd, 600u);
-  CHECK_EQ(util::readBE64(image.trailer.data() + 296), 600u);
+  CHECK_EQ(util::readBE64(image.repSpecific.data() + 296), 600u);
 }
 
 TEST("the trailer of a signed image") {
@@ -96,8 +96,8 @@ TEST("the trailer of a signed image") {
   CHECK_EQ(image.dataEnd, 1000u);
   CHECK_EQ(image.signatureSize, 64u);
   // Slot 6 binds the trailer without the length.
-  CHECK_EQ(util::readBE64(image.trailer.data() + 296), 1000u);
-  CHECK_EQ(util::readBE64(image.trailer.data() + 304), 0u);
+  CHECK_EQ(util::readBE64(image.repSpecific.data() + 296), 1000u);
+  CHECK_EQ(util::readBE64(image.repSpecific.data() + 304), 0u);
 
   const util::Bytes blob(10, 0xab);
   const util::Bytes assembled = dmg::assemble(data, image, blob);

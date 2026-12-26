@@ -20,7 +20,7 @@
 | Ad hoc signature (`-s -`) | ✅ | |
 | Signature with a certificate | ✅ | from a [file](identities.md#file-formats) |
 | Replacing a signature (`-f`) | ✅ | |
-| Removing a signature | ⚠️ | not from disk images, as with Apple's tool. Files in `_CodeSignature/` that do not belong to the signature stay, Apple's tool deletes them. |
+| Removing a signature | ⚠️ | not from disk images other than encrypted ones, as with Apple's tool. Files in `_CodeSignature/` that do not belong to the signature stay, Apple's tool deletes them. |
 | Frameworks and plug-ins of an app (`--deep`) | ✅ | the same options apply to all of them |
 | Entitlements | ✅ | as XML and DER |
 | Hardened runtime and other flags (`-o`) | ✅ | |
@@ -72,13 +72,13 @@
 | Bundles without a program | ✅ | ✅ | |
 | Kernel extensions | ✅ | ✅ | |
 | Disk images: UDZO, UDBZ, ULFO, ULMO, UDRO | ✅ | ✅ | |
-| Disk images: encrypted | ❌ | ❌ | Apple's tool puts the signature into the image. `codesign` treats it as any other file. |
+| Disk images: encrypted | ✅ | ✅ | the signature is in the image, no password needed. Not `.sparsebundle`. See [Encrypted images](file-types.md#encrypted-images). |
 
 | Type | macOS | FreeBSD | Linux | OpenBSD, Windows | Notes |
 |---|---|---|---|---|---|
 | Scripts | ✅ | ✅ | ⚠️ | ❌ | the signature does not cover the program that runs the script |
 | Object files, static libraries | ✅ | ✅ | ⚠️ | ❌ | |
-| Disk images: writable, CD masters | ✅ | ✅ | ⚠️ | ❌ | |
+| Disk images: writable and CD masters, not encrypted | ✅ | ✅ | ⚠️ | ❌ | |
 | Installer packages (`.pkg`) | ✅ | ✅ | ⚠️ | ❌ | the package itself stays unsigned, use [productsign](../../productsign/README.md) and [pkgutil](../../pkgutil/README.md) instead |
 
 `codesign` stores the signature of these files in [file attributes](file-types.md#scripts-and-static-libraries). Whether signing and checking work depends on the host:

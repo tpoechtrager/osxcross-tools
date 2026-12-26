@@ -20,7 +20,7 @@
 | `src/verify/` | Checking disk images. |
 | `src/display/` | The output of `codesign -d`. |
 | `src/bundle/` | Signing bundles: `_CodeSignature/CodeResources`, nested code and replacing the files. |
-| `src/dmg/` | The trailer of disk images (UDIF) and the place of their signature. |
+| `src/dmg/` | The trailer of disk images (UDIF), the header of encrypted images and the place of their signature. |
 | `src/identity/` | Which files are searched for an identity, passwords and signing with an identity. |
 | `src/policy/` | The names of flags and hash types. |
 
@@ -50,6 +50,10 @@ Code that other tools use as well is in [common](../../common/README.md):
   Apple's `codesign` on macOS 27 refuses the file in two short moments: after the added trailer is  
   written and before the magic of the old signature is removed, and after the new magic is written  
   and before the file is cut. `codesign` signs it in all cases.
+- In an encrypted image, only the header changes (`src/dmg/write.h`). The new key blobs and signature  
+  are first written into free space, so that the table of the header always points to complete ones.  
+  If `codesign` is killed, the image has the old or the new signature. Without room for that copy,  
+  the file is replaced.
 - Each bundle on the command line is handled separately.
 
 ## Verification
@@ -100,6 +104,15 @@ Ad hoc signed files are identical to Apple's, except in these cases:
 - **`PowerPC`:** Apple's tool stores the size of `__TEXT` byte-swapped in the CodeDirectory.  
   `codesign` stores the correct size.  
   Each tool accepts the signatures of the other one, and the Mac OS X releases for `PowerPC` do not read this field.
+
+For encrypted disk images, `codesign` differs from Apple's tool on macOS 27 in these points:
+
+- `--dryrun` leaves the file. Apple's tool writes a signature without CodeDirectory into it,  
+  which removes an existing one.
+- The magic of the header must be complete. Apple's published source also takes one half of it.
+- Damaged headers that Apple's source does not check, such as entries outside of the header area, are refused.
+- A signature that does not fit gets its own message.
+- The image stays usable if `codesign` is killed. Apple's source rewrites the key blobs in place.
 
 Other differences:
 

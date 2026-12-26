@@ -35,6 +35,7 @@
 #include "common/crypto/crypto.h"
 #include "display/display.h"
 #include "dmg/dmg.h"
+#include "dmg/encrypted.h"
 #include "dmg/write.h"
 #include "common/base/http/http.h"
 #include "identity/identity.h"
@@ -763,12 +764,13 @@ int signDiskImageFile(const Options &options, const sign::Options &signOptions,
 
   // Apple's codesign on macOS 26 reports the format and the identifier of the
   // old signature, and none for an image without one: "signed disk image
-  // [old.id]" or "signed  []".
+  // [old.id]" or "signed  []". For an encrypted image, macOS 27 reports
+  // those of the new signature.
   std::string identifier, format;
   signature::EmbeddedSignature old;
 
   if (dmg::readDiskImageSignature(source, image, old, error)) {
-    format = "disk image";
+    format = dmg::getFormatName(image);
     identifier = old.getPrimary().identifier;
 
     if (signOptions.external)
@@ -793,6 +795,17 @@ int signDiskImageFile(const Options &options, const sign::Options &signOptions,
     } else if (!dmg::writeSignature(path, source, image, superBlob, error)) {
       return fail(path, error);
     }
+  }
+
+  signature::EmbeddedSignature written;
+
+  // With --dryrun, the old one stays. Apple's codesign on macOS 27 writes a
+  // signature without CodeDirectory into an encrypted image then.
+  if (image.encrypted && (!options.dryRun || signOptions.external) &&
+      signature::parseEmbeddedSignature(superBlob.data(), superBlob.size(),
+                                        written, error)) {
+    format = dmg::getFormatName(image);
+    identifier = written.getPrimary().identifier;
   }
 
   if (options.verbosity >= 1)
@@ -1389,7 +1402,7 @@ int displayDiskImage(const Options &options, const std::string &path,
 
   display::Description description;
   description.executable = util::getRealPath(path);
-  description.format = "disk image";
+  description.format = dmg::getFormatName(image);
 
   if (int status =
           describeSignature(options, description, macho::Image(), embedded))
@@ -1616,15 +1629,27 @@ int removeFile(const Options &options, const std::string &path,
 
   dmg::FileSource image;
 
-  // Apple's codesign cannot remove the signature of a disk image.
   if (opened.root.empty() && openDiskImage(codePath, image)) {
     dmg::Image parsed;
 
     if (!dmg::parseImage(image, parsed, error))
       return fail(path, BadDiskImage);
 
-    return fail(path, "operation inapplicable or not supported for this "
-                      "type of code");
+    // Apple's codesign cannot remove the signature of a UDIF image.
+    if (!parsed.encrypted)
+      return fail(path, "operation inapplicable or not supported for this "
+                        "type of code");
+
+    if (options.dryRun)
+      return 0;
+
+    // As Apple's codesign, also for an image without a signature.
+    if (!dmg::writeSignature(codePath, image, parsed,
+                             dmg::makeEmptySignature(), error))
+      return fail(path, error);
+
+    written.push_back(codePath);
+    return 0;
   }
 
   if (int status = readCode(codePath, data, opened.root.empty()))

@@ -26,3 +26,28 @@ def build(size, signature_offset=0):
     # image variant (device image)
     struct.pack_into(">I", trailer, 488, 1)
     return data + PLIST + bytes(trailer)
+
+
+ENCRYPTED_HEADER_SIZE = 72
+
+
+def build_encrypted(size, header_size=4096, blobs=((1, 40),)):
+    """An image as hdiutil encrypts one (version 2): the header of 72
+    bytes, the authentication table, one blob per (mechanism, length) of
+    'blobs' behind it, zeros up to 'header_size' and 'size' bytes of
+    "encrypted" data. codesign reads neither the blobs nor the data, so
+    both are patterns."""
+    header = struct.pack(
+        ">8sIIIIIII16sIQQ", b"encrcdsa", 2, 16, 5, 0x80000001, 256, 91,
+        160, bytes(range(16)), 512, size, header_size)
+    table = struct.pack(">I", len(blobs))
+    offset = ENCRYPTED_HEADER_SIZE + 4 + 20 * len(blobs)
+    contents = b""
+    for mechanism, length in blobs:
+        table += struct.pack(">IQQ", mechanism, offset, length)
+        contents += bytes((mechanism * 64 + i) % 256 for i in range(length))
+        offset += length
+    area = header + table + contents
+    assert len(area) <= header_size
+    data = bytes((5 + 11 * i) % 256 for i in range(size))
+    return area + bytes(header_size - len(area)) + data

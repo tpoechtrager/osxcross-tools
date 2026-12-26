@@ -13,8 +13,11 @@
 
 #include "sign/dmg.h"
 
+#include <algorithm>
+
 #include "common/crypto/crypto.h"
 #include "dmg/dmg.h"
+#include "dmg/encrypted.h"
 #include "sign/common.h"
 #include "sign/identifier.h"
 #include "common/codesign/blob/blob.h"
@@ -27,16 +30,24 @@ namespace sign {
 
 namespace {
 
+// What identifies the image: the SHA-1 of the trailer
+// (DiskImageRep::identification()), or the SHA-256 of the header of an
+// encrypted image (EncDiskImageRep::identification()).
+util::Bytes getIdentification(const dmg::Image &image) {
+  return crypto::hash(image.encrypted ? crypto::SHA256 : crypto::SHA1,
+                      image.repSpecific);
+}
+
 // The identifier without -i: the canonical name of the file. For ad-hoc
-// signatures, Apple's codesign adds the SHA-1 of the trailer to a name
-// without a dot (DiskImageRep::identification()).
+// signatures, Apple's codesign adds the identification to a name without a
+// dot.
 std::string deriveImageIdentifier(const dmg::Image &image,
                                   const std::string &fileName,
                                   const Options &options) {
   util::Bytes identification;
 
   if (!options.signer)
-    identification = crypto::hash(crypto::SHA1, image.trailer);
+    identification = getIdentification(image);
 
   return deriveIdentifier(fileName, options.prefix, util::Bytes(),
                           identification);
@@ -55,10 +66,19 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
                               error))
     return false;
 
-  if (options.external)
+  if (options.external) {
     data.swap(superBlob);
-  else
+  } else if (image.encrypted) {
+    util::Bytes header;
+
+    if (!dmg::makeEncryptedHeader(source, image, superBlob, header, error))
+      return false;
+
+    std::copy(header.begin(), header.end(), data.begin());
+  } else {
     data = dmg::assemble(data, image, superBlob);
+  }
+
   return true;
 }
 
@@ -106,14 +126,16 @@ bool makeDiskImageSignature(const dmg::Source &source, const dmg::Image &image,
   for (uint8_t type : imageOptions.hashTypes)
     requests.push_back({type, pageSize});
 
-  const signature::ReadFunction read = [&source](uint64_t offset,
-                                                 uint8_t *buffer,
-                                                 size_t size) {
-    return source.read(offset, buffer, size);
+  const uint64_t codeStart = image.dataStart;
+  const uint64_t codeLimit = image.dataEnd - image.dataStart;
+  const signature::ReadFunction read = [&source, codeStart](uint64_t offset,
+                                                            uint8_t *buffer,
+                                                            size_t size) {
+    return source.read(codeStart + offset, buffer, size);
   };
   std::vector<std::vector<util::Bytes>> codeSlots;
 
-  if (!signature::hashPagesFrom(read, image.dataEnd, requests, codeSlots)) {
+  if (!signature::hashPagesFrom(read, codeLimit, requests, codeSlots)) {
     error = "cannot read the file";
     return false;
   }
@@ -122,7 +144,7 @@ bool makeDiskImageSignature(const dmg::Source &source, const dmg::Image &image,
     const uint8_t type = imageOptions.hashTypes[i];
     signature::CodeDirectory directory;
     // A disk image has no executable segment and no runtime version.
-    directory.version = getDirectoryVersion(image.dataEnd, teamID);
+    directory.version = getDirectoryVersion(codeLimit, teamID);
     directory.flags = metadata.flags;
     directory.identifier = metadata.identifier;
     directory.teamID = teamID;
@@ -132,10 +154,11 @@ bool makeDiskImageSignature(const dmg::Source &source, const dmg::Image &image,
     for (uint64_t value = pageSize; value > 1; value >>= 1)
       ++directory.pageSizeLog2;
 
-    directory.codeLimit = image.dataEnd;
+    directory.codeLimit = codeLimit;
     directory.specialSlots.resize(specialCount);
     directory.specialSlots[signature::SlotRepSpecific - 1] =
-        signature::hashData(type, image.trailer.data(), image.trailer.size());
+        signature::hashData(type, image.repSpecific.data(),
+                            image.repSpecific.size());
 
     for (const blob::Entry &entry : metadata.blobs)
       directory.specialSlots[entry.type - 1] =
@@ -148,10 +171,21 @@ bool makeDiskImageSignature(const dmg::Source &source, const dmg::Image &image,
   util::Bytes identification;
 
   if (options.external)
-    identification = crypto::hash(crypto::SHA1, image.trailer);
+    identification = getIdentification(image);
 
-  return makeSignature(imageOptions, directoryBlobs, metadata.blobs, superBlob,
-                       error, identification);
+  if (!makeSignature(imageOptions, directoryBlobs, metadata.blobs, superBlob,
+                     error, identification))
+    return false;
+
+  // The header of an encrypted image has a fixed size. Checked here, before
+  // anything is written.
+  if (image.encrypted && !options.external &&
+      !dmg::fitsEncryptedImage(image, superBlob.size())) {
+    error = dmg::SignatureTooLarge;
+    return false;
+  }
+
+  return true;
 }
 
 } // namespace sign
