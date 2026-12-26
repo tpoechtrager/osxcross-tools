@@ -2383,7 +2383,20 @@ struct Planner {
           continue;
         }
 
-        if (needsOtherTool(type)) {
+        const std::string suffix = getSuffix(path);
+
+        // Build rules also apply to the files of Copy Bundle Resources.
+        const project::BuildRule *resourceRule =
+            sources ? nullptr : findBuildRule(type, path);
+
+        if (resourceRule && !selectsClang(*resourceRule)) {
+          warn("warning: " + path + " is copied as it is, " +
+               describeRule(*resourceRule) + " is not run" + where);
+          continue;
+        }
+
+        if (needsOtherTool(type) || suffix == "icon" ||
+            suffix == "rcproject") {
           warn("warning: " + path + ": " + type + " is not compiled, " +
                (sources ? "it is left out" : "it is copied as it is") + where);
           continue;
@@ -2471,6 +2484,37 @@ struct Planner {
                                 "' is not supported");
   }
 
+  std::string getWhere() const {
+    return " (in target '" + target.name + "' from project '" + project.name +
+           "')";
+  }
+
+  // Tells about the phases and files that are left out.
+  void checkPhase(const project::BuildPhase &phase) {
+    if (phase.type == project::REZ || phase.type == project::APPLE_SCRIPT) {
+      std::string first;
+
+      for (const std::string &fileID : phase.files) {
+        const project::BuildFile *file = findBuildFile(fileID);
+
+        if (file && first.empty())
+          first = getFilePath(file->fileRef);
+      }
+
+      if (!first.empty())
+        warn(std::string("warning: the ") +
+             (phase.type == project::REZ ? "Rez" : "AppleScript") +
+             " build phase is not run, its files are not built, such as " +
+             first + getWhere());
+    } else if (phase.type == project::COPY_FILES && !phase.files.empty() &&
+               getCopyDestination(phase).empty()) {
+      warn("warning: the Copy Files phase '" + phase.name +
+           "' has an unknown destination (dstSubfolderSpec " +
+           std::to_string(phase.dstSubfolderSpec) +
+           "), its files are not copied" + getWhere());
+    }
+  }
+
   void warn(const std::string &warning) {
     if (std::find(warnings.begin(), warnings.end(), warning) ==
         warnings.end())
@@ -2484,6 +2528,9 @@ struct Planner {
            phase->type == project::RESOURCES) &&
           runsInThisBuild(*phase))
         checkFileTypes(*phase);
+
+      if (runsInThisBuild(*phase))
+        checkPhase(*phase);
     }
 
     checkTarget();

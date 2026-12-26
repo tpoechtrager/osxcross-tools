@@ -49,3 +49,24 @@ TEST("a legacy target is an error") {
                              "build tool, are not supported (in target "
                              "'Make' from project 'unsupported')\n");
 }
+
+TEST("phases and files that are left out give a warning") {
+  const ut::RunResult result = runIn({"-target", "Phases", "-dry-run"});
+  CHECK_EQ(result.exitCode, 0);
+  const std::string dir = harness::projectDir("unsupported");
+  CHECK_CONTAINS(result.out, "warning: the Rez build phase is not run, its "
+                             "files are not built, such as " +
+                                 dir + "/types.r (in target 'Phases'");
+  CHECK_CONTAINS(result.out, "warning: the AppleScript build phase is not run");
+  CHECK_CONTAINS(result.out,
+                 "warning: the Copy Files phase 'Copy Odd' has an unknown "
+                 "destination (dstSubfolderSpec 99), its files are not copied");
+  CHECK_CONTAINS(result.out, "warning: " + dir +
+                                 "/data.in is copied as it is, the build rule "
+                                 "'Data rule' is not run");
+  CHECK_CONTAINS(result.out,
+                 "warning: " + dir +
+                     "/logo.icon: "
+                     "folder.iconcomposer.icon is not compiled, it is "
+                     "copied as it is (in target 'Phases'");
+}
