@@ -26,23 +26,6 @@ namespace {
 const char *const OIDAppleCertificateExtensions = "1.2.840.113635.100.6.1";
 const char *const OIDCodeSigning = "1.3.6.1.5.5.7.3.3";
 
-std::vector<requirements::Certificate> convertChain(
-    const std::vector<x509::Certificate> &chain) {
-  std::vector<requirements::Certificate> result;
-
-  for (const x509::Certificate &certificate : chain) {
-    requirements::Certificate entry;
-    entry.der = certificate.der;
-    entry.subject = certificate.subject;
-    entry.extensions = certificate.extensions;
-    entry.extensionTexts = certificate.extensionTexts;
-    entry.policies = certificate.policies;
-    result.push_back(entry);
-  }
-
-  return result;
-}
-
 // Checks the chain of the signer as Apple's codesign does on macOS 26 and
 // replaces 'data.chain' with the accepted one.
 Status checkChain(const signature::EmbeddedSignature &embedded,
@@ -97,6 +80,23 @@ Status checkChain(const signature::EmbeddedSignature &embedded,
 }
 
 } // unnamed namespace
+
+std::vector<requirements::Certificate> convertChain(
+    const std::vector<x509::Certificate> &chain) {
+  std::vector<requirements::Certificate> result;
+
+  for (const x509::Certificate &certificate : chain) {
+    requirements::Certificate entry;
+    entry.der = certificate.der;
+    entry.subject = certificate.subject;
+    entry.extensions = certificate.extensions;
+    entry.extensionTexts = certificate.extensionTexts;
+    entry.policies = certificate.policies;
+    result.push_back(entry);
+  }
+
+  return result;
+}
 
 trust::Policy getChainPolicy() {
   trust::Policy policy;

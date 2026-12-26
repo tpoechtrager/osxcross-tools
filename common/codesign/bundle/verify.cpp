@@ -355,6 +355,7 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
   ResourceOptions options;
   options.strict = codeOptions.strict;
   options.strictSymlinks = codeOptions.strictSymlinks;
+  options.assumeSystemFiles = codeOptions.assumeSystemFiles;
   options.strictSideband = codeOptions.strictSideband;
   options.scopes = &state.scopes;
 
@@ -371,6 +372,16 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
 
   checked = true;
 
+  if (found.status != verify::VALID)
+    result.ownProblems.push_back(verify::getMessage(found.status));
+
+  for (const std::string &problem : found.problems) {
+    const size_t colon = problem.find(": ");
+    result.ownProblems.push_back(
+        problem.substr(0, colon + 2) +
+        util::joinPath(shownContent, problem.substr(colon + 2)));
+  }
+
   if (failed)
     return true;
 
@@ -382,14 +393,7 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
 
   result.nestedCodeModified = found.nestedCodeModified;
   result.invalidSymlink = found.invalidSymlink;
-
-  for (const std::string &problem : found.problems) {
-    const size_t colon = problem.find(": ");
-    result.problems.push_back(
-        problem.substr(0, colon + 2) +
-        util::joinPath(shownContent, problem.substr(colon + 2)));
-  }
-
+  result.problems = result.ownProblems;
   return true;
 }
 

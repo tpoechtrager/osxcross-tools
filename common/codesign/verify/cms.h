@@ -49,6 +49,10 @@ bool isAcceptedAuthority(
     const std::vector<x509::Certificate> &timestampChain,
     const RootPredicate &isAppleRoot = requirements::isAppleRoot);
 
+// What requirements are evaluated against.
+std::vector<requirements::Certificate> convertChain(
+    const std::vector<x509::Certificate> &chain);
+
 // Checks the CMS signature of a signature that is not ad hoc: the
 // signature over the first CodeDirectory, the CDHashes of all of them, the
 // certificate chain, and the team ID. The chain must be valid for code

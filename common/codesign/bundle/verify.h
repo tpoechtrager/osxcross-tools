@@ -32,6 +32,9 @@ struct VerifyResult {
 
   verify::Result code;               // the main code, or nested code
   std::vector<std::string> problems; // of the sealed resources
+  // The problems of the resources of this bundle, also if 'code' and
+  // 'problems' are those of nested code that failed.
+  std::vector<std::string> ownProblems;
   // The first problem is nested code that does not match its seal.
   bool nestedCodeModified;
   // The first problem is a symbolic link that --strict=symlinks rejects.

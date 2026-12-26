@@ -103,8 +103,8 @@ struct ResourceScope {
 
 struct ResourceOptions {
   ResourceOptions()
-      : strict(false), strictSymlinks(false), strictSideband(false),
-        scopes(nullptr) {}
+      : strict(false), strictSymlinks(false), assumeSystemFiles(false),
+        strictSideband(false), scopes(nullptr) {}
 
   // Refuses version 1, the rules that hasWeakRules() finds, and FIFOs, sockets
   // and devices.
@@ -113,6 +113,9 @@ struct ResourceOptions {
   // or to a path that the rules of this bundle or of one of 'scopes'
   // include; else it is "file modified".
   bool strictSymlinks;
+  // Accept an absolute link to a path below /System/ or /Library/ that does
+  // not exist on this host, as if it did on the Mac that runs the bundle.
+  bool assumeSystemFiles;
   bool strictSideband;
   // The hash types of the CodeDirectories (signature::HashTypeSHA1, ...).
   // A file must match its hash of each of them.

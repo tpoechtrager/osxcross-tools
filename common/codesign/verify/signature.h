@@ -74,7 +74,7 @@ struct Options {
   Options()
       : external(nullptr), hasInfoPlist(false), hasResources(false),
         quick(false), ignoreResources(false), strictSymlinks(false),
-        strictSideband(false), strict(true) {}
+        assumeSystemFiles(false), strictSideband(false), strict(true) {}
 
   const signature::DetachedSignature *external; // -D, main code only
 
@@ -96,6 +96,8 @@ struct Options {
   // Unlike a quick check, --ignore-resources still checks all code pages.
   bool ignoreResources;
   bool strictSymlinks;
+  // With 'strictSymlinks': see bundle::ResourceOptions.
+  bool assumeSystemFiles;
   bool strictSideband;
   // Unless --no-strict or --strict=none: Apple's codesign refuses resource
   // rules that omit more than it allows (kSecCSStrictValidate).

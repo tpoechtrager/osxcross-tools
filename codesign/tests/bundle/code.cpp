@@ -165,6 +165,7 @@ TEST("a changed nested framework is found") {
   REQUIRE(ut::readFile(lib, data));
   data[0x1000] ^= 1;
   REQUIRE(ut::writeFile(lib, data, 0755));
+  REQUIRE(ut::writeFile(app + "/Contents/Resources/new.txt", "new\n"));
 
   bundle::VerifyResult result;
   REQUIRE(bundle::verifyBundle(app, /*deep=*/true, std::string(),
@@ -172,6 +173,47 @@ TEST("a changed nested framework is found") {
   CHECK(result.problems.empty());
   CHECK_EQ(result.code.status, verify::INVALID);
   CHECK_CONTAINS(result.subcomponent, "/Frameworks/Lib.framework");
+  // As Apple's codesign, 'problems' tells only about the nested code.
+  CHECK_EQ(result.ownProblems,
+           std::vector<std::string>({"file added: " + util::getRealPath(app) +
+                                     "/Contents/Resources/new.txt"}));
+}
+
+TEST("links to parts of macOS that this host does not have") {
+  const struct {
+    const char *target;
+    bool strict;  // the result with strictSymlinks
+    bool assumed; // and with assumeSystemFiles, too
+  } cases[] = {
+      {"/System/Library/osxcross-tools-test", false, true},
+      {"/Library/osxcross-tools-test", false, true},
+      {"/System/../osxcross-tools-test", false, false},
+      {"/System/x/..", false, false},
+      {"/opt/osxcross-tools-test", false, false},
+      {"a.txt", true, true},
+  };
+
+  for (const auto &entry : cases) {
+    ut::Context context(entry.target);
+    const std::string app = harness::makeMacApp();
+    std::string error;
+    const std::string link = app + "/Contents/Resources/link";
+    REQUIRE(!unlink(link.c_str()));
+    REQUIRE(ut::makeSymlink(entry.target, link));
+    REQUIRE(signDeep(app, error));
+
+    for (bool assumed : {false, true}) {
+      verify::Options options;
+      options.strictSymlinks = true;
+      options.assumeSystemFiles = assumed;
+      bundle::VerifyResult result;
+      REQUIRE(bundle::verifyBundle(app, /*deep=*/true, std::string(), options,
+                                   result, error));
+      CHECK_EQ(result.isValid(), assumed ? entry.assumed : entry.strict);
+    }
+
+    REQUIRE(util::removeTree(app));
+  }
 }
 
 TEST("the resource rules") {

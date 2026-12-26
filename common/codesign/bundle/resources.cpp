@@ -401,10 +401,15 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
 // getRealPath returns its input on failure. A resolved link cannot name
 // itself, so this also rejects broken links and cycles.
 bool validDestination(const Bundle &bundle, const std::string &path,
-                      const std::string &target,
+                      const std::string &target, bool assumeSystemFiles,
                       const std::vector<ResourceScope> &scopes) {
   const std::string link = util::joinPath(bundle.contentDir, path);
-  const std::string destination = util::getRealPath(link);
+  std::string destination = util::getRealPath(link);
+
+  if (assumeSystemFiles && platform::isAbsolutePath(target) &&
+      !util::pathExists(target) &&
+      (target + "/").find("/../") == std::string::npos)
+    destination = target;
 
   if (destination == link)
     return false;
@@ -649,7 +654,8 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
       matches = target == (*seal.value)["symlink"].string;
 
       if (matches && options.strictSymlinks &&
-          !validDestination(bundle, entry.path, target, stack)) {
+          !validDestination(bundle, entry.path, target,
+                            options.assumeSystemFiles, stack)) {
         matches = false;
         result.invalidSymlink = first;
       }
