@@ -1,0 +1,245 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		7DDFA8EBC417F0D330C23710 = {
+			isa = PBXBuildFile;
+			fileRef = 1CC2F6C6075B6D727889F105;
+		};
+		88CDE4C1C996212E26CE0FCB = {
+			isa = PBXBuildFile;
+			fileRef = 1CC2F6C6075B6D727889F105;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		11DA89D4453EB606B5B1FE07 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = App.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		193443007E8FB23EBD2AC332 = {
+			isa = PBXFileReference;
+			explicitFileType = "compiled.mach-o.executable";
+			includeInIndex = 0;
+			path = Tool;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		1CC2F6C6075B6D727889F105 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = main.c;
+			sourceTree = "<group>";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		C7123A3D2189BE8BC61197B8 = {
+			isa = PBXGroup;
+			children = (
+				11DA89D4453EB606B5B1FE07,
+				193443007E8FB23EBD2AC332,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E6662E593AEDFB8D24167309 = {
+			isa = PBXGroup;
+			children = (
+				1CC2F6C6075B6D727889F105,
+				C7123A3D2189BE8BC61197B8,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		687AF3BEBE579770B208AC5A = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0F65D34CC3CE1368CC9D6265;
+			buildPhases = (
+				66AD4C447F41C749F4ABB4A5,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = App;
+			productName = App;
+			productType = "com.apple.product-type.application";
+			productReference = 11DA89D4453EB606B5B1FE07;
+		};
+		E5A79E28852693324299E32D = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F408DAC1091A9A5BC18DCA49;
+			buildPhases = (
+				3174723AF271FC4099163AED,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Tool;
+			productName = Tool;
+			productType = "com.apple.product-type.tool";
+			productReference = 193443007E8FB23EBD2AC332;
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		795D1E35FB7EDF898EE56B61 = {
+			isa = PBXProject;
+			buildConfigurationList = 18C1069BBE06B011B12ADB23;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			mainGroup = E6662E593AEDFB8D24167309;
+			productRefGroup = C7123A3D2189BE8BC61197B8;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				687AF3BEBE579770B208AC5A,
+				E5A79E28852693324299E32D,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3174723AF271FC4099163AED = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7DDFA8EBC417F0D330C23710,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		66AD4C447F41C749F4ABB4A5 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				88CDE4C1C996212E26CE0FCB,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		16DE234907886F5537323B10 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				CODE_SIGN_IDENTITY = "-";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		1B5914324C4306F1B9F5BE5F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "GREETING=hello";
+				INFOPLIST_PREFIX_HEADER = prefix.h;
+				INFOPLIST_OTHER_PREPROCESSOR_FLAGS = "-traditional";
+				ARCHS = "arm64 x86_64";
+				CODE_SIGNING_ALLOWED = NO;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.Tool;
+			};
+			name = Debug;
+		};
+		740535E33CC3EAFA449805EF = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "GREETING=hello";
+				INFOPLIST_PREFIX_HEADER = prefix.h;
+				INFOPLIST_OTHER_PREPROCESSOR_FLAGS = "-traditional";
+				ARCHS = "arm64 x86_64";
+				CODE_SIGNING_ALLOWED = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.App;
+			};
+			name = Release;
+		};
+		B737CA2B3EED6D48EAD4A163 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "GREETING=hello";
+				INFOPLIST_PREFIX_HEADER = prefix.h;
+				INFOPLIST_OTHER_PREPROCESSOR_FLAGS = "-traditional";
+				ARCHS = "arm64 x86_64";
+				CODE_SIGNING_ALLOWED = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.App;
+			};
+			name = Debug;
+		};
+		DF53C09A36DFD2A871EE2EAA = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "GREETING=hello";
+				INFOPLIST_PREFIX_HEADER = prefix.h;
+				INFOPLIST_OTHER_PREPROCESSOR_FLAGS = "-traditional";
+				ARCHS = "arm64 x86_64";
+				CODE_SIGNING_ALLOWED = NO;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.Tool;
+			};
+			name = Release;
+		};
+		F039D075A1133019C0FF70A1 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				CODE_SIGN_IDENTITY = "-";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0F65D34CC3CE1368CC9D6265 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B737CA2B3EED6D48EAD4A163,
+				740535E33CC3EAFA449805EF,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		18C1069BBE06B011B12ADB23 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F039D075A1133019C0FF70A1,
+				16DE234907886F5537323B10,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F408DAC1091A9A5BC18DCA49 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1B5914324C4306F1B9F5BE5F,
+				DF53C09A36DFD2A871EE2EAA,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = 795D1E35FB7EDF898EE56B61;
+}

@@ -14,6 +14,7 @@
 
 #include "exec/builtin.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,72 @@ bool normalizeModes(const std::string &path) {
   }
 
   return true;
+}
+
+// builtin-mergeInfoPlist <output> <source>...: the property lists of the
+// architectures as one. Equal files are copied, so that a file that is not
+// a property list is reported when it is read. Otherwise the keys of all
+// are taken; a key with two values is an error.
+bool runMergeInfoPlist(const std::vector<std::string> &args,
+                       std::string &error) {
+  std::vector<std::string> texts;
+
+  for (size_t i = 2; i < args.size(); ++i) {
+    util::Bytes data;
+
+    if (!util::readFile(args[i], data)) {
+      error = "unable to read '" + args[i] + "'";
+      return false;
+    }
+
+    texts.push_back(util::toString(data));
+  }
+
+  if (args.size() < 3) {
+    error = "builtin-mergeInfoPlist: no source or destination";
+    return false;
+  }
+
+  std::string output = texts[0];
+
+  if (std::count(texts.begin(), texts.end(), texts[0]) !=
+      static_cast<long>(texts.size())) {
+    plist::Value merged;
+
+    for (size_t i = 0; i < texts.size(); ++i) {
+      plist::Value value;
+
+      if ((!plist::parse(texts[i], value) &&
+           !plist::parseOpenStep(texts[i], value, error)) ||
+          !value.isDict()) {
+        error = "unable to read property list from file: " + args[i + 2];
+        return false;
+      }
+
+      if (!i) {
+        merged = value;
+        continue;
+      }
+
+      for (size_t k = 0; k < value.size(); ++k) {
+        const std::string &key = value.keys[k];
+
+        if (std::find(merged.keys.begin(), merged.keys.end(), key) ==
+            merged.keys.end()) {
+          merged.set(key, value.values[k]);
+        } else if (plist::writeXML(merged[key.c_str()]) !=
+                   plist::writeXML(value.values[k])) {
+          error = "the key '" + key +
+                  "' of the Info.plist differs between the architectures";
+          return false;
+        }
+      }
+    }
+
+    output = plist::writeXML(merged);
+  }
+
+  return writeContent(args[1], output, error);
 }
 
 // builtin-copy [options] <source>... <directory>: copies each source into
@@ -453,6 +520,9 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
   if (name == "builtin-actool")
     return runAppIcon(c, table, error);
+
+  if (name == "builtin-mergeInfoPlist")
+    return runMergeInfoPlist(c, error);
 
   if (name == "builtin-infoPlistUtility")
     return processInfoPlist(std::vector<std::string>(c.begin() + 1, c.end()),

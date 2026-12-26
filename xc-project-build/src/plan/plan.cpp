@@ -1934,6 +1934,13 @@ struct Planner {
     if (outputs.empty())
       return;
 
+    // The file that each output is made from.
+    std::vector<std::string> sources(outputs.size(), source);
+
+    if (isYes(table, "INFOPLIST_PREPROCESS") &&
+        !table.get("INFOPLIST_FILE").empty())
+      sources = preprocessInfoPlist(source);
+
     if (table.get("INFOPLIST_FILE").empty()) {
       Step &empty = addStep("WriteAuxiliaryFile", getTitlePath(source));
       empty.content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -1943,8 +1950,66 @@ struct Planner {
       empty.outputs = {source};
     }
 
-    for (const std::string &output : outputs)
-      processInfoPlist(source, output);
+    for (size_t i = 0; i < outputs.size(); ++i)
+      processInfoPlist(sources[i], outputs[i]);
+  }
+
+  // The steps of INFOPLIST_PREPROCESS: the preprocessor runs over the file
+  // for each architecture. A bundle has one Info.plist, so the results are
+  // merged. Returns the file that each Info.plist step reads.
+  std::vector<std::string> preprocessInfoPlist(const std::string &source) {
+    const std::vector<std::string> archs = getArchs(table);
+    std::vector<std::string> results;
+
+    for (const std::string &arch : archs) {
+      const settings::Table archTable = getArchSettings(table, arch);
+      const std::string output = util::joinPath(
+          table.get("TARGET_TEMP_DIR"),
+          "normal/" + arch + "/Preprocessed-Info.plist");
+      Step &step = addStep("Preprocess", getTitlePath(output) + " " +
+                                             getTitlePath(source));
+      std::vector<std::string> &c = step.command;
+      c = {"xcrun", "clang", "-E", "-P", "-x", "c", "-Wno-trigraphs", source,
+           "-F" + table.get("BUILT_PRODUCTS_DIR"), "-target",
+           getTriple(archTable, arch), "-isysroot", table.get("SDKROOT")};
+      append(c, getList(archTable, "INFOPLIST_OTHER_PREPROCESSOR_FLAGS"));
+
+      for (const std::string &definition :
+           getList(archTable, "INFOPLIST_PREPROCESSOR_DEFINITIONS"))
+        c.push_back("-D" + definition);
+
+      step.inputs = {source};
+      const std::string prefix = archTable.get("INFOPLIST_PREFIX_HEADER");
+
+      if (!prefix.empty()) {
+        append(c, {"-include", prefix});
+        step.inputs.push_back(prefix[0] == '/'
+                                  ? prefix
+                                  : util::joinPath(table.get("SRCROOT"),
+                                                   prefix));
+      }
+
+      step.dependencyFile = output + ".d";
+      append(c, {"-MMD", "-MT", "dependencies", "-MF", step.dependencyFile,
+                 "-o", output});
+      step.outputs = {output};
+      results.push_back(output);
+    }
+
+    if (getWrapperDir().empty())
+      return results;
+
+    const std::string merged = util::joinPath(table.get("TARGET_TEMP_DIR"),
+                                              "Preprocessed-Info.plist");
+    Step &step = addStep("MergeInfoPlistFile",
+                         getTitlePath(merged) + " " +
+                             getTitlePath(results.empty() ? source
+                                                          : results[0]));
+    step.command = {"builtin-mergeInfoPlist", merged};
+    append(step.command, results);
+    step.inputs = results;
+    step.outputs = {merged};
+    return {merged};
   }
 
   void processInfoPlist(const std::string &source, const std::string &output) {
@@ -3028,12 +3093,6 @@ struct Planner {
         break;
       }
     }
-
-    if (isYes(table, "INFOPLIST_PREPROCESS") &&
-        !table.get("INFOPLIST_FILE").empty())
-      warn("warning: INFOPLIST_PREPROCESS has no effect, the Info.plist is "
-           "not preprocessed" +
-           getWhere());
 
     if (!table.get("TOOLCHAINS").empty())
       warn("warning: TOOLCHAINS has no effect, the build runs the tools that "
