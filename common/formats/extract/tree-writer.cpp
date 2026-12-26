@@ -21,11 +21,9 @@ namespace unpack {
 
 namespace {
 
-// The operations that may be queued, and the bytes that they may keep. A
-// directory is written by one thread, so there must be enough operations for
-// several directories.
+// The operations that may be queued. A directory is written by one thread, so
+// there must be enough operations for several directories.
 const size_t MaxQueued = 8192;
-const size_t MaxQueuedBytes = 64u << 20;
 
 // The content of a larger file is written apart from the other names of its
 // directory.
@@ -101,7 +99,8 @@ struct TreeOperation {
 
 std::unique_ptr<TreeWriter> TreeWriter::create(platform::Directory &root,
                                                unsigned threads,
-                                               Progress *progress) {
+                                               Progress *progress,
+                                               size_t maxQueuedBytes) {
   std::unique_ptr<TreeWriter> writer;
   const unsigned limit = platform::getDescriptorLimit();
 
@@ -113,7 +112,8 @@ std::unique_ptr<TreeWriter> TreeWriter::create(platform::Directory &root,
                                   DescriptorsPerThread);
   writer.reset(new TreeWriter(root, progress,
                               limit - SpareDescriptors -
-                                  threads * DescriptorsPerThread));
+                                  threads * DescriptorsPerThread,
+                              maxQueuedBytes));
 
   TreeWriter *const self = writer.get();
 
@@ -133,11 +133,12 @@ std::unique_ptr<TreeWriter> TreeWriter::create(platform::Directory &root,
 }
 
 TreeWriter::TreeWriter(platform::Directory &root, Progress *progress,
-                       unsigned descriptors)
+                       unsigned descriptors, size_t maxQueuedBytes)
     : root(root), progress(progress),
       maxNodes(std::min(256u, descriptors / 4)),
       maxFiles(std::min(256u, descriptors / 4)),
-      maxHandles(std::min(256u, descriptors / 4)), nextNumber(1),
+      maxHandles(std::min(256u, descriptors / 4)),
+      maxQueuedBytes(maxQueuedBytes), nextNumber(1),
       queuedBytes(0), handles(0), files(0), failed(false), idle(0),
       unwoken(0), openFiles(0), openNodes(0), failedNumber(NoNumber),
       written(0), announced(0), awaited(nullptr), waiting(false),
@@ -290,7 +291,7 @@ void TreeWriter::add(std::unique_ptr<Operation> operation) {
   // Below the limit again a quarter is free, so that this thread is not
   // woken for each operation.
   while (!queued.empty() && (queued.size() >= MaxQueued ||
-                             queuedBytes + added.bytes > MaxQueuedBytes))
+                             queuedBytes + added.bytes > maxQueuedBytes))
     drain(queued.size() * 3 / 4);
 
   queuedBytes += added.bytes;

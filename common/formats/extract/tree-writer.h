@@ -60,14 +60,17 @@ public:
   // An open directory that existed before the run.
   typedef std::shared_ptr<platform::Directory> Handle;
 
+  // The bytes that the queued operations may keep.
+  static const size_t DefaultMaxQueuedBytes = 64u << 20;
+
   // Null if the descriptor limit or the umask does not allow several writers,
   // or if no thread can be started: the umask of the process has to be
   // changed for a moment to create names if it removes owner bits. 'root'
   // must stay open and 'progress' (may be null) valid as long as the writer
-  // lives.
-  static std::unique_ptr<TreeWriter> create(platform::Directory &root,
-                                            unsigned threads,
-                                            Progress *progress);
+  // lives. Tests lower 'maxQueuedBytes'.
+  static std::unique_ptr<TreeWriter>
+  create(platform::Directory &root, unsigned threads, Progress *progress,
+         size_t maxQueuedBytes = DefaultMaxQueuedBytes);
 
   // Waits for what is queued.
   ~TreeWriter();
@@ -135,7 +138,7 @@ private:
   };
 
   TreeWriter(platform::Directory &root, Progress *progress,
-             unsigned descriptors);
+             unsigned descriptors, size_t maxQueuedBytes);
 
   void add(std::unique_ptr<Operation> operation);
   // Takes results until at most 'keep' operations are queued.
@@ -169,6 +172,7 @@ private:
   const size_t maxNodes;   // directories that are kept open between jobs
   const size_t maxFiles;   // files that wait for their content
   const size_t maxHandles; // existing directories that were shared
+  const size_t maxQueuedBytes;
 
   // Of the calling thread:
   std::deque<std::unique_ptr<Operation> > queued; // oldest first
