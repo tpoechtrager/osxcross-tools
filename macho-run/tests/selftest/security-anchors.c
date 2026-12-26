@@ -1,5 +1,5 @@
 /* The calls of Security that list the CA certificates of the host, with files of its own in SSL_CERT_FILE and
-   SSL_CERT_DIR. Each case is a child, since a process reads the
+   SSL_CERT_DIR, and a trust. Each case is a child, since a process reads the
    certificates once. The certificates are only an outer SEQUENCE: nothing is parsed or trusted here. */
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
@@ -79,6 +79,18 @@ static void details(void) {
   printf("export as PKCS#12: %d\n", r != errSecSuccess && !data);
 }
 
+static void trust(void) {
+  SecCertificateRef c = certificate(1);
+  SecPolicyRef ssl = SecPolicyCreateSSL(true, CFSTR("example.org"));
+  SecTrustRef t = NULL;
+
+  printf("trust of one policy: %d\n", (int)SecTrustCreateWithCertificates(c, ssl, &t));
+  printf("trusted: %d\n", (int)SecTrustEvaluateWithError(t, NULL));
+  printf("chain: %ld %d\n", (long)SecTrustGetCertificateCount(t), SecTrustGetCertificateAtIndex(t, 0) == NULL);
+  CFRelease(t);
+  CFRelease(ssl);
+}
+
 static void run(const char* name, const char* file, const char* dirs, void (*more)(void)) {
   pid_t child;
   int status = 0;
@@ -122,5 +134,6 @@ int main(void) {
   run("file that is not there", "anchors-none.pem", NULL, NULL);
   run("directory as file", "anchors-1", NULL, NULL);
   run("directory that is not there", NULL, "anchors-none", NULL);
+  run("trust", "anchors.pem", NULL, trust);
   return 0;
 }

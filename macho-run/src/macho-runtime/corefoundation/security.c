@@ -260,6 +260,18 @@ EXPORT CFArrayRef SecTrustCopyCertificateChain(CFTypeRef trust) {
   return NULL;
 }
 
+// The calls for one certificate of that chain, for Go 1.18 to 1.24.
+EXPORT CFIndex SecTrustGetCertificateCount(CFTypeRef trust) {
+  (void)trust;
+  return 0;
+}
+
+EXPORT CFTypeRef SecTrustGetCertificateAtIndex(CFTypeRef trust, CFIndex index) {
+  (void)trust;
+  (void)index;
+  return NULL;
+}
+
 // What the evaluation, which fails anyway, would take into account.
 EXPORT OSStatus SecTrustSetVerifyDate(CFTypeRef trust, CFDateRef date) {
   return is(trust, &trustType) && date ? Success : Param;
