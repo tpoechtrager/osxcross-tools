@@ -178,6 +178,12 @@ bool parseScheme(const std::string &text, const std::string &path,
         scheme.testables.push_back(
             readBuildable(element->findChild("BuildableReference")));
     }
+
+    // Xcode 27.3 collects coverage in the test plan that it creates for a
+    // test action with testables, whatever codeCoverageEnabled says.
+    if (!scheme.testables.empty() &&
+        getBool(*test, "shouldAutocreateTestPlan", false))
+      scheme.testCoverage = true;
   }
 
   if (const xml::Element *launch = root.findChild("LaunchAction")) {

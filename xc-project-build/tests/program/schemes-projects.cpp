@@ -187,6 +187,38 @@ TEST("schemes: the code coverage of the test action") {
                  std::string::npos,
              cases[i].coverage);
   }
+
+  // A test plan that Xcode creates has coverage, if there are testables.
+  const std::string testables =
+      "<Testables><TestableReference skipped='YES'><BuildableReference "
+      "BlueprintName='gone' "
+      "ReferencedContainer='container:schemes.xcodeproj'/>"
+      "</TestableReference></Testables>";
+  const struct {
+    std::string testables;
+    bool coverage;
+  } plans[] = {{testables, true}, {"", false}};
+
+  for (size_t i = 0; i < 2; ++i) {
+    ut::Context context("test plan " + std::to_string(i));
+    REQUIRE(ut::writeFile(
+        dir + "/schemes.xcodeproj/xcshareddata/xcschemes/Plan.xcscheme",
+        "<Scheme><BuildAction><BuildActionEntries><BuildActionEntry "
+        "buildForRunning='YES'><BuildableReference BlueprintName='beta' "
+        "ReferencedContainer='container:schemes.xcodeproj'/>"
+        "</BuildActionEntry></BuildActionEntries></BuildAction>"
+        "<TestAction shouldAutocreateTestPlan='YES' "
+        "codeCoverageEnabled='NO'>" +
+            plans[i].testables + "</TestAction></Scheme>"));
+    const ut::RunResult result = harness::runProgram(
+        {"-project", "schemes.xcodeproj", "-scheme", "Plan",
+         "-showBuildSettings"},
+        dir);
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(result.out.find(" CLANG_COVERAGE_MAPPING = YES\n") !=
+                 std::string::npos,
+             plans[i].coverage);
+  }
 }
 
 TEST("multi-target: -list keeps the targets in the order of the project") {
