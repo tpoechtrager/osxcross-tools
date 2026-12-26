@@ -83,6 +83,14 @@ private:
   };
 
   std::map<uint64_t, FileMap> fileMaps; // the MAP_SHARED mappings of files, by start
+
+  struct PrivateMap {
+    uint64_t end;
+    dev_t dev;
+    ino_t ino;
+  };
+
+  std::map<uint64_t, PrivateMap> privateMaps; // those of Memory::mapPrivateFile; parts can be unmapped or replaced
   std::map<uint64_t, uint64_t> shmMaps; // the sizes of the attached System V segments, by address
   std::map<uint64_t, int> shmIds;       // and their ids
   std::set<int> files;        // host descriptors the program opened
@@ -147,7 +155,8 @@ private:
   void sysIpc(uint64_t op, uint64_t block);
   void forgetFileMaps(uint64_t a, uint64_t e);
   bool fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly);
-  bool mapped(uint64_t a, uint64_t e);
+  void beforeCut(const struct stat& st, uint64_t size);
+  bool mapPrivate(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes);
   // vm-region.cpp: the address space as the Mach VM calls of Darwin see it
   uint64_t darwinMax();
   uint64_t addressLimit();

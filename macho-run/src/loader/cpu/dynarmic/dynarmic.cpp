@@ -1,6 +1,7 @@
 // The configuration of dynarmic, the memory of the program, the callbacks of translated code, and the runs with green
 // threads.
 #include "dynarmic.h"
+#include "support/bus-guard.h"
 #include "support/fds.h"
 #include <cstring>
 #include <emmintrin.h>
@@ -103,14 +104,15 @@ void DynarmicCpu::makeJit(Thread& t) {
 
   if (!real) {
     t.theJit.emplace(c);
-    return;
+  } else {
+    if (!code) {
+      code = A64::Jit::MakeSharedCode(c);
+    }
+
+    t.theJit.emplace(c, code);
   }
 
-  if (!code) {
-    code = A64::Jit::MakeSharedCode(c);
-  }
-
-  t.theJit.emplace(c, code);
+  watchBusErrors(); // after dynarmic, which handles a SIGBUS of translated code
 }
 
 bool DynarmicCpu::enablePtrauth() {
@@ -296,21 +298,58 @@ bool DynarmicCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d
   return protect(addr, size, prot);
 }
 
-bool DynarmicCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
-                              bool writable) {
+bool DynarmicCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, bool writable) {
   if (off % PageSize || !place(addr, size, prot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE,
-                               {.shared = true, .readOnly = !writable})) {
+                               {.shared = true, .readOnly = !writable, .file = true})) {
     return false;
   }
 
-  const uint64_t n = std::min(size, roundup(filebytes, PageSize));
-
-  if (n && mmap(base + addr, n, hostProt(prot), MAP_SHARED | MAP_FIXED, fd, (off_t)off) == MAP_FAILED) {
+  if (mmap(base + addr, size, hostProt(prot), MAP_SHARED | MAP_FIXED, fd, (off_t)off) == MAP_FAILED) {
     unmap(addr, size);
     return false;
   }
 
   return true;
+}
+
+bool DynarmicCpu::mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off) {
+  if (off % PageSize || !place(addr, size, prot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, {.file = true})) {
+    return false;
+  }
+
+  if (mmap(base + addr, size, hostProt(prot), MAP_PRIVATE | MAP_FIXED | MAP_NORESERVE, fd, (off_t)off) == MAP_FAILED) {
+    unmap(addr, size);
+    return false;
+  }
+
+  return true;
+}
+
+// What other threads write to these pages at the same time can get lost.
+void DynarmicCpu::keepContents(uint64_t addr, uint64_t size) {
+  for (auto it = find(addr); it != regions.end() && it->first < addr + size; ++it) {
+    const Region& r = it->second;
+
+    if (r.file && !r.shared && hostProt(r.prot)) {
+      const uint64_t s = std::max(addr, it->first), e = std::min(addr + size, r.end);
+      copyInPlace(base + s, e - s, hostProt(r.prot));
+    }
+  }
+}
+
+// A caller reads or writes the page anyway, so it is readable.
+bool DynarmicCpu::fileHasPage(uint64_t addr) {
+  auto it = find(addr);
+  return it != regions.end() && it->second.file && fileHas(base + addr);
+}
+
+bool DynarmicCpu::putZeros(uint64_t addr, uint64_t size) {
+  return mmap(base + addr, size, hostProt(find(addr)->second.prot), MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) !=
+         MAP_FAILED;
+}
+
+bool DynarmicCpu::showFile(uint64_t addr, uint64_t size) {
+  return showFileAgain(base + addr, size, hostProt(find(addr)->second.prot));
 }
 
 bool DynarmicCpu::mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) {
@@ -334,7 +373,7 @@ bool DynarmicCpu::isShared(uint64_t addr) const {
 }
 
 bool DynarmicCpu::protect(uint64_t addr, uint64_t size, int prot) {
-  if (!covered(addr, size)) {
+  if (!coveredPages(addr, size)) {
     return false;
   }
 
@@ -366,7 +405,7 @@ bool DynarmicCpu::protect(uint64_t addr, uint64_t size, int prot) {
 }
 
 bool DynarmicCpu::unmap(uint64_t addr, uint64_t size) {
-  if (!covered(addr, size)) {
+  if (!coveredPages(addr, size)) {
     return false;
   }
 
@@ -455,10 +494,21 @@ template <class F> bool DynarmicCpu::copy(uint64_t addr, size_t n, bool write, F
       return false;
     }
 
-    fn(base + a, done, k);
+    auto part = [&] { return guarded([&] { fn(base + a, done, k); }); };
+    bool ok = true;
+
+    if (r.file) {
+      ok = part() || (coverRange(a, k) && part());
+    } else {
+      fn(base + a, done, k);
+    }
 
     if (lift) {
       mprotect(base + lo, hi - lo, have);
+    }
+
+    if (!ok) {
+      return false;
     }
 
     if (write && r.prot & MEM_X) {
@@ -480,11 +530,19 @@ bool DynarmicCpu::write(uint64_t addr, const void* buf, size_t n) {
 }
 
 uint8_t* DynarmicCpu::hostPtr(uint64_t addr, size_t n, bool write) {
-  return allowed(addr, n, write ? MEM_W : MEM_R | MEM_W) ? base + addr : nullptr;
+  if (!allowed(addr, n, write ? MEM_W : MEM_R | MEM_W)) {
+    return nullptr;
+  }
+
+  if (n && find(addr + n - 1)->second.file && !fileHas(base + addr + n - 1)) {
+    coverTail(addr + n - 1);
+  }
+
+  return base + addr;
 }
 
 bool DynarmicCpu::discard(uint64_t addr, uint64_t size) {
-  if (!covered(addr, size)) {
+  if (!coveredPages(addr, size)) {
     return false;
   }
 
@@ -720,12 +778,16 @@ void DynarmicCpu::raise(uint64_t bad, Access access) {
   static const char* const denied[] = {"read from protected memory", "write to read-only memory",
                                        "instruction fetch from non-executable memory"};
   static const int codes[] = {EXIT_READ_FAULT, EXIT_WRITE_FAULT, EXIT_FETCH_FAULT};
-  const bool mapped = find(bad) != regions.end();
+  const auto it = find(bad);
+  const bool mapped = it != regions.end();
+  const int need = access == Read ? MEM_R | MEM_W : access == Write ? MEM_W : MEM_X;
 
   // The signals of xnu: SIGSEGV (SEGV_MAPERR), SIGBUS (BUS_ADRERR).
   Fault& f = t.fault.emplace();
   f.code = mapped ? EXIT_PROT_FAULT : codes[access - 1];
-  f.text = mapped ? denied[access - 1] : unmapped[access - 1];
+  f.text = !mapped                 ? unmapped[access - 1]
+           : it->second.prot & need ? "access to a mapped file behind its end"
+                                    : denied[access - 1];
   f.sig = mapped ? 10 : 11;
   f.sigCode = mapped ? 2 : 1;
   f.addr = bad;
@@ -765,10 +827,28 @@ static uint64_t untagged(uint64_t addr) {
   return addr & ~ptrauth::Tag;
 }
 
+// The first byte of ADDR..ADDR+N that a mapped file does not have.
+uint64_t DynarmicCpu::lostByte(uint64_t addr, uint64_t n) {
+  const uint64_t next = (addr | (PageSize - 1)) + 1;
+  return fileHasPage(addr) && next < addr + n ? next : addr;
+}
+
 // Copies *V from or to ADDR, where the program may do that. False when the host cannot: the page of a mapped file
 // lies behind the end of the file.
 template <class T> bool DynarmicCpu::access(uint64_t addr, T* v, bool write) {
   auto it = find(addr);
+
+  if (it != regions.end() && it->second.file) {
+    uint8_t* p = base + addr;
+    return guarded([=] {
+             if (write) {
+               memcpy(p, v, sizeof *v);
+             } else {
+               memcpy(v, p, sizeof *v);
+             }
+           }) ||
+           copyFile(addr, p, v, sizeof *v, write);
+  }
 
   if (it != regions.end() && (it->second.shared || (!it->second.anonymous && !self().jit().InInterpreter()))) {
     const iovec here = {v, sizeof *v}, there = {base + addr, sizeof *v};
@@ -789,10 +869,12 @@ template <class T> T DynarmicCpu::load(uint64_t tagged) {
   const uint64_t addr = untagged(tagged);
   Reading lock(*this);
   T v{};
-  uint64_t bad = addr;
+  uint64_t bad;
 
-  if (!allowed(addr, sizeof v, MEM_R | MEM_W, &bad) || !access(addr, &v, false)) {
+  if (!allowed(addr, sizeof v, MEM_R | MEM_W, &bad)) {
     raise(bad | (tagged & ptrauth::Tag), Read);
+  } else if (!access(addr, &v, false)) {
+    raise(lostByte(addr, sizeof v) | (tagged & ptrauth::Tag), Read);
   }
 
   return v;
@@ -801,10 +883,12 @@ template <class T> T DynarmicCpu::load(uint64_t tagged) {
 template <class T> void DynarmicCpu::store(uint64_t tagged, const T& v) {
   const uint64_t addr = untagged(tagged);
   Reading lock(*this);
-  uint64_t bad = addr;
+  uint64_t bad;
 
-  if (!allowed(addr, sizeof v, MEM_W, &bad) || !access(addr, const_cast<T*>(&v), true)) {
+  if (!allowed(addr, sizeof v, MEM_W, &bad)) {
     raise(bad | (tagged & ptrauth::Tag), Write);
+  } else if (!access(addr, const_cast<T*>(&v), true)) {
+    raise(lostByte(addr, sizeof v) | (tagged & ptrauth::Tag), Write);
   }
 }
 
@@ -826,7 +910,15 @@ template <class T> bool DynarmicCpu::exchange(uint64_t tagged, T& expected, T de
   }
 
   const T want = expected;
-  expected = __sync_val_compare_and_swap((T*)(base + addr), want, desired);
+  auto swap = [&] { expected = __sync_val_compare_and_swap((T*)(base + addr), want, desired); };
+
+  if (!find(addr)->second.file) {
+    swap();
+  } else if (!guarded(swap) && !(coverRange(addr, sizeof(T)) && guarded(swap))) {
+    raise(tagged, Write);
+    return false;
+  }
+
   return expected == want;
 }
 
@@ -919,10 +1011,19 @@ bool DynarmicCpu::atomicPair(uint64_t pc) {
 
     if (!allowed(addr, 16, write ? MEM_W : MEM_R | MEM_W)) {
       raise(tagged, write ? Write : Read);
-    } else if (write) { // CPUs with AVX, which the loads of vectors rely on as well, make one access of an aligned vector
-      _mm_store_si128((__m128i*)(base + addr), _mm_loadu_si128((const __m128i*)v));
     } else {
-      _mm_storeu_si128((__m128i*)v, _mm_load_si128((const __m128i*)(base + addr)));
+      // CPUs with AVX, which the loads of vectors rely on as well, make one access of an aligned vector.
+      auto go = [&] {
+        if (write) {
+          _mm_store_si128((__m128i*)(base + addr), _mm_loadu_si128((const __m128i*)v));
+        } else {
+          _mm_storeu_si128((__m128i*)v, _mm_load_si128((const __m128i*)(base + addr)));
+        }
+      };
+
+      if (!guarded(go) && !(coverRange(addr, 16) && guarded(go))) {
+        raise(tagged, write ? Write : Read);
+      }
     }
   }
 

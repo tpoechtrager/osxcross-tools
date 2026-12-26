@@ -327,8 +327,16 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
         return (int)g;
       }
     } else {
+      if (hf & O_TRUNC && !privateMaps.empty() && fstatat(dirfd, path, &st, 0) == 0) {
+        beforeCut(st, 0);
+      }
+
       // Other opens can block too, on a slow file system.
       fd = machine.unlocked(openIt);
+
+      if (hf & O_TRUNC) {
+        machine.mem().filesCut();
+      }
     }
 
     fd = programFd(fd);

@@ -1,4 +1,5 @@
 #include "cpu/memory.h"
+#include "support/bus-guard.h"
 #include "support/path.h"
 
 uint64_t g_stack_size = 0x800000;
@@ -119,4 +120,81 @@ void Memory::writeAuthPointers(const std::vector<AuthPointer>& pointers) {
   for (auto& p : pointers) {
     writeWord(p.addr, p.value, 8);
   }
+}
+
+bool Memory::coverTail(uint64_t addr) {
+  const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
+
+  if (page >= programPage) {
+    return false;
+  }
+
+  const uint64_t start = addr - addr % programPage, end = start + programPage;
+  std::lock_guard<std::mutex> l(tailLock);
+  uint64_t a = start;
+
+  while (a < end && fileHasPage(a)) {
+    a += page;
+  }
+
+  if (a == start) {
+    return false;
+  }
+
+  if (a < end) {
+    if (!putZeros(a, end - a)) {
+      return false;
+    }
+
+    if (isShared(start)) {
+      tails[a] = end;
+      hasTails = true;
+    }
+  }
+
+  return true; // also when another thread has covered it, or the file has grown
+}
+
+void Memory::checkTails() {
+  if (!hasTails) {
+    return;
+  }
+
+  std::lock_guard<std::mutex> l(tailLock);
+
+  for (auto it = tails.begin(); it != tails.end();) {
+    if (showFile(it->first, it->second - it->first)) {
+      it = tails.erase(it);
+    } else {
+      ++it;
+    }
+  }
+
+  hasTails = !tails.empty();
+}
+
+void Memory::forgetTails(uint64_t addr, uint64_t end) {
+  if (hasTails) {
+    std::lock_guard<std::mutex> l(tailLock);
+    tails.erase(tails.lower_bound(addr), tails.lower_bound(end));
+    hasTails = !tails.empty();
+  }
+}
+
+bool Memory::coverRange(uint64_t addr, uint64_t n) {
+  const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
+
+  for (uint64_t a = addr - addr % page; a < addr + n; a += page) {
+    if (!fileHasPage(a) && !coverTail(a)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool Memory::copyFile(uint64_t addr, uint8_t* p, void* buf, size_t n, bool write) {
+  void* to = write ? p : buf;
+  const void* from = write ? buf : p;
+  return guardedCopy(to, from, n) || (coverRange(addr, n) && guardedCopy(to, from, n));
 }

@@ -1,6 +1,8 @@
 #ifdef __linux__
+#include "support/bus-guard.h"
 #include "support/fds.h"
 #include "native.h"
+#include <csignal>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
@@ -109,26 +111,26 @@ bool NativeCpu::mapShared(uint64_t addr, uint64_t size, int prot) {
   return mapInit(addr, size, prot, nullptr, 0, true);
 }
 
+// Nothing is mapped in ADDR..ADDR+SIZE, and the program can have it.
+bool NativeCpu::vacant(uint64_t addr, uint64_t size) const {
+  const uint64_t end = addr + size;
+
+  if (addr % PAGE || size % PAGE || size == 0 || end < addr || end > (1ull << 47) ||
+      (addr < area.hi && end > area.lo)) {
+    return false;
+  }
+
+  auto it = regions.lower_bound(addr);
+  return (it == regions.end() || it->first >= end) && (it == regions.begin() || std::prev(it)->second.end <= addr);
+}
+
 // map, with INITLEN bytes at INIT as the contents. The kernel copies them into the pages of the memfd (pwrite) and
 // the mmap maps the pages that exist in one call. Writing through the mapping takes a page fault for every page.
 bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen,
                         bool shared) {
   uint64_t end = addr + size;
 
-  if (addr % PAGE || size % PAGE || size == 0 || end < addr || end > (1ull << 47)) {
-    return false;
-  }
-
-  if (addr < area.hi && end > area.lo) {
-    return false;
-  }
-
-  auto it = regions.lower_bound(addr);
-  if (it != regions.end() && it->first < end) {
-    return false;
-  }
-
-  if (it != regions.begin() && std::prev(it)->second.end > addr) {
+  if (!vacant(addr, size)) {
     return false;
   }
 
@@ -250,18 +252,46 @@ bool NativeCpu::protect(uint64_t addr, uint64_t size, int prot) {
     promote(addr, size); // a page that the program can write must be seen by this process too
   }
 
+  if (prot & MEM_X) {
+    promoteLazy(addr, size); // the file may be on a file system without execution
+  }
+
   split(addr);
   split(addr + size);
+  uint64_t a = addr;
+  int now = prot;
+
+  // One operation for neighbours with the same access: a write to a page of mapPrivateFile must fault.
+  auto change = [&](uint64_t to) {
+    if (to > a) {
+      ops.push_back({MappingOp::Protect, a, to - a, (uint64_t)now, -1, false, nullptr, false});
+    }
+
+    a = to;
+  };
 
   for (auto it = regions.find(addr); it != regions.end() && it->first < addr + size; ++it) {
-    it->second.prot = prot;
+    Region& r = it->second;
+    const int access = r.lazy ? prot & ~(MEM_W | MEM_X) : prot;
 
-    if (prot & MEM_X) {
-      flush(it->second.local, it->second.end - it->second.start);
+    if (access != now) {
+      change(r.start);
+      now = access;
+    }
+
+    r.prot = prot;
+
+    if (access & MEM_X) {
+      guarded([&] { flush(r.local, r.end - r.start); });
     }
   }
 
-  ops.push_back({MappingOp::Protect, addr, size, (uint64_t)prot, -1, false, nullptr, false});
+  change(addr + size);
+
+  for (auto it = regions.find(addr); it != regions.end() && it->first <= addr + size;) {
+    it = std::next(join(it));
+  }
+
   return true;
 }
 
@@ -298,16 +328,8 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, 
   }
 
   uint64_t end = addr + size;
-  if (addr < area.hi && end > area.lo) {
-    return false;
-  }
 
-  auto it = regions.lower_bound(addr);
-  if (it != regions.end() && it->first < end) {
-    return false;
-  }
-
-  if (it != regions.begin() && std::prev(it)->second.end > addr) {
+  if (!vacant(addr, size)) {
     return false;
   }
 
@@ -367,6 +389,8 @@ bool NativeCpu::discard(uint64_t addr, uint64_t size) {
   }
 
   promote(addr, size); // a page that is still the file of the program is copied first, then freed like the others
+  split(addr);
+  split(addr + size);
 
   // The mapping of this process and the one of the helper share the pages of one memfd: freeing them here
   // makes both read zeros.
@@ -375,6 +399,15 @@ bool NativeCpu::discard(uint64_t addr, uint64_t size) {
     uint64_t k = std::min(end, r->end) - a;
 
     if (r->file || !r->local) { // the pages are the file's, or there are none
+      a += k;
+      continue;
+    }
+
+    if (r->lazy) {
+      if (!putZeros(a, k)) {
+        return false;
+      }
+
       a += k;
       continue;
     }
@@ -389,34 +422,47 @@ bool NativeCpu::discard(uint64_t addr, uint64_t size) {
   return true;
 }
 
-bool NativeCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
-                            bool writable) {
-  return mapBacked(addr, size, prot, fd, off, filebytes, writable, false);
+bool NativeCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, bool writable) {
+  return mapBacked(addr, size, prot, fd, off, 0, writable, false);
+}
+
+bool NativeCpu::mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off) {
+  Region r;
+
+  if (off % PAGE || !vacant(addr, size) || !allocate(size, r.mem, r.off)) {
+    return false;
+  }
+
+  void* p = mmap(nullptr, size, PROT_READ, MAP_PRIVATE | MAP_NORESERVE, fd, (off_t)off);
+
+  if (p == MAP_FAILED) {
+    return false;
+  }
+
+  watchBusErrors();
+  r.start = addr;
+  r.end = addr + size;
+  r.prot = prot;
+  r.lazy = true;
+  r.local = (uint8_t*)p;
+  regions[addr] = r;
+  // The program's own descriptor, as in mapBacked.
+  ops.push_back({MappingOp::MapPrivate, addr, size, (uint64_t)(prot & ~MEM_W) | off / PAGE << 8, fd, false, nullptr,
+                 false});
+  return true;
 }
 
 bool NativeCpu::mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) {
   return mapBacked(addr, size, prot, shmid, 0, shmbytes, !readOnly, true);
 }
 
-// FD: the file, or with SHM the id of a System V segment.
-bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
+// FD: the file, or with SHM the id of a System V segment of SHMBYTES bytes.
+bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t shmbytes,
                           bool writable, bool shm) {
-  uint64_t end = addr + size, fb = std::min(size, (filebytes + PAGE - 1) & ~(PAGE - 1));
+  // The pages of a file behind its end belong to the mapping: they show the file when it grows.
+  uint64_t end = addr + size, fb = shm ? std::min(size, (shmbytes + PAGE - 1) & ~(PAGE - 1)) : size;
 
-  if (addr % PAGE || size % PAGE || size == 0 || off % PAGE || end < addr || end > (1ull << 47)) {
-    return false;
-  }
-
-  if (addr < area.hi && end > area.lo) {
-    return false;
-  }
-
-  auto it = regions.lower_bound(addr);
-  if (it != regions.end() && it->first < end) {
-    return false;
-  }
-
-  if (it != regions.begin() && std::prev(it)->second.end > addr) {
+  if (off % PAGE || !vacant(addr, size)) {
     return false;
   }
 
@@ -425,21 +471,20 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
     return false;
   }
 
-  // This process maps a file that is not open for writing privately: the program cannot write it, and a write of
-  // the loader (a system call that fills a buffer) must not fault here. The helper maps it shared, read-only.
   uint8_t* p = (uint8_t*)m;
   // The helper gets the program's own descriptor. A duplicate of ours would have to be closed again, which drops the
   // fcntl locks of the process on the file. The program cannot close FD before the operation is sent, at the end of
   // this call, because the loader lock is held until then.
-  int ffd = fb && !shm ? fd : -1;
-  Region rest; // the pages after the end of the file: a memfd
+  int ffd = shm ? -1 : fd;
+  Region rest; // the pages after the end of the segment: a memfd
   bool ok;
 
   if (shm) { // attached writable here when permitted, so that a system call that fills a buffer cannot fault
     ok = shmat(fd, p, SHM_REMAP) == p || (!writable && shmat(fd, p, SHM_REMAP | SHM_RDONLY) == p);
   } else {
-    ok = !fb || (ffd >= 0 && mmap(p, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED,
-                                  fd, (off_t)off) != MAP_FAILED);
+    watchBusErrors();
+    ok = ffd >= 0 && mmap(p, fb, PROT_READ | (writable ? PROT_WRITE : 0), MAP_SHARED | MAP_FIXED, fd, (off_t)off) !=
+                          MAP_FAILED;
   }
 
   if (ok && size > fb) {
@@ -462,6 +507,7 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
     r.prot = prot;
     r.local = p;
     r.file = true;
+    r.readOnly = !shm && !writable;
     regions[addr] = r;
     if (shm) {
       ops.push_back({MappingOp::MapShm, addr, fb, (uint64_t)prot | (uint64_t)fd << 8, -1, false, nullptr, false});
@@ -486,6 +532,7 @@ uint8_t* NativeCpu::hostPtr(uint64_t addr, size_t n, bool write) {
   }
 
   uint8_t* p = r->local + (addr - r->start);
+  bool file = r->file, lazy = r->lazy, readOnly = r->readOnly;
 
   while (addr + n > r->end) { // the pieces of one mapping are neighbours here too
     Region* next = find(r->end);
@@ -495,10 +542,29 @@ uint8_t* NativeCpu::hostPtr(uint64_t addr, size_t n, bool write) {
     }
 
     r = next;
+    file |= r->file;
+    lazy |= r->lazy;
+    readOnly |= r->readOnly;
+  }
+
+  if (write && readOnly) {
+    return nullptr;
+  }
+
+  if (n && (file || lazy) && !fileHas(p + n - 1)) {
+    coverTail(addr + n - 1);
   }
 
   if (write) {
     promote(addr, n);
+
+    if (lazy && n) {
+      promoteLazy(addr, n);
+
+      if (find(addr + n - 1)->lazy) {
+        return nullptr; // behind the end of the file
+      }
+    }
   }
 
   return p;
@@ -515,7 +581,11 @@ bool NativeCpu::read(uint64_t addr, void* buf, size_t n) {
     Region* r = find(addr);
     size_t k = (size_t)std::min<uint64_t>(n, r->end - addr);
 
-    if (r->local) {
+    if (r->file || r->lazy) {
+      if (!copyFile(addr, r->local + (addr - r->start), out, k, false)) {
+        return false;
+      }
+    } else if (r->local) {
       memcpy(out, r->local + (addr - r->start), k);
     } else {
       memset(out, 0, k);
@@ -535,13 +605,22 @@ bool NativeCpu::write(uint64_t addr, const void* buf, size_t n) {
   }
 
   promote(addr, n);
+  promoteLazy(addr, n);
   const uint8_t* in = (const uint8_t*)buf;
 
   while (n) {
     Region* r = find(addr);
     size_t k = (size_t)std::min<uint64_t>(n, r->end - addr);
     uint8_t* p = r->local + (addr - r->start);
-    memcpy(p, in, k);
+
+    // copyFile can split the region.
+    if (r->lazy || r->readOnly || (r->file && !copyFile(addr, p, (void*)in, k, true))) {
+      return false;
+    }
+
+    if (!r->file) {
+      memcpy(p, in, k);
+    }
 
     if (r->prot & MEM_X) {
       flush(p, k);
@@ -654,6 +733,10 @@ bool NativeCpu::vacate(uint64_t start, uint64_t end) {
 }
 
 NativeCpu::Region* NativeCpu::find(uint64_t addr) {
+  return const_cast<Region*>(static_cast<const NativeCpu*>(this)->find(addr));
+}
+
+const NativeCpu::Region* NativeCpu::find(uint64_t addr) const {
   auto it = regions.upper_bound(addr);
 
   if (it == regions.begin()) {
@@ -664,14 +747,14 @@ NativeCpu::Region* NativeCpu::find(uint64_t addr) {
   return addr < it->second.end ? &it->second : nullptr;
 }
 
-bool NativeCpu::covered(uint64_t addr, uint64_t size) {
+bool NativeCpu::covered(uint64_t addr, uint64_t size) const {
   uint64_t end = addr + size;
 
   if (end < addr) {
     return false;
   }
   while (addr < end) {
-    Region* r = find(addr);
+    const Region* r = find(addr);
 
     if (!r) {
       return false;
@@ -696,6 +779,26 @@ void NativeCpu::split(uint64_t at) {
   }
 }
 
+// Makes one region of IT and the one before it, if they are one piece of the same memory with the same properties.
+std::map<uint64_t, NativeCpu::Region>::iterator NativeCpu::join(std::map<uint64_t, Region>::iterator it) {
+  if (it == regions.begin()) {
+    return it;
+  }
+
+  auto before = std::prev(it);
+  Region &a = before->second, &b = it->second;
+  const uint64_t n = a.end - a.start;
+
+  if (a.end != b.start || a.prot != b.prot || a.file != b.file || a.readOnly != b.readOnly || a.lazy != b.lazy ||
+      a.shared != b.shared || a.mem != b.mem || !a.local || b.local != a.local + n || (a.mem && b.off != a.off + n)) {
+    return it;
+  }
+
+  a.end = b.end;
+  regions.erase(it);
+  return before;
+}
+
 void NativeCpu::release(Region& r) {
   uint64_t n = r.end - r.start;
 
@@ -703,7 +806,7 @@ void NativeCpu::release(Region& r) {
     return;
   }
 
-  if (r.mem && !r.shared) {
+  if (r.mem && !r.shared && !r.lazy) {
     madvise(r.local, n, MADV_REMOVE); // the memfd stays: free the pages
   }
 
@@ -769,6 +872,10 @@ void NativeCpu::promote(uint64_t addr, uint64_t n) {
     }
   }
 
+  if (!hits.empty() && isVforkChild() && promoteInParent(a, e - a)) {
+    return;
+  }
+
   for (auto& h : hits) {
     forgetFileback(h.first, h.second);
     split(h.first);
@@ -797,6 +904,180 @@ void NativeCpu::promote(uint64_t addr, uint64_t n) {
       pushMap(r);
     }
   }
+}
+
+void NativeCpu::promoteLazy(uint64_t addr, uint64_t n) {
+  const uint64_t a = addr & ~(PAGE - 1), e = (addr + n + PAGE - 1) & ~(PAGE - 1);
+  bool any = false;
+
+  for (auto it = regions.upper_bound(a); it != regions.begin() && !any;) {
+    --it;
+    any = it->second.lazy && it->second.start < e && it->second.end > a;
+
+    if (it->second.end <= a) {
+      break;
+    }
+  }
+
+  for (auto it = regions.lower_bound(a); it != regions.end() && it->first < e && !any; ++it) {
+    any = it->second.lazy;
+  }
+
+  if (!any || !n) {
+    return;
+  }
+
+  // The memory belongs to the parent of a vfork, whose loader has to know which pages are copied.
+  if (isVforkChild() && promoteInParent(a, e - a)) {
+    return;
+  }
+
+  split(a);
+  split(e);
+  auto it = regions.lower_bound(a);
+
+  while (it != regions.end() && it->first < e) {
+    if (!it->second.lazy) {
+      ++it;
+      continue;
+    }
+
+    const uint64_t k = it->second.end - it->second.start;
+    uint64_t done = k;
+    void* t = mmap(nullptr, k, PROT_READ | PROT_WRITE, MAP_SHARED, it->second.mem->fd, (off_t)it->second.off);
+
+    if (t == MAP_FAILED) {
+      throw Fail(EXIT_INTERNAL, "cannot copy a file page of the program");
+    }
+
+    if (!guardedCopy(t, it->second.local, k)) { // the file ends in it
+      for (done = 0; done < k && guardedCopy((uint8_t*)t + done, it->second.local + done, PAGE); done += PAGE) {
+      }
+    }
+
+    munmap(t, k);
+
+    if (!done) {
+      ++it;
+      continue;
+    }
+
+    split(it->first + done);
+    Region& r = it->second;
+    r.lazy = false;
+
+    if (!mapLocal(r)) {
+      throw Fail(EXIT_INTERNAL, "cannot copy a file page of the program");
+    }
+
+    pushMap(r);
+    it = std::next(join(it));
+  }
+
+  if (it != regions.end()) {
+    join(it);
+  }
+}
+
+bool NativeCpu::fixFault(Chan& c) {
+  const int sig = (int)c.fault[0], code = (int)c.fault[1], access = (int)c.fault[3];
+  const uint64_t addr = c.fault[2] & wmask, pc = c.regs[slots->pc];
+  const uint64_t Chunk = 0x10000; // so much is copied at a write to a page of a file
+  bool ok = false;
+
+  // Another thread can have changed the mapping since the access. An access that faults again and again is an error.
+  c.fixes = c.fixed[0] == pc && c.fixed[1] == addr ? c.fixes + 1 : 0;
+  c.fixed[0] = pc;
+  c.fixed[1] = addr;
+
+  if (c.fixes > 8) {
+    c.fixes = 0;
+    return false;
+  }
+
+  if (sig == SIGBUS && code == BUS_ADRERR) {
+    ok = coverTail(addr);
+  } else if (sig == SIGSEGV && code == SEGV_ACCERR && access != 1) { // a write, or not known
+    Region* r = find(addr);
+
+    if (!r || !(r->prot & MEM_W)) { // the child of a vfork does not know that a mapping of its parent is lazy
+      return isVforkChild() && promoteInParent(addr & ~(PAGE - 1), PAGE) && (r = find(addr)) && r->prot & MEM_W;
+    }
+
+    if (r->lazy) {
+      const uint64_t a = std::max(r->start, addr & ~(Chunk - 1)), e = std::min(r->end, (addr & ~(Chunk - 1)) + Chunk);
+
+      if (!fileHas(r->local + (addr - r->start))) {
+        coverTail(addr);
+      }
+
+      promoteLazy(a, e - a);
+      r = find(addr);
+      ok = r && !r->lazy;
+    } else {
+      ok = true;
+    }
+  }
+
+  // Another thread has made the change: the helper applies operations in their order, so this one waits for that.
+  if (ok && real && ops.empty()) {
+    const Region* r = find(addr);
+    const int access = r->lazy ? r->prot & ~(MEM_W | MEM_X) : r->prot;
+    ops.push_back({MappingOp::Protect, addr & ~(PAGE - 1), PAGE, (uint64_t)access, -1, false, nullptr, false});
+  }
+
+  return ok;
+}
+
+bool NativeCpu::fileHasPage(uint64_t addr) {
+  const Region* r = find(addr);
+  return r && r->local && fileHas(r->local + (addr - r->start));
+}
+
+bool NativeCpu::putZeros(uint64_t addr, uint64_t size) {
+  split(addr);
+  split(addr + size);
+
+  for (auto it = regions.find(addr); it != regions.end() && it->first < addr + size; ++it) {
+    Region r = it->second;
+
+    if (!r.lazy && !allocate(r.end - r.start, r.mem, r.off)) {
+      return false;
+    }
+
+    r.lazy = r.file = r.readOnly = false;
+
+    if (!mapLocal(r)) {
+      return false;
+    }
+
+    it->second = r;
+    pushMap(r);
+  }
+
+  return true;
+}
+
+bool NativeCpu::showFile(uint64_t addr, uint64_t size) {
+  split(addr);
+  split(addr + size);
+  Region *before = find(addr - 1), *r = find(addr);
+
+  if (!before || !before->file || !r || r->end != addr + size || 
+      !showFileAgain(r->local, size, PROT_READ | (before->readOnly ? 0 : PROT_WRITE))) {
+    return false;
+  }
+
+  r->file = true;
+  r->readOnly = before->readOnly;
+  r->mem = nullptr;
+  ops.push_back({MappingOp::FileAgain, addr, size, 0, -1, false, nullptr, false});
+
+  if (r->prot != before->prot) {
+    ops.push_back({MappingOp::Protect, addr, size, (uint64_t)r->prot, -1, false, nullptr, false});
+  }
+
+  return true;
 }
 } // namespace native
 #endif

@@ -52,10 +52,16 @@ public:
   bool mapShared(uint64_t addr, uint64_t size, int prot) override;
   bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off, uint64_t filesize,
                bool guestWrites) override;
-  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
-                   bool writable) override;
+  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, bool writable) override;
+  bool mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off) override;
+  void keepContents(uint64_t addr, uint64_t size) override;
   bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override;
   bool isShared(uint64_t addr) const override;
+
+  bool covered(uint64_t addr, uint64_t size) const override {
+    return allowed(addr, size, 0);
+  }
+
   bool protect(uint64_t addr, uint64_t size, int prot) override;
   bool unmap(uint64_t addr, uint64_t size) override;
   bool read(uint64_t addr, void* buf, size_t n) override;
@@ -78,6 +84,12 @@ public:
   void codeChanged(uint64_t addr, uint64_t size) override;
   void imageLoaded(uint64_t addr, uint64_t size) override;
 
+protected:
+  bool fileHasPage(uint64_t addr) override;
+  bool putZeros(uint64_t addr, uint64_t size) override;
+  bool showFile(uint64_t addr, uint64_t size) override;
+
+public:
   // ---- pointer authentication ----
   bool enablePtrauth() override;
 
@@ -216,6 +228,7 @@ private:
     bool shared = false;    // with other processes
     bool readOnly = false;  // the host pages can never be written
     bool anonymous = false; // private memory without a file
+    bool file = false;      // mapHostFile or mapPrivateFile
   };
 
   typedef std::map<uint64_t, Region> Regions;
@@ -344,7 +357,7 @@ private:
   Regions::const_iterator find(uint64_t addr) const;
   bool allowed(uint64_t addr, uint64_t n, int prot, uint64_t* bad = nullptr) const;
 
-  bool covered(uint64_t addr, uint64_t size) const {
+  bool coveredPages(uint64_t addr, uint64_t size) const {
     return size && !(addr % PageSize) && !(size % PageSize) && allowed(addr, size, 0);
   }
 
@@ -356,6 +369,7 @@ private:
 
   // ---- called by dynarmic ----
   void raise(uint64_t bad, Access access);
+  uint64_t lostByte(uint64_t addr, uint64_t n);
   void firstOfPair(Fault& f);
   template <class T> bool access(uint64_t addr, T* v, bool write);
   template <class T> T load(uint64_t tagged);

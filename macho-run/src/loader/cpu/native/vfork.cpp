@@ -26,7 +26,7 @@ namespace native {
 enum { MaxRegs = 34 };
 
 struct NativeCpu::Request {
-  enum Kind : uint32_t { Call, Ranges, Changes } kind;
+  enum Kind : uint32_t { Call, Ranges, Changes, Promote } kind; // Promote: address and size in REGS
   bool file; // the descriptor of the file to map comes with the message
   uint64_t regs[MaxRegs];
 };
@@ -246,6 +246,10 @@ bool NativeCpu::answer(Chan& ch, Vfork& v, const Request& q, int fd) {
     std::copy(ch.regs.begin(), ch.regs.end(), last.regs);
     ch.regs = own;
     sendBlock(ch, false); // the helper of this process first
+  } else if (q.kind == Request::Promote) {
+    promote(q.regs[0], q.regs[1]);
+    promoteLazy(q.regs[0], q.regs[1]);
+    sendBlock(ch, false);
   } else if (q.kind == Request::Ranges) {
     std::vector<uint64_t> words = handler->saveRanges();
     size_t n = words.size() * sizeof(uint64_t);
@@ -397,6 +401,16 @@ bool NativeCpu::syncMemory() {
   Request q = {};
   Reply r;
   q.kind = Request::Changes;
+  return askParent(q, -1, r, nullptr);
+}
+
+// promote and promoteLazy in the parent, whose memory it is. False when the parent has ended.
+bool NativeCpu::promoteInParent(uint64_t addr, uint64_t n) {
+  Request q = {};
+  Reply r;
+  q.kind = Request::Promote;
+  q.regs[0] = addr;
+  q.regs[1] = n;
   return askParent(q, -1, r, nullptr);
 }
 

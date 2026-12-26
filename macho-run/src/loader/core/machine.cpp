@@ -343,6 +343,7 @@ int Machine::run() {
   }
 
   setupArch(kind);
+  mem().programPage = arch().page;
   const uint64_t entry = prepareProgram(image, *model);
 
   if (args.gdbPort < 0) {

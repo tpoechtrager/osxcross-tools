@@ -49,7 +49,8 @@ enum MappingOp : uint64_t {
   PtrauthOff = 16, // arm64e: switch the keys of the thread off (new threads inherit that); ends the helper if it cannot
   PatchText = 17, // address, size: text in which the helper may replace instructions; prot: the area for its stubs,
                   // with the size of the area in units of 64 KB in the low 12 bits
-  InsnCounts = 18 // the descriptor of the memory for InsnCounters
+  InsnCounts = 18, // the descriptor of the memory for InsnCounters
+  FileAgain = 19 // address, size: pages of the shared file mapping that has the page before them (see showFileAgain)
 };
 
 // The kind of a message of the helper after the register block.
@@ -109,8 +110,16 @@ public:
 
   bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override;
 
-  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
-                   bool writable) override;
+  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, bool writable) override;
+
+  // The helper maps the file without write access. At the first write the loader copies some pages to the memfd.
+  bool mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off) override;
+
+  void keepContents(uint64_t addr, uint64_t size) override {
+    promoteLazy(addr, size);
+  }
+
+  bool covered(uint64_t addr, uint64_t size) const override;
 
   uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override;
   bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen, bool shared = false);
@@ -131,6 +140,12 @@ public:
   void patchText(uint64_t addr, uint64_t size, uint64_t stubs, uint64_t stubSize) override;
   void printCounters() override;
 
+protected:
+  bool fileHasPage(uint64_t addr) override;
+  bool putZeros(uint64_t addr, uint64_t size) override;
+  bool showFile(uint64_t addr, uint64_t size) override;
+
+public:
   // ---- Cpu ----
   uint64_t regVal(int slot) const;
 
@@ -261,6 +276,8 @@ private:
     uint64_t start = 0, end = 0;
     int prot = 0;
     bool file = false;        // a shared mapping of a file (mapHostFile): never MADV_REMOVE, it would cut the file
+    bool readOnly = false;    // a file that is not open for writing: LOCAL cannot be written
+    bool lazy = false;        // LOCAL is the file (mapPrivateFile), and the range at OFF of MEM is not used yet
     bool shared = false;      // MAP_SHARED | MAP_ANON: other processes may have it after a fork (MEM is its own)
     uint8_t* local = nullptr; // address of the first page in this process, null while reserved
     std::shared_ptr<Backing> mem; // the memfd, null for a file, a segment of shmat or while reserved
@@ -281,6 +298,7 @@ private:
 
   bool reserve(uint64_t addr, uint64_t size);
   bool commit(uint64_t addr, uint64_t size);
+  bool vacant(uint64_t addr, uint64_t size) const;
   bool mapLocal(const Region& r);
   void pushMap(const Region& r);
 
@@ -313,6 +331,8 @@ private:
     uint64_t id = 1;       // the number of the guest thread
     bool started = false;  // the helper thread has sent a message
     uint64_t fault[4] = {}; // TrapFault: Linux signal, si_code, si_addr, access (as Fault::access)
+    uint64_t fixed[2] = {}; // pc and address of the last fault that fixFault has handled, and how often in a row
+    int fixes = 0;
 
     // thread_suspend. All of it belongs to the lock of the loader.
     int suspended = 0;             // calls of thread_suspend without a thread_resume
@@ -411,6 +431,7 @@ private:
   bool askParent(Request& q, int fd, Reply& r, int* state);
   bool parentRanges(std::vector<uint64_t>& words);
   bool syncMemory();
+  bool promoteInParent(uint64_t addr, uint64_t n);
   void takeChange(Op o);
   void dropLocal(uint64_t a, uint64_t e);
 
@@ -473,10 +494,10 @@ private:
   }
 
   Region* find(uint64_t addr);
-
-  bool covered(uint64_t addr, uint64_t size);
+  const Region* find(uint64_t addr) const;
 
   void split(uint64_t at);
+  std::map<uint64_t, Region>::iterator join(std::map<uint64_t, Region>::iterator it);
 
   void release(Region& r);
 
@@ -487,6 +508,13 @@ private:
   // Make the file pages in ADDR..ADDR+N memfd pages (a copy of their contents), in this process and
   // in the helper.
   void promote(uint64_t addr, uint64_t n);
+
+  // The same for the pages of mapPrivateFile. Those behind the end of the file stay as they are.
+  void promoteLazy(uint64_t addr, uint64_t n);
+
+  // The program can go on after this fault: the loader has made the page writable, or has covered the rest of the last
+  // page of a file.
+  bool fixFault(Chan& c);
 
   void launch();
   void trapped();

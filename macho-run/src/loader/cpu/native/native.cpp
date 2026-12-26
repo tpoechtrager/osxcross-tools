@@ -419,6 +419,11 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t coun
         return true; // the scheduler decides which thread goes on
       }
 
+      if (kind == TrapFault && fixFault(mainChan)) {
+        sendBlock(mainChan);
+        continue;
+      }
+
       if (kind == TrapFault) {
         fault = faultOf(mainChan);
         return false; // the helper waits for the registers of a signal handler
@@ -1227,6 +1232,11 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
     }
 
     try {
+      if (kind == TrapFault && fixFault(ch)) {
+        sendBlock(ch);
+        continue;
+      }
+
       if (kind == TrapSyscall) {
         trapped();
       }

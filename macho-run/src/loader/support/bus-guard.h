@@ -1,0 +1,44 @@
+#pragma once
+#include <csetjmp>
+#include <cstddef>
+
+// The pages of a mapped file that lie behind its end raise SIGBUS. A file can get shorter at any time, also through
+// another process.
+
+// The point to which the handler of SIGBUS jumps, of this thread. Null: none.
+extern thread_local sigjmp_buf* g_busGuard;
+
+// Runs FN, which accesses mapped files and does nothing else. False when a page is behind the end of its file: FN has
+// not finished then. Needs watchBusErrors().
+template <class F> bool guarded(F fn) {
+  sigjmp_buf here, *before = g_busGuard;
+
+  if (sigsetjmp(here, 0)) {
+    g_busGuard = before;
+    return false;
+  }
+
+  g_busGuard = &here;
+  __asm__ volatile("" : : : "memory");
+  fn();
+  __asm__ volatile("" : : : "memory");
+  g_busGuard = before;
+  return true;
+}
+
+bool guardedCopy(void* to, const void* from, size_t n);
+
+// The byte at P can be read.
+bool fileHas(const void* p);
+
+// Installs the handler of SIGBUS. OUTSIDE is called for a SIGBUS outside of guarded(); with false, the handler that was
+// there before gets the signal.
+void watchBusErrors(bool (*outside)(void* address) = nullptr);
+
+// Replaces the pages of a private mapping of a file at [P, P + N) that the file has with a copy of their own.
+void copyInPlace(void* p, size_t n, int prot);
+
+// Maps the pages of a file at [P, P + N) again, with the protection PROT, where something else was mapped over a shared
+// mapping of it. The page before P must still be of that mapping. False when the file does not reach P, or the host
+// cannot do it.
+bool showFileAgain(void* p, size_t n, int prot);

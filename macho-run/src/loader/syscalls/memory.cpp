@@ -1,4 +1,5 @@
 #include "core/machine.h"
+#include "support/bus-guard.h"
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -21,19 +22,6 @@ enum Error {
 };
 } // namespace
 
-// Every page of [a, e) is mapped, whatever its protection.
-bool Syscalls::mapped(uint64_t a, uint64_t e) {
-  uint8_t b;
-
-  for (uint64_t p = a; p < e; p += machine.arch().page) {
-    if (!machine.mem().read(p, &b, 1)) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
 // A MAP_SHARED mapping of a file overlaps [a, e); READ_ONLY_ONLY: one of a descriptor that was not open for
 // writing.
 bool Syscalls::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
@@ -55,6 +43,11 @@ bool Syscalls::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
 void Syscalls::forgetFileMaps(uint64_t a, uint64_t e) {
   shmMaps.erase(shmMaps.lower_bound(a), shmMaps.lower_bound(e));
   shmIds.erase(shmIds.lower_bound(a), shmIds.lower_bound(e));
+  machine.mem().forgetTails(a, e);
+
+  for (auto it = privateMaps.lower_bound(a); it != privateMaps.end() && it->second.end <= e;) {
+    it = privateMaps.erase(it);
+  }
 
   auto it = fileMaps.upper_bound(a);
 
@@ -226,35 +219,19 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     return -NoMemory;
   }
 
-  uint64_t filebytes = !anon && (uint64_t)st.st_size > off ? std::min<uint64_t>(size, st.st_size - off) : 0;
+  const uint64_t filebytes = !anon && (uint64_t)st.st_size > off ? std::min<uint64_t>(size, st.st_size - off) : 0;
   bool ok;
 
   if (!anon && shared) {
-    ok = m.mapHostFile(addr, size, prot, fd, off, filebytes, mode == O_RDWR);
+    ok = m.mapHostFile(addr, size, prot, fd, off, mode == O_RDWR);
 
     if (ok) {
       fileMaps[addr] = {addr + size, mode == O_RDWR};
     }
+  } else if (!anon) {
+    ok = mapPrivate(addr, size, prot, fd, off, filebytes);
   } else {
-    // MAP_PRIVATE of a file is a copy: changes of the file after the mmap do not show.
     ok = (shared && m.mapShared(addr, size, prot)) || m.map(addr, size, prot);
-    std::vector<uint8_t> buf;
-
-    for (uint64_t done = 0; ok && done < filebytes;) {
-      buf.resize((size_t)std::min<uint64_t>(filebytes - done, 1 << 20));
-      ssize_t k = pread(fd, buf.data(), buf.size(), (off_t)(off + done));
-
-      if (k <= 0) {
-        break; // the file got shorter: zeros
-      }
-
-      ok = m.write(addr + done, buf.data(), (size_t)k);
-      done += (uint64_t)k;
-    }
-
-    if (!ok) {
-      m.unmap(addr, size);
-    }
   }
 
   if (ok && !anon && (prot & MEM_X)) {
@@ -277,6 +254,70 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
   }
 
   return (int64_t)addr;
+}
+
+// The program is about to cut the file ST to SIZE bytes.
+void Syscalls::beforeCut(const struct stat& st, uint64_t size) {
+  for (auto it = privateMaps.begin(); it != privateMaps.end();) {
+    if (it->second.ino == st.st_ino && it->second.dev == st.st_dev && size < (uint64_t)st.st_size) {
+      machine.mem().keepContents(it->first, it->second.end - it->first);
+      it = privateMaps.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+// mmap(MAP_PRIVATE) of a file with FILEBYTES bytes from OFF on.
+bool Syscalls::mapPrivate(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes) {
+  // On macOS, changes of the file after the mmap do not show. That needs a copy of the file, which a small one gets.
+  const uint64_t CopyMax = 1 << 20;
+  Memory& m = machine.mem();
+
+  // Not for code: the file system may be mounted with noexec.
+  if (filebytes > CopyMax && !(prot & MEM_X) && m.mapPrivateFile(addr, size, prot, fd, off)) {
+    struct stat st;
+
+    if (fstat(fd, &st) == 0) {
+      privateMaps[addr] = {addr + size, st.st_dev, st.st_ino};
+    }
+
+    return true;
+  }
+
+  // The pages behind the end of the file fault until it grows.
+  uint64_t copied = roundup(filebytes, machine.arch().page);
+  const bool behind = copied < size && !(prot & MEM_X) &&
+                      m.mapPrivateFile(addr + copied, size - copied, prot, fd, off + copied);
+
+  if (!behind) {
+    copied = size;
+  }
+
+  bool ok = !copied || m.map(addr, copied, prot);
+  std::vector<uint8_t> buf;
+
+  for (uint64_t done = 0; ok && done < filebytes;) {
+    buf.resize((size_t)std::min<uint64_t>(filebytes - done, 1 << 20));
+    ssize_t k = pread(fd, buf.data(), buf.size(), (off_t)(off + done));
+
+    if (k <= 0) {
+      break; // the file got shorter: zeros
+    }
+
+    ok = m.write(addr + done, buf.data(), (size_t)k);
+    done += (uint64_t)k;
+  }
+
+  if (!ok) {
+    if (behind) {
+      m.unmap(addr + copied, size - copied);
+    }
+
+    m.unmap(addr, copied);
+  }
+
+  return ok;
 }
 
 void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
@@ -337,7 +378,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         return;
       }
 
-      if (!mapped(r0, r0 + size)) {
+      if (!m.covered(r0, size)) {
         machine.setRet(-NoMemory);
         return;
       }
@@ -425,7 +466,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
       if (e < a || (num == guest::Call::Minherit && r2 > InheritNone)) {
         machine.setRet(-Invalid);
-      } else if (!mapped(a, e)) {
+      } else if (!m.covered(a, e - a)) {
         machine.setRet(num == guest::Call::Minherit ? -Invalid : -NoMemory);
       } else {
         machine.setRet(0);
@@ -446,7 +487,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         machine.setRet(-Invalid);
       } else if (r1 == 0) {
         machine.setRet(0);
-      } else if (r0 + r1 < r0 || e < a || !mapped(a, e)) {
+      } else if (r0 + r1 < r0 || e < a || !m.covered(a, e - a)) {
         machine.setRet(-Invalid);
       } else if (advice != DarwinZero) {
         machine.setRet(0);
@@ -461,7 +502,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
     case guest::Call::Discard: // emu_discard(addr, len): the heap gives free pages back; they read zeros. The pages of
                                // a shared file mapping are skipped.
-      if (badRange || !mapped(r0, r0 + size)) {
+      if (badRange || !m.covered(r0, size)) {
         machine.setRet(-Invalid);
         return;
       }
@@ -491,7 +532,8 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         uint8_t* p = m.hostPtr(a, n, false);
 
         if (p) {
-          __builtin___clear_cache((char*)p, (char*)p + n);
+          watchBusErrors(); // a page of a file can be behind its end
+          guarded([=] { __builtin___clear_cache((char*)p, (char*)p + n); });
         }
 
         a += n;

@@ -20,6 +20,8 @@ void Syscalls::brokenPipe(int fd) {
 
 // With --trace the same call runs inside dispatchTraced (syscalls/trace.cpp).
 void Syscalls::dispatch() {
+  machine.mem().checkTails();
+
   if (machine.traceOut) {
     dispatchTraced();
   } else {

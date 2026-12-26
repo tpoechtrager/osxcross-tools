@@ -22,7 +22,8 @@
  *                     15 the process group is the address, or 0 for a new session,
  *                     17 (aarch64) instructions in the text at address, size may be replaced (patch-aarch64.h), with
  *                     stubs in the free area whose address is in the protection: its low 12 bits are the size in
- *                     units of 64 KB, 18 (aarch64) the next descriptor is the memory for the counters of that.
+ *                     units of 64 KB, 18 (aarch64) the next descriptor is the memory for the counters of that,
+ *                     19 the pages at address, size show the shared file mapping that the page before them has.
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
  *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
@@ -64,6 +65,7 @@ typedef unsigned int reg_t;
 #define NR_close 6
 #define NR_munmap 91
 #define NR_mprotect 125
+#define NR_mremap 163
 #define NR_shmat 305
 #define NR_mmap 192 /* mmap2: offset in pages */
 #define NR_prctl 172
@@ -102,6 +104,7 @@ typedef unsigned long reg_t;
 #define NR_close 57
 #define NR_munmap 215
 #define NR_mprotect 226
+#define NR_mremap 216
 #define NR_shmat 196
 #define NR_mmap 222
 #define NR_prctl 167
@@ -140,6 +143,7 @@ typedef unsigned long reg_t;
 #define NR_close 3
 #define NR_munmap 11
 #define NR_mprotect 10
+#define NR_mremap 25
 #define NR_shmat 30
 #define NR_mmap 9
 #define NR_prctl 157
@@ -179,6 +183,7 @@ typedef unsigned int reg_t;
 #define NR_close 6
 #define NR_munmap 91
 #define NR_mprotect 125
+#define NR_mremap 163
 #define NR_shmat 397
 #define NR_mmap 192 /* mmap2: offset in pages */
 #define NR_prctl 172
@@ -625,6 +630,20 @@ static int getmsg(struct hthr* t) {
       patch_forget(op[1], op[2], 1);
       r = sc(NR_shmat, (long)(op[3] >> 8), op[1], flags, 0, 0, 0);
       patch_unlock();
+      if (r < 0 && r > -4096)
+        die(121);
+      continue;
+    }
+
+    if (op[0] == 19) { /* A second mapping of the pages from the one before the address on (an old size of 0). The part
+                        * from the address on moves there. */
+      r = sc(NR_mremap, op[1] - 4096, 0, op[2] + 4096, 1 /* MREMAP_MAYMOVE */, 0, 0);
+      if (r > 0 || r <= -4096) {
+        long q = r;
+
+        r = sc(NR_mremap, q + 4096, op[2], op[2], 3 /* and MREMAP_FIXED */, op[1], 0);
+        sc(NR_munmap, q, 4096, 0, 0, 0, 0);
+      }
       if (r < 0 && r > -4096)
         die(121);
       continue;

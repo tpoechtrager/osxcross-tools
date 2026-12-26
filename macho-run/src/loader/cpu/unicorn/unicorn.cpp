@@ -19,6 +19,7 @@
 #include <unicorn/arm.h>
 #include <unicorn/x86.h>
 #include "cpu/cpu.h"
+#include "support/bus-guard.h"
 
 #ifndef MAP_NORESERVE // FreeBSD reserves no swap for anonymous memory
 #define MAP_NORESERVE 0
@@ -80,6 +81,9 @@ const int I386_STATE[16] = {UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,    U
                             UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_EBP,    UC_X86_REG_ESP,
                             UC_X86_REG_SS,  UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_CS,
                             UC_X86_REG_DS,  UC_X86_REG_ES,  UC_X86_REG_FS,     UC_X86_REG_GS};
+
+class UnicornCpu;
+UnicornCpu* busCpu; // whose files the handler of SIGBUS looks at
 
 class UnicornCpu : public Cpu {
 public:
@@ -147,9 +151,11 @@ public:
     bool readOnly; // the host pages cannot be written
     bool shm;      // a System V segment starts at P
     bool plain;    // anonymous and private
+    uint32_t file; // the number of the mmap of a file, 0: none
 
     bool sameKind(const Range& o) const {
-      return prot == o.prot && shared == o.shared && readOnly == o.readOnly && plain == o.plain && !shm && !o.shm;
+      return prot == o.prot && shared == o.shared && readOnly == o.readOnly && plain == o.plain && !shm && !o.shm &&
+             file == o.file;
     }
   };
 
@@ -170,6 +176,7 @@ public:
   Ranges ranges;
   std::map<uint64_t, Piece> pieces;
   uint64_t pieceCount = 0; // the age of the next one
+  uint32_t fileCount = 0;  // the mmaps of files so far
 
   // Less than QEMU allows: the time to make a region grows with the square of their number, from 0.1 ms with 300 to 2 ms
   // with 900.
@@ -190,7 +197,7 @@ public:
   }
 
   // Every byte of [A, A + N) is mapped.
-  bool covered(uint64_t a, uint64_t n) const {
+  bool covered(uint64_t a, uint64_t n) const override {
     const uint64_t e = a + n;
 
     if (e < a) {
@@ -330,6 +337,11 @@ public:
         e = std::min(e, next->first);
       }
 
+      // Unicorn cannot get the signal of a page that the file does not have: the access fails here instead.
+      if (it->second.file && (e = std::min(e, fileEnd(it, x, e))) <= x) {
+        break;
+      }
+
       if (!addPiece(s, e, it)) {
         break;
       }
@@ -339,6 +351,29 @@ public:
     }
 
     return added;
+  }
+
+  // Where the file ends in [X, END) of the range IT, in whole pages of the host.
+  uint64_t fileEnd(const Ranges::iterator& it, uint64_t x, uint64_t end) {
+    const uint64_t hp = hostPage(), at = (uintptr_t)(it->second.p + (x - it->first)) % hp;
+    auto has = [&](uint64_t a) { return fileHas(it->second.p + (a - it->first)); };
+
+    if (!has(x) && !coverTail(x)) {
+      return x;
+    }
+
+    if (has(end - 1)) {
+      return end;
+    }
+
+    uint64_t lo = 0, hi = (end - 1 - x + at) / hp; // the file has the page LO after that of X, but not HI
+
+    while (hi - lo > 1) {
+      const uint64_t mid = lo + (hi - lo) / 2;
+      (has(x - at + mid * hp) ? lo : hi) = mid;
+    }
+
+    return x - at + hi * hp;
   }
 
   // A new mapping. It becomes a region at once unless it is large, there are many, or it cannot be accessed.
@@ -398,7 +433,7 @@ public:
       return false;
     }
 
-    if (!addRange(addr, size, {addr + size, prot, (uint8_t*)p, false, false, false, true})) {
+    if (!addRange(addr, size, {addr + size, prot, (uint8_t*)p, false, false, false, true, 0})) {
       munmap(p, size);
       return false;
     }
@@ -571,8 +606,19 @@ public:
     return true;
   }
 
-  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
-                   bool writable) override {
+  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, bool writable) override {
+    // Also shared for a file that is not open for writing: macOS does not show later writes of the file in a private
+    // mapping. The program cannot make it writable, and write() and hostPtr() refuse the range.
+    return mapDescriptor(addr, size, fd, off, writable ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED,
+                         {addr + size, prot, nullptr, true, !writable, false, false, 0});
+  }
+
+  bool mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off) override {
+    return mapDescriptor(addr, size, fd, off, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_NORESERVE,
+                         {addr + size, prot, nullptr, false, false, false, false, 0});
+  }
+
+  bool mapDescriptor(uint64_t addr, uint64_t size, int fd, uint64_t off, int hostProt, int flags, Range r) {
     // The host maps from the host page that holds OFF; the guest gets the pointer inside of it.
     const uint64_t hp = hostPage(), delta = off % hp;
 
@@ -581,18 +627,18 @@ public:
     }
 
     const uint64_t len = roundup(delta + size, hp);
-    const uint64_t fb = filebytes ? std::min(len, roundup(delta + filebytes, hp)) : 0;
-    void* m = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void* m = mmap(nullptr, len, hostProt, flags, fd, (off_t)(off - delta));
 
     if (m == MAP_FAILED) {
       return false;
     }
 
-    // Also shared for a file that is not open for writing: macOS does not show later writes of the file in a private
-    // mapping. The program cannot make it writable, and write() and hostPtr() refuse the range.
-    if ((fb && mmap(m, fb, writable ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED | MAP_FIXED, fd,
-                    (off_t)(off - delta)) == MAP_FAILED) ||
-        !addRange(addr, size, {addr + size, prot, (uint8_t*)m + delta, true, !writable, false, false})) {
+    busCpu = this;
+    watchBusErrors(onBusError);
+    r.p = (uint8_t*)m + delta;
+    r.file = ++fileCount;
+
+    if (!addRange(addr, size, r)) {
       munmap(m, len);
       return false;
     }
@@ -616,7 +662,7 @@ public:
       return false;
     }
 
-    if (!addRange(addr, size, {addr + size, prot, (uint8_t*)p, true, false, false, false})) {
+    if (!addRange(addr, size, {addr + size, prot, (uint8_t*)p, true, false, false, false, 0})) {
       munmap(p, size);
       return false;
     }
@@ -650,7 +696,7 @@ public:
       q = shmat(shmid, p, flags | SHM_RDONLY);
     }
 
-    if (q != p || !addRange(addr, size, {addr + size, prot, (uint8_t*)p, true, false, true, false})) {
+    if (q != p || !addRange(addr, size, {addr + size, prot, (uint8_t*)p, true, false, true, false, 0})) {
       munmap(p, len);
       return false;
     }
@@ -666,7 +712,7 @@ public:
       return Memory::mapFile(addr, size, prot, d, off, filesize, guest_writes);
     }
 
-    if (!addRange(addr, size, {addr + size, prot, p, false, false, false, false})) {
+    if (!addRange(addr, size, {addr + size, prot, p, false, false, false, false, 0})) {
       munmap(p, size);
       return false;
     }
@@ -690,10 +736,19 @@ public:
   // Not for writes to code: write() removes the translation.
   uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override {
     auto it = rangeAt(addr);
-    return it != ranges.end() && n <= it->second.end - addr &&
-                   !(write && (it->second.readOnly || it->second.prot & MEM_X))
-               ? it->second.p + (addr - it->first)
-               : nullptr;
+
+    if (it == ranges.end() || n > it->second.end - addr ||
+        (write && (it->second.readOnly || it->second.prot & MEM_X))) {
+      return nullptr;
+    }
+
+    uint8_t* p = it->second.p + (addr - it->first);
+
+    if (it->second.file && n && !fileHas(p + n - 1)) {
+      coverTail(addr + n - 1);
+    }
+
+    return p;
   }
 
   bool read(uint64_t addr, void* buf, size_t n) override {
@@ -704,7 +759,14 @@ public:
     for (uint8_t* out = (uint8_t*)buf; n;) {
       auto it = rangeAt(addr);
       const size_t k = (size_t)std::min<uint64_t>(n, it->second.end - addr);
-      memcpy(out, it->second.p + (addr - it->first), k);
+      uint8_t* p = it->second.p + (addr - it->first);
+
+      if (!it->second.file) {
+        memcpy(out, p, k);
+      } else if (!copyFile(addr, p, out, k, false)) {
+        return false;
+      }
+
       out += k;
       addr += k;
       n -= k;
@@ -727,7 +789,14 @@ public:
     for (const uint8_t* in = (const uint8_t*)buf; n;) {
       auto it = rangeAt(addr);
       const size_t k = (size_t)std::min<uint64_t>(n, it->second.end - addr);
-      memcpy(it->second.p + (addr - it->first), in, k);
+      uint8_t* p = it->second.p + (addr - it->first);
+
+      if (!it->second.file) {
+        memcpy(p, in, k);
+      } else if (!copyFile(addr, p, (void*)in, k, true)) {
+        return false;
+      }
+
       changed(it, addr, addr + k);
       in += k;
       addr += k;
@@ -735,6 +804,29 @@ public:
     }
 
     return true;
+  }
+
+  void keepContents(uint64_t addr, uint64_t size) override {
+    for (auto it = rangeAt(addr); it != ranges.end() && it->first < addr + size; ++it) {
+      const Range& r = it->second;
+
+      if (r.file && !r.shared) {
+        const uint64_t s = std::max(addr, it->first), e = std::min(addr + size, r.end);
+        copyInPlace(r.p + (s - it->first), e - s, PROT_READ | PROT_WRITE);
+      }
+    }
+  }
+
+  void filesCut() override {
+    for (auto pt = pieces.begin(); pt != pieces.end();) {
+      auto next = std::next(pt);
+
+      if (rangeAt(pt->first)->second.file) {
+        removePiece(pt);
+      }
+
+      pt = next;
+    }
   }
 
   // ---- registers ----
@@ -967,6 +1059,7 @@ public:
   }
 
   bool run(uint64_t start, uint64_t until, uint64_t timeout_us, uint64_t count, Fault& f) override {
+    bool lost = false;
     pending.reset();
     restart = 0;
     badPc = 0;
@@ -1035,6 +1128,18 @@ public:
 
     skipAt = ~0ull;
 
+    if (lostCount) {
+      showLostPages();
+      filesCut();
+      f.code = EXIT_READ_FAULT;
+      f.text = BehindEnd;
+      f.sig = 10;
+      f.sigCode = 2;
+      f.addr = lostAddr;
+      f.access = 0;
+      lost = true;
+    }
+
     if (minMax) {
       minMax->finish(e == UC_ERR_OK && !pending, reg(R_PC));
     }
@@ -1058,6 +1163,10 @@ public:
       flushTlb();
     }
 
+    if (lost) {
+      return false;
+    }
+
     if (e != UC_ERR_OK) {
       faultFor(e, f);
       f.addr = e == UC_ERR_INSN_INVALID ? reg(R_PC) & ~1ull : badAddr;
@@ -1065,6 +1174,14 @@ public:
                  : e == UC_ERR_WRITE_UNMAPPED || e == UC_ERR_WRITE_PROT || e == UC_ERR_WRITE_UNALIGNED ? 2
                  : e == UC_ERR_FETCH_UNMAPPED || e == UC_ERR_FETCH_PROT || e == UC_ERR_FETCH_UNALIGNED ? 3
                                                                                                        : 0;
+
+      auto it = rangeAt(badAddr);
+
+      if (f.sig == 11 && it != ranges.end() && it->second.file) {
+        f.text = BehindEnd;
+        f.sig = 10;
+        f.sigCode = 2;
+      }
 
       if (badPc && e != UC_ERR_INSN_INVALID && e != UC_ERR_FETCH_UNMAPPED && e != UC_ERR_FETCH_PROT) {
         setReg(R_PC, badPc);
@@ -1188,7 +1305,85 @@ public:
     ucf->context_free((uc_context*)c);
   }
 
+protected:
+  bool fileHasPage(uint64_t addr) override {
+    auto it = rangeAt(addr);
+    return it != ranges.end() && it->second.file && fileHas(it->second.p + (addr - it->first));
+  }
+
+  bool putZeros(uint64_t addr, uint64_t size) override {
+    uint8_t* p = rangeAt(addr)->second.p + (addr - rangeAt(addr)->first);
+    return (uintptr_t)p % hostPage() == 0 && covered(addr, size) &&
+           mmap(p, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != MAP_FAILED;
+  }
+
+  bool showFile(uint64_t addr, uint64_t size) override {
+    auto it = rangeAt(addr);
+    return showFileAgain(it->second.p + (addr - it->first), size,
+                         it->second.readOnly ? PROT_READ : PROT_READ | PROT_WRITE);
+  }
+
 private:
+  static constexpr const char* BehindEnd = "access to a mapped file behind its end";
+
+  // A SIGBUS in the code of Unicorn: another process has cut a file after its pages became a region (otherwise see
+  // touch). Unicorn cannot leave the access. It goes on with a page of zeros, and the run ends soon.
+  struct {
+    void *zeros, *file; // the address of the page, and where the page of the file is meanwhile
+  } lostPages[16];
+  size_t lostCount = 0;
+  uint64_t lostAddr = 0; // of the first access
+
+  static bool onBusError(void* address) {
+    return busCpu->busError((uint8_t*)address);
+  }
+
+  bool busError(uint8_t* p) {
+#ifdef __linux__
+    for (auto& r : ranges) {
+      if (!r.second.file || p < r.second.p || p >= r.second.p + (r.second.end - r.first)) {
+        continue;
+      }
+
+      const uint64_t addr = r.first + (uint64_t)(p - r.second.p), hp = hostPage();
+
+      if (coverTail(addr)) {
+        return true;
+      }
+
+      if (lostCount == sizeof lostPages / sizeof lostPages[0]) {
+        return false;
+      }
+
+      auto& l = lostPages[lostCount];
+      l.zeros = p - (uintptr_t)p % hp;
+      l.file = mmap(nullptr, hp, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+      if (l.file == MAP_FAILED || mremap(l.zeros, hp, hp, MREMAP_MAYMOVE | MREMAP_FIXED, l.file) == MAP_FAILED ||
+          mmap(l.zeros, hp, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) {
+        return false;
+      }
+
+      if (!lostCount++) {
+        lostAddr = addr;
+      }
+
+      ucf->emu_stop(uc);
+      return true;
+    }
+#endif
+    return false;
+  }
+
+  void showLostPages() {
+#ifdef __linux__
+    for (; lostCount; lostCount--) {
+      auto& l = lostPages[lostCount - 1];
+      mremap(l.file, hostPage(), hostPage(), MREMAP_MAYMOVE | MREMAP_FIXED, l.zeros);
+    }
+#endif
+  }
+
   uc_engine* uc = nullptr;
   ArchKind arch;
   CpuOptions opts;
@@ -1802,7 +1997,13 @@ private:
         auto it = c->rangeAt(address);
 
         if (it->second.prot & MEM_W && n <= sizeof value && address + n <= it->second.end) {
-          memcpy(it->second.p + (address - it->first), &value, n);
+          uint8_t* p = it->second.p + (address - it->first);
+
+          if (!it->second.file) {
+            memcpy(p, &value, n);
+          } else {
+            c->copyFile(address, p, &value, n, true);
+          }
         }
 
         return true;

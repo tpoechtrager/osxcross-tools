@@ -637,3 +637,346 @@ mappings: 0 wrong
 protections: 0 wrong, 75 signals
 again: 0 wrong
 code: 0 wrong
+//--- file-ends.c
+// A mapping reaches behind the end of its file, and the file grows and gets shorter: here, through the mapping of
+// another process, and before a system call uses the memory. The results are those of macOS 26 on arm64.
+#include <errno.h>
+#include <fcntl.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static sigjmp_buf back;
+static void* volatile address;
+static size_t page;
+static int fd;
+
+static void onSignal(int sig, siginfo_t* info, void* context) {
+  (void)context;
+  address = info->si_addr;
+  siglongjmp(back, sig);
+}
+
+// The byte at P, -1 for a SIGBUS with this address, -2 for another signal.
+static int get(volatile char* p) {
+  const int sig = sigsetjmp(back, 1);
+  return !sig ? *p : sig == SIGBUS && address == p ? -1 : -2;
+}
+
+static int put(volatile char* p, char v) {
+  const int sig = sigsetjmp(back, 1);
+
+  if (sig) {
+    return sig == SIGBUS && address == p ? -1 : -2;
+  }
+
+  *p = v;
+  return 0;
+}
+
+static void inFile(off_t at, char v) {
+  if (pwrite(fd, &v, 1, at) != 1) {
+    perror("pwrite");
+  }
+}
+
+static void cutInChild(off_t size) {
+  int status;
+  const pid_t pid = fork();
+
+  if (!pid) {
+    _exit(ftruncate(fd, size) != 0);
+  }
+
+  waitpid(pid, &status, 0);
+
+  if (status) {
+    puts("the child failed");
+  }
+}
+
+static int error(ssize_t n) {
+  return n < 0 ? -errno : (int)n;
+}
+
+static void test(int flags, const char* kind, size_t pages) {
+  ftruncate(fd, 0);
+  ftruncate(fd, page + 100);
+  inFile(page + 99, 5);
+  char* m = mmap(NULL, pages * page, PROT_READ | PROT_WRITE, flags, fd, 0);
+
+  if (m == MAP_FAILED) {
+    perror("mmap");
+    exit(1);
+  }
+
+  printf("%s, the last page: %d %d %d %d\n", kind, get(m + page + 99), get(m + page + 100), get(m + 2 * page - 1),
+         put(m + 2 * page - 2, 1));
+  printf("%s, behind the end: %d %d %d\n", kind, get(m + 2 * page), put(m + 2 * page + 8, 3),
+         get(m + (pages - 1) * page));
+
+  int p[2], zero = open("/dev/zero", O_RDONLY);
+  pipe(p);
+  printf("%s, calls behind the end: %d %d", kind, error(write(p[1], m + 3 * page, 10)),
+         error(read(zero, m + 3 * page, 10)));
+  printf(" %d %d\n", error(open(m + 3 * page, O_RDONLY)), error(read(zero, m + 2 * page - 10, 10)));
+
+  ftruncate(fd, (off_t)(5 * page));
+  inFile((off_t)(3 * page + 1), 7);
+  printf("%s, grown: %d %d %d", kind, get(m + 2 * page), get(m + 3 * page + 1), put(m + 4 * page, 9));
+  char c = 0;
+  pread(fd, &c, 1, (off_t)(4 * page));
+  printf(" %d %d\n", c, get(m + 5 * page));
+
+  if (flags == MAP_SHARED) {
+    inFile((off_t)(2 * page - 1), 6);
+    printf("the last page has grown too: %d\n", get(m + 2 * page - 1));
+  }
+
+  ftruncate(fd, (off_t)page);
+  printf("%s, cut: %d %d %d %d\n", kind, get(m), get(m + page), get(m + 2 * page), put(m + 2 * page, 1));
+  ftruncate(fd, (off_t)(4 * page));
+  inFile((off_t)(2 * page), 4);
+  printf("%s, grown again: %d\n", kind, get(m + 2 * page));
+  printf("%s, before the cut by a child: %d %d\n", kind, get(m + 3 * page), get(m + 2 * page + 1));
+  cutInChild((off_t)page);
+  printf("%s, after it: %d %d %d\n", kind, get(m + 3 * page), get(m + page), get(m));
+  printf("%s, protected: %d", kind, mprotect(m, pages * page, PROT_READ));
+  printf(" %d %d", get(m), get(m + 3 * page));
+  printf(" msync: %d", msync(m, pages * page, MS_SYNC));
+  printf(" munmap: %d\n", munmap(m, pages * page));
+  close(p[0]);
+  close(p[1]);
+  close(zero);
+}
+
+int main(void) {
+  char name[] = "/tmp/file-ends-XXXXXX";
+  struct sigaction sa;
+  memset(&sa, 0, sizeof sa);
+  sa.sa_sigaction = onSignal;
+  sa.sa_flags = SA_SIGINFO;
+  sigaction(SIGBUS, &sa, NULL);
+  sigaction(SIGSEGV, &sa, NULL);
+  setvbuf(stdout, NULL, _IONBF, 0);
+  page = (size_t)getpagesize();
+  fd = mkstemp(name);
+
+  if (fd < 0) {
+    perror(name);
+    return 1;
+  }
+
+  test(MAP_SHARED, "shared", 8);
+  ftruncate(fd, 0);
+  char* m = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  printf("empty: %d", get(m));
+  ftruncate(fd, 10);
+  printf(" %d %d %d\n", get(m), put(m + 9, 1), put(m + page - 1, 1));
+  munmap(m, page);
+
+  // Read-only, with a descriptor that is not open for writing.
+  const int ro = open(name, O_RDONLY);
+  m = mmap(NULL, 3 * page, PROT_READ, MAP_SHARED, ro, 0);
+  printf("read only: %d %d", get(m + 9), get(m + page));
+  ftruncate(fd, (off_t)(2 * page));
+  inFile((off_t)page, 3);
+  inFile((off_t)(page - 1), 2);
+  printf(" %d %d %d", get(m + page), get(m + page - 1), get(m + 2 * page));
+  printf(" %d\n", error(pread(fd, m, 1, 0)));
+  munmap(m, 3 * page);
+  close(ro);
+  close(fd);
+  unlink(name);
+  return 0;
+}
+//--- file-ends.expected
+shared, the last page: 5 0 0 0
+shared, behind the end: -1 -1 -1
+shared, calls behind the end: -14 -14 -14 10
+shared, grown: 0 7 0 9 -1
+the last page has grown too: 6
+shared, cut: 0 -1 -1 -1
+shared, grown again: 4
+shared, before the cut by a child: 0 0
+shared, after it: -1 -1 0
+shared, protected: 0 0 -1 msync: 0 munmap: 0
+empty: -1 0 0 0
+read only: 1 -1 3 2 -1 -14
+//--- private-file.c
+// A private mapping of a large file: only the pages that are used are read, and only those that are written are copied.
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+enum { Threads = 4 };
+static const size_t Size = (size_t)64 << 20;
+static size_t page;
+static char* m;
+static int fd;
+static sigjmp_buf back;
+
+static void onSignal(int sig) {
+  siglongjmp(back, sig);
+}
+
+static int get(volatile char* p) {
+  const int sig = sigsetjmp(back, 1);
+  return sig ? -sig : *p;
+}
+
+static int put(volatile char* p, char v) {
+  const int sig = sigsetjmp(back, 1);
+
+  if (sig) {
+    return -sig;
+  }
+
+  *p = v;
+  return 0;
+}
+
+static void inFile(off_t at, char v) {
+  if (pwrite(fd, &v, 1, at) != 1) {
+    perror("pwrite");
+  }
+}
+
+static char fromFile(off_t at) {
+  char c = -1;
+  pread(fd, &c, 1, at);
+  return c;
+}
+
+// All threads write to the same pages, each to its own bytes.
+static void* writer(void* arg) {
+  const size_t n = (size_t)arg;
+
+  for (size_t at = (size_t)16 << 20; at < (size_t)20 << 20; at += 4096) {
+    m[at + n * 8] = (char)(n + 1);
+  }
+
+  return NULL;
+}
+
+static int child(int end) {
+  int status;
+  const pid_t pid = fork();
+
+  if (!pid) {
+    int ok = m[page] == 21 && m[page + 1] == 0 && m[2 * page + 5] == 0;
+    m[page + 1] = 9;
+    m[3 * page] = 9;
+    m[3 * page + 1] = 9;
+    _exit(ok ? end : 1);
+  }
+
+  waitpid(pid, &status, 0);
+  return WEXITSTATUS(status);
+}
+
+int main(void) {
+  char name[] = "/tmp/private-file-XXXXXX";
+  signal(SIGBUS, onSignal);
+  signal(SIGSEGV, onSignal);
+  setvbuf(stdout, NULL, _IONBF, 0);
+  page = (size_t)getpagesize();
+  fd = mkstemp(name);
+
+  if (fd < 0 || ftruncate(fd, (off_t)Size) != 0) {
+    perror(name);
+    return 1;
+  }
+
+  inFile((off_t)page, 1);
+  inFile((off_t)(Size - 1), 2);
+  m = mmap(NULL, Size + 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+
+  if (m == MAP_FAILED) {
+    perror("mmap");
+    return 1;
+  }
+
+  printf("contents: %d %d %d\n", m[page], m[Size - 1], get(m + Size));
+  m[page] = 21;
+  printf("written: %d, in the file: %d\n", m[page], fromFile((off_t)page));
+  inFile((off_t)page, 3);
+  printf("the file changed: %d\n", m[page]);
+  printf("child: %d\n", child(4));
+  printf("after the child: %d %d\n", m[page + 1], m[3 * page]);
+
+  int zero = open("/dev/urandom", O_RDONLY), p[2];
+  pipe(p);
+  memset(m + 5 * page, 1, 3);
+  printf("read into it: %zd\n", read(zero, m + 40 * page - 5000, 10000));
+  int sum = 0;
+
+  for (size_t i = 0; i < 10000; i++) {
+    sum += m[40 * page - 5000 + i] != 0;
+  }
+
+  printf("filled: %d, in the file: %d\n", sum > 9000, fromFile((off_t)(40 * page)));
+  printf("write from it: %zd", write(p[1], m + page, 1));
+  char c = 0;
+  read(p[0], &c, 1);
+  printf(" %d\n", c);
+
+  pthread_t t[Threads];
+  int wrong = 0;
+
+  for (size_t i = 0; i < Threads; i++) {
+    pthread_create(&t[i], NULL, writer, (void*)i);
+  }
+
+  for (size_t i = 0; i < Threads; i++) {
+    pthread_join(t[i], NULL);
+  }
+
+  for (size_t at = (size_t)16 << 20; at < (size_t)20 << 20; at += 4096) {
+    for (int i = 0; i < Threads; i++) {
+      wrong += m[at + (size_t)i * 8] != i + 1;
+    }
+  }
+
+  printf("threads: %d wrong\n", wrong);
+  printf("read only: %d", mprotect(m, 64 * page, PROT_READ));
+  printf(" %d %d %d\n", get(m + page), put(m + page, 1), put(m + 50 * page, 1));
+  printf("writable: %d", mprotect(m, 64 * page, PROT_READ | PROT_WRITE));
+  printf(" %d %d", put(m + page, 11), put(m + 50 * page, 12));
+  printf(" %d %d\n", m[page], m[50 * page]);
+  ftruncate(fd, (off_t)page);
+  printf("cut: %d %d %d %d\n", get(m + page), get(m + 5 * page + 1), get(m + Size / 2), put(m + Size / 2, 1));
+  printf("read into it: %zd\n", read(zero, m + Size / 2, 10));
+  printf("munmap: %d\n", munmap(m, Size + 2 * page));
+  close(fd);
+  unlink(name);
+  return 0;
+}
+//--- private-file.expected
+contents: 1 2 -10
+written: 21, in the file: 1
+the file changed: 21
+child: 4
+after the child: 0 0
+read into it: 10000
+filled: 1, in the file: 0
+write from it: 1 21
+threads: 0 wrong
+read only: 0 21 -10 -10
+writable: 0 0 0 11 12
+cut: 11 1 0 0
+read into it: 10
+munmap: 0

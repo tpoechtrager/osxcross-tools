@@ -72,13 +72,35 @@ An address of the program is a `uint64_t`, never a pointer.
 
 None of these functions checks whether the program may write to the page.
 
+## Mappings of files
+
+A mapping can reach behind the end of its file, and the file can grow or get shorter later.  
+Databases such as LMDB map more than the file on purpose. The host maps the whole range from the file,  
+so that new pages of the file appear by themselves.
+
+- **Pages behind the end:** an access raises `SIGBUS`, also in the loader.  
+  The loader copies from and to such memory with a [guard](../../../src/loader/support/bus-guard.h).  
+  Afterwards the system call of the program fails with `EFAULT`.
+- **The last page:** macOS shows zeros behind the end of the file up to the next page border.  
+  A page of an `arm64` program has 16 KB, but one of the host often has 4 KB. `Memory::coverTail` maps zeros over  
+  the pages of the host in between, and `checkTails` removes them when the file has grown.
+- **`MAP_PRIVATE`:** the program gets a copy of a file up to 1 MB. A larger one is mapped,  
+  and a page is copied when something writes to it. Before the program itself cuts the file, `keepContents` copies  
+  the rest.
+
+Unicorn cannot leave an access that raises `SIGBUS`, so it only gets the pages that the file has.  
+If another process cuts the file later, the access goes on with zeros. The program gets the signal a few  
+instructions later.
+
 ## Native mode
 
 Writable memory comes from memfds that the loader and the native helper both map.  
 Many mappings share one large sparse memfd, because each separate one needs a descriptor.
 
 Read-only file mappings, such as the code of dylibs, come directly from the file.  
-`promote` copies a page into shared memory when something is about to write to it.
+`promote` copies a page into shared memory when something is about to write to it.  
+The helper maps a private file mapping of the program without write access, even if the program may write to it.  
+At the first write, `fixFault` lets the loader copy 64 KB, and the instruction runs again.
 
 Untouched pages need no memory, and freed pages go back to the host.
 

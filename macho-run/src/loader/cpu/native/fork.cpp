@@ -470,6 +470,10 @@ void NativeCpu::takeCopies(ForkMemory& f) {
       r.mem = f.targets[p.target].mem;
       r.off = p.off + (r.start - p.start);
 
+      if (r.lazy) { // still the file, in both new processes
+        continue;
+      }
+
       if (!mapLocal(r)) {
         throw Fail(EXIT_INTERNAL, "cannot map the memory of the program after a fork");
       }

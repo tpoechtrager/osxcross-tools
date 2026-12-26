@@ -2,6 +2,9 @@
 // The memory of the guest. Implemented by the CPU runners.
 #pragma once
 #include "core/arch.h"
+#include <atomic>
+#include <map>
+#include <mutex>
 
 enum { MEM_R = 1, MEM_W = 2, MEM_X = 4, MEM_ALL = 7 };
 
@@ -31,6 +34,9 @@ public:
     return false;
   }
 
+  // Every byte of ADDR..ADDR+SIZE is mapped, whatever its protection.
+  virtual bool covered(uint64_t addr, uint64_t size) const = 0;
+
   virtual bool protect(uint64_t addr, uint64_t size, int prot) = 0;
   virtual bool unmap(uint64_t addr, uint64_t size) = 0;
   virtual bool read(uint64_t addr, void* buf, size_t n) = 0;
@@ -43,11 +49,19 @@ public:
   virtual bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,
                        uint64_t filesize, bool guest_writes);
 
-  // mmap(MAP_SHARED) of the host file FD: ADDR..ADDR+SIZE shows the file from OFF on, FILEBYTES of
-  // it (rounded up to host pages), and zeros after them. Writes of the program reach the file and
-  // the other mappings of it. WRITABLE: FD is open for writing; else the program must not write
-  // the range (the caller refuses PROT_WRITE). False when the runner cannot map it.
-  virtual bool mapHostFile(uint64_t, uint64_t, int, int, uint64_t, uint64_t, bool) {
+  // mmap(MAP_SHARED) of the host file FD: ADDR..ADDR+SIZE shows the file from OFF on. Writes of the program reach the
+  // file and the other mappings of it. WRITABLE: FD is open for writing; else the program must not write the range (the
+  // caller refuses PROT_WRITE). False when the runner cannot map it.
+  //
+  // The file may end inside of the range, and it can grow and get shorter: a page that is behind its end faults, and
+  // read, write and system calls of the host fail there. See coverTail for the last page.
+  virtual bool mapHostFile(uint64_t, uint64_t, int, int, uint64_t, bool) {
+    return false;
+  }
+
+  // The same for MAP_PRIVATE: writes of the program do not reach the file. The pages that it has not written show later
+  // changes of the file.
+  virtual bool mapPrivateFile(uint64_t, uint64_t, int, int, uint64_t) {
     return false;
   }
 
@@ -146,8 +160,56 @@ public:
     mustWrite(addr, b.data(), b.size());
   }
 
+  // The page size of the program, which can be a multiple of that of the host.
+  uint64_t programPage = 4096;
+
+  // The page of the host at ADDR belongs to a mapped file, and its access has failed. When the file ends in the page of
+  // the program around it, the program sees zeros behind the end: maps them there and returns true. False when the file
+  // ends before the page of the program.
+  bool coverTail(uint64_t addr);
+
+  // The file of the mapPrivateFile mapping [ADDR, ADDR + SIZE) becomes shorter: the mapping keeps its contents, as on
+  // macOS.
+  virtual void keepContents(uint64_t, uint64_t) {}
+
+  // The program has made a file shorter.
+  virtual void filesCut() {}
+
+  // Before a system call: shows the pages that coverTail has covered when the file has grown.
+  void checkTails();
+
+  // [ADDR, END) is unmapped.
+  void forgetTails(uint64_t addr, uint64_t end);
+
   uint64_t readWord(uint64_t addr, int n); // n = 4 or 8 bytes
   void writeWord(uint64_t addr, uint64_t v, int n);
   std::string cstring(uint64_t addr, size_t max = 4096); // cut after max bytes
   std::string path(uint64_t addr);    // the same as a path of the host (hostPath)
+
+protected:
+  // For coverTail: a page of the host in a mapped file.
+  virtual bool fileHasPage(uint64_t) {
+    return false;
+  }
+
+  // Maps zeros over a part of a mapped file, and the file again. showFile fails when the file does not have ADDR.
+  virtual bool putZeros(uint64_t, uint64_t) {
+    return false;
+  }
+
+  virtual bool showFile(uint64_t, uint64_t) {
+    return false;
+  }
+
+  // An access to [ADDR, ADDR + N) of a mapped file has failed. True when it can be repeated: nothing in it is behind
+  // the end of the file, except what coverTail has covered now.
+  bool coverRange(uint64_t addr, uint64_t n);
+
+  // Copies between BUF and P, the memory of ADDR in this process, which is of a mapped file.
+  bool copyFile(uint64_t addr, uint8_t* p, void* buf, size_t n, bool write);
+
+private:
+  std::mutex tailLock; // threads of dynarmic call coverTail at the same time
+  std::map<uint64_t, uint64_t> tails; // start and end of what coverTail has covered in shared mappings
+  std::atomic<bool> hasTails{false};
 };

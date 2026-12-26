@@ -549,9 +549,17 @@ void Syscalls::sysFileops(uint64_t r0) {
       break;
     }
 
-    case FileOp::Ftruncate:
+    case FileOp::Ftruncate: {
+      struct stat st;
+
+      if (!privateMaps.empty() && fstat((int)fd, &st) == 0) {
+        beforeCut(st, (uint64_t)off);
+      }
+
       ok = ftruncate((int)fd, off) == 0;
+      m.filesCut();
       break;
+    }
 
     case FileOp::Rename: {
       std::string from = m.path(buf), to = m.path(count);
@@ -568,9 +576,17 @@ void Syscalls::sysFileops(uint64_t r0) {
       ok = fchmod((int)fd, (mode_t)(off & 07777)) == 0;
       break;
 
-    case FileOp::Truncate:
+    case FileOp::Truncate: {
+      struct stat st;
+
+      if (!privateMaps.empty() && stat(m.path(buf).c_str(), &st) == 0) {
+        beforeCut(st, (uint64_t)off);
+      }
+
       ok = truncate(m.path(buf).c_str(), off) == 0;
+      m.filesCut();
       break;
+    }
 
     case FileOp::Utimensat: { // utimensat: access and modification time in ns, -1 now, -2 unchanged
       std::string path = m.path(buf);
