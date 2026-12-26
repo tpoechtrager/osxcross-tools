@@ -5,6 +5,10 @@ It can also build a package again after you changed it.
 
 It takes the same options as Apple's `pkgutil` and runs on Linux, \*BSD and macOS.
 
+## Status
+
+See [What works and what does not](docs/status.md).
+
 ## Contents
 
 - [Listing the files](#listing-the-files)
@@ -83,6 +87,7 @@ See [Signatures](docs/signatures.md) for the other results.
 
 | Guide | Covers |
 |---|---|
+| [docs/status.md](docs/status.md) | What works and what does not. |
 | [docs/commands.md](docs/commands.md) | All commands with their limits. |
 | [docs/signatures.md](docs/signatures.md) | What the results of `--check-signature` mean, and your own certificates. |
 | [docs/development.md](docs/development.md) | Building, tests and a detailed comparison with Apple's tool. |

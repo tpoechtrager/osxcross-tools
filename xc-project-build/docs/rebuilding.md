@@ -19,6 +19,10 @@ A script of the project (a *Run Script* phase) runs in every build, unless it de
 With declared outputs, it runs only if one of its inputs changed or an output is missing.  
 Files in the input and output file lists (`.xcfilelist`) count too.
 
+Scripts run with the programs of your system, which can differ from those of macOS.  
+For example, `sed -i ''` and `ln -sfh` fail on Linux.  
+Change the script, or put a program with the behavior of macOS into `PATH`.
+
 ## Cleaning
 
 ```sh

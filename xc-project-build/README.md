@@ -15,6 +15,10 @@ for these platforms:
 The code can be C, C++, Objective-C, Objective-C++ or assembly, also written by lex and yacc.  
 Swift and Metal are **not** supported.
 
+## Status
+
+See [What works and what does not](docs/status.md).
+
 ## Contents
 
 - [Requirements](#requirements)
@@ -77,6 +81,14 @@ You can change build settings on the command line. This builds only for `arm64` 
 
 Add `-showBuildSettings` to see all settings and their values instead of building.
 
+The compiler and SDK are often newer than the project. These settings help in some cases:
+
+| Error | Setting |
+|---|---|
+| Warnings of the compiler stop the build. | `GCC_TREAT_WARNINGS_AS_ERRORS=NO` |
+| `libarclite` is missing. | `MACOSX_DEPLOYMENT_TARGET=10.13`, or another newer version |
+| `Ad Hoc code signing is not allowed` | `CODE_SIGNING_ALLOWED=NO`, or [a certificate](docs/platforms.md#signing) |
+
 See [iOS and other platforms](docs/platforms.md) to build for a device or simulator, and to sign with a certificate.
 
 ## Building a workspace
@@ -113,30 +125,23 @@ OSXCross has an `xcodebuild` of its own, which only answers questions about the 
 
 ## Limits
 
-- **Languages:** a target with Swift, Metal or `mig` (`.defs`) files cannot be built.  
-  The build stops with an error that names the file.
-- **Resources:** storyboards, `.xib` files and asset catalogs are copied, but not compiled.  
-  Only the app icon of an asset catalog is used.  
-  An app cannot use them in this form. The build prints a warning for each of them.
-- **Targets:** UI tests, system, driver and kernel extensions, watchOS 2 apps, iMessage apps and App  
-  Clips cannot be built. The build stops with an error.
-- **Tests:** unit test bundles are built, but not run. They need `XCTest.framework`, which is not  
-  in the SDK; give its directory with `FRAMEWORK_SEARCH_PATHS`.
-- **Actions:** there is no `test` action and no `-exportArchive`.
+- **Languages:** a target with Swift, Metal or `mig` (`.defs`) files cannot be built.
+- **Resources:** storyboards, `.xib` files and asset catalogs are not compiled, so an app cannot use them.  
+  Only the app icon of an asset catalog works.
+- **Tests:** unit test bundles are built, but not run.
 
-See [Known limits](docs/limits.md) for more, and the [list of open source projects](tests/scripts/real-projects.txt)
-that were built for testing.
+These [open source projects](tests/scripts/real-projects.txt) were built for testing.
 
 ## Documentation
 
 | Guide | Covers |
 |---|---|
+| [docs/status.md](docs/status.md) | What works and what does not. |
 | [docs/platforms.md](docs/platforms.md) | Building for iOS and other platforms, and signing. |
 | [docs/installing.md](docs/installing.md) | The actions `install`, `installhdrs` and `archive`. |
 | [docs/xcframeworks.md](docs/xcframeworks.md) | Building with XCFrameworks and creating them. |
 | [docs/rebuilding.md](docs/rebuilding.md) | What is built again after a change, and how `clean` works. |
 | [docs/options.md](docs/options.md) | All options, environment variables and exit statuses. |
-| [docs/limits.md](docs/limits.md) | What does not work, and what to do about it. |
 | [docs/development.md](docs/development.md) | Source layout, tests and differences from Apple's `xcodebuild`. |
 
 ## License

@@ -3,6 +3,10 @@
 `csreq` checks and converts code requirements, the rules that describe which signature a program  
 must have. It takes the same options as Apple's `csreq` and runs on Linux, \*BSD and macOS.
 
+## Status
+
+See [What works and what does not](docs/status.md).
+
 ## Contents
 
 - [Converting a requirement](#converting-a-requirement)

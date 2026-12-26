@@ -6,6 +6,10 @@ You do not need a Mac, an Apple account or a network connection. Nothing is sent
 
 This program does not submit software. `submit` and the other commands of Apple's `notarytool` end with a message.
 
+## Status
+
+See [What works and what does not](docs/status.md).
+
 ## Contents
 
 - [Checking an app](#checking-an-app)
@@ -98,6 +102,7 @@ For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `notarytool.exe`. It has n
 
 | Guide | Covers |
 |---|---|
+| [docs/status.md](docs/status.md) | What works and what does not. |
 | [docs/check.md](docs/check.md) | All rules, how files are chosen, and the JSON output. |
 
 ## License

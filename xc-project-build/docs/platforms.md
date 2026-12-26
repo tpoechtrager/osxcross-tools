@@ -29,7 +29,7 @@ The apps are in `DerivedData/Build/Products/`, in `Debug-iphonesimulator/` and `
 | visionOS | `visionOS` | `visionOS Simulator` |
 
 Add `,arch=arm64` to build for only one architecture.  
-Names and IDs of devices, such as `name=iPhone 17`, do not work.
+You cannot choose a certain device or simulator: `name=`, `id=` and `OS=` have no effect.
 
 With `-target`, use `-sdk` instead, for example `-sdk iphoneos` or `-sdk iphonesimulator`.  
 You can also pass the path of an SDK.

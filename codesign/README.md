@@ -3,8 +3,12 @@
 `codesign` signs Mach-O programs, apps, frameworks and disk images without a Mac.  
 It also shows and checks existing signatures.
 
-It takes the options of Apple's `codesign`, except for [some](docs/limits.md), and runs on Linux, \*BSD,  
-macOS and Windows.
+It takes the options of Apple's `codesign`, except for [some](docs/status.md#options-of-apples-codesign),  
+and runs on Linux, \*BSD, macOS and Windows.
+
+## Status
+
+See [What works and what does not](docs/status.md).
 
 ## Contents
 
@@ -85,14 +89,13 @@ For a program with an ad hoc signature, the output contains `Signature=adhoc`.
 - **Notarization:** `codesign` cannot notarize software.
 - **Trust:** a valid signature does not mean that macOS trusts the signer or lets the program run.
 
-See [Known limits](docs/limits.md) for the options of Apple's tool that are missing.
-
 ## Documentation
 
 ### Using codesign
 
 | Guide | Covers |
 |---|---|
+| [docs/status.md](docs/status.md) | What works and what does not. |
 | [docs/apps.md](docs/apps.md) | Signing apps and frameworks, entitlements and signing again. |
 | [docs/identities.md](docs/identities.md) | Certificates, passwords and timestamps. |
 | [docs/verifying.md](docs/verifying.md) | Checking and showing signatures. |
@@ -100,7 +103,6 @@ See [Known limits](docs/limits.md) for the options of Apple's tool that are miss
 | [docs/detached-signatures.md](docs/detached-signatures.md) | Storing a signature in a separate file. |
 | [docs/constraints.md](docs/constraints.md) | Restricting how a program starts and which libraries it loads. |
 | [docs/options.md](docs/options.md) | All options, environment variables and exit statuses. |
-| [docs/limits.md](docs/limits.md) | What does not work, and what differs from Apple's tool. |
 
 ### Building and development
 

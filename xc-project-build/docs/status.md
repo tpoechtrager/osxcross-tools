@@ -1,0 +1,188 @@
+# What works and what does not
+
+✅ works · ⚠️ works partly · ❌ does not work · ❔ still to be checked
+
+**No message** means that the build succeeds and does not say that it left something out.  
+Tables about your project come first. Check [settings](#build-settings) and [options](#options-of-apples-xcodebuild) too.
+
+- [Languages](#languages)
+- [Resources](#resources)
+- [Targets](#targets)
+- [Build phases](#build-phases)
+- [Projects and packages](#projects-and-packages)
+- [Platforms](#platforms)
+- [Actions](#actions)
+- [Signing](#signing)
+- [Building](#building)
+- [Build settings](#build-settings)
+- [Options of Apple's xcodebuild](#options-of-apples-xcodebuild)
+- [Hosts](#hosts)
+
+## Languages
+
+| Language | | Notes |
+|---|---|---|
+| C, C++, Objective-C, Objective-C++ | ✅ | |
+| Assembly (`.s`, `.S`) | ✅ | |
+| Prefix headers | ✅ | included as text, not precompiled |
+| Modules and module maps | ✅ | |
+| Swift, Metal, `mig` (`.defs`) | ❌ | the build stops with an error that names the file, before it compiles anything |
+| Lex, Yacc (`.l`, `.lm`, `.y`, `.ym`, ...) | ✅ | needs `lex` and `yacc`, or `flex` and `bison`, on the host |
+| OpenCL, DTrace, `.iig`, `.asm`, NASM | ❌ | the build stops with an error; a build rule with a script can handle them |
+
+## Resources
+
+| File | | Notes |
+|---|---|---|
+| Property lists, `.strings`, `.stringsdict` | ✅ | |
+| `Info.plist`, also generated (`GENERATE_INFOPLIST_FILE`, `INFOPLIST_KEY_*`) | ✅ | |
+| Localized files (`.lproj`) | ✅ | |
+| Images, sounds and other files | ✅ | copied without a change |
+| String catalogs (`.xcstrings`) | ✅ | |
+| App icon of an asset catalog, macOS | ✅ | as `.icns` file, without `Assets.car` |
+| App icon of an asset catalog, iOS and iPadOS | ⚠️ | as PNG files of 60, 76 and 83.5 points, without `Assets.car`. A set with only one large image gives a warning. Not tested on a device. |
+| Other content of asset catalogs (`.xcassets`), storyboards, `.xib` | ❌ | copied, not compiled, with a warning. The app cannot use them. |
+| Core Data models, intent definitions, Core ML models, `.scnassets` | ❌ | the same. In *Compile Sources*, they are left out with a warning. |
+| Icon Composer icons (`.icon`), Reality Composer projects (`.rcproject`) | ❌ | copied, not compiled, with a warning |
+
+## Targets
+
+| Target | | Notes |
+|---|---|---|
+| Command-line program | ✅ | |
+| App | ✅ | |
+| Framework, static framework | ✅ | |
+| Dynamic library | ✅ | |
+| Static library | ✅ | LLVM's `libtool` rejects `EXPORTED_SYMBOLS_FILE` and `UNEXPORTED_SYMBOLS_FILE` |
+| Bundle | ✅ | |
+| Aggregate target | ✅ | |
+| App extension, ExtensionKit extension, XPC service | ✅ | |
+| System, driver and kernel extension | ❌ | the build stops with an error |
+| watchOS 2 watch app, iMessage app, App Clip, object file | ❌ | the same |
+| Unit test bundle | ⚠️ | built, not run. Needs `XCTest.framework`, which is not in the SDK; give it with `FRAMEWORK_SEARCH_PATHS`. |
+| UI test bundle | ❌ | the build stops with an error |
+| External build system (legacy target) | ✅ | the command runs, also for `clean` |
+
+## Build phases
+
+| Phase | | Notes |
+|---|---|---|
+| Compile, link, headers, resources | ✅ | |
+| Copy files, embed frameworks | ✅ | |
+| Run script | ✅ | uses the programs of your system, see [Scripts](rebuilding.md#scripts) |
+| Own build rules with a script | ⚠️ | for files in *Compile Sources* and *Copy Bundle Resources*. Of the outputs, sources, headers and `.o` files are used, but not `.l` and `.y` files. |
+| Own build rules with another compiler than Clang | ❌ | error for a source, warning for a resource |
+| AppleScript, Rez | ❌ | left out, with a warning |
+
+## Projects and packages
+
+| Feature | | Notes |
+|---|---|---|
+| Projects (`.xcodeproj`) and workspaces | ✅ | |
+| Projects inside of a project | ✅ | |
+| Synchronized folders (Xcode 16) | ✅ | |
+| Schemes: shared, of the user, and one for each target | ✅ | |
+| Pre-actions and post-actions of a scheme | ✅ | those of the build |
+| Configurations, `.xcconfig` files | ✅ | |
+| Settings for an SDK, architecture or configuration | ✅ | |
+| Swift packages | ❌ | left out, with a warning. A build fails only if the code uses them. |
+| XCFrameworks | ✅ | the library for the platform is copied, linked and embedded |
+| CocoaPods | ❔ | not tried with a project that CocoaPods generated |
+
+## Platforms
+
+Each platform needs its SDK, which `xcrun` must find.
+
+| Platform | Device or Mac | Simulator | Notes |
+|---|---|---|---|
+| macOS | ✅ | | |
+| iOS and iPadOS | ✅ | ✅ | |
+| tvOS | ✅ | ✅ | |
+| watchOS | ✅ | ✅ | |
+| visionOS | ✅ | ✅ | |
+| Mac Catalyst | ❌ | | `variant=Mac Catalyst` is an error. `SUPPORTS_MACCATALYST` is ignored: the result is a macOS or iOS build. |
+
+## Actions
+
+| Action | | Notes |
+|---|---|---|
+| `build` | ✅ | |
+| `clean` | ✅ | [deletes only directories that a build has created](rebuilding.md#cleaning) |
+| `test`, `build-for-testing`, `test-without-building` | ❌ | error |
+| `analyze` | ✅ | builds, and prints the warnings of the static analyzer |
+| `install`, `installhdrs` | ✅ | [products in `DSTROOT`](installing.md), with [differences from Xcode](installing.md#differences-from-xcode) |
+| `archive` | ✅ | [needs `-scheme` and `-archivePath`](installing.md#archive) |
+| `installsrc`, `docbuild` | ❌ | error |
+
+## Signing
+
+| Feature | | Notes |
+|---|---|---|
+| Ad hoc signature | ✅ | default for macOS and simulators |
+| Signature with a certificate | ✅ | from [files of codesign](../../codesign/docs/identities.md#making-a-certificate-available-to-all-builds) |
+| Entitlements | ✅ | |
+| Provisioning profiles | ❌ | the app is signed without one, with a warning |
+| Automatic signing | ❌ | nothing is loaded from Apple |
+
+## Building
+
+| Feature | | Notes |
+|---|---|---|
+| Several architectures, universal binaries | ✅ | |
+| [Building again only what has changed](rebuilding.md#building-again) | ✅ | |
+| Several commands at the same time | ✅ | `-jobs <n>` |
+| [Lock against a second build in the same directory](rebuilding.md#builds-at-the-same-time) | ✅ | the second one ends with an error |
+| Sanitizers, LTO | ✅ | sanitizers need compiler-rt |
+| dSYM files | ✅ | needs `dsymutil`, else a warning |
+
+## Build settings
+
+`xc-project-build` ignores a setting that it does not use, with **no message**.  
+`-showBuildSettings` still prints it. These change what Xcode builds:
+
+| Setting | | Effect in `xc-project-build` |
+|---|---|---|
+| `OTHER_CODE_SIGN_FLAGS` | ✅ | passed to `codesign` |
+| `PROVISIONING_PROFILE`, `PROVISIONING_PROFILE_SPECIFIER` | ❌ | no profile is embedded, with a warning |
+| `CC`, `CPLUSPLUS`, `LD`, `LDPLUSPLUS`, `LIBTOOL` | ✅ | |
+| `TOOLCHAINS` | ❌ | the build runs the tools that `xcrun` finds, with a warning |
+| `CLANG_ANALYZER_*` | ❌ | the analyzer runs with the default checkers of Xcode |
+| `ASSETCATALOG_*` | ⚠️ | only `ASSETCATALOG_COMPILER_APPICON_NAME` |
+| `ENABLE_ON_DEMAND_RESOURCES`, `MERGED_BINARY_TYPE` | ❌ | no effect |
+| `ENABLE_USER_SCRIPT_SANDBOXING` | ❌ | scripts run without a sandbox |
+
+## Options of Apple's xcodebuild
+
+The options that work are in [Options](options.md). Any other option ends with `invalid option`.
+
+| Option | | Notes |
+|---|---|---|
+| `-project`, `-workspace`, `-scheme`, `-target`, `-alltargets`, `-configuration` | ✅ | |
+| `-sdk`, `-derivedDataPath`, `-jobs`, `-quiet` | ✅ | |
+| `-list`, `-showBuildSettings`, `-json` | ✅ | |
+| `-arch` | ✅ | an unknown name builds nothing, with Xcode's warning |
+| `-xcconfig` | ✅ | a file that does not exist is an error |
+| `-destination` | ⚠️ | platform and `arch=`. `name=`, `id=` and `OS=` have no effect, with a warning; `variant=` is an error. Several build one after the other. |
+| `-verbose`, `-parallelizeTargets`, `-hideShellScriptEnvironment` | ⚠️ | accepted without an effect |
+| `-showdestinations` | ⚠️ | generic destinations only, no devices |
+| `-showTestPlans`, `-showBuildTimingSummary` | ❌ | |
+| `-version`, `-showsdks`, `-help`, `-usage` | ✅ | |
+| `-license check`, `-license accept` | ✅ | there is nothing to accept |
+| `-archivePath` | ✅ | |
+| `-enableAddressSanitizer`, `-enableThreadSanitizer`, `-enableUndefinedBehaviorSanitizer` | ✅ | |
+| the other `-enable...` options | ❌ | |
+| `-toolchain`, `-userdefault`, `-allowProvisioningUpdates` | ❌ | |
+| `-exportArchive`, `-exportNotarizedApp`, `-exportLocalizations`, `-importLocalizations` | ❌ | |
+| `-create-xcframework` | ✅ | not with `-archive` and `.bcsymbolmap` |
+| `-resolvePackageDependencies` | ❌ | |
+| `-resultBundlePath`, `-testPlan` and the other test options | ❌ | |
+
+## Hosts
+
+| Host | | Notes |
+|---|---|---|
+| Linux | ✅ | |
+| macOS | ✅ | |
+| FreeBSD | ✅ | tests run on FreeBSD 15.1 |
+| OpenBSD | ❔ | only parts were tried |
+| Windows | ❌ | |
