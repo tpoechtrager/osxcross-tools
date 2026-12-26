@@ -41,8 +41,8 @@ struct Container {
   size_t ownProjects;
   // The schemes of the workspace and of its projects, or of the project,
   // sorted by their listName without regard to case, lower case first
-  // ("a A b B"). Each target of a project that has no scheme file of its
-  // name gets a scheme, as Xcode creates them.
+  // ("a A b B"). Each target of a project that is in no scheme file gets a
+  // scheme, as Xcode creates them, and so does each program and app.
   std::vector<Scheme> schemes;
   // Warnings of the workspace and the projects, and projects of the
   // workspace that cannot be read.
@@ -56,10 +56,9 @@ struct Container {
   const Scheme *findScheme(const std::string &name, bool build) const;
 };
 
-// The scheme that Xcode creates for a target of a project that has no
-// scheme files, with the project as its container: the target for all
-// actions, Debug for testing, running and analyzing, Release for profiling
-// and archiving.
+// The scheme that Xcode creates for a target of a project, with the project
+// as its container: the target for all actions, Debug for testing, running
+// and analyzing, Release for profiling and archiving.
 Scheme makeTargetScheme(const Project &project, const Target &target);
 
 // Opens a .xcodeproj or .xcworkspace. user selects the schemes in

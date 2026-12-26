@@ -185,6 +185,13 @@ bool parseScheme(const std::string &text, const std::string &path,
           readBuildable(runnable->findChild("BuildableReference"));
   }
 
+  if (const xml::Element *profile = root.findChild("ProfileAction")) {
+    if (const xml::Element *runnable =
+            profile->findChild("BuildableProductRunnable"))
+      scheme.profileRunnable =
+          readBuildable(runnable->findChild("BuildableReference"));
+  }
+
   return true;
 }
 

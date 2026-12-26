@@ -232,3 +232,75 @@ TEST("a build names only projects, and several workspaces are reported") {
   CHECK_EQ(error, "The directory " + dir +
                       " does not contain an Xcode project.");
 }
+
+TEST("a library target in a scheme file gets no scheme of its own") {
+  // Which references count was measured with Apple's xcodebuild 27.3.
+  const std::string reference =
+      "<BuildableReference BlueprintIdentifier='A0000000000000000000T001' "
+      "BlueprintName='tool' "
+      "ReferencedContainer='container:Model.xcodeproj'/>";
+  const std::string runnable =
+      "<BuildableProductRunnable>" + reference + "</BuildableProductRunnable>";
+  const std::string build =
+      "<BuildAction><BuildActionEntries><BuildActionEntry ";
+  const std::string buildEnd =
+      "</BuildActionEntry></BuildActionEntries></BuildAction>";
+  const struct {
+    std::string action;
+    const char *names;
+  } cases[] = {
+      {build + "buildForRunning='YES'>" + reference + buildEnd, "all S util"},
+      {"<TestAction><Testables><TestableReference skipped='YES'>" + reference +
+           "</TestableReference></Testables></TestAction>",
+       "all S util"},
+      {"<LaunchAction>" + runnable + "</LaunchAction>", "all S util"},
+      {"<ProfileAction>" + runnable + "</ProfileAction>", "all S util"},
+      // Entries that are built for nothing and macro expansions do not count.
+      {build + "buildForRunning='NO'>" + reference + buildEnd,
+       "all S tool util"},
+      {"<LaunchAction><MacroExpansion>" + reference +
+           "</MacroExpansion></LaunchAction>",
+       "all S tool util"},
+      // The reference names another project.
+      {build + "buildForRunning='YES'><BuildableReference "
+               "BlueprintName='tool' "
+               "ReferencedContainer='container:Other.xcodeproj'/>" +
+           buildEnd,
+       "all S tool util"},
+  };
+
+  harness::copyProject("model");
+  const std::string path = ut::tmpDir() + "/model/Model.xcodeproj";
+  // Without its productReference, the tool is not a runnable product.
+  std::string text;
+  REQUIRE(ut::readFile(path + "/project.pbxproj", text));
+  const std::string original = text;
+  const size_t pos = text.find("productReference = ");
+  REQUIRE(pos != std::string::npos);
+  text.erase(pos, text.find(';', pos) + 1 - pos);
+  REQUIRE(ut::writeFile(path + "/project.pbxproj", text));
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    ut::Context context("case " + std::to_string(i));
+    REQUIRE(ut::writeFile(path + "/xcshareddata/xcschemes/S.xcscheme",
+                          "<Scheme>" + cases[i].action + "</Scheme>"));
+    project::Container container;
+    std::string error;
+    REQUIRE(project::openContainer(path, "tester", container, error));
+    std::string names;
+
+    for (const project::Scheme &scheme : container.schemes)
+      names += (names.empty() ? "" : " ") + scheme.listName;
+
+    CHECK_EQ(names, cases[i].names);
+  }
+
+  // A program keeps its scheme.
+  REQUIRE(ut::writeFile(path + "/project.pbxproj", original));
+  REQUIRE(ut::writeFile(path + "/xcshareddata/xcschemes/S.xcscheme",
+                        "<Scheme>" + cases[0].action + "</Scheme>"));
+  project::Container container;
+  std::string error;
+  REQUIRE(project::openContainer(path, "tester", container, error));
+  CHECK_EQ(container.schemes.size(), 4u);
+}

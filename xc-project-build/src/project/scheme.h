@@ -102,6 +102,7 @@ struct Scheme {
 
   std::vector<BuildableReference> testables; // the test targets
   BuildableReference runnable;               // what the launch action runs
+  BuildableReference profileRunnable;        // what the profile action runs
 
   // The targets that are built for an action, in the order of the scheme.
   std::vector<const BuildableReference *> getBuildables(

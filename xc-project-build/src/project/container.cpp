@@ -33,12 +33,61 @@ bool schemeNameLess(const std::string &a, const std::string &b) {
   return lowerA != lowerB ? lowerA < lowerB : a > b;
 }
 
-// Reads the scheme files of a project or workspace. A project also gets a
-// scheme for each target, even if a scheme file has the name of the
-// target: Apple's -list then shows the name twice (measured with a shared
-// scheme "tool" of the target tool, in a project and in a workspace).
+// Whether a reference of the scheme names the target, by ID or else by name.
+bool refersTo(const Scheme &scheme, const BuildableReference &buildable,
+              const Project &project, const Target &target) {
+  if (buildable.blueprintIdentifier != target.id &&
+      buildable.blueprintName != target.name)
+    return false;
+
+  const std::string dir = util::getDirName(scheme.containerPath);
+
+  return util::getRealPath(resolveLocation(buildable.referencedContainer, dir,
+                                           dir)) ==
+         util::getRealPath(project.path);
+}
+
+// A target with a product that can be run gets its own scheme even if a
+// scheme file has it.
+bool keepsOwnScheme(const Target &target) {
+  static const char *const Types[] = {
+      "com.apple.product-type.application",
+      "com.apple.product-type.application.on-demand-install-capable",
+      "com.apple.product-type.tool"};
+
+  return !target.productReference.empty() &&
+         std::find(Types, Types + 3, target.productType) != Types + 3;
+}
+
+// Whether a scheme file builds, tests, runs or profiles the target. A build
+// entry without any of its five flags and a MacroExpansion do not count
+// (measured with Xcode 27.3).
+bool isInScheme(const std::vector<Scheme> &schemes, const Project &project,
+                const Target &target) {
+  for (const Scheme &scheme : schemes) {
+    for (const BuildActionEntry &entry : scheme.buildActionEntries) {
+      if (std::find(entry.buildFor, entry.buildFor + 5, true) !=
+              entry.buildFor + 5 &&
+          refersTo(scheme, entry.buildable, project, target))
+        return true;
+    }
+
+    for (const BuildableReference &testable : scheme.testables) {
+      if (refersTo(scheme, testable, project, target))
+        return true;
+    }
+
+    if (refersTo(scheme, scheme.runnable, project, target) ||
+        refersTo(scheme, scheme.profileRunnable, project, target))
+      return true;
+  }
+
+  return false;
+}
+
+// Reads the scheme files of a project or workspace.
 void addSchemes(const std::string &containerPath, const std::string &user,
-                const Project *project, Container &container) {
+                Container &container) {
   const std::vector<std::string> files =
       findSchemeFiles(containerPath, user);
 
@@ -53,12 +102,22 @@ void addSchemes(const std::string &containerPath, const std::string &user,
     else
       container.warnings.push_back(error);
   }
+}
 
-  if (!project)
-    return;
+// Adds the schemes that Xcode creates for the targets of the container's own
+// projects. All scheme files have to be read before. The names of the scheme
+// files do not matter, so -list can show a name twice.
+void addTargetSchemes(Container &container) {
+  const std::vector<Scheme> files = container.schemes;
 
-  for (const Target *target : project->getTargets())
-    container.schemes.push_back(makeTargetScheme(*project, *target));
+  for (size_t i = 0; i < container.ownProjects; ++i) {
+    const Project &project = container.projects[i];
+
+    for (const Target *target : project.getTargets()) {
+      if (keepsOwnScheme(*target) || !isInScheme(files, project, *target))
+        container.schemes.push_back(makeTargetScheme(project, *target));
+    }
+  }
 }
 
 // Names the schemes for -list and sorts them. Schemes of the same name in
@@ -205,7 +264,8 @@ bool openContainer(const std::string &path, const std::string &user,
     container.projects.push_back(project);
     container.ownProjects = 1;
     addReferencedProjects(container);
-    addSchemes(container.path, user, &container.projects[0], container);
+    addSchemes(container.path, user, container);
+    addTargetSchemes(container);
     sortSchemes(container);
     return true;
   }
@@ -214,7 +274,7 @@ bool openContainer(const std::string &path, const std::string &user,
     return false;
 
   container.warnings = container.workspace.warnings;
-  addSchemes(container.path, user, nullptr, container);
+  addSchemes(container.path, user, container);
 
   for (const std::string &projectPath :
        container.workspace.getProjectPaths()) {
@@ -236,8 +296,9 @@ bool openContainer(const std::string &path, const std::string &user,
   addReferencedProjects(container);
 
   for (size_t i = 0; i < container.ownProjects; ++i)
-    addSchemes(container.projects[i].path, user, &container.projects[i],
-               container);
+    addSchemes(container.projects[i].path, user, container);
+
+  addTargetSchemes(container);
 
   sortSchemes(container);
   return true;
