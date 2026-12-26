@@ -25,7 +25,6 @@
 #include "common/base/plist/plist.h"
 #include "display/display.h"
 #include "dmg/dmg.h"
-#include "identity/identity.h"
 #include "policy/names.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
@@ -36,6 +35,7 @@
 #include "common/codesign/signature/embedded.h"
 #include "common/codesign/signature/entitlements.h"
 #include "verify/dmg.h"
+#include "common/codesign/verify/cms.h"
 #include "common/codesign/verify/macho.h"
 #include "common/codesign/verify/signature.h"
 
@@ -58,7 +58,7 @@ FUZZ_UNUSED void readSignature(const util::Bytes &data) {
   display::describe(description, macho::Image(), embedded, 4);
 
   verify::Options options;
-  options.verifyCMS = identity::verifyCMS;
+  options.verifyCMS = verify::verifyCMS;
   verify::Components components;
   verify::Result result;
   const util::Bytes code(4096, 0x5a);
@@ -77,7 +77,7 @@ FUZZ_UNUSED void readAndSignMachO(const util::Bytes &data) {
     return;
 
   verify::Options options;
-  options.verifyCMS = identity::verifyCMS;
+  options.verifyCMS = verify::verifyCMS;
   verify::verifyMachO(data, options);
 
   for (const macho::Slice &entry : container.slices) {
@@ -113,7 +113,7 @@ FUZZ_UNUSED void readDiskImage(const util::Bytes &data) {
     return;
 
   verify::Options options;
-  options.verifyCMS = identity::verifyCMS;
+  options.verifyCMS = verify::verifyCMS;
   verify::verifyDiskImage(data, options);
 
   if (dmg::readDiskImageSignature(data, image, embedded, error))

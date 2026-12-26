@@ -20,10 +20,10 @@
 #include "common/tests/harness/openssl.h"
 #include "harness/program.h"
 #include "harness/signatures.h"
-#include "identity/identity.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "common/base/util/file.h"
+#include "common/codesign/verify/cms.h"
 #include "common/codesign/verify/macho.h"
 
 namespace {
@@ -161,7 +161,7 @@ TEST("a changed CMS signature is found") {
                               "been modified)\nIn architecture: x86_64\n");
 
   verify::Options options;
-  options.verifyCMS = identity::verifyCMS;
+  options.verifyCMS = verify::verifyCMS;
   CHECK_EQ(verify::verifyMachO(util::toBytes(data), options).detail,
            "the CMS signature is not valid");
 

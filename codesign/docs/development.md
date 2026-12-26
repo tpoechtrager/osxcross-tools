@@ -21,14 +21,14 @@
 | `src/display/` | The output of `codesign -d`. |
 | `src/bundle/` | Bundles: their layout, `_CodeSignature/CodeResources` and nested code. |
 | `src/dmg/` | The trailer of disk images (UDIF) and the place of their signature. |
-| `src/identity/` | Which files are searched for an identity, passwords, signing with an identity and checking CMS signatures. |
+| `src/identity/` | Which files are searched for an identity, passwords and signing with an identity. |
 | `src/policy/` | The names of flags and hash types. |
 
 Code that other tools use as well is in [common](../../common/README.md):
 
 | Directory | Contents |
 |---|---|
-| `codesign/` | Apple's signature format: blobs, CodeDirectory, requirements, entitlements, constraints and detached signatures. `verify/` checks the signatures of Mach-O files and their requirements, and has the architectures of `-a` and which CodeDirectory `-d` shows. |
+| `codesign/` | Apple's signature format: blobs, CodeDirectory, requirements, entitlements, constraints and detached signatures. `verify/` checks the signatures of Mach-O files, their certificates and requirements, and has the architectures of `-a` and which CodeDirectory `-d` shows. |
 | `crypto/` | Hashes, signatures, certificates, PKCS#12, keychain files and CMS, with OpenSSL or built-in code. |
 | `base/macho/` | Reading Mach-O files and making room for a signature. |
 | `base/plist/`, `base/http/`, `base/util/regex.*` | Property lists, requests to timestamp services and the regular expressions of `CodeResources`. |

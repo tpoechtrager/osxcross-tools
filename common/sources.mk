@@ -95,6 +95,7 @@ MODULE_SRCS_codesign = \
   codesign/signature/xcode.cpp \
   codesign/signature/entitlements.cpp \
   codesign/verify/arch.cpp \
+  codesign/verify/cms.cpp \
   codesign/verify/directory.cpp \
   codesign/verify/macho.cpp \
   codesign/verify/requirement.cpp \

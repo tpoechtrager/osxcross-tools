@@ -21,6 +21,7 @@
 #include "common/base/util/text.h"
 #include "common/codesign/requirements/requirements.h"
 #include "sign/macho.h"
+#include "common/codesign/verify/cms.h"
 #include "common/codesign/signature/embedded.h"
 #include "common/crypto/identity/apple-certificates.h"
 #include "test-framework/files.h"
@@ -97,7 +98,7 @@ TEST("the team ID is only compared for Apple's developer certificates") {
   REQUIRE(signature::readEmbeddedSignature(data, image, embedded, error));
   CHECK_EQ(embedded.getPrimary().teamID, "OTHERTEAM1");
   std::vector<requirements::Certificate> certificates;
-  CHECK_EQ(identity::verifyCMS(embedded, certificates, error),
+  CHECK_EQ(verify::verifyCMS(embedded, certificates, error),
            verify::VALID);
   CHECK_EQ(certificates.size(), 3u);
 }
@@ -125,12 +126,12 @@ TEST("only Apple's time-stamp authority for code under Apple's root") {
   other = apple;
   other.der.back() ^= 1;
 
-  CHECK(identity::isAcceptedAuthority({leaf, apple}, {leaf, apple}));
-  CHECK(!identity::isAcceptedAuthority({leaf, apple}, {leaf, other}));
-  CHECK(!identity::isAcceptedAuthority({leaf, apple}, {leaf}));
-  CHECK(!identity::isAcceptedAuthority({leaf, apple}, {apple, leaf}));
-  CHECK(identity::isAcceptedAuthority({leaf, other}, {leaf, other}));
-  CHECK(identity::isAcceptedAuthority({leaf, other}, {leaf, apple}));
+  CHECK(verify::isAcceptedAuthority({leaf, apple}, {leaf, apple}));
+  CHECK(!verify::isAcceptedAuthority({leaf, apple}, {leaf, other}));
+  CHECK(!verify::isAcceptedAuthority({leaf, apple}, {leaf}));
+  CHECK(!verify::isAcceptedAuthority({leaf, apple}, {apple, leaf}));
+  CHECK(verify::isAcceptedAuthority({leaf, other}, {leaf, other}));
+  CHECK(verify::isAcceptedAuthority({leaf, other}, {leaf, apple}));
 }
 
 TEST("checkCMS() takes only Apple's time-stamp under Apple's root") {
@@ -156,13 +157,13 @@ TEST("checkCMS() takes only Apple's time-stamp under Apple's root") {
   REQUIRE(macho::parseImage(data, image, error));
   REQUIRE(signature::readEmbeddedSignature(data, image, embedded, error));
   cms::SignedData signedData;
-  REQUIRE(identity::checkCMS(embedded, signedData, error) == verify::VALID);
+  REQUIRE(verify::checkCMS(embedded, signedData, error) == verify::VALID);
   REQUIRE(!signedData.timestampChain.empty());
   const util::Bytes root = signedData.chain.back().der;
   const util::Bytes authority = signedData.timestampChain.back().der;
   REQUIRE(root != authority);
 
-  CHECK_EQ(identity::checkCMS(embedded, signedData, error,
+  CHECK_EQ(verify::checkCMS(embedded, signedData, error,
                               [&](const util::Bytes &der) {
                                 return der == root;
                               }),
@@ -170,7 +171,7 @@ TEST("checkCMS() takes only Apple's time-stamp under Apple's root") {
   CHECK_EQ(error,
            "the time-stamp of code signed under Apple's root is from another "
            "authority");
-  CHECK_EQ(identity::checkCMS(embedded, signedData, error,
+  CHECK_EQ(verify::checkCMS(embedded, signedData, error,
                               [&](const util::Bytes &der) {
                                 return der == root || der == authority;
                               }),

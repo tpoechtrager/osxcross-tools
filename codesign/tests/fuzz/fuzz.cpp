@@ -37,6 +37,7 @@
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "verify/dmg.h"
+#include "common/codesign/verify/cms.h"
 #include "common/codesign/verify/macho.h"
 #include "common/codesign/verify/requirement.h"
 #include "common/crypto/x509/x509.h"
@@ -64,7 +65,7 @@ void readEverything(const util::Bytes &data) {
     return;
 
   verify::Options options;
-  options.verifyCMS = identity::verifyCMS;
+  options.verifyCMS = verify::verifyCMS;
   checkRequirements(verify::verifyMachO(data, options));
 
   for (const macho::Slice &entry : container.slices) {
@@ -108,7 +109,7 @@ void readDiskImage(const util::Bytes &data) {
     return;
 
   verify::Options options;
-  options.verifyCMS = identity::verifyCMS;
+  options.verifyCMS = verify::verifyCMS;
   checkRequirements(verify::verifyDiskImage(data, options));
 
   if (dmg::readDiskImageSignature(data, image, embedded, error)) {

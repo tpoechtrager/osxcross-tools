@@ -36,6 +36,7 @@
 #include "dmg/write.h"
 #include "common/base/http/http.h"
 #include "identity/identity.h"
+#include "common/codesign/verify/cms.h"
 #include "common/codesign/verify/arch.h"
 #include "policy/names.h"
 #include "common/base/macho/file.h"
@@ -1021,7 +1022,7 @@ int verifyFile(const Options &options, const std::string &path) {
   // which its library only does without any strict validation.
   verifyOptions.strict = !options.noStrict && !options.strictNone;
   verifyOptions.architecture = options.architecture;
-  verifyOptions.verifyCMS = identity::verifyCMS;
+  verifyOptions.verifyCMS = verify::verifyCMS;
   signature::EmbeddedSignature generic;
   bool plain = false;
   verify::Result result;
@@ -1328,7 +1329,7 @@ int describeSignature(const Options &options, display::Description description,
   // CMS signature that is not valid, also if only its time-stamp token is
   // not.
   if (!embedded.getCMS().empty() &&
-      identity::checkCMS(embedded, signedData, error) != verify::VALID) {
+      verify::checkCMS(embedded, signedData, error) != verify::VALID) {
     description.authorities.push_back("(unavailable)");
   } else if (!embedded.getCMS().empty()) {
     for (const x509::Certificate &certificate : signedData.chain)

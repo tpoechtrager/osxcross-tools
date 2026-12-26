@@ -14,28 +14,22 @@
 #ifndef OSXCROSS_CODESIGN_IDENTITY_IDENTITY_H
 #define OSXCROSS_CODESIGN_IDENTITY_IDENTITY_H
 
-// Signing identities: signing with one (common/crypto/identity/lookup.h finds
-// it), and checking the CMS signature of signed code.
+// Signing with an identity, which common/crypto/identity/lookup.h finds.
 
-#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "common/base/http/http.h"
-#include "common/codesign/requirements/requirements.h"
 #include "sign/options.h"
-#include "common/codesign/signature/embedded.h"
-#include "common/crypto/cms/cms.h"
 #include "common/crypto/identity/lookup.h"
 #include "common/crypto/x509/x509.h"
-#include "common/codesign/verify/signature.h"
 
 namespace identity {
 
 // How codesign looks up the identity of -s: the certificate must be for code
-// signing, with a chain that checkCMS() accepts, and the password of a PKCS#12
-// file comes from OSXCROSS_CODESIGN_PASSWORD or
+// signing, with a chain that verify::checkCMS() accepts, and the password of a
+// PKCS#12 file comes from OSXCROSS_CODESIGN_PASSWORD or
 // OSXCROSS_CODESIGN_PASSWORD_FILE.
 LookupPolicy getLookupPolicy();
 
@@ -86,37 +80,6 @@ private:
   bool hasTimestampURL;
   http::URL timestampURL;
 };
-
-// Whether a root certificate (DER) is Apple's. Tests take one of their own.
-typedef std::function<bool(const util::Bytes &)> RootPredicate;
-
-// Whether the authority with 'timestampChain' may have made the time-stamp of
-// code signed with 'chain'; both end with the root. Under Apple's root it
-// must be Apple's: the token is not signed by the signer, so anybody could
-// replace it by one of another authority with another time.
-bool isAcceptedAuthority(
-    const std::vector<x509::Certificate> &chain,
-    const std::vector<x509::Certificate> &timestampChain,
-    const RootPredicate &isAppleRoot = requirements::isAppleRoot);
-
-// Checks the CMS signature of a signature that is not ad hoc: the
-// signature over the first CodeDirectory, the CDHashes of all of them, the
-// certificate chain, and the team ID. The chain must be valid for code
-// signing and end at a self-issued certificate of the CMS signature, which
-// need not be trusted; that is what requirements are for. On success,
-// 'data.chain' is the accepted chain. Returns verify::VALID, INVALID,
-// UNTRUSTED or EXPIRED, with the reason in 'error'. 'isAppleRoot' is the
-// one of isAcceptedAuthority().
-verify::Status checkCMS(
-    const signature::EmbeddedSignature &embedded, cms::SignedData &data,
-    std::string &error,
-    const RootPredicate &isAppleRoot = requirements::isAppleRoot);
-
-// checkCMS() for verify::Options::verifyCMS; 'certificates' is the accepted
-// chain, the signer first.
-verify::Status verifyCMS(const signature::EmbeddedSignature &embedded,
-                         std::vector<requirements::Certificate> &certificates,
-                         std::string &error);
 
 } // namespace identity
 

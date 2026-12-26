@@ -13,15 +13,14 @@
 
 #include "identity/identity.h"
 
-#include <ctime>
-
 #include "common/codesign/blob/blob.h"
+#include "common/codesign/requirements/requirements.h"
+#include "common/crypto/cms/cms.h"
 #include "common/crypto/cms/timestamp-client.h"
 #include "common/crypto/crypto.h"
-#include "common/crypto/trust/chain.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/slots.h"
-#include "common/codesign/verify/directory.h"
+#include "common/codesign/verify/cms.h"
 
 namespace identity {
 
@@ -29,7 +28,6 @@ namespace {
 
 const char *const OIDDeveloperIDCA = "1.2.840.113635.100.6.2.6";
 const char *const OIDDeveloperIDApplication = "1.2.840.113635.100.6.1.13";
-const char *const OIDAppleCertificateExtensions = "1.2.840.113635.100.6.1";
 const char *const OIDCodeSigning = "1.3.6.1.5.5.7.3.3";
 const char *const OIDWWDRCA = "1.2.840.113635.100.6.2.1";
 
@@ -46,56 +44,6 @@ std::string quote(const std::string &text) {
   return out + "\"";
 }
 
-std::vector<requirements::Certificate> convertChain(
-    const std::vector<x509::Certificate> &chain) {
-  std::vector<requirements::Certificate> result;
-
-  for (const x509::Certificate &certificate : chain) {
-    requirements::Certificate entry;
-    entry.der = certificate.der;
-    entry.subject = certificate.subject;
-    entry.extensions = certificate.extensions;
-    entry.extensionTexts = certificate.extensionTexts;
-    entry.policies = certificate.policies;
-    result.push_back(entry);
-  }
-
-  return result;
-}
-
-// A chain of a development, distribution or Developer ID certificate of
-// Apple, by the requirement of Apple's SecStaticCode::isAppleDeveloperCert.
-bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
-  static const char *const Requirement =
-      "anchor apple generic and (certificate leaf[field.1.2.840.113635.100.6."
-      "1.2] exists or certificate leaf[field.1.2.840.113635.100.6.1.12] "
-      "exists or certificate leaf[field.1.2.840.113635.100.6.1.7] exists or "
-      "certificate leaf[field.1.2.840.113635.100.6.1.4] exists or "
-      "(certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
-      "certificate leaf[field.1.2.840.113635.100.6.1.13] exists))";
-  util::Bytes requirement;
-  requirements::Context context;
-  bool satisfied = false;
-  std::string error;
-  context.certificates = convertChain(chain);
-  return requirements::compileExpression(Requirement, requirement, error) &&
-         requirements::evaluate(requirement, context, satisfied, error) &&
-         satisfied;
-}
-
-// What Apple's codesign on macOS 26 asks of the chain of a signer.
-trust::Policy getChainPolicy() {
-  trust::Policy policy;
-  policy.extendedKeyUsage = OIDCodeSigning;
-  policy.requireKeyUsage = true;
-  policy.signerKeyUsage =
-      x509::KeyUsageDigitalSignature | x509::KeyUsageContentCommitment;
-  policy.allowCASigner = true;
-  policy.knownExtensionArc = OIDAppleCertificateExtensions;
-  policy.ignoreValidity = true;
-  return policy;
-}
-
 // Measured with codesign on macOS 26: it finds no identity whose certificate
 // lacks the extended key usage or the key usage, or has them without
 // codeSigning or digitalSignature. The code would not be valid, either, except
@@ -103,60 +51,6 @@ trust::Policy getChainPolicy() {
 bool isCodeSigningCertificate(const x509::Certificate &leaf) {
   return leaf.extendedKeyUsages.count(OIDCodeSigning) != 0 &&
          (leaf.keyUsage & x509::KeyUsageDigitalSignature) != 0;
-}
-
-// Checks the chain of the signer as Apple's codesign does on macOS 26 and
-// replaces 'data.chain' with the accepted one.
-verify::Status checkChain(const signature::EmbeddedSignature &embedded,
-                          cms::SignedData &data, std::string &error,
-                          const RootPredicate &isAppleRoot) {
-  trust::Policy trustPolicy = getChainPolicy();
-
-  // The root only says who signed, so the one of the signature will do.
-  std::vector<util::Bytes> anchors;
-
-  for (const x509::Certificate &certificate : data.certificates) {
-    if (certificate.issuer == certificate.subjectName)
-      anchors.push_back(certificate.der);
-  }
-
-  if (anchors.empty()) {
-    error = "the root certificate is not in the CMS signature";
-    return verify::UNTRUSTED;
-  }
-
-  std::vector<x509::Certificate> path;
-
-  if (!trust::verifyChain(data.chain.front(), data.certificates, anchors,
-                          trustPolicy, path, error))
-    return verify::UNTRUSTED;
-
-  // Without a time-stamp nobody knows when the code was signed. An expired
-  // certificate then only counts if the signature asks for it.
-  const bool forceExpiration =
-      verify::getBestDirectory(embedded).flags &
-      signature::FlagForceExpiration;
-  // Not data.timestamp, which is 0 for the start of 1970, too.
-  const bool hasTimestamp = !data.timestampChain.empty();
-
-  if (hasTimestamp || forceExpiration) {
-    trustPolicy.ignoreValidity = false;
-    trustPolicy.time = hasTimestamp ? data.timestamp : time(nullptr);
-
-    if (!trust::verifyChain(data.chain.front(), data.certificates, anchors,
-                            trustPolicy, path, error))
-      return verify::EXPIRED;
-  }
-
-  if (hasTimestamp &&
-      !isAcceptedAuthority(path, data.timestampChain, isAppleRoot)) {
-    error = "the time-stamp of code signed under Apple's root is from another "
-            "authority";
-    return verify::UNTRUSTED;
-  }
-
-  data.chain = path;
-  return verify::VALID;
 }
 
 // Whether the verification accepts a new CMS signature. It would not with a
@@ -182,7 +76,7 @@ bool checkFinishedCMS(const std::vector<util::Bytes> &codeDirectories,
 
   if (signature::parseEmbeddedSignature(superBlob.data(), superBlob.size(),
                                         embedded, reason) &&
-      checkCMS(embedded, data, reason) == verify::VALID)
+      verify::checkCMS(embedded, data, reason) == verify::VALID)
     return true;
 
   error = "the new signature would not be valid: " + reason;
@@ -197,7 +91,7 @@ LookupPolicy getLookupPolicy() {
   policy.passwordFileVariable = "OSXCROSS_CODESIGN_PASSWORD_FILE";
   policy.isEligible = isCodeSigningCertificate;
   policy.ineligibleMessage = "the certificate is not for code signing";
-  policy.chain = getChainPolicy();
+  policy.chain = verify::getChainPolicy();
   return policy;
 }
 
@@ -344,7 +238,7 @@ std::string CertificateSigner::getTeamID() const {
   // certificates.
   const auto team = identity.chain.front().subject.find("OU");
   return team == identity.chain.front().subject.end() ||
-                 !isAppleDeveloperChain(identity.chain)
+                 !verify::isAppleDeveloperChain(identity.chain)
              ? std::string()
              : team->second;
 }
@@ -391,92 +285,6 @@ bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
   return cms::sign(identity, codeDirectories.front(), hashes, signingTime,
                    der, error, timestamper) &&
          checkFinishedCMS(codeDirectories, der, error);
-}
-
-bool isAcceptedAuthority(
-    const std::vector<x509::Certificate> &chain,
-    const std::vector<x509::Certificate> &timestampChain,
-    const RootPredicate &isAppleRoot) {
-  return !isAppleRoot(chain.back().der) ||
-         isAppleRoot(timestampChain.back().der);
-}
-
-verify::Status checkCMS(const signature::EmbeddedSignature &embedded,
-                        cms::SignedData &data, std::string &error,
-                        const RootPredicate &isAppleRoot) {
-  const util::Bytes der = embedded.getCMS();
-
-  if (der.empty()) {
-    error = "code has no CMS signature";
-    return verify::INVALID;
-  }
-
-  if (!cms::verify(der, embedded.directoryBlobs.front(), data, error))
-    return verify::INVALID;
-
-  if (!data.detached) {
-    error = "the CMS signature contains data";
-    return verify::INVALID;
-  }
-
-  std::vector<cms::CodeDirectoryHash> hashes;
-
-  for (size_t i = 0; i < embedded.directories.size(); ++i) {
-    const uint8_t type = embedded.directories[i].hashType;
-    hashes.push_back(cms::CodeDirectoryHash{
-        type, crypto::hash(signature::getHashAlgorithm(type),
-                           embedded.directoryBlobs[i])});
-  }
-
-  if (!cms::checkCDHashes(data, hashes)) {
-    error = "the CDHashes of the CMS signature do not match";
-    return verify::INVALID;
-  }
-
-  // Old signatures have no CDHashes. The other CodeDirectories are then not
-  // signed, so they must not say anything that the first one does not.
-  if (!data.hasCDHashes && !data.hasCDHashes2) {
-    const signature::CodeDirectory &primary = embedded.getPrimary();
-
-    for (const signature::CodeDirectory &directory : embedded.directories) {
-      if (directory.flags != primary.flags ||
-          directory.platform != primary.platform) {
-        error = "an alternate CodeDirectory is not signed";
-        return verify::INVALID;
-      }
-    }
-  }
-
-  const verify::Status status =
-      checkChain(embedded, data, error, isAppleRoot);
-
-  if (status != verify::VALID)
-    return status;
-
-  // Apple's codesign compares the team ID only with the organizational
-  // unit of Apple's developer certificates.
-  const std::string &teamID = embedded.getPrimary().teamID;
-  const auto team = data.chain.front().subject.find("OU");
-
-  if (!teamID.empty() && team != data.chain.front().subject.end() &&
-      team->second != teamID && isAppleDeveloperChain(data.chain)) {
-    error = "the team ID does not match the certificate";
-    return verify::INVALID;
-  }
-
-  return verify::VALID;
-}
-
-verify::Status verifyCMS(const signature::EmbeddedSignature &embedded,
-                         std::vector<requirements::Certificate> &certificates,
-                         std::string &error) {
-  cms::SignedData data;
-  const verify::Status status = checkCMS(embedded, data, error);
-
-  if (status == verify::VALID)
-    certificates = convertChain(data.chain);
-
-  return status;
 }
 
 } // namespace identity
