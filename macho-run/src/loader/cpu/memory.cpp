@@ -40,10 +40,10 @@ void Memory::writeWord(uint64_t addr, uint64_t v, int n) {
   mustWrite(addr, &v, n);
 }
 
-std::string Memory::cstring(uint64_t addr) {
+std::string Memory::cstring(uint64_t addr, size_t max) {
   std::string out;
 
-  while (out.size() < 4096) {
+  while (out.size() < max) {
     uint8_t c;
     mustRead(addr + out.size(), &c, 1);
 

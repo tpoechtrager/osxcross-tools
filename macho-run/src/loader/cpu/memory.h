@@ -135,6 +135,6 @@ public:
 
   uint64_t readWord(uint64_t addr, int n); // n = 4 or 8 bytes
   void writeWord(uint64_t addr, uint64_t v, int n);
-  std::string cstring(uint64_t addr); // up to 4096 bytes
+  std::string cstring(uint64_t addr, size_t max = 4096); // cut after max bytes
   std::string path(uint64_t addr);    // the same as a path of the host (hostPath)
 };

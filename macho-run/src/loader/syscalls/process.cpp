@@ -33,6 +33,9 @@ std::vector<std::string> Syscalls::pointerVector(uint64_t addr) {
     return out;
   }
 
+  const size_t argMax = 1024 * 1024; // ARG_MAX of Darwin
+  size_t total = 0;
+
   for (int i = 0; i < 131072; i++) {
     uint64_t ptr =
         machine.mem().readWord(addr + (uint64_t)i * machine.arch().ws, machine.arch().ws);
@@ -40,7 +43,12 @@ std::vector<std::string> Syscalls::pointerVector(uint64_t addr) {
       return out;
     }
 
-    out.push_back(machine.mem().cstring(ptr));
+    out.push_back(machine.mem().cstring(ptr, argMax));
+    total += out.back().size() + 1;
+
+    if (total > argMax) {
+      break;
+    }
   }
 
   throw std::system_error(E2BIG, std::generic_category());
@@ -895,7 +903,7 @@ void Syscalls::sysSpawn(uint64_t r0) {
     // posix_spawnp searches the PATH of the caller, not the one in envp.
     if ((flags & 1) && program.find('/') == std::string::npos) {
       int failure = 0;
-      std::string pathenv = searchp ? m.cstring(searchp) : "/usr/bin:/bin";
+      std::string pathenv = searchp ? m.cstring(searchp, 1024 * 1024) : "/usr/bin:/bin";
       size_t i = 0;
 
       if (program.empty()) {
