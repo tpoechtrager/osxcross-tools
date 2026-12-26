@@ -30,6 +30,9 @@
 
 namespace build {
 
+const char *const UnitTestProductType =
+    "com.apple.product-type.bundle.unit-test";
+
 // Settings for every target: the layout of the build directories, the
 // names of products and the defaults of the build.
 void pushDefaults(settings::Table &table);

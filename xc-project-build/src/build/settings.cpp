@@ -23,6 +23,7 @@
 #include "build/defaults.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "settings/xcconfig.h"
 #include "common/crypto/md5.h"
 
@@ -233,6 +234,40 @@ settings::ConditionValues getConditions(const std::string &configuration,
   return values;
 }
 
+// A test bundle with TEST_HOST is built into the PlugIns folder of that app
+// and loads its frameworks.
+void pushTestBundleSettings(settings::Table &table) {
+  if (table.isYes("ENABLE_TESTING_SEARCH_PATHS") &&
+      !table.get("PLATFORM_DIR").empty()) {
+    table.push("SYSTEM_FRAMEWORK_SEARCH_PATHS",
+               "$(inherited) $(PLATFORM_DIR)/Developer/Library/Frameworks");
+    table.push("LIBRARY_SEARCH_PATHS",
+               "$(inherited) $(PLATFORM_DIR)/Developer/usr/lib");
+  }
+
+  if (table.get("TEST_HOST").empty())
+    return;
+
+  // BUNDLE_EXECUTABLE_FOLDER_PATH is empty for a shallow bundle, which
+  // leaves "//" in TEST_HOST.
+  table.push("TEST_HOST", "$(inherited:standardizepath)");
+  const std::string host = table.get("TEST_HOST");
+  const size_t app = host.rfind(".app/");
+
+  if (app == std::string::npos)
+    return;
+
+  const std::string wrapper = host.substr(0, app + 4);
+  const bool deep = util::startsWith(host.substr(app + 5), "Contents/");
+  table.push("LD_RUNPATH_SEARCH_PATHS",
+             std::string("$(inherited) @executable_path/") +
+                 (deep ? "../" : "") + "Frameworks");
+  table.push("TARGET_BUILD_DIR",
+             settings::escapeValue(wrapper +
+                                   (deep ? "/Contents/PlugIns" : "/PlugIns")));
+  table.push("DWARF_DSYM_FOLDER_PATH", "$(TARGET_BUILD_DIR)");
+}
+
 // The settings that others decide, whatever the project sets.
 void pushDerivedSettings(settings::Table &table) {
   if (table.isYes("ENABLE_TESTABILITY")) {
@@ -260,6 +295,9 @@ void pushDerivedSettings(settings::Table &table) {
   if (!sanitizers.empty())
     table.push("OBJECT_FILE_DIR_normal",
                "$(OBJECT_FILE_DIR)-normal" + sanitizers);
+
+  if (table.get("PRODUCT_TYPE") == UnitTestProductType)
+    pushTestBundleSettings(table);
 }
 
 // ARCHS keeps only the architectures that VALID_ARCHS lists and

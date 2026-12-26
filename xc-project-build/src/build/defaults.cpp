@@ -318,8 +318,8 @@ const Default BundleDefaults[] = {
     {"STRIP_STYLE", "non-global"},
 };
 
-// Extensions and XPC services are programs in a wrapper. Measured with
-// -showBuildSettings.
+// Extensions and XPC services are programs in a wrapper, a test bundle is
+// a loadable bundle with a test. Measured with -showBuildSettings.
 const Default AppExtensionDefaults[] = {
     {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_execute"},
@@ -348,6 +348,18 @@ const Default XPCServiceDefaults[] = {
     {"PACKAGE_TYPE", "com.apple.package-type.xpc-service"},
     {"PRODUCT_BUNDLE_PACKAGE_TYPE", "XPC!"},
     {"WRAPPER_EXTENSION", "xpc"},
+    {"STRIP_STYLE", "non-global"},
+};
+
+const Default UnitTestDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
+    {"MACH_O_TYPE", "mh_bundle"},
+    {"PACKAGE_TYPE", "com.apple.package-type.bundle.unit-test"},
+    {"PRODUCT_BUNDLE_PACKAGE_TYPE", "BNDL"},
+    {"WRAPPER_EXTENSION", "xctest"},
+    {"ENABLE_TESTING_SEARCH_PATHS", "YES"},
+    {"PRODUCT_SPECIFIC_LDFLAGS",
+     "-Xlinker -needed_framework -Xlinker XCTest -framework XCTest"},
     {"STRIP_STYLE", "non-global"},
 };
 
@@ -398,6 +410,7 @@ const ProductType ProductTypes[] = {
      DEFAULTS(ExtensionKitDefaults)},
     {"com.apple.product-type.xpc-service", true, false, false,
      DEFAULTS(XPCServiceDefaults)},
+    {UnitTestProductType, true, false, false, DEFAULTS(UnitTestDefaults)},
 };
 
 #undef DEFAULTS
@@ -479,6 +492,12 @@ void pushProductTypeDefaults(const std::string &productType,
       pushAll(DylibDefaults, table);
 
     pushAll(type.own, type.ownCount, table);
+
+    if (productType == UnitTestProductType)
+      table.push("LD_RUNPATH_SEARCH_PATHS",
+                 std::string("$(inherited) @loader_path/") +
+                     (std::string(platform.name) == "macosx" ? "../" : "") +
+                     "Frameworks");
 
     break;
   }
@@ -592,6 +611,14 @@ void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table) {
     table.push(std::string("SDK_DIR_") + sdk.platform->name, path);
 
   table.push("SDK_DIR_" + toIdentifierPart(sdk.canonicalName), path);
+
+  // Only an SDK in the layout of Xcode is in a platform directory, which
+  // has XCTest.
+  const size_t platform = sdk.path.find(".platform/Developer/SDKs/");
+
+  if (platform != std::string::npos)
+    table.push("PLATFORM_DIR",
+               settings::escapeValue(sdk.path.substr(0, platform + 9)));
 }
 
 } // namespace build

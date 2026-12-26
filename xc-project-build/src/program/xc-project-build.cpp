@@ -27,6 +27,7 @@
 #include "build/settings.h"
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "exec/executor.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
@@ -431,6 +432,34 @@ bool makeNodeSettings(const graph::Graph &targetGraph,
   return true;
 }
 
+// A target that builds into the bundle of a dependency (a test bundle into
+// the PlugIns folder of its host app) signs that bundle again, because the
+// signature of the host seals what is inside.
+void addHostSigning(const std::vector<exec::Target> &targets,
+                    const std::vector<size_t> &dependencies,
+                    const std::map<size_t, size_t> &positions,
+                    exec::Target &target) {
+  const std::string dir = target.table.get("TARGET_BUILD_DIR");
+
+  for (size_t dependency : dependencies) {
+    const exec::Target &host = targets[positions.at(dependency)];
+    const std::string name = host.table.get("WRAPPER_NAME");
+
+    if (name.empty() ||
+        !util::startsWith(dir, util::joinPath(
+                                   host.table.get("TARGET_BUILD_DIR"), name) +
+                                   "/"))
+      continue;
+
+    const std::string bundle = host.table.get("CODESIGNING_FOLDER_PATH");
+
+    for (const plan::Step &step : host.steps) {
+      if (step.kind == "CodeSign" && step.command.back() == bundle)
+        target.steps.push_back(step);
+    }
+  }
+}
+
 // The targets to build with their dependencies, in build order, with
 // their settings and steps. Prints warnings; false after printing an
 // error.
@@ -522,6 +551,7 @@ bool makeTargets(const project::Container &container,
         target.steps.push_back(step);
     }
 
+    addHostSigning(targets, node.dependencies, positions, target);
     positions[index] = targets.size();
     targets.push_back(target);
   }

@@ -24,6 +24,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/plist/openstep.h"
 #include "common/base/plist/plist.h"
+#include "build/defaults.h"
 #include "common/base/util/file.h"
 #include "common/base/util/glob.h"
 #include "common/base/util/text.h"
@@ -1067,6 +1068,12 @@ struct Planner {
 
     append(c, getLinkerDriverOptions(archTable, languages));
     append(c, getLinkOptions(archTable, LINK_OTHER));
+
+    // Test bundles of Swift also need this library of XCTest.
+    if (isUnitTest() && isInSearchPaths({"LIBRARY_SEARCH_PATHS"},
+                                        "libXCTestSwiftSupport.dylib"))
+      append(c, {"-Xlinker", "-needed-lXCTestSwiftSupport",
+                 "-lXCTestSwiftSupport"});
 
     if (!simulatedEntitlements.empty()) {
       const std::string der = simulatedEntitlements + ".der";
@@ -2408,6 +2415,46 @@ struct Planner {
     }
   }
 
+  bool isUnitTest() const {
+    return table.get("PRODUCT_TYPE") == build::UnitTestProductType;
+  }
+
+  // True if a directory of one of the settings has the file or directory.
+  bool isInSearchPaths(const std::vector<std::string> &settings,
+                       const std::string &name) const {
+    for (const std::string &setting : settings) {
+      for (std::string dir : getSearchPaths(table, setting)) {
+        if (dir[0] != '/')
+          dir = util::joinPath(table.get("SRCROOT"), dir);
+
+        if (util::pathExists(util::joinPath(dir, name)))
+          return true;
+      }
+    }
+
+    return false;
+  }
+
+  // Test bundles link XCTest, which is not part of the SDK.
+  void checkTestFramework() {
+    if (!isUnitTest() || getSources().empty())
+      return;
+
+    const std::string name = "XCTest.framework";
+
+    if (isInSearchPaths({"FRAMEWORK_SEARCH_PATHS",
+                         "SYSTEM_FRAMEWORK_SEARCH_PATHS"},
+                        name) ||
+        util::isDirectory(table.get("SDKROOT") +
+                          "/System/Library/Frameworks/" + name))
+      return;
+
+    Step &step = addStep("Unsupported", getTitlePath(name));
+    step.error = "a unit test bundle needs XCTest.framework, which is not in "
+                 "the SDK; add the directory that has it to "
+                 "FRAMEWORK_SEARCH_PATHS";
+  }
+
   void warn(const std::string &warning) {
     if (std::find(warnings.begin(), warnings.end(), warning) ==
         warnings.end())
@@ -2423,6 +2470,7 @@ struct Planner {
         checkFileTypes(*phase);
     }
 
+    checkTestFramework();
     writeOverlay();
     writeHeaderMaps();
     writeModuleMaps();
