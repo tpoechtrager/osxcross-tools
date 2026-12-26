@@ -142,6 +142,12 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 - `TreeWriter` creates directories and writes files in parallel.
 - `CpioExtraction` extracts a cpio archive in two passes, also into a subdirectory such as `Payload`.
 
+**`package/`** is what an installer package is, one job per file:
+
+| Header | Contents |
+|---|---|
+| `tree.h` | Collects the entries of a folder that goes into a package |
+
 **`third_party/`** contains the versions and build rules of liblzma, libdeflate, libbz2 and LZFSE,  
 and the list of Apple's certificates. See its [README](../formats/third_party/README.md).
 
@@ -176,7 +182,7 @@ The [coding style](../../CODING_STYLE.md#layers-and-includes) has the complete r
   `macho`, `hmap` and `udif` can use them. `xml` only uses `util`.
 - `tls`: only uses `platform`, `http` and `util`.
 - `codesign`: `requirements` can use `blob`, `signature` can use both, `verify` can use these three, `bundle` can use all of these, and `distribution` also `bundle`. `ticket` uses none of them.
-- `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`.
+- `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`. `package` (installer packages) can use `compress` and `archive`, and they do not use it.
 
 Only one place includes the headers of an external library:
 

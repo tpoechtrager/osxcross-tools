@@ -77,7 +77,8 @@ MODULE_SRCS_formats = \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \
-  formats/image/udif.cpp
+  formats/image/udif.cpp \
+  formats/package/tree.cpp
 
 # Module "resources": libosxcross-tools-resources.a. Readers and writers for
 # the resources of apps (string catalogs, app icons).

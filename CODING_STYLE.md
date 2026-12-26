@@ -107,7 +107,7 @@ library may include its own headers and those of the dependencies below.
 | `tls` | `base` | Uses only `util`, `platform` and `http`. Keep the choice of the TLS library here. |
 | `codesign` | `crypto`, `base` | `blob` uses only the base. `requirements` may use `blob`, `signature` may use both, `verify` may use these three, and `bundle` may use all of them. |
 | `resources` (`formats/resources/`) | `base` | Uses no other library. |
-| `formats` | `crypto`, `base` | `compress` uses neither sibling. `archive` may use `compress`, `image` may use both, and `extract` may use `compress` and `archive`. |
+| `formats` | `crypto`, `base` | `compress` uses neither sibling. `archive` may use `compress`, `image` may use both, `extract` may use `compress` and `archive`, and so may `package`, which nothing else in `formats` uses. |
 
 List sources in `common/sources.mk`. Set `COMMON_MODULES` in the tool's Makefile and include  
 `common/library.mk`. It adds dependencies and orders the selected static libraries as  

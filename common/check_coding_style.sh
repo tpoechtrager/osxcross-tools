@@ -259,7 +259,8 @@ report "files without a license header" "${missing%$'\n'}"
 # both, verify/ all three, bundle/ all four, and distribution/ all five.
 # ticket/ stands alone. tls/ includes only itself and the base.
 # formats/ may include crypto/, and in it compress uses nothing of the other
-# directories, archive may use compress, and image both. The tests of a
+# directories, archive may use compress, image both, and package compress and
+# archive. The tests of a
 # directory follow the rule of the directory and may also include the harness
 # and the test framework.
 # Only compress/xz.cpp includes lzma.h, only compress/gzip.cpp,
@@ -309,6 +310,8 @@ check_layer formats/archive \
   "$BASE|$CRYPTO|common/formats/(compress|archive)|apple-roots|known-archives"
 check_layer formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
+check_layer formats/package \
+  "$BASE|$CRYPTO|common/formats/(compress|archive|package)"
 check_layer formats/resources "$BASE|common/formats/resources"
 check_layer formats/extract \
   "$BASE|$CRYPTO|common/formats/(compress|archive|extract)"
@@ -342,6 +345,8 @@ check_layer tests/codesign/distribution "$BASE|$CRYPTO|common/codesign|$TESTS"
 check_layer tests/codesign/ticket "$BASE|$CRYPTO|common/codesign/ticket|$TESTS"
 check_layer tests/codesign/verify \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify)|$TESTS"
+check_layer tests/formats/package \
+  "$BASE|$CRYPTO|common/formats/(compress|archive|package)|$TESTS"
 check_layer tests/formats/resources \
   "$BASE|common/formats/resources|$TESTS"
 check_layer tests/formats/extract \
