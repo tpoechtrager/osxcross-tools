@@ -147,6 +147,8 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 
 | Header | Contents |
 |---|---|
+| `component-package.h` | Makes the members of a component package and adds them to an XAR archive |
+| `package-info.h` | Reads and writes `PackageInfo` |
 | `tree.h` | Collects the entries of a folder that goes into a package |
 | `cpio-entries.h` | Writes collected entries into a cpio archive, checking that the files did not change |
 | `payload.h` | The cpio payload of a folder, and what the Bom and `PackageInfo` say of it |
