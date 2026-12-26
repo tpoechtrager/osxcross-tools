@@ -38,6 +38,8 @@ Instead of the options, you can set these variables (extension). They count only
 
 The program never prints the key or what it signs with it, also not with `--verbose`.
 
+Each request names `notarytool` and the commit of its build in `User-Agent`, and nothing about your computer.
+
 An Apple ID with a password and the profiles of a keychain do not work here. The program says so.
 
 ## Submitting

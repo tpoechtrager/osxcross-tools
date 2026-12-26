@@ -53,6 +53,8 @@
 #
 # <dir>/clock can have a number of seconds to add to the clock of the server.
 #
+# Every request must name notarytool and its commit in User-Agent.
+#
 # It writes these files:
 #
 #   requests.txt  a line for each request: the endpoint and the status
@@ -367,6 +369,10 @@ class Server:
                          % (request.method, host, request.path))
             return
         names = " ".join(headers)
+        if not re.fullmatch(r"notarytool/([0-9a-f]{8}|unknown)",
+                            headers.get("user-agent", "")):
+            self.problem("User-Agent: %s for %s"
+                         % (headers.get("user-agent"), host))
         if host != API and "Bearer" in headers.get("authorization", ""):
             self.problem("token for " + host)
         if host not in S3_HOSTS and "x-amz-" in names:

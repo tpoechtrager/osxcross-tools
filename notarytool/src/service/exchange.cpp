@@ -17,6 +17,7 @@
 #include <cstdlib>
 
 #include "common/base/http/date.h"
+#include "common/base/util/build-info.h"
 #include "common/base/util/format.h"
 #include "common/tls/tls.h"
 
@@ -41,9 +42,14 @@ bool exchange(const http::Request &request, const std::string &name,
     return false;
   }
 
+  // Added here, after the signature of S3, which does not cover it.
+  http::Request sent = request;
+  sent.headers.push_back(
+      {"User-Agent", "notarytool/" + util::getShortCommit()});
+
   const http::Clock::time_point start = http::Clock::now();
   const http::Result result =
-      http::send(request, &tls::getConnector(),
+      http::send(sent, &tls::getConnector(),
                  start + std::chrono::seconds(timeoutSeconds), response,
                  failure.text);
   const double seconds =
