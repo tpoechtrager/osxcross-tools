@@ -115,7 +115,8 @@ TEST("the padding behind a trailer at a block boundary") {
     const std::vector<uint8_t> data(size, 'x');
     REQUIRE(writer.writeData(data.data(), data.size(), error));
     REQUIRE(writer.finish(error));
-    CHECK_EQ(sink.bytes.size(), padding == archive::PAD_TO_BLOCK ? 512u : 1024u);
+    CHECK_EQ(sink.bytes.size(),
+             padding == archive::PAD_TO_BLOCK ? 512u : 1024u);
   }
 }
 
