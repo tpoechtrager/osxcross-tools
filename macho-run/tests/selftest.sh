@@ -15,8 +15,15 @@ MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;
 # --green-threads (the threads take turns on one CPU).
 NATIVE_OPT=; NSUF=; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-native; }   # NSUF only names the output directory
 [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && [ "${MACHO_RUN_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
+EMULATOR=--unicorn
+# MACHO_RUN_DYNARMIC=1 runs them with the experimental dynarmic backend, where the loader has it (make DYNARMIC=1).
+if [ "${MACHO_RUN_DYNARMIC:-0}" = 1 ]; then
+  [ -z "$NATIVE_OPT" ] && [ $MACHO_RUN_ARCH = arm64 ] || { echo "selftest: skipped, dynarmic runs only arm64 programs"; exit 0; }
+  case $("$MACHO_RUN_LOADER" --dynarmic 2>&1) in *"without dynarmic"*) echo "selftest: skipped, $MACHO_RUN_LOADER has no dynarmic"; exit 0;; esac
+  EMULATOR=--dynarmic; NSUF=-dynarmic
+fi
 # The mode and the environment of the program do not depend on the host.
-MODE_OPT="${NATIVE_OPT:---unicorn} --clean-env"
+MODE_OPT="${NATIVE_OPT:-$EMULATOR} --clean-env"
 # Tests that count how often a waiting program wakes up need to know about green threads.
 GREEN_OPT=; [ "$NATIVE_OPT" = --native ] || GREEN_OPT=" --env GREEN=1"
 RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
@@ -796,6 +803,12 @@ hn=$(hostname 2>/dev/null)
 [ -n "$hn" ] && HOSTENV="$HOSTENV --env HOST=$hn"
 [ -n "$NATIVE_OPT" ] && HOSTENV="$HOSTENV --env NATIVE=1"
 TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
+if [ $EMULATOR = --dynarmic ]; then
+  echo "limit --check-align and --max-insns: dynarmic has neither"
+  echo "limit vm-reserve: dynarmic has no memory above 64 TB"
+  echo "limit libm-fenv: the first run of a block can set FE_INEXACT"
+  TABLE=$(echo "$TABLE" | grep -vE -- '--(check-align|max-insns)|^(libm-fenv|vm-reserve) ' | sed 's/^exclusive a64-exclusive 116$/&~0/')
+fi
 # A native x86 run takes the AVX2 and SHA code when the host has the instructions: the tests require it then.
 CPUFEATURES=
 if [ -n "$NATIVE_OPT" ]; then
@@ -1717,7 +1730,7 @@ fi
 stdio_tty_check
 [[ tty-settings =~ $MACHO_RUN_ONLY ]] && tty_check
 [[ mach-session =~ $MACHO_RUN_ONLY ]] && mach_session_check
-[ -z "$NATIVE_OPT" ] && [[ gdbstub =~ $MACHO_RUN_ONLY ]] && gdbstub_check
+[ -z "$NATIVE_OPT" ] && [ $EMULATOR = --unicorn ] && [[ gdbstub =~ $MACHO_RUN_ONLY ]] && gdbstub_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
 "$LINK_STATIC" --raw-exit -o "$OUT/print-raw" "$OUT/print${MODES%% *}.o" 2>/dev/null
@@ -2236,6 +2249,6 @@ tty_check
 for t in sem-posix posix-fileproc shm-processes; do no_shm_check $t; done
 fork_kill_check
 mach_session_check
-[ -z "$NATIVE_OPT" ] && gdbstub_check
+[ -z "$NATIVE_OPT" ] && [ $EMULATOR = --unicorn ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"
 [ $fail = 0 ]

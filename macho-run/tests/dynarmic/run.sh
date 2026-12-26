@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Tests of the dynarmic backend that selftest.sh does not have: faults (faults.c), the options that it refuses, and the
+# results of arm64 instructions compared with those under Unicorn: each instruction of gen-insns.py on its own and
+# random sequences of them, with operands from a fixed seed. Takes about a minute.
+# Run: tests/dynarmic/run.sh [seed [sequences]]. Needs a loader with dynarmic (make DYNARMIC=1) and the runtime
+# arm64-macos. MACHO_RUN_LOADER is another loader to test.
+#
+# insns.c and the generated file also build on an arm64 Linux host (cc insns.c insns.S). Its output shows which side
+# is right.
+export MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos
+. "$(dirname "$0")/../../env.sh" || exit
+R=${MACHO_RUN_LOADER:-macho-run}; case $R in /*) ;; *) R=$B/$R;; esac
+OUT=${DYNARMIC_OUT:-$TMPDIR/dynarmic}; mkdir -p "$OUT"
+case $("$R" --dynarmic 2>&1) in *"without dynarmic"*) echo "dynarmic: skipped, $R has no dynarmic"; exit 0;; esac
+why=$("$B/tests/have-runtime.sh" arm64:macos) || { echo "dynarmic: skipped, $why"; exit 0; }
+
+fail=0
+"$B/tests/clang-ref" -O1 -c "$B/tests/dynarmic/faults.c" -o "$OUT/faults.o" &&
+  "$B/tests/link-static" -o "$OUT/faults" "$OUT/faults.o" || exit 1
+"$R" --dynarmic --clean-env --timeout 60 "$OUT/faults" || { echo "FAIL faults: exit $?"; fail=1; }
+
+refused() { # text options...
+  local text=$1 out; shift
+  out=$("$R" --dynarmic "$@" "$OUT/faults" 2>&1) && { echo "FAIL $*: accepted"; fail=1; }
+  case $out in *"$text"*) ;; *) echo "FAIL $*: $out"; fail=1;; esac
+}
+for o in "--gdb 0" --check-align "--cpu max" "--max-insns 5"; do refused "${o%% *} needs Unicorn" $o; done
+refused "mutually exclusive" --unicorn
+refused "mutually exclusive" --native
+for a in arm64e arm64_32 armv7 x86_64; do # a program with only a header
+  python3 - "$OUT/$a" $a <<'PY'
+import struct, sys
+kinds = {"arm64e": (0x100000c, 0x80000002), "arm64_32": (0x200000c, 1), "armv7": (12, 9), "x86_64": (0x1000007, 3)}
+wide = sys.argv[2] in ("arm64e", "x86_64")
+open(sys.argv[1], "wb").write(struct.pack("<7I", 0xfeedfacf if wide else 0xfeedface, *kinds[sys.argv[2]], 2, 0, 0, 0) + bytes(4096))
+PY
+  out=$("$R" --dynarmic "$OUT/$a" 2>&1); rc=$?
+  case $rc:$out in "118:"*"$a program, --dynarmic runs only arm64"*) ;; *) echo "FAIL $a: exit $rc: $out"; fail=1;; esac
+done
+
+python3 "$B/tests/dynarmic/gen-insns.py" "$OUT/insns.S" "${1:-1}" "${2:-8000}" &&
+  "$B/tests/clang-ref" -O1 -c "$B/tests/dynarmic/insns.c" -o "$OUT/insns.o" &&
+  "$CLANG_DIR/clang" -target arm64-apple-macos12 -c "$OUT/insns.S" -o "$OUT/insns-asm.o" &&
+  "$B/tests/link-static" -o "$OUT/insns" "$OUT/insns.o" "$OUT/insns-asm.o" || exit 1
+
+for m in unicorn dynarmic; do
+  "$R" --$m --clean-env "$OUT/insns" > "$OUT/$m.txt" || { echo "FAIL $m: exit $?"; exit 1; } &
+  pids="$pids $!"
+done
+for p in $pids; do wait "$p" || exit 1; done
+
+# Differences that are known, see docs/development/loader/dynarmic.md. FPSR: only counted.
+paste -d '\t' "$OUT/unicorn.txt" "$OUT/dynarmic.txt" | awk -F '\t' '
+function known(name, mode, undefined) {
+  if (undefined) return name ~ /\.[48]h|^(scvtf|fmaxn?m?v|fminn?m?v|fmaxv|fminv) h0|^fml[as]l|^sqrdml|^sqdml[as]l/
+  if (name ~ /^lds(max|min)/) return 1  # wrong in Unicorn
+  # Results next to the smallest normal number, which Arm flushes to zero before rounding and x86 after it.
+  if (name ~ /^sequence/ && (mode == "fz" || mode == "fz-dn-up")) return ++tiny <= 10
+  return name ~ /^f[a-z]+ h/            # half precision: signaling NaNs, FZ16 and AHP are wrong in dynarmic
+}
+{
+  split($1, u, " "); split($2, d, " "); name = $1; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ /, "", name); n++
+  if (u[4] != d[4] && d[3] != "undefined") fpsr++
+  if (u[3] == d[3]) next
+  if (known(name, u[2], d[3] == "undefined")) { skipped++; next }
+  bad++; print "FAIL " u[1] " " u[2] ": " name (d[3] == "undefined" ? ": undefined under dynarmic" : "")
+}
+END {
+  printf "dynarmic: %d comparisons, %d failed, %d known differences, FPSR differs in %d\n", n, bad, skipped, fpsr
+  exit !n || bad > 0
+}' || fail=1
+exit $fail
