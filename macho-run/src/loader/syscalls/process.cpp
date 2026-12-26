@@ -327,17 +327,20 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 
 #ifdef __APPLE__
   // A macOS host runs Mach-O files itself: only the program of this run is emulated again.
-  char rp1[4096], rp2[4096];
-  const bool again = realpath(file.c_str(), rp1) &&
-                     realpath(machine.options().program.c_str(), rp2) && !strcmp(rp1, rp2);
+  auto emulated = [&](const std::string& p) {
+    char rp1[4096], rp2[4096];
+    return realpath(p.c_str(), rp1) && realpath(machine.options().program.c_str(), rp2) && !strcmp(rp1, rp2);
+  };
 #else
-  bool again = isMachO(file);
+  auto emulated = [](const std::string& p) { return isMachO(p); };
+#endif
+  bool again = emulated(file);
 
   // The host cannot execute a script whose #! line names a Mach-O program: run that program through the loader, with
   // the arguments that macOS passes. As on macOS, it cannot be a script itself.
   std::vector<std::string> words;
 
-  if (!again && access(file.c_str(), X_OK) == 0 && shebangWords(file, words) && isMachO(inChild(words[0]))) {
+  if (!again && access(file.c_str(), X_OK) == 0 && shebangWords(file, words) && emulated(inChild(words[0]))) {
     again = true;
     words.push_back(path);
     words.insert(words.end(), argv.begin() + (argv.empty() ? 0 : 1), argv.end());
@@ -345,7 +348,7 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     path = argv[0];
     file = inChild(path);
   }
-#endif
+
   const bool loader = !self.empty() && again;
 
   // An execve of another macho-run in this process hands over the terminal settings; taken back when it fails.
