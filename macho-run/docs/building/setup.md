@@ -17,7 +17,7 @@ On Debian and Ubuntu, install the build dependencies with
 
 ```sh
 sudo apt update
-sudo apt install build-essential git cmake python3 clang llvm lld \
+sudo apt install build-essential git cmake python3 clang llvm \
   libxml2-dev uuid-dev zlib1g-dev
 ```
 

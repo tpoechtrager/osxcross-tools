@@ -183,7 +183,7 @@ fetch_unicorn() { # once, so that the builds of the hosts do not clone it at the
 
 build_native() {
   step "Helpers of --native"
-  run native env NATIVE_OUT="$WORK/native" CC=clang LD=ld.lld "$B/src/native-runner/build.sh"
+  run native env NATIVE_OUT="$WORK/native" NATIVE_ARCHS="arm arm64 x86_64 i386" CC=clang LD=ld.lld "$B/src/native-runner/build.sh"
 }
 
 # ---- runtimes --------------------------------------------------------------------------------------------------------

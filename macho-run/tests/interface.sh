@@ -32,7 +32,7 @@ tree() {
   rm -rf "${T:?}"
   mkdir -p "$T/build/loader" "$T/build/native-runner"
   cp "$B/build/loader/macho-run" "$T/build/loader/"
-  cp "$B"/build/native-runner/{arm,arm64,x86_64,i386} "$T/build/native-runner/"
+  cp "$B"/build/native-runner/* "$T/build/native-runner/"
   local d
   for d in "$B"/build/macho-runtime/*/; do
     [ -f "$d/libsystem" ] || continue

@@ -3,7 +3,8 @@
 #                  only for the architectures and platforms whose SDK is in sdks/
 #   make loader    build/loader/macho-run (the first build fetches and builds Unicorn into tmp/), with the
 #                  symlinks macho-run and macho-binfmt (the interpreter of tools/binfmt.sh) next to this Makefile
-#   make native    build/native-runner/arm, arm64, x86_64 and i386, the helpers of --native
+#   make native    build/native-runner/*, the helpers of --native for this machine: x86_64 and i386, or arm64 and arm.
+#                  NATIVE_ARCHS="arm arm64" LD=ld.lld builds those of another machine
 #   make rt        build/macho-runtime/*, built again when a file of src/macho-runtime/ or env.sh changed;
 #                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0.
 #                  The macOS runtimes also get the other open source libraries of /usr/lib and Foundation; one that
