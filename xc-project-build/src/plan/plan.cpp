@@ -1862,8 +1862,14 @@ struct Planner {
     Step &step = addStep("CodeSign", getTitlePath(path));
     step.command = {"codesign", "--force", "--sign", identity};
     append(step.command, getList(table, "OTHER_CODE_SIGN_FLAGS"));
-    append(step.command, {"--timestamp=none",
-                    "--preserve-metadata=identifier,entitlements,flags",
+
+    if (isYes(table, "ENABLE_HARDENED_RUNTIME") && !isSimulator())
+      append(step.command, {"-o", "runtime"});
+
+    if (!isYes(table, "DEPLOYMENT_POSTPROCESSING"))
+      step.command.push_back("--timestamp=none");
+
+    append(step.command, {"--preserve-metadata=identifier,entitlements,flags",
                     "--generate-entitlement-der", path});
     step.barrier = true;
     step.afterChanges = true;

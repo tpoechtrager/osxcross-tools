@@ -1198,6 +1198,21 @@ TEST("a copied framework is copied and signed again in every build") {
   CHECK(!extra->always);
 }
 
+TEST("the signature of a copy follows the copying target") {
+  // Measured with Xcode 27.3 and a framework that copies tools.
+  Planned p;
+  makePlan("multi-target", "App",
+           {{"ARCHS", "x86_64"},
+            {"ENABLE_HARDENED_RUNTIME", "YES"},
+            {"DEPLOYMENT_POSTPROCESSING", "YES"}},
+           p);
+  const plan::Step *sign = findStep(p.steps, "CodeSign", "Core.framework");
+  REQUIRE(sign);
+  CHECK_CONTAINS(join(sign->command),
+                 "codesign --force --sign - -o runtime "
+                 "--preserve-metadata=identifier,entitlements,flags ");
+}
+
 TEST("the headers of a library go below the products directory") {
   Planned p;
   makePlan("dylib", "dyn", {{"ARCHS", "x86_64"}}, p);
