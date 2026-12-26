@@ -14,7 +14,7 @@
 # and exits with 0 otherwise.
 #
 # Usage: ./check_coding_style.sh
-#        CLANG_TIDY=/opt/llvm/21.1.0/bin/clang-tidy ./check_coding_style.sh
+#        CLANG_TIDY=/path/to/clang-tidy ./check_coding_style.sh
 #
 
 cd "$(dirname "$0")" || exit 1
