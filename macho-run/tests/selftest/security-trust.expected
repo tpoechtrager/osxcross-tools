@@ -164,6 +164,9 @@ leaf-sha224 trusted 3
 intermediate-sha1 -67815 “Test CA 2” certificate is using a broken signature algorithm
 root-sha1 trusted 2
 not-der -67843 certificate is not trusted   # macOS: no certificate
+intermediate-rsa-exponent-1 -25318 “leaf” certificate is not trusted
+root-rsa-exponent-1 -25318 “leaf” certificate is not trusted
+leaf-rsa-exponent-1 trusted 3
 own-anchor trusted 3
 anchor-leaf-extension-twice -67903 “self” certificate is not standards compliant
 basic:ok trusted 3

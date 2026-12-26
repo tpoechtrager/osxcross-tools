@@ -9,6 +9,7 @@
 #include <math.h>
 #include <openssl/err.h>
 #include <openssl/objects.h>
+#include <openssl/rsa.h>
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
 #include <openssl/x509v3.h>
@@ -451,6 +452,19 @@ static bool hasAllowedKey(X509* certificate) {
   return curve == NID_X9_62_prime256v1 || curve == NID_secp384r1 || curve == NID_secp521r1;
 }
 
+// With this exponent, anyone can make a signature that the key accepts. LibreSSL takes such a key.
+static bool hasExponentOne(X509* certificate) {
+  EVP_PKEY* key = X509_get0_pubkey(certificate);
+  const BIGNUM* exponent = NULL;
+
+  if (!key || EVP_PKEY_id(key) != EVP_PKEY_RSA) {
+    return false;
+  }
+
+  RSA_get0_key(EVP_PKEY_get0_RSA(key), NULL, &exponent, NULL);
+  return !exponent || BN_is_one(exponent);
+}
+
 // macOS accepts nothing but URIs there.
 static bool hasValidInfoAccess(X509* certificate) {
   int critical = 0;
@@ -543,6 +557,11 @@ static bool checkCertificates(Evaluation* e) {
 
     if (!hasAllowedKey(certificate)) {
       return fail(e, UnsupportedKeySize, certificate);
+    }
+
+    // As on macOS, the leaf may have it: its key signs no certificate.
+    if (i > 0 && hasExponentOne(certificate)) {
+      return fail(e, CreateChainFailed, leaf(e));
     }
 
     if (!hasValidInfoAccess(certificate) || !hasValidAuthorityKey(certificate)) {

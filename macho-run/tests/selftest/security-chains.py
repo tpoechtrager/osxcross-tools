@@ -6,6 +6,7 @@ seconds since 1970 ("-": now), anchor, certificates (the leaf first). The openss
 the certificates are put together here, since most of them break a rule that openssl keeps."""
 import base64
 import datetime
+import hashlib
 import os
 import subprocess
 import sys
@@ -116,6 +117,9 @@ class Key:
         openssl("genpkey", *options, "-out", self.file)
         self.public = openssl("pkey", "-in", self.file, "-pubout", "-outform", "DER")
 
+    def sign(self, digest, data):
+        return openssl("dgst", "-" + digest, "-sign", self.file, data=data)
+
 
 def ec(file, curve="prime256v1"):
     return Key(file, "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:" + curve)
@@ -123,6 +127,23 @@ def ec(file, curve="prime256v1"):
 
 def rsa(file, size):
     return Key(file, "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:%d" % size)
+
+
+def rsa_public(modulus, exponent):
+    return seq(seq(oid("1.2.840.113549.1.1.1"), NULL), bits(seq(integer(modulus), integer(exponent))))
+
+
+class ExponentOne:
+    """An RSA key with the exponent 1: a signature is the padded digest itself, so anyone can make one."""
+
+    def __init__(self, key):
+        self.size = 256
+        self.algorithm = seq(oid("1.2.840.113549.1.1.11"), NULL)  # sha256WithRSAEncryption
+        self.public = rsa_public(int(openssl("rsa", "-in", key.file, "-noout", "-modulus").split(b"=")[1], 16), 1)
+
+    def sign(self, digest, data):
+        info = seq(seq(oid("2.16.840.1.101.3.4.2.1"), NULL), tlv(0x04, hashlib.sha256(data).digest()))
+        return b"\x00\x01" + b"\xff" * (self.size - 3 - len(info)) + b"\x00" + info
 
 
 ED25519 = seq(seq(oid("1.3.101.112")), bits(bytes(range(32))))
@@ -146,7 +167,7 @@ class Certificate:
         parts = [
             tlv(0xA0, integer(version - 1)) if version > 1 else b"",
             integer(Certificate.count),
-            algorithm(inner or digest),
+            getattr(issuer.key, "algorithm", None) or algorithm(inner or digest),
             issuer.name,
             seq(time(date(start)), time(date(end))),
             self.name,
@@ -156,7 +177,7 @@ class Certificate:
             items = [seq(oid(o), tlv(0x01, b"\xff") if critical else b"", tlv(0x04, value)) for o, critical, value in exts]
             parts.append(tlv(0xA3, seq(*items)))
         body = seq(*parts)
-        self.der = seq(body, algorithm(digest), bits(openssl("dgst", "-" + digest, "-sign", issuer.key.file, data=body)))
+        self.der = seq(body, getattr(issuer.key, "algorithm", None) or algorithm(digest), bits(issuer.key.sign(digest, body)))
 
 
 def authority(subject="Test CA", key=CA, issuer=None, drop=(), add=(), ca=True, path=None, use=CERT_SIGN | CRL_SIGN, **more):
@@ -493,6 +514,14 @@ below("root-sha1", digest="sha1")
 
 # The outer length in a longer form than DER allows
 chain("not-der", [b"\x30\x83\x00" + good.der[2:], ca])
+
+# An RSA key with the exponent 1 lets anyone sign. macOS takes it in a leaf.
+forged = ExponentOne(rsa("exponent1", 2048))
+through_forged = authority("Forged CA", forged, root)
+chain("intermediate-rsa-exponent-1", [leaf(through_forged), through_forged])
+forged_root = authority("Forged Root", forged)
+chain("root-rsa-exponent-1", [leaf(forged_root)], anchor=forged_root)
+chain("leaf-rsa-exponent-1", [leaf(ca, key=forged), ca])
 
 # The security-calls test sets the anchor of this chain.
 own_ca = authority("Own CA", SECOND_CA, other)
