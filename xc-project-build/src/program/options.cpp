@@ -15,6 +15,7 @@
 #include "program/options.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -29,6 +30,15 @@ const char *const Actions[] = {
     "test-without-building", "install", "installsrc", "clean", "docbuild",
 };
 
+bool isYesOrNo(const std::string &value) {
+  std::string upper;
+
+  for (char c : value)
+    upper += static_cast<char>(toupper(static_cast<unsigned char>(c)));
+
+  return upper == "YES" || upper == "NO";
+}
+
 // NAME=value, split at the first '='. The name may have any characters and
 // ends before a '['. Apple's xcodebuild has no conditions here:
 // "X[sdk=macosx*]=1" sets X to "macosx*]=1".
@@ -42,6 +52,18 @@ bool isSetting(const std::string &arg, std::string &name,
   name = util::trimBlanks(arg.substr(0, std::min(equals, arg.find('['))));
   value = arg.substr(equals + 1);
   return true;
+}
+
+// The flags of the sanitizer options take YES or NO. Apple's messages name
+// them without "enable".
+bool checkSanitizer(const std::string &value, const char *flag,
+                    std::string &error) {
+  if (value.empty() || isYesOrNo(value))
+    return true;
+
+  error = std::string("The flag -") + flag +
+          " must be supplied with an argument YES or NO";
+  return false;
 }
 
 // The last value of a setting counts; $(inherited) in it does not stand for
@@ -111,6 +133,12 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       value = &options.xcconfig;
     else if (arg == "-derivedDataPath")
       value = &options.derivedDataPath;
+    else if (arg == "-enableAddressSanitizer")
+      value = &options.addressSanitizer;
+    else if (arg == "-enableThreadSanitizer")
+      value = &options.threadSanitizer;
+    else if (arg == "-enableUndefinedBehaviorSanitizer")
+      value = &options.undefinedBehaviorSanitizer;
 
     if (value || values || arg == "-jobs") {
       if (i + 1 >= args.size()) {
@@ -195,6 +223,14 @@ bool checkOptions(const Options &options, std::string &error) {
     error = "option '-sdk' requires an argument";
     return false;
   }
+
+  if (!checkSanitizer(options.addressSanitizer, "addressSanitizerEnabled",
+                      error) ||
+      !checkSanitizer(options.threadSanitizer, "threadSanitizerEnabled",
+                      error) ||
+      !checkSanitizer(options.undefinedBehaviorSanitizer,
+                      "undefinedBehaviorSanitizerEnabled", error))
+    return false;
 
   if (!options.project.empty() && !options.workspace.empty()) {
     error = "The -project and -workspace options cannot be used together.";

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -172,6 +173,24 @@ bool selectTargets(const Options &options,
         std::make_pair("ARCHS", join(options.archs)));
 
   request.overrides = selection.commandLineSettings;
+
+  // The sanitizer options override the project, but not the command line or
+  // -xcconfig, and -showBuildSettings does not show them (measured with
+  // Xcode 27.3).
+  if (!options.showBuildSettings) {
+    const std::pair<const char *, const std::string *> sanitizers[] = {
+        {"ENABLE_ADDRESS_SANITIZER", &options.addressSanitizer},
+        {"ENABLE_THREAD_SANITIZER", &options.threadSanitizer},
+        {"ENABLE_UNDEFINED_BEHAVIOR_SANITIZER",
+         &options.undefinedBehaviorSanitizer}};
+    auto position = request.overrides.begin();
+
+    for (const auto &sanitizer : sanitizers) {
+      if (!sanitizer.second->empty())
+        position = std::next(request.overrides.insert(
+            position, std::make_pair(sanitizer.first, *sanitizer.second)));
+    }
+  }
 
   // The build finds an SDK that -sdk gives as a path by its path, not by
   // the name that "Build settings from command line" shows.

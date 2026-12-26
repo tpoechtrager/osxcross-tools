@@ -32,9 +32,15 @@ Without an action, `xc-project-build` builds. Several actions run in the given o
 | `-arch <name>` | Build only for this architecture. You can repeat this option. |
 | `<setting>=<value>` | Set a build setting for all targets. |
 | `-xcconfig <file>` | Read build settings from this file. |
+| `-enableAddressSanitizer YES\|NO` | Build with AddressSanitizer. |
+| `-enableThreadSanitizer YES\|NO` | Build with ThreadSanitizer. |
+| `-enableUndefinedBehaviorSanitizer YES\|NO` | Build with UndefinedBehaviorSanitizer. |
 | `-derivedDataPath <path>` | Put the products and intermediate files of a scheme into this directory. |
 | `-quiet` | Print only warnings, errors and the output of the commands. |
 | `-jobs <n>` | Run at most this many commands at the same time. The default is the number of processors. |
+
+A sanitizer option overrides the setting of the project and its `.xcconfig` files,  
+but not a setting on the command line or in `-xcconfig`.
 
 ## Showing information
 

@@ -49,6 +49,11 @@ struct Options {
   std::vector<std::string> archs;
   std::vector<std::string> destinations;
   std::string xcconfig;
+  // The values of -enableAddressSanitizer, -enableThreadSanitizer and
+  // -enableUndefinedBehaviorSanitizer; empty if the option was not given.
+  std::string addressSanitizer;
+  std::string threadSanitizer;
+  std::string undefinedBehaviorSanitizer;
   std::string derivedDataPath;
   // NAME=value, in the order of the command line.
   std::vector<std::pair<std::string, std::string>> settings;
