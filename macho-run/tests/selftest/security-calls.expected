@@ -51,6 +51,12 @@ anchors in an array without callbacks: own=trusted0/3
 anchors in an array without callbacks: own=trusted0/3
 certificate of the old chain: the same
 certificates in an array without callbacks: own=-25318/1
+name changed to the right one: 0 0
+name changed to a wrong one: 1 1
+borrowed name changed to the right one: 0 0
+data as name: 0 0
+number as name: 0 0
+array as name: 0 0
 async without anchor: 0
 async without anchor: callback, same trust 1, trusted 0, error -25318, on the queue 1, after the call 1
 async with anchor: 0

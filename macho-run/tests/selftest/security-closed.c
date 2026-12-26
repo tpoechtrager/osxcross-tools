@@ -1,6 +1,6 @@
 /* What Security must not trust, with the chain "ok" of security-chains.py. Each case is a child, since a process reads
-   the certificates of the host once. The argument is the directory of the chains, and a second one the step between
-   the bytes that are changed. */
+   the certificates of the host once. The argument is the directory of the chains, a second one the step between the
+   bytes that are changed, and a third one, "wrong-types", adds a name that is no string (macho-run only). */
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 #include <math.h>
@@ -17,6 +17,7 @@
 static UInt8 der[2][4096]; /* the leaf and the CA */
 static size_t sizes[2];
 static size_t step = 1;
+static bool wrongTypes;
 
 static CFTypeRef server(CFStringRef name) {
   return SecPolicyCreateSSL(true, name);
@@ -164,7 +165,10 @@ static void names(void) {
   name("long name", text, sizeof text);
   memcpy(text, "www.example.org", 15);
   name("long name with the right start", text, sizeof text);
-  check("array as name", server((CFStringRef)CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks)));
+  /* Never on a Mac: with a name that is no string, trustd of macOS 27.3 aborts or does not answer, which stops the
+     evaluations of every program of the user. selftest.sh passes "wrong-types" under macho-run. */
+  if (wrongTypes)
+    check("array as name", server((CFStringRef)CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks)));
 }
 
 static CFArrayRef two(CFTypeRef a, CFTypeRef b) {
@@ -314,6 +318,7 @@ int main(int argc, char** argv) {
     return 2;
   if (argc > 2)
     step = (size_t)atoi(argv[2]);
+  wrongTypes = argc > 3 && !strcmp(argv[3], "wrong-types");
   if (!fgets(line, sizeof line, f) || sscanf(line, "ok %*s %*s %*s %19s %19s", files[0], files[1]) != 2)
     return 2;
   fclose(f);

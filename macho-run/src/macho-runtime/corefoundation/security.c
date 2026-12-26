@@ -215,8 +215,19 @@ static CFMutableDictionaryRef properties(CFStringRef oid) {
 EXPORT CFTypeRef SecPolicyCreateSSL(Boolean server, CFStringRef hostname) {
   CFMutableDictionaryRef d = properties(kSecPolicyAppleSSL);
 
+  // A copy, as the caller may write to a mutable string afterwards. Anything else is a name that no certificate
+  // matches.
   if (d && hostname) {
-    CFDictionarySetValue(d, kSecPolicyName, hostname);
+    CFTypeRef name = CFGetTypeID(hostname) == CFStringGetTypeID() ? CFStringCreateCopy(NULL, hostname)
+                                                                  : (CFTypeRef)CFRetain(kCFNull);
+
+    if (name) {
+      CFDictionarySetValue(d, kSecPolicyName, name);
+      CFRelease(name);
+    } else {
+      CFRelease(d);
+      d = NULL;
+    }
   }
 
   if (d && !server) {

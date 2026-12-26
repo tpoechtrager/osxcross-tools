@@ -1563,9 +1563,9 @@ security_verify_check() {
   [ -n "$NATIVE_OPT" ] || step=50
   RUN_ARGS="$d" objc_cf_check security-trust "$B/tests/selftest/security-trust.c" "$OUT/security-trust.expected" \
     -framework Security -framework CoreFoundation
-  RUN_ARGS="$d $step" objc_cf_check security-closed "$B/tests/selftest/security-closed.c" \
+  RUN_ARGS="$d $step wrong-types" objc_cf_check security-closed "$B/tests/selftest/security-closed.c" \
     "$B/tests/selftest/security-closed.expected" -framework Security -framework CoreFoundation
-  RUN_ARGS="$d root.pem" objc_cf_check security-calls "$B/tests/selftest/security-calls.c" \
+  RUN_ARGS="$d root.pem wrong-types" objc_cf_check security-calls "$B/tests/selftest/security-calls.c" \
     "$B/tests/selftest/security-calls.expected" -framework Security -framework CoreFoundation
   if ! command -v go > /dev/null || { [ $MACHO_RUN_ARCH != x86_64 ] && [ $MACHO_RUN_ARCH != arm64 ]; }; then
     echo "SKIP security-go: the host has no go, or Go does not build for $MACHO_RUN_ARCH"; return 0

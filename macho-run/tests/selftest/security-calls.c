@@ -2,6 +2,7 @@
    older ways to evaluate. It uses two chains of security-chains.py that are good in every way: one whose anchor is one
    of the host, and one whose anchor the calls here set ("own-anchor").
      security-calls <directory> <file>                     the first is "ok", <file> the anchor of the host (macho-run)
+     security-calls <directory> <file> wrong-types         the same and names that are no strings (macho-run only)
      security-calls <directory> <file> <name> <der>...     the first is that of a public server (macOS), <file> unused
    macOS 27.3 prints the same verdicts and statuses. With the chain of the public server, which is longer and has its
    root, the lines of "host" differ in length and code. After a failure under the client policy macOS returns more of the
@@ -26,7 +27,7 @@ typedef struct {
 
 static Chain host, own;
 static SecCertificateRef root, ownCA; /* the anchor of "own-anchor" and its intermediate */
-static bool macos;
+static bool macos, wrongTypes;
 
 static SecCertificateRef load(const char* path) {
   static UInt8 bytes[65536];
@@ -255,6 +256,47 @@ static void borrowed_certificates(void) {
   CFRelease(trust);
 }
 
+/* Whether the chain "own-anchor" is trusted for a policy with NAME, before and after CHANGE has written to the
+   name. */
+static void named(const char* label, CFTypeRef name, void (^change)(void)) {
+  SecPolicyRef policy = SecPolicyCreateSSL(true, (CFStringRef)name);
+  SecTrustRef trust = NULL;
+
+  SecTrustCreateWithCertificates(own.certificates, policy, &trust);
+  SecTrustSetAnchorCertificates(trust, list(root, NULL));
+  printf("%s: %d", label, SecTrustEvaluateWithError(trust, NULL));
+  if (change)
+    change();
+  printf(" %d\n", SecTrustEvaluateWithError(trust, NULL));
+  CFRelease(trust);
+}
+
+/* A policy keeps the name that it got: the caller may write to it afterwards. */
+static void copies(void) {
+  CFMutableStringRef wrong = CFStringCreateMutableCopy(NULL, 0, CFSTR("www.example.com"));
+  CFMutableStringRef right = CFStringCreateMutableCopy(NULL, 0, CFSTR("www.example.org"));
+  static char text[] = "www.example.com";
+  CFStringRef borrowedText = CFStringCreateWithCStringNoCopy(NULL, text, kCFStringEncodingASCII, kCFAllocatorNull);
+  int number = 0;
+
+  named("name changed to the right one", wrong, ^{
+    CFStringReplaceAll(wrong, CFSTR("www.example.org"));
+  });
+  named("name changed to a wrong one", right, ^{
+    CFStringReplaceAll(right, CFSTR("www.example.com"));
+  });
+  named("borrowed name changed to the right one", borrowedText, ^{
+    memcpy(text, "www.example.org", sizeof text);
+  });
+  /* Never on a Mac: with a name that is no string, trustd of macOS 27.3 aborts or does not answer, which stops the
+     evaluations of every program of the user. selftest.sh passes "wrong-types" under macho-run. */
+  if (wrongTypes) {
+    named("data as name", CFDataCreate(NULL, (const UInt8*)"www.example.org", 15), NULL);
+    named("number as name", CFNumberCreate(NULL, kCFNumberIntType, &number), NULL);
+    named("array as name", list(CFSTR("www.example.org"), NULL), NULL);
+  }
+}
+
 static CFDateRef date(CFAbsoluteTime time) {
   return CFDateCreate(NULL, time);
 }
@@ -440,7 +482,8 @@ int main(int argc, char** argv) {
   setenv("SSL_CERT_FILE", argv[2], 1);
   own = read_case("own-anchor", &root);
   ownCA = (SecCertificateRef)CFArrayGetValueAtIndex(own.certificates, 1);
-  if (argc > 3) {
+  wrongTypes = argc == 4 && !strcmp(argv[3], "wrong-types");
+  if (argc > 3 && !wrongTypes) {
     macos = true;
     host.certificates = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
     host.policy = SecPolicyCreateSSL(true, CFStringCreateWithCString(NULL, argv[3], kCFStringEncodingUTF8));
@@ -455,6 +498,7 @@ int main(int argc, char** argv) {
   results();
   borrowed();
   borrowed_certificates();
+  copies();
   async();
   threads();
   return 0;
