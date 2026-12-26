@@ -3,6 +3,9 @@
 FreeBSD hosts are not officially supported.  
 The loader builds there, but the runtimes have to be built on Linux.
 
+The loader also builds on OpenBSD, but programs do not run there,  
+because Unicorn needs memory that is writable and executable.
+
 On FreeBSD, `macho-run` uses Unicorn for every program, even when the binary matches the host CPU.  
 Emulation is slower than native execution.
 
