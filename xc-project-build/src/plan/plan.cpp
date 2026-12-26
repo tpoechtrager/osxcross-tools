@@ -2455,6 +2455,22 @@ struct Planner {
                  "FRAMEWORK_SEARCH_PATHS";
   }
 
+  void addError(const std::string &title, const std::string &error) {
+    Step &step = addStep("Unsupported", getTitlePath(title));
+    step.error = error;
+  }
+
+  // A target that xc-project-build cannot build has no product.
+  void checkTarget() {
+    if (target.kind == project::LEGACY)
+      addError(target.name, "legacy targets, which run an external build "
+                            "tool, are not supported");
+    else if (target.kind != project::AGGREGATE &&
+             !build::isSupportedProductType(target.productType))
+      addError(target.name, "the product type '" + target.productType +
+                                "' is not supported");
+  }
+
   void warn(const std::string &warning) {
     if (std::find(warnings.begin(), warnings.end(), warning) ==
         warnings.end())
@@ -2470,6 +2486,7 @@ struct Planner {
         checkFileTypes(*phase);
     }
 
+    checkTarget();
     checkTestFramework();
     writeOverlay();
     writeHeaderMaps();

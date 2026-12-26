@@ -48,6 +48,9 @@ void pushProductTypeDefaults(const std::string &productType,
                              const std::string *projectInstallPath,
                              settings::Table &table);
 
+// True if xc-project-build can build targets of this product type.
+bool isSupportedProductType(const std::string &productType);
+
 // The settings of a platform: architectures, EFFECTIVE_PLATFORM_NAME and
 // the default deployment target, which is the version of the SDK.
 void pushPlatformDefaults(const sdk::Platform &platform,

@@ -457,6 +457,15 @@ void pushDefaults(settings::Table &table) {
   }
 }
 
+bool isSupportedProductType(const std::string &productType) {
+  for (const ProductType &type : ProductTypes) {
+    if (productType == type.identifier)
+      return true;
+  }
+
+  return false;
+}
+
 void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
                              const std::string *projectInstallPath,
