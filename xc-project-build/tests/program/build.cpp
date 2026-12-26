@@ -875,6 +875,46 @@ TEST("clean keeps a directory with a file that the project lists") {
   }
 }
 
+// The input of the script is in SYMROOT, and no step builds into SYMROOT.
+TEST("clean takes SYMROOT for a build directory") {
+  const std::string dir =
+      copyProjectWithScript("mkdir -p \"$BUILD_DIR/gen\"\n"
+                            "echo >\"$BUILD_DIR/gen/x\"\n");
+  const std::string file = dir + "/names.xcodeproj/project.pbxproj";
+  const std::string out = ut::tmpDir() + "/out";
+  const std::string inputs = "inputPaths = (\n";
+  const std::string marker = "/* Begin PBXFileReference section */\n";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  REQUIRE(text.find(inputs) != std::string::npos);
+  text.insert(text.find(inputs) + inputs.size(),
+              "\t\t\t\t\"$(BUILD_DIR)/gen/x\",\n");
+  REQUIRE(ut::writeFile(file, text));
+  const std::vector<std::string> args = {
+      "-alltargets", "ARCHS=x86_64", "SYMROOT=" + out,
+      "OBJROOT=" + ut::tmpDir() + "/objs",
+      "CONFIGURATION_BUILD_DIR=" + ut::tmpDir() + "/products"};
+  std::vector<std::string> clean = args;
+  clean.push_back("clean");
+  REQUIRE(build(dir, args).exitCode == 0);
+  REQUIRE(util::isRegularFile(out + "/gen/x"));
+  CHECK_EQ(build(dir, clean).err, "");
+  CHECK(!util::pathExists(out));
+
+  // A file that the project lists stays.
+  REQUIRE(text.find(marker) != std::string::npos);
+  text.insert(text.find(marker) + marker.size(),
+              "\t\tAAAA00000000000000000001 = {isa = PBXFileReference; "
+              "name = x; path = \"" +
+                  out + "/gen/x\"; sourceTree = \"<absolute>\"; };\n");
+  REQUIRE(ut::writeFile(file, text));
+  REQUIRE(build(dir, args).exitCode == 0);
+  const ut::RunResult result = build(dir, clean);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "the sources of the project are in it");
+  CHECK(util::isRegularFile(out + "/gen/x"));
+}
+
 TEST("clean keeps the outputs of scripts outside of the build directories") {
   const std::string dir = harness::copyProject("multi-target");
   const std::string file = dir + "/multi-target.xcodeproj/project.pbxproj";

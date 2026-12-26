@@ -985,8 +985,8 @@ bool cleanBuild(const std::vector<Target> &targets,
         files.insert(step.outputs.begin(), step.outputs.end());
     }
 
-    for (const char *name :
-         {"OBJROOT", "CONFIGURATION_BUILD_DIR", "TARGET_BUILD_DIR"}) {
+    for (const char *name : {"SYMROOT", "OBJROOT", "CONFIGURATION_BUILD_DIR",
+                             "TARGET_BUILD_DIR"}) {
       const std::string dir = target.table.get(name);
 
       if (!dir.empty())
