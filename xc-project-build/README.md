@@ -90,13 +90,15 @@ Without `-derivedDataPath`, they are below `~/Library/Developer/Xcode/DerivedDat
 
 You can use `-scheme` with `-project` too.
 
-## Installing
+## Installing and archiving
 
 ```sh
 ./xc-project-build -project MyApp.xcodeproj -alltargets install DSTROOT=/tmp/root
+./xc-project-build -project MyApp.xcodeproj -scheme MyApp -archivePath MyApp archive
 ```
 
-`install` puts the products into `DSTROOT`. See [Installing](docs/installing.md).
+`install` puts the products into `DSTROOT`, and `archive` writes `MyApp.xcarchive`.  
+See [Installing and archiving](docs/installing.md).
 
 ## Using it as xcodebuild
 
@@ -117,7 +119,7 @@ OSXCross has an `xcodebuild` of its own, which only answers questions about the 
   Clips and legacy targets cannot be built. The build stops with an error.
 - **Tests:** unit test bundles are built, but not run. They need `XCTest.framework`, which is not  
   in the SDK; give its directory with `FRAMEWORK_SEARCH_PATHS`.
-- **Actions:** only `build`, `clean`, `install` and `installhdrs` work. Tests and archives are not supported.
+- **Actions:** there is no `test` action and no `-exportArchive`.
 
 See [Known limits](docs/limits.md) for more, and the [list of open source projects](tests/scripts/real-projects.txt)
 that were built for testing.
@@ -127,7 +129,7 @@ that were built for testing.
 | Guide | Covers |
 |---|---|
 | [docs/platforms.md](docs/platforms.md) | Building for iOS and other platforms, and signing. |
-| [docs/installing.md](docs/installing.md) | The actions `install` and `installhdrs`. |
+| [docs/installing.md](docs/installing.md) | The actions `install`, `installhdrs` and `archive`. |
 | [docs/rebuilding.md](docs/rebuilding.md) | What is built again after a change, and how `clean` works. |
 | [docs/options.md](docs/options.md) | All options, environment variables and exit statuses. |
 | [docs/limits.md](docs/limits.md) | What does not work, and what to do about it. |

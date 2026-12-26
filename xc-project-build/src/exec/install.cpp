@@ -51,4 +51,19 @@ bool clearProductPath(const settings::Table &table, std::string &error) {
   return false;
 }
 
+bool clearArchiveRoot(const settings::Table &table, std::string &error) {
+  const std::string symRoot = table.get("SYMROOT");
+  const std::string path = table.get("DSTROOT");
+
+  if (table.get("ACTION") != "archive" ||
+      path != util::joinPath(util::getDirName(symRoot),
+                             "InstallationBuildProductsLocation") ||
+      !isMarkedBuildDirectory(symRoot) || util::removeTree(path))
+    return true;
+
+  error = "unable to remove '" + path +
+          "': " + platform::getErrorMessage(errno);
+  return false;
+}
+
 } // namespace exec

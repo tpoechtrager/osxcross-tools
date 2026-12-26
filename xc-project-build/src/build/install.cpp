@@ -19,7 +19,7 @@
 namespace build {
 
 bool isInstallAction(const std::string &action) {
-  return action == "install" || action == "installhdrs";
+  return action == "install" || action == "installhdrs" || action == "archive";
 }
 
 void pushArchiveDerivedData(const std::string &derivedDataPath,

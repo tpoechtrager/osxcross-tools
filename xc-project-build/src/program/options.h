@@ -21,6 +21,7 @@
 //                    [-scheme S | -target T... | -alltargets]
 //                    [-configuration C] [-sdk SDK] [-arch A]...
 //                    [-destination D] [-xcconfig F] [-derivedDataPath D]
+//                    [-archivePath A]
 //                    [NAME=value]... [-list | -showBuildSettings] [-json]
 //                    [-dry-run] [action]...
 //   xc-project-build --version
@@ -55,6 +56,7 @@ struct Options {
   std::string threadSanitizer;
   std::string undefinedBehaviorSanitizer;
   std::string derivedDataPath;
+  std::string archivePath;
   // -compileCommands (extension): the compilation database to write.
   std::string compileCommands;
   // NAME=value, in the order of the command line.

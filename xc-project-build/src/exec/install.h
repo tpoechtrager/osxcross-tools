@@ -31,6 +31,11 @@ namespace exec {
 // that a build created. False with a message on failure.
 bool clearProductPath(const settings::Table &table, std::string &error);
 
+// Before archive: removes the DSTROOT of an earlier archive of the scheme in
+// its derived data, so that the archive has nothing that the project does not
+// install any more. Another DSTROOT is left alone.
+bool clearArchiveRoot(const settings::Table &table, std::string &error);
+
 } // namespace exec
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_EXEC_INSTALL_H

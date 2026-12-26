@@ -30,6 +30,7 @@
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "exec/archive.h"
 #include "exec/executor.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
@@ -96,7 +97,8 @@ void printUsage(std::ostream &out, const std::string &name) {
 // The full help: the usage and the options.
 void printHelp(std::ostream &out, const std::string &name) {
   printUsage(out, name);
-  out << "\nBuild actions: build (default), clean, install, installhdrs\n"
+  out << "\nBuild actions: build (default), clean, install, installhdrs, "
+         "archive\n"
          "\nOptions:\n"
          "  -configuration <name>      build this configuration\n"
          "  -sdk <sdkname>|<sdkpath>   build with this SDK\n"
@@ -106,6 +108,7 @@ void printHelp(std::ostream &out, const std::string &name) {
          "                             platform=<platform>[,arch=<arch>]"
          "\n"
          "  -xcconfig <file>           more build settings\n"
+         "  -archivePath <path>        where archive writes the archive\n"
          "  -enableAddressSanitizer YES|NO\n"
          "  -enableThreadSanitizer YES|NO\n"
          "  -enableUndefinedBehaviorSanitizer YES|NO\n"
@@ -813,7 +816,16 @@ std::string getResultName(const std::string &action) {
     return "INSTALL";
   if (action == "installhdrs")
     return "INSTALL HEADERS";
+  if (action == "archive")
+    return "ARCHIVE";
   return "BUILD";
+}
+
+// The .xcarchive of -archivePath as an absolute path.
+std::string getArchivePath(const Options &options) {
+  return options.archivePath[0] == '/'
+             ? options.archivePath
+             : util::joinPath(getCurrentDir(), options.archivePath);
 }
 
 // Runs the actions in the order of the command line.
@@ -884,6 +896,14 @@ int runActions(const Options &options, const project::Container &container,
     printTargetWarnings(targets);
 
     if (failures.empty()) {
+      if (action == "archive" &&
+          !exec::writeArchive(targets, selection.scheme->name,
+                              getArchivePath(options), error)) {
+        printError(error);
+        std::cerr << "** ARCHIVE FAILED **\n\n" << std::flush;
+        return FAILED;
+      }
+
       if (!options.quiet)
         std::cout << "** " << getResultName(action) << " SUCCEEDED **\n\n"
                   << std::flush;
@@ -1079,8 +1099,19 @@ int run(int argc, char **argv) {
     for (const std::string &action : options.actions) {
       if (!isBuildAction(action) && action != "clean") {
         std::cerr << getOwnName(argv[0]) << ": error: the action '" << action
-                  << "' is not supported; only build, clean, install "
-                     "and installhdrs are"
+                  << "' is not supported; only build, clean, install, "
+                     "installhdrs and archive are"
+                  << std::endl;
+        return USAGE_ERROR;
+      }
+
+      // An archive is named after its scheme, and without -archivePath
+      // Xcode puts it into its own list of archives.
+      if (action == "archive" &&
+          (!selection.scheme || options.archivePath.empty())) {
+        std::cerr << getOwnName(argv[0])
+                  << ": error: the action 'archive' needs -scheme and "
+                     "-archivePath"
                   << std::endl;
         return USAGE_ERROR;
       }

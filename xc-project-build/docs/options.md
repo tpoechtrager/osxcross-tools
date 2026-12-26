@@ -10,8 +10,8 @@
 xc-project-build [options] [<setting>=<value>...] [<action>...]
 ```
 
-The actions are `build`, `clean`, `install` and `installhdrs`  
-([Installing](installing.md)). Without an action, `xc-project-build` builds.  
+The actions are `build`, `clean`, `install`, `installhdrs` and `archive`  
+([Installing and archiving](installing.md)). Without an action, `xc-project-build` builds.  
 Several actions run in the given order.
 
 ## What to build
@@ -38,6 +38,7 @@ Several actions run in the given order.
 | `-enableThreadSanitizer YES\|NO` | Build with ThreadSanitizer. |
 | `-enableUndefinedBehaviorSanitizer YES\|NO` | Build with UndefinedBehaviorSanitizer. |
 | `-derivedDataPath <path>` | Put the products and intermediate files of a scheme into this directory. |
+| `-archivePath <path>` | Write the archive of the `archive` action to this path. It needs `-scheme`. |
 | `-quiet` | Print only warnings, errors and the output of the commands. |
 | `-compileCommands <file>` (extension) | Write the compile commands as a [compilation database](#compilation-database). |
 | `-jobs <n>` | Run at most this many commands at the same time. The default is the number of processors. |

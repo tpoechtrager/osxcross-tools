@@ -1,7 +1,9 @@
-# Installing
+# Installing and archiving
 
 - [install](#install)
 - [installhdrs](#installhdrs)
+- [archive](#archive)
+- [Differences from Xcode](#differences-from-xcode)
 
 ## install
 
@@ -13,9 +15,6 @@ Every product goes to `DSTROOT` followed by its `INSTALL_PATH`, such as
 `/tmp/root/usr/local/bin/mytool`. Without `DSTROOT`, it is `/tmp/<project>.dst`.  
 The products are stripped (`STRIP_INSTALLED_PRODUCT`, `STRIP_STYLE`) and then signed.  
 The build directory contains links to them.
-
-With `-scheme`, `install` uses the archive configuration of the scheme and builds for all  
-architectures.
 
 A target with `SKIP_INSTALL=YES` or an empty `INSTALL_PATH` is not installed. Its product is in  
 `UninstalledProducts/` in the directory of the intermediate files.
@@ -36,3 +35,27 @@ but does not strip them or set permissions.
 ```
 
 Copies the headers and module maps to `DSTROOT` without compiling anything.
+
+## archive
+
+```sh
+./xc-project-build -project MyApp.xcodeproj -scheme MyApp -archivePath MyApp archive
+```
+
+Installs the targets of the scheme for all their architectures, with the archive configuration of  
+the scheme, and writes `MyApp.xcarchive` with these files:
+
+| Path | Content |
+|---|---|
+| `Products/` | what was installed |
+| `dSYMs/` | the `.dSYM` directories of the targets |
+| `Info.plist` | name, date and, if the products are one app, its identifier and version |
+
+`xc-project-build` replaces an existing archive at this path. A directory that is not an archive  
+stays, and the build fails.
+
+## Differences from Xcode
+
+- `archive` needs `-archivePath`. Nothing is added to the archives of Xcode.
+- `-exportArchive` does not exist.
+- There is no validation of the installed app.

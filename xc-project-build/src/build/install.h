@@ -15,11 +15,11 @@
 #ifndef OSXCROSS_XC_PROJECT_BUILD_BUILD_INSTALL_H
 #define OSXCROSS_XC_PROJECT_BUILD_BUILD_INSTALL_H
 
-// The settings of the actions that install: install and installhdrs. With
-// DEPLOYMENT_LOCATION = YES, which these actions set, a product is built in
-// DSTROOT + INSTALL_PATH, or, with SKIP_INSTALL, in
-// UNINSTALLED_PRODUCTS_DIR. The directory of the products
-// (BUILT_PRODUCTS_DIR) then has a link to it.
+// The settings of the actions that install: install, installhdrs and
+// archive. With DEPLOYMENT_LOCATION = YES, which these actions set, a
+// product is built in DSTROOT + INSTALL_PATH, or, with SKIP_INSTALL, in
+// UNINSTALLED_PRODUCTS_DIR. The directory of the products (BUILT_PRODUCTS_DIR)
+// then has a link to it.
 
 #include <string>
 

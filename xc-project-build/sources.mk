@@ -25,6 +25,7 @@ LIB_SRCS = \
   exec/builtin.cpp \
   exec/build-directory.cpp \
   exec/install.cpp \
+  exec/archive.cpp \
   exec/state.cpp \
   exec/executor.cpp \
   program/options.cpp \

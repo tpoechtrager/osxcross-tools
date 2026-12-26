@@ -134,6 +134,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       value = &options.xcconfig;
     else if (arg == "-derivedDataPath")
       value = &options.derivedDataPath;
+    else if (arg == "-archivePath")
+      value = &options.archivePath;
     else if (arg == "-compileCommands")
       value = &options.compileCommands;
     else if (arg == "-enableAddressSanitizer")
@@ -269,6 +271,12 @@ bool checkOptions(const Options &options, std::string &error) {
   if (!options.derivedDataPath.empty() && options.scheme.empty()) {
     error = "The flag -scheme, -testProductsPath, or -xctestrun is required "
             "when specifying -derivedDataPath.";
+    return false;
+  }
+
+  if (!options.archivePath.empty() && options.scheme.empty()) {
+    error = "The flag -scheme is required when specifying -archivePath but "
+            "not -exportArchive.";
     return false;
   }
 

@@ -14,8 +14,8 @@
   with the `Info.plist` keys of Apple's `actool`. No `Assets.car` is made.  
   A set with only one large image (Xcode 14 and later) cannot be scaled, and you get a warning.  
   iOS was not tested on a device.
-- **Actions:** only `build`, `clean`, `install` and `installhdrs` work.  
-  You cannot run tests or create archives.
+- **Actions:** you cannot run tests, and `-exportArchive` does not exist.  
+  `install` and `archive` have [limits of their own](installing.md#differences-from-xcode).
 - **Platforms:** Mac Catalyst is not supported.
 - **Destinations:** you can choose a platform and an architecture, but not a certain device or simulator.  
   `-showdestinations` lists no devices.

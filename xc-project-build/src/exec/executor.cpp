@@ -946,7 +946,8 @@ bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
 
     if (attempt && lost.empty()) {
       for (const Target &target : targets) {
-        if (!clearProductPath(target.table, error))
+        if (!clearProductPath(target.table, error) ||
+            !clearArchiveRoot(target.table, error))
           return false;
       }
 
