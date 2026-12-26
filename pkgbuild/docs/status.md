@@ -1,0 +1,42 @@
+# What works and what does not
+
+✅ works · ⚠️ works partly · ❌ does not work · ❔ still to be checked
+
+The packages were compared with those of `pkgbuild` of macOS 27.
+
+## Contents of a package
+
+| Feature | | Notes |
+|---|---|---|
+| `--root` | ✅ | |
+| `--nopayload` | ✅ | |
+| `--component`, `--component-plist`, `--analyze` | ❌ | |
+| Bundles inside `--root` | ❌ | packed as files, not listed in `PackageInfo` |
+| `--scripts` | ✅ | `preinstall` and `postinstall` |
+| `--identifier`, `--version`, `--install-location` | ✅ | |
+| `--ownership` | ✅ | |
+| `--filter` | ✅ | |
+| Hard links, symbolic links, set-ID and sticky bits | ✅ | |
+| Extended attributes | ⚠️ | none on OpenBSD and Windows |
+| `--compression`, `--min-os-version`, `--prior` | ❌ | gzip only |
+| `--large-payload` | ❌ | a file of 8 GiB or more is refused |
+| `--sign` | ❌ | sign with [productsign](../../productsign/README.md) |
+| Windows | ⚠️ | `--nopayload` without `--scripts` only: Windows has no executable bit |
+
+## Differences from Apple's `pkgbuild`
+
+| Case | Apple | Here |
+|---|---|---|
+| Owner of names with composed characters such as `ä` | the owner of your file (a defect) | `root:wheel` |
+| Name of 255 bytes | left out of the payload without a message | error |
+| FIFO in the folder | hangs | error |
+| Socket in the folder | left out without a message | left out with a warning |
+| Real file whose name starts with `._` | in the `Bom`, not in the payload | in neither, with a warning |
+| Owner of the files in `Scripts` | your user | `root:wheel` |
+| Modification time before 1970 or after 2106 | cut | error |
+| `--scripts` is a file | packed | error |
+| Bad `--filter` expression | warning, nothing is left out | error |
+| Unknown option | warning, it is ignored | error |
+| Output is a symbolic link | followed | error |
+| Order of the files | that of the disk | sorted by name |
+| `SOURCE_DATE_EPOCH` (extension) | ignored | used |

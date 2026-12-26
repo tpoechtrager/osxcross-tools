@@ -30,6 +30,11 @@ namespace package {
 // compressed in one piece in memory.
 const uint64_t MaxScriptsBytes = 1u << 30;
 
+// The TreeRules::accept of a Scripts folder: sockets are left out with a
+// warning, FIFOs and devices are refused.
+Decision acceptScriptsEntry(const Tree &tree, const Entry &entry,
+                            std::string &reason);
+
 // Packs the folder 'top' of the tree into 'packed'. The owner is 0:0, so that
 // the same folder gives the same bytes for every user; the times are those of
 // the files, cut to 'maxTime'. Fails for more than MaxScriptsBytes of files.

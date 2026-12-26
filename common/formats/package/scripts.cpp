@@ -45,6 +45,22 @@ std::vector<size_t> entriesBelow(const Tree &tree, size_t top) {
 
 } // unnamed namespace
 
+Decision acceptScriptsEntry(const Tree &, const Entry &entry,
+                            std::string &reason) {
+  if (entry.info.type != platform::FILE_OTHER)
+    return TAKE;
+
+  const std::string name = "'" + printablePath(entry.info.path) + "'";
+
+  if (entry.info.special == platform::SPECIAL_SOCKET) {
+    reason = name + " is a socket and is not packed";
+    return LEAVE_OUT;
+  }
+
+  reason = name + " is a FIFO or device, which a package cannot hold";
+  return REFUSE;
+}
+
 bool packScripts(const Tree &tree, size_t top, std::vector<uint8_t> &packed,
                  std::string &error, int64_t maxTime) {
   const std::vector<size_t> below = entriesBelow(tree, top);

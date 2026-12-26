@@ -405,6 +405,9 @@ struct LocalTime {
 // Local time of the seconds since 1970-01-01.
 bool getLocalTime(int64_t seconds, LocalTime &time);
 
+// The user that the process runs as; 0 on Windows.
+uint32_t getUserId();
+
 // Bytes from the random number generator of the system.
 bool getRandomBytes(uint8_t *data, size_t size);
 

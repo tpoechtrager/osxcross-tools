@@ -1,0 +1,140 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see pkgbuild/COPYING.                       *
+ ***********************************************************************/
+
+#include "program/options.h"
+
+#include "common/base/util/long-options.h"
+
+namespace program {
+
+const char *const Usage =
+    "Usage: pkgbuild [options] --root <root-path> <package-output-path>\n"
+    "       pkgbuild [options] --nopayload <package-output-path>\n"
+    "       pkgbuild --version\n\n"
+    "Options: --identifier <id>, --version <version>, --install-location "
+    "<path>,\n"
+    "         --scripts <directory>, --ownership "
+    "recommended|preserve|preserve-other,\n"
+    "         --filter <regex>, --quiet\n\n";
+
+namespace {
+
+const util::LongOption Known[] = {
+    {"root", true},          {"nopayload", false},
+    {"identifier", true},    {"version", true},
+    {"install-location", true}, {"scripts", true},
+    {"ownership", true},     {"filter", true},
+    {"quiet", false},
+    // Apple's other options. They are known so that the abbreviations are
+    // ambiguous as with Apple's, and refused.
+    {"component", true},     {"component-plist", true},
+    {"analyze", false},      {"prior", true},
+    {"compression", true},   {"min-os-version", true},
+    {"large-payload", false}, {"sign", true},
+    {"timestamp", false},    {"keychain", true},
+    {"cert", true},
+};
+
+bool parseOwnership(const std::string &value, package::Ownership &ownership) {
+  if (value == "recommended")
+    ownership = package::OWNERSHIP_RECOMMENDED;
+  else if (value == "preserve")
+    ownership = package::OWNERSHIP_PRESERVE;
+  else if (value == "preserve-other")
+    ownership = package::OWNERSHIP_PRESERVE_OTHER;
+  else
+    return false;
+
+  return true;
+}
+
+bool apply(const std::string &name, const std::string &value,
+           Options &options, std::string &error) {
+  if (name == "root") {
+    options.root = value;
+  } else if (name == "nopayload") {
+    options.noPayload = true;
+  } else if (name == "identifier") {
+    options.hasIdentifier = true;
+    options.identifier = value;
+  } else if (name == "version") {
+    options.hasPackageVersion = true;
+    options.packageVersion = value;
+  } else if (name == "install-location") {
+    options.hasInstallLocation = true;
+    options.installLocation = value;
+  } else if (name == "scripts") {
+    options.scripts = value;
+  } else if (name == "ownership") {
+    if (!parseOwnership(value, options.ownership)) {
+      error = "error: value \"" + value +
+              "\" invalid for --ownership (use recommended, preserve or "
+              "preserve-other).";
+      return false;
+    }
+  } else if (name == "filter") {
+    options.filters.push_back(value);
+  } else if (name == "quiet") {
+    options.quiet = true;
+  } else {
+    error = "error: --" + name + " is not supported yet.";
+    return false;
+  }
+
+  return true;
+}
+
+} // unnamed namespace
+
+bool parseOptions(const std::vector<std::string> &args, Options &options,
+                  std::string &error, bool &usage) {
+  error.clear();
+  usage = false;
+
+  if (args.size() == 1 && args[0] == "--version") {
+    options.version = true;
+    return true;
+  }
+
+  util::LongOptionReader reader(args, Known);
+  std::vector<std::string> operands;
+  std::string name, value;
+
+  while (true) {
+    const util::LongOptionReader::Kind kind = reader.read(name, value);
+
+    if (kind == util::LongOptionReader::END)
+      break;
+
+    if (kind == util::LongOptionReader::ERROR) {
+      error = value;
+      usage = true;
+      return false;
+    }
+
+    if (kind == util::LongOptionReader::OPERAND)
+      operands.push_back(value);
+    else if (!apply(name, value, options, error))
+      return false;
+  }
+
+  if (operands.size() != 1) {
+    usage = true;
+    return false;
+  }
+
+  options.output = operands[0];
+  return true;
+}
+
+} // namespace program

@@ -71,6 +71,8 @@ bool getLocalTime(int64_t seconds, LocalTime &time) {
   return true;
 }
 
+uint32_t getUserId() { return getuid(); }
+
 bool getRandomBytes(uint8_t *data, size_t size) {
   const int fd = open("/dev/urandom", O_RDONLY);
 

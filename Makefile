@@ -1,5 +1,5 @@
 # Builds codesign, xc-project-build, xc-sdk-gen, xc-unpack, productsign, pkgutil,
-# csreq and notarytool.
+# pkgbuild, csreq and notarytool.
 #
 #   make                  builds all of them
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
@@ -16,8 +16,8 @@
 # macho-run/ is separate and not built, tested or cleaned here. It has its own
 # Makefile.
 
-TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil csreq \
-        notarytool
+TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil \
+        pkgbuild csreq notarytool
 
 # The libraries of common/ are built once, with the flags of the tools, before
 # the tools start, so that make -j does not build them in several places. The
@@ -63,6 +63,7 @@ install:
 	$(MAKE) -C xc-unpack install
 	$(MAKE) -C productsign install
 	$(MAKE) -C pkgutil install
+	$(MAKE) -C pkgbuild install
 	$(MAKE) -C csreq install
 	$(MAKE) -C notarytool install
 
@@ -73,6 +74,7 @@ check:
 	$(MAKE) -C xc-unpack check
 	$(MAKE) -C productsign check
 	$(MAKE) -C pkgutil check
+	$(MAKE) -C pkgbuild check
 	$(MAKE) -C csreq check
 	$(MAKE) -C notarytool check
 	$(MAKE) -C common check
@@ -89,6 +91,7 @@ clean:
 	$(MAKE) -C xc-unpack clean
 	$(MAKE) -C productsign clean
 	$(MAKE) -C pkgutil clean
+	$(MAKE) -C pkgbuild clean
 	$(MAKE) -C csreq clean
 	$(MAKE) -C notarytool clean
 	$(MAKE) -C common clean
