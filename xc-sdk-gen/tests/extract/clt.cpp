@@ -192,6 +192,10 @@ TEST("only the SDK of macOS can be asked for") {
   // An explicit list with another platform is refused too.
   result = runTool({"-p", "macos,ios", "-o", dir, input("clt-mojave")});
   CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "no SDK of ios found");
+  result = runTool({"-p", "all,tvos,ios", "-o", dir, input("clt-mojave")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "no SDK of tvos, ios found");
   CHECK(filesIn(dir).empty());
 
   // Without -p, with -p all and with -p macos the macOS SDK is written: "all"

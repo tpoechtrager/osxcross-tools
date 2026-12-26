@@ -342,6 +342,16 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     return false;
   }
 
+  std::vector<std::string> named;
+
+  for (const std::string &name : platformOptions) {
+    if (name != "all")
+      named.push_back(name);
+  }
+
+  // The names are known: all of them were checked above.
+  sdk::platformDirectories(named, options.run.namedPlatforms, unknown);
+
   if (!jobsGiven) {
     options.run.extract.jobs = platform::getCpuCount();
     options.run.jobsAuto = true;

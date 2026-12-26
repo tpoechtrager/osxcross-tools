@@ -49,8 +49,6 @@ struct Plan {
   std::string app;
   std::string label; // from the index; empty: the application
   std::vector<OutputPlan> outputs;
-  // What the user should know: a platform that this Xcode does not have.
-  std::vector<std::string> warnings;
 };
 
 // The application directory that gen_sdk_package.sh takes: the first of the
@@ -60,13 +58,13 @@ std::string chooseApp(const std::vector<std::string> &apps);
 
 // 'platforms' are the names of the platforms in the Xcode directories
 // ("MacOSX", "iPhoneOS"). Fails if there is no Xcode application and no
-// installer package of an SDK of macOS (an old disk image). With
-// 'needMacOS', it also fails if there is no SDK of macOS, as the script does
-// when it asked for it; a missing SDK of another platform is a warning.
-// 'extension' is what follows the name of an SDK in the name of its tarball.
+// installer package of an SDK of macOS (an old disk image). It also fails if
+// there is no SDK of one of the platforms in 'required'; the message names
+// all of them. Other platforms without an SDK are left out. 'extension' is
+// what follows the name of an SDK in the name of its tarball.
 bool makePlan(const Index &index, const std::vector<std::string> &platforms,
-              bool needMacOS, Plan &plan, std::string &error,
-              const std::string &extension = ".tar.xz");
+              const std::vector<std::string> &required, Plan &plan,
+              std::string &error, const std::string &extension = ".tar.xz");
 
 } // namespace extract
 

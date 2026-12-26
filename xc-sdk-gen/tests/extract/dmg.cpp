@@ -328,11 +328,11 @@ TEST("installer packages of an old image are copied as they are") {
   CHECK(filesIn(dir) == names);
   CHECK_EQ(names.size(), 3u);
 
-  // Another platform has no SDKs in such an image, which is a warning.
+  // Another platform has no SDKs in such an image.
   result = runTool({"-p", "macos,ios", "-o", freshDirectory("dmg-pkg-ios"),
                     image("dmg-packages")});
-  CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.err, "this Xcode has no SDK of iPhoneOS");
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "no SDK of ios found");
 }
 
 TEST("an image without an application or packages is an error") {

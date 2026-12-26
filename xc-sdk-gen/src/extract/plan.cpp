@@ -17,6 +17,7 @@
 
 #include "sdk/choose.h"
 #include "sdk/path.h"
+#include "sdk/platforms.h"
 
 namespace extract {
 
@@ -33,13 +34,14 @@ std::string chooseApp(const std::vector<std::string> &apps) {
 }
 
 bool makePlan(const Index &index, const std::vector<std::string> &platforms,
-              bool needMacOS, Plan &plan, std::string &error,
-              const std::string &extension) {
+              const std::vector<std::string> &required, Plan &plan,
+              std::string &error, const std::string &extension) {
   plan = Plan();
   plan.app = chooseApp(index.apps);
   plan.label = index.label;
   bool toolchainLibcxx = false;
   bool toolchainMan = false;
+  std::string missing;
 
   for (const ToolchainItem &item : index.toolchain) {
     toolchainLibcxx = toolchainLibcxx ||
@@ -98,12 +100,12 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
     }
 
     if (choices.empty()) {
-      if (platform == "MacOSX" && needMacOS) {
-        error = "no SDK of macOS found";
-        return false;
+      if (std::find(required.begin(), required.end(), platform) !=
+          required.end()) {
+        missing += missing.empty() ? "" : ", ";
+        missing += platform == "MacOSX" ? "macOS" : sdk::optionOf(platform);
       }
 
-      plan.warnings.push_back("this Xcode has no SDK of " + platform);
       continue;
     }
 
@@ -132,6 +134,11 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
       output.bytes = directory.bytes;
       plan.outputs.push_back(output);
     }
+  }
+
+  if (!missing.empty()) {
+    error = "no SDK of " + missing + " found";
+    return false;
   }
 
   // Two SDKs of one Xcode cannot have the same name.

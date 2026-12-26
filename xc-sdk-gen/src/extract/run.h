@@ -33,6 +33,9 @@ struct RunOptions {
 
   ExtractOptions extract;
   std::vector<std::string> platforms; // directory names ("MacOSX")
+  // Those of them that were asked for by name, not only with "all". Unless
+  // listing, an input without an SDK of one of them is an error.
+  std::vector<std::string> namedPlatforms;
   bool list;
   bool force;
   // Check the SHA-1 of the input (--no-verify turns it off).

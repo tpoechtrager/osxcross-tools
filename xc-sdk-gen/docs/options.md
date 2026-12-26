@@ -21,8 +21,10 @@ You can pass several downloads. The options apply to all of them, and `xc-sdk-ge
 | watchOS | `watchos` | `watchos-simulator` |
 | visionOS | `xros` | `xros-simulator` |
 
-If the download has no SDK for a platform, `xc-sdk-gen` prints a warning and continues.  
-Only a missing macOS SDK is an error.
+If the download has no SDK for a platform that you name with `-p`, `xc-sdk-gen` writes nothing and  
+ends with status 1. The message lists all missing platforms. A missing macOS SDK is also an error  
+with `all`, the default. With `all`, other missing platforms are left out. `--list` shows what the  
+download has.
 
 ## All options
 

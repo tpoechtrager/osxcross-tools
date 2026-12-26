@@ -79,6 +79,7 @@ TEST("options in short and long form, with values in all the ways") {
                 options, error));
   CHECK_EQ(options.run.extract.outputDir, platform::getAbsolutePath("out2"));
   CHECK_EQ(options.run.platforms.size(), 9u);
+  CHECK(options.run.namedPlatforms.empty());
   CHECK_EQ(options.run.extract.jobs, 8u);
   CHECK_EQ(options.run.extract.level, 1);
 
@@ -92,6 +93,12 @@ TEST("options in short and long form, with values in all the ways") {
   REQUIRE(options.run.platforms.size() == 2);
   CHECK_EQ(options.run.platforms[0], "iPhoneOS");
   CHECK_EQ(options.run.platforms[1], "MacOSX");
+  CHECK(options.run.namedPlatforms == options.run.platforms);
+
+  // "all" names no platform; one that stands next to it is named.
+  REQUIRE(parse({"-p", "all,ios", "a.xip"}, options, error));
+  CHECK_EQ(options.run.platforms.size(), 9u);
+  CHECK(options.run.namedPlatforms == std::vector<std::string>{"iPhoneOS"});
 }
 
 TEST("-- ends the options, and inputs can come between options") {

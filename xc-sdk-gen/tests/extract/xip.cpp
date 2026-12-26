@@ -180,17 +180,52 @@ TEST("all SDKs are made without -p, and only macOS with -p macos") {
   CHECK_EQ(files(macos).size(), 1u);
 
   const std::string some = freshDir("some");
-  result = runTool(
-      {"-p", "ios,tvos-simulator,tvos", "-o", some, xip("sorted")});
+  result = runTool({"-p", "ios,tvos", "-o", some, xip("sorted")});
   CHECK_EQ(result.status, 0);
-  // AppleTVSimulator is not in the made-up Xcode: a warning.
-  CHECK_CONTAINS(result.err, "this Xcode has no SDK of AppleTVSimulator");
   std::vector<std::string> sdks;
 
   for (const char *platform : {"iPhoneOS", "AppleTVOS"})
     sdks.push_back(sdkNames("sorted", platform)[0]);
 
   checkOutputs("sorted", some, sdks);
+}
+
+TEST("a platform that -p names and the Xcode does not have is an error") {
+  // The made-up Xcode has no SDKs of the simulators of tvOS and visionOS.
+  for (const std::vector<std::string> &platforms :
+       {std::vector<std::string>{"-p", "tvos-simulator"},
+        {"-p", "ios,tvos-simulator", "-p", "xros-simulator"},
+        {"-p", "all,tvos-simulator"}}) {
+    ut::Context context(platforms.back());
+    const std::string dir = freshDir("missing");
+    std::vector<std::string> args = platforms;
+    args.insert(args.end(), {"-o", dir, xip("sorted")});
+    const harness::Result result = runTool(args);
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, platforms[1] == "ios,tvos-simulator"
+                                   ? "no SDK of tvos-simulator, "
+                                     "xros-simulator found\n"
+                                   : "no SDK of tvos-simulator found\n");
+    CHECK_NOT_CONTAINS(result.err, "Done: ");
+    CHECK(files(dir).empty());
+  }
+
+  // Neither listing nor "all" asks for a platform.
+  CHECK_EQ(runTool({"--list", "-p", "tvos-simulator", xip("sorted")}).status,
+           0);
+  CHECK_EQ(runTool({"-p", "all", "-o", freshDir("missing-all"),
+                    xip("sorted")})
+               .status,
+           0);
+
+  // An SDK that is not written because its tarball exists is not missing.
+  const std::string dir = freshDir("missing-exists");
+  REQUIRE(runTool({"-p", "ios", "-o", dir, xip("sorted")}).status == 0);
+  const harness::Result result =
+      runTool({"-p", "ios,tvos", "-o", dir, xip("sorted")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "exists (use -f to overwrite it)");
+  CHECK_NOT_CONTAINS(result.err, "no SDK of");
 }
 
 TEST("the same bytes with any number of threads and with a full scan") {
@@ -800,11 +835,6 @@ TEST("errors are printed with -q, and -q does not go with -v") {
   CHECK_EQ(result.status, 0);
   CHECK_EQ(result.err, "");
   CHECK(!result.out.empty());
-
-  // A warning is not an error.
-  result = runTool({"-q", "-p", "tvos-simulator", "-o", freshDir("q-warning"),
-                    xip("sorted")});
-  CHECK_EQ(result.err, "");
 }
 
 TEST("a terminal gets a progress line that is rewritten and removed") {

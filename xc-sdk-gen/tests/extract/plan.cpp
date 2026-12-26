@@ -69,8 +69,8 @@ TEST("the plan names the tarballs and says what is added") {
   extract::Index index = sample();
   extract::Plan plan;
   std::string error;
-  REQUIRE(extract::makePlan(index, {"MacOSX", "iPhoneOS", "AppleTVOS"}, true,
-                            plan, error));
+  REQUIRE(extract::makePlan(index, {"MacOSX", "iPhoneOS", "AppleTVOS"},
+                            {"MacOSX"}, plan, error));
   CHECK_EQ(plan.app, "Xcode.app");
   REQUIRE(plan.outputs.size() == 2);
   CHECK_EQ(plan.outputs[0].name, "MacOSX27.3.sdk");
@@ -83,9 +83,6 @@ TEST("the plan names the tarballs and says what is added") {
   CHECK(plan.outputs[1].libcxx);
   CHECK(!plan.outputs[1].man);
   CHECK_EQ(plan.outputs[1].directory, 1u);
-  // A platform that the Xcode does not have is a warning.
-  REQUIRE(plan.warnings.size() == 1);
-  CHECK_CONTAINS(plan.warnings[0], "AppleTVOS");
 }
 
 TEST("the plan refuses names that are not file names") {
@@ -95,7 +92,7 @@ TEST("the plan refuses names that are not file names") {
     addDirectory(index, "Xcode.app", "MacOSX", bad, false, 1);
     extract::Plan plan;
     std::string error;
-    CHECK(!extract::makePlan(index, {"MacOSX"}, true, plan, error));
+    CHECK(!extract::makePlan(index, {"MacOSX"}, {"MacOSX"}, plan, error));
     CHECK_CONTAINS(error, "is not a file name");
   }
 
@@ -106,7 +103,7 @@ TEST("the plan refuses names that are not file names") {
   index.packages.push_back(package);
   extract::Plan plan;
   std::string error;
-  CHECK(!extract::makePlan(index, {"MacOSX"}, true, plan, error));
+  CHECK(!extract::makePlan(index, {"MacOSX"}, {"MacOSX"}, plan, error));
   CHECK_CONTAINS(error, "is not a file name");
 }
 
@@ -114,22 +111,27 @@ TEST("an SDK without a version in a link is not packaged") {
   extract::Index index = sample();
   extract::Plan plan;
   std::string error;
-  REQUIRE(extract::makePlan(index, {"WatchOS"}, true, plan, error));
+  REQUIRE(extract::makePlan(index, {"WatchOS"}, {}, plan, error));
   CHECK(plan.outputs.empty());
-  CHECK_EQ(plan.warnings.size(), 1u);
 }
 
-TEST("without an SDK of macOS the plan fails, unless it only lists") {
+TEST("the plan fails without an SDK of a required platform") {
   extract::Index index = sample();
   index.directories.erase(index.directories.begin());
   index.links.erase(index.links.begin(), index.links.begin() + 2);
   extract::Plan plan;
   std::string error;
-  CHECK(!extract::makePlan(index, {"MacOSX", "iPhoneOS"}, true, plan, error));
-  CHECK_CONTAINS(error, "macOS");
-  REQUIRE(extract::makePlan(index, {"MacOSX", "iPhoneOS"}, false, plan,
-                            error));
+  CHECK(!extract::makePlan(index, {"MacOSX", "iPhoneOS"}, {"MacOSX"}, plan,
+                           error));
+  CHECK_EQ(error, "no SDK of macOS found");
+  REQUIRE(extract::makePlan(index, {"MacOSX", "iPhoneOS"}, {}, plan, error));
   CHECK_EQ(plan.outputs.size(), 1u);
+
+  // All of them are named, in the order of the platforms.
+  CHECK(!extract::makePlan(index, {"XROS", "iPhoneOS", "MacOSX", "AppleTVOS"},
+                           {"AppleTVOS", "iPhoneOS", "MacOSX", "XROS"}, plan,
+                           error));
+  CHECK_EQ(error, "no SDK of xros, macOS, tvos found");
 }
 
 TEST("only the SDKs of the chosen application are used") {
@@ -139,12 +141,12 @@ TEST("only the SDKs of the chosen application are used") {
   addLink(index, "Xcode-beta.app", "MacOSX", "MacOSX28.0.sdk", "MacOSX.sdk");
   extract::Plan plan;
   std::string error;
-  REQUIRE(extract::makePlan(index, {"MacOSX"}, true, plan, error));
+  REQUIRE(extract::makePlan(index, {"MacOSX"}, {"MacOSX"}, plan, error));
   REQUIRE(plan.outputs.size() == 1);
   CHECK_EQ(plan.outputs[0].name, "MacOSX27.3.sdk");
 
   index.apps.erase(index.apps.begin());
-  REQUIRE(extract::makePlan(index, {"MacOSX"}, true, plan, error));
+  REQUIRE(extract::makePlan(index, {"MacOSX"}, {"MacOSX"}, plan, error));
   CHECK_EQ(plan.app, "Xcode-beta.app");
   CHECK_EQ(plan.outputs[0].name, "MacOSX28.0.sdk");
   CHECK_EQ(plan.outputs[0].directory, 3u);
@@ -154,6 +156,6 @@ TEST("no application is an error") {
   extract::Index index;
   extract::Plan plan;
   std::string error;
-  CHECK(!extract::makePlan(index, {"MacOSX"}, true, plan, error));
+  CHECK(!extract::makePlan(index, {"MacOSX"}, {"MacOSX"}, plan, error));
   CHECK_CONTAINS(error, "Xcode application");
 }

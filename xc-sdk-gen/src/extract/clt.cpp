@@ -423,20 +423,21 @@ bool checkToolsPlatforms(const RunOptions &options, const std::string &path,
                          std::string &error) {
   // "all" means the platforms that the input has; only a platform that is
   // named is an error here.
-  std::vector<std::string> everything;
-  std::string unknown;
-  sdk::platformDirectories({"all"}, everything, unknown);
+  std::string missing;
 
-  if (!options.list && options.platforms != everything) {
-    for (const std::string &platform : options.platforms) {
-      if (platform != "MacOSX") {
-        error = path + ": the Command Line Tools have only the SDK of macOS";
-        return false;
-      }
+  for (const std::string &platform : options.namedPlatforms) {
+    if (platform != "MacOSX") {
+      missing += missing.empty() ? "" : ", ";
+      missing += sdk::optionOf(platform);
     }
   }
 
-  return true;
+  if (options.list || missing.empty())
+    return true;
+
+  error = path + ": no SDK of " + missing +
+          " found: the Command Line Tools have only the SDK of macOS";
+  return false;
 }
 
 bool processCommandLineTools(const archive::FileSource &file,

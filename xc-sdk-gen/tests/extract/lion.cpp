@@ -102,12 +102,12 @@ TEST("the SDK packages of the installer for Lion are copied as they are") {
     checkPackages(dir);
   }
 
-  // The other platforms have no SDK in it, which is a warning.
+  // The other platforms have no SDK in it.
   harness::Result result = runTool({"-p", "macos,ios", "-o",
                                     freshDirectory("lion-ios"),
                                     image("lion")});
-  CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.err, "this Xcode has no SDK of iPhoneOS");
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "no SDK of ios found");
 }
 
 TEST("the installer for Lion can be listed and an existing file is kept") {
@@ -134,8 +134,8 @@ TEST("the installer for Lion leaves no partial files, and none is written "
   // The packages are written while the payload is read, under other names.
   const std::string dir = freshDirectory("lion-ios");
   harness::Result result = runTool({"-p", "ios", "-o", dir, image("lion")});
-  CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.err, "this Xcode has no SDK of iPhoneOS");
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "no SDK of ios found");
   CHECK(filesIn(dir).empty());
 
   const std::string listed = freshDirectory("lion-listed");

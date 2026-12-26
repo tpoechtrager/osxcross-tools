@@ -42,7 +42,7 @@ bool planEverything(const Index &index, const std::string &extension,
   for (const sdk::PlatformName &name : sdk::platformNames())
     platforms.push_back(name.directory);
 
-  return makePlan(index, platforms, false, everything, ignored, extension);
+  return makePlan(index, platforms, {}, everything, ignored, extension);
 }
 
 // Where the SDKs are, for the messages: the application, or the image if it
@@ -166,7 +166,18 @@ bool runPlan(const std::string &path, const Index &index,
   const std::string extension =
       options.extract.format == FORMAT_GZ ? ".tar.gz" : ".tar.xz";
 
-  if (!makePlan(index, platforms, !options.list, plan, error, extension)) {
+  std::vector<std::string> required;
+
+  if (!options.list) {
+    required = options.namedPlatforms;
+
+    // As gen_sdk_package.sh, macOS is needed also with "all".
+    if (std::find(platforms.begin(), platforms.end(), "MacOSX") !=
+        platforms.end())
+      required.push_back("MacOSX");
+  }
+
+  if (!makePlan(index, platforms, required, plan, error, extension)) {
     error = path + ": " + error;
     return false;
   }
@@ -312,12 +323,6 @@ bool runPlan(const std::string &path, const Index &index,
           " to " + options.extract.outputDir +
           (everything.outputs.empty() ? "" : ":"),
       labels, action, tableColumns());
-
-  // With -p all, the block above says which SDKs there are.
-  if (options.platforms.size() < sdk::platformNames().size()) {
-    for (const std::string &warning : plan.warnings)
-      report.line(NORMAL, "Warning: " + warning);
-  }
 
   if (!options.force) {
     for (const OutputPlan &output : plan.outputs) {
