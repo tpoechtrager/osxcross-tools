@@ -152,6 +152,43 @@ TEST("schemes: a target that does not exist is left out") {
                            "analyze action.");
 }
 
+TEST("schemes: the code coverage of the test action") {
+  // Which actions it applies to was measured with Apple's xcodebuild 27.3.
+  harness::copyProject("schemes");
+  const std::string dir = ut::tmpDir() + "/schemes";
+  REQUIRE(ut::writeFile(
+      dir + "/schemes.xcodeproj/xcshareddata/xcschemes/Cov.xcscheme",
+      "<Scheme><BuildAction><BuildActionEntries><BuildActionEntry "
+      "buildForRunning='YES' buildForArchiving='YES' "
+      "buildForAnalyzing='YES'><BuildableReference "
+      "BlueprintName='beta' "
+      "ReferencedContainer='container:schemes.xcodeproj'/>"
+      "</BuildActionEntry></BuildActionEntries></BuildAction>"
+      "<TestAction codeCoverageEnabled='YES'/></Scheme>"));
+  const struct {
+    std::vector<std::string> args;
+    bool coverage;
+  } cases[] = {
+      {{}, true},
+      {{"analyze"}, true},
+      {{"archive"}, false},
+      {{"install"}, false},
+      {{"CLANG_COVERAGE_MAPPING=NO"}, false},
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    ut::Context context("case " + std::to_string(i));
+    std::vector<std::string> args = {"-project", "schemes.xcodeproj",
+                                     "-scheme", "Cov", "-showBuildSettings"};
+    args.insert(args.end(), cases[i].args.begin(), cases[i].args.end());
+    const ut::RunResult result = harness::runProgram(args, dir);
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(result.out.find(" CLANG_COVERAGE_MAPPING = YES\n") !=
+                 std::string::npos,
+             cases[i].coverage);
+  }
+}
+
 TEST("multi-target: -list keeps the targets in the order of the project") {
   const ut::RunResult result = harness::runProgram(
       {"-project", "multi-target.xcodeproj", "-list", "-json"},

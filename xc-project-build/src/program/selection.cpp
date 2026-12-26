@@ -281,6 +281,14 @@ bool selectTargets(const Options &options,
     else
       checkConfiguration(container.projects[0], /*warn=*/false, selection);
 
+    // Code coverage of the test action also applies to the other actions that
+    // do not install. It overrides the project, but not the command line
+    // (measured with Xcode 27.3).
+    if (selection.scheme->testCoverage && !installs)
+      request.overrides.insert(
+          request.overrides.begin(),
+          std::make_pair("CLANG_COVERAGE_MAPPING", "YES"));
+
     request.scheme = selection.scheme->name;
     request.activeArchOnly = !installs;
     request.genericDestination = installs;

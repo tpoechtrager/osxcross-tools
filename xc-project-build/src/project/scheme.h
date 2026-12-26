@@ -95,6 +95,7 @@ struct Scheme {
   // The configuration of each action; empty if the scheme has no such
   // action.
   std::string testConfiguration;
+  bool testCoverage = false; // codeCoverageEnabled of the test action
   std::string launchConfiguration;
   std::string profileConfiguration;
   std::string analyzeConfiguration;

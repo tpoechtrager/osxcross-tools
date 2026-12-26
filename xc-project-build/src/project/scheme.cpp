@@ -170,6 +170,8 @@ bool parseScheme(const std::string &text, const std::string &path,
   scheme.archiveConfiguration = getConfiguration(root, "ArchiveAction");
 
   if (const xml::Element *test = root.findChild("TestAction")) {
+    scheme.testCoverage = getBool(*test, "codeCoverageEnabled", false);
+
     if (const xml::Element *testables = test->findChild("Testables")) {
       for (const xml::Element *element :
            testables->findChildren("TestableReference"))

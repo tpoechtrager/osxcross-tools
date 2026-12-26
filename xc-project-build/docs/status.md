@@ -83,6 +83,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Synchronized folders (Xcode 16) | ✅ | |
 | Schemes: shared, of the user, and one for each target without one | ✅ | programs and apps: without one that runs them |
 | Pre-actions and post-actions of a scheme | ✅ | those of the build |
+| Code coverage of the test action of a scheme | ✅ | also in builds with the scheme, as in Xcode |
 | Configurations, `.xcconfig` files | ✅ | |
 | Settings for an SDK, architecture or configuration | ✅ | |
 | Swift packages | ❌ | left out, with a warning. A build fails only if the code uses them. |
