@@ -182,3 +182,63 @@ TEST("the pbzx reader reads the other kinds of Apple Archive streams") {
 
   CHECK_EQ(checked, 10u);
 }
+
+namespace {
+
+// Writes 'data' in pieces and decodes the stream again.
+Bytes writePbzx(const Bytes &data, unsigned threads,
+                std::vector<archive::PbzxChunk> &chunks) {
+  compress::MemorySink sink;
+  archive::PbzxWriter writer(sink, threads);
+  std::string error;
+
+  for (size_t done = 0; done < data.size(); done += 100000)
+    REQUIRE(writer.write(data.data() + done,
+                         std::min<size_t>(100000, data.size() - done)));
+
+  REQUIRE(writer.finish(error));
+  const archive::MemorySource source(sink.bytes);
+  REQUIRE(archive::listPbzxChunks(source, chunks, error));
+  Bytes decoded;
+
+  for (const archive::PbzxChunk &chunk : chunks) {
+    Bytes out(static_cast<size_t>(chunk.size));
+    REQUIRE(archive::decodePbzxChunk(chunk, sink.bytes.data() + chunk.offset,
+                                     out.data(), error));
+    decoded.insert(decoded.end(), out.begin(), out.end());
+  }
+
+  CHECK(decoded == data);
+  return sink.bytes;
+}
+
+} // unnamed namespace
+
+TEST("the pbzx writer makes chunks of 16 MiB and keeps the data") {
+  std::vector<archive::PbzxChunk> chunks;
+  Bytes data(archive::PbzxChunkSize, 'x');
+  writePbzx(data, 1, chunks);
+  REQUIRE(chunks.size() == 1);
+  CHECK(!chunks[0].raw);
+
+  data.push_back('y');
+  const Bytes one = writePbzx(data, 1, chunks);
+  REQUIRE(chunks.size() == 2);
+  // One byte does not shrink.
+  CHECK(chunks[1].raw);
+  CHECK(writePbzx(data, 3, chunks) == one);
+
+  uint32_t state = 1;
+  Bytes noise(100000);
+
+  for (uint8_t &byte : noise) {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    byte = static_cast<uint8_t>(state);
+  }
+
+  writePbzx(noise, 2, chunks);
+  REQUIRE(chunks.size() == 1);
+  CHECK(chunks[0].raw);
+}

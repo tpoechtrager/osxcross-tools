@@ -127,7 +127,7 @@ The signing process and the options are in the tool `codesign`.
 | `xar-ticket.h` | Finds the ticket of Apple's notary service at the end of a package |
 | `pkg.h` | Finds the payloads of an installer package and reads their cpio archives |
 | `cpio.h`, `gzip-cpio.h`, `stream-cpio.h`, `cpio-links.h` | cpio archives, also compressed ones, and their hard links |
-| `pbzx.h`, `aar.h`, `macbinary.h` | pbzx, Apple Archive and MacBinary |
+| `pbzx.h`, `aar.h`, `macbinary.h` | pbzx (reads and writes), Apple Archive and MacBinary |
 | `aea.h`, `aea-signature.h` | AEA archives and their signature |
 | `chunks.h` | `decodeChunks()`, which decodes chunks with several threads and returns them in order |
 | `hashing-source.h` | `HashingSource`, an input that computes a hash of everything that is read |

@@ -27,11 +27,14 @@
 // (LZFSE with the library), pbz4 (LZ4) or pbzb (LZBITMAP). The last two
 // can be listed but their compressed chunks cannot be decoded.
 
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "common/formats/archive/source.h"
+#include "common/formats/compress/sink.h"
 
 namespace archive {
 
@@ -63,6 +66,28 @@ bool listPbzxChunks(const Source &source, std::vector<PbzxChunk> &chunks,
 // exactly chunk.size bytes. It can be called by several threads at once.
 bool decodePbzxChunk(const PbzxChunk &chunk, const uint8_t *stored,
                      uint8_t *out, std::string &error);
+
+// The size of the chunks of PbzxWriter, that of Apple's streams.
+const size_t PbzxChunkSize = 16 << 20;
+
+// Writes what it gets as a pbzx stream: each chunk as an xz stream of its
+// own, with a dictionary of 8 MiB, or raw if that would not be smaller. Up to
+// 'threads' chunks are compressed at a time (about 130 MiB each); the output
+// does not depend on the number.
+class PbzxWriter : public compress::Sink {
+public:
+  PbzxWriter(compress::Sink &output, unsigned threads);
+  ~PbzxWriter() override;
+
+  bool write(const uint8_t *data, size_t size) override;
+
+  // Writes the rest of the stream, once, after the last write().
+  bool finish(std::string &error);
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl;
+};
 
 } // namespace archive
 

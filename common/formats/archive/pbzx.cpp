@@ -13,14 +13,156 @@
 
 #include "common/formats/archive/pbzx.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "common/base/util/bytes.h"
+#include "common/base/util/ordered-pool.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/xz.h"
 #include "common/formats/compress/zlib.h"
 
 namespace archive {
+
+namespace {
+
+const int PbzxXzLevel = 6; // a dictionary of 8 MiB
+
+// One chunk: compresses its data into the bytes of the stream.
+class PbzxJob : public util::OrderedJob {
+public:
+  explicit PbzxJob(std::vector<uint8_t> data) : data(std::move(data)) {}
+
+  void run() override {
+    compress::XzBlock block;
+    compress::XzStream stream;
+    std::vector<uint8_t> packed, trailer;
+
+    if (!compress::encodeXzBlock(PbzxXzLevel, data.data(), data.size(), block,
+                                 error))
+      return;
+
+    stream.header(packed);
+    packed.insert(packed.end(), block.data.begin(), block.data.end());
+
+    if (!stream.add(block, error) || !stream.trailer(trailer, error))
+      return;
+
+    packed.insert(packed.end(), trailer.begin(), trailer.end());
+    const std::vector<uint8_t> &stored =
+        packed.size() < data.size() ? packed : data;
+    util::appendBE64(chunk, data.size());
+    util::appendBE64(chunk, stored.size());
+    chunk.insert(chunk.end(), stored.begin(), stored.end());
+    std::vector<uint8_t>().swap(data);
+  }
+
+  std::vector<uint8_t> data;
+  std::vector<uint8_t> chunk; // the result, empty after an error
+  std::string error;
+};
+
+} // unnamed namespace
+
+struct PbzxWriter::Impl {
+  Impl(compress::Sink &output, unsigned threads)
+      : output(output), capacity(std::max(threads, 1u) + 1), pending(0),
+        started(false), pool(std::max(threads, 1u), capacity) {}
+
+  bool fail(const std::string &reason) {
+    if (error.empty())
+      error = reason;
+
+    pool.abort();
+    return false;
+  }
+
+  bool start() {
+    if (started)
+      return true;
+
+    started = true;
+    std::vector<uint8_t> header = {'p', 'b', 'z', 'x'};
+    util::appendBE64(header, PbzxChunkSize);
+    return output.write(header.data(), header.size()) ||
+           fail("cannot write the pbzx stream");
+  }
+
+  // Writes the oldest chunk.
+  bool takeOne() {
+    const std::unique_ptr<util::OrderedJob> job = pool.take();
+
+    if (!job)
+      return fail("cannot compress the pbzx stream");
+
+    --pending;
+    const PbzxJob &done = static_cast<const PbzxJob &>(*job);
+
+    if (done.chunk.empty())
+      return fail(done.error);
+
+    return output.write(done.chunk.data(), done.chunk.size()) ||
+           fail("cannot write the pbzx stream");
+  }
+
+  bool submit() {
+    if (!start() || (pending == capacity && !takeOne()))
+      return false;
+
+    std::unique_ptr<util::OrderedJob> job(new PbzxJob(std::move(input)));
+    input = std::vector<uint8_t>();
+
+    if (!pool.submit(std::move(job)))
+      return fail("cannot start a thread to compress");
+
+    ++pending;
+    return true;
+  }
+
+  compress::Sink &output;
+  const size_t capacity;
+  size_t pending;
+  bool started;
+  std::vector<uint8_t> input; // of the next chunk
+  std::string error;
+  util::OrderedPool pool;
+};
+
+PbzxWriter::PbzxWriter(compress::Sink &output, unsigned threads)
+    : impl(new Impl(output, threads)) {}
+
+PbzxWriter::~PbzxWriter() { impl->pool.abort(); }
+
+bool PbzxWriter::write(const uint8_t *data, size_t size) {
+  if (!impl->error.empty())
+    return false;
+
+  while (size > 0) {
+    const size_t count =
+        std::min(size, PbzxChunkSize - impl->input.size());
+    impl->input.insert(impl->input.end(), data, data + count);
+    data += count;
+    size -= count;
+
+    if (impl->input.size() == PbzxChunkSize && !impl->submit())
+      return false;
+  }
+
+  return true;
+}
+
+bool PbzxWriter::finish(std::string &error) {
+  bool done = impl->error.empty() &&
+              (impl->input.empty() ? impl->start() : impl->submit());
+
+  while (done && impl->pending > 0)
+    done = impl->takeOne();
+
+  if (!done)
+    error = impl->error;
+
+  return done;
+}
 
 bool listPbzxChunks(const Source &source, std::vector<PbzxChunk> &chunks,
                     std::string &error) {
