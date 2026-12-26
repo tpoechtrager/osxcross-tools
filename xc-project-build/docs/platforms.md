@@ -53,6 +53,9 @@ As with Xcode, such a project builds for Mac Catalyst if you give `-scheme` and 
 or `platform=macOS`, and it has no native macOS destination.  
 A dependency without `SUPPORTS_MACCATALYST` is built for iOS, with a warning.
 
+As with Xcode, the products have the hardened runtime. A program that is signed ad hoc then cannot  
+load the frameworks of the project. Add `ENABLE_HARDENED_RUNTIME=NO` to run it.
+
 ## Signing
 
 | Platform | Default |
