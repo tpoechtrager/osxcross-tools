@@ -43,7 +43,7 @@ failures=0
 mkdir -p "$src" "$work/isys" "$work/ldflags" || exit 1
 (
   cd "$repo" || exit 1
-  list="Makefile common test-framework"
+  list=".gitattributes Makefile common test-framework"
   for tool in $tools; do
     for part in Makefile sources.mk src tests fuzz; do
       [ ! -e "$tool/$part" ] || list="$list $tool/$part"
@@ -218,6 +218,37 @@ for tool in $tools; do
 done
 build
 expectNothing "no change after make in the tools"
+
+# The copy has no .git, so the tools have no commit. A commit, here the first
+# one, builds only build-info.cpp of each tool again (see check-build-info.sh
+# for the file itself).
+for tool in $tools; do
+  case $("$src/$tool/$tool" --version) in
+  "$tool unknown commit (built "????-??-??")") echo "ok   $tool --version" ;;
+  *) fail "$tool --version without a commit" ;;
+  esac
+done
+if command -v git >/dev/null 2>&1; then
+  change
+  (cd "$src" && git init -q . && git add .gitattributes Makefile common &&
+    git -c user.name=test -c user.email=test@example.com \
+      commit -q -m test) || exit 1
+  build
+  expect "a new commit: one file of each tool" 6 "$all"
+  for tool in $tools; do
+    case $("$src/$tool/$tool" --version) in
+    "$tool "????????" (built "*"/commit/"*) ;;
+    *) fail "$tool --version with a commit" ;;
+    esac
+  done
+  build
+  expectNothing "no change after a commit"
+  # The later cases change sources, which would mark them as modified.
+  rm -rf "$src/.git"
+  change
+  build
+  expect "without the commit again" 6 "$all"
+fi
 
 change
 touch "$src/codesign/src/policy/names.cpp"
