@@ -1389,6 +1389,11 @@ struct Planner {
     const std::string copied = util::joinPath(dir, util::getBaseName(source));
     Step &copy = addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
 
+    // The host app lists the extensions and services that it embeds for
+    // the privacy files.
+    if (getSuffix(source) == "appex" || getSuffix(source) == "xpc")
+      embeddedFrameworks.push_back(copied);
+
     if (getSuffix(source) != "framework") {
       if (codeSign && hasCode(id))
         signCopy(copied);
@@ -1428,6 +1433,7 @@ struct Planner {
     const std::string &type = ref->second.fileType();
     return util::startsWith(type, "compiled.mach-o") ||
            type == "wrapper.application" || type == "wrapper.app-extension" ||
+           type == "wrapper.extensionkit-extension" ||
            type == "wrapper.cfbundle" || type == "wrapper.xpc-service";
   }
 
@@ -1723,11 +1729,14 @@ struct Planner {
     // Measured with arm64 and with arm64 arm64e: the first architecture.
     const std::vector<std::string> archs = getList(table, "ARCHS");
 
+    std::vector<std::string> embedded = embeddedFrameworks;
+    std::sort(embedded.begin(), embedded.end());
+
+    for (const std::string &framework : embedded)
+      append(c, {"-scanforprivacyfile", framework});
+
     if (table.get("PLATFORM_NAME") == "iphoneos" && !archs.empty())
       append(c, {"-requiredArchitecture", archs[0]});
-
-    for (const std::string &framework : embeddedFrameworks)
-      append(c, {"-scanforprivacyfile", framework});
 
     append(c, {"-o", output});
   }

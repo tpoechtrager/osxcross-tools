@@ -318,6 +318,63 @@ const Default BundleDefaults[] = {
     {"STRIP_STYLE", "non-global"},
 };
 
+// Extensions and XPC services are programs in a wrapper. Measured with
+// -showBuildSettings.
+const Default AppExtensionDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
+    {"MACH_O_TYPE", "mh_execute"},
+    {"PACKAGE_TYPE", "com.apple.package-type.app-extension"},
+    {"PRODUCT_BUNDLE_PACKAGE_TYPE", "XPC!"},
+    {"WRAPPER_EXTENSION", "appex"},
+    {"APPLICATION_EXTENSION_API_ONLY", "YES"},
+    {"LD_ENTRY_POINT", "_NSExtensionMain"},
+    {"STRIP_STYLE", "non-global"},
+};
+
+const Default ExtensionKitDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
+    {"MACH_O_TYPE", "mh_execute"},
+    {"PACKAGE_TYPE", "com.apple.package-type.extensionkit-extension"},
+    {"PRODUCT_BUNDLE_PACKAGE_TYPE", "XPC!"},
+    {"WRAPPER_EXTENSION", "appex"},
+    {"APPLICATION_EXTENSION_API_ONLY", "YES"},
+    {"LD_ENTRY_POINT", "_NSExtensionMain"},
+    {"STRIP_STYLE", "non-global"},
+};
+
+const Default XPCServiceDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
+    {"MACH_O_TYPE", "mh_execute"},
+    {"PACKAGE_TYPE", "com.apple.package-type.xpc-service"},
+    {"PRODUCT_BUNDLE_PACKAGE_TYPE", "XPC!"},
+    {"WRAPPER_EXTENSION", "xpc"},
+    {"STRIP_STYLE", "non-global"},
+};
+
+// The folders of a bundle relative to it, which build settings of projects
+// refer to (TEST_HOST). A shallow bundle has none of the Contents/ ones.
+const Default DeepBundleFolderDefaults[] = {
+    {"BUNDLE_FORMAT", "deep"},
+    {"BUNDLE_CONTENTS_FOLDER_PATH", "Contents/"},
+    {"BUNDLE_EXECUTABLE_FOLDER_PATH", "Contents/MacOS"},
+};
+
+const Default ShallowBundleFolderDefaults[] = {
+    {"BUNDLE_FORMAT", "shallow"},
+};
+
+const Default BundleFolderDefaults[] = {
+    {"BUNDLE_EXTENSIONS_FOLDER_PATH",
+     "$(BUNDLE_CONTENTS_FOLDER_PATH)Extensions"},
+    {"BUNDLE_FRAMEWORKS_FOLDER_PATH",
+     "$(BUNDLE_CONTENTS_FOLDER_PATH)Frameworks"},
+    {"BUNDLE_PLUGINS_FOLDER_PATH", "$(BUNDLE_CONTENTS_FOLDER_PATH)PlugIns"},
+    {"BUNDLE_PRIVATE_HEADERS_FOLDER_PATH",
+     "$(BUNDLE_CONTENTS_FOLDER_PATH)PrivateHeaders"},
+    {"BUNDLE_PUBLIC_HEADERS_FOLDER_PATH",
+     "$(BUNDLE_CONTENTS_FOLDER_PATH)Headers"},
+};
+
 #define DEFAULTS(array) array, sizeof(array) / sizeof(array[0])
 
 const ProductType ProductTypes[] = {
@@ -335,6 +392,12 @@ const ProductType ProductTypes[] = {
      DEFAULTS(ApplicationDefaults)},
     {"com.apple.product-type.bundle", true, false, false,
      DEFAULTS(BundleDefaults)},
+    {"com.apple.product-type.app-extension", true, false, false,
+     DEFAULTS(AppExtensionDefaults)},
+    {"com.apple.product-type.extensionkit-extension", true, false, false,
+     DEFAULTS(ExtensionKitDefaults)},
+    {"com.apple.product-type.xpc-service", true, false, false,
+     DEFAULTS(XPCServiceDefaults)},
 };
 
 #undef DEFAULTS
@@ -385,10 +448,18 @@ void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
                              const std::string *projectInstallPath,
                              settings::Table &table) {
-  if (productType.empty())
+  if (productType.empty()) {
     table.push("CODE_SIGNING_ALLOWED", "NO");
-  else
+  } else {
     pushAll(ProductDefaults, table);
+
+    if (std::string(platform.name) == "macosx")
+      pushAll(DeepBundleFolderDefaults, table);
+    else
+      pushAll(ShallowBundleFolderDefaults, table);
+
+    pushAll(BundleFolderDefaults, table);
+  }
 
   for (const ProductType &type : ProductTypes) {
     if (productType != type.identifier)
@@ -408,6 +479,7 @@ void pushProductTypeDefaults(const std::string &productType,
       pushAll(DylibDefaults, table);
 
     pushAll(type.own, type.ownCount, table);
+
     break;
   }
 
