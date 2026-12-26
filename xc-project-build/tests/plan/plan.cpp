@@ -1213,6 +1213,24 @@ TEST("the signature of a copy follows the copying target") {
                  "--preserve-metadata=identifier,entitlements,flags ");
 }
 
+TEST("a framework links its XPCServices folder") {
+  Planned p;
+  makePlan("framework", "MyFW", {}, p);
+
+  for (auto &phase : p.project.buildPhases) {
+    if (phase.second.type != project::RESOURCES)
+      continue;
+
+    phase.second.type = project::COPY_FILES;
+    phase.second.dstSubfolderSpec = project::PRODUCTS_DIRECTORY;
+    phase.second.dstPath = "$(CONTENTS_FOLDER_PATH)/XPCServices";
+  }
+
+  const std::vector<plan::Step> steps = plan::planTarget(
+      p.project, *p.project.findTarget("MyFW"), p.settings.table, {});
+  CHECK(findStep(steps, "SymLink", "/MyFW.framework/XPCServices "));
+}
+
 TEST("the headers of a library go below the products directory") {
   Planned p;
   makePlan("dylib", "dyn", {{"ARCHS", "x86_64"}}, p);

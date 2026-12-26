@@ -1787,6 +1787,8 @@ struct Planner {
 
     makeLayoutDir(folder);
     usedDirs.insert(folder);
+    // A framework links XPCServices, which only a subfolder names.
+    usedDirs.insert(dir);
     dir = addLanguage(dir, source);
 
     if (isYes(table, "APPLY_RULES_IN_COPY_FILES") &&
@@ -2340,7 +2342,8 @@ struct Planner {
     for (const char *setting :
          {"PUBLIC_HEADERS_FOLDER_PATH", "PRIVATE_HEADERS_FOLDER_PATH",
           "MODULES_FOLDER_PATH", "UNLOCALIZED_RESOURCES_FOLDER_PATH",
-          "FRAMEWORKS_FOLDER_PATH", "PLUGINS_FOLDER_PATH"}) {
+          "FRAMEWORKS_FOLDER_PATH", "PLUGINS_FOLDER_PATH",
+          "XPCSERVICES_FOLDER_PATH"}) {
       const std::string dir = util::joinPath(table.get("TARGET_BUILD_DIR"),
                                              table.get(setting));
 
