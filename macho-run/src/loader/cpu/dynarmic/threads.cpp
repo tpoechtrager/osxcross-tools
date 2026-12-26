@@ -187,7 +187,9 @@ long DynarmicCpu::futexWait(uint64_t addr, uint32_t value, uint64_t us) {
 // The system calls that do not need the loader. Stop::None: the thread goes on.
 DynarmicCpu::Stop DynarmicCpu::localCall(Thread& t) {
   A64::Jit& jit = t.jit();
-  const uint64_t number = jit.GetRegister(16), a0 = jit.GetRegister(0), a1 = jit.GetRegister(1);
+  // arm64_32: the upper half of an argument register is undefined.
+  auto arg = [&](size_t n) -> uint64_t { return ilp32 ? (uint32_t)jit.GetRegister(n) : jit.GetRegister(n); };
+  const uint64_t number = jit.GetRegister(16), a0 = arg(0), a1 = arg(1);
 
   t.waited = number == guest::Call::FutexWait || number == guest::Call::FutexWaitSig || number == guest::Call::Wait
                  ? jit.GetPC()
@@ -202,7 +204,8 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread& t) {
       }
 
       const bool bySignal = number == guest::Call::FutexWaitSig;
-      const uint64_t us = jit.GetRegister(2);
+      // -1 means no time limit, also as a 32-bit number.
+      const uint64_t us = ilp32 && arg(2) == 0xffffffff ? ~0ull : arg(2);
       long k;
 
       t.waiting = true;
@@ -251,7 +254,7 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread& t) {
     }
 
     case guest::Call::FutexWake: { // mrun_fwake(address, n or -1): the number woken
-      const int64_t n = (int64_t)a1;
+      const int64_t n = ilp32 ? (int32_t)a1 : (int64_t)a1;
       const long k = a0 >= ArenaSize ? 0
                                      : syscall(SYS_futex, base + a0, FUTEX_WAKE,
                                                n < 0 || n > 0x7fffffff ? 0x7fffffff : (int)n, nullptr, nullptr, 0);
@@ -432,7 +435,7 @@ void DynarmicCpu::wakeAll() {
 // mrun_texit(tid): the word at TID becomes 0, and the threads that wait for it wake up. The guest gives the number of the
 // thread and its stack to a new thread from then on, so the loader has to forget the thread first.
 void DynarmicCpu::threadEnded(Thread& t) {
-  const uint64_t tid = t.jit().GetRegister(0);
+  const uint64_t tid = ilp32 ? (uint32_t)t.jit().GetRegister(0) : t.jit().GetRegister(0);
 
   live--;
   t.done = true;

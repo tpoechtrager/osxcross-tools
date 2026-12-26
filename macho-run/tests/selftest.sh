@@ -191,6 +191,10 @@ if [ $MACHO_RUN_ARCH = arm64_32 ]; then
 ilp32 a32-ilp32 0
 highfetch a32-highfetch 0
 tls a32-tls 0"
+  # The helper of --native does not cut these arguments.
+  [ -n "$NATIVE_OPT" ] || TABLE="$TABLE
+upper a32-upper 0
+upper+green a32-upper 0 -- --green-threads"
 fi
 if [ $MACHO_RUN_ARCH = x86_64 ]; then
   # x86_64 (simulators and Mac Catalyst): one mode. 121 is a CPU exception that is no memory fault.

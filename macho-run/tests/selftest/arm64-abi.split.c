@@ -231,6 +231,58 @@ int main(void)
   __asm__ volatile ("mov x9, %1\n\tblr x9\n\tmov %w0, w0" : "=r" (r) : "r" (a) : "x0", "x9", "x30", "memory");
   return r == 42 ? 0 : 1;
 }
+//--- a32-upper.c
+/* arm64_32: the upper half of an argument register is undefined. The calls of the loader that wait, wake and read
+   the clock get garbage there, which a C call never leaves behind. -1 stays no time limit. */
+#include <pthread.h>
+#include <stdint.h>
+#include <unistd.h>
+
+#define UPPER 0x5555555500000000ull
+
+static long call(uint64_t number, uint64_t a0, uint64_t a1, uint64_t a2)
+{
+  register uint64_t x0 __asm__("x0") = a0 | UPPER;
+  register uint64_t x1 __asm__("x1") = a1 | UPPER;
+  register uint64_t x2 __asm__("x2") = a2 | UPPER;
+  register uint64_t x16 __asm__("x16") = number;
+  __asm__ volatile("svc #0x80" : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x16) : : "memory", "cc");
+  return (long)x0;
+}
+
+enum { FWAIT = 0x1011, FWAKE = 0x1012, CLOCK = 0x1016 };
+
+static volatile unsigned word = 1;
+
+static void *waker(void *arg)
+{
+  usleep(100000);
+  word = 2;
+  call(FWAKE, (uintptr_t)&word, 0xffffffffu, 0); /* -1: all */
+  return arg;
+}
+
+int main(void)
+{
+  pthread_t t;
+  uint32_t a = (uint32_t)(uintptr_t)&word;
+
+  if (call(FWAIT, a, 1, 1000) != 1) /* 1 ms: timeout */
+    return 1;
+  if (call(FWAIT, a, 7, 1000) != 2) /* the word differs */
+    return 2;
+  if (call(FWAKE, a, 1, 0) != 0) /* nobody waits */
+    return 3;
+  if (!call(CLOCK, 1, 0, 0))
+    return 4;
+  if (pthread_create(&t, 0, waker, 0))
+    return 5;
+  while (word == 1)
+    if (call(FWAIT, a, 1, 0xffffffffu) == 1) /* -1: no timeout */
+      return 6;
+  pthread_join(t, 0);
+  return 0;
+}
 //--- a32-tls.c
 /* arm64_32: thread-local variables (native, one thread). */
 __thread int a = 5;

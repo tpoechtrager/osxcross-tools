@@ -409,6 +409,10 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   Memory& mem = m.mem();
   const ArchInfo& ai = m.arch();
 
+  if (ai.ws == 4) { // an address or a thread number: arm64_32 leaves the upper half of the register undefined
+    r0 = (uint32_t)r0;
+  }
+
   switch (num) {
     case guest::Call::ThreadCreate: { // mrun_tnew(block): block = entry, fn, arg, stack base, stack
                                       // size, number of the thread

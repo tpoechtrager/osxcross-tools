@@ -68,10 +68,14 @@ the same option.
 ## arm64_32
 
 `arm64_32` programs are AArch64 code with pointers of 4 bytes, so all their memory is below 4 GB.  
-**Jumps above 4 GB:** Clang loads some constants of 4 bytes with an 8-byte `ldr` and jumps to the result, for  
-example with an indirect `goto`. Apple's CPUs take only the low 32 bits. The backend goes on there if the low  
-half is mapped, as Unicorn does (`DynarmicCpu::ExceptionRaised`). Each such jump leaves the translated code.  
-Data accesses above 4 GB fault.
+Two things differ from `arm64`:
+
+- **Jumps above 4 GB:** Clang loads some constants of 4 bytes with an 8-byte `ldr` and jumps to the result, for  
+  example with an indirect `goto`. Apple's CPUs take only the low 32 bits. The backend goes on there if the low  
+  half is mapped, as Unicorn does (`DynarmicCpu::ExceptionRaised`). Each such jump leaves the translated code.  
+  Data accesses above 4 GB fault.
+- **System calls:** the upper half of an argument register is undefined. The calls that do not need the loader cut  
+  their arguments to 32 bits (`DynarmicCpu::localCall`). A time limit of -1 stays no limit.
 
 A universal watchOS program with an `armv7k` slice runs that slice in Unicorn on an x86_64 host.  
 `--arch arm64_32` selects the other one, also together with `--dynarmic`.
