@@ -595,6 +595,8 @@ bool makeTargets(const project::Container &container,
       graph::TargetProduct &product = nodeProducts[other.target->id];
       product.productName = table.get("PRODUCT_NAME");
       product.productPath = build::getProductPath(table);
+      product.executablePath = util::joinPath(
+          util::getDirName(product.productPath), table.get("EXECUTABLE_PATH"));
       product.foreign = true;
     }
 

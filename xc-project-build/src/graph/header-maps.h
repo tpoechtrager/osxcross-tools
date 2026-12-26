@@ -72,6 +72,8 @@ struct TargetProduct {
   // The product of a target of another project, which a reference proxy of
   // this project names.
   bool foreign;
+  // Of a product of another project: the binary, which is linked by path.
+  std::string executablePath;
 };
 
 // True for a header file by its file type or extension.

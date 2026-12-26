@@ -170,6 +170,74 @@ TEST("paths lose . and .. as in Xcode, without following links") {
   CHECK_CONTAINS(result.out, "-o " + dir + "/out/Debug/tool\n");
 }
 
+TEST("Optional libraries and frameworks are linked weakly") {
+  // The arguments of Apple's xcodebuild 27.3 for files of a Frameworks
+  // phase with "Optional" (the attribute Weak).
+  const std::string dir = harness::copyProject("tool");
+  const std::string file = dir + "/tool.xcodeproj/project.pbxproj";
+  std::string project;
+  REQUIRE(ut::readFile(file, project));
+  const char *const names[] = {
+      "System/Library/Frameworks/Foundation.framework", "usr/lib/libz.tbd",
+      "usr/lib/plain.tbd"};
+  std::string objects, files;
+
+  for (int i = 0; i < 3; ++i) {
+    const std::string n = std::to_string(i);
+    objects += "R" + n + " = { isa = PBXFileReference; path = " + names[i] +
+               "; sourceTree = SDKROOT; };\n" + "B" + n +
+               " = { isa = PBXBuildFile; fileRef = R" + n +
+               "; settings = { ATTRIBUTES = (Weak, ); }; };\n";
+    files += "B" + n + ",";
+  }
+
+  const std::string phase = "isa = PBXFrameworksBuildPhase;";
+  size_t at = project.find("files = (", project.find(phase));
+  REQUIRE(at != std::string::npos);
+  project.insert(at + 9, files);
+  at = project.find("objects = {");
+  REQUIRE(at != std::string::npos);
+  project.insert(at + 11, "\n" + objects);
+  ut::writeFile(file, project);
+
+  const ut::RunResult result = build(dir, {"-alltargets", "-configuration",
+                                           "Debug", "ARCHS=x86_64",
+                                           "-dry-run"});
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(result.out, " -weak_framework Foundation -weak-lz "
+                             "-weak_library ");
+  CHECK_CONTAINS(result.out, "/usr/lib/plain.tbd ");
+}
+
+TEST("a framework of another project is linked by the path of its binary") {
+  // As Apple's xcodebuild 27.3 does.
+  const std::string dir = harness::copyProject("nested");
+  const auto replace = [](const std::string &file, const std::string &from,
+                          const std::string &to) {
+    std::string text;
+    REQUIRE(ut::readFile(file, text));
+    size_t at = text.find(from);
+    REQUIRE(at != std::string::npos);
+
+    for (; at != std::string::npos; at = text.find(from, at + to.size()))
+      text.replace(at, from.size(), to);
+
+    ut::writeFile(file, text);
+  };
+  const std::string inner = dir + "/inner/inner.xcodeproj/project.pbxproj";
+  replace(inner, "product-type.library.static", "product-type.framework");
+  replace(inner, "libinner.a", "inner.framework");
+  replace(dir + "/outer.xcodeproj/project.pbxproj", "libinner.a",
+          "inner.framework");
+
+  const ut::RunResult result =
+      build(dir, {"-target", "outer", "-configuration", "Debug",
+                  "ARCHS=x86_64", "-dry-run"});
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(result.out, "/inner.framework/Versions/A/inner -");
+  CHECK_NOT_CONTAINS(result.out, " -framework inner ");
+}
+
 TEST("a changed source, header or command line builds again") {
   const std::string dir = harness::copyProject("tool");
   const std::string header = dir + "/extra.h";

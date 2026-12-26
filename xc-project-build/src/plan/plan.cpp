@@ -465,16 +465,19 @@ struct Planner {
   }
 
   // The path of the product of another project that a reference proxy
-  // names; empty for other file references.
+  // names, or of its binary; empty for other file references.
   std::string getForeignProduct(const project::FileReference &ref,
-                                const std::string &name) const {
+                                const std::string &name,
+                                bool binary = false) const {
     if (ref.isa != "PBXReferenceProxy")
       return std::string();
 
     for (const auto &product : products) {
       if (product.second.foreign &&
           util::getBaseName(product.second.productPath) == name)
-        return product.second.productPath;
+        return binary && !product.second.executablePath.empty()
+                   ? product.second.executablePath
+                   : product.second.productPath;
     }
 
     return std::string();
@@ -1261,7 +1264,7 @@ struct Planner {
           continue;
 
         const std::string foreign = getForeignProduct(
-            ref->second, util::getBaseName(ref->second.path));
+            ref->second, util::getBaseName(ref->second.path), /*binary=*/true);
         const std::string path = getFilePath(ref->first);
         const std::string name =
             util::getBaseName(path.empty() ? ref->second.path : path);
@@ -1269,10 +1272,19 @@ struct Planner {
         // library of an XCFramework.
         const std::string suffix = getSuffix(
             xcframeworks.count(ref->first) ? path : ref->second.path);
+        // "Optional" in the Frameworks phase.
+        const bool weak =
+            std::find(file->attributes.begin(), file->attributes.end(),
+                      "Weak") != file->attributes.end();
 
-        // Apple's log has the path of a library of another project.
-        if (!foreign.empty() && suffix != "framework") {
+        // Apple's xcodebuild links the products of other projects by path,
+        // frameworks too.
+        if (!foreign.empty()) {
           files.push_back(foreign);
+
+          if (weak)
+            flags.push_back("-weak_library");
+
           flags.push_back(foreign);
           continue;
         }
@@ -1283,12 +1295,15 @@ struct Planner {
                               : path);
 
         if (suffix == "framework") {
-          flags.push_back("-framework");
+          flags.push_back(weak ? "-weak_framework" : "-framework");
           flags.push_back(getStem(name));
         } else if (name.compare(0, 3, "lib") == 0 &&
                    (suffix == "a" || suffix == "dylib" || suffix == "tbd")) {
-          flags.push_back("-l" + getStem(name).substr(3));
+          flags.push_back((weak ? "-weak-l" : "-l") + getStem(name).substr(3));
         } else {
+          if (weak)
+            flags.push_back("-weak_library");
+
           flags.push_back(path.empty() ? name : path);
         }
       }
