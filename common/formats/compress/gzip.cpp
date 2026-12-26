@@ -138,9 +138,14 @@ public:
         outputPos(0), written(0), crc(0), total(0), literals(MaxBits),
         distances(MaxBits), fixedLiterals(FixedLiteralBits),
         fixedDistances(FixedDistanceBits), fixedBuilt(false),
-        literalCode(&literals), distanceCode(&distances) {}
+        literalCode(&literals), distanceCode(&distances), inputBase(0),
+        lastBlock(0) {}
 
   bool run(std::string &error);
+
+  // Reads one raw deflate stream and returns, in bits, where the header of its
+  // last block starts and where the stream ends.
+  bool scan(uint64_t &lastHeader, uint64_t &end, std::string &error);
 
 private:
   bool fail(const char *text) {
@@ -195,6 +200,12 @@ private:
   // The codes of the block that is decoded.
   const HuffmanTable *literalCode;
   const HuffmanTable *distanceCode;
+  uint64_t inputBase; // bytes of the input before the buffer
+  uint64_t lastBlock; // the bit where the header of the last block started
+
+  uint64_t bitPosition() const {
+    return (inputBase + inputPos) * 8 - static_cast<uint64_t>(bitCount);
+  }
 };
 
 // Reads the next part of the input. False at the end or if reading fails.
@@ -214,6 +225,7 @@ bool Inflater::pull() {
     return false;
   }
 
+  inputBase += inputEnd;
   inputPos = 0;
   inputEnd = count;
 
@@ -681,6 +693,7 @@ bool Inflater::codedBlock() {
 bool Inflater::blocks() {
   for (;;) {
     unsigned last, type;
+    lastBlock = bitPosition();
 
     if (!getBits(1, last) || !getBits(2, type))
       return false;
@@ -742,7 +755,151 @@ bool Inflater::run(std::string &error) {
   return good;
 }
 
+bool Inflater::scan(uint64_t &lastHeader, uint64_t &end, std::string &error) {
+  outputPos = 0;
+  written = 0;
+
+  if (!blocks()) {
+    error = reason;
+    return false;
+  }
+
+  lastHeader = lastBlock;
+  end = bitPosition();
+  return true;
+}
+
+class DiscardingSink : public Sink {
+public:
+  bool write(const uint8_t *, size_t) override { return true; }
+};
+
+class MemoryInput : public StreamInput {
+public:
+  MemoryInput(const uint8_t *data, size_t size) : data(data), left(size) {}
+
+  bool read(uint8_t *buffer, size_t capacity, size_t &count,
+            std::string &) override {
+    count = std::min(capacity, left);
+    memcpy(buffer, data, count);
+    data += count;
+    left -= count;
+    return true;
+  }
+
+private:
+  const uint8_t *data;
+  size_t left;
+};
+
+// Turns the deflate stream 'block' into one that another can follow, as zlib's
+// Z_SYNC_FLUSH does: the last block loses its final flag, and an empty stored
+// block ends the stream on a byte boundary.
+bool makeContinuable(std::vector<uint8_t> &block, std::string &error) {
+  MemoryInput input(block.data(), block.size());
+  DiscardingSink discard;
+  Inflater inflater(input, discard, /*zlib=*/false);
+  uint64_t lastHeader = 0, end = 0;
+
+  if (!inflater.scan(lastHeader, end, error))
+    return false;
+
+  block[static_cast<size_t>(lastHeader / 8)] &=
+      static_cast<uint8_t>(~(1u << (lastHeader % 8)));
+  // BFINAL 0 and BTYPE 00 are zero bits, as is the padding behind them.
+  block.resize(static_cast<size_t>((end + 3 + 7) / 8), 0);
+  static const uint8_t EmptyStored[4] = {0, 0, 0xff, 0xff};
+  block.insert(block.end(), EmptyStored, EmptyStored + 4);
+  return true;
+}
+
 } // unnamed namespace
+
+GzipStream::GzipStream(int level, Sink &output)
+    : output(output),
+      compressor(level < GzipMinLevel || level > GzipMaxLevel
+                     ? nullptr
+                     : libdeflate_alloc_compressor(level)),
+      crc(0), total(0), started(false) {
+  if (compressor == nullptr)
+    failure = "invalid gzip compression level or out of memory";
+
+  input.reserve(GzipBlockSize);
+}
+
+GzipStream::~GzipStream() {
+  libdeflate_free_compressor(
+      static_cast<libdeflate_compressor *>(compressor));
+}
+
+bool GzipStream::write(const uint8_t *data, size_t size) {
+  while (failure.empty() && size != 0) {
+    if (input.size() == GzipBlockSize && !compressBlock(/*last=*/false))
+      return false;
+
+    const size_t take = std::min(size, GzipBlockSize - input.size());
+    input.insert(input.end(), data, data + take);
+    data += take;
+    size -= take;
+  }
+
+  return failure.empty();
+}
+
+bool GzipStream::compressBlock(bool last) {
+  libdeflate_compressor *encoder =
+      static_cast<libdeflate_compressor *>(compressor);
+  std::vector<uint8_t> block(
+      libdeflate_deflate_compress_bound(encoder, input.size()));
+  block.resize(libdeflate_deflate_compress(encoder, input.data(), input.size(),
+                                           block.data(), block.size()));
+  crc = libdeflate_crc32(crc, input.data(), input.size());
+  total += input.size();
+  input.clear();
+
+  if (block.empty() || (!last && !makeContinuable(block, failure))) {
+    if (failure.empty())
+      failure = "cannot compress the data";
+
+    return false;
+  }
+
+  if (!started) {
+    static const uint8_t Header[10] = {0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3};
+    started = true;
+
+    if (!output.write(Header, sizeof(Header))) {
+      failure = "cannot write the output";
+      return false;
+    }
+  }
+
+  if (!output.write(block.data(), block.size())) {
+    failure = "cannot write the output";
+    return false;
+  }
+
+  return true;
+}
+
+bool GzipStream::finish(std::string &error) {
+  if (failure.empty() && compressBlock(/*last=*/true)) {
+    uint8_t trailer[8];
+
+    for (int i = 0; i < 4; ++i) {
+      trailer[i] = static_cast<uint8_t>(crc >> (i * 8));
+      trailer[4 + i] = static_cast<uint8_t>(total >> (i * 8));
+    }
+
+    if (output.write(trailer, sizeof(trailer)))
+      return true;
+
+    failure = "cannot write the output";
+  }
+
+  error = failure;
+  return false;
+}
 
 uint64_t gzipEncoderMemory(int level) {
   if (level < GzipMinLevel || level > GzipMaxLevel)

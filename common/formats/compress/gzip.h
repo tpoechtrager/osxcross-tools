@@ -59,6 +59,36 @@ uint64_t gzipEncoderMemory(int level);
 bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
                      std::vector<uint8_t> &member, std::string &error);
 
+// One gzip member, written as a stream with a memory that does not depend on
+// the size of the data, for readers that read only one member (Apple's
+// installer). The data is compressed in blocks of GzipBlockSize, whose
+// deflate blocks are joined, so that no match reaches into the block before.
+// The header is that of Apple's payloads: no name, no time, the OS byte 3.
+class GzipStream : public Sink {
+public:
+  GzipStream(int level, Sink &output);
+  ~GzipStream() override;
+  GzipStream(const GzipStream &) = delete;
+  GzipStream &operator=(const GzipStream &) = delete;
+
+  bool write(const uint8_t *data, size_t size) override;
+
+  // Writes the last block and the trailer. Fails, with a reason, also if a
+  // write() failed.
+  bool finish(std::string &error);
+
+private:
+  bool compressBlock(bool last);
+
+  Sink &output;
+  void *compressor; // libdeflate_compressor
+  std::vector<uint8_t> input;
+  uint32_t crc;
+  uint64_t total;
+  bool started;
+  std::string failure;
+};
+
 // Where decodeGzipStream() gets the compressed bytes from.
 typedef StreamInput GzipInput;
 

@@ -18,6 +18,7 @@
 #include <cstring>
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
 #include "common/tests/harness/fixtures.h"
 #include "common/tests/harness/python.h"
@@ -522,4 +523,64 @@ TEST("the reference decoder gives the bytes of the fixtures and has a limit") {
   CHECK_EQ(compress::decodeGzipReference(packed.data(), 0, 100, output,
                                          error),
            compress::GZIP_REFERENCE_FAILED);
+}
+
+TEST("GzipStream writes one member with the data") {
+  // Compressible and incompressible parts, with sizes around the block.
+  std::vector<uint8_t> data(2 * compress::GzipBlockSize + 17);
+  uint32_t seed = 1;
+
+  for (size_t i = 0; i < data.size(); ++i) {
+    seed = seed * 1103515245 + 12345;
+    data[i] = i % 2000000 < 1000000 ? static_cast<uint8_t>(seed >> 24)
+                                    : static_cast<uint8_t>(i % 7);
+  }
+
+  const size_t block = compress::GzipBlockSize;
+
+  for (const size_t size : {size_t(0), size_t(1), block - 1, block, block + 1,
+                            data.size()}) {
+    ut::Context context(std::to_string(size));
+    compress::MemorySink packed;
+    compress::GzipStream stream(compress::GzipDefaultLevel, packed);
+    std::string error;
+
+    // In pieces that do not fit the blocks.
+    for (size_t done = 0; done < size;) {
+      const size_t piece = std::min<size_t>(size - done, 1000003);
+      REQUIRE(stream.write(data.data() + done, piece));
+      done += piece;
+    }
+
+    REQUIRE(stream.finish(error));
+    const std::string path = ut::tmpDir() + "/stream.gz";
+    const std::string expected = ut::tmpDir() + "/stream.data";
+    REQUIRE(ut::writeFile(path, util::toString(packed.bytes)));
+    REQUIRE(ut::writeFile(
+        expected, std::string(data.begin(), data.begin() + size)));
+    harness::runPython(R"(
+import sys, zlib
+raw = open(sys.argv[1], 'rb').read()
+assert raw[:10] == bytes.fromhex('1f8b0800000000000003')
+z = zlib.decompressobj(31)
+assert z.decompress(raw) == open(sys.argv[2], 'rb').read()
+assert z.eof and not z.unused_data
+)",
+                       {path, expected});
+  }
+}
+
+TEST("GzipStream reports a level and an output that do not work") {
+  compress::MemorySink sink;
+  compress::GzipStream bad(0, sink);
+  std::string error;
+  CHECK(!bad.finish(error));
+  CHECK(sink.bytes.empty());
+
+  struct Failing : compress::Sink {
+    bool write(const uint8_t *, size_t) override { return false; }
+  } failing;
+  compress::GzipStream stream(6, failing);
+  CHECK(!stream.finish(error));
+  CHECK_EQ(error, "cannot write the output");
 }
