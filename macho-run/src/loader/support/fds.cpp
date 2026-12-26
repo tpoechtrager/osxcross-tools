@@ -30,7 +30,12 @@ void initFds() {
   }
 
   rlim_t top = ceiling(rl);
-  g_base = (int)std::min<rlim_t>(top / 2, 1 << 15);
+#ifdef __linux__
+  const rlim_t highest = 1 << 15;
+#else // the FILE of a BSD libc holds a descriptor in a short: fdopen fails from 32768 on
+  const rlim_t highest = 1 << 14;
+#endif
+  g_base = (int)std::min<rlim_t>(top / 2, highest);
 
   if (rl.rlim_cur > (rlim_t)g_base) {
     rl.rlim_cur = (rlim_t)g_base;
