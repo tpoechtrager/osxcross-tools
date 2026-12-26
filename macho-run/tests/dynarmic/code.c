@@ -70,18 +70,17 @@ static uint32_t* changing;
 static _Atomic uint32_t version;
 
 static void* callChanging(void* arg) {
-  uint32_t last = 0;
-
   (void)arg;
   while (!atomic_load(&over)) {
     const uint32_t least = atomic_load_explicit(&version, memory_order_acquire);
     __asm__ volatile("isb");
     const uint32_t v = ((Function)(void*)changing)();
 
-    if (v < least || v < last) {
+    // A smaller number than in the last call is no failure: until the writer has invalidated the cache, a thread may see
+    // the new instruction and then the old one again.
+    if (v < least) {
       wrong("old code", v, least);
     }
-    last = v;
     atomic_fetch_add_explicit(&calls, 1, memory_order_relaxed);
   }
   return NULL;
