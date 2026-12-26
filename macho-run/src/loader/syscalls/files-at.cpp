@@ -1040,6 +1040,18 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
         return fail(e);
       }
 
+#ifndef __APPLE__
+      // Linux marks the name of a removed file, Darwin gives the name alone.
+      const std::string mark = " (deleted)";
+      struct stat open, named;
+
+      if (path.size() > mark.size() && !path.compare(path.size() - mark.size(), mark.size(), mark) &&
+          fstat(fd, &open) == 0 &&
+          (stat(path.c_str(), &named) != 0 || named.st_dev != open.st_dev || named.st_ino != open.st_ino)) {
+        path.resize(path.size() - mark.size());
+      }
+#endif
+
       if (path.size() + 1 > 1024) {
         return fail(ENAMETOOLONG);
       }
