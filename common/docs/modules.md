@@ -77,8 +77,9 @@ The other parts use this interface:
 | `blob/` | Reads and writes the blobs that signatures consist of |
 | `signature/` | Embedded and detached signatures, CodeDirectory, entitlements and launch constraints |
 | `requirements/` | Compiles, decompiles and evaluates code requirements |
+| `verify/` | Checks signatures, and selects the architectures and the CodeDirectory to show |
 
-This module only contains the format. The signing process and the options are in the tool `codesign`.
+The signing process and the options are in the tool `codesign`.
 
 ## formats
 
@@ -144,7 +145,7 @@ The [coding style](../../CODING_STYLE.md#layers-and-includes) has the complete r
 
 - `base`: the directories `platform`, `plist`, `json`, `xml`, `http` and `util` form the lowest layer.  
   `macho`, `hmap` and `udif` can use them. `xml` only uses `util`.
-- `codesign`: `requirements` can use `blob`, and `signature` can use both.
+- `codesign`: `requirements` can use `blob`, `signature` can use both, and `verify` can use all three.
 - `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`.
 
 Only one place includes the headers of an external library:

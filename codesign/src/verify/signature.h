@@ -180,7 +180,7 @@ struct Result {
 // 'codeLimit', the hash of every page, the hashes of the blobs and of
 // 'components' in the special slots, and that all of them name the same
 // code. Then the CMS signature with options.verifyCMS, unless the
-// CodeDirectory that identifies the code (policy::getBestDirectory()) is
+// CodeDirectory that identifies the code (verify::getBestDirectory()) is
 // ad hoc. Adds the signature to result.verified, or sets result.status and
 // returns false.
 bool checkSignature(const uint8_t *code, uint64_t codeLimit,

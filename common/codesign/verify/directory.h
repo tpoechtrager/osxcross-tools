@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_POLICY_DIRECTORY_H
-#define OSXCROSS_CODESIGN_POLICY_DIRECTORY_H
+#ifndef OSXCROSS_COMMON_CODESIGN_VERIFY_DIRECTORY_H
+#define OSXCROSS_COMMON_CODESIGN_VERIFY_DIRECTORY_H
 
 // Which of the CodeDirectories of a signature codesign shows and in which
 // order. A signature can have one for each hash type; the format only says
@@ -27,7 +27,7 @@
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/embedded.h"
 
-namespace policy {
+namespace verify {
 
 // The CodeDirectory that Apple's codesign shows and whose CDHash it uses:
 // the first of SHA-384, SHA-256, truncated SHA-256 and SHA-1; if the
@@ -41,6 +41,6 @@ const signature::CodeDirectory &getBestDirectory(
 std::vector<size_t> getDirectoriesByHashType(
     const signature::EmbeddedSignature &embedded);
 
-} // namespace policy
+} // namespace verify
 
-#endif // OSXCROSS_CODESIGN_POLICY_DIRECTORY_H
+#endif // OSXCROSS_COMMON_CODESIGN_VERIFY_DIRECTORY_H

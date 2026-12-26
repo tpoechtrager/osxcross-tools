@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,14 +8,14 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "policy/directory.h"
+#include "common/codesign/verify/directory.h"
 
 #include <algorithm>
 
-namespace policy {
+namespace verify {
 
 const signature::CodeDirectory &getBestDirectory(
     const signature::EmbeddedSignature &embedded, util::Bytes *blob) {
@@ -60,4 +60,4 @@ std::vector<size_t> getDirectoriesByHashType(
   return indexes;
 }
 
-} // namespace policy
+} // namespace verify

@@ -21,7 +21,7 @@
 #include "common/crypto/trust/chain.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/slots.h"
-#include "policy/directory.h"
+#include "common/codesign/verify/directory.h"
 
 namespace identity {
 
@@ -134,7 +134,7 @@ verify::Status checkChain(const signature::EmbeddedSignature &embedded,
   // Without a time-stamp nobody knows when the code was signed. An expired
   // certificate then only counts if the signature asks for it.
   const bool forceExpiration =
-      policy::getBestDirectory(embedded).flags &
+      verify::getBestDirectory(embedded).flags &
       signature::FlagForceExpiration;
   // Not data.timestamp, which is 0 for the start of 1970, too.
   const bool hasTimestamp = !data.timestampChain.empty();

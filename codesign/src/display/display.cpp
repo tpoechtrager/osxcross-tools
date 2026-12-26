@@ -16,7 +16,7 @@
 #include <cstdio>
 
 #include "common/base/macho/macho.h"
-#include "policy/directory.h"
+#include "common/codesign/verify/directory.h"
 #include "policy/names.h"
 #include "common/codesign/signature/code-directory.h"
 
@@ -76,7 +76,7 @@ std::string describe(const Description &description,
                      int verbosity) {
   util::Bytes bestBlob;
   const signature::CodeDirectory &directory =
-      policy::getBestDirectory(embedded, &bestBlob);
+      verify::getBestDirectory(embedded, &bestBlob);
   std::string out = "Executable=" + description.executable + "\n";
   const std::string nested = description.listNested
                                  ? getNestedLines(description.resources)
@@ -104,7 +104,7 @@ std::string describe(const Description &description,
   const util::Bytes cdHash =
       signature::getCDHash(bestBlob, directory.hashType);
   const std::vector<size_t> byHashType =
-      policy::getDirectoriesByHashType(embedded);
+      verify::getDirectoriesByHashType(embedded);
 
   if (verbosity >= 4 && !image.buildVersions.empty()) {
     const macho::BuildVersion &version = image.buildVersions.front();

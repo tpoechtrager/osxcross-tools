@@ -18,7 +18,7 @@
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"
-#include "policy/directory.h"
+#include "common/codesign/verify/directory.h"
 
 namespace verify {
 
@@ -260,7 +260,7 @@ bool checkSignature(const PageHashes &pages, uint64_t codeLimit,
   }
 
   VerifiedCode verified;
-  const signature::CodeDirectory &best = policy::getBestDirectory(embedded);
+  const signature::CodeDirectory &best = verify::getBestDirectory(embedded);
 
   if (!(best.flags & signature::FlagAdhoc)) {
     std::string error;

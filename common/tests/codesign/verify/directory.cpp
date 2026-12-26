@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "policy/directory.h"
+#include "common/codesign/verify/directory.h"
 
 #include "test-framework/test.h"
 
@@ -70,12 +70,12 @@ TEST("the best CodeDirectory follows the priority of Apple's codesign") {
     const signature::EmbeddedSignature embedded = makeSignature(entry.types);
     util::Bytes blob;
     const signature::CodeDirectory &best =
-        policy::getBestDirectory(embedded, &blob);
+        verify::getBestDirectory(embedded, &blob);
     CHECK_EQ(best.identifier, "d" + std::to_string(entry.best));
     CHECK(&best == &embedded.directories[entry.best]);
     CHECK(blob == util::Bytes(1, static_cast<uint8_t>(entry.best)));
     // Without a blob.
-    CHECK(&policy::getBestDirectory(embedded) ==
+    CHECK(&verify::getBestDirectory(embedded) ==
           &embedded.directories[entry.best]);
   }
 }
@@ -83,7 +83,7 @@ TEST("the best CodeDirectory follows the priority of Apple's codesign") {
 TEST("the blob of the best CodeDirectory replaces the one that was passed") {
   const signature::EmbeddedSignature embedded = makeSignature({1, 4});
   util::Bytes blob(10, 0x77);
-  policy::getBestDirectory(embedded, &blob);
+  verify::getBestDirectory(embedded, &blob);
   CHECK(blob == util::Bytes(1, 1));
 }
 
@@ -110,9 +110,9 @@ TEST("the CodeDirectories are listed by hash type") {
       name += (name.empty() ? "" : ",") + std::to_string(type);
 
     ut::Context context(name);
-    CHECK(policy::getDirectoriesByHashType(makeSignature(entry.types)) ==
+    CHECK(verify::getDirectoriesByHashType(makeSignature(entry.types)) ==
           entry.order);
   }
 
-  CHECK(policy::getDirectoriesByHashType(makeSignature({})).empty());
+  CHECK(verify::getDirectoriesByHashType(makeSignature({})).empty());
 }

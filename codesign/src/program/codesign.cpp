@@ -36,7 +36,7 @@
 #include "dmg/write.h"
 #include "common/base/http/http.h"
 #include "identity/identity.h"
-#include "policy/arch.h"
+#include "common/codesign/verify/arch.h"
 #include "policy/names.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
@@ -1091,7 +1091,7 @@ int verifyFile(const Options &options, const std::string &path) {
 
   if (result.status == verify::NO_ARCHITECTURE) {
     // Apple's codesign has this message for numbers.
-    if (policy::isNumericArchitecture(options.architecture))
+    if (verify::isNumericArchitecture(options.architecture))
       return fail(path, Unsuitable);
 
     return fail(path, "architecture " + options.architecture +
@@ -1279,7 +1279,7 @@ std::vector<signature::EmbeddedSignature> readMachOSignatures(
     const macho::Container &container) {
   std::vector<signature::EmbeddedSignature> signatures;
 
-  for (size_t i : policy::selectSlices(container, options.architecture)) {
+  for (size_t i : verify::selectSlices(container, options.architecture)) {
     const macho::Slice &entry = container.slices[i];
     const util::Bytes slice(
         data.begin() + static_cast<ptrdiff_t>(entry.offset),
@@ -1507,7 +1507,7 @@ int displayFile(const Options &options, const std::string &path) {
     return fail(path, error);
 
   std::vector<size_t> selected =
-      policy::selectSlices(container, options.architecture);
+      verify::selectSlices(container, options.architecture);
 
   if (selected.empty())
     return fail(path, Unsuitable);
@@ -1536,7 +1536,7 @@ int displayFile(const Options &options, const std::string &path) {
     description.executable = getShownPath(opened, codePath);
     // As Apple's codesign, -a shows a universal file as a thin one.
     const std::string thin =
-        policy::isSingleArchitecture(options.architecture)
+        verify::isSingleArchitecture(options.architecture)
             ? "Mach-O thin (" +
                   macho::getArchName(entry.cpuType, entry.cpuSubtype) + ")"
             : std::string();

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_POLICY_ARCH_H
-#define OSXCROSS_CODESIGN_POLICY_ARCH_H
+#ifndef OSXCROSS_COMMON_CODESIGN_VERIFY_ARCH_H
+#define OSXCROSS_COMMON_CODESIGN_VERIFY_ARCH_H
 
 // The architecture of -a: a name such as "arm64e", or the numbers of the
 // CPU type and, after a comma, the CPU subtype, in decimal or after "0x" in
@@ -24,7 +24,7 @@
 
 #include "common/base/macho/file.h"
 
-namespace policy {
+namespace verify {
 
 // Whether 'architecture' is given as numbers.
 bool isNumericArchitecture(const std::string &architecture);
@@ -42,6 +42,6 @@ bool isSingleArchitecture(const std::string &architecture);
 std::vector<size_t> selectSlices(const macho::Container &container,
                                  const std::string &architecture);
 
-} // namespace policy
+} // namespace verify
 
-#endif // OSXCROSS_CODESIGN_POLICY_ARCH_H
+#endif // OSXCROSS_COMMON_CODESIGN_VERIFY_ARCH_H

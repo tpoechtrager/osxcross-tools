@@ -79,7 +79,8 @@ MODULE_SRCS_resources = \
 
 # Module "codesign": libosxcross-tools-codesign.a. Apple's code signature
 # format: the indexed blobs, the signature (CodeDirectory, entitlements,
-# constraints, embedded and detached signatures) and code requirements.
+# constraints, embedded and detached signatures) and code requirements; and
+# the verification of signatures.
 MODULE_SRCS_codesign = \
   codesign/blob/blob.cpp \
   codesign/requirements/requirements.cpp \
@@ -91,7 +92,9 @@ MODULE_SRCS_codesign = \
   codesign/signature/separate.cpp \
   codesign/signature/stream-hash.cpp \
   codesign/signature/xcode.cpp \
-  codesign/signature/entitlements.cpp
+  codesign/signature/entitlements.cpp \
+  codesign/verify/arch.cpp \
+  codesign/verify/directory.cpp
 
 # Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by
 # crypto/crypto.mk.

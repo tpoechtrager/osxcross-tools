@@ -19,7 +19,7 @@
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
 #include "common/base/macho/macho.h"
-#include "policy/arch.h"
+#include "common/codesign/verify/arch.h"
 
 namespace verify {
 
@@ -174,7 +174,7 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
 
   bool found = false;
 
-  for (size_t i : policy::selectSlices(container, options.architecture)) {
+  for (size_t i : verify::selectSlices(container, options.architecture)) {
     const macho::Slice &entry = container.slices[i];
     const std::string arch =
         macho::getArchName(entry.cpuType, entry.cpuSubtype);
