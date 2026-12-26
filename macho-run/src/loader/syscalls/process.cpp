@@ -17,6 +17,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <spawn.h>
 #include <sys/resource.h>
@@ -1051,6 +1052,18 @@ bool Syscalls::childRunning() const {
   return false;
 }
 
+std::vector<int> Syscalls::selectedChildren(int pid) const {
+  std::vector<int> selected;
+
+  for (int c : children) {
+    if (pid == -1 || (pid > 0 ? c == pid : getpgid(c) == (pid ? -pid : getpgrp()))) {
+      selected.push_back(c);
+    }
+  }
+
+  return selected;
+}
+
 static void addTime(struct timeval& t, uint64_t us) {
   const struct timeval add = {(time_t)(us / 1000000), (suseconds_t)(us % 1000000)};
   timeradd(&t, &add, &t);
@@ -1168,11 +1181,12 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   const int options = (r2 & 1 ? WNOHANG : 0) | (r2 & 0x10 ? WCONTINUED : 0) |
                       (peek ? (r2 & 4 ? WEXITED : 0) | (r2 & 8 ? WSTOPPED : 0) : r2 & 2 ? WUNTRACED : 0);
 
-  // With --native the helper is a child of the loader too, in its process group, and never ends before it: a
-  // wait for any child must not block on it.
-  const bool any = machine.options().native && (pid == -1 || pid == 0 || -pid == getpgrp());
+  // With --native the helper is a child of the loader too, and never ends before it: a wait that selects it must
+  // not block on it or report it. It stays in the group that the loader started in.
+  const pid_t helper = machine.options().native ? machine.cpu().hostPid() : 0;
+  const bool any = helper > 0 && (pid == -1 || (pid <= 0 && getpgid(helper) == (pid ? -pid : getpgrp())));
 
-  if (any && children.empty() && !starting) {
+  if (any && !starting && selectedChildren(pid).empty()) {
     machine.setRet(-ECHILD);
     return;
   }
@@ -1183,16 +1197,9 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   // SA_NOCLDWAIT with --native, where the host does not reap (see Signals::noChildWait): wait for the children
   // that are meant, reap them without a status, and fail with ECHILD as xnu does.
   if (machine.options().native && machine.sigs.noChildWait()) {
-    std::vector<int> targets;
     bool running = false;
 
-    for (int c : children) {
-      if (pid > 0 ? c == pid : true) {
-        targets.push_back(c);
-      }
-    }
-
-    for (int c : targets) {
+    for (int c : selectedChildren(pid)) {
       int st;
       pid_t r;
 
@@ -1230,23 +1237,64 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   struct rusage ru;
   pid_t got;
 
-  if (any) {
+  // waitpid() without the helper: a stop or continue of it is taken and left out.
+  auto hostWait = [&](int o) -> pid_t {
+    for (;;) {
+      const pid_t r = peek ? peekChild(pid, &status, o) : wait4(pid, &status, o, &ru);
+
+      if (r <= 0 || r != helper || WIFEXITED(status) || WIFSIGNALED(status)) {
+        return r;
+      }
+
+      if (peek) {
+        int ignored;
+        waitpid(r, &ignored, WNOHANG | WUNTRACED | WCONTINUED);
+      }
+    }
+  };
+
+  // A process group with the helper in it: the host would go on waiting for the helper after the last child of the
+  // program left the group, which the host does not report. So the loader looks again and again, after up to 10 ms.
+  const bool looks = any && pid != -1 && !yield && !(options & WNOHANG);
+  const bool counted = any && !looks;
+  int64_t interrupted = 0;
+  int error = 0;
+
+  if (counted) {
     childWaits++;
     waitsChanged();
   }
 
-  const int64_t interrupted = machine.blockingCall(true, got, [&]() -> pid_t {
-    if (any && childless) {
-      errno = ECHILD;
-      return -1;
+  for (int pause = 1;; pause = std::min(pause * 2, 10)) {
+    interrupted = machine.blockingCall(true, got, [&]() -> pid_t {
+      if (counted && childless) {
+        errno = ECHILD;
+        return -1;
+      }
+
+      return hostWait(options | (yield || looks ? WNOHANG : 0));
+    });
+    error = errno;
+
+    if (!looks || interrupted || got != 0) {
+      break;
     }
 
-    const int o = options | (yield ? WNOHANG : 0);
-    return peek ? peekChild(pid, &status, o) : wait4(pid, &status, o, &ru);
-  });
-  const int error = errno;
+    if (!starting && selectedChildren(pid).empty()) {
+      got = -1;
+      error = ECHILD;
+      break;
+    }
 
-  if (any) {
+    int slept;
+    interrupted = machine.blockingCall(true, slept, [&] { return poll(nullptr, 0, pause); });
+
+    if (interrupted) {
+      break;
+    }
+  }
+
+  if (counted) {
     childWaits--;
     waitsChanged();
   }
