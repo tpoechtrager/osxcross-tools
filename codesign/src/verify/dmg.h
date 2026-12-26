@@ -20,7 +20,7 @@
 
 #include "common/base/util/bytes.h"
 #include "dmg/dmg.h"
-#include "verify/signature.h"
+#include "common/codesign/verify/signature.h"
 
 namespace verify {
 

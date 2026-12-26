@@ -13,7 +13,7 @@
 
 // Signatures with blobs that codesign does not write.
 
-#include "verify/signature.h"
+#include "common/codesign/verify/signature.h"
 
 #include <algorithm>
 
@@ -24,7 +24,7 @@
 #include "harness/signatures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "verify/macho.h"
+#include "common/codesign/verify/macho.h"
 
 namespace {
 

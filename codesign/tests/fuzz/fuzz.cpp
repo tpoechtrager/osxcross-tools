@@ -37,7 +37,7 @@
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "verify/dmg.h"
-#include "verify/macho.h"
+#include "common/codesign/verify/macho.h"
 #include "verify/requirement.h"
 #include "common/crypto/x509/x509.h"
 

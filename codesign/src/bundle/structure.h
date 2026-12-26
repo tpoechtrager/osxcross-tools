@@ -23,7 +23,7 @@
 #include <string>
 
 #include "bundle/bundle.h"
-#include "verify/signature.h"
+#include "common/codesign/verify/signature.h"
 
 namespace bundle {
 

@@ -22,7 +22,7 @@
 
 #include "bundle/resources.h"
 #include "sign/options.h"
-#include "verify/macho.h"
+#include "common/codesign/verify/macho.h"
 
 namespace bundle {
 

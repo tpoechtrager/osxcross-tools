@@ -24,7 +24,7 @@
 #include "common/base/util/bytes.h"
 #include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/embedded.h"
-#include "verify/signature.h"
+#include "common/codesign/verify/signature.h"
 
 namespace verify {
 

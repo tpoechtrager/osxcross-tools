@@ -29,7 +29,7 @@
 #include "common/crypto/cms/cms.h"
 #include "common/crypto/identity/lookup.h"
 #include "common/crypto/x509/x509.h"
-#include "verify/signature.h"
+#include "common/codesign/verify/signature.h"
 
 namespace identity {
 

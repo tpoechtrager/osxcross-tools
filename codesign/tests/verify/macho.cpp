@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
-#include "verify/macho.h"
+#include "common/codesign/verify/macho.h"
 
 #include "common/tests/harness/macho-fixtures.h"
 #include "common/base/macho/file.h"

@@ -24,7 +24,7 @@
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "common/base/util/file.h"
-#include "verify/macho.h"
+#include "common/codesign/verify/macho.h"
 
 namespace {
 

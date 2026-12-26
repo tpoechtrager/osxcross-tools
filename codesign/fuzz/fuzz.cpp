@@ -36,8 +36,8 @@
 #include "common/codesign/signature/embedded.h"
 #include "common/codesign/signature/entitlements.h"
 #include "verify/dmg.h"
-#include "verify/macho.h"
-#include "verify/signature.h"
+#include "common/codesign/verify/macho.h"
+#include "common/codesign/verify/signature.h"
 
 namespace {
 

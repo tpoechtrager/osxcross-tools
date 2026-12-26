@@ -56,7 +56,7 @@
 #include "common/codesign/signature/entitlements.h"
 #include "common/codesign/signature/separate.h"
 #include "verify/dmg.h"
-#include "verify/macho.h"
+#include "common/codesign/verify/macho.h"
 #include "verify/requirement.h"
 
 namespace program {

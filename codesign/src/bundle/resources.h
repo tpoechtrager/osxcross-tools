@@ -30,7 +30,7 @@
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/regex.h"
-#include "verify/signature.h"
+#include "common/codesign/verify/signature.h"
 
 namespace bundle {
 

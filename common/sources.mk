@@ -94,7 +94,9 @@ MODULE_SRCS_codesign = \
   codesign/signature/xcode.cpp \
   codesign/signature/entitlements.cpp \
   codesign/verify/arch.cpp \
-  codesign/verify/directory.cpp
+  codesign/verify/directory.cpp \
+  codesign/verify/macho.cpp \
+  codesign/verify/signature.cpp
 
 # Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by
 # crypto/crypto.mk.
