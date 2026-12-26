@@ -41,8 +41,9 @@ struct Container {
   size_t ownProjects;
   // The schemes of the workspace and of its projects, or of the project,
   // sorted by their listName without regard to case, lower case first
-  // ("a A b B"). Each target of a project that is in no scheme file gets a
-  // scheme, as Xcode creates them, and so does each program and app.
+  // ("a A b B"). Each target of a project that no scheme file has gets a
+  // scheme, as Xcode creates them. A program or app also gets one if scheme
+  // files only build or test it.
   std::vector<Scheme> schemes;
   // Warnings of the workspace and the projects, and projects of the
   // workspace that cannot be read.
