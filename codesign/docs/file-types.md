@@ -15,7 +15,11 @@ Sign the finished image:
 ```
 
 This works with compressed images (UDZO, UDBZ, ULFO and ULMO) and with read-only images (UDRO).  
-Images that are encrypted or writable (UDRW, `.sparseimage`) and CD masters (`.cdr`) cannot be signed.
+Writable images (UDRW, `.sparseimage`) and CD masters (`.cdr`) are signed like  
+[any other file](#scripts-and-static-libraries): the signature is not in the image, but in its extended attributes.
+
+Encrypted images are not supported. `codesign` signs them like any other file too, but Apple's tool  
+puts the signature into the image. Sign the image on a Mac instead.
 
 You can replace the signature with `-f`, but not remove it.  
 To give a disk image entitlements, add `--force-library-entitlements` to `--entitlements`.
@@ -42,6 +46,10 @@ The file itself does not change. The signature is stored in its extended attribu
 - **OpenBSD and Windows** do not support this.
 
 In all these cases, use a [detached signature](detached-signatures.md) instead.
+
+An installer package (`.pkg`) is signed in the same way. The package itself stays  
+unsigned, and `pkgutil --check-signature` reports `no signature`. To sign a package for distribution, use  
+[productsign](../../productsign/README.md).
 
 ## Bundles without a program
 

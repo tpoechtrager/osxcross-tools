@@ -72,9 +72,10 @@
 | Bundles without a program | ✅ | ✅ | |
 | Kernel extensions | ✅ | ✅ | |
 | Disk images: UDZO, UDBZ, ULFO, ULMO, UDRO | ✅ | ✅ | |
-| Disk images: writable, encrypted, CD masters | ❌ | ❌ | |
+| Disk images: writable, CD masters | ⚠️ | ⚠️ | in extended attributes, see [Scripts and static libraries](file-types.md#scripts-and-static-libraries). A Mac does not see a signature made on Linux. |
+| Disk images: encrypted | ❌ | ❌ | Apple's tool puts the signature into the image. `codesign` treats it as any other file. |
 | Scripts, object files, static libraries | ⚠️ | ⚠️ | in extended attributes, see [Scripts and static libraries](file-types.md#scripts-and-static-libraries). The signature of a script does not cover the program that runs it. |
-| Installer packages (`.pkg`) | ❌ | ❌ | use [productsign](../../productsign/README.md) and [pkgutil](../../pkgutil/README.md) |
+| Installer packages (`.pkg`) | ⚠️ | ⚠️ | in extended attributes, the package itself stays unsigned. Use [productsign](../../productsign/README.md) and [pkgutil](../../pkgutil/README.md) instead. |
 
 ## Certificates and keys
 
