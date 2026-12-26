@@ -642,3 +642,29 @@ TEST("a tree whose directories have many entries keeps every path") {
     CHECK_EQ(content, "g");
   }
 }
+
+// Apple's pkgutil on macOS 27 cannot expand a package with hard link
+// entries, also not one that it wrote.
+TEST("hard links are stored as copies") {
+  const std::string dir = ut::tmpDir() + "/linked";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir + "/sub"));
+  REQUIRE(ut::writeFile(dir + "/a", "hard\n"));
+  REQUIRE(::link((dir + "/a").c_str(), (dir + "/b").c_str()) == 0);
+  REQUIRE(::link((dir + "/a").c_str(), (dir + "/sub/c").c_str()) == 0);
+  const std::string package = ut::tmpDir() + "/linked.pkg";
+  CHECK_EQ(harness::runTool({"--flatten", dir, package}).status, 0);
+
+  const std::string out = ut::tmpDir() + "/linked.out";
+  ut::removeAll(out);
+  CHECK_EQ(harness::runTool({"--expand", package, out}).status, 0);
+  struct stat info;
+
+  for (const char *name : {"/a", "/b", "/sub/c"}) {
+    std::string content;
+    CHECK(ut::readFile(out + name, content));
+    CHECK_EQ(content, "hard\n");
+    CHECK(stat((out + name).c_str(), &info) == 0);
+    CHECK_EQ(info.st_nlink, 1u);
+  }
+}

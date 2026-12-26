@@ -49,15 +49,14 @@ const uint64_t MaxScriptsBytes = 1u << 30;
 
 struct Item {
   Item()
-      : parent(SIZE_MAX), id(0), hardOf(0), packed(false), inPacked(false),
-        hasData(false), offset(0) {}
+      : parent(SIZE_MAX), id(0), packed(false), inPacked(false), hasData(false),
+        offset(0) {}
 
   size_t parent; // the index of the directory, SIZE_MAX for the top
   std::string name;
   platform::FileInfo info;
   std::string link;
   int id;
-  int hardOf; // the id of the first link of a hard linked file
   bool packed;   // a Scripts directory, written as one cpio.gz member
   bool inPacked; // below such a directory, not a member of its own
   bool hasData;
@@ -159,9 +158,7 @@ std::string printablePath(const std::vector<std::string> &parts) {
 // at the level 'level' of the package, in the order of their names. 'refusal'
 // is set for an entry that cannot go into a package, and the walk fails.
 bool walk(platform::Directory &dir, size_t parent, unsigned level,
-          std::vector<Item> &items,
-          std::map<std::pair<uint64_t, uint64_t>, int> &firstLink,
-          std::string &refusal, std::string &error) {
+          std::vector<Item> &items, std::string &refusal, std::string &error) {
   std::vector<std::string> names;
 
   if (!dir.listNames(names, 1ull << 30)) {
@@ -233,24 +230,11 @@ bool walk(platform::Directory &dir, size_t parent, unsigned level,
       platform::Directory child;
 
       if (!dir.openChild(name, child) ||
-          !walk(child, index, level + 1, items, firstLink, refusal, error)) {
+          !walk(child, index, level + 1, items, refusal, error)) {
         if (error.empty())
           error = "cannot open '" + name + "'";
 
         return false;
-      }
-    } else if (items[index].info.type == platform::FILE_REGULAR) {
-      const platform::FileInfo &info = items[index].info;
-
-      if (info.linkCount > 1 && !items[index].inPacked) {
-        const std::pair<uint64_t, uint64_t> key(info.device, info.file);
-        const std::map<std::pair<uint64_t, uint64_t>, int>::iterator found =
-            firstLink.find(key);
-
-        if (found != firstLink.end())
-          items[index].hardOf = found->second;
-        else
-          firstLink[key] = items[index].id;
       }
     } else if (items[index].info.type == platform::FILE_SYMLINK) {
       if (!dir.readSymlink(name, items[index].link)) {
@@ -264,7 +248,7 @@ bool walk(platform::Directory &dir, size_t parent, unsigned level,
                   "' is not UTF-8 text that XML can hold";
         return false;
       }
-    } else {
+    } else if (items[index].info.type != platform::FILE_REGULAR) {
       error = "'" + name + "' is not a regular file, directory or symbolic "
               "link";
       return false;
@@ -290,7 +274,7 @@ bool isInLimits(const std::vector<Item> &items, std::string &refusal) {
     if (!item.inPacked)
       pathBytes += lengths[i];
 
-    // --expand counts each hard link of a file.
+    // Each hard link of a file is stored with its data.
     if (item.info.type == platform::FILE_REGULAR) {
       if (item.info.size > maxBytes - dataBytes) {
         refusal = "the files have more than the " + std::to_string(maxBytes) +
@@ -483,11 +467,10 @@ int flattenDirectory(const std::string &directory, const std::string &package,
 
   platform::Directory top;
   std::vector<Item> items;
-  std::map<std::pair<uint64_t, uint64_t>, int> firstLink;
   std::string refusal, error;
 
   if (!top.openRoot(root) ||
-      !walk(top, SIZE_MAX, 1, items, firstLink, refusal, error) ||
+      !walk(top, SIZE_MAX, 1, items, refusal, error) ||
       !isInLimits(items, refusal)) {
     if (!refusal.empty())
       err << "pkgutil: " << refusal << "\n";
@@ -522,7 +505,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
       continue;
     }
 
-    if (item.info.type != platform::FILE_REGULAR || item.hardOf != 0)
+    if (item.info.type != platform::FILE_REGULAR)
       continue;
 
     platform::Directory holder;
@@ -602,7 +585,6 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     snprintf(mode, sizeof(mode), "%04o",
              item.packed ? 0644u : item.info.mode & 07777);
     file.children.push_back(element("mode", mode));
-    // libxar finds the hard links of a package by the device and the inode.
     file.children.push_back(
         element("deviceno", std::to_string(item.info.device)));
     file.children.push_back(element("inode", std::to_string(item.info.file)));
@@ -614,21 +596,13 @@ int flattenDirectory(const std::string &directory, const std::string &package,
       file.children.push_back(element("type", "symlink"));
     } else if (item.info.type == platform::FILE_DIRECTORY) {
       file.children.push_back(element("type", "directory"));
-    } else if (item.info.linkCount > 1) {
-      xml::Element type = element("type", "hardlink");
-      type.attributes.push_back(
-          {"link", item.hardOf == 0 ? std::string("original")
-                                    : std::to_string(item.hardOf)});
-      file.children.push_back(type);
     } else {
       file.children.push_back(element("type", "file"));
     }
 
     file.children.push_back(element("name", item.name));
 
-    // The entries come last to first, as in Apple's packages: libxar
-    // extracts the last element of the table first, so the first hard link
-    // of a file (which has the data) is written before the others.
+    // The entries come last to first, as in Apple's packages.
     for (size_t k = item.packed ? 0 : item.children.size(); k-- > 0;)
       file.children.push_back(std::move(built[item.children[k]]));
 

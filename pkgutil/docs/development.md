@@ -84,8 +84,8 @@ These things differ:
   This tool writes the owner 0:0 and sorts by name, and it refuses a symbolic link named `Scripts`.
 - **Table of contents:** `--flatten` stores no owner, group, ctime or atime. Apple's tool does,  
   and it writes uninitialized memory into some `FinderCreateTime` elements.
-- **Hard links:** both tools write them the same way with `--flatten`.  
-  Apple's `--expand` fails for such a package, also for its own.
+- **Hard links:** `--flatten` writes copies. Apple's tool stores links,  
+  and its own `--expand` then fails with "Problem extracting file from package".
 - **Symbolic links** without a target are stored. Apple's `--flatten` fails.
 - **Names:** Apple's `--flatten` writes control characters as they are and cannot expand the package itself.  
   This tool refuses them.

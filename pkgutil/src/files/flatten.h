@@ -32,8 +32,9 @@ namespace files {
 // are compressed in memory. Apple's tool writes more metadata (the numbers
 // and names of the owner and group, ctime and atime, device and inode) and
 // compresses with bzip2; this tool writes the type, name, mode, mtime and,
-// for a symbolic link, the target, and marks hard links by the id of the
-// first of them. A name or link target that is not UTF-8 or has a character
+// for a symbolic link, the target. Hard links become copies (Apple's tool
+// stores them as links, which its own --expand cannot unpack), except in a
+// Scripts archive, where they stay links as in Apple's. A name or link target that is not UTF-8 or has a character
 // that XML 1.0 does not allow is refused with "pkgutil: ..." and the path,
 // and no package is written. So is a Payload directory, at the top or in a
 // directory at the top, since its files would be missing from the payload. So

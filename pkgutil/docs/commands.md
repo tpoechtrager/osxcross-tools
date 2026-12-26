@@ -68,7 +68,7 @@ A `Payload` directory, as `--expand-full` writes it, is refused.
 - **Names** must be valid UTF-8 and must not contain control characters, except for tabs and line breaks.
 - **Limits:** a package can have about 100,000 files, 64 GiB of data and 253 levels of directories.  
   The files in `Payload` do not count.
-- **Hard links** in the directory are stored as links. Apple's `pkgutil` cannot unpack such a package.
+- **Hard links** become copies, except in a `Scripts` directory. Apple's `pkgutil` cannot unpack a package with links.
 
 Set `SOURCE_DATE_EPOCH=<seconds>` (extension) to use a fixed creation time.
 
