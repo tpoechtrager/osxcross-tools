@@ -2,6 +2,7 @@
 
 - [base](#base)
 - [crypto](#crypto)
+- [tls](#tls)
 - [codesign](#codesign)
 - [formats](#formats)
 - [resources](#resources)
@@ -26,7 +27,9 @@ The comments in the headers describe the functions.
 | `xml/scanner.h` | Splits XML into tokens. The property list reader uses it. |
 | `xml/element.h` | Reads XML into a tree, with limits and a few rules in `Settings` |
 | `xml/writer.h` | Writes XML in the layout of libxml2 |
-| `http/http.h` | HTTP POST requests, for timestamp servers |
+| `http/http.h` | HTTP requests with a time limit, optionally through a proxy |
+| `http/response.h` | Parser for HTTP responses |
+| `http/stream.h` | Interfaces for the connection. The module `tls` implements them for `https`. |
 | `macho/` | Reads and edits Mach-O files, also universal ones |
 | `hmap/hmap.h` | Reads and writes header maps (`.hmap`) |
 | `udif/trailer.h` | Trailer of a disk image. The readers for disk images are in `formats/image/`. |
@@ -69,6 +72,25 @@ The other parts use this interface:
 | `identity/` | Finds signing identities and adds missing certificates of Apple |
 | `cms/` | CMS signatures and timestamps |
 | `trust/` | Checks a certificate chain up to a fixed root, for one purpose and at a given time. It does not check revocation. |
+
+## tls
+
+`tls.h` has a `Connector` for `http/http.h`, which then can use `https`:
+
+```cpp
+http::send(request, &tls::getConnector(), deadline, response, error);
+```
+
+The certificate and the host name are always checked, and TLS 1.2 is the oldest version.  
+Redirects are not followed. The caller gets the response with its status.
+
+| Path | Contents |
+|---|---|
+| `openssl/`, `mbedtls/` | The [two implementations](building.md#variables-of-the-tls-library), each with the program that tests the library during the build |
+| `trust.cpp` | Finds the root certificates |
+| `tls-choose.sh`, `tls-check.sh`, `fetch-mbedtls.sh` | Choose the library during the build |
+
+Only the tools that need `https` use this module, because it links `libssl` or downloads Mbed TLS.
 
 ## codesign
 
@@ -149,6 +171,7 @@ The [coding style](../../CODING_STYLE.md#layers-and-includes) has the complete r
 
 - `base`: the directories `platform`, `plist`, `json`, `xml`, `http` and `util` form the lowest layer.  
   `macho`, `hmap` and `udif` can use them. `xml` only uses `util`.
+- `tls`: only uses `platform`, `http` and `util`.
 - `codesign`: `requirements` can use `blob`, `signature` can use both, `verify` can use these three, `bundle` can use all of these, and `distribution` also `bundle`. `ticket` uses none of them.
 - `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`.
 
@@ -156,7 +179,8 @@ Only one place includes the headers of an external library:
 
 | Header | Included by |
 |---|---|
-| OpenSSL | `crypto/openssl/` |
+| OpenSSL | `crypto/openssl/`, `tls/openssl/` |
+| Mbed TLS | `tls/mbedtls/` |
 | `lzma.h` | `formats/compress/xz.cpp` |
 | `bzlib.h` | `formats/compress/bzip2.cpp` |
 | `lzfse.h` | `formats/compress/lzfse.cpp` |

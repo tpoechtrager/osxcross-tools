@@ -28,7 +28,7 @@ cd "$(dirname "$0")" || exit 1
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 # The directories with the project's sources, one rule each. tests/ and fuzz/
 # are the other two rules.
-SOURCE_DIRS=(base codesign crypto formats pch tools)
+SOURCE_DIRS=(base codesign crypto formats pch tls tools)
 RULE_DIRS=("${SOURCE_DIRS[@]}" tests fuzz)
 
 status=0
@@ -118,6 +118,13 @@ if [ ! -f "$BZ_DIR/bzlib.h" ]; then
     "$BZ_DIR" 1>&2 || status=1
 fi
 
+# The headers of Mbed TLS, for tls/mbedtls/.
+MB_DIR=obj/mbedtls-src
+if [ ! -f "$MB_DIR/include/mbedtls/ssl.h" ]; then
+  sh formats/third_party/fetch.sh mbedtls \
+    formats/third_party/mbedtls/download "$MB_DIR" 1>&2 || status=1
+fi
+
 # The certificates of formats/archive/apple-roots.cpp and
 # crypto/identity/apple-certificates.cpp.
 if [ ! -f obj/apple-roots/apple-roots.inc ] ||
@@ -132,11 +139,13 @@ sh formats/known-archives/make-table.sh formats/known-archives/manifest.tsv \
   obj/known-archives 1>&2 || status=1
 
 # The flags that the Makefiles pass; their values do not matter here.
-# The defines that the Makefiles pass for the crypto backends; their values do
-# not matter here.
 FLAGS=(-std=c++11 -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR" -Iobj
        -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1 -DOSXCROSS_TOOLS_CRYPTO_BUILTIN=1
-       -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"openssl"')
+       -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"openssl"'
+       -isystem "$MB_DIR/include" -isystem "$MB_DIR/tf-psa-crypto/include"
+       -isystem "$MB_DIR/tf-psa-crypto/drivers/builtin/include"
+       -DOSXCROSS_TOOLS_TLS_OPENSSL=1 -DOSXCROSS_TOOLS_TLS_MBEDTLS=1
+       -DOSXCROSS_TOOLS_TLS_REASON='"x"')
 TEST_FLAGS=("${FLAGS[@]}" -DUT_COMMON_DIR='"x"' -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources
@@ -248,14 +257,16 @@ report "files without a license header" "${missing%$'\n'}"
 # and the base. codesign/ includes itself, crypto/ and the base. In it, blob/
 # includes only itself and the base, requirements/ also blob/, signature/
 # both, verify/ all three, bundle/ all four, and distribution/ all five.
-# ticket/ stands alone.
+# ticket/ stands alone. tls/ includes only itself and the base.
 # formats/ may include crypto/, and in it compress uses nothing of the other
 # directories, archive may use compress, and image both. The tests of a
 # directory follow the rule of the directory and may also include the harness
 # and the test framework.
 # Only compress/xz.cpp includes lzma.h, only compress/gzip.cpp,
-# gzip-reference.cpp and zlib.cpp include libdeflate.h, only compress/bzip2.cpp includes bzlib.h, only compress/lzfse.cpp includes lzfse.h, and only
-# crypto/openssl/ includes the headers of OpenSSL.
+# gzip-reference.cpp and zlib.cpp include libdeflate.h, only compress/bzip2.cpp includes
+# bzlib.h, and only compress/lzfse.cpp includes lzfse.h. Only crypto/openssl/
+# and tls/openssl/ include the headers of OpenSSL, and only tls/mbedtls/ those
+# of Mbed TLS.
 layerViolations=""
 LAYER_DIRS=()
 check_layer() {
@@ -278,6 +289,7 @@ BASE_LOW='common/base/(plist|util|platform|http|json|xml)'
 BASE='common/base/(plist|util|platform|http|json|xml|macho|hmap|udif)'
 CRYPTO='common/crypto'
 check_layer crypto "$BASE|$CRYPTO|apple-roots"
+check_layer tls 'common/base/(util|platform|http)|common/tls'
 check_layer codesign/blob "$BASE|common/codesign/blob"
 check_layer codesign/requirements \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements)"
@@ -316,6 +328,7 @@ for dir in plist util platform http json xml; do
   check_layer "tests/base/$dir" "$BASE_LOW|$TESTS"
 done
 check_layer tests/crypto "$BASE|$CRYPTO|$TESTS|common/tests/crypto"
+check_layer tests/tls "$BASE_LOW|$CRYPTO|common/tls|$TESTS"
 check_layer tests/formats/compress \
   "$BASE|$CRYPTO|common/formats/compress|$TESTS"
 check_layer tests/formats/archive \
@@ -376,6 +389,7 @@ check_wrapper lzma.h 'formats/compress/xz\.cpp'
 check_wrapper libdeflate.h 'formats/compress/(gzip|gzip-reference|zlib)\.cpp'
 check_wrapper bzlib.h 'formats/compress/bzip2\.cpp'
 check_wrapper lzfse.h 'formats/compress/lzfse\.cpp'
-check_wrapper 'openssl/[a-z0-9_]+\.h' 'crypto/openssl/[a-z]+\.(cpp|h)|tests/(harness|crypto)/[a-z-]+\.(cpp|h)'
+check_wrapper 'openssl/[a-z0-9_]+\.h' '(crypto|tls)/openssl/[a-z]+\.(cpp|h)|tests/(harness|crypto)/[a-z-]+\.(cpp|h)'
+check_wrapper '(mbedtls|psa)/[a-z0-9_]+\.h' 'tls/mbedtls/[a-z]+\.(cpp|h)'
 
 exit $status

@@ -15,14 +15,6 @@
 
 namespace http {
 
-int getRemainingTime(Clock::time_point deadline) {
-  const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-      deadline - Clock::now());
-  const long long day = 24 * 60 * 60 * 1000;
-  return static_cast<int>(
-      left.count() <= 0 ? 0 : left.count() < day ? left.count() : day);
-}
-
 namespace {
 
 class PlainStream : public Stream {

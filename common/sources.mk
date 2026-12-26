@@ -16,6 +16,9 @@ shell_quote = '$(subst ','\'',$(1))'
 # name.
 shell_cksum = $(shell printf '%s' $(call shell_quote,$(1)) | cksum | tr ' ' -)
 
+# Module "tls": libosxcross-tools-tls.a. TLS for https; tls/tls.mk sets
+# MODULE_SRCS_tls, because it depends on the libraries that are used.
+
 # Module "formats": libosxcross-tools-formats.a. The file formats and
 # compression of the tools; formats/external.mk has the libraries they use.
 MODULE_SRCS_formats = \

@@ -4,7 +4,7 @@
 #
 #   make              builds obj/unit-tests and the test data
 #   make check        checks known-archives, build-info.sh and the choice of
-#                     OpenSSL, and runs tests/run.sh
+#                     OpenSSL and Mbed TLS, and runs tests/run.sh
 #   make clean
 #
 #   CXX=...           the C++ compiler (default: clang++, else g++)
@@ -93,7 +93,7 @@ FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
 TEST_OBJS = $(patsubst $(TESTS)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
             $(FRAMEWORK_OBJS)
 
-COMMON_MODULES = formats resources codesign
+COMMON_MODULES = formats resources codesign tls
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS)
 include $(ROOT)/library.mk
 
@@ -163,6 +163,7 @@ check:
 	PYTHON='$(PYTHON)' sh $(ROOT)/formats/known-archives/check-known-archives.sh
 	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-build-info.sh
 	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-openssl.sh
+	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-tls.sh
 	$(TESTS)run.sh
 
 clean:

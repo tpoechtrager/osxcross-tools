@@ -3,6 +3,7 @@
 - [How the build works](#how-the-build-works)
 - [Precompiled header](#precompiled-header)
 - [Variables of the crypto library](#variables-of-the-crypto-library)
+- [Variables of the TLS library](#variables-of-the-tls-library)
 - [Variables of the formats library](#variables-of-the-formats-library)
 - [Keys in memory](#keys-in-memory)
 
@@ -28,7 +29,7 @@ If two builds need the same library at the same time, one waits for the other (`
 
 **Checks of the system:** the first build checks OpenSSL  
 and the compression libraries of the system, all at the same time.  
-The results for the compression libraries are kept for the next build. OpenSSL is checked  
+The results for the compression libraries are kept for the next build. OpenSSL and Mbed TLS are checked  
 [in every build](#choice-of-openssl).
 
 ## Precompiled header
@@ -82,6 +83,45 @@ The line that starts with `crypto:` names the version or the reason.
 
 Only `openssl.cpp` is compiled with `OPENSSL_CFLAGS`.  
 Tested versions: OpenSSL 3.0.0, 3.2.0, 3.5 and 4.1.1, LibreSSL 3.4.1, 3.8.4 and 4.4.0.
+
+## Variables of the TLS library
+
+A tool with the module `tls` can use `https`. TLS comes from the first of these libraries that works:
+
+1. OpenSSL or LibreSSL
+2. the installed Mbed TLS, 3.6 or any 4.x
+3. Mbed TLS [4.1.2](../formats/third_party/mbedtls/README.md), which the build downloads and links statically
+
+Without any of them, the build still succeeds. It says at its end that `https` does not work, and why.  
+The line that starts with `tls:` names the library.  
+After a failed download, builds do not try again for 15 minutes, except with `ENABLE_MBEDTLS=1`.
+
+`ENABLE_OPENSSL`, `OPENSSL_CFLAGS`, `OPENSSL_LIBS` and `OPENSSL_PROBE_SECONDS` work as for the crypto library.  
+`OPENSSL_LIBS` can leave out `libssl`: it is added next to `libcrypto`.
+
+| Variable | Effect |
+|---|---|
+| `ENABLE_MBEDTLS=auto` | Use Mbed TLS if there is no OpenSSL that works. This is the default. |
+| `ENABLE_MBEDTLS=1` | Require Mbed TLS, also in addition to OpenSSL. |
+| `ENABLE_MBEDTLS=0` | Do not use Mbed TLS. |
+| `SYSTEM_MBEDTLS=<mode>` | `auto`: use the installed Mbed TLS if it passes a test (default). `1`: use only this one. `0`: always build it from source, which is the default for Windows. |
+| `SYSTEM_MBEDTLS_CFLAGS=<flags>`, `SYSTEM_MBEDTLS_LIBS=<flags>` | Flags for the installed Mbed TLS, instead of those from `pkg-config`. |
+| `MBEDTLS_SOURCE=<path>` | Use this source archive or directory instead of a download. |
+| `MBEDTLS_DOWNLOAD=<dir>` | Keep the downloaded archive here. |
+| `MBEDTLS_CFLAGS=<flags>` | Compile Mbed TLS with these flags. The default is `-O2`. |
+| `MBEDTLS_DOWNLOAD_SECONDS=<num>`, `MBEDTLS_BUILD_SECONDS=<num>` | Limit the time of the download, and of download and build together. |
+
+The test of a library makes a TLS connection in memory, with a valid certificate and one for another host.  
+In a cross build it is only compiled and linked. OpenSSL is not used there unless `ENABLE_OPENSSL=1` is set.
+
+If a program contains both libraries, it uses OpenSSL.  
+`OSXCROSS_TOOLS_TLS=openssl` or `OSXCROSS_TOOLS_TLS=mbedtls` selects one when it runs.
+
+The root certificates come from the file in `SSL_CERT_FILE`, or from the usual places of the system.  
+Windows checks the certificates itself. This was tested there with valid, expired and self-signed certificates  
+and with a wrong host name.
+
+Tested versions: OpenSSL 3.0.0, 3.2.0, 3.5 and 4.1.1, LibreSSL 3.4.1, 3.8.4 and 4.4.0, Mbed TLS 3.6.5, 3.6.8, 4.1.2 and 4.3.0.
 
 ## Variables of the formats library
 

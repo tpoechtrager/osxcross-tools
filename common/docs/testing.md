@@ -1,7 +1,7 @@
 # Tests
 
 - [Running the tests](#running-the-tests)
-- [Choice of OpenSSL](#choice-of-openssl)
+- [Choice of OpenSSL and Mbed TLS](#choice-of-openssl-and-mbed-tls)
 - [Coverage](#coverage)
 - [Coding style](#coding-style)
 - [Incremental builds](#incremental-builds)
@@ -35,16 +35,31 @@ Helpers are in `tests/harness/`. Scripts in `tests/scripts/` create the test dat
 Some tests compare the results with the program `openssl`. They prefer OpenSSL 3.  
 If there is only LibreSSL, as on macOS, the tests that need OpenSSL 3 are skipped.
 
-## Choice of OpenSSL
+## Choice of OpenSSL and Mbed TLS
 
-`make check` also runs this script. It builds a small program with missing, old and damaged libraries  
-and checks that every default build succeeds:
+`make check` also runs these scripts. They build a small program with missing, old and damaged libraries  
+and check that every default build succeeds:
 
 ```sh
 common/tests/scripts/check-openssl.sh
+common/tests/scripts/check-tls.sh
 ```
 
-`OPENSSL_CFLAGS` and `OPENSSL_LIBS` select the OpenSSL or LibreSSL to test with.
+`OPENSSL_CFLAGS` and `OPENSSL_LIBS` select the OpenSSL or LibreSSL to test with,  
+`SYSTEM_MBEDTLS_CFLAGS` and `SYSTEM_MBEDTLS_LIBS` the Mbed TLS. The scripts need no network.  
+Cases without a library or source archive are skipped.
+
+To run the tests of `https` with both libraries:
+
+```sh
+ENABLE_MBEDTLS=1 common/tests/run.sh tls/
+```
+
+This script connects to a public server and is not part of `make check`:
+
+```sh
+ENABLE_MBEDTLS=1 common/tests/scripts/check-tls-online.sh
+```
 
 ## Coverage
 

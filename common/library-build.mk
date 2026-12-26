@@ -1,6 +1,6 @@
 # Builds one library of common/. Run by library.mk, which sets MODULE
-# (formats, resources, codesign, crypto or base), LIB_DIR (the variant directory) and V,
-# and passes the compiler and the flags in COMMON_LIB_CXX and COMMON_LIB_FLAGS,
+# (formats, resources, codesign, tls, crypto or base), LIB_DIR (the variant
+# directory) and V, and passes the compiler and the flags in COMMON_LIB_CXX and COMMON_LIB_FLAGS,
 # and in COMMON_LIB_PCH the file with the option for the precompiled header, if
 # it is used.
 
@@ -71,6 +71,25 @@ $(OPENSSL_OBJ): $(HERE)crypto/openssl/openssl.cpp
 	$(call show,CXX $(notdir $<))
 	$(Q)$(COMMON_LIB_CXX) $(COMMON_LIB_FLAGS) $(OPENSSL_CFLAGS) -c -o $@ $<
 endif
+endif
+
+# The same for the backends of TLS. library.mk passes the sources and what is
+# used (tls/tls.mk).
+ifeq ($(MODULE),tls)
+TLS_OBJS = $(LIB_DIR)/o/tls
+ifeq ($(ENABLE_OPENSSL),1)
+$(TLS_OBJS)/openssl/openssl.o: $(HERE)tls/openssl/openssl.cpp
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(COMMON_LIB_CXX) $(COMMON_LIB_FLAGS) $(OPENSSL_CFLAGS) -c -o $@ $<
+else
+$(TLS_OBJS)/openssl/openssl.o: $(TLS_PROBE_DIR)/openssl/tls/openssl/openssl.o
+	@mkdir -p $(@D)
+	$(Q)cp $< $@
+endif
+$(TLS_OBJS)/mbedtls/mbedtls.o: $(TLS_PROBE_DIR)/$(filter system own,$(TLS_USED))/tls/mbedtls/mbedtls.o
+	@mkdir -p $(@D)
+	$(Q)cp $< $@
 endif
 
 # The archive is written again from all objects, so that an object that left

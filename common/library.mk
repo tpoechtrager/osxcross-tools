@@ -27,6 +27,9 @@
 #
 # Output variables:
 #
+#   TLS_NOTICE            the last command of the rule of "all" in a tool with
+#                         the module tls: a notice if the build has no TLS, or
+#                         empty
 #   COMMON_LIBS           the library files in link order: a module before the
 #                         modules it depends on
 #   CXX_ID                changes with the version of CXX, for the .config
@@ -42,10 +45,10 @@
 #                         them after COMMON_LIBS
 #   COMMON_LINK, COMMON_LINK_AGAIN
 #                         the start and the end of the command that links a
-#                         program. If it fails with an OpenSSL that the build
-#                         chose itself, they build the program once more without
-#                         it (link-again.sh). The objects of the programs must
-#                         not depend on the choice of OpenSSL, because this
+#                         program. If it fails with an OpenSSL or Mbed TLS that
+#                         the build chose itself, they build the program once
+#                         more without it (link-again.sh). The objects of the
+#                         programs must not depend on that choice, because this
 #                         happens next to the other commands of the build.
 #
 # Each library is built by a make of its own (library-build.mk) into
@@ -66,6 +69,11 @@
 #   formats  formats/ (libosxcross-tools-formats.a), needs crypto and base.
 #            The libraries it uses are in formats/external.mk (SYSTEM_LZMA,
 #            SYSTEM_LIBDEFLATE, SYSTEM_BZIP2, XZ_SOURCE, ...)
+#   tls      tls/ (libosxcross-tools-tls.a), needs base. The backends are
+#            chosen in tls/tls.mk (ENABLE_OPENSSL, ENABLE_MBEDTLS,
+#            SYSTEM_MBEDTLS, MBEDTLS_SOURCE); there may be none. Only the
+#            tools that use https take this module, because it links libssl or
+#            downloads Mbed TLS.
 #   crypto   crypto/ (libosxcross-tools-crypto.a), needs base. The
 #            backends are chosen in crypto/crypto.mk (ENABLE_OPENSSL,
 #            OPENSSL_CFLAGS, OPENSSL_LIBS, BUILTIN, CRYPTO); the result of
@@ -82,11 +90,12 @@ COMMON_LIB_REPO := $(abspath $(COMMON_LIB_HERE)..)
 include $(COMMON_LIB_HERE)sources.mk
 
 # All modules in link order, and the modules that each one needs.
-COMMON_LIB_ORDER = formats resources codesign crypto base
+COMMON_LIB_ORDER = formats resources codesign tls crypto base
 COMMON_LIB_DEPS_formats = crypto base
 COMMON_LIB_DEPS_codesign = crypto base
 COMMON_LIB_DEPS_resources = base
 COMMON_LIB_DEPS_crypto = base
+COMMON_LIB_DEPS_tls = base
 COMMON_LIB_DEPS_base =
 
 COMMON_MODULES ?= base
@@ -187,6 +196,17 @@ else
 COMMON_LIB_FLAGS_formats =
 COMMON_LIB_CONFIG_formats =
 endif
+TLS_NOTICE =
+ifneq ($(filter tls,$(COMMON_LIB_MODULES)),)
+TLS_OBJ = $(COMMON_LIB_OBJ)
+TLS_TARGET = $(COMMON_LIB_TARGET)
+include $(COMMON_LIB_HERE)crypto/openssl-flags.mk
+include $(COMMON_LIB_HERE)tls/tls.mk
+COMMON_LIB_FLAGS_tls = $(COMMON_LIB_FLAGS) $(TLS_FLAGS)
+COMMON_LIB_CONFIG_tls = $(TLS_CONFIG)
+COMMON_LIB_PCH_tls = $(call common_lib_pch,$(TLS_FLAGS))
+COMMON_LIB_LIBS += $(TLS_LIBS)
+endif
 COMMON_LIB_FLAGS_resources = $(COMMON_LIB_FLAGS)
 COMMON_LIB_CONFIG_resources =
 COMMON_LIB_PCH_resources = $(COMMON_PCH_FILE)
@@ -232,22 +252,44 @@ $(foreach v,ENABLE_OPENSSL BUILTIN CRYPTO CRYPTO_MD5_ONLY OPENSSL_CFLAGS \
   $(eval $(call common_lib_crypto_export,$(v))))
 endif
 
+ifneq ($(filter tls,$(COMMON_LIB_MODULES)),)
+define common_lib_tls_export
+$(COMMON_LIB_DIR_tls)/libosxcross-tools-tls.a: export $(1) := $$($(1))
+endef
+$(foreach v,ENABLE_OPENSSL OPENSSL_CFLAGS TLS_PROBE_DIR TLS_USED MODULE_SRCS_tls,\
+  $(eval $(call common_lib_tls_export,$(v))))
+endif
+
 # The makes that this one runs, such as those of the tools in the root, do not
-# test OpenSSL again if they use the same flags.
+# test the libraries again if they use the same flags.
 ifneq ($(OPENSSL_PROBE),)
 export OSXCROSS_TOOLS_OPENSSL_PROBE := $(OPENSSL_PROBE)
 export OSXCROSS_TOOLS_OPENSSL_PROBE_FOR := $(OPENSSL_PROBE_FOR)
+endif
+ifneq ($(TLS_PROBE),)
+export OSXCROSS_TOOLS_TLS_PROBE := $(TLS_PROBE)
+export OSXCROSS_TOOLS_TLS_PROBE_FOR := $(TLS_PROBE_FOR)
 endif
 
 # The + gives the jobs of this make to the one of link-again.sh, but it would
 # also run the command in a make -n.
 COMMON_LINK =
 COMMON_LINK_AGAIN =
-ifeq ($(ENABLE_OPENSSL)$(OPENSSL_USED),auto1)
+COMMON_LINK_WITHOUT := $(or \
+  $(if $(filter auto,$(ENABLE_OPENSSL)),$(if $(OPENSSL_USED)$(filter openssl,$(TLS_USED)),ENABLE_OPENSSL=0)),\
+  $(if $(filter auto,$(SYSTEM_MBEDTLS)),$(if $(filter system,$(TLS_USED)),SYSTEM_MBEDTLS=0)),\
+  $(if $(filter auto,$(ENABLE_MBEDTLS)),$(if $(filter own,$(TLS_USED)),ENABLE_MBEDTLS=0)))
+ifneq ($(COMMON_LINK_WITHOUT),)
 COMMON_LINK = $(if $(findstring n,$(firstword -$(MAKEFLAGS))),,+)
 COMMON_LINK_AGAIN = || sh $(COMMON_LIB_HERE)link-again.sh $(MAKE) \
-  $(abspath $(firstword $(MAKEFILE_LIST))) $@
+  $(abspath $(firstword $(MAKEFILE_LIST))) $@ $(COMMON_LINK_WITHOUT)
 endif
+
+# Run by link-again.sh. The notice comes from the last of these makes: the
+# others chose a library.
+.PHONY: common-link-again
+common-link-again: $(COMMON_LINK_PROGRAM)
+	$(TLS_NOTICE)
 
 .PHONY: FORCE
 FORCE:

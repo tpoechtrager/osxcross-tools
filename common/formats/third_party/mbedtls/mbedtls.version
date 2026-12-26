@@ -1,0 +1,6 @@
+# The Mbed TLS that the tools build (see README.md). Read by fetch.sh (sh)
+# and by mbedtls.mk (make), so keep it to NAME=value lines without quotes.
+MBEDTLS_VERSION=4.1.2
+MBEDTLS_SHA256=392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126
+MBEDTLS_URL=https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.2/mbedtls-4.1.2.tar.bz2
+MBEDTLS_SUFFIX=tar.bz2

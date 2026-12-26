@@ -37,8 +37,15 @@ enum Result {
   RESULT_UNTRUSTED  // the certificate of the server is not valid for it
 };
 
-// The milliseconds until 'deadline', at least 0.
-int getRemainingTime(Clock::time_point deadline);
+// The milliseconds until 'deadline', at least 0. Inline for the backends of
+// TLS: the build tests them without this library.
+inline int getRemainingTime(Clock::time_point deadline) {
+  const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+      deadline - Clock::now());
+  const long long day = 24 * 60 * 60 * 1000;
+  return static_cast<int>(
+      left.count() <= 0 ? 0 : left.count() < day ? left.count() : day);
+}
 
 // Used by one thread at a time. On failure, 'error' is a text for the user;
 // for RESULT_TIMED_OUT it is empty, because the caller knows what it waited

@@ -19,7 +19,9 @@ ifeq ($(CRYPTO_CLEAN_ONLY),)
 ifeq ($(origin OPENSSL_CFLAGS),undefined)
 OPENSSL_CFLAGS := $(shell pkg-config --cflags libcrypto 2>/dev/null)
 endif
+# OPENSSL_LIBS_DEFAULT is 1 if OPENSSL_LIBS does not come from the user.
 ifeq ($(origin OPENSSL_LIBS),undefined)
+OPENSSL_LIBS_DEFAULT := 1
 OPENSSL_LIBS := $(or $(shell pkg-config --libs libcrypto 2>/dev/null),\
                      -lcrypto)
 endif

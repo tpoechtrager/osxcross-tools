@@ -1,6 +1,6 @@
 # Third-party libraries
 
-The tools use three libraries (through `common/formats/`), and a fourth with `LZFSE=1`. Each has a
+The tools use three libraries (through `common/formats/`), and a fourth with `LZFSE=1`. The module `tls` uses a fifth. Each has a
 directory with its version, a make fragment and a probe program, and a README with the details:
 
 | Library | Used for | Directory |
@@ -9,6 +9,7 @@ directory with its version, a make fragment and a probe program, and a README wi
 | libdeflate | gzip output, zlib data (XAR, UDIF, HFS+) | [libdeflate/](libdeflate/README.md) |
 | libbz2 (bzip2) | bzip2 blocks of disk images, bzip2 XAR members and files | [bzip2/](bzip2/README.md) |
 | LZFSE (Apple) | LZFSE data of Apple Archive streams, AEA files, ULFO images and HFS+ and APFS files, only with `LZFSE=1` (default `0`) | [lzfse/](lzfse/README.md) |
+| Mbed TLS | `https`, in tools with the module `tls` if there is no OpenSSL | [mbedtls/](mbedtls/README.md) |
 | Apple root and intermediate certificates | Trust anchors for AEA, XIP and package signatures, plus issuers for signing identities | [apple-roots/](apple-roots/README.md) |
 
 ## System library or pinned version
@@ -21,6 +22,9 @@ last one only matters with `LZFSE=1`):
 - `1`: use the system library. The build stops with the reason if the test fails.
 - `0`: always build the pinned version. Release builds use this (and a MinGW build does it
   without being asked: the default there is `0`).
+
+Mbed TLS has other rules, because a build must succeed without it. They are in  
+[Building the libraries](../../docs/building.md#variables-of-the-tls-library).
 
 The flags for a system library come from `pkg-config` (`SYSTEM_<NAME>_CFLAGS` and
 `SYSTEM_<NAME>_LIBS` replace them; without `pkg-config`: `-llzma`, `-ldeflate`, `-lbz2`). The build
@@ -50,7 +54,7 @@ the last run is in the same directory.
 
 `fetch.sh <library> <download dir> <destination dir>` reads `<library>/<library>.version`
 (`XZ_VERSION`, `XZ_SHA256`, `XZ_URL` and the same for the others), downloads the release tarball
-with the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exists, checks its
+(`<LIBRARY>_SUFFIX` names its type, default `tar.gz`) with the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exists, checks its
 SHA-256 and unpacks it. It stops with a message if no download tool exists (the message says to
 download the file and set `<LIBRARY>_SOURCE=<file>`), or if the checksum differs.
 

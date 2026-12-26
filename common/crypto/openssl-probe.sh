@@ -79,9 +79,9 @@ fi
 
 # TMPDIR: a make and compilers that are ended at the time limit leave files.
 CS_OBJS="crypto/crypto.o crypto/openssl/openssl.o crypto/openssl/probe.o" \
-  TMPDIR="$dir" \
+  CS_LIBRARY_OBJS=crypto/openssl/openssl.o TMPDIR="$dir" \
   MAKEFLAGS='' "$CS_MAKE" --no-print-directory -j3 \
-  -f "$CS_ROOT/common/crypto/openssl-probe.mk" >> "$log" 2>&1 ||
+  -f "$CS_ROOT/common/probe-objects.mk" >> "$log" 2>&1 ||
   finish "0 openssl.cpp does not build with $version (see $shownLog)"
 
 echo "$CS_CXX $CS_LDFLAGS -o probe ... $CS_LIBS" >> "$log"

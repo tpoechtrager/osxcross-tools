@@ -14,12 +14,13 @@ This page and the guides are for developers. All tools use this code except `mac
 
 ## Libraries
 
-There are five static libraries, one for each module:
+There are six static libraries, one for each module:
 
 | Module | Contents | Depends on |
 |---|---|---|
 | [base](base/) | Operating system functions, property lists, JSON, XML, Mach-O files and helpers | |
 | [crypto](crypto/) | Hashes, signatures and certificates | `base` |
+| [tls](tls/) | TLS for `https`, with OpenSSL, LibreSSL or Mbed TLS | `base` |
 | [codesign](codesign/) | Apple's code signatures and code requirements | `crypto`, `base` |
 | [formats](formats/) | Archives, disk images, compression and extraction | `crypto`, `base` |
 | [resources](formats/resources/) | String catalogs and app icons | `base` |
@@ -77,7 +78,7 @@ make check                   # these tests and those of the tools
 | Guide | Covers |
 |---|---|
 | [docs/modules.md](docs/modules.md) | Directories and headers of each module. |
-| [docs/building.md](docs/building.md) | Build of the libraries, and variables for OpenSSL and compression. |
+| [docs/building.md](docs/building.md) | Build of the libraries, and variables for OpenSSL, Mbed TLS and compression. |
 | [docs/platform.md](docs/platform.md) | Files, processes and threads on POSIX systems and Windows. |
 | [docs/ordered-pool.md](docs/ordered-pool.md) | Running jobs in parallel and getting the results in order. |
 | [docs/testing.md](docs/testing.md) | Tests, coverage and incremental builds. |
