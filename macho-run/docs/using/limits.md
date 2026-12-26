@@ -14,6 +14,8 @@
   Without the optional library `security`, for example after `make CORE=1`, it rejects every certificate.
 - **`arm64e`:** pointer signatures are only checked under Unicorn, and only in macOS programs.  
   Everywhere else, `arm64e` programs run without these checks.
+- **Programs started by the host:** a macOS program that a shell of the host or another Linux program starts  
+  needs [binfmt_misc](binfmt.md). Without it, the shell reports `Exec format error`.
 
 ## Native mode
 
