@@ -50,7 +50,8 @@ std::vector<std::string> getBuildDirectories(const settings::Table &table);
 
 // Creates a build directory with its parents and marks it. One that exists is
 // left alone and gets no mark, even if it is empty, as with Xcode. False with
-// a message if it cannot be created.
+// a message if it cannot be created, such as through a link to a directory
+// that does not exist.
 bool makeBuildDirectory(const std::string &path, std::string &error);
 
 // If the directory has the mark. On macOS, that of Xcode counts, too. A

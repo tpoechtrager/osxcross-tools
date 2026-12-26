@@ -923,16 +923,18 @@ bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
 
   // A clean that is about to end can remove the directories before they are
   // locked. With the locks, all of them are created again.
-  for (bool haveLocks = false;;) {
+  std::string lost;
+
+  for (int attempt = 0; attempt < 10; ++attempt) {
     for (const std::string &dir : dirs) {
       if (!makeBuildDirectory(dir, error))
         return false;
     }
 
-    if (haveLocks)
+    if (attempt && lost.empty())
       return true;
 
-    haveLocks = true;
+    lost.clear();
 
     for (const Target &target : targets) {
       const std::string objRoot = target.table.get("OBJROOT");
@@ -940,9 +942,14 @@ bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
       if (!lock.lock(objRoot, error))
         return false;
 
-      haveLocks &= objRoot.empty() || lock.holds(objRoot);
+      if (!objRoot.empty() && !lock.holds(objRoot))
+        lost = objRoot;
     }
   }
+
+  error = "unable to lock the build directory '" + lost +
+          "': it is removed or replaced again and again";
+  return false;
 }
 
 bool cleanBuild(const std::vector<Target> &targets,

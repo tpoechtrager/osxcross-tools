@@ -425,6 +425,25 @@ TEST("clean keeps an empty directory that was there before the build") {
   CHECK(util::pathExists(dir + "/build/Release/tool"));
 }
 
+TEST("a build directory that is a link to nothing is an error") {
+  // Without the check, the build never ends.
+  for (const std::string setting : {"SYMROOT", "OBJROOT"}) {
+    ut::Context context(setting);
+    const std::string dir = harness::copyProject("tool");
+    const std::string link = dir + "/link";
+    const std::string gone = ut::tmpDir() + "/gone";
+    REQUIRE(util::removeTree(link));
+    REQUIRE(ut::makeSymlink(gone, link));
+    const ut::RunResult result =
+        build(dir, {"-alltargets", "ARCHS=x86_64", setting + "=" + link});
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.err, "unable to create '" + link +
+                                   "': it is a symbolic link to '" + gone +
+                                   "', which does not exist");
+    CHECK(!util::pathExists(gone));
+  }
+}
+
 TEST("clean without a build directory") {
   const std::string dir = harness::copyProject("tool");
   const ut::RunResult result = build(dir, {"-alltargets", "clean"});

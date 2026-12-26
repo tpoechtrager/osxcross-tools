@@ -53,10 +53,32 @@ std::vector<std::string> getBuildDirectories(const settings::Table &table) {
 }
 
 bool makeBuildDirectory(const std::string &path, std::string &error) {
-  if (path.empty() || util::pathExists(path))
+  if (path.empty())
     return true;
 
   platform::FileInfo info;
+
+  if (util::pathExists(path)) {
+    // Also through a link.
+    if (platform::getFileInfo(path, /*followLinks=*/true, info)) {
+      if (info.type == platform::FILE_DIRECTORY)
+        return true;
+
+      error = "unable to create '" + path + "': it is not a directory";
+      return false;
+    }
+
+    std::string target;
+    error = "unable to create '" + path + "': ";
+
+    if (util::readLink(path, target))
+      error += "it is a symbolic link to '" + target +
+               "', which does not exist";
+    else
+      error += platform::getErrorMessage(errno);
+
+    return false;
+  }
 
   if (util::makeDirectories(util::getDirName(path))) {
     if (platform::makeDirectory(path, 0755)) {
