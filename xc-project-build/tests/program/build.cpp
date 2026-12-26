@@ -336,6 +336,12 @@ TEST("code that cannot be compiled stops the build") {
     CHECK_NOT_CONTAINS(result.out, "CompileC");
     CHECK(!util::pathExists(dir + "/build"));
     CHECK_EQ(build(dir, {"-alltargets", "clean"}).exitCode, 0);
+
+    // The dry run shows the errors in the place of steps.
+    const ut::RunResult dry = build(dir, {"-alltargets", "-dry-run"});
+    CHECK_EQ(dry.exitCode, 0);
+    CHECK_CONTAINS(dry.out, "    error: cannot compile " + dir + "/" +
+                                row.name + " of type " + row.type + "\n");
   }
 }
 

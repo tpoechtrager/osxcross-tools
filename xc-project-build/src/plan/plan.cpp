@@ -2552,7 +2552,9 @@ std::string formatStep(const Step &step, const std::string &targetName,
   out += "\n";
   out += "    cd " + quotePlanArgument(step.dir) + "\n";
 
-  if (step.command.empty()) {
+  if (!step.error.empty() && step.command.empty()) {
+    out += "    error: " + step.error + "\n";
+  } else if (step.command.empty()) {
     out += "    write-file " + quotePlanArgument(step.outputs[0]) + "\n";
   } else {
     out += "    ";
