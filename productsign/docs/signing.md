@@ -34,7 +34,8 @@ For other issuers, put them into the same directory or file. If one is missing, 
 
 ## Passwords in automated builds
 
-Set one of these variables, so that `productsign` does not ask for the password of the `.p12` file:
+Set one of these variables, so that `productsign` does not ask for the password of a `.p12` file  
+or of an [encrypted PEM key](../../codesign/docs/identities.md#file-formats):
 
 | Variable | Effect |
 |---|---|

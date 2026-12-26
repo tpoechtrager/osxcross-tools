@@ -111,17 +111,14 @@ bool readKeychains(keychain::Reader &reader,
   return true;
 }
 
-// Opens the files with a password: the password of the file variable or of the
-// password variable of the policy (one try per file), or else asked at the
-// terminal for each file (three tries).
-bool unlock(keychain::Reader &reader, const LookupPolicy &policy,
-            std::string &error) {
-  bool anyLocked = false;
-
-  for (const keychain::File &file : reader.files())
-    anyLocked = anyLocked || file.locked;
-
-  if (!anyLocked)
+// Opens the files with a password among 'indices': the password of the file
+// variable or of the password variable of the policy (one try per file), or
+// else asked at the terminal for each file (three tries). A file that cannot
+// be opened stays locked and the others are still tried; 'error' is the reason
+// of the first one. False only if the variables cannot be used.
+bool unlock(keychain::Reader &reader, const std::vector<size_t> &indices,
+            const LookupPolicy &policy, std::string &error) {
+  if (indices.empty())
     return true;
 
   std::string password, path;
@@ -157,16 +154,23 @@ bool unlock(keychain::Reader &reader, const LookupPolicy &policy,
   const bool prompt = !fromFile && !fromEnv;
   const int attempts = prompt ? 3 : 1;
 
-  for (size_t index = 0; index < reader.files().size(); ++index) {
+  for (size_t index : indices) {
     const std::string file = reader.files()[index].path;
-
-    if (!reader.files()[index].locked)
-      continue;
+    std::string reason;
 
     if (prompt && (!platform::isTerminal(0) || !platform::isTerminal(2))) {
-      error = file + ": the PKCS#12 file has a password; set " +
-              policy.passwordFileVariable + " or use a terminal";
-      return false;
+      const util::Bytes &data = reader.files()[index].data;
+      const bool pem =
+          util::toString(data).find("-----BEGIN ") != std::string::npos;
+      reason = file +
+               (pem ? ": the private key has a password; set "
+                    : ": the PKCS#12 file has a password; set ") +
+               policy.passwordFileVariable + " or use a terminal";
+
+      if (error.empty())
+        error = reason;
+
+      continue;
     }
 
     keychain::Status status(keychain::Status::WRONG_PASSWORD, file, "");
@@ -176,20 +180,59 @@ bool unlock(keychain::Reader &reader, const LookupPolicy &policy,
          ++i) {
       if (prompt && !platform::readPassword("Password for " + file + ": ",
                                             password)) {
-        error = file + ": no password";
-        return false;
+        status = keychain::Status(keychain::Status::INVALID, file,
+                                  "no password");
+        break;
       }
 
       status = reader.unlock(index, password);
     }
 
-    if (!status.ok()) {
+    if (!status.ok() && error.empty())
       error = describe(status);
-      return false;
-    }
   }
 
   return true;
+}
+
+// What the certificates that a locked file has in the clear say about it, in
+// the order in which the files are opened for a name.
+enum LockedFile {
+  SHOWS_THE_NAME,         // a certificate that 'name' selects
+  SHOWS_NOTHING,          // PKCS#12, or a PEM file without certificates
+  SHOWS_OTHER_CERTIFICATES
+};
+
+LockedFile classify(const keychain::File &file, const std::string &name) {
+  const std::string lowerName = lowercaseForIdentityMatch(name);
+
+  for (const x509::Certificate &certificate : file.publicCertificates) {
+    const bool matches =
+        isSHA1(name)
+            ? lowercaseForIdentityMatch(x509::getFingerprint(certificate)) ==
+                  lowerName
+            : lowercaseForIdentityMatch(certificate.commonName)
+                      .find(lowerName) != std::string::npos;
+
+    if (matches)
+      return SHOWS_THE_NAME;
+  }
+
+  return file.publicCertificates.empty() ? SHOWS_NOTHING
+                                         : SHOWS_OTHER_CERTIFICATES;
+}
+
+// The indices of the locked files of this kind.
+std::vector<size_t> getLockedFiles(const keychain::Reader &reader,
+                                   const std::string &name, LockedFile kind) {
+  std::vector<size_t> indices;
+
+  for (size_t i = 0; i < reader.files().size(); ++i) {
+    if (reader.files()[i].locked && classify(reader.files()[i], name) == kind)
+      indices.push_back(i);
+  }
+
+  return indices;
 }
 
 // Keeps of 'found' those whose common name is 'name': written the same way, or
@@ -329,11 +372,18 @@ bool completeChain(const keychain::Reader &reader, const LookupPolicy &policy,
   chainPolicy.ignoreValidity = false;
 
   for (const keychain::File &file : reader.files()) {
-    for (const x509::Certificate &certificate : file.contents.certificates) {
-      certificates.push_back(certificate);
+    for (const auto *list :
+         {&file.contents.certificates, &file.publicCertificates}) {
+      // unlock() fills 'contents' and leaves the other list.
+      if (list == &file.publicCertificates && !file.locked)
+        continue;
 
-      if (certificate.issuer == certificate.subjectName)
-        anchors.push_back(certificate.der);
+      for (const x509::Certificate &certificate : *list) {
+        certificates.push_back(certificate);
+
+        if (certificate.issuer == certificate.subjectName)
+          anchors.push_back(certificate.der);
+      }
     }
   }
 
@@ -411,14 +461,18 @@ bool findIdentity(const std::string &name,
                   const std::vector<std::string> &keychains,
                   const LookupPolicy &policy, x509::Identity &identity,
                   std::string &error, std::string *source) {
+  error.clear();
   const std::string file = platform::normalizePath(name);
 
   if (util::isRegularFile(file)) {
     keychain::Reader reader(std::vector<std::string>(1, file));
 
+    // The one file is locked or not; its index is 0.
     if (!readKeychains(reader, std::vector<std::string>(1, file),
                        /*requireKeychains=*/true, error) ||
-        !unlock(reader, policy, error))
+        (reader.files().front().locked &&
+         !unlock(reader, std::vector<size_t>(1, 0), policy, error)) ||
+        !error.empty())
       return false;
 
     const std::vector<keychain::Entry> all = reader.getIdentities();
@@ -471,16 +525,25 @@ bool findIdentity(const std::string &name,
   std::vector<keychain::Entry> found =
       select(reader.getIdentities(), name, policy);
 
-  // Files with a password are opened only if the others have no match.
-  if (found.empty()) {
-    if (!unlock(reader, policy, error))
+  // Files with a password are opened only if the others have no match, and
+  // only as many kinds of them as it takes to find one.
+  std::string locked;
+
+  for (LockedFile kind :
+       {SHOWS_THE_NAME, SHOWS_NOTHING, SHOWS_OTHER_CERTIFICATES}) {
+    if (!found.empty() || name.empty())
+      break;
+
+    if (!unlock(reader, getLockedFiles(reader, name, kind), policy, locked)) {
+      error = locked;
       return false;
+    }
 
     found = select(reader.getIdentities(), name, policy);
   }
 
   if (found.empty()) {
-    error = name + ": no identity found";
+    error = locked.empty() ? name + ": no identity found" : locked;
     return false;
   }
 

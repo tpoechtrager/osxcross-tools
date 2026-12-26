@@ -525,8 +525,90 @@ TEST("PEM files") {
   CHECK_EQ(util::toHex(blocks[1].second), "ff");
 
   CHECK(!x509::parsePEM("-----BEGIN X-----\nAA==\n", blocks, error));
-  CHECK(!x509::parsePEM("-----BEGIN ENCRYPTED PRIVATE KEY-----\nAA==\n"
-                        "-----END ENCRYPTED PRIVATE KEY-----\n",
+  // Encrypted blocks are returned as they are.
+  REQUIRE(x509::parsePEM("-----BEGIN ENCRYPTED PRIVATE KEY-----\nAA==\n"
+                         "-----END ENCRYPTED PRIVATE KEY-----\n"
+                         "-----BEGIN RSA PRIVATE KEY-----\r\n"
+                         "Proc-Type: 4,ENCRYPTED\r\n"
+                         "DEK-Info: AES-128-CBC,00\r\n\r\n/w==\r\n"
+                         "-----END RSA PRIVATE KEY-----\n",
+                         blocks, error));
+  REQUIRE(blocks.size() == 2);
+  CHECK_EQ(util::toHex(blocks[0].second), "00");
+  CHECK_EQ(util::toHex(blocks[1].second), "ff");
+
+  CHECK(!x509::parsePEM("-----BEGIN X-----\nProc-Type: 4,MIC-ONLY\n\nAA==\n"
+                        "-----END X-----\n",
                         blocks, error));
-  CHECK_CONTAINS(error, "encrypted PEM keys are not supported");
+  CHECK_CONTAINS(error, "unsupported headers");
+}
+
+TEST("encrypted PEM keys as OpenSSL writes them") {
+  harness::requireOpenSSL3();
+
+  for (const char *type : {"rsa:2048", "ec:P-256"}) {
+    const harness::TestPKI pki = harness::makeTestPKI(type, type);
+    const x509::Certificate leaf = readCertificate(pki.leafPEM);
+    const std::string out = ut::tmpDir() + "/encrypted.pem";
+    const std::vector<std::vector<std::string>> commands = {
+        {"pkcs8", "-topk8", "-v2", "aes-128-cbc"},
+        {"pkcs8", "-topk8", "-v2", "aes-192-cbc"},
+        {"pkcs8", "-topk8", "-v2", "aes-256-cbc", "-v2prf", "hmacWithSHA1"},
+        {"pkcs8", "-topk8", "-v2", "des3", "-v2prf", "hmacWithSHA512"},
+        {"pkey", "-traditional", "-aes-128-cbc"},
+        {"pkey", "-traditional", "-aes-192-cbc"},
+        {"pkey", "-traditional", "-aes-256-cbc"},
+        {"pkey", "-traditional", "-des-ede3-cbc"}};
+
+    for (const std::vector<std::string> &command : commands) {
+      std::string name = type;
+
+      for (const std::string &word : command)
+        name += " " + word;
+
+      ut::Context context(name);
+      std::vector<std::string> args = command;
+      args.insert(args.end(), {"-in", pki.leafKey, "-out", out, "-passout",
+                               "pass:secret"});
+      harness::runOpenSSL(args);
+      std::string data, error;
+      REQUIRE(ut::readFile(out, data));
+      CHECK_CONTAINS(data, "ENCRYPTED");
+      x509::KeyFile contents;
+      REQUIRE(x509::readKeyFile(util::toBytes(data), "secret", contents,
+                                error) == x509::PKCS12_OK);
+      REQUIRE(contents.keys.size() == 1);
+      CHECK(x509::matches(contents.keys[0], leaf));
+
+      for (const char *password : {"", "Secret"}) {
+        x509::KeyFile nothing;
+        CHECK(x509::readKeyFile(util::toBytes(data), password, nothing,
+                                error) == x509::PKCS12_WRONG_PASSWORD);
+        CHECK(nothing.keys.empty());
+        CHECK_CONTAINS(error, "cannot decrypt the private key");
+      }
+    }
+
+    // Other algorithms lock the file, too; the password then tells them.
+    const std::vector<std::vector<std::string>> others = {
+        {"pkcs8", "-topk8", "-v2", "camellia-128-cbc"},
+        {"pkcs8", "-topk8", "-scrypt"},
+        {"pkey", "-traditional", "-camellia-128-cbc"}};
+
+    for (const std::vector<std::string> &command : others) {
+      ut::Context context(command.back());
+      std::vector<std::string> args = command;
+      args.insert(args.end(), {"-in", pki.leafKey, "-out", out, "-passout",
+                               "pass:secret"});
+      harness::runOpenSSL(args);
+      std::string data, error;
+      REQUIRE(ut::readFile(out, data));
+      x509::KeyFile contents;
+      CHECK(x509::readKeyFile(util::toBytes(data), "", contents, error) ==
+            x509::PKCS12_WRONG_PASSWORD);
+      CHECK(x509::readKeyFile(util::toBytes(data), "secret", contents,
+                              error) == x509::PKCS12_INVALID);
+      CHECK_CONTAINS(error, "is not supported");
+    }
+  }
 }

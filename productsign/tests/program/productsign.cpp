@@ -258,6 +258,23 @@ TEST("a package is signed with an installer identity") {
   CHECK_EQ(detail.policy, "3rd Party Mac Developer Installer");
 }
 
+TEST("an encrypted PEM key that is not needed does not matter") {
+  harness::requireOpenSSL3();
+  Setup setup;
+  // The key of another identity.
+  harness::runOpenSSL({"genpkey", "-algorithm", "RSA", "-aes-256-cbc",
+                       "-pass", "pass:other", "-out",
+                       "keychain/other.pem"});
+  const std::vector<std::string> args =
+      setup.args("Developer ID Installer", {"--timestamp=none"});
+  CHECK_EQ(harness::runTool(args).status, 0);
+
+  // A wrong password is not tried on it.
+  setenv("OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD", "wrong", 1);
+  CHECK_EQ(harness::runTool(args).status, 0);
+  unsetenv("OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD");
+}
+
 TEST("SOURCE_DATE_EPOCH makes the output reproducible") {
   Setup setup;
   setenv("SOURCE_DATE_EPOCH", "1700000000", 1);

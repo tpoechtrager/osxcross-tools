@@ -761,10 +761,58 @@ bool matches(const PrivateKey &key, const Certificate &certificate) {
          derived.x == certificate.ecKey.x && derived.y == certificate.ecKey.y;
 }
 
-bool parsePEM(const std::string &text,
-              std::vector<std::pair<std::string, util::Bytes>> &blocks,
-              std::string &error) {
-  std::vector<std::pair<std::string, util::Bytes>> result;
+namespace {
+
+struct PEMBlock {
+  std::string label;
+  // The value of the DEK-Info header of a block that OpenSSL encrypted in its
+  // old form, otherwise empty. 'data' is then encrypted.
+  std::string dekInfo;
+  util::Bytes data;
+};
+
+// Takes the headers "Proc-Type" and "DEK-Info" (RFC 1421, 4.6) off 'body'.
+bool readPEMHeaders(std::string &body, std::string &dekInfo,
+                    std::string &error) {
+  if (body.find("Proc-Type:") == std::string::npos)
+    return true;
+
+  size_t pos = 0;
+  bool encrypted = false;
+
+  while (pos < body.size()) {
+    size_t end = body.find('\n', pos);
+    end = end == std::string::npos ? body.size() : end;
+    const std::string line = util::trimSpace(body.substr(pos, end - pos));
+    const size_t colon = line.find(':');
+
+    if (colon == std::string::npos) {
+      // The empty line before the data.
+      if (!line.empty())
+        break;
+    } else {
+      const std::string name = line.substr(0, colon);
+      const std::string value = util::trimSpace(line.substr(colon + 1));
+
+      if (name == "Proc-Type")
+        encrypted = value == "4,ENCRYPTED";
+      else if (name == "DEK-Info")
+        dekInfo = value;
+    }
+
+    pos = end + 1;
+  }
+
+  if (!encrypted || dekInfo.empty())
+    return fail("unsupported headers in a PEM block", error);
+
+  body.erase(0, pos);
+  return true;
+}
+
+bool readPEMBlocks(const std::string &text, std::vector<PEMBlock> &blocks,
+                   std::string &error) {
+  std::vector<PEMBlock> result;
   size_t pos = 0;
 
   for (;;) {
@@ -778,32 +826,122 @@ bool parsePEM(const std::string &text,
     if (labelEnd == std::string::npos)
       return fail("invalid PEM file", error);
 
-    const std::string label = text.substr(begin + 11, labelEnd - begin - 11);
-    const std::string endMarker = "-----END " + label + "-----";
+    PEMBlock block;
+    block.label = text.substr(begin + 11, labelEnd - begin - 11);
+    const std::string endMarker = "-----END " + block.label + "-----";
     const size_t end = text.find(endMarker, labelEnd);
 
     if (end == std::string::npos)
-      return fail("invalid PEM file: no end of " + label, error);
+      return fail("invalid PEM file: no end of " + block.label, error);
 
-    const std::string body = text.substr(labelEnd + 5, end - labelEnd - 5);
-
-    if (body.find("ENCRYPTED") != std::string::npos ||
-        label == "ENCRYPTED PRIVATE KEY")
-      return fail("encrypted PEM keys are not supported; decrypt the key or "
-                  "use a PKCS#12 file",
-                  error);
-
+    std::string body = text.substr(labelEnd + 5, end - labelEnd - 5);
     std::string bytes;
 
-    if (!util::decodeBase64(body, bytes))
-      return fail("invalid base64 in the PEM block " + label, error);
+    if (!readPEMHeaders(body, block.dekInfo, error))
+      return false;
 
-    result.push_back(std::make_pair(label, util::toBytes(bytes)));
+    if (!util::decodeBase64(body, bytes))
+      return fail("invalid base64 in the PEM block " + block.label, error);
+
+    block.data = util::toBytes(bytes);
+    result.push_back(block);
     pos = end + endMarker.size();
   }
 
   blocks = result;
   return true;
+}
+
+bool isKeyLabel(const std::string &label) {
+  return label == "PRIVATE KEY" || label == "RSA PRIVATE KEY" ||
+         label == "EC PRIVATE KEY" || label == "ENCRYPTED PRIVATE KEY";
+}
+
+PKCS12Status readPEM(const std::string &text, const std::string &password,
+                     KeyFile &contents, std::string &error) {
+  std::vector<PEMBlock> blocks;
+  int64_t budget = MaxKeyIterations;
+
+  if (!readPEMBlocks(text, blocks, error))
+    return PKCS12_INVALID;
+
+  for (const PEMBlock &block : blocks) {
+    if (block.label == "CERTIFICATE") {
+      Certificate certificate;
+
+      if (!parseCertificate(block.data, certificate, error))
+        return PKCS12_INVALID;
+
+      contents.certificates.push_back(certificate);
+      continue;
+    }
+
+    if (!isKeyLabel(block.label))
+      continue;
+
+    util::Bytes der = block.data;
+    PKCS12Status status = PKCS12_OK;
+    const bool encrypted =
+        !block.dekInfo.empty() || block.label == "ENCRYPTED PRIVATE KEY";
+
+    if (!block.dekInfo.empty())
+      status = decryptTraditionalKey(block.dekInfo, block.data, password, der,
+                                     error);
+    else if (encrypted)
+      status = decryptPrivateKey(block.data, password, budget, der, error);
+
+    PrivateKey key;
+
+    if (status == PKCS12_OK && !parsePrivateKey(der, key, error))
+      status = PKCS12_INVALID;
+
+    // An encrypted key that cannot be read without a password locks the file,
+    // also for an algorithm that is not supported: what is wrong matters only
+    // if the key is needed.
+    if (status != PKCS12_OK)
+      return encrypted && password.empty() ? PKCS12_WRONG_PASSWORD : status;
+
+    contents.keys.push_back(key);
+  }
+
+  return PKCS12_OK;
+}
+
+} // unnamed namespace
+
+bool parsePEM(const std::string &text,
+              std::vector<std::pair<std::string, util::Bytes>> &blocks,
+              std::string &error) {
+  std::vector<PEMBlock> read;
+
+  if (!readPEMBlocks(text, read, error))
+    return false;
+
+  blocks.clear();
+
+  for (const PEMBlock &block : read)
+    blocks.push_back(std::make_pair(block.label, block.data));
+
+  return true;
+}
+
+std::vector<Certificate> readPEMCertificates(const util::Bytes &file) {
+  std::vector<std::pair<std::string, util::Bytes>> blocks;
+  std::vector<Certificate> certificates;
+  std::string ignored;
+
+  if (!parsePEM(util::toString(file), blocks, ignored))
+    return certificates;
+
+  for (const auto &block : blocks) {
+    Certificate certificate;
+
+    if (block.first == "CERTIFICATE" &&
+        parseCertificate(block.second, certificate, ignored))
+      certificates.push_back(certificate);
+  }
+
+  return certificates;
 }
 
 PKCS12Status readKeyFile(const util::Bytes &file, const std::string &password,
@@ -813,28 +951,10 @@ PKCS12Status readKeyFile(const util::Bytes &file, const std::string &password,
   Certificate certificate;
 
   if (text.find("-----BEGIN ") != std::string::npos) {
-    std::vector<std::pair<std::string, util::Bytes>> blocks;
+    const PKCS12Status status = readPEM(text, password, result, error);
 
-    if (!parsePEM(text, blocks, error))
-      return PKCS12_INVALID;
-
-    for (const auto &block : blocks) {
-      if (block.first == "CERTIFICATE") {
-        if (!parseCertificate(block.second, certificate, error))
-          return PKCS12_INVALID;
-
-        result.certificates.push_back(certificate);
-      } else if (block.first == "PRIVATE KEY" ||
-                 block.first == "RSA PRIVATE KEY" ||
-                 block.first == "EC PRIVATE KEY") {
-        PrivateKey key;
-
-        if (!parsePrivateKey(block.second, key, error))
-          return PKCS12_INVALID;
-
-        result.keys.push_back(key);
-      }
-    }
+    if (status != PKCS12_OK)
+      return status;
   } else if (parseCertificate(file, certificate, error)) {
     // Apple's developer site hands out certificates as DER (.cer).
     result.certificates.push_back(certificate);

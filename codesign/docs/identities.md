@@ -43,6 +43,13 @@ The certificate must be valid now and must be allowed to sign code. A self-signe
 
 The key and the certificate can be in separate files of the same directory.
 
+Private keys in PEM may have a password (extension), in one of these forms:
+
+- `BEGIN ENCRYPTED PRIVATE KEY` (PKCS#8), with PBKDF2 and AES or triple DES
+- `Proc-Type: 4,ENCRYPTED`, the old form of OpenSSL, with AES or triple DES
+
+Other algorithms, such as scrypt or Camellia, are an error.
+
 The private key must be an RSA or P-256 key.  
 If you create a P-256 key with `openssl`, let it store the name of the curve:
 
@@ -80,8 +87,9 @@ export OSXCROSS_CODESIGN_PASSWORD_FILE=/run/secrets/signing-password
 ./codesign --keychain identity.p12 -s "Apple Development" Example.app
 ```
 
-With several protected files, the same password is used for all of them.  
-A wrong password is an error. `codesign` does not ask for another one.
+A file with a password is only opened if the other files have no certificate of the name.  
+`codesign` uses the same password for every file that it opens, and does not ask for another one.  
+A wrong password is an error only if no other file has the certificate.
 
 ## Missing certificates of the issuer
 

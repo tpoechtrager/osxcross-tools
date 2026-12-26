@@ -124,10 +124,14 @@ bool parsePrivateKey(const util::Bytes &der, PrivateKey &key,
 // True if the private key belongs to the public key of the certificate.
 bool matches(const PrivateKey &key, const Certificate &certificate);
 
-// The blocks of a PEM file: (label, DER) in the order of the file.
+// The blocks of a PEM file: (label, DER) in the order of the file. Encrypted
+// blocks are returned as they are, still encrypted.
 bool parsePEM(const std::string &text,
               std::vector<std::pair<std::string, util::Bytes>> &blocks,
               std::string &error);
+
+// The certificates of a PEM file, also of one whose keys are encrypted.
+std::vector<Certificate> readPEMCertificates(const util::Bytes &file);
 
 // The private keys and certificates of one or more files.
 struct KeyFile {
@@ -137,8 +141,9 @@ struct KeyFile {
 
 // Adds the keys and certificates of a PEM file (private keys and
 // certificates in any order), a certificate in DER, or a PKCS#12 file with
-// 'password' to 'contents'. Returns PKCS12_WRONG_PASSWORD only for PKCS#12
-// files, PKCS12_INVALID for every file that cannot be read.
+// 'password' to 'contents'. 'password' also decrypts the encrypted keys of a
+// PEM file. Returns PKCS12_WRONG_PASSWORD only for PKCS#12 files and PEM files
+// with encrypted keys, PKCS12_INVALID for every file that cannot be read.
 PKCS12Status readKeyFile(const util::Bytes &file, const std::string &password,
                          KeyFile &contents, std::string &error);
 

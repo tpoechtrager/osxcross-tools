@@ -97,9 +97,12 @@ std::string getDefaultKeychain();
 // 'source', if given, gets the keychain that has the identity (the file for
 // a direct file), as it was named.
 //
-// PKCS#12 files with a password are opened only if the other files have
-// no match. The password comes from the file or the environment variable
-// of the policy, or is asked at the terminal.
+// PKCS#12 files with a password and PEM files with encrypted keys are opened
+// only if the other files have no match: first those that show a certificate
+// of the name, then those that show none, then the others, each only if the
+// ones before gave no match. One that cannot be opened is an error only if no
+// other file has the identity. The password comes from the file or the
+// environment variable of the policy, or is asked at the terminal.
 bool findIdentity(const std::string &name,
                   const std::vector<std::string> &keychains,
                   const LookupPolicy &policy, x509::Identity &identity,

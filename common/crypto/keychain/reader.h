@@ -23,8 +23,8 @@
 // Each file is read into one record. The record has the keychain that the
 // file came from (the one that was given, which may be a directory), its
 // path, its data and its keys and certificates. A PKCS#12 file that needs a
-// password is locked: its record has no keys and no certificates, so it gives
-// no identity, until unlock() opens it.
+// password, or a PEM file with encrypted keys, is locked: its record has no
+// keys and no contents, so it gives no identity, until unlock() opens it.
 //
 // The identities are separate from the records. An identity is a private
 // key with a certificate of its public key and the chain to the root. The
@@ -73,6 +73,8 @@ struct File {
   bool locked;
   // Empty while the file is locked.
   x509::KeyFile contents;
+  // The certificates that a locked PEM file has in the clear.
+  std::vector<x509::Certificate> publicCertificates;
   // The order in which the contents became available: that of the files
   // that needed no password is the order of addFile(), and then come those
   // that unlock() opened, in the order of the calls.
@@ -93,7 +95,7 @@ public:
       : keychains(keychains), nextAvailable(0) {}
 
   // Reads the file 'path' of the keychain with the index 'keychain' in the
-  // list of the constructor. A PKCS#12 file that needs a password is added as
+  // list of the constructor. A file that needs a password is added as
   // a locked record and is not an error. For any other failure the status
   // says what failed and no record is added. BAD_INDEX: 'keychain' is not an
   // index of the list.

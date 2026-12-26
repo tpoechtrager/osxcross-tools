@@ -38,6 +38,7 @@ Status Reader::addFile(size_t keychain, const std::string &path) {
 
   if (status == x509::PKCS12_WRONG_PASSWORD) {
     file.locked = true;
+    file.publicCertificates = x509::readPEMCertificates(file.data);
   } else if (status != x509::PKCS12_OK) {
     return Status(Status::INVALID, path, error);
   } else {

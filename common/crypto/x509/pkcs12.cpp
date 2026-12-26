@@ -15,6 +15,7 @@
 
 #include "common/crypto/crypto.h"
 #include "common/crypto/kdf.h"
+#include "common/crypto/md5.h"
 #include "common/crypto/der/der.h"
 
 namespace x509 {
@@ -35,13 +36,6 @@ const char *const OIDPBMAC1 = "1.2.840.113549.1.5.14";
 // Iteration counts above this are taken for a broken or hostile file.
 const int64_t MaxIterations = 10000000;
 
-// The iterations of all key derivations of one file, as the number of parts
-// that each may use MaxIterations has no limit.
-const int64_t MaxTotalIterations = 20000000;
-
-const char *const TooManyIterations =
-    "the PKCS#12 file needs too many iterations of its key derivations";
-
 // Nested SafeContents bags deeper than this are rejected.
 const int MaxNesting = 8;
 
@@ -56,9 +50,11 @@ const HashName Digests[] = {{"1.3.14.3.2.26", crypto::SHA1},
                             {"2.16.840.1.101.3.4.2.2", crypto::SHA384}};
 const HashName HMACs[] = {{"1.2.840.113549.2.7", crypto::SHA1},
                           {"1.2.840.113549.2.9", crypto::SHA256},
-                          {"1.2.840.113549.2.10", crypto::SHA384}};
+                          {"1.2.840.113549.2.10", crypto::SHA384},
+                          {"1.2.840.113549.2.11", crypto::SHA512}};
 
-crypto::HashAlgorithm findHash(const HashName (&names)[3],
+template <size_t count>
+crypto::HashAlgorithm findHash(const HashName (&names)[count],
                                const std::string &oid) {
   for (const HashName &name : names) {
     if (oid == name.oid)
@@ -244,7 +240,8 @@ public:
          std::vector<util::Bytes> &certificates)
       : backend(crypto::getBackend()), privateKeys(privateKeys),
         certificates(certificates), passwordCount(1), selected(0),
-        hasMAC(false), iterationsLeft(MaxTotalIterations) {
+        hasMAC(false), iterationsLeft(MaxKeyIterations),
+        what("the PKCS#12 file") {
     passwords[0].utf8 = util::toBytes(password);
     passwords[0].bmp = toBMPString(password);
 
@@ -259,6 +256,11 @@ public:
 
   PKCS12Status read(const util::Bytes &file, std::string &error);
 
+  // Decrypts an EncryptedPrivateKeyInfo that is not in a PKCS#12 file.
+  // 'budget' is what is left of the iterations of the file that has it.
+  PKCS12Status readEncryptedKey(const util::Bytes &info, int64_t &budget,
+                                util::Bytes &key, std::string &error);
+
 private:
   PKCS12Status fail(PKCS12Status status, const std::string &message,
                     std::string &error) {
@@ -272,6 +274,18 @@ private:
     iterationsLeft -= iterations;
     return iterationsLeft >= 0;
   }
+
+  std::string tooManyIterations() const {
+    return std::string(what) +
+           " needs too many iterations of its key derivations";
+  }
+
+  std::string cannotDecrypt() const {
+    return std::string("cannot decrypt ") + what;
+  }
+
+  PKCS12Status decryptKeyInfo(const der::Element &value, util::Bytes &key,
+                              std::string &error);
 
   PKCS12Status checkMAC(const der::Element &macData,
                         const util::Bytes &authSafe, std::string &error);
@@ -301,6 +315,7 @@ private:
   int selected;
   bool hasMAC;
   int64_t iterationsLeft;
+  const char *what; // names the input in messages
 };
 
 PKCS12Status Reader::read(const util::Bytes &file, std::string &error) {
@@ -466,7 +481,7 @@ PKCS12Status Reader::checkMAC(const der::Element &macData,
     if (!computeMAC(type, parameters, saltElement.getContent(), iterations,
                     passwords[i], authSafe, mac)) {
       if (iterationsLeft < 0)
-        return fail(PKCS12_INVALID, TooManyIterations, error);
+        return fail(PKCS12_INVALID, tooManyIterations(), error);
 
       continue;
     }
@@ -567,7 +582,7 @@ PKCS12Status Reader::decrypt(const std::string &oid,
     if (status == PKCS12_OK &&
         (!reader.read(der::TagSequence, sequence) || !reader.atEnd())) {
       status = PKCS12_WRONG_PASSWORD;
-      attemptError = "cannot decrypt the PKCS#12 file (wrong password?)";
+      attemptError = cannotDecrypt() + " (wrong password?)";
     }
 
     if (status == PKCS12_OK)
@@ -610,7 +625,7 @@ PKCS12Status Reader::decryptWith(const Password &password,
       return fail(PKCS12_INVALID, "invalid encryption parameters", error);
 
     if (!spend(iterations))
-      return fail(PKCS12_INVALID, TooManyIterations, error);
+      return fail(PKCS12_INVALID, tooManyIterations(), error);
 
     cipher = scheme.cipher;
     key = crypto::derivePKCS12Key(backend, crypto::SHA1, password.bmp,
@@ -659,7 +674,7 @@ PKCS12Status Reader::decryptWith(const Password &password,
       return fail(PKCS12_INVALID, "invalid encryption parameters", error);
 
     if (!spend(iterations))
-      return fail(PKCS12_INVALID, TooManyIterations, error);
+      return fail(PKCS12_INVALID, tooManyIterations(), error);
 
     iv = schemeParameters.getContent();
     key = crypto::pbkdf2(backend, prf, password.utf8, salt, iterations,
@@ -673,12 +688,11 @@ PKCS12Status Reader::decryptWith(const Password &password,
   std::string reason;
 
   if (!backend.decryptCBC(cipher, key, iv, input, output, reason))
-    return fail(PKCS12_INVALID, "cannot decrypt the PKCS#12 file: " + reason,
-                error);
+    return fail(PKCS12_INVALID, cannotDecrypt() + ": " + reason, error);
 
   if (!removePadding(output, crypto::getBlockSize(cipher)))
     return fail(PKCS12_WRONG_PASSWORD,
-                "cannot decrypt the PKCS#12 file (wrong password?)", error);
+                cannotDecrypt() + " (wrong password?)", error);
 
   return PKCS12_OK;
 }
@@ -736,36 +750,13 @@ PKCS12Status Reader::readBag(const der::Element &bag, int depth,
   if (oid == OIDKeyBag) {
     privateKeys.push_back(value.getEncoding());
   } else if (oid == OIDShroudedKeyBag) {
-    // EncryptedPrivateKeyInfo (RFC 5958, 3).
-    der::Reader keyReader(value);
-    std::string algorithm;
-    der::Element parameters, encrypted;
     util::Bytes key;
-
-    if (value.tag != der::TagSequence ||
-        !readAlgorithm(keyReader, algorithm, parameters) ||
-        !keyReader.next(encrypted) ||
-        !der::readOctets(encrypted, der::TagOctetString, key))
-      return fail(PKCS12_INVALID, "invalid PKCS#12 contents", error);
-
-    util::Bytes decrypted;
-    const PKCS12Status status =
-        decrypt(algorithm, parameters, key, decrypted, error);
-    der::Reader decryptedReader(decrypted);
-    der::Element keyInfo;
+    const PKCS12Status status = decryptKeyInfo(value, key, error);
 
     if (status != PKCS12_OK)
       return status;
 
-    if (!decryptedReader.read(der::TagSequence, keyInfo) ||
-        !decryptedReader.atEnd())
-      return hasMAC ? fail(PKCS12_INVALID, "invalid PKCS#12 contents", error)
-                    : fail(PKCS12_WRONG_PASSWORD,
-                           "cannot decrypt the PKCS#12 file (wrong "
-                           "password?)",
-                           error);
-
-    privateKeys.push_back(decrypted);
+    privateKeys.push_back(key);
   } else if (oid == OIDCertBag) {
     // CertBag (RFC 7292, 4.2.3); other types than X.509 are skipped.
     der::Reader certReader(value);
@@ -804,7 +795,137 @@ PKCS12Status Reader::readBag(const der::Element &bag, int depth,
   return PKCS12_OK;
 }
 
+// EncryptedPrivateKeyInfo (RFC 5958, 3).
+PKCS12Status Reader::decryptKeyInfo(const der::Element &value,
+                                    util::Bytes &key, std::string &error) {
+  der::Reader keyReader(value);
+  std::string algorithm;
+  der::Element parameters, encrypted;
+  util::Bytes input, decrypted;
+  const std::string invalid =
+      std::string("invalid encrypted key in ") + what;
+
+  if (value.tag != der::TagSequence ||
+      !readAlgorithm(keyReader, algorithm, parameters) ||
+      !keyReader.next(encrypted) ||
+      !der::readOctets(encrypted, der::TagOctetString, input))
+    return fail(PKCS12_INVALID, invalid, error);
+
+  const PKCS12Status status =
+      decrypt(algorithm, parameters, input, decrypted, error);
+
+  if (status != PKCS12_OK)
+    return status;
+
+  der::Reader decryptedReader(decrypted);
+  der::Element keyInfo;
+
+  if (!decryptedReader.read(der::TagSequence, keyInfo) ||
+      !decryptedReader.atEnd())
+    return hasMAC ? fail(PKCS12_INVALID, invalid, error)
+                  : fail(PKCS12_WRONG_PASSWORD,
+                         cannotDecrypt() + " (wrong password?)", error);
+
+  key = decrypted;
+  return PKCS12_OK;
+}
+
+PKCS12Status Reader::readEncryptedKey(const util::Bytes &info,
+                                      int64_t &budget, util::Bytes &key,
+                                      std::string &error) {
+  der::Reader top(info);
+  der::Element value;
+  what = "the private key";
+  iterationsLeft = budget;
+
+  if (!top.read(der::TagSequence, value) || !top.atEnd())
+    return fail(PKCS12_INVALID, "invalid encrypted private key", error);
+
+  const PKCS12Status status = decryptKeyInfo(value, key, error);
+  budget = iterationsLeft;
+  return status;
+}
+
 } // unnamed namespace
+
+PKCS12Status decryptPrivateKey(const util::Bytes &info,
+                               const std::string &password, int64_t &budget,
+                               util::Bytes &key, std::string &error) {
+  std::vector<util::Bytes> keys, certificates;
+  Reader reader(password, keys, certificates);
+  return reader.readEncryptedKey(info, budget, key, error);
+}
+
+PKCS12Status decryptTraditionalKey(const std::string &dekInfo,
+                                   const util::Bytes &data,
+                                   const std::string &password,
+                                   util::Bytes &key, std::string &error) {
+  struct Cipher {
+    const char *name;
+    crypto::BlockCipher cipher;
+    size_t keySize;
+  };
+  static const Cipher Ciphers[] = {{"AES-128-CBC", crypto::AES, 16},
+                                   {"AES-192-CBC", crypto::AES, 24},
+                                   {"AES-256-CBC", crypto::AES, 32},
+                                   {"DES-EDE3-CBC", crypto::TRIPLE_DES, 24}};
+  const size_t comma = dekInfo.find(',');
+  const std::string name = dekInfo.substr(0, comma);
+  const Cipher *found = nullptr;
+
+  for (const Cipher &entry : Ciphers) {
+    if (name == entry.name)
+      found = &entry;
+  }
+
+  if (!found) {
+    error = "the encryption " + name + " of the private key is not supported";
+    return PKCS12_INVALID;
+  }
+
+  util::Bytes iv;
+
+  if (comma == std::string::npos ||
+      !util::fromHex(dekInfo.substr(comma + 1), iv) ||
+      iv.size() != crypto::getBlockSize(found->cipher)) {
+    error = "invalid DEK-Info of the encrypted private key";
+    return PKCS12_INVALID;
+  }
+
+  // EVP_BytesToKey() of OpenSSL with MD5 and one iteration; the salt is the
+  // first 8 bytes of the IV.
+  util::Bytes derived, digest;
+
+  while (derived.size() < found->keySize) {
+    std::string input = util::toString(digest) + password;
+    input.append(iv.begin(), iv.begin() + 8);
+    digest = util::toBytes(crypto::md5(input));
+    util::append(derived, digest);
+  }
+
+  derived.resize(found->keySize);
+  util::Bytes output;
+  std::string reason;
+
+  if (!crypto::getBackend().decryptCBC(found->cipher, derived, iv, data,
+                                       output, reason)) {
+    error = "cannot decrypt the private key: " + reason;
+    return PKCS12_INVALID;
+  }
+
+  der::Element sequence;
+  const bool padded =
+      removePadding(output, crypto::getBlockSize(found->cipher));
+  der::Reader reader(output);
+
+  if (!padded || !reader.read(der::TagSequence, sequence) || !reader.atEnd()) {
+    error = "cannot decrypt the private key (wrong password?)";
+    return PKCS12_WRONG_PASSWORD;
+  }
+
+  key = output;
+  return PKCS12_OK;
+}
 
 PKCS12Status readPKCS12(const util::Bytes &file, const std::string &password,
                         std::vector<util::Bytes> &privateKeys,

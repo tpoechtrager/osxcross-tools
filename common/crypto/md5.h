@@ -16,7 +16,8 @@
 #define OSXCROSS_COMMON_CRYPTO_MD5_H
 
 // MD5 (RFC 1321). Xcode derives the names of DerivedData directories from
-// the MD5 of a path; it is not used for anything that needs security.
+// the MD5 of a path, and the old form of encrypted PEM keys derives its key
+// with it; nothing here relies on it for security.
 
 #include <string>
 

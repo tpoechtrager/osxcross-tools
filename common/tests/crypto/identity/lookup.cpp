@@ -225,6 +225,61 @@ TEST("an exact name wins over partial matches") {
   CHECK_CONTAINS(find("TEST NAME"), "ambiguous");
 }
 
+TEST("an encrypted key that is not needed does not matter") {
+  harness::requireOpenSSL3();
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+
+  for (const char *name : {"open", "pkcs8", "old", "other"})
+    harness::makeCertificate(name, "", Leaf);
+
+  const std::string open =
+      contentOf(join("open-all.pem", {"open.key", "open.pem"}));
+  REQUIRE(ut::writeFile(dir + "/open.pem", open));
+  harness::runOpenSSL({"pkcs8", "-topk8", "-in", "pkcs8.key", "-out",
+                       "pkcs8.enc", "-passout", "pass:first"});
+  harness::runOpenSSL({"pkey", "-traditional", "-aes-256-cbc", "-in",
+                       "old.key", "-out", "old.enc", "-passout",
+                       "pass:second"});
+  harness::runOpenSSL({"pkcs8", "-topk8", "-scrypt", "-in", "other.key",
+                       "-out", "other.enc", "-passout", "pass:third"});
+
+  for (const char *name : {"pkcs8", "old", "other"}) {
+    const std::string content = contentOf(
+        join("all.pem", {std::string(name) + ".enc",
+                         std::string(name) + ".pem"}));
+    REQUIRE(ut::writeFile(dir + "/" + name + ".pem", content));
+  }
+
+  identity::LookupPolicy policy;
+  policy.passwordVariable = "OSXCROSS_TEST_LOOKUP_PASSWORD";
+  policy.passwordFileVariable = "OSXCROSS_TEST_LOOKUP_PASSWORD_FILE";
+  const auto find = [&](const std::string &name) {
+    x509::Identity found;
+    std::string error;
+    return identity::findIdentity(name, {dir}, policy, found, error)
+               ? found.chain.front().commonName
+               : error;
+  };
+
+  // No password and no terminal.
+  CHECK_EQ(find("Test open"), "Test open");
+  // Only the key that shows the name is asked for.
+  CHECK_CONTAINS(find("Test other"), "other.pem: the private key");
+  CHECK_CONTAINS(find("Test pkcs8"), "pkcs8.pem: the private key has a "
+                                     "password");
+
+  // Each key opens with its own password, the others stay closed.
+  setenv("OSXCROSS_TEST_LOOKUP_PASSWORD", "first", 1);
+  CHECK_EQ(find("Test pkcs8"), "Test pkcs8");
+  CHECK_CONTAINS(find("Test old"), "old.pem: cannot decrypt the private key");
+  setenv("OSXCROSS_TEST_LOOKUP_PASSWORD", "second", 1);
+  CHECK_EQ(find("Test old"), "Test old");
+  // An algorithm that is not supported matters only for its own identity.
+  CHECK_CONTAINS(find("Test other"), "other.pem: the encryption scheme");
+  unsetenv("OSXCROSS_TEST_LOOKUP_PASSWORD");
+}
+
 TEST("a chain without one of the issuers is refused") {
   harness::makeCertificate("root", "", CA);
   harness::makeCertificate("ca", "root", CA);

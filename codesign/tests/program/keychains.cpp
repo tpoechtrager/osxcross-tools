@@ -394,6 +394,33 @@ TEST("a PKCS#12 file without a password source or terminal") {
   CHECK_EQ(result.err, "");
 }
 
+TEST("an encrypted PEM key that is not needed does not matter") {
+  harness::requireOpenSSL3();
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+  std::string content;
+  REQUIRE(ut::readFile(pki.identityPEM, content));
+  REQUIRE(ut::writeFile(dir + "/identity.pem", content));
+  // The key of another identity.
+  harness::runOpenSSL({"genpkey", "-algorithm", "RSA", "-aes-256-cbc",
+                       "-pass", "pass:other", "-out",
+                       "keychain/other.pem"});
+
+  auto result = harness::runCodesign(
+      {"-s", "Developer ID", "--keychain", dir, path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+
+  // Its password is not asked for, and a wrong one does not matter.
+  result = harness::runCodesign(
+      {"-f", "-s", "Developer ID", "--keychain", dir, path},
+      {"OSXCROSS_CODESIGN_PASSWORD=wrong"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, path + ": replacing existing signature\n");
+}
+
 TEST("the password of a PKCS#12 file at a terminal") {
   harness::requirePython();
   const harness::TestPKI pki = harness::makeTestPKI();
@@ -521,10 +548,14 @@ TEST("PKCS#12 files of a keychain are opened one by one") {
                "\"Developer ID Application: Test (TEAM123456)\" and "
                "\"Developer ID Application: Other\" in " + dir + ")\n1\n");
 
-  // One password from the environment: the first file that it does not
-  // open ends the search.
-  const ut::RunResult result = harness::runCodesign(
-      {"-s", "Developer ID", "--keychain", dir, path},
+  // One password from the environment: a file that it does not open is left
+  // out, and is the error if no other one has the identity.
+  ut::RunResult result = harness::runCodesign(
+      {"-f", "-s", "Developer ID", "--keychain", dir, path},
+      {"OSXCROSS_CODESIGN_PASSWORD=secret"});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign(
+      {"-f", "-s", "Developer ID Application: Other", "--keychain", dir, path},
       {"OSXCROSS_CODESIGN_PASSWORD=secret"});
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, dir + "/b.p12: the MAC of the PKCS#12 file does not "
