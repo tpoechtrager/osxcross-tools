@@ -70,3 +70,27 @@ TEST("phases and files that are left out give a warning") {
                      "folder.iconcomposer.icon is not compiled, it is "
                      "copied as it is (in target 'Phases'");
 }
+
+TEST("Swift packages give a warning, XCFrameworks are an error") {
+  const ut::RunResult packages = runIn({"-target", "Phases", "-dry-run"});
+  CHECK_CONTAINS(packages.out,
+                 "warning: Swift packages are not supported, these products "
+                 "are not built or linked: Algorithms (in target 'Phases'");
+
+  const ut::RunResult xcframework = runIn({"-target", "XCFramework"});
+  CHECK_EQ(xcframework.exitCode, 65);
+  CHECK_CONTAINS(xcframework.out, "error: XCFrameworks are not supported: " +
+                                      harness::projectDir("unsupported") +
+                                      "/Lib.xcframework");
+}
+
+TEST("scheme actions that are not run give a warning") {
+  const ut::RunResult result =
+      runIn({"-scheme", "Phases", "-dry-run", "-derivedDataPath",
+             ut::tmpDir() + "/dd"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err, "xcodebuild: warning: the pre-action 'Generate' "
+                             "of the scheme 'Phases' is not run\n");
+  CHECK_CONTAINS(result.err, "xcodebuild: warning: the post-action 'Upload' "
+                             "of the scheme 'Phases' is not run\n");
+}

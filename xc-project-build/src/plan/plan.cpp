@@ -2515,6 +2515,62 @@ struct Planner {
     }
   }
 
+  // Swift packages are not resolved, built or linked.
+  void checkPackages() {
+    std::vector<std::string> ids = target.packageProductDependencies;
+
+    for (const project::BuildPhase *phase : graph::getPhases(project, target)) {
+      for (const std::string &fileID : phase->files) {
+        const project::BuildFile *file = findPlatformFile(fileID);
+
+        if (file && !file->productRef.empty())
+          ids.push_back(file->productRef);
+      }
+    }
+
+    std::vector<std::string> names;
+
+    for (const std::string &id : ids) {
+      auto object = project.objects.find(id);
+      std::string name;
+
+      if (object != project.objects.end())
+        name = object->second.fields["productName"].string;
+
+      if (!name.empty() &&
+          std::find(names.begin(), names.end(), name) == names.end())
+        names.push_back(name);
+    }
+
+    if (names.empty())
+      return;
+
+    std::sort(names.begin(), names.end());
+    std::string list;
+
+    for (const std::string &name : names)
+      list += (list.empty() ? "" : ", ") + name;
+
+    warn("warning: Swift packages are not supported, these products are not "
+         "built or linked: " +
+         list + getWhere());
+  }
+
+  // Linking or embedding an XCFramework needs the choice of its library.
+  void checkXCFrameworks(const project::BuildPhase &phase) {
+    for (const std::string &fileID : phase.files) {
+      const project::BuildFile *file = findBuildFile(fileID);
+
+      if (!file)
+        continue;
+
+      const std::string path = getFilePath(file->fileRef);
+
+      if (getSuffix(path) == "xcframework")
+        addError(path, "XCFrameworks are not supported: " + path);
+    }
+  }
+
   void warn(const std::string &warning) {
     if (std::find(warnings.begin(), warnings.end(), warning) ==
         warnings.end())
@@ -2529,11 +2585,17 @@ struct Planner {
           runsInThisBuild(*phase))
         checkFileTypes(*phase);
 
-      if (runsInThisBuild(*phase))
+      if (runsInThisBuild(*phase)) {
         checkPhase(*phase);
+
+        if (phase->type == project::FRAMEWORKS ||
+            phase->type == project::COPY_FILES)
+          checkXCFrameworks(*phase);
+      }
     }
 
     checkTarget();
+    checkPackages();
     checkTestFramework();
     writeOverlay();
     writeHeaderMaps();

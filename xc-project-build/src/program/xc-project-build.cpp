@@ -14,6 +14,7 @@
 
 #include "program/xc-project-build.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -289,6 +290,27 @@ std::string getConfigurationFileBlock(const Options &options,
   }
 
   return formatConfigurationFile(options.xcconfig, xcconfig);
+}
+
+// The scripts of the build action of a scheme are not run.
+void printSchemeActionWarnings(const project::Scheme &scheme) {
+  const struct {
+    const std::vector<project::ExecutionAction> &actions;
+    const char *kind;
+  } lists[] = {{scheme.preActions, "pre-action"},
+               {scheme.postActions, "post-action"}};
+
+  for (const auto &list : lists) {
+    for (const project::ExecutionAction &action : list.actions) {
+      if (action.scriptText.empty())
+        continue;
+
+      std::cerr << "xcodebuild: warning: the " << list.kind << " '"
+                << (action.title.empty() ? "Run Script" : action.title)
+                << "' of the scheme '" << scheme.name << "' is not run"
+                << std::endl;
+    }
+  }
 }
 
 int showBuildSettings(const Options &options, const Selection &selection) {
@@ -900,6 +922,14 @@ int run(int argc, char **argv) {
 
   if (options.showBuildSettings)
     return showBuildSettings(options, selection);
+
+  const bool builds =
+      options.dryRun || options.actions.empty() ||
+      std::find(options.actions.begin(), options.actions.end(), "build") !=
+          options.actions.end();
+
+  if (selection.scheme && builds)
+    printSchemeActionWarnings(*selection.scheme);
 
   if (options.dryRun)
     return dryRun(container, selection);
