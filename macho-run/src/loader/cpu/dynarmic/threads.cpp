@@ -29,7 +29,7 @@ static double nowS() {
   return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
-// The signal of the host that ends a wait in emu_fwait_sig. Its handler does nothing.
+// The signal of the host that ends a wait in emu_fwait_sig. Its handler only notes that the signal has arrived.
 static int wakeSignal() {
   return SIGRTMIN + 7;
 }
@@ -100,8 +100,9 @@ void DynarmicCpu::removeKickable(Thread& t) {
 void DynarmicCpu::interruptThread(Thread& t) {
   t.jit().HaltExecution(Interruption);
 
-  if (t.waiting) {
-    pthread_kill(t.host, wakeSignal());
+  // Other waits keep the signal blocked, and every one that is sent stays queued on the host: send one at a time.
+  if (t.bySignal && !t.wakeSent.exchange(true) && pthread_kill(t.host, wakeSignal()) != 0) {
+    t.wakeSent = false;
   }
 }
 
@@ -195,6 +196,7 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread& t) {
       t.waiting = true;
 
       if (bySignal) {
+        t.bySignal = true;
         // Most waits for a mutex end within microseconds: they do without the calls for the signal mask.
         const uint64_t first = std::min<uint64_t>(us, 100);
         k = futexWait(a0, (uint32_t)a1, first);
@@ -217,6 +219,7 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread& t) {
         k = futexWait(a0, (uint32_t)a1, us);
       }
 
+      t.bySignal = false;
       t.waiting = false;
 
       if (bySignal && k == -EINTR) {
@@ -498,7 +501,11 @@ void DynarmicCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
   limit = timeoutUs ? nowS() + (double)timeoutUs * 1e-6 : 0;
 
   struct sigaction sa = {};
-  sa.sa_handler = [](int) {};
+  sa.sa_handler = [](int) {
+    if (Thread* t = tc) {
+      t->wakeSent = false;
+    }
+  };
   sigaction(wakeSignal(), &sa, nullptr);
 
   std::unique_lock<std::mutex> l(lock);
@@ -772,6 +779,8 @@ void DynarmicCpu::becomeChild(Thread& t) {
   t.suspended = t.inspected = t.waits = 0;
   t.stopped = false;
   t.held = 0;
+  t.bySignal = false;
+  t.wakeSent = false; // the child has no queued signals
   t.newState.clear();
   new (&t.cv) std::condition_variable;
   new (&endCv) std::condition_variable;

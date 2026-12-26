@@ -619,6 +619,7 @@ fork-many fork-many 0 -- --timeout 120
 fork-signals fork-signals 0 -- --timeout 120
 fork-threads fork-threads 0 -- --timeout 120
 exec-format exec-format 0 -- --timeout 60
+sigq sigq 0 -- --timeout 60
 signal-blocked signal-blocked 0 -- --timeout 60"
 # execve that fails in the host. BUSY=1 makes only the call of Linux fail, which native mode with real threads does not
 # survive (the helper has ended by then).
