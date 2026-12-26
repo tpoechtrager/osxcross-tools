@@ -127,6 +127,14 @@ nc-other-name -67689 “Test CA 2” certificate is not standards compliant
 nc-other-name-excluded -67689 “Test CA 2” certificate is not standards compliant
 nc-in-root -67689 “leaf” certificate is not standards compliant
 nc-other-name-in-root -67689 “Test Root 2” certificate is not standards compliant   # macOS: trusted 2
+nc-wildcard-excluded -67689 “leaf” certificate is not standards compliant   # macOS: trusted 3
+nc-wildcard-excluded-other-case -67689 “leaf” certificate is not standards compliant   # macOS: trusted 3
+nc-wildcard-excluded-in-root -67689 “leaf” certificate is not standards compliant   # macOS: trusted 2
+nc-wildcard-excluded-within-permitted -67689 “leaf” certificate is not standards compliant   # macOS: trusted 3
+nc-wildcard-excluded-two-labels trusted 3
+nc-wildcard-excluded-below-label trusted 3
+nc-wildcard-excluded-other-domain trusted 3
+nc-wildcard-permitted-one-name -67689 “leaf” certificate is not standards compliant
 critical-unknown -67603 “leaf” certificate is not standards compliant
 noncritical-unknown trusted 3
 intermediate-critical-unknown -67603 “Test CA 2” certificate is not standards compliant
@@ -247,6 +255,7 @@ basic:leaf-ed25519 -67735 “leaf” certificate is using a broken key size   # 
 basic:leaf-p224 -67735 “leaf” certificate is using a broken key size   # macOS: trusted 3
 basic:intermediate-sha1 -67815 “Test CA 2” certificate is using a broken signature algorithm   # macOS: trusted 3
 basic:not-der -67843 certificate is not trusted   # macOS: no certificate
+basic:nc-wildcard-excluded -67689 “leaf” certificate is not standards compliant   # macOS: trusted 3
 client:ok -67609 “leaf” certificate is not permitted for this usage
 client:no-eku trusted 3
 client:eku-any -67609 “leaf” certificate is not permitted for this usage   # macOS: trusted 3

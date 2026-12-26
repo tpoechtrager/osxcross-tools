@@ -462,6 +462,23 @@ through("nc-other-name-excluded", add=[constraints((), [OTHER_NAME])])
 below("nc-in-root", add=[constraints([dns("example.com")])])
 below("nc-other-name-in-root", add=[constraints([OTHER_NAME])])
 
+# Excluded names that a wildcard name of the leaf stands for (CVE-2025-61727)
+def star_under(case, excluded=(), permitted=(), in_root=False):
+    add = [constraints([dns(n) for n in permitted], [dns(n) for n in excluded])]
+    special = authority("Star CA", SECOND_CA, None if in_root else root, add=add)
+    certificates = [leaf(special, san=[dns("*.example.org")])] + ([] if in_root else [special])
+    chain("nc-wildcard-" + case, certificates, anchor=special if in_root else None)
+
+
+star_under("excluded", ["foo.example.org"])
+star_under("excluded-other-case", ["FOO.Example.ORG"])
+star_under("excluded-in-root", ["foo.example.org"], in_root=True)
+star_under("excluded-within-permitted", ["foo.example.org"], ["example.org"])
+star_under("excluded-two-labels", ["a.foo.example.org"])
+star_under("excluded-below-label", [".foo.example.org"])
+star_under("excluded-other-domain", ["foo.example.com"])
+star_under("permitted-one-name", permitted=["www.example.org"])
+
 # Extensions
 chain("critical-unknown", [leaf(ca, add=[ext(UNKNOWN, NULL, True)]), ca])
 chain("noncritical-unknown", [leaf(ca, add=[ext(UNKNOWN, NULL)]), ca])
@@ -617,7 +634,7 @@ under("basic", "no-intermediate", "unknown-root", "self-signed", "bad-signature"
       "nc-in-root", "critical-unknown", "intermediate-critical-unknown", "anchor-leaf-critical-unknown",
       "extension-twice", "anchor-leaf-extension-twice", "bad-aia", "bad-policies", "intermediate-bad-constraints",
       "empty-subject-names-not-critical", "leaf-sha1", "leaf-rsa1024", "leaf-ed25519", "leaf-p224", "intermediate-sha1",
-      "not-der")
+      "not-der", "nc-wildcard-excluded")
 # A client: the usage and the name. The other checks are those of the basic policy.
 under(client(None), "ok", "no-eku", "eku-any", "leaf-is-ca", "leaf-ku-certsign-only")
 

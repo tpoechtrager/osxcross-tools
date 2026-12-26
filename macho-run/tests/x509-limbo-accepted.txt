@@ -9,10 +9,6 @@
 # The entries are those of the verification of macho-run with the suite of the commit that x509-limbo.py
 # pins. "as macOS 27.3": macOS 27.3.1 gives the same verdict.
 
-# Excluded names against a wildcard name of the leaf (CVE-2025-61727, also a case of rfc5280).
-trusted cve::cve-2025-61727 excluded name against a wildcard name, as macOS 27.3
-trusted rfc5280::nc::nc-forbids-dnsname-wildcard-san excluded name against a wildcard name, as macOS 27.3
-
 # No call of Security takes a maximum depth.
 trusted pathlen::max-chain-depth-0-exhausted a maximum depth cannot be passed to Security
 trusted pathlen::max-chain-depth-1-exhausted a maximum depth cannot be passed to Security

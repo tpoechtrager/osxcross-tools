@@ -15,6 +15,7 @@
 #include <openssl/x509v3.h>
 #include <pthread.h>
 #include <string.h>
+#include <strings.h>
 
 #include "security-verify.h"
 
@@ -654,6 +655,56 @@ static bool hasKnownConstraints(X509* certificate) {
   return known;
 }
 
+static size_t lengthWithoutDot(const ASN1_STRING* name) {
+  size_t length = (size_t)ASN1_STRING_length(name);
+
+  return length && ASN1_STRING_get0_data(name)[length - 1] == '.' ? length - 1 : length;
+}
+
+// Whether NAME is one label below BASE, which starts with its dot.
+static bool isOneLabelBelow(const ASN1_STRING* name, const unsigned char* base, size_t size) {
+  const unsigned char* data = ASN1_STRING_get0_data(name);
+  size_t length = lengthWithoutDot(name);
+  const unsigned char* dot = memchr(data, '.', length);
+
+  return dot && (size_t)(data + length - dot) == size && !strncasecmp((const char*)dot, (const char*)base, size);
+}
+
+// CVE-2025-61727: LibreSSL and macOS 27.3 compare the excluded DNS names of a CA with a name like *.example.com as it
+// is written only, so that an excluded foo.example.com does not keep the leaf from being valid for that name. Refusing
+// it is stricter than macOS on purpose.
+static bool keepsExcludedNames(X509* ca, X509* certificate) {
+  int caCritical = 0, critical = 0;
+  NAME_CONSTRAINTS* constraints = X509_get_ext_d2i(ca, NID_name_constraints, &caCritical, NULL);
+  GENERAL_NAMES* names = X509_get_ext_d2i(certificate, NID_subject_alt_name, &critical, NULL);
+  bool keeps = (constraints || caCritical == -1) && (names || critical == -1); // -1: there is none
+
+  for (int i = 0; keeps && constraints && i < sk_GENERAL_NAME_num(names); i++) {
+    GENERAL_NAME* name = sk_GENERAL_NAME_value(names, i);
+
+    if (name->type != GEN_DNS) {
+      continue;
+    }
+
+    const unsigned char* data = ASN1_STRING_get0_data(name->d.dNSName);
+    size_t length = lengthWithoutDot(name->d.dNSName);
+
+    if (length < 2 || data[0] != '*' || data[1] != '.') {
+      continue;
+    }
+
+    for (int j = 0; keeps && j < sk_GENERAL_SUBTREE_num(constraints->excludedSubtrees); j++) {
+      GENERAL_NAME* excluded = sk_GENERAL_SUBTREE_value(constraints->excludedSubtrees, j)->base;
+
+      keeps = excluded->type != GEN_DNS || !isOneLabelBelow(excluded->d.dNSName, data + 1, length - 1);
+    }
+  }
+
+  NAME_CONSTRAINTS_free(constraints);
+  GENERAL_NAMES_free(names);
+  return keeps;
+}
+
 // LibreSSL does not check the path length of the anchor, and allows one CA too many above a leaf whose subject is that
 // of its issuer.
 static bool checkPathLength(Evaluation* e, int index) {
@@ -695,6 +746,10 @@ static bool checkCertificates(Evaluation* e) {
 
     if (!hasKnownConstraints(certificate)) {
       return fail(e, InvalidName, certificate);
+    }
+
+    if (i > 0 && !keepsExcludedNames(certificate, leaf(e))) {
+      return fail(e, InvalidName, leaf(e));
     }
 
     if (!hasValidSubject(certificate, i == 0)) {
