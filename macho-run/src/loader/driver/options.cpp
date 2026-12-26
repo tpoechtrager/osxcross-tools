@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fstream>
+#include <sys/stat.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/auxv.h>
@@ -48,6 +49,21 @@ static void useInterpreter(Options& o) {
   words.insert(words.end(), o.args.begin(), o.args.end());
   o.program = o.argv0 = words[0];
   o.args.assign(words.begin() + 1, words.end());
+}
+
+// Before the mode is chosen: that takes the bytes of the header for an architecture. A file that cannot be read gets
+// its message from the run.
+static void requireMachO(const std::string& program) {
+  struct stat st;
+
+  if (stat(program.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || access(program.c_str(), R_OK) != 0 ||
+      isMachO(program)) {
+    return;
+  }
+
+  const color::Style style;
+  fprintf(stderr, "%s %s: not a Mach-O binary\n", style.error("macho-run:").c_str(), program.c_str());
+  exit(EXIT_BAD_IMAGE);
 }
 
 static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns", "--env",
@@ -438,6 +454,7 @@ Options parseOptions(int argc, char** argv) {
   }
 
   useInterpreter(o);
+  requireMachO(o.program);
   selectMode(o, unicornOption);
   return o;
 }

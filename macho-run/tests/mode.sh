@@ -399,6 +399,14 @@ t "environment that the parent gives" 0 "FOO unset
 SPAWNED=1
 emu=0" "" env FOO=host "$R" "$P" spawn-env "$P" env FOO SPAWNED
 
+# Another file than a Mach-O binary: no word about a mode or an architecture.
+echo text > "$OUT/text"; : > "$OUT/empty"
+for f in /bin/sh "$OUT/text" "$OUT/empty"; do
+  for o in "" --unicorn --native; do
+    t "$(basename "$f") $o, not a Mach-O binary" 118 "" "macho-run: $f: not a Mach-O binary" "$R" $o "$f"
+  done
+done
+
 # The colors of the messages on a terminal.
 MACOS= ARM64E=
 [ $HOST != aarch64 ] || MACOS=$OUT/arm64-macos
