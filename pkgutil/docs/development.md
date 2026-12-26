@@ -50,8 +50,8 @@ On Windows, `--expand`, `--expand-full` and `--flatten` fail, because the platfo
   `1.2.840.113635.100.4.13` for Developer ID Installer and `100.4.9` for the Mac App Store installer.  
   Apple's Developer ID certification practice statement confirms the first one. The second one is not confirmed.
 - `signed Apple Software` uses the same roots and rules as [xc-unpack](../../xc-unpack/docs/checks.md#signatures).
-- The text `signed by a developer certificate issued by Apple for distribution` was not measured,  
-  because no package with such a certificate was available.
+- **`Notarization:`** comes only from the ticket in the package. Apple's tool on macOS 27 also prints it for  
+  packages without a ticket, from its cache or from Apple's service.
 - `signed by a certificate trusted on this system` stands for the roots that macOS trusts.  
   Apple's texts are `trusted on this system` and `trusted for current user`.
 
