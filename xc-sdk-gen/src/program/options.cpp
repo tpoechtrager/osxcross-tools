@@ -146,7 +146,7 @@ std::string usage() {
          "                          even more\n"
          "  -q, --quiet             print errors only\n"
          "  -h, --help              print this help\n"
-         "      --version           print the version\n";
+         "      --version           print the commit and build date\n";
 }
 
 bool parseOptions(const std::vector<std::string> &args, Options &options,

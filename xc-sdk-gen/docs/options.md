@@ -45,7 +45,7 @@ download has.
 | `-v`, `-vv`, `--verbose` | Print more, for example the contents of the SDKs and the memory use. |
 | `-q`, `--quiet` | Print only errors. |
 | `-h`, `--help` | Show the options. |
-| `--version` | Print the version. |
+| `--version` | Print the commit and the build date. |
 
 `--full-scan` and `--full-index` do not change the tarballs. `--full-scan` also finds damage outside of the SDKs.
 

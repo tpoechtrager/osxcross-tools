@@ -21,8 +21,6 @@
 
 namespace program {
 
-const char *const Version = "0.1.0";
-
 // Runs the program with the arguments after the program name. Returns the
 // exit status: 0, 1 for an error while working and 2 for a mistake in the
 // command line.

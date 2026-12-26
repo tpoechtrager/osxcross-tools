@@ -78,6 +78,8 @@ include $(COMMON)/library.mk
 .PHONY: all install check check-cross fuzz clean FORCE
 all: $(ROOT)/xc-sdk-gen$(EXE)
 
+include $(COMMON)/build-info.mk
+
 # Objects are rebuilt if the compiler or its flags change.
 $(OBJ)/.config: export XG_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)
 $(OBJ)/.config: FORCE

@@ -735,7 +735,7 @@ TEST("--help and --version") {
   CHECK_CONTAINS(result.out, "usage: xc-sdk-gen");
   result = runTool({"--version"});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.out, std::string("xc-sdk-gen ") + program::Version);
+  CHECK_EQ(result.out, "xc-sdk-gen unknown commit (built unknown)\n");
   result = runTool({});
   CHECK_EQ(result.status, 2);
   CHECK_CONTAINS(result.err, "no input file");

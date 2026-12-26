@@ -16,6 +16,7 @@
 #include <iostream>
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/build-info.h"
 #include "common/crypto/crypto.h"
 #include "program/options.h"
 
@@ -50,7 +51,7 @@ int run(const std::vector<std::string> &args, bool progressLine, bool ansi,
   }
 
   if (options.version) {
-    std::cout << "xc-sdk-gen " << Version << "\n";
+    std::cout << util::formatBuildInfo("xc-sdk-gen");
     return 0;
   }
 
