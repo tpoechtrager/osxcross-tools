@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "build/settings.h"
+#include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
 #include "exec/executor.h"
 #include "graph/graph.h"
@@ -97,7 +98,9 @@ void printUsage(const std::string &name) {
                "  -quiet                     print only warnings and errors\n"
                "  -dry-run, -n               print the steps without running "
                "them\n"
-               "  -showBuildSettings [-json] print the build settings\n";
+               "  -showBuildSettings [-json] print the build settings\n"
+               "  --version                  print the commit and build date\n"
+               "                             of this program\n";
 }
 
 std::string getCurrentDir() {
@@ -785,6 +788,11 @@ int run(int argc, char **argv) {
     printError(error);
     printUsage(getOwnName(argv[0]));
     return USAGE_ERROR;
+  }
+
+  if (options.version) {
+    std::cout << util::formatBuildInfo(ProgramName);
+    return 0;
   }
 
   if (!checkOptions(options, error)) {

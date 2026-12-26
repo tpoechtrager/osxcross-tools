@@ -50,6 +50,8 @@ include $(COMMON)/library.mk
 .PHONY: all link install check fuzz clean FORCE
 all: $(ROOT)/xc-project-build link
 
+include $(COMMON)/build-info.mk
+
 # Objects are rebuilt if the compiler or its flags change.
 $(OBJ)/.config: export XB_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)
 $(OBJ)/.config: FORCE

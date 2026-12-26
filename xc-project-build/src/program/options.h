@@ -23,6 +23,7 @@
 //                    [-destination D] [-xcconfig F] [-derivedDataPath D]
 //                    [NAME=value]... [-list | -showBuildSettings] [-json]
 //                    [-dry-run] [action]...
+//   xc-project-build --version
 
 #include <string>
 #include <utility>
@@ -34,7 +35,7 @@ struct Options {
   Options()
       : allTargets(false), list(false), json(false),
         showBuildSettings(false), dryRun(false), quiet(false),
-        verbose(false), jobs(0) {}
+        verbose(false), version(false), jobs(0) {}
 
   std::string project;
   std::string workspace;
@@ -58,6 +59,9 @@ struct Options {
   bool dryRun;
   bool quiet;
   bool verbose;
+  // --version, which Apple's xcodebuild does not have; the arguments
+  // after it are not read. Its -version is something else.
+  bool version;
   int jobs;
 };
 

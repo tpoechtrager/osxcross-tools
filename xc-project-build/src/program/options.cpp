@@ -149,6 +149,10 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.quiet = true;
     else if (arg == "-verbose")
       options.verbose = true;
+    else if (arg == "--version") {
+      options.version = true;
+      return true;
+    }
     else if (arg == "-parallelizeTargets" ||
              arg == "-hideShellScriptEnvironment")
       continue;

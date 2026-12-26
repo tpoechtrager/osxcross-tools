@@ -65,6 +65,23 @@ TEST("run through the link, the output names xcodebuild") {
                            " -project tool.xcodeproj frobnicate\n\n");
 }
 
+TEST("--version prints the same through the link; -version is not it") {
+  const std::string dir = harness::projectDir("tool");
+
+  for (const std::string &program :
+       {harness::programPath(), harness::linkPath()}) {
+    ut::RunResult result =
+        harness::runProgram({"--version"}, dir, {}, program);
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(result.out, "xc-project-build unknown commit (built unknown)\n");
+    CHECK_EQ(result.err, "");
+  }
+
+  ut::RunResult result = harness::runProgram({"-version"}, dir);
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_CONTAINS(result.err, "invalid option '-version'");
+}
+
 TEST("an option without its argument") {
   const ut::RunResult result =
       harness::runProgram({"-project"}, harness::projectDir("tool"));
