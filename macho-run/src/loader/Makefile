@@ -29,7 +29,8 @@ UC_BUILD := $(TMP)/unicorn-build
 UC_LIB := $(UC_BUILD)/libunicorn.a
 UC_PATCHES := $(wildcard patches/unicorn-*.patch)
 UC_CC ?=
-UC_JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
+# A -j<num> of gmake is also the number of Unicorn's build jobs.
+UC_JOBS ?= $(or $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS))),$(shell getconf _NPROCESSORS_ONLN))
 HOST_OS := $(shell uname -s)
 CPPFLAGS += -I.
 # 32-bit hosts: 64-bit file offsets and time_t (64-bit hosts have them anyway).
