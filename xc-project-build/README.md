@@ -115,8 +115,8 @@ OSXCross has an `xcodebuild` of its own, which only answers questions about the 
 - **Resources:** storyboards, `.xib` files and asset catalogs are copied, but not compiled.  
   Only the app icon of an asset catalog is used.  
   An app cannot use them in this form. The build prints a warning for each of them.
-- **Targets:** UI tests, system, driver and kernel extensions, watchOS 2 apps, iMessage apps, App  
-  Clips and legacy targets cannot be built. The build stops with an error.
+- **Targets:** UI tests, system, driver and kernel extensions, watchOS 2 apps, iMessage apps and App  
+  Clips cannot be built. The build stops with an error.
 - **Tests:** unit test bundles are built, but not run. They need `XCTest.framework`, which is not  
   in the SDK; give its directory with `FRAMEWORK_SEARCH_PATHS`.
 - **Actions:** there is no `test` action and no `-exportArchive`.

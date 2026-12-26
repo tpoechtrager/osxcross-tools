@@ -242,6 +242,38 @@ std::string getKey(const Target &target, const plan::Step &step) {
                  step.title});
 }
 
+// Starts the command of a step that is not built in.
+bool startStep(const plan::Step &step, const Target &target,
+               const Options &options, platform::Process &process,
+               std::string &error) {
+  std::vector<std::string> command = step.command;
+  std::vector<std::string> environment;
+
+  if (command[0] == "codesign")
+    command[0] = options.codesign;
+
+  // A script sees the build settings, as in Xcode, but keeps the PATH of
+  // this process, where the tools of OSXCross are.
+  if (step.settingsInEnvironment || step.kind == "PhaseScriptExecution") {
+    for (const std::string &name : target.table.getNames()) {
+      if (name != "PATH")
+        environment.push_back(name + "=" + target.table.get(name));
+    }
+  }
+
+  environment.insert(environment.end(), step.environment.begin(),
+                     step.environment.end());
+
+  if (platform::startProcess(command, step.dir, environment, process, error))
+    return true;
+
+  if (step.command[0] == "codesign")
+    error += "; set CODESIGN to the codesign of OSXCross, or "
+             "CODE_SIGNING_ALLOWED=NO";
+
+  return false;
+}
+
 struct Node {
   Node()
       : target(0), step(nullptr), pending(0), state(WAITING), ran(false),
@@ -327,7 +359,8 @@ public:
         std::string error;
         prepare(index);
 
-        if (!start(*node.step, targets[node.target], entry.process, error)) {
+        if (!startStep(*node.step, targets[node.target], options, entry.process,
+                       error)) {
           print(node, "error: " + error + "\n");
           finish(index, /*ran=*/true, /*ok=*/false);
           continue;
@@ -618,7 +651,7 @@ private:
       parts.push_back(getCompilerVersion());
 
     // These steps read the build settings themselves.
-    if (step.kind == "PhaseScriptExecution" ||
+    if (step.settingsInEnvironment || step.kind == "PhaseScriptExecution" ||
         step.kind == "ProcessInfoPlistFile")
       parts.push_back(getSettingsDigest(node.target));
 
@@ -719,36 +752,6 @@ private:
     // the product again for it.
     if (!node.step->always || !node.step->outputs.empty())
       setTargetRan(node.target, index + 1);
-  }
-
-  bool start(const plan::Step &step, const Target &target,
-             platform::Process &process, std::string &error) {
-    std::vector<std::string> command = step.command;
-    std::vector<std::string> environment;
-
-    if (command[0] == "codesign")
-      command[0] = options.codesign;
-
-    // A script sees the build settings, as in Xcode, but keeps the PATH of
-    // this process, where the tools of OSXCross are.
-    if (step.kind == "PhaseScriptExecution") {
-      for (const std::string &name : target.table.getNames()) {
-        if (name != "PATH")
-          environment.push_back(name + "=" + target.table.get(name));
-      }
-
-      environment.insert(environment.end(), step.environment.begin(),
-                         step.environment.end());
-    }
-
-    if (platform::startProcess(command, step.dir, environment, process, error))
-      return true;
-
-    if (step.command[0] == "codesign")
-      error += "; set CODESIGN to the codesign of OSXCross, or "
-               "CODE_SIGNING_ALLOWED=NO";
-
-    return false;
   }
 
   std::string getLine(const Node &node) const {
@@ -922,6 +925,42 @@ std::string getSourcesError(const std::string &path) {
 std::vector<std::string> runBuild(const std::vector<Target> &targets,
                                   const Options &options, std::ostream &out) {
   return Executor(targets, options, out).run();
+}
+
+bool runCleanSteps(const std::vector<Target> &targets, const Options &options,
+                   std::ostream &out) {
+  for (const Target &target : targets) {
+    for (const plan::Step &step : target.cleanSteps) {
+      std::string text =
+          plan::formatStep(step, target.name, target.projectName);
+      text.erase(text.size() - 1);
+
+      if (!options.quiet)
+        out << text;
+
+      platform::Process process;
+      std::string error = step.error;
+      std::vector<platform::Process *> running = {&process};
+      const bool started =
+          error.empty() &&
+          startStep(step, target, options, process, error);
+
+      if (started)
+        platform::waitForAny(running);
+
+      std::string output = started ? process.output : "error: " + error + "\n";
+
+      if (!output.empty() && output[output.size() - 1] != '\n')
+        output += '\n';
+
+      out << output << (options.quiet ? "" : "\n") << std::flush;
+
+      if (!started || process.exitCode != 0)
+        return false;
+    }
+  }
+
+  return true;
 }
 
 bool prepareBuild(const std::vector<Target> &targets, bool archives,

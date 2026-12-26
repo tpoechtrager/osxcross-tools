@@ -43,6 +43,9 @@ struct Target {
   std::string projectName;
   settings::Table table; // the settings of the target
   std::vector<plan::Step> steps;
+  // What clean runs before it removes the outputs: the build tool of a
+  // legacy target.
+  std::vector<plan::Step> cleanSteps;
   std::vector<size_t> dependencies; // indexes of the targets it needs
   // Xcode's warnings about the target, which the log shows at the end.
   std::vector<std::string> warnings;
@@ -66,6 +69,11 @@ struct Options {
 // steps that compile a source start.
 std::vector<std::string> runBuild(const std::vector<Target> &targets,
                                   const Options &options, std::ostream &out);
+
+// Runs the cleanSteps of the targets one after the other, printed like the
+// steps of a build. False if one fails.
+bool runCleanSteps(const std::vector<Target> &targets, const Options &options,
+                   std::ostream &out);
 
 // Creates the build directories of the targets, with the mark that
 // cleanBuild() looks for (src/exec/build-directory.h), and locks the OBJROOTs.

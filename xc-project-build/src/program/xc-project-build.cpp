@@ -34,6 +34,7 @@
 #include "exec/executor.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
+#include "plan/legacy.h"
 #include "plan/plan.h"
 #include "program/compile-commands.h"
 #include "program/info.h"
@@ -629,6 +630,10 @@ bool makeTargets(const project::Container &container,
                                 "' from project '" + target.projectName +
                                 "')");
 
+    if (node.target->kind == project::LEGACY)
+      target.cleanSteps.push_back(
+          plan::planLegacyTarget(*node.target, settings.table, "clean"));
+
     addHostSigning(targets, node.dependencies, positions, target);
     positions[index] = targets.size();
     targets.push_back(target);
@@ -870,6 +875,11 @@ int runActions(const Options &options, const project::Container &container,
     std::string error;
 
     if (action == "clean") {
+      if (!exec::runCleanSteps(targets, execOptions, std::cout)) {
+        std::cout << "** CLEAN FAILED **\n\n";
+        return FAILED;
+      }
+
       if (!exec::cleanBuild(
               targets, getReferencedFiles(container, selection, targets),
               selection.scheme != nullptr, error)) {

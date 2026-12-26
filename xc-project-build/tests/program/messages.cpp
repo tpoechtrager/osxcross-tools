@@ -51,14 +51,6 @@ TEST("a product type that cannot be built is an error") {
   CHECK(!ut::pathExists(harness::projectDir("unsupported") + "/build"));
 }
 
-TEST("a legacy target is an error") {
-  const ut::RunResult result = runIn({"-target", "Make"});
-  CHECK_EQ(result.exitCode, 65);
-  CHECK_CONTAINS(result.out, "error: legacy targets, which run an external "
-                             "build tool, are not supported (in target "
-                             "'Make' from project 'unsupported')\n");
-}
-
 TEST("phases and files that are left out give a warning") {
   const ut::RunResult result = runIn({"-target", "Phases", "-dry-run"});
   CHECK_EQ(result.exitCode, 0);

@@ -68,6 +68,9 @@ struct Step {
   // A step for the product as a whole, such as signing it: it runs after
   // the earlier steps of its target and before the later ones.
   bool barrier = false;
+  // The command sees the build settings in its environment, as a script
+  // does.
+  bool settingsInEnvironment = false;
   // The step runs again whenever an earlier step of its target ran.
   bool afterChanges = false;
   // The step runs in every build, as in Xcode: a script without outputs,

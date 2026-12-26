@@ -18,6 +18,7 @@ LIB_SRCS = \
   graph/graph.cpp \
   graph/header-maps.cpp \
   plan/flags.cpp \
+  plan/legacy.cpp \
   plan/plan.cpp \
   plan/resources.cpp \
   xcframework/xcframework.cpp \

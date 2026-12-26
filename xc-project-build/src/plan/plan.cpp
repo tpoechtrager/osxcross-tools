@@ -33,6 +33,7 @@
 #include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
+#include "plan/legacy.h"
 #include "plan/resources.h"
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
@@ -2826,10 +2827,7 @@ struct Planner {
 
   // A target that xc-project-build cannot build has no product.
   void checkTarget() {
-    if (target.kind == project::LEGACY)
-      addError(target.name, "legacy targets, which run an external build "
-                            "tool, are not supported");
-    else if (target.kind != project::AGGREGATE &&
+    if (target.kind != project::AGGREGATE &&
              !build::isSupportedProductType(target.productType))
       addError(target.name, "the product type '" + target.productType +
                                 "' is not supported");
@@ -3050,6 +3048,11 @@ struct Planner {
   }
 
   void plan() {
+    if (target.kind == project::LEGACY) {
+      steps.push_back(planLegacyTarget(target, table, table.get("ACTION")));
+      return;
+    }
+
     if (table.get("ACTION") == "installhdrs") {
       planHeaders();
       return;
