@@ -133,7 +133,7 @@ TEST("csreq: options") {
 TEST("csreq: --version") {
   const harness::Result result = harness::runTool({"--version"});
   CHECK_EQ(result.status, 0);
-  CHECK_EQ(result.out.compare(0, 6, "csreq "), 0);
+  CHECK_EQ(result.out.compare(0, 15, "OSXCross csreq "), 0);
 }
 
 TEST("csreq: errors") {

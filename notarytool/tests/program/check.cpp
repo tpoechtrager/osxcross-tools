@@ -429,8 +429,14 @@ TEST("files that are not checked are counted") {
 }
 
 TEST("JSON") {
+#ifdef __APPLE__
+  // APFS refuses names that are not UTF-8.
+  const std::string name = "t\x01l", jsonName = name;
+#else
+  const std::string name = "t\xff\x01l", jsonName = "t\\xff\x01l";
+#endif
   const harness::SignedCode code;
-  const std::string path = harness::copyProgram("arm64-exe", "t\xff\x01l");
+  const std::string path = harness::copyProgram("arm64-exe", name);
   const harness::Result result = code.run({"check", "--json", path});
   CHECK_EQ(result.status, 1);
   json::Value root;
@@ -440,11 +446,12 @@ TEST("JSON") {
   CHECK_EQ(root["errors"].string, "1");
   CHECK_EQ(root["findings"][0]["id"].string, "unsigned");
   CHECK_EQ(root["findings"][0]["path"].string,
-           ut::tmpDir() + "/t\\xff\x01l");
+           ut::tmpDir() + "/" + jsonName);
   CHECK(!root["findings"][0]["advice"].string.empty());
 
   // Control characters do not reach the terminal.
-  CHECK_CONTAINS(code.run({"check", path}).out, "/t\xff\\x01l (arm64)\n");
+  CHECK_CONTAINS(code.run({"check", path}).out,
+                 "/" + name.substr(0, name.size() - 2) + "\\x01l (arm64)\n");
 }
 
 TEST("what cannot be read is not good") {
@@ -498,5 +505,5 @@ TEST("the command line") {
   CHECK(util::startsWith(result.out, "usage: notarytool check "));
   result = code.run({"--version"});
   CHECK_EQ(result.status, 0);
-  CHECK(util::startsWith(result.out, "notarytool "));
+  CHECK(util::startsWith(result.out, "OSXCross notarytool "));
 }
