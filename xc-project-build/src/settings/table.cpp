@@ -374,6 +374,20 @@ bool Table::isDefined(const std::string &name) const {
   return false;
 }
 
+std::string Table::getOrigin(const std::string &name) const {
+  auto it = byName.find(name);
+
+  if (it == byName.end())
+    return std::string();
+
+  for (auto index = it->second.rbegin(); index != it->second.rend(); ++index) {
+    if (matchConditions(assignments[*index].conditions, conditions))
+      return assignments[*index].origin;
+  }
+
+  return std::string();
+}
+
 std::string Table::expand(const std::string &text) const {
   std::vector<Frame> stack;
   steps = 0;

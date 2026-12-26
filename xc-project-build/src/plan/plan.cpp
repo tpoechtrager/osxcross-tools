@@ -15,6 +15,7 @@
 #include "plan/plan.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <sstream>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "common/base/platform/platform.h"
+#include "common/base/platform/process.h"
 #include "common/base/plist/openstep.h"
 #include "common/base/plist/plist.h"
 #include "build/defaults.h"
@@ -258,6 +260,50 @@ struct Source {
   std::string compilerFlags;
 };
 
+// The program of a compile or link step.
+struct Program {
+  std::vector<std::string> command; // its arguments at the start
+  std::string file; // the program that a change of rebuilds; may be empty
+};
+
+// The first executable file of that name in PATH; empty if there is none.
+std::string findInPath(const std::string &name) {
+  const char *path = getenv("PATH");
+  const std::string list = path ? path : "";
+
+  for (size_t start = 0; start <= list.size();) {
+    const size_t end = std::min(list.find(':', start), list.size());
+    const std::string dir = list.substr(start, end - start);
+    const std::string candidate =
+        util::joinPath(dir.empty() ? "." : dir, name);
+
+    if (util::isRegularFile(candidate) && util::isExecutable(candidate))
+      return candidate;
+
+    start = end + 1;
+  }
+
+  return std::string();
+}
+
+// The file that "xcrun -f name" finds; empty if it finds none.
+std::string findByXcrun(const std::string &name) {
+  static std::map<std::string, std::string> found;
+  const auto known = found.find(name);
+
+  if (known != found.end())
+    return known->second;
+
+  std::string output;
+  int exitCode = -1;
+
+  if (!platform::captureOutput({"xcrun", "-f", name}, output, exitCode) ||
+      exitCode != 0)
+    output.clear();
+
+  return found[name] = util::trimSpace(output);
+}
+
 // A path in the title of a step: Apple's log escapes whitespace, quotes and
 // backslashes with a backslash, but not other characters that are special
 // to a shell ("names\ (Mac).build").
@@ -284,6 +330,8 @@ struct Planner {
   std::set<std::string> madeDirs;
   // The property list with the Info.plist keys of the app icon.
   std::string appIconPlist;
+  // The settings and values of getProgram() that were reported.
+  std::set<std::string> missingPrograms;
   // Folders of the product that something is copied into.
   std::set<std::string> usedDirs;
   // The module maps in the directory of intermediate files.
@@ -850,6 +898,62 @@ struct Planner {
     return std::string();
   }
 
+  // The program that a setting such as CC names in place of the tool that
+  // xcrun finds, as in Xcode: a path, relative to SRCROOT, or one name,
+  // which xcrun looks up first. A value of several words is one name. Without
+  // such a program, the build fails.
+  Program getProgram(const settings::Table &archTable, const char *setting,
+                     const char *tool) {
+    Program program;
+    program.command = {"xcrun", tool};
+    const std::string value = archTable.get(setting);
+
+    if (value.empty() || value == tool)
+      return program;
+
+    if (value.find('/') != std::string::npos) {
+      const std::string file =
+          value[0] == '/' ? value
+                          : util::joinPath(table.get("SRCROOT"), value);
+
+      if (util::isRegularFile(file) && util::isExecutable(file)) {
+        program.command = {value};
+        program.file = file;
+        return program;
+      }
+    } else {
+      program.file = findByXcrun(value);
+
+      if (!program.file.empty()) {
+        program.command = {"xcrun", value};
+        return program;
+      }
+
+      program.file = findInPath(value);
+
+      if (!program.file.empty()) {
+        program.command = {program.file};
+        return program;
+      }
+    }
+
+    // The origin of an .xcconfig file is "path:line".
+    std::string origin = archTable.getOrigin(setting);
+
+    if (!origin.empty() && origin[0] == '/')
+      origin = "in " + origin;
+
+    if (missingPrograms.insert(setting + value).second)
+      addError(setting, std::string(setting) + " is '" + value + "'" +
+                            (origin.empty() ? ""
+                                            : " (set " + origin + ")") +
+                            ", which is not a program that can run");
+
+    program.file.clear();
+    program.command = {value};
+    return program;
+  }
+
   void compile(const Source &source, const std::string &arch) {
     const settings::Table archTable = getArchSettings(table, arch);
     const std::string object = getObjectPath(archTable, source);
@@ -857,6 +961,11 @@ struct Planner {
     Language language = LANGUAGE_C;
     parseLanguage(source.language, language);
     const bool cxx = language == LANGUAGE_CXX || language == LANGUAGE_OBJCXX;
+    // C++ uses CPLUSPLUS, and CC without it.
+    const Program compiler = getProgram(
+        archTable,
+        cxx && !archTable.get("CPLUSPLUS").empty() ? "CPLUSPLUS" : "CC",
+        "clang");
 
     Step &step = addStep(
         "CompileC", getTitlePath(object) + " " + getTitlePath(source.path) +
@@ -869,7 +978,8 @@ struct Planner {
     append(c, getSearchPathFlags(archTable));
     append(c, getOtherCompilerFlags(archTable, cxx));
     c = sortCompilerArguments(c);
-    c.insert(c.begin(), {"xcrun", "clang", "-x", source.language});
+    c.insert(c.begin(), {"-x", source.language});
+    c.insert(c.begin(), compiler.command.begin(), compiler.command.end());
     append(c, archTable.expandList(source.compilerFlags));
 
     const std::string prefixHeader = getPrefixHeader(archTable, source);
@@ -893,6 +1003,9 @@ struct Planner {
 
     if (!prefixHeader.empty())
       step.inputs.push_back(prefixHeader);
+
+    if (!compiler.file.empty())
+      step.inputs.push_back(compiler.file);
     step.outputs = {object};
     step.dependencyFile = base + ".d";
   }
@@ -1013,12 +1126,18 @@ struct Planner {
       inputs.push_back(getObjectPath(archTable, source));
 
     if (machOType == "staticlib") {
+      const Program libtool = getProgram(archTable, "LIBTOOL", "libtool");
+
+      if (!libtool.file.empty())
+        inputs.push_back(libtool.file);
+
       // As for Ld, the title has no architecture if there is one.
       Step &step =
           addStep("Libtool", getTitlePath(output) + " normal" +
                                (single ? "" : " " + arch));
       step.outputs = {output};
-      step.command = {"xcrun", "libtool", "-static", "-arch_only", arch};
+      step.command = libtool.command;
+      append(step.command, {"-static", "-arch_only", arch});
 
       if (isYesByDefault(archTable, "LIBTOOL_DETERMINISTIC_MODE"))
         step.command.push_back("-D");
@@ -1037,13 +1156,19 @@ struct Planner {
       return;
     }
 
+    const Program linker = getProgram(archTable, cxx ? "LDPLUSPLUS" : "LD",
+                                      cxx ? "clang++" : "clang");
+
+    if (!linker.file.empty())
+      inputs.push_back(linker.file);
+
     // The log has no architecture in the title of the only Ld step
     // (measured with one architecture, link-opts).
     Step &step =
         addStep("Ld", getTitlePath(output) + " normal" +
                           (single ? "" : " " + arch));
     std::vector<std::string> &c = step.command;
-    c = {"xcrun", cxx ? "clang++" : "clang"};
+    c = linker.command;
 
     if (isYesByDefault(archTable, "LD_DETERMINISTIC_MODE"))
       append(c, {"-Xlinker", "-reproducible"});
@@ -2701,31 +2826,10 @@ struct Planner {
            "the build directory" +
            getWhere());
 
-    // The tools that are used in place of these.
-    static const struct {
-      const char *setting;
-      const char *tools;
-    } Tools[] = {{"CC", "clang"},
-                 {"CXX", "clang++"},
-                 {"LD", "clang clang++ ld"},
-                 {"LDPLUSPLUS", "clang++"},
-                 {"LIBTOOL", "libtool"},
-                 {"TOOLCHAINS", ""}};
-
-    for (const auto &tool : Tools) {
-      const std::string value = table.get(tool.setting);
-
-      if (value.empty())
-        continue;
-
-      const std::vector<std::string> tools = settings::splitList(tool.tools);
-
-      if (std::find(tools.begin(), tools.end(), util::getBaseName(value)) ==
-          tools.end())
-        warn(std::string("warning: ") + tool.setting +
-             " has no effect, the build runs the tools that xcrun finds" +
-             getWhere());
-    }
+    if (!table.get("TOOLCHAINS").empty())
+      warn("warning: TOOLCHAINS has no effect, the build runs the tools that "
+           "xcrun finds" +
+           getWhere());
   }
 
   void warn(const std::string &warning) {

@@ -42,6 +42,15 @@ Without an action, `xc-project-build` builds. Several actions run in the given o
 A sanitizer option overrides the setting of the project and its `.xcconfig` files,  
 but not a setting on the command line or in `-xcconfig`.
 
+## Other programs
+
+The build runs the tools that `xcrun` finds. The build settings `CC`, `CPLUSPLUS`, `LD`,  
+`LDPLUSPLUS` and `LIBTOOL` name other programs, from the command line, an `.xcconfig` file or the  
+project. As in Xcode, `CC` also compiles C++ unless `CPLUSPLUS` is set, `LD` links C,  
+`LDPLUSPLUS` links C++, and `CXX` is not used. A value is one program, a path (relative to  
+`SRCROOT`) or a name that `xcrun` or `PATH` finds, without arguments.  
+`TOOLCHAINS` has no effect.
+
 ## Showing information
 
 | Option | Effect |

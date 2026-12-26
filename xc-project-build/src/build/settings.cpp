@@ -75,6 +75,7 @@ void pushBuildSettings(const plist::Value &buildSettings,
       assignment.value = value.string;
     }
 
+    assignment.origin = "in the project";
     sorted[getSortKey(assignment)] = assignment;
   }
 
@@ -209,8 +210,13 @@ bool pushProjectLevels(const project::Project &project,
     pushBuildSettings(config->buildSettings, table, warnings);
   }
 
-  for (const auto &entry : request.overrides)
-    table.push(entry.first, entry.second);
+  for (const auto &entry : request.overrides) {
+    settings::Assignment assignment;
+    assignment.name = entry.first;
+    assignment.value = entry.second;
+    assignment.origin = "on the command line";
+    table.push(assignment);
+  }
 
   if (!request.xcconfig.empty() &&
       !pushXCConfig(request.xcconfig, project, table, warnings, error))

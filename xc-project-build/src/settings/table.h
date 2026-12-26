@@ -99,6 +99,9 @@ public:
   std::string get(const std::string &name) const;
   // True if an assignment of the setting matches the conditions.
   bool isDefined(const std::string &name) const;
+  // The origin of the assignment that the value comes from; empty if it has
+  // none or no assignment matches.
+  std::string getOrigin(const std::string &name) const;
   // The value as a boolean, see isYes().
   bool isYes(const std::string &name) const;
   // Expands the references in text; $(inherited) is empty in it.
