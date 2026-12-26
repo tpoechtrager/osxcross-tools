@@ -65,6 +65,27 @@ bool CpioEntries::add(size_t index, archive::CpioEntry header, uint32_t nlink,
          addData(index, observer, error);
 }
 
+bool CpioEntries::addCompanion(size_t index, archive::CpioEntry header,
+                               uint32_t nlink,
+                               const std::vector<uint8_t> &data,
+                               std::string &error) {
+  const platform::TreeEntry &info = tree.entries[index].info;
+  header.nlink = nlink;
+  header.ino = nextInode;
+  header.size = data.size();
+
+  if (info.type == platform::FILE_REGULAR && nlink > 1) {
+    const std::pair<uint64_t, uint64_t> key(info.device, info.file);
+    header.ino = inodes.insert(std::make_pair(key, nextInode)).first->second;
+  }
+
+  if (header.ino == nextInode)
+    ++nextInode;
+
+  return cpio.addEntry(header, error) &&
+         cpio.writeData(data.data(), data.size(), error);
+}
+
 bool CpioEntries::addData(size_t index, compress::Sink *observer,
                           std::string &error) {
   const platform::TreeEntry &entry = tree.entries[index].info;

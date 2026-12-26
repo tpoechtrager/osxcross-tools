@@ -38,6 +38,8 @@ const size_t AttributeHeaderSize = 36;
 // An attribute: offset, length, flags and the length of the name, which
 // follows with its NUL. The next one starts at a multiple of 4.
 const size_t AttributeSize = 11;
+// com.apple.* names are shorter; XATTR_MAXNAMELEN of macOS.
+const size_t MaxNameLength = 127;
 
 bool isInside(const std::vector<uint8_t> &data, uint64_t offset,
               uint64_t length) {
@@ -152,6 +154,101 @@ bool parseAppleDouble(const std::vector<uint8_t> &data,
       return false;
   }
 
+  return true;
+}
+
+bool writeAppleDouble(const std::vector<platform::Attribute> &attributes,
+                      std::vector<uint8_t> &data, std::string &error) {
+  const platform::Attribute *finder = nullptr, *fork = nullptr;
+  std::vector<const platform::Attribute *> others;
+  uint64_t total = 0;
+
+  for (const platform::Attribute &attribute : attributes) {
+    total += attribute.data.size();
+
+    if (attribute.name == "com.apple.FinderInfo") {
+      finder = &attribute;
+    } else if (attribute.name == "com.apple.ResourceFork") {
+      fork = &attribute;
+    } else if (attribute.name.size() > MaxNameLength) {
+      error = "the name of the attribute " + attribute.name +
+              " has more than 127 bytes";
+      return false;
+    } else {
+      others.push_back(&attribute);
+    }
+  }
+
+  if (finder && finder->data.size() != FinderInfoSize) {
+    error = "com.apple.FinderInfo does not have 32 bytes";
+    return false;
+  }
+
+  // Offsets are 32-bit; the headers take less than the margin.
+  if (total >= UINT32_MAX - (1u << 24) || others.size() > UINT16_MAX) {
+    error = "the attributes are too large";
+    return false;
+  }
+
+  const size_t finderOffset = HeaderSize + 2 * EntrySize;
+  const size_t header = finderOffset + AttributeHeader;
+  size_t dataStart = header + AttributeHeaderSize;
+
+  for (const platform::Attribute *attribute : others)
+    dataStart += static_cast<size_t>(util::alignUp(
+        AttributeSize + attribute->name.size() + 1, 4));
+
+  size_t dataLength = 0;
+
+  for (const platform::Attribute *attribute : others)
+    dataLength += attribute->data.size();
+
+  const size_t end = dataStart + dataLength;
+  util::Bytes out;
+  util::appendBE32(out, Magic);
+  util::appendBE32(out, Version);
+  util::append(out, std::string("Mac OS X        "));
+  util::appendBE16(out, 2);
+  util::appendBE32(out, FinderInfoEntry);
+  util::appendBE32(out, static_cast<uint32_t>(finderOffset));
+  util::appendBE32(out, static_cast<uint32_t>(end - finderOffset));
+  util::appendBE32(out, ResourceForkEntry);
+  util::appendBE32(out, static_cast<uint32_t>(end));
+  util::appendBE32(out, static_cast<uint32_t>(fork ? fork->data.size() : 0));
+
+  if (finder)
+    util::append(out, finder->data);
+
+  out.resize(header);
+  util::append(out, std::string("ATTR"));
+  util::appendBE32(out, 0); // a tag for debugging
+  util::appendBE32(out, static_cast<uint32_t>(end));
+  util::appendBE32(out, static_cast<uint32_t>(dataStart));
+  util::appendBE32(out, static_cast<uint32_t>(dataLength));
+  out.resize(out.size() + 12); // reserved
+  util::appendBE16(out, 0);    // flags
+  util::appendBE16(out, static_cast<uint16_t>(others.size()));
+  size_t offset = dataStart;
+
+  for (const platform::Attribute *attribute : others) {
+    const size_t size = attribute->data.size();
+    util::appendBE32(out, static_cast<uint32_t>(size ? offset : 0));
+    util::appendBE32(out, static_cast<uint32_t>(size));
+    util::appendBE16(out, 0);
+    out.push_back(static_cast<uint8_t>(attribute->name.size() + 1));
+    util::append(out, attribute->name);
+    out.push_back(0);
+    out.resize(static_cast<size_t>(util::alignUp(out.size(), 4)));
+    offset += size;
+  }
+
+  for (const platform::Attribute *attribute : others)
+    util::append(out, attribute->data);
+
+  if (fork)
+    util::append(out, fork->data);
+
+  data.swap(out);
   return true;
 }
 

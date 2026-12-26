@@ -14,13 +14,16 @@
 #include "common/formats/package/payload.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <map>
 #include <memory>
 #include <set>
 #include <utility>
 
 #include "common/base/macho/file.h"
+#include "common/base/platform/attributes.h"
 #include "common/base/util/cksum.h"
+#include "common/formats/archive/apple-double.h"
 #include "common/formats/archive/cpio-writer.h"
 #include "common/formats/package/cpio-entries.h"
 
@@ -225,28 +228,61 @@ void setStatistics(PayloadContents &contents) {
       std::max<uint64_t>(contents.totals[0].size, largestDirectory));
 }
 
-} // unnamed namespace
+// Writes the entries of a tree one after the other into the cpio archive and
+// the Bom. A directory is pending until its contents are written, because its
+// "._" entry follows them.
+class Writer {
+public:
+  Writer(const Tree &tree, const PayloadSettings &settings,
+         compress::Sink &output, PayloadContents &contents)
+      : tree(tree), settings(settings), contents(contents),
+        cpio(output, archive::PAD_PAST_TRAILER), entries(cpio, tree),
+        positions(tree.entries.size()) {}
 
-bool writePayload(const Tree &tree, const PayloadSettings &settings,
-                  compress::Sink &output, PayloadContents &contents,
-                  std::string &error) {
-  contents = PayloadContents();
+  bool write(std::string &error) {
+    contents.bom.reserve(tree.entries.size());
 
-  if (!checkLimits(tree, settings, error))
-    return false;
+    for (size_t i = 1; i < tree.entries.size(); ++i)
+      if (tree.entries[i].name.compare(0, 2, "._") == 0)
+        companionNames.insert(
+            std::make_pair(tree.entries[i].parent, tree.entries[i].name));
 
-  archive::CpioWriter cpio(output, archive::PAD_PAST_TRAILER);
-  CpioEntries entries(cpio, tree);
-  std::map<FileKey, size_t> firstNames;
-  contents.bom.reserve(tree.entries.size());
+    for (size_t i = 0; i < tree.entries.size(); ++i) {
+      if (!closeDirectories(tree.entries[i].parent, error) ||
+          !writeEntry(i, error))
+        return false;
 
-  for (size_t i = 0; i < tree.entries.size(); ++i) {
-    const Entry &entry = tree.entries[i];
+      if (tree.entries[i].info.type == platform::FILE_DIRECTORY)
+        pending.push_back(i);
+      else if (!writeAttributes(i, error))
+        return false;
+    }
+
+    return closeDirectories(0, error) && cpio.finish(error);
+  }
+
+private:
+  // Finishes the pending directories down to 'parent', which stays pending.
+  // The root has no attributes in a package.
+  bool closeDirectories(size_t parent, std::string &error) {
+    while (!pending.empty() && pending.back() != parent &&
+           pending.back() != 0) {
+      if (!writeAttributes(pending.back(), error))
+        return false;
+
+      pending.pop_back();
+    }
+
+    return true;
+  }
+
+  bool writeEntry(size_t index, std::string &error) {
+    const Entry &entry = tree.entries[index];
     const platform::TreeEntry &info = entry.info;
 
     archive::BomEntry bom;
-    bom.parent = i ? entry.parent : archive::NoBomEntry;
-    bom.name = i ? entry.name : ".";
+    bom.parent = index ? positions[entry.parent] : archive::NoBomEntry;
+    bom.name = index ? entry.name : ".";
     getOwner(info, settings, bom.uid, bom.gid);
     bom.mtime = static_cast<uint32_t>(getTime(info, settings));
 
@@ -255,14 +291,12 @@ bool writePayload(const Tree &tree, const PayloadSettings &settings,
     header.uid = bom.uid;
     header.gid = bom.gid;
     header.mtime = bom.mtime;
-    uint32_t nlink = 1;
     std::unique_ptr<FileSummary> summary;
 
     if (info.type == platform::FILE_DIRECTORY) {
       bom.type = archive::BOM_DIRECTORY;
       bom.mode = 040000 | info.mode;
       bom.size = archive::bomDirectorySize(entry.diskEntries);
-      nlink = entry.diskEntries + 2;
     } else if (info.type == platform::FILE_SYMLINK) {
       // Linux reports 0777 for links.
       bom.type = archive::BOM_SYMLINK;
@@ -277,10 +311,9 @@ bool writePayload(const Tree &tree, const PayloadSettings &settings,
       bom.type = archive::BOM_FILE;
       bom.mode = 0100000 | info.mode;
       bom.size = info.size;
-      nlink = info.linkCount;
       summary.reset(new FileSummary(info.size));
-      const auto first =
-          firstNames.insert(std::make_pair(FileKey(info.device, info.file), i));
+      const auto first = firstNames.insert(std::make_pair(
+          FileKey(info.device, info.file), contents.bom.size()));
 
       if (!first.second)
         bom.linkOf = first.first->second;
@@ -288,16 +321,166 @@ bool writePayload(const Tree &tree, const PayloadSettings &settings,
 
     header.mode = bom.mode;
 
-    if (!entries.add(i, header, nlink, summary.get(), error))
+    if (!entries.add(index, header, getLinkCount(index), summary.get(), error))
       return false;
 
     if (summary)
       summary->finish(bom);
 
+    positions[index] = contents.bom.size();
     contents.bom.push_back(std::move(bom));
+    return true;
   }
 
-  if (!cpio.finish(error))
+  // The nlink of the cpio entry.
+  uint32_t getLinkCount(size_t index) const {
+    const Entry &entry = tree.entries[index];
+
+    if (entry.info.type == platform::FILE_DIRECTORY)
+      return entry.diskEntries + 2;
+
+    return entry.info.type == platform::FILE_REGULAR ? entry.info.linkCount : 1;
+  }
+
+  // The "._" entry of 'index', if it has extended attributes.
+  bool writeAttributes(size_t index, std::string &error) {
+    if (index == 0)
+      return true;
+
+    const Entry &entry = tree.entries[index];
+    const platform::TreeEntry &info = entry.info;
+    std::vector<platform::Attribute> attributes;
+
+    if (!readAttributes(info.path, attributes, error))
+      return false;
+
+    if (attributes.empty())
+      return true;
+
+    const std::string name = "._" + entry.name;
+    const std::string shown = "'" + printablePath(info.path) + "'";
+
+    if (name.size() > MaxNameLength) {
+      error = shown + " has extended attributes and a name of more than 252 "
+                      "bytes";
+      return false;
+    }
+
+    if (companionNames.count(std::make_pair(entry.parent, name))) {
+      error = shown + " has extended attributes, and '" + printablePath(name) +
+              "' is there too";
+      return false;
+    }
+
+    std::vector<uint8_t> data;
+
+    if (!archive::writeAppleDouble(attributes, data, error)) {
+      error = shown + ": " + error;
+      return false;
+    }
+
+    archive::BomEntry bom;
+    bom.parent = positions[entry.parent];
+    bom.name = name;
+    // The Bom has the mode of the entry itself, the archive that of a file.
+    bom.mode = contents.bom[positions[index]].mode;
+    bom.summed = false;
+
+    archive::CpioEntry header;
+    const std::string path = getName(info);
+    header.name = path.substr(0, path.size() - entry.name.size()) + name;
+    header.mtime = static_cast<uint64_t>(getTime(info, settings));
+
+    if (info.type == platform::FILE_DIRECTORY)
+      header.mode = 0100000 | (info.mode & 0666);
+    else if (info.type == platform::FILE_SYMLINK)
+      header.mode = 0100644;
+    else
+      header.mode = bom.mode;
+
+    contents.bom.push_back(std::move(bom));
+    return entries.addCompanion(index, header, getLinkCount(index), data,
+                                error);
+  }
+
+  bool readAttributes(const std::string &path,
+                      std::vector<platform::Attribute> &attributes,
+                      std::string &error) const {
+    const std::string full = tree.root + "/" + path;
+    std::vector<std::string> names;
+
+    if (!platform::listAttributes(full, names)) {
+      if (errno == ENOTSUP || errno == EOPNOTSUPP)
+        return true;
+
+      error = "cannot read the attributes of '" + printablePath(path) + "'";
+      return false;
+    }
+
+    for (const std::string &name : names) {
+      platform::Attribute attribute;
+      attribute.name = name;
+
+      if (!platform::readEntryAttribute(full, name, attribute.data)) {
+        error = "cannot read the attribute " + name + " of '" +
+                printablePath(path) + "'";
+        return false;
+      }
+
+      attributes.push_back(std::move(attribute));
+    }
+
+    return true;
+  }
+
+  const Tree &tree;
+  const PayloadSettings &settings;
+  PayloadContents &contents;
+  archive::CpioWriter cpio;
+  CpioEntries entries;
+  std::vector<size_t> positions; // in the Bom, by the index in the tree
+  std::vector<size_t> pending;   // the directories that are not finished
+  std::map<FileKey, size_t> firstNames; // in the Bom
+  std::set<std::pair<size_t, std::string>> companionNames; // in the tree
+};
+
+} // unnamed namespace
+
+Decision acceptPayloadEntry(const Tree &, const Entry &entry,
+                            std::string &reason) {
+  const platform::TreeEntry &info = entry.info;
+  const std::string name = "'" + printablePath(info.path) + "'";
+
+  if (info.type == platform::FILE_REGULAR &&
+      entry.name.compare(0, 2, "._") == 0) {
+    reason = name + " is not packed: names that start with \"._\" hold "
+                    "extended attributes in a package";
+    return LEAVE_OUT;
+  }
+
+  if (info.type != platform::FILE_OTHER)
+    return TAKE;
+
+  if (info.special == platform::SPECIAL_SOCKET) {
+    reason = name + " is a socket and is not packed";
+    return LEAVE_OUT;
+  }
+
+  reason = name + " is a FIFO or device, which a package cannot hold";
+  return REFUSE;
+}
+
+bool writePayload(const Tree &tree, const PayloadSettings &settings,
+                  compress::Sink &output, PayloadContents &contents,
+                  std::string &error) {
+  contents = PayloadContents();
+
+  if (!checkLimits(tree, settings, error))
+    return false;
+
+  Writer writer(tree, settings, output, contents);
+
+  if (!writer.write(error))
     return false;
 
   setStatistics(contents);

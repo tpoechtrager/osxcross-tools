@@ -24,6 +24,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "common/formats/archive/cpio-writer.h"
 #include "common/formats/compress/sink.h"
@@ -43,6 +44,12 @@ public:
   // as they are written.
   bool add(size_t index, archive::CpioEntry header, uint32_t nlink,
            compress::Sink *observer, std::string &error);
+
+  // Adds an entry that describes the entry 'index', such as its "._" file,
+  // with 'data'. It gets the inode of 'index' if that is a regular file with
+  // several names, as Apple's pkgbuild writes it.
+  bool addCompanion(size_t index, archive::CpioEntry header, uint32_t nlink,
+                    const std::vector<uint8_t> &data, std::string &error);
 
   // The next free inode, one more than the largest that was used.
   uint64_t getNextInode() const { return nextInode; }

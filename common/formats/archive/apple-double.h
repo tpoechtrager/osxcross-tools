@@ -37,6 +37,13 @@ namespace archive {
 bool parseAppleDouble(const std::vector<uint8_t> &data,
                       std::vector<platform::Attribute> &attributes);
 
+// The "._" file of 'attributes' as Apple's pkgbuild writes it: the Finder
+// information, the other attributes in the order given, then the resource
+// fork. Fails for Finder information that is not 32 bytes, a name of more
+// than 127 bytes and attributes of 4 GiB or more.
+bool writeAppleDouble(const std::vector<platform::Attribute> &attributes,
+                      std::vector<uint8_t> &data, std::string &error);
+
 } // namespace archive
 
 #endif // OSXCROSS_COMMON_FORMATS_ARCHIVE_APPLE_DOUBLE_H

@@ -19,7 +19,9 @@
 
 #include <map>
 
+#include "common/base/platform/attributes.h"
 #include "common/base/util/cksum.h"
+#include "common/formats/archive/apple-double.h"
 #include "common/formats/archive/cpio.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -261,4 +263,89 @@ TEST("a payload refuses what the formats cannot hold") {
   CHECK(!package::writePayload(collect(root), package::PayloadSettings(), sink,
                                contents, error));
   CHECK_CONTAINS(error, "--large-payload");
+}
+
+#ifndef __OpenBSD__
+TEST("extended attributes become \"._\" entries of a payload") {
+  const std::string root = ut::tmpDir() + "/payload-attributes";
+  ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root + "/d"));
+  REQUIRE(ut::writeFile(root + "/a", "x"));
+  REQUIRE(link((root + "/a").c_str(), (root + "/b").c_str()) == 0);
+  REQUIRE(ut::writeFile(root + "/d/f", ""));
+  const std::vector<uint8_t> value = {'v'};
+
+  if (!platform::writeEntryAttribute(root + "/a", "com.example.a", value))
+    return; // a file system without attributes
+
+  REQUIRE(platform::writeEntryAttribute(root + "/d", "com.example.d", value));
+  REQUIRE(platform::writeEntryAttribute(root, "com.example.root", value));
+  REQUIRE(chmod((root + "/a").c_str(), 0640) == 0);
+  REQUIRE(chmod((root + "/d").c_str(), 01777) == 0);
+  setTime(root + "/d", Time);
+  compress::MemorySink sink;
+  package::PayloadContents contents;
+  std::string error;
+  REQUIRE(package::writePayload(collect(root), package::PayloadSettings(), sink,
+                                contents, error));
+  Collector cpio;
+  archive::CpioReader reader(cpio);
+  REQUIRE(reader.feed(sink.bytes.data(), sink.bytes.size(), error));
+
+  const char *const names[] = {".",   "./a",   "./._a", "./b",  "./._b",
+                               "./d", "./d/f", "./._d"};
+  REQUIRE(cpio.entries.size() == 8);
+
+  for (size_t i = 0; i < 8; ++i)
+    CHECK_EQ(cpio.entries[i].name, names[i]);
+
+  // The "._" files of a hard link share its inode, as pkgbuild writes them.
+  CHECK_EQ(cpio.entries[2].ino, cpio.entries[1].ino);
+  CHECK_EQ(cpio.entries[4].ino, cpio.entries[1].ino);
+  CHECK_EQ(cpio.entries[2].mode, 0100640u);
+  CHECK_EQ(cpio.entries[2].nlink, 2u);
+  CHECK_EQ(cpio.entries[7].mode, 0100666u);
+  CHECK_EQ(cpio.entries[7].nlink, 3u);
+  CHECK(cpio.entries[7].ino != cpio.entries[5].ino);
+  CHECK_EQ(cpio.entries[7].mtime, uint64_t(Time));
+
+  std::vector<platform::Attribute> attributes;
+  const std::string &sidecar = cpio.contents[7];
+  REQUIRE(archive::parseAppleDouble(
+      std::vector<uint8_t>(sidecar.begin(), sidecar.end()), attributes));
+  REQUIRE(attributes.size() == 1);
+  CHECK_EQ(attributes[0].name, "com.example.d");
+
+  const std::vector<archive::BomEntry> &bom = contents.bom;
+  REQUIRE(bom.size() == 8);
+  CHECK_EQ(bom[7].name, "._d");
+  CHECK_EQ(bom[7].parent, size_t(0));
+  CHECK_EQ(bom[7].mode, 041777u);
+  CHECK(!bom[7].summed);
+  CHECK_EQ(bom[7].mtime, 0u);
+  CHECK_EQ(bom[7].size, 0u);
+  CHECK_EQ(bom[6].parent, size_t(5));
+  CHECK_EQ(bom[3].linkOf, size_t(1));
+  CHECK_EQ(contents.numberOfFiles, 8u);
+}
+#endif
+
+TEST("a payload leaves out \"._\" files with a warning") {
+  const std::string root = ut::tmpDir() + "/payload-left-out";
+  ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root + "/._folder"));
+  REQUIRE(ut::writeFile(root + "/._x", ""));
+  REQUIRE(mkfifo((root + "/pipe").c_str(), 0600) == 0);
+  package::TreeRules rules;
+  rules.accept = package::acceptPayloadEntry;
+  package::Tree tree;
+  std::string refusal, error;
+  CHECK(!package::collectTree(root, rules, tree, refusal, error));
+  CHECK_EQ(refusal, "'pipe' is a FIFO or device, which a package cannot hold");
+  REQUIRE(unlink((root + "/pipe").c_str()) == 0);
+  REQUIRE(package::collectTree(root, rules, tree, refusal, error));
+  REQUIRE(tree.entries.size() == 2);
+  CHECK_EQ(tree.entries[1].name, "._folder");
+  REQUIRE(tree.warnings.size() == 1);
+  CHECK_CONTAINS(tree.warnings[0], "'._x' is not packed");
 }

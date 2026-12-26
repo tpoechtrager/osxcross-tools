@@ -52,10 +52,18 @@ struct PayloadContents {
   uint64_t installKBytes;
 };
 
+// The TreeRules::accept of a payload: regular files of a name that starts
+// with "._" and sockets are left out with a warning, as Apple's pkgbuild
+// leaves them out, and FIFOs and devices are refused.
+Decision acceptPayloadEntry(const Tree &tree, const Entry &entry,
+                            std::string &reason);
+
 // Writes the cpio archive of 'tree' into 'output', uncompressed, and reads
-// each file once. The archive and the Bom are the same for any host file
-// system, except for the order of the names on the disk, which does not
-// matter. Fails before the first byte for what the formats cannot hold.
+// each file once. The extended attributes of an entry below the root become a
+// "._" entry behind it, behind its contents for a directory; where the system
+// has no attributes, there are none. The archive and the Bom do not depend on
+// the order of the names on the disk. Fails before the first byte for what
+// the formats cannot hold.
 bool writePayload(const Tree &tree, const PayloadSettings &settings,
                   compress::Sink &output, PayloadContents &contents,
                   std::string &error);

@@ -125,3 +125,48 @@ TEST("AppleDouble: attributes that share their bytes are refused") {
   REQUIRE(archive::parseAppleDouble(forks, attributes));
   CHECK_EQ(text(attributes[0]), std::string(100, 'r'));
 }
+
+TEST("AppleDouble: the writer gives the bytes of pkgbuild") {
+  // Also of macOS 27: three attributes, one of them empty.
+  const std::string three =
+      "00051607000200004d6163204f532058202020202020202000020000000900000032"
+      "0000008200000002000000b400000000000000000000000000000000000000000000"
+      "000000000000000000000000000000004154545200000000000000b4000000ac0000"
+      "0008000000000000000000000000000000030000000000000000000006656d707479"
+      "00000000000000ac000000020000036b31000000000000ae000000060000036b3200"
+      "0000763176616c756532";
+
+  for (const std::string &expected :
+       {std::string(AttributeFile), std::string(ResourceForkFile), three}) {
+    std::vector<platform::Attribute> attributes;
+    REQUIRE(archive::parseAppleDouble(bytes(expected), attributes));
+
+    // The reader leaves out what is empty.
+    if (expected == three) {
+      platform::Attribute empty;
+      empty.name = "empty";
+
+      if (attributes.front().name != "empty")
+        attributes.insert(attributes.begin(), empty);
+    }
+
+    std::vector<uint8_t> written;
+    std::string error;
+    REQUIRE(archive::writeAppleDouble(attributes, written, error));
+    CHECK(written == bytes(expected));
+  }
+}
+
+TEST("AppleDouble: the writer refuses what the format cannot hold") {
+  std::vector<platform::Attribute> attributes(1);
+  attributes[0].name = "com.apple.FinderInfo";
+  attributes[0].data.resize(31);
+  std::vector<uint8_t> written;
+  std::string error;
+  CHECK(!archive::writeAppleDouble(attributes, written, error));
+  CHECK_EQ(error, "com.apple.FinderInfo does not have 32 bytes");
+  attributes[0].name = std::string(127, 'n');
+  CHECK(archive::writeAppleDouble(attributes, written, error));
+  attributes[0].name += 'n';
+  CHECK(!archive::writeAppleDouble(attributes, written, error));
+}
