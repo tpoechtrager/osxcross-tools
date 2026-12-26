@@ -228,6 +228,33 @@ static void borrowed(void) {
   CFRelease(trust);
 }
 
+/* The same for the certificates of the trust: the first has a wrong signature and is released. Under macho-run, the
+   certificate loaded next, which has the right one, gets its memory. */
+static void borrowed_certificates(void) {
+  CFDataRef data = SecCertificateCopyData((SecCertificateRef)CFArrayGetValueAtIndex(own.certificates, 0));
+  CFDataRef ca = SecCertificateCopyData(ownCA);
+  CFMutableDataRef broken = CFDataCreateMutableCopy(NULL, 0, data);
+  SecTrustRef trust = NULL;
+
+  CFDataGetMutableBytePtr(broken)[CFDataGetLength(broken) - 3] ^= 1;
+
+  const void* values[] = {SecCertificateCreateWithData(NULL, ca), SecCertificateCreateWithData(NULL, broken)};
+  const void* leaf_first[] = {values[1], values[0]};
+  CFArrayRef certificates = CFArrayCreate(NULL, leaf_first, 2, NULL);
+
+  SecTrustCreateWithCertificates(certificates, own.policy, &trust);
+  CFRelease(certificates);
+  CFRelease(values[0]);
+  CFRelease(values[1]);
+  /* The leaf was released last and is the first to be created again. */
+  SecCertificateCreateWithData(NULL, data);
+  SecTrustSetAnchorCertificates(trust, list(root, NULL));
+  printf("certificates in an array without callbacks:");
+  print("own", trust);
+  printf("\n");
+  CFRelease(trust);
+}
+
 static CFDateRef date(CFAbsoluteTime time) {
   return CFDateCreate(NULL, time);
 }
@@ -427,6 +454,7 @@ int main(int argc, char** argv) {
   chains();
   results();
   borrowed();
+  borrowed_certificates();
   async();
   threads();
   return 0;

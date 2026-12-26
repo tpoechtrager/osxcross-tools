@@ -297,7 +297,7 @@ EXPORT OSStatus SecTrustCreateWithCertificates(CFTypeRef certificates, CFTypeRef
       }
     }
 
-    list = CFArrayCreateCopy(NULL, certificates);
+    list = copyList(certificates);
   }
 
   if (list && policies) {
