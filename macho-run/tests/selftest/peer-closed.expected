@@ -1,8 +1,0 @@
-poll 1 0x11
-read 0
-LOCAL_PEERCRED 0 76 1 1
-LOCAL_PEERPID 0 4 1
-rdlock 1
-wrlock 1
-destroy 1
-destroy 0

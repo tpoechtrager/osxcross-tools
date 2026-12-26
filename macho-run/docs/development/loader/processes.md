@@ -105,7 +105,7 @@ and one in [syscalls](../../../src/loader/syscalls/vfork.cpp).
 - **New thread in the loader:** it does not exist in the child.  
   The child must not depend on it or on a lock that it held.
 
-The tests are `fork-*.c` and `vfork.c` in [tests/selftest](../../../tests/selftest).
+The tests are `fork-*.c`, `children.split.c` and `vfork.c` in [tests/selftest](../../../tests/selftest).
 
 ## Terminals
 

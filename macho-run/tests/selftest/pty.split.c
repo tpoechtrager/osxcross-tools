@@ -1,3 +1,5 @@
+/* Pseudo terminals: openpty, forkpty, the controlling terminal and process groups. */
+//--- pty.c
 /* Pseudo terminals: posix_openpt, grantpt, unlockpt, ptsname, openpty, forkpty, login_tty, termios, window size and the
    terminal functions. The expected output is what macOS 26 prints. The names of the slaves differ (/dev/ttysNNN,
    /dev/pts/N), so only their directories are checked. */
@@ -167,3 +169,179 @@ int main(void) {
 
   return 0;
 }
+//--- pty.expected
+posix_openpt: ok
+grantpt 0 unlockpt 0
+ptsname: ok
+ptsname_r: 0 same
+ptsname_r small buffer: -1
+open slave: ok, isatty slave 1
+tcsetattr: 0
+tcgetattr: 0
+read back: i 300 o 3 c 8b00 l 58a min 1 time 0 intr 3 eof 4 ispeed 9600 ospeed 9600
+cc: erase 127 kill 21 same as set 1
+tcsetattr drain: 0
+second: i 300 o 3 c cb00 l 580 min 1 time 0 intr 3 eof 4 ispeed 115200 ospeed 115200
+speed: in 115200 out 115200
+tcsetattr bad action: -1 errno 22
+slave reads: 3 bytes: 68 69 0a
+master reads: 3 bytes: 61 0d 0a
+cfmakeraw: i 1 o 2 c 8b00 l 0 min 1 time 0 intr 3 eof 4 ispeed 115200 ospeed 115200
+raw slave reads: 2 bytes: 78 79
+raw master reads: 2 bytes: 7a 0a
+TIOCSWINSZ: 0
+TIOCGWINSZ: 0 30 x 100
+tcflush 0 tcdrain 0
+openpty: 0
+name ok, isatty 1
+openpty termios: i 1 o 2 c 8b00 l 0 min 1 time 0 intr 3 eof 4 ispeed 115200 ospeed 115200
+window 24 x 80
+openpty without arguments: 0
+grantpt on a pipe: -1 errno 25
+ptsname on a pipe: NULL errno 25
+tcgetattr on a pipe: -1 errno 25
+isatty on a pipe: 0
+//--- pty-fork.c
+/* forkpty with a program that writes to its standard output. The expected output is what macOS 26 prints. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/select.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <util.h>
+
+int main(void) {
+  int m;
+  pid_t pid = forkpty(&m, NULL, NULL, NULL);
+
+  if (pid == 0) {
+    execl("/bin/echo", "echo", "child", (char*)NULL);
+    _exit(127);
+  }
+
+  printf("forkpty: %s\n", pid > 0 ? "parent" : "failed");
+
+  fd_set set;
+  struct timeval tv = {2, 0};
+  char buf[64];
+
+  FD_ZERO(&set);
+  FD_SET(m, &set);
+
+  if (select(m + 1, &set, NULL, NULL, &tv) > 0) {
+    ssize_t n = read(m, buf, sizeof buf);
+
+    printf("child output: %zd bytes:", n);
+    for (ssize_t i = 0; i < n; i++)
+      printf(" %02x", (unsigned char)buf[i]);
+    printf("\n");
+  }
+
+  int status = -1;
+
+  waitpid(pid, &status, 0);
+  printf("child status %d\n", status);
+  close(m);
+  return 0;
+}
+//--- pty-fork.expected
+forkpty: parent
+child output: 7 bytes: 63 68 69 6c 64 0d 0a
+child status 0
+//--- pty-ctty.c
+/* forkpty gives the child a new session with the slave as its controlling terminal: /dev/tty opens and the process group
+   of the shell is the foreground group of the terminal. The expected output is what macOS 26 prints. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/select.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <util.h>
+
+int main(void) {
+  int m;
+  pid_t pid = forkpty(&m, NULL, NULL, NULL);
+
+  if (pid == 0) {
+    execl("/bin/sh", "sh", "-c",
+          "if (: < /dev/tty) 2>/dev/null; then echo opened; else echo not-opened; fi;"
+          " p=$(ps -o pgid= -p $$); t=$(ps -o tpgid= -p $$); s=$(ps -o sess= -p $$ 2>/dev/null);"
+          " if [ $p = $t ]; then echo foreground; else echo background; fi",
+          (char*)NULL);
+    _exit(127);
+  }
+
+  printf("forkpty: %s\n", pid > 0 ? "parent" : "failed");
+
+  char buf[256];
+  size_t total = 0;
+
+  for (;;) {
+    fd_set set;
+    struct timeval tv = {3, 0};
+
+    FD_ZERO(&set);
+    FD_SET(m, &set);
+
+    if (select(m + 1, &set, NULL, NULL, &tv) <= 0)
+      break;
+
+    ssize_t n = read(m, buf + total, sizeof buf - 1 - total);
+
+    if (n <= 0)
+      break;
+    total += (size_t)n;
+  }
+
+  buf[total] = 0;
+  for (size_t i = 0; i < total; i++)
+    if (buf[i] == '\r')
+      buf[i] = ' ';
+  printf("child said: %s", buf);
+
+  int status = -1;
+
+  waitpid(pid, &status, 0);
+  printf("child status %d\n", status);
+  return 0;
+}
+//--- pty-ctty.expected
+forkpty: parent
+child said: opened 
+foreground 
+child status 0
+//--- pty-pgrp.c
+/* tcgetpgrp and tcsetpgrp on a pseudo terminal that is not the controlling terminal of the process, and on other
+   descriptors. The expected output is what macOS 26 prints. */
+#include <errno.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <util.h>
+
+static void show(const char* what, int r) {
+  printf("%s: %d errno %d\n", what, r, r < 0 ? errno : 0);
+}
+
+int main(void) {
+  int m, s, p[2];
+
+  openpty(&m, &s, NULL, NULL, NULL);
+  errno = 0;
+  show("tcgetpgrp slave", (int)tcgetpgrp(s));
+  errno = 0;
+  show("tcsetpgrp slave", tcsetpgrp(s, getpgrp()));
+  errno = 0;
+  show("tcgetpgrp bad descriptor", (int)tcgetpgrp(999));
+  pipe(p);
+  errno = 0;
+  show("tcgetpgrp pipe", (int)tcgetpgrp(p[0]));
+  errno = 0;
+  show("tcsetpgrp pipe", tcsetpgrp(p[0], getpgrp()));
+  return 0;
+}
+//--- pty-pgrp.expected
+tcgetpgrp slave: -1 errno 25
+tcsetpgrp slave: -1 errno 25
+tcgetpgrp bad descriptor: -1 errno 9
+tcgetpgrp pipe: -1 errno 25
+tcsetpgrp pipe: -1 errno 25

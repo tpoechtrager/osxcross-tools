@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The host side of selftest/tty-settings.c and selftest/tty-password.c.
+"""The host side of tty-settings.c and tty-password.c of selftest/.
 
     tty-host.py <tty-settings> <tty-password> <macho-run> [loader options...]
 
