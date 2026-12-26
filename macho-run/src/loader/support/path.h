@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 
 // The path on the host for the path PATH of the program.
 std::string hostPath(const std::string& path);
@@ -13,3 +14,8 @@ std::string dirnameOf(const std::string& p);
 // _NSGetExecutablePath on macOS, sysctl on FreeBSD.
 std::string selfExePath();
 std::string joinPath(const std::string& a, const std::string& b);
+
+// Mach-O files, thin or universal, in either byte order.
+bool isMachO(const std::string& path);
+// The words of the #! line of PATH, split as Darwin splits them: at blanks, up to a '#'. False without such a line.
+bool shebangWords(const std::string& path, std::vector<std::string>& words);

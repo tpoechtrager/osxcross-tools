@@ -1,4 +1,7 @@
 #include "path.h"
+#include "fds.h"
+#include <cstdint>
+#include <fcntl.h>
 #include <vector>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -130,4 +133,67 @@ std::string abspath(const std::string& p) {
   }
 
   return r.empty() ? "/" : r;
+}
+
+// Mach-O files, thin or universal, in either byte order.
+bool isMachO(const std::string& path) {
+  uint8_t m[4];
+  LoaderFdLimit raised;
+  int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+
+  if (fd < 0) {
+    return false;
+  }
+
+  ssize_t n = read(fd, m, 4);
+  close(fd);
+
+  if (n != 4) {
+    return false;
+  }
+
+  uint32_t v = (uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3];
+  return v == 0xfeedfaceu || v == 0xfeedfacfu || v == 0xcefaedfeu || v == 0xcffaedfeu ||
+         v == 0xcafebabeu || v == 0xcafebabfu || v == 0xbebafecau || v == 0xbfbafecau;
+}
+
+// The words of the #! line of PATH, split as Darwin splits them: at blanks, up to a '#'.
+bool shebangWords(const std::string& path, std::vector<std::string>& words) {
+  char line[512];
+  LoaderFdLimit raised;
+  int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+
+  if (fd < 0) {
+    return false;
+  }
+
+  ssize_t n = read(fd, line, sizeof line);
+  close(fd);
+
+  if (n < 2 || line[0] != '#' || line[1] != '!') {
+    return false;
+  }
+
+  words.clear();
+  std::string word;
+
+  for (ssize_t i = 2; i < n; i++) {
+    const char c = line[i];
+    const bool end = c == '\n' || c == '#';
+
+    if (end || c == ' ' || c == '\t') {
+      if (!word.empty()) {
+        words.push_back(word);
+        word.clear();
+      }
+
+      if (end) {
+        return !words.empty();
+      }
+    } else {
+      word += c;
+    }
+  }
+
+  return false; // no end within the first 512 bytes
 }

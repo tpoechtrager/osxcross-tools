@@ -1,16 +1,54 @@
 #include "support/fds.h"
 #include "support/color.h"
+#include "support/error.h"
+#include "support/path.h"
 #include "options.h"
 #include "driver/mode.h"
 #include "macho/macho.h"
 #include <cstdlib>
 #include <fcntl.h>
+#include <cerrno>
 #include <cstring>
+#include <fstream>
+#include <unistd.h>
 #ifdef __linux__
 #include <sys/auxv.h>
 #endif
 
 extern char** environ;
+
+// A script with a #! line runs its interpreter, with the arguments that execve passes on macOS. The kernel does this
+// for a binfmt_misc start and the loader of the parent for the programs that a program starts.
+static void useInterpreter(Options& o) {
+  char magic[2] = "";
+  std::ifstream(o.program, std::ios::binary).read(magic, sizeof magic);
+
+  if (magic[0] != '#' || magic[1] != '!') {
+    return;
+  }
+
+  std::vector<std::string> words;
+  std::string problem;
+
+  if (!shebangWords(o.program, words)) {
+    problem = "the #! line has no interpreter or does not end within 512 bytes";
+  } else if (access(words[0].c_str(), X_OK) != 0) {
+    problem = "interpreter " + words[0] + ": " + strerror(errno);
+  } else if (!isMachO(words[0])) {
+    problem = "interpreter " + words[0] + " is not a macOS program";
+  }
+
+  if (!problem.empty()) {
+    const color::Style style;
+    fprintf(stderr, "%s %s: %s\n", style.error("macho-run:").c_str(), o.program.c_str(), problem.c_str());
+    exit(EXIT_BAD_IMAGE);
+  }
+
+  words.push_back(o.program);
+  words.insert(words.end(), o.args.begin(), o.args.end());
+  o.program = o.argv0 = words[0];
+  o.args.assign(words.begin() + 1, words.end());
+}
 
 static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns", "--env",
                                          "--stack-mb", "--lib-dir", "--slice",  "--slice-us", "--arch",
@@ -368,6 +406,7 @@ Options parseOptions(int argc, char** argv) {
     addHostEnv(o);
   }
 
+  useInterpreter(o);
   selectMode(o, unicornOption);
   return o;
 }

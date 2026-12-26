@@ -1045,6 +1045,23 @@ if [ ! -x "$OUT/framework-standins" ]; then echo "FAIL framework-standins: does 
 "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/framework-standins" > "$OUT/framework-standins.out" 2>&1 || {
   echo "FAIL framework-standins: $(tail -1 "$OUT/framework-standins.out")"; fail=$((fail+1)); }
 }
+# A script given to macho-run runs the Mach-O program of its #! line, with the arguments that execve passes on macOS.
+script_check() {
+  local P=$OUT/script-args S=$OUT/script-args.sh want got rc
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] ||
+    "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/script-args.c" -o "$P" > "$P.ld.log" 2>&1
+  n=$((n+1))
+  printf '#!%s -a  b # c\n' "$P" > "$S"
+  want=$(printf '[%s]\n' "$P" -a b "$S" x 'y z')
+  got=$("$MACHO_RUN_LOADER" $RUN_OPT "$S" x 'y z' 2> "$S.err")   # standard error can have a warning about the CPU
+  [ "$got" = "$want" ] || { echo "FAIL script: $got$(cat "$S.err")"; fail=$((fail+1)); return; }
+  printf '#!%s.missing\n' "$P" > "$S"
+  got=$("$MACHO_RUN_LOADER" $RUN_OPT "$S" 2>&1); rc=$?
+  [ $rc = 118 ] && echo "$got" | grep -q "interpreter $P.missing: " || { echo "FAIL script, no interpreter: $rc $got"; fail=$((fail+1)); return; }
+  printf '#!/bin/sh\n' > "$S"
+  got=$("$MACHO_RUN_LOADER" $RUN_OPT "$S" 2>&1); rc=$?
+  [ $rc = 118 ] && echo "$got" | grep -q 'is not a macOS program' || { echo "FAIL script, host interpreter: $rc $got"; fail=$((fail+1)); }
+}
 [ "$1" = -v ] && VERBOSE=1
 # Reference output of print.c from the host compiler.
 ${HOSTCC:-cc} -w -o "$OUT/print.host" "$B/tests/selftest/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
@@ -1638,6 +1655,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ vm-region-dyn =~ $MACHO_RUN_ONLY ]]; then vm_d
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-fixed-slots =~ $MACHO_RUN_ONLY ]]; then thr_fixed_slots_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ unixthread-start =~ $MACHO_RUN_ONLY ]]; then unixthread_start_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ version-min-macos =~ $MACHO_RUN_ONLY ]]; then version_min_macos_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ script =~ $MACHO_RUN_ONLY ]]; then script_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ start-sigchld =~ $MACHO_RUN_ONLY ]]; then start_sigchld_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ ubsan =~ $MACHO_RUN_ONLY ]]; then ubsan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ tsan =~ $MACHO_RUN_ONLY ]]; then tsan_check; fi
@@ -1993,6 +2011,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && asan_check
 [ -z "$MACHO_RUN_ONLY" ] && vm_dyn_check
 [ -z "$MACHO_RUN_ONLY" ] && thr_fixed_slots_check
+[ -z "$MACHO_RUN_ONLY" ] && script_check
 [ -z "$MACHO_RUN_ONLY" ] && unixthread_start_check
 [ -z "$MACHO_RUN_ONLY" ] && version_min_macos_check
 [ -z "$MACHO_RUN_ONLY" ] && start_sigchld_check

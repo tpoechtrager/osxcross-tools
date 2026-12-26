@@ -68,30 +68,6 @@ std::vector<std::string> Syscalls::processEnv(uint64_t addr) {
   return out;
 }
 
-#ifndef __APPLE__
-// Mach-O files, thin or universal, in either byte order.
-static bool isMachO(const std::string& path) {
-  uint8_t m[4];
-  LoaderFdLimit raised;
-  int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
-
-  if (fd < 0) {
-    return false;
-  }
-
-  ssize_t n = read(fd, m, 4);
-  close(fd);
-
-  if (n != 4) {
-    return false;
-  }
-
-  uint32_t v = (uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3];
-  return v == 0xfeedfaceu || v == 0xfeedfacfu || v == 0xcefaedfeu || v == 0xcffaedfeu ||
-         v == 0xcafebabeu || v == 0xcafebabfu || v == 0xbebafecau || v == 0xbfbafecau;
-}
-#endif
-
 // Darwin's posix_spawn flags.
 enum SpawnFlag : uint32_t {
   SpawnResetIds = 0x1,
@@ -267,49 +243,6 @@ static int execError(const std::string& path) {
 
   return n == 2 && !memcmp(magic, "#!", 2) ? ENOEXEC : 0;
 }
-
-#ifndef __APPLE__
-// The words of the #! line of PATH, split as Darwin splits them: at blanks, up to a '#'.
-static bool shebangWords(const std::string& path, std::vector<std::string>& words) {
-  char line[512];
-  LoaderFdLimit raised;
-  int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
-
-  if (fd < 0) {
-    return false;
-  }
-
-  ssize_t n = read(fd, line, sizeof line);
-  close(fd);
-
-  if (n < 2 || line[0] != '#' || line[1] != '!') {
-    return false;
-  }
-
-  words.clear();
-  std::string word;
-
-  for (ssize_t i = 2; i < n; i++) {
-    const char c = line[i];
-    const bool end = c == '\n' || c == '#';
-
-    if (end || c == ' ' || c == '\t') {
-      if (!word.empty()) {
-        words.push_back(word);
-        word.clear();
-      }
-
-      if (end) {
-        return !words.empty();
-      }
-    } else {
-      word += c;
-    }
-  }
-
-  return false; // no end within the first 512 bytes
-}
-#endif
 
 // Starts another program. A Mach-O file (Clang's own executable for -cc1, or another tool of the
 // toolchain) runs through this loader again, with the guest environment. Anything else, such as the
