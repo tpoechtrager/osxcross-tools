@@ -1789,17 +1789,26 @@ private:
 
   // After the error, the PC of ARM32 is that of the start of the translated block, not of the faulting
   // instruction: the hook sees the right one.
-  static bool onInvalid(uc_engine*, uc_mem_type type, uint64_t address, int size, int64_t, void* user) {
+  static bool onInvalid(uc_engine*, uc_mem_type type, uint64_t address, int size, int64_t value, void* user) {
     UnicornCpu* c = (UnicornCpu*)user;
+    const uint64_t n = size > 0 ? (uint64_t)size : 1;
 
     if ((type == UC_MEM_READ_UNMAPPED || type == UC_MEM_WRITE_UNMAPPED || type == UC_MEM_FETCH_UNMAPPED) &&
-        c->touch(address, size > 0 ? (uint64_t)size : 1)) {
-      if (type != UC_MEM_FETCH_UNMAPPED) {
-        return true; // the access runs again
+        c->touch(address, n)) {
+      // Unicorn can go on, but it may still use the entry of its TLB for the unmapped page: a read returns 0 then, a
+      // write is lost, and changes of code go unnoticed. After a write it finishes the block even when this function
+      // returns false, so that a restart is not possible: the write is done here too.
+      if (type == UC_MEM_WRITE_UNMAPPED) {
+        auto it = c->rangeAt(address);
+
+        if (it->second.prot & MEM_W && n <= sizeof value && address + n <= it->second.end) {
+          memcpy(it->second.p + (address - it->first), &value, n);
+        }
+
+        return true;
       }
 
-      // Unicorn would run the code, but not notice when the program changes it. The run ends before the block, and starts
-      // again there.
+      // The run ends before the instruction and starts again there.
       c->restart = c->reg(R_PC);
       return false;
     }
