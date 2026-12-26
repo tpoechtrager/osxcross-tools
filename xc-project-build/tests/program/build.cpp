@@ -345,6 +345,67 @@ TEST("code that cannot be compiled stops the build") {
   }
 }
 
+// A copy of the tool project whose target has a build rule with these
+// settings.
+std::string copyProjectWithRule(const std::string &settings) {
+  REQUIRE(util::removeTree(ut::tmpDir() + "/tool"));
+  const std::string dir = harness::copyProject("tool");
+  const std::string file = dir + "/tool.xcodeproj/project.pbxproj";
+  replaceInFile(file, "/* Begin PBXFileReference section */\n",
+                "/* Begin PBXFileReference section */\n"
+                "\t\tBBBB00000000000000000001 = {isa = PBXBuildRule; " +
+                    settings + " };\n");
+  replaceInFile(file, "buildRules = (\n",
+                "buildRules = (\nBBBB00000000000000000001,\n");
+  return dir;
+}
+
+TEST("a build rule for a source stops the build") {
+  struct Case {
+    const char *settings;
+    const char *rule; // as the message names it
+  };
+
+  for (const Case &row :
+       {Case{"compilerSpec = com.apple.compilers.proxy.script; "
+             "fileType = sourcecode.c.c; script = \"false\";",
+             "the build rule for 'sourcecode.c.c'"},
+        Case{"compilerSpec = com.apple.compilers.proxy.script; "
+             "fileType = pattern.proxy; filePatterns = \"*.x */ma?n.c\"; "
+             "script = \"false\";",
+             "the build rule for '*.x */ma?n.c'"},
+        Case{"compilerSpec = com.apple.compilers.gcc; name = Old; "
+             "fileType = sourcecode.c;",
+             "the build rule 'Old'"}}) {
+    ut::Context context(row.rule);
+    const std::string dir = copyProjectWithRule(row.settings);
+    const ut::RunResult result = build(dir, {"-alltargets", "ARCHS=x86_64"});
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.out,
+                   "error: cannot compile " + dir +
+                       "/main.c of type sourcecode.c.c: " + row.rule +
+                       " is not supported (in target 'tool' from project "
+                       "'tool')\n");
+    CHECK_NOT_CONTAINS(result.out, "CompileC");
+  }
+}
+
+TEST("a build rule that changes nothing") {
+  for (const std::string settings :
+       {"compilerSpec = com.apple.compilers.proxy.script; "
+        "fileType = pattern.proxy; filePatterns = \"*.proto */no/main.c\";",
+        "compilerSpec = com.apple.compilers.proxy.script; "
+        "fileType = sourcecode.c.objc;",
+        "compilerSpec = com.apple.compilers.llvm.clang.1_0; "
+        "fileType = sourcecode.c.c;"}) {
+    ut::Context context(settings);
+    const std::string dir = copyProjectWithRule(settings);
+    const ut::RunResult result = build(dir, {"-alltargets", "ARCHS=x86_64"});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.out, "CompileC");
+  }
+}
+
 TEST("a file that needs a tool of Xcode gets a warning") {
   const std::string dir = harness::copyProject("app");
   const std::string file = dir + "/app.xcodeproj/project.pbxproj";

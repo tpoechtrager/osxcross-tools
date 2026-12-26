@@ -620,35 +620,35 @@ struct Planner {
 
   // A build file of a phase, or nullptr if it does not exist or its
   // platform filters (platformFilter) exclude the platform of the build.
-  // True if one of the patterns of a setting matches the path. A pattern
-  // with slashes is compared with as many parts at the end of the path.
+  // True if the pattern matches the path. A pattern with slashes is compared
+  // with as many parts at the end of the path.
+  static bool matchesPattern(std::string part, std::string rest) {
+    for (;;) {
+      const size_t slash = rest.rfind('/');
+      const size_t patternSlash = part.rfind('/');
+
+      if (!util::matchGlob(part.substr(patternSlash + 1),
+                           rest.substr(slash + 1)))
+        return false;
+
+      if (patternSlash == std::string::npos)
+        return true;
+
+      // An absolute pattern needs the whole path.
+      if (slash == std::string::npos || patternSlash == 0 || slash == 0)
+        return slash == 0 && patternSlash == 0;
+
+      rest.resize(slash);
+      part.resize(patternSlash);
+    }
+  }
+
+  // True if one of the patterns of a setting matches the path.
   bool matchesPatterns(const std::string &setting,
                        const std::string &path) const {
     for (const std::string &pattern : getList(table, setting)) {
-      std::string rest = path;
-      std::string part = pattern;
-
-      for (;;) {
-        const size_t slash = rest.rfind('/');
-        const size_t patternSlash = part.rfind('/');
-
-        if (!util::matchGlob(part.substr(patternSlash + 1),
-                             rest.substr(slash + 1)))
-          break;
-
-        if (patternSlash == std::string::npos)
-          return true;
-
-        // An absolute pattern needs the whole path.
-        if (slash == std::string::npos || patternSlash == 0 || slash == 0) {
-          if (slash == 0 && patternSlash == 0)
-            return true;
-          break;
-        }
-
-        rest.resize(slash);
-        part.resize(patternSlash);
-      }
+      if (matchesPattern(pattern, path))
+        return true;
     }
 
     return false;
@@ -2292,30 +2292,49 @@ struct Planner {
     }
   }
 
-  // If a build rule of the target processes a file of this type and name.
-  bool hasBuildRule(const std::string &type, const std::string &path) const {
+  // The build rule of the target for a file of this type and path: the first
+  // that matches, or nullptr. A type also matches the types below it.
+  const project::BuildRule *findBuildRule(const std::string &type,
+                                          const std::string &path) const {
     for (const std::string &id : target.buildRules) {
       auto rule = project.buildRules.find(id);
 
       if (rule == project.buildRules.end())
         continue;
 
-      if (rule->second.fileType != "pattern.proxy") {
-        if (rule->second.fileType == type)
-          return true;
+      const std::string &fileType = rule->second.fileType;
+
+      if (fileType != "pattern.proxy") {
+        if (type == fileType || util::startsWith(type, fileType + "."))
+          return &rule->second;
 
         continue;
       }
 
       for (const std::string &pattern :
            settings::splitList(rule->second.filePatterns)) {
-        if (util::matchGlob(pattern.substr(pattern.rfind('/') + 1),
-                            util::getBaseName(path)))
-          return true;
+        if (matchesPattern(pattern, path))
+          return &rule->second;
       }
     }
 
-    return false;
+    return nullptr;
+  }
+
+  // If the rule compiles with the compiler that is used without it.
+  static bool selectsClang(const project::BuildRule &rule) {
+    return util::startsWith(rule.compilerSpec,
+                            "com.apple.compilers.llvm.clang");
+  }
+
+  static std::string describeRule(const project::BuildRule &rule) {
+    if (!rule.name.empty())
+      return "the build rule '" + rule.name + "'";
+
+    return "the build rule for '" +
+           (rule.fileType == "pattern.proxy" ? rule.filePatterns
+                                             : rule.fileType) +
+           "'";
   }
 
   // Tells about the files that are not built as Xcode builds them: an error
@@ -2347,6 +2366,20 @@ struct Planner {
         if (path.empty())
           path = ref->second.displayName();
 
+        // Build rules are not run. One that selects clang changes nothing
+        // for a file that is compiled with it.
+        const bool compiled = !getLanguage(ref->second).empty();
+        const project::BuildRule *rule =
+            sources ? findBuildRule(type, path) : nullptr;
+
+        if (rule && (!selectsClang(*rule) ||
+                     (!compiled && !util::endsWith(type, ".h")))) {
+          Step &step = addStep("Unsupported", getTitlePath(path));
+          step.error = "cannot compile " + path + " of type " + type + ": " +
+                       describeRule(*rule) + " is not supported";
+          continue;
+        }
+
         if (needsOtherTool(type)) {
           warn("warning: " + path + ": " + type + " is not compiled, " +
                (sources ? "it is left out" : "it is copied as it is") + where);
@@ -2356,7 +2389,6 @@ struct Planner {
         if (!sources)
           continue;
 
-        const bool compiled = !getLanguage(ref->second).empty();
         std::string error;
 
         if (compiled) {
@@ -2364,9 +2396,6 @@ struct Planner {
             continue;
 
           error = "cannot find " + path + " of type " + type;
-        } else if (hasBuildRule(type, path)) {
-          error = "cannot compile " + path + " of type " + type +
-                  ": build rules are not supported";
         } else if (isUnsupportedSource(type)) {
           error = "cannot compile " + path + " of type " + type;
         } else {
