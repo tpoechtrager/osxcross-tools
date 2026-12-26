@@ -29,6 +29,7 @@ The comments in the headers describe the functions.
 | `xml/writer.h` | Writes XML in the layout of libxml2 |
 | `http/http.h` | HTTP requests with a time limit, optionally through a proxy |
 | `http/response.h` | Parser for HTTP responses |
+| `http/date.h` | Reads the dates in HTTP headers |
 | `http/stream.h` | Interfaces for the connection. The module `tls` implements them for `https`. |
 | `macho/` | Reads and edits Mach-O files, also universal ones |
 | `hmap/hmap.h` | Reads and writes header maps (`.hmap`) |
@@ -66,6 +67,7 @@ The other parts use this interface:
 | Path | Contents |
 |---|---|
 | `md5.h` | MD5 |
+| `auth/` | Logins to web services: JSON Web Tokens with ES256, and Signature Version 4 of Amazon S3 |
 | `der/` | DER |
 | `x509/` | Certificates, private keys, PEM and PKCS#12 |
 | `keychain/` | Reads keychain files and the identities in them |

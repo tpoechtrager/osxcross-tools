@@ -107,6 +107,8 @@ endif
 endif
 
 MODULE_SRCS_crypto = \
+  crypto/auth/jwt.cpp \
+  crypto/auth/s3-signature.cpp \
   crypto/builtin/sha.cpp \
   crypto/cms/cms.cpp \
   crypto/cms/timestamp-client.cpp \
