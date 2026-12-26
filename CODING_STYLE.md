@@ -1,7 +1,7 @@
 # Coding style
 
 These rules cover C++ in `common/` and the tools (codesign, xc-project-build, xc-sdk-gen,  
-xc-unpack, productsign and pkgutil), including tests and fuzz targets. They follow the OSXCross compiler  
+xc-unpack, productsign, pkgutil and csreq), including tests and fuzz targets. They follow the OSXCross compiler  
 wrapper's style. They do not apply to `macho-run/`, which keeps its own style.
 
 ## Language and platforms
@@ -10,7 +10,7 @@ Use only C++11 language and library features (`-std=c++11`). Every part must bui
 warnings under current GCC and Clang, GCC 9.5, GCC 4.9.4 and Clang 10. GCC 4.9.4 builds and runs  
 the tests only without sanitizers (`SANITIZE=`), since it lacks `-fno-sanitize-recover=all`. Keep  
 the tools working on Linux, macOS, FreeBSD and OpenBSD. Keep the MinGW builds of codesign,  
-xc-sdk-gen, xc-unpack, productsign and pkgutil working too.
+xc-sdk-gen, xc-unpack, productsign, pkgutil and csreq working too.
 
 Use `common/base/platform/platform.h` for operating system services. Put implementations in  
 `posix/` and `win32/` under `common/base/platform/`. Guard system-specific code within an  
@@ -160,10 +160,11 @@ headers. A clean run is silent and exits with status 0.
 The common checker also checks include layers. Add rules for new directories it does not cover.  
 Both common and xc-project-build check fuzz targets.  
 xc-project-build skips `tests/projects/`. The codesign,  
-xc-sdk-gen, xc-unpack, productsign and pkgutil formatting checks cover `src/` and `tests/`, those  
-of xc-unpack and pkgutil also `fuzz/`. xc-sdk-gen, xc-unpack, productsign and pkgutil also check  
+xc-sdk-gen, xc-unpack, productsign, pkgutil and csreq formatting checks cover `src/` and `tests/`,  
+those of xc-unpack and pkgutil also `fuzz/`. xc-sdk-gen, xc-unpack, productsign and pkgutil also check  
 for direct includes of compression libraries in those directories and `fuzz/`.
 
 For changes to one part, prefix the commit subject with `[common]`, `[codesign]`,  
-`[xc-project-build]`, `[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]` or `[pkgutil]`, followed by  
+`[xc-project-build]`, `[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]`, `[pkgutil]` or  
+`[csreq]`, followed by  
 `<area>: <Imperative summary>`, as in `[common] Refactor: Move the base library into common/base`.

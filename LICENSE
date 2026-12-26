@@ -1,5 +1,5 @@
-The tools (codesign, productsign, pkgutil, xc-project-build, xc-sdk-gen,
-xc-unpack), test-framework and common are under the GNU General Public License
+The tools (codesign, csreq, productsign, pkgutil, xc-project-build,
+xc-sdk-gen, xc-unpack), test-framework and common are under the GNU General Public License
 version 2 only (GPL-2.0-only), with an exception that allows linking with
 OpenSSL and LibreSSL. See the COPYING file in each directory.
 

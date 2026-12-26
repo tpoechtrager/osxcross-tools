@@ -19,7 +19,7 @@ cc=${CC:-$(printf '%s\n' "$cxx" |
 jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 if command -v gmake >/dev/null 2>&1; then gnuMake=gmake; else gnuMake=make; fi
 
-tools="codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil"
+tools="codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil csreq"
 
 command -v "${cxx%% *}" >/dev/null 2>&1 || {
   echo "check-incremental.sh: no compiler $cxx" >&2
@@ -234,7 +234,7 @@ if command -v git >/dev/null 2>&1; then
     git -c user.name=test -c user.email=test@example.com \
       commit -q -m test) || exit 1
   build
-  expect "a new commit: one file of each tool" 6 "$all"
+  expect "a new commit: one file of each tool" 7 "$all"
   for tool in $tools; do
     case $("$src/$tool/$tool" --version) in
     "$tool "????????" (built "*"/commit/"*) ;;
@@ -247,7 +247,7 @@ if command -v git >/dev/null 2>&1; then
   rm -rf "$src/.git"
   change
   build
-  expect "without the commit again" 6 "$all"
+  expect "without the commit again" 7 "$all"
 fi
 
 change
@@ -380,9 +380,10 @@ runFake() {
 # The tools that keep objects for each target of the compiler share one
 # program: after another target it has to be linked again.
 for program in xc-sdk-gen/xc-sdk-gen xc-unpack/xc-unpack \
-  productsign/productsign pkgutil/pkgutil xc-sdk-gen/tests/obj/unit-tests \
-  xc-unpack/tests/obj/unit-tests productsign/tests/obj/unit-tests \
-  pkgutil/tests/obj/unit-tests common/obj/unit-tests; do
+  productsign/productsign pkgutil/pkgutil csreq/csreq \
+  xc-sdk-gen/tests/obj/unit-tests xc-unpack/tests/obj/unit-tests \
+  productsign/tests/obj/unit-tests pkgutil/tests/obj/unit-tests \
+  csreq/tests/obj/unit-tests common/obj/unit-tests; do
   case $program in
   */obj/unit-tests) dir=${program%/obj/unit-tests} ;;
   *) dir=${program%/*} ;;

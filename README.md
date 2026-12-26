@@ -24,9 +24,10 @@ a compiler toolchain for Apple's platforms.
 | [codesign](codesign/README.md) | Signs programs, apps and disk images, and checks signatures. |
 | [productsign](productsign/README.md) | Signs installer packages. |
 | [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
+| [csreq](csreq/README.md) | Checks and converts code requirements. |
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
-`codesign`, `productsign` and `pkgutil` take the same options as Apple's tools.  
+`codesign`, `productsign`, `pkgutil` and `csreq` take the same options as Apple's tools.  
 `xc-project-build` takes those of `xcodebuild`.
 
 ## Building
