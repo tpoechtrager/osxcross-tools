@@ -328,6 +328,7 @@ struct Kqueues::Knote {
   KEvent kev; // ident, filter, the flags of EV_ADD, the fflags and data of the filter, udata, ext
   bool disabled = false;
   bool dead = false; // reported with EV_ONESHOT: removed after the scan
+  bool reported = false; // in this scan: moved behind the others, as Darwin queues it again
   Kind kind = Kind::Other;
   // EVFILT_READ and EVFILT_WRITE
   bool fresh = true;     // an edge or a change of the knote since the last look
@@ -1242,6 +1243,7 @@ size_t Kqueues::collect(Queue& q, std::vector<KEvent>& out, size_t max) {
 
     others |= edge && !(k.kev.flags & (EvClear | EvOneshot | EvDispatch));
     out.push_back(e);
+    k.reported = true;
 
     if ((k.kev.flags | e.flags) & EvOneshot) { // EVFILT_PROC at the exit, a timer with NOTE_ABSOLUTE
       k.dead = true;
@@ -1256,6 +1258,13 @@ size_t Kqueues::collect(Queue& q, std::vector<KEvent>& out, size_t max) {
       q.notes.erase(q.notes.begin() + i);
       i--;
     }
+  }
+
+  // With more events than room, every knote gets its turn.
+  std::stable_partition(q.notes.begin(), q.notes.end(), [](const std::unique_ptr<Knote>& k) { return !k->reported; });
+
+  for (auto& k : q.notes) {
+    k->reported = false;
   }
 
   if (others) {

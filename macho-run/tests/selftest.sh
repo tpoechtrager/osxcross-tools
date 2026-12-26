@@ -516,6 +516,7 @@ sigwait-outside sigwait-outside 0 -- --timeout 60
 vector-io vector-io 0 -- --timeout 60
 mmap-lock mmap-lock 0 -- --timeout 60
 pselect-signal pselect-signal 0 -- --timeout 60
+kevent-turns kevent-turns 0 -- --timeout 60
 large-transfer large-transfer 0 -- --timeout 120
 sigchld sigchld 0 -- --timeout 60
 nocldwait nocldwait 9 -- --timeout 60
