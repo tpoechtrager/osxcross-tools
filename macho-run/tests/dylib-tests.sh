@@ -202,10 +202,11 @@ for t in $TESTS; do
     if [ $rc = 118 ] && grep -q "undefined symbol ___mod" "$OUT/d-gcc-s.nolib"; then ok "gcc-s without the dylib: the stand-in lacks __modti3 or __moddi3 (exit 118)"; else bad "gcc-s without the dylib: exit $rc"; fi
     same gcc-s;;
   cthreads)
-    # The C programs of tests/selftest/thr-*.c built by GCC (libgcc_s as a dylib or linked statically): exit 0.
+    # The C programs thr-*.c of tests/selftest built by GCC (libgcc_s as a dylib or linked statically): exit 0.
+    "$B/tests/split-tests.sh" "$B/tests/selftest" "$OUT/src" || exit 1
     for p in mutex cond barrier cas join tls fp; do
       for mode in static dynamic; do
-        build $mode $CC "$B/tests/selftest/thr-$p.c" -o "$OUT/$mode-thr-$p" > "$OUT/$mode-thr-$p.build.log" 2>&1
+        build $mode $CC "$OUT/src/thr-$p.c" -o "$OUT/$mode-thr-$p" > "$OUT/$mode-thr-$p.build.log" 2>&1
         if [ ! -x "$OUT/$mode-thr-$p" ]; then bad "cthreads $p ($mode): does not build"; continue; fi
         run "$OUT/$mode-thr-$p"
         [ "$(cat "$OUT/$mode-thr-$p.rc")" = 0 ] && ok "cthreads $p ($mode)" || bad "cthreads $p ($mode): exit $(cat "$OUT/$mode-thr-$p.rc"): $(tail -1 "$OUT/$mode-thr-$p.out")"
