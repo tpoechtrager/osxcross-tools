@@ -3,6 +3,7 @@
    address for the same pages, and a copy of them. The expected output is what macOS 27 prints. */
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
+#include <ptrauth.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -74,7 +75,8 @@ int main(void) {
   a = 0;
   r = mach_vm_remap(self, &a, size, 0, VM_FLAGS_ANYWHERE, self, c, FALSE, &cur, &max, VM_INHERIT_SHARE);
   printf("source with a hole: %d\n", r);
-  c = (mach_vm_address_t)(uintptr_t)main & ~(page - 1);
+  /* On arm64e, a function pointer carries a signature, which is no part of the address. */
+  c = (mach_vm_address_t)(uintptr_t)ptrauth_strip((void*)main, ptrauth_key_asia) & ~(page - 1);
   a = 0;
   r = mach_vm_remap(self, &a, page, 0, VM_FLAGS_ANYWHERE, self, c, FALSE, &cur, &max, VM_INHERIT_SHARE);
   printf("code: %d cur %d same %d\n", r, cur, !r && memcmp((void*)a, (void*)c, page) == 0);

@@ -500,6 +500,7 @@ int main(void) {
 // Thousands of mappings and protections: Unicorn can only have about 1000 regions of memory for ARM and 4000 for x86.
 // All mappings are used again and again, so that none of them stays in the emulator.
 #include <libkern/OSCacheControl.h>
+#include <ptrauth.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdint.h>
@@ -537,6 +538,11 @@ static int faults(volatile unsigned char* p, int write) {
   return sig;
 }
 
+// The code at P as a function, with the signature that a call checks on arm64e.
+static int (*callable(unsigned char* p))(void) {
+  return (int (*)(void))ptrauth_sign_unauthenticated((void*)p, ptrauth_key_asia, 0);
+}
+
 // A function that returns N.
 static int (*function(unsigned char* p, int n))(void) {
 #if defined(__x86_64__) || defined(__i386__)
@@ -548,7 +554,7 @@ static int (*function(unsigned char* p, int n))(void) {
 #endif
   memcpy(p, code, sizeof code);
   sys_icache_invalidate(p, sizeof code);
-  return (int (*)(void))(void*)p;
+  return callable(p);
 }
 
 int main(void) {
@@ -623,11 +629,11 @@ int main(void) {
     bad += function(f[i], i)() != i;
   }
   for (int i = 0; i < Functions; i++) {
-    bad += ((int (*)(void))(void*)f[i])() != i;
+    bad += callable(f[i])() != i;
     bad += function(f[i], i + 1)() != i + 1;
   }
   for (int i = Functions; i-- > 0;) {
-    bad += ((int (*)(void))(void*)f[i])() != i + 1;
+    bad += callable(f[i])() != i + 1;
   }
   printf("code: %d wrong\n", bad);
   return 0;
@@ -641,6 +647,7 @@ code: 0 wrong
 // Code that has just run is replaced, and the program flushes the instruction cache. Some CPUs, such as the Cortex-A53,
 // index that cache with the virtual address, so a flush at another address of the same memory misses the old code.
 #include <libkern/OSCacheControl.h>
+#include <ptrauth.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -671,7 +678,7 @@ int main(void) {
 #endif
       memcpy(p, code, sizeof code);
       sys_icache_invalidate(p, sizeof code);
-      bad += ((int (*)(void))(void*)p)() != (int)n;
+      bad += ((int (*)(void))ptrauth_sign_unauthenticated((void*)p, ptrauth_key_asia, 0))() != (int)n;
     }
   }
   printf("%d wrong\n", bad);
