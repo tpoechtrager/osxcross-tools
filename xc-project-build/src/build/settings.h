@@ -106,6 +106,12 @@ std::string getConfiguration(const project::Project &project,
 // Xcode makes it: "tool-brzwmehcmhdublceixbsmjxlroyj".
 std::string getDerivedDataName(const std::string &path);
 
+// True if a configuration of the project or of one of its targets assigns
+// SYMROOT or OBJROOT, whether or not it is the one that is built. Such a
+// project of -project keeps its own layout instead of that of derived data,
+// for all projects of the build (measured with Xcode 27.3).
+bool setsBuildRoot(const project::Project &project);
+
 // Builds the settings of a target. An SDK that cannot be found is a
 // warning, and the settings of the platform that the SDK name names are
 // used. False with a message if an .xcconfig file cannot be read or the

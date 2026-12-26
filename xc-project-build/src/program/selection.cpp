@@ -291,6 +291,12 @@ bool selectTargets(const Options &options,
                          "Library/Developer/Xcode/DerivedData/" +
                              build::getDerivedDataName(container.path));
 
+    // Actions that install and workspaces use the layout of derived data
+    // also then.
+    if (!installs && !container.isWorkspace &&
+        build::setsBuildRoot(container.projects[0]))
+      request.derivedDataPath.clear();
+
     for (const project::BuildableReference *buildable :
          selection.scheme->getBuildables(
              installs   ? project::ARCHIVE

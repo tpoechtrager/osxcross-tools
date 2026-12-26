@@ -172,7 +172,8 @@ void pushEnvironment(const project::Project &project,
     table.push("DEVELOPMENT_LANGUAGE", project.developmentRegion);
 }
 
-// The layout of DerivedData, which replaces build/ in the project.
+// The layout of DerivedData, which replaces build/ and overrides what the
+// project and its .xcconfig files set (measured with Xcode 27.3).
 void pushDerivedData(const Request &request, settings::Table &table) {
   if (request.derivedDataPath.empty())
     return;
@@ -217,6 +218,8 @@ bool pushProjectLevels(const project::Project &project,
 
     pushBuildSettings(config->buildSettings, table, warnings);
   }
+
+  pushDerivedData(request, table);
 
   for (const auto &entry : request.overrides) {
     settings::Assignment assignment;
@@ -377,7 +380,49 @@ void checkCatalystFamilies(const project::Project &project,
       target.name + "' from project '" + project.name + "')");
 }
 
+// True if the settings or the .xcconfig of a configuration assign SYMROOT or
+// OBJROOT without a condition. An .xcconfig that cannot be read does not
+// count; the build reports it.
+bool assignsBuildRoot(const project::Project &project,
+                      const project::BuildConfiguration &config) {
+  for (const std::string &key : config.buildSettings.keys) {
+    if (key == "SYMROOT" || key == "OBJROOT")
+      return true;
+  }
+
+  std::vector<std::string> warnings;
+  const std::string path = getXCConfigPath(project, config, warnings);
+  settings::XCConfig xcconfig;
+  std::string error;
+
+  if (path.empty() || !settings::readXCConfig(path, project.sourceRoot(),
+                                              xcconfig, error))
+    return false;
+
+  for (const settings::Assignment &assignment : xcconfig.assignments) {
+    if (assignment.conditions.empty() &&
+        (assignment.name == "SYMROOT" || assignment.name == "OBJROOT"))
+      return true;
+  }
+
+  return false;
+}
+
 } // unnamed namespace
+
+bool setsBuildRoot(const project::Project &project) {
+  for (const auto &list : project.configurationLists) {
+    for (const std::string &id : list.second.configurations) {
+      auto it = project.buildConfigurations.find(id);
+
+      if (it != project.buildConfigurations.end() &&
+          assignsBuildRoot(project, it->second))
+        return true;
+    }
+  }
+
+  return false;
+}
 
 std::string getConfiguration(const project::Project &project,
                              const Request &request) {
@@ -487,7 +532,6 @@ bool makeSettings(const project::Project &project,
   pushVariables(request, table);
   pushEnvironment(project, target, result.configuration, request, table);
   pushDefaults(table);
-  pushDerivedData(request, table);
   std::string version = result.haveSDK ? result.sdk.version : std::string();
 
   if (catalyst)

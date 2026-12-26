@@ -44,7 +44,7 @@ It [creates an XCFramework](xcframeworks.md#creating-an-xcframework).
 | `-enableAddressSanitizer YES\|NO` | Build with AddressSanitizer. |
 | `-enableThreadSanitizer YES\|NO` | Build with ThreadSanitizer. |
 | `-enableUndefinedBehaviorSanitizer YES\|NO` | Build with UndefinedBehaviorSanitizer. |
-| `-derivedDataPath <path>` | Put the products and intermediate files of a scheme into this directory. |
+| `-derivedDataPath <path>` | Put the products and intermediate files of a scheme into this directory, unless [the project has its own](#derived-data). |
 | `-archivePath <path>` | Write the archive of the `archive` action to this path. It needs `-scheme`. |
 | `-quiet` | Print only warnings, errors and the output of the commands. |
 | `-compileCommands <file>` (extension) | Write the compile commands as a [compilation database](#compilation-database). |
@@ -52,6 +52,16 @@ It [creates an XCFramework](xcframeworks.md#creating-an-xcframework).
 
 A sanitizer option overrides the setting of the project and its `.xcconfig` files,  
 but not a setting on the command line or in `-xcconfig`.
+
+## Derived data
+
+A build of a scheme writes into derived data: the directory of `-derivedDataPath`, or one in  
+`~/Library/Developer/Xcode/DerivedData`. As in Xcode, a project of `-project` that sets `SYMROOT`  
+or `OBJROOT` keeps its own directories instead, and so do the projects that it refers to. It is  
+enough that one configuration of the project or of a target, or its `.xcconfig` file, sets one of  
+them without a condition. Workspaces and the actions `archive`, `install` and `installhdrs` always  
+use derived data. Derived data overrides these settings of the project; settings on the command  
+line and in `-xcconfig` override it.
 
 ## Other programs
 

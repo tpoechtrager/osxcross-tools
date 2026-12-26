@@ -357,6 +357,7 @@ int showBuildSettings(const Options &options, const Selection &selection) {
       return FAILED;
     }
 
+    build::resolveBuildPaths(results[i].table);
     SettingsBlock block;
     block.action = selection.request.action;
     block.target = selection.targets[i].target->name;
