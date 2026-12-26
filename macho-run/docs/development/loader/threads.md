@@ -64,6 +64,9 @@ With real threads, the clocks are those of the host, and the helper reads them w
 With green threads, the program has a virtual clock. It follows the host as long as a thread runs.  
 When all threads wait, it jumps to the next timeout, so `sleep(3600)` returns at once and an hour has passed.
 
+One call of `emu_fwait` waits at most about 35 minutes, because a 32-bit program counts its microseconds in 32 bits.  
+Longer waits, such as `sleep`, timed condition variables and semaphores, are made of several calls until the whole time has passed.
+
 The clock does not jump in these cases:
 
 - An `alarm` or `setitimer` timer ends first. The clock then only jumps to that point.

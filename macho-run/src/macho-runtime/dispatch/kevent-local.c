@@ -224,6 +224,10 @@ static int change(const struct kevent* ke) {
       kn->fflags = ke->fflags;
       kn->data = ke->data;
     }
+#ifndef __LP64__
+    if (ke->filter == EVFILT_TIMER) /* the address of the deadline (event_kevent.c) */
+      kn->data = *(const int64_t*)ke->data;
+#endif
     if (ke->filter == EVFILT_TIMER)
       timer_set(kn);
   } else if (!kn) {

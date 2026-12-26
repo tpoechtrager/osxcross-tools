@@ -154,15 +154,15 @@ int semaphore_signal_thread(port_t sem, port_t thread) {
    timeout ends the wait at once. */
 static int wait_ns(port_t sem, long long ns) {
   struct msem* s = lookup(sem);
-  unsigned long long start = 0, now;
+  unsigned long long start = 0, now, slept = 0; /* SLEPT: the pieces that timed out, with --fixed-clock */
   unsigned gen;
-  int timed = ns >= 0;
+  int timed = ns >= 0, clock = 0;
 
   if (!s)
     return KERN_BAD_ARG;
 
-  if (timed && emu_clock_ns(6, &start) != 0)
-    start = 0;
+  if (timed)
+    clock = emu_clock_ns(6, &start) == 0;
 
   emu_lock(&s->lock);
   gen = s->gen;
@@ -188,10 +188,10 @@ static int wait_ns(port_t sem, long long ns) {
     }
 
     if (timed) {
-      unsigned long long used = 0;
+      unsigned long long used = slept;
 
-      if (emu_clock_ns(6, &now) == 0 && now > start)
-        used = now - start;
+      if (clock && emu_clock_ns(6, &now) == 0)
+        used = now > start ? now - start : 0;
 
       if (used >= (unsigned long long)ns) {
         emu_unlock(&s->lock);
@@ -203,7 +203,8 @@ static int wait_ns(port_t sem, long long ns) {
 
     seq = s->seq;
     emu_unlock(&s->lock);
-    emu_fwait_sig(&s->seq, (unsigned)seq, us);
+    if (emu_fwait_sig(&s->seq, (unsigned)seq, us) == 1 && !clock)
+      slept += us * 1000ull;
     emu_lock(&s->lock);
   }
 }

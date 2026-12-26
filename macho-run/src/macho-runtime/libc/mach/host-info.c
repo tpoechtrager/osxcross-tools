@@ -7,7 +7,6 @@
 
 #include "emu-sysinfo.h"
 
-#define NOTIMEOUT ((unsigned long)-1)
 
 extern uint64_t emu_clock(long kind);     /* 0 real time, 1 monotonic, 2 process CPU time, 3 thread CPU time */
 extern long emu_host_info(long what);     /* 0 number of CPUs, 1 --fixed-clock */
@@ -60,14 +59,12 @@ int emu_clock_ns(int id, uint64_t* ns) {
   return 0;
 }
 
-/* NS nanoseconds as the microseconds of emu_fwait, rounded up. A 32-bit word cannot hold more than about 35
-   minutes: a longer wait has no timeout. */
+/* NS nanoseconds as the microseconds of emu_fwait, rounded up, but at most about 35 minutes, which every word holds:
+   the caller waits again until its deadline. */
 unsigned long emu_wait_us(uint64_t ns) {
   uint64_t us = ns / 1000 + (ns % 1000 != 0);
 
-  if (sizeof(long) == 4 && us > 0x7ffffff0u)
-    return NOTIMEOUT;
-  return (unsigned long)us;
+  return us > 0x7ffffff0u ? 0x7ffffff0u : (unsigned long)us;
 }
 
 /* The CPUs that the program may use: more than one only with --native and real threads. */

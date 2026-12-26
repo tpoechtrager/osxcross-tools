@@ -34,6 +34,8 @@
 #define STACK_MIN 8192
 #endif
 #define NOTIMEOUT ((unsigned long)-1)
+#define FOREVER (~0ull)             /* a wait in nanoseconds without a limit */
+#define MAX_SECONDS 10000000000ll   /* longer times are cut to this (317 years), so that they fit in nanoseconds */
 #define ACQ __ATOMIC_ACQUIRE
 #define REL __ATOMIC_RELEASE
 #define SEQ __ATOMIC_SEQ_CST
@@ -46,6 +48,7 @@ extern int munmap(void*, size_t);
 /* Wait while *addr == val: 0 woken, 1 timeout, 2 the word differs (no wait). us = -1: no timeout. */
 extern int emu_fwait_raw(volatile void* addr, unsigned val, unsigned long us);
 extern int emu_fwake_raw(volatile void* addr, long n);
+extern unsigned long emu_wait_us(uint64_t ns);
 
 /* The number of threads in emu_fwait_raw. The wake call is a system call (a trap into the loader or a signal in the
    helper), and most wake calls (those of the os_sync and __ulock functions that libc++ uses) find nobody waiting: clang
@@ -100,6 +103,39 @@ int emu_fwake(volatile void* addr, long n) { /* wake n (-1: all) waiters of addr
 static int fwake(volatile void* addr, long n, int shared) {
   return shared ? emu_fwake_raw(addr, n) : emu_fwake(addr, n);
 }
+
+typedef int wait_fn(volatile void* addr, unsigned val, unsigned long us);
+
+/* WAIT for NS nanoseconds, FOREVER for no limit. The microseconds of a 32-bit program hold no more than 71 minutes, so
+   a long wait is made in pieces. Returns 1 (timeout) only when the whole time has passed. */
+static int wait_long(wait_fn* wait, volatile void* addr, unsigned val, unsigned long long ns) {
+  if (ns == FOREVER)
+    return wait(addr, val, NOTIMEOUT);
+
+  uint64_t t0 = 0, now;
+  unsigned long long left = ns;
+  int clock = emu_clock_ns(6, &t0) == 0;
+
+  for (;;) {
+    unsigned long us = emu_wait_us(left);
+    int r = wait(addr, val, us);
+
+    if (r != 1 || left <= us * 1000ull)
+      return r;
+    if (clock && emu_clock_ns(6, &now) == 0) {
+      if (now - t0 >= ns)
+        return 1;
+      left = ns - (now - t0);
+    } else { /* --fixed-clock */
+      left -= us * 1000ull;
+    }
+  }
+}
+
+/* wait_long for the other parts of the library. SIGNALS: a signal ends the wait (returns 3). */
+int emu_fwait_ns(volatile void* addr, unsigned val, unsigned long long ns, int signals) {
+  return wait_long(signals ? emu_fwait_sig : emu_fwait, addr, val, ns);
+}
 extern void emu_tyield(void);
 /* The thread ends. The loader (or the kernel, for a host thread) sets *tid to 0 and wakes its waiters when
    the thread no longer uses its stack. */
@@ -108,7 +144,6 @@ extern void emu_texit(volatile int* tid) __attribute__((noreturn));
 void (*volatile emu_mach_thread_exit)(void);
 
 /* --- locks --- */
-typedef int wait_fn(volatile void* addr, unsigned val, unsigned long us);
 
 static inline __attribute__((always_inline)) void lock(volatile int* l, wait_fn* wait) {
   int c = 0;
@@ -1104,25 +1139,23 @@ int sched_yield(void) {
 /* --- time --- */
 extern int gettimeofday(struct timeval*, void*);
 
-extern unsigned long emu_wait_us(uint64_t ns);
-
-/* Microseconds from now to an absolute time of a timespec of CLOCK_REALTIME. With --fixed-clock the clocks stand
+/* Nanoseconds from now to an absolute time of a timespec of CLOCK_REALTIME. With --fixed-clock the clocks stand
    still: gettimeofday starts at 0, clock_gettime (arm64, x86_64) at a large value, and the deadline says which one it
    came from. With green threads waits run on a virtual clock in the loader, so a long wait costs nothing when no
    thread can run. */
-static unsigned long rel_us(const struct timespec* ts) {
-  long long abs = (long long)ts->tv_sec * 1000000 + ts->tv_nsec / 1000, now;
+static unsigned long long rel_ns(const struct timespec* ts) {
+  long long sec = ts->tv_sec, abs, now;
   uint64_t ns;
 
+  if (sec < 0)
+    return 0;
+  if (sec > MAX_SECONDS)
+    sec = MAX_SECONDS;
+  abs = sec * 1000000 + ts->tv_nsec / 1000;
   if (emu_clock_ns(0, &ns) == 0) {
-    uint64_t deadline;
+    uint64_t deadline = (uint64_t)sec * 1000000000u + (uint64_t)ts->tv_nsec;
 
-    if (ts->tv_sec < 0)
-      return 0;
-    if ((unsigned long long)ts->tv_sec > 100000000000ULL)
-      return NOTIMEOUT;
-    deadline = (uint64_t)ts->tv_sec * 1000000000u + (uint64_t)ts->tv_nsec;
-    return deadline > ns ? emu_wait_us(deadline - ns) : 0;
+    return deadline > ns ? deadline - ns : 0;
   }
 
   struct timeval tv;
@@ -1135,19 +1168,17 @@ static unsigned long rel_us(const struct timespec* ts) {
   if (abs >= 500000LL * 1000000)
     now = (long long)c.tv_sec * 1000000 + c.tv_nsec / 1000;
 #endif
-  return abs > now ? (unsigned long)(abs - now) : 0;
+  return abs > now ? (unsigned long long)(abs - now) * 1000 : 0;
 }
 
 /* Returns the nanoseconds that were left when a signal ended the sleep, or 0. */
 static unsigned long long sleep_ns(unsigned long long ns) {
   volatile int word = 0; /* nobody wakes it but pthread_cancel: the wait ends with the timeout or a signal */
-  unsigned long long us = ns / 1000 + (ns % 1000 != 0);
-  unsigned long u = us > 0x7ffffff0UL ? 0x7ffffff0UL : (unsigned long)us;
   uint64_t t0 = 0, t1 = 0;
   int clock = emu_clock_ns(6, &t0) == 0, r;
 
   cancel_point();
-  r = cwait(&word, 0, u);
+  r = wait_long(cwait, &word, 0, ns);
   cancel_point();
   if (r != 3)
     return 0;
@@ -1183,7 +1214,9 @@ int nanosleep(const struct timespec* req, struct timespec* rem) {
     emu_tyield();
     left = 0;
   } else {
-    left = sleep_ns(req->tv_sec * 1000000000ULL + req->tv_nsec);
+    long long sec = (long long)req->tv_sec > MAX_SECONDS ? MAX_SECONDS : req->tv_sec;
+
+    left = sleep_ns(sec * 1000000000ULL + req->tv_nsec);
   }
   if (rem) {
     rem->tv_sec = (time_t)(left / 1000000000);
@@ -1440,7 +1473,7 @@ int pthread_cond_broadcast(void* c) {
   return 0;
 }
 
-static int cond_wait(void* c, void* m, unsigned long us) {
+static int cond_wait(void* c, void* m, unsigned long long ns) {
   struct cnd* cv = c;
   struct mtx* p = mprep(m);
   struct holder me = self_owner(p->shared);
@@ -1453,7 +1486,7 @@ static int cond_wait(void* c, void* m, unsigned long us) {
 
   p->owner.low = 0;
   mutex_free(p);
-  r = cwait(&cv->seq, seq, us);
+  r = wait_long(cwait, &cv->seq, seq, ns);
   emu_lock_user(&p->lock);
   set_owner(&p->owner, &me);
   p->count = count;
@@ -1462,17 +1495,19 @@ static int cond_wait(void* c, void* m, unsigned long us) {
 }
 
 int pthread_cond_wait(void* c, void* m) {
-  return cond_wait(c, m, NOTIMEOUT);
+  return cond_wait(c, m, FOREVER);
 }
 
 int pthread_cond_timedwait(void* c, void* m, const struct timespec* t) {
   if (t->tv_nsec < 0 || t->tv_nsec >= 1000000000)
     return EINVAL;
-  return cond_wait(c, m, rel_us(t));
+  return cond_wait(c, m, rel_ns(t));
 }
 
 int pthread_cond_timedwait_relative_np(void* c, void* m, const struct timespec* t) {
-  return cond_wait(c, m, t->tv_sec * 1000000UL + t->tv_nsec / 1000);
+  long long sec = (long long)t->tv_sec > MAX_SECONDS ? MAX_SECONDS : t->tv_sec;
+
+  return cond_wait(c, m, sec < 0 ? 0 : (unsigned long long)sec * 1000000000u + (unsigned long long)t->tv_nsec);
 }
 
 /* --- once --- */
@@ -1768,29 +1803,29 @@ static int differs(const void* a, uint64_t v, size_t size) {
   }
 }
 
-/* Wait while the SIZE bytes at ADDR equal V: 0 woken or changed, ETIMEDOUT (US = -1: no limit), EINTR after a signal. The loader waits
+/* Wait while the SIZE bytes at ADDR equal V: 0 woken or changed, ETIMEDOUT (NS = FOREVER: no limit), EINTR after a signal. The loader waits
    on words of 4 bytes. A wait on another size waits on the first 4 bytes and looks again every 10 ms, because
    a change of the other bytes alone does not end the wait of the futex. */
-static int wait_addr(void* addr, uint64_t v, size_t size, unsigned long us) {
+static int wait_addr(void* addr, uint64_t v, size_t size, unsigned long long ns) {
   if (differs(addr, v, size))
     return 0;
   if (size == 4) {
-    int r = emu_fwait_sig(addr, (unsigned)v, us);
+    int r = wait_long(emu_fwait_sig, addr, (unsigned)v, ns);
 
     return r == 1 ? ETIMEDOUT : r == 3 ? EINTR : 0;
   }
 
   for (;;) {
-    unsigned long slice = us != NOTIMEOUT && us < 10000 ? us : 10000;
+    unsigned long slice = ns != FOREVER && ns < 10000000 ? emu_wait_us(ns) : 10000;
     int r = emu_fwait_sig(addr, *(volatile unsigned*)addr, slice);
 
     if (r == 3)
       return EINTR;
     if (r != 1 || differs(addr, v, size))
       return 0;
-    if (us != NOTIMEOUT) {
-      us -= slice;
-      if (!us)
+    if (ns != FOREVER) {
+      ns -= ns < slice * 1000ull ? ns : slice * 1000ull;
+      if (!ns)
         return ETIMEDOUT;
     }
   }
@@ -1799,7 +1834,7 @@ static int wait_addr(void* addr, uint64_t v, size_t size, unsigned long us) {
 /* The low byte of OP: UL_COMPARE_AND_WAIT 1, UL_COMPARE_AND_WAIT_SHARED 3, UL_COMPARE_AND_WAIT64 5 and
    UL_COMPARE_AND_WAIT64_SHARED 6. */
 int __ulock_wait(unsigned op, void* addr, unsigned long long v, unsigned t) {
-  return -wait_addr(addr, v, (op & 0xff) >= 5 ? 8 : 4, t ? t : NOTIMEOUT);
+  return -wait_addr(addr, v, (op & 0xff) >= 5 ? 8 : 4, t ? t * 1000ull : FOREVER);
 }
 
 int __ulock_wake(unsigned op, void* addr, unsigned long long v) {
@@ -1807,8 +1842,8 @@ int __ulock_wake(unsigned op, void* addr, unsigned long long v) {
   return fwake(addr, op & 0x100 ? -1 : 1, (op & 0xff) == 3 || (op & 0xff) == 6) ? 0 : -ENOENT;
 }
 
-static int sync_wait(void* a, unsigned long long v, size_t s, unsigned long us) {
-  int e = wait_addr(a, v, s, us);
+static int sync_wait(void* a, unsigned long long v, size_t s, unsigned long long ns) {
+  int e = wait_addr(a, v, s, ns);
 
   if (!e)
     return 0;
@@ -1818,14 +1853,14 @@ static int sync_wait(void* a, unsigned long long v, size_t s, unsigned long us) 
 
 int os_sync_wait_on_address(void* a, unsigned long long v, size_t s, unsigned long f) {
   (void)f;
-  return sync_wait(a, v, s, NOTIMEOUT);
+  return sync_wait(a, v, s, FOREVER);
 }
 
 int os_sync_wait_on_address_with_timeout(void* a, unsigned long long v, size_t s, unsigned long f,
                                          unsigned c, unsigned long long ns) {
   (void)f;
   (void)c;
-  return sync_wait(a, v, s, ns / 1000 > 0x7ffffff0ULL ? 0x7ffffff0UL : (unsigned long)(ns / 1000));
+  return sync_wait(a, v, s, ns == FOREVER ? FOREVER - 1 : ns);
 }
 
 int os_sync_wake_by_address_any(void* a, size_t s, unsigned long f) {

@@ -509,6 +509,12 @@ nocldwait nocldwait 9 -- --timeout 60
 sleep-child sleep-child 0 -- --timeout 60
 sigpipe sigpipe 0 -- --timeout 60
 sigpipe-default sigpipe 141 -- --timeout 60 --env MODE=default"
+# Waits of hours and days: only where the clock of the program jumps to the end of them.
+if [ "$NATIVE_OPT" != --native ] && [ $MACHO_RUN_ARCH != armv6 ]; then
+  TABLE="$TABLE
+long-waits long-waits 0 -- --timeout 120
+long-waits-fixed long-waits 0 -- --timeout 120 --fixed-clock --env FIXED=1"
+fi
 # Signals that interrupt blocking calls: EINTR, or a restart with SA_RESTART, compared with macOS 26
 # (sig-eintr.expected). THREADS=1 keeps a second thread alive, so that the green threads take turns.
 TABLE="$TABLE
@@ -910,7 +916,7 @@ check() { # id mode
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
-  case $name in thr-dispatch | thr-blocks | dispatch-queues | dispatch-after | dispatch-mach | dispatch-fds | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
+  case $name in thr-dispatch | thr-blocks | dispatch-queues | dispatch-after | dispatch-mach | dispatch-fds | long-waits | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [ "$name" = a64-m1-half ] && cflags="-O3 -ffast-math -mcpu=apple-m1"
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler

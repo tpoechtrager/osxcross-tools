@@ -2397,6 +2397,13 @@ _dispatch_event_loop_timer_program(dispatch_timer_heap_t dth, uint32_t tidx,
 #endif
 	};
 	(void)leeway; // if !DISPATCH_HAVE_TIMER_COALESCING
+#if DISPATCH_EMU && !defined(__LP64__)
+	// The data of a 32-bit kevent cannot hold the deadline: kevent-local.c
+	// gets its address instead.
+	static uint64_t targets[DISPATCH_TIMER_COUNT];
+	targets[tidx] = target;
+	ke.data = (intptr_t)&targets[tidx];
+#endif
 
 	_dispatch_kq_deferred_update(wlh, &ke);
 }
