@@ -458,3 +458,31 @@ TEST("digest algorithms in another order with a certificate") {
     CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
   }
 }
+
+TEST("-r- and -R- read the standard input once") {
+  const std::string a = harness::copyMachO("arm64-exe", "a");
+  const std::string b = harness::copyMachO("arm64-exe", "b");
+  const std::vector<std::string> env;
+  const std::string designated = "designated => identifier \"stdin.x\"\n";
+
+  ut::RunResult result =
+      harness::runCodesign({"-s", "-", "-i", "a", "-r-", a, b}, env,
+                           designated);
+  CHECK_EQ(result.exitCode, 0);
+
+  for (const std::string &path : {a, b}) {
+    ut::Context context(path);
+    CHECK_EQ(harness::runCodesign({"-d", "-r-", path}).out, designated);
+  }
+
+  result = harness::runCodesign({"-v", "-R-", a, b}, env,
+                                "identifier \"a\"");
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign({"-v", "-R", "-", a}, env,
+                                "identifier \"b\"");
+  CHECK_EQ(result.exitCode, 3);
+  result = harness::runCodesign({"-v", "-R=-", a}, env, "identifier \"a\"");
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(harness::runCodesign({"-v", "-R-", a}).exitCode, 1);
+  CHECK_EQ(harness::runCodesign({"-fs", "-", "-r-", a}).exitCode, 1);
+}

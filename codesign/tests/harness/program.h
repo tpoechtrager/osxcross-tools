@@ -26,9 +26,11 @@ namespace harness {
 
 // Runs codesign with the arguments; 'env' adds "NAME=value" entries to a
 // minimal environment.
+// 'input' is written to the standard input.
 ut::RunResult runCodesign(const std::vector<std::string> &args,
                           const std::vector<std::string> &env =
-                              std::vector<std::string>());
+                              std::vector<std::string>(),
+                          const std::string &input = std::string());
 
 // Copies macho/<name> into the temporary directory as 'as' (default: the
 // name) and returns its path.

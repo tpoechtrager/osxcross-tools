@@ -22,7 +22,8 @@
 namespace harness {
 
 ut::RunResult runCodesign(const std::vector<std::string> &args,
-                          const std::vector<std::string> &env) {
+                          const std::vector<std::string> &env,
+                          const std::string &input) {
   std::vector<std::string> command(1, ut::executableDir() + "/codesign");
   bool signs = false, timestamp = false;
 
@@ -50,7 +51,7 @@ ut::RunResult runCodesign(const std::vector<std::string> &args,
   }
 
   environment.insert(environment.end(), env.begin(), env.end());
-  return ut::runProcess(command, environment, std::string(), ut::tmpDir(),
+  return ut::runProcess(command, environment, input, ut::tmpDir(),
                         6 * ut::DefaultTimeoutSeconds);
 }
 

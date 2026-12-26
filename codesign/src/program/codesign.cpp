@@ -204,10 +204,20 @@ void makeRequirementSet(bool designated, util::Bytes &blob) {
                                {{requirements::TypeDesignated, blob}});
 }
 
-// The requirements of -r or -R: text after '=', or a file with text or a
-// compiled blob. With 'designated', for -r, see makeRequirementSet(). As
-// Apple's codesign, "$self.identifier" in the text of -r, but not of -R, is
-// replaced by 'identifier' before the text is read.
+// The standard input, read once: "-r-" and "-R-" give each path the same
+// requirements.
+bool getStandardInput(util::Bytes &data) {
+  static util::Bytes input;
+  static const bool Ok = platform::readStandardInput(input);
+  data = input;
+  return Ok;
+}
+
+// The requirements of -r or -R: text after '=', or a file ("-" is the
+// standard input) with text or a compiled blob. With 'designated', for -r,
+// see makeRequirementSet(). As Apple's codesign, "$self.identifier" in the
+// text of -r, but not of -R, is replaced by 'identifier' before the text is
+// read.
 bool readRequirements(const std::string &argument, bool designated,
                       util::Bytes &blob, std::string &error,
                       const std::string &identifier = "self") {
@@ -218,7 +228,8 @@ bool readRequirements(const std::string &argument, bool designated,
   } else {
     util::Bytes data;
 
-    if (!util::readFile(argument, data)) {
+    if (!(argument == "-" ? getStandardInput(data)
+                          : util::readFile(argument, data))) {
       error = argument + ": " + platform::getErrorMessage(errno);
       return false;
     }

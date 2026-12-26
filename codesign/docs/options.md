@@ -34,7 +34,7 @@ The exit status is that of the error that ends the run. With `--continue`, it is
 | `-o`, `--options <flags>` | Set flags, separated by commas: `runtime`, `library`, `hard`, `kill`, `expires`, `restrict`, `enforcement`, `host`, `linker-signed` or a number. A `linker-signed` signature is replaced without `-f`, and nothing of it is preserved. As with Apple's tool, a guest requirement does not set `host`. |
 | `-i`, `--identifier <name>` | Set the [identifier](apps.md#the-identifier). |
 | `--prefix <text>` | Put this text in front of a derived identifier that has no dot, also if it comes from `CFBundleIdentifier`. |
-| `-r`, `--requirements <file>` | Set the requirements. Text needs a `=` in front: `-r='designated => ...'`.<br>`$self.identifier` in the text stands for the identifier. |
+| `-r`, `--requirements <file>` | Set the requirements. Text needs a `=` in front: `-r='designated => ...'`.<br>`-r-` reads them from the standard input.<br>`$self.identifier` in the text stands for the identifier. |
 | `--timestamp[=<url>]` | Request a [timestamp](identities.md#timestamps). |
 | `--preserve-metadata[=<list>]` | Keep parts of the [old signature](apps.md#signing-again). |
 | `-D`, `--detached <file>` | Write a [detached signature](detached-signatures.md). |
@@ -55,7 +55,7 @@ The exit status is that of the error that ends the run. With `--continue`, it is
 | `--deep` | Check frameworks and plug-ins completely. |
 | `--strict[=all\|symlinks\|sideband\|none]`, `--no-strict` | Choose the [additional checks](verifying.md#checking-an-app) for apps. |
 | `--ignore-resources` | Check only the main program and `Info.plist`. |
-| `-R`, `--test-requirement <file>` | Check a [requirement](verifying.md#checking-who-signed-it). Text needs a `=` in front. |
+| `-R`, `--test-requirement <file>` | Check a [requirement](verifying.md#checking-who-signed-it). Text needs a `=` in front; `-R-` reads it from the standard input. |
 | `-a`, `--architecture <name>` | Check only this architecture. |
 | `-D`, `--detached <file>` | Use this detached signature. |
 
