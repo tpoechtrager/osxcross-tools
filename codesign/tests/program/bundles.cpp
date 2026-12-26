@@ -573,7 +573,9 @@ TEST("a broken symbolic link with --strict=sideband") {
     ut::Context context(flag);
     ut::RunResult result = harness::runCodesign({"-v", flag, app});
     CHECK_EQ(result.exitCode, 1);
-    CHECK_EQ(result.err, app + ": No such file or directory\n");
+    CHECK_EQ(result.err, app + ": No such file or directory\n"
+                             "In symbolic link: " + app +
+                             "/Contents/Resources/broken\n");
   }
 
   ut::RunResult result =

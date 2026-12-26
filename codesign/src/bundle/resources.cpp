@@ -964,7 +964,8 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
 
     if (entry.kind == SYMLINK_ENTRY &&
         !platform::getFileInfo(entry.fullPath, /*followLinks=*/true, info)) {
-      error = platform::getErrorMessage(errno);
+      error = platform::getErrorMessage(errno) +
+              "\nIn symbolic link: " + entry.fullPath;
       return false;
     }
 
