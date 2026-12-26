@@ -398,6 +398,7 @@ struct Planner {
   const project::Target &target;
   const settings::Table &table;
   const std::map<std::string, graph::TargetProduct> &products;
+  bool moduleInBuild = false;
   std::vector<Step> steps;
   std::vector<std::string> warnings;
   std::set<std::string> madeDirs;
@@ -567,22 +568,15 @@ struct Planner {
                               "/all-product-headers.yaml");
   }
 
-  // As measured, a target with modules compiles with the overlay if any
-  // target of the project defines a module. t has the settings of an
-  // architecture.
+  // A target with modules compiles with the overlay if any target of the
+  // build graph defines a module, of this project or another one, but not
+  // one that is not built (measured with Xcode 27.3). t has the settings of
+  // an architecture.
   bool usesOverlay(const settings::Table &t) const {
     if (!isYes(t, "CLANG_ENABLE_MODULES"))
       return false;
 
-    if (isYes(t, "DEFINES_MODULE"))
-      return true;
-
-    for (const auto &product : products) {
-      if (product.second.definesModule)
-        return true;
-    }
-
-    return false;
+    return isYes(t, "DEFINES_MODULE") || moduleInBuild;
   }
 
   // With the overlay, the framework headers of the other targets are found
@@ -3559,8 +3553,9 @@ std::vector<Step>
 planTarget(const project::Project &project, const project::Target &target,
            const settings::Table &table,
            const std::map<std::string, graph::TargetProduct> &products,
-           std::vector<std::string> *warnings) {
+           std::vector<std::string> *warnings, bool moduleInBuild) {
   Planner planner(project, target, table, products);
+  planner.moduleInBuild = moduleInBuild;
   planner.plan();
 
   if (warnings)

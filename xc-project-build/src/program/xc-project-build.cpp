@@ -615,6 +615,11 @@ bool makeTargets(const project::Container &container,
       products;
   std::set<std::string> globalSteps;
   std::map<size_t, size_t> positions; // graph node -> index in targets
+  const bool moduleInBuild = std::any_of(
+      nodeSettings.begin(), nodeSettings.end(),
+      [](const build::TargetSettings &settings) {
+        return settings.table.isYes("DEFINES_MODULE");
+      });
 
   for (size_t index : targetGraph.order) {
     const graph::Node &node = targetGraph.nodes[index];
@@ -661,7 +666,7 @@ bool makeTargets(const project::Container &container,
 
     for (const plan::Step &step :
          plan::planTarget(*node.project, *node.target, settings.table,
-                          nodeProducts, &target.warnings)) {
+                          nodeProducts, &target.warnings, moduleInBuild)) {
       // A step of the whole build is planned by every target that needs it.
       if (!step.global || globalSteps.insert(step.kind + step.title).second)
         target.steps.push_back(step);

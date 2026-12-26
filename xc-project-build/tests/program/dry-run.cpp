@@ -66,6 +66,25 @@ TEST("libtool takes the static libraries of the Frameworks phase") {
                              "project 'static-libs')\n");
 }
 
+TEST("the overlay needs a target of the build graph with a module") {
+  // As Xcode 27.3: the frameworks of module-maps define modules, and "user"
+  // does not depend on them.
+  const auto overlays = [](const std::vector<std::string> &targets) {
+    std::vector<std::string> args = {"-dry-run", "-arch", "arm64"};
+    args.insert(args.end(), targets.begin(), targets.end());
+    const ut::RunResult result = runIn("module-maps", args);
+    CHECK_EQ(result.exitCode, 0);
+    const size_t user = result.out.find("/user/main.c -o ");
+    REQUIRE(user != std::string::npos);
+    const size_t start = result.out.rfind("\n    xcrun clang ", user);
+    return result.out.substr(start, user - start)
+               .find(" -ivfsoverlay ") != std::string::npos;
+  };
+
+  CHECK(!overlays({"-target", "user"}));
+  CHECK(overlays({"-alltargets"}));
+}
+
 TEST("-dry-run builds dependencies first") {
   const ut::RunResult result =
       runIn("model", {"-dry-run", "-target", "all", "ARCHS=x86_64"});

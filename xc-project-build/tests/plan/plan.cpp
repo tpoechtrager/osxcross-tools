@@ -81,8 +81,15 @@ void makePlan(const std::string &name, const std::string &targetName,
         planned.project, *each, settings.table);
   }
 
-  planned.steps = plan::planTarget(planned.project, *target,
-                                   planned.settings.table, products);
+  // As a build of all targets.
+  bool moduleInBuild = false;
+
+  for (const auto &product : products)
+    moduleInBuild |= product.second.definesModule;
+
+  planned.steps =
+      plan::planTarget(planned.project, *target, planned.settings.table,
+                       products, nullptr, moduleInBuild);
 }
 
 // The arguments of a C compile step in front of -isysroot and behind it,
@@ -1357,7 +1364,7 @@ TEST("the overlay maps the product headers of frameworks to the sources") {
                file("KitPrivate.h", dir + "/Kit/KitPrivate.h")) +
           "],\"version\":0}");
 
-  // The tool defines no module, but the frameworks of its project do.
+  // The tool defines no module, but the frameworks built with it do.
   const plan::Step *compile = findStep(p.steps, "CompileC");
   REQUIRE(compile);
   CHECK_CONTAINS(join(compile->command),

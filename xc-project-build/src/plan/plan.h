@@ -98,12 +98,14 @@ settings::Table getArchSettings(const settings::Table &table,
 // for the header maps. warnings (if given) gets the warnings of Xcode
 // about the target, which its log shows before the result of the build,
 // such as that of a framework with DEFINES_MODULE without its umbrella
-// header.
+// header. moduleInBuild says whether a target of the build graph has
+// DEFINES_MODULE.
 std::vector<Step>
 planTarget(const project::Project &project, const project::Target &target,
            const settings::Table &table,
            const std::map<std::string, graph::TargetProduct> &products,
-           std::vector<std::string> *warnings = nullptr);
+           std::vector<std::string> *warnings = nullptr,
+           bool moduleInBuild = false);
 
 // The headers and the module map that a target copies into its product,
 // as pairs of the path in the product and the file it comes from. The
