@@ -28,6 +28,25 @@ int main(void){__asm__ volatile (".long 0xe6ff0f30":::"r0","r1");return 0;}
 //--- v7-mls.c
 /* An instruction that ARMv6K does not have. */
 int main(void){__asm__ volatile (".long 0xe0600190":::"r0","r1");return 0;}
+//--- v7-yield.c
+/* Unicorn reports yield and wfe as invalid instructions. A loop may execute them any number of times. */
+int main(void){for(unsigned i=0;i<3000000;i++)__asm__ volatile("yield\n wfe");return 0;}
+//--- v7-yield-undef.c
+/* An undefined instruction right after a hint is still one, also in short time slices, which two threads get. */
+#include <pthread.h>
+#include <unistd.h>
+static void *wait_for_ever(void *a){for(;;)pause();return a;}
+int main(void)
+{
+  pthread_t t;
+  if (pthread_create(&t, 0, wait_for_ever, 0)) return 1;
+#ifdef __thumb__
+  __asm__ volatile("yield\n .short 0xde00");
+#else
+  __asm__ volatile("yield\n .long 0xe7f000f0");
+#endif
+  return 0;
+}
 //--- vfp.c
 #include <stdio.h>
 int main(int argc, char **argv)

@@ -909,6 +909,19 @@ public:
 
     uc_err e = ucf->emu_start(uc, start, until, 0, own ? 0 : count);
 
+    // onInvalidInsn went on many times. Run the instruction after the hint alone: if it is the invalid one, it fails
+    // again. If not, the run ends early without a fault, and the caller goes on from there.
+    if (hintCheck != ~0ull) {
+      if (e == UC_ERR_INSN_INVALID && !pending) {
+        // Blocks from a run without a count do not count, and would run on.
+        ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_FLUSH, 0));
+        e = ucf->emu_start(uc, reg(R_PC), until, 0, 1);
+      }
+
+      hintCheck = ~0ull;
+      hintResumes = 0;
+    }
+
     // The stop in the hook of a watchpoint undoes the access: the pc is that of the instruction. Run it once more,
     // so that the debugger sees the access done, as on x86.
     if (watchType && e == UC_ERR_OK && !pending) {
@@ -1079,6 +1092,8 @@ private:
   CpuHandler* handler;
   std::unique_ptr<PointerSigner> signer; // while signatures are checked
   uint64_t restart = 0;          // arm64_32: low half of a fetch address above 4 GB
+  uint64_t hintResumes = 0;      // ARM32: how often onInvalidInsn went on after a hint since the last check in run()
+  uint64_t hintCheck = ~0ull;    // the instruction after a hint that run() has to check, ~0: none
   uint64_t badAddr = 0;          // the address of the last invalid memory access (si_addr)
   uint64_t badPc = 0;            // and the pc of the access, 0: none
   std::unique_ptr<Fail> pending; // a Fail raised in a hook: rethrown by run()
@@ -1550,6 +1565,46 @@ private:
     return false;
   }
 
+  // ARM32: Unicorn 2.1.4 reports the hints YIELD and WFE as invalid instructions. They have already run then, and the
+  // pc is that of the next instruction, so the run can go on. An invalid instruction right after a hint looks the
+  // same and would come back here for ever. After HINT_RESUMES times, also over several runs, run() finds out which of
+  // the two it is. A longer instruction count is not checked: it ends the run, and --max-insns has to stay exact.
+  static constexpr uint64_t HINT_RESUMES = 1 << 20;
+
+  static bool onInvalidInsn(uc_engine*, void* user) {
+    UnicornCpu* c = (UnicornCpu*)user;
+    uint64_t pc = c->reg(R_PC);
+    uint64_t addr = pc & ~1ull;
+
+    if (pc & 1) { // Thumb: 1011 1111 <hint> 0000, hint 1 (YIELD) or 2 (WFE)
+      uint16_t h;
+      unsigned op;
+
+      if (addr < 2 || !c->read(addr - 2, &h, 2) || (h & 0xff0f) != 0xbf00 ||
+          ((op = (h >> 4) & 0xf) != 1 && op != 2)) {
+        return false;
+      }
+    } else { // ARM, any condition: cccc 0011 0010 0000 1111 0000 0000 000x, x 1 (YIELD) or 2 (WFE)
+      uint32_t w, base;
+
+      if (addr < 4 || !c->read(addr - 4, &w, 4) ||
+          ((base = w & 0x0fffffffu) != 0x0320f001u && base != 0x0320f002u)) {
+        return false;
+      }
+    }
+
+    if (addr == c->hintCheck) {
+      return false;
+    }
+
+    if (++c->hintResumes < HINT_RESUMES || c->budget > HINT_RESUMES) {
+      return true;
+    }
+
+    c->hintCheck = addr;
+    return false;
+  }
+
   static void onMem32(uc_engine* u, uc_mem_type, uint64_t address, int, int64_t, void* user) {
     UnicornCpu* c = (UnicornCpu*)user;
 
@@ -1629,6 +1684,10 @@ private:
 
     if (arch == ARCH_ARM64_32) {
       ucf->hook_add(uc, &h, UC_HOOK_MEM_FETCH_UNMAPPED, (void*)onFetchHigh, this, 1, 0);
+    }
+
+    if (arch == ARCH_ARM32) {
+      ucf->hook_add(uc, &h, UC_HOOK_INSN_INVALID, (void*)onInvalidInsn, this, 1, 0);
     }
 
     if (opts.checkAlign && (arch == ARCH_ARM64 || arch == ARCH_ARM64_32)) {
