@@ -241,7 +241,8 @@ util::Bytes assemble(const Container &container,
 }
 
 bool checkSliceSizes(const Container &container,
-                     const std::vector<uint64_t> &sizes, std::string &error) {
+                     const std::vector<uint64_t> &sizes, std::string &error,
+                     uint64_t limit) {
   if (!container.fat || container.fat64)
     return true;
 
@@ -252,7 +253,7 @@ bool checkSliceSizes(const Container &container,
     const uint64_t offset = util::alignUp(end, SliceAlignment);
 
     // macOS also refuses to load a file with a slice that ends above 4 GiB.
-    if (offset + size > 0xffffffffu) {
+    if (offset + size > limit) {
       error = "the universal file would be too large for its 32-bit header";
       return false;
     }

@@ -72,10 +72,15 @@ std::vector<size_t> getSliceOrder(const Container &container,
 util::Bytes assemble(const Container &container,
                      const std::vector<util::Bytes> &slices);
 
+// The largest end of a slice in a universal file with 32-bit entries.
+constexpr uint64_t Fat32Limit = 0xffffffffu;
+
 // False if assemble() cannot write slices of these sizes, in the order of
 // container.slices: a universal file with 32-bit entries ends below 4 GiB.
+// Tests lower 'limit' to reach this with small files.
 bool checkSliceSizes(const Container &container,
-                     const std::vector<uint64_t> &sizes, std::string &error);
+                     const std::vector<uint64_t> &sizes, std::string &error,
+                     uint64_t limit = Fat32Limit);
 
 // The same, but a thin file moves its slice instead of copying it.
 util::Bytes assemble(const Container &container,
