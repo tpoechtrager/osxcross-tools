@@ -59,6 +59,7 @@
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "common/formats/resources/string-catalog.h"
 #include "common/fuzz/macbinary-crc.h"
 
 namespace {
@@ -748,6 +749,14 @@ FUZZ_UNUSED void checkResourceSeals(const util::Bytes &data) {
   }
 }
 
+FUZZ_UNUSED void fuzzXCStrings(const util::Bytes &data) {
+  std::vector<resources::LanguageTables> tables;
+  std::vector<std::string> warnings;
+  std::string error;
+  resources::compileStringCatalog(std::string(data.begin(), data.end()),
+                                  tables, warnings, error);
+}
+
 FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
   checkResourceSeals(data);
   plist::Value value;
@@ -805,6 +814,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzMachO(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_OPENSTEP)
   fuzzOpenStep(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_XCSTRINGS)
+  fuzzXCStrings(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_PLIST)
   fuzzPlist(util::Bytes(data, data + size));
 #else

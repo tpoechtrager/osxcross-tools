@@ -42,7 +42,7 @@ LDFLAGS =
 # fuzz-<name>.cpp.
 TARGETS = xz adc lzvn lzbitmap udif hfsplus xar pbzx cpio macbinary \
           der x509 pkcs12 cms requirements regex http \
-          blob signature macho openstep plist
+          blob signature macho openstep plist xcstrings
 OWN_TARGETS = aea aar apfs xml partitions gzip known xcode pkg streams crypto \
               xmlwrite xarsign
 
@@ -52,7 +52,7 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.
-COMMON_MODULES = formats codesign crypto
+COMMON_MODULES = formats resources codesign crypto
 COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
   -fno-omit-frame-pointer -fno-sanitize-recover=all
 include $(COMMON)/library.mk

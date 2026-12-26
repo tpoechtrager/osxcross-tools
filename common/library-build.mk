@@ -1,5 +1,5 @@
 # Builds one library of common/. Run by library.mk, which sets MODULE
-# (formats, codesign, crypto or base), LIB_DIR (the variant directory) and V,
+# (formats, resources, codesign, crypto or base), LIB_DIR (the variant directory) and V,
 # and passes the compiler and the flags in COMMON_LIB_CXX and COMMON_LIB_FLAGS,
 # and in COMMON_LIB_PCH the file with the option for the precompiled header, if
 # it is used.

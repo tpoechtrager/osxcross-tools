@@ -14,7 +14,7 @@ This page and the guides are for developers. All tools use this code except `mac
 
 ## Libraries
 
-There are four static libraries, one for each module:
+There are five static libraries, one for each module:
 
 | Module | Contents | Depends on |
 |---|---|---|
@@ -22,6 +22,7 @@ There are four static libraries, one for each module:
 | [crypto](crypto/) | Hashes, signatures and certificates | `base` |
 | [codesign](codesign/) | Apple's code signatures and code requirements | `crypto`, `base` |
 | [formats](formats/) | Archives, disk images, compression and extraction | `crypto`, `base` |
+| [resources](formats/resources/) | String catalogs | `base` |
 
 [Modules](docs/modules.md) lists the headers of each module.
 

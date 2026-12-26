@@ -4,6 +4,7 @@
 - [crypto](#crypto)
 - [codesign](#codesign)
 - [formats](#formats)
+- [resources](#resources)
 - [Other directories](#other-directories)
 - [Dependencies](#dependencies)
 
@@ -116,6 +117,15 @@ and the list of Apple's certificates. See its [README](../formats/third_party/RE
 
 **`known-archives/`** contains the list of known Xcode downloads and its scripts.  
 See its [README](../formats/known-archives/README.md).
+
+## resources
+
+The code is in `formats/resources/`. It is a library of its own, so that a tool that needs no archives  
+does not build the compression libraries.
+
+| Header | Contents |
+|---|---|
+| `string-catalog.h` | Compiles string catalogs (`.xcstrings`) into the tables of `.strings` and `.stringsdict` files |
 
 ## Other directories
 

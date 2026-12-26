@@ -289,6 +289,7 @@ check_layer formats/archive \
   "$BASE|$CRYPTO|common/formats/(compress|archive)|apple-roots|known-archives"
 check_layer formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
+check_layer formats/resources "$BASE|common/formats/resources"
 check_layer formats/extract \
   "$BASE|$CRYPTO|common/formats/(compress|archive|extract)"
 check_layer base/macho "$BASE_LOW|common/base/macho"
@@ -316,6 +317,8 @@ check_layer tests/codesign/requirements \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements)|$TESTS"
 check_layer tests/codesign/signature \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)|$TESTS"
+check_layer tests/formats/resources \
+  "$BASE|common/formats/resources|$TESTS"
 check_layer tests/formats/extract \
   "$BASE|$CRYPTO|common/formats/(compress|archive|extract)|$TESTS"
 check_layer tests/base/macho "$BASE|$TESTS"

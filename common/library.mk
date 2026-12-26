@@ -47,6 +47,8 @@
 #
 # The modules and what they depend on:
 #
+#   resources formats/resources/ (libosxcross-tools-resources.a), needs base
+#            only, unlike formats.
 #   codesign codesign/ (libosxcross-tools-codesign.a), needs crypto and
 #            base.
 #   formats  formats/ (libosxcross-tools-formats.a), needs crypto and base.
@@ -69,9 +71,10 @@ COMMON_LIB_REPO := $(abspath $(COMMON_LIB_HERE)..)
 include $(COMMON_LIB_HERE)sources.mk
 
 # All modules in link order, and the modules that each one needs.
-COMMON_LIB_ORDER = formats codesign crypto base
+COMMON_LIB_ORDER = formats resources codesign crypto base
 COMMON_LIB_DEPS_formats = crypto base
 COMMON_LIB_DEPS_codesign = crypto base
+COMMON_LIB_DEPS_resources = base
 COMMON_LIB_DEPS_crypto = base
 COMMON_LIB_DEPS_base =
 
@@ -174,6 +177,9 @@ else
 COMMON_LIB_FLAGS_formats =
 COMMON_LIB_CONFIG_formats =
 endif
+COMMON_LIB_FLAGS_resources = $(COMMON_LIB_FLAGS)
+COMMON_LIB_CONFIG_resources =
+COMMON_LIB_PCH_resources = $(COMMON_PCH_FILE)
 COMMON_LIB_FLAGS_codesign = $(COMMON_LIB_FLAGS)
 COMMON_LIB_CONFIG_codesign =
 COMMON_LIB_PCH_codesign = $(COMMON_PCH_FILE)
