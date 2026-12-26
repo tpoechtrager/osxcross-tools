@@ -88,6 +88,17 @@ static std::string pointerFailure(const Fault& f) {
   return "signed pointer used without authentication, or not a pointer: ";
 }
 
+#if HAVE_DYNARMIC
+void Machine::threadFault(const Fault& f) {
+  if (sigs.fault(f)) {
+    return;
+  }
+
+  const std::string prefix = mem().checksPointers() ? pointerFailure(f) : "";
+  throw Fail(f.code, prefix + faultMessage(f) + ", " + where(), f.sig);
+}
+#endif
+
 int Machine::execute(uint64_t entry) {
   const Options& a = args;
 

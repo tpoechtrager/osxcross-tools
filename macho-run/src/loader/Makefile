@@ -92,7 +92,7 @@ DY_BUILD := $(TMP)/dynarmic-build
 DY_BOOST := $(if $(wildcard /usr/include/boost/icl/interval_set.hpp),/usr/include,$(TMP)/boost_1_92_0)
 DY_LIBS := $(addprefix $(DY_BUILD)/,src/dynarmic/libdynarmic.a externals/mcl/src/libmcl.a externals/fmt/libfmt.a \
            externals/zydis/libZydis.a externals/zydis/zycore/libZycore.a)
-SRCS += cpu/dynarmic/dynarmic.cpp
+SRCS += $(wildcard cpu/dynarmic/*.cpp)
 CPPFLAGS += -DHAVE_DYNARMIC=1
 LIBS := $(DY_LIBS) $(LIBS)
 endif
@@ -171,7 +171,7 @@ DY_FAILED = { cpu/dynarmic/failed.sh $(DY_BUILD) $$(cat $(DY_BUILD)/built); exit
 $(OUT)/obj/cpu/dynarmic/%.o: CXXFLAGS := $(filter-out -std=%,$(CXXFLAGS)) -std=c++20 -mcx16
 $(OUT)/obj/cpu/dynarmic/%.o: CPPFLAGS += -isystem $(DY_SRC)/src -DDYNARMIC_COMMIT=\"$$(cat $(DY_BUILD)/built)\"
 $(OUT)/obj/cpu/dynarmic/%.o: private AFTER = || $(DY_FAILED)
-$(OUT)/obj/cpu/dynarmic/dynarmic.o: $(DY_BUILD)/built
+$(filter $(OUT)/obj/cpu/dynarmic/%,$(OBJS)): $(DY_BUILD)/built
 $(OUT)/macho-run: private AFTER = && cp $(DY_BUILD)/built $(DY_BUILD)/worked || $(DY_FAILED)
 $(OUT)/macho-run: $(DY_BUILD)/built
 

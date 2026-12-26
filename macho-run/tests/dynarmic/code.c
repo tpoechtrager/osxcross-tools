@@ -1,0 +1,313 @@
+// Threads that run code while other threads change it, take its memory away or fork. Prints what is wrong and exits
+// with 1. Usage: code [milliseconds [green]]. "green" leaves out the tests in which one green thread would run for ever,
+// because it is nearly always in the C library.
+#include <libkern/OSCacheControl.h>
+#include <pthread.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+enum { Page = 16384, Threads = 6 };
+typedef uint32_t (*Function)(void);
+
+static uint64_t limit = 1000;
+static atomic_int over;
+static atomic_long failures, calls;
+
+static uint64_t now(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
+}
+
+static void wrong(const char* what, uint64_t a, uint64_t b) {
+  if (atomic_fetch_add(&failures, 1) < 10) {
+    printf("%s: %llu, not %llu\n", what, (unsigned long long)a, (unsigned long long)b);
+  }
+}
+
+static void start(pthread_t* t, int n, void* (*fn)(void*)) {
+  atomic_store(&over, 0);
+  for (int i = 0; i < n; i++) {
+    if (pthread_create(&t[i], NULL, fn, (void*)(intptr_t)i)) {
+      wrong("pthread_create", 1, 0);
+      exit(1);
+    }
+  }
+}
+
+static void join(pthread_t* t, int n) {
+  atomic_store(&over, 1);
+  for (int i = 0; i < n; i++) {
+    pthread_join(t[i], NULL);
+  }
+}
+
+static void writeFunction(uint32_t* p, uint32_t value) {
+  p[0] = 0x52800000 | (value & 0xffff) << 5; // mov w0, #low
+  p[1] = 0x72a00000 | value >> 16 << 5;      // movk w0, #high, lsl #16
+  p[2] = 0xd65f03c0;                         // ret
+}
+
+// ---- A function that one thread writes again and again ----
+
+static uint32_t* changing;
+static _Atomic uint32_t version;
+
+static void* callChanging(void* arg) {
+  uint32_t last = 0;
+
+  (void)arg;
+  while (!atomic_load(&over)) {
+    const uint32_t least = atomic_load_explicit(&version, memory_order_acquire);
+    __asm__ volatile("isb");
+    const uint32_t v = ((Function)(void*)changing)();
+
+    if (v < least || v < last) {
+      wrong("old code", v, least);
+    }
+    last = v;
+    atomic_fetch_add_explicit(&calls, 1, memory_order_relaxed);
+  }
+  return NULL;
+}
+
+static void changedCode(void) {
+  pthread_t t[Threads];
+  const uint64_t end = now() + limit;
+  uint32_t n = 0;
+
+  // A single instruction changes, as a CPU can do it while others run it.
+  changing = mmap(NULL, Page, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_JIT, -1, 0);
+  writeFunction(changing, 0);
+  changing[1] = 0xd503201f; // nop
+  sys_icache_invalidate(changing, 12);
+  start(t, Threads, callChanging);
+  while (now() < end && n < 0xffff) {
+    n++;
+    __atomic_store_n(&changing[0], 0x52800000 | n << 5, __ATOMIC_RELAXED);
+    if (n % 2) {
+      sys_icache_invalidate(changing, 4);
+    } else {
+      __asm__ volatile("dc cvau, %0\n dsb ish\n ic ivau, %0\n dsb ish\n isb" : : "r"(changing) : "memory");
+    }
+    atomic_store_explicit(&version, n, memory_order_release);
+    for (volatile int i = 0; i < 2000; i++) {
+    }
+  }
+  join(t, Threads);
+  printf("changed code: %u versions, %ld calls\n", n, atomic_exchange(&calls, 0));
+}
+
+// ---- New code all the time, in every thread, more than the loader keeps ----
+
+static void* makeCode(void* arg) {
+  const uint32_t me = (uint32_t)(intptr_t)arg + 1;
+  uint32_t* p = mmap(NULL, 16 * Page, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_JIT, -1, 0);
+  const uint32_t size = 16 * Page / 4;
+
+  for (uint32_t n = 0; !atomic_load(&over); n++) {
+    uint32_t i, expected = 0;
+
+    p[0] = 0x52800000; // mov w0, #0
+    for (i = 1; i + 3 < size / 4; i += 2) {
+      const uint32_t add = (n * me + i) & 0xfff;
+      p[i] = 0x11000000 | add << 10; // add w0, w0, #add
+      p[i + 1] = i % 64 == 1 ? 0x14000001 : 0xd503201f; // b to the next instruction, nop
+      expected += add;
+    }
+    p[i] = 0xd65f03c0;
+    sys_icache_invalidate(p, 4 * (i + 1));
+    const uint32_t v = ((Function)(void*)p)();
+    if (v != expected) {
+      wrong("new code", v, expected);
+    }
+    atomic_fetch_add_explicit(&calls, 1, memory_order_relaxed);
+  }
+  munmap(p, 16 * Page);
+  return NULL;
+}
+
+static void newCode(void) {
+  pthread_t t[Threads];
+
+  start(t, Threads, makeCode);
+  usleep((useconds_t)limit * 1000);
+  join(t, Threads);
+  printf("new code: %ld functions\n", atomic_exchange(&calls, 0));
+}
+
+// ---- Memory and code that come and go ----
+
+static _Thread_local sigjmp_buf back;
+static _Thread_local volatile int guarded;
+static char* area; // 8 pages
+static atomic_long faults;
+
+static void onFault(int sig, siginfo_t* info, void* context) {
+  (void)context;
+  if (!guarded) {
+    signal(sig, SIG_DFL);
+    return;
+  }
+  if ((char*)info->si_addr < area || (char*)info->si_addr >= area + 8 * Page) {
+    wrong("address of a fault", (uint64_t)info->si_addr, (uint64_t)area);
+  }
+  siglongjmp(back, 1);
+}
+
+static void* useArea(void* arg) {
+  volatile unsigned i = (unsigned)(intptr_t)arg;
+
+  while (!atomic_load(&over)) {
+    char* page = area + i++ % 4 * 2 * Page;
+
+    if (sigsetjmp(back, 1)) {
+      guarded = 0;
+      atomic_fetch_add_explicit(&faults, 1, memory_order_relaxed);
+      continue;
+    }
+    guarded = 1;
+    switch (i % 5) {
+      case 0: { // data: zero, or what a thread has written
+        const uint64_t v = *(volatile uint64_t*)(page + Page + 8 * (i % 64));
+        if (v && v != 0x1122334455667788) {
+          wrong("data", v, 0x1122334455667788);
+        }
+        break;
+      }
+      case 1: *(volatile uint64_t*)(page + Page + 8 * (i % 64)) = 0x1122334455667788; break;
+      case 2: atomic_compare_exchange_strong((_Atomic uint64_t*)(void*)(page + Page + 1024), &(uint64_t){0}, 5); break;
+      default: {
+        const uint32_t v = ((Function)(void*)page)();
+        if (v != 7) {
+          wrong("code that comes and goes", v, 7);
+        }
+      }
+    }
+    guarded = 0;
+    atomic_fetch_add_explicit(&calls, 1, memory_order_relaxed);
+  }
+  return NULL;
+}
+
+static void makePages(char* page) { // one with code and one with data
+  if (mmap(page, 2 * Page, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0) != page) {
+    wrong("mmap", 0, 1);
+  }
+  writeFunction((uint32_t*)(void*)page, 7);
+  sys_icache_invalidate(page, 12);
+  mprotect(page, Page, PROT_READ | PROT_EXEC);
+}
+
+static void mappedMemory(void) {
+  pthread_t t[Threads];
+  const uint64_t end = now() + limit;
+  long n = 0;
+  struct sigaction sa;
+  int i;
+
+  memset(&sa, 0, sizeof sa);
+  sa.sa_sigaction = onFault;
+  sa.sa_flags = SA_SIGINFO;
+  sigaction(SIGSEGV, &sa, NULL);
+  sigaction(SIGBUS, &sa, NULL);
+  sigaction(SIGILL, &sa, NULL); // a page that is written and not executable yet
+
+  area = mmap(NULL, 8 * Page, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+  for (i = 0; i < 4; i++) {
+    makePages(area + 2 * i * Page);
+  }
+  start(t, Threads, useArea);
+  while (now() < end) {
+    char* page = area + n % 4 * 2 * Page;
+
+    switch (n++ / 4 % 4) {
+      case 0: mprotect(page, 2 * Page, PROT_NONE); break;
+      case 1: mprotect(page, Page, PROT_READ | PROT_EXEC); mprotect(page + Page, Page, PROT_READ); break;
+      case 2: mmap(page, 2 * Page, PROT_NONE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0); break;
+      case 3: makePages(page); break;
+    }
+  }
+  join(t, Threads);
+  printf("mapped memory: %ld changes, %ld accesses, %ld faults\n", n, atomic_exchange(&calls, 0), atomic_load(&faults));
+  signal(SIGSEGV, SIG_DFL), signal(SIGBUS, SIG_DFL), signal(SIGILL, SIG_DFL);
+}
+
+// ---- fork while threads translate, and while they start and end ----
+
+static void* shortThread(void* arg) {
+  return (void*)((intptr_t)arg + 1);
+}
+
+static void* startThreads(void* arg) {
+  (void)arg;
+  while (!atomic_load(&over)) {
+    pthread_t t;
+    void* v;
+    if (pthread_create(&t, NULL, shortThread, (void*)41) == 0) {
+      pthread_join(t, &v);
+      if ((intptr_t)v != 42) {
+        wrong("result of a thread", (uint64_t)(intptr_t)v, 42);
+      }
+      atomic_fetch_add_explicit(&calls, 1, memory_order_relaxed);
+    }
+  }
+  return NULL;
+}
+
+static void* mixed(void* arg) {
+  return ((intptr_t)arg % 2 ? makeCode : startThreads)(arg);
+}
+
+static void forks(void) {
+  pthread_t t[Threads];
+  const uint64_t end = now() + limit;
+  long n = 0;
+
+  start(t, Threads, mixed);
+  while (now() < end) {
+    const pid_t pid = fork();
+    int status = 0;
+
+    if (!pid) { // new code and new threads work in the child
+      pthread_t other;
+      void* v = NULL;
+      uint32_t* p = mmap(NULL, Page, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_JIT, -1, 0);
+      writeFunction(p, 1000000 + (uint32_t)n);
+      sys_icache_invalidate(p, 12);
+      const int ok = ((Function)(void*)p)() == 1000000 + (uint32_t)n &&
+                     !pthread_create(&other, NULL, shortThread, (void*)41) && !pthread_join(other, &v) && (intptr_t)v == 42;
+      _exit(ok ? 0 : 1);
+    }
+    if (pid < 0 || waitpid(pid, &status, 0) != pid || status) {
+      wrong("child", (uint64_t)status, 0);
+    }
+    n++;
+  }
+  join(t, Threads);
+  printf("forks: %ld, with %ld functions and threads\n", n, atomic_exchange(&calls, 0));
+}
+
+int main(int argc, char** argv) {
+  setvbuf(stdout, NULL, _IOLBF, 0);
+  if (argc > 1) {
+    limit = strtoull(argv[1], NULL, 10);
+  }
+
+  changedCode();
+  newCode();
+  if (argc < 3) {
+    mappedMemory();
+    forks();
+  }
+  return atomic_load(&failures) != 0;
+}

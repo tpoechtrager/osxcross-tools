@@ -1227,6 +1227,11 @@ void Signals::faultLater(const Fault& f) {
   t.hasFault = true;
   t.fault = f;
   stopped = true;
+#if HAVE_DYNARMIC
+  if (m.cpu().realThreads()) { // dynarmic: the thread has stopped, and threadPoint follows
+    return;
+  }
+#endif
   m.cpu().stop();
 }
 
@@ -1324,6 +1329,13 @@ bool Signals::runLoopPoint(bool beforeSwitch) {
 
 void Signals::threadPoint(bool afterCall) {
   Thread& t = cur();
+#if HAVE_DYNARMIC
+  if (t.hasFault) {
+    t.hasFault = false;
+    m.threadFault(Fault(t.fault));
+    return;
+  }
+#endif
   t.seen = m.cpu().signalNumber();
   collectHost();
   bool sync = t.sync;

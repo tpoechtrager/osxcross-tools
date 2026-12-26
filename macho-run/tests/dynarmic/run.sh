@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests of the dynarmic backend that selftest.sh does not have: faults (faults.c), the options that it refuses, pointer
-# authentication (ptrauth.c, with the runtime arm64e-macos), and the results of arm64 instructions compared with those
-# under Unicorn: each instruction of gen-insns.py on its own and
-# random sequences of them, with operands from a fixed seed. Takes about a minute.
+# authentication (ptrauth.c, with the runtime arm64e-macos), threads that change the code or the memory of others
+# (code.c), the order of memory accesses between threads (litmus.c), and the results of arm64 instructions compared with
+# those under Unicorn: each instruction of gen-insns.py on its own and random sequences of them, with operands from a
+# fixed seed. Takes about a minute.
 # Run: tests/dynarmic/run.sh [seed [sequences]]. Needs a loader with dynarmic (make DYNARMIC=1) and the runtime
 # arm64-macos. MACHO_RUN_LOADER is another loader to test.
 #
@@ -16,9 +17,19 @@ case $("$R" --dynarmic 2>&1) in *"without dynarmic"*) echo "dynarmic: skipped, $
 why=$("$B/tests/have-runtime.sh" arm64:macos) || { echo "dynarmic: skipped, $why"; exit 0; }
 
 fail=0
-"$B/tests/clang-ref" -O1 -c "$B/tests/dynarmic/faults.c" -o "$OUT/faults.o" &&
-  "$B/tests/link-static" -o "$OUT/faults" "$OUT/faults.o" || exit 1
-"$R" --dynarmic --clean-env --timeout 60 "$OUT/faults" || { echo "FAIL faults: exit $?"; fail=1; }
+for p in faults code litmus; do
+  "$B/tests/clang-ref" -O1 -c "$B/tests/dynarmic/$p.c" -o "$OUT/$p.o" &&
+    "$B/tests/link-static" -o "$OUT/$p" "$OUT/$p.o" || exit 1
+done
+run() { # options...
+  "$R" --dynarmic --clean-env --timeout 120 "$@" > "$OUT/out" || { echo "FAIL $*: exit $?"; cat "$OUT/out"; fail=1; }
+}
+run "$OUT/faults" no-flags
+run --green-threads "$OUT/faults"
+run "$OUT/code" 1000
+run --green-threads "$OUT/code" 300 green
+MACHO_RUN_TEST_CODE_SIZE=32 run "$OUT/code" 1500 # the space for translations fills up
+run "$OUT/litmus" 50
 
 refused() { # text options...
   local text=$1 out; shift
@@ -47,7 +58,7 @@ if why=$("$B/tests/have-runtime.sh" arm64e:macos); then
     "$B/tests/clang-ref" -O1 -c "$B/tests/dynarmic/ptrauth.c" -o "$OUT/ptrauth.o" &&
       "$B/tests/link-static" -o "$OUT/ptrauth" "$OUT/ptrauth.o"
   ) || exit 1
-  "$R" --dynarmic --clean-env --timeout 60 "$OUT/ptrauth" loads || { echo "FAIL ptrauth loads: exit $?"; fail=1; }
+  run "$OUT/ptrauth" loads
   for m in unicorn dynarmic; do
     "$R" --$m --clean-env --timeout 60 "$OUT/ptrauth" > "$OUT/ptrauth-$m.txt" || { echo "FAIL ptrauth, $m: exit $?"; fail=1; }
   done

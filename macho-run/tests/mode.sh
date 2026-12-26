@@ -112,6 +112,8 @@ dynarmic() { echo "macho-run: $1: running in dynarmic $COMMIT (experimental). If
 NATIVE=cpus=$CPUS UNI=cpus=1
 # The message about an arm64 program on a host that cannot run it.
 emu64() { if [ $DY = 1 ]; then dynarmic "$@"; else unicorn "$1"; fi; }
+# What an arm64 program on such a host prints: dynarmic has real threads, Unicorn one CPU for all of them.
+FOR=$UNI; [ $DY = 0 ] || FOR=$NATIVE
 
 case $HOST in
 x86_64) P=$OUT/x86_64 FOREIGN=$OUT/arm64 FLINE=$(emu64 "arm64 program on an x86_64 host");;
@@ -124,7 +126,7 @@ esac
 t "no option" 0 $NATIVE "" "$R" "$P"
 t "--native" 0 $NATIVE "" "$R" --native "$P"
 t "--unicorn" 0 $UNI "" "$R" --unicorn "$P"
-t "other architecture" 0 $UNI "$FLINE" "$R" "$FOREIGN"
+t "other architecture" 0 $FOR "$FLINE" "$R" "$FOREIGN"
 t "other architecture, --unicorn" 0 $UNI "" "$R" --unicorn "$FOREIGN"
 t "other architecture, --native" 118 "" "~--native runs" "$R" --native "$FOREIGN"
 t "--native --unicorn" 2 "" "~mutually exclusive" "$R" --native --unicorn "$P"
@@ -192,11 +194,11 @@ t "binfmt" 0 $NATIVE "" "$BF" "$P" prog
 t "binfmt, MACHO_RUN_UNICORN=1" 0 $UNI "" env MACHO_RUN_UNICORN=1 "$BF" "$P" prog
 BLINE=$FLINE
 [ $DY = 0 ] || BLINE=$(dynarmic "arm64 program on an x86_64 host" MACHO_RUN_UNICORN=1)
-t "binfmt, other architecture" 0 $UNI "$BLINE" "$BF" "$FOREIGN" prog
-t "binfmt, MACHO_RUN_QUIET=1" 0 $UNI "" env MACHO_RUN_QUIET=1 "$BF" "$FOREIGN" prog
+t "binfmt, other architecture" 0 $FOR "$BLINE" "$BF" "$FOREIGN" prog
+t "binfmt, MACHO_RUN_QUIET=1" 0 $FOR "" env MACHO_RUN_QUIET=1 "$BF" "$FOREIGN" prog
 t "binfmt, environment" 0 "~FOO=host" "" env FOO=host "$BF" "$P" prog env FOO
 t "MACHO_RUN_UNICORN without binfmt" 0 $NATIVE "" env MACHO_RUN_UNICORN=1 "$R" "$P"
-t "MACHO_RUN_QUIET=1" 0 $UNI "" env MACHO_RUN_QUIET=1 "$R" "$FOREIGN"
+t "MACHO_RUN_QUIET=1" 0 $FOR "" env MACHO_RUN_QUIET=1 "$R" "$FOREIGN"
 
 # x86_64h.
 if [ $HOST = x86_64 ]; then
@@ -284,13 +286,13 @@ fi
 # Children choose the mode for their own file, --native and --unicorn pass on.
 for how in spawn fork exec; do
   t "$how: child" 0 $NATIVE "" "$R" "$P" $how "$P"
-  t "$how: child of another architecture" 0 $UNI "$FLINE" "$R" "$P" $how "$FOREIGN"
-  t "$how: child of another architecture, quiet" 0 $UNI "" env MACHO_RUN_QUIET=1 "$R" "$P" $how "$FOREIGN"
-  t "$how: child of another architecture, --clean-env" 0 $UNI "$FLINE" "$R" --clean-env "$P" $how "$FOREIGN"
+  t "$how: child of another architecture" 0 $FOR "$FLINE" "$R" "$P" $how "$FOREIGN"
+  t "$how: child of another architecture, quiet" 0 $FOR "" env MACHO_RUN_QUIET=1 "$R" "$P" $how "$FOREIGN"
+  t "$how: child of another architecture, --clean-env" 0 $FOR "$FLINE" "$R" --clean-env "$P" $how "$FOREIGN"
   t "$how: --native child of another architecture" 118 "" "~--native runs" "$R" --native "$P" $how "$FOREIGN"
   t "$how: --unicorn child" 0 $UNI "" "$R" --unicorn "$P" $how "$P"
   t "$how: child of a program in Unicorn" 0 $NATIVE "$FLINE" "$R" "$FOREIGN" $how "$P"
-  t "$how: grandchild of another architecture" 0 $UNI "$FLINE" "$R" "$FOREIGN" $how "$P" $how "$FOREIGN"
+  t "$how: grandchild of another architecture" 0 $FOR "$FLINE" "$R" "$FOREIGN" $how "$P" $how "$FOREIGN"
 done
 
 # The choice between dynarmic and Unicorn.
@@ -315,6 +317,8 @@ elif [ $DY = 1 ]; then
   t "arm64 --cpu" 0 Unicorn "$UMSG" "$R" --cpu max "$OUT/arm64" brand
   t "arm64 --check-align" 0 Unicorn "$UMSG" "$R" --check-align "$OUT/arm64" brand
   t "arm64 --max-insns" 0 Unicorn "$UMSG" "$R" --max-insns 100000000 "$OUT/arm64" brand
+  t "arm64 with real threads" 0 $NATIVE "" "$R" --dynarmic "$OUT/arm64"
+  t "arm64 --green-threads" 0 $UNI "" "$R" --dynarmic --green-threads "$OUT/arm64"
   t "arm64 --slice" 0 dynarmic "$DMSG" "$R" --slice 1000 "$OUT/arm64" brand
   "$R" --gdb 0 "$OUT/arm64" > /dev/null 2> "$OUT/gdb.err" & pid=$!
   for i in $(seq 100); do grep -q "waiting for a debugger" "$OUT/gdb.err" && break; sleep 0.1; done

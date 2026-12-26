@@ -30,7 +30,7 @@ void Machine::setupArch(ArchKind k) {
 
   if (args.dynarmic) {
 #if HAVE_DYNARMIC
-    cpu_ = makeDynarmicCpu(this);
+    cpu_ = makeDynarmicCpu(this, !args.greenThreads);
     return;
 #endif
   }
@@ -339,7 +339,7 @@ int Machine::run() {
   }
 
   if (args.dynarmic && kind != ARCH_ARM64) {
-    throw Fail(EXIT_BAD_IMAGE, args.program + ": " + sliceArch(image) + " program, --dynarmic runs only arm64 and arm64e");
+    throw Fail(EXIT_BAD_IMAGE, args.program + ": " + sliceArch(image) + " program, --dynarmic runs only arm64");
   }
 
   setupArch(kind);

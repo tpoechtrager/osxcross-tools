@@ -31,6 +31,9 @@ public:
   bool trapFault(const Fault& f) override {
     return sigs.fault(f);
   }
+#if HAVE_DYNARMIC
+  void threadFault(const Fault& f) override;
+#endif
   void trapPoint(bool afterCall) override {
     sigs.threadPoint(afterCall);
   }

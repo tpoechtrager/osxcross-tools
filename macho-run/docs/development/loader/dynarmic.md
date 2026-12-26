@@ -91,8 +91,46 @@ The translation has to be dropped when code changes, because dynarmic does not n
 
 ## Running
 
-Threads are green threads, as with Unicorn. dynarmic counts instructions, but looks at the count only at the end of  
-a block. In the C library, where a thread must not be interrupted, the loader then goes on in single steps.
+By default, every thread of the program is a thread of the loader, and they run at the same time.  
+With `--green-threads`, they take turns on one CPU, as with Unicorn. That helps to find out whether an error  
+has to do with threads.
+
+### Real threads
+
+Each thread has a `Jit` of dynarmic with its registers. All of them share one set of translations.  
+The rules are those of [native mode](threads.md#real-threads), but there is no second process:
+
+- A thread runs translated code without the lock of the loader.
+- For a system call, it leaves the translated code, takes the lock and calls `Syscalls::dispatch` itself.  
+  Waiting for locks, waking threads and reading the clock need no lock (`DynarmicCpu::localCall`).
+- `HaltExecution` interrupts a thread for a signal, `thread_suspend` or `fork`. Translated code looks for that at  
+  every jump. A thread that waits in `emu_fwait_sig` gets a signal of the host as well.
+- `fork` stops the other threads first, so that none of them holds a lock of dynarmic at that moment.
+
+**Mappings:** the list of the regions has a lock of its own (`Reading` and `Changing`).  
+Translated code does not need it. Only the callbacks after a fault, and those that read code, look at the list.  
+The thread that changes it waits until no callback is running.
+
+**Changed code:** the loader tells dynarmic after every change. A thread that is inside the old translation finishes  
+its current block. On an arm64 CPU, a program cannot expect more either.
+
+**Space:** translations are only dropped all together, when 8 of the 256 MB for them are left.  
+The thread that notices it stops the others first (`DynarmicCpu::resetCode`).
+
+**Memory order:** x86_64 keeps the order of loads and of stores, and dynarmic does not change it.  
+Only a store and a later load can change places. `dmb`, `dsb`, `stlr`, exclusives and atomics prevent that.
+
+- An exclusive store compares the word with the value that the exclusive load has read.  
+  It does not notice a word that has changed and changed back in between (ABA). QEMU works the same way.
+- `ldp` and `stp` are two accesses, but one on Apple's CPUs. Compilers use them with a barrier for atomic variables of  
+  16 bytes. The backend recognizes these two forms and makes one access (`DynarmicCpu::atomicPair`).
+
+### Green threads
+
+There is one `Jit`, which the scheduler loads with the registers of the next thread.  
+dynarmic counts instructions, but looks at the count only at the end of a block.  
+In the C library, where a thread must not be interrupted, the loader then goes on in single steps.  
+Counting does not work together with shared translations.
 
 ## Pointer authentication
 
@@ -126,12 +164,15 @@ Different from Unicorn, and wrong or missing in dynarmic:
   and the flag for denormal operands (IDC) is never set.
 - With FZ, a result just below the smallest normal number can become that number instead of zero.
 - `dc zva` clears 64 bytes from the address on, not the aligned block that contains it.
-- `ldxr` of a misaligned address does not fault. `stxr` does.
+- `ldxr` of a misaligned address does not fault. `stxr` does only with green threads.
 - A jump to an address with a tag in the top byte ignores the tag.
 
 Limits of the backend:
 
 - There is no memory above 64 TB. AddressSanitizer, LeakSanitizer and ThreadSanitizer need it.
+- With real threads, the condition flags that a signal handler sees after a fault can be old ones,  
+  if the code after the fault sets them again.
+- `ldp` and `stp` of two general registers without a barrier can be seen in two halves by another thread.
 - An atomic instruction with an invalid address between 64 and 128 TB can change the memory of the loader.
 
 ## Tests
@@ -142,13 +183,15 @@ MACHO_RUN_DYNARMIC=1 tests/arm64e/run.sh
 tests/dynarmic/run.sh
 ```
 
-The first one runs the self-tests with `--dynarmic`, also for `arm64e`. Without `MACHO_RUN_ONLY`, the larger checks at the end of the  
+The first one runs the self-tests with `--dynarmic`, also for `arm64e`, and with `MACHO_RUN_GREEN=1` with green threads.  
+Without `MACHO_RUN_ONLY`, the larger checks at the end of the  
 script run too, and some of them use Unicorn.
 
 [mode.sh](../../../tests/mode.sh) tests the choice of the backend, the messages and the programs that a program starts.
 
 [run.sh](../../../tests/dynarmic/run.sh) tests what a fault leaves behind and the instructions of pointer  
-authentication. It compares the results of about 1500 instructions, and of random sequences of them, with those  
+authentication. It runs threads that change the code of others, and litmus tests of the memory order.  
+It also compares the results of about 1500 instructions, and of random sequences of them, with those  
 under Unicorn.  
 The self-tests with `MACHO_RUN_DYNARMIC=1` and `run.sh` are skipped if the loader has no dynarmic.  
 Without `MACHO_RUN_DYNARMIC=1`, the self-tests use Unicorn with such a loader too.

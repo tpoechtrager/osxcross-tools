@@ -16,16 +16,20 @@ MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;
 NATIVE_OPT=; NSUF=; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-native; }   # NSUF only names the output directory
 [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && [ "${MACHO_RUN_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
 EMULATOR=--unicorn
-# MACHO_RUN_DYNARMIC=1 runs them with the experimental dynarmic backend, where the loader has it (make DYNARMIC=1).
+# MACHO_RUN_DYNARMIC=1 runs them with the experimental dynarmic backend, where the loader has it (make DYNARMIC=1);
+# with MACHO_RUN_GREEN=1 also --green-threads.
 if [ "${MACHO_RUN_DYNARMIC:-0}" = 1 ]; then
   [ -z "$NATIVE_OPT" ] && [ $KIND = arm64 ] || { echo "selftest: skipped, dynarmic runs only arm64 and arm64e programs"; exit 0; }
   case $("$MACHO_RUN_LOADER" --dynarmic 2>&1) in *"without dynarmic"*) echo "selftest: skipped, $MACHO_RUN_LOADER has no dynarmic"; exit 0;; esac
   EMULATOR=--dynarmic; NSUF=-dynarmic
+  [ "${MACHO_RUN_GREEN:-0}" = 1 ] && { EMULATOR="--dynarmic --green-threads"; NSUF=-dynarmic-green; }
 fi
+# Whether every thread of a program has a thread of the host. Unicorn has only green threads.
+REAL=0; [ "${MACHO_RUN_GREEN:-0}" != 1 ] && { [ -n "$NATIVE_OPT" ] || [ "$EMULATOR" = --dynarmic ]; } && REAL=1
 # The mode and the environment of the program do not depend on the host.
 MODE_OPT="${NATIVE_OPT:-$EMULATOR} --clean-env"
 # Tests that count how often a waiting program wakes up need to know about green threads.
-GREEN_OPT=; [ "$NATIVE_OPT" = --native ] || GREEN_OPT=" --env GREEN=1"
+GREEN_OPT=; [ $REAL = 1 ] || GREEN_OPT=" --env GREEN=1"
 RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
 RUN_ARGS=   # the arguments of the program in objc_cf_check
 OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$MACHO_RUN_ARCH$NSUF}; mkdir -p "$OUT"
@@ -757,22 +761,22 @@ if [ -n "$NATIVE_OPT" ] && [ $MACHO_RUN_ARCH != x86_64 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^((nullwrite|jump0|writetext) [^ ]+) [0-9]+/\1 112/; s/ 116~0/ 112 0/; s/ 116( |$)/ 112\1/')
 fi
 # Unicorn and the green threads of the native mode run on one CPU: fewer rounds for the stress tests.
-if [ -z "$NATIVE_OPT" ] || [ "${MACHO_RUN_GREEN:-0}" = 1 ]; then
+if [ $REAL = 0 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-blocks thr-blocks 0 -- --timeout 120)$/\1 --env ROUNDS=1000/; s/^open-limit .*/& --env ROUNDS=300/')
 fi
 # With real threads: more than 2 GB of blocks that one thread allocates and another one frees, and longer runs.
-if [ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ]; then
+if [ $REAL = 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^malloc-handoff malloc-handoff 0 .*/& --env BLOCKS=2500000/; s/^malloc-collision.*/& --env ROUNDS=200000/; s/^malloc-fork.*/& --env ROUNDS=100/')
 fi
 # The threads of Unicorn take turns on one CPU: the open of a FIFO and F_SETLKW cannot wait for another of them.
-if [ -z "$NATIVE_OPT" ] || [ "${MACHO_RUN_GREEN:-0}" = 1 ]; then
+if [ $REAL = 0 ]; then
   TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed -E 's/^(thr-end|thr-fds|thr-foreign-stack|pthread-shared|stdio-locks) .*/& --env TURNS=1/')
 fi
 # The green threads of the native mode are not switched inside the C library: the threads of thr-create-fail that spend
 # their time in pthread_create keep the CPU for too long.
 [ "${MACHO_RUN_GREEN:-0}" = 1 ] && TABLE=$(echo "$TABLE" | grep -v '^thr-create-fail ')
 # Real threads cannot detect a deadlock: the time limit ends the run (117).
-if [ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ]; then
+if [ $REAL = 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-deadlock thr-deadlock) 122 -- --timeout 60/\1 117 -- --timeout 3/; s/^(thr-sleep thr-sleep 0 -- --timeout 60)$/\1 --env REAL=1/')
 fi
 # Natively the timer ends the turns of the green threads: shorter turns and more work than under Unicorn.
@@ -799,9 +803,9 @@ libproc libproc 0 -- --timeout 60"
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1
-[ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ] && CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
+[ $REAL = 1 ] && CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
 # One host thread waits for the other end of a FIFO while the program runs on: only with real threads.
-[ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | sed 's/^thr-files .*/& --env FIFO=1/')
+[ $REAL = 1 ] && TABLE=$(echo "$TABLE" | sed 's/^thr-files .*/& --env FIFO=1/')
 # 1000 threads at once with real threads, fewer where they take turns on one CPU. 64-bit programs also run into the
 # limit of 4096 threads (the stacks of the others come from 1 GB of address space).
 LIVE=200; LIMIT=
@@ -832,7 +836,7 @@ hn=$(hostname 2>/dev/null)
 [ -n "$hn" ] && HOSTENV="$HOSTENV --env HOST=$hn"
 [ -n "$NATIVE_OPT" ] && HOSTENV="$HOSTENV --env NATIVE=1"
 TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
-if [ $EMULATOR = --dynarmic ]; then
+if [ "${EMULATOR%% *}" = --dynarmic ]; then
   echo "limit --check-align and --max-insns: dynarmic has neither"
   echo "limit vm-reserve: dynarmic has no memory above 64 TB"
   TABLE=$(echo "$TABLE" | grep -vE -- '--(check-align|max-insns)|^vm-reserve ' | sed 's/^exclusive a64-exclusive 116$/&~0/')
@@ -1134,7 +1138,7 @@ parallel_check() {
 hm=${MODES%% *}; [ "$hm" = none ] && hm=
 "$CLANG_REF" -O2 $hm -c "$TS/thr-parallel.c" -o "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.cc.log" \
   && "$LINK_STATIC" -o "$OUT/thr-parallel" "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.ld.log"
-if [ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ] && [ "$(nproc)" -ge 4 ]; then
+if [ $REAL = 1 ] && [ "$(nproc)" -ge 4 ]; then
   n=$((n+1))
   if [ ! -x "$OUT/thr-parallel" ]; then echo "FAIL thr-parallel: does not build"; fail=$((fail+1)); else
     tm() { local t0=$(date +%s.%N); env "$@" "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/thr-parallel" > /dev/null 2>&1; echo "$t0 $(date +%s.%N)" | awk '{printf "%.3f", $2 - $1}'; }
@@ -1758,7 +1762,7 @@ fi
 stdio_tty_check
 [[ tty-settings =~ $MACHO_RUN_ONLY ]] && tty_check
 [[ mach-session =~ $MACHO_RUN_ONLY ]] && mach_session_check
-[ -z "$NATIVE_OPT" ] && [ $EMULATOR = --unicorn ] && [[ gdbstub =~ $MACHO_RUN_ONLY ]] && gdbstub_check
+[ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && [[ gdbstub =~ $MACHO_RUN_ONLY ]] && gdbstub_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
 "$LINK_STATIC" --raw-exit -o "$OUT/print-raw" "$OUT/print${MODES%% *}.o" 2>/dev/null
@@ -2277,6 +2281,6 @@ tty_check
 for t in sem-posix posix-fileproc shm-processes; do no_shm_check $t; done
 fork_kill_check
 mach_session_check
-[ -z "$NATIVE_OPT" ] && [ $EMULATOR = --unicorn ] && gdbstub_check
+[ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"
 [ $fail = 0 ]

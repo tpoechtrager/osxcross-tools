@@ -64,6 +64,12 @@ public:
     (void)afterCall;
   }
 
+#if HAVE_DYNARMIC
+  // Real threads: the current thread cannot go on because of F. A signal handler of the guest takes it, or it throws
+  // Fail with the message about it.
+  virtual void threadFault(const Fault& f) = 0;
+#endif
+
   // The child of a vfork (Cpu::vforkProcess) has made a system call that changes the mappings: run it with the registers
   // of the child. FD: the file that the call maps, -1: the child has no such descriptor.
   virtual void callOfChild(int fd) {
@@ -361,7 +367,7 @@ public:
 std::unique_ptr<Cpu> makeUnicornCpu(ArchKind arch, const CpuOptions& o, CpuHandler* h);
 
 // Creates the experimental runner with dynarmic (dynarmic/dynarmic.cpp) for arm64 programs. Only with HAVE_DYNARMIC.
-std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h);
+std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h, bool realThreads);
 
 // The commit of dynarmic that was built in.
 std::string dynarmicCommit();
