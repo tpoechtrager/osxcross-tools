@@ -107,12 +107,19 @@ bool isGeneric(const util::Bytes &data) {
 }
 
 // Opens a disk image, which is not read into memory. False for every other
-// file, also one that cannot be read.
+// file, also one that cannot be read. Such a file is closed again, because
+// Windows cannot replace an open one.
 bool openDiskImage(const std::string &path, dmg::FileSource &source) {
-  util::Bytes start(8);
+  {
+    dmg::FileSource file;
+    util::Bytes start(8);
 
-  return source.open(path) && dmg::isDiskImage(source) &&
-         source.read(0, start.data(), start.size()) && !macho::isMachO(start);
+    if (!file.open(path) || !dmg::isDiskImage(file) ||
+        !file.read(0, start.data(), start.size()) || macho::isMachO(start))
+      return false;
+  }
+
+  return source.open(path);
 }
 
 // 'message' is the error for a file that is neither Mach-O nor a disk image.
