@@ -2,7 +2,7 @@
 
 ✅ works · ⚠️ works partly · ❌ does not work · ❔ still to be checked
 
-The packages were compared with those of `pkgbuild` of macOS 27.
+Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 
 ## Contents of a package
 
@@ -38,7 +38,7 @@ The packages were compared with those of `pkgbuild` of macOS 27.
 | `--scripts` is a file | packed | error |
 | Component script that is missing or without `--scripts` | written into `PackageInfo` | error |
 | `--version` with the identifier of a `--component` bundle | ignored | used |
-| Order of the bundles | stable, without a visible rule | sorted by path |
+| Order of the bundles in `PackageInfo` and in the list of `--analyze` | stable, without a visible rule | sorted by path |
 | Bad `--filter` expression | warning, nothing is left out | error |
 | Unknown option | warning, it is ignored | error |
 | Output is a symbolic link | followed | error |
