@@ -184,3 +184,45 @@ TEST("install and archive take only the embedded libraries") {
   CHECK_EQ(result.exitCode, 0);
   CHECK(listFiles(archive + "/Products") == installed);
 }
+
+TEST("a Mac Catalyst build takes the libraries of Mac Catalyst") {
+  const std::string project = writeProject();
+  const std::vector<std::string> args = {
+      "-scheme", "Phone", "-destination",
+      "generic/platform=macOS,variant=Mac Catalyst",
+      "SUPPORTS_MACCATALYST=YES", "ARCHS=arm64"};
+
+  // The libraries for iOS and macOS do not do.
+  const ut::RunResult without = build(project, args);
+  CHECK_EQ(without.exitCode, 65);
+  CHECK_CONTAINS(without.out, "error: While building for Mac Catalyst, no "
+                              "library for this platform was found in '" +
+                                  project + "/Libs/Plain.xcframework'.");
+
+  // Make the XCFrameworks again with libraries for Mac Catalyst (platform 6).
+  harness::writeInput("cat/libGreet.a",
+                      harness::makeLibrary(harness::CPUARM64, 6));
+  harness::writeInput(
+      "dylib-cat/libPlain.dylib",
+      harness::makeMachO(harness::CPUARM64, 6, harness::FileDylib));
+  harness::writeInput(
+      "fw-cat/Dyn.framework/Dyn",
+      harness::makeMachO(harness::CPUARM64, 6, harness::FileDylib));
+  const std::string libs = project + "/Libs/";
+  const std::vector<std::vector<std::string>> frameworks = {
+      {"-library", "cat/libGreet.a", "-output", libs + "Greet.xcframework"},
+      {"-library", "dylib-cat/libPlain.dylib", "-output",
+       libs + "Plain.xcframework"},
+      {"-framework", "fw-cat/Dyn.framework", "-output",
+       libs + "Dyn.xcframework"}};
+
+  for (const std::vector<std::string> &framework : frameworks) {
+    ut::removeAll(framework.back());
+    CHECK_EQ(createXCFramework(framework).exitCode, 0);
+  }
+
+  const ut::RunResult result = build(project, args);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "--library-identifier ios-arm64-maccatalyst");
+  CHECK_CONTAINS(result.out, "/Build/Products/Debug-maccatalyst/");
+}
