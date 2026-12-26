@@ -46,6 +46,10 @@ std::string trimBlanks(const std::string &text);
 // those of 0x80 and above, are unchanged.
 std::string asciiLower(const std::string &text);
 
+// A message as a sentence: the first letter in upper case and a period at the
+// end, unless it ends with one or with ")".
+std::string toSentence(const std::string &message);
+
 // Appends the Unicode code point to out, encoded as UTF-8.
 void appendUTF8(std::string &out, unsigned code);
 

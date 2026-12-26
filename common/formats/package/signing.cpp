@@ -95,6 +95,13 @@ bool makeTimestamper(const SigningRequest &request,
 
 } // unnamed namespace
 
+void applyTimestampOption(const std::string &value, bool hasValue,
+                          SigningRequest &request) {
+  request.timestamp = !hasValue || value != "none";
+  request.timestampURL =
+      hasValue && request.timestamp ? value : std::string();
+}
+
 bool InstallerSigning::prepare(const SigningRequest &request,
                                std::string &error) {
   if (!identity::findInstallerIdentity(request.identity, signer, error))

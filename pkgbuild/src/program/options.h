@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "common/formats/package/payload.h"
+#include "common/formats/package/signing.h"
 
 namespace program {
 
@@ -37,7 +38,7 @@ struct Options {
         hasPackageVersion(false), noPayload(false), analyze(false),
         quiet(false),
         ownership(package::OWNERSHIP_RECOMMENDED), hasCompression(false),
-        hasMinimumVersion(false), sign(false), timestamp(true) {}
+        hasMinimumVersion(false), sign(false) {}
 
   bool version; // --version alone: of this program
   bool hasIdentifier;
@@ -61,11 +62,8 @@ struct Options {
   bool hasMinimumVersion;
   std::string minimumVersion; // --min-os-version
   bool sign; // --sign
-  std::string identity;
-  std::vector<std::string> keychains;
-  std::vector<std::string> certificates; // --cert
-  bool timestamp;           // false after --timestamp=none
-  std::string timestampURL; // of --timestamp=<url> (extension)
+  // What --sign, --keychain, --cert and --timestamp ask for.
+  package::SigningRequest signing;
   std::string output;
 };
 

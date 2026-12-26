@@ -75,6 +75,21 @@ std::string asciiLower(const std::string &text) {
   return out;
 }
 
+std::string toSentence(const std::string &message) {
+  std::string sentence = message;
+
+  if (sentence.empty())
+    return sentence;
+
+  if (sentence[0] >= 'a' && sentence[0] <= 'z')
+    sentence[0] = static_cast<char>(sentence[0] - 'a' + 'A');
+
+  if (sentence.back() != '.' && sentence.back() != ')')
+    sentence += '.';
+
+  return sentence;
+}
+
 bool isUTF8(const std::string &text) {
   for (size_t i = 0; i < text.size();) {
     const unsigned char c = static_cast<unsigned char>(text[i]);

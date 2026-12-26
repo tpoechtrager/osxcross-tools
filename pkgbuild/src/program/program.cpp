@@ -170,17 +170,13 @@ void printTopLevelScripts(const std::vector<package::PackageScript> &scripts,
           << " script\n";
 }
 
+// The request of the options with what only this program knows.
 package::SigningRequest makeSigningRequest(const Options &options,
                                            int64_t time) {
-  package::SigningRequest request;
-  request.identity.name = options.identity;
-  request.identity.keychains = options.keychains;
-  request.identity.certificates = options.certificates;
+  package::SigningRequest request = options.signing;
   request.identity.passwordVariable = "OSXCROSS_TOOLS_PKGBUILD_PASSWORD";
   request.identity.passwordFileVariable =
       "OSXCROSS_TOOLS_PKGBUILD_PASSWORD_FILE";
-  request.timestamp = options.timestamp;
-  request.timestampURL = options.timestampURL;
   request.timestampVariable = "OSXCROSS_TOOLS_PKGBUILD_TIMESTAMP_URL";
   request.signingTime = time;
   return request;

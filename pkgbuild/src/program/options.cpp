@@ -74,12 +74,6 @@ bool parseOwnership(const std::string &value, package::Ownership &ownership) {
   return true;
 }
 
-void applyTimestamp(const std::string &value, bool hasValue,
-                    Options &options) {
-  options.timestamp = !hasValue || value != "none";
-  options.timestampURL = hasValue && options.timestamp ? value : std::string();
-}
-
 bool apply(const std::string &name, const std::string &value, bool hasValue,
            Options &options, std::string &error) {
   if (name == "root") {
@@ -100,13 +94,13 @@ bool apply(const std::string &name, const std::string &value, bool hasValue,
     options.minimumVersion = value;
   } else if (name == "sign") {
     options.sign = true;
-    options.identity = value;
+    options.signing.identity.name = value;
   } else if (name == "keychain") {
-    options.keychains.push_back(value);
+    options.signing.identity.keychains.push_back(value);
   } else if (name == "cert") {
-    options.certificates.push_back(value);
+    options.signing.identity.certificates.push_back(value);
   } else if (name == "timestamp") {
-    applyTimestamp(value, hasValue, options);
+    package::applyTimestampOption(value, hasValue, options.signing);
   } else if (name == "nopayload") {
     options.noPayload = true;
   } else if (name == "identifier") {

@@ -135,3 +135,10 @@ TEST("util::escape writes control characters and backslashes in hexadecimal") {
   // Bytes of UTF-8 are not control characters.
   CHECK_EQ(util::escape("caf\xc3\xa9"), std::string("caf\xc3\xa9"));
 }
+
+TEST("toSentence starts in upper case and ends with a period") {
+  CHECK_EQ(util::toSentence("bad value"), "Bad value.");
+  CHECK_EQ(util::toSentence("\"x\" is new."), "\"x\" is new.");
+  CHECK_EQ(util::toSentence("failed (why)"), "Failed (why)");
+  CHECK_EQ(util::toSentence(""), "");
+}

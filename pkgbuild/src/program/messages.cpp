@@ -13,22 +13,12 @@
 
 #include "program/messages.h"
 
-#include <cctype>
+#include "common/base/util/text.h"
 
 namespace program {
 
 int fail(std::ostream &err, const std::string &message) {
-  std::string sentence = message;
-
-  if (!sentence.empty()) {
-    sentence[0] = static_cast<char>(
-        std::toupper(static_cast<unsigned char>(sentence[0])));
-
-    if (sentence.back() != '.' && sentence.back() != ')')
-      sentence += '.';
-  }
-
-  err << "pkgbuild: error: " << sentence << "\n";
+  err << "pkgbuild: error: " << util::toSentence(message) << "\n";
   return 1;
 }
 

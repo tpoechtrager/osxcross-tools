@@ -42,6 +42,10 @@ struct SigningRequest {
   int64_t signingTime; // seconds since 1970
 };
 
+// Applies --timestamp, --timestamp=none or --timestamp=<url> (extension).
+void applyTimestampOption(const std::string &value, bool hasValue,
+                          SigningRequest &request);
+
 class InstallerSigning {
 public:
   InstallerSigning() {}
