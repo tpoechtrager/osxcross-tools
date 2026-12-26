@@ -46,6 +46,9 @@
 #else
 #include <sys/event.h>
 #endif
+#ifdef __APPLE__
+#include <libproc.h>
+#endif
 
 struct KEvent {
   uint64_t ident;
@@ -199,6 +202,21 @@ int pidfdOpen(int pid) {
 #endif
 }
 #endif
+
+// The number of connections that wait on the socket FD, 0 where the host does not tell, or -1 if it does not listen.
+int64_t backlog(int fd) {
+#ifdef __APPLE__ // getsockopt has no SO_ACCEPTCONN
+  socket_fdinfo info;
+  const bool known = proc_pidfdinfo(getpid(), fd, PROC_PIDFDSOCKETINFO, &info, sizeof info) == (int)sizeof info;
+
+  return known && info.psi.soi_options & SO_ACCEPTCONN ? info.psi.soi_qlen : -1;
+#else
+  int on = 0;
+  socklen_t len = sizeof on;
+
+  return getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &on, &len) == 0 && on ? 0 : -1;
+#endif
+}
 
 // Descriptors of the program in an edge-triggered set of the host, for one filter: epoll has one entry per descriptor,
 // and one for both filters would report free space with every arrival. A thread can wait for the set with poll.
@@ -642,9 +660,7 @@ int Kqueues::attach(Queue& q, Knote& k) {
       } else if (S_ISFIFO(st.st_mode)) {
         k.kind = Kind::Pipe;
       } else if (S_ISSOCK(st.st_mode)) {
-        int on = 0;
-        socklen_t len = sizeof on;
-        k.kind = getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &on, &len) == 0 && on ? Kind::Listen : Kind::Socket;
+        k.kind = backlog(fd) >= 0 ? Kind::Listen : Kind::Socket;
       }
 
       if (e.filter != FVnode) {
@@ -992,7 +1008,7 @@ bool Kqueues::ready(Queue& q, Knote& k, short revents, KEvent& e) {
         }
 
         if (k.kind == Kind::Listen) {
-          data = on ? 1 : 0;
+          data = on ? std::max<int64_t>(backlog(fd), 1) : 0;
           eof = false;
         } else {
           int avail = 0;
