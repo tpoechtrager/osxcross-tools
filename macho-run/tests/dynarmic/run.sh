@@ -31,8 +31,9 @@ run "$OUT/faults" no-flags
 run --green-threads "$OUT/faults"
 run "$OUT/code" 1000
 run --green-threads "$OUT/code" 300 green
-# The space for translations fills up, and all of them are dropped.
-MACHO_RUN_TEST_CODE_SIZE=32 MACHO_RUN_TEST_STATS=1 "$R" --dynarmic --clean-env --timeout 180 "$OUT/code" 4000 \
+# The space for translations fills up, and all of them are dropped: that needs about 24 MB of translations. 2000
+# functions of new code make much more than that; their number in a given time depends on the machine and its load.
+MACHO_RUN_TEST_CODE_SIZE=32 MACHO_RUN_TEST_STATS=1 "$R" --dynarmic --clean-env --timeout 180 "$OUT/code" 1000 2000 \
   > "$OUT/out" 2>&1 && grep -q 'translations dropped: [1-9]' "$OUT/out" ||
   { echo "FAIL code, small space for translations"; grep -v '^macho-run: ended' "$OUT/out"; fail=1; }
 run "$OUT/litmus" 50

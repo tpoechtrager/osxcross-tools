@@ -1,6 +1,7 @@
 // Threads that run code while other threads change it, take its memory away or fork. Prints what is wrong and exits
-// with 1. Usage: code [milliseconds [green]]. "green" leaves out the tests in which one green thread would run for ever,
-// because it is nearly always in the C library.
+// with 1. Usage: code [milliseconds [green | functions]]. "green" leaves out the tests in which one green thread would
+// run for ever, because it is nearly always in the C library. With a number, the new code goes on until there are at
+// least that many functions, however long that takes.
 #include <libkern/OSCacheControl.h>
 #include <pthread.h>
 #include <setjmp.h>
@@ -19,6 +20,7 @@ enum { Page = 16384, Threads = 6 };
 typedef uint32_t (*Function)(void);
 
 static uint64_t limit = 1000;
+static long leastFunctions;
 static atomic_int over;
 static atomic_long failures, calls;
 
@@ -192,6 +194,9 @@ static void newCode(void) {
 
   start(t, Threads, makeCode);
   usleep((useconds_t)limit * 1000);
+  while (atomic_load(&calls) < leastFunctions) {
+    usleep(10000);
+  }
   join(t, Threads);
   const long done = atomic_exchange(&calls, 0);
   progress("new code: functions", done);
@@ -365,11 +370,15 @@ int main(int argc, char** argv) {
   if (argc > 1) {
     limit = strtoull(argv[1], NULL, 10);
   }
+  const int green = argc > 2 && !strcmp(argv[2], "green");
+  if (argc > 2 && !green) {
+    leastFunctions = strtol(argv[2], NULL, 10);
+  }
 
   changedCode();
   changedBarrier();
   newCode();
-  if (argc < 3) {
+  if (!green) {
     mappedMemory();
     forks();
   }
