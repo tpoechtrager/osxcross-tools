@@ -1390,6 +1390,19 @@ unixthread_start_check() {
   [ $KIND = x86_64 ] && [ "$MACHO_RUN_PLATFORM" = macos ] || return
   dyn_check unixthread-start -target x86_64-apple-macos10.7 -nostartfiles -Wl,-e,_begin
 }
+# The runtime of a program with LC_VERSION_MIN_MACOSX, which the loader takes from that command (version-min-macos.c).
+version_min_macos_check() {
+  [ $KIND = x86_64 ] && [ "$MACHO_RUN_PLATFORM" = macos ] || return
+  MACHO_RUN_OS_VERSION=12.3 dyn_check version-min-macos -target x86_64-apple-macos10.13
+  [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return
+  local commands; commands=$("$CLANG_DIR/llvm-objdump" --macho --private-headers "$OUT/version-min-macos" 2>&1)
+  n=$((n+1))
+  case $commands in
+    *LC_BUILD_VERSION*) ;;
+    *LC_VERSION_MIN_MACOSX*) return;;
+  esac
+  echo "FAIL version-min-macos: not linked with LC_VERSION_MIN_MACOSX alone"; fail=$((fail+1))
+}
 # A program that starts with SIGCHLD ignored. The loader gets that from the shell.
 start_sigchld_check() {
   case $MACHO_RUN_ARCH in armv7k|arm64_32) return;; esac # no posix_spawn
@@ -1623,6 +1636,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ asan =~ $MACHO_RUN_ONLY ]]; then asan_check; f
 if [ -n "$MACHO_RUN_ONLY" ] && [[ vm-region-dyn =~ $MACHO_RUN_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-fixed-slots =~ $MACHO_RUN_ONLY ]]; then thr_fixed_slots_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ unixthread-start =~ $MACHO_RUN_ONLY ]]; then unixthread_start_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ version-min-macos =~ $MACHO_RUN_ONLY ]]; then version_min_macos_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ start-sigchld =~ $MACHO_RUN_ONLY ]]; then start_sigchld_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ ubsan =~ $MACHO_RUN_ONLY ]]; then ubsan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ tsan =~ $MACHO_RUN_ONLY ]]; then tsan_check; fi
@@ -1976,6 +1990,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && vm_dyn_check
 [ -z "$MACHO_RUN_ONLY" ] && thr_fixed_slots_check
 [ -z "$MACHO_RUN_ONLY" ] && unixthread_start_check
+[ -z "$MACHO_RUN_ONLY" ] && version_min_macos_check
 [ -z "$MACHO_RUN_ONLY" ] && start_sigchld_check
 [ -z "$MACHO_RUN_ONLY" ] && ubsan_check
 [ -z "$MACHO_RUN_ONLY" ] && tsan_check
