@@ -203,6 +203,26 @@ int showSDKs(const Options &options) {
   return SUCCEEDED;
 }
 
+// There is no Xcode here: nothing has to be agreed to, and nothing is
+// recorded.
+int license(const Options &options) {
+  if (options.licenseAction == "check")
+    return SUCCEEDED;
+
+  if (options.licenseAction == "accept") {
+    std::cerr << "xcodebuild: there is no Xcode here whose license could be "
+                 "accepted; nothing was changed. The licenses of the SDKs "
+                 "are not affected."
+              << std::endl;
+    return SUCCEEDED;
+  }
+
+  std::cerr << "xcodebuild: error: only '-license check' and '-license "
+               "accept' are supported"
+            << std::endl;
+  return USAGE_ERROR;
+}
+
 } // unnamed namespace
 
 bool runInfoOption(const Options &options, int &status) {
@@ -210,6 +230,8 @@ bool runInfoOption(const Options &options, int &status) {
     status = printVersion(options);
   else if (options.showSDKs)
     status = showSDKs(options);
+  else if (options.license)
+    status = license(options);
   else
     return false;
 

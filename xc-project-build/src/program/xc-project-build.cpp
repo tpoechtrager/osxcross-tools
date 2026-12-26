@@ -112,6 +112,7 @@ void printHelp(std::ostream &out, const std::string &name) {
          "  -showBuildSettings [-json] print the build settings\n"
          "  -showsdks [-json]          list the SDKs\n"
          "  -version [-sdk ...]        print the Xcode or SDK versions\n"
+         "  -license check|accept      succeed; there is no license here\n"
          "  -usage, -help              print the usage, or this help\n"
          "  --version                  print the commit and build date\n"
          "                             of this program\n";

@@ -12,9 +12,9 @@
  ***********************************************************************/
 
 
-// -version, -showsdks, -help and -usage, which need no project.
+// -version, -showsdks, -license, -help and -usage, which need no project.
 // The formats are those of Apple's xcodebuild 27.3; -version without -sdk
-// is that of the xcodebuild of OSXCross.
+// and -license are those of the xcodebuild of OSXCross.
 
 #include <string>
 #include <vector>
@@ -92,6 +92,21 @@ TEST("info: -showsdks lists the SDKs of each platform") {
   CHECK_CONTAINS(result.out, "\"canonicalName\" : \"macosx26.5\"");
   CHECK_CONTAINS(result.out, "\"isBaseSdk\" : true");
   CHECK_CONTAINS(result.out, "\"productBuildVersion\" : \"25F70\"");
+}
+
+TEST("info: -license check succeeds, accept says that nothing is accepted") {
+  ut::RunResult result = runWithSDKs({"-license", "check"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out + result.err, std::string());
+
+  result = runWithSDKs({"-license", "accept"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, std::string());
+  CHECK_CONTAINS(result.err, "no Xcode here");
+  CHECK_CONTAINS(result.err, "nothing was changed");
+
+  result = runWithSDKs({"-license"});
+  CHECK_EQ(result.exitCode, 64);
 }
 
 TEST("info: -usage and -help print to standard output") {

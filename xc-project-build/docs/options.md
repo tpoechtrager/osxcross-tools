@@ -47,6 +47,7 @@ Without an action, `xc-project-build` builds. Several actions run in the given o
 | `-version` | Print the Xcode version and build that the settings name. Needs no project. |
 | `-version -sdk [<name or path>] [<item>...]` | Print the values of an SDK, all SDKs without a name, or only the named items such as `SDKVersion` and `Path`. |
 | `-showsdks` | List the SDKs. With `-json`, as JSON. |
+| `-license check`, `-license accept` | Do nothing and succeed. There is no Xcode here whose license could be accepted. |
 | `-usage`, `-help` | Print the usage, or the usage and the options. |
 | `--version` (extension) | Print the commit and the build date. |
 

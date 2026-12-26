@@ -37,7 +37,7 @@ struct Options {
         showBuildSettings(false), dryRun(false), quiet(false),
         verbose(false), version(false), xcodeVersion(false),
         sdkVersions(false), showSDKs(false), help(false), usage(false),
-        jobs(0) {}
+        license(false), jobs(0) {}
 
   std::string project;
   std::string workspace;
@@ -70,6 +70,8 @@ struct Options {
   bool showSDKs;
   bool help;
   bool usage;
+  bool license;
+  std::string licenseAction; // the argument after -license, or empty
   int jobs;
 };
 

@@ -156,6 +156,12 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.help = true;
     else if (arg == "-usage")
       options.usage = true;
+    else if (arg == "-license") {
+      options.license = true;
+
+      if (i + 1 < args.size() && args[i + 1][0] != '-')
+        options.licenseAction = args[++i];
+    }
     else if (arg == "-showBuildSettings")
       options.showBuildSettings = true;
     else if (arg == "-dry-run" || arg == "-n")

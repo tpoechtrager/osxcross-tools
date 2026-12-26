@@ -95,8 +95,8 @@ You can use `-scheme` with `-project` too.
 The build also creates a link with the name `xcodebuild`, and `make install` installs it.  
 Scripts that call `xcodebuild` then use `xc-project-build`.
 
-OSXCross has an `xcodebuild` of its own, which only answers a few questions about the SDK and version.  
-Put the directory of `xc-project-build` in front of that of OSXCross in your `PATH`.
+OSXCross has an `xcodebuild` of its own, which only answers questions about the SDK and version.  
+`xc-project-build` answers them in the same way. Put the directory of `xc-project-build` in front of that of OSXCross in your `PATH`.
 
 ## Limits
 
