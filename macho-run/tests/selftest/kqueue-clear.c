@@ -17,6 +17,11 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <TargetConditionals.h>
+#if TARGET_OS_WATCH /* the watchOS SDK marks fork unavailable; the C library of the emulator has it */
+extern pid_t watch_fork(void) __asm__("_fork");
+#define fork watch_fork
+#endif
 
 static char buf[1 << 16];
 
