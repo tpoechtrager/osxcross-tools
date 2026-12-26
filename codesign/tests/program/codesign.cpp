@@ -543,6 +543,41 @@ TEST("several files, with and without --continue") {
   CHECK_EQ(harness::runCodesign({"-v", c}).exitCode, 0);
 }
 
+TEST("verification goes on after a requirement that is not satisfied") {
+  const std::string good = harness::copyMachO("arm64-exe", "good");
+  const std::string other = harness::copyMachO("x86_64-exe", "other");
+  const std::string unsignedFile = harness::copyMachO("arm64-exe", "plain");
+  REQUIRE(harness::runCodesign({"-s", "-", good, other}).exitCode == 0);
+  const std::string failed = "test-requirement: code failed to satisfy "
+                             "specified code requirement(s)\n";
+  const std::string missing = unsignedFile + ": code object is not signed at "
+                                             "all\nIn architecture: arm64\n";
+  const std::string rule = "-R=identifier nope";
+
+  // Measured with Apple's codesign of macOS 27.
+  ut::RunResult result = harness::runCodesign({"-v", rule, good, other});
+  CHECK_EQ(result.exitCode, 3);
+  CHECK_EQ(result.err, failed + failed);
+
+  result = harness::runCodesign({"-v", rule, good, unsignedFile, other});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, failed + missing);
+
+  result = harness::runCodesign({"-v", rule, unsignedFile, good});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, missing);
+
+  result = harness::runCodesign(
+      {"-v", "--continue", rule, good, unsignedFile});
+  CHECK_EQ(result.exitCode, 3);
+  CHECK_EQ(result.err, failed + missing);
+
+  result = harness::runCodesign(
+      {"-v", "--continue", rule, unsignedFile, good});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, missing + failed);
+}
+
 TEST("every architecture is displayed with --all-architectures") {
   const std::string path = harness::copyMachO("universal3", "fat");
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);

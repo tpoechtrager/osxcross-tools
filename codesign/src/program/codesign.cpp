@@ -1670,10 +1670,14 @@ int run(int argc, char **argv) {
         (options.action == SIGN || options.action == DISPLAY))
       listSignatureFiles(path, options.bundleVersion, written);
 
-    if (status && !result)
+    // As Apple's codesign: verification goes on after a requirement that
+    // is not satisfied. Without --continue, the status is that of the error
+    // that ends it; with --continue, the first one.
+    if (status && (!result || !options.continueOnError))
       result = status;
 
-    if (status && !options.continueOnError)
+    if (status && !options.continueOnError &&
+        !(options.action == VERIFY && status == 3))
       break;
   }
 

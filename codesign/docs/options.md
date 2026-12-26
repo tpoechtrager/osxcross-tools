@@ -9,7 +9,9 @@
 - [Exit statuses](#exit-statuses)
 
 Long options can be shortened, for example `--ent` for `--entitlements`.  
-You can pass several files or apps. `codesign` stops at the first one that fails, unless you add `--continue`.
+You can pass several files or apps. `codesign` stops at the first one that fails, unless you add `--continue`.  
+With `-v`, a requirement that is not satisfied does not stop it.  
+The exit status is that of the error that ends the run. With `--continue`, it is that of the first error.
 
 ## Commands
 
