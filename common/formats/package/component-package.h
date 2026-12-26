@@ -26,6 +26,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/xml/element.h"
 #include "common/formats/archive/xar-writer.h"
+#include "common/formats/package/component.h"
 #include "common/formats/package/output.h"
 #include "common/formats/package/package-info.h"
 #include "common/formats/package/payload.h"
@@ -48,7 +49,7 @@ struct ComponentSettings {
   const Tree *scripts; // null: none
 };
 
-class ComponentPackage {
+class ComponentPackage : public Component {
 public:
   // Writes the compressed payload into a temporary file in
   // 'stagingDirectory'. 'block' lives as long as this object.
@@ -56,13 +57,11 @@ public:
                const std::string &stagingDirectory,
                const platform::SignalBlock &block, std::string &error);
 
-  const PackageInfo &getInfo() const { return info; }
+  const PackageInfo &getInfo() const override { return info; }
 
-  // Adds the members to 'writer', in the order in which Apple's pkgbuild
-  // writes them, and their <file> elements to 'parent', the <toc> or the
-  // element of a directory. The elements get the numbers from 'nextId' on.
+  // The members, in the order in which Apple's pkgbuild writes them.
   void addTo(archive::XarWriter &writer, xml::Element &parent,
-             uint64_t &nextId) const;
+             uint64_t &nextId) const override;
 
 private:
   struct Member {

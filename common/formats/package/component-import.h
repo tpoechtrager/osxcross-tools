@@ -25,6 +25,7 @@
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/xar-writer.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/package/component.h"
 #include "common/formats/package/package-info.h"
 
 namespace package {
@@ -39,7 +40,7 @@ enum ImportResult {
   IMPORT_FAILED           // 'error' has the reason
 };
 
-class ImportedComponent {
+class ImportedComponent : public Component {
 public:
   ImportedComponent() : heapStart(0) {}
 
@@ -50,13 +51,10 @@ public:
   // signature of the package is not kept.
   ImportResult open(const std::string &path, std::string &error);
 
-  const PackageInfo &getInfo() const { return info; }
+  const PackageInfo &getInfo() const override { return info; }
 
-  // Adds the members to 'writer' and their <file> elements to 'parent', with
-  // new numbers from 'nextId' on. This object must stay until the writer has
-  // written them.
   void addTo(archive::XarWriter &writer, xml::Element &parent,
-             uint64_t &nextId) const;
+             uint64_t &nextId) const override;
 
 private:
   bool checkMembers(std::string &error) const;

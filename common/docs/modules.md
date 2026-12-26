@@ -152,6 +152,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 |---|---|
 | `component-package.h` | Makes the members of a component package and adds them to an XAR archive |
 | `component-import.h` | Checks an existing component package and copies its members into an XAR archive |
+| `component.h` | What a component package gives to an archive, packed now or imported |
 | `package-info.h` | Reads and writes `PackageInfo` |
 | `distribution.h` | Writes the Distribution of a product |
 | `predicate.h` | Writes hardware requirement predicates as NSPredicate formats them |
@@ -163,6 +164,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | `payload.h` | The cpio payload of a folder, and what the Bom and `PackageInfo` say of it |
 | `scripts.h` | The `Scripts` member of a package |
 | `signing.h` | Identity and time stamp of the signature of an installer |
+| `product-archive.h` | Puts the Distribution and the components into the archive of a product |
 | `output.h` | Temporary files of members and the package that appears only when complete |
 | `paths.h` | Checks the folders a package is made from and its output path |
 
