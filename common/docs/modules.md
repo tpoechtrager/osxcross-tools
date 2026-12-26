@@ -147,6 +147,8 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | Header | Contents |
 |---|---|
 | `tree.h` | Collects the entries of a folder that goes into a package |
+| `cpio-entries.h` | Writes collected entries into a cpio archive, checking that the files did not change |
+| `scripts.h` | The `Scripts` member of a package |
 
 **`third_party/`** contains the versions and build rules of liblzma, libdeflate, libbz2 and LZFSE,  
 and the list of Apple's certificates. See its [README](../formats/third_party/README.md).

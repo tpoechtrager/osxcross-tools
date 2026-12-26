@@ -78,6 +78,8 @@ MODULE_SRCS_formats = \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \
   formats/image/udif.cpp \
+  formats/package/cpio-entries.cpp \
+  formats/package/scripts.cpp \
   formats/package/tree.cpp
 
 # Module "resources": libosxcross-tools-resources.a. Readers and writers for

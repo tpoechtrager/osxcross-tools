@@ -82,6 +82,10 @@ bool walkTree(const std::string &root, TreeVisitor &visitor,
 bool openFileBelow(const std::string &root, const std::string &path,
                    FileReader &reader);
 
+// Describes the entry at 'path' below 'root' itself, also a link.
+bool getFileInfoBelow(const std::string &root, const std::string &path,
+                      FileInfo &info);
+
 } // namespace platform
 
 #endif // OSXCROSS_COMMON_BASE_PLATFORM_TREE_H

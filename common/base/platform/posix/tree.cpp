@@ -141,6 +141,29 @@ bool openFollowing(const std::string &root, Directory &dir) {
   return dir.openRoot(root + "/.");
 }
 
+// Opens the directory that holds the last name of 'path' below 'root'.
+bool openParent(const std::string &root, const std::string &path,
+                Directory &parent, std::string &name) {
+  Directory next;
+
+  if (!openFollowing(root, parent))
+    return false;
+
+  size_t start = 0;
+
+  for (size_t slash = path.find('/'); slash != std::string::npos;
+       slash = path.find('/', start)) {
+    if (!parent.openChild(path.substr(start, slash - start), next))
+      return false;
+
+    parent.swap(next);
+    start = slash + 1;
+  }
+
+  name = path.substr(start);
+  return true;
+}
+
 } // unnamed namespace
 
 bool walkTree(const std::string &root, TreeVisitor &visitor,
@@ -171,23 +194,17 @@ bool walkTree(const std::string &root, TreeVisitor &visitor,
 
 bool openFileBelow(const std::string &root, const std::string &path,
                    FileReader &reader) {
-  Directory current, next;
+  Directory parent;
+  std::string name;
+  return openParent(root, path, parent, name) &&
+         parent.openFile(name, reader);
+}
 
-  if (!openFollowing(root, current))
-    return false;
-
-  size_t start = 0;
-
-  for (size_t slash = path.find('/'); slash != std::string::npos;
-       slash = path.find('/', start)) {
-    if (!current.openChild(path.substr(start, slash - start), next))
-      return false;
-
-    current.swap(next);
-    start = slash + 1;
-  }
-
-  return current.openFile(path.substr(start), reader);
+bool getFileInfoBelow(const std::string &root, const std::string &path,
+                      FileInfo &info) {
+  Directory parent;
+  std::string name;
+  return openParent(root, path, parent, name) && parent.getInfo(name, info);
 }
 
 } // namespace platform

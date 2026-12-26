@@ -16,6 +16,8 @@
 
 #include <algorithm>
 
+#include "common/base/util/text.h"
+
 namespace package {
 
 namespace {
@@ -69,6 +71,22 @@ private:
 };
 
 } // unnamed namespace
+
+std::string printablePath(const std::string &path) {
+  static const char Digits[] = "0123456789abcdef";
+  std::string out;
+
+  for (char c : util::escape(path)) {
+    const unsigned char byte = static_cast<unsigned char>(c);
+
+    if (byte < 0x80)
+      out += c;
+    else
+      out += std::string("\\x") + Digits[byte >> 4] + Digits[byte & 15];
+  }
+
+  return out;
+}
 
 bool collectTree(const std::string &root, const TreeRules &rules, Tree &tree,
                  std::string &refusal, std::string &error) {

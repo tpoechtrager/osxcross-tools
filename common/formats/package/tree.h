@@ -65,6 +65,10 @@ struct TreeRules {
 bool collectTree(const std::string &root, const TreeRules &rules, Tree &tree,
                  std::string &refusal, std::string &error);
 
+// The path of an entry for a message, on one line and in ASCII: bytes of 0x80
+// and above are written as \xNN like the control characters.
+std::string printablePath(const std::string &path);
+
 // Opens a file of the collected tree for reading, through its directories.
 bool openEntry(const Tree &tree, size_t index, platform::FileReader &reader);
 
