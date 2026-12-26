@@ -1,8 +1,9 @@
-// os_log and asl_log, as AddressSanitizer calls them for every line of a report: the messages go to the system log
+// os_log, asl_log and os_trace, as the sanitizer runtimes call them for a report: the messages go to the system log
 // of macOS, not to stdout or stderr. The expected output, os-log.expected, is from macOS 26 (x86_64); the selftest
 // also checks that stderr stays empty.
 #include <asl.h>
 #include <os/log.h>
+#include <os/trace.h>
 #include <stdio.h>
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -20,6 +21,7 @@ int main(void) {
   os_log_debug(log, "debug");
   os_log_error(OS_LOG_DEFAULT, "%{public}s", "error line");
   os_log_fault(log, "fault %p", (void*)log);
+  os_trace("trace %d", 2); // _os_trace_with_buffer
   printf("asl_log %d\n", asl_log(NULL, NULL, ASL_LEVEL_ERR, "%s", "asl line"));
   return 0;
 }

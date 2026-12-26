@@ -3,6 +3,7 @@
    dropped. os_log_type_enabled answers as macOS 26 does without a logging profile: debug messages are off. */
 #include <emu-objc.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* A handle is an Objective-C object that is never freed, as on macOS: with ARC the compiler retains and releases it. */
@@ -52,6 +53,17 @@ void _os_log_fault_impl(void* dso, void* log, uint8_t type, const char* format, 
 
 void _os_log_debug_impl(void* dso, void* log, uint8_t type, const char* format, uint8_t* buf, uint32_t size) {
   _os_log_impl(dso, log, type, format, buf, size);
+}
+
+/* The os_trace macros of <os/trace.h>. The sanitizer runtimes of some LLVM versions (16, 19, 20) import it. */
+void _os_trace_with_buffer(void* dso, const char* message, uint8_t type, const void* buffer, size_t size,
+                           void* payload) {
+  (void)dso;
+  (void)message;
+  (void)type;
+  (void)buffer;
+  (void)size;
+  (void)payload;
 }
 
 /* The calls that the os_log macros of older SDKs (iOS 11) use. */

@@ -624,7 +624,7 @@ malloc-held+heapcheck malloc-held 0 -- --timeout 120"
 for i in malloc-handoff malloc-collision malloc-fork malloc-signal; do TABLE="$TABLE
 $i $i 0 -- --timeout 120
 $i+heapcheck $i 0 -- --timeout 120"; done
-# The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc/malloc-zone.c and the files
+# The malloc zones and the other libSystem calls that the sanitizer runtimes import (libc/malloc/malloc-zone.c and the files
 # named by content next to it). The .expected files are the output on macOS 26.
 TABLE="$TABLE
 malloc-zone malloc-zone 0
