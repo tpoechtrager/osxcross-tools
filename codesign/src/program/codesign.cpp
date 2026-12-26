@@ -718,9 +718,9 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
     if (hasOld && signOptions.external)
       std::cerr << path << ": not disturbing embedded signature\n";
-    else if (hasOld && !options.force)
+    else if (hasOld && !options.force && !old.isLinkerSigned())
       return fail(path, "is already signed");
-    else if (hasOld)
+    else if (hasOld && options.force)
       std::cerr << path << ": replacing existing signature\n";
 
     if (!signOptions.external &&

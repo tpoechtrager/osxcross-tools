@@ -17,6 +17,7 @@
 #include <sys/stat.h>
 
 #include "common/base/util/bytes.h"
+#include "harness/bundles.h"
 #include "harness/csverify.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "harness/program.h"
@@ -195,6 +196,47 @@ TEST("an existing signature") {
   result = harness::runCodesign(
       {"-f", "-s", "-", "--preserve-metadata=identifier", path});
   CHECK_EQ(harness::checkSignature(path).get("0.cd0.identifier"), "new.id");
+}
+
+TEST("-o linker-signed marks the signature as a linker's") {
+  // As Apple's codesign on macOS 27.3: the flag is kept, and such a
+  // signature is replaced without -f and nothing of it is preserved.
+  const std::string script = ut::tmpDir() + "/script";
+  REQUIRE(ut::writeFile(script, "#!/bin/sh\n"));
+  const std::string paths[] = {harness::copyMachO("arm64-exe"),
+                               harness::copyDiskImage("small.dmg"), script};
+
+  for (const std::string &path : paths) {
+    ut::Context context(path);
+    REQUIRE(harness::runCodesign({"-f", "-s", "-", "-i", "old.name", "-o",
+                                  "linker-signed", path})
+                .exitCode == 0);
+    CHECK_CONTAINS(harness::runCodesign({"-dv", path}).err,
+                   "flags=0x20002(adhoc,linker-signed)");
+    CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+    CHECK_EQ(harness::runCodesign({"-s", "-", "--preserve-metadata=flags,"
+                                               "identifier",
+                                   path})
+                 .exitCode,
+             0);
+    const std::string text = harness::runCodesign({"-dv", path}).err;
+    CHECK_CONTAINS(text, "flags=0x2(adhoc)");
+    CHECK(text.find("Identifier=old.name") == std::string::npos);
+    CHECK_EQ(harness::runCodesign({"-s", "-", path}).exitCode, 1);
+  }
+}
+
+TEST("CSFlags can ask for linker-signed") {
+  const std::string app = harness::makeMacApp();
+  REQUIRE(ut::writeFile(
+      app + "/Contents/Info.plist",
+      "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key>"
+      "<string>App</string><key>CSFlags</key>"
+      "<string>linker-signed</string></dict></plist>\n"));
+  REQUIRE(harness::runCodesign({"-f", "-s", "-", "--deep", app}).exitCode ==
+          0);
+  CHECK_CONTAINS(harness::runCodesign({"-dv", app}).err,
+                 "flags=0x20002(adhoc,linker-signed)");
 }
 
 TEST("--preserve-metadata=runtime keeps the hardened runtime") {

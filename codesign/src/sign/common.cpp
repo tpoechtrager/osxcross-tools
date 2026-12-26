@@ -100,6 +100,10 @@ bool makeMetadata(const Options &options,
                   const util::Bytes &infoPlist, bool takesEntitlements,
                   Metadata &metadata,
                   std::string &error) {
+  // As Apple's codesign, nothing of a linker's signature is preserved.
+  if (old && old->isLinkerSigned())
+    old = nullptr;
+
   const signature::CodeDirectory *oldDirectory =
       old ? &old->getPrimary() : nullptr;
 
@@ -134,7 +138,8 @@ bool makeMetadata(const Options &options,
       metadata.flags |= oldDirectory->flags & signature::FlagRuntime;
   }
 
-  metadata.flags &= ~(signature::FlagAdhoc | signature::FlagLinkerSigned);
+  // linker-signed stays when -o or CSFlags ask for it.
+  metadata.flags &= ~signature::FlagAdhoc;
 
   if (!options.signer)
     metadata.flags |= signature::FlagAdhoc;

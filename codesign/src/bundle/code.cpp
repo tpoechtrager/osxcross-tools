@@ -705,7 +705,9 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
 
   if (!options.output && !options.sign.force &&
       (bundle.detached
-           ? hasDetachedSignature(bundle)
+           ? hasDetachedSignature(bundle) &&
+                 !(readDetachedSignature(bundle, old, ignored) &&
+                   old.isLinkerSigned())
            : readFirstSignature(bundle.executablePath, old, ignored) &&
                  !old.isLinkerSigned())) {
     error = "is already signed";

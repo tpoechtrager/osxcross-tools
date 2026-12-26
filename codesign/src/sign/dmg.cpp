@@ -54,13 +54,14 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
   bool useOld = false;
 
   if (image.signatureSize) {
-    if (!options.force && !options.external) {
+    std::string oldError;
+    useOld = dmg::readDiskImageSignature(data, image, old, oldError);
+
+    if (!options.force && !options.external &&
+        !(useOld && old.isLinkerSigned())) {
       error = "is already signed";
       return false;
     }
-
-    std::string oldError;
-    useOld = dmg::readDiskImageSignature(data, image, old, oldError);
   }
 
   Metadata metadata;
