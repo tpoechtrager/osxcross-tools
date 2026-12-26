@@ -1734,6 +1734,41 @@ TEST("a recursive search path") {
                  " -L" + products + " -Llib -F" + products + " -Ffw ");
 }
 
+TEST("search paths are passed without . and ..") {
+  // As Apple's xcodebuild 27.3 passes these entries, which it does also for
+  // paths that do not exist. "dir/.." and "./" are left out, "." stays.
+  Planned p;
+  makePlan("tool", "tool",
+           {{"ALWAYS_SEARCH_USER_PATHS", "NO"},
+            {"HEADER_SEARCH_PATHS",
+             "../other/../x dir/../../y dir/.. ./ a//b/ /t/./q/../r . ./dir/"},
+            {"SYSTEM_HEADER_SEARCH_PATHS", "dir/../sys"},
+            {"FRAMEWORK_SEARCH_PATHS", "dir/../fw"},
+            {"LIBRARY_SEARCH_PATHS", "dir/../lib"},
+            {"GCC_PREFIX_HEADER", "$(SRCROOT)/dir/../version.h"}},
+           p);
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  const std::string command = join(compile->command);
+  CHECK_CONTAINS(command,
+                 "/include -I../x -I../y -Ia/b -I/t/r -I. -Idir -isystem sys ");
+  CHECK_CONTAINS(command, " -Ffw ");
+  CHECK_CONTAINS(command, " -include " + harness::projectDir("tool") +
+                              "/version.h ");
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command), " -Llib ");
+}
+
+TEST("a relative recursive search path starts at the project directory") {
+  Planned p;
+  makePlan("searchpaths", "searchpaths",
+           {{"ARCHS", "x86_64"}, {"HEADER_SEARCH_PATHS", "x/../inc/**"}}, p);
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command), " -Iinc -Iinc/sub -Iinc/sub/deeper ");
+}
+
 TEST("linker options of link-opts") {
   // The options between -filelist and -object_path_lto in Apple's logs of
   // the configurations of link-opts.

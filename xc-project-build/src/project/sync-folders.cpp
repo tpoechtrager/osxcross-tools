@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 
@@ -1094,6 +1095,8 @@ void resolveSyncFolders(Project &project) {
 
     if (location.base == "SOURCE_ROOT" && (dir.empty() || dir[0] != '/'))
       dir = util::joinPath(project.sourceRoot(), dir);
+
+    dir = platform::getAbsolutePath(dir);
 
     if (!util::isDirectory(dir)) {
       project.warnings.push_back("the synchronized folder " + dir +

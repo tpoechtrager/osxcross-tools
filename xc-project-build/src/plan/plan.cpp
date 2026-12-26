@@ -61,16 +61,60 @@ bool isYesByDefault(const settings::Table &table, const std::string &name) {
   return !table.isDefined(name) || table.isYes(name);
 }
 
+// A directory of a search path setting as Xcode passes it: without ".",
+// ".." and extra slashes. A relative path keeps leading ".." components.
+// Empty if nothing is left of a relative path other than ".", such as of
+// "./" or "a/..", which Xcode leaves out.
+std::string standardizeSearchPath(const std::string &path) {
+  if (platform::isAbsolutePath(path))
+    return platform::getAbsolutePath(path);
+
+  if (path == ".")
+    return path;
+
+  std::vector<std::string> parts;
+
+  for (size_t start = 0; start < path.size();) {
+    size_t end = path.find('/', start);
+    end = end == std::string::npos ? path.size() : end;
+    const std::string part = path.substr(start, end - start);
+    start = end + 1;
+
+    if (part.empty() || part == ".")
+      continue;
+
+    if (part == ".." && !parts.empty() && parts.back() != "..")
+      parts.pop_back();
+    else
+      parts.push_back(part);
+  }
+
+  if (parts.empty())
+    return std::string();
+
+  std::string out = parts[0];
+
+  for (size_t i = 1; i < parts.size(); ++i)
+    out += "/" + parts[i];
+
+  return out;
+}
+
 // Adds dir and the directories below it to dirs, except those whose names
-// match a pattern of EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES. Links
+// match a pattern of EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES. A
+// relative dir is relative to root, the project directory. Links
 // are followed with RECURSIVE_SEARCH_PATHS_FOLLOW_SYMLINKS = YES; the
 // depth is limited against loops of links.
 void addDirectoryTree(const settings::Table &table, const std::string &dir,
-                      int depth, std::vector<std::string> &dirs) {
+                      const std::string &root, int depth,
+                      std::vector<std::string> &dirs) {
+  const auto locate = [&root](const std::string &path) {
+    return platform::isAbsolutePath(path) ? path : root + path;
+  };
   dirs.push_back(dir);
   std::vector<std::string> names;
 
-  if (depth > 32 || !util::listDirectory(dir, names))
+  if (depth > 32 || !util::listDirectory(locate(dir), names))
     return;
 
   const std::vector<std::string> excluded =
@@ -80,14 +124,14 @@ void addDirectoryTree(const settings::Table &table, const std::string &dir,
 
   for (const std::string &name : names) {
     const std::string path = util::joinPath(dir, name);
-    bool skip = !util::isDirectory(path) ||
-                (!followLinks && util::isSymlink(path));
+    bool skip = !util::isDirectory(locate(path)) ||
+                (!followLinks && util::isSymlink(locate(path)));
 
     for (const std::string &pattern : excluded)
       skip |= settings::matchPattern(pattern, name);
 
     if (!skip)
-      addDirectoryTree(table, path, depth + 1, dirs);
+      addDirectoryTree(table, path, root, depth + 1, dirs);
   }
 }
 
@@ -100,15 +144,24 @@ std::vector<std::string> getSearchPaths(const settings::Table &table,
   std::vector<std::string> dirs;
   const std::string root = table.get("SRCROOT") + "/";
   for (const std::string &entry : table.getList(setting)) {
-    if (entry.size() < 3 || entry.compare(entry.size() - 3, 3, "/**") != 0) {
-      const size_t end = entry.find_last_not_of('/');
-      dirs.push_back(end == std::string::npos ? "/"
-                                              : entry.substr(0, end + 1));
+    const bool recursive =
+        entry.size() >= 3 && entry.compare(entry.size() - 3, 3, "/**") == 0;
+    std::string dir = standardizeSearchPath(
+        recursive ? entry.substr(0, entry.size() - 3) : entry);
+
+    if (dir.empty() && recursive)
+      dir = ".";
+
+    if (dir.empty())
+      continue;
+
+    if (!recursive) {
+      dirs.push_back(dir);
       continue;
     }
 
     std::vector<std::string> tree;
-    addDirectoryTree(table, entry.substr(0, entry.size() - 3), 0, tree);
+    addDirectoryTree(table, dir, root, 0, tree);
 
     for (const std::string &dir : tree)
       dirs.push_back(dir.compare(0, root.size(), root) == 0
@@ -216,7 +269,7 @@ std::string getPath(const project::Project &project,
     return std::string();
 
   if (location.base.empty())
-    return location.path;
+    return platform::getAbsolutePath(location.path);
 
   const std::string base = location.base == "SOURCE_ROOT"
                                ? table.get("SRCROOT")
@@ -225,7 +278,8 @@ std::string getPath(const project::Project &project,
   if (base.empty())
     return std::string();
 
-  return location.path.empty() ? base : util::joinPath(base, location.path);
+  return platform::getAbsolutePath(
+      location.path.empty() ? base : util::joinPath(base, location.path));
 }
 
 // Code that xc-project-build cannot compile: a build that left it out would
@@ -1017,9 +1071,10 @@ struct Planner {
     for (const std::string &dialect :
          getList(archTable, "GCC_PFE_FILE_C_DIALECTS")) {
       if (dialect == source.language)
-        return header[0] == '/'
-                   ? header
-                   : util::joinPath(archTable.get("SRCROOT"), header);
+        return platform::getAbsolutePath(
+            header[0] == '/'
+                ? header
+                : util::joinPath(archTable.get("SRCROOT"), header));
     }
 
     return std::string();

@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/plist/openstep.h"
 #include "project/sync-folders.h"
@@ -525,7 +526,9 @@ std::string FileReference::displayName() const {
 }
 
 std::string Project::sourceRoot() const {
-  return joinRelative(sourceDir, projectDirPath);
+  const std::string root = joinRelative(sourceDir, projectDirPath);
+  return platform::isAbsolutePath(root) ? platform::getAbsolutePath(root)
+                                        : root;
 }
 
 std::vector<const Target *> Project::getTargets() const {

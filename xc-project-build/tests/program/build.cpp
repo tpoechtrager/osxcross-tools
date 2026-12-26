@@ -145,6 +145,31 @@ TEST("a tool is built, signed, and not built again") {
   CHECK_EQ(harness::readToolLog(""), calls);
 }
 
+TEST("paths lose . and .. as in Xcode, without following links") {
+  const std::string dir = harness::copyProject("tool");
+  REQUIRE(mkdir((dir + "/x").c_str(), 0777) == 0);
+  REQUIRE(mkdir((dir + "/x/y").c_str(), 0777) == 0);
+  REQUIRE(symlink("x/y", (dir + "/link").c_str()) == 0);
+  const std::string file = dir + "/tool.xcodeproj/project.pbxproj";
+  std::string project;
+  REQUIRE(ut::readFile(file, project));
+  const size_t at = project.find("path = main.c;");
+  REQUIRE(at != std::string::npos);
+  project.replace(at, 14, "path = \"link/../main.c\";");
+  ut::writeFile(file, project);
+
+  // Apple's xcodebuild compiles main.c next to the project, not the one in
+  // x, where the link leads.
+  const ut::RunResult result = build(
+      dir, {"-project", "x/../tool.xcodeproj", "-target", "tool",
+            "-configuration", "Debug", "ARCHS=x86_64", "-dry-run",
+            "SYMROOT=" + dir + "/x/../out"});
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(result.out, " -c " + dir + "/main.c ");
+  CHECK_CONTAINS(result.out, "\n    cd " + dir + "\n");
+  CHECK_CONTAINS(result.out, "-o " + dir + "/out/Debug/tool\n");
+}
+
 TEST("a changed source, header or command line builds again") {
   const std::string dir = harness::copyProject("tool");
   const std::string header = dir + "/extra.h";

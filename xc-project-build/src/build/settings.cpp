@@ -22,6 +22,7 @@
 
 #include "build/defaults.h"
 #include "build/install.h"
+#include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
@@ -111,7 +112,8 @@ std::string getXCConfigPath(const project::Project &project,
     return std::string();
   }
 
-  return util::joinPath(project.sourceRoot(), location.path);
+  return platform::getAbsolutePath(
+      util::joinPath(project.sourceRoot(), location.path));
 }
 
 bool pushXCConfig(const std::string &path, const project::Project &project,
@@ -494,10 +496,13 @@ void resolveBuildPaths(settings::Table &table) {
         "TARGET_BUILD_DIR", "TARGET_TEMP_DIR"}) {
     const std::string value = table.get(name);
 
-    if (value.empty() || value[0] == '/')
+    if (value.empty() || (value[0] == '/' &&
+                          value.find("/..") == std::string::npos))
       continue;
 
-    table.push(name, settings::escapeValue(util::joinPath(root, value)));
+    table.push(name, settings::escapeValue(
+                         value[0] == '/' ? value
+                                         : util::joinPath(root, value)));
     table.push(name, "$(inherited:standardizepath)");
   }
 }

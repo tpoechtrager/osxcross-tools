@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 
@@ -160,11 +161,11 @@ void addReferencedProjects(Container &container) {
       if (!locate(container.projects[i], reference.projectRef, location))
         continue;
 
-      referenced.push_back(
+      referenced.push_back(platform::getAbsolutePath(
           location.base.empty()
               ? location.path
               : util::joinPath(container.projects[i].sourceRoot(),
-                               location.path));
+                               location.path)));
     }
 
     for (const std::string &projectPath : referenced) {
@@ -190,7 +191,8 @@ void addReferencedProjects(Container &container) {
 bool openContainer(const std::string &path, const std::string &user,
                    Container &container, std::string &error) {
   container = Container();
-  container.path = stripSlashes(path);
+  // Xcode drops "." and ".." of the path before it uses it.
+  container.path = platform::getAbsolutePath(stripSlashes(path));
   container.isWorkspace = util::endsWith(container.path, ".xcworkspace");
 
   if (!container.isWorkspace) {

@@ -300,7 +300,7 @@ TEST("projectDirPath moves the source root") {
       "{ rootObject = R; objects = { R = { isa = PBXProject;"
       " projectDirPath = ../src; }; }; }",
       "/p/build/P.xcodeproj", p, error));
-  CHECK_EQ(p.sourceRoot(), "/p/build/../src");
+  CHECK_EQ(p.sourceRoot(), "/p/src");
 }
 
 TEST("unknown objects are kept and reported") {

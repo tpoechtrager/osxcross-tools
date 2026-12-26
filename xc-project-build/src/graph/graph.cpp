@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 
 namespace graph {
@@ -48,10 +49,10 @@ struct Builder {
     if (!project::locate(from, referenceID, location))
       return nullptr;
 
-    const std::string path =
+    const std::string path = platform::getAbsolutePath(
         location.base.empty()
             ? location.path
-            : util::joinPath(from.sourceRoot(), location.path);
+            : util::joinPath(from.sourceRoot(), location.path));
     const std::string real = util::getRealPath(path);
 
     for (const project::Project &project : projects) {
