@@ -141,6 +141,15 @@ void DynarmicCpu::forkLock(bool on) {
   }
 }
 
+// The other threads can no longer be interrupted: the watcher of the child must not find them.
+void DynarmicCpu::forkedChild() {
+  if (real) {
+    std::lock_guard<std::mutex> l(kickMu);
+    kickable.clear();
+    kickable[tc->id] = tc;
+  }
+}
+
 // From the timer thread: every thread reports the next interruption, wherever it is.
 void DynarmicCpu::newSignal() {
   if (!++lastSignal) {
@@ -772,8 +781,6 @@ void DynarmicCpu::becomeChild(Thread& t) {
   workers.erase(std::remove(workers.begin(), workers.end(), nullptr), workers.end());
   threads.clear();
   threads[t.id] = &t;
-  kickable.clear();
-  kickable[t.id] = &t;
   live = 1;
   primary = &t;
   t.suspended = t.inspected = t.waits = 0;

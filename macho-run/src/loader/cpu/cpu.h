@@ -311,6 +311,10 @@ public:
     return false;
   }
 
+  // In the child of a fork, before the timer thread of the loader starts again and signals arrive: only the current
+  // thread is left.
+  virtual void forkedChild() {}
+
   // Threads: save and restore the CPU state of a thread.
   virtual Context contextSave() {
     throw Fail(EXIT_INTERNAL, "contextSave is not supported");

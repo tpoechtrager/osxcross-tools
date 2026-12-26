@@ -151,6 +151,7 @@ public:
   void hostWait(bool begin) override;
   pid_t forkProcess(const std::function<pid_t()>& hostFork) override;
   void forkLock(bool on) override;
+  void forkedChild() override;
   void shutdown() override;
   bool prepareExec() override;
 

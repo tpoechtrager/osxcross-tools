@@ -494,6 +494,7 @@ pid_t Signals::fork() {
 bool Signals::forkChild() {
   const uint64_t id = curId();
 
+  m.cpu().forkedChild();
   m.args.guestChild = true;
   allowPoll();
   hostTerminal::forked();
