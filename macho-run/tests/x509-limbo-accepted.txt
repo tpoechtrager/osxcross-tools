@@ -1,0 +1,68 @@
+# Differences from x509-limbo that are accepted for macho-run. x509-limbo.py fails on every other one.
+#
+#   <trusted|refused> <id or pattern> <reason>
+#
+# "trusted": the suite expects a failure and the chain is trusted. "refused": the other way round. An
+# entry only covers its own direction. Patterns are those of fnmatch. Write ids in full for "trusted",
+# so that a new case is never accepted unseen.
+#
+# The entries come from measurements of macOS 27.3.1 and LibreSSL 4.4.1 with the suite of the commit
+# that x509-limbo.py pins. They are not checked against the verification of macho-run yet.
+
+# Excluded names against a wildcard name of the leaf (CVE-2025-61727, also a case of rfc5280).
+trusted cve::cve-2025-61727 excluded name against a wildcard name; macOS 27.3 trusts it too
+trusted rfc5280::nc::nc-forbids-dnsname-wildcard-san excluded name against a wildcard name; macOS 27.3 trusts it too
+
+# No call of Security takes a maximum depth.
+trusted pathlen::max-chain-depth-0-exhausted a maximum depth cannot be passed to Security
+trusted pathlen::max-chain-depth-1-exhausted a maximum depth cannot be passed to Security
+
+# Rules of RFC 5280 and the CA/Browser Forum for those who issue certificates.
+trusted rfc5280::aki::critical-aki rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::aki::leaf-missing-aki rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::aki::intermediate-missing-aki rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::aki::cross-signed-root-missing-aki rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::nc::permitted-dns-match-noncritical rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::nc::permitted-empty-sequence-excluded-nonempty rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::nc::permitted-nonempty-excluded-empty-sequence rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::nc::invalid-dnsname-leading-period rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::nc::not-allowed-in-ee-noncritical rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::nc::not-allowed-in-ee-critical rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::nc::nc-permits-invalid-dns-san rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::pc::ica-noncritical-pc rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::san::underscore-dns rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::serial::too-long rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::serial::zero rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::serial::negative rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::ski::root-missing-ski rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::ski::intermediate-missing-ski rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::unknown-critical-extension-root rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::root-non-critical-basic-constraints rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::aki::root-with-aki-missing-keyidentifier rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::aki::root-with-aki-all-fields rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::aki::root-with-aki-ski-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::ipv4-hex-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::ipv4-leading-zeros-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::ipv6-uppercase-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::ipv6-uncompressed-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::ipv6-non-rfc5952-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::punycode-not-in-san rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::utf8-vs-punycode-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::not-in-san rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::cn::case-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::eku::ee-anyeku rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::eku::ee-critical-eku rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::eku::ee-without-eku rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::eku::root-has-eku rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::nc::intermediate-permitted-excluded-subtrees-both-null rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::san::san-critical-with-nonempty-subject rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::forbidden-rsa-not-divisible-by-8-in-root rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf rule for CAs, not for verifiers; macOS 27.3 trusts it too
+
+# Left out on purpose: the public suffix list. macOS 27.3 refuses these.
+trusted webpki::san::public-suffix-wildcard-san no public suffix list
+trusted webpki::san::public-suffix-multi-label-wildcard-san no public suffix list
+
+# Only RSA from 2048 bits, P-256, P-384 and P-521 keys are accepted. macOS 27.3 refuses these too.
+refused rfc9881::ml-dsa-* ML-DSA keys are not supported
