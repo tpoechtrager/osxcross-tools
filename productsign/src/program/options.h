@@ -27,8 +27,10 @@
 namespace program {
 
 struct Options {
-  Options() : timestamp(true) {}
+  Options() : version(false), timestamp(true) {}
 
+  // --version; the arguments after it are not read.
+  bool version;
   std::string identity;
   std::vector<std::string> keychains;
   // The names of certificates to add to the chain (--cert).

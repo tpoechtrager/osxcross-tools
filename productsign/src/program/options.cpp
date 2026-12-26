@@ -17,7 +17,8 @@ namespace program {
 
 const char *const Usage =
     "Usage: productsign [options] --sign <identity> <input-product-path> "
-    "<output-product-path>\n\n";
+    "<output-product-path>\n"
+    "       productsign --version\n\n";
 
 namespace {
 
@@ -68,6 +69,18 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     const size_t equals = arg.find('=');
     const std::string name =
         arg.substr(2, equals == std::string::npos ? equals : equals - 2);
+    // Not in Known: only the complete name, so that no abbreviation of an
+    // option becomes ambiguous.
+    if (name == "version") {
+      if (equals != std::string::npos) {
+        error = "option `--version' doesn't allow an argument";
+        return false;
+      }
+
+      options.version = true;
+      return true;
+    }
+
     const Option *found = nullptr;
     size_t matches = 0;
 

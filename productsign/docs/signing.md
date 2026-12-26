@@ -18,6 +18,7 @@ productsign [options] --sign <identity> <input> <output>
 | `--keychain <path>` | Look for the certificate in this file or directory. You can repeat this option.<br>The default is `~/.config/osxcross/keychains`. |
 | `--timestamp` | Request a timestamp from Apple. This is the default. |
 | `--timestamp=none` | Do not request a timestamp. |
+| `--version` | Print the commit and the build date (extension). |
 
 The exit status is 0 on success and 1 after an error.
 

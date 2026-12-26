@@ -38,7 +38,8 @@ namespace {
 
 const char *const Usage =
     "Usage: productsign [options] --sign <identity> <input-product-path> "
-    "<output-product-path>\n\n";
+    "<output-product-path>\n"
+    "       productsign --version\n\n";
 
 std::string read(const std::string &path) {
   std::string content;
@@ -150,6 +151,18 @@ TEST("a wrong command line shows the usage of Apple's productsign") {
   CHECK_EQ(result.err,
            "productsign: error: unsupported --timestamp value "
            "\"http://localhost:1/\".\n");
+}
+
+TEST("--version, which no abbreviation selects") {
+  harness::Result result = harness::runTool({"--version"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "productsign unknown commit (built unknown)\n");
+  CHECK_EQ(result.err, "");
+  result = harness::runTool({"--version=1"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "`--version' doesn't allow an argument");
+  result = harness::runTool({"--vers"});
+  CHECK_CONTAINS(result.err, "unrecognized option `--vers'");
 }
 
 TEST("the input, the output and the identity are checked as Apple's does") {

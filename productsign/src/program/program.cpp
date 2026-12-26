@@ -17,6 +17,7 @@
 
 #include "common/base/http/http.h"
 #include "common/base/platform/platform.h"
+#include "common/base/util/build-info.h"
 #include "common/base/util/signing-time.h"
 #include "common/crypto/cms/timestamp-client.h"
 #include "common/crypto/identity/lookup.h"
@@ -78,7 +79,7 @@ int fail(std::ostream &err, const std::string &message) {
 
 } // unnamed namespace
 
-int run(const std::vector<std::string> &args, std::ostream &,
+int run(const std::vector<std::string> &args, std::ostream &out,
         std::ostream &err) {
   Options options;
   std::string error;
@@ -94,6 +95,11 @@ int run(const std::vector<std::string> &args, std::ostream &,
 
     err << Usage;
     return 1;
+  }
+
+  if (options.version) {
+    out << util::formatBuildInfo("productsign");
+    return 0;
   }
 
   platform::FileInfo input, output;
