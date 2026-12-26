@@ -1,8 +1,7 @@
 # common
 
-Six tools share four static libraries.  
-Each tool builds the modules it needs with its own compiler flags.  
-`macho-run` builds independently.
+This directory contains the code that the tools share, such as readers for archives and cryptographic functions.  
+This page and the guides are for developers. All tools use this code except `macho-run`.
 
 ## Contents
 
@@ -15,60 +14,73 @@ Each tool builds the modules it needs with its own compiler flags.
 
 ## Libraries
 
-| Module | Provides | Depends on |
+There are four static libraries, one for each module:
+
+| Module | Contents | Depends on |
 |---|---|---|
-| [base](base/) | Platform APIs, property lists, JSON, XML, Mach-O and utilities | |
-| [crypto](crypto/) | Cryptographic operations and certificate handling | `base` |
-| [codesign](codesign/) | Code signatures and requirements | `crypto`, `base` |
+| [base](base/) | Operating system functions, property lists, JSON, XML, Mach-O files and helpers | |
+| [crypto](crypto/) | Hashes, signatures and certificates | `base` |
+| [codesign](codesign/) | Apple's code signatures and code requirements | `crypto`, `base` |
 | [formats](formats/) | Archives, disk images, compression and extraction | `crypto`, `base` |
+
+[Modules](docs/modules.md) lists the headers of each module.
 
 ## Using the libraries
 
-Set `COMMON` to the absolute path of this directory in your Makefile.  
-Select the modules you use before including [library.mk](library.mk).  
-It adds their dependencies automatically.  
-Add the repository root to the include path for headers such as `"common/base/plist/plist.h"`.
+The Makefile of a tool includes [library.mk](library.mk) and links the libraries:
 
 ```make
+COMMON := $(abspath ../common)
 COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
+
 program: $(OBJS) $(COMMON_LIBS)
 	$(CXX) -o $@ $(OBJS) $(COMMON_LIBS) $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
 ```
 
-Link your objects first, then `$(COMMON_LIBS)` and the system libraries.  
-If you only need `base`, you can omit `COMMON_MODULES`.
+- `COMMON_MODULES` names the modules. Their dependencies are added automatically. The default is `base`.
+- `COMMON_LIB_CXXFLAGS` are the flags that the libraries are compiled with.
+- `COMMON_LIBS` must come after your own objects, and before the system libraries.
+
+Pass the root of the repository to the compiler with `-I`. Then include headers with their full path:
+
+```cpp
+#include "common/base/plist/plist.h"
+```
 
 ## Adding shared code
 
-Check the [module directory](docs/modules.md) for an existing implementation.  
-Keep command-line handling in the tool.  
-For example, an archive reader belongs in `formats/archive/`, while the
-decision to list or extract its entries belongs in `xc-unpack`.
+1. Check in [Modules](docs/modules.md) whether the function already exists.
+2. Add the source file to its module and to [sources.mk](sources.mk).
+3. Add tests in `tests/<module>/`.
 
-Register new source files in [sources.mk](sources.mk) and add tests under `tests/<module>/`.  
-Follow the [include rules](../CODING_STYLE.md#layers-and-includes) when adding dependencies.
+The [coding style](../CODING_STYLE.md#layers-and-includes) says which module can include which headers.  
+[check_coding_style.sh](check_coding_style.sh) checks this.
+
+Options and output belong into the tool.  
+For example, the reader of an archive is in `formats/archive/`, but `ls` is in `xc-unpack`.
 
 ## Running the tests
 
-From the repository root, run the library tests first, then check all the tools that use them.
+Run these commands from the root of the repository:
 
 ```sh
-common/tests/run.sh plist     # the library tests whose names contain "plist"
-make -C common check          # all library tests
-make check
+common/tests/run.sh plist    # the library tests with plist in their name
+make -C common check         # all tests of the libraries
+make check                   # these tests and those of the tools
 ```
 
 ## Documentation
 
 | Guide | Covers |
 |---|---|
-| [docs/modules.md](docs/modules.md) | Source directories, public headers and dependencies. |
-| [docs/building.md](docs/building.md) | Library builds, precompiled headers, crypto and compression options. |
-| [docs/platform.md](docs/platform.md) | File access, processes and operating system differences. |
-| [docs/ordered-pool.md](docs/ordered-pool.md) | Parallel work with ordered output. |
-| [docs/testing.md](docs/testing.md) | Test fixtures, coverage and fuzzing. |
+| [docs/modules.md](docs/modules.md) | Directories and headers of each module. |
+| [docs/building.md](docs/building.md) | Build of the libraries, and variables for OpenSSL and compression. |
+| [docs/platform.md](docs/platform.md) | Files, processes and threads on POSIX systems and Windows. |
+| [docs/ordered-pool.md](docs/ordered-pool.md) | Running jobs in parallel and getting the results in order. |
+| [docs/testing.md](docs/testing.md) | Tests, coverage and incremental builds. |
+| [fuzz/README.md](fuzz/README.md) | Fuzz targets. |
 
 ## License
 

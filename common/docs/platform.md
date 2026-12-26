@@ -1,34 +1,47 @@
 # Platform
 
-Code in the tools does not call POSIX or Windows functions for files, the environment, the
-terminal or network connections.  
-It calls `base/platform/platform.h`, which has one implementation for each system.  
-`sources.mk` chooses it with `PLATFORM=posix|win32`; the default is `win32` if
-`$(CXX) -dumpmachine` names MinGW, else `posix`.  
-Paths inside the tools use `/` on every system;
-`platform::normalizePath()` converts a path from the command line or the environment.
+The tools do not call functions of POSIX or Windows for files, the environment, the terminal or the network.  
+They use the headers in `base/platform/` instead, which work the same on all systems.
 
-`FileReader` reads a file at an offset (`pread()`, or `ReadFile()` with an offset on Windows) and may be
-used by several threads at once; it works for files above 4 GiB.  
-`FileWriter` writes a file from start
-to end and reports errors that only show when the file is closed.
+There are two implementations: `posix/` and `win32/`.  
+The build selects one by the target of the compiler. `PLATFORM=posix` or `PLATFORM=win32` overrides this.
 
-`Directory` (`base/platform/directory.h`) is for writing the files of an archive that cannot be trusted.  
-It
-opens the target directory once (a symbolic link as the last component is refused) and then creates, opens and
-changes entries by one name at a time with `openat()` and its relatives, without following a link and without
-a path that could lead out of the directory.  
-Files are created exclusively and their mode and time are set through the open descriptor.  
-To replace an entry, `makeTempFile()` and `makeTempSymlink()` create one under a
-random name in the same directory and `renameEntry()` renames it over the old one.  
-`listNames()` gives the
-sorted names of the directory within a byte budget, and `getIdentity()` its device and inode (`FileReader` has
-one as well, for the file that is open).  
-The functions assume that no other process changes the tree meanwhile.  
-Windows builds it and every call fails.
+## Paths
 
-`Thread`, `Mutex`, `MutexLock`, `Condition`, `getCpuCount()` and `sleepMilliseconds()` use pthreads or the Win32
-API (`CreateThread`, `SRWLOCK`, `CONDITION_VARIABLE`), not `std::thread`, which older MinGW versions lack with the
-`win32` thread model.  
-They are in the library, which is compiled with `THREAD_FLAGS`; a tool that uses them adds
-`THREAD_FLAGS` (`-pthread` on POSIX systems) to its linker flags.
+Paths inside the tools always use `/`.  
+Convert paths from the command line or the environment with `platform::normalizePath()`.
+
+## Files
+
+- **`FileReader`** reads at any position. Several threads can use one object at the same time.
+- **`FileWriter`** writes a file from start to end. Closing it can fail too, so check the result.
+
+Both work with files larger than 4 GiB.
+
+## Files of untrusted archives
+
+Use `Directory` (`directory.h`) to write files whose names come from an archive.  
+It opens the target directory once and then works with one name at a time, as `openat()` does.  
+It never follows a symbolic link, so no file can end up outside of the directory.
+
+- New files must not exist yet. Their mode and time are set through the open file.
+- To replace an entry, call `makeTempFile()` or `makeTempSymlink()`, and then `renameEntry()`.
+- `listNames()` returns the sorted names, up to a limit in bytes.
+- `getIdentity()` returns the device and inode. `FileReader` has this function too.
+
+`Directory` assumes that no other process changes the directory.
+
+## Threads
+
+Use `Thread`, `Mutex`, `MutexLock` and `Condition` instead of `std::thread`,  
+because some older MinGW versions do not have it.  
+A program that uses them needs `THREAD_FLAGS` when it is linked.
+
+`getCpuCount()` and `sleepMilliseconds()` are available as well.
+
+## Differences on Windows
+
+| Header | On Windows |
+|---|---|
+| `directory.h`, `tree.h` | Every call returns an error. |
+| `process.h`, `lock.h` | Not available |

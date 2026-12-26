@@ -1,112 +1,87 @@
-# Libraries
+# Building the libraries
 
+- [How the build works](#how-the-build-works)
 - [Precompiled header](#precompiled-header)
 - [Variables of the crypto library](#variables-of-the-crypto-library)
-- [Keys in memory](#keys-in-memory)
 - [Variables of the formats library](#variables-of-the-formats-library)
+- [Keys in memory](#keys-in-memory)
 
-The sources are built into static libraries, one for each module:
+The [README](../README.md#using-the-libraries) shows how a tool uses the libraries.
 
-| Library | Directories | Depends on |
-|---|---|---|
-| `libosxcross-tools-formats.a` | `formats/` (with the objects of `liblzma`, `libdeflate` and `libbz2` if they are built) | `crypto`, `base` |
-| `libosxcross-tools-codesign.a` | `codesign/` | `crypto`, `base` |
-| `libosxcross-tools-crypto.a` | `crypto/` | `base` |
-| `libosxcross-tools-base.a` | `base/` (`plist/`, `util/`, `platform/`, `http/`, `json/`, `xml/`, `macho/`, `hmap/`, `udif/`) | |
+## How the build works
 
-`sources.mk` lists the sources (`MODULE_SRCS_<module>`) and chooses the platform.
+`sources.mk` lists the sources of each module and selects the platform.
 
-Every tool builds the libraries itself, with its own compiler and flags: a tool Makefile includes
-`library.mk`, sets `COMMON_MODULES` (default: `base`; the modules they depend on are added) and
-`COMMON_LIB_CXXFLAGS` (optimization, debug, sanitizer and coverage flags), and links `$(COMMON_LIBS)`
-(in the order of the dependencies) after its own objects and before the other libraries.  
-`$(COMMON_LIB_LIBS)` holds the system libraries that the modules need:
-
-```make
-COMMON_MODULES = formats
-COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
-include $(COMMON)/library.mk
-program: $(OBJS) $(COMMON_LIBS)
-	$(CXX) -o $@ $(OBJS) $(COMMON_LIBS) $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
-```
-
+Every tool builds the libraries itself, with its own compiler and flags.  
 `library.mk` runs `library-build.mk` for each library.  
-It builds into
-`common/obj/<target of CXX>/<key>/`, where the key is a checksum of the compiler and its version, the
-flags, the platform and the source list.  
-Builds with the same compiler and flags (the tools, and `make` in the root) share the
-objects; the tests, the fuzz targets, coverage builds and other compilers each get a directory.  
-The
-library is rebuilt from the `.d` files of its objects; a tool links again when the library file changed.  
-`make -C common clean` removes all of them; `COMMON_LIB_OBJ=<dir>` puts them elsewhere.  
-The archiver
-is the `ar` that matches the compiler (`x86_64-w64-mingw32-ar` for `x86_64-w64-mingw32-g++`, the
-`llvm-ar` of a Clang), unless `AR` is set.  
-The root `Makefile` builds the libraries once before it starts
-the tools, so that `make -j` does not compile them several times.
+The files go into `common/obj/<target>/<key>/`. The key is a checksum of the compiler, flags, platform and source list.
 
-Two builds that run at the same time, such as `make` in two tools, wait for each other at a library
-(`lock.sh`).
+- Tools with the same compiler and flags share the files.  
+  Tests, fuzz targets and other compilers get their own directories.
+- `COMMON_LIB_OBJ=<dir>` selects another directory.
+- `make -C common clean` deletes the files of all builds.
+- `AR=<path>` selects the archiver. By default, it is the one that belongs to the compiler,  
+  such as `llvm-ar` for Clang and `x86_64-w64-mingw32-ar` for `x86_64-w64-mingw32-g++`.
 
-The first `make` tests `openssl` and the libraries of the system at the same time (`probe-start.mk`),
-also with `-j1`.  
-Each test keeps its result for the next run.
+**Parallel builds:** `make` in the root builds the libraries once before the tools.  
+If two builds need the same library at the same time, one waits for the other (`lock.sh`).
 
-A tool that needs a new general function adds it here, so that the tools keep one copy.
+**Checks of the system:** the first build checks `openssl`  
+and the compression libraries of the system, all at the same time.  
+The results are kept for the next build.
 
 ## Precompiled header
 
-`make` compiles the libraries and the tools with a precompiled header of standard headers
-(`pch/standard.h`).  
-`PCH=0` turns it off.  
-The tests and the fuzz targets are always built without it,
-so that a source with a missing `#include` does not compile there.
+The libraries and tools use a precompiled header with standard headers (`pch/standard.h`). `PCH=0` turns it off.  
+Tests and fuzz targets do not use it, so a missing `#include` is an error there.
 
-`pch/build-pch.sh` builds the header once for each compiler and set of flags, in
-`common/obj/<target of CXX>/pch-<key>/`, then compiles, links and runs a small program with it (a program
-for Windows is not run).  
-If a step fails or the compiler prints a warning, the build goes on without the precompiled header.  
-`make` prints the result when it has built the header; `log` in the directory has the
-commands and the messages of the compiler.  
-With ccache, or with relative include paths in `CXXFLAGS`, the precompiled header is not used.
+`pch/build-pch.sh` builds the header in `common/obj/<target>/pch-<key>/` and tests it with a small program.  
+If a step fails or the compiler prints a warning, the build continues without the header.  
+The file `log` in this directory contains the commands and messages.
 
-It is built again, and then all sources that use it, when `pch/standard.h` or the date or size of a system
-header in it changes.  
-A library whose external libraries need other flags than `-I` is compiled without it.
+The header is not used in these cases:
+
+- with ccache
+- with relative include paths in `CXXFLAGS`
+- for a library whose external libraries need other flags than `-I`
+
+If `pch/standard.h` or a system header in it changes, the header and all sources that use it are built again.
 
 ## Variables of the crypto library
 
-`crypto/crypto.mk` chooses the backends (see [codesign build options](../../codesign/docs/building.md#build-options)
-for the effect):
+Set these variables when you build a tool. [Building codesign](../../codesign/docs/building.md#openssl) has examples.
 
-| Variable | Meaning |
+| Variable | Effect |
 |---|---|
-| `ENABLE_OPENSSL=auto\|1\|0` | Probe `openssl` 3.0 or later or `libressl` (default), require it without the probe, or disable it. The probe result is part of the key of the library. Windows builds use `0`. |
-| `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Override the flags from `pkg-config libcrypto` or the fallback `-lcrypto`. |
-| `BUILTIN=0` | Omit the builtin backend (its SHA code stays). |
-| `CRYPTO=openssl\|builtin` | The default backend. Selecting a backend that was not compiled in is an error. |
+| `ENABLE_OPENSSL=auto` | Use OpenSSL 3.0 or later or LibreSSL, if it passes a test. This is the default. |
+| `ENABLE_OPENSSL=1` | Require OpenSSL or LibreSSL, and skip the test. |
+| `ENABLE_OPENSSL=0` | Do not use OpenSSL. This is needed for Windows. |
+| `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Use these flags instead of those from `pkg-config`. |
+| `BUILTIN=0` | Leave out the built-in implementation, except for its SHA code. |
+| `CRYPTO=openssl` or `CRYPTO=builtin` | Select the default implementation. It must be part of the build. |
 
-`xc-project-build` uses only the built-in MD5 implementation. It defaults to `ENABLE_OPENSSL=0` and accepts `CRYPTO=openssl` for builds shared with the other tools.  
-If both backends are compiled in, the environment variable `OSXCROSS_TOOLS_CRYPTO=openssl|builtin`
-selects one when a program runs.
+If a program contains both, `OSXCROSS_TOOLS_CRYPTO=openssl` or `OSXCROSS_TOOLS_CRYPTO=builtin` selects one when it runs.
 
-## Keys in memory
-
-Neither backend clears private keys or passwords from process memory.  
-They may remain in core dumps or swap.  
-The built-in backend does not protect against timing or cache side channels.
+`xc-project-build` only needs MD5, so its default is `ENABLE_OPENSSL=0`.
 
 ## Variables of the formats library
 
-The make fragments in `formats/third_party/` choose, for each of `liblzma`, `libdeflate` and `libbz2`,
-the library of the system or the pinned version (see its [README](../formats/third_party/README.md)).  
-They are build variables of every tool that uses `formats`:
+For each compression library, the build uses the one of the system, or it downloads and builds a fixed version.  
+The [README of third_party](../formats/third_party/README.md) lists the versions.
 
-| Variable | Meaning |
+| Variable | Effect |
 |---|---|
-| `LZFSE=0\|1` | `1` builds the support for LZFSE with the library of Apple (see [third_party/lzfse](../formats/third_party/lzfse/README.md)). Default `0`: LZFSE data is reported as not supported. `LZFSE_SOURCE=<file or dir>` and `SYSTEM_LZFSE=auto\|1\|0` work as for the other libraries. |
-| `SYSTEM_LZMA=auto\|1\|0`, `SYSTEM_LIBDEFLATE=auto\|1\|0`, `SYSTEM_BZIP2=auto\|1\|0` | `auto` (default) uses the library of the system if a test program passes, else builds the pinned version. `1` uses the system library and stops if the test fails. `0` always builds the pinned version (use it for a release build; MinGW builds do it by default). |
-| `SYSTEM_LZMA_CFLAGS`, `SYSTEM_LZMA_LIBS` (and `..._LIBDEFLATE_...`, `..._BZIP2_...`) | Flags for the system library (default: `pkg-config`, else `-llzma`, `-ldeflate`, `-lbz2`). |
-| `XZ_SOURCE=<file or dir>`, `LIBDEFLATE_SOURCE=<file or dir>`, `BZIP2_SOURCE=<file or dir>` | The tarball or source tree of the pinned version, for an offline build. |
-| `CC=<compiler>` | The C compiler for the pinned libraries (default: derived from `CXX`). |
-| `HOST_CXX=<compiler>`, `OWN_SHASUM=1` | The compiler of the build machine for the checksum tool (default: `c++`), and use that tool even if the system has one (tests). |
+| `SYSTEM_LZMA=<mode>`, `SYSTEM_LIBDEFLATE=<mode>`, `SYSTEM_BZIP2=<mode>` | `auto`: use the system library if it passes a test (default). `1`: require it. `0`: always build the fixed version. |
+| `SYSTEM_LZMA_CFLAGS=<flags>`, `SYSTEM_LZMA_LIBS=<flags>` | Flags for liblzma of the system, instead of those from `pkg-config`. The same exists for `LIBDEFLATE` and `BZIP2`. |
+| `XZ_SOURCE=<path>`, `LIBDEFLATE_SOURCE=<path>`, `BZIP2_SOURCE=<path>` | Use this source archive or directory instead of a download. |
+| `LZFSE=1` | Add support for LZFSE with [Apple's library](../formats/third_party/lzfse/README.md). `SYSTEM_LZFSE` and `LZFSE_SOURCE` work like the variables above. |
+| `CC=<compiler>` | C compiler for these libraries. By default, it belongs to `CXX`. |
+| `HOST_CXX=<compiler>` | Compiler for the checksum tool that runs during the build. The default is `c++`. |
+| `OWN_SHASUM=1` | Use this checksum tool even if the system has one. This is for tests. |
+
+Use `0` for `SYSTEM_...` in builds that you give to others. It is the default for Windows.
+
+## Keys in memory
+
+Both implementations leave private keys and passwords in memory, so they can appear in core dumps or swap.  
+The built-in implementation does not protect against timing and cache attacks.
