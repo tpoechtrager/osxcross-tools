@@ -5,6 +5,10 @@
 #include <mach-o/dyld.h>
 #include <climits>
 #endif
+#ifdef __FreeBSD__
+#include <sys/types.h>
+#include <sys/sysctl.h>
+#endif
 
 // On macOS /etc, /tmp and /var are links into /private, and programs have paths such as /private/etc/ssl/cert.pem built
 // in.
@@ -77,6 +81,11 @@ std::string selfExePath() {
   }
 
   return real;
+#elif defined(KERN_PROC_PATHNAME) // FreeBSD mounts no /proc
+  const int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+  char self[4096];
+  size_t size = sizeof self;
+  return sysctl(mib, 4, self, &size, nullptr, 0) == 0 ? std::string(self) : std::string();
 #else
   char self[4096];
   ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
