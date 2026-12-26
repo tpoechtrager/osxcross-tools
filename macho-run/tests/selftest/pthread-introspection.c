@@ -1,5 +1,8 @@
 // pthread_introspection_hook_install: the events of a joined and of a detached thread, which thread they are
-// delivered on, and the chain of hooks. The expected output, pthread-introspection.expected, is from macOS 26 (x86_64).
+// delivered on, and the chain of hooks. The expected output, pthread-introspection.expected, is from macOS 26 (x86_64),
+// that of the worker of libdispatch from macOS 27.3: create comes on the worker itself, by which ThreadSanitizer
+// recognizes it.
+#include <dispatch/dispatch.h>
 #include <pthread/introspection.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -52,6 +55,13 @@ static void show(const char* what, int from, pthread_t t, pthread_t parent) {
   printf("\n");
 }
 
+static pthread_t worker;
+
+static void work(void* arg) {
+  worker = pthread_self();
+  dispatch_semaphore_signal((dispatch_semaphore_t)arg);
+}
+
 int main(void) {
   pthread_t main_thread = pthread_self(), a, b;
   void* r;
@@ -72,6 +82,12 @@ int main(void) {
   for (int i = 0; i < 2000 && nev < before + 4; i++)
     usleep(1000);
   show("detached", before, b, main_thread);
+
+  dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  before = nev;
+  dispatch_async_f(dispatch_get_global_queue(0, 0), done, work);
+  dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+  show("worker", before, worker, main_thread);
   printf("chained %d\n", chained == nev);
   return 0;
 }

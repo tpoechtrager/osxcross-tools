@@ -154,6 +154,7 @@ struct thr {
   long sig;            /* the first two members are the layout that pthread_cleanup_push expects */
   struct cleanup* cleanup;
   int id;
+  int worker;        /* made by emu_worker_create */
   volatile int cancel_pending;
   int cancel_off;       /* pthread_setcancelstate: PTHREAD_CANCEL_DISABLE */
   int cancel_async;     /* pthread_setcanceltype: stored, a cancel takes place at a cancellation point anyway */
@@ -606,7 +607,9 @@ void emu_tsd_main(void) {
 #endif
 
 /* pthread_introspection_hook_install: create and destroy on the parent (destroy on the thread itself for a detached
-   one), start and terminate on the thread, as Apple's libpthread delivers them. addr and size are the stack. */
+   one), start and terminate on the thread, as Apple's libpthread delivers them. addr and size are the stack. For a
+   worker of libdispatch, create comes on the thread itself (measured on macOS 27.3). ThreadSanitizer knows by this that
+   it has not seen a pthread_create, and gives the thread its state. */
 static void (*volatile introspection_hook)(unsigned, unsigned long, void*, size_t);
 
 static void introspect(unsigned event, struct thr* th) {
@@ -633,7 +636,9 @@ static void thread_main(void* (*fn)(void*), void* arg) {
 #else
   tp_init(CUR);
 #endif
-  introspect(2, T[emu_tself()]); /* PTHREAD_INTROSPECTION_THREAD_START */
+  if (CUR->worker)
+    introspect(1, CUR); /* PTHREAD_INTROSPECTION_THREAD_CREATE */
+  introspect(2, CUR); /* PTHREAD_INTROSPECTION_THREAD_START */
   pthread_exit(fn(arg));
 }
 
@@ -667,7 +672,7 @@ static void free_slot(struct thr* th) {
   emu_unlock(&tlock);
 }
 
-int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void* arg) {
+static int thread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void* arg, int worker) {
   const struct attr* a = attr;
   int id, e;
   int detach = a && a->sig == SIG_ATTR && a->detach;
@@ -748,6 +753,7 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
 
   unsigned long block[6] = {(unsigned long)thread_main, (unsigned long)fn, (unsigned long)arg,
                             (unsigned long)th->stack, size, id};
+  th->worker = worker;
   th->result = NULL;
   th->err = 0;
   th->cleanup = NULL;
@@ -764,7 +770,8 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   if (th->qos < 0)
     th->qos = QOS_OPTED_OUT;
   th->qos_priority = a && a->sig == SIG_ATTR ? a->qos_priority : 0;
-  introspect(1, th); /* PTHREAD_INTROSPECTION_THREAD_CREATE */
+  if (!worker)
+    introspect(1, th); /* PTHREAD_INTROSPECTION_THREAD_CREATE */
   __atomic_add_fetch(&emu_threads, 1, SEQ);
   e = emu_tnew(block);
 
@@ -775,6 +782,15 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   }
   *t = (unsigned long)th;
   return 0;
+}
+
+int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void* arg) {
+  return thread_create(t, attr, fn, arg, 0);
+}
+
+/* The pthread_create of the threads that the library starts by itself: libdispatch (emu-platform.h) and aio. */
+int emu_worker_create(unsigned long* t, const void* attr, void* (*fn)(void*), void* arg) {
+  return thread_create(t, attr, fn, arg, 1);
 }
 
 /* The thread of a pthread_t, NULL if there is none (never started, or joined). */
