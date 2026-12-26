@@ -951,7 +951,7 @@ static void resume(struct hthr* t, void* uc) {
   to_uc(t->out.r, uc);
 
   if (slice_us && new_slice) {
-    uptr val[4] = {0, 0, slice_us / 1000000, slice_us % 1000000};
+    uptr val[4] = {0, 0, (uptr)slice_us / 1000000, (uptr)slice_us % 1000000};
 
     drop_alarm();
     sc(NR_setitimer, 0, (long)val, 0, 0, 0, 0);
@@ -973,7 +973,7 @@ static int wait_end(struct shared* sh) {
 
 /* The futex call of emu_fwait, for at most US microseconds, or without a limit if all bits of a word are set. */
 static long futex_wait(const reg_t* r, u64 us) {
-  uptr ts[2] = {(uptr)(us / 1000000), (uptr)(us % 1000000 * 1000)};
+  uptr ts[2] = {(uptr)us / 1000000, (uptr)us % 1000000 * 1000};
 
   return sc(NR_futex, (long)(r[S_A0] & wmask), 0, (u32)r[S_A0 + 1], us == wmask ? 0 : (long)ts, 0, 0);
 }
