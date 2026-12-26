@@ -1,0 +1,56 @@
+== anchor
+policy of the server: trusted, chain 3
+== no such file
+policy of the server: -67843
+== no such directory
+policy of the server: -67843
+== empty file
+policy of the server: -67843
+== directory as file
+policy of the server: -67843
+== anchor that cannot be decoded
+policy of the server: -67843
+== other anchors
+policy of the server: -25318
+== changed
+0 of the changed certificates are trusted
+== truncated
+0 of the truncated certificates are trusted
+== names
+empty name: -67602
+dot: -67602
+NUL in the name: -67602
+NUL at the end: -67602
+outside ASCII: -67602
+outside ASCII at the end: -67602
+space: -67602
+URL: -67602
+two dots in the middle: -67602
+long name: -67602
+long name with the right start: -67602
+array as name: -67602
+== policies
+no policy: -67585
+client: -67585
+server and client: -67585
+revocation only: -67585
+revocation: trusted, chain 3
+revocation with an answer: -67635
+revocation with an answer, first: -67635
+two names: trusted, chain 3
+two names, the second wrong: -67602
+two names, the first wrong: -67602
+== dates
+chain before the evaluation: 3
+no date: trusted, chain 3
+2001: -67818
+now: trusted, chain 3
+not a number: -50
+infinite: -50
+minus infinite: -50
+too large: -50
+year 5000: -67818
+now: trusted, chain 3
+NULL as trust: 0
+== threads
+threads: 0 wrong

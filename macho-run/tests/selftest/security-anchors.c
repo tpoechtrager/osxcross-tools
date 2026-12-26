@@ -106,7 +106,8 @@ static void trust(void) {
   printf("two policies: %d\n", (int)SecTrustCreateWithCertificates(c, policies, &t));
   printf("date: %d %d\n", (int)SecTrustSetVerifyDate(t, date), (int)SecTrustSetVerifyDate(t, date));
   printf("trusted: %d\n", (int)SecTrustEvaluateWithError(t, NULL));
-  printf("chain: %ld %d\n", (long)SecTrustGetCertificateCount(t), SecTrustGetCertificateAtIndex(t, 0) == NULL);
+  printf("chain: %ld %d %d\n", (long)SecTrustGetCertificateCount(t), SecTrustGetCertificateAtIndex(t, 0) == c,
+         SecTrustGetCertificateAtIndex(t, 1) == NULL);
   CFRelease(t);
   CFRelease(policies);
   CFRelease(date);

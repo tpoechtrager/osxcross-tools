@@ -16,6 +16,7 @@ MODE_OPT="${NATIVE_OPT:---unicorn} --clean-env"
 # Tests that count how often a waiting program wakes up need to know about green threads.
 GREEN_OPT=; [ "$NATIVE_OPT" = --native ] || GREEN_OPT=" --env GREEN=1"
 RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
+RUN_ARGS=   # the arguments of the program in objc_cf_check
 OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$MACHO_RUN_ARCH$NSUF}; mkdir -p "$OUT"
 # A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
 # runs link them above it (MACHO_RUN_LDFLAGS and PAGEZERO). The loader moves PIE programs up itself.
@@ -1543,6 +1544,43 @@ security_optlib_check() {
     [ -z "$bad" ] || { echo "FAIL security-library: Security exports" $bad; fail=$((fail+1)); }
   fi
 }
+# The verification of certificates by Security with LibreSSL, with chains that security-chains.py makes: the verdicts
+# (a mark "# macOS:" in the expected file says what macOS does there), what must never be trusted, and a Go program
+# that asks Security about the certificates of local servers.
+security_verify_check() {
+  local d="$OUT/security-chains" step=1 pid i ports urls=
+  [ -f "$RT/security-runtime" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return 0
+  if ! command -v openssl > /dev/null || ! command -v python3 > /dev/null; then
+    echo "SKIP security-trust, security-closed, security-go: the host has no openssl or python3 to make the certificates"; return 0
+  fi
+  rm -rf "$d"; mkdir "$d"
+  n=$((n+1)); python3 -I "$B/tests/selftest/security-chains.py" "$d" > "$OUT/security-chains.log" 2>&1 ||
+    { echo "FAIL security-chains: $(tail -1 "$OUT/security-chains.log")"; fail=$((fail+1)); return; }
+  sed 's/ *# macOS: .*//' "$B/tests/selftest/security-trust.expected" > "$OUT/security-trust.expected"
+  # Without --native, changing every byte of two certificates takes too long.
+  [ -n "$NATIVE_OPT" ] || step=50
+  RUN_ARGS="$d" objc_cf_check security-trust "$B/tests/selftest/security-trust.c" "$OUT/security-trust.expected" \
+    -framework Security -framework CoreFoundation
+  RUN_ARGS="$d $step" objc_cf_check security-closed "$B/tests/selftest/security-closed.c" \
+    "$B/tests/selftest/security-closed.expected" -framework Security -framework CoreFoundation
+  if ! command -v go > /dev/null || { [ $MACHO_RUN_ARCH != x86_64 ] && [ $MACHO_RUN_ARCH != arm64 ]; }; then
+    echo "SKIP security-go: the host has no go, or Go does not build for $MACHO_RUN_ARCH"; return 0
+  fi
+  n=$((n+1)); rm -f "$OUT/security-go"
+  (cd "$OUT" && GOOS=darwin GOARCH=${MACHO_RUN_ARCH/x86_64/amd64} CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS= GO111MODULE=off \
+    go build -o "$OUT/security-go" "$B/tests/selftest/security-go.go") > "$OUT/security-go.ld.log" 2>&1
+  [ -x "$OUT/security-go" ] || { echo "FAIL security-go: does not build"; fail=$((fail+1)); return; }
+  python3 -I "$B/tests/selftest/tls-server.py" "$d/ports" "$d/server-good.pem" "$d/leaf.key" "$d/server-wrong-host.pem" \
+    "$d/leaf.key" "$d/server-expired.pem" "$d/leaf.key" "$d/server-unknown.pem" "$d/leaf.key" > "$d/server.log" 2>&1 & pid=$!
+  for i in $(seq 100); do [ -f "$d/ports" ] && break; sleep 0.1; done
+  for i in $(cat "$d/ports"); do urls="$urls https://127.0.0.1:$i/"; done
+  # Since Go 1.27, SSL_CERT_FILE makes Go verify by itself, except with this setting.
+  (cd "$OUT" && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 --env SSL_CERT_FILE="$d/root.pem" \
+    --env GODEBUG=x509sslcertoverrideplatform=0 "$OUT/security-go" $urls) > "$OUT/security-go.out" 2> "$OUT/security-go.err"
+  printf '%s\n' '200 hello tls' 'another host' expired 'unknown authority' | diff - "$OUT/security-go.out" > "$OUT/security-go.diff" ||
+    { echo "FAIL security-go: $(tail -1 "$OUT/security-go.err")"; cat "$OUT/security-go.diff"; fail=$((fail+1)); }
+  kill "$pid"; wait "$pid" 2> /dev/null
+}
 # The functions that fork calls while it holds the locks of the C library must not call one that the program can replace
 # (memset, for example): the replacement could allocate and wait for a lock forever.
 fork_symbols_check() {
@@ -1953,7 +1991,7 @@ objc_cf_check() {
   n=$((n+1))
   [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || { rm -f "$OUT/$name"; "$CLANG_REF" -O1 -fuse-ld="$LD" "$@" "$src" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
   if [ ! -x "$OUT/$name" ]; then echo "FAIL $name: does not build"; fail=$((fail+1)); return; fi
-  (cd "$OUT" && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/$name") > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
+  (cd "$OUT" && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/$name" $RUN_ARGS) > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
   if [ $rc != 0 ]; then echo "FAIL $name: exit $rc: $(tail -1 "$OUT/$name.err")"; fail=$((fail+1))
   elif ! diff -q "$want" "$OUT/$name.out" > /dev/null; then
     echo "FAIL $name: output differs from ${want##*/}:"; diff "$want" "$OUT/$name.out" | head; fail=$((fail+1))
@@ -2000,6 +2038,7 @@ if [ -f "$RT/corefoundation-runtime" ]; then
   objc_cf_check security-own-ssl "$B/tests/selftest/security-own-ssl.c" "$B/tests/selftest/security-own-ssl.expected" \
     -Wl,-export_dynamic -framework Security -framework CoreFoundation
   security_optlib_check
+  security_verify_check
 fi
 # Foundation (optlibs/foundation.sh), in full macOS runtimes and with OPTLIBS=foundation. A runtime that was built
 # with it (see <runtime>.config)

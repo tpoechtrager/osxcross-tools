@@ -53,7 +53,7 @@ int main(void) {
   r = SecTrustCreateWithCertificates(certificate, policy, &trust);
   printf("trust: %d\n", (int)r);
   r = SecTrustEvaluateWithError(trust, &error);
-  printf("trusted: %d, error %ld\n", (int)r, error ? CFErrorGetCode(error) : 0);
+  printf("trusted: %d, error: %d\n", (int)r, error != NULL);
   query = CFDictionaryCreate(NULL, &key, &value, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
   r = SecItemCopyMatching(query, &found);
   printf("keychain: %d %d\n", (int)r, found == NULL);

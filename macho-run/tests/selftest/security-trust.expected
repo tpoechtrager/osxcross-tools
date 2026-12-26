@@ -1,0 +1,134 @@
+ok trusted 3
+ok-no-name trusted 3
+ok-root-sent trusted 3
+ok-other-order trusted 3
+no-intermediate -25318 “leaf” certificate is not trusted
+unknown-root -25318 “Test CA” certificate is not trusted
+unknown-root-sent -67843 “Test Root” certificate is not trusted
+self-signed -67843 “self” certificate is not trusted
+self-signed-is-anchor trusted 1
+intermediate-is-anchor trusted 2
+cross-signed trusted 3
+cross-signed-expired -67818 “leaf” certificate is expired   # macOS: trusted 3
+bad-signature -25318 “leaf” certificate is not trusted
+signed-by-other-key -25318 “leaf” certificate is not trusted
+anchor-name-only -25318 “leaf” certificate is not trusted   # macOS: -67843 “Test Root” certificate is not trusted
+algorithms-differ -25318 “leaf” certificate is not trusted
+expired -67818 “leaf” certificate is expired
+not-yet-valid -67818 “leaf” certificate is expired
+intermediate-expired -67818 “Test CA 2” certificate is expired
+root-expired -67818 “Test Root 2” certificate is expired
+days-398 trusted 3
+days-825 trusted 3
+days-826 -67901 “leaf” certificate is not standards compliant
+days-900 -67901 “leaf” certificate is not standards compliant
+days-825-and-an-hour trusted 3
+days-825-and-an-hour-exceeded -67901 “leaf” certificate is not standards compliant
+anchor-leaf-days-900 -67901 “self” certificate is not standards compliant
+old-long trusted 3
+old-long-after -67901 “leaf” certificate is not standards compliant
+old-no-eku trusted 3
+old-no-eku-at-that-time -67609 “leaf” certificate is not permitted for this usage   # macOS: trusted 3
+old-no-eku-after -67609 “leaf” certificate is not permitted for this usage
+old-no-eku-long trusted 3
+old-eku-client -67609 “leaf” certificate is not permitted for this usage
+old-eku-any -67609 “leaf” certificate is not permitted for this usage   # macOS: trusted 3
+old-eku-sgc -67609 “leaf” certificate is not permitted for this usage
+old-cn-only -67602 “www.example.org” certificate name does not match input
+old-sha1 -67815 “leaf” certificate is using a broken signature algorithm
+old-ed25519 -67735 “leaf” certificate is using a broken key size
+old-critical-unknown -67603 “leaf” certificate is not standards compliant
+wrong-host -67602 “leaf” certificate name does not match input
+host-uppercase trusted 3
+host-trailing-dot trusted 3
+host-two-dots -67602 “leaf” certificate name does not match input
+host-leading-dot -67602 “leaf” certificate name does not match input
+wildcard trusted 3
+wildcard-two-labels -67602 “leaf” certificate name does not match input
+wildcard-bare -67602 “leaf” certificate name does not match input
+wildcard-as-host -67602 “leaf” certificate name does not match input   # macOS: trusted 3
+wildcard-partial -67602 “leaf” certificate name does not match input
+wildcard-tld -67602 “leaf” certificate name does not match input
+wildcard-public-suffix trusted 3   # macOS: -67602 “leaf” certificate name does not match input
+name-with-nul -67843 “leaf” certificate is not trusted   # macOS: -67602 “leaf” certificate name does not match input
+cn-only -67602 “www.example.org” certificate name does not match input
+empty-subject trusted 3
+empty-subject-names-not-critical -67655 “www.example.org” certificate is not standards compliant
+empty-subject-wrong-host -67602 “www.example.org” certificate name does not match input
+ip trusted 3
+ip-wrong -67602 “leaf” certificate name does not match input
+ip-as-dns-name -67602 “leaf” certificate name does not match input
+dns-name-as-ip -67602 “leaf” certificate name does not match input
+ipv6 trusted 3
+ipv6-wrong -67602 “leaf” certificate name does not match input
+no-eku -67609 “leaf” certificate is not permitted for this usage
+eku-client -67609 “leaf” certificate is not permitted for this usage
+eku-any -67609 “leaf” certificate is not permitted for this usage
+eku-sgc -67609 “leaf” certificate is not permitted for this usage
+leaf-no-ku trusted 3
+leaf-ku-certsign-only -67608 “leaf” certificate is not permitted for this usage   # macOS: trusted 3
+leaf-is-ca -67608 “leaf” certificate is not permitted for this usage   # macOS: trusted 3
+anchor-leaf-eku-client -67609 “self” certificate is not permitted for this usage
+anchor-leaf-ku-certsign-only -67608 “self” certificate is not permitted for this usage   # macOS: trusted 1
+intermediate-eku-client -67609 “Test CA 2” certificate is not permitted for this usage
+intermediate-eku-server trusted 3
+intermediate-not-ca -67605 “Test CA 2” certificate is not standards compliant
+intermediate-no-bc -67604 “Test CA 2” certificate is not standards compliant
+intermediate-ku-no-certsign -67608 “Test CA 2” certificate is not permitted for this usage
+intermediate-empty-subject -67655 An invalid certificate subject name was encountered.
+intermediate-empty-subject-other-name -67655 “example.org” certificate is not standards compliant
+pathlen-exceeded -67611 “Long CA” certificate is not standards compliant
+pathlen-exceeded-self-issued -67611 “Long CA” certificate is not standards compliant
+root-no-bc -67604 “Test Root 2” certificate is not standards compliant
+root-not-ca -67605 “Test Root 2” certificate is not standards compliant
+root-v1 -67604 “Test Root 2” certificate is not standards compliant   # macOS: trusted 2
+root-ku-no-certsign -67608 “Test Root 2” certificate is not permitted for this usage
+root-eku-client -67609 “Test Root 2” certificate is not permitted for this usage   # macOS: trusted 2
+root-eku-server trusted 2
+root-pathlen-zero trusted 2
+root-pathlen-exceeded -67611 “Test CA 3” certificate is not standards compliant
+root-empty-subject -67655 An invalid certificate subject name was encountered.
+nc-permitted trusted 3
+nc-not-permitted -67689 “leaf” certificate is not standards compliant
+nc-excluded -67689 “leaf” certificate is not standards compliant
+nc-other-name -67689 “Test CA 2” certificate is not standards compliant
+nc-other-name-excluded -67689 “Test CA 2” certificate is not standards compliant
+nc-in-root -67689 “leaf” certificate is not standards compliant
+nc-other-name-in-root -67689 “Test Root 2” certificate is not standards compliant   # macOS: trusted 2
+critical-unknown -67603 “leaf” certificate is not standards compliant
+noncritical-unknown trusted 3
+intermediate-critical-unknown -67603 “Test CA 2” certificate is not standards compliant
+root-critical-unknown -67603 “Test Root 2” certificate is not standards compliant   # macOS: trusted 2
+anchor-leaf-critical-unknown -67603 “self” certificate is not standards compliant   # macOS: trusted 1
+extension-twice -67903 “leaf” certificate is not standards compliant
+unknown-extension-twice -67903 “leaf” certificate is not standards compliant
+intermediate-extension-twice -67903 “Test CA 2” certificate is not standards compliant
+aia-uri trusted 3
+aia-dns-name -67618 “leaf” certificate is not standards compliant
+aia-directory-name -67618 “leaf” certificate is not standards compliant
+aki-issuer-and-serial trusted 3
+aki-issuer-only -67618 “Test CA 2” certificate is not standards compliant
+aki-serial-only -67618 “Test CA 2” certificate is not standards compliant
+root-aki-issuer-only -67618 “Test Root 2” certificate is not standards compliant
+pathlen-self-issued trusted 4
+bad-aia -67618 “leaf” certificate is not standards compliant
+bad-aki -67618 “leaf” certificate is not standards compliant
+bad-policies -67618 “leaf” certificate is not standards compliant
+intermediate-bad-aia -67618 “Test CA 2” certificate is not standards compliant
+intermediate-bad-constraints -67618 “Test CA 2” certificate is not standards compliant   # macOS: no certificate
+ok-rsa2048 trusted 3
+leaf-rsa1024 -67735 “leaf” certificate is using a broken key size
+leaf-p384 trusted 3
+leaf-p521 trusted 3
+leaf-p224 -67735 “leaf” certificate is using a broken key size
+leaf-secp256k1 -67735 “leaf” certificate is using a broken key size
+leaf-ed25519 -67735 “leaf” certificate is using a broken key size
+leaf-explicit-curve -67735 “leaf” certificate is using a broken key size
+leaf-dsa -67735 “leaf” certificate is using a broken key size
+intermediate-p224 -67735 “Weak CA” certificate is using a broken key size
+root-p224 -67735 “Weak Root” certificate is using a broken key size
+leaf-sha1 -67815 “leaf” certificate is using a broken signature algorithm
+leaf-sha224 trusted 3
+intermediate-sha1 -67815 “Test CA 2” certificate is using a broken signature algorithm
+root-sha1 trusted 2
+not-der -67843 certificate is not trusted   # macOS: no certificate

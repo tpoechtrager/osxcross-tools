@@ -56,7 +56,7 @@ int main(void) {
   for (int i = 0; i < 2; i++) {
     Boolean trusted = SecTrustEvaluateWithError(trust, &error);
 
-    printf("trusted: %d, error %ld\n", trusted, error ? CFErrorGetCode(error) : 0);
+    printf("trusted: %d, error: %d\n", trusted, error != NULL);
 
     if (error)
       CFRelease(error);
