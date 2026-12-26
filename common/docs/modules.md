@@ -154,6 +154,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | `component-import.h` | Checks an existing component package and copies its members into an XAR archive |
 | `package-info.h` | Reads and writes `PackageInfo` |
 | `predicate.h` | Writes hardware requirement predicates as NSPredicate formats them |
+| `requirements.h` | Reads a product definition and gives the ranges of macOS versions that it allows |
 | `bundles.h` | Finds the bundles among the entries of a package |
 | `component-properties.h` | The component property list and the bundle lists of `PackageInfo` |
 | `tree.h` | Collects the entries of a folder that goes into a package |

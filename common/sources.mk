@@ -90,6 +90,7 @@ MODULE_SRCS_formats = \
   formats/package/package-info.cpp \
   formats/package/payload.cpp \
   formats/package/predicate.cpp \
+  formats/package/requirements.cpp \
   formats/package/scripts.cpp \
   formats/package/signing.cpp \
   formats/package/tree.cpp
