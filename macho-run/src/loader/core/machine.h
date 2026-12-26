@@ -6,6 +6,7 @@
 #include "syscalls/signals.h"
 #include "cpu/cpu.h"
 #include "macho/loader.h"
+#include "core/host-calls.h"
 #include "core/scheduler.h"
 #include "driver/options.h"
 #include "core/gdbstub.h"
@@ -93,14 +94,23 @@ public:
 
   int exitStatus = -1; // set by exit/abort
 
-  // A host call that can block runs with the lock of the loader state released (real threads).
+  // A host call that can block runs with the lock of the loader state released (real threads), or while other green
+  // threads run (HostCalls).
   struct HostWait {
     explicit HostWait(Machine& m) : m(m) {
-      m.cpu().hostWait(true);
+      if (HostCalls::onWorker()) {
+        m.hostCalls.waitBegins();
+      } else {
+        m.cpu().hostWait(true);
+      }
     }
 
     ~HostWait() {
-      m.cpu().hostWait(false);
+      if (HostCalls::onWorker()) {
+        m.hostCalls.waitEnds();
+      } else {
+        m.cpu().hostWait(false);
+      }
     }
 
     Machine& m;
@@ -155,8 +165,11 @@ public:
   };
 
   // A host call that can block and that a signal of the guest interrupts (see Signals::interruptCall). Returns 0
-  // with R the result of CALL, or the result of the guest call when a signal ended the wait.
+  // with R the result of CALL, or the result of the guest call when a signal ended the wait. With green threads, the
+  // system call starts again on a worker: nothing may have changed before this.
   template <class R, class F> int64_t blockingCall(bool restartable, R& r, F call) {
+    calls.beforeWait();
+
     // A signal that waited for the thread to leave the C library ends the call before it can block.
     if (int64_t g = sigs.interruptCall(restartable)) {
       return g;
@@ -194,6 +207,19 @@ public:
         return g;
       }
     }
+  }
+
+  // The same for a call that also exists without waiting (TRYCALL). Green threads try that first.
+  template <class R, class F, class T> int64_t blockingCall(bool restartable, R& r, F call, T tryCall) {
+    if (calls.cooperative()) {
+      r = tryCall();
+
+      if (r >= 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EACCES && errno != ENOMSG)) {
+        return 0;
+      }
+    }
+
+    return blockingCall(restartable, r, call);
   }
 
   // A blocking transfer of TOTAL bytes. A signal that another thread takes can cut the host call short; CALL(DONE)
@@ -252,10 +278,12 @@ private:
   friend class Signals;
   friend class Kqueues;
   friend class GdbStub;
+  friend class HostCalls;
   Options args;
   const ArchInfo* ai = nullptr;
   std::unique_ptr<Cpu> cpu_;
   Scheduler sched;
+  HostCalls hostCalls{*this};
   Syscalls calls;
   Signals sigs; // after cpu_: its thread uses the CPU until it ends
   std::unique_ptr<DynLoader> dyld; // dyld-linked programs: dlopen and friends at run time

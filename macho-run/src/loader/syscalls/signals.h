@@ -126,8 +126,14 @@ public:
   bool hostSignalArrived() const {
     return hostPending.load() != 0;
   }
-  // Waits up to SECONDS of real time for a signal from the host.
-  void waitHost(double seconds);
+  // Waits up to SECONDS of real time for a signal from the host (with SIGNALS) or until OVER is true, which changes
+  // in the function of wakeWaitHost.
+  void waitHost(double seconds, bool signals, const std::function<bool()>& over);
+  void wakeWaitHost(const std::function<void()>& change);
+  // The calling thread of the loader starts to work for the current guest thread (HostCalls).
+  void workerBegins() {
+    masksChanged();
+  }
 
   // abort() without a handler of SIGABRT, or after it returned: the program ends by SIGABRT.
   void abortProgram();

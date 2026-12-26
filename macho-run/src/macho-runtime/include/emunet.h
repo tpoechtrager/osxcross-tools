@@ -1,7 +1,6 @@
 /* The network call of the loader (src/loader/syscalls/net.cpp): emu_net(op, block). BLOCK holds eight 64-bit words,
    the arguments of the function widened (pointers too). The result is a value, or -errno of Darwin. -EMU_NET_RETRY
-   is not an error: the thread has yielded to the others (the loader's green threads) because the call would block,
-   and the call has to be repeated. */
+   is not an error: a handler with SA_RESTART interrupted the call, and it has to be repeated. */
 #pragma once
 #include <stdint.h>
 

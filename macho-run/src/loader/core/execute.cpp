@@ -206,13 +206,15 @@ int Machine::execute(uint64_t entry) {
       break;
     }
 
+    sched.makeDeferredCall();
+
     if (gdb && gdb->afterRun()) { // a stop for the debugger, in the thread that ran
       start = reg(R_PC);
       continue;
     }
 
     // A sigreturn and the signals of the thread that ran, before the scheduler may switch to another one.
-    bool signal = sigs.runLoopPoint(true);
+    bool signal = !sched.inHostCall() && sigs.runLoopPoint(true);
 
     if (exitStatus >= 0) {
       break;

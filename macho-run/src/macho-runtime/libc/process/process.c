@@ -339,7 +339,7 @@ pid_t wait4(pid_t pid, int* status, int options, struct rusage* usage) {
   int64_t v[18];
   int r;
 
-  /* -EMU_NET_RETRY: the loader let other green threads run, or a handler with SA_RESTART interrupted the wait. */
+  /* -EMU_NET_RETRY: a handler with SA_RESTART interrupted the wait. */
   do {
     r = emu_wait(pid, status, options, usage ? v : NULL);
   } while (r == -EMU_NET_RETRY);

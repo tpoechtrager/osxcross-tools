@@ -5,10 +5,8 @@
 // strings ("a", "/a" and "/a/b" are three different semaphores) that host names cannot hold. The runtime gets a
 // number that indexes `sems`.
 //
-// A wait that would block with green threads (Unicorn, --native --green-threads) and other threads must not stop
-// them: the loader waits a millisecond, then the thread yields and the runtime calls again (-SemRetry, the value of
-// -EMU_NET_RETRY). With one thread or real threads the host call blocks; it waits in slices so that the program can
-// still end (--timeout). A signal of the guest ends a wait with EINTR.
+// The loader waits in slices, so that the program can still end (--timeout); the runtime then calls again (-SemRetry,
+// the value of -EMU_NET_RETRY). A signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "host.h"
 #include <algorithm>
@@ -313,11 +311,12 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
         return;
       }
 
+      beforeWait();
+
       {
-        bool green = cooperative();
         timespec t;
         clock_gettime(CLOCK_REALTIME, &t);
-        t.tv_nsec += green ? 1000000 : 100000000;
+        t.tv_nsec += 100000000;
 
         if (t.tv_nsec >= 1000000000) {
           t.tv_sec++;
@@ -332,8 +331,6 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
 
         if (r == 0) {
           machine.setRet(0);
-        } else if (green) {
-          yieldRetry();
         } else {
           machine.setRet(-SemRetry);
         }

@@ -30,13 +30,11 @@
   A 64-bit kernel also needs `CONFIG_COMPAT`. It is enough if some of the CPU cores support AArch32.
 - **`i386`, `armv6` and `armv7` programs without PIE** are loaded at a fixed low address.  
   If `vm.mmap_min_addr` is higher than this address, `macho-run` uses Unicorn instead.
-- **`--green-threads`:** if one thread opens a FIFO and waits for the other end, all threads of the program wait.
 
 ## Unicorn
 
 - **`x86_64h`** programs do not run, because Unicorn lacks AVX.
-- **Threads** take turns on one CPU of the host.  
-  If one thread opens a FIFO and waits for the other end, all threads of the program wait.
+- **Threads** take turns on one CPU of the host.
 - **Reads across a page border:** with an installed Unicorn, an unaligned read that starts in a page with  
   read access and ends in one without succeeds instead of faulting.  
   The Unicorn that the build compiles has a fix for it (`make UNICORN_SYSTEM=0`).

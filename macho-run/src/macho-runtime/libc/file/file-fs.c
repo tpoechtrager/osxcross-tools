@@ -112,7 +112,7 @@ static int64_t call(int op, int fd, const void* a, int64_t b, int64_t c, int64_t
 
 /* ---- read, write, close, unlink, lseek ---- */
 
-/* -EMU_NET_RETRY: a socket was not ready and the loader let another green thread run; ask again. */
+/* -EMU_NET_RETRY: a handler with SA_RESTART interrupted the call; ask again. */
 ssize_t read(int fd, void* buf, size_t n) {
   ssize_t r;
 

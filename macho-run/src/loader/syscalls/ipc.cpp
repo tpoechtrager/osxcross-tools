@@ -75,30 +75,14 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
   uint64_t st[IPC_EMU_WORDS] = {0};
 
   // A blocking call of the host: CALL(FLAGS) returns -errno of Darwin or the result, and leaves errno. A signal ends it
-  // with EINTR, also after a handler with SA_RESTART. False: retry later.
+  // with EINTR, also after a handler with SA_RESTART.
   auto blocking = [&](int flags, int64_t& r, auto call) {
     if (flags & IPC_NOWAIT) {
       r = call(flags);
-    } else if (cooperative()) {
-      r = call(flags | IPC_NOWAIT);
-
-      if (r == -darwin::TryAgain || r == -D_ENOMSG) {
-        if (int64_t g = interruptedRetry(false)) {
-          r = g;
-          return true;
-        }
-
-        usleep(1000);
-        yieldRetry(); // sets the result -EMU_IPC_RETRY
-        return false;
-      }
-    } else {
-      if (int64_t g = machine.blockingCall(false, r, [&] { return call(flags); })) {
-        r = g;
-      }
+    } else if (int64_t g = machine.blockingCall(false, r, [&] { return call(flags); },
+                                                [&] { return call(flags | IPC_NOWAIT); })) {
+      r = g;
     }
-
-    return true;
   };
 
   switch (op) {
@@ -128,18 +112,16 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
       int64_t r;
 
-      if (blocking(nowait ? IPC_NOWAIT : 0, r, [&](int flags) {
-            std::vector<sembuf> v = ops;
+      blocking(nowait ? IPC_NOWAIT : 0, r, [&](int flags) {
+        std::vector<sembuf> v = ops;
 
-            for (auto& o : v) {
-              o.sem_flg |= flags & IPC_NOWAIT;
-            }
+        for (auto& o : v) {
+          o.sem_flg |= flags & IPC_NOWAIT;
+        }
 
-            return result(semop(id, v.data(), v.size()));
-          })) {
-        machine.setRet(r);
-      }
-
+        return result(semop(id, v.data(), v.size()));
+      });
+      machine.setRet(r);
       return;
     }
 
@@ -309,10 +291,8 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
       int64_t r;
 
-      if (blocking((int)a[3] & IPC_NOWAIT, r, [&](int flags) { return result(msgsnd(id, msg.data(), n, flags)); })) {
-        machine.setRet(r);
-      }
-
+      blocking((int)a[3] & IPC_NOWAIT, r, [&](int flags) { return result(msgsnd(id, msg.data(), n, flags)); });
+      machine.setRet(r);
       return;
     }
 
@@ -322,10 +302,8 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       std::vector<long> msg(1 + (n + sizeof(long) - 1) / sizeof(long));
       int64_t r;
 
-      if (!blocking((int)a[3] & (IPC_NOWAIT | MSG_NOERROR), r,
-                    [&](int flags) { return result(msgrcv(id, msg.data(), n, type, flags)); })) {
-        return;
-      }
+      blocking((int)a[3] & (IPC_NOWAIT | MSG_NOERROR), r,
+               [&](int flags) { return result(msgrcv(id, msg.data(), n, type, flags)); });
 
       if (r >= 0) {
         int64_t mtype = msg[0];

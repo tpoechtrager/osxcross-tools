@@ -301,6 +301,12 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
     return -EBADF;
   }
 
+  const bool locks = flags & (darwin::SharedLock | darwin::ExclusiveLock); // O_SHLOCK, O_EXLOCK: locked at once
+
+  if (locks && !(flags & darwin::NonBlock)) { // not after the open, which may create or empty the file
+    beforeWait();
+  }
+
   std::string readable;
 
   if ((hf & O_ACCMODE) == O_RDONLY && !(hf & (O_CREAT | O_TRUNC))) {
@@ -352,7 +358,7 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
     }
   }
 
-  if (flags & (darwin::SharedLock | darwin::ExclusiveLock)) { // O_SHLOCK, O_EXLOCK: locked at once
+  if (locks) {
     int op = (flags & darwin::ExclusiveLock) ? LOCK_EX : LOCK_SH;
 
     if (flags & darwin::NonBlock) {
@@ -361,6 +367,7 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
 
     // A signal can end the wait for the lock. With O_EXCL, a restarted call would fail because the file exists.
     int rc;
+    willNotBlock = op & LOCK_NB;
 
     if (int64_t g = machine.blockingCall(!(hf & O_EXCL), rc, [&] { return flock(fd, op); })) {
       close(fd);
@@ -658,7 +665,8 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
 
       if (op & (LOCK_NB | LOCK_UN)) {
         rc = flock(fd, op);
-      } else if (int64_t g = machine.blockingCall(true, rc, [&] { return flock(fd, op); })) {
+      } else if (int64_t g = machine.blockingCall(true, rc, [&] { return flock(fd, op); },
+                                                  [&] { return flock(fd, op | LOCK_NB); })) {
         machine.setRet(-g);
         return;
       }
@@ -980,7 +988,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
       fl.l_whence = d.whence;
       fl.l_start = d.start;
       fl.l_len = d.len;
-      int hc;
+      int hc, tryIt = F_SETLK;
 
       switch (cmd) {
         case FGetLk:
@@ -1006,6 +1014,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
 
         default:
           hc = F_OFD_SETLKW;
+          tryIt = F_OFD_SETLK;
           break;
 #endif
       }
@@ -1014,7 +1023,8 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
 
       if (cmd == FGetLk || cmd == FSetLk) {
         rc = fcntl(fd, hc, &fl);
-      } else if (int64_t g = machine.blockingCall(true, rc, [&] { return fcntl(fd, hc, &fl); })) {
+      } else if (int64_t g = machine.blockingCall(true, rc, [&] { return fcntl(fd, hc, &fl); },
+                                                  [&] { return fcntl(fd, tryIt, &fl); })) {
         interrupted = g;
         return;
       }

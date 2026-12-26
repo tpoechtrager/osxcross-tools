@@ -15,7 +15,7 @@ extern void emu_lock(volatile int*);
 extern void emu_unlock(volatile int*);
 
 enum { SEM_CLOSE = 0, SEM_POST = 1, SEM_TRYWAIT = 2, SEM_WAIT = 3, SEM_UNLINK = 4 };
-#define SEM_RETRY 0x4000 /* the thread has yielded or waited a while: call again */
+#define SEM_RETRY 0x4000 /* the thread has waited a while: call again */
 #define NSLOTS 4096
 #define O_CREAT_ 0x200
 

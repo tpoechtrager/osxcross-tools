@@ -536,17 +536,12 @@ if [ $REAL = 0 ] && [ $MACHO_RUN_ARCH != armv6 ]; then
 long-waits long-waits 0 -- --timeout 120
 long-waits-fixed long-waits 0 -- --timeout 120 --fixed-clock --env FIXED=1"
 fi
-# The file action that waits for a FIFO needs real threads.
-if [ "$NATIVE_OPT" = --native ]; then
-  TABLE="$TABLE
-spawn-fifo spawn-fifo 0 -- --timeout 30"
-fi
-# A blocking transfer that is possible only in part stops all green threads.
-if [ $REAL = 1 ]; then
-  TABLE="$TABLE
+# Calls that wait for another thread of the program, also after a part of their work (core/host-calls.cpp).
+TABLE="$TABLE
+spawn-fifo spawn-fifo 0 -- --timeout 30
+thread-waits thread-waits 0 -- --timeout 60
 close-waiting close-waiting 0 -- --timeout 60
 short-transfer short-transfer 0 -- --timeout 120"
-fi
 # A sigwait that no signal can end. Real threads wait for ever.
 if [ $REAL = 0 ]; then
   TABLE="$TABLE
@@ -797,9 +792,9 @@ fi
 if [ $REAL = 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^malloc-handoff malloc-handoff 0 .*/& --env BLOCKS=2500000/; s/^malloc-collision.*/& --env ROUNDS=200000/; s/^malloc-fork.*/& --env ROUNDS=100/')
 fi
-# The threads of Unicorn take turns on one CPU: the open of a FIFO and F_SETLKW cannot wait for another of them.
+# The threads of Unicorn take turns on one CPU.
 if [ $REAL = 0 ]; then
-  TABLE=$(echo "$TABLE" | grep -v '^open-fifo ' | sed -E 's/^(thr-end|thr-fds|thr-foreign-stack|pthread-shared|stdio-locks) .*/& --env TURNS=1/')
+  TABLE=$(echo "$TABLE" | sed -E 's/^(thr-end|thr-fds|thr-foreign-stack|pthread-shared|stdio-locks) .*/& --env TURNS=1/')
 fi
 # The green threads of the native mode are not switched inside the C library: the threads of thr-create-fail that spend
 # their time in pthread_create keep the CPU for too long.
@@ -833,8 +828,6 @@ libproc libproc 0 -- --timeout 60"
 # --native and real threads, else one.
 CPUS=1
 [ $REAL = 1 ] && CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
-# One host thread waits for the other end of a FIFO while the program runs on: only with real threads.
-[ $REAL = 1 ] && TABLE=$(echo "$TABLE" | sed 's/^thr-files .*/& --env FIFO=1/')
 # 1000 threads at once with real threads, fewer where they take turns on one CPU. 64-bit programs also run into the
 # limit of 4096 threads (the stacks of the others come from 1 GB of address space).
 LIVE=200; LIMIT=

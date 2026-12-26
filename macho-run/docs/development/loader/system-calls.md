@@ -77,8 +77,10 @@ With real threads, the loader holds its lock during a system call. Other threads
 
 The code inside must not use the state of the loader. See [Real threads](threads.md#real-threads).
 
-With green threads, a call must not block at all, or no other thread can run.  
-Pipes and sockets return `-NetRetry` in this case, and the C library tries again later.
+With green threads, `blockingCall` leaves the system call and starts it again on another thread of the loader.  
+See [Calls that wait](threads.md#calls-that-wait). Do not change anything before `blockingCall`  
+that the second attempt does not expect. If this is not possible, call `beforeWait` earlier.  
+A call that is known not to block sets `willNotBlock` and stays on the thread that runs the program.
 
 ## Adding a system call
 

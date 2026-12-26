@@ -16,7 +16,7 @@ public:
   Kqueues& operator=(const Kqueues&) = delete;
 
   // OP 0: kqueue(). OP 1: kevent with the arguments in BLOCK (see macho-runtime/libc/io/kqueue.c). The result is a value,
-  // -errno of Darwin, or -NetRetry when the thread yielded and the runtime has to call again.
+  // or -errno of Darwin.
   int64_t call(uint64_t op, uint64_t block);
 
   // The guest closed FD (close, or dup2 onto it): a kqueue ends, and the events of the descriptor go away.
@@ -46,6 +46,7 @@ private:
   Syscalls& calls;
   std::vector<std::unique_ptr<Queue>> queues;
   uint64_t nextId = 1;
+  bool changesMade = false; // by the call that is deferred now (Syscalls::defer)
 
   Queue* find(int fd) const;
   Queue* findId(uint64_t id) const;

@@ -1,0 +1,116 @@
+#include "core/host-calls.h"
+#include "core/machine.h"
+#include "cpu/native/affinity.h"
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <system_error>
+#include <thread>
+
+struct HostCalls::Worker {
+  std::mutex mu;
+  std::condition_variable cv;
+  bool turn = false; // the worker runs, and the thread that runs the program waits for it
+  bool done = false;
+  std::atomic<bool> answered{false};
+  std::exception_ptr error;
+
+  void give(bool toWorker) {
+    std::lock_guard<std::mutex> l(mu);
+    turn = toWorker;
+    cv.notify_one();
+  }
+
+  void await(bool worker) {
+    std::unique_lock<std::mutex> l(mu);
+    cv.wait(l, [&] { return turn == worker; });
+  }
+};
+
+static thread_local HostCalls::Worker* self;
+
+bool HostCalls::onWorker() {
+  return self;
+}
+
+bool HostCalls::answered(const Worker* w) {
+  return w->answered;
+}
+
+void HostCalls::work(Worker& w) {
+  self = &w;
+
+  for (;;) {
+    w.await(true);
+    m.sigs.workerBegins();
+
+    try {
+      m.calls.dispatch();
+    } catch (...) {
+      w.error = std::current_exception();
+    }
+
+    w.done = true;
+    w.give(false);
+  }
+}
+
+HostCalls::Worker* HostCalls::start() {
+  Worker* w;
+
+  if (!idle.empty()) {
+    w = idle.back();
+    idle.pop_back();
+  } else {
+    w = new Worker;
+#ifdef __linux__
+    native::RunnerAffinity* affinity = native::RunnerAffinity::ofThread();
+    std::thread([this, w, affinity] {
+      native::RunnerAffinity::share(affinity);
+      work(*w);
+    }).detach();
+#else
+    std::thread([this, w] { work(*w); }).detach();
+#endif
+  }
+
+  w->done = false;
+  return run(*w) ? nullptr : w;
+}
+
+bool HostCalls::resume(Worker* w) {
+  return run(*w);
+}
+
+bool HostCalls::run(Worker& w) {
+  w.give(true);
+  w.await(false);
+
+  if (!w.done) {
+    return false;
+  }
+
+  idle.push_back(&w);
+
+  if (w.error) {
+    std::exception_ptr e = w.error;
+    w.error = nullptr;
+    std::rethrow_exception(e);
+  }
+
+  return true;
+}
+
+void HostCalls::waitBegins() {
+  self->answered = false;
+  self->give(false);
+}
+
+void HostCalls::waitEnds() {
+  m.sigs.wakeWaitHost([] { self->answered = true; });
+  self->await(true);
+}
+
+void HostCalls::forkChild() {
+  idle.clear(); // the memory stays: the threads of the parent were in it
+}

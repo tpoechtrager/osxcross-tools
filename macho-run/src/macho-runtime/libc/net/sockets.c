@@ -275,8 +275,8 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
   return (int)finish(emu_net_call(NET_GETSOCKOPT, a));
 }
 
-/* The loader waits for the descriptors in slices of a millisecond while other threads run (-EMU_NET_RETRY), so the
-   time that is left is computed here, from the monotonic clock. */
+/* Loaders before interface 3 wait in slices of a millisecond (-EMU_NET_RETRY), so the time that is left is computed
+   here, from the monotonic clock. */
 static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigset_t* mask, int selecting) {
   uint64_t start = 0, now = 0;
 

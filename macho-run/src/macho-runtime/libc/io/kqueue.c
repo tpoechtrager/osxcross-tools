@@ -14,7 +14,7 @@
 extern long emu_kqueue(long op, void* block);
 extern int emu_clock_ns(int id, uint64_t* ns);
 
-#define KQ_RETRY 0x4000 /* the thread yielded to the others (green threads): call again */
+#define KQ_RETRY 0x4000 /* call again (loaders before interface 3) */
 
 enum { KQ_CREATE = 0, KQ_EVENT = 1 };
 

@@ -61,6 +61,15 @@ public:
     forks = 0;
   }
 
+  // Of the calling thread, for another one that takes turns with it.
+  static RunnerAffinity* ofThread() {
+    return current();
+  }
+
+  static void share(RunnerAffinity* affinity) {
+    current() = affinity;
+  }
+
   void forkParent() {
     forks++;
   }

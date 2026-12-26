@@ -5,9 +5,8 @@
 // parts that differ between Darwin and the host: struct sockaddr (with sa_len, AF_INET6 is 30), msghdr and
 // cmsghdr (SCM_RIGHTS), the numbers of options and flags, the errno values, struct pollfd events, addrinfo.
 //
-// A negative result is -errno of Darwin. A call that would block with the green threads of the loader (Unicorn, or
-// --native --green-threads) must not stop the other threads: it makes the thread yield and returns -NetRetry, and
-// the runtime calls again (macho-runtime/include/emunet.h). With real threads the host call blocks that thread only.
+// A negative result is -errno of Darwin, or -NetRetry when a handler with SA_RESTART interrupted the call and the
+// runtime has to call again (macho-runtime/include/emunet.h).
 // IPV6_RECVPKTINFO and IPV6_PKTINFO with struct in6_pktinfo on a macOS host.
 #define __APPLE_USE_RFC_3542
 #include "core/machine.h"
@@ -1081,9 +1080,7 @@ int64_t NetCall::doSocketPair() {
 int64_t NetCall::doAccept() {
   int fd = (int)(int32_t)a[0];
 
-  if (!calls.socketReady(fd, false)) {
-    return calls.notReady;
-  }
+  calls.beforeTransfer(fd, false, 0);
 
   sockaddr_storage ss;
   socklen_t len = sizeof ss;
@@ -1224,8 +1221,8 @@ int64_t NetCall::doSendTo() {
     }
   }
 
-  if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, true)) {
-    return calls.notReady;
+  if (!(flags & MSG_DONTWAIT)) {
+    calls.beforeTransfer(fd, true, len);
   }
 
   ssize_t n;
@@ -1267,8 +1264,8 @@ int64_t NetCall::doRecvFrom() {
     return -EInval;
   }
 
-  if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, false)) {
-    return calls.notReady;
+  if (!(flags & MSG_DONTWAIT)) {
+    calls.beforeTransfer(fd, false, len, receivesAll(fd, flags));
   }
 
   Machine::HostBuffer data(mem, a[1], len, true);
@@ -1436,8 +1433,8 @@ int64_t NetCall::doSendMsg() {
 
   int flags = toHostMsg((int)(int32_t)a[2]);
 
-  if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, true)) {
-    return calls.notReady;
+  if (!(flags & MSG_DONTWAIT)) {
+    calls.beforeTransfer(fd, true, data.total());
   }
 
   const bool noWait = sendsNoWait(fd);
@@ -1510,8 +1507,8 @@ int64_t NetCall::doRecvMsg() {
 
   int flags = toHostMsg((int)(int32_t)a[2]);
 
-  if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, false)) {
-    return calls.notReady;
+  if (!(flags & MSG_DONTWAIT)) {
+    calls.beforeTransfer(fd, false, 0, receivesAll(fd, flags));
   }
 
   HostIov data;
@@ -2073,42 +2070,18 @@ int64_t NetCall::doPoll() {
     return n;
   };
 
-  bool cooperative = calls.cooperative();
-  int n;
-  uint64_t tid = calls.threadId();
+  // Green threads: look first without waiting.
+  if (calls.cooperative()) {
+    calls.willNotBlock = true;
 
-  if (!cooperative || timeout == 0) {
-    n = doHost(timeout);
-  } else {
-    // The runtime makes the call again after each yield: the timeout counts from the first call.
-    timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    uint64_t nowMs = (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
-    auto it = calls.pollDeadline.find(tid);
-
-    if (it == calls.pollDeadline.end() && timeout > 0) {
-      it = calls.pollDeadline.emplace(tid, nowMs + (uint64_t)timeout).first;
+    if (doHost(0) == 0 && !interrupted && timeout != 0) {
+      calls.defer();
     }
 
-    int left = timeout < 0 ? -1 : it->second > nowMs ? (int)(it->second - nowMs) : 0;
-    n = doHost(0);
-
-    if (n == 0 && !interrupted && left != 0) {
-      n = doHost(left < 0 || left > 1 ? 1 : left);
-
-      if (n == 0 && !interrupted && (left < 0 || left > 1)) {
-        if (int64_t g = calls.interruptedRetry(false)) {
-          calls.pollDeadline.erase(tid);
-          waitMask.calls = nullptr;
-          return g;
-        }
-
-        calls.yieldRetry();
-        return -NetRetry;
-      }
-    }
+    timeout = 0;
   }
-  calls.pollDeadline.erase(tid);
+
+  int n = doHost(timeout);
 
   if (interrupted) {
     waitMask.calls = nullptr;
@@ -2181,7 +2154,9 @@ int64_t NetCall::doIoctl() {
 
 // Runs a call of the resolver of the host, which opens sockets and files, without the loader lock.
 void NetCall::resolve(const std::function<void()>& call) {
-  if (!machine.cpu().threadsRun()) {
+  calls.beforeWait(); // the answer of a name server can take long
+
+  if (!machine.cpu().threadsRun() && !HostCalls::onWorker()) {
 #ifdef __APPLE__
     // The library keeps its connection to mDNSResponder. On a low number, the program could replace it with dup2, and
     // the library would then take that file for its connection, wait a minute for an answer and close it.
@@ -2404,46 +2379,22 @@ bool unixStreamReset(int fd) {
   return reset;
 }
 
-// A call on the descriptor FD (a socket, pipe or terminal) may block. With the green threads, wait for the descriptor
-// only for as long as it takes to check it: when it is not ready, switch to another thread and let the runtime ask
-// again, or end the call when a signal interrupts it.
-bool Syscalls::socketReady(int fd, bool forWrite) {
+void Syscalls::beforeTransfer(int fd, bool forWrite, size_t n, bool all) {
   if (!cooperative()) {
-    return true;
+    return;
   }
 
-  int flags = fcntl(fd, F_GETFL);
-
-  if (flags >= 0 && (flags & O_NONBLOCK)) {
-    return true;
-  }
-
-  timeval tv;
-  socklen_t len = sizeof tv;
-
-  if (getsockopt(fd, SOL_SOCKET, forWrite ? SO_SNDTIMEO : SO_RCVTIMEO, &tv, &len) == 0 && (tv.tv_sec || tv.tv_usec)) {
-    return true; // the host call is bounded by the timeout
-  }
-
+  const int flags = fcntl(fd, F_GETFL);
+  struct stat st;
   pollfd p;
   p.fd = fd;
   p.events = forWrite ? POLLOUT : POLLIN;
   p.revents = 0;
 
-  if (poll(&p, 1, 0) != 0 || poll(&p, 1, 1) != 0) {
-    return true;
-  }
-
-  notReady = interruptedRetry(true);
-
-  if (notReady) {
-    machine.setRet(notReady);
-  } else {
-    yieldRetry();
-    notReady = -NetRetry;
-  }
-
-  return false;
+  // A descriptor that is ready for writing has room for PIPE_BUF bytes, but the rest of a longer write can wait.
+  willNotBlock = (flags >= 0 && (flags & O_NONBLOCK)) || (!all && n <= PIPE_BUF && poll(&p, 1, 0) != 0) ||
+                 (fstat(fd, &st) == 0 && S_ISREG(st.st_mode));
+  beforeWait();
 }
 
 void Syscalls::waitMaskBegin(uint32_t mask) {
@@ -2454,21 +2405,8 @@ void Syscalls::waitMaskEnd() {
   machine.sigs.waitMaskEnd();
 }
 
-int64_t Syscalls::interruptedRetry(bool restartable) {
-  return machine.sigs.interruptCall(restartable);
-}
-
 bool Syscalls::cooperative() const {
-  return !machine.cpu().realThreads() && machine.sched.multi();
-}
-
-uint64_t Syscalls::threadId() const {
-  return machine.sched.currentId();
-}
-
-void Syscalls::yieldRetry() {
-  machine.setRet(-NetRetry);
-  machine.sched.syscall(guest::Call::ThreadYield, 0, 0);
+  return !machine.cpu().realThreads() && machine.sched.multi() && !HostCalls::onWorker();
 }
 
 void Syscalls::sysNet(uint64_t op, uint64_t block) {

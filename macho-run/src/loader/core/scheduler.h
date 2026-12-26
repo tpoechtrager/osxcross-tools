@@ -4,13 +4,14 @@
 // yields or ends. A thread is not preempted inside the part of the C library that is not reentrant
 // (section __emulibc). When every thread waits, the virtual clock jumps to the earliest timeout, but
 // not past the timer of setitimer, not while a child process runs and not while a thread waits for a word in shared
-// memory; when none has a timeout the program is deadlocked (exit 122). The scheduler only uses the architecture neutral
-// interface of Cpu (register roles, context_*).
+// memory or in the host (HostCalls); when none has a timeout the program is deadlocked (exit 122). The scheduler only
+// uses the architecture neutral interface of Cpu (register roles, context_*).
 #pragma once
 #include "syscalls/abi.h"
 #include <functional>
 #include <map>
 #include <vector>
+#include "core/host-calls.h"
 #include "cpu/cpu.h"
 
 class Machine;
@@ -46,8 +47,17 @@ public:
   }
 
   void clearFlags() {
-    switch_ = rearm = false;
+    switch_ = rearm = deferred = false;
   } // before each emu_start
+
+  // The system call of the current thread would block the others: the run ends, and makeDeferredCall makes the call.
+  void deferCall();
+  void makeDeferredCall();
+
+  // Whether the current thread waits in the host for the rest of its system call.
+  bool inHostCall() const {
+    return cur->state == IN_HOST;
+  }
 
   // After a run that ended without exit(): decide what runs next. Returns true to go on, with START
   // the address; false when the time or instruction limit of a single thread ended the run (or
@@ -89,7 +99,7 @@ public:
   bool selectThread(uint64_t id);
 
 private:
-  enum State { READY, BLOCKED, DONE };
+  enum State { READY, BLOCKED, IN_HOST, DONE };
 
   struct Thread {
     uint64_t id;
@@ -99,6 +109,7 @@ private:
     uint64_t key = 0; // address it waits on
     uint32_t value = 0;  // the word at that address when the wait began
     bool shared = false; // another process can change the word: nobody in this one tells the scheduler
+    HostCalls::Worker* worker = nullptr; // IN_HOST: it makes the system call
     bool hasDeadline = false;
     double deadline = 0; // virtual time of its timeout
     uint64_t seq = 0;    // order of blocking: the wakeup order
@@ -121,6 +132,7 @@ private:
   double skew = 0; // virtual time: the clock jumps when all threads wait for a timeout
   uint64_t bseq = 0;
   bool switch_ = false;  // a system call asks for a thread switch
+  bool deferred = false; // deferCall
   bool rearm = false;    // a system call asks to start the run again (a thread was created)
   uint64_t libcLo = 0, libcHi = 0; // the part of the C library in which a thread is not preempted
 

@@ -434,8 +434,8 @@ bool Signals::asyncOk(uint64_t pc) {
     return false;
   }
 
-  // A wait that yielded to other green threads is repeated (-NetRetry): the repeated call takes the signal and ends
-  // with EINTR, or restarts after the handler.
+  // A wait that a handler with SA_RESTART interrupted is repeated (-NetRetry): the repeated call takes the signal and
+  // ends with EINTR, or restarts after the handler.
   if (num == guest::Call::Wait && (int32_t)m.reg(R_RET) == -(int32_t)RETRY) {
     return false;
   }
@@ -805,7 +805,8 @@ void Signals::masksChanged() {
 
   const uint32_t terminal = bit(D_TTIN) | bit(D_TTOU);
   auto self = threads.find(curId());
-  const uint32_t mask = m.cpu().realThreads() && self != threads.end() ? self->second.mask : all;
+  const bool own = m.cpu().realThreads() || HostCalls::onWorker(); // this thread of the loader works for one thread
+  const uint32_t mask = own && self != threads.end() ? self->second.mask : all;
   static thread_local uint32_t onHost = ~0u; // the terminal signals that this thread of the loader blocks; ~0: unknown
 
   if ((mask & terminal) != onHost) {
@@ -1400,10 +1401,16 @@ void Signals::sysSigsuspend(Thread& t, uint32_t mask) {
     return ((procPending | t.pending) & ~t.mask) != 0;
   };
 
-  // With one thread under Unicorn, or with real threads, the loader waits here for a signal from outside. Under
-  // Unicorn with several threads, the runtime yields and asks again.
-  if (!ready() && (!m.sched.multi() || m.cpu().realThreads())) {
-    if (!m.cpu().realThreads() && timerAt <= 0 && !watcher.joinable() && !canArrive(~t.mask)) {
+  // The loader waits here for a signal from outside or from another thread.
+  if (!ready()) {
+    if (m.calls.cooperative()) {
+      t.mask = t.savedMask;
+      t.hasSaved = false;
+      masksChanged();
+      m.calls.defer();
+    }
+
+    if (!m.cpu().realThreads() && !m.sched.multi() && timerAt <= 0 && !watcher.joinable() && !canArrive(~t.mask)) {
       t.mask = t.savedMask;
       t.hasSaved = false;
       throw Fail(EXIT_DEADLOCK, "sigsuspend waits for a signal that nothing can send, " + m.where());
@@ -1812,7 +1819,7 @@ void Signals::threadGone(uint64_t id) {
 // With real threads another thread can install the first handler while this one waits. The interrupting signal is not
 // blocked before the timer thread exists (hostCallEnd), so its mask need not change then.
 void Signals::hostCallBegin() {
-  if (!interruptible && !m.cpu().realThreads()) {
+  if (!interruptible && !m.cpu().realThreads() && !HostCalls::onWorker()) {
     return;
   }
 
@@ -2064,10 +2071,16 @@ bool Signals::canArrive(uint32_t set) {
   return false;
 }
 
-void Signals::waitHost(double seconds) {
+void Signals::waitHost(double seconds, bool signals, const std::function<bool()>& over) {
   std::unique_lock<std::mutex> l(tmu);
 
-  if (!hostPending.load()) {
+  if (!(signals && hostPending.load()) && !over()) {
     tcv.wait_for(l, std::chrono::duration<double>(seconds));
   }
+}
+
+void Signals::wakeWaitHost(const std::function<void()>& change) {
+  std::lock_guard<std::mutex> l(tmu);
+  change();
+  tcv.notify_all();
 }

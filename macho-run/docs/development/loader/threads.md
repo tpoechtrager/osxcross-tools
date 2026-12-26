@@ -56,9 +56,23 @@ The scheduler does not switch threads inside the `__emulibc` section, which cont
 See [Code that green threads cannot interrupt](../runtime/c-library.md#code-that-green-threads-cannot-interrupt).  
 A thread that calls the C library in a tight loop can therefore run much longer than its turn.
 
-System calls that would block, such as `read` on a pipe, must not stop the other threads.  
-The loader makes them without waiting and returns `-NetRetry` if there is no data yet.  
-The C library then gives up the turn and tries again.
+### Calls that wait
+
+A system call that waits in the host, such as `read` on an empty pipe, must not stop the other threads.  
+One thread of the loader runs the program, so another one, a worker, makes such a call  
+([host-calls.cpp](../../../src/loader/core/host-calls.cpp)):
+
+1. `beforeWait` finds that the call may block. It throws `Deferred`, and the program stops at the system call.
+2. A worker starts the system call from the beginning. The registers have not changed.  
+   The thread that runs the program waits for the worker, so only one of them uses the state of the loader.
+3. Around the host call, `Machine::HostWait` gives the turn back. The other threads of the program run on.
+4. When the host has answered, the scheduler selects the thread again, and the worker finishes the call.
+
+This way, the code of a system call is the same as with real threads.  
+It can wait several times, for example when a large `write` transfers only a part.
+
+A worker costs two switches between threads of the host, so calls that cannot block do not use one.  
+Before a read or write, the loader asks with `poll`. For locks, it first tries the call that does not wait.
 
 ## Clocks
 
@@ -73,6 +87,7 @@ Longer waits, such as `sleep`, timed condition variables and semaphores, are mad
 The clock does not jump in these cases:
 
 - An `alarm` or `setitimer` timer ends first. The clock then only jumps to that point.
+- A thread waits in the host, for example in `read`, `poll`, `flock` or `wait`.
 - A child process is running.
 - A thread waits for a lock in shared memory, which another process can release.
 - The next timeout is 100 ms away at most, and the program has a parent in macho-run or has started a process.  

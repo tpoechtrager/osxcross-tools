@@ -698,11 +698,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   posix_spawn_file_actions_init(&fa);
 
   // The open of a FIFO waits for the other end, maybe in another thread of the program, and posix_spawn returns only
-  // after the file actions. With real threads the lock is released for it. The other threads can then close and reuse
-  // descriptors, so the child gets them from copies that only the loader knows.
+  // after the file actions. The other threads run meanwhile. They can then close and reuse descriptors, so the child
+  // gets them from copies that only the loader knows.
   bool waits = false;
 
-  if (actions && machine.cpu().realThreads()) {
+  if (actions && (machine.cpu().realThreads() || HostCalls::onWorker())) {
     for (auto& a : *actions) {
       struct stat st;
 
@@ -1022,6 +1022,19 @@ void Syscalls::sysSpawn(uint64_t r0) {
         actions.push_back(SpawnAction{action, -1, 0, 0, m.path(ap)});
       } else {
         throw std::system_error(EINVAL, std::generic_category());
+      }
+    }
+
+    // Green threads: a worker opens a FIFO. Its path can depend on the actions before.
+    bool moved = false;
+
+    for (auto& a : actions) {
+      struct stat st;
+      moved |= a.kind == Action::Chdir || a.kind == Action::Fchdir;
+
+      if (a.kind == Action::Open && !(a.arg & O_NONBLOCK) &&
+          (moved || (stat(a.path.c_str(), &st) == 0 && S_ISFIFO(st.st_mode)))) {
+        beforeWait();
       }
     }
 
@@ -1367,8 +1380,8 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
     return;
   }
 
-  // Green threads: the other threads run while no child has changed.
-  bool yield = cooperative() && !(options & WNOHANG);
+  willNotBlock = options & WNOHANG;
+  beforeWait(); // before the changes below
 
   // SA_NOCLDWAIT with --native, where the host does not reap (see Signals::noChildWait): wait for the children
   // that are meant, reap them without a status, and fail with ECHILD as xnu does.
@@ -1379,7 +1392,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       int st;
       pid_t r;
 
-      auto wait = [&] { return wait4(c, &st, options | (yield ? WNOHANG : 0), nullptr); };
+      auto wait = [&] { return wait4(c, &st, options, nullptr); };
 
       if (int64_t g = machine.blockingCall(true, r, wait)) {
         machine.setRet(g);
@@ -1393,16 +1406,6 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
       } else if (r == 0) { // WNOHANG: still running
         running = true;
       }
-    }
-
-    if (yield && running) {
-      if (int64_t g = interruptedRetry(true)) {
-        machine.setRet(g);
-      } else {
-        yieldRetry();
-      }
-
-      return;
     }
 
     machine.setRet(running ? 0 : -ECHILD);
@@ -1431,7 +1434,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
 
   // A process group: the host would go on waiting after the last child of the program left the group, which it does
   // not report. So the loader looks again and again, after up to 10 ms.
-  const bool looks = pid != -1 && pid <= 0 && !yield && !(options & WNOHANG);
+  const bool looks = pid != -1 && pid <= 0 && !(options & WNOHANG);
   const bool counted = any && !looks;
   int64_t interrupted = 0;
   int error = 0;
@@ -1448,7 +1451,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
         return -1;
       }
 
-      return hostWait(options | (yield || looks ? WNOHANG : 0));
+      return hostWait(options | (looks ? WNOHANG : 0));
     });
     error = errno;
 
@@ -1477,16 +1480,6 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
 
   if (interrupted) {
     machine.setRet(interrupted);
-    return;
-  }
-
-  if (yield && got == 0) {
-    if (int64_t g = interruptedRetry(true)) {
-      machine.setRet(g);
-    } else {
-      yieldRetry();
-    }
-
     return;
   }
 

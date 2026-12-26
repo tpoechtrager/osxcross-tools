@@ -70,15 +70,13 @@ int main(void) {
 
   snprintf(file, sizeof file, "thr-files.%d", (int)getpid());
 
-  if (getenv("FIFO")) {
-    snprintf(fifo, sizeof fifo, "thr-files.%d.fifo", (int)getpid());
-    CHECK(!mkfifo(fifo, 0600));
-    CHECK(!pthread_create(&t[0], 0, open_reader, 0));
-    usleep(20000);
-    f = open(fifo, O_WRONLY);
-    CHECK(f >= 0 && write(f, "abc", 3) == 3);
-    CHECK(!pthread_join(t[0], 0) && !close(f) && !unlink(fifo));
-  }
+  snprintf(fifo, sizeof fifo, "thr-files.%d.fifo", (int)getpid());
+  CHECK(!mkfifo(fifo, 0600));
+  CHECK(!pthread_create(&t[0], 0, open_reader, 0));
+  usleep(20000);
+  f = open(fifo, O_WRONLY);
+  CHECK(f >= 0 && write(f, "abc", 3) == 3);
+  CHECK(!pthread_join(t[0], 0) && !close(f) && !unlink(fifo));
 
   fd = open(file, O_RDWR | O_CREAT | O_TRUNC, 0600);
   CHECK(fd >= 0 && !unlink(file) && !ftruncate(fd, 2 * BLOCK));

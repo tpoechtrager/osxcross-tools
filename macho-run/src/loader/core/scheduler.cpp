@@ -52,6 +52,8 @@ void Scheduler::setup(const Bytes& lib_img) {
 }
 
 void Scheduler::forkChild() {
+  m.hostCalls.forkChild();
+
   for (size_t i = order.size(); i-- > 0;) {
     if (order[i].get() != cur) {
       if (order[i]->ctx) {
@@ -154,10 +156,11 @@ Scheduler::Thread* Scheduler::pick() {
 
   for (;;) {
     double t = now();
-    bool sigWaits = false, interrupted = false, sharedWaits = false;
+    bool sigWaits = false, interrupted = false, sharedWaits = false, hostWaits = false;
 
     for (auto& th : order) {
       uint32_t word;
+      hostWaits |= th->state == IN_HOST && !HostCalls::answered(th->worker);
 
       if (th->state == BLOCKED && th->shared) {
         sharedWaits = true;
@@ -197,7 +200,7 @@ Scheduler::Thread* Scheduler::pick() {
     for (size_t k = 1; k <= n; k++) {
       Thread* th = order[(i + k) % n].get();
 
-      if (th->state == READY && !th->suspended) {
+      if ((th->state == READY || (th->state == IN_HOST && HostCalls::answered(th->worker))) && !th->suspended) {
         return th;
       }
     }
@@ -220,9 +223,9 @@ Scheduler::Thread* Scheduler::pick() {
       }
     }
 
-    if (!cnt) {
+    if (!cnt && !hostWaits) {
       for (auto& th : order) {
-        if (th->state == READY && th->suspended) {
+        if (th->state != DONE && th->suspended) {
           throw Fail(EXIT_DEADLOCK, fmt("deadlock: thread %llu is suspended and no thread can resume it",
                                         (unsigned long long)th->id));
         }
@@ -237,20 +240,24 @@ Scheduler::Thread* Scheduler::pick() {
     // It does not jump at all while a child process runs: the program may wait for it, by polling or for SIGCHLD. The
     // same while a thread waits for a word in shared memory, which another process may change. A program that has a
     // parent here or has started a process may poll for one that is not its child (a lock file of a sibling), so its
-    // short waits take their time.
+    // short waits take their time. And not while a thread waits in the host.
     const double next = dl && timer > 0 ? std::min(timer, earliest) : dl ? earliest : timer;
 
     const bool polls = next - t <= 0.101 && m.calls.otherProcesses();
 
-    if (sharedWaits ? next <= 0 || next > t : next > t && (polls || m.calls.childRunning())) {
+    if (sharedWaits || hostWaits ? next <= 0 || next > t : next > t && (polls || m.calls.childRunning())) {
       double left = sharedWaits ? 0.0005 : 0.05;
 
       if (next > 0) {
         left = std::min(left, next - t);
       }
 
-      if (sigWaits) {
-        m.sigs.waitHost(left);
+      if (sigWaits || hostWaits) {
+        m.sigs.waitHost(left, sigWaits, [&] {
+          return std::any_of(order.begin(), order.end(), [](const ThreadP& th) {
+            return th->state == IN_HOST && !th->suspended && HostCalls::answered(th->worker);
+          });
+        });
       } else {
         std::this_thread::sleep_for(std::chrono::duration<double>(left));
       }
@@ -273,7 +280,7 @@ Scheduler::Thread* Scheduler::pick() {
     }
 
     if (!dl && sigWaits && m.sigs.hostSignalsPossible()) {
-      m.sigs.waitHost(0.05); // a signal from the host can end a wait
+      m.sigs.waitHost(0.05, true, [] { return false; }); // a signal from the host can end a wait
       continue;
     }
 
@@ -660,6 +667,19 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
   }
 }
 
+void Scheduler::deferCall() {
+  deferred = switch_ = true;
+  m.cpu().stop();
+}
+
+void Scheduler::makeDeferredCall() {
+  if (deferred) {
+    deferred = false;
+    cur->worker = m.hostCalls.start();
+    cur->state = cur->worker ? IN_HOST : READY;
+  }
+}
+
 bool Scheduler::afterRun(uint64_t pc, uint64_t& start, bool& extend) {
   (void)pc;
   start = curPc();
@@ -673,13 +693,21 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t& start, bool& extend) {
       return true;
     }
 
-    Thread* nxt = pick();
-    if (!nxt) {
-      m.exitStatus = 0;
-      return false;
-    } // every thread has ended
+    do {
+      Thread* nxt = pick();
 
-    switchTo(nxt);
+      if (!nxt) {
+        m.exitStatus = 0;
+        return false;
+      } // every thread has ended
+
+      switchTo(nxt);
+
+      if (inHostCall() && m.hostCalls.resume(cur->worker)) {
+        cur->state = READY;
+      }
+    } while (inHostCall());
+
     start = curPc();
     return true;
   }

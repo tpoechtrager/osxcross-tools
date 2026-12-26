@@ -12,9 +12,8 @@
 // what is there now. Darwin also reports space that a peer frees in a pipe or TCP socket that was not full; Linux gives
 // no edge for it. So wrote() marks the knote, and a wait looks again after a while as long as bytes are on the way.
 //
-// The runtime converts struct kevent and struct kevent_qos_s to kevent64_s (KEvent) and back. With the green
-// threads a wait takes a millisecond at a time and returns -NetRetry in between, as poll does (net.cpp). A signal
-// that the thread takes ends a wait with EINTR (Machine::blockingCall).
+// The runtime converts struct kevent and struct kevent_qos_s to kevent64_s (KEvent) and back. A signal that
+// the thread takes ends a wait with EINTR (Machine::blockingCall).
 #include "support/fds.h"
 #include "syscalls/kqueue.h"
 #include "core/machine.h"
@@ -1306,6 +1305,11 @@ int64_t Kqueues::kevent(const uint64_t* a) {
 
   std::vector<KEvent> out;
 
+  if (changesMade) { // the same call, before it was deferred
+    changesMade = false;
+    nch = 0;
+  }
+
   for (int64_t i = 0; i < nch; i++) {
     KEvent ch;
 
@@ -1332,34 +1336,14 @@ int64_t Kqueues::kevent(const uint64_t* a) {
 
   uint64_t id = q->id;
   double until = timeout < 0 ? HUGE_VAL : mono() + timeout / 1e9;
-  bool coop = calls.cooperative();
   int pause = 1; // ms until the next look while a knote is settling
 
-  for (bool first = true;; first = false) {
+  for (;;) {
     uint64_t gen = generation.load();
     q = findId(id);
 
     if (!q) {
       return -EBadf;
-    }
-
-    // Green threads: the wait below was short. Switch to another thread before a look at the events, else a thread
-    // that calls kevent for a fast timer again and again keeps the CPU.
-    if (coop && !first) {
-      // Darwin ends kevent with EINTR for every signal that is taken, also with SA_RESTART.
-      // A signal that the kqueue counts gives an event instead (the handler runs and kevent returns the event).
-      if (int64_t g = calls.interruptedRetry(false)) {
-        if (!(flags & 2)) {
-          collect(*q, out, (size_t)nev);
-        }
-
-        if (out.empty()) {
-          return g;
-        }
-      } else {
-        calls.yieldRetry();
-        return -NetRetry;
-      }
     }
 
     if (out.empty() && !(flags & 2)) { // KEVENT_FLAG_ERROR_EVENTS: only the errors of the changes
@@ -1380,6 +1364,11 @@ int64_t Kqueues::kevent(const uint64_t* a) {
 
     if (timeout == 0 || t >= until || (flags & 1)) { // KEVENT_FLAG_IMMEDIATE
       return 0;
+    }
+
+    if (calls.cooperative()) {
+      changesMade = true;
+      calls.defer();
     }
 
     // Wait for the edges, the inotify and pid descriptors, and the pipe of this thread.
@@ -1418,7 +1407,7 @@ int64_t Kqueues::kevent(const uint64_t* a) {
       pfds.push_back(pollfd{q->inotifyFd, POLLIN, 0});
     }
 
-    bool registered = !coop && wakePipe.open();
+    bool registered = wakePipe.open();
 
     if (registered) {
       pfds.push_back(pollfd{wakePipe.fd[0], POLLIN, 0});
@@ -1436,10 +1425,6 @@ int64_t Kqueues::kevent(const uint64_t* a) {
     if (settling) {
       ms = std::min(ms, pause);
       pause = std::min(pause * 2, 50);
-    }
-
-    if (coop) {
-      ms = std::min(ms, 1);
     }
 
     // A notify() between the scan and the registration went to nobody: scan again instead.

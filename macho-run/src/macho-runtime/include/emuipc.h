@@ -1,6 +1,6 @@
 /* System V IPC: the runtime (libc/process/sysv-ipc.c) calls the loader (syscalls/ipc.cpp) with an operation and a block of
-   eight 64-bit arguments. The result is a value, or -errno of Darwin; -EMU_IPC_RETRY: the call would block and
-   another thread ran, call again. Keep the operations in sync with the loader. */
+   eight 64-bit arguments. The result is a value, or -errno of Darwin; -EMU_IPC_RETRY: call again (loaders
+   before interface 3). Keep the operations in sync with the loader. */
 #pragma once
 
 enum {

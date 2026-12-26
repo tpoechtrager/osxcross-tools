@@ -31,19 +31,27 @@ public:
     uint32_t sigdefault = 0; // POSIX_SPAWN_SETSIGDEF
     uint32_t sigignored = 0; // the signals that the caller ignores
   };
-  // Whether a call on the socket or pipe FD may run now (net.cpp). If not, the result of the call is set and in
-  // notReady: -NetRetry after the thread has yielded, or what a signal that interrupted the call gives.
-  bool socketReady(int fd, bool forWrite);
-  int64_t notReady = 0;
-  // Green threads: the result of a call that waits by yielding when a signal of the guest interrupts it, or 0
-  // (see Signals::interruptCall).
-  int64_t interruptedRetry(bool restartable);
+  // Green threads: the current system call starts again on a worker (HostCalls), because it would stop all threads. It
+  // must not have changed anything that the second attempt does not expect.
+  struct Deferred {};
+  [[noreturn]] void defer() {
+    throw Deferred();
+  }
+  // Before a wait in the host: defers the call, unless willNotBlock says that it does not block.
+  void beforeWait() {
+    if (!willNotBlock && cooperative()) {
+      defer();
+    }
+  }
+  bool willNotBlock = false; // of the current system call
+  // Before a transfer of N bytes on a socket, pipe or terminal: sets willNotBlock, or defers the call. ALL: a read
+  // waits for all bytes.
+  void beforeTransfer(int fd, bool forWrite, size_t n, bool all = false);
   void waitMaskBegin(uint32_t mask); // see Signals
   void waitMaskEnd();
   // A write failed with EPIPE: SIGPIPE for the thread, unless the socket FD has SO_NOSIGPIPE.
   void brokenPipe(int fd);
-  bool cooperative() const; // green threads: a blocking host call would stop all threads
-  void yieldRetry();        // switch threads and return -NetRetry
+  bool cooperative() const; // green threads: a blocking host call of this thread would stop all of them
   // Whether a child process that the guest started has not ended yet.
   Signals& signals(); // of the machine
   bool childRunning() const;
@@ -63,10 +71,6 @@ public:
     farMaps[a] = e;
   }
 
-  uint64_t threadId() const; // the number of the running guest thread
-  // The end of the timeout of a poll that yields and is called again (green threads), by thread, in ms of the
-  // host's monotonic clock.
-  std::map<uint64_t, uint64_t> pollDeadline;
 
 private:
   friend class Kqueues;

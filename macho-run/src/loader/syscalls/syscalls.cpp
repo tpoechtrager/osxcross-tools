@@ -22,10 +22,17 @@ void Syscalls::brokenPipe(int fd) {
 void Syscalls::dispatch() {
   machine.mem().checkTails();
 
-  if (machine.traceOut) {
-    dispatchTraced();
-  } else {
-    dispatchCall();
+  willNotBlock = false;
+
+  try {
+    if (machine.traceOut) {
+      dispatchTraced();
+    } else {
+      dispatchCall();
+    }
+  } catch (const Deferred&) {
+    machine.sched.deferCall();
+    return;
   }
 
   machine.sigs.afterCall();
@@ -162,10 +169,6 @@ void Syscalls::serveCall(uint64_t num) {
 
       bool socket = sockets.count((int)r0) != 0;
 
-      if (!socketReady((int)r0, true)) {
-        return;
-      }
-
       HostIov iov;
 
       if (vectored ? !r2 || !iov.load(machine, r1, r2, false) : !iov.add(m, r1, r2, false)) {
@@ -173,6 +176,7 @@ void Syscalls::serveCall(uint64_t num) {
         return;
       }
 
+      beforeTransfer((int)r0, true, iov.total());
       ssize_t n;
 
       // Without a byte to write, writev does not reach the file, so an empty datagram would be lost.
@@ -249,9 +253,7 @@ void Syscalls::serveCall(uint64_t num) {
 
       bool socket = sockets.count((int)r0) != 0;
 
-      if (!socketReady((int)r0, false)) {
-        return;
-      }
+      beforeTransfer((int)r0, false, 0);
 
       HostIov iov;
 
