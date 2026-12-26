@@ -8,7 +8,11 @@
    A wait sleeps on a futex word that every change and trigger of another thread changes, with the timeout of the
    next timer: the loader then advances the clock of green threads and Unicorn to it, which a thread that waits in
    poll prevents. So descriptors are polled without a timeout, every millisecond while there are any. With Mach ports,
-   the C library waits instead (emu_mach_wait), as messages of other processes come through a socket. */
+   the C library waits instead (emu_mach_wait), as messages of other processes come through a socket.
+
+   After pthread_exit in main, the manager thread keeps the program running while it waits for something: a timer, a
+   descriptor or a port, or a source whose filter fails here and that never fires. On macOS (27.3.1), sources do not:
+   the program ends with the last worker of the kernel, at once or some seconds later. */
 #include "../include/emu-fork.h"
 #include <errno.h>
 #include <limits.h>
@@ -53,6 +57,7 @@ EMU_FORK_LOCK(kq_lock, EMU_RANK_OUTER);
 static struct knote* knotes;
 static int kq_fd = -1;
 static volatile int seq; /* the futex word of the waits */
+static int unsupported;       /* there was a source with a filter that is not supported */
 static int mach_used;         /* there was a knote with a Mach filter: emu_mach_wait waits, not emu_fwait */
 
 static uint64_t mach_ns(uint64_t t) {
@@ -116,6 +121,8 @@ static struct knote* find(int16_t filter, uintptr_t ident, void* udata, struct k
   return *p;
 }
 
+extern int emu_manager_idle(int idle); /* pthread-stubs.c */
+extern void emu_manager_is_last(void);
 extern int emu_fwait(volatile void* addr, unsigned val, unsigned long us);
 extern int emu_fwake(volatile void* addr, long n);
 
@@ -179,6 +186,8 @@ static int change(const struct kevent* ke) {
     case EVFILT_EMU_MACH_SEND:
       break;
     default:
+      if (ke->flags & EV_ADD)
+        unsupported = 1;
       return ENOTSUP;
   }
   if (ke->flags & EV_DELETE) {
@@ -336,6 +345,8 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
     return -1;
   }
   emu_lock(&kq_lock);
+  if (n_changes)
+    emu_manager_idle(0);
   for (int i = 0; i < n_changes; i++) {
     int err = change(&changes[i]);
     woke = 1; /* a wait of another thread looks at the list again */
@@ -366,18 +377,23 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
     uint64_t due = limit;
 
     emu_lock(&kq_lock);
-    int s = seq, ports = mach_used;
+    int s = seq, ports = mach_used, idle = !timeout && !unsupported;
     unsigned long long mach_due = 0;
     for (struct knote* kn = knotes; kn; kn = kn->next) {
       if ((kn->filter == EVFILT_READ || kn->filter == EVFILT_WRITE) && kn->enabled && npfd < 64)
         pfd[npfd++] = (struct pollfd){.fd = (int)kn->ident, .events = kn->filter == EVFILT_READ ? POLLIN : POLLOUT};
       if (kn->filter == EVFILT_TIMER && kn->enabled && kn->due < due)
         due = kn->due;
+      if (kn->filter != EVFILT_USER && kn->enabled)
+        idle = 0;
     }
     n = collect(out, n_out, 0, 0, &mach_due);
+    int last = emu_manager_idle(idle && !n);
     emu_unlock(&kq_lock);
     if (n)
       return n;
+    if (last)
+      emu_manager_is_last();
     if (npfd) {
       int r = poll(pfd, (nfds_t)npfd, 0);
       if (r > 0) {

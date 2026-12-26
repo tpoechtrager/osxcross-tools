@@ -32,6 +32,10 @@ The reason is the [virtual clock](../loader/threads.md#clocks) of green threads.
 It only jumps ahead when all threads wait in `emu_fwait`, not while one waits in a system call of the host.  
 `kevent-local.c` therefore waits with `emu_fwait` and checks its descriptors every millisecond.
 
+When `main` leaves with `pthread_exit`, the program ends with its last thread.  
+The manager thread never ends, so it does not count while no timer or source is active.  
+With an active timer or source the program goes on, but macOS can end it before the timer fires.
+
 ## Debugging
 
 libdispatch writes a message before it stops a program, such as `BUG IN CLIENT OF LIBDISPATCH`.  

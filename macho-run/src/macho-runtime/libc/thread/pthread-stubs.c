@@ -186,9 +186,11 @@ static struct thr* T[MAXT + 1] = {[1] = &main_thr};
 static int tmax = 1; /* the highest slot that has a struct */
 volatile unsigned emu_threads; /* started by pthread_create and not ended; free scales the pages it keeps by it */
 /* The threads that have not ended, the main thread and the workers included. When the last one ends, the program calls
-   exit(0), once: a handler of that call can start threads, and their end must not end the program in its middle. */
+   exit(0), once: a handler of that call can start threads, and their end must not end the program in its middle.
+   The manager thread of libdispatch does not count while it is idle, see emu_manager_idle. */
 static volatile int live = 1;
 static volatile int last_ended;
+static int manager_idle; /* under the lock of kevent-local.c */
 
 /* The stacks of the threads by granule: owner[address >> GSHIFT] is the number of the thread whose stack contains the
    address, 0 for the rest. 64-bit programs take the stacks from the mmap area (up to 256 GB, the granule is 512 KB). The
@@ -799,6 +801,36 @@ int emu_worker_create(unsigned long* t, const void* attr, void* (*fn)(void*), vo
   return thread_create(t, attr, fn, arg, 1);
 }
 
+/* The manager thread of libdispatch never ends. On macOS it is a worker of the kernel and does not keep a program running,
+   so it does not count while IDLE: only another thread can give it work. kevent-local.c calls this under its lock: the
+   thread that gives it work counts it again before it can end itself. Returns 1 if no other thread is left: the
+   manager then calls emu_manager_is_last without the lock. */
+int emu_manager_idle(int idle) {
+  if (idle == manager_idle)
+    return 0;
+  manager_idle = idle;
+  if (!idle) {
+    __atomic_add_fetch(&live, 1, SEQ);
+    return 0;
+  }
+  return !__atomic_sub_fetch(&live, 1, SEQ) && !__atomic_load_n(&last_ended, SEQ);
+}
+
+static void* ends(void* arg) {
+  return arg;
+}
+
+/* A new thread calls exit(0) when it ends: the handlers can still use libdispatch, which needs its manager. */
+void emu_manager_is_last(void) {
+  struct attr detached;
+  unsigned long t;
+
+  pthread_attr_init(&detached);
+  detached.detach = 1;
+  if (emu_worker_create(&t, &detached, ends, NULL) && !__atomic_exchange_n(&last_ended, 1, SEQ))
+    exit(0);
+}
+
 /* The thread of a pthread_t, NULL if there is none (never started, or joined). */
 static struct thr* tptr(unsigned long t) {
   struct thr* th = (struct thr*)t;
@@ -883,6 +915,7 @@ void emu_threads_after_fork(void) {
   emu_threads = self != 1;
   live = 1;
   last_ended = 0;
+  manager_idle = 0;
 }
 
 /* --- cancellation --- */
