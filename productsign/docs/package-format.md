@@ -23,6 +23,9 @@ A package is a XAR archive. It consists of a header, a compressed table of conte
 
 An existing signature is replaced, and data that no element refers to is dropped.
 
+A notarization ticket that `stapler` appended to the package is dropped too, with a warning.  
+It belongs to the old signature, so notarize the signed package again.
+
 ## Input that is refused
 
 `productsign` writes nothing if

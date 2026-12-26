@@ -371,6 +371,30 @@ TEST("by default the CMS signature has a time-stamp of the authority") {
   CHECK(!ut::pathExists(setup.output));
 }
 
+TEST("a warning for a stapled notarization ticket that is dropped") {
+  Setup setup;
+  const std::string plain = read(setup.input);
+  const std::vector<std::string> args =
+      setup.args("Developer ID Installer", {"--timestamp=none"});
+  const std::string warning =
+      "productsign: warning: the stapled notarization ticket of the input is "
+      "not kept; the signed package has to be notarized again\n";
+  CHECK(harness::runTool(args).err.find(warning) == std::string::npos);
+
+  // As stapler appends it: an empty trailer of type 1, the ticket, and a
+  // trailer of type 2 with its length.
+  const std::string ticket = "s8ch of the ticket";
+  const std::string stapled =
+      plain + std::string("t8lr\1\0\1\0\0\0\0\0\0\0\0\0", 16) + ticket +
+      std::string("t8lr\1\0\2\0\x12\0\0\0\0\0\0\0", 16);
+  REQUIRE(ticket.size() == 0x12);
+  REQUIRE(ut::writeFile(setup.input, stapled));
+  const harness::Result result = harness::runTool(args);
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, warning);
+  CHECK(read(setup.output).find(ticket) == std::string::npos);
+}
+
 TEST("an existing output is replaced and a damaged input is refused") {
   Setup setup;
   REQUIRE(ut::writeFile(setup.output, "old"));

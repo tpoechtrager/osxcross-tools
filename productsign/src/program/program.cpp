@@ -14,10 +14,12 @@
 #include "program/program.h"
 
 #include <cerrno>
+#include <cstring>
 
 #include "common/base/http/http.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/build-info.h"
+#include "common/base/util/bytes.h"
 #include "common/base/util/signing-time.h"
 #include "common/base/util/text.h"
 #include "common/crypto/cms/timestamp-client.h"
@@ -104,6 +106,24 @@ const char *describeTimestamp(cms::TimestampOutcome outcome) {
   default:
     return "the timestamp service is not available";
   }
+}
+
+// Whether stapler has appended a notarization ticket to the package: the
+// file then ends with the ticket and 16 bytes, "t8lr", the version, the type
+// 2 and the length of the ticket (little-endian; measured with a notarized
+// package).
+bool hasStapledTicket(const archive::Source &source) {
+  uint8_t trailer[16];
+  std::string error;
+
+  if (source.size() < sizeof(trailer) ||
+      !source.read(source.size() - sizeof(trailer), trailer, sizeof(trailer),
+                   error))
+    return false;
+
+  const uint32_t length = util::readLE32(trailer + 8);
+  return !memcmp(trailer, "t8lr", 4) && util::readLE16(trailer + 6) == 2 &&
+         length != 0 && length <= source.size() - sizeof(trailer);
 }
 
 int fail(std::ostream &err, const std::string &message) {
@@ -194,6 +214,10 @@ int run(const std::vector<std::string> &args, std::ostream &out,
   if (!reader.open(source, error))
     return fail(err, "Can't read input product archive \"" + options.input +
                          "\"");
+
+  if (hasStapledTicket(source))
+    err << "productsign: warning: the stapled notarization ticket of the "
+           "input is not kept; the signed package has to be notarized again\n";
 
   archive::XarSignSettings settings;
   settings.identity = &identity;
