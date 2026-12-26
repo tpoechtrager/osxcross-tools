@@ -35,6 +35,7 @@
 #include "dmg/write.h"
 #include "common/base/http/http.h"
 #include "identity/identity.h"
+#include "policy/arch.h"
 #include "policy/names.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
@@ -481,10 +482,12 @@ bool hasSignature(const util::Bytes &data, bool &linkerSigned) {
   return found;
 }
 
-// "app bundle with Mach-O thin (arm64)" or "bundle with ...".
+// "app bundle with Mach-O thin (arm64)" or "bundle with ...". 'code', if not
+// empty, is the format of the executable.
 // Apple's codesign calls a bundle an app bundle by CFBundlePackageType,
 // not by its name.
-std::string getBundleFormat(const bundle::Bundle &bundle) {
+std::string getBundleFormat(const bundle::Bundle &bundle,
+                            const std::string &code = std::string()) {
   util::Bytes data;
   macho::Container container;
   std::string error;
@@ -503,7 +506,7 @@ std::string getBundleFormat(const bundle::Bundle &bundle) {
     return "bundle";
 
   return std::string(app ? "app bundle with " : "bundle with ") +
-         display::getFormat(container);
+         (code.empty() ? display::getFormat(container) : code);
 }
 
 // Reject aliases of the input before opening the output for writing.
@@ -1050,9 +1053,14 @@ int verifyFile(const Options &options, const std::string &path) {
     }
   }
 
-  if (result.status == verify::NO_ARCHITECTURE)
+  if (result.status == verify::NO_ARCHITECTURE) {
+    // Apple's codesign has this message for numbers.
+    if (policy::isNumericArchitecture(options.architecture))
+      return fail(path, Unsuitable);
+
     return fail(path, "architecture " + options.architecture +
                           " not found in the file");
+  }
 
   const char *message = verify::getMessage(result.status);
 
@@ -1218,14 +1226,8 @@ std::vector<signature::EmbeddedSignature> readMachOSignatures(
     const macho::Container &container) {
   std::vector<signature::EmbeddedSignature> signatures;
 
-  for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/true)) {
+  for (size_t i : policy::selectSlices(container, options.architecture)) {
     const macho::Slice &entry = container.slices[i];
-
-    if (!options.architecture.empty() &&
-        macho::getArchName(entry.cpuType, entry.cpuSubtype) !=
-            options.architecture)
-      continue;
-
     const util::Bytes slice(
         data.begin() + static_cast<ptrdiff_t>(entry.offset),
         data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
@@ -1450,16 +1452,8 @@ int displayFile(const Options &options, const std::string &path) {
   if (!macho::parseContainer(data, container, error))
     return fail(path, error);
 
-  std::vector<size_t> selected;
-
-  for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/true)) {
-    const macho::Slice &slice = container.slices[i];
-
-    if (options.architecture.empty() ||
-        macho::getArchName(slice.cpuType, slice.cpuSubtype) ==
-            options.architecture)
-      selected.push_back(i);
-  }
+  std::vector<size_t> selected =
+      policy::selectSlices(container, options.architecture);
 
   if (selected.empty())
     return fail(path, Unsuitable);
@@ -1486,13 +1480,16 @@ int displayFile(const Options &options, const std::string &path) {
 
     display::Description description;
     description.executable = getShownPath(opened, codePath);
-    description.format = display::getFormat(container);
-
-    if (options.external && !options.architecture.empty())
-      description.format = "Mach-O thin (" + options.architecture + ")";
+    // As Apple's codesign, -a shows a universal file as a thin one.
+    const std::string thin =
+        policy::isSingleArchitecture(options.architecture)
+            ? "Mach-O thin (" +
+                  macho::getArchName(entry.cpuType, entry.cpuSubtype) + ")"
+            : std::string();
+    description.format = thin.empty() ? display::getFormat(container) : thin;
 
     if (!opened.root.empty()) {
-      description.format = getBundleFormat(opened);
+      description.format = getBundleFormat(opened, thin);
       description.hasInfoPlist = true;
       description.infoPlistData = opened.infoPlistData;
       description.infoPlist = opened.infoPlist;

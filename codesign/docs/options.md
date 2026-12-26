@@ -4,6 +4,7 @@
 - [Signing](#signing)
 - [Checking](#checking)
 - [Showing](#showing)
+- [Architectures](#architectures)
 - [Other options](#other-options)
 - [Environment variables](#environment-variables)
 - [Exit statuses](#exit-statuses)
@@ -56,7 +57,7 @@ The exit status is that of the error that ends the run. With `--continue`, it is
 | `--strict[=all\|symlinks\|sideband\|none]`, `--no-strict` | Choose the [additional checks](verifying.md#checking-an-app) for apps. |
 | `--ignore-resources` | Check only the main program and `Info.plist`. |
 | `-R`, `--test-requirement <file>` | Check a [requirement](verifying.md#checking-who-signed-it). Text needs a `=` in front; `-R-` reads it from the standard input. |
-| `-a`, `--architecture <name>` | Check only this architecture. |
+| `-a`, `--architecture <name>` | Check only this [architecture](#architectures). |
 | `-D`, `--detached <file>` | Use this detached signature. |
 
 ## Showing
@@ -67,8 +68,16 @@ The exit status is that of the error that ends the run. With `--continue`, it is
 | `--xml`, `--der` | Write the entitlements as XML or in the binary DER format. |
 | `-r <file>` | Write the requirements to a file, or to the terminal with `-r-`. |
 | `--extract-certificates[=<prefix>]` | Write the certificates to files. The default prefix is `codesign`. |
-| `-a <name>`, `--all-architectures` | Show this architecture or all of them. |
+| `-a <name>`, `--all-architectures` | Show this [architecture](#architectures) or all of them. |
 | `-D`, `--detached <file>` | Show this detached signature. |
+
+## Architectures
+
+`-a` takes a name, such as `x86_64` or `arm64e`, or the numbers of the CPU type and subtype.  
+`-a 16777228` is `arm64`, and `-a 16777228,2` is `arm64e`. Numbers can be hexadecimal, as in `0x0100000c`.
+
+With numbers, one architecture of the CPU type is chosen. If the subtype is missing or the file does  
+not have it, `codesign` takes the one for all CPUs of the type, such as `arm64` before `arm64e`.
 
 ## Other options
 

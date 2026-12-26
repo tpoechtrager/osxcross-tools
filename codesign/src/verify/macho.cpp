@@ -19,6 +19,7 @@
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
 #include "common/base/macho/macho.h"
+#include "policy/arch.h"
 
 namespace verify {
 
@@ -173,14 +174,10 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
 
   bool found = false;
 
-  for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/true)) {
+  for (size_t i : policy::selectSlices(container, options.architecture)) {
     const macho::Slice &entry = container.slices[i];
     const std::string arch =
         macho::getArchName(entry.cpuType, entry.cpuSubtype);
-
-    if (!options.architecture.empty() && arch != options.architecture)
-      continue;
-
     found = true;
     const util::Bytes slice(
         data.begin() + static_cast<ptrdiff_t>(entry.offset),

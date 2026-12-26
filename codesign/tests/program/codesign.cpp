@@ -652,3 +652,48 @@ TEST("no library validation for i386") {
   CHECK_CONTAINS(result.err,
                  "library validation flag cannot be used with an i386 binary");
 }
+
+TEST("-a takes the numbers of a CPU type and subtype") {
+  const std::string path = harness::copyMachO("universal3", "fat");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+
+  struct Case {
+    const char *argument;
+    const char *architecture;
+  };
+
+  // universal3 has x86_64, arm64e and arm64. The choice is that of Apple's
+  // codesign of macOS 27.
+  const Case cases[] = {
+      {"16777228", "arm64"},    {"0x0100000c", "arm64"},
+      {"16777228,0", "arm64"},  {"16777228,2", "arm64e"},
+      {"16777228,99", "arm64"}, {"16777228,", "arm64"},
+      {"16777228,0x80000002", "arm64"}, {"16777223", "x86_64"},
+      {"arm64e", "arm64e"},
+  };
+
+  for (const Case &c : cases) {
+    ut::Context context(c.argument);
+    ut::RunResult result =
+        harness::runCodesign({"-d", "-v", "-a", c.argument, path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.err, std::string("Format=Mach-O thin (") +
+                                   c.architecture + ")\n");
+    CHECK_EQ(harness::runCodesign({"-v", "-a", c.argument, path}).exitCode,
+             0);
+  }
+
+  ut::RunResult result = harness::runCodesign({"-d", "-v", "-a", "0", path});
+  CHECK_CONTAINS(result.err, "Format=Mach-O universal (");
+
+  for (const char *option : {"-v", "-d"}) {
+    ut::Context context(option);
+
+    for (const char *missing : {"7", "12", "99"}) {
+      result = harness::runCodesign({option, "-a", missing, path});
+      CHECK_EQ(result.exitCode, 1);
+      CHECK_EQ(result.err, path + ": object file format unrecognized, "
+                                  "invalid, or unsuitable\n");
+    }
+  }
+}
