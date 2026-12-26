@@ -6,6 +6,7 @@
 - [Showing](#showing)
 - [Architectures](#architectures)
 - [Other options](#other-options)
+- [File list](#file-list)
 - [Environment variables](#environment-variables)
 - [Exit statuses](#exit-statuses)
 
@@ -86,9 +87,18 @@ not have it, `codesign` takes the one for all CPUs of the type, such as `arm64` 
 |---|---|
 | `--verbose[=<n>]` | Print more. `--verbose=2` is the same as adding `vv`. |
 | `--bundle-version <version>` | Use this version of a framework. |
-| `--file-list <file>` | When signing or showing, append the names of the files with the signature. |
+| `--file-list <file>` | When signing or showing, append the names of the [files with the signature](#file-list). |
 | `--continue` | Go on with the next file after an error. |
 | `--version` | Print the commit and the build date (extension). |
+
+## File list
+
+For an app, `--file-list` names the main program and `_CodeSignature/CodeResources`.  
+An app without a main program has its `Info.plist` and the files in `_CodeSignature/` instead.
+
+It does not name every file that changes. With `--deep`, the files of nested code are missing,  
+as are a detached signature and files that `--strip-disallowed-xattrs` cleaned. Apple's tool  
+behaves the same way, although its man page says that files which are not listed did not change.
 
 ## Environment variables
 
