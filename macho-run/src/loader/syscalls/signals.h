@@ -103,6 +103,9 @@ public:
   // The guest asked for SA_NOCLDWAIT (or SIG_IGN) for SIGCHLD. With --native the host never gets that flag: the
   // loader reaps its helper itself, so sysWait() emulates it for the children of the guest.
   bool noChildWait() const { return chldFlags & 32; }
+  // Whether the loader inherited an ignored SIGABRT. It has no handler of its own for it, so nothing else needs a
+  // sigaction of SIGABRT: glibc 2.41 and newer block one while a posix_spawn of the process waits for a FIFO.
+  bool hostIgnoresAbort() const { return abortIgnored; }
   // Takes the children that the handler has reaped out of those of the program.
   void dropReaped();
 
@@ -157,6 +160,7 @@ private:
   uint64_t tramp = 0; // emu_sigtramp of the runtime
   uint32_t procPending = 0;
   uint32_t chldFlags = 0; // SA_NOCLDSTOP and SA_NOCLDWAIT of the process, from the sigaction of SIGCHLD
+  bool abortIgnored = false;
   Info procInfo[NSIG_D];
   std::map<uint64_t, Thread> threads;
 

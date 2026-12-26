@@ -15,6 +15,7 @@
 #include <climits>
 #include <csignal>
 #include <cstring>
+#include <memory>
 #include <dirent.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -96,7 +97,7 @@ static void hostSigset(uint32_t darwin, sigset_t* out) {
 // The signals of the child: the mask of the guest (a new loader takes it from the host, see Signals) and the
 // signals to reset to the default action. The loader ignores SIGPIPE, the guest may not: a host program must not
 // inherit what only the loader ignores.
-static void childSignals(const Syscalls::SpawnAttr* attr, sigset_t* mask, sigset_t* def) {
+static void childSignals(const Syscalls::SpawnAttr* attr, bool abortIgnored, sigset_t* mask, sigset_t* def) {
   if (attr) {
     hostSigset(attr->sigmask, mask);
   } else {
@@ -114,7 +115,7 @@ static void childSignals(const Syscalls::SpawnAttr* attr, sigset_t* mask, sigset
     struct sigaction old;
 
     if (h && h != SIGKILL && h != SIGSTOP && !(attr && (attr->sigignored >> (i - 1) & 1)) &&
-        sigaction(h, nullptr, &old) == 0 && old.sa_handler == SIG_IGN) {
+        (h == SIGABRT ? abortIgnored : sigaction(h, nullptr, &old) == 0 && old.sa_handler == SIG_IGN)) {
       sigaddset(def, h);
     }
   }
@@ -521,7 +522,7 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 
   ev.push_back(nullptr);
   sigset_t mask, def;
-  childSignals(attr, &mask, &def);
+  childSignals(attr, machine.sigs.hostIgnoresAbort(), &mask, &def);
 
 #ifdef __linux__
   native::RunnerAffinity::ForSpawn affinity;
@@ -557,6 +558,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     sigset_t oldMask;
     memset(&dfl, 0, sizeof(dfl));
     dfl.sa_handler = SIG_DFL;
+
+    // execve resets a handler of SIGABRT itself; a sigaction could wait for a posix_spawn of another thread.
+    if (!machine.sigs.hostIgnoresAbort()) {
+      sigdelset(&def, SIGABRT);
+    }
 
     for (int s = 1; s < 32; s++) {
       if (sigismember(&def, s) == 1) {
@@ -619,6 +625,54 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
 
+  // The open of a FIFO waits for the other end, maybe in another thread of the program, and posix_spawn returns only
+  // after the file actions. With real threads the lock is released for it. The other threads can then close and reuse
+  // descriptors, so the child gets them from copies that only the loader knows.
+  bool waits = false;
+
+  if (actions && machine.cpu().realThreads()) {
+    for (auto& a : *actions) {
+      struct stat st;
+
+      waits |= a.kind == Action::Open && !(a.arg & O_NONBLOCK) && stat(inChild(a.path).c_str(), &st) == 0 &&
+               S_ISFIFO(st.st_mode);
+    }
+  }
+
+  struct Copies {
+    std::vector<std::pair<int, int>> fds; // the number in the child and the copy
+
+    ~Copies() {
+      for (auto& fd : fds) {
+        close(fd.second);
+      }
+    }
+  } copies;
+  std::unique_ptr<LoaderFdLimit> raised; // the file actions refuse a copy above the limit of the program
+
+  if (waits) {
+    raised.reset(new LoaderFdLimit);
+    std::set<int> all = files;
+    all.insert({0, 1, 2});
+
+    for (int fd : all) {
+      int copy = fcntl(fd, F_DUPFD_CLOEXEC, fdBase());
+
+      if (copy < 0 && errno != EBADF) {
+        const int e = errno;
+
+        posix_spawn_file_actions_destroy(&fa);
+        posix_spawnattr_destroy(&sa);
+        throw std::system_error(e, std::generic_category());
+      }
+
+      if (copy >= 0) {
+        copies.fds.emplace_back(fd, copy);
+        posix_spawn_file_actions_adddup2(&fa, copy, fd);
+      }
+    }
+  }
+
   // Clears close-on-exec in the child only.
   auto inherit = [&fa](int fd) {
 #ifdef __APPLE__
@@ -631,7 +685,7 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   // POSIX_SPAWN_CLOEXEC_DEFAULT: only the descriptors that the file actions name reach the child.
   const bool closeDefault = flags & SpawnCloexecDefault;
 
-  if (!closeDefault) {
+  if (!closeDefault && !waits) {
     for (int fd : files) {
       if (fd > 2 && !cloexec.count(fd)) {
         inherit(fd);
@@ -692,7 +746,7 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 
   // Standard descriptors never have close-on-exec on the host. One that took the number of a closed one was made
   // with it.
-  for (int fd = 0; fd <= 2; fd++) {
+  for (int fd = 0; fd <= 2 && !waits; fd++) {
     if ((closeDefault || cloexec.count(fd)) && !named.count(fd)) {
       posix_spawn_file_actions_addclose(&fa, fd);
     } else {
@@ -700,8 +754,18 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     }
   }
 
+  // The dup2 of a copy has cleared close-on-exec: close what the child must not get.
+  for (auto& fd : copies.fds) {
+    if ((closeDefault || cloexec.count(fd.first)) && !named.count(fd.first)) {
+      posix_spawn_file_actions_addclose(&fa, fd.first);
+    }
+  }
+
+  raised.reset();
+
   pid_t pid;
-  int rc = posix_spawn(&pid, path.c_str(), &fa, &sa, av.data(), ev.data());
+  auto spawn = [&] { return posix_spawn(&pid, path.c_str(), &fa, &sa, av.data(), ev.data()); };
+  int rc = waits ? machine.unlocked(spawn) : spawn();
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&sa);
 
@@ -743,7 +807,8 @@ void Syscalls::applyActions(const std::vector<SpawnAction>& actions, const Spawn
         break;
 
       case Action::Open: {
-        int fd = open(a.path.c_str(), a.arg | O_CLOEXEC, (mode_t)a.mode);
+        // The open of a FIFO waits, maybe for another thread of the program.
+        int fd = machine.unlocked([&] { return open(a.path.c_str(), a.arg | O_CLOEXEC, (mode_t)a.mode); });
 
         if (fd < 0) {
           fail(errno);

@@ -277,6 +277,8 @@ Signals::Signals(Machine& m) : m(m) {
     }
   }
 
+  abortIgnored = act[D_ABRT].handler == 1;
+
   if (act[D_CHLD].handler == 1) {
     // As on macOS, the program can still wait for its children: only its own sigaction gives it SA_NOCLDWAIT.
     setHostAction(D_CHLD);
@@ -945,7 +947,10 @@ void Signals::defaultAction(int sig) {
 #ifdef __linux__
     prctl(PR_SET_DUMPABLE, 0); // a core_pattern that pipes to a program ignores the limit of 0, and sets the core bit
 #endif
-    signal(hs, SIG_DFL);
+    if (hs != SIGABRT || abortIgnored) {
+      signal(hs, SIG_DFL);
+    }
+
     sigset_t s;
     sigemptyset(&s);
     sigaddset(&s, hs);

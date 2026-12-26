@@ -43,6 +43,11 @@ All host descriptors above 2 have the close-on-exec flag set.
 This way, no descriptor of the loader leaks into another program.  
 The flag that the program sees is kept in a table and applied when it starts a program.
 
+`posix_spawn` returns only after the file actions, and the open of a FIFO in them waits for the other  
+end. With real threads, the loader releases its lock for that call. It first copies the descriptors to  
+numbers that only it knows, so that the child gets them as they were at the call. Other opens that can  
+wait are not detected. A program that ends while such a call waits leaves the child behind.
+
 ## fork
 
 Under Unicorn, `fork` copies the loader, which contains the whole program.

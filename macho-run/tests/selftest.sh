@@ -519,6 +519,11 @@ if [ "$NATIVE_OPT" != --native ] && [ $MACHO_RUN_ARCH != armv6 ]; then
 long-waits long-waits 0 -- --timeout 120
 long-waits-fixed long-waits 0 -- --timeout 120 --fixed-clock --env FIXED=1"
 fi
+# The file action that waits for a FIFO needs real threads.
+if [ "$NATIVE_OPT" = --native ]; then
+  TABLE="$TABLE
+spawn-fifo spawn-fifo 0 -- --timeout 30"
+fi
 # A sigwait that no signal can end. Real threads wait for ever.
 if [ "$NATIVE_OPT" != --native ]; then
   TABLE="$TABLE
