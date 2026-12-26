@@ -375,6 +375,66 @@ void writeValue(const plist::Value &value, size_t level, std::string &out) {
   }
 }
 
+void writeCompactValue(const plist::Value &value, std::string &out) {
+  const bool dict = value.isDict();
+
+  if (!dict && !value.isArray()) {
+    writeValue(value, 0, out);
+    return;
+  }
+
+  out += dict ? '{' : '[';
+
+  for (size_t i = 0; i < value.size(); ++i) {
+    if (i)
+      out += ',';
+
+    if (dict)
+      out += escape(value.keys[i]) + ":";
+
+    writeCompactValue(value.values[i], out);
+  }
+
+  out += dict ? '}' : ']';
+}
+
+void formatValue(const Value &value, size_t level, std::string &out) {
+  switch (value.type) {
+  case Value::NONE:
+    out += "null";
+    return;
+  case Value::STRING:
+    out += escape(value.string);
+    return;
+  case Value::NUMBER:
+    out += value.string;
+    return;
+  case Value::BOOLEAN:
+    out += value.boolean ? "true" : "false";
+    return;
+  case Value::OBJECT:
+  case Value::ARRAY:
+    break;
+  }
+
+  const bool object = value.isObject();
+  out += object ? '{' : '[';
+
+  for (size_t i = 0; i < value.size(); ++i) {
+    out += (i ? ",\n" : "\n") + std::string(2 * (level + 1), ' ');
+
+    if (object)
+      out += escape(value.keys[i]) + ": ";
+
+    formatValue(value.values[i], level + 1, out);
+  }
+
+  if (value.size())
+    out += "\n" + std::string(2 * level, ' ');
+
+  out += object ? '}' : ']';
+}
+
 } // unnamed namespace
 
 const Value &Value::operator[](const char *key) const {
@@ -443,6 +503,18 @@ std::string write(const plist::Value &value) {
   std::string out;
   writeValue(value, 0, out);
   return out + "\n";
+}
+
+std::string writeCompact(const plist::Value &value) {
+  std::string out;
+  writeCompactValue(value, out);
+  return out;
+}
+
+std::string format(const Value &value) {
+  std::string out;
+  formatValue(value, 0, out);
+  return out;
 }
 
 } // namespace json

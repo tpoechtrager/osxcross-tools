@@ -417,3 +417,37 @@ TEST("strings, numbers, booleans and empty containers") {
            "  null\n"
            "]\n");
 }
+
+// The expected texts are those of json.dumps() of Python, with
+// separators=(",", ":"), and with indent=2 and ensure_ascii=False.
+TEST("compact output keeps the order of the members") {
+  plist::Value list = plist::makeArray();
+  list.append(plist::makeInteger(-1));
+  list.append(plist::makeBoolean(true));
+  list.append(plist::makeDict());
+  plist::Value root = plist::makeDict();
+  root.set("z", plist::makeString("a \"b\"\n"));
+  root.set("a", list);
+  root.set("e", plist::makeArray());
+  CHECK_EQ(json::writeCompact(root),
+           "{\"z\":\"a \\\"b\\\"\\n\",\"a\":[-1,true,{}],\"e\":[]}");
+}
+
+TEST("format() keeps what the reader found") {
+  json::Value value;
+  REQUIRE(json::parse("{\"z\":[1e3,null,{\"b\":\"\\u00e9/\"}],\"a\":{},"
+                      "\"c\":[],\"a\":false}",
+                      value));
+  CHECK_EQ(json::format(value), "{\n"
+                                "  \"z\": [\n"
+                                "    1e3,\n"
+                                "    null,\n"
+                                "    {\n"
+                                "      \"b\": \"\xc3\xa9/\"\n"
+                                "    }\n"
+                                "  ],\n"
+                                "  \"a\": {},\n"
+                                "  \"c\": [],\n"
+                                "  \"a\": false\n"
+                                "}");
+}

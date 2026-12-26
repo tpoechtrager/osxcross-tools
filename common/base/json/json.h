@@ -85,6 +85,14 @@ bool compareKeys(const std::string &a, const std::string &b);
 // UTF-8; control characters are written as escapes.
 std::string write(const plist::Value &value);
 
+// The same without any white space, and with the members of dictionaries in
+// their own order, for data that is sent over a network.
+std::string writeCompact(const plist::Value &value);
+
+// Writes a value of parse() for people: two spaces per level, ": " after a
+// key, and the members in their own order. No line break at the end.
+std::string format(const Value &value);
+
 } // namespace json
 
 #endif // OSXCROSS_COMMON_BASE_JSON_JSON_H
