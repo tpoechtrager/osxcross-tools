@@ -88,7 +88,7 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
-COMMON_MODULES = formats
+COMMON_MODULES = formats codesign
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk

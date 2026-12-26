@@ -7,6 +7,7 @@
 The output shows the result after `Status:`, then the time of the timestamp and the certificates.
 
 - [Results](#results)
+- [Notarization](#notarization)
 - [Trusting your own certificates](#trusting-your-own-certificates)
 - [Expired certificates](#expired-certificates)
 
@@ -25,6 +26,21 @@ The output shows the result after `Status:`, then the time of the timestamp and 
 
 The check does not use the network, so it does not notice that a certificate has been revoked.  
 It also does not know the trust settings of a Mac.
+
+## Notarization
+
+For a package that Apple's notary service accepted, the output has this line after `Status:`:
+
+```
+   Notarization: trusted by the Apple notary service
+```
+
+`pkgutil` reads the ticket that `stapler staple` puts into the package.  
+It checks the signature of the ticket, and that the ticket is for this package.
+
+A missing line does not mean that a package is not notarized. The ticket may not be in the package.  
+Apple's `pkgutil` also asks Apple's service in this case, and prints the line if the service knows the package.  
+Apple can also withdraw a ticket later. Only the service knows this.
 
 ## Trusting your own certificates
 

@@ -65,7 +65,7 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
-COMMON_MODULES = formats
+COMMON_MODULES = formats codesign
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
 COMMON_PCH = $(PCH)

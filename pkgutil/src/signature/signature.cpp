@@ -21,10 +21,13 @@
 #include "common/base/util/bytes.h"
 #include "common/base/util/civil-time.h"
 #include "common/base/util/file.h"
+#include "common/codesign/ticket/ticket.h"
 #include "common/crypto/crypto.h"
 #include "common/crypto/x509/x509.h"
+#include "common/formats/archive/apple-roots.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/xar-signature.h"
+#include "common/formats/archive/xar-ticket.h"
 #include "common/formats/archive/xar.h"
 
 namespace signature {
@@ -97,6 +100,23 @@ void printChain(const std::vector<x509::Certificate> &chain, int64_t now,
   out << "\n";
 }
 
+// Whether the package has a ticket of the notary service that is signed under
+// one of 'roots' and names this package.
+bool isNotarized(const archive::XarReader &reader,
+                 const std::vector<util::Bytes> &roots) {
+  const util::Bytes &digest = reader.tocDigest();
+  util::Bytes data;
+  ticket::Ticket ticket;
+  std::string error;
+
+  return archive::readXarTicket(reader.getSource(), data, error) &&
+         !data.empty() && ticket::parse(data, ticket, error) &&
+         ticket::verify(ticket, roots, error) &&
+         ticket::contains(ticket,
+                          digest.size() == 20 ? crypto::SHA1 : crypto::SHA256,
+                          digest);
+}
+
 // Adds the roots of the file named by OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS. An
 // unset or empty variable adds none.
 bool readExtraRoots(std::vector<util::Bytes> &roots, std::string &error) {
@@ -136,8 +156,19 @@ bool readExtraRoots(std::vector<util::Bytes> &roots, std::string &error) {
 
 } // unnamed namespace
 
+std::vector<util::Bytes> getTicketRoots() {
+  std::vector<util::Bytes> roots;
+
+  for (const archive::AppleRootCertificate &root :
+       archive::getAppleRootCertificates())
+    roots.push_back(root.der);
+
+  return roots;
+}
+
 int checkSignature(const std::string &path, std::ostream &out,
-                   std::ostream &err) {
+                   std::ostream &err,
+                   const std::vector<util::Bytes> &ticketRoots) {
   std::vector<util::Bytes> extraRoots;
   std::string error;
 
@@ -218,6 +249,10 @@ int checkSignature(const std::string &path, std::ostream &out,
                              : "signed by a developer certificate issued by "
                                "Apple for distribution")
         << "\n";
+
+    if (isNotarized(reader, ticketRoots))
+      out << Indent
+          << "Notarization: trusted by the Apple notary service\n";
 
     printTimestamp(detail, out);
     printChain(detail.path, now, out);

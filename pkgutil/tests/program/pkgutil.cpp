@@ -18,16 +18,20 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <sstream>
 
 #include "common/base/util/text.h"
 #include "common/crypto/cms/cms.h"
 #include "common/crypto/x509/x509.h"
 #include "common/formats/archive/xar-sign.h"
+#include "common/formats/archive/xar.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
+#include "common/tests/harness/tickets.h"
 #include "common/tests/harness/timestamps.h"
 #include "common/tests/harness/xar-fixtures.h"
 #include "harness/run.h"
+#include "signature/signature.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -191,6 +195,85 @@ TEST("a signature that a root of the system trusts") {
                certificateBlock(setup.pki + "/root.pem", "Test Root CA", 3,
                                 true) +
                "\n");
+}
+
+TEST("the line of the notary service needs a ticket for the package") {
+  Setup setup;
+  const std::string path = setup.sign("developer-id-installer", "n.pkg");
+  const std::string untrusted = setup.sign("mac-installer", "u.pkg");
+  const harness::TicketAuthority authority = harness::makeTicketAuthority();
+  const harness::TicketAuthority other = harness::makeTicketAuthority("other");
+  const auto getDigest = [](const std::string &package) {
+    const util::Bytes data = util::toBytes(read(package));
+    archive::MemorySource source(data);
+    archive::XarReader reader;
+    std::string error;
+    REQUIRE(reader.open(source, error));
+    return reader.tocDigest();
+  };
+  const auto staple = [](const std::string &package, const std::string &name,
+                         const util::Bytes &ticket) {
+    const std::string stapled = ut::tmpDir() + "/" + name;
+    REQUIRE(ut::writeFile(
+        stapled,
+        read(package) + util::toString(harness::makeXarTrailer(ticket))));
+    return stapled;
+  };
+  const auto makeTicket = [&](const util::Bytes &digest) {
+    return harness::signTicket(
+        authority, harness::makeTicketPayload({{1, digest}}, time(nullptr)));
+  };
+  const util::Bytes ticket = makeTicket(getDigest(path));
+  util::Bytes changed = ticket;
+  changed[changed.size() - 1] ^= 1;
+
+  const struct {
+    const char *name;
+    std::string path;
+    util::Bytes root;
+    bool notarized;
+  } cases[] = {
+      {"stapled", staple(path, "a.pkg", ticket), authority.rootDER, true},
+      {"no ticket", path, authority.rootDER, false},
+      {"another root", staple(path, "b.pkg", ticket), other.rootDER, false},
+      {"changed", staple(path, "c.pkg", changed), authority.rootDER, false},
+      {"another package",
+       staple(path, "d.pkg", makeTicket(util::Bytes(20, 7))),
+       authority.rootDER, false},
+      {"no ticket inside", staple(path, "e.pkg", util::Bytes(30, 7)),
+       authority.rootDER, false},
+  };
+  setenv("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS", setup.roots.c_str(), 1);
+
+  for (const auto &entry : cases) {
+    ut::Context context(entry.name);
+    std::ostringstream out, err;
+    CHECK_EQ(signature::checkSignature(entry.path, out, err, {entry.root}), 0);
+    CHECK_CONTAINS(
+        out.str(),
+        std::string(
+            "   Status: signed by a certificate trusted on this system\n") +
+            (entry.notarized
+                 ? "   Notarization: trusted by the Apple notary service\n"
+                 : "") +
+            "   Certificate Chain:\n");
+  }
+
+  // The program accepts only Apple's roots for tickets, whatever the
+  // variable names.
+  ut::writeFile(setup.roots, read(setup.roots) + read(authority.root));
+  harness::Result result = setup.check(cases[0].path, true);
+  CHECK_EQ(result.status, 0);
+  CHECK(!ut::contains(result.out, "Notarization"));
+
+  // The signer of the package comes first.
+  unsetenv("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS");
+  std::ostringstream out, err;
+  CHECK_EQ(signature::checkSignature(
+               staple(untrusted, "f.pkg", makeTicket(getDigest(untrusted))),
+               out, err, {authority.rootDER}),
+           1);
+  CHECK(!ut::contains(out.str(), "Notarization"));
 }
 
 TEST("a signature of a root that is not trusted") {
