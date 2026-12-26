@@ -277,8 +277,13 @@ bool getTimestampToken(const http::URL &url, const util::Bytes &signature,
   static const char *const NotValid = "The timestamp was not valid.";
   std::string detail;
 
+  // DigiCert and Sectigo refuse a request that names the policy.
+  http::URL apple;
+  http::parseURL(DefaultTimestampURL, apple);
+  const bool withPolicy = url.host == apple.host;
+
   switch (cms::requestTimestamp(url, crypto::SHA256, signature,
-                                timeoutSeconds, token, detail)) {
+                                timeoutSeconds, token, detail, withPolicy)) {
   case cms::TIMESTAMP_OK:
     return true;
   case cms::TIMESTAMP_NO_RANDOM:

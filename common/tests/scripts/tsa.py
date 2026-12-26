@@ -67,10 +67,11 @@ def setup(directory, openssl, dates):
                 % (path("serial"), path("tsa.pem"), path("tsa.key")))
 
 
-# The offsets of a byte of the message imprint and of the nonce in the
-# requests of Apple's codesign.
+# The offsets of a byte of the message imprint and of the last one of the
+# nonce in the requests. The policy between them can be missing, so that of the
+# nonce counts from the end, where the three bytes of certReq follow.
 IMPRINT_OFFSET = 30
-NONCE_OFFSET = 70
+NONCE_OFFSET = -4
 
 
 def serve(directory, openssl, mode):
@@ -101,7 +102,8 @@ def serve(directory, openssl, mode):
                 self.answer(200, reply(body), mode == "chunked")
             elif mode in ("badimprint", "badnonce"):
                 at = IMPRINT_OFFSET if mode == "badimprint" else NONCE_OFFSET
-                changed = body[:at] + bytes([body[at] ^ 1]) + body[at + 1:]
+                changed = bytearray(body)
+                changed[at] ^= 1
                 self.answer(200, reply(changed))
             elif mode.startswith("status:"):
                 self.answer(200, bytes([0x30, 0x05, 0x30, 0x03, 0x02, 0x01,

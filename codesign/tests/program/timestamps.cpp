@@ -69,6 +69,12 @@ TEST("sign with a time-stamp") {
   CHECK_CONTAINS(head, "POST /ts HTTP/1.1\n");
   CHECK_CONTAINS(head, "Content-Type: application/timestamp-query\n");
 
+  // DigiCert and Sectigo refuse a request with the policy of Apple's codesign.
+  CHECK_CONTAINS(harness::runOpenSSL({"ts", "-query", "-in",
+                                      tsa + "/request-1.der", "-text"})
+                     .out,
+                 "Policy OID: unspecified");
+
   // The token of the reply is in the CMS signature, and openssl accepts it
   // for the request.
   const std::string cmsFile = ut::tmpDir() + "/cms.der";
