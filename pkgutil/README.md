@@ -1,15 +1,62 @@
 # pkgutil
 
-`pkgutil` inspects and repacks macOS installer packages (`.pkg`) on Linux, BSD and macOS.  
-Commands that access the macOS receipt database exit with status 2.
+`pkgutil` shows what is in a macOS installer package (`.pkg`), checks its signature and unpacks it.  
+It can also build a package again after you changed it.
+
+It takes the same options as Apple's `pkgutil` and runs on Linux, \*BSD and macOS.
 
 ## Contents
 
+- [Listing the files](#listing-the-files)
+- [Unpacking a package](#unpacking-a-package)
+- [Changing a package](#changing-a-package)
 - [Checking a signature](#checking-a-signature)
-- [Listing package contents](#listing-package-contents)
-- [Expanding and flattening packages](#expanding-and-flattening-packages)
+- [Limits](#limits)
 - [Documentation](#documentation)
 - [License](#license)
+
+## Listing the files
+
+[Build](../README.md#building) `pkgutil`, then list the files that a package installs:
+
+```sh
+./pkgutil --payload-files Example.pkg
+```
+
+```text
+.
+./usr
+./usr/local
+./usr/local/bin
+./usr/local/bin/example
+```
+
+## Unpacking a package
+
+`--expand-full` unpacks everything into a new directory:
+
+```sh
+./pkgutil --expand-full Example.pkg contents
+```
+
+The installed files are then in `contents/Payload/`, and the install scripts in `contents/Scripts/`.  
+A package can consist of several others. Each of them gets its own directory, such as `contents/Example.pkg/Payload/`.
+
+## Changing a package
+
+`--expand` unpacks the scripts, but keeps the installed files in one packed file.  
+`--flatten` builds a package from such a directory:
+
+```sh
+./pkgutil --expand Example.pkg expanded
+# Change a file, such as expanded/Scripts/postinstall.
+./pkgutil --flatten expanded Changed.pkg
+```
+
+If `Changed.pkg` exists, it is replaced. The new package has no signature.  
+Use [productsign](../productsign/README.md) to sign it.
+
+A directory from `--expand-full` does not work, because `Payload` has to be a packed file. `--flatten` refuses it.
 
 ## Checking a signature
 
@@ -17,43 +64,28 @@ Commands that access the macOS receipt database exit with status 2.
 ./pkgutil --check-signature Example.pkg
 ```
 
-The output shows the signature status and certificate chain.  
-See the [status descriptions](docs/commands.md) for how the tool decides which certificates to trust.
+The second line of the output is the result, for example
 
-## Listing package contents
-
-```sh
-./pkgutil --payload-files Example.pkg
+```text
+Status: signed Apple Software
 ```
 
-This prints the paths in each payload, one per line.  
-Use `--bom` to locate the package's bills of materials.
+The certificates follow below. The exit status is 0 if the signature is valid and trusted, and 1 if not.  
+See [Signatures](docs/signatures.md) for the other results.
 
-## Expanding and flattening packages
+## Limits
 
-Use a new directory for each expansion.  
-`--expand` leaves the payload packed so you can reassemble the package with `--flatten`.
-
-```sh
-./pkgutil --expand Example.pkg expanded
-./pkgutil --flatten expanded Repacked.pkg
-```
-
-`--flatten` replaces an existing output package.  
-Use [productsign](../productsign/README.md) to sign the result.
-
-To inspect the files that the installer would copy, unpack the payload too.
-
-```sh
-./pkgutil --expand-full Example.pkg contents
-```
+- **Installed packages:** options such as `--pkgs`, `--files` and `--forget` need a database that only exists on a Mac.  
+  They end with status 2, also on macOS.
+- **Certificates:** `pkgutil` does not check whether a certificate has been revoked.
 
 ## Documentation
 
 | Guide | Covers |
 |---|---|
-| [docs/commands.md](docs/commands.md) | Signature status, payloads, bills of materials and package layout. |
-| [docs/development.md](docs/development.md) | Platforms, fuzz tests and comparison with Apple's pkgutil. |
+| [docs/commands.md](docs/commands.md) | All commands with their limits. |
+| [docs/signatures.md](docs/signatures.md) | What the results of `--check-signature` mean, and your own certificates. |
+| [docs/development.md](docs/development.md) | Building, tests and a detailed comparison with Apple's tool. |
 
 ## License
 
