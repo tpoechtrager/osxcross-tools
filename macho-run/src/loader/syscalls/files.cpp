@@ -1,6 +1,7 @@
 #include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
+#include "iov.h"
 #include "support/path.h"
 #include "system-version.h"
 #include <cerrno>
@@ -66,6 +67,8 @@ enum class FileOp : uint64_t {
   Link = 15,
   ReadDir = 16,
   AdvanceDir = 17,
+  Preadv = 18,
+  Pwritev = 19,
 };
 
 } // namespace
@@ -446,7 +449,8 @@ void Syscalls::sysFileops(uint64_t r0) {
 
   if ((operation == FileOp::Pread || operation == FileOp::Pwrite ||
        operation == FileOp::Ftruncate || operation == FileOp::Fchmod || operation == FileOp::ListDir ||
-       operation == FileOp::ReadDir || operation == FileOp::AdvanceDir) &&
+       operation == FileOp::ReadDir || operation == FileOp::AdvanceDir || operation == FileOp::Preadv ||
+       operation == FileOp::Pwritev) &&
       fd > 2 && !files.count((int)fd)) {
     machine.setRet(darwin::BadDescriptor);
     return;
@@ -491,6 +495,33 @@ void Syscalls::sysFileops(uint64_t r0) {
       ssize_t n = machine.unlocked([&] { return pwrite((int)fd, data.data(), count, off); });
 
       if (n < 0) {
+        ok = false;
+      } else {
+        result = n;
+      }
+
+      break;
+    }
+
+    case FileOp::Preadv:
+    case FileOp::Pwritev: { // preadv and pwritev: FD, the struct iovec array, its length, the offset
+      const bool reading = operation == FileOp::Preadv;
+      HostIov iov;
+
+      if (off < 0 || !iov.load(machine, buf, count, reading)) {
+        errno = iov.fault ? EFAULT : EINVAL;
+        ok = false;
+        break;
+      }
+
+      ssize_t n = machine.unlocked([&] {
+        return reading ? preadv((int)fd, iov.data(), iov.count(), off) : pwritev((int)fd, iov.data(), iov.count(), off);
+      });
+
+      if (n < 0) {
+        ok = false;
+      } else if (reading && !iov.filled(n)) {
+        errno = EFAULT;
         ok = false;
       } else {
         result = n;

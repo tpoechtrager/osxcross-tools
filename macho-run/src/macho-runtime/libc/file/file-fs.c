@@ -23,6 +23,8 @@
 extern int emu_file_extra(int64_t*);
 extern ssize_t emu_read(int, void*, size_t);
 extern ssize_t emu_write(int, const void*, size_t);
+extern ssize_t emu_readv(int, const struct iovec*, int);
+extern ssize_t emu_writev(int, const struct iovec*, int);
 extern int emu_close(int);
 extern int emu_unlink(const char*);
 extern off_t emu_lseek(int, off_t, int);
@@ -86,6 +88,9 @@ enum {
   OP_UMASK,
   OP_MKFIFOAT
 };
+
+/* The vector calls with an offset, see syscalls/files.cpp. */
+enum { OP_PREADV = 18, OP_PWRITEV = 19 };
 
 /* One request: 0 or -1 with errno. The value that the loader returns goes to RES. */
 static int64_t fsop(int op, int fd, const void* a, int64_t b, int64_t c, int64_t extra, int* err) {
@@ -177,78 +182,35 @@ off_t lseek(int fd, off_t offset, int whence) {
   return r;
 }
 
-/* readv and writev take the vectors one after the other: a short transfer ends the call. A vector that fails
-   after data was transferred reports the data. */
-#ifndef IOV_MAX
-#define IOV_MAX 1024
-#endif
-
+/* One call for all vectors: a datagram and an appended record stay in one piece. */
 ssize_t readv(int fd, const struct iovec* iov, int count) {
-  ssize_t total = 0;
-  size_t sum = 0;
+  ssize_t r;
 
-  if (count < 0 || count > IOV_MAX) {
-    errno = EINVAL;
+  do {
+    r = emu_readv(fd, iov, count);
+  } while (r == -EMU_NET_RETRY);
+
+  if (r < 0) {
+    errno = (int)-r;
     return -1;
   }
 
-  for (int i = 0; i < count; i++) {
-    sum += iov[i].iov_len;
-
-    if ((ssize_t)iov[i].iov_len < 0 || sum > (size_t)SSIZE_MAX) {
-      errno = EINVAL;
-      return -1;
-    }
-  }
-
-  for (int i = 0; i < count; i++) {
-    if (!iov[i].iov_len)
-      continue;
-    ssize_t n = read(fd, iov[i].iov_base, iov[i].iov_len);
-
-    if (n < 0)
-      return total ? total : -1;
-    total += n;
-
-    if ((size_t)n < iov[i].iov_len)
-      break;
-  }
-
-  return total;
+  return r;
 }
 
 ssize_t writev(int fd, const struct iovec* iov, int count) {
-  ssize_t total = 0;
-  size_t sum = 0;
+  ssize_t r;
 
-  if (count < 0 || count > IOV_MAX) {
-    errno = EINVAL;
+  do {
+    r = emu_writev(fd, iov, count);
+  } while (r == -EMU_NET_RETRY);
+
+  if (r < 0) {
+    errno = (int)-r;
     return -1;
   }
 
-  for (int i = 0; i < count; i++) {
-    sum += iov[i].iov_len;
-
-    if ((ssize_t)iov[i].iov_len < 0 || sum > (size_t)SSIZE_MAX) {
-      errno = EINVAL;
-      return -1;
-    }
-  }
-
-  for (int i = 0; i < count; i++) {
-    if (!iov[i].iov_len)
-      continue;
-    ssize_t n = write(fd, iov[i].iov_base, iov[i].iov_len);
-
-    if (n < 0)
-      return total ? total : -1;
-    total += n;
-
-    if ((size_t)n < iov[i].iov_len)
-      break;
-  }
-
-  return total;
+  return r;
 }
 
 /* ---- calls with a directory descriptor ---- */
@@ -796,37 +758,12 @@ int mknod(const char* path, mode_t mode, dev_t dev) {
 void sync(void) {
 }
 
-static ssize_t pvector(int fd, const struct iovec* iov, int count, off_t at, int out) {
-  ssize_t total = 0;
-
-  if (count < 0 || count > IOV_MAX || at < 0) {
-    errno = EINVAL;
-    return -1;
-  }
-
-  for (int i = 0; i < count; i++) {
-    if (!iov[i].iov_len)
-      continue;
-    ssize_t n = out ? pwrite(fd, iov[i].iov_base, iov[i].iov_len, at + total)
-                    : pread(fd, iov[i].iov_base, iov[i].iov_len, at + total);
-
-    if (n < 0)
-      return total ? total : -1;
-    total += n;
-
-    if ((size_t)n < iov[i].iov_len)
-      break;
-  }
-
-  return total;
-}
-
 ssize_t preadv(int fd, const struct iovec* iov, int count, off_t at) {
-  return pvector(fd, iov, count, at, 0);
+  return (ssize_t)call(OP_PREADV, fd, iov, count, at, 0);
 }
 
 ssize_t pwritev(int fd, const struct iovec* iov, int count, off_t at) {
-  return pvector(fd, iov, count, at, 1);
+  return (ssize_t)call(OP_PWRITEV, fd, iov, count, at, 0);
 }
 
 /* lockf() locks a section from the current offset, as BSD does it with fcntl record locks. */

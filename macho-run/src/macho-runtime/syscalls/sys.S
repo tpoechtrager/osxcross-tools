@@ -25,6 +25,8 @@
   SYS       ___armv7run_exit, 1
   SYS       _emu_read, 3
   SYS       _emu_write, 4
+  SYS       _emu_readv, 120
+  SYS       _emu_writev, 121
   SYS       ___armv7run_open, 5
   SYSL      _emu_open, 0x1006
   SYSL      _emu_spawn, 0x1007

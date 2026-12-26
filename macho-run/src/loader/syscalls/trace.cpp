@@ -31,6 +31,8 @@ const CallInfo CALLS[] = {
     {guest::Call::Exit, "Exit", Result::Plain, false},
     {guest::Call::Read, "Read", Result::NegErrno, true},
     {guest::Call::Write, "Write", Result::NegErrno, true},
+    {guest::Call::Readv, "Readv", Result::NegErrno, true},
+    {guest::Call::Writev, "Writev", Result::NegErrno, true},
     {guest::Call::Open, "Open", Result::Minus1, true},
     {guest::Call::Close, "Close", Result::NegErrno, true},
     {guest::Call::Unlink, "Unlink", Result::NegErrno, true},
@@ -223,7 +225,9 @@ const char* const INFO_NAMES[] = {"Stat",    "Lstat",          "Fstat",         
                                   "Realpath", "GetCwd",        "Pread",          "ExecutablePath",
                                   "DescriptorPath", "Math",    "Gmtime"};
 const char* const OP_NAMES[] = {"Pread",    "Pwrite", "Ftruncate", "Rename",   "Chmod",
-                                "Fchmod",   "Truncate", "Utimensat", "Rmdir"};
+                                "Fchmod",   "Truncate", "Utimensat", "Rmdir",    "Mkdir",   "MemAvailable",
+                                "Chdir",    "ListDir",  "Symlink",  "Readlink", "Link",     "ReadDir",
+                                "AdvanceDir", "Preadv", "Pwritev"};
 
 // The operations from 32 on are those of files-at.cpp.
 const char* const AT_NAMES[] = {"Openat",   "Mkdirat", "Unlinkat", "Renameat", "Symlinkat", "Readlinkat",
@@ -272,6 +276,8 @@ void Syscalls::dispatchTraced() {
 
     case guest::Call::Read:
     case guest::Call::Write:
+    case guest::Call::Readv:
+    case guest::Call::Writev:
       args = fd(r0) + ", " + ptr(r1) + ", " + size(r2);
       break;
 
@@ -400,6 +406,8 @@ void Syscalls::dispatchTraced() {
       switch (b[0]) {
         case 0: // Pread
         case 1: // Pwrite
+        case 18: // Preadv
+        case 19: // Pwritev
           args += ", " + dec(b[1]) + ", " + ptr(b[2]) + ", " + dec(b[3]) + ", " + dec(b[4]);
           break;
 
@@ -614,7 +622,7 @@ void Syscalls::dispatchTraced() {
     } else if (v == 0 && num == guest::Call::FileOp) { // pread and pwrite: the byte count
       int64_t b[6], n;
 
-      if (m.read(r0, b, 48) && (b[0] == 0 || b[0] == 1) && m.read(r0 + 40, &n, 8)) {
+      if (m.read(r0, b, 48) && (b[0] == 0 || b[0] == 1 || b[0] == 18 || b[0] == 19) && m.read(r0 + 40, &n, 8)) {
         res += " (" + dec(n) + " bytes)";
       }
     }

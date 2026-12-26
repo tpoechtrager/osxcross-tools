@@ -23,6 +23,8 @@ enum Call : uint64_t {
   GetITimer = 86,
   SigSuspend = 111,
   SigReturn = 184,
+  Readv = 120,
+  Writev = 121,
   PthreadKill = 328,
   PthreadSigMask = 329,
   Msync = 65,

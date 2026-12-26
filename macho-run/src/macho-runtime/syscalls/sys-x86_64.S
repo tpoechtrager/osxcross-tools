@@ -20,6 +20,8 @@
   SYS       ___armv7run_exit, 1
   SYS       _emu_read, 3
   SYS       _emu_write, 4
+  SYS       _emu_readv, 120
+  SYS       _emu_writev, 121
   SYS       _emu_map, 197
   SYS       _emu_info, 0x1004
   SYS       _emu_file_extra, 0x1005

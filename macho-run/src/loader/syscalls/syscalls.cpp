@@ -1,5 +1,6 @@
 #include "core/machine.h"
 #include "host.h"
+#include "iov.h"
 #include <cerrno>
 #include <climits>
 #include <cstdlib>
@@ -142,14 +143,16 @@ void Syscalls::serveCall(uint64_t num) {
       return;
     }
 
-    case guest::Call::Write: { // write(fd, buf, len): the standard descriptors and the files the
-                               // program opened
+    case guest::Call::Write: // write(fd, buf, len): the standard descriptors and the files the program opened
+    case guest::Call::Writev: { // writev(fd, iov, count)
+      const bool vectored = num == guest::Call::Writev;
+
       if ((int)r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
         return;
       }
 
-      if (r2 > INT_MAX) { // as Darwin; size_t of a 32-bit macho-run would also cut it off
+      if (!vectored && r2 > INT_MAX) { // as Darwin; size_t of a 32-bit macho-run would also cut it off
         machine.setRet(-darwin::InvalidArgument);
         return;
       }
@@ -160,16 +163,19 @@ void Syscalls::serveCall(uint64_t num) {
         return;
       }
 
-      Machine::HostBuffer data(m, r1, r2, false);
+      HostIov iov;
 
-      if (!data.valid()) {
-        machine.setRet(-fileError(EFAULT));
+      if (vectored ? !iov.load(machine, r1, r2, false) : !iov.add(m, r1, r2, false)) {
+        machine.setRet(iov.fault ? -fileError(EFAULT) : -darwin::InvalidArgument);
         return;
       }
 
       ssize_t n;
 
-      auto writeIt = [&] { return write((int)r0, data.data(), r2); };
+      // Without a byte to write, writev does not reach the file, so an empty datagram would be lost.
+      auto writeIt = [&] {
+        return iov.count() ? writev((int)r0, iov.data(), iov.count()) : write((int)r0, "", 0);
+      };
 
       // A write to a full pipe blocks.
       if (regularFile((int)r0)) {
@@ -201,13 +207,16 @@ void Syscalls::serveCall(uint64_t num) {
       return;
     }
 
-    case guest::Call::Read: { // read(fd, buf, len): the standard descriptors and the opened files
+    case guest::Call::Read: // read(fd, buf, len): the standard descriptors and the opened files
+    case guest::Call::Readv: { // readv(fd, iov, count)
+      const bool vectored = num == guest::Call::Readv;
+
       if ((int)r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
         return;
       }
 
-      if (r2 > INT_MAX) { // as Darwin; size_t of a 32-bit macho-run would also cut it off
+      if (!vectored && r2 > INT_MAX) { // as Darwin; size_t of a 32-bit macho-run would also cut it off
         machine.setRet(-darwin::InvalidArgument);
         return;
       }
@@ -218,14 +227,20 @@ void Syscalls::serveCall(uint64_t num) {
         return;
       }
 
-      Machine::HostBuffer data(m, r1, r2, true);
+      HostIov iov;
+
+      if (vectored ? !iov.load(machine, r1, r2, true) : !iov.add(m, r1, r2, true)) {
+        machine.setRet(iov.fault ? -fileError(EFAULT) : -darwin::InvalidArgument);
+        return;
+      }
+
       ssize_t n = 0;
 
-      auto readIt = [&] { return read((int)r0, data.data(), r2); };
+      auto readIt = [&] { return readv((int)r0, iov.data(), iov.count()); };
 
-      if (r2 && regularFile((int)r0)) {
+      if (iov.count() && regularFile((int)r0)) {
         machine.promptCall(n, readIt);
-      } else if (r2) {
+      } else if (iov.count()) {
         if (int64_t g = machine.blockingCall(true, n, readIt)) {
           machine.setRet(g);
           return;
@@ -241,7 +256,7 @@ void Syscalls::serveCall(uint64_t num) {
         return;
       }
 
-      machine.setRet(data.filled(n) ? n : -fileError(EFAULT));
+      machine.setRet(iov.filled(n) ? n : -fileError(EFAULT));
       return;
     }
 
