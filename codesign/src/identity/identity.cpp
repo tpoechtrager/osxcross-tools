@@ -63,10 +63,6 @@ std::vector<requirements::Certificate> convertChain(
   return result;
 }
 
-bool isAppleRoot(const x509::Certificate &certificate) {
-  return requirements::isAppleRoot(certificate.der);
-}
-
 // A chain of a development, distribution or Developer ID certificate of
 // Apple, by the requirement of Apple's SecStaticCode::isAppleDeveloperCert.
 bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
@@ -112,7 +108,8 @@ bool isCodeSigningCertificate(const x509::Certificate &leaf) {
 // Checks the chain of the signer as Apple's codesign does on macOS 26 and
 // replaces 'data.chain' with the accepted one.
 verify::Status checkChain(const signature::EmbeddedSignature &embedded,
-                          cms::SignedData &data, std::string &error) {
+                          cms::SignedData &data, std::string &error,
+                          const RootPredicate &isAppleRoot) {
   trust::Policy trustPolicy = getChainPolicy();
 
   // The root only says who signed, so the one of the signature will do.
@@ -151,7 +148,8 @@ verify::Status checkChain(const signature::EmbeddedSignature &embedded,
       return verify::EXPIRED;
   }
 
-  if (hasTimestamp && !isAcceptedAuthority(path, data.timestampChain)) {
+  if (hasTimestamp &&
+      !isAcceptedAuthority(path, data.timestampChain, isAppleRoot)) {
     error = "the time-stamp of code signed under Apple's root is from another "
             "authority";
     return verify::UNTRUSTED;
@@ -209,7 +207,7 @@ std::string makeDesignatedRequirement(
   // After DRMaker in Apple's libsecurity_codesigning (drmaker.cpp).
   const std::string start = "identifier " + quote(identifier);
   const x509::Certificate &leaf = chain.front();
-  const bool apple = isAppleRoot(chain.back());
+  const bool apple = requirements::isAppleRoot(chain.back().der);
 
   if (apple) {
     // A leaf, an intermediate with the marker of its kind, and the root.
@@ -392,12 +390,15 @@ bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
 
 bool isAcceptedAuthority(
     const std::vector<x509::Certificate> &chain,
-    const std::vector<x509::Certificate> &timestampChain) {
-  return !isAppleRoot(chain.back()) || isAppleRoot(timestampChain.back());
+    const std::vector<x509::Certificate> &timestampChain,
+    const RootPredicate &isAppleRoot) {
+  return !isAppleRoot(chain.back().der) ||
+         isAppleRoot(timestampChain.back().der);
 }
 
 verify::Status checkCMS(const signature::EmbeddedSignature &embedded,
-                        cms::SignedData &data, std::string &error) {
+                        cms::SignedData &data, std::string &error,
+                        const RootPredicate &isAppleRoot) {
   const util::Bytes der = embedded.getCMS();
 
   if (der.empty()) {
@@ -441,7 +442,8 @@ verify::Status checkCMS(const signature::EmbeddedSignature &embedded,
     }
   }
 
-  const verify::Status status = checkChain(embedded, data, error);
+  const verify::Status status =
+      checkChain(embedded, data, error, isAppleRoot);
 
   if (status != verify::VALID)
     return status;

@@ -16,6 +16,7 @@
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "common/tests/harness/openssl.h"
+#include "common/tests/harness/timestamps.h"
 #include "common/base/macho/image.h"
 #include "common/base/util/text.h"
 #include "common/codesign/requirements/requirements.h"
@@ -130,6 +131,50 @@ TEST("only Apple's time-stamp authority for code under Apple's root") {
   CHECK(!identity::isAcceptedAuthority({leaf, apple}, {apple, leaf}));
   CHECK(identity::isAcceptedAuthority({leaf, other}, {leaf, other}));
   CHECK(identity::isAcceptedAuthority({leaf, other}, {leaf, apple}));
+}
+
+TEST("checkCMS() takes only Apple's time-stamp under Apple's root") {
+  // A file signed under Apple's root cannot be made here, so the roots of
+  // the test PKI and of the authority stand in for it.
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+  const std::string tsa = harness::makeTestTSA();
+  harness::TestTSAServer server(tsa, "reply");
+  http::URL url;
+  REQUIRE(http::parseURL(server.getURL(), url));
+  x509::Identity found;
+  std::string error;
+  REQUIRE(identity::findIdentity(pki.identityPEM, {},
+                                identity::getLookupPolicy(), found, error));
+  const identity::CertificateSigner signer(found, 0, &url);
+  sign::Options options;
+  options.signer = &signer;
+  util::Bytes data = harness::readMachO("arm64-exe");
+  REQUIRE(sign::signMachO(data, "tool", options, error));
+
+  macho::Image image;
+  signature::EmbeddedSignature embedded;
+  REQUIRE(macho::parseImage(data, image, error));
+  REQUIRE(signature::readEmbeddedSignature(data, image, embedded, error));
+  cms::SignedData signedData;
+  REQUIRE(identity::checkCMS(embedded, signedData, error) == verify::VALID);
+  REQUIRE(!signedData.timestampChain.empty());
+  const util::Bytes root = signedData.chain.back().der;
+  const util::Bytes authority = signedData.timestampChain.back().der;
+  REQUIRE(root != authority);
+
+  CHECK_EQ(identity::checkCMS(embedded, signedData, error,
+                              [&](const util::Bytes &der) {
+                                return der == root;
+                              }),
+           verify::UNTRUSTED);
+  CHECK_EQ(error,
+           "the time-stamp of code signed under Apple's root is from another "
+           "authority");
+  CHECK_EQ(identity::checkCMS(embedded, signedData, error,
+                              [&](const util::Bytes &der) {
+                                return der == root || der == authority;
+                              }),
+           verify::VALID);
 }
 
 TEST("identifiers with a certificate have no UUID") {
