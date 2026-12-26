@@ -3,11 +3,17 @@
 // Each child starts one thread and looks at it until it has ended. Exits with 1 if a child fails.
 #include <mach/mach.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+static atomic_int looked;
+
+// The thread does not end before the other one has seen it: that one may run late.
 static void* work(void* arg) {
+  while (!atomic_load(&looked)) {
+  }
   for (volatile long i = 0; i < 3000000; i++) {
   }
   return arg;
@@ -33,6 +39,7 @@ int main(void) {
           break;
         }
         looks++;
+        atomic_store(&looked, 1);
       }
       pthread_join(t, NULL);
       _exit(looks ? 0 : 1);
