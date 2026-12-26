@@ -3,7 +3,7 @@
 # tests.
 #
 #   make              builds obj/unit-tests and the test data
-#   make check        builds and runs the tests
+#   make check        checks known-archives and runs tests/run.sh
 #   make clean
 #
 #   CXX=...           the C++ compiler (default: clang++, else g++)
@@ -156,9 +156,11 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ_ROOT)/.objects
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
 	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
 
-check: all
+# run.sh builds in a clean environment. The variables of the command line of
+# make reach it through the environment.
+check:
 	PYTHON='$(PYTHON)' sh $(ROOT)/formats/known-archives/check-known-archives.sh
-	$(TEST_BIN)
+	$(TESTS)run.sh
 
 clean:
 	rm -rf $(OBJ_ROOT)

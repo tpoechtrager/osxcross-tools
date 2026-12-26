@@ -55,7 +55,8 @@ Follow the [include rules](../CODING_STYLE.md#layers-and-includes) when adding d
 From the repository root, run the library tests first, then check all the tools that use them.
 
 ```sh
-make -C common check
+common/tests/run.sh plist     # the library tests whose names contain "plist"
+make -C common check          # all library tests
 make check
 ```
 

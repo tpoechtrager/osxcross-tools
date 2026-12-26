@@ -1,8 +1,16 @@
 # Tests
 
-From the repository root, run `make -C common check`.  
-This builds the test binaries in
-`common/obj/` and runs the tests in each `tests/<module>/` directory.  
+From the repository root, run `common/tests/run.sh`.  
+It builds the test binaries in `common/obj/` in a clean environment and runs the tests in each
+`tests/<module>/` directory.  
+Arguments select tests by name, and `--help` lists the options and variables:
+
+```sh
+common/tests/run.sh formats/archive/aea:       # one suite
+common/tests/run.sh --list plist
+```
+
+`make -C common check` also checks the scripts in `formats/known-archives/` and then calls `run.sh`.  
 The test helpers are in `tests/harness/`.  
 The `xc-sdk-gen` tests also use the fixtures in `tests/scripts/fixtures/`.
 
