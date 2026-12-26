@@ -1233,6 +1233,28 @@ TEST("only an app lists the XPC services for the privacy files") {
   }
 }
 
+TEST("an empty Compile Sources phase with versioning still links") {
+  // As measured with Xcode 27.3.
+  for (const char *versioning : {"apple-generic", ""}) {
+    Planned p;
+    makePlan("framework", "MyFW",
+             {{"VERSIONING_SYSTEM", versioning},
+              {"CURRENT_PROJECT_VERSION", "1"}},
+             p);
+
+    for (auto &phase : p.project.buildPhases) {
+      if (phase.second.type == project::SOURCES)
+        phase.second.files.clear();
+    }
+
+    const std::vector<plan::Step> steps = plan::planTarget(
+        p.project, *p.project.findTarget("MyFW"), p.settings.table, {});
+    CHECK_EQ(findStep(steps, "Ld") != nullptr, *versioning != '\0');
+    CHECK_EQ(findStep(steps, "CompileC", "MyFW_vers") != nullptr,
+             *versioning != '\0');
+  }
+}
+
 TEST("a framework links its XPCServices folder") {
   Planned p;
   makePlan("framework", "MyFW", {}, p);

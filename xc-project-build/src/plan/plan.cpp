@@ -896,11 +896,14 @@ struct Planner {
     // "Compile Sources As" replaces the language of every source.
     const std::string language =
         getLanguageOfType(table.get("GCC_INPUT_FILETYPE"));
+    bool sourcesPhase = false;
 
     for (const project::BuildPhase *phase :
          graph::getPhases(project, target)) {
       if (phase->type != project::SOURCES)
         continue;
+
+      sourcesPhase = true;
 
       for (const std::string &fileID : phase->files) {
         const project::BuildFile *file = findBuildFile(fileID);
@@ -961,8 +964,10 @@ struct Planner {
       }
     }
 
-    // The objects of the target link with the generated file in front.
-    if (!sources.empty() && table.get("VERSIONING_SYSTEM") == "apple-generic")
+    // The objects of the target link with the generated file in front. A
+    // Compile Sources phase without files gets it too, so such a target is
+    // linked (measured with Xcode 27.3).
+    if (sourcesPhase && table.get("VERSIONING_SYSTEM") == "apple-generic")
       sources.insert(sources.begin(),
                      Source{getVersionSource(), "c", std::string(),
                             std::string(), std::string(), GeneratedSource(),
