@@ -100,3 +100,42 @@ TEST("the cpio writer refuses wrong sizes and fields that do not fit") {
   CHECK(!writer.writeData(data, 2, error));
   CHECK_EQ(error, "a cpio entry has more data than its size");
 }
+
+TEST("the padding behind a trailer at a block boundary") {
+  // The header of "a" with 'size' bytes and that of the trailer take 76 + 2
+  // and 76 + 11 bytes; 'size' makes the archive end at 512.
+  const uint64_t size = 512 - (76 + 2) - (76 + 11);
+
+  for (const archive::CpioPadding padding :
+       {archive::PAD_TO_BLOCK, archive::PAD_PAST_TRAILER}) {
+    compress::MemorySink sink;
+    archive::CpioWriter writer(sink, padding);
+    std::string error;
+    REQUIRE(writer.addEntry(entry("a", 0100644, 0, size), error));
+    const std::vector<uint8_t> data(size, 'x');
+    REQUIRE(writer.writeData(data.data(), data.size(), error));
+    REQUIRE(writer.finish(error));
+    CHECK_EQ(sink.bytes.size(), padding == archive::PAD_TO_BLOCK ? 512u : 1024u);
+  }
+}
+
+TEST("the padding elsewhere does not depend on the rule") {
+  for (const archive::CpioPadding padding :
+       {archive::PAD_TO_BLOCK, archive::PAD_PAST_TRAILER}) {
+    compress::MemorySink sink;
+    archive::CpioWriter writer(sink, padding);
+    std::string error;
+    REQUIRE(writer.addEntry(entry(".", 040755, 0, 0), error));
+    REQUIRE(writer.finish(error));
+    CHECK_EQ(sink.bytes.size(), 512u);
+  }
+}
+
+TEST("the largest inode leaves no number for the trailer") {
+  compress::MemorySink sink;
+  archive::CpioWriter writer(sink);
+  std::string error;
+  REQUIRE(writer.addEntry(entry("a", 0100644, 0777777, 0), error));
+  CHECK(!writer.finish(error));
+  CHECK_CONTAINS(error, "TRAILER!!!");
+}

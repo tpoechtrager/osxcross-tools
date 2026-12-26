@@ -100,7 +100,8 @@ bool CpioWriter::finish(std::string &error) {
     return false;
 
   static const uint8_t Zeros[512] = {0};
-  return put(Zeros, static_cast<size_t>((512 - written % 512) % 512), error);
+  const size_t rest = static_cast<size_t>(512 - written % 512);
+  return put(Zeros, rest == 512 && padding == PAD_TO_BLOCK ? 0 : rest, error);
 }
 
 } // namespace archive
