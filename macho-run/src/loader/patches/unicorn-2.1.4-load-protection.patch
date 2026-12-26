@@ -1,0 +1,21 @@
+A read that crosses into a page without read permission succeeds: the protection was checked only for the first
+page. The parts of such a read now check it too.
+
+diff --git a/qemu/accel/tcg/cputlb.c b/qemu/accel/tcg/cputlb.c
+index 3d0bebd..0f02d98 100644
+--- a/qemu/accel/tcg/cputlb.c
++++ b/qemu/accel/tcg/cputlb.c
+@@ -1650,9 +1650,12 @@ load_helper(CPUArchState *env, target_ulong addr, TCGMemOpIdx oi,
+ 
+     // now it is read on mapped memory
+     // patch issue #1041 multiple UC_HOOK_MEM callbacks for unaligned access
+-    if (!code_read && !uc->size_recur_mem) {
++    if (!code_read) {
+         // this is date reading
+         HOOK_FOREACH(uc, hook, UC_HOOK_MEM_READ) {
++            // The hooks ran for the whole access, the protection is checked for every part of it.
++            if (uc->size_recur_mem)
++                break;
+             if (hook->to_delete)
+                 continue;
+             if (!HOOK_BOUND_CHECK(hook, paddr))

@@ -375,13 +375,57 @@ public:
 #endif
   }
 
+  bool protect(uint64_t addr, uint64_t size, int prot) override {
+    // Code that was translated while the page was executable would still run.
+    if (!(prot & MEM_X)) {
+      removeCode(addr, size);
+    }
+
+    if (!protectRegions(addr, size, prot)) {
+      return false;
+    }
+
+    // Unicorn checks the permission only where it fills the TLB, and flushes the TLB only when the right to write
+    // changes: a page that was read would stay readable after PROT_NONE. After removeCode, which fills the TLB.
+    if (!(prot & MEM_R) || !(prot & MEM_X)) {
+      flushTlb();
+    }
+
+    return true;
+  }
+
+  // Removes the translations of the executable regions in [ADDR, ADDR + SIZE). One region at a time: Unicorn takes
+  // the range as one piece of its memory.
+  void removeCode(uint64_t addr, uint64_t size) {
+    uc_mem_region* r = nullptr;
+    uint32_t n = 0;
+
+    if (ucf->mem_regions(uc, &r, &n) != UC_ERR_OK) {
+      return;
+    }
+
+    for (uint32_t i = 0; i < n; i++) { // END is the last byte
+      const uint64_t s = std::max(addr, r[i].begin), e = std::min(addr + size, r[i].end + 1);
+
+      if ((r[i].perms & UC_PROT_EXEC) && s < e) {
+        ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_REMOVE_CACHE, 2), s, e);
+      }
+    }
+
+    ucf->free(r);
+  }
+
   void codeAdded(uint64_t addr, uint64_t size) override {
     if (minMax) {
       minMax->scan(addr, size);
     }
   }
 
-  bool protect(uint64_t addr, uint64_t size, int prot) override {
+  void flushTlb() {
+    ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TLB_FLUSH, 0));
+  }
+
+  bool protectRegions(uint64_t addr, uint64_t size, int prot) {
     if (lazy.empty()) {
       return ucf->mem_protect(uc, addr, size, up(prot)) == UC_ERR_OK;
     }
@@ -968,6 +1012,11 @@ public:
     if (pending) {
       std::unique_ptr<Fail> p = std::move(pending);
       throw *p;
+    }
+
+    // The TLB entry that Unicorn filled for the access stays, and the next access would not be checked.
+    if (e == UC_ERR_READ_PROT || e == UC_ERR_WRITE_PROT || e == UC_ERR_FETCH_PROT) {
+      flushTlb();
     }
 
     if (e != UC_ERR_OK) {

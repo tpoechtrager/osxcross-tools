@@ -97,8 +97,10 @@ Unicorn emulates the CPU when a program cannot run natively.
 | `make UNICORN_DLOPEN=0` | Link to the installed Unicorn instead of loading it when needed. |
 | `MACHO_RUN_UNICORN_LIB=<path>` | Load Unicorn from this file when running a program. |
 
-Use `UNICORN_SYSTEM=0` on 32-bit x86 hosts.  
-Unicorn 2.1.4 calculates some vector instructions incorrectly there. The build contains a fix for it.
+The Unicorn that the build compiles has fixes for two errors of Unicorn 2.1.4:
+
+- On 32-bit x86 hosts, some vector instructions give wrong results. Use `UNICORN_SYSTEM=0` there.
+- A read that crosses into a page without read access does not fault, see [Known limits](../using/limits.md#unicorn).
 
 ## Choosing the linker
 

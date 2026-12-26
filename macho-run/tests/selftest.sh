@@ -533,7 +533,9 @@ mem-guard-ok mem-guard 0 -- --env MODE=ok
 mem-guard-read mem-guard 115 -- --env MODE=read
 mem-guard-write mem-guard 115 -- --env MODE=write
 mem-guard-none mem-guard 115 -- --env MODE=none
-mem-guard-exec mem-guard 115 -- --env MODE=exec"
+mem-guard-exec mem-guard 115 -- --env MODE=exec
+fault-again fault-again 0 -- --timeout 120
+fault-border fault-border 0"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
 # The address space as AddressSanitizer sees it (syscalls/vm-region.cpp): mach_vm_region_recurse, the limits of
 # task_info, MAP_FIXED far from the range of mmap. vm-region-far reserves a terabyte as the shadow memory of ASan

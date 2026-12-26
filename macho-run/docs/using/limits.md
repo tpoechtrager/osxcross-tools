@@ -34,5 +34,8 @@
 - **`x86_64h`** programs do not run, because Unicorn lacks AVX.
 - **Threads** take turns on one CPU of the host.  
   If one thread opens a FIFO and waits for the other end, all threads of the program wait.
+- **Reads across a page border:** with an installed Unicorn, an unaligned read that starts in a page with  
+  read access and ends in one without succeeds instead of faulting.  
+  The Unicorn that the build compiles has a fix for it (`make UNICORN_SYSTEM=0`).
 - **Unaligned memory accesses** that crash on a real CPU can go unnoticed on `ARM` and with `movaps` on `x86_64`.  
   `--check-align` finds some of them, but only in 32-bit `ARM` programs.
