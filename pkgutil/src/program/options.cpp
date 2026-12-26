@@ -57,6 +57,8 @@ const char *const Usage =
     "\n"
     "File Commands:\n"
     "  --expand PKG DIR       Expand the flat package PKG to DIR\n"
+    "  --expand-full PKG DIR  Expand the flat package PKG to DIR, including "
+    "Payloads\n"
     "  --flatten DIR PKG      Flatten the files at DIR as PKG\n"
     "  --bom PATH             Extract any Bom files from the pkg at PATH into "
     "/tmp\n"

@@ -29,19 +29,21 @@ namespace files {
 // name: a gzip compressed cpio archive of what is in it, as Apple's tool
 // writes it, with the owner 0:0 (Apple's: that of the files). A symbolic link
 // of that name is refused, and so are files of more than 1 GiB in one, which
-// are compressed in memory. Apple's tool writes more metadata (the numbers
-// and names of the owner and group, ctime and atime, device and inode) and
-// compresses with bzip2; this tool writes the type, name, mode, mtime and,
-// for a symbolic link, the target. Hard links become copies (Apple's tool
-// stores them as links, which its own --expand cannot unpack), except in a
-// Scripts archive, where they stay links as in Apple's. A name or link target that is not UTF-8 or has a character
-// that XML 1.0 does not allow is refused with "pkgutil: ..." and the path,
-// and no package is written. So is a Payload directory, at the top or in a
-// directory at the top, since its files would be missing from the payload. So
-// is a tree that archive::XarReader could not open again: nested deeper than
-// archive::MaxXarDepth, with a table larger than archive::MaxXarTocSize or
-// more than archive::MaxXarPathBytes of paths; or with more file data than
-// "pkgutil --expand" writes (unpack::Limits).
+// are compressed in memory. A FIFO, socket or device is refused anywhere
+// (Apple's tool stores an entry for it and hangs on a FIFO in Scripts).
+// Apple's tool writes more metadata (the numbers and names of the owner and
+// group, ctime and atime, device and inode) and compresses with bzip2; this
+// tool writes the type, name, mode, mtime and, for a symbolic link, the
+// target. Hard links become copies (Apple's tool stores them as links, which
+// its own --expand cannot unpack), except in a Scripts archive, where they
+// stay links as in Apple's. A name or link target that is not UTF-8 or has a
+// character that XML 1.0 does not allow is refused with "pkgutil: ..." and
+// the path, and no package is written. So is a Payload directory, at the top
+// or in a directory at the top, since its files would be missing from the
+// payload. So is a tree that archive::XarReader could not open again: nested
+// deeper than archive::MaxXarDepth, with a table larger than
+// archive::MaxXarTocSize or more than archive::MaxXarPathBytes of paths; or
+// with more file data than "pkgutil --expand" writes (unpack::Limits).
 // Other failures: "Could not open directory: <directory>" and "Could not open
 // package for creation: <package>". The status of every failure is 1.
 int flattenDirectory(const std::string &directory, const std::string &package,

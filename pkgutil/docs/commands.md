@@ -66,6 +66,7 @@ A `Payload` directory, as `--expand-full` writes it, is refused.
   `Payload` stays compressed as `--expand` leaves it.
 - **Scripts:** each `Scripts` directory is compressed again. It can hold up to 1 GiB of files.
 - **Names** must be valid UTF-8 and must not contain control characters, except for tabs and line breaks.
+- **Special files:** a FIFO, socket or device in the directory is refused, with its name.
 - **Limits:** a package can have about 100,000 files, 64 GiB of data and 253 levels of directories.  
   The files in `Payload` do not count.
 - **Hard links** become copies, except in a `Scripts` directory. Apple's `pkgutil` cannot unpack a package with links.

@@ -249,8 +249,8 @@ bool walk(platform::Directory &dir, size_t parent, unsigned level,
         return false;
       }
     } else if (items[index].info.type != platform::FILE_REGULAR) {
-      error = "'" + name + "' is not a regular file, directory or symbolic "
-              "link";
+      refusal = "'" + printablePath(partsOf(items, item)) +
+                "' is a FIFO, socket or device, which --flatten does not store";
       return false;
     }
   }

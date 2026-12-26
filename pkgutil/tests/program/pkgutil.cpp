@@ -445,6 +445,12 @@ TEST("the usage, abbreviations and the receipt commands") {
                              "signature of the pkg at PATH and print "
                              "certificate information\n\n");
 
+  CHECK_CONTAINS(result.err,
+                 "  --expand PKG DIR       Expand the flat package PKG to "
+                 "DIR\n"
+                 "  --expand-full PKG DIR  Expand the flat package PKG to "
+                 "DIR, including Payloads\n");
+
   const std::string usage = result.err;
 
   for (const std::vector<std::string> &args :

@@ -668,3 +668,16 @@ TEST("hard links are stored as copies") {
     CHECK_EQ(info.st_nlink, 1u);
   }
 }
+
+TEST("a FIFO or socket is refused with its name") {
+  const std::string dir = ut::tmpDir() + "/special";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir + "/Scripts"));
+  REQUIRE(mkfifo((dir + "/Scripts/pipe").c_str(), 0600) == 0);
+  const std::string package = ut::tmpDir() + "/special.pkg";
+  harness::Result result = harness::runTool({"--flatten", dir, package});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "pkgutil: 'Scripts/pipe' is a FIFO, socket or device, "
+                       "which --flatten does not store\n");
+  CHECK(!ut::pathExists(package));
+}

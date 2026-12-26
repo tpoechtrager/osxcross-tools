@@ -87,6 +87,8 @@ These things differ:
 - **Hard links:** `--flatten` writes copies. Apple's tool stores links,  
   and its own `--expand` then fails with "Problem extracting file from package".
 - **Symbolic links** without a target are stored. Apple's `--flatten` fails.
+- **FIFOs, sockets, devices:** `--flatten` refuses them. Apple's tool stores an entry for them,  
+  and hangs on a FIFO in a `Scripts` directory.
 - **Names:** Apple's `--flatten` writes control characters as they are and cannot expand the package itself.  
   This tool refuses them.
 - **Deep directories:** Apple's `--flatten` leaves out everything below about 250 levels without a message  
