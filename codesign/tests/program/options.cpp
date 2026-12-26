@@ -110,3 +110,14 @@ TEST("bundled short options and attached arguments") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.err, "flags=0x202(adhoc,kill)");
 }
+
+TEST("--verbose=N is N times -v") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+
+  // Without another command, the first -v verifies, as with Apple's codesign.
+  CHECK_EQ(harness::runCodesign({"--verbose=1", path}).err, "");
+  CHECK_CONTAINS(harness::runCodesign({"--verbose=2", path}).err,
+                 "valid on disk");
+  CHECK_EQ(harness::runCodesign({"--verbose=0", path}).exitCode, 2);
+}

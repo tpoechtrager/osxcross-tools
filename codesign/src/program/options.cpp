@@ -173,7 +173,7 @@ bool parseVersion(const std::string &text, uint32_t &version) {
 class Parser {
 public:
   explicit Parser(Options &options)
-      : options(options), vCount(0), verbose(0), explicitAction(false) {}
+      : options(options), vCount(0), explicitAction(false) {}
 
   // Returns -1 to go on, or the exit status.
   int apply(const OptionInfo &info, const char *value, bool fromShort) {
@@ -205,10 +205,11 @@ public:
       return setAction(VALIDATE);
 
     if (name == "verbose") {
+      // --verbose=N is N times -v.
       if (fromShort || !value)
         ++vCount;
-      else
-        verbose += atoi(value);
+      else if (atoi(value) > 0)
+        vCount += atoi(value);
 
       return -1;
     }
@@ -345,7 +346,7 @@ public:
       --vCount;
     }
 
-    options.verbosity = vCount + verbose;
+    options.verbosity = vCount;
 
     if (options.action == NO_ACTION || options.paths.empty()) {
       printUsage();
@@ -378,7 +379,6 @@ private:
 
   Options &options;
   int vCount;
-  int verbose;
   bool explicitAction;
 };
 
