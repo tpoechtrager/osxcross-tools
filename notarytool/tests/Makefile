@@ -72,8 +72,9 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 # The helpers of the tests of common/ (OpenSSL tool, Python, fixtures).
 HARNESS := $(COMMON)/tests/harness
-# known-archives.cpp needs the formats library, which notarytool does not link.
-HARNESS_SRCS := $(filter-out %/known-archives.cpp %/volume-lister.cpp, \
+# known-archives.cpp and package-check.cpp need the formats library, which
+# notarytool does not link.
+HARNESS_SRCS := $(filter-out %/known-archives.cpp %/volume-lister.cpp %/package-check.cpp, \
                   $(wildcard $(HARNESS)/*.cpp))
 
 TEST_BIN = $(OBJ)/unit-tests
