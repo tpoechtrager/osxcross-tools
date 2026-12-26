@@ -11,7 +11,8 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | `--product` | ⚠️ | predicates: comparisons, `AND`, `OR`, `NOT` and lists only |
 | `--identifier`, `--version`, `--ui` | ✅ | |
 | `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | not yet compared with Apple's `productbuild` |
-| `--distribution`, `--package-path`, `--resources`, `--scripts` | ❌ | |
+| `--distribution`, `--package-path`, `--resources` | ✅ | |
+| `--scripts` | ✅ | |
 | `--component`, `--root` | ✅ | |
 | `--component-compression` | ⚠️ | `none` is missing |
 | `--content`, `--plugins`, `--large-payload` | ❌ | |
@@ -26,3 +27,13 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | Entries of a folder in the payload | in the order of the file system | sorted by name |
 | Two output paths | the last one | usage error |
 | Package with a damaged member | not measured | error |
+| `--distribution` | writes the document anew | keeps the text and changes only what the product needs |
+| Package of a Distribution not found, or an absolute package URL | warning, product without it | error |
+| A product archive as package of a Distribution | warning, goes in | error |
+| Absolute resource path | the file is copied | error |
+| Two resources with one name | one of them wins | error |
+| A missing resource file or resource folder, or a path with `..` | ignored | error |
+| A link that leads out of the resource or package folder | followed | error |
+| `pkg-ref` with another `packageIdentifier` | warning | error |
+| External or parameter entities and external DTDs | not measured | error |
+| Encodings other than UTF-8 and Latin-1 | not measured | error |

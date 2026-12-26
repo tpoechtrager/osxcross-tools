@@ -23,10 +23,12 @@
 #include "common/formats/package/paths.h"
 #include "common/formats/package/product-archive.h"
 #include "common/formats/package/requirements.h"
+#include "common/formats/package/scripts.h"
 #include "common/formats/package/signing.h"
 #include "program/contents.h"
 #include "program/messages.h"
 #include "program/options.h"
+#include "program/supplied.h"
 
 namespace program {
 
@@ -155,8 +157,15 @@ int writeDistributionFile(const Options &options,
   return 0;
 }
 
-int writeProduct(const Options &options, const std::string &document,
-                 const Contents &contents,
+// What goes into a product archive besides the signature.
+struct Product {
+  std::string document;
+  std::vector<package::ProductComponent> members;
+  std::vector<std::pair<uint64_t, uint64_t> > inputs; // the files read
+  package::ProductFiles files;
+};
+
+int writeProduct(const Options &options, const Product &product,
                  const package::InstallerSigning *signing, int64_t time,
                  std::ostream &out, std::ostream &err) {
   const std::string failed =
@@ -174,16 +183,75 @@ int writeProduct(const Options &options, const std::string &document,
 
   xml::Element toc = archive::makeXarElement("toc");
 
-  if (!package::addProduct(writer, toc, document, contents.getMembers(),
-                           package::ProductFiles(), error) ||
+  if (!package::addProduct(writer, toc, product.document, product.members,
+                           product.files, error) ||
       !package::writePackage(writer, std::move(toc), time, options.output,
-                             contents.getIdentities(), error))
+                             product.inputs, error))
     return fail(err, failed + error + ")");
 
   if (!options.quiet)
     out << "productbuild: Wrote product to " << options.output << "\n";
 
   return 0;
+}
+
+// The Scripts archive of --scripts. Returns the message of a failure, or
+// empty.
+std::string readScripts(const Options &options, int64_t time,
+                        std::vector<uint8_t> &packed, std::ostream &err) {
+  const std::string name = "Specified scripts path \"" + options.scripts +
+                           "\"";
+
+  switch (package::checkPackedFolder(options.scripts, options.output)) {
+  case package::FOLDER_UNSUPPORTED:
+    return "packing a folder (scripts) does not work on Windows, which has no "
+           "executable bit.";
+  case package::FOLDER_MISSING:
+    return name + " does not exist.";
+  case package::FOLDER_NOT_DIRECTORY:
+    return name + " is not a directory.";
+  case package::FOLDER_HOLDS_OUTPUT:
+    return "the product cannot be written into the packed scripts folder.";
+  case package::FOLDER_USABLE:
+    break;
+  }
+
+  package::TreeRules rules;
+  rules.accept = package::acceptScriptsEntry;
+  package::Tree tree;
+  std::string refusal, error;
+  const int64_t maxTime =
+      package::makePayloadSettings(package::OWNERSHIP_RECOMMENDED, time)
+          .maxTime;
+
+  if (!package::collectTree(options.scripts, rules, tree, refusal, error) ||
+      !package::packScripts(tree, 0, packed, error, maxTime))
+    return "Cannot add the scripts. (" +
+           (refusal.empty() ? error : refusal) + ")";
+
+  for (const std::string &warning : tree.warnings)
+    warn(err, warning);
+
+  return std::string();
+}
+
+// The options that do not go together, or empty.
+std::string checkSources(const Options &options) {
+  if (options.distribution.empty())
+    return options.inputs.empty()
+               ? "One of --distribution, --package, --component, --content "
+                 "or --root is required to specify the product contents."
+               : std::string();
+
+  if (!options.inputs.empty())
+    return "--distribution cannot be used with --package, --component, "
+           "--content or --root; use --package-path to locate packages "
+           "referenced by the given distribution.";
+
+  if (options.synthesize)
+    return "--synthesize cannot be used with --distribution.";
+
+  return std::string();
 }
 
 // --component-compression: empty, or what is wrong with it.
@@ -198,13 +266,36 @@ std::string checkCompression(const std::string &value) {
   return "--component-compression takes default, legacy, auto or none.";
 }
 
-int build(const Options &options, std::ostream &out, std::ostream &err) {
-  if (options.inputs.empty())
-    return fail(err, "One of --distribution, --package, --component, "
-                     "--content or --root is required to specify the product "
-                     "contents.");
+// The Distribution of the options and packages, which 'settings' also
+// describes. Returns the message of a failure, or empty.
+std::string writeNewDistribution(const Options &options,
+                                 const Contents &contents,
+                                 package::DistributionSettings &settings,
+                                 std::string &document, std::ostream &out,
+                                 std::ostream &err) {
+  const std::string message =
+      makeSettings(options, contents, settings, out, err);
 
-  std::string message = checkOutput(options.output);
+  if (!message.empty())
+    return message;
+
+  std::vector<std::string> duplicates;
+  std::string error;
+
+  if (!package::writeDistribution(settings, document, duplicates, error))
+    return error;
+
+  for (const std::string &identifier : duplicates)
+    warn(err, "multiple packages with identifier \"" + identifier + "\"");
+
+  return std::string();
+}
+
+int build(const Options &options, std::ostream &out, std::ostream &err) {
+  std::string message = checkSources(options);
+
+  if (message.empty())
+    message = checkOutput(options.output);
 
   if (message.empty())
     message = checkCompression(options.componentCompression);
@@ -220,8 +311,16 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
 
   // Outlives the temporary files of the components.
   platform::SignalBlock block;
+  // The two sources of a product; the members point into the one used.
   Contents contents;
-  message = contents.read(options, out);
+  SuppliedProduct supplied;
+  const bool fromFile = !options.distribution.empty();
+  Product product;
+  message = fromFile ? supplied.read(options, err)
+                     : contents.read(options, out);
+
+  if (message.empty() && !options.scripts.empty() && !options.synthesize)
+    message = readScripts(options, time, product.files.scripts, err);
 
   // Before the components are compressed, which may take long.
   package::InstallerSigning signing;
@@ -236,27 +335,29 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
 
   package::DistributionSettings settings;
 
-  if (message.empty())
-    message = makeSettings(options, contents, settings, out, err);
+  if (message.empty() && !fromFile)
+    message = writeNewDistribution(options, contents, settings,
+                                   product.document, out, err);
 
   if (!message.empty())
     return fail(err, message);
 
-  std::string document;
-  std::vector<std::string> duplicates;
-
-  if (!package::writeDistribution(settings, document, duplicates, error))
-    return fail(err, error);
-
-  for (const std::string &identifier : duplicates)
-    warn(err, "multiple packages with identifier \"" + identifier + "\"");
-
   if (options.synthesize)
-    return writeDistributionFile(options, document, out, err);
+    return writeDistributionFile(options, product.document, out, err);
 
-  const int status = writeProduct(options, document, contents,
-                                  options.sign ? &signing : nullptr, time,
-                                  out, err);
+  if (fromFile) {
+    product.document = supplied.getDocument();
+    product.members = supplied.getMembers();
+    product.inputs = supplied.getIdentities();
+    product.files.resources = supplied.getResources();
+  } else {
+    product.members = contents.getMembers();
+    product.inputs = contents.getIdentities();
+  }
+
+  const int status =
+      writeProduct(options, product, options.sign ? &signing : nullptr, time,
+                   out, err);
 
   if (status == 0 && !options.quiet)
     printOsVersions(settings.os, out);

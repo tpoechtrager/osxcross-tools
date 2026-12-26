@@ -19,12 +19,13 @@
 //   productbuild [options] --package <package> [<location>] ... <product>
 //   productbuild [options] --component <bundle> [<location>] ... <product>
 //   productbuild [options] --root <directory> [<location>] ... <product>
+//   productbuild [options] --distribution <file> <product>
 //   productbuild --synthesize [options] --package <package> ...
 //                <distribution>
 //
 // Options are read as getopt_long() does. Of an option that is given twice,
-// the last one counts, except --package, --component, --root, --keychain and
-// --cert.
+// the last one counts, except --package, --component, --root, --package-path,
+// --keychain and --cert.
 
 #include <string>
 #include <vector>
@@ -52,6 +53,10 @@ struct Options {
   std::vector<Input> inputs;    // in the order of the command line
   std::string componentCompression; // empty without the option
   std::string requirements;   // --product; empty without it
+  std::string distribution;   // --distribution; empty without it
+  std::vector<std::string> packagePaths; // --package-path, in order
+  std::string resources;      // --resources; empty without it
+  std::string scripts;        // --scripts; empty without it
   std::string identifier;     // of the product; empty without --identifier
   std::string productVersion; // empty without --version
   std::string ui;             // empty without --ui

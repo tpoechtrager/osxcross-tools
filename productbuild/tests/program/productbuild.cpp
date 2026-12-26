@@ -367,6 +367,71 @@ TEST("components come before packages, and roots last") {
                            "installKBytes=");
 }
 
+TEST("--distribution takes its packages, resources and scripts along") {
+  const Setup setup;
+  const std::string resources = setup.dir + "/resources";
+  const std::string scripts = setup.dir + "/scripts";
+  const std::string distribution = setup.dir + "/Distribution.xml";
+  ut::removeAll(resources);
+  ut::removeAll(scripts);
+  REQUIRE(ut::makeDirs(resources + "/German.lproj"));
+  REQUIRE(ut::makeDirs(resources + "/text"));
+  REQUIRE(ut::makeDirs(scripts));
+  REQUIRE(ut::writeFile(resources + "/text/welcome.txt", "welcome"));
+  REQUIRE(ut::writeFile(resources + "/German.lproj/license.txt", "license"));
+  REQUIRE(ut::writeFile(resources + "/unused.txt", "unused"));
+  REQUIRE(ut::writeFile(scripts + "/check", "#!/bin/sh\n"));
+  REQUIRE(ut::writeFile(
+      distribution,
+      "<installer-gui-script minSpecVersion=\"1\">\n"
+      "    <welcome file=\"text/welcome.txt\"/>\n"
+      "    <license file=\"license.txt\"/><!-- kept -->\n"
+      "    <choices-outline><line choice=\"c\"/></choices-outline>\n"
+      "    <choice id=\"c\"><pkg-ref id=\"org.example.b\"/></choice>\n"
+      "    <pkg-ref id=\"org.example.b\">http://host/dir/b.pkg</pkg-ref>\n"
+      "</installer-gui-script>\n"));
+  harness::Result result =
+      run({"--distribution", distribution, "--package-path", setup.dir,
+           "--resources", resources, "--scripts", scripts, "--version", "4",
+           setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.out,
+           "productbuild: Wrote product to " + setup.output + "\n");
+  CHECK_EQ(check(setup.output, "b.pkg").info.identifier, "org.example.b");
+
+  const std::string document = member(setup.output, "Distribution");
+  CHECK_CONTAINS(document, "<welcome file=\"welcome.txt\"/>");
+  CHECK_CONTAINS(document, "<!-- kept -->");
+  CHECK_CONTAINS(document, ">#b.pkg</pkg-ref>");
+  CHECK_CONTAINS(document, "<product version=\"4\"/>");
+  CHECK_EQ(member(setup.output, "Resources/welcome.txt"), "welcome");
+  CHECK_EQ(member(setup.output, "Resources/de.lproj/license.txt"), "license");
+  CHECK(!member(setup.output, "Scripts").empty());
+  CHECK(read(setup.output).find("unused") == std::string::npos);
+
+  result = run({"--distribution", distribution, setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err,
+                 "No package found for distribution URL "
+                 "\"http://host/dir/b.pkg\"");
+
+  result = run({"--distribution", distribution, "--package", setup.a,
+                setup.output});
+  CHECK_CONTAINS(result.err, "--distribution cannot be used with --package");
+
+  result = run({"--distribution", distribution, "--package-path", setup.dir,
+                "--resources", setup.dir + "/none", setup.output});
+  CHECK_CONTAINS(result.err, "none\" is not a directory.");
+
+  result = run({"--distribution", distribution, "--package-path", setup.dir,
+                "--resources", resources, resources + "/unused.txt"});
+  CHECK_EQ(result.status, 0);
+  result = run({"--distribution", distribution, "--package-path", setup.dir,
+                distribution});
+  CHECK_EQ(result.status, 1);
+}
+
 TEST("--sign signs the product with an installer identity") {
   const Setup setup;
   const std::string pki = harness::makeApplePKI();

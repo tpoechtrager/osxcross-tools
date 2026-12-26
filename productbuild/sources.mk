@@ -3,4 +3,4 @@
 LIB_SRCS = \
   program/contents.cpp program/messages.cpp \
   program/options.cpp \
-  program/program.cpp
+  program/program.cpp program/supplied.cpp

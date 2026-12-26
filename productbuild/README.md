@@ -12,6 +12,7 @@ See [What works and what does not](docs/status.md).
 
 - [Building a product](#building-a-product)
 - [Distributions and requirements](#distributions-and-requirements)
+- [Your own Distribution](#your-own-distribution)
 - [Signing](#signing)
 - [License](#license)
 
@@ -70,6 +71,25 @@ The `Distribution` of a product tells the installer what to install and on which
 ```sh
 ./productbuild --product requirements.plist --package Tool.pkg Installer.pkg
 ```
+
+## Your own Distribution
+
+`--distribution <file>` builds the product that a `Distribution` describes: its title, choices,  
+scripts and checks. The packages that its `pkg-ref` elements name are looked up by their file name  
+in the folders of `--package-path` and then in the current one. `--resources <folder>` holds the  
+files that `welcome`, `license`, `readme`, `conclusion` and `background` name, also translated ones  
+in `.lproj` folders:
+
+```sh
+./productbuild --synthesize --package Tool.pkg Distribution.xml
+# add <title>, <license file="license.txt"/> and so on
+./productbuild --distribution Distribution.xml --package-path . --resources resources \
+  Installer.pkg
+```
+
+The text of the file stays as it is; only the references to the packages, their versions, sizes and  
+bundle lists are added, and `<product>` with `--identifier` or `--version`. `--scripts <folder>`  
+adds the scripts of the product, which the `Distribution` can run.
 
 ## Signing
 

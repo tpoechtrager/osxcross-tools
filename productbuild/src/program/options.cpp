@@ -26,6 +26,8 @@ const char *const Usage =
     "                    <product-output-path>\n"
     "       productbuild [options] --root <root-path> [<install-path>] ...\n"
     "                    <product-output-path>\n"
+    "       productbuild [options] --distribution <distribution-path> "
+    "<product-output-path>\n"
     "       productbuild --synthesize [options] --package <package-path> ...\n"
     "                    <distribution-output-path>\n"
     "       productbuild --version\n\n"
@@ -33,6 +35,7 @@ const char *const Usage =
     "<version>,\n"
     "         --ui <name>, --quiet, --sign <identity>, --keychain <path>, "
     "--cert <name>,\n"
+    "         --package-path <path>, --resources <path>, --scripts <path>,\n"
     "         --timestamp[=none|<url>], --component-compression "
     "default|legacy|auto\n\n";
 
@@ -44,6 +47,10 @@ const util::LongOption Known[] = {
     {"component", util::NEEDS_VALUE},
     {"root", util::NEEDS_VALUE},
     {"component-compression", util::NEEDS_VALUE},
+    {"distribution", util::NEEDS_VALUE},
+    {"package-path", util::NEEDS_VALUE},
+    {"resources", util::NEEDS_VALUE},
+    {"scripts", util::NEEDS_VALUE},
     {"product", util::NEEDS_VALUE},
     {"identifier", util::NEEDS_VALUE},
     {"version", util::NEEDS_VALUE},
@@ -55,10 +62,6 @@ const util::LongOption Known[] = {
     {"cert", util::NEEDS_VALUE},
     // Apple's other options. They are known so that the abbreviations are
     // ambiguous as with Apple's, and refused.
-    {"distribution", util::NEEDS_VALUE},
-    {"package-path", util::NEEDS_VALUE},
-    {"resources", util::NEEDS_VALUE},
-    {"scripts", util::NEEDS_VALUE},
     {"content", util::NEEDS_VALUE},
     {"plugins", util::NEEDS_VALUE},
     {"large-payload", util::NO_VALUE},
@@ -81,6 +84,14 @@ bool apply(const std::string &name, const std::string &value, bool hasValue,
     input.path = value;
     reader.takeOperand(input.location);
     options.inputs.push_back(input);
+  } else if (name == "distribution") {
+    options.distribution = value;
+  } else if (name == "package-path") {
+    options.packagePaths.push_back(value);
+  } else if (name == "resources") {
+    options.resources = value;
+  } else if (name == "scripts") {
+    options.scripts = value;
   } else if (name == "component-compression") {
     options.componentCompression = value;
   } else if (name == "product") {
