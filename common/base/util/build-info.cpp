@@ -38,10 +38,8 @@ std::string formatBuildInfo(const std::string &name, const BuildInfo &info) {
   else
     text += commit.substr(0, ShortCommitLength);
 
-  if (info.modified)
-    text += ", modified";
-
-  text += std::string(" (built ") + info.date + ")\n";
+  text += info.modified ? " (modified; built " : " (built ";
+  text += std::string(info.date) + ")\n";
 
   if (!commit.empty())
     text += CommitURL + commit + "\n";

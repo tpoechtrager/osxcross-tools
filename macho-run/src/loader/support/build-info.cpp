@@ -7,8 +7,8 @@
 #endif
 
 void printVersion() {
-  printf("macho-run %s%s (built %s)\n", *BUILD_COMMIT ? std::string(BUILD_COMMIT, 0, 8).c_str() : "unknown commit",
-         BUILD_MODIFIED ? ", modified" : "", BUILD_DATE);
+  printf("macho-run %s (%sbuilt %s)\n", *BUILD_COMMIT ? std::string(BUILD_COMMIT, 0, 8).c_str() : "unknown commit",
+         BUILD_MODIFIED ? "modified; " : "", BUILD_DATE);
 
   if (*BUILD_COMMIT) {
     printf("https://github.com/tpoechtrager/osxcross-tools/commit/%s\n", BUILD_COMMIT);

@@ -133,7 +133,7 @@ check "untracked file: no change" "" "$(done_)"
 sleep 1
 echo '// changed' >> "$src/main.cpp"
 build "$src"
-check "modified: built again" "tool $short, modified (built $today)
+check "modified: built again" "tool $short (modified; built $today)
 $url/$head" "$("$src/tool")"
 build "$src"
 check "modified: no change" "" "$(done_)"

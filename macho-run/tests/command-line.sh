@@ -29,7 +29,7 @@ for loader in "$R" "$OUT/other-name" "$OUT/macho-binfmt"; do
   check "--version of $loader: status" [ $rc = 0 ]
   check "--version of $loader: no error output" [ ! -s "$OUT/err" ]
   check "--version of $loader: first line" matches "$(line 1)" \
-    '^macho-run ([0-9a-f]{8}(, modified)?|unknown commit) \(built [0-9]{4}-[0-9]{2}-[0-9]{2}\)$'
+    '^macho-run ([0-9a-f]{8} \((modified; )?|unknown commit \()built [0-9]{4}-[0-9]{2}-[0-9]{2}\)$'
   case $(line 1) in
     *"unknown commit"*) unicorn=2;;
     *)

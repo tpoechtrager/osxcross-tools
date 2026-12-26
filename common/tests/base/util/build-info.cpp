@@ -32,7 +32,7 @@ TEST("formatBuildInfo writes the short commit and the link to it") {
 TEST("formatBuildInfo marks local changes") {
   const util::BuildInfo info = {Commit, true, "2000-01-02"};
   CHECK_CONTAINS(util::formatBuildInfo("codesign", info),
-                 "codesign 01234567, modified (built 2000-01-02)\n");
+                 "codesign 01234567 (modified; built 2000-01-02)\n");
 }
 
 TEST("formatBuildInfo has no link without a commit") {
