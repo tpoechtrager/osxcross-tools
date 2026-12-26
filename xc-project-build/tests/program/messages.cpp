@@ -79,17 +79,6 @@ TEST("Swift packages give a warning") {
                  "are not built or linked: Algorithms (in target 'Phases'");
 }
 
-TEST("scheme actions that are not run give a warning") {
-  const ut::RunResult result =
-      runIn({"-scheme", "Phases", "-dry-run", "-derivedDataPath",
-             ut::tmpDir() + "/dd"});
-  CHECK_EQ(result.exitCode, 0);
-  CHECK_CONTAINS(result.err, "xcodebuild: warning: the pre-action 'Generate' "
-                             "of the scheme 'Phases' is not run\n");
-  CHECK_CONTAINS(result.err, "xcodebuild: warning: the post-action 'Upload' "
-                             "of the scheme 'Phases' is not run\n");
-}
-
 TEST("an -xcconfig file that does not exist fails the build") {
   const ut::RunResult result = runTool({"-xcconfig", "nope.xcconfig"});
   const std::string dir = harness::projectDir("tool");

@@ -40,6 +40,7 @@
 #include "program/info.h"
 #include "program/list.h"
 #include "program/options.h"
+#include "program/scheme-actions.h"
 #include "program/selection.h"
 #include "program/show-settings.h"
 #include "project/container.h"
@@ -337,27 +338,6 @@ bool checkXCConfig(const std::string &xcconfig,
             << message << std::endl;
   std::cerr << "** BUILD FAILED **\n\n" << std::flush;
   return false;
-}
-
-// The scripts of the build action of a scheme are not run.
-void printSchemeActionWarnings(const project::Scheme &scheme) {
-  const struct {
-    const std::vector<project::ExecutionAction> &actions;
-    const char *kind;
-  } lists[] = {{scheme.preActions, "pre-action"},
-               {scheme.postActions, "post-action"}};
-
-  for (const auto &list : lists) {
-    for (const project::ExecutionAction &action : list.actions) {
-      if (action.scriptText.empty())
-        continue;
-
-      std::cerr << "xcodebuild: warning: the " << list.kind << " '"
-                << (action.title.empty() ? "Run Script" : action.title)
-                << "' of the scheme '" << scheme.name << "' is not run"
-                << std::endl;
-    }
-  }
 }
 
 int showBuildSettings(const Options &options, const Selection &selection) {
@@ -717,6 +697,20 @@ bool checkSteps(const std::vector<exec::Target> &targets) {
   return ok;
 }
 
+// The result of a failed action, on stderr as Apple's xcodebuild prints it.
+void printFailures(const std::string &action,
+                   const std::vector<std::string> &failures) {
+  std::cerr << "** " << action << " FAILED **\n\n\nThe following build "
+               "commands failed:\n";
+
+  for (const std::string &failure : failures)
+    std::cerr << "\t" << failure << "\n";
+
+  std::cerr << "(" << failures.size()
+            << (failures.size() == 1 ? " failure)\n" : " failures)\n")
+            << std::flush;
+}
+
 // Writes the database of -compileCommands for the targets so far.
 bool writeCompileCommands(const Options &options,
                           const std::vector<exec::Target> &targets,
@@ -746,12 +740,20 @@ int dryRun(const Options &options, const project::Container &container,
     return FAILED;
 
   std::cout << formatCommandLineSettings(selection.commandLineSettings);
+  SchemeActionOptions actionOptions;
+  actionOptions.action = "build";
+  actionOptions.dryRun = true;
+  std::vector<std::string> failures;
+  runSchemeActions(container, selection, /*post=*/false, actionOptions,
+                   std::cout, failures);
 
   for (const exec::Target &target : targets) {
     for (const plan::Step &step : target.steps)
       std::cout << plan::formatStep(step, target.name, target.projectName);
   }
 
+  runSchemeActions(container, selection, /*post=*/true, actionOptions,
+                   std::cout, failures);
   printTargetWarnings(targets);
   return SUCCEEDED;
 }
@@ -834,6 +836,8 @@ std::string getResultName(const std::string &action) {
     return "INSTALL HEADERS";
   if (action == "archive")
     return "ARCHIVE";
+  if (action == "clean")
+    return "CLEAN";
   return "BUILD";
 }
 
@@ -848,9 +852,6 @@ std::string getArchivePath(const Options &options) {
 int runActions(const Options &options, const project::Container &container,
                const Selection &selection, CompileCommands &commands) {
   std::vector<exec::Target> targets;
-
-  if (!makeTargets(container, selection, targets))
-    return FAILED;
 
   // With -quiet, only warnings and errors, as with Xcode 27.3, which does
   // not print that an action succeeded either.
@@ -873,6 +874,22 @@ int runActions(const Options &options, const project::Container &container,
 
   for (const std::string &action : actions) {
     std::string error;
+    SchemeActionOptions actionOptions;
+    actionOptions.action = getScriptAction(action);
+    actionOptions.quiet = options.quiet;
+    std::vector<std::string> scriptFailures;
+    const std::string result = getResultName(action);
+
+    if (!runSchemeActions(container, selection, /*post=*/false, actionOptions,
+                          std::cout, scriptFailures)) {
+      printFailures(result, scriptFailures);
+      return FAILED;
+    }
+
+    // Planned after the first pre-actions, which may write sources or file
+    // lists.
+    if (targets.empty() && !makeTargets(container, selection, targets))
+      return FAILED;
 
     if (action == "clean") {
       if (!exec::runCleanSteps(targets, execOptions, std::cout)) {
@@ -888,6 +905,12 @@ int runActions(const Options &options, const project::Container &container,
         return FAILED;
       }
 
+      if (!runSchemeActions(container, selection, /*post=*/true,
+                            actionOptions, std::cout, scriptFailures)) {
+        printFailures(result, scriptFailures);
+        return FAILED;
+      }
+
       if (!options.quiet)
         std::cout << "** CLEAN SUCCEEDED **\n\n" << std::flush;
 
@@ -898,8 +921,7 @@ int runActions(const Options &options, const project::Container &container,
       return FAILED;
 
     if (!checkSigning(targets) || !checkSteps(targets)) {
-      std::cerr << "** " << getResultName(action) << " FAILED **\n\n"
-                << std::flush;
+      std::cerr << "** " << result << " FAILED **\n\n" << std::flush;
       return FAILED;
     }
 
@@ -907,8 +929,7 @@ int runActions(const Options &options, const project::Container &container,
 
     if (!exec::prepareBuild(targets, action == "archive", lock, error)) {
       printError(error);
-      std::cerr << "** " << getResultName(action) << " FAILED **\n\n"
-                << std::flush;
+      std::cerr << "** " << result << " FAILED **\n\n" << std::flush;
       return FAILED;
     }
 
@@ -917,6 +938,12 @@ int runActions(const Options &options, const project::Container &container,
     printTargetWarnings(targets);
 
     if (failures.empty()) {
+      if (!runSchemeActions(container, selection, /*post=*/true,
+                            actionOptions, std::cout, scriptFailures)) {
+        printFailures(result, scriptFailures);
+        return FAILED;
+      }
+
       if (action == "archive" &&
           !exec::writeArchive(targets, selection.scheme->name,
                               getArchivePath(options), error)) {
@@ -926,8 +953,7 @@ int runActions(const Options &options, const project::Container &container,
       }
 
       if (!options.quiet)
-        std::cout << "** " << getResultName(action) << " SUCCEEDED **\n\n"
-                  << std::flush;
+        std::cout << "** " << result << " SUCCEEDED **\n\n" << std::flush;
 
       continue;
     }
@@ -935,21 +961,11 @@ int runActions(const Options &options, const project::Container &container,
     // Apple's xcodebuild prints the result of a failed build to stderr,
     // that of a successful one to stdout (measured with m3-err).
     if (options.quiet) {
-      std::cerr << "** " << getResultName(action) << " FAILED **\n\n"
-                << std::flush;
+      std::cerr << "** " << result << " FAILED **\n\n" << std::flush;
       return FAILED;
     }
 
-    std::cerr << "** " << getResultName(action)
-              << " FAILED **\n\n\nThe following build commands "
-                 "failed:\n";
-
-    for (const std::string &failure : failures)
-      std::cerr << "\t" << failure << "\n";
-
-    std::cerr << "(" << failures.size()
-              << (failures.size() == 1 ? " failure)\n" : " failures)\n")
-              << std::flush;
+    printFailures(result, failures);
     return FAILED;
   }
 
@@ -1115,9 +1131,6 @@ int run(int argc, char **argv) {
 
   if (options.showBuildSettings)
     return showBuildSettings(options, selections[0]);
-
-  if (selection.scheme && builds)
-    printSchemeActionWarnings(*selection.scheme);
 
   if (!options.dryRun) {
     for (const std::string &action : options.actions) {

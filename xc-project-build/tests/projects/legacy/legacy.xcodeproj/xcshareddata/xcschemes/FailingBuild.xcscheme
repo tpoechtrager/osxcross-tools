@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2600" version="1.7">
+   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+      <PreActions>
+         <ExecutionAction ActionType="Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent title="Pre" scriptText="echo &quot;pre action=$ACTION setting=${MY_SETTING-unset} scheme=$SCHEME_NAME script=$SCHEME_ACTION_NAME&quot; >> &quot;${SRCROOT:-$(dirname &quot;$WORKSPACE_PATH&quot;)/..}/actions.log&quot;; echo ran pre">
+               <EnvironmentBuildable>
+                  <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="BA353E41FC75B9923501D6A8" BuildableName="Missing" BlueprintName="Missing" ReferencedContainer="container:legacy.xcodeproj"></BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PreActions>
+      <PostActions>
+         <ExecutionAction ActionType="Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent title="Post" scriptText="echo &quot;post action=$ACTION setting=${MY_SETTING-unset} scheme=$SCHEME_NAME script=$SCHEME_ACTION_NAME&quot; >> &quot;${SRCROOT:-$(dirname &quot;$WORKSPACE_PATH&quot;)/..}/actions.log&quot;; echo ran post">
+               <EnvironmentBuildable>
+                  <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="BA353E41FC75B9923501D6A8" BuildableName="Missing" BlueprintName="Missing" ReferencedContainer="container:legacy.xcodeproj"></BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PostActions>
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="BA353E41FC75B9923501D6A8" BuildableName="Missing" BlueprintName="Missing" ReferencedContainer="container:legacy.xcodeproj"></BuildableReference>
+         </BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <LaunchAction buildConfiguration="Debug"></LaunchAction>
+   <AnalyzeAction buildConfiguration="Debug"></AnalyzeAction>
+</Scheme>
