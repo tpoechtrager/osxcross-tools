@@ -310,7 +310,8 @@ struct Location {
 };
 
 // Follows the groups up to the first one that is not relative to its
-// group. False if the reference does not exist or the groups form a loop.
+// group. False if the reference does not exist, the groups form a loop or an
+// absolute reference has no path.
 bool locate(const Project &project, const std::string &id,
             Location &location);
 

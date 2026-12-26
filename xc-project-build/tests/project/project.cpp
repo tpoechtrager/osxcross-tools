@@ -281,6 +281,18 @@ TEST("a group that is relative to a setting passes it on") {
   CHECK_EQ(located(p, "F"), "SDKROOT:usr/lib/libz.tbd");
 }
 
+TEST("an absolute reference without a path cannot be located") {
+  project::Project p;
+  std::string error;
+  REQUIRE(project::parseProject(
+      wrapObjects("G = { isa = PBXGroup; children = (F); sourceTree = "
+                  "\"<group>\"; };\n"
+                  "F = { isa = PBXFileReference; sourceTree = "
+                  "\"<absolute>\"; };\n"),
+      "/x/P.xcodeproj", p, error));
+  CHECK_EQ(located(p, "F"), "none");
+}
+
 TEST("groups that contain each other cannot be located") {
   project::Project p;
   std::string error;

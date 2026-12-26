@@ -619,7 +619,10 @@ bool locate(const Project &project, const std::string &id,
 
   location.base = ref->sourceTree == "<absolute>" ? "" : ref->sourceTree;
   location.path = path;
-  return true;
+
+  // An absolute reference without a path names nothing. As a path it would
+  // be the current directory.
+  return !location.base.empty() || !location.path.empty();
 }
 
 bool parseProject(const std::string &text, const std::string &xcodeprojPath,
