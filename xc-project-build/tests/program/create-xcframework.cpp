@@ -1,0 +1,191 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+// -create-xcframework. The expected values are those of xcodebuild of Xcode
+// 27.3 for libraries made by Apple's tools.
+
+#include <string>
+#include <vector>
+
+#include "common/base/plist/plist.h"
+#include "harness/xcframework.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+using harness::CPUARM64;
+using harness::CPUX8664;
+using harness::createXCFramework;
+using harness::createXCFrameworks;
+using harness::makeArchive;
+using harness::makeLibrary;
+using harness::makeMachO;
+using harness::writeInput;
+using harness::writeLibraries;
+using harness::xcDir;
+
+namespace {
+
+plist::Value readPlist(const std::string &path) {
+  std::string text;
+  plist::Value value;
+  REQUIRE(ut::readFile(path, text));
+  REQUIRE(plist::parse(text, value));
+  return value;
+}
+
+} // unnamed namespace
+
+TEST("-create-xcframework writes Apple's Info.plist") {
+  writeLibraries();
+  const ut::RunResult result = createXCFramework(
+      {"-library", "mac/libGreet.a", "-headers", "headers", "-library",
+       "sim/libGreet.a", "-output", "out/Greet.xcframework"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, "xcframework successfully written out to: " + xcDir() +
+                           "/out/Greet.xcframework\n");
+  std::string text;
+  REQUIRE(ut::readFile(xcDir() + "/out/Greet.xcframework/Info.plist", text));
+  CHECK_EQ(text,
+           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+           "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+           "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+           "<plist version=\"1.0\">\n<dict>\n"
+           "\t<key>AvailableLibraries</key>\n\t<array>\n\t\t<dict>\n"
+           "\t\t\t<key>BinaryPath</key>\n\t\t\t<string>libGreet.a</string>\n"
+           "\t\t\t<key>HeadersPath</key>\n\t\t\t<string>Headers</string>\n"
+           "\t\t\t<key>LibraryIdentifier</key>\n"
+           "\t\t\t<string>macos-arm64_x86_64</string>\n"
+           "\t\t\t<key>LibraryPath</key>\n\t\t\t<string>libGreet.a</string>\n"
+           "\t\t\t<key>SupportedArchitectures</key>\n\t\t\t<array>\n"
+           "\t\t\t\t<string>arm64</string>\n\t\t\t\t<string>x86_64</string>\n"
+           "\t\t\t</array>\n"
+           "\t\t\t<key>SupportedPlatform</key>\n\t\t\t<string>macos</string>\n"
+           "\t\t</dict>\n\t\t<dict>\n"
+           "\t\t\t<key>BinaryPath</key>\n\t\t\t<string>libGreet.a</string>\n"
+           "\t\t\t<key>LibraryIdentifier</key>\n"
+           "\t\t\t<string>ios-arm64-simulator</string>\n"
+           "\t\t\t<key>LibraryPath</key>\n\t\t\t<string>libGreet.a</string>\n"
+           "\t\t\t<key>SupportedArchitectures</key>\n\t\t\t<array>\n"
+           "\t\t\t\t<string>arm64</string>\n\t\t\t</array>\n"
+           "\t\t\t<key>SupportedPlatform</key>\n\t\t\t<string>ios</string>\n"
+           "\t\t\t<key>SupportedPlatformVariant</key>\n"
+           "\t\t\t<string>simulator</string>\n"
+           "\t\t</dict>\n\t</array>\n"
+           "\t<key>CFBundlePackageType</key>\n\t<string>XFWK</string>\n"
+           "\t<key>XCFrameworkFormatVersion</key>\n\t<string>1.0</string>\n"
+           "</dict>\n</plist>\n");
+  CHECK(ut::pathExists(xcDir() + "/out/Greet.xcframework/macos-arm64_x86_64/"
+                                 "Headers/greet.h"));
+}
+
+TEST("-create-xcframework takes frameworks with versions and dSYMs") {
+  createXCFrameworks(xcDir() + "/out");
+  const std::string output = xcDir() + "/out/Dyn.xcframework";
+  const plist::Value value = readPlist(output + "/Info.plist");
+  const plist::Value &mac = value["AvailableLibraries"][0];
+  CHECK_EQ(mac["BinaryPath"].string, "Dyn.framework/Versions/A/Dyn");
+  CHECK_EQ(mac["DebugSymbolsPath"].string, "dSYMs");
+  CHECK_EQ(value["AvailableLibraries"][1]["BinaryPath"].string,
+           "Dyn.framework/Dyn");
+  CHECK(ut::pathExists(output + "/macos-arm64/dSYMs/Dyn.framework.dSYM/"
+                                "Contents/Info.plist"));
+  CHECK(ut::pathExists(output + "/macos-arm64/Dyn.framework/Headers/Dyn.h"));
+}
+
+TEST("-create-xcframework refuses what Apple's refuses") {
+  writeLibraries();
+  writeInput("two/libGreet.a",
+             makeArchive({makeMachO(CPUARM64, 1), makeMachO(CPUARM64, 2)}));
+  writeInput("x86/libGreet.a", makeLibrary(CPUX8664, 1));
+  writeInput("lib.o", makeMachO(CPUARM64, 1));
+  writeInput("text.a", "text\n");
+  const std::string d = xcDir();
+
+  static const char *const Mixed =
+      "an xcframework cannot contain both frameworks and libraries.";
+  const struct {
+    std::vector<std::string> args;
+    std::string message;
+  } cases[] = {
+      {{"-library", "mac/libGreet.a"}, "error: no output was specified."},
+      {{"-output", "a.xcframework"},
+       "error: at least one framework or library must be specified."},
+      {{"-library", "mac/libGreet.a", "-output", "a.framework"},
+       "error: the output path must end with the extension 'xcframework'."},
+      {{"-library", "nope.a", "-output", "a.xcframework"},
+       "error: the path does not point to a valid library: " + d + "/nope.a"},
+      {{"-framework", "nope.framework", "-output", "a.xcframework"},
+       "error: the path does not point to a valid framework: " + d +
+           "/nope.framework"},
+      {{"-library", "fw-mac/Dyn.framework", "-output", "a.xcframework"},
+       "error: unable to read the file at '" + d + "/fw-mac/Dyn.framework'"},
+      {{"-headers", "headers", "-library", "mac/libGreet.a"},
+       "error: headers are only allowed with the use of '-library'."},
+      {{"-debug-symbols", d, "-library", "mac/libGreet.a"},
+       "error: debug symbols can only be specified using '-framework' or "
+       "'-library'."},
+      {{"-framework", "fw-mac/Dyn.framework", "-debug-symbols",
+        "Dyn.framework.dSYM", "-output", "a.xcframework"},
+       "error: the path does not point to a valid debug symbols file: "
+       "Dyn.framework.dSYM"},
+      {{"-library", "mac/libGreet.a", "-library", "x86/libGreet.a", "-output",
+        "a.xcframework"},
+       "Both 'macos-x86_64' and 'macos-arm64_x86_64' represent two "
+       "equivalent library definitions."},
+      {{"-library", "ios/libGreet.a", "-library", "dylib-mac/libPlain.dylib",
+        "-output", "a.xcframework"},
+       "An XCFramework cannot be composed of different library types: "
+       "'dynamic library' and 'static library'."},
+      {{"-framework", "fw-ios/Dyn.framework", "-library", "mac/libGreet.a",
+        "-output", "a.xcframework"},
+       std::string("error: ") + Mixed},
+      {{"-library", "lib.o", "-output", "a.xcframework"},
+       "Unknown library type with extension 'o' in library 'macos-arm64'."},
+      {{"-library", "text.a", "-output", "a.xcframework"},
+       "error: unable to create a Mach-O from the binary at '" + d +
+           "/text.a'"},
+      {{"-library", "two/libGreet.a", "-output", "a.xcframework"},
+       "error: binaries with multiple platforms are not supported '" + d +
+           "/two/libGreet.a'"},
+      {{"-library"}, "error: expected parameter to argument."},
+      {{"-output", "a.xcframework", "-output", "b.xcframework"},
+       "error: only a single output location may be specified."},
+      {{"-foo"}, "error: invalid argument '-foo'."},
+  };
+
+  for (const auto &entry : cases) {
+    ut::Context context(entry.message);
+    const ut::RunResult result = createXCFramework(entry.args);
+    CHECK_EQ(result.exitCode, 70);
+    CHECK_EQ(result.err, entry.message + "\n");
+    CHECK(!ut::pathExists(d + "/a.xcframework"));
+  }
+}
+
+TEST("-create-xcframework does not overwrite") {
+  writeLibraries();
+  CHECK_EQ(createXCFramework(
+               {"-library", "mac/libGreet.a", "-output", "a.xcframework"})
+               .exitCode,
+           0);
+  std::string before;
+  std::string after;
+  REQUIRE(ut::readFile(xcDir() + "/a.xcframework/Info.plist", before));
+  const ut::RunResult result = createXCFramework(
+      {"-library", "mac/libGreet.a", "-output", "a.xcframework"});
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err, "because an item with the same name already "
+                             "exists.");
+  REQUIRE(ut::readFile(xcDir() + "/a.xcframework/Info.plist", after));
+  CHECK_EQ(after, before);
+}

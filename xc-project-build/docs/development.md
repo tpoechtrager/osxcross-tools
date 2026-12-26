@@ -18,6 +18,7 @@
 | `src/settings/`, `src/build/`, `src/sdk/` | Build settings, `.xcconfig` files, SDKs and platforms |
 | `src/graph/` | Target dependencies, build phases and the header maps that they need |
 | `src/plan/` | The steps of a build and their command lines |
+| `src/xcframework/` | Reading, using and creating XCFrameworks |
 | `src/exec/` | Running the steps in parallel, incremental builds and `clean` |
 
 The readers of property lists (also the OpenStep format of `project.pbxproj`), XML, JSON and header maps are in [common](../../common/README.md).

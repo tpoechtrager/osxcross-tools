@@ -130,6 +130,7 @@ that were built for testing.
 |---|---|
 | [docs/platforms.md](docs/platforms.md) | Building for iOS and other platforms, and signing. |
 | [docs/installing.md](docs/installing.md) | The actions `install`, `installhdrs` and `archive`. |
+| [docs/xcframeworks.md](docs/xcframeworks.md) | Creating XCFrameworks. |
 | [docs/rebuilding.md](docs/rebuilding.md) | What is built again after a change, and how `clean` works. |
 | [docs/options.md](docs/options.md) | All options, environment variables and exit statuses. |
 | [docs/limits.md](docs/limits.md) | What does not work, and what to do about it. |

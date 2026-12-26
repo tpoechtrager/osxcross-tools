@@ -20,6 +20,8 @@ LIB_SRCS = \
   plan/flags.cpp \
   plan/plan.cpp \
   plan/resources.cpp \
+  xcframework/xcframework.cpp \
+  xcframework/create.cpp \
   exec/info-plist.cpp \
   exec/resources.cpp \
   exec/builtin.cpp \

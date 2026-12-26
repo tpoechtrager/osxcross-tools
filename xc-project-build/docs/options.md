@@ -24,6 +24,9 @@ Several actions run in the given order.
 | `-target <name>` | Build this target and the targets it depends on. You can repeat this option. |
 | `-alltargets` | Build all targets of the project. |
 
+`-create-xcframework` does not build a project.  
+It [creates an XCFramework](xcframeworks.md#creating-an-xcframework).
+
 ## How to build
 
 | Option | Effect |
@@ -97,5 +100,5 @@ To get colors in a log file, pass the build setting `COLOR_DIAGNOSTICS=YES`.
 | 64 | Wrong option or unsupported action |
 | 65 | The build failed, or the project cannot be read |
 | 66 | There is no project or workspace |
-| 70 | The destination does not fit the project |
+| 70 | The destination does not fit the project, or `-create-xcframework` failed |
 | 78 | The current directory contains several projects or workspaces |

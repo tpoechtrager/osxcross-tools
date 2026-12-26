@@ -43,6 +43,7 @@
 #include "program/show-settings.h"
 #include "project/container.h"
 #include "sdk/sdk.h"
+#include "xcframework/create.h"
 
 namespace program {
 namespace {
@@ -91,7 +92,10 @@ void printUsage(std::ostream &out, const std::string &name) {
          "[-workspace <workspacename>]] [-json]\n"
       << "       " << name
       << " -version [-sdk [<sdkname>|<sdkpath>]] [<infoitem>]...\n"
-      << "       " << name << " -showsdks [-json]\n";
+      << "       " << name << " -showsdks [-json]\n"
+      << "       " << name
+      << " -create-xcframework (-framework <path> | -library <path> "
+         "[-headers <path>])... -output <path>\n";
 }
 
 // The full help: the usage and the options.
@@ -941,6 +945,9 @@ int run(int argc, char **argv) {
   std::vector<std::string> args(argv + 1, argv + argc);
   Options options;
   std::string error;
+
+  if (std::find(args.begin(), args.end(), "-create-xcframework") != args.end())
+    return xcframework::runCreate(args);
 
   if (!parseOptions(args, options, error)) {
     printError(error);
