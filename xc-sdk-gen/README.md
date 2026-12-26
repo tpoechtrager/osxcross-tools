@@ -1,84 +1,106 @@
 # xc-sdk-gen
 
 `xc-sdk-gen` extracts SDKs from Xcode and Command Line Tools downloads.  
-It runs on Linux, \*BSD, macOS and Windows.
+It writes them as tarballs that you can use with [OSXCross](https://github.com/tpoechtrager/osxcross).
 
-All Xcode versions 1.x through 27.x and later are supported.
+It runs on Linux, \*BSD, macOS and Windows and does not need a Mac.  
+Downloads from Xcode 1 to Xcode 27.3 are supported.
 
 ## Contents
 
-- [Supported inputs](#supported-inputs)
-- [Extracting SDKs from Xcode](#extracting-sdks-from-xcode)
+- [Extracting an SDK from Xcode](#extracting-an-sdk-from-xcode)
 - [Extracting SDKs from the Command Line Tools](#extracting-sdks-from-the-command-line-tools)
 - [Using an SDK with OSXCross](#using-an-sdk-with-osxcross)
+- [Checking the download](#checking-the-download)
 - [Documentation](#documentation)
 - [License](#license)
 
-## Supported inputs
+## Extracting an SDK from Xcode
 
-| Download | Formats | SDKs |
-|---|---|---|
-| Xcode | `.xip`, `.aea`, `.dmg`, `.dmg.bin` | All platforms included in the release |
-| Command Line Tools | `.dmg` | macOS only |
-
-On hosts other than Windows, you can also point the tool at an installed `Xcode.app` or a
-Command Line Tools directory.
-
-## Extracting SDKs from Xcode
-
-List the SDKs in your download, then use the platform name from the listing to select one.
+Download Xcode from [Apple's developer page](https://developer.apple.com/download/all/), which needs an Apple account.  
+Then [build](../README.md#building) `xc-sdk-gen` and list the SDKs in the download:
 
 ```sh
 ./xc-sdk-gen --list Xcode_27.3.xip
+```
+
+```text
+Xcode.app has 9 SDKs:
+  MacOSX27.3.sdk             -p macos
+  iPhoneOS27.3.sdk           -p ios
+  iPhoneSimulator27.3.sdk    -p ios-simulator
+  ...
+```
+
+Pass the name after `-p` to extract one of them:
+
+```sh
 ./xc-sdk-gen -p macos -o sdks Xcode_27.3.xip
 ```
 
-This creates `sdks/MacOSX27.3.sdk.tar.gz`.  
-Use `-p ios` for the iPhoneOS SDK or omit `-p` to extract every SDK.  
-The tool checks payload integrity by default.  
-See the
-[signature checks](docs/supported-inputs.md#signature-check) for what `--verify-signature` checks for each format.
+This writes `sdks/MacOSX27.3.sdk.tar.gz`. Without `-p`, all SDKs are extracted.  
+Separate several names with commas, for example `-p macos,ios,ios-simulator`.
+
+Do not unpack the download first. `xc-sdk-gen` reads it directly and only needs disk space for the tarballs.
 
 ## Extracting SDKs from the Command Line Tools
 
-Omit `-p` to extract all macOS SDKs in the image.  
-The only supported platform is `macos`.
+If you only need a macOS SDK, the Command Line Tools are a much smaller download:
 
 ```sh
-./xc-sdk-gen --list Command_Line_Tools.dmg
-./xc-sdk-gen -o sdks Command_Line_Tools.dmg
+./xc-sdk-gen -o sdks Command_Line_Tools_for_Xcode_27.3.dmg
 ```
 
-Some images contain two macOS SDKs.  
-You get a separate tarball for each version.
+Many of them contain two macOS SDKs. You get a tarball for each one.  
+The Command Line Tools before Xcode 8.2 contain no SDK that can be used.
 
 ## Using an SDK with OSXCross
 
-Copy the compressed archive into `tarballs/` in your [OSXCross](https://github.com/tpoechtrager/osxcross)
-checkout.  
-Its `build.sh` script unpacks the SDK for you.
+Copy the tarball into the directory `tarballs/` of OSXCross and run its `build.sh`:
+
+```sh
+cp sdks/MacOSX27.3.sdk.tar.gz /path/to/osxcross/tarballs/
+```
+
+OSXCross needs a macOS SDK, even if you build for another platform.
+
+## Checking the download
+
+`xc-sdk-gen` always compares checksums, so it notices a damaged download.  
+With `--verify-signature`, it also checks that the file comes from Apple:
+
+```sh
+./xc-sdk-gen --verify-signature -p macos -o sdks Xcode_27.3.xip
+```
+
+```text
+Apple signature: ok (certificate "Software Update", Apple Software Update CA, valid until 2029-04-14)
+```
+
+See [Checking downloads](docs/checks.md) for older versions of Xcode.
 
 ## Documentation
 
-### Building and using xc-sdk-gen
+### Using xc-sdk-gen
 
 | Guide | Covers |
 |---|---|
-| [docs/building.md](docs/building.md) | Dependencies, offline builds and Windows builds. |
-| [docs/command-line.md](docs/command-line.md) | Platform names, options and input directories. |
-| [docs/supported-inputs.md](docs/supported-inputs.md) | Xcode releases, disk images and signature checks. |
-| [docs/compression.md](docs/compression.md) | Compression levels, memory use and reproducible archives. |
-| [docs/limits.md](docs/limits.md) | Paths, existing files, resource limits and diagnostics. |
+| [docs/supported-inputs.md](docs/supported-inputs.md) | Which downloads work, and what you get from old versions of Xcode. |
+| [docs/options.md](docs/options.md) | All options, platform names and exit statuses. |
+| [docs/compression.md](docs/compression.md) | Smaller tarballs, memory use, speed and reproducible tarballs. |
+| [docs/checks.md](docs/checks.md) | Checksums and signatures. |
+| [docs/limits.md](docs/limits.md) | Errors and limits. |
 
-### Development
+### Building and development
 
 | Guide | Covers |
 |---|---|
-| [docs/implementation.md](docs/implementation.md) | SDK names, hard links and parallel compression. |
-| [docs/testing.md](docs/testing.md) | Tests, fuzzing and comparisons with the OSXCross scripts. |
+| [docs/building.md](docs/building.md) | Libraries, offline builds and Windows. |
+| [docs/implementation.md](docs/implementation.md) | How `xc-sdk-gen` works, and its source layout. |
+| [docs/testing.md](docs/testing.md) | Tests, fuzzing and comparisons with the scripts of OSXCross. |
 
 ## License
 
-`xc-sdk-gen` and [common](../common/) are licensed under GPL-2.0-only with an exception for linking
+`xc-sdk-gen` and [common](../common/) are licensed under GPL-2.0-only with an exception for linking  
 with OpenSSL and LibreSSL.  
 See [COPYING](COPYING) and the [third-party library licenses](../common/formats/third_party/README.md).

@@ -169,7 +169,7 @@ and size through `archive::Source` without passing file handles. Stream output t
 - Test against Python's `zlib`, `lzma` and `tarfile`, or use `bsdtar`, `cpio`, `xz` or  
   hand-written vectors.
 - Bound working memory by `-j` regardless of input or SDK size. Allow a few words per chunk and  
-  per hard-linked SDK file in the index. See [memory limits](xc-sdk-gen/docs/limits.md#memory-and-threads) for  
+  per hard-linked SDK file in the index. See [memory limits](xc-sdk-gen/docs/implementation.md#memory-and-threads) for  
   temporary file buffers.
 - In the [cpio stream of an XIP](xc-sdk-gen/docs/implementation.md#xip), only the first link in  
   archive order carries the file data. Use it for every link in that group. Never read a later  

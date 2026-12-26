@@ -1,19 +1,27 @@
 # Tests
 
-The tests use `python3` to generate sample archives.  
-Reference data comes from independent
-implementations, including Python's `tarfile` and `lzma` modules, `bsdtar`, GNU `cpio` and `xz`.
+- [Running the tests](#running-the-tests)
+- [Fuzzing](#fuzzing)
+- [Comparing with OSXCross](#comparing-with-osxcross)
+
+## Running the tests
 
 ```sh
 make check
-tests/run.sh xip:
+tests/run.sh xip:            # only the tests of xip
 ./check_coding_style.sh
 ```
 
-Use `make check-cross` to check Linux and MinGW builds in the same tree.  
-For coverage and mutation
-testing, run [coverage.sh](../tests/scripts/coverage.sh) and [mutate.py](../tests/scripts/mutate.py).  
-The [fuzz targets](../fuzz/) require `clang`.
+The tests create small archives with `python3`.  
+The expected data comes from other programs: Python's `tarfile` and `lzma`, `bsdtar`, GNU `cpio` and `xz`.
+
+`make check-cross` builds for Linux and MinGW in the same tree.  
+[coverage.sh](../tests/scripts/coverage.sh) shows which code the tests reach.  
+[mutate.py](../tests/scripts/mutate.py) adds bugs and checks that the tests find them.
+
+## Fuzzing
+
+The two [fuzz targets](../fuzz/) `sdk` and `tool` need `clang`:
 
 ```sh
 make fuzz
@@ -21,14 +29,13 @@ make -C fuzz corpus
 fuzz/obj/fuzz-sdk -timeout=10 -rss_limit_mb=2048 -max_total_time=300 fuzz/obj/corpus/sdk
 ```
 
-The two targets are `sdk` and `tool`.  
-The cpio fuzzer is in [common/fuzz](../../common/fuzz/).
+[run-all.sh](../fuzz/run-all.sh) runs all targets, and [summary.sh](../fuzz/summary.sh) shows the results.  
+The targets of the archive formats are in [common/fuzz](../../common/fuzz/README.md).
 
-Use [run-all.sh](../fuzz/run-all.sh) to run all targets and [summary.sh](../fuzz/summary.sh) to review the results.
+## Comparing with OSXCross
 
-To compare a real XIP with the output of `gen_sdk_package.sh`, use absolute paths to both files.  
-Use xz to match the reference tarballs.  
-Give the reference script a fresh location because it recreates its work directory.
+This compares the SDKs of a real `.xip` with those of `gen_sdk_package.sh`.  
+Use absolute paths and a new directory, because the script deletes its work directory.
 
 ```sh
 xip=/path/to/Xcode_27.3.xip
@@ -41,6 +48,11 @@ for file in "$work/ref/out/"*.tar.xz; do
 done
 ```
 
-Other inputs have separate reference scripts for [AEA](../tests/scripts/reference-aea.sh), [Xcode disk images](../tests/scripts/reference-dmg.sh) and
-[Command Line Tools](../tests/scripts/reference-clt.sh).  
-[xc-unpack](../../xc-unpack/README.md) shows and extracts the contents of a disk image.
+Other scripts do the same for [AEA](../tests/scripts/reference-aea.sh), [disk images of Xcode](../tests/scripts/reference-dmg.sh)  
+and the [Command Line Tools](../tests/scripts/reference-clt.sh).
+
+Xcode 1.0, 1.5 (MacBinary), 2.2.1, 2.3, 2.4, 2.4.1, 2.5 and the legacy tools 7K594 were compared  
+with the files that `gzip -dc Archive.pax.gz | bsdtar` extracts from the same packages.
+
+The `.aea` and `.xip` of Xcode 27.3 are different builds. Their SDKs differ in 13 empty directories, 8 Mach-O files,  
+the modes of some directories and links, and all times.
