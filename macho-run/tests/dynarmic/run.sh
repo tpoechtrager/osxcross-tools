@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests of the dynarmic backend that selftest.sh does not have: faults (faults.c), the options that it refuses, and the
-# results of arm64 instructions compared with those under Unicorn: each instruction of gen-insns.py on its own and
+# Tests of the dynarmic backend that selftest.sh does not have: faults (faults.c), the options that it refuses, pointer
+# authentication (ptrauth.c, with the runtime arm64e-macos), and the results of arm64 instructions compared with those
+# under Unicorn: each instruction of gen-insns.py on its own and
 # random sequences of them, with operands from a fixed seed. Takes about a minute.
 # Run: tests/dynarmic/run.sh [seed [sequences]]. Needs a loader with dynarmic (make DYNARMIC=1) and the runtime
 # arm64-macos. MACHO_RUN_LOADER is another loader to test.
@@ -27,16 +28,33 @@ refused() { # text options...
 for o in "--gdb 0" --check-align "--cpu max" "--max-insns 5"; do refused "${o%% *} needs Unicorn" $o; done
 refused "mutually exclusive" --unicorn
 refused "mutually exclusive" --native
-for a in arm64e arm64_32 armv7 x86_64; do # a program with only a header
+for a in arm64_32 armv7 x86_64; do # a program with only a header
   python3 - "$OUT/$a" $a <<'PY'
 import struct, sys
-kinds = {"arm64e": (0x100000c, 0x80000002), "arm64_32": (0x200000c, 1), "armv7": (12, 9), "x86_64": (0x1000007, 3)}
-wide = sys.argv[2] in ("arm64e", "x86_64")
+kinds = {"arm64_32": (0x200000c, 1), "armv7": (12, 9), "x86_64": (0x1000007, 3)}
+wide = sys.argv[2] == "x86_64"
 open(sys.argv[1], "wb").write(struct.pack("<7I", 0xfeedfacf if wide else 0xfeedface, *kinds[sys.argv[2]], 2, 0, 0, 0) + bytes(4096))
 PY
   out=$("$R" --dynarmic "$OUT/$a" 2>&1); rc=$?
   case $rc:$out in "118:"*"$a program, --dynarmic runs only arm64"*) ;; *) echo "FAIL $a: exit $rc: $out"; fail=1;; esac
 done
+
+# Pointer authentication, as an arm64e program.
+if why=$("$B/tests/have-runtime.sh" arm64e:macos); then
+  (
+    export MACHO_RUN_ARCH=arm64e
+    unset MACHO_RUN_TARGET MACHO_RUN_VERSION_MIN
+    "$B/tests/clang-ref" -O1 -c "$B/tests/dynarmic/ptrauth.c" -o "$OUT/ptrauth.o" &&
+      "$B/tests/link-static" -o "$OUT/ptrauth" "$OUT/ptrauth.o"
+  ) || exit 1
+  "$R" --dynarmic --clean-env --timeout 60 "$OUT/ptrauth" loads || { echo "FAIL ptrauth loads: exit $?"; fail=1; }
+  for m in unicorn dynarmic; do
+    "$R" --$m --clean-env --timeout 60 "$OUT/ptrauth" > "$OUT/ptrauth-$m.txt" || { echo "FAIL ptrauth, $m: exit $?"; fail=1; }
+  done
+  diff "$OUT/ptrauth-unicorn.txt" "$OUT/ptrauth-dynarmic.txt" || { echo "FAIL ptrauth: other results than under Unicorn"; fail=1; }
+else
+  echo "dynarmic: pointer authentication skipped, $why"
+fi
 
 python3 "$B/tests/dynarmic/gen-insns.py" "$OUT/insns.S" "${1:-1}" "${2:-8000}" &&
   "$B/tests/clang-ref" -O1 -c "$B/tests/dynarmic/insns.c" -o "$OUT/insns.o" &&

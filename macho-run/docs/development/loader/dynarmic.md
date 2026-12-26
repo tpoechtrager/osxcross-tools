@@ -1,6 +1,6 @@
 # The dynarmic backend (experimental)
 
-A prototype that runs `arm64` programs with [dynarmic](https://github.com/darlinghq/dynarmic) instead of Unicorn, on  
+A prototype that runs `arm64` and `arm64e` programs with [dynarmic](https://github.com/darlinghq/dynarmic) instead of Unicorn, on  
 x86_64 Linux hosts only. It is not in normal builds. A loader that is built with it uses it by default.
 
 - [Building and using it](#building-and-using-it)
@@ -8,6 +8,7 @@ x86_64 Linux hosts only. It is not in normal builds. A loader that is built with
 - [Messages](#messages)
 - [Memory](#memory)
 - [Running](#running)
+- [Pointer authentication](#pointer-authentication)
 - [Limits](#limits)
 - [Tests](#tests)
 
@@ -39,10 +40,10 @@ The commands are in [build.sh](../../../src/loader/cpu/dynarmic/build.sh).
 Without an option, a loader with dynarmic takes the first of these that can run the program:
 
 1. the native mode, if the CPU of the host can run it
-2. dynarmic, if the slice that would run in Unicorn is `arm64`
+2. dynarmic, if the slice that would run in Unicorn is `arm64` or `arm64e`
 3. Unicorn
 
-Unicorn also runs an `arm64` program if one of these applies:
+Unicorn also runs such a program if one of these applies:
 
 - one of the options `--gdb`, `--check-align`, `--cpu` and `--max-insns` is given
 - the program has AddressSanitizer, LeakSanitizer or ThreadSanitizer, see [Memory](#memory)
@@ -56,7 +57,7 @@ It does not look at dylibs that the program loads with `dlopen`, or that dyld wo
 
 `--unicorn` and `MACHO_RUN_UNICORN=1` (binfmt_misc) force Unicorn.  
 `--dynarmic` forces dynarmic and never falls back to Unicorn. It is an error for a loader without the backend,  
-for programs of other architectures, `arm64e` included, and together with `--gdb`, `--check-align`, `--cpu`  
+for programs of other architectures, and together with `--gdb`, `--check-align`, `--cpu`  
 and `--max-insns`.
 
 Programs that the program starts choose again for their own file. After `--unicorn` or `--dynarmic` they get  
@@ -93,6 +94,27 @@ The translation has to be dropped when code changes, because dynarmic does not n
 Threads are green threads, as with Unicorn. dynarmic counts instructions, but looks at the count only at the end of  
 a block. In the C library, where a thread must not be interrupted, the loader then goes on in single steps.
 
+## Pointer authentication
+
+An `arm64e` program runs with checked signatures, under the same conditions as in Unicorn.  
+See [Pointer authentication](pointer-authentication.md).
+
+dynarmic itself only supports a CPU whose keys are switched off, where the instructions do nothing.  
+For a CPU with keys, it hands every such instruction to `InterpreterFallback`, which runs it in the loader.  
+Only `pacga` is translated.
+
+- **Hints:** `pacibsp`, `autiasp` and similar instructions are hints, and dynarmic ignores hints.  
+  `MemoryReadCode` gives it the instruction that is not a hint and does the same, `pacib x30, sp` for example.
+- **Signatures:** they come from a fast hash with constant keys and not from QARMA5.  
+  The number of bits and their place are those of macOS.
+- **Failures:** as on a CPU without FEAT_FPAC, the pointer gets an error code, and its use faults.  
+  dynarmic drops the top byte of a jump target, which would remove the error code of a code address.  
+  The code is therefore also in bits 53 and 54, and the loader reports the address as the CPU would.
+
+A signed call and return cost about 80 ns together, instead of 5 ns without checks. Unicorn needs about 1100 ns.
+
+The code is in [ptrauth.h](../../../src/loader/cpu/dynarmic/ptrauth.h) and in `DynarmicCpu::authenticate`.
+
 ## Limits
 
 Different from Unicorn, and wrong or missing in dynarmic:
@@ -116,15 +138,17 @@ Limits of the backend:
 
 ```sh
 MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos MACHO_RUN_DYNARMIC=1 MACHO_RUN_ONLY=. tests/selftest.sh
+MACHO_RUN_DYNARMIC=1 tests/arm64e/run.sh
 tests/dynarmic/run.sh
 ```
 
-The first one runs the self-tests with `--dynarmic`. Without `MACHO_RUN_ONLY`, the larger checks at the end of the  
+The first one runs the self-tests with `--dynarmic`, also for `arm64e`. Without `MACHO_RUN_ONLY`, the larger checks at the end of the  
 script run too, and some of them use Unicorn.
 
 [mode.sh](../../../tests/mode.sh) tests the choice of the backend, the messages and the programs that a program starts.
 
-[run.sh](../../../tests/dynarmic/run.sh) tests what a fault leaves behind and compares the results of about 1500  
-instructions, and of random sequences of them, with those under Unicorn.  
+[run.sh](../../../tests/dynarmic/run.sh) tests what a fault leaves behind and the instructions of pointer  
+authentication. It compares the results of about 1500 instructions, and of random sequences of them, with those  
+under Unicorn.  
 The self-tests with `MACHO_RUN_DYNARMIC=1` and `run.sh` are skipped if the loader has no dynarmic.  
 Without `MACHO_RUN_DYNARMIC=1`, the self-tests use Unicorn with such a loader too.

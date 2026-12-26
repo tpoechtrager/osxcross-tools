@@ -50,7 +50,7 @@ if [ "${MODE_PREBUILT:-0}" != 1 ]; then
   done
   "$LIPO" -create "$OUT/fat-x86_64" "$OUT/fat-arm64" -output "$OUT/fat64" &&
     "$LIPO" -create "$OUT/fat-armv7" "$OUT/fat-arm64" -output "$OUT/fat-arm" || exit 1
-  # For the warning about pointer authentication (tests/color.py), if its runtime is built.
+  # For the warning about pointer authentication (tests/color.py) and the choice, if its runtime is built.
   [ ! -d "$B/build/macho-runtime/arm64e-macos" ] || build arm64e arm64e macos "$S/mode.c"
   # Programs with a sanitizer whose memory dynarmic does not have, as far as macho-run can tell: a runtime that is
   # linked statically has its symbols. asan-dylib loads a dylib that loads one with the name of a runtime.
@@ -300,11 +300,16 @@ if [ $HOST = x86_64 ] && [ $DY = 0 ]; then
 elif [ $DY = 1 ]; then
   A64="arm64 program on an x86_64 host"
   DMSG=$(dynarmic "$A64") UMSG=$(unicorn "$A64")
-  EMSG=$(unicorn "arm64e program on an x86_64 host")
   t "arm64 iOS" 0 dynarmic "$DMSG" "$R" "$OUT/arm64" brand
   t "arm64 macOS" 0 dynarmic "$DMSG" "$R" "$OUT/arm64-macos" brand
   t "arm64 dynamically linked" 0 dynarmic "$DMSG" "$R" "$OUT/dynamic" brand
-  [ ! -x "$OUT/arm64e" ] || t "arm64e" 0 Unicorn "$EMSG" "$R" "$OUT/arm64e" brand
+  if [ -x "$OUT/arm64e" ]; then
+    t "arm64e" 0 dynarmic "$(dynarmic "arm64e program on an x86_64 host")" "$R" "$OUT/arm64e" brand
+    t "arm64e --dynarmic" 0 dynarmic "" "$R" --dynarmic "$OUT/arm64e" brand
+    t "arm64e --dynarmic --no-ptrauth" 0 dynarmic "~pointer authentication is not performed" \
+      "$R" --dynarmic --no-ptrauth "$OUT/arm64e" brand
+    t "arm64e --unicorn" 0 Unicorn "" "$R" --unicorn "$OUT/arm64e" brand
+  fi
   t "arm64_32" 0 Unicorn "$(unicorn "arm64_32 program on an x86_64 host")" "$R" "$OUT/arm64_32" brand
   t "armv7" 0 Unicorn "$(unicorn "armv7 program on an x86_64 host")" "$R" "$OUT/armv7" brand
   t "arm64 --cpu" 0 Unicorn "$UMSG" "$R" --cpu max "$OUT/arm64" brand
@@ -320,7 +325,7 @@ elif [ $DY = 1 ]; then
   t "universal, --slice" 8 "" "$(dynarmic "--slice needs an emulator")" "$R" --slice 1000 "$OUT/fat64"
   t "arm64 --unicorn" 0 Unicorn "" "$R" --unicorn "$OUT/arm64" brand
   t "arm64 --dynarmic" 0 dynarmic "" "$R" --dynarmic "$OUT/arm64" brand
-  [ ! -x "$OUT/arm64e" ] || t "arm64e --dynarmic" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64e" brand
+  t "arm64_32 --dynarmic" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64_32" brand
   t "arm64 MACHO_RUN_QUIET=1" 0 dynarmic "" env MACHO_RUN_QUIET=1 "$R" "$OUT/arm64" brand
   t "arm64 MACHO_RUN_UNICORN=1 without binfmt" 0 dynarmic "$DMSG" env MACHO_RUN_UNICORN=1 "$R" "$OUT/arm64" brand
   t "no 64 TB of address space" 0 Unicorn "$UMSG" bash -c 'ulimit -v 33554432; exec "$@"' sh "$R" "$OUT/arm64" brand
@@ -336,17 +341,16 @@ elif [ $DY = 1 ]; then
     t "$how: arm64 child of arm64" 0 dynarmic "$DMSG" "$R" "$OUT/arm64" $how "$OUT/arm64" brand
     t "$how: --unicorn, arm64 child" 0 Unicorn "" "$R" --unicorn "$OUT/arm64" $how "$OUT/arm64" brand
     t "$how: --dynarmic, arm64 child" 0 dynarmic "" "$R" --dynarmic "$OUT/arm64" $how "$OUT/arm64" brand
-    if [ -x "$OUT/arm64e" ]; then
-      t "$how: arm64e child of arm64" 0 Unicorn "$DMSG
-$EMSG" "$R" "$OUT/arm64" $how "$OUT/arm64e" brand
-      t "$how: arm64 child of arm64e" 0 dynarmic "$EMSG
-$DMSG" "$R" "$OUT/arm64e" $how "$OUT/arm64" brand
-      t "$how: arm64 grandchild through arm64e" 0 dynarmic "$DMSG
-$EMSG" "$R" "$OUT/arm64" $how "$OUT/arm64e" $how "$OUT/arm64" brand
-      t "$how: --dynarmic, arm64e child" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64" $how "$OUT/arm64e" brand
-      t "$how: arm64e child, MACHO_RUN_QUIET=1, --clean-env" 0 Unicorn "" env MACHO_RUN_QUIET=1 "$R" --clean-env \
-        "$OUT/arm64" $how "$OUT/arm64e" brand
-    fi
+    # The program with a sanitizer runs in Unicorn.
+    t "$how: Unicorn child of arm64" 0 Unicorn "$DMSG
+$UMSG" "$R" "$OUT/arm64" $how "$OUT/asan" brand
+    t "$how: arm64 child of a program in Unicorn" 0 dynarmic "$UMSG
+$DMSG" "$R" "$OUT/asan" $how "$OUT/arm64" brand
+    t "$how: arm64 grandchild through Unicorn" 0 dynarmic "$DMSG
+$UMSG" "$R" "$OUT/arm64" $how "$OUT/asan" $how "$OUT/arm64" brand
+    t "$how: --dynarmic, arm64_32 child" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64" $how "$OUT/arm64_32" brand
+    t "$how: arm64_32 child, MACHO_RUN_QUIET=1, --clean-env" 0 Unicorn "" env MACHO_RUN_QUIET=1 "$R" --clean-env \
+      "$OUT/arm64" $how "$OUT/arm64_32" brand
   done
 
   # The hint after a fault: it is the last line of standard error, or not there.

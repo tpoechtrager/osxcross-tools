@@ -18,7 +18,7 @@ NATIVE_OPT=; NSUF=; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; N
 EMULATOR=--unicorn
 # MACHO_RUN_DYNARMIC=1 runs them with the experimental dynarmic backend, where the loader has it (make DYNARMIC=1).
 if [ "${MACHO_RUN_DYNARMIC:-0}" = 1 ]; then
-  [ -z "$NATIVE_OPT" ] && [ $MACHO_RUN_ARCH = arm64 ] || { echo "selftest: skipped, dynarmic runs only arm64 programs"; exit 0; }
+  [ -z "$NATIVE_OPT" ] && [ $KIND = arm64 ] || { echo "selftest: skipped, dynarmic runs only arm64 and arm64e programs"; exit 0; }
   case $("$MACHO_RUN_LOADER" --dynarmic 2>&1) in *"without dynarmic"*) echo "selftest: skipped, $MACHO_RUN_LOADER has no dynarmic"; exit 0;; esac
   EMULATOR=--dynarmic; NSUF=-dynarmic
 fi

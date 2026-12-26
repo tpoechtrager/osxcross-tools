@@ -14,7 +14,7 @@ The rest of this page is about arm64e.
 
 ## With and without checks
 
-Unicorn checks the signatures of macOS programs.  
+Unicorn and [dynarmic](dynarmic.md#pointer-authentication) check the signatures of macOS programs.  
 Such a program uses the runtime `arm64e-macos`, which `make rt` builds from an SDK that supports arm64e.
 
 The program runs without checks in these cases:

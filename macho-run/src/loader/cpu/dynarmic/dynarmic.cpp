@@ -11,6 +11,7 @@
 #include <dynarmic/interface/A64/a64.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include "cpu/cpu.h"
+#include "ptrauth.h"
 
 namespace A64 = Dynarmic::A64;
 using Dynarmic::HaltReason;
@@ -49,6 +50,13 @@ public:
 
     base = (uint8_t*)p;
 
+    start(false);
+  }
+
+  // SIGNED: the program is an arm64e one with checked pointers. Before the program runs: the registers start again.
+  void start(bool withSignatures) {
+    checked = withSignatures;
+
     A64::UserConfig c{this};
     c.global_monitor = &monitor;
     c.tpidr_el0 = &tpidr;
@@ -71,13 +79,36 @@ public:
     // Crashes together with shared_translations.
     c.enable_cycle_counting = true;
     c.define_unpredictable_behaviour = true;
-    // The signing instructions of an arm64 program do nothing.
-    c.ptrauth_address_keys_disabled = true;
-    c.ptrauth_address_layout = A64::PAuthAddressLayout{47, false, true};
+    // Without checked pointers, the instructions of pointer authentication do nothing. Otherwise dynarmic leaves them
+    // to InterpreterFallback. It has pacga itself.
+    c.ptrauth_address_keys_disabled = !checked;
+    c.ptrauth_address_layout = A64::PAuthAddressLayout{ptrauth::AddressBits, false, true};
+    c.ptrauth_generic_key = {{0x636920d871574e69ull, 0x0801f2e2858efc16ull}};
     // The timebase of Apple's CPUs.
     c.cntfrq_el0 = 24000000;
     c.wall_clock_cntpct = true;
     jit.emplace(c);
+  }
+
+  bool enablePtrauth() override {
+    start(true);
+    return true;
+  }
+
+  bool checksPointers() const override {
+    return checked;
+  }
+
+  uint64_t stripPointer(uint64_t p) const override {
+    return checked ? p & ptrauth::Address : p;
+  }
+
+  void writeAuthPointers(const std::vector<AuthPointer>& pointers) override {
+    for (const AuthPointer& p : pointers) {
+      const uint64_t modifier =
+          p.addressDiversity ? (p.addr & 0xffffffffffffull) | (uint64_t)p.diversity << 48 : p.diversity;
+      writeWord(p.addr, checked ? ptrauth::sign(p.value, modifier, (ptrauth::Key)p.key) : p.value, 8);
+    }
   }
 
   // ---- memory ----
@@ -385,6 +416,7 @@ private:
   mutable Regions::const_iterator last = regions.end(); // the result of the last find()
   Dynarmic::ExclusiveMonitor monitor{1};
   uint64_t tpidr = 0, tpidrro = 0;
+  bool checked = false; // the signatures of pointers
   std::optional<A64::Jit> jit;
 
   // Of the current run:
@@ -593,35 +625,43 @@ private:
     }
   }
 
-  template <class T> T load(uint64_t addr) {
+  // The CPU ignores the top byte of a data address.
+  static uint64_t untagged(uint64_t addr) {
+    return addr & ~ptrauth::Tag;
+  }
+
+  template <class T> T load(uint64_t tagged) {
+    const uint64_t addr = untagged(tagged);
     T v{};
     uint64_t bad;
 
     if (allowed(addr, sizeof v, MEM_R | MEM_W, &bad)) {
       memcpy(&v, base + addr, sizeof v);
     } else {
-      raise(bad, Read);
+      raise(bad | (tagged & ptrauth::Tag), Read);
     }
 
     return v;
   }
 
-  template <class T> void store(uint64_t addr, const T& v) {
+  template <class T> void store(uint64_t tagged, const T& v) {
+    const uint64_t addr = untagged(tagged);
     uint64_t bad;
 
     if (allowed(addr, sizeof v, MEM_W, &bad)) {
       memcpy(base + addr, &v, sizeof v);
     } else {
-      raise(bad, Write);
+      raise(bad | (tagged & ptrauth::Tag), Write);
     }
   }
 
   // T is an integer: also the 16 bytes of a casp go through cmpxchg16b in one piece (-mcx16).
-  template <class T> bool exchange(uint64_t addr, T& expected, T desired) {
+  template <class T> bool exchange(uint64_t tagged, T& expected, T desired) {
+    const uint64_t addr = untagged(tagged);
     uint64_t bad;
 
     if (!allowed(addr, sizeof(T), MEM_W, &bad)) {
-      raise(bad, Write);
+      raise(bad | (tagged & ptrauth::Tag), Write);
       return false;
     }
 
@@ -663,7 +703,7 @@ private:
       return std::nullopt;
     }
 
-    return insn;
+    return checked ? ptrauth::withoutHint(insn) : insn;
   }
 
   uint8_t MemoryRead8(uint64_t a) override {
@@ -775,6 +815,10 @@ private:
     jit->SetPC(pc); // dynarmic has set the next one
 
     if (e == A64::Exception::NoExecuteFault) {
+      if (checked) {
+        jit->SetPC(pc = ptrauth::faultAddress(pc));
+      }
+
       raise(pc, Fetch);
     } else {
       interrupt(e == A64::Exception::Breakpoint ? 7 : 1);
@@ -784,7 +828,93 @@ private:
   // An undefined instruction, or one that dynarmic does not implement: it does not tell them apart.
   void InterpreterFallback(uint64_t pc, size_t) override {
     jit->SetPC(pc);
+
+    if (checked && authenticate(pc)) {
+      return;
+    }
+
     interrupt(1);
+  }
+
+  uint64_t regOrSp(uint32_t number) const {
+    return number == 31 ? jit->GetSP() : jit->GetRegister(number);
+  }
+
+  uint64_t regOrZero(uint32_t number) const {
+    return number == 31 ? 0 : jit->GetRegister(number);
+  }
+
+  void setRegOrZero(uint32_t number, uint64_t v) {
+    if (number != 31) {
+      jit->SetRegister(number, v);
+    }
+  }
+
+  // Runs the instruction of pointer authentication at PC. False if it is another one.
+  bool authenticate(uint64_t pc) {
+    uint32_t insn;
+
+    if (!read(pc, &insn, 4)) {
+      return false;
+    }
+
+    insn = ptrauth::withoutHint(insn);
+    const uint32_t n = insn >> 5 & 31, d = insn & 31;
+
+    if ((insn & 0xffffc000) == 0xdac10000) { // pacia ... autdb, and with bit 13 the modifier zero
+      const bool zero = insn >> 13 & 1;
+      const auto key = (ptrauth::Key)(insn >> 10 & 3);
+
+      if (zero && n != 31) {
+        return false;
+      }
+
+      const uint64_t modifier = zero ? 0 : regOrSp(n), v = regOrZero(d);
+      setRegOrZero(d, insn >> 12 & 1 ? ptrauth::authenticate(v, modifier, key) : ptrauth::sign(v, modifier, key));
+      jit->SetPC(pc + 4);
+      return true;
+    }
+
+    if ((insn & 0xff200400) == 0xf8200400) { // ldraa, ldrab
+      const auto key = insn >> 23 & 1 ? ptrauth::DB : ptrauth::DA;
+      const int64_t offset = ((int64_t)(insn >> 22 & 1) * -512 + (insn >> 12 & 511)) * 8;
+      const uint64_t address = ptrauth::authenticate(regOrSp(n), 0, key) + (uint64_t)offset;
+      const uint64_t v = load<uint64_t>(address);
+
+      if (fault) {
+        return true;
+      }
+
+      if (insn >> 11 & 1) { // pre-index
+        if (n == 31) {
+          jit->SetSP(address);
+        } else {
+          jit->SetRegister(n, address);
+        }
+      }
+
+      setRegOrZero(d, v);
+      jit->SetPC(pc + 4);
+      return true;
+    }
+
+    const bool ret = (insn & 0xfffffbff) == 0xd65f0bff, zero = !(insn >> 24 & 1);
+
+    // braa, blraa and the forms without a modifier (braaz: bit 24 is clear, and Rm is 31), retaa
+    if (!ret && ((insn & 0xfedff800) != 0xd61f0800 || (zero && d != 31))) {
+      return false;
+    }
+
+    const uint64_t modifier = ret ? jit->GetSP() : zero ? 0 : regOrSp(d);
+    const uint64_t target = ptrauth::authenticate(ret ? jit->GetRegister(30) : regOrZero(n), modifier,
+                                                  insn >> 10 & 1 ? ptrauth::IB : ptrauth::IA);
+
+    if (!ret && insn >> 21 & 1) { // blr
+      jit->SetRegister(30, pc + 4);
+    }
+
+    jit->SetPC(target);
+    return true;
   }
 
   void InstructionCacheOperationRaised(A64::InstructionCacheOperation op, uint64_t addr) override {

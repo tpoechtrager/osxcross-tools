@@ -338,8 +338,8 @@ int Machine::run() {
     checkHostCpu(image);
   }
 
-  if (args.dynarmic && (kind != ARCH_ARM64 || imageIsArm64e(image))) {
-    throw Fail(EXIT_BAD_IMAGE, args.program + ": " + sliceArch(image) + " program, --dynarmic runs only arm64");
+  if (args.dynarmic && kind != ARCH_ARM64) {
+    throw Fail(EXIT_BAD_IMAGE, args.program + ": " + sliceArch(image) + " program, --dynarmic runs only arm64 and arm64e");
   }
 
   setupArch(kind);

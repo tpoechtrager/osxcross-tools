@@ -3,7 +3,8 @@
 # arm64 and arm64e. Run: tests/arm64e/run.sh [-v]
 #
 # MACHO_RUN_NATIVE=1 runs the programs with --native (without pointer authentication), else they run under Unicorn, with
-# checked signatures if the runtime arm64e-macos exists, and with --no-ptrauth. ARM64E_REQUIRE_CHECKED=1: a missing
+# checked signatures if the runtime arm64e-macos exists, and with --no-ptrauth. MACHO_RUN_DYNARMIC=1 does the same with
+# the experimental dynarmic backend, where the loader has it. ARM64E_REQUIRE_CHECKED=1: a missing
 # runtime is a failure. The last line says how many checks ran with checked signatures.
 # The programs go into ARM64E_OUT (default tmp/arm64e), which is emptied first: it must be a directory that this script
 # has made, or an empty one.
@@ -24,6 +25,10 @@ if [ $PRE != 1 ]; then
 fi
 NATIVE=0; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && NATIVE=1
 BASE_OPTS=--clean-env; [ $NATIVE = 1 ] || BASE_OPTS="--unicorn --clean-env"
+if [ $NATIVE = 0 ] && [ "${MACHO_RUN_DYNARMIC:-0}" = 1 ]; then
+  case $("$MACHO_RUN_LOADER" --dynarmic 2>&1) in *"without dynarmic"*) echo "arm64e: skipped, $MACHO_RUN_LOADER has no dynarmic"; exit 0;; esac
+  BASE_OPTS="--dynarmic --clean-env"
+fi
 fail=0; n=0
 bad() { echo "FAIL arm64e $*"; fail=$((fail+1)); }
 NOTE='^macho-run: pointer authentication is not performed for this arm64e program'
@@ -198,8 +203,8 @@ if [ $NATIVE = 1 ]; then
   grep -q 'an arm64e dylib in a running arm64 program' "$OUT/out" || bad "$OPTS reverse-dlopen: $(tail -1 "$OUT/out")"
 else
   run "$OPTS reverse-dlopen" 0 "$OUT/reverse-dlopen/dl"
-  run "reverse --cpu a72" 118 --cpu a72 "$OUT/reverse/dl"
-  run "reverse-dlopen --cpu a72" 0 --cpu a72 "$OUT/reverse-dlopen/dl" refused
+  [ "${MACHO_RUN_DYNARMIC:-0}" = 1 ] || run "reverse --cpu a72" 118 --cpu a72 "$OUT/reverse/dl"
+  [ "${MACHO_RUN_DYNARMIC:-0}" = 1 ] || run "reverse-dlopen --cpu a72" 0 --cpu a72 "$OUT/reverse-dlopen/dl" refused
 fi
 run "$OPTS mixed-dlopen" 0 "$OUT/mixed-dlopen/dl" && notes "$OPTS mixed-dlopen" 1
 for m in discriminator key data-key data; do run "$OPTS fault $m" 0 "$OUT/chained24/fault" $m; done
