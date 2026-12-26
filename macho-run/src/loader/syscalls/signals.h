@@ -82,6 +82,11 @@ public:
   // signal is delivered before the wait returns.
   bool takesSignal(uint64_t id);
 
+  // pselect: MASK is the mask of the current thread for one wait, as in sigsuspend. A handler that runs before the
+  // call returns restores the old one. Otherwise waitMaskEnd does.
+  void waitMaskBegin(uint32_t mask);
+  void waitMaskEnd();
+
   // For the scheduler: whether PC is where a system call that the program made returns (see asyncOk).
   bool atUserCall(uint64_t pc);
   // The virtual time at which the timer fires next (0: off). fireTimer makes the signal of a timer that is due

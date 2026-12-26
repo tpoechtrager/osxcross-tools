@@ -37,6 +37,8 @@ public:
   // Green threads: the result of a call that waits by yielding when a signal of the guest interrupts it, or 0
   // (see Signals::interruptCall).
   int64_t interruptedRetry(bool restartable);
+  void waitMaskBegin(uint32_t mask); // see Signals
+  void waitMaskEnd();
   // A write failed with EPIPE: SIGPIPE for the thread, unless the socket FD has SO_NOSIGPIPE.
   void brokenPipe(int fd);
   bool cooperative() const; // green threads: a blocking host call would stop all threads

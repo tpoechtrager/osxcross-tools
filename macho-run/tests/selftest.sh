@@ -515,6 +515,7 @@ sigdefault sigdefault 0 -- --timeout 300
 sigwait-outside sigwait-outside 0 -- --timeout 60
 vector-io vector-io 0 -- --timeout 60
 mmap-lock mmap-lock 0 -- --timeout 60
+pselect-signal pselect-signal 0 -- --timeout 60
 sigchld sigchld 0 -- --timeout 60
 nocldwait nocldwait 9 -- --timeout 60
 sleep-child sleep-child 0 -- --timeout 60

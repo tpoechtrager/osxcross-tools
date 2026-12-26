@@ -1922,6 +1922,24 @@ int64_t Signals::interruptCall(bool restartable) {
   return restartable && act[sig].handler > 1 && (act[sig].flags & D_SA_RESTART) ? -RETRY : -D_EINTR;
 }
 
+void Signals::waitMaskBegin(uint32_t mask) {
+  Thread& t = cur();
+  t.savedMask = t.mask;
+  t.hasSaved = true;
+  t.mask = mask & ~UNBLOCKABLE;
+  masksChanged();
+}
+
+void Signals::waitMaskEnd() {
+  Thread& t = cur();
+
+  if (t.hasSaved) {
+    t.mask = t.savedMask;
+    t.hasSaved = false;
+    masksChanged();
+  }
+}
+
 // The wait ends, and the signal is delivered when the thread continues, before the call returns.
 bool Signals::takesSignal(uint64_t id) {
   Thread& t = threads[id];

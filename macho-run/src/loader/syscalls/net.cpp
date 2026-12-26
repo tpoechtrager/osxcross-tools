@@ -2008,6 +2008,22 @@ int64_t NetCall::doPoll() {
     hp[i].revents = 0;
   }
 
+  // pselect passes its signal mask (a[3], the set in a[4]). It stays for the handler when a signal ends the wait.
+  struct WaitMask {
+    Syscalls* calls;
+
+    ~WaitMask() {
+      if (calls) {
+        calls->waitMaskEnd();
+      }
+    }
+  } waitMask = {nullptr};
+
+  if (a[3]) {
+    calls.waitMaskBegin((uint32_t)a[4]);
+    waitMask.calls = &calls;
+  }
+
   // A signal ends the wait with EINTR, also with SA_RESTART. After an interruption that is not for this thread, the
   // wait goes on for the time that is left.
   int64_t interrupted = 0;
@@ -2056,6 +2072,7 @@ int64_t NetCall::doPoll() {
       if (n == 0 && !interrupted && (left < 0 || left > 1)) {
         if (int64_t g = calls.interruptedRetry(false)) {
           calls.pollDeadline.erase(tid);
+          waitMask.calls = nullptr;
           return g;
         }
 
@@ -2067,6 +2084,7 @@ int64_t NetCall::doPoll() {
   calls.pollDeadline.erase(tid);
 
   if (interrupted) {
+    waitMask.calls = nullptr;
     return interrupted;
   }
 
@@ -2386,6 +2404,14 @@ bool Syscalls::socketReady(int fd, bool forWrite) {
   }
 
   return false;
+}
+
+void Syscalls::waitMaskBegin(uint32_t mask) {
+  machine.sigs.waitMaskBegin(mask);
+}
+
+void Syscalls::waitMaskEnd() {
+  machine.sigs.waitMaskEnd();
 }
 
 int64_t Syscalls::interruptedRetry(bool restartable) {

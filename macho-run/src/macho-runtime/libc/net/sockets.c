@@ -277,7 +277,7 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
 
 /* The loader waits for the descriptors in slices of a millisecond while other threads run (-EMU_NET_RETRY), so the
    time that is left is computed here, from the monotonic clock. */
-int poll(struct pollfd* fds, nfds_t nfds, int timeout) {
+static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigset_t* mask) {
   uint64_t start = 0, now = 0;
 
   if (timeout > 0) {
@@ -295,13 +295,17 @@ int poll(struct pollfd* fds, nfds_t nfds, int timeout) {
       left = used >= (uint64_t)timeout ? 0 : (int)((uint64_t)timeout - used);
     }
 
-    uint64_t a[8] = {NETARG(fds), nfds, (uint64_t)(int64_t)left};
+    uint64_t a[8] = {NETARG(fds), nfds, (uint64_t)(int64_t)left, mask != NULL, mask ? *mask : 0};
     long r = emu_net(NET_POLL, a);
 
     if (r != -EMU_NET_RETRY) {
       return (int)finish(r);
     }
   }
+}
+
+int poll(struct pollfd* fds, nfds_t nfds, int timeout) {
+  return masked_poll(fds, nfds, timeout, NULL);
 }
 
 /* The bit of FD in a descriptor set. The sets of select$DARWIN_EXTSN can be longer than fd_set, so FD_SET and
@@ -314,7 +318,8 @@ static void fd_bit_set(fd_set* set, int fd) {
   set->fds_bits[fd / 32] |= (__int32_t)(1u << (fd % 32));
 }
 
-static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* tv, struct pollfd* p) {
+static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* tv, struct pollfd* p,
+                     const sigset_t* mask) {
   int n = 0, i, timeout = -1;
 
   for (i = 0; i < nfds; i++) {
@@ -352,7 +357,7 @@ static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeva
   int r, again;
 
   do {
-    r = poll(p, (nfds_t)n, timeout);
+    r = masked_poll(p, (nfds_t)n, timeout, mask);
 
     if (r < 0)
       return -1;
@@ -424,7 +429,7 @@ int select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* tv) {
     return -1;
   }
 
-  return do_select(nfds, rd, wr, ex, tv, p);
+  return do_select(nfds, rd, wr, ex, tv, p, NULL);
 }
 
 /* select without the limit of FD_SETSIZE descriptors (_DARWIN_UNLIMITED_SELECT). */
@@ -442,7 +447,7 @@ int select_extsn(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* t
     return -1;
   }
 
-  int r = do_select(nfds, rd, wr, ex, tv, p);
+  int r = do_select(nfds, rd, wr, ex, tv, p, NULL);
   int e = errno;
 
   free(p);
@@ -450,23 +455,21 @@ int select_extsn(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* t
   return r;
 }
 
-/* The mask is set around select, not atomically with it. */
+/* The loader sets the mask for the wait itself, so that a signal that is pending when the call starts ends it. */
 int pselect(int n, fd_set* r, fd_set* w, fd_set* e, const struct timespec* ts, const sigset_t* mask) {
+  struct pollfd p[FD_SETSIZE];
   struct timeval tv, *tvp = NULL;
-  sigset_t old;
-  int rc, saved;
+
+  if (n < 0 || n > FD_SETSIZE) {
+    errno = EINVAL;
+    return -1;
+  }
 
   if (ts) {
     tv.tv_sec = ts->tv_sec;
     tv.tv_usec = (int)(ts->tv_nsec / 1000);
     tvp = &tv;
   }
-  if (mask)
-    sigprocmask(SIG_SETMASK, mask, &old);
-  rc = select(n, r, w, e, tvp);
-  saved = errno;
-  if (mask)
-    sigprocmask(SIG_SETMASK, &old, NULL);
-  errno = saved;
-  return rc;
+
+  return do_select(n, r, w, e, tvp, p, mask);
 }
