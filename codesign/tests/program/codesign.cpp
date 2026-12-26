@@ -198,6 +198,38 @@ TEST("an existing signature") {
   CHECK_EQ(harness::checkSignature(path).get("0.cd0.identifier"), "new.id");
 }
 
+TEST("--digest-algorithm=sha1 alone is refused, SHA-1 is warned about") {
+  // The messages of Apple's codesign on macOS 27.3.
+  const std::string path = harness::copyMachO("arm64-exe");
+  const std::string before = readText(path);
+  ut::RunResult result = harness::runCodesign(
+      {"-fs", "-", "--digest-algorithm=sha1", path, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err,
+           "error: signing with only SHA1 not allowed. Please remove `sha1` "
+           "from the `--digest-algorithm` code signing flag.\n");
+  CHECK(readText(path) == before);
+
+  const std::string warning =
+      "warning: signing with SHA1 will be deprecated soon. Please remove "
+      "`sha1` from the `--digest-algorithm=sha1` code signing flag.\n";
+
+  // Apple's codesign only refuses the exact argument "sha1".
+  for (const char *list : {"sha1,sha1", "sha256,sha1"}) {
+    result = harness::runCodesign(
+        {"-fs", "-", "--digest-algorithm=" + std::string(list), path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.err, warning);
+  }
+
+  result = harness::runCodesign(
+      {"-fs", "-", "--digest-algorithm=sha256", path});
+  CHECK(result.err.find("SHA1") == std::string::npos);
+  CHECK_EQ(harness::runCodesign({"-v", "--digest-algorithm=sha1", path})
+               .exitCode,
+           0);
+}
+
 TEST("-o linker-signed marks the signature as a linker's") {
   // As Apple's codesign on macOS 27.3: the flag is kept, and such a
   // signature is replaced without -f and nothing of it is preserved.

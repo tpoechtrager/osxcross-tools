@@ -828,7 +828,7 @@ TEST("a late write failure rolls back nested code and its resource seals") {
   REQUIRE(rename(seal.c_str(), saved.c_str()) == 0);
   REQUIRE(ut::makeDirs(seal));
   const auto result = harness::runCodesign(
-      {"-fs", "-", "--deep", "-i", "test.new", "--digest-algorithm=sha1",
+      {"-fs", "-", "--deep", "-i", "test.new", "--digest-algorithm=sha1,sha1",
        "--no-strict", app});
   REQUIRE(result.exitCode == 1);
   CHECK_CONTAINS(result.err, "CodeResources: not a regular file");

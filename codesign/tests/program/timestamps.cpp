@@ -334,7 +334,7 @@ TEST("a rejected time-stamp leaves the previous bundle signature valid") {
   // would invalidate the SHA-256 signature that is still in the executable.
   harness::TestTSAServer server(tsa, "status:2");
   const auto result = harness::runCodesign(
-      {"-fs", pki + "/development-identity.pem", "--digest-algorithm=sha1",
+      {"-fs", pki + "/development-identity.pem", "--digest-algorithm=sha1,sha1",
        "--timestamp=" + server.getURL(), app});
   REQUIRE(result.exitCode == 1);
   CHECK_CONTAINS(result.err, "A timestamp transaction was rejected.");

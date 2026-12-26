@@ -13,6 +13,7 @@
 
 #include "program/codesign.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -341,6 +342,14 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
   signOptions.hasPageSize = options.hasPageSize;
   signOptions.pageSize = options.pageSize;
 
+  // Apple's codesign on macOS 27.3 compares the whole argument, so that
+  // "sha1,sha1" still signs with SHA-1 alone.
+  if (options.digestAlgorithms == "sha1") {
+    std::cerr << "error: signing with only SHA1 not allowed. Please remove "
+                 "`sha1` from the `--digest-algorithm` code signing flag.\n";
+    return 1;
+  }
+
   if (!options.digestAlgorithms.empty() &&
       !policy::parseHashTypes(options.digestAlgorithms,
                               signOptions.hashTypes)) {
@@ -348,6 +357,12 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
               << options.digestAlgorithms << "\"\n";
     return 2;
   }
+
+  if (std::find(signOptions.hashTypes.begin(), signOptions.hashTypes.end(),
+                signature::HashTypeSHA1) != signOptions.hashTypes.end())
+    std::cerr << "warning: signing with SHA1 will be deprecated soon. Please "
+                 "remove `sha1` from the `--digest-algorithm=sha1` code "
+                 "signing flag.\n";
 
   if (options.hasPreserve &&
       !parsePreserve(options.preserve, signOptions.preserve)) {

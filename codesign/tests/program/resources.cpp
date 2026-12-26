@@ -37,8 +37,10 @@ plist::Value hash(crypto::HashAlgorithm algorithm, const std::string &data) {
 struct App {
   explicit App(const std::string &types)
       : root(harness::makeMacApp()), contents(root + "/Contents/") {
+    // codesign refuses "sha1" alone, as Apple's tool does.
+    const std::string list = types == "sha1" ? "sha1,sha1" : types;
     REQUIRE(harness::runCodesign({"-s", "-", "--deep",
-                                  "--digest-algorithm=" + types, root})
+                                  "--digest-algorithm=" + list, root})
                 .exitCode == 0);
     std::string data;
     REQUIRE(ut::readFile(contents + "_CodeSignature/CodeResources", data));

@@ -126,7 +126,7 @@ entitlements-dylib|lib.dylib|-s - --entitlements ../input/entitlements.plist
 entitlements-forced|lib.dylib|-s - --entitlements ../input/entitlements.plist --force-library-entitlements
 requirement|macos11|-s - -r='designated => identifier "com.example.x"'
 requirement-anchor|macos11|-s - -r='designated => anchor apple generic and identifier "com.example.x" and certificate leaf[subject.OU] = "ABCDE12345"'
-sha1|macos11|-s - --digest-algorithm=sha1
+sha1|macos11|-s - --digest-algorithm=sha1,sha1
 sha1-sha256|macos11|-s - --digest-algorithm=sha1,sha256
 sha256-old|macos10.9|-s - --digest-algorithm=sha256
 sha384|macos11|-s - --digest-algorithm=sha384

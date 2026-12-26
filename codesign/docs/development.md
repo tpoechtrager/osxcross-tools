@@ -97,7 +97,6 @@ Ad hoc signed files are identical to Apple's, except in these cases:
 
 Other differences:
 
-- Apple's tool refuses `--digest-algorithm=sha1`.
 - With `-dvvvv`, Apple's tool also prints `Total signatures` and `Chosen signature`.  
   For a universal file, it shows the slice of the Mac's architecture.
 - With `-vvv`, the nested code is listed in the order of the files.  

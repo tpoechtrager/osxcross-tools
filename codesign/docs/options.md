@@ -40,7 +40,7 @@ You can pass several files or apps. `codesign` stops at the first one that fails
 | `--strip-disallowed-xattrs` | Remove Finder information and resource forks from the files of an app. |
 | `--no-strict` | Sign an app with an unusual layout. |
 | `--runtime-version <version>` | Set the version of the hardened runtime, for example `14.0`. |
-| `--digest-algorithm <list>` | Choose the hashes: `sha1`, `sha256`, `sha256_truncated` or `sha384`, separated by commas. |
+| `--digest-algorithm <list>` | Choose the hashes: `sha1`, `sha256`, `sha256_truncated` or `sha384`, separated by commas. As with Apple's tool, `sha1` alone is refused. |
 | `-P`, `--pagesize <bytes>` | Set the page size of the hashes. It must be a power of two. |
 | `--force-library-entitlements` | Allow entitlements for libraries and disk images. |
 | `--launch-constraint-self`, `--launch-constraint-parent`, `--launch-constraint-responsible`, `--library-constraint <file>` | Add a [constraint](constraints.md). |

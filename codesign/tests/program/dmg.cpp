@@ -57,7 +57,11 @@ TEST("disk images signed as Apple's codesign signs them") {
     args.push_back(path);
     const ut::RunResult result = harness::runCodesign(args);
     CHECK_EQ(result.exitCode, 0);
-    CHECK_EQ(result.err, "");
+    CHECK_EQ(result.err, c.args.size() > 2
+                             ? "warning: signing with SHA1 will be deprecated "
+                               "soon. Please remove `sha1` from the "
+                               "`--digest-algorithm=sha1` code signing flag.\n"
+                             : "");
     CHECK_EQ(sha256Of(path), c.sha256);
     CHECK(harness::checkSignature(path).isValid());
   }
