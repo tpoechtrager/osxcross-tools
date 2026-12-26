@@ -13,6 +13,12 @@ file that is not there: -25263, 0:
 directory as file: -25263, 0:
 directory that is not there: -25263, 0:
 trust: 0, 3: 1 2 3
-trust of one policy: 0
+revocation: 1 0 1
+certificate as policy: -50
+certificate in the policies: -50
+no policy in the list: -50
+no policies: 0
+two policies: 0
+date: 0 0
 trusted: 0
 chain: 0 1

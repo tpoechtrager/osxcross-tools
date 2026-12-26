@@ -44,6 +44,19 @@ typedef struct {
   CFTypeRef value;
 } Object;
 
+// The flags of a revocation policy. Apple does not give them out with the properties.
+typedef struct {
+  Object object;
+  CFOptionFlags flags;
+} Policy;
+
+// The policies, NULL if the caller gave none, and the date to verify at, NULL for the time of the evaluation.
+typedef struct {
+  Object object;
+  CFArrayRef policies;
+  CFDateRef date;
+} Trust;
+
 static CFTypeID certificateType, policyType, trustType;
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 
@@ -59,13 +72,31 @@ static Boolean equal(CFTypeRef a, CFTypeRef b) {
   return CFEqual(((const Object*)a)->value, ((const Object*)b)->value);
 }
 
+static Boolean policyEqual(CFTypeRef a, CFTypeRef b) {
+  return ((const Policy*)a)->flags == ((const Policy*)b)->flags && equal(a, b);
+}
+
+static void trustFinalize(CFTypeRef object) {
+  const Trust* t = object;
+
+  if (t->policies) {
+    CFRelease(t->policies);
+  }
+
+  if (t->date) {
+    CFRelease(t->date);
+  }
+
+  finalize(object);
+}
+
 static CFHashCode hash(CFTypeRef object) {
   return CFHash(((const Object*)object)->value);
 }
 
 static const CFRuntimeClass certificateClass = {.className = "SecCertificate", .finalize = finalize, .equal = equal, .hash = hash};
-static const CFRuntimeClass policyClass = {.className = "SecPolicy", .finalize = finalize, .equal = equal, .hash = hash};
-static const CFRuntimeClass trustClass = {.className = "SecTrust", .finalize = finalize};
+static const CFRuntimeClass policyClass = {.className = "SecPolicy", .finalize = finalize, .equal = policyEqual, .hash = hash};
+static const CFRuntimeClass trustClass = {.className = "SecTrust", .finalize = trustFinalize};
 
 static void registerTypes(void) {
   certificateType = _CFRuntimeRegisterClass(&certificateClass);
@@ -78,9 +109,9 @@ static CFTypeID typeOf(const CFTypeID* type) {
   return *type;
 }
 
-// Takes over the reference to VALUE.
-static CFTypeRef create(const CFTypeID* type, CFTypeRef value) {
-  Object* o = value ? (Object*)_CFRuntimeCreateInstance(NULL, typeOf(type), sizeof(Object) - sizeof(CFRuntimeBase), NULL) : NULL;
+// Takes over the reference to VALUE. SIZE is that of the object's struct, whose other members start as zero.
+static CFTypeRef create(const CFTypeID* type, size_t size, CFTypeRef value) {
+  Object* o = value ? (Object*)_CFRuntimeCreateInstance(NULL, typeOf(type), size - sizeof(CFRuntimeBase), NULL) : NULL;
 
   if (o) {
     o->value = value;
@@ -136,7 +167,7 @@ static Boolean isSequence(CFDataRef data) {
 }
 
 EXPORT CFTypeRef SecCertificateCreateWithData(CFAllocatorRef allocator, CFDataRef data) {
-  return data && isSequence(data) ? create(&certificateType, CFDataCreateCopy(allocator, data)) : NULL;
+  return data && isSequence(data) ? create(&certificateType, sizeof(Object), CFDataCreateCopy(allocator, data)) : NULL;
 }
 
 EXPORT CFDataRef SecCertificateCopyData(CFTypeRef certificate) {
@@ -165,28 +196,54 @@ EXPORT CFTypeRef SecPolicyCreateSSL(Boolean server, CFStringRef hostname) {
     CFDictionarySetValue(d, kSecPolicyClient, kCFBooleanTrue);
   }
 
-  return create(&policyType, d);
+  return create(&policyType, sizeof(Policy), d);
 }
 
 EXPORT CFTypeRef SecPolicyCreateRevocation(CFOptionFlags flags) {
-  (void)flags;
-  return create(&policyType, properties(kSecPolicyAppleRevocation));
+  CFTypeRef policy = create(&policyType, sizeof(Policy), properties(kSecPolicyAppleRevocation));
+
+  if (policy) {
+    ((Policy*)policy)->flags = flags;
+  }
+
+  return policy;
 }
 
 EXPORT CFDictionaryRef SecPolicyCopyProperties(CFTypeRef policy) {
   return is(policy, &policyType) ? CFDictionaryCreateCopy(NULL, ((const Object*)policy)->value) : NULL;
 }
 
-EXPORT OSStatus SecTrustCreateWithCertificates(CFTypeRef certificates, CFTypeRef policies, CFTypeRef* trust) {
-  CFArrayRef list = NULL;
+// A policy, or an array of at least one.
+static Boolean isPolicyList(CFTypeRef policies) {
+  if (is(policies, &policyType)) {
+    return 1;
+  }
 
-  (void)policies;
+  if (CFGetTypeID(policies) != CFArrayGetTypeID() || !CFArrayGetCount(policies)) {
+    return 0;
+  }
+
+  for (CFIndex i = 0; i < CFArrayGetCount(policies); i++) {
+    if (!is(CFArrayGetValueAtIndex(policies, i), &policyType)) {
+      return 0;
+    }
+  }
+
+  return 1;
+}
+
+EXPORT OSStatus SecTrustCreateWithCertificates(CFTypeRef certificates, CFTypeRef policies, CFTypeRef* trust) {
+  CFArrayRef list = NULL, kept = NULL;
 
   if (!trust) {
     return Param;
   }
 
   *trust = NULL;
+
+  if (policies && !isPolicyList(policies)) {
+    return Param;
+  }
 
   if (is(certificates, &certificateType)) {
     list = CFArrayCreate(NULL, &certificates, 1, &kCFTypeArrayCallBacks);
@@ -200,7 +257,24 @@ EXPORT OSStatus SecTrustCreateWithCertificates(CFTypeRef certificates, CFTypeRef
     list = CFArrayCreateCopy(NULL, certificates);
   }
 
-  *trust = create(&trustType, list);
+  if (list && policies) {
+    kept = is(policies, &policyType) ? CFArrayCreate(NULL, &policies, 1, &kCFTypeArrayCallBacks)
+                                     : CFArrayCreateCopy(NULL, policies);
+
+    if (!kept) {
+      CFRelease(list);
+      return Param;
+    }
+  }
+
+  *trust = create(&trustType, sizeof(Trust), list);
+
+  if (*trust) {
+    ((Trust*)*trust)->policies = kept;
+  } else if (kept) {
+    CFRelease(kept);
+  }
+
   return *trust ? Success : Param;
 }
 
@@ -274,7 +348,20 @@ EXPORT CFTypeRef SecTrustGetCertificateAtIndex(CFTypeRef trust, CFIndex index) {
 
 // What the evaluation, which fails anyway, would take into account.
 EXPORT OSStatus SecTrustSetVerifyDate(CFTypeRef trust, CFDateRef date) {
-  return is(trust, &trustType) && date ? Success : Param;
+  if (!is(trust, &trustType) || !date || CFGetTypeID(date) != CFDateGetTypeID()) {
+    return Param;
+  }
+
+  Trust* t = (Trust*)trust;
+  CFDateRef old = t->date;
+
+  t->date = CFRetain(date);
+
+  if (old) {
+    CFRelease(old);
+  }
+
+  return Success;
 }
 
 EXPORT OSStatus SecTrustSetOCSPResponse(CFTypeRef trust, CFTypeRef response) {

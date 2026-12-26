@@ -1,5 +1,5 @@
 /* The calls of Security that list the CA certificates of the host, with files of its own in SSL_CERT_FILE and
-   SSL_CERT_DIR, and a trust. Each case is a child, since a process reads the
+   SSL_CERT_DIR, and the objects of a trust. Each case is a child, since a process reads the
    certificates once. The certificates are only an outer SEQUENCE: nothing is parsed or trusted here. */
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
@@ -9,6 +9,9 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+/* SecTrustGetCertificateAtIndex, which Go 1.18 to 1.24 call */
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 #define BLOCK(type, text) "-----BEGIN " type "-----\n" text "\n-----END " type "-----\n"
 /* 30 03 02 01 n */
@@ -82,13 +85,31 @@ static void details(void) {
 static void trust(void) {
   SecCertificateRef c = certificate(1);
   SecPolicyRef ssl = SecPolicyCreateSSL(true, CFSTR("example.org"));
+  SecPolicyRef a = SecPolicyCreateRevocation(kSecRevocationOCSPMethod);
+  SecPolicyRef b = SecPolicyCreateRevocation(kSecRevocationOCSPMethod);
+  SecPolicyRef strict = SecPolicyCreateRevocation(kSecRevocationRequirePositiveResponse);
+  CFDictionaryRef properties = SecPolicyCopyProperties(strict);
+  const void* both[] = {ssl, strict};
+  const void* wrong[] = {ssl, c};
+  CFArrayRef policies = CFArrayCreate(NULL, both, 2, &kCFTypeArrayCallBacks);
+  CFArrayRef bad = CFArrayCreate(NULL, wrong, 2, &kCFTypeArrayCallBacks);
+  CFArrayRef none = CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks);
+  CFDateRef date = CFDateCreate(NULL, 0);
   SecTrustRef t = NULL;
 
-  printf("trust of one policy: %d\n", (int)SecTrustCreateWithCertificates(c, ssl, &t));
+  printf("revocation: %d %d %ld\n", CFEqual(a, b), CFEqual(a, strict), (long)CFDictionaryGetCount(properties));
+  printf("certificate as policy: %d\n", (int)SecTrustCreateWithCertificates(c, c, &t));
+  printf("certificate in the policies: %d\n", (int)SecTrustCreateWithCertificates(c, bad, &t));
+  printf("no policy in the list: %d\n", (int)SecTrustCreateWithCertificates(c, none, &t));
+  printf("no policies: %d\n", (int)SecTrustCreateWithCertificates(c, NULL, &t));
+  CFRelease(t);
+  printf("two policies: %d\n", (int)SecTrustCreateWithCertificates(c, policies, &t));
+  printf("date: %d %d\n", (int)SecTrustSetVerifyDate(t, date), (int)SecTrustSetVerifyDate(t, date));
   printf("trusted: %d\n", (int)SecTrustEvaluateWithError(t, NULL));
   printf("chain: %ld %d\n", (long)SecTrustGetCertificateCount(t), SecTrustGetCertificateAtIndex(t, 0) == NULL);
   CFRelease(t);
-  CFRelease(ssl);
+  CFRelease(policies);
+  CFRelease(date);
 }
 
 static void run(const char* name, const char* file, const char* dirs, void (*more)(void)) {
