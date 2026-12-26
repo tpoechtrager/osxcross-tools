@@ -50,7 +50,7 @@ Status: signed by a developer certificate issued by Apple for distribution
 - **Keys:** only RSA keys work.
 - **Certificates:** `productsign` does not check whether a certificate is trusted or has been revoked.
 - **Notarization:** `productsign` cannot notarize a package.
-- **Missing options:** `--cert`, `--signature-size` and `--tool-version` end with an error.
+- **Missing options:** `--signature-size` and `--tool-version` end with an error.
 
 ## Documentation
 

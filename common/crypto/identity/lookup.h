@@ -108,6 +108,19 @@ bool findIdentity(const std::string &name,
                   const LookupPolicy &policy, x509::Identity &identity,
                   std::string &error, std::string *source = nullptr);
 
+// The certificates whose common name is 'name', ignoring case, for those that
+// a signature shall contain besides the chain of the signer. They come from the
+// files of the keychains, as for findIdentity(), and only if no file has the
+// name from the built-in certificates of the policy. Files with a password are
+// opened if the others do not have the name. Of certificates that are valid now
+// and others, only the valid ones are taken. 'found' is extended; no
+// certificate of the name is an error.
+bool findCertificates(const std::string &name,
+                      const std::vector<std::string> &keychains,
+                      const LookupPolicy &policy,
+                      std::vector<x509::Certificate> &found,
+                      std::string &error);
+
 } // namespace identity
 
 #endif // OSXCROSS_COMMON_CRYPTO_IDENTITY_LOOKUP_H

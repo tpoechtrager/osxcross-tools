@@ -19,6 +19,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/build-info.h"
 #include "common/base/util/signing-time.h"
+#include "common/base/util/text.h"
 #include "common/crypto/cms/timestamp-client.h"
 #include "common/crypto/identity/lookup.h"
 #include "common/formats/archive/file-source.h"
@@ -50,6 +51,39 @@ identity::LookupPolicy getLookupPolicy() {
   policy.isEligible = isInstallerCertificate;
   policy.ineligibleMessage = "the identity is not an installer identity";
   return policy;
+}
+
+// Appends the certificates that --cert names to the chain of the identity, as
+// far as it does not have them already.
+bool addCertificates(const std::vector<std::string> &names,
+                     const std::vector<std::string> &keychains,
+                     x509::Identity &identity, std::string &error) {
+  std::vector<x509::Certificate> found;
+
+  for (const std::string &name : names) {
+    bool inChain = false;
+
+    for (const x509::Certificate &certificate : identity.chain)
+      inChain = inChain || util::asciiLower(certificate.commonName) ==
+                               util::asciiLower(name);
+
+    if (!inChain && !identity::findCertificates(name, keychains,
+                                                getLookupPolicy(), found,
+                                                error))
+      return false;
+  }
+
+  for (const x509::Certificate &certificate : found) {
+    bool present = false;
+
+    for (const x509::Certificate &other : identity.chain)
+      present = present || other.der == certificate.der;
+
+    if (!present)
+      identity.chain.push_back(certificate);
+  }
+
+  return true;
 }
 
 const char *describeTimestamp(cms::TimestampOutcome outcome) {
@@ -123,9 +157,6 @@ int run(const std::vector<std::string> &args, std::ostream &out,
       output.type == platform::FILE_DIRECTORY)
     return fail(err, "The output path must be a file.");
 
-  if (!options.certificates.empty())
-    return fail(err, "--cert is not supported");
-
   x509::Identity identity;
   std::string keychain;
   std::vector<std::string> keychains;
@@ -149,6 +180,9 @@ int run(const std::vector<std::string> &args, std::ostream &out,
 
     return fail(err, error);
   }
+
+  if (!addCertificates(options.certificates, keychains, identity, error))
+    return fail(err, error);
 
   archive::FileSource source;
 

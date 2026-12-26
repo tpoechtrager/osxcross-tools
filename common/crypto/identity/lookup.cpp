@@ -450,6 +450,25 @@ bool completeChain(const keychain::Reader &reader, const LookupPolicy &policy,
   return false;
 }
 
+// The certificates of the files of 'reader' with the common name 'name'.
+std::vector<x509::Certificate> selectCertificates(
+    const keychain::Reader &reader, const std::string &name) {
+  const std::string lowerName = lowercaseForIdentityMatch(name);
+  std::vector<x509::Certificate> found;
+
+  for (const keychain::File &file : reader.files()) {
+    for (const auto *list :
+         {&file.contents.certificates, &file.publicCertificates}) {
+      for (const x509::Certificate &certificate : *list) {
+        if (lowercaseForIdentityMatch(certificate.commonName) == lowerName)
+          found.push_back(certificate);
+      }
+    }
+  }
+
+  return found;
+}
+
 } // unnamed namespace
 
 std::string getDefaultKeychain() {
@@ -565,6 +584,75 @@ bool findIdentity(const std::string &name,
   if (source)
     *source = found.front().keychain;
 
+  return true;
+}
+
+bool findCertificates(const std::string &name,
+                      const std::vector<std::string> &keychains,
+                      const LookupPolicy &policy,
+                      std::vector<x509::Certificate> &found,
+                      std::string &error) {
+  std::vector<std::string> list = keychains;
+  error.clear();
+
+  if (list.empty() && !getDefaultKeychain().empty())
+    list.push_back(getDefaultKeychain());
+
+  keychain::Reader reader(list);
+
+  if (!readKeychains(reader, list, /*requireKeychains=*/!keychains.empty(),
+                     error))
+    return false;
+
+  std::vector<x509::Certificate> matches = selectCertificates(reader, name);
+  std::string locked;
+
+  if (matches.empty()) {
+    std::vector<size_t> indices;
+
+    for (size_t i = 0; i < reader.files().size(); ++i) {
+      if (reader.files()[i].locked)
+        indices.push_back(i);
+    }
+
+    if (!unlock(reader, indices, policy, locked)) {
+      error = locked;
+      return false;
+    }
+
+    matches = selectCertificates(reader, name);
+  }
+
+  if (matches.empty()) {
+    for (const auto *builtin :
+         {&policy.builtinIntermediates, &policy.builtinRoots}) {
+      for (const util::Bytes &der : *builtin) {
+        x509::Certificate certificate;
+        std::string ignored;
+
+        if (x509::parseCertificate(der, certificate, ignored) &&
+            lowercaseForIdentityMatch(certificate.commonName) ==
+                lowercaseForIdentityMatch(name))
+          matches.push_back(certificate);
+      }
+    }
+  }
+
+  if (matches.empty()) {
+    error = locked.empty() ? name + ": no certificate found" : locked;
+    return false;
+  }
+
+  const int64_t now = static_cast<int64_t>(time(nullptr));
+  std::vector<x509::Certificate> valid;
+
+  for (const x509::Certificate &certificate : matches) {
+    if (certificate.notBefore <= now && now <= certificate.notAfter)
+      valid.push_back(certificate);
+  }
+
+  const std::vector<x509::Certificate> &taken = valid.empty() ? matches : valid;
+  found.insert(found.end(), taken.begin(), taken.end());
   return true;
 }
 

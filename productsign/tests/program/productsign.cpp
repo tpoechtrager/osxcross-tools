@@ -275,6 +275,41 @@ TEST("an encrypted PEM key that is not needed does not matter") {
   unsetenv("OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD");
 }
 
+TEST("--cert puts more certificates into the signature") {
+  Setup setup;
+  harness::makeCertificate("extra", "", "basicConstraints=CA:TRUE\n");
+  harness::makeCertificate("more", "", "basicConstraints=CA:TRUE\n");
+  REQUIRE(ut::writeFile(setup.keychain + "/extra.cer",
+                        read(ut::tmpDir() + "/extra.der")));
+  REQUIRE(ut::writeFile(setup.keychain + "/more.crt",
+                        read(ut::tmpDir() + "/more.pem")));
+  // One that the chain has already is not repeated.
+  const harness::Result result = harness::runTool(setup.args(
+      "Developer ID Installer",
+      {"--timestamp=none", "--cert", "Test extra", "--cert=test MORE", "--cert",
+       "Test Root CA"}));
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err,
+                 "productsign: adding certificate \"Test Root CA\"\n"
+                 "productsign: adding certificate \"Test extra\"\n"
+                 "productsign: adding certificate \"Test more\"\n"
+                 "productsign: Wrote");
+
+  archive::XarSignatureDetail detail;
+  CHECK(check(setup.output, setup.pki, detail) ==
+        archive::XAR_SIGNATURE_VALID);
+  REQUIRE(detail.certificates.size() == 5);
+  CHECK_EQ(detail.certificates[3].commonName, "Test extra");
+  CHECK_EQ(detail.certificates[4].commonName, "Test more");
+  CHECK_EQ(detail.chain.size(), 3u);
+
+  const harness::Result missing = harness::runTool(setup.args(
+      "Developer ID Installer", {"--timestamp=none", "--cert", "Test ext"}));
+  CHECK_EQ(missing.status, 1);
+  CHECK_EQ(missing.err,
+           "productsign: error: Test ext: no certificate found\n");
+}
+
 TEST("SOURCE_DATE_EPOCH makes the output reproducible") {
   Setup setup;
   setenv("SOURCE_DATE_EPOCH", "1700000000", 1);
@@ -355,10 +390,6 @@ TEST("an existing output is replaced and a damaged input is refused") {
   CHECK_EQ(result.err, "productsign: error: Can't read input product "
                        "archive \"" + junk + "\"\n");
   CHECK(read(setup.output) == copy);
-
-  result = harness::runTool(setup.args("Developer ID Installer",
-                                       {"--cert", "x"}));
-  CHECK_EQ(result.err, "productsign: error: --cert is not supported\n");
 }
 
 TEST("a signal removes the unfinished package") {

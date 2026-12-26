@@ -16,6 +16,7 @@ productsign [options] --sign <identity> <input> <output>
 |---|---|
 | `--sign <identity>` | Sign with this certificate: a part of its name (a whole name wins over a part), its SHA-1 fingerprint, or a file that contains only this certificate and its key. |
 | `--keychain <path>` | Look for the certificate in this file or directory. You can repeat this option.<br>The default is `~/.config/osxcross/keychains`. |
+| `--cert <name>` | Put the certificate with this common name into the signature, too. You can repeat this option. |
 | `--timestamp` | Request a timestamp from Apple. This is the default. |
 | `--timestamp=none` | Do not request a timestamp. |
 | `--version` | Print the commit and the build date (extension). |
@@ -31,6 +32,9 @@ For example, `--sign "Developer ID"` never selects a *Developer ID Application* 
 The signed package also contains the certificates of the issuer.  
 For certificates from Apple, `productsign` already has them.  
 For other issuers, put them into the same directory or file. If one is missing, the error names it.
+
+`--cert` adds further certificates, such as a second issuer that an older system needs.  
+`productsign` looks for them in the same files, then among Apple's certificates that it has.
 
 ## Passwords in automated builds
 
