@@ -102,6 +102,7 @@ MODULE_SRCS_base = \
   base/http/http.cpp \
   base/hmap/hmap.cpp \
   base/json/json.cpp \
+  base/macho/archive.cpp \
   base/macho/edit.cpp \
   base/macho/file.cpp \
   base/macho/image.cpp \

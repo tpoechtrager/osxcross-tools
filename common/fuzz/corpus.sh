@@ -191,6 +191,22 @@ if "macho" in targets:
             with open(os.path.join(out, "macho", name), "wb") as f:
                 f.write(open(path, "rb").read())
 
+if "ar" in targets:
+    def member(name, content):
+        head = "%-16s%-12d%-6d%-6d%-8s%-10d`\n" % (name, 0, 0, 0, "100644",
+                                                   len(content))
+        return head.encode() + content + b"\n" * (len(content) & 1)
+
+    seeds = {
+        "bsd": member("__.SYMDEF", b"table") + member("a.o", b"odd") +
+               member("#1/8", b"long.o\0\0code"),
+        "gnu": member("/", b"table") + member("//", b"long_name.o/\nb.o/\n") +
+               member("a.o/", b"x") + member("/0", b"yz") + member("/13", b""),
+    }
+    for name, raw in seeds.items():
+        with open(os.path.join(out, "ar", name), "wb") as f:
+            f.write(b"!<arch>\n" + raw)
+
 if "aar" in targets:
     # The first byte is the size of the pieces (odd: start at 0).
     for name, fmt, raw in cases("aar", 20000):

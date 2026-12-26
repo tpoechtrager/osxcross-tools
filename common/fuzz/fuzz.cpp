@@ -18,10 +18,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
 #include "common/base/http/http.h"
+#include "common/base/macho/archive.h"
 #include "common/base/macho/edit.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
@@ -668,6 +670,25 @@ FUZZ_UNUSED void fuzzSignature(const util::Bytes &data) {
   }
 }
 
+// A static library: its members are inside of it and do not overlap.
+FUZZ_UNUSED void fuzzAr(const util::Bytes &data) {
+  std::vector<macho::ArchiveMember> members;
+  std::string error;
+
+  if (!macho::parseArchive(data.data(), data.size(), members, error))
+    return;
+
+  size_t end = 0;
+
+  for (const macho::ArchiveMember &member : members) {
+    if (member.offset < end || member.offset > data.size() ||
+        member.size > data.size() - member.offset)
+      abort();
+
+    end = member.offset + member.size;
+  }
+}
+
 // A thin or universal Mach-O file, and the edits that make room for a
 // signature.
 FUZZ_UNUSED void fuzzMachO(const util::Bytes &data) {
@@ -824,6 +845,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzSignature(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_MACHO)
   fuzzMachO(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_AR)
+  fuzzAr(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_OPENSTEP)
   fuzzOpenStep(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_XCSTRINGS)
