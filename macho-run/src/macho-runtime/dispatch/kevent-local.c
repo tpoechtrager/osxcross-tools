@@ -25,6 +25,7 @@
 #include <string.h>
 #include <sys/event.h>
 #include <sys/ioctl.h>
+#include <sys/select.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -48,6 +49,7 @@ struct knote {
   uint32_t ufflags; /* EVFILT_USER: the fflags that the triggers set */
   uint64_t due;     /* EVFILT_TIMER: the deadline in ns of now_ns() */
   uint64_t period;  /* EVFILT_TIMER: ns, 0 for an absolute or one-shot timer */
+  int slot;         /* EVFILT_READ and EVFILT_WRITE: its entry in the last list of a wait for poll */
   unsigned long long port_id; /* Mach filters: what the name stands for */
   int gone;         /* Mach filters: the port is gone or, for a send right, its death is reported */
 };
@@ -262,10 +264,46 @@ static void after_delivery(struct knote* kn) {
     kn->enabled = 0;
 }
 
+/* A list of descriptors for poll that grows with the number of knotes. FIRST is the buffer of the caller. */
+struct pollset {
+  struct pollfd* fds;
+  size_t n, cap;
+  struct pollfd first[64];
+};
+
+static int pollset_add(struct pollset* set, int fd, short events) {
+  if (set->n == set->cap) {
+    size_t cap = set->cap * 2;
+    struct pollfd* p = malloc(cap * sizeof(*p));
+    if (!p)
+      return -1; /* the rest is polled when there is memory again */
+    memcpy(p, set->fds, set->n * sizeof(*p));
+    if (set->fds != set->first)
+      free(set->fds);
+    set->fds = p;
+    set->cap = cap;
+  }
+  set->fds[set->n] = (struct pollfd){.fd = fd, .events = events};
+  return (int)set->n++;
+}
+
+/* poll without a wait. Each call takes at most FD_SETSIZE entries, which poll accepts whatever the limit of
+   descriptors of the program is: a descriptor with a read and a write source has two entries. */
+static int pollset_poll(struct pollset* set) {
+  int ready = 0;
+  for (size_t at = 0; at < set->n; at += FD_SETSIZE) {
+    size_t n = set->n - at < FD_SETSIZE ? set->n - at : FD_SETSIZE;
+    int r = poll(set->fds + at, (nfds_t)n, 0);
+    if (r > 0)
+      ready += r;
+  }
+  return ready;
+}
+
 /* Collect the events that are ready. With poll: the descriptors of EVFILT_READ and EVFILT_WRITE that poll
-   reported in pfd (the same order as the list). *mach_due: see emu_mach_poll. Returns the number of events written to out. */
+   reported in pfd. The list may have changed since pfd was built, so each entry is checked. *mach_due: see emu_mach_poll. Returns the number of events written to out. */
 static int collect(struct kevent* out, int n_out, struct pollfd* pfd, int npfd, unsigned long long* mach_due) {
-  int n = 0, i = 0;
+  int n = 0;
   uint64_t now = now_ns();
   struct knote *kn, *next;
 
@@ -279,11 +317,9 @@ static int collect(struct kevent* out, int n_out, struct pollfd* pfd, int npfd, 
     if (kn->filter == EVFILT_READ || kn->filter == EVFILT_WRITE) {
       struct pollfd* p = 0;
       short ev = kn->filter == EVFILT_READ ? POLLIN : POLLOUT;
-      for (i = 0; kn->enabled && i < npfd; i++)
-        if (pfd[i].fd == (int)kn->ident && pfd[i].events == ev) {
-          p = &pfd[i];
-          break;
-        }
+      if (kn->enabled && kn->slot >= 0 && kn->slot < npfd && pfd[kn->slot].fd == (int)kn->ident &&
+          pfd[kn->slot].events == ev)
+        p = &pfd[kn->slot];
       if (p && p->revents) {
         ready = 1;
         if (p->revents & (POLLHUP | POLLERR))
@@ -371,17 +407,19 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
   uint64_t limit = (uint64_t)-1;
   if (timeout)
     limit = now_ns() + (uint64_t)timeout->tv_sec * 1000000000ULL + (uint64_t)timeout->tv_nsec;
+  struct pollset set;
+  set.fds = set.first;
+  set.cap = sizeof(set.first) / sizeof(set.first[0]);
   for (;;) {
-    struct pollfd pfd[64];
-    int npfd = 0;
+    set.n = 0;
     uint64_t due = limit;
 
     emu_lock(&kq_lock);
     int s = seq, ports = mach_used, idle = !timeout && !unsupported;
     unsigned long long mach_due = 0;
     for (struct knote* kn = knotes; kn; kn = kn->next) {
-      if ((kn->filter == EVFILT_READ || kn->filter == EVFILT_WRITE) && kn->enabled && npfd < 64)
-        pfd[npfd++] = (struct pollfd){.fd = (int)kn->ident, .events = kn->filter == EVFILT_READ ? POLLIN : POLLOUT};
+      if ((kn->filter == EVFILT_READ || kn->filter == EVFILT_WRITE) && kn->enabled)
+        kn->slot = pollset_add(&set, (int)kn->ident, kn->filter == EVFILT_READ ? POLLIN : POLLOUT);
       if (kn->filter == EVFILT_TIMER && kn->enabled && kn->due < due)
         due = kn->due;
       if (kn->filter != EVFILT_USER && kn->enabled)
@@ -391,17 +429,17 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
     int last = emu_manager_idle(idle && !n);
     emu_unlock(&kq_lock);
     if (n)
-      return n;
+      break;
     if (last)
       emu_manager_is_last();
+    int npfd = (int)set.n;
     if (npfd) {
-      int r = poll(pfd, (nfds_t)npfd, 0);
-      if (r > 0) {
+      if (pollset_poll(&set) > 0) {
         emu_lock(&kq_lock);
-        n = collect(out, n_out, pfd, npfd, &mach_due);
+        n = collect(out, n_out, set.fds, npfd, &mach_due);
         emu_unlock(&kq_lock);
         if (n)
-          return n;
+          break;
       }
     }
 
@@ -413,7 +451,7 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
         due = t;
     }
     if (limit != (uint64_t)-1 && now >= limit)
-      return 0;
+      break;
     unsigned long us = (unsigned long)-1;
     if (due != (uint64_t)-1)
       us = due <= now ? 0 : (due - now + 999) / 1000 > 0x7ffffff0UL ? 0x7ffffff0UL : (unsigned long)((due - now + 999) / 1000);
@@ -424,4 +462,7 @@ int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, st
     else if (us)
       emu_fwait(&seq, (unsigned)s, us);
   }
+  if (set.fds != set.first)
+    free(set.fds);
+  return n;
 }

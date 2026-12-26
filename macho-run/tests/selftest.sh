@@ -453,6 +453,7 @@ thr-dispatch thr-dispatch 0 -- --timeout 120
 thr-blocks thr-blocks 0 -- --timeout 120
 dispatch-queues dispatch-queues 0 -- --timeout 120
 dispatch-mach dispatch-mach 0 -- --timeout 120
+dispatch-fds dispatch-fds 0 -- --timeout 120
 poll-timeout poll-timeout 0 -- --timeout 30
 ld-libc ld-libc 0
 errno-strings errno-strings 0
@@ -472,7 +473,7 @@ thr-files thr-files 0 -- --timeout 60"
 # thr-fork-tls has __thread variables, which these targets have from iOS 9 on only (the test tlv).
 case $MACHO_RUN_ARCH in armv6 | armv7 | armv7s | armv7k) TABLE=$(echo "$TABLE" | grep -v '^thr-fork-tls ');; esac
 # The iPhoneOS 4.2 SDK (armv6) lacks most of what dispatch-queues uses (block objects, queue-specific data).
-[ $MACHO_RUN_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues \|^dispatch-mach ')
+[ $MACHO_RUN_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues \|^dispatch-mach \|^dispatch-fds ')
 # Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits
 TABLE="$TABLE
 proc-fds proc-fds 0 -- --timeout 60
@@ -909,7 +910,7 @@ check() { # id mode
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
-  case $name in thr-dispatch | thr-blocks | dispatch-queues | dispatch-after | dispatch-mach | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
+  case $name in thr-dispatch | thr-blocks | dispatch-queues | dispatch-after | dispatch-mach | dispatch-fds | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [ "$name" = a64-m1-half ] && cflags="-O3 -ffast-math -mcpu=apple-m1"
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler

@@ -31,6 +31,7 @@
 #include <poll.h>
 #include <time.h>
 #include <sys/ioctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -1975,7 +1976,10 @@ int64_t NetCall::doPoll() {
   uint64_t nfds = a[1];
   int timeout = (int)(int32_t)a[2];
 
-  if (nfds > 4096) {
+  // The limit of the program, as in the host's poll. It also bounds the size of the lists below.
+  rlimit rl;
+
+  if (getrlimit(RLIMIT_NOFILE, &rl) != 0 || nfds > rl.rlim_cur) {
     return -EInval;
   }
 
