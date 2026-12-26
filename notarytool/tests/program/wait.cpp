@@ -59,6 +59,7 @@ TEST("wait for a submission that is not accepted") {
   CHECK_EQ(result.out, "Processing complete\n"
                        "  id: 2efe2717-52ef-43a5-96dc-0797e4ca1041\n"
                        "  status: Invalid\n");
+  CHECK_CONTAINS(result.err, "See the reasons with 'notarytool log 2efe2717-");
   result = service.run({"wait", harness::SubmissionID, "-f", "json"});
   CHECK_EQ(result.status, 1);
   CHECK_EQ(result.out, "{\"id\":\"2efe2717-52ef-43a5-96dc-0797e4ca1041\","

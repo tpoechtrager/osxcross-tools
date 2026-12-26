@@ -41,6 +41,7 @@
 #
 # Of "status": pending, accepted (the same as ok), invalid, rejected, other.
 # Of "submit": bucket (a bucket with another name).
+# Of "logs": http (an address without TLS).
 # Of "upload": cut (closes the connection after a part of the file).
 # Of "logfile": expired (403 as S3 does for an old address).
 #
@@ -303,8 +304,8 @@ class Server:
         self.logQueries.append(query)
         self.append("secrets.txt", query)
         return {"data": {"attributes": {
-            "developerLogUrl": "https://%s/a%%20b/log.json?%s"
-                               % (LOG_HOST, query)},
+            "developerLogUrl": "%s://%s/a%%20b/log.json?%s" % (
+                "http" if answer == "http" else "https", LOG_HOST, query)},
                          "id": ID, "type": "submissionsLog"}, "meta": {}}
 
     def logfile(self, request, answer):

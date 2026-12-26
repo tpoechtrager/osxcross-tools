@@ -26,6 +26,7 @@ const char *const Overview =
     "              (extension)\n"
     "  wait        wait until a submission is processed\n"
     "  info        show the status of a submission\n"
+    "  log         get Apple's log of a submission\n"
     "  history     list the last submissions of the team\n"
     "\n"
     "Only 'check' works without a network and an account with Apple.\n"
@@ -82,6 +83,10 @@ const HelpText HelpTexts[] = {
      "                         with the submission\n"},
     {"info", "info [<options>] <submission-id>",
      "Shows the name, the date and the status of a submission.\n"
+     "\n"},
+    {"log", "log [<options>] <submission-id> [<file>]",
+     "Prints Apple's log of a submission, or writes it to the file. The log\n"
+     "is JSON and has the reasons if the submission was not accepted.\n"
      "\n"},
     {"history", "history [<options>]",
      "Lists the last 100 submissions of the team.\n"

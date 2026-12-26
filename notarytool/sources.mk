@@ -2,6 +2,7 @@
 # main.cpp, relative to src/.
 LIB_SRCS = \
   program/commands.cpp \
+  program/developer-log.cpp \
   program/help.cpp \
   program/message.cpp \
   program/options.cpp \
@@ -10,6 +11,7 @@ LIB_SRCS = \
   program/wait.cpp \
   service/client.cpp \
   service/clock.cpp \
+  service/developer-log.cpp \
   service/exchange.cpp \
   service/log.cpp \
   service/login.cpp \

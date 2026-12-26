@@ -25,6 +25,7 @@ namespace {
 
 const char *const Host = "appstoreconnect.apple.com";
 const char *const SubmissionsPath = "/notary/v2/submissions";
+const char *const LogsSuffix = "/logs";
 constexpr int TimeoutSeconds = 60;
 constexpr int Attempts = 3;
 // A command does not wait longer than this for another attempt.
@@ -97,7 +98,7 @@ bool isUUID(const std::string &text) {
   return true;
 }
 
-bool Client::explain(const http::Response &response,
+bool Client::explain(const std::string &path, const http::Response &response,
                      Failure &failure) const {
   const int status = response.status;
   std::string reason;
@@ -107,6 +108,8 @@ bool Client::explain(const http::Response &response,
   if (status == 401 || status == 403)
     reason = "Apple refused the login. Check the key, its identifier and the "
              "issuer";
+  else if (status == 404 && util::endsWith(path, LogsSuffix))
+    reason = "Apple has no log for this submission, or not yet";
   else if (status == 404)
     reason = "Apple has no such submission of your team";
   else if (status == 429)
@@ -176,7 +179,7 @@ bool Client::send(const std::string &method, const std::string &path,
   }
 
   if (response.status / 100 != 2)
-    return explain(response, failure);
+    return explain(path, response, failure);
 
   if (!json::parse(util::toString(response.body), answer))
     return setInvalidAnswer(failure);
@@ -212,6 +215,25 @@ bool Client::pollSubmission(const std::string &id, int timeoutSeconds,
   return send("GET", std::string(SubmissionsPath) + "/" + id, std::string(),
               timeoutSeconds, answer, failure) &&
          readSubmission(answer, id, submission, failure);
+}
+
+bool Client::getLogAddress(const std::string &id, http::URL &address,
+                           Failure &failure) {
+  json::Value answer;
+
+  if (!get(std::string(SubmissionsPath) + "/" + id + LogsSuffix, answer,
+           failure))
+    return false;
+
+  const std::string &text =
+      answer["data"]["attributes"]["developerLogUrl"].string;
+  log.protect(text);
+
+  if (!http::parseURL(text, address) || !address.secure)
+    return setInvalidAnswer(failure);
+
+  log.protect(address.path);
+  return true;
 }
 
 bool Client::getHistory(std::vector<Submission> &submissions,

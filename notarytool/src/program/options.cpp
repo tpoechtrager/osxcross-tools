@@ -139,6 +139,7 @@ const std::vector<Command> Commands = {
     {"check", "<path>", 1, static_cast<size_t>(-1), {&CheckOptions}},
     {"wait", "<submission-id>", 1, 1, {&ServiceOptions, &WaitOptions}},
     {"info", "<submission-id>", 1, 1, {&ServiceOptions}},
+    {"log", "<submission-id>", 1, 2, {&ServiceOptions}},
     {"history", "", 0, 0, {&ServiceOptions}},
 };
 

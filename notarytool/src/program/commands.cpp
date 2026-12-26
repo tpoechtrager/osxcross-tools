@@ -16,6 +16,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/text.h"
 #include "common/tls/tls.h"
+#include "program/developer-log.h"
 #include "program/message.h"
 #include "program/session.h"
 #include "program/wait.h"
@@ -119,6 +120,9 @@ int runServiceCommand(const Options &given, service::Clock &clock,
 
   if (command == "wait")
     return waitAndPrint(session, options.operands[0]);
+
+  if (command == "log")
+    return runLog(session);
 
   return runHistory(session);
 }

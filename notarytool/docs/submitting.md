@@ -7,6 +7,7 @@
 - [The key](#the-key)
 - [Looking at submissions](#looking-at-submissions)
 - [Waiting](#waiting)
+- [The log](#the-log)
 - [Options](#options)
 - [Problems](#problems)
 
@@ -66,6 +67,15 @@ of the network or of Apple's service, but ends after ten in a row.
 
 `--timeout <number>[s|m|h]` stops the waiting. Apple goes on with the submission, so you can call `wait` again.
 
+## The log
+
+```sh
+notarytool log <submission-id> [<file>] --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer <uuid>
+```
+
+Apple's log is JSON. Its list `issues` has the reasons if the submission was not accepted, and may have warnings if it was.  
+Without a file name, `log` prints it. `check` finds many of these [problems](check.md#rules) before you submit.
+
 ## Options
 
 | Option | What it does |
@@ -73,7 +83,7 @@ of the network or of Apple's service, but ends after ten in a row.
 | `-k`, `--key <file>` | The private key. |
 | `-d`, `--key-id <id>` | The identifier of the key. |
 | `-i`, `--issuer <uuid>` | The issuer, for the key of a team. |
-| `-f`, `--output-format <format>` | `normal` (default), `json` or `plist`. |
+| `-f`, `--output-format <format>` | `normal` (default), `json` or `plist`. The log itself is always JSON. |
 | `--no-progress` | Print only the result. |
 | `-v`, `--verbose` | Print each request and how long it took. |
 

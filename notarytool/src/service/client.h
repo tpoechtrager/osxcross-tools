@@ -52,6 +52,11 @@ public:
   bool pollSubmission(const std::string &id, int timeoutSeconds,
                       Submission &submission, Failure &failure);
 
+  // The signed address of the log of a submission. Who has it can read the
+  // log, so it must not be shown.
+  bool getLogAddress(const std::string &id, http::URL &address,
+                     Failure &failure);
+
   // The last 100 submissions of the team, the newest first.
   bool getHistory(std::vector<Submission> &submissions, Failure &failure);
 
@@ -62,7 +67,8 @@ private:
             Failure &failure);
   // GET with several attempts.
   bool get(const std::string &path, json::Value &answer, Failure &failure);
-  bool explain(const http::Response &response, Failure &failure) const;
+  bool explain(const std::string &path, const http::Response &response,
+               Failure &failure) const;
 
   Login &login;
   Clock &clock;

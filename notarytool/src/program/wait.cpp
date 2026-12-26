@@ -47,9 +47,15 @@ int waitAndPrint(const Session &session, const std::string &id) {
                 " second(s) was reached before processing completed.";
   printMessage({text, {{"id", submission.id}, {"status", submission.status}}},
                options.format, session.out);
-  return result == service::WAIT_FINISHED && submission.status == "Accepted"
-             ? 0
-             : 1;
+
+  if (result == service::WAIT_TIMEOUT)
+    return 1;
+
+  if (submission.status == "Accepted")
+    return 0;
+
+  return session.fail("Apple did not accept the submission. See the reasons "
+                      "with 'notarytool log " + id + "'");
 }
 
 } // namespace program
