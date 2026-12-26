@@ -496,3 +496,144 @@ int main(void) {
   return 0;
 #endif
 }
+//--- many-mappings.c
+// Thousands of mappings and protections: Unicorn can only have about 1000 regions of memory for ARM and 4000 for x86.
+// All mappings are used again and again, so that none of them stays in the emulator.
+#include <libkern/OSCacheControl.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+enum { Functions = 800 };
+#if defined(__x86_64__) || defined(__i386__)
+enum { Mappings = 4500, Pages = 1000 };
+#else
+enum { Mappings = 1500, Pages = 1000 };
+#endif
+static unsigned char* m[Mappings];
+static sigjmp_buf back;
+static volatile sig_atomic_t signals;
+
+static void onSignal(int sig) {
+  signals++;
+  siglongjmp(back, sig);
+}
+
+// The signal of a read or write of P, 0: none.
+static int faults(volatile unsigned char* p, int write) {
+  int sig = sigsetjmp(back, 1);
+
+  if (sig == 0) {
+    if (write) {
+      *p = 7;
+    } else {
+      (void)*p;
+    }
+  }
+  return sig;
+}
+
+// A function that returns N.
+static int (*function(unsigned char* p, int n))(void) {
+#if defined(__x86_64__) || defined(__i386__)
+  const uint32_t code[] = {0x000000b8 | (uint32_t)n << 8, 0xc300 | (uint32_t)n >> 24}; // mov eax, n; ret
+#elif defined(__arm64__)
+  const uint32_t code[] = {0x52800000 | (uint32_t)n << 5, 0xd65f03c0}; // mov w0, n; ret
+#else
+  const uint32_t code[] = {0xe3000000 | ((uint32_t)n & 0xf000) << 4 | ((uint32_t)n & 0xfff), 0xe12fff1e}; // movw r0, n
+#endif
+  memcpy(p, code, sizeof code);
+  sys_icache_invalidate(p, sizeof code);
+  return (int (*)(void))(void*)p;
+}
+
+int main(void) {
+  const size_t page = (size_t)getpagesize();
+  int bad = 0;
+
+  signal(SIGBUS, onSignal);
+  signal(SIGSEGV, onSignal);
+
+  for (int i = 0; i < Mappings; i++) {
+    m[i] = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (m[i] == MAP_FAILED) {
+      printf("mmap %d failed\n", i);
+      return 1;
+    }
+    m[i][0] = (unsigned char)i;
+    m[i][page - 1] = (unsigned char)(i >> 8);
+  }
+  for (int round = 0; round < 2; round++) {
+    for (int k = 0; k < Mappings; k++) {
+      const int i = round == 1 ? (int)((k * 2654435761u) % Mappings) : k;
+      bad += m[i][0] != (unsigned char)i || m[i][page - 1] != (unsigned char)(i >> 8);
+    }
+  }
+  printf("mappings: %d wrong\n", bad);
+
+  // Every other page of one mapping is protected.
+  unsigned char* a = mmap(NULL, Pages * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  for (int i = 0; i < Pages; i++) {
+    a[i * page] = (unsigned char)(i * 3);
+  }
+  for (int i = 0; i < Pages; i += 2) {
+    if (mprotect(a + i * page, page, i % 4 ? PROT_READ : PROT_NONE) != 0) {
+      printf("mprotect %d failed\n", i);
+      return 1;
+    }
+  }
+  bad = 0;
+  for (int i = 0; i < Pages; i++) {
+    const int none = i % 4 == 0, readOnly = i % 4 == 2;
+    if (i % 40 < 4) {
+      bad += (faults(a + i * page + 1, 0) != 0) != none;
+      bad += (faults(a + i * page + 1, 1) != 0) != (none || readOnly);
+    }
+    bad += !none && a[i * page] != (unsigned char)(i * 3);
+  }
+  printf("protections: %d wrong, %d signals\n", bad, (int)signals);
+
+  // The pages join again, and the memory still has its contents.
+  bad = mprotect(a, Pages * page, PROT_READ | PROT_WRITE) != 0;
+  for (int i = 0; i < Pages; i++) {
+    bad += a[i * page] != (unsigned char)(i * 3);
+  }
+  for (int i = 0; i < Mappings; i += 2) {
+    bad += munmap(m[i], page) != 0;
+  }
+  for (int i = 1; i < Mappings; i += 2) {
+    bad += m[i][0] != (unsigned char)i;
+  }
+  bad += faults(m[2], 0) == 0;
+  printf("again: %d wrong\n", bad);
+
+  // The same with code, which also changes.
+  static unsigned char* f[Functions];
+  bad = 0;
+  for (int i = 0; i < Functions; i++) {
+    f[i] = mmap(NULL, page, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+    if (f[i] == MAP_FAILED) {
+      printf("mmap %d failed\n", i);
+      return 1;
+    }
+    bad += function(f[i], i)() != i;
+  }
+  for (int i = 0; i < Functions; i++) {
+    bad += ((int (*)(void))(void*)f[i])() != i;
+    bad += function(f[i], i + 1)() != i + 1;
+  }
+  for (int i = Functions; i-- > 0;) {
+    bad += ((int (*)(void))(void*)f[i])() != i + 1;
+  }
+  printf("code: %d wrong\n", bad);
+  return 0;
+}
+//--- many-mappings.expected
+mappings: 0 wrong
+protections: 0 wrong, 75 signals
+again: 0 wrong
+code: 0 wrong

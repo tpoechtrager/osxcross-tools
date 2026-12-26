@@ -34,7 +34,7 @@ void SignedMinMaxFix::scan(uint64_t addr, uint64_t size) {
   for (uint64_t a = addr & ~3ull; a < end;) {
     const size_t n = (size_t)std::min<uint64_t>(words.size() * 4, (end - a + 3) & ~3ull);
 
-    if (ucf.mem_read(uc, a, words.data(), n) != UC_ERR_OK) {
+    if (!mem.read(a, words.data(), n)) {
       break;
     }
 
@@ -101,7 +101,7 @@ void SignedMinMaxFix::begin(uint64_t pc) {
 
 void SignedMinMaxFix::apply() {
   pending.on = false;
-  ucf.mem_write(uc, pending.addr, &pending.value, pending.bytes); // the host is little-endian, as the program
+  mem.write(pending.addr, &pending.value, pending.bytes); // the host is little-endian, as the program
 }
 
 void SignedMinMaxFix::finish(bool ok, uint64_t pc) {

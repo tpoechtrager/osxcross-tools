@@ -84,8 +84,12 @@ Untouched pages need no memory, and freed pages go back to the host.
 
 ## Unicorn
 
-The loader allocates the memory and registers it with Unicorn.  
-Unicorn needs a lot of time to split or unmap a very large region.  
+The loader keeps the list of the mappings and their memory, and registers them with Unicorn as regions.  
+Unicorn can have about 1000 regions for ARM and 4000 for x86, and ends the process when it gets more.  
+The loader therefore uses at most 600. When there are more mappings, it removes the older half of the regions  
+and registers a mapping again when the program uses it. This takes about 0.3 ms each time.
+
+Unicorn also needs a lot of time to split or unmap a very large region.  
 A mapping of 4 GB or more is therefore registered in pieces of 64 MB when the program first uses them.
 
 ## What the program sees

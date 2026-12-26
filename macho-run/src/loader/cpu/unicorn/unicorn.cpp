@@ -2,6 +2,7 @@
 #include "lse-minmax.h"
 #include "ptrauth.h"
 #include "unicorn-api.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -126,68 +127,258 @@ public:
     ucf->close(uc);
   }
 
-  struct Block {
-    uint8_t* p;
-    uint64_t size;
-    bool shared;   // with other processes
-    bool readOnly; // the host pages cannot be written
-    bool shm;      // a System V segment starts at P
-  };
-
-  // Guest ranges that are host memory (mapFile, mapHostFile, mapShared). The guest works with 4 KB pages, the host
-  // may have larger ones: P need not be host page aligned, and several blocks can share a host page.
-  std::map<uint64_t, Block> blocks;
-  bool readOnlyBlocks = false; // there is or was a block with readOnly
-
-  // Whether a block whose host pages cannot be written overlaps [addr, addr + n).
-  bool readOnlyHost(uint64_t addr, uint64_t n) const {
-    if (!readOnlyBlocks) {
-      return false;
-    }
-
-    auto it = blocks.upper_bound(addr);
-
-    if (it != blocks.begin()) {
-      --it;
-    }
-
-    for (; it != blocks.end() && it->first < addr + n; ++it) {
-      if (it->second.readOnly && it->first + it->second.size > addr) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
   static uint64_t hostPage() {
     static const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
     return page;
   }
 
-  // Unmaps the host pages of [p, p + n), which no block or lazy range holds any more, except those that a remaining
-  // one shares.
+  // The loader keeps the mappings of the program itself, in memory of its own, and Unicorn gets them as regions
+  // (uc_mem_map_ptr). QEMU can only have about 1024 regions for ARM and 4096 for x86, and aborts with more. So the
+  // regions are a cache of the mappings: a mapping becomes a region when it is made, but when there are too many, old
+  // regions go, and onInvalid brings them back when the program touches them.
+  //
+  // The guest works with 4 KB pages, the host may have larger ones: P need not be host page aligned, and several
+  // ranges can share a host page.
+  struct Range {
+    uint64_t end;
+    int prot;
+    uint8_t* p;    // the host memory of the start
+    bool shared;   // with other processes
+    bool readOnly; // the host pages cannot be written
+    bool shm;      // a System V segment starts at P
+    bool plain;    // anonymous and private
+
+    bool sameKind(const Range& o) const {
+      return prot == o.prot && shared == o.shared && readOnly == o.readOnly && plain == o.plain && !shm && !o.shm;
+    }
+  };
+
+  typedef std::map<uint64_t, Range> Ranges;
+
+  // A region of Unicorn: a part of one range.
+  struct Piece {
+    uint64_t end;
+    uint64_t age; // the number of the region, in the order in which they were made
+  };
+
+  // Of a range of LazyMap bytes or more (the shadow memory of AddressSanitizer: terabytes) Unicorn gets only pieces of
+  // at most LazyPiece bytes, when the program touches them: uc_mem_unmap and a split of a region (mprotect or munmap of a
+  // part, MAP_FIXED over a part) take time in proportion to the size of the region, about 15 s per terabyte, and
+  // AddressSanitizer maps parts of its reservations again and again.
+  static const uint64_t LazyMap = 1ull << 32;
+  static const uint64_t LazyPiece = 1ull << 26;
+  Ranges ranges;
+  std::map<uint64_t, Piece> pieces;
+  uint64_t pieceCount = 0; // the age of the next one
+
+  // Less than QEMU allows: the time to make a region grows with the square of their number, from 0.1 ms with 300 to 2 ms
+  // with 900.
+  static const size_t MaxPieces = 600;
+
+  Ranges::iterator rangeAt(uint64_t a) {
+    auto it = ranges.upper_bound(a);
+
+    if (it == ranges.begin() || a >= (--it)->second.end) {
+      return ranges.end();
+    }
+
+    return it;
+  }
+
+  Ranges::const_iterator rangeAt(uint64_t a) const {
+    return const_cast<UnicornCpu*>(this)->rangeAt(a);
+  }
+
+  // Every byte of [A, A + N) is mapped.
+  bool covered(uint64_t a, uint64_t n) const {
+    const uint64_t e = a + n;
+
+    if (e < a) {
+      return false;
+    }
+
+    for (auto it = rangeAt(a); a < e; ++it) {
+      if (it == ranges.end() || it->first > a) {
+        return false;
+      }
+
+      a = it->second.end;
+    }
+
+    return true;
+  }
+
+  // A range and a piece that contain X start at X from now on.
+  void split(uint64_t x) {
+    auto it = rangeAt(x);
+
+    if (it != ranges.end() && it->first < x) {
+      Range r = it->second;
+      it->second.end = x;
+      it->second.shm = r.shm = false;
+      r.p += x - it->first;
+      ranges[x] = r;
+    }
+
+    auto pt = pieces.upper_bound(x);
+
+    if (pt != pieces.begin() && (--pt)->first < x && x < pt->second.end) {
+      pieces[x] = pt->second;
+      pt->second.end = x;
+    }
+  }
+
+  // The range that starts at X becomes a part of the one before it, when the two differ in nothing.
+  void join(uint64_t x) {
+    auto it = ranges.find(x);
+
+    if (it == ranges.end() || it == ranges.begin()) {
+      return;
+    }
+
+    auto before = std::prev(it);
+    Range& b = before->second;
+
+    if (b.end == x && b.p + (x - before->first) == it->second.p && b.sameKind(it->second)) {
+      b.end = it->second.end;
+      ranges.erase(it);
+    }
+  }
+
+  bool addPiece(uint64_t s, uint64_t e, const Ranges::iterator& it) {
+    if (pieces.size() >= MaxPieces) {
+      dropPieces();
+    }
+
+    if (ucf->mem_map_ptr(uc, s, e - s, up(it->second.prot), it->second.p + (s - it->first)) != UC_ERR_OK) {
+      return false;
+    }
+
+    pieces[s] = {e, pieceCount++};
+    return true;
+  }
+
+  void removePiece(std::map<uint64_t, Piece>::iterator pt) {
+    const uint64_t s = pt->first, n = pt->second.end - s;
+
+    if (rangeAt(s)->second.prot & MEM_X) { // the same memory can come back with other contents
+      ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_REMOVE_CACHE, 2), s, s + n);
+    }
+
+    ucf->mem_unmap(uc, s, n);
+    pieces.erase(pt);
+  }
+
+  // Too many regions: half of them goes, the oldest first. Those with code stay as long as there are enough others:
+  // the program runs one of them, and their translations would be lost.
+  void dropPieces() {
+    std::vector<std::pair<uint64_t, uint64_t>> data, code; // age, start
+
+    for (auto& p : pieces) {
+      (rangeAt(p.first)->second.prot & MEM_X ? code : data).push_back({p.second.age, p.first});
+    }
+
+    size_t n = MaxPieces / 2;
+    const uint64_t pc = reg(R_PC) & ~1ull;
+
+    for (auto* v : {&data, &code}) {
+      std::sort(v->begin(), v->end());
+
+      for (auto& p : *v) {
+        auto pt = pieces.find(p.second);
+
+        // The code around the pc: a translated block can reach into the next page.
+        if (n && (v == &data || pc + 8192 < pt->first || pc >= pt->second.end + 8192)) {
+          removePiece(pt);
+          n--;
+        }
+      }
+    }
+  }
+
+  // Unicorn gets the parts of [A, A + N) that are mapped and not regions yet. False if there was none.
+  bool touch(uint64_t a, uint64_t n) {
+    bool added = false;
+
+    for (uint64_t x = a; x < a + n;) {
+      auto it = rangeAt(x);
+
+      if (it == ranges.end()) {
+        break;
+      }
+
+      auto next = pieces.upper_bound(x);
+
+      if (next != pieces.begin() && std::prev(next)->second.end > x) {
+        x = std::prev(next)->second.end;
+        continue;
+      }
+
+      uint64_t s = it->first, e = it->second.end;
+
+      if (e - s >= LazyMap) {
+        const uint64_t cell = x & ~(LazyPiece - 1);
+        s = std::max(s, cell);
+        e = std::min(e, cell + LazyPiece);
+      }
+
+      if (next != pieces.begin()) {
+        s = std::max(s, std::prev(next)->second.end);
+      }
+
+      if (next != pieces.end()) {
+        e = std::min(e, next->first);
+      }
+
+      if (!addPiece(s, e, it)) {
+        break;
+      }
+
+      added = true;
+      x = e;
+    }
+
+    return added;
+  }
+
+  // A new mapping. It becomes a region at once unless it is large, there are many, or it cannot be accessed.
+  bool addRange(uint64_t addr, uint64_t size, const Range& r) {
+    auto next = ranges.lower_bound(addr);
+
+    if ((next != ranges.end() && next->first < addr + size) || rangeAt(addr) != ranges.end()) {
+      return false;
+    }
+
+    ranges[addr] = r;
+
+    if (size < LazyMap && r.prot && pieces.size() < MaxPieces) {
+      touch(addr, size);
+    }
+
+    return true;
+  }
+
+  static bool aligned(uint64_t addr, uint64_t size) {
+    return size && addr % 4096 == 0 && size % 4096 == 0 && addr + size > addr && (uint64_t)(size_t)size == size;
+  }
+
+  // Unmaps the host pages of [p, p + n), which no range holds any more, except those that a remaining one shares.
   void releaseHost(uint8_t* p, uint64_t n) {
     const uintptr_t mask = (uintptr_t)hostPage() - 1, a = (uintptr_t)p, e = a + (uintptr_t)n;
     uintptr_t lo = a & ~mask, hi = (e + mask) & ~mask;
-    auto keep = [&](uint8_t* q, uint64_t size) {
-      const uintptr_t s = (uintptr_t)q, t = s + (uintptr_t)size;
 
-      if (s < a && t > lo) {
-        lo = (a + mask) & ~mask;
+    if (lo != a || hi != e) {
+      for (auto& r : ranges) {
+        const uintptr_t s = (uintptr_t)r.second.p, t = s + (uintptr_t)(r.second.end - r.first);
+
+        if (s < a && t > lo) {
+          lo = (a + mask) & ~mask;
+        }
+
+        if (t > e && s < hi) {
+          hi = e & ~mask;
+        }
       }
-
-      if (t > e && s < hi) {
-        hi = e & ~mask;
-      }
-    };
-
-    for (auto& b : blocks) {
-      keep(b.second.p, b.second.size);
-    }
-
-    for (auto& l : lazy) {
-      keep(l.second.p, l.second.end - l.first);
     }
 
     if (lo < hi) {
@@ -195,131 +386,9 @@ public:
     }
   }
 
-  // A mapping of LazyMap bytes or more (the shadow memory of AddressSanitizer: terabytes) is host memory with
-  // MAP_NORESERVE, whose pages exist once they are touched. Unicorn does not get it as one region: uc_mem_unmap and a
-  // split of a region (mprotect or munmap of a part, MAP_FIXED over a part) take time in proportion to the size of
-  // the region, about 15 s per terabyte, and AddressSanitizer maps parts of its reservations again and again. Instead
-  // onInvalid gives Unicorn the piece of at most LazyPiece bytes around an address when the program first touches
-  // it, and protect and unmap only change the pieces that exist.
-  struct Lazy {
-    uint64_t end;
-    int prot;
-    uint8_t* p; // the host memory of the start
-  };
-
-  static const uint64_t LazyMap = 1ull << 32;
-  static const uint64_t LazyPiece = 1ull << 26;
-  std::map<uint64_t, Lazy> lazy;       // [start, end) with one protection
-  std::map<uint64_t, uint64_t> pieces; // [start, end) of lazy that are regions of Unicorn: a piece is the part of
-                                       // one range of lazy in one aligned block of LazyPiece bytes
-
-  std::map<uint64_t, Lazy>::iterator lazyAt(uint64_t a) {
-    auto it = lazy.upper_bound(a);
-
-    if (it == lazy.begin() || a >= (--it)->second.end) {
-      return lazy.end();
-    }
-
-    return it;
-  }
-
-  // A range of lazy and a piece that contain X start at X from now on.
-  void lazySplit(uint64_t x) {
-    auto it = lazyAt(x);
-
-    if (it != lazy.end() && it->first < x) {
-      Lazy l = it->second;
-      it->second.end = x;
-      lazy[x] = {l.end, l.prot, l.p + (x - it->first)};
-    }
-
-    auto pt = pieces.upper_bound(x);
-
-    if (pt != pieces.begin() && (--pt)->first < x && x < pt->second) {
-      uint64_t e = pt->second;
-      pt->second = x;
-      pieces[x] = e;
-    }
-  }
-
-  // Unicorn gets the pieces of [a, a + n) that are lazy and not yet regions. False if there was none.
-  bool lazyTouch(uint64_t a, uint64_t n) {
-    bool added = false;
-
-    for (uint64_t x = a; x < a + n;) {
-      auto it = lazyAt(x);
-
-      if (it == lazy.end()) {
-        break;
-      }
-
-      uint64_t cell = x & ~(LazyPiece - 1), s = std::max(it->first, cell),
-               e = std::min(it->second.end, cell + LazyPiece);
-
-      if (!pieces.count(s)) {
-        if (ucf->mem_map_ptr(uc, s, e - s, up(it->second.prot), it->second.p + (s - it->first)) != UC_ERR_OK) {
-          break;
-        }
-
-        pieces[s] = e;
-        added = true;
-      }
-
-      x = e;
-    }
-
-    return added;
-  }
-
-  // Calls LAZYFN(s, e) for the parts of [a, e) in lazy and OTHERFN(s, e) for the others, in order. False when one
-  // of them fails.
-  template <class F, class G> bool lazyWalk(uint64_t a, uint64_t e, F lazyFn, G otherFn) {
-    for (uint64_t x = a; x < e;) {
-      auto it = lazyAt(x);
-      uint64_t y;
-
-      if (it != lazy.end()) {
-        y = std::min(e, it->second.end);
-        lazyFn(x, y);
-      } else {
-        auto nx = lazy.upper_bound(x);
-        y = nx == lazy.end() ? e : std::min(e, nx->first);
-
-        if (!otherFn(x, y)) {
-          return false;
-        }
-      }
-
-      x = y;
-    }
-
-    return true;
-  }
-
-  bool overlaps(uint64_t addr, uint64_t end) {
-    auto it = lazy.lower_bound(end);
-    uc_mem_region* r = nullptr;
-    uint32_t n = 0;
-    bool found = it != lazy.begin() && (--it)->second.end > addr;
-
-    if (!found && ucf->mem_regions(uc, &r, &n) == UC_ERR_OK) {
-      for (uint32_t i = 0; i < n && !found; i++) {
-        found = r[i].begin < end && r[i].end >= addr;
-      }
-
-      ucf->free(r);
-    }
-
-    return found;
-  }
-
   // ---- Memory ----
   bool map(uint64_t addr, uint64_t size, int prot) override {
-    if (size < LazyMap) {
-      return ucf->mem_map(uc, addr, size, up(prot)) == UC_ERR_OK;
-    }
-
-    if (addr + size < addr || overlaps(addr, addr + size)) {
+    if (!aligned(addr, size)) {
       return false;
     }
 
@@ -329,32 +398,43 @@ public:
       return false;
     }
 
-    lazy[addr] = {addr + size, prot, (uint8_t*)p};
+    if (!addRange(addr, size, {addr + size, prot, (uint8_t*)p, false, false, false, true})) {
+      munmap(p, size);
+      return false;
+    }
+
     return true;
   }
 
   // The pages of a large mapping go back to the host instead of being overwritten with zeros page by page.
   bool discard(uint64_t addr, uint64_t size) override {
-    uint64_t e = addr + size;
-    bool all = e > addr;
-
-    lazyWalk(addr, e, [](uint64_t, uint64_t) {}, [&](uint64_t, uint64_t) { return all = false; });
-
-    if (!all) {
-      return Memory::discard(addr, size);
+    if (!covered(addr, size)) {
+      return false;
     }
 
-    bool ok = true;
+    const uint64_t e = addr + size;
 
-    lazyWalk(addr, e, [&](uint64_t s, uint64_t t) {
-      auto it = lazyAt(s);
-      ok = discardHost(it->second.p + (s - it->first), t - s) && ok;
-    }, [](uint64_t, uint64_t) { return false; });
+    for (auto it = rangeAt(addr); it != ranges.end() && it->first < e; ++it) {
+      const uint64_t s = std::max(addr, it->first), t = std::min(e, it->second.end);
+      uint8_t* p = it->second.p + (s - it->first);
 
-    return ok;
+      if (!it->second.plain) {
+        if (!Memory::discard(s, t - s)) {
+          return false;
+        }
+      } else {
+        if (!discardHost(p, t - s)) {
+          return false;
+        }
+
+        changed(it, s, t);
+      }
+    }
+
+    return true;
   }
 
-  // Zeros [p, p + n) of a lazy range. The host pages that lie inside go back to the host.
+  // Zeros [p, p + n) of a plain range. The host pages that lie inside go back to the host.
   static bool discardHost(uint8_t* p, uint64_t n) {
     const uintptr_t mask = (uintptr_t)hostPage() - 1, a = (uintptr_t)p, e = a + (uintptr_t)n;
     const uintptr_t lo = (a + mask) & ~mask, hi = e & ~mask;
@@ -376,13 +456,40 @@ public:
   }
 
   bool protect(uint64_t addr, uint64_t size, int prot) override {
+    if (!covered(addr, size)) {
+      return false;
+    }
+
+    const uint64_t e = addr + size;
+
     // Code that was translated while the page was executable would still run.
     if (!(prot & MEM_X)) {
       removeCode(addr, size);
     }
 
-    if (!protectRegions(addr, size, prot)) {
-      return false;
+    split(addr);
+    split(e);
+
+    for (auto it = ranges.find(addr); it != ranges.end() && it->first < e; ++it) {
+      it->second.prot = prot;
+    }
+
+    for (auto pt = pieces.lower_bound(addr); pt != pieces.end() && pt->first < e; ++pt) {
+      if (ucf->mem_protect(uc, pt->first, pt->second.end - pt->first, up(prot)) != UC_ERR_OK) {
+        return false;
+      }
+    }
+
+    for (auto it = ranges.find(addr); it != ranges.end() && it->first < e;) {
+      const uint64_t start = it->first;
+      ++it;
+      join(start);
+    }
+
+    join(e);
+
+    if (pieces.size() >= MaxPieces) {
+      dropPieces();
     }
 
     // Unicorn checks the permission only where it fills the TLB, and flushes the TLB only when the right to write
@@ -397,22 +504,30 @@ public:
   // Removes the translations of the executable regions in [ADDR, ADDR + SIZE). One region at a time: Unicorn takes
   // the range as one piece of its memory.
   void removeCode(uint64_t addr, uint64_t size) {
-    uc_mem_region* r = nullptr;
-    uint32_t n = 0;
+    auto pt = pieces.upper_bound(addr);
 
-    if (ucf->mem_regions(uc, &r, &n) != UC_ERR_OK) {
-      return;
+    if (pt != pieces.begin()) {
+      --pt;
     }
 
-    for (uint32_t i = 0; i < n; i++) { // END is the last byte
-      const uint64_t s = std::max(addr, r[i].begin), e = std::min(addr + size, r[i].end + 1);
+    for (; pt != pieces.end() && pt->first < addr + size; ++pt) {
+      const uint64_t s = std::max(addr, pt->first), e = std::min(addr + size, pt->second.end);
 
-      if ((r[i].perms & UC_PROT_EXEC) && s < e) {
+      if (s < e && (rangeAt(s)->second.prot & MEM_X)) {
         ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_REMOVE_CACHE, 2), s, e);
       }
     }
+  }
 
-    ucf->free(r);
+  // The loader has written to [S, E) of a range.
+  void changed(const Ranges::iterator& it, uint64_t s, uint64_t e) {
+    if (it->second.prot & MEM_X) {
+      removeCode(s, e - s);
+
+      if (!(it->second.prot & MEM_R)) { // removing translations fills the TLB without a check of the permission
+        flushTlb();
+      }
+    }
   }
 
   void codeAdded(uint64_t addr, uint64_t size) override {
@@ -425,88 +540,35 @@ public:
     ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TLB_FLUSH, 0));
   }
 
-  bool protectRegions(uint64_t addr, uint64_t size, int prot) {
-    if (lazy.empty()) {
-      return ucf->mem_protect(uc, addr, size, up(prot)) == UC_ERR_OK;
-    }
-
-    return lazyWalk(addr, addr + size, [&](uint64_t s, uint64_t e) {
-      lazySplit(s);
-      lazySplit(e);
-
-      for (auto it = lazy.lower_bound(s); it != lazy.end() && it->first < e; ++it) {
-        it->second.prot = prot;
-      }
-
-      for (auto pt = pieces.lower_bound(s); pt != pieces.end() && pt->first < e; ++pt) {
-        ucf->mem_protect(uc, pt->first, pt->second - pt->first, up(prot));
-      }
-    }, [&](uint64_t s, uint64_t e) { return ucf->mem_protect(uc, s, e - s, up(prot)) == UC_ERR_OK; });
-  }
-
   bool unmap(uint64_t addr, uint64_t size) override {
-    if (lazy.empty()) {
-      return unmapRegions(addr, size);
+    if (!covered(addr, size)) {
+      return false;
     }
 
-    return lazyWalk(addr, addr + size, [&](uint64_t s, uint64_t e) {
-      lazySplit(s);
-      lazySplit(e);
+    const uint64_t e = addr + size;
+    auto whole = rangeAt(addr);
 
-      for (auto pt = pieces.lower_bound(s); pt != pieces.end() && pt->first < e;) {
-        ucf->mem_unmap(uc, pt->first, pt->second - pt->first);
-        pt = pieces.erase(pt);
-      }
-
-      for (auto it = lazy.lower_bound(s); it != lazy.end() && it->first < e;) {
-        uint8_t* p = it->second.p;
-        const uint64_t n = it->second.end - it->first;
-        it = lazy.erase(it);
-        releaseHost(p, n);
-      }
-    }, [&](uint64_t s, uint64_t e) { return unmapRegions(s, e - s); });
-  }
-
-  bool unmapRegions(uint64_t addr, uint64_t size) {
-    bool ok = ucf->mem_unmap(uc, addr, size) == UC_ERR_OK;
-
-    if (ok) { // the host memory of the blocks that overlap: unmap that part, keep the rest
-      uint64_t end = addr + size;
-      std::vector<std::pair<uint8_t*, uint64_t>> removed;
-
-      for (auto it = blocks.begin(); it != blocks.end();) {
-        uint64_t s = it->first, e = s + it->second.size;
-
-        if (s < end && addr < e) {
-          uint64_t cs = std::max(s, addr), ce = std::min(e, end);
-          const Block b = it->second;
-          uint8_t* p = b.p;
-
-          if (b.shm && cs == s && ce == e) {
-            shmdt(p); // macOS does not count an munmap as a detach
-          }
-
-          removed.push_back({p + (cs - s), ce - cs});
-          it = blocks.erase(it);
-
-          if (s < cs) {
-            blocks[s] = {p, cs - s, b.shared, b.readOnly, false};
-          }
-
-          if (ce < e) {
-            blocks[ce] = {p + (ce - s), e - ce, b.shared, b.readOnly, false};
-          }
-        } else {
-          ++it;
-        }
-      }
-
-      for (auto& r : removed) {
-        releaseHost(r.first, r.second);
-      }
+    if (size && whole->second.shm && whole->first == addr && whole->second.end == e) {
+      shmdt(whole->second.p); // macOS does not count an munmap as a detach
     }
 
-    return ok;
+    split(addr);
+    split(e);
+
+    for (auto pt = pieces.lower_bound(addr); pt != pieces.end() && pt->first < e;) {
+      auto next = std::next(pt);
+      removePiece(pt);
+      pt = next;
+    }
+
+    for (auto it = ranges.lower_bound(addr); it != ranges.end() && it->first < e;) {
+      uint8_t* p = it->second.p;
+      const uint64_t n = it->second.end - it->first;
+      it = ranges.erase(it);
+      releaseHost(p, n);
+    }
+
+    return true;
   }
 
   bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
@@ -514,7 +576,7 @@ public:
     // The host maps from the host page that holds OFF; the guest gets the pointer inside of it.
     const uint64_t hp = hostPage(), delta = off % hp;
 
-    if (!size || addr % 4096 || size % 4096 || off % 4096) {
+    if (!aligned(addr, size) || off % 4096) {
       return false;
     }
 
@@ -528,31 +590,23 @@ public:
 
     // Also shared for a file that is not open for writing: macOS does not show later writes of the file in a private
     // mapping. The program cannot make it writable, and write() and hostPtr() refuse the range.
-    if (fb && mmap(m, fb, writable ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED | MAP_FIXED, fd,
-                   (off_t)(off - delta)) == MAP_FAILED) {
+    if ((fb && mmap(m, fb, writable ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED | MAP_FIXED, fd,
+                    (off_t)(off - delta)) == MAP_FAILED) ||
+        !addRange(addr, size, {addr + size, prot, (uint8_t*)m + delta, true, !writable, false, false})) {
       munmap(m, len);
       return false;
     }
 
-    uint8_t* p = (uint8_t*)m + delta;
-
-    if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
-      munmap(m, len);
-      return false;
-    }
-
-    blocks[addr] = {p, size, true, !writable, false};
-    readOnlyBlocks |= !writable;
     return true;
   }
 
   bool isShared(uint64_t addr) const override {
-    auto it = blocks.upper_bound(addr);
-    return it != blocks.begin() && (--it)->second.shared && addr - it->first < it->second.size;
+    auto it = rangeAt(addr);
+    return it != ranges.end() && it->second.shared;
   }
 
   bool mapShared(uint64_t addr, uint64_t size, int prot) override {
-    if (!size || addr % 4096 || size % 4096) {
+    if (!aligned(addr, size)) {
       return false;
     }
 
@@ -562,19 +616,18 @@ public:
       return false;
     }
 
-    if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
+    if (!addRange(addr, size, {addr + size, prot, (uint8_t*)p, true, false, false, false})) {
       munmap(p, size);
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size, true, false, false};
     return true;
   }
 
   bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override {
     const uint64_t hp = hostPage(), len = roundup(size, hp);
 
-    if (!size || addr % 4096 || size % 4096 || shmbytes > size) {
+    if (!aligned(addr, size) || shmbytes > size) {
       return false;
     }
 
@@ -597,105 +650,91 @@ public:
       q = shmat(shmid, p, flags | SHM_RDONLY);
     }
 
-    if (q != p || ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
+    if (q != p || !addRange(addr, size, {addr + size, prot, (uint8_t*)p, true, false, true, false})) {
       munmap(p, len);
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size, true, false, true};
     return true;
   }
 
   bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,
                uint64_t filesize, bool guest_writes) override {
-    uint8_t* p =
-        size && !(addr & 4095) && !(size & 4095) ? hostBlock(d, off, filesize, size) : nullptr;
+    uint8_t* p = aligned(addr, size) ? hostBlock(d, off, filesize, size) : nullptr;
+
     if (!p) {
       return Memory::mapFile(addr, size, prot, d, off, filesize, guest_writes);
     }
 
-    if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
+    if (!addRange(addr, size, {addr + size, prot, p, false, false, false, false})) {
       munmap(p, size);
       return false;
     }
 
-    blocks[addr] = {p, size, false, false, false};
     return true;
   }
 
   bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override {
-    uc_mem_region* r = nullptr;
-    uint32_t n = 0;
-    bool found = false;
+    auto it = rangeAt(addr);
 
-    if (ucf->mem_regions(uc, &r, &n) != UC_ERR_OK) {
+    if (it == ranges.end() && (it = ranges.upper_bound(addr)) == ranges.end()) {
       return false;
     }
 
-    for (uint32_t i = 0; i < n; i++) { // END is the last byte
-      if (r[i].end >= addr && (!found || r[i].begin < *start)) {
-        *start = r[i].begin;
-        *end = r[i].end + 1;
-        *prot = (r[i].perms & UC_PROT_READ ? MEM_R : 0) | (r[i].perms & UC_PROT_WRITE ? MEM_W : 0) |
-                (r[i].perms & UC_PROT_EXEC ? MEM_X : 0);
-        found = true;
-      }
-    }
-
-    ucf->free(r);
-
-    for (auto& l : lazy) { // the pieces of a range are inside it
-      if (l.second.end > addr && (!found || l.first <= *start)) {
-        *start = l.first;
-        *end = l.second.end;
-        *prot = l.second.prot;
-        found = true;
-        break;
-      }
-    }
-
-    return found;
+    *start = it->first;
+    *end = it->second.end;
+    *prot = it->second.prot;
+    return true;
   }
 
+  // Not for writes to code: write() removes the translation.
   uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override {
-    auto l = lazyAt(addr);
-
-    if (l != lazy.end()) {
-      return n <= l->second.end - addr ? l->second.p + (addr - l->first) : nullptr;
-    }
-
-    auto it = blocks.upper_bound(addr);
-
-    if (it == blocks.begin()) {
-      return nullptr;
-    }
-
-    --it;
-    return addr - it->first < it->second.size && n <= it->second.size - (addr - it->first) &&
-                   !(write && it->second.readOnly)
+    auto it = rangeAt(addr);
+    return it != ranges.end() && n <= it->second.end - addr &&
+                   !(write && (it->second.readOnly || it->second.prot & MEM_X))
                ? it->second.p + (addr - it->first)
                : nullptr;
   }
 
   bool read(uint64_t addr, void* buf, size_t n) override {
-    if (!lazy.empty()) {
-      lazyTouch(addr, n);
-    }
-
-    return ucf->mem_read(uc, addr, buf, n) == UC_ERR_OK;
-  }
-
-  bool write(uint64_t addr, const void* buf, size_t n) override {
-    // uc_mem_write ignores the protection of the guest, so it would fault here.
-    if (readOnlyHost(addr, n)) {
+    if (!covered(addr, n)) {
       return false;
     }
 
-    if (!lazy.empty()) {
-      lazyTouch(addr, n);
+    for (uint8_t* out = (uint8_t*)buf; n;) {
+      auto it = rangeAt(addr);
+      const size_t k = (size_t)std::min<uint64_t>(n, it->second.end - addr);
+      memcpy(out, it->second.p + (addr - it->first), k);
+      out += k;
+      addr += k;
+      n -= k;
     }
 
-    return ucf->mem_write(uc, addr, buf, n) == UC_ERR_OK;
+    return true;
+  }
+
+  bool write(uint64_t addr, const void* buf, size_t n) override {
+    if (!covered(addr, n)) {
+      return false;
+    }
+
+    for (auto it = rangeAt(addr); n && it != ranges.end() && it->first < addr + n; ++it) {
+      if (it->second.readOnly) {
+        return false;
+      }
+    }
+
+    for (const uint8_t* in = (const uint8_t*)buf; n;) {
+      auto it = rangeAt(addr);
+      const size_t k = (size_t)std::min<uint64_t>(n, it->second.end - addr);
+      memcpy(it->second.p + (addr - it->first), in, k);
+      changed(it, addr, addr + k);
+      in += k;
+      addr += k;
+      n -= k;
+    }
+
+    return true;
   }
 
   // ---- registers ----
@@ -1156,7 +1195,7 @@ private:
   CpuHandler* handler;
   std::unique_ptr<PointerSigner> signer; // while signatures are checked
   std::unique_ptr<SignedMinMaxFix> minMax; // arm64 and arm64_32
-  uint64_t restart = 0;          // arm64_32: low half of a fetch address above 4 GB
+  uint64_t restart = 0;          // where the run has to start again: see onInvalid and onFetchHigh
   uint64_t hintResumes = 0;      // ARM32: how often onInvalidInsn went on after a hint since the last check in run()
   uint64_t hintCheck = ~0ull;    // the instruction after a hint that run() has to check, ~0: none
   uint64_t badAddr = 0;          // the address of the last invalid memory access (si_addr)
@@ -1583,7 +1622,7 @@ private:
     uint64_t pc = c->reg(R_PC);
     uint32_t insn;
 
-    if (ucf->mem_read(u, pc, &insn, 4) != UC_ERR_OK) {
+    if (!c->read(pc, &insn, 4)) {
       return;
     }
 
@@ -1620,7 +1659,7 @@ private:
     if ((address >> 32) && low) {
       uint32_t t;
 
-      if (ucf->mem_read(u, low, &t, 4) != UC_ERR_OK) {
+      if (!c->read(low, &t, 4)) {
         return false;
       }
 
@@ -1707,7 +1746,7 @@ private:
     ucf->reg_read(u, UC_ARM_REG_CPSR, &cpsr);
     uint8_t b[4];
 
-    if (ucf->mem_read(u, pc, b, 4) != UC_ERR_OK) {
+    if (!c->read(pc, b, 4)) {
       return;
     }
 
@@ -1754,8 +1793,15 @@ private:
     UnicornCpu* c = (UnicornCpu*)user;
 
     if ((type == UC_MEM_READ_UNMAPPED || type == UC_MEM_WRITE_UNMAPPED || type == UC_MEM_FETCH_UNMAPPED) &&
-        c->lazyTouch(address, size > 0 ? (uint64_t)size : 1)) {
-      return true; // the access runs again
+        c->touch(address, size > 0 ? (uint64_t)size : 1)) {
+      if (type != UC_MEM_FETCH_UNMAPPED) {
+        return true; // the access runs again
+      }
+
+      // Unicorn would run the code, but not notice when the program changes it. The run ends before the block, and starts
+      // again there.
+      c->restart = c->reg(R_PC);
+      return false;
     }
 
     c->badAddr = address;
