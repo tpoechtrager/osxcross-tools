@@ -179,6 +179,10 @@ void Syscalls::serveCall(uint64_t num) {
         return;
       }
 
+      if (n > 0) {
+        kqueues.wrote((int)r0);
+      }
+
       if (n < 0 && socket && sendReset((int)r0)) {
         errno = EPIPE;
       }
@@ -364,6 +368,10 @@ void Syscalls::serveCall(uint64_t num) {
         return;
       }
 
+      if (from != to) {
+        kqueues.replacing(to);
+      }
+
       int r = dup2(from, to);
 
       // Linux: another thread opens a file and has the number TO already. That is over soon, unless it is a FIFO.
@@ -374,6 +382,11 @@ void Syscalls::serveCall(uint64_t num) {
 
       if (r < 0) {
         machine.setRet(-processError(errno));
+
+        if (from != to) {
+          kqueues.replacing(to, true);
+        }
+
         return;
       }
 

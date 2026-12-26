@@ -1,0 +1,167 @@
+unix, reading
+  empty: none
+  100 bytes: read 100
+  the same 100 bytes: none
+  50 after 100 were read: read 50
+  the same amount again: read 50
+  7 more: read 57
+  all read: none
+  9 bytes: read 9
+  closed with 9 unread: read 9 EOF
+unix, EOF
+  10 bytes: read 10
+  closed after the read: read 0 EOF
+  the same EOF: none
+unix, held back
+  20 bytes: read 20
+  disabled: none
+  enabled: read 20
+  enabled with old data: read 20
+  added again with old data: read 20
+  dispatch: read 30
+  dispatch, before EV_ENABLE: none
+  dispatch, after EV_ENABLE: read 30
+  oneshot: read 5
+  oneshot is gone: none
+  oneshot, added with data there: read 5
+unix, NOTE_LOWAT 50
+  30 bytes: none
+  60 bytes: read 60
+  55 bytes: read 55
+  level, 49 bytes: none
+  level, 50 bytes: read 50
+  level, 50 bytes again: read 50
+unix, writing
+  empty: write
+  100 bytes written and read: write
+  again: write
+  full, then drained: write
+  read and written during the wait: write
+  read during the wait: write
+  empty: write
+  written through a duplicate: write
+unix, fork
+  40 bytes: read 40
+  40 other bytes: read 40
+  2 bytes after the child: read 2
+unix, rounds: 3000
+unix, idle: 0 ok
+unix, idle below NOTE_LOWAT: 0 ok
+tcp, reading
+  empty: none
+  100 bytes: read 100
+  the same 100 bytes: none
+  50 after 100 were read: read 50
+  the same amount again: read 50
+  7 more: read 57
+  all read: none
+  9 bytes: read 9
+  closed with 9 unread: read 9 EOF
+tcp, EOF
+  10 bytes: read 10
+  closed after the read: read 0 EOF
+  the same EOF: none
+tcp, held back
+  20 bytes: read 20
+  disabled: none
+  enabled: read 20
+  enabled with old data: read 20
+  added again with old data: read 20
+  dispatch: read 30
+  dispatch, before EV_ENABLE: none
+  dispatch, after EV_ENABLE: read 30
+  oneshot: read 5
+  oneshot is gone: none
+  oneshot, added with data there: read 5
+tcp, NOTE_LOWAT 50
+  30 bytes: none
+  60 bytes: read 60
+  55 bytes: read 55
+  level, 49 bytes: none
+  level, 50 bytes: read 50
+  level, 50 bytes again: read 50
+tcp, writing
+  empty: write
+  100 bytes written and read: write
+  again: write
+  full, then drained: write
+  read and written during the wait: write
+  empty: write
+  written through a duplicate: write
+tcp, fork
+  40 bytes: read 40
+  40 other bytes: read 40
+  2 bytes after the child: read 2
+tcp, rounds: 3000
+tcp, idle: 0 ok
+tcp, idle below NOTE_LOWAT: 0 ok
+pipe, reading
+  empty: none
+  100 bytes: read 100
+  the same 100 bytes: none
+  50 after 100 were read: read 50
+  the same amount again: read 50
+  7 more: read 57
+  all read: none
+  9 bytes: read 9
+  closed with 9 unread: read 9 EOF
+pipe, EOF
+  10 bytes: read 10
+  closed after the read: read 0 EOF
+  the same EOF: none
+pipe, held back
+  20 bytes: read 20
+  disabled: none
+  enabled: read 20
+  enabled with old data: read 20
+  added again with old data: read 20
+  dispatch: read 30
+  dispatch, before EV_ENABLE: none
+  dispatch, after EV_ENABLE: read 30
+  oneshot: read 5
+  oneshot is gone: none
+  oneshot, added with data there: read 5
+pipe, NOTE_LOWAT 50
+  30 bytes: none
+  60 bytes: read 60
+  55 bytes: read 55
+  level, 49 bytes: none
+  level, 50 bytes: read 50
+  level, 50 bytes again: read 50
+pipe, writing
+  empty: write
+  100 bytes written and read: write
+  again: write
+  full, then drained: write
+  read during the wait: write
+  empty: write
+  written through a duplicate: write
+pipe, fork
+  40 bytes: read 40
+  40 other bytes: read 40
+  2 bytes after the child: read 2
+pipe, idle: 0 ok
+pipe, idle below NOTE_LOWAT: 0 ok
+listening
+  no connection: none
+  connection: read 1
+  the same connection: none
+  connection: read 1
+  the same connection: none
+  connection: read 1
+  the same connection: none
+file
+  100 bytes: read 100
+  50 bytes: read 50
+  the same 50 bytes: none
+descriptors
+  the descriptor: read 3
+  its duplicate in another kqueue: read 3
+  closed: none
+  the duplicate remains: read 3
+  reused: 1
+  reused, not added: none
+  reused: read 4
+  replaced by dup2: none
+  dup2, added again: read 5
+two threads: 100

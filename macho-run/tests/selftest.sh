@@ -334,6 +334,7 @@ host-cpu-type host-cpu-type 0
 stubs stubs 0
 net net 0 -- --timeout 60
 kqueue kqueue 0 -- --timeout 60
+kqueue-clear kqueue-clear 0 -- --timeout 120
 kqueue-eintr kqueue-eintr 0 -- --timeout 60
 kqueue-eintr-threads kqueue-eintr 0 -- --timeout 60 --env THREADS=1
 kqueue-fork kqueue-fork 0 -- --timeout 60
@@ -775,7 +776,8 @@ if [ -n "$NATIVE_OPT" ]; then
   esac
 fi
 [ -n "$NATIVE_OPT" ] && TABLE="$TABLE
-kqueue-turns-green kqueue-turns 0 -- --green-threads --timeout 20"
+kqueue-turns-green kqueue-turns 0 -- --green-threads --timeout 20
+kqueue-clear-green kqueue-clear 0 -- --green-threads --timeout 120"
 if [ $MACHO_RUN_ARCH = x86_64 ]; then
   TABLE="$TABLE
 ymm-state ymm-state 0 -- --timeout 60@CPUFEATURES@"

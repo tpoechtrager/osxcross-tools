@@ -7,6 +7,11 @@
 // process for EVFILT_SIGNAL. A wait is one host poll over all of these, plus a pipe of the waiting thread that
 // notify() writes to (EVFILT_USER triggers, signals, changes from other threads).
 //
+// Pipes, sockets and terminals are in edge-triggered sets of the host (EdgeSet). An edge ends a wait and tells EV_CLEAR
+// that something arrived, also when the program has read in between and the byte count is the same. poll then says
+// what is there now. Darwin also reports space that a peer frees in a pipe or TCP socket that was not full; Linux gives
+// no edge for it. So wrote() marks the knote, and a wait looks again after a while as long as bytes are on the way.
+//
 // The runtime converts struct kevent and struct kevent_qos_s to kevent64_s (KEvent) and back. With the green
 // threads a wait takes a millisecond at a time and returns -NetRetry in between, as poll does (net.cpp). A signal
 // that the thread takes ends a wait with EINTR (Machine::blockingCall).
@@ -22,6 +27,7 @@
 #include <ctime>
 #include <fcntl.h>
 #include <mutex>
+#include <netinet/in.h>
 #include <poll.h>
 #include <set>
 #include <signal.h>
@@ -31,10 +37,14 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <unordered_map>
 #ifdef __linux__
 #include <linux/sockios.h>
+#include <sys/epoll.h>
 #include <sys/inotify.h>
 #include <sys/syscall.h>
+#else
+#include <sys/event.h>
 #endif
 
 struct KEvent {
@@ -190,6 +200,110 @@ int pidfdOpen(int pid) {
 }
 #endif
 
+// Descriptors of the program in an edge-triggered set of the host, for one filter: epoll has one entry per descriptor,
+// and one for both filters would report free space with every arrival. A thread can wait for the set with poll.
+class EdgeSet {
+public:
+  EdgeSet(bool write) : write(write) {}
+
+  ~EdgeSet() {
+    if (set >= 0) {
+      close(set);
+    }
+  }
+
+  EdgeSet(const EdgeSet&) = delete;
+  EdgeSet& operator=(const EdgeSet&) = delete;
+
+  int fd() const {
+    return set;
+  }
+
+  // The first edge follows at once if FD is ready. False: the host has no memory or descriptor for it.
+  bool add(int fd);
+  void remove(int fd);
+  // Calls EDGE with every descriptor that had an edge since the last call.
+  template <class F> void take(F edge);
+
+  // In the child of a fork.
+  void forkChild() {
+#ifndef __linux__
+    set = -1; // a kqueue is not inherited, and its number may belong to another file now
+#endif
+  }
+
+private:
+  bool write;
+  int set = -1;
+};
+
+#ifdef __linux__
+bool EdgeSet::add(int fd) {
+  if (set < 0) {
+    LoaderFdLimit raised;
+    set = loaderFd(epoll_create1(EPOLL_CLOEXEC));
+  }
+
+  epoll_event e;
+  memset(&e, 0, sizeof e);
+  e.events = EPOLLET | (write ? EPOLLOUT : EPOLLIN | EPOLLRDHUP);
+  e.data.fd = fd;
+
+  // EPERM: a file such as /dev/null, which is always ready and has no edges.
+  return epoll_ctl(set, EPOLL_CTL_ADD, fd, &e) == 0 || errno == EPERM ||
+         (errno == EEXIST && epoll_ctl(set, EPOLL_CTL_MOD, fd, &e) == 0);
+}
+
+void EdgeSet::remove(int fd) {
+  epoll_event e;
+  epoll_ctl(set, EPOLL_CTL_DEL, fd, &e);
+}
+
+template <class F> void EdgeSet::take(F edge) {
+  epoll_event e[64];
+  int n = set < 0 ? 0 : 64;
+
+  while (n == 64) {
+    n = epoll_wait(set, e, 64, 0);
+
+    for (int i = 0; i < n; i++) {
+      edge(e[i].data.fd);
+    }
+  }
+}
+#else
+bool EdgeSet::add(int fd) {
+  if (set < 0) {
+    LoaderFdLimit raised;
+    set = loaderFd(kqueue());
+  }
+
+  struct kevent e;
+  EV_SET(&e, fd, write ? EVFILT_WRITE : EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, 0);
+  return ::kevent(set, &e, 1, nullptr, 0, nullptr) == 0;
+}
+
+void EdgeSet::remove(int fd) {
+  struct kevent e;
+  EV_SET(&e, fd, write ? EVFILT_WRITE : EVFILT_READ, EV_DELETE, 0, 0, 0);
+  ::kevent(set, &e, 1, nullptr, 0, nullptr);
+}
+
+template <class F> void EdgeSet::take(F edge) {
+  struct kevent e[64];
+  const timespec now = {0, 0};
+  int n = set < 0 ? 0 : 64;
+
+  while (n == 64) {
+    n = ::kevent(set, nullptr, 0, e, 64, &now);
+
+    for (int i = 0; i < n; i++) {
+      edge((int)e[i].ident);
+    }
+  }
+}
+#endif
+
 } // namespace
 
 struct Kqueues::Knote {
@@ -197,8 +311,28 @@ struct Kqueues::Knote {
   bool disabled = false;
   bool dead = false; // reported with EV_ONESHOT: removed after the scan
   Kind kind = Kind::Other;
-  int64_t lastData = -1; // EV_CLEAR on EVFILT_READ and EVFILT_WRITE: the data of the last report
-  bool lastEof = false;
+  // EVFILT_READ and EVFILT_WRITE
+  bool fresh = true;     // an edge or a change of the knote since the last look
+  bool watched = false;  // in the EdgeSet; without it, every look counts as an edge
+  int64_t lastData = -1; // EV_CLEAR: the data of the last look
+  bool noSpaceEdge = false; // the host gives an edge for free space only if there was none (Linux: pipes, TCP)
+  bool sent = false;        // noSpaceEdge: the program wrote, and the reader has not yet taken all of it
+  bool settling = false;    // the data can change without an edge
+  timespec modified = {0, 0}; // a file: the last change that was seen
+
+  bool clear() const {
+    return kev.flags & EvClear;
+  }
+
+  bool descriptor() const {
+    return kev.filter == FRead || kev.filter == FWrite;
+  }
+
+  // Whether a descriptor can have an event. False saves the system calls of ready().
+  bool look() const {
+    return !clear() || kind == Kind::File || fresh || !watched || sent || settling;
+  }
+
   double next = 0, period = 0; // EVFILT_TIMER: the next expiry (HUGE_VAL: none), 0 for a single one
   uint64_t sigSeen = 0;        // EVFILT_SIGNAL: the count at the last report
   bool triggered = false;      // EVFILT_USER
@@ -216,6 +350,9 @@ struct Kqueues::Queue {
   int flavor = 0; // the first call decides: 1 kevent, 2 kevent64; the other one then fails with EINVAL
   int inotifyFd = -1;
   std::vector<std::unique_ptr<Knote>> notes;
+  EdgeSet edges[2] = {{false}, {true}};               // EVFILT_READ, EVFILT_WRITE
+  std::unordered_map<int, Knote*> byFd[2];            // the knotes in EDGES
+  std::unordered_multimap<uint64_t, Knote*> senders;  // by inode: the knotes with noSpaceEdge and EV_CLEAR
 };
 
 Kqueues::Kqueues(Machine& m, Syscalls& calls) : m(m), calls(calls) {}
@@ -346,6 +483,10 @@ void Kqueues::forkChild() {
     close(q->fd);
     calls.files.erase(q->fd);
     calls.cloexec.erase(q->fd);
+
+    for (EdgeSet& s : q->edges) {
+      s.forkChild();
+    }
   }
 
   queues.clear();
@@ -382,7 +523,81 @@ int64_t Kqueues::create() {
   return p[0];
 }
 
+// The current file of the descriptor of K joins the edges of Q.
+void Kqueues::watch(Queue& q, Knote& k) {
+  const bool write = k.kev.filter == FWrite;
+  const int fd = (int)k.kev.ident;
+
+  k.fresh = true;
+  k.watched = q.edges[write].add(fd);
+  q.byFd[write][fd] = &k;
+}
+
+void Kqueues::unwatch(Queue& q, Knote& k) {
+  const bool write = k.kev.filter == FWrite;
+  const int fd = (int)k.kev.ident;
+
+  if (k.watched) {
+    q.edges[write].remove(fd);
+    k.watched = false;
+  }
+
+  q.byFd[write].erase(fd);
+}
+
+void Kqueues::replacing(int fd, bool failed) {
+  for (auto& q : queues) {
+    for (auto& k : q->notes) {
+      if (k->descriptor() && k->kind != Kind::File && k->kev.ident == (uint64_t)fd) {
+        if (failed) {
+          watch(*q, *k);
+        } else {
+          unwatch(*q, *k);
+        }
+      }
+    }
+  }
+}
+
+void Kqueues::wrote(int fd) {
+  bool wake = false, known = false;
+  struct stat st;
+
+  for (auto& q : queues) {
+    if (q->senders.empty()) {
+      continue;
+    }
+
+    if (!known && fstat(fd, &st) != 0) {
+      return;
+    }
+
+    known = true;
+    auto range = q->senders.equal_range(st.st_ino);
+
+    for (auto it = range.first; it != range.second; ++it) {
+      wake |= !it->second->sent; // a wait that has seen it looks again without a notify
+      it->second->sent = true;
+    }
+  }
+
+  if (wake) {
+    notify();
+  }
+}
+
 void Kqueues::detach(Queue& q, Knote& k) {
+  if (k.descriptor() && k.kind != Kind::File) {
+    unwatch(q, k);
+
+    for (auto it = q.senders.begin(); k.noSpaceEdge && it != q.senders.end(); ++it) {
+      if (it->second == &k) {
+        q.senders.erase(it);
+        break;
+      }
+    }
+  }
+
   if (k.pidfd >= 0) {
     close(k.pidfd);
     k.pidfd = -1;
@@ -433,6 +648,26 @@ int Kqueues::attach(Queue& q, Knote& k) {
       }
 
       if (e.filter != FVnode) {
+#ifdef __linux__
+        if (e.filter == FWrite) {
+          int protocol = 0;
+          socklen_t len = sizeof protocol;
+          k.noSpaceEdge = k.kind == Kind::Pipe ||
+                          (k.kind == Kind::Socket &&
+                           getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &protocol, &len) == 0 && protocol == IPPROTO_TCP);
+
+          if (k.noSpaceEdge && k.clear()) {
+            q.senders.emplace(st.st_ino, &k);
+          }
+        }
+#endif
+
+        if (k.kind == Kind::File) {
+          k.watched = true; // ready() compares the size and time
+        } else {
+          watch(q, k);
+        }
+
         return 0;
       }
 
@@ -572,6 +807,10 @@ int Kqueues::apply(Queue& q, const KEvent& ch) {
   }
 
   k->kev.udata = ch.udata;
+
+  if (ch.flags & (EvAdd | EvEnable)) {
+    k->fresh = true; // Darwin reports data that is still there again
+  }
 
   if (ch.flags & EvAdd) {
     k->kev.ext[0] = ch.ext[0];
@@ -717,8 +956,20 @@ bool Kqueues::ready(Queue& q, Knote& k, short revents, KEvent& e) {
         if (rd) {
           struct stat st;
           off_t pos = lseek(fd, 0, SEEK_CUR);
-          data = fstat(fd, &st) == 0 && pos >= 0 ? (int64_t)st.st_size - pos : 0;
+          bool have = fstat(fd, &st) == 0;
+          data = have && pos >= 0 ? (int64_t)st.st_size - pos : 0;
           on = data > 0;
+
+          if (have) {
+#ifdef __APPLE__
+            const timespec& t = st.st_mtimespec;
+#else
+            const timespec& t = st.st_mtim;
+#endif
+            k.fresh |= st.st_size != k.size || t.tv_sec != k.modified.tv_sec || t.tv_nsec != k.modified.tv_nsec;
+            k.size = st.st_size;
+            k.modified = t;
+          }
         } else {
           data = 1;
           on = true;
@@ -747,6 +998,8 @@ bool Kqueues::ready(Queue& q, Knote& k, short revents, KEvent& e) {
           int avail = 0;
           data = ioctl(fd, FIONREAD, &avail) == 0 ? avail : 0;
         }
+
+        k.settling = k.kind == Kind::Pipe && k.clear() && data > 0; // another reader
       } else {
         on = revents & (POLLOUT | POLLHUP | POLLERR);
         eof = revents & (POLLHUP | POLLERR);
@@ -768,6 +1021,13 @@ bool Kqueues::ready(Queue& q, Knote& k, short revents, KEvent& e) {
             data = std::max(size - used, 0);
           }
         }
+
+        k.settling = k.noSpaceEdge && revents & POLLOUT && used > 0 && (k.clear() || k.kev.fflags & NoteLowat);
+
+        if (k.sent && used == 0) {
+          k.sent = false;
+          k.fresh = true;
+        }
 #endif
         if (eof) {
           data = 0;
@@ -778,21 +1038,21 @@ bool Kqueues::ready(Queue& q, Knote& k, short revents, KEvent& e) {
         on = false;
       }
 
+      const bool edge = k.fresh || !k.watched;
+      k.fresh = false; // a new edge waits in the EdgeSet, as it was read before the poll
+
       if (!on) {
         k.lastData = 0;
-        k.lastEof = false;
         return false;
       }
 
-      // EV_CLEAR: only a new state. Darwin wakes the knotes of a pipe on every read and write, so any other count
-      // is new there; on a socket only new data or a new EOF is, approximated by a count that grew since the last
-      // check (a read between two checks may hide new data of the same amount).
-      if (k.kev.flags & EvClear) {
-        bool fresh = (k.kind == Kind::Pipe ? data != k.lastData : data > k.lastData) || (eof && !k.lastEof);
+      // EV_CLEAR: only a new state. Darwin wakes the knotes of a pipe on every read and write, so any other count is
+      // new there. Space that Linux gives no edge for shows as a count that grew.
+      if (k.clear()) {
+        const bool other = k.kind == Kind::Pipe ? data != k.lastData : k.noSpaceEdge && data > k.lastData;
         k.lastData = data;
-        k.lastEof = eof;
 
-        if (!fresh) {
+        if (!edge && !other) {
           return false;
         }
       }
@@ -910,13 +1170,24 @@ bool Kqueues::ready(Queue& q, Knote& k, short revents, KEvent& e) {
 // The events of queue Q that are there now, at most MAX of them.
 size_t Kqueues::collect(Queue& q, std::vector<KEvent>& out, size_t max) {
   readInotify(q);
+
+  for (int f = 0; f < 2; f++) {
+    q.edges[f].take([&](int fd) {
+      auto it = q.byFd[f].find(fd);
+
+      if (it != q.byFd[f].end()) {
+        it->second->fresh = true;
+      }
+    });
+  }
+
   std::vector<pollfd> pfds;
   std::vector<size_t> slot(q.notes.size(), (size_t)-1);
 
   for (size_t i = 0; i < q.notes.size(); i++) {
     Knote& k = *q.notes[i];
 
-    if (!k.disabled && (k.kev.filter == FRead || k.kev.filter == FWrite) && k.kind != Kind::File) {
+    if (!k.disabled && k.descriptor() && k.kind != Kind::File && k.look()) {
       short ev = k.kev.filter == FRead ? POLLIN : POLLOUT;
 #ifdef POLLRDHUP
       if (k.kev.filter == FRead && k.kind == Kind::Socket) {
@@ -932,14 +1203,28 @@ size_t Kqueues::collect(Queue& q, std::vector<KEvent>& out, size_t max) {
     poll(pfds.data(), pfds.size(), 0);
   }
 
-  for (size_t i = 0; i < q.notes.size() && out.size() < max; i++) {
+  bool others = false; // an edge that was read above and that another waiting thread needs, too
+
+  for (size_t i = 0; i < q.notes.size(); i++) {
     Knote& k = *q.notes[i];
     KEvent e;
 
-    if (k.disabled || !ready(q, k, slot[i] != (size_t)-1 ? pfds[slot[i]].revents : 0, e)) {
+    if (k.disabled || (k.descriptor() && !k.look())) {
       continue;
     }
 
+    const bool edge = k.descriptor() && k.fresh;
+
+    if (out.size() >= max) {
+      others |= edge;
+      continue;
+    }
+
+    if (!ready(q, k, slot[i] != (size_t)-1 ? pfds[slot[i]].revents : 0, e)) {
+      continue;
+    }
+
+    others |= edge && !(k.kev.flags & (EvClear | EvOneshot | EvDispatch));
     out.push_back(e);
 
     if ((k.kev.flags | e.flags) & EvOneshot) { // EVFILT_PROC at the exit, a timer with NOTE_ABSOLUTE
@@ -955,6 +1240,10 @@ size_t Kqueues::collect(Queue& q, std::vector<KEvent>& out, size_t max) {
       q.notes.erase(q.notes.begin() + i);
       i--;
     }
+  }
+
+  if (others) {
+    notify();
   }
 
   return out.size();
@@ -1019,6 +1308,7 @@ int64_t Kqueues::kevent(const uint64_t* a) {
   uint64_t id = q->id;
   double until = timeout < 0 ? HUGE_VAL : mono() + timeout / 1e9;
   bool coop = calls.cooperative();
+  int pause = 1; // ms until the next look while a knote is settling
 
   for (bool first = true;; first = false) {
     uint64_t gen = generation.load();
@@ -1067,9 +1357,9 @@ int64_t Kqueues::kevent(const uint64_t* a) {
       return 0;
     }
 
-    // Wait for the descriptors, the inotify and pid descriptors, and the pipe of this thread.
+    // Wait for the edges, the inotify and pid descriptors, and the pipe of this thread.
     double wake = until;
-    bool slowProc = false;
+    bool slow = false, settling = false;
     std::vector<pollfd> pfds;
 
     for (auto& kp : q->notes) {
@@ -1079,24 +1369,23 @@ int64_t Kqueues::kevent(const uint64_t* a) {
         continue;
       }
 
-      if ((k.kev.filter == FRead || k.kev.filter == FWrite) && k.kind != Kind::File) {
-        short ev = k.kev.filter == FRead ? POLLIN : POLLOUT;
-#ifdef POLLRDHUP
-        if (k.kev.filter == FRead && k.kind == Kind::Socket) {
-          ev |= POLLRDHUP;
-        }
-#endif
-        pfds.push_back(pollfd{(int)k.kev.ident, ev, 0});
+      if (k.descriptor()) {
+        settling |= k.settling;
+        slow |= k.kind == Kind::File ? k.kev.filter == FRead : !k.watched; // a file grows: no host event
       } else if (k.kev.filter == FTimer) {
         wake = std::min(wake, k.next);
       } else if (k.kev.filter == FProc) {
         if (k.pidfd >= 0) {
           pfds.push_back(pollfd{k.pidfd, POLLIN, 0});
         } else {
-          slowProc = true;
+          slow = true;
         }
-      } else if (k.kev.filter == FRead) { // a file grows: no host event
-        slowProc = true;
+      }
+    }
+
+    for (const EdgeSet& s : q->edges) {
+      if (s.fd() >= 0) {
+        pfds.push_back(pollfd{s.fd(), POLLIN, 0});
       }
     }
 
@@ -1115,8 +1404,13 @@ int64_t Kqueues::kevent(const uint64_t* a) {
     double left = wake - t;
     int ms = left >= 2e6 ? 2000000000 : (int)std::ceil(std::max(left, 0.0) * 1000);
 
-    if (slowProc) {
+    if (slow) {
       ms = std::min(ms, 10);
+    }
+
+    if (settling) {
+      ms = std::min(ms, pause);
+      pause = std::min(pause * 2, 50);
     }
 
     if (coop) {

@@ -2397,5 +2397,12 @@ void Syscalls::sysNet(uint64_t op, uint64_t block) {
   }
 
   NetCall call(machine, *this, files, sockets, cloexec, noSigpipe, shutSides, a);
-  machine.setRet(call.run(static_cast<NetOp>(op)));
+  const NetOp kind = static_cast<NetOp>(op);
+  const int64_t r = call.run(kind);
+
+  if (r > 0 && (kind == NetOp::SendTo || kind == NetOp::SendMsg)) {
+    kqueues.wrote((int)(int32_t)a[0]);
+  }
+
+  machine.setRet(r);
 }

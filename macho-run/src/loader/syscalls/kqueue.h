@@ -21,6 +21,10 @@ public:
 
   // The guest closed FD (close, or dup2 onto it): a kqueue ends, and the events of the descriptor go away.
   void closed(int fd);
+  // Before a dup2 onto FD, and again with FAILED when it failed.
+  void replacing(int fd, bool failed = false);
+  // The program wrote to FD.
+  void wrote(int fd);
   bool isKqueue(int fd) const;
   // The child of a fork has no kqueues, as on Darwin.
   void forkChild();
@@ -49,6 +53,8 @@ private:
   int64_t kevent(const uint64_t* a);
   int apply(Queue& q, const KEvent& ch);
   int attach(Queue& q, Knote& k);
+  void watch(Queue& q, Knote& k);
+  void unwatch(Queue& q, Knote& k);
   void detach(Queue& q, Knote& k);
   size_t collect(Queue& q, std::vector<KEvent>& out, size_t max);
   bool ready(Queue& q, Knote& k, short revents, KEvent& e);
