@@ -35,11 +35,13 @@ TimestampOutcome requestTimestamp(const http::URL &url,
                      makeTimestampRequest(signature, nonce, imprint,
                                           withPolicy),
                      timeoutSeconds, response, detail)) {
-  case http::POST_OK:
+  case http::RESULT_OK:
     break;
-  case http::POST_TIMED_OUT:
+  case http::RESULT_TIMED_OUT:
     return TIMESTAMP_TIMED_OUT;
-  case http::POST_FAILED:
+  case http::RESULT_FAILED:
+  case http::RESULT_CUT_OFF:
+  case http::RESULT_UNTRUSTED:
     return TIMESTAMP_UNAVAILABLE;
   }
 

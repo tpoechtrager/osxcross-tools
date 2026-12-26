@@ -14,43 +14,92 @@
 #ifndef OSXCROSS_COMMON_BASE_HTTP_HTTP_H
 #define OSXCROSS_COMMON_BASE_HTTP_HTTP_H
 
-// A minimal HTTP/1.1 client for POST requests to time-stamp authorities.
-// Plain HTTP only, as Apple's codesign accepts no other time-stamp URLs.
+// An HTTP/1.1 client. Each request has a connection of its own. Redirects are
+// not followed: the caller gets the response with the status 3xx. So the
+// headers of a request, which may hold a secret, reach no other server.
 
+#include <memory>
 #include <string>
+#include <vector>
 
+#include "common/base/http/response.h"
+#include "common/base/http/stream.h"
 #include "common/base/util/bytes.h"
 
 namespace http {
 
 struct URL {
+  URL() : secure(false) {}
+
+  bool secure;      // https
   std::string host; // without the brackets of an IPv6 address
-  std::string port; // "80" if the URL has none
+  std::string port; // without leading zeros; "80", or "443" for https, if
+                    // the URL has none
   std::string path; // "/" if the URL has none
   std::string hostHeader; // the host and port as the URL has them
 };
 
-// "http://host[:port][/path]", the scheme in any case; false for other
+// "http[s]://host[:port][/path]", the scheme in any case; false for other
 // schemes, a missing host and a port that is not a number.
 bool parseURL(const std::string &text, URL &url);
 
-struct Response {
-  Response() : status(0) {}
-
-  int status;
-  std::string contentType;
-  util::Bytes body;
+// A proxy that is reached with plain HTTP. Requests with https go through it
+// with CONNECT, so it does not see their contents.
+struct Proxy {
+  std::string host; // empty: no proxy
+  std::string port;
+  std::string authorization; // the value of Proxy-Authorization, or empty
 };
 
-enum PostResult { POST_OK, POST_FAILED, POST_TIMED_OUT };
+// The proxy for 'url' from https_proxy or HTTPS_PROXY, unless no_proxy or
+// NO_PROXY lists the host. An http URL never gets one. False if the variable
+// has something other than "[http://][user:password@]host[:port]".
+bool findProxy(const URL &url, Proxy &proxy, std::string &error);
 
-// Sends 'body' and reads the response, with the connection closed after
-// it. POST_FAILED: the host is unknown, the connection fails, or the
-// response is not HTTP. POST_TIMED_OUT: the whole exchange took longer
-// than 'timeoutSeconds'. Name resolution is not limited by the timeout.
-PostResult post(const URL &url, const std::string &contentType,
-                const util::Bytes &body, double timeoutSeconds,
-                Response &response, std::string &error);
+// The body of a request while it is sent.
+class BodySource {
+public:
+  virtual ~BodySource() {}
+
+  // Reads up to 'size' bytes; 'count' is 0 only at the end.
+  virtual bool read(char *buffer, size_t size, size_t &count,
+                    std::string &error) = 0;
+};
+
+struct Request {
+  Request()
+      : method("GET"), source(nullptr), sourceSize(0), sink(nullptr),
+        maxResponseSize(1 << 20) {}
+
+  std::string method; // "GET", "POST" or "PUT"
+  URL url;
+  // Without Host, Content-Length, Transfer-Encoding and Connection, which the
+  // client sets.
+  std::vector<Header> headers;
+
+  // The body: 'body', or 'sourceSize' bytes of 'source' if it is set.
+  util::Bytes body;
+  BodySource *source;
+  uint64_t sourceSize;
+
+  BodySink *sink; // gets the body of the response, whatever its status
+  uint64_t maxResponseSize;
+};
+
+// Sends the request and reads the response. 'deadline' is the end time of the
+// whole exchange, without the name resolution. 'connector' makes the TLS of
+// https and may be null without it; then https is an error. RESULT_OK means a
+// complete response, with any status. 'error' names the host if the connection
+// failed.
+Result send(const Request &request, Connector *connector,
+            Clock::time_point deadline, Response &response,
+            std::string &error);
+
+// send() with POST for a short exchange.
+Result post(const URL &url, const std::string &contentType,
+            const util::Bytes &body, double timeoutSeconds,
+            Response &response, std::string &error,
+            Connector *connector = nullptr);
 
 } // namespace http
 

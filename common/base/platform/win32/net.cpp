@@ -49,12 +49,17 @@ std::string getSocketError() {
   return text.empty() ? "network error" : text;
 }
 
-// Waits until the socket can be read or written; false on timeout. A failed
+// Waits until the socket can be read or written; false on timeout, also if it
+// is ready then: a connection that always is must not go on forever. A failed
 // connection shows as an exception.
 bool waitFor(SOCKET socket, bool write, Clock::time_point deadline) {
   const auto left = std::chrono::duration_cast<std::chrono::microseconds>(
       deadline - Clock::now());
-  const long long micro = left.count() > 0 ? left.count() : 0;
+  const long long micro = left.count();
+
+  if (micro <= 0)
+    return false;
+
   timeval timeout;
   timeout.tv_sec = static_cast<long>(micro / 1000000);
   timeout.tv_usec = static_cast<long>(micro % 1000000);

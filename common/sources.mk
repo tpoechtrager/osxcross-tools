@@ -123,6 +123,8 @@ MODULE_SRCS_codesign = \
 # and the readers of the base formats (base/ has one directory for each).
 MODULE_SRCS_base = \
   base/http/http.cpp \
+  base/http/response.cpp \
+  base/http/stream.cpp \
   base/hmap/hmap.cpp \
   base/json/json.cpp \
   base/macho/archive.cpp \

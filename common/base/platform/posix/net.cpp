@@ -41,9 +41,10 @@ int remaining(Clock::time_point deadline) {
   return left.count() > 0 ? static_cast<int>(left.count()) : 0;
 }
 
-// Waits until 'fd' is ready for 'events'; false on timeout.
+// Waits until 'fd' is ready for 'events'; false on timeout, also if 'fd' is
+// ready then: a connection that always is must not go on forever.
 bool waitFor(int fd, short events, Clock::time_point deadline) {
-  for (;;) {
+  while (Clock::now() < deadline) {
     pollfd entry;
     entry.fd = fd;
     entry.events = events;
@@ -56,6 +57,8 @@ bool waitFor(int fd, short events, Clock::time_point deadline) {
     if (count == 0 || errno != EINTR)
       return false;
   }
+
+  return false;
 }
 
 } // unnamed namespace

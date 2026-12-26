@@ -596,9 +596,60 @@ FUZZ_UNUSED void fuzzRegex(const util::Bytes &data) {
     regex.search(text.substr(split + 1));
 }
 
+// Counts the bytes of the body and stops at a size.
+class LimitedSink : public http::BodySink {
+public:
+  bool write(const char *, size_t size, std::string &error) override {
+    count += size;
+    error = "full";
+    return count < 5000;
+  }
+
+  size_t count = 0;
+};
+
+// The outcome of a response that arrives in parts of 'step' bytes.
+std::string parseResponse(const std::string &text, size_t step,
+                          bool tunnel) {
+  http::Response response;
+  http::ResponseParser parser(response, 10000);
+  std::string error;
+
+  if (tunnel)
+    parser.setTunnel();
+
+  for (size_t i = 0; i < text.size(); i += step) {
+    if (!parser.add(text.data() + i, std::min(step, text.size() - i), error))
+      return error;
+  }
+
+  if (!parser.finish(error))
+    return error;
+
+  return std::to_string(response.status) + response.contentType + "\n" +
+         std::string(response.body.begin(), response.body.end());
+}
+
 FUZZ_UNUSED void fuzzHttp(const util::Bytes &data) {
+  const std::string text(data.begin(), data.end());
   http::URL url;
-  http::parseURL(std::string(data.begin(), data.end()), url);
+  http::parseURL(text, url);
+
+  // The parts in which a response arrives do not matter.
+  for (bool tunnel : {false, true}) {
+    const std::string whole =
+        parseResponse(text, text.size() + 1, tunnel);
+
+    if (parseResponse(text, 1, tunnel) != whole ||
+        parseResponse(text, 13, tunnel) != whole)
+      abort();
+  }
+
+  LimitedSink sink;
+  http::Response response;
+  http::ResponseParser parser(response, UINT64_MAX, &sink);
+  std::string error;
+  parser.add(text.data(), text.size(), error);
 }
 
 FUZZ_UNUSED void fuzzBlob(const util::Bytes &data) {

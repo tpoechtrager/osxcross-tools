@@ -354,10 +354,11 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
   http::URL timestampURL;
 
   if (options.hasTimestamp && !noTimestamp &&
-      !http::parseURL(options.hasTimestampURL
-                          ? options.timestampURL
-                          : identity::DefaultTimestampURL,
-                      timestampURL)) {
+      (!http::parseURL(options.hasTimestampURL
+                           ? options.timestampURL
+                           : identity::DefaultTimestampURL,
+                       timestampURL) ||
+       timestampURL.secure)) {
     std::cerr << "Only HTTP timestamp URLs are supported\n";
     return 1;
   }

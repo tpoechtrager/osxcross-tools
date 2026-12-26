@@ -546,6 +546,10 @@ fi
 printf '\x30\x05\x30\x03\x02\x01\x02' > "$out/cms/tsresp-rejected"
 printf '%s\n' 'http://timestamp.example.com/ts' 'http://[::1]:8080/a?b#c' \
   'HTTP://host:80' > "$out/http/urls"
+printf 'HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: a/b\r\nContent-Length: 5\r\n\r\nhello' \
+  > "$out/http/length"
+printf 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5;a=b\r\nhello\r\n0\r\nA: b\r\n\r\n' \
+  > "$out/http/chunks"
 printf '%s' 'designated => identifier "a" and anchor apple generic and certificate leaf[subject.OU] = "TEAM123456"' \
   > "$out/requirements/designated.txt"
 printf '%s' 'identifier "com.example" and info[CFBundleVersion] >= "2" or entitlement["a"] exists and !(anchor apple)' \

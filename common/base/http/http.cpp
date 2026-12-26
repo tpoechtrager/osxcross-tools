@@ -13,10 +13,9 @@
 
 #include "common/base/http/http.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
-#include <utility>
-#include <vector>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/text.h"
@@ -25,10 +24,7 @@ namespace http {
 
 namespace {
 
-// Time-stamp responses are a few kilobytes.
-constexpr size_t MaxResponseSize = 1 << 20;
-
-typedef std::chrono::steady_clock Clock;
+constexpr size_t ReadSize = 16 * 1024;
 
 bool isDigits(const std::string &text) {
   if (text.empty())
@@ -42,127 +38,297 @@ bool isDigits(const std::string &text) {
   return true;
 }
 
-// The milliseconds until 'deadline', at least 0.
-int remaining(Clock::time_point deadline) {
-  const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-      deadline - Clock::now());
-  return left.count() > 0 ? static_cast<int>(left.count()) : 0;
+// Removes leading zeros, so that ports can be compared; false if it is not a
+// port.
+bool normalizePort(std::string &port) {
+  if (!isDigits(port))
+    return false;
+
+  port.erase(0, port.find_first_not_of('0'));
+  return !port.empty() && port.size() <= 5 && atoi(port.c_str()) <= 65535;
 }
 
-PostResult getResult(platform::IoResult result) {
+// Whether the text can go into a line of the request as it is.
+bool isPrintable(const std::string &text, bool allowBlanks) {
+  for (char c : text) {
+    const unsigned char u = static_cast<unsigned char>(c);
+
+    if (u == 0x7f || u < 0x20 || (u == 0x20 && !allowBlanks)) {
+      if (u != '\t' || !allowBlanks)
+        return false;
+    }
+  }
+
+  return true;
+}
+
+// Whether the system would take the host for an IPv4 or IPv6 address. A name
+// never ends with a number (RFC 1123, 2.1).
+bool isAddress(const std::string &host) {
+  if (host.find(':') != std::string::npos)
+    return true;
+
+  const std::string last =
+      util::asciiLower(host.substr(host.find_last_of('.') + 1));
+  return isDigits(last) || last.compare(0, 2, "0x") == 0;
+}
+
+// The first of the variables that is set and not empty.
+std::string getVariable(const char *lower, const char *upper) {
+  std::string value;
+
+  if (platform::getEnvironment(lower, value) && !value.empty())
+    return value;
+
+  value.clear();
+  platform::getEnvironment(upper, value);
+  return value;
+}
+
+// Whether the list of no_proxy has the host, or a domain that it is in.
+bool isInList(const std::string &list, const URL &url) {
+  const std::string host = util::asciiLower(url.host);
+  size_t start = 0;
+
+  while (start <= list.size()) {
+    const size_t end = std::min(list.find(',', start), list.size());
+    std::string entry =
+        util::asciiLower(util::trimBlanks(list.substr(start, end - start)));
+    start = end + 1;
+
+    if (entry == "*")
+      return true;
+
+    const size_t colon = entry.find(':');
+
+    if (colon != std::string::npos) {
+      std::string port = entry.substr(colon + 1);
+
+      if (!normalizePort(port) || port != url.port)
+        continue;
+
+      entry.resize(colon);
+    }
+
+    if (!entry.empty() && entry[0] == '.')
+      entry.erase(0, 1);
+
+    if (!entry.empty() &&
+        (host == entry || util::endsWith(host, "." + entry)))
+      return true;
+  }
+
+  return false;
+}
+
+// Replaces %XX; false if something else follows a '%'.
+bool decodePercent(const std::string &text, std::string &out) {
+  out.clear();
+
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (text[i] != '%') {
+      out += text[i];
+      continue;
+    }
+
+    const std::string digits = text.substr(i + 1, 2);
+
+    if (digits.size() != 2 ||
+        digits.find_first_not_of("0123456789abcdefABCDEF") !=
+            std::string::npos)
+      return false;
+
+    out += static_cast<char>(strtoul(digits.c_str(), nullptr, 16));
+    i += 2;
+  }
+
+  return true;
+}
+
+Result getResult(platform::IoResult result) {
   switch (result) {
   case platform::IO_OK:
-    return POST_OK;
+    return RESULT_OK;
   case platform::IO_TIMED_OUT:
-    return POST_TIMED_OUT;
+    return RESULT_TIMED_OUT;
   case platform::IO_FAILED:
     break;
   }
 
-  return POST_FAILED;
+  return RESULT_FAILED;
 }
 
-// The header block ends with an empty line; 'end' is the offset after it.
-bool findHeaderEnd(const std::string &data, size_t &end) {
-  const size_t at = data.find("\r\n\r\n");
+// Reads the response into 'parser'. 'step' is the size of a read: 1 leaves what
+// follows the response in the connection.
+Result readResponse(Stream &stream, ResponseParser &parser,
+                    Clock::time_point deadline, size_t step,
+                    std::string &error) {
+  char buffer[ReadSize];
 
-  if (at == std::string::npos)
-    return false;
+  while (!parser.isComplete()) {
+    size_t count = 0;
+    const Result result = stream.read(buffer, std::min(step, sizeof(buffer)),
+                                      count, deadline, error);
 
-  end = at + 4;
-  return true;
-}
+    if (result == RESULT_TIMED_OUT) {
+      error = "the response timed out";
+      return result;
+    }
 
-// The status and the headers (names in lower case) of a response.
-bool parseHead(const std::string &head, int &status,
-               std::vector<std::pair<std::string, std::string>> &headers) {
-  size_t lineEnd = head.find("\r\n");
-  const std::string statusLine = head.substr(0, lineEnd);
+    if (result != RESULT_OK) {
+      error = "cannot read the response: " + error;
+      return result;
+    }
 
-  // "HTTP/1.1 200 OK"
-  if (statusLine.compare(0, 5, "HTTP/") != 0)
-    return false;
-
-  const size_t space = statusLine.find(' ');
-
-  if (space == std::string::npos ||
-      !isDigits(statusLine.substr(space + 1, 3)))
-    return false;
-
-  status = atoi(statusLine.c_str() + space + 1);
-
-  while (lineEnd != std::string::npos && lineEnd + 2 < head.size()) {
-    const size_t start = lineEnd + 2;
-    lineEnd = head.find("\r\n", start);
-    const std::string line = head.substr(start, lineEnd - start);
-
-    if (line.empty())
-      break;
-
-    const size_t colon = line.find(':');
-
-    if (colon == std::string::npos)
-      return false;
-
-    headers.emplace_back(util::asciiLower(line.substr(0, colon)),
-                         util::trimBlanks(line.substr(colon + 1)));
+    if (count == 0) {
+      if (!parser.finish(error))
+        return RESULT_CUT_OFF;
+    } else if (!parser.add(buffer, count, error)) {
+      return RESULT_FAILED;
+    }
   }
 
-  return true;
+  return RESULT_OK;
 }
 
-// Decodes a body with "Transfer-Encoding: chunked"; false while it is
-// incomplete or if it is malformed ('complete' tells them apart).
-bool decodeChunked(const std::string &data, util::Bytes &body,
-                   bool &complete) {
-  size_t pos = 0;
-  body.clear();
-  complete = false;
+Result explainWrite(Result result, std::string &error) {
+  if (result == RESULT_TIMED_OUT)
+    error = "the request timed out";
+  else if (result != RESULT_OK)
+    error = "cannot send the request: " + error;
 
-  for (;;) {
-    const size_t lineEnd = data.find("\r\n", pos);
+  return result;
+}
 
-    if (lineEnd == std::string::npos)
-      return false;
+// Asks the proxy for a connection to the host.
+Result openTunnel(platform::Connection &connection, const URL &url,
+                  const Proxy &proxy, Clock::time_point deadline,
+                  std::string &error) {
+  const std::string target = url.host + ":" + url.port;
+  std::string head = "CONNECT " + target + " HTTP/1.1\r\n"
+                     "Host: " + target + "\r\n";
 
-    const std::string line = data.substr(pos, lineEnd - pos);
-    char *end = nullptr;
-    const unsigned long size = strtoul(line.c_str(), &end, 16);
+  if (!proxy.authorization.empty())
+    head += "Proxy-Authorization: " + proxy.authorization + "\r\n";
 
-    // Chunk extensions follow a ';'.
-    if (end == line.c_str() || (*end && *end != ';')) {
-      complete = true;
+  head += "\r\n";
+  const std::unique_ptr<Stream> stream = makePlainStream(connection);
+  Result result = explainWrite(
+      stream->write(head.data(), head.size(), deadline, error), error);
+  Response response;
+  ResponseParser parser(response, 1 << 20);
+  parser.setTunnel();
+
+  if (result == RESULT_OK)
+    result = readResponse(*stream, parser, deadline, 1, error);
+
+  if (result == RESULT_OK && response.status / 100 != 2) {
+    error = "status " + std::to_string(response.status);
+    result = RESULT_FAILED;
+  }
+
+  if (result != RESULT_OK)
+    error = "the proxy " + proxy.host + " refused the connection: " + error;
+
+  return result;
+}
+
+// The start of the request, up to the empty line.
+bool makeHead(const Request &request, uint64_t bodySize, std::string &head,
+              std::string &error) {
+  if (request.method != "GET" && request.method != "POST" &&
+      request.method != "PUT") {
+    error = "invalid HTTP method";
+    return false;
+  }
+
+  if (!isPrintable(request.url.path, /*allowBlanks=*/false) ||
+      !isPrintable(request.url.hostHeader, /*allowBlanks=*/false)) {
+    error = "invalid characters in the URL";
+    return false;
+  }
+
+  head = request.method + " " + request.url.path + " HTTP/1.1\r\n"
+         "Host: " + request.url.hostHeader + "\r\n";
+
+  for (const Header &header : request.headers) {
+    const std::string name = util::asciiLower(header.name);
+
+    // The value is not shown: it may be a secret.
+    if (name.empty() || !isPrintable(name, /*allowBlanks=*/false) ||
+        name.find(':') != std::string::npos ||
+        !isPrintable(header.value, /*allowBlanks=*/true) || name == "host" ||
+        name == "content-length" || name == "transfer-encoding" ||
+        name == "connection") {
+      error = "invalid HTTP header " + util::escape(header.name);
       return false;
     }
 
-    pos = lineEnd + 2;
+    head += header.name + ": " + header.value + "\r\n";
+  }
 
-    if (size == 0) {
-      complete = true;
-      return true;
+  if (request.method != "GET" || bodySize)
+    head += "Content-Length: " + std::to_string(bodySize) + "\r\n";
+
+  head += "Connection: close\r\n\r\n";
+  return true;
+}
+
+// 'local' is set if the error is not one of the connection.
+Result writeRequest(const Request &request, const std::string &head,
+                    Stream &stream, Clock::time_point deadline, bool &local,
+                    std::string &error) {
+  local = false;
+
+  if (!request.source) {
+    // In one piece, because some servers expect the short requests in one
+    // packet.
+    std::string data = head;
+    data.append(request.body.begin(), request.body.end());
+    return stream.write(data.data(), data.size(), deadline, error);
+  }
+
+  Result result = stream.write(head.data(), head.size(), deadline, error);
+  uint64_t left = request.sourceSize;
+  std::vector<char> buffer(64 * 1024);
+
+  while (result == RESULT_OK && left) {
+    size_t count = 0;
+    const size_t size =
+        left < buffer.size() ? static_cast<size_t>(left) : buffer.size();
+    local = true;
+
+    if (!request.source->read(buffer.data(), size, count, error))
+      return RESULT_FAILED;
+
+    if (count == 0) {
+      error = "the data ended too early";
+      return RESULT_FAILED;
     }
 
-    if (size > MaxResponseSize || data.size() < pos + size + 2)
-      return false;
-
-    body.insert(body.end(), data.begin() + pos, data.begin() + pos + size);
-    pos += size + 2;
+    local = false;
+    left -= count;
+    result = stream.write(buffer.data(), count, deadline, error);
   }
+
+  return result;
 }
 
 } // unnamed namespace
 
 bool parseURL(const std::string &text, URL &url) {
-  if (util::asciiLower(text.substr(0, 7)) != "http://")
+  URL result;
+  result.secure = util::asciiLower(text.substr(0, 8)) == "https://";
+
+  if (!result.secure && util::asciiLower(text.substr(0, 7)) != "http://")
     return false;
 
-  const size_t start = 7;
+  const size_t start = result.secure ? 8 : 7;
   size_t end = text.find_first_of("/?#", start);
 
   if (end == std::string::npos)
     end = text.size();
 
-  URL result;
   result.hostHeader = text.substr(start, end - start);
   result.path = end < text.size() && text[end] == '/' ? text.substr(end)
                                                       : "/" + text.substr(end);
@@ -199,146 +365,164 @@ bool parseURL(const std::string &text, URL &url) {
   if (result.host.empty())
     return false;
 
-  if (port.empty()) {
-    port = "80";
-  } else if (!isDigits(port) || port.size() > 5 || atoi(port.c_str()) == 0 ||
-             atoi(port.c_str()) > 65535) {
+  if (port.empty())
+    port = result.secure ? "443" : "80";
+  else if (!normalizePort(port))
     return false;
-  }
 
   result.port = port;
   url = result;
   return true;
 }
 
-PostResult post(const URL &url, const std::string &contentType,
-                const util::Bytes &body, double timeoutSeconds,
-                Response &response, std::string &error) {
-  const Clock::time_point deadline =
-      Clock::now() + std::chrono::milliseconds(
-                         static_cast<int64_t>(timeoutSeconds * 1000));
+bool findProxy(const URL &url, Proxy &proxy, std::string &error) {
+  proxy = Proxy();
+
+  if (!url.secure)
+    return true;
+
+  std::string value = getVariable("https_proxy", "HTTPS_PROXY");
+
+  if (value.empty() || isInList(getVariable("no_proxy", "NO_PROXY"), url))
+    return true;
+
+  if (value.find("://") == std::string::npos)
+    value.insert(0, "http://");
+
+  const size_t start = value.find("://") + 3;
+  const size_t end = std::min(value.find('/', start), value.size());
+  const size_t at = value.substr(0, end).rfind('@');
+  std::string credentials;
+
+  if (at != std::string::npos) {
+    if (!decodePercent(value.substr(start, at - start), credentials)) {
+      error = "https_proxy: invalid user or password";
+      return false;
+    }
+
+    value.erase(start, at + 1 - start);
+  }
+
+  URL address;
+
+  // The value is not shown: it may have a password.
+  if (!parseURL(value, address) || address.secure) {
+    error = "https_proxy: only proxies with http://host:port are supported";
+    return false;
+  }
+
+  proxy.host = address.host;
+  proxy.port = address.port;
+
+  if (!credentials.empty())
+    proxy.authorization = "Basic " + util::encodeBase64(credentials);
+
+  return true;
+}
+
+Result send(const Request &request, Connector *connector,
+            Clock::time_point deadline, Response &response,
+            std::string &error) {
+  const URL &url = request.url;
+  response = Response();
+  Proxy proxy;
+  std::string head;
+
+  if (!makeHead(request,
+                request.source ? request.sourceSize : request.body.size(),
+                head, error))
+    return RESULT_FAILED;
+
+  if (url.secure) {
+    if (!connector) {
+      error = "https is not supported here";
+      return RESULT_FAILED;
+    }
+
+    if (isAddress(url.host)) {
+      error = url.host + ": https needs a host name, not an IP address";
+      return RESULT_FAILED;
+    }
+
+    if (!connector->isAvailable(error) || !findProxy(url, proxy, error))
+      return RESULT_FAILED;
+  }
+
   platform::Connection connection;
-  PostResult result = getResult(platform::connect(
-      url.host, url.port, remaining(deadline), connection, error));
+  const bool useProxy = !proxy.host.empty();
+  Result result = getResult(
+      platform::connect(useProxy ? proxy.host : url.host,
+                        useProxy ? proxy.port : url.port,
+                        getRemainingTime(deadline), connection, error));
 
-  if (result != POST_OK)
+  if (result == RESULT_OK && useProxy)
+    result = openTunnel(connection, url, proxy, deadline, error);
+
+  if (result != RESULT_OK)
     return result;
 
-  std::string request = "POST " + url.path + " HTTP/1.1\r\n"
-                        "Host: " + url.hostHeader + "\r\n"
-                        "Content-Type: " + contentType + "\r\n"
-                        "Content-Length: " + std::to_string(body.size()) +
-                        "\r\n"
-                        "Connection: close\r\n"
-                        "\r\n";
-  request.append(body.begin(), body.end());
-  result = getResult(platform::sendAll(connection, request,
-                                       remaining(deadline), error));
+  std::unique_ptr<Stream> stream;
 
-  if (result == POST_TIMED_OUT) {
-    error = "the request timed out";
-  } else if (result == POST_FAILED) {
-    error = "cannot send the request: " + error;
+  if (url.secure) {
+    result = connector->connect(connection, url.host, deadline, stream, error);
+
+    if (result == RESULT_TIMED_OUT)
+      error = "the TLS handshake timed out";
+
+    if (result != RESULT_OK) {
+      error = url.host + ": " + error;
+      return result;
+    }
+  } else {
+    stream = makePlainStream(connection);
   }
 
-  if (result != POST_OK)
+  bool local = false;
+  std::string writeError;
+  result = explainWrite(writeRequest(request, head, *stream, deadline, local,
+                                     writeError),
+                        writeError);
+  ResponseParser parser(response, request.maxResponseSize, request.sink);
+
+  if (result != RESULT_OK && (local || result == RESULT_TIMED_OUT)) {
+    error = writeError;
     return result;
-
-  // With "Connection: close", the server ends the response by closing the
-  // connection, unless Content-Length or chunks end it first.
-  std::string data;
-  size_t headEnd = 0;
-  bool haveHead = false, closed = false;
-  int status = 0;
-  std::vector<std::pair<std::string, std::string>> headers;
-  bool chunked = false;
-  bool hasLength = false;
-  size_t length = 0;
-  util::Bytes content;
-
-  for (;;) {
-    if (!haveHead && findHeaderEnd(data, headEnd)) {
-      if (!parseHead(data.substr(0, headEnd), status, headers)) {
-        error = "the response is not HTTP";
-        return POST_FAILED;
-      }
-
-      haveHead = true;
-
-      for (const auto &header : headers) {
-        if (header.first == "transfer-encoding" &&
-            util::asciiLower(header.second) == "chunked") {
-          chunked = true;
-        } else if (header.first == "content-length") {
-          if (!isDigits(header.second) || header.second.size() > 9) {
-            error = "invalid Content-Length in the response";
-            return POST_FAILED;
-          }
-
-          hasLength = true;
-          length = static_cast<size_t>(atol(header.second.c_str()));
-        } else if (header.first == "content-type") {
-          response.contentType = header.second;
-        }
-      }
-    }
-
-    if (haveHead) {
-      const std::string rest = data.substr(headEnd);
-
-      if (chunked) {
-        bool complete = false;
-
-        if (decodeChunked(rest, content, complete))
-          break;
-
-        if (complete) {
-          error = "invalid chunks in the response";
-          return POST_FAILED;
-        }
-      } else if (hasLength && rest.size() >= length) {
-        content.assign(rest.begin(), rest.begin() + length);
-        break;
-      } else if (closed && !hasLength) {
-        content.assign(rest.begin(), rest.end());
-        break;
-      }
-    }
-
-    if (closed) {
-      error = "the connection was closed before the end of the response";
-      return POST_FAILED;
-    }
-
-    if (data.size() > MaxResponseSize) {
-      error = "the response is too large";
-      return POST_FAILED;
-    }
-
-    char buffer[4096];
-    size_t count = 0;
-    result = getResult(platform::receive(connection, buffer, sizeof(buffer),
-                                         count, remaining(deadline), error));
-
-    if (result == POST_TIMED_OUT) {
-      error = "the response timed out";
-      return result;
-    }
-
-    if (result == POST_FAILED) {
-      error = "cannot read the response: " + error;
-      return result;
-    }
-
-    if (count == 0)
-      closed = true;
-    else
-      data.append(buffer, count);
   }
 
-  response.status = status;
-  response.body = content;
-  return POST_OK;
+  const Result readResult =
+      readResponse(*stream, parser, deadline, ReadSize, error);
+
+  // A server that refuses a request may answer and close the connection before
+  // it has read everything. Its answer says more than the failed write.
+  if (result != RESULT_OK && readResult != RESULT_OK) {
+    error = writeError;
+    return result;
+  }
+
+  if (readResult != RESULT_OK)
+    return readResult;
+
+  // The response is complete, whatever happens to the connection now.
+  std::string ignored;
+  stream->close(std::min(deadline, Clock::now() + std::chrono::seconds(1)),
+                ignored);
+  return RESULT_OK;
+}
+
+Result post(const URL &url, const std::string &contentType,
+            const util::Bytes &body, double timeoutSeconds,
+            Response &response, std::string &error, Connector *connector) {
+  Request request;
+  request.method = "POST";
+  request.url = url;
+  request.headers.push_back(Header());
+  request.headers.back().name = "Content-Type";
+  request.headers.back().value = contentType;
+  request.body = body;
+  return send(request, connector,
+              Clock::now() + std::chrono::milliseconds(
+                                 static_cast<int64_t>(timeoutSeconds * 1000)),
+              response, error);
 }
 
 } // namespace http

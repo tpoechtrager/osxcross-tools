@@ -46,7 +46,7 @@ the others have a file `fuzz-<target>.cpp` with a comment at the start that desc
 | `crypto` | RSA and ECDSA verification, CBC decryption and hashes on every crypto backend, compared; a header first |
 | `requirements`, `blob`, `signature`, `macho`, `ar` | code requirements; super blobs; the parts of a code signature; Mach-O files; static libraries |
 | `xcode` | the signature of Xcode.app in the disk images of Xcode 4.3 to 7.3.1, in parts; a header first |
-| `regex`, `http`, `openstep`, `plist`, `xml` | patterns and text; URLs; OpenStep and other property lists; XML |
+| `regex`, `http`, `openstep`, `plist`, `xml` | patterns and text; URLs and responses; OpenStep and other property lists; XML |
 
 The crypto backend of the other targets is the default one (OpenSSL if it is built in). To fuzz  
 the builtin backend there, run a second instance with `OSXCROSS_TOOLS_CRYPTO=builtin`.

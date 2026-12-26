@@ -231,7 +231,7 @@ int run(const std::vector<std::string> &args, std::ostream &out,
                              text);
     http::URL url;
 
-    if (!http::parseURL(text, url))
+    if (!http::parseURL(text, url) || url.secure)
       return fail(err, "only HTTP timestamp URLs are supported");
 
     // DigiCert and Sectigo refuse a request that names the policy.
