@@ -22,6 +22,7 @@ MODULE_SRCS_formats = \
   formats/archive/chunks.cpp \
   formats/archive/cpio.cpp \
   formats/archive/cpio-links.cpp \
+  formats/archive/cpio-writer.cpp \
   formats/archive/file-source.cpp \
   formats/archive/gzip-cpio.cpp \
   formats/archive/hashing-source.cpp \
