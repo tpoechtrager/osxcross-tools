@@ -66,6 +66,15 @@ void _os_trace_with_buffer(void* dso, const char* message, uint8_t type, const v
   (void)payload;
 }
 
+/* os_trace_info and os_trace_debug ask these first. The answers are those of macOS 27.3 for a command line program. */
+_Bool os_trace_info_enabled(void) {
+  return 1;
+}
+
+_Bool os_trace_debug_enabled(void) {
+  return 0;
+}
+
 /* The calls that the os_log macros of older SDKs (iOS 11) use. */
 void* _os_log_create(void* dso, const char* subsystem, const char* category) {
   (void)dso;
