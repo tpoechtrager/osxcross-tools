@@ -1122,7 +1122,7 @@ bool cleanBuild(const std::vector<Target> &targets,
   }
 
   for (const std::string &path : paths) {
-    if (!util::removeTree(path)) {
+    if (!removeBuildTree(path)) {
       error = "unable to remove '" + path +
               "': " + platform::getErrorMessage(errno);
       return false;

@@ -15,8 +15,11 @@
 // The mark of the build directories (src/exec/build-directory.h). What Xcode
 // does with its own mark was measured with Xcode 27.3.
 
+#include <cerrno>
 #include <string>
 #include <vector>
+
+#include <unistd.h>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
@@ -126,4 +129,33 @@ TEST("the mark of Xcode counts on macOS") {
     REQUIRE(result.exitCode == 0);
     CHECK_EQ(exec::isMarkedBuildDirectory(dir), value == "true");
   }
+}
+
+TEST("a removal that fails keeps the marks") {
+  if (geteuid() == 0)
+    SKIP("root may remove everything");
+
+  // The name of the mark sorts before the others.
+  const std::string dir = ut::tmpDir() + "/out/build";
+  std::string error;
+  REQUIRE(exec::makeBuildDirectory(dir, error));
+  REQUIRE(exec::makeBuildDirectory(dir + "/nested", error));
+  REQUIRE(ut::writeFile(dir + "/nested/stuck/file", ""));
+  REQUIRE(util::setMode(dir + "/nested/stuck", 0555));
+  CHECK(!exec::removeBuildTree(dir));
+  CHECK(exec::isMarkedBuildDirectory(dir));
+  CHECK(exec::isMarkedBuildDirectory(dir + "/nested"));
+  REQUIRE(util::setMode(dir + "/nested/stuck", 0755));
+
+  // The directory itself cannot go.
+  REQUIRE(util::setMode(ut::tmpDir() + "/out", 0555));
+  CHECK(!exec::removeBuildTree(dir));
+  CHECK_EQ(errno, EACCES);
+  CHECK(exec::isMarkedBuildDirectory(dir));
+  CHECK(!util::pathExists(dir + "/nested"));
+  REQUIRE(util::setMode(ut::tmpDir() + "/out", 0755));
+
+  CHECK(exec::removeBuildTree(dir));
+  CHECK(!util::pathExists(dir));
+  CHECK(exec::removeBuildTree(dir));
 }

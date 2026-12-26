@@ -129,6 +129,57 @@ bool isMarkedBuildDirectory(const std::string &path) {
           text.substr(end + 1) == util::getRealPath(dir) + "\n");
 }
 
+bool removeBuildTree(const std::string &path) {
+  platform::FileInfo info;
+
+  if (!platform::getFileInfo(path, /*followLinks=*/false, info))
+    return errno == ENOENT;
+
+  if (info.type != platform::FILE_DIRECTORY)
+    return platform::removeFile(path);
+
+  std::vector<std::string> names;
+
+  if (!util::listDirectory(path, names))
+    return false;
+
+  bool marked = false;
+
+  for (const std::string &name : names) {
+    const std::string entry = util::joinPath(path, name);
+
+    if (name == MarkName && !util::isDirectory(entry))
+      marked = true;
+    else if (!removeBuildTree(entry))
+      return false;
+  }
+
+  if (!marked)
+    return platform::removeDirectory(path);
+
+  // Without the mark, clean would refuse the directory next time. A signal
+  // must not come between the two calls, and if the directory stays, so
+  // does the mark.
+  const platform::SignalBlock block;
+  const std::string mark = util::joinPath(path, MarkName);
+  util::Bytes data;
+  const bool haveData = util::readRegularFile(mark, data);
+
+  if (!platform::removeFile(mark))
+    return false;
+
+  if (platform::removeDirectory(path))
+    return true;
+
+  const int error = errno;
+
+  if (haveData)
+    util::writeFile(mark, data);
+
+  errno = error;
+  return false;
+}
+
 bool BuildLock::lock(const std::string &objRoot, std::string &error) {
   std::unique_ptr<platform::DirectoryLock> lock(new platform::DirectoryLock);
   platform::FileInfo info;

@@ -58,6 +58,11 @@ bool makeBuildDirectory(const std::string &path, std::string &error);
 // symbolic link is never marked.
 bool isMarkedBuildDirectory(const std::string &path);
 
+// Removes a file, a link or a directory with everything in it, as
+// util::removeTree(), but the mark of each directory last, so that a removal
+// that failed or was interrupted can be repeated. False with errno set.
+bool removeBuildTree(const std::string &path);
+
 // Keeps other builds and cleans out of the OBJROOTs of a build, as long as the
 // object exists.
 class BuildLock {

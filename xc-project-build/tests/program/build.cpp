@@ -23,6 +23,7 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "common/base/platform/lock.h"
 #include "common/base/platform/platform.h"
@@ -442,6 +443,22 @@ TEST("a build directory that is a link to nothing is an error") {
                                    "', which does not exist");
     CHECK(!util::pathExists(gone));
   }
+}
+
+TEST("a clean that failed can be repeated") {
+  if (geteuid() == 0)
+    SKIP("root may remove everything");
+
+  const std::string dir = harness::copyProject("tool");
+  REQUIRE(build(dir, {"-alltargets", "ARCHS=x86_64"}).exitCode == 0);
+  REQUIRE(ut::writeFile(dir + "/build/zz/file", ""));
+  REQUIRE(util::setMode(dir + "/build/zz", 0555));
+  const ut::RunResult result = build(dir, {"-alltargets", "clean"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "Permission denied");
+  REQUIRE(util::setMode(dir + "/build/zz", 0755));
+  CHECK_EQ(build(dir, {"-alltargets", "clean"}).exitCode, 0);
+  CHECK(!util::pathExists(dir + "/build"));
 }
 
 TEST("clean without a build directory") {
