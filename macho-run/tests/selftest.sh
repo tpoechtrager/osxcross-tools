@@ -577,6 +577,7 @@ fault-again fault-again 0 -- --timeout 120
 fault-border fault-border 0
 file-ends file-ends 0
 private-file private-file 0
+code-again code-again 0
 many-mappings many-mappings 0 -- --timeout 120
 host-mappings host-mappings 0 -- --timeout 120"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')

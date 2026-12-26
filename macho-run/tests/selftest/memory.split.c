@@ -637,6 +637,48 @@ mappings: 0 wrong
 protections: 0 wrong, 75 signals
 again: 0 wrong
 code: 0 wrong
+//--- code-again.c
+// Code that has just run is replaced, and the program flushes the instruction cache. Some CPUs, such as the Cortex-A53,
+// index that cache with the virtual address, so a flush at another address of the same memory misses the old code.
+#include <libkern/OSCacheControl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+enum { Functions = 1000, Rounds = 4 };
+
+int main(void) {
+  const size_t page = (size_t)getpagesize();
+  int bad = 0;
+
+  for (int i = 0; i < Functions; i++) {
+    unsigned char* p = mmap(NULL, page, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+    if (p == MAP_FAILED) {
+      printf("mmap %d failed\n", i);
+      return 1;
+    }
+    p += page / 4 * (size_t)(i % 4);
+    for (int k = 0; k < Rounds; k++) {
+      const uint32_t n = (uint32_t)(i * 4 + k);
+#if defined(__x86_64__) || defined(__i386__)
+      const uint32_t code[] = {0x000000b8 | n << 8, 0xc300 | n >> 24}; // mov eax, n; ret
+#elif defined(__arm64__)
+      const uint32_t code[] = {0x52800000 | n << 5, 0xd65f03c0}; // mov w0, n; ret
+#else
+      const uint32_t code[] = {0xe3000000 | (n & 0xf000) << 4 | (n & 0xfff), 0xe12fff1e}; // movw r0, n; bx lr
+#endif
+      memcpy(p, code, sizeof code);
+      sys_icache_invalidate(p, sizeof code);
+      bad += ((int (*)(void))(void*)p)() != (int)n;
+    }
+  }
+  printf("%d wrong\n", bad);
+  return bad != 0;
+}
+//--- code-again.expected
+0 wrong
 //--- file-ends.c
 // A mapping reaches behind the end of its file, and the file grows and gets shorter: here, through the mapping of
 // another process, and before a system call uses the memory. The results are those of macOS 26 on arm64.

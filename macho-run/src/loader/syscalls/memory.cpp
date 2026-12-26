@@ -1,5 +1,4 @@
 #include "core/machine.h"
-#include "support/bus-guard.h"
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -524,21 +523,8 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       sysVmQuery(r0, r1, r2);
       return;
 
-    case guest::Call::CacheFlush: // sys_icache_invalidate(addr, len): code that the program wrote. With --native on
-                                  // ARM the instruction cache does not see it otherwise; 32-bit ARM cannot flush it in
-                                  // user mode. Done on the mapping of the loader, which has the same pages.
-      for (uint64_t a = r0, e = r0 + r1; a < e && e > r0;) {
-        uint64_t n = std::min(e, (a | (page - 1)) + 1) - a;
-        uint8_t* p = m.hostPtr(a, n, false);
-
-        if (p) {
-          watchBusErrors(); // a page of a file can be behind its end
-          guarded([=] { __builtin___clear_cache((char*)p, (char*)p + n); });
-        }
-
-        a += n;
-      }
-
+    case guest::Call::CacheFlush: // sys_icache_invalidate(addr, len): code that the program wrote. With --native the
+                                  // helper has flushed the instruction cache (flush_code in native-runner/helper.c).
       m.codeChanged(r0, r1);
       m.codeAdded(r0, r1);
       machine.setRet(0);

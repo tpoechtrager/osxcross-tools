@@ -68,10 +68,11 @@ enum access_result access_store2(uint64_t address, uint64_t value);
 enum access_result access_store4(uint64_t address, uint64_t value);
 enum access_result access_store8(uint64_t address, uint64_t value);
 
-/* A plain load of 8 bytes, which need not be aligned, a plain store of 4 and dc cvac of the line of ADDRESS. */
+/* A plain load of 8 bytes, which need not be aligned, a plain store of 4, dc cvac and ic ivau of the line of ADDRESS. */
 enum access_result access_read8(uint64_t address, uint64_t* value);
 enum access_result access_write4(uint64_t address, uint64_t value);
 enum access_result access_clean(uint64_t address);
+enum access_result access_invalidate(uint64_t address);
 
 /* Compare and swap, a full barrier. Only the bits of *EXPECTED that the access has are compared. *EXPECTED becomes the
  * value that was in memory, zero-extended, unless the access faults. */

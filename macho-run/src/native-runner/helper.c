@@ -90,6 +90,7 @@ typedef unsigned int reg_t;
 #define NR_setpgid 57
 #define NR_setsid 66
 #define NR_fcntl 221 /* fcntl64 */
+#define NR_cacheflush 0xf0002
 #define S_NUM 12
 #define S_A0 0
 #define S_PC 15
@@ -1159,8 +1160,45 @@ static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
   resume(t, uc);
 }
 
+#if defined(__aarch64__) || defined(__arm__)
+enum { SYS_CACHE_FLUSH = 0x1041, S_NUMBER = sizeof(reg_t) == 8 ? 16 : 12 }; /* CacheFlush in src/loader/syscalls/abi.h */
+
+/* The instruction cache of some CPUs, such as the Cortex-A53, is indexed with the virtual address. It only forgets old
+ * code when that is invalidated at the address where the program runs it, not in the mapping of the loader. */
+static void flush_code(uptr start, uptr size) {
+  uptr end = start + size;
+
+  if (end < start)
+    return;
+
+#if defined(__arm__)
+  sc(NR_cacheflush, (long)start, (long)end, 0, 0, 0, 0);
+#else
+  uint64_t ctr, data, code;
+
+  __asm__("mrs %0, ctr_el0" : "=r"(ctr));
+  data = 4ull << (ctr >> 16 & 15);
+  code = 4ull << (ctr & 15);
+
+  /* An address without memory: go on with the next page. */
+  for (uint64_t p = start & ~(data - 1); p < end; p += data)
+    if (access_clean(p) == ACCESS_FAULT)
+      p = (p | 4095) + 1 - data;
+  __asm__ volatile("dsb ish");
+  for (uint64_t p = start & ~(code - 1); p < end; p += code)
+    if (access_invalidate(p) == ACCESS_FAULT)
+      p = (p | 4095) + 1 - code;
+  __asm__ volatile("dsb ish\n\tisb");
+#endif
+}
+#endif
+
 static void on_sigsys(int sig, void* info, void* uc) {
   (void)sig;
+#if defined(__aarch64__) || defined(__arm__)
+  if (UC_REGS(uc)[S_NUMBER] == SYS_CACHE_FLUSH)
+    flush_code(UC_REGS(uc)[0], UC_REGS(uc)[1]);
+#endif
   interrupted(ME(), uc, info, 0);
 }
 

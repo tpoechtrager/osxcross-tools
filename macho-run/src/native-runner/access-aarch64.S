@@ -41,6 +41,12 @@ access_clean:
   mov       w0, #0
   ret
 
+  .globl    access_invalidate
+access_invalidate:
+  ic        ivau, x0
+  mov       w0, #0
+  ret
+
 // A value that differs is stored again: the instructions need the permission to write in this case too, and the pair of
 // ldaxp is one atomic value only if stlxp succeeds.
 .macro cas size, suffix, r, extend:vararg
