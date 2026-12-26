@@ -66,6 +66,8 @@ struct Request {
   // Builds of a scheme build only nativeArch if ONLY_ACTIVE_ARCH is YES,
   // as Xcode does for the run destination "My Mac".
   bool activeArchOnly;
+  // -arch was given, which wins over the active architecture.
+  bool archOption = false;
   // A generic destination (-destination generic/platform=...) builds all
   // ARCHS: ONLY_ACTIVE_ARCH is NO whatever the project sets (measured
   // with the tool project and generic/platform=macOS).
@@ -83,6 +85,8 @@ struct TargetSettings {
   sdk::SDK sdk;
   bool haveSDK;
   std::vector<std::string> warnings;
+  // Why the build has no architecture to build, empty if it has some.
+  std::string archWarning;
 };
 
 // The configuration a request uses for a project: the requested one, or

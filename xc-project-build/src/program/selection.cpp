@@ -14,6 +14,7 @@
 
 #include "program/selection.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -164,6 +165,8 @@ bool selectTargets(const Options &options,
     selection.commandLineSettings.push_back(std::make_pair("SDKROOT", name));
   }
 
+  request.archOption = !options.archs.empty();
+
   if (!options.archs.empty())
     selection.commandLineSettings.push_back(
         std::make_pair("ARCHS", join(options.archs)));
@@ -297,6 +300,10 @@ bool applyDestination(const std::string &destination, Selection &selection,
   std::string arch;
   std::string text;
 
+  // Keys that only choose a device, of which there is no list here.
+  std::vector<std::string> ignored;
+  bool valid = true;
+
   for (const auto &key : keys) {
     text += (text.empty() ? "" : ", ") + key.first + ":" + key.second;
 
@@ -306,15 +313,33 @@ bool applyDestination(const std::string &destination, Selection &selection,
       platformName = key.second;
     else if (key.first == "arch")
       arch = key.second;
+    else if (key.first == "id" || key.first == "OS" ||
+             (key.first == "name" && key.second != "My Mac"))
+      ignored.push_back(key.first + "=" + key.second);
+    else if (key.first != "name")
+      valid = false; // variant= (Mac Catalyst, ...) or an unknown key
   }
 
   sdk::SDK found;
   std::string sdkError;
 
   for (const sdk::Platform &platform : sdk::getPlatforms()) {
-    if (platformName != platform.displayName ||
+    if (!valid || platformName != platform.displayName ||
         !sdk::findSDK(platform.name, found, sdkError))
       continue;
+
+    if (!arch.empty()) {
+      const std::vector<std::string> archs =
+          settings::splitList(platform.validArchs);
+
+      if (std::find(archs.begin(), archs.end(), arch) == archs.end())
+        continue;
+    }
+
+    for (const std::string &key : ignored)
+      selection.warnings.push_back(
+          "xcodebuild: warning: the " + key +
+          " of -destination has no effect, the platform and arch= count");
 
     selection.request.overrides.push_back(
         std::make_pair("SDKROOT", found.canonicalName));

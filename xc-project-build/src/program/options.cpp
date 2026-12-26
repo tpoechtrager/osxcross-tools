@@ -99,7 +99,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     else if (arg == "-arch")
       values = &options.archs;
     else if (arg == "-destination")
-      value = &options.destination;
+      values = &options.destinations;
     else if (arg == "-xcconfig")
       value = &options.xcconfig;
     else if (arg == "-derivedDataPath")

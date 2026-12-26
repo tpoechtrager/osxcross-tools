@@ -30,6 +30,15 @@ ut::RunResult runIn(const std::vector<std::string> &args) {
                              {"PATH=" + bin + ":/usr/bin:/bin"});
 }
 
+ut::RunResult runTool(const std::vector<std::string> &args) {
+  const std::string bin = harness::makeFakeSDKs();
+  std::vector<std::string> all = {"-scheme", "tool", "-derivedDataPath",
+                                  ut::tmpDir() + "/dd"};
+  all.insert(all.end(), args.begin(), args.end());
+  return harness::runProgram(all, harness::projectDir("tool"),
+                             {"PATH=" + bin + ":/usr/bin:/bin"});
+}
+
 } // unnamed namespace
 
 TEST("a product type that cannot be built is an error") {
@@ -93,4 +102,71 @@ TEST("scheme actions that are not run give a warning") {
                              "of the scheme 'Phases' is not run\n");
   CHECK_CONTAINS(result.err, "xcodebuild: warning: the post-action 'Upload' "
                              "of the scheme 'Phases' is not run\n");
+}
+
+TEST("an -xcconfig file that does not exist fails the build") {
+  const ut::RunResult result = runTool({"-xcconfig", "nope.xcconfig"});
+  const std::string dir = harness::projectDir("tool");
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, dir +
+                                 "/tool.xcodeproj:1:1: error: Unable to "
+                                 "open file '" +
+                                 dir +
+                                 "/nope.xcconfig' "
+                                 "referenced by xcodebuild -xcconfig flag "
+                                 "or OverridingXCConfigPath user default.\n");
+  CHECK_EQ(result.err, "** BUILD FAILED **\n\n");
+
+  // -showBuildSettings ignores it, as Apple's does.
+  const ut::RunResult show =
+      runTool({"-xcconfig", "nope.xcconfig", "-showBuildSettings"});
+  CHECK_EQ(show.exitCode, 0);
+}
+
+TEST("-arch without a valid architecture gives Xcode's warning") {
+  const ut::RunResult result = runTool({"-arch", "nope", "-dry-run"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out,
+                 "warning: None of the architectures in ARCHS (nope) are "
+                 "valid. Consider setting ARCHS to $(ARCHS_STANDARD) or "
+                 "updating it to include at least one value from VALID_ARCHS "
+                 "(arm64, arm64e, ");
+}
+
+TEST("-destination keys that have no effect give a warning or an error") {
+  const ut::RunResult ignored =
+      runTool({"-destination", "platform=macOS,name=Nope,id=0000", "-dry-run"});
+  CHECK_EQ(ignored.exitCode, 0);
+  CHECK_CONTAINS(ignored.err, "xcodebuild: warning: the name=Nope of "
+                              "-destination has no effect");
+  CHECK_CONTAINS(ignored.err, "xcodebuild: warning: the id=0000 of");
+
+  const ut::RunResult mine =
+      runTool({"-destination", "platform=macOS,name=My Mac", "-dry-run"});
+  CHECK_EQ(mine.err, "");
+
+  for (const char *destination :
+       {"platform=macOS,variant=Mac Catalyst", "platform=macOS,arch=nope",
+        "platform=macOS,foo=bar"}) {
+    const ut::RunResult result =
+        runTool({"-destination", destination, "-dry-run"});
+    CHECK_EQ(result.exitCode, 70);
+    CHECK_CONTAINS(result.err, "Unable to find a destination matching");
+  }
+}
+
+TEST("several -destination build one after the other") {
+  const ut::RunResult result =
+      runTool({"-destination", "platform=macOS,arch=arm64", "-destination",
+               "platform=macOS,arch=x86_64", "-dry-run"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "-target arm64-apple-macos");
+  CHECK_CONTAINS(result.out, "-target x86_64-apple-macos");
+
+  const ut::RunResult show =
+      runTool({"-destination", "platform=macOS", "-destination",
+               "platform=macOS", "-showBuildSettings"});
+  CHECK_EQ(show.exitCode, 64);
+  CHECK_CONTAINS(show.err, "You must specify exactly one -destination "
+                           "argument.");
 }

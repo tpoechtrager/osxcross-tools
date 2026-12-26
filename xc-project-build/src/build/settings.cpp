@@ -303,7 +303,7 @@ void pushDerivedSettings(settings::Table &table) {
 // ARCHS keeps only the architectures that VALID_ARCHS lists and
 // EXCLUDED_ARCHS does not. If none is left, ARCHS and ARCHS_BASE are not
 // defined (-arch nope, or -arch x86_64 for an iOS device).
-void filterArchs(settings::Table &table) {
+void filterArchs(settings::Table &table, std::string &warning) {
   if (!table.isDefined("VALID_ARCHS"))
     return;
 
@@ -321,6 +321,18 @@ void filterArchs(settings::Table &table) {
   }
 
   if (kept.empty()) {
+    if (!archs.empty()) {
+      std::string list;
+
+      for (const std::string &arch : valid)
+        list += (list.empty() ? "" : ", ") + arch;
+
+      warning = "None of the architectures in ARCHS (" + table.get("ARCHS") +
+                ") are valid. Consider setting ARCHS to $(ARCHS_STANDARD) or "
+                "updating it to include at least one value from VALID_ARCHS (" +
+                list + ").";
+    }
+
     table.remove("ARCHS");
     table.remove("ARCHS_BASE");
   } else if (kept.size() != archs.size()) {
@@ -452,11 +464,11 @@ bool makeSettings(const project::Project &project,
   if (request.genericDestination)
     table.push("ONLY_ACTIVE_ARCH", "NO");
 
-  if (request.activeArchOnly && runsHere &&
+  if (request.activeArchOnly && !request.archOption && runsHere &&
       table.isYes("ONLY_ACTIVE_ARCH"))
     table.push("ARCHS", request.nativeArch);
 
-  filterArchs(table);
+  filterArchs(table, result.archWarning);
   return true;
 }
 

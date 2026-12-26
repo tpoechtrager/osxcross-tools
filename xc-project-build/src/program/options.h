@@ -45,7 +45,7 @@ struct Options {
   std::string configuration;
   std::string sdk;
   std::vector<std::string> archs;
-  std::string destination;
+  std::vector<std::string> destinations;
   std::string xcconfig;
   std::string derivedDataPath;
   // NAME=value, in the order of the command line.

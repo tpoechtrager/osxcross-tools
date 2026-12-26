@@ -292,6 +292,24 @@ std::string getConfigurationFileBlock(const Options &options,
   return formatConfigurationFile(options.xcconfig, xcconfig);
 }
 
+// Apple's xcodebuild fails a build whose -xcconfig file it cannot read; it
+// ignores such a file for -showBuildSettings and -list.
+bool checkXCConfig(const std::string &xcconfig,
+                   const project::Container &container) {
+  if (xcconfig.empty() || util::isRegularFile(xcconfig))
+    return true;
+
+  const std::string path =
+      xcconfig[0] == '/' ? xcconfig : util::joinPath(getCurrentDir(), xcconfig);
+  const std::string message = "error: Unable to open file '" + path +
+                              "' referenced by xcodebuild -xcconfig flag or "
+                              "OverridingXCConfigPath user default.";
+  std::cout << container.path << ":1:1: " << message << "\n"
+            << message << std::endl;
+  std::cerr << "** BUILD FAILED **\n\n" << std::flush;
+  return false;
+}
+
 // The scripts of the build action of a scheme are not run.
 void printSchemeActionWarnings(const project::Scheme &scheme) {
   const struct {
@@ -572,6 +590,12 @@ bool makeTargets(const project::Container &container,
       if (!step.global || globalSteps.insert(step.kind + step.title).second)
         target.steps.push_back(step);
     }
+
+    if (!settings.archWarning.empty() && node.target->kind == project::NATIVE)
+      target.warnings.push_back("warning: " + settings.archWarning +
+                                " (in target '" + target.name +
+                                "' from project '" + target.projectName +
+                                "')");
 
     addHostSigning(targets, node.dependencies, positions, target);
     positions[index] = targets.size();
@@ -898,6 +922,16 @@ int run(int argc, char **argv) {
     return SUCCEEDED;
   }
 
+  const bool builds =
+      options.dryRun || (!options.showBuildSettings &&
+                         (options.actions.empty() ||
+                          std::find(options.actions.begin(),
+                                    options.actions.end(),
+                                    "build") != options.actions.end()));
+
+  if (builds && !checkXCConfig(options.xcconfig, container))
+    return FAILED;
+
   Selection selection;
 
   if (!selectTargets(options, container, selection, error)) {
@@ -908,46 +942,78 @@ int run(int argc, char **argv) {
   for (const std::string &warning : selection.warnings)
     std::cerr << warning << "\n" << std::endl;
 
-  if (!options.destination.empty() &&
-      !applyDestination(options.destination, selection, error)) {
-    if (options.showBuildSettings) {
-      printError("Could not configure request to show build settings: " +
-                 error);
-      return USAGE_ERROR;
-    }
+  selection.warnings.clear();
 
-    printError(error);
-    return SOFTWARE_ERROR;
+  if (options.showBuildSettings && options.destinations.size() > 1) {
+    printError("Could not configure request to show build settings: You must "
+               "specify exactly one -destination argument.");
+    return USAGE_ERROR;
   }
 
-  if (options.showBuildSettings)
-    return showBuildSettings(options, selection);
+  // One build for each destination, as in Apple's xcodebuild. All of them
+  // are checked before the first build.
+  std::vector<Selection> selections;
 
-  const bool builds =
-      options.dryRun || options.actions.empty() ||
-      std::find(options.actions.begin(), options.actions.end(), "build") !=
-          options.actions.end();
+  for (const std::string &destination : options.destinations) {
+    selections.push_back(selection);
+
+    if (!applyDestination(destination, selections.back(), error)) {
+      if (options.showBuildSettings) {
+        printError("Could not configure request to show build settings: " +
+                   error);
+        return USAGE_ERROR;
+      }
+
+      printError(error);
+      return SOFTWARE_ERROR;
+    }
+
+    for (const std::string &warning : selections.back().warnings)
+      std::cerr << warning << std::endl;
+  }
+
+  if (selections.empty())
+    selections.push_back(selection);
+
+  if (options.showBuildSettings)
+    return showBuildSettings(options, selections[0]);
 
   if (selection.scheme && builds)
     printSchemeActionWarnings(*selection.scheme);
 
-  if (options.dryRun)
-    return dryRun(container, selection);
-
-  for (const std::string &action : options.actions) {
-    if (action != "build" && action != "clean") {
-      std::cerr << getOwnName(argv[0]) << ": error: the action '" << action
-                << "' is not supported; only build and clean are" << std::endl;
-      return USAGE_ERROR;
+  if (!options.dryRun) {
+    for (const std::string &action : options.actions) {
+      if (action != "build" && action != "clean") {
+        std::cerr << getOwnName(argv[0]) << ": error: the action '" << action
+                  << "' is not supported; only build and clean are"
+                  << std::endl;
+        return USAGE_ERROR;
+      }
     }
   }
 
-  if (!checkDestination(selection)) {
-    printError(getNoDestinationMessage(selection));
-    return SOFTWARE_ERROR;
+  for (const Selection &each : selections) {
+    if (options.dryRun) {
+      const int status = dryRun(container, each);
+
+      if (status != SUCCEEDED)
+        return status;
+
+      continue;
+    }
+
+    if (!checkDestination(each)) {
+      printError(getNoDestinationMessage(each));
+      return SOFTWARE_ERROR;
+    }
+
+    const int status = build(options, container, each);
+
+    if (status != SUCCEEDED)
+      return status;
   }
 
-  return build(options, container, selection);
+  return SUCCEEDED;
 }
 
 } // namespace program
