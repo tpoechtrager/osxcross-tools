@@ -12,11 +12,11 @@
 #ifndef O_CLOEXEC /* the iPhoneOS 4.2 SDK lacks it */
 #define O_CLOEXEC 0x01000000
 #endif
-extern int emu_file_extra(int64_t*);
+extern int mrun_file_extra(int64_t*);
 
 static ssize_t call(int op, int fd, const void* buf, size_t count, off_t offset) {
   int64_t req[] = {op, fd, (uintptr_t)buf, count, offset, 0};
-  int e = emu_file_extra(req);
+  int e = mrun_file_extra(req);
 
   if (e) {
     errno = e;
@@ -114,10 +114,10 @@ int mkostemp(char* tmpl, int flags) {
 }
 
 /* Bytes of memory that the host has available (for host_statistics64 in mach.c). */
-long long emu_mem_available(void) {
+long long mrun_mem_available(void) {
   int64_t req[] = {10, 0, 0, 0, 0, 0};
 
-  return emu_file_extra(req) ? 0 : req[5]; /* ssize_t of call() has 32 bits on ARM */
+  return mrun_file_extra(req) ? 0 : req[5]; /* ssize_t of call() has 32 bits on ARM */
 }
 
 /* ---- directories: the host lists the entries of a directory descriptor, and the guest keeps the list ----
@@ -128,7 +128,7 @@ long long emu_mem_available(void) {
 #include <stddef.h>
 
 /* The first member is the descriptor, as in the DIR of the SDK (its dirfd macro reads it). */
-struct emu_dir {
+struct mrun_dir {
   int fd;
   size_t loc, size; /* the position in buf and the bytes of buf */
   char* buf;
@@ -136,7 +136,7 @@ struct emu_dir {
   struct dirent ent;
 };
 
-static int dir_load(struct emu_dir* d) {
+static int dir_load(struct mrun_dir* d) {
   size_t cap = d->buf ? d->size + 4096 : 8192;
 
   for (;;) {
@@ -149,7 +149,7 @@ static int dir_load(struct emu_dir* d) {
 
     d->buf = b;
     int64_t req[] = {12, d->fd, (uintptr_t)b, (int64_t)cap, 0, 0};
-    int e = emu_file_extra(req);
+    int e = mrun_file_extra(req);
 
     if (e) {
       errno = e;
@@ -168,7 +168,7 @@ static int dir_load(struct emu_dir* d) {
 }
 
 void* fdopendir(int fd) {
-  struct emu_dir* d = calloc(1, sizeof *d);
+  struct mrun_dir* d = calloc(1, sizeof *d);
 
   if (!d) {
     errno = ENOMEM;
@@ -192,7 +192,7 @@ void* opendir(const char* path) {
 
   if (fd < 0)
     return 0;
-  struct emu_dir* d = fdopendir(fd);
+  struct mrun_dir* d = fdopendir(fd);
 
   if (!d)
     close(fd);
@@ -200,7 +200,7 @@ void* opendir(const char* path) {
 }
 
 int dirfd(void* dir) {
-  struct emu_dir* d = dir;
+  struct mrun_dir* d = dir;
 
   if (!d || d->fd < 0) {
     errno = EINVAL;
@@ -211,7 +211,7 @@ int dirfd(void* dir) {
 }
 
 int closedir(void* dir) {
-  struct emu_dir* d = dir;
+  struct mrun_dir* d = dir;
   int r;
 
   if (!d) {
@@ -226,13 +226,13 @@ int closedir(void* dir) {
 }
 
 void rewinddir(void* dir) {
-  struct emu_dir* d = dir;
+  struct mrun_dir* d = dir;
 
   if (d)
     dir_load(d);
 }
 
-static void dir_fill(struct emu_dir* d, struct dirent* e) {
+static void dir_fill(struct mrun_dir* d, struct dirent* e) {
   const char* rec = d->buf + d->loc;
   uint32_t reclen;
   uint16_t namlen;
@@ -256,7 +256,7 @@ static void dir_fill(struct emu_dir* d, struct dirent* e) {
 }
 
 struct dirent* readdir(void* dir) {
-  struct emu_dir* d = dir;
+  struct mrun_dir* d = dir;
 
   if (!d) {
     errno = EBADF;
@@ -270,7 +270,7 @@ struct dirent* readdir(void* dir) {
 }
 
 int readdir_r(void* dir, struct dirent* entry, struct dirent** result) {
-  struct emu_dir* d = dir;
+  struct mrun_dir* d = dir;
 
   if (!d) {
     *result = 0;
@@ -288,13 +288,13 @@ int readdir_r(void* dir, struct dirent* entry, struct dirent** result) {
 }
 
 long telldir(void* dir) {
-  struct emu_dir* d = dir;
+  struct mrun_dir* d = dir;
 
   return d ? d->index : -1;
 }
 
 void seekdir(void* dir, long index) {
-  struct emu_dir* d = dir;
+  struct mrun_dir* d = dir;
   uint32_t reclen;
 
   if (!d || index < 0)

@@ -3,8 +3,8 @@
 #include "core/runtime-choice.h"
 #include "support/color.h"
 #include "syscalls/system-version.h"
-#include "../../macho-runtime/include/emu-sysinfo.h"
-#include "../../macho-runtime/include/emu-interface.h"
+#include "../../macho-runtime/include/mrun-sysinfo.h"
+#include "../../macho-runtime/include/mrun-interface.h"
 #include "support/interface.h"
 #include <climits>
 #include <cstdlib>
@@ -164,7 +164,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   };
 
   if (forMacOS(d)) {
-    provideSystemVersion(a.osVersion ? a.osVersion : EMU_MACOS_VERSION);
+    provideSystemVersion(a.osVersion ? a.osVersion : MRUN_MACOS_VERSION);
   }
 
   char resolved[PATH_MAX];
@@ -193,8 +193,8 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     libHeader = textAddress(ld);
     syms = ai->reg64 || ai->x86 ? machoSymbols(ld) : machoSymbols32(ld);
 
-    const auto number = syms.find("_emu_interface");
-    struct emu_interface iface;
+    const auto number = syms.find("_mrun_interface");
+    struct mrun_interface iface;
     const bool numbered = number != syms.end() && m.read(number->second, &iface, sizeof iface);
     checkInterface(lib, numbered ? (long long)iface.number : -1, "runtime", "make rt-all");
 
@@ -251,11 +251,11 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
       if (!ai->x86) {
         installProcessStubs(syms);
       }
-    } else if (contains(d, "_fork", 6) || contains(d, "_emu_tls_info", 14)) {
+    } else if (contains(d, "_fork", 6) || contains(d, "_mrun_tls_info", 15)) {
       // 32-bit static images: the stubs of the ARM32 port; the thread-local variables
       syms = ai->x86 ? machoSymbols(d) : machoSymbols32(d);
 
-      if (contains(d, "_emu_tls_info", 14)) {
+      if (contains(d, "_mrun_tls_info", 15)) {
         setTls(m, d, syms);
       }
 

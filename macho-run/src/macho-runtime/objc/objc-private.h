@@ -1,9 +1,9 @@
 // The structures of Apple's modern Objective-C runtime as the compiler emits them (objc4's objc-runtime-new.h),
 // and the types of the runtime's interface. The runtime is C and does not use the SDK's objc headers, whose
 // struct objc_class hides the fields.
-#ifndef EMU_OBJC_PRIVATE_H
-#define EMU_OBJC_PRIVATE_H
-#include "../include/emu-ptrauth.h"
+#ifndef MRUN_OBJC_PRIVATE_H
+#define MRUN_OBJC_PRIVATE_H
+#include "../include/mrun-ptrauth.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -24,16 +24,16 @@ typedef signed char BOOL;
 #define Nil ((Class)0)
 
 struct objc_object {
-  Class EMU_ISA isa;
+  Class MRUN_ISA isa;
 };
 
 // cache: the empty cache of the compiler (_objc_empty_cache, 0), later the class's struct class_info.
 // bits: the class_ro_t; the low bits carry flags of Swift classes.
 struct objc_class {
-  Class EMU_ISA isa;
-  Class EMU_SUPERCLASS superclass;
+  Class MRUN_ISA isa;
+  Class MRUN_SUPERCLASS superclass;
   void* cache[2];
-  EMU_CLASS_BITS bits;
+  MRUN_CLASS_BITS bits;
 };
 
 #ifdef __LP64__
@@ -57,7 +57,7 @@ struct class_ro {
 #endif
   const uint8_t* ivar_layout;
   const char* name;
-  const struct method_list* EMU_METHOD_LIST base_methods;
+  const struct method_list* MRUN_METHOD_LIST base_methods;
   struct protocol_list* base_protocols;
   const struct ivar_list* ivars;
   const uint8_t* weak_ivar_layout;
@@ -78,7 +78,7 @@ struct method_list {
 struct objc_method {
   SEL name;
   const char* types;
-  IMP EMU_METHOD_IMP imp;
+  IMP MRUN_METHOD_IMP imp;
 };
 
 struct ivar_list {
@@ -117,8 +117,8 @@ struct protocol {
 struct category {
   const char* name;
   Class cls;
-  const struct method_list* EMU_METHOD_LIST instance_methods;
-  const struct method_list* EMU_METHOD_LIST class_methods;
+  const struct method_list* MRUN_METHOD_LIST instance_methods;
+  const struct method_list* MRUN_METHOD_LIST class_methods;
   struct protocol_list* protocols;
   const void* instance_properties;
   const void* class_properties;

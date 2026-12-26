@@ -1,8 +1,8 @@
 /* The vector types of the string and memory functions of this directory: SSE on x86, NEON on ARM. ARMv6 has neither,
    and the functions are plain C there. AVX2 is only used on x86_64, in functions of their own that run after
-   emu_has_avx2(). Unaligned accesses are fine on all targets with SIMD. */
-#ifndef EMU_STRING_VEC_H
-#define EMU_STRING_VEC_H
+   mrun_has_avx2(). Unaligned accesses are fine on all targets with SIMD. */
+#ifndef MRUN_STRING_VEC_H
+#define MRUN_STRING_VEC_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -30,7 +30,7 @@ typedef unsigned char byte;
 #define AVX2 __attribute__((target("avx2"), noinline))
 #define AVX_INLINE static inline __attribute__((target("avx2"), always_inline, unused))
 typedef byte wide __attribute__((vector_size(32), aligned(1), may_alias));
-int emu_has_avx2(void); /* cpu-x86_64.c */
+int mrun_has_avx2(void); /* cpu-x86_64.c */
 #endif
 
 #ifdef SIMD

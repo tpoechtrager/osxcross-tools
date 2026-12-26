@@ -1,5 +1,5 @@
 // __tlv_bootstrap is the initial thunk of every thread-local descriptor {thunk, key, offset}. The loader
-// does not run dyld, so the thunk stays: it returns the address of the variable (emu_tls_get in
+// does not run dyld, so the thunk stays: it returns the address of the variable (mrun_tls_get in
 // tlv.c). Like tlv_get_addr it preserves every register except x0 (the compiler relies on that).
   .text
   .p2align  2
@@ -19,7 +19,7 @@ __tlv_bootstrap:
   stp       q2, q3, [sp, #-32]!
   stp       q4, q5, [sp, #-32]!
   stp       q6, q7, [sp, #-32]!
-  bl        _emu_tls_get
+  bl        _mrun_tls_get
   ldp       q6, q7, [sp], #32
   ldp       q4, q5, [sp], #32
   ldp       q2, q3, [sp], #32

@@ -9,15 +9,15 @@ _start:
   udf       #0
 
 @ rt_sigreturn, the return address of the SIGSYS handler: it must lie inside the image (seccomp filter)
-  .globl    emu_restorer
-emu_restorer:
+  .globl    mrun_restorer
+mrun_restorer:
   mov       r7, #173
   svc       #0
   udf       #0
 
-@ emu_jump(regs): r0, r1, sp and pc from the block of 16 words, the other registers are cleared.
-  .globl    emu_jump
-emu_jump:
+@ mrun_jump(regs): r0, r1, sp and pc from the block of 16 words, the other registers are cleared.
+  .globl    mrun_jump
+mrun_jump:
   mov       r12, r0
   ldr       r2, [r12, #52]
   ldr       r3, [r12, #60]
@@ -37,10 +37,10 @@ emu_jump:
   mov       lr, #0
   bx        r3
 
-@ long emu_clone(flags, stack, ctid, fn, arg): clone(2) with CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg)
+@ long mrun_clone(flags, stack, ctid, fn, arg): clone(2) with CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg)
 @ on the new stack and never returns; the parent gets the result of the system call.
-  .globl    emu_clone
-emu_clone:
+  .globl    mrun_clone
+mrun_clone:
   push      {r4, r7, lr}
   ldr       r12, [sp, #12]
   bic       r1, r1, #7

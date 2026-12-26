@@ -59,7 +59,7 @@ int main(void)
 
   char path[64];
   struct stat st;
-  snprintf(path, sizeof path, "/tmp/emu-fifo-%d", (int)getpid());
+  snprintf(path, sizeof path, "/tmp/mrun-fifo-%d", (int)getpid());
   unlink(path);
   umask(022);
   printf("mkfifo: %d", mkfifo(path, 0666));

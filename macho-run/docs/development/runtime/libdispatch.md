@@ -10,10 +10,10 @@ The sources are in [dispatch/libdispatch](../../../src/macho-runtime/dispatch/li
 
 The build uses the variant for generic Unix systems, although the headers are those of the SDK.  
 The variant for macOS needs kernel functions for thread pools that the loader does not have.  
-[emu-platform.h](../../../src/macho-runtime/dispatch/emu-platform.h) sets this up.  
+[mrun-platform.h](../../../src/macho-runtime/dispatch/mrun-platform.h) sets this up.  
 It first includes the system headers and then removes the macros that identify an Apple platform.
 
-Changes to the original sources are marked with `DISPATCH_EMU`.  
+Changes to the original sources are marked with `DISPATCH_MRUN`.  
 Keep this mark when you add one, because it shows what to carry over to a new version.
 
 ## Threads
@@ -29,8 +29,8 @@ On macOS, it uses the kqueue of the kernel.
 Here, it uses [kevent-local.c](../../../src/macho-runtime/dispatch/kevent-local.c), which works inside the process.
 
 The reason is the [virtual clock](../loader/threads.md#clocks) of green threads.  
-It only jumps ahead when all threads wait in `emu_fwait`, not while one waits in a system call of the host.  
-`kevent-local.c` therefore waits with `emu_fwait` and checks its descriptors every millisecond.
+It only jumps ahead when all threads wait in `mrun_fwait`, not while one waits in a system call of the host.  
+`kevent-local.c` therefore waits with `mrun_fwait` and checks its descriptors every millisecond.
 
 When `main` leaves with `pthread_exit`, the program ends with its last thread.  
 The manager thread never ends, so it does not count while no timer or source is active.  

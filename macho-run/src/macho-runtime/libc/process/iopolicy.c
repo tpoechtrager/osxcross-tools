@@ -29,12 +29,12 @@ static const struct {
 static unsigned char process_policy[TYPES], background_policy;
 
 /* The types that a thread can set (disk, atime updates, dataless files): a byte each in the value of a key. */
-extern int emu_private_key_create(unsigned long*, void (*)(void*)); /* pthread-stubs.c */
+extern int mrun_private_key_create(unsigned long*, void (*)(void*)); /* pthread-stubs.c */
 static pthread_key_t key;
 static pthread_once_t key_once = PTHREAD_ONCE_INIT;
 
 static void make_key(void) {
-  emu_private_key_create(&key, 0);
+  mrun_private_key_create(&key, 0);
 }
 
 static int shift(int type) {

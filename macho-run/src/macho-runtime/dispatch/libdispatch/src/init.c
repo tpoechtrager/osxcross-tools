@@ -124,8 +124,8 @@ void (*_dispatch_end_NSAutoReleasePool)(void *);
 #endif
 
 #if DISPATCH_USE_THREAD_LOCAL_STORAGE
-#if DISPATCH_EMU
-extern unsigned long emu_tself(void);
+#if DISPATCH_MRUN
+extern unsigned long mrun_tself(void);
 
 // Up to 4096 threads (pthread-stubs.c); only a thread itself sets its slot.
 static struct dispatch_tsd *tsd[4097];
@@ -133,15 +133,15 @@ static struct dispatch_tsd *tsd[4097];
 // The thread with the number id does not exist any more (pthread-stubs.c).
 // libdispatch_tsd_init clears the block for the next one.
 void
-emu_dispatch_forget(int id)
+mrun_dispatch_forget(int id)
 {
 	if (tsd[id]) tsd[id]->tid = 0;
 }
 
 struct dispatch_tsd *
-_dispatch_emu_tsd(void)
+_dispatch_mrun_tsd(void)
 {
-	unsigned long id = emu_tself();
+	unsigned long id = mrun_tself();
 	struct dispatch_tsd *t = tsd[id];
 	if (unlikely(!t)) {
 		t = calloc(1, sizeof(*t));
@@ -632,8 +632,8 @@ DISPATCH_VTABLE_INSTANCE(data,
 	.do_debug       = _dispatch_data_debug,
 	.do_invoke      = _dispatch_object_no_invoke,
 );
-#if DISPATCH_EMU // a class of its own, as the one of Darwin's data.m
-OS_OBJECT_EMU_CLASS_DATA
+#if DISPATCH_MRUN // a class of its own, as the one of Darwin's data.m
+OS_OBJECT_MRUN_CLASS_DATA
 const struct dispatch_data_vtable_s _dispatch_data_empty_vtable = {
 	._os_obj_xref_dispose = _dispatch_xref_dispose,
 	._os_obj_dispose = _dispatch_dispose,
@@ -868,7 +868,7 @@ const dispatch_block_t _dispatch_data_destructor_inline = ^{
 struct dispatch_data_s _dispatch_data_empty = {
 #if DISPATCH_DATA_IS_BRIDGED_TO_NSDATA
 	.do_vtable = DISPATCH_DATA_EMPTY_CLASS,
-#elif DISPATCH_EMU
+#elif DISPATCH_MRUN
 	DISPATCH_GLOBAL_OBJECT_HEADER(data_empty),
 	.do_next = DISPATCH_OBJECT_LISTLESS,
 #else
@@ -1266,7 +1266,7 @@ _dispatch_vsyslog(const char *msg, va_list ap)
 		free(str);
 	}
 }
-#elif DISPATCH_EMU
+#elif DISPATCH_MRUN
 // macOS logs to os_log, which a terminal does not show. LIBDISPATCH_LOG=stderr
 // shows the messages.
 static inline void
@@ -1586,8 +1586,8 @@ _dispatch_client_callout4(void *ctxt, dispatch_mach_reason_t reason,
 
 #if !USE_OBJC
 
-#if DISPATCH_EMU
-OS_OBJECT_EMU_CLASS_DATA const _os_object_vtable_s _os_object_vtable = { };
+#if DISPATCH_MRUN
+OS_OBJECT_MRUN_CLASS_DATA const _os_object_vtable_s _os_object_vtable = { };
 #else
 static const _os_object_vtable_s _os_object_vtable;
 #endif
@@ -1647,8 +1647,8 @@ _os_object_dispose(_os_object_t obj)
 void*
 os_retain(void *obj)
 {
-#if DISPATCH_EMU
-	const struct emu_objc_hooks *objc = emu_objc_hooks;
+#if DISPATCH_MRUN
+	const struct mrun_objc_hooks *objc = mrun_objc_hooks;
 	if (objc) {
 		return objc->retain(obj);
 	}
@@ -1663,8 +1663,8 @@ os_retain(void *obj)
 void
 os_release(void *obj)
 {
-#if DISPATCH_EMU
-	const struct emu_objc_hooks *objc = emu_objc_hooks;
+#if DISPATCH_MRUN
+	const struct mrun_objc_hooks *objc = mrun_objc_hooks;
 	if (objc) {
 		return objc->release(obj);
 	}

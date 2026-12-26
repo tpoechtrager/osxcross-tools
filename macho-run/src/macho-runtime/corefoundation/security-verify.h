@@ -8,7 +8,7 @@ extern const CFStringRef kSecPolicyAppleX509Basic, kSecPolicyAppleSSL, kSecPolic
     kSecPolicyName, kSecPolicyClient;
 
 // kSecRevocationRequirePositiveResponse
-enum { EmuSecRequireRevocation = 1 << 3 };
+enum { MrunSecRequireRevocation = 1 << 3 };
 
 // What a trust holds, as CoreFoundation objects. A member that the caller does not set is NULL.
 typedef struct {
@@ -20,10 +20,10 @@ typedef struct {
                                  // that has it, so it has to be the same in every call; NULL: none
   CFArrayRef anchors;            // CFData with the anchors of the caller; NULL: none
   bool anchorsOnly;              // hostAnchors do not count
-} EmuSecTrustInput;
+} MrunSecTrustInput;
 
 // Returns true only if the trust is trusted, and every failure returns false. CHAIN and ERROR may be NULL. CHAIN gets
 // an array of CFData, the leaf first, as far as the chain was built, or NULL; the caller releases it. When the result
 // is false, ERROR gets an error of kCFErrorDomainOSStatus, or NULL without memory; the caller releases it.
-__attribute__((visibility("hidden"))) bool emu_sec_verify(const EmuSecTrustInput* input, CFArrayRef* chain,
-                                                          CFErrorRef* error);
+__attribute__((visibility("hidden"))) bool mrun_sec_verify(const MrunSecTrustInput* input, CFArrayRef* chain,
+                                                           CFErrorRef* error);

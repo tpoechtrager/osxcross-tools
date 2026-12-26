@@ -44,7 +44,7 @@ static int n;
 int main(void) {
   char dir[64], file[96], link[96], buf[1100], real[1100];
   struct stat st;
-  snprintf(dir, sizeof dir, "/tmp/emu-fs-fcntl-%d", (int)getpid());
+  snprintf(dir, sizeof dir, "/tmp/mrun-fs-fcntl-%d", (int)getpid());
   snprintf(file, sizeof file, "%s/file", dir);
   snprintf(link, sizeof link, "%s/link", dir);
   CHECK(mkdir(dir, 0755) == 0);

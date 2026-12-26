@@ -1,7 +1,7 @@
 /* memset_pattern4, 8 and 16 of Darwin: the pattern repeats from offset 0 of the destination, whatever its alignment,
    and the last repetition may be cut. The pattern is read before the first store. */
-#ifndef EMU_STRING_PATTERN_H
-#define EMU_STRING_PATTERN_H
+#ifndef MRUN_STRING_PATTERN_H
+#define MRUN_STRING_PATTERN_H
 
 #include "set.h"
 
@@ -50,7 +50,7 @@ INLINE void pattern_fill(byte* d, const byte* pattern, size_t n, unsigned width)
     x = GET(vec, pattern);
   }
 #ifdef __x86_64__
-  if (n >= 256 && emu_has_avx2()) {
+  if (n >= 256 && mrun_has_avx2()) {
     pattern_avx2(d, x, n);
     return;
   }

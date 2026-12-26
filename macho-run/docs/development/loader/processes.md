@@ -76,10 +76,10 @@ The child would then wait for that lock forever, because the thread does not exi
 Every such lock is registered with its rank:
 
 ```c
-EMU_FORK_LOCK(my_lock, EMU_RANK_VALUE);
+MRUN_FORK_LOCK(my_lock, MRUN_RANK_VALUE);
 ```
 
-The ranks are in [emu-fork.h](../../../src/macho-runtime/include/emu-fork.h). `fork` takes the locks from the lowest rank to the highest.  
+The ranks are in [mrun-fork.h](../../../src/macho-runtime/include/mrun-fork.h). `fork` takes the locks from the lowest rank to the highest.  
 Code that holds a lock may therefore only take locks with a higher rank, otherwise it can deadlock with `fork`.
 
 ## vfork
@@ -104,7 +104,7 @@ and one in [syscalls](../../../src/loader/syscalls/vfork.cpp).
 
 ## Changing the fork code
 
-- **New lock in the C library:** register it with `EMU_FORK_LOCK`.
+- **New lock in the C library:** register it with `MRUN_FORK_LOCK`.
 - **New system call that changes mappings:** add it to `parentRuns` in `syscalls/vfork.cpp`.
 - **New state in the loader:** decide what the child keeps, and reset the rest after the fork.  
   `Syscalls::sysFork` does this for the system calls and `Scheduler::forkChild` for the threads.

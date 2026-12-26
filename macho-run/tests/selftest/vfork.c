@@ -311,7 +311,7 @@ static void memory(void) {
   }
 
   /* a file that only the child has open; memory that it unmaps, protects and maps again */
-  char name[] = "/tmp/emu-vfork-XXXXXX";
+  char name[] = "/tmp/mrun-vfork-XXXXXX";
   int fd = mkstemp(name);
   size_t page = (size_t)getpagesize();
   CHECK(fd >= 0 && ftruncate(fd, (off_t)page) == 0 && pwrite(fd, "file", 4, 0) == 4);

@@ -465,20 +465,20 @@ static void set_element(uint64_t* v, unsigned i, uint32_t value) {
 }
 
 /* The rest of the register is cleared. */
-static void set_scalar(struct emu_state* s, uint32_t insn, uint32_t value) {
+static void set_scalar(struct mrun_state* s, uint32_t insn, uint32_t value) {
   s->v[RD(insn)][0] = value;
   s->v[RD(insn)][1] = 0;
 }
 
-static unsigned get_nzcv(const struct emu_state* s) {
+static unsigned get_nzcv(const struct mrun_state* s) {
   return (unsigned)(*s->pstate >> 28) & 15;
 }
 
-static void set_nzcv(struct emu_state* s, unsigned nzcv) {
+static void set_nzcv(struct mrun_state* s, unsigned nzcv) {
   *s->pstate = (*s->pstate & ~0xf0000000ull) | (uint64_t)nzcv << 28;
 }
 
-static int condition_holds(const struct emu_state* s, unsigned condition) {
+static int condition_holds(const struct mrun_state* s, unsigned condition) {
   unsigned nzcv = get_nzcv(s), n = nzcv >> 3, z = nzcv >> 2 & 1, c = nzcv >> 1 & 1, v = nzcv & 1;
   unsigned holds[] = {z, c, n, v, c && !z, n == v, n == v && !z, 1};
 
@@ -486,7 +486,7 @@ static int condition_holds(const struct emu_state* s, unsigned condition) {
 }
 
 /* scvtf, ucvtf, fcvt* and fmov with a general register. */
-static void convert_scalar(struct fp* f, uint32_t insn, struct emu_state* s) {
+static void convert_scalar(struct fp* f, uint32_t insn, struct mrun_state* s) {
   unsigned bits = insn >> 31 ? 64 : 32, opcode = insn >> 16 & 7, is_unsigned = opcode & 1, rn = RN(insn), rd = RD(insn);
   unsigned fbits = insn >> 21 & 1 ? 0 : 64 - (insn >> 10 & 63);
   uint32_t a = element(s->v[rn], 0);
@@ -533,7 +533,7 @@ static uint32_t one_operand(struct fp* f, unsigned opcode, uint32_t a) {
   }
 }
 
-static void scalar(struct fp* f, uint32_t insn, struct emu_state* s) {
+static void scalar(struct fp* f, uint32_t insn, struct mrun_state* s) {
   static const unsigned char operations[] = { /* by bits 15 to 12 */
       OP_MUL, OP_DIV, OP_ADD, OP_SUB, OP_MAX, OP_MIN, OP_MAXNM, OP_MINNM, OP_NMUL};
   uint32_t a = element(s->v[RN(insn)], 0), b = element(s->v[RM(insn)], 0);
@@ -581,7 +581,7 @@ static unsigned elements(uint32_t insn) {
   return insn >> 28 & 1 ? 1 : insn >> 30 & 1 ? 8 : 4;
 }
 
-static void three_same(struct fp* f, uint32_t insn, struct emu_state* s, uint64_t* result) {
+static void three_same(struct fp* f, uint32_t insn, struct mrun_state* s, uint64_t* result) {
   static const unsigned char operations[] = { /* by U, a (bit 23) and bits 13 to 11 */
       OP_MAXNM, OP_MLA,  OP_ADD, OP_MULX, OP_CMEQ, OP_NONE, OP_MAX, OP_RECPS,
       OP_MINNM, OP_MLS,  OP_SUB, OP_NONE, OP_NONE, OP_NONE, OP_MIN, OP_RSQRTS,
@@ -602,7 +602,7 @@ static void three_same(struct fp* f, uint32_t insn, struct emu_state* s, uint64_
     }
 }
 
-static void by_element(struct fp* f, uint32_t insn, struct emu_state* s, uint64_t* result) {
+static void by_element(struct fp* f, uint32_t insn, struct mrun_state* s, uint64_t* result) {
   static const unsigned char operations[] = {OP_MLA, OP_MLS, OP_MUL}; /* by bits 15 and 14 */
   const uint64_t *n = s->v[RN(insn)], *d = s->v[RD(insn)];
   uint32_t b = element(s->v[insn >> 16 & 15], (insn >> 11 & 1) << 2 | (insn >> 20 & 3));
@@ -645,7 +645,7 @@ static uint32_t two_misc(struct fp* f, uint32_t insn, uint32_t a) {
 }
 
 /* f*v and the scalar f*p: pairs, pairs of the results and so on until one element is left. */
-static void across(struct fp* f, uint32_t insn, struct emu_state* s, uint64_t* result) {
+static void across(struct fp* f, uint32_t insn, struct mrun_state* s, uint64_t* result) {
   unsigned opcode = insn >> 12 & 31, high = insn >> 23 & 1, count = insn >> 28 & 1 ? 2 : elements(insn);
   enum operation op = opcode == 0x0d ? OP_ADD : opcode == 0x0c ? (high ? OP_MINNM : OP_MAXNM) : high ? OP_MIN : OP_MAX;
   uint32_t values[8];
@@ -658,7 +658,7 @@ static void across(struct fp* f, uint32_t insn, struct emu_state* s, uint64_t* r
   result[0] = values[0];
 }
 
-static void vector(struct fp* f, uint32_t insn, struct emu_state* s) {
+static void vector(struct fp* f, uint32_t insn, struct mrun_state* s) {
   const uint64_t* n = s->v[RN(insn)];
   uint64_t result[2] = {0, 0};
   unsigned count = elements(insn), fbits = 32 - (insn >> 16 & 31);
@@ -705,7 +705,7 @@ static uint32_t widen(uint32_t a) {
 }
 
 /* fmlal, fmlsl from the lower half of the vectors, fmlal2, fmlsl2 from the upper half. */
-static void multiply_add_long(struct fp* f, uint32_t insn, struct emu_state* s) {
+static void multiply_add_long(struct fp* f, uint32_t insn, struct mrun_state* s) {
   const uint64_t *n = s->v[RN(insn)], *d = s->v[RD(insn)];
   int is_by_element = insn >> 24 & 1;
   const uint64_t* m = s->v[is_by_element ? insn >> 16 & 15 : RM(insn)];
@@ -727,7 +727,7 @@ static void multiply_add_long(struct fp* f, uint32_t insn, struct emu_state* s) 
 
 /* fcmla and fcadd: the elements are pairs of a real and an imaginary part. As in emulate-float-aarch64.c, a negated
  * factor or addend changes its sign even if it is a NaN. */
-static void complex_arithmetic(struct fp* f, uint32_t insn, struct emu_state* s) {
+static void complex_arithmetic(struct fp* f, uint32_t insn, struct mrun_state* s) {
   const uint64_t *n = s->v[RN(insn)], *m = s->v[RM(insn)], *d = s->v[RD(insn)];
   int is_by_element = insn >> 24 & 1, is_add = !is_by_element && insn >> 13 & 1;
   unsigned rotation = is_by_element ? insn >> 13 & 3 : is_add ? insn >> 12 & 1 : insn >> 11 & 3; /* times 90 degrees */
@@ -754,7 +754,7 @@ static void complex_arithmetic(struct fp* f, uint32_t insn, struct emu_state* s)
   s->v[RD(insn)][1] = result[1];
 }
 
-enum emu_result emulate_half(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
+enum mrun_result emulate_half(enum a64_kind kind, uint32_t insn, struct mrun_state* s) {
   struct fp f = {*s->fpcr, 0};
 
   if (kind == A64_FCMA)
@@ -767,5 +767,5 @@ enum emu_result emulate_half(enum a64_kind kind, uint32_t insn, struct emu_state
     vector(&f, insn, s);
 
   *s->fpsr |= f.raised;
-  return EMU_DONE;
+  return MRUN_DONE;
 }

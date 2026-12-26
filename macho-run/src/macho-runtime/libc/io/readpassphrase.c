@@ -34,7 +34,7 @@
 #include <termios.h>
 #include <unistd.h>
 #include <readpassphrase.h>
-#include <emu-old-sdk.h>
+#include <mrun-old-sdk.h>
 
 #ifndef RPP_STDIN /* the iPhoneOS 4.2 SDK */
 #define RPP_STDIN 0x20

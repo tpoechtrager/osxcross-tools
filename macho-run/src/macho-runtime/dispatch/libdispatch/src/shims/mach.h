@@ -25,7 +25,7 @@
  * Stub out defines for some mach types and related macros
  */
 
-#if !DISPATCH_EMU // Darwin's headers have the Mach types
+#if !DISPATCH_MRUN // Darwin's headers have the Mach types
 typedef uint32_t mach_port_t;
 
 #define  MACH_PORT_NULL (0)
@@ -42,7 +42,7 @@ typedef void *dispatch_mach_msg_t;
 
 typedef uint64_t firehose_activity_id_t;
 
-#if !DISPATCH_EMU
+#if !DISPATCH_MRUN
 typedef void *mach_msg_header_t;
 #endif
 

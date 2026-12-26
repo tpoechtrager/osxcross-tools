@@ -87,34 +87,34 @@ static dispatch_workq_monitor_s _dispatch_workq_monitors[DISPATCH_QOS_NBUCKETS];
 static void _dispatch_workq_init_once(void *context DISPATCH_UNUSED);
 static dispatch_once_t _dispatch_workq_init_once_pred;
 
-#if DISPATCH_EMU
+#if DISPATCH_MRUN
 // macho-run: Darwin's kernel starts another worker when a worker blocks and
 // work waits. Here a worker that is about to block in a wait of libdispatch
 // (a semaphore, a group, dispatch_sync, dispatch_once) does that itself.
-extern unsigned long emu_tself(void);
-static dispatch_queue_global_t _dispatch_emu_worker_rq[4097];
-static bool _dispatch_emu_in_hook[4097];
+extern unsigned long mrun_tself(void);
+static dispatch_queue_global_t _dispatch_mrun_worker_rq[4097];
+static bool _dispatch_mrun_in_hook[4097];
 
 // The thread with the number id does not exist any more (pthread-stubs.c).
 void
-emu_workqueue_forget(int id)
+mrun_workqueue_forget(int id)
 {
-	_dispatch_emu_worker_rq[id] = NULL;
-	_dispatch_emu_in_hook[id] = false;
+	_dispatch_mrun_worker_rq[id] = NULL;
+	_dispatch_mrun_in_hook[id] = false;
 }
 
 void
-_dispatch_emu_will_block(void)
+_dispatch_mrun_will_block(void)
 {
-	unsigned long id = emu_tself();
-	dispatch_queue_global_t dq = id < 4097 ? _dispatch_emu_worker_rq[id] : NULL;
-	if (!dq || _dispatch_emu_in_hook[id]) return;
-	_dispatch_emu_in_hook[id] = true;
+	unsigned long id = mrun_tself();
+	dispatch_queue_global_t dq = id < 4097 ? _dispatch_mrun_worker_rq[id] : NULL;
+	if (!dq || _dispatch_mrun_in_hook[id]) return;
+	_dispatch_mrun_in_hook[id] = true;
 	if (_dispatch_queue_class_probe(dq)) {
 		_dispatch_root_queue_poke(dq, 1, (int32_t)dispatch_hw_config(active_cpus) -
 				DISPATCH_WORKQ_MAX_PTHREAD_COUNT);
 	}
-	_dispatch_emu_in_hook[id] = false;
+	_dispatch_mrun_in_hook[id] = false;
 }
 #endif
 
@@ -122,9 +122,9 @@ void
 _dispatch_workq_worker_register(dispatch_queue_global_t root_q)
 {
 	dispatch_once_f(&_dispatch_workq_init_once_pred, NULL, &_dispatch_workq_init_once);
-#if DISPATCH_EMU
-	unsigned long id = emu_tself();
-	if (id < 4097) _dispatch_emu_worker_rq[id] = root_q;
+#if DISPATCH_MRUN
+	unsigned long id = mrun_tself();
+	if (id < 4097) _dispatch_mrun_worker_rq[id] = root_q;
 #endif
 
 #if HAVE_DISPATCH_WORKQ_MONITORING
@@ -147,9 +147,9 @@ _dispatch_workq_worker_register(dispatch_queue_global_t root_q)
 void
 _dispatch_workq_worker_unregister(dispatch_queue_global_t root_q)
 {
-#if DISPATCH_EMU
-	unsigned long id = emu_tself();
-	if (id < 4097) _dispatch_emu_worker_rq[id] = NULL;
+#if DISPATCH_MRUN
+	unsigned long id = mrun_tself();
+	if (id < 4097) _dispatch_mrun_worker_rq[id] = NULL;
 #endif
 #if HAVE_DISPATCH_WORKQ_MONITORING
 	dispatch_qos_t qos = _dispatch_priority_qos(root_q->dq_priority);

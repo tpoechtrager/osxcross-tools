@@ -61,7 +61,7 @@ static void file_mode(const char* path) {
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   char top[64], cwd[1024];
-  snprintf(top, sizeof top, "/tmp/emu-fs-sec-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-sec-%d", (int)getpid());
   if (mkdir(top, 0755) || !getcwd(cwd, sizeof cwd) || chdir(top))
     return 1;
   umask(0);

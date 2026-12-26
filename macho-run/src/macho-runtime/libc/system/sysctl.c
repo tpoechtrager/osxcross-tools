@@ -1,4 +1,4 @@
-/* sysctl, sysctlbyname, sysctlnametomib, uname and gethostname. The values come from the host through emu_sysinfo
+/* sysctl, sysctlbyname, sysctlnametomib, uname and gethostname. The values come from the host through mrun_sysinfo
    (src/loader/syscalls/sysinfo.cpp) where the host has them, from the architecture and the SDK that the runtime was
    built for otherwise, and for x86_64 from the cpuid instruction. */
 #include <Availability.h>
@@ -14,13 +14,13 @@
 #include <sys/syslimits.h>
 #include <sys/utsname.h>
 
-#include "emu-sysinfo.h"
+#include "mrun-sysinfo.h"
 
-extern long emu_sysinfo(long what, void* buf, unsigned long size, long arg);
+extern long mrun_sysinfo(long what, void* buf, unsigned long size, long arg);
 extern int getpid(void);
 extern int getpagesize(void);
-extern int emu_host_snapshot(struct emu_sysinfo_host* h);
-extern int emu_cpu_count(void);
+extern int mrun_host_snapshot(struct mrun_sysinfo_host* h);
+extern int mrun_cpu_count(void);
 
 /* ---- the system that the runtime stands for ---- */
 
@@ -38,8 +38,8 @@ extern int emu_cpu_count(void);
 /* macOS programs see macOS 26.0 whatever the SDK, or the version of the loader's MACHO_RUN_OS_VERSION (os_version). */
 #define PLATFORM 0
 #define MACOS_PROGRAM 1
-#define SDK_VERSION EMU_MACOS_VERSION
-#define MAC_BUILD EMU_MACOS_BUILD
+#define SDK_VERSION MRUN_MACOS_VERSION
+#define MAC_BUILD MRUN_MACOS_BUILD
 #define MAC_KERNEL "Fri May 30 19:24:43 PDT 2025; root:xnu-12377.0.81.0.3~308"
 #elif TARGET_OS_WATCH
 #define PLATFORM 2
@@ -55,13 +55,13 @@ extern int emu_cpu_count(void);
 /* The version of the OS, encoded like SDK_VERSION. */
 static int os_version(void) {
 #ifdef MACOS_PROGRAM
-  extern long emu_sysinfo(long what, void* buf, unsigned long size, long arg);
+  extern long mrun_sysinfo(long what, void* buf, unsigned long size, long arg);
   static int cached;
 
   if (!cached) {
     uint64_t v = 0;
 
-    if (emu_sysinfo(EMU_SYSINFO_OS_VERSION, &v, sizeof v, 0) != (long)sizeof v || !v)
+    if (mrun_sysinfo(MRUN_SYSINFO_OS_VERSION, &v, sizeof v, 0) != (long)sizeof v || !v)
       v = SDK_VERSION;
     cached = (int)v;
   }
@@ -76,7 +76,7 @@ static int os_version(void) {
    of the OS minus one. */
 static int darwin_major(void) {
 #ifdef MACOS_PROGRAM
-  return (int)emu_darwin_major_of_macos((unsigned)os_version());
+  return (int)mrun_darwin_major_of_macos((unsigned)os_version());
 #else
   int major = os_version() / 10000;
 
@@ -200,13 +200,13 @@ static void build_string(char* s) {
 #define AVAILABILITY_VERSION os_version()
 #endif
 
-struct emu_build_version {
+struct mrun_build_version {
   uint32_t platform, version; /* version: 0xMMMMmmpp */
 };
 
 /* The dyld function behind __builtin_available (compiler-rt's os_version_check). As on macOS 26, the first entry for
    the platform of the program decides, and without one the answer is yes. */
-_Bool _availability_version_check(uint32_t count, const struct emu_build_version* versions) {
+_Bool _availability_version_check(uint32_t count, const struct mrun_build_version* versions) {
   unsigned v = (unsigned)AVAILABILITY_VERSION;
   uint32_t current = (v / 10000) << 16 | (v / 100 % 100) << 8 | v % 100;
 
@@ -236,7 +236,7 @@ _Bool _availability_version_check(uint32_t count, const struct emu_build_version
 #define MODEL "D63AP"
 #endif
 
-int emu_cpu_type(void) {
+int mrun_cpu_type(void) {
 #if defined(__x86_64__)
   return CPU_TYPE_X86_64;
 #elif defined(__ARM64_ARCH_8_32__)
@@ -248,7 +248,7 @@ int emu_cpu_type(void) {
 #endif
 }
 
-int emu_cpu_subtype(void) {
+int mrun_cpu_subtype(void) {
 #if defined(__x86_64__)
   return CPU_SUBTYPE_X86_64_ALL;
 #elif defined(__arm64e__)
@@ -310,7 +310,7 @@ static const struct x86_opt x86_opts[] = {
 };
 #define NOPTS (sizeof x86_opts / sizeof x86_opts[0])
 
-static int opt_value(const struct emu_sysinfo_host* h, int i) {
+static int opt_value(const struct mrun_sysinfo_host* h, int i) {
   (void)h;
   return x86_opts[i].leaf == 0 ? 1 : cpuid_bit(x86_opts[i].leaf, x86_opts[i].sub, x86_opts[i].reg, x86_opts[i].bit);
 }
@@ -434,7 +434,7 @@ static const struct arm_opt arm_opts[] = {
 #endif
 #define NOPTS (sizeof arm_opts / sizeof arm_opts[0])
 
-static int opt_value(const struct emu_sysinfo_host* h, int i) {
+static int opt_value(const struct mrun_sysinfo_host* h, int i) {
   const struct arm_opt* o = &arm_opts[i];
 
   if (o->word == 2)
@@ -550,7 +550,7 @@ static const char* const level_fields[] = {"physicalcpu",   "physicalcpu_max", "
                                            "l1icachesize",  "l1dcachesize",    "l2cachesize", "cpusperl2",
                                            "name"};
 #define NLEVELFIELDS (sizeof level_fields / sizeof level_fields[0])
-#define MAXLEVELS EMU_MAX_PERFLEVELS
+#define MAXLEVELS MRUN_MAX_PERFLEVELS
 
 /* Numbers of the names that have no fixed one. */
 #define DYN_MAIN 0x2000
@@ -652,9 +652,9 @@ static long long clamp_int(unsigned long long v) {
 }
 
 /* The perflevel field FLD of level LVL; returns 0 when there is no such level. */
-static int level_value(const struct emu_sysinfo_host* h, int arg, struct out* o) {
+static int level_value(const struct mrun_sysinfo_host* h, int arg, struct out* o) {
   int lvl = arg / 16, fld = arg % 16;
-  const struct emu_perflevel* p;
+  const struct mrun_perflevel* p;
 
   if (lvl >= (int)h->nperflevels)
     return 0;
@@ -691,14 +691,14 @@ static int level_value(const struct emu_sysinfo_host* h, int arg, struct out* o)
 }
 
 /* The kinfo_proc of a host process: 0, or -1 when there is no such process. Also used by libproc.c. */
-__attribute__((visibility("hidden"))) int emu_fill_kinfo_proc(int pid, struct kinfo_proc* k) {
-  struct emu_proc_info pi;
+__attribute__((visibility("hidden"))) int mrun_fill_kinfo_proc(int pid, struct kinfo_proc* k) {
+  struct mrun_proc_info pi;
   long r;
 
   if (pid == getpid())
-    r = emu_sysinfo(EMU_SYSINFO_SELF, &pi, sizeof pi, 0);
+    r = mrun_sysinfo(MRUN_SYSINFO_SELF, &pi, sizeof pi, 0);
   else
-    r = emu_sysinfo(EMU_SYSINFO_PROC, &pi, sizeof pi, pid);
+    r = mrun_sysinfo(MRUN_SYSINFO_PROC, &pi, sizeof pi, pid);
 
   if (r < 0)
     return -1; /* no such process */
@@ -725,17 +725,17 @@ __attribute__((visibility("hidden"))) int emu_fill_kinfo_proc(int pid, struct ki
 static void proc_value(int pid, struct out* o) {
   o->len = 0;
 
-  if (emu_fill_kinfo_proc(pid, (struct kinfo_proc*)o->buf) == 0)
+  if (mrun_fill_kinfo_proc(pid, (struct kinfo_proc*)o->buf) == 0)
     o->len = sizeof(struct kinfo_proc);
 }
 
 /* Fills O for the entry. Returns 0 when it has no value here (ENOENT), else 1. */
 static int fetch(int id, int arg, const void* extra, struct out* o) {
-  struct emu_sysinfo_host h;
+  struct mrun_sysinfo_host h;
   char s[512];
 
   o->flex = 0;
-  emu_host_snapshot(&h);
+  mrun_host_snapshot(&h);
 
   switch (id) {
     case V_NCPU:
@@ -800,10 +800,10 @@ static int fetch(int id, int arg, const void* extra, struct out* o) {
       put_str(o, MODEL);
       return 1;
     case V_CPUTYPE:
-      put_int(o, emu_cpu_type());
+      put_int(o, mrun_cpu_type());
       return 1;
     case V_CPUSUBTYPE:
-      put_int(o, emu_cpu_subtype());
+      put_int(o, mrun_cpu_subtype());
       return 1;
     case V_CPU64:
 #if defined(__LP64__)
@@ -1074,7 +1074,7 @@ static int find_mib(const int* mib, unsigned n, struct found* f, int* pid) {
 }
 
 /* The process list and the arguments of a process (libproc.c). */
-extern int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* newp, int* handled);
+extern int mrun_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* newp, int* handled);
 
 static int deliver(struct found* f, const void* extra, void* oldp, size_t* oldlenp, void* newp) {
   struct out o;
@@ -1211,7 +1211,7 @@ int sysctl(int* name, u_int namelen, void* oldp, size_t* oldlenp, void* newp, si
 
   {
     int handled = 0;
-    int rc = emu_proc_sysctl(name, namelen, oldp, oldlenp, newp, &handled);
+    int rc = mrun_proc_sysctl(name, namelen, oldp, oldlenp, newp, &handled);
 
     if (handled)
       return rc;
@@ -1228,10 +1228,10 @@ int sysctl(int* name, u_int namelen, void* oldp, size_t* oldlenp, void* newp, si
 /* ---- uname and the host name ---- */
 
 int gethostname(char* p, size_t n) {
-  struct emu_sysinfo_host h;
+  struct mrun_sysinfo_host h;
   size_t len;
 
-  emu_host_snapshot(&h);
+  mrun_host_snapshot(&h);
   len = strlen(h.hostname) + 1;
 
   if (n < len) {
@@ -1244,9 +1244,9 @@ int gethostname(char* p, size_t n) {
 }
 
 int uname(struct utsname* s) {
-  struct emu_sysinfo_host h;
+  struct mrun_sysinfo_host h;
 
-  emu_host_snapshot(&h);
+  mrun_host_snapshot(&h);
   memset(s, 0, sizeof *s);
   strcpy(s->sysname, "Darwin");
   strncpy(s->nodename, h.hostname, sizeof s->nodename - 1);

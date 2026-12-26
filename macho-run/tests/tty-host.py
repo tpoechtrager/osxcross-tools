@@ -186,8 +186,8 @@ def add_host_bits(fd):
 
 
 def main():
-    program, password, emu_run = sys.argv[1], sys.argv[2], sys.argv[3]
-    loader = [emu_run] + sys.argv[4:]
+    program, password, mrun_run = sys.argv[1], sys.argv[2], sys.argv[3]
+    loader = [mrun_run] + sys.argv[4:]
     native = "--native" in loader
     cases = {}
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The interface number of the loader, the native helpers and the runtime (src/macho-runtime/include/emu-interface.h):
+# The interface number of the loader, the native helpers and the runtime (src/macho-runtime/include/mrun-interface.h):
 # parts that match run, and a part with another number or without one ends the run with a message. A static and a
 # dynamically linked program per architecture that the host runs natively. Run: tests/interface.sh. Needs the helpers
 # and the runtimes. INTERFACE_PREBUILT=1 runs the programs that an earlier run built into INTERFACE_OUT, on a host
@@ -95,7 +95,7 @@ for a in $ARCHS; do
   tree; for f in "$T"/build/macho-runtime/*/libsystem; do alter "$f" "$TAG" 20 '\000'; done
   t "$a, older runtime" 118 "build the runtime again (make rt-all)" "$OUT/$a-dynamic"
   t "$a static, older runtime" 42 "" "$OUT/$a-static"
-  tree; for f in "$T"/build/macho-runtime/*/libsystem; do alter "$f" _emu_interface 0 X; done
+  tree; for f in "$T"/build/macho-runtime/*/libsystem; do alter "$f" _mrun_interface 0 X; done
   t "$a, runtime without number" 118 "libsystem: the runtime has no interface number" "$OUT/$a-dynamic"
 done
 rm -rf "${T:?}"

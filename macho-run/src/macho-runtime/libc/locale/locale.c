@@ -7,14 +7,14 @@
    the C locale. The multibyte Asian code sets (SJIS, eucJP, GB2312, Big5, ...) have multibyte characters
    (multibyte.c) with the classes and case mapping of cjk-data.h (tools/gen-cjk-data.py), from Unicode data
    (SJIS) and the mklocale sources of FreeBSD. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include "emu-locale.h"
+#include "mrun-locale.h"
 
 extern int __mb_cur_max;
-extern int emu_private_key_create(unsigned long*, void (*)(void*)); /* pthread-stubs.c */
+extern int mrun_private_key_create(unsigned long*, void (*)(void*)); /* pthread-stubs.c */
 extern int pthread_setspecific(unsigned long, const void*);
 extern void* pthread_getspecific(unsigned long);
 
@@ -51,7 +51,7 @@ struct xloc {
 static struct xloc c_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
 static struct xloc global_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
 static volatile int state_lock;
-EMU_FORK_LOCK(state_lock, EMU_RANK_OUTER);
+MRUN_FORK_LOCK(state_lock, MRUN_RANK_OUTER);
 static unsigned long thread_key;
 static volatile int thread_key_made;
 
@@ -139,7 +139,7 @@ static const struct xloc* resolve(const void* l) {
     return &c_locale;
   if (l == GLOBAL_LOCALE)
     return &global_locale;
-  if (l == EMU_CURRENT_LOCALE)
+  if (l == MRUN_CURRENT_LOCALE)
     return thread_locale();
   return l;
 }
@@ -150,12 +150,12 @@ static const struct xloc* resolve(const void* l) {
 #define CT_UTF8 1
 #define CT_ASCII 2
 #define CT_SB 3
-#define CT_EUC2 EMU_CT_EUC2
-#define CT_EUCJP EMU_CT_EUCJP
-#define CT_SJIS EMU_CT_SJIS
-#define CT_GBK EMU_CT_GBK
-#define CT_GB18030 EMU_CT_GB18030
-#define CT_BIG5 EMU_CT_BIG5
+#define CT_EUC2 MRUN_CT_EUC2
+#define CT_EUCJP MRUN_CT_EUCJP
+#define CT_SJIS MRUN_CT_SJIS
+#define CT_GBK MRUN_CT_GBK
+#define CT_GB18030 MRUN_CT_GB18030
+#define CT_BIG5 MRUN_CT_BIG5
 #define SWM 0xe0000000u
 
 static const char* str(unsigned id) {
@@ -353,7 +353,7 @@ static const char* time_of(const void* loc, int i) {
   return d >= 0 ? str(ltime[ldefs[d].time][i]) : 0;
 }
 
-static const struct emu_locale_ops ops = {ctype_of, flags_of, upper_of, lower_of, emu_collate, emu_transform,
+static const struct mrun_locale_ops ops = {ctype_of, flags_of, upper_of, lower_of, mrun_collate, mrun_transform,
                                            radix_of, time_of, grouping_of};
 
 /* The entry of ldefs that a name means for a category, -1 for C and POSIX, -2 if there is none. "C.UTF-8" has the
@@ -387,7 +387,7 @@ static const char* env_locale(int cat) {
 }
 
 static void install(void) {
-  emu_locale_ops = &ops;
+  mrun_locale_ops = &ops;
 }
 
 static void set_cat(struct xloc* l, int cat, const char* name, int def) {
@@ -404,7 +404,7 @@ static int lookup(int cat, const char* name, const char** out) {
 }
 
 static void update_mb_cur_max(void) {
-  __mb_cur_max = emu_mb_cur_max(ctype_of(&global_locale));
+  __mb_cur_max = mrun_mb_cur_max(ctype_of(&global_locale));
 }
 
 static const char* query_all(void) {
@@ -464,14 +464,14 @@ char* setlocale(int category, const char* name) {
         return 0;
       }
   }
-  emu_lock(&state_lock);
+  mrun_lock(&state_lock);
   for (int i = from; i < to; i++) {
     set_cat(&global_locale, i, nm[i], def[i]);
     if (def[i] >= 0)
       install();
   }
   update_mb_cur_max();
-  emu_unlock(&state_lock);
+  mrun_unlock(&state_lock);
   return (char*)(category ? global_locale.name[category - 1] : query_all());
 }
 
@@ -532,12 +532,12 @@ void* uselocale(void* l) {
   if (!l)
     return prev;
   if (!has_thread_key()) {
-    emu_lock(&state_lock);
+    mrun_lock(&state_lock);
     if (!thread_key_made) {
-      emu_private_key_create(&thread_key, 0);
+      mrun_private_key_create(&thread_key, 0);
       __atomic_store_n(&thread_key_made, 1, __ATOMIC_RELEASE);
     }
-    emu_unlock(&state_lock);
+    mrun_unlock(&state_lock);
   }
   install();
   pthread_setspecific(thread_key, l == GLOBAL_LOCALE ? 0 : l);
@@ -553,7 +553,7 @@ const char* querylocale(int mask, void* l) {
   return 0;
 }
 
-int emu_collate_locale(const void* loc, const char** name, const unsigned short** sb) {
+int mrun_collate_locale(const void* loc, const char** name, const unsigned short** sb) {
   const struct xloc* l = resolve(loc);
   int d = l->def[CAT_COLLATE];
   const unsigned char* k;
@@ -607,7 +607,7 @@ struct lconv* localeconv_l(void* loc) {
 }
 
 struct lconv* localeconv(void) {
-  return localeconv_l(EMU_CURRENT_LOCALE);
+  return localeconv_l(MRUN_CURRENT_LOCALE);
 }
 
 /* The items of <langinfo.h> in the order of their numbers; the C locale of Darwin. */
@@ -688,5 +688,5 @@ char* nl_langinfo_l(int item, void* loc) {
 }
 
 char* nl_langinfo(int item) {
-  return nl_langinfo_l(item, EMU_CURRENT_LOCALE);
+  return nl_langinfo_l(item, MRUN_CURRENT_LOCALE);
 }

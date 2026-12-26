@@ -16,8 +16,8 @@
 #include <unistd.h>
 
 /* mach_msg is marked unavailable on watchOS; the C library has it there as well. */
-extern kern_return_t emu_c_mach_msg(mach_msg_header_t*, mach_msg_option_t, mach_msg_size_t, mach_msg_size_t,
-                                    mach_port_name_t, mach_msg_timeout_t, mach_port_name_t) __asm("_mach_msg");
+extern kern_return_t mrun_c_mach_msg(mach_msg_header_t*, mach_msg_option_t, mach_msg_size_t, mach_msg_size_t,
+                                     mach_port_name_t, mach_msg_timeout_t, mach_port_name_t) __asm("_mach_msg");
 
 #ifndef NOTIFY_STATUS_NULL_INPUT /* old SDKs */
 #define NOTIFY_STATUS_NULL_INPUT 10
@@ -124,7 +124,7 @@ static void deliver(struct reg* r) {
       m.msgh_size = sizeof m;
       m.msgh_remote_port = r->port;
       m.msgh_id = token;
-      emu_c_mach_msg(&m, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, 0, 0, 0);
+      mrun_c_mach_msg(&m, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, 0, 0, 0);
       break;
     }
     case BY_QUEUE: {

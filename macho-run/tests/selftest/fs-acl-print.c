@@ -267,7 +267,7 @@ int main(void) {
   parse("!#acl 1\nuser:::0:allow:list,add_file,search,add_subdirectory\n");
 
   char top[64], cwd[1024];
-  snprintf(top, sizeof top, "/tmp/emu-fs-acl-print-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-acl-print-%d", (int)getpid());
   if (mkdir(top, 0755) || !getcwd(cwd, sizeof cwd) || chdir(top))
     return 1;
   int fd = open("f", O_CREAT | O_RDWR, 0644);

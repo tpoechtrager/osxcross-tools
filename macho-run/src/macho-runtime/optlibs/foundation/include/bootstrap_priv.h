@@ -1,6 +1,6 @@
 // launchd's bootstrap calls with their private forms. The runtime has no launchd: foundation/compat.c.
-#ifndef EMU_BOOTSTRAP_PRIV_H
-#define EMU_BOOTSTRAP_PRIV_H
+#ifndef MRUN_BOOTSTRAP_PRIV_H
+#define MRUN_BOOTSTRAP_PRIV_H
 #include <servers/bootstrap.h>
 #include <sys/types.h>
 #define BOOTSTRAP_PER_PID_SERVICE 1

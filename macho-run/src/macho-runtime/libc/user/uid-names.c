@@ -1,6 +1,6 @@
 /* user_from_uid and group_from_gid: the name of an id, or the id in decimal when it has none (null instead with
    nouser). A name stays valid: the answers are kept. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <grp.h>
 #include <pwd.h>
 #include <stdio.h>
@@ -15,13 +15,13 @@ struct name {
 };
 
 static volatile int names_lock;
-EMU_FORK_LOCK(names_lock, EMU_RANK_CALLS_OUT);
+MRUN_FORK_LOCK(names_lock, MRUN_RANK_CALLS_OUT);
 
 /* kind is 'u' or 'g'. */
 static const char* cached(struct name** list, unsigned id, int kind, int nouser) {
   struct name* n;
 
-  emu_lock(&names_lock);
+  mrun_lock(&names_lock);
 
   for (n = *list; n && n->id != id; n = n->next)
     ;
@@ -51,7 +51,7 @@ static const char* cached(struct name** list, unsigned id, int kind, int nouser)
     }
   }
 
-  emu_unlock(&names_lock);
+  mrun_unlock(&names_lock);
   return n && (n->known || !nouser) ? n->text : NULL;
 }
 

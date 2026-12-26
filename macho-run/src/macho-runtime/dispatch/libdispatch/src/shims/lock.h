@@ -79,7 +79,7 @@ _dispatch_lock_owner(dispatch_lock lock_value)
 	return lock_value & DLOCK_OWNER_MASK;
 }
 
-#elif DISPATCH_EMU
+#elif DISPATCH_MRUN
 
 typedef uint32_t dispatch_tid;
 typedef uint32_t dispatch_lock;
@@ -281,7 +281,7 @@ void _dispatch_sema4_init(_dispatch_sema4_t *sema, int policy);
 #define _dispatch_sema4_is_created(sema)   ((void)sema, 1)
 #define _dispatch_sema4_create_slow(sema, policy) ((void)sema, (void)policy)
 
-#elif DISPATCH_EMU
+#elif DISPATCH_MRUN
 
 // The count of the semaphore, waited on with the futex of the loader.
 typedef uint32_t _dispatch_sema4_t;

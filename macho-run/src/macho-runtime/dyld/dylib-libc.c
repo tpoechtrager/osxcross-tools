@@ -14,11 +14,11 @@
 #define AT_REMOVEDIR 0x80
 #endif
 
-extern int emu_file_extra(int64_t*);
+extern int mrun_file_extra(int64_t*);
 
 static int extra(int op, int fd, const void* buf, uint64_t count, int64_t offset) {
   int64_t req[] = {op, fd, (int64_t)(uintptr_t)buf, (int64_t)count, offset, 0};
-  int e = emu_file_extra(req);
+  int e = mrun_file_extra(req);
 
   if (e) {
     errno = e;
@@ -42,11 +42,11 @@ int truncate(const char* path, off_t length) {
 
 /* One thread: nothing to wait for. */
 
-struct emu_utimbuf {
+struct mrun_utimbuf {
   long actime, modtime;
 };
 
-int utime(const char* path, const struct emu_utimbuf* t) {
+int utime(const char* path, const struct mrun_utimbuf* t) {
   return extra(7, 0, path, t ? (int64_t)t->actime * 1000000000 : -1,
                t ? (int64_t)t->modtime * 1000000000 : -1);
 }

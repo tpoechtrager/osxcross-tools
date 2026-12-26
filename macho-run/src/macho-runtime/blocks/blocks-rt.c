@@ -2,8 +2,8 @@
    It follows Block_private.h of the blocks runtime: the flags, the layout of
    the descriptor and of the byref structure.  The C library of the emulator
    has no blocks runtime, so a test that uses blocks links this file.  */
-#include <emu-objc.h>
-#include <emu-ptrauth.h>
+#include <mrun-objc.h>
+#include <mrun-ptrauth.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,7 +11,7 @@ void *_NSConcreteStackBlock[32];
 void *_NSConcreteGlobalBlock[32];
 void *_NSConcreteMallocBlock[32];
 
-const struct emu_objc_hooks *emu_objc_hooks;
+const struct mrun_objc_hooks *mrun_objc_hooks;
 
 enum
 {
@@ -33,16 +33,16 @@ struct descriptor
 {
   unsigned long reserved;
   unsigned long size;
-  void (*EMU_BLOCK_FUNCTION copy) (void *, const void *);
-  void (*EMU_BLOCK_FUNCTION dispose) (const void *);
+  void (*MRUN_BLOCK_FUNCTION copy) (void *, const void *);
+  void (*MRUN_BLOCK_FUNCTION dispose) (const void *);
 };
 
 struct layout
 {
-  void *EMU_ISA isa;
+  void *MRUN_ISA isa;
   int flags;
   int reserved;
-  void (*EMU_BLOCK_FUNCTION invoke) (void);
+  void (*MRUN_BLOCK_FUNCTION invoke) (void);
   struct descriptor *descriptor;
 };
 
@@ -52,8 +52,8 @@ struct byref
   struct byref *forwarding;
   int flags;
   unsigned size;
-  void (*EMU_BLOCK_FUNCTION keep) (struct byref *, struct byref *);
-  void (*EMU_BLOCK_FUNCTION destroy) (struct byref *);
+  void (*MRUN_BLOCK_FUNCTION keep) (struct byref *, struct byref *);
+  void (*MRUN_BLOCK_FUNCTION destroy) (struct byref *);
 };
 
 /* Threads share the blocks and the __block variables on the heap, so the
@@ -141,7 +141,7 @@ _Block_object_assign (void *dest, const void *object, const int flags)
     {
     case FIELD_IS_OBJECT:
       {
-	const struct emu_objc_hooks *objc = __atomic_load_n (&emu_objc_hooks, __ATOMIC_ACQUIRE);
+	const struct mrun_objc_hooks *objc = __atomic_load_n (&mrun_objc_hooks, __ATOMIC_ACQUIRE);
 	if (objc)
 	  objc->retain ((void *) object);
 	*(const void **) dest = object;
@@ -192,7 +192,7 @@ _Block_object_dispose (const void *object, const int flags)
     {
     case FIELD_IS_OBJECT:
       {
-	const struct emu_objc_hooks *objc = __atomic_load_n (&emu_objc_hooks, __ATOMIC_ACQUIRE);
+	const struct mrun_objc_hooks *objc = __atomic_load_n (&mrun_objc_hooks, __ATOMIC_ACQUIRE);
 	if (objc)
 	  objc->release ((void *) object);
 	break;

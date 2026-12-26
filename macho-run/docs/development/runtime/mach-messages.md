@@ -11,7 +11,7 @@ and names registered with the bootstrap server.
 
 A table maps the port names of the process to its rights, and each port has a queue of messages.  
 One lock protects all of it.  
-A thread that waits for a message sleeps in `emu_fwait_sig`, so signals can interrupt it.
+A thread that waits for a message sleeps in `mrun_fwait_sig`, so signals can interrupt it.
 
 libdispatch and the run loop of CoreFoundation use the same queues.
 

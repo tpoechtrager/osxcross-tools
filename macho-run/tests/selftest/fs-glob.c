@@ -48,7 +48,7 @@ int main(void) {
   char top[64], p[200], cwd[1024];
   glob_t g;
 
-  snprintf(top, sizeof top, "/tmp/emu-fs-glob-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-glob-%d", (int)getpid());
   CHECK(mkdir(top, 0755) == 0 && getcwd(cwd, sizeof cwd) && chdir(top) == 0);
   const char* files[] = {"b.c", "a.c", "a.h", ".hidden.c", "x[1]", "sub/c.c"};
   CHECK(mkdir("sub", 0755) == 0 && mkdir("locked", 0755) == 0);

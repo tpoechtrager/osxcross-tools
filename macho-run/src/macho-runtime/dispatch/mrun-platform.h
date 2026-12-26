@@ -45,13 +45,13 @@
 #include "darwin-compat.h"
 #ifndef __cplusplus
 /* The key of libdispatch comes from the fixed slots, not from the keys of the program (pthread-stubs.c). */
-extern int emu_private_key_create(pthread_key_t*, void (*)(void*));
-#define pthread_key_create emu_private_key_create
+extern int mrun_private_key_create(pthread_key_t*, void (*)(void*));
+#define pthread_key_create mrun_private_key_create
 /* A worker thread is announced to the hook of pthread_introspection_hook_install in its own way (pthread-stubs.c). */
-extern int emu_worker_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
-#define pthread_create emu_worker_create
+extern int mrun_worker_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
+#define pthread_create mrun_worker_create
 #endif
-#include "../include/emu-objc.h"
+#include "../include/mrun-objc.h"
 #if __has_include(<sys/kdebug.h>)
 #include <sys/kdebug.h>
 #endif
@@ -90,16 +90,16 @@ typedef mach_port_t mach_voucher_t;
 #undef __APPLE__
 #undef TARGET_OS_MAC
 #define TARGET_OS_MAC 0
-#define DISPATCH_EMU 1
+#define DISPATCH_MRUN 1
 #define __unix__ 1
 #include <sys/futex.h>
 
 /* Until the C library has kqueue: the one of kevent-local.c. */
-int _dispatch_emu_kqueue(void);
-int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, struct kevent* out, int n_out,
-                         const struct timespec* timeout);
+int _dispatch_mrun_kqueue(void);
+int _dispatch_mrun_kevent(int kq, const struct kevent* changes, int n_changes, struct kevent* out, int n_out,
+                          const struct timespec* timeout);
 #define DISPATCH_MACH_RECV_MESSAGE 0x2 /* the data of a DISPATCH_SOURCE_TYPE_MACH_RECV event */
 /* Whether KE is a source of a Mach port that is gone. */
-bool _dispatch_emu_mach_gone(const struct kevent* ke);
-#define kqueue() _dispatch_emu_kqueue()
-#define kevent(kq, ch, nch, ev, nev, to) _dispatch_emu_kevent(kq, ch, nch, ev, nev, to)
+bool _dispatch_mrun_mach_gone(const struct kevent* ke);
+#define kqueue() _dispatch_mrun_kqueue()
+#define kevent(kq, ch, nch, ev, nev, to) _dispatch_mrun_kevent(kq, ch, nch, ev, nev, to)

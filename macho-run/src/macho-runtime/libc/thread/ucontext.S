@@ -1,6 +1,6 @@
 // The register half of ucontext.c. getcontext and swapcontext save the callee-saved registers, the stack pointer
-// and the return address of their caller, then continue in C. emu_context_load restores them and returns 0 to that
-// caller, or starts emu_context_start with the function and the arguments that makecontext has put there.
+// and the return address of their caller, then continue in C. mrun_context_load restores them and returns 0 to that
+// caller, or starts mrun_context_start with the function and the arguments that makecontext has put there.
 #include "ucontext-offsets.h"
 
 #if defined(__x86_64__)
@@ -25,17 +25,17 @@
   .globl    _getcontext
 _getcontext:
   SAVE
-  jmp       _emu_getcontext_finish
+  jmp       _mrun_getcontext_finish
 
   .p2align  4
   .globl    _swapcontext
 _swapcontext:
   SAVE
-  jmp       _emu_swapcontext_finish
+  jmp       _mrun_swapcontext_finish
 
   .p2align  4
-  .globl    _emu_context_load
-_emu_context_load:
+  .globl    _mrun_context_load
+_mrun_context_load:
   movq      %rdi, %rax
   movq      0(%rax), %rbx
   movq      8(%rax), %rbp
@@ -57,13 +57,13 @@ _emu_context_load:
   jmpq      *%r11
 
   .p2align  4
-  .globl    _emu_context_start
-_emu_context_start:
+  .globl    _mrun_context_start
+_mrun_context_start:
   .cfi_startproc
   .cfi_undefined rip
   callq     *%rbx
   movq      %r12, %rdi
-  callq     _emu_context_end
+  callq     _mrun_context_end
   ud2
   .cfi_endproc
 
@@ -101,17 +101,17 @@ _emu_context_start:
   .globl    _getcontext
 _getcontext:
   SAVE
-  b         _emu_getcontext_finish
+  b         _mrun_getcontext_finish
 
   .p2align  2
   .globl    _swapcontext
 _swapcontext:
   SAVE
-  b         _emu_swapcontext_finish
+  b         _mrun_swapcontext_finish
 
   .p2align  2
-  .globl    _emu_context_load
-_emu_context_load:
+  .globl    _mrun_context_load
+_mrun_context_load:
 #ifndef __LP64__
   mov       w0, w0
 #endif
@@ -139,8 +139,8 @@ _emu_context_load:
 
   // x30, the saved pc, is the address of this function when it starts, so ret above ends here.
   .p2align  2
-  .globl    _emu_context_start
-_emu_context_start:
+  .globl    _mrun_context_start
+_mrun_context_start:
   .cfi_startproc
   .cfi_undefined lr
 #ifdef __arm64e__
@@ -149,7 +149,7 @@ _emu_context_start:
   blr       x19
 #endif
   mov       x0, x20
-  bl        _emu_context_end
+  bl        _mrun_context_end
   brk       #0
   .cfi_endproc
 
@@ -170,17 +170,17 @@ _emu_context_start:
   .globl    _getcontext
 _getcontext:
   SAVE
-  b         _emu_getcontext_finish
+  b         _mrun_getcontext_finish
 
   .p2align  2
   .globl    _swapcontext
 _swapcontext:
   SAVE
-  b         _emu_swapcontext_finish
+  b         _mrun_swapcontext_finish
 
   .p2align  2
-  .globl    _emu_context_load
-_emu_context_load:
+  .globl    _mrun_context_load
+_mrun_context_load:
   mov       r12, r0
   ldmia     r12!, {r4-r11}
   ldr       sp, [r12], #4
@@ -190,11 +190,11 @@ _emu_context_load:
   bx        lr
 
   .p2align  2
-  .globl    _emu_context_start
-_emu_context_start:
+  .globl    _mrun_context_start
+_mrun_context_start:
   blx       r4
   mov       r0, r5
-  bl        _emu_context_end
+  bl        _mrun_context_end
   udf       #0
 
 #elif defined(__i386__)
@@ -218,17 +218,17 @@ _emu_context_start:
   .globl    _getcontext
 _getcontext:
   SAVE
-  jmp       _emu_getcontext_finish
+  jmp       _mrun_getcontext_finish
 
   .p2align  4
   .globl    _swapcontext
 _swapcontext:
   SAVE
-  jmp       _emu_swapcontext_finish
+  jmp       _mrun_swapcontext_finish
 
   .p2align  4
-  .globl    _emu_context_load
-_emu_context_load:
+  .globl    _mrun_context_load
+_mrun_context_load:
   movl      4(%esp), %eax
   movl      0(%eax), %ebx
   movl      4(%eax), %esi
@@ -242,11 +242,11 @@ _emu_context_load:
   jmpl      *%ecx
 
   .p2align  4
-  .globl    _emu_context_start
-_emu_context_start:
+  .globl    _mrun_context_start
+_mrun_context_start:
   calll     *%ebx
   subl      $12, %esp
   pushl     %esi
-  calll     _emu_context_end
+  calll     _mrun_context_end
   ud2
 #endif

@@ -1,16 +1,16 @@
 /* rand, random and their relatives with the sequences of macOS (Libc's rand.c and random.c): the same seed
    gives the same numbers. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <errno.h>
 
-extern void emu_lock(volatile int* lock);
-extern void emu_unlock(volatile int* lock);
+extern void mrun_lock(volatile int* lock);
+extern void mrun_unlock(volatile int* lock);
 extern long write(int, const void*, unsigned long);
 
 static volatile int rand_lock;
-EMU_FORK_LOCK(rand_lock, EMU_RANK_VALUE);
+MRUN_FORK_LOCK(rand_lock, MRUN_RANK_VALUE);
 
 /* rand_r: Park and Miller's minimal standard generator, with the seed taken as unsigned 32 bits. */
 int rand_r(unsigned* ctx) {
@@ -30,15 +30,15 @@ int rand_r(unsigned* ctx) {
 static unsigned rand_next = 1;
 
 void srand(unsigned seed) {
-  emu_lock(&rand_lock);
+  mrun_lock(&rand_lock);
   rand_next = seed;
-  emu_unlock(&rand_lock);
+  mrun_unlock(&rand_lock);
 }
 
 int rand(void) {
-  emu_lock(&rand_lock);
+  mrun_lock(&rand_lock);
   int r = rand_r(&rand_next);
-  emu_unlock(&rand_lock);
+  mrun_unlock(&rand_lock);
   return r;
 }
 
@@ -109,16 +109,16 @@ static void srandom_locked(unsigned x) {
 }
 
 long random(void) {
-  emu_lock(&rand_lock);
+  mrun_lock(&rand_lock);
   long r = random_locked();
-  emu_unlock(&rand_lock);
+  mrun_unlock(&rand_lock);
   return r;
 }
 
 void srandom(unsigned x) {
-  emu_lock(&rand_lock);
+  mrun_lock(&rand_lock);
   srandom_locked(x);
-  emu_unlock(&rand_lock);
+  mrun_unlock(&rand_lock);
 }
 
 static void save_state(void) {
@@ -135,7 +135,7 @@ char* initstate(unsigned seed, char* arg_state, size_t n) {
     write(2, msg, sizeof msg - 1);
     return 0;
   }
-  emu_lock(&rand_lock);
+  mrun_lock(&rand_lock);
   save_state();
   if (n < 32)
     rand_type = 0;
@@ -153,7 +153,7 @@ char* initstate(unsigned seed, char* arg_state, size_t n) {
   end_ptr = &state[rand_deg];
   srandom_locked(seed);
   save_state();
-  emu_unlock(&rand_lock);
+  mrun_unlock(&rand_lock);
   return ostate;
 }
 
@@ -162,7 +162,7 @@ char* setstate(const char* arg_state) {
   uint32_t type = new_state[0] % MAX_TYPES, rear = new_state[0] / MAX_TYPES;
   char* ostate = (char*)&state[-1];
 
-  emu_lock(&rand_lock);
+  mrun_lock(&rand_lock);
   save_state();
   rand_type = type;
   rand_deg = degrees[type];
@@ -173,6 +173,6 @@ char* setstate(const char* arg_state) {
     fptr = &state[(rear + rand_sep) % rand_deg];
   }
   end_ptr = &state[rand_deg];
-  emu_unlock(&rand_lock);
+  mrun_unlock(&rand_lock);
   return ostate;
 }

@@ -9,7 +9,7 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
-#include "emustdio.h"
+#include "mrunstdio.h"
 
 size_t strnlen(const char*, size_t);
 extern char** environ;
@@ -175,7 +175,7 @@ FILE* tmpfile(void) {
   if (fd < 0)
     return NULL;
   unlink(path);
-  fp = emu_stdio_new(fd, __SRW, O_RDWR);
+  fp = mrun_stdio_new(fd, __SRW, O_RDWR);
 
   if (!fp) {
     close(fd);
@@ -208,7 +208,7 @@ FILE* popen(const char* cmd, const char* type) {
   parent = reading ? fds[0] : fds[1];
   child = reading ? fds[1] : fds[0];
   target = reading ? 1 : 0;
-  fp = emu_stdio_new(parent, both ? __SRW : reading ? __SRD : __SWR, 0);
+  fp = mrun_stdio_new(parent, both ? __SRW : reading ? __SRD : __SWR, 0);
 
   if (!fp) {
     close(fds[0]);
@@ -231,7 +231,7 @@ FILE* popen(const char* cmd, const char* type) {
   if (!both || parent > 1) /* else the socket of the child has replaced it */
     posix_spawn_file_actions_addclose(&fa, parent);
   /* The command does not inherit the pipes of the earlier popen calls. */
-  n = emu_stdio_popen_fds(others, 63);
+  n = mrun_stdio_popen_fds(others, 63);
 
   for (i = 0; i < n; i++)
     posix_spawn_file_actions_addclose(&fa, others[i]);
@@ -245,17 +245,17 @@ FILE* popen(const char* cmd, const char* type) {
 
   if (err) {
     close(parent);
-    emu_stdio_discard(fp);
+    mrun_stdio_discard(fp);
     errno = err;
     return NULL;
   }
 
-  EMU_FX(fp)->pid = pid;
+  MRUN_FX(fp)->pid = pid;
   return fp;
 }
 
 int pclose(FILE* fp) {
-  int pid = EMU_FX(fp)->pid, status;
+  int pid = MRUN_FX(fp)->pid, status;
 
   if (!pid) {
     errno = ECHILD;
@@ -346,7 +346,7 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
   struct mem* m;
   FILE* fp;
 
-  if (emu_stdio_mode(mode, &o, &s))
+  if (mrun_stdio_mode(mode, &o, &s))
     return NULL;
   plus = s == __SRW;
 
@@ -371,7 +371,7 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
     m->own = 1;
   }
 
-  fp = m->buf ? emu_stdio_alloc() : NULL;
+  fp = m->buf ? mrun_stdio_alloc() : NULL;
 
   if (!fp) {
     if (m->own)
@@ -479,7 +479,7 @@ FILE* open_memstream(char** bufp, size_t* sizep) {
   }
 
   m->buf = calloc(1, 16);
-  fp = m->buf ? emu_stdio_alloc() : NULL;
+  fp = m->buf ? mrun_stdio_alloc() : NULL;
 
   if (!fp) {
     free(m->buf);
@@ -511,7 +511,7 @@ FILE* funopen(const void* cookie, int (*readfn)(void*, char*, int), int (*writef
     return NULL;
   }
 
-  fp = emu_stdio_alloc();
+  fp = mrun_stdio_alloc();
 
   if (!fp) {
     errno = ENOMEM;

@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <emunet.h>
+#include <mrunnet.h>
 
 #define RESULT_BUFFER 16384
 
@@ -50,7 +50,7 @@ int getaddrinfo(const char* host, const char* service, const struct addrinfo* hi
   a[3] = NETARG(buf);
   a[4] = RESULT_BUFFER;
   a[5] = a[6] = a[7] = 0;
-  r = emu_net_call(NET_GETADDRINFO, a);
+  r = mrun_net_call(NET_GETADDRINFO, a);
 
   if (r != 0) {
     free(buf);
@@ -141,7 +141,7 @@ int getnameinfo(const struct sockaddr* sa, socklen_t salen, char* host, socklen_
                 socklen_t servlen, int flags) {
   uint64_t a[8] = {NETARG(sa), salen, NETARG(host), host ? hostlen : 0, NETARG(serv), serv ? servlen : 0,
                    (uint64_t)flags};
-  long r = emu_net_call(NET_GETNAMEINFO, a);
+  long r = mrun_net_call(NET_GETNAMEINFO, a);
 
   if (r < 0)
     return r == -EFAULT ? EAI_SYSTEM : EAI_FAIL;

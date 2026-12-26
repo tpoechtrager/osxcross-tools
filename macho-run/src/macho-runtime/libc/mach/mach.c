@@ -1,4 +1,4 @@
-#include <emu-ptrauth.h>
+#include <mrun-ptrauth.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -64,7 +64,7 @@ int vm_remap(port_t task, u32* target, u32 size, u32 mask, int flags, port_t src
   return r;
 }
 
-extern long emu_mprotect(void*, size_t, int);
+extern long mrun_mprotect(void*, size_t, int);
 
 /* SET_MAXIMUM is accepted and changes nothing: there is no maximum protection. */
 int vm_protect(port_t task, u32 addr, u32 size, int set_maximum, int prot) {
@@ -74,11 +74,11 @@ int vm_protect(port_t task, u32 addr, u32 size, int set_maximum, int prot) {
 
   if (set_maximum)
     return 0;
-  r = emu_mprotect((void*)a, addr + size - a, prot & 7);
+  r = mrun_mprotect((void*)a, addr + size - a, prot & 7);
   return r == 0 ? 0 : r == -13 ? 2 : r == -12 ? 1 : 4; /* KERN_PROTECTION_FAILURE, KERN_INVALID_ADDRESS */
 }
 
-extern long emu_msync(void*, size_t, int);
+extern long mrun_msync(void*, size_t, int);
 
 /* msync of the pages of the range (ranlib and libtool call it on their mappings). VM_SYNC_ASYNCHRONOUS (1),
    VM_SYNC_SYNCHRONOUS (2) and VM_SYNC_INVALIDATE (4) become MS_ASYNC (1), MS_SYNC (0x10) and MS_INVALIDATE (2). */
@@ -87,7 +87,7 @@ int vm_msync(port_t task, u32 addr, u32 size, int flags) {
   long r;
   (void)task;
 
-  r = emu_msync((void*)a, addr + size - a, (flags & 1 ? 1 : 0x10) | (flags & 4 ? 2 : 0));
+  r = mrun_msync((void*)a, addr + size - a, (flags & 1 ? 1 : 0x10) | (flags & 4 ? 2 : 0));
   return r == 0 ? 0 : r == -12 ? 1 : 4; /* KERN_INVALID_ADDRESS, KERN_INVALID_ARGUMENT */
 }
 
@@ -125,8 +125,8 @@ int host_page_size(port_t host, u32* size) {
    numbers that mach_thread_self returns). The list is memory of vm_allocate, which the caller gives back with
    vm_deallocate. */
 extern unsigned mach_thread_self(void);
-extern unsigned emu_thread_ids(unsigned* out, unsigned max);
-extern long emu_thread_ctl(long op, unsigned thread, void* buffer, long size);
+extern unsigned mrun_thread_ids(unsigned* out, unsigned max);
+extern long mrun_thread_ctl(long op, unsigned thread, void* buffer, long size);
 
 int task_threads(port_t task, port_t** list, unsigned* count) {
   u32 a = 0;
@@ -137,7 +137,7 @@ int task_threads(port_t task, port_t** list, unsigned* count) {
   if (vm_allocate(task, &a, (u32)getpagesize(), 1) != 0)
     return 6; /* KERN_RESOURCE_SHORTAGE */
   *list = (port_t*)a;
-  n = emu_thread_ids((unsigned*)a, (unsigned)getpagesize() / sizeof(port_t));
+  n = mrun_thread_ids((unsigned*)a, (unsigned)getpagesize() / sizeof(port_t));
   if (!n) { /* never: the caller is one */
     (*list)[0] = mach_thread_self();
     n = 1;
@@ -193,11 +193,11 @@ static int state_layout(int flavor, unsigned* header, unsigned* size) {
 }
 
 int thread_suspend(port_t thread) {
-  return (int)emu_thread_ctl(0, thread, 0, 0);
+  return (int)mrun_thread_ctl(0, thread, 0, 0);
 }
 
 int thread_resume(port_t thread) {
-  return (int)emu_thread_ctl(1, thread, 0, 0);
+  return (int)mrun_thread_ctl(1, thread, 0, 0);
 }
 
 int thread_get_state(port_t thread, int flavor, unsigned* state, unsigned* count) {
@@ -207,7 +207,7 @@ int thread_get_state(port_t thread, int flavor, unsigned* state, unsigned* count
 
   if (!state_layout(flavor, &header, &size) || *count < size)
     return 4; /* KERN_INVALID_ARGUMENT */
-  n = emu_thread_ctl(2, thread, words, NWORDS);
+  n = mrun_thread_ctl(2, thread, words, NWORDS);
   if (n < 0)
     return (int)-n;
   if (n != NWORDS)
@@ -240,13 +240,13 @@ int thread_set_state(port_t thread, int flavor, const unsigned* state, unsigned 
 #if defined(__aarch64__)
   memcpy(words, state, 33 * sizeof *words);
 #ifdef __arm64e__
-  words[32] = EMU_FUNCTION_ADDRESS(words[32]);
+  words[32] = MRUN_FUNCTION_ADDRESS(words[32]);
 #endif
   words[33] = state[66];
 #else
   memcpy(words, state + header, sizeof words);
 #endif
-  return (int)emu_thread_ctl(3, thread, words, NWORDS);
+  return (int)mrun_thread_ctl(3, thread, words, NWORDS);
 }
 
 /* The guard exceptions of the task (task_info.h: TASK_EXC_GUARD_*): kept, not acted on. As measured on macOS 26, the

@@ -16,7 +16,7 @@ int main(void) {
 #define THREADS 3
 #define SIGNALS 1000
 
-extern int emu_has_avx2(void); /* cpu-x86_64.c: memcpy uses AVX2 */
+extern int mrun_has_avx2(void); /* cpu-x86_64.c: memcpy uses AVX2 */
 
 static void* (*volatile copy)(void*, const void*, size_t) = memcpy;
 static volatile int signals, bad_copies;
@@ -67,7 +67,7 @@ static void* run(void* arg) {
 }
 
 int main(void) {
-  if (!emu_has_avx2()) {
+  if (!mrun_has_avx2()) {
     puts("limit: no AVX2");
     return getenv("HOST_AVX2") ? 1 : 0;
   }

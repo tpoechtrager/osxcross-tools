@@ -27,27 +27,27 @@
 
 #define EXPORT __attribute__((visibility("default")))
 
-// --- Run loop (emu-cf-mach.h) -----------------------------------------------------------------------------------
+// --- Run loop (mrun-cf-mach.h) -----------------------------------------------------------------------------------
 // The messages of the runtime carry no vouchers.
-voucher_mach_msg_state_t emu_cf_voucher_mach_msg_adopt(mach_msg_header_t* msg) {
+voucher_mach_msg_state_t mrun_cf_voucher_mach_msg_adopt(mach_msg_header_t* msg) {
   (void)msg;
   return VOUCHER_MACH_MSG_STATE_UNCHANGED;
 }
 
-void emu_cf_voucher_mach_msg_revert(voucher_mach_msg_state_t state) {
+void mrun_cf_voucher_mach_msg_revert(voucher_mach_msg_state_t state) {
   (void)state;
 }
 
 // --- CFMachPort ------------------------------------------------------------------------------------------------------
 // CFMachPort.c is not part of swift-corelibs-foundation. The runtime table names its class; there are no instances.
-#ifndef EMU_CF_DARLING
-static CFStringRef emu_machport_copy_description(CFTypeRef cf) {
+#ifndef MRUN_CF_DARLING
+static CFStringRef mrun_machport_copy_description(CFTypeRef cf) {
   (void)cf;
   return NULL;
 }
 
 const CFRuntimeClass __CFMachPortClass = {
-    0, "CFMachPort", NULL, NULL, NULL, NULL, NULL, NULL, emu_machport_copy_description,
+    0, "CFMachPort", NULL, NULL, NULL, NULL, NULL, NULL, mrun_machport_copy_description,
 };
 #endif
 
@@ -57,7 +57,7 @@ EXPORT void __CFMachMessageCheckForAndDestroyUnsentMessage(kern_return_t kr, mac
 }
 
 // --- Functions of the Swift build that CoreFoundation for Darwin uses -------------------------------------------
-#ifndef EMU_CF_DARLING
+#ifndef MRUN_CF_DARLING
 Boolean _CFGetCurrentDirectory(char* path, int maxlen) {
   return getcwd(path, maxlen) != NULL;
 }
@@ -149,22 +149,22 @@ int issetugid(void) {
 }
 
 #ifdef __LP64__
-typedef struct mach_header_64 emu_mh;
-typedef struct segment_command_64 emu_seg;
-typedef struct section_64 emu_sect;
-#define EMU_LC_SEG LC_SEGMENT_64
+typedef struct mach_header_64 mrun_mh;
+typedef struct segment_command_64 mrun_seg;
+typedef struct section_64 mrun_sect;
+#define MRUN_LC_SEG LC_SEGMENT_64
 #else
-typedef struct mach_header emu_mh;
-typedef struct segment_command emu_seg;
-typedef struct section emu_sect;
-#define EMU_LC_SEG LC_SEGMENT
+typedef struct mach_header mrun_mh;
+typedef struct segment_command mrun_seg;
+typedef struct section mrun_sect;
+#define MRUN_LC_SEG LC_SEGMENT
 #endif
 
-static const emu_seg* find_seg(const emu_mh* mh, const char* segname) {
+static const mrun_seg* find_seg(const mrun_mh* mh, const char* segname) {
   const struct load_command* lc = (const struct load_command*)(mh + 1);
   for (uint32_t i = 0; i < mh->ncmds; i++, lc = (const struct load_command*)((const char*)lc + lc->cmdsize))
-    if (lc->cmd == EMU_LC_SEG && !strncmp(((const emu_seg*)lc)->segname, segname, 16))
-      return (const emu_seg*)lc;
+    if (lc->cmd == MRUN_LC_SEG && !strncmp(((const mrun_seg*)lc)->segname, segname, 16))
+      return (const mrun_seg*)lc;
   return NULL;
 }
 
@@ -174,18 +174,18 @@ const struct section_64* getsectbynamefromheader_64(const struct mach_header_64*
 #else
 const struct section* getsectbynamefromheader(const struct mach_header* mh, const char* segname, const char* sectname) {
 #endif
-  const emu_seg* seg = find_seg(mh, segname);
+  const mrun_seg* seg = find_seg(mh, segname);
   if (!seg)
     return NULL;
-  const emu_sect* s = (const emu_sect*)(seg + 1);
+  const mrun_sect* s = (const mrun_sect*)(seg + 1);
   for (uint32_t i = 0; i < seg->nsects; i++)
     if (!strncmp(s[i].sectname, sectname, 16))
       return &s[i];
   return NULL;
 }
 
-const emu_seg* getsegbyname(const char* segname) {
-  return find_seg((const emu_mh*)_dyld_get_image_header(0), segname);
+const mrun_seg* getsegbyname(const char* segname) {
+  return find_seg((const mrun_mh*)_dyld_get_image_header(0), segname);
 }
 
 const struct mach_header* _NSGetMachExecuteHeader(void) {
@@ -193,16 +193,16 @@ const struct mach_header* _NSGetMachExecuteHeader(void) {
 }
 
 // The runtime keeps no argc and argv for libraries; CoreFoundation then has no arguments of the process.
-static int emu_argc;
-static char* emu_argv[1];
-static char** emu_argvp = emu_argv;
+static int mrun_argc;
+static char* mrun_argv[1];
+static char** mrun_argvp = mrun_argv;
 
 int* _NSGetArgc(void) {
-  return &emu_argc;
+  return &mrun_argc;
 }
 
 char*** _NSGetArgv(void) {
-  return &emu_argvp;
+  return &mrun_argvp;
 }
 
 const struct fat_arch* NXFindBestFatArch(cpu_type_t type, cpu_subtype_t subtype, const struct fat_arch* archs,
@@ -319,12 +319,12 @@ int pthread_getugid_np(uid_t* uid, gid_t* gid) {
 }
 
 // CoreFoundation asks first in its initializer, which runs in the main thread.
-static pthread_t emu_main_thread;
+static pthread_t mrun_main_thread;
 
 pthread_t pthread_main_thread_np(void) {
-  if (!emu_main_thread && pthread_main_np())
-    emu_main_thread = pthread_self();
-  return emu_main_thread;
+  if (!mrun_main_thread && pthread_main_np())
+    mrun_main_thread = pthread_self();
+  return mrun_main_thread;
 }
 
 typedef unsigned int sysdir_search_path_enumeration_state;

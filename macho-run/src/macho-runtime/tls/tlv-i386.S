@@ -1,5 +1,5 @@
 // __tlv_bootstrap is the initial thunk of every thread-local descriptor {thunk, key, offset}. The loader
-// does not run dyld, so the thunk stays: it returns the address of the variable in eax (emu_tls_get in
+// does not run dyld, so the thunk stays: it returns the address of the variable in eax (mrun_tls_get in
 // tlv.c); the descriptor is in eax. It preserves every register except eax and ecx, as dyld's
 // tlv_get_addr does, and sets ecx to a poison value before it returns: a compiler that keeps a value in
 // ecx over the call must fail here, not only on a Mac.
@@ -21,7 +21,7 @@ __tlv_bootstrap:
   movdqa    %xmm6, 112(%esp)
   movdqa    %xmm7, 128(%esp)
   movl      %eax, (%esp)
-  call      _emu_tls_get
+  call      _mrun_tls_get
   movdqa    16(%esp), %xmm0
   movdqa    32(%esp), %xmm1
   movdqa    48(%esp), %xmm2

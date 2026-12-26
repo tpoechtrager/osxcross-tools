@@ -76,7 +76,7 @@ for p in x86_64-macos x86_64-sim arm64-macos arm64-ios i386 stat; do
   t "$p, its runtime is there" 42 "" "${R[@]}" "$OUT/$p"
 done
 t "undefined symbol, its runtime is there" 118 \
-  "macho-run: $OUT/undefined: undefined symbol _emu_not_there (the small C library of the emulator does not have it)" \
+  "macho-run: $OUT/undefined: undefined symbol _mrun_not_there (the small C library of the emulator does not have it)" \
   "${R[@]}" "$OUT/undefined"
 
 tree checkout x86_64 arm64 i386-macos

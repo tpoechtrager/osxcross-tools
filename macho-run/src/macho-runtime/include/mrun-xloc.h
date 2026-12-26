@@ -4,7 +4,7 @@ extern void* uselocale(void*);
 extern void* newlocale(int, const char*, void*);
 extern int freelocale(void*);
 
-static inline void* emu_enter_locale(void* loc) {
+static inline void* mrun_enter_locale(void* loc) {
   static void* c_locale;
 
   if (!loc) {
@@ -24,7 +24,7 @@ static inline void* emu_enter_locale(void* loc) {
 
 #define WITH(loc, expr)                                                                                                \
   do {                                                                                                                 \
-    void* old_ = emu_enter_locale(loc);                                                                                \
+    void* old_ = mrun_enter_locale(loc);                                                                               \
     __typeof__(expr) r_ = (expr);                                                                                      \
     uselocale(old_);                                                                                                   \
     return r_;                                                                                                         \

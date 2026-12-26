@@ -4,14 +4,14 @@
 
 typedef long time_t_;
 
-extern int emu_clock_ns(int id, uint64_t* ns);
+extern int mrun_clock_ns(int id, uint64_t* ns);
 
 /* With --fixed-clock both are 0. */
 long time(long* t) {
   uint64_t ns = 0;
   long s;
 
-  emu_clock_ns(0, &ns);
+  mrun_clock_ns(0, &ns);
   s = (long)(ns / 1000000000u);
   if (t)
     *t = s;
@@ -22,6 +22,6 @@ long time(long* t) {
 long clock(void) {
   uint64_t ns = 0;
 
-  emu_clock_ns(12, &ns);
+  mrun_clock_ns(12, &ns);
   return (long)(ns / 1000);
 }

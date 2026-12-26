@@ -1,6 +1,6 @@
 // The private interface of objc4 that the Darling sources use. The runtime has the functions that they import.
-#ifndef EMU_OBJC_INTERNAL_H
-#define EMU_OBJC_INTERNAL_H
+#ifndef MRUN_OBJC_INTERNAL_H
+#define MRUN_OBJC_INTERNAL_H
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <objc/NSObjCRuntime.h>

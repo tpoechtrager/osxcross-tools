@@ -7,14 +7,14 @@ char* getenv(const char* name) {
   char* r = 0;
   size_t n = strlen(name);
 
-  emu_lock(&env_lock);
+  mrun_lock(&env_lock);
   for (e = environ; e && *e; e++)
     if (!strncmp(*e, name, n) && (*e)[n] == '=') {
       r = *e + n + 1;
       break;
     }
 
-  emu_unlock(&env_lock);
+  mrun_unlock(&env_lock);
   /* The environment of a program starts empty (--env), but a program that looks for a tool (Clang for the linker)
      searches PATH: without a PATH of its own it gets the one that execvp uses. */
   if (!r && n == 4 && !strcmp(name, "PATH"))
@@ -59,7 +59,7 @@ static void env_release(char* s) {
 
   env_owned[i] = env_owned[--env_owned_count];
 
-  if (emu_heap_size(s))
+  if (mrun_heap_size(s))
     free(s);
 }
 
@@ -67,7 +67,7 @@ static void env_release(char* s) {
 static int env_append(char* s, size_t count) {
   char** v = environ;
 
-  if (v != env_array || emu_heap_size(v) < (count + 2) * sizeof(char*)) {
+  if (v != env_array || mrun_heap_size(v) < (count + 2) * sizeof(char*)) {
     v = malloc((2 * count + 8) * sizeof(char*));
 
     if (!v) {
@@ -77,7 +77,7 @@ static int env_append(char* s, size_t count) {
 
     if (count)
       memcpy(v, environ, count * sizeof(char*));
-    if (environ == env_array && emu_heap_size(env_array))
+    if (environ == env_array && mrun_heap_size(env_array))
       free(env_array);
     environ = env_array = v;
   }
@@ -108,7 +108,7 @@ static int setenv_locked(const char* name, const char* value, int overwrite) {
     return 0;
 
   /* The value may be part of the string that it replaces (getenv). */
-  if (e && *e && env_owned_index(*e) < env_owned_count && emu_heap_size(*e) >= n + vl + 2) {
+  if (e && *e && env_owned_index(*e) < env_owned_count && mrun_heap_size(*e) >= n + vl + 2) {
     memmove(*e + n + 1, value, vl + 1);
     return 0;
   }
@@ -139,9 +139,9 @@ static int setenv_locked(const char* name, const char* value, int overwrite) {
 }
 
 int setenv(const char* name, const char* value, int overwrite) {
-  emu_lock(&env_lock);
+  mrun_lock(&env_lock);
   int r = setenv_locked(name, value, overwrite);
-  emu_unlock(&env_lock);
+  mrun_unlock(&env_lock);
   return r;
 }
 
@@ -158,7 +158,7 @@ int unsetenv(const char* name) {
   n = strlen(name);
 
   /* The array may be the one of the stack: shift the pointers in place. */
-  emu_lock(&env_lock);
+  mrun_lock(&env_lock);
   for (e = o = environ; e && *e; e++)
     if (strncmp(*e, name, n) || (*e)[n] != '=')
       *o++ = *e;
@@ -171,7 +171,7 @@ int unsetenv(const char* name) {
     *o = 0;
   if (holds_name)
     env_release(holds_name);
-  emu_unlock(&env_lock);
+  mrun_unlock(&env_lock);
   return 0;
 }
 
@@ -187,7 +187,7 @@ int putenv(char* str) {
   }
 
   n = eq - str;
-  emu_lock(&env_lock);
+  mrun_lock(&env_lock);
   for (e = environ; e && *e; e++, count++)
     if (!strncmp(*e, str, n) && (*e)[n] == '=')
       break;
@@ -202,6 +202,6 @@ int putenv(char* str) {
     r = env_append(str, count);
   }
 
-  emu_unlock(&env_lock);
+  mrun_unlock(&env_lock);
   return r;
 }

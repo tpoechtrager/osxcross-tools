@@ -16,10 +16,10 @@ extern void* calloc(size_t, size_t);
 extern void* realloc(void*, size_t);
 extern void free(void*);
 extern size_t malloc_good_size(size_t);
-extern void* emu_aligned(size_t, size_t);
-extern size_t emu_heap_size(const void*);
-extern void emu_lock(volatile int* lock);
-extern void emu_unlock(volatile int* lock);
+extern void* mrun_aligned(size_t, size_t);
+extern size_t mrun_heap_size(const void*);
+extern void mrun_lock(volatile int* lock);
+extern void mrun_unlock(volatile int* lock);
 extern void malloc_zone_statistics(malloc_zone_t*, malloc_statistics_t*);
 
 /* The largest page size of a guest: the list fills whole pages, so that mprotect changes nothing else. */
@@ -27,7 +27,7 @@ extern void malloc_zone_statistics(malloc_zone_t*, malloc_statistics_t*);
 
 static size_t heap_zone_size(malloc_zone_t* z, const void* p) {
   (void)z;
-  return emu_heap_size(p);
+  return mrun_heap_size(p);
 }
 
 static void* heap_zone_malloc(malloc_zone_t* z, size_t n) {
@@ -42,7 +42,7 @@ static void* heap_zone_calloc(malloc_zone_t* z, size_t count, size_t n) {
 
 static void* heap_zone_valloc(malloc_zone_t* z, size_t n) {
   (void)z;
-  return emu_aligned((size_t)getpagesize(), n);
+  return mrun_aligned((size_t)getpagesize(), n);
 }
 
 static void heap_zone_free(malloc_zone_t* z, void* p) {
@@ -57,7 +57,7 @@ static void* heap_zone_realloc(malloc_zone_t* z, void* p, size_t n) {
 
 static void* heap_zone_memalign(malloc_zone_t* z, size_t align, size_t n) {
   (void)z;
-  return emu_aligned(align, n);
+  return mrun_aligned(align, n);
 }
 
 static malloc_zone_t default_zone;
@@ -140,7 +140,7 @@ static malloc_zone_t* purgeable_zone;
    the readers of the last one, so the caller may then free the zone. removal_lock orders the removals. */
 static volatile unsigned epoch, readers[2];
 static volatile int removal_lock;
-extern void emu_tyield(void);
+extern void mrun_tyield(void);
 
 static unsigned enter_zone_list(void) {
   for (;;) {
@@ -167,15 +167,15 @@ static malloc_zone_t* zone_at(unsigned i) {
 }
 
 /* The child of fork: the readers and removals of other threads do not exist. */
-void emu_zones_after_fork(void) {
+void mrun_zones_after_fork(void) {
   readers[0] = readers[1] = 0;
   removal_lock = 0;
 }
 
 /* fork (fork.c): no other thread changes the zones or allocates from one with locks of its own (AddressSanitizer). */
-void emu_zones_lock(int on) {
+void mrun_zones_lock(int on) {
   if (on)
-    emu_lock(&zone_lock);
+    mrun_lock(&zone_lock);
 
   for (unsigned i = 0; i < malloc_num_zones; i++) {
     malloc_zone_t* z = zone_list[i];
@@ -187,7 +187,7 @@ void emu_zones_lock(int on) {
   }
 
   if (!on)
-    emu_unlock(&zone_lock);
+    mrun_unlock(&zone_lock);
 }
 
 malloc_zone_t* malloc_default_zone(void) {
@@ -196,22 +196,22 @@ malloc_zone_t* malloc_default_zone(void) {
 
 /* As libmalloc: writable while it changes, read-only otherwise. */
 void malloc_zone_register(malloc_zone_t* z) {
-  emu_lock(&zone_lock);
+  mrun_lock(&zone_lock);
   if (malloc_num_zones < sizeof zone_list / sizeof *zone_list) {
     mprotect(zone_list, sizeof zone_list, PROT_READ | PROT_WRITE);
     __atomic_store_n(&zone_list[malloc_num_zones], z, __ATOMIC_RELEASE);
     __atomic_store_n(&malloc_num_zones, malloc_num_zones + 1, __ATOMIC_RELEASE);
     mprotect(zone_list, sizeof zone_list, PROT_READ);
   }
-  emu_unlock(&zone_lock);
+  mrun_unlock(&zone_lock);
 }
 
 void malloc_zone_unregister(malloc_zone_t* z) {
   unsigned i, old = 0;
   int removed = 0;
 
-  emu_lock(&removal_lock);
-  emu_lock(&zone_lock);
+  mrun_lock(&removal_lock);
+  mrun_lock(&zone_lock);
   for (i = 0; i < malloc_num_zones; i++)
     if (zone_list[i] == z) {
       mprotect(zone_list, sizeof zone_list, PROT_READ | PROT_WRITE);
@@ -224,10 +224,10 @@ void malloc_zone_unregister(malloc_zone_t* z) {
       removed = 1;
       break;
     }
-  emu_unlock(&zone_lock);
+  mrun_unlock(&zone_lock);
   while (removed && __atomic_load_n(&readers[old & 1], __ATOMIC_SEQ_CST))
-    emu_tyield();
-  emu_unlock(&removal_lock);
+    mrun_tyield();
+  mrun_unlock(&removal_lock);
 }
 
 /* A zone of its own page, read-only after creation (as on macOS since 10.7; malloc_set_zone_name unprotects it).
@@ -255,23 +255,23 @@ void malloc_destroy_zone(malloc_zone_t* z) {
 }
 
 malloc_zone_t* malloc_default_purgeable_zone(void) {
-  emu_lock(&zone_lock);
+  mrun_lock(&zone_lock);
   malloc_zone_t* z = purgeable_zone;
-  emu_unlock(&zone_lock);
+  mrun_unlock(&zone_lock);
 
   if (!z) {
     z = malloc_create_zone(0, 0);
     if (!z)
       return &default_zone;
     malloc_set_zone_name(z, "DefaultPurgeableMallocZone");
-    emu_lock(&zone_lock);
+    mrun_lock(&zone_lock);
     if (purgeable_zone) {
-      emu_unlock(&zone_lock);
+      mrun_unlock(&zone_lock);
       malloc_destroy_zone(z);
       return purgeable_zone;
     }
     purgeable_zone = z;
-    emu_unlock(&zone_lock);
+    mrun_unlock(&zone_lock);
   }
   return z;
 }
@@ -375,7 +375,7 @@ boolean_t malloc_zone_claimed_address(malloc_zone_t* z, void* p) {
 }
 
 size_t malloc_size(const void* p) {
-  size_t n = emu_heap_size(p);
+  size_t n = mrun_heap_size(p);
   unsigned e;
 
   if (n || !p)
@@ -392,7 +392,7 @@ size_t malloc_size(const void* p) {
 }
 
 void* valloc(size_t n) {
-  return emu_aligned((size_t)getpagesize(), n);
+  return mrun_aligned((size_t)getpagesize(), n);
 }
 
 kern_return_t malloc_get_all_zones(task_t task, memory_reader_t reader, vm_address_t** addresses, unsigned* count) {

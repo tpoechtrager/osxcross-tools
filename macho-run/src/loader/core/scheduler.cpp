@@ -1,6 +1,6 @@
 
 // The thread scheduler: block/wake, virtual time, deadlock detection (122), clrex between threads
-// and the preemption rule for __emulibc. See core/scheduler.h.
+// and the preemption rule for __mrunlibc. See core/scheduler.h.
 #include <algorithm>
 #include <chrono>
 #include <thread>
@@ -31,7 +31,7 @@ void Scheduler::setup(const Bytes& lib_img) {
   if (!lib_img.empty()) {
     for (const SegInfo& seg : machoSegments(lib_img)) {
       for (const Section& s : seg.secs) {
-        if (s.name == "__emulibc") {
+        if (s.name == "__mrunlibc") {
           libcLo = s.addr;
           libcHi = s.addr + s.size;
         }
@@ -166,7 +166,7 @@ Scheduler::Thread* Scheduler::pick() {
         sharedWaits = true;
 
         if (m.mem().read(th->key, &word, 4) && word != th->value) {
-          th->state = READY; // as after emu_fwake, HASRET and RET are set
+          th->state = READY; // as after mrun_fwake, HASRET and RET are set
         }
       }
 
@@ -410,7 +410,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   const ArchInfo& ai = m.arch();
 
   switch (num) {
-    case guest::Call::ThreadCreate: { // emu_tnew(block): block = entry, fn, arg, stack base, stack
+    case guest::Call::ThreadCreate: { // mrun_tnew(block): block = entry, fn, arg, stack base, stack
                                       // size, number of the thread
       uint64_t b[6];
 
@@ -454,7 +454,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
       break;
     }
 
-    case guest::Call::FutexWait: {   // emu_fwait(address, value, microseconds or -1): 0 woken, 1
+    case guest::Call::FutexWait: {  // mrun_fwait(address, value, microseconds or -1): 0 woken, 1
                                      // timeout, 2 the word was not equal to the value
       if ((uint32_t)mem.readWord(r0, 4) != (uint32_t)r1) {
         m.setRet(2);
@@ -465,7 +465,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
       break;
     }
 
-    case guest::Call::FutexWaitSig: { // emu_fwait_sig(address, value, microseconds or -1): as emu_fwait; 3: a
+    case guest::Call::FutexWaitSig: { // mrun_fwait_sig(address, value, microseconds or -1): as mrun_fwait; 3: a
                                       // signal of the guest ended the wait (or came before it)
       if (m.cpu().realThreads()) { // the helper waited, and a host signal ended the wait: 4 waits again
         m.setRet(m.sigs.interruptCall(false) ? 3 : 4);
@@ -487,7 +487,7 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
       break;
     }
 
-    case guest::Call::FutexWake: {   // emu_fwake(address, n or -1): the number woken
+    case guest::Call::FutexWake: {  // mrun_fwake(address, n or -1): the number woken
       int64_t n = ai.ws == 4 ? (int64_t)(int32_t)r1 : (int64_t)r1;
       m.setRet(wake(r0, n));
       break;
@@ -500,9 +500,9 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
 
       switch_ = true;
       m.cpu().stop();
-      break;                      // emu_tyield
+      break;                     // mrun_tyield
 
-    case guest::Call::ThreadExit: // emu_texit(tid): the thread ends; the word TID becomes 0 and its
+    case guest::Call::ThreadExit: // mrun_texit(tid): the thread ends; the word TID becomes 0 and its
                                   // waiters wake (like CLONE_CHILD_CLEARTID)
       cur->state = DONE;
       switch_ = true;

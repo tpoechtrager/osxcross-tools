@@ -1,7 +1,7 @@
 /* The comparison of strcmp and strncmp: the difference of the first differing bytes, at most N of them. The bytes of
    each string are only read up to its NUL or the end of the page, whatever the alignment of the two. */
-#ifndef EMU_STRING_STRING_COMPARE_H
-#define EMU_STRING_STRING_COMPARE_H
+#ifndef MRUN_STRING_STRING_COMPARE_H
+#define MRUN_STRING_STRING_COMPARE_H
 
 #include "vec.h"
 
@@ -67,7 +67,7 @@ static __attribute__((noinline, unused)) int string_diff_rest(const byte* a, con
       b += 16;
       n -= 16;
 #ifdef __x86_64__
-      if (emu_has_avx2())
+      if (mrun_has_avx2())
         return string_diff_avx2(a, b, n);
 #endif
       continue;

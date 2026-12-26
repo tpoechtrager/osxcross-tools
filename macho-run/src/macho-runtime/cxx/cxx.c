@@ -8,7 +8,7 @@ extern void* malloc(size_t);
 extern void abort(void);
 extern void free(void*);
 #include "cxa-atexit.h"
-extern void* emu_aligned(size_t, size_t);
+extern void* mrun_aligned(size_t, size_t);
 
 extern int* __error(void);
 
@@ -17,13 +17,13 @@ void* aligned_alloc(size_t align, size_t size) {
     *__error() = 22; /* EINVAL */
     return 0;
   }
-  return emu_aligned(align, size);
+  return mrun_aligned(align, size);
 }
 
 int posix_memalign(void** p, size_t align, size_t size) {
   if (align < sizeof(void*) || (align & (align - 1)))
     return 22;
-  void* q = emu_aligned(align, size);
+  void* q = mrun_aligned(align, size);
 
   if (!q)
     return 12;

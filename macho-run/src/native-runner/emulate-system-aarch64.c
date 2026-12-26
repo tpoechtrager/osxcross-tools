@@ -4,15 +4,15 @@
 
 enum { NZCV_Z = 4, NZCV_C = 2, NZCV_V = 1 };
 
-static uint64_t reg(const struct emu_state* s, unsigned r) {
+static uint64_t reg(const struct mrun_state* s, unsigned r) {
   return r == 31 ? 0 : s->x[r];
 }
 
-static void set_nzcv(struct emu_state* s, unsigned nzcv) {
+static void set_nzcv(struct mrun_state* s, unsigned nzcv) {
   *s->pstate = (*s->pstate & ~0xf0000000ull) | (uint64_t)nzcv << 28;
 }
 
-static void flag_manipulation(uint32_t insn, struct emu_state* s) {
+static void flag_manipulation(uint32_t insn, struct mrun_state* s) {
   unsigned nzcv = *s->pstate >> 28 & 15;
   int z = !!(nzcv & NZCV_Z), c = !!(nzcv & NZCV_C), v = !!(nzcv & NZCV_V);
 
@@ -41,11 +41,11 @@ static void flag_manipulation(uint32_t insn, struct emu_state* s) {
 
 /* The bits of PSTATE that a CPU without DIT or SSBS does not have. A program reads back what it has written: nothing else
  * depends on them. */
-static enum emu_result pstate_bit(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
+static enum mrun_result pstate_bit(enum a64_kind kind, uint32_t insn, struct mrun_state* s) {
   uint32_t bit = kind == A64_DIT ? 1u << 24 : 1u << 12; /* as in PSTATE and in the register of mrs */
 
   if (!s->bits)
-    return EMU_UNKNOWN;
+    return MRUN_UNKNOWN;
 
   if (insn >> 28 == 0xd && !(insn >> 20 & 1)) { /* msr with an immediate */
     *s->bits = (*s->bits & ~bit) | (insn >> 8 & 1 ? bit : 0);
@@ -56,69 +56,69 @@ static enum emu_result pstate_bit(enum a64_kind kind, uint32_t insn, struct emu_
     *s->bits = (*s->bits & ~bit) | ((uint32_t)reg(s, RD(insn)) & bit);
   }
 
-  return EMU_DONE;
+  return MRUN_DONE;
 }
 
 /* braa, blraa, retaa and their forms: the branch without the check of a signature, which no instruction has put there. */
-static enum emu_result branch(uint32_t insn, struct emu_state* s) {
+static enum mrun_result branch(uint32_t insn, struct mrun_state* s) {
   unsigned opc = insn >> 21 & 7;
   uint64_t target;
 
   if (!s->pc)
-    return EMU_UNKNOWN;
+    return MRUN_UNKNOWN;
   target = reg(s, opc == 2 ? 30 : RN(insn)); /* ret: always x30 */
   if (opc == 1)                               /* blr */
     s->x[30] = *s->pc + 4;
   *s->pc = target;
-  return EMU_JUMP;
+  return MRUN_JUMP;
 }
 
 /* ldraa and ldrab: a load of a doubleword with a signed offset of 10 bits, times 8, with or without writeback. */
-static enum emu_result load_authenticated(uint32_t insn, struct emu_state* s) {
+static enum mrun_result load_authenticated(uint32_t insn, struct mrun_state* s) {
   unsigned rn = RN(insn);
   uint64_t address = s->x[rn], value;
   int64_t offset = (int64_t)((uint64_t)(insn >> 22 & 1) << 63 | (uint64_t)(insn >> 12 & 511) << 54) >> 54;
 
   if (rn == 31 && address % 16)
-    return EMU_SP_ALIGN;
+    return MRUN_SP_ALIGN;
   address += (uint64_t)(offset * 8);
   if (access_read8(address, &value) == ACCESS_FAULT)
-    return EMU_FAULT;
+    return MRUN_FAULT;
 
   if (insn >> 11 & 1)
     s->x[rn] = address;
   if (RD(insn) != 31)
     s->x[RD(insn)] = value;
-  return EMU_DONE;
+  return MRUN_DONE;
 }
 
-enum emu_result emulate_system(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
+enum mrun_result emulate_system(enum a64_kind kind, uint32_t insn, struct mrun_state* s) {
   switch (kind) {
     case A64_FLAGM:
     case A64_FLAGM2:
       flag_manipulation(insn, s);
-      return EMU_DONE;
+      return MRUN_DONE;
     case A64_SB:
     case A64_SPECRES: /* a CPU without them has nothing to restrict predictions with: a barrier */
       __asm__ volatile("dsb sy\n\tisb" ::: "memory");
-      return EMU_DONE;
+      return MRUN_DONE;
     case A64_DIT:
     case A64_SSBS:
       return pstate_bit(kind, insn, s);
     case A64_DPB: /* dc cvap and cvadp: cvac, which faults on the same addresses */
     case A64_DPB2:
-      return access_clean(reg(s, RD(insn))) == ACCESS_FAULT ? EMU_FAULT : EMU_DONE;
+      return access_clean(reg(s, RD(insn))) == ACCESS_FAULT ? MRUN_FAULT : MRUN_DONE;
     case A64_PAUTH_BRANCH:
       return branch(insn, s);
     case A64_PAUTH_LOAD:
       return load_authenticated(insn, s);
     case A64_PAUTH_DATA: /* sign, authenticate and strip: the pointer stays as it is */
-      return EMU_DONE;
+      return MRUN_DONE;
     case A64_PACGA: /* there is no key: every code is 0 */
       if (RD(insn) != 31)
         s->x[RD(insn)] = 0;
-      return EMU_DONE;
+      return MRUN_DONE;
     default:
-      return EMU_UNKNOWN;
+      return MRUN_UNKNOWN;
   }
 }

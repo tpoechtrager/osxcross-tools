@@ -45,7 +45,7 @@ int main(void) {
   char top[64], a[96], b[96], cwd[1024], buf[64];
   struct stat st, st2;
   struct timespec ts[2] = {{1000000000, 5}, {1100000000, 7}};
-  snprintf(top, sizeof top, "/tmp/emu-fs-at-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-at-%d", (int)getpid());
   CHECK(mkdir(top, 0755) == 0);
   int d1 = open(top, O_RDONLY | O_DIRECTORY);
   CHECK(d1 >= 0);

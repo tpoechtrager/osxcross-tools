@@ -3,7 +3,7 @@
 # objects have the CFRuntimeBase of Darwin, so the constant strings that Clang emits (CFSTR) work.
 # swift-corelibs-foundation-$SCFV.tar.gz comes from GitHub, checked against its SHA-256; the headers of ICU come from
 # the tag of swift-foundation-icu with the same version. CoreFoundation is built without ICU (icu-stubs.c).
-# swift-corelibs-foundation.patch adapts the sources for this build; emu-cf.c has the rest. The file
+# swift-corelibs-foundation.patch adapts the sources for this build; mrun-cf.c has the rest. The file
 # corefoundation-runtime in the runtime directory tells selftest.sh that CoreFoundation is the real one.
 # It uses the variables and functions of build.sh: O, CF, TMPDIR, par, wait_jobs, dylib_link_as, run, step,
 # fetch_archive, install_dir.
@@ -12,7 +12,7 @@ SCFV=6.4.4
 SCFSUM=b1348bbb9975bded83626e930e288ded59874d139d2806eda71fca588cc2899f
 C=$B/src/macho-runtime/corefoundation
 SCF=$TMPDIR/swift-corelibs-foundation-swift-$SCFV-RELEASE
-if [ ! -f "$SCF/.emu-patched" ]; then
+if [ ! -f "$SCF/.mrun-patched" ]; then
   echo "Fetching swift-corelibs-foundation $SCFV into $SCF" >&2
   fetch_archive "$TMPDIR/swift-corelibs-foundation-$SCFV.tar.gz" "$SCFSUM" \
     "https://github.com/swiftlang/swift-corelibs-foundation/archive/refs/tags/swift-$SCFV-RELEASE.tar.gz" || {
@@ -25,8 +25,8 @@ if [ ! -f "$SCF/.emu-patched" ]; then
     echo "build.sh: swift-corelibs-foundation.patch does not apply" >&2
     exit 1
   }
-  touch "$scftmp/.emu-patched"
-  install_dir "$scftmp" "$SCF" .emu-patched
+  touch "$scftmp/.mrun-patched"
+  install_dir "$scftmp" "$SCF" .mrun-patched
 fi
 ICU=$TMPDIR/swift-foundation-icu-$SCFV
 # The commit of the tag. A checkout of another commit or with changed files is fetched again.
@@ -49,18 +49,18 @@ if ! icu_ok; then
 fi
 S=$SCF/Sources/CoreFoundation
 CFF="$CF -w -fblocks -fconstant-cfstrings -DCF_BUILDING_CF -DDEPLOYMENT_RUNTIME_SWIFT=0 -DDEPLOYMENT_RUNTIME_OBJC=0
-  -DHAVE_STRUCT_TIMESPEC -DEMU_CF=1 -DU_SHOW_CPLUSPLUS_API=0 -I$S/include -I$C/include -I$S/internalInclude
+  -DHAVE_STRUCT_TIMESPEC -DMRUN_CF=1 -DU_SHOW_CPLUSPLUS_API=0 -I$S/include -I$C/include -I$S/internalInclude
   -I$ICU/icuSources/include -include $S/internalInclude/CoreFoundation_Prefix.h"
-[ "$MACHO_RUN_ARCH" = arm64e ] && CFF="-include $C/emu-cf-ptrauth.h $CFF"
+[ "$MACHO_RUN_ARCH" = arm64e ] && CFF="-include $C/mrun-cf-ptrauth.h $CFF"
 mkdir -p "$O/cfobj"
 rm -f "$O"/cfobj/*.o
 for f in "$S"/*.c; do
   case ${f##*/} in CFWindowsUtilities.c | CFTimeZone_WindowsMapping.c) continue ;; esac
   x=
-  [ "${f##*/}" = CFRunLoop.c ] && x="-include $C/emu-cf-mach.h"
+  [ "${f##*/}" = CFRunLoop.c ] && x="-include $C/mrun-cf-mach.h"
   par clang $CFF $x -c "$f" -o "$O/cfobj/$(basename "$f" .c).o"
 done
-par clang $CFF -fvisibility=hidden -c "$C/emu-cf.c" -o "$O/cfobj/emu-cf.o"
+par clang $CFF -fvisibility=hidden -c "$C/mrun-cf.c" -o "$O/cfobj/mrun-cf.o"
 par clang $CFF -fvisibility=hidden -c "$C/icu-stubs.c" -o "$O/cfobj/icu-stubs.o"
 # The classes of Foundation that Xcode's ld imports from CoreFoundation (usrlib/foundation.c).
 par clang $CF -ffreestanding -fvisibility=hidden -DFOUNDATION_CLASSES='X(NSArray) X(NSDictionary) X(NSInputStream)' \

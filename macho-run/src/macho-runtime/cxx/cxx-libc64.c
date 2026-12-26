@@ -34,7 +34,7 @@ int __cxa_thread_atexit(void (*f)(void*), void* arg, void* dso) {
 }
 
 #if !defined(__arm__) /* the 32-bit ARM variants get these from cxx.c and unsupported.c */
-extern void* emu_aligned(size_t, size_t);
+extern void* mrun_aligned(size_t, size_t);
 extern void* malloc_default_zone(void);
 extern void* malloc_zone_memalign(void*, size_t, size_t);
 
@@ -53,7 +53,7 @@ void* aligned_alloc(size_t align, size_t size) {
 int posix_memalign(void** p, size_t align, size_t size) {
   if (align < sizeof(void*) || (align & (align - 1)))
     return 22;
-  void* q = emu_aligned(align, size);
+  void* q = mrun_aligned(align, size);
 
   if (!q)
     return 12;
@@ -194,20 +194,20 @@ int catclose(int c) {
 
 /* The number of the thread: libc++abi tells a recursive initialization of a static from one in another thread by it. */
 int pthread_mach_thread_np(void* t) {
-  extern unsigned emu_thread_number(unsigned long);
+  extern unsigned mrun_thread_number(unsigned long);
 
-  return t ? (int)emu_thread_number((unsigned long)t) : 0;
+  return t ? (int)mrun_thread_number((unsigned long)t) : 0;
 }
 
 extern void *__stdinp, *__stdoutp, *__stderrp;
 
-extern int emu_clock_ns(int id, uint64_t* ns);
+extern int mrun_clock_ns(int id, uint64_t* ns);
 
 /* With --fixed-clock: a clock that advances by a microsecond for every reading. */
 int clock_gettime(int clk, long* ts) {
   static long long fixed = 1000000LL * 1000000000LL;
   uint64_t ns;
-  int r = emu_clock_ns(clk, &ns);
+  int r = mrun_clock_ns(clk, &ns);
 
   if (r < 0)
     return -1;

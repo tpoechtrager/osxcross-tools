@@ -1,6 +1,6 @@
 #include "support/interface.h"
 #include "support/error.h"
-#include "../../macho-runtime/include/emu-interface.h"
+#include "../../macho-runtime/include/mrun-interface.h"
 
 void checkInterface(const std::string& path, long long number, const char* part, const char* rebuild) {
   if (number == MACHO_RUN_INTERFACE) {

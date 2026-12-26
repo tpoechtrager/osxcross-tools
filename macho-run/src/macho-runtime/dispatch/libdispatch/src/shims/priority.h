@@ -46,7 +46,7 @@
 #define _PTHREAD_PRIORITY_NEEDS_UNBIND_FLAG 0x01000000
 #endif
 #else // HAVE_PTHREAD_QOS_H
-#ifndef QOS_MIN_RELATIVE_PRIORITY // DISPATCH_EMU: <sys/qos.h> of newer SDKs has them
+#ifndef QOS_MIN_RELATIVE_PRIORITY // DISPATCH_MRUN: <sys/qos.h> of newer SDKs has them
 OS_ENUM(qos_class, unsigned int,
 	QOS_CLASS_USER_INTERACTIVE = 0x21,
 	QOS_CLASS_USER_INITIATED = 0x19,

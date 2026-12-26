@@ -1,5 +1,5 @@
-/* The printf engine of the C library: __emu_vformat writes the formatted text in pieces through a callback, so that
-   vfprintf, vsnprintf, vdprintf and the others share it (libc/stdio/printf.c). __emu_vwformat is the same engine for a wide
+/* The printf engine of the C library: __mrun_vformat writes the formatted text in pieces through a callback, so that
+   vfprintf, vsnprintf, vdprintf and the others share it (libc/stdio/printf.c). __mrun_vwformat is the same engine for a wide
    format and wide output (libc/stdio/stdio-wide.c): widths, precisions and %n count wide characters. Floating point values are
    converted exactly: the binary value is expanded into decimal digits and then rounded to the precision with ties to
    even, which is what Darwin's libc (gdtoa) and glibc do in the default rounding mode. */
@@ -9,14 +9,14 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include "emu-wformat.h"
+#include "mrun-wformat.h"
 
-#include "emu-locale.h"
+#include "mrun-locale.h"
 
-typedef void (*emu_put_fn)(void*, const char*, size_t);
-typedef void (*emu_wput_fn)(void*, const int*, size_t);
-int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap);
-int __emu_vwformat(emu_wput_fn wput, void* ctx, const int* wf, va_list ap);
+typedef void (*mrun_put_fn)(void*, const char*, size_t);
+typedef void (*mrun_wput_fn)(void*, const int*, size_t);
+int __mrun_vformat(mrun_put_fn put, void* ctx, const char* f, va_list ap);
+int __mrun_vwformat(mrun_wput_fn wput, void* ctx, const int* wf, va_list ap);
 
 extern size_t mbrtowc(int*, const char*, size_t, void*);
 extern int btowc(int);
@@ -36,10 +36,10 @@ extern int btowc(int);
 #define NLIMB (DMAX / 9 + 4)
 
 struct out {
-  emu_put_fn put;
-  emu_wput_fn wput; /* wide output, if wf is set */
-  const int* wf;    /* the wide format; NULL for narrow output */
-  const char* f0;   /* the start of the format that is parsed */
+  mrun_put_fn put;
+  mrun_wput_fn wput; /* wide output, if wf is set */
+  const int* wf;     /* the wide format; NULL for narrow output */
+  const char* f0;    /* the start of the format that is parsed */
   void* ctx;
   size_t n;
   int err;
@@ -121,9 +121,9 @@ static struct grouping grouping_for(const struct out* o, int flags) {
   struct grouping g = {0};
   long long state[2] = {0, 0};
 
-  if (!(flags & F_GROUP) || !emu_locale_ops)
+  if (!(flags & F_GROUP) || !mrun_locale_ops)
     return g;
-  g.sizes = emu_locale_ops->grouping(EMU_CURRENT_LOCALE, &g.sep);
+  g.sizes = mrun_locale_ops->grouping(MRUN_CURRENT_LOCALE, &g.sep);
 
   if (!*g.sizes || !*g.sep) {
     g.sizes = 0;
@@ -535,7 +535,7 @@ static void fmt_decimal(struct out* o, const struct fpv* v, char conv, int width
     emit(o, buf, (size_t)nb);
     nb = 0;
     if (point) {
-      const char* rp = emu_radix(EMU_CURRENT_LOCALE);
+      const char* rp = mrun_radix(MRUN_CURRENT_LOCALE);
 
       emit(o, rp, strlen(rp));
     }
@@ -665,7 +665,7 @@ static void fmt_hex(struct out* o, const struct fpv* v, char conv, int width, in
   }
 
   if (nd > 0 || (flags & F_ALT)) {
-    const char* rp = emu_radix(EMU_CURRENT_LOCALE);
+    const char* rp = mrun_radix(MRUN_CURRENT_LOCALE);
 
     emit(o, rp, strlen(rp));
   }
@@ -1287,16 +1287,16 @@ done:
   return (int)o.n;
 }
 
-int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
+int __mrun_vformat(mrun_put_fn put, void* ctx, const char* f, va_list ap) {
   struct out o = {.put = put, .ctx = ctx};
 
   return format(&o, f, ap);
 }
 
-int __emu_vwformat(emu_wput_fn wput, void* ctx, const int* wf, va_list ap) {
+int __mrun_vwformat(mrun_wput_fn wput, void* ctx, const int* wf, va_list ap) {
   struct out o = {.wput = wput, .wf = wf, .ctx = ctx};
   char local[256];
-  char* f = emu_narrow_format(wf, local, sizeof local, 0);
+  char* f = mrun_narrow_format(wf, local, sizeof local, 0);
   int r;
 
   if (!f) {

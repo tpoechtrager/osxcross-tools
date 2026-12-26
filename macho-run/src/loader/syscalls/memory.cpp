@@ -500,7 +500,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       return;
     }
 
-    case guest::Call::Discard: // emu_discard(addr, len): the heap gives free pages back; they read zeros. The pages of
+    case guest::Call::Discard: // mrun_discard(addr, len): the heap gives free pages back; they read zeros. The pages of
                                // a shared file mapping are skipped.
       if (badRange || !m.covered(r0, size)) {
         machine.setRet(-Invalid);

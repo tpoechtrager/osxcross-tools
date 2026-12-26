@@ -34,10 +34,10 @@ static void sink_put(void* ctx, const char* p, size_t n) {
 }
 
 /* libc/stdio/vformat.c */
-extern int __emu_vformat(void (*)(void*, const char*, size_t), void*, const char*, va_list);
+extern int __mrun_vformat(void (*)(void*, const char*, size_t), void*, const char*, va_list);
 
 static int vformat(struct sink* s, const char* f, va_list ap) {
-  return __emu_vformat(sink_put, s, f, ap);
+  return __mrun_vformat(sink_put, s, f, ap);
 }
 
 int vfprintf(FILE* fp, const char* f, va_list ap) {

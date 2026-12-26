@@ -540,7 +540,7 @@ void Syscalls::serveCall(uint64_t num) {
       sysSysInfo(r0, r1, r2);
       return;
 
-    case guest::Call::ThreadControl: // emu_thread_ctl(op, thread, buffer, size): see Scheduler::control
+    case guest::Call::ThreadControl: // mrun_thread_ctl(op, thread, buffer, size): see Scheduler::control
       machine.sched.control(r0, r1, r2, machine.reg(R_A3));
       return;
 

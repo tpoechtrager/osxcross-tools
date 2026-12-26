@@ -18,7 +18,7 @@
  * @APPLE_APACHE_LICENSE_HEADER_END@
  */
 // The classes of the objects that libSystem makes, after object.m and data.m of libdispatch (changed for macho-run).
-// What the methods call comes from the C library through struct emu_os_objects, and objc-runtime.c moves the classes
+// What the methods call comes from the C library through struct mrun_os_objects, and objc-runtime.c moves the classes
 // into the storage that the objects point to. The objects have one external reference count, that of libdispatch,
 // which dispatch_retain, -retain, objc_retain and CFRetain all change.
 // os/object.h declares the class OS_object with default visibility.
@@ -29,11 +29,11 @@
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <stdio.h>
-#include "../include/emu-objc.h"
+#include "../include/mrun-objc.h"
 
-const struct emu_os_objects* _emu_objc_os_objects(void) __attribute__((visibility("hidden")));
+const struct mrun_os_objects* _mrun_objc_os_objects(void) __attribute__((visibility("hidden")));
 void _objc_fatal(const char* fmt, ...) __attribute__((noreturn));
-#define OS (_emu_objc_os_objects())
+#define OS (_mrun_objc_os_objects())
 
 // Hidden: the classes that a program links against are those of libSystem.
 #define CLASS(name, super, ...) \

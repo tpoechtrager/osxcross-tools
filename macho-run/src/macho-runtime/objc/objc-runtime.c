@@ -19,7 +19,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "objc-private.h"
-#include "../include/emu-objc.h"
+#include "../include/mrun-objc.h"
 
 // --- Locks ------------------------------------------------------------------------------------------------------
 // runtime_lock: classes, selectors, protocols, method tables (recursive: the functions that take it call each other).
@@ -374,7 +374,7 @@ static void add_method_list(struct class_info* ci, const struct method_list* lis
       const char** selref = (const char**)(p + rel[0]);
       m->name = sel_registerName(*selref);
       m->types = rel[1] ? p + 4 + rel[1] : NULL;
-      m->imp = (IMP)EMU_SIGN_FUNCTION((uintptr_t)(p + 8 + rel[2]));
+      m->imp = (IMP)MRUN_SIGN_FUNCTION((uintptr_t)(p + 8 + rel[2]));
     } else {
       const struct objc_method* big = (const struct objc_method*)p;
       m->name = sel_registerName((const char*)big->name);
@@ -567,7 +567,7 @@ void objc_setForwardHandler(void* handler, void* stret_handler) {
   __atomic_store_n(&forward_stret_handler, stret_handler, __ATOMIC_RELEASE);
 }
 
-__attribute__((visibility("hidden"))) id _emu_objc_unrecognized(id self, SEL _cmd) {
+__attribute__((visibility("hidden"))) id _mrun_objc_unrecognized(id self, SEL _cmd) {
   Class cls = object_getClass(self);
   int meta = class_isMetaClass(cls);
   // objc4's default forward handler.
@@ -579,7 +579,7 @@ __attribute__((visibility("hidden"))) id _emu_objc_unrecognized(id self, SEL _cm
 // Called by objc_msgSend and the other messengers (objc-msg-*.S) with a pointer to the saved receiver register:
 // the IMP to jump to. A forwarding target replaces the receiver there. `start` is the class to start the search
 // in for objc_msgSendSuper, else NULL.
-IMP _emu_objc_lookup(id* receiver, SEL sel, Class start) {
+IMP _mrun_objc_lookup(id* receiver, SEL sel, Class start) {
   id self = *receiver;
   Class cls = start ? start : self->isa;
   struct class_info* ci = class_info(cls);
@@ -607,26 +607,26 @@ IMP _emu_objc_lookup(id* receiver, SEL sel, Class start) {
     id target = ((id(*)(id, SEL, SEL))ft)(self, SEL_forwardingTargetForSelector, sel);
     if (target && target != self) {
       *receiver = target;
-      return _emu_objc_lookup(receiver, sel, NULL);
+      return _mrun_objc_lookup(receiver, sel, NULL);
     }
   }
   void* handler = __atomic_load_n(&forward_handler, __ATOMIC_ACQUIRE);
-  return handler ? (IMP)handler : (IMP)_emu_objc_unrecognized;
+  return handler ? (IMP)handler : (IMP)_mrun_objc_unrecognized;
 }
 
 #if defined(__x86_64__)
 // For the _stret messengers, where the first argument is the result: a message that no method answers must not
 // reach a function of the ordinary kind.
-extern void _emu_objc_unrecognized_stret(void);
+extern void _mrun_objc_unrecognized_stret(void);
 
-IMP _emu_objc_lookup_stret(id* receiver, SEL sel, Class start) {
-  IMP imp = _emu_objc_lookup(receiver, sel, start);
-  if (imp == (IMP)_emu_objc_unrecognized)
-    return (IMP)_emu_objc_unrecognized_stret;
+IMP _mrun_objc_lookup_stret(id* receiver, SEL sel, Class start) {
+  IMP imp = _mrun_objc_lookup(receiver, sel, start);
+  if (imp == (IMP)_mrun_objc_unrecognized)
+    return (IMP)_mrun_objc_unrecognized_stret;
   void* handler = __atomic_load_n(&forward_handler, __ATOMIC_ACQUIRE);
   if (handler && imp == (IMP)handler) {
     void* stret = __atomic_load_n(&forward_stret_handler, __ATOMIC_ACQUIRE);
-    return stret ? (IMP)stret : (IMP)_emu_objc_unrecognized_stret;
+    return stret ? (IMP)stret : (IMP)_mrun_objc_unrecognized_stret;
   }
   return imp;
 }
@@ -636,13 +636,13 @@ IMP class_getMethodImplementation(Class cls, SEL sel) {
   if (!cls || !sel)
     return NULL;
   IMP imp = lookup_imp(cls, sel);
-  return imp ? imp : (IMP)_emu_objc_unrecognized;
+  return imp ? imp : (IMP)_mrun_objc_unrecognized;
 }
 
 IMP objc_msg_lookup(id self, SEL sel) {
   if (!self)
     return NULL;
-  return _emu_objc_lookup(&self, sel, NULL);
+  return _mrun_objc_lookup(&self, sel, NULL);
 }
 
 // --- +initialize -----------------------------------------------------------------------------------------------
@@ -773,7 +773,7 @@ static IMP own_load_method(const struct method_list* list) {
     if (list->entsize_and_flags & METHOD_LIST_SMALL) {
       const int32_t* rel = (const int32_t*)p;
       if (sel_registerName(*(const char**)(p + rel[0])) == SEL_load)
-        return (IMP)EMU_SIGN_FUNCTION((uintptr_t)(p + 8 + rel[2]));
+        return (IMP)MRUN_SIGN_FUNCTION((uintptr_t)(p + 8 + rel[2]));
     } else if (sel_registerName((const char*)((const struct objc_method*)p)->name) == SEL_load) {
       return ((const struct objc_method*)p)->imp;
     }
@@ -869,12 +869,12 @@ static void fork_prepare(void);
 static void fork_release(void);
 static void fork_child(void);
 
-static const struct emu_os_objects* os_objects;
+static const struct mrun_os_objects* os_objects;
 static void destruct_os_object(void* obj);
 void* objc_autoreleasePoolPush(void);
 void objc_autoreleasePoolPop(void* token);
 
-__attribute__((visibility("hidden"))) const struct emu_os_objects* _emu_objc_os_objects(void) {
+__attribute__((visibility("hidden"))) const struct mrun_os_objects* _mrun_objc_os_objects(void) {
   return os_objects;
 }
 
@@ -885,12 +885,12 @@ __attribute__((constructor)) static void objc_init(void) {
   // Of crt/mod-init.c and dispatch/objc-classes.c. The SDK's libSystem, which this library is linked against, does not
   // have them.
   void (*set_image_init_func)(void (*)(const void*)) =
-      (void (*)(void (*)(const void*)))dlsym(RTLD_DEFAULT, "emu_set_image_init_func");
-  const struct emu_os_objects* (*attach)(const struct emu_objc_hooks*) =
-      (const struct emu_os_objects* (*)(const struct emu_objc_hooks*))dlsym(RTLD_DEFAULT, "emu_objc_attach");
+      (void (*)(void (*)(const void*)))dlsym(RTLD_DEFAULT, "mrun_set_image_init_func");
+  const struct mrun_os_objects* (*attach)(const struct mrun_objc_hooks*) =
+      (const struct mrun_os_objects* (*)(const struct mrun_objc_hooks*))dlsym(RTLD_DEFAULT, "mrun_objc_attach");
   if (!set_image_init_func || !attach)
     _objc_fatal("the C library is older than libobjc: build the runtime again");
-  static const struct emu_objc_hooks hooks = {
+  static const struct mrun_objc_hooks hooks = {
     .retain = (void* (*)(void*))objc_retain,
     .release = (void (*)(void*))objc_release,
     .destruct = destruct_os_object,
@@ -906,7 +906,7 @@ __attribute__((constructor)) static void objc_init(void) {
 
 // --- Classes in libSystem -----------------------------------------------------------------------------------------
 // The objects of libSystem point to class structures in its own data, which are zeros until this library is loaded:
-// _NSConcrete*Block for blocks (32 words) and the classes of emu_os_objects (dispatch queues, os_log handles, ...;
+// _NSConcrete*Block for blocks (32 words) and the classes of mrun_os_objects (dispatch queues, os_log handles, ...;
 // five words). They become copies of the classes of NSObject.m and os-objects.m, as on Darwin, so that these objects
 // answer messages and the reference counting functions below.
 extern void* _NSConcreteStackBlock[32];
@@ -941,7 +941,7 @@ static void setup_library_classes(void) {
   move_class("__NSStackBlock__", _NSConcreteStackBlock);
   move_class("__NSMallocBlock__", _NSConcreteMallocBlock);
   move_class("__NSGlobalBlock__", _NSConcreteGlobalBlock);
-  for (const struct emu_os_class* c = os_objects->classes; c->name; c++)
+  for (const struct mrun_os_class* c = os_objects->classes; c->name; c++)
     move_class(c->name, c->storage);
 }
 
@@ -2212,26 +2212,26 @@ const char* class_getImageName(Class cls) {
 #else
 #define TRAMPOLINE_SIZE 32
 #endif
-extern char _emu_objc_block_trampolines[];
-void* _emu_objc_block_table[BLOCK_TRAMPOLINES];
+extern char _mrun_objc_block_trampolines[];
+void* _mrun_objc_block_table[BLOCK_TRAMPOLINES];
 static pthread_mutex_t block_imp_lock = PTHREAD_MUTEX_INITIALIZER;
 
 IMP imp_implementationWithBlock(id block) {
   void* copy = _Block_copy(block);
   pthread_mutex_lock(&block_imp_lock);
   for (int i = 0; i < BLOCK_TRAMPOLINES; i++)
-    if (!_emu_objc_block_table[i]) {
-      _emu_objc_block_table[i] = copy;
+    if (!_mrun_objc_block_table[i]) {
+      _mrun_objc_block_table[i] = copy;
       pthread_mutex_unlock(&block_imp_lock);
-      return (IMP)EMU_SIGN_FUNCTION((void*)(_emu_objc_block_trampolines + i * TRAMPOLINE_SIZE));
+      return (IMP)MRUN_SIGN_FUNCTION((void*)(_mrun_objc_block_trampolines + i * TRAMPOLINE_SIZE));
     }
   pthread_mutex_unlock(&block_imp_lock);
   _objc_fatal("imp_implementationWithBlock: all %d trampolines are in use", BLOCK_TRAMPOLINES);
 }
 
 static int trampoline_index(IMP imp) {
-  uintptr_t off = EMU_FUNCTION_ADDRESS(imp) - (uintptr_t)_emu_objc_block_trampolines;
-  if (EMU_FUNCTION_ADDRESS(imp) < (uintptr_t)_emu_objc_block_trampolines || off % TRAMPOLINE_SIZE ||
+  uintptr_t off = MRUN_FUNCTION_ADDRESS(imp) - (uintptr_t)_mrun_objc_block_trampolines;
+  if (MRUN_FUNCTION_ADDRESS(imp) < (uintptr_t)_mrun_objc_block_trampolines || off % TRAMPOLINE_SIZE ||
       off / TRAMPOLINE_SIZE >= BLOCK_TRAMPOLINES)
     return -1;
   return (int)(off / TRAMPOLINE_SIZE);
@@ -2239,16 +2239,16 @@ static int trampoline_index(IMP imp) {
 
 id imp_getBlock(IMP imp) {
   int i = trampoline_index(imp);
-  return i < 0 ? nil : (id)_emu_objc_block_table[i];
+  return i < 0 ? nil : (id)_mrun_objc_block_table[i];
 }
 
 BOOL imp_removeBlock(IMP imp) {
   int i = trampoline_index(imp);
-  if (i < 0 || !_emu_objc_block_table[i])
+  if (i < 0 || !_mrun_objc_block_table[i])
     return NO;
   pthread_mutex_lock(&block_imp_lock);
-  void* b = _emu_objc_block_table[i];
-  _emu_objc_block_table[i] = NULL;
+  void* b = _mrun_objc_block_table[i];
+  _mrun_objc_block_table[i] = NULL;
   pthread_mutex_unlock(&block_imp_lock);
   _Block_release(b);
   return YES;

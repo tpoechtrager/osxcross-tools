@@ -9,9 +9,9 @@
 #include <wchar.h>
 #include <string.h>
 #include <time.h>
-#include <emu-locale.h>
+#include <mrun-locale.h>
 
-extern int emu_tm_utc_offset(const struct tm* t); /* time-zone.c */
+extern int mrun_tm_utc_offset(const struct tm* t); /* time-zone.c */
 
 static const char* const day_name[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
 static const char* const mon_name[12] = {"January", "February", "March",     "April",   "May",      "June",
@@ -49,7 +49,7 @@ static void put_name(struct out* o, int i, int count, int first, const char* con
     return;
   }
 
-  const char* s = emu_time_string(o->loc, first + i, 0);
+  const char* s = mrun_time_string(o->loc, first + i, 0);
 
   if (s)
     put_string(o, s);
@@ -138,12 +138,12 @@ static void conversion(struct out* o, char c, const struct tm* t) {
   int hour12 = t->tm_hour % 12 ? t->tm_hour % 12 : 12;
 
   switch (c) {
-    case 'a': put_name(o, t->tm_wday, 7, EMU_TIME_ABDAY, day_name, 1, "?"); break;
-    case 'A': put_name(o, t->tm_wday, 7, EMU_TIME_DAY, day_name, 0, "?"); break;
+    case 'a': put_name(o, t->tm_wday, 7, MRUN_TIME_ABDAY, day_name, 1, "?"); break;
+    case 'A': put_name(o, t->tm_wday, 7, MRUN_TIME_DAY, day_name, 0, "?"); break;
     case 'b':
-    case 'h': put_name(o, t->tm_mon, 12, EMU_TIME_ABMON, mon_name, 1, "?"); break;
-    case 'B': put_name(o, t->tm_mon, 12, EMU_TIME_MON, mon_name, 0, "?"); break;
-    case 'c': format(o, emu_time_string(o->loc, EMU_TIME_C, "%a %b %e %H:%M:%S %Y"), t); break;
+    case 'h': put_name(o, t->tm_mon, 12, MRUN_TIME_ABMON, mon_name, 1, "?"); break;
+    case 'B': put_name(o, t->tm_mon, 12, MRUN_TIME_MON, mon_name, 0, "?"); break;
+    case 'c': format(o, mrun_time_string(o->loc, MRUN_TIME_C, "%a %b %e %H:%M:%S %Y"), t); break;
     case 'C': put_year(o, year, 1, 0); break;
     case 'd': put_num(o, t->tm_mday, 2, '0'); break;
     case 'D': format(o, "%m/%d/%y", t); break;
@@ -165,9 +165,9 @@ static void conversion(struct out* o, char c, const struct tm* t) {
     case 'M': put_num(o, t->tm_min, 2, '0'); break;
     case 'n': put(o, "\n", 1); break;
     case 'p':
-      put_string(o, t->tm_hour < 12 ? emu_time_string(o->loc, EMU_TIME_AM, "AM") : emu_time_string(o->loc, EMU_TIME_PM, "PM"));
+      put_string(o, t->tm_hour < 12 ? mrun_time_string(o->loc, MRUN_TIME_AM, "AM") : mrun_time_string(o->loc, MRUN_TIME_PM, "PM"));
       break;
-    case 'r': format(o, emu_time_string(o->loc, EMU_TIME_AMPM, "%I:%M:%S %p"), t); break;
+    case 'r': format(o, mrun_time_string(o->loc, MRUN_TIME_AMPM, "%I:%M:%S %p"), t); break;
     case 'R': format(o, "%H:%M", t); break;
     case 's': {
       struct tm copy = *t;
@@ -177,7 +177,7 @@ static void conversion(struct out* o, char c, const struct tm* t) {
     case 'S': put_num(o, t->tm_sec, 2, '0'); break;
     case 't': put(o, "\t", 1); break;
     case 'T': format(o, "%H:%M:%S", t); break;
-    case 'X': format(o, emu_time_string(o->loc, EMU_TIME_X, "%H:%M:%S"), t); break;
+    case 'X': format(o, mrun_time_string(o->loc, MRUN_TIME_X, "%H:%M:%S"), t); break;
     case 'u': put_num(o, t->tm_wday ? t->tm_wday : 7, 1, '0'); break;
     case 'U': put_num(o, (t->tm_yday + 7 - t->tm_wday) / 7, 2, '0'); break;
     case 'V': {
@@ -188,14 +188,14 @@ static void conversion(struct out* o, char c, const struct tm* t) {
     case 'v': format(o, "%e-%b-%Y", t); break;
     case 'w': put_num(o, t->tm_wday, 1, '0'); break;
     case 'W': put_num(o, (t->tm_yday + 7 - (t->tm_wday ? t->tm_wday - 1 : 6)) / 7, 2, '0'); break;
-    case 'x': format(o, emu_time_string(o->loc, EMU_TIME_DATE, "%m/%d/%y"), t); break;
+    case 'x': format(o, mrun_time_string(o->loc, MRUN_TIME_DATE, "%m/%d/%y"), t); break;
     case 'y': put_year(o, year, 0, 1); break;
     case 'Y': put_year(o, year, 1, 1); break;
     case 'z': {
       if (t->tm_isdst < 0)
         break;
 
-      int off = emu_tm_utc_offset(t);
+      int off = mrun_tm_utc_offset(t);
       char sign = off < 0 ? '-' : '+';
 
       if (off < 0)
@@ -262,7 +262,7 @@ static size_t format_locale(char* buf, size_t size, const char* f, const struct 
 }
 
 size_t strftime(char* buf, size_t size, const char* f, const struct tm* t) {
-  return format_locale(buf, size, f, t, EMU_CURRENT_LOCALE);
+  return format_locale(buf, size, f, t, MRUN_CURRENT_LOCALE);
 }
 
 size_t strftime_l(char* buf, size_t size, const char* f, const struct tm* t, void* loc) {

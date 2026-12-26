@@ -2,9 +2,9 @@
    for a service that does not exist: asynchronously, once. */
 #include <dispatch/dispatch.h>
 
-#include <emu-objc.h>
+#include <mrun-objc.h>
 
-extern struct emu_os_object xpc_error_connection_invalid __asm__("__xpc_error_connection_invalid");
+extern struct mrun_os_object xpc_error_connection_invalid __asm__("__xpc_error_connection_invalid");
 
 /* macOS runs the barrier on the target queue of the connection, which is not kept here. */
 void xpc_connection_send_barrier(void* c, void (^barrier)(void)) {

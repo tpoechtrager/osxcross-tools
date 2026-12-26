@@ -46,7 +46,7 @@ DISPATCH_STATIC_GLOBAL(bool _dispatch_timers_force_max_leeway);
 DISPATCH_STATIC_GLOBAL(dispatch_once_t _dispatch_kq_poll_pred);
 DISPATCH_STATIC_GLOBAL(struct dispatch_muxnote_bucket_s _dispatch_sources[DSL_HASH_SIZE]);
 
-#if defined(__APPLE__) || DISPATCH_EMU
+#if defined(__APPLE__) || DISPATCH_MRUN
 #define DISPATCH_NOTE_CLOCK_WALL      NOTE_NSECONDS | NOTE_MACH_CONTINUOUS_TIME
 #define DISPATCH_NOTE_CLOCK_MONOTONIC NOTE_MACHTIME | NOTE_MACH_CONTINUOUS_TIME
 #define DISPATCH_NOTE_CLOCK_UPTIME    NOTE_MACHTIME
@@ -501,7 +501,7 @@ _dispatch_kevent_merge(dispatch_unote_t du, dispatch_kevent_t ke)
 			os_atomic_rmw_loop2o(du._dr, ds_pending_data, odata, ndata, relaxed, {
 				ndata = DISPATCH_SOURCE_GET_DATA(odata) | value;
 			});
-#if HAVE_MACH || DISPATCH_EMU
+#if HAVE_MACH || DISPATCH_MRUN
 		} else if (du._du->du_filter == EVFILT_MACHPORT) {
 			data = DISPATCH_MACH_RECV_MESSAGE;
 			os_atomic_store2o(du._dr, ds_pending_data, data, relaxed);
@@ -1151,10 +1151,10 @@ _dispatch_unote_register_muxed(dispatch_unote_t du)
 	bool installed = true;
 
 	dmn = _dispatch_muxnote_find(dmb, du._du->du_ident, du._du->du_filter);
-#if DISPATCH_EMU
+#if DISPATCH_MRUN
 	// The port of an earlier source is gone, and its name may stand for another
 	// one: that muxnote stays for the earlier sources, this one gets its own.
-	if (dmn && _dispatch_emu_mach_gone(&dmn->dmn_kev)) {
+	if (dmn && _dispatch_mrun_mach_gone(&dmn->dmn_kev)) {
 		dmn = NULL;
 	}
 #endif
@@ -2397,7 +2397,7 @@ _dispatch_event_loop_timer_program(dispatch_timer_heap_t dth, uint32_t tidx,
 #endif
 	};
 	(void)leeway; // if !DISPATCH_HAVE_TIMER_COALESCING
-#if DISPATCH_EMU && !defined(__LP64__)
+#if DISPATCH_MRUN && !defined(__LP64__)
 	// The data of a 32-bit kevent cannot hold the deadline: kevent-local.c
 	// gets its address instead.
 	static uint64_t targets[DISPATCH_TIMER_COUNT];
@@ -3178,7 +3178,7 @@ const dispatch_source_type_s _dispatch_mach_type_send = {
 };
 
 #endif // HAVE_MACH
-#if DISPATCH_EMU
+#if DISPATCH_MRUN
 
 static dispatch_unote_t
 _dispatch_source_mach_send_create(dispatch_source_type_t dst,
@@ -3198,7 +3198,7 @@ _dispatch_source_mach_send_create(dispatch_source_type_t dst,
 // accepted, but never reported.
 const dispatch_source_type_s _dispatch_source_type_mach_send = {
 	.dst_kind       = "mach_send",
-	.dst_filter     = EVFILT_EMU_MACH_SEND,
+	.dst_filter     = EVFILT_MRUN_MACH_SEND,
 	.dst_flags      = EV_CLEAR,
 	.dst_mask       = DISPATCH_MACH_SEND_DEAD|DISPATCH_MACH_SEND_POSSIBLE,
 	.dst_action     = DISPATCH_UNOTE_ACTION_SOURCE_OR_FFLAGS,
@@ -3209,7 +3209,7 @@ const dispatch_source_type_s _dispatch_source_type_mach_send = {
 	.dst_merge_evt  = _dispatch_source_merge_evt,
 };
 
-#endif // DISPATCH_EMU
+#endif // DISPATCH_MRUN
 #pragma mark mach recv / reply
 #if HAVE_MACH
 
@@ -3293,7 +3293,7 @@ out:
 }
 
 #endif // HAVE_MACH
-#if HAVE_MACH || DISPATCH_EMU
+#if HAVE_MACH || DISPATCH_MRUN
 const dispatch_source_type_s _dispatch_source_type_mach_recv = {
 	.dst_kind       = "mach_recv",
 	.dst_filter     = EVFILT_MACHPORT,
@@ -3311,7 +3311,7 @@ const dispatch_source_type_s _dispatch_source_type_mach_recv = {
 
 	.dst_per_trigger_qos = true,
 };
-#endif // HAVE_MACH || DISPATCH_EMU
+#endif // HAVE_MACH || DISPATCH_MRUN
 #if HAVE_MACH
 
 static void

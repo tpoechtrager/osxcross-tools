@@ -8,7 +8,7 @@ extern int iswspace(int);
 
 /* The copy of wf, in local if it fits, else allocated (NULL if that fails). A character above 127 becomes the byte
    0x80, which means nothing to the parsers; with spaces, a wide space becomes ' '. */
-static inline char* emu_narrow_format(const int* wf, char* local, size_t nlocal, int spaces) {
+static inline char* mrun_narrow_format(const int* wf, char* local, size_t nlocal, int spaces) {
   size_t n = 0, i;
   char* f = local;
 

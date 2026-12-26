@@ -6,14 +6,14 @@
 #include <stdarg.h>
 #include <string.h>
 #include <sys/ioctl.h>
-#include <emunet.h>
-#include <emu-extras.h>
+#include <mrunnet.h>
+#include <mrun-extras.h>
 #include <stdlib.h>
 #include <termios.h>
 #include <unistd.h>
-#include <emu-old-sdk.h>
+#include <mrun-old-sdk.h>
 
-extern long emu_terminal_info(long fd); /* -1 or rows << 16 | columns */
+extern long mrun_terminal_info(long fd); /* -1 or rows << 16 | columns */
 
 /* A descriptor that is not open gives EBADF where macOS says so; an open one that is no terminal gives ENOTTY. */
 static int not_open(int fd) {
@@ -21,7 +21,7 @@ static int not_open(int fd) {
 }
 
 int isatty(int fd) {
-  if (emu_terminal_info(fd) >= 0)
+  if (mrun_terminal_info(fd) >= 0)
     return 1;
 
   errno = not_open(fd) ? EBADF : ENOTTY;
@@ -29,7 +29,7 @@ int isatty(int fd) {
 }
 
 static int get_winsize(int fd, struct winsize* ws) {
-  long info = emu_terminal_info(fd);
+  long info = mrun_terminal_info(fd);
 
   if (info < 0) {
     errno = not_open(fd) ? EBADF : ENOTTY;
@@ -48,8 +48,8 @@ static long term_call(int op, uint64_t a0, uint64_t a1, uint64_t a2) {
   long r;
 
   do { /* a handler with SA_RESTART interrupted the call */
-    r = emu_extras(op, block);
-  } while (r == -EMU_NET_RETRY);
+    r = mrun_extras(op, block);
+  } while (r == -MRUN_NET_RETRY);
 
   if (r < 0) {
     errno = r == -ENOTTY && not_open((int)a0) ? EBADF : (int)-r;
@@ -60,7 +60,7 @@ static long term_call(int op, uint64_t a0, uint64_t a1, uint64_t a2) {
 }
 
 int tcgetattr(int fd, struct termios* t) {
-  struct emu_termios e;
+  struct mrun_termios e;
 
   if (term_call(EXTRAS_TERM_GET, (uint64_t)(int64_t)fd, (uint64_t)(uintptr_t)&e, 0) < 0)
     return -1;
@@ -76,7 +76,7 @@ int tcgetattr(int fd, struct termios* t) {
 }
 
 int tcsetattr(int fd, int actions, const struct termios* t) {
-  struct emu_termios e;
+  struct mrun_termios e;
 
   actions &= ~TCSASOFT;
 
@@ -193,7 +193,7 @@ int ioctl(int fd, unsigned long req, ...) {
 
   if (req == FIONBIO || req == FIONREAD || req == SIOCATMARK) {
     uint64_t a[8] = {(uint64_t)fd, req == FIONBIO ? 0 : req == FIONREAD ? 1 : 2, (uint64_t)(uintptr_t)arg};
-    long r = emu_net_call(NET_IOCTL, a);
+    long r = mrun_net_call(NET_IOCTL, a);
 
     if (r < 0) {
       errno = (int)-r;

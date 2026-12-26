@@ -2,17 +2,17 @@
    (src/loader/syscalls/semaphores.cpp), so that other processes share them. sem_init, sem_getvalue and sem_destroy
    fail with ENOSYS, as on macOS. A sem_t* is an entry of `slots`, which holds the loader's number plus one; another
    pointer, or one that sem_close has closed, is EBADF. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stddef.h>
 
 typedef int sem_t;
 
-extern long emu_sem_open(const char* name, long oflag, long mode, long value);
-extern long emu_sem(long op, long arg);
-extern void emu_lock(volatile int*);
-extern void emu_unlock(volatile int*);
+extern long mrun_sem_open(const char* name, long oflag, long mode, long value);
+extern long mrun_sem(long op, long arg);
+extern void mrun_lock(volatile int*);
+extern void mrun_unlock(volatile int*);
 
 enum { SEM_CLOSE = 0, SEM_POST = 1, SEM_TRYWAIT = 2, SEM_WAIT = 3, SEM_UNLINK = 4 };
 #define SEM_RETRY 0x4000 /* the thread has waited a while: call again */
@@ -21,7 +21,7 @@ enum { SEM_CLOSE = 0, SEM_POST = 1, SEM_TRYWAIT = 2, SEM_WAIT = 3, SEM_UNLINK = 
 
 static sem_t slots[NSLOTS];
 static volatile int slot_lock;
-EMU_FORK_LOCK(slot_lock, EMU_RANK_VALUE);
+MRUN_FORK_LOCK(slot_lock, MRUN_RANK_VALUE);
 
 static int fail(long r) {
   errno = (int)-r;
@@ -45,40 +45,40 @@ sem_t* sem_open(const char* name, int oflag, ...) {
     va_end(ap);
   }
 
-  long n = emu_sem_open(name, oflag, mode, value);
+  long n = mrun_sem_open(name, oflag, mode, value);
 
   if (n < 0) {
     errno = (int)-n;
     return (sem_t*)-1; /* SEM_FAILED */
   }
 
-  emu_lock(&slot_lock);
+  mrun_lock(&slot_lock);
   for (int i = 0; i < NSLOTS; i++)
     if (!slots[i]) {
       slots[i] = (sem_t)n + 1;
-      emu_unlock(&slot_lock);
+      mrun_unlock(&slot_lock);
       return &slots[i];
     }
-  emu_unlock(&slot_lock);
-  emu_sem(SEM_CLOSE, n);
+  mrun_unlock(&slot_lock);
+  mrun_sem(SEM_CLOSE, n);
   errno = EMFILE;
   return (sem_t*)-1;
 }
 
 int sem_close(sem_t* s) {
-  emu_lock(&slot_lock);
+  mrun_lock(&slot_lock);
   long n = number(s);
   if (n >= 0)
     *s = 0;
-  emu_unlock(&slot_lock);
+  mrun_unlock(&slot_lock);
   if (n < 0)
     return fail(-EBADF);
-  long r = emu_sem(SEM_CLOSE, n);
+  long r = mrun_sem(SEM_CLOSE, n);
   return r < 0 ? fail(r) : 0;
 }
 
 int sem_unlink(const char* name) {
-  long r = emu_sem(SEM_UNLINK, (long)name);
+  long r = mrun_sem(SEM_UNLINK, (long)name);
   return r < 0 ? fail(r) : 0;
 }
 
@@ -88,7 +88,7 @@ static int op(sem_t* s, int what) {
   if (n < 0)
     return fail(-EBADF);
   do
-    r = emu_sem(what, n);
+    r = mrun_sem(what, n);
   while (r == -SEM_RETRY);
   return r < 0 ? fail(r) : 0;
 }

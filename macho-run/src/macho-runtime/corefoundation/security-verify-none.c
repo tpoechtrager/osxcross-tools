@@ -1,7 +1,7 @@
-// emu_sec_verify of a Security without LibreSSL (CORE=1, or the library security was left out): nothing is trusted.
+// mrun_sec_verify of a Security without LibreSSL (CORE=1, or the library security was left out): nothing is trusted.
 #include "security-verify.h"
 
-bool emu_sec_verify(const EmuSecTrustInput* input, CFArrayRef* chain, CFErrorRef* error) {
+bool mrun_sec_verify(const MrunSecTrustInput* input, CFArrayRef* chain, CFErrorRef* error) {
   (void)input;
 
   if (chain) {

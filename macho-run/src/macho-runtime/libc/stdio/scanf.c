@@ -8,9 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "emu-wformat.h"
+#include "mrun-wformat.h"
 
-#include "emu-locale.h"
+#include "mrun-locale.h"
 
 extern double strtod(const char*, char**);
 extern float strtof(const char*, char**);
@@ -181,7 +181,7 @@ static void rewind_to(struct src* in, const char* buf, int n, int mark, int c) {
     src_unget(in, (unsigned char)buf[--n]);
 }
 
-int __emu_vscanf(struct src* in, const char* f, va_list ap) {
+int __mrun_vscanf(struct src* in, const char* f, va_list ap) {
   int assigned = 0, npos = 0, i;
   void* posarg[MAXPOS];
 
@@ -462,7 +462,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
               digits = 1;
             }
 
-            if (c != EOF && (char)c == (in->wf ? in->radix : emu_radix(EMU_CURRENT_LOCALE)[0]) && taken < limit) {
+            if (c != EOF && (char)c == (in->wf ? in->radix : mrun_radix(MRUN_CURRENT_LOCALE)[0]) && taken < limit) {
               KEEP();
 
               while (c != EOF && taken < limit && digit_value(c) < (hex ? 16 : 10)) {
@@ -678,7 +678,7 @@ static void wstr_unget(struct src* in, int c) {
 
 static int scan_wide(struct src* in, const int* wf, va_list ap, char radix) {
   char local[256];
-  char* f = emu_narrow_format(wf, local, sizeof local, 1);
+  char* f = mrun_narrow_format(wf, local, sizeof local, 1);
   int r;
 
   if (!f) {
@@ -690,13 +690,13 @@ static int scan_wide(struct src* in, const int* wf, va_list ap, char radix) {
   in->f0 = f;
   in->radix = radix;
   in->nread = 0;
-  r = __emu_vscanf(in, f, ap);
+  r = __mrun_vscanf(in, f, ap);
   if (f != local)
     free(f);
   return r;
 }
 
-int __emu_vswscanf(const int* s, const int* wf, va_list ap, char radix) {
+int __mrun_vswscanf(const int* s, const int* wf, va_list ap, char radix) {
   struct src in;
 
   in.get = wstr_get;
@@ -714,7 +714,7 @@ static void wfile_unget(struct src* in, int c) {
 }
 
 /* get and unget are fgetwc and ungetwc, which libc/stdio/stdio-wide.c passes in: the narrow functions do not link them. */
-int __emu_vfwscanf(FILE* fp, const int* wf, va_list ap, int (*get)(FILE*), int (*unget)(int, FILE*), char radix) {
+int __mrun_vfwscanf(FILE* fp, const int* wf, va_list ap, int (*get)(FILE*), int (*unget)(int, FILE*), char radix) {
   struct src in;
 
   in.wget = get;
@@ -733,7 +733,7 @@ int vsscanf(const char* s, const char* f, va_list ap) {
   in.s = s;
   in.wf = NULL;
   in.nread = 0;
-  return __emu_vscanf(&in, f, ap);
+  return __mrun_vscanf(&in, f, ap);
 }
 
 int vfscanf(FILE* fp, const char* f, va_list ap) {
@@ -746,7 +746,7 @@ int vfscanf(FILE* fp, const char* f, va_list ap) {
   in.wf = NULL;
   in.nread = 0;
   flockfile(fp); /* the input of one call stays together */
-  r = __emu_vscanf(&in, f, ap);
+  r = __mrun_vscanf(&in, f, ap);
   funlockfile(fp);
   return r;
 }

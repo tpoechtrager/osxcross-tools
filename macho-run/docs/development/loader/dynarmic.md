@@ -105,7 +105,7 @@ The rules are those of [native mode](threads.md#real-threads), but there is no s
 - For a system call, it leaves the translated code, takes the lock and calls `Syscalls::dispatch` itself.  
   Waiting for locks, waking threads and reading the clock need no lock (`DynarmicCpu::localCall`).
 - `HaltExecution` interrupts a thread for a signal, `thread_suspend` or `fork`. Translated code looks for that at  
-  every jump. A thread that waits in `emu_fwait_sig` gets a signal of the host as well.
+  every jump. A thread that waits in `mrun_fwait_sig` gets a signal of the host as well.
 - `fork` stops the other threads first, so that none of them holds a lock of dynarmic at that moment.
 - An `execve` of the host ends the other threads only if it succeeds. The program goes on after a failure.
 

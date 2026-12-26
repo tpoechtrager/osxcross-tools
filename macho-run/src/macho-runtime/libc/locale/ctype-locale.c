@@ -1,16 +1,16 @@
 /* Character classes and case mapping by locale: the functions behind the ctype and wctype inlines of the SDK,
    wcwidth and the wctype/wctrans names. The C locale has the ASCII table of _DefaultRuneLocale (ctype.c). A
    UTF-8 locale also knows the code points above 127, and treats the bytes 128 to 255 as the code points
-   U+0080 to U+00FF, as Darwin does. The Unicode data comes with locale.c through emu_locale_ops. */
+   U+0080 to U+00FF, as Darwin does. The Unicode data comes with locale.c through mrun_locale_ops. */
 #define _DONT_USE_CTYPE_INLINE_
 #include <ctype.h>
 #include <runetype.h>
 #include <string.h>
 #include <wchar.h>
 #include <wctype.h>
-#include "emu-locale.h"
+#include "mrun-locale.h"
 
-const struct emu_locale_ops* emu_locale_ops;
+const struct mrun_locale_ops* mrun_locale_ops;
 
 _RuneLocale* _CurrentRuneLocale = &_DefaultRuneLocale;
 
@@ -19,9 +19,9 @@ static unsigned runetype(int c, const void* l) {
     return 0;
   if (c < 128)
     return _DefaultRuneLocale.__runetype[c];
-  if (!emu_locale_ops)
+  if (!mrun_locale_ops)
     return 0;
-  return emu_locale_ops->flags(l, c);
+  return mrun_locale_ops->flags(l, c);
 }
 
 /* Sign extended like the result on macOS 26: the width bits are the top bits of the 32 bit class. */
@@ -30,7 +30,7 @@ unsigned long ___runetype_l(int c, void* l) {
 }
 
 unsigned long ___runetype(int c) {
-  return (unsigned long)(long)(int)runetype(c, EMU_CURRENT_LOCALE);
+  return (unsigned long)(long)(int)runetype(c, MRUN_CURRENT_LOCALE);
 }
 
 int __maskrune_l(int c, unsigned long f, void* l) {
@@ -38,7 +38,7 @@ int __maskrune_l(int c, unsigned long f, void* l) {
 }
 
 int __maskrune(int c, unsigned long f) {
-  return (int)(runetype(c, EMU_CURRENT_LOCALE) & f);
+  return (int)(runetype(c, MRUN_CURRENT_LOCALE) & f);
 }
 
 static int mapcase(int c, int upper, const void* l) {
@@ -46,9 +46,9 @@ static int mapcase(int c, int upper, const void* l) {
     return c;
   if (c < 128)
     return upper ? _DefaultRuneLocale.__mapupper[c] : _DefaultRuneLocale.__maplower[c];
-  if (!emu_locale_ops)
+  if (!mrun_locale_ops)
     return c;
-  return upper ? emu_locale_ops->upper(l, c) : emu_locale_ops->lower(l, c);
+  return upper ? mrun_locale_ops->upper(l, c) : mrun_locale_ops->lower(l, c);
 }
 
 int ___toupper_l(int c, void* l) {
@@ -60,19 +60,19 @@ int ___tolower_l(int c, void* l) {
 }
 
 int ___toupper(int c) {
-  return mapcase(c, 1, EMU_CURRENT_LOCALE);
+  return mapcase(c, 1, MRUN_CURRENT_LOCALE);
 }
 
 int ___tolower(int c) {
-  return mapcase(c, 0, EMU_CURRENT_LOCALE);
+  return mapcase(c, 0, MRUN_CURRENT_LOCALE);
 }
 
 int __toupper(int c) {
-  return mapcase(c, 1, EMU_CURRENT_LOCALE);
+  return mapcase(c, 1, MRUN_CURRENT_LOCALE);
 }
 
 int __tolower(int c) {
-  return mapcase(c, 0, EMU_CURRENT_LOCALE);
+  return mapcase(c, 0, MRUN_CURRENT_LOCALE);
 }
 
 int __toupper_l(int c, void* l) {
@@ -96,7 +96,7 @@ static int width(int c, const void* l) {
 }
 
 int wcwidth(wchar_t c) {
-  return width(c, EMU_CURRENT_LOCALE);
+  return width(c, MRUN_CURRENT_LOCALE);
 }
 
 int wcwidth_l(wchar_t c, void* l) {
@@ -117,7 +117,7 @@ static int swidth(const wchar_t* s, size_t n, const void* l) {
 }
 
 int wcswidth(const wchar_t* s, size_t n) {
-  return swidth(s, n, EMU_CURRENT_LOCALE);
+  return swidth(s, n, MRUN_CURRENT_LOCALE);
 }
 
 int wcswidth_l(const wchar_t* s, size_t n, void* l) {
@@ -171,7 +171,7 @@ wint_t towctrans_l(wint_t c, wctrans_t t, void* l) {
 }
 
 wint_t towctrans(wint_t c, wctrans_t t) {
-  return towctrans_l(c, t, EMU_CURRENT_LOCALE);
+  return towctrans_l(c, t, MRUN_CURRENT_LOCALE);
 }
 
 /* The next code point after c that is in the class, or -1 (WEOF). */
@@ -183,13 +183,13 @@ wint_t nextwctype_l(wint_t c, wctype_t t, void* l) {
 }
 
 wint_t nextwctype(wint_t c, wctype_t t) {
-  return nextwctype_l(c, t, EMU_CURRENT_LOCALE);
+  return nextwctype_l(c, t, MRUN_CURRENT_LOCALE);
 }
 
 /* The out-of-line versions of the inlines of <wctype.h>, for programs built without them. */
 #define CLASS(name, mask)                                                                                    \
   int name(wint_t c) {                                                                                       \
-    return !!(runetype(c, EMU_CURRENT_LOCALE) & (mask));                                                     \
+    return !!(runetype(c, MRUN_CURRENT_LOCALE) & (mask));                                                    \
   }                                                                                                          \
   int name##_l(wint_t c, void* l) {                                                                          \
     return !!(runetype(c, l) & (mask));                                                                      \
@@ -231,7 +231,7 @@ int iswctype_l(wint_t c, wctype_t t, void* l) {
 }
 
 int iswctype(wint_t c, wctype_t t) {
-  return iswctype_l(c, t, EMU_CURRENT_LOCALE);
+  return iswctype_l(c, t, MRUN_CURRENT_LOCALE);
 }
 
 wint_t towlower_l(wint_t c, void* l) {
@@ -239,7 +239,7 @@ wint_t towlower_l(wint_t c, void* l) {
 }
 
 wint_t towlower(wint_t c) {
-  return mapcase(c, 0, EMU_CURRENT_LOCALE);
+  return mapcase(c, 0, MRUN_CURRENT_LOCALE);
 }
 
 wint_t towupper_l(wint_t c, void* l) {
@@ -247,5 +247,5 @@ wint_t towupper_l(wint_t c, void* l) {
 }
 
 wint_t towupper(wint_t c) {
-  return mapcase(c, 1, EMU_CURRENT_LOCALE);
+  return mapcase(c, 1, MRUN_CURRENT_LOCALE);
 }

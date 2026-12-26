@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 extern char **environ;
-int emu_not_there(void);
+int mrun_not_there(void);
 
 int main(int argc, char **argv) {
 #ifdef USE_STAT
@@ -17,7 +17,7 @@ int main(int argc, char **argv) {
     return 1;
 #endif
 #ifdef USE_UNDEFINED
-  if (emu_not_there())
+  if (mrun_not_there())
     return 1;
 #endif
   if (argc > 1 && strcmp(argv[1], "child")) {

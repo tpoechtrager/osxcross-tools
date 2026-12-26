@@ -1,5 +1,5 @@
 /* strcoll, strxfrm and the wide versions for the locales that do not collate by value (wchar-string.c calls here
-   through emu_locale_ops). The order is that of macOS 26: the Unicode Collation Algorithm with the DUCET and the
+   through mrun_locale_ops). The order is that of macOS 26: the Unicode Collation Algorithm with the DUCET and the
    tailorings of CLDR, limited to the characters that macOS sorts in a locale (collation-data.h). The levels:
      1 to 3  primary, secondary and tertiary weights of the collation elements
      4       the code points of those characters, the ones without any weight first
@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "collation-data.h"
-#include "emu-locale.h"
+#include "mrun-locale.h"
 
 extern size_t strnlen(const char*, size_t); /* the iPhoneOS 4.2 SDK does not declare it */
 
@@ -80,7 +80,7 @@ static const struct coll_table* table_of_name(const char* name) {
 static int open_coll(struct coll* c, const void* loc, int wide) {
   static unsigned cache; /* the last locale and its table: (locale + 1) << 8 | (table + 1) */
   const char* name;
-  int d = emu_collate_locale(loc, &name, &c->sb);
+  int d = mrun_collate_locale(loc, &name, &c->sb);
   unsigned last = __atomic_load_n(&cache, __ATOMIC_RELAXED);
 
   if (d < 0)
@@ -284,7 +284,7 @@ static void start(struct iter* it, const struct coll* c, const void* s, int leve
   }
 }
 
-int emu_collate(const void* loc, const void* a, const void* b, int wide, int* result) {
+int mrun_collate(const void* loc, const void* a, const void* b, int wide, int* result) {
   struct coll c;
   struct iter x, y;
 
@@ -324,7 +324,7 @@ static void put(struct out* o, unsigned v) {
   o->len++;
 }
 
-int emu_transform(const void* loc, const void* s, int wide, void* dst, usize n, usize* len) {
+int mrun_transform(const void* loc, const void* s, int wide, void* dst, usize n, usize* len) {
   struct coll c;
   struct iter it;
   struct out o = {wide ? 0 : dst, wide ? dst : 0, n, 0};

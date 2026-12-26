@@ -24,7 +24,7 @@ Values that depend on the host come from [sysinfo.cpp](../../../src/loader/sysca
 
 An unknown name fails with `ENOENT`, as on macOS.  
 To add a value, extend the table. If it comes from the host, also change `sysinfo.cpp`  
-and [emu-sysinfo.h](../../../src/macho-runtime/include/emu-sysinfo.h), which both sides include.
+and [mrun-sysinfo.h](../../../src/macho-runtime/include/mrun-sysinfo.h), which both sides include.
 
 `mach_timebase_info` returns 125/3 on arm64, as on Apple silicon, and 1/1 on the other architectures.
 
@@ -48,7 +48,7 @@ The version appears in several places, which all have to agree:
 [system-version.cpp](../../../src/loader/syscalls/system-version.cpp) creates the plist for macOS programs.  
 The file only exists for functions that open exactly this path. It does not appear in a directory listing.
 
-The default is `EMU_MACOS_VERSION` in `emu-sysinfo.h`.
+The default is `MRUN_MACOS_VERSION` in `mrun-sysinfo.h`.
 
 ## Processes and threads
 

@@ -45,7 +45,7 @@ struct submap_short_info {
 enum { COUNT_V0 = 16, COUNT_V1 = 17, COUNT_V2 = 19, COUNT_V3 = 21, COUNT_SHORT = 12 };
 enum { SHARE_PRIVATE = 2, INHERIT_COPY = 1, PROT_ALL = 7 }; /* SM_PRIVATE, VM_INHERIT_COPY, VM_PROT_ALL */
 
-extern long emu_vm_query(long what, unsigned long addr, uint64_t* block);
+extern long mrun_vm_query(long what, unsigned long addr, uint64_t* block);
 extern port_t mach_task_self_;
 
 /* The region that contains *ADDR or the next one above it. COUNT selects the layout of INFO as in XNU:
@@ -58,7 +58,7 @@ static int region(port_t task, uint64_t* addr, uint64_t* size, unsigned* depth, 
     return KERN_INVALID_ARGUMENT;
   if (*count < COUNT_SHORT)
     return KERN_INVALID_ARGUMENT;
-  if (*addr != (unsigned long)*addr || emu_vm_query(0, (unsigned long)*addr, b) != 0)
+  if (*addr != (unsigned long)*addr || mrun_vm_query(0, (unsigned long)*addr, b) != 0)
     return KERN_INVALID_ADDRESS;
 
   *addr = b[0];
@@ -175,7 +175,7 @@ int task_for_pid(port_t task, int pid, port_t* out) {
 }
 
 /* Whether [addr, addr+size) is mapped with PROT throughout. */
-int emu_vm_accessible(uint64_t addr, uint64_t size, int prot) {
+int mrun_vm_accessible(uint64_t addr, uint64_t size, int prot) {
   uint64_t end = addr + size;
 
   if (end < addr)
@@ -183,7 +183,7 @@ int emu_vm_accessible(uint64_t addr, uint64_t size, int prot) {
   while (addr < end) {
     uint64_t b[3];
 
-    if (addr != (unsigned long)addr || emu_vm_query(0, (unsigned long)addr, b) != 0 || b[0] > addr ||
+    if (addr != (unsigned long)addr || mrun_vm_query(0, (unsigned long)addr, b) != 0 || b[0] > addr ||
         !(b[2] & (unsigned)prot))
       return 0;
     addr = b[1];
@@ -194,7 +194,7 @@ int emu_vm_accessible(uint64_t addr, uint64_t size, int prot) {
 int mach_vm_read_overwrite(port_t task, uint64_t addr, uint64_t size, uint64_t data, uint64_t* out_size) {
   if (task != mach_task_self_)
     return KERN_INVALID_ARGUMENT;
-  if (!emu_vm_accessible(addr, size, 1) || !emu_vm_accessible(data, size, 2))
+  if (!mrun_vm_accessible(addr, size, 1) || !mrun_vm_accessible(data, size, 2))
     return KERN_INVALID_ADDRESS;
   memmove((void*)(uintptr_t)data, (const void*)(uintptr_t)addr, (size_t)size);
   *out_size = size;
@@ -204,7 +204,7 @@ int mach_vm_read_overwrite(port_t task, uint64_t addr, uint64_t size, uint64_t d
 int mach_vm_write(port_t task, uint64_t addr, uintptr_t data, unsigned size) {
   if (task != mach_task_self_)
     return KERN_INVALID_ARGUMENT;
-  if (!emu_vm_accessible(addr, size, 2) || !emu_vm_accessible(data, size, 1))
+  if (!mrun_vm_accessible(addr, size, 2) || !mrun_vm_accessible(data, size, 1))
     return KERN_INVALID_ADDRESS;
   memmove((void*)(uintptr_t)addr, (const void*)data, size);
   return KERN_OK;

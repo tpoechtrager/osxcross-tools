@@ -244,7 +244,7 @@ _dispatch_sema4_timedwait(_dispatch_sema4_t *sema, dispatch_time_t timeout)
 	DISPATCH_SEMAPHORE_VERIFY_RET(ret);
 	return false;
 }
-#elif DISPATCH_EMU
+#elif DISPATCH_MRUN
 static int _dispatch_futex_wait(uint32_t *uaddr, uint32_t val,
 		const struct timespec *timeout, int opflags);
 static void _dispatch_futex_wake(uint32_t *uaddr, int wake, int opflags);
@@ -277,7 +277,7 @@ _dispatch_sema4_wait(_dispatch_sema4_t *sema)
 {
 	while (!_dispatch_sema4_trywait(sema)) {
 		_dispatch_futex_wait(sema, 0, NULL,
-				FUTEX_PRIVATE_FLAG | DISPATCH_EMU_FUTEX_SIGNALS);
+				FUTEX_PRIVATE_FLAG | DISPATCH_MRUN_FUTEX_SIGNALS);
 	}
 }
 
@@ -292,7 +292,7 @@ _dispatch_sema4_timedwait(_dispatch_sema4_t *sema, dispatch_time_t timeout)
 			.tv_nsec = (__typeof__(ts.tv_nsec))(nsecs % NSEC_PER_SEC),
 		};
 		_dispatch_futex_wait(sema, 0, &ts,
-				FUTEX_PRIVATE_FLAG | DISPATCH_EMU_FUTEX_SIGNALS);
+				FUTEX_PRIVATE_FLAG | DISPATCH_MRUN_FUTEX_SIGNALS);
 	}
 	return false;
 }
@@ -592,10 +592,10 @@ _dispatch_wait_on_address(uint32_t volatile *_address, uint32_t value,
 			.tv_nsec = (__typeof__(ts.tv_nsec))(nsecs % NSEC_PER_SEC),
 		};
 		return _dispatch_futex_wait(address, value, &ts,
-				FUTEX_PRIVATE_FLAG | DISPATCH_EMU_FUTEX_SIGNALS);
+				FUTEX_PRIVATE_FLAG | DISPATCH_MRUN_FUTEX_SIGNALS);
 	}
 	return _dispatch_futex_wait(address, value, NULL,
-			FUTEX_PRIVATE_FLAG | DISPATCH_EMU_FUTEX_SIGNALS);
+			FUTEX_PRIVATE_FLAG | DISPATCH_MRUN_FUTEX_SIGNALS);
 #elif defined(_WIN32)
 	// Round up to the nearest ms as `WaitOnAddress` takes a timeout in ms.
 	// Integral division will truncate, so make sure that we do the roundup.
@@ -664,7 +664,7 @@ _dispatch_thread_event_wait_slow(dispatch_thread_event_t dte)
 		dispatch_assert(rc == 0 || rc == EFAULT || rc == EINTR);
 #elif HAVE_FUTEX
 		_dispatch_futex_wait(&dte->dte_value, UINT32_MAX,
-				NULL, FUTEX_PRIVATE_FLAG | DISPATCH_EMU_FUTEX_SIGNALS);
+				NULL, FUTEX_PRIVATE_FLAG | DISPATCH_MRUN_FUTEX_SIGNALS);
 #endif
 	}
 #else

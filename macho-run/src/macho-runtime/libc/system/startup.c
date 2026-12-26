@@ -9,13 +9,13 @@ void dyld_stub_binder(void) {
   abort();
 }
 
-extern void emu_set_progname(const char*);
+extern void mrun_set_progname(const char*);
 
-extern void emu_set_args(int, char**);
+extern void mrun_set_args(int, char**);
 
 int* __error(void) {
-  extern int* emu_errno_ptr(void);
-  return emu_errno_ptr();
+  extern int* mrun_errno_ptr(void);
+  return mrun_errno_ptr();
 }
 
 void __assert_rtn(const char* fn, const char* file, int line, const char* expr) {
@@ -28,15 +28,15 @@ void __stack_chk_fail(void) {
   abort();
 }
 
-extern void emu_icache(void*, size_t);
+extern void mrun_icache(void*, size_t);
 
 /* The loader flushes the instruction cache of the host (--native on ARM). */
 void __clear_cache(void* b, void* e) {
-  emu_icache(b, (size_t)((char*)e - (char*)b));
+  mrun_icache(b, (size_t)((char*)e - (char*)b));
 }
 
 void sys_icache_invalidate(void* p, size_t n) {
-  emu_icache(p, n);
+  mrun_icache(p, n);
 }
 
 void sys_dcache_flush(void* p, size_t n) {
@@ -61,14 +61,14 @@ char** __libc_init(void* sp) {
     static const char key[] = "executable_path="; /* the first apple string */
 
     /* On macOS the name is that of the file. argv[0] can be anything, such as "-sh". */
-    emu_set_progname(*apple && !strncmp(*apple, key, sizeof key - 1) ? *apple + sizeof key - 1 : ((char**)(w + 1))[0]);
+    mrun_set_progname(*apple && !strncmp(*apple, key, sizeof key - 1) ? *apple + sizeof key - 1 : ((char**)(w + 1))[0]);
   }
 
-  emu_set_args(argc, (char**)(w + 1));
+  mrun_set_args(argc, (char**)(w + 1));
   init_ctype();
 #if defined(__i386__) || defined(__x86_64__) || defined(__arm64__)
-  extern void emu_tsd_main(void);
-  emu_tsd_main();
+  extern void mrun_tsd_main(void);
+  mrun_tsd_main();
 #endif
   return apple;
 }

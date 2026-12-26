@@ -1,6 +1,6 @@
 // Security.framework as far as command-line programs need it to load and to go on without a keychain: certificates and
 // policies as objects that hold their data, the CA certificates of the host as the anchors of the system, and errors for
-// the rest. There is no keychain. The calls that evaluate a trust ask emu_sec_verify (security-verify.h).
+// the rest. There is no keychain. The calls that evaluate a trust ask mrun_sec_verify (security-verify.h).
 #include <CoreFoundation/CoreFoundation.h>
 #include <CFRuntime.h>
 #include <dispatch/dispatch.h>
@@ -401,7 +401,7 @@ static void loadAnchors(void) {
   anchorSet = CFSetCreateMutable(NULL, 0, &kCFTypeSetCallBacks);
 
   if (anchors && anchorSet) {
-    emu_host_certificates(addAnchor, NULL);
+    mrun_host_certificates(addAnchor, NULL);
     anchorData = copyValues(anchors);
   }
 }
@@ -432,7 +432,7 @@ static CFTypeRef certificateWithData(const Trust* t, CFDataRef data) {
   return certificate ? certificate : findData(anchors, data);
 }
 
-// The chain of emu_sec_verify as certificates, or the leaf of the trust if there is none.
+// The chain of mrun_sec_verify as certificates, or the leaf of the trust if there is none.
 static CFArrayRef createChain(const Trust* t, CFArrayRef data) {
   CFMutableArrayRef chain = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
 
@@ -470,7 +470,7 @@ static bool evaluate(Trust* t, CFErrorRef* error) {
     flags |= ((const Policy*)CFArrayGetValueAtIndex(policies, i))->flags;
   }
 
-  const EmuSecTrustInput input = {
+  const MrunSecTrustInput input = {
       .certificates = copyValues(t->object.value),
       .policies = copyValues(policies),
       .revocationFlags = flags,
@@ -479,7 +479,7 @@ static bool evaluate(Trust* t, CFErrorRef* error) {
       .anchors = copyValues(custom),
       .anchorsOnly = only,
   };
-  bool trusted = emu_sec_verify(&input, &data, error);
+  bool trusted = mrun_sec_verify(&input, &data, error);
 
   pthread_mutex_lock(&trustLock);
 

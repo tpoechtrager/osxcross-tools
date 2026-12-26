@@ -38,7 +38,7 @@ static int size(const char* p) {
 int main(void) {
   char top[64], cwd[1024], p[128], q[128];
 
-  snprintf(top, sizeof top, "/tmp/emu-fs-rename-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-rename-%d", (int)getpid());
   CHECK(mkdir(top, 0755) == 0 && getcwd(cwd, sizeof cwd) && chdir(top) == 0);
   umask(022);
   int fd = creat("a", 0600);

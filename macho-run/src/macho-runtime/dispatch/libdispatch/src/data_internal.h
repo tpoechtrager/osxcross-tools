@@ -52,7 +52,7 @@ _OS_OBJECT_DECL_PROTOCOL(dispatch_data, dispatch_object);
 #define DISPATCH_DATA_EMPTY_CLASS DISPATCH_VTABLE(data_empty)
 #else
 DISPATCH_CLASS_DECL(data, OBJECT);
-#if DISPATCH_EMU
+#if DISPATCH_MRUN
 // By hand: dispatch_data_empty is a macro, which DISPATCH_SUBCLASS_DECL would
 // expand.
 extern const struct dispatch_data_vtable_s _dispatch_data_empty_vtable

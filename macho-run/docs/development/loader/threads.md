@@ -33,7 +33,7 @@ The code inside `blockingCall` or `unlocked` must not touch the state of the loa
 Read the arguments before it and store the results after it.
 
 Threads that wait for a lock do not need the loader.  
-The helper turns `emu_fwait` and `emu_fwake`, the two calls behind all pthread locks, into the host's `futex`.
+The helper turns `mrun_fwait` and `mrun_fwake`, the two calls behind all pthread locks, into the host's `futex`.
 
 The loader does not notice when all threads wait for each other. Only `--timeout` ends such a program.
 
@@ -52,7 +52,7 @@ If no thread can run and none waits with a timeout, the program is deadlocked an
 The only thread of a program can also wait in `pause`, `sigsuspend` or `sigwait` for a signal of another process.  
 The loader reports a deadlock there only if no such signal can end the wait, for example for an empty set of `sigwait`.
 
-The scheduler does not switch threads inside the `__emulibc` section, which contains most of the C library.  
+The scheduler does not switch threads inside the `__mrunlibc` section, which contains most of the C library.  
 See [Code that green threads cannot interrupt](../runtime/c-library.md#code-that-green-threads-cannot-interrupt).  
 A thread that calls the C library in a tight loop can therefore run much longer than its turn.
 
@@ -81,7 +81,7 @@ With real threads, the clocks are those of the host, and the helper reads them w
 With green threads, the program has a virtual clock. It follows the host as long as a thread runs.  
 When all threads wait, it jumps to the next timeout, so `sleep(3600)` returns at once and an hour has passed.
 
-One call of `emu_fwait` waits at most about 35 minutes, because a 32-bit program counts its microseconds in 32 bits.  
+One call of `mrun_fwait` waits at most about 35 minutes, because a 32-bit program counts its microseconds in 32 bits.  
 Longer waits, such as `sleep`, timed condition variables and semaphores, are made of several calls until the whole time has passed.
 
 The clock does not jump in these cases:
@@ -101,15 +101,15 @@ Each call of `clock_gettime` only adds one microsecond, so the output of a test 
 [pthread-stubs.c](../../../src/macho-runtime/libc/thread/pthread-stubs.c) contains threads, mutexes,  
 condition variables and read-write locks. All of them wait with two private system calls:
 
-- `emu_fwait(addr, value, timeout)` waits as long as the word at `addr` has the given value.
-- `emu_fwake(addr, count)` wakes threads that wait for this address.
+- `mrun_fwait(addr, value, timeout)` waits as long as the word at `addr` has the given value.
+- `mrun_fwake(addr, count)` wakes threads that wait for this address.
 
 They work like Linux's `futex`, so the same rules apply: change the word first, then wake.  
-A lock counts its waiting threads and skips the call to `emu_fwake` if there are none.
+A lock counts its waiting threads and skips the call to `mrun_fwake` if there are none.
 
-`emu_fwait_sig` also returns when a signal arrives. Functions that fail with `EINTR` need it.
+`mrun_fwait_sig` also returns when a signal arrives. Functions that fail with `EINTR` need it.
 
-Inside the C library, `emu_lock` and `emu_unlock` protect short sections.  
+Inside the C library, `mrun_lock` and `mrun_unlock` protect short sections.  
 Do not call code of the program while you hold such a lock, for example a comparison function or a callback.
 
 ## pthread_t and thread data

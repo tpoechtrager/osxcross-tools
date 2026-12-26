@@ -1,6 +1,6 @@
 // Included before every file of the Darling sources: what they take from private headers of Darling's SDK.
-#ifndef EMU_PREFIX_H
-#define EMU_PREFIX_H
+#ifndef MRUN_PREFIX_H
+#define MRUN_PREFIX_H
 #include <stdint.h>
 #include <math.h>
 // Apple's SDK has them through other headers, the open SDK does not.

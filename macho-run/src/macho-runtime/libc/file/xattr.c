@@ -4,11 +4,11 @@
 #include <stdint.h>
 #include <sys/types.h>
 #include <sys/xattr.h>
-#include <emu-extras.h>
+#include <mrun-extras.h>
 
 static long xattr_call(int op, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5) {
   uint64_t block[8] = {a0, a1, a2, a3, a4, a5, 0, 0};
-  long r = emu_extras(op, block);
+  long r = mrun_extras(op, block);
 
   if (r < 0) {
     errno = (int)-r;

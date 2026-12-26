@@ -3,7 +3,7 @@
    ones depends on the SDK and the minimum version. selftest/libc-atomic-old.c checks them against it. On armv6 the
    64-bit ones end in atomic8-armv6.c. */
 #include <TargetConditionals.h>
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <sched.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -96,7 +96,7 @@ void _os_nospin_lock_unlock(volatile int32_t* l) {
    little for a double-word compare-and-swap on ARM. Unlike Apple's queues they are not safe to use in a signal
    handler. */
 static volatile int queue_lock;
-EMU_FORK_LOCK(queue_lock, EMU_RANK_VALUE);
+MRUN_FORK_LOCK(queue_lock, MRUN_RANK_VALUE);
 
 #define LINK(elem, offset) (*(void**)((char*)(elem) + (offset)))
 
@@ -106,18 +106,18 @@ struct queue_head {
 };
 
 void OSAtomicEnqueue(struct queue_head* q, void* elem, size_t offset) {
-  emu_lock(&queue_lock);
+  mrun_lock(&queue_lock);
   LINK(elem, offset) = q->first;
   q->first = elem;
-  emu_unlock(&queue_lock);
+  mrun_unlock(&queue_lock);
 }
 
 void* OSAtomicDequeue(struct queue_head* q, size_t offset) {
-  emu_lock(&queue_lock);
+  mrun_lock(&queue_lock);
   void* elem = q->first;
   if (elem)
     q->first = LINK(elem, offset);
-  emu_unlock(&queue_lock);
+  mrun_unlock(&queue_lock);
   return elem;
 }
 
@@ -130,22 +130,22 @@ struct fifo_head {
 };
 
 void OSAtomicFifoEnqueue(struct fifo_head* q, void* elem, size_t offset) {
-  emu_lock(&queue_lock);
+  mrun_lock(&queue_lock);
   LINK(elem, offset) = NULL;
   if (q->first)
     LINK(q->last, offset) = elem;
   else
     q->first = elem;
   q->last = elem;
-  emu_unlock(&queue_lock);
+  mrun_unlock(&queue_lock);
 }
 
 void* OSAtomicFifoDequeue(struct fifo_head* q, size_t offset) {
-  emu_lock(&queue_lock);
+  mrun_lock(&queue_lock);
   void* elem = q->first;
   if (elem)
     q->first = LINK(elem, offset);
-  emu_unlock(&queue_lock);
+  mrun_unlock(&queue_lock);
   return elem;
 }
 #endif

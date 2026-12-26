@@ -2,7 +2,7 @@
    ucontext_t, in the layout of ucontext.S (not in that of Darwin's mcontext). */
 #define _XOPEN_SOURCE 700
 #define _DARWIN_C_SOURCE
-#include <emu-ptrauth.h>
+#include <mrun-ptrauth.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -15,8 +15,8 @@
 
 _Static_assert(offsetof(ucontext_t, __mcontext_data) == CONTEXT_OFFSET, "CONTEXT_OFFSET");
 
-extern void emu_context_load(const void* regs) __attribute__((noreturn));
-extern void emu_context_start(void);
+extern void mrun_context_load(const void* regs) __attribute__((noreturn));
+extern void mrun_context_start(void);
 
 #define REGS(uc) ((unsigned char*)&(uc)->__mcontext_data)
 /* A saved register; arm64_32 has 64 bit registers and 32 bit pointers. */
@@ -28,7 +28,7 @@ typedef uintptr_t context_register;
 #define REG(uc, offset) (*(context_register*)(REGS(uc) + (offset)))
 
 /* The end of getcontext (ucontext.S). */
-int emu_getcontext_finish(ucontext_t* uc) {
+int mrun_getcontext_finish(ucontext_t* uc) {
   uc->uc_mcontext = (void*)&uc->__mcontext_data;
   uc->uc_mcsize = sizeof uc->__mcontext_data;
   sigprocmask(SIG_BLOCK, 0, &uc->uc_sigmask);
@@ -37,16 +37,16 @@ int emu_getcontext_finish(ucontext_t* uc) {
 
 int setcontext(const ucontext_t* uc) {
   sigprocmask(SIG_SETMASK, &uc->uc_sigmask, 0);
-  emu_context_load(&uc->__mcontext_data);
+  mrun_context_load(&uc->__mcontext_data);
 }
 
-int emu_swapcontext_finish(ucontext_t* old, const ucontext_t* uc) {
-  emu_getcontext_finish(old);
+int mrun_swapcontext_finish(ucontext_t* old, const ucontext_t* uc) {
+  mrun_getcontext_finish(old);
   return setcontext(uc);
 }
 
 /* The function of makecontext has returned. */
-void emu_context_end(const ucontext_t* link) {
+void mrun_context_end(const ucontext_t* link) {
   if (link)
     setcontext(link);
   exit(0);
@@ -70,9 +70,9 @@ void makecontext(ucontext_t* uc, void (*function)(), int argc, ...) {
   va_end(ap);
   REG(uc, CONTEXT_SP) = sp;
 #ifdef __arm64e__
-  REG(uc, CONTEXT_PC) = (uintptr_t)ptrauth_sign_unauthenticated((void*)EMU_FUNCTION_ADDRESS(emu_context_start), ptrauth_key_asib, sp);
+  REG(uc, CONTEXT_PC) = (uintptr_t)ptrauth_sign_unauthenticated((void*)MRUN_FUNCTION_ADDRESS(mrun_context_start), ptrauth_key_asib, sp);
 #else
-  REG(uc, CONTEXT_PC) = (uintptr_t)&emu_context_start;
+  REG(uc, CONTEXT_PC) = (uintptr_t)&mrun_context_start;
 #endif
   REG(uc, CONTEXT_FP) = 0;
   REG(uc, CONTEXT_FUNCTION) = (uintptr_t)function;

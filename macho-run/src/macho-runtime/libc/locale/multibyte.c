@@ -6,7 +6,7 @@
    returns (size_t)-2 and keeps its state. mbstate_t (128 bytes and a long long) holds struct mbs. */
 #include <errno.h>
 #include <stddef.h>
-#include "emu-locale.h"
+#include "mrun-locale.h"
 
 typedef int wchar;
 typedef struct {
@@ -23,14 +23,14 @@ struct mbs {
 int __mb_cur_max = 1;
 
 int ___mb_cur_max_l(void* l) {
-  return emu_locale_ops ? emu_mb_cur_max(emu_locale_ops->ctype(l)) : 1;
+  return mrun_locale_ops ? mrun_mb_cur_max(mrun_locale_ops->ctype(l)) : 1;
 }
 
 int ___mb_cur_max(void) {
-  return ___mb_cur_max_l(EMU_CURRENT_LOCALE);
+  return ___mb_cur_max_l(MRUN_CURRENT_LOCALE);
 }
 
-#define EMU_WEOF (-1)
+#define MRUN_WEOF (-1)
 #define INVALID ((size_t)-1)
 #define INCOMPLETE ((size_t)-2)
 
@@ -38,11 +38,11 @@ static struct mbs* state(mbstate_t_* ps, struct mbs* fallback) {
   return ps ? (struct mbs*)ps : fallback;
 }
 
-/* The code sets of Asia (EMU_CT_EUC2 to EMU_CT_BIG5), as macOS 26 does them: the wchar_t is the bytes of the
+/* The code sets of Asia (MRUN_CT_EUC2 to MRUN_CT_BIG5), as macOS 26 does them: the wchar_t is the bytes of the
    character as a number, and a trail byte is checked as little as there. The state keeps the bytes so far in cp, their
    number in lo and the length of the character in hi (0: not known yet, for GB18030). */
 static int cjk_kind(int kind) {
-  return kind >= EMU_CT_EUC2 && kind <= EMU_CT_BIG5;
+  return kind >= MRUN_CT_EUC2 && kind <= MRUN_CT_BIG5;
 }
 
 static size_t decode_cjk(wchar* pwc, const char* s, size_t n, struct mbs* st, int kind) {
@@ -60,19 +60,19 @@ static size_t decode_cjk(wchar* pwc, const char* s, size_t n, struct mbs* st, in
         return b != 0;
       }
       switch (kind) {
-        case EMU_CT_EUC2:
+        case MRUN_CT_EUC2:
           total = b >= 0xa1 ? 2 : 0;
           break;
-        case EMU_CT_EUCJP:
+        case MRUN_CT_EUCJP:
           total = b == 0x8e ? 2 : b == 0x8f ? 3 : b >= 0xa1 ? 2 : 0;
           break;
-        case EMU_CT_SJIS:
+        case MRUN_CT_SJIS:
           total = (b >= 0x81 && b <= 0x9f) || (b >= 0xe0 && b <= 0xfc) ? 2 : 1;
           break;
-        case EMU_CT_GBK:
+        case MRUN_CT_GBK:
           total = b >= 0x81 && b <= 0xfe ? 2 : 1;
           break;
-        case EMU_CT_BIG5:
+        case MRUN_CT_BIG5:
           total = b >= 0xa1 && b <= 0xfe ? 2 : 1;
           break;
         default: /* GB18030 */
@@ -96,10 +96,10 @@ static size_t decode_cjk(wchar* pwc, const char* s, size_t n, struct mbs* st, in
     }
 
     /* a following byte */
-    if (kind == EMU_CT_SJIS || kind == EMU_CT_GBK || kind == EMU_CT_BIG5) {
+    if (kind == MRUN_CT_SJIS || kind == MRUN_CT_GBK || kind == MRUN_CT_BIG5) {
       if (!b)
         goto bad;
-    } else if (kind == EMU_CT_GB18030) {
+    } else if (kind == MRUN_CT_GB18030) {
       if (st->lo == 1) {
         if ((b >= 0x40 && b <= 0x7e) || (b >= 0x80 && b <= 0xfe))
           st->hi = 2;
@@ -120,7 +120,7 @@ static size_t decode_cjk(wchar* pwc, const char* s, size_t n, struct mbs* st, in
       unsigned cp = st->cp;
 
       st->need = 0;
-      if (kind == EMU_CT_GB18030 && st->hi == 4)
+      if (kind == MRUN_CT_GB18030 && st->hi == 4)
         cp &= 0x7fffffffu; /* the lead byte loses its top bit */
       if (pwc)
         *pwc = (wchar)cp;
@@ -136,7 +136,7 @@ bad:
 
 static size_t decode(wchar* pwc, const char* s, size_t n, struct mbs* st, int kind) {
   size_t i;
-  int utf8 = kind == EMU_CT_UTF8;
+  int utf8 = kind == MRUN_CT_UTF8;
 
   if (cjk_kind(kind)) {
     if (!n && !st->need)
@@ -147,7 +147,7 @@ static size_t decode(wchar* pwc, const char* s, size_t n, struct mbs* st, int ki
   if (!utf8) {
     if (!n)
       return INCOMPLETE;
-    if (kind == EMU_CT_ASCII && *s < 0) {
+    if (kind == MRUN_CT_ASCII && *s < 0) {
       errno = EILSEQ;
       return INVALID;
     }
@@ -216,17 +216,17 @@ static size_t encode_cjk(char* buf, wchar c, int kind) {
     return 1;
   }
   switch (kind) {
-    case EMU_CT_EUC2:
+    case MRUN_CT_EUC2:
       k = u >= 0xa100 && u <= 0xffff ? 2 : 0;
       break;
-    case EMU_CT_EUCJP:
+    case MRUN_CT_EUCJP:
       k = (u >= 0x8e00 && u <= 0x8eff) || (u >= 0xa100 && u <= 0xffff) ? 2 : u >= 0x8f0000 && u <= 0x8fffff ? 3 : 0;
       break;
-    case EMU_CT_SJIS: /* signed: every negative value is one byte */
+    case MRUN_CT_SJIS: /* signed: every negative value is one byte */
       k = c <= 0x100 ? 1 : 2;
       break;
-    case EMU_CT_GBK:
-    case EMU_CT_BIG5: /* bit 15 decides, the higher bits are dropped */
+    case MRUN_CT_GBK:
+    case MRUN_CT_BIG5: /* bit 15 decides, the higher bits are dropped */
       k = u & 0x8000 ? 2 : 1;
       break;
     default: /* GB18030 */
@@ -251,13 +251,13 @@ static size_t encode_cjk(char* buf, wchar c, int kind) {
 }
 
 static size_t encode(char* buf, wchar c, int kind) {
-  int utf8 = kind == EMU_CT_UTF8;
+  int utf8 = kind == MRUN_CT_UTF8;
 
   if (cjk_kind(kind))
     return encode_cjk(buf, c, kind);
 
   if (!utf8) {
-    if (c < 0 || c > (kind == EMU_CT_ASCII ? 127 : 255)) {
+    if (c < 0 || c > (kind == MRUN_CT_ASCII ? 127 : 255)) {
       errno = EILSEQ;
       return INVALID;
     }
@@ -298,11 +298,11 @@ size_t mbrtowc_l(wchar* pwc, const char* s, size_t n, mbstate_t_* ps, void* l) {
     st->need = 0;
     return 0;
   }
-  return decode(pwc, s, n, st, emu_locale_ctype(l));
+  return decode(pwc, s, n, st, mrun_locale_ctype(l));
 }
 
 size_t mbrtowc(wchar* pwc, const char* s, size_t n, mbstate_t_* ps) {
-  return mbrtowc_l(pwc, s, n, ps, EMU_CURRENT_LOCALE);
+  return mbrtowc_l(pwc, s, n, ps, MRUN_CURRENT_LOCALE);
 }
 
 size_t mbrlen_l(const char* s, size_t n, mbstate_t_* ps, void* l) {
@@ -312,7 +312,7 @@ size_t mbrlen_l(const char* s, size_t n, mbstate_t_* ps, void* l) {
 }
 
 size_t mbrlen(const char* s, size_t n, mbstate_t_* ps) {
-  return mbrlen_l(s, n, ps, EMU_CURRENT_LOCALE);
+  return mbrlen_l(s, n, ps, MRUN_CURRENT_LOCALE);
 }
 
 int mbsinit(const mbstate_t_* ps) {
@@ -325,7 +325,7 @@ int mbtowc_l(wchar* pwc, const char* s, size_t n, void* l) {
 
   if (!s)
     return 0;
-  r = decode(pwc, s, n, &st, emu_locale_ctype(l));
+  r = decode(pwc, s, n, &st, mrun_locale_ctype(l));
   if (r == INCOMPLETE) {
     errno = EILSEQ;
     return -1;
@@ -334,7 +334,7 @@ int mbtowc_l(wchar* pwc, const char* s, size_t n, void* l) {
 }
 
 int mbtowc(wchar* pwc, const char* s, size_t n) {
-  return mbtowc_l(pwc, s, n, EMU_CURRENT_LOCALE);
+  return mbtowc_l(pwc, s, n, MRUN_CURRENT_LOCALE);
 }
 
 int mblen_l(const char* s, size_t n, void* l) {
@@ -342,7 +342,7 @@ int mblen_l(const char* s, size_t n, void* l) {
 }
 
 int mblen(const char* s, size_t n) {
-  return mbtowc_l(0, s, n, EMU_CURRENT_LOCALE);
+  return mbtowc_l(0, s, n, MRUN_CURRENT_LOCALE);
 }
 
 size_t wcrtomb_l(char* s, wchar c, mbstate_t_* ps, void* l) {
@@ -352,14 +352,14 @@ size_t wcrtomb_l(char* s, wchar c, mbstate_t_* ps, void* l) {
   (void)ps;
   if (!s)
     return 1;
-  k = encode(buf, c, emu_locale_ctype(l));
+  k = encode(buf, c, mrun_locale_ctype(l));
   for (size_t i = 0; i < k && k != INVALID; i++)
     s[i] = buf[i];
   return k;
 }
 
 size_t wcrtomb(char* s, wchar c, mbstate_t_* ps) {
-  return wcrtomb_l(s, c, ps, EMU_CURRENT_LOCALE);
+  return wcrtomb_l(s, c, ps, MRUN_CURRENT_LOCALE);
 }
 
 int wctomb_l(char* s, wchar c, void* l) {
@@ -372,42 +372,42 @@ int wctomb_l(char* s, wchar c, void* l) {
 }
 
 int wctomb(char* s, wchar c) {
-  return wctomb_l(s, c, EMU_CURRENT_LOCALE);
+  return wctomb_l(s, c, MRUN_CURRENT_LOCALE);
 }
 
 int btowc_l(int c, void* l) {
   if (c == -1)
-    return EMU_WEOF;
-  if (emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII || cjk_kind(emu_locale_ctype(l))) {
+    return MRUN_WEOF;
+  if (mrun_locale_ctype(l) == MRUN_CT_UTF8 || mrun_locale_ctype(l) == MRUN_CT_ASCII || cjk_kind(mrun_locale_ctype(l))) {
     struct mbs st = {0, 0, 0, 0};
     wchar wc;
     char b = (char)c;
 
     if (c < 0 || c > 255)
-      return EMU_WEOF;
-    return emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII ? (c < 0x80 ? c : EMU_WEOF)
-                                                                                      : decode(&wc, &b, 1, &st, emu_locale_ctype(l)) == 1 ? wc : EMU_WEOF;
+      return MRUN_WEOF;
+    return mrun_locale_ctype(l) == MRUN_CT_UTF8 || mrun_locale_ctype(l) == MRUN_CT_ASCII ? (c < 0x80 ? c : MRUN_WEOF)
+                                                                                      : decode(&wc, &b, 1, &st, mrun_locale_ctype(l)) == 1 ? wc : MRUN_WEOF;
   }
-  return c >= 0 && c < 256 ? c : EMU_WEOF;
+  return c >= 0 && c < 256 ? c : MRUN_WEOF;
 }
 
 int btowc(int c) {
-  return btowc_l(c, EMU_CURRENT_LOCALE);
+  return btowc_l(c, MRUN_CURRENT_LOCALE);
 }
 
 int wctob_l(int c, void* l) {
   if (c < 0)
     return -1;
-  if (cjk_kind(emu_locale_ctype(l))) {
+  if (cjk_kind(mrun_locale_ctype(l))) {
     char b[4];
 
-    return encode(b, c, emu_locale_ctype(l)) == 1 ? (unsigned char)b[0] : -1;
+    return encode(b, c, mrun_locale_ctype(l)) == 1 ? (unsigned char)b[0] : -1;
   }
-  return c < (emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII ? 0x80 : 256) ? c : -1;
+  return c < (mrun_locale_ctype(l) == MRUN_CT_UTF8 || mrun_locale_ctype(l) == MRUN_CT_ASCII ? 0x80 : 256) ? c : -1;
 }
 
 int wctob(int c) {
-  return wctob_l(c, EMU_CURRENT_LOCALE);
+  return wctob_l(c, MRUN_CURRENT_LOCALE);
 }
 
 /* At most nms bytes of *src into at most len wide characters. A NUL ends the conversion; it is stored and *src
@@ -416,7 +416,7 @@ size_t mbsnrtowcs_l(wchar* dst, const char** src, size_t nms, size_t len, mbstat
   static struct mbs own;
   struct mbs* st = state(ps, &own);
   const char* s = *src;
-  int kind = emu_locale_ctype(l);
+  int kind = mrun_locale_ctype(l);
   size_t out = 0;
 
   while (!dst || out < len) {
@@ -454,7 +454,7 @@ size_t mbsnrtowcs_l(wchar* dst, const char** src, size_t nms, size_t len, mbstat
 }
 
 size_t mbsnrtowcs(wchar* dst, const char** src, size_t nms, size_t len, mbstate_t_* ps) {
-  return mbsnrtowcs_l(dst, src, nms, len, ps, EMU_CURRENT_LOCALE);
+  return mbsnrtowcs_l(dst, src, nms, len, ps, MRUN_CURRENT_LOCALE);
 }
 
 size_t mbsrtowcs_l(wchar* dst, const char** src, size_t len, mbstate_t_* ps, void* l) {
@@ -462,7 +462,7 @@ size_t mbsrtowcs_l(wchar* dst, const char** src, size_t len, mbstate_t_* ps, voi
 }
 
 size_t mbsrtowcs(wchar* dst, const char** src, size_t len, mbstate_t_* ps) {
-  return mbsnrtowcs_l(dst, src, (size_t)-1, len, ps, EMU_CURRENT_LOCALE);
+  return mbsnrtowcs_l(dst, src, (size_t)-1, len, ps, MRUN_CURRENT_LOCALE);
 }
 
 size_t mbstowcs_l(wchar* dst, const char* s, size_t len, void* l) {
@@ -472,14 +472,14 @@ size_t mbstowcs_l(wchar* dst, const char* s, size_t len, void* l) {
 }
 
 size_t mbstowcs(wchar* dst, const char* s, size_t len) {
-  return mbstowcs_l(dst, s, len, EMU_CURRENT_LOCALE);
+  return mbstowcs_l(dst, s, len, MRUN_CURRENT_LOCALE);
 }
 
 /* The wide string *src (at most nwc characters) into at most len bytes, without a character that does not fit
    whole. */
 size_t wcsnrtombs_l(char* dst, const wchar** src, size_t nwc, size_t len, mbstate_t_* ps, void* l) {
   const wchar* s = *src;
-  int kind = emu_locale_ctype(l);
+  int kind = mrun_locale_ctype(l);
   size_t out = 0;
 
   (void)ps;
@@ -510,7 +510,7 @@ size_t wcsnrtombs_l(char* dst, const wchar** src, size_t nwc, size_t len, mbstat
 }
 
 size_t wcsnrtombs(char* dst, const wchar** src, size_t nwc, size_t len, mbstate_t_* ps) {
-  return wcsnrtombs_l(dst, src, nwc, len, ps, EMU_CURRENT_LOCALE);
+  return wcsnrtombs_l(dst, src, nwc, len, ps, MRUN_CURRENT_LOCALE);
 }
 
 size_t wcsrtombs_l(char* dst, const wchar** src, size_t len, mbstate_t_* ps, void* l) {
@@ -518,7 +518,7 @@ size_t wcsrtombs_l(char* dst, const wchar** src, size_t len, mbstate_t_* ps, voi
 }
 
 size_t wcsrtombs(char* dst, const wchar** src, size_t len, mbstate_t_* ps) {
-  return wcsnrtombs_l(dst, src, (size_t)-1, len, ps, EMU_CURRENT_LOCALE);
+  return wcsnrtombs_l(dst, src, (size_t)-1, len, ps, MRUN_CURRENT_LOCALE);
 }
 
 size_t wcstombs_l(char* dst, const wchar* s, size_t len, void* l) {
@@ -526,5 +526,5 @@ size_t wcstombs_l(char* dst, const wchar* s, size_t len, void* l) {
 }
 
 size_t wcstombs(char* dst, const wchar* s, size_t len) {
-  return wcstombs_l(dst, s, len, EMU_CURRENT_LOCALE);
+  return wcstombs_l(dst, s, len, MRUN_CURRENT_LOCALE);
 }

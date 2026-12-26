@@ -77,7 +77,7 @@ static int tree(void) {
 int main(void) {
   char top[64], cwd[1024];
 
-  snprintf(top, sizeof top, "/tmp/emu-fs-rm-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-rm-%d", (int)getpid());
   CHECK(mkdir(top, 0755) == 0 && getcwd(cwd, sizeof cwd) && chdir(top) == 0 && mkdir("keep", 0755) == 0 && put("keep/k"));
 
   CHECK(removefile("none", NULL, 0) == -1 && errno == ENOENT);

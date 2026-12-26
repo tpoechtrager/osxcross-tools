@@ -9,16 +9,16 @@
 #include <unistd.h>
 #include <sys/syslimits.h>
 
-extern int emu_info(uintptr_t, void*, unsigned);
-extern long emu_mmap(const int64_t*);
-extern long emu_munmap(void*, size_t);
-extern long emu_madvise(void*, size_t, int);
-extern long emu_mprotect(void*, size_t, int);
-extern long emu_msync(void*, size_t, int);
-extern long emu_mincore(const void*, size_t, char*);
-extern long emu_mlock(const void*, size_t);
-extern long emu_munlock(const void*, size_t);
-extern long emu_minherit(void*, size_t, int);
+extern int mrun_info(uintptr_t, void*, unsigned);
+extern long mrun_mmap(const int64_t*);
+extern long mrun_munmap(void*, size_t);
+extern long mrun_madvise(void*, size_t, int);
+extern long mrun_mprotect(void*, size_t, int);
+extern long mrun_msync(void*, size_t, int);
+extern long mrun_mincore(const void*, size_t, char*);
+extern long mrun_mlock(const void*, size_t);
+extern long mrun_munlock(const void*, size_t);
+extern long mrun_minherit(void*, size_t, int);
 
 static int check(int e) {
   if (!e)
@@ -61,7 +61,7 @@ static int fill(int e, const int64_t* v, struct stat* s) {
 static int info(uintptr_t key, struct stat* s, unsigned op) {
   int64_t v[20];
 
-  return fill(emu_info(key, v, op), v, s);
+  return fill(mrun_info(key, v, op), v, s);
 }
 
 int stat(const char* p, struct stat* s) {
@@ -88,13 +88,13 @@ int fstatat(int fd, const char* p, struct stat* s, int flag) {
   int64_t req[3] = {fd, (int64_t)(uintptr_t)p, flag};
   int64_t v[20];
 
-  return fill(emu_info((uintptr_t)req, v, 32), v, s);
+  return fill(mrun_info((uintptr_t)req, v, 32), v, s);
 }
 
 static char* path(const char* p, char* out, size_t size) {
   char buf[PATH_MAX];
 
-  if (check(emu_info((uintptr_t)p, buf, p ? 4 : 5)))
+  if (check(mrun_info((uintptr_t)p, buf, p ? 4 : 5)))
     return NULL;
   size_t need = strlen(buf) + 1;
 
@@ -122,7 +122,7 @@ static void unresolved(const char* p, char* out, int depth) {
 
   if (*p == '/')
     strcpy(good, "/");
-  else if (emu_info(0, good, 5))
+  else if (mrun_info(0, good, 5))
     return;
 
   for (;;) {
@@ -139,7 +139,7 @@ static void unresolved(const char* p, char* out, int depth) {
     memcpy(prefix, p, n);
     prefix[n] = 0;
 
-    if (!emu_info((uintptr_t)prefix, link, 4)) {
+    if (!mrun_info((uintptr_t)prefix, link, 4)) {
       strcpy(good, link);
       continue;
     }
@@ -224,7 +224,7 @@ static int merr(long r) {
 
 void* mmap(void* addr, size_t len, int prot, int flags, int fd, off_t offset) {
   int64_t b[6] = {(int64_t)(uintptr_t)addr, (int64_t)len, prot, flags, fd, offset};
-  long r = emu_mmap(b);
+  long r = mrun_mmap(b);
 
   if (r < 0 && r > -4096) {
     errno = (int)-r;
@@ -235,47 +235,47 @@ void* mmap(void* addr, size_t len, int prot, int flags, int fd, off_t offset) {
 }
 
 int munmap(void* p, size_t n) {
-  return merr(emu_munmap(p, n));
+  return merr(mrun_munmap(p, n));
 }
 
 /* As on macOS, the pages keep their contents, also with MADV_DONTNEED, MADV_FREE and MADV_FREE_REUSABLE; MADV_ZERO
    zeroes them (see the loader's Madvise). */
 int madvise(void* p, size_t n, int advice) {
-  return merr(emu_madvise(p, n, advice));
+  return merr(mrun_madvise(p, n, advice));
 }
 
 int mprotect(void* p, size_t n, int prot) {
-  return merr(emu_mprotect(p, n, prot));
+  return merr(mrun_mprotect(p, n, prot));
 }
 
 int msync(void* p, size_t n, int flags) {
-  return merr(emu_msync(p, n, flags));
+  return merr(mrun_msync(p, n, flags));
 }
 
 int mlock(const void* p, size_t n) {
-  return merr(emu_mlock(p, n));
+  return merr(mrun_mlock(p, n));
 }
 
 int munlock(const void* p, size_t n) {
-  return merr(emu_munlock(p, n));
+  return merr(mrun_munlock(p, n));
 }
 
 /* One byte per page, as Darwin: 0x80 for a page that is not resident or not mapped (mincore never fails there), 0x87
    (resident, referenced, modified) for a resident page of anonymous memory, 0x03 for one of a file. The loader cannot
    tell a page that was only read from one that was written. */
 int mincore(const void* p, size_t n, char* vec) {
-  emu_mincore(p, n, vec);
+  mrun_mincore(p, n, vec);
   return 0;
 }
 
 int minherit(void* p, size_t n, int inherit) {
-  return merr(emu_minherit(p, n, inherit));
+  return merr(mrun_minherit(p, n, inherit));
 }
 
 #include <stdarg.h>
 #include <fcntl.h>
-#include <emunet.h>
-extern int emu_open(const char*, int, int);
+#include <mrunnet.h>
+extern int mrun_open(const char*, int, int);
 
 int open(const char* path, int flags, ...) {
   int mode = 0;
@@ -288,10 +288,10 @@ int open(const char* path, int flags, ...) {
   }
 
   int fd;
-  /* -EMU_NET_RETRY: a handler with SA_RESTART interrupted the wait for the lock of O_SHLOCK or O_EXLOCK. */
+  /* -MRUN_NET_RETRY: a handler with SA_RESTART interrupted the wait for the lock of O_SHLOCK or O_EXLOCK. */
   do {
-    fd = emu_open(path, flags, mode);
-  } while (fd == -EMU_NET_RETRY);
+    fd = mrun_open(path, flags, mode);
+  } while (fd == -MRUN_NET_RETRY);
   if (fd >= 0)
     return fd;
   errno = -fd;

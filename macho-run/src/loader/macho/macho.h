@@ -141,8 +141,8 @@ bool forMacOrSimulator(const Bytes& d);
 // kernel opened for us (binfmt_misc flag O) and that the user may execute but not read.
 void useOpenedProgram(const std::string& path, int fd);
 
-extern std::string g_emu_dir; // the macho-run directory
-extern std::string g_rt_dir;  // its build/macho-runtime/
+extern std::string g_mrun_dir; // the macho-run directory
+extern std::string g_rt_dir;   // its build/macho-runtime/
 
 // Map a static image and return its entry point. BITS is 32 or 64.
 uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bits);

@@ -1,6 +1,6 @@
 /* The Mach calls that ask about the host, the task and a thread: host_info, host_statistics(64), host_processor_info,
-   task_info and thread_info. The values come from emu_sysinfo (src/loader/syscalls/sysinfo.cpp), see sysctl.c. The task
-   is the loader process, which the guest program runs in: its memory is that of the loader, with the guest's
+   task_info and thread_info. The values come from mrun_sysinfo (src/loader/syscalls/sysinfo.cpp), see sysctl.c. The
+   task is the loader process, which the guest program runs in: its memory is that of the loader, with the guest's
    address space inside. */
 #include <mach/host_info.h>
 #include <mach/machine.h>
@@ -11,7 +11,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "emu-sysinfo.h"
+#include "mrun-sysinfo.h"
 
 typedef unsigned int port_t;
 typedef int kern_t;
@@ -20,17 +20,17 @@ typedef int kern_t;
 #define KERN_BAD_ARG 4
 #define KERN_FAIL 5
 
-extern int emu_host_snapshot(struct emu_sysinfo_host* h);
-extern long emu_sysinfo(long what, void* buf, unsigned long size, long arg);
-extern int emu_cpu_type(void);
-extern int emu_cpu_subtype(void);
-extern int emu_clock_ns(int id, unsigned long long* ns);
+extern int mrun_host_snapshot(struct mrun_sysinfo_host* h);
+extern long mrun_sysinfo(long what, void* buf, unsigned long size, long arg);
+extern int mrun_cpu_type(void);
+extern int mrun_cpu_subtype(void);
+extern int mrun_clock_ns(int id, unsigned long long* ns);
 extern int getpagesize(void);
 extern int getpid(void);
 extern port_t mach_task_self_;
-extern long emu_vm_query(long what, unsigned long addr, unsigned long long* block);
+extern long mrun_vm_query(long what, unsigned long addr, unsigned long long* block);
 extern unsigned mach_thread_self(void);
-extern int emu_thread_runs(unsigned id);
+extern int mrun_thread_runs(unsigned id);
 extern int vm_allocate(port_t task, unsigned long* addr, unsigned long size, int flags);
 
 static unsigned pages(unsigned long long bytes) {
@@ -51,9 +51,9 @@ static int clamp32(unsigned long long v) {
   } while (0)
 
 kern_t host_info(port_t host, int flavor, int* info, unsigned int* count) {
-  struct emu_sysinfo_host s;
+  struct mrun_sysinfo_host s;
   (void)host;
-  emu_host_snapshot(&s);
+  mrun_host_snapshot(&s);
 
   if (flavor == HOST_BASIC_INFO) {
     host_basic_info_data_t* h = (host_basic_info_data_t*)info;
@@ -70,8 +70,8 @@ kern_t host_info(port_t host, int flavor, int* info, unsigned int* count) {
     h->cpu_type = CPU_TYPE_X86;
     h->cpu_subtype = CPU_SUBTYPE_X86_64_H;
 #else
-    h->cpu_type = emu_cpu_type();
-    h->cpu_subtype = emu_cpu_subtype();
+    h->cpu_type = mrun_cpu_type();
+    h->cpu_subtype = mrun_cpu_subtype();
 #endif
     *count = HOST_BASIC_INFO_COUNT;
     return KERN_OK;
@@ -91,9 +91,9 @@ kern_t host_info(port_t host, int flavor, int* info, unsigned int* count) {
 }
 
 /* The ticks of all CPUs, 100 per second: user, system, idle, nice. */
-static void cpu_load(host_cpu_load_info_data_t* c, const struct emu_sysinfo_host* s) {
-  struct emu_cpu_ticks t[256];
-  long n = emu_sysinfo(EMU_SYSINFO_CPU_TICKS, t, sizeof t, 0);
+static void cpu_load(host_cpu_load_info_data_t* c, const struct mrun_sysinfo_host* s) {
+  struct mrun_cpu_ticks t[256];
+  long n = mrun_sysinfo(MRUN_SYSINFO_CPU_TICKS, t, sizeof t, 0);
   unsigned long long u = 0, sy = 0, id = 0, ni = 0;
 
   (void)s;
@@ -110,7 +110,7 @@ static void cpu_load(host_cpu_load_info_data_t* c, const struct emu_sysinfo_host
   c->cpu_ticks[CPU_STATE_NICE] = (natural_t)ni;
 }
 
-static void fill_vm_stats(vm_statistics64_data_t* v, const struct emu_sysinfo_host* s) {
+static void fill_vm_stats(vm_statistics64_data_t* v, const struct mrun_sysinfo_host* s) {
   memset(v, 0, sizeof(*v));
   v->free_count = pages(s->mem_avail ? s->mem_avail : s->mem_free); /* free and reclaimable memory of the host */
   v->active_count = pages(s->mem_active);
@@ -126,8 +126,8 @@ static void fill_vm_stats(vm_statistics64_data_t* v, const struct emu_sysinfo_ho
 }
 
 static kern_t host_stats(int flavor, int* info, unsigned int* count, int wide) {
-  struct emu_sysinfo_host s;
-  emu_host_snapshot(&s);
+  struct mrun_sysinfo_host s;
+  mrun_host_snapshot(&s);
 
   if (flavor == HOST_CPU_LOAD_INFO) {
     NEED(count, HOST_CPU_LOAD_INFO_COUNT);
@@ -190,8 +190,8 @@ kern_t host_statistics64(port_t host, int flavor, int* info, unsigned int* count
 
 /* The array comes from vm_allocate, as from the kernel; the caller frees it with vm_deallocate. */
 kern_t host_processor_info(port_t host, int flavor, unsigned int* cpu_count, int** info, unsigned int* info_count) {
-  struct emu_sysinfo_host s;
-  struct emu_cpu_ticks t[256];
+  struct mrun_sysinfo_host s;
+  struct mrun_cpu_ticks t[256];
   unsigned n, per, i;
   unsigned long addr = 0, size;
   (void)host;
@@ -199,7 +199,7 @@ kern_t host_processor_info(port_t host, int flavor, unsigned int* cpu_count, int
   if (flavor != PROCESSOR_BASIC_INFO && flavor != PROCESSOR_CPU_LOAD_INFO)
     return KERN_BAD_ARG;
 
-  emu_host_snapshot(&s);
+  mrun_host_snapshot(&s);
   n = (unsigned)s.ncpu;
   per = flavor == PROCESSOR_BASIC_INFO ? PROCESSOR_BASIC_INFO_COUNT : PROCESSOR_CPU_LOAD_INFO_COUNT;
   size = (unsigned long)n * per * sizeof(int);
@@ -208,7 +208,7 @@ kern_t host_processor_info(port_t host, int flavor, unsigned int* cpu_count, int
     return KERN_FAIL;
 
   if (flavor == PROCESSOR_CPU_LOAD_INFO) {
-    long got = emu_sysinfo(EMU_SYSINFO_CPU_TICKS, t, sizeof t, 0);
+    long got = mrun_sysinfo(MRUN_SYSINFO_CPU_TICKS, t, sizeof t, 0);
     processor_cpu_load_info_data_t* p = (processor_cpu_load_info_data_t*)addr;
 
     for (i = 0; i < n; i++) {
@@ -223,8 +223,8 @@ kern_t host_processor_info(port_t host, int flavor, unsigned int* cpu_count, int
     processor_basic_info_data_t* p = (processor_basic_info_data_t*)addr;
 
     for (i = 0; i < n; i++) {
-      p[i].cpu_type = emu_cpu_type();
-      p[i].cpu_subtype = emu_cpu_subtype();
+      p[i].cpu_type = mrun_cpu_type();
+      p[i].cpu_subtype = mrun_cpu_subtype();
       p[i].running = 1;
       p[i].slot_num = (int)i;
       p[i].is_master = i == 0;
@@ -248,21 +248,21 @@ static void time_value(time_value_t* t, unsigned long long us) {
 
 /* The lowest mapping and the end of the address space that the program can map: on a 64-bit host, the smaller
    of the host's limit (2^47 on x86_64, 2^39 on many aarch64 kernels) and Darwin's. */
-static void emu_vm_limits(unsigned long long* min, unsigned long long* max) {
+static void mrun_vm_limits(unsigned long long* min, unsigned long long* max) {
   unsigned long long b[2] = {0, 0};
 
-  emu_vm_query(1, 0, b);
+  mrun_vm_query(1, 0, b);
   *min = b[0];
   *max = b[1];
 }
 
 kern_t task_info(port_t task, int flavor, int* info, unsigned int* count) {
-  struct emu_proc_info p;
+  struct mrun_proc_info p;
 
   if (!is_task(task))
     return KERN_BAD_ARG;
 
-  if (emu_sysinfo(EMU_SYSINFO_SELF, &p, sizeof p, 0) < 0)
+  if (mrun_sysinfo(MRUN_SYSINFO_SELF, &p, sizeof p, 0) < 0)
     return KERN_FAIL;
 
   switch (flavor) {
@@ -328,7 +328,7 @@ kern_t task_info(port_t task, int flavor, int* info, unsigned int* count) {
       b.resident_size = b.resident_size_peak = p.rss;
       b.internal = p.rss;
       b.phys_footprint = p.rss; /* no compressor or shared memory to subtract */
-      emu_vm_limits(&b.min_address, &b.max_address);
+      mrun_vm_limits(&b.min_address, &b.max_address);
       n = *count < n ? *count : n;
       memcpy(info, &b, n * sizeof(natural_t));
       *count = n;
@@ -350,7 +350,7 @@ kern_t thread_info(port_t thread, int flavor, int* info, unsigned int* count) {
   if (flavor == THREAD_IDENTIFIER_INFO) {
     thread_identifier_info_data_t id;
 
-    if (!emu_thread_runs(thread))
+    if (!mrun_thread_runs(thread))
       return KERN_BAD_ARG;
 
     NEED(count, THREAD_IDENTIFIER_INFO_COUNT);
@@ -368,7 +368,7 @@ kern_t thread_info(port_t thread, int flavor, int* info, unsigned int* count) {
   NEED(count, THREAD_BASIC_INFO_COUNT);
   memset(b, 0, sizeof *b);
 
-  if (thread == mach_thread_self() && emu_clock_ns(16, &ns) != 0)
+  if (thread == mach_thread_self() && mrun_clock_ns(16, &ns) != 0)
     ns = 0;
 
   time_value(&b->user_time, ns / 1000);

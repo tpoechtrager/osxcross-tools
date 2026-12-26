@@ -1,9 +1,9 @@
-// Call::Extras: extended attributes and pseudo terminals of the host for the C library (macho-runtime/include/emu-extras.h).
+// Call::Extras: extended attributes and pseudo terminals of the host for the C library (macho-runtime/include/mrun-extras.h).
 // A negative result is -errno of Darwin.
 #include "syscalls/host-terminal.h"
 #include "core/machine.h"
 #include "host.h"
-#include "../../macho-runtime/include/emu-extras.h"
+#include "../../macho-runtime/include/mrun-extras.h"
 #include <cstdlib>
 #include <cstring>
 #include "driver/options.h"
@@ -193,7 +193,7 @@ bool isCount(int hostIndex) {
 }
 
 // T holds the current settings: what Darwin's structure cannot express stays as it is.
-void termiosToHost(const emu_termios& d, termios& t) {
+void termiosToHost(const mrun_termios& d, termios& t) {
   t.c_iflag = (t.c_iflag & ~mapped(InputFlags)) | toHost(d.iflag, InputFlags);
   t.c_oflag = (t.c_oflag & ~mapped(OutputFlags)) | toHost(d.oflag, OutputFlags);
   t.c_cflag = (t.c_cflag & ~(mapped(ControlFlags) | CSIZE)) | toHost(d.cflag, ControlFlags);
@@ -229,7 +229,7 @@ void termiosToHost(const emu_termios& d, termios& t) {
   }
 }
 
-void termiosToDarwin(const termios& t, emu_termios& d) {
+void termiosToDarwin(const termios& t, mrun_termios& d) {
   memset(&d, 0, sizeof d);
   d.iflag = toDarwin(t.c_iflag, InputFlags);
   d.oflag = toDarwin(t.c_oflag, OutputFlags);
@@ -415,7 +415,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     case EXTRAS_TERM_GET: {
       int fd = fdOf(a[0]);
       termios t;
-      emu_termios d;
+      mrun_termios d;
 
       if (!guestTerminal(fd)) {
         r = -ENotTty;
@@ -432,7 +432,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     case EXTRAS_TERM_SET: {
       int fd = fdOf(a[0]), res = 0;
       termios t;
-      emu_termios d;
+      mrun_termios d;
       int64_t g = 0;
 
       if (!guestTerminal(fd)) {

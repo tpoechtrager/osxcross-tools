@@ -13,25 +13,25 @@
 
 // Classes of GPL files, XPC and CFNetwork that other classes test for with isKindOfClass: or make on request. They
 // are empty here: no method of them works.
-#define EMU_EMPTY_CLASS(name) \
-  @interface name : NSObject  \
-  @end                        \
-  @implementation name        \
+#define MRUN_EMPTY_CLASS(name) \
+  @interface name : NSObject   \
+  @end                         \
+  @implementation name         \
   @end
 
-EMU_EMPTY_CLASS(NSCalendarDate)
-EMU_EMPTY_CLASS(NSConnection)
-EMU_EMPTY_CLASS(NSDateInterval)
-EMU_EMPTY_CLASS(NSDistantObject)
-EMU_EMPTY_CLASS(NSHTTPURLResponse)
-EMU_EMPTY_CLASS(NSMeasurement)
-EMU_EMPTY_CLASS(NSURLConnection)
-EMU_EMPTY_CLASS(NSURLRequest)
-EMU_EMPTY_CLASS(NSUnitInformationStorage)
-EMU_EMPTY_CLASS(NSUnitTemperature)
-EMU_EMPTY_CLASS(NSUnitVolume)
-EMU_EMPTY_CLASS(NSUnkeyedPortCoder)
-EMU_EMPTY_CLASS(NSXPCCoder)
+MRUN_EMPTY_CLASS(NSCalendarDate)
+MRUN_EMPTY_CLASS(NSConnection)
+MRUN_EMPTY_CLASS(NSDateInterval)
+MRUN_EMPTY_CLASS(NSDistantObject)
+MRUN_EMPTY_CLASS(NSHTTPURLResponse)
+MRUN_EMPTY_CLASS(NSMeasurement)
+MRUN_EMPTY_CLASS(NSURLConnection)
+MRUN_EMPTY_CLASS(NSURLRequest)
+MRUN_EMPTY_CLASS(NSUnitInformationStorage)
+MRUN_EMPTY_CLASS(NSUnitTemperature)
+MRUN_EMPTY_CLASS(NSUnitVolume)
+MRUN_EMPTY_CLASS(NSUnkeyedPortCoder)
+MRUN_EMPTY_CLASS(NSXPCCoder)
 
 __attribute__((visibility("hidden"))) BOOL NSDOLoggingEnabled;
 
@@ -59,7 +59,7 @@ __attribute__((visibility("hidden"))) size_t compression_decode_buffer(uint8_t* 
 }
 
 // XPC: there is no launchd and no other services. foundation.sh does not export these names.
-#define EMU_HIDDEN __attribute__((visibility("hidden")))
+#define MRUN_HIDDEN __attribute__((visibility("hidden")))
 
 const struct _xpc_type_s {
   long unused;
@@ -121,12 +121,12 @@ xpc_object_t xpc_retain(xpc_object_t object) {
 
 // The SDK version that the program was built with, in the encoding of LC_BUILD_VERSION: the newest, so that no
 // compatibility behavior for old programs applies.
-EMU_HIDDEN uint32_t dyld_get_program_sdk_version(void) {
+MRUN_HIDDEN uint32_t dyld_get_program_sdk_version(void) {
   return 0xffff0000;
 }
 
 // There are no launch requirements: a launch that asks for one fails (NSTask reports the error).
-EMU_HIDDEN int posix_spawnattr_setmacpolicyinfo_np(const posix_spawnattr_t* attr, const char* name, void* data,
-                                                   size_t size) {
+MRUN_HIDDEN int posix_spawnattr_setmacpolicyinfo_np(const posix_spawnattr_t* attr, const char* name, void* data,
+                                                    size_t size) {
   return data && size ? ENOTSUP : 0;
 }

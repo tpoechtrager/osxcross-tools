@@ -22,7 +22,7 @@ Both are listed in [abi.h](../../../src/loader/syscalls/abi.h). A program that m
 
 ## How a call is handled
 
-1. The C library calls a stub, for example `emu_renamex`.  
+1. The C library calls a stub, for example `mrun_renamex`.  
    The stubs are in [src/macho-runtime/syscalls](../../../src/macho-runtime/syscalls), one file for each architecture.
 2. The stub puts the number into the register that Darwin uses (`x16`, `r12` or `rax`)  
    and executes `svc`, `syscall` or `int $0x80`.
@@ -90,7 +90,7 @@ for example `FileOp`, `Net`, `SysInfo` or `Extras`. You then only add an operati
 `renameatx_np` is a small example of a separate call. These places belong to it:
 
 1. `RenameFlags = 0x1200` in `abi.h`.
-2. The stub `_emu_renamex` in all four files, `sys.S`, `sys-arm64.S`, `sys-x86_64.S` and `sys-i386.S`.  
+2. The stub `_mrun_renamex` in all four files, `sys.S`, `sys-arm64.S`, `sys-x86_64.S` and `sys-i386.S`.  
    In `sys.S`, use `SYSL` for numbers that `SYS` cannot encode.
 3. A case in `Syscalls::dispatchCall`. It calls a function in [files-rename.cpp](../../../src/loader/syscalls/files-rename.cpp).
 4. A row in `CALLS` and the output of the arguments in `trace.cpp`.

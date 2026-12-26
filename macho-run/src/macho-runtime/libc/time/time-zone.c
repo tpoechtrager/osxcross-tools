@@ -2,7 +2,7 @@
    The zone comes from TZ (a POSIX string, ":Area/City", "Area/City" or a file path) or else from /etc/localtime, as
    on Darwin: TZif files (versions 1 to 4) of /usr/share/zoneinfo and the POSIX rule string of their footer for the
    times after the last transition. Without a usable zone the local time is UTC. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -13,7 +13,7 @@
 #include <time.h>
 #include <unistd.h>
 
-extern int emu_clock_ns(int id, uint64_t* ns);
+extern int mrun_clock_ns(int id, uint64_t* ns);
 
 #ifndef CLOCK_MONOTONIC /* the iOS 4.2 SDK has no clock_settime and clockid_t */
 typedef int clockid_t;
@@ -55,7 +55,7 @@ static struct {
 } zone;
 
 static volatile int tz_lock;
-EMU_FORK_LOCK(tz_lock, EMU_RANK_OUTER);
+MRUN_FORK_LOCK(tz_lock, MRUN_RANK_OUTER);
 static unsigned char file_buf[FILE_MAX];
 static char cached_tz[256];
 static int cached_set = -2; /* -2 nothing loaded, 0 TZ unset, 1 TZ set */
@@ -616,11 +616,11 @@ static void refresh(int force) {
 }
 
 static void lock_zone(void) {
-  emu_lock(&tz_lock);
+  mrun_lock(&tz_lock);
 }
 
 static void unlock_zone(void) {
-  emu_unlock(&tz_lock);
+  mrun_unlock(&tz_lock);
 }
 
 void tzset(void) {
@@ -1023,7 +1023,7 @@ int gettimeofday(struct timeval* tv, void* zone_arg) {
   if (!tv)
     return 0;
 
-  emu_clock_ns(0, &ns);
+  mrun_clock_ns(0, &ns);
   tv->tv_sec = (long)(ns / 1000000000u);
   tv->tv_usec = (int)(ns % 1000000000u / 1000);
   return 0;
@@ -1033,7 +1033,7 @@ int gettimeofday(struct timeval* tv, void* zone_arg) {
 int timespec_get(struct timespec* ts, int base) {
   uint64_t ns = 0;
 
-  if (base != 1 || emu_clock_ns(0, &ns))
+  if (base != 1 || mrun_clock_ns(0, &ns))
     return 0;
   ts->tv_sec = (time_t)(ns / 1000000000u);
   ts->tv_nsec = (long)(ns % 1000000000u);
@@ -1056,7 +1056,7 @@ int settimeofday(const struct timeval* tv, const struct timezone* tz) {
 }
 
 /* The offset that strftime prints for %z. As on Darwin it is that of the zone today, not the one at the time of *t. */
-int emu_tm_utc_offset(const struct tm* t) {
+int mrun_tm_utc_offset(const struct tm* t) {
   int off;
 
   lock_zone();

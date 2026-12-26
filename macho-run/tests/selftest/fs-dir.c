@@ -68,7 +68,7 @@ static int visit1(const char* path, const struct stat* st, int type) {
 int main(void) {
   char top[64], p[160], buf[256], cwd[1024], real[1024];
   struct stat st;
-  snprintf(top, sizeof top, "/tmp/emu-fs-dir-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-dir-%d", (int)getpid());
   CHECK(mkdir(top, 0755) == 0);
   snprintf(p, sizeof p, "%s/a.txt", top);
   int fd = open(p, O_RDWR | O_CREAT, 0644);

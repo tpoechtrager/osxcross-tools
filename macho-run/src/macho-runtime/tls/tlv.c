@@ -2,26 +2,26 @@
 /* Thread-local variables of arm64, x86_64 and 32-bit ARM programs: one thread, so one block for each image (the program, and
    the C library image when it has some). The loader writes the range of the descriptors
    (__thread_vars) and of the template (__thread_data followed by __thread_bss) of each image into
-   emu_tls_info before the program starts: descriptors start, descriptors end, template start, bytes
+   mrun_tls_info before the program starts: descriptors start, descriptors end, template start, bytes
    with initial values, bytes in total, alignment of the block. */
 #include <stddef.h>
 #include <string.h>
 
 /* One word of the tables the loader writes: 8 bytes, or 4 bytes for arm64_32 (ILP32) and 32-bit ARM. */
 #if defined(__ILP32__) || defined(__arm__)
-typedef unsigned long emu_word;
+typedef unsigned long mrun_word;
 #else
-typedef unsigned long long emu_word;
+typedef unsigned long long mrun_word;
 #endif
 
 extern void* calloc(size_t, size_t);
 extern void* malloc(size_t);
 extern void free(void*);
-extern void* emu_aligned(size_t, size_t); /* macho-runtime/libc/malloc/malloc.c */
-extern unsigned long emu_tself(void); /* macho-runtime/libc/thread/pthread-stubs.c */
+extern void* mrun_aligned(size_t, size_t); /* macho-runtime/libc/malloc/malloc.c */
+extern unsigned long mrun_tself(void); /* macho-runtime/libc/thread/pthread-stubs.c */
 extern int pthread_setspecific(unsigned long, const void*);
 
-emu_word emu_tls_info[256][6];
+mrun_word mrun_tls_info[256][6];
 
 /* The blocks of each thread (thread 1 is the main thread), by image; the table of a thread is allocated when it has
    its first variable. 4096 is MAXT of pthread-stubs.c. */
@@ -44,7 +44,7 @@ void _tlv_atexit(void (*func)(void*), void* arg) {
     return;
   d->func = func;
   d->arg = arg;
-  unsigned long me = emu_tself();
+  unsigned long me = mrun_tself();
 
   d->next = dtors[me];
   dtors[me] = d;
@@ -52,9 +52,9 @@ void _tlv_atexit(void (*func)(void*), void* arg) {
 }
 
 /* The current thread ends: call what _tlv_atexit has registered. A function may register more. */
-void emu_tlv_run_dtors(void) {
+void mrun_tlv_run_dtors(void) {
   struct tlv_dtor* d;
-  unsigned long me = emu_tself();
+  unsigned long me = mrun_tself();
 
   while ((d = dtors[me])) {
     dtors[me] = d->next;
@@ -64,8 +64,8 @@ void emu_tlv_run_dtors(void) {
 }
 
 /* A thread ends: free its blocks. */
-void emu_tls_free(void) {
-  unsigned long me = emu_tself();
+void mrun_tls_free(void) {
+  unsigned long me = mrun_tself();
   void** mine = blocks[me];
 
   if (!mine)
@@ -78,18 +78,18 @@ void emu_tls_free(void) {
 
 /* The thread with the number ID does not exist any more (pthread-stubs.c). What it left stays allocated, as on
    Darwin in a child of fork. */
-void emu_tls_forget(int id) {
+void mrun_tls_forget(int id) {
   blocks[id] = 0;
   dtors[id] = 0;
 }
 
 /* Address of the variable of descriptor DESC (thunk, key, offset); called by __tlv_bootstrap. */
-void* emu_tls_get(emu_word* desc) {
+void* mrun_tls_get(mrun_word* desc) {
   for (int i = 0; i < 256; i++) {
-    emu_word* r = emu_tls_info[i];
+    mrun_word* r = mrun_tls_info[i];
 
-    if ((emu_word)desc >= r[0] && (emu_word)desc < r[1]) {
-      unsigned long me = emu_tself();
+    if ((mrun_word)desc >= r[0] && (mrun_word)desc < r[1]) {
+      unsigned long me = mrun_tself();
 
       if (!blocks[me]) {
         blocks[me] = calloc(256, sizeof(void*));
@@ -103,7 +103,7 @@ void* emu_tls_get(emu_word* desc) {
         size_t size = r[4] ? r[4] : 16;
 
         /* The variables have the alignment of their sections. */
-        *b = r[5] > 16 ? emu_aligned(r[5], size) : malloc(size);
+        *b = r[5] > 16 ? mrun_aligned(r[5], size) : malloc(size);
         if (!*b)
           return 0;
         memset(*b, 0, size);

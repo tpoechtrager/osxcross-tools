@@ -54,13 +54,13 @@ int example_np(int value) {
 ```
 
 It needs no export list, because `libsystem` exports all global functions.  
-Mark internal functions as `static`, or start their name with `emu_` if other files need them.
+Mark internal functions as `static`, or start their name with `mrun_` if other files need them.
 
 Also consider these points:
 
 - **Threads:** protect shared data with a [lock](runtime/c-library.md#locks), and register it for `fork`.
 - **Old SDKs:** the header of an old SDK may not declare the function.  
-  Put it into an `#ifdef`, or add what is missing to `emu-old-sdk.h`.
+  Put it into an `#ifdef`, or add what is missing to `mrun-old-sdk.h`.
 - **Callbacks:** do not call functions of the program while you hold a lock.
 - **Code from other projects:** check the license first and add it to [Licenses](licenses.md).
 

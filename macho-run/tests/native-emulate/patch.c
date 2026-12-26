@@ -167,11 +167,11 @@ static int same(const struct regs* a, const struct regs* b) {
   return !memcmp(a->x, b->x, sizeof a->x) && a->pc == b->pc && !((a->pstate ^ b->pstate) & NZCV);
 }
 
-static uint64_t emulate(uint32_t insn, struct regs* r, enum emu_result* result) {
-  struct emu_state s = {.x = r->x, .pstate = &r->pstate, .pc = &r->pc};
+static uint64_t emulate(uint32_t insn, struct regs* r, enum mrun_result* result) {
+  struct mrun_state s = {.x = r->x, .pstate = &r->pstate, .pc = &r->pc};
 
   *result = emulate_insn(insn, &s);
-  if (*result == EMU_DONE)
+  if (*result == MRUN_DONE)
     r->pc += 4;
   return r->pc;
 }
@@ -186,7 +186,7 @@ static unsigned next_site;
  * stub if EACH is set. */
 static void check(uint32_t insn, const struct regs* start, int each) {
   struct regs first = *start, want;
-  enum emu_result result;
+  enum mrun_result result;
   uint32_t* at;
 
   if (next_site + 2 >= TEXT_SIZE / 4) {
@@ -202,7 +202,7 @@ static void check(uint32_t insn, const struct regs* start, int each) {
   /* The memory: random, and that of a cas has the expected value in half of the cases. */
   memcpy(memory(), before, MEMORY);
   emulate(insn, &want, &result);
-  if (result != EMU_DONE && result != EMU_JUMP) {
+  if (result != MRUN_DONE && result != MRUN_JUMP) {
     bad("not emulated", insn, 0, 0);
     return;
   }

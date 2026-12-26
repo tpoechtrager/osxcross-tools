@@ -1,11 +1,11 @@
-/* dlopen, dlsym, dlclose, dlerror and dladdr. The loader finds, maps and binds the images (emu_dyld,
+/* dlopen, dlsym, dlclose, dlerror and dladdr. The loader finds, maps and binds the images (mrun_dyld,
    src/loader/syscalls/dyld.cpp); this side runs their initializers and terminators and the callbacks of
    _dyld_register_func_for_add_image and _remove_image. One recursive lock keeps other threads out of dlopen and
    dlclose until the initializers, terminators and callbacks are done, as in dyld: an initializer may call dlopen.
    An initializer may also wait for a thread that calls dlsym, so the functions that run no code of an image take
    no lock: the loader serves one request at a time. */
 #include <dlfcn.h>
-#include <emu-ptrauth.h>
+#include <mrun-ptrauth.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,38 +25,38 @@ struct request {
   word op, arg[3], result, err, errsize, entries, cap, count;
 };
 
-extern long emu_dyld(struct request*);
-extern unsigned long emu_tself(void);
-extern void emu_run_init_entry(unsigned long* e);           /* crt/mod-init.c */
-extern void emu_finalize_range(uintptr_t lo, uintptr_t hi); /* include/cxa-atexit.h */
-extern void emu_images_added(const unsigned long* inits, unsigned long n); /* dyld-images.c */
-extern void emu_image_removed(const void* mh, intptr_t slide);
+extern long mrun_dyld(struct request*);
+extern unsigned long mrun_tself(void);
+extern void mrun_run_init_entry(unsigned long* e);           /* crt/mod-init.c */
+extern void mrun_finalize_range(uintptr_t lo, uintptr_t hi); /* include/cxa-atexit.h */
+extern void mrun_images_added(const unsigned long* inits, unsigned long n); /* dyld-images.c */
+extern void mrun_image_removed(const void* mh, intptr_t slide);
 
 /* The lock, of this file's own making so that fork can see its owner. Also for the callbacks of dyld-images.c. */
 static volatile int lock;
 static volatile unsigned long owner; /* the number of the thread that holds it, 0: none */
 static unsigned depth;
 
-void emu_dyld_lock(void) {
-  unsigned long me = emu_tself();
+void mrun_dyld_lock(void) {
+  unsigned long me = mrun_tself();
 
   if (__atomic_load_n(&owner, __ATOMIC_RELAXED) != me) {
-    emu_lock(&lock);
+    mrun_lock(&lock);
     __atomic_store_n(&owner, me, __ATOMIC_RELAXED);
   }
   depth++;
 }
 
-void emu_dyld_unlock(void) {
+void mrun_dyld_unlock(void) {
   if (!--depth) {
     __atomic_store_n(&owner, 0, __ATOMIC_RELAXED);
-    emu_unlock(&lock);
+    mrun_unlock(&lock);
   }
 }
 
 /* The child of fork. A thread that held the lock does not exist here, unless it is the calling one. */
-void emu_dyld_after_fork(void) {
-  if (owner != emu_tself()) {
+void mrun_dyld_after_fork(void) {
+  if (owner != mrun_tself()) {
     owner = 0;
     depth = 0;
     lock = 0;
@@ -70,12 +70,12 @@ static char* errbuf[4097];
 static char errset[4097];
 
 /* The thread with the number ID does not exist any more (pthread-stubs.c). */
-void emu_dyld_forget(int id) {
+void mrun_dyld_forget(int id) {
   errset[id] = 0;
 }
 
 static char* thread_errbuf(void) {
-  unsigned long me = emu_tself();
+  unsigned long me = mrun_tself();
 
   if (me > 4096)
     return 0;
@@ -100,7 +100,7 @@ static long call(struct request* r, int op, word a, word b, word c, unsigned lon
   r->errsize = op == OP_ADDR ? 0 : ERRSIZE;
   r->entries = (word)entries;
   r->cap = cap;
-  rc = emu_dyld(r);
+  rc = mrun_dyld(r);
   if (rc == -2 && op != OP_ADDR) {
     strcpy(msg, "dynamic loading is not available in a static program");
     rc = -1;
@@ -109,7 +109,7 @@ static long call(struct request* r, int op, word a, word b, word c, unsigned lon
   char* e = rc == -1 && op != OP_ADDR ? thread_errbuf() : 0;
   if (e) {
     memcpy(e, msg, ERRSIZE);
-    errset[emu_tself()] = 1;
+    errset[mrun_tself()] = 1;
   }
   return rc;
 }
@@ -129,20 +129,20 @@ void* dlopen(const char* path, int mode) {
     return 0;
   const int locked = !(mode & RTLD_NOLOAD); /* nothing to run without a new image */
   if (locked)
-    emu_dyld_lock();
+    mrun_dyld_lock();
   if (call(&r, OP_OPEN, (word)path, (word)mode, (word)__builtin_return_address(0), inits, MAX_ENTRIES) == 0) {
     const word n = r.count < MAX_ENTRIES ? r.count : MAX_ENTRIES;
 
     h = (void*)r.result;
     /* Each new image (initializer ranges and mach header), dependencies first. dyld tells the callbacks about
        them before it runs the initializers. */
-    emu_images_added(inits, n);
+    mrun_images_added(inits, n);
     for (word i = 0; i < n; i++)
-      emu_run_init_entry(inits + 5 * i);
+      mrun_run_init_entry(inits + 5 * i);
   }
 
   if (locked)
-    emu_dyld_unlock();
+    mrun_dyld_unlock();
   free(inits);
   return h;
 }
@@ -164,7 +164,7 @@ void* dlsym(void* handle, const char* name) {
   call(&r, OP_SYM, (word)handle, (word)name, (word)__builtin_return_address(0), 0, 0);
 #ifdef __arm64e__
   if (r.count) /* the symbol is code: dyld gives a function pointer */
-    return EMU_SIGN_FUNCTION(r.result);
+    return MRUN_SIGN_FUNCTION(r.result);
 #endif
   return (void*)r.result;
 }
@@ -179,7 +179,7 @@ int dlclose(void* handle) {
   gone = malloc(MAX_ENTRIES * 5 * sizeof *gone);
   if (!gone)
     return -1;
-  emu_dyld_lock();
+  mrun_dyld_lock();
   if (call(&r, OP_CLOSE, (word)handle, 0, 0, gone, MAX_ENTRIES) != 0)
     rc = -1;
   else if (r.count) {
@@ -189,22 +189,22 @@ int dlclose(void* handle) {
       unsigned long* g = gone + 5 * i;
       void (**term)(void) = (void (**)(void))g[2];
 
-      emu_finalize_range(g[0], g[1]);
+      mrun_finalize_range(g[0], g[1]);
       for (unsigned long k = g[3]; k > 0; k--)
         term[k - 1]();
-      emu_image_removed((const void*)g[0], (intptr_t)g[4]);
+      mrun_image_removed((const void*)g[0], (intptr_t)g[4]);
     }
 
     call(&r, OP_UNLOAD, 0, 0, 0, 0, 0);
   }
 
-  emu_dyld_unlock();
+  mrun_dyld_unlock();
   free(gone);
   return rc;
 }
 
 char* dlerror(void) {
-  unsigned long me = emu_tself();
+  unsigned long me = mrun_tself();
 
   if (me > 4096 || !errset[me])
     return 0;

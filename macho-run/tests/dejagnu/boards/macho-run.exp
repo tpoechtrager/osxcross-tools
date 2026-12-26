@@ -14,11 +14,11 @@
 load_generic_config "unix"
 process_multilib_options ""
 
-set emu_dir [file dirname [file dirname [file dirname [file dirname [file normalize [info script]]]]]]
+set mrun_dir [file dirname [file dirname [file dirname [file dirname [file normalize [info script]]]]]]
 if { [info exists env(MACHO_RUN_RUNTIME)] } {
     set rt $env(MACHO_RUN_RUNTIME)
 } else {
-    set rt [file join $emu_dir build macho-runtime [expr { [info exists env(MACHO_RUN_ARCH)] ? $env(MACHO_RUN_ARCH) : "armv6" }]]
+    set rt [file join $mrun_dir build macho-runtime [expr { [info exists env(MACHO_RUN_ARCH)] ? $env(MACHO_RUN_ARCH) : "armv6" }]]
 }
 if { [info exists env(MACHO_RUN_RUN_OPTIONS)] } {
     set run_options $env(MACHO_RUN_RUN_OPTIONS)
@@ -34,17 +34,17 @@ unset_board_info remotedir
 
 # unix_load runs "<exec_shell> <program> <args>".
 # MACHO_RUN_LOADER is the loader (default macho-run); a relative path is relative to the macho-run directory.
-set emu_run macho-run
+set mrun_run macho-run
 if { [info exists env(MACHO_RUN_LOADER)] } {
-    set emu_run $env(MACHO_RUN_LOADER)
+    set mrun_run $env(MACHO_RUN_LOADER)
 }
-if { [file pathtype $emu_run] == "relative" } {
-    set emu_run [file join $emu_dir $emu_run]
+if { [file pathtype $mrun_run] == "relative" } {
+    set mrun_run [file join $mrun_dir $mrun_run]
 }
 if { [lsearch -exact $run_options --native] < 0 } {
     set run_options "--unicorn $run_options"
 }
-set_board_info exec_shell "$emu_run --clean-env $run_options"
+set_board_info exec_shell "$mrun_run --clean-env $run_options"
 
 # Static link without libSystem and libgcc: the compiler does not add start files
 # or libraries, the emulator's runtime does.

@@ -119,7 +119,7 @@ static void run(const char* label, const char* path, int callbacks, int flags) {
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   char top[64], cwd[1024];
-  snprintf(top, sizeof top, "/tmp/emu-fs-rm-print-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-rm-print-%d", (int)getpid());
   static char real[1024];
   if (mkdir(top, 0755) || !getcwd(cwd, sizeof cwd) || chdir(top) || !realpath(".", real))
     return 1;

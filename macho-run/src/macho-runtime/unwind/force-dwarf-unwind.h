@@ -4,7 +4,7 @@
 #ifdef __ASSEMBLER__
 .text
 .p2align 2
-L_emu_force_dwarf_unwind:
+L_mrun_force_dwarf_unwind:
 .cfi_startproc
 .cfi_def_cfa_offset 16
 .cfi_escape 0x00
@@ -13,7 +13,7 @@ L_emu_force_dwarf_unwind:
 #else
 __asm__(".text\n"
         ".p2align 2\n"
-        "L_emu_force_dwarf_unwind:\n"
+        "L_mrun_force_dwarf_unwind:\n"
         ".cfi_startproc\n"
         ".cfi_def_cfa_offset 16\n"
         ".cfi_escape 0x00\n"

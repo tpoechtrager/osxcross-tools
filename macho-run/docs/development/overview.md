@@ -58,7 +58,7 @@ A program that makes system calls directly, without the C library, can therefore
 - **Host:** the Linux system.
 - **Image:** a Mach-O file in memory, which is the program or a dylib.
 - **Real threads and green threads:** two ways to run [threads](loader/threads.md).
-- **`emu_` and `EMU_`:** the prefix of internal functions and macros.
+- **`mrun_` and `MRUN_`:** the prefix of internal functions and macros.
 
 ## Source tree
 

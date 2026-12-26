@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "emu-locale.h"
+#include "mrun-locale.h"
 
 #ifdef __SIZEOF_INT128__
 typedef unsigned __int128 uq;
@@ -500,7 +500,7 @@ static const char* convert_(const char* s, const char* rp, int p, int qmin, int 
 }
 
 static const char* convert(const char* s, void* loc, int p, int qmin, int emax, int pt_hi, int pt_lo, struct fres* r) {
-  const char* end = convert_(s, emu_radix(loc), p, qmin, emax, pt_hi, pt_lo, r);
+  const char* end = convert_(s, mrun_radix(loc), p, qmin, emax, pt_hi, pt_lo, r);
 
   /* No number: the result is a positive zero, whatever sign was read. */
   if (end == s)
@@ -615,15 +615,15 @@ static long double strtold_x(const char* s, char** e, void* loc) {
 #endif
 
 double strtod(const char* s, char** e) {
-  return strtod_x(s, e, EMU_CURRENT_LOCALE);
+  return strtod_x(s, e, MRUN_CURRENT_LOCALE);
 }
 
 float strtof(const char* s, char** e) {
-  return strtof_x(s, e, EMU_CURRENT_LOCALE);
+  return strtof_x(s, e, MRUN_CURRENT_LOCALE);
 }
 
 long double strtold(const char* s, char** e) {
-  return strtold_x(s, e, EMU_CURRENT_LOCALE);
+  return strtold_x(s, e, MRUN_CURRENT_LOCALE);
 }
 
 double strtod_l(const char* s, char** e, void* l) {

@@ -1,22 +1,22 @@
 /* os_log. On macOS the messages go to the unified system log, which a program does not see on its
    stdout or stderr (AddressSanitizer writes every line of a report to both stderr and the system log). Here they are
    dropped. os_log_type_enabled answers as macOS 26 does without a logging profile: debug messages are off. */
-#include <emu-objc.h>
+#include <mrun-objc.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 
 /* A handle is an Objective-C object that is never freed, as on macOS: with ARC the compiler retains and releases it. */
-void* emu_class_os_log[5] = {0};
+void* mrun_class_os_log[5] = {0};
 struct os_log {
-  struct emu_os_object head;
+  struct mrun_os_object head;
   char unused[48];
 };
-struct os_log os_log_default __asm__("__os_log_default") = {EMU_OS_OBJECT_STATIC(emu_class_os_log), {0}};
-struct os_log os_log_disabled __asm__("__os_log_disabled") = {EMU_OS_OBJECT_STATIC(emu_class_os_log), {0}};
+struct os_log os_log_default __asm__("__os_log_default") = {MRUN_OS_OBJECT_STATIC(mrun_class_os_log), {0}};
+struct os_log os_log_disabled __asm__("__os_log_disabled") = {MRUN_OS_OBJECT_STATIC(mrun_class_os_log), {0}};
 
 void* os_log_create(const char* subsystem, const char* category) {
-  static struct os_log log = {EMU_OS_OBJECT_STATIC(emu_class_os_log), {0}};
+  static struct os_log log = {MRUN_OS_OBJECT_STATIC(mrun_class_os_log), {0}};
 
   (void)subsystem;
   (void)category;

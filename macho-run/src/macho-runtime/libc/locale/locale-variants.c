@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include <wchar.h>
-#include "emu-xloc.h"
+#include "mrun-xloc.h"
 
 extern int __tolower_l(int, void*);
 extern int __toupper_l(int, void*);

@@ -26,7 +26,7 @@ int main(void) {
   char top[64], cwd[1024];
   struct stat st;
 
-  snprintf(top, sizeof top, "/tmp/emu-fs-acl-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-acl-%d", (int)getpid());
   CHECK(mkdir(top, 0755) == 0 && getcwd(cwd, sizeof cwd) && chdir(top) == 0);
   CHECK(close(open("f", O_CREAT | O_WRONLY, 0640)) == 0);
 

@@ -1,5 +1,5 @@
 /* gethostid, getdomainname, adjtime, sbrk and brk, with the results that macOS 26 gives an unprivileged program. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <errno.h>
 #include <stdint.h>
 #include <sys/mman.h>
@@ -32,14 +32,14 @@ int adjtime(const struct timeval* delta, struct timeval* old) {
 enum { BREAK_REGION = 4 << 20 };
 
 static volatile int break_lock;
-EMU_FORK_LOCK(break_lock, EMU_RANK_VALUE);
+MRUN_FORK_LOCK(break_lock, MRUN_RANK_VALUE);
 
 void* sbrk(int increment) {
   static char* base;
   static unsigned long used;
   void* result = (void*)-1;
 
-  emu_lock(&break_lock);
+  mrun_lock(&break_lock);
   if (!base) {
     void* p = mmap(0, BREAK_REGION, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 
@@ -53,7 +53,7 @@ void* sbrk(int increment) {
   } else {
     errno = ENOMEM;
   }
-  emu_unlock(&break_lock);
+  mrun_unlock(&break_lock);
   return result;
 }
 

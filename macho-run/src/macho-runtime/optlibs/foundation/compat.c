@@ -15,7 +15,7 @@
 void __CFInitialize(void);
 
 // Darling runs __CFInitialize with ld's -init, which the loader does not have.
-__attribute__((constructor)) static void emu_cf_initialize(void) {
+__attribute__((constructor)) static void mrun_cf_initialize(void) {
   __CFInitialize();
 }
 

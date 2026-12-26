@@ -4,7 +4,7 @@
 #include "host.h"
 #include <cerrno>
 
-#include "../../macho-runtime/include/emuipc.h"
+#include "../../macho-runtime/include/mrunipc.h"
 
 // MORE children of vfork use the memory of this process. Such a child takes over a change of the mappings at its next
 // system call or fault. Until then it would still reach the old memory at an address that has been unmapped and given out
@@ -80,7 +80,7 @@ bool Syscalls::parentRuns(uint64_t num) {
     }
 
     case guest::Call::SysvIpc:
-      if (machine.reg(R_A0) != IPC_EMU_SHMAT && machine.reg(R_A0) != IPC_EMU_SHMDT) {
+      if (machine.reg(R_A0) != IPC_MRUN_SHMAT && machine.reg(R_A0) != IPC_MRUN_SHMDT) {
         return false;
       }
 

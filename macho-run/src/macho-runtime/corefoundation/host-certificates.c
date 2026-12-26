@@ -131,15 +131,15 @@ static void read_dir(const char* path, void (*add)(void*, const uint8_t*, size_t
   closedir(dir);
 }
 
-void emu_host_certificates(void (*add)(void*, const uint8_t*, size_t), void* context) {
-  const char* file = emu_ca_env("SSL_CERT_FILE");
-  const char* dirs = emu_ca_env("SSL_CERT_DIR");
+void mrun_host_certificates(void (*add)(void*, const uint8_t*, size_t), void* context) {
+  const char* file = mrun_ca_env("SSL_CERT_FILE");
+  const char* dirs = mrun_ca_env("SSL_CERT_DIR");
 
   if (!file && !dirs) {
-    file = emu_ca_found_file();
+    file = mrun_ca_found_file();
 
     if (!file)
-      dirs = emu_ca_dir;
+      dirs = mrun_ca_dir;
   }
 
   if (file)

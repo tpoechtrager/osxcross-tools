@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <emunet.h>
+#include <mrunnet.h>
 
 /* Keep in sync with Record in net-interfaces.cpp. */
 struct record {
@@ -21,7 +21,7 @@ struct record {
 /* The result of getifaddrs is one block: the entries, then the records, which they point into. */
 static struct record* read_records(size_t* count, size_t reserve, void** block) {
   uint64_t a[8] = {0};
-  long need = emu_net_call(NET_INTERFACES, a), got;
+  long need = mrun_net_call(NET_INTERFACES, a), got;
 
   for (;;) {
     if (need < 0) {
@@ -39,7 +39,7 @@ static struct record* read_records(size_t* count, size_t reserve, void** block) 
 
     a[0] = NETARG(m + n * reserve);
     a[1] = (uint64_t)need;
-    got = emu_net_call(NET_INTERFACES, a);
+    got = mrun_net_call(NET_INTERFACES, a);
 
     if (got >= 0 && got <= need) {
       *count = (size_t)got / sizeof(struct record);

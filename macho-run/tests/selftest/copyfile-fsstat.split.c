@@ -48,7 +48,7 @@ int main(void) {
   struct stat s1, s2;
   int fd;
 
-  snprintf(dir, sizeof dir, "%s/emu-copyfile-test", base);
+  snprintf(dir, sizeof dir, "%s/mrun-copyfile-test", base);
   snprintf(src, sizeof src, "%s/src", dir);
   snprintf(dst, sizeof dst, "%s/dst", dir);
   unlink(src);
@@ -85,7 +85,7 @@ int main(void) {
   printf("xattr %zd\n", copied(dst));
   unlink(dst);
 
-  result("copyfile missing source", copyfile("/tmp/emu-copyfile-none", dst, NULL, COPYFILE_DATA));
+  result("copyfile missing source", copyfile("/tmp/mrun-copyfile-none", dst, NULL, COPYFILE_DATA));
 
   {
     int in = open(src, O_RDONLY), out = open(dst, O_RDWR | O_CREAT, 0600);

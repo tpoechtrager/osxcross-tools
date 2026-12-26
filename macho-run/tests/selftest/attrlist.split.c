@@ -32,7 +32,7 @@ int main(void) {
   struct stat st;
   int fd;
 
-  snprintf(dir, sizeof dir, "/tmp/emu-attrlist-test");
+  snprintf(dir, sizeof dir, "/tmp/mrun-attrlist-test");
   snprintf(file, sizeof file, "%s/file", dir);
   snprintf(sub, sizeof sub, "%s/sub", dir);
   snprintf(file, sizeof file, "%s/file", dir);
@@ -173,7 +173,7 @@ int main(void) {
   al.bitmapcount = 3;
   report("bad bitmapcount", getattrlist(file, &al, buf, sizeof buf, 0));
   al.bitmapcount = ATTR_BIT_MAP_COUNT;
-  report("missing file", getattrlist("/tmp/emu-attrlist-missing", &al, buf, sizeof buf, 0));
+  report("missing file", getattrlist("/tmp/mrun-attrlist-missing", &al, buf, sizeof buf, 0));
 
   close(fd);
   unlink(file);

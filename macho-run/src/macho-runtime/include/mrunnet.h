@@ -1,5 +1,5 @@
-/* The network call of the loader (src/loader/syscalls/net.cpp): emu_net(op, block). BLOCK holds eight 64-bit words,
-   the arguments of the function widened (pointers too). The result is a value, or -errno of Darwin. -EMU_NET_RETRY
+/* The network call of the loader (src/loader/syscalls/net.cpp): mrun_net(op, block). BLOCK holds eight 64-bit words,
+   the arguments of the function widened (pointers too). The result is a value, or -errno of Darwin. -MRUN_NET_RETRY
    is not an error: a handler with SA_RESTART interrupted the call, and it has to be repeated. */
 #pragma once
 #include <stdint.h>
@@ -28,17 +28,17 @@ enum {
   NET_INTERFACES = 21,
 };
 
-#define EMU_NET_RETRY 0x4000
+#define MRUN_NET_RETRY 0x4000
 
-extern long emu_net(long op, void* block);
+extern long mrun_net(long op, void* block);
 
 /* Calls again until the call does not ask to repeat. */
-static inline long emu_net_call(long op, uint64_t* args) {
+static inline long mrun_net_call(long op, uint64_t* args) {
   long r;
 
   do {
-    r = emu_net(op, args);
-  } while (r == -EMU_NET_RETRY);
+    r = mrun_net(op, args);
+  } while (r == -MRUN_NET_RETRY);
 
   return r;
 }

@@ -8,7 +8,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-extern int emu_cpu_count(void);
+extern int mrun_cpu_count(void);
 
 long sysconf(int name) {
   struct rlimit rl;
@@ -24,7 +24,7 @@ long sysconf(int name) {
       return getpagesize();
     case _SC_NPROCESSORS_CONF:
     case _SC_NPROCESSORS_ONLN:
-      return emu_cpu_count();
+      return mrun_cpu_count();
 #ifdef _SC_PHYS_PAGES
     case _SC_PHYS_PAGES: /* the host's memory is not known to the guest: 4 GiB */
       return (long)(0x100000000ULL / (unsigned long)getpagesize());

@@ -21,12 +21,12 @@ DynLoader::DynLoader(Memory& m, const SymMap& s, const ArchInfo& arch, const Cpu
   // Lazy pointers are bound at once, so the binder is never called.
   auto it = s.find("_abort");
   syms["dyld_stub_binder"] = it == s.end() ? 0 : it->second;
-  const std::string pre = "_emu_interpose_";
+  const std::string pre = "_mrun_interpose_";
 
   for (auto& e : s) {
     if (e.first.compare(0, pre.size(), pre) == 0) {
       const std::string name = e.first.substr(pre.size());
-      auto fn = s.find("_" + name), real = s.find("_emu_real_" + name);
+      auto fn = s.find("_" + name), real = s.find("_mrun_real_" + name);
 
       if (fn != s.end() && real != s.end()) {
         libcInterposable.push_back({fn->second, real->second, e.second});
@@ -801,11 +801,11 @@ void DynLoader::readInterposing(Image* img) {
   }
 }
 
-// A page that stands for the image of dyld (emu_dyld_header of macho-runtime/dyld/dyld-images.c): a mach header
+// A page that stands for the image of dyld (mrun_dyld_header of macho-runtime/dyld/dyld-images.c): a mach header
 // of type MH_DYLINKER with one segment __TEXT over the page and the install name /usr/lib/dyld. It is mapped on
 // its own, so that it starts a memory region (AddressSanitizer looks for dyld that way without a shared cache).
 void DynLoader::mapDyldHeader() {
-  auto sym = syms.find("_emu_dyld_header");
+  auto sym = syms.find("_mrun_dyld_header");
 
   if (sym == syms.end()) {
     return;

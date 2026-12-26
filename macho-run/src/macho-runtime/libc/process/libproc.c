@@ -1,6 +1,6 @@
 /* Process information of the host: sysctl KERN_PROC (ALL, PGRP, UID, RUID) and KERN_PROCARGS2 (sysctl.c calls
-   emu_proc_sysctl first), and, where the SDK has <libproc.h>, proc_pidinfo, proc_pidpath, proc_name and proc_listpids.
-   The data comes from /proc of the host and from the loader (emu-sysinfo.h). For the program itself the arguments and
+   mrun_proc_sysctl first), and, where the SDK has <libproc.h>, proc_pidinfo, proc_pidpath, proc_name and proc_listpids.
+   The data comes from /proc of the host and from the loader (mrun-sysinfo.h). For the program itself the arguments and
    the path are its own, not those of the loader. */
 #include <dirent.h>
 #include <errno.h>
@@ -14,11 +14,11 @@
 #include <sys/sysctl.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <emu-extras.h>
-#include <emu-sysinfo.h>
+#include <mrun-extras.h>
+#include <mrun-sysinfo.h>
 
-extern int emu_fill_kinfo_proc(int pid, struct kinfo_proc* k);
-extern long emu_sysinfo(long what, void* buf, unsigned long size, long arg);
+extern int mrun_fill_kinfo_proc(int pid, struct kinfo_proc* k);
+extern long mrun_sysinfo(long what, void* buf, unsigned long size, long arg);
 
 #define MAXPIDS 8192
 
@@ -146,7 +146,7 @@ static int other_args(int pid, unsigned char* out, size_t cap, size_t* len) {
   return 0;
 }
 
-int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* newp, int* handled) {
+int mrun_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* newp, int* handled) {
   if (n < 2 || mib[0] != CTL_KERN)
     return 0;
 
@@ -163,7 +163,7 @@ int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* 
     }
 
     if (pid == getpid()) {
-      long need = emu_extras(EXTRAS_PROC_ARGS, block);
+      long need = mrun_extras(EXTRAS_PROC_ARGS, block);
 
       if (need < 0) {
         errno = ENOSYS;
@@ -175,7 +175,7 @@ int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* 
       if (oldp && oldlenp && *oldlenp >= len) {
         block[0] = (uint64_t)(uintptr_t)oldp;
         block[1] = len;
-        emu_extras(EXTRAS_PROC_ARGS, block);
+        mrun_extras(EXTRAS_PROC_ARGS, block);
       }
     } else if (other_args(pid, oldp, oldlenp ? *oldlenp : 0, &len) < 0) {
       errno = pid > 0 ? ESRCH : EINVAL;
@@ -231,7 +231,7 @@ int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* 
         continue;
     }
 
-    if (emu_fill_kinfo_proc(pids[i], &k) < 0)
+    if (mrun_fill_kinfo_proc(pids[i], &k) < 0)
       continue;
 
     want += sizeof k;
@@ -327,7 +327,7 @@ int proc_name(int pid, void* buffer, uint32_t size) {
   if (self(pid) && self_path(real, sizeof real) == 0) {
     name = strrchr(real, '/') ? strrchr(real, '/') + 1 : real;
   } else {
-    if (emu_fill_kinfo_proc(pid, &k) < 0) {
+    if (mrun_fill_kinfo_proc(pid, &k) < 0) {
       errno = ESRCH;
       return 0;
     }
@@ -406,8 +406,8 @@ static void vnode_path(int pid, const char* link, struct vnode_info_path* vp) {
 }
 
 int proc_pidinfo(int pid, int flavor, uint64_t arg, void* buffer, int buffersize) {
-  struct emu_proc_info pi;
-  long r = pid == getpid() ? emu_sysinfo(EMU_SYSINFO_SELF, &pi, sizeof pi, 0) : emu_sysinfo(EMU_SYSINFO_PROC, &pi, sizeof pi, pid);
+  struct mrun_proc_info pi;
+  long r = pid == getpid() ? mrun_sysinfo(MRUN_SYSINFO_SELF, &pi, sizeof pi, 0) : mrun_sysinfo(MRUN_SYSINFO_PROC, &pi, sizeof pi, pid);
 
   (void)arg;
 

@@ -41,7 +41,7 @@ static void run(const char* pattern, int flags) {
 
 int main(void) {
   char top[64], cwd[1024];
-  snprintf(top, sizeof top, "/tmp/emu-fs-glob-print-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-glob-print-%d", (int)getpid());
   if (mkdir(top, 0755) || !getcwd(cwd, sizeof cwd) || chdir(top))
     return 1;
   const char* dirs[] = {"sub", "Sdir", "locked", "sub/deep"};

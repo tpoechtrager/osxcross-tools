@@ -2,7 +2,7 @@
    counts _r and _w that the inline getc and putc of <stdio.h> use, and read, write, seek and close
    operations on a cookie. A stream locks itself (flockfile, recursive); fflush(NULL) and exit walk the list
    of all streams. Not here: getline, popen, memory streams, funopen (stdio-extra.c) and the formatted I/O. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -11,11 +11,11 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
-#include "emustdio.h"
+#include "mrunstdio.h"
 
-extern void emu_lock(volatile int* lock);
-extern void emu_unlock(volatile int* lock);
-extern unsigned long emu_tself(void); /* pthread-stubs.c */
+extern void mrun_lock(volatile int* lock);
+extern void mrun_unlock(volatile int* lock);
+extern unsigned long mrun_tself(void); /* pthread-stubs.c */
 size_t strnlen(const char*, size_t);
 
 #define BUF_SIZE 4096
@@ -49,7 +49,7 @@ static int fd_write(void* c, const char* b, int n) {
   FILE* fp = c;
   int r, err = errno;
 
-  if (EMU_FX(fp)->append)
+  if (MRUN_FX(fp)->append)
     lseek(fp->_file, 0, SEEK_END);
   errno = 0;
   r = (int)write(fp->_file, b, (size_t)n);
@@ -102,39 +102,39 @@ static int fd_close(void* c) {
 
 #define STD(n, fl)                                                                                         \
   {                                                                                                        \
-    .f = {._file = n, ._flags = fl, ._cookie = &emu_std[n].f, ._close = fd_close, ._read = fd_read,        \
-          ._seek = fd_seek, ._write = fd_write, ._extra = (struct __sFILEX*)&emu_std[n].x},               \
-    .x = {.is_std = 1, .fp = &emu_std[n].f, .next = n < 2 ? &emu_std[n + 1].x : NULL},                     \
+    .f = {._file = n, ._flags = fl, ._cookie = &mrun_std[n].f, ._close = fd_close, ._read = fd_read,       \
+          ._seek = fd_seek, ._write = fd_write, ._extra = (struct __sFILEX*)&mrun_std[n].x},              \
+    .x = {.is_std = 1, .fp = &mrun_std[n].f, .next = n < 2 ? &mrun_std[n + 1].x : NULL},                   \
   }
 
-static struct emu_file emu_std[3] = {STD(0, __SRD), STD(1, __SWR), STD(2, __SWR | __SNBF)};
-FILE* __stdinp = &emu_std[0].f;
-FILE* __stdoutp = &emu_std[1].f;
-FILE* __stderrp = &emu_std[2].f;
+static struct mrun_file mrun_std[3] = {STD(0, __SRD), STD(1, __SWR), STD(2, __SWR | __SNBF)};
+FILE* __stdinp = &mrun_std[0].f;
+FILE* __stdoutp = &mrun_std[1].f;
+FILE* __stderrp = &mrun_std[2].f;
 
 /* The list has a lock of its own. A thread that holds a stream may take it (fopen after flockfile), so a thread that
    holds it never waits for a stream and calls no function of a stream. */
-static struct emu_fx* list = &emu_std[0].x;
+static struct mrun_fx* list = &mrun_std[0].x;
 static volatile int list_lock;
-EMU_FORK_LOCK(list_lock, EMU_RANK_LIST);
+MRUN_FORK_LOCK(list_lock, MRUN_RANK_LIST);
 
-FILE* emu_stdio_alloc(void) {
-  struct emu_file* s = calloc(1, sizeof *s);
+FILE* mrun_stdio_alloc(void) {
+  struct mrun_file* s = calloc(1, sizeof *s);
 
   if (!s)
     return NULL;
   s->f._file = -1;
   s->f._extra = (struct __sFILEX*)&s->x;
   s->x.fp = &s->f;
-  emu_lock(&list_lock);
+  mrun_lock(&list_lock);
   s->x.next = list;
   list = &s->x;
-  emu_unlock(&list_lock);
+  mrun_unlock(&list_lock);
   return &s->f;
 }
 
-static void unlist(struct emu_fx* x) {
-  struct emu_fx** p;
+static void unlist(struct mrun_fx* x) {
+  struct mrun_fx** p;
 
   for (p = &list; *p; p = &(*p)->next) {
     if (*p == x) {
@@ -144,10 +144,10 @@ static void unlist(struct emu_fx* x) {
   }
 }
 
-void emu_stdio_discard(FILE* fp) {
-  struct emu_fx* x = EMU_FX(fp);
+void mrun_stdio_discard(FILE* fp) {
+  struct mrun_fx* x = MRUN_FX(fp);
 
-  emu_lock(&list_lock);
+  mrun_lock(&list_lock);
 
   if (x->refs) {
     x->closed = 1;
@@ -156,18 +156,18 @@ void emu_stdio_discard(FILE* fp) {
     unlist(x);
   }
 
-  emu_unlock(&list_lock);
+  mrun_unlock(&list_lock);
   free(fp);
 }
 
 /* A walk over the streams that have all of FLAGS set, without the lock of the list in between: the stream after X, or
    the first one for NULL. The walk holds a reference to the stream, which the next call gives back; the caller locks
    the stream and looks at the flags again. */
-static struct emu_fx* next_stream(struct emu_fx* x, int flags) {
-  struct emu_fx* n;
+static struct mrun_fx* next_stream(struct mrun_fx* x, int flags) {
+  struct mrun_fx* n;
   FILE* dead = NULL;
 
-  emu_lock(&list_lock);
+  mrun_lock(&list_lock);
 
   for (n = x ? x->next : list; n; n = n->next) {
     if (!n->closed && (n->fp->_flags & flags) == flags) {
@@ -181,13 +181,13 @@ static struct emu_fx* next_stream(struct emu_fx* x, int flags) {
     dead = x->fp;
   }
 
-  emu_unlock(&list_lock);
+  mrun_unlock(&list_lock);
   free(dead);
   return n;
 }
 
-FILE* emu_stdio_new(int fd, int sflags, int oflags) {
-  FILE* fp = emu_stdio_alloc();
+FILE* mrun_stdio_new(int fd, int sflags, int oflags) {
+  FILE* fp = mrun_stdio_alloc();
 
   if (!fp)
     return NULL;
@@ -206,25 +206,25 @@ FILE* emu_stdio_new(int fd, int sflags, int oflags) {
 /* ---- locking ---- */
 
 void flockfile(FILE* fp) {
-  struct emu_fx* x = EMU_FX(fp);
-  unsigned long me = emu_tself();
+  struct mrun_fx* x = MRUN_FX(fp);
+  unsigned long me = mrun_tself();
 
   if (x->owner == me) {
     x->depth++;
     return;
   }
 
-  emu_lock(&x->lk);
+  mrun_lock(&x->lk);
   x->owner = me;
   x->depth = 1;
 }
 
 /* The child of fork (fork.c): the streams that other threads had locked are free. The walks of other threads are gone;
    a walk of this thread, which called fork in a function of a stream, has locked its stream. */
-void emu_stdio_after_fork(void) {
-  unsigned long me = emu_tself();
+void mrun_stdio_after_fork(void) {
+  unsigned long me = mrun_tself();
 
-  for (struct emu_fx *x = list, *next; x; x = next) {
+  for (struct mrun_fx *x = list, *next; x; x = next) {
     next = x->next;
 
     if (x->owner != me) {
@@ -233,14 +233,14 @@ void emu_stdio_after_fork(void) {
       x->lk = 0;
       x->refs = 0;
       if (x->closed)
-        emu_stdio_discard(x->fp);
+        mrun_stdio_discard(x->fp);
     }
   }
 }
 
 int ftrylockfile(FILE* fp) {
-  struct emu_fx* x = EMU_FX(fp);
-  unsigned long me = emu_tself();
+  struct mrun_fx* x = MRUN_FX(fp);
+  unsigned long me = mrun_tself();
   int free_ = 0;
 
   if (x->owner == me) {
@@ -256,11 +256,11 @@ int ftrylockfile(FILE* fp) {
 }
 
 void funlockfile(FILE* fp) {
-  struct emu_fx* x = EMU_FX(fp);
+  struct mrun_fx* x = MRUN_FX(fp);
 
   if (--x->depth == 0) {
     x->owner = 0;
-    emu_unlock(&x->lk);
+    mrun_unlock(&x->lk);
   }
 }
 
@@ -319,7 +319,7 @@ static void freebuf(FILE* fp) {
   fp->_lbfsize = 0;
 }
 
-int emu_stdio_mode(const char* mode, int* oflags, int* sflags) {
+int mrun_stdio_mode(const char* mode, int* oflags, int* sflags) {
   int o, s, x = 0; /* 'b' and 'e' need nothing: the loader opens every descriptor with O_CLOEXEC */
 
   switch (*mode++) {
@@ -372,7 +372,7 @@ static int sflush(FILE* fp);
 int __srefill(FILE* fp) {
   int n;
 
-  EMU_ORIENT(fp, -1);
+  MRUN_ORIENT(fp, -1);
   fp->_r = 0;
 
   if (!(fp->_flags & __SRD)) {
@@ -395,7 +395,7 @@ int __srefill(FILE* fp) {
     FREEUB(fp);
 
     if ((fp->_r = fp->_ur) != 0) {
-      fp->_p = EMU_FX(fp)->up;
+      fp->_p = MRUN_FX(fp)->up;
       return 0;
     }
   }
@@ -467,12 +467,12 @@ int getchar_unlocked(void) {
 }
 
 int ungetc(int c, FILE* fp) {
-  struct emu_fx* x = EMU_FX(fp);
+  struct mrun_fx* x = MRUN_FX(fp);
 
   if (c == EOF)
     return EOF;
   flockfile(fp);
-  EMU_ORIENT(fp, -1);
+  MRUN_ORIENT(fp, -1);
 
   if (!(fp->_flags & __SRD)) {
     /* Only a stream that is open for update can switch to reading, and not one that has never been used. */
@@ -575,7 +575,7 @@ size_t fread(void* ptr, size_t size, size_t count, FILE* fp) {
 
   resid = total = size * count;
   flockfile(fp);
-  EMU_ORIENT(fp, -1);
+  MRUN_ORIENT(fp, -1);
 
   while (resid > 0) {
     int n = fp->_r;
@@ -630,7 +630,7 @@ char* fgets(char* s, int n, FILE* fp) {
   }
 
   flockfile(fp);
-  EMU_ORIENT(fp, -1);
+  MRUN_ORIENT(fp, -1);
   n--;
 
   while (n > 0) {
@@ -744,7 +744,7 @@ static int wsetup(FILE* fp) {
 int __swbuf(int c, FILE* fp) {
   int n;
 
-  EMU_ORIENT(fp, -1);
+  MRUN_ORIENT(fp, -1);
   fp->_w = fp->_lbfsize;
   if (wsetup(fp))
     return EOF;
@@ -886,7 +886,7 @@ size_t fwrite(const void* ptr, size_t size, size_t count, FILE* fp) {
 
   n = size * count;
   flockfile(fp);
-  EMU_ORIENT(fp, -1);
+  MRUN_ORIENT(fp, -1);
   done = sfwrite(fp, ptr, n);
   funlockfile(fp);
   return done / size;
@@ -921,7 +921,7 @@ int fputs(const char* s, FILE* fp) {
   size_t n = strlen(s), done;
 
   flockfile(fp);
-  EMU_ORIENT(fp, -1);
+  MRUN_ORIENT(fp, -1);
   done = sfwrite(fp, s, n);
   funlockfile(fp);
   return done == n ? (int)n : EOF; /* Darwin returns the length, not 0 */
@@ -956,7 +956,7 @@ int getw(FILE* fp) {
 static void flush_line_buffered(FILE* except) {
   const int flags = __SLBF | __SWR;
 
-  for (struct emu_fx* x = next_stream(NULL, flags); x; x = next_stream(x, flags)) {
+  for (struct mrun_fx* x = next_stream(NULL, flags); x; x = next_stream(x, flags)) {
     FILE* fp = x->fp;
 
     /* Not a stream that another thread holds: it may wait for the one that this thread holds. */
@@ -970,7 +970,7 @@ static void flush_line_buffered(FILE* except) {
 static int fflush_all(int locked) {
   int r = 0;
 
-  for (struct emu_fx* x = next_stream(NULL, __SWR); x; x = next_stream(x, __SWR)) {
+  for (struct mrun_fx* x = next_stream(NULL, __SWR); x; x = next_stream(x, __SWR)) {
     FILE* fp = x->fp;
 
     if (locked) {
@@ -990,7 +990,7 @@ static int fflush_all(int locked) {
 }
 
 /* exit calls this after the atexit functions. */
-void emu_stdio_exit(void) {
+void mrun_stdio_exit(void) {
   fflush_all(0);
 }
 
@@ -1151,7 +1151,7 @@ int fseeko(FILE* fp, off_t off, int whence) {
   fp->_r = 0;
   fp->_p = fp->_bf._base;
   fp->_flags &= ~__SEOF;
-  memset(EMU_FX(fp)->mbs, 0, sizeof EMU_FX(fp)->mbs); /* the bytes of a character cut off before */
+  memset(MRUN_FX(fp)->mbs, 0, sizeof MRUN_FX(fp)->mbs); /* the bytes of a character cut off before */
   set_w(fp);
   funlockfile(fp);
   return 0;
@@ -1262,13 +1262,13 @@ FILE* fopen(const char* path, const char* mode) {
   int o, s, fd;
   FILE* fp;
 
-  if (emu_stdio_mode(mode, &o, &s))
+  if (mrun_stdio_mode(mode, &o, &s))
     return NULL;
   fd = open(path, o, 0666);
 
   if (fd < 0)
     return NULL;
-  fp = emu_stdio_new(fd, s, o);
+  fp = mrun_stdio_new(fd, s, o);
 
   if (!fp) {
     int err = errno;
@@ -1287,7 +1287,7 @@ FILE* fdopen(int fd, const char* mode) {
   int o, s, access;
   FILE* fp;
 
-  if (emu_stdio_mode(mode, &o, &s))
+  if (mrun_stdio_mode(mode, &o, &s))
     return NULL;
 
   if ((access = fcntl(fd, F_GETFL)) < 0)
@@ -1299,13 +1299,13 @@ FILE* fdopen(int fd, const char* mode) {
     return NULL;
   }
 
-  fp = emu_stdio_new(fd, s, o);
+  fp = mrun_stdio_new(fd, s, o);
 
   if (!fp)
     return NULL;
 
   if (o & O_APPEND) {
-    EMU_FX(fp)->append = 1; /* fcntl cannot tell whether the descriptor has O_APPEND */
+    MRUN_FX(fp)->append = 1; /* fcntl cannot tell whether the descriptor has O_APPEND */
     fseeko(fp, 0, SEEK_END);
   }
 
@@ -1313,7 +1313,7 @@ FILE* fdopen(int fd, const char* mode) {
 }
 
 static void reset_wide(FILE* fp) {
-  struct emu_fx* x = EMU_FX(fp);
+  struct mrun_fx* x = MRUN_FX(fp);
 
   free(x->wline);
   x->wline = NULL;
@@ -1343,7 +1343,7 @@ static int release(FILE* fp) {
 }
 
 int fclose(FILE* fp) {
-  struct emu_fx* x;
+  struct mrun_fx* x;
   int r;
 
   if (!fp || !fp->_flags) {
@@ -1351,22 +1351,22 @@ int fclose(FILE* fp) {
     return EOF;
   }
 
-  x = EMU_FX(fp);
+  x = MRUN_FX(fp);
   flockfile(fp);
   r = release(fp);
   funlockfile(fp);
 
   if (!x->is_std)
-    emu_stdio_discard(fp);
+    mrun_stdio_discard(fp);
 
   return r;
 }
 
 FILE* freopen(const char* path, const char* mode, FILE* fp) {
   int o, s, fd, oldfd, keep;
-  struct emu_fx* x = EMU_FX(fp);
+  struct mrun_fx* x = MRUN_FX(fp);
 
-  if (emu_stdio_mode(mode, &o, &s)) {
+  if (mrun_stdio_mode(mode, &o, &s)) {
     fclose(fp);
     return NULL;
   }
@@ -1403,7 +1403,7 @@ FILE* freopen(const char* path, const char* mode, FILE* fp) {
     funlockfile(fp);
 
     if (!x->is_std)
-      emu_stdio_discard(fp);
+      mrun_stdio_discard(fp);
 
     errno = err;
     return NULL;
@@ -1448,16 +1448,16 @@ FILE* fopen_extsn(const char* path, const char* mode) {
   return fopen(path, mode);
 }
 
-int emu_stdio_popen_fds(int* fds, int max) {
-  struct emu_fx* x;
+int mrun_stdio_popen_fds(int* fds, int max) {
+  struct mrun_fx* x;
   int n = 0;
 
-  emu_lock(&list_lock);
+  mrun_lock(&list_lock);
   for (x = list; x && n < max; x = x->next) {
     if (x->pid && x->fp->_flags)
       fds[n++] = x->fp->_file;
   }
-  emu_unlock(&list_lock);
+  mrun_unlock(&list_lock);
   return n;
 }
 

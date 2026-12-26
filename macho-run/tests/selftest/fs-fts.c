@@ -53,7 +53,7 @@ int main(void) {
   char top[64], p[160], cwd[1024], now[1024];
   struct stat st;
 
-  snprintf(top, sizeof top, "/tmp/emu-fs-fts-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-fts-%d", (int)getpid());
   CHECK(mkdir(top, 0755) == 0 && getcwd(cwd, sizeof cwd) && chdir(top) == 0);
   CHECK(mkdir("t", 0755) == 0 && mkdir("t/d", 0755) == 0 && mkdir("t/d/e", 0755) == 0);
   CHECK(close(open("t/b", O_CREAT | O_WRONLY, 0644)) == 0 && close(open("t/d/e/f", O_CREAT | O_WRONLY, 0644)) == 0);

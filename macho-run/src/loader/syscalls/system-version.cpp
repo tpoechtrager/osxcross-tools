@@ -1,7 +1,7 @@
 #include "system-version.h"
 #include "host.h"
 #include "support/fds.h"
-#include "../../macho-runtime/include/emu-sysinfo.h"
+#include "../../macho-runtime/include/mrun-sysinfo.h"
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -29,7 +29,7 @@ std::string plist() {
   }
 
   const std::string build =
-      g_version == EMU_MACOS_VERSION ? EMU_MACOS_BUILD : std::to_string(emu_darwin_major_of_macos(g_version)) + "A0";
+      g_version == MRUN_MACOS_VERSION ? MRUN_MACOS_BUILD : std::to_string(mrun_darwin_major_of_macos(g_version)) + "A0";
   std::string s = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                   "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
                   "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"

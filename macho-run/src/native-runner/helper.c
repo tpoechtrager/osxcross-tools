@@ -37,7 +37,7 @@
  * replace it (patch-aarch64.h). The loader does not see that, only a fault of an access to memory.
  * With real threads (op 9) every thread of the program is a thread of this process with a channel of its own, and a
  * message that has operations carries a sequence number (the third word of the header): threads apply the
- * operations in the order of the numbers. emu_fwait, emu_fwake, emu_tyield and emu_texit do not go to the loader:
+ * operations in the order of the numbers. mrun_fwait, mrun_fwake, mrun_tyield and mrun_texit do not go to the loader:
  * the handler runs futex and sched_yield itself, and a thread that ends clears and wakes its tid word, tells the
  * loader and exits.
  * thread_suspend: the loader stops a thread that runs with SIGALRM and leaves its message unanswered. A thread in a
@@ -50,11 +50,11 @@
  * The register block has REGS slots: r0-r12, sp, lr, pc, cpsr, - (32-bit words) on ARM; x0-x30, sp, pc, pstate on
  * aarch64; rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, rbx, rbp, r12-r15, rflags on x86_64 (64-bit words);
  * eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags on i386 (32-bit words). */
-#include "../macho-runtime/include/emu-interface.h"
+#include "../macho-runtime/include/mrun-interface.h"
 
 /* helper.ld puts it behind the headers. */
-__attribute__((section(".interface"), used)) static const struct emu_interface interface_tag = {MACHO_RUN_INTERFACE_TAG,
-                                                                                            MACHO_RUN_INTERFACE};
+__attribute__((section(".interface"), used)) static const struct mrun_interface interface_tag = {
+    MACHO_RUN_INTERFACE_TAG, MACHO_RUN_INTERFACE};
 
 #if defined(__arm__)
 typedef unsigned int reg_t;
@@ -301,11 +301,11 @@ __attribute__((noreturn)) static void die(int code) {
     sc(NR_exit_group, code, 0, 0, 0, 0, 0);
 }
 
-extern char __base[], __end[];  /* the image of the helper (helper.ld) */
-extern void emu_restorer(void); /* rt_sigreturn, inside the image */
-extern void emu_jump(reg_t* regs) __attribute__((noreturn));
+extern char __base[], __end[];   /* the image of the helper (helper.ld) */
+extern void mrun_restorer(void); /* rt_sigreturn, inside the image */
+extern void mrun_jump(reg_t* regs) __attribute__((noreturn));
 /* clone(flags, stack, ctid) in the image, then FN(ARG) on the new stack in the child. */
-extern long emu_clone(unsigned long flags, void* stack, void* ctid, void (*fn)(void*), void* arg);
+extern long mrun_clone(unsigned long flags, void* stack, void* ctid, void (*fn)(void*), void* arg);
 
 #define POOL 65536 /* the memory of one thread: its state at the start, the stack below it (also the signal stack) */
 #define NHT 4104   /* threads at a time: the 4096 of the runtime, one more and some that have ended */
@@ -338,7 +338,7 @@ struct hthr {
   void* cur_uc;  /* the context of the signal that is being handled: the interrupted thread */
   volatile u32 alive; /* 1 while the thread exists; the kernel clears it when the thread has ended (CLONE_CHILD_CLEARTID) */
 #if defined(__aarch64__)
-  struct emu_exclusive exclusive;
+  struct mrun_exclusive exclusive;
 #endif
   u32 pstate_bits;    /* aarch64: DIT and SSBS of the thread on a CPU without them, see emulate-aarch64.h */
   /* The register block and, behind it, the kind of the message to the loader: one message. */
@@ -441,8 +441,8 @@ static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 rec) {
   c->out.r[S_A0] = a0;
   c->out.r[S_A0 + 1] = a1;
   /* CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM | CLONE_CHILD_CLEARTID */
-  long r = emu_clone(0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 | 0x200000, (char*)c + POOL - 256,
-                     (void*)&c->alive, ctx_jump_child, c);
+  long r = mrun_clone(0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 | 0x200000, (char*)c + POOL - 256,
+                      (void*)&c->alive, ctx_jump_child, c);
   if (r < 0) {
     c->claimed = 0;
     sc(NR_close, sock, 0, 0, 0, 0, 0); /* the loader's thread for the channel sees the end of it */
@@ -878,7 +878,7 @@ static struct ctx {
   u32 fpsize;
   u32 pstate_bits; /* of struct hthr */
 #if defined(__x86_64__)
-  reg_t gsbase; /* emu_set_tp: the kernel keeps it per host thread, green threads take it with them */
+  reg_t gsbase; /* mrun_set_tp: the kernel keeps it per host thread, green threads take it with them */
 #elif !defined(__i386__)
   reg_t tp;     /* the same for the thread register of ARM (pthread-stubs.c) */
 #endif
@@ -997,7 +997,7 @@ static int wait_end(struct shared* sh) {
   return __atomic_load_n(&sh->stop, __ATOMIC_SEQ_CST) != 0;
 }
 
-/* The futex call of emu_fwait, for at most US microseconds, or without a limit if all bits of a word are set. */
+/* The futex call of mrun_fwait, for at most US microseconds, or without a limit if all bits of a word are set. */
 static long futex_wait(const reg_t* r, u64 us) {
   uptr ts[2] = {(uptr)us / 1000000, (uptr)us % 1000000 * 1000};
 
@@ -1009,9 +1009,9 @@ static long futex_wait(const reg_t* r, u64 us) {
 static int local_call(struct hthr* t, reg_t* r) {
   u64 num = r[S_NUM] & wmask;
 
-  if (num == 0x1011 || num == 0x1100) { /* emu_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value
+  if (num == 0x1011 || num == 0x1100) { /* mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value
                           differs. Not the private futex of the process: the kernel wakes the tid word of a thread that
-                          ends with a shared one, and the guest memory is a shared mapping. emu_fwait_sig (0x1100): the
+                          ends with a shared one, and the guest memory is a shared mapping. mrun_fwait_sig (0x1100): the
                           SIGALRM of the loader ends the wait (on_alarm ignores it here), and the call goes to the loader,
                           which says whether the program has a signal to take (3) or the wait goes on (4). */
     static const u64 alrm = 1ull << (SIGALRM - 1);
@@ -1047,7 +1047,7 @@ static int local_call(struct hthr* t, reg_t* r) {
     return stop ? 2 : 1;
   }
 
-  if (num == 0x1012) { /* emu_fwake(address, n or -1): the number woken */
+  if (num == 0x1012) { /* mrun_fwake(address, n or -1): the number woken */
     long n = wmask == 0xffffffffull ? (long)(int)r[S_A0 + 1] : (long)r[S_A0 + 1];
     long k = sc(NR_futex, (long)(r[S_A0] & wmask), 1, n < 0 || n > 0x7fffffff ? 0x7fffffff : n, 0, 0, 0);
 
@@ -1055,12 +1055,12 @@ static int local_call(struct hthr* t, reg_t* r) {
     return 1;
   }
 
-  if (num == 0x1013) { /* emu_tyield */
+  if (num == 0x1013) { /* mrun_tyield */
     sc(NR_sched_yield, 0, 0, 0, 0, 0, 0);
     return 1;
   }
 
-  if (num == 0x1016) { /* emu_clock(kind): nanoseconds of the Linux clock KIND (0 to 3, as the loader). Low word in the
+  if (num == 0x1016) { /* mrun_clock(kind): nanoseconds of the Linux clock KIND (0 to 3, as the loader). Low word in the
                           result register, the high word of a 32-bit ARM guest in the second argument register. */
     uptr ts[2];
     u64 ns = 0;
@@ -1073,7 +1073,7 @@ static int local_call(struct hthr* t, reg_t* r) {
     return 1;
   }
 
-  if (num == 0x1014) { /* emu_texit(tid): the thread ends. The guest does not use its stack any more (the handler
+  if (num == 0x1014) { /* mrun_texit(tid): the thread ends. The guest does not use its stack any more (the handler
                           runs on the signal stack), so the word *tid can be cleared and its waiters woken now. */
     u64 tid = r[S_A0] & wmask;
 
@@ -1098,7 +1098,7 @@ static int local_call(struct hthr* t, reg_t* r) {
 }
 
 #if defined(__i386__)
-/* emu_set_tp(base, slot): %gs of the thread points at BASE (Darwin's thread data). Every slot of the runtime's thread
+/* mrun_set_tp(base, slot): %gs of the thread points at BASE (Darwin's thread data). Every slot of the runtime's thread
  * table has a descriptor of its own in the LDT, which all threads share: the selector in %gs is the thread's, so it
  * follows the thread when the green threads take turns. */
 static void set_tp(reg_t* r, void* uc) {
@@ -1112,7 +1112,7 @@ static void set_tp(reg_t* r, void* uc) {
   r[S_RET] = (reg_t)k;
 }
 #elif defined(__x86_64__)
-/* emu_set_tp(base, slot): the base of %gs of the thread is BASE (Darwin's thread data). The kernel keeps it per host
+/* mrun_set_tp(base, slot): the base of %gs of the thread is BASE (Darwin's thread data). The kernel keeps it per host
  * thread; ctx_save and ctx_restore carry it when green threads take turns. */
 static void set_tp(reg_t* r, void* uc) {
   (void)uc;
@@ -1278,28 +1278,28 @@ static void record_fault(struct hthr* t, int sig, void* info, void* uc) {
 }
 
 #if defined(__aarch64__)
-static struct emu_state emulation_state(struct hthr* t, void* uc) {
+static struct mrun_state emulation_state(struct hthr* t, void* uc) {
   reg_t* r = UC_REGS(uc);
   u32 size;
   char* fp = fp_area(uc, &size);
   /* fpsr and fpcr are in front of v0 */
-  struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0, fp ? (uint32_t*)fp : 0,
-                            fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS], (uint64_t*)&r[S_PC],
-                            &t->pstate_bits};
+  struct mrun_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0, fp ? (uint32_t*)fp : 0,
+                             fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS], (uint64_t*)&r[S_PC],
+                             &t->pstate_bits};
   return state;
 }
 
 /* INSN at the pc of UC needs an aligned address on this CPU. Returns 1 when that is dealt with: the instruction is done,
  * or its fault was reported. */
 static int do_unaligned(struct hthr* t, u32 insn, void* info, void* uc) {
-  struct emu_state state = emulation_state(t, uc);
+  struct mrun_state state = emulation_state(t, uc);
   uint64_t where;
 
   switch (emulate_unaligned(insn, &state, &t->exclusive, &where)) {
-    case EMU_DONE:
+    case MRUN_DONE:
       UC_REGS(uc)[S_PC] += 4;
       return 1;
-    case EMU_FAULT:
+    case MRUN_FAULT:
       t->out.faddr = where;
       interrupted(t, uc, info, 3);
       return 1;
@@ -1387,7 +1387,7 @@ static void on_segv(int sig, void* info, void* uc) {
 }
 
 static void addr32_install(void) {
-  struct ksigaction sa = {(uptr)on_segv, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {1ul << (SIGALRM - 1)}};
+  struct ksigaction sa = {(uptr)on_segv, 4 | 0x08000000 | 0x04000000, (uptr)mrun_restorer, {1ul << (SIGALRM - 1)}};
 
   if (sc(NR_sigaction, SIGSEGV, (long)&sa, 0, 8, 0, 0))
     die(124);
@@ -1397,7 +1397,7 @@ static void addr32_install(void) {
 static void on_undefined_insn(int sig, void* info, void* uc) {
   struct hthr* t = ME();
   reg_t* r = UC_REGS(uc);
-  struct emu_state state = emulation_state(t, uc);
+  struct mrun_state state = emulation_state(t, uc);
   uint64_t insn, site = r[S_PC];
   uint32_t word;
   int code = *(int*)((char*)info + 8), from_stub = 0;
@@ -1427,23 +1427,23 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
   }
 
   switch (emulate_insn((u32)insn, &state)) {
-    case EMU_UNKNOWN:
+    case MRUN_UNKNOWN:
       if (!patch_replaced((u32)insn, site))
         on_fault(sig, info, uc);
       return;
-    case EMU_DONE:
+    case MRUN_DONE:
       r[S_PC] += 4;
       /* fall through */
-    case EMU_JUMP:
+    case MRUN_JUMP:
       patch_count(&patch_counters->emulated[a64_decode((u32)insn)]);
       if (!from_stub && code == 1 /* ILL_ILLOPC */ && patch_seen(site))
         patch_insn((u32)insn, site);
       return;
-    case EMU_FAULT: /* on_fault has recorded it */
+    case MRUN_FAULT: /* on_fault has recorded it */
       if (t->out.fsig == 7 && t->out.fcode == 1 && do_unaligned(t, (u32)insn, info, uc))
         return;
       break;
-    case EMU_SP_ALIGN: /* as Linux reports it */
+    case MRUN_SP_ALIGN: /* as Linux reports it */
       t->out.fsig = 7;  /* SIGBUS */
       t->out.fcode = 1; /* BUS_ADRALN */
       t->out.faddr = r[S_SP];
@@ -1487,7 +1487,7 @@ static int pac_signs(u64 p) {
 }
 
 static void ptrauth_off(void) {
-  struct ksigaction sa = {(uptr)on_pac_probe, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {0}}, old;
+  struct ksigaction sa = {(uptr)on_pac_probe, 4 | 0x08000000 | 0x04000000, (uptr)mrun_restorer, {0}}, old;
   int off = sc(NR_prctl, 60 /* PR_PAC_SET_ENABLED_KEYS */, 15 /* IA, IB, DA, DB */, 0, 0, 0, 0) == 0;
 
   if (off && sc(NR_prctl, 61 /* PR_PAC_GET_ENABLED_KEYS */, 0, 0, 0, 0, 0) != 0)
@@ -1588,7 +1588,7 @@ static void ctx_jump_child(void* arg) {
     __asm__ volatile("fninit\n\tldmxcsr %0" ::"m"(csr) : "memory");
   }
 #endif
-  emu_jump(t->out.r);
+  mrun_jump(t->out.r);
 }
 
 void helper_main(void) {
@@ -1597,10 +1597,10 @@ void helper_main(void) {
   /* SA_SIGINFO | SA_ONSTACK | SA_RESTORER. The handlers block SIGALRM: the end of a slice must not interrupt a
    * handler that waits for the loader. */
   struct ksigaction sa = {
-      (uptr)on_sigsys, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {1ul << (SIGALRM - 1)}};
-  struct ksigaction al = {(uptr)on_alarm, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {0}};
+      (uptr)on_sigsys, 4 | 0x08000000 | 0x04000000, (uptr)mrun_restorer, {1ul << (SIGALRM - 1)}};
+  struct ksigaction al = {(uptr)on_alarm, 4 | 0x08000000 | 0x04000000, (uptr)mrun_restorer, {0}};
   struct ksigaction fa = {
-      (uptr)on_fault, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {1ul << (SIGALRM - 1)}};
+      (uptr)on_fault, 4 | 0x08000000 | 0x04000000, (uptr)mrun_restorer, {1ul << (SIGALRM - 1)}};
   /* The signals of the terminal reach the whole process group. The loader decides what they do; it ends the helper
    * when it ends itself. */
   static const uptr ign[5] = {1 /* SIG_IGN */, 0, 0, 0, 0};
@@ -1651,5 +1651,5 @@ void helper_main(void) {
   if (capturing)
     die(125);
   seccomp_install();
-  emu_jump(t->out.r);
+  mrun_jump(t->out.r);
 }

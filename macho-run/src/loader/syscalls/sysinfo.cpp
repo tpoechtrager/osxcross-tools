@@ -3,7 +3,7 @@
 #include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
-#include "../../macho-runtime/include/emu-sysinfo.h"
+#include "../../macho-runtime/include/mrun-sysinfo.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -207,7 +207,7 @@ uint64_t cacheSize(int cpu, int level, const char* type) {
 }
 
 // The performance levels of the CPUs: by CPU capacity (Arm), else by the core and atom CPU sets of hybrid x86.
-void fillPerfLevels(emu_sysinfo_host& h, const std::vector<int>& cpus) {
+void fillPerfLevels(mrun_sysinfo_host& h, const std::vector<int>& cpus) {
   std::vector<std::vector<int>> groups;
   std::vector<uint64_t> caps;
 
@@ -258,12 +258,12 @@ void fillPerfLevels(emu_sysinfo_host& h, const std::vector<int>& cpus) {
   groups.erase(std::remove_if(groups.begin(), groups.end(), [](const std::vector<int>& g) { return g.empty(); }),
                groups.end());
 
-  if (groups.size() > EMU_MAX_PERFLEVELS) {
-    for (size_t i = EMU_MAX_PERFLEVELS; i < groups.size(); i++) {
-      groups[EMU_MAX_PERFLEVELS - 1].insert(groups[EMU_MAX_PERFLEVELS - 1].end(), groups[i].begin(), groups[i].end());
+  if (groups.size() > MRUN_MAX_PERFLEVELS) {
+    for (size_t i = MRUN_MAX_PERFLEVELS; i < groups.size(); i++) {
+      groups[MRUN_MAX_PERFLEVELS - 1].insert(groups[MRUN_MAX_PERFLEVELS - 1].end(), groups[i].begin(), groups[i].end());
     }
 
-    groups.resize(EMU_MAX_PERFLEVELS);
+    groups.resize(MRUN_MAX_PERFLEVELS);
   }
 
   h.nperflevels = groups.size();
@@ -394,13 +394,13 @@ const uint64_t dynarmicHwcap = unicornHwcap & ~(1ull << 9 | 1ull << 10 | 1ull <<
 
 } // namespace
 
-// Call::SysInfo(what, buffer, size, arg): see macho-runtime/include/emu-sysinfo.h.
+// Call::SysInfo(what, buffer, size, arg): see macho-runtime/include/mrun-sysinfo.h.
 void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
   Memory& m = machine.mem();
   const uint64_t arg = machine.reg(R_A3);
   const int64_t fail = -1;
 
-  if (what == EMU_SYSINFO_OS_VERSION) {
+  if (what == MRUN_SYSINFO_OS_VERSION) {
     const uint64_t version = machine.options().osVersion;
 
     if (size < sizeof version) {
@@ -412,8 +412,8 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     return;
   }
 
-  if (what == EMU_SYSINFO_HOST) {
-    emu_sysinfo_host h;
+  if (what == MRUN_SYSINFO_HOST) {
+    mrun_sysinfo_host h;
     memset(&h, 0, sizeof h);
     h.size = sizeof h;
     h.ncpu = 1;
@@ -531,8 +531,8 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     return;
   }
 
-  if (what == EMU_SYSINFO_CPU_TICKS) {
-    std::vector<emu_cpu_ticks> rows;
+  if (what == MRUN_SYSINFO_CPU_TICKS) {
+    std::vector<mrun_cpu_ticks> rows;
 #ifdef __linux__
     std::vector<int> cpus = usableCpus(machine);
     std::string st = readFile("/proc/stat");
@@ -540,7 +540,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     for (int c : cpus) {
       std::string key = "\ncpu" + std::to_string(c) + " ";
       size_t p = st.find(key);
-      emu_cpu_ticks t = {0, 0, 0, 0};
+      mrun_cpu_ticks t = {0, 0, 0, 0};
 
       if (p != std::string::npos) {
         unsigned long long u = 0, n = 0, s = 0, i = 0;
@@ -554,18 +554,18 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
       rows.push_back(t);
     }
 #else
-    rows.push_back(emu_cpu_ticks{0, 0, 0, 0});
+    rows.push_back(mrun_cpu_ticks{0, 0, 0, 0});
 #endif
-    size_t n = std::min<size_t>(rows.size(), size / sizeof(emu_cpu_ticks));
-    machine.setRet(m.write(buf, rows.data(), n * sizeof(emu_cpu_ticks)) ? (int64_t)n : fail);
+    size_t n = std::min<size_t>(rows.size(), size / sizeof(mrun_cpu_ticks));
+    machine.setRet(m.write(buf, rows.data(), n * sizeof(mrun_cpu_ticks)) ? (int64_t)n : fail);
     return;
   }
 
-  if (what == EMU_SYSINFO_SELF || what == EMU_SYSINFO_PROC) {
-    emu_proc_info p;
+  if (what == MRUN_SYSINFO_SELF || what == MRUN_SYSINFO_PROC) {
+    mrun_proc_info p;
     memset(&p, 0, sizeof p);
     // The guest runs in the loader, or in the helper process of --native.
-    pid_t pid = what == EMU_SYSINFO_SELF ? (machine.cpu().hostPid() ? machine.cpu().hostPid() : getpid())
+    pid_t pid = what == MRUN_SYSINFO_SELF ? (machine.cpu().hostPid() ? machine.cpu().hostPid() : getpid())
                                          : (pid_t)(int32_t)arg;
 
     if (size < sizeof p) {
@@ -573,7 +573,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
       return;
     }
 
-    if (what == EMU_SYSINFO_SELF && !machine.cpu().hostPid()) {
+    if (what == MRUN_SYSINFO_SELF && !machine.cpu().hostPid()) {
       struct rusage ru;
 
       if (getrusage(RUSAGE_SELF, &ru) == 0) {
@@ -597,7 +597,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
 
     snprintf(p.comm, sizeof p.comm, "%s", stat.substr(lp + 1, rp - lp - 1).c_str());
 
-    if (what == EMU_SYSINFO_SELF) { // the name of the guest program, not that of the loader
+    if (what == MRUN_SYSINFO_SELF) { // the name of the guest program, not that of the loader
       const std::string& program = machine.options().program;
       size_t slash = program.rfind('/');
       snprintf(p.comm, 17, "%s", program.c_str() + (slash == std::string::npos ? 0 : slash + 1));
@@ -621,7 +621,7 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
       p.major_faults = majflt;
     }
     p.state = (unsigned char)state;
-    p.ppid = what == EMU_SYSINFO_SELF ? (uint64_t)getppid() : (uint64_t)ppid; // the helper's parent is the loader
+    p.ppid = what == MRUN_SYSINFO_SELF ? (uint64_t)getppid() : (uint64_t)ppid; // the helper's parent is the loader
     p.nice = (uint64_t)(nice + 0x100);
     p.threads = (uint64_t)threads;
     p.vsize = vsize;
@@ -650,13 +650,13 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
       p.gid = strtoull(status.c_str() + gp + 5, nullptr, 10);
     }
 #else
-    if (what == EMU_SYSINFO_PROC && kill(pid, 0) != 0) {
+    if (what == MRUN_SYSINFO_PROC && kill(pid, 0) != 0) {
       machine.setRet(fail);
       return;
     }
 
     p.threads = 1;
-    p.ppid = what == EMU_SYSINFO_SELF ? (uint64_t)getppid() : 0;
+    p.ppid = what == MRUN_SYSINFO_SELF ? (uint64_t)getppid() : 0;
     p.uid = getuid();
     p.gid = getgid();
     p.state = 'R';

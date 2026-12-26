@@ -15,7 +15,7 @@ char* tmpnam(char* s) {
 
   if (s)
     p = s;
-  strcpy(p, "/tmp/oc-emu-");
+  strcpy(p, "/tmp/oc-mrun-");
   p += strlen(p);
 
   for (i = pid; i; i /= 10)

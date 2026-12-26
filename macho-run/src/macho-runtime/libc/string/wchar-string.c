@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#include "emu-locale.h"
+#include "mrun-locale.h"
 
 typedef int wchar;
 
@@ -175,19 +175,19 @@ wchar* wcsdup(const wchar* s) {
 int wcscoll_l(const wchar* a, const wchar* b, void* l) {
   int r;
 
-  if (emu_locale_ops && emu_locale_ops->collate(l, a, b, 1, &r))
+  if (mrun_locale_ops && mrun_locale_ops->collate(l, a, b, 1, &r))
     return r;
   return wcscmp(a, b);
 }
 
 int wcscoll(const wchar* a, const wchar* b) {
-  return wcscoll_l(a, b, EMU_CURRENT_LOCALE);
+  return wcscoll_l(a, b, MRUN_CURRENT_LOCALE);
 }
 
 size_t wcsxfrm_l(wchar* d, const wchar* s, size_t n, void* l) {
   size_t len;
 
-  if (emu_locale_ops && emu_locale_ops->transform(l, s, 1, d, n, &len))
+  if (mrun_locale_ops && mrun_locale_ops->transform(l, s, 1, d, n, &len))
     return len;
   len = wcslen(s);
   if (n) {
@@ -200,7 +200,7 @@ size_t wcsxfrm_l(wchar* d, const wchar* s, size_t n, void* l) {
 }
 
 size_t wcsxfrm(wchar* d, const wchar* s, size_t n) {
-  return wcsxfrm_l(d, s, n, EMU_CURRENT_LOCALE);
+  return wcsxfrm_l(d, s, n, MRUN_CURRENT_LOCALE);
 }
 
 /* By value: the difference of the first bytes that differ, as unsigned characters (macOS 26: strcoll("a", "B") is
@@ -208,7 +208,7 @@ size_t wcsxfrm(wchar* d, const wchar* s, size_t n) {
 int strcoll_l(const char* a, const char* b, void* l) {
   int r;
 
-  if (emu_locale_ops && emu_locale_ops->collate(l, a, b, 0, &r))
+  if (mrun_locale_ops && mrun_locale_ops->collate(l, a, b, 0, &r))
     return r;
   for (; *a && *a == *b; a++, b++)
     ;
@@ -216,13 +216,13 @@ int strcoll_l(const char* a, const char* b, void* l) {
 }
 
 int strcoll(const char* a, const char* b) {
-  return strcoll_l(a, b, EMU_CURRENT_LOCALE);
+  return strcoll_l(a, b, MRUN_CURRENT_LOCALE);
 }
 
 size_t strxfrm_l(char* d, const char* s, size_t n, void* l) {
   size_t len;
 
-  if (emu_locale_ops && emu_locale_ops->transform(l, s, 0, d, n, &len))
+  if (mrun_locale_ops && mrun_locale_ops->transform(l, s, 0, d, n, &len))
     return len;
   len = strlen(s);
   if (n) {
@@ -235,5 +235,5 @@ size_t strxfrm_l(char* d, const char* s, size_t n, void* l) {
 }
 
 size_t strxfrm(char* d, const char* s, size_t n) {
-  return strxfrm_l(d, s, n, EMU_CURRENT_LOCALE);
+  return strxfrm_l(d, s, n, MRUN_CURRENT_LOCALE);
 }

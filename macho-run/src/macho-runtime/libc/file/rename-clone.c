@@ -11,7 +11,7 @@
 #define AT_FDCWD -2
 #endif
 
-extern long emu_renamex(const int64_t*);
+extern long mrun_renamex(const int64_t*);
 
 int creat(const char* path, mode_t mode) {
   return open(path, O_WRONLY | O_CREAT | O_TRUNC, mode);
@@ -19,7 +19,7 @@ int creat(const char* path, mode_t mode) {
 
 int renameatx_np(int fromfd, const char* from, int tofd, const char* to, unsigned flags) {
   const int64_t block[5] = {fromfd, (int64_t)(uintptr_t)from, tofd, (int64_t)(uintptr_t)to, flags};
-  long r = emu_renamex(block);
+  long r = mrun_renamex(block);
 
   if (r < 0) {
     errno = (int)-r;

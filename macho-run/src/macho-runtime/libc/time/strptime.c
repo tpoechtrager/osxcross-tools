@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <emu-locale.h>
+#include <mrun-locale.h>
 
 static const char* const day_abbr[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 static const char* const day_full[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
@@ -69,14 +69,14 @@ static int match_name(const char** s, int full, int abbr, const char* const* c_f
   int i, k;
 
   for (i = 0; i < count; i++) {
-    if ((k = prefix_nocase(*s, emu_time_string(EMU_CURRENT_LOCALE, full + i, c_full[i])))) {
+    if ((k = prefix_nocase(*s, mrun_time_string(MRUN_CURRENT_LOCALE, full + i, c_full[i])))) {
       *s += k;
       return i;
     }
   }
 
   for (i = 0; i < count; i++) {
-    if ((k = prefix_nocase(*s, emu_time_string(EMU_CURRENT_LOCALE, abbr + i, c_abbr[i])))) {
+    if ((k = prefix_nocase(*s, mrun_time_string(MRUN_CURRENT_LOCALE, abbr + i, c_abbr[i])))) {
       *s += k;
       return i;
     }
@@ -154,7 +154,7 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
         st->century = i;
         break;
       case 'c':
-        if (!(buf = parse_tm(buf, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_C, "%a %b %e %H:%M:%S %Y"), tm, st)))
+        if (!(buf = parse_tm(buf, mrun_time_string(MRUN_CURRENT_LOCALE, MRUN_TIME_C, "%a %b %e %H:%M:%S %Y"), tm, st)))
           return NULL;
         st->flags |= F_WDAY | F_MONTH | F_MDAY | F_YEAR;
         break;
@@ -163,7 +163,7 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
         const char* format = "%m/%d/%y";
 
         if (c == 'x')
-          format = emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_DATE, format);
+          format = mrun_time_string(MRUN_CURRENT_LOCALE, MRUN_TIME_DATE, format);
         if (!(buf = parse_tm(buf, format, tm, st)))
           return NULL;
         st->flags |= F_MONTH | F_MDAY | F_YEAR;
@@ -179,7 +179,7 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
           return NULL;
         break;
       case 'r':
-        if (!(buf = parse_tm(buf, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_AMPM, "%I:%M:%S %p"), tm, st)))
+        if (!(buf = parse_tm(buf, mrun_time_string(MRUN_CURRENT_LOCALE, MRUN_TIME_AMPM, "%I:%M:%S %p"), tm, st)))
           return NULL;
         break;
       case 'T':
@@ -187,7 +187,7 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
         const char* format = "%H:%M:%S";
 
         if (c == 'X')
-          format = emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_X, format);
+          format = mrun_time_string(MRUN_CURRENT_LOCALE, MRUN_TIME_X, format);
         if (!(buf = parse_tm(buf, format, tm, st)))
           return NULL;
         break;
@@ -229,8 +229,8 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
         tm->tm_hour = i;
         break;
       case 'p': {
-        const char* am = emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_AM, "AM");
-        const char* pm = emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_PM, "PM");
+        const char* am = mrun_time_string(MRUN_CURRENT_LOCALE, MRUN_TIME_AM, "AM");
+        const char* pm = mrun_time_string(MRUN_CURRENT_LOCALE, MRUN_TIME_PM, "PM");
         int is_pm;
 
         if ((i = prefix_nocase(buf, pm)))
@@ -250,7 +250,7 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
       }
       case 'A':
       case 'a':
-        if ((i = match_name(&buf, EMU_TIME_DAY, EMU_TIME_ABDAY, day_full, day_abbr, 7)) < 0)
+        if ((i = match_name(&buf, MRUN_TIME_DAY, MRUN_TIME_ABDAY, day_full, day_abbr, 7)) < 0)
           return NULL;
         tm->tm_wday = i;
         st->flags |= F_WDAY;
@@ -292,7 +292,7 @@ static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, str
       case 'B':
       case 'b':
       case 'h':
-        if ((i = match_name(&buf, EMU_TIME_MON, EMU_TIME_ABMON, mon_full, mon_abbr, 12)) < 0)
+        if ((i = match_name(&buf, MRUN_TIME_MON, MRUN_TIME_ABMON, mon_full, mon_abbr, 12)) < 0)
           return NULL;
         tm->tm_mon = i;
         st->flags |= F_MONTH;

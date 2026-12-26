@@ -7,7 +7,7 @@
    mapped on their free list for reuse (up to HEAP_CACHE_MAX bytes): a fresh
    mapping costs a page fault per page and a memfd in the loader.  Free blocks
    keep their pages up to HEAP_DIRTY_MAX bytes in total, plus HEAP_DIRTY_THREAD
-   per thread; further ones give them back with emu_discard (BLK_PURGED) and
+   per thread; further ones give them back with mrun_discard (BLK_PURGED) and
    stay mapped.  The largest number of threads that free has seen counts
    (heap_threads): a program that starts one group of threads after another
    needs the pages again.  Blocks above HEAP_BIG are mapped and unmapped for
@@ -27,7 +27,7 @@
    therefore blocks neither the others nor fork.  The holder does not wait either: no heap_lock, no call of the loader
    and no callback until cache_release.  */
 static struct heap_cache* cache_try(void) {
-  struct heap_cache* h = &heap_caches[emu_tself() % HEAP_CACHES];
+  struct heap_cache* h = &heap_caches[mrun_tself() % HEAP_CACHES];
   int c = 0;
 
   if (!__atomic_compare_exchange_n(&h->lock, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
@@ -54,9 +54,9 @@ static size_t count_get(const size_t* counter) {
   return __atomic_load_n(counter, __ATOMIC_RELAXED);
 }
 
-/* heap_lo and heap_hi span the memory of the heap: emu_heap_size recognizes a pointer that malloc did not return and
+/* heap_lo and heap_hi span the memory of the heap: mrun_heap_size recognizes a pointer that malloc did not return and
    reports 0 for it, as Apple's malloc_size does. They change when memory is mapped, before a block of it is given out;
-   emu_heap_size reads them without the lock. */
+   mrun_heap_size reads them without the lock. */
 static void heap_span(const void* p, size_t n) {
   uintptr_t lo = (uintptr_t)p, hi = lo + n;
 
@@ -216,11 +216,11 @@ static void heap_give(struct heap_cache* h, int i, struct blk* first) {
 
   while (last->next)
     last = last->next;
-  emu_lock(&heap_lock);
+  mrun_lock(&heap_lock);
   last->next = heap_bins[i];
   heap_bins[i] = first;
   heap_account(h, 0, 0);
-  emu_unlock(&heap_lock);
+  mrun_unlock(&heap_lock);
 }
 
 /* A block of the heap for a request of n bytes.  With a cache H, which had no block of the class, some more go there,
@@ -237,7 +237,7 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
   else
     i = heap_bin(n, &sz);
 
-  emu_lock(&heap_lock);
+  mrun_lock(&heap_lock);
   b = n > HEAP_BIG ? heap_map(sz + sizeof *b) : heap_get(i, sz);
   if (b) {
     HEAP_TEST(if (sz > HEAP_CARVE && !(b->size & BLK_FREE)) heap_test_blocks++;)
@@ -255,7 +255,7 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
     }
     *end = 0;
   }
-  emu_unlock(&heap_lock);
+  mrun_unlock(&heap_lock);
 
   if (!b)
     return 0;
@@ -304,7 +304,7 @@ void* malloc(size_t n) {
 
 /* A second header before the aligned address points to the real block.  Its size is the room from that address on, for
    malloc_size and realloc.  */
-void* emu_aligned(size_t align, size_t size) {
+void* mrun_aligned(size_t align, size_t size) {
   if (!align || (align & (align - 1)))
     return NULL;
   if (align <= 16)
@@ -375,19 +375,19 @@ void free(void* p) {
     memset(p, 0, (char*)(b + 1) + sz - (char*)p);
   if (sz <= HEAP_SMALL && cache_free(b, sz))
     return;
-  emu_lock(&heap_lock);
+  mrun_lock(&heap_lock);
   b->size |= BLK_FREE;
   heap_account(0, (size_t)-1, -sz);
 
   if (sz > HEAP_BIG || (sz > HEAP_CARVE && heap_cached + sz > HEAP_CACHE_MAX)) {
     HEAP_TEST(heap_test_blocks--;)
-    emu_unlock(&heap_lock);
+    mrun_unlock(&heap_lock);
     munmap(b, sz + sizeof *b);
     return;
   }
 
   if (sz > HEAP_CARVE) {
-    unsigned threads = __atomic_load_n(&emu_threads, __ATOMIC_RELAXED);
+    unsigned threads = __atomic_load_n(&mrun_threads, __ATOMIC_RELAXED);
 
     if (heap_threads < threads)
       heap_threads = threads;
@@ -400,10 +400,10 @@ void free(void* p) {
       /* The block is on no list until it is purged.  With --native, the
          purge is a call of the loader (about 1 ms for 1 to 16 MB); under the
          lock it made the other threads wait.  */
-      emu_unlock(&heap_lock);
+      mrun_unlock(&heap_lock);
       if (hi > lo)
-        emu_discard((void*)lo, hi - lo);
-      emu_lock(&heap_lock);
+        mrun_discard((void*)lo, hi - lo);
+      mrun_lock(&heap_lock);
       b->size |= BLK_PURGED;
       /* At the end, so that malloc takes the blocks that have pages first. */
       int i = heap_bin(sz, &c);
@@ -413,7 +413,7 @@ void free(void* p) {
       else
         heap_bins[i] = b;
       heap_tails[i] = b;
-      emu_unlock(&heap_lock);
+      mrun_unlock(&heap_lock);
       return;
     }
     heap_dirty += sz;
@@ -423,12 +423,12 @@ void free(void* p) {
     heap_tails[i] = b;
   b->next = heap_bins[i];
   heap_bins[i] = b;
-  emu_unlock(&heap_lock);
+  mrun_unlock(&heap_lock);
 }
 
 /* fork: a thread that holds a cache does not exist in the child.  This takes all caches that are free, after the locks
    of the C library, so that fork waits for nothing while it holds them.  The result has a bit for each cache it got. */
-uint64_t emu_heap_fork(void) {
+uint64_t mrun_heap_fork(void) {
   uint64_t held = 0;
 
   for (int i = 0; i < HEAP_CACHES; i++) {
@@ -444,7 +444,7 @@ uint64_t emu_heap_fork(void) {
    memset.  A cache that fork did not get stays locked in the child, as its lists may be half changed.  If its holder was
    another thread, the child uses the heap instead and the free blocks of the cache are lost there.  If fork was called
    by a signal handler that interrupted the holder, the holder goes on after the handler and releases the cache.  */
-void emu_heap_after_fork(uint64_t held, int child) {
+void mrun_heap_after_fork(uint64_t held, int child) {
   (void)child;
   HEAP_TEST(if (child) heap_test_forked = 1;)
   for (int i = 0; i < HEAP_CACHES; i++) {
@@ -506,12 +506,12 @@ static void heap_check(size_t in_use) {
    allocates or frees, otherwise a sum can be off, even below 0.  Such a sum
    does not become the maximum of later calls: heap_in_use_max only takes it if
    no counter has changed when they are read a second time.  */
-struct emu_malloc_statistics {
+struct mrun_malloc_statistics {
   unsigned blocks_in_use;
   size_t size_in_use, max_size_in_use, size_allocated;
 };
 
-void malloc_zone_statistics(void* zone, struct emu_malloc_statistics* st) {
+void malloc_zone_statistics(void* zone, struct mrun_malloc_statistics* st) {
   size_t blocks = count_get(&heap_blocks), bytes = 0, max, seen[HEAP_CACHES + 1];
   int same = 1;
 
@@ -555,7 +555,7 @@ void* calloc(size_t a, size_t b) {
 
 /* The usable size of a block of malloc, 0 for a pointer that malloc did not return (malloc_size, libc/malloc/malloc-zone.c,
    asks the other zones then), and the size that a request of n bytes gets. */
-size_t emu_heap_size(const void* p) {
+size_t mrun_heap_size(const void* p) {
   uintptr_t a = (uintptr_t)p;
   uintptr_t lo = __atomic_load_n(&heap_lo, __ATOMIC_RELAXED), hi = __atomic_load_n(&heap_hi, __ATOMIC_RELAXED);
 

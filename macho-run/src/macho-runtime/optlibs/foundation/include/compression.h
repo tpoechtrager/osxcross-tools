@@ -1,7 +1,7 @@
 // The part of libcompression's header that NSData uses; older SDKs have no compression.h. There is no library:
 // compat-foundation.m has the two functions, which fail.
-#ifndef EMU_COMPRESSION_H
-#define EMU_COMPRESSION_H
+#ifndef MRUN_COMPRESSION_H
+#define MRUN_COMPRESSION_H
 #include <stddef.h>
 #include <stdint.h>
 

@@ -1,11 +1,11 @@
 /* thread_policy_set and thread_policy_get. The policies are hints about scheduling, which the host does: they are
    kept per thread and read back as on macOS 26, and change nothing else. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <stdint.h>
 #include <stdlib.h>
 
-extern int emu_thread_runs(unsigned id);
-extern unsigned emu_thread_starts(unsigned id);
+extern int mrun_thread_runs(unsigned id);
+extern unsigned mrun_thread_starts(unsigned id);
 
 #define KERN_SUCCESS 0
 #define KERN_INVALID_ARGUMENT 4
@@ -23,7 +23,7 @@ struct policies {
 
 static struct policies* list;
 static volatile int lock;
-EMU_FORK_LOCK(lock, EMU_RANK_OUTER);
+MRUN_FORK_LOCK(lock, MRUN_RANK_OUTER);
 
 /* The number of integers of a flavor, 0 for an unknown one. */
 static unsigned words(int flavor) {
@@ -59,7 +59,7 @@ static void defaults(struct policies* p) {
 
 /* The entry of THREAD, made with the defaults; NULL without memory. Called with the lock held. */
 static struct policies* find(unsigned thread) {
-  unsigned starts = emu_thread_starts(thread);
+  unsigned starts = mrun_thread_starts(thread);
   struct policies* p;
 
   for (p = list; p && p->thread != thread; p = p->next)
@@ -108,13 +108,13 @@ int thread_policy_set(unsigned thread, int flavor, int* info, unsigned count) {
   struct policies* p;
   int result = KERN_SUCCESS;
 
-  if (!emu_thread_runs(thread))
+  if (!mrun_thread_runs(thread))
     return MACH_SEND_INVALID_DEST;
 
   if (!n || count < n)
     return KERN_INVALID_ARGUMENT;
 
-  emu_lock(&lock);
+  mrun_lock(&lock);
   p = find(thread);
 
   if (!p) {
@@ -132,7 +132,7 @@ int thread_policy_set(unsigned thread, int flavor, int* info, unsigned count) {
       p->realtime = 0;
   }
 
-  emu_unlock(&lock);
+  mrun_unlock(&lock);
   return result;
 }
 
@@ -140,13 +140,13 @@ int thread_policy_get(unsigned thread, int flavor, int* info, unsigned* count, i
   unsigned n = words(flavor);
   struct policies d, *p;
 
-  if (!emu_thread_runs(thread))
+  if (!mrun_thread_runs(thread))
     return MACH_SEND_INVALID_DEST;
 
   if (!n || *count < n)
     return KERN_INVALID_ARGUMENT;
 
-  emu_lock(&lock);
+  mrun_lock(&lock);
   p = find(thread);
 
   if (!p || *get_default || (flavor == TIME_CONSTRAINT && !p->realtime) || (flavor == EXTENDED && p->realtime)) {
@@ -160,6 +160,6 @@ int thread_policy_get(unsigned thread, int flavor, int* info, unsigned* count, i
   for (unsigned i = 0; i < n; i++)
     info[i] = f[i];
 
-  emu_unlock(&lock);
+  mrun_unlock(&lock);
   return KERN_SUCCESS;
 }

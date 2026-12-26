@@ -1,7 +1,7 @@
 /* Copying a string up to its NUL: strcpy, stpcpy and strncpy. The vector code reads up to 15 bytes past the NUL (with
    AVX2 up to 31), but never past the page of the NUL: the blocks are aligned, or checked against the page. */
-#ifndef EMU_STRING_COPY_H
-#define EMU_STRING_COPY_H
+#ifndef MRUN_STRING_COPY_H
+#define MRUN_STRING_COPY_H
 
 #include "vec.h"
 
@@ -86,7 +86,7 @@ INLINE size_t copy_string(char* d, const char* s, size_t n) {
       return i + k;
     i += 16;
   }
-  if (n - i >= 32 && emu_has_avx2())
+  if (n - i >= 32 && mrun_has_avx2())
     return i + copy_avx2(d + i, s + i, n - i);
 #endif
   while (n - i >= 16) {

@@ -6555,7 +6555,7 @@ DISPATCH_ALWAYS_INLINE
 static inline bool
 _dispatch_runloop_handle_is_valid(dispatch_runloop_handle_t handle)
 {
-#if TARGET_OS_MAC || DISPATCH_EMU
+#if TARGET_OS_MAC || DISPATCH_MRUN
 	return MACH_PORT_VALID(handle);
 #elif defined(__linux__) || defined(__unix__)
 	return handle >= 0;
@@ -6570,7 +6570,7 @@ DISPATCH_ALWAYS_INLINE
 static inline dispatch_runloop_handle_t
 _dispatch_runloop_queue_get_handle(dispatch_lane_t dq)
 {
-#if TARGET_OS_MAC || DISPATCH_EMU
+#if TARGET_OS_MAC || DISPATCH_MRUN
 	return ((dispatch_runloop_handle_t)(uintptr_t)dq->do_ctxt);
 #elif defined(__linux__)
 	// decode: 0 is a valid fd, so offset by 1 to distinguish from NULL
@@ -6589,7 +6589,7 @@ static inline void
 _dispatch_runloop_queue_set_handle(dispatch_lane_t dq,
 		dispatch_runloop_handle_t handle)
 {
-#if TARGET_OS_MAC || DISPATCH_EMU
+#if TARGET_OS_MAC || DISPATCH_MRUN
 	dq->do_ctxt = (void *)(uintptr_t)handle;
 #elif defined(__linux__)
 	// encode: 0 is a valid fd, so offset by 1 to distinguish from NULL
@@ -6617,8 +6617,8 @@ _dispatch_runloop_queue_handle_init(void *ctxt)
 
 	_dispatch_fork_becomes_unsafe();
 
-#if DISPATCH_EMU
-	handle = emu_mach_signal_port();
+#if DISPATCH_MRUN
+	handle = mrun_mach_signal_port();
 #elif TARGET_OS_MAC
 	mach_port_options_t opts = {
 		.flags = MPO_CONTEXT_AS_GUARD | MPO_STRICT | MPO_INSERT_SEND_RIGHT,
@@ -6693,8 +6693,8 @@ _dispatch_runloop_queue_handle_dispose(dispatch_lane_t dq)
 		return;
 	}
 	dq->do_ctxt = NULL;
-#if DISPATCH_EMU
-	emu_mach_signal_port_free(handle);
+#if DISPATCH_MRUN
+	mrun_mach_signal_port_free(handle);
 #elif TARGET_OS_MAC
 	mach_port_t mp = (mach_port_t)handle;
 	mach_port_context_t guard = (uintptr_t)dq;
@@ -6728,8 +6728,8 @@ _dispatch_runloop_queue_class_poke(dispatch_lane_t dq)
 	}
 
 	_dispatch_trace_runtime_event(worker_request, dq, 1);
-#if DISPATCH_EMU
-	emu_mach_signal(handle);
+#if DISPATCH_MRUN
+	mrun_mach_signal(handle);
 #elif HAVE_MACH
 	mach_port_t mp = handle;
 	kern_return_t kr = _dispatch_send_wakeup_runloop_thread(mp, 0);
@@ -7042,7 +7042,7 @@ _dispatch_runloop_root_queue_wakeup_4CF(dispatch_queue_t dq)
 	_dispatch_runloop_queue_wakeup(upcast(dq)._dl, 0, false);
 }
 
-#if TARGET_OS_MAC || DISPATCH_EMU || defined(_WIN32) || defined(__OpenBSD__)
+#if TARGET_OS_MAC || DISPATCH_MRUN || defined(_WIN32) || defined(__OpenBSD__)
 dispatch_runloop_handle_t
 _dispatch_runloop_root_queue_get_port_4CF(dispatch_queue_t dq)
 {
@@ -7419,14 +7419,14 @@ libdispatch_init(void)
 #include <sys/syscall.h>
 #endif
 
-#if DISPATCH_EMU
-extern unsigned long emu_tself(void);
+#if DISPATCH_MRUN
+extern unsigned long mrun_tself(void);
 
 DISPATCH_ALWAYS_INLINE
 static inline pid_t
 _gettid(void)
 {
-	return (pid_t)emu_tself();
+	return (pid_t)mrun_tself();
 }
 #elif defined(SYS_gettid)
 DISPATCH_ALWAYS_INLINE
@@ -7562,7 +7562,7 @@ void
 libdispatch_tsd_init(void)
 {
 #if !defined(_WIN32)
-#if DISPATCH_EMU
+#if DISPATCH_MRUN
 	// The block of an ended thread is reused by the next thread of its number.
 	memset(&__dispatch_tsd, 0, sizeof(struct dispatch_tsd));
 #endif

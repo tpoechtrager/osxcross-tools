@@ -92,7 +92,7 @@ static uint32_t mix_column(uint32_t column, int inverse) {
 }
 
 /* aese and aesd add the round key and then substitute and shift. aesmc and aesimc mix the columns. */
-static void aes(uint32_t insn, struct emu_state* s) {
+static void aes(uint32_t insn, struct mrun_state* s) {
   uint64_t* d = s->v[RD(insn)];
   const uint64_t* n = s->v[RN(insn)];
   unsigned opcode = insn >> 12 & 3; /* aese, aesd, aesmc, aesimc */
@@ -120,7 +120,7 @@ static void aes(uint32_t insn, struct emu_state* s) {
 }
 
 /* pmull and pmull2 of two doublewords: the product without carries. */
-static void polynomial_multiply(uint32_t insn, struct emu_state* s) {
+static void polynomial_multiply(uint32_t insn, struct mrun_state* s) {
   unsigned upper = insn >> 30 & 1;
   uint64_t a = s->v[RN(insn)][upper], b = s->v[RM(insn)][upper], low = 0, high = 0;
 
@@ -144,7 +144,7 @@ static uint32_t majority(uint32_t x, uint32_t y, uint32_t z) {
   return (x & y) | ((x | y) & z);
 }
 
-static void sha1(uint32_t insn, struct emu_state* s) {
+static void sha1(uint32_t insn, struct mrun_state* s) {
   uint64_t* d = s->v[RD(insn)];
   const uint64_t *n = s->v[RN(insn)], *m = s->v[RM(insn)];
   uint32_t result[4];
@@ -202,7 +202,7 @@ static uint32_t sha256_schedule1(uint32_t x) {
   return rotate_right32(x, 17) ^ rotate_right32(x, 19) ^ x >> 10;
 }
 
-static void sha256(uint32_t insn, struct emu_state* s) {
+static void sha256(uint32_t insn, struct mrun_state* s) {
   uint64_t* d = s->v[RD(insn)];
   const uint64_t *n = s->v[RN(insn)], *m = s->v[RM(insn)];
   uint32_t result[4];
@@ -261,7 +261,7 @@ static uint64_t sha512_schedule1(uint64_t x) {
   return rotate_right64(x, 19) ^ rotate_right64(x, 61) ^ x >> 6;
 }
 
-static void sha512(uint32_t insn, struct emu_state* s) {
+static void sha512(uint32_t insn, struct mrun_state* s) {
   uint64_t* d = s->v[RD(insn)];
   const uint64_t *n = s->v[RN(insn)], *m = s->v[RM(insn)];
   uint64_t result[2];
@@ -288,7 +288,7 @@ static void sha512(uint32_t insn, struct emu_state* s) {
 }
 
 /* crc32 and crc32c of 1, 2, 4 or 8 bytes, with the polynomials in reversed bit order. */
-static void crc32(uint32_t insn, struct emu_state* s) {
+static void crc32(uint32_t insn, struct mrun_state* s) {
   uint32_t polynomial = insn >> 12 & 1 ? 0x82f63b78 : 0xedb88320;
   uint32_t crc = RN(insn) == 31 ? 0 : (uint32_t)s->x[RN(insn)];
   uint64_t value = RM(insn) == 31 ? 0 : s->x[RM(insn)];
@@ -304,13 +304,13 @@ static void crc32(uint32_t insn, struct emu_state* s) {
     s->x[RD(insn)] = crc;
 }
 
-enum emu_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
+enum mrun_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct mrun_state* s) {
   if (kind == A64_CRC32) {
     crc32(insn, s);
-    return EMU_DONE;
+    return MRUN_DONE;
   }
   if (!s->v)
-    return EMU_UNKNOWN;
+    return MRUN_UNKNOWN;
 
   switch (kind) {
     case A64_AES:
@@ -330,5 +330,5 @@ enum emu_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct emu_sta
       break;
   }
 
-  return EMU_DONE;
+  return MRUN_DONE;
 }

@@ -2,7 +2,7 @@
 // The thread scheduler. All guest threads take turns on the one
 // emulated CPU: a thread runs for a slice of instructions (Options::slice) or until it blocks,
 // yields or ends. A thread is not preempted inside the part of the C library that is not reentrant
-// (section __emulibc). When every thread waits, the virtual clock jumps to the earliest timeout, but
+// (section __mrunlibc). When every thread waits, the virtual clock jumps to the earliest timeout, but
 // not past the timer of setitimer, not while a child process runs and not while a thread waits for a word in shared
 // memory or in the host (HostCalls); when none has a timeout the program is deadlocked (exit 122). The scheduler only
 // uses the architecture neutral interface of Cpu (register roles, context_*).
@@ -25,7 +25,7 @@ public:
   Scheduler& operator=(const Scheduler&) = delete;
 
   // Called once before the run: the part of the C library that is never preempted (section
-  // __emulibc), the clrex page. LIB_IMG is the image of the C library (or of the static program).
+  // __mrunlibc), the clrex page. LIB_IMG is the image of the C library (or of the static program).
   void setup(const Bytes& lib_img);
 
   static bool isThreadCall(uint64_t num) {
@@ -116,7 +116,7 @@ private:
     unsigned suspended = 0; // thread_suspend without thread_resume: it does not run
     bool hasRet = false;
     int64_t ret = 0; // result of its blocking call (0 woken, 1 timeout, 3 a signal), set when it continues
-    bool sigWait = false; // a signal of the guest ends the wait (emu_fwait_sig)
+    bool sigWait = false; // a signal of the guest ends the wait (mrun_fwait_sig)
 
     explicit Thread(uint64_t id) : id(id) {}
   };

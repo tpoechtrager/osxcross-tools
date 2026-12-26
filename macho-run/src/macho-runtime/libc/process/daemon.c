@@ -32,13 +32,13 @@
 
 /* daemon from FreeBSD 14.3 (lib/libc/gen/daemon.c). Changes: "/" is opened read only (Darwin has no O_EXEC), and the
    function is exported under both names of Darwin: _daemon and the _daemon$1050 of macOS programs built for 10.5 or
-   later, and fork is called as emu_c_fork (watchOS marks fork unavailable). It is the real fork of the loader, in Unicorn and with --native. */
+   later, and fork is called as mrun_c_fork (watchOS marks fork unavailable). It is the real fork of the loader, in Unicorn and with --native. */
 #include <errno.h>
 #include <fcntl.h>
 #include <paths.h>
 #include <signal.h>
 #include <unistd.h>
-#include <emu-old-sdk.h>
+#include <mrun-old-sdk.h>
 
 static int
 daemonfd(int chdirfd, int nullfd)
@@ -54,7 +54,7 @@ daemonfd(int chdirfd, int nullfd)
 	sa.sa_flags = 0;
 	osa_ok = sigaction(SIGHUP, &sa, &osa);
 
-	switch (emu_c_fork()) {
+	switch (mrun_c_fork()) {
 	case -1:
 		return (-1);
 	case 0:
@@ -114,13 +114,13 @@ bsd_daemon(int nochdir, int noclose)
 	return (ret);
 }
 
-int emu_daemon(int, int) __asm("_daemon");
-int emu_daemon_1050(int, int) __asm("_daemon$1050");
+int mrun_daemon(int, int) __asm("_daemon");
+int mrun_daemon_1050(int, int) __asm("_daemon$1050");
 
-int emu_daemon(int nochdir, int noclose) {
+int mrun_daemon(int nochdir, int noclose) {
   return bsd_daemon(nochdir, noclose);
 }
 
-int emu_daemon_1050(int nochdir, int noclose) {
+int mrun_daemon_1050(int nochdir, int noclose) {
   return bsd_daemon(nochdir, noclose);
 }

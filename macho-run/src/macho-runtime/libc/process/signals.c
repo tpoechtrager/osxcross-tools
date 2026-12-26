@@ -1,5 +1,5 @@
 /* Signals. The loader keeps the actions, masks, pending signals and the timer (src/loader/syscalls/signals.cpp)
-   and delivers a signal through emu_sigtramp (syscalls/sys*.S), which calls the handler and then sigreturn.
+   and delivers a signal through mrun_sigtramp (syscalls/sys*.S), which calls the handler and then sigreturn.
    The system calls return 0 or a result, or -errno. */
 #include <errno.h>
 #include <signal.h>
@@ -7,19 +7,19 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-extern int emu_sigaction(int sig, const struct sigaction* act, struct sigaction* old, void (*tramp)(void));
-extern int emu_sigprocmask(int how, const sigset_t* set, sigset_t* old);
-extern int emu_sigpending(sigset_t* set);
-extern int emu_sigaltstack(const stack_t* ss, stack_t* old);
-extern int emu_setitimer(int which, const struct itimerval* v, struct itimerval* old);
-extern int emu_getitimer(int which, struct itimerval* v);
-extern int emu_sigsuspend(sigset_t mask);
-extern int emu_sigwait(sigset_t set);
-extern int emu_kill(int pid, int sig);
-extern int emu_pthread_kill(unsigned long thread, int sig);
-extern void emu_sigtramp(void);
-extern void emu_tyield(void);
-extern unsigned long emu_tself(void);
+extern int mrun_sigaction(int sig, const struct sigaction* act, struct sigaction* old, void (*tramp)(void));
+extern int mrun_sigprocmask(int how, const sigset_t* set, sigset_t* old);
+extern int mrun_sigpending(sigset_t* set);
+extern int mrun_sigaltstack(const stack_t* ss, stack_t* old);
+extern int mrun_setitimer(int which, const struct itimerval* v, struct itimerval* old);
+extern int mrun_getitimer(int which, struct itimerval* v);
+extern int mrun_sigsuspend(sigset_t mask);
+extern int mrun_sigwait(sigset_t set);
+extern int mrun_kill(int pid, int sig);
+extern int mrun_pthread_kill(unsigned long thread, int sig);
+extern void mrun_sigtramp(void);
+extern void mrun_tyield(void);
+extern unsigned long mrun_tself(void);
 
 static int result(int r) {
   if (r < 0) {
@@ -31,7 +31,7 @@ static int result(int r) {
 }
 
 int sigaction(int sig, const struct sigaction* act, struct sigaction* old) {
-  return result(emu_sigaction(sig, act, old, emu_sigtramp));
+  return result(mrun_sigaction(sig, act, old, mrun_sigtramp));
 }
 
 /* Interrupted system calls are restarted unless siginterrupt asked otherwise, as in Darwin's signal(). */
@@ -67,29 +67,29 @@ int siginterrupt(int sig, int flag) {
 }
 
 int sigprocmask(int how, const sigset_t* set, sigset_t* old) {
-  return result(emu_sigprocmask(how, set, old));
+  return result(mrun_sigprocmask(how, set, old));
 }
 
 int pthread_sigmask(int how, const sigset_t* set, sigset_t* old) {
-  int r = emu_sigprocmask(how, set, old);
+  int r = mrun_sigprocmask(how, set, old);
 
   return r < 0 ? -r : 0;
 }
 
 int sigpending(sigset_t* set) {
-  return result(emu_sigpending(set));
+  return result(mrun_sigpending(set));
 }
 
 int sigaltstack(const stack_t* ss, stack_t* old) {
-  return result(emu_sigaltstack(ss, old));
+  return result(mrun_sigaltstack(ss, old));
 }
 
 int kill(pid_t pid, int sig) {
-  return result(emu_kill(pid, sig));
+  return result(mrun_kill(pid, sig));
 }
 
 int raise(int sig) {
-  return result(emu_pthread_kill(emu_tself(), sig));
+  return result(mrun_pthread_kill(mrun_tself(), sig));
 }
 
 int killpg(pid_t pgrp, int sig) {
@@ -97,11 +97,11 @@ int killpg(pid_t pgrp, int sig) {
 }
 
 int setitimer(int which, const struct itimerval* v, struct itimerval* old) {
-  return result(emu_setitimer(which, v, old));
+  return result(mrun_setitimer(which, v, old));
 }
 
 int getitimer(int which, struct itimerval* v) {
-  return result(emu_getitimer(which, v));
+  return result(mrun_getitimer(which, v));
 }
 
 unsigned alarm(unsigned seconds) {
@@ -130,8 +130,8 @@ useconds_t ualarm(useconds_t us, useconds_t interval) {
 int sigsuspend(const sigset_t* mask) {
   int r;
 
-  while ((r = emu_sigsuspend(*mask)) == 1)
-    emu_tyield();
+  while ((r = mrun_sigsuspend(*mask)) == 1)
+    mrun_tyield();
   return result(r);
 }
 
@@ -141,8 +141,8 @@ int sigwait(const sigset_t* set, int* sig) {
 
   if (!set)
     return EINVAL;
-  while ((r = emu_sigwait(*set)) == 0)
-    emu_tyield();
+  while ((r = mrun_sigwait(*set)) == 0)
+    mrun_tyield();
   if (r < 0)
     return -r;
   *sig = r;
@@ -152,7 +152,7 @@ int sigwait(const sigset_t* set, int* sig) {
 int pause(void) {
   sigset_t m;
 
-  emu_sigprocmask(SIG_BLOCK, 0, &m);
+  mrun_sigprocmask(SIG_BLOCK, 0, &m);
   return sigsuspend(&m);
 }
 
@@ -203,13 +203,13 @@ int sigismember(const sigset_t* s, int sig) {
 }
 
 /* abort(): a handler of SIGABRT runs first; when it returns, or without one, the loader ends the program by SIGABRT. */
-void emu_abort_signal(void) {
+void mrun_abort_signal(void) {
   struct sigaction a;
 
-  if (emu_sigaction(SIGABRT, 0, &a, 0) == 0 && a.sa_handler != SIG_DFL && a.sa_handler != SIG_IGN) {
+  if (mrun_sigaction(SIGABRT, 0, &a, 0) == 0 && a.sa_handler != SIG_DFL && a.sa_handler != SIG_IGN) {
     sigset_t s = 1u << (SIGABRT - 1);
 
-    emu_sigprocmask(SIG_UNBLOCK, &s, 0);
-    emu_pthread_kill(emu_tself(), SIGABRT);
+    mrun_sigprocmask(SIG_UNBLOCK, &s, 0);
+    mrun_pthread_kill(mrun_tself(), SIGABRT);
   }
 }

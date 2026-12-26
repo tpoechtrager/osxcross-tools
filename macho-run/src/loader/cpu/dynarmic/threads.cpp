@@ -32,7 +32,7 @@ static double nowS() {
   return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
-// The signal of the host that ends a wait in emu_fwait_sig. Its handler only notes that the signal has arrived.
+// The signal of the host that ends a wait in mrun_fwait_sig. Its handler only notes that the signal has arrived.
 static int wakeSignal() {
   return SIGRTMIN + 7;
 }
@@ -194,7 +194,7 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread& t) {
                  : 0;
 
   switch (number) {
-    case guest::Call::FutexWait: // emu_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 other value
+    case guest::Call::FutexWait: // mrun_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 other value
     case guest::Call::FutexWaitSig: { // the same, and a signal ends it. The loader then says whether the program has one.
       if (a0 >= ArenaSize) {
         jit.SetRegister(0, 0);
@@ -250,7 +250,7 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread& t) {
       return Stop::None;
     }
 
-    case guest::Call::FutexWake: { // emu_fwake(address, n or -1): the number woken
+    case guest::Call::FutexWake: { // mrun_fwake(address, n or -1): the number woken
       const int64_t n = (int64_t)a1;
       const long k = a0 >= ArenaSize ? 0
                                      : syscall(SYS_futex, base + a0, FUTEX_WAKE,
@@ -263,7 +263,7 @@ DynarmicCpu::Stop DynarmicCpu::localCall(Thread& t) {
       sched_yield();
       return Stop::None;
 
-    case guest::Call::Clock: { // emu_clock(kind): nanoseconds of the Linux clock KIND
+    case guest::Call::Clock: { // mrun_clock(kind): nanoseconds of the Linux clock KIND
       timespec ts;
       const bool ok = a0 < 4 && clock_gettime((clockid_t)a0, &ts) == 0;
       jit.SetRegister(0, ok ? (uint64_t)ts.tv_sec * 1000000000 + (uint64_t)ts.tv_nsec : 0);
@@ -429,7 +429,7 @@ void DynarmicCpu::wakeAll() {
   }
 }
 
-// emu_texit(tid): the word at TID becomes 0, and the threads that wait for it wake up. The guest gives the number of the
+// mrun_texit(tid): the word at TID becomes 0, and the threads that wait for it wake up. The guest gives the number of the
 // thread and its stack to a new thread from then on, so the loader has to forget the thread first.
 void DynarmicCpu::threadEnded(Thread& t) {
   const uint64_t tid = t.jit().GetRegister(0);

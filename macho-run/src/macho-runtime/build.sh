@@ -121,8 +121,8 @@ esac
 # The i386 programs of macOS also run on a Core Duo, which has SSE3 and no more. Clang's default for i386 macOS is
 # newer and emits SSSE3 and SSE4.1.
 [ $I386 = 1 ] && CF="$CF -march=yonah"
-# The C of the C library goes into the section that a thread is never preempted in (macho-runtime/include/emulibc.h).
-CL="$CF -I$B/src/macho-runtime/include -include $B/src/macho-runtime/include/emulibc.h"
+# The C of the C library goes into the section that a thread is never preempted in (macho-runtime/include/mrunlibc.h).
+CL="$CF -I$B/src/macho-runtime/include -include $B/src/macho-runtime/include/mrunlibc.h"
 # Start code, system calls and support code of the C library
 CRT=crt1.S
 SYS=sys.S
@@ -207,10 +207,11 @@ for f in "$B"/src/macho-runtime/libc/db/*/*.c; do
 done
 cc_obj "notify.o" clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/log/notify.c"
 cc_obj "xpc-reply.o" clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/system/xpc-reply.c"
-# libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see dispatch/emu-platform.h).
-# Not compiled with -include emulibc.h: libdispatch spins and calls blocks, so a thread may be preempted in it.
+# libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see
+# dispatch/mrun-platform.h). Not compiled with -include mrunlibc.h: libdispatch spins and calls
+# blocks, so a thread may be preempted in it.
 LD_SRC=$B/src/macho-runtime/dispatch
-LDF="$CF -w -fblocks -fno-exceptions -include $LD_SRC/emu-platform.h -I$LD_SRC -I$LD_SRC/include -I$LD_SRC/libdispatch -I$LD_SRC/libdispatch/private -I$LD_SRC/libdispatch/src"
+LDF="$CF -w -fblocks -fno-exceptions -include $LD_SRC/mrun-platform.h -I$LD_SRC -I$LD_SRC/include -I$LD_SRC/libdispatch -I$LD_SRC/libdispatch/private -I$LD_SRC/libdispatch/src"
 for f in allocator apply benchmark data init introspection io object once queue semaphore source time transform voucher shims \
   event/event event/event_kevent event/workqueue shims/lock shims/yield; do
   cc_obj "dispatch-${f//\//-}.o" clang $LDF -c "$LD_SRC/libdispatch/src/$f.c"
@@ -219,12 +220,12 @@ cc_obj "dispatch-block.o" clang++ $LDF -std=c++11 -nostdinc++ -fno-rtti -c "$LD_
 cc_obj "dispatch-kevent-local.o" clang $CF -c "$LD_SRC/kevent-local.c"
 cc_obj "dispatch-objc-classes.o" clang $LDF -c "$LD_SRC/objc-classes.c"
 cc_obj "dispatch-mach-stubs.o" clang $CF -c "$LD_SRC/mach-stubs.c"
-# CommonCrypto computes on the caller's data only, so the scheduler may preempt it (no emulibc.h)
+# CommonCrypto computes on the caller's data only, so the scheduler may preempt it (no mrunlibc.h)
 cc_obj "commoncrypto.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/commoncrypto.c"
 cc_obj "sha.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/sha.c"
 cc_obj "commoncryptor.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/commoncryptor.c"
 # libm: musl's math and complex functions (libc/libm/musl, with the assembler files of musl replaced by C), the
-# floating-point environment and the functions that only Darwin has. Not compiled with -include emulibc.h:
+# floating-point environment and the functions that only Darwin has. Not compiled with -include mrunlibc.h:
 # the functions compute only and may be preempted.
 LM=$B/src/macho-runtime/libc/libm
 LMF="$CF -ffreestanding -fno-builtin -ffp-model=strict -fno-math-errno -I$LM/shim -I$LM/musl"
@@ -245,7 +246,7 @@ if [ "$MACHO_RUN_PLATFORM" = macos ] && [ $X64$I386 != 00 ]; then
 fi
 cc_obj "libm-fenv.o" clang $LMF -c "$LM/fenv.c"
 # Regular expressions: musl's TRE (libc/regex/musl) with Darwin's interface. Like libm not compiled with
-# -include emulibc.h: a match may take long and may be preempted.
+# -include mrunlibc.h: a match may take long and may be preempted.
 RE=$B/src/macho-runtime/libc/regex
 for f in musl/regcomp musl/regexec musl/tre-mem darwin; do
   cc_obj "regex-${f#musl/}.o" clang $CF -ffreestanding -fno-builtin -c "$RE/$f.c"
@@ -365,7 +366,7 @@ done
 # fork, signal and thread start code calls memcpy and memmove.
 STR_CL="$UNIT_CL -O3 -fno-stack-protector"
 if [ $X64 = 1 ] || [ $I386 = 1 ]; then STR_CL="$STR_CL -mno-avx"; fi
-for f in emu_memmove memcpy memmove memset memcmp bcmp memchr memmem memset_pattern4 memset_pattern8 memset_pattern16 \
+for f in mrun_memmove memcpy memmove memset memcmp bcmp memchr memmem memset_pattern4 memset_pattern8 memset_pattern16 \
   strlen strnlen strcpy strncpy stpcpy strcmp strncmp strchr strrchr strstr; do
   cc_obj "$f.o" clang $STR_CL -c "$LIBC/string/$f.c"
 done
@@ -377,7 +378,7 @@ par clang $CF -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1.o"
 par clang $CF -DRAW_EXIT -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1-raw.o"
 # The heap with its checks and test hooks, which the self tests link in front of libc.a.
 mkdir -p "$O/heapcheck"
-for u in malloc free malloc_zone_statistics emu_heap_fork emu_heap_after_fork libc_data; do
+for u in malloc free malloc_zone_statistics mrun_heap_fork mrun_heap_after_fork libc_data; do
   par clang $UNIT_CL -DHEAP_CHECK -c "$O/src/$u.c" -o "$O/heapcheck/$u.o"
 done
 wait_jobs
@@ -444,12 +445,12 @@ INT128="-u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 -u ___floattidf -u
   -u ___floatuntisf -u ___fixdfti -u ___fixunsdfti -u ___fixsfti -u ___fixunssfti"
 step "libsystem (the C library as the image that stands in for libSystem)"
 # The functions of dyld/interposable.c: libc-interposable.a is libc.a with their definitions renamed to
-# emu_real_<name> and with interposable.o, which defines <name>. The units of the split among them (the heap), memcpy,
-# memmove, memset and emu_aligned also call each other under the new names, as libsystem_malloc does not reach a
+# mrun_real_<name> and with interposable.o, which defines <name>. The units of the split among them (the heap), memcpy,
+# memmove, memset and mrun_aligned also call each other under the new names, as libsystem_malloc does not reach a
 # replacement itself. libc.a stays as it is for static programs.
 rm -rf "$O/iobj" && mkdir -p "$O/iobj"
 cp "$O/libc.a" "$O/libc-interposable.a"
-IDEFS= IREN= IHEAP=emu_aligned.o
+IDEFS= IREN= IHEAP=mrun_aligned.o
 for n in $(sed -n 's/^INTERPOSABLE(\([^,]*\), *\([a-z_]*\),.*/\2/p; s/^INTERPOSABLE_VOID(\([a-z_]*\),.*/\1/p' \
   "$B/src/macho-runtime/dyld/interposable.c"); do
   m=$(llvm-nm -A --defined-only "$O/libc.a" | sed -n "s/^.*libc\.a:\([^:]*\): [0-9a-f]* [STst] _$n\$/\1/p" | head -1)
@@ -458,12 +459,12 @@ for n in $(sed -n 's/^INTERPOSABLE(\([^,]*\), *\([a-z_]*\),.*/\2/p; s/^INTERPOSA
   if [ -e "$O/src/${m%.o}.c" ] || [[ " memcpy.o memmove.o memset.o " == *" $m "* ]]; then
     IHEAP="$IHEAP $m"
   else
-    run llvm-objcopy --redefine-sym "_$n=_emu_real_$n" "$O/iobj/$m"
+    run llvm-objcopy --redefine-sym "_$n=_mrun_real_$n" "$O/iobj/$m"
   fi
-  IDEFS="$IDEFS -DEMU_HAS_$n"
-  IREN="$IREN --redefine-sym _$n=_emu_real_$n"
+  IDEFS="$IDEFS -DMRUN_HAS_$n"
+  IREN="$IREN --redefine-sym _$n=_mrun_real_$n"
 done
-(cd "$O/iobj" && llvm-ar x "$O/libc.a" emu_aligned.o)
+(cd "$O/iobj" && llvm-ar x "$O/libc.a" mrun_aligned.o)
 for m in $IHEAP; do
   run llvm-objcopy $IREN "$O/iobj/$m"
 done
@@ -598,7 +599,7 @@ if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}"
     -o "$O/usrlib/host-certificates.o"
   run clang $CF -fvisibility=hidden -fconstant-cfstrings -I"$S/include" \
     -c "$B/src/macho-runtime/corefoundation/security-verify-none.c" -o "$O/usrlib/security-verify-none.o"
-  # The objects of Security but emu_sec_verify (security-verify.h); optlibs/security.sh links them again.
+  # The objects of Security but mrun_sec_verify (security-verify.h); optlibs/security.sh links them again.
   SEC_OBJS=("$O/usrlib/security.o" "$O/usrlib/host-certificates.o")
   dylib_link_as Security /System/Library/Frameworks/Security.framework/Versions/A/Security \
     "${SEC_OBJS[@]}" "$O/usrlib/security-verify-none.o" "$O/CoreFoundation"

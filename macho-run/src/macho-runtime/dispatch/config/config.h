@@ -1,4 +1,4 @@
-/* libdispatch configuration for the C library of macho-run (see emu-platform.h). */
+/* libdispatch configuration for the C library of macho-run (see mrun-platform.h). */
 #define HAVE_DECL_CLOCK_MONOTONIC 1
 #define HAVE_DECL_CLOCK_UPTIME 0
 #define HAVE_DECL_CLOCK_UPTIME_FAST 0

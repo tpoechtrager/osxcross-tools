@@ -41,7 +41,7 @@ static void mk(const char* name, const char* text)
 int main(void)
 {
   char dir[64], path[96];
-  snprintf(dir, sizeof dir, "/tmp/emu-getdate-%d", (int)getpid());
+  snprintf(dir, sizeof dir, "/tmp/mrun-getdate-%d", (int)getpid());
   mkdir(dir, 0700);
   snprintf(path, sizeof path, "%s/msk", dir);
   setenv("TZ", "UTC", 1);

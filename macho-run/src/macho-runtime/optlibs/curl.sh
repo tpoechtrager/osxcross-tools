@@ -29,10 +29,10 @@ t = parts[0]
 for suffix, part in zip(("", "_PROXY"), parts[1:]):
     t += "    if(!sslc->custom_capath && !sslc->custom_cafile && !sslc->custom_cablob) {\n"
     for kind, what in (("PATH", "path"), ("FILE", "file")):
-        t += ("      const char *emu_curl_ca_%s(void);\n" % what)
+        t += ("      const char *mrun_curl_ca_%s(void);\n" % what)
     for kind, what in (("PATH", "path"), ("FILE", "file")):
         t += ("      if(!CURL_EASY_STR(data, STRING_SSL_CA%s%s) &&\n"
-              "         Curl_setstropt(data, STRING_SSL_CA%s%s, emu_curl_ca_%s()))\n"
+              "         Curl_setstropt(data, STRING_SSL_CA%s%s, mrun_curl_ca_%s()))\n"
               "        return CURLE_OUT_OF_MEMORY;\n") % (kind, suffix, kind, suffix, what)
     t += "    }\n#ifdef CURL_CA_BUNDLE\n    if(" + part
 open(p, "w").write(t)

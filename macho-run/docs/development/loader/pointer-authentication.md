@@ -43,7 +43,7 @@ and `writeAuthPointers` of the CPU backend signs and stores them.
 Code that writes a pointer into the memory of the program has to consider the signature:
 
 - **In the loader:** use `writeAuthPointers`. Use `stripPointer` before you use an address from the program.
-- **In the C library:** use the macros in [emu-ptrauth.h](../../../src/macho-runtime/include/emu-ptrauth.h).  
+- **In the C library:** use the macros in [mrun-ptrauth.h](../../../src/macho-runtime/include/mrun-ptrauth.h).  
   They do nothing in the other variants.
 
 A signal handler and `thread_get_state` get the registers without signatures.  

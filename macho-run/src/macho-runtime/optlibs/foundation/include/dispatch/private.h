@@ -1,6 +1,6 @@
 // What CoreFoundation of Darling needs from libdispatch's private header, which the SDKs lack.
-#ifndef EMU_DISPATCH_PRIVATE_H
-#define EMU_DISPATCH_PRIVATE_H
+#ifndef MRUN_DISPATCH_PRIVATE_H
+#define MRUN_DISPATCH_PRIVATE_H
 #include <dispatch/dispatch.h>
 #include <mach/mach.h>
 __BEGIN_DECLS

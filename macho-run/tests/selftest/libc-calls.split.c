@@ -21,7 +21,7 @@ static const char text[] =
     "\t:co#132:xx@:tc=base:\n";
 
 int main(void) {
-  char path[] = "/tmp/emu-getcapXXXXXX";
+  char path[] = "/tmp/mrun-getcapXXXXXX";
   int fd = mkstemp(path);
   CHECK(fd >= 0 && write(fd, text, sizeof text - 1) == sizeof text - 1 && !close(fd));
   char* db[] = {path, NULL};

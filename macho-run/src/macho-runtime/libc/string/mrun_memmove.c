@@ -185,7 +185,7 @@ static __attribute__((unused)) AVX2 void move_avx2(byte* d, const byte* s, size_
 #endif
 #endif /* SIMD */
 
-void* emu_memmove(void* dst, const void* src, size_t n) {
+void* mrun_memmove(void* dst, const void* src, size_t n) {
   byte* d = dst;
   const byte* s = src;
 
@@ -196,7 +196,7 @@ void* emu_memmove(void* dst, const void* src, size_t n) {
     move_medium(d, s, n);
   } else if (d != s) {
 #ifdef __x86_64__
-    if (emu_has_avx2())
+    if (mrun_has_avx2())
       move_avx2(d, s, n);
     else
 #endif

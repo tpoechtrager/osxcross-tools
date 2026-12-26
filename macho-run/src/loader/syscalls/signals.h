@@ -1,7 +1,7 @@
 // Signals of the guest. The loader plays the kernel: it keeps the actions, the masks and alternate stacks of the
 // threads, the pending signals and the timer of setitimer(ITIMER_REAL), and it delivers a signal by writing a frame
 // (Darwin's siginfo_t, ucontext_t and mcontext) on the guest stack and starting the trampoline of the runtime
-// (emu_sigtramp), which calls the handler and then sigreturn. Signal numbers, flags and layouts are Darwin's.
+// (mrun_sigtramp), which calls the handler and then sigreturn. Signal numbers, flags and layouts are Darwin's.
 #pragma once
 #include <atomic>
 #include <csignal>
@@ -105,7 +105,7 @@ public:
   // While ON, the timer thread interrupts the host calls every two milliseconds, without a signal of the guest.
   void interruptWaits(bool on);
 
-  // For the scheduler: whether thread ID has a signal that ends an interruptible wait (emu_fwait_sig). If so, the
+  // For the scheduler: whether thread ID has a signal that ends an interruptible wait (mrun_fwait_sig). If so, the
   // signal is delivered before the wait returns.
   bool takesSignal(uint64_t id);
 
@@ -195,7 +195,7 @@ private:
   Machine& m;
   uint32_t startMask = 0; // inherited, for the first thread
   Action act[NSIG_D];
-  uint64_t tramp = 0; // emu_sigtramp of the runtime
+  uint64_t tramp = 0; // mrun_sigtramp of the runtime
   uint32_t procPending = 0;
   uint32_t chldFlags = 0; // SA_NOCLDSTOP and SA_NOCLDWAIT of the process, from the sigaction of SIGCHLD
   bool abortIgnored = false;

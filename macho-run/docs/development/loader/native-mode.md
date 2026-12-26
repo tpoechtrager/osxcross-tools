@@ -43,7 +43,7 @@ Both processes map the file until something writes to a page.
 
 The helper does the following itself, without the loader:
 
-- wait for a lock and wake other threads (`emu_fwait`, `emu_fwake`)
+- wait for a lock and wake other threads (`mrun_fwait`, `mrun_fwake`)
 - read the clock, with real threads
 - emulate [instructions that the CPU lacks](#emulated-instructions)
 

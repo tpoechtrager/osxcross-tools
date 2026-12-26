@@ -5,7 +5,7 @@
 #include <set>
 #include <sys/stat.h>
 
-std::string g_emu_dir;
+std::string g_mrun_dir;
 std::string g_rt_dir;
 
 static std::string lcName(uint32_t cmd) {
@@ -651,7 +651,7 @@ void codeLoaded(Memory& mem, const Bytes& d, uint64_t slide) {
     bool code = false;
 
     for (auto& s : seg.secs) {
-      code = code || s.code || s.name == "__emulibc";
+      code = code || s.code || s.name == "__mrunlibc";
     }
 
     if (code) {
@@ -660,8 +660,8 @@ void codeLoaded(Memory& mem, const Bytes& d, uint64_t slide) {
 
 #endif
     for (auto& s : seg.secs) {
-      // The section of the C library (include/emulibc.h) has code without the flag.
-      if (s.code || s.name == "__emulibc") {
+      // The section of the C library (include/mrunlibc.h) has code without the flag.
+      if (s.code || s.name == "__mrunlibc") {
         mem.codeAdded(s.addr + slide, s.size);
       }
     }

@@ -1,18 +1,18 @@
 /* Mach semaphores (semaphore_create and the rest of <mach/semaphore.h>). A semaphore is a counter, a generation
    number that semaphore_signal_all advances, and a futex word that every change moves, so that waiters of green and
-   real threads sleep in emu_fwait_sig. The port number is an index into a table whose entries are never freed: a thread
-   that waits on a destroyed semaphore finds the flag and returns, and no number is used twice. */
-#include <emu-fork.h>
+   real threads sleep in mrun_fwait_sig. The port number is an index into a table whose entries are never freed: a
+   thread that waits on a destroyed semaphore finds the flag and returns, and no number is used twice. */
+#include <mrun-fork.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 
 typedef unsigned int port_t;
 
-extern int emu_fwait_sig(volatile void* addr, unsigned val, unsigned long us); /* a signal ends the wait */
-extern int emu_fwake(volatile void* addr, long n);
-extern unsigned long emu_wait_us(unsigned long long ns);
-extern int emu_clock_ns(int id, unsigned long long* ns);
+extern int mrun_fwait_sig(volatile void* addr, unsigned val, unsigned long us); /* a signal ends the wait */
+extern int mrun_fwake(volatile void* addr, long n);
+extern unsigned long mrun_wait_us(unsigned long long ns);
+extern int mrun_clock_ns(int id, unsigned long long* ns);
 extern port_t mach_task_self_;
 
 #define KERN_OK 0
@@ -24,7 +24,7 @@ extern port_t mach_task_self_;
 #define NOTIMEOUT ((unsigned long)-1)
 
 struct msem {
-  volatile int lock; /* emu_lock */
+  volatile int lock; /* mrun_lock */
   volatile int seq;  /* the futex word: changes with every signal and destroy */
   int value;
   unsigned gen;      /* semaphore_signal_all */
@@ -37,7 +37,7 @@ struct msem {
 
 static struct msem* volatile chunks[MAXCHUNKS];
 static volatile int table_lock;
-EMU_FORK_LOCK(table_lock, EMU_RANK_OUTER);
+MRUN_FORK_LOCK(table_lock, MRUN_RANK_OUTER);
 static volatile unsigned count; /* changed with table_lock held */
 
 static struct msem* lookup(port_t port) {
@@ -61,11 +61,11 @@ int semaphore_create(port_t task, port_t* sem, int policy, int value) {
   if (value < 0)
     return KERN_BAD_ARG;
 
-  emu_lock(&table_lock);
+  mrun_lock(&table_lock);
   i = count;
 
   if (i / CHUNK >= MAXCHUNKS) {
-    emu_unlock(&table_lock);
+    mrun_unlock(&table_lock);
     return KERN_BAD_ARG;
   }
 
@@ -73,7 +73,7 @@ int semaphore_create(port_t task, port_t* sem, int policy, int value) {
     struct msem* c = calloc(CHUNK, sizeof *c);
 
     if (!c) {
-      emu_unlock(&table_lock);
+      mrun_unlock(&table_lock);
       return KERN_BAD_ARG;
     }
 
@@ -81,7 +81,7 @@ int semaphore_create(port_t task, port_t* sem, int policy, int value) {
   }
 
   count++;
-  emu_unlock(&table_lock);
+  mrun_unlock(&table_lock);
   s = &chunks[i / CHUNK][i % CHUNK];
   s->value = value;
   __atomic_thread_fence(__ATOMIC_SEQ_CST);
@@ -96,11 +96,11 @@ int semaphore_destroy(port_t task, port_t sem) {
   if (task != mach_task_self_ || !s)
     return KERN_BAD_ARG;
 
-  emu_lock(&s->lock);
+  mrun_lock(&s->lock);
   s->dead = 1;
   s->seq++;
-  emu_unlock(&s->lock);
-  emu_fwake(&s->seq, -1);
+  mrun_unlock(&s->lock);
+  mrun_fwake(&s->seq, -1);
   return KERN_OK;
 }
 
@@ -110,17 +110,17 @@ int semaphore_signal(port_t sem) {
   if (!s)
     return KERN_BAD_ARG;
 
-  emu_lock(&s->lock);
+  mrun_lock(&s->lock);
 
   if (s->dead) {
-    emu_unlock(&s->lock);
+    mrun_unlock(&s->lock);
     return KERN_GONE;
   }
 
   s->value++;
   s->seq++;
-  emu_unlock(&s->lock);
-  emu_fwake(&s->seq, 1);
+  mrun_unlock(&s->lock);
+  mrun_fwake(&s->seq, 1);
   return KERN_OK;
 }
 
@@ -131,17 +131,17 @@ int semaphore_signal_all(port_t sem) {
   if (!s)
     return KERN_BAD_ARG;
 
-  emu_lock(&s->lock);
+  mrun_lock(&s->lock);
 
   if (s->dead) {
-    emu_unlock(&s->lock);
+    mrun_unlock(&s->lock);
     return KERN_GONE;
   }
 
   s->gen++;
   s->seq++;
-  emu_unlock(&s->lock);
-  emu_fwake(&s->seq, -1);
+  mrun_unlock(&s->lock);
+  mrun_fwake(&s->seq, -1);
   return KERN_OK;
 }
 
@@ -150,7 +150,7 @@ int semaphore_signal_thread(port_t sem, port_t thread) {
   return semaphore_signal(sem);
 }
 
-/* NS < 0: no timeout. The deadline is on the monotonic clock of emu_clock_ns, which --fixed-clock stops: then the
+/* NS < 0: no timeout. The deadline is on the monotonic clock of mrun_clock_ns, which --fixed-clock stops: then the
    timeout ends the wait at once. */
 static int wait_ns(port_t sem, long long ns) {
   struct msem* s = lookup(sem);
@@ -162,9 +162,9 @@ static int wait_ns(port_t sem, long long ns) {
     return KERN_BAD_ARG;
 
   if (timed)
-    clock = emu_clock_ns(6, &start) == 0;
+    clock = mrun_clock_ns(6, &start) == 0;
 
-  emu_lock(&s->lock);
+  mrun_lock(&s->lock);
   gen = s->gen;
 
   for (;;) {
@@ -172,40 +172,40 @@ static int wait_ns(port_t sem, long long ns) {
     unsigned long us = NOTIMEOUT;
 
     if (s->dead) {
-      emu_unlock(&s->lock);
+      mrun_unlock(&s->lock);
       return KERN_GONE;
     }
 
     if (s->value > 0) {
       s->value--;
-      emu_unlock(&s->lock);
+      mrun_unlock(&s->lock);
       return KERN_OK;
     }
 
     if (s->gen != gen) {
-      emu_unlock(&s->lock);
+      mrun_unlock(&s->lock);
       return KERN_OK;
     }
 
     if (timed) {
       unsigned long long used = slept;
 
-      if (clock && emu_clock_ns(6, &now) == 0)
+      if (clock && mrun_clock_ns(6, &now) == 0)
         used = now > start ? now - start : 0;
 
       if (used >= (unsigned long long)ns) {
-        emu_unlock(&s->lock);
+        mrun_unlock(&s->lock);
         return KERN_TIMED_OUT;
       }
 
-      us = emu_wait_us((unsigned long long)ns - used);
+      us = mrun_wait_us((unsigned long long)ns - used);
     }
 
     seq = s->seq;
-    emu_unlock(&s->lock);
-    if (emu_fwait_sig(&s->seq, (unsigned)seq, us) == 1 && !clock)
+    mrun_unlock(&s->lock);
+    if (mrun_fwait_sig(&s->seq, (unsigned)seq, us) == 1 && !clock)
       slept += us * 1000ull;
-    emu_lock(&s->lock);
+    mrun_lock(&s->lock);
   }
 }
 

@@ -11,46 +11,46 @@
 #define RA(insn) ((insn) >> 10 & 31)
 #define RM(insn) ((insn) >> 16 & 31)
 
-struct emu_state {
+struct mrun_state {
   uint64_t* x;      /* x0 ... x30, then sp */
-  uint64_t (*v)[2]; /* v0 ... v31, 0 if there are none: then the vector instructions are EMU_UNKNOWN */
+  uint64_t (*v)[2]; /* v0 ... v31, 0 if there are none: then the vector instructions are MRUN_UNKNOWN */
   uint32_t *fpsr, *fpcr; /* 0 if v is 0. The exception bits and QC of FPSR are only ever set. */
   uint64_t* pstate;      /* N, Z, C and V in bits 31 to 28 */
-  uint64_t* pc;          /* of the instruction; 0: branches are EMU_UNKNOWN */
-  uint32_t* bits;        /* DIT (bit 24) and SSBS (bit 12) of a CPU without them; 0: msr and mrs of them are EMU_UNKNOWN */
+  uint64_t* pc;          /* of the instruction; 0: branches are MRUN_UNKNOWN */
+  uint32_t* bits;        /* DIT (bit 24) and SSBS (bit 12) of a CPU without them; 0: their msr and mrs are MRUN_UNKNOWN */
 };
 
-enum emu_result {
-  EMU_UNKNOWN, /* not an instruction that is emulated: nothing has changed */
-  EMU_DONE,    /* executed; the caller advances the pc */
-  EMU_JUMP,    /* executed; *pc is the next instruction */
-  EMU_FAULT,   /* an access has failed: no register has changed */
-  EMU_SP_ALIGN /* sp is the base register and not aligned to 16 bytes: nothing has changed */
+enum mrun_result {
+  MRUN_UNKNOWN, /* not an instruction that is emulated: nothing has changed */
+  MRUN_DONE,    /* executed; the caller advances the pc */
+  MRUN_JUMP,    /* executed; *pc is the next instruction */
+  MRUN_FAULT,   /* an access has failed: no register has changed */
+  MRUN_SP_ALIGN /* sp is the base register and not aligned to 16 bytes: nothing has changed */
 };
 
-enum emu_result emulate_insn(uint32_t insn, struct emu_state* s);
+enum mrun_result emulate_insn(uint32_t insn, struct mrun_state* s);
 
 /* The value that an exclusive load which was not aligned has read. SIZE is its size field plus 1, 0 without a load. */
-struct emu_exclusive {
+struct mrun_exclusive {
   uint64_t address, value;
   unsigned size;
 };
 
 /* INSN has raised SIGBUS because its address is not aligned. The CPUs of Apple do such atomic and ordered accesses if
  * they are inside 16 bytes (FEAT_LSE2). WHERE gets the address of the access: a fault has that of the 16 bytes. */
-enum emu_result emulate_unaligned(uint32_t insn, struct emu_state* s, struct emu_exclusive* x, uint64_t* where);
+enum mrun_result emulate_unaligned(uint32_t insn, struct mrun_state* s, struct mrun_exclusive* x, uint64_t* where);
 
 /* emulate-crypto-aarch64.c: AES, PMULL, SHA1, SHA256, SHA512 and CRC32. */
-enum emu_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct emu_state* s);
+enum mrun_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct mrun_state* s);
 
 /* emulate-system-aarch64.c: the instructions without arithmetic on vectors, from FlagM to pointer authentication. */
-enum emu_result emulate_system(enum a64_kind kind, uint32_t insn, struct emu_state* s);
+enum mrun_result emulate_system(enum a64_kind kind, uint32_t insn, struct mrun_state* s);
 
 /* emulate-float-aarch64.c: FRINTTS, JSCVT and FCMA in single and double precision. s->v is not 0. */
-enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_state* s);
+enum mrun_result emulate_float(enum a64_kind kind, uint32_t insn, struct mrun_state* s);
 
 /* emulate-half-aarch64.c: half precision. s->v is not 0. */
-enum emu_result emulate_half(enum a64_kind kind, uint32_t insn, struct emu_state* s);
+enum mrun_result emulate_half(enum a64_kind kind, uint32_t insn, struct mrun_state* s);
 
 /* float-aarch64.S: fmadd (addend + n * m) and fadd of the CPU with the rounding mode, FZ and DN of FPCR. The exception
  * bits that the operation raises are added to *FPSR. The values are in the low bits. */

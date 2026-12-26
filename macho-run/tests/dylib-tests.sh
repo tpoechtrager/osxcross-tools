@@ -52,9 +52,9 @@ build() { # static|dynamic compiler output sources... [flags]
 fail=0; n=0
 ok() { n=$((n+1)); if [ "$VERBOSE" = 1 ]; then echo "ok   $*"; fi; }
 bad() { n=$((n+1)); fail=$((fail+1)); echo "FAIL $*"; }
-EMU="$RUN --timeout 120 --lib-dir $LIB --lib-dir $LIBGCC"
+MRUN="$RUN --timeout 120 --lib-dir $LIB --lib-dir $LIBGCC"
 # Run the program, keep stdout (and stderr) in <out>.out, the exit status in <out>.rc.
-run() { local prog=$1; shift; $EMU "$@" "$prog" > "$prog.out" 2>&1; echo $? > "$prog.rc"; }
+run() { local prog=$1; shift; $MRUN "$@" "$prog" > "$prog.out" 2>&1; echo $? > "$prog.rc"; }
 same() { # test: static and dynamic give the same output and exit status
   local t=$1
   if cmp -s "$OUT/s-$t.out" "$OUT/d-$t.out" && [ "$(cat "$OUT/s-$t.rc")" = "$(cat "$OUT/d-$t.rc")" ]; then ok "$t (exit $(cat "$OUT/d-$t.rc"))"
@@ -70,7 +70,7 @@ for t in $TESTS; do
     build dynamic $CXX -dynamiclib -install_name @rpath/libmylib.dylib "$S/mylib/mylib.cc" -o $D/libmylib.dylib > $D/build.log 2>&1 \
       && build dynamic $CXX "$S/mylib/main.cc" -L$D -lmylib -Wl,-rpath,@loader_path -o $D/main >> $D/build.log 2>&1
     if [ ! -x $D/main ]; then bad "mylib: does not build (see $D/build.log)"; continue; fi
-    $EMU $D/main > $D/out 2>&1; rc=$?
+    $MRUN $D/main > $D/out 2>&1; rc=$?
     if [ $rc = 0 ] && cmp -s $D/out "$S/mylib/expected.txt"; then ok "mylib (@rpath to @loader_path)"; else bad "mylib: exit $rc"; diff $D/out "$S/mylib/expected.txt" | head -5; fi
     # The same from another directory, found only through the search directory option.
     mkdir -p $D/lib2 && cp $D/libmylib.dylib $D/lib2/ && D2=$OUT/mylib2 && mkdir -p $D2 \
@@ -104,23 +104,23 @@ for t in $TESTS; do
       local name=$1 src=$2; shift 2
       build dynamic $CC "$L/$src" -L$D/lib "$@" -o $D/$name >> $D/build.log 2>&1
     }
-    LEMU="$EMU --lib-dir $D/run"
+    LMRUN="$MRUN --lib-dir $D/run"
     : > $D/build.log
     # Dylib ordinals: foo of libx does not come from liby when libx lacks it.
     lib x -DFOO=1 -o $D/lib/libx.dylib && lib y -DFOO=2 -DBAR -o $D/lib/liby.dylib && prog ord ord.c -lx -ly \
       && lib x -o $D/run/libx.dylib && cp $D/lib/liby.dylib $D/run/
     if [ -x $D/ord ]; then
-      $LEMU $D/ord > $D/ord.out 2>&1; rc=$?
+      $LMRUN $D/ord > $D/ord.out 2>&1; rc=$?
       if [ $rc = 118 ] && grep -q "undefined symbol _foo" $D/ord.out; then ok "loader: no flat lookup for a dylib ordinal (exit 118)"; else bad "loader ord: exit $rc: $(head -2 $D/ord.out)"; fi
     else bad "loader ord: does not build (see $D/build.log)"; fi
     # Addends: a negative one, and weak imports with an addend that are missing.
     lib w -DARR -o $D/lib/libw.dylib && prog addend addend.c -lw
     if [ -x $D/addend ]; then
       cp $D/lib/libw.dylib $D/run/
-      out=$($LEMU $D/addend 2>&1); rc=$?
+      out=$($LMRUN $D/addend 2>&1); rc=$?
       [ $rc = 0 ] && [ "$out" = "1 1" ] && ok "loader: bind with a negative addend" || bad "loader addend: exit $rc: $out"
       lib w -o $D/run/libw.dylib
-      out=$($LEMU $D/addend 2>&1); rc=$?
+      out=$($LMRUN $D/addend 2>&1); rc=$?
       [ $rc = 0 ] && [ "$out" = "null null" ] && ok "loader: missing weak imports with an addend are 0" || bad "loader addend missing: exit $rc: $out"
     else bad "loader addend: does not build (see $D/build.log)"; fi
     # ld64 writes the addends as int64_t (imports format 3), ld64.lld as int32_t (format 2) when they fit.
@@ -135,28 +135,28 @@ for t in $TESTS; do
     # A weakly linked dylib that is missing: its imports are 0.
     lib z -DZFN -o $D/lib/libz.dylib && prog wdylib wdylib.c -Wl,-weak-lz
     if [ -x $D/wdylib ]; then
-      out=$($LEMU $D/wdylib 2>&1); rc=$?
+      out=$($LMRUN $D/wdylib 2>&1); rc=$?
       [ $rc = 0 ] && [ "$out" = "no zfn" ] && ok "loader: imports of a missing weak dylib are 0" || bad "loader wdylib: exit $rc: $out"
     else bad "loader wdylib: does not build (see $D/build.log)"; fi
     # Weak coalescing: the strong definition of a later dylib wins over the weak one of the first.
     lib weak -DCOAL_WEAK -o $D/lib/libweak.dylib && lib strong -DCOAL_STRONG -o $D/lib/libstrong.dylib \
       && prog coal coal.c -lweak -lstrong && cp $D/lib/libweak.dylib $D/lib/libstrong.dylib $D/run/
     if [ -x $D/coal ]; then
-      out=$($LEMU $D/coal 2>&1); rc=$?
+      out=$($LMRUN $D/coal 2>&1); rc=$?
       [ $rc = 0 ] && [ "$out" = 2 ] && ok "loader: a strong definition wins over a weak one" || bad "loader coal: exit $rc: $out"
     else bad "loader coal: does not build (see $D/build.log)"; fi
     # Load order: all dependencies of an image before those of its dependencies.
     lib c -DDEF=c -o $D/lib/libc.dylib && lib a -DCALLS_C -L$D/lib -lc -o $D/lib/liba.dylib && lib b -DDEF=b -o $D/lib/libb.dylib \
       && prog order order.c -la -lb && cp $D/lib/liba.dylib $D/lib/libb.dylib $D/lib/libc.dylib $D/run/
     if [ -x $D/order ]; then
-      out=$($LEMU $D/order 2>&1); rc=$?
+      out=$($LMRUN $D/order 2>&1); rc=$?
       [ $rc = 0 ] && [ "$out" = "liba.dylib libb.dylib libc.dylib" ] && ok "loader: load order" || bad "loader order: exit $rc: $out"
     else bad "loader order: does not build (see $D/build.log)"; fi
     # Re-exports in a cycle: libq re-exports libp, libp re-exports libq.
     lib p -DDEF=p -DPMISSING -o $D/lib/libp.dylib && lib q -DDEF=q -L$D/lib -Wl,-reexport-lp -o $D/lib/libq.dylib \
       && prog cycle cycle.c -lp && lib p -DDEF=p -L$D/lib -Wl,-reexport-lq -o $D/run/libp.dylib && cp $D/lib/libq.dylib $D/run/
     if [ -x $D/cycle ] && [ -e $D/run/libp.dylib ]; then
-      out=$($LEMU $D/cycle 2>&1); rc=$?
+      out=$($LMRUN $D/cycle 2>&1); rc=$?
       [ $rc = 0 ] && [ "$out" = "1 no pmissing" ] && ok "loader: re-exports in a cycle" || bad "loader cycle: exit $rc: $(echo "$out" | tail -2)"
     else bad "loader cycle: does not build (see $D/build.log)"; fi
     # 14 and 15 dylibs (the old limit was 14; the runtime tables hold 256 entries now).
@@ -164,9 +164,9 @@ for t in $TESTS; do
     build dynamic $CC "$L/many.c" -DN=14 -L$D/run ${libs% -lm15} -o $D/many14 >> $D/build.log 2>&1
     build dynamic $CC "$L/many.c" -DN=15 -L$D/run $libs -o $D/many15 >> $D/build.log 2>&1
     if [ -x $D/many14 ] && [ -x $D/many15 ]; then
-      $LEMU $D/many14 > $D/many14.out 2>&1; rc=$?
+      $LMRUN $D/many14 > $D/many14.out 2>&1; rc=$?
       [ $rc = 0 ] && ok "loader: 14 dylibs" || bad "loader many14: exit $rc: $(head -2 $D/many14.out)"
-      $LEMU $D/many15 > $D/many15.out 2>&1; rc=$?
+      $LMRUN $D/many15 > $D/many15.out 2>&1; rc=$?
       [ $rc = 0 ] && ok "loader: 15 dylibs" || bad "loader many15: exit $rc: $(head -2 $D/many15.out)"
     else bad "loader many: does not build (see $D/build.log)"; fi
     continue;;
@@ -177,7 +177,7 @@ for t in $TESTS; do
     if [ ! -x "$OUT/d-utime" ] && grep -q "_utimensat" "$OUT/d-utime.build.log"; then echo "skip utime: the SDK has no utimensat"; continue; fi
     if [ ! -x "$OUT/d-utime" ]; then bad "utime: does not build (see $OUT/d-utime.build.log)"; continue; fi
     : > "$OUT/utime.file"
-    out=$($EMU "$OUT/d-utime" "$OUT/utime.file" 2>&1); rc=$?
+    out=$($MRUN "$OUT/d-utime" "$OUT/utime.file" 2>&1); rc=$?
     [ $rc = 0 ] && [ "$out" = "1 1 1" ] && ok "utime (UTIME_OMIT, UTIME_NOW)" || bad "utime: exit $rc: $out"
     continue;;
   tlv)

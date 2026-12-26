@@ -1,4 +1,4 @@
-/* The call emu_extras(op, block) of the loader (src/loader/syscalls/extras.cpp): extended attributes and
+/* The call mrun_extras(op, block) of the loader (src/loader/syscalls/extras.cpp): extended attributes and
    terminals of the host. BLOCK holds eight 64-bit words, the arguments widened (pointers too). The result is a value,
    or -errno of Darwin. */
 #pragma once
@@ -12,8 +12,8 @@ enum {
   EXTRAS_PTY_GRANT = 4, /* fd of the master */
   EXTRAS_PTY_UNLOCK = 5, /* fd of the master */
   EXTRAS_PTY_NAME = 6, /* fd of the master, buffer, size */
-  EXTRAS_TERM_GET = 7, /* fd, struct emu_termios */
-  EXTRAS_TERM_SET = 8, /* fd, action (TCSANOW, TCSADRAIN, TCSAFLUSH), struct emu_termios */
+  EXTRAS_TERM_GET = 7, /* fd, struct mrun_termios */
+  EXTRAS_TERM_SET = 8, /* fd, action (TCSANOW, TCSADRAIN, TCSAFLUSH), struct mrun_termios */
   EXTRAS_WINSIZE_SET = 9, /* fd, rows, columns */
   EXTRAS_FORK_COPIES = 11, /* always 1: fork copies the process (asked by older static programs) */
   EXTRAS_PROC_ARGS = 12, /* buffer, size: argc (4 bytes), the path of the program, the arguments and the environment of this program, as KERN_PROCARGS2; the size needed */
@@ -28,10 +28,10 @@ enum {
    8 bytes). */
 enum { EXTRAS_TC_FLUSH = 0, EXTRAS_TC_DRAIN = 1, EXTRAS_TC_FLOW = 2, EXTRAS_TC_BREAK = 3 };
 
-struct emu_termios {
+struct mrun_termios {
   uint64_t iflag, oflag, cflag, lflag;
   uint8_t cc[20];
   uint64_t ispeed, ospeed;
 };
 
-extern long emu_extras(long op, void* block);
+extern long mrun_extras(long op, void* block);

@@ -2,7 +2,7 @@
    the emulator had: string and path functions, mkdtemp and mkpath_np, the page size variables, the os_unfair_lock
    family, the _simple_ string buffers of libsystem_platform (ld of the Command Line Tools), and stubs for logging,
    signposts and XPC (they do nothing; the XPC calls that answer are in xpc-reply.c). */
-#include <emu-objc.h>
+#include <mrun-objc.h>
 #include <errno.h>
 #include <limits.h>
 #include <mach/mach_types.h>
@@ -21,8 +21,8 @@ typedef int clockid_t;
 extern int clock_gettime(clockid_t, struct timespec*);
 #endif
 
-extern void emu_lock_user(volatile int* lock);
-extern void emu_unlock(volatile int* lock);
+extern void mrun_lock_user(volatile int* lock);
+extern void mrun_unlock(volatile int* lock);
 extern void uuid_unparse(const unsigned char uu[16], char out[37]);
 
 /* ---- strings ---- */
@@ -356,12 +356,12 @@ void abort_report_np(const char* fmt, ...) {
 
 /* ---- os_unfair_lock: a word that is 0 when unlocked (the lock of the C library) ---- */
 void os_unfair_lock_lock(volatile int* lock) {
-  emu_lock_user(lock);
+  mrun_lock_user(lock);
 }
 
 void os_unfair_lock_lock_with_options(volatile int* lock, unsigned long options) {
   (void)options;
-  emu_lock_user(lock);
+  mrun_lock_user(lock);
 }
 
 _Bool os_unfair_lock_trylock(volatile int* lock) {
@@ -371,7 +371,7 @@ _Bool os_unfair_lock_trylock(volatile int* lock) {
 }
 
 void os_unfair_lock_unlock(volatile int* lock) {
-  emu_unlock(lock);
+  mrun_unlock(lock);
 }
 
 /* The lock word does not name its owner: nothing to check. */
@@ -387,7 +387,7 @@ void os_unfair_lock_assert_not_owner(const volatile int* lock) {
 char os_lock_type_unfair[32] __asm__("__os_lock_type_unfair");
 
 void os_lock_lock(void* lock) {
-  emu_lock_user((volatile int*)((char*)lock + sizeof(void*)));
+  mrun_lock_user((volatile int*)((char*)lock + sizeof(void*)));
 }
 
 _Bool os_lock_trylock(void* lock) {
@@ -395,7 +395,7 @@ _Bool os_lock_trylock(void* lock) {
 }
 
 void os_lock_unlock(void* lock) {
-  emu_unlock((volatile int*)((char*)lock + sizeof(void*)));
+  mrun_unlock((volatile int*)((char*)lock + sizeof(void*)));
 }
 
 /* ---- _simple_*: the string buffers of libsystem_platform (the error messages of ld's mach_o::Error) ---- */
@@ -551,12 +551,12 @@ void _os_signpost_emit_with_name_impl(void* dso, ...) {
 }
 
 /* XPC objects are Objective-C objects. These are never freed. */
-void* emu_class_xpc_object[5] = {0};
-void* emu_class_xpc_dictionary[5] = {0};
-void* emu_class_xpc_error[5] = {0};
+void* mrun_class_xpc_object[5] = {0};
+void* mrun_class_xpc_dictionary[5] = {0};
+void* mrun_class_xpc_error[5] = {0};
 
 void* xpc_dictionary_create(const char* const* keys, void* const* values, size_t count) {
-  static struct emu_os_object dict = EMU_OS_OBJECT_STATIC(emu_class_xpc_dictionary);
+  static struct mrun_os_object dict = MRUN_OS_OBJECT_STATIC(mrun_class_xpc_dictionary);
 
   (void)keys;
   (void)values;
@@ -589,9 +589,9 @@ void* xpc_date_create_from_current(void) {
 
 /* clangd imports the XPC service entry points. It uses them only when started as an XPC service. */
 struct {
-  struct emu_os_object head;
+  struct mrun_os_object head;
   char unused[48];
-} xpc_error_connection_invalid __asm__("__xpc_error_connection_invalid") = {EMU_OS_OBJECT_STATIC(emu_class_xpc_error), {0}};
+} xpc_error_connection_invalid __asm__("__xpc_error_connection_invalid") = {MRUN_OS_OBJECT_STATIC(mrun_class_xpc_error), {0}};
 char xpc_type_dictionary[64] __asm__("__xpc_type_dictionary");
 
 void xpc_connection_cancel(void* c) {

@@ -1,6 +1,6 @@
 /* CommonCrypto digests, HMAC, PBKDF2 and random bytes (CommonDigest.h, CommonHMAC.h, CommonKeyDerivation.h,
    CommonRandom.h). The contexts have the layout of the SDK headers. The functions compute on their own data, so
-   this file is not compiled with emulibc.h (the scheduler may preempt a thread in it). CCDigest and the ccdigest_*
+   this file is not compiled with mrunlibc.h (the scheduler may preempt a thread in it). CCDigest and the ccdigest_*
    functions are in corecrypto.c, the ciphers in commoncryptor.c. */
 #include <stddef.h>
 #include <stdint.h>
@@ -363,14 +363,14 @@ int CC_SHA1_Init(CC_SHA1_CTX* c) {
 int CC_SHA1_Update(CC_SHA1_CTX* c, const void* data, CC_LONG len) {
   uint64_t total = bits_to_bytes(c->Nl, c->Nh);
 
-  block_update(&c->h0, emu_sha1_compress, (unsigned char*)c->data, 64, &total, data, len);
+  block_update(&c->h0, mrun_sha1_compress, (unsigned char*)c->data, 64, &total, data, len);
   bytes_to_bits(total, &c->Nl, &c->Nh);
   c->num = (int)(total % 64);
   return 1;
 }
 
 int CC_SHA1_Final(unsigned char* md, CC_SHA1_CTX* c) {
-  block_pad(&c->h0, emu_sha1_compress, (unsigned char*)c->data, 64, bits_to_bytes(c->Nl, c->Nh), 8, 1);
+  block_pad(&c->h0, mrun_sha1_compress, (unsigned char*)c->data, 64, bits_to_bytes(c->Nl, c->Nh), 8, 1);
 
   for (int i = 0; i < 5; i++)
     store_be32(md + 4 * i, (&c->h0)[i]);
@@ -412,7 +412,7 @@ int CC_SHA224_Init(CC_SHA256_CTX* c) {
 int CC_SHA256_Update(CC_SHA256_CTX* c, const void* data, CC_LONG len) {
   uint64_t total = (uint64_t)c->count[1] << 32 | c->count[0];
 
-  block_update(c->hash, emu_sha256_compress, (unsigned char*)c->wbuf, 64, &total, data, len);
+  block_update(c->hash, mrun_sha256_compress, (unsigned char*)c->wbuf, 64, &total, data, len);
   c->count[0] = (CC_LONG)total;
   c->count[1] = (CC_LONG)(total >> 32);
   return 1;
@@ -423,7 +423,8 @@ int CC_SHA224_Update(CC_SHA256_CTX* c, const void* data, CC_LONG len) {
 }
 
 static int sha256_final_n(unsigned char* md, CC_SHA256_CTX* c, int words) {
-  block_pad(c->hash, emu_sha256_compress, (unsigned char*)c->wbuf, 64, (uint64_t)c->count[1] << 32 | c->count[0], 8, 1);
+  block_pad(c->hash, mrun_sha256_compress, (unsigned char*)c->wbuf, 64, (uint64_t)c->count[1] << 32 | c->count[0], 8,
+            1);
 
   for (int i = 0; i < words; i++)
     store_be32(md + 4 * i, c->hash[i]);

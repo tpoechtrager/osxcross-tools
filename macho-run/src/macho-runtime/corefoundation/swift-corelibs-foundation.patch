@@ -7,7 +7,7 @@ index 5a5ee09..2256253 100644
  
  
 -#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI
-+#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI || EMU_CF
++#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI || MRUN_CF
  static void __CFInitialize(void) __attribute__ ((constructor));
  #endif
  #if TARGET_OS_WIN32
@@ -44,7 +44,7 @@ index a348793..ea22198 100644
  
  #include "ForFoundationOnly.h"
 -#if DEPLOYMENT_RUNTIME_SWIFT
-+#if DEPLOYMENT_RUNTIME_SWIFT || EMU_CF
++#if DEPLOYMENT_RUNTIME_SWIFT || MRUN_CF
  #include "ForSwiftFoundationOnly.h"
  #include "CFString.h"
  #endif

@@ -5,10 +5,10 @@
    The kernel side lives here, in the C library: one table maps the names of the task to entries, an entry holds the
    rights of one name, and a port is a message queue. A message in a queue is kept in a form that does not depend on
    the layout of the descriptors (struct kmsg), with the rights it carries. All of it is protected by one lock.
-   Waiting threads sleep in emu_fwait_sig on the sequence word of the port or the port set. The Mach port sources of
-   libdispatch use the same queues: see emu_mach_poll.
+   Waiting threads sleep in mrun_fwait_sig on the sequence word of the port or the port set. The Mach port sources of
+   libdispatch use the same queues: see mrun_mach_poll.
 
-   Other processes of the same run (children and their children, see emu_mach_session) are reached through a
+   Other processes of the same run (children and their children, see mrun_mach_session) are reached through a
    datagram socket per process in a directory of the run. A port that another process can send to is known
    there as a process id and a number (ident_pid, gid); a right to a port of another process is a proxy port with
    that identity. When a receive right moves to another process, the port keeps its identity: the old process
@@ -37,15 +37,15 @@ typedef unsigned long long context_t; /* mach_port_context_t: 64 bits on i386 to
 typedef unsigned long context_t;
 #endif
 
-extern int emu_fwait_sig(volatile void* addr, unsigned val, unsigned long us); /* a signal ends the wait */
-extern int emu_fwake(volatile void* addr, long n);
-extern unsigned long emu_wait_us(unsigned long long ns);
+extern int mrun_fwait_sig(volatile void* addr, unsigned val, unsigned long us); /* a signal ends the wait */
+extern int mrun_fwake(volatile void* addr, long n);
+extern unsigned long mrun_wait_us(unsigned long long ns);
 extern unsigned long long mach_absolute_time(void);
 extern int mach_timebase_info(unsigned* info); /* numerator and denominator */
-extern int emu_clock_ns(int id, unsigned long long* ns);
-extern long emu_mach_session(char* buf, unsigned long size); /* the directory of the run, see syscalls/mach.cpp */
+extern int mrun_clock_ns(int id, unsigned long long* ns);
+extern long mrun_mach_session(char* buf, unsigned long size); /* the directory of the run, see syscalls/mach.cpp */
 extern name_t mach_task_self_;
-extern void (*volatile emu_mach_thread_exit)(void); /* called by pthread_exit */
+extern void (*volatile mrun_mach_thread_exit)(void); /* called by pthread_exit */
 extern int vm_allocate(name_t task, unsigned long* addr, unsigned long size, int flags);
 extern int vm_deallocate(name_t task, unsigned long addr, unsigned long size);
 
@@ -198,7 +198,7 @@ struct port {
   struct pset** sets; /* the port sets that the port is in */
   unsigned nsets, capsets;
   volatile int seq; /* futex word: every enqueue, dequeue and destruction changes it */
-  int watched;      /* emu_mach_poll found no event: the next change wakes the kqueue of libdispatch */
+  int watched;      /* mrun_mach_poll found no event: the next change wakes the kqueue of libdispatch */
   unsigned long long context;
   int guarded;
   struct right nsrequest;  /* no-senders notification */
@@ -262,7 +262,7 @@ static void forget_port(struct port* p);
 
 /* Called in the child of fork (process.c): the rights of the parent are not inherited. The memory of the old table
    stays allocated, as another thread of the parent may have been changing it when fork copied the process. */
-void emu_mach_after_fork(void) {
+void mrun_mach_after_fork(void) {
   memset(buckets, 0, sizeof buckets);
   next_index = 0;
   lock = 0;
@@ -273,11 +273,11 @@ void emu_mach_after_fork(void) {
 static void forget_names(void); /* the bootstrap registrations and the MIG reply port of the parent */
 
 static void ipc_lock(void) {
-  emu_lock(&lock);
+  mrun_lock(&lock);
 }
 
 static void ipc_unlock(void) {
-  emu_unlock(&lock);
+  mrun_unlock(&lock);
 }
 
 /* ---- Names */
@@ -374,7 +374,7 @@ static void wake_poller(void);
 
 static void wake_word(volatile int* word) {
   __atomic_add_fetch(word, 1, __ATOMIC_SEQ_CST);
-  emu_fwake(word, -1);
+  mrun_fwake(word, -1);
   if (poller && poller->word == word)
     wake_poller();
 }
@@ -770,7 +770,7 @@ static void enqueue(struct port* p, struct kmsg* m) {
 static unsigned long long now_ns(void) {
   unsigned long long t = 0;
 
-  emu_clock_ns(6, &t);
+  mrun_clock_ns(6, &t);
   return t;
 }
 
@@ -781,7 +781,7 @@ static unsigned long wait_us(int timed, unsigned long long deadline) {
   if (!timed)
     return NOTIMEOUT;
   t = now_ns();
-  return t >= deadline ? 0 : emu_wait_us(deadline - t);
+  return t >= deadline ? 0 : mrun_wait_us(deadline - t);
 }
 
 /* A signal handler can leave a wait with longjmp or pthread_exit. Its thread then no longer waits, and above all does not
@@ -823,7 +823,7 @@ static void wait_word(volatile int* word, int val, unsigned long us) {
     free_waiters = w->next;
   else if (!(w = malloc(sizeof *w)))
     return;
-  emu_mach_thread_exit = thread_exit;
+  mrun_mach_thread_exit = thread_exit;
   w->word = word;
   w->thread = pthread_self();
   w->kicked = 0;
@@ -834,7 +834,7 @@ static void wait_word(volatile int* word, int val, unsigned long us) {
     remote_wait(w, val, us);
   } else {
     ipc_unlock();
-    emu_fwait_sig(word, (unsigned)val, us);
+    mrun_fwait_sig(word, (unsigned)val, us);
     ipc_lock();
   }
 
@@ -1269,7 +1269,7 @@ static unsigned long until_timer(unsigned long us, unsigned long long due) {
     return 1;
   mach_timebase_info(tb);
   ns = tb[0] == tb[1] ? due - now : (unsigned long long)((double)(due - now) * tb[0] / tb[1]) + 1;
-  t = emu_wait_us(ns);
+  t = mrun_wait_us(ns);
   return us == NOTIMEOUT || t < us ? t : us;
 }
 
@@ -1505,7 +1505,7 @@ static void drop_receive(struct entry* e);
    waits until the port of a send right dies: 1 if there is an event, 0 if not, -1 if NAME no longer stands for what
    it was at the first call, when *ID was 0. After a 0, WORD (the same for all calls) changes with the next event.
    *DUE is the time of a timer port as in check_timer. */
-int emu_mach_poll(name_t name, int dead_names, unsigned long long* id, unsigned long long* due, volatile int* word) {
+int mrun_mach_poll(name_t name, int dead_names, unsigned long long* id, unsigned long long* due, volatile int* word) {
   struct entry* e;
   int r = -1;
 
@@ -1535,22 +1535,22 @@ int emu_mach_poll(name_t name, int dead_names, unsigned long long* id, unsigned 
 }
 
 /* Waits until *WORD differs from VAL, at most US microseconds, and takes part in reading the socket meanwhile. The
-   other side changes the word and calls emu_mach_wake. */
-void emu_mach_wait(volatile int* word, int val, unsigned long us) {
+   other side changes the word and calls mrun_mach_wake. */
+void mrun_mach_wait(volatile int* word, int val, unsigned long us) {
   ipc_lock();
   if (*word == val)
     wait_word(word, val, us);
   ipc_unlock();
 }
 
-void emu_mach_wake(volatile int* word) {
+void mrun_mach_wake(volatile int* word) {
   ipc_lock();
   wake_word(word);
   ipc_unlock();
 }
 
 /* A port that only wakes the run loop (the main queue of libdispatch): a queue of one message without contents. */
-name_t emu_mach_signal_port(void) {
+name_t mrun_mach_signal_port(void) {
   name_t n = 0;
 
   ipc_lock();
@@ -1560,7 +1560,7 @@ name_t emu_mach_signal_port(void) {
   return n;
 }
 
-void emu_mach_signal_port_free(name_t name) {
+void mrun_mach_signal_port_free(name_t name) {
   struct entry* e;
 
   ipc_lock();
@@ -1583,7 +1583,7 @@ static void signal_port(struct port* p, unsigned size) {
   enqueue(p, m);
 }
 
-void emu_mach_signal(name_t name) {
+void mrun_mach_signal(name_t name) {
   struct entry* e;
 
   ipc_lock();
@@ -2540,13 +2540,13 @@ kern_t mach_port_request_notification(name_t task, name_t name, int id, unsigned
 
 /* ---- MIG reply ports and the special ports of the task */
 
-extern int emu_private_key_create(unsigned long*, void (*)(void*)); /* pthread-stubs.c */
+extern int mrun_private_key_create(unsigned long*, void (*)(void*)); /* pthread-stubs.c */
 static pthread_key_t reply_key;
 static int reply_key_made;
 static pthread_once_t reply_once = PTHREAD_ONCE_INIT;
 
 static void reply_key_init(void) {
-  emu_private_key_create(&reply_key, 0);
+  mrun_private_key_create(&reply_key, 0);
   reply_key_made = 1;
 }
 
@@ -2719,7 +2719,7 @@ static int net_init(void) {
     return net_state > 0 ? 0 : -1;
   net_state = -1;
 
-  n = emu_mach_session(net_dir, sizeof net_dir - 16);
+  n = mrun_mach_session(net_dir, sizeof net_dir - 16);
   if (n <= 0)
     return -1;
   net_dir[n] = 0;
@@ -3217,7 +3217,7 @@ static void remote_wait(struct waiter* w, int val, unsigned long us) {
 
   if (poller) {
     ipc_unlock();
-    emu_fwait_sig(w->word, (unsigned)val, us);
+    mrun_fwait_sig(w->word, (unsigned)val, us);
     ipc_lock();
     return;
   }

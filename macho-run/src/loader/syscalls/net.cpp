@@ -6,7 +6,7 @@
 // cmsghdr (SCM_RIGHTS), the numbers of options and flags, the errno values, struct pollfd events, addrinfo.
 //
 // A negative result is -errno of Darwin, or -NetRetry when a handler with SA_RESTART interrupted the call and the
-// runtime has to call again (macho-runtime/include/emunet.h).
+// runtime has to call again (macho-runtime/include/mrunnet.h).
 // IPV6_RECVPKTINFO and IPV6_PKTINFO with struct in6_pktinfo on a macOS host.
 #define __APPLE_USE_RFC_3542
 #include "core/machine.h"
@@ -67,7 +67,7 @@ bool neverConnected(int fd) {
 
 namespace {
 
-// Keep in sync with macho-runtime/include/emunet.h.
+// Keep in sync with macho-runtime/include/mrunnet.h.
 enum class NetOp : uint64_t {
   Socket = 0,
   SocketPair = 1,

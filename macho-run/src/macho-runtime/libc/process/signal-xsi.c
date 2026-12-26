@@ -79,9 +79,9 @@ int sigsetmask(int mask) {
 }
 
 /* Old SDKs declare the signal number as unsigned. */
-void emu_psignal(int sig, const char* s) __asm("_psignal");
+void mrun_psignal(int sig, const char* s) __asm("_psignal");
 
-void emu_psignal(int sig, const char* s) {
+void mrun_psignal(int sig, const char* s) {
   const char* c = sig >= 0 && sig < NSIG ? sys_siglist[sig] : "Unknown signal";
 
   if (s && *s) {

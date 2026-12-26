@@ -388,27 +388,27 @@ fi
 
 # The environment.
 t "environment of the host" 0 "FOO=host
-emu=0" "" env -i FOO=host "$R" "$P" env FOO
+mrun=0" "" env -i FOO=host "$R" "$P" env FOO
 t "--env replaces and adds" 0 "FOO=x
 NEW=1
-emu=0" "" env -i FOO=host "$R" --env FOO=x --env NEW=1 "$P" env FOO NEW
+mrun=0" "" env -i FOO=host "$R" --env FOO=x --env NEW=1 "$P" env FOO NEW
 t "--clean-env" 0 "FOO unset
 NEW=1
-emu=0" "" env FOO=host "$R" --clean-env --env NEW=1 "$P" env FOO NEW
+mrun=0" "" env FOO=host "$R" --clean-env --env NEW=1 "$P" env FOO NEW
 t "environment under --unicorn" 0 "FOO=host
-emu=0" "" env -i FOO=host "$R" --unicorn "$P" env FOO
+mrun=0" "" env -i FOO=host "$R" --unicorn "$P" env FOO
 t "--host-env is gone" 2 "" "~unrecognized arguments: --host-env" "$R" --host-env "$P"
 for how in spawn fork exec; do
   t "$how: environment of a child" 0 "FOO=host
 NEW=1
-emu=0" "" env -i FOO=host "$R" --env NEW=1 "$P" $how "$P" env FOO NEW
+mrun=0" "" env -i FOO=host "$R" --env NEW=1 "$P" $how "$P" env FOO NEW
   t "$how: environment of a child, --clean-env" 0 "FOO unset
 NEW=1
-emu=0" "" env FOO=host "$R" --clean-env --env NEW=1 "$P" $how "$P" env FOO NEW
+mrun=0" "" env FOO=host "$R" --clean-env --env NEW=1 "$P" $how "$P" env FOO NEW
 done
 t "environment that the parent gives" 0 "FOO unset
 SPAWNED=1
-emu=0" "" env FOO=host "$R" "$P" spawn-env "$P" env FOO SPAWNED
+mrun=0" "" env FOO=host "$R" "$P" spawn-env "$P" env FOO SPAWNED
 
 # The colors of the messages on a terminal.
 MACOS= ARM64E=

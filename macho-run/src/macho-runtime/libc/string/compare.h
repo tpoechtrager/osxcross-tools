@@ -1,6 +1,6 @@
 /* The comparison of memcmp and bcmp: the difference of the first differing bytes, as unsigned values. */
-#ifndef EMU_STRING_COMPARE_H
-#define EMU_STRING_COMPARE_H
+#ifndef MRUN_STRING_COMPARE_H
+#define MRUN_STRING_COMPARE_H
 
 #include "vec.h"
 
@@ -59,7 +59,7 @@ INLINE int compare_bytes(const byte* a, const byte* b, size_t n) {
     if (r || n == 16)
       return r;
 #ifdef __x86_64__
-    if (n >= 80 && emu_has_avx2())
+    if (n >= 80 && mrun_has_avx2())
       return compare_avx2(a + 16, b + 16, n - 16);
 #endif
     size_t i = 16;

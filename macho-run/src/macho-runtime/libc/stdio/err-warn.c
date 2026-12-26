@@ -1,6 +1,6 @@
 /* err(3) and warn(3): "program: message: error text" on standard error, or on the stream of err_set_file. err and
    its relatives call the function of err_set_exit, then exit. */
-#include <emu-ptrauth.h>
+#include <mrun-ptrauth.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -15,7 +15,7 @@ struct exit_block {
   void* isa;
   int flags;
   int reserved;
-  void (*EMU_BLOCK_FUNCTION invoke)(void*, int);
+  void (*MRUN_BLOCK_FUNCTION invoke)(void*, int);
 };
 
 static FILE* err_file; /* null is stderr */

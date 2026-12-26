@@ -5,9 +5,9 @@
 #include <string.h>
 #include <unistd.h>
 
-#define EMU_NERR 108
+#define MRUN_NERR 108
 
-const char* const sys_errlist[EMU_NERR + 1] = {
+const char* const sys_errlist[MRUN_NERR + 1] = {
     "Undefined error: 0",
     "Operation not permitted",
     "No such file or directory",
@@ -117,13 +117,13 @@ const char* const sys_errlist[EMU_NERR + 1] = {
     "Interface output queue is full",
     "Capabilities insufficient",
     0};
-const int sys_nerr = EMU_NERR;
+const int sys_nerr = MRUN_NERR;
 
 /* Darwin keeps the text of an unknown value in a buffer per thread; here it is one buffer. */
 char* strerror(int e) {
   static char buf[48];
 
-  if (e >= 0 && e < EMU_NERR)
+  if (e >= 0 && e < MRUN_NERR)
     return (char*)sys_errlist[e];
   snprintf(buf, sizeof buf, "Unknown error: %d", e);
   errno = EINVAL;
@@ -138,7 +138,7 @@ int strerror_r(int e, char* b, size_t n) {
   int r = 0;
   size_t len;
 
-  if (e >= 0 && e < EMU_NERR) {
+  if (e >= 0 && e < MRUN_NERR) {
     s = sys_errlist[e];
   } else {
     snprintf(tmp, sizeof tmp, "Unknown error: %d", e);

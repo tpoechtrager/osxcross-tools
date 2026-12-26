@@ -61,7 +61,7 @@ int main(void) {
   char top[64];
   char path[256], sub[256], nested[256], link[256];
   struct seen e[32];
-  snprintf(top, sizeof top, "/tmp/emu-readdir-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-readdir-%d", (int)getpid());
   CHECK(mkdir(top, 0755) == 0);
   snprintf(sub, sizeof sub, "%s/sub", top);
   snprintf(nested, sizeof nested, "%s/sub/nested", top);

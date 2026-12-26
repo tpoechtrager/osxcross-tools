@@ -83,14 +83,14 @@ static int check(void) {
 int main(void) {
   int r = check();
 #if defined(__x86_64__) || defined(__i386__)
-  extern unsigned emu_sha_state; /* sha.c: 1 the plain code, 2 the SHA extensions */
+  extern unsigned mrun_sha_state; /* sha.c: 1 the plain code, 2 the SHA extensions */
 
-  printf("SHA extensions: %s\n", emu_sha_state == 2 ? "yes" : "no");
+  printf("SHA extensions: %s\n", mrun_sha_state == 2 ? "yes" : "no");
   /* selftest.sh sets HOST_SHA for a native run on a host with the extensions: that code must have run above. */
-  if (!r && getenv("HOST_SHA") && emu_sha_state != 2)
+  if (!r && getenv("HOST_SHA") && mrun_sha_state != 2)
     r = 9;
-  if (!r && emu_sha_state == 2) {
-    emu_sha_state = 1;
+  if (!r && mrun_sha_state == 2) {
+    mrun_sha_state = 1;
     r = check();
     if (r)
       r += 10;

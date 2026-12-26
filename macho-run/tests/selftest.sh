@@ -658,7 +658,7 @@ syslog syslog 0"
 # getcontext, makecontext and swapcontext (libc/thread/ucontext.c).
 TABLE="$TABLE
 ucontext ucontext 0"
-# Threads on stacks of the program: SA_ONSTACK and contexts (emu_tself in libc/thread/pthread-stubs.c).
+# Threads on stacks of the program: SA_ONSTACK and contexts (mrun_tself in libc/thread/pthread-stubs.c).
 TABLE="$TABLE
 thr-foreign-stack thr-foreign-stack 0 -- --timeout 60"
 # IP_PKTINFO and IPV6_PKTINFO in sendmsg and recvmsg.
@@ -1284,7 +1284,7 @@ if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   dlcc "$S/dlfcn-interpose.c" "$D/sub/libdlinterpose.dylib" -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-interpose"
   dlcc -dynamiclib -install_name @rpath/libinterposelibc.dylib "$S/interpose-libc-lib.c" -o "$D/sub/libinterposelibc.dylib"
   dlcc "$S/interpose-libc.c" "$D/sub/libinterposelibc.dylib" -Wl,-rpath,@loader_path/sub -o "$D/interpose-libc"
-  dlcc -DEMU_ONLY "$S/dyld-queries.c" -o "$D/dyld-queries"
+  dlcc -DMRUN_ONLY "$S/dyld-queries.c" -o "$D/dyld-queries"
   dlcc "$S/dyld-callbacks.c" -o "$D/dyld-callbacks"
   dlcc -dynamiclib -install_name @rpath/libdlinit.dylib "$S/dlfcn-init-lib.c" -o "$D/sub/libdlinit.dylib"
   dlcc "$S/dlfcn-init.c" -o "$D/dlfcn-init"
@@ -1734,11 +1734,11 @@ fork_symbols_check() {
   [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && return
   for lib in libc.a libc-interposable.a; do
     n=$((n+1))
-    if [ "$("$CLANG_DIR/llvm-nm" -A --defined-only "$RT/$lib" 2> /dev/null | grep -cE ' _emu_heap_(after_)?fork$')" != 2 ]; then
-      echo "FAIL fork-symbols: $lib lacks emu_heap_fork or emu_heap_after_fork"; fail=$((fail+1)); continue
+    if [ "$("$CLANG_DIR/llvm-nm" -A --defined-only "$RT/$lib" 2> /dev/null | grep -cE ' _mrun_heap_(after_)?fork$')" != 2 ]; then
+      echo "FAIL fork-symbols: $lib lacks mrun_heap_fork or mrun_heap_after_fork"; fail=$((fail+1)); continue
     fi
-    bad=$("$CLANG_DIR/llvm-nm" -A -u "$RT/$lib" 2> /dev/null | grep -E 'emu_heap_(after_)?fork\.o:' | awk '$NF != "_heap_caches" {print $NF}')
-    [ -z "$bad" ] || { echo "FAIL fork-symbols: emu_heap_fork or emu_heap_after_fork in $lib calls" $bad; fail=$((fail+1)); }
+    bad=$("$CLANG_DIR/llvm-nm" -A -u "$RT/$lib" 2> /dev/null | grep -E 'mrun_heap_(after_)?fork\.o:' | awk '$NF != "_heap_caches" {print $NF}')
+    [ -z "$bad" ] || { echo "FAIL fork-symbols: mrun_heap_fork or mrun_heap_after_fork in $lib calls" $bad; fail=$((fail+1)); }
   done
 }
 # A small stack limit of Linux leaves less room for the arguments of execve (selftest/exec.split.c).
@@ -1820,12 +1820,12 @@ if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && [ -n "$CODESIGN" ]; then
     [ $rc = 3 ] || { echo "FAIL signed: exit $rc, expected 3: $(tail -1 "$OUT/signed.err")"; fail=$((fail+1)); }
   fi
 fi
-# The system call stubs are part of the C library: pthread_cond_wait releases the mutex and then calls emu_tblock,
-# and a switch in between (inside the stub) loses a wakeup. The scheduler only keeps __emulibc free of switches.
+# The system call stubs are part of the C library: pthread_cond_wait releases the mutex and then calls mrun_tblock,
+# and a switch in between (inside the stub) loses a wakeup. The scheduler only keeps __mrunlibc free of switches.
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))
-  outside=$("$CLANG_DIR/llvm-nm" -m "$OUT/thr-cond${MODES%% *}" 2>&1 | grep -E ' _emu_(fwait|fwake|tyield)$' | grep -v '(__TEXT,__emulibc)')
-  [ -n "$outside" ] && { echo "FAIL system call stubs outside __emulibc: $(echo $outside)"; fail=$((fail+1)); }
+  outside=$("$CLANG_DIR/llvm-nm" -m "$OUT/thr-cond${MODES%% *}" 2>&1 | grep -E ' _mrun_(fwait|fwake|tyield)$' | grep -v '(__TEXT,__mrunlibc)')
+  [ -n "$outside" ] && { echo "FAIL system call stubs outside __mrunlibc: $(echo $outside)"; fail=$((fail+1)); }
 fi
 n=$((n+1))
 # --timeout ends a run that waits in a host call: hang-read reads stdin, a pipe whose writer stays open for 20

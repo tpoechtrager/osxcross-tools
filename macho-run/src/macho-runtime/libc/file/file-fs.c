@@ -1,7 +1,7 @@
 /* File system calls that take a directory descriptor, descriptor control, locks, file system information and
    directory traversal. The loader receives fixed-width requests (FileOp operations 32 and up, files-at.cpp)
    and the structs of the SDK are filled here. read, write, close, unlink and lseek report the errno of the
-   host as a negative result: the stubs are emu_read, emu_write, emu_close, emu_unlink and emu_lseek. */
+   host as a negative result: the stubs are mrun_read, mrun_write, mrun_close, mrun_unlink and mrun_lseek. */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -17,20 +17,20 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/uio.h>
-#include <emunet.h>
+#include <mrunnet.h>
 #include <unistd.h>
 
-extern int emu_file_extra(int64_t*);
-extern ssize_t emu_read(int, void*, size_t);
-extern ssize_t emu_write(int, const void*, size_t);
-extern ssize_t emu_readv(int, const struct iovec*, int);
-extern ssize_t emu_writev(int, const struct iovec*, int);
-extern int emu_close(int);
-extern int emu_unlink(const char*);
-extern off_t emu_lseek(int, off_t, int);
+extern int mrun_file_extra(int64_t*);
+extern ssize_t mrun_read(int, void*, size_t);
+extern ssize_t mrun_write(int, const void*, size_t);
+extern ssize_t mrun_readv(int, const struct iovec*, int);
+extern ssize_t mrun_writev(int, const struct iovec*, int);
+extern int mrun_close(int);
+extern int mrun_unlink(const char*);
+extern off_t mrun_lseek(int, off_t, int);
 
 #ifndef AT_FDCWD /* iOS SDKs before 8 do not have them; the values are those of later SDKs */
-#define EMU_OLD_SDK 1
+#define MRUN_OLD_SDK 1
 #define AT_FDCWD -2
 #endif
 #ifndef AT_EACCESS
@@ -45,7 +45,7 @@ extern off_t emu_lseek(int, off_t, int);
 #ifndef AT_REMOVEDIR
 #define AT_REMOVEDIR 0x0080
 #endif
-#ifdef EMU_OLD_SDK
+#ifdef MRUN_OLD_SDK
 int fstatat(int, const char*, struct stat*, int); /* file-info.c */
 #endif
 
@@ -95,7 +95,7 @@ enum { OP_PREADV = 18, OP_PWRITEV = 19 };
 /* One request: 0 or -1 with errno. The value that the loader returns goes to RES. */
 static int64_t fsop(int op, int fd, const void* a, int64_t b, int64_t c, int64_t extra, int* err) {
   int64_t req[] = {op, fd, (int64_t)(uintptr_t)a, b, c, extra};
-  int e = emu_file_extra(req);
+  int e = mrun_file_extra(req);
 
   *err = e;
   return e ? -1 : req[5];
@@ -112,13 +112,13 @@ static int64_t call(int op, int fd, const void* a, int64_t b, int64_t c, int64_t
 
 /* ---- read, write, close, unlink, lseek ---- */
 
-/* -EMU_NET_RETRY: a handler with SA_RESTART interrupted the call; ask again. */
+/* -MRUN_NET_RETRY: a handler with SA_RESTART interrupted the call; ask again. */
 ssize_t read(int fd, void* buf, size_t n) {
   ssize_t r;
 
   do {
-    r = emu_read(fd, buf, n);
-  } while (r == -EMU_NET_RETRY);
+    r = mrun_read(fd, buf, n);
+  } while (r == -MRUN_NET_RETRY);
 
   if (r < 0) {
     errno = (int)-r;
@@ -132,8 +132,8 @@ ssize_t write(int fd, const void* buf, size_t n) {
   ssize_t r;
 
   do {
-    r = emu_write(fd, buf, n);
-  } while (r == -EMU_NET_RETRY);
+    r = mrun_write(fd, buf, n);
+  } while (r == -MRUN_NET_RETRY);
 
   if (r < 0) {
     errno = (int)-r;
@@ -144,7 +144,7 @@ ssize_t write(int fd, const void* buf, size_t n) {
 }
 
 int close(int fd) {
-  int r = emu_close(fd);
+  int r = mrun_close(fd);
 
   if (r < 0) {
     errno = -r;
@@ -161,7 +161,7 @@ int close_nocancel(int fd) {
 }
 
 int unlink(const char* path) {
-  int r = emu_unlink(path);
+  int r = mrun_unlink(path);
 
   if (r < 0) {
     errno = -r;
@@ -172,7 +172,7 @@ int unlink(const char* path) {
 }
 
 off_t lseek(int fd, off_t offset, int whence) {
-  off_t r = emu_lseek(fd, offset, whence);
+  off_t r = mrun_lseek(fd, offset, whence);
 
   if (r < 0) {
     errno = (int)-r;
@@ -187,8 +187,8 @@ ssize_t readv(int fd, const struct iovec* iov, int count) {
   ssize_t r;
 
   do {
-    r = emu_readv(fd, iov, count);
-  } while (r == -EMU_NET_RETRY);
+    r = mrun_readv(fd, iov, count);
+  } while (r == -MRUN_NET_RETRY);
 
   if (r < 0) {
     errno = (int)-r;
@@ -202,8 +202,8 @@ ssize_t writev(int fd, const struct iovec* iov, int count) {
   ssize_t r;
 
   do {
-    r = emu_writev(fd, iov, count);
-  } while (r == -EMU_NET_RETRY);
+    r = mrun_writev(fd, iov, count);
+  } while (r == -MRUN_NET_RETRY);
 
   if (r < 0) {
     errno = (int)-r;
@@ -371,12 +371,12 @@ int fcntl(int fd, int cmd, ...) {
 
   va_end(ap);
 
-  /* EMU_NET_RETRY: a handler with SA_RESTART interrupted the wait for a lock. */
+  /* MRUN_NET_RETRY: a handler with SA_RESTART interrupted the wait for a lock. */
   int e, r;
 
   do {
     r = (int)fsop(OP_FCNTL, fd, 0, cmd, arg, 0, &e);
-  } while (e == EMU_NET_RETRY);
+  } while (e == MRUN_NET_RETRY);
   if (e)
     errno = e;
   return r;
@@ -389,10 +389,10 @@ int dup(int fd) {
 int flock(int fd, int op) {
   int e;
 
-  /* EMU_NET_RETRY: a handler with SA_RESTART interrupted the wait for the lock. */
+  /* MRUN_NET_RETRY: a handler with SA_RESTART interrupted the wait for the lock. */
   do {
     fsop(OP_FLOCK, fd, 0, op, 0, 0, &e);
-  } while (e == EMU_NET_RETRY);
+  } while (e == MRUN_NET_RETRY);
   if (e) {
     errno = e;
     return -1;
@@ -507,7 +507,7 @@ int fstatvfs(int fd, struct statvfs* v) {
 /* ---- directories ---- */
 
 /* The entries are copies of the whole struct, so that they can be freed one by one. */
-#ifdef EMU_OLD_SDK /* the prototypes of the iPhoneOS 4.2 SDK */
+#ifdef MRUN_OLD_SDK /* the prototypes of the iPhoneOS 4.2 SDK */
 int scandir(const char* path, struct dirent*** list, int (*select)(struct dirent*),
             int (*compar)(const void*, const void*)) {
 #else
@@ -554,7 +554,7 @@ nomem:
   return -1;
 }
 
-#ifdef EMU_OLD_SDK
+#ifdef MRUN_OLD_SDK
 int alphasort(const void* a, const void* b) {
   return strcmp((*(const struct dirent* const*)a)->d_name, (*(const struct dirent* const*)b)->d_name);
 }

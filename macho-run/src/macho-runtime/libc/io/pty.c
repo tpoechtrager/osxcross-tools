@@ -10,12 +10,12 @@
 #include <termios.h>
 #include <unistd.h>
 #include <util.h>
-#include <emu-extras.h>
-#include <emu-old-sdk.h>
+#include <mrun-extras.h>
+#include <mrun-old-sdk.h>
 
 static long pty_call(int op, uint64_t a0, uint64_t a1, uint64_t a2) {
   uint64_t block[8] = {a0, a1, a2, 0, 0, 0, 0, 0};
-  long r = emu_extras(op, block);
+  long r = mrun_extras(op, block);
 
   if (r < 0) {
     errno = (int)-r;
@@ -95,7 +95,7 @@ pid_t forkpty(int* amaster, char* name, struct termios* termp, struct winsize* w
   if (openpty(&master, &slave, name, termp, winp) < 0)
     return -1;
 
-  pid_t pid = emu_c_fork();
+  pid_t pid = mrun_c_fork();
 
   if (pid < 0) {
     close(master);

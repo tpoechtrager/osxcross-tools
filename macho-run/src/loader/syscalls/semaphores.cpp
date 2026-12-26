@@ -6,7 +6,7 @@
 // number that indexes `sems`.
 //
 // The loader waits in slices, so that the program can still end (--timeout); the runtime then calls again (-SemRetry,
-// the value of -EMU_NET_RETRY). A signal of the guest ends a wait with EINTR.
+// the value of -MRUN_NET_RETRY). A signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "host.h"
 #include <algorithm>

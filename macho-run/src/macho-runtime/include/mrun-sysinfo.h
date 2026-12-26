@@ -1,39 +1,39 @@
-/* The answer of the loader call emu_sysinfo (src/loader/syscalls/sysinfo.cpp), shared by the loader and the C
+/* The answer of the loader call mrun_sysinfo (src/loader/syscalls/sysinfo.cpp), shared by the loader and the C
    library. Every member has the same size and offset for all guest architectures. */
 #pragma once
 #include <stdint.h>
 
 /* The macOS release that macOS programs see without MACHO_RUN_OS_VERSION, and its build. */
-#define EMU_MACOS_VERSION 260000
-#define EMU_MACOS_BUILD "25A5279m"
+#define MRUN_MACOS_VERSION 260000
+#define MRUN_MACOS_BUILD "25A5279m"
 
 /* The major version of Darwin that belongs to the macOS VERSION (major * 10000 + minor * 100 + patch): 10.x is
    Darwin x + 4, 11 is 20 and so on, and from 26 on it is the number of macOS minus one. */
-static inline unsigned emu_darwin_major_of_macos(unsigned version) {
+static inline unsigned mrun_darwin_major_of_macos(unsigned version) {
   unsigned major = version / 10000, minor = version / 100 % 100;
 
   return major >= 26 ? major - 1 : major == 10 ? minor + 4 : major + 9;
 }
 
-/* emu_sysinfo(what, buffer, size, arg): the number of bytes written, or -1 when WHAT is unknown or the buffer is
+/* mrun_sysinfo(what, buffer, size, arg): the number of bytes written, or -1 when WHAT is unknown or the buffer is
    too small. */
 enum {
-  EMU_SYSINFO_HOST = 0,      /* struct emu_sysinfo_host */
-  EMU_SYSINFO_CPU_TICKS = 1, /* ncpu times struct emu_cpu_ticks */
-  EMU_SYSINFO_SELF = 2,      /* struct emu_proc_info of the loader process (the guest runs in it) */
-  EMU_SYSINFO_PROC = 3,      /* struct emu_proc_info of the host process ARG; -1 when it does not exist */
-  EMU_SYSINFO_OS_VERSION = 4 /* uint64_t: the macOS version of MACHO_RUN_OS_VERSION as major * 10000 + minor * 100 + patch,
+  MRUN_SYSINFO_HOST = 0,      /* struct mrun_sysinfo_host */
+  MRUN_SYSINFO_CPU_TICKS = 1, /* ncpu times struct mrun_cpu_ticks */
+  MRUN_SYSINFO_SELF = 2,      /* struct mrun_proc_info of the loader process (the guest runs in it) */
+  MRUN_SYSINFO_PROC = 3,      /* struct mrun_proc_info of the host process ARG; -1 when it does not exist */
+  MRUN_SYSINFO_OS_VERSION = 4 /* uint64_t: the macOS version of MACHO_RUN_OS_VERSION as major * 10000 + minor * 100 + patch,
                                 0 when it is not set */
 };
 
-#define EMU_MAX_PERFLEVELS 4
+#define MRUN_MAX_PERFLEVELS 4
 
-struct emu_perflevel {
+struct mrun_perflevel {
   uint64_t logical, physical; /* CPUs and cores of the level */
   char name[16];
 };
 
-struct emu_sysinfo_host {
+struct mrun_sysinfo_host {
   uint64_t size;                   /* of this structure */
   uint64_t ncpu;                   /* the CPUs that the program may use */
   uint64_t host_ncpu;              /* the CPUs that the host has online */
@@ -49,16 +49,16 @@ struct emu_sysinfo_host {
   uint64_t max_proc, max_files;
   uint64_t faults, pageins, pageouts, swapins, swapouts; /* counters of the host */
   uint64_t nperflevels;
-  struct emu_perflevel perf[EMU_MAX_PERFLEVELS];
+  struct mrun_perflevel perf[MRUN_MAX_PERFLEVELS];
   char hostname[64];
   char cpu_brand[64];
 };
 
-struct emu_cpu_ticks {
+struct mrun_cpu_ticks {
   uint64_t user, nice, system, idle;
 };
 
-struct emu_proc_info {
+struct mrun_proc_info {
   uint64_t rss, vsize;       /* bytes */
   uint64_t user_us, system_us;
   uint64_t threads;

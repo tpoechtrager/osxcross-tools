@@ -290,7 +290,7 @@ static int check(const struct group* g, int only_emulation) {
   struct regs start, cpu, emu;
   uint32_t fpsr, fpcr;
   uint64_t pstate;
-  struct emu_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
+  struct mrun_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
 
   for (int i = 0; i < 32; i++) {
     start.x[i] = g->lanes == 16 ? random_integer() : random_value();
@@ -365,13 +365,13 @@ static int check(const struct group* g, int only_emulation) {
   fpsr = (uint32_t)start.fpsr;
   fpcr = (uint32_t)start.fpcr;
   pstate = start.nzcv;
-  enum emu_result result = emulate_insn(insn, &s);
+  enum mrun_result result = emulate_insn(insn, &s);
   if (only_emulation) {
     hash(emu.x, 31 * sizeof emu.x[0]); /* x[31] is an address */
     hash(emu.v, sizeof emu.v);
     hash(&fpsr, sizeof fpsr);
     hash(&pstate, sizeof pstate);
-    return result != EMU_DONE;
+    return result != MRUN_DONE;
   }
   memcpy(emulated, memory, MEMORY);
   memcpy(memory, before, MEMORY);
@@ -381,7 +381,7 @@ static int check(const struct group* g, int only_emulation) {
   /* A CPU without FP16 does not keep FZ16, which the instructions that it has ignore anyway. */
   const uint32_t kept = cpu_has(HALF) ? fpcr : fpcr & ~(1u << 19);
 
-  if (result == EMU_DONE && !memcmp(cpu.x, emu.x, sizeof cpu.x) && !memcmp(cpu.v, emu.v, sizeof cpu.v) &&
+  if (result == MRUN_DONE && !memcmp(cpu.x, emu.x, sizeof cpu.x) && !memcmp(cpu.v, emu.v, sizeof cpu.v) &&
       !memcmp(memory, emulated, MEMORY) && cpu.fpsr == fpsr && cpu.fpcr == kept && cpu.nzcv == pstate)
     return 0;
 
@@ -428,7 +428,7 @@ static int check_all(const struct group* g, unsigned step) {
         struct regs cpu = {0}, emu;
         uint32_t fpsr = 0, fpcr = (mode & 3) << 22 | (mode >> 2 & 1) << 19 | (mode >> 3) << 25;
         uint64_t pstate = 0;
-        struct emu_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
+        struct mrun_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
 
         cpu.x[1] = (uint64_t)(int16_t)value << value % 47;
         cpu.x[31] = (uint64_t)memory + MEMORY / 2;
@@ -436,10 +436,10 @@ static int check_all(const struct group* g, unsigned step) {
         for (unsigned i = 0; i < 8; i++)
           cpu.v[1][i / 4] |= (uint64_t)((value + i * step) & 0xffff) << i % 4 * 16;
         emu = cpu;
-        enum emu_result result = emulate_insn(insn, &s);
+        enum mrun_result result = emulate_insn(insn, &s);
         run_insn(insn, &cpu);
 
-        if (result == EMU_DONE && !memcmp(cpu.v, emu.v, sizeof cpu.v) && !memcmp(cpu.x, emu.x, sizeof cpu.x) &&
+        if (result == MRUN_DONE && !memcmp(cpu.v, emu.v, sizeof cpu.v) && !memcmp(cpu.x, emu.x, sizeof cpu.x) &&
             cpu.fpsr == fpsr && cpu.nzcv == pstate)
           continue;
         if (failed++ < 5)
@@ -463,7 +463,8 @@ static volatile struct {
   int code;
 } fault;
 
-/* As helper.c: a fault of an access of the emulation returns EMU_FAULT. Another one is of an instruction of the CPU. */
+/* As helper.c: a fault of an access of the emulation returns MRUN_FAULT. Another one is of an instruction of the
+ * CPU. */
 static void on_fault(int sig, siginfo_t* info, void* context) {
   mcontext_t* m = &((ucontext_t*)context)->uc_mcontext;
 
@@ -496,12 +497,12 @@ static void check_pstate_bit(const char* name, uint32_t bit, uint32_t immediate,
                              uint64_t (*native)(uint64_t), uint64_t (*native_immediate)(int)) {
   uint64_t x[32] = {0}, pstate = 0;
   uint32_t bits = ~bit & 0x01001000; /* the other one stays */
-  struct emu_state s = {.x = x, .pstate = &pstate, .bits = &bits};
+  struct mrun_state s = {.x = x, .pstate = &pstate, .bits = &bits};
 
   for (int on = 1; on >= 0; on--) {
-    expect(name, emulate_insn(immediate | (uint32_t)on << 8 | 0, &s), EMU_DONE);
+    expect(name, emulate_insn(immediate | (uint32_t)on << 8 | 0, &s), MRUN_DONE);
     expect(name, bits, (~bit & 0x01001000) | (on ? bit : 0));
-    expect(name, emulate_insn(read, &s), EMU_DONE);
+    expect(name, emulate_insn(read, &s), MRUN_DONE);
     expect(name, x[3], on ? bit : 0);
     if (native)
       expect(name, native_immediate(on), x[3]);
@@ -509,7 +510,7 @@ static void check_pstate_bit(const char* name, uint32_t bit, uint32_t immediate,
     x[3] = on ? ~0ull : ~(uint64_t)bit;
     if (native)
       expect(name, native(x[3]), x[3] & bit);
-    expect(name, emulate_insn(write, &s), EMU_DONE);
+    expect(name, emulate_insn(write, &s), MRUN_DONE);
     expect(name, bits & bit, on ? bit : 0);
   }
 }
@@ -534,7 +535,7 @@ PSTATE_REGISTER(ssbs, "S3_3_C4_C2_6", "SSBS")
 static void check_pointer_authentication(void) {
   static uint64_t data[4] = {11, 22, 33, 44};
   uint64_t x[32] = {0}, pstate = 0, pc = 0x1000;
-  struct emu_state s = {.x = x, .pstate = &pstate, .pc = &pc};
+  struct mrun_state s = {.x = x, .pstate = &pstate, .pc = &pc};
   static const struct {
     uint32_t insn;
     unsigned from;
@@ -548,31 +549,31 @@ static void check_pointer_authentication(void) {
     for (int r = 0; r < 31; r++)
       x[r] = 0x2000 + 16u * (unsigned)r;
     pc = 0x1000;
-    expect("pauth: branch", emulate_insn(branches[i].insn, &s), EMU_JUMP);
+    expect("pauth: branch", emulate_insn(branches[i].insn, &s), MRUN_JUMP);
     expect("pauth: target", pc, 0x2000 + 16 * branches[i].from);
     expect("pauth: link", x[30], branches[i].link ? 0x1004 : 0x2000 + 16 * 30);
   }
 
   x[2] = (uint64_t)&data[3];
-  expect("ldraa x1, [x2, #-8]", emulate_insn(0xf87ff441, &s), EMU_DONE);
+  expect("ldraa x1, [x2, #-8]", emulate_insn(0xf87ff441, &s), MRUN_DONE);
   expect("ldraa: value", x[1], 33);
   expect("ldraa: base", x[2], (uint64_t)&data[3]);
   x[2] = (uint64_t)&data[0];
-  expect("ldrab x1, [x2, #8]!", emulate_insn(0xf8a01c41, &s), EMU_DONE);
+  expect("ldrab x1, [x2, #8]!", emulate_insn(0xf8a01c41, &s), MRUN_DONE);
   expect("ldrab: value", x[1], 22);
   expect("ldrab: base", x[2], (uint64_t)&data[1]);
   x[31] = (uint64_t)data + 8;
-  expect("ldraa x1, [sp] unaligned sp", emulate_insn(0xf82007e1, &s), EMU_SP_ALIGN);
+  expect("ldraa x1, [sp] unaligned sp", emulate_insn(0xf82007e1, &s), MRUN_SP_ALIGN);
   x[2] = 8;
-  expect("ldraa of a bad address", emulate_insn(0xf8200441, &s), EMU_FAULT);
+  expect("ldraa of a bad address", emulate_insn(0xf8200441, &s), MRUN_FAULT);
   expect("ldraa: value after the fault", x[1], 22);
 
   x[1] = 0x1234567890, x[2] = 7;
-  expect("pacia x1, x2", emulate_insn(0xdac10041, &s), EMU_DONE);
-  expect("autdzb x1", emulate_insn(0xdac13fe1, &s), EMU_DONE);
-  expect("xpaci x1", emulate_insn(0xdac143e1, &s), EMU_DONE);
+  expect("pacia x1, x2", emulate_insn(0xdac10041, &s), MRUN_DONE);
+  expect("autdzb x1", emulate_insn(0xdac13fe1, &s), MRUN_DONE);
+  expect("xpaci x1", emulate_insn(0xdac143e1, &s), MRUN_DONE);
   expect("pauth: pointer", x[1], 0x1234567890);
-  expect("pacga x1, x2, x2", emulate_insn(0x9ac23041, &s), EMU_DONE);
+  expect("pacga x1, x2, x2", emulate_insn(0x9ac23041, &s), MRUN_DONE);
   expect("pacga: code", x[1], 0);
 }
 
@@ -598,7 +599,7 @@ static void check_round_limits(void) {
     struct regs cpu = {0}, emu;
     uint32_t fpsr = 0, fpcr = cases[k].rounding << 22;
     uint64_t pstate = 0, result;
-    struct emu_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
+    struct mrun_state s = {.x = emu.x, .v = emu.v, .fpsr = &fpsr, .fpcr = &fpcr, .pstate = &pstate};
 
     if (i % 2 && cases[k].rounding != 3)
       continue;
@@ -607,7 +608,7 @@ static void check_round_limits(void) {
     cpu.x[31] = (uint64_t)memory + MEMORY / 2;
     cpu.fpcr = fpcr;
     emu = cpu;
-    expect("frint32 at the limit", emulate_insn(insn, &s), EMU_DONE);
+    expect("frint32 at the limit", emulate_insn(insn, &s), MRUN_DONE);
     expect("frint32 at the limit: result", emu.v[2][0], result);
     expect("frint32 at the limit: FPSR", fpsr, cases[k].fpsr);
     if (cpu_has(SECOND(1ul << 8))) {
@@ -628,19 +629,19 @@ static int dc_cvac_faults(uint64_t address) {
 /* dc cvap and dc cvadp of x1: they fault where dc cvac does, and as the CPU's own when it has them. */
 static void check_cache_clean(const char* name, uint32_t insn, unsigned long hwcap, void (*native)(uint64_t)) {
   uint64_t x[32] = {0}, pstate = 0;
-  struct emu_state s = {.x = x, .pstate = &pstate};
+  struct mrun_state s = {.x = x, .pstate = &pstate};
   char* page = mmap(0, 8192, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 
   munmap(page + 4096, 4096);
   x[1] = (uint64_t)page + 100; /* clean needs no permission to write */
-  expect(name, emulate_insn(insn, &s), EMU_DONE);
+  expect(name, emulate_insn(insn, &s), MRUN_DONE);
   x[1] = (uint64_t)page + 4096 + 100;
   if (!dc_cvac_faults(x[1])) { /* QEMU */
     printf("%s: dc cvac of a bad address does not fault here: not checked\n", name);
     munmap(page, 4096);
     return;
   }
-  expect(name, emulate_insn(insn, &s), EMU_FAULT);
+  expect(name, emulate_insn(insn, &s), MRUN_FAULT);
   expect(name, fault.address, x[1]);
   if (cpu_has(hwcap)) {
     uint64_t syndrome = fault.syndrome;
@@ -668,7 +669,7 @@ static void native_cvadp(uint64_t address) {
 static int check_state(void) {
   struct sigaction sa = {.sa_sigaction = on_fault, .sa_flags = SA_SIGINFO};
   uint64_t x[32] = {0}, pstate = 0;
-  struct emu_state s = {.x = x, .pstate = &pstate};
+  struct mrun_state s = {.x = x, .pstate = &pstate};
 
   sigaction(SIGSEGV, &sa, 0);
   sigaction(SIGBUS, &sa, 0);
@@ -680,9 +681,9 @@ static int check_state(void) {
   check_round_limits();
   check_cache_clean("dc cvap", 0xd50b7c21, 1ul << 16, native_cvap);
   check_cache_clean("dc cvadp", 0xd50b7d21, SECOND(1ul << 0), native_cvadp);
-  expect("cfp rctx", emulate_insn(0xd50b7381, &s), EMU_DONE);
-  expect("dvp rctx", emulate_insn(0xd50b73a1, &s), EMU_DONE);
-  expect("cpp rctx", emulate_insn(0xd50b73e1, &s), EMU_DONE);
+  expect("cfp rctx", emulate_insn(0xd50b7381, &s), MRUN_DONE);
+  expect("dvp rctx", emulate_insn(0xd50b73a1, &s), MRUN_DONE);
+  expect("cpp rctx", emulate_insn(0xd50b73e1, &s), MRUN_DONE);
   printf("state: %s%s%s%s%s\n", state_failed ? "FAILED" : "ok", cpu_has(1ul << 24) ? "" : ", DIT not on the CPU",
          cpu_has(1ul << 28) ? "" : ", SSBS not on the CPU", cpu_has(1ul << 16) ? "" : ", dc cvap not on the CPU",
          cpu_has(SECOND(1ul)) ? "" : ", dc cvadp not on the CPU");

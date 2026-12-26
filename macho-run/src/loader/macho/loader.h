@@ -54,7 +54,7 @@ public:
   // The dyld functions of the running program (dlopen and friends, macho/dlfcn.cpp, called through
   // Call::Dyld). Handles are (index in owned + 1) << 4. On failure they return 0 and set ERR.
   // dlopen: the handle; INITS gets the initializer ranges of every new image (5 words each, as in
-  // emu_dep_init, the last one the mach header), dependencies first.
+  // mrun_dep_init, the last one the mach header), dependencies first.
   // With PREFLIGHT (dlopen_preflight) nothing stays loaded, and the result only tells whether it would be zero.
   uint64_t dlopen(const std::string& path, uint64_t mode, uint64_t caller,
                   std::vector<std::array<uint64_t, 5>>& inits, std::string& err, bool preflight = false);
@@ -66,7 +66,7 @@ public:
   bool dlclose(uint64_t handle, std::vector<std::array<uint64_t, 5>>& gone, std::string& err);
   void unloadPending();
   // dladdr: the image and the nearest symbol at or below ADDR: out = file name (guest address of
-  // the name in emu_images), mach header, symbol name (guest address, without the underscore) and
+  // the name in mrun_images), mach header, symbol name (guest address, without the underscore) and
   // symbol address. False when no image holds ADDR.
   bool dladdr(uint64_t addr, uint64_t out[4]);
 
@@ -93,8 +93,8 @@ private:
   uint64_t nextBase;
   std::unordered_map<std::string, Image*> byPath;
   std::vector<std::string> dyldLibraryPath, dyldFallbackPath; // DYLD_LIBRARY_PATH and DYLD_FALLBACK_LIBRARY_PATH
-  // After publish: the C library image, the entries of emu_images (nullptr for the C library at
-  // standinSlot and for a free entry) and the next free entry of emu_tls_info.
+  // After publish: the C library image, the entries of mrun_images (nullptr for the C library at
+  // standinSlot and for a free entry) and the next free entry of mrun_tls_info.
   Bytes ld;
   SymMap lsyms;
   std::vector<Image*> slots;
@@ -108,7 +108,7 @@ private:
   std::unordered_set<Image*> interposers;
   Image* interposing = nullptr; // the interposer that readInterposing is fixing up
   // The functions of the C library that its own calls reach through a pointer (macho-runtime/dyld/interposable.c):
-  // the address of NAME, of emu_real_NAME and of the pointer emu_interpose_NAME.
+  // the address of NAME, of mrun_real_NAME and of the pointer mrun_interpose_NAME.
   struct LibcInterposable {
     uint64_t fn, real, ptr;
   };
@@ -157,7 +157,7 @@ private:
   bool symbolNear(const Bytes& d, uint64_t slide, uint64_t addr, uint64_t& symAddr, uint64_t& nameAddr);
 };
 
-// Tell the runtime (emu_tls_info, emu_images) about an image; used for the C library image and
+// Tell the runtime (mrun_tls_info, mrun_images) about an image; used for the C library image and
 // static programs.
 bool setTls(Memory& mem, const Bytes& d, const SymMap& syms, int idx = 0, uint64_t slide = 0);
 void setUnwind(Memory& mem, const Bytes& d, const SymMap& syms, int idx, const std::string& path);

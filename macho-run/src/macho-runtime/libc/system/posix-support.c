@@ -58,13 +58,13 @@ int ptrace(int request, int pid, char* addr, int data) {
 #include <stdint.h>
 #include <sys/mman.h>
 #include <sys/syslimits.h>
-#include <emu-old-sdk.h>
-extern int emu_info(uintptr_t, void*, unsigned);
+#include <mrun-old-sdk.h>
+extern int mrun_info(uintptr_t, void*, unsigned);
 
 int _NSGetExecutablePath(char* buf, uint32_t* size) {
   char path[PATH_MAX];
 
-  if (emu_info(0, path, 7))
+  if (mrun_info(0, path, 7))
     return -1;
   size_t need = strlen(path) + 1;
 
@@ -109,7 +109,7 @@ char* ctermid_r(char* s) {
 
 /* The system call of fork without the atfork handlers: this C library has none. */
 pid_t __fork(void) {
-  return emu_c_fork();
+  return mrun_c_fork();
 }
 
 int ftime(struct timeb* tb) {

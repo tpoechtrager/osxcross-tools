@@ -14,17 +14,17 @@
 #include <sys/time.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <emu-old-sdk.h>
+#include <mrun-old-sdk.h>
 
 /* The SDKs declare the options as unsigned int or as unsigned long, so these are defined under other names. */
-int emu_getattrlist(const char* path, void* al, void* buf, size_t size, unsigned int options) __asm("_getattrlist");
-int emu_fgetattrlist(int fd, void* al, void* buf, size_t size, unsigned int options) __asm("_fgetattrlist");
-int emu_setattrlist(const char* path, void* al, void* buf, size_t size, uint32_t options) __asm("_setattrlist");
-int emu_fsetattrlist(int fd, void* al, void* buf, size_t size, uint32_t options) __asm("_fsetattrlist");
+int mrun_getattrlist(const char* path, void* al, void* buf, size_t size, unsigned int options) __asm("_getattrlist");
+int mrun_fgetattrlist(int fd, void* al, void* buf, size_t size, unsigned int options) __asm("_fgetattrlist");
+int mrun_setattrlist(const char* path, void* al, void* buf, size_t size, uint32_t options) __asm("_setattrlist");
+int mrun_fsetattrlist(int fd, void* al, void* buf, size_t size, uint32_t options) __asm("_fsetattrlist");
 
-extern int emu_file_extra(int64_t*); /* the errno value, 0 for success */
+extern int mrun_file_extra(int64_t*); /* the errno value, 0 for success */
 
-struct emu_attrlist {
+struct mrun_attrlist {
   unsigned short bitmapcount, reserved;
   uint32_t commonattr, volattr, dirattr, fileattr, forkattr;
 };
@@ -111,7 +111,7 @@ static uint32_t entry_count(const char* path, int fd) {
 }
 
 /* Builds the record of one object after the length word. NAME is for ATTR_CMN_NAME, FULL for ATTR_CMN_FULLPATH. */
-static int build(struct out* o, const struct emu_attrlist* al, const struct stat* st, const struct statfs* fs, const char* name,
+static int build(struct out* o, const struct mrun_attrlist* al, const struct stat* st, const struct statfs* fs, const char* name,
                  const char* full, const char* path, int fd, unsigned options, int bulk) {
   uint32_t cmn = al->commonattr, dir = al->dirattr, file = al->fileattr;
   int isdir = S_ISDIR(st->st_mode);
@@ -314,7 +314,7 @@ static int deliver(struct out* o, void* buf, size_t size) {
   return 0;
 }
 
-static int check(const struct emu_attrlist* al) {
+static int check(const struct mrun_attrlist* al) {
   if (!al || al->bitmapcount != 5) {
     errno = EINVAL;
     return -1;
@@ -372,11 +372,11 @@ static int one(int fd, const char* path, const char* name, void* al, void* buf, 
   return r;
 }
 
-int emu_getattrlist(const char* path, void* al, void* buf, size_t size, unsigned int options) {
+int mrun_getattrlist(const char* path, void* al, void* buf, size_t size, unsigned int options) {
   return one(-1, path, base_name(path), al, buf, size, options);
 }
 
-int emu_fgetattrlist(int fd, void* al, void* buf, size_t size, unsigned int options) {
+int mrun_fgetattrlist(int fd, void* al, void* buf, size_t size, unsigned int options) {
   return one(fd, NULL, "", al, buf, size, options);
 }
 
@@ -433,7 +433,7 @@ again:;
   for (int full = 0; !full;) {
     int64_t req[] = {16, dirfd, (uintptr_t)entries, ENTRIES, pos, 0};
 
-    if ((e = emu_file_extra(req)))
+    if ((e = mrun_file_extra(req)))
       goto fail;
     if (!req[5])
       break;
@@ -474,7 +474,7 @@ again:;
   if (pos != start) {
     int64_t req[] = {17, dirfd, 0, start, pos, 0};
 
-    if ((e = emu_file_extra(req)))
+    if ((e = mrun_file_extra(req)))
       goto fail;
     if (!req[5]) /* another thread took these entries */
       goto again;
@@ -492,7 +492,7 @@ fail:
 }
 
 /* setattrlist: the times, the mode and the owner. */
-static int set_one(int fd, const char* path, struct emu_attrlist* al, void* buf, size_t size, unsigned long options) {
+static int set_one(int fd, const char* path, struct mrun_attrlist* al, void* buf, size_t size, unsigned long options) {
   const unsigned char* p = buf;
   struct timespec times[2] = {{0, UTIME_OMIT}, {0, UTIME_OMIT}};
   uid_t uid = (uid_t)-1;
@@ -550,10 +550,10 @@ static int set_one(int fd, const char* path, struct emu_attrlist* al, void* buf,
   return 0;
 }
 
-int emu_setattrlist(const char* path, void* al, void* buf, size_t size, uint32_t options) {
+int mrun_setattrlist(const char* path, void* al, void* buf, size_t size, uint32_t options) {
   return set_one(-1, path, al, buf, size, options);
 }
 
-int emu_fsetattrlist(int fd, void* al, void* buf, size_t size, uint32_t options) {
+int mrun_fsetattrlist(int fd, void* al, void* buf, size_t size, uint32_t options) {
   return set_one(fd, NULL, al, buf, size, options);
 }

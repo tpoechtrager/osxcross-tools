@@ -10,7 +10,7 @@
 
 /* The integer part of a double modulo 2^32, as JavaScript converts a number. Z says whether that was exact: not for -0,
  * a fraction, a subnormal number, a number out of range, an infinity or a NaN. */
-static void fjcvtzs(uint32_t insn, struct emu_state* s) {
+static void fjcvtzs(uint32_t insn, struct mrun_state* s) {
   uint64_t value = s->v[RN(insn)][0], fraction = value & ((1ull << 52) - 1), magnitude = 0;
   int negative = (int)(value >> 63), exponent = (int)(value >> 52 & 0x7ff), exact = 0;
   uint32_t flags = 0;
@@ -59,7 +59,7 @@ static uint64_t element(const uint64_t* v, unsigned i, unsigned bits) {
 
 /* fcmla and fcadd: the elements are pairs of a real and an imaginary part. The order of the operands decides which NaN
  * the result takes, and FPNeg flips the sign of a NaN too. */
-static void complex_arithmetic(uint32_t insn, struct emu_state* s) {
+static void complex_arithmetic(uint32_t insn, struct mrun_state* s) {
   unsigned bits = insn >> 22 & 1 ? 64 : 32;
   int by_element = insn >> 24 & 1, add = !by_element && (insn >> 13 & 1);
   unsigned rotation = by_element ? insn >> 13 & 3 : add ? insn >> 12 & 1 : insn >> 11 & 3;
@@ -171,7 +171,7 @@ static uint64_t round_to_integer(uint64_t value, unsigned bits, unsigned limit, 
 }
 
 /* frint32z, frint32x, frint64z and frint64x, of a scalar or of a vector. */
-static void round_integers(uint32_t insn, struct emu_state* s) {
+static void round_integers(uint32_t insn, struct mrun_state* s) {
   int scalar = insn >> 28 & 1;
   unsigned bits = insn >> 22 & 1 ? 64 : 32;
   unsigned limit = insn >> (scalar ? 16 : 12) & 1 ? 64 : 32;
@@ -191,12 +191,12 @@ static void round_integers(uint32_t insn, struct emu_state* s) {
   *s->fpsr |= flags;
 }
 
-enum emu_result emulate_float(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
+enum mrun_result emulate_float(enum a64_kind kind, uint32_t insn, struct mrun_state* s) {
   if (kind == A64_JSCVT)
     fjcvtzs(insn, s);
   else if (kind == A64_FRINTTS)
     round_integers(insn, s);
   else
     complex_arithmetic(insn, s);
-  return EMU_DONE;
+  return MRUN_DONE;
 }

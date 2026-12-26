@@ -1,24 +1,24 @@
 /* The clocks and the number of CPUs that the loader reports (src/loader/syscalls/clock.cpp). With --native and
-   real threads the helper answers emu_clock itself, so a reading costs no round trip to the loader. */
+   real threads the helper answers mrun_clock itself, so a reading costs no round trip to the loader. */
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-#include "emu-sysinfo.h"
+#include "mrun-sysinfo.h"
 
 
-extern uint64_t emu_clock(long kind);     /* 0 real time, 1 monotonic, 2 process CPU time, 3 thread CPU time */
-extern long emu_host_info(long what);     /* 0 number of CPUs, 1 --fixed-clock */
+extern uint64_t mrun_clock(long kind);    /* 0 real time, 1 monotonic, 2 process CPU time, 3 thread CPU time */
+extern long mrun_host_info(long what);    /* 0 number of CPUs, 1 --fixed-clock */
 
 /* --fixed-clock: the clocks stand still, as they did before the loader had real ones. The callers keep their own
    code for it. Known after the first call; two threads that ask at once get the same answer. */
-int emu_fixed_clock(void) {
+int mrun_fixed_clock(void) {
   static volatile int fixed = -1;
   int f = fixed;
 
   if (f < 0) {
-    f = emu_host_info(1) != 0;
+    f = mrun_host_info(1) != 0;
     fixed = f;
   }
 
@@ -27,10 +27,10 @@ int emu_fixed_clock(void) {
 
 /* The time of the clock ID of Darwin's <time.h> in nanoseconds. Returns 0 on success, 1 with --fixed-clock and -1
    for another clock (errno is EINVAL). The tick of every clock is a nanosecond (mach_absolute_time has the tick of mach_timebase_info). */
-int emu_clock_ns(int id, uint64_t* ns) {
+int mrun_clock_ns(int id, uint64_t* ns) {
   long kind;
 
-  if (emu_fixed_clock())
+  if (mrun_fixed_clock())
     return 1;
 
   switch (id) {
@@ -55,25 +55,25 @@ int emu_clock_ns(int id, uint64_t* ns) {
       return -1;
   }
 
-  *ns = emu_clock(kind);
+  *ns = mrun_clock(kind);
   return 0;
 }
 
-/* NS nanoseconds as the microseconds of emu_fwait, rounded up, but at most about 35 minutes, which every word holds:
+/* NS nanoseconds as the microseconds of mrun_fwait, rounded up, but at most about 35 minutes, which every word holds:
    the caller waits again until its deadline. */
-unsigned long emu_wait_us(uint64_t ns) {
+unsigned long mrun_wait_us(uint64_t ns) {
   uint64_t us = ns / 1000 + (ns % 1000 != 0);
 
   return us > 0x7ffffff0u ? 0x7ffffff0u : (unsigned long)us;
 }
 
 /* The CPUs that the program may use: more than one only with --native and real threads. */
-int emu_cpu_count(void) {
+int mrun_cpu_count(void) {
   static volatile int cpus;
   int n = cpus;
 
   if (!n) {
-    long c = emu_host_info(0);
+    long c = mrun_host_info(0);
 
     n = c > 0 ? (int)c : 1;
     cpus = n;
@@ -82,12 +82,12 @@ int emu_cpu_count(void) {
   return n;
 }
 
-/* What the host reports about itself (emu-sysinfo.h), for sysctl and the host calls of Mach. A host that does not
+/* What the host reports about itself (mrun-sysinfo.h), for sysctl and the host calls of Mach. A host that does not
    answer leaves the defaults below: one CPU and 1 GB of memory. */
-extern long emu_sysinfo(long what, void* buf, unsigned long size, long arg);
+extern long mrun_sysinfo(long what, void* buf, unsigned long size, long arg);
 
-int emu_host_snapshot(struct emu_sysinfo_host* h) {
-  long r = emu_sysinfo(EMU_SYSINFO_HOST, h, sizeof *h, 0);
+int mrun_host_snapshot(struct mrun_sysinfo_host* h) {
+  long r = mrun_sysinfo(MRUN_SYSINFO_HOST, h, sizeof *h, 0);
 
   if (r == (long)sizeof *h)
     return 0;

@@ -1,6 +1,6 @@
 /* Finding a byte in memory: memchr, strnlen, and the searches of memmem and strstr. */
-#ifndef EMU_STRING_FIND_H
-#define EMU_STRING_FIND_H
+#ifndef MRUN_STRING_FIND_H
+#define MRUN_STRING_FIND_H
 
 #include "vec.h"
 
@@ -65,7 +65,7 @@ INLINE const byte* find_byte(const byte* s, byte c, size_t n) {
         return s + i + first_lane(m);
       i += 16;
     }
-    if (emu_has_avx2())
+    if (mrun_has_avx2())
       return find_avx2(s + i, c, n - i);
   }
 #endif

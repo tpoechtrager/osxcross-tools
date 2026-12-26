@@ -59,7 +59,7 @@ int main(int argc, char **argv)
   if (!strcmp(what, "cpus")) {
     printf("cpus=%ld\n", sysconf(_SC_NPROCESSORS_ONLN));
   } else if (!strcmp(what, "env")) {
-    int emu = 0;
+    int mrun = 0;
 
     for (int i = 2; i < argc; i++) {
       const char *v = getenv(argv[i]);
@@ -70,8 +70,8 @@ int main(int argc, char **argv)
         printf("%s unset\n", argv[i]);
     }
     for (char **e = environ; *e; e++)
-      emu += !strncmp(*e, "MACHO_RUN_", 10);
-    printf("emu=%d\n", emu);
+      mrun += !strncmp(*e, "MACHO_RUN_", 10);
+    printf("mrun=%d\n", mrun);
   } else if (!strcmp(what, "brand")) {
     char brand[128] = "";
     size_t size = sizeof brand - 1;

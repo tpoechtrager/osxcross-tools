@@ -6,9 +6,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include "emustdio.h"
-#include "emu-locale.h"
-#include "emu-xloc.h"
+#include "mrunstdio.h"
+#include "mrun-locale.h"
+#include "mrun-xloc.h"
 
 typedef int wchar;
 #define WEOF_ (-1)
@@ -17,9 +17,9 @@ typedef int wchar;
 
 extern size_t mbrtowc(wchar*, const char*, size_t, void*);
 extern size_t wcrtomb(char*, wchar, void*);
-extern int __emu_vwformat(void (*)(void*, const wchar*, size_t), void*, const wchar*, va_list);
-extern int __emu_vswscanf(const wchar*, const wchar*, va_list, char radix);
-extern int __emu_vfwscanf(FILE*, const wchar*, va_list, int (*)(FILE*), int (*)(int, FILE*), char radix);
+extern int __mrun_vwformat(void (*)(void*, const wchar*, size_t), void*, const wchar*, va_list);
+extern int __mrun_vswscanf(const wchar*, const wchar*, va_list, char radix);
+extern int __mrun_vfwscanf(FILE*, const wchar*, va_list, int (*)(FILE*), int (*)(int, FILE*), char radix);
 
 /* ---- orientation ---- */
 
@@ -28,8 +28,8 @@ int fwide(FILE* fp, int mode) {
 
   flockfile(fp);
   if (mode)
-    EMU_ORIENT(fp, mode > 0 ? 1 : -1);
-  r = EMU_FX(fp)->orient;
+    MRUN_ORIENT(fp, mode > 0 ? 1 : -1);
+  r = MRUN_FX(fp)->orient;
   funlockfile(fp);
   return r;
 }
@@ -38,12 +38,12 @@ int fwide(FILE* fp, int mode) {
 
 /* The stream is locked. An invalid sequence stays in the buffer. */
 static int get_wc(FILE* fp) {
-  void* st = EMU_FX(fp)->mbs;
+  void* st = MRUN_FX(fp)->mbs;
   wchar wc;
   size_t r;
   int cut = 0;
 
-  EMU_ORIENT(fp, 1);
+  MRUN_ORIENT(fp, 1);
 
   while (fp->_r > 0 || !__srefill(fp)) {
     r = mbrtowc(&wc, (const char*)fp->_p, (size_t)fp->_r, st);
@@ -101,7 +101,7 @@ int ungetwc(int c, FILE* fp) {
   if (c == WEOF_)
     return WEOF_;
   flockfile(fp);
-  EMU_ORIENT(fp, 1);
+  MRUN_ORIENT(fp, 1);
   n = wcrtomb(buf, c, 0);
 
   if (n == INVALID) {
@@ -123,13 +123,13 @@ int ungetwc(int c, FILE* fp) {
 /* As on Darwin, a buffer at a time: after an invalid sequence the characters of that buffer stay unread and the error
    flag stays clear, and a character cut off by EOF drops the line. The result then has no NUL. */
 wchar* fgetws(wchar* s, int n, FILE* fp) {
-  struct emu_fx* x;
+  struct mrun_fx* x;
   wchar* d = s;
   int cut = 0;
 
   flockfile(fp);
-  EMU_ORIENT(fp, 1);
-  x = EMU_FX(fp);
+  MRUN_ORIENT(fp, 1);
+  x = MRUN_FX(fp);
 
   if (n <= 0) {
     funlockfile(fp);
@@ -176,13 +176,13 @@ wchar* fgetws(wchar* s, int n, FILE* fp) {
 
 /* The line stays valid until the next call on the stream. */
 wchar* fgetwln(FILE* fp, size_t* len) {
-  struct emu_fx* x = EMU_FX(fp);
+  struct mrun_fx* x = MRUN_FX(fp);
   size_t n = 0;
   wchar* line;
   int c = 0;
 
   flockfile(fp);
-  EMU_ORIENT(fp, 1);
+  MRUN_ORIENT(fp, 1);
 
   while (c != '\n') {
     c = get_wc(fp);
@@ -220,7 +220,7 @@ static int put_wcs(FILE* fp, const wchar* s, size_t n) {
   size_t i, len = 0;
   int r = 0;
 
-  EMU_ORIENT(fp, 1);
+  MRUN_ORIENT(fp, 1);
 
   for (i = 0; i < n; i++) {
     size_t k = wcrtomb(buf + len, s[i], 0);
@@ -296,8 +296,8 @@ int vfwprintf(FILE* fp, const wchar* f, va_list ap) {
   int r;
 
   flockfile(fp);
-  EMU_ORIENT(fp, 1);
-  r = __emu_vwformat(wsink_put, &k, f, ap);
+  MRUN_ORIENT(fp, 1);
+  r = __mrun_vwformat(wsink_put, &k, f, ap);
   if (r < 0 && errno == EILSEQ)
     fp->_flags |= __SERR;
   if (k.failed || (fp->_flags & __SERR))
@@ -351,7 +351,7 @@ int vswprintf(wchar* s, size_t n, const wchar* f, va_list ap) {
 
   /* As on Darwin, a call that cannot encode its output leaves s as it was: format once without storing. */
   va_copy(again, ap);
-  r = __emu_vwformat(wbuf_put, &dry, f, again);
+  r = __mrun_vwformat(wbuf_put, &dry, f, again);
   va_end(again);
 
   if (r < 0)
@@ -362,7 +362,7 @@ int vswprintf(wchar* s, size_t n, const wchar* f, va_list ap) {
     return -1;
   }
 
-  r = __emu_vwformat(wbuf_put, &b, f, ap);
+  r = __mrun_vwformat(wbuf_put, &b, f, ap);
   s[b.len < n ? b.len : n - 1] = 0;
 
   if (r < 0)
@@ -400,15 +400,15 @@ int swprintf(wchar* s, size_t n, const wchar* f, ...) {
 
 /* As on Darwin, the _l variants accept the decimal point of the current locale and convert with that of theirs. */
 static char current_radix(void) {
-  return emu_radix(EMU_CURRENT_LOCALE)[0];
+  return mrun_radix(MRUN_CURRENT_LOCALE)[0];
 }
 
 static int scan_stream(FILE* fp, const wchar* f, va_list ap, char radix) {
   int r;
 
   flockfile(fp);
-  EMU_ORIENT(fp, 1);
-  r = __emu_vfwscanf(fp, f, ap, fgetwc, ungetwc, radix);
+  MRUN_ORIENT(fp, 1);
+  r = __mrun_vfwscanf(fp, f, ap, fgetwc, ungetwc, radix);
   funlockfile(fp);
   return r;
 }
@@ -431,7 +431,7 @@ static int scan_string(const wchar* s, const wchar* f, va_list ap, char radix) {
       return EOF;
   }
 
-  return __emu_vswscanf(s, f, ap, radix);
+  return __mrun_vswscanf(s, f, ap, radix);
 }
 
 int vswscanf(const wchar* s, const wchar* f, va_list ap) {
@@ -545,7 +545,7 @@ FILE* open_wmemstream(wchar** bufp, size_t* sizep) {
   }
 
   m->buf = calloc(16, sizeof *m->buf);
-  fp = m->buf ? emu_stdio_alloc() : NULL;
+  fp = m->buf ? mrun_stdio_alloc() : NULL;
 
   if (!fp) {
     free(m->buf);
@@ -563,7 +563,7 @@ FILE* open_wmemstream(wchar** bufp, size_t* sizep) {
   fp->_write = wmem_write;
   fp->_seek = wmem_seek;
   fp->_close = wmem_close;
-  EMU_ORIENT(fp, 1);
+  MRUN_ORIENT(fp, 1);
   return fp;
 }
 

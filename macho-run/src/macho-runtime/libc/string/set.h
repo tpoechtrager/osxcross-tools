@@ -1,6 +1,6 @@
 /* Filling memory with one byte: memset, and the padding of strncpy. */
-#ifndef EMU_STRING_SET_H
-#define EMU_STRING_SET_H
+#ifndef MRUN_STRING_SET_H
+#define MRUN_STRING_SET_H
 
 #include "vec.h"
 
@@ -136,7 +136,7 @@ INLINE void fill_bytes(byte* d, byte c, size_t n) {
     fill64(d + n - 64, x);
   } else {
 #ifdef __x86_64__
-    if (emu_has_avx2())
+    if (mrun_has_avx2())
       set_avx2(d, c, n);
     else
 #endif

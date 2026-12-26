@@ -7,16 +7,16 @@
 #import <objc/runtime.h>
 
 static inline void NSTextCheckingResultEncodeRange(NSCoder* coder, NSRange range) {
-  [coder encodeInteger:(NSInteger)range.location forKey:@"emu.rangeLocation"];
-  [coder encodeInteger:(NSInteger)range.length forKey:@"emu.rangeLength"];
+  [coder encodeInteger:(NSInteger)range.location forKey:@"mrun.rangeLocation"];
+  [coder encodeInteger:(NSInteger)range.length forKey:@"mrun.rangeLength"];
 }
 
 // NO if the archive has no range or a negative one.
 static inline BOOL NSTextCheckingResultDecodeRange(NSCoder* coder, NSRange* range) {
-  if (![coder containsValueForKey:@"emu.rangeLocation"] || ![coder containsValueForKey:@"emu.rangeLength"])
+  if (![coder containsValueForKey:@"mrun.rangeLocation"] || ![coder containsValueForKey:@"mrun.rangeLength"])
     return NO;
-  NSInteger location = [coder decodeIntegerForKey:@"emu.rangeLocation"];
-  NSInteger length = [coder decodeIntegerForKey:@"emu.rangeLength"];
+  NSInteger location = [coder decodeIntegerForKey:@"mrun.rangeLocation"];
+  NSInteger length = [coder decodeIntegerForKey:@"mrun.rangeLength"];
   if (location < 0 || length < 0)
     return NO;
   *range = NSMakeRange((NSUInteger)location, (NSUInteger)length);

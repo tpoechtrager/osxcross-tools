@@ -61,7 +61,7 @@ cp "$LC/vendor/llvm/default_assertion_handler.in" "$CX/config/__assertion_handle
 # The SDKs of old deployment targets do not declare aligned_alloc, which the runtime's C library has (libc++ uses it
 # for aligned operator new). The MacOSX10.12 SDK's sys/_types/_mbstate_t.h, which libc++ includes first, needs
 # __darwin_mbstate_t from sys/_types.h.
-cat >"$CX/config/emu-compat.h" <<'COMPAT'
+cat >"$CX/config/mrun-compat.h" <<'COMPAT'
 #include <sys/_types.h>
 #ifdef __cplusplus
 #include <stddef.h>
@@ -88,7 +88,7 @@ if [ "$MACHO_RUN_ARCH" = armv7k ]; then # libunwind of armv7k has no compact unw
   # Otherwise ld64 drops the DWARF tables of the functions that also have compact unwind info.
   case $(dwarf_unwind) in *=always) export DYLIB_LD_EXTRA=-keep_dwarf_unwind ;; esac
 fi
-CXXF="$CXXF -include $CX/config/emu-compat.h -isystem $CX/config -isystem $LC/include -I$LA/include -I$LU/include -I$LC/src -I$LA/src -I$LIBCXX_SRC/libc -DLIBC_NAMESPACE=__llvm_libc_common_utils"
+CXXF="$CXXF -include $CX/config/mrun-compat.h -isystem $CX/config -isystem $LC/include -I$LA/include -I$LU/include -I$LC/src -I$LA/src -I$LIBCXX_SRC/libc -DLIBC_NAMESPACE=__llvm_libc_common_utils"
 # libc++ needs clock_gettime, openat and O_CLOEXEC in the C headers, which old iPhoneOS SDKs such as 4.2 lack. The armv6
 # SDK (iOS 4.2) never has them: the headers of a newer SDK with armv7 serve, and the functions that the
 # 4.2 libSystem stub lacks are looked up by name when the dylib is loaded (flat namespace): the runtime's own libSystem

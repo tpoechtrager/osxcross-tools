@@ -90,23 +90,23 @@
 #else
 #define OS_OBJECT_HAVE_OBJC1 0
 #define OS_OBJECT_HAVE_OBJC2 0
-#if DISPATCH_EMU
+#if DISPATCH_MRUN
 // The vtable starts with room for an Objective-C class, which libobjc fills in
-// when it is loaded (include/emu-objc.h). So it is writable, and the pointer to
+// when it is loaded (include/mrun-objc.h). So it is writable, and the pointer to
 // it is signed like an isa.
 #define _OS_OBJECT_CLASS_HEADER() \
 		void *_os_obj_objc_class_t[5]; \
 		void (*_os_obj_xref_dispose)(_os_object_t); \
 		void (*_os_obj_dispose)(_os_object_t)
-#define OS_OBJECT_EMU_CLASS_DATA __attribute__((section("__DATA,__os_class")))
-#define OS_OBJECT_EMU_ISA EMU_ISA
+#define OS_OBJECT_MRUN_CLASS_DATA __attribute__((section("__DATA,__os_class")))
+#define OS_OBJECT_MRUN_ISA MRUN_ISA
 #else
-#define OS_OBJECT_EMU_CLASS_DATA
-#define OS_OBJECT_EMU_ISA
+#define OS_OBJECT_MRUN_CLASS_DATA
+#define OS_OBJECT_MRUN_ISA
 #define _OS_OBJECT_CLASS_HEADER() \
 		void (*_os_obj_xref_dispose)(_os_object_t); \
 		void (*_os_obj_dispose)(_os_object_t)
-#endif // DISPATCH_EMU
+#endif // DISPATCH_MRUN
 #endif
 
 #define OS_OBJECT_CLASS(name) OS_##name

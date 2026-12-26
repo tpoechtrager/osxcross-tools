@@ -1,6 +1,6 @@
 /* The compression functions of SHA-1 and SHA-256: plain C, and on x86 the SHA extensions where the CPU has them. The
-   functions compute on the caller's data only, so this file is not compiled with emulibc.h (the scheduler may preempt a
-   thread in it).
+   functions compute on the caller's data only, so this file is not compiled with mrunlibc.h (the scheduler may preempt
+   a thread in it).
 
    Copyright (C) 2026 by Thomas Poechtrager
    SPDX-License-Identifier: MIT
@@ -126,7 +126,7 @@ static void sha1_plain(void* st, size_t nblocks, const void* data) {
 
 /* 0 not asked yet, 1 the plain code, 2 the SHA extensions. A test may set it. It needs no initializer and no lock:
    threads that ask at the same time store the same value. */
-unsigned emu_sha_state;
+unsigned mrun_sha_state;
 
 static __attribute__((cold, noinline)) int probe_sha(void) {
   unsigned a, b, c, d;
@@ -142,11 +142,11 @@ static __attribute__((cold, noinline)) int probe_sha(void) {
 }
 
 static int has_sha(void) {
-  unsigned v = __atomic_load_n(&emu_sha_state, __ATOMIC_RELAXED);
+  unsigned v = __atomic_load_n(&mrun_sha_state, __ATOMIC_RELAXED);
 
   if (!v) {
     v = 1u + (unsigned)probe_sha();
-    __atomic_store_n(&emu_sha_state, v, __ATOMIC_RELAXED);
+    __atomic_store_n(&mrun_sha_state, v, __ATOMIC_RELAXED);
   }
   return v == 2;
 }
@@ -257,7 +257,7 @@ static SHA_NI void sha1_ni(uint32_t* state, size_t nblocks, const unsigned char*
 }
 #endif
 
-void emu_sha1_compress(void* state, size_t nblocks, const void* data) {
+void mrun_sha1_compress(void* state, size_t nblocks, const void* data) {
 #if defined(__x86_64__) || defined(__i386__)
   if (has_sha()) {
     sha1_ni(state, nblocks, data);
@@ -267,7 +267,7 @@ void emu_sha1_compress(void* state, size_t nblocks, const void* data) {
   sha1_plain(state, nblocks, data);
 }
 
-void emu_sha256_compress(void* state, size_t nblocks, const void* data) {
+void mrun_sha256_compress(void* state, size_t nblocks, const void* data) {
 #if defined(__x86_64__) || defined(__i386__)
   if (has_sha()) {
     sha256_ni(state, nblocks, data);

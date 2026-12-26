@@ -286,7 +286,7 @@ __attribute__((constructor)) static void init(void) {
 //--- dyld-queries.c
 /* The dyld and crt functions that AddressSanitizer uses: _NSGetArgc, _NSGetArgv, _NSGetProgname,
    _NSGetMachExecuteHeader, getsectiondata, getsegmentdata, _dyld_get_image_slide; the header of dyld and the
-   missing shared cache (EMU_ONLY: only in the emulator; macOS has a cache and its dyld header is in it).
+   missing shared cache (MRUN_ONLY: only in the emulator; macOS has a cache and its dyld header is in it).
    The exit status is the number of the first check that failed. */
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
@@ -337,7 +337,7 @@ int main(int argc, char** argv) {
   if (seg != (uint8_t*)mh || !size)
     return 7;
 
-#ifdef EMU_ONLY
+#ifdef MRUN_ONLY
   /* Through dlsym: the stubs of old SDKs do not list these. */
   const void* (*dyld_header)(void) = (const void* (*)(void))dlsym(RTLD_DEFAULT, "_dyld_get_dyld_header");
   bool (*cache_uuid)(unsigned char*) = (bool (*)(unsigned char*))dlsym(RTLD_DEFAULT, "_dyld_get_shared_cache_uuid");

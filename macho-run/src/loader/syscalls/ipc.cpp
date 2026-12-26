@@ -1,5 +1,5 @@
 // System V semaphores, shared memory and message queues: the objects of the host, with Darwin's numbers and errno
-// values. The operations and the status words are those of macho-runtime/include/emuipc.h. With the green threads a
+// values. The operations and the status words are those of macho-runtime/include/mrunipc.h. With the green threads a
 // call that would block is tried without waiting, and the runtime calls again after another thread ran.
 #include "core/machine.h"
 #include "host.h"
@@ -12,7 +12,7 @@
 #include <unistd.h>
 #include <vector>
 
-#include "../../macho-runtime/include/emuipc.h"
+#include "../../macho-runtime/include/mrunipc.h"
 
 namespace {
 // <sys/ipc.h>, <sys/sem.h> and <sys/shm.h> of Darwin. IPC_CREAT, IPC_EXCL, IPC_NOWAIT, IPC_RMID, IPC_SET, IPC_STAT,
@@ -48,17 +48,17 @@ int64_t result(long r) {
 }
 
 void statPerm(const ipc_perm& p, uint64_t* s) {
-  s[IPC_EMU_UID] = p.uid;
-  s[IPC_EMU_GID] = p.gid;
-  s[IPC_EMU_CUID] = p.cuid;
-  s[IPC_EMU_CGID] = p.cgid;
-  s[IPC_EMU_MODE] = p.mode & 0777;
+  s[IPC_MRUN_UID] = p.uid;
+  s[IPC_MRUN_GID] = p.gid;
+  s[IPC_MRUN_CUID] = p.cuid;
+  s[IPC_MRUN_CGID] = p.cgid;
+  s[IPC_MRUN_MODE] = p.mode & 0777;
 }
 
 void setPerm(const uint64_t* s, ipc_perm& p) {
-  p.uid = (uid_t)s[IPC_EMU_UID];
-  p.gid = (gid_t)s[IPC_EMU_GID];
-  p.mode = s[IPC_EMU_MODE] & 0777;
+  p.uid = (uid_t)s[IPC_MRUN_UID];
+  p.gid = (gid_t)s[IPC_MRUN_GID];
+  p.mode = s[IPC_MRUN_MODE] & 0777;
 }
 } // namespace
 
@@ -72,7 +72,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
   Memory& m = machine.mem();
   const int id = (int)a[0];
-  uint64_t st[IPC_EMU_WORDS] = {0};
+  uint64_t st[IPC_MRUN_WORDS] = {0};
 
   // A blocking call of the host: CALL(FLAGS) returns -errno of Darwin or the result, and leaves errno. A signal ends it
   // with EINTR, also after a handler with SA_RESTART.
@@ -86,11 +86,11 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
   };
 
   switch (op) {
-    case IPC_EMU_SEMGET:
+    case IPC_MRUN_SEMGET:
       machine.setRet(result(semget((key_t)a[0], (int)a[1], (int)a[2])));
       return;
 
-    case IPC_EMU_SEMOP: { // semop(id, sops, nsops): struct sembuf is the same
+    case IPC_MRUN_SEMOP: { // semop(id, sops, nsops): struct sembuf is the same
       if (a[2] == 0 || a[2] > 4096) {
         machine.setRet(a[2] ? -7 /* E2BIG */ : -D_EINVAL);
         return;
@@ -125,7 +125,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       return;
     }
 
-    case IPC_EMU_SEMCTL: { // semctl(id, semnum, cmd, value, array or status)
+    case IPC_MRUN_SEMCTL: { // semctl(id, semnum, cmd, value, array or status)
       const int num = (int)a[1], cmd = (int)a[2];
       semun u;
       u.val = 0;
@@ -174,9 +174,9 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
 
       if (cmd == IPC_STAT) {
         statPerm(ds.sem_perm, st);
-        st[IPC_EMU_COUNT] = ds.sem_nsems;
-        st[IPC_EMU_OTIME] = ds.sem_otime;
-        st[IPC_EMU_CTIME] = ds.sem_ctime;
+        st[IPC_MRUN_COUNT] = ds.sem_nsems;
+        st[IPC_MRUN_OTIME] = ds.sem_otime;
+        st[IPC_MRUN_CTIME] = ds.sem_ctime;
         machine.setRet(m.write(a[3], st, sizeof st) ? 0 : -D_EFAULT);
         return;
       }
@@ -199,15 +199,15 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       return;
     }
 
-    case IPC_EMU_SHMGET:
+    case IPC_MRUN_SHMGET:
       machine.setRet(result(shmget((key_t)a[0], (size_t)a[1], (int)a[2])));
       return;
 
-    case IPC_EMU_SHMAT:
+    case IPC_MRUN_SHMAT:
       machine.setRet(shmAttach(id, a[1], (int)a[2]));
       return;
 
-    case IPC_EMU_SHMDT: {
+    case IPC_MRUN_SHMDT: {
       auto it = shmMaps.find(a[0]);
 
       if (it == shmMaps.end()) {
@@ -220,7 +220,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       return;
     }
 
-    case IPC_EMU_SHMCTL: { // shmctl(id, cmd, status)
+    case IPC_MRUN_SHMCTL: { // shmctl(id, cmd, status)
       const int cmd = (int)a[1];
       shmid_ds ds;
 
@@ -251,9 +251,9 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       }
 
       statPerm(ds.shm_perm, st);
-      st[IPC_EMU_COUNT] = ds.shm_segsz;
-      st[IPC_EMU_LPID] = ds.shm_lpid;
-      st[IPC_EMU_CPID] = ds.shm_cpid;
+      st[IPC_MRUN_COUNT] = ds.shm_segsz;
+      st[IPC_MRUN_LPID] = ds.shm_lpid;
+      st[IPC_MRUN_CPID] = ds.shm_cpid;
       // The native runner attaches a segment twice (in this process and in the helper): count it once.
       uint64_t own = 0;
 
@@ -261,19 +261,19 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
         own += machine.options().native && s.second == id;
       }
 
-      st[IPC_EMU_NATTCH] = ds.shm_nattch - std::min<uint64_t>(own, ds.shm_nattch);
-      st[IPC_EMU_OTIME] = ds.shm_atime;
-      st[IPC_EMU_RTIME] = ds.shm_dtime;
-      st[IPC_EMU_CTIME] = ds.shm_ctime;
+      st[IPC_MRUN_NATTCH] = ds.shm_nattch - std::min<uint64_t>(own, ds.shm_nattch);
+      st[IPC_MRUN_OTIME] = ds.shm_atime;
+      st[IPC_MRUN_RTIME] = ds.shm_dtime;
+      st[IPC_MRUN_CTIME] = ds.shm_ctime;
       machine.setRet(m.write(a[2], st, sizeof st) ? 0 : -D_EFAULT);
       return;
     }
 
-    case IPC_EMU_MSGGET:
+    case IPC_MRUN_MSGGET:
       machine.setRet(result(msgget((key_t)a[0], (int)a[1])));
       return;
 
-    case IPC_EMU_MSGSND: { // msgsnd(id, text, size, flags, type): a message of the host is its long and the text
+    case IPC_MRUN_MSGSND: { // msgsnd(id, text, size, flags, type): a message of the host is its long and the text
       const size_t n = a[2];
 
       if (n > MaxMessage) {
@@ -296,7 +296,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       return;
     }
 
-    case IPC_EMU_MSGRCV: { // msgrcv(id, text, size, flags, type, mtype out)
+    case IPC_MRUN_MSGRCV: { // msgrcv(id, text, size, flags, type, mtype out)
       const size_t n = std::min<uint64_t>(a[2], MaxMessage);
       const long type = (long)(int64_t)a[4];
       std::vector<long> msg(1 + (n + sizeof(long) - 1) / sizeof(long));
@@ -317,7 +317,7 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       return;
     }
 
-    case IPC_EMU_MSGCTL: { // msgctl(id, cmd, status)
+    case IPC_MRUN_MSGCTL: { // msgctl(id, cmd, status)
       const int cmd = (int)a[1];
       msqid_ds ds;
 
@@ -343,24 +343,24 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
         }
 
         setPerm(st, ds.msg_perm);
-        ds.msg_qbytes = st[IPC_EMU_QBYTES];
+        ds.msg_qbytes = st[IPC_MRUN_QBYTES];
         machine.setRet(result(msgctl(id, IPC_SET, &ds)));
         return;
       }
 
       statPerm(ds.msg_perm, st);
 #ifdef __linux__
-      st[IPC_EMU_CBYTES] = ds.__msg_cbytes;
+      st[IPC_MRUN_CBYTES] = ds.__msg_cbytes;
 #else
-      st[IPC_EMU_CBYTES] = ds.msg_cbytes;
+      st[IPC_MRUN_CBYTES] = ds.msg_cbytes;
 #endif
-      st[IPC_EMU_COUNT] = ds.msg_qnum;
-      st[IPC_EMU_QBYTES] = ds.msg_qbytes;
-      st[IPC_EMU_LPID] = ds.msg_lspid;
-      st[IPC_EMU_CPID] = ds.msg_lrpid;
-      st[IPC_EMU_OTIME] = ds.msg_stime;
-      st[IPC_EMU_RTIME] = ds.msg_rtime;
-      st[IPC_EMU_CTIME] = ds.msg_ctime;
+      st[IPC_MRUN_COUNT] = ds.msg_qnum;
+      st[IPC_MRUN_QBYTES] = ds.msg_qbytes;
+      st[IPC_MRUN_LPID] = ds.msg_lspid;
+      st[IPC_MRUN_CPID] = ds.msg_lrpid;
+      st[IPC_MRUN_OTIME] = ds.msg_stime;
+      st[IPC_MRUN_RTIME] = ds.msg_rtime;
+      st[IPC_MRUN_CTIME] = ds.msg_ctime;
       machine.setRet(m.write(a[2], st, sizeof st) ? 0 : -D_EFAULT);
       return;
     }

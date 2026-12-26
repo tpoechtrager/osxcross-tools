@@ -5,29 +5,29 @@
 int atexit(void (*f)(void)) {
   int r = -1;
 
-  emu_lock(&atexit_lock);
+  mrun_lock(&atexit_lock);
   if (atexit_n != MAXATEXIT) {
     atexit_fn[atexit_n++] = f;
     r = 0;
   }
-  emu_unlock(&atexit_lock);
+  mrun_unlock(&atexit_lock);
   return r;
 }
 
-/* The atexit functions in LO..HI, for dlclose (emu_finalize_range in cxa-atexit.h), the last one first. */
-void emu_atexit_finalize_range(uintptr_t lo, uintptr_t hi) {
+/* The atexit functions in LO..HI, for dlclose (mrun_finalize_range in cxa-atexit.h), the last one first. */
+void mrun_atexit_finalize_range(uintptr_t lo, uintptr_t hi) {
   for (;;) {
     void (*f)(void) = 0;
 
-    emu_lock(&atexit_lock);
+    mrun_lock(&atexit_lock);
     for (int i = atexit_n; i > 0; i--)
-      if (EMU_FUNCTION_ADDRESS(atexit_fn[i - 1]) >= lo && EMU_FUNCTION_ADDRESS(atexit_fn[i - 1]) < hi) {
+      if (MRUN_FUNCTION_ADDRESS(atexit_fn[i - 1]) >= lo && MRUN_FUNCTION_ADDRESS(atexit_fn[i - 1]) < hi) {
         f = atexit_fn[i - 1];
         memmove(atexit_fn + i - 1, atexit_fn + i, (atexit_n - i) * sizeof *atexit_fn);
         atexit_n--;
         break;
       }
-    emu_unlock(&atexit_lock);
+    mrun_unlock(&atexit_lock);
     if (!f)
       break;
     f();
@@ -35,19 +35,19 @@ void emu_atexit_finalize_range(uintptr_t lo, uintptr_t hi) {
 }
 
 void exit(int status) {
-  emu_tlv_run_dtors();
+  mrun_tlv_run_dtors();
   for (;;) { /* a handler may register more; none runs under the lock */
     void (*f)(void);
 
-    emu_lock(&atexit_lock);
+    mrun_lock(&atexit_lock);
     f = atexit_n ? atexit_fn[--atexit_n] : 0;
-    emu_unlock(&atexit_lock);
+    mrun_unlock(&atexit_lock);
     if (!f)
       break;
     f();
   }
 
-  emu_stdio_exit();
+  mrun_stdio_exit();
   _exit(status);
 }
 
@@ -57,7 +57,7 @@ void _exit(int status) {
 
 /* Darwin's abort flushes the open streams first (glibc does not). */
 void abort(void) {
-  emu_stdio_exit();
-  emu_abort_signal();
+  mrun_stdio_exit();
+  mrun_abort_signal();
   __armv7run_abort();
 }

@@ -74,18 +74,18 @@ const struct section_64* getsectbynamefromheader_64(const struct mach_header_64*
 #define MAIN(f) f##32
 #endif
 
-const MAIN_SECTION* emu_getsectbyname(const char* seg, const char* sec) __asm("_getsectbyname");
-const MAIN_SECTION* emu_getsectbyname(const char* seg, const char* sec) {
+const MAIN_SECTION* mrun_getsectbyname(const char* seg, const char* sec) __asm("_getsectbyname");
+const MAIN_SECTION* mrun_getsectbyname(const char* seg, const char* sec) {
   return MAIN(find_section)((MAIN_HEADER*)main_header(), seg, sec);
 }
 
-const MAIN_SEGMENT* emu_getsegbyname(const char* name) __asm("_getsegbyname");
-const MAIN_SEGMENT* emu_getsegbyname(const char* name) {
+const MAIN_SEGMENT* mrun_getsegbyname(const char* name) __asm("_getsegbyname");
+const MAIN_SEGMENT* mrun_getsegbyname(const char* name) {
   return MAIN(find_segment)((MAIN_HEADER*)main_header(), name);
 }
 
 char* getsectdata(const char* seg, const char* sec, unsigned long* size) {
-  const MAIN_SECTION* s = emu_getsectbyname(seg, sec);
+  const MAIN_SECTION* s = mrun_getsectbyname(seg, sec);
 
   if (!s) {
     *size = 0;

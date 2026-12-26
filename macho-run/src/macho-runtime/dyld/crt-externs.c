@@ -5,7 +5,7 @@ extern const char* __progname;
 static int nx_argc;
 static char** nx_argv;
 
-void emu_set_args(int argc, char** argv) {
+void mrun_set_args(int argc, char** argv) {
   nx_argc = argc;
   nx_argv = argv;
 }

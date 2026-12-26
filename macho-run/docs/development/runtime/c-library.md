@@ -51,8 +51,8 @@ Some rules apply to files that are split:
 
 ## Code that green threads cannot interrupt
 
-Most of the C library is compiled with [emulibc.h](../../../src/macho-runtime/include/emulibc.h).  
-This puts the code into the section `__TEXT,__emulibc`.  
+Most of the C library is compiled with [mrunlibc.h](../../../src/macho-runtime/include/mrunlibc.h).  
+This puts the code into the section `__TEXT,__mrunlibc`.  
 The [scheduler](../loader/threads.md#green-threads) does not switch green threads there,  
 and [signal handlers](../loader/signals.md#signals-during-c-library-calls) wait until the thread has left it.
 
@@ -65,11 +65,11 @@ This applies to the math functions, regular expressions, CommonCrypto and libdis
 
 ## Locks
 
-`emu_lock` and `emu_unlock` protect the data of the C library. A lock is an `int` that starts with 0:
+`mrun_lock` and `mrun_unlock` protect the data of the C library. A lock is an `int` that starts with 0:
 
 ```c
 static volatile int cache_lock;
-EMU_FORK_LOCK(cache_lock, EMU_RANK_VALUE);
+MRUN_FORK_LOCK(cache_lock, MRUN_RANK_VALUE);
 ```
 
 - Hold a lock only for a short time.
@@ -103,7 +103,7 @@ Some self-tests are linked with these files. `malloc_zone_statistics` then check
 
 The same sources are built for all SDKs, from iPhoneOS 4.2 to the current macOS.
 
-- [emu-old-sdk.h](../../../src/macho-runtime/include/emu-old-sdk.h) defines what the headers of old SDKs lack.
+- [mrun-old-sdk.h](../../../src/macho-runtime/include/mrun-old-sdk.h) defines what the headers of old SDKs lack.
 - i386 macOS has several versions of some functions, with names such as `fopen$UNIX2003`.  
   [symbol-variants.py](../../../src/macho-runtime/tools/symbol-variants.py) creates them from the SDK.
 - Code for a single architecture is in `libc/arch/`.

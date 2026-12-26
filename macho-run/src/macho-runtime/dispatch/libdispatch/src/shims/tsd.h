@@ -155,11 +155,11 @@ struct dispatch_tsd {
 	void *dispatch_deferred_items_key;
 };
 
-#if DISPATCH_EMU
+#if DISPATCH_MRUN
 // macho-run: armv6, armv7 and armv7s programs have no __thread. The block of
 // a thread is found by the number of the thread.
-extern struct dispatch_tsd *_dispatch_emu_tsd(void);
-#define __dispatch_tsd (*_dispatch_emu_tsd())
+extern struct dispatch_tsd *_dispatch_mrun_tsd(void);
+#define __dispatch_tsd (*_dispatch_mrun_tsd())
 #else
 extern _Thread_local struct dispatch_tsd __dispatch_tsd;
 #endif

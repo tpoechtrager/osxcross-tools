@@ -28,7 +28,7 @@ static std::string variantName(const std::string& dir) {
 std::string runtimeRemedy(const std::string& dir) {
   struct stat st;
 
-  if (stat((g_emu_dir + "/src/macho-runtime/build-all.sh").c_str(), &st) != 0) {
+  if (stat((g_mrun_dir + "/src/macho-runtime/build-all.sh").c_str(), &st) != 0) {
     return "this package does not contain it";
   }
 

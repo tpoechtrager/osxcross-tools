@@ -4,6 +4,6 @@
 #undef ptrauth_auth_data
 #define ptrauth_auth_data(value, key, data)                                                                            \
   __extension__({                                                                                                      \
-    void* emu_value = (value);                                                                                         \
-    emu_value ? __builtin_ptrauth_auth(emu_value, key, data) : emu_value;                                              \
+    void* mrun_value = (value);                                                                                        \
+    mrun_value ? __builtin_ptrauth_auth(mrun_value, key, data) : mrun_value;                                           \
   })

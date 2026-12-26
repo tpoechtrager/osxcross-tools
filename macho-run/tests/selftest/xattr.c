@@ -58,7 +58,7 @@ static int without(const char* file, int fd) {
            refused(removexattr(file, "com.example.a", 0)) && refused(fremovexattr(fd, "com.example.a", 0)) &&
            listxattr(file, NULL, 0, 0) == 0 && flistxattr(fd, NULL, 0, 0) == 0;
 
-  ok = ok && getxattr("/tmp/emu-xattr-no-such-file", "com.example.a", value, sizeof value, 0, 0) == -1 &&
+  ok = ok && getxattr("/tmp/mrun-xattr-no-such-file", "com.example.a", value, sizeof value, 0, 0) == -1 &&
        errno == ENOENT && fgetxattr(999, "com.example.a", value, sizeof value, 0, 0) == -1 && errno == EBADF;
   puts(ok ? "every call failed as it should" : "a call did NOT fail as it should");
   return ok ? 0 : 1;
@@ -70,7 +70,7 @@ int main(void) {
   char value[64];
   int fd;
 
-  snprintf(dir, sizeof dir, "%s/emu-xattr-%d", base, (int)getpid());
+  snprintf(dir, sizeof dir, "%s/mrun-xattr-%d", base, (int)getpid());
   snprintf(file, sizeof file, "%s/f", dir);
   snprintf(link, sizeof link, "%s/l", dir);
   mkdir(dir, 0700);
@@ -147,9 +147,9 @@ int main(void) {
   show("get on the link itself", getxattr(link, "com.example.l", value, sizeof value, 0, XATTR_NOFOLLOW));
 
   /* errors of the file */
-  show("missing file", getxattr("/tmp/emu-xattr-no-such-file", "com.example.a", value, sizeof value, 0, 0));
+  show("missing file", getxattr("/tmp/mrun-xattr-no-such-file", "com.example.a", value, sizeof value, 0, 0));
   show("bad descriptor", fgetxattr(999, "com.example.a", value, sizeof value, 0, 0));
-  show("list of a missing file", listxattr("/tmp/emu-xattr-no-such-file", NULL, 0, 0));
+  show("list of a missing file", listxattr("/tmp/mrun-xattr-no-such-file", NULL, 0, 0));
 
   close(fd);
   unlink(link);

@@ -23,7 +23,7 @@
 #define O_DSYNC 0x400000
 #endif
 
-extern int emu_worker_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*); /* pthread-stubs.c */
+extern int mrun_worker_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*); /* pthread-stubs.c */
 extern ssize_t preadv(int, const struct iovec*, int, off_t);
 extern ssize_t pwritev(int, const struct iovec*, int, off_t);
 
@@ -200,7 +200,7 @@ static int start_worker(void) {
 
   pthread_attr_init(&attr);
   pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-  e = emu_worker_create(&thread, &attr, worker, NULL);
+  e = mrun_worker_create(&thread, &attr, worker, NULL);
   pthread_attr_destroy(&attr);
   if (!e)
     nworkers++;

@@ -1,6 +1,6 @@
 // objc_msgSend and its variants for arm64 and arm64_32. Each one saves the argument registers (x0-x8, q0-q7),
-// asks _emu_objc_lookup (objc-runtime.c) for the method, restores the registers and jumps to it.
-// _emu_objc_lookup gets the address of the saved receiver, which a forwarding target replaces (on arm64_32 the
+// asks _mrun_objc_lookup (objc-runtime.c) for the method, restores the registers and jumps to it.
+// _mrun_objc_lookup gets the address of the saved receiver, which a forwarding target replaces (on arm64_32 the
 // receiver is the low half of the saved x0).
 //
 // Frame: q0-q7 at sp+0..112, x0-x8 at sp+128..192.
@@ -59,7 +59,7 @@ _objc_msgSend:
   SAVE
   add x0, sp, #128
   mov x2, #0
-  bl __emu_objc_lookup
+  bl __mrun_objc_lookup
   RESTORE_JUMP
 Lnil:
   mov x0, #0
@@ -103,7 +103,7 @@ Lsuper:
   SAVE
   add x0, sp, #128
   mov x2, x16
-  bl __emu_objc_lookup
+  bl __mrun_objc_lookup
   RESTORE_JUMP
 
 // method_invoke(receiver, method, args...) calls the method's IMP with its selector in place of the method. A
@@ -202,16 +202,16 @@ _objc_release_x\n:
 #endif
 
 // imp_implementationWithBlock (objc-runtime.c): trampoline i is called as a method (self, _cmd, args...) and calls
-// the block in _emu_objc_block_table[i] as block(self, args...): _cmd is replaced by self, self by the block.
+// the block in _mrun_objc_block_table[i] as block(self, args...): _cmd is replaced by self, self by the block.
 // Each trampoline is 32 bytes long. On arm64_32 pointers and the invoke field (offset 12) are 32 bits wide.
-  .globl __emu_objc_block_trampolines
+  .globl __mrun_objc_block_trampolines
   .p2align 5
-__emu_objc_block_trampolines:
+__mrun_objc_block_trampolines:
   .set ti, 0
   .rept 512
   mov x1, x0
-  adrp x16, __emu_objc_block_table@PAGE
-  add x16, x16, __emu_objc_block_table@PAGEOFF
+  adrp x16, __mrun_objc_block_table@PAGE
+  add x16, x16, __mrun_objc_block_table@PAGEOFF
 #ifdef __LP64__
   ldr x0, [x16, #8*ti]
 #ifdef __arm64e__

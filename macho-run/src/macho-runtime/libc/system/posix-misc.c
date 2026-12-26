@@ -24,7 +24,7 @@ size_t strnlen(const char*, size_t); /* not declared by the iOS 4.2 SDK */
 extern int clock_gettime(int, struct timespec*);
 #endif
 
-extern int emu_dup2(int, int);
+extern int mrun_dup2(int, int);
 extern unsigned char* CC_SHA256(const void* data, uint32_t len, unsigned char* md);
 
 /* The tick of mach_absolute_time is that of mach_timebase_info: 24 MHz on arm64, as on Apple silicon (numer 125,
@@ -331,7 +331,7 @@ typedef unsigned long long sysarg_t; /* a register, also with the 32-bit long of
 typedef unsigned long sysarg_t;
 #endif
 
-long emu_syscall6(const sysarg_t args[6], int number);
+long mrun_syscall6(const sysarg_t args[6], int number);
 
 /* __syscall is the same with a 64-bit result, for calls that return an offset or a pointer. */
 static long syscall_args(int number, va_list ap) {
@@ -340,7 +340,7 @@ static long syscall_args(int number, va_list ap) {
 
   for (int i = 0; i < 6; i++)
     args[i] = va_arg(ap, unsigned long);
-  r = emu_syscall6(args, number);
+  r = mrun_syscall6(args, number);
   if (r < 0 && r >= -4095) {
     errno = (int)-r;
     return -1;

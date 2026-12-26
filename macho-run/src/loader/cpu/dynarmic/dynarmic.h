@@ -197,9 +197,9 @@ private:
     // Other threads read and write these without the lock of the loader.
     std::atomic<uint32_t> reading{0}; // it looks at the regions, see Reading
     std::atomic<bool> stopped{false}; // it is held or has registers to take, and asks the loader after a wait
-    std::atomic<bool> waiting{false}; // it waits in emu_fwait, and its registers do not change
+    std::atomic<bool> waiting{false}; // it waits in mrun_fwait, and its registers do not change
     std::atomic<uint32_t> held{0};    // it is not interrupted in the C library while this is the last signal
-    std::atomic<bool> bySignal{false}; // it waits in emu_fwait_sig, which the wake signal of the host ends
+    std::atomic<bool> bySignal{false}; // it waits in mrun_fwait_sig, which the wake signal of the host ends
     std::atomic<bool> wakeSent{false}; // a wake signal is on its way to the host thread
     pthread_t host{};                 // valid under kickMu while the thread is in kickable
 

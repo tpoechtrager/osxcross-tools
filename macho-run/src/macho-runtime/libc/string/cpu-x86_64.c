@@ -1,9 +1,9 @@
 /* Whether the string and memory functions may use AVX2: the CPU has it (CPUID) and the system saves the YMM registers
-   (XGETBV). The answer is kept in emu_avx2_state: 0 not asked yet, 1 no, 2 yes. A test may set it. It needs no
+   (XGETBV). The answer is kept in mrun_avx2_state: 0 not asked yet, 1 no, 2 yes. A test may set it. It needs no
    initializer and no lock: threads and signal handlers that ask at the same time store the same value. */
 #include <cpuid.h>
 
-unsigned emu_avx2_state;
+unsigned mrun_avx2_state;
 
 static __attribute__((cold, noinline)) int probe_avx2(void) {
   unsigned a, b, c, d, lo, hi;
@@ -25,12 +25,12 @@ static __attribute__((cold, noinline)) int probe_avx2(void) {
   return (b >> 5) & 1u;
 }
 
-int emu_has_avx2(void) {
-  unsigned v = __atomic_load_n(&emu_avx2_state, __ATOMIC_RELAXED);
+int mrun_has_avx2(void) {
+  unsigned v = __atomic_load_n(&mrun_avx2_state, __ATOMIC_RELAXED);
 
   if (!v) {
     v = 1u + (unsigned)probe_avx2();
-    __atomic_store_n(&emu_avx2_state, v, __ATOMIC_RELAXED);
+    __atomic_store_n(&mrun_avx2_state, v, __ATOMIC_RELAXED);
   }
   return v == 2;
 }

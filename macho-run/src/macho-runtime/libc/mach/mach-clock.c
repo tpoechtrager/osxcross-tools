@@ -1,22 +1,22 @@
 /* The clock service of Mach: host_get_clock_service and clock_get_time. The two clocks are ports of the task (so that
    mach_port_deallocate works), SYSTEM_CLOCK the time since the start of the host (without sleep) and CALENDAR_CLOCK
    the time of day. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <mach/clock.h>
 #include <mach/clock_types.h>
 #include <mach/mach.h>
 
-extern int emu_clock_ns(int id, unsigned long long* ns);
-extern void emu_lock(volatile int*);
-extern void emu_unlock(volatile int*);
+extern int mrun_clock_ns(int id, unsigned long long* ns);
+extern void mrun_lock(volatile int*);
+extern void mrun_unlock(volatile int*);
 
 #define HOST_CLOCKS 2
 static mach_port_t ports[HOST_CLOCKS];
 static volatile int lock; /* ports */
-EMU_FORK_LOCK(lock, EMU_RANK_OUTER);
+MRUN_FORK_LOCK(lock, MRUN_RANK_OUTER);
 
 /* Called in the child of fork (fork.c): the child does not have the ports of its parent. */
-void emu_clock_after_fork(void) {
+void mrun_clock_after_fork(void) {
   ports[SYSTEM_CLOCK] = ports[CALENDAR_CLOCK] = 0;
 }
 
@@ -26,7 +26,7 @@ kern_return_t host_get_clock_service(host_t host, clock_id_t id, clock_serv_t* c
   if (id != SYSTEM_CLOCK && id != CALENDAR_CLOCK)
     return KERN_INVALID_ARGUMENT;
 
-  emu_lock(&lock);
+  mrun_lock(&lock);
   mach_port_t port = ports[id];
   kern_return_t kr = KERN_SUCCESS;
 
@@ -40,7 +40,7 @@ kern_return_t host_get_clock_service(host_t host, clock_id_t id, clock_serv_t* c
       ports[id] = port;
   }
 
-  emu_unlock(&lock);
+  mrun_unlock(&lock);
   if (!kr)
     *clock = port;
   return kr;
@@ -57,7 +57,7 @@ kern_return_t clock_get_time(clock_serv_t clock, mach_timespec_t* time) {
   else
     return KERN_INVALID_ARGUMENT;
 
-  if (emu_clock_ns(id, &ns))
+  if (mrun_clock_ns(id, &ns))
     return KERN_FAILURE;
   time->tv_sec = (unsigned int)(ns / 1000000000);
   time->tv_nsec = (clock_res_t)(ns % 1000000000);

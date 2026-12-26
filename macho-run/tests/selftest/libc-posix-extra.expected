@@ -1,4 +1,4 @@
-mkstemps: ok, length 18, suffix .txt, X left 0
+mkstemps: ok, length 19, suffix .txt, X left 0
 mkstemps with the last X in the suffix: ok, X left 1
 mkstemps suffix longer than the name: -1 errno 22
 mkostemps O_CLOEXEC: close-on-exec 1

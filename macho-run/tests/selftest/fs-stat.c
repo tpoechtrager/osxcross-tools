@@ -36,7 +36,7 @@ int main(void) {
   char dir[64], file[96], link[96], dangling[96];
   struct stat st, ls, fs, at;
   struct timespec ts[2] = {{1000000000, 123456789}, {1100000000, 987654321}};
-  snprintf(dir, sizeof dir, "/tmp/emu-fs-stat-%d", (int)getpid());
+  snprintf(dir, sizeof dir, "/tmp/mrun-fs-stat-%d", (int)getpid());
   snprintf(file, sizeof file, "%s/file", dir);
   snprintf(link, sizeof link, "%s/link", dir);
   snprintf(dangling, sizeof dangling, "%s/dangling", dir);

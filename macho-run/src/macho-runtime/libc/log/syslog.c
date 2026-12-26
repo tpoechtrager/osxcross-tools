@@ -11,7 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
-void emu_vsyslog(int priority, const char* format, va_list ap);
+void mrun_vsyslog(int priority, const char* format, va_list ap);
 
 static const char* ident;
 static int options;
@@ -64,7 +64,7 @@ static char* expand_error(const char* format, int error) {
   return out;
 }
 
-void emu_vsyslog(int priority, const char* format, va_list ap) {
+void mrun_vsyslog(int priority, const char* format, va_list ap) {
   static const char* const names[8] = {"Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Info", "Debug"};
   int error = errno;
   int level = priority & LOG_PRIMASK;
@@ -96,22 +96,22 @@ void emu_vsyslog(int priority, const char* format, va_list ap) {
 }
 
 void vsyslog(int priority, const char* format, va_list ap) {
-  emu_vsyslog(priority, format, ap);
+  mrun_vsyslog(priority, format, ap);
 }
 
-void emu_syslog(int priority, const char* format, ...) __asm__("_syslog");
-void emu_syslog_extsn(int priority, const char* format, ...) __asm__("_syslog$DARWIN_EXTSN");
+void mrun_syslog(int priority, const char* format, ...) __asm__("_syslog");
+void mrun_syslog_extsn(int priority, const char* format, ...) __asm__("_syslog$DARWIN_EXTSN");
 
-void emu_syslog(int priority, const char* format, ...) {
+void mrun_syslog(int priority, const char* format, ...) {
   va_list ap;
   va_start(ap, format);
-  emu_vsyslog(priority, format, ap);
+  mrun_vsyslog(priority, format, ap);
   va_end(ap);
 }
 
-void emu_syslog_extsn(int priority, const char* format, ...) {
+void mrun_syslog_extsn(int priority, const char* format, ...) {
   va_list ap;
   va_start(ap, format);
-  emu_vsyslog(priority, format, ap);
+  mrun_vsyslog(priority, format, ap);
   va_end(ap);
 }

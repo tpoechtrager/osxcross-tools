@@ -29,8 +29,8 @@ extern int pthread_override_qos_class_end_np(void*);
 #endif
 
 /* fork is marked unavailable on watchOS. */
-extern pid_t emu_fork(void) __asm("_fork");
-extern int emu_daemon(int, int) __asm("_daemon$1050");
+extern pid_t mrun_fork(void) __asm("_fork");
+extern int mrun_daemon(int, int) __asm("_daemon$1050");
 extern void* malloc_type_malloc(size_t, unsigned long long);
 extern void* malloc_type_calloc(size_t, size_t, unsigned long long);
 extern void* malloc_type_realloc(void*, size_t, unsigned long long);
@@ -231,7 +231,7 @@ static void daemons(int nochdir, int noclose) {
   pipe(fds);
   fcntl(fds[1], F_DUPFD, 10);
   fflush(stdout);
-  pid_t before = emu_fork();
+  pid_t before = mrun_fork();
 
   if (!before) {
     int in[2];
@@ -240,7 +240,7 @@ static void daemons(int nochdir, int noclose) {
     dup2(in[0], 0);
     signal(SIGHUP, SIG_DFL);
     pid_t first = getpid();
-    int r = emu_daemon(nochdir, noclose);
+    int r = mrun_daemon(nochdir, noclose);
     struct stat s, null;
     struct sigaction sa;
     char cwd[256];

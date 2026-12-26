@@ -102,7 +102,7 @@ int main(void) {
 
   // A script with a #! line.
   char script[64];
-  snprintf(script, sizeof script, "/tmp/emu-spawn-%d.sh", (int)getpid());
+  snprintf(script, sizeof script, "/tmp/mrun-spawn-%d.sh", (int)getpid());
   int fd = open(script, O_WRONLY | O_CREAT | O_TRUNC, 0755);
   CHECK(fd >= 0);
   const char* body = "#!/bin/sh\necho script $1\nexit 9\n";

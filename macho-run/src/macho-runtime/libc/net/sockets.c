@@ -11,9 +11,9 @@
 #include <sys/stat.h>
 #include <sys/uio.h>
 #include <unistd.h>
-#include <emunet.h>
+#include <mrunnet.h>
 
-extern int emu_clock_ns(int id, uint64_t* ns);
+extern int mrun_clock_ns(int id, uint64_t* ns);
 
 static long finish(long r) {
   if (r < 0) {
@@ -27,37 +27,37 @@ static long finish(long r) {
 int socket(int domain, int type, int protocol) {
   uint64_t a[8] = {(uint64_t)domain, (uint64_t)type, (uint64_t)protocol};
 
-  return (int)finish(emu_net_call(NET_SOCKET, a));
+  return (int)finish(mrun_net_call(NET_SOCKET, a));
 }
 
 int socketpair(int domain, int type, int protocol, int sv[2]) {
   uint64_t a[8] = {(uint64_t)domain, (uint64_t)type, (uint64_t)protocol, NETARG(sv)};
 
-  return (int)finish(emu_net_call(NET_SOCKETPAIR, a));
+  return (int)finish(mrun_net_call(NET_SOCKETPAIR, a));
 }
 
 int bind(int fd, const struct sockaddr* addr, socklen_t len) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(addr), len};
 
-  return (int)finish(emu_net_call(NET_BIND, a));
+  return (int)finish(mrun_net_call(NET_BIND, a));
 }
 
 int listen(int fd, int backlog) {
   uint64_t a[8] = {(uint64_t)fd, (uint64_t)backlog};
 
-  return (int)finish(emu_net_call(NET_LISTEN, a));
+  return (int)finish(mrun_net_call(NET_LISTEN, a));
 }
 
 int accept(int fd, struct sockaddr* addr, socklen_t* len) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(addr), NETARG(len)};
 
-  return (int)finish(emu_net_call(NET_ACCEPT, a));
+  return (int)finish(mrun_net_call(NET_ACCEPT, a));
 }
 
 int connect(int fd, const struct sockaddr* addr, socklen_t len) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(addr), len};
 
-  return (int)finish(emu_net_call(NET_CONNECT, a));
+  return (int)finish(mrun_net_call(NET_CONNECT, a));
 }
 
 #ifdef CONNECT_DATA_IDEMPOTENT /* not in the headers that the armv6 runtime is built with */
@@ -94,7 +94,7 @@ int connectx(int fd, const sa_endpoints_t* ep, sae_associd_t associd, unsigned f
 ssize_t sendto(int fd, const void* buf, size_t len, int flags, const struct sockaddr* addr, socklen_t alen) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(buf), len, (uint64_t)flags, NETARG(addr), alen};
 
-  return finish(emu_net_call(NET_SENDTO, a));
+  return finish(mrun_net_call(NET_SENDTO, a));
 }
 
 ssize_t send(int fd, const void* buf, size_t len, int flags) {
@@ -104,7 +104,7 @@ ssize_t send(int fd, const void* buf, size_t len, int flags) {
 ssize_t recvfrom(int fd, void* buf, size_t len, int flags, struct sockaddr* addr, socklen_t* alen) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(buf), len, (uint64_t)flags, NETARG(addr), NETARG(alen)};
 
-  return finish(emu_net_call(NET_RECVFROM, a));
+  return finish(mrun_net_call(NET_RECVFROM, a));
 }
 
 ssize_t recv(int fd, void* buf, size_t len, int flags) {
@@ -114,13 +114,13 @@ ssize_t recv(int fd, void* buf, size_t len, int flags) {
 ssize_t sendmsg(int fd, const struct msghdr* msg, int flags) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(msg), (uint64_t)flags};
 
-  return finish(emu_net_call(NET_SENDMSG, a));
+  return finish(mrun_net_call(NET_SENDMSG, a));
 }
 
 ssize_t recvmsg(int fd, struct msghdr* msg, int flags) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(msg), (uint64_t)flags};
 
-  return finish(emu_net_call(NET_RECVMSG, a));
+  return finish(mrun_net_call(NET_RECVMSG, a));
 }
 
 /* The private batch calls of macOS (libuv uses them for UDP): struct msghdr_x is a struct msghdr followed by the
@@ -248,47 +248,47 @@ int sendfile(int fd, int s, off_t offset, off_t* len, struct sf_hdtr* hdtr, int 
 int shutdown(int fd, int how) {
   uint64_t a[8] = {(uint64_t)fd, (uint64_t)how};
 
-  return (int)finish(emu_net_call(NET_SHUTDOWN, a));
+  return (int)finish(mrun_net_call(NET_SHUTDOWN, a));
 }
 
 int getsockname(int fd, struct sockaddr* addr, socklen_t* len) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(addr), NETARG(len)};
 
-  return (int)finish(emu_net_call(NET_GETSOCKNAME, a));
+  return (int)finish(mrun_net_call(NET_GETSOCKNAME, a));
 }
 
 int getpeername(int fd, struct sockaddr* addr, socklen_t* len) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(addr), NETARG(len)};
 
-  return (int)finish(emu_net_call(NET_GETPEERNAME, a));
+  return (int)finish(mrun_net_call(NET_GETPEERNAME, a));
 }
 
 int setsockopt(int fd, int level, int name, const void* value, socklen_t len) {
   uint64_t a[8] = {(uint64_t)fd, (uint64_t)level, (uint64_t)name, NETARG(value), len};
 
-  return (int)finish(emu_net_call(NET_SETSOCKOPT, a));
+  return (int)finish(mrun_net_call(NET_SETSOCKOPT, a));
 }
 
 int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
   uint64_t a[8] = {(uint64_t)fd, (uint64_t)level, (uint64_t)name, NETARG(value), NETARG(len)};
 
-  return (int)finish(emu_net_call(NET_GETSOCKOPT, a));
+  return (int)finish(mrun_net_call(NET_GETSOCKOPT, a));
 }
 
-/* Loaders before interface 3 wait in slices of a millisecond (-EMU_NET_RETRY), so the time that is left is computed
+/* Loaders before interface 3 wait in slices of a millisecond (-MRUN_NET_RETRY), so the time that is left is computed
    here, from the monotonic clock. */
 static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigset_t* mask, int selecting) {
   uint64_t start = 0, now = 0;
 
   if (timeout > 0) {
-    emu_clock_ns(1, &start);
+    mrun_clock_ns(1, &start);
   }
 
   for (;;) {
     int left = timeout;
 
     if (timeout > 0) {
-      emu_clock_ns(1, &now);
+      mrun_clock_ns(1, &now);
 
       uint64_t used = (now - start) / 1000000;
 
@@ -296,9 +296,9 @@ static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigse
     }
 
     uint64_t a[8] = {NETARG(fds), nfds, (uint64_t)(int64_t)left, mask != NULL, mask ? *mask : 0, selecting};
-    long r = emu_net(NET_POLL, a);
+    long r = mrun_net(NET_POLL, a);
 
-    if (r != -EMU_NET_RETRY) {
+    if (r != -MRUN_NET_RETRY) {
       return (int)finish(r);
     }
   }
@@ -373,11 +373,11 @@ static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeva
   int left = timeout;
 
   if (timeout > 0)
-    emu_clock_ns(1, &start);
+    mrun_clock_ns(1, &start);
 
   do {
     if (timeout > 0) {
-      emu_clock_ns(1, &now);
+      mrun_clock_ns(1, &now);
 
       uint64_t used = (now - start) / 1000000;
 
@@ -396,7 +396,7 @@ static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeva
         if (table < 0) {
           uint64_t a[8] = {0};
 
-          table = emu_net(NET_FDTABLESIZE, a);
+          table = mrun_net(NET_FDTABLESIZE, a);
         }
 
         if (p[i].fd >= table) {

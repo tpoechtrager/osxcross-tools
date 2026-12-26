@@ -26,8 +26,8 @@ int main(int argc, char** argv) {
   std::string self = selfExePath();
 
   // The loader is build/loader/macho-run in the macho-run directory.
-  g_emu_dir = !self.empty() ? dirnameOf(dirnameOf(dirnameOf(self))) : std::string(".");
-  g_rt_dir = g_emu_dir + "/build/macho-runtime";
+  g_mrun_dir = !self.empty() ? dirnameOf(dirnameOf(dirnameOf(self))) : std::string(".");
+  g_rt_dir = g_mrun_dir + "/build/macho-runtime";
 
   // Not deleted: with real threads other threads of the loader may still use it when this one ends the run.
   Machine* machine = new Machine(o);

@@ -11,8 +11,8 @@
 #define KEVENT_FLAG_IMMEDIATE 1
 #endif
 
-extern long emu_kqueue(long op, void* block);
-extern int emu_clock_ns(int id, uint64_t* ns);
+extern long mrun_kqueue(long op, void* block);
+extern int mrun_clock_ns(int id, uint64_t* ns);
 
 #define KQ_RETRY 0x4000 /* call again (loaders before interface 3) */
 
@@ -30,7 +30,7 @@ static long finish(long r) {
 int kqueue(void) {
   uint64_t a[8] = {0};
 
-  return (int)finish(emu_kqueue(KQ_CREATE, a));
+  return (int)finish(mrun_kqueue(KQ_CREATE, a));
 }
 
 /* TIMEOUT in nanoseconds, negative for none. FLAVOR: 1 kevent, 2 kevent64 (a kqueue takes only one of them). The
@@ -41,19 +41,19 @@ static int kevent_raw(int kq, const struct kevent64_s* ch, int nch, struct keven
   uint64_t start = 0, now = 0;
 
   if (timeout > 0)
-    emu_clock_ns(6, &start);
+    mrun_clock_ns(6, &start);
 
   for (;;) {
     int64_t left = timeout;
 
     if (timeout > 0) {
-      emu_clock_ns(6, &now);
+      mrun_clock_ns(6, &now);
       left = now - start >= (uint64_t)timeout ? 0 : timeout - (int64_t)(now - start);
     }
 
     uint64_t a[8] = {(uint64_t)kq, (uint64_t)(uintptr_t)ch, (uint64_t)nch, (uint64_t)(uintptr_t)ev,
                      (uint64_t)(int64_t)nev, flags, (uint64_t)left, (uint64_t)flavor};
-    long r = emu_kqueue(KQ_EVENT, a);
+    long r = mrun_kqueue(KQ_EVENT, a);
 
     if (r != -KQ_RETRY)
       return (int)finish(r);

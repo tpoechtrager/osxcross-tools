@@ -117,9 +117,9 @@ static const unsigned char sha256_oid[] = {0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0
 static const unsigned char sha1_oid[] = {0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a};
 
 static const struct ccdigest_info sha256_info = {32, 32, 64, sizeof sha256_oid, sha256_oid,
-                                                 sha256_init, emu_sha256_compress, digest_final};
+                                                 sha256_init, mrun_sha256_compress, digest_final};
 static const struct ccdigest_info sha1_info = {20, 20, 64, sizeof sha1_oid, sha1_oid,
-                                               sha1_init, emu_sha1_compress, digest_final};
+                                               sha1_init, mrun_sha1_compress, digest_final};
 
 const struct ccdigest_info* ccsha256_di(void) {
   return &sha256_info;

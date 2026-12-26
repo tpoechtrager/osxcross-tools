@@ -1,7 +1,7 @@
 /* Finding a character in a string: strchr, strrchr and strstr. All loads are aligned, so none leaves the page of a byte
    that is read, whatever it reads before the start or past the NUL. Long strings are tested four blocks at a time. */
-#ifndef EMU_STRING_FIND_CHAR_H
-#define EMU_STRING_FIND_CHAR_H
+#ifndef MRUN_STRING_FIND_CHAR_H
+#define MRUN_STRING_FIND_CHAR_H
 
 #include "vec.h"
 
@@ -79,7 +79,7 @@ INLINE const byte* find_char(const byte* p, byte c, int reverse) {
     p += 16;
     off = 0;
 #ifdef __x86_64__
-    if (!((uintptr_t)p & 31u) && emu_has_avx2())
+    if (!((uintptr_t)p & 31u) && mrun_has_avx2())
       return char_avx2(p, c, reverse, hit);
 #endif
     if (!((uintptr_t)p & 63u)) {

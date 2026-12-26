@@ -17,7 +17,7 @@
 const char* __progname = "";
 
 /* __libc_init passes argv[0]. */
-void emu_set_progname(const char* argv0) {
+void mrun_set_progname(const char* argv0) {
   const char* slash = strrchr(argv0, '/');
 
   __progname = slash ? slash + 1 : argv0;
@@ -28,7 +28,7 @@ const char* getprogname(void) {
 }
 
 void setprogname(const char* name) {
-  emu_set_progname(name);
+  mrun_set_progname(name);
 }
 
 /* ---- strings ---- */

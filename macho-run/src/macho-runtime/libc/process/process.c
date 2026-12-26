@@ -12,7 +12,7 @@
 #include <sys/resource.h>
 #include <sys/time.h>
 #include <unistd.h>
-#include <emunet.h>
+#include <mrunnet.h>
 
 /* The kinds of the loader (syscalls/syscalls.h). */
 enum { ACT_DUP2 = 1, ACT_OPEN = 2, ACT_CLOSE = 3, ACT_INHERIT = 4, ACT_CHDIR = 5, ACT_FCHDIR = 6 };
@@ -42,12 +42,12 @@ struct request {
   uint32_t mask, def, ignored, pad;
 };
 
-extern int emu_spawn(const struct request*);
-extern int emu_wait(int, int*, int, int64_t*);
-extern long emu_process(long op, long a, long b);
+extern int mrun_spawn(const struct request*);
+extern int mrun_wait(int, int*, int, int64_t*);
+extern long mrun_process(long op, long a, long b);
 #define PTR(p) ((uint64_t)(uintptr_t)(p))
 
-/* The operations of emu_process (loader: Syscalls::sysProcess). */
+/* The operations of mrun_process (loader: Syscalls::sysProcess). */
 enum {
   P_GETUID,
   P_GETEUID,
@@ -64,7 +64,7 @@ enum {
 };
 
 static long proc(long op, long a, long b) {
-  long r = emu_process(op, a, b);
+  long r = mrun_process(op, a, b);
 
   if (r < 0) {
     errno = (int)-r;
@@ -299,7 +299,7 @@ static int spawn(int* pid, const char* path, void* const* file_actions, void* co
     r.def = at->def;
   }
 
-  return emu_spawn(&r);
+  return mrun_spawn(&r);
 }
 
 int posix_spawn(int* pid, const char* path, void* const* actions, void* const* attr,
@@ -339,10 +339,10 @@ pid_t wait4(pid_t pid, int* status, int options, struct rusage* usage) {
   int64_t v[18];
   int r;
 
-  /* -EMU_NET_RETRY: a handler with SA_RESTART interrupted the wait. */
+  /* -MRUN_NET_RETRY: a handler with SA_RESTART interrupted the wait. */
   do {
-    r = emu_wait(pid, status, options, usage ? v : NULL);
-  } while (r == -EMU_NET_RETRY);
+    r = mrun_wait(pid, status, options, usage ? v : NULL);
+  } while (r == -MRUN_NET_RETRY);
 
   if (r < 0) {
     errno = -r;
@@ -376,14 +376,14 @@ int getrusage(int who, struct rusage* usage) {
   return 0;
 }
 
-extern int emu_execve(const char*, char* const[], char* const[], const uint32_t*);
+extern int mrun_execve(const char*, char* const[], char* const[], const uint32_t*);
 extern char** environ;
 
 int execve(const char* path, char* const argv[], char* const envp[]) {
   uint32_t sig[2];
 
   signal_state(&sig[0], &sig[1]);
-  int r = emu_execve(path, argv, envp, sig);
+  int r = mrun_execve(path, argv, envp, sig);
   errno = r < 0 ? -r : EIO;
   return -1;
 }
@@ -396,10 +396,10 @@ pid_t wait(int* status) {
   return waitpid(-1, status, 0);
 }
 
-extern int emu_dup2(int, int);
+extern int mrun_dup2(int, int);
 
 int dup2(int from, int to) {
-  int r = emu_dup2(from, to);
+  int r = mrun_dup2(from, to);
 
   if (r < 0) {
     errno = -r;
@@ -409,10 +409,10 @@ int dup2(int from, int to) {
   return r;
 }
 
-extern int emu_pipe(int*);
+extern int mrun_pipe(int*);
 
 int pipe(int fds[2]) {
-  int r = emu_pipe(fds);
+  int r = mrun_pipe(fds);
 
   if (r < 0) {
     errno = -r;
@@ -587,19 +587,19 @@ int system(const char* command) {
 }
 
 uid_t getuid(void) {
-  return (uid_t)emu_process(P_GETUID, 0, 0);
+  return (uid_t)mrun_process(P_GETUID, 0, 0);
 }
 
 uid_t geteuid(void) {
-  return (uid_t)emu_process(P_GETEUID, 0, 0);
+  return (uid_t)mrun_process(P_GETEUID, 0, 0);
 }
 
 gid_t getgid(void) {
-  return (gid_t)emu_process(P_GETGID, 0, 0);
+  return (gid_t)mrun_process(P_GETGID, 0, 0);
 }
 
 gid_t getegid(void) {
-  return (gid_t)emu_process(P_GETEGID, 0, 0);
+  return (gid_t)mrun_process(P_GETEGID, 0, 0);
 }
 
 int getgroups(int n, gid_t* groups) {

@@ -5,11 +5,11 @@
 #include <sys/types.h>
 #include <termios.h>
 #include <unistd.h>
-#include <emu-extras.h>
+#include <mrun-extras.h>
 
 static long ask(int op, int fd, void* buffer) {
   uint64_t block[8] = {(uint64_t)(int64_t)fd, (uint64_t)(uintptr_t)buffer, 0, 0, 0, 0, 0, 0};
-  long r = emu_extras(op, block);
+  long r = mrun_extras(op, block);
 
   if (r < 0) {
     errno = (int)-r;

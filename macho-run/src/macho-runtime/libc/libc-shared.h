@@ -18,7 +18,7 @@ size_t strnlen(const char*, size_t);
 #include <limits.h>
 #include <inttypes.h>
 #include <unistd.h>
-#include <emu-ptrauth.h>
+#include <mrun-ptrauth.h>
 #include <sys/mman.h>
 #include <math.h>
 /* iPhoneOS 4.x SDK (armv6): macho-runtime/build.sh sets _DONT_USE_CTYPE_INLINE_, because there
@@ -37,14 +37,14 @@ static inline int __isctype(int c, unsigned long f) {
 
 extern void __armv7run_exit(int) __attribute__((noreturn));
 /* The destructors of the thread-local variables of the main thread run first (pthread-stubs.c). */
-extern void emu_tlv_run_dtors(void);
+extern void mrun_tlv_run_dtors(void);
 /* Writes out the buffers of all streams (libc/stdio/stdio.c). */
-extern void emu_stdio_exit(void);
+extern void mrun_stdio_exit(void);
 /* Threads started by pthread_create that have not ended (pthread-stubs.c). */
-extern volatile unsigned emu_threads;
+extern volatile unsigned mrun_threads;
 extern void __armv7run_abort(void) __attribute__((noreturn));
-extern void emu_abort_signal(void); /* signals.c: a handler of SIGABRT */
-extern long emu_discard(void*, size_t); /* frees the pages: madvise keeps their contents, as on Darwin */
+extern void mrun_abort_signal(void); /* signals.c: a handler of SIGABRT */
+extern long mrun_discard(void*, size_t); /* frees the pages: madvise keeps their contents, as on Darwin */
 
 /* Header before each block, 16 bytes on all targets.  size is the usable
    size (a multiple of 16) plus the BLK_* flags; next links free blocks.  */
@@ -54,10 +54,10 @@ struct blk {
 } __attribute__((aligned(16)));
 
 #define BLK_FREE 1
-#define BLK_ALIGNED 2 /* emu_aligned result, next is the real block */
+#define BLK_ALIGNED 2 /* mrun_aligned result, next is the real block */
 /* A block in use has its address, xor this constant, in next (see blk_use). */
 #define BLK_MAGIC ((uintptr_t)0x6d616c6c6f634d4bULL)
-#define BLK_PURGED 4  /* free block above HEAP_CARVE whose pages emu_discard has released */
+#define BLK_PURGED 4  /* free block above HEAP_CARVE whose pages mrun_discard has released */
 #define BLK_REQ 8     /* LP64: bits 32 and up of size are the size that malloc_size reports, divided by 16 */
 #define BLK_FLAGS 15
 #define HEAP_SMALL 1024  /* 16 byte classes up to here */
@@ -155,15 +155,15 @@ extern char** environ;
 extern char** env_owned;
 extern size_t env_owned_count, env_owned_room;
 extern char** env_array;
-size_t emu_heap_size(const void* p);
-uint64_t emu_heap_fork(void); /* libc/process/fork.c */
-void emu_heap_after_fork(uint64_t held, int child);
-extern unsigned long emu_tself(void);
+size_t mrun_heap_size(const void* p);
+uint64_t mrun_heap_fork(void); /* libc/process/fork.c */
+void mrun_heap_after_fork(uint64_t held, int child);
+extern unsigned long mrun_tself(void);
 int isalnum(int), isalpha(int), isblank(int), iscntrl(int), isdigit(int), isgraph(int),
     islower(int);
 int isprint(int), ispunct(int), isspace(int), isupper(int), isxdigit(int), toupper(int),
     tolower(int);
 extern int the_errno;
-/* The locks of the C library (emu_lock): the heap, the atexit list and the environment. The streams of stdio
+/* The locks of the C library (mrun_lock): the heap, the atexit list and the environment. The streams of stdio
    have a lock of their own (libc/stdio/stdio.c). */
 extern volatile int heap_lock, atexit_lock, env_lock;

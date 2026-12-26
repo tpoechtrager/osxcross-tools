@@ -14,7 +14,7 @@ It is built for arm64, arm64e, arm64_32 and x86_64, and reads the same class dat
 Classes, categories, protocols, ARC, weak references, blocks and exceptions work.
 
 - **Sending messages:** `objc-msg-*.S` contains `objc_msgSend` for each architecture.  
-  It saves the arguments, asks `_emu_objc_lookup` in `objc-runtime.c` for the method and jumps to it.
+  It saves the arguments, asks `_mrun_objc_lookup` in `objc-runtime.c` for the method and jumps to it.
 - **Exceptions:** these are C++ exceptions, as on macOS. They need `libc++abi`.  
   With `LIBCXX=0`, the runtime therefore only has a [stand-in](dylibs.md#always-built) for `libobjc`.
 - **Locks:** the comments in `objc-runtime.c` describe their order.  
@@ -22,7 +22,7 @@ Classes, categories, protocols, ARC, weak references, blocks and exceptions work
 
 Queues of libdispatch and handles of `os_log` are Objective-C objects too, but they are created in the C library.  
 The C library contains empty classes for them, and `libobjc` fills them in when it is loaded.  
-C programs therefore do not need `libobjc` ([emu-objc.h](../../../src/macho-runtime/include/emu-objc.h)).
+C programs therefore do not need `libobjc` ([mrun-objc.h](../../../src/macho-runtime/include/mrun-objc.h)).
 
 ## CoreFoundation
 

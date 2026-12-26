@@ -28,8 +28,8 @@ The program only sees Darwin's signal numbers, flags and structures.
 
 1. The loader writes the registers and Darwin's `siginfo_t`, `ucontext_t` and `mcontext` to the stack of the thread,  
    or to its alternate stack.
-2. It sets the program counter to `emu_sigtramp` in the C library, which calls the handler.
-3. `emu_sigtramp` makes the `sigreturn` system call, and the loader restores the registers and the signal mask.
+2. It sets the program counter to `mrun_sigtramp` in the C library, which calls the handler.
+3. `mrun_sigtramp` makes the `sigreturn` system call, and the loader restores the registers and the signal mask.
 
 The handler can change the general registers and the program counter in `uc_mcontext`.  
 Floating-point and SIMD registers are restored too, but the handler does not see them.

@@ -36,26 +36,26 @@ int main(void)
       puts("runs as root: skipped");
       return 0;
     }
-  strcpy(t, "/tmp/emuXXXXXX.txt");
+  strcpy(t, "/tmp/mrunXXXXXX.txt");
   fd = mkstemps(t, 4);
   printf("mkstemps: %s, length %zu, suffix %s, X left %d\n", fd >= 0 ? "ok" : "failed", strlen(t), t + strlen(t) - 4,
          strstr(t, "XXXXXX") != 0);
   close(fd);
   unlink(t);
-  strcpy(t, "/tmp/emuXXXXXX.txt");
+  strcpy(t, "/tmp/mrunXXXXXX.txt");
   fd = mkstemps(t, 5);
   printf("mkstemps with the last X in the suffix: %s, X left %d\n", fd >= 0 ? "ok" : "failed", strstr(t, "X.txt") != 0);
   close(fd);
   unlink(t);
-  strcpy(t, "/tmp/emuXXXXXX");
+  strcpy(t, "/tmp/mrunXXXXXX");
   r("mkstemps suffix longer than the name", mkstemps(t, 40));
   fd = mkostemps(t, 0, O_CLOEXEC);
   printf("mkostemps O_CLOEXEC: close-on-exec %d\n", fd >= 0 ? fcntl(fd, F_GETFD) & FD_CLOEXEC : -1);
   close(fd);
   unlink(t);
-  strcpy(t, "/tmp/emuXXXXXX");
+  strcpy(t, "/tmp/mrunXXXXXX");
   r("mkostemps O_TRUNC", mkostemps(t, 0, O_TRUNC));
-  strcpy(t, "/tmp/emuXXXXXX");
+  strcpy(t, "/tmp/mrunXXXXXX");
   fd = mkostemp(t, O_APPEND);
   printf("mkostemp O_APPEND: append %d\n", fd >= 0 ? (fcntl(fd, F_GETFL) & O_APPEND) != 0 : -1);
   close(fd);

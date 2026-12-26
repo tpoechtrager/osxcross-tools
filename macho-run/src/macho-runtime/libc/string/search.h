@@ -1,6 +1,6 @@
 /* Finding a needle in a span of memory: memmem and strstr. */
-#ifndef EMU_STRING_SEARCH_H
-#define EMU_STRING_SEARCH_H
+#ifndef MRUN_STRING_SEARCH_H
+#define MRUN_STRING_SEARCH_H
 
 #include "compare.h"
 #include "find.h"

@@ -1,6 +1,6 @@
 // The layout of a block object, from Clang's block ABI specification.
-#ifndef EMU_BLOCK_PRIVATE_H
-#define EMU_BLOCK_PRIVATE_H
+#ifndef MRUN_BLOCK_PRIVATE_H
+#define MRUN_BLOCK_PRIVATE_H
 #include <Block.h>
 #include <stdbool.h>
 #include <stdint.h>

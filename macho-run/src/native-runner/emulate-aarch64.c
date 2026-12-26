@@ -2,17 +2,17 @@
 #include "emulate-aarch64.h"
 
 /* An operand: register 31 is the zero register. */
-static uint64_t reg(const struct emu_state* s, unsigned r) {
+static uint64_t reg(const struct mrun_state* s, unsigned r) {
   return r == 31 ? 0 : s->x[r];
 }
 
-static void set_reg(struct emu_state* s, unsigned r, uint64_t value) {
+static void set_reg(struct mrun_state* s, unsigned r, uint64_t value) {
   if (r != 31)
     s->x[r] = value;
 }
 
 /* The base of an address: register 31 is sp, which must be aligned. Returns 0 if it is not. */
-static int base(const struct emu_state* s, unsigned r, uint64_t* address) {
+static int base(const struct mrun_state* s, unsigned r, uint64_t* address) {
   *address = s->x[r];
   return r != 31 || *address % 16 == 0;
 }
@@ -69,7 +69,7 @@ static enum access_result cas(uint64_t address, unsigned size, uint64_t* expecte
   }
 }
 
-static enum emu_result atomic(uint32_t insn, struct emu_state* s) {
+static enum mrun_result atomic(uint32_t insn, struct mrun_state* s) {
 #define SIZES(operation) {access_##operation##1, access_##operation##2, access_##operation##4, access_##operation##8}
   static access_atomic* const operations[][4] = { /* by bits 15 to 12 of the instruction */
       SIZES(ldadd), SIZES(ldclr), SIZES(ldeor), SIZES(ldset), SIZES(ldsmax),
@@ -79,109 +79,109 @@ static enum emu_result atomic(uint32_t insn, struct emu_state* s) {
   uint64_t operand = reg(s, RM(insn)), address, old;
 
   if (!base(s, RN(insn), &address))
-    return EMU_SP_ALIGN;
+    return MRUN_SP_ALIGN;
 
   operand = is_signed ? (uint64_t)sign_extend(operand, size) : zero_extend(operand, size);
   if (operations[op][size](address, operand, &old) == ACCESS_FAULT)
-    return EMU_FAULT;
+    return MRUN_FAULT;
 
   set_reg(s, RD(insn), old);
-  return EMU_DONE;
+  return MRUN_DONE;
 }
 
-static enum emu_result compare_and_swap(uint32_t insn, struct emu_state* s) {
+static enum mrun_result compare_and_swap(uint32_t insn, struct mrun_state* s) {
   uint64_t value = reg(s, RM(insn)), address;
 
   if (!base(s, RN(insn), &address))
-    return EMU_SP_ALIGN;
+    return MRUN_SP_ALIGN;
   if (cas(address, insn >> 30, &value, reg(s, RD(insn))) == ACCESS_FAULT)
-    return EMU_FAULT;
+    return MRUN_FAULT;
 
   set_reg(s, RM(insn), value);
-  return EMU_DONE;
+  return MRUN_DONE;
 }
 
-static enum emu_result compare_and_swap_pair(uint32_t insn, struct emu_state* s) {
+static enum mrun_result compare_and_swap_pair(uint32_t insn, struct mrun_state* s) {
   unsigned rs = RM(insn), rt = RD(insn);
   uint64_t value[2] = {reg(s, rs), reg(s, rs + 1)}, address;
 
   if (!base(s, RN(insn), &address))
-    return EMU_SP_ALIGN;
+    return MRUN_SP_ALIGN;
 
   if (insn >> 30 & 1) {
     if (access_cas16(address, value, reg(s, rt), reg(s, rt + 1)) == ACCESS_FAULT)
-      return EMU_FAULT;
+      return MRUN_FAULT;
   } else { /* two words: one access of 8 bytes */
     value[0] = (uint32_t)value[0] | value[1] << 32;
     if (access_cas8(address, value, (uint32_t)reg(s, rt) | reg(s, rt + 1) << 32) == ACCESS_FAULT)
-      return EMU_FAULT;
+      return MRUN_FAULT;
     value[1] = value[0] >> 32;
     value[0] = (uint32_t)value[0];
   }
 
   set_reg(s, rs, value[0]);
   set_reg(s, rs + 1, value[1]);
-  return EMU_DONE;
+  return MRUN_DONE;
 }
 
-static enum emu_result load_acquire(uint32_t insn, struct emu_state* s) {
+static enum mrun_result load_acquire(uint32_t insn, struct mrun_state* s) {
   uint64_t address, value;
 
   if (!base(s, RN(insn), &address))
-    return EMU_SP_ALIGN;
+    return MRUN_SP_ALIGN;
   if (load(address, insn >> 30, &value) == ACCESS_FAULT)
-    return EMU_FAULT;
+    return MRUN_FAULT;
 
   set_reg(s, RD(insn), value);
-  return EMU_DONE;
+  return MRUN_DONE;
 }
 
 /* ldapur and stlur: a signed offset of 9 bits, and loads that extend the sign. */
-static enum emu_result load_store_offset(uint32_t insn, struct emu_state* s) {
+static enum mrun_result load_store_offset(uint32_t insn, struct mrun_state* s) {
   unsigned size = insn >> 30, opc = insn >> 22 & 3;
   uint64_t address, value;
 
   if (!base(s, RN(insn), &address))
-    return EMU_SP_ALIGN;
+    return MRUN_SP_ALIGN;
   address += (uint64_t)((int64_t)((uint64_t)insn << 43) >> 55);
 
   if (opc == 0)
-    return store(address, size, reg(s, RD(insn))) == ACCESS_FAULT ? EMU_FAULT : EMU_DONE;
+    return store(address, size, reg(s, RD(insn))) == ACCESS_FAULT ? MRUN_FAULT : MRUN_DONE;
 
   if (load(address, size, &value) == ACCESS_FAULT)
-    return EMU_FAULT;
+    return MRUN_FAULT;
   if (opc == 2)
     value = (uint64_t)sign_extend(value, size);
   if (opc == 3)
     value = (uint32_t)sign_extend(value, size);
 
   set_reg(s, RD(insn), value);
-  return EMU_DONE;
+  return MRUN_DONE;
 }
 
 /* ldlar and stllr of LOR. */
-static enum emu_result load_store_ordered(uint32_t insn, struct emu_state* s) {
+static enum mrun_result load_store_ordered(uint32_t insn, struct mrun_state* s) {
   unsigned size = insn >> 30;
   uint64_t address, value;
 
   if (!base(s, RN(insn), &address))
-    return EMU_SP_ALIGN;
+    return MRUN_SP_ALIGN;
 
   if (!(insn >> 22 & 1))
-    return store(address, size, reg(s, RD(insn))) == ACCESS_FAULT ? EMU_FAULT : EMU_DONE;
+    return store(address, size, reg(s, RD(insn))) == ACCESS_FAULT ? MRUN_FAULT : MRUN_DONE;
 
   if (load(address, size, &value) == ACCESS_FAULT)
-    return EMU_FAULT;
+    return MRUN_FAULT;
 
   set_reg(s, RD(insn), value);
-  return EMU_DONE;
+  return MRUN_DONE;
 }
 
 static uint64_t rotate_right(uint64_t value, unsigned n) {
   return value >> n | value << (-n & 63);
 }
 
-static void sha3(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
+static void sha3(enum a64_kind kind, uint32_t insn, struct mrun_state* s) {
   const uint64_t *n = s->v[RN(insn)], *m = s->v[RM(insn)], *a = s->v[RA(insn)];
   uint64_t result[2];
 
@@ -209,7 +209,7 @@ static uint32_t word(const uint64_t* v, unsigned i) {
   return (uint32_t)(v[i / 2] >> i % 2 * 32);
 }
 
-static void dot_product(enum a64_kind kind, uint32_t insn, struct emu_state* s) {
+static void dot_product(enum a64_kind kind, uint32_t insn, struct mrun_state* s) {
   const uint64_t *n = s->v[RN(insn)], *m = s->v[RM(insn)], *d = s->v[RD(insn)];
   unsigned words = insn >> 30 & 1 ? 4 : 2, is_unsigned = insn >> 29 & 1;
   unsigned element = (insn >> 11 & 1) << 1 | (insn >> 21 & 1);
@@ -237,7 +237,7 @@ static int64_t element(const uint64_t* v, unsigned i, unsigned size) {
 
 /* sqrdmlah and sqrdmlsh of halfwords and words: D plus or minus twice the product, rounded, the upper half of that
  * with saturation. QC of FPSR records a saturation. */
-static void rounding_multiply_add(uint32_t insn, struct emu_state* s) {
+static void rounding_multiply_add(uint32_t insn, struct mrun_state* s) {
   unsigned size = insn >> 22 & 3, bits = 8u << size, rm = RM(insn), index = 0;
   int scalar = insn >> 28 & 1, by_element = insn >> 24 & 1;
   unsigned lanes = scalar ? 1 : (insn >> 30 & 1 ? 128 : 64) / bits;
@@ -310,8 +310,8 @@ static uint64_t extract(const uint64_t* pair, unsigned at, unsigned size) {
   return zero_extend((uint64_t)(all >> at * 8), size);
 }
 
-static enum emu_result update(uint64_t address, unsigned size, unsigned op, uint64_t operand, uint64_t expected,
-                              uint64_t* old) {
+static enum mrun_result update(uint64_t address, unsigned size, unsigned op, uint64_t operand, uint64_t expected,
+                               uint64_t* old) {
   uint64_t start = address & ~15ull, now[2] = {0, 0};
   unsigned at = address & 15;
   unsigned __int128 mask = (unsigned __int128)zero_extend(~0ull, size) << at * 8;
@@ -324,37 +324,37 @@ static enum emu_result update(uint64_t address, unsigned size, unsigned op, uint
 
     switch (access_cas16(start, now, (uint64_t)next, (uint64_t)(next >> 64))) {
       case ACCESS_DONE:
-        return EMU_DONE;
+        return MRUN_DONE;
       case ACCESS_DIFFERENT:
         break;
       default: /* memory that is only readable: each half is one access */
         if (op != OP_LOAD || access_load8(start, now) == ACCESS_FAULT || access_load8(start + 8, now + 1) == ACCESS_FAULT)
-          return EMU_FAULT;
+          return MRUN_FAULT;
         *old = extract(now, at, size);
-        return EMU_DONE;
+        return MRUN_DONE;
     }
   }
 }
 
-enum emu_result emulate_unaligned(uint32_t insn, struct emu_state* s, struct emu_exclusive* x, uint64_t* where) {
+enum mrun_result emulate_unaligned(uint32_t insn, struct mrun_state* s, struct mrun_exclusive* x, uint64_t* where) {
   unsigned size = insn >> 30, rt = RD(insn), rs = RM(insn), is_load = insn >> 22 & 1;
   uint64_t address = s->x[RN(insn)], old;
   enum a64_kind kind = a64_decode(insn);
-  enum emu_result result;
+  enum mrun_result result;
 
   if (RN(insn) == 31 && address % 16)
-    return EMU_UNKNOWN;
+    return MRUN_UNKNOWN;
   if (kind == A64_LDAPUR)
     address += (uint64_t)((int64_t)((uint64_t)insn << 43) >> 55);
   if (address % 16 + (1u << size) > 16)
-    return EMU_UNKNOWN;
+    return MRUN_UNKNOWN;
   *where = address;
 
   if (kind == A64_ATOMIC || kind == A64_CAS) {
     int is_cas = kind == A64_CAS;
 
     result = update(address, size, is_cas ? OP_CAS : insn >> 12 & 15, reg(s, is_cas ? rt : rs), reg(s, rs), &old);
-    if (result == EMU_DONE)
+    if (result == MRUN_DONE)
       set_reg(s, is_cas ? rs : rt, old);
     return result;
   }
@@ -362,10 +362,10 @@ enum emu_result emulate_unaligned(uint32_t insn, struct emu_state* s, struct emu
   if ((insn & 0x3fa00000) == 0x08000000 && !is_load) { /* stxr, stlxr */
     if (x->size != size + 1 || x->address != address) {
       set_reg(s, rs, 1);
-      return EMU_DONE;
+      return MRUN_DONE;
     }
     result = update(address, size, OP_CAS, reg(s, rt), x->value, &old);
-    if (result == EMU_DONE) {
+    if (result == MRUN_DONE) {
       set_reg(s, rs, old != x->value);
       x->size = 0;
     }
@@ -387,10 +387,10 @@ enum emu_result emulate_unaligned(uint32_t insn, struct emu_state* s, struct emu
   } else if ((insn & 0x3fa00000) == 0x08800000) { /* stlr, stllr */
     return update(address, size, OP_SWAP, reg(s, rt), 0, &old);
   } else {
-    return EMU_UNKNOWN;
+    return MRUN_UNKNOWN;
   }
 
-  if (result == EMU_DONE) {
+  if (result == MRUN_DONE) {
     set_reg(s, rt, old);
     if ((insn & 0x3fa00000) == 0x08000000) {
       x->address = address;
@@ -401,7 +401,7 @@ enum emu_result emulate_unaligned(uint32_t insn, struct emu_state* s, struct emu
   return result;
 }
 
-enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
+enum mrun_result emulate_insn(uint32_t insn, struct mrun_state* s) {
   enum a64_kind kind = a64_decode(insn);
 
   switch (kind) {
@@ -420,29 +420,29 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
     case A64_RAX1:
     case A64_XAR:
       if (!s->v)
-        return EMU_UNKNOWN;
+        return MRUN_UNKNOWN;
       sha3(kind, insn, s);
-      return EMU_DONE;
+      return MRUN_DONE;
     case A64_DOT:
     case A64_DOT_ELEMENT:
       if (!s->v)
-        return EMU_UNKNOWN;
+        return MRUN_UNKNOWN;
       dot_product(kind, insn, s);
-      return EMU_DONE;
+      return MRUN_DONE;
     case A64_RDM:
       if (!s->v)
-        return EMU_UNKNOWN;
+        return MRUN_UNKNOWN;
       rounding_multiply_add(insn, s);
-      return EMU_DONE;
+      return MRUN_DONE;
     case A64_FCMA:
       if (!s->v)
-        return EMU_UNKNOWN;
+        return MRUN_UNKNOWN;
       if ((insn >> 22 & 3) == 1)
         return emulate_half(kind, insn, s);
       return emulate_float(kind, insn, s);
     case A64_JSCVT:
     case A64_FRINTTS:
-      return s->v ? emulate_float(kind, insn, s) : EMU_UNKNOWN;
+      return s->v ? emulate_float(kind, insn, s) : MRUN_UNKNOWN;
     case A64_AES:
     case A64_PMULL:
     case A64_SHA1:
@@ -467,8 +467,8 @@ enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
       return load_store_ordered(insn, s);
     case A64_FP16:
     case A64_FHM:
-      return s->v ? emulate_half(kind, insn, s) : EMU_UNKNOWN;
+      return s->v ? emulate_half(kind, insn, s) : MRUN_UNKNOWN;
     default:
-      return EMU_UNKNOWN;
+      return MRUN_UNKNOWN;
   }
 }

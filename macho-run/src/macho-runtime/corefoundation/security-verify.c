@@ -1,10 +1,10 @@
-// emu_sec_verify with LibreSSL, for the policies of TLS servers and clients and the basic X.509 policy. LibreSSL
+// mrun_sec_verify with LibreSSL, for the policies of TLS servers and clients and the basic X.509 policy. LibreSSL
 // builds the path to an anchor and checks signatures, dates, name constraints and the certificates below the anchor.
 // The checks here add what it leaves out, mostly for the anchor, and the rules of macOS for servers that need no
 // other data. Not checked: Certificate Transparency, revocation, the public suffix list and the 398 days that macOS
 // allows below its own anchors.
 //
-// Each step returns false and says why with fail(). emu_sec_verify trusts only when all of them returned true.
+// Each step returns false and says why with fail(). mrun_sec_verify trusts only when all of them returned true.
 #include <arpa/inet.h>
 #include <math.h>
 #include <openssl/err.h>
@@ -259,7 +259,7 @@ static const STACK_OF(X509) * decodeHost(CFArrayRef list) {
 }
 
 // Every policy has to be one that is checked here, and one of them more than a revocation policy.
-static bool checkPolicies(Evaluation* e, const EmuSecTrustInput* input, Purposes* purposes) {
+static bool checkPolicies(Evaluation* e, const MrunSecTrustInput* input, Purposes* purposes) {
   bool basic = false;
 
   e->text = "macho-run cannot verify certificates for this policy";
@@ -285,7 +285,7 @@ static bool checkPolicies(Evaluation* e, const EmuSecTrustInput* input, Purposes
     return fail(e, ServiceNotAvailable, NULL);
   }
 
-  if (input->revocationFlags & EmuSecRequireRevocation) {
+  if (input->revocationFlags & MrunSecRequireRevocation) {
     e->text = "macho-run cannot check whether certificates were revoked";
     return fail(e, IncompleteRevocationCheck, NULL);
   }
@@ -327,7 +327,7 @@ static bool addAnchors(Evaluation* e, const STACK_OF(X509) * list) {
 
 // The anchors of the caller, and those of the host unless they do not count. A certificate that cannot be decoded is no
 // anchor.
-static bool readAnchors(Evaluation* e, const EmuSecTrustInput* input) {
+static bool readAnchors(Evaluation* e, const MrunSecTrustInput* input) {
   e->anchors = X509_STORE_new();
 
   if (!e->anchors) {
@@ -859,14 +859,14 @@ static bool checkHosts(Evaluation* e, CFArrayRef policies) {
 }
 
 // One evaluation for PURPOSE with every check.
-static bool verifyFor(Evaluation* e, const EmuSecTrustInput* input, int purpose) {
+static bool verifyFor(Evaluation* e, const MrunSecTrustInput* input, int purpose) {
   e->purpose = purpose;
   return buildChain(e, input->date) && checkAnchor(e) && checkCertificates(e) &&
          (purpose != X509_PURPOSE_SSL_SERVER || checkLeaf(e)) && checkHosts(e, input->policies);
 }
 
 // The policies of a server and a client both have to be satisfied. Either of them includes the basic policy.
-static bool verifyPurposes(Evaluation* e, const EmuSecTrustInput* input, Purposes purposes) {
+static bool verifyPurposes(Evaluation* e, const MrunSecTrustInput* input, Purposes purposes) {
   if (!purposes.server && !purposes.client) {
     return verifyFor(e, input, 0);
   }
@@ -976,7 +976,7 @@ static CFErrorRef createError(const Evaluation* e) {
   return error;
 }
 
-bool emu_sec_verify(const EmuSecTrustInput* input, CFArrayRef* chain, CFErrorRef* error) {
+bool mrun_sec_verify(const MrunSecTrustInput* input, CFArrayRef* chain, CFErrorRef* error) {
   Evaluation e = {.code = NotTrusted};
   Purposes purposes = {false, false};
   bool trusted = false;

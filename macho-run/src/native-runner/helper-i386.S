@@ -9,8 +9,8 @@ _start:
   ud2
 
 # rt_sigreturn, the return address of the SIGSYS handler: it must lie inside the image (seccomp filter)
-  .globl    emu_restorer
-emu_restorer:
+  .globl    mrun_restorer
+mrun_restorer:
   movl      $173, %eax
   int       $0x80
   ud2
@@ -37,10 +37,10 @@ sc:
   popl      %ebx
   ret
 
-# emu_jump(regs): all general registers from the block (eax, ecx, edx, ebx, esi, edi, ebp, esp, eip). The eip goes
+# mrun_jump(regs): all general registers from the block (eax, ecx, edx, ebx, esi, edi, ebp, esp, eip). The eip goes
 # through the word below the new esp, which is free.
-  .globl    emu_jump
-emu_jump:
+  .globl    mrun_jump
+mrun_jump:
   movl      4(%esp), %eax
   movl      28(%eax), %esp
   pushl     32(%eax)
@@ -53,10 +53,10 @@ emu_jump:
   movl      (%eax), %eax
   ret
 
-# long emu_clone(flags, stack, ctid, fn, arg): clone(2) with CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg)
+# long mrun_clone(flags, stack, ctid, fn, arg): clone(2) with CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg)
 # on the new stack and never returns; the parent gets the result of the system call.
-  .globl    emu_clone
-emu_clone:
+  .globl    mrun_clone
+mrun_clone:
   pushl     %ebx
   pushl     %esi
   pushl     %edi

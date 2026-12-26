@@ -1,6 +1,6 @@
 /* The length of a string without a bound: strlen, and the needle of strstr. */
-#ifndef EMU_STRING_LENGTH_H
-#define EMU_STRING_LENGTH_H
+#ifndef MRUN_STRING_LENGTH_H
+#define MRUN_STRING_LENGTH_H
 
 #include "vec.h"
 
@@ -77,7 +77,7 @@ INLINE size_t string_length(const byte* s) {
       return i + k;
     i += 16;
   }
-  if (emu_has_avx2())
+  if (mrun_has_avx2())
     return i + length_avx2(s + i);
 #endif
   while ((uintptr_t)(s + i) & 63u) {

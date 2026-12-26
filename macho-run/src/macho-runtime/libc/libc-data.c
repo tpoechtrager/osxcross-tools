@@ -1,11 +1,11 @@
 /* The variables that the units of the C library share, in one unit (libc_data.o). */
 #include "libc-shared.h"
 
-#include <emu-fork.h>
+#include <mrun-fork.h>
 volatile int heap_lock, atexit_lock, env_lock;
-EMU_FORK_LOCK(heap_lock, EMU_RANK_HEAP);
-EMU_FORK_LOCK(atexit_lock, EMU_RANK_LIST);
-EMU_FORK_LOCK(env_lock, EMU_RANK_ENV);
+MRUN_FORK_LOCK(heap_lock, MRUN_RANK_HEAP);
+MRUN_FORK_LOCK(atexit_lock, MRUN_RANK_LIST);
+MRUN_FORK_LOCK(env_lock, MRUN_RANK_ENV);
 struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS];
 char *heap_cur, *heap_end;
 struct heap_cache heap_caches[HEAP_CACHES];

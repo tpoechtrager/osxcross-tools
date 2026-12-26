@@ -1,5 +1,5 @@
-// objc_msgSend and its variants for x86_64. Each one saves the argument registers, asks _emu_objc_lookup
-// (objc-runtime.c) for the method, restores the registers and jumps to it. _emu_objc_lookup gets the address of
+// objc_msgSend and its variants for x86_64. Each one saves the argument registers, asks _mrun_objc_lookup
+// (objc-runtime.c) for the method, restores the registers and jumps to it. _mrun_objc_lookup gets the address of
 // the saved receiver, which a forwarding target replaces.
 //
 // Frame below %rbp: xmm0-7 at 0..112, rdi rsi rdx rcx r8 r9 rax at 128..176 (from %rsp).
@@ -57,7 +57,7 @@ _objc_msgSend:
   SAVE
   leaq 128(%rsp), %rdi
   xorl %edx, %edx
-  callq __emu_objc_lookup
+  callq __mrun_objc_lookup
   RESTORE_JUMP
 Lnil:
   xorl %eax, %eax
@@ -94,7 +94,7 @@ _objc_msgSend_stret:
   movq %rdx, %rsi
   leaq 136(%rsp), %rdi
   xorl %edx, %edx
-  callq __emu_objc_lookup_stret
+  callq __mrun_objc_lookup_stret
   RESTORE_JUMP
 Lnil_stret:
   movq %rdi, %rax
@@ -119,7 +119,7 @@ Lsuper:
   SAVE
   leaq 128(%rsp), %rdi
   movq %r10, %rdx
-  callq __emu_objc_lookup
+  callq __mrun_objc_lookup
   RESTORE_JUMP
 
   .globl _objc_msgSendSuper_stret
@@ -140,17 +140,17 @@ Lsuper_stret:
   leaq 136(%rsp), %rdi
   movq 144(%rsp), %rsi
   movq %r10, %rdx
-  callq __emu_objc_lookup_stret
+  callq __mrun_objc_lookup_stret
   RESTORE_JUMP
 
 // An unrecognized message with a result in memory: the receiver and the selector move to the first two arguments.
-  .globl __emu_objc_unrecognized_stret
-  .private_extern __emu_objc_unrecognized_stret
+  .globl __mrun_objc_unrecognized_stret
+  .private_extern __mrun_objc_unrecognized_stret
   .p2align 4
-__emu_objc_unrecognized_stret:
+__mrun_objc_unrecognized_stret:
   movq %rsi, %rdi
   movq %rdx, %rsi
-  jmp __emu_objc_unrecognized
+  jmp __mrun_objc_unrecognized
 
 // method_invoke(receiver, method, args...) calls the method's IMP with its selector in place of the method.
   .globl _method_invoke
@@ -180,15 +180,15 @@ __objc_msgForward_stret:
   jmp _objc_msgSend_stret
 
 // imp_implementationWithBlock (objc-runtime.c): trampoline i is called as a method (self, _cmd, args...) and calls
-// the block in _emu_objc_block_table[i] as block(self, args...): _cmd is replaced by self, self by the block.
+// the block in _mrun_objc_block_table[i] as block(self, args...): _cmd is replaced by self, self by the block.
 // Each trampoline is 16 bytes long.
-  .globl __emu_objc_block_trampolines
+  .globl __mrun_objc_block_trampolines
   .p2align 4
-__emu_objc_block_trampolines:
+__mrun_objc_block_trampolines:
   .set ti, 0
   .rept 512
   movq %rdi, %rsi
-  movq __emu_objc_block_table+8*ti(%rip), %rdi
+  movq __mrun_objc_block_table+8*ti(%rip), %rdi
   jmpq *16(%rdi)
   .p2align 4
   .set ti, ti+1

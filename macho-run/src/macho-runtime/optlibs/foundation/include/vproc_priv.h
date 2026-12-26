@@ -1,6 +1,6 @@
 // launchd's transactions. There is no launchd: foundation/compat.c.
-#ifndef EMU_VPROC_PRIV_H
-#define EMU_VPROC_PRIV_H
+#ifndef MRUN_VPROC_PRIV_H
+#define MRUN_VPROC_PRIV_H
 #include <stddef.h>
 #include <stdint.h>
 #include <vproc.h>

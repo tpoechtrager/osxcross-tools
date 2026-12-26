@@ -1,13 +1,13 @@
 /* The 48-bit linear congruential generators of POSIX (drand48 and the others), as macOS has them. */
-#include <emu-fork.h>
+#include <mrun-fork.h>
 #include <stddef.h>
 #include <stdint.h>
 
-extern void emu_lock(volatile int* lock);
-extern void emu_unlock(volatile int* lock);
+extern void mrun_lock(volatile int* lock);
+extern void mrun_unlock(volatile int* lock);
 
 static volatile int rand48_lock;
-EMU_FORK_LOCK(rand48_lock, EMU_RANK_VALUE);
+MRUN_FORK_LOCK(rand48_lock, MRUN_RANK_VALUE);
 static unsigned short x48[3] = {0x330e, 0xabcd, 0x1234};
 static unsigned short a48[3] = {0xe66d, 0xdeec, 0x5};
 static unsigned short c48 = 0xb;
@@ -42,23 +42,23 @@ long jrand48(unsigned short xsubi[3]) {
 }
 
 double drand48(void) {
-  emu_lock(&rand48_lock);
+  mrun_lock(&rand48_lock);
   double r = erand48(x48);
-  emu_unlock(&rand48_lock);
+  mrun_unlock(&rand48_lock);
   return r;
 }
 
 long lrand48(void) {
-  emu_lock(&rand48_lock);
+  mrun_lock(&rand48_lock);
   long r = nrand48(x48);
-  emu_unlock(&rand48_lock);
+  mrun_unlock(&rand48_lock);
   return r;
 }
 
 long mrand48(void) {
-  emu_lock(&rand48_lock);
+  mrun_lock(&rand48_lock);
   long r = jrand48(x48);
-  emu_unlock(&rand48_lock);
+  mrun_unlock(&rand48_lock);
   return r;
 }
 
@@ -70,33 +70,33 @@ static void reset48(void) {
 }
 
 void srand48(long seed) {
-  emu_lock(&rand48_lock);
+  mrun_lock(&rand48_lock);
   reset48();
   x48[0] = 0x330e;
   x48[1] = (unsigned short)seed;
   x48[2] = (unsigned short)((unsigned long)seed >> 16);
-  emu_unlock(&rand48_lock);
+  mrun_unlock(&rand48_lock);
 }
 
 unsigned short* seed48(unsigned short xseed[3]) {
   static unsigned short sseed[3];
 
-  emu_lock(&rand48_lock);
+  mrun_lock(&rand48_lock);
   reset48();
   for (int i = 0; i < 3; i++) {
     sseed[i] = x48[i];
     x48[i] = xseed[i];
   }
-  emu_unlock(&rand48_lock);
+  mrun_unlock(&rand48_lock);
   return sseed;
 }
 
 void lcong48(unsigned short p[7]) {
-  emu_lock(&rand48_lock);
+  mrun_lock(&rand48_lock);
   for (int i = 0; i < 3; i++) {
     x48[i] = p[i];
     a48[i] = p[3 + i];
   }
   c48 = p[6];
-  emu_unlock(&rand48_lock);
+  mrun_unlock(&rand48_lock);
 }

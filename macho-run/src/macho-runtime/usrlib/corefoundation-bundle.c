@@ -12,8 +12,8 @@ typedef long CFIndex;
 typedef unsigned char Boolean;
 
 // The class pointer of a constant CFString literal; dsymutil only takes the address.
-EXPORT char emu_cfstring_class[64] __asm__("___CFConstantStringClassReference");
-EXPORT CFTypeRef emu_allocator_default __asm__("_kCFAllocatorDefault");
+EXPORT char mrun_cfstring_class[64] __asm__("___CFConstantStringClassReference");
+EXPORT CFTypeRef mrun_allocator_default __asm__("_kCFAllocatorDefault");
 
 EXPORT CFTypeRef CFURLCreateFromFileSystemRepresentation(CFTypeRef alloc, const unsigned char* path, CFIndex length, Boolean dir) {
   (void)alloc;

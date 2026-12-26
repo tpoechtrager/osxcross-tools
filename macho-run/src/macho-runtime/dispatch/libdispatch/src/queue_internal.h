@@ -957,7 +957,7 @@ dispatch_queue_attr_info_t _dispatch_queue_attr_to_info(dispatch_queue_attr_t);
 #if DISPATCH_SIZEOF_PTR == 8
 #define DISPATCH_CONTINUATION_HEADER(x) \
 	union { \
-		const void *OS_OBJECT_EMU_ISA do_vtable; \
+		const void *OS_OBJECT_MRUN_ISA do_vtable; \
 		uintptr_t dc_flags; \
 	}; \
 	union { \
@@ -981,7 +981,7 @@ dispatch_queue_attr_info_t _dispatch_queue_attr_to_info(dispatch_queue_attr_t);
 	}; \
 	struct voucher_s *dc_voucher; \
 	union { \
-		const void *OS_OBJECT_EMU_ISA do_vtable; \
+		const void *OS_OBJECT_MRUN_ISA do_vtable; \
 		uintptr_t dc_flags; \
 	}; \
 	struct dispatch_##x##_s *volatile do_next; \
@@ -991,7 +991,7 @@ dispatch_queue_attr_info_t _dispatch_queue_attr_to_info(dispatch_queue_attr_t);
 #else
 #define DISPATCH_CONTINUATION_HEADER(x) \
 	union { \
-		const void *OS_OBJECT_EMU_ISA do_vtable; \
+		const void *OS_OBJECT_MRUN_ISA do_vtable; \
 		uintptr_t dc_flags; \
 	}; \
 	union { \

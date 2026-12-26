@@ -31,7 +31,7 @@
 #include "syscalls/host-terminal.h"
 #include "support/fds.h"
 #include "support/interface.h"
-#include "../../../macho-runtime/include/emu-interface.h"
+#include "../../../macho-runtime/include/mrun-interface.h"
 #include "support/process-times.h"
 #include "core/cpu-features.h"
 #include "cpu/cpu.h"
@@ -238,7 +238,7 @@ void NativeCpu::setRecord(uint64_t id, int number) {
 }
 
 // A signal for the whole helper goes to any of its threads that does not block SIGALRM, mostly the first one; a
-// thread that loops on calls that the helper serves itself (emu_fwait) would rarely get it.
+// thread that loops on calls that the helper serves itself (mrun_fwait) would rarely get it.
 void NativeCpu::kickThread(uint64_t id) {
   if (real) {
     std::lock_guard<std::mutex> l(tidMu);
@@ -547,10 +547,10 @@ static long long helperInterface(const std::string& path) {
     close(fd);
   }
 
-  for (ssize_t i = 0; i + (ssize_t)sizeof(struct emu_interface) <= n; i++) {
+  for (ssize_t i = 0; i + (ssize_t)sizeof(struct mrun_interface) <= n; i++) {
     if (memcmp(head + i, MACHO_RUN_INTERFACE_TAG, sizeof MACHO_RUN_INTERFACE_TAG) == 0) {
       uint32_t number;
-      memcpy(&number, head + i + offsetof(struct emu_interface, number), sizeof number);
+      memcpy(&number, head + i + offsetof(struct mrun_interface, number), sizeof number);
       return number;
     }
   }
@@ -567,7 +567,7 @@ void NativeCpu::launch() {
   }
 
   self.resize(n);
-  std::string path = g_emu_dir + "/build/native-runner/" + helper;
+  std::string path = g_mrun_dir + "/build/native-runner/" + helper;
 
   if (access(path.c_str(), X_OK) != 0) {
     throw Fail(EXIT_BAD_IMAGE, "cannot run " + path + " (build it with make native)");

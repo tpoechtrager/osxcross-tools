@@ -17,11 +17,11 @@ extern char eh_start[] __asm("section$start$__TEXT$__eh_frame");
 extern char eh_end[] __asm("section$end$__TEXT$__eh_frame");
 extern char mh_header[] __asm("__mh_execute_header");
 
-bool emu_find_unwind_sections(void* addr, struct dyld_unwind_sections* info);
+bool mrun_find_unwind_sections(void* addr, struct dyld_unwind_sections* info);
 
 bool _dyld_find_unwind_sections(void* addr, struct dyld_unwind_sections* info) {
   /* A dyld-linked program: the loader has written its images (dyld-images.c). */
-  if (emu_find_unwind_sections(addr, info))
+  if (mrun_find_unwind_sections(addr, info))
     return true;
   (void)addr;
   info->mh = mh_header;

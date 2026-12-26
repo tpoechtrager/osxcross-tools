@@ -12,15 +12,15 @@
 #define VM_FLAGS_OVERWRITE 0x4000
 #endif
 
-extern int emu_vm_accessible(uint64_t addr, uint64_t size, int prot); /* mach-vm-region.c */
-extern long emu_vm_query(long what, unsigned long addr, uint64_t* block);
+extern int mrun_vm_accessible(uint64_t addr, uint64_t size, int prot); /* mach-vm-region.c */
+extern long mrun_vm_query(long what, unsigned long addr, uint64_t* block);
 
 kern_return_t vm_copy(vm_map_t task, vm_address_t source, vm_size_t size, vm_address_t dest) {
   if (task != mach_task_self())
     return MACH_SEND_INVALID_DEST;
   if (!size)
     return KERN_SUCCESS;
-  if (!emu_vm_accessible(source, size, VM_PROT_READ) || !emu_vm_accessible(dest, size, VM_PROT_WRITE))
+  if (!mrun_vm_accessible(source, size, VM_PROT_READ) || !mrun_vm_accessible(dest, size, VM_PROT_WRITE))
     return KERN_INVALID_ADDRESS;
   memmove((void*)dest, (const void*)source, size);
   return KERN_SUCCESS;
@@ -31,7 +31,7 @@ static uint64_t mapped_to(uint64_t a, uint64_t end, int* all, int* any) {
   uint64_t region[3];
 
   for (*all = VM_PROT_ALL, *any = 0; a < end; a = region[1]) {
-    if (emu_vm_query(0, (unsigned long)a, region) != 0 || region[0] > a)
+    if (mrun_vm_query(0, (unsigned long)a, region) != 0 || region[0] > a)
       return 0;
     *all &= (int)region[2];
     *any |= (int)region[2];
@@ -65,7 +65,7 @@ static kern_return_t place(vm_address_t* address, vm_size_t len, vm_address_t ma
 
     /* MAP_FIXED would replace what is mapped there (the loader takes no hint without it). */
     a = *address & ~(page - 1);
-    if ((!(flags & VM_FLAGS_OVERWRITE) && emu_vm_query(0, a, region) == 0 && region[0] < (uint64_t)a + len) ||
+    if ((!(flags & VM_FLAGS_OVERWRITE) && mrun_vm_query(0, a, region) == 0 && region[0] < (uint64_t)a + len) ||
         mmap((void*)a, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) != (void*)a)
       return KERN_NO_SPACE;
   }

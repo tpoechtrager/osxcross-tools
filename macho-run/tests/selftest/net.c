@@ -233,7 +233,7 @@ static int check_unix(void)
   /* A named socket: bind, listen, accept, connect. */
   struct sockaddr_un un, got;
   char path[64];
-  snprintf(path, sizeof path, "/tmp/emu-net-%d.sock", (int) getpid());
+  snprintf(path, sizeof path, "/tmp/mrun-net-%d.sock", (int) getpid());
   unlink(path);
   memset(&un, 0, sizeof un);
   un.sun_family = AF_UNIX;

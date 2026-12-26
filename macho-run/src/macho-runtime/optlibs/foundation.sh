@@ -67,7 +67,7 @@ fi
 
 D=$FNDB
 FNDF="$CF -w -fblocks -fconstant-cfstrings -fobjc-exceptions -fexceptions
-  -include $FND/include/emu-prefix.h -include $D/cf/CoreFoundation_Prefix.h -include $D/cf/macros.h
+  -include $FND/include/mrun-prefix.h -include $D/cf/CoreFoundation_Prefix.h -include $D/cf/macros.h
   -DDARLING -DDEPLOYMENT_TARGET_MACOSX=1 -DINCLUDE_OBJC -D__CONSTANT_CFSTRINGS__=1 -D__CONSTANT_STRINGS__=1
   -DOBJC_OLD_DISPATCH_PROTOTYPES=1 -I$FND/include -I$D/gen -I$ICU/icuSources/include -I$D/cf/include -I$D/cf
   -I$D/cf/include/CoreFoundation -I$D/fnd/include -I$D/fnd/include/Foundation -I$D/fnd/internal_include -I$D/fnd/src
@@ -102,7 +102,7 @@ fnd_compile() {
       *.S) par clang $CF -MD -MF "$o/$n.d" -I"$D/cf" -I"$D/cf/include/CoreFoundation" -c "$s/$f" -o "$o/$n.o" ;;
       *.c)
         x="-x objective-c"
-        [ "$n" != CFRunLoop.c ] || x="$x -DEMU_CF_DARLING -include $B/src/macho-runtime/corefoundation/emu-cf-mach.h"
+        [ "$n" != CFRunLoop.c ] || x="$x -DMRUN_CF_DARLING -include $B/src/macho-runtime/corefoundation/mrun-cf-mach.h"
         case $f in *CFURLComponents*)
           x="-x c -I$D/cf/cfurlcomponents-shim"
           x="$x -idirafter $D/cf/submodules/swift-corelibs-foundation/CoreFoundation/Base.subproj"
@@ -121,8 +121,8 @@ fnd_compile "$D/cfobj" "$D/cf" "$FNDF_CF" $(fnd_sources "$D/cf/CMakeLists.txt" c
 fnd_compile "$D/obj" "$D/fnd" -DNSBUILDINGFOUNDATION=1 $(fnd_sources "$D/fnd/CMakeLists.txt" foundation_sources)
 par clang $FNDF $FNDF_CF -fvisibility=hidden -x objective-c -MD -MF "$D/cfobj/0-compat.d" \
   -c "$FND/compat.c" -o "$D/cfobj/0-compat.o"
-par clang $FNDF $FNDF_CF -DEMU_CF_DARLING -fvisibility=hidden -x c -DOS_OBJECT_USE_OBJC=0 \
-  -MD -MF "$D/cfobj/emu-cf.d" -c "$B/src/macho-runtime/corefoundation/emu-cf.c" -o "$D/cfobj/emu-cf.o"
+par clang $FNDF $FNDF_CF -DMRUN_CF_DARLING -fvisibility=hidden -x c -DOS_OBJECT_USE_OBJC=0 \
+  -MD -MF "$D/cfobj/mrun-cf.d" -c "$B/src/macho-runtime/corefoundation/mrun-cf.c" -o "$D/cfobj/mrun-cf.o"
 par clang $FNDF -DNSBUILDINGFOUNDATION=1 -MD -MF "$D/obj/compat-foundation.d" -c "$FND/compat-foundation.m" \
   -o "$D/obj/compat-foundation.o"
 wait_jobs
@@ -133,7 +133,7 @@ python3 "$FND/check-deps.py" "$SDK" "$D"/cfobj/*.d "$D"/obj/*.d || exit 1
 # The ICU functions that both import, as stubs that fail (corefoundation/gen-icu-stubs.py).
 fnd_icu_stubs() { # <output .c> <object directory>
   "$CLANG_DIR/llvm-nm" -u "$2"/*.o >"$1.nm" || exit 1
-  # emu-cf.c has u_strlen and u_charsToUChars.
+  # mrun-cf.c has u_strlen and u_charsToUChars.
   awk '{ print $NF }' "$1.nm" | { grep -E '^_(u[a-z]*_|u_|UCNV_)' || true; } | sort -u |
     { grep -v -e '^_uuid_' -e '^_u_charsToUChars$' -e '^_u_strlen$' || true; } >"$1.names"
   python3 "$B/src/macho-runtime/corefoundation/gen-icu-stubs.py" "$ICU/icuSources/include" <"$1.names" >"$1" || exit 1

@@ -107,7 +107,7 @@ Only dylibs that are loaded at startup can do this.
 
 Calls inside the C library do not go through imports, so they need extra work.  
 For the functions in [interposable.c](../../../src/macho-runtime/dyld/interposable.c), the C library uses  
-a pointer named `emu_interpose_<function>`, which the loader changes.  
+a pointer named `mrun_interpose_<function>`, which the loader changes.  
 This way, AddressSanitizer also sees the memory that `strdup` or `getline` allocate.
 
 ## dlopen and dlclose
@@ -134,8 +134,8 @@ The code is in [dlfcn.c](../../../src/macho-runtime/dyld/dlfcn.c) in the runtime
 The C library needs to know the images, for example for `_dyld_get_image_header`, thread-local variables  
 and C++ exceptions. The loader writes this information into tables in the C library:
 
-- `emu_images`: address, slide and path of each image
-- `emu_dep_init`: initializers of the dylibs
-- `emu_tls_info`: thread-local variables
+- `mrun_images`: address, slide and path of each image
+- `mrun_dep_init`: initializers of the dylibs
+- `mrun_tls_info`: thread-local variables
 
 Each table has 256 entries, and the loader prints a warning if one is full.  

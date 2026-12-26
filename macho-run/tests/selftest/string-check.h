@@ -47,18 +47,18 @@ int main(void) {
   run_checks();
 #ifdef __x86_64__
   /* cpu-x86_64.c. Under Unicorn there is no AVX2 and the first run was the baseline already. */
-  extern unsigned emu_avx2_state;
-  extern int emu_has_avx2(void);
+  extern unsigned mrun_avx2_state;
+  extern int mrun_has_avx2(void);
 
   /* selftest.sh sets HOST_AVX2 for a native run on a host with AVX2: that code must have run above. */
   if (getenv("HOST_AVX2"))
-    CHECK(emu_avx2_state == 2);
-  if (emu_has_avx2()) {
+    CHECK(mrun_avx2_state == 2);
+  if (mrun_has_avx2()) {
     printf("with AVX2: %lu checks; again without\n", checks);
-    emu_avx2_state = 1;
+    mrun_avx2_state = 1;
     run_checks();
-    emu_avx2_state = 0;
-    CHECK(emu_has_avx2());
+    mrun_avx2_state = 0;
+    CHECK(mrun_has_avx2());
   }
 #endif
   printf("%lu checks passed\n", checks);

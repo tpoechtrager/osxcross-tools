@@ -77,7 +77,7 @@ static int readdir_order(const char* dir) {
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   char top[64], cwd[1024];
-  snprintf(top, sizeof top, "/tmp/emu-fs-fts-print-%d", (int)getpid());
+  snprintf(top, sizeof top, "/tmp/mrun-fs-fts-print-%d", (int)getpid());
   if (mkdir(top, 0755) || !getcwd(cwd, sizeof cwd) || chdir(top))
     return 1;
   if (mkdir("t", 0755) || mkdir("t/d", 0755) || mkdir("t/d/e", 0755) || mkdir("many", 0755))

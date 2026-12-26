@@ -47,8 +47,8 @@ bool DynLoader::isCode(uint64_t addr) {
 
   for (auto& seg : machoSegments(img ? img->d : ld)) {
     for (auto& s : seg.secs) {
-      // The section of the C library (include/emulibc.h) has code without the flag.
-      if ((s.code || s.name == "__emulibc") && linked >= s.addr && linked - s.addr < s.size) {
+      // The section of the C library (include/mrunlibc.h) has code without the flag.
+      if ((s.code || s.name == "__mrunlibc") && linked >= s.addr && linked - s.addr < s.size) {
         return true;
       }
     }
@@ -190,7 +190,7 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
     return 1;
   }
 
-  // The new images: entries in emu_images (a free one first) and emu_tls_info, initializers.
+  // The new images: entries in mrun_images (a free one first) and mrun_tls_info, initializers.
   std::unordered_set<Image*> fresh(images.begin() + before, images.end());
 
   for (size_t i = before; i < images.size(); i++) {
