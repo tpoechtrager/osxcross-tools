@@ -12,8 +12,10 @@ usage: tools/binfmt.sh [-n] [-F] [-i INTERPRETER] register | unregister | status
   conf        print the entries as a file for /etc/binfmt.d/ (systemd-binfmt)
 
   -n          print what would be done, change nothing
-  -F          fix-binary: the kernel opens the interpreter at registration, so that it also works in
-              chroots and mount namespaces; a rebuilt macho-binfmt is used only after unregister and register
+  -F          fix-binary: the kernel opens the interpreter at registration. A chroot or container
+              still needs the macho-run directory under the same path, for the runtime, and the
+              shared libraries of the loader. A rebuilt macho-binfmt is used only after unregister
+              and register
   -i PATH     the interpreter, default: macho-binfmt next to the Makefile of macho-run
 USAGE
   exit 2
