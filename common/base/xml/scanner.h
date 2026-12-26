@@ -30,6 +30,7 @@
 // maxElements.
 
 #include <cstddef>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -73,6 +74,10 @@ struct Settings {
   size_t maxElements;
   // Where parse() (xml/element.h) accepts a DOCTYPE.
   Doctype doctype;
+  // Further entities and the text that each stands for, for a reader that
+  // has read the declarations itself. The scanner does not expand the
+  // references within that text.
+  std::map<std::string, std::string> entities;
 };
 
 // What went wrong and where. The scanner and parse() report no text: each
@@ -95,7 +100,8 @@ struct Error {
     UNTERMINATED_CDATA,      // start: the "<![CDATA["
     UNTERMINATED_DOCTYPE,    // start: the "<!DOCTYPE"
     INTERNAL_SUBSET,         // see Settings::REFUSE
-    UNTERMINATED_REFERENCE,  // no ';' within 12 characters of the '&'
+    UNTERMINATED_REFERENCE,  // no ';' within 12 characters of the '&', or
+                             // 64 with Settings::entities
     UNKNOWN_ENTITY,          // detail: the name between '&' and ';'
     INVALID_CHAR_REFERENCE,  // detail: the same
     TOO_DEEP,                // Settings::maxDepth
@@ -121,6 +127,12 @@ struct Error {
   std::string detail;
 };
 
+// Where something stands in the input: from 'begin' up to 'end'.
+struct Span {
+  size_t begin;
+  size_t end;
+};
+
 struct Token {
   enum Kind {
     START_TAG, // data: the name; empty: "<name/>"; attributes
@@ -135,11 +147,12 @@ struct Token {
     END        // the end of the input
   };
 
-  Token() : kind(END), offset(0), data(nullptr), size(0), empty(false),
-            hasAttributes(false) {}
+  Token() : kind(END), offset(0), end(0), data(nullptr), size(0),
+            empty(false), hasAttributes(false) {}
 
   Kind kind;
   size_t offset; // of the first byte of the token
+  size_t end;    // the byte after the token
   const char *data;
   size_t size;
   bool empty;         // START_TAG: ends in "/>"
@@ -148,6 +161,8 @@ struct Token {
   // START_TAG: name and value of each attribute, in order, entities resolved
   // and each tab, CR and LF in a value replaced by a space.
   std::vector<std::pair<std::string, std::string>> attributes;
+  // START_TAG: of each attribute, the value between its quotes as written.
+  std::vector<Span> valueSpans;
 };
 
 class Scanner {
@@ -178,6 +193,7 @@ private:
   bool readAttribute(Token &token);
   bool readEndTag(Token &token);
   bool readMarkup(Token &token);
+  bool readToken(Token &token);
 
   const char *data;
   size_t size;

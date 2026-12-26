@@ -199,3 +199,31 @@ TEST("opaque attributes: whether anything stands in the tag") {
   // Without the setting the attributes are read.
   CHECK_EQ(scan("<a x=\"1\">")[0], "0 START a[x=1]");
 }
+
+TEST("tokens have their ends and attribute values their places") {
+  const std::string input = "<a x='1&amp;2' yy=\"\">t</a>";
+  xml::Scanner scanner(input.data(), input.size(), xml::Settings());
+  xml::Token token;
+  REQUIRE(scanner.next(token));
+  CHECK_EQ(token.end, static_cast<size_t>(21));
+  REQUIRE(token.valueSpans.size() == 2);
+  CHECK_EQ(input.substr(token.valueSpans[0].begin,
+                        token.valueSpans[0].end - token.valueSpans[0].begin),
+           std::string("1&amp;2"));
+  CHECK_EQ(token.valueSpans[1].begin, token.valueSpans[1].end);
+  REQUIRE(scanner.next(token));
+  CHECK_EQ(token.end, static_cast<size_t>(22));
+  REQUIRE(scanner.next(token));
+  CHECK_EQ(token.end, input.size());
+}
+
+TEST("declared entities are expanded, also with long names") {
+  xml::Settings settings;
+  settings.entities["a-long-entity-name"] = "x&y";
+  CHECK_EQ(scan("<a>&a-long-entity-name;</a>", settings)[1],
+           "3 REFERENCE \"x&y\"");
+  CHECK_EQ(scan("<a b='&a-long-entity-name;'/>", settings)[0],
+           "0 START a/[b=x&y]");
+  CHECK_EQ(scan("<a>&other;</a>", settings)[1], "error 3");
+  CHECK_EQ(scan("<a>&a-long-entity-name;</a>")[1], "error 3");
+}

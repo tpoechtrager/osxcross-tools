@@ -136,8 +136,9 @@ bool Scanner::readName(const char *&name, size_t &length) {
 bool Scanner::readReference(std::string &out) {
   size_t start = pos;
   size_t end = pos + 1;
+  const size_t longest = settings.entities.empty() ? 12 : 64;
 
-  while (end < size && end - (pos + 1) < 12 && data[end] != ';')
+  while (end < size && end - (pos + 1) < longest && data[end] != ';')
     end++;
 
   if (end >= size || data[end] != ';')
@@ -194,8 +195,14 @@ bool Scanner::readReference(std::string &out) {
 
     util::appendUTF8(out, code);
   } else {
-    failure.detail = name;
-    return fail(Error::UNKNOWN_ENTITY, start);
+    const auto entity = settings.entities.find(name);
+
+    if (entity == settings.entities.end()) {
+      failure.detail = name;
+      return fail(Error::UNKNOWN_ENTITY, start);
+    }
+
+    out += entity->second;
   }
 
   return true;
@@ -264,6 +271,7 @@ bool Scanner::readAttribute(Token &token) {
 
   char quote = data[pos++];
   std::string value;
+  Span span = {pos, pos};
 
   for (;;) {
     if (pos >= size)
@@ -272,7 +280,7 @@ bool Scanner::readAttribute(Token &token) {
     char c = data[pos];
 
     if (c == quote) {
-      pos++;
+      span.end = pos++;
       break;
     }
 
@@ -316,6 +324,7 @@ bool Scanner::readAttribute(Token &token) {
   }
 
   token.attributes.push_back(std::make_pair(name, value));
+  token.valueSpans.push_back(span);
   return true;
 }
 
@@ -374,6 +383,7 @@ bool Scanner::readStartTag(Token &token) {
   token.empty = false;
   token.hasAttributes = false;
   token.attributes.clear();
+  token.valueSpans.clear();
   attributeNames.clear();
 
   if (settings.opaqueAttributes)
@@ -464,6 +474,14 @@ bool Scanner::readMarkup(Token &token) {
 }
 
 bool Scanner::next(Token &token) {
+  if (!readToken(token))
+    return false;
+
+  token.end = pos;
+  return true;
+}
+
+bool Scanner::readToken(Token &token) {
   if (failure.code != Error::NONE)
     return false;
 
