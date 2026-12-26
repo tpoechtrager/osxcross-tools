@@ -72,10 +72,25 @@
 | Bundles without a program | ✅ | ✅ | |
 | Kernel extensions | ✅ | ✅ | |
 | Disk images: UDZO, UDBZ, ULFO, ULMO, UDRO | ✅ | ✅ | |
-| Disk images: writable, CD masters | ⚠️ | ⚠️ | in extended attributes, see [Scripts and static libraries](file-types.md#scripts-and-static-libraries). A Mac does not see a signature made on Linux. |
 | Disk images: encrypted | ❌ | ❌ | Apple's tool puts the signature into the image. `codesign` treats it as any other file. |
-| Scripts, object files, static libraries | ⚠️ | ⚠️ | in extended attributes, see [Scripts and static libraries](file-types.md#scripts-and-static-libraries). The signature of a script does not cover the program that runs it. |
-| Installer packages (`.pkg`) | ⚠️ | ⚠️ | in extended attributes, the package itself stays unsigned. Use [productsign](../../productsign/README.md) and [pkgutil](../../pkgutil/README.md) instead. |
+
+| Type | macOS | FreeBSD | Linux | OpenBSD, Windows | Notes |
+|---|---|---|---|---|---|
+| Scripts | ✅ | ✅ | ⚠️ | ❌ | the signature does not cover the program that runs the script |
+| Object files, static libraries | ✅ | ✅ | ⚠️ | ❌ | |
+| Disk images: writable, CD masters | ✅ | ✅ | ⚠️ | ❌ | |
+| Installer packages (`.pkg`) | ✅ | ✅ | ⚠️ | ❌ | the package itself stays unsigned, use [productsign](../../productsign/README.md) and [pkgutil](../../pkgutil/README.md) instead |
+
+`codesign` stores the signature of these files in [file attributes](file-types.md#scripts-and-static-libraries). Whether signing and checking work depends on the host:
+
+- Linux: macOS does not see a signature that was made on Linux, and ext4 has little room for certificates.
+- OpenBSD and Windows: use a [detached signature](detached-signatures.md).
+
+In practice this is hardly a drawback:
+
+- Such a signature is easily lost when the file is copied or downloaded, so it is of little use on a Mac either.  
+  It only shows changes as long as the file stays on the same computer.
+- Files inside an app do not need it: the signature of the app covers them, also if the app was signed on Linux.
 
 ## Certificates and keys
 
