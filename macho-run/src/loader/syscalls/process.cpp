@@ -244,6 +244,53 @@ static int execError(const std::string& path) {
   return n == 2 && !memcmp(magic, "#!", 2) ? ENOEXEC : 0;
 }
 
+#ifdef __linux__
+// Whether Linux would fail execve of PATH with E2BIG. One string takes at most 32 pages with its NUL. All strings
+// together, the path included, and a pointer for each take at most a quarter of the stack limit, at least 128 KiB
+// and at most 6 MiB. A #! script adds its interpreter and replaces argv[0] by its path.
+static bool execTooBig(const std::string& path, const std::vector<char*>& av, const std::vector<char*>& ev) {
+  const size_t stringMax = 32 * (size_t)sysconf(_SC_PAGESIZE);
+  size_t used = path.size() + 1, pointers = 0;
+
+  for (const auto* list : {&av, &ev}) {
+    for (const char* s : *list) {
+      if (!s) {
+        break;
+      }
+
+      const size_t n = strlen(s) + 1;
+
+      if (n > stringMax) {
+        return true;
+      }
+
+      used += n;
+      pointers += sizeof(char*);
+    }
+  }
+
+  std::vector<std::string> words;
+
+  if (shebangWords(path, words)) {
+    used += path.size() + 1 - (av[0] ? strlen(av[0]) + 1 : 0);
+
+    for (auto& w : words) {
+      used += w.size() + 1;
+    }
+  }
+
+  const size_t argMax = 128 * 1024, stackShare = 6 * 1024 * 1024;
+  struct rlimit stack;
+  size_t limit = stackShare;
+
+  if (getrlimit(RLIMIT_STACK, &stack) == 0 && stack.rlim_cur / 4 < limit) {
+    limit = stack.rlim_cur / 4;
+  }
+
+  return used + pointers > std::max(limit, argMax);
+}
+#endif
+
 // Starts another program. A Mach-O file (Clang's own executable for -cc1, or another tool of the
 // toolchain) runs through this loader again, with the guest environment. Anything else, such as the
 // ELF linker of the host or a script with a #! line, is started by the host as it is: the file
@@ -469,6 +516,12 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     }
 
     if (machine.cpu().realThreads()) { // no thread of the helper may outlive the program that this replaces
+#ifdef __linux__
+      if (execTooBig(path, av, ev)) { // the program could not go on after the call of the host
+        throw std::system_error(E2BIG, std::generic_category());
+      }
+#endif
+
       machine.cpu().shutdown();
     }
 

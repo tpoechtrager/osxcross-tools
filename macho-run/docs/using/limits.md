@@ -16,6 +16,10 @@
   Everywhere else, `arm64e` programs run without these checks.
 - **Programs started by the host:** a macOS program that a shell of the host or another Linux program starts  
   needs [binfmt_misc](binfmt.md). Without it, the shell reports `Exec format error`.
+- **Long arguments:** a Linux host limits one argument or environment variable to 32 pages (128 KiB with  
+  4 KiB pages), and all of them together to a quarter of the stack limit (`ulimit -s`),  
+  at least 128 KiB and at most 6 MiB.  
+  Above these limits `execve` and `posix_spawn` fail with `E2BIG`, although macOS allows up to 1 MiB.
 
 ## Native mode
 

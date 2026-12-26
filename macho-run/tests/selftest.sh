@@ -289,6 +289,7 @@ libc-sort libc-sort 0
 readdir readdir 0
 spawn-host spawn-host 0 -- --timeout 60
 exec-long-args exec-long-args 0 -- --timeout 60
+exec-e2big exec-e2big 0 -- --timeout 60 --env PAGE=@PAGE@
 fork-exec fork-exec 0 -- --timeout 60
 exec-children exec-children 0 -- --timeout 60
 open-limit open-limit 0 -- --timeout 120
@@ -747,7 +748,7 @@ fi
 # Older SDKs do not declare quick_exit.
 grep -qs at_quick_exit "$SDK"/usr/include/{,_}stdlib.h || TABLE=$(echo "$TABLE" | grep -v '^quick-exit ')
 # watchOS has no execv and popen.
-case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(exec-sigmask|exec-argv0|stdio-darwin|stdio-line-full) ');; esac
+case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(exec-sigmask|exec-argv0|exec-e2big|stdio-darwin|stdio-line-full) ');; esac
 # fork with --native works as vfork for 64-bit programs only.
 case $KIND in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin|waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
 # watchOS marks fork and exec unavailable.
@@ -774,6 +775,9 @@ LIVE=200; LIMIT=
 # time-zone: the host's zone as "+hhmm/abbreviation" in winter and summer of 2023/2024 ("-" when date cannot tell).
 WINTER=$(env -u TZ date -d @1700000000 +%z/%Z 2>/dev/null) || WINTER=-; SUMMER=$(env -u TZ date -d @1720000000 +%z/%Z 2>/dev/null) || SUMMER=-
 TABLE=$(echo "$TABLE" | sed "s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s|@WINTER@|$WINTER|; s|@SUMMER@|$SUMMER|; s/@LIMIT@/$LIMIT/")
+# The page size that limits an argument of execve, on Linux only.
+PAGE=0; [ "$(uname -s)" = Linux ] && PAGE=$(getconf PAGE_SIZE)
+TABLE=$(echo "$TABLE" | sed "s/@PAGE@/$PAGE/")
 # The ids and limits of the host for proc-ids.
 # The loader keeps the upper half of the descriptors, at most those from 32768 on, for itself (support/fds.cpp).
 nofile() {
@@ -1654,11 +1658,20 @@ fork_symbols_check() {
     [ -z "$bad" ] || { echo "FAIL fork-symbols: emu_heap_fork or emu_heap_after_fork in $lib calls" $bad; fail=$((fail+1)); }
   done
 }
+# A small stack limit of Linux leaves less room for the arguments of execve (selftest/exec.split.c).
+exec_stack_check() {
+  local exe=$OUT/exec-e2big${MODES%% *} rc
+  [ -x "$exe" ] && [ $PAGE != 0 ] || return 0
+  n=$((n+1))
+  ( ulimit -s 512 && exec "$MACHO_RUN_LOADER" $RUN_OPT --env MODE=total "$exe" ) > "$OUT/exec-stack.out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL exec-e2big total: exit $rc: $(tail -1 "$OUT/exec-stack.out")"; fail=$((fail+1)); }
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$MACHO_RUN_ONLY" ] && ! [[ $id =~ $MACHO_RUN_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
 done
 if [ -z "$MACHO_RUN_ONLY" ] || [[ fork-symbols =~ $MACHO_RUN_ONLY ]]; then fork_symbols_check; fi
+if [ -z "$MACHO_RUN_ONLY" ] || [[ exec-e2big =~ $MACHO_RUN_ONLY ]]; then exec_stack_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ thr-parallel =~ $MACHO_RUN_ONLY ]]; then parallel_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-cxx =~ $MACHO_RUN_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ dlfcn =~ $MACHO_RUN_ONLY ]]; then dlfcn_check; fi

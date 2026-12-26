@@ -40,6 +40,66 @@ int main(int argc, char** argv, char** envp) {
   execve(argv[0], args, envp);
   return 6;
 }
+//--- exec-e2big.c
+// Linux takes at most 32 pages for one argument or variable: execve fails with E2BIG and the program goes on. PAGE is
+// the page size of the host, 0 where it has no such limit. With MODE=total the stack limit of the loader is 512 KiB,
+// which leaves 128 KiB for all arguments and variables. The exit code is the number of the first failed check.
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+extern char** environ;
+
+#define MAX_SIZE (1 << 19) // ARG_MAX of Darwin is 1 MiB
+
+static char text[MAX_SIZE + 1];
+
+// A string of SIZE bytes with its NUL, starting with PREFIX.
+static char* sized(const char* prefix, size_t size) {
+  memset(text, 'x', size - 1);
+  memcpy(text, prefix, strlen(prefix));
+  text[size - 1] = 0;
+  return text;
+}
+
+int main(int argc, char** argv) {
+  const char* page = getenv("PAGE");
+  const char* mode = getenv("MODE");
+  size_t max = 32 * (page ? strtoul(page, 0, 10) : 0);
+
+  if (argc == 3 && !strcmp(argv[1], "child"))
+    return strlen(argv[2]) == max - 1 ? 0 : 1;
+
+  if (mode && !strcmp(mode, "total")) {
+    char* half = sized("", 70000);
+    char* args[] = {argv[0], half, half, 0};
+    execve(argv[0], args, environ);
+    return errno == E2BIG ? 0 : 2;
+  }
+
+  if (!max || max > MAX_SIZE)
+    return 0;
+
+  char* args[] = {argv[0], "child", sized("", max + 1), 0};
+  execve(argv[0], args, environ);
+  if (errno != E2BIG)
+    return 3;
+
+  char* envp[] = {sized("V=", max + 1), 0};
+  args[2] = "short";
+  execve(argv[0], args, envp);
+  if (errno != E2BIG)
+    return 4;
+
+  // The longest string that Linux takes.
+  char page_env[32] = "PAGE=";
+  strcat(page_env, page);
+  char* small[] = {page_env, 0};
+  args[2] = sized("", max);
+  execve(argv[0], args, small);
+  return 5;
+}
 //--- exec-reused-stdin.c
 // A pipe that takes the number of a closed standard input stays open across execv and posix_spawn (bash after
 // "exec 0<&-"). The host's /bin/cat reads it. The exit code is the number of the first check that fails.
