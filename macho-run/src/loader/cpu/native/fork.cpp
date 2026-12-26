@@ -4,7 +4,7 @@
 // those over the old ones. The new helper is not a child of the new loader. A pipe that only the loader holds open (the
 // lifeline) ends it with the loader, and the loader addresses it through a pidfd.
 // vfork makes the two processes in the same way, but the child keeps the mappings of the parent (vfork.cpp).
-#ifndef __APPLE__
+#ifdef __linux__
 #include "syscalls/host-terminal.h"
 #include "native.h"
 #include "support/fds.h"

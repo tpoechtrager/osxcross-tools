@@ -370,10 +370,10 @@ void Syscalls::sysIpc(uint64_t op, uint64_t block) {
       }
 
       statPerm(ds.msg_perm, st);
-#ifdef __APPLE__
-      st[IPC_EMU_CBYTES] = ds.msg_cbytes;
-#else
+#ifdef __linux__
       st[IPC_EMU_CBYTES] = ds.__msg_cbytes;
+#else
+      st[IPC_EMU_CBYTES] = ds.msg_cbytes;
 #endif
       st[IPC_EMU_COUNT] = ds.msg_qnum;
       st[IPC_EMU_QBYTES] = ds.msg_qbytes;

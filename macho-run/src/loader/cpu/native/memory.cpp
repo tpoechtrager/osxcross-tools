@@ -1,4 +1,4 @@
-#ifndef __APPLE__
+#ifdef __linux__
 #include "support/fds.h"
 #include "native.h"
 #include <fcntl.h>

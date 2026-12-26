@@ -3,7 +3,7 @@
 // mapped here and, through SCM_RIGHTS, into the helper) and answers the system calls that the
 // helper traps with seccomp. The registers are the slots of the register block of the system call
 // that is running.
-#ifndef __APPLE__
+#ifdef __linux__
 #include <algorithm>
 #include <cstddef>
 #include <errno.h>
@@ -1429,7 +1429,7 @@ std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch, const std::vector<std::string>
   return std::unique_ptr<Cpu>(new native::NativeCpu(arch, argv, h, real));
 }
 
-#else // macOS: the native mode needs seccomp, memfd and Linux system calls; driver/options.cpp
+#else // other hosts: the native mode needs seccomp, memfd and Linux system calls; driver/options.cpp
       // rejects --native.
 
 #include "cpu/cpu.h"
@@ -1440,7 +1440,7 @@ uint64_t hostLowestAddress() {
 }
 
 std::unique_ptr<Cpu> makeNativeCpu(ArchKind, const std::vector<std::string>&, CpuHandler*, bool) {
-  throw Fail(EXIT_BAD_IMAGE, "--native is not supported on macOS");
+  throw Fail(EXIT_BAD_IMAGE, "--native needs a Linux host");
 }
 
 #endif

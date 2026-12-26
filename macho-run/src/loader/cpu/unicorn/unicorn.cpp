@@ -8,6 +8,7 @@
 #include <mutex>
 #include <thread>
 #include <unistd.h>
+#include <sys/mman.h>
 #include <sys/shm.h>
 #include <map>
 #include <tuple>
@@ -16,6 +17,10 @@
 #include <unicorn/arm.h>
 #include <unicorn/x86.h>
 #include "cpu/cpu.h"
+
+#ifndef MAP_NORESERVE // FreeBSD reserves no swap for anonymous memory
+#define MAP_NORESERVE 0
+#endif
 
 namespace {
 

@@ -567,6 +567,12 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   }
 
   const uint32_t flags = attr ? attr->flags : 0;
+#ifndef POSIX_SPAWN_SETSID // FreeBSD: posix_spawn cannot start a session
+  if (flags & SpawnSetSid) {
+    throw std::system_error(EINVAL, std::generic_category());
+  }
+#endif
+
   posix_spawnattr_t sa;
   posix_spawnattr_init(&sa);
   short hf = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
@@ -580,9 +586,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     posix_spawnattr_setpgroup(&sa, attr->pgroup);
   }
 
+#ifdef POSIX_SPAWN_SETSID
   if (flags & SpawnSetSid) {
     hf |= POSIX_SPAWN_SETSID;
   }
+#endif
 
   posix_spawnattr_setsigmask(&sa, &mask);
   posix_spawnattr_setsigdefault(&sa, &def);

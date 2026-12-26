@@ -18,11 +18,12 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <sys/mount.h>
-#else
+#ifdef __linux__
 #include <linux/magic.h>
 #include <sys/vfs.h>
+#else
+#include <sys/param.h>
+#include <sys/mount.h>
 #endif
 
 namespace {
@@ -711,13 +712,19 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
       w[11] = ((sf.f_flags & 1) ? 1 : 0) | ((sf.f_flags & 2) ? 8 : 0) | ((sf.f_flags & 4) ? 0x10 : 0) |
               ((sf.f_flags & 8) ? 4 : 0) | ((sf.f_flags & 16) ? 2 : 0);
       mountOf(where, (char*)rec + 13 * 8 + 16 + 1024, (char*)rec + 13 * 8 + 16, (char*)rec + 13 * 8);
-#else // the flags and names of a BSD host are those of Darwin
+#else // the names and the common flags of a BSD host are those of Darwin
       w[0] = sf.f_bsize;
       w[1] = sf.f_iosize;
       w[7] = sf.f_fsid.val[0];
       w[8] = sf.f_fsid.val[1];
       w[9] = sf.f_owner;
+#ifdef __FreeBSD__
+      // Its other bits mean something else on Darwin, such as MNT_NFS4ACLS, which is MNT_NODEV there.
+      w[11] = sf.f_flags & (MNT_RDONLY | MNT_SYNCHRONOUS | MNT_NOEXEC | MNT_NOSUID | MNT_UNION | MNT_ASYNC |
+                            MNT_EXPORTED | MNT_LOCAL | MNT_QUOTA | MNT_ROOTFS | MNT_NOATIME);
+#else
       w[11] = sf.f_flags;
+#endif
 #ifdef __APPLE__
       w[10] = sf.f_type;
       w[12] = sf.f_fssubtype;

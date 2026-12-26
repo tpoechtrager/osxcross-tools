@@ -1,7 +1,7 @@
 // The loader's part of replacing instructions that the CPU lacks (native-runner/patch-aarch64.h). MACHO_RUN_PATCH=0
 // switches it off: the helper then emulates each execution. MACHO_RUN_INSN_COUNTS=1 prints what was emulated and
 // replaced when the program ends.
-#ifndef __APPLE__
+#ifdef __linux__
 #include "native.h"
 #include "../../../native-runner/insn-aarch64.h"
 #include "support/fds.h"

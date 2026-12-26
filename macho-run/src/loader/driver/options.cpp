@@ -333,8 +333,8 @@ Options parseOptions(int argc, char** argv) {
 
       o.greenThreads = true;
     } else if (a == "--native") {
-#ifdef __APPLE__
-      usageError("argument --native: not supported on macOS (the native mode needs a Linux host)");
+#ifndef __linux__
+      usageError("argument --native: the native mode needs a Linux host");
 #endif
       o.nativeForced = true;
     } else {

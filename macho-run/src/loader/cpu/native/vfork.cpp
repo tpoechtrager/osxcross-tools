@@ -6,7 +6,7 @@
 // an allocator that maps memory in the child leaves the address in the memory of the parent. Only the parent changes
 // mappings. The child sends it such system calls over a socket, the waiting thread runs them, and the child repeats the
 // changes that the parent has made. A counter in shared memory tells the child that other threads have made some.
-#ifndef __APPLE__
+#ifdef __linux__
 #include "native.h"
 #include "support/fds.h"
 #include <algorithm>

@@ -379,10 +379,10 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
           uintptr_t hp = (uintptr_t)sysconf(_SC_PAGESIZE);
           uintptr_t lo = (uintptr_t)h & ~(hp - 1), hi = ((uintptr_t)h + page + hp - 1) & ~(hp - 1);
           std::vector<unsigned char> res((hi - lo) / hp);
-#ifdef __APPLE__
-          char* rv = (char*)res.data();
-#else
+#ifdef __linux__
           unsigned char* rv = res.data();
+#else
+          char* rv = (char*)res.data();
 #endif
           if (::mincore((void*)lo, hi - lo, rv) == 0) {
             bool resident = false;

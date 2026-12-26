@@ -5,7 +5,7 @@
 #   make            build Unicorn (once, if there is none of the system) and macho-run
 #   make UNICORN_SYSTEM=0   build Unicorn 2.1.4 even if the system has one
 #   make UNICORN_DLOPEN=0   link the system libunicorn directly (it must then be installed to run --native too)
-#   (macOS: Unicorn mode only; cmake must be in PATH, see README)
+#   (other hosts than Linux: Unicorn mode only; cmake must be in PATH, see README)
 #   make UNICORN=0  build without Unicorn (only a native runner)
 #   make STATIC=1   a static program with Unicorn built from source (needs the static C, C++ and atomic libraries)
 # For another Linux host, CXX and UC_CC are compilers for it (such as scripts around Clang with --target and --sysroot),
@@ -61,10 +61,12 @@ DEPLIB :=
 else
 CPPFLAGS += -DHAVE_UNICORN=1 -I$(UC_SRC)/include
 # Unicorn uses 16-byte atomics, which GCC and Clang compile into calls to libatomic. g++ links it by
-# itself, clang++ does not. macOS has no libatomic and does not need it.
+# itself, clang++ does not. macOS and FreeBSD have no libatomic and do not need it.
 LIBS := $(UC_LIB) -lpthread -lm
-ifneq ($(HOST_OS),Darwin)
+ifeq ($(HOST_OS),Linux)
 LIBS += -latomic
+else
+LIBS += $(shell echo 'int main() {}' | $(CXX) -x c++ - -latomic -o /dev/null 2>/dev/null && echo -latomic)
 endif
 DEPLIB := $(UC_LIB)
 endif
@@ -88,12 +90,16 @@ $(OUT)/obj/%.o: %.cpp Makefile $(DEPLIB) $(UC_STAMP)
 $(UC_SRC)/CMakeLists.txt:
 	git clone $(if $(filter 0,$(V)),-q,--progress) --depth 1 --branch 2.1.4 https://github.com/unicorn-engine/unicorn $(UC_SRC)
 
-# macOS: Unicorn builds a universal library unless ARCHFLAGS names one architecture. Its configure script insists on
-# a pkg-config binary that it never uses, so PKG_CONFIG=false stands in for it when there is none.
+# macOS: Unicorn builds a universal library unless ARCHFLAGS names one architecture.
+# Unicorn's configure script insists on a pkg-config binary that it never uses, so on hosts other than Linux
+# PKG_CONFIG=false stands in for it when there is none.
 UC_ENV :=
 ifeq ($(HOST_OS),Darwin)
 UC_ARCH := $(or $(UC_PROCESSOR),$(shell uname -m))
-UC_ENV := ARCHFLAGS="-arch $(UC_ARCH)" $(if $(shell command -v pkg-config 2>/dev/null),,PKG_CONFIG=false)
+UC_ENV := ARCHFLAGS="-arch $(UC_ARCH)"
+endif
+ifneq ($(HOST_OS),Linux)
+UC_ENV += $(if $(shell command -v pkg-config 2>/dev/null),,PKG_CONFIG=false)
 endif
 
 # Unicorn's configure script does not see the flags of CMake, only CC: UC_CC has to contain them.

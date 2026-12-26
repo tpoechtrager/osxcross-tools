@@ -141,7 +141,7 @@ void selectMode(Options& o, const char* option) {
       (void)option;
 
       if (!unicornArch(o).empty()) {
-        reason = "macOS hosts have no native mode";
+        reason = "only Linux hosts have a native mode";
       }
 #endif
     } catch (Fail&) {
