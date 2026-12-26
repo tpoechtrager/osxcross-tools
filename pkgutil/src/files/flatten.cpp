@@ -30,7 +30,9 @@
 #include "common/base/util/text.h"
 #include "common/base/xml/writer.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/cpio-writer.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/compress/gzip.h"
 #include "common/formats/compress/output-sink.h"
 #include "common/formats/compress/zlib.h"
 #include "common/formats/extract/extractor.h"
@@ -41,9 +43,14 @@ namespace {
 
 const uint64_t MaxEntries = 10000000;
 const size_t PieceSize = 1u << 20;
+// Apple's pkgutil reads only one gzip member of a Scripts archive, which is
+// compressed in one piece in memory.
+const uint64_t MaxScriptsBytes = 1u << 30;
 
 struct Item {
-  Item() : parent(SIZE_MAX), id(0), hardOf(0), hasData(false), offset(0) {}
+  Item()
+      : parent(SIZE_MAX), id(0), hardOf(0), packed(false), inPacked(false),
+        hasData(false), offset(0) {}
 
   size_t parent; // the index of the directory, SIZE_MAX for the top
   std::string name;
@@ -51,9 +58,12 @@ struct Item {
   std::string link;
   int id;
   int hardOf; // the id of the first link of a hard linked file
+  bool packed;   // a Scripts directory, written as one cpio.gz member
+  bool inPacked; // below such a directory, not a member of its own
   bool hasData;
   uint64_t offset;
   std::string sha1;
+  std::vector<uint8_t> packedData; // of a packed directory
   std::vector<size_t> children;
 };
 
@@ -169,6 +179,8 @@ bool walk(platform::Directory &dir, size_t parent, unsigned level,
     item.parent = parent;
     item.name = name;
     item.id = static_cast<int>(items.size() + 1);
+    item.inPacked = parent != SIZE_MAX &&
+                    (items[parent].packed || items[parent].inPacked);
 
     if (level > archive::MaxXarDepth) {
       refusal = "'" + printablePath(partsOf(items, item)) +
@@ -191,11 +203,24 @@ bool walk(platform::Directory &dir, size_t parent, unsigned level,
     // A Payload is a member of the package or of one of its components. Its
     // files would be in the package, but not in a payload.
     if (name == "Payload" && item.info.type == platform::FILE_DIRECTORY &&
+        !item.inPacked &&
         (parent == SIZE_MAX || items[parent].parent == SIZE_MAX)) {
       refusal = "'" + printablePath(partsOf(items, item)) +
                 "' is a directory, as --expand-full writes it; use --expand "
                 "to get a payload that --flatten can pack";
       return false;
+    }
+
+    // As Apple's pkgutil, at any depth. It follows a symbolic link there,
+    // which this tool does not.
+    if (name == "Scripts" && !item.inPacked) {
+      if (item.info.type == platform::FILE_SYMLINK) {
+        refusal = "'" + printablePath(partsOf(items, item)) +
+                  "' is a symbolic link; --flatten does not follow it";
+        return false;
+      }
+
+      item.packed = item.info.type == platform::FILE_DIRECTORY;
     }
 
     items.push_back(item);
@@ -217,7 +242,7 @@ bool walk(platform::Directory &dir, size_t parent, unsigned level,
     } else if (items[index].info.type == platform::FILE_REGULAR) {
       const platform::FileInfo &info = items[index].info;
 
-      if (info.linkCount > 1) {
+      if (info.linkCount > 1 && !items[index].inPacked) {
         const std::pair<uint64_t, uint64_t> key(info.device, info.file);
         const std::map<std::pair<uint64_t, uint64_t>, int>::iterator found =
             firstLink.find(key);
@@ -261,7 +286,9 @@ bool isInLimits(const std::vector<Item> &items, std::string &refusal) {
     const Item &item = items[i];
     lengths[i] = item.name.size() + 1 +
                  (item.parent != SIZE_MAX ? lengths[item.parent] : 0);
-    pathBytes += lengths[i];
+
+    if (!item.inPacked)
+      pathBytes += lengths[i];
 
     // --expand counts each hard link of a file.
     if (item.info.type == platform::FILE_REGULAR) {
@@ -283,6 +310,135 @@ bool isInLimits(const std::vector<Item> &items, std::string &refusal) {
   }
 
   return true;
+}
+
+typedef std::pair<uint64_t, uint64_t> FileKey;
+
+// The items below 'index', each directory before what is in it.
+void listBelow(const std::vector<Item> &items, size_t index,
+               std::vector<size_t> &below) {
+  for (size_t child : items[index].children) {
+    below.push_back(child);
+    listBelow(items, child, below);
+  }
+}
+
+// Makes the member of the Scripts directory 'index' as Apple's pkgutil does:
+// a gzip compressed odc archive of "." and "./...", in one gzip member. The
+// owner is 0:0, so that the same tree gives the same bytes for every user; the
+// times are those of the files. Hard links have the same inode and the data
+// each.
+bool packScripts(const std::string &root, const std::vector<Item> &items,
+                 size_t index, std::vector<uint8_t> &buffer,
+                 std::vector<uint8_t> &packed, std::string &error) {
+  std::vector<size_t> below(1, index);
+  listBelow(items, index, below);
+  std::map<FileKey, uint32_t> links;
+
+  uint64_t bytes = 0;
+
+  for (size_t i : below) {
+    const platform::FileInfo &info = items[i].info;
+
+    if (info.type != platform::FILE_REGULAR)
+      continue;
+
+    ++links[FileKey(info.device, info.file)];
+
+    if (info.size > MaxScriptsBytes - bytes) {
+      error = "'" + printablePath(partsOf(items, items[index])) +
+              "' has more than " + std::to_string(MaxScriptsBytes) +
+              " bytes of files";
+      return false;
+    }
+
+    bytes += info.size;
+  }
+
+  compress::MemorySink plain;
+  archive::CpioWriter cpio(plain);
+  std::map<FileKey, uint64_t> inodes;
+  uint64_t nextInode = 0;
+  const size_t skip = partsOf(items, items[index]).size();
+
+  for (size_t i : below) {
+    const Item &item = items[i];
+    const std::vector<std::string> parts = partsOf(items, item);
+    archive::CpioEntry entry;
+    entry.name = ".";
+
+    for (size_t k = skip; k < parts.size(); ++k)
+      entry.name += "/" + parts[k];
+
+    entry.mtime = static_cast<uint64_t>(
+        std::max<int64_t>(item.info.modificationTime / 1000000000, 0));
+    entry.nlink = 1;
+    entry.ino = nextInode;
+
+    if (item.info.type == platform::FILE_DIRECTORY) {
+      entry.mode = 040000 | (item.info.mode & 07777);
+      entry.nlink = static_cast<uint32_t>(item.children.size() + 2);
+    } else if (item.info.type == platform::FILE_SYMLINK) {
+      entry.mode = 0120755;
+      entry.size = item.link.size();
+    } else {
+      entry.mode = 0100000 | (item.info.mode & 07777);
+      entry.size = item.info.size;
+      const FileKey key(item.info.device, item.info.file);
+      entry.nlink = links[key];
+
+      if (entry.nlink > 1) {
+        const std::map<FileKey, uint64_t>::iterator found = inodes.find(key);
+
+        if (found != inodes.end())
+          entry.ino = found->second;
+        else
+          inodes[key] = entry.ino;
+      }
+    }
+
+    if (entry.ino == nextInode)
+      ++nextInode;
+
+    if (!cpio.addEntry(entry, error))
+      return false;
+
+    if (item.info.type == platform::FILE_SYMLINK) {
+      if (!cpio.writeData(
+              reinterpret_cast<const uint8_t *>(item.link.data()),
+              item.link.size(), error))
+        return false;
+    } else if (item.info.type == platform::FILE_REGULAR) {
+      platform::Directory holder;
+      platform::FileReader reader;
+
+      if (!openThrough(root, parts, holder, reader)) {
+        error = "cannot read '" + printablePath(parts) + "'";
+        return false;
+      }
+
+      for (uint64_t done = 0; done < entry.size;) {
+        const size_t want = static_cast<size_t>(
+            std::min<uint64_t>(buffer.size(), entry.size - done));
+        size_t count = 0;
+
+        if (!reader.read(done, buffer.data(), want, count) || count != want) {
+          error = "cannot read '" + printablePath(parts) + "'";
+          return false;
+        }
+
+        if (!cpio.writeData(buffer.data(), count, error))
+          return false;
+
+        done += count;
+      }
+    }
+  }
+
+  return cpio.finish(error) &&
+         compress::encodeGzipBlock(compress::GzipDefaultLevel,
+                                   plain.bytes.data(), plain.bytes.size(),
+                                   packed, error);
 }
 
 } // unnamed namespace
@@ -345,7 +501,27 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   std::vector<uint8_t> buffer(PieceSize);
   uint64_t heap = 20; // the checksum of the table comes first
 
-  for (Item &item : items) {
+  for (size_t index = 0; index < items.size(); ++index) {
+    Item &item = items[index];
+
+    if (item.inPacked)
+      continue;
+
+    if (item.packed) {
+      if (!packScripts(root, items, index, buffer, item.packedData, error)) {
+        err << "pkgutil: " << error << "\n";
+        return 1;
+      }
+
+      const util::Bytes digest = crypto::hash(crypto::SHA1, item.packedData);
+      item.sha1 = util::toHex(digest.data(), digest.size());
+      item.info.size = item.packedData.size();
+      item.hasData = true;
+      item.offset = heap;
+      heap += item.info.size;
+      continue;
+    }
+
     if (item.info.type != platform::FILE_REGULAR || item.hardOf != 0)
       continue;
 
@@ -395,6 +571,10 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   // depth of the tree.
   for (size_t i = items.size(); i-- > 0;) {
     const Item &item = items[i];
+
+    if (item.inPacked)
+      continue;
+
     xml::Element file = element("file");
     file.attributes.push_back({"id", std::to_string(item.id)});
 
@@ -419,14 +599,17 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     const int64_t mtime = item.info.modificationTime;
     file.children.push_back(element("mtime", formatTime(mtime)));
     char mode[16];
-    snprintf(mode, sizeof(mode), "%04o", item.info.mode & 07777);
+    snprintf(mode, sizeof(mode), "%04o",
+             item.packed ? 0644u : item.info.mode & 07777);
     file.children.push_back(element("mode", mode));
     // libxar finds the hard links of a package by the device and the inode.
     file.children.push_back(
         element("deviceno", std::to_string(item.info.device)));
     file.children.push_back(element("inode", std::to_string(item.info.file)));
 
-    if (item.info.type == platform::FILE_SYMLINK) {
+    if (item.packed) {
+      file.children.push_back(element("type", "file"));
+    } else if (item.info.type == platform::FILE_SYMLINK) {
       file.children.push_back(element("link", item.link));
       file.children.push_back(element("type", "symlink"));
     } else if (item.info.type == platform::FILE_DIRECTORY) {
@@ -446,7 +629,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     // The entries come last to first, as in Apple's packages: libxar
     // extracts the last element of the table first, so the first hard link
     // of a file (which has the data) is written before the others.
-    for (size_t k = item.children.size(); k-- > 0;)
+    for (size_t k = item.packed ? 0 : item.children.size(); k-- > 0;)
       file.children.push_back(std::move(built[item.children[k]]));
 
     built[i] = std::move(file);
@@ -516,9 +699,16 @@ int flattenDirectory(const std::string &directory, const std::string &package,
             sink.write(digest.data(), digest.size());
 
   // The second pass: the data, read again and checked against the first.
-  for (const Item &item : items) {
+  for (size_t index = 0; index < items.size(); ++index) {
+    const Item &item = items[index];
+
     if (!ok || !item.hasData)
       continue;
+
+    if (item.packed) {
+      ok = sink.write(item.packedData.data(), item.packedData.size());
+      continue;
+    }
 
     platform::Directory holder;
     platform::FileReader reader;

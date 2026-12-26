@@ -19,21 +19,25 @@
 
 namespace files {
 
-// "pkgutil --flatten <directory> <package>": writes the tree of the
-// directory as a flat package (a XAR archive) with the members stored (not
-// compressed) and SHA-1 checksums, so that the memory does not depend on the
-// size of the files. Each name is read through the directory it is in and
-// no symbolic link is followed; an existing package is replaced. The
-// package must not be inside the directory. Apple's tool writes more
-// metadata (the numbers and names of the owner and group, ctime and atime,
-// device and inode) and compresses with bzip2; this tool writes the type,
-// name, mode, mtime and, for a symbolic link, the target, and marks hard
-// links by the id of the first of them. A name or link target that is not
-// UTF-8 or has a character that XML 1.0 does not allow is refused with
-// "pkgutil: ..." and the path, and no package is written. So is a Payload
-// directory, at the top or in a directory at the top, since its files would
-// be missing from the payload. So is a tree that
-// archive::XarReader could not open again: nested deeper than
+// "pkgutil --flatten <directory> <package>": writes the tree of the directory
+// as a flat package (a XAR archive) with the members stored (not compressed)
+// and SHA-1 checksums, so that the memory does not depend on the size of the
+// files (except those in a Scripts directory, see below). Each name is read
+// through the directory it is in and no symbolic link is followed; an
+// existing package is replaced. The package must not be inside the directory.
+// A directory named "Scripts", at any depth, becomes one member of the same
+// name: a gzip compressed cpio archive of what is in it, as Apple's tool
+// writes it, with the owner 0:0 (Apple's: that of the files). A symbolic link
+// of that name is refused, and so are files of more than 1 GiB in one, which
+// are compressed in memory. Apple's tool writes more metadata (the numbers
+// and names of the owner and group, ctime and atime, device and inode) and
+// compresses with bzip2; this tool writes the type, name, mode, mtime and,
+// for a symbolic link, the target, and marks hard links by the id of the
+// first of them. A name or link target that is not UTF-8 or has a character
+// that XML 1.0 does not allow is refused with "pkgutil: ..." and the path,
+// and no package is written. So is a Payload directory, at the top or in a
+// directory at the top, since its files would be missing from the payload. So
+// is a tree that archive::XarReader could not open again: nested deeper than
 // archive::MaxXarDepth, with a table larger than archive::MaxXarTocSize or
 // more than archive::MaxXarPathBytes of paths; or with more file data than
 // "pkgutil --expand" writes (unpack::Limits).

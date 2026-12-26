@@ -52,7 +52,186 @@ void allowDeepTrees() {
   }
 }
 
+// A component directory as --expand writes it: PackageInfo and a Scripts
+// directory with what a package can have there.
+void makeComponent(const std::string &dir) {
+  const std::string scripts = dir + "/Scripts";
+  REQUIRE(ut::makeDirs(scripts + "/sub"));
+  REQUIRE(ut::makeDirs(scripts + "/emptydir"));
+  REQUIRE(ut::makeDirs(scripts + "/Payload"));
+  REQUIRE(ut::writeFile(dir + "/PackageInfo", "<pkg-info/>\n"));
+  REQUIRE(ut::writeFile(scripts + "/postinstall", "#!/bin/sh\nexit 0\n"));
+  REQUIRE(ut::writeFile(scripts + "/sub/data", std::string(100000, 'd')));
+  REQUIRE(ut::writeFile(scripts + "/h1", "linked"));
+  REQUIRE(::link((scripts + "/h1").c_str(), (scripts + "/h2").c_str()) == 0);
+  REQUIRE(ut::makeSymlink("sub/data", scripts + "/link"));
+  chmod((scripts + "/postinstall").c_str(), 0755);
+  chmod((scripts + "/sub/data").c_str(), 0640);
+}
+
+// Reads the Scripts members of 'package' with Python, checks that each is a
+// file with one gzip member of a cpio archive, and lists what is in them.
+void checkScriptsMembers(const std::string &package,
+                         const std::string &members) {
+  harness::runPython(R"(
+import struct, sys, zlib
+import xml.etree.ElementTree as E
+d = open(sys.argv[1], 'rb').read()
+hs, tl = struct.unpack('>H', d[4:6])[0], struct.unpack('>Q', d[8:16])[0]
+toc = E.fromstring(zlib.decompress(d[hs:hs + tl])).find('toc')
+found = []
+def cpio(c):
+    out, o = [], 0
+    while True:
+        assert c[o:o + 6] == b'070707'
+        v, at = [], o + 6
+        for w in (6, 6, 6, 6, 6, 6, 6, 11, 6, 11):
+            v.append(int(c[at:at + w], 8))
+            at += w
+        name = c[o + 76:o + 76 + v[8] - 1].decode()
+        data = c[o + 76 + v[8]:o + 76 + v[8] + v[9]]
+        o += 76 + v[8] + v[9]
+        if name == 'TRAILER!!!':
+            assert len(c) % 512 == 0 and not any(c[o:])
+            return out
+        out.append((name, v[1], '%o' % v[2], v[3], v[4], v[5], data))
+def walk(e, prefix):
+    for f in e.findall('file'):
+        path = prefix + f.find('name').text
+        if path.split('/')[-1] == 'Scripts':
+            assert f.find('type').text == 'file'
+            assert f.find('mode').text == '0644'
+            assert not f.findall('file')
+            data = f.find('data')
+            at = hs + tl + int(data.find('offset').text)
+            z = zlib.decompressobj(31)
+            raw = z.decompress(d[at:at + int(data.find('length').text)])
+            assert z.eof and not z.unused_data
+            entries = cpio(raw)
+            assert [x[0] for x in entries] == [
+                '.', './Payload', './emptydir', './h1', './h2', './link',
+                './postinstall', './sub', './sub/data'], entries
+            byName = {x[0]: x for x in entries}
+            assert byName['./postinstall'][2] == '100755'
+            assert byName['./postinstall'][6] == b'#!/bin/sh\nexit 0\n'
+            assert byName['./sub/data'][2] == '100640'
+            assert byName['./sub/data'][6] == b'd' * 100000
+            assert byName['./link'][2] == '120755'
+            assert byName['./link'][6] == b'sub/data'
+            assert byName['./h1'][1] == byName['./h2'][1]
+            assert byName['./h1'][5] == byName['./h2'][5] == 2
+            assert byName['./h2'][6] == b'linked'
+            assert byName['.'][5] == 9
+            assert all(x[3] == 0 and x[4] == 0 for x in entries)
+            found.append(path)
+        walk(f, path + '/')
+walk(toc, '')
+assert ','.join(sorted(found)) == sys.argv[2], found
+)",
+                     {package, members});
+}
+
+// --expand of 'package' gives the Scripts of makeComponent() again.
+void checkExpandedScripts(const std::string &dir) {
+  std::string text;
+  REQUIRE(ut::readFile(dir + "/postinstall", text));
+  CHECK_EQ(text, "#!/bin/sh\nexit 0\n");
+  REQUIRE(ut::readFile(dir + "/sub/data", text));
+  CHECK_EQ(text, std::string(100000, 'd'));
+  struct stat info, first, second;
+  REQUIRE(stat((dir + "/postinstall").c_str(), &info) == 0);
+  CHECK_EQ(info.st_mode & 0777u, 0755u);
+  REQUIRE(lstat((dir + "/h1").c_str(), &first) == 0);
+  REQUIRE(lstat((dir + "/h2").c_str(), &second) == 0);
+  CHECK_EQ(first.st_ino, second.st_ino);
+  char target[16];
+  CHECK_EQ(readlink((dir + "/link").c_str(), target, sizeof(target)), 8);
+  CHECK(ut::pathExists(dir + "/emptydir"));
+}
+
 } // unnamed namespace
+
+TEST("the Scripts directory of a component package is packed again") {
+  harness::requirePython();
+  const std::string dir = ut::tmpDir() + "/component";
+  makeComponent(dir);
+  const std::string pkg = ut::tmpDir() + "/component.pkg";
+  harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  REQUIRE(result.status == 0);
+  CHECK_EQ(result.err, "");
+  checkScriptsMembers(pkg, "Scripts");
+
+  // The same tree gives the same bytes.
+  const std::string again = ut::tmpDir() + "/component-again.pkg";
+  setenv("SOURCE_DATE_EPOCH", "1700000000", 1);
+  REQUIRE(harness::runTool({"--flatten", dir, pkg}).status == 0);
+  REQUIRE(harness::runTool({"--flatten", dir, again}).status == 0);
+  unsetenv("SOURCE_DATE_EPOCH");
+  std::string first, second;
+  REQUIRE(ut::readFile(pkg, first));
+  REQUIRE(ut::readFile(again, second));
+  CHECK(first == second);
+
+  const std::string out = ut::tmpDir() + "/component-out";
+  result = harness::runTool({"--expand", pkg, out});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  checkExpandedScripts(out + "/Scripts");
+}
+
+TEST("the Scripts directories of a product archive are packed again") {
+  harness::requirePython();
+  const std::string dir = ut::tmpDir() + "/product";
+  REQUIRE(ut::makeDirs(dir));
+  REQUIRE(ut::writeFile(dir + "/Distribution", "<installer-gui-script/>\n"));
+  makeComponent(dir + "/a.pkg");
+  makeComponent(dir + "/b.pkg");
+  const std::string pkg = ut::tmpDir() + "/product.pkg";
+  harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  REQUIRE(result.status == 0);
+  checkScriptsMembers(pkg, "a.pkg/Scripts,b.pkg/Scripts");
+
+  const std::string out = ut::tmpDir() + "/product-out";
+  result = harness::runTool({"--expand-full", pkg, out});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  checkExpandedScripts(out + "/a.pkg/Scripts");
+  checkExpandedScripts(out + "/b.pkg/Scripts");
+}
+
+TEST("a Scripts directory with more than 1 GiB of files is refused") {
+  const std::string dir = ut::tmpDir() + "/scripts-big";
+  const std::string pkg = ut::tmpDir() + "/scripts-big.pkg";
+  REQUIRE(ut::makeDirs(dir + "/Scripts"));
+  REQUIRE(ut::writeFile(dir + "/Scripts/big", ""));
+  // A sparse file: nothing of it is read.
+  REQUIRE(truncate((dir + "/Scripts/big").c_str(), (1 << 30) + 1) == 0);
+  const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "pkgutil: 'Scripts' has more than 1073741824 bytes of "
+                       "files\n");
+  CHECK(!ut::pathExists(pkg));
+}
+
+TEST("a Scripts file stays, a Scripts symbolic link is refused") {
+  const std::string dir = ut::tmpDir() + "/scripts-kinds";
+  const std::string pkg = ut::tmpDir() + "/scripts-kinds.pkg";
+  REQUIRE(ut::makeDirs(dir + "/target"));
+  REQUIRE(ut::writeFile(dir + "/Scripts", "packed bytes"));
+  REQUIRE(harness::runTool({"--flatten", dir, pkg}).status == 0);
+  std::string bytes;
+  REQUIRE(ut::readFile(pkg, bytes));
+  CHECK_CONTAINS(bytes, "packed bytes");
+
+  REQUIRE(unlink((dir + "/Scripts").c_str()) == 0);
+  REQUIRE(ut::makeSymlink("target", dir + "/Scripts"));
+  ut::removeAll(pkg);
+  const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "pkgutil: 'Scripts' is a symbolic link; --flatten does "
+                       "not follow it\n");
+  CHECK(!ut::pathExists(pkg));
+}
 
 TEST("a directory is flattened to a package that expands to the same tree") {
   harness::requirePython();
