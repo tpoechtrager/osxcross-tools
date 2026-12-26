@@ -34,6 +34,9 @@
 #                401 with a body in plain text instead of JSON, as users of
 #                other clients report it from Apple's server
 #   echo         400 with an error that repeats all headers of the request
+#   echotext     the same in plain text
+#   html         400 with a page in HTML
+#   longtext     400 with a long plain text that ends with a request ID
 #   lost         closes the connection after the request
 #   silent       reads the request and does not answer
 #   slow         "ok" after two seconds
@@ -423,6 +426,15 @@ class Server:
             text = "; ".join("%s=%s" % i for i in request.headers.items())
             return 400, (error("ECHO", text) if request.host == API
                          else s3Error("Echo", text)), {}
+        if answer == "echotext":
+            return 400, "\n".join(
+                "%s=%s" % i for i in request.headers.items()).encode(), {}
+        if answer == "html":
+            return 400, (b"<!DOCTYPE html>\n<html><body>Request ID: 1</body>"
+                         b"</html>\n"), {}
+        if answer == "longtext":
+            return 400, (b"Refused\t\x1b[31m\r\n" + b"word " * 200 +
+                         b"\nRequest ID: LONG123.0.0\n"), {}
         if answer == "redirect":
             return 307, b"", {"Location": "https://%s%s"
                                           % (LOG_HOST, request.path)}

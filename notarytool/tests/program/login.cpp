@@ -101,8 +101,34 @@ TEST("a refusal in plain text") {
   CHECK_EQ(result.err,
            std::string(harness::UntestedNote) +
                "notarytool: Apple refused the login. Check the key, its "
-               "identifier and the issuer (status 401)\n");
+               "identifier and the issuer (status 401, Unauthenticated "
+               "Request ID: ABCDEFGHIJKLMNOPQRSTUVWXYZ.0.0)\n");
   CHECK_EQ(service.getRequests(), "history 401\nhistory 401\n");
+}
+
+TEST("a refusal as a page in HTML has no text") {
+  harness::NotaryService service({"history=html"});
+  const harness::Result result = service.run({"history"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "Apple's service refused the request (status "
+                             "400)\n");
+}
+
+TEST("a long refusal in plain text is cut, but not its request ID") {
+  harness::NotaryService service({"history=longtext"});
+  const harness::Result result = service.run({"history"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "(status 400, Refused \\x1b[31m word word ");
+  CHECK_CONTAINS(result.err, "... Request ID: LONG123.0.0)\n");
+  CHECK(result.err.size() < 800);
+}
+
+TEST("a refusal in plain text that repeats the token") {
+  // run() looks for the secrets.
+  harness::NotaryService service({"history=echotext"});
+  const harness::Result result = service.run({"history"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "authorization=Bearer [hidden] ");
 }
 
 TEST("a wrong clock is named") {

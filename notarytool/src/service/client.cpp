@@ -30,6 +30,7 @@ constexpr int TimeoutSeconds = 60;
 constexpr int Attempts = 3;
 // A command does not wait longer than this for another attempt.
 constexpr int MaxDelay = 30;
+constexpr size_t MaxRequestIDSize = 64;
 
 // Reads an element of "data".
 bool readSubmission(const json::Value &data, Submission &submission) {
@@ -56,13 +57,63 @@ bool readSubmission(const json::Value &answer, const std::string &id,
          setInvalidAnswer(failure);
 }
 
+// The word after "Request ID: ", which Apple's support may ask for.
+std::string findRequestID(const std::string &text) {
+  static const char Label[] = "Request ID: ";
+  const size_t label = text.find(Label);
+
+  if (label == std::string::npos)
+    return std::string();
+
+  const size_t start = label + strlen(Label);
+  const std::string id = text.substr(start, text.find(' ', start) - start);
+
+  // Nothing longer, so that no part of a secret gets past Log::clean().
+  return id.size() > MaxRequestIDSize ? std::string() : Label + id;
+}
+
+// A body that is not JSON, as one line. Nothing for HTML, which is a page for
+// a browser.
+std::string readPlainText(const http::Response &response, const Log &log) {
+  std::string text;
+  bool blank = false;
+
+  for (char c : util::toString(response.body)) {
+    if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+      blank = !text.empty();
+    } else {
+      if (blank)
+        text += ' ';
+
+      text += c;
+      blank = false;
+    }
+  }
+
+  const std::string type =
+      util::asciiLower(response.getHeader("Content-Type"));
+
+  if (text.compare(0, 1, "<") == 0 || type.find("html") != std::string::npos)
+    return std::string();
+
+  std::string result = log.clean(text);
+  const std::string id = log.clean(findRequestID(text));
+
+  // A long text is cut.
+  if (!id.empty() && result.find(id) == std::string::npos)
+    result += " " + id;
+
+  return result;
+}
+
 // The text of an error: name and description as in the documentation of the
 // Notary API, or title and detail as in that of the App Store Connect API.
-std::string readErrorText(const http::Response &response) {
+// Apple's server can also answer in plain text.
+std::string readErrorText(const http::Response &response, const Log &log) {
   json::Value answer;
 
   if (!json::parse(util::toString(response.body), answer))
-    return std::string();
+    return readPlainText(response, log);
 
   const json::Value &first =
       answer["errors"].size() ? answer["errors"][0] : answer;
@@ -74,7 +125,8 @@ std::string readErrorText(const http::Response &response) {
     const std::string &detail = first[pair[1]].string;
 
     if (!title.empty() || !detail.empty())
-      return title + (title.empty() || detail.empty() ? "" : ": ") + detail;
+      return log.clean(title + (title.empty() || detail.empty() ? "" : ": ") +
+                       detail);
   }
 
   return std::string();
@@ -121,7 +173,7 @@ bool Client::explain(const std::string &path, const http::Response &response,
   else
     reason = "Apple's service refused the request";
 
-  const std::string detail = log.clean(readErrorText(response));
+  const std::string detail = readErrorText(response, log);
   failure.text = reason + " (status " + std::to_string(status) +
                  (detail.empty() ? "" : ", " + detail) + ")";
 
