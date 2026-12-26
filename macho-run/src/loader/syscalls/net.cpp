@@ -12,6 +12,7 @@
 #define __APPLE_USE_RFC_3542
 #include "core/machine.h"
 #include "host.h"
+#include "iov.h"
 #include "net-interfaces.h"
 #include "support/fds.h"
 #include "support/own-files-thread.h"
@@ -103,7 +104,6 @@ enum Darwin {
   CmsgHeader = 12, // struct cmsghdr: u32 length, int level, int type; data and padding follow in 4 byte units
   MaxSockaddr = 255,
   NetRetry = 0x4000, // not an errno: the runtime calls again
-  MaxTransfer = 16 << 20,
   MaxIov = 1024,
   EBadF = 9,
   EFault = 14,
@@ -857,8 +857,6 @@ private:
   void resolve(const std::function<void()>& call);
   int64_t doGetAddrInfo();
   int64_t doGetNameInfo();
-  bool readIov(uint64_t iov, uint32_t count, std::vector<std::pair<uint64_t, uint64_t>>& out,
-               uint64_t& total);
 };
 
 int64_t NetCall::run(NetOp op) {
@@ -1177,9 +1175,13 @@ static bool receivesAll(int fd, int hostFlags) {
 int64_t NetCall::doSendTo() {
   int fd = (int)(int32_t)a[0];
   int flags = toHostMsg((int)(int32_t)a[3]);
-  uint64_t len = a[2] > MaxTransfer ? MaxTransfer : a[2];
+  uint64_t len = a[2];
   sockaddr_storage ss;
   socklen_t hl = 0;
+
+  if (len > INT_MAX) { // as Darwin
+    return -EInval;
+  }
 
   if (a[4]) {
     int64_t r = loadAddr(a[4], a[5], ss, hl);
@@ -1189,9 +1191,9 @@ int64_t NetCall::doSendTo() {
     }
   }
 
-  std::vector<uint8_t> data(len);
+  Machine::HostBuffer data(mem, a[1], len, false);
 
-  if (len && !mem.read(a[1], data.data(), len)) {
+  if (len && !data.valid()) {
     return -EFault;
   }
 
@@ -1238,13 +1240,17 @@ int64_t NetCall::doSendTo() {
 int64_t NetCall::doRecvFrom() {
   int fd = (int)(int32_t)a[0];
   int flags = toHostMsg((int)(int32_t)a[3]);
-  uint64_t len = a[2] > MaxTransfer ? MaxTransfer : a[2];
+  uint64_t len = a[2];
+
+  if (len > INT_MAX) {
+    return -EInval;
+  }
 
   if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, false)) {
     return calls.notReady;
   }
 
-  std::vector<uint8_t> data(len ? len : 1);
+  Machine::HostBuffer data(mem, a[1], len, true);
   sockaddr_storage ss;
   socklen_t hl = sizeof ss;
   ssize_t n;
@@ -1264,7 +1270,7 @@ int64_t NetCall::doRecvFrom() {
     return fail(errno);
   }
 
-  if (n && !mem.write(a[1], data.data(), (size_t)n)) {
+  if (n && !data.filled(std::min<uint64_t>(n, len))) {
     return -EFault;
   }
 
@@ -1285,32 +1291,6 @@ struct MsgLayout {
 
 const MsgLayout MSG64 = {0, 8, 16, 24, 32, 40, 44};
 const MsgLayout MSG32 = {0, 4, 8, 12, 16, 20, 24};
-
-bool NetCall::readIov(uint64_t iov, uint32_t count, std::vector<std::pair<uint64_t, uint64_t>>& out,
-                      uint64_t& total) {
-  total = 0;
-
-  for (uint32_t i = 0; i < count; i++) {
-    uint8_t e[16];
-
-    if (!mem.read(iov + (uint64_t)i * 2 * ws, e, 2 * ws)) {
-      return false;
-    }
-
-    uint64_t base = 0, len = 0;
-    memcpy(&base, e, ws);
-    memcpy(&len, e + ws, ws);
-    out.push_back({base, len});
-    total += len;
-
-    if (total > MaxTransfer) { // the call may transfer less than asked
-      total = MaxTransfer;
-      break;
-    }
-  }
-
-  return true;
-}
 
 int64_t NetCall::doSendMsg() {
   int fd = (int)(int32_t)a[0];
@@ -1334,28 +1314,10 @@ int64_t NetCall::doSendMsg() {
     return -EMsgSize;
   }
 
-  std::vector<std::pair<uint64_t, uint64_t>> vec;
-  uint64_t total;
+  HostIov data;
 
-  if (!readIov(iov, iovlen, vec, total)) {
-    return -EFault;
-  }
-
-  std::vector<uint8_t> data;
-
-  for (auto& v : vec) {
-    size_t at = data.size();
-    uint64_t take = v.second;
-
-    if (at + take > total) {
-      take = total - at;
-    }
-
-    data.resize(at + take);
-
-    if (take && !mem.read(v.first, data.data() + at, take)) {
-      return -EFault;
-    }
+  if (!data.load(machine, iov, iovlen, false)) {
+    return data.fault ? -EFault : -EInval;
   }
 
   sockaddr_storage ss;
@@ -1457,23 +1419,22 @@ int64_t NetCall::doSendMsg() {
     return calls.notReady;
   }
 
-  iovec hv;
-  hv.iov_base = data.data();
-  hv.iov_len = data.size();
+  std::vector<iovec> rest;
   msghdr hm;
   memset(&hm, 0, sizeof hm);
   hm.msg_name = hl ? (void*)&ss : nullptr;
   hm.msg_namelen = hl;
-  hm.msg_iov = &hv;
-  hm.msg_iovlen = 1;
+  hm.msg_iov = data.data();
+  hm.msg_iovlen = data.count();
   hm.msg_control = cbuf.empty() ? nullptr : cbuf.data();
   hm.msg_controllen = cbuf.size();
   ssize_t n;
 
-  if (int64_t g = transfer(n, (int)(int32_t)a[2], data.size(), [&](size_t done) {
+  if (int64_t g = transfer(n, (int)(int32_t)a[2], data.total(), [&](size_t done) {
         if (done) { // the control messages went with the first part
-          hv.iov_base = data.data() + done;
-          hv.iov_len = data.size() - done;
+          rest = data.rest(done);
+          hm.msg_iov = rest.data();
+          hm.msg_iovlen = rest.size();
           hm.msg_control = nullptr;
           hm.msg_controllen = 0;
         }
@@ -1519,31 +1480,28 @@ int64_t NetCall::doRecvMsg() {
     return -EMsgSize;
   }
 
-  std::vector<std::pair<uint64_t, uint64_t>> vec;
-  uint64_t total;
-
-  if (!readIov(iov, iovlen, vec, total)) {
-    return -EFault;
-  }
-
   int flags = toHostMsg((int)(int32_t)a[2]);
 
   if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, false)) {
     return calls.notReady;
   }
 
-  std::vector<uint8_t> data(total ? total : 1);
+  HostIov data;
+
+  if (!data.load(machine, iov, iovlen, true)) {
+    return data.fault ? -EFault : -EInval;
+  }
+
+  const size_t total = data.total();
+  std::vector<iovec> rest;
   sockaddr_storage ss;
   std::vector<uint8_t> cbuf(control && controllen ? (controllen > 32768 ? 65536 : controllen * 2 + 64) : 0);
-  iovec hv;
-  hv.iov_base = data.data();
-  hv.iov_len = total;
   msghdr hm;
   memset(&hm, 0, sizeof hm);
   hm.msg_name = name ? (void*)&ss : nullptr;
   hm.msg_namelen = name ? sizeof ss : 0;
-  hm.msg_iov = &hv;
-  hm.msg_iovlen = 1;
+  hm.msg_iov = data.data();
+  hm.msg_iovlen = data.count();
   hm.msg_control = cbuf.empty() ? nullptr : cbuf.data();
   hm.msg_controllen = cbuf.size();
 #ifdef MSG_CMSG_CLOEXEC
@@ -1553,8 +1511,13 @@ int64_t NetCall::doRecvMsg() {
 
   // A second receive would lose control messages that the program asks for.
   if (int64_t g = transfer(n, (int)(int32_t)a[2], cbuf.empty() && receivesAll(fd, flags) ? total : 0, [&](size_t done) {
-        hv.iov_base = data.data() + done;
-        hv.iov_len = total - done;
+        if (done) {
+          rest = data.rest(done);
+          hm.msg_iov = rest.data();
+          hm.msg_iovlen = rest.size();
+        }
+
+
         return recvmsg(fd, &hm, flags);
       })) {
     return g;
@@ -1571,25 +1534,8 @@ int64_t NetCall::doRecvMsg() {
     return fail(errno);
   }
 
-  // Scatter the data.
-  size_t at = 0;
-
-  for (auto& v : vec) {
-    size_t take = v.second;
-
-    if (at + take > (size_t)n) {
-      take = (size_t)n - at;
-    }
-
-    if (take && !mem.write(v.first, data.data() + at, take)) {
-      return -EFault;
-    }
-
-    at += take;
-
-    if (at >= (size_t)n) {
-      break;
-    }
+  if (!data.filled(std::min<size_t>(n, total))) {
+    return -EFault;
   }
 
   uint32_t outNameLen = 0;
