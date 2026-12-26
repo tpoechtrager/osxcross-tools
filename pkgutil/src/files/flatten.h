@@ -30,7 +30,9 @@ namespace files {
 // name, mode, mtime and, for a symbolic link, the target, and marks hard
 // links by the id of the first of them. A name or link target that is not
 // UTF-8 or has a character that XML 1.0 does not allow is refused with
-// "pkgutil: ..." and the path, and no package is written. So is a tree that
+// "pkgutil: ..." and the path, and no package is written. So is a Payload
+// directory, at the top or in a directory at the top, since its files would
+// be missing from the payload. So is a tree that
 // archive::XarReader could not open again: nested deeper than
 // archive::MaxXarDepth, with a table larger than archive::MaxXarTocSize or
 // more than archive::MaxXarPathBytes of paths; or with more file data than

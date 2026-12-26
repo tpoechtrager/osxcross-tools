@@ -141,6 +141,34 @@ TEST("symbolic links are not followed, the output is replaced and refused "
   CHECK_EQ(result.status, 1);
 }
 
+TEST("a Payload directory, as --expand-full writes it, is refused") {
+  const std::string pkg = ut::tmpDir() + "/payload.pkg";
+  const char *const paths[] = {"Payload", "component.pkg/Payload"};
+
+  for (const char *path : paths) {
+    const std::string dir = ut::tmpDir() + "/payload-dir";
+    ut::removeAll(dir);
+    ut::removeAll(pkg);
+    REQUIRE(ut::makeDirs(dir + "/" + path + "/usr"));
+    REQUIRE(ut::writeFile(dir + "/" + path + "/usr/file", "data"));
+    const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+    CHECK_EQ(result.status, 1);
+    CHECK_EQ(result.err,
+             "pkgutil: '" + std::string(path) +
+                 "' is a directory, as --expand-full writes it; use --expand "
+                 "to get a payload that --flatten can pack\n");
+    CHECK(!ut::pathExists(pkg));
+  }
+
+  // Deeper down, and as a file, the name means nothing.
+  const std::string dir = ut::tmpDir() + "/payload-other";
+  REQUIRE(ut::makeDirs(dir + "/component.pkg/files/Payload"));
+  REQUIRE(ut::writeFile(dir + "/Payload", "cpio"));
+  const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+}
+
 TEST("SOURCE_DATE_EPOCH is the creation time of a flattened package") {
   harness::requirePython();
   const std::string dir = makeTree("epoch-src");

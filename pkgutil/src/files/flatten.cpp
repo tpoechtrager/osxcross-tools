@@ -188,6 +188,16 @@ bool walk(platform::Directory &dir, size_t parent, unsigned level,
       return false;
     }
 
+    // A Payload is a member of the package or of one of its components. Its
+    // files would be in the package, but not in a payload.
+    if (name == "Payload" && item.info.type == platform::FILE_DIRECTORY &&
+        (parent == SIZE_MAX || items[parent].parent == SIZE_MAX)) {
+      refusal = "'" + printablePath(partsOf(items, item)) +
+                "' is a directory, as --expand-full writes it; use --expand "
+                "to get a payload that --flatten can pack";
+      return false;
+    }
+
     items.push_back(item);
     const size_t index = items.size() - 1;
 
