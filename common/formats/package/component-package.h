@@ -33,14 +33,18 @@
 
 namespace package {
 
+enum PayloadCompression { PAYLOAD_GZIP, PAYLOAD_PBZX };
+
 struct ComponentSettings {
-  ComponentSettings() : payload(nullptr), scripts(nullptr) {}
+  ComponentSettings()
+      : payload(nullptr), compression(PAYLOAD_GZIP), scripts(nullptr) {}
 
   // Without what the payload and the scripts give: the payload element, and
   // the top-level preinstall and postinstall, which follow the given ones.
   PackageInfo info;
   const Tree *payload; // null: a package without payload
   PayloadSettings payloadSettings;
+  PayloadCompression compression;
   const Tree *scripts; // null: none
 };
 
@@ -79,6 +83,10 @@ private:
   PackageInfo info;
   std::vector<Member> members;
 };
+
+// The PackageInfo of the component package at 'path'.
+bool readComponentPackageInfo(const std::string &path, PackageInfo &info,
+                              std::string &error);
 
 } // namespace package
 

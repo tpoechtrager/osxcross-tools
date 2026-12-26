@@ -18,6 +18,7 @@
 #include "common/base/util/bytes.h"
 #include "common/base/util/cksum.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/source.h"
 #include "common/formats/archive/xar.h"
@@ -68,14 +69,43 @@ struct Collector : archive::CpioHandler {
   std::string name;
 };
 
+std::string decodePbzx(const std::vector<uint8_t> &packed,
+                       std::vector<uint8_t> &plain) {
+  const archive::MemorySource source(packed.data(), packed.size());
+  std::vector<archive::PbzxChunk> chunks;
+  std::string error;
+
+  if (!archive::listPbzxChunks(source, chunks, error))
+    return error;
+
+  for (const archive::PbzxChunk &chunk : chunks) {
+    std::vector<uint8_t> data(static_cast<size_t>(chunk.size));
+
+    if (!archive::decodePbzxChunk(chunk, packed.data() + chunk.offset,
+                                  data.data(), error))
+      return error;
+
+    plain.insert(plain.end(), data.begin(), data.end());
+  }
+
+  return std::string();
+}
+
 std::string readCpio(const std::vector<uint8_t> &packed, Collector &collector) {
   compress::MemorySink plain;
   std::string error;
 
   Input input(packed);
 
-  if (!compress::decodeGzipStream(input, plain, error))
+  if (packed.size() > 4 && std::equal(packed.begin(), packed.begin() + 4,
+                                      "pbzx")) {
+    const std::string problem = decodePbzx(packed, plain.bytes);
+
+    if (!problem.empty())
+      return "pbzx: " + problem;
+  } else if (!compress::decodeGzipStream(input, plain, error)) {
     return "gzip: " + error;
+  }
 
   archive::CpioReader reader(collector);
 

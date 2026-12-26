@@ -15,9 +15,13 @@
 
 #include <algorithm>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/bom.h"
+#include "common/formats/archive/file-source.h"
+#include "common/formats/archive/pbzx.h"
+#include "common/formats/archive/xar.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/zlib.h"
 #include "common/formats/package/scripts.h"
@@ -27,6 +31,25 @@ namespace package {
 namespace {
 
 const int ZlibLevel = 9;
+// Each thread of the pbzx writer needs about 130 MiB.
+const unsigned MaxPbzxThreads = 4;
+
+// The payload in the compression of the settings.
+bool packPayload(const ComponentSettings &settings, compress::Sink &output,
+                 PayloadContents &contents, std::string &error) {
+  if (settings.compression == PAYLOAD_PBZX) {
+    archive::PbzxWriter pbzx(
+        output, std::min(platform::getCpuCount(), MaxPbzxThreads));
+    return writePayload(*settings.payload, settings.payloadSettings, pbzx,
+                        contents, error) &&
+           pbzx.finish(error);
+  }
+
+  compress::GzipStream gzip(compress::GzipDefaultLevel, output);
+  return writePayload(*settings.payload, settings.payloadSettings, gzip,
+                      contents, error) &&
+         gzip.finish(error);
+}
 
 std::string sha1Of(const std::vector<uint8_t> &data) {
   return util::toHex(crypto::hash(crypto::SHA1, data));
@@ -104,11 +127,9 @@ bool ComponentPackage::addPayload(const ComponentSettings &settings,
     return false;
 
   PayloadContents contents;
-  compress::GzipStream gzip(compress::GzipDefaultLevel, *staged);
 
-  if (!writePayload(*settings.payload, settings.payloadSettings, gzip,
-                    contents, error) ||
-      !gzip.finish(error) || !staged->finish(error))
+  if (!packPayload(settings, *staged, contents, error) ||
+      !staged->finish(error))
     return false;
 
   std::vector<uint8_t> bom;
@@ -209,6 +230,26 @@ void ComponentPackage::addTo(archive::XarWriter &writer, xml::Element &parent,
   // The table lists the members last to first, as Apple's packages do.
   for (size_t i = files.size(); i-- > 0;)
     parent.children.push_back(std::move(files[i]));
+}
+
+bool readComponentPackageInfo(const std::string &path, PackageInfo &info,
+                              std::string &error) {
+  archive::FileSource source;
+  archive::XarReader reader;
+
+  if (!source.open(path, error) || !reader.open(source, error))
+    return false;
+
+  const archive::XarFile *member = reader.find("PackageInfo");
+
+  if (!member || member->size > MaxPackageInfoSize) {
+    error = "no component package";
+    return false;
+  }
+
+  compress::MemorySink document;
+  return reader.readData(*member, document, error) &&
+         readPackageInfo(document.bytes, info, error);
 }
 
 } // namespace package
