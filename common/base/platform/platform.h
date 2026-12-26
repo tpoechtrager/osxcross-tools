@@ -475,6 +475,19 @@ IoResult sendAll(Connection &connection, const std::string &data,
 IoResult receive(Connection &connection, char *buffer, size_t size,
                  size_t &count, int timeoutMilliseconds, std::string &error);
 
+// Whether the system checks the certificates of servers itself: Windows, which
+// loads most of its root certificates only when a chain needs them. Elsewhere
+// they are in a file.
+bool canCheckServerChain();
+
+// Checks the chain of a TLS server, in DER with the certificate of the server
+// first, and that it is for the host. False with the reason in 'error', always
+// if canCheckServerChain() is false. The system may load missing certificates
+// from the network; the time limits this.
+bool checkServerChain(const std::vector<std::vector<uint8_t>> &chain,
+                      const std::string &host, int timeoutMilliseconds,
+                      std::string &error);
+
 } // namespace platform
 
 #endif // OSXCROSS_COMMON_BASE_PLATFORM_PLATFORM_H

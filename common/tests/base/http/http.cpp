@@ -387,6 +387,15 @@ TEST("https without TLS, and with an IP address") {
     CHECK_CONTAINS(error, "https needs a host name, not an IP address");
   }
 
+  for (const char *host : {"b\xc3\xbc" "cher.example", "a%62.example",
+                           "a b.example", "*.example", "a\\b"}) {
+    ut::Context context(host);
+    CHECK_EQ(http::post(parse("https://" + std::string(host)), "a",
+                        util::Bytes(), 5, response, error, &connector),
+             http::RESULT_FAILED);
+    CHECK_CONTAINS(error, "invalid characters in the URL");
+  }
+
   CHECK_EQ(connector.hosts, "");
 }
 

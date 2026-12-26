@@ -73,6 +73,13 @@ bool isAddress(const std::string &host) {
   return isDigits(last) || last.compare(0, 2, "0x") == 0;
 }
 
+// The characters of a host name. An international name has to be written in
+// its form for the DNS (xn--...).
+bool isHostName(const std::string &host) {
+  return util::asciiLower(host).find_first_not_of(
+             "abcdefghijklmnopqrstuvwxyz0123456789.-_") == std::string::npos;
+}
+
 // The first of the variables that is set and not empty.
 std::string getVariable(const char *lower, const char *upper) {
   std::string value;
@@ -444,6 +451,11 @@ Result send(const Request &request, Connector *connector,
       return RESULT_FAILED;
     }
 
+    if (!isHostName(url.host)) {
+      error = "invalid characters in the URL";
+      return RESULT_FAILED;
+    }
+
     if (!connector->isAvailable(error) || !findProxy(url, proxy, error))
       return RESULT_FAILED;
   }
@@ -506,6 +518,7 @@ Result send(const Request &request, Connector *connector,
   std::string ignored;
   stream->close(std::min(deadline, Clock::now() + std::chrono::seconds(1)),
                 ignored);
+  error.clear();
   return RESULT_OK;
 }
 
