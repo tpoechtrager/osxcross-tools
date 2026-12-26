@@ -234,13 +234,16 @@ int run(const std::vector<std::string> &args, std::ostream &out,
     if (!http::parseURL(text, url))
       return fail(err, "only HTTP timestamp URLs are supported");
 
+    // DigiCert and Sectigo refuse a request that names the policy.
+    const bool apple = text == DefaultTimestampURL;
+
     err << "productsign: using timestamp authority for signature\n";
-    settings.timestamper = [url](const util::Bytes &signature,
+    settings.timestamper = [url, apple](const util::Bytes &signature,
                                  util::Bytes &token, std::string &message) {
       std::string detail;
       const cms::TimestampOutcome outcome = cms::requestTimestamp(
-          url, crypto::SHA1, signature, TimestampTimeoutSeconds, token,
-          detail);
+          url, crypto::SHA256, signature, TimestampTimeoutSeconds, token,
+          detail, /*withPolicy=*/apple);
       message = describeTimestamp(outcome);
       return outcome == cms::TIMESTAMP_OK;
     };

@@ -56,6 +56,9 @@ export OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD_FILE=/run/secrets/signing-password
 A timestamp proves when the package was signed, so the signature stays valid after the certificate expires.  
 Notarization requires one.
 
+Apple's service is asked by default, with the SHA-256 of the signature.  
+Other services do not get Apple's policy in the request, which DigiCert and Sectigo refuse.
+
 To use another service, set `OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL=<url>` (extension).  
 The URL must start with `http://`.
 

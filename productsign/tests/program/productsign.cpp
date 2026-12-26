@@ -357,6 +357,15 @@ TEST("by default the CMS signature has a time-stamp of the authority") {
   CHECK(detail.timestamp != 0);
   CHECK(detail.cmsValid);
 
+  // DigiCert and Sectigo refuse a request with SHA-1, and one that names a
+  // policy of Apple.
+  const std::string request =
+      harness::runOpenSSL({"ts", "-query", "-in", tsa + "/request-1.der",
+                           "-text"})
+          .out;
+  CHECK_CONTAINS(request, "Hash Algorithm: sha256");
+  CHECK_CONTAINS(request, "Policy OID: unspecified");
+
   // An authority that fails: an error and no output.
   unlink(setup.output.c_str());
   harness::TestTSAServer broken(tsa, "http:500");
