@@ -83,6 +83,21 @@ TEST("text and attributes are escaped and read back by Python") {
       "assert t.get('v') == 'x\"y<z>&\\t\\n', repr(t.get('v'))\n");
 }
 
+TEST("chosen elements have their text as CDATA sections") {
+  xml::Element root;
+  root.name = "a";
+  xml::Element child;
+  child.name = "b";
+  child.text = "x > 1 && ]]> y";
+  root.children.push_back(child);
+  xml::WriteSettings settings;
+  settings.declaration = false;
+  settings.cdata.push_back("b");
+  std::string out, error;
+  REQUIRE(xml::write(root, settings, out, error));
+  CHECK_EQ(out, "<a>\n <b><![CDATA[x > 1 && ]]]]><![CDATA[> y]]></b>\n</a>\n");
+}
+
 TEST("trees that cannot be written are refused and leave the output alone") {
   std::string out = "kept", error;
   xml::Element bad = make("a b");

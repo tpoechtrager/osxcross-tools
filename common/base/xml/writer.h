@@ -23,6 +23,7 @@
 // text and children is written as <name/>.
 
 #include <string>
+#include <vector>
 
 #include "common/base/xml/element.h"
 
@@ -35,6 +36,8 @@ struct WriteSettings {
   std::string indent;
   // Start with <?xml version="1.0" encoding="UTF-8"?> and a line feed.
   bool declaration;
+  // The text of the elements with these names is written as CDATA sections.
+  std::vector<std::string> cdata;
 };
 
 // Appends the document of 'root' to 'out', with a line feed after the root

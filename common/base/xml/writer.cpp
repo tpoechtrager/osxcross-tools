@@ -13,6 +13,8 @@
 
 #include "common/base/xml/writer.h"
 
+#include <algorithm>
+
 #include "common/base/util/text.h"
 
 namespace xml {
@@ -44,12 +46,15 @@ bool isWhite(const std::string &text) {
   return util::trimSpace(text).empty();
 }
 
+bool isControl(char c) {
+  return static_cast<unsigned char>(c) < 0x20 && c != '\t' && c != '\n' &&
+         c != '\r';
+}
+
 bool escape(const std::string &text, bool attribute, std::string &out,
             std::string &error) {
   for (char c : text) {
-    const unsigned char byte = static_cast<unsigned char>(c);
-
-    if (byte < 0x20 && byte != '\t' && byte != '\n' && byte != '\r') {
+    if (isControl(c)) {
       error = "a character that XML does not allow";
       return false;
     }
@@ -81,6 +86,29 @@ bool escape(const std::string &text, bool attribute, std::string &out,
     }
   }
 
+  return true;
+}
+
+// A section ends at "]]>", so one is started anew in the middle of it.
+bool writeCData(const std::string &text, std::string &out,
+                std::string &error) {
+  out += "<![CDATA[";
+
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (isControl(text[i])) {
+      error = "a character that XML does not allow";
+      return false;
+    }
+
+    if (text.compare(i, 3, "]]>") == 0) {
+      out += "]]]]><![CDATA[>";
+      i += 2;
+    } else {
+      out += text[i];
+    }
+  }
+
+  out += "]]>";
   return true;
 }
 
@@ -122,7 +150,12 @@ bool writeElement(const Element &element, const WriteSettings &settings,
 
     out += ">";
 
-    if (!escape(element.text, false, out, error))
+    const bool cdata =
+        std::find(settings.cdata.begin(), settings.cdata.end(),
+                  element.name) != settings.cdata.end();
+
+    if (cdata ? !writeCData(element.text, out, error)
+              : !escape(element.text, false, out, error))
       return false;
 
     out += "</" + element.name + ">\n";
