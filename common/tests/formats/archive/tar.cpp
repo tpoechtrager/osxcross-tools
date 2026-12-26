@@ -317,7 +317,7 @@ TEST("tar entries with unusual modes, owners and times") {
   };
   const Owner owners[] = {
       {0, 0, "", ""},
-      {1000, 1000, "thomas", "users"},
+      {1000, 1000, "tester", "users"},
       {07777777, 07777777, "max-octal", "max-octal"},
       {010000000, 010000000, "past-octal", "past-octal"},
       {4294967295u, 4294967295u, "uint32", "uint32"},
