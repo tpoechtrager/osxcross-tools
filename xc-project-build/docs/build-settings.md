@@ -44,6 +44,11 @@ A resource or header that you remove from a target is also removed from its bund
 A target is signed again if any of its steps ran.  
 Scripts without declared outputs and copies of embedded frameworks run on every build.
 
+The files in the input and output file lists (`.xcfilelist`) of a script count as its inputs and outputs.  
+The script gets the lists in `SCRIPT_INPUT_FILE_LIST_<n>` and `SCRIPT_OUTPUT_FILE_LIST_<n>`,
+as copies with settings and relative paths resolved.  
+A list that does not exist is an error.
+
 Build state is stored in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`.  
 To start over, pass `clean build`.  
 Actions run in the order you specify.

@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "common/base/plist/openstep.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
@@ -1769,34 +1770,88 @@ struct Planner {
   }
 
   // A path of a script phase; a relative one is in SRCROOT, where the script
-  // runs. Empty if the setting that it consists of is.
+  // runs. Without "." and "..", as in Xcode. Empty if the setting that it
+  // consists of is.
   std::string getScriptPath(const std::string &path) const {
     const std::string expanded = table.expand(path);
-    return expanded.empty() || expanded[0] == '/'
-               ? expanded
-               : util::joinPath(table.get("SRCROOT"), expanded);
+
+    if (expanded.empty())
+      return expanded;
+
+    return platform::getAbsolutePath(
+        expanded[0] == '/' ? expanded
+                           : util::joinPath(table.get("SRCROOT"), expanded));
   }
 
   // The files that a file list (.xcfilelist) of a script phase names, one in
-  // each line.
-  std::vector<std::string> readFileList(const std::string &path) const {
+  // each line. Only a line that starts with '#' is a comment, and quotes are
+  // part of the name (measured with Xcode 27.3).
+  std::vector<std::string> parseFileList(const std::string &text) const {
     std::vector<std::string> files;
-    util::Bytes data;
-
-    if (!util::readFile(path, data))
-      return files;
-
-    std::istringstream lines(util::toString(data));
+    std::istringstream lines(text);
     std::string line;
 
     while (std::getline(lines, line)) {
       line = util::trimSpace(line);
 
-      if (!line.empty() && line[0] != '#')
-        files.push_back(getScriptPath(line));
+      if (line.empty() || line[0] == '#')
+        continue;
+
+      const std::string path = getScriptPath(line);
+
+      if (!path.empty())
+        files.push_back(path);
     }
 
     return files;
+  }
+
+  // Adds the steps that write the file lists of a script phase with the
+  // settings and relative paths in them resolved, and the variables of the
+  // script for them. type is "Input" or "Output". The files in the lists are
+  // added to files, and the lists themselves to inputs. The name of a resolved
+  // list has the MD5 of the path of the original (measured with Xcode 27.3).
+  void addFileLists(const project::BuildPhase &phase, const std::string &type,
+                    const std::vector<std::string> &lists, Step &script,
+                    std::vector<std::string> &files) {
+    const std::string variable = type == "Input" ? "SCRIPT_INPUT_FILE_LIST_"
+                                                 : "SCRIPT_OUTPUT_FILE_LIST_";
+
+    for (size_t i = 0; i < lists.size(); ++i) {
+      const std::string path = getScriptPath(lists[i]);
+      std::string resolved;
+      util::Bytes data;
+
+      if (!path.empty()) {
+        std::string name = util::getBaseName(path);
+        name = name.substr(0, name.rfind('.'));
+        resolved = util::joinPath(
+            table.get("TARGET_TEMP_DIR"),
+            type + "FileList-" + phase.id + "-" + name + "-" +
+                util::toHex(util::toBytes(crypto::md5(path))) +
+                "-resolved.xcfilelist");
+        script.inputs.push_back(path);
+
+        if (util::readRegularFile(path, data)) {
+          const std::vector<std::string> entries =
+              parseFileList(util::toString(data));
+          append(files, entries);
+          Step &step = addStep("WriteAuxiliaryFile", getTitlePath(resolved));
+          step.outputs = {resolved};
+
+          for (const std::string &entry : entries)
+            step.content += entry + "\n";
+        } else {
+          script.error = "Unable to load contents of file list: '" + path + "'";
+        }
+      }
+
+      script.environment.push_back(variable + std::to_string(i) + "=" +
+                                   resolved);
+    }
+
+    script.environment.push_back(variable + "COUNT=" +
+                                 std::to_string(lists.size()));
   }
 
   void runScript(const project::BuildPhase &phase) {
@@ -1811,8 +1866,11 @@ struct Planner {
     file.content = "#!" + shell + "\n" + phase.shellScript + "\n";
     file.outputs = {script};
 
-    Step &step = addStep("PhaseScriptExecution",
-                         quotePlanArgument(name) + " " + getTitlePath(script));
+    // Added at the end, after the steps of the file lists.
+    Step step;
+    step.kind = "PhaseScriptExecution";
+    step.title = quotePlanArgument(name) + " " + getTitlePath(script);
+    step.dir = table.get("SRCROOT");
     // sh reads the argument as a command line, so a path with spaces or
     // parentheses ("Tool (Mac).build") is quoted in it.
     step.command = {"/bin/sh", "-c", quotePlanArgument(script)};
@@ -1833,18 +1891,13 @@ struct Planner {
       step.environment.push_back("SCRIPT_OUTPUT_FILE_" + std::to_string(i) +
                                  "=" + step.outputs[i]);
 
-    append(step.environment,
-           {"SCRIPT_INPUT_FILE_COUNT=" +
-                std::to_string(step.inputs.size() - 1),
-            "SCRIPT_INPUT_FILE_LIST_COUNT=0",
-            "SCRIPT_OUTPUT_FILE_COUNT=" + std::to_string(step.outputs.size()),
-            "SCRIPT_OUTPUT_FILE_LIST_COUNT=0"});
-
-    for (const std::string &path : phase.inputFileListPaths) {
-      const std::string list = getScriptPath(path);
-      step.inputs.push_back(list);
-      append(step.inputs, readFileList(list));
-    }
+    step.environment.push_back("SCRIPT_INPUT_FILE_COUNT=" +
+                               std::to_string(step.inputs.size() - 1));
+    addFileLists(phase, "Input", phase.inputFileListPaths, step, step.inputs);
+    step.environment.push_back("SCRIPT_OUTPUT_FILE_COUNT=" +
+                               std::to_string(step.outputs.size()));
+    addFileLists(phase, "Output", phase.outputFileListPaths, step,
+                 step.outputs);
 
     if (!phase.dependencyFile.empty())
       step.dependencyFile = getScriptPath(phase.dependencyFile);
@@ -1861,6 +1914,8 @@ struct Planner {
           "phase, or configure it to run in every build by unchecking "
           "\"Based on dependency analysis\" in the script phase. (in target '" +
           target.name + "' from project '" + project.name + "')";
+
+    steps.push_back(step);
   }
 
   bool isSimulator() {

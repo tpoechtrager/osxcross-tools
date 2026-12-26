@@ -601,6 +601,109 @@ TEST("paths of a script phase are relative to SRCROOT") {
            p.settings.table.get("DERIVED_FILE_DIR") + "/script.d");
 }
 
+// Measured with Xcode 27.3. It keeps the CR of a CRLF line, though, and joins
+// such lines.
+TEST("the file lists of a script phase") {
+  Planned p;
+  makePlan("names", "names (Mac)", {{"ARCHS", "x86_64"}}, p);
+  const project::Target *target = p.project.findTarget("names (Mac)");
+  REQUIRE(target);
+  const std::string in = ut::tmpDir() + "/in put.xcfilelist";
+  const std::string out = ut::tmpDir() + "/out.xcfilelist";
+  REQUIRE(ut::writeFile(
+      in, "# comment\n\n$(SRCROOT)/in1\n  in 2  \r\n\t# comment\n"
+          "${SRCROOT}/in1 # no comment\n\"quoted\"\n$(NOPE)\n$(NOPE)/x\n"
+          "~/home\n//slashes\n./dot/../in1\n$SRCROOT/bare\nback\\ slash\n"
+          "sub/\nlast"));
+  REQUIRE(ut::writeFile(out, "$(DERIVED_FILE_DIR)/o1\nrel out/o2\n"));
+
+  for (auto &phase : p.project.buildPhases) {
+    phase.second.inputPaths = {"./a/../b"};
+    phase.second.outputPaths.clear();
+    phase.second.inputFileListPaths = {
+        ut::tmpDir() + "/x/.././in put.xcfilelist", "$(NOPE)"};
+    phase.second.outputFileListPaths = {out};
+  }
+
+  const std::vector<plan::Step> steps =
+      plan::planTarget(p.project, *target, p.settings.table, {});
+  const plan::Step *run = findStep(steps, "PhaseScriptExecution");
+  const plan::Step *writeIn =
+      findStep(steps, "WriteAuxiliaryFile", "InputFileList-");
+  const plan::Step *writeOut =
+      findStep(steps, "WriteAuxiliaryFile", "OutputFileList-");
+  REQUIRE(run && writeIn && writeOut);
+  CHECK(writeIn < run && writeOut < run);
+
+  const std::string dir = harness::projectDir("names");
+  const std::string temp = p.settings.table.get("TARGET_TEMP_DIR");
+  const std::string derived = p.settings.table.get("DERIVED_FILE_DIR");
+  const auto resolved = [&temp](const std::string &type,
+                                const std::string &name,
+                                const std::string &path) {
+    return temp + "/" + type + "FileList-91F622CB83A323D030F9A6EB-" + name +
+           "-" + util::toHex(util::toBytes(crypto::md5(path))) +
+           "-resolved.xcfilelist";
+  };
+  const std::string inList = resolved("Input", "in put", in);
+  const std::string outList = resolved("Output", "out", out);
+  CHECK_EQ(join(writeIn->outputs), inList);
+  CHECK_EQ(join(writeOut->outputs), outList);
+  CHECK_EQ(writeIn->content,
+           dir + "/in1\n" + dir + "/in 2\n" + dir + "/in1 # no comment\n" +
+               dir + "/\"quoted\"\n/x\n" + dir + "/~/home\n/slashes\n" +
+               dir + "/in1\n" + dir + "/bare\n" + dir + "/back\\ slash\n" +
+               dir + "/sub\n" + dir + "/last\n");
+  CHECK_EQ(writeOut->content, derived + "/o1\n" + dir + "/rel out/o2\n");
+
+  const std::vector<std::string> environment = {
+      "SCRIPT_INPUT_FILE_0=" + dir + "/b",
+      "SCRIPT_INPUT_FILE_COUNT=1",
+      "SCRIPT_INPUT_FILE_LIST_0=" + inList,
+      "SCRIPT_INPUT_FILE_LIST_1=",
+      "SCRIPT_INPUT_FILE_LIST_COUNT=2",
+      "SCRIPT_OUTPUT_FILE_COUNT=0",
+      "SCRIPT_OUTPUT_FILE_LIST_0=" + outList,
+      "SCRIPT_OUTPUT_FILE_LIST_COUNT=1"};
+  CHECK_EQ(join(run->environment), join(environment));
+  CHECK_EQ(run->outputs.size(), 2u);
+  // The script, inputPaths, the files of the list and the two lists.
+  CHECK_EQ(run->inputs.size(), 16u);
+  CHECK(!run->always);
+  CHECK_EQ(run->warning, "");
+  CHECK_EQ(run->error, "");
+}
+
+TEST("a file list without files or that does not exist") {
+  Planned p;
+  makePlan("names", "names (Mac)", {{"ARCHS", "x86_64"}}, p);
+  const project::Target *target = p.project.findTarget("names (Mac)");
+  REQUIRE(target);
+  const std::string list = ut::tmpDir() + "/out.xcfilelist";
+  REQUIRE(ut::writeFile(list, "# nothing\n"));
+
+  for (const std::string &path : {list, ut::tmpDir() + "/missing"}) {
+    ut::Context context(path);
+
+    for (auto &phase : p.project.buildPhases) {
+      phase.second.outputPaths.clear();
+      phase.second.outputFileListPaths = {path};
+    }
+
+    const std::vector<plan::Step> steps =
+        plan::planTarget(p.project, *target, p.settings.table, {});
+    const plan::Step *run = findStep(steps, "PhaseScriptExecution");
+    REQUIRE(run);
+    // The script has no outputs.
+    CHECK(run->always);
+    CHECK_CONTAINS(run->warning, "will be run during every build");
+    CHECK_EQ(run->error, path == list
+                             ? std::string()
+                             : "Unable to load contents of file list: '" +
+                                   path + "'");
+  }
+}
+
 TEST("a source that a phase lists twice is compiled once") {
   Planned p;
   makePlan("tool", "tool", {{"ARCHS", "x86_64"}}, p);

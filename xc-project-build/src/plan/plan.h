@@ -77,6 +77,9 @@ struct Step {
   // A line that the log shows before the step, such as Xcode's warning
   // about a script without outputs.
   std::string warning;
+  // Why the build cannot start, such as a file list of a script that does not
+  // exist. Empty if it can.
+  std::string error;
 };
 
 // The architectures to build: ARCHS, without those that VALID_ARCHS does

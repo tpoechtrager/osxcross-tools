@@ -578,6 +578,65 @@ TEST("clean of a scheme removes the products and intermediate files") {
                                 "XCBuildData"));
 }
 
+// The copy-frameworks command of Carthage reads its paths from the lists like
+// this. The steps that run again are those of Xcode 27.3.
+TEST("a script that copies the files of its lists") {
+  const std::string dir = copyProjectWithScript(
+      "exec 3< \"$SCRIPT_INPUT_FILE_LIST_0\"\n"
+      "exec 4< \"$SCRIPT_OUTPUT_FILE_LIST_0\"\n"
+      "while read -r from <&3 && read -r to <&4; do\n"
+      "  cp \"$from\" \"$to\" || exit 1\n"
+      "done\n");
+  const std::string file = dir + "/names.xcodeproj/project.pbxproj";
+  const std::string outputs = "\"$(DERIVED_FILE_DIR)/ran.txt\",\n\t\t\t);";
+  const std::string copied = dir + "/build/Release/Frameworks/two";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  REQUIRE(text.find(outputs) != std::string::npos);
+  text.replace(text.find(outputs), outputs.size(),
+               ");\n"
+               "inputFileListPaths = (\"$(SRCROOT)/in.xcfilelist\");\n"
+               "outputFileListPaths = (out.xcfilelist);");
+  REQUIRE(ut::writeFile(file, text));
+  REQUIRE(ut::writeFile(dir + "/in.xcfilelist",
+                        "# Frameworks\n$(SRCROOT)/Carthage/one\n"
+                        "Carthage/two\n"));
+  REQUIRE(ut::writeFile(dir + "/out.xcfilelist",
+                        "$(BUILT_PRODUCTS_DIR)/Frameworks/one\n"
+                        "$(BUILT_PRODUCTS_DIR)/Frameworks/two\n"));
+  REQUIRE(ut::writeFile(dir + "/Carthage/one", "1"));
+  REQUIRE(ut::writeFile(dir + "/Carthage/two", "2"));
+  const std::vector<std::string> args = {"-alltargets", "ARCHS=x86_64"};
+
+  ut::RunResult result = build(dir, args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  REQUIRE(ut::readFile(copied, text));
+  CHECK_EQ(text, "2");
+  CHECK_EQ(getKinds(build(dir, args).out), "");
+
+  touchLater(dir + "/Carthage/two");
+  CHECK_CONTAINS(getKinds(build(dir, args).out), "PhaseScriptExecution");
+  touchLater(dir + "/in.xcfilelist");
+  CHECK_CONTAINS(getKinds(build(dir, args).out), "PhaseScriptExecution");
+  REQUIRE(util::removeTree(copied));
+  CHECK_CONTAINS(getKinds(build(dir, args).out), "PhaseScriptExecution");
+  CHECK(util::pathExists(copied));
+  CHECK_EQ(getKinds(build(dir, args).out), "");
+
+  // A missing list stops the build, but not a clean.
+  REQUIRE(util::removeTree(dir + "/in.xcfilelist"));
+  result = build(dir, args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out,
+                 "error: Unable to load contents of file list: '" + dir +
+                     "/in.xcfilelist' (in target 'names (Mac)' from project "
+                     "'names')\n");
+  CHECK_EQ(result.err, "** BUILD FAILED **\n\n");
+  CHECK_NOT_CONTAINS(result.out, "PhaseScriptExecution");
+  CHECK_EQ(build(dir, {"-alltargets", "clean"}).exitCode, 0);
+}
+
 TEST("without dsymutil, there is no dSYM file") {
   const std::string dir = harness::copyProject("tool");
   const ut::RunResult result =

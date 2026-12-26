@@ -563,6 +563,26 @@ bool checkSigning(const std::vector<exec::Target> &targets) {
   return ok;
 }
 
+// Prints the errors of the steps, which Apple's xcodebuild finds before it
+// runs the first one; it prints them to stdout. False if there are some.
+bool checkSteps(const std::vector<exec::Target> &targets) {
+  bool ok = true;
+
+  for (const exec::Target &target : targets) {
+    for (const plan::Step &step : target.steps) {
+      if (step.error.empty())
+        continue;
+
+      std::cout << "error: " << step.error << " (in target '" << target.name
+                << "' from project '" << target.projectName << "')\n";
+      ok = false;
+    }
+  }
+
+  std::cout << std::flush;
+  return ok;
+}
+
 int dryRun(const project::Container &container, const Selection &selection) {
   std::vector<exec::Target> targets;
 
@@ -624,7 +644,7 @@ int build(const Options &options, const project::Container &container,
       continue;
     }
 
-    if (!checkSigning(targets)) {
+    if (!checkSigning(targets) || !checkSteps(targets)) {
       std::cerr << "** BUILD FAILED **\n\n" << std::flush;
       return FAILED;
     }
