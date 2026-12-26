@@ -6,7 +6,8 @@
 # Usage: notary-server.py setup <dir> <openssl>
 #          Writes ca.pem, a root, and good.pem, a certificate with its key for
 #          all hosts below, into the new directory.
-#        notary-server.py serve <dir> <openssl> <public key> <key ID> <issuer>
+#        notary-server.py serve [--record] [--other-client] <dir> <openssl>
+#                         <public key> <key ID> <issuer>
 #                         [<endpoint>=<answer>,<answer>...]...
 #          Writes the port to <dir>/port when it is ready.
 #
@@ -55,6 +56,15 @@
 #
 # Every request must name notarytool and its commit in User-Agent.
 #
+# --other-client is for compare-rcodesign.py, never for the tests of
+# notarytool. It accepts what S3 allows and the SDK of Amazon sends: the body
+# in the form of aws_chunked.py, the query "x-id=PutObject" and the whole
+# address as the target of the request. It also takes any User-Agent.
+#
+# --record writes each request to <dir>/record.jsonl, one JSON object per
+# line, with all headers as they came and, for Apple's host, the body. The
+# file has the secrets of the requests.
+#
 # It writes these files:
 #
 #   requests.txt  a line for each request: the endpoint and the status
@@ -80,9 +90,11 @@ import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "common", "tests",
                                 "scripts"))
 
+import aws_chunked  # noqa: E402
 import web  # noqa: E402
 
 API = "appstoreconnect.apple.com"
@@ -95,6 +107,8 @@ ID = "2efe2717-52ef-43a5-96dc-0797e4ca1041"
 NAME = "OvernightTextEditor_11.6.8.zip"
 SUBMISSIONS = "/notary/v2/submissions"
 OBJECT = "prod/AROARQRX7CZS3PRF6ZA5L:" + ID
+# The body hash of an upload with aws_chunked.py
+STREAMING = "STREAMING-UNSIGNED-PAYLOAD-TRAILER"
 
 
 class Refused(Exception):
@@ -137,15 +151,24 @@ class Request:
         head = web.readHead(connection)
         lines = head.split("\r\n")
         self.method, self.path, _ = lines[0].split(" ")
+        self.target = self.path
+        self.query = ""
         self.headers = {}
+        # As they came, for --record
+        self.fields = []
+        self.chunks = None
         for line in lines[1:]:
             if line:
                 name, _, value = line.partition(":")
                 self.headers[name.lower()] = value.strip()
+                self.fields.append((name, value.strip()))
 
 
 class Server:
-    def __init__(self, directory, openssl, publicKey, keyID, issuer, *rules):
+    def __init__(self, directory, openssl, publicKey, keyID, issuer, *rules,
+                 record=False, otherClient=False):
+        self.record = record
+        self.otherClient = otherClient
         self.directory = directory
         self.openssl = openssl
         self.publicKey = publicKey
@@ -225,7 +248,7 @@ class Server:
             raise refused
 
     # Signature Version 4, from Amazon's documentation.
-    def checkSignature(self, request, digest):
+    def checkSignature(self, request, payload, digest):
         headers = request.headers
         match = re.fullmatch(
             r"AWS4-HMAC-SHA256 Credential=([^/]+)/(\d{8})/us-west-2/s3/"
@@ -239,7 +262,7 @@ class Server:
         signed = names.split(";")
         needed = {"host"} | {n for n in headers if n.startswith("x-amz-")}
         canonical = "\n".join(
-            ["PUT", request.path, ""] +
+            ["PUT", request.path, request.query] +
             [n + ":" + " ".join(headers[n].split()) for n in signed] +
             ["", names, headers["x-amz-content-sha256"]])
         text = "\n".join(
@@ -262,7 +285,7 @@ class Server:
             raise Refused(403, s3Error(
                 "RequestTimeTooSkewed", "The difference between the request "
                 "time and the current time is too large."))
-        if headers["x-amz-content-sha256"] != digest:
+        if headers["x-amz-content-sha256"] != payload:
             raise Refused(400, s3Error("XAmzContentSHA256Mismatch",
                                        "The hash does not match."))
         if digest != self.sha256:
@@ -328,6 +351,13 @@ class Server:
                 b'"path": "a/\xc3\xa9", "code": null}]}')
 
     def getEndpoint(self, request):
+        if self.otherClient:
+            absolute = "https://" + request.host
+            if request.path.startswith(absolute):
+                request.path = request.path[len(absolute):]
+            if (request.host in S3_HOSTS and
+                    request.path.endswith("?x-id=PutObject")):
+                request.path, request.query = request.path.split("?")
         path = request.path
         if request.host == LOG_HOST:
             return "logfile" if request.method == "GET" else None
@@ -347,13 +377,31 @@ class Server:
     # Requests
 
     def upload(self, request, answer):
+        if (self.otherClient and
+                request.headers.get("x-amz-content-sha256") == STREAMING):
+            return self.uploadChunked(request)
         size = web.getLength("\r\n".join(
             "%s: %s" % item for item in request.headers.items()))
         if answer == "cut":
             web.readBody(request.connection, size // 2)
             raise EOFError
         digest, body = web.readBody(request.connection, size, keep=True)
-        self.checkSignature(request, digest)
+        self.checkSignature(request, digest, digest)
+        with open(self.getPath("upload.bin"), "wb") as f:
+            f.write(body)
+        return b""
+
+    def uploadChunked(self, request):
+        try:
+            body, sizes, trailers = aws_chunked.decode(
+                request.connection.recv,
+                int(request.headers["x-amz-decoded-content-length"]))
+        except (KeyError, ValueError) as failure:
+            self.problem("wrong chunked body: %s" % failure)
+            raise Refused(400, s3Error("InvalidRequest", "Wrong body"))
+        request.chunks = {"sizes": sizes, "trailers": trailers}
+        self.checkSignature(request, STREAMING,
+                            hashlib.sha256(body).hexdigest())
         with open(self.getPath("upload.bin"), "wb") as f:
             f.write(body)
         return b""
@@ -369,8 +417,9 @@ class Server:
                          % (request.method, host, request.path))
             return
         names = " ".join(headers)
-        if not re.fullmatch(r"notarytool/([0-9a-f]{8}|unknown)",
-                            headers.get("user-agent", "")):
+        if not self.otherClient and not re.fullmatch(
+                r"notarytool/([0-9a-f]{8}|unknown)",
+                headers.get("user-agent", "")):
             self.problem("User-Agent: %s for %s"
                          % (headers.get("user-agent"), host))
         if host != API and "Bearer" in headers.get("authorization", ""):
@@ -380,6 +429,7 @@ class Server:
         if host == LOG_HOST and "authorization" in headers:
             self.problem("login for the log")
 
+        self.body = b""
         answers = self.answers.get(endpoint, ["ok"])
         answer = answers.pop(0) if len(answers) > 1 else answers[0]
         extra = {}
@@ -398,6 +448,12 @@ class Server:
             status, body, extra = self.apply(request, answer, body)
         except Refused as refused:
             status, body = refused.status, refused.body
+        if self.record:
+            self.append("record.jsonl", json.dumps({
+                "endpoint": endpoint, "host": host, "method": request.method,
+                "target": request.target, "headers": request.fields,
+                "body": self.body.decode("latin-1") if host == API else None,
+                "chunks": request.chunks, "status": status}))
         if status is None:
             self.append("requests.txt", endpoint + " " + answer)
             return
@@ -503,11 +559,17 @@ def main():
     if len(sys.argv) == 4 and sys.argv[1] == "setup":
         web.setup(sys.argv[2], sys.argv[3], {"good": HOSTS})
     elif len(sys.argv) >= 7 and sys.argv[1] == "serve":
-        Server(*sys.argv[2:]).run()
+        args = sys.argv[2:]
+        options = {}
+        while args[0].startswith("--"):
+            options[{"--record": "record",
+                     "--other-client": "otherClient"}[args.pop(0)]] = True
+        Server(*args, **options).run()
     else:
         sys.exit("usage: notary-server.py setup <dir> <openssl>\n"
-                 "       notary-server.py serve <dir> <openssl> <public key> "
-                 "<key ID> <issuer> [<endpoint>=<answer>,...]...")
+                 "       notary-server.py serve [--record] [--other-client] "
+                 "<dir> <openssl> <public key> <key ID> <issuer> "
+                 "[<endpoint>=<answer>,...]...")
 
 
 if __name__ == "__main__":

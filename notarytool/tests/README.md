@@ -30,6 +30,20 @@ A violation fails the test. The comment at its top lists the answers that a test
 
 It cannot show how Apple's service really behaves.
 
-The requests of `rcodesign` 0.29.0 (main of August 2026), an independent client, were compared with those of  
-`notarytool` in December 2026: `submit` with and without waiting, `wait`, `log` and `history`. `rcodesign` ran  
-against this server with an addition for its chunked upload, a form of S3 that the server refuses.
+## Comparing with rcodesign
+
+The program and the test server were written from the same documentation.  
+[`scripts/compare-rcodesign.py`](scripts/compare-rcodesign.py) runs  
+[`rcodesign`](https://github.com/indygreg/apple-platform-rs), a client of its own, and `notarytool`  
+against the server and lists how their requests differ.  
+It runs both in a network namespace without a way out, or not at all. It needs Linux.
+
+```sh
+make
+tests/scripts/compare-rcodesign.py <path>/rcodesign
+```
+
+For `rcodesign`, the server gets `--other-client`. It then also takes the chunked upload of Amazon's SDK.  
+`notarytool` runs against the server without it, as in the tests.
+
+It was last run in December 2026 with `rcodesign` 0.29.0 (commit `0ebbd2e`). This is not a test with Apple's service.
