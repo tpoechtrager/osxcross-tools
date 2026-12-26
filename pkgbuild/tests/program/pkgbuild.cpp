@@ -16,6 +16,10 @@
 
 #include <cstdlib>
 
+#include "common/formats/archive/xar-signature.h"
+#include "common/formats/archive/xar.h"
+
+#include "common/tests/harness/certificates.h"
 #include "common/tests/harness/package-check.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
@@ -205,8 +209,9 @@ TEST("usage errors of pkgbuild") {
   CHECK_EQ(result.err.substr(0, 41),
            "pkgbuild: unrecognized option `--unknown'");
 
-  result = run({"--sign", "x", "--root", setup.root, setup.output});
-  CHECK_EQ(result.err, "pkgbuild: error: --sign is not supported yet.\n");
+  result = run({"--large-payload", "--root", setup.root, setup.output});
+  CHECK_EQ(result.err,
+           "pkgbuild: error: --large-payload is not supported yet.\n");
 
   result = run({"--identifier", "a", setup.output});
   CHECK_EQ(result.err, "pkgbuild: error: One of --root or --component is "
@@ -456,4 +461,56 @@ TEST("--prior gives identifier, location and the next version") {
                 setup.output});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "Could not load prior package at \"");
+}
+
+TEST("--sign signs the package with an installer identity") {
+  const Setup setup;
+  const std::string pki = harness::makeApplePKI();
+  const std::string keychain = setup.dir + "/keychain";
+  REQUIRE(ut::makeDirs(keychain));
+  REQUIRE(ut::writeFile(keychain + "/installer.pem",
+                        read(pki + "/developer-id-installer-identity.pem")));
+  setenv("SOURCE_DATE_EPOCH", "1700000000", 1);
+  const std::vector<std::string> args = {
+      "--root", setup.root, "--identifier", "a", "--keychain", keychain,
+      "--sign", "Installer", "--timestamp=none", setup.output};
+  harness::Result result = run(args);
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out,
+                 "pkgbuild: Signing package with identity \"Developer ID "
+                 "Installer");
+  const std::string first = read(setup.output);
+  setup.check();
+  CHECK_EQ(run(args).status, 0);
+  CHECK(read(setup.output) == first);
+  unsetenv("SOURCE_DATE_EPOCH");
+
+  const util::Bytes data = util::toBytes(first);
+  const archive::MemorySource source(data);
+  archive::XarReader reader;
+  std::string error;
+  REQUIRE(reader.open(source, error));
+  x509::KeyFile root;
+  REQUIRE(x509::readKeyFile(util::toBytes(read(pki + "/root.pem")), "", root,
+                            error) == x509::PKCS12_OK);
+  archive::XarSignatureDetail detail;
+  const archive::XarTrust trust = archive::getInstallerTrust(
+      static_cast<int64_t>(time(nullptr)), {root.certificates.front().der});
+  CHECK_EQ(int(archive::inspectXarSignature(reader, trust, detail, error)),
+           int(archive::XAR_SIGNATURE_VALID));
+
+  result = run({"--root", setup.root, "--identifier", "a", "--keychain",
+                keychain, "--sign", "Nobody", setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "Could not find appropriate signing identity");
+  result = run({"--root", setup.root, "--identifier", "a", "--keychain",
+                keychain, "--sign", "Installer",
+                "--timestamp=https://example.com/", setup.output});
+  CHECK_EQ(result.err,
+           "pkgbuild: error: Only HTTP timestamp URLs are supported.\n");
+  // Without --sign, the options of the signature are ignored.
+  CHECK_EQ(run({"--root", setup.root, "--identifier", "a", "--timestamp",
+                "--cert", "x", "--keychain", "/nowhere", setup.output})
+               .status,
+           0);
 }

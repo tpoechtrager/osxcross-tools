@@ -14,6 +14,7 @@ See [What works and what does not](docs/status.md).
 - [Scripts](#scripts)
 - [Compression and minimum system version](#compression-and-minimum-system-version)
 - [Updates](#updates)
+- [Signing](#signing)
 - [Reproducible packages](#reproducible-packages)
 - [License](#license)
 
@@ -83,6 +84,25 @@ The payload is compressed with gzip. For macOS 10.10 and later, pbzx is smaller:
 
 `--prior <package>` takes identifier and install location from an earlier package and counts its  
 version up by one. Options that are given win.
+
+## Signing
+
+`--sign` signs the package with a "Developer ID Installer" identity, as  
+[productsign](../productsign/README.md) does, which describes how to get the identity and where  
+`--keychain` looks for it:
+
+```sh
+./pkgbuild --root root --identifier org.example.tool \
+  --sign "Developer ID Installer" --keychain identity.p12 Tool.pkg
+```
+
+The password of the file is asked for, or comes from `OSXCROSS_TOOLS_PKGBUILD_PASSWORD` or  
+`OSXCROSS_TOOLS_PKGBUILD_PASSWORD_FILE` (extension).  
+The signature gets a time stamp from Apple unless `--timestamp=none` is given.  
+`--timestamp=<url>` or `OSXCROSS_TOOLS_PKGBUILD_TIMESTAMP_URL` names another server (extension).
+
+A downloaded installer that is not signed with a Developer ID certificate and notarized is  
+blocked by macOS at first.
 
 ## Reproducible packages
 

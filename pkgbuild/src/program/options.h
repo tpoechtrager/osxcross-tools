@@ -22,7 +22,7 @@
 //   pkgbuild [options] --nopayload <package>
 //
 // Options are read as getopt_long() does. Of an option that is given twice,
-// the last one counts, except --component and --filter.
+// the last one counts, except --component, --filter, --keychain and --cert.
 
 #include <string>
 #include <vector>
@@ -37,7 +37,7 @@ struct Options {
         hasPackageVersion(false), noPayload(false), analyze(false),
         quiet(false),
         ownership(package::OWNERSHIP_RECOMMENDED), hasCompression(false),
-        hasMinimumVersion(false) {}
+        hasMinimumVersion(false), sign(false), timestamp(true) {}
 
   bool version; // --version alone: of this program
   bool hasIdentifier;
@@ -60,6 +60,12 @@ struct Options {
   std::string compression;
   bool hasMinimumVersion;
   std::string minimumVersion; // --min-os-version
+  bool sign; // --sign
+  std::string identity;
+  std::vector<std::string> keychains;
+  std::vector<std::string> certificates; // --cert
+  bool timestamp;           // false after --timestamp=none
+  std::string timestampURL; // of --timestamp=<url> (extension)
   std::string output;
 };
 

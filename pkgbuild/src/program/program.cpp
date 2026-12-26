@@ -23,6 +23,7 @@
 #include "common/formats/package/component-package.h"
 #include "common/formats/package/output.h"
 #include "common/formats/package/scripts.h"
+#include "common/formats/package/signing.h"
 #include "program/compression.h"
 #include "program/identity.h"
 #include "program/messages.h"
@@ -187,6 +188,33 @@ void printTopLevelScripts(const std::vector<package::PackageScript> &scripts,
           << " script\n";
 }
 
+package::SigningRequest makeSigningRequest(const Options &options,
+                                           int64_t time) {
+  package::SigningRequest request;
+  request.identity.name = options.identity;
+  request.identity.keychains = options.keychains;
+  request.identity.certificates = options.certificates;
+  request.identity.passwordVariable = "OSXCROSS_TOOLS_PKGBUILD_PASSWORD";
+  request.identity.passwordFileVariable =
+      "OSXCROSS_TOOLS_PKGBUILD_PASSWORD_FILE";
+  request.timestamp = options.timestamp;
+  request.timestampURL = options.timestampURL;
+  request.timestampVariable = "OSXCROSS_TOOLS_PKGBUILD_TIMESTAMP_URL";
+  request.signingTime = time;
+  return request;
+}
+
+void printSigner(const package::InstallerSigning &signing, std::ostream &out) {
+  const std::vector<x509::Certificate> &chain =
+      signing.getSigner().identity.chain;
+  out << "pkgbuild: Signing package with identity \""
+      << chain.front().commonName << "\" from keychain "
+      << signing.getSigner().keychain << "\n";
+
+  for (size_t i = 1; i < chain.size(); ++i)
+    out << "pkgbuild: Adding certificate \"" << chain[i].commonName << "\"\n";
+}
+
 int build(const Options &options, std::ostream &out, std::ostream &err) {
   const std::string failed =
       "Cannot write package to \"" + options.output + "\". (";
@@ -241,6 +269,13 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
 
   if (!applyCompression(options, settings, err))
     return CompressionExitCode;
+
+  package::InstallerSigning signing;
+
+  // Before the folder is read, which may take long.
+  if (options.sign &&
+      !signing.prepare(makeSigningRequest(options, time), error))
+    return fail(err, error);
 
   package::PackageInfo prior;
 
@@ -298,6 +333,15 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   }
 
   archive::XarWriter writer;
+
+  if (options.sign) {
+    if (!writer.sign(signing.getSettings(), error))
+      return fail(err, failed + error + ")");
+
+    if (!options.quiet)
+      printSigner(signing, out);
+  }
+
   xml::Element toc = archive::makeXarElement("toc");
   uint64_t id = 1;
   component.addTo(writer, toc, id);

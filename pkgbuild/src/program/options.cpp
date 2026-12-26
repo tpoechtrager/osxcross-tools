@@ -30,7 +30,9 @@ const char *const Usage =
     "recommended|preserve|preserve-other,\n"
     "         --component-plist <path>, --filter <regex>, --prior <package>,\n"
     "         --compression legacy|latest, --min-os-version <version>, "
-    "--quiet\n\n";
+    "--quiet,\n"
+    "         --sign <identity>, --keychain <path>, --cert <name>, "
+    "--timestamp[=none|<url>]\n\n";
 
 namespace {
 
@@ -50,7 +52,7 @@ const util::LongOption Known[] = {
     {"prior", util::NEEDS_VALUE},
     {"compression", util::NEEDS_VALUE},
     {"min-os-version", util::NEEDS_VALUE},
-    // Apple's other options. They are known so that the abbreviations are
+    // Apple's last option. It is known so that the abbreviations are
     // ambiguous as with Apple's, and refused.
     {"large-payload", util::NO_VALUE},
     {"sign", util::NEEDS_VALUE},
@@ -72,7 +74,13 @@ bool parseOwnership(const std::string &value, package::Ownership &ownership) {
   return true;
 }
 
-bool apply(const std::string &name, const std::string &value,
+void applyTimestamp(const std::string &value, bool hasValue,
+                    Options &options) {
+  options.timestamp = !hasValue || value != "none";
+  options.timestampURL = hasValue && options.timestamp ? value : std::string();
+}
+
+bool apply(const std::string &name, const std::string &value, bool hasValue,
            Options &options, std::string &error) {
   if (name == "root") {
     options.root = value;
@@ -90,6 +98,15 @@ bool apply(const std::string &name, const std::string &value,
   } else if (name == "min-os-version") {
     options.hasMinimumVersion = true;
     options.minimumVersion = value;
+  } else if (name == "sign") {
+    options.sign = true;
+    options.identity = value;
+  } else if (name == "keychain") {
+    options.keychains.push_back(value);
+  } else if (name == "cert") {
+    options.certificates.push_back(value);
+  } else if (name == "timestamp") {
+    applyTimestamp(value, hasValue, options);
   } else if (name == "nopayload") {
     options.noPayload = true;
   } else if (name == "identifier") {
@@ -152,7 +169,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
     if (kind == util::LongOptionReader::OPERAND)
       operands.push_back(value);
-    else if (!apply(name, value, options, error))
+    else if (!apply(name, value, reader.hasValue(), options, error))
       return false;
   }
 
