@@ -58,6 +58,19 @@ make
 make install PREFIX="$HOME/.local"
 ```
 
+### Which build is it?
+
+Every tool, `macho-run` too, prints the commit and the date of its build with `--version`:
+
+```text
+xc-unpack a3417333 (built 2026-12-26)
+https://github.com/tpoechtrager/osxcross-tools/commit/<full hash>
+```
+
+`modified` after the commit means that the sources had local changes.  
+A build from an archive of `git archive`, such as a download from GitHub, knows its commit, too.  
+The date is in UTC. Set `SOURCE_DATE_EPOCH=<seconds>` to use a fixed one.
+
 ### Libraries
 
 All libraries are optional:
