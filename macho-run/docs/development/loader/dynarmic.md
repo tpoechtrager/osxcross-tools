@@ -38,18 +38,18 @@ The commands are in [build.sh](../../../src/loader/cpu/dynarmic/build.sh).
 
 ## Choice of the backend
 
-Without an option, a loader with dynarmic takes the first of these that can run the program:
+Without an option, the loader chooses in this order:
 
-1. the native mode, if the CPU of the host can run it
-2. dynarmic, if the slice that would run in Unicorn is `arm64` or `arm64e`
-3. Unicorn
+1. native mode, if the CPU of the host can run the program
+2. dynarmic, for `arm64` and `arm64e` programs
+3. Unicorn, for everything else
 
-Unicorn also runs such a program if one of these applies:
+It uses Unicorn instead of dynarmic
 
-- one of the options `--gdb`, `--check-align`, `--cpu` and `--max-insns` is given
-- the program has AddressSanitizer, LeakSanitizer or ThreadSanitizer, see [Memory](#memory)
-- a segment lies above 64 TB
-- the host does not let the loader reserve 64 TB of address space, for example because of `ulimit -v`
+- with `--gdb`, `--check-align`, `--cpu` or `--max-insns`
+- for programs built with AddressSanitizer, LeakSanitizer or ThreadSanitizer, see [Memory](#memory)
+- for programs with a segment above 64 TB
+- if it cannot reserve 64 TB of address space, for example because of `ulimit -v`
 
 The loader recognizes a sanitizer by the name of its runtime in a load command, or by the symbol `__asan_init`,  
 `__lsan_init` or `__tsan_init`. It looks at the program and at the dylibs that are loaded with it at the start.  
