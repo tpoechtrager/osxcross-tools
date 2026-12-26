@@ -165,17 +165,27 @@ Result getResult(platform::IoResult result) {
   return RESULT_FAILED;
 }
 
+// The end time of the next read or write.
+Clock::time_point getStepDeadline(Clock::time_point deadline,
+                                  int stallSeconds) {
+  return stallSeconds
+             ? std::min(deadline,
+                        Clock::now() + std::chrono::seconds(stallSeconds))
+             : deadline;
+}
+
 // Reads the response into 'parser'. 'step' is the size of a read: 1 leaves what
 // follows the response in the connection.
 Result readResponse(Stream &stream, ResponseParser &parser,
-                    Clock::time_point deadline, size_t step,
+                    Clock::time_point deadline, int stallSeconds, size_t step,
                     std::string &error) {
   char buffer[ReadSize];
 
   while (!parser.isComplete()) {
     size_t count = 0;
-    const Result result = stream.read(buffer, std::min(step, sizeof(buffer)),
-                                      count, deadline, error);
+    const Result result =
+        stream.read(buffer, std::min(step, sizeof(buffer)), count,
+                    getStepDeadline(deadline, stallSeconds), error);
 
     if (result == RESULT_TIMED_OUT) {
       error = "the response timed out";
@@ -227,7 +237,8 @@ Result openTunnel(platform::Connection &connection, const URL &url,
   parser.setTunnel();
 
   if (result == RESULT_OK)
-    result = readResponse(*stream, parser, deadline, 1, error);
+    result = readResponse(*stream, parser, deadline, /*stallSeconds=*/0,
+                          /*step=*/1, error);
 
   if (result == RESULT_OK && response.status / 100 != 2) {
     error = "status " + std::to_string(response.status);
@@ -292,10 +303,14 @@ Result writeRequest(const Request &request, const std::string &head,
     // packet.
     std::string data = head;
     data.append(request.body.begin(), request.body.end());
-    return stream.write(data.data(), data.size(), deadline, error);
+    return stream.write(data.data(), data.size(),
+                        getStepDeadline(deadline, request.stallSeconds),
+                        error);
   }
 
-  Result result = stream.write(head.data(), head.size(), deadline, error);
+  Result result =
+      stream.write(head.data(), head.size(),
+                   getStepDeadline(deadline, request.stallSeconds), error);
   uint64_t left = request.sourceSize;
   std::vector<char> buffer(64 * 1024);
 
@@ -315,7 +330,9 @@ Result writeRequest(const Request &request, const std::string &head,
 
     local = false;
     left -= count;
-    result = stream.write(buffer.data(), count, deadline, error);
+    result = stream.write(buffer.data(), count,
+                          getStepDeadline(deadline, request.stallSeconds),
+                          error);
   }
 
   return result;
@@ -495,6 +512,7 @@ Result send(const Request &request, Connector *connector,
                                      writeError),
                         writeError);
   ResponseParser parser(response, request.maxResponseSize, request.sink);
+  response.wasSent = true;
 
   if (result != RESULT_OK && (local || result == RESULT_TIMED_OUT)) {
     error = writeError;
@@ -502,7 +520,8 @@ Result send(const Request &request, Connector *connector,
   }
 
   const Result readResult =
-      readResponse(*stream, parser, deadline, ReadSize, error);
+      readResponse(*stream, parser, deadline, request.stallSeconds, ReadSize,
+                   error);
 
   // A server that refuses a request may answer and close the connection before
   // it has read everything. Its answer says more than the failed write.

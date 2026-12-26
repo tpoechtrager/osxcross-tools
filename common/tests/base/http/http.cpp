@@ -331,6 +331,40 @@ TEST("exchanges that never end") {
   CHECK_EQ(run(makeResponse(Hello), put), "the request timed out");
 }
 
+TEST("a transfer that stops, and one that is only slow") {
+  http::Request request;
+  http::Response response;
+  std::string error;
+  request.stallSeconds = 1;
+
+  {
+    harness::WebServer server("sleep");
+    request.url = parse(server.getURL());
+    const http::Clock::time_point start = http::Clock::now();
+    CHECK_EQ(http::send(request, nullptr, after(60), response, error),
+             http::RESULT_TIMED_OUT);
+    CHECK_EQ(error, "the response timed out");
+    CHECK(http::Clock::now() - start < std::chrono::seconds(20));
+    // The server has the request, although there is no response.
+    CHECK(response.wasSent);
+  }
+
+  // Longer than the limit, but data arrives all the time.
+  harness::WebServer server("endless");
+  request.url = parse(server.getURL());
+  request.maxResponseSize = UINT64_MAX;
+  const http::Clock::time_point start = http::Clock::now();
+  CHECK_EQ(http::send(request, nullptr, after(3), response, error),
+           http::RESULT_TIMED_OUT);
+  CHECK(http::Clock::now() - start > std::chrono::milliseconds(2900));
+
+  // Nothing was sent.
+  request.url = parse("http://127.0.0.1:" + getClosedPort() + "/");
+  CHECK_EQ(http::send(request, nullptr, after(5), response, error),
+           http::RESULT_FAILED);
+  CHECK(!response.wasSent);
+}
+
 TEST("redirects are not followed") {
   harness::WebServer target(makeResponse(Hello));
   harness::WebServer server(makeResponse("HTTP/1.1 307 Moved\r\nLocation: " +

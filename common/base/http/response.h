@@ -34,12 +34,13 @@ struct Header {
 };
 
 struct Response {
-  Response() : status(0) {}
+  Response() : status(0), wasSent(false) {}
 
   // The value of the first header with the name (any case), or "".
   std::string getHeader(const std::string &name) const;
 
   int status;
+  bool wasSent; // http::send() began to send the request
   std::string contentType;
   std::vector<Header> headers; // the names in lower case
   util::Bytes body;            // empty if the request had a BodySink

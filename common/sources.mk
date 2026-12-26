@@ -125,6 +125,7 @@ MODULE_SRCS_codesign = \
 # Module "base": libosxcross-tools-base.a. The system interface, utilities,
 # and the readers of the base formats (base/ has one directory for each).
 MODULE_SRCS_base = \
+  base/http/date.cpp \
   base/http/http.cpp \
   base/http/response.cpp \
   base/http/stream.cpp \

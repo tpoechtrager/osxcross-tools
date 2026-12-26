@@ -69,7 +69,7 @@ public:
 struct Request {
   Request()
       : method("GET"), source(nullptr), sourceSize(0), sink(nullptr),
-        maxResponseSize(1 << 20) {}
+        maxResponseSize(1 << 20), stallSeconds(0) {}
 
   std::string method; // "GET", "POST" or "PUT"
   URL url;
@@ -84,13 +84,18 @@ struct Request {
 
   BodySink *sink; // gets the body of the response, whatever its status
   uint64_t maxResponseSize;
+
+  // The longest time without progress, for long transfers with a distant
+  // deadline; 0: only the deadline counts.
+  int stallSeconds;
 };
 
 // Sends the request and reads the response. 'deadline' is the end time of the
 // whole exchange, without the name resolution. 'connector' makes the TLS of
 // https and may be null without it; then https is an error. RESULT_OK means a
 // complete response, with any status. 'error' names the host if the connection
-// failed.
+// failed. After a failure, response.wasSent tells whether the server may have
+// acted on the request.
 Result send(const Request &request, Connector *connector,
             Clock::time_point deadline, Response &response,
             std::string &error);
