@@ -97,9 +97,9 @@ TEST("PowerPC files are signed, signed again, verified and unsigned") {
 }
 
 TEST("PowerPC files without a version command are signed like Apple's") {
-  // Measured with Apple's codesign on macOS 26.0: SHA-1 and SHA-256 for the
-  // Mac OS X 10.4 files and for files without a version command, which also
-  // get CodeDirectory version 0x20100 and no executable segment.
+  // Measured with Apple's codesign on macOS 27.3: SHA-1 and SHA-256 for the
+  // Mac OS X 10.4 files, only SHA-256 for files without a version command,
+  // which get CodeDirectory version 0x20100 and no executable segment.
   std::string path = harness::copyMachO("ppc-exe", "old");
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
   harness::SignatureCheck check = harness::checkSignature(path);
@@ -113,13 +113,13 @@ TEST("PowerPC files without a version command are signed like Apple's") {
   path = harness::copyMachO("ppc64-noversion", "plain");
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
   check = harness::checkSignature(path);
-  CHECK_EQ(check.get("0.cd0.hash_type"), "1");
-  CHECK_EQ(check.get("0.cd1.hash_type"), "2");
-  CHECK_EQ(check.get("0.cd1.version"), "131328");
+  CHECK_EQ(check.get("0.cd0.hash_type"), "2");
+  CHECK(!check.has("0.cd1.identifier"));
+  CHECK_EQ(check.get("0.cd0.version"), "131328");
   const std::string shown = harness::runCodesign({"-dvvvv", path}).err;
   CHECK_CONTAINS(shown, "CodeDirectory v=20100 size=");
   CHECK_CONTAINS(shown, " flags=0x2(adhoc) hashes=6+2 location=embedded\n");
-  CHECK_CONTAINS(shown, "Hash choices=sha1,sha256\n");
+  CHECK_CONTAINS(shown, "Hash choices=sha256\n");
   CHECK_CONTAINS(shown, "Page size=4096\n");
 }
 

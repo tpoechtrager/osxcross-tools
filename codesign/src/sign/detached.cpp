@@ -34,9 +34,9 @@ bool signDetached(const util::Bytes &code,
 
   Options detachedOptions = options;
 
+  // There is no deployment target to choose SHA-1 by.
   if (detachedOptions.hashTypes.empty())
-    detachedOptions.hashTypes = {signature::HashTypeSHA1,
-                                 signature::HashTypeSHA256};
+    detachedOptions.hashTypes = {signature::HashTypeSHA256};
 
   const uint64_t pageSize = options.hasPageSize ? options.pageSize : 0;
   const std::string teamID =

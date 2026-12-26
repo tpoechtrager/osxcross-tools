@@ -805,8 +805,7 @@ TEST("file-list and dry runs for a resource bundle") {
   const std::string root = util::getRealPath(app) + "/Contents/";
   const std::string sig = root + "_CodeSignature/";
   CHECK_EQ(result.out, root + "Info.plist\n" + sig + "CodeDirectory\n" +
-                           sig + "CodeSignature\n" + sig + "CodeResources\n" +
-                           sig + "CodeRequirements-1\n");
+                           sig + "CodeSignature\n" + sig + "CodeResources\n");
   CHECK_EQ(harness::runCodesign({"-d", "--file-list", "-", app}).out,
            result.out);
 }

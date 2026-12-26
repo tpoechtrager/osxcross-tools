@@ -93,8 +93,8 @@ TEST("ad-hoc signatures of every fixture") {
     // 16 KiB pages for 64-bit ARM, but not for tvOS and iOS before 16;
     // SHA-1, too, for macOS before 10.11.4, iOS before 11 and watchOS
     // before 12. Without a version command, Apple's codesign signs with
-    // SHA-1 and SHA-256 and writes CodeDirectory version 0x20100 without
-    // the executable segment (measured on macOS 26.0, for every CPU).
+    // SHA-256 only (macOS 27.3) and writes CodeDirectory version 0x20100
+    // without the executable segment.
     const bool noVersion = name.find("noversion") != std::string::npos;
     const uint64_t cpuType = harness::machoNumber(name, "cputype");
     const bool arm64 = (cpuType == macho::CPUTypeARM64 ||
@@ -102,7 +102,8 @@ TEST("ad-hoc signatures of every fixture") {
                        name != "arm64-tvos" && name != "arm64-ios";
     const bool old = name == "x86_64-versionmin" ||
                      name == "armv7-versionmin" || name == "arm64_32-exe" ||
-                     name == "armv7k-exe" || name.compare(0, 3, "ppc") == 0;
+                     name == "armv7k-exe" ||
+                     (!noVersion && name.compare(0, 3, "ppc") == 0);
     const std::string cd = old ? "0.cd1." : "0.cd0.";
     CHECK_EQ(check.get("0.cd0.hash_type"), old ? "1" : "2");
     CHECK_EQ(check.get(cd + "hash_type"), "2");

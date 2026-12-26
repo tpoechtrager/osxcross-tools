@@ -70,17 +70,16 @@ TEST("a bundle without a main executable") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.err, path + ": signed bundle [com.example.res]\n");
 
-  // The SHA-256 of the files that Apple's codesign wrote: the SHA-1
-  // CodeDirectory, the SHA-256 one as CodeRequirements-1 and an empty
+  // The SHA-256 of the files that Apple's codesign on macOS 27.3 wrote: a
+  // SHA-256 CodeDirectory only, so no CodeRequirements-1, and an empty
   // CodeSignature.
   CHECK_EQ(sha256Of(signature + "CodeDirectory"),
-           "5957ac8bf09230af58a0a735104a367bfa98d072763968b5cfb96647ef664c53");
+           "1213c06171c87f396ecc21b7c893468f2a91db3b9d2e54ca57ad6a373dde7785");
   CHECK_EQ(sha256Of(signature + "CodeRequirements"),
            "987920904eab650e75788c054aa0b0524e6a80bfc71aa32df8d237a61743f986");
-  CHECK_EQ(sha256Of(signature + "CodeRequirements-1"),
-           "e51d499b955d56766dadc940017f25b712056b78f754088cbb21ea480a1c6bd4");
+  CHECK_EQ(sha256Of(signature + "CodeRequirements-1"), "missing");
   CHECK_EQ(sha256Of(signature + "CodeResources"),
-           "5191dc3075cb8767469578f2f5200ce0a88ed7e1a66e905e470d82210bf6a420");
+           "592622109a950decb648faa3d5050de381d0bfbe327ee599332d905c12c9357b");
   CHECK_EQ(sha256Of(signature + "CodeSignature"),
            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
 
@@ -94,18 +93,15 @@ TEST("a bundle without a main executable") {
            "CodeDirectory v=20100 size=192 flags=0x2(adhoc) hashes=1+3 "
            "location=embedded\n"
            "Hash type=sha256 size=32\n"
-           "CandidateCDHash sha1=f0aaccd09b32009eb5cc819a74355c9941fbe86a\n"
-           "CandidateCDHashFull sha1="
-           "f0aaccd09b32009eb5cc819a74355c9941fbe86a\n"
-           "CandidateCDHash sha256=e51d499b955d56766dadc940017f25b712056b78\n"
-           "CandidateCDHashFull sha256=e51d499b955d56766dadc940017f25b712056b"
-           "78f754088cbb21ea480a1c6bd4\n"
-           "Hash choices=sha1,sha256\n"
-           "CMSDigest=5957ac8bf09230af58a0a735104a367bfa98d072763968b5cfb96647"
-           "ef664c53\n"
+           "CandidateCDHash sha256=1213c06171c87f396ecc21b7c893468f2a91db3b\n"
+           "CandidateCDHashFull sha256=1213c06171c87f396ecc21b7c893468f2a91db"
+           "3b9d2e54ca57ad6a373dde7785\n"
+           "Hash choices=sha256\n"
+           "CMSDigest=1213c06171c87f396ecc21b7c893468f2a91db3b9d2e54ca57ad6a37"
+           "3dde7785\n"
            "CMSDigestType=2\n"
            "Page size=none\n"
-           "CDHash=e51d499b955d56766dadc940017f25b712056b78\n"
+           "CDHash=1213c06171c87f396ecc21b7c893468f2a91db3b\n"
            "Signature=adhoc\n"
            "Info.plist entries=2\n"
            "TeamIdentifier=not set\n"
@@ -115,8 +111,7 @@ TEST("a bundle without a main executable") {
   result = harness::runCodesign({"-d", "-r-", path});
   CHECK_EQ(result.out,
            "# designated => cdhash "
-           "H\"f0aaccd09b32009eb5cc819a74355c9941fbe86a\" or "
-           "cdhash H\"e51d499b955d56766dadc940017f25b712056b78\"\n");
+           "H\"1213c06171c87f396ecc21b7c893468f2a91db3b\"\n");
 
   result = harness::runCodesign({"-v", "--strict", "-v", path});
   CHECK_EQ(result.exitCode, 0);
@@ -316,7 +311,7 @@ TEST("a bundle whose main executable is a static archive") {
     CHECK_EQ(result.exitCode, 0);
     CHECK_CONTAINS(result.err, "\nFormat=bundle with generic\n");
     CHECK_CONTAINS(result.err, "flags=0x2(adhoc) hashes=1+3 location=embedded");
-    CHECK_CONTAINS(result.err, "\nHash choices=sha1,sha256\n");
+    CHECK_CONTAINS(result.err, "\nHash choices=sha256\n");
     CHECK_EQ(harness::runCodesign({"-v", "--strict", path}).exitCode, 0);
 
     result = harness::runCodesign({"-s", "-", path});

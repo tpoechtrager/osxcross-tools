@@ -101,9 +101,9 @@ TEST("a bad detached signature cannot fall back to the embedded signature") {
   CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
 }
 
-TEST("detached files match the output of Apple's codesign on macOS 26") {
+TEST("detached files match the output of Apple's codesign on macOS 27.3") {
   // SHA-256 of the entire output of codesign -s - -i probe -D sig file
-  // on 25A5279m. The empty file uses the default identifier.
+  // on 26C91. The empty file uses the default identifier.
   const std::string note = ut::tmpDir() + "/note";
   const std::string empty = ut::tmpDir() + "/empty";
   REQUIRE(ut::writeFile(note, "hello\n"));
@@ -113,9 +113,9 @@ TEST("detached files match the output of Apple's codesign on macOS 26") {
     const char *sha256;
   } cases[] = {
       {note,
-       "cefe5c14712dc8c7896828e67066f3d74bf44379f8485bade4f63547a3613e06"},
+       "9175302e9d1380147729df8a5bdb6a1a9a3c7e5d0d88f8419b8414a42ce2419f"},
       {empty,
-       "10bfd9ea26f19d9d11a5be6b9c02d8c5154657e4d03094449f8be39e18f5c872"},
+       "60db4de9cf84b9f4ca67f9f5771c0d478e73a1670afb9524c411e089305c3e8d"},
       {harness::copyMachO("x86_64-exe"),
        "0c8a454ee4c281aaeb74697633f715b1f489d212876283a137e07101d67f207c"},
       {harness::copyMachO("arm64-exe"),

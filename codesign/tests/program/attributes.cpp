@@ -59,25 +59,25 @@ const std::string Modified =
 
 } // unnamed namespace
 
-TEST("the attributes are those of Apple's codesign on macOS 26") {
+TEST("the attributes are those of Apple's codesign on macOS 27.3") {
   const std::string text = writeScript("a.txt");
   CHECK_EQ(run({"-s", "-", "-v", text}, 0),
            text + ": signed generic "
                   "[a-b4d92dc6b631767a7dd44d044b457f7a7316e69b]\n");
-  CHECK_EQ(hashAttribute(text, "CodeDirectory"), "b2f1afac9ac8b080");
+  CHECK_EQ(hashAttribute(text, "CodeDirectory"), "f3bba7e13dc9567c");
   CHECK_EQ(hashAttribute(text, "CodeRequirements"), "987920904eab650e");
-  CHECK_EQ(hashAttribute(text, "CodeRequirements-1"), "f3bba7e13dc9567c");
+  CHECK_EQ(hashAttribute(text, "CodeRequirements-1"), "none");
   CHECK_EQ(hashAttribute(text, "CodeSignature"), "e3b0c44298fc1c14");
 
   const std::string archive = writeScript("l.a", "!<arch>\n");
   run({"-s", "-", archive}, 0);
-  CHECK_EQ(hashAttribute(archive, "CodeDirectory"), "95155be02e71e2ec");
-  CHECK_EQ(hashAttribute(archive, "CodeRequirements-1"), "ce7130a445a19d33");
+  CHECK_EQ(hashAttribute(archive, "CodeDirectory"), "ce7130a445a19d33");
+  CHECK_EQ(hashAttribute(archive, "CodeRequirements-1"), "none");
 
   const std::string empty = writeScript("empty", "");
   run({"-s", "-", empty}, 0);
-  CHECK_EQ(hashAttribute(empty, "CodeDirectory"), "766aabd10fbdc152");
-  CHECK_EQ(hashAttribute(empty, "CodeRequirements-1"), "da1b496d4c758e80");
+  CHECK_EQ(hashAttribute(empty, "CodeDirectory"), "da1b496d4c758e80");
+  CHECK_EQ(hashAttribute(empty, "CodeRequirements-1"), "none");
   run({"-v", empty}, 0);
 }
 

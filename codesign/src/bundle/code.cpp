@@ -163,7 +163,7 @@ std::vector<uint8_t> getHashTypes(const Bundle &bundle,
     return options.hashTypes;
 
   if (bundle.detached)
-    return {signature::HashTypeSHA1, signature::HashTypeSHA256};
+    return {signature::HashTypeSHA256};
 
   util::Bytes data;
   util::readRegularFile(bundle.executablePath, data);

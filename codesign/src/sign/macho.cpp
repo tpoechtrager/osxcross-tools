@@ -353,11 +353,10 @@ std::vector<uint8_t> getDefaultHashTypes(const util::Bytes &data) {
                              ignored))
         continue;
 
-      // Without a version command, Apple's codesign adds SHA-1, too.
-      if (image.buildVersions.empty()) {
-        sha1 = true;
+      // Apple's codesign on macOS 27.3 uses only SHA-256 without a version
+      // command.
+      if (image.buildVersions.empty())
         continue;
-      }
 
       const macho::BuildVersion &version = image.buildVersions.front();
 

@@ -89,8 +89,6 @@ The size with a certificate was not measured on macOS 27.3.
 
 Ad hoc signed files are identical to Apple's, except in these cases:
 
-- **No minimum OS version and bundles without code:** Apple's tool on macOS 27.3 only uses SHA-256.  
-  `codesign` also adds SHA-1, as macOS 26 does.
 - **Identifier of universal files:** if it contains a UUID, Apple's tool on Apple silicon takes that of the `arm64` slice.  
   `codesign` takes the first slice.
 - **`PowerPC`:** Apple's tool stores the size of `__TEXT` byte-swapped in the CodeDirectory.  
