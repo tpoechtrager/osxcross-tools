@@ -1113,6 +1113,8 @@ TEST("--verify-signature accepts a disk image that is a known archive") {
                                  "fork");
       CHECK_CONTAINS(info.out, "not checked: a signature of the archive "
                                "(Apple did not sign it)");
+      // Not listed a second time by the description of the image.
+      CHECK_NOT_CONTAINS(info.out, "; the signature");
 
       Result listing = runTool({"--verify-signature", "ls", in(name)});
       CHECK_EQ(listing.status, 0);

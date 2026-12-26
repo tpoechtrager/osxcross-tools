@@ -206,7 +206,11 @@ Status UdifHandler::info(Context &context) {
 
   out.checked("the block tables and the position of every block");
   out.notChecked("the CRC-32 of the data fork and of the blocks");
-  out.notChecked("the signature");
+
+  // --verify-signature has already listed the signature of the archive.
+  if (!context.request.verifySignature)
+    out.notChecked("the signature");
+
   return OK;
 }
 
