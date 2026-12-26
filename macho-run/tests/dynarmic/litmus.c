@@ -107,14 +107,6 @@ static void litmus(const Litmus* t) {
   failures += wrong && !t->relaxed;
 }
 
-#define BODY(name, text)                                                                                               \
-  static void name(uint64_t* x, uint64_t* y, uint64_t* r0, uint64_t* r1) {                                            \
-    uint64_t a = 0, b = 0;                                                                                             \
-    ASM(text, "+r"(a), "+r"(b) : [x] "r"(x), [y] "r"(y), [one] "r"(1ull) : "x9", "x10", "x11", "memory");              \
-    *r0 = a;                                                                                                           \
-    *r1 = b;                                                                                                           \
-  }
-
 // Store buffering: each thread stores to one word and loads the other one. Not both can load 0.
 #define SB(name, store0, store1, load0, load1)                                                                         \
   static void name##0(uint64_t * x, uint64_t * y, uint64_t * r0, uint64_t * r1) {                                      \
@@ -197,8 +189,14 @@ static int bothOne(int i) {
 
 // Independent reads of independent writes: two threads store, and two others load both words in another order. They
 // must agree which store came first.
-BODY(iriwStoreX, "stlr %[one], [%[x]]\n")
-BODY(iriwStoreY, "stlr %[one], [%[y]]\n")
+// The two that store have no results: they must not write to the same arrays.
+#define STORE(name, text)                                                                                              \
+  static void name(uint64_t* x, uint64_t* y, uint64_t* r0, uint64_t* r1) {                                            \
+    (void)r0, (void)r1;                                                                                                \
+    ASM(text, : [x] "r"(x), [y] "r"(y), [one] "r"(1ull) : "memory");                                                   \
+  }
+STORE(iriwStoreX, "stlr %[one], [%[x]]")
+STORE(iriwStoreY, "stlr %[one], [%[y]]")
 static uint64_t iriw[4][Batch];
 #define IRIW(name, load)                                                                                               \
   static void name##2(uint64_t * x, uint64_t * y, uint64_t * r0, uint64_t * r1) {                                      \
