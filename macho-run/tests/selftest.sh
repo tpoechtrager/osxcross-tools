@@ -914,7 +914,7 @@ check() { # id mode
   if [ $ok = 1 ] && [ $id = thr-malloc ]; then   # every line of every thread arrived whole
     local r=2000 want; [[ $opts =~ ROUNDS=([0-9]+) ]] && r=${BASH_REMATCH[1]}
     want=$((8 * ((r + 99) / 100)))
-    if [ "$(grep -cE '^thread [1-8] line [0-9]+ ok$' "$OUT/$id$mode.out")" != $want ] || [ "$(wc -l < "$OUT/$id$mode.out")" != $want ]; then
+    if [ "$(grep -cE '^thread [1-8] line [0-9]+ ok$' "$OUT/$id$mode.out")" != $want ] || [ $(wc -l < "$OUT/$id$mode.out") != $want ]; then
       ok=0; echo "  output of $id is not $want whole lines"
     fi
   fi
@@ -2206,8 +2206,8 @@ members() { cat /proc/[0-9]*/stat 2> /dev/null | sed 's/^\([0-9]*\) (.*) /\1 /' 
 : > "$P.out"; set --; [ $how = vfork ] && set -- vfork
 setsid "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$P" "$@" > "$P.out" 2> "$P.err" &
 sid=$!
-for i in $(seq 100); do [ "$(wc -l < "$P.out")" = 3 ] && break; sleep 0.1; done
-if [ "$(wc -l < "$P.out")" != 3 ]; then echo "FAIL fork-kill $how: does not start: $(tail -1 "$P.err")"; fail=$((fail+1)); fi
+for i in $(seq 100); do [ $(wc -l < "$P.out") = 3 ] && break; sleep 0.1; done
+if [ $(wc -l < "$P.out") != 3 ]; then echo "FAIL fork-kill $how: does not start: $(tail -1 "$P.err")"; fail=$((fail+1)); fi
 kill -9 $(cat "$P.out") 2> /dev/null
 wait $sid 2> /dev/null
 for i in $(seq 30); do left=$(members); [ -z "$left" ] && break; sleep 0.1; done
