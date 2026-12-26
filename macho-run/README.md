@@ -21,6 +21,7 @@ It supports two modes:
 - [What it can run](#what-it-can-run)
 - [Building](#building)
 - [Running a program](#running-a-program)
+- [Finding bugs with sanitizers](#finding-bugs-with-sanitizers)
 - [Compiling a first test](#compiling-a-first-test)
 - [Documentation](#documentation)
 - [License](#license)
@@ -111,6 +112,27 @@ See [native mode and CPU requirements](docs/using/native-mode.md).
 The program inherits the host environment.  
 Use `--env NAME=value` to add or replace a variable.  
 With `--clean-env`, the program gets only the variables set by `--env`.
+
+## Finding bugs with sanitizers
+
+`macho-run` runs programs built with Clang's sanitizers, so you can check macOS code on Linux  
+for memory errors, leaks, undefined behavior and data races.  
+Here, `overflow.c` writes behind the end of an array:
+
+```sh
+x86_64-apple-darwinXX-clang -g -fsanitize=address overflow.c -o overflow
+./macho-run ./overflow
+```
+
+The report names the error and the line that caused it (shortened):
+
+```text
+ERROR: AddressSanitizer: heap-buffer-overflow on address 0x602000000020
+WRITE of size 4 at 0x602000000020 thread T0
+    #0 0x0001000006d7 in main overflow.c:5:13
+```
+
+See [Sanitizers](docs/using/sanitizers.md) for the setup, more examples and limits.
 
 ## Compiling a first test
 
