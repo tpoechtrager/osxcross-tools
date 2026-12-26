@@ -2,6 +2,16 @@
 # clang-ref [clang options]: Clang with the target and the SDK of MACHO_RUN_ARCH and MACHO_RUN_PLATFORM
 # (see env.sh). MACHO_RUN_TARGET overrides the target triple.
 . "$(dirname "$0")/../env.sh"
-# armv7k, arm64, arm64_32: ld64 keeps no compact unwind info in a static executable, so Clang emits the DWARF tables.
-extra=(); case $MACHO_RUN_ARCH in armv7k) extra=(-femit-dwarf-unwind=always);; arm64|arm64e|arm64_32|x86_64) extra=(-femit-dwarf-unwind=dwarf-only);; esac
-exec "$CLANG_DIR/clang" -target "${MACHO_RUN_TARGET:-armv7-apple-ios5.0}" -isysroot "$SDK" -Wno-incompatible-sysroot $MACHO_RUN_CPU "${extra[@]}" "$@"
+# ld64 keeps no compact unwind info in a static executable, so Clang emits the DWARF tables.
+extra=(); case $MACHO_RUN_ARCH in armv7k) extra=(-femit-dwarf-unwind=always);; arm64|arm64e|arm64_32|x86_64) read -ra extra <<< "$(dwarf_unwind)";; esac
+read -ra compat <<< "$(clang_compat_flags | tr '\n' ' ')"
+# C++ with Clang 18 and older: they cannot compile the libc++ headers of the SDK 27, and the official packages of
+# Clang 16 and 17 bring libc++ headers without __config_site. The headers of the runtime's libc++ serve.
+cxx=(); v=$(clang_version)
+if [[ " $* " == *" --driver-mode=g++ "* ]] && [ "${v%%.*}" -lt 19 ] && [ -d "$RT/libcxx/config" ]; then
+  cxx=(-nostdinc++ -isystem "$RT/libcxx/config" -isystem "$TMPDIR/llvm-project-$(libcxx_version)/libcxx/include"
+    -DINFINITY=HUGE_VALF) # math.h of the SDK 27 leaves it to float.h, which lacks it with these versions
+fi
+# tests/compat has ptrauth.h for Clang 18 and older; -idirafter leaves newer versions their own.
+exec "$CLANG_DIR/clang" -target "${MACHO_RUN_TARGET:-armv7-apple-ios5.0}" -isysroot "$SDK" -Wno-incompatible-sysroot $MACHO_RUN_CPU \
+  "${extra[@]}" "${compat[@]}" "${cxx[@]}" -idirafter "$B/tests/compat" "$@"

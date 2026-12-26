@@ -405,11 +405,15 @@ source_notices() {
   done
 }
 
+# The LLVM version of libc++ in the runtimes (see env.sh).
+libcxx_llvm_version() { bash -c '. "$1/env.sh" >/dev/null && libcxx_version' _ "$B"; }
+
 stage_licenses() { # directory
-  local d=$1 lic=$WORK/sysroot/licenses llvm rt
+  local d=$1 lic=$WORK/sysroot/licenses llvm cxx rt
   local llvm_version
   llvm_version=$(clang --version | sed -n 's/.*clang version \([0-9][0-9.]*\).*/\1/p' | head -1)
   llvm=$B/tmp/llvm-project-$llvm_version
+  cxx=$B/tmp/llvm-project-$(libcxx_llvm_version)
   rt=$B/src/macho-runtime
   mkdir -p "$d/unicorn" "$d/glibc" "$d/libstdc++" "$d/runtime"
   cp "$B/COPYING" "$d/GPL-2.0-macho-run"
@@ -425,8 +429,11 @@ stage_licenses() { # directory
   cp "$rt/corefoundation/LICENSE-swift-corelibs-foundation" "$rt/corefoundation/LICENSE-swift-foundation-icu" \
     "$d/runtime/"
   local p
-  for p in compiler-rt libunwind libcxx libcxxabi libc; do
+  for p in compiler-rt libunwind; do
     cp "$llvm/$p/LICENSE.TXT" "$d/runtime/llvm-$p"
+  done
+  for p in libcxx libcxxabi libc; do
+    cp "$cxx/$p/LICENSE.TXT" "$d/runtime/llvm-$p"
   done
   # zlib.h starts with its license; the tar file has no other copy.
   sed -n '1,/\*\//p' "$B/tmp/zlib-$(zlib_version)/zlib.h" >"$d/runtime/zlib"
@@ -452,7 +459,8 @@ stage_sources_file() { # file host
     echo "The sources of these packages are in the same snapshot."
     echo
     echo "Runtime ($RUNTIMES):"
-    echo "  compiler-rt, libunwind, libc++: https://github.com/llvm/llvm-project, tag llvmorg-$llvm_version"
+    echo "  compiler-rt, libunwind: https://github.com/llvm/llvm-project, tag llvmorg-$llvm_version"
+    echo "  libc++: https://github.com/llvm/llvm-project, tag llvmorg-$(libcxx_llvm_version)"
     echo "  zlib: https://zlib.net/fossils/zlib-$(zlib_version).tar.gz"
     echo "  CoreFoundation: https://github.com/swiftlang/swift-corelibs-foundation, tag swift-$scf-RELEASE"
     if [ "$SDKS" = open ]; then

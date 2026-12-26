@@ -5,7 +5,7 @@ set -e
 . "$(dirname "$0")/../../env.sh"
 export PATH=$CLANG_DIR:$PATH
 O=$RT
-CF="-target ${MACHO_RUN_ARCH}-apple-${MACHO_RUN_OS}${MACHO_RUN_RT_IOS:-$MACHO_RUN_VER}${MACHO_RUN_TSUF} -Wno-incompatible-sysroot -isysroot $SDK -O2 -g0 -Wall -fno-common -funwind-tables -femit-dwarf-unwind=dwarf-only"
+CF="-target ${MACHO_RUN_ARCH}-apple-${MACHO_RUN_OS}${MACHO_RUN_RT_IOS:-$MACHO_RUN_VER}${MACHO_RUN_TSUF} -Wno-incompatible-sysroot -isysroot $SDK -O2 -g0 -Wall -fno-common -funwind-tables $(dwarf_unwind)"
 clang $CF -w -ffreestanding -fno-builtin -c "$B/src/macho-runtime/cxx/cxx-libc64.c" -o "$O/obj/cxx-libc64.o"
 llvm-ar rcs "$O/libc.a" "$O/obj/cxx-libc64.o"
 export SDKROOT=$SDK

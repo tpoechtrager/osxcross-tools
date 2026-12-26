@@ -56,7 +56,8 @@ Apps that require UIKit won't run.
 <!-- Separate lists, so that only the SDK has a gap. -->
 
 - `bash` with `wait -n`, `git`, `make`, `cmake`, `python3` and a C++14 compiler
-- `clang`, `clang++` and `llvm-ar` from a recent LLVM release in your `PATH`
+- `clang`, `clang++` and `llvm-ar` from a recent LLVM release in your `PATH`  
+  (Clang 10 for the loader and the helpers, Clang 16 for the runtimes, Clang 21 for arm64e)
 - Optional: `pkg-config` and `unicorn`
 
 On Debian and Ubuntu, install the packages with
@@ -80,7 +81,8 @@ sudo apt install pkg-config libunicorn-dev  # optional
   It can also extract macOS SDKs from Xcode and the Command Line Tools.
 
 - **Clang:** Use a released version of Clang, not one built from LLVM's development branch.  
-  The build downloads the source code of LLVM's libraries, such as libc++, for exactly that version.
+  The build downloads the source code of LLVM's libraries, such as libunwind, for exactly that version  
+  (libc++ of LLVM 18.1.8 for Clang older than 18).
 
 - **Unicorn:** If no suitable version of Unicorn is installed, the first build downloads and builds it.
 

@@ -25,8 +25,9 @@ I386=0
   echo "build.sh: put an SDK of $SDKP with $MACHO_RUN_ARCH into $MACHO_RUN_SDK_DIR" >&2
   exit 1
 }
-# The compiler helpers come from compiler-rt, the unwinder from libunwind, of the version of Clang.
-LLVM_SRC=$(llvm_src compiler-rt/lib/builtins libunwind $([ "${LIBCXX:-1}" = 1 ] && echo libcxx libcxxabi libc))
+# The compiler helpers come from compiler-rt, the unwinder from libunwind, of the version of Clang (libc++: see
+# libcxx_version).
+llvm_sources
 CR=$LLVM_SRC/compiler-rt/lib/builtins
 export PATH=$CLANG_DIR:$PATH
 [ -x "$LD" ] || ld64_build
@@ -106,15 +107,16 @@ echo "  SDK     $SDK"
 echo "  Clang   $CLANG_DIR/clang ($(command clang --version | head -1))"
 echo "  ld64    $LD"
 echo "  llvm    $LLVM_SRC"
+[ "$LIBCXX_SRC" = "$LLVM_SRC" ] || echo "  libc++  $LIBCXX_SRC"
 echo "  output  $O"
 CF="-target ${MACHO_RUN_ARCH}-apple-${MACHO_RUN_OS}${MACHO_RUN_RT_IOS:-$MACHO_RUN_VER}${MACHO_RUN_TSUF} $MACHO_RUN_CPU -Wno-incompatible-sysroot -isysroot $SDK -O2 -g0 -Wall -fno-common"
+CF="$CF $(clang_compat_flags | tr '\n' ' ')"
 # No paths of the build machine in __FILE__ (assert messages).
 CF="$CF -ffile-prefix-map=$B/= -ffile-prefix-map=$TMPDIR/="
 # ld64 keeps no compact unwind info in a static executable: Clang has to emit the DWARF tables.
 case $MACHO_RUN_ARCH in
   armv7k) CF="$CF -funwind-tables -femit-dwarf-unwind=always" ;;
-  arm64 | arm64e | arm64_32) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;; # "always" leaves compact unwind alone on arm64
-  x86_64 | i386) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;;
+  arm64 | arm64e | arm64_32 | x86_64 | i386) CF="$CF -funwind-tables $(dwarf_unwind)" ;;
 esac
 # The i386 programs of macOS also run on a Core Duo, which has SSE3 and no more. Clang's default for i386 macOS is
 # newer and emits SSSE3 and SSE4.1.
@@ -319,10 +321,10 @@ elif [ $A64 = 1 ] || [ $I386 = 1 ]; then
     # for them, although a pointer has 4.
     sed -i 's/^#if __SIZEOF_POINTER__ == 8 || defined(__mips64)$/#if __SIZEOF_POINTER__ == 8 || defined(__mips64) || defined(__aarch64__)/' "$LU_SRC/AddressSpace.hpp"
     grep -q 'defined(__aarch64__)$' "$LU_SRC/AddressSpace.hpp"
-    sed -i -e 's/^  static pint_t getSavedRegister(A &addressSpace/  static typename R::reg_t getSavedRegister(A \&addressSpace/' \
-      -e 's/^typename A::pint_t DwarfInstructions<A, R>::getSavedRegister(/typename R::reg_t DwarfInstructions<A, R>::getSavedRegister(/' \
-      -e 's/return (pint_t)addressSpace.getRegister(cfa + (pint_t)savedReg.value);/return (typename R::reg_t)addressSpace.getRegister(cfa + (pint_t)savedReg.value);/' "$LU_SRC/DwarfInstructions.hpp"
-    grep -c 'typename R::reg_t' "$LU_SRC/DwarfInstructions.hpp" >/dev/null
+    sed -i -e 's/^  static pint_t getSavedRegister(A &addressSpace/  static uint64_t getSavedRegister(A \&addressSpace/' \
+      -e 's/^typename A::pint_t DwarfInstructions<A, R>::getSavedRegister(/uint64_t DwarfInstructions<A, R>::getSavedRegister(/' \
+      -e 's/return (pint_t)addressSpace.getRegister(cfa + (pint_t)savedReg.value);/return (uint64_t)addressSpace.getRegister(cfa + (pint_t)savedReg.value);/' "$LU_SRC/DwarfInstructions.hpp"
+    grep -q 'static uint64_t getSavedRegister' "$LU_SRC/DwarfInstructions.hpp"
   fi
   for f in UnwindRegistersSave UnwindRegistersRestore; do
     cc_obj "unw-$f.o" clang $CF -I"$LU_SRC" -I"$LU/include" -c "$LU_SRC/$f.S"

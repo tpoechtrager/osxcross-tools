@@ -54,13 +54,31 @@ retry_possible() {
 }
 # The first build fetches compiler-rt and libunwind and builds ld64, which takes several minutes. Do it
 # here, with a message on the terminal, not hidden in the log of the first variant.
-MACHO_RUN_ARCH=armv7 bash -c '. ./env.sh >/dev/null && llvm_src compiler-rt/lib/builtins libunwind $([ "${LIBCXX:-1}" = 1 ] && echo libcxx libcxxabi libc) >/dev/null &&
+MACHO_RUN_ARCH=armv7 bash -c '. ./env.sh >/dev/null && llvm_sources &&
   { [ -x "$LD" ] || ld64_build; }' || exit 1
 built=
 skipped=
 nocatalyst=
+notarget=
 failed=
 leftout=
+# clang_can_build <architecture> <platform>: whether Clang was built with the target, for arm64e, whether it can sign
+# pointers (since Clang 21), and for visionOS, whether it knows the platform.
+clang_can_build() {
+  local code='int main;'
+  [[ $2 != xros* ]] || code='#ifndef __ENVIRONMENT_OS_VERSION_MIN_REQUIRED__
+#error
+#endif
+int main;'
+  [ "$1" != arm64e ] || code='#if __has_feature(ptrauth_intrinsics)
+int main;
+#else
+#error
+#endif'
+  local os=macos12
+  [[ $2 != xros* ]] || os=xros1.0
+  MACHO_RUN_ARCH=$1 bash -c '. ./env.sh >/dev/null && echo "$1" | "$CLANG_DIR/clang" -target "$MACHO_RUN_ARCH-apple-$2" -x c -c - -o /dev/null' _ "$code" "$os" 2>/dev/null
+}
 # add_leftout <name> <runtime directory>: collect the libraries that the build of the runtime left out.
 add_leftout() {
   local lib retry reason
@@ -92,6 +110,10 @@ for v in $VARIANTS; do
     nocatalyst="$nocatalyst $name"
     continue
   fi
+  if ! clang_can_build "$a" "$p"; then
+    notarget="$notarget $name"
+    continue
+  fi
   if [ $force = 0 ] && [ -f "$rt/libc.a" ] &&
     [ -z "$(find src/macho-runtime -type f ! -name build-all.sh -newer "$rt/libc.a" -print -quit)" ] &&
     [ ! env.sh -nt "$rt/libc.a" ] && [ "$(cat "$rt.config" 2>/dev/null)" = "$config" ] && ! retry_possible "$rt"; then
@@ -118,6 +140,7 @@ done
 [ -n "$built" ] && echo "Runtimes built:$built"
 [ -n "$skipped" ] && echo "Runtimes without an SDK, skipped:$skipped"
 [ -n "$nocatalyst" ] && echo "Runtimes without Mac Catalyst in the SDK, skipped:$nocatalyst"
+[ -n "$notarget" ] && echo "Runtimes that $(command -v clang) cannot build, skipped:$notarget"
 if [ -n "$leftout" ]; then
   {
     echo "WARNING: libraries left out of the runtimes:"

@@ -140,14 +140,81 @@ ld64_build() {
   rm -rf "$d/src"
 }
 
-# llvm_src <dir>...: print the llvm-project checkout of the version of the Clang in CLANG_DIR, with the
+# dwarf_unwind: print the options with which Clang writes the DWARF unwind tables of every function. Clang 23 and later
+# have dwarf-only for that. With "always", older versions write them next to the compact unwind info, but for arm64 only
+# if a function of the file needs them, which force-dwarf-unwind.h adds.
+dwarf_unwind() {
+  if "$CLANG_DIR/clang" -target "$MACHO_RUN_ARCH-apple-$MACHO_RUN_OS$MACHO_RUN_VER" -femit-dwarf-unwind=dwarf-only \
+    -x c -c /dev/null -o /dev/null 2>/dev/null; then
+    echo "-femit-dwarf-unwind=dwarf-only"
+    return
+  fi
+  case $MACHO_RUN_ARCH in
+    arm64 | arm64e | arm64_32) echo "-femit-dwarf-unwind=always -include $B/src/macho-runtime/unwind/force-dwarf-unwind.h" ;;
+    *) echo "-femit-dwarf-unwind=always" ;;
+  esac
+}
+
+# clang_version: print the version of the Clang in CLANG_DIR.
+clang_version() {
+  local v
+  v=$("$CLANG_DIR/clang" --version | sed -n 's/.*clang version \([0-9][0-9.]*\).*/\1/p' | head -1)
+  [ -n "$v" ] || { echo "clang_version: cannot read the version of $CLANG_DIR/clang" >&2; return 1; }
+  echo "$v"
+}
+
+# libcxx_version: print the LLVM version of libc++ and libc++abi: that of Clang, or 18.1.8 for Clang older than 18.
+libcxx_version() {
+  local v
+  v=$(clang_version) || return 1
+  [ "${v%%.*}" -ge 18 ] || v=18.1.8
+  echo "$v"
+}
+
+# llvm_sources: set LLVM_SRC to the llvm-project checkout with compiler-rt and libunwind of the version of Clang, and
+# LIBCXX_SRC to the one with libc++, libc++abi and libc (LIBCXX=0: not fetched). Fails for Clang older than 16.
+llvm_sources() {
+  local v cxx dirs="compiler-rt/lib/builtins libunwind"
+  v=$(clang_version) || return 1
+  [ "${v%%.*}" -ge 16 ] || { echo "the runtimes need Clang 16 or later, $CLANG_DIR/clang is $v" >&2; return 1; }
+  LIBCXX_SRC=
+  if [ "${LIBCXX:-1}" = 1 ]; then
+    cxx=$(libcxx_version) || return 1
+    # One call for one checkout: llvm_src clones an incomplete one again, with only the directories of the call.
+    if [ "$cxx" = "$v" ]; then
+      dirs="$dirs libcxx libcxxabi libc"
+    else
+      LIBCXX_SRC=$(llvm_src "$cxx" libcxx libcxxabi libc) || return 1
+    fi
+  fi
+  # shellcheck disable=SC2086 # a list of directories
+  LLVM_SRC=$(llvm_src "$v" $dirs) || return 1
+  LIBCXX_SRC=${LIBCXX_SRC:-$LLVM_SRC}
+}
+
+# clang_compat_flags: print the options that Clang 18 and older need with the SDKs.
+clang_compat_flags() {
+  local macros os
+  macros=$("$CLANG_DIR/clang" -target "$MACHO_RUN_ARCH-apple-$MACHO_RUN_OS$MACHO_RUN_VER$MACHO_RUN_TSUF" -dM -E -x c /dev/null)
+  # Clang 16 does not define __ENVIRONMENT_OS_VERSION_MIN_REQUIRED__, which the SDK 27 needs.
+  case $macros in
+    *" __ENVIRONMENT_OS_VERSION_MIN_REQUIRED__ "*) ;;
+    *)
+      case $MACHO_RUN_OS in macos) os=MAC_OS_X ;; watchos) os=WATCH_OS ;; tvos) os=TV_OS ;; *) os=IPHONE_OS ;; esac
+      echo "-D__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__=__ENVIRONMENT_${os}_VERSION_MIN_REQUIRED__"
+      ;;
+  esac
+  # Clang 18 and older do not define TARGET_OS_VISION, which old SDKs lack as well, and testing it is then an error.
+  case $macros in *" TARGET_OS_VISION "*) ;; *) echo "-Wno-undef-prefix" ;; esac
+}
+
+# llvm_src <version> <dir>...: print the llvm-project checkout of a version with the
 # given directories. The first call clones the release tag into TMPDIR, with only these directories.
 # A clone whose checkout was interrupted has a .git but misses files, and sparse-checkout add does not
 # bring them back: such a checkout is cloned again.
 llvm_src() {
-  local v d try
-  v=$("$CLANG_DIR/clang" --version | sed -n 's/.*clang version \([0-9][0-9.]*\).*/\1/p' | head -1)
-  [ -n "$v" ] || { echo "llvm_src: cannot read the version of $CLANG_DIR/clang" >&2; return 1; }
+  local v=$1 d try
+  shift
   d=$TMPDIR/llvm-project-$v
   for try in 1 2; do
     if [ ! -d "$d/.git" ]; then

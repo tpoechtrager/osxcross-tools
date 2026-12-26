@@ -857,6 +857,7 @@ check() { # id mode
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [ "$name" = a64-m1-half ] && cflags="-O3 -ffast-math -mcpu=apple-m1"
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
+  [ "$name" = libc-malloc ] && cflags=-fno-builtin-aligned_alloc   # Clang 17 and older remove the unused call
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env MACHO_RUN_TARGET=$TLV_TARGET MACHO_RUN_VERSION_MIN=$TLV_MIN)
   local heap=(); [[ $id == *+heapcheck ]] && heap=("$RT"/heapcheck/*.o)
   # A program of an earlier run must not run when this source no longer builds.
@@ -1856,15 +1857,16 @@ fi
 # the libc++.1.dylib and libc++abi.dylib of the runtime directory (in ARM and Thumb mode on 32-bit ARM).
 if [ -f "$RT/libc++.1.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   # The DWARF tables only: with compact unwind the linker drops the FDEs, and libunwind of armv7k reads no compact unwind.
-  uw=; [ $MACHO_RUN_ARCH = armv7k ] && uw=-femit-dwarf-unwind=dwarf-only
+  uw=; [ $MACHO_RUN_ARCH = armv7k ] && uw=$(dwarf_unwind)
+  case $uw in *=always) uw="$uw -Wl,-keep_dwarf_unwind" ;; esac
   for mode in $MODES; do
     m=$mode; [ $m = none ] && m=
     lx=$OUT/libcxx$mode
     n=$((n+1))
     if [ -f "$SDK/usr/include/c++/v1/filesystem" ]; then # the headers and the libc++ stub of the SDK
-      "$CLANG_REF" --driver-mode=g++ -O1 -std=c++20 $m $uw -fuse-ld="$LD" "$B/tests/selftest/libcxx.cpp" -o "$lx" > "$lx.ld.log" 2>&1
+      "$CLANG_REF" --driver-mode=g++ -O1 -std=gnu++20 $m $uw -fuse-ld="$LD" "$B/tests/selftest/libcxx.cpp" -o "$lx" > "$lx.ld.log" 2>&1
     else # an old SDK (iOS 11.4 and older): the headers of llvm-project and the dylib of the runtime directory
-      "$CLANG_REF" --driver-mode=g++ -O1 -std=c++20 $m $uw -nostdinc++ -nostdlib++ -isystem "$RT/libcxx/config" \
+      "$CLANG_REF" --driver-mode=g++ -O1 -std=gnu++20 $m $uw -nostdinc++ -nostdlib++ -isystem "$RT/libcxx/config" \
         -isystem "$(ls -d "$TMPDIR"/llvm-project-*/libcxx/include | tail -1)" -fuse-ld="$LD" "$B/tests/selftest/libcxx.cpp" \
         "$RT/libc++.1.dylib" "$RT/libc++abi.dylib" -o "$lx" > "$lx.ld.log" 2>&1
     fi
