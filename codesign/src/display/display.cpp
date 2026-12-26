@@ -47,6 +47,27 @@ bool isBound(const signature::CodeDirectory &directory, uint32_t slot) {
   return !hash.empty() && hash != util::Bytes(hash.size(), 0);
 }
 
+// "Nested=<path>" for each nested code in CodeResources, one level. Apple's
+// codesign prints them in the order of a hash table; here they keep the
+// sorted order of the file.
+std::string getNestedLines(const util::Bytes &data) {
+  plist::Value resources;
+  std::string out;
+
+  if (data.empty() || !plist::parse(util::toString(data), resources))
+    return out;
+
+  const plist::Value &files = resources["files2"];
+
+  for (size_t i = 0; i < files.keys.size(); ++i) {
+    if (files.values[i].isDict() &&
+        files.values[i]["requirement"].isString())
+      out += "Nested=" + files.keys[i] + "\n";
+  }
+
+  return out;
+}
+
 } // unnamed namespace
 
 std::string describe(const Description &description,
@@ -57,9 +78,12 @@ std::string describe(const Description &description,
   const signature::CodeDirectory &directory =
       policy::getBestDirectory(embedded, &bestBlob);
   std::string out = "Executable=" + description.executable + "\n";
+  const std::string nested = description.listNested
+                                 ? getNestedLines(description.resources)
+                                 : std::string();
 
   if (verbosity < 1)
-    return out;
+    return out + nested;
 
   const std::string flagNames = policy::getFlagNames(directory.flags);
   out += "Identifier=" + directory.identifier + "\n";
@@ -218,6 +242,8 @@ std::string describe(const Description &description,
            " files=" + std::to_string(resources["files2"].size()) + "\n";
   else
     out += "Sealed Resources=present\n";
+
+  out += nested;
 
   if (const blob::Entry *requirements =
           blob::find(embedded.blobs, signature::SlotRequirements)) {

@@ -64,6 +64,7 @@ The exit status is that of the error that ends the run. With `--continue`, it is
 
 | Option | Effect |
 |---|---|
+| `--deep` | List the [nested code](verifying.md#showing-a-signature) of an app. |
 | `--entitlements <file>` | Write the entitlements to a file, or to the terminal with `-`. |
 | `--xml`, `--der` | Write the entitlements as XML or in the binary DER format. |
 | `-r <file>` | Write the requirements to a file, or to the terminal with `-r-`. |

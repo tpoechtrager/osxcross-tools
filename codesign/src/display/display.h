@@ -51,9 +51,12 @@ struct Description {
   // A bundle with the notarization ticket of stapler in
   // Contents/CodeResources.
   bool stapledTicket;
+  // --deep: lists the nested code that 'resources' seals.
+  bool listNested;
 
   Description()
-      : external(false), hasInfoPlist(false), stapledTicket(false) {}
+      : external(false), hasInfoPlist(false), stapledTicket(false),
+        listNested(false) {}
 };
 
 // The lines of codesign -d with -v repeated 'verbosity' times, for one

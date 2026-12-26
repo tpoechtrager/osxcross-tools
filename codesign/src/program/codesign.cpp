@@ -1322,6 +1322,7 @@ int describeSignature(const Options &options, display::Description description,
   }
 
   description.external = options.external != nullptr;
+  description.listNested = options.deep;
 
   if (options.external)
     description.resources = options.external->resources;

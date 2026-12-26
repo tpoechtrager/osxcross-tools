@@ -1210,3 +1210,23 @@ TEST("--strict takes an abbreviated name, but no list") {
              std::string("invalid strict option - ") + list + "\n");
   }
 }
+
+TEST("-d --deep lists the nested code, one level") {
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  const std::string nested = "Nested=Frameworks/Lib.framework\n"
+                             "Nested=MacOS/helper\n"
+                             "Nested=PlugIns/Plugin.bundle\n";
+
+  ut::RunResult result = harness::runCodesign({"-d", "--deep", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "Executable=" + util::getRealPath(app) +
+                           "/Contents/MacOS/App\n" + nested);
+  CHECK_CONTAINS(harness::runCodesign({"-dv", "--deep", app}).err,
+                 " files=6\n" + nested + "Internal requirements count=");
+  CHECK_NOT_CONTAINS(harness::runCodesign({"-dv", app}).err, "Nested=");
+  CHECK_NOT_CONTAINS(
+      harness::runCodesign({"-d", "--deep", app + "/Contents/MacOS/helper"})
+          .err,
+      "Nested=");
+}

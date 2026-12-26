@@ -108,6 +108,7 @@ The check does not use the network, so it does not notice that a certificate has
 | `-d --entitlements -` | Show the entitlements. Add `--xml` to get a property list. |
 | `-d -r-` | Show the requirements, such as the designated requirement. |
 | `-d --extract-certificates` | Write the certificates to `codesign0`, `codesign1` and so on. The first one is the signer's. |
+| `-d --deep` | Also list the frameworks, plug-ins and other code in an app as `Nested=<path>`, one level. |
 | `-d --file-list -` | List the main program and the file with the hashes of the resources (`CodeResources`). |
 
 Use a file name instead of `-` to write the output to a file.  
