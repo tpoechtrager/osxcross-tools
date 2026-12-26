@@ -1771,9 +1771,12 @@ fi
 fi
 if [ $MACHO_RUN_ARCH = arm64_32 ]; then
 # An image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32), several
-# chain starts in a page, binds in data and thread-local variables. It is prebuilt, as the ld64 of this
-# directory cannot link chained fixups (see selftest/chained32.c).
-"$MACHO_RUN_LOADER" $RUN_OPT "$B/tests/selftest/chained32.arm64_32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
+# chain starts in a page, binds in data and thread-local variables. ld64 writes these for watchOS 9 and
+# later with -fixup_chains.
+"$CLANG_REF" -O2 -c "$B/tests/selftest/chained32.c" -o "$OUT/chained32.o" 2> "$OUT/chained32.cc.log" \
+  && SDKROOT=$SDK "$LD" -arch $MACHO_RUN_ARCH -platform_version watchos 9.0 ${SDK_VERSION:-9.0} -syslibroot "$SDK" \
+     -fixup_chains -lSystem "$OUT/chained32.o" -o "$OUT/chained32" > "$OUT/chained32.ld.log" 2>&1
+"$MACHO_RUN_LOADER" $RUN_OPT "$OUT/chained32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
 [ $rc = 0 ] && grep -q '^chained32: done$' "$OUT/chained32.out" \
   || { echo "FAIL chained32: exit $rc: $(head -3 "$OUT/chained32.out" "$OUT/chained32.err" | tr '\n' ' ')"; fail=$((fail+1)); }
 fi

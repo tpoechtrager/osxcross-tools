@@ -1,10 +1,7 @@
 /* arm64_32: an image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32, watchOS 9 and
    later): rebased pointers (several chains in one page), bound imports in data, thread-local variables
-   and a thread. The self test runs the prebuilt image chained32.arm64_32, which needs an ld64 with
-   -fixup_chains (957 or later, the ld64 of the self test cannot link it):
-     clang -target arm64_32-apple-watchos9.0 -isysroot WatchOS27.3.sdk -O2 -c chained32.c -o chained32.o
-     ld -arch arm64_32 -platform_version watchos 9.0 27.3 -syslibroot WatchOS27.3.sdk -fixup_chains \
-        chained32.o -lSystem -o chained32.arm64_32 */
+   and a thread.
+   The self test links it with -fixup_chains, which needs -platform_version watchos 9.0 or later. */
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
