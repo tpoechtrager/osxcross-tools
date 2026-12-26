@@ -28,13 +28,17 @@
 namespace package {
 
 struct Bundle {
-  Bundle() : entry(0) {}
+  Bundle() : entry(0), executable(0) {}
 
   size_t entry;     // the folder in the tree
   std::string path; // its path in the tree, empty for the root
   std::string id;   // CFBundleIdentifier, which may be empty
   PlistString shortVersion;
   PlistString version;
+  // What a product that is made from the bundle says.
+  std::string title; // CFBundleDisplayName, else CFBundleName
+  std::string minimumSystemVersion; // LSMinimumSystemVersion
+  size_t executable; // the entry of the main executable; 0: none
 };
 
 // The bundles below the root of 'tree', sorted by their paths. The folders

@@ -157,6 +157,20 @@ void markLayout(const Tree &tree, size_t directory, size_t file,
     layout[i] = true;
 }
 
+// The file that CFBundleExecutable names, or 0.
+size_t findExecutable(const Lookup &lookup, size_t directory,
+                      const std::string &name) {
+  if (name.empty())
+    return 0;
+
+  size_t file = lookup.findFile(directory, "Contents/MacOS/" + name);
+
+  if (file == NotFound)
+    file = lookup.findFile(directory, name);
+
+  return file == NotFound ? 0 : file;
+}
+
 std::string leadingNumber(const std::string &text) {
   uint64_t number = 0;
 
@@ -223,6 +237,15 @@ bool findBundles(const Tree &tree, std::vector<Bundle> &bundles,
     bundle.id = info["CFBundleIdentifier"].string;
     bundle.shortVersion = getText(info["CFBundleShortVersionString"]);
     bundle.version = getText(info["CFBundleVersion"]);
+    bundle.title = getText(info["CFBundleDisplayName"]).text;
+
+    if (bundle.title.empty())
+      bundle.title = getText(info["CFBundleName"]).text;
+
+    bundle.minimumSystemVersion =
+        getText(info["LSMinimumSystemVersion"]).text;
+    bundle.executable =
+        findExecutable(lookup, i, getText(info["CFBundleExecutable"]).text);
     bundles.push_back(bundle);
   }
 

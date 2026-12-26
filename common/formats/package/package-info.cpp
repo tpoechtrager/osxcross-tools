@@ -137,6 +137,9 @@ bool writePackageInfo(const PackageInfo &info, std::string &document,
 
   set(root, "auth", info.auth);
 
+  if (info.preserveXattr)
+    set(root, "preserve-xattr", "true");
+
   if (!info.minimumSystemVersion.empty())
     set(root, "minimumSystemVersion", info.minimumSystemVersion);
 

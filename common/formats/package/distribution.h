@@ -41,9 +41,15 @@ struct DistributionPackage {
 };
 
 struct DistributionSettings {
+  DistributionSettings() : fromComponent(false) {}
+
   std::vector<DistributionPackage> packages;
   std::string ui;             // empty: none
-  std::string title;          // of a product made from a component
+  // A product that is made from a component has its <product> first, and
+  // the title and version of that component.
+  bool fromComponent;
+  std::string title;            // empty: none
+  std::string componentVersion; // empty: none
   std::string productId;      // empty: none
   std::string productVersion; // empty: none
   std::vector<std::string> architectures; // of the components

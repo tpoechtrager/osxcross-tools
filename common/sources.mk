@@ -83,6 +83,7 @@ MODULE_SRCS_formats = \
   formats/package/bundles.cpp \
   formats/package/component-import.cpp \
   formats/package/component-package.cpp \
+  formats/package/direct-component.cpp \
   formats/package/component-properties.cpp \
   formats/package/cpio-entries.cpp \
   formats/package/distribution.cpp \

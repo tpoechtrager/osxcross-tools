@@ -488,6 +488,18 @@ private:
 
 } // unnamed namespace
 
+PayloadSettings makePayloadSettings(Ownership ownership, int64_t signingTime) {
+  PayloadSettings settings;
+  settings.ownership = ownership;
+  settings.userId = platform::getUserId();
+  std::string value;
+
+  if (platform::getEnvironment("SOURCE_DATE_EPOCH", value) && !value.empty())
+    settings.maxTime = signingTime;
+
+  return settings;
+}
+
 Decision acceptPayloadEntry(const Tree &, const Entry &entry,
                             std::string &reason) {
   const platform::TreeEntry &info = entry.info;

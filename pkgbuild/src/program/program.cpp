@@ -304,7 +304,7 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
     return fail(err, message);
 
   int64_t time;
-  std::string error, value;
+  std::string error;
 
   if (!util::getSigningTime(time, error))
     return fail(err, error);
@@ -321,11 +321,8 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   Contents contents;
   package::ComponentSettings &settings = contents.settings;
   settings.info.generatorVersion = Generator;
-  settings.payloadSettings.ownership = options.ownership;
-  settings.payloadSettings.userId = platform::getUserId();
-
-  if (platform::getEnvironment("SOURCE_DATE_EPOCH", value) && !value.empty())
-    settings.payloadSettings.maxTime = time;
+  settings.payloadSettings =
+      package::makePayloadSettings(options.ownership, time);
 
   if (!applyCompression(options, settings, err))
     return CompressionExitCode;

@@ -52,6 +52,10 @@ struct PayloadContents {
   uint64_t installKBytes;
 };
 
+// The settings for who packs now. With SOURCE_DATE_EPOCH, modification times
+// after 'signingTime' are cut to it.
+PayloadSettings makePayloadSettings(Ownership ownership, int64_t signingTime);
+
 // The TreeRules::accept of a payload: regular files of a name that starts
 // with "._" and sockets are left out with a warning, as Apple's pkgbuild
 // leaves them out, and FIFOs and devices are refused.

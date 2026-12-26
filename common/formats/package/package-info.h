@@ -55,8 +55,9 @@ struct PackageScript {
 
 struct PackageInfo {
   PackageInfo()
-      : hasInstallLocation(false), auth("root"), hasPayload(false),
-        largeSegmented(false), numberOfFiles(0), installKBytes(0) {}
+      : hasInstallLocation(false), auth("root"), preserveXattr(false),
+        hasPayload(false), largeSegmented(false), numberOfFiles(0),
+        installKBytes(0) {}
 
   std::string identifier;
   std::string version;
@@ -64,6 +65,7 @@ struct PackageInfo {
   std::string installLocation;
   std::string generatorVersion;
   std::string auth;
+  bool preserveXattr; // of a bundle that productbuild packs itself
   std::string minimumSystemVersion; // empty: none
 
   bool hasPayload;

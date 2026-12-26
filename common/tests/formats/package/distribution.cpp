@@ -167,7 +167,9 @@ TEST("requirements go into the checks of the Distribution") {
 
 TEST("a product of components has their bundles, title and sizes") {
   package::DistributionSettings settings;
+  settings.fromComponent = true;
   settings.title = "Test";
+  settings.componentVersion = "2.5";
   settings.productId = "org.example.test";
   settings.productVersion = "2.5";
   settings.architectures = {"arm64", "x86_64"};

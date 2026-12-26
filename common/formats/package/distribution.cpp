@@ -230,8 +230,6 @@ bool writeDistribution(const DistributionSettings &settings,
   const std::vector<std::string> ids = makeIds(settings, duplicates);
   const bool hasProduct =
       !settings.productId.empty() || !settings.productVersion.empty();
-  // A product made from a component has a title, and its <product> first.
-  const bool fromComponent = !settings.title.empty();
   xml::Element root = makeElement("installer-gui-script");
 
   for (size_t i = 0; i < ids.size(); ++i) {
@@ -255,12 +253,11 @@ bool writeDistribution(const DistributionSettings &settings,
     add(root, std::move(reference));
   }
 
-  if (fromComponent) {
-    if (hasProduct)
-      add(root, makeProduct(settings));
+  if (settings.fromComponent && hasProduct)
+    add(root, makeProduct(settings));
 
+  if (!settings.title.empty())
     add(root, makeElement("title", Attributes(), settings.title));
-  }
 
   const std::vector<std::string> architectures =
       !settings.requirements.architectures.empty()
@@ -306,8 +303,7 @@ bool writeDistribution(const DistributionSettings &settings,
   xml::Element choice = makeElement("choice", {{"id", top}});
   addAttribute(choice, "title", settings.title);
 
-  if (fromComponent)
-    addAttribute(choice, "versStr", settings.productVersion);
+  addAttribute(choice, "versStr", settings.componentVersion);
 
   add(root, std::move(choice));
 
@@ -317,7 +313,7 @@ bool writeDistribution(const DistributionSettings &settings,
   if (hasVolumeCheck && settings.os.fromFloorsOnly)
     add(root, std::move(volumeCheck));
 
-  if (!fromComponent && hasProduct)
+  if (!settings.fromComponent && hasProduct)
     add(root, makeProduct(settings));
 
   root.attributes.push_back(
