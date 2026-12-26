@@ -168,9 +168,20 @@ public:
       {
         HostWait unlocked(*this);
         sigs.hostCallBegin();
-        r = call();
-        e = errno;
+
+        if (sigs.descriptorClosed()) {
+          r = -1;
+          e = EBADF;
+        } else {
+          r = call();
+          e = errno;
+        }
+
         sigs.hostCallEnd();
+      }
+
+      if (r < 0 && sigs.descriptorClosed()) {
+        e = EBADF;
       }
 
       errno = e;

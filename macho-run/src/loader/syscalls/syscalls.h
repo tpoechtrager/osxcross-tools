@@ -8,6 +8,7 @@
 #include "syscalls/ranges.h"
 #include "syscalls/kqueue.h"
 
+class Signals;
 class Machine;
 struct rusage;
 
@@ -44,6 +45,7 @@ public:
   bool cooperative() const; // green threads: a blocking host call would stop all threads
   void yieldRetry();        // switch threads and return -NetRetry
   // Whether a child process that the guest started has not ended yet.
+  Signals& signals(); // of the machine
   bool childRunning() const;
   bool otherProcesses() const; // the program has a parent here or has started a process
   std::vector<int> selectedChildren(int pid) const; // the children that the pid of wait4 means

@@ -540,6 +540,7 @@ fi
 # A blocking transfer that is possible only in part stops all green threads.
 if [ $REAL = 1 ]; then
   TABLE="$TABLE
+close-waiting close-waiting 0 -- --timeout 60
 short-transfer short-transfer 0 -- --timeout 120"
 fi
 # A sigwait that no signal can end. Real threads wait for ever.

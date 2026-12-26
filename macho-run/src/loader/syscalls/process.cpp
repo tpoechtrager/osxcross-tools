@@ -1156,6 +1156,10 @@ void Syscalls::waitsChanged() {
   }
 }
 
+Signals& Syscalls::signals() {
+  return machine.sigs;
+}
+
 bool Syscalls::otherProcesses() const {
   return machine.options().guestChild || startedChild || !children.empty();
 }

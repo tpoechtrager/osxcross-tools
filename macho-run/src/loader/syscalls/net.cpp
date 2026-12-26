@@ -1089,6 +1089,8 @@ int64_t NetCall::doAccept() {
   socklen_t len = sizeof ss;
   int nfd;
 
+  Signals::FdWait closable(calls.signals(), fd);
+
   if (int64_t g = machine.blockingCall(true, nfd, [&] {
 #ifdef __linux__
         return accept4(fd, (sockaddr*)&ss, &len, SOCK_CLOEXEC);
@@ -1106,7 +1108,7 @@ int64_t NetCall::doAccept() {
 #endif
 
   if (nfd < 0) {
-    return fail(errno);
+    return fail(closable.closed() ? ECONNABORTED : errno);
   }
 
   int64_t r = storeAddr(a[1], a[2], (sockaddr*)&ss, len);
@@ -1159,7 +1161,14 @@ template <class F> int64_t NetCall::transfer(ssize_t& n, int guestFlags, size_t 
     return 0;
   }
 
-  return machine.blockingTransfer(n, total, call);
+  Signals::FdWait closable(calls.signals(), (int)(int32_t)a[0]);
+  const int64_t g = machine.blockingTransfer(n, total, call);
+
+  if (closable.closed() && n < 0) {
+    errno = EBADF; // for the caller, which looks at it after this scope
+  }
+
+  return g;
 }
 
 // Whether a receive with MSG_WAITALL waits for more after a part: only a stream has one.
@@ -1988,6 +1997,15 @@ int64_t NetCall::doPoll() {
     }
   } waitMask = {nullptr};
 
+  // a[5]: select, which ends when one of its descriptors is closed.
+  std::vector<int> selected;
+
+  for (size_t i = 0; a[5] && i < hp.size(); i++) {
+    selected.push_back(hp[i].fd);
+  }
+
+  Signals::FdWait closable(calls.signals(), selected.data(), selected.size());
+
   if (a[3]) {
     calls.waitMaskBegin((uint32_t)a[4]);
     waitMask.calls = &calls;
@@ -2001,16 +2019,34 @@ int64_t NetCall::doPoll() {
     clock_gettime(CLOCK_MONOTONIC, &t0);
     int n = 0;
     interrupted = machine.blockingCall(false, n, [&] {
-      int left = ms;
+      for (;;) {
+        int left = ms;
 
-      if (ms > 0) {
-        timespec t;
-        clock_gettime(CLOCK_MONOTONIC, &t);
-        int64_t used = (t.tv_sec - t0.tv_sec) * 1000 + (t.tv_nsec - t0.tv_nsec) / 1000000;
-        left = used >= ms ? 0 : (int)(ms - used);
+        if (ms > 0) {
+          timespec t;
+          clock_gettime(CLOCK_MONOTONIC, &t);
+          int64_t used = (t.tv_sec - t0.tv_sec) * 1000 + (t.tv_nsec - t0.tv_nsec) / 1000000;
+          left = used >= ms ? 0 : (int)(ms - used);
+        }
+
+        int r = poll(hp.data(), (nfds_t)nfds, left);
+        bool closed = false;
+
+        // A descriptor that another thread closed during the wait: Linux reports it when it looks again, Darwin
+        // waits on.
+        for (size_t i = 0; r > 0 && i < hp.size(); i++) {
+          if (hp[i].fd >= 0 && (hp[i].revents & POLLNVAL)) {
+            hp[i].fd = -1;
+            hp[i].revents = 0;
+            closed = true;
+            r--;
+          }
+        }
+
+        if (r != 0 || !closed) {
+          return r;
+        }
       }
-
-      return poll(hp.data(), (nfds_t)nfds, left);
     });
     return n;
   };

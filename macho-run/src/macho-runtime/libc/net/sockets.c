@@ -277,7 +277,7 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
 
 /* The loader waits for the descriptors in slices of a millisecond while other threads run (-EMU_NET_RETRY), so the
    time that is left is computed here, from the monotonic clock. */
-static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigset_t* mask) {
+static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigset_t* mask, int selecting) {
   uint64_t start = 0, now = 0;
 
   if (timeout > 0) {
@@ -295,7 +295,7 @@ static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigse
       left = used >= (uint64_t)timeout ? 0 : (int)((uint64_t)timeout - used);
     }
 
-    uint64_t a[8] = {NETARG(fds), nfds, (uint64_t)(int64_t)left, mask != NULL, mask ? *mask : 0};
+    uint64_t a[8] = {NETARG(fds), nfds, (uint64_t)(int64_t)left, mask != NULL, mask ? *mask : 0, selecting};
     long r = emu_net(NET_POLL, a);
 
     if (r != -EMU_NET_RETRY) {
@@ -305,7 +305,7 @@ static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigse
 }
 
 int poll(struct pollfd* fds, nfds_t nfds, int timeout) {
-  return masked_poll(fds, nfds, timeout, NULL);
+  return masked_poll(fds, nfds, timeout, NULL, 0);
 }
 
 /* The bit of FD in a descriptor set. The sets of select$DARWIN_EXTSN can be longer than fd_set, so FD_SET and
@@ -384,7 +384,7 @@ static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeva
       left = used >= (uint64_t)timeout ? 0 : (int)((uint64_t)timeout - used);
     }
 
-    r = masked_poll(p, (nfds_t)n, left, mask);
+    r = masked_poll(p, (nfds_t)n, left, mask, 1);
 
     if (r < 0)
       return -1;

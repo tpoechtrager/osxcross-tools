@@ -5,6 +5,8 @@
 #include "syscalls/mach-session.h"
 #include "core/machine.h"
 #include "syscalls/host.h"
+#include <sys/stat.h>
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <new>
@@ -96,6 +98,7 @@ void onInterrupt(int) {
 }
 
 thread_local bool inHostCall; // this loader thread is between hostCallBegin and hostCallEnd
+thread_local Signals::FdWait* fdWait;
 
 // -NetRetry of net.cpp: the runtime repeats the call.
 const int64_t RETRY = 0x4000;
@@ -518,6 +521,7 @@ bool Signals::forkChild() {
   refused = 0;
   repeatAt = runUntil = 0;
   hostWaiters.clear();
+  fdWaits.clear();
   timerAt = timerInterval = 0;
   cpuAt[0] = cpuAt[1] = cpuInterval[0] = cpuInterval[1] = 0;
 
@@ -1822,7 +1826,7 @@ void Signals::hostCallBegin() {
 
   {
     std::lock_guard<std::mutex> l(wmu);
-    hostWaiters.push_back(pthread_self());
+    hostWaiters.push_back({pthread_self(), fdWait});
   }
 
   inHostCall = true;
@@ -1858,7 +1862,7 @@ void Signals::hostCallEnd() {
   }
 
   for (size_t i = 0; i < hostWaiters.size(); i++) {
-    if (pthread_equal(hostWaiters[i], pthread_self())) {
+    if (pthread_equal(hostWaiters[i].first, pthread_self())) {
       hostWaiters.erase(hostWaiters.begin() + i);
       break;
     }
@@ -1870,8 +1874,59 @@ void Signals::hostCallEnd() {
 void Signals::interruptHostCalls() {
   std::lock_guard<std::mutex> l(wmu);
 
-  for (pthread_t th : hostWaiters) {
-    pthread_kill(th, interruptSignal());
+  for (auto& w : hostWaiters) {
+    pthread_kill(w.first, interruptSignal());
+  }
+}
+
+Signals::FdWait::FdWait(Signals& signals, const int* fds, size_t n) : signals(signals), fds(fds), n(n) {
+  std::lock_guard<std::mutex> l(signals.wmu);
+  signals.fdWaits.push_back(this);
+  fdWait = this;
+}
+
+Signals::FdWait::~FdWait() {
+  std::lock_guard<std::mutex> l(signals.wmu);
+  signals.fdWaits.erase(std::find(signals.fdWaits.begin(), signals.fdWaits.end(), this));
+  fdWait = nullptr;
+}
+
+bool Signals::descriptorClosed() const {
+  return fdWait && fdWait->closed();
+}
+
+// A host call that is about to block misses the host signal, so it is repeated until all calls on FD have ended. A
+// thread that has not entered its call yet sees the mark (Machine::blockingCall).
+void Signals::closing(int fd) {
+  std::unique_lock<std::mutex> l(wmu);
+  struct stat st;
+  const FdWait::State state = !fdWaits.empty() && fstat(fd, &st) == 0 && S_ISFIFO(st.st_mode) ? FdWait::PIPE
+                                                                                                : FdWait::OTHER;
+
+  for (FdWait* w : fdWaits) {
+    if (std::find(w->fds, w->fds + w->n, fd) != w->fds + w->n) {
+      w->state = state;
+    }
+  }
+
+  for (;;) {
+    bool waiting = false;
+
+    for (auto& w : hostWaiters) {
+      if (w.second && w.second->closed() && std::find(w.second->fds, w.second->fds + w.second->n, fd) !=
+                                                w.second->fds + w.second->n) {
+        pthread_kill(w.first, interruptSignal());
+        waiting = true;
+      }
+    }
+
+    if (!waiting) {
+      return;
+    }
+
+    l.unlock();
+    usleep(100);
+    l.lock();
   }
 }
 

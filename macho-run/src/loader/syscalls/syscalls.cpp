@@ -182,6 +182,8 @@ void Syscalls::serveCall(uint64_t num) {
         return iov.count() ? writev((int)r0, iov.data(), iov.count()) : write((int)r0, "", 0);
       };
 
+      Signals::FdWait closable(machine.sigs, (int)r0);
+
       // A write to a full pipe blocks.
       if (regularFile((int)r0)) {
         machine.promptCall(n, [&] { return writeIt(0); });
@@ -195,6 +197,10 @@ void Syscalls::serveCall(uint64_t num) {
       }
 
       if (n < 0 && socket && sendReset((int)r0)) {
+        errno = EPIPE;
+      }
+
+      if (n < 0 && closable.closedPipe()) {
         errno = EPIPE;
       }
 
@@ -242,6 +248,7 @@ void Syscalls::serveCall(uint64_t num) {
       ssize_t n = 0;
 
       auto readIt = [&] { return readv((int)r0, iov.data(), iov.count()); };
+      Signals::FdWait closable(machine.sigs, (int)r0);
 
       if (iov.count() && regularFile((int)r0)) {
         machine.promptCall(n, readIt);
@@ -252,7 +259,8 @@ void Syscalls::serveCall(uint64_t num) {
         }
       }
 
-      if (n < 0 && (socket ? unixStreamReset((int)r0) : terminalClosed((int)r0))) {
+      if (n < 0 && (closable.closed() ? closable.closedPipe()
+                                      : socket ? unixStreamReset((int)r0) : terminalClosed((int)r0))) {
         n = 0;
       }
 
@@ -283,6 +291,7 @@ void Syscalls::serveCall(uint64_t num) {
     case guest::Call::Close: // close(fd)
       // The standard descriptors are not in `files`, but the guest may close them (minigzip does).
       if (files.count((int)r0) || ((int)r0 <= 2 && fcntl((int)r0, F_GETFD) >= 0)) {
+        machine.sigs.closing((int)r0);
         kqueues.closed((int)r0);
         listings.erase((int)r0);
         files.erase((int)r0);
@@ -391,6 +400,7 @@ void Syscalls::serveCall(uint64_t num) {
       }
 
       if (from != to) {
+        machine.sigs.closing(to);
         kqueues.replacing(to);
       }
 

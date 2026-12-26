@@ -77,6 +77,31 @@ public:
   // Of the calling thread: a host signal arrived during the last host call.
   bool callInterrupted() const;
   int64_t interruptCall(bool restartable);
+  // Darwin ends a wait in read, write, accept, select and the socket calls when another thread closes the descriptor
+  // or replaces it with dup2; Linux waits on. A FdWait names the descriptors of the calling thread's host calls in its
+  // scope. closing() makes those of FD end: they fail with EBADF, and closed() says so. poll has none, it waits on.
+  class FdWait {
+  public:
+    FdWait(Signals& signals, const int* fds, size_t n);
+    FdWait(Signals& signals, int fd) : FdWait(signals, &one, 1) { one = fd; }
+    ~FdWait();
+    bool closed() const { return state != OPEN; }
+    bool closedPipe() const { return state == PIPE; }
+
+  private:
+    friend class Signals;
+    enum State { OPEN, OTHER, PIPE };
+    Signals& signals;
+    const int* fds;
+    size_t n;
+    int one = -1;
+    std::atomic<State> state{OPEN};
+  };
+
+  // Before the descriptor FD is closed or replaced.
+  void closing(int fd);
+  // One of the descriptors that the current host call waits for is being closed.
+  bool descriptorClosed() const;
   // While ON, the timer thread interrupts the host calls every two milliseconds, without a signal of the guest.
   void interruptWaits(bool on);
 
@@ -235,7 +260,8 @@ private:
 
   // The loader threads that wait in an interruptible host call (hostCallBegin).
   std::mutex wmu;
-  std::vector<pthread_t> hostWaiters;
+  std::vector<std::pair<pthread_t, FdWait*>> hostWaiters;
+  std::vector<FdWait*> fdWaits; // under wmu
   std::atomic<bool> interruptible{false}; // a handler or the timer exists: host calls must be interruptible
   void sysSigwait(Thread& t, uint32_t set);
   // Whether a signal of SET that another process sends can end a wait, though no handler and no timer exist. Without
