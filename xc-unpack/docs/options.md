@@ -39,6 +39,7 @@ Options can stand before or after the command. `--` ends them, so that a path ca
 | `-v`, `--verbose` | `x` | Print the path of every entry when it is complete. |
 | `--format <name>` | all | Do not detect the format, but use this one. |
 | `-h`, `--help` | | Show a summary of the options. |
+| `--version` | | Print the commit and the build date. |
 
 The names for `--format` are `xip`, `xar`, `pkg`, `aea`, `aar`, `pbzx`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`,  
 `bzip2`, `bzip2-cpio`, `macbinary`, `udif` (disk images) and `apfs`.

@@ -18,6 +18,7 @@
 #include <cstdio>
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/build-info.h"
 #include "common/base/util/format.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/known-archives.h"
@@ -231,6 +232,11 @@ int run(const std::vector<std::string> &args, io::Output &output) {
 
   if (options.help) {
     output.print("%s", usage().c_str());
+    return handler::OK;
+  }
+
+  if (options.version) {
+    output.print("%s", util::formatBuildInfo("xc-unpack").c_str());
     return handler::OK;
   }
 

@@ -23,9 +23,12 @@
 namespace program {
 
 struct Options {
-  Options() : help(false), verbose(false), forced(false), format(detect::XAR) {}
+  Options()
+      : help(false), version(false), verbose(false), forced(false),
+        format(detect::XAR) {}
 
   bool help;
+  bool version;
   bool verbose;
   std::string command; // info, ls, cat, dump, bench or rsrc
   std::string file;

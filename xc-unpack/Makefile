@@ -75,6 +75,8 @@ include $(COMMON)/library.mk
 .PHONY: all install check fuzz clean FORCE
 all: $(ROOT)/xc-unpack$(EXE)
 
+include $(COMMON)/build-info.mk
+
 # Objects are rebuilt if the compiler or its flags change.
 $(OBJ)/.config: export XU_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)
 $(OBJ)/.config: FORCE

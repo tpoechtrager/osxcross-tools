@@ -145,6 +145,12 @@ TEST("the options can stand anywhere and -- ends them") {
   CHECK(o.request.raw);
   REQUIRE(parse({"--help"}, o, error));
   CHECK(o.help);
+  REQUIRE(parse({"--version", "--bogus"}, o, error));
+  CHECK(o.version);
+  REQUIRE(parse({"cat", "a", "--", "--version"}, o, error));
+  CHECK(!o.version);
+  CHECK(!parse({"--vers"}, o, error));
+  CHECK_CONTAINS(program::usage(), "--version");
 }
 
 TEST("wrong command lines are refused with a reason") {

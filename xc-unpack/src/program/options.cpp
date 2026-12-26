@@ -104,7 +104,8 @@ std::string usage() {
          "                    (default: the processors, at most 8)\n"
          "  -v, --verbose     tell what was checked and what was not; x: list "
          "the entries\n"
-         "  -h, --help        this text\n";
+         "  -h, --help        this text\n"
+         "  --version         the commit and build date of this xc-unpack\n";
 }
 
 bool parseOptions(const std::vector<std::string> &args, Options &options,
@@ -124,6 +125,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
     if (arg == "-h" || arg == "--help") {
       options.help = true;
+      return true;
+    }
+
+    if (arg == "--version") {
+      options.version = true;
       return true;
     }
 

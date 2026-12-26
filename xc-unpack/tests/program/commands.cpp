@@ -120,6 +120,13 @@ void checkListing(const std::string &name, const std::vector<std::string> &args,
 
 } // unnamed namespace
 
+TEST("--version writes the build to the standard output") {
+  const Result result = runTool({"--version"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "xc-unpack unknown commit (built unknown)\n");
+  CHECK_EQ(result.err, "");
+}
+
 TEST("ls lists the entries of every format") {
   for (const char *name : Listed)
     checkListing(name, {"ls", in(name)}, "ls", 0);
