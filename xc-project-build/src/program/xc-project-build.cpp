@@ -445,6 +445,9 @@ bool makeTargets(const project::Container &container,
                         nodeRequests, nodeSettings))
     return false;
 
+  for (build::TargetSettings &settings : nodeSettings)
+    build::resolveBuildPaths(settings.table);
+
   // The products of a project for each platform that its targets are
   // built for.
   std::map<std::pair<const project::Project *, std::string>,

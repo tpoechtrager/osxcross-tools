@@ -102,6 +102,11 @@ bool makeSettings(const project::Project &project,
                   const project::Target &target, const Request &request,
                   TargetSettings &result, std::string &error);
 
+// Makes the relative directories of a build absolute, from SRCROOT as
+// Apple's xcodebuild does. Without this they would be found from the current
+// directory, the commands of the steps from the project directory.
+void resolveBuildPaths(settings::Table &table);
+
 } // namespace build
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_BUILD_SETTINGS_H

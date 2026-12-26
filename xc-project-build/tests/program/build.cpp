@@ -323,6 +323,38 @@ TEST("clean does not remove the sources in a marked directory") {
   CHECK(util::pathExists(out + "/moved/main.c"));
 }
 
+TEST("relative build directories start at the project directory") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string other = ut::tmpDir() + "/elsewhere";
+  REQUIRE(ut::writeFile(other + "/keep", ""));
+  std::vector<std::string> args = {
+      "-project",     dir + "/tool.xcodeproj",
+      "-alltargets",  "ARCHS=x86_64",
+      "SYMROOT=sym",  "OBJROOT=./obj/../obj",
+      "CONFIGURATION_BUILD_DIR=products"};
+  const ut::RunResult result = build(other, args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK(util::isRegularFile(dir + "/products/tool"));
+  CHECK(util::isRegularFile(dir + "/obj/XCBuildData/"
+                                  "osxcross-build-state.txt"));
+  CHECK(!util::pathExists(other + "/sym"));
+  CHECK(!util::pathExists(other + "/obj"));
+  CHECK(!util::pathExists(other + "/products"));
+
+  args.push_back("clean");
+  platform::DirectoryLock lock;
+  REQUIRE(lock.lock(dir + "/obj"));
+  CHECK_CONTAINS(build(other, args).err,
+                 "the build directory '" + dir + "/obj' is locked");
+  lock.unlock();
+
+  CHECK_EQ(build(other, args).exitCode, 0);
+  CHECK(!util::pathExists(dir + "/products"));
+  CHECK(!util::pathExists(dir + "/obj"));
+  CHECK(!util::pathExists(dir + "/sym"));
+}
+
 TEST("a dollar sign in the path of the project is not a reference") {
   for (const std::string name : {"$NAME", "$(NAME)", "${NAME}", "a$$b"}) {
     ut::Context context(name);

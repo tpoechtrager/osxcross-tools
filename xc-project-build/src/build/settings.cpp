@@ -422,4 +422,21 @@ bool makeSettings(const project::Project &project,
   return true;
 }
 
+void resolveBuildPaths(settings::Table &table) {
+  const std::string root = table.get("SRCROOT");
+
+  // In this order: the default of each refers to one before it.
+  for (const char *name :
+       {"SYMROOT", "OBJROOT", "DSTROOT", "CONFIGURATION_BUILD_DIR",
+        "TARGET_BUILD_DIR", "TARGET_TEMP_DIR"}) {
+    const std::string value = table.get(name);
+
+    if (value.empty() || value[0] == '/')
+      continue;
+
+    table.push(name, settings::escapeValue(util::joinPath(root, value)));
+    table.push(name, "$(inherited:standardizepath)");
+  }
+}
+
 } // namespace build
