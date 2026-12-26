@@ -88,7 +88,12 @@ int interruptSignal() {
 #endif
 }
 
-void onInterrupt(int) {}
+// A host signal arrived in this thread since its host call began: the call may have come back short.
+thread_local volatile sig_atomic_t signalInCall;
+
+void onInterrupt(int) {
+  signalInCall = 1;
+}
 
 thread_local bool inHostCall; // this loader thread is between hostCallBegin and hostCallEnd
 
@@ -159,6 +164,7 @@ void onHostSignal(int hs, siginfo_t* si, void*) {
     instance->hostArrived(sig, si);
   }
 
+  signalInCall = 1;
   errno = saved;
 }
 } // namespace
@@ -1820,6 +1826,7 @@ void Signals::hostCallBegin() {
   }
 
   inHostCall = true;
+  signalInCall = 0;
 
   if (interruptible) {
     sigset_t s;
@@ -1827,6 +1834,10 @@ void Signals::hostCallBegin() {
     sigaddset(&s, interruptSignal());
     pthread_sigmask(SIG_UNBLOCK, &s, nullptr);
   }
+}
+
+bool Signals::callInterrupted() const {
+  return signalInCall;
 }
 
 // The signal stays blocked outside the host call, so that no other call of the loader fails with EINTR. One that

@@ -74,6 +74,8 @@ public:
   // is delivered before the call returns. 0: the host call is to be repeated.
   void hostCallBegin();
   void hostCallEnd();
+  // Of the calling thread: a host signal arrived during the last host call.
+  bool callInterrupted() const;
   int64_t interruptCall(bool restartable);
   // While ON, the timer thread interrupts the host calls every two milliseconds, without a signal of the guest.
   void interruptWaits(bool on);

@@ -173,14 +173,19 @@ void Syscalls::serveCall(uint64_t num) {
       ssize_t n;
 
       // Without a byte to write, writev does not reach the file, so an empty datagram would be lost.
-      auto writeIt = [&] {
+      auto writeIt = [&](size_t done) -> ssize_t {
+        if (done) {
+          std::vector<iovec> rest = iov.rest(done);
+          return writev((int)r0, rest.data(), (int)rest.size());
+        }
+
         return iov.count() ? writev((int)r0, iov.data(), iov.count()) : write((int)r0, "", 0);
       };
 
       // A write to a full pipe blocks.
       if (regularFile((int)r0)) {
-        machine.promptCall(n, writeIt);
-      } else if (int64_t g = machine.blockingCall(true, n, writeIt)) {
+        machine.promptCall(n, [&] { return writeIt(0); });
+      } else if (int64_t g = machine.blockingTransfer(n, iov.total(), writeIt)) {
         machine.setRet(g);
         return;
       }

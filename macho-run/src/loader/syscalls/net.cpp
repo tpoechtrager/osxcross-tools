@@ -844,7 +844,7 @@ private:
   int64_t doBind();
   int64_t doAccept();
   int64_t doConnect();
-  template <class F> int64_t transfer(ssize_t& n, int guestFlags, F call);
+  template <class F> int64_t transfer(ssize_t& n, int guestFlags, size_t total, F call);
   int64_t doSendTo();
   int64_t doRecvFrom();
   int64_t doSendMsg();
@@ -1155,13 +1155,22 @@ int64_t NetCall::doConnect() {
 
 // The host call of the send and receive functions, see Machine::blockingCall. With MSG_DONTWAIT it does not wait, and
 // no signal ends it.
-template <class F> int64_t NetCall::transfer(ssize_t& n, int guestFlags, F call) {
+template <class F> int64_t NetCall::transfer(ssize_t& n, int guestFlags, size_t total, F call) {
   if (toHostMsg(guestFlags) & MSG_DONTWAIT) {
-    machine.promptCall(n, call, !(guestFlags & GUEST_MSG_LOCKED));
+    machine.promptCall(n, [&] { return call(0); }, !(guestFlags & GUEST_MSG_LOCKED));
     return 0;
   }
 
-  return machine.blockingCall(true, n, call);
+  return machine.blockingTransfer(n, total, call);
+}
+
+// Whether a receive with MSG_WAITALL waits for more after a part: only a stream has one.
+static bool receivesAll(int fd, int hostFlags) {
+  int type = 0;
+  socklen_t len = sizeof type;
+
+  return (hostFlags & MSG_WAITALL) && !(hostFlags & MSG_PEEK) && getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 &&
+         type == SOCK_STREAM;
 }
 
 // sendto(fd, buf, len, flags, addr, addrlen)
@@ -1204,8 +1213,8 @@ int64_t NetCall::doSendTo() {
 
   ssize_t n;
 
-  if (int64_t g = transfer(n, (int)(int32_t)a[3], [&] {
-        return sendto(fd, data.data(), len, flags, a[4] ? (sockaddr*)&ss : nullptr, hl);
+  if (int64_t g = transfer(n, (int)(int32_t)a[3], len, [&](size_t done) {
+        return sendto(fd, data.data() + done, len - done, flags, a[4] ? (sockaddr*)&ss : nullptr, hl);
       })) {
     return g;
   }
@@ -1240,8 +1249,8 @@ int64_t NetCall::doRecvFrom() {
   socklen_t hl = sizeof ss;
   ssize_t n;
 
-  if (int64_t g = transfer(n, (int)(int32_t)a[3], [&] {
-        return recvfrom(fd, data.data(), len, flags, (sockaddr*)&ss, &hl);
+  if (int64_t g = transfer(n, (int)(int32_t)a[3], receivesAll(fd, flags) ? len : 0, [&](size_t done) {
+        return recvfrom(fd, data.data() + done, len - done, flags, (sockaddr*)&ss, &hl);
       })) {
     return g;
   }
@@ -1461,7 +1470,16 @@ int64_t NetCall::doSendMsg() {
   hm.msg_controllen = cbuf.size();
   ssize_t n;
 
-  if (int64_t g = transfer(n, (int)(int32_t)a[2], [&] { return sendmsg(fd, &hm, flags); })) {
+  if (int64_t g = transfer(n, (int)(int32_t)a[2], data.size(), [&](size_t done) {
+        if (done) { // the control messages went with the first part
+          hv.iov_base = data.data() + done;
+          hv.iov_len = data.size() - done;
+          hm.msg_control = nullptr;
+          hm.msg_controllen = 0;
+        }
+
+        return sendmsg(fd, &hm, flags);
+      })) {
     return g;
   }
 
@@ -1533,7 +1551,12 @@ int64_t NetCall::doRecvMsg() {
 #endif
   ssize_t n;
 
-  if (int64_t g = transfer(n, (int)(int32_t)a[2], [&] { return recvmsg(fd, &hm, flags); })) {
+  // A second receive would lose control messages that the program asks for.
+  if (int64_t g = transfer(n, (int)(int32_t)a[2], cbuf.empty() && receivesAll(fd, flags) ? total : 0, [&](size_t done) {
+        hv.iov_base = data.data() + done;
+        hv.iov_len = total - done;
+        return recvmsg(fd, &hm, flags);
+      })) {
     return g;
   }
 

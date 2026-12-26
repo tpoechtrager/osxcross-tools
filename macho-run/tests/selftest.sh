@@ -532,6 +532,11 @@ if [ "$NATIVE_OPT" = --native ]; then
   TABLE="$TABLE
 spawn-fifo spawn-fifo 0 -- --timeout 30"
 fi
+# A blocking transfer that is possible only in part stops all green threads.
+if [ $REAL = 1 ]; then
+  TABLE="$TABLE
+short-transfer short-transfer 0 -- --timeout 120"
+fi
 # A sigwait that no signal can end. Real threads wait for ever.
 if [ "$NATIVE_OPT" != --native ]; then
   TABLE="$TABLE

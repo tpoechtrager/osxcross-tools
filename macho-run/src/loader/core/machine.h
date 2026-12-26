@@ -185,6 +185,35 @@ public:
     }
   }
 
+  // A blocking transfer of TOTAL bytes. A signal that another thread takes can cut the host call short; CALL(DONE)
+  // then transfers the rest. A signal for this thread ends the transfer with what it has, in N, as on Darwin.
+  template <class F> int64_t blockingTransfer(ssize_t& n, size_t total, F call) {
+    n = 0;
+
+    for (;;) {
+      ssize_t k = 0;
+      const int64_t g = blockingCall(true, k, [&] { return call((size_t)n); });
+
+      if (g) {
+        return n ? 0 : g;
+      }
+
+      if (k < 0) {
+        if (!n) {
+          n = k;
+        }
+
+        return 0;
+      }
+
+      n += k;
+
+      if (!k || (size_t)n >= total || !sigs.callInterrupted()) {
+        return 0;
+      }
+    }
+  }
+
   // A host call that does not wait. It keeps its result R when the thread has a signal to take; the handler runs before
   // the guest call returns, or without TAKESIGNAL later, outside the C library.
   template <class R, class F> void promptCall(R& r, F call, bool takeSignal = true) {

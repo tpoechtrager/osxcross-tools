@@ -91,6 +91,22 @@ public:
     return true;
   }
 
+  // The vectors behind the first DONE bytes.
+  std::vector<iovec> rest(size_t done) const {
+    std::vector<iovec> r;
+
+    for (const iovec& v : vectors) {
+      if (done >= v.iov_len) {
+        done -= v.iov_len;
+      } else {
+        r.push_back({(char*)v.iov_base + done, v.iov_len - done});
+        done = 0;
+      }
+    }
+
+    return r;
+  }
+
   iovec* data() {
     return vectors.data();
   }
