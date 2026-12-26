@@ -1,27 +1,6 @@
 # libcurl 8.24.0 as libcurl.4 with TLS from LibreSSL, without the other optional libraries of curl but zlib. LibreSSL
-# is linked into libcurl and exports nothing, so it does not clash with an OpenSSL of the program.
-opt_fetch libressl-4.4.1.tar.gz 290cdf1b53c086255dc302f118b98602a444e9ae6d11e9bfdd8c9b1b60aa3a22 \
-  https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.4.1.tar.gz
-opt_license libressl "$OPT_SRC/COPYING"
-SSL_B=$OPTB/libressl
-SSL_P=$OPTB/libressl-prefix
-# The directory of openssl.cnf does not exist: the configuration of the host's OpenSSL has settings that LibreSSL
-# rejects, and the CA certificates are looked up by curl-ca.c.
-opt_configure "$SSL_B" "$OPT_SRC" --disable-shared --enable-static --with-openssldir=/var/empty/ssl >"$OPTB/ssl-configure.log"
-opt_make "$SSL_B/crypto" >"$OPTB/ssl-make.log"
-opt_make "$SSL_B/ssl" >>"$OPTB/ssl-make.log"
-make -C "$SSL_B/include" install DESTDIR="$SSL_P" >>"$OPTB/ssl-make.log"
-mkdir -p "$SSL_P/usr/lib"
-cp "$SSL_B/crypto/.libs/libcrypto.a" "$SSL_B/ssl/.libs/libssl.a" "$SSL_P/usr/lib"
-# For targets without getentropy, LibreSSL builds its own generator. The one of the runtime, which takes the host's
-# random numbers, is used everywhere instead.
-for a in "$SSL_P/usr/lib/libcrypto.a" "$SSL_P/usr/lib/libssl.a"; do
-  for m in $("$CLANG_DIR/llvm-ar" t "$a" | grep -E '(arc4random|getentropy_[a-z]*)\.o$' | grep -v arc4random_uniform); do
-    "$CLANG_DIR/llvm-ar" d "$a" "$m"
-  done
-done
-"$CLANG_DIR/clang" $CF -O2 -Wall -Werror -c "$OPTD/libressl-rng.c" -o "$OPTB/libressl-rng.o"
-"$CLANG_DIR/llvm-ar" r "$SSL_P/usr/lib/libcrypto.a" "$OPTB/libressl-rng.o"
+# (libressl.sh) is linked into libcurl and exports nothing, so it does not clash with an OpenSSL of the program.
+. "$OPTD/libressl.sh"
 opt_fetch curl-8.24.0.tar.xz fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 \
   https://curl.se/download/curl-8.24.0.tar.xz
 opt_license curl "$OPT_SRC/COPYING"

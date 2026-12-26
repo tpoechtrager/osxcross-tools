@@ -307,6 +307,7 @@ optlib_files() { # library; prints its files in the runtime directory
     sqlite3) echo libsqlite3.dylib ;;
     xml2) echo libxml2.2.dylib ;;
     curl) echo libcurl.4.dylib ;;
+    security) echo security-runtime Security ;;
     foundation) echo foundation-runtime Foundation CoreFoundation ;;
     *) die "release.sh does not know the files of the optional library $1" ;;
   esac
@@ -487,7 +488,8 @@ stage_optlib_sources() {
   done
   cat <<'EOF'
 Optional libraries: all of them for x86_64 and arm64, all but libffi and Foundation for arm64e, iconv only for i386.
-libiconv.2 is part of macho-run. The other sources, with their SHA-256:
+libiconv.2 is part of macho-run. libcurl.4 and Security contain LibreSSL (licenses/libressl). The other sources, with
+their SHA-256:
 EOF
   cat "${list[@]}" | LC_ALL=C sort -u | while read -r _ sum url; do
     echo "  $url"

@@ -594,7 +594,7 @@ if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}"
     -o "$O/usrlib/host-certificates.o"
   run clang $CF -fvisibility=hidden -fconstant-cfstrings -I"$S/include" \
     -c "$B/src/macho-runtime/corefoundation/security-verify-none.c" -o "$O/usrlib/security-verify-none.o"
-  # The objects of Security but emu_sec_verify (security-verify.h).
+  # The objects of Security but emu_sec_verify (security-verify.h); optlibs/security.sh links them again.
   SEC_OBJS=("$O/usrlib/security.o" "$O/usrlib/host-certificates.o")
   dylib_link_as Security /System/Library/Frameworks/Security.framework/Versions/A/Security \
     "${SEC_OBJS[@]}" "$O/usrlib/security-verify-none.o" "$O/CoreFoundation"

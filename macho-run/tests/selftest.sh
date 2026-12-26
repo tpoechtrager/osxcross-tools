@@ -1527,6 +1527,22 @@ optlibs_check() {
   [ -f "$SDK/usr/include/curl/curl.h" ] && optlib_check curl libcurl.4.dylib -lcurl
   optlib_tls_check
 }
+# Security with LibreSSL (optlibs/security.sh). A runtime that was built with the library has it, unless the build left
+# it out. It exports Sec and kSec symbols only.
+security_optlib_check() {
+  local bad
+  [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && grep -qs '^OPTLIBS=.*security' "$RT.config" || return 0
+  ! grep -qs '^security' "$RT.skipped" || return 0
+  n=$((n+1))
+  if [ ! -f "$RT/security-runtime" ]; then
+    echo "FAIL security-library: built with the library security, but security-runtime is missing"; fail=$((fail+1))
+  elif ! "$CLANG_DIR/llvm-nm" --defined-only "$RT/Security" | grep -qw _X509_verify_cert; then
+    echo "FAIL security-library: Security has no LibreSSL inside"; fail=$((fail+1))
+  else
+    bad=$("$CLANG_DIR/llvm-nm" -gU "$RT/Security" | awk '$NF !~ /^_k?Sec/ { print $NF }' | head -5)
+    [ -z "$bad" ] || { echo "FAIL security-library: Security exports" $bad; fail=$((fail+1)); }
+  fi
+}
 # The functions that fork calls while it holds the locks of the C library must not call one that the program can replace
 # (memset, for example): the replacement could allocate and wait for a lock forever.
 fork_symbols_check() {
@@ -1981,6 +1997,9 @@ if [ -f "$RT/corefoundation-runtime" ]; then
     -framework Security -framework IOKit -framework CoreServices -framework CoreFoundation
   objc_cf_check security-anchors "$B/tests/selftest/security-anchors.c" "$B/tests/selftest/security-anchors.expected" \
     -framework Security -framework CoreFoundation
+  objc_cf_check security-own-ssl "$B/tests/selftest/security-own-ssl.c" "$B/tests/selftest/security-own-ssl.expected" \
+    -Wl,-export_dynamic -framework Security -framework CoreFoundation
+  security_optlib_check
 fi
 # Foundation (optlibs/foundation.sh), in full macOS runtimes and with OPTLIBS=foundation. A runtime that was built
 # with it (see <runtime>.config)

@@ -1,9 +1,9 @@
 # Sourced by build.sh when the runtime gets optional libraries (OPT_LIST and OPT_MODE of optlib_selection): open
-# source libraries as /usr/lib dylibs of the runtime, and Foundation. Each library has a script <name>.sh here,
-# which runs in a subshell of its own; a library for which the SDK has no stub is skipped. With OPT_MODE=default a
-# library that cannot be built is left out: its files are removed and a line goes to <runtime directory>.skipped
-# (name, what makes a retry useful, reason). The scripts use the variables and functions of build.sh: B, O, SDK, CF,
-# LD, J, TMPDIR, par, wait_jobs, run, step.
+# source libraries as /usr/lib dylibs of the runtime, Security with LibreSSL, and Foundation. Each library has a script
+# <name>.sh here, which runs in a subshell of its own; a library for which the SDK has no stub is skipped. With
+# OPT_MODE=default a library that cannot be built is left out: its files are removed and a line goes to
+# <runtime directory>.skipped (name, what makes a retry useful, reason). The scripts use the variables and functions of
+# build.sh: B, O, SDK, CF, LD, J, TMPDIR, par, wait_jobs, run, step.
 OPTD=$B/src/macho-runtime/optlibs
 OPTB=$O/optbuild
 # The unpacked sources of this runtime (one directory per variant, as variants can be built at the same time).
@@ -34,7 +34,7 @@ opt_die() {
 opt_fetch() {
   local f=$1 sum=$2 d=$TMPDIR/optlibs
   shift 2
-  echo "$f $sum $1" >>"$OPT_LIC/sources.txt"
+  grep -qxF -e "$f $sum $1" "$OPT_LIC/sources.txt" || echo "$f $sum $1" >>"$OPT_LIC/sources.txt"
   mkdir -p "$d/archives"
   fetch_archive "$d/archives/$f" "$sum" "$@" || {
     echo "fetch:$f $sum $*" >"$OPTB/retry"
@@ -150,6 +150,11 @@ opt_wanted() {
       done
       OPT_SKIP="the SDK lacks the frameworks$missing" OPT_WARN=1
       [ -z "$missing" ]
+      ;;
+    # build.sh links the Security without LibreSSL for x86_64, arm64 and arm64e macOS with CoreFoundation.
+    security)
+      OPT_SKIP="it needs x86_64, arm64 or arm64e macOS with CoreFoundation"
+      [ -f "$O/Security" ]
       ;;
     # Foundation builds on CoreFoundation and the Objective-C runtime, for x86_64 and arm64 macOS.
     foundation)

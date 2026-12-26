@@ -1,6 +1,6 @@
 # The optional libraries (see build-optlibs.sh): the names of OPTLIBS in build order, and which of them a runtime
 # gets with CORE and OPTLIBS. Sourced by config.sh, build-all.sh and release.sh.
-OPT_ALL="iconv ncurses edit bz2 lzma expat ffi sqlite3 xml2 curl foundation"
+OPT_ALL="iconv ncurses edit bz2 lzma expat ffi sqlite3 xml2 curl security foundation"
 
 # optlib_list <value of OPTLIBS>: print the selected names in build order, with what they need.
 optlib_list() {
@@ -59,6 +59,7 @@ optlib_programs() {
     edit | ffi) echo make ;;
     lzma | expat | xml2) echo make xz ;;
     curl) echo make python3 xz ;;
+    security) echo make ;;
     foundation) echo patch python3 ;;
   esac
 }

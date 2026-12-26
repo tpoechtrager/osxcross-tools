@@ -1,5 +1,5 @@
 // The check of a trust behind SecTrustEvaluateWithError (security.c). build.sh links Security with
-// security-verify-none.c.
+// security-verify-none.c; optlibs/security.sh links it again with security-verify.c and LibreSSL.
 #include <CoreFoundation/CoreFoundation.h>
 #include <stdbool.h>
 
