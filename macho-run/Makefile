@@ -17,7 +17,8 @@
 #                  Unicorn only; native and rt are skipped there
 #   make clean     removes build/ and the symlinks; Unicorn, ld64 and compiler-rt in tmp/ stay
 # CXX selects the compiler of the loader (default clang++; make CXX=g++). V=0 hides the output of the ld64 and
-# runtime builds and of the downloads. tmp/cctools.log and tmp/<runtime>.log have it in both cases.
+# runtime builds and of the downloads (tmp/cctools.log and tmp/<runtime>.log have it in both cases) and the commands
+# of make native.
 
 HOST_ARCH := $(shell uname -m)
 HOST_OS := $(shell uname -s)
@@ -46,7 +47,7 @@ rt rt-all:
 	@echo "make $@: skipped on macOS (build build/macho-runtime/ on Linux and copy it, see README)"
 else
 native:
-	src/native-runner/build.sh
+	V=$(V) src/native-runner/build.sh
 
 rt:
 	V=$(V) src/macho-runtime/build-all.sh

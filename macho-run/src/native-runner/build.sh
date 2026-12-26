@@ -13,13 +13,19 @@ LD=${LD:-ld.lld}
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 C="-static -nostdlib -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -O2"
+# V=0 prints a line per helper instead of the commands.
+run() {
+  [ "${V:-1}" = 0 ] || echo "$*"
+  "$@"
+}
 build() { # name target base flags sources besides helper.c
   local name=$1 target=$2 base=$3 flags=$4 src objs=(); shift 4
   for src in "$@" helper.c; do
-    $CC -target "$target" $C $flags -c "$D/$src" -o "$T/$src.o"
+    run $CC -target "$target" $C $flags -c "$D/$src" -o "$T/$src.o"
     objs+=("$T/$src.o")
   done
-  $LD --defsym BASE="$base" -T "$D/helper.ld" -z max-page-size=4096 -z norelro -o "$OUT/$name" "${objs[@]}"
+  [ "${V:-1}" != 0 ] || echo "  LD $name"
+  run $LD --defsym BASE="$base" -T "$D/helper.ld" -z max-page-size=4096 -z norelro -o "$OUT/$name" "${objs[@]}"
 }
 build arm armv7a-linux-gnueabihf 0xa0000000 "-marm -mfpu=none -mfloat-abi=soft -fno-pic" helper-arm.S
 # A compiler that defaults to outline atomics (Clang on Arch Linux ARM) calls __aarch64_swp4_acq and the like,
