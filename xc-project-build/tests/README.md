@@ -99,7 +99,7 @@ tools of the repository.
 |---|---|
 | `harness/` | Helpers for `xc-project-build`, such as running the program. The Python helper is `common/tests/harness/python.*`. |
 | `scripts/` | `common.sh` for `run.sh`, Python scripts that write the test data, `oracle-compare.py`, and `compare-generated.py` with `generated/`. |
-| `projects/` | Test projects, written by hand. |
+| `projects/` | Test projects, written by hand. Of `sync-folders` and `sync-types` only the project files and the read `Info.plist` files are here; `scripts/write-test-project.sh <name> <directory>` writes a whole project, as the tests do, also for a comparison with Xcode. |
 
 ## Fuzzing
 

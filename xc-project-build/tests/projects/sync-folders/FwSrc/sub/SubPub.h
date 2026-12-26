@@ -1,1 +1,0 @@
-int subpub(void);

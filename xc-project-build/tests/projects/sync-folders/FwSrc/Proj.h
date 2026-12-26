@@ -1,1 +1,0 @@
-int proj(void);

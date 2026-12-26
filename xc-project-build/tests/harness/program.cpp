@@ -15,6 +15,7 @@
 #include "harness/program.h"
 
 #include <cstdlib>
+#include <unistd.h>
 
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -66,7 +67,21 @@ std::string programPath() {
 std::string linkPath() { return ut::executableDir() + "/xcodebuild"; }
 
 std::string projectDir(const std::string &name) {
-  return ut::sourceDir() + "/tests/projects/" + name;
+  if (name != "sync-folders" && name != "sync-types")
+    return ut::sourceDir() + "/tests/projects/" + name;
+
+  // Most files of these projects are written here, once for each test.
+  const std::string dir = ut::tmpDir() + "/generated-" + name;
+
+  if (access(dir.c_str(), F_OK)) {
+    const ut::RunResult result = ut::runProcess(
+        {"/usr/bin/env", "bash",
+         ut::sourceDir() + "/tests/scripts/write-test-project.sh", name, dir},
+        {"PATH=/usr/local/bin:/usr/bin:/bin"});
+    REQUIRE(result.exitCode == 0);
+  }
+
+  return dir;
 }
 
 std::string copyProject(const std::string &name) {

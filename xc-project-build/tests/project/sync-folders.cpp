@@ -13,7 +13,7 @@
 
 
 // Synchronized folders (src/project/sync-folders.h), read from the
-// projects in tests/projects/sync-folders and sync-types. The expected
+// projects sync-folders and sync-types (harness::projectDir()). The expected
 // build phases are those that Xcode 26.6 wrote into the PIF of the same
 // projects (one line for each file: phase, path, header visibility, flags,
 // platform filters). The Tool target of sync-folders names two folders;
@@ -27,6 +27,7 @@
 #include "common/base/util/file.h"
 #include "project/project.h"
 #include "test-framework/files.h"
+#include "harness/program.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -515,8 +516,8 @@ s2.c  file:sourcecode.c.c
 project::Project read(const std::string &name) {
   project::Project project;
   std::string error;
-  REQUIRE(project::readProject(ut::sourceDir() + "/tests/projects/" + name +
-                                   "/" + name + ".xcodeproj",
+  REQUIRE(project::readProject(harness::projectDir(name) + "/" + name +
+                                   ".xcodeproj",
                                project, error));
   return project;
 }

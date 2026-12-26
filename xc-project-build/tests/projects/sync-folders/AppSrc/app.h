@@ -1,1 +1,0 @@
-int app(void);
