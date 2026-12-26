@@ -150,6 +150,12 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.json = true;
     else if (arg == "-version")
       options.xcodeVersion = true;
+    else if (arg == "-showsdks")
+      options.showSDKs = true;
+    else if (arg == "-help")
+      options.help = true;
+    else if (arg == "-usage")
+      options.usage = true;
     else if (arg == "-showBuildSettings")
       options.showBuildSettings = true;
     else if (arg == "-dry-run" || arg == "-n")

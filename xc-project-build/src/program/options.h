@@ -36,7 +36,8 @@ struct Options {
       : allTargets(false), list(false), json(false),
         showBuildSettings(false), dryRun(false), quiet(false),
         verbose(false), version(false), xcodeVersion(false),
-        sdkVersions(false), jobs(0) {}
+        sdkVersions(false), showSDKs(false), help(false), usage(false),
+        jobs(0) {}
 
   std::string project;
   std::string workspace;
@@ -66,6 +67,9 @@ struct Options {
   // Apple's -version, and whether -sdk has no value.
   bool xcodeVersion;
   bool sdkVersions;
+  bool showSDKs;
+  bool help;
+  bool usage;
   int jobs;
 };
 

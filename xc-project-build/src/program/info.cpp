@@ -15,6 +15,7 @@
 
 #include "program/info.h"
 
+#include <algorithm>
 #include <iostream>
 #include <map>
 #include <string>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "build/defaults.h"
+#include "common/base/json/json.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
@@ -132,11 +134,82 @@ int printVersion(const Options &options) {
   return SUCCEEDED;
 }
 
+std::string formatSDKListJSON(const std::vector<sdk::SDK> &sdks) {
+  plist::Value array = plist::makeArray();
+
+  for (const sdk::SDK &sdk : sdks) {
+    std::map<std::string, std::string> values;
+
+    for (const auto &value : readSystemVersion(sdk.path)) {
+      // The names of the keys of -showsdks -json.
+      if (value.first == "ProductBuildVersion")
+        values["productBuildVersion"] = value.second;
+      else if (value.first == "ProductCopyright")
+        values["productCopyright"] = value.second;
+      else if (value.first == "ProductName")
+        values["productName"] = value.second;
+      else if (value.first == "ProductUserVisibleVersion")
+        values["productUserVisibleVersion"] = value.second;
+      else if (value.first == "ProductVersion")
+        values["productVersion"] = value.second;
+      else if (value.first == "iOSSupportVersion")
+        values[value.first] = value.second;
+    }
+
+    values["canonicalName"] = sdk.canonicalName;
+    values["displayName"] = sdk.displayName;
+    values["platform"] = sdk.platform->name;
+    values["platformPath"] = getPlatformPath(sdk.path);
+    values["platformVersion"] = sdk.version;
+    values["sdkPath"] = sdk.path;
+    values["sdkVersion"] = sdk.version;
+    plist::Value entry = plist::makeDict();
+
+    for (const auto &value : values)
+      entry.set(value.first, plist::makeString(value.second));
+
+    entry.set("isBaseSdk", plist::makeBoolean(true));
+    array.append(entry);
+  }
+
+  return json::write(array);
+}
+
+int showSDKs(const Options &options) {
+  const std::vector<sdk::SDK> sdks = sdk::listSDKs();
+
+  if (options.json) {
+    std::cout << formatSDKListJSON(sdks);
+    return SUCCEEDED;
+  }
+
+  std::string platform;
+
+  for (const sdk::SDK &sdk : sdks) {
+    if (platform != sdk.platform->displayName) {
+      if (!platform.empty())
+        std::cout << "\n";
+
+      platform = sdk.platform->displayName;
+      std::cout << platform << " SDKs:\n";
+    }
+
+    std::string name = sdk.displayName;
+    name.resize(std::max(name.size(), static_cast<size_t>(30)), ' ');
+    std::cout << "\t" << name << "\t-sdk " << sdk.canonicalName << "\n";
+  }
+
+  std::cout << std::endl;
+  return SUCCEEDED;
+}
+
 } // unnamed namespace
 
 bool runInfoOption(const Options &options, int &status) {
   if (options.xcodeVersion)
     status = printVersion(options);
+  else if (options.showSDKs)
+    status = showSDKs(options);
   else
     return false;
 

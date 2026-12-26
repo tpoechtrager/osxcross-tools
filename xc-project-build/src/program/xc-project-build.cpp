@@ -61,50 +61,60 @@ void printError(const std::string &message) {
 }
 
 // The forms of the command line that xc-project-build supports.
-void printUsage(const std::string &name) {
+void printUsage(std::ostream &out, const std::string &name) {
   // The continuation lines start below the first option.
   const std::string indent(std::string("Usage: ").size() + name.size() + 1,
                            ' ');
-  std::cerr << "\nUsage: " << name
-            << " [-project <projectname>] "
-               "[[-target <targetname>]...|-alltargets]\n"
-            << indent
-            << "[<option>]... [<buildsetting>=<value>]... "
-               "[<buildaction>]...\n"
-            << "       " << name
-            << " [-project <projectname>] -scheme <schemeName>\n"
-            << indent
-            << "[-derivedDataPath <path>] [<option>]... "
-               "[<buildsetting>=<value>]...\n"
-            << indent << "[<buildaction>]...\n"
-            << "       " << name
-            << " -workspace <workspacename> -scheme <schemeName>\n"
-            << indent
-            << "[-derivedDataPath <path>] [<option>]... "
-               "[<buildsetting>=<value>]...\n"
-            << indent << "[<buildaction>]...\n"
-            << "       " << name
-            << " -list [[-project <projectname>]|"
-               "[-workspace <workspacename>]] [-json]\n"
-            << "\nBuild actions: build (default), clean\n"
-            << "\nOptions:\n"
-               "  -configuration <name>      build this configuration\n"
-               "  -sdk <sdkname>|<sdkpath>   build with this SDK\n"
-               "  -arch <architecture>       build this architecture; may be "
-               "repeated\n"
-               "  -destination <specifier>   generic/platform=<platform> or\n"
-               "                             platform=<platform>[,arch=<arch>]"
-               "\n"
-               "  -xcconfig <file>           more build settings\n"
-               "  -jobs <number>             commands that run at the same "
-               "time\n"
-               "  -quiet                     print only warnings and errors\n"
-               "  -dry-run, -n               print the steps without running "
-               "them\n"
-               "  -showBuildSettings [-json] print the build settings\n"
-               "  -version [-sdk ...]        print the Xcode or SDK versions\n"
-               "  --version                  print the commit and build date\n"
-               "                             of this program\n";
+  out << "Usage: " << name
+      << " [-project <projectname>] "
+         "[[-target <targetname>]...|-alltargets]\n"
+      << indent
+      << "[<option>]... [<buildsetting>=<value>]... "
+         "[<buildaction>]...\n"
+      << "       " << name
+      << " [-project <projectname>] -scheme <schemeName>\n"
+      << indent
+      << "[-derivedDataPath <path>] [<option>]... "
+         "[<buildsetting>=<value>]...\n"
+      << indent << "[<buildaction>]...\n"
+      << "       " << name
+      << " -workspace <workspacename> -scheme <schemeName>\n"
+      << indent
+      << "[-derivedDataPath <path>] [<option>]... "
+         "[<buildsetting>=<value>]...\n"
+      << indent << "[<buildaction>]...\n"
+      << "       " << name
+      << " -list [[-project <projectname>]|"
+         "[-workspace <workspacename>]] [-json]\n"
+      << "       " << name
+      << " -version [-sdk [<sdkname>|<sdkpath>]] [<infoitem>]...\n"
+      << "       " << name << " -showsdks [-json]\n";
+}
+
+// The full help: the usage and the options.
+void printHelp(std::ostream &out, const std::string &name) {
+  printUsage(out, name);
+  out << "\nBuild actions: build (default), clean\n"
+         "\nOptions:\n"
+         "  -configuration <name>      build this configuration\n"
+         "  -sdk <sdkname>|<sdkpath>   build with this SDK\n"
+         "  -arch <architecture>       build this architecture; may be "
+         "repeated\n"
+         "  -destination <specifier>   generic/platform=<platform> or\n"
+         "                             platform=<platform>[,arch=<arch>]"
+         "\n"
+         "  -xcconfig <file>           more build settings\n"
+         "  -jobs <number>             commands that run at the same "
+         "time\n"
+         "  -quiet                     print only warnings and errors\n"
+         "  -dry-run, -n               print the steps without running "
+         "them\n"
+         "  -showBuildSettings [-json] print the build settings\n"
+         "  -showsdks [-json]          list the SDKs\n"
+         "  -version [-sdk ...]        print the Xcode or SDK versions\n"
+         "  -usage, -help              print the usage, or this help\n"
+         "  --version                  print the commit and build date\n"
+         "                             of this program\n";
 }
 
 std::string getCurrentDir() {
@@ -864,7 +874,8 @@ int run(int argc, char **argv) {
 
   if (!parseOptions(args, options, error)) {
     printError(error);
-    printUsage(getOwnName(argv[0]));
+    std::cerr << "\n";
+    printHelp(std::cerr, getOwnName(argv[0]));
     return USAGE_ERROR;
   }
 
@@ -877,6 +888,15 @@ int run(int argc, char **argv) {
 
   if (runInfoOption(options, status))
     return status;
+
+  if (options.help || options.usage) {
+    if (options.help)
+      printHelp(std::cout, getOwnName(argv[0]));
+    else
+      printUsage(std::cout, getOwnName(argv[0]));
+
+    return SUCCEEDED;
+  }
 
   if (!checkOptions(options, error)) {
     printError(error);

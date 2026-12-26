@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 
-// -version, which needs no project.
+// -version, -showsdks, -help and -usage, which need no project.
 // The formats are those of Apple's xcodebuild 27.3; -version without -sdk
 // is that of the xcodebuild of OSXCross.
 
@@ -77,4 +77,31 @@ TEST("info: -sdk without a value needs -version") {
   const ut::RunResult result = runWithSDKs({"-list", "-sdk"});
   CHECK_EQ(result.exitCode, 64);
   CHECK_CONTAINS(result.err, "option '-sdk' requires an argument");
+}
+
+TEST("info: -showsdks lists the SDKs of each platform") {
+  ut::RunResult result = runWithSDKs({"-showsdks"});
+  CHECK_EQ(result.exitCode, 0);
+  // The SDKs of the test have no DisplayName; the name takes 30 columns.
+  const std::string name(30, ' ');
+  CHECK_EQ(result.out, "iOS SDKs:\n\t" + name + "\t-sdk iphoneos26.5\n\n"
+                       "macOS SDKs:\n\t" + name + "\t-sdk macosx26.5\n\n");
+
+  result = runWithSDKs({"-showsdks", "-json"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "\"canonicalName\" : \"macosx26.5\"");
+  CHECK_CONTAINS(result.out, "\"isBaseSdk\" : true");
+  CHECK_CONTAINS(result.out, "\"productBuildVersion\" : \"25F70\"");
+}
+
+TEST("info: -usage and -help print to standard output") {
+  ut::RunResult result = runWithSDKs({"-usage"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out.substr(0, 23), std::string("Usage: xc-project-build"));
+  CHECK(result.out.find("Options:") == std::string::npos);
+
+  result = runWithSDKs({"-help"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "Options:");
+  CHECK_CONTAINS(result.out, "-showsdks");
 }

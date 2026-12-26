@@ -15,7 +15,8 @@
 #ifndef OSXCROSS_XC_PROJECT_BUILD_PROGRAM_INFO_H
 #define OSXCROSS_XC_PROJECT_BUILD_PROGRAM_INFO_H
 
-// -version, which needs no project, in the form of Apple's xcodebuild.
+// The options that only print something and need no project: -version,
+// -showsdks, in the form of Apple's xcodebuild.
 
 #include <string>
 #include <vector>
@@ -24,7 +25,8 @@
 
 namespace program {
 
-// Runs -version. False if it is not given; status is then unchanged.
+// Runs -version or -showsdks, -version first. -help and -usage are handled
+// by the caller. False if neither is given; status is then unchanged.
 bool runInfoOption(const Options &options, int &status);
 
 } // namespace program

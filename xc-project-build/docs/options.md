@@ -46,6 +46,8 @@ Without an action, `xc-project-build` builds. Several actions run in the given o
 | `-dry-run`, `-n` (extension) | Print the commands of the build, but do not run them. |
 | `-version` | Print the Xcode version and build that the settings name. Needs no project. |
 | `-version -sdk [<name or path>] [<item>...]` | Print the values of an SDK, all SDKs without a name, or only the named items such as `SDKVersion` and `Path`. |
+| `-showsdks` | List the SDKs. With `-json`, as JSON. |
+| `-usage`, `-help` | Print the usage, or the usage and the options. |
 | `--version` (extension) | Print the commit and the build date. |
 
 `-verbose`, `-parallelizeTargets` and `-hideShellScriptEnvironment` are accepted, but have no effect.
