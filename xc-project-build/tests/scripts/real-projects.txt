@@ -33,7 +33,7 @@ https://github.com/openid/AppAuth-iOS.git | 4f9e72bbebe597420d014e4a24ea154bc45a
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Shared Library" | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Static Library" | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Static Library-iOS" -sdk iphoneos | builds
-https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target Framework | fails: a script runs "sed -i ''" of macOS
+https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target Framework | fails: Metal sources cannot be compiled
 https://github.com/libsdl-org/SDL.git | 4efb4a0d95e8187a77f2574d197e6843e483c5bf | -project Xcode/SDL/SDL.xcodeproj -target SDL3 | builds
 https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-macOS | builds
 https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-iOS-Dynamic CODE_SIGNING_ALLOWED=NO | builds

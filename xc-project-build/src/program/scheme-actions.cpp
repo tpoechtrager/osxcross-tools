@@ -21,6 +21,7 @@
 #include "common/base/platform/process.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "exec/script-tools.h"
 #include "plan/plan.h"
 
 namespace program {
@@ -163,6 +164,9 @@ bool runSchemeActions(const project::Container &container,
     environment.push_back("SCHEME_NAME=" + selection.scheme->name);
     environment.push_back("SCHEME_ACTION_NAME=" + action.title);
     environment.push_back("WORKSPACE_PATH=" + workspace);
+
+    if (!options.dryRun)
+      exec::addScriptTools(environment);
 
     if (!runScript(action, environment, action.title, options, out)) {
       failures.push_back("Run custom shell script '" + action.title + "'");

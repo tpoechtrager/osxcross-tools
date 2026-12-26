@@ -32,6 +32,7 @@ LIB_SRCS = \
   exec/build-directory.cpp \
   exec/install.cpp \
   exec/archive.cpp \
+  exec/script-tools.cpp \
   exec/state.cpp \
   exec/executor.cpp \
   program/options.cpp \

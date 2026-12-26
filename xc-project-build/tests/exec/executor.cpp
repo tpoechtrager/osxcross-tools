@@ -60,6 +60,10 @@ exec::Target makeTarget(const std::string &name,
 // Runs the targets and returns the names of the steps that ran.
 std::string runSteps(const std::vector<exec::Target> &targets,
                      int jobs = 4) {
+  // A script step writes its sed and ln below this, not into the home of
+  // the user.
+  const ut::ScopedEnv cache("XDG_CACHE_HOME",
+                            (ut::tmpDir() + "/cache").c_str());
   REQUIRE(util::removeTree(ut::tmpDir() + "/order"));
   exec::Options options;
   options.jobs = jobs;

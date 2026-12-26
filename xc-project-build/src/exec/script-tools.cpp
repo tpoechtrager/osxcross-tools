@@ -1,0 +1,223 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+#include "exec/script-tools.h"
+
+#include <cstdlib>
+
+#include <unistd.h>
+
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
+
+namespace exec {
+namespace {
+
+#ifdef __linux__
+const bool NeedsSed = true;
+const bool NeedsLn = true;
+#elif defined(__OpenBSD__)
+// sed takes the suffix of -i only attached to it; ln has -h.
+const bool NeedsSed = true;
+const bool NeedsLn = false;
+#else
+const bool NeedsSed = false;
+const bool NeedsLn = false;
+#endif
+
+const char Marker[] = ".xc-project-build-tools";
+
+// Both programs go through the arguments once, rotating them through "$@",
+// which keeps empty arguments and those with spaces or newlines. Options end
+// at the first operand, as with the programs of macOS. The names start with
+// "xc_" so that they do not change variables of the environment.
+const char ArgumentsStart[] = R"sh(#!/bin/sh
+# Written by xc-project-build for the scripts of projects.
+xc_state=
+xc_count=$#
+while [ "$xc_count" -gt 0 ]; do
+  xc_arg=$1
+  shift
+  xc_count=$((xc_count - 1))
+)sh";
+
+// -i '' is in place without a backup: the empty argument goes. BSD sed also
+// takes another next argument as the suffix, which is left alone, since GNU
+// scripts write "sed -i -e ...".
+const char SedArguments[] = R"sh(  if [ "$xc_state" = inplace ]; then
+    xc_state=
+    [ -n "$xc_arg" ] || continue
+  fi
+  case $xc_state in
+  value) xc_state= ;;
+  operands) ;;
+  *)
+    case $xc_arg in
+    --) xc_state=operands ;;
+    --expression | --file | --line-length) xc_state=value ;;
+    --*) ;;
+    -?*)
+      xc_letters=${xc_arg#-}
+      while [ -n "$xc_letters" ]; do
+        xc_rest=${xc_letters#?}
+        xc_letter=${xc_letters%"$xc_rest"}
+        xc_letters=$xc_rest
+        case $xc_letter in
+        e | f | l)
+          [ -n "$xc_letters" ] || xc_state=value
+          break
+          ;;
+        i)
+          [ -n "$xc_letters" ] || xc_state=inplace
+          break
+          ;;
+        esac
+      done
+      ;;
+    *) xc_state=operands ;;
+    esac
+    ;;
+  esac
+  set -- "$@" "$xc_arg"
+done
+)sh";
+
+// -h does not follow a link to a directory, -n of GNU ln.
+const char LnArguments[] = R"sh(  case $xc_state in
+  value) xc_state= ;;
+  operands) ;;
+  *)
+    case $xc_arg in
+    --) xc_state=operands ;;
+    --suffix | --target-directory) xc_state=value ;;
+    --*) ;;
+    -?*)
+      xc_letters=${xc_arg#-}
+      xc_arg=-
+      while [ -n "$xc_letters" ]; do
+        xc_rest=${xc_letters#?}
+        xc_letter=${xc_letters%"$xc_rest"}
+        xc_letters=$xc_rest
+        case $xc_letter in
+        h) xc_arg=${xc_arg}n ;;
+        S | t)
+          xc_arg=$xc_arg$xc_letter$xc_letters
+          [ -n "$xc_letters" ] || xc_state=value
+          break
+          ;;
+        *) xc_arg=$xc_arg$xc_letter ;;
+        esac
+      done
+      ;;
+    *) xc_state=operands ;;
+    esac
+    ;;
+  esac
+  set -- "$@" "$xc_arg"
+done
+)sh";
+
+// Directories with the marker are skipped, so that no program starts itself or
+// another one of these, also if PATH has several of them.
+const char RunNext[] = R"sh(xc_name=${0##*/}
+IFS=:
+set -f
+for xc_dir in $PATH; do
+  [ -n "$xc_dir" ] || xc_dir=.
+  [ -e "$xc_dir/.xc-project-build-tools" ] && continue
+  if [ -f "$xc_dir/$xc_name" ] && [ -x "$xc_dir/$xc_name" ]; then
+    exec "$xc_dir/$xc_name" "$@"
+  fi
+done
+echo "$xc_name: not found" >&2
+exit 127
+)sh";
+
+// Replaces the file in one step, since other builds may run it.
+bool writeProgram(const std::string &path, const std::string &text,
+                  unsigned mode) {
+  util::Bytes old;
+
+  if (util::isExecutable(path) == ((mode & 0100) != 0) &&
+      util::readRegularFile(path, old) && util::toString(old) == text)
+    return true;
+
+  const std::string temporary = path + "." + std::to_string(getpid());
+
+  if (util::writeFile(temporary, util::toBytes(text)) &&
+      util::setMode(temporary, mode) &&
+      platform::renameFileOver(temporary, path))
+    return true;
+
+  platform::removeFile(temporary);
+  return false;
+}
+
+// The directory of the programs; empty if it cannot be named.
+std::string getToolsDirectory() {
+  std::string cache;
+
+  if (!platform::getEnvironment("XDG_CACHE_HOME", cache) || cache.empty() ||
+      cache[0] != '/') {
+    std::string home;
+
+    if (!platform::getEnvironment("HOME", home) || home.empty() ||
+        home[0] != '/')
+      return std::string();
+
+    cache = util::joinPath(home, ".cache");
+  }
+
+  // PATH cannot name a directory with a colon.
+  if (cache.find(':') != std::string::npos)
+    return std::string();
+
+  return util::joinPath(cache, "xc-project-build/script-tools");
+}
+
+} // unnamed namespace
+
+bool writeScriptTools(const std::string &dir, bool sed, bool ln) {
+  if (!util::makeDirectories(dir) ||
+      !writeProgram(util::joinPath(dir, Marker), "", 0644))
+    return false;
+
+  if (sed && !writeProgram(util::joinPath(dir, "sed"),
+                           std::string(ArgumentsStart) + SedArguments + RunNext,
+                           0755))
+    return false;
+
+  return !ln || writeProgram(util::joinPath(dir, "ln"),
+                             std::string(ArgumentsStart) + LnArguments +
+                                 RunNext,
+                             0755);
+}
+
+void addScriptTools(std::vector<std::string> &environment) {
+  if (!NeedsSed && !NeedsLn)
+    return;
+
+  const std::string dir = getToolsDirectory();
+
+  if (dir.empty() || !writeScriptTools(dir, NeedsSed, NeedsLn))
+    return;
+
+  std::string path;
+
+  if (!platform::getEnvironment("PATH", path) || path.empty())
+    path = "/usr/bin:/bin";
+
+  environment.push_back("PATH=" + dir + ":" + path);
+}
+
+} // namespace exec

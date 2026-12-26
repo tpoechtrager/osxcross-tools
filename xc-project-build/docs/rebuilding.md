@@ -20,8 +20,26 @@ With declared outputs, it runs only if one of its inputs changed or an output is
 Files in the input and output file lists (`.xcfilelist`) count too.
 
 Scripts run with the programs of your system, which can differ from those of macOS.  
-For example, `sed -i ''` and `ln -sfh` fail on Linux.  
-Change the script, or put a program with the behavior of macOS into `PATH`.
+Two forms of macOS work anyway (extension):
+
+| Form in the script | Runs as | Hosts that need it |
+|---|---|---|
+| `sed -i '' ...` | `sed -i ...` | Linux, OpenBSD |
+| `ln -h ...`, also combined as in `ln -sfh` | `ln -n ...` | Linux |
+
+This applies to *Run Script* phases, build rules with a script, and the pre-actions and post-actions  
+of schemes. External build tool targets are not included.  
+A `sed` and an `ln` in `~/.cache/xc-project-build/script-tools/` (or below `XDG_CACHE_HOME`) do this.  
+The directory is in front of the `PATH` of the script. They change only these options and then run  
+the next `sed` or `ln` in `PATH`. If the directory cannot be written, scripts keep their `PATH`.
+
+The options are not translated if the script:
+
+- calls the program by its path, such as `/bin/ln -sfh`,
+- puts other directories in front of `PATH`, such as `PATH=/usr/bin:$PATH`, or clears it with `env -i`.
+
+Other differences remain, for example `mktemp -t`. Also `sed -i .bak` with a space keeps the meaning  
+of your `sed`. Change the script, or put a program with the behavior of macOS into `PATH`.
 
 ## Cleaning
 

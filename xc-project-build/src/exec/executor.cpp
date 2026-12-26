@@ -31,6 +31,7 @@
 #include "exec/build-directory.h"
 #include "exec/install.h"
 #include "exec/builtin.h"
+#include "exec/script-tools.h"
 #include "exec/state.h"
 
 namespace exec {
@@ -263,6 +264,10 @@ bool startStep(const plan::Step &step, const Target &target,
 
   environment.insert(environment.end(), step.environment.begin(),
                      step.environment.end());
+
+  if (step.kind == "PhaseScriptExecution" ||
+      step.kind == "RuleScriptExecution")
+    addScriptTools(environment);
 
   if (platform::startProcess(command, step.dir, environment, process, error))
     return true;

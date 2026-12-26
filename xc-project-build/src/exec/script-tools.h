@@ -1,0 +1,43 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_XC_PROJECT_BUILD_EXEC_SCRIPT_TOOLS_H
+#define OSXCROSS_XC_PROJECT_BUILD_EXEC_SCRIPT_TOOLS_H
+
+// Scripts of projects are written for the programs of macOS. Where those of
+// the host do not take their options, scripts find a sed and an ln in front of
+// PATH that translate the options and then start the next program of the name
+// in PATH:
+//
+//   sed -i '' ...   -> sed -i ...    (Linux, OpenBSD)
+//   ln -h ...       -> ln -n ...     (Linux)
+
+#include <string>
+#include <vector>
+
+namespace exec {
+
+// Writes the programs into dir, and the marker file by which they recognize
+// such a directory and skip it in their search. Files that already have the
+// right content are left alone. False if a file cannot be written.
+bool writeScriptTools(const std::string &dir, bool sed, bool ln);
+
+// Adds a PATH with the programs to the environment of a script. The directory
+// is below XDG_CACHE_HOME or ~/.cache and stays, since a script may record the
+// path of a program, as configure does. Adds nothing if the host needs no
+// program or the directory cannot be written.
+void addScriptTools(std::vector<std::string> &environment);
+
+} // namespace exec
+
+#endif // OSXCROSS_XC_PROJECT_BUILD_EXEC_SCRIPT_TOOLS_H

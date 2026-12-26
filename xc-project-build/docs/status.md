@@ -69,7 +69,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 |---|---|---|
 | Compile, link, headers, resources | ✅ | |
 | Copy files, embed frameworks | ✅ | |
-| Run script | ✅ | uses the programs of your system, see [Scripts](rebuilding.md#scripts) |
+| Run script | ✅ | uses the programs of your system; `sed -i ''` and `ln -h` work, see [Scripts](rebuilding.md#scripts) |
 | Own build rules with a script | ⚠️ | for files in *Compile Sources* and *Copy Bundle Resources*. Of the outputs, sources, headers and `.o` files are used, but not `.l` and `.y` files. |
 | Own build rules with another compiler than Clang | ❌ | error for a source, warning for a resource |
 | AppleScript, Rez | ❌ | left out, with a warning |
