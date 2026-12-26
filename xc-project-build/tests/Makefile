@@ -88,7 +88,7 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 # use OpenSSL (ENABLE_OPENSSL=1 would).
 ENABLE_OPENSSL ?= 0
 CRYPTO_MD5_ONLY = 1
-COMMON_MODULES = codesign crypto
+COMMON_MODULES = resources codesign crypto
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk

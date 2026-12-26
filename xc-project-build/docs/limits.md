@@ -5,8 +5,9 @@
 - **Build rules:** custom rules of a target are not run.  
   If one applies to a source file, the build stops with an error.
 - **Resources:** property lists, `.strings` and `.stringsdict` files are processed like in Xcode.  
+  String catalogs (`.xcstrings`) become `.strings` and `.stringsdict` files for each language.  
   Other files are copied without a change. This includes files that an app needs in a compiled form:  
-  asset catalogs, storyboards, `.xib` files, `.xcstrings` files and Core Data models.  
+  asset catalogs, storyboards, `.xib` files and Core Data models.  
   The build prints a warning for each of them.
 - **Actions:** only `build` and `clean` work. You cannot run tests or create archives.
 - **Platforms:** Mac Catalyst is not supported.

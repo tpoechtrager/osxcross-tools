@@ -41,7 +41,7 @@ OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 # use OpenSSL (ENABLE_OPENSSL=1 would).
 ENABLE_OPENSSL ?= 0
 CRYPTO_MD5_ONLY = 1
-COMMON_MODULES = codesign crypto
+COMMON_MODULES = resources codesign crypto
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
 COMMON_PCH = $(PCH)

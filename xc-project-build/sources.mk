@@ -18,7 +18,9 @@ LIB_SRCS = \
   graph/header-maps.cpp \
   plan/flags.cpp \
   plan/plan.cpp \
+  plan/resources.cpp \
   exec/info-plist.cpp \
+  exec/resources.cpp \
   exec/builtin.cpp \
   exec/build-directory.cpp \
   exec/state.cpp \

@@ -24,6 +24,7 @@
 #include "common/base/util/text.h"
 #include "common/codesign/signature/entitlements.h"
 #include "exec/info-plist.h"
+#include "exec/resources.h"
 
 namespace exec {
 namespace {
@@ -422,6 +423,9 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
   if (name == "builtin-copyStrings" || name == "builtin-copyPlist")
     return runCopyPlist(c, error);
+
+  if (name == "builtin-xcstringstool")
+    return runStringCatalog(c, error);
 
   if (name == "builtin-infoPlistUtility")
     return processInfoPlist(std::vector<std::string>(c.begin() + 1, c.end()),

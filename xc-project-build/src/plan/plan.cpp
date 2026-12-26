@@ -30,6 +30,7 @@
 #include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
+#include "plan/resources.h"
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
 #include "settings/plist.h"
@@ -241,7 +242,7 @@ bool isUnsupportedSource(const std::string &type) {
 bool needsOtherTool(const std::string &type) {
   for (const char *compiled :
        {"file.intentdefinition", "file.mlmodel", "file.storyboard",
-        "file.xib", "folder.assetcatalog", "text.json.xcstrings",
+        "file.xib", "folder.assetcatalog",
         "wrapper.scnassets", "wrapper.xcdatamodel", "wrapper.xcdatamodeld",
         "wrapper.xcmappingmodel"}) {
     if (type == compiled)
@@ -1519,8 +1520,45 @@ struct Planner {
     makeLayoutDir(folder);
     usedDirs.insert(folder);
 
+    if (util::endsWith(source, ".xcstrings")) {
+      compileStringCatalog(source, folder);
+      return;
+    }
+
     if (!copyPropertyList(source, dir))
       addCopy("CpResource", source, dir, /*phase=*/false, /*framework=*/false);
+  }
+
+  // A string catalog becomes .strings and .stringsdict files in the
+  // directory of intermediate files, which are copied like those of a
+  // localized group.
+  void compileStringCatalog(const std::string &source,
+                            const std::string &folder) {
+    const std::string temp = table.get("TARGET_TEMP_DIR");
+    std::vector<resources::LanguageTables> tables;
+    std::vector<std::string> found;
+    std::string error;
+    Step &step = addStep("CompileXCStrings",
+                         getTitlePath(temp) + "/ " + getTitlePath(source));
+    step.command = {"builtin-xcstringstool", "compile", "--output-directory",
+                    temp, source};
+    step.inputs = {source};
+
+    if (!readStringCatalog(source, tables, found, error)) {
+      step.error = error;
+      return;
+    }
+
+    step.outputs = getStringCatalogFiles(source, temp, tables);
+
+    for (const std::string &warning : found)
+      warn(warning + " (in target '" + target.name + "' from project '" +
+           project.name + "')");
+
+    const std::vector<std::string> files = step.outputs;
+
+    for (const std::string &file : files)
+      copyPropertyList(file, addLanguage(folder, file));
   }
 
   void copyResources(const project::BuildPhase &phase) {
