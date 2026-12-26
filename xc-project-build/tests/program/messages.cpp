@@ -185,3 +185,11 @@ TEST("settings without effect give a warning") {
   // Ad-hoc signatures need no profile.
   CHECK_NOT_CONTAINS(result.out, "PROVISIONING_PROFILE_SPECIFIER has");
 }
+
+TEST("OTHER_CODE_SIGN_FLAGS go to codesign") {
+  const ut::RunResult result =
+      runTool({"-dry-run", "OTHER_CODE_SIGN_FLAGS=--prefix org.x."});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out,
+                 "codesign --force --sign - --prefix org.x. --entitlements ");
+}

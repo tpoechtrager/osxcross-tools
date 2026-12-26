@@ -1459,14 +1459,11 @@ struct Planner {
                              "Versions/" + table.get("FRAMEWORK_VERSION"))
             : copied;
     Step &step = addStep("CodeSign", getTitlePath(path));
-    step.command = {"codesign",
-                    "--force",
-                    "--sign",
-                    identity,
-                    "--timestamp=none",
+    step.command = {"codesign", "--force", "--sign", identity};
+    append(step.command, getList(table, "OTHER_CODE_SIGN_FLAGS"));
+    append(step.command, {"--timestamp=none",
                     "--preserve-metadata=identifier,entitlements,flags",
-                    "--generate-entitlement-der",
-                    path};
+                    "--generate-entitlement-der", path});
     step.barrier = true;
     step.afterChanges = true;
   }
@@ -2248,6 +2245,7 @@ struct Planner {
     const std::string path = table.get("CODESIGNING_FOLDER_PATH");
     Step &step = addStep("CodeSign", getTitlePath(path));
     step.command = {"codesign", "--force", "--sign", identity};
+    append(step.command, getList(table, "OTHER_CODE_SIGN_FLAGS"));
 
     if (isYes(table, "ENABLE_HARDENED_RUNTIME") && !isSimulator())
       append(step.command, {"-o", "runtime"});
