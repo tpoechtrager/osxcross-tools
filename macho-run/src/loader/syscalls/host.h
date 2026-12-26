@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <string>
+#include <sys/stat.h>
 #ifdef __linux__
 #include <sys/sysmacros.h>
 #endif
@@ -306,6 +307,12 @@ inline int64_t darwinDevice(uint64_t host) {
 // The device number of a character device as Darwin reports it in st_rdev: the devices that have a fixed number there
 // and the terminals. Other devices keep the number of the host.
 inline int64_t darwinRdev(uint64_t host, uint32_t mode) {
+#ifdef __FreeBSD__
+  // st_rdev of a file that is no device is NODEV there, and 0 on Darwin.
+  if (!S_ISCHR(mode) && !S_ISBLK(mode)) {
+    return 0;
+  }
+#endif
 #ifdef __linux__
   if ((mode & S_IFMT) == S_IFCHR) {
     unsigned ma = major(host), mi = minor(host);

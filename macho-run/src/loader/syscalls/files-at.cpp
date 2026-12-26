@@ -334,6 +334,12 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
     fd = programFd(fd);
 
     if (fd < 0) {
+#ifdef __FreeBSD__
+      // O_NOFOLLOW on a link fails with EMLINK there.
+      if (errno == EMLINK && (hf & O_NOFOLLOW)) {
+        return -ELOOP;
+      }
+#endif
       return -errno;
     }
   }
