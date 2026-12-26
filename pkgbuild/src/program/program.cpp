@@ -23,7 +23,9 @@
 #include "common/formats/package/component-package.h"
 #include "common/formats/package/output.h"
 #include "common/formats/package/scripts.h"
+#include "program/messages.h"
 #include "program/options.h"
+#include "program/payload-source.h"
 
 namespace program {
 
@@ -33,11 +35,6 @@ namespace {
 const char *const Generator = "osxcross-tools pkgbuild";
 
 typedef std::vector<std::pair<uint64_t, uint64_t> > Files;
-
-int fail(std::ostream &err, const std::string &message) {
-  err << "pkgbuild: error: " << message << "\n";
-  return 1;
-}
 
 std::string getDirectory(const std::string &path) {
   const size_t slash = path.find_last_of("/\\");
@@ -119,46 +116,115 @@ std::string checkFolder(const std::string &what, const std::string &path,
   return std::string();
 }
 
-bool collect(const std::string &folder, package::TreeRules &rules,
-             package::Tree &tree, std::ostream &err, std::string &error) {
-  std::string refusal;
+// What the options ask for that does not go together, or empty.
+std::string checkContents(const Options &options) {
+  const bool hasRoot = !options.root.empty();
+  const bool hasComponents = !options.components.empty();
 
-  if (!package::collectTree(folder, rules, tree, refusal, error)) {
-    if (!refusal.empty())
-      error = refusal;
+  if (options.analyze)
+    return hasRoot && !hasComponents && options.componentPropertyList.empty()
+               ? std::string()
+               : "--analyze takes a --root folder and no component options.";
 
-    return false;
+  if (hasRoot && hasComponents)
+    return "--root and --component cannot be used together.";
+
+  if (!options.componentPropertyList.empty() && !hasRoot)
+    return "--component-plist can be used only when a --root is specified.";
+
+  if (!options.noPayload && !hasRoot && !hasComponents)
+    return "One of --root or --component is required to specify package "
+           "contents.";
+
+  return std::string();
+}
+
+// The message of components that cannot be packed, or empty. Those that do
+// not exist are reported when they are located.
+std::string checkComponents(const std::vector<std::string> &components,
+                            const std::string &output) {
+  for (const std::string &component : components) {
+#ifdef _WIN32
+    return "packing a folder (component) does not work on Windows, which has "
+           "no executable bit.";
+#endif
+    platform::FileInfo info;
+
+    if (platform::getFileInfo(component, true, info) &&
+        info.type == platform::FILE_DIRECTORY &&
+        isInside(getDirectory(output), info))
+      return "the package cannot be written into a packed component.";
   }
 
-  for (const std::string &warning : tree.warnings)
-    err << "pkgbuild: warning: " << warning << "\n";
+  return std::string();
+}
+
+bool compileFilters(const Options &options, package::TreeRules &rules,
+                    std::string &error) {
+  const std::vector<std::string> filters =
+      options.filters.empty()
+          ? std::vector<std::string>(1, package::DefaultTreeFilter)
+          : options.filters;
+  rules.filters.resize(filters.size());
+
+  for (size_t i = 0; i < filters.size(); ++i) {
+    if (!rules.filters[i].compile(filters[i])) {
+      error = "bad --filter expression \"" + filters[i] + "\".";
+      return false;
+    }
+  }
 
   return true;
+}
+
+// Identifier and version: those of the options, else of a single component.
+std::string setIdentity(const Options &options, const PayloadSource &source,
+                        package::PackageInfo &info) {
+  if (!options.hasIdentifier && !source.hasSingleComponent)
+    return "No package identifier specified and not exactly one component to "
+           "derive it from.";
+
+  info.identifier =
+      options.hasIdentifier ? options.identifier : source.component.id;
+
+  if (options.hasPackageVersion)
+    info.version = options.packageVersion;
+  else if (options.hasIdentifier)
+    info.version = "0";
+  else
+    info.version = package::packageVersion(source.component);
+
+  return info.identifier.empty() ? "the identifier is empty." : std::string();
+}
+
+void printTopLevelScripts(const std::vector<package::PackageScript> &scripts,
+                          std::ostream &out) {
+  for (const package::PackageScript &script : scripts)
+    if (script.componentId.empty())
+      out << "pkgbuild: Adding top-level " << script.file.substr(2)
+          << " script\n";
 }
 
 int build(const Options &options, std::ostream &out, std::ostream &err) {
   const std::string failed =
       "Cannot write package to \"" + options.output + "\". (";
 
-  if (!options.noPayload && options.root.empty())
-    return fail(err, "One of --root or --component is required to specify "
-                     "package contents.");
+  std::string message = checkContents(options);
 
-  if (!options.hasIdentifier)
-    return fail(err, "No package identifier specified and not exactly one "
-                     "component to derive it from.");
+  if (message.empty() && options.hasPackageVersion &&
+      options.packageVersion.empty())
+    message = "the version is empty.";
 
-  if (options.identifier.empty())
-    return fail(err, "the identifier is empty.");
+  if (message.empty())
+    message = checkOutput(options.output);
 
-  if (options.hasPackageVersion && options.packageVersion.empty())
-    return fail(err, "the version is empty.");
-
-  std::string message = checkOutput(options.output);
   const std::string root = options.noPayload ? std::string() : options.root;
 
   if (message.empty() && !root.empty())
     message = checkFolder("root", root, options.output);
+
+  if (message.empty() && !options.noPayload)
+    message = checkComponents(options.components, options.output);
 
   if (message.empty() && !options.scripts.empty())
     message = checkFolder("scripts", options.scripts, options.output);
@@ -174,23 +240,16 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
 
   package::TreeRules rules;
   rules.accept = package::acceptPayloadEntry;
-  const std::vector<std::string> filters =
-      options.filters.empty()
-          ? std::vector<std::string>(1, package::DefaultTreeFilter)
-          : options.filters;
-  rules.filters.resize(filters.size());
 
-  for (size_t i = 0; i < filters.size(); ++i)
-    if (!rules.filters[i].compile(filters[i]))
-      return fail(err, "bad --filter expression \"" + filters[i] + "\".");
+  if (!compileFilters(options, rules, error))
+    return fail(err, error);
 
-  package::Tree payload, scripts;
+  if (options.analyze)
+    return analyzeRoot(options, rules, out, err, error) ? 0 : fail(err, error);
+
+  PayloadSource source;
+  package::Tree scripts;
   package::ComponentSettings settings;
-  settings.info.identifier = options.identifier;
-  settings.info.version =
-      options.hasPackageVersion ? options.packageVersion : "0";
-  settings.info.hasInstallLocation = options.hasInstallLocation;
-  settings.info.installLocation = options.installLocation;
   settings.info.generatorVersion = Generator;
   settings.payloadSettings.ownership = options.ownership;
   settings.payloadSettings.userId = platform::getUserId();
@@ -199,19 +258,40 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
     settings.payloadSettings.maxTime = time;
 
   if (!root.empty()) {
-    if (!collect(root, rules, payload, err, error))
-      return fail(err, failed + error + ")");
+    if (!readRoot(options, rules, source, settings.info, out, err, error))
+      return fail(err, error);
 
-    settings.payload = &payload;
+    settings.payload = &source.tree;
+  } else if (!options.noPayload) {
+    if (!readComponents(options, rules, source, settings.info, out, err,
+                        error))
+      return fail(err, error);
+
+    settings.payload = &source.tree;
+    settings.info.hasInstallLocation = true;
+    settings.info.installLocation = source.installLocation;
   }
+
+  if (options.hasInstallLocation) {
+    settings.info.hasInstallLocation = true;
+    settings.info.installLocation = options.installLocation;
+  }
+
+  message = setIdentity(options, source, settings.info);
+
+  if (!message.empty())
+    return fail(err, message);
 
   if (!options.scripts.empty()) {
     package::TreeRules scriptRules;
     scriptRules.accept = package::acceptScriptsEntry;
+    std::string refusal;
 
-    if (!collect(options.scripts, scriptRules, scripts, err, error))
-      return fail(err, failed + error + ")");
+    if (!package::collectTree(options.scripts, scriptRules, scripts, refusal,
+                              error))
+      return fail(err, failed + (refusal.empty() ? error : refusal) + ")");
 
+    printWarnings(scripts, err);
     settings.scripts = &scripts;
   }
 
@@ -224,14 +304,8 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
     return fail(err, failed + error + ")");
 
   if (!options.quiet) {
-    for (const package::PackageScript &script : component.getInfo().preinstall)
-      out << "pkgbuild: Adding top-level " << script.file.substr(2)
-          << " script\n";
-
-    for (const package::PackageScript &script :
-         component.getInfo().postinstall)
-      out << "pkgbuild: Adding top-level " << script.file.substr(2)
-          << " script\n";
+    printTopLevelScripts(component.getInfo().preinstall, out);
+    printTopLevelScripts(component.getInfo().postinstall, out);
   }
 
   archive::XarWriter writer;

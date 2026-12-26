@@ -40,6 +40,29 @@ bool hasScript(const Tree &tree, const std::string &name) {
   return false;
 }
 
+// Each script that the settings name for a component must be in the scripts
+// folder; Apple's pkgbuild does not look.
+bool checkScripts(const std::vector<PackageScript> &list, const Tree *tree,
+                  std::string &error) {
+  for (const PackageScript &script : list) {
+    bool found = false;
+
+    for (size_t i = 1; tree && i < tree->entries.size(); ++i)
+      found = found || (tree->entries[i].info.path == script.file.substr(2) &&
+                        tree->entries[i].info.type != platform::FILE_DIRECTORY);
+
+    if (!found) {
+      error = "the script \"" + printablePath(script.file) +
+              "\" of the component " + script.componentId +
+              (tree ? " is not in the scripts folder"
+                    : " needs a scripts folder");
+      return false;
+    }
+  }
+
+  return true;
+}
+
 } // unnamed namespace
 
 bool ComponentPackage::prepare(const ComponentSettings &settings,
@@ -48,6 +71,10 @@ bool ComponentPackage::prepare(const ComponentSettings &settings,
                                std::string &error) {
   info = settings.info;
   members.clear();
+
+  if (!checkScripts(info.preinstall, settings.scripts, error) ||
+      !checkScripts(info.postinstall, settings.scripts, error))
+    return false;
 
   if (settings.payload &&
       !addPayload(settings, stagingDirectory, block, error))

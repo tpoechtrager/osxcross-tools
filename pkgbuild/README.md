@@ -10,6 +10,7 @@ See [What works and what does not](docs/status.md).
 ## Contents
 
 - [Building a package](#building-a-package)
+- [Applications and other bundles](#applications-and-other-bundles)
 - [Scripts](#scripts)
 - [Reproducible packages](#reproducible-packages)
 - [License](#license)
@@ -34,6 +35,29 @@ The files of the package belong to `root:wheel`.
 
 Extended attributes are stored as macOS stores them, in `._` entries.  
 On Linux these are the attributes of the `user.` namespace.
+
+## Applications and other bundles
+
+A bundle is a folder with an `Info.plist` that names an identifier, such as an application.  
+`--component` packs one bundle, to be installed in the folder that holds it.  
+Identifier and version of the package come from the bundle:
+
+```sh
+./pkgbuild --component build/Tool.app Tool.pkg
+./pkgbuild --component build/Tool.app --install-location /Applications Tool.pkg
+```
+
+With several `--component` options, `--identifier` is required.
+
+`--root` packs a folder and lists the bundles in it. To change what the installer does with them,  
+write their component property list, edit it and pass it back:
+
+```sh
+./pkgbuild --analyze --root root components.plist
+./pkgbuild --root root --component-plist components.plist --identifier org.example.tool Tool.pkg
+```
+
+The keys are those of Apple's `pkgbuild`. A key that is missing means off.
 
 ## Scripts
 

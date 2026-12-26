@@ -19,13 +19,16 @@ namespace program {
 
 const char *const Usage =
     "Usage: pkgbuild [options] --root <root-path> <package-output-path>\n"
+    "       pkgbuild [options] --component <bundle-path> "
+    "<package-output-path>\n"
     "       pkgbuild [options] --nopayload <package-output-path>\n"
+    "       pkgbuild --analyze --root <root-path> <plist-output-path>\n"
     "       pkgbuild --version\n\n"
     "Options: --identifier <id>, --version <version>, --install-location "
     "<path>,\n"
     "         --scripts <directory>, --ownership "
     "recommended|preserve|preserve-other,\n"
-    "         --filter <regex>, --quiet\n\n";
+    "         --component-plist <path>, --filter <regex>, --quiet\n\n";
 
 namespace {
 
@@ -34,12 +37,12 @@ const util::LongOption Known[] = {
     {"identifier", true},    {"version", true},
     {"install-location", true}, {"scripts", true},
     {"ownership", true},     {"filter", true},
-    {"quiet", false},
+    {"quiet", false},        {"component", true},
+    {"component-plist", true}, {"analyze", false},
     // Apple's other options. They are known so that the abbreviations are
     // ambiguous as with Apple's, and refused.
-    {"component", true},     {"component-plist", true},
-    {"analyze", false},      {"prior", true},
-    {"compression", true},   {"min-os-version", true},
+    {"prior", true},         {"compression", true},
+    {"min-os-version", true},
     {"large-payload", false}, {"sign", true},
     {"timestamp", false},    {"keychain", true},
     {"cert", true},
@@ -62,6 +65,12 @@ bool apply(const std::string &name, const std::string &value,
            Options &options, std::string &error) {
   if (name == "root") {
     options.root = value;
+  } else if (name == "component") {
+    options.components.push_back(value);
+  } else if (name == "component-plist") {
+    options.componentPropertyList = value;
+  } else if (name == "analyze") {
+    options.analyze = true;
   } else if (name == "nopayload") {
     options.noPayload = true;
   } else if (name == "identifier") {

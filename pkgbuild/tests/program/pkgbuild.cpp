@@ -74,6 +74,22 @@ std::vector<std::string> names(const harness::CheckedPackage &package) {
   return result;
 }
 
+void writeBundle(const std::string &bundle, const std::string &id,
+                 const std::string &version) {
+  REQUIRE(ut::writeFile(
+      bundle + "/Contents/Info.plist",
+      "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>" +
+          id + "</string><key>CFBundleShortVersionString</key><string>" +
+          version + "</string></dict></plist>\n"));
+  REQUIRE(ut::writeFile(bundle + "/Contents/MacOS/x", "x"));
+}
+
+std::string readInfo(const harness::CheckedPackage &package) {
+  std::string document, error;
+  REQUIRE(package::writePackageInfo(package.info, document, error));
+  return document;
+}
+
 } // unnamed namespace
 
 TEST("--root packs a folder as pkgbuild does") {
@@ -83,8 +99,11 @@ TEST("--root packs a folder as pkgbuild does") {
            "--scripts", setup.scripts, setup.output});
   CHECK_EQ(result.status, 0);
   CHECK_EQ(result.err, "");
-  CHECK_EQ(result.out, "pkgbuild: Adding top-level preinstall script\n"
-                       "pkgbuild: Wrote package to " +
+  CHECK_EQ(result.out, "pkgbuild: Inferring bundle components from contents "
+                       "of " +
+                           setup.root +
+                           "\npkgbuild: Adding top-level preinstall script\n"
+                           "pkgbuild: Wrote package to " +
                            setup.output + "\n");
 
   const harness::CheckedPackage package = setup.check();
@@ -208,7 +227,7 @@ TEST("usage errors of pkgbuild") {
 
   result = run({"--root", setup.root, "--identifier", "a", "--filter", "(",
                 setup.output});
-  CHECK_CONTAINS(result.err, "bad --filter expression \"(\".");
+  CHECK_CONTAINS(result.err, "Bad --filter expression \"(\".");
 
   CHECK(access(setup.output.c_str(), F_OK) != 0);
 }
@@ -244,4 +263,98 @@ TEST("an output that cannot be used is refused") {
   REQUIRE(chmod((setup.root + "/opt/tool/run").c_str(), 0644) == 0);
   CHECK_EQ(to(setup.output).status, 0);
   setup.check();
+}
+
+TEST("--root lists its bundles, and a component property list changes them") {
+  const Setup setup;
+  writeBundle(setup.root + "/A.app", "a.app", "2.1");
+  writeBundle(setup.root + "/A.app/Contents/PlugIns/P.plugin", "a.plugin",
+              "1");
+  harness::Result result =
+      run({"--root", setup.root, "--identifier", "i", setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out,
+                 "pkgbuild: Adding component at A.app\n"
+                 "pkgbuild: Adding component at A.app/Contents/PlugIns/"
+                 "P.plugin\n");
+  std::string info = readInfo(setup.check());
+  CHECK_CONTAINS(info, "version=\"0\"");
+  CHECK_CONTAINS(info, "<bundle path=\"./A.app\" id=\"a.app\" "
+                       "CFBundleShortVersionString=\"2.1\"/>");
+  CHECK_CONTAINS(info, "<upgrade-bundle>\n        <bundle id=\"a.app\"/>\n"
+                       "    </upgrade-bundle>");
+
+  const std::string list = setup.dir + "/c.plist";
+  result = run({"--analyze", "--root", setup.root, list});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "Writing new component property list to " + list);
+  CHECK_CONTAINS(read(list), "<key>ChildBundles</key>");
+
+  REQUIRE(ut::writeFile(
+      list, "<plist version=\"1.0\"><array><dict>"
+            "<key>RootRelativeBundlePath</key><string>A.app</string>"
+            "<key>BundlePreInstallScriptPath</key><string>preinstall</string>"
+            "</dict></array></plist>\n"));
+  const std::vector<std::string> args = {
+      "--root", setup.root, "--component-plist", list, "--identifier", "i",
+      setup.output};
+  result = run(args);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "of the component a.app needs a scripts folder");
+  std::vector<std::string> withScripts = args;
+  withScripts.insert(withScripts.begin(), {"--scripts", setup.scripts});
+  result = run(withScripts);
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "Reading components from " + list);
+  info = readInfo(setup.check());
+  CHECK_CONTAINS(info, "component-id=\"a.app\" timeout=\"21600\"");
+  CHECK_CONTAINS(info, "<upgrade-bundle/>");
+}
+
+TEST("--component packs bundles, and one gives identifier and version") {
+  const Setup setup;
+  const std::string one = setup.dir + "/apps/One.app";
+  const std::string two = setup.dir + "/apps/sub/Two.app";
+  writeBundle(one, "o.one", "1.2.3.4");
+  writeBundle(two, "o.two", "3");
+  REQUIRE(ut::writeFile(setup.dir + "/apps/other", "x"));
+
+  harness::Result result = run({"--component", one, setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "pkgbuild: Inferred install-location of ");
+  harness::CheckedPackage package = setup.check();
+  CHECK_EQ(package.info.identifier, "o.one");
+  CHECK_EQ(package.info.version, "1.2.3");
+  CHECK_EQ(package.info.installLocation.substr(
+               package.info.installLocation.size() - 5),
+           "/apps");
+  CHECK_EQ(package.payload.count("./other"), 0u);
+  CHECK_EQ(package.info.numberOfFiles, 5u);
+
+  result = run({"--component", one, "--identifier", "i", setup.output});
+  CHECK_EQ(setup.check().info.version, "0");
+  // A given version counts, also with the identifier of the bundle.
+  result = run({"--component", one, "--version", "7", setup.output});
+  CHECK_EQ(setup.check().info.version, "7");
+
+  result = run({"--component", one, "--component", two, setup.output});
+  CHECK_CONTAINS(result.err, "No package identifier specified");
+  result = run({"--component", two, "--component", one, "--identifier", "i",
+                "--install-location", "/Applications", setup.output});
+  CHECK_EQ(result.status, 0);
+  package = setup.check();
+  CHECK_EQ(package.info.installLocation, "/Applications");
+  REQUIRE(package.info.bundles.size() == 2);
+  CHECK_EQ(package.info.bundles[0].path, "./One.app");
+  CHECK_EQ(package.info.bundles[1].path, "./sub/Two.app");
+  CHECK_EQ(package.payload.count("./sub/Two.app/Contents/MacOS/x"), 1u);
+
+  result = run({"--component", setup.dir + "/apps", setup.output});
+  CHECK_CONTAINS(result.err, "is not a valid bundle component");
+  result = run({"--component", setup.dir + "/None.app", setup.output});
+  CHECK_CONTAINS(result.err, "does not exist");
+  result = run({"--component", one, "--root", setup.root, setup.output});
+  CHECK_CONTAINS(result.err, "--root and --component cannot be used together.");
+  result = run({"--component", one, one + "/a.pkg"});
+  CHECK_CONTAINS(result.err, "cannot be written into a packed component");
 }

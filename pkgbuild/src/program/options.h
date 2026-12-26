@@ -17,10 +17,12 @@
 // The command line of pkgbuild:
 //
 //   pkgbuild [options] --root <directory> <package>
+//   pkgbuild [options] --component <bundle> <package>
+//   pkgbuild --analyze --root <directory> <property list>
 //   pkgbuild [options] --nopayload <package>
 //
 // Options are read as getopt_long() does. Of an option that is given twice,
-// the last one counts, except --filter.
+// the last one counts, except --component and --filter.
 
 #include <string>
 #include <vector>
@@ -32,7 +34,8 @@ namespace program {
 struct Options {
   Options()
       : version(false), hasIdentifier(false), hasInstallLocation(false),
-        hasPackageVersion(false), noPayload(false), quiet(false),
+        hasPackageVersion(false), noPayload(false), analyze(false),
+        quiet(false),
         ownership(package::OWNERSHIP_RECOMMENDED) {}
 
   bool version; // --version alone: of this program
@@ -43,8 +46,11 @@ struct Options {
   bool hasPackageVersion; // --version <version>: of the package
   std::string packageVersion;
   std::string root;    // empty without --root
+  std::vector<std::string> components;
+  std::string componentPropertyList; // empty without --component-plist
   std::string scripts; // empty without --scripts
   bool noPayload;
+  bool analyze;
   bool quiet;
   package::Ownership ownership;
   std::vector<std::string> filters;

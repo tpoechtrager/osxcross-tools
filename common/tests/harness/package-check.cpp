@@ -105,8 +105,11 @@ std::string compare(const CheckedPackage &package) {
   if (package.bom.paths.size() != package.payload.size())
     return "the Bom and the payload differ in their number of entries";
 
-  uint64_t blocks = 0;
+  uint64_t blocks = 0, bytes = 0, files = 0;
   std::map<uint32_t, bool> counted;
+  // A package of components has a root without a mode in its Bom, and names
+  // the directories that lead to the components with a type and mode only.
+  bool components = false;
 
   for (const BomPath &path : package.bom.paths) {
     const auto found = package.payload.find(path.path);
@@ -116,6 +119,17 @@ std::string compare(const CheckedPackage &package) {
 
     const CheckedEntry &entry = found->second;
     const std::string name = path.path + ": ";
+
+    if (path.path == "." && path.mode == 0)
+      components = true;
+
+    if (components && (path.flags & 0xf) == 1 && path.type == 2) {
+      if (path.size != 0 || path.mtime != 0 ||
+          path.mode != (path.path == "." ? 0u : 040755u))
+        return name + "a folder between has a size, time or other mode";
+
+      continue;
+    }
 
     if (isCompanion(path.path)) {
       if (path.size != 0 || path.mtime != 0 || (path.flags & 0xf) != 1)
@@ -137,16 +151,20 @@ std::string compare(const CheckedPackage &package) {
     if (path.type == 3 && path.target != entry.data)
       return name + "the link targets differ";
 
+    ++files;
+    bytes += path.size;
+
     if (!counted[path.recordBlock])
       blocks += (path.size + 511) / 512;
 
     counted[path.recordBlock] = true;
   }
 
-  if (package.info.numberOfFiles != package.payload.size())
+  if (package.info.numberOfFiles !=
+      (components ? files : package.payload.size()))
     return "numberOfFiles is wrong";
 
-  if (package.info.installKBytes != blocks / 2)
+  if (package.info.installKBytes != (components ? bytes / 1024 : blocks / 2))
     return "installKBytes is wrong";
 
   return std::string();

@@ -10,8 +10,8 @@ The packages were compared with those of `pkgbuild` of macOS 27.
 |---|---|---|
 | `--root` | ✅ | |
 | `--nopayload` | ✅ | |
-| `--component`, `--component-plist`, `--analyze` | ❌ | |
-| Bundles inside `--root` | ❌ | packed as files, not listed in `PackageInfo` |
+| `--component`, `--component-plist`, `--analyze` | ✅ | |
+| Bundles inside `--root` | ✅ | listed in `PackageInfo`, sorted by their paths |
 | `--scripts` | ✅ | `preinstall` and `postinstall` |
 | `--identifier`, `--version`, `--install-location` | ✅ | |
 | `--ownership` | ✅ | |
@@ -35,6 +35,9 @@ The packages were compared with those of `pkgbuild` of macOS 27.
 | Owner of the files in `Scripts` | your user | `root:wheel` |
 | Modification time before 1970 or after 2106 | cut | error |
 | `--scripts` is a file | packed | error |
+| Component script that is missing or without `--scripts` | written into `PackageInfo` | error |
+| `--version` with the identifier of a `--component` bundle | ignored | used |
+| Order of the bundles | stable, without a visible rule | sorted by path |
 | Bad `--filter` expression | warning, nothing is left out | error |
 | Unknown option | warning, it is ignored | error |
 | Output is a symbolic link | followed | error |
