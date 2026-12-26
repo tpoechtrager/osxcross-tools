@@ -102,6 +102,8 @@ struct Sideband {
 bool stripAttributes(const std::vector<Attribute> &attributes,
                      std::string &error);
 
+// For Finder information or a resource fork, 'error' has a second line that
+// names the attribute and the file.
 bool checkSideband(const std::string &path, Sideband mode, std::string &error);
 
 bool checkMainSideband(const Bundle &bundle, Sideband mode,

@@ -687,6 +687,35 @@ TEST("signed files keep the other extended attributes") {
   }
 }
 
+TEST("-v names the attribute and the file that --strict refuses") {
+  const std::string app = harness::makeMacApp();
+  const std::string file = app + "/Contents/Resources/a.txt";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  addAttribute(file, "com.apple.ResourceFork");
+#ifdef __linux__
+  const std::string name = "user.com.apple.ResourceFork";
+#else
+  const std::string name = "com.apple.ResourceFork";
+#endif
+  const std::string message =
+      app + ": resource fork, Finder information, or similar detritus not "
+            "allowed\n";
+  const std::string detail = "file with invalid attached data: Disallowed "
+                             "xattr " +
+                             name + " found on " + util::getRealPath(file) +
+                             "\n";
+
+  ut::RunResult result = harness::runCodesign({"-vv", "--strict", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, message + detail);
+  CHECK_EQ(harness::runCodesign({"-v", "--strict", app}).err, message);
+
+  result = harness::runCodesign({"-fs", "-", "-v", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, message + detail);
+  CHECK_NOT_CONTAINS(harness::runCodesign({"-fs", "-", app}).err, detail);
+}
+
 TEST("a failed attribute removal restores files and resource forks") {
   const std::string app = harness::makeMacApp();
   const std::string file = app + "/Contents/Resources/a.txt";

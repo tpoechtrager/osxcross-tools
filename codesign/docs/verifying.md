@@ -62,6 +62,13 @@ With `--strict`, a symbolic link must point to a file inside of the app that bel
 or to an existing path in `/System/` or `/Library/`. On Linux, links to `/System/` therefore fail.
 
 Finder information and resource forks are extended attributes.  
+With `-v` as in `-vv --strict`, `codesign` also names the file and the attribute:
+
+```text
+Example.app: resource fork, Finder information, or similar detritus not allowed
+file with invalid attached data: Disallowed xattr user.com.apple.FinderInfo found on /path/to/Example.app/Contents/Resources/data.txt
+```
+
 On Linux and FreeBSD, `codesign` looks for them with the prefix `user.`, such as `user.com.apple.FinderInfo`.  
 It cannot check them on Windows and OpenBSD.
 

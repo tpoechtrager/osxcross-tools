@@ -742,7 +742,9 @@ bool checkSideband(const std::string &path, Sideband sideband,
 
     if (sideband.mode == CHECK_XATTRS) {
       error = "resource fork, Finder information, or similar detritus "
-              "not allowed";
+              "not allowed\nfile with invalid attached data: Disallowed "
+              "xattr " +
+              std::string(name) + " found on " + util::getRealPath(path);
       return false;
     }
 

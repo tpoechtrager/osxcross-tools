@@ -73,6 +73,18 @@ int fail(const std::string &path, const std::string &message) {
   return 1;
 }
 
+// The error of signing or verification. Apple's codesign names the file and
+// the attribute of checkSideband() only with -v.
+int failCheck(const Options &options, const std::string &path,
+              std::string error) {
+  const size_t detail = error.find("\nfile with invalid attached data: ");
+
+  if (detail != std::string::npos && options.verbosity < 1)
+    error.erase(detail, error.find('\n', detail + 1) - detail);
+
+  return fail(path, error);
+}
+
 int failErrno(const std::string &path) {
   return fail(path, platform::getErrorMessage(errno));
 }
@@ -694,7 +706,7 @@ int signBundle(const Options &options, const sign::Options &signOptions,
                                     : options.bundleVersion;
 
   if (!bundle::signBundle(opened.root, bundleOptions, error))
-    return fail(path, error);
+    return failCheck(options, path, error);
 
   if (signOptions.external && !options.dryRun) {
     if (int status = writeDetached(options, output))
@@ -836,7 +848,7 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
     if (!signOptions.external &&
         !bundle::checkSideband(path, signingSideband(options), error))
-      return fail(path, error);
+      return failCheck(options, path, error);
 
     const util::Bytes id = signOptions.signer
                                ? util::Bytes()
@@ -886,7 +898,7 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
     if (!bundle::checkSideband(path, signingSideband(options), error) ||
         !sign::signMachO(data, name, signOptions, error))
-      return fail(path, error);
+      return failCheck(options, path, error);
 
     format = display::getFormat(container);
   }
@@ -1010,7 +1022,7 @@ int verifyFile(const Options &options, const std::string &path) {
 
     if (!bundle::verifyBundle(target, options.deep, version, verifyOptions,
                               bundleResult, error))
-      return fail(path, error);
+      return failCheck(options, path, error);
 
     result = bundleResult.code;
 
@@ -1037,7 +1049,7 @@ int verifyFile(const Options &options, const std::string &path) {
       std::string error;
 
       if (!bundle::checkSideband(path, bundle::CHECK_XATTRS, error))
-        return fail(path, error);
+        return failCheck(options, path, error);
     }
 
     plain = !isImage && isGeneric(data);
