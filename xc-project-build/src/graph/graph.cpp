@@ -31,11 +31,13 @@ struct Builder {
   const std::vector<project::Project> &projects;
   bool implicitDependencies;
   Graph &graph;
+  const DependencyFilter &filter;
   std::map<Key, size_t> indexes;
 
   Builder(const std::vector<project::Project> &all, bool implicit,
-          Graph &result)
-      : projects(all), implicitDependencies(implicit), graph(result) {}
+          Graph &result, const DependencyFilter &applies)
+      : projects(all), implicitDependencies(implicit), graph(result),
+        filter(applies) {}
 
   // The project whose path is that of the file reference of another
   // project (containerPortal of a proxy).
@@ -109,6 +111,10 @@ struct Builder {
       auto dependency = project.targetDependencies.find(id);
 
       if (dependency == project.targetDependencies.end())
+        continue;
+
+      if (!dependency->second.platformFilters.empty() && filter &&
+          !filter(project, *key.second, dependency->second))
         continue;
 
       Key found(nullptr, nullptr);
@@ -231,9 +237,10 @@ struct Builder {
 
 bool buildGraph(const std::vector<Root> &roots,
                 const std::vector<project::Project> &projects,
-                bool implicitDependencies, Graph &graph, std::string &error) {
+                bool implicitDependencies, Graph &graph, std::string &error,
+                const DependencyFilter &filter) {
   graph = Graph();
-  Builder builder(projects, implicitDependencies, graph);
+  Builder builder(projects, implicitDependencies, graph, filter);
   std::vector<size_t> rootIndexes;
 
   for (const Root &root : roots)

@@ -102,6 +102,31 @@ TEST("catalyst: platform filters take maccatalyst, not ios or macos") {
   CHECK_NOT_CONTAINS(out, "-framework Cocoa");
 }
 
+TEST("catalyst: a filtered dependency is not built") {
+  const std::string dir = harness::copyProject("catalyst");
+  const std::string file = dir + "/catalyst.xcodeproj/project.pbxproj";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+
+  // The dependency of capp on cbundle, only for iOS.
+  const std::string dependency =
+      "isa = PBXTargetDependency;\n\t\t\ttarget = 6CDC54C85283D9CCB97A6BA1;";
+  const size_t at = text.find(dependency);
+  REQUIRE(at != std::string::npos);
+  text.insert(at, "platformFilter = ios; ");
+  REQUIRE(ut::writeFile(file, text));
+
+  const auto build = [&dir](const std::string &destination) {
+    return dryRun({"-target", "capp", "-sdk", destination}, dir);
+  };
+
+  CHECK_CONTAINS(build("iphoneos"), "bundle.m");
+  CHECK_NOT_CONTAINS(build("macosx"), "bundle.m");
+  CHECK_NOT_CONTAINS(dryRun({"-scheme", "capp", "-destination", Destination},
+                            dir),
+                     "bundle.m");
+}
+
 TEST("catalyst: the destinations and SDKs that build for it") {
   const std::string triple = "-apple-ios15.0-macabi";
 

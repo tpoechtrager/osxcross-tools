@@ -24,6 +24,7 @@
 //     the targets whose products its Frameworks phase links, found by the
 //     file name of the product or through a PBXReferenceProxy.
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -52,12 +53,20 @@ struct Root {
   const project::Target *target;
 };
 
+// Whether a target dependency with platform filters applies to the platform
+// that the target is built for.
+using DependencyFilter = std::function<bool(const project::Project &,
+                                            const project::Target &,
+                                            const project::TargetDependency &)>;
+
 // Builds the graph of the roots and everything they depend on. projects
-// are all projects that dependencies may point into. False with a message
-// if the dependencies form a cycle.
+// are all projects that dependencies may point into. Without filter, all
+// dependencies apply. False with a message if the dependencies form a
+// cycle.
 bool buildGraph(const std::vector<Root> &roots,
                 const std::vector<project::Project> &projects,
-                bool implicitDependencies, Graph &graph, std::string &error);
+                bool implicitDependencies, Graph &graph, std::string &error,
+                const DependencyFilter &filter = DependencyFilter());
 
 // The build phases of a target in their order.
 std::vector<const project::BuildPhase *>

@@ -25,6 +25,7 @@
 
 #include <unistd.h>
 
+#include "build/defaults.h"
 #include "build/install.h"
 #include "build/settings.h"
 #include "common/base/util/build-info.h"
@@ -526,13 +527,32 @@ bool makeTargets(const project::Container &container,
   for (const SelectedTarget &selected : selection.targets)
     roots.push_back({selected.project, selected.target});
 
+  build::Request request = selection.request;
+  request.action = getScriptAction(request.action);
   graph::Graph targetGraph;
   std::string error;
   const bool implicit =
       selection.scheme && selection.scheme->buildImplicitDependencies;
 
+  // Whether the platform filters of a dependency have the platform of the
+  // target that depends.
+  const auto applies = [&request](const project::Project &project,
+                                  const project::Target &target,
+                                  const project::TargetDependency &dependency) {
+    build::TargetSettings settings;
+    std::string ignored;
+
+    if (!build::makeSettings(project, target, request, settings, ignored))
+      return true;
+
+    const sdk::Platform *platform = build::getPlatform(settings.table);
+    const std::vector<std::string> &filters = dependency.platformFilters;
+    return !platform || std::find(filters.begin(), filters.end(),
+                                  platform->platformFilter) != filters.end();
+  };
+
   if (!graph::buildGraph(roots, container.projects, implicit, targetGraph,
-                         error)) {
+                         error, applies)) {
     printError(error);
     return false;
   }
@@ -540,8 +560,6 @@ bool makeTargets(const project::Container &container,
   for (const std::string &warning : targetGraph.warnings)
     std::cerr << "xcodebuild: warning: " << warning << std::endl;
 
-  build::Request request = selection.request;
-  request.action = getScriptAction(request.action);
   std::vector<build::Request> nodeRequests;
   std::vector<build::TargetSettings> nodeSettings;
 
