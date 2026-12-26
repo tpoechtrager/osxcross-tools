@@ -12,7 +12,7 @@
 #                  OPTLIBS="names" or OPTLIBS=all selects them for every platform, and a failure is an error
 #   make rt-all    every runtime again
 #   make check     self tests: arm64, arm64e, armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the tests of
-#                  split-libc.py, symbol-variants.py and the emulated arm64 instructions (tests/native-emulate), on
+#                  split-libc.py, symbol-variants.py, fetch.sh and the emulated arm64 instructions (tests/native-emulate), on
 #                  Linux tests/mode.sh (choice of the mode) and tests/interface.sh, then native: x86_64 and i386 on an x86_64 Linux host,
 #                  arm64, arm64_32 and armv7 on an aarch64 Linux host (armv7 needs a CPU with AArch32). macOS:
 #                  Unicorn only; native and rt are skipped there
@@ -65,6 +65,7 @@ check: loader
 	MACHO_RUN_NATIVE=0 MACHO_RUN_ARCH=x86_64 tests/selftest.sh
 	MACHO_RUN_NATIVE=0 MACHO_RUN_ARCH=i386 tests/selftest.sh
 	tests/binfmt-magic.sh
+	tests/fetch-test.sh
 	python3 tests/split-libc-test.py
 	python3 tests/symbol-variants-test.py
 	python3 tests/symbol-variants-test.py
