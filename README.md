@@ -1,61 +1,56 @@
 # osxcross-tools
 
-Tools for working with Apple SDKs, Xcode projects, Mach-O binaries and installer packages.  
-You can build each tool separately or use them together with [OSXCross](https://github.com/tpoechtrager/osxcross).
+These tools work with files of Apple's developer platforms on Linux, \*BSD and other systems. You do not need a Mac.  
+For example, you can extract an SDK from Xcode, build an Xcode project, sign an app or run a macOS program.
+
+Most of the tools work on their own. `xc-project-build` needs [OSXCross](https://github.com/tpoechtrager/osxcross),  
+a compiler toolchain for Apple's platforms.
 
 ## Contents
 
 - [Tools](#tools)
 - [Building](#building)
+- [First steps](#first-steps)
 - [Development](#development)
 - [License](#license)
 
 ## Tools
 
-| Tool | Use it to |
+| Tool | What it does |
 |---|---|
-| [xc-sdk-gen](xc-sdk-gen/README.md) | Extract SDKs from Xcode and Command Line Tools downloads. |
-| [xc-unpack](xc-unpack/README.md) | Browse and extract Apple archives, disk images and APFS containers. |
-| [xc-project-build](xc-project-build/README.md) | Build Xcode projects and workspaces with OSXCross. |
-| [codesign](codesign/README.md) | Sign and verify binaries, bundles and disk images. |
-| [pkgutil](pkgutil/README.md) | Inspect, expand and reassemble installer packages. |
-| [productsign](productsign/README.md) | Sign installer packages with an installer identity. |
-| [macho-run](macho-run/README.md) | Run Mach-O command-line programs on Linux, natively or with CPU emulation. |
+| [xc-sdk-gen](xc-sdk-gen/README.md) | Extracts SDKs from Xcode and Command Line Tools downloads. |
+| [xc-unpack](xc-unpack/README.md) | Lists and extracts Apple archives, installer packages and disk images. |
+| [xc-project-build](xc-project-build/README.md) | Builds Xcode projects and workspaces with OSXCross. |
+| [codesign](codesign/README.md) | Signs programs, apps and disk images, and checks signatures. |
+| [productsign](productsign/README.md) | Signs installer packages. |
+| [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
+| [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
+
+`codesign`, `productsign` and `pkgutil` take the same options as Apple's tools.  
+`xc-project-build` takes those of `xcodebuild`.
 
 ## Building
 
-### Build dependencies
+`macho-run` has its own [build instructions](macho-run/README.md#building). This section is for the other tools.
 
-These requirements apply to all projects except [macho-run](macho-run/README.md#building), which is built separately.
-
-- GNU `make` (`gmake` on BSD)
-- `clang` or `gcc` with C++11 support
-- `wget` or `curl` if any of the optional compression libraries are missing
-
-On Debian and Ubuntu, install the build dependencies with
+You need GNU Make and Clang or GCC. On Debian and Ubuntu, install everything with
 
 ```sh
 sudo apt install build-essential curl liblzma-dev libdeflate-dev libbz2-dev libssl-dev
 ```
 
-Tools that need compression use compatible system versions of `liblzma`, `libdeflate` and `libbz2`.  
-If a library is missing or fails the build checks, the build downloads and compiles it from source.
+On BSD systems, use `gmake` instead of `make` in the commands below.
 
-See [library options](common/docs/building.md#variables-of-the-formats-library) for offline builds.
-
-OpenSSL (`libssl-dev`) is optional.  
-If neither OpenSSL nor LibreSSL passes the build tests, the tools use the built-in crypto backend.
-
-### Building and installing
-
-Run these commands from the repository root.
+Then build and install the tools:
 
 ```sh
 make
 make install PREFIX="$HOME/.local"
 ```
 
-To build and install just `xc-sdk-gen`, run
+The programs are now in `~/.local/bin`. Without `PREFIX`, they go into `/usr/local/bin`.
+
+To build a single tool, run the same commands in its directory:
 
 ```sh
 cd xc-sdk-gen
@@ -63,20 +58,42 @@ make
 make install PREFIX="$HOME/.local"
 ```
 
+### Libraries
+
+All libraries are optional:
+
+- **`liblzma`, `libdeflate` and `libbz2`:** if one is missing, the build downloads and compiles it.  
+  This needs `curl` or `wget`.  
+  For a build without a network connection, [provide the source code](common/docs/building.md#variables-of-the-formats-library).
+- **OpenSSL or LibreSSL:** without them, the tools use their own cryptographic functions.
+
+## First steps
+
+- [Extract an SDK for OSXCross](xc-sdk-gen/README.md#extracting-an-sdk-from-xcode)
+- [Build an Xcode project](xc-project-build/README.md)
+- [Sign a program or an app](codesign/README.md)
+- [Sign an installer package](productsign/README.md#signing-a-package)
+- [Compile and run a small macOS program](macho-run/README.md#compiling-a-first-test)
+
 ## Development
 
-Run `make check` to test the six tools, their libraries and the test runner.  
-Run `make -C macho-run check` separately.
+Run the tests of all tools except `macho-run`. They need Python 3:
+
+```sh
+make check
+```
+
+`make -C macho-run check` runs the tests of `macho-run`.
 
 | Guide | Covers |
 |---|---|
-| [common](common/README.md) | Choosing modules, linking libraries and adding shared code. |
-| [test-framework](test-framework/README.md) | Writing and running C++ tests. |
-| [Coding style](CODING_STYLE.md) | Language versions, portability and project conventions. |
+| [common](common/README.md) | The code that the tools share. |
+| [test-framework](test-framework/README.md) | Writing and running tests. |
+| [CODING_STYLE.md](CODING_STYLE.md) | Rules for the C++ code. |
 
 ## License
 
-See [LICENSE](LICENSE) and the license files in each project.  
+Each directory contains its own license file. [LICENSE](LICENSE) has an overview.  
 `macho-run` and its runtime have separate [license terms](macho-run/docs/development/licenses.md).
 
 Apple, Xcode and macOS are trademarks of Apple Inc.  
