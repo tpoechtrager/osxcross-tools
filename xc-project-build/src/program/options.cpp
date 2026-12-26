@@ -94,8 +94,15 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       values = &options.targets;
     else if (arg == "-configuration")
       value = &options.configuration;
-    else if (arg == "-sdk")
+    else if (arg == "-sdk") {
+      // Without a value, -version prints all SDKs.
+      if (i + 1 >= args.size()) {
+        options.sdkVersions = true;
+        continue;
+      }
+
       value = &options.sdk;
+    }
     else if (arg == "-arch")
       values = &options.archs;
     else if (arg == "-destination")
@@ -141,6 +148,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.list = true;
     else if (arg == "-json")
       options.json = true;
+    else if (arg == "-version")
+      options.xcodeVersion = true;
     else if (arg == "-showBuildSettings")
       options.showBuildSettings = true;
     else if (arg == "-dry-run" || arg == "-n")
@@ -170,6 +179,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 }
 
 bool checkOptions(const Options &options, std::string &error) {
+  if (options.sdkVersions) {
+    error = "option '-sdk' requires an argument";
+    return false;
+  }
+
   if (!options.project.empty() && !options.workspace.empty()) {
     error = "The -project and -workspace options cannot be used together.";
     return false;

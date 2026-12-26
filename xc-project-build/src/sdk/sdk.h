@@ -73,6 +73,11 @@ bool readSDK(const std::string &path, SDK &sdk, std::string &error);
 // --show-sdk-path" resolves. False with a message if it cannot be found.
 bool findSDK(const std::string &nameOrPath, SDK &sdk, std::string &error);
 
+// The SDKs that xcrun finds for the known platforms and those next to
+// them in the same directory, without symbolic links, sorted by platform
+// name as -showsdks lists them and then by version.
+std::vector<SDK> listSDKs();
+
 // A version as a number with two digits for the minor and patch versions,
 // using only the first 'components' parts: "26.5" -> "260500" with 2 or 3
 // (SDK_VERSION_MINOR, SDK_VERSION_ACTUAL), "260000" with 1

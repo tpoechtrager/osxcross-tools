@@ -14,7 +14,9 @@
 
 #include "sdk/sdk.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -164,6 +166,55 @@ bool findSDK(const std::string &nameOrPath, SDK &sdk, std::string &error) {
   }
 
   return readSDK(util::trimSpace(output), sdk, error);
+}
+
+std::vector<SDK> listSDKs() {
+  std::set<std::string> dirs;
+  std::set<std::string> seen;
+  std::vector<SDK> sdks;
+
+  const auto add = [&](const std::string &path) {
+    SDK sdk;
+    std::string error;
+
+    if (seen.insert(util::getRealPath(path)).second &&
+        readSDK(path, sdk, error))
+      sdks.push_back(sdk);
+  };
+
+  for (const Platform &platform : getPlatforms()) {
+    SDK sdk;
+    std::string error;
+
+    if (findSDK(platform.name, sdk, error))
+      dirs.insert(util::getDirName(sdk.path));
+  }
+
+  for (const std::string &dir : dirs) {
+    std::vector<std::string> names;
+    util::listDirectory(dir, names);
+    std::sort(names.begin(), names.end());
+
+    for (const std::string &name : names) {
+      const std::string path = util::joinPath(dir, name);
+
+      if (util::endsWith(name, ".sdk") && !util::isSymlink(path))
+        add(path);
+    }
+  }
+
+  std::stable_sort(sdks.begin(), sdks.end(), [](const SDK &a, const SDK &b) {
+    // Byte order is that of -showsdks: DriverKit, iOS, ..., watchOS.
+    const std::string nameA = a.platform->displayName;
+    const std::string nameB = b.platform->displayName;
+
+    if (nameA != nameB)
+      return nameA < nameB;
+
+    return strtod(a.version.c_str(), nullptr) <
+           strtod(b.version.c_str(), nullptr);
+  });
+  return sdks;
 }
 
 std::string formatVersionNumber(const std::string &version,

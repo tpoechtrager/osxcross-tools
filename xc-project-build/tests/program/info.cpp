@@ -1,0 +1,80 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+
+// -version, which needs no project.
+// The formats are those of Apple's xcodebuild 27.3; -version without -sdk
+// is that of the xcodebuild of OSXCross.
+
+#include <string>
+#include <vector>
+
+#include "harness/program.h"
+#include "harness/sdk.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+ut::RunResult runWithSDKs(const std::vector<std::string> &args) {
+  return harness::runProgram(args, "",
+                             {"PATH=" + harness::makeFakeSDKs() +
+                              ":/usr/bin:/bin"});
+}
+
+std::string getSDKBlock() {
+  const std::string path = harness::fakeSDKPath("macosx");
+  return "MacOSX26.5.sdk -  (macosx26.5)\n"
+         "SDKVersion: 26.5\n"
+         "Path: " + path + "\n"
+         "PlatformVersion: 26.5\n"
+         "PlatformPath: " + ut::tmpDir() + "\n"
+         "ProductBuildVersion: 25F70\n\n";
+}
+
+} // unnamed namespace
+
+TEST("info: -version names the Xcode of the settings") {
+  const ut::RunResult result = runWithSDKs({"-version", "Path"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, std::string("Xcode 26.6\nBuild version 17F113\n"));
+}
+
+TEST("info: -version -sdk prints the block of the SDK or the values") {
+  ut::RunResult result = runWithSDKs({"-version", "-sdk", "macosx"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, getSDKBlock());
+
+  result = runWithSDKs({"-sdk", "macosx", "-version", "ProductBuildVersion",
+                        "NoSuchField", "SDKVersion"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, std::string("25F70\n26.5\n"));
+
+  result = runWithSDKs({"-version", "-sdk", "nosuch"});
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_CONTAINS(result.err, "xcodebuild: error: SDK \"nosuch\" cannot be "
+                             "located.");
+}
+
+TEST("info: -version -sdk without a name prints every SDK") {
+  const ut::RunResult result = runWithSDKs({"-version", "-sdk"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "iPhoneOS26.5.sdk -  (iphoneos26.5)\n");
+  CHECK_CONTAINS(result.out, getSDKBlock());
+}
+
+TEST("info: -sdk without a value needs -version") {
+  const ut::RunResult result = runWithSDKs({"-list", "-sdk"});
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_CONTAINS(result.err, "option '-sdk' requires an argument");
+}

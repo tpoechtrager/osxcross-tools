@@ -33,6 +33,7 @@
 #include "graph/graph.h"
 #include "graph/header-maps.h"
 #include "plan/plan.h"
+#include "program/info.h"
 #include "program/list.h"
 #include "program/options.h"
 #include "program/selection.h"
@@ -101,6 +102,7 @@ void printUsage(const std::string &name) {
                "  -dry-run, -n               print the steps without running "
                "them\n"
                "  -showBuildSettings [-json] print the build settings\n"
+               "  -version [-sdk ...]        print the Xcode or SDK versions\n"
                "  --version                  print the commit and build date\n"
                "                             of this program\n";
 }
@@ -870,6 +872,11 @@ int run(int argc, char **argv) {
     std::cout << util::formatBuildInfo(ProgramName);
     return 0;
   }
+
+  int status = SUCCEEDED;
+
+  if (runInfoOption(options, status))
+    return status;
 
   if (!checkOptions(options, error)) {
     printError(error);

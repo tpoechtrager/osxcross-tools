@@ -30,6 +30,10 @@
 
 namespace build {
 
+// The Xcode that the settings and -version report.
+extern const char *const XcodeVersion;      // "26.6"
+extern const char *const XcodeBuildVersion; // "17F113"
+
 const char *const UnitTestProductType =
     "com.apple.product-type.bundle.unit-test";
 

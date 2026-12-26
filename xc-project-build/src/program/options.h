@@ -35,7 +35,8 @@ struct Options {
   Options()
       : allTargets(false), list(false), json(false),
         showBuildSettings(false), dryRun(false), quiet(false),
-        verbose(false), version(false), jobs(0) {}
+        verbose(false), version(false), xcodeVersion(false),
+        sdkVersions(false), jobs(0) {}
 
   std::string project;
   std::string workspace;
@@ -62,6 +63,9 @@ struct Options {
   // --version, which Apple's xcodebuild does not have; the arguments
   // after it are not read. Its -version is something else.
   bool version;
+  // Apple's -version, and whether -sdk has no value.
+  bool xcodeVersion;
+  bool sdkVersions;
   int jobs;
 };
 
