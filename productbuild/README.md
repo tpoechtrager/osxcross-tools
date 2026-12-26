@@ -1,0 +1,79 @@
+# productbuild
+
+`productbuild` builds macOS product archives (`.pkg`) without a Mac: one installer for one or more  
+component packages. It takes the options of Apple's `productbuild` and runs on Linux, \*BSD and  
+macOS.
+
+## Status
+
+See [What works and what does not](docs/status.md).
+
+## Contents
+
+- [Building a product](#building-a-product)
+- [Distributions and requirements](#distributions-and-requirements)
+- [Signing](#signing)
+- [License](#license)
+
+## Building a product
+
+[Build](../README.md#building) `productbuild`, then put packages of  
+[pkgbuild](../pkgbuild/README.md) into a product:
+
+```sh
+./productbuild --package Tool.pkg --package Data.pkg /opt/data Installer.pkg
+```
+
+A path behind a package is where its files are installed.  
+`--identifier <id>` and `--version <version>` name the product.
+
+## Distributions and requirements
+
+The `Distribution` of a product tells the installer what to install and on which systems.  
+`--synthesize` writes the one that a product of these packages would get:
+
+```sh
+./productbuild --synthesize --package Tool.pkg Distribution.xml
+```
+
+`--product <plist>` adds requirements with the keys of Apple's `productbuild`: `os`, `arch`, `ram`,  
+`home`, `bundle`, `all-bundles`, `gl-renderer`, `cl-device`, `metal-device`,  
+`single-graphics-device` and `sysctl-requirements`:
+
+```xml
+<plist version="1.0">
+<dict>
+  <key>os</key><array><string>12.0</string></array>
+  <key>arch</key><array><string>arm64</string></array>
+</dict>
+</plist>
+```
+
+```sh
+./productbuild --product requirements.plist --package Tool.pkg Installer.pkg
+```
+
+## Signing
+
+`--sign` signs the product with a "Developer ID Installer" identity, as  
+[productsign](../productsign/README.md) does, which describes how to get the identity and where  
+`--keychain` looks for it:
+
+```sh
+./productbuild --package Tool.pkg --sign "Developer ID Installer" --keychain identity.p12 \
+  Installer.pkg
+```
+
+The password of the file is asked for, or comes from `OSXCROSS_TOOLS_PRODUCTBUILD_PASSWORD` or  
+`OSXCROSS_TOOLS_PRODUCTBUILD_PASSWORD_FILE` (extension).  
+The signature gets a time stamp from Apple unless `--timestamp=none` is given.  
+`--timestamp=<url>` or `OSXCROSS_TOOLS_PRODUCTBUILD_TIMESTAMP_URL` names another server  
+(extension). With `SOURCE_DATE_EPOCH` set (extension), the same input gives the same product.
+
+A downloaded installer that is not signed with a Developer ID certificate and notarized is  
+blocked by macOS at first.
+
+## License
+
+GPL-2.0-only with an exception for linking with OpenSSL and LibreSSL.  
+See [COPYING](COPYING).

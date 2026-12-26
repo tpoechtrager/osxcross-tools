@@ -1,0 +1,66 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see productbuild/COPYING.                   *
+ ***********************************************************************/
+
+#ifndef PRODUCTBUILD_PROGRAM_OPTIONS_H
+#define PRODUCTBUILD_PROGRAM_OPTIONS_H
+
+// The command line of productbuild:
+//
+//   productbuild [options] --package <package> [<location>] ... <product>
+//   productbuild --synthesize [options] --package <package> ...
+//                <distribution>
+//
+// Options are read as getopt_long() does. Of an option that is given twice,
+// the last one counts, except --package, --keychain and --cert.
+
+#include <string>
+#include <vector>
+
+#include "common/formats/package/signing.h"
+
+namespace program {
+
+// A package that goes into the product.
+struct Input {
+  std::string path;
+  std::string location; // where to install it; empty: not given
+};
+
+struct Options {
+  Options() : version(false), synthesize(false), quiet(false), sign(false) {}
+
+  bool version; // --version alone: of this program
+  bool synthesize;
+  std::vector<Input> packages;
+  std::string requirements;   // --product; empty without it
+  std::string identifier;     // of the product; empty without --identifier
+  std::string productVersion; // empty without --version
+  std::string ui;             // empty without --ui
+  bool quiet;
+  bool sign; // --sign
+  // What --sign, --keychain, --cert and --timestamp ask for.
+  package::SigningRequest signing;
+  std::string output;
+};
+
+extern const char *const Usage;
+
+// Reads the arguments after the program name. False with the message, without
+// the "productbuild: " prefix, in 'error' (empty if only the usage is to be
+// shown). 'usage' says whether the usage follows the message.
+bool parseOptions(const std::vector<std::string> &args, Options &options,
+                  std::string &error, bool &usage);
+
+} // namespace program
+
+#endif // PRODUCTBUILD_PROGRAM_OPTIONS_H
