@@ -85,9 +85,15 @@ TEST("programs: CC compiles C and, without CPLUSPLUS, C++") {
   // The link is that of LDPLUSPLUS.
   CHECK(has(result, "    xcrun clang++ "));
 
-  result = dryRun("cxx-tool", {cc, cxx});
+  result = dryRun("cxx-tool", {cc, cxx, "analyze"});
   CHECK(has(result, cxxPath + "c++"));
   CHECK(!has(result, ccPath));
+  // The analyzer runs it too.
+  const size_t analyze = result.out.find("Analyze ");
+  REQUIRE(analyze != std::string::npos);
+  CHECK_CONTAINS(result.out.substr(analyze, result.out.find("\n\n", analyze) -
+                                                analyze),
+                 cxxPath + "c++");
 
   result = dryRun("tool", {cxx});
   CHECK(has(result, "    xcrun clang -x c "));

@@ -18,6 +18,7 @@
   iOS was not tested on a device.
 - **Actions:** you cannot run tests, and `-exportArchive` does not exist.  
   `install` and `archive` have [limits of their own](installing.md#differences-from-xcode).
+- **Static analyzer:** the `CLANG_ANALYZER_*` settings that choose checkers have no effect.
 - **Platforms:** Mac Catalyst is not supported.
 - **Destinations:** you can choose a platform and an architecture, but not a certain device or simulator.  
   `-showdestinations` lists no devices.

@@ -196,6 +196,18 @@ bool selectTargets(const Options &options,
     }
   }
 
+  // The action analyze is a build with the deep analyzer; scripts see
+  // ACTION=build.
+  const bool analyzes = request.action == "analyze";
+
+  if (analyzes) {
+    request.action = "build";
+    request.overrides.push_back(
+        std::make_pair("RUN_CLANG_STATIC_ANALYZER", "YES"));
+    request.overrides.push_back(
+        std::make_pair("CLANG_STATIC_ANALYZER_MODE", "deep"));
+  }
+
   // The build finds an SDK that -sdk gives as a path by its path, not by
   // the name that "Build settings from command line" shows.
   if (options.sdk.find('/') != std::string::npos) {
@@ -235,6 +247,8 @@ bool selectTargets(const Options &options,
     if (request.configuration.empty())
       request.configuration = installs
                                   ? selection.scheme->archiveConfiguration
+                              : analyzes
+                                  ? selection.scheme->analyzeConfiguration
                                   : selection.scheme->launchConfiguration;
     else
       checkConfiguration(container.projects[0], /*warn=*/false, selection);
@@ -250,8 +264,10 @@ bool selectTargets(const Options &options,
                              build::getDerivedDataName(container.path));
 
     for (const project::BuildableReference *buildable :
-         selection.scheme->getBuildables(installs ? project::ARCHIVE
-                                                  : project::RUN)) {
+         selection.scheme->getBuildables(
+             installs   ? project::ARCHIVE
+             : analyzes ? project::ANALYZE
+                        : project::RUN)) {
       SelectedTarget selected;
 
       if (!resolveBuildable(container, *selection.scheme, *buildable,

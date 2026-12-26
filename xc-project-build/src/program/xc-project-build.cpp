@@ -103,8 +103,8 @@ void printUsage(std::ostream &out, const std::string &name) {
 // The full help: the usage and the options.
 void printHelp(std::ostream &out, const std::string &name) {
   printUsage(out, name);
-  out << "\nBuild actions: build (default), clean, install, installhdrs, "
-         "archive\n"
+  out << "\nBuild actions: build (default), analyze, clean, install, "
+         "installhdrs, archive\n"
          "\nOptions:\n"
          "  -configuration <name>      build this configuration\n"
          "  -sdk <sdkname>|<sdkpath>   build with this SDK\n"
@@ -510,7 +510,9 @@ void addHostSigning(const std::vector<exec::Target> &targets,
 // ACTION as the scripts of a build see it (measured with Xcode 27.3).
 // -showBuildSettings shows the action itself.
 std::string getScriptAction(const std::string &action) {
-  return action == "archive" ? "install" : action;
+  return action == "archive"   ? "install"
+         : action == "analyze" ? "build"
+                               : action;
 }
 
 // The targets to build with their dependencies, in build order, with
@@ -825,7 +827,8 @@ getReferencedFiles(const project::Container &container,
 
 // The actions that build the targets.
 bool isBuildAction(const std::string &action) {
-  return action == "build" || build::isInstallAction(action);
+  return action == "build" || action == "analyze" ||
+         build::isInstallAction(action);
 }
 
 // The name of an action in the line with its result.
@@ -836,6 +839,8 @@ std::string getResultName(const std::string &action) {
     return "INSTALL HEADERS";
   if (action == "archive")
     return "ARCHIVE";
+  if (action == "analyze")
+    return "ANALYZE";
   if (action == "clean")
     return "CLEAN";
   return "BUILD";
@@ -1136,8 +1141,8 @@ int run(int argc, char **argv) {
     for (const std::string &action : options.actions) {
       if (!isBuildAction(action) && action != "clean") {
         std::cerr << getOwnName(argv[0]) << ": error: the action '" << action
-                  << "' is not supported; only build, clean, install, "
-                     "installhdrs and archive are"
+                  << "' is not supported; only build, analyze, clean, "
+                     "install, installhdrs and archive are"
                   << std::endl;
         return USAGE_ERROR;
       }

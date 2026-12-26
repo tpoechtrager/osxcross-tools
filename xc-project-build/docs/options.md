@@ -10,9 +10,13 @@
 xc-project-build [options] [<setting>=<value>...] [<action>...]
 ```
 
-The actions are `build`, `clean`, `install`, `installhdrs` and `archive`  
+The actions are `build`, `analyze`, `clean`, `install`, `installhdrs` and `archive`  
 ([Installing and archiving](installing.md)). Without an action, `xc-project-build` builds.  
 Several actions run in the given order.
+
+`analyze` builds and runs the static analyzer of Clang on each source. It prints the warnings,  
+and the build succeeds with them. With a scheme, it uses the configuration and targets of its  
+Analyze action. `RUN_CLANG_STATIC_ANALYZER=YES` analyzes in `build`, without the slower checks.
 
 ## What to build
 

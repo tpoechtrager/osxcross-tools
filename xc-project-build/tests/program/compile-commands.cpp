@@ -91,3 +91,34 @@ TEST("compile commands: a build writes them too") {
   CHECK_EQ(result.exitCode, 0);
   CHECK(readDatabase(dir + "/db.json").size() > 0u);
 }
+
+TEST("compile commands: written sources, but not the analyzer") {
+  const std::string bin = harness::makeFakeToolchain();
+  const auto getFiles = [&bin](const std::string &project,
+                               const std::string &target) {
+    const std::string dir = harness::copyProject(project);
+    const ut::RunResult result = harness::runProgram(
+        {"-target", target, "-dry-run", "-compileCommands", "c.json",
+         "ARCHS=arm64", "analyze"},
+        dir, {"PATH=" + bin + ":/usr/bin:/bin"});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.out, "--analyze ");
+    const json::Value database = readDatabase(dir + "/c.json");
+    std::string files;
+
+    for (const json::Value &entry : database.values) {
+      CHECK_NOT_CONTAINS(getArguments(entry), "--analyze ");
+      files += entry["file"].string + "\n";
+    }
+
+    return files;
+  };
+
+  const std::string rules = getFiles("rules", "App");
+  CHECK_CONTAINS(rules, "/main.c\n");
+  CHECK_CONTAINS(rules, "/DerivedSources/one.c\n");
+  CHECK_CONTAINS(rules, "/DerivedSources/arm64/two.c\n");
+  const std::string lex = getFiles("lexyacc", "Parser");
+  CHECK_CONTAINS(lex, "/DerivedSources/y.tab.c\n");
+  CHECK_CONTAINS(lex, "/DerivedSources/scan.yy.c\n");
+}

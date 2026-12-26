@@ -33,6 +33,7 @@
 #include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
+#include "plan/analyze.h"
 #include "plan/build-rules.h"
 #include "plan/legacy.h"
 #include "plan/lex-yacc.h"
@@ -1138,6 +1139,7 @@ struct Planner {
       c.push_back("-D" + definition);
 
     append(c, getList(archTable, "GCC_OTHER_CFLAGS_NOT_USED_IN_PRECOMPS"));
+    const std::vector<std::string> arguments = c;
     append(c, {"-MMD", "-MT", "dependencies", "-MF", base + ".d",
                "--serialize-diagnostics", base + ".dia", "-c", source.path,
                "-o", object});
@@ -1151,6 +1153,33 @@ struct Planner {
       step.inputs.push_back(compiler.file);
     step.outputs = {object};
     step.dependencyFile = base + ".d";
+
+    if (isAnalyzed(archTable, source.language))
+      // A copy: the step moves when the next one is added.
+      analyze(source, arch, arguments, std::vector<std::string>(step.inputs),
+              getStem(object));
+  }
+
+  // The step of the static analyzer for a file that is compiled with
+  // 'command'. Its result is a property list; warnings are printed.
+  void analyze(const Source &source, const std::string &arch,
+               std::vector<std::string> command,
+               std::vector<std::string> inputs,
+               const std::string &name) {
+    const std::string dir = util::joinPath(
+        table.get("TARGET_TEMP_DIR"), "StaticAnalyzer/" + project.name + "/" +
+                                          target.name + "/normal/" + arch);
+    const std::string plist = util::joinPath(dir, name + ".plist");
+    const std::string dependencies = util::joinPath(dir, name + ".d");
+    Step &step = addStep(getAnalyzeKind(table),
+                         getTitlePath(source.path) + " normal " + arch);
+    append(command, getAnalyzerFlags(table));
+    append(command, {"-MMD", "-MT", "dependencies", "-MF", dependencies,
+                     "--analyze", source.path, "-o", plist});
+    step.command = command;
+    step.inputs = inputs;
+    step.outputs = {plist};
+    step.dependencyFile = dependencies;
   }
 
   // The flags of the files in the Frameworks phase. 'files' receives the
@@ -2864,7 +2893,7 @@ struct Planner {
     const std::string overlay = getOverlayPath();
 
     for (Step &step : steps) {
-      if (step.kind != "CompileC")
+      if (step.kind != "CompileC" && !util::startsWith(step.kind, "Analyze"))
         continue;
 
       append(step.inputs, headers);
