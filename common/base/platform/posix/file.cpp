@@ -193,6 +193,11 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data) {
   return fd >= 0 && readAll(fd, data);
 }
 
+bool readStandardInput(std::vector<uint8_t> &data) {
+  const int fd = dup(STDIN_FILENO);
+  return fd >= 0 && readAll(fd, data);
+}
+
 bool readRegularFile(const std::string &path, std::vector<uint8_t> &data) {
   // Without O_NONBLOCK, open() waits for a writer of a FIFO. The flag has no
   // effect on regular files.

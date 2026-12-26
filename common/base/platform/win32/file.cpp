@@ -468,6 +468,33 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data) {
   return file.isValid() ? readAll(file, data) : fail(GetLastError());
 }
 
+bool readStandardInput(std::vector<uint8_t> &data) {
+  const HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  std::vector<uint8_t> result, buffer(65536);
+
+  for (;;) {
+    DWORD count = 0;
+
+    if (!ReadFile(in, buffer.data(), static_cast<DWORD>(buffer.size()), &count,
+                  nullptr)) {
+      // The writer of a pipe has closed it.
+      if (GetLastError() == ERROR_BROKEN_PIPE)
+        break;
+
+      return fail(GetLastError());
+    }
+
+    if (!count)
+      break;
+
+    result.insert(result.end(), buffer.begin(),
+                  buffer.begin() + static_cast<ptrdiff_t>(count));
+  }
+
+  data.swap(result);
+  return true;
+}
+
 bool readRegularFile(const std::string &path, std::vector<uint8_t> &data) {
   Handle file(CreateFileW(nativePath(path).c_str(), GENERIC_READ, ShareAll,
                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
