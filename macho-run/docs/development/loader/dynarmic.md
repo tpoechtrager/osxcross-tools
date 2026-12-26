@@ -107,6 +107,7 @@ The rules are those of [native mode](threads.md#real-threads), but there is no s
 - `HaltExecution` interrupts a thread for a signal, `thread_suspend` or `fork`. Translated code looks for that at  
   every jump. A thread that waits in `emu_fwait_sig` gets a signal of the host as well.
 - `fork` stops the other threads first, so that none of them holds a lock of dynarmic at that moment.
+- An `execve` of the host ends the other threads only if it succeeds. The program goes on after a failure.
 
 **Mappings:** the list of the regions has a lock of its own (`Reading` and `Changing`).  
 Translated code does not need it. Only the callbacks after a fault, and those that read code, look at the list.  
