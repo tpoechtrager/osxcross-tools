@@ -1,0 +1,68 @@
+# Options
+
+- [What to build](#what-to-build)
+- [How to build](#how-to-build)
+- [Showing information](#showing-information)
+- [Environment variables](#environment-variables)
+- [Exit statuses](#exit-statuses)
+
+```text
+xc-project-build [options] [<setting>=<value>...] [build] [clean]
+```
+
+Without an action, `xc-project-build` builds. Several actions run in the given order.
+
+## What to build
+
+| Option | Effect |
+|---|---|
+| `-project <path>` | Use this project. You can leave it out if the current directory contains only one. |
+| `-workspace <path>` | Use this workspace. It needs `-scheme`. |
+| `-scheme <name>` | Build the targets of this scheme. |
+| `-target <name>` | Build this target and the targets it depends on. You can repeat this option. |
+| `-alltargets` | Build all targets of the project. |
+
+## How to build
+
+| Option | Effect |
+|---|---|
+| `-configuration <name>` | Use this configuration, such as `Debug` or `Release`. |
+| `-destination <platform>` | [Choose a platform](platforms.md#choosing-a-platform) for a scheme. |
+| `-sdk <name or path>` | Use this SDK, for example `iphoneos`. |
+| `-arch <name>` | Build only for this architecture. You can repeat this option. |
+| `<setting>=<value>` | Set a build setting for all targets. |
+| `-xcconfig <file>` | Read build settings from this file. |
+| `-derivedDataPath <path>` | Put the products and intermediate files of a scheme into this directory. |
+| `-quiet` | Print only warnings, errors and the output of the commands. |
+| `-jobs <n>` | Run at most this many commands at the same time. The default is the number of processors. |
+
+## Showing information
+
+| Option | Effect |
+|---|---|
+| `-list` | List the targets, configurations and schemes. |
+| `-showBuildSettings` | Print the build settings of the selected targets. |
+| `-json` | Print the output of the two options above as JSON. |
+| `-dry-run`, `-n` (extension) | Print the commands of the build, but do not run them. |
+
+`-verbose`, `-parallelizeTargets` and `-hideShellScriptEnvironment` are accepted, but have no effect.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `CODESIGN=<path>` (extension) | Use this `codesign` instead of the one in `PATH`. |
+| `NO_COLOR=1` (extension) | Turn off colored compiler messages. They are on by default in a terminal. |
+
+To get colors in a log file, pass the build setting `COLOR_DIAGNOSTICS=YES`.
+
+## Exit statuses
+
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 64 | Wrong option or unsupported action |
+| 65 | The build failed, or the project cannot be read |
+| 66 | There is no project or workspace |
+| 70 | The destination does not fit the project |
+| 78 | The current directory contains several projects or workspaces |

@@ -1,0 +1,56 @@
+# iOS and other platforms
+
+- [Choosing a platform](#choosing-a-platform)
+- [Signing](#signing)
+
+## Choosing a platform
+
+OSXCross needs an SDK for the platform. `xcrun --sdk iphoneos --show-sdk-path` prints its path if it has one.
+
+With a scheme, choose the platform with `-destination`.  
+These commands build a sample app for the iOS Simulator and for devices:
+
+```sh
+app=tests/projects/ios-app/ios-app.xcodeproj
+./xc-project-build -project "$app" -scheme ios-app -derivedDataPath DerivedData \
+  -destination 'generic/platform=iOS Simulator'
+./xc-project-build -project "$app" -scheme ios-app -derivedDataPath DerivedData \
+  -destination 'generic/platform=iOS'
+```
+
+The apps are in `DerivedData/Build/Products/`, in `Debug-iphonesimulator/` and `Debug-iphoneos/`.
+
+| Platform | Device or Mac | Simulator |
+|---|---|---|
+| macOS | `macOS` | |
+| iOS | `iOS` | `iOS Simulator` |
+| tvOS | `tvOS` | `tvOS Simulator` |
+| watchOS | `watchOS` | `watchOS Simulator` |
+| visionOS | `visionOS` | `visionOS Simulator` |
+
+Add `,arch=arm64` to build for only one architecture.  
+Names and IDs of devices, such as `name=iPhone 17`, do not work.
+
+With `-target`, use `-sdk` instead, for example `-sdk iphoneos` or `-sdk iphonesimulator`.  
+You can also pass the path of an SDK.
+
+## Signing
+
+| Platform | Default |
+|---|---|
+| macOS and simulators | An ad hoc signature, which needs no certificate. |
+| Devices | A certificate and a development team are required. |
+
+The settings of the project can differ. The sample app above, for example, turns signing off.
+
+Add `CODE_SIGNING_ALLOWED=NO` to build without a signature.  
+To sign with a certificate, first make it [available to codesign](../../codesign/docs/identities.md#making-a-certificate-available-to-all-builds).  
+Then pass its name and the ID of your team:
+
+```sh
+./xc-project-build -project MyApp.xcodeproj -scheme MyApp -destination 'generic/platform=iOS' \
+  CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=TEAMID1234
+```
+
+Provisioning profiles are not supported. The app is signed without one, also if its entitlements need a profile.  
+Xcode reports an error in this case.

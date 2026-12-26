@@ -1,12 +1,61 @@
 # Development
 
-See the [test guide](../tests/README.md) for instructions on running the tests.
+- [Tests](#tests)
+- [Source layout](#source-layout)
+- [Incremental builds](#incremental-builds)
+- [Differences from Xcode](#differences-from-xcode)
+
+## Tests
+
+`make check` builds and runs the tests. The [test guide](../tests/README.md) also describes the comparison with Apple's `xcodebuild`.
+
+## Source layout
 
 | Directory | Contents |
 |---|---|
 | `src/program/` | Command-line options, target selection and actions |
-| `src/project/` | Projects, workspaces, schemes and their file formats (the XML of workspaces and schemes is read with `../common/base/xml/`) |
+| `src/project/` | Projects, workspaces, schemes and synchronized folders |
 | `src/settings/`, `src/build/`, `src/sdk/` | Build settings, `.xcconfig` files, SDKs and platforms |
-| `src/graph/` | Target dependencies, build phases and the header maps that they need (the format is in `../common/base/hmap/`) |
-| `src/plan/`, `src/exec/` | Build planning, parallel execution and incremental builds |
-| [`../common/`](../../common/README.md) | File handling, text encodings, byte order, property lists (also the OpenStep format of `project.pbxproj`), XML, JSON input and output and MD5, shared with the other tools |
+| `src/graph/` | Target dependencies, build phases and the header maps that they need |
+| `src/plan/` | The steps of a build and their command lines |
+| `src/exec/` | Running the steps in parallel, incremental builds and `clean` |
+
+The readers of property lists (also the OpenStep format of `project.pbxproj`), XML, JSON and header maps are in [common](../../common/README.md).
+
+## Incremental builds
+
+The state of a build is in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`.  
+A step runs again if its command changed, an output is missing or an input changed.  
+The inputs include the headers in the dependency files of the compiler and the libraries that the linker read.  
+Another compiler version builds everything again.
+
+- A target is signed again if any of its steps ran.
+- Copies of embedded frameworks run in every build.
+- A script gets copies of its file lists, with settings and relative paths resolved,  
+  in `SCRIPT_INPUT_FILE_LIST_<n>` and `SCRIPT_OUTPUT_FILE_LIST_<n>`. A list that does not exist is an error.
+
+The file `.xc-project-build-directory` marks a directory that a build created.  
+It contains the device, inode and path, so that a copy of the directory does not count as marked.  
+On macOS, the attribute with which Xcode marks its directories counts too.  
+`clean` refuses a directory that contains the project, even if it is marked.
+
+The lock on `OBJROOT` uses `flock()` on the directory.  
+Where this does not work, for example on NFS, builds run without a lock.
+
+## Differences from Xcode
+
+The steps for macOS and iOS devices follow build logs of Xcode.  
+Those for the simulators, tvOS, watchOS and visionOS use the same rules.
+
+- **Prefix headers** are passed with `-include`, even with `GCC_PRECOMPILE_PREFIX_HEADER=YES`.
+- **Arguments** go directly to the compiler, not through a response file.
+- **Skipped steps:** the scan and precompilation of modules, SDK stat caches,  
+  eager linking stubs and Launch Services registration.
+- **`builtin-copy`** does not strip binaries.
+- **SDK build numbers** come from the installed SDK.
+- **`BuildMachineOSBuild`** is only written into `Info.plist` if `MAC_OS_X_PRODUCT_BUILD_VERSION` is set.
+- **Synchronized folders:** with several folders in a target, the files are grouped by folder.  
+  The order in which they are compiled and linked can differ from Xcode 26.6.
+- **A second build in the same `OBJROOT`** stops at once.  
+  Xcode waits five seconds, and it does not stop a `clean` during a build.
+- **`clean`** checks all directories before it deletes the first one.

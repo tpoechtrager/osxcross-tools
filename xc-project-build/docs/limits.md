@@ -1,0 +1,36 @@
+# Known limits
+
+- **Languages:** Swift, Metal and `mig` (`.defs`) files in a target cannot be compiled.  
+  The build stops with an error that names the file, before it compiles anything.
+- **Build rules:** custom rules of a target are not run.  
+  If one applies to a source file, the build stops with an error.
+- **Resources:** property lists, `.strings` and `.stringsdict` files are processed like in Xcode.  
+  Other files are copied without a change. This includes files that an app needs in a compiled form:  
+  asset catalogs, storyboards, `.xib` files, `.xcstrings` files and Core Data models.  
+  The build prints a warning for each of them.
+- **Actions:** only `build` and `clean` work. You cannot run tests or create archives.
+- **Platforms:** Mac Catalyst is not supported.
+- **Destinations:** you can choose a platform and an architecture, but not a certain device or simulator.  
+  `-showdestinations` does not exist.
+- **Signing:** provisioning profiles are not supported.
+- **dSYM files:** without `dsymutil` in OSXCross, the build prints a warning and creates no `.dSYM` directory.
+- **Static libraries:** the settings `EXPORTED_SYMBOLS_FILE` and `UNEXPORTED_SYMBOLS_FILE` cause an error,  
+  because LLVM's `libtool` does not support them.
+
+## Scripts of a project
+
+Scripts run with the programs of your system, which can differ from those of macOS.  
+For example, `sed -i ''` and `ln -sfh` fail on Linux.  
+Change the script, or put a program with the behavior of macOS into `PATH`.
+
+## Errors in older projects
+
+The compiler and SDK are often newer than the project. These settings help in some cases:
+
+| Error | Setting |
+|---|---|
+| Warnings of the compiler stop the build. | `GCC_TREAT_WARNINGS_AS_ERRORS=NO` |
+| `libarclite` is missing. | `MACOSX_DEPLOYMENT_TARGET=10.13`, or another newer version |
+| `Ad Hoc code signing is not allowed` | `CODE_SIGNING_ALLOWED=NO`, or [a certificate](platforms.md#signing) |
+
+Pass a setting at the end of the command line, for example `./xc-project-build -target MyApp CODE_SIGNING_ALLOWED=NO`.

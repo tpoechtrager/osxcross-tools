@@ -1,102 +1,122 @@
-# osxcross-xc-project-build
+# xc-project-build
 
-`xc-project-build` builds Xcode projects and workspaces on Linux and BSD with OSXCross.  
-It uses the targets, schemes and build settings in your project.
+`xc-project-build` builds Xcode projects and workspaces on Linux and \*BSD with [OSXCross](https://github.com/tpoechtrager/osxcross).  
+It takes the same options as Apple's `xcodebuild` and reads targets, schemes and build settings from the project.
 
-The build also creates the link `xcodebuild` to it, so that projects and scripts that call  
-`xcodebuild` keep working.
+It builds programs, libraries, frameworks and apps for these platforms:
+
+- macOS
+- iOS and iPadOS (device and simulator)
+- tvOS (device and simulator)
+- watchOS (device and simulator)
+- visionOS (device and simulator)
+
+The code can be C, C++, Objective-C, Objective-C++ or assembly. Swift and Metal are **not** supported.
 
 ## Contents
 
-- [Supported projects](#supported-projects)
-- [Inspecting a project](#inspecting-a-project)
-- [Building a project](#building-a-project)
+- [Requirements](#requirements)
+- [Building a first project](#building-a-first-project)
+- [Building your own project](#building-your-own-project)
 - [Building a workspace](#building-a-workspace)
+- [Using it as xcodebuild](#using-it-as-xcodebuild)
+- [Limits](#limits)
 - [Documentation](#documentation)
 - [License](#license)
 
-## Supported projects
+## Requirements
 
-You can build tools, libraries, frameworks and apps written in C, C++, Objective-C, Objective-C++
-and assembly.  
-Targets include macOS, iOS, tvOS, watchOS, visionOS and their simulators.
-
-Only `build` and `clean` are supported.  
-Swift, Metal and provisioning profiles are unsupported.  
-The build processes property lists, `.strings` and `.stringsdict` files.  
-Check the [resource limitations](docs/compatibility.md#compatibility-and-limitations) if your app uses storyboards
-or asset catalogs.
-
-See [examples of projects that build](tests/scripts/real-projects.txt).
-
-## Inspecting a project
-
-You can list targets, configurations and schemes without OSXCross or an SDK.  
-Try the sample project included in this directory.
-
-```sh
-./xc-project-build -project tests/projects/tool/tool.xcodeproj -list
-```
-
-Look for the `tool` target and the `Debug` and `Release` configurations.
-
-## Building a project
-
-For a macOS build, you need OSXCross with a macOS SDK.  
-Put its `xcrun` and the `clang` it uses on your `PATH`.  
-Replace the example path with your installation and check which SDK `xcrun` finds.
+You need OSXCross with an SDK for each platform that you want to build for.  
+Put the directory with its `xcrun` in front of your `PATH`:
 
 ```sh
 export PATH="/path/to/osxcross/target/bin:$PATH"
 xcrun --show-sdk-path
 ```
 
-By default, macOS builds use ad hoc signing, which needs no certificate.  
-If `codesign` is already on your `PATH`, skip this step.  
-Otherwise, build [codesign](../codesign/README.md)
-and set the `CODESIGN` environment variable (extension).
+The second command prints the macOS SDK that will be used.
+
+Then [build](../README.md#building) `xc-project-build` and [codesign](../codesign/README.md), which signs the products.  
+If `codesign` is not in your `PATH`, set `CODESIGN` (extension) to its location:
 
 ```sh
-make -C ../codesign
 export CODESIGN="$PWD/../codesign/codesign"
 ```
 
-Use `-target` to build one target or `-alltargets` to build the entire project.  
-To see the resolved settings, including values from `.xcconfig` files, add `-showBuildSettings`
-to your build command.  
-Both `-list` and `-showBuildSettings` accept `-json` for use in scripts.
+## Building a first project
+
+The directory `tests/projects/` contains small projects to try.  
+List the targets and configurations of one, then build it:
 
 ```sh
-./xc-project-build -project MyApp.xcodeproj -list
-./xc-project-build -project MyApp.xcodeproj -target MyApp -configuration Release -showBuildSettings
+./xc-project-build -project tests/projects/tool/tool.xcodeproj -list
+./xc-project-build -project tests/projects/tool/tool.xcodeproj -target tool
+```
+
+At the end, it prints `** BUILD SUCCEEDED **`.  
+The program is in `tests/projects/tool/build/Release/tool`. It contains `x86_64` and `arm64` code.
+
+## Building your own project
+
+```sh
 ./xc-project-build -project MyApp.xcodeproj -target MyApp -configuration Release
 ```
 
-Target builds put products in `build/` next to the project by default.  
-Check `TARGET_BUILD_DIR` and `FULL_PRODUCT_NAME` in the build settings to find the exact path.
+Use `-alltargets` instead of `-target` to build everything.  
+The products are in `build/<configuration>/` next to the project.
+
+You can change build settings on the command line. This builds only for `arm64` and does not sign the app:
+
+```sh
+./xc-project-build -project MyApp.xcodeproj -target MyApp ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+```
+
+Add `-showBuildSettings` to see all settings and their values instead of building.
+
+See [iOS and other platforms](docs/platforms.md) to build for a device or simulator, and to sign with a certificate.
 
 ## Building a workspace
 
-A scheme selects the targets to build and can span several projects in a workspace.  
-Use `-list` to find the scheme name.  
-You can also use `-scheme` with `-project`.
+A workspace contains several projects. A scheme selects the targets to build:
 
 ```sh
 ./xc-project-build -workspace MyApp.xcworkspace -list
-./xc-project-build -workspace MyApp.xcworkspace -scheme MyApp -derivedDataPath ./DerivedData
+./xc-project-build -workspace MyApp.xcworkspace -scheme MyApp -derivedDataPath DerivedData
 ```
 
-This puts products in `./DerivedData/Build/Products/`.  
-Without `-derivedDataPath`, scheme builds use `~/Library/Developer/Xcode/DerivedData/<name>-<hash>/`.
+The products are in `DerivedData/Build/Products/`.  
+Without `-derivedDataPath`, they are below `~/Library/Developer/Xcode/DerivedData/`, as with Xcode.
+
+You can use `-scheme` with `-project` too.
+
+## Using it as xcodebuild
+
+The build also creates a link with the name `xcodebuild`, and `make install` installs it.  
+Scripts that call `xcodebuild` then use `xc-project-build`.
+
+OSXCross has an `xcodebuild` of its own, which only answers a few questions about the SDK and version.  
+Put the directory of `xc-project-build` in front of that of OSXCross in your `PATH`.
+
+## Limits
+
+- **Languages:** a target with Swift, Metal or `mig` (`.defs`) files cannot be built.  
+  The build stops with an error that names the file.
+- **Resources:** storyboards, `.xib` files and asset catalogs are copied, but not compiled.  
+  An app cannot use them in this form. The build prints a warning for each of them.
+- **Actions:** only `build` and `clean` work. Tests and archives are not supported.
+
+See [Known limits](docs/limits.md) for more, and the [list of open source projects](tests/scripts/real-projects.txt)
+that were built for testing.
 
 ## Documentation
 
 | Guide | Covers |
 |---|---|
-| [docs/sample.md](docs/sample.md) | Build the included command-line tool and check the output. |
-| [docs/build-settings.md](docs/build-settings.md) | Platforms, destinations, build settings and incremental builds. |
-| [docs/compatibility.md](docs/compatibility.md) | Supported actions, resources, signing and host tools. |
-| [docs/development.md](docs/development.md) | Tests and source layout. |
+| [docs/platforms.md](docs/platforms.md) | Building for iOS and other platforms, and signing. |
+| [docs/rebuilding.md](docs/rebuilding.md) | What is built again after a change, and how `clean` works. |
+| [docs/options.md](docs/options.md) | All options, environment variables and exit statuses. |
+| [docs/limits.md](docs/limits.md) | What does not work, and what to do about it. |
+| [docs/development.md](docs/development.md) | Source layout, tests and differences from Apple's `xcodebuild`. |
 
 ## License
 
