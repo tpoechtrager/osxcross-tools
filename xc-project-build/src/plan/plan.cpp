@@ -29,6 +29,7 @@
 #include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
+#include "project/sync-folders.h"
 #include "settings/assignment.h"
 #include "settings/plist.h"
 #include "common/crypto/md5.h"
@@ -228,6 +229,38 @@ std::string getPath(const project::Project &project,
     return std::string();
 
   return location.path.empty() ? base : util::joinPath(base, location.path);
+}
+
+// Code that xc-project-build cannot compile: a build that left it out would
+// have a program without it. The other types of this prefix have no code
+// for Xcode either.
+bool isUnsupportedSource(const std::string &type) {
+  if (!util::startsWith(type, "sourcecode.") || util::endsWith(type, ".h"))
+    return false;
+
+  for (const char *other :
+       {"sourcecode.make", "sourcecode.module-map",
+        "sourcecode.text-based-dylib-definition", "sourcecode.javascript",
+        "sourcecode.typescript", "sourcecode.glsl"}) {
+    if (type == other)
+      return false;
+  }
+
+  return getLanguageOfType(type).empty();
+}
+
+// Types that Xcode compiles with tools that xc-project-build does not use.
+bool needsOtherTool(const std::string &type) {
+  for (const char *compiled :
+       {"file.intentdefinition", "file.mlmodel", "file.storyboard",
+        "file.xib", "folder.assetcatalog", "text.json.xcstrings",
+        "wrapper.scnassets", "wrapper.xcdatamodel", "wrapper.xcdatamodeld",
+        "wrapper.xcmappingmodel"}) {
+    if (type == compiled)
+      return true;
+  }
+
+  return false;
 }
 
 struct Source {
@@ -733,9 +766,7 @@ struct Planner {
             "phase: " + source.path + " (in target '" + target.name +
             "' from project '" + project.name + "')";
 
-        if (std::find(warnings.begin(), warnings.end(), warning) ==
-            warnings.end())
-          warnings.push_back(warning);
+        warn(warning);
       }
     }
 
@@ -2261,7 +2292,112 @@ struct Planner {
     }
   }
 
+  // If a build rule of the target processes a file of this type and name.
+  bool hasBuildRule(const std::string &type, const std::string &path) const {
+    for (const std::string &id : target.buildRules) {
+      auto rule = project.buildRules.find(id);
+
+      if (rule == project.buildRules.end())
+        continue;
+
+      if (rule->second.fileType != "pattern.proxy") {
+        if (rule->second.fileType == type)
+          return true;
+
+        continue;
+      }
+
+      for (const std::string &pattern :
+           settings::splitList(rule->second.filePatterns)) {
+        if (util::matchGlob(pattern.substr(pattern.rfind('/') + 1),
+                            util::getBaseName(path)))
+          return true;
+      }
+    }
+
+    return false;
+  }
+
+  // Tells about the files that are not built as Xcode builds them: an error
+  // for code, which stops the build before the first step, and a warning
+  // otherwise.
+  void checkFileTypes(const project::BuildPhase &phase) {
+    const bool sources = phase.type == project::SOURCES;
+    const std::string where = " (in target '" + target.name +
+                              "' from project '" + project.name + "')";
+
+    for (const std::string &fileID : phase.files) {
+      const project::BuildFile *file = findBuildFile(fileID);
+
+      if (!file)
+        continue;
+
+      for (const std::string &id : getFiles(file->fileRef)) {
+        auto ref = project.fileReferences.find(id);
+
+        if (ref == project.fileReferences.end())
+          continue;
+
+        const std::string type =
+            ref->second.fileType().empty()
+                ? project::getFileTypeByName(ref->second.displayName())
+                : ref->second.fileType();
+        std::string path = getPath(project, table, id);
+
+        if (path.empty())
+          path = ref->second.displayName();
+
+        if (needsOtherTool(type)) {
+          warn("warning: " + path + ": " + type + " is not compiled, " +
+               (sources ? "it is left out" : "it is copied as it is") + where);
+          continue;
+        }
+
+        if (!sources)
+          continue;
+
+        const bool compiled = !getLanguage(ref->second).empty();
+        std::string error;
+
+        if (compiled) {
+          if (!getPath(project, table, id).empty())
+            continue;
+
+          error = "cannot find " + path + " of type " + type;
+        } else if (hasBuildRule(type, path)) {
+          error = "cannot compile " + path + " of type " + type +
+                  ": build rules are not supported";
+        } else if (isUnsupportedSource(type)) {
+          error = "cannot compile " + path + " of type " + type;
+        } else {
+          if (!util::endsWith(type, ".h") && type != "sourcecode.make")
+            warn("warning: no rule to process file '" + path +
+                 "' of type " + type + where);
+
+          continue;
+        }
+
+        Step &step = addStep("Unsupported", getTitlePath(path));
+        step.error = error;
+      }
+    }
+  }
+
+  void warn(const std::string &warning) {
+    if (std::find(warnings.begin(), warnings.end(), warning) ==
+        warnings.end())
+      warnings.push_back(warning);
+  }
+
   void plan() {
+    for (const project::BuildPhase *phase :
+         graph::getPhases(project, target)) {
+      if ((phase->type == project::SOURCES ||
+           phase->type == project::RESOURCES) &&
+          runsInThisBuild(*phase))
+        checkFileTypes(*phase);
+    }
+
     writeOverlay();
     writeHeaderMaps();
     writeModuleMaps();

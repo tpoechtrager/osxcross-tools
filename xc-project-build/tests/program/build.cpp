@@ -96,6 +96,15 @@ std::string copyProjectWithScript(const std::string &text) {
   return dir;
 }
 
+void replaceInFile(const std::string &file, const std::string &from,
+                   const std::string &to) {
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  REQUIRE(text.find(from) != std::string::npos);
+  text.replace(text.find(from), from.size(), to);
+  REQUIRE(ut::writeFile(file, text));
+}
+
 } // unnamed namespace
 
 TEST("a tool is built, signed, and not built again") {
@@ -296,6 +305,55 @@ TEST("clean removes the build directory") {
   CHECK_EQ(again.exitCode, 0);
   CHECK_CONTAINS(again.out, "** CLEAN SUCCEEDED **\n\n");
   CHECK_CONTAINS(getKinds(again.out), "CompileC,Ld,CodeSign");
+}
+
+TEST("code that cannot be compiled stops the build") {
+  struct Case {
+    const char *type;
+    const char *name;
+  };
+
+  for (const Case &row : {Case{"sourcecode.swift", "AppDelegate.swift"},
+                          Case{"sourcecode.metal", "shader.metal"},
+                          Case{"sourcecode.mig", "server.defs"},
+                          Case{"sourcecode.yacc", "parser.y"}}) {
+    ut::Context context(row.type);
+    REQUIRE(util::removeTree(ut::tmpDir() + "/app"));
+    const std::string dir = harness::copyProject("app");
+    const std::string file = dir + "/app.xcodeproj/project.pbxproj";
+    replaceInFile(file,
+                  "lastKnownFileType = sourcecode.c.objc;\n\t\t\t"
+                  "path = AppDelegate.m;",
+                  "lastKnownFileType = " + std::string(row.type) +
+                      ";\n\t\t\tpath = " + row.name + ";");
+    const ut::RunResult result = build(dir, {"-alltargets", "ARCHS=x86_64"});
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.out, "error: cannot compile " + dir + "/" +
+                                   row.name + " of type " + row.type +
+                                   " (in target 'app' from project 'app')\n");
+    CHECK_CONTAINS(result.err, "** BUILD FAILED **");
+    // Nothing was built.
+    CHECK_NOT_CONTAINS(result.out, "CompileC");
+    CHECK(!util::pathExists(dir + "/build"));
+    CHECK_EQ(build(dir, {"-alltargets", "clean"}).exitCode, 0);
+  }
+}
+
+TEST("a file that needs a tool of Xcode gets a warning") {
+  const std::string dir = harness::copyProject("app");
+  const std::string file = dir + "/app.xcodeproj/project.pbxproj";
+  replaceInFile(file, "lastKnownFileType = text;\n\t\t\tpath = data.txt;",
+                "lastKnownFileType = folder.assetcatalog;\n\t\t\t"
+                "path = Assets.xcassets;");
+  REQUIRE(ut::writeFile(dir + "/Assets.xcassets/Contents.json", "{}"));
+  const ut::RunResult result = build(dir, {"-alltargets"});
+  CHECK_EQ(result.exitCode, 0);
+  const std::string warning =
+      "warning: " + dir + "/Assets.xcassets: folder.assetcatalog is not "
+      "compiled, it is copied as it is (in target 'app' from project 'app')\n";
+  REQUIRE(result.out.find(warning) != std::string::npos);
+  // Once, not for each architecture.
+  CHECK_EQ(result.out.find(warning), result.out.rfind(warning));
 }
 
 TEST("clean does not remove the sources") {
