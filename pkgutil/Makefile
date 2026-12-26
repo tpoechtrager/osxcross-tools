@@ -74,6 +74,8 @@ include $(COMMON)/library.mk
 .PHONY: all install check clean FORCE
 all: $(ROOT)/pkgutil$(EXE)
 
+include $(COMMON)/build-info.mk
+
 # Objects are rebuilt if the compiler or its flags change.
 $(OBJ)/.config: export PT_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)
 $(OBJ)/.config: FORCE

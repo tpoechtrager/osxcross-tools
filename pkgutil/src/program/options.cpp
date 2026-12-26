@@ -20,6 +20,7 @@ const char *const Usage =
     "\n"
     "Options:\n"
     "  --help                 Show this usage guide\n"
+    "  --version              Show the commit and build date\n"
     "  --verbose, -v          Show contextual information and format for easy "
     "reading\n"
     "  --force, -f            Perform all operations without asking for "
@@ -148,6 +149,17 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     const size_t equals = arg.find('=');
     const std::string name =
         arg.substr(2, equals == std::string::npos ? equals : equals - 2);
+    // Not in Known: only the complete name, so that --ver stays --verbose.
+    if (name == "version") {
+      if (equals != std::string::npos) {
+        error = "option `--version' doesn't allow an argument";
+        return false;
+      }
+
+      options.version = true;
+      return true;
+    }
+
     const Option *found = nullptr;
     size_t matches = 0;
 

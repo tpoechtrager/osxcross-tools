@@ -17,6 +17,7 @@
 #include "files/expand.h"
 #include "files/flatten.h"
 #include "files/payload.h"
+#include "common/base/util/build-info.h"
 #include "program/options.h"
 #include "signature/signature.h"
 
@@ -37,6 +38,11 @@ int run(const std::vector<std::string> &args, std::ostream &out,
 
   if (options.help) {
     err << Usage;
+    return 0;
+  }
+
+  if (options.version) {
+    out << util::formatBuildInfo("pkgutil");
     return 0;
   }
 

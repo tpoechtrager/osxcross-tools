@@ -462,6 +462,19 @@ TEST("the usage, abbreviations and the receipt commands") {
     CHECK_EQ(harness::runTool(args).status, 1);
   }
 
+  result = harness::runTool({"--version", "--bogus"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "pkgutil unknown commit (built unknown)\n");
+  CHECK_EQ(result.err, "");
+  result = harness::runTool({"--version=1"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "`--version' doesn't allow an argument");
+  // --ver stays --verbose, --vers stays unknown.
+  CHECK_EQ(harness::runTool({"--ver"}).status, 1);
+  CHECK_EQ(harness::runTool({"--ver"}).err, usage);
+  CHECK_CONTAINS(harness::runTool({"--vers"}).err,
+                 "unrecognized option `--vers'");
+
   result = harness::runTool({"--bogus"});
   CHECK_EQ(result.status, 1);
   CHECK(util::startsWith(result.err,

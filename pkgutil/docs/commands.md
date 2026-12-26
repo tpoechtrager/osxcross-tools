@@ -16,7 +16,8 @@
 | `--check-signature <package>` | [Check the signature](signatures.md). |
 | `--bom <package>` | [Extract the bill of materials](#extracting-the-bill-of-materials). |
 
-`--verbose` and `--force` are accepted, but have no effect on these commands.
+`--verbose` and `--force` are accepted, but have no effect on these commands.  
+`--version` (extension) prints the commit and the build date.
 
 ## Listing files
 
@@ -89,6 +90,6 @@ This `pkgutil` does not support them, not even on macOS.
 
 | Status | Meaning |
 |---|---|
-| 0 | Success, or `--help` and `-h`. With `--check-signature`, the signature is valid and trusted. |
+| 0 | Success, or `--help`, `-h` and `--version`. With `--check-signature`, the signature is valid and trusted. |
 | 1 | An error, a wrong option, or a signature that is missing, not valid or not trusted |
 | 2 | A command for installed packages |
