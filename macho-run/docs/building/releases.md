@@ -58,7 +58,8 @@ It needs Clang, LLD, the LLVM tools, `cmake`, `make`, `git`, `curl`, `ar`, GNU `
 tools/release.sh --open-sdks /path/to/open-sdks
 ```
 
-The packages and `SHA256SUMS` are then in `build/release/`.
+The packages and `SHA256SUMS` are then in `build/release/`.  
+`macho-run --version` of a package shows the commit, with the date of the commit as the build date.
 
 `--open-sdks` is currently required for packages with Foundation.  
 Without it, the script downloads the released [Open SDKs](https://github.com/tpoechtrager/osxcross-open-sdk), which lack some headers for Foundation, and stops.

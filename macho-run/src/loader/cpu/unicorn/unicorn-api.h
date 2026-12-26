@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <unicorn/unicorn.h>
 
 // The Unicorn functions the loader calls. The table is filled by dlsym when libunicorn is loaded at the
@@ -31,3 +32,6 @@ struct UcApi {
 // Loads libunicorn if needed and returns the table. Throws Fail when the library is missing or has the
 // wrong major version.
 const UcApi* loadUnicorn();
+
+// The version of the libunicorn that loadUnicorn() would use, such as "2.1.4", or "" if it cannot be loaded.
+std::string unicornVersion();

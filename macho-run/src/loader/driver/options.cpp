@@ -1,3 +1,4 @@
+#include "support/build-info.h"
 #include "support/fds.h"
 #include "support/color.h"
 #include "support/error.h"
@@ -72,7 +73,7 @@ static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns
                                          "--argv0",    "--runtimes-noted"};
 
 static const char* USAGE =
-    "usage: macho-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--clean-env] "
+    "usage: macho-run [-h] [--version] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--clean-env] "
     "[--check-align]\n"
     "                   [--stack-mb STACK_MB] [--lib-dir DIR] [--slice N] [--slice-us US] [--trace[=FILE]] [--fixed-clock] [--gdb PORT]\n"
     "                   [--no-ptrauth]\n"
@@ -188,6 +189,12 @@ static Options parseBinfmtOptions(int argc, char** argv) {
 #ifdef __linux__
   Options o;
 
+  // The kernel passes at least two arguments.
+  if (argc == 2 && !strcmp(argv[1], "--version")) {
+    printVersion();
+    exit(0);
+  }
+
   if (argc < 3) {
     usageError("macho-binfmt: started by the kernel as: macho-binfmt PATH ARGV0 ARG... (see tools/binfmt.sh)");
   }
@@ -257,6 +264,11 @@ Options parseOptions(int argc, char** argv) {
 
     if (a == "-h" || a == "--help") {
       fputs(USAGE, stdout);
+      exit(0);
+    }
+
+    if (a == "--version") {
+      printVersion();
       exit(0);
     }
 

@@ -113,6 +113,8 @@ The program inherits the host environment.
 Use `--env NAME=value` to add or replace a variable.  
 With `--clean-env`, the program gets only the variables set by `--env`.
 
+`./macho-run --version` prints the commit and the date of the build, and the versions of Unicorn and dynarmic.
+
 ## Finding bugs with sanitizers
 
 `macho-run` runs programs built with Clang's sanitizers, so you can check macOS code on Linux  

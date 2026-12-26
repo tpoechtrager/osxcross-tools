@@ -6,6 +6,11 @@
 #include <dlfcn.h>
 #endif
 
+// uc_version returns (major << 24) | (minor << 16) | (patch << 8) | extra.
+static std::string formatVersion(unsigned v) {
+  return std::to_string(v >> 24) + "." + std::to_string((v >> 16) & 255) + "." + std::to_string((v >> 8) & 255);
+}
+
 #if UNICORN_DLOPEN
 
 namespace {
@@ -52,6 +57,20 @@ void sym(void* lib, T& f, const char* name) {
 }
 
 } // namespace
+
+std::string unicornVersion() {
+  std::string tried;
+  void* lib = nullptr;
+
+  try {
+    lib = openLibrary(tried);
+  } catch (const Fail&) { // MACHO_RUN_UNICORN_LIB
+  }
+
+  auto version = lib ? reinterpret_cast<unsigned (*)(unsigned*, unsigned*)>(dlsym(lib, "uc_version")) : nullptr;
+
+  return version ? formatVersion(version(nullptr, nullptr)) : "";
+}
 
 const UcApi* loadUnicorn() {
   static UcApi api;
@@ -108,6 +127,10 @@ const UcApi* loadUnicorn() {
 }
 
 #else
+
+std::string unicornVersion() {
+  return formatVersion(uc_version(nullptr, nullptr));
+}
 
 const UcApi* loadUnicorn() {
   static const UcApi api = {

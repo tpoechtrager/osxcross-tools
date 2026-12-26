@@ -91,6 +91,7 @@ DY_LIBS := $(addprefix $(DY_BUILD)/,src/dynarmic/libdynarmic.a externals/mcl/src
            externals/zydis/libZydis.a externals/zydis/zycore/libZycore.a)
 SRCS += cpu/dynarmic/dynarmic.cpp
 CPPFLAGS += -DHAVE_DYNARMIC=1
+SRCS += cpu/dynarmic/commit.cpp
 LIBS := $(DY_LIBS) $(LIBS)
 endif
 
@@ -98,7 +99,7 @@ endif
 ATOMIC_TEST := printf '%s\n' 'unsigned long long v; int main(int c, char**) { __atomic_add_fetch(&v, c, 5); \
                return (int)__atomic_load_n(&v, 5); }' | $(CXX) $(CXXFLAGS) $(LDFLAGS) -x c++ - -o /dev/null
 LIBS += $(shell $(ATOMIC_TEST) 2>/dev/null || { $(ATOMIC_TEST) -latomic 2>/dev/null && echo -latomic; })
-OBJS := $(SRCS:%.cpp=$(OUT)/obj/%.o)
+OBJS := $(SRCS:%.cpp=$(OUT)/obj/%.o) $(OUT)/obj/build-info.o
 
 # Everything is built again when the choice of Unicorn changes (other headers, other library).
 UC_CHOICE := $(if $(filter 1,$(UNICORN)),$(if $(UC_SYS),system-$(UC_SYS)-dlopen$(UNICORN_DLOPEN),2.1.4),none)$(if $(filter 1,$(STATIC)),-static)$(if $(filter 1,$(DYNARMIC)),-dynarmic)
@@ -106,6 +107,15 @@ UC_STAMP := $(OUT)/unicorn-choice
 $(shell mkdir -p $(OUT); [ "$$(cat $(UC_STAMP) 2>/dev/null)" = "$(UC_CHOICE)" ] || echo "$(UC_CHOICE)" > $(UC_STAMP))
 
 all: $(OUT)/macho-run
+
+# The commit and the date of the build for --version; build-info.sh decides on every run whether the file changes.
+$(OUT)/build-info.cpp: export BUILD_INFO_OPTIONS = $(CXX)|$(CXXFLAGS)|$(CPPFLAGS)|$(UC_CHOICE)
+$(OUT)/build-info.cpp: FORCE
+	@sh build-info.sh $@
+
+$(OUT)/obj/build-info.o: $(OUT)/build-info.cpp support/build-info.h Makefile
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c -o $@ $<
 
 $(OUT)/macho-run: $(OBJS) $(DEPLIB) $(UC_STAMP)
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
@@ -155,6 +165,7 @@ $(UC_LIB): $(UC_SRC)/CMakeLists.txt $(UC_PATCHES)
 	$(UC_BUILD_ENV) cmake --build $(UC_BUILD) -j$(UC_JOBS)
 
 ifeq ($(DYNARMIC),1)
+$(OUT)/obj/cpu/dynarmic/%.o: CPPFLAGS += -DDYNARMIC_COMMIT=\"$(DY_COMMIT)\"
 $(OUT)/obj/cpu/dynarmic/%.o: CXXFLAGS := $(filter-out -std=%,$(CXXFLAGS)) -std=c++20 -mcx16
 $(OUT)/obj/cpu/dynarmic/%.o: CPPFLAGS += -isystem $(DY_SRC)/src
 $(OUT)/obj/cpu/dynarmic/dynarmic.o: $(DY_BUILD)/built
@@ -192,6 +203,8 @@ clean:
 distclean: clean
 	rm -rf $(UC_BUILD) $(UC_SRC) $(TMP)/dynarmic-build $(TMP)/dynarmic-src $(TMP)/boost_1_92_0
 
-.PHONY: all clean distclean
+FORCE:
+
+.PHONY: all clean distclean FORCE
 
 -include $(OBJS:.o=.d)

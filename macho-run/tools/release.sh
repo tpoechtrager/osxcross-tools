@@ -171,7 +171,8 @@ build_loader() { # host; sets LOADER
     clang --version
   } | sha256sum | cut -c1-12)
   step "Building the loader for $1 (log: build/release-work/log/loader-$1.log)"
-  run "loader-$1" make -C "$B/src/loader" -j"$JOBS" STATIC=1 CXX="$bin/c++" UC_CC="$bin/cc" UC_PROCESSOR="$PROCESSOR" \
+  # The date of --version is that of the commit, like the times in the packages.
+  SOURCE_DATE_EPOCH=$SOURCE_DATE run "loader-$1" make -C "$B/src/loader" -j"$JOBS" STATIC=1 CXX="$bin/c++" UC_CC="$bin/cc" UC_PROCESSOR="$PROCESSOR" \
     UC_JOBS="$JOBS" OUT="$dir" UC_BUILD="$dir/unicorn"
   LOADER=$dir/macho-run
 }
@@ -537,6 +538,7 @@ check_package() { # host
   done
   out=$(llvm-readelf -h "$p/build/loader/macho-run")
   case $out in *"$MACHINE"*) ;; *) die "the loader of $1 has the wrong architecture" ;; esac
+  grep -qF "${COMMIT%% *}" "$p/build/loader/macho-run" || die "the loader of $1 lacks the commit (--version)"
   out=$(grep -rlF -e "$B" -e "$HOME" "$p" || true)
   [ -z "$out" ] || die "paths of this machine in: $out"
   if [ "$SDKS" = open ]; then
