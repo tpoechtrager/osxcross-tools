@@ -23,12 +23,9 @@
 #include "harness/program.h"
 #include "harness/signatures.h"
 #include "common/codesign/signature/slots.h"
+#include "common/crypto/crypto.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-
-#ifdef OSXCROSS_TOOLS_CRYPTO_OPENSSL
-#include <openssl/opensslv.h>
-#endif
 
 namespace {
 
@@ -625,9 +622,11 @@ TEST("every architecture is displayed with --all-architectures") {
 // With an OPENSSL_CONF that loads only the null provider, OpenSSL cannot
 // hash. codesign aborted with std::bad_alloc there.
 TEST("a failure of OpenSSL names the builtin backend") {
-#if !defined(OSXCROSS_TOOLS_CRYPTO_OPENSSL) || defined(LIBRESSL_VERSION_NUMBER)
-  SKIP("needs the OpenSSL backend with OpenSSL 3");
-#else
+  const crypto::Backend *openssl = crypto::findBackend("openssl");
+
+  if (!openssl || openssl->getLibraryVersion().compare(0, 8, "OpenSSL "))
+    SKIP("needs the OpenSSL backend with OpenSSL 3");
+
   const std::string config = ut::tmpDir() + "/null.cnf";
   REQUIRE(ut::writeFile(config, "openssl_conf = openssl_init\n"
                                 "[openssl_init]\n"
@@ -642,7 +641,12 @@ TEST("a failure of OpenSSL names the builtin backend") {
       {"OPENSSL_CONF=" + config, "OSXCROSS_TOOLS_CRYPTO=openssl"});
   CHECK_EQ(result.exitCode, 1);
   CHECK_CONTAINS(result.err, "codesign: OpenSSL cannot compute the hash: ");
-#ifdef OSXCROSS_TOOLS_CRYPTO_BUILTIN
+
+  if (!crypto::findBackend("builtin")) {
+    CHECK_NOT_CONTAINS(result.err, "note:");
+    return;
+  }
+
   CHECK_CONTAINS(result.err,
                  "codesign: note: this error comes from OpenSSL; set "
                  "OSXCROSS_TOOLS_CRYPTO=builtin to use the builtin crypto "
@@ -651,10 +655,6 @@ TEST("a failure of OpenSSL names the builtin backend") {
       {"-s", "-", path},
       {"OPENSSL_CONF=" + config, "OSXCROSS_TOOLS_CRYPTO=builtin"});
   CHECK_EQ(result.exitCode, 0);
-#else
-  CHECK_NOT_CONTAINS(result.err, "note:");
-#endif
-#endif
 }
 
 TEST("file-list reports successful targets only and supports stdout") {

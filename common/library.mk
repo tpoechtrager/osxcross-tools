@@ -4,7 +4,9 @@
 #   COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 #   include $(COMMON)/library.mk
 #   program: $(OBJS) $(COMMON_LIBS)
-#           $(CXX) ... -o $@ $(OBJS) $(COMMON_LIBS) <other libraries>
+#           $(COMMON_LINK)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) \
+#             $(COMMON_LIBS) $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) \
+#             $(COMMON_LINK_AGAIN)
 #
 # Input variables:
 #
@@ -17,6 +19,9 @@
 #                         headers, if it works with the compiler. The tools
 #                         set it from PCH (default: 1). The tests and the fuzz
 #                         targets do not, so that a missing #include is found.
+#   COMMON_LIB_LINK_FLAGS the flags that the programs are linked with, for the
+#                         test of OpenSSL (default: COMMON_LIB_CXXFLAGS and
+#                         LDFLAGS)
 #   CXX, CXXFLAGS and LDFLAGS (only for the test of an external library),
 #   V
 #
@@ -35,6 +40,13 @@
 #   COMMON_LIB_LIBS       the system libraries that the modules need (liblzma,
 #                         libdeflate and libbz2 if they are not built); link
 #                         them after COMMON_LIBS
+#   COMMON_LINK, COMMON_LINK_AGAIN
+#                         the start and the end of the command that links a
+#                         program. If it fails with an OpenSSL that the build
+#                         chose itself, they build the program once more without
+#                         it (link-again.sh). The objects of the programs must
+#                         not depend on the choice of OpenSSL, because this
+#                         happens next to the other commands of the build.
 #
 # Each library is built by a make of its own (library-build.mk) into
 # common/obj/<target of CXX>/<key>/ (COMMON_LIB_OBJ=<dir> replaces common/obj).
@@ -57,8 +69,7 @@
 #   crypto   crypto/ (libosxcross-tools-crypto.a), needs base. The
 #            backends are chosen in crypto/crypto.mk (ENABLE_OPENSSL,
 #            OPENSSL_CFLAGS, OPENSSL_LIBS, BUILTIN, CRYPTO); the result of
-#            the test of OpenSSL is part of the key. CRYPTO_FLAGS has the
-#            defines for code that has an #ifdef for a backend.
+#            the test of OpenSSL is part of the key.
 #   base     base/ with plist/, util/, platform/, http/, json/, xml/,
 #            macho/, hmap/ and udif/ (libosxcross-tools-base.a)
 
@@ -88,8 +99,8 @@ COMMON_LIB_MODULES := $(filter $(call common_lib_closure,$(COMMON_MODULES)),$(CO
 
 COMMON_LIB_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(COMMON_LIB_REPO) \
                    $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(COMMON_LIB_CXXFLAGS)
+COMMON_LIB_LINK_FLAGS ?= $(COMMON_LIB_CXXFLAGS) $(LDFLAGS)
 
-common_lib_sq = '
 COMMON_LIB_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
 COMMON_LIB_OBJ ?= $(COMMON_LIB_HERE)obj
 
@@ -104,7 +115,7 @@ CXX_ID := $(shell { LC_ALL=C $(CXX) --version; \
 # Where the results of the tests of the external libraries are kept: one
 # directory for each compiler and set of flags, so that tools with other flags
 # do not run the tests again and again.
-COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(CXXFLAGS)|$(LDFLAGS))' | cksum | tr ' ' -)
+COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(call shell_cksum,$(CXX)|$(CXX_ID)|$(CXXFLAGS)|$(LDFLAGS))
 
 # The precompiled header (pch/build-pch.sh), shared like the libraries by all
 # tools with the same compiler and flags. COMMON_PCH_FILE is a response file;
@@ -116,7 +127,7 @@ COMMON_PCH_FLAGS :=
 ifeq ($(strip $(COMMON_PCH)),1)
 COMMON_PCH_CXXFLAGS = -std=c++11 -Wall -Wextra $(THREAD_FLAGS) \
                       $(LARGEFILE_FLAGS) $(COMMON_LIB_CXXFLAGS)
-COMMON_PCH_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/pch-$(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(PLATFORM)|$(COMMON_PCH_CXXFLAGS))' | cksum | tr ' ' -)
+COMMON_PCH_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/pch-$(call shell_cksum,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(COMMON_PCH_CXXFLAGS))
 COMMON_PCH_FILE := $(COMMON_PCH_DIR)/flags
 COMMON_PCH_FLAGS := @$(COMMON_PCH_FILE)
 
@@ -135,10 +146,10 @@ endif
 # Others, such as -pthread, would not match the precompiled header.
 common_lib_pch = $(if $(filter-out -I% -DOSXCROSS_TOOLS_% -DLZMA_API_STATIC,$(1)),,$(COMMON_PCH_FILE))
 
-# Where crypto.mk and external.mk keep the results of their tests, and the
-# tests that have none yet, run at the same time.
+# Where crypto.mk and external.mk keep the objects and results of their tests.
+# Those that have to run, run at the same time.
 CRYPTO_ROOT = $(COMMON_LIB_REPO)
-CRYPTO_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
+OPENSSL_PROBE_ROOT = $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)
 THIRD_PARTY_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
 include $(COMMON_LIB_HERE)probe-start.mk
 
@@ -149,8 +160,7 @@ COMMON_LIB_PCH_base = $(COMMON_PCH_FILE)
 COMMON_LIB_LIBS :=
 CRYPTO_FLAGS =
 ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)
-# The test of OpenSSL runs here, and again in the make of the library, which
-# finds its result.
+# The make of the library gets the result of the test of OpenSSL from here.
 THIRD_PARTY_SRC_ROOT = $(COMMON_LIB_OBJ)
 include $(COMMON_LIB_HERE)crypto/crypto.mk
 COMMON_LIB_FLAGS_crypto = $(COMMON_LIB_FLAGS) $(CRYPTO_FLAGS)
@@ -187,8 +197,7 @@ COMMON_LIB_LIBS += $(COMMON_LIB_LIBS_crypto)
 
 # The key of a module: a POSIX cksum of everything that changes its objects
 # (not the place of the repository, so that a copy of the tree reuses them).
-# Single quotes in the text are quoted for the shell.
-common_lib_key = $(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1))$(if $(COMMON_LIB_PCH_$(1)),|pch))' | cksum | tr ' ' -)
+common_lib_key = $(call shell_cksum,$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1))$(if $(COMMON_LIB_PCH_$(1)),|pch))
 
 $(foreach m,$(COMMON_LIB_MODULES),$(eval COMMON_LIB_DIR_$(m) := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/$(call common_lib_key,$(m))))
 COMMON_LIBS = $(foreach m,$(COMMON_LIB_MODULES),$(COMMON_LIB_DIR_$(m))/libosxcross-tools-$(m).a)
@@ -219,8 +228,25 @@ define common_lib_crypto_export
 $(COMMON_LIB_DIR_crypto)/libosxcross-tools-crypto.a: export $(1) := $$($(1))
 endef
 $(foreach v,ENABLE_OPENSSL BUILTIN CRYPTO CRYPTO_MD5_ONLY OPENSSL_CFLAGS \
-  OPENSSL_LIBS,\
+  OPENSSL_LIBS OPENSSL_PROBE OPENSSL_PROBE_DIR,\
   $(eval $(call common_lib_crypto_export,$(v))))
+endif
+
+# The makes that this one runs, such as those of the tools in the root, do not
+# test OpenSSL again if they use the same flags.
+ifneq ($(OPENSSL_PROBE),)
+export OSXCROSS_TOOLS_OPENSSL_PROBE := $(OPENSSL_PROBE)
+export OSXCROSS_TOOLS_OPENSSL_PROBE_FOR := $(OPENSSL_PROBE_FOR)
+endif
+
+# The + gives the jobs of this make to the one of link-again.sh, but it would
+# also run the command in a make -n.
+COMMON_LINK =
+COMMON_LINK_AGAIN =
+ifeq ($(ENABLE_OPENSSL)$(OPENSSL_USED),auto1)
+COMMON_LINK = $(if $(findstring n,$(firstword -$(MAKEFLAGS))),,+)
+COMMON_LINK_AGAIN = || sh $(COMMON_LIB_HERE)link-again.sh $(MAKE) \
+  $(abspath $(firstword $(MAKEFILE_LIST))) $@
 endif
 
 .PHONY: FORCE

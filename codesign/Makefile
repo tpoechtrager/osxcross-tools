@@ -51,7 +51,7 @@ all: $(ROOT)/codesign$(EXE)
 include $(COMMON)/build-info.mk
 
 # Objects are rebuilt if the compiler or its flags change.
-$(OBJ)/.config: export CS_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)|$(COMMON_LIB_LIBS)
+$(OBJ)/.config: export CS_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)
 $(OBJ)/.config: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$CS_CONFIG" | cmp -s - $@ || \
@@ -71,8 +71,8 @@ $(OBJ)/.link: FORCE
 
 $(ROOT)/codesign$(EXE): $(OBJS) $(COMMON_LIBS) $(OBJ)/.link
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
-	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

@@ -124,6 +124,11 @@ build() {
 # testEnvironment: adds the variables that the tests read and ends the output
 # of the build with an empty line.
 testEnvironment() {
+  # The test of the default backend compares with it.
+  if [ -n "${CRYPTO:-}" ]; then
+    cleanEnv+=("OSXCROSS_TOOLS_TEST_CRYPTO=$CRYPTO")
+  fi
+
   for var in NO_COLOR TERM UT_TIMEOUT_FACTOR OSXCROSS_TOOLS_TEST_AEA \
              OSXCROSS_TOOLS_TEST_AEA_ALL; do
     if [ -n "${!var+x}" ]; then

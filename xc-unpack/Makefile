@@ -100,8 +100,8 @@ $(OBJ_ROOT)/.link$(EXE): FORCE
 
 $(ROOT)/xc-unpack$(EXE): $(OBJS) $(COMMON_LIBS) $(OBJ_ROOT)/.link$(EXE)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
-	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

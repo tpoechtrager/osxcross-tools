@@ -3,8 +3,8 @@
 # tests.
 #
 #   make              builds obj/unit-tests and the test data
-#   make check        checks known-archives and build-info.sh, and runs
-#                     tests/run.sh
+#   make check        checks known-archives, build-info.sh and the choice of
+#                     OpenSSL, and runs tests/run.sh
 #   make clean
 #
 #   CXX=...           the C++ compiler (default: clang++, else g++)
@@ -109,8 +109,7 @@ $(DATA)/.generated: $(TESTS)scripts/gen-fixtures.py \
 	@touch $@
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(CXX_ID)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)|\
-         $(CRYPTO_FLAGS)|$(COMMON_LIB_LIBS)
+CONFIG = $(CXX)|$(CXX_ID)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
@@ -121,7 +120,7 @@ $(OBJ)/.config: FORCE
 
 # A recipe is one line, so that V=1 prints each command as one line.
 LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(REPO)
-TEST_FLAGS = $(LIB_FLAGS) $(CRYPTO_FLAGS) -DUT_COMMON_DIR='"$(ROOT)"' -DUT_SOURCE_DIR='"$(ROOT)"' \
+TEST_FLAGS = $(LIB_FLAGS) -DUT_COMMON_DIR='"$(ROOT)"' -DUT_SOURCE_DIR='"$(ROOT)"' \
              -DUT_DATA_DIR='"$(DATA)"'
 
 $(OBJ)/test/%.o: $(TESTS)%.cpp $(OBJ)/.config
@@ -146,7 +145,8 @@ endif
 # library of another configuration, such as LZFSE=1, is in another directory
 # and may be older than the program). The file is not in obj/<target>/: the
 # test program of another target has the same path.
-$(OBJ_ROOT)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS)
+$(OBJ_ROOT)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS) \
+  $(COMMON_LIB_LIBS) $(LDFLAGS)
 $(OBJ_ROOT)/.objects: FORCE
 	@mkdir -p $(OBJ_ROOT)
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
@@ -154,14 +154,15 @@ $(OBJ_ROOT)/.objects: FORCE
 
 $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ_ROOT)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
-	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
 # run.sh builds in a clean environment. The variables of the command line of
 # make reach it through the environment.
 check:
 	PYTHON='$(PYTHON)' sh $(ROOT)/formats/known-archives/check-known-archives.sh
 	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-build-info.sh
+	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-openssl.sh
 	$(TESTS)run.sh
 
 clean:

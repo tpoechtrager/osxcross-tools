@@ -26,9 +26,10 @@ The files go into `common/obj/<target>/<key>/`. The key is a checksum of the com
 **Parallel builds:** `make` in the root builds the libraries once before the tools.  
 If two builds need the same library at the same time, one waits for the other (`lock.sh`).
 
-**Checks of the system:** the first build checks `openssl`  
+**Checks of the system:** the first build checks OpenSSL  
 and the compression libraries of the system, all at the same time.  
-The results are kept for the next build.
+The results for the compression libraries are kept for the next build. OpenSSL is checked  
+[in every build](#choice-of-openssl).
 
 ## Precompiled header
 
@@ -53,16 +54,34 @@ Set these variables when you build a tool. [Building codesign](../../codesign/do
 
 | Variable | Effect |
 |---|---|
-| `ENABLE_OPENSSL=auto` | Use OpenSSL 3.0 or later or LibreSSL, if it passes a test. This is the default. |
+| `ENABLE_OPENSSL=auto` | Use OpenSSL 3.0 or later or LibreSSL 3.4.1 or later, if it passes a test. This is the default. |
 | `ENABLE_OPENSSL=1` | Require OpenSSL or LibreSSL, and skip the test. |
 | `ENABLE_OPENSSL=0` | Do not use OpenSSL. This is needed for Windows. |
 | `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Use these flags instead of those from `pkg-config`. |
+| `OPENSSL_PROBE_SECONDS=<num>` | Limit the time of the test. The default is 120 seconds. After that, OpenSSL is not used. |
 | `BUILTIN=0` | Leave out the built-in implementation, except for its SHA code. |
 | `CRYPTO=openssl` or `CRYPTO=builtin` | Select the default implementation. It must be part of the build. |
 
 If a program contains both, `OSXCROSS_TOOLS_CRYPTO=openssl` or `OSXCROSS_TOOLS_CRYPTO=builtin` selects one when it runs.
 
 `xc-project-build` only needs MD5, so its default is `ENABLE_OPENSSL=0`.
+
+### Choice of OpenSSL
+
+With `ENABLE_OPENSSL=auto`, a build never fails because of OpenSSL.  
+If OpenSSL is missing, too old, damaged or built for another architecture, the built-in code is used.  
+The line that starts with `crypto:` names the version or the reason.
+
+- `crypto/openssl-probe.sh` compiles `openssl.cpp` with the command of the build, links a test program and runs it.  
+  The library takes this object, so it is not compiled twice.
+- Later builds keep the object. They link and run the test program again,  
+  because a library can change or disappear while its headers stay.
+- If linking a tool, a test or a fuzz target with OpenSSL fails, `link-again.sh` builds it once more without OpenSSL.  
+  An error that has another cause appears again and stops the build.
+- In a cross build, the test program cannot run. Use `ENABLE_OPENSSL=1` if you want OpenSSL there.
+
+Only `openssl.cpp` is compiled with `OPENSSL_CFLAGS`.  
+Tested versions: OpenSSL 3.0.0, 3.2.0, 3.5 and 4.1.1, LibreSSL 3.4.1, 3.8.4 and 4.4.0.
 
 ## Variables of the formats library
 

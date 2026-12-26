@@ -13,10 +13,10 @@
 
 // Built and run by openssl-probe.sh, not part of the tools. It is linked with
 // the OpenSSL backend and the flags that the build would use, and checks that
-// the backend works with the installed library: known answers for the
-// hashes, an RSA signature and the block ciphers of PKCS#12, and an ECDSA
-// round trip. It prints the version of the library and exits with 0, or
-// prints the check that failed and exits with 1.
+// the backend works with the installed library: the version of the headers,
+// known answers for the hashes, an RSA signature and the block ciphers of
+// PKCS#12, and an ECDSA round trip. It prints the version of the library and
+// exits with 0, or prints the check that failed and exits with 1.
 //
 // The expected values come from the openssl command line tool (genpkey,
 // pkeyutl, enc), not from the tools.
@@ -25,8 +25,6 @@
 
 #include <cstdio>
 #include <string>
-
-#include <openssl/opensslv.h>
 
 namespace {
 
@@ -269,6 +267,13 @@ int checkCipher(const crypto::Backend &backend, const char *name,
 
 int main() {
   const crypto::Backend &backend = crypto::openssl::getBackend();
+  std::string error;
+
+  if (!crypto::openssl::checkLibraryVersion(error)) {
+    std::printf("%s\n", error.c_str());
+    return 1;
+  }
+
   int status = checkHash(backend, crypto::SHA1, Sha1Abc);
 
   if (!status)
@@ -295,7 +300,7 @@ int main() {
                          Rc2CipherText);
 
   if (!status)
-    std::printf("%s\n", OPENSSL_VERSION_TEXT);
+    std::printf("%s\n", backend.getLibraryVersion().c_str());
 
   return status;
 }

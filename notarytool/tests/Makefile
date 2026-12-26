@@ -108,7 +108,7 @@ $(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
 
 # Objects are rebuilt if the compiler or its flags change.
 CONFIG = $(CXX)|$(CXX_ID)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|\
-         $(CRYPTO_FLAGS)|$(COMMON_LIB_LIBS)|$(COVERAGE)|$(PYTHON)
+         $(COVERAGE)|$(PYTHON)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
@@ -118,9 +118,9 @@ $(OBJ)/.config: FORCE
 	  printf '%s\n' "$$UT_CONFIG" > $@
 
 # A recipe is one line, so that V=1 prints each command as one line.
-LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) $(CRYPTO_FLAGS) \
+LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) \
             -I$(abspath $(ROOT)/..) $(RECOVER)
-TEST_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) $(CRYPTO_FLAGS) -I$(HERE) \
+TEST_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(HERE) \
              -I$(abspath $(ROOT)/..) \
              -DUT_COMMON_DIR='"$(COMMON)"' -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' \
              -DUT_CODESIGN='"$(CODESIGN_BIN)"' $(RECOVER)
@@ -162,7 +162,8 @@ endif
 # when a source file is removed or another set of libraries is used (the
 # library of another configuration is in another directory and may be older
 # than the programs).
-$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS)
+$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS) \
+  $(COMMON_LIB_LIBS) $(LDFLAGS)
 $(OBJ)/.objects: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
@@ -170,8 +171,8 @@ $(OBJ)/.objects: FORCE
 
 $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
-	  $(COMMON_LIB_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
+	  $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
 # Signs programs for the tests. Its own Makefile knows what it depends on.
 $(CODESIGN_BIN): FORCE

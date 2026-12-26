@@ -16,10 +16,6 @@
 
 #include "common/crypto/crypto.h"
 
-#ifdef OSXCROSS_TOOLS_CRYPTO_OPENSSL
-#include <openssl/opensslv.h>
-#endif
-
 #include <string>
 
 #include "common/base/util/bytes.h"
@@ -81,13 +77,23 @@ crypto::ECPublicKey rfc6979PublicKey() {
   return key;
 }
 
+// The backend that the build chose: the value of CRYPTO, which run.sh passes
+// on, else OpenSSL if it is compiled in.
+std::string defaultBackend() {
+  const char *name = getenv("OSXCROSS_TOOLS_TEST_CRYPTO");
+
+  if (name && *name)
+    return name;
+
+  return crypto::findBackend("openssl") ? "openssl" : "builtin";
+}
+
 } // unnamed namespace
 
 TEST("the default backend comes first and each one can be found") {
   const std::vector<const crypto::Backend *> backends = crypto::getBackends();
   REQUIRE(!backends.empty());
-  CHECK_EQ(backends.front()->getName(),
-           std::string(OSXCROSS_TOOLS_DEFAULT_CRYPTO));
+  CHECK_EQ(backends.front()->getName(), defaultBackend());
 
   for (const crypto::Backend *backend : backends)
     CHECK(crypto::findBackend(backend->getName()) == backend);
@@ -100,7 +106,7 @@ TEST("OSXCROSS_TOOLS_CRYPTO selects the backend") {
     crypto::setProgramName("some-tool");
     const char *name = getenv("OSXCROSS_TOOLS_CRYPTO");
     CHECK_EQ(crypto::getBackend().getName(),
-             std::string(name && *name ? name : OSXCROSS_TOOLS_DEFAULT_CRYPTO));
+             name && *name ? name : defaultBackend());
     return;
   }
 
@@ -125,32 +131,31 @@ TEST("OSXCROSS_TOOLS_CRYPTO selects the backend") {
 // RC2 needs the legacy provider of OpenSSL 3, which some systems do not
 // install; OPENSSL_MODULES without it gives the same failure.
 TEST("a failure of OpenSSL leads to the note about the builtin backend") {
-#if !defined(OSXCROSS_TOOLS_CRYPTO_OPENSSL) || defined(LIBRESSL_VERSION_NUMBER)
-  SKIP("needs the OpenSSL backend with OpenSSL 3");
-#else
+  const crypto::Backend *openssl = crypto::findBackend("openssl");
+
+  if (!openssl || openssl->getLibraryVersion().compare(0, 8, "OpenSSL "))
+    SKIP("needs the OpenSSL backend with OpenSSL 3");
+
   if (ut::isSubRun()) {
     CHECK_EQ(crypto::getLibraryErrorNote(), "");
     util::Bytes output;
     std::string error;
-    CHECK(!crypto::findBackend("openssl")->decryptCBC(
+    CHECK(!openssl->decryptCBC(
         crypto::RC2, util::Bytes(5), util::Bytes(8), util::Bytes(8), output,
         error));
     CHECK_CONTAINS(error, "RC2 needs the legacy provider of OpenSSL");
-#ifdef OSXCROSS_TOOLS_CRYPTO_BUILTIN
     CHECK_EQ(crypto::getLibraryErrorNote(),
-             "note: this error comes from OpenSSL; set "
-             "OSXCROSS_TOOLS_CRYPTO=builtin to use the builtin crypto code "
-             "instead");
-#else
-    CHECK_EQ(crypto::getLibraryErrorNote(), "");
-#endif
+             crypto::findBackend("builtin")
+                 ? "note: this error comes from OpenSSL; set "
+                   "OSXCROSS_TOOLS_CRYPTO=builtin to use the builtin crypto "
+                   "code instead"
+                 : "");
     return;
   }
 
   const ut::RunResult result = ut::runThisTestInNewProcess(
       {"OPENSSL_MODULES=/nonexistent-osxcross-codesign"});
   CHECK_EQ(result.exitCode, 0);
-#endif
 }
 
 TEST("digest sizes and names") {

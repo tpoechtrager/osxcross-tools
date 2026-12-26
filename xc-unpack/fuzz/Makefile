@@ -96,9 +96,8 @@ $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
 
 $(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS) $(COMMON_LIBS) $(OBJ_ROOT)/.link
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $(filter-out %/.link,$^) \
-	  $(COMMON_LIB_LIBS) \
-	  $(PLATFORM_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $(filter-out %/.link,$^) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
 corpus:
 	@PYTHON='$(PYTHON)' '$(HERE)corpus.sh' '$(OBJ_ROOT)' '$(ROOT)'

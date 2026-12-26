@@ -5,8 +5,9 @@ To build only `codesign`, run `make` in its directory.
 
 ## OpenSSL
 
-`codesign` uses OpenSSL 3.0 or later, or LibreSSL, if the build finds a working version.  
-Otherwise, it uses its own code. The build prints which one it chose.
+`codesign` uses OpenSSL 3.0 or later, or LibreSSL 3.4.1 or later, if the build finds a working version.  
+Otherwise, it uses its own code. The build prints which one it chose. It does not fail because of OpenSSL  
+unless you set `ENABLE_OPENSSL=1`.
 
 | Make variable | Effect |
 |---|---|

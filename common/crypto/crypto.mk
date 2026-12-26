@@ -5,40 +5,48 @@
 #   ENABLE_OPENSSL=auto|1|0
 #                       use OpenSSL 3.0 or later, or LibreSSL (default:
 #                       auto). auto builds and runs a test program with the
-#                       OpenSSL backend (openssl-probe.sh) and uses OpenSSL
-#                       only if that works; otherwise it falls back to the
-#                       builtin backend and the build goes on. 1 uses OpenSSL
-#                       without the test, so that errors show. 0 uses the
-#                       builtin backend only.
+#                       OpenSSL backend (openssl-probe.sh) in every build and
+#                       uses OpenSSL only if that works; otherwise it falls
+#                       back to the builtin backend and the build goes on.
+#                       1 uses OpenSSL without the test, so that errors show.
+#                       0 uses the builtin backend only.
 #   OPENSSL_CFLAGS, OPENSSL_LIBS
 #                       the flags for OpenSSL (default: from pkg-config,
 #                       else -lcrypto)
 #   BUILTIN=auto|0      compile in the builtin backend (default: auto, if
 #                       builtin/ has sources). The SHA code of builtin/sha.*
 #                       is always compiled in.
+#   OPENSSL_PROBE_SECONDS=<num>
+#                       how long the test may take (default: 120); after that,
+#                       OpenSSL is not used
 #   CRYPTO=openssl|builtin
 #                       the default backend (default: openssl if OpenSSL is
 #                       used, else builtin). A backend that is not compiled
 #                       in is an error.
 #
 # Both backends can be compiled in; OSXCROSS_TOOLS_CRYPTO then selects one at
-# run time (see crypto.h). The result of the test in auto mode is kept in
-# $(CRYPTO_PROBE_DIR)/openssl-probe/ and used again until the compiler, the
-# flags or the version of libcrypto change.
+# run time (see crypto.h). The test in auto mode keeps its objects, and the
+# library takes openssl.o from it.
 #
 # The including Makefile sets:
 #
 #   CRYPTO_ROOT         the root of the repository
-#   CRYPTO_PROBE_DIR    where the result of the test is kept
-#   CXX, CXXFLAGS (may be empty), LDFLAGS, PLATFORM
+#   OPENSSL_PROBE_ROOT  where the directory of the test goes
+#   COMMON_LIB_FLAGS    the flags of the objects of the library
+#   COMMON_LIB_LINK_FLAGS
+#                       the flags for linking a program, before the objects
+#   CXX, CXX_ID, PLATFORM, PLATFORM_LIBS
 #   CRYPTO_MD5_ONLY=1   if it uses only MD5, so that CRYPTO=openssl for the
 #                       other tools is not an error without OpenSSL
 #
 # It sets:
 #
 #   MODULE_SRCS_crypto  the sources of the module, relative to common/
-#   CRYPTO_FLAGS        the flags for the sources of the module, and for code
-#                       that has an #ifdef for a backend (the tests)
+#   CRYPTO_FLAGS        the defines for the sources of the module. The flags
+#                       of OpenSSL are not among them: only openssl.cpp gets
+#                       them, see library-build.mk.
+#   OPENSSL_USED        1 if OpenSSL is used
+#   OPENSSL_PROBE_DIR   where openssl.o is, in auto mode
 #   CRYPTO_LIBS         the libraries to link (OpenSSL)
 #   CRYPTO_CONFIG       text that changes with the choice of the backends,
 #                       for the key of the library
@@ -69,7 +77,6 @@ endif
 
 # OPENSSL_USED is 1 or empty. CRYPTO_MESSAGE is what make prints.
 OPENSSL_USED =
-OPENSSL_PROBE =
 CRYPTO_MESSAGE = builtin (ENABLE_OPENSSL=0)
 
 ifeq ($(ENABLE_OPENSSL),1)
@@ -79,8 +86,11 @@ endif
 
 ifeq ($(ENABLE_OPENSSL),auto)
 ifeq ($(CRYPTO_CLEAN_ONLY),)
-# The result is "1 <version>" or "0 <reason>" (openssl-flags.mk).
+# The result is "1 <version>" or "0 <reason>" (openssl-flags.mk). A make that
+# runs this one or probe-start.mk may have it already.
+ifeq ($(OPENSSL_PROBE),)
 OPENSSL_PROBE := $(shell $(PROBE_COMMAND_openssl))
+endif
 ifeq ($(firstword $(OPENSSL_PROBE)),1)
 OPENSSL_USED = 1
 CRYPTO_MESSAGE = openssl ($(wordlist 2,99,$(OPENSSL_PROBE)))
@@ -119,7 +129,7 @@ endif
 
 ifneq ($(OPENSSL_USED),)
 MODULE_SRCS_crypto += crypto/openssl/openssl.cpp
-CRYPTO_FLAGS += -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1 $(OPENSSL_CFLAGS)
+CRYPTO_FLAGS += -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1
 CRYPTO_LIBS += $(OPENSSL_LIBS)
 CRYPTO ?= openssl
 else
@@ -148,7 +158,6 @@ endif
 
 CRYPTO_FLAGS += -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"$(CRYPTO)"'
 
-# The choice of the backends and the library that the test found. The reason
-# of a failed test is left out: it names the log, in a directory that changes
-# with LDFLAGS, and the objects do not depend on it.
-CRYPTO_CONFIG = $(OPENSSL_USED)|$(CRYPTO)|$(if $(OPENSSL_USED),$(OPENSSL_PROBE))|$(OPENSSL_LIBS)
+# The choice of the backends and the flags of openssl.o. The objects do not
+# depend on the libraries.
+CRYPTO_CONFIG = $(OPENSSL_USED)|$(CRYPTO)|$(if $(OPENSSL_USED),$(ENABLE_OPENSSL)|$(OPENSSL_CFLAGS))

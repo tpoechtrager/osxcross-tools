@@ -94,9 +94,8 @@ $(OBJ)/target/%.o: $(HERE)fuzz.cpp $(OBJ)/.config
 
 $(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(COMMON_LIBS) $(OBJ_ROOT)/.link
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $(filter-out %/.link,$^) \
-	  $(COMMON_LIB_LIBS) \
-	  $(PLATFORM_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $(filter-out %/.link,$^) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
 # The signer of the target xarsign: a test PKI with new keys (needs the
 # openssl tool).

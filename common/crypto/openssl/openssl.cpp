@@ -33,6 +33,7 @@
 #endif
 
 #include <openssl/bn.h>
+#include <openssl/crypto.h>
 #include <openssl/ec.h>
 #include <openssl/ecdsa.h>
 #include <openssl/err.h>
@@ -557,6 +558,10 @@ class OpenSSLBackend : public Backend {
 public:
   const char *getName() const override { return "openssl"; }
 
+  std::string getLibraryVersion() const override {
+    return OpenSSL_version(OPENSSL_VERSION);
+  }
+
   std::unique_ptr<Hasher> createHasher(
       HashAlgorithm algorithm) const override {
     if (!getDigest(algorithm))
@@ -829,6 +834,23 @@ private:
 const Backend &getBackend() {
   static const OpenSSLBackend Instance;
   return Instance;
+}
+
+bool checkLibraryVersion(std::string &error) {
+  const std::string version = OpenSSL_version(OPENSSL_VERSION);
+#ifdef CODESIGN_LIBRESSL
+  // Every release may change the interface of the library.
+  const bool same = version == LIBRESSL_VERSION_TEXT;
+#else
+  const bool same = version.compare(0, 8, "OpenSSL ") == 0 &&
+                    OpenSSL_version_num() >> 28 == OPENSSL_VERSION_MAJOR;
+#endif
+
+  if (!same)
+    error = "the headers are those of " OPENSSL_VERSION_TEXT
+            ", but the library is " + version;
+
+  return same;
 }
 
 } // namespace openssl

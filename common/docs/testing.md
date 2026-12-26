@@ -1,6 +1,7 @@
 # Tests
 
 - [Running the tests](#running-the-tests)
+- [Choice of OpenSSL](#choice-of-openssl)
 - [Coverage](#coverage)
 - [Coding style](#coding-style)
 - [Incremental builds](#incremental-builds)
@@ -33,6 +34,17 @@ Helpers are in `tests/harness/`. Scripts in `tests/scripts/` create the test dat
 
 Some tests compare the results with the program `openssl`. They prefer OpenSSL 3.  
 If there is only LibreSSL, as on macOS, the tests that need OpenSSL 3 are skipped.
+
+## Choice of OpenSSL
+
+`make check` also runs this script. It builds a small program with missing, old and damaged libraries  
+and checks that every default build succeeds:
+
+```sh
+common/tests/scripts/check-openssl.sh
+```
+
+`OPENSSL_CFLAGS` and `OPENSSL_LIBS` select the OpenSSL or LibreSSL to test with.
 
 ## Coverage
 

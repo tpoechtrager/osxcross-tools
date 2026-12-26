@@ -95,9 +95,11 @@ chmod +x "$work/cxx" || exit 1
 
 # "fake" is the same, but does not compile: it writes a script that does
 # nothing as its output, so that the tests of the system libraries pass. It
-# serves for the checks of Makefiles that would take long to build.
+# serves for the checks of Makefiles that would take long to build. The
+# preprocessor runs, because the test of OpenSSL reads the version with it.
 {
   sed 's/^exec $real "$@"$//' "$work/cxx"
+  echo 'case " $* " in *" -E "*) exec $real "$@" ;; esac'
   echo '[ -n "$output" ] || exit 1'
   echo "printf '#!/bin/sh\n' > \"\$output\" && chmod +x \"\$output\""
 } > "$work/fake" && chmod +x "$work/fake" || exit 1
@@ -357,7 +359,7 @@ noOpenSSL() {
 }
 mkdir -p "$work/ldflags2" || exit 1
 noOpenSSL
-if grep -q '^crypto: builtin (openssl.cpp does not build' "$out"; then
+if grep -q '^crypto: builtin (no headers of OpenSSL' "$out"; then
   change
   ldflags=-L$work/ldflags2
   noOpenSSL

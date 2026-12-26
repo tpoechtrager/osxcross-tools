@@ -29,7 +29,6 @@ OBJS = $(addprefix $(LIB_DIR)/o/,$(MODULE_SRCS_$(MODULE):.cpp=.o))
 
 ifeq ($(MODULE),crypto)
 CRYPTO_ROOT = $(abspath $(HERE)..)
-CRYPTO_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
 include $(HERE)crypto/crypto.mk
 endif
 
@@ -56,6 +55,23 @@ $(LIB_DIR)/o/%.o: $(HERE)%.cpp $(COMMON_LIB_PCH)
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(COMMON_LIB_CXX) $(COMMON_LIB_FLAGS) $(addprefix @,$(COMMON_LIB_PCH)) -c -o $@ $<
+
+ifeq ($(MODULE)$(OPENSSL_USED),crypto1)
+OPENSSL_OBJ = $(LIB_DIR)/o/crypto/openssl/openssl.o
+ifeq ($(ENABLE_OPENSSL),auto)
+# The test has compiled it already, and this object is known to work.
+$(OPENSSL_OBJ): $(OPENSSL_PROBE_DIR)/crypto/openssl/openssl.o
+	@mkdir -p $(@D)
+	$(Q)cp $< $@
+else
+# The only object with the flags of OpenSSL. They may not fit the precompiled
+# header.
+$(OPENSSL_OBJ): $(HERE)crypto/openssl/openssl.cpp
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(COMMON_LIB_CXX) $(COMMON_LIB_FLAGS) $(OPENSSL_CFLAGS) -c -o $@ $<
+endif
+endif
 
 # The archive is written again from all objects, so that an object that left
 # the source list leaves the archive.

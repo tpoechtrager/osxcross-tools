@@ -174,6 +174,11 @@ public:
   // "openssl" or "builtin".
   virtual const char *getName() const = 0;
 
+  // The library that the program runs with, as it names itself, such as
+  // "OpenSSL 3.0.0 7 sep 2021" or "LibreSSL 3.4.1"; empty for the builtin
+  // backend.
+  virtual std::string getLibraryVersion() const { return std::string(); }
+
   // Never returns null for the four algorithms; returns null for
   // UNKNOWN_HASH_ALGORITHM.
   virtual std::unique_ptr<Hasher> createHasher(
@@ -274,6 +279,10 @@ Bytes hash(HashAlgorithm algorithm, const Bytes &data);
 
 namespace openssl {
 const Backend &getBackend();
+
+// Whether the library is one that the headers of the build belong to: the same
+// LibreSSL, or an OpenSSL of the same major version. For probe.cpp.
+bool checkLibraryVersion(std::string &error);
 } // namespace openssl
 
 namespace builtin {
