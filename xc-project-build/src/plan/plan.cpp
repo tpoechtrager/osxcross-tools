@@ -2115,7 +2115,7 @@ struct Planner {
         util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
     Step &step = addStep("WriteAuxiliaryFile", getTitlePath(file));
     step.content = "framework module " + name + " {\n  umbrella header \"" +
-                   name + ".h\"\n\n  export *\n  module * { export * }\n}\n";
+                   name + ".h\"\n  export *\n\n  module * { export * }\n}\n";
     step.outputs = {file};
     moduleMaps.push_back(file);
   }

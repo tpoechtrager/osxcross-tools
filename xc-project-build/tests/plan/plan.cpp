@@ -465,8 +465,8 @@ TEST("the layout, links and files of a framework") {
   REQUIRE(moduleMap);
   CHECK_EQ(moduleMap->title, temp + "/module.modulemap");
   CHECK_EQ(moduleMap->content, "framework module MyFW {\n"
-                               "  umbrella header \"MyFW.h\"\n\n"
-                               "  export *\n"
+                               "  umbrella header \"MyFW.h\"\n"
+                               "  export *\n\n"
                                "  module * { export * }\n}\n");
   const plan::Step *copyMap = findStep(p.steps, "Copy");
   REQUIRE(copyMap);
