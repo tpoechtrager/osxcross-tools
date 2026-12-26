@@ -39,6 +39,7 @@ MODULE_SRCS_formats = \
   formats/archive/xar-sign.cpp \
   formats/archive/xar.cpp \
   formats/archive/xar-signature.cpp \
+  formats/archive/xar-ticket.cpp \
   formats/compress/adc.cpp \
   formats/compress/bzip2.cpp \
   formats/compress/gzip.cpp \
@@ -99,6 +100,7 @@ MODULE_SRCS_codesign = \
   codesign/signature/stream-hash.cpp \
   codesign/signature/xcode.cpp \
   codesign/signature/entitlements.cpp \
+  codesign/ticket/ticket.cpp \
   codesign/verify/arch.cpp \
   codesign/verify/cms.cpp \
   codesign/verify/directory.cpp \

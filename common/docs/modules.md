@@ -79,6 +79,7 @@ The other parts use this interface:
 | `requirements/` | Compiles, decompiles and evaluates code requirements |
 | `verify/` | Checks signatures, and selects the architectures and the CodeDirectory to show |
 | `bundle/` | Reads the layout of apps and frameworks, and checks their signature with all resources and nested code |
+| `ticket/` | Reads the tickets of Apple's notary service and checks their signature |
 
 The signing process and the options are in the tool `codesign`.
 
@@ -94,6 +95,7 @@ The signing process and the options are in the tool `codesign`.
 | `xar.h`, `xar-member.h` | XAR archives, checks of their members and hard links |
 | `xar-signature.h` | Checks signatures of Apple and of installer packages (`inspectXarSignature()`, `getInstallerTrust()`) |
 | `xar-sign.h` | Signs a XAR archive as Apple's `productsign` does (`signXar()`) |
+| `xar-ticket.h` | Finds the ticket of Apple's notary service at the end of a package |
 | `pkg.h` | Finds the payloads of an installer package and reads their cpio archives |
 | `cpio.h`, `gzip-cpio.h`, `stream-cpio.h`, `cpio-links.h` | cpio archives, also compressed ones, and their hard links |
 | `pbzx.h`, `aar.h`, `macbinary.h` | pbzx, Apple Archive and MacBinary |
@@ -146,7 +148,7 @@ The [coding style](../../CODING_STYLE.md#layers-and-includes) has the complete r
 
 - `base`: the directories `platform`, `plist`, `json`, `xml`, `http` and `util` form the lowest layer.  
   `macho`, `hmap` and `udif` can use them. `xml` only uses `util`.
-- `codesign`: `requirements` can use `blob`, `signature` can use both, `verify` can use these three, and `bundle` can use all of them.
+- `codesign`: `requirements` can use `blob`, `signature` can use both, `verify` can use these three, and `bundle` can use all of them. `ticket` uses none of them.
 - `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`.
 
 Only one place includes the headers of an external library:

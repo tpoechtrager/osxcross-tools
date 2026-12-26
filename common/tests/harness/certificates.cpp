@@ -151,9 +151,10 @@ std::string makeCertificate(const std::string &name,
                             const std::string &issuer,
                             const std::string &ext,
                             const std::string &days,
-                            const std::vector<std::string> &options) {
+                            const std::vector<std::string> &options,
+                            const std::string &keyType) {
   const std::string d = ut::tmpDir() + "/";
-  generateKey("rsa:2048", name + ".key");
+  generateKey(keyType, name + ".key");
   REQUIRE(ut::writeFile(d + name + ".ext", ext));
   runOpenSSL({"req", "-new", "-key", d + name + ".key", "-out",
               d + name + ".csr", "-subj", "/CN=Test " + name + "/O=Test"});
