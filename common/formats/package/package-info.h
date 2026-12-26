@@ -25,12 +25,21 @@ namespace package {
 
 const size_t MaxPackageInfoSize = 16 << 20;
 
-// A <bundle> with the values of an Info.plist. Empty values are left out.
+// A value of an Info.plist. A missing one is not the same as an empty one.
+struct PlistString {
+  PlistString() : present(false) {}
+  PlistString(const std::string &text) : present(true), text(text) {}
+
+  bool present;
+  std::string text;
+};
+
+// A <bundle> with the values of an Info.plist. Missing versions are left out.
 struct BundleRecord {
   std::string path; // "./Name.app"
   std::string id;
-  std::string shortVersion;
-  std::string version;
+  PlistString shortVersion;
+  PlistString version;
 };
 
 struct PreviousBundleName {

@@ -69,7 +69,7 @@ TEST("PackageInfo is read and written as Apple's pkgbuild writes it") {
   CHECK_EQ(info.installKBytes, 127u);
   CHECK(!info.hasInstallLocation);
   REQUIRE(info.bundles.size() == 1);
-  CHECK_EQ(info.bundles[0].shortVersion, "2.5");
+  CHECK_EQ(info.bundles[0].shortVersion.text, "2.5");
   CHECK_EQ(info.previousBundleNames[1].name, "Older.app");
   CHECK_EQ(info.preinstall[0].componentId, "org.example.test");
   CHECK_EQ(info.postinstall[1].file, "./postinstall");

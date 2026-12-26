@@ -102,6 +102,11 @@ std::vector<std::string> getList(const xml::Element &root, const char *name) {
   return ids;
 }
 
+PlistString getOptional(const xml::Element &element, const char *name) {
+  std::string value;
+  return element.attribute(name, value) ? PlistString(value) : PlistString();
+}
+
 std::vector<PackageScript> getScripts(const xml::Element &root,
                                       const char *name) {
   std::vector<PackageScript> list;
@@ -151,11 +156,11 @@ bool writePackageInfo(const PackageInfo &info, std::string &document,
     set(bundle, "path", record.path);
     set(bundle, "id", record.id);
 
-    if (!record.shortVersion.empty())
-      set(bundle, "CFBundleShortVersionString", record.shortVersion);
+    if (record.shortVersion.present)
+      set(bundle, "CFBundleShortVersionString", record.shortVersion.text);
 
-    if (!record.version.empty())
-      set(bundle, "CFBundleVersion", record.version);
+    if (record.version.present)
+      set(bundle, "CFBundleVersion", record.version.text);
 
     root.children.push_back(std::move(bundle));
   }
@@ -247,8 +252,8 @@ bool readPackageInfo(const std::vector<uint8_t> &document, PackageInfo &info,
   for (const xml::Element *bundle : root.findChildren("bundle"))
     result.bundles.push_back(
         {get(*bundle, "path"), get(*bundle, "id"),
-         get(*bundle, "CFBundleShortVersionString"),
-         get(*bundle, "CFBundleVersion")});
+         getOptional(*bundle, "CFBundleShortVersionString"),
+         getOptional(*bundle, "CFBundleVersion")});
 
   result.bundleVersion = getList(root, "bundle-version");
   result.upgradeBundle = getList(root, "upgrade-bundle");

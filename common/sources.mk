@@ -79,7 +79,9 @@ MODULE_SRCS_formats = \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \
   formats/image/udif.cpp \
+  formats/package/bundles.cpp \
   formats/package/component-package.cpp \
+  formats/package/component-properties.cpp \
   formats/package/cpio-entries.cpp \
   formats/package/output.cpp \
   formats/package/package-info.cpp \
