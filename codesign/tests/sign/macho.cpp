@@ -18,6 +18,7 @@
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
 #include "common/base/macho/macho.h"
+#include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/code-directory.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -52,6 +53,26 @@ std::string uuidSuffix(const std::string &hexByte) {
 
   return "-55554944" + uuid;
 }
+
+// A signer without team ID, with the requirements of an ad-hoc signature and
+// a CMS signature of a few bytes.
+class PlainSigner : public sign::Signer {
+public:
+  std::string getTeamID() const override { return std::string(); }
+
+  bool getDesignatedRequirement(const std::string &, util::Bytes &set,
+                                std::string &) const override {
+    set = blob::makeSuperBlob(blob::MagicRequirements,
+                              std::vector<blob::Entry>());
+    return true;
+  }
+
+  bool sign(const std::vector<util::Bytes> &, const std::vector<uint8_t> &,
+            util::Bytes &cms, std::string &) const override {
+    cms.assign(100, 0);
+    return true;
+  }
+};
 
 const std::string Entitlements =
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -228,7 +249,7 @@ TEST("page size, hash types and a code limit in one page") {
 }
 
 TEST("the space for the signature is the one of Apple's codesign") {
-  // The sizes of LC_CODE_SIGNATURE that Apple's codesign on macOS 26
+  // The sizes of LC_CODE_SIGNATURE that Apple's codesign on macOS 27.3
   // wrote with -s - for the fixtures, copied to "s-fx-<name>". The name
   // goes into the identifier and so into the size.
   struct Case {
@@ -237,10 +258,10 @@ TEST("the space for the signature is the one of Apple's codesign") {
   };
 
   const Case cases[] = {
-      {"arm64-exe", 18368},         {"arm64-infoplist", 18336},
-      {"arm64-big", 19040},         {"x86_64-exe", 18464},
-      {"x86_64-big", 21280},        {"i386-exe", 18464},
-      {"x86_64-versionmin", 18800}, {"armv7-versionmin", 18800},
+      {"arm64-exe", 368},         {"arm64-infoplist", 336},
+      {"arm64-big", 1040},        {"x86_64-exe", 480},
+      {"x86_64-big", 3296},       {"i386-exe", 464},
+      {"x86_64-versionmin", 800}, {"armv7-versionmin", 800},
   };
 
   for (const Case &c : cases) {
@@ -261,8 +282,24 @@ TEST("the space for the signature is the one of Apple's codesign") {
   }
 }
 
+TEST("a signature with a certificate has room for a large CMS") {
+  // 18000 bytes for the CMS signature. With the identifier that the ad-hoc
+  // signature gets, the size is the one of macOS 26.0, which reserved them
+  // for ad-hoc signatures, too.
+  const PlainSigner signer;
+  sign::Options options;
+  options.signer = &signer;
+  options.identifier = "s-fx-arm64-exe" + uuidSuffix("00");
+  util::Bytes data = harness::readMachO("arm64-exe");
+  std::string error;
+  REQUIRE(sign::signMachO(data, "s-fx-arm64-exe", options, error));
+  const std::string path = ut::tmpDir() + "/arm64-exe";
+  REQUIRE(ut::writeFile(path, util::toString(data)));
+  CHECK_EQ(harness::checkSignature(path).get("0.datasize"), "18368");
+}
+
 TEST("universal files are laid out as by Apple's codesign") {
-  // What Apple's codesign on macOS 26 wrote for the fixture, copied to
+  // What Apple's codesign on macOS 27.3 wrote for the fixture, copied to
   // "s-fx-universal3", with -s -.
   util::Bytes data = harness::readMachO("universal3");
   std::string error;
@@ -271,13 +308,13 @@ TEST("universal files are laid out as by Apple's codesign") {
   REQUIRE(macho::parseContainer(data, container, error));
   REQUIRE(container.slices.size() == 3);
   CHECK_EQ(container.slices[0].offset, 16384u);
-  CHECK_EQ(container.slices[1].offset, 65536u);
-  CHECK_EQ(container.slices[2].offset, 131072u);
+  CHECK_EQ(container.slices[1].offset, 49152u);
+  CHECK_EQ(container.slices[2].offset, 98304u);
 
   for (const macho::Slice &slice : container.slices)
     CHECK_EQ(slice.align, 14u);
 
-  CHECK_EQ(data.size(), 183232u);
+  CHECK_EQ(data.size(), 132480u);
 }
 
 TEST("a signature is replaced only with force, except a linker's") {

@@ -5,6 +5,7 @@
 - [`PowerPC` files](#powerpc-files)
 - [Scripts and other single files](#scripts-and-other-single-files)
 - [Compatibility and limitations](#compatibility-and-limitations)
+- [Differences from macOS 27.3](#differences-from-macos-273)
 - [Stricter verification](#stricter-verification)
 
 ## Resource bundles and static frameworks
@@ -44,10 +45,11 @@ universal files together with Intel or `ARM` slices.
 Select a slice with `-a ppc` or `-a ppc64`.
 
 Files without a minimum OS version, such as those built for Mac OS X 10.4, get SHA-1 and SHA-256
-hashes, as with Apple's `codesign`.  
+hashes, as with Apple's `codesign` on macOS 26.  
 This applies to all architectures.
 
-The signatures match those of Apple's `codesign` on macOS 26, except for one field: Apple's
+With a minimum OS version, the signatures match those of Apple's `codesign` on macOS 27.3, except
+for one field: Apple's
 `codesign` stores the size of `__TEXT` byte-swapped in the CodeDirectory of `PowerPC` files, and
 `osxcross-codesign` stores the correct size.  
 Each tool verifies the other's signatures, and the
@@ -86,6 +88,25 @@ It does not tell you whether macOS trusts the signer or will allow the app to ru
 
 Bundle signature removal refuses directories and symbolic links in `_CodeSignature/`.  
 Unrelated regular files in that directory stay in place. Apple's tool removes them.
+
+## Differences from macOS 27.3
+
+`codesign` reserves the space for a signature as Apple's tool of macOS 27.3 does: ad hoc only what
+the signature needs, and 18000 bytes for the CMS signature of a certificate.  
+The size with a certificate was not measured with Apple's tool of 27.3.
+
+The files of the two tools differ in these cases:
+
+- For Mach-O files without a minimum OS version and for bundles without code, Apple's tool signs
+  with SHA-256 only.  
+  `codesign` adds SHA-1, as macOS 26 does.
+- Apple's tool refuses `--digest-algorithm=sha1`.
+- For an ad-hoc signed universal file, Apple's tool on Apple silicon takes the UUID in the
+  identifier from the `arm64` slice.  
+  `codesign` takes it from the first slice.
+
+With `-dvvvv`, Apple's tool also prints `Total signatures` and `Chosen signature`.  
+For a universal file, it shows the slice of the Mac's architecture.
 
 ## Stricter verification
 

@@ -36,6 +36,10 @@ namespace {
 // Apple's codesign keeps this much room for the CMS signature. A larger
 // one does not fit.
 constexpr size_t ReservedCMSSize = 18000;
+// An ad-hoc signature has only the header of an empty CMS blob, and Apple's
+// codesign of macOS 27.3 reserves no more than that. macOS 26.0 reserved
+// ReservedCMSSize here as well.
+constexpr size_t AdHocCMSSize = 8;
 
 util::Bytes getSlice(const util::Bytes &data, const macho::Slice &slice) {
   return util::Bytes(data.begin() + static_cast<ptrdiff_t>(slice.offset),
@@ -231,8 +235,8 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
         pageSize ? (uint64_t(offset) + pageSize - 1) / pageSize : 1;
     // The space that Apple's codesign reserves, which the signed pages
     // cover through LC_CODE_SIGNATURE and __LINKEDIT: it counts every
-    // CodeDirectory with the 96-byte header of version 0x20500 and the CMS
-    // signature as ReservedCMSSize bytes, ad hoc or not.
+    // CodeDirectory with the 96-byte header of version 0x20500, also for
+    // older versions.
     size = 12 + 8 * (metadata.blobs.size() + hashTypes.size() + 1);
 
     for (uint8_t type : hashTypes)
@@ -243,7 +247,8 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
     for (const blob::Entry &entry : metadata.blobs)
       size += entry.payload.size();
 
-    size = util::alignUp(size + ReservedCMSSize, 16);
+    size = util::alignUp(
+        size + (options.signer ? ReservedCMSSize : AdHocCMSSize), 16);
 
     // Allocate the final size once. reserveSignature() then does not grow
     // the buffer.
