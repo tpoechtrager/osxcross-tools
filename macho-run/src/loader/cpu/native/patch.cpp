@@ -6,6 +6,7 @@
 #include "../../../native-runner/insn-aarch64.h"
 #include "support/fds.h"
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <sys/mman.h>
@@ -15,6 +16,12 @@
 #endif
 
 namespace native {
+// A 64-bit integer in a struct is only 4-byte aligned on i386. InsnCounters has nothing but such integers and starts a
+// mapping, so they are 8-byte aligned, which the compiler has to know for an atomic load.
+typedef uint64_t __attribute__((aligned(8))) Counter;
+static_assert(offsetof(InsnCounters, emulated) % 8 == 0 && offsetof(InsnCounters, patched) % 8 == 0,
+              "the counters must be 8-byte aligned");
+
 // The CPU lacks one of the features that the helper replaces instructions of. On others the program needs no areas for
 // stubs. The bits are those of asm/hwcap.h, which older headers do not all define. LOR came with LSE.
 static bool lacksReplaced() {
@@ -91,7 +98,7 @@ void NativeCpu::printCounters() {
   }
 
   std::string line = fmt("macho-run: %s: instructions of process %d:", guestArgv[0].c_str(), (int)getpid());
-  auto add = [&](const char* what, const uint64_t* counts) {
+  auto add = [&](const char* what, const Counter* counts) {
     std::map<std::string, uint64_t> sums; // several kinds belong to a feature
 
     for (int i = 0; i < 64; i++) {
