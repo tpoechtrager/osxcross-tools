@@ -23,8 +23,9 @@
 namespace program {
 
 struct Options {
-  Options() : hasCommand(false), arguments(0) {}
+  Options() : help(false), hasCommand(false), arguments(0) {}
 
+  bool help; // --help or -h; the arguments after it are not read
   bool hasCommand;
   // The command as its long name without the dashes, such as
   // "check-signature" or "expand".

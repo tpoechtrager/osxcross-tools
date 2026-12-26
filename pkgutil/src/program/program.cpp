@@ -35,6 +35,11 @@ int run(const std::vector<std::string> &args, std::ostream &out,
     return 1;
   }
 
+  if (options.help) {
+    err << Usage;
+    return 0;
+  }
+
   if (!options.hasCommand) {
     err << Usage;
     return 1;

@@ -137,6 +137,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     if (arg == "-v" || arg == "-f")
       continue;
 
+    if (arg == "-h") {
+      options.help = true;
+      return true;
+    }
+
     if (arg[1] != '-')
       return false;
 
@@ -195,6 +200,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     while (needed > 0) {
       values.push_back(args[++i]);
       --needed;
+    }
+
+    if (std::string(found->name) == "help") {
+      options.help = true;
+      return true;
     }
 
     if (found->command) {

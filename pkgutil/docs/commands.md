@@ -89,6 +89,6 @@ This `pkgutil` does not support them, not even on macOS.
 
 | Status | Meaning |
 |---|---|
-| 0 | Success. With `--check-signature`, the signature is valid and trusted. |
+| 0 | Success, or `--help` and `-h`. With `--check-signature`, the signature is valid and trusted. |
 | 1 | An error, a wrong option, or a signature that is missing, not valid or not trusted |
 | 2 | A command for installed packages |

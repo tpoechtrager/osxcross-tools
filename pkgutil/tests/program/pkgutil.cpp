@@ -445,7 +445,25 @@ TEST("the usage, abbreviations and the receipt commands") {
                              "signature of the pkg at PATH and print "
                              "certificate information\n\n");
 
+  const std::string usage = result.err;
+
+  for (const std::vector<std::string> &args :
+       {std::vector<std::string>{"--help"}, {"-h"}, {"--he"}, {"-v", "-h"},
+        {"--help", "--bogus"}, {"--pkgs", "--help"}}) {
+    result = harness::runTool(args);
+    CHECK_EQ(result.status, 0);
+    CHECK_EQ(result.out, "");
+    CHECK_EQ(result.err, usage);
+  }
+
+  for (const std::vector<std::string> &args :
+       {std::vector<std::string>{"--verbose"}, {"--bogus", "--help"},
+        {"--help=x"}, {"-x", "-h"}}) {
+    CHECK_EQ(harness::runTool(args).status, 1);
+  }
+
   result = harness::runTool({"--bogus"});
+  CHECK_EQ(result.status, 1);
   CHECK(util::startsWith(result.err,
                          "pkgutil: unrecognized option `--bogus'\nUsage"));
   result = harness::runTool({"--check-signature"});
