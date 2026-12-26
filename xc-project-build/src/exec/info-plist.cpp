@@ -414,19 +414,28 @@ plist::Value getDeviceFamilies(const std::string &setting,
   return list;
 }
 
-// Mac Catalyst runs apps of the iPad idiom (2) or of the Mac idiom (6);
-// without either in TARGETED_DEVICE_FAMILY, Xcode takes the Mac idiom.
+// Mac Catalyst has the iPad idiom (2) and the Mac idiom (6). An application
+// gets one of them, the Mac idiom if TARGETED_DEVICE_FAMILY has it;
+// frameworks and bundles get what it has. Without either, Xcode takes 6.
 void addCatalystKeys(plist::Value &dict, const settings::Table &table) {
   // The families are numbers below 10, separated by commas.
   const std::string families = table.get("TARGETED_DEVICE_FAMILY");
   const bool pad = families.find('2') != std::string::npos;
   const bool mac = families.find('6') != std::string::npos;
 
+  const bool application =
+      table.get("PRODUCT_BUNDLE_PACKAGE_TYPE") == "APPL";
   plist::Value list = plist::makeArray();
-  list.append(plist::makeInteger(pad && !mac ? 2 : 6));
+
+  if (pad && !(application && mac))
+    list.append(plist::makeInteger(2));
+
+  if (mac || !pad)
+    list.append(plist::makeInteger(6));
+
   dict.set("UIDeviceFamily", list);
 
-  if (table.get("PRODUCT_BUNDLE_PACKAGE_TYPE") != "APPL")
+  if (!application)
     return;
 
   for (const char *key :

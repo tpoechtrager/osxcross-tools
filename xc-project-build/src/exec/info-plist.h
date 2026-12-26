@@ -36,8 +36,8 @@ namespace exec {
 // a Mac has; it is left out without the setting.
 //
 // With IS_MACCATALYST = YES, the minimum system version is the macOS one,
-// UIDeviceFamily is 2 or 6, and applications get the NSSupports*Termination
-// keys (Xcode 27.3).
+// UIDeviceFamily has 2 and 6 (only one for applications), and applications
+// get the NSSupports*Termination keys (Xcode 27.3).
 void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
                       const std::string &platform,
                       const std::vector<std::string> &requiredArchs);

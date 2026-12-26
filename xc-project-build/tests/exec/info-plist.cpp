@@ -572,3 +572,35 @@ TEST("the Info.plist of a Mac Catalyst app") {
     CHECK_EQ(other["UIDeviceFamily"][0].string, "6");
   }
 }
+
+TEST("the device families of a Mac Catalyst framework") {
+  const auto process = [](const std::string &families) {
+    const settings::Table table =
+        makeTable("catalyst",
+                  {{"SDKROOT", "macosx"},
+                   {"SDK_VARIANT", "iosmac"},
+                   {"TARGETED_DEVICE_FAMILY", families}},
+                  "cfw");
+    const std::string source = ut::tmpDir() + "/source.plist";
+    const std::string out = ut::tmpDir() + "/out.plist";
+    REQUIRE(ut::writeFile(source, "<plist><dict/></plist>"));
+    std::string error;
+    REQUIRE(exec::processInfoPlist(
+        {source, "-producttype", "com.apple.product-type.framework",
+         "-platform", "macosx", "-o", out},
+        table, error));
+    std::string result;
+    const plist::Value dict = readPlist(out);
+    CHECK(dict["NSSupportsSuddenTermination"].type == plist::Value::NONE);
+
+    for (size_t i = 0; i < dict["UIDeviceFamily"].size(); ++i)
+      result += dict["UIDeviceFamily"][i].string;
+
+    return result;
+  };
+
+  CHECK_EQ(process("1,2,3,4,5,6,7"), "26");
+  CHECK_EQ(process("1,2"), "2");
+  CHECK_EQ(process("6"), "6");
+  CHECK_EQ(process("1"), "6");
+}
