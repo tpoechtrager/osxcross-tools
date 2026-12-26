@@ -1,8 +1,9 @@
 // Security.framework as far as command-line programs need it to load and to go on without a keychain: certificates and
 // policies as objects that hold their data, the CA certificates of the host as the anchors of the system, and errors for
-// the rest. There is no keychain. SecTrustEvaluateWithError asks emu_sec_verify (security-verify.h).
+// the rest. There is no keychain. The calls that evaluate a trust ask emu_sec_verify (security-verify.h).
 #include <CoreFoundation/CoreFoundation.h>
 #include <CFRuntime.h>
+#include <dispatch/dispatch.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -19,6 +20,7 @@ STRING(kSecClassCertificate, "cert")
 STRING(kSecMatchLimit, "m_Limit")
 STRING(kSecMatchLimitAll, "m_LimitAll")
 STRING(kSecReturnRef, "r_Ref")
+STRING(kSecPolicyAppleX509Basic, "1.2.840.113635.100.1.2")
 STRING(kSecPolicyAppleSSL, "1.2.840.113635.100.1.3")
 STRING(kSecPolicyAppleRevocation, "1.2.840.113635.100.1.21")
 STRING(kSecPolicyOid, "SecPolicyOid")
@@ -36,6 +38,9 @@ enum {
   ServiceNotAvailable = -67585,
 };
 
+// SecTrustResultType
+enum { ResultInvalid = 0, ResultUnspecified = 4, ResultRecoverableTrustFailure = 5 };
+
 // The domains of the trust settings and the formats of SecItemExport.
 enum { DomainSystem = 2 };
 enum { FormatUnknown = 0, FormatX509 = 9 };
@@ -52,14 +57,17 @@ typedef struct {
   CFOptionFlags flags;
 } Policy;
 
-// The policies, NULL if the caller gave none, the date to verify at, NULL for the time of the evaluation, and the chain
-// of the last evaluation, NULL without one. The lock is for the date and the chain. Whether the trust was trusted is
-// not kept: every call evaluates again.
+// What a trust was created with and what the setters changed, and the chain of the last evaluation, NULL without one.
+// Whether the trust was trusted is not kept: every call that needs it evaluates again.
 typedef struct {
-  Object object;
-  CFArrayRef policies;
-  CFDateRef date;
+  Object object;          // the certificates of the caller
+  CFArrayRef policies;    // NULL if the caller gave none
+  CFDateRef date;         // to verify at, NULL for the time of the evaluation
+  CFArrayRef anchors;     // of the caller, NULL if not set
+  Boolean anchorsOnly;    // the anchors of the host do not count
+  CFMutableArrayRef kept; // every certificate that was set as an anchor, see certificateWithData
   CFArrayRef chain;
+  uint64_t generation; // counts the changes
 } Trust;
 
 static pthread_mutex_t trustLock = PTHREAD_MUTEX_INITIALIZER;
@@ -92,6 +100,14 @@ static void trustFinalize(CFTypeRef object) {
 
   if (t->date) {
     CFRelease(t->date);
+  }
+
+  if (t->anchors) {
+    CFRelease(t->anchors);
+  }
+
+  if (t->kept) {
+    CFRelease(t->kept);
   }
 
   if (t->chain) {
@@ -210,6 +226,10 @@ EXPORT CFTypeRef SecPolicyCreateSSL(Boolean server, CFStringRef hostname) {
   return create(&policyType, sizeof(Policy), d);
 }
 
+EXPORT CFTypeRef SecPolicyCreateBasicX509(void) {
+  return create(&policyType, sizeof(Policy), properties(kSecPolicyAppleX509Basic));
+}
+
 EXPORT CFTypeRef SecPolicyCreateRevocation(CFOptionFlags flags) {
   CFTypeRef policy = create(&policyType, sizeof(Policy), properties(kSecPolicyAppleRevocation));
 
@@ -224,23 +244,35 @@ EXPORT CFDictionaryRef SecPolicyCopyProperties(CFTypeRef policy) {
   return is(policy, &policyType) ? CFDictionaryCreateCopy(NULL, ((const Object*)policy)->value) : NULL;
 }
 
-// A policy, or an array of at least one.
-static Boolean isPolicyList(CFTypeRef policies) {
-  if (is(policies, &policyType)) {
-    return 1;
-  }
-
-  if (CFGetTypeID(policies) != CFArrayGetTypeID() || !CFArrayGetCount(policies)) {
+// An array whose elements are all of TYPE.
+static Boolean isArrayOf(CFTypeRef array, const CFTypeID* type) {
+  if (!array || CFGetTypeID(array) != CFArrayGetTypeID()) {
     return 0;
   }
 
-  for (CFIndex i = 0; i < CFArrayGetCount(policies); i++) {
-    if (!is(CFArrayGetValueAtIndex(policies, i), &policyType)) {
+  for (CFIndex i = 0; i < CFArrayGetCount(array); i++) {
+    if (!is(CFArrayGetValueAtIndex(array, i), type)) {
       return 0;
     }
   }
 
   return 1;
+}
+
+// A policy, or an array of at least one.
+static Boolean isPolicyList(CFTypeRef policies) {
+  return is(policies, &policyType) || (isArrayOf(policies, &policyType) && CFArrayGetCount(policies));
+}
+
+// An array that holds its own references: that of the caller may have no callbacks.
+static CFArrayRef copyList(CFArrayRef list) {
+  CFMutableArrayRef copy = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+
+  for (CFIndex i = 0; copy && i < CFArrayGetCount(list); i++) {
+    CFArrayAppendValue(copy, CFArrayGetValueAtIndex(list, i));
+  }
+
+  return copy;
 }
 
 EXPORT OSStatus SecTrustCreateWithCertificates(CFTypeRef certificates, CFTypeRef policies, CFTypeRef* trust) {
@@ -269,8 +301,7 @@ EXPORT OSStatus SecTrustCreateWithCertificates(CFTypeRef certificates, CFTypeRef
   }
 
   if (list && policies) {
-    kept = is(policies, &policyType) ? CFArrayCreate(NULL, &policies, 1, &kCFTypeArrayCallBacks)
-                                     : CFArrayCreateCopy(NULL, policies);
+    kept = is(policies, &policyType) ? CFArrayCreate(NULL, &policies, 1, &kCFTypeArrayCallBacks) : copyList(policies);
 
     if (!kept) {
       CFRelease(list);
@@ -364,19 +395,10 @@ static void loadAnchors(void) {
   }
 }
 
-// The certificate with that data among those of the trust and the anchors. A chain has no others, so that the
-// certificates that SecTrustGetCertificateAtIndex returns live on when the chain of the trust is replaced.
-static CFTypeRef certificateWithData(CFArrayRef certificates, CFDataRef data) {
-  for (CFIndex i = 0; i < CFArrayGetCount(certificates); i++) {
-    CFTypeRef certificate = CFArrayGetValueAtIndex(certificates, i);
-
-    if (CFEqual(((const Object*)certificate)->value, data)) {
-      return certificate;
-    }
-  }
-
-  for (CFIndex i = 0; anchors && i < CFArrayGetCount(anchors); i++) {
-    CFTypeRef certificate = CFArrayGetValueAtIndex(anchors, i);
+// The certificate with that data in LIST, which may be NULL.
+static CFTypeRef findData(CFArrayRef list, CFDataRef data) {
+  for (CFIndex i = 0; list && i < CFArrayGetCount(list); i++) {
+    CFTypeRef certificate = CFArrayGetValueAtIndex(list, i);
 
     if (CFEqual(((const Object*)certificate)->value, data)) {
       return certificate;
@@ -386,12 +408,25 @@ static CFTypeRef certificateWithData(CFArrayRef certificates, CFDataRef data) {
   return NULL;
 }
 
+// A chain has only certificates of the trust and anchors, which live as long as the trust, so that those
+// that SecTrustGetCertificateAtIndex returns live on when the chain is replaced. Anchors of the caller stay in kept
+// when others are set. The caller holds trustLock.
+static CFTypeRef certificateWithData(const Trust* t, CFDataRef data) {
+  CFTypeRef certificate = findData(t->object.value, data);
+
+  if (!certificate) {
+    certificate = findData(t->kept, data);
+  }
+
+  return certificate ? certificate : findData(anchors, data);
+}
+
 // The chain of emu_sec_verify as certificates, or the leaf of the trust if there is none.
-static CFArrayRef createChain(CFArrayRef certificates, CFArrayRef data) {
+static CFArrayRef createChain(const Trust* t, CFArrayRef data) {
   CFMutableArrayRef chain = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
 
   for (CFIndex i = 0; chain && data && i < CFArrayGetCount(data); i++) {
-    CFTypeRef certificate = certificateWithData(certificates, CFArrayGetValueAtIndex(data, i));
+    CFTypeRef certificate = certificateWithData(t, CFArrayGetValueAtIndex(data, i));
 
     if (certificate) {
       CFArrayAppendValue(chain, certificate);
@@ -399,48 +434,55 @@ static CFArrayRef createChain(CFArrayRef certificates, CFArrayRef data) {
   }
 
   if (chain && !CFArrayGetCount(chain)) {
-    CFArrayAppendValue(chain, CFArrayGetValueAtIndex(certificates, 0));
+    CFArrayAppendValue(chain, CFArrayGetValueAtIndex(t->object.value, 0));
   }
 
   return chain;
 }
 
 static bool evaluate(Trust* t, CFErrorRef* error) {
-  CFArrayRef certificates = t->object.value, data = NULL;
+  CFArrayRef data = NULL;
   CFOptionFlags flags = 0;
 
   pthread_once(&anchorsOnce, loadAnchors);
   pthread_mutex_lock(&trustLock);
 
   CFDateRef date = t->date ? CFRetain(t->date) : NULL;
+  CFArrayRef policies = t->policies ? CFRetain(t->policies) : NULL;
+  CFArrayRef custom = t->anchors ? CFRetain(t->anchors) : NULL;
+  Boolean only = t->anchorsOnly;
+  uint64_t generation = t->generation;
 
   pthread_mutex_unlock(&trustLock);
 
-  for (CFIndex i = 0; t->policies && i < CFArrayGetCount(t->policies); i++) {
-    flags |= ((const Policy*)CFArrayGetValueAtIndex(t->policies, i))->flags;
+  for (CFIndex i = 0; policies && i < CFArrayGetCount(policies); i++) {
+    flags |= ((const Policy*)CFArrayGetValueAtIndex(policies, i))->flags;
   }
 
   const EmuSecTrustInput input = {
-      .certificates = copyValues(certificates),
-      .policies = copyValues(t->policies),
+      .certificates = copyValues(t->object.value),
+      .policies = copyValues(policies),
       .revocationFlags = flags,
       .date = date,
       .hostAnchors = anchorData,
+      .anchors = copyValues(custom),
+      .anchorsOnly = only,
   };
   bool trusted = emu_sec_verify(&input, &data, error);
-  CFArrayRef chain = createChain(certificates, data), old = chain;
 
   pthread_mutex_lock(&trustLock);
 
-  // Not if another thread has set a date meanwhile: the chain is that of the old one.
-  if (t->date == date) {
+  CFArrayRef chain = createChain(t, data), old = chain;
+
+  // Not if a setter was called meanwhile: the chain is that of the old settings.
+  if (t->generation == generation) {
     old = t->chain;
     t->chain = chain;
   }
 
   pthread_mutex_unlock(&trustLock);
 
-  const CFTypeRef owned[] = {input.certificates, input.policies, date, data, old};
+  const CFTypeRef owned[] = {input.certificates, input.policies, input.anchors, date, policies, custom, data, old};
 
   for (size_t i = 0; i < sizeof owned / sizeof *owned; i++) {
     if (owned[i]) {
@@ -467,15 +509,58 @@ EXPORT bool SecTrustEvaluateWithError(CFTypeRef trust, CFErrorRef* error) {
   return evaluate((Trust*)trust, error);
 }
 
-// The older call. The result of a trust that was not evaluated is kSecTrustResultInvalid (0).
-EXPORT OSStatus SecTrustEvaluate(CFTypeRef trust, uint32_t* result) {
-  (void)trust;
+static uint32_t resultOf(Trust* t) {
+  return evaluate(t, NULL) ? ResultUnspecified : ResultRecoverableTrustFailure;
+}
 
+// The older call. As on macOS, it succeeds also for a trust that is not trusted: the result says so.
+EXPORT OSStatus SecTrustEvaluate(CFTypeRef trust, uint32_t* result) {
   if (result) {
-    *result = 0;
+    *result = ResultInvalid;
   }
 
-  return ServiceNotAvailable;
+  if (!is(trust, &trustType)) {
+    return Param;
+  }
+
+  if (result) {
+    *result = resultOf((Trust*)trust);
+  }
+
+  return Success;
+}
+
+// As on macOS, a trust that was not evaluated is evaluated now.
+EXPORT OSStatus SecTrustGetTrustResult(CFTypeRef trust, uint32_t* result) {
+  if (!is(trust, &trustType) || !result) {
+    return Param;
+  }
+
+  *result = resultOf((Trust*)trust);
+  return Success;
+}
+
+// The callback runs on the queue after the call has returned. Unlike macOS, the caller does not have to be on it.
+EXPORT OSStatus SecTrustEvaluateAsyncWithError(CFTypeRef trust, dispatch_queue_t queue,
+                                               void (^callback)(CFTypeRef, bool, CFErrorRef)) {
+  if (!is(trust, &trustType) || !queue || !callback) {
+    return Param;
+  }
+
+  CFRetain(trust);
+  dispatch_async(queue, ^{
+    CFErrorRef error = NULL;
+    bool trusted = evaluate((Trust*)trust, &error);
+
+    callback(trust, trusted, error);
+
+    if (error) {
+      CFRelease(error);
+    }
+
+    CFRelease(trust);
+  });
+  return Success;
 }
 
 // The chain of the last evaluation, whatever its result was. As on macOS, a trust without one is evaluated first.
@@ -528,7 +613,22 @@ EXPORT CFTypeRef SecTrustGetCertificateAtIndex(CFTypeRef trust, CFIndex index) {
   return certificate;
 }
 
-// The chain of the last evaluation does not count any more.
+// The setters take trustLock and end with changed, which releases it: the chain of the last evaluation does not count
+// any more.
+static OSStatus changed(Trust* t) {
+  CFArrayRef chain = t->chain;
+
+  t->chain = NULL;
+  t->generation++;
+  pthread_mutex_unlock(&trustLock);
+
+  if (chain) {
+    CFRelease(chain);
+  }
+
+  return Success;
+}
+
 EXPORT OSStatus SecTrustSetVerifyDate(CFTypeRef trust, CFDateRef date) {
   if (!is(trust, &trustType) || !date || CFGetTypeID(date) != CFDateGetTypeID()) {
     return Param;
@@ -538,22 +638,114 @@ EXPORT OSStatus SecTrustSetVerifyDate(CFTypeRef trust, CFDateRef date) {
 
   pthread_mutex_lock(&trustLock);
 
-  CFDateRef oldDate = t->date;
-  CFArrayRef oldChain = t->chain;
+  CFDateRef old = t->date;
 
   t->date = CFRetain(date);
-  t->chain = NULL;
-  pthread_mutex_unlock(&trustLock);
 
-  if (oldDate) {
-    CFRelease(oldDate);
+  OSStatus status = changed(t);
+
+  if (old) {
+    CFRelease(old);
   }
 
-  if (oldChain) {
-    CFRelease(oldChain);
+  return status;
+}
+
+EXPORT OSStatus SecTrustSetPolicies(CFTypeRef trust, CFTypeRef policies) {
+  if (!is(trust, &trustType) || !policies || !isPolicyList(policies)) {
+    return Param;
   }
 
-  return Success;
+  CFArrayRef list = is(policies, &policyType) ? CFArrayCreate(NULL, &policies, 1, &kCFTypeArrayCallBacks)
+                                              : copyList(policies);
+
+  if (!list) {
+    return Param;
+  }
+
+  Trust* t = (Trust*)trust;
+
+  pthread_mutex_lock(&trustLock);
+
+  CFArrayRef old = t->policies;
+
+  t->policies = list;
+
+  OSStatus status = changed(t);
+
+  if (old) {
+    CFRelease(old);
+  }
+
+  return status;
+}
+
+// As measured on macOS 27.3: a list, also an empty one, replaces the anchors of the host until
+// SecTrustSetAnchorCertificatesOnly(false) is called after it, and NULL returns to those of the host alone.
+EXPORT OSStatus SecTrustSetAnchorCertificates(CFTypeRef trust, CFArrayRef certificates) {
+  if (!is(trust, &trustType) || (certificates && !isArrayOf(certificates, &certificateType))) {
+    return Param;
+  }
+
+  CFArrayRef list = certificates ? copyList(certificates) : NULL;
+
+  if (certificates && !list) {
+    return Param;
+  }
+
+  Trust* t = (Trust*)trust;
+
+  pthread_mutex_lock(&trustLock);
+
+  if (list && !t->kept) {
+    t->kept = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+  }
+
+  if (list && !t->kept) {
+    pthread_mutex_unlock(&trustLock);
+    CFRelease(list);
+    return Param;
+  }
+
+  // Each certificate once, so that setting the same anchors again takes no memory.
+  for (CFIndex i = 0; list && i < CFArrayGetCount(list); i++) {
+    CFTypeRef certificate = CFArrayGetValueAtIndex(list, i);
+
+    if (!findData(t->kept, ((const Object*)certificate)->value)) {
+      CFArrayAppendValue(t->kept, certificate);
+    }
+  }
+
+  CFArrayRef old = t->anchors;
+
+  t->anchors = list;
+  t->anchorsOnly = list != NULL;
+
+  OSStatus status = changed(t);
+
+  if (old) {
+    CFRelease(old);
+  }
+
+  return status;
+}
+
+EXPORT OSStatus SecTrustSetAnchorCertificatesOnly(CFTypeRef trust, Boolean only) {
+  if (!is(trust, &trustType)) {
+    return Param;
+  }
+
+  Trust* t = (Trust*)trust;
+
+  pthread_mutex_lock(&trustLock);
+  t->anchorsOnly = only != 0;
+  return changed(t);
+}
+
+// Nothing is fetched, whether it is allowed or not.
+EXPORT OSStatus SecTrustSetNetworkFetchAllowed(CFTypeRef trust, Boolean allowed) {
+  (void)allowed;
+  return is(trust, &trustType) ? Success : Param;
 }
 
 EXPORT OSStatus SecTrustSetOCSPResponse(CFTypeRef trust, CFTypeRef response) {

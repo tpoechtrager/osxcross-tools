@@ -70,9 +70,15 @@ static void check(const char* name, CFTypeRef policies) {
   }
 }
 
+static CFTypeRef changedPolicy; /* NULL: that of the server */
+
 static bool trusted(void) {
   static CFTypeRef policy;
-  SecTrustRef trust = create(policy ? policy : (policy = server(CFSTR("www.example.org"))));
+
+  if (!policy)
+    policy = changedPolicy ? changedPolicy : server(CFSTR("www.example.org"));
+
+  SecTrustRef trust = create(policy);
   bool r = trust && SecTrustEvaluateWithError(trust, NULL);
 
   if (trust)
@@ -101,6 +107,13 @@ static void changed(void) {
     }
   }
   printf("%d of the changed certificates are trusted%s\n", wrong, runs ? "" : ", none tried");
+}
+
+/* The basic policy asks for less, so more depends on the signatures. */
+static void changed_basic(void) {
+  changedPolicy = SecPolicyCreateBasicX509();
+  check("policy", changedPolicy);
+  changed();
 }
 
 /* Cut off at each length, once as it is and once with the outer length set to the new size. */
@@ -184,6 +197,29 @@ static void date(SecTrustRef trust, const char* label, CFAbsoluteTime time) {
   SecTrustSetVerifyDate(trust, d);
   CFRelease(d);
   print(label, trust);
+}
+
+/* Anchors of the caller, without any of the host. */
+static void own_anchors(void) {
+  static UInt8 bytes[4096];
+  FILE* f = fopen("root.der", "rb");
+  size_t n = f ? fread(bytes, 1, sizeof bytes, f) : 0;
+  CFDataRef data = CFDataCreate(NULL, bytes, (CFIndex)n);
+  const void* root = SecCertificateCreateWithData(NULL, data);
+  CFArrayRef anchors = root ? CFArrayCreate(NULL, &root, 1, &kCFTypeArrayCallBacks) : NULL;
+  SecTrustRef trust = create(server(CFSTR("www.example.org")));
+
+  if (f)
+    fclose(f);
+  print("not set", trust);
+  SecTrustSetAnchorCertificates(trust, anchors);
+  print("set", trust);
+  SecTrustSetAnchorCertificatesOnly(trust, false);
+  print("set, not only", trust);
+  SecTrustSetAnchorCertificates(trust, CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks));
+  print("empty", trust);
+  SecTrustSetAnchorCertificatesOnly(trust, false);
+  print("empty, not only", trust);
 }
 
 static void dates(void) {
@@ -287,6 +323,26 @@ int main(int argc, char** argv) {
     sizes[i] = fread(der[i], 1, sizeof der[i], f);
     fclose(f);
   }
+  if (!(f = fopen("root.pem", "r")))
+    return 2;
+
+  FILE* copy = fopen("root.der", "wb");
+
+  /* The DER data of the anchor, out of its PEM file */
+  int bits = 0, value = 0;
+
+  while (fgets(line, sizeof line, f)) {
+    for (char* c = line; line[0] != '-' && *c > ' ' && *c != '='; c++) {
+      value = value << 6 | (int)(strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", *c) -
+                                 "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/");
+      bits += 6;
+      if (bits >= 8)
+        fputc(value >> (bits -= 8) & 0xff, copy);
+    }
+  }
+  fclose(f);
+  if (!copy || fclose(copy))
+    return 2;
   put("empty.pem", "");
   put("not-a-certificate.pem", "-----BEGIN CERTIFICATE-----\nMAMCAQE=\n-----END CERTIFICATE-----\n");
 
@@ -298,7 +354,9 @@ int main(int argc, char** argv) {
   run("anchor that cannot be decoded", "not-a-certificate.pem", NULL, good);
   run("other anchors", "server-unknown.pem", NULL, good);
   run("changed", "root.pem", NULL, changed);
+  run("changed, basic policy", "root.pem", NULL, changed_basic);
   run("truncated", "root.pem", NULL, truncated);
+  run("anchors of the caller", "none.pem", NULL, own_anchors);
   run("names", "root.pem", NULL, names);
   run("policies", "root.pem", NULL, policies);
   run("dates", "root.pem", NULL, dates);

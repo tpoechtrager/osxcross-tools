@@ -331,6 +331,59 @@ chain("anchor-leaf-eku-client", [client], anchor=client)
 sign = Certificate("self", LEAF, None, [usage(CERT_SIGN), purposes(SERVER), names(dns(HOST))])
 chain("anchor-leaf-ku-certsign-only", [sign], anchor=sign)
 
+# Certificates of TLS clients
+def client(host=HOST):
+    return "client=" + (host or "-")
+
+
+def client_leaf(case, host=HOST, **more):
+    more.setdefault("eku", [CLIENT])
+    chain("client-" + case, [leaf(ca, **more), ca], client(host))
+
+
+client_leaf("ok")
+client_leaf("no-name", None)
+client_leaf("no-san", san=())
+client_leaf("email", san=[tlv(0x81, b"user@example.org")])
+client_leaf("wrong-host", "www.example.com")
+client_leaf("both", eku=[SERVER, CLIENT])
+client_leaf("email-only", eku=["1.3.6.1.5.5.7.3.4"])
+client_leaf("days-826", start=-1, end=825)
+client_leaf("days-900", start=-1, end=899)
+client_leaf("ku-agreement", use=0x08)
+client_leaf("ku-encipherment", use=0x20)
+client_leaf("ku-certsign-only", use=CERT_SIGN)
+client_leaf("sha1", digest="sha1")
+client_leaf("rsa1024", key=rsa("client1024", 1024))
+client_leaf("ed25519", public=ED25519)
+client_leaf("expired", start=-100, end=-1)
+client_leaf("critical-unknown", add=[ext(UNKNOWN, NULL, True)])
+for case, more in (("intermediate-eku-server", {"add": [purposes(SERVER)]}), ("intermediate-eku-client", {"add": [purposes(CLIENT)]})):
+    special = authority("Test CA 2", SECOND_CA, root, **more)
+    chain("client-" + case, [leaf(special, eku=[CLIENT]), special], client())
+for case, eku in (("root-eku-server", SERVER), ("root-eku-client", CLIENT)):
+    special = authority("Test Root 2", SECOND_CA, add=[purposes(eku)])
+    chain("client-" + case, [leaf(special, eku=[CLIENT])], client(), special)
+# Chains that are wrong for every policy, with a leaf that a client may use.
+broken = (("intermediate-not-ca", {"ca": False}), ("intermediate-no-bc", {"drop": ["basic"]}),
+          ("intermediate-expired", {"start": -400, "end": -1}), ("nc-not-permitted", {"add": [constraints([dns("example.com")])]}),
+          ("intermediate-critical-unknown", {"add": [ext(UNKNOWN, NULL, True)]}))
+for case, more in broken:
+    special = authority("Test CA 2", SECOND_CA, root, **more)
+    chain("client-" + case, [leaf(special, eku=[CLIENT]), special], client())
+for case, more in (("root-not-ca", {"ca": False}), ("root-pathlen-exceeded", {"path": 0})):
+    special = authority("Test Root 2", SECOND_CA, **more)
+    between = [authority("Test CA 3", CA, special)] if "path" in more else []
+    chain("client-" + case, [leaf((between or [special])[0], eku=[CLIENT])] + between, client(), special)
+chain("client-unknown-root", [leaf(ca, eku=[CLIENT]), ca], client(), other)
+forged = bytearray(leaf(ca, eku=[CLIENT]).der)
+forged[-3] ^= 1
+chain("client-bad-signature", [bytes(forged), ca], client())
+twice = Certificate("self", LEAF, None, [usage(SIGN), purposes(CLIENT), names(dns(HOST)), ext(UNKNOWN, NULL), ext(UNKNOWN, NULL)])
+chain("client-anchor-leaf-extension-twice", [twice], client(), twice)
+lone = Certificate("self", LEAF, None, [basic(False), usage(SIGN), purposes(CLIENT), names(dns(HOST))])
+chain("client-self-signed-is-anchor", [lone], client(), lone)
+
 # CA certificates
 through("intermediate-eku-client", add=[purposes(CLIENT)])
 through("intermediate-eku-server", add=[purposes(SERVER)])
@@ -441,6 +494,40 @@ below("root-sha1", digest="sha1")
 # The outer length in a longer form than DER allows
 chain("not-der", [b"\x30\x83\x00" + good.der[2:], ca])
 
+# The security-calls test sets the anchor of this chain.
+own_ca = authority("Own CA", SECOND_CA, other)
+chain("own-anchor", [leaf(own_ca), own_ca], anchor=other)
+twice = Certificate("self", LEAF, None, [usage(SIGN), purposes(SERVER), names(dns(HOST)), ext(UNKNOWN, NULL), ext(UNKNOWN, NULL)])
+chain("anchor-leaf-extension-twice", [twice], anchor=twice)
+
+
+def under(policy, *cases, prefix=None):
+    """The chains of CASES once more, for POLICY."""
+    for case in cases:
+        fields = next(line for line in manifest if line.startswith(case + " ")).split(" ")
+        manifest.append(" ".join([(prefix or policy.split("=")[0]) + ":" + case, policy] + fields[2:]))
+
+
+# The basic policy has no rules for names, key usage of the leaf or its lifetime.
+under("basic", "ok", "wrong-host", "cn-only", "no-eku", "eku-client", "eku-sgc", "leaf-ku-certsign-only", "days-900",
+      "intermediate-eku-client", "self-signed-is-anchor", "intermediate-is-anchor", "client-email-only")
+under("basic", "no-intermediate", "unknown-root", "self-signed", "bad-signature", "expired", "intermediate-expired",
+      "root-expired", "intermediate-not-ca", "intermediate-no-bc", "intermediate-ku-no-certsign", "pathlen-exceeded",
+      "root-not-ca", "root-no-bc", "root-v1", "root-ku-no-certsign", "root-pathlen-exceeded", "nc-not-permitted",
+      "nc-in-root", "critical-unknown", "intermediate-critical-unknown", "anchor-leaf-critical-unknown",
+      "extension-twice", "anchor-leaf-extension-twice", "bad-aia", "bad-policies", "intermediate-bad-constraints",
+      "empty-subject-names-not-critical", "leaf-sha1", "leaf-rsa1024", "leaf-ed25519", "leaf-p224", "intermediate-sha1",
+      "not-der")
+# A client: the usage and the name. The other checks are those of the basic policy.
+under(client(None), "ok", "no-eku", "eku-any", "leaf-is-ca", "leaf-ku-certsign-only")
+
+# Every policy of a list has to hold.
+both = "server+client=" + HOST
+under(both, "ok", "client-ok", "client-both", "client-days-900")
+under("server+client=www.example.com", "client-both", prefix="other-name")
+under("basic+server=www.example.com", "ok", prefix="other-name")
+under("basic+server=" + HOST, "ok", "days-900", "eku-client")
+under("revocation", "ok")
 
 # The chains of the TLS servers on 127.0.0.1, whose anchor is root.pem.
 LOCAL = [ip(127, 0, 0, 1)]

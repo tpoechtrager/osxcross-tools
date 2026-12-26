@@ -1,7 +1,8 @@
-// emu_sec_verify with LibreSSL, for the policy of TLS servers. LibreSSL builds the path to an anchor and checks
-// signatures, dates, name constraints and the certificates below the anchor. The checks here add what it leaves out,
-// mostly for the anchor, and the rules of macOS that need no other data. Not checked: Certificate Transparency,
-// revocation, the public suffix list and the 398 days that macOS allows below its own anchors.
+// emu_sec_verify with LibreSSL, for the policies of TLS servers and clients and the basic X.509 policy. LibreSSL
+// builds the path to an anchor and checks signatures, dates, name constraints and the certificates below the anchor.
+// The checks here add what it leaves out, mostly for the anchor, and the rules of macOS for servers that need no
+// other data. Not checked: Certificate Transparency, revocation, the public suffix list and the 398 days that macOS
+// allows below its own anchors.
 //
 // Each step returns false and says why with fail(). emu_sec_verify trusts only when all of them returned true.
 #include <arpa/inet.h>
@@ -46,9 +47,17 @@ enum { LeafRulesStart = 1561935600, MaxDays = 825, MaxSeconds = 3600 };
 
 enum { MaxHostName = 253 };
 
+// What the policies ask for: with neither server nor client, the basic policy.
+typedef struct {
+  bool server;
+  bool client;
+} Purposes;
+
 typedef struct {
   STACK_OF(X509) * certificates; // of the caller, the leaf first
-  const STACK_OF(X509) * host;   // the anchors of the host
+  const STACK_OF(X509) * host;   // the anchors of the host, NULL if they do not count
+  STACK_OF(X509) * own;          // the anchors of the caller, NULL without any
+  int purpose;                   // X509_PURPOSE_SSL_SERVER or _CLIENT, 0 for the basic policy
   X509_STORE* anchors;
   X509_STORE_CTX* context;
   STACK_OF(X509) * chain; // belongs to the context
@@ -122,9 +131,9 @@ static const STACK_OF(X509) * decodeHost(CFArrayRef list) {
   return host;
 }
 
-// Every policy has to be one that is checked here, and one of them that of a TLS server.
-static bool checkPolicies(Evaluation* e, const EmuSecTrustInput* input) {
-  bool server = false;
+// Every policy has to be one that is checked here, and one of them more than a revocation policy.
+static bool checkPolicies(Evaluation* e, const EmuSecTrustInput* input, Purposes* purposes) {
+  bool basic = false;
 
   e->text = "macho-run cannot verify certificates for this policy";
 
@@ -132,14 +141,20 @@ static bool checkPolicies(Evaluation* e, const EmuSecTrustInput* input) {
     CFDictionaryRef policy = CFArrayGetValueAtIndex(input->policies, i);
     CFTypeRef oid = CFDictionaryGetValue(policy, kSecPolicyOid);
 
-    if (CFEqual(oid, kSecPolicyAppleSSL) && !CFDictionaryContainsKey(policy, kSecPolicyClient)) {
-      server = true;
+    if (CFEqual(oid, kSecPolicyAppleSSL)) {
+      if (CFDictionaryContainsKey(policy, kSecPolicyClient)) {
+        purposes->client = true;
+      } else {
+        purposes->server = true;
+      }
+    } else if (CFEqual(oid, kSecPolicyAppleX509Basic)) {
+      basic = true;
     } else if (!CFEqual(oid, kSecPolicyAppleRevocation)) {
       return fail(e, ServiceNotAvailable, NULL);
     }
   }
 
-  if (!server) {
+  if (!purposes->server && !purposes->client && !basic) {
     return fail(e, ServiceNotAvailable, NULL);
   }
 
@@ -173,26 +188,52 @@ static bool readCertificates(Evaluation* e, CFArrayRef list) {
   return true;
 }
 
-static bool readAnchors(Evaluation* e, CFArrayRef hostAnchors) {
-  e->host = decodeHost(hostAnchors);
-  e->anchors = X509_STORE_new();
-
-  if (sk_X509_num(e->host) < 1) {
-    e->text = "certificate is not trusted: macho-run found no CA certificates on the host";
-    return fail(e, NotTrusted, leaf(e));
-  }
-
-  if (!e->anchors) {
-    return fail(e, NotTrusted, leaf(e));
-  }
-
-  for (int i = 0; i < sk_X509_num(e->host); i++) {
-    if (!X509_STORE_add_cert(e->anchors, sk_X509_value(e->host, i))) {
+static bool addAnchors(Evaluation* e, const STACK_OF(X509) * list) {
+  for (int i = 0; i < sk_X509_num(list); i++) {
+    if (!X509_STORE_add_cert(e->anchors, sk_X509_value(list, i))) {
       return fail(e, NotTrusted, leaf(e));
     }
   }
 
   return true;
+}
+
+// The anchors of the caller, and those of the host unless they do not count. A certificate that cannot be decoded is no
+// anchor.
+static bool readAnchors(Evaluation* e, const EmuSecTrustInput* input) {
+  e->anchors = X509_STORE_new();
+
+  if (!e->anchors) {
+    return fail(e, NotTrusted, leaf(e));
+  }
+
+  if (!input->anchorsOnly) {
+    e->host = decodeHost(input->hostAnchors);
+
+    if (sk_X509_num(e->host) < 1 && !input->anchors) {
+      e->text = "certificate is not trusted: macho-run found no CA certificates on the host";
+      return fail(e, NotTrusted, leaf(e));
+    }
+  }
+
+  if (input->anchors) {
+    e->own = sk_X509_new_null();
+
+    for (CFIndex i = 0; e->own && i < CFArrayGetCount(input->anchors); i++) {
+      X509* certificate = decode(CFArrayGetValueAtIndex(input->anchors, i));
+
+      if (certificate && !sk_X509_push(e->own, certificate)) {
+        X509_free(certificate);
+        return fail(e, NotTrusted, leaf(e));
+      }
+    }
+
+    if (!e->own) {
+      return fail(e, NotTrusted, leaf(e));
+    }
+  }
+
+  return addAnchors(e, e->host) && addAnchors(e, e->own);
 }
 
 // The code for a certificate with extensions that LibreSSL calls invalid.
@@ -245,6 +286,13 @@ static bool explainIssuer(Evaluation* e, const STACK_OF(X509) * candidates, X509
   return false;
 }
 
+// Whether the extended key usage of the certificate includes the purpose of the evaluation.
+static bool allowsPurpose(const Evaluation* e, X509* certificate) {
+  uint32_t usage = e->purpose == X509_PURPOSE_SSL_CLIENT ? XKU_SSL_CLIENT : XKU_SSL_SERVER;
+
+  return X509_get_extended_key_usage(certificate) & usage;
+}
+
 // Sets the code for the error of LibreSSL.
 static bool explain(Evaluation* e) {
   int count = sk_X509_num(e->chain);
@@ -275,8 +323,7 @@ static bool explain(Evaluation* e) {
       return fail(e, invalidCA(current), current);
 
     case X509_V_ERR_INVALID_PURPOSE:
-      return fail(e, X509_get_extended_key_usage(current) & XKU_SSL_SERVER ? InvalidKeyUsage : InvalidExtendedKeyUsage,
-                  current);
+      return fail(e, allowsPurpose(e, current) ? InvalidKeyUsage : InvalidExtendedKeyUsage, current);
 
     case X509_V_ERR_UNHANDLED_CRITICAL_EXTENSION:
       return fail(e, UnknownCriticalExtension, current);
@@ -301,7 +348,8 @@ static bool explain(Evaluation* e) {
 
     case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT:
     case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY:
-      if (explainIssuer(e, e->certificates, last) || explainIssuer(e, e->host, last)) {
+      if (explainIssuer(e, e->certificates, last) || explainIssuer(e, e->host, last) ||
+          explainIssuer(e, e->own, last)) {
         return false;
       }
 
@@ -324,6 +372,8 @@ static bool buildChain(Evaluation* e, CFDateRef date) {
     return fail(e, Param, NULL);
   }
 
+  X509_STORE_CTX_free(e->context);
+  e->chain = NULL;
   e->context = X509_STORE_CTX_new();
 
   if (!e->context || !X509_STORE_CTX_init(e->context, e->anchors, leaf(e), e->certificates)) {
@@ -332,9 +382,10 @@ static bool buildChain(Evaluation* e, CFDateRef date) {
 
   X509_VERIFY_PARAM* param = X509_STORE_CTX_get0_param(e->context);
 
-  // Strict: a CA needs basicConstraints. Level 2: at least 112 bits, so RSA from 2048 bits and no SHA-1.
+  // Strict: a CA needs basicConstraints. Level 2: at least 112 bits, so RSA from 2048 bits and no SHA-1. Without a
+  // purpose, LibreSSL still checks that the certificates above the leaf are CAs.
   if (!X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_PARTIAL_CHAIN | X509_V_FLAG_X509_STRICT) ||
-      !X509_VERIFY_PARAM_set_purpose(param, X509_PURPOSE_SSL_SERVER)) {
+      (e->purpose && !X509_VERIFY_PARAM_set_purpose(param, e->purpose))) {
     return fail(e, NotTrusted, leaf(e));
   }
 
@@ -361,11 +412,14 @@ static bool checkAnchor(Evaluation* e) {
     return fail(e, UnknownCriticalExtension, anchor);
   }
 
-  // 1: a CA by its basicConstraints. Larger numbers are other signs of a CA.
-  if (X509_check_purpose(anchor, X509_PURPOSE_SSL_SERVER, last > 0) != 1) {
-    bool server = X509_get_extended_key_usage(anchor) & XKU_SSL_SERVER;
+  // 1: a CA by its basicConstraints. Larger numbers are other signs of a CA. A leaf that is an anchor has nothing to
+  // be checked here under the basic policy.
+  int result = e->purpose ? X509_check_purpose(anchor, e->purpose, last > 0) : last > 0 ? X509_check_ca(anchor) : 1;
 
-    return fail(e, last > 0 ? invalidCA(anchor) : server ? InvalidKeyUsage : InvalidExtendedKeyUsage, anchor);
+  if (result != 1) {
+    bool allowed = allowsPurpose(e, anchor);
+
+    return fail(e, last > 0 ? invalidCA(anchor) : allowed ? InvalidKeyUsage : InvalidExtendedKeyUsage, anchor);
   }
 
   return true;
@@ -605,6 +659,23 @@ static bool checkHosts(Evaluation* e, CFArrayRef policies) {
   return true;
 }
 
+// One evaluation for PURPOSE with every check.
+static bool verifyFor(Evaluation* e, const EmuSecTrustInput* input, int purpose) {
+  e->purpose = purpose;
+  return buildChain(e, input->date) && checkAnchor(e) && checkCertificates(e) &&
+         (purpose != X509_PURPOSE_SSL_SERVER || checkLeaf(e)) && checkHosts(e, input->policies);
+}
+
+// The policies of a server and a client both have to be satisfied. Either of them includes the basic policy.
+static bool verifyPurposes(Evaluation* e, const EmuSecTrustInput* input, Purposes purposes) {
+  if (!purposes.server && !purposes.client) {
+    return verifyFor(e, input, 0);
+  }
+
+  return (!purposes.server || verifyFor(e, input, X509_PURPOSE_SSL_SERVER)) &&
+         (!purposes.client || verifyFor(e, input, X509_PURPOSE_SSL_CLIENT));
+}
+
 // The chain as far as it was built, at least the leaf.
 static CFArrayRef copyChain(const Evaluation* e) {
   bool built = sk_X509_num(e->chain) > 0;
@@ -708,11 +779,11 @@ static CFErrorRef createError(const Evaluation* e) {
 
 bool emu_sec_verify(const EmuSecTrustInput* input, CFArrayRef* chain, CFErrorRef* error) {
   Evaluation e = {.code = NotTrusted};
+  Purposes purposes = {false, false};
   bool trusted = false;
 
-  if (checkPolicies(&e, input) && readCertificates(&e, input->certificates) && readAnchors(&e, input->hostAnchors) &&
-      buildChain(&e, input->date) && checkAnchor(&e) && checkCertificates(&e) && checkLeaf(&e) &&
-      checkHosts(&e, input->policies)) {
+  if (checkPolicies(&e, input, &purposes) && readCertificates(&e, input->certificates) && readAnchors(&e, input) &&
+      verifyPurposes(&e, input, purposes)) {
     trusted = true;
   }
 
@@ -726,6 +797,7 @@ bool emu_sec_verify(const EmuSecTrustInput* input, CFArrayRef* chain, CFErrorRef
 
   X509_STORE_CTX_free(e.context);
   X509_STORE_free(e.anchors);
+  sk_X509_pop_free(e.own, X509_free);
   sk_X509_pop_free(e.certificates, X509_free);
   ERR_remove_thread_state(NULL); // LibreSSL keeps the errors of a thread beyond its end.
   return trusted;

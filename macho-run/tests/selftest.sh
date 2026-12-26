@@ -1545,13 +1545,15 @@ security_optlib_check() {
   fi
 }
 # The verification of certificates by Security with LibreSSL, with chains that security-chains.py makes: the verdicts
-# (a mark "# macOS:" in the expected file says what macOS does there), what must never be trusted, and a Go program
+# (a mark "# macOS:" in the expected file says what macOS does there), what must never be trusted, the other calls
+# on a trust, and a Go program
 # that asks Security about the certificates of local servers.
 security_verify_check() {
   local d="$OUT/security-chains" step=1 pid i ports urls=
   [ -f "$RT/security-runtime" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return 0
   if ! command -v openssl > /dev/null || ! command -v python3 > /dev/null; then
-    echo "SKIP security-trust, security-closed, security-go: the host has no openssl or python3 to make the certificates"; return 0
+    echo "SKIP security-trust, security-closed, security-calls, security-go: the host has no openssl or python3 to make" \
+      "the certificates"; return 0
   fi
   rm -rf "$d"; mkdir "$d"
   n=$((n+1)); python3 -I "$B/tests/selftest/security-chains.py" "$d" > "$OUT/security-chains.log" 2>&1 ||
@@ -1563,6 +1565,8 @@ security_verify_check() {
     -framework Security -framework CoreFoundation
   RUN_ARGS="$d $step" objc_cf_check security-closed "$B/tests/selftest/security-closed.c" \
     "$B/tests/selftest/security-closed.expected" -framework Security -framework CoreFoundation
+  RUN_ARGS="$d root.pem" objc_cf_check security-calls "$B/tests/selftest/security-calls.c" \
+    "$B/tests/selftest/security-calls.expected" -framework Security -framework CoreFoundation
   if ! command -v go > /dev/null || { [ $MACHO_RUN_ARCH != x86_64 ] && [ $MACHO_RUN_ARCH != arm64 ]; }; then
     echo "SKIP security-go: the host has no go, or Go does not build for $MACHO_RUN_ARCH"; return 0
   fi

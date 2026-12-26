@@ -1,0 +1,58 @@
+no anchors set: host=trusted0/3 own=-25318/2
+set: host=-25318/2 own=trusted0/3
+set, not only: host=trusted0/3 own=trusted0/3
+not only, set: host=-25318/2 own=trusted0/3
+set, not only, set: host=-25318/2 own=trusted0/3
+set, not only, only: host=-25318/2 own=trusted0/3
+only: host=-25318/2 own=-25318/2
+only, not only: host=trusted0/3 own=-25318/2
+empty: host=-25318/2 own=-25318/2
+empty, not only: host=trusted0/3 own=-25318/2
+empty, only: host=-25318/2 own=-25318/2
+null: host=trusted0/3 own=-25318/2
+set, null: host=trusted0/3 own=-25318/2
+only, null: host=trusted0/3 own=-25318/2
+set, null, only: host=-25318/2 own=-25318/2
+set, empty: host=-25318/2 own=-25318/2
+set, intermediate: host=-25318/2 own=trusted0/2
+intermediate, set: host=-25318/2 own=trusted0/3
+set, bad: status=-50 host=-25318/2 own=trusted0/3
+bad: status=-50 host=trusted0/3 own=-25318/2
+not an array: status=-50 host=trusted0/3 own=-25318/2
+partly bad: status=-50 host=trusted0/3 own=-25318/2
+anchors of NULL: -50 -50 -50
+policy wrong name: 0 result=5 own=-67602/3
+policy right name: 0 result=4 own=trusted0/3
+policy right and wrong: 0 result=5 own=-67602/3
+policy wrong and right: 0 result=5 own=-67602/3
+policy basic: 0 result=4 own=trusted0/3
+policy basic and wrong: 0 result=5 own=-67602/3
+policy client: 0 result=5 own=-67609/1
+policy server and client: 0 result=5 own=-67609/1
+policy right and revocation: 0 result=4 own=trusted0/3
+policy NULL: -50 result=4 own=trusted0/3
+policy empty: -50 result=4 own=trusted0/3
+policy not a policy: -50 result=4 own=trusted0/3
+policy partly a policy: -50 result=4 own=trusted0/3
+policy a string: -50 result=4 own=trusted0/3
+policies of NULL: -50
+basic policy: 1 entries, X.509
+chain after the setters: 3 2 2 3, in 2001 refused
+result before the anchors: 5
+result without an evaluation: 4
+result after a date in 2001: 5
+older call: 0 result 5
+older call: 0 result 4
+older call without result: 0
+older call without trust: -50, -50
+no place for the result: -50
+OCSP response: 0 result=4
+anchors in an array without callbacks: own=trusted0/3
+anchors in an array without callbacks: own=trusted0/3
+certificate of the old chain: the same
+async without anchor: 0
+async without anchor: callback, same trust 1, trusted 0, error -25318, on the queue 1, after the call 1
+async with anchor: 0
+async with anchor: callback, same trust 1, trusted 1, error 0, on the queue 1, after the call 1
+async without queue, block or trust: -50 -50 -50
+after the threads: own=trusted0/3

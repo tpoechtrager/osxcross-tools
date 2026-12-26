@@ -4,7 +4,8 @@
 #include <stdbool.h>
 
 // The identifiers and properties of the policies, in security.c.
-extern const CFStringRef kSecPolicyAppleSSL, kSecPolicyAppleRevocation, kSecPolicyOid, kSecPolicyName, kSecPolicyClient;
+extern const CFStringRef kSecPolicyAppleX509Basic, kSecPolicyAppleSSL, kSecPolicyAppleRevocation, kSecPolicyOid,
+    kSecPolicyName, kSecPolicyClient;
 
 // kSecRevocationRequirePositiveResponse
 enum { EmuSecRequireRevocation = 1 << 3 };
@@ -17,6 +18,8 @@ typedef struct {
   CFDateRef date;                // NULL: now
   CFArrayRef hostAnchors;        // CFData with the CA certificates of the host. It is decoded once, in the first call
                                  // that has it, so it has to be the same in every call; NULL: none
+  CFArrayRef anchors;            // CFData with the anchors of the caller; NULL: none
+  bool anchorsOnly;              // hostAnchors do not count
 } EmuSecTrustInput;
 
 // Returns true only if the trust is trusted, and every failure returns false. CHAIN and ERROR may be NULL. CHAIN gets

@@ -588,7 +588,7 @@ if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}"
   dylib_link_as SystemConfiguration \
     /System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration \
     "$O/usrlib/systemconfiguration.o" "$O/CoreFoundation"
-  run clang $CF -fvisibility=hidden -fconstant-cfstrings -I"$S/include" \
+  run clang $CF -fblocks -fvisibility=hidden -fconstant-cfstrings -I"$S/include" \
     -c "$B/src/macho-runtime/corefoundation/security.c" -o "$O/usrlib/security.o"
   run clang $CF -fvisibility=hidden -c "$B/src/macho-runtime/corefoundation/host-certificates.c" \
     -o "$O/usrlib/host-certificates.o"

@@ -39,9 +39,31 @@ static void set_anchor(SecTrustRef trust, const char* path) {
     fetch(trust, false);
 }
 
-static void evaluate(const char* name, const char* host, const char* at, const char* anchor, char* files) {
-  CFMutableArrayRef certificates = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+/* The third column of the manifest: a host name for the policy of a server, or "-" for no name; "basic" or
+   "revocation" for that policy; "client=<name>", "server+client=<name>" or "basic+server=<name>" for those, the name
+   being that of each SSL policy. */
+static CFArrayRef create_policies(const char* spec) {
+  const char* equals = strchr(spec, '=');
+  const char* host = equals ? equals + 1 : spec;
+  bool basic = !strcmp(spec, "basic"), revocation = !strcmp(spec, "revocation");
   CFStringRef text = strcmp(host, "-") ? CFStringCreateWithCString(NULL, host, kCFStringEncodingUTF8) : NULL;
+  CFMutableArrayRef list = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+
+  if (basic || !strncmp(spec, "basic+", 6))
+    CFArrayAppendValue(list, SecPolicyCreateBasicX509());
+  if (revocation)
+    CFArrayAppendValue(list, SecPolicyCreateRevocation(kSecRevocationUseAnyAvailableMethod));
+  if (!basic && !revocation) {
+    if (strncmp(spec, "client=", 7))
+      CFArrayAppendValue(list, SecPolicyCreateSSL(true, text));
+    if (!strncmp(spec, "client=", 7) || !strncmp(spec, "server+client=", 14))
+      CFArrayAppendValue(list, SecPolicyCreateSSL(false, text));
+  }
+  return list;
+}
+
+static void evaluate(const char* name, const char* spec, const char* at, const char* anchor, char* files) {
+  CFMutableArrayRef certificates = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
   SecTrustRef trust = NULL;
   CFErrorRef error = NULL;
 
@@ -56,8 +78,7 @@ static void evaluate(const char* name, const char* host, const char* at, const c
     CFRelease(c);
   }
 
-  SecPolicyRef policy = SecPolicyCreateSSL(true, text);
-  CFArrayRef policies = CFArrayCreate(NULL, (const void**)&policy, 1, &kCFTypeArrayCallBacks);
+  CFArrayRef policies = create_policies(spec);
   CFDateRef date = CFDateCreate(NULL, strcmp(at, "-") ? atof(at) - kCFAbsoluteTimeIntervalSince1970 : CFAbsoluteTimeGetCurrent());
   OSStatus status = SecTrustCreateWithCertificates(certificates, policies, &trust);
 

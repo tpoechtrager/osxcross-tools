@@ -14,8 +14,17 @@ policy of the server: -67843
 policy of the server: -25318
 == changed
 0 of the changed certificates are trusted
+== changed, basic policy
+policy: trusted, chain 3
+0 of the changed certificates are trusted
 == truncated
 0 of the truncated certificates are trusted
+== anchors of the caller
+not set: -67843
+set: trusted, chain 3
+set, not only: trusted, chain 3
+empty: -25318
+empty, not only: -25318
 == names
 empty name: -67602
 dot: -67602
@@ -31,8 +40,8 @@ long name with the right start: -67602
 array as name: -67602
 == policies
 no policy: -67585
-client: -67585
-server and client: -67585
+client: -67609
+server and client: -67609
 revocation only: -67585
 revocation: trusted, chain 3
 revocation with an answer: -67635
