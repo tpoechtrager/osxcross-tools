@@ -84,10 +84,6 @@ private:
   std::vector<Member> members;
 };
 
-// The PackageInfo of the component package at 'path'.
-bool readComponentPackageInfo(const std::string &path, PackageInfo &info,
-                              std::string &error);
-
 } // namespace package
 
 #endif // OSXCROSS_COMMON_FORMATS_PACKAGE_COMPONENT_PACKAGE_H

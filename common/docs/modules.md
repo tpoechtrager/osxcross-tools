@@ -151,6 +151,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | Header | Contents |
 |---|---|
 | `component-package.h` | Makes the members of a component package and adds them to an XAR archive |
+| `component-import.h` | Checks an existing component package and copies its members into an XAR archive |
 | `package-info.h` | Reads and writes `PackageInfo` |
 | `bundles.h` | Finds the bundles among the entries of a package |
 | `component-properties.h` | The component property list and the bundle lists of `PackageInfo` |

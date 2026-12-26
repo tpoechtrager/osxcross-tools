@@ -19,7 +19,6 @@
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/bom.h"
-#include "common/formats/archive/file-source.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/gzip.h"
@@ -230,26 +229,6 @@ void ComponentPackage::addTo(archive::XarWriter &writer, xml::Element &parent,
   // The table lists the members last to first, as Apple's packages do.
   for (size_t i = files.size(); i-- > 0;)
     parent.children.push_back(std::move(files[i]));
-}
-
-bool readComponentPackageInfo(const std::string &path, PackageInfo &info,
-                              std::string &error) {
-  archive::FileSource source;
-  archive::XarReader reader;
-
-  if (!source.open(path, error) || !reader.open(source, error))
-    return false;
-
-  const archive::XarFile *member = reader.find("PackageInfo");
-
-  if (!member || member->size > MaxPackageInfoSize) {
-    error = "no component package";
-    return false;
-  }
-
-  compress::MemorySink document;
-  return reader.readData(*member, document, error) &&
-         readPackageInfo(document.bytes, info, error);
 }
 
 } // namespace package

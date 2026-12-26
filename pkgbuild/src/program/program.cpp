@@ -19,6 +19,7 @@
 #include "common/base/util/regex.h"
 #include "common/base/util/signing-time.h"
 #include "common/formats/archive/xar-writer.h"
+#include "common/formats/package/component-import.h"
 #include "common/formats/package/component-package.h"
 #include "common/formats/package/output.h"
 #include "common/formats/package/paths.h"
