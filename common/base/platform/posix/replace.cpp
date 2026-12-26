@@ -232,6 +232,33 @@ bool sync(int fd) {
   return !result || errno == EINVAL || errno == ENOTSUP;
 }
 
+// com.apple.cs.* are the signature of a file that is not Mach-O.
+bool hasSignatureAttributes(int fd) {
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+  const ssize_t size = listAttributes(fd, nullptr, 0);
+
+  if (size <= 0)
+    return false;
+
+  std::vector<char> list(static_cast<size_t>(size));
+  const ssize_t got = listAttributes(fd, list.data(), list.size());
+
+  if (got < 0)
+    return true;
+
+  list.resize(static_cast<size_t>(got));
+  const std::string prefix = std::string(AttributePrefix) + "com.apple.cs.";
+
+  for (const std::string &name : splitNames(list)) {
+    if (name.compare(0, prefix.size(), prefix) == 0)
+      return true;
+  }
+#else
+  (void)fd;
+#endif
+  return false;
+}
+
 const int BlockedSignals[] = {SIGINT, SIGTERM, SIGHUP};
 
 } // unnamed namespace
@@ -277,6 +304,17 @@ bool getAttribute(const std::string &path, const std::string &name,
 bool createReplacement(const std::string &original, const std::string &path,
                        const std::vector<uint8_t> &data,
                        const std::vector<Attribute> &attributes) {
+  return createReplacement(
+      original, path,
+      [&data](FileWriter &writer) {
+        return writer.write(data.data(), data.size());
+      },
+      attributes);
+}
+
+bool createReplacement(const std::string &original, const std::string &path,
+                       const std::function<bool(FileWriter &)> &content,
+                       const std::vector<Attribute> &attributes) {
   int from = -1;
   struct stat info;
 
@@ -307,7 +345,7 @@ bool createReplacement(const std::string &original, const std::string &path,
   }
 
   const int to = static_cast<int>(writer.handle);
-  bool ok = writer.write(data.data(), data.size()) &&
+  bool ok = content(writer) &&
             (from < 0 ? setAttributes(to, attributes)
                       : copyMetadata(from, to, info, attributes)) &&
             sync(to);
@@ -326,6 +364,75 @@ bool createReplacement(const std::string &original, const std::string &path,
 
   errno = saved;
   return ok;
+}
+
+FileUpdater::FileUpdater() : handle(-1) {}
+
+FileUpdater::~FileUpdater() { close(); }
+
+bool FileUpdater::open(const std::string &path) {
+  close();
+  const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_NOCTTY |
+                                          O_CLOEXEC);
+
+  if (fd < 0)
+    return false;
+
+  struct stat info;
+  const uid_t user = geteuid();
+
+  if (fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_nlink != 1 ||
+      (info.st_mode & (S_ISUID | S_ISGID)) ||
+      (user != 0 && info.st_uid != user) || hasSignatureAttributes(fd)) {
+    ::close(fd);
+    errno = ENOTSUP;
+    return false;
+  }
+
+  handle = fd;
+  return true;
+}
+
+void FileUpdater::close() {
+  if (handle != -1)
+    ::close(static_cast<int>(handle));
+
+  handle = -1;
+}
+
+bool FileUpdater::write(uint64_t offset, const void *data, size_t size) {
+  const uint8_t *in = static_cast<const uint8_t *>(data);
+  size_t done = 0;
+
+  while (done < size) {
+    const ssize_t put = pwrite(static_cast<int>(handle), in + done,
+                               size - done, static_cast<off_t>(offset + done));
+
+    if (put < 0) {
+      if (errno == EINTR)
+        continue;
+
+      return false;
+    }
+
+    done += static_cast<size_t>(put);
+  }
+
+  return true;
+}
+
+bool FileUpdater::resize(uint64_t size) {
+  int result;
+
+  do
+    result = ftruncate(static_cast<int>(handle), static_cast<off_t>(size));
+  while (result && errno == EINTR);
+
+  return !result;
+}
+
+bool FileUpdater::sync() {
+  return platform::sync(static_cast<int>(handle));
 }
 
 SignalBlock::SignalBlock() : impl(new sigset_t) {

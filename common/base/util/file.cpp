@@ -30,6 +30,17 @@ bool readRegularFile(const std::string &path, Bytes &data) {
 
 bool replaceFile(const std::string &path, const Bytes &data,
                  const std::vector<platform::Attribute> &attributes) {
+  return replaceFile(
+      path,
+      [&data](platform::FileWriter &writer) {
+        return writer.write(data.data(), data.size());
+      },
+      attributes);
+}
+
+bool replaceFile(const std::string &path,
+                 const std::function<bool(platform::FileWriter &)> &content,
+                 const std::vector<platform::Attribute> &attributes) {
   const std::string target = getRealPath(path);
   platform::FileInfo info;
   const bool exists = platform::getFileInfo(target, true, info);
@@ -48,7 +59,7 @@ bool replaceFile(const std::string &path, const Bytes &data,
   platform::SignalBlock block;
 
   if (!platform::createReplacement(exists ? target : std::string(), temporary,
-                                   data, attributes))
+                                   content, attributes))
     return false;
 
   if (platform::renameFileOver(temporary, target))

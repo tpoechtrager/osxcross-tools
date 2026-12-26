@@ -17,6 +17,7 @@
 // Files and paths. The functions return false and set errno on failure.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,12 @@ bool readRegularFile(const std::string &path, Bytes &data);
 // Fails if the directory is not writable, or if one of the attributes cannot be
 // set.
 bool replaceFile(const std::string &path, const Bytes &data,
+                 const std::vector<platform::Attribute> &attributes =
+                     std::vector<platform::Attribute>());
+
+// The same, with data that 'content' writes (it returns false with errno set).
+bool replaceFile(const std::string &path,
+                 const std::function<bool(platform::FileWriter &)> &content,
                  const std::vector<platform::Attribute> &attributes =
                      std::vector<platform::Attribute>());
 

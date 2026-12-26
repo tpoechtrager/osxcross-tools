@@ -51,6 +51,17 @@ bool getAttribute(const std::string &, const std::string &,
 bool createReplacement(const std::string &original, const std::string &path,
                        const std::vector<uint8_t> &data,
                        const std::vector<Attribute> &attributes) {
+  return createReplacement(
+      original, path,
+      [&data](FileWriter &writer) {
+        return writer.write(data.data(), data.size());
+      },
+      attributes);
+}
+
+bool createReplacement(const std::string &original, const std::string &path,
+                       const std::function<bool(FileWriter &)> &content,
+                       const std::vector<Attribute> &attributes) {
   if (!attributes.empty()) {
     errno = ENOTSUP;
     return false;
@@ -66,7 +77,7 @@ bool createReplacement(const std::string &original, const std::string &path,
   if (!writer.create(path))
     return false;
 
-  bool ok = writer.write(data.data(), data.size());
+  bool ok = content(writer);
 
   if (ok && !FlushFileBuffers(reinterpret_cast<HANDLE>(writer.handle)))
     ok = win32::fail(GetLastError());
@@ -88,6 +99,84 @@ bool createReplacement(const std::string &original, const std::string &path,
 
   errno = saved;
   return ok;
+}
+
+FileUpdater::FileUpdater() : handle(-1) {}
+
+FileUpdater::~FileUpdater() { close(); }
+
+bool FileUpdater::open(const std::string &path) {
+  close();
+  FileInfo info;
+
+  if (!getFileInfo(path, /*followLinks=*/true, info))
+    return false;
+
+  if (info.type != FILE_REGULAR || info.linkCount != 1) {
+    errno = ENOTSUP;
+    return false;
+  }
+
+  const HANDLE file = CreateFileW(
+      win32::toLinkedPath(path, /*followLast=*/true).c_str(),
+      GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+      FILE_ATTRIBUTE_NORMAL, nullptr);
+
+  if (file == INVALID_HANDLE_VALUE)
+    return win32::fail(GetLastError());
+
+  handle = reinterpret_cast<intptr_t>(file);
+  return true;
+}
+
+void FileUpdater::close() {
+  if (handle != -1)
+    CloseHandle(reinterpret_cast<HANDLE>(handle));
+
+  handle = -1;
+}
+
+bool FileUpdater::write(uint64_t offset, const void *data, size_t size) {
+  const uint8_t *in = static_cast<const uint8_t *>(data);
+  size_t done = 0;
+
+  while (done < size) {
+    const uint64_t position = offset + done;
+    OVERLAPPED overlapped = {};
+    overlapped.Offset = static_cast<DWORD>(position);
+    overlapped.OffsetHigh = static_cast<DWORD>(position >> 32);
+    const size_t room = size - done;
+    const DWORD request =
+        room > 0x40000000 ? 0x40000000 : static_cast<DWORD>(room);
+    DWORD count = 0;
+
+    if (!WriteFile(reinterpret_cast<HANDLE>(handle), in + done, request,
+                   &count, &overlapped))
+      return win32::fail(GetLastError());
+
+    done += count;
+  }
+
+  return true;
+}
+
+bool FileUpdater::resize(uint64_t size) {
+  LARGE_INTEGER position;
+  position.QuadPart = static_cast<LONGLONG>(size);
+
+  if (!SetFilePointerEx(reinterpret_cast<HANDLE>(handle), position, nullptr,
+                        FILE_BEGIN) ||
+      !SetEndOfFile(reinterpret_cast<HANDLE>(handle)))
+    return win32::fail(GetLastError());
+
+  return true;
+}
+
+bool FileUpdater::sync() {
+  if (!FlushFileBuffers(reinterpret_cast<HANDLE>(handle)))
+    return win32::fail(GetLastError());
+
+  return true;
 }
 
 SignalBlock::SignalBlock() : impl(nullptr) {

@@ -185,6 +185,37 @@ bool createReplacement(const std::string &original, const std::string &path,
                        const std::vector<Attribute> &attributes =
                            std::vector<Attribute>());
 
+// The same, but 'content' writes the data; it returns false with errno set.
+bool createReplacement(const std::string &original, const std::string &path,
+                       const std::function<bool(FileWriter &)> &content,
+                       const std::vector<Attribute> &attributes =
+                           std::vector<Attribute>());
+
+// Changes parts of an existing file. A file that a replacement would differ
+// from must be replaced instead: open() fails for it.
+class FileUpdater {
+public:
+  FileUpdater();
+  ~FileUpdater(); // closes the file and ignores errors
+  FileUpdater(const FileUpdater &) = delete;
+  FileUpdater &operator=(const FileUpdater &) = delete;
+
+  // Links are followed. False with errno set if the file cannot be opened for
+  // writing; ENOTSUP if it is not a regular file, has more than one name, is
+  // setuid or setgid, belongs to another user (and the caller is not root) or
+  // has com.apple.cs.* attributes.
+  bool open(const std::string &path);
+  void close();
+
+  bool write(uint64_t offset, const void *data, size_t size);
+  // Cuts the file or extends it with zeros.
+  bool resize(uint64_t size);
+  // Returns when what was written is on the disk.
+  bool sync();
+
+  intptr_t handle; // the descriptor or HANDLE; -1 if not open
+};
+
 // Reads an extended attribute; links are followed. errno is ENOENT if the file
 // has none of this name, and ENOTSUP if the system or the file system has no
 // attributes (always on OpenBSD and Windows).

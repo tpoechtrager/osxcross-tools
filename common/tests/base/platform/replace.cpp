@@ -318,3 +318,56 @@ TEST("SignalBlock holds signals back") {
   }
   signal(SIGHUP, old);
 }
+
+TEST("FileUpdater writes into a file") {
+  const std::string path = ut::tmpDir() + "/file";
+  REQUIRE(ut::writeFile(path, "0123456789"));
+  platform::FileUpdater file;
+  REQUIRE(file.open(path));
+  REQUIRE(file.write(2, "ab", 2));
+  REQUIRE(file.write(12, "cd", 2));
+  REQUIRE(file.sync());
+  CHECK_EQ(read(path), std::string("01ab456789\0\0cd", 14));
+  REQUIRE(file.resize(3));
+  CHECK_EQ(read(path), "01a");
+}
+
+TEST("FileUpdater refuses files that have to be replaced") {
+  const std::string path = ut::tmpDir() + "/file";
+  REQUIRE(ut::writeFile(path, "old"));
+  platform::FileUpdater file;
+
+  CHECK(!file.open(ut::tmpDir()));
+  CHECK(!file.open(path + "x"));
+
+  const std::string other = ut::tmpDir() + "/other";
+  REQUIRE(!link(path.c_str(), other.c_str()));
+  CHECK(!file.open(path));
+  CHECK_EQ(errno, ENOTSUP);
+  REQUIRE(!unlink(other.c_str()));
+
+  REQUIRE(!chmod(path.c_str(), 04755));
+  CHECK(!file.open(path));
+  REQUIRE(!chmod(path.c_str(), 0644));
+  CHECK(file.open(path));
+
+  if (setAttribute(path, "com.apple.cs.CodeDirectory", "x"))
+    CHECK(!file.open(path));
+}
+
+TEST("replaceFile with a function that writes the data") {
+  const std::string path = ut::tmpDir() + "/file";
+  REQUIRE(ut::writeFile(path, "old"));
+  const auto write = [](platform::FileWriter &writer) {
+    return writer.write("new ", 4) && writer.write("data", 4);
+  };
+  REQUIRE(util::replaceFile(path, write));
+  CHECK_EQ(read(path), "new data");
+
+  CHECK(!util::replaceFile(path, [](platform::FileWriter &) {
+    errno = EIO;
+    return false;
+  }));
+  CHECK_EQ(errno, EIO);
+  CHECK_EQ(read(path), "new data");
+}
