@@ -115,10 +115,16 @@ TEST("without requirements, the CDHash designates the code") {
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
   const harness::SignatureCheck check = harness::checkSignature(path);
 
+  // The CDHash of the native architecture comes first; the file has x86_64,
+  // then arm64.
+#if defined(__aarch64__) || defined(__arm__)
+  const std::string native = "1.cd0.cdhash", other = "0.cd0.cdhash";
+#else
+  const std::string native = "0.cd0.cdhash", other = "1.cd0.cdhash";
+#endif
   ut::RunResult result = harness::runCodesign({"-d", "-r-", path});
-  CHECK_EQ(result.out, "# designated => cdhash H\"" +
-                           check.get("0.cd0.cdhash") + "\" or cdhash H\"" +
-                           check.get("1.cd0.cdhash") + "\"\n");
+  CHECK_EQ(result.out, "# designated => cdhash H\"" + check.get(native) +
+                           "\" or cdhash H\"" + check.get(other) + "\"\n");
 
   // As on macOS 26, -a selects the requirement, too.
   std::set<std::string> shown;

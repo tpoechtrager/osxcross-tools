@@ -116,7 +116,12 @@ TEST("the architecture of a problem and a missing architecture") {
   const verify::Result notSigned =
       verify::verifyMachO(harness::readMachO("universal"), verify::Options());
   CHECK_EQ(notSigned.status, verify::NOT_SIGNED);
+  // The native architecture is checked first.
+#if defined(__aarch64__) || defined(__arm__)
+  CHECK_EQ(notSigned.architecture, "arm64");
+#else
   CHECK_EQ(notSigned.architecture, "x86_64");
+#endif
 }
 
 TEST("data of a universal file that belongs to no architecture") {
