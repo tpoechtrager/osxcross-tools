@@ -33,12 +33,19 @@ bool schemeNameLess(const std::string &a, const std::string &b) {
   return lowerA != lowerB ? lowerA < lowerB : a > b;
 }
 
-// Whether a reference of the scheme names the target, by ID or else by name.
+// Whether a reference of the scheme names the target. The ID of another
+// target wins over the name, and an unknown ID leaves the name.
 bool refersTo(const Scheme &scheme, const BuildableReference &buildable,
               const Project &project, const Target &target) {
-  if (buildable.blueprintIdentifier != target.id &&
-      buildable.blueprintName != target.name)
-    return false;
+  if (buildable.blueprintIdentifier != target.id) {
+    if (buildable.blueprintName != target.name)
+      return false;
+
+    for (const Target *other : project.getTargets()) {
+      if (other->id == buildable.blueprintIdentifier)
+        return false;
+    }
+  }
 
   const std::string dir = util::getDirName(scheme.containerPath);
 
@@ -47,9 +54,8 @@ bool refersTo(const Scheme &scheme, const BuildableReference &buildable,
          util::getRealPath(project.path);
 }
 
-// A target with a product that can be run gets its own scheme even if a
-// scheme file has it.
-bool keepsOwnScheme(const Target &target) {
+// Whether the target has a product that can be run.
+bool isRunnable(const Target &target) {
   static const char *const Types[] = {
       "com.apple.product-type.application",
       "com.apple.product-type.application.on-demand-install-capable",
@@ -59,12 +65,22 @@ bool keepsOwnScheme(const Target &target) {
          std::find(Types, Types + 3, target.productType) != Types + 3;
 }
 
-// Whether a scheme file builds, tests, runs or profiles the target. A build
-// entry without any of its five flags and a MacroExpansion do not count
+// Whether a scheme file has the target: a scheme that runs or profiles it,
+// and for a target that cannot be run also one that builds or tests it. A
+// build entry without any of its five flags and a MacroExpansion do not count
 // (measured with Xcode 27.3).
 bool isInScheme(const std::vector<Scheme> &schemes, const Project &project,
                 const Target &target) {
+  const bool runnable = isRunnable(target);
+
   for (const Scheme &scheme : schemes) {
+    if (refersTo(scheme, scheme.runnable, project, target) ||
+        refersTo(scheme, scheme.profileRunnable, project, target))
+      return true;
+
+    if (runnable)
+      continue;
+
     for (const BuildActionEntry &entry : scheme.buildActionEntries) {
       if (std::find(entry.buildFor, entry.buildFor + 5, true) !=
               entry.buildFor + 5 &&
@@ -76,10 +92,6 @@ bool isInScheme(const std::vector<Scheme> &schemes, const Project &project,
       if (refersTo(scheme, testable, project, target))
         return true;
     }
-
-    if (refersTo(scheme, scheme.runnable, project, target) ||
-        refersTo(scheme, scheme.profileRunnable, project, target))
-      return true;
   }
 
   return false;
@@ -114,7 +126,7 @@ void addTargetSchemes(Container &container) {
     const Project &project = container.projects[i];
 
     for (const Target *target : project.getTargets()) {
-      if (keepsOwnScheme(*target) || !isInScheme(files, project, *target))
+      if (!isInScheme(files, project, *target))
         container.schemes.push_back(makeTargetScheme(project, *target));
     }
   }

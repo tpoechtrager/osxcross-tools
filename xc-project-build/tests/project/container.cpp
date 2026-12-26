@@ -233,7 +233,7 @@ TEST("a build names only projects, and several workspaces are reported") {
                       " does not contain an Xcode project.");
 }
 
-TEST("a library target in a scheme file gets no scheme of its own") {
+TEST("a target that a scheme file has gets no scheme of its own") {
   // Which references count was measured with Apple's xcodebuild 27.3.
   const std::string reference =
       "<BuildableReference BlueprintIdentifier='A0000000000000000000T001' "
@@ -295,12 +295,58 @@ TEST("a library target in a scheme file gets no scheme of its own") {
     CHECK_EQ(names, cases[i].names);
   }
 
-  // A program keeps its scheme.
+  // Building or testing a program is not enough, running it is.
   REQUIRE(ut::writeFile(path + "/project.pbxproj", original));
-  REQUIRE(ut::writeFile(path + "/xcshareddata/xcschemes/S.xcscheme",
-                        "<Scheme>" + cases[0].action + "</Scheme>"));
-  project::Container container;
-  std::string error;
-  REQUIRE(project::openContainer(path, "tester", container, error));
-  CHECK_EQ(container.schemes.size(), 4u);
+  const char *const programNames[] = {"all S tool util", "all S tool util",
+                                      "all S util", "all S util"};
+
+  for (size_t i = 0; i < 4; ++i) {
+    ut::Context context("program, case " + std::to_string(i));
+    REQUIRE(ut::writeFile(path + "/xcshareddata/xcschemes/S.xcscheme",
+                          "<Scheme>" + cases[i].action + "</Scheme>"));
+    project::Container container;
+    std::string error;
+    REQUIRE(project::openContainer(path, "tester", container, error));
+    std::string names;
+
+    for (const project::Scheme &scheme : container.schemes)
+      names += (names.empty() ? "" : " ") + scheme.listName;
+
+    CHECK_EQ(names, programNames[i]);
+  }
+}
+
+TEST("a scheme reference by ID or by name") {
+  const struct {
+    const char *id, *name, *names;
+  } cases[] = {
+      {"A0000000000000000000T001", "other", "all S util"},
+      {"FFFF", "tool", "all S util"},
+      // The ID is that of the target util.
+      {"A0000000000000000000T002", "tool", "all S tool"},
+      {"FFFF", "other", "all S tool util"},
+  };
+
+  harness::copyProject("model");
+  const std::string path = ut::tmpDir() + "/model/Model.xcodeproj";
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    ut::Context context("case " + std::to_string(i));
+    REQUIRE(ut::writeFile(
+        path + "/xcshareddata/xcschemes/S.xcscheme",
+        std::string("<Scheme><LaunchAction><BuildableProductRunnable>"
+                    "<BuildableReference BlueprintIdentifier='") +
+            cases[i].id + "' BlueprintName='" + cases[i].name +
+            "' ReferencedContainer='container:Model.xcodeproj'/>"
+            "</BuildableProductRunnable></LaunchAction></Scheme>"));
+    project::Container container;
+    std::string error;
+    REQUIRE(project::openContainer(path, "tester", container, error));
+    std::string names;
+
+    for (const project::Scheme &scheme : container.schemes)
+      names += (names.empty() ? "" : " ") + scheme.listName;
+
+    CHECK_EQ(names, cases[i].names);
+  }
 }

@@ -81,7 +81,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Projects (`.xcodeproj`) and workspaces | ✅ | |
 | Projects inside of a project | ✅ | |
 | Synchronized folders (Xcode 16) | ✅ | |
-| Schemes: shared, of the user, and one for each target | ✅ | |
+| Schemes: shared, of the user, and one for each target without one | ✅ | programs and apps: without one that runs them |
 | Pre-actions and post-actions of a scheme | ✅ | those of the build |
 | Configurations, `.xcconfig` files | ✅ | |
 | Settings for an SDK, architecture or configuration | ✅ | |
