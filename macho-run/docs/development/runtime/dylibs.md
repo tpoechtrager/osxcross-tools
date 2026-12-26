@@ -55,6 +55,7 @@ make rt-all OPTLIBS=all
 | `sqlite3` | `libsqlite3` | [SQLite](https://sqlite.org/) | public domain |
 | `xml2` | `libxml2.2` | [libxml2](https://gitlab.gnome.org/GNOME/libxml2) | MIT |
 | `curl` | `libcurl.4` | [curl](https://curl.se/), [LibreSSL](https://www.libressl.org/) | curl, OpenSSL, ISC |
+| `security` | `Security` that checks certificates | the runtime and [LibreSSL](https://www.libressl.org/) | MIT, OpenSSL, ISC |
 | `foundation` | `Foundation`, `CoreFoundation` | [Darling](https://www.darlinghq.org/) | see [Foundation](frameworks.md#foundation) |
 
 The versions are set in the scripts in [optlibs](../../../src/macho-runtime/optlibs).
@@ -64,6 +65,8 @@ Some of them differ from the libraries on macOS:
 - `edit` also selects `ncurses`, which it needs.
 - `ncurses` reads the terminal descriptions of the host.
 - `ffi` and `foundation` are not built for arm64e.
+- `security` is only built for `x86_64`, `arm64` and `arm64e` macOS with CoreFoundation.  
+  Without it, `Security` rejects every certificate. [Limits](../../using/limits.md) says what it checks.
 - `curl` has no HTTP/2 and does not use the proxy settings of the system.
 - `xml2` and `iconv` only know the encodings of the C library.
 

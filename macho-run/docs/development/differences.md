@@ -104,8 +104,8 @@ a function the runtime lacks does not start, and the message names the function.
 - Socket options that the loader does not translate fail with `ENOPROTOOPT`.
 - `kqueue` accepts `NOTE_FORK`, `NOTE_EXEC` and `NOTE_SIGNAL` but never reports them.
 - `poll` and `select` never report a kqueue descriptor as ready.
-- With `EV_CLEAR`, a socket reports new data only when more bytes are waiting than at the last call.  
-  Data that arrives after a read of the same size is missed.
+- With `EV_CLEAR`, space that a peer frees in a pipe or TCP socket can be noticed up to 50 ms late.  
+  An event can also come once more than on macOS.
 - `EV_EOF` does not include the error of the socket in `fflags`.  
   A listening socket reports 1 in `data` instead of the number of waiting connections.
 
