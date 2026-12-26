@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
 
   CHECK(9, dladdr((void*)run, &info) && !strcmp(info.dli_sname, "plugin_run"));
   CHECK(10, dladdr((void*)square, &info) && strstr(info.dli_fname, "dl"));
-  CHECK(11, !dlclose(h) && removed == 1);
+  CHECK(11, !dlclose(h) && removed == 0); /* it has a thread-local variable: it stays loaded, as on macOS */
   puts("done");
   return 0;
 }
