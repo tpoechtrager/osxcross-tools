@@ -143,7 +143,11 @@ if [ $I386 = 1 ]; then
   SYS=sys-i386.S
 fi
 cc_obj "sys.o" clang $CF -c "$B/src/macho-runtime/syscalls/$SYS"
-cc_obj "pthread-stubs.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/thread/pthread-stubs.c"
+# -fexceptions: pthread_once notices an exception that leaves its initializer. Not on 32-bit ARM with SjLj exceptions,
+# for which compiler-rt's personality routine of C does not work.
+EXC=-fexceptions
+case $MACHO_RUN_ARCH in armv6 | armv7 | armv7s) EXC= ;; esac
+cc_obj "pthread-stubs.o" clang $CL -ffreestanding $EXC -c "$B/src/macho-runtime/libc/thread/pthread-stubs.c"
 cc_obj "mach.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/mach/mach.c"
 # The ordinary files of libc/, by directory: each gives the object of its name (without the directory), compiled with
 # the same flags. Files with other flags have commands of their own below.

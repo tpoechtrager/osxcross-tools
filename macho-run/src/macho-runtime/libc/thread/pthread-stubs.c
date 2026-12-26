@@ -1516,22 +1516,51 @@ struct once {
   volatile int state;
 }; /* 0 new, 1 running, 2 done */
 
+/* The initializer did not return: the next caller, or one that waits, runs it again. */
+static void once_abandoned(void* o) {
+  struct once* p = o;
+
+  __atomic_store_n(&p->state, 0, REL);
+  emu_fwake(&p->state, -1);
+}
+
+/* An exception left the initializer (pthread-stubs.c is built with -fexceptions, see build.sh): the handler is still
+   on the list. pthread_exit and cancellation do not unwind; they run the handlers of the list. */
+static void once_unwound(struct cleanup* c) {
+  struct thr* th = CUR;
+
+  if (th->cleanup == c) {
+    th->cleanup = c->next;
+    c->routine(c->arg);
+  }
+}
+
+static void once_run(struct once* p, void (*fn)(void)) {
+  struct thr* th = CUR;
+  __attribute__((cleanup(once_unwound))) struct cleanup c = {once_abandoned, p, th->cleanup};
+
+  th->cleanup = &c;
+  fn();
+  th->cleanup = c.next;
+  __atomic_store_n(&p->state, 2, REL);
+  emu_fwake(&p->state, -1);
+}
+
 int pthread_once(void* o, void (*fn)(void)) {
   struct once* p = o;
-  int s = 0;
 
-  if (__atomic_load_n(&p->state, ACQ) == 2)
-    return 0;
-  if (__atomic_compare_exchange_n(&p->state, &s, 1, 0, ACQ, __ATOMIC_RELAXED)) {
-    fn();
-    __atomic_store_n(&p->state, 2, REL);
-    emu_fwake(&p->state, -1);
-    return 0;
+  for (;;) {
+    int s = __atomic_load_n(&p->state, ACQ);
+
+    if (s == 0 && __atomic_compare_exchange_n(&p->state, &s, 1, 0, ACQ, __ATOMIC_RELAXED)) {
+      once_run(p, fn);
+      return 0;
+    }
+    if (s == 1)
+      emu_fwait_sig(&p->state, 1, NOTIMEOUT);
+    else if (s != 0)
+      return 0;
   }
-
-  while (__atomic_load_n(&p->state, ACQ) == 1)
-    emu_fwait_sig(&p->state, 1, NOTIMEOUT);
-  return 0;
 }
 
 /* --- read-write locks --- */

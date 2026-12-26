@@ -396,6 +396,7 @@ thr-sleep thr-sleep 0 -- --timeout 60
 thr-sync-api thr-sync-api 0 -- --timeout 60
 thr-thread-api thr-thread-api 0 -- --timeout 60
 thr-cancel thr-cancel 0 -- --timeout 60
+thr-once-cancel thr-once-cancel 0 -- --timeout 30
 thr-stress thr-stress 0 -- --timeout 120
 thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
 thr-atfork thr-atfork 0 -- --timeout 60
