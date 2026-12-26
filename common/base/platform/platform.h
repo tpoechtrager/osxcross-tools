@@ -66,6 +66,14 @@ enum FileType {
   FILE_OTHER
 };
 
+// What a FILE_OTHER is, where a walk of a tree tells it.
+enum SpecialKind {
+  NOT_SPECIAL,
+  SPECIAL_FIFO,
+  SPECIAL_SOCKET,
+  SPECIAL_DEVICE
+};
+
 struct FileInfo {
   FileType type;
   uint64_t size;

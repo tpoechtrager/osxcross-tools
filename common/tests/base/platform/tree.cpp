@@ -190,6 +190,62 @@ TEST("walkTree reports a directory that cannot be read") {
   CHECK_CONTAINS(error, root + "/b: ");
 }
 
+TEST("walkTree tells the identity, the links, the kind and the root") {
+  const std::string root = makeTree("walk-tree-identity");
+  REQUIRE(!link((root + "/a.txt").c_str(), (root + "/b/again").c_str()));
+  REQUIRE(!mkfifo((root + "/fifo").c_str(), 0600));
+  struct RootCollector : Collector {
+    bool root(const platform::TreeEntry &entry) override {
+      roots.push_back(entry);
+      return true;
+    }
+    std::vector<platform::TreeEntry> roots;
+  } collector;
+  std::string error;
+  REQUIRE(platform::walkTree(root, collector, error));
+  REQUIRE(collector.roots.size() == 1);
+  CHECK_EQ(collector.roots[0].path, "");
+  CHECK_EQ(collector.roots[0].type, platform::FILE_DIRECTORY);
+  struct stat st;
+  REQUIRE(!lstat((root + "/a.txt").c_str(), &st));
+  const std::vector<platform::TreeEntry> &list = collector.entries;
+  REQUIRE(list.size() == 7);
+  CHECK_EQ(list[0].path, "a.txt");
+  CHECK_EQ(list[0].linkCount, 2u);
+  CHECK_EQ(list[0].file, static_cast<uint64_t>(st.st_ino));
+  CHECK_EQ(list[0].device, static_cast<uint64_t>(st.st_dev));
+  CHECK_EQ(list[2].path, "b/again");
+  CHECK_EQ(list[2].file, list[0].file);
+  CHECK_EQ(list[2].linkCount, 2u);
+  CHECK_EQ(list[3].special, platform::NOT_SPECIAL);
+  CHECK_EQ(list[5].path, "fifo");
+  CHECK_EQ(list[5].type, platform::FILE_OTHER);
+  CHECK_EQ(list[5].special, platform::SPECIAL_FIFO);
+}
+
+TEST("walkTree stops when the root is refused") {
+  const std::string root = makeTree("walk-tree-refused");
+  struct Refusing : Collector {
+    bool root(const platform::TreeEntry &) override { return false; }
+  } collector;
+  std::string error;
+  REQUIRE(platform::walkTree(root, collector, error));
+  CHECK(collector.entries.empty());
+}
+
+TEST("openFileBelow reads a file through directories and follows no link") {
+  const std::string root = makeTree("open-below");
+  REQUIRE(ut::makeSymlink("b", root + "/alias"));
+  platform::FileReader reader;
+  REQUIRE(platform::openFileBelow(root, "b/inner.txt", reader));
+  CHECK_EQ(reader.getSize(), 6u);
+  REQUIRE(platform::openFileBelow(root, "a.txt", reader));
+  CHECK_EQ(reader.getSize(), 3u);
+  CHECK(!platform::openFileBelow(root, "alias/inner.txt", reader));
+  CHECK(!platform::openFileBelow(root, "link", reader));
+  CHECK(!platform::openFileBelow(root, "b/missing", reader));
+}
+
 TEST("isMacOS tells the system that the program runs on") {
 #ifdef __APPLE__
   CHECK(platform::isMacOS());

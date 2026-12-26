@@ -18,7 +18,11 @@
 #include <cerrno>
 #include <vector>
 
+#include <fcntl.h>
 #include <sys/stat.h>
+
+#include "common/base/platform/directory.h"
+#include "common/base/platform/posix/native.h"
 
 // stat() fails with EOVERFLOW for files above 2 GiB if off_t has 32 bits
 // (LARGEFILE_FLAGS in common/sources.mk).
@@ -28,67 +32,82 @@ namespace platform {
 
 namespace {
 
-// A tree deeper than this is an error: the walk is recursive.
+// A tree deeper than this is an error: the walk is recursive and holds a
+// descriptor for each level.
 const unsigned MaxDepth = 512;
+const uint64_t MaxNameBytes = 1ull << 30;
+
+void describe(const struct stat &st, TreeEntry &entry) {
+  const int64_t nanoseconds = posix::getModificationTime(st);
+  entry.mode = st.st_mode & 07777;
+  entry.uid = static_cast<uint32_t>(st.st_uid);
+  entry.gid = static_cast<uint32_t>(st.st_gid);
+  entry.modificationTime = static_cast<int64_t>(st.st_mtime);
+  entry.nanoseconds = static_cast<uint32_t>(
+      ((nanoseconds % 1000000000) + 1000000000) % 1000000000);
+  entry.device = static_cast<uint64_t>(st.st_dev);
+  entry.file = static_cast<uint64_t>(st.st_ino);
+  entry.linkCount = static_cast<unsigned>(st.st_nlink);
+
+  if (S_ISREG(st.st_mode)) {
+    entry.type = FILE_REGULAR;
+    entry.size = static_cast<uint64_t>(st.st_size);
+  } else if (S_ISDIR(st.st_mode)) {
+    entry.type = FILE_DIRECTORY;
+  } else if (S_ISLNK(st.st_mode)) {
+    entry.type = FILE_SYMLINK;
+  } else {
+    entry.type = FILE_OTHER;
+    entry.special = S_ISFIFO(st.st_mode)   ? SPECIAL_FIFO
+                    : S_ISSOCK(st.st_mode) ? SPECIAL_SOCKET
+                                           : SPECIAL_DEVICE;
+  }
+}
 
 class Walker {
 public:
   Walker(TreeVisitor &visitor, std::string &error)
       : stopped(false), visitor(visitor), error(error) {}
 
-  bool walk(const std::string &directory, const std::string &prefix,
+  // 'path' is that of the directory 'dir' for messages, 'prefix' the start of
+  // the paths of its entries.
+  bool walk(Directory &dir, const std::string &path, const std::string &prefix,
             unsigned depth);
 
-  // A visitor asked to stop the walk.
-  bool stopped;
-
-private:
   bool fail(const std::string &path, int code) {
     error = path + ": " + getErrorMessage(code);
     return false;
   }
 
+  // A visitor asked to stop the walk.
+  bool stopped;
+
+private:
   TreeVisitor &visitor;
   std::string &error;
 };
 
-bool Walker::walk(const std::string &directory, const std::string &prefix,
-                  unsigned depth) {
-  if (depth > MaxDepth)
-    return fail(directory, ELOOP);
+bool Walker::walk(Directory &dir, const std::string &path,
+                  const std::string &prefix, unsigned depth) {
+  std::vector<std::string> names;
 
-  std::vector<DirectoryEntry> names;
+  if (!dir.listNames(names, MaxNameBytes))
+    return fail(path, errno);
 
-  if (!listDirectory(directory, names))
-    return fail(directory, errno);
-
-  for (const DirectoryEntry &name : names) {
-    const std::string path = directory + "/" + name.name;
+  for (const std::string &name : names) {
+    const std::string full = path + "/" + name;
     struct stat st;
 
-    if (lstat(path.c_str(), &st))
-      return fail(path, errno);
+    if (fstatat(static_cast<int>(dir.handle), name.c_str(), &st,
+                AT_SYMLINK_NOFOLLOW))
+      return fail(full, errno);
 
     TreeEntry entry;
-    entry.path = prefix + name.name;
-    entry.mode = st.st_mode & 07777;
-    entry.uid = static_cast<uint32_t>(st.st_uid);
-    entry.gid = static_cast<uint32_t>(st.st_gid);
-    entry.modificationTime = static_cast<int64_t>(st.st_mtime);
+    entry.path = prefix + name;
+    describe(st, entry);
 
-    if (S_ISREG(st.st_mode)) {
-      entry.type = FILE_REGULAR;
-      entry.size = static_cast<uint64_t>(st.st_size);
-    } else if (S_ISDIR(st.st_mode)) {
-      entry.type = FILE_DIRECTORY;
-    } else if (S_ISLNK(st.st_mode)) {
-      entry.type = FILE_SYMLINK;
-
-      if (!readLink(path, entry.link))
-        return fail(path, errno);
-    } else {
-      entry.type = FILE_OTHER;
-    }
+    if (entry.type == FILE_SYMLINK && !dir.readSymlink(name, entry.link))
+      return fail(full, errno);
 
     const TreeVisitor::Action action = visitor.entry(entry);
 
@@ -98,7 +117,15 @@ bool Walker::walk(const std::string &directory, const std::string &prefix,
     }
 
     if (entry.type == FILE_DIRECTORY && action == TreeVisitor::CONTINUE) {
-      if (!walk(path, entry.path + "/", depth + 1))
+      Directory child;
+
+      if (depth >= MaxDepth)
+        return fail(full, ELOOP);
+
+      if (!dir.openChild(name, child))
+        return fail(full, errno);
+
+      if (!walk(child, full, entry.path + "/", depth + 1))
         return false;
 
       if (stopped)
@@ -109,25 +136,58 @@ bool Walker::walk(const std::string &directory, const std::string &prefix,
   return true;
 }
 
+// openRoot() refuses a link as the last component; "." follows it.
+bool openFollowing(const std::string &root, Directory &dir) {
+  return dir.openRoot(root + "/.");
+}
+
 } // unnamed namespace
 
 bool walkTree(const std::string &root, TreeVisitor &visitor,
               std::string &error) {
   error.clear();
+  Walker walker(visitor, error);
   struct stat st;
 
-  if (stat(root.c_str(), &st)) {
-    error = root + ": " + getErrorMessage(errno);
+  if (stat(root.c_str(), &st))
+    return walker.fail(root, errno);
+
+  if (!S_ISDIR(st.st_mode))
+    return walker.fail(root, ENOTDIR);
+
+  Directory dir;
+
+  if (!openFollowing(root, dir))
+    return walker.fail(root, errno);
+
+  TreeEntry entry;
+  describe(st, entry);
+
+  if (!visitor.root(entry))
+    return true;
+
+  return walker.walk(dir, root, std::string(), 0);
+}
+
+bool openFileBelow(const std::string &root, const std::string &path,
+                   FileReader &reader) {
+  Directory current, next;
+
+  if (!openFollowing(root, current))
     return false;
+
+  size_t start = 0;
+
+  for (size_t slash = path.find('/'); slash != std::string::npos;
+       slash = path.find('/', start)) {
+    if (!current.openChild(path.substr(start, slash - start), next))
+      return false;
+
+    current.swap(next);
+    start = slash + 1;
   }
 
-  if (!S_ISDIR(st.st_mode)) {
-    error = root + ": " + getErrorMessage(ENOTDIR);
-    return false;
-  }
-
-  Walker walker(visitor, error);
-  return walker.walk(root, std::string(), 0);
+  return current.openFile(path.substr(start), reader);
 }
 
 } // namespace platform

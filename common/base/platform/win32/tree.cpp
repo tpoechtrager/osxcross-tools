@@ -11,14 +11,21 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-// walkTree() for Windows: not supported.
+// walkTree() and openFileBelow() for Windows: not supported.
 
 #include "common/base/platform/tree.h"
+
+#include <cerrno>
 
 namespace platform {
 
 bool walkTree(const std::string &root, TreeVisitor &, std::string &error) {
   error = root + ": reading a directory tree is not supported on Windows";
+  return false;
+}
+
+bool openFileBelow(const std::string &, const std::string &, FileReader &) {
+  errno = ENOSYS;
   return false;
 }
 

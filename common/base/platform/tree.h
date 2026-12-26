@@ -14,8 +14,10 @@
 #ifndef OSXCROSS_COMMON_BASE_PLATFORM_TREE_H
 #define OSXCROSS_COMMON_BASE_PLATFORM_TREE_H
 
-// Walking a directory tree with the metadata that a tar archive needs. Only
-// POSIX systems have the owner ids and the link targets of a tree; the Windows
+// Walking a directory tree with the metadata that an archive needs. The walk
+// goes through open directories (platform/directory.h), so that no link
+// inside of the tree is followed and paths may be long. Only POSIX systems
+// have the owner ids and the link targets of a tree; the Windows
 // implementation fails with a message.
 
 #include <cstdint>
@@ -28,7 +30,8 @@ namespace platform {
 struct TreeEntry {
   TreeEntry()
       : type(FILE_NONE), mode(0), uid(0), gid(0), modificationTime(0),
-        size(0) {}
+        nanoseconds(0), size(0), device(0), file(0), linkCount(0),
+        special(NOT_SPECIAL) {}
 
   // From the root of the walk, with '/' as separator and without a leading
   // "./". The root itself is not an entry.
@@ -38,8 +41,13 @@ struct TreeEntry {
   uint32_t uid;
   uint32_t gid;
   int64_t modificationTime; // seconds since 1970-01-01
+  uint32_t nanoseconds;     // of the second in modificationTime
   uint64_t size;            // of a regular file; 0 for the other types
   std::string link;         // FILE_SYMLINK: the target as stored
+  uint64_t device;          // with 'file', the same for two names of a file
+  uint64_t file;
+  unsigned linkCount;       // names of the file
+  SpecialKind special;      // FILE_OTHER
 };
 
 class TreeVisitor {
@@ -52,6 +60,10 @@ public:
 
   virtual ~TreeVisitor() {}
 
+  // The root itself, with an empty path, before its entries. False ends the
+  // walk, as STOP does.
+  virtual bool root(const TreeEntry &) { return true; }
+
   virtual Action entry(const TreeEntry &entry) = 0;
 };
 
@@ -63,6 +75,12 @@ public:
 // directory cannot be read or an entry cannot be examined.
 bool walkTree(const std::string &root, TreeVisitor &visitor,
               std::string &error);
+
+// Opens the file at 'path' (names separated by '/') below the directory
+// 'root' through the directories on the way, so that no link is followed. A
+// link at 'root' is followed. False with errno set.
+bool openFileBelow(const std::string &root, const std::string &path,
+                   FileReader &reader);
 
 } // namespace platform
 
