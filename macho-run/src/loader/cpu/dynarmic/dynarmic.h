@@ -318,6 +318,7 @@ private:
   void removeKickable(Thread& t);
   void threadEnded(Thread& t);
   void dropEnded();
+  void reportThreads() const;
   void endProgram(std::exception_ptr e);
   void wakeAll();
   Stop go(Thread& t);

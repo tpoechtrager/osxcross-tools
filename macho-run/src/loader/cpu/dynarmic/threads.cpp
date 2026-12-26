@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <chrono>
 #include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <emmintrin.h>
 #include <linux/futex.h>
@@ -444,11 +447,23 @@ void DynarmicCpu::threadEnded(Thread& t) {
   }
 }
 
-// Deletes the threads that have ended and that no other thread uses any more.
+// Deletes the threads that have ended and that no other thread uses any more. Whoever gives up its use of a thread
+// calls this.
 void DynarmicCpu::dropEnded() {
   workers.erase(std::remove_if(workers.begin(), workers.end(), [](const std::unique_ptr<Thread>& w) {
     return w->served && !w->waits && !w->inspected;
   }), workers.end());
+}
+
+// MACHO_RUN_TEST_THREAD_STATS=1: for the tests.
+void DynarmicCpu::reportThreads() const {
+  const char* on = getenv("MACHO_RUN_TEST_THREAD_STATS");
+
+  if (on && !strcmp(on, "1")) {
+    const auto kept = std::count_if(workers.begin(), workers.end(),
+                                    [](const std::unique_ptr<Thread>& w) { return w->served; });
+    fprintf(stderr, "macho-run: ended threads kept: %zd\n", (ssize_t)kept);
+  }
 }
 
 // How the program ended.
@@ -478,6 +493,7 @@ void DynarmicCpu::finish(Thread& t, std::unique_lock<std::mutex>& l) {
   }
 
   tlk = &l; // for shutdown()
+  reportThreads();
   saveCode();
   handler->endProcess([this] { return threadsResult(); });
 }
@@ -633,7 +649,9 @@ int DynarmicCpu::suspendThread(uint64_t id) {
     return KernSuccess; // serve() keeps the answer to this call
   }
 
-  return waitStopped(*t) ? KernSuccess : KernTerminated;
+  const bool alive = waitStopped(*t);
+  dropEnded(); // T may be gone now
+  return alive ? KernSuccess : KernTerminated;
 }
 
 int DynarmicCpu::resumeThread(uint64_t id) {
@@ -702,6 +720,7 @@ int DynarmicCpu::accessThread(uint64_t id, std::vector<uint64_t>& state, bool wr
     t->cv.notify_all();
   }
 
+  dropEnded(); // T may be gone now
   return alive ? KernSuccess : KernTerminated;
 }
 
@@ -740,6 +759,7 @@ void DynarmicCpu::releaseOthers(std::vector<Thread*>& held) {
   }
 
   held.clear();
+  dropEnded();
 }
 
 pid_t DynarmicCpu::forkProcess(const std::function<pid_t()>& hostFork) {
