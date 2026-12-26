@@ -169,9 +169,12 @@ void NativeCpu::noteChanges(const std::vector<Op>& done) {
     for (Vfork* v : vforks) {
       Op n = o;
 
-      if (o.owned) { // closed when the helper has it
+      // A descriptor without a Backing is ours or the program's: the child asks later, when it may be closed. Closing
+      // this duplicate drops the fcntl locks on the file, but only while a child of vfork is about.
+      if (o.owned || (o.fd >= 0 && !o.mem)) {
         LoaderFdLimit raised;
         n.fd = fcntl(o.fd, F_DUPFD_CLOEXEC, fdBase());
+        n.owned = true;
       }
 
       v->changes.push_back(n);

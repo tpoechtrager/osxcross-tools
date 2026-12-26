@@ -247,6 +247,25 @@ static int execError(const std::string& path) {
   return n == 2 && !memcmp(magic, "#!", 2) ? ENOEXEC : 0;
 }
 
+// Whether this process holds an fcntl lock on the file of FD.
+static bool holdsRecordLock(int fd) {
+  FILE* f = fopen(("/proc/self/fdinfo/" + std::to_string(fd)).c_str(), "re");
+
+  if (!f) {
+    return false;
+  }
+
+  char line[256];
+  bool locked = false;
+
+  while (!locked && fgets(line, sizeof line, f)) {
+    locked = strncmp(line, "lock:", 5) == 0 && strstr(line, "POSIX");
+  }
+
+  fclose(f);
+  return locked;
+}
+
 #ifdef __linux__
 // Whether Linux would fail execve of PATH with E2BIG. One string takes at most 32 pages with its NUL. All strings
 // together, the path included, and a pointer for each take at most a quarter of the stack limit, at least 128 KiB
@@ -659,6 +678,14 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     all.insert({0, 1, 2});
 
     for (int fd : all) {
+      if (holdsRecordLock(fd)) { // closing a copy would drop the lock: the child gets the descriptor itself
+        if (fd > 2 && !cloexec.count(fd) && !(flags & SpawnCloexecDefault)) {
+          posix_spawn_file_actions_adddup2(&fa, fd, fd);
+        }
+
+        continue;
+      }
+
       int copy = fcntl(fd, F_DUPFD_CLOEXEC, fdBase());
 
       if (copy < 0 && errno != EBADF) {

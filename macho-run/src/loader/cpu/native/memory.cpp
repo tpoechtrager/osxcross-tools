@@ -428,7 +428,10 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
   // This process maps a file that is not open for writing privately: the program cannot write it, and a write of
   // the loader (a system call that fills a buffer) must not fault here. The helper maps it shared, read-only.
   uint8_t* p = (uint8_t*)m;
-  int ffd = fb && !shm ? dupHigh(fd) : -1;
+  // The helper gets the program's own descriptor. A duplicate of ours would have to be closed again, which drops the
+  // fcntl locks of the process on the file. The program cannot close FD before the operation is sent, at the end of
+  // this call, because the loader lock is held until then.
+  int ffd = fb && !shm ? fd : -1;
   Region rest; // the pages after the end of the file: a memfd
   bool ok;
 
@@ -448,10 +451,6 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
   }
 
   if (!ok) {
-    if (ffd >= 0) {
-      close(ffd);
-    }
-
     munmap(p, size);
     return false;
   }
@@ -467,7 +466,7 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
     if (shm) {
       ops.push_back({MappingOp::MapShm, addr, fb, (uint64_t)prot | (uint64_t)fd << 8, -1, false, nullptr, false});
     } else {
-      ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, true, nullptr, false});
+      ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, false, nullptr, false});
     }
   }
 
