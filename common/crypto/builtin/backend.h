@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_COMMON_CRYPTO_BUILTIN_BACKEND_H
 #define OSXCROSS_COMMON_CRYPTO_BUILTIN_BACKEND_H
 
-// The builtin crypto backend: SHA-1, SHA-2, RSA, ECDSA on P-256,
-// P-384 verification and the block ciphers of PKCS#12, written after the
+// The builtin crypto backend: SHA-1, SHA-2, RSA, ECDSA on P-256 and P-384
+// and the block ciphers of PKCS#12, written after the
 // standards (FIPS 180-4, RFC 8017, FIPS 186-5, RFC 6979, FIPS 197,
 // FIPS 46-3, RFC 2268) and textbooks (Knuth, TAOCP vol. 2; Menezes, van
 // Oorschot and Vanstone, Handbook of Applied Cryptography; Hankerson,

@@ -111,7 +111,7 @@ struct RSAPrivateKey {
 
 enum Curve {
   P256,  // NIST P-256, secp256r1, prime256v1
-  P384,  // NIST P-384, secp384r1 (verification only)
+  P384,  // NIST P-384, secp384r1
   UNKNOWN_CURVE
 };
 

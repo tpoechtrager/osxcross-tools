@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-// ECDSA (FIPS 186-5, 6.4) on P-256 with the deterministic nonce of
+// ECDSA (FIPS 186-5, 6.4) on P-256 and P-384 with the deterministic nonce of
 // RFC 6979.
 
 #include "common/crypto/builtin/backend.h"
@@ -27,10 +27,8 @@ namespace builtin {
 
 namespace {
 
-const size_t P256Size = 32;
-
 bool checkCurve(Curve curve, std::string &error) {
-  if (curve != P256) {
+  if (curve != P256 && curve != P384) {
     error = "unsupported elliptic curve";
     return false;
   }
@@ -38,15 +36,19 @@ bool checkCurve(Curve curve, std::string &error) {
   return true;
 }
 
-// bits2int (RFC 6979, 2.3.2) for the order of P-256: the leftmost 256 bits.
-// Both sizes are whole bytes, so no bit shift is needed.
-BigNum bitsToInt(const uint8_t *data, size_t size) {
-  return BigNum::fromBytes(data, std::min(size, P256Size));
+const PrimeCurve &getPrimeCurve(Curve curve) {
+  return curve == P384 ? PrimeCurve::p384() : PrimeCurve::p256();
 }
 
-// int2octets (RFC 6979, 2.3.3).
-Bytes intToOctets(const BigNum &value) {
-  Bytes bytes(P256Size);
+// bits2int (RFC 6979, 2.3.2): the leftmost bits, as many as the order has.
+// The orders and digests have whole bytes, so no bit shift is needed.
+BigNum bitsToInt(Curve curve, const uint8_t *data, size_t size) {
+  return BigNum::fromBytes(data, std::min(size, getCurveFieldSize(curve)));
+}
+
+// int2octets (RFC 6979, 2.3.3); the order has as many bytes as the field.
+Bytes intToOctets(Curve curve, const BigNum &value) {
+  Bytes bytes(getCurveFieldSize(curve));
   value.toBytes(bytes.data(), bytes.size());
   return bytes;
 }
@@ -59,7 +61,7 @@ bool getPrivateScalar(const ECPrivateKey &key, BigNum &d,
 
   d = BigNum::fromBytes(key.scalar.data(), key.scalar.size());
 
-  if (d.isZero() || !(d < PrimeCurve::p256().getOrder())) {
+  if (d.isZero() || !(d < getPrimeCurve(key.curve).getOrder())) {
     error = "invalid EC private key: the scalar is out of range";
     return false;
   }
@@ -70,7 +72,8 @@ bool getPrivateScalar(const ECPrivateKey &key, BigNum &d,
 // The HMAC_DRBG of RFC 6979, 3.2, steps b to h.
 class NonceGenerator {
 public:
-  NonceGenerator(HashAlgorithm algorithm, const BigNum &privateKey,
+  NonceGenerator(Curve curve, HashAlgorithm algorithm,
+                 const BigNum &privateKey,
                  const uint8_t *digest, size_t digestSize);
   // The next candidate k with 1 <= k < n.
   BigNum next();
@@ -79,6 +82,7 @@ private:
   // HMAC_K(V || separator || seed); 'separator' < 0 omits it and 'seed'.
   Bytes mac(const Bytes &key, int separator) const;
 
+  Curve curve;
   HashAlgorithm macAlgorithm;
   // int2octets(x) || bits2octets(h1).
   Bytes seed;
@@ -86,19 +90,19 @@ private:
   bool started;
 };
 
-NonceGenerator::NonceGenerator(HashAlgorithm algorithm,
+NonceGenerator::NonceGenerator(Curve curve, HashAlgorithm algorithm,
                                const BigNum &privateKey,
                                const uint8_t *digest, size_t digestSize)
-    : macAlgorithm(algorithm), started(false) {
-  const BigNum &order = PrimeCurve::p256().getOrder();
+    : curve(curve), macAlgorithm(algorithm), started(false) {
+  const BigNum &order = getPrimeCurve(curve).getOrder();
   // bits2octets (2.3.4): bits2int, reduced modulo n once.
-  BigNum h = bitsToInt(digest, digestSize);
+  BigNum h = bitsToInt(curve, digest, digestSize);
 
   if (!(h < order))
     h = BigNum::subtract(h, order);
 
-  seed = intToOctets(privateKey);
-  Bytes hBytes = intToOctets(h);
+  seed = intToOctets(curve, privateKey);
+  Bytes hBytes = intToOctets(curve, h);
   seed.insert(seed.end(), hBytes.begin(), hBytes.end());
 
   const size_t hashSize = getDigestSize(algorithm);
@@ -111,7 +115,7 @@ NonceGenerator::NonceGenerator(HashAlgorithm algorithm,
 }
 
 BigNum NonceGenerator::next() {
-  const BigNum &order = PrimeCurve::p256().getOrder();
+  const BigNum &order = getPrimeCurve(curve).getOrder();
 
   for (;;) {
     if (started) {
@@ -122,12 +126,12 @@ BigNum NonceGenerator::next() {
     started = true;
     Bytes t;
 
-    while (t.size() < P256Size) {
+    while (t.size() < getCurveFieldSize(curve)) {
       v = mac(k, -1);
       t.insert(t.end(), v.begin(), v.end());
     }
 
-    BigNum candidate = bitsToInt(t.data(), t.size());
+    BigNum candidate = bitsToInt(curve, t.data(), t.size());
 
     if (!candidate.isZero() && candidate < order)
       return candidate;
@@ -159,10 +163,10 @@ bool BuiltinBackend::signECDSA(const ECPrivateKey &key,
       !getPrivateScalar(key, d, error))
     return false;
 
-  const PrimeCurve &curve = PrimeCurve::p256();
+  const PrimeCurve &curve = getPrimeCurve(key.curve);
   const Montgomery &modN = curve.getOrderArithmetic();
-  const BigNum e = bitsToInt(digest, digestSize);
-  NonceGenerator nonces(algorithm, d, digest, digestSize);
+  const BigNum e = bitsToInt(key.curve, digest, digestSize);
+  NonceGenerator nonces(key.curve, algorithm, d, digest, digestSize);
   BigNum r, s;
 
   // RFC 6979, 3.4: if r or s is zero, take the next k.
@@ -179,7 +183,7 @@ bool BuiltinBackend::signECDSA(const ECPrivateKey &key,
     s = modN.multiply(modN.inversePrime(k), sum);
   } while (r.isZero() || s.isZero());
 
-  Bytes rBytes = intToOctets(r), sBytes = intToOctets(s);
+  Bytes rBytes = intToOctets(key.curve, r), sBytes = intToOctets(key.curve, s);
   signature = rBytes;
   signature.insert(signature.end(), sBytes.begin(), sBytes.end());
   return true;
@@ -191,12 +195,11 @@ bool BuiltinBackend::verifyECDSA(const ECPublicKey &key,
                                  const Bytes &signature,
                                  std::string &error) const {
   if (!checkDigest(algorithm, digestSize, error) ||
-      (key.curve != P384 && !checkCurve(key.curve, error)))
+      !checkCurve(key.curve, error))
     return false;
 
   const size_t size = getCurveFieldSize(key.curve);
-  const PrimeCurve &curve =
-      key.curve == P384 ? PrimeCurve::p384() : PrimeCurve::p256();
+  const PrimeCurve &curve = getPrimeCurve(key.curve);
   const BigNum &n = curve.getOrder();
   BigNum qx = BigNum::fromBytes(key.x.data(), key.x.size());
   BigNum qy = BigNum::fromBytes(key.y.data(), key.y.size());
@@ -247,10 +250,10 @@ bool BuiltinBackend::deriveECPublicKey(const ECPrivateKey &key,
     return false;
 
   // d < n, so d * G is never the point at infinity.
-  PrimeCurve::p256().multiplyBase(d, x, y);
-  publicKey.curve = P256;
-  publicKey.x = intToOctets(x);
-  publicKey.y = intToOctets(y);
+  getPrimeCurve(key.curve).multiplyBase(d, x, y);
+  publicKey.curve = key.curve;
+  publicKey.x = intToOctets(key.curve, x);
+  publicKey.y = intToOctets(key.curve, y);
   return true;
 }
 

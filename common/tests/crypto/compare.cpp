@@ -32,6 +32,10 @@
 
 namespace {
 
+const char *const P384Order =
+    "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf"
+    "581a0db248b0a77aecec196accc52973";
+
 const char *const P256Order =
     "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
 
@@ -155,6 +159,77 @@ void compareRSA(const std::string &bits, unsigned salt, size_t keyCount) {
   }
 }
 
+void compareECDSA(crypto::Curve curve, const char *orderHex, unsigned seed) {
+  const Backends backends = requireBackends();
+  std::mt19937 random = randominput::makeRandom(seed);
+  const util::Bytes order = hex(orderHex);
+  const size_t size = crypto::getCurveFieldSize(curve);
+  std::vector<util::Bytes> scalars;
+
+  // The smallest and largest scalars, then random ones below n.
+  scalars.push_back(hex("01"));
+  scalars.push_back(hex("02"));
+  scalars.push_back(hex(std::string(orderHex, 2 * size - 2) + "50"));
+
+  while (scalars.size() < 100 * randominput::rounds()) {
+    util::Bytes scalar = randominput::randomBytes(random, size);
+
+    // Of two byte strings of the same length, the smaller one is also the
+    // smaller big-endian number.
+    if (scalar < order && scalar != util::Bytes(size, 0))
+      scalars.push_back(scalar);
+  }
+
+  for (const util::Bytes &scalar : scalars) {
+    crypto::ECPrivateKey key;
+    key.curve = curve;
+    key.scalar = scalar;
+    crypto::ECPublicKey publicKey, expectedPublicKey;
+    std::string error;
+    ut::Context keyContext("d = " + util::toHex(scalar));
+    REQUIRE(backends.openssl->deriveECPublicKey(key, expectedPublicKey,
+                                                error));
+    REQUIRE(backends.builtin->deriveECPublicKey(key, publicKey, error));
+    CHECK_EQ(util::toHex(publicKey.x), util::toHex(expectedPublicKey.x));
+    CHECK_EQ(util::toHex(publicKey.y), util::toHex(expectedPublicKey.y));
+
+    for (crypto::HashAlgorithm algorithm : Algorithms) {
+      for (const util::Bytes &digest : makeDigests(random, algorithm, 6)) {
+        ut::Context context(describe(algorithm, digest));
+        util::Bytes expected, signature;
+        REQUIRE(backends.openssl->signECDSA(key, algorithm, digest.data(),
+                                            digest.size(), expected, error));
+        REQUIRE(backends.builtin->signECDSA(key, algorithm, digest.data(),
+                                            digest.size(), signature, error));
+
+        // OpenSSL before 3.2 and LibreSSL use random nonces; their
+        // signatures are checked by verification only.
+        util::Bytes again;
+        REQUIRE(backends.openssl->signECDSA(key, algorithm, digest.data(),
+                                            digest.size(), again, error));
+
+        if (expected == again)
+          CHECK_EQ(util::toHex(signature), util::toHex(expected));
+
+        CHECK(backends.builtin->verifyECDSA(publicKey, algorithm,
+                                            digest.data(), digest.size(),
+                                            expected, error));
+        CHECK(backends.openssl->verifyECDSA(publicKey, algorithm,
+                                            digest.data(), digest.size(),
+                                            signature, error));
+
+        const util::Bytes changed = corrupt(random, signature);
+        CHECK(!backends.builtin->verifyECDSA(publicKey, algorithm,
+                                             digest.data(), digest.size(),
+                                             changed, error));
+        CHECK(!backends.openssl->verifyECDSA(publicKey, algorithm,
+                                             digest.data(), digest.size(),
+                                             changed, error));
+      }
+    }
+  }
+}
+
 } // unnamed namespace
 
 TEST("hashes of random messages in random pieces") {
@@ -204,72 +279,11 @@ TEST("RSA 4096 signatures are the same") {
   compareRSA("4096", 4, randominput::rounds());
 }
 
+
 TEST("ECDSA P-256 signatures and public keys are the same") {
-  const Backends backends = requireBackends();
-  std::mt19937 random = randominput::makeRandom(5);
-  const util::Bytes order = hex(P256Order);
-  std::vector<util::Bytes> scalars;
+  compareECDSA(crypto::P256, P256Order, 5);
+}
 
-  // The smallest and largest scalars, then random ones below n.
-  scalars.push_back(hex("01"));
-  scalars.push_back(hex("02"));
-  scalars.push_back(hex(std::string(P256Order, 62) + "50"));
-
-  while (scalars.size() < 100 * randominput::rounds()) {
-    util::Bytes scalar = randominput::randomBytes(random, 32);
-
-    // Of two byte strings of the same length, the smaller one is also the
-    // smaller big-endian number.
-    if (scalar < order && scalar != util::Bytes(32, 0))
-      scalars.push_back(scalar);
-  }
-
-  for (const util::Bytes &scalar : scalars) {
-    crypto::ECPrivateKey key;
-    key.curve = crypto::P256;
-    key.scalar = scalar;
-    crypto::ECPublicKey publicKey, expectedPublicKey;
-    std::string error;
-    ut::Context keyContext("d = " + util::toHex(scalar));
-    REQUIRE(backends.openssl->deriveECPublicKey(key, expectedPublicKey,
-                                                error));
-    REQUIRE(backends.builtin->deriveECPublicKey(key, publicKey, error));
-    CHECK_EQ(util::toHex(publicKey.x), util::toHex(expectedPublicKey.x));
-    CHECK_EQ(util::toHex(publicKey.y), util::toHex(expectedPublicKey.y));
-
-    for (crypto::HashAlgorithm algorithm : Algorithms) {
-      for (const util::Bytes &digest : makeDigests(random, algorithm, 6)) {
-        ut::Context context(describe(algorithm, digest));
-        util::Bytes expected, signature;
-        REQUIRE(backends.openssl->signECDSA(key, algorithm, digest.data(),
-                                            digest.size(), expected, error));
-        REQUIRE(backends.builtin->signECDSA(key, algorithm, digest.data(),
-                                            digest.size(), signature, error));
-
-        // OpenSSL before 3.2 and LibreSSL use random nonces; their
-        // signatures are checked by verification only.
-        util::Bytes again;
-        REQUIRE(backends.openssl->signECDSA(key, algorithm, digest.data(),
-                                            digest.size(), again, error));
-
-        if (expected == again)
-          CHECK_EQ(util::toHex(signature), util::toHex(expected));
-
-        CHECK(backends.builtin->verifyECDSA(publicKey, algorithm,
-                                            digest.data(), digest.size(),
-                                            expected, error));
-        CHECK(backends.openssl->verifyECDSA(publicKey, algorithm,
-                                            digest.data(), digest.size(),
-                                            signature, error));
-
-        const util::Bytes changed = corrupt(random, signature);
-        CHECK(!backends.builtin->verifyECDSA(publicKey, algorithm,
-                                             digest.data(), digest.size(),
-                                             changed, error));
-        CHECK(!backends.openssl->verifyECDSA(publicKey, algorithm,
-                                             digest.data(), digest.size(),
-                                             changed, error));
-      }
-    }
-  }
+TEST("ECDSA P-384 signatures and public keys are the same") {
+  compareECDSA(crypto::P384, P384Order, 6);
 }

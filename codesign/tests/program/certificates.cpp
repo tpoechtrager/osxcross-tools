@@ -71,7 +71,7 @@ TEST("a signing time of 0 is displayed") {
 }
 
 TEST("sign with a certificate, verify and display") {
-  for (const char *keyType : {"rsa:2048", "ec:P-256"}) {
+  for (const char *keyType : {"rsa:2048", "ec:P-256", "ec:P-384"}) {
     ut::Context context(keyType);
     const harness::TestPKI pki = harness::makeTestPKI(keyType, keyType + 3);
     const std::string path = harness::copyMachO("arm64-exe", "tool");

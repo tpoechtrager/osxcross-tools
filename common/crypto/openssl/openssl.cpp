@@ -278,8 +278,16 @@ bool makeRSAPublicKey(const RSAPublicKey &rsa, PKey &key,
 
 #endif // CODESIGN_LIBRESSL
 
+int curveID(Curve curve) {
+  return curve == P384 ? NID_secp384r1 : NID_X9_62_prime256v1;
+}
+
+const char *curveName(Curve curve) {
+  return curve == P384 ? "secp384r1" : CurveNameP256;
+}
+
 bool checkCurve(Curve curve, std::string &error) {
-  if (curve != P256) {
+  if (curve != P256 && curve != P384) {
     error = "unsupported elliptic curve";
     return false;
   }
@@ -312,8 +320,8 @@ bool encodePoint(const ECPublicKey &key, Bytes &point, std::string &error) {
 
 // OpenSSL signs with a scalar of 0 or one beyond the order of the curve;
 // such a key is invalid (SEC 1, 3.2.1).
-bool checkScalar(const BIGNUM *scalar, std::string &error) {
-  ECGroup group(EC_GROUP_new_by_curve_name(NID_X9_62_prime256v1));
+bool checkScalar(Curve curve, const BIGNUM *scalar, std::string &error) {
+  ECGroup group(EC_GROUP_new_by_curve_name(curveID(curve)));
 
   if (!group)
     return fail("cannot check the private key", error);
@@ -344,11 +352,11 @@ bool makeECPrivateKey(const ECPrivateKey &ec, PKey &key, std::string &error) {
   if (!scalar)
     return fail("cannot import the EC key", error);
 
-  if (!checkScalar(scalar.get(), error))
+  if (!checkScalar(ec.curve, scalar.get(), error))
     return false;
 
 #ifdef CODESIGN_LIBRESSL
-  ECKey result(EC_KEY_new_by_curve_name(NID_X9_62_prime256v1));
+  ECKey result(EC_KEY_new_by_curve_name(curveID(ec.curve)));
   PKey pkey(EVP_PKEY_new());
 
   // EC_KEY_set_private_key() copies the scalar.
@@ -367,16 +375,12 @@ bool makeECPrivateKey(const ECPrivateKey &ec, PKey &key, std::string &error) {
   if (!builder ||
       !OSSL_PARAM_BLD_push_utf8_string(builder.get(),
                                        OSSL_PKEY_PARAM_GROUP_NAME,
-                                       CurveNameP256, 0) ||
+                                       curveName(ec.curve), 0) ||
       !pushBigNum(builder.get(), OSSL_PKEY_PARAM_PRIV_KEY, ec.scalar, owned))
     return fail("cannot import the EC key", error);
 
   return makeKey("EC", builder.get(), EVP_PKEY_KEYPAIR, key, error);
 #endif
-}
-
-int curveID(Curve curve) {
-  return curve == P384 ? NID_secp384r1 : NID_X9_62_prime256v1;
 }
 
 bool makeECPublicKey(const ECPublicKey &ec, PKey &key, std::string &error) {
@@ -397,7 +401,7 @@ bool makeECPublicKey(const ECPublicKey &ec, PKey &key, std::string &error) {
   key = std::move(pkey);
   return true;
 #else
-  const char *name = ec.curve == P384 ? "secp384r1" : CurveNameP256;
+  const char *name = curveName(ec.curve);
   Bytes point;
 
   if (!encodePoint(ec, point, error))
@@ -635,7 +639,7 @@ public:
                    const uint8_t *digest, size_t digestSize,
                    const Bytes &signature, std::string &error) const override {
     if (!checkDigest(algorithm, digestSize, error) ||
-        (ec.curve != P384 && !checkCurve(ec.curve, error)))
+        !checkCurve(ec.curve, error))
       return false;
 
     if (!isOnCurve(ec)) {
@@ -682,7 +686,7 @@ public:
     if (!checkCurve(ec.curve, error))
       return false;
 
-    ECGroup group(EC_GROUP_new_by_curve_name(NID_X9_62_prime256v1));
+    ECGroup group(EC_GROUP_new_by_curve_name(curveID(ec.curve)));
     BigNumContext context(BN_CTX_new());
     BigNum scalar = toBigNum(ec.scalar);
     BigNum x(BN_new());
@@ -691,7 +695,7 @@ public:
     if (!group || !context || !scalar || !x || !y)
       return fail("cannot derive the public key", error);
 
-    if (!checkScalar(scalar.get(), error))
+    if (!checkScalar(ec.curve, scalar.get(), error))
       return false;
 
     ECPoint point(EC_POINT_new(group.get()));

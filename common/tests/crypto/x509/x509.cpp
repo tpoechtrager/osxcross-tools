@@ -336,6 +336,41 @@ TEST("an EC key with explicit parameters of P-256") {
   }
 }
 
+TEST("private keys on P-384") {
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-384");
+  const x509::Certificate leaf = readCertificate(pki.leafPEM);
+  const std::string sec1 = ut::tmpDir() + "/sec1.pem";
+  const std::string der = ut::tmpDir() + "/sec1.der";
+  harness::runOpenSSL({"ec", "-in", pki.leafKey, "-out", sec1});
+  harness::runOpenSSL({"ec", "-in", pki.leafKey, "-outform", "DER", "-out",
+                       der});
+
+  for (const std::string &path : {pki.leafKey, sec1}) {
+    ut::Context context(path);
+    std::string data, error;
+    REQUIRE(ut::readFile(path, data));
+    x509::KeyFile contents;
+    REQUIRE(x509::readKeyFile(util::toBytes(data), "", contents, error) ==
+            x509::PKCS12_OK);
+    REQUIRE(contents.keys.size() == 1);
+    CHECK(contents.keys[0].ec.curve == crypto::P384);
+    CHECK(x509::matches(contents.keys[0], leaf));
+  }
+
+  std::string data, error;
+  x509::PrivateKey key;
+  REQUIRE(ut::readFile(der, data));
+  REQUIRE(x509::parsePrivateKey(util::toBytes(data), key, error));
+  CHECK(x509::matches(key, leaf));
+
+  // Explicit parameters are only known for P-256.
+  harness::runOpenSSL({"ec", "-in", pki.leafKey, "-param_enc", "explicit",
+                       "-outform", "DER", "-out", der});
+  REQUIRE(ut::readFile(der, data));
+  CHECK(!x509::parsePrivateKey(util::toBytes(data), key, error));
+  CHECK_CONTAINS(error, "P-256 and P-384 keys are supported");
+}
+
 TEST("explicit parameters that are not those of P-256") {
   const std::string prime = "ffffffff00000001000000000000000000000000"
                             "ffffffffffffffffffffffff";
@@ -546,7 +581,7 @@ TEST("PEM files") {
 TEST("encrypted PEM keys as OpenSSL writes them") {
   harness::requireOpenSSL3();
 
-  for (const char *type : {"rsa:2048", "ec:P-256"}) {
+  for (const char *type : {"rsa:2048", "ec:P-256", "ec:P-384"}) {
     const harness::TestPKI pki = harness::makeTestPKI(type, type);
     const x509::Certificate leaf = readCertificate(pki.leafPEM);
     const std::string out = ut::tmpDir() + "/encrypted.pem";

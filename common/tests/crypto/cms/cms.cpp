@@ -52,7 +52,7 @@ std::vector<cms::CodeDirectoryHash> hashesOf(const util::Bytes &content) {
 } // unnamed namespace
 
 TEST("SignedData that openssl cms -verify accepts") {
-  for (const char *keyType : {"rsa:2048", "ec:P-256"}) {
+  for (const char *keyType : {"rsa:2048", "ec:P-256", "ec:P-384"}) {
     ut::Context context(keyType);
     const harness::TestPKI pki = harness::makeTestPKI(keyType, keyType + 3);
     const x509::Identity identity = readIdentity(pki);

@@ -439,16 +439,22 @@ bool isExplicitP256(const der::Element &sequence) {
           (der::parseInteger(cofactor, number) && number == 1));
 }
 
-// Whether the parameters of a private key name or describe P-256. Apple's
-// tools take no explicit parameters, but the openssl tool of macOS writes
-// them. They stay refused in certificates, as macOS does not accept those.
-bool isP256(const der::Element &parameters) {
+// The curve that the parameters of a private key name, or P-256 if they
+// describe it. Apple's tools take no explicit parameters, but the openssl tool
+// of macOS writes them. They stay refused in certificates, as macOS does not
+// accept those.
+crypto::Curve getKeyCurve(const der::Element &parameters) {
   std::string oid;
 
   if (parameters.tag == der::TagSequence)
-    return isExplicitP256(parameters);
+    return isExplicitP256(parameters) ? crypto::P256 : crypto::UNKNOWN_CURVE;
 
-  return der::parseOID(parameters, oid) && oid == OIDP256;
+  if (!der::parseOID(parameters, oid))
+    return crypto::UNKNOWN_CURVE;
+
+  return oid == OIDP256   ? crypto::P256
+         : oid == OIDP384 ? crypto::P384
+                          : crypto::UNKNOWN_CURVE;
 }
 
 // 'outer' has the parameters of PKCS#8, or is null for a key alone. They may
@@ -458,6 +464,7 @@ bool parseSEC1(const der::Element &sequence, const der::Element *outer,
   der::Reader reader(sequence);
   der::Element version, scalar, parameters;
   bool present = false;
+  crypto::Curve curve = crypto::UNKNOWN_CURVE;
 
   if (!reader.read(der::TagInteger, version) ||
       !reader.read(der::TagOctetString, scalar) ||
@@ -468,16 +475,29 @@ bool parseSEC1(const der::Element &sequence, const der::Element *outer,
     der::Reader parameterReader(parameters);
     der::Element element;
 
-    if (!parameterReader.next(element) || !parameterReader.atEnd() ||
-        !isP256(element))
+    if (!parameterReader.next(element) || !parameterReader.atEnd())
+      return false;
+
+    curve = getKeyCurve(element);
+
+    if (curve == crypto::UNKNOWN_CURVE)
       return false;
   }
 
-  if (outer != nullptr ? !isP256(*outer) : !present)
+  if (outer != nullptr) {
+    const crypto::Curve outerCurve = getKeyCurve(*outer);
+
+    if (outerCurve == crypto::UNKNOWN_CURVE ||
+        (present && outerCurve != curve))
+      return false;
+
+    curve = outerCurve;
+  } else if (!present) {
     return false;
+  }
 
   key.type = EC_KEY;
-  key.ec.curve = crypto::P256;
+  key.ec.curve = curve;
   key.ec.scalar = scalar.getContent();
   return true;
 }
@@ -732,7 +752,8 @@ bool parsePrivateKey(const util::Bytes &data, PrivateKey &key,
   }
 
   if (!ok)
-    return fail("unsupported private key (RSA and P-256 keys are supported)",
+    return fail("unsupported private key (RSA, P-256 and P-384 keys are "
+                "supported)",
                 error);
 
   key = result;

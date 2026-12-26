@@ -50,7 +50,7 @@ Private keys in PEM may have a password (extension), in one of these forms:
 
 Other algorithms, such as scrypt or Camellia, are an error.
 
-The private key must be an RSA or P-256 key.  
+The private key must be an RSA, P-256 or P-384 key.  
 If you create a P-256 key with `openssl`, let it store the name of the curve:
 
 ```sh
@@ -124,4 +124,4 @@ SOURCE_DATE_EPOCH=1700000000 ./codesign --timestamp=none -s identity.pem program
 ```
 
 The number is the time in seconds since 1970. The result is the same on every run with an RSA key.  
-With a P-256 key, it can differ if `codesign` was built with LibreSSL or with an OpenSSL older than 3.2.
+With an elliptic curve key, it can differ if `codesign` was built with LibreSSL or with an OpenSSL older than 3.2.

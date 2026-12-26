@@ -504,6 +504,99 @@ TEST("ECDSA signatures match RFC 6979") {
   }
 }
 
+// RFC 6979, A.2.6: P-384 with the messages "sample" and "test".
+TEST("ECDSA P-384 signatures match RFC 6979") {
+  struct Vector {
+    crypto::HashAlgorithm algorithm;
+    const char *message;
+    const char *r;
+    const char *s;
+  };
+
+  const Vector vectors[] = {
+      {crypto::SHA1, "sample",
+       "ec748d839243d6fbef4fc5c4859a7dffd7f3abddf7201454"
+       "0c16d73309834fa37b9ba002899f6fda3a4a9386790d4eb2",
+       "a3bcfa947beef4732bf247ac17f71676cb31a847b9ff0cbc"
+       "9c9ed4c1a5b3facf26f49ca031d4857570ccb5ca4424a443"},
+      {crypto::SHA256, "sample",
+       "21b13d1e013c7fa1392d03c5f99af8b30c570c6f98d4ea8e"
+       "354b63a21d3daa33bde1e888e63355d92fa2b3c36d8fb2cd",
+       "f3aa443fb107745bf4bd77cb3891674632068a10ca67e3d4"
+       "5db2266fa7d1feebefdc63eccd1ac42ec0cb8668a4fa0ab0"},
+      {crypto::SHA384, "sample",
+       "94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa7"
+       "3d64c4ea95ad133c81a648152e44acf96e36dd1e80fabe46",
+       "99ef4aeb15f178cea1fe40db2603138f130e740a19624526"
+       "203b6351d0a3a94fa329c145786e679e7b82c71a38628ac8"},
+      {crypto::SHA512, "sample",
+       "ed0959d5880ab2d869ae7f6c2915c6d60f96507f9cb3e047"
+       "c0046861da4a799cfe30f35cc900056d7c99cd7882433709",
+       "512c8cceee3890a84058ce1e22dbc2198f42323ce8aca913"
+       "5329f03c068e5112dc7cc3ef3446defceb01a45c2667fdd5"},
+      {crypto::SHA1, "test",
+       "4bc35d3a50ef4e30576f58cd96ce6bf638025ee624004a1f"
+       "7789a8b8e43d0678acd9d29876daf46638645f7f404b11c7",
+       "d5a6326c494ed3ff614703878961c0fde7b2c278f9a65fd8"
+       "c4b7186201a2991695ba1c84541327e966fa7b50f7382282"},
+      {crypto::SHA256, "test",
+       "6d6defac9ab64dabafe36c6bf510352a4cc27001263638e5"
+       "b16d9bb51d451559f918eedaf2293be5b475cc8f0188636b",
+       "2d46f3becbcc523d5f1a1256bf0c9b024d879ba9e838144c"
+       "8ba6baeb4b53b47d51ab373f9845c0514eefb14024787265"},
+      {crypto::SHA384, "test",
+       "8203b63d3c853e8d77227fb377bcf7b7b772e97892a80f36"
+       "ab775d509d7a5feb0542a7f0812998da8f1dd3ca3cf023db",
+       "ddd0760448d42d8a43af45af836fce4de8be06b485e9b61b"
+       "827c2f13173923e06a739f040649a667bf3b828246baa5a5"},
+      {crypto::SHA512, "test",
+       "a0d5d090c9980faf3c2ce57b7ae951d31977dd11c775d314"
+       "af55f76c676447d06fb6495cd21b4b6e340fc236584fb277",
+       "976984e59b4c77b0e8e4460dca3d9f20e07b9bb1f63beefa"
+       "f576f6b2e8b224634a2092cd3792e0159ad9cee37659c736"}};
+
+  crypto::ECPrivateKey key;
+  key.curve = crypto::P384;
+  key.scalar = hex(
+      "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba"
+      "9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5");
+  const util::Bytes x = hex(
+      "ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e"
+      "06aae5286b300c64def8f0ea9055866064a254515480bc13");
+  const util::Bytes y = hex(
+      "8015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9"
+      "f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720");
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    crypto::ECPublicKey publicKey;
+    std::string error;
+    REQUIRE(backend->deriveECPublicKey(key, publicKey, error));
+    CHECK(publicKey.curve == crypto::P384);
+    CHECK_EQ(util::toHex(publicKey.x), util::toHex(x));
+    CHECK_EQ(util::toHex(publicKey.y), util::toHex(y));
+
+    for (const Vector &vector : vectors) {
+      ut::Context context(std::string(backend->getName()) + " " +
+                          crypto::getHashAlgorithmName(vector.algorithm) +
+                          " " + vector.message);
+      const util::Bytes digest = crypto::hash(
+          vector.algorithm, util::toBytes(vector.message));
+      util::Bytes signature, again;
+      REQUIRE(backend->signECDSA(key, vector.algorithm, digest.data(),
+                                 digest.size(), signature, error));
+      REQUIRE(backend->signECDSA(key, vector.algorithm, digest.data(),
+                                 digest.size(), again, error));
+      CHECK(backend->verifyECDSA(publicKey, vector.algorithm, digest.data(),
+                                 digest.size(), signature, error));
+
+      if (signature != again)
+        SKIP(std::string(backend->getName()) + " has no RFC 6979 nonces");
+
+      CHECK_EQ(util::toHex(signature), std::string(vector.r) + vector.s);
+    }
+  }
+}
+
 // RFC 6979, A.2.6, "sample" with SHA-384.
 TEST("ECDSA verifies a P-384 signature") {
   crypto::ECPublicKey key;

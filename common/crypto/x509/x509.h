@@ -116,8 +116,9 @@ struct PrivateKey {
 };
 
 // A PKCS#8 PrivateKeyInfo, a PKCS#1 RSAPrivateKey or a SEC 1
-// ECPrivateKey, all in DER. An EC key must be one of P-256, with the OID of
-// the curve or with explicit parameters that all equal those of P-256.
+// ECPrivateKey, all in DER. An EC key must be one of P-256 or P-384, with the
+// OID of the curve, or one of P-256 with explicit parameters that all equal
+// those of P-256.
 bool parsePrivateKey(const util::Bytes &der, PrivateKey &key,
                      std::string &error);
 
