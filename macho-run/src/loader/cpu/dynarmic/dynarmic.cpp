@@ -8,7 +8,6 @@
 #include <optional>
 #include <sys/mman.h>
 #include <sys/shm.h>
-#include <xmmintrin.h>
 #include <dynarmic/interface/A64/a64.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include "cpu/cpu.h"
@@ -545,19 +544,6 @@ private:
 
   // ---- called by dynarmic ----
 
-  // The callbacks run with the rounding mode of the guest, and flags that the loader raises would show up in its FPSR.
-  struct HostFloat {
-    const unsigned guest = _mm_getcsr();
-
-    HostFloat() {
-      _mm_setcsr(0x1f80);
-    }
-
-    ~HostFloat() {
-      _mm_setcsr(guest);
-    }
-  };
-
   // The program does ACCESS to BAD, which is not allowed. The current run ends, with the pc at the instruction.
   void raise(uint64_t bad, Access access) {
     if (fault) {
@@ -773,8 +759,6 @@ private:
 
   // The exception numbers of Machine::interrupt.
   void interrupt(int number) {
-    HostFloat f;
-
     try {
       handler->interrupt(number);
     } catch (Fail& e) {
@@ -825,6 +809,10 @@ private:
 };
 
 } // namespace
+
+std::string dynarmicCommit() {
+  return DYNARMIC_COMMIT;
+}
 
 bool dynarmicCanReserve() {
   void* p = reserveArena();

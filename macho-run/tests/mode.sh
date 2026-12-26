@@ -105,8 +105,10 @@ t() {
   if [ $ok = 1 ]; then [ $VERBOSE = 0 ] || echo "ok   $name"
   else fail=$((fail+1)); echo "FAIL $name: exit $rc, expected $want"; echo "  stdout: $o"; echo "  stderr: $e"; fi
 }
+# The short commit of dynarmic, which the message names.
+COMMIT=$("$R" "$OUT/arm64" 2>&1 | sed -n 's/.*running in dynarmic \([0-9a-f]\{8\}\) (experimental).*/\1/p')
 unicorn() { echo "macho-run: $1: running in Unicorn (much slower)."; }
-dynarmic() { echo "macho-run: $1: running in dynarmic (experimental). If it crashes or gives wrong results, try ${2:---unicorn}."; }
+dynarmic() { echo "macho-run: $1: running in dynarmic $COMMIT (experimental). If it crashes or gives wrong results, try ${2:---unicorn}."; }
 NATIVE=cpus=$CPUS UNI=cpus=1
 # The message about an arm64 program on a host that cannot run it.
 emu64() { if [ $DY = 1 ]; then dynarmic "$@"; else unicorn "$1"; fi; }
@@ -348,7 +350,7 @@ $EMSG" "$R" "$OUT/arm64" $how "$OUT/arm64e" $how "$OUT/arm64" brand
   done
 
   # The hint after a fault: it is the last line of standard error, or not there.
-  HINT="macho-run: the program ran in dynarmic (experimental). If it crashes or gives wrong results, try"
+  HINT="macho-run: the program ran in dynarmic $COMMIT (experimental). If it crashes or gives wrong results, try"
   hint() { # yes|no|binfmt description exit-code command...
     local want=$1 name=$2 code=$3 rc last ok=1; shift 3
     n=$((n+1))

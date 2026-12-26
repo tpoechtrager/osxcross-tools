@@ -835,8 +835,7 @@ TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
 if [ $EMULATOR = --dynarmic ]; then
   echo "limit --check-align and --max-insns: dynarmic has neither"
   echo "limit vm-reserve: dynarmic has no memory above 64 TB"
-  echo "limit libm-fenv: the first run of a block can set FE_INEXACT"
-  TABLE=$(echo "$TABLE" | grep -vE -- '--(check-align|max-insns)|^(libm-fenv|vm-reserve) ' | sed 's/^exclusive a64-exclusive 116$/&~0/')
+  TABLE=$(echo "$TABLE" | grep -vE -- '--(check-align|max-insns)|^vm-reserve ' | sed 's/^exclusive a64-exclusive 116$/&~0/')
 fi
 # A native x86 run takes the AVX2 and SHA code when the host has the instructions: the tests require it then.
 CPUFEATURES=

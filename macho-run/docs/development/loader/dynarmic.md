@@ -18,9 +18,21 @@ make loader DYNARMIC=1
 ./macho-run ./program
 ```
 
-The first build fetches dynarmic, at the commit that the [Makefile](../../../src/loader/Makefile) names, and the headers  
-of Boost if the system has none (190 MB). It needs Git, CMake and a compiler with C++20.  
-A later build without `DYNARMIC=1` leaves it out again.
+The build needs Git, CMake and a compiler with C++20. It also fetches the headers of Boost if the system has none  
+(190 MB). A later build without `DYNARMIC=1` leaves dynarmic out again.
+
+As long as the fork changes often, every build with `DYNARMIC=1` asks GitHub for its newest commit and builds that.  
+If nothing has changed, nothing is built or linked. Without a network, the build uses the source that is there.
+
+`DYNARMIC_COMMIT` selects a fixed commit, with 7 or more digits of its hash, and does not ask for a newer one:
+
+```sh
+make loader DYNARMIC=1 DYNARMIC_COMMIT=6b869675
+```
+
+If a new commit does not build, the message names the last one that worked.  
+The line that the loader prints at the start of a program contains the commit that it was built with.  
+The commands are in [build.sh](../../../src/loader/cpu/dynarmic/build.sh).
 
 ## Choice of the backend
 
@@ -55,7 +67,7 @@ the same option.
 A program that was given to dynarmic without `--dynarmic` gets one line on standard error:
 
 ```text
-macho-run: arm64 program on an x86_64 host: running in dynarmic (experimental). If it crashes or gives wrong results, try --unicorn.
+macho-run: arm64 program on an x86_64 host: running in dynarmic 6b869675 (experimental). If it crashes or gives wrong results, try --unicorn.
 ```
 
 If it then ends by SIGILL, SIGBUS or SIGSEGV that it does not handle, a second line repeats the hint.  
@@ -88,8 +100,8 @@ Different from Unicorn, and wrong or missing in dynarmic:
 - Most vector instructions with half precision, `sqrdmlah`, `sqrdmlsh`, `fmlal`, `fmlsl` and the vector forms of `sqdmlal`  
   and `sqdmlsl` raise SIGILL. `hw.optional` does not report the features that this concerns.
 - Scalar half precision ignores FZ16, and gives another NaN for some signaling NaNs.
-- The exception flags of the FPSR are not reliable. Some conversions never set them,  
-  and translating a block can set the inexact flag.
+- The exception flags of the FPSR are not reliable. A conversion of a number that is too large sets none, for example,  
+  and the flag for denormal operands (IDC) is never set.
 - With FZ, a result just below the smallest normal number can become that number instead of zero.
 - `dc zva` clears 64 bytes from the address on, not the aligned block that contains it.
 - `ldxr` of a misaligned address does not fault. `stxr` does.

@@ -9,7 +9,8 @@
 #   make UNICORN=0  build without Unicorn (only a native runner)
 #   make DYNARMIC=1 also build the experimental dynarmic backend for arm64 programs (x86_64 Linux hosts only, needs cmake
 #                   and a compiler with C++20). This loader then uses it instead of Unicorn where it can, see
-#                   docs/development/loader/dynarmic.md
+#                   docs/development/loader/dynarmic.md. It fetches the newest dynarmic each time;
+#                   DYNARMIC_COMMIT=<hash> selects a commit
 #   make STATIC=1   a static program with Unicorn built from source (needs the static C, C++ and atomic libraries)
 # For another Linux host, CXX and UC_CC are compilers for it (such as scripts around Clang with --target and --sysroot),
 # UC_PROCESSOR is its CMake name (x86_64, i386, aarch64, arm); give OUT and UC_BUILD directories of their own.
@@ -76,14 +77,16 @@ DEPLIB := $(UC_LIB)
 endif
 endif
 
-# dynarmic: the fork of the Darling project at one commit. The commit names the content of the source and of its
-# submodules. It needs the headers of Boost: those of the system, or a release archive.
+# dynarmic: the fork of the Darling project, see cpu/dynarmic/build.sh. It needs the headers of Boost: those of the
+# system, or a release archive.
 DYNARMIC ?= 0
+# What follows the command that compiles or links, see below.
+AFTER :=
 ifeq ($(DYNARMIC),1)
 ifneq ($(shell uname -m)-$(HOST_OS)-$(STATIC),x86_64-Linux-0)
 $(error DYNARMIC=1 needs an x86_64 Linux host and does not work with STATIC=1)
 endif
-DY_COMMIT := 8de7175db8784e3b4c2e7882468400e7216c686e
+DYNARMIC_COMMIT ?=
 DY_SRC := $(TMP)/dynarmic-src
 DY_BUILD := $(TMP)/dynarmic-build
 DY_BOOST := $(if $(wildcard /usr/include/boost/icl/interval_set.hpp),/usr/include,$(TMP)/boost_1_92_0)
@@ -91,7 +94,6 @@ DY_LIBS := $(addprefix $(DY_BUILD)/,src/dynarmic/libdynarmic.a externals/mcl/src
            externals/zydis/libZydis.a externals/zydis/zycore/libZycore.a)
 SRCS += cpu/dynarmic/dynarmic.cpp
 CPPFLAGS += -DHAVE_DYNARMIC=1
-SRCS += cpu/dynarmic/commit.cpp
 LIBS := $(DY_LIBS) $(LIBS)
 endif
 
@@ -118,11 +120,11 @@ $(OUT)/obj/build-info.o: $(OUT)/build-info.cpp support/build-info.h Makefile
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c -o $@ $<
 
 $(OUT)/macho-run: $(OBJS) $(DEPLIB) $(UC_STAMP)
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LIBS) $(AFTER)
 
 $(OUT)/obj/%.o: %.cpp Makefile $(DEPLIB) $(UC_STAMP)
 	@mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -MMD -MP -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -MMD -MP -c -o $@ $< $(AFTER)
 
 $(UC_SRC)/CMakeLists.txt:
 	git clone $(if $(filter 0,$(V)),-q,--progress) --depth 1 --branch 2.1.4 https://github.com/unicorn-engine/unicorn $(UC_SRC)
@@ -165,35 +167,26 @@ $(UC_LIB): $(UC_SRC)/CMakeLists.txt $(UC_PATCHES)
 	$(UC_BUILD_ENV) cmake --build $(UC_BUILD) -j$(UC_JOBS)
 
 ifeq ($(DYNARMIC),1)
-$(OUT)/obj/cpu/dynarmic/%.o: CPPFLAGS += -DDYNARMIC_COMMIT=\"$(DY_COMMIT)\"
+DY_FAILED = { cpu/dynarmic/failed.sh $(DY_BUILD) $$(cat $(DY_BUILD)/built); exit 1; }
 $(OUT)/obj/cpu/dynarmic/%.o: CXXFLAGS := $(filter-out -std=%,$(CXXFLAGS)) -std=c++20 -mcx16
-$(OUT)/obj/cpu/dynarmic/%.o: CPPFLAGS += -isystem $(DY_SRC)/src
+$(OUT)/obj/cpu/dynarmic/%.o: CPPFLAGS += -isystem $(DY_SRC)/src -DDYNARMIC_COMMIT=\"$$(cat $(DY_BUILD)/built)\"
+$(OUT)/obj/cpu/dynarmic/%.o: private AFTER = || $(DY_FAILED)
 $(OUT)/obj/cpu/dynarmic/dynarmic.o: $(DY_BUILD)/built
+$(OUT)/macho-run: private AFTER = && cp $(DY_BUILD)/built $(DY_BUILD)/worked || $(DY_FAILED)
 $(OUT)/macho-run: $(DY_BUILD)/built
 
-$(DY_SRC)/CMakeLists.txt:
-	rm -rf $(DY_SRC) $(DY_SRC).part
-	git init -q $(DY_SRC).part
-	git -C $(DY_SRC).part fetch $(if $(filter 0,$(V)),-q,--progress) --depth 1 https://github.com/darlinghq/dynarmic $(DY_COMMIT)
-	git -C $(DY_SRC).part -c advice.detachedHead=false checkout -q $(DY_COMMIT)
-	git -C $(DY_SRC).part submodule --quiet update --init --depth 1 \
-	  $(addprefix externals/,fmt mcl robin-map xbyak zycore zydis)
-	mv $(DY_SRC).part $(DY_SRC)
-
 $(TMP)/boost_1_92_0/boost/version.hpp:
+	@mkdir -p $(TMP)
 	. ../macho-runtime/fetch.sh && fetch_archive $(TMP)/boost_1_92_0.tar.bz2 \
 	  5c1d40cb8e19adbf740a4ec2da35b3e58f3f5804b1dce44deb53df72193cbc6c \
 	  https://archives.boost.io/release/1.92.0/source/boost_1_92_0.tar.bz2
 	tar -xjmf $(TMP)/boost_1_92_0.tar.bz2 -C $(TMP) boost_1_92_0/boost
 	rm $(TMP)/boost_1_92_0.tar.bz2
 
-# The file "built" is written last: an interrupted build goes on the next time.
-$(DY_BUILD)/built: $(DY_SRC)/CMakeLists.txt | $(DY_BOOST)/boost/version.hpp
-	cmake -S $(DY_SRC) -B $(DY_BUILD) -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$(firstword $(CXX))" \
-	  -DDYNARMIC_FRONTENDS=A64 -DDYNARMIC_TESTS=OFF -DDYNARMIC_USE_BUNDLED_EXTERNALS=ON \
-	  -DDYNARMIC_WARNINGS_AS_ERRORS=OFF -DBoost_INCLUDE_DIR=$(abspath $(DY_BOOST)) -DCMAKE_POLICY_DEFAULT_CMP0167=OLD
-	cmake --build $(DY_BUILD) -j$(UC_JOBS)
-	touch $@
+# Runs every time, but changes the file only after a build.
+$(DY_BUILD)/built: FORCE | $(DY_BOOST)/boost/version.hpp
+	@V="$(V)" cpu/dynarmic/build.sh $(DY_SRC) $(DY_BUILD) $(abspath $(DY_BOOST)) "$(firstword $(CXX))" $(UC_JOBS) \
+	  $(DYNARMIC_COMMIT)
 endif
 
 # Removes the objects and the program; keeps the Unicorn library.

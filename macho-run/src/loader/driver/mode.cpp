@@ -288,7 +288,7 @@ static bool dynarmicRuns(const Options& o) {
 std::string dynarmicHint(const Options& o, const char* lead) {
   const color::Style style;
 
-  return std::string(lead) + " dynarmic (experimental). If it crashes or gives wrong results, try " +
+  return std::string(lead) + " dynarmic " + dynarmicCommit().substr(0, 8) + " (experimental). If it crashes or gives wrong results, try " +
          style.option(o.binfmt ? "MACHO_RUN_UNICORN=1" : "--unicorn") + ".";
 }
 #endif

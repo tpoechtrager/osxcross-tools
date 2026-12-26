@@ -53,7 +53,6 @@ for p in $pids; do wait "$p" || exit 1; done
 paste -d '\t' "$OUT/unicorn.txt" "$OUT/dynarmic.txt" | awk -F '\t' '
 function known(name, mode, undefined) {
   if (undefined) return name ~ /\.[48]h|^(scvtf|fmaxn?m?v|fminn?m?v|fmaxv|fminv) h0|^fml[as]l|^sqrdml|^sqdml[as]l/
-  if (name ~ /^lds(max|min)/) return 1  # wrong in Unicorn
   # Results next to the smallest normal number, which Arm flushes to zero before rounding and x86 after it.
   if (name ~ /^sequence/ && (mode == "fz" || mode == "fz-dn-up")) return ++tiny <= 10
   return name ~ /^f[a-z]+ h/            # half precision: signaling NaNs, FZ16 and AHP are wrong in dynarmic

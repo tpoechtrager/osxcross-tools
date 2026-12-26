@@ -10,8 +10,8 @@ import re
 import sys
 
 V80, LSE, RDM, FP16, DOT, FHM, SHA3, FCMA, JSCVT, CRYPTO = 0, 1, 2, 4, 8, 16, 32, 64, 128, 256
-# Only run on their own: one side is known to be wrong or not to have them, see known() in run.sh.
-ALONE = re.compile(r"sqdml[as]l|lds(max|min)")
+# Only run on their own: dynarmic does not have them, see known() in run.sh.
+ALONE = re.compile(r"sqdml[as]l")
 
 L = []  # (text, feature); {d} {n} {m} {a}: register numbers
 

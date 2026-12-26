@@ -1,6 +1,7 @@
 #include "support/build-info.h"
 #include <cstdio>
 #include <string>
+#include "cpu/cpu.h"
 #if HAVE_UNICORN
 #include "cpu/unicorn/unicorn-api.h"
 #endif
@@ -26,6 +27,6 @@ void printVersion() {
 #endif
 
 #if HAVE_DYNARMIC
-  printf("dynarmic %.8s\n", dynarmicCommit());
+  printf("dynarmic %.8s\n", dynarmicCommit().c_str());
 #endif
 }
