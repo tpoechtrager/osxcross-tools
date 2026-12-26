@@ -24,6 +24,11 @@ namespace {
 // so only atomics (see below) can reach the memory of the loader.
 const int ArenaBits = 46;
 const uint64_t ArenaSize = 1ull << ArenaBits, PageSize = 4096;
+static_assert(ArenaSize == DynarmicMemoryEnd, "the reservation and DynarmicMemoryEnd differ");
+
+void* reserveArena() {
+  return mmap(nullptr, ArenaSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+}
 
 // The loader looks for signals, the time limit and the end of a time slice after this many instructions at the latest:
 // linked blocks count instructions, but do not see HaltExecution.
@@ -37,7 +42,7 @@ enum Access { Read = 1, Write = 2, Fetch = 3 }; // Fault::access
 class DynarmicCpu : public Cpu, private A64::UserCallbacks {
 public:
   explicit DynarmicCpu(CpuHandler* h) : handler(h) {
-    void* p = mmap(nullptr, ArenaSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    void* p = reserveArena();
 
     if (p == MAP_FAILED) {
       throw Fail(EXIT_INTERNAL, fmt("--dynarmic: cannot reserve 64 TB of address space: %s", strerror(errno)));
@@ -820,6 +825,17 @@ private:
 };
 
 } // namespace
+
+bool dynarmicCanReserve() {
+  void* p = reserveArena();
+
+  if (p == MAP_FAILED) {
+    return false;
+  }
+
+  munmap(p, ArenaSize);
+  return true;
+}
 
 std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h) {
   return std::unique_ptr<Cpu>(new DynarmicCpu(h));

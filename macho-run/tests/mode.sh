@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The choice between the native mode and Unicorn, the messages of macho-run about it, its children and the environment
-# of the programs (tests/selftest/mode.c). Run: tests/mode.sh [-v]. Needs the runtimes of x86_64, i386, arm64,
+# The choice between the native mode, Unicorn and dynarmic (a loader built with DYNARMIC=1), the messages of
+# macho-run about it, its children and the environment of the programs (tests/selftest/mode.c). Run: tests/mode.sh [-v]. Needs the runtimes of x86_64, i386, arm64,
 # arm64-macos, arm64_32 and armv7. MODE_PREBUILT=1 runs the programs that an earlier run built into MODE_OUT, copied to
 # a host without SDK and ld64, such as a phone. MODE_RUN is another loader to test (a relative path is relative to the
 # macho-run directory); it needs Unicorn. A 32-bit one is checked as the host of i386 or armv7 programs.
@@ -22,6 +22,10 @@ if [ $HOST = arm ] && [ -r /sys/devices/system/cpu/aarch32_el0 ]; then
   CPUS=$(tr , '\n' < /sys/devices/system/cpu/aarch32_el0 | awk -F- '{ n += $NF - $1 + 1 } END { print n }')
 fi
 [ "$CPUS" != 1 ] || { echo "mode: skipped, one CPU: the programs cannot tell the modes apart"; exit 0; }
+# A loader with dynarmic runs arm64 programs in it that would otherwise run in Unicorn, on x86_64 hosts.
+DY=0
+case $("$R" --dynarmic 2>&1) in *"without dynarmic"*) ;; *) DY=1;; esac
+[ $DY = 1 ] || echo "mode: the loader has no dynarmic, its choice is not tested"
 
 build() { # name arch platform source [link options]
   local name=$1 arch=$2 platform=$3 src=$4; shift 4
@@ -48,6 +52,21 @@ if [ "${MODE_PREBUILT:-0}" != 1 ]; then
     "$LIPO" -create "$OUT/fat-armv7" "$OUT/fat-arm64" -output "$OUT/fat-arm" || exit 1
   # For the warning about pointer authentication (tests/color.py), if its runtime is built.
   [ ! -d "$B/build/macho-runtime/arm64e-macos" ] || build arm64e arm64e macos "$S/mode.c"
+  # Programs with a sanitizer whose memory dynarmic does not have, as far as macho-run can tell: a runtime that is
+  # linked statically has its symbols. asan-dylib loads a dylib that loads one with the name of a runtime.
+  for s in asan lsan tsan; do
+    printf 'void __%s_init(void) {}\n#include "%s"\n' $s "$S/mode.c" > "$OUT/$s.c"
+    build $s arm64 macos "$OUT/$s.c"
+  done
+  arm64dyn() { MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos "$B/tests/clang-ref" -w -O2 -fuse-ld="$LD" "$@" || exit 1; }
+  echo "int runtime(void) { return 0; }" > "$OUT/runtime.c"
+  echo "int runtime(void); int mid(void) { return runtime(); }" > "$OUT/mid.c"
+  arm64dyn -dynamiclib -install_name @loader_path/libclang_rt.asan_test.dylib "$OUT/runtime.c" \
+    -o "$OUT/libclang_rt.asan_test.dylib"
+  arm64dyn -dynamiclib -install_name @rpath/libmid.dylib "$OUT/mid.c" "$OUT/libclang_rt.asan_test.dylib" \
+    -o "$OUT/libmid.dylib"
+  arm64dyn "$S/mode.c" "$OUT/libmid.dylib" -Wl,-rpath,@executable_path -o "$OUT/asan-dylib"
+  arm64dyn "$S/mode.c" -o "$OUT/dynamic"
   # x86_64h is x86_64 with another CPU subtype (at offset 8 of the header).
   cp "$OUT/x86_64" "$OUT/x86_64h" && printf '\010' | dd of="$OUT/x86_64h" bs=1 seek=8 conv=notrunc 2> /dev/null
   "$LIPO" -create "$OUT/x86_64" "$OUT/x86_64h" -output "$OUT/fat-h" || exit 1
@@ -87,10 +106,13 @@ t() {
   else fail=$((fail+1)); echo "FAIL $name: exit $rc, expected $want"; echo "  stdout: $o"; echo "  stderr: $e"; fi
 }
 unicorn() { echo "macho-run: $1: running in Unicorn (much slower)."; }
+dynarmic() { echo "macho-run: $1: running in dynarmic (experimental). If it crashes or gives wrong results, try ${2:---unicorn}."; }
 NATIVE=cpus=$CPUS UNI=cpus=1
+# The message about an arm64 program on a host that cannot run it.
+emu64() { if [ $DY = 1 ]; then dynarmic "$@"; else unicorn "$1"; fi; }
 
 case $HOST in
-x86_64) P=$OUT/x86_64 FOREIGN=$OUT/arm64 FLINE=$(unicorn "arm64 program on an x86_64 host");;
+x86_64) P=$OUT/x86_64 FOREIGN=$OUT/arm64 FLINE=$(emu64 "arm64 program on an x86_64 host");;
 aarch64) P=$OUT/arm64 FOREIGN=$OUT/x86_64 FLINE=$(unicorn "x86_64 program on an aarch64 host");;
 i386) P=$OUT/i386 FOREIGN=$OUT/arm64 FLINE=$(unicorn "arm64 program, but this macho-run is 32-bit");;
 arm) P=$OUT/armv7 FOREIGN=$OUT/arm64 FLINE=$(unicorn "arm64 program, but this macho-run is 32-bit");;
@@ -129,7 +151,7 @@ fi
 if [ $HOST = x86_64 ]; then
   t "universal" 64 "" "" "$R" "$OUT/fat64"
   t "universal --arch x86_64" 64 "" "" "$R" --arch x86_64 "$OUT/fat64"
-  t "universal --arch arm64" 8 "" "$(unicorn "arm64 program on an x86_64 host")" "$R" --arch arm64 "$OUT/fat64"
+  t "universal --arch arm64" 8 "" "$(emu64 "arm64 program on an x86_64 host")" "$R" --arch arm64 "$OUT/fat64"
   t "universal without a host slice" 9 "" "$(unicorn "armv7 program on an x86_64 host")" "$R" "$OUT/fat-arm"
   t "i386" 0 $NATIVE "" "$R" "$OUT/i386"
   if [ "$(cat /proc/sys/vm/mmap_min_addr)" -gt 4096 ]; then
@@ -166,7 +188,9 @@ fi
 BF=$OUT/macho-binfmt; ln -sfn "$R" "$BF"
 t "binfmt" 0 $NATIVE "" "$BF" "$P" prog
 t "binfmt, MACHO_RUN_UNICORN=1" 0 $UNI "" env MACHO_RUN_UNICORN=1 "$BF" "$P" prog
-t "binfmt, other architecture" 0 $UNI "$FLINE" "$BF" "$FOREIGN" prog
+BLINE=$FLINE
+[ $DY = 0 ] || BLINE=$(dynarmic "arm64 program on an x86_64 host" MACHO_RUN_UNICORN=1)
+t "binfmt, other architecture" 0 $UNI "$BLINE" "$BF" "$FOREIGN" prog
 t "binfmt, MACHO_RUN_QUIET=1" 0 $UNI "" env MACHO_RUN_QUIET=1 "$BF" "$FOREIGN" prog
 t "binfmt, environment" 0 "~FOO=host" "" env FOO=host "$BF" "$P" prog env FOO
 t "MACHO_RUN_UNICORN without binfmt" 0 $NATIVE "" env MACHO_RUN_UNICORN=1 "$R" "$P"
@@ -266,6 +290,90 @@ for how in spawn fork exec; do
   t "$how: child of a program in Unicorn" 0 $NATIVE "$FLINE" "$R" "$FOREIGN" $how "$P"
   t "$how: grandchild of another architecture" 0 $UNI "$FLINE" "$R" "$FOREIGN" $how "$P" $how "$FOREIGN"
 done
+
+# The choice between dynarmic and Unicorn.
+if [ $HOST = x86_64 ] && [ $DY = 0 ]; then
+  t "no dynarmic: arm64" 0 Unicorn "$(unicorn "arm64 program on an x86_64 host")" "$R" "$OUT/arm64" brand
+  t "no dynarmic: --dynarmic" 2 "" "~built without dynarmic" "$R" --dynarmic "$OUT/arm64"
+elif [ $DY = 1 ]; then
+  A64="arm64 program on an x86_64 host"
+  DMSG=$(dynarmic "$A64") UMSG=$(unicorn "$A64")
+  EMSG=$(unicorn "arm64e program on an x86_64 host")
+  t "arm64 iOS" 0 dynarmic "$DMSG" "$R" "$OUT/arm64" brand
+  t "arm64 macOS" 0 dynarmic "$DMSG" "$R" "$OUT/arm64-macos" brand
+  t "arm64 dynamically linked" 0 dynarmic "$DMSG" "$R" "$OUT/dynamic" brand
+  [ ! -x "$OUT/arm64e" ] || t "arm64e" 0 Unicorn "$EMSG" "$R" "$OUT/arm64e" brand
+  t "arm64_32" 0 Unicorn "$(unicorn "arm64_32 program on an x86_64 host")" "$R" "$OUT/arm64_32" brand
+  t "armv7" 0 Unicorn "$(unicorn "armv7 program on an x86_64 host")" "$R" "$OUT/armv7" brand
+  t "arm64 --cpu" 0 Unicorn "$UMSG" "$R" --cpu max "$OUT/arm64" brand
+  t "arm64 --check-align" 0 Unicorn "$UMSG" "$R" --check-align "$OUT/arm64" brand
+  t "arm64 --max-insns" 0 Unicorn "$UMSG" "$R" --max-insns 100000000 "$OUT/arm64" brand
+  t "arm64 --slice" 0 dynarmic "$DMSG" "$R" --slice 1000 "$OUT/arm64" brand
+  "$R" --gdb 0 "$OUT/arm64" > /dev/null 2> "$OUT/gdb.err" & pid=$!
+  for i in $(seq 100); do grep -q "waiting for a debugger" "$OUT/gdb.err" && break; sleep 0.1; done
+  kill $pid 2> /dev/null; wait $pid 2> /dev/null
+  n=$((n+1))
+  [ "$(head -n 1 "$OUT/gdb.err")" = "$UMSG" ] || { fail=$((fail+1)); echo "FAIL arm64 --gdb: $(cat "$OUT/gdb.err")"; }
+  # Without --slice, the x86_64 slice runs natively.
+  t "universal, --slice" 8 "" "$(dynarmic "--slice needs an emulator")" "$R" --slice 1000 "$OUT/fat64"
+  t "arm64 --unicorn" 0 Unicorn "" "$R" --unicorn "$OUT/arm64" brand
+  t "arm64 --dynarmic" 0 dynarmic "" "$R" --dynarmic "$OUT/arm64" brand
+  [ ! -x "$OUT/arm64e" ] || t "arm64e --dynarmic" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64e" brand
+  t "arm64 MACHO_RUN_QUIET=1" 0 dynarmic "" env MACHO_RUN_QUIET=1 "$R" "$OUT/arm64" brand
+  t "arm64 MACHO_RUN_UNICORN=1 without binfmt" 0 dynarmic "$DMSG" env MACHO_RUN_UNICORN=1 "$R" "$OUT/arm64" brand
+  t "no 64 TB of address space" 0 Unicorn "$UMSG" bash -c 'ulimit -v 33554432; exec "$@"' sh "$R" "$OUT/arm64" brand
+  for s in asan lsan tsan asan-dylib; do
+    t "arm64 with $s" 0 Unicorn "$UMSG" "$R" "$OUT/$s" brand
+  done
+  t "binfmt: arm64" 0 dynarmic "$(dynarmic "$A64" MACHO_RUN_UNICORN=1)" "$BF" "$OUT/arm64" prog brand
+  t "binfmt: arm64, MACHO_RUN_UNICORN=1" 0 Unicorn "" env MACHO_RUN_UNICORN=1 "$BF" "$OUT/arm64" prog brand
+  t "binfmt: child of a native program" 0 dynarmic "$(dynarmic "$A64" MACHO_RUN_UNICORN=1)" \
+    "$BF" "$P" prog spawn "$OUT/arm64" brand
+
+  for how in spawn fork exec; do
+    t "$how: arm64 child of arm64" 0 dynarmic "$DMSG" "$R" "$OUT/arm64" $how "$OUT/arm64" brand
+    t "$how: --unicorn, arm64 child" 0 Unicorn "" "$R" --unicorn "$OUT/arm64" $how "$OUT/arm64" brand
+    t "$how: --dynarmic, arm64 child" 0 dynarmic "" "$R" --dynarmic "$OUT/arm64" $how "$OUT/arm64" brand
+    if [ -x "$OUT/arm64e" ]; then
+      t "$how: arm64e child of arm64" 0 Unicorn "$DMSG
+$EMSG" "$R" "$OUT/arm64" $how "$OUT/arm64e" brand
+      t "$how: arm64 child of arm64e" 0 dynarmic "$EMSG
+$DMSG" "$R" "$OUT/arm64e" $how "$OUT/arm64" brand
+      t "$how: arm64 grandchild through arm64e" 0 dynarmic "$DMSG
+$EMSG" "$R" "$OUT/arm64" $how "$OUT/arm64e" $how "$OUT/arm64" brand
+      t "$how: --dynarmic, arm64e child" 118 "" "~--dynarmic runs only arm64" "$R" --dynarmic "$OUT/arm64" $how "$OUT/arm64e" brand
+      t "$how: arm64e child, MACHO_RUN_QUIET=1, --clean-env" 0 Unicorn "" env MACHO_RUN_QUIET=1 "$R" --clean-env \
+        "$OUT/arm64" $how "$OUT/arm64e" brand
+    fi
+  done
+
+  # The hint after a fault: it is the last line of standard error, or not there.
+  HINT="macho-run: the program ran in dynarmic (experimental). If it crashes or gives wrong results, try"
+  hint() { # yes|no|binfmt description exit-code command...
+    local want=$1 name=$2 code=$3 rc last ok=1; shift 3
+    n=$((n+1))
+    timeout 60 "$@" > "$OUT/out" 2> "$OUT/err"; rc=$?
+    last=$(tail -n 1 "$OUT/err")
+    [ $rc = "$code" ] || ok=0
+    case $want in
+      yes) [ "$last" = "$HINT --unicorn." ] || ok=0;;
+      binfmt) [ "$last" = "$HINT MACHO_RUN_UNICORN=1." ] || ok=0;;
+      no) ! grep -q "the program ran in dynarmic" "$OUT/err" || ok=0;;
+    esac
+    if [ $ok = 1 ]; then [ $VERBOSE = 0 ] || echo "ok   $name"
+    else fail=$((fail+1)); echo "FAIL $name: exit $rc, expected $code"; echo "  stderr: $(cat "$OUT/err")"; fi
+  }
+  hint yes "hint: illegal instruction" 111 "$R" "$OUT/arm64" sigill
+  hint yes "hint: memory fault" 113 "$R" "$OUT/arm64" segv
+  hint yes "hint: in a child of a native program" 139 "$R" "$P" spawn "$OUT/arm64" segv
+  hint binfmt "hint: binfmt" 113 "$BF" "$OUT/arm64" prog segv
+  hint no "no hint: handler" 7 "$R" "$OUT/arm64" sigill handler
+  hint no "no hint: abort" 134 "$R" "$OUT/arm64" abort
+  hint no "no hint: --dynarmic" 113 "$R" --dynarmic "$OUT/arm64" segv
+  hint no "no hint: --unicorn" 113 "$R" --unicorn "$OUT/arm64" segv
+  hint no "no hint: MACHO_RUN_QUIET=1" 113 env MACHO_RUN_QUIET=1 "$R" "$OUT/arm64" segv
+  hint no "no hint: quiet child, --clean-env" 139 env MACHO_RUN_QUIET=1 "$R" --clean-env "$P" spawn "$OUT/arm64" segv
+fi
 
 # The environment.
 t "environment of the host" 0 "FOO=host

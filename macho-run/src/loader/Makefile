@@ -8,7 +8,8 @@
 #   (other hosts than Linux: Unicorn mode only; cmake must be in PATH, see README)
 #   make UNICORN=0  build without Unicorn (only a native runner)
 #   make DYNARMIC=1 also build the experimental dynarmic backend for arm64 programs (x86_64 Linux hosts only, needs cmake
-#                   and a compiler with C++20). It is only used with --dynarmic, see docs/development/loader/dynarmic.md
+#                   and a compiler with C++20). This loader then uses it instead of Unicorn where it can, see
+#                   docs/development/loader/dynarmic.md
 #   make STATIC=1   a static program with Unicorn built from source (needs the static C, C++ and atomic libraries)
 # For another Linux host, CXX and UC_CC are compilers for it (such as scripts around Clang with --target and --sysroot),
 # UC_PROCESSOR is its CMake name (x86_64, i386, aarch64, arm); give OUT and UC_BUILD directories of their own.

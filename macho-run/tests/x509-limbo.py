@@ -333,6 +333,9 @@ def main():
         else:
             # A relative MACHO_RUN_LOADER is relative to the macho-run directory, as in selftest.sh.
             runner = [os.path.join(TOP, os.environ.get('MACHO_RUN_LOADER') or 'macho-run'), '--clean-env']
+            # A loader with dynarmic would choose it for arm64 programs on x86_64.
+            if os.environ.get('MACHO_RUN_ARCH') == 'arm64' and platform.machine() == 'x86_64':
+                runner.append('--dynarmic' if os.environ.get('MACHO_RUN_DYNARMIC') == '1' else '--unicorn')
         probe = Runner(program, runner, '', work)
         command, env = probe.command(['--probe'], os.devnull)
         answer = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

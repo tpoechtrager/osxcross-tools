@@ -3,6 +3,7 @@
 #include "support/fds.h"
 #include "core/machine.h"
 #include "core/cpu-features.h"
+#include "driver/mode.h"
 #include "syscalls/mach-session.h"
 #include <algorithm>
 #include <cerrno>
@@ -261,6 +262,12 @@ void Machine::exitWith(const std::function<int()>& program) {
     fprintf(stderr, "%s %s\n", style.error(prefix).c_str(), style.markup(text).c_str());
     code = e.code;
     faultSig = e.sig ? e.sig : darwinSignalOf(e.code);
+#if HAVE_DYNARMIC
+    // SIGILL, SIGBUS or SIGSEGV that the program does not handle: the backend may be the reason.
+    if (args.dynarmic && !args.dynarmicForced && !args.quiet && (faultSig == 4 || faultSig == 10 || faultSig == 11)) {
+      fprintf(stderr, "%s %s\n", style.note("macho-run:").c_str(), dynarmicHint(args, "the program ran in").c_str());
+    }
+#endif
     shutdown(); // the helper must not outlive the loader
   } catch (std::exception& e) { // loader bug: never mistake it for a program result
     fprintf(stderr, "%s %s\n", color::Style().error("macho-run: internal error:").c_str(), e.what());

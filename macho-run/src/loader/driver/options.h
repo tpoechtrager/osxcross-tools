@@ -21,11 +21,19 @@ struct Options {
   bool native = false; // selectMode(): the program runs on the CPU of the host
   bool nativeForced = false;  // --native: native or an error
   bool unicornForced = false; // --unicorn, or MACHO_RUN_UNICORN=1 of macho-binfmt
-  bool dynarmic = false;      // --dynarmic (experimental, not in the usage text): the dynarmic backend or an error
-  // MACHO_RUN_QUIET=1, or from the loader of the parent (--unicorn-noted, --cpu-warned, not in the usage text): no line
-  // about Unicorn, no warning about the CPU (nor about a missing runtime, see runtimesNoted).
+  // The experimental dynarmic backend runs the program: selectMode(), or --dynarmic.
+  bool dynarmic = false;
+  bool dynarmicForced = false; // --dynarmic (not in the usage text): dynarmic or an error
+  // MACHO_RUN_QUIET=1, or from the loader of the parent (--unicorn-noted, --dynarmic-noted, --cpu-warned, not in the
+  // usage text): no line about Unicorn or dynarmic, no warning about the CPU (nor about a missing runtime, see
+  // runtimesNoted).
   bool unicornNoted = false;
+  bool dynarmicNoted = false;
   bool cpuWarned = false;
+  bool quiet = false;  // MACHO_RUN_QUIET=1, or --quiet-run from the loader of the parent (not in the usage text)
+  // Started through binfmt_misc, or by a program that was (--binfmt-started, not in the usage text): the user has no
+  // command line for options such as --unicorn.
+  bool binfmt = false;
   // --guest-child (from the loader of the parent): a program of the emulator waits for this process, so a fault ends
   // it by the signal of Darwin and not by the exit status of the loader. Also set in the child of fork.
   bool guestChild = false;

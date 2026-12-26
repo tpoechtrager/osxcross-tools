@@ -5,12 +5,15 @@
      fork PATH ARGS     fork, execv and wait
      exec PATH ARGS     execv in this process
      wait               reads from standard input
+     brand              the first word of machdep.cpu.brand_string: "Unicorn", "dynarmic" or a CPU of the host
+     segv, abort        a write through a null pointer, abort()
      sigill HOW         an illegal instruction: plain, handler (exits with 7), ignore or block
    The instruction is undefined on every CPU. Its encoding is that of an RDM (arm64) or a VEX (x86) instruction. */
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/sysctl.h>
 #include <sys/wait.h>
 #include <TargetConditionals.h>
 #include <unistd.h>
@@ -69,6 +72,17 @@ int main(int argc, char **argv)
     for (char **e = environ; *e; e++)
       emu += !strncmp(*e, "MACHO_RUN_", 10);
     printf("emu=%d\n", emu);
+  } else if (!strcmp(what, "brand")) {
+    char brand[128] = "";
+    size_t size = sizeof brand - 1;
+
+    if (sysctlbyname("machdep.cpu.brand_string", brand, &size, 0, 0))
+      return 96;
+    printf("%s\n", strtok(brand, " "));
+  } else if (!strcmp(what, "segv")) {
+    *(volatile int *)8 = 0;
+  } else if (!strcmp(what, "abort")) {
+    abort();
   } else if (!strcmp(what, "wait")) {
     char c;
 

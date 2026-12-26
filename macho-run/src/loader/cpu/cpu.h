@@ -363,6 +363,12 @@ std::unique_ptr<Cpu> makeUnicornCpu(ArchKind arch, const CpuOptions& o, CpuHandl
 // Creates the experimental runner with dynarmic (dynarmic/dynarmic.cpp) for arm64 programs. Only with HAVE_DYNARMIC.
 std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h);
 
+// Whether the host lets this process reserve the address space that the dynarmic runner needs (ulimit -v may not).
+bool dynarmicCanReserve();
+
+// The end of the address space of a program in the dynarmic runner.
+const uint64_t DynarmicMemoryEnd = 1ull << 46;
+
 // Creates the native runner (native/native.cpp): the program runs on the host CPU in a helper
 // process. ARGV is the program and its arguments: the helper shows them in ps and takes the name of the program for
 // its process name. The program is in the message when the host does not fit the architecture.

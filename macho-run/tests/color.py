@@ -92,6 +92,8 @@ case("crash", [PROG, "sigill"],
 case("time limit in a host call", ["--timeout", "0.2", PROG, "wait"],
      [c(ERROR, "macho-run:") + " time limit reached while"])
 case("Unicorn", [FOREIGN], [c(NOTE, "macho-run:") + " \033[1m", " host\033[0m: running in"])
+if "running in dynarmic" in run([R, FOREIGN], False, {}):
+    case("dynarmic", [FOREIGN], ["try " + c(OPTION, "--unicorn") + "."])
 case("debugger", ["--unicorn", "--gdb", "0", PROG], [c(NOTE, "macho-run:") + " waiting for a debugger"])
 if MACOS:  # an aarch64 host
     case("CPU warning", [MACOS],

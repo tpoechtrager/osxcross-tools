@@ -400,9 +400,23 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       a.push_back("--native");
     } else if (machine.options().unicornForced) {
       a.push_back("--unicorn");
-    } else if (machine.options().dynarmic) {
+    } else if (machine.options().dynarmicForced) {
       a.push_back("--dynarmic");
     }
+
+#if HAVE_DYNARMIC
+    if (machine.options().dynarmicNoted) {
+      a.push_back("--dynarmic-noted");
+    }
+
+    if (machine.options().quiet) {
+      a.push_back("--quiet-run");
+    }
+
+    if (machine.options().binfmt) {
+      a.push_back("--binfmt-started");
+    }
+#endif
 
     if (machine.options().greenThreads) {
       a.push_back("--green-threads");

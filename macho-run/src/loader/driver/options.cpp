@@ -138,7 +138,7 @@ static void readQuiet(Options& o) {
   const char* text = getenv("MACHO_RUN_QUIET");
 
   if (text && !strcmp(text, "1")) {
-    o.unicornNoted = o.cpuWarned = true;
+    o.quiet = o.unicornNoted = o.dynarmicNoted = o.cpuWarned = true;
     o.runtimesNoted = "*";
   }
 }
@@ -178,6 +178,7 @@ static Options parseBinfmtOptions(int argc, char** argv) {
 
   o.program = argv[1];
   o.argv0 = argv[2];
+  o.binfmt = true;
   readOsVersion(o);
 
   for (int i = 3; i < argc; i++) {
@@ -344,7 +345,15 @@ Options parseOptions(int argc, char** argv) {
 #if !HAVE_DYNARMIC
       usageError("argument --dynarmic: this macho-run was built without dynarmic");
 #endif
-      o.dynarmic = true;
+      o.dynarmic = o.dynarmicForced = true;
+#if HAVE_DYNARMIC
+    } else if (a == "--dynarmic-noted") { // not in the usage text: see Options::dynarmicNoted
+      o.dynarmicNoted = true;
+    } else if (a == "--quiet-run") { // not in the usage text: see Options::quiet
+      o.quiet = true;
+    } else if (a == "--binfmt-started") { // not in the usage text: see Options::binfmt
+      o.binfmt = true;
+#endif
     } else if (a == "--fixed-clock") {
       if (has_val) {
         usageError("argument --fixed-clock: expected no value");
