@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1070,7 +1071,8 @@ size_t getIntegerSize(uint64_t value) {
 
 // The objects of a binary property list in the order of the file: each
 // container comes before its members, a dictionary's keys before its
-// values, as in CoreFoundation.
+// values, as in CoreFoundation. Equal strings, numbers, booleans and dates
+// are written once.
 struct BinaryWriter {
   struct Object {
     const Value *value;
@@ -1079,12 +1081,28 @@ struct BinaryWriter {
   };
 
   std::vector<Object> objects;
+  std::map<std::string, size_t> scalars; // the written bytes of each
 
   size_t add(const Value *value, const std::string *key) {
     const size_t index = objects.size();
     objects.push_back(Object{value, key, std::vector<size_t>()});
 
-    if (key || (value->type != Value::ARRAY && value->type != Value::DICT))
+    // CoreFoundation does not share data objects (measured with plutil).
+    if (key || (value->type != Value::ARRAY && value->type != Value::DICT &&
+                value->type != Value::DATA && value->type != Value::UID)) {
+      std::string bytes;
+      writeObject(bytes, objects.back(), /*refSize=*/1);
+      const auto added = scalars.insert(std::make_pair(bytes, index));
+
+      if (!added.second) {
+        objects.pop_back();
+        return added.first->second;
+      }
+
+      return index;
+    }
+
+    if (value->type != Value::ARRAY && value->type != Value::DICT)
       return index;
 
     std::vector<size_t> refs;

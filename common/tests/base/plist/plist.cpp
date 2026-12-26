@@ -777,6 +777,34 @@ TEST("the bytes of a written binary property list") {
   CHECK_EQ(plist::writeBinary(value), expected);
 }
 
+TEST("equal values of a binary property list are written once") {
+  // As plutil of macOS 27 writes it: data objects are not shared.
+  plist::Value value = plist::makeArray();
+
+  for (int i = 0; i < 2; ++i)
+    value.append(plist::makeString("a"));
+
+  for (int i = 0; i < 2; ++i)
+    value.append(plist::makeInteger(5));
+
+  for (int i = 0; i < 2; ++i)
+    value.append(plist::makeData("abc"));
+
+  const std::string expected("bplist00"
+                             "\xa6\x01\x01\x02\x02\x03\x04"
+                             "\x51\x61"
+                             "\x10\x05"
+                             "\x43\x61\x62\x63"
+                             "\x43\x61\x62\x63"
+                             "\x08\x0f\x11\x13\x17"
+                             "\0\0\0\0\0\0\x01\x01"
+                             "\0\0\0\0\0\0\0\x05"
+                             "\0\0\0\0\0\0\0\0"
+                             "\0\0\0\0\0\0\0\x1b",
+                             8 + 7 + 2 + 2 + 4 + 4 + 5 + 32);
+  CHECK_EQ(plist::writeBinary(value), expected);
+}
+
 TEST("removing a key removes all members with it") {
   plist::Value dict = plist::makeDict();
   dict.set("a", plist::makeString("1"));
