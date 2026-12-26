@@ -2,8 +2,10 @@
 
 - **Languages:** Swift, Metal and `mig` (`.defs`) files in a target cannot be compiled.  
   The build stops with an error that names the file, before it compiles anything.
-- **Build rules:** custom rules of a target are not run.  
-  If one applies to a source file, the build stops with an error.
+- **Build rules:** rules with a script run for the files of Compile Sources and Copy Bundle  
+  Resources. Of the outputs of a script, sources and headers are used and `.o` files are linked;  
+  other files are not processed further, also not `.y` or `.l` files. A rule that selects another  
+  compiler than Clang is not run: for a source file, the build stops with an error.
 - **Resources:** property lists, `.strings` and `.stringsdict` files are processed like in Xcode.  
   String catalogs (`.xcstrings`) become `.strings` and `.stringsdict` files for each language.  
   Other files are copied without a change. This includes files that an app needs in a compiled form:  

@@ -211,7 +211,7 @@ TEST("build rules") {
   CHECK_EQ(rule.fileType, "pattern.proxy");
   CHECK_EQ(rule.filePatterns, "*.in");
   CHECK_EQ(join(rule.outputFiles), "$(DERIVED_FILE_DIR)/$(INPUT_FILE_BASE).c");
-  CHECK(!rule.runOncePerArchitecture);
+  CHECK(rule.runOncePerArchitecture);
 }
 
 TEST("target dependencies and their proxies") {

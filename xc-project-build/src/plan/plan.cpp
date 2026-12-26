@@ -33,6 +33,7 @@
 #include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
+#include "plan/build-rules.h"
 #include "plan/legacy.h"
 #include "plan/lex-yacc.h"
 #include "plan/resources.h"
@@ -273,6 +274,8 @@ struct Source {
   std::string origin;
   std::string originFlags;
   GeneratedSource generated;
+  // Of an output of a build rule that runs for each architecture.
+  std::string arch;
 };
 
 // The program of a compile or link step.
@@ -787,6 +790,70 @@ struct Planner {
     return nullptr;
   }
 
+  // The rule with a script for a file, or nullptr.
+  const project::BuildRule *
+  findScriptRule(const project::FileReference &ref,
+                 const std::string &path) const {
+    const project::BuildRule *rule = findBuildRule(getType(ref), path);
+    return rule && isScriptRule(*rule) && !path.empty() ? rule : nullptr;
+  }
+
+  // The outputs of a rule that are compiled or linked.
+  void addRuleOutputs(const project::BuildRule &rule, const Source &input,
+                      std::vector<Source> &sources) const {
+    for (const RuleRun &run :
+         planRuleScript(rule, input.path, input.compilerFlags, getArchs(table),
+                        table)) {
+      for (const RuleOutput &output : run.outputs) {
+        Source source = Source();
+        source.path = output.path;
+        source.arch = run.arch;
+        source.compilerFlags = output.compilerFlags;
+        source.language = getSuffix(output.path) == "o"
+                              ? std::string("object")
+                              : getLanguageOfType(project::getFileTypeByName(
+                                    util::getBaseName(output.path)));
+
+        if (!source.language.empty())
+          sources.push_back(source);
+      }
+    }
+  }
+
+  // Runs the scripts of the rules for the files of Compile Sources.
+  void runRules(const project::BuildPhase &phase) {
+    for (const std::string &fileID : phase.files) {
+      const project::BuildFile *file = findBuildFile(fileID);
+
+      if (!file)
+        continue;
+
+      auto ref = project.fileReferences.find(file->fileRef);
+
+      if (ref == project.fileReferences.end())
+        continue;
+
+      const std::string path = getPath(project, table, ref->first);
+      const project::BuildRule *rule = findScriptRule(ref->second, path);
+
+      if (rule)
+        addRuleSteps(*rule, path, file->compilerFlags, getArchs(table));
+    }
+  }
+
+  void addRuleSteps(const project::BuildRule &rule, const std::string &path,
+                    const std::string &flags,
+                    const std::vector<std::string> &archs) {
+    for (RuleRun &run : planRuleScript(rule, path, flags, archs, table)) {
+      for (const RuleOutput &output : run.outputs)
+        run.step.title += getTitlePath(output.path) + " ";
+
+      run.step.title += getTitlePath(path) + " normal " +
+                        (run.arch.empty() ? "undefined_arch" : run.arch);
+      steps.push_back(run.step);
+    }
+  }
+
   std::vector<Source> getSources() {
     std::vector<Source> sources;
     // "Compile Sources As" replaces the language of every source.
@@ -814,6 +881,13 @@ struct Planner {
         source.path = getPath(project, table, ref->first);
         source.compilerFlags = file->compilerFlags;
         source.generated = GeneratedSource();
+        const project::BuildRule *rule =
+            findScriptRule(ref->second, source.path);
+
+        if (rule) {
+          addRuleOutputs(*rule, source, sources);
+          continue;
+        }
 
         if (!source.path.empty() &&
             getGeneratedSource(getType(ref->second), source.path, table,
@@ -854,7 +928,8 @@ struct Planner {
     if (!sources.empty() && table.get("VERSIONING_SYSTEM") == "apple-generic")
       sources.insert(sources.begin(),
                      Source{getVersionSource(), "c", std::string(),
-                            std::string(), std::string(), GeneratedSource()});
+                            std::string(), std::string(), GeneratedSource(),
+                            std::string()});
 
     return sources;
   }
@@ -904,9 +979,18 @@ struct Planner {
   // log: plain-826bc5e7e12295bf27f5d9b4af2115af.o.
   std::string getObjectPath(const settings::Table &archTable,
                             const Source &source) {
+    // A rule wrote the object itself.
+    if (source.language == "object")
+      return source.path;
+
     if (stemCounts.empty()) {
-      for (const Source &each : getSources())
-        ++stemCounts[getStem(each.path)];
+      const std::vector<std::string> archs = getArchs(table);
+
+      for (const Source &each : getSources()) {
+        if (each.language != "object" &&
+            (archs.empty() || isForArch(each, archs[0])))
+          ++stemCounts[getStem(each.path)];
+      }
     }
 
     const std::string stem = getStem(source.path);
@@ -994,6 +1078,10 @@ struct Planner {
     program.file.clear();
     program.command = {value};
     return program;
+  }
+
+  static bool isForArch(const Source &source, const std::string &arch) {
+    return source.arch.empty() || source.arch == arch;
   }
 
   // Runs lex or yacc, once for all architectures.
@@ -1167,10 +1255,16 @@ struct Planner {
     bool cxx = false;
 
     for (const Source &source : sources) {
-      Language language = LANGUAGE_C;
-      parseLanguage(source.language, language);
-      languages.push_back(language);
-      cxx |= language == LANGUAGE_CXX || language == LANGUAGE_OBJCXX;
+      if (!isForArch(source, arch))
+        continue;
+
+      if (source.language != "object") {
+        Language language = LANGUAGE_C;
+        parseLanguage(source.language, language);
+        languages.push_back(language);
+        cxx |= language == LANGUAGE_CXX || language == LANGUAGE_OBJCXX;
+      }
+
       objects += getObjectPath(archTable, source) + "\n";
     }
 
@@ -1179,8 +1273,10 @@ struct Planner {
     list.outputs = {fileList};
     std::vector<std::string> inputs = {fileList};
 
-    for (const Source &source : sources)
-      inputs.push_back(getObjectPath(archTable, source));
+    for (const Source &source : sources) {
+      if (isForArch(source, arch))
+        inputs.push_back(getObjectPath(archTable, source));
+    }
 
     if (machOType == "staticlib") {
       const Program libtool = getProgram(archTable, "LIBTOOL", "libtool");
@@ -1301,14 +1397,22 @@ struct Planner {
     const std::vector<std::string> archs = getArchs(table);
 
     if (!linkNow) {
+      for (const project::BuildPhase *phase :
+           graph::getPhases(project, target)) {
+        if (phase->type == project::SOURCES)
+          runRules(*phase);
+      }
+
       for (const Source &source : sources) {
         if (!source.origin.empty())
           generate(source);
       }
 
       for (const Source &source : sources) {
-        for (const std::string &arch : archs)
-          compile(source, arch);
+        for (const std::string &arch : archs) {
+          if (source.language != "object" && isForArch(source, arch))
+            compile(source, arch);
+        }
       }
 
       return;
@@ -1819,8 +1923,19 @@ struct Planner {
       if (!file)
         continue;
 
-      for (const std::string &id : getFiles(file->fileRef))
-        copyResource(id);
+      for (const std::string &id : getFiles(file->fileRef)) {
+        auto ref = project.fileReferences.find(id);
+        const std::string path = getPath(project, table, id);
+        const project::BuildRule *rule =
+            ref == project.fileReferences.end()
+                ? nullptr
+                : findScriptRule(ref->second, path);
+
+        if (rule)
+          addRuleSteps(*rule, path, file->compilerFlags, {});
+        else
+          copyResource(id);
+      }
     }
   }
 
@@ -2722,6 +2837,16 @@ struct Planner {
     std::vector<std::string> headers;
 
     for (const Step &step : steps) {
+      if (step.kind == "RuleScriptExecution") {
+        for (const std::string &output : step.outputs) {
+          const std::string type =
+              project::getFileTypeByName(util::getBaseName(output));
+
+          if (util::endsWith(type, ".h"))
+            headers.push_back(output);
+        }
+      }
+
       if (step.kind == "CpHeader" || step.kind == "Yacc" ||
           (step.kind == "WriteAuxiliaryFile" && !step.outputs.empty() &&
            getSuffix(step.outputs[0]) == "hmap"))
@@ -2795,6 +2920,33 @@ struct Planner {
            "'";
   }
 
+  // A script needs outputs, and no two runs write the same one.
+  void checkScriptRule(const project::BuildRule &rule, const std::string &path,
+                       bool sources) {
+    std::string error;
+
+    if (rule.outputFiles.empty())
+      error = "shell script build rule for '" + path +
+              "' must declare at least one output file";
+
+    for (const RuleRun &run : planRuleScript(
+             rule, path, std::string(),
+             sources ? getArchs(table) : std::vector<std::string>(), table)) {
+      for (const RuleOutput &output : run.outputs) {
+        const auto other = generatedBy.emplace(output.path, path);
+
+        if (!other.second && error.empty())
+          error = "multiple commands produce '" + output.path + "': " +
+                  other.first->second + " and " + path;
+      }
+    }
+
+    if (!error.empty()) {
+      Step &step = addStep("Unsupported", getTitlePath(path));
+      step.error = error;
+    }
+  }
+
   // Tells about the files that are not built as Xcode builds them: an error
   // for code, which stops the build before the first step, and a warning
   // otherwise.
@@ -2821,11 +2973,18 @@ struct Planner {
         if (path.empty())
           path = ref->second.displayName();
 
-        // Build rules are not run. One that selects clang changes nothing
-        // for a file that is compiled with it.
+        // Of the other rules, one that selects clang changes nothing for a
+        // file that is compiled with it.
         const bool compiled = !getLanguage(ref->second).empty();
         const project::BuildRule *rule =
             sources ? findBuildRule(type, path) : nullptr;
+
+        if (const project::BuildRule *script = findBuildRule(type, path)) {
+          if (isScriptRule(*script) && !getPath(project, table, id).empty()) {
+            checkScriptRule(*script, path, sources);
+            continue;
+          }
+        }
 
         if (rule && (!selectsClang(*rule) ||
                      (!compiled && !util::endsWith(type, ".h")))) {
@@ -2842,7 +3001,9 @@ struct Planner {
             sources ? nullptr : findBuildRule(type, path);
 
         if (resourceRule && !selectsClang(*resourceRule)) {
-          warn("warning: " + path + " is copied as it is, " +
+          warn("warning: " + path +
+               (suffix == "xcstrings" ? " is compiled as without it, "
+                                      : " is copied as it is, ") +
                describeRule(*resourceRule) + " is not run" + where);
           continue;
         }

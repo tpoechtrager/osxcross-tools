@@ -366,12 +366,11 @@ TEST("a build rule for a source stops the build") {
   };
 
   for (const Case &row :
-       {Case{"compilerSpec = com.apple.compilers.proxy.script; "
-             "fileType = sourcecode.c.c; script = \"false\";",
+       {Case{"compilerSpec = com.apple.compilers.gcc; "
+             "fileType = sourcecode.c.c;",
              "the build rule for 'sourcecode.c.c'"},
-        Case{"compilerSpec = com.apple.compilers.proxy.script; "
-             "fileType = pattern.proxy; filePatterns = \"*.x */ma?n.c\"; "
-             "script = \"false\";",
+        Case{"compilerSpec = com.apple.compilers.gcc; "
+             "fileType = pattern.proxy; filePatterns = \"*.x */ma?n.c\";",
              "the build rule for '*.x */ma?n.c'"},
         Case{"compilerSpec = com.apple.compilers.gcc; name = Old; "
              "fileType = sourcecode.c;",

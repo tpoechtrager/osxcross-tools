@@ -332,7 +332,7 @@ void readBuildRule(const Object &object, Project &project) {
   rule.outputFilesCompilerFlags = getStrings(fields,
                                              "outputFilesCompilerFlags");
   rule.runOncePerArchitecture = getBool(fields, "runOncePerArchitecture",
-                                        false);
+                                        true);
 }
 
 void readTarget(const Object &object, TargetKind kind, Project &project) {

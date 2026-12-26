@@ -18,6 +18,7 @@ LIB_SRCS = \
   graph/graph.cpp \
   graph/header-maps.cpp \
   plan/flags.cpp \
+  plan/build-rules.cpp \
   plan/legacy.cpp \
   plan/lex-yacc.cpp \
   plan/plan.cpp \

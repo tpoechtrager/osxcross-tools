@@ -433,11 +433,10 @@
 		};
 		C77178ECCD0963194CB7566B = {
 			isa = PBXBuildRule;
-			compilerSpec = com.apple.compilers.proxy.script;
+			compilerSpec = com.apple.compilers.gcc;
 			filePatterns = "*.in";
 			fileType = pattern.proxy;
 			name = "Data rule";
-			script = "cp";
 		};
 	};
 	rootObject = 92F6C27CFD376A3F0C56CC21;

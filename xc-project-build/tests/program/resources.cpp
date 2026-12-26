@@ -140,6 +140,37 @@ TEST("a string catalog and an app icon") {
   CHECK_NOT_CONTAINS(result.out, "CompileAssetCatalog ");
 }
 
+TEST("a build rule replaces the steps for string and asset catalogs") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  const std::string file = dir + "/app.xcodeproj/project.pbxproj";
+  std::string rules = "/* Begin PBXBuildRule section */\n";
+
+  for (const char *type : {"text.json.xcstrings", "folder.assetcatalog"})
+    rules += std::string(type[0] == 't' ? "C1" : "C2") +
+             " = {isa = PBXBuildRule; fileType = " + type +
+             "; compilerSpec = com.apple.compilers.proxy.script; "
+             "outputFiles = (\"$(TARGET_TEMP_DIR)/$(INPUT_FILE_BASE).rule\"); "
+             "runOncePerArchitecture = 0; "
+             "script = \"echo rule > \\\"$SCRIPT_OUTPUT_FILE_0\\\"\"; };\n";
+
+  replaceInFile(file, "/* Begin PBXBuildFile section */",
+                rules + "/* End PBXBuildRule section */\n"
+                        "/* Begin PBXBuildFile section */");
+  replaceInFile(file, "buildRules = (", "buildRules = (C1, C2,");
+  const ut::RunResult result = build(dir, {"-alltargets"});
+  CHECK_EQ(result.exitCode, 0);
+  const std::string temp = dir + "/build/app.build/Release/app.build/";
+  CHECK_CONTAINS(result.out, "RuleScriptExecution " + temp + "Text.rule ");
+  CHECK_CONTAINS(result.out, "RuleScriptExecution " + temp + "Assets.rule ");
+  CHECK_NOT_CONTAINS(result.out, "CompileXCStrings ");
+  CHECK_NOT_CONTAINS(result.out, "CompileAssetCatalog ");
+  CHECK_NOT_CONTAINS(result.out, "is not compiled");
+  const std::string contents = dir + "/build/Release/app.app/Contents";
+  CHECK(!util::pathExists(contents + "/Resources/de.lproj/Text.strings"));
+  CHECK(!util::pathExists(contents + "/Resources/Assets.xcassets"));
+  CHECK_EQ(readPlist(contents + "/Info.plist")["CFBundleIconName"].string, "");
+}
+
 TEST("an icon image with the wrong size") {
   const std::string dir = copyAppWithResources(
       Strings, "{\"idiom\": \"mac\", \"size\": \"128x128\", "
