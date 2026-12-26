@@ -17,11 +17,14 @@
 // The command line of productbuild:
 //
 //   productbuild [options] --package <package> [<location>] ... <product>
+//   productbuild [options] --component <bundle> [<location>] ... <product>
+//   productbuild [options] --root <directory> [<location>] ... <product>
 //   productbuild --synthesize [options] --package <package> ...
 //                <distribution>
 //
 // Options are read as getopt_long() does. Of an option that is given twice,
-// the last one counts, except --package, --keychain and --cert.
+// the last one counts, except --package, --component, --root, --keychain and
+// --cert.
 
 #include <string>
 #include <vector>
@@ -30,8 +33,13 @@
 
 namespace program {
 
-// A package that goes into the product.
+// What goes into the product: a package, or a bundle or folder that is packed.
 struct Input {
+  enum Kind { PACKAGE, COMPONENT, ROOT };
+
+  Input() : kind(PACKAGE) {}
+
+  Kind kind;
   std::string path;
   std::string location; // where to install it; empty: not given
 };
@@ -41,7 +49,8 @@ struct Options {
 
   bool version; // --version alone: of this program
   bool synthesize;
-  std::vector<Input> packages;
+  std::vector<Input> inputs;    // in the order of the command line
+  std::string componentCompression; // empty without the option
   std::string requirements;   // --product; empty without it
   std::string identifier;     // of the product; empty without --identifier
   std::string productVersion; // empty without --version

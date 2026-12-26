@@ -13,28 +13,24 @@
 
 #include "program/program.h"
 
-#include <memory>
-
 #include "common/base/platform/platform.h"
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
 #include "common/base/util/signing-time.h"
 #include "common/formats/archive/xar-writer.h"
-#include "common/formats/package/component-import.h"
 #include "common/formats/package/distribution.h"
 #include "common/formats/package/output.h"
 #include "common/formats/package/paths.h"
 #include "common/formats/package/product-archive.h"
 #include "common/formats/package/requirements.h"
 #include "common/formats/package/signing.h"
+#include "program/contents.h"
 #include "program/messages.h"
 #include "program/options.h"
 
 namespace program {
 
 namespace {
-
-typedef std::vector<std::unique_ptr<package::ImportedComponent> > Components;
 
 // The message of an output that cannot be used, or empty.
 std::string checkOutput(const std::string &output) {
@@ -50,32 +46,6 @@ std::string checkOutput(const std::string &output) {
     return "output path \"" + output + "\" is a symbolic link.";
   case package::OUTPUT_USABLE:
     break;
-  }
-
-  return std::string();
-}
-
-// Reads the packages of the options. Returns the message of a failure, or
-// empty.
-std::string openPackages(const Options &options, Components &components) {
-  for (const Input &input : options.packages) {
-    platform::FileInfo info;
-
-    if (!platform::getFileInfo(input.path, true, info))
-      return "Specified package path \"" + input.path + "\" does not exist.";
-
-    components.emplace_back(new package::ImportedComponent);
-    std::string error;
-
-    switch (components.back()->open(input.path, error)) {
-    case package::IMPORT_PRODUCT_ARCHIVE:
-      return "\"" + input.path +
-             "\" is a product archive, not a component package.";
-    case package::IMPORT_FAILED:
-      return "Package at \"" + input.path + "\" is not valid: " + error;
-    case package::IMPORT_OK:
-      break;
-    }
   }
 
   return std::string();
@@ -103,27 +73,8 @@ std::string readRequirementsFile(const std::string &path,
   return std::string();
 }
 
-// The highest minimumSystemVersion of the packages, or empty.
-std::string getPackageMinimum(const Components &components) {
-  std::string minimum;
-
-  for (const auto &component : components) {
-    const std::string &version = component->getInfo().minimumSystemVersion;
-
-    if (!version.empty() &&
-        (minimum.empty() || package::isLowerVersion(minimum, version)))
-      minimum = version;
-  }
-
-  return minimum;
-}
-
-std::string getName(const Input &input) {
-  return util::getBaseName(platform::normalizePath(input.path));
-}
-
 // What the Distribution says, from the options and the packages.
-std::string makeSettings(const Options &options, const Components &components,
+std::string makeSettings(const Options &options, const Contents &contents,
                          package::DistributionSettings &settings,
                          std::ostream &out, std::ostream &err) {
   if (!options.requirements.empty()) {
@@ -134,41 +85,35 @@ std::string makeSettings(const Options &options, const Components &components,
       return message;
   }
 
-  const std::string minimum = getPackageMinimum(components);
+  const std::string minimum = contents.getPackageMinimum();
 
   if (!minimum.empty() && !options.quiet)
     out << "productbuild: Enforcing a mandated minimum OS version of ("
         << minimum
         << ") because a package provided specifies that it requires it.\n";
 
-  settings.os = package::makeOsRanges(settings.requirements, std::string(),
-                                      minimum);
+  settings.os = package::makeOsRanges(
+      settings.requirements, contents.getComponentMinimum(), minimum);
 
   for (const std::string &value : settings.os.ignored)
     warn(err, "Ignoring invalid minimum OS version \"" + value + "\"");
 
   settings.ui = options.ui;
-
-  for (size_t i = 0; i < components.size(); ++i) {
-    const package::PackageInfo &info = components[i]->getInfo();
-    package::DistributionPackage entry;
-    entry.identifier = info.identifier;
-    entry.version = info.version.empty() ? "0" : info.version;
-    entry.file = getName(options.packages[i]);
-    entry.location = options.packages[i].location;
-    // A synthesized Distribution says nothing of the contents.
-    entry.hasContents = !options.synthesize;
-    entry.installKBytes = info.installKBytes;
-    entry.bundles = info.bundles;
-    settings.packages.push_back(entry);
-  }
-
-  if (!options.synthesize) {
-    settings.productId = options.identifier;
-    settings.productVersion = options.productVersion;
-  }
-
+  contents.describe(options, settings);
   return std::string();
+}
+
+void printOsVersions(const package::OsRanges &os, std::ostream &out) {
+  if (os.ranges.empty())
+    return;
+
+  out << "productbuild: Supported OS versions:";
+
+  for (const package::OsRange &range : os.ranges)
+    out << " [Min: " << range.min << ", Before: "
+        << (range.before.empty() ? "None" : range.before) << "]";
+
+  out << "\n";
 }
 
 // The request of the options with what only this program knows.
@@ -211,23 +156,11 @@ int writeDistributionFile(const Options &options,
 }
 
 int writeProduct(const Options &options, const std::string &document,
-                 const Components &components,
+                 const Contents &contents,
                  const package::InstallerSigning *signing, int64_t time,
                  std::ostream &out, std::ostream &err) {
   const std::string failed =
       "Cannot write product to \"" + options.output + "\". (";
-  std::vector<package::ProductComponent> members;
-  std::vector<std::pair<uint64_t, uint64_t> > inputs;
-
-  for (size_t i = 0; i < components.size(); ++i) {
-    members.push_back(
-        {getName(options.packages[i]), components[i].get()});
-    uint64_t device = 0, file = 0;
-
-    if (components[i]->getIdentity(device, file))
-      inputs.push_back(std::make_pair(device, file));
-  }
-
   archive::XarWriter writer;
   std::string error;
 
@@ -241,9 +174,10 @@ int writeProduct(const Options &options, const std::string &document,
 
   xml::Element toc = archive::makeXarElement("toc");
 
-  if (!package::addProduct(writer, toc, document, members, error) ||
+  if (!package::addProduct(writer, toc, document, contents.getMembers(),
+                           error) ||
       !package::writePackage(writer, std::move(toc), time, options.output,
-                             inputs, error))
+                             contents.getIdentities(), error))
     return fail(err, failed + error + ")");
 
   if (!options.quiet)
@@ -252,13 +186,28 @@ int writeProduct(const Options &options, const std::string &document,
   return 0;
 }
 
+// --component-compression: empty, or what is wrong with it.
+std::string checkCompression(const std::string &value) {
+  if (value.empty() || value == "default" || value == "legacy" ||
+      value == "auto")
+    return std::string();
+
+  if (value == "none")
+    return "--component-compression none is not supported yet.";
+
+  return "--component-compression takes default, legacy, auto or none.";
+}
+
 int build(const Options &options, std::ostream &out, std::ostream &err) {
-  if (options.packages.empty())
+  if (options.inputs.empty())
     return fail(err, "One of --distribution, --package, --component, "
                      "--content or --root is required to specify the product "
                      "contents.");
 
   std::string message = checkOutput(options.output);
+
+  if (message.empty())
+    message = checkCompression(options.componentCompression);
 
   if (!message.empty())
     return fail(err, message);
@@ -269,14 +218,26 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   if (!util::getSigningTime(time, error))
     return fail(err, error);
 
-  Components components;
-  message = openPackages(options, components);
+  // Outlives the temporary files of the components.
+  platform::SignalBlock block;
+  Contents contents;
+  message = contents.read(options, out);
 
-  if (!message.empty())
-    return fail(err, message);
+  // Before the components are compressed, which may take long.
+  package::InstallerSigning signing;
+
+  if (message.empty() && options.sign && !options.synthesize &&
+      !signing.prepare(makeSigningRequest(options, time), error))
+    message = error;
+
+  if (message.empty() && !options.synthesize)
+    message = contents.pack(
+        options, time, package::getOutputDirectory(options.output), block);
 
   package::DistributionSettings settings;
-  message = makeSettings(options, components, settings, out, err);
+
+  if (message.empty())
+    message = makeSettings(options, contents, settings, out, err);
 
   if (!message.empty())
     return fail(err, message);
@@ -288,19 +249,19 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
     return fail(err, error);
 
   for (const std::string &identifier : duplicates)
-    warn(err, "Two packages have the identifier \"" + identifier + "\".");
+    warn(err, "multiple packages with identifier \"" + identifier + "\"");
 
   if (options.synthesize)
     return writeDistributionFile(options, document, out, err);
 
-  package::InstallerSigning signing;
+  const int status = writeProduct(options, document, contents,
+                                  options.sign ? &signing : nullptr, time,
+                                  out, err);
 
-  if (options.sign &&
-      !signing.prepare(makeSigningRequest(options, time), error))
-    return fail(err, error);
+  if (status == 0 && !options.quiet)
+    printOsVersions(settings.os, out);
 
-  return writeProduct(options, document, components,
-                      options.sign ? &signing : nullptr, time, out, err);
+  return status;
 }
 
 } // unnamed namespace

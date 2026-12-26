@@ -21,6 +21,11 @@ const char *const Usage =
     "Usage: productbuild [options] --package <package-path> [<install-path>] "
     "...\n"
     "                    <product-output-path>\n"
+    "       productbuild [options] --component <bundle-path> [<install-path>] "
+    "...\n"
+    "                    <product-output-path>\n"
+    "       productbuild [options] --root <root-path> [<install-path>] ...\n"
+    "                    <product-output-path>\n"
     "       productbuild --synthesize [options] --package <package-path> ...\n"
     "                    <distribution-output-path>\n"
     "       productbuild --version\n\n"
@@ -28,13 +33,17 @@ const char *const Usage =
     "<version>,\n"
     "         --ui <name>, --quiet, --sign <identity>, --keychain <path>, "
     "--cert <name>,\n"
-    "         --timestamp[=none|<url>]\n\n";
+    "         --timestamp[=none|<url>], --component-compression "
+    "default|legacy|auto\n\n";
 
 namespace {
 
 const util::LongOption Known[] = {
     {"synthesize", util::NO_VALUE},
     {"package", util::NEEDS_VALUE},
+    {"component", util::NEEDS_VALUE},
+    {"root", util::NEEDS_VALUE},
+    {"component-compression", util::NEEDS_VALUE},
     {"product", util::NEEDS_VALUE},
     {"identifier", util::NEEDS_VALUE},
     {"version", util::NEEDS_VALUE},
@@ -50,24 +59,30 @@ const util::LongOption Known[] = {
     {"package-path", util::NEEDS_VALUE},
     {"resources", util::NEEDS_VALUE},
     {"scripts", util::NEEDS_VALUE},
-    {"root", util::NEEDS_VALUE},
-    {"component", util::NEEDS_VALUE},
-    {"component-compression", util::NEEDS_VALUE},
     {"content", util::NEEDS_VALUE},
     {"plugins", util::NEEDS_VALUE},
     {"large-payload", util::NO_VALUE},
 };
+
+bool isInput(const std::string &name) {
+  return name == "package" || name == "component" || name == "root";
+}
 
 bool apply(const std::string &name, const std::string &value, bool hasValue,
            util::LongOptionReader &reader, Options &options,
            std::string &error) {
   if (name == "synthesize") {
     options.synthesize = true;
-  } else if (name == "package") {
+  } else if (isInput(name)) {
     Input input;
+    input.kind = name == "package" ? Input::PACKAGE
+                 : name == "root"  ? Input::ROOT
+                                   : Input::COMPONENT;
     input.path = value;
     reader.takeOperand(input.location);
-    options.packages.push_back(input);
+    options.inputs.push_back(input);
+  } else if (name == "component-compression") {
+    options.componentCompression = value;
   } else if (name == "product") {
     options.requirements = value;
   } else if (name == "identifier") {
@@ -110,7 +125,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   util::LongOptionReader reader(args, Known);
   std::vector<std::string> operands;
   std::string name, value;
-  // The package whose location was read last.
+  // The input whose location was read last.
   size_t located = 0;
   bool hasLocated = false;
 
@@ -134,17 +149,17 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     if (!apply(name, value, reader.hasValue(), reader, options, error))
       return false;
 
-    if (name == "package" && !options.packages.back().location.empty()) {
-      located = options.packages.size() - 1;
+    if (isInput(name) && !options.inputs.back().location.empty()) {
+      located = options.inputs.size() - 1;
       hasLocated = true;
     }
   }
 
-  // The operand behind a package is its location only if another one is left
+  // The operand behind an input is its location only if another one is left
   // for the output.
   if (operands.empty() && hasLocated) {
-    operands.push_back(options.packages[located].location);
-    options.packages[located].location.clear();
+    operands.push_back(options.inputs[located].location);
+    options.inputs[located].location.clear();
   }
 
   if (operands.size() != 1) {

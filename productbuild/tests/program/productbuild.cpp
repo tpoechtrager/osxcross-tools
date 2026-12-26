@@ -103,6 +103,26 @@ std::string member(const std::string &path, const std::string &name) {
   return std::string(content.bytes.begin(), content.bytes.end());
 }
 
+// The folder of an application with a program that is no Mach-O file.
+std::string makeApp(const std::string &path, const std::string &identifier,
+                    const std::string &minimum = std::string()) {
+  ut::removeAll(path);
+  REQUIRE(ut::makeDirs(path + "/Contents/MacOS"));
+  REQUIRE(ut::writeFile(path + "/Contents/MacOS/x", "#!/bin/sh\n"));
+  REQUIRE(ut::writeFile(
+      path + "/Contents/Info.plist",
+      "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>" +
+          identifier +
+          "</string><key>CFBundleShortVersionString</key><string>2.5"
+          "</string><key>CFBundleName</key><string>Name</string>"
+          "<key>CFBundleExecutable</key><string>x</string>" +
+          (minimum.empty() ? std::string()
+                           : "<key>LSMinimumSystemVersion</key><string>" +
+                                 minimum + "</string>") +
+          "</dict></plist>\n"));
+  return path;
+}
+
 // The component 'name' of the product, checked for consistency.
 harness::CheckedPackage check(const std::string &path,
                               const std::string &name) {
@@ -128,7 +148,9 @@ TEST("--package puts packages and their Distribution into a product") {
            "productbuild: Enforcing a mandated minimum OS version of (12.0) "
            "because a package provided specifies that it requires it.\n"
            "productbuild: Wrote product to " +
-               setup.output + "\n");
+               setup.output +
+               "\nproductbuild: Supported OS versions: [Min: 12.0.0, Before: "
+               "None]\n");
 
   CHECK_EQ(check(setup.output, "a.pkg").info.identifier, "org.example.a");
   CHECK_EQ(check(setup.output, "b.pkg").info.identifier, "org.example.b");
@@ -219,8 +241,130 @@ TEST("inputs and outputs that cannot be used are refused") {
   CHECK_CONTAINS(result.err, "Product definition plist \"" + setup.dir +
                                  "/bad.plist\" is not valid.");
 
+  result = run({"--component", setup.dir + "/none.app", setup.output});
+  CHECK_CONTAINS(result.err, "none.app\" does not exist or is not a "
+                             "directory.");
+  result = run({"--component", setup.a + "-root", setup.output});
+  CHECK_CONTAINS(result.err, "a.pkg-root\" is not a bundle.");
+  result = run({"--root", setup.dir + "/none", setup.output});
+  CHECK_CONTAINS(result.err, "Specified root path \"" + setup.dir +
+                                 "/none\" does not exist.");
+  result = run({"--root", setup.a, setup.output});
+  CHECK_CONTAINS(result.err, "a.pkg\" is not a directory.");
+
+  const std::string first = makeApp(setup.dir + "/A.app", "org.example.app");
+  const std::string second = makeApp(setup.dir + "/B.app", "org.example.app");
+  result = run({"--component", first, "--component", second, setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err,
+                 "B.app\" has bundle identifier \"org.example.app\", which "
+                 "is not unique for this product.");
+
+  result = run({"--component", first, "--component-compression", "latest",
+                setup.output});
+  CHECK_CONTAINS(result.err, "takes default, legacy, auto or none.");
+
   result = run({"--content", setup.dir, setup.output});
   CHECK_CONTAINS(result.err, "--content is not supported yet.");
+}
+
+TEST("--component packs bundles and describes the product by the first") {
+  const Setup setup;
+  const std::string app = makeApp(setup.dir + "/A.app", "org.example.app",
+                                  "12.0");
+  const std::string other = makeApp(setup.dir + "/B.app", "org.example.b2");
+  harness::Result result =
+      run({"--component", app, "--component", other, "/opt/b", "--identifier",
+           "org.example.p", "--version", "9", setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.out,
+           "productbuild: Adding component at " + app +
+               "\nproductbuild: Inferred install-location of " + setup.dir +
+               "\nproductbuild: Adding component at " + other +
+               "\nproductbuild: Wrote product to " + setup.output +
+               "\nproductbuild: Supported OS versions: [Min: 12.0, Before: "
+               "None]\n");
+
+  const harness::CheckedPackage first =
+      check(setup.output, "org.example.app.pkg");
+  CHECK_EQ(first.info.installLocation, setup.dir);
+  CHECK(first.info.minimumSystemVersion.empty());
+  CHECK_EQ(check(setup.output, "org.example.b2.pkg").info.installLocation,
+           "/opt/b");
+
+  const std::string document = member(setup.output, "Distribution");
+  CHECK_CONTAINS(document, "<product id=\"org.example.p\" version=\"9\"/>\n"
+                           "    <title>Name</title>");
+  CHECK_CONTAINS(document, "<choice id=\"default\" title=\"Name\" "
+                           "versStr=\"2.5\"/>");
+  CHECK_CONTAINS(document, "hostArchitectures=\"x86_64,arm64\"");
+  CHECK_CONTAINS(document, "<os-version min=\"12.0\"/>");
+  CHECK_CONTAINS(document, "version=\"2.5.0\"");
+  CHECK_CONTAINS(member(setup.output, "org.example.app.pkg/PackageInfo"),
+                 "preserve-xattr=\"true\"");
+
+  result = run({"--component", app, "--component", other,
+                "--component-compression", "auto", "--quiet", setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "");
+  CHECK_EQ(check(setup.output, "org.example.b2.pkg").info.minimumSystemVersion,
+           "12.0");
+  CHECK_EQ(member(setup.output, "org.example.b2.pkg/Payload").substr(0, 4),
+           "pbzx");
+
+  result = run({"--synthesize", "--component", app, "--identifier", "x",
+                setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(read(setup.output),
+                 "<product id=\"org.example.app\" version=\"2.5\"/>");
+  CHECK_CONTAINS(read(setup.output),
+                 "onConclusion=\"none\">org.example.app.pkg</pkg-ref>");
+}
+
+TEST("--root packs a folder under its name") {
+  const Setup setup;
+  const std::string root = setup.dir + "/root";
+  ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root + "/Applications"));
+  makeApp(root + "/Applications/R.app", "org.example.r", "12.0");
+  REQUIRE(ut::writeFile(root + "/.DS_Store", "x"));
+  const harness::Result result = run({"--root", root, "/", setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out,
+           "productbuild: Adding component at Applications/R.app\n"
+           "productbuild: Wrote product to " +
+               setup.output + "\n");
+  const harness::CheckedPackage package = check(setup.output, "root.pkg");
+  CHECK_EQ(package.info.identifier, "root");
+  CHECK_EQ(package.info.installLocation, "/");
+  const std::string document = member(setup.output, "Distribution");
+  CHECK_CONTAINS(document, "path=\"Applications/R.app\"");
+  CHECK_CONTAINS(document, "customLocation=\"/\"");
+  CHECK(document.find("<product") == std::string::npos);
+  CHECK(document.find("os-version") == std::string::npos);
+}
+
+TEST("components come before packages, and roots last") {
+  const Setup setup;
+  const std::string app =
+      makeApp(setup.dir + "/A.app", "org.example.a");
+  const std::string root = setup.dir + "/r";
+  REQUIRE(ut::makeDirs(root));
+  REQUIRE(ut::writeFile(root + "/f", "x"));
+  const harness::Result result =
+      run({"--root", root, "/", "--package", setup.a, "--component", app, "/A",
+           setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "productbuild: warning: multiple packages with "
+                       "identifier \"org.example.a\"\n");
+  const std::string document = member(setup.output, "Distribution");
+  const size_t component = document.find("#org.example.a.pkg<");
+  const size_t package = document.find("#a.pkg<");
+  CHECK(component != std::string::npos && component < package);
+  CHECK(package < document.find("#r.pkg<"));
+  CHECK_CONTAINS(document, "packageIdentifier=\"org.example.a\" "
+                           "installKBytes=");
 }
 
 TEST("--sign signs the product with an installer identity") {

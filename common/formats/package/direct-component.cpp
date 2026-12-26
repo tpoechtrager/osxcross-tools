@@ -100,6 +100,12 @@ DirectResult readDirectComponent(const std::string &path,
     return DIRECT_NOT_A_BUNDLE;
   }
 
+  // The identifier names the package in the product.
+  if (found->id.find('/') != std::string::npos) {
+    error = "the bundle identifier \"" + found->id + "\" has a slash";
+    return DIRECT_FAILED;
+  }
+
   PackageInfo &info = component.settings.info;
   info.identifier = found->id;
   info.version = packageVersion(*found);

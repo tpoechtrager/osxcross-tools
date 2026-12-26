@@ -27,6 +27,24 @@ See [What works and what does not](docs/status.md).
 A path behind a package is where its files are installed.  
 `--identifier <id>` and `--version <version>` name the product.
 
+An application or a folder goes into a product without a package of its own. `--component` takes a  
+bundle, which is installed where the path behind it says, else into the folder that holds it now.  
+The product then takes its identifier, version and title from the first such bundle, and  
+`LSMinimumSystemVersion` as the oldest system it installs on:
+
+```sh
+./productbuild --component Tool.app /Applications Installer.pkg
+```
+
+`--root` packs a folder like `pkgbuild --root`, under the name of the folder:
+
+```sh
+./productbuild --root staging / Installer.pkg
+```
+
+`--component-compression auto` packs these with pbzx if that system is macOS 10.10 or newer.  
+Packing a folder does not work on Windows.
+
 ## Distributions and requirements
 
 The `Distribution` of a product tells the installer what to install and on which systems.  
