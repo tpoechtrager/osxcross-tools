@@ -114,8 +114,12 @@ Use `-f` to replace a signature. The new signature does not keep the entitlement
 ./codesign -f -s - --preserve-metadata=entitlements,flags Example.app
 ```
 
-It accepts `identifier`, `requirements`, `entitlements`, `flags`, `runtime`, `launch-constraints` and  
-`library-constraints`. Without a list, it keeps all of them.
+It accepts `identifier`, `entitlements`, `requirements`, `resource-rules`, `flags`, `runtime`,  
+`launch-constraints` and `library-constraints`. Without a list, it keeps all of them.  
+`resource-rules` has no effect.
+
+A name may be shortened. The first name in the order above that starts with it is meant,  
+so `r` is `requirements` and `l` is `launch-constraints`. An empty list keeps the identifier.
 
 To remove the signature instead, run
 

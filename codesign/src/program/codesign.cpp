@@ -154,13 +154,29 @@ int writeAttributes(const std::string &path, const util::Bytes &data,
 // Signing
 //
 
-bool parsePreserve(const std::string &list, unsigned &preserve) {
-  // Without a list, everything that can be kept is kept.
-  if (list.empty()) {
-    preserve = sign::PreserveIdentifier | sign::PreserveRequirements |
-               sign::PreserveEntitlements | sign::PreserveFlags |
-               sign::PreserveRuntime | sign::PreserveLaunch |
-               sign::PreserveLibrary;
+// The parts that --preserve-metadata keeps. A name may be shortened, and the
+// first of this order that starts with it is meant: "r" is "requirements",
+// "l" is "launch-constraints". "resource-rules" is accepted and has no
+// effect. Without 'hasList', everything that can be kept is kept.
+bool parsePreserve(bool hasList, const std::string &list, unsigned &preserve) {
+  static const struct {
+    const char *name;
+    unsigned part;
+  } Parts[] = {
+      {"identifier", sign::PreserveIdentifier},
+      {"entitlements", sign::PreserveEntitlements},
+      {"requirements", sign::PreserveRequirements},
+      {"resource-rules", 0},
+      {"flags", sign::PreserveFlags},
+      {"runtime", sign::PreserveRuntime},
+      {"launch-constraints", sign::PreserveLaunch},
+      {"library-constraints", sign::PreserveLibrary},
+  };
+
+  if (!hasList) {
+    for (const auto &entry : Parts)
+      preserve |= entry.part;
+
     return true;
   }
 
@@ -173,22 +189,16 @@ bool parsePreserve(const std::string &list, unsigned &preserve) {
       comma = list.size();
 
     const std::string name = list.substr(start, comma - start);
+    bool found = false;
 
-    if (name == "identifier")
-      preserve |= sign::PreserveIdentifier;
-    else if (name == "requirements")
-      preserve |= sign::PreserveRequirements;
-    else if (name == "entitlements")
-      preserve |= sign::PreserveEntitlements;
-    else if (name == "flags")
-      preserve |= sign::PreserveFlags;
-    else if (name == "runtime")
-      preserve |= sign::PreserveRuntime;
-    else if (name == "launch-constraints")
-      preserve |= sign::PreserveLaunch;
-    else if (name == "library-constraints")
-      preserve |= sign::PreserveLibrary;
-    else if (name != "resource-rules" && name != "language")
+    for (const auto &entry : Parts) {
+      if (!found && !strncmp(entry.name, name.c_str(), name.size())) {
+        preserve |= entry.part;
+        found = true;
+      }
+    }
+
+    if (!found)
       return false;
 
     start = comma + 1;
@@ -387,7 +397,8 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
                  "signing flag.\n";
 
   if (options.hasPreserve &&
-      !parsePreserve(options.preserve, signOptions.preserve)) {
+      !parsePreserve(options.hasPreserveList, options.preserve,
+                     signOptions.preserve)) {
     std::cerr << "codesign: invalid argument \"" << options.preserve
               << "\" for --preserve-metadata\n";
     return 2;

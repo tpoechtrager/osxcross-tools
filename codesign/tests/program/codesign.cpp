@@ -697,3 +697,58 @@ TEST("-a takes the numbers of a CPU type and subtype") {
     }
   }
 }
+
+TEST("--preserve-metadata takes abbreviated names") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+
+  // The identifier and flags after signing again, with 'list' for the
+  // value, or without a value for nullptr.
+  const auto resign = [&path](const char *list) {
+    REQUIRE(harness::runCodesign(
+                {"-fs", "-", "-i", "org.example.kept", "-o", "runtime", path})
+                .exitCode == 0);
+    std::string option = "--preserve-metadata";
+
+    if (list)
+      option += std::string("=") + list;
+
+    REQUIRE(harness::runCodesign({"-fs", "-", option, path}).exitCode == 0);
+    const std::string text =
+        harness::runCodesign({"-d", "-v", path}).err;
+    return std::string(ut::countOf(text, "Identifier=org.example.kept\n")
+                           ? "identifier "
+                           : "") +
+           (ut::countOf(text, "(adhoc,runtime)") ? "runtime" : "");
+  };
+
+  struct Case {
+    const char *list;
+    const char *kept;
+  };
+
+  // Measured with Apple's codesign of macOS 27.
+  const Case cases[] = {
+      {"i", "identifier "},     {"ident", "identifier "},
+      {"e", ""},                {"f", "runtime"},
+      {"r", ""},                {"res", ""},
+      {"ru", "runtime"},        {"run", "runtime"},
+      {"identi,fl", "identifier runtime"},
+      {"", "identifier "},
+  };
+
+  for (const Case &c : cases) {
+    ut::Context context(c.list);
+    CHECK_EQ(resign(c.list), c.kept);
+  }
+
+  CHECK_EQ(resign(nullptr), "identifier runtime");
+
+  for (const char *list : {"language", "lang", "identifiers", "i,x"}) {
+    ut::Context context(list);
+    CHECK_EQ(harness::runCodesign(
+                 {"-fs", "-", std::string("--preserve-metadata=") + list,
+                  path})
+                 .exitCode,
+             2);
+  }
+}

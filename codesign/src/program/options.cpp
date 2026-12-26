@@ -28,7 +28,8 @@ Options::Options()
     : action(NO_ACTION), verbosity(0), external(nullptr), force(false),
       hasFlags(false), flags(0), hasRequirements(false), hasPageSize(false),
       pageSize(0),
-      hasPreserve(false), hasRuntimeVersion(false), runtimeVersion(0),
+      hasPreserve(false), hasPreserveList(false), hasRuntimeVersion(false),
+      runtimeVersion(0),
       dryRun(false), deep(false), hasTimestamp(false),
       hasTimestampURL(false), enforceConstraints(false),
       hasEntitlements(false),
@@ -251,7 +252,8 @@ public:
       options.digestAlgorithms = text;
     } else if (name == "preserve-metadata") {
       options.hasPreserve = true;
-      options.preserve = value ? text : "";
+      options.hasPreserveList = value != nullptr;
+      options.preserve = text;
     } else if (name == "timestamp") {
       options.hasTimestamp = true;
       options.hasTimestampURL = value != nullptr;

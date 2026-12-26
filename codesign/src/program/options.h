@@ -54,6 +54,7 @@ struct Options {
   uint32_t pageSize;
   std::string digestAlgorithms; // --digest-algorithm
   bool hasPreserve;          // --preserve-metadata
+  bool hasPreserveList;      // --preserve-metadata=..., also empty
   std::string preserve;
   bool hasRuntimeVersion;    // --runtime-version
   uint32_t runtimeVersion;
