@@ -3,7 +3,8 @@
 `xc-project-build` builds Xcode projects and workspaces on Linux and \*BSD with [OSXCross](https://github.com/tpoechtrager/osxcross).  
 It takes the same options as Apple's `xcodebuild` and reads targets, schemes and build settings from the project.
 
-It builds programs, libraries, frameworks and apps for these platforms:
+It builds programs, libraries, frameworks, apps, app extensions, XPC services and unit test bundles  
+for these platforms:
 
 - macOS
 - iOS and iPadOS (device and simulator)
@@ -103,6 +104,10 @@ Put the directory of `xc-project-build` in front of that of OSXCross in your `PA
   The build stops with an error that names the file.
 - **Resources:** storyboards, `.xib` files and asset catalogs are copied, but not compiled.  
   An app cannot use them in this form. The build prints a warning for each of them.
+- **Targets:** UI tests, system, driver and kernel extensions, watchOS 2 apps, iMessage apps, App  
+  Clips and legacy targets cannot be built. The build stops with an error.
+- **Tests:** unit test bundles are built, but not run. They need `XCTest.framework`, which is not  
+  in the SDK; give its directory with `FRAMEWORK_SEARCH_PATHS`.
 - **Actions:** only `build` and `clean` work. Tests and archives are not supported.
 
 See [Known limits](docs/limits.md) for more, and the [list of open source projects](tests/scripts/real-projects.txt)

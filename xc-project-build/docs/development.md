@@ -50,7 +50,9 @@ Those for the simulators, tvOS, watchOS and visionOS use the same rules.
 - **Prefix headers** are passed with `-include`, even with `GCC_PRECOMPILE_PREFIX_HEADER=YES`.
 - **Arguments** go directly to the compiler, not through a response file.
 - **Skipped steps:** the scan and precompilation of modules, SDK stat caches,  
-  eager linking stubs and Launch Services registration.
+  eager linking stubs and Launch Services registration, `ValidateEmbeddedBinary` and the  
+  generated `Info.plist` part of ExtensionKit extensions.
+- **Host apps of test bundles** are signed again after the bundle is built into them.
 - **`builtin-copy`** does not strip binaries.
 - **SDK build numbers** come from the installed SDK.
 - **`BuildMachineOSBuild`** is only written into `Info.plist` if `MAC_OS_X_PRODUCT_BUILD_VERSION` is set.
