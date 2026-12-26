@@ -27,8 +27,8 @@ Two forms of macOS work anyway (extension):
 | `sed -i '' ...` | `sed -i ...` | Linux, OpenBSD |
 | `ln -h ...`, also combined as in `ln -sfh` | `ln -n ...` | Linux |
 
-This applies to *Run Script* phases, build rules with a script, and the pre-actions and post-actions  
-of schemes. External build tool targets are not included.  
+This applies to *Run Script* phases, build rules with a script, external build tool targets  
+and the pre-actions and post-actions of schemes.  
 A `sed` and an `ln` in `~/.cache/xc-project-build/script-tools/` (or below `XDG_CACHE_HOME`) do this.  
 The directory is in front of the `PATH` of the script. They change only these options and then run  
 the next `sed` or `ln` in `PATH`. If the directory cannot be written, scripts keep their `PATH`.

@@ -265,8 +265,10 @@ bool startStep(const plan::Step &step, const Target &target,
   environment.insert(environment.end(), step.environment.begin(),
                      step.environment.end());
 
+  // The command of an external build tool often runs scripts of the project.
   if (step.kind == "PhaseScriptExecution" ||
-      step.kind == "RuleScriptExecution")
+      step.kind == "RuleScriptExecution" ||
+      step.kind == "ExternalBuildToolExecution")
     addScriptTools(environment);
 
   if (platform::startProcess(command, step.dir, environment, process, error))

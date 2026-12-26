@@ -12,8 +12,8 @@
  ***********************************************************************/
 
 
-// Script phases, script rules and scheme actions with options of the sed and
-// ln of macOS (src/exec/script-tools.h).
+// Script phases, script rules, external build tools and scheme actions with
+// options of the sed and ln of macOS (src/exec/script-tools.h).
 
 #include <string>
 #include <vector>
@@ -73,6 +73,16 @@ TEST("the script of a rule uses the options of macOS") {
        std::string("script = \"cd \\\"$DERIVED_FILE_DIR\\\" && ") + Commands +
            "cp t \\\"$SRCROOT/t\\\"\\ncd \\\"$SRCROOT\\\"\\nenv |");
   CHECK_EQ(build(dir, {"-target", "App"}).exitCode, 0);
+  std::string content;
+  CHECK(ut::readFile(dir + "/t", content));
+  CHECK_EQ(content, "b\n");
+}
+
+TEST("an external build tool uses the options of macOS") {
+  const std::string dir = harness::copyProject("legacy");
+  edit(dir + "/scripts/tool.sh", "[ \"$1\" != fail ]",
+       std::string(Commands) + "cp t ../t && [ \"$1\" != fail ]");
+  CHECK_EQ(build(dir, {"-target", "Make"}).exitCode, 0);
   std::string content;
   CHECK(ut::readFile(dir + "/t", content));
   CHECK_EQ(content, "b\n");
