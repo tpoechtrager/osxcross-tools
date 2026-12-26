@@ -83,6 +83,18 @@ int main(void) {
   CHECK(pselect(0, 0, 0, 0, &none, &block) == 0 && got == 0);
   CHECK(pselect(0, 0, 0, 0, &forever, &waiting) == -1 && errno == EINTR && got == 1);
 
+  /* A ready descriptor goes first: the signal stays pending. */
+  got = 0;
+  CHECK(write(p[1], "x", 1) == 1 && kill(getpid(), SIGUSR1) == 0);
+  FD_ZERO(&rd);
+  FD_SET(p[0], &rd);
+  CHECK(pselect(p[0] + 1, &rd, 0, 0, &forever, &waiting) == 1 && got == 0);
+  sigset_t pending;
+  CHECK(sigpending(&pending) == 0 && sigismember(&pending, SIGUSR1) == 1);
+  char c;
+  CHECK(read(p[0], &c, 1) == 1);
+  CHECK(pselect(0, 0, 0, 0, &forever, &waiting) == -1 && errno == EINTR && got == 1);
+
   /* A signal while the thread waits, with another thread alive. */
   for (int i = 0; i < 10; i++) {
     pthread_t t;

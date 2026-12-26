@@ -2025,7 +2025,10 @@ int64_t NetCall::doPoll() {
 
   Signals::FdWait closable(calls.signals(), selected.data(), selected.size());
 
-  if (a[3]) {
+  // Darwin's pselect returns ready descriptors and leaves the signal that its mask would let in pending.
+  if (a[3] && poll(hp.data(), (nfds_t)nfds, 0) > 0) {
+    timeout = 0;
+  } else if (a[3]) {
     calls.waitMaskBegin((uint32_t)a[4]);
     waitMask.calls = &calls;
   }
