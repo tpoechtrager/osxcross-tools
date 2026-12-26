@@ -106,7 +106,9 @@ TEST("a bundle without a main executable") {
            "Info.plist entries=2\n"
            "TeamIdentifier=not set\n"
            "Sealed Resources version=2 rules=13 files=2\n"
-           "Internal requirements count=0 size=12\n");
+           "Internal requirements count=0 size=12\n"
+           "Total signatures=1\n"
+           "Chosen signature=1\n");
 
   result = harness::runCodesign({"-d", "-r-", path});
   CHECK_EQ(result.out,

@@ -752,3 +752,17 @@ TEST("--preserve-metadata takes abbreviated names") {
              2);
   }
 }
+
+TEST("-dvv counts the signatures of a signature with a CMS slot") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  const std::string counts = "Total signatures=1\nChosen signature=1\n";
+
+  CHECK_CONTAINS(harness::runCodesign({"-dvv", path}).err, counts);
+  CHECK_NOT_CONTAINS(harness::runCodesign({"-dv", path}).err, "signatures");
+
+  // A linker signature has no slot for a CMS signature.
+  const std::string linked = harness::copyMachO("arm64-exe", "linked");
+  CHECK_NOT_CONTAINS(harness::runCodesign({"-dvvvv", linked}).err,
+                     "signatures");
+}

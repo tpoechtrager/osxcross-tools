@@ -133,7 +133,9 @@ TEST("display and verify a signed disk image") {
            "Info.plist=not bound\n"
            "TeamIdentifier=not set\n"
            "Sealed Resources=none\n"
-           "Internal requirements count=0 size=12\n");
+           "Internal requirements count=0 size=12\n"
+           "Total signatures=1\n"
+           "Chosen signature=1\n");
   CHECK_CONTAINS(result.err, "Executable=");
 
   result = harness::runCodesign({"-d", "-r-", path});

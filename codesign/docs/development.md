@@ -103,8 +103,7 @@ Ad hoc signed files are identical to Apple's, except in these cases:
 
 Other differences:
 
-- With `-dvvvv`, Apple's tool also prints `Total signatures` and `Chosen signature`.  
-  For a universal file, it shows the slice of the Mac's architecture.
+- With `-d` of a universal file, Apple's tool shows the slice of the Mac's architecture.
 - With `-vvv`, the nested code is listed in the order of the files.  
   Apple's tool checks several at once, so its order varies.
 - On macOS 26, Apple's tool rejects its own detached signature of an empty file if it was signed with `-i`.  

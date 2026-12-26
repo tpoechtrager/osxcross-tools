@@ -257,6 +257,12 @@ std::string describe(const Description &description,
     out += "Internal requirements=none\n";
   }
 
+  // Apple's codesign counts the signatures of an embedded signature that has
+  // a slot for a CMS signature, also an empty one. There is only one.
+  if (verbosity >= 2 &&
+      blob::find(embedded.blobs, signature::SlotSignature))
+    out += "Total signatures=1\nChosen signature=1\n";
+
   return out;
 }
 
