@@ -55,6 +55,10 @@ void pushProductTypeDefaults(const std::string &productType,
 // True if xc-project-build can build targets of this product type.
 bool isSupportedProductType(const std::string &productType);
 
+// The platform that the settings are for: the one of PLATFORM_NAME, or Mac
+// Catalyst.
+const sdk::Platform *getPlatform(const settings::Table &table);
+
 // The settings of a platform: architectures, EFFECTIVE_PLATFORM_NAME and
 // the default deployment target, which is the version of the SDK.
 void pushPlatformDefaults(const sdk::Platform &platform,
@@ -66,6 +70,11 @@ void pushPlatformDefaults(const sdk::Platform &platform,
 // FRAMEWORK_SEARCH_PATHS and LIBRARY_SEARCH_PATHS with
 // $(BUILT_PRODUCTS_DIR). Pushed above the command line.
 void pushImplicitSettings(settings::Table &table);
+
+// The settings of Mac Catalyst that do not depend on the levels below the
+// command line: the deployment targets and the search paths of
+// System/iOSSupport. Pushed above the command line, after pushSDKSettings.
+void pushCatalystSettings(const sdk::SDK &sdk, settings::Table &table);
 
 // The settings that describe the SDK itself (SDKROOT, SDK_NAME, ...).
 // They are pushed above everything else: SDKROOT becomes the path of the

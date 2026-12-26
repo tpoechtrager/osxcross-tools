@@ -29,6 +29,19 @@
 namespace sdk {
 namespace {
 
+// The Mac Catalyst entries of SDKSettings.json or SDKSettings.plist.
+template <typename Value>
+void readCatalystSupport(const Value &root, CatalystSupport &support) {
+  const Value &target = root["SupportedTargets"]["iosmac"];
+  support.defaultTarget = target["DefaultDeploymentTarget"].string;
+  support.minimumTarget = target["MinimumDeploymentTarget"].string;
+  support.maximumTarget = target["MaximumDeploymentTarget"].string;
+  const Value &versions = root["VersionMap"]["iOSMac_macOS"];
+
+  for (size_t i = 0; i < versions.size(); ++i)
+    support.macOSVersions[versions.keys[i]] = versions.values[i].string;
+}
+
 bool readSettingsJSON(const std::string &file, SDK &sdk) {
   util::Bytes data;
   json::Value root;
@@ -40,6 +53,7 @@ bool readSettingsJSON(const std::string &file, SDK &sdk) {
   sdk.canonicalName = root["CanonicalName"].string;
   sdk.version = root["Version"].string;
   sdk.displayName = root["DisplayName"].string;
+  readCatalystSupport(root, sdk.catalyst);
   return true;
 }
 
@@ -54,6 +68,7 @@ bool readSettingsPlist(const std::string &file, SDK &sdk) {
   sdk.canonicalName = root["CanonicalName"].string;
   sdk.version = root["Version"].string;
   sdk.displayName = root["DisplayName"].string;
+  readCatalystSupport(root, sdk.catalyst);
   return true;
 }
 
@@ -63,41 +78,56 @@ const std::vector<Platform> &getPlatforms() {
   static const std::vector<Platform> Platforms = {
       {"macosx", "macOS", "macOS", "", "MACOSX_DEPLOYMENT_TARGET", "macos",
        "", "arm64 x86_64", "i386", "arm64 x86_64 i386",
-       "arm64 arm64e i386 x86_64", "x86_64", "macosx"},
+       "arm64 arm64e i386 x86_64", "x86_64", "macosx", "", "macos"},
       {"iphoneos", "iOS", "iOS", "-iphoneos", "IPHONEOS_DEPLOYMENT_TARGET",
        "ios", "", "arm64", "armv7", "armv7 arm64", "arm64 arm64e armv7 armv7s",
-       "arm64", "iphoneos iphonesimulator"},
+       "arm64", "iphoneos iphonesimulator", "", "ios"},
       {"iphonesimulator", "iOS Simulator", "iOS", "-iphonesimulator",
        "IPHONEOS_DEPLOYMENT_TARGET", "ios", "simulator", "arm64 x86_64",
        "i386", "arm64 x86_64 i386", "arm64 x86_64 i386", "x86_64",
-       "iphoneos iphonesimulator"},
+       "iphoneos iphonesimulator", "", "ios"},
       {"appletvos", "tvOS", "tvOS", "-appletvos", "TVOS_DEPLOYMENT_TARGET",
        "tvos", "", "arm64", "", "arm64", "arm64 arm64e", "arm64",
-       "appletvos appletvsimulator"},
+       "appletvos appletvsimulator", "", "tvos"},
       {"appletvsimulator", "tvOS Simulator", "tvOS", "-appletvsimulator",
        "TVOS_DEPLOYMENT_TARGET", "tvos", "simulator", "arm64 x86_64", "",
        "arm64 x86_64", "arm64 x86_64", "x86_64",
-       "appletvos appletvsimulator"},
+       "appletvos appletvsimulator", "", "tvos"},
       {"watchos", "watchOS", "watchOS", "-watchos",
        "WATCHOS_DEPLOYMENT_TARGET", "watchos", "", "arm64_32 arm64",
        "armv7k", "armv7k arm64_32 arm64", "arm64_32 arm64 armv7k", "arm64_32",
-       "watchos watchsimulator"},
+       "watchos watchsimulator", "", "watchos"},
       {"watchsimulator", "watchOS Simulator", "watchOS", "-watchsimulator",
        "WATCHOS_DEPLOYMENT_TARGET", "watchos", "simulator", "arm64 x86_64",
        "i386", "arm64 x86_64 i386", "arm64 x86_64 i386", "x86_64",
-       "watchos watchsimulator"},
+       "watchos watchsimulator", "", "watchos"},
       {"xros", "visionOS", "visionOS", "-xros", "XROS_DEPLOYMENT_TARGET",
        "xros", "", "arm64", "", "arm64", "arm64", "arm64",
-       "xros xrsimulator"},
+       "xros xrsimulator", "", "xros"},
       {"xrsimulator", "visionOS Simulator", "visionOS", "-xrsimulator",
        "XROS_DEPLOYMENT_TARGET", "xros", "simulator", "arm64 x86_64", "",
-       "arm64 x86_64", "arm64 x86_64", "arm64", "xros xrsimulator"},
+       "arm64 x86_64", "arm64 x86_64", "arm64", "xros xrsimulator", "", "xros"},
       {"driverkit", "DriverKit", "DriverKit", "",
        "DRIVERKIT_DEPLOYMENT_TARGET", "driverkit", "", "arm64 x86_64", "",
-       "arm64 x86_64", "arm64 arm64e x86_64", "x86_64", "driverkit"},
+       "arm64 x86_64", "arm64 arm64e x86_64", "x86_64", "driverkit", "",
+       "driverkit"},
   };
 
   return Platforms;
+}
+
+const Platform &getCatalystPlatform() {
+  static const Platform Catalyst = [] {
+    Platform platform = *findPlatform("macosx");
+    platform.effectiveName = "-maccatalyst";
+    platform.deploymentSetting = "IPHONEOS_DEPLOYMENT_TARGET";
+    platform.tripleSystem = "ios";
+    platform.tripleEnvironment = "macabi";
+    platform.variant = "maccatalyst";
+    platform.platformFilter = "maccatalyst";
+    return platform;
+  }();
+  return Catalyst;
 }
 
 const Platform *findPlatform(const std::string &name) {
@@ -140,6 +170,9 @@ bool readSDK(const std::string &path, SDK &sdk, std::string &error) {
     sdk.productBuildVersion = version["ProductBuildVersion"].string;
 
   sdk.platform = findPlatform(getPlatformName(sdk.canonicalName));
+  sdk.catalyst.available =
+      !sdk.catalyst.defaultTarget.empty() &&
+      util::isDirectory(util::joinPath(path, "System/iOSSupport"));
 
   if (!sdk.platform) {
     error = "the SDK " + path + " has the unknown canonical name '" +
@@ -215,6 +248,32 @@ std::vector<SDK> listSDKs() {
            strtod(b.version.c_str(), nullptr);
   });
   return sdks;
+}
+
+bool isVersionAtLeast(const std::string &version, const std::string &other) {
+  size_t pos = 0;
+  size_t otherPos = 0;
+
+  if (version.empty())
+    return false;
+
+  while (pos < version.size() || otherPos < other.size()) {
+    const size_t end = std::min(version.find('.', pos), version.size());
+    const size_t otherEnd = std::min(other.find('.', otherPos), other.size());
+    const long part = strtol(version.substr(pos, end - pos).c_str(), nullptr,
+                             10);
+    const long otherPart =
+        strtol(other.substr(otherPos, otherEnd - otherPos).c_str(), nullptr,
+               10);
+
+    if (part != otherPart)
+      return part > otherPart;
+
+    pos = std::min(end + 1, version.size());
+    otherPos = std::min(otherEnd + 1, other.size());
+  }
+
+  return true;
 }
 
 std::string formatVersionNumber(const std::string &version,

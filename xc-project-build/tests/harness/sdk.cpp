@@ -26,10 +26,26 @@ std::string fakeSDKPath(const std::string &platform) {
 
 std::string makeFakeSDKs() {
   for (const char *platform : {"macosx", "iphoneos"}) {
+    // The macOS SDK has the Mac Catalyst entries, with a few versions of
+    // the SDK of Xcode 27.3.
+    const std::string catalyst =
+        std::string(platform) != "macosx"
+            ? ""
+            : ", \"SupportedTargets\": {\"iosmac\": {"
+              "\"DefaultDeploymentTarget\": \"26.5\", "
+              "\"MinimumDeploymentTarget\": \"13.1\", "
+              "\"MaximumDeploymentTarget\": \"26.5.99\"}}, "
+              "\"VersionMap\": {\"iOSMac_macOS\": {\"13.1\": \"10.15\", "
+              "\"14.0\": \"11.0\", \"15.0\": \"12.0\", "
+              "\"17.6\": \"14.6\", \"26.5\": \"26.5\"}}";
     REQUIRE(ut::writeFile(fakeSDKPath(platform) + "/SDKSettings.json",
                           std::string("{\"CanonicalName\": \"") + platform +
-                              "26.5\", \"Version\": \"26.5\"}"));
+                              "26.5\", \"Version\": \"26.5\"" + catalyst +
+                              "}"));
   }
+
+  REQUIRE(ut::writeFile(fakeSDKPath("macosx") + "/System/iOSSupport/.keep",
+                        ""));
 
   // The build of the macOS SDK of Xcode 26.6.
   REQUIRE(ut::writeFile(fakeSDKPath("macosx") +

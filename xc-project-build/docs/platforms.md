@@ -1,6 +1,7 @@
 # iOS and other platforms
 
 - [Choosing a platform](#choosing-a-platform)
+- [Mac Catalyst](#mac-catalyst)
 - [Signing](#signing)
 
 ## Choosing a platform
@@ -33,6 +34,24 @@ You cannot choose a certain device or simulator: `name=`, `id=` and `OS=` have n
 
 With `-target`, use `-sdk` instead, for example `-sdk iphoneos` or `-sdk iphonesimulator`.  
 You can also pass the path of an SDK.
+
+## Mac Catalyst
+
+An iOS target with `SUPPORTS_MACCATALYST = YES` also builds for the Mac:
+
+```sh
+./xc-project-build -project MyApp.xcodeproj -scheme MyApp -derivedDataPath DerivedData \
+  -destination 'generic/platform=macOS,variant=Mac Catalyst'
+```
+
+It needs a macOS SDK with `System/iOSSupport`, which the SDK from Xcode has.  
+The products are in `DerivedData/Build/Products/Debug-maccatalyst/`.  
+The minimum macOS version follows from `IPHONEOS_DEPLOYMENT_TARGET`;  
+`MACOSX_DEPLOYMENT_TARGET` has no effect.
+
+As with Xcode, such a project builds for Mac Catalyst if you give `-scheme` and no `-destination`,  
+or `platform=macOS`, and it has no native macOS destination.  
+A dependency without `SUPPORTS_MACCATALYST` is built for iOS, with a warning.
 
 ## Signing
 

@@ -1,0 +1,219 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+
+// Mac Catalyst, with the project in tests/projects/catalyst: SDKROOT =
+// iphoneos and SUPPORTS_MACCATALYST = YES. The expected values are those
+// of Apple's xcodebuild 27.3 for this project.
+
+#include <string>
+#include <vector>
+
+#include "harness/program.h"
+#include "harness/sdk.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+const char *const Destination = "generic/platform=macOS,variant=Mac Catalyst";
+
+ut::RunResult run(const std::vector<std::string> &args,
+                  const std::string &dir = std::string()) {
+  std::vector<std::string> command = {"-project", "catalyst.xcodeproj"};
+  command.insert(command.end(), args.begin(), args.end());
+  return harness::runProgram(
+      command, dir.empty() ? harness::projectDir("catalyst") : dir,
+      {"PATH=" + harness::makeFakeSDKs() + ":/usr/bin:/bin"});
+}
+
+std::string dryRun(std::vector<std::string> args,
+                   const std::string &dir = std::string()) {
+  args.push_back("-dry-run");
+  const ut::RunResult result = run(args, dir);
+  CHECK_EQ(result.exitCode, 0);
+  return result.out;
+}
+
+// The value of a setting of -showBuildSettings, "" if it is not there.
+std::string getSetting(const std::string &settings, const std::string &name) {
+  const std::string start = "\n    " + name + " = ";
+  const size_t found = settings.rfind(start);
+
+  if (found == std::string::npos)
+    return std::string();
+
+  const size_t value = found + start.size();
+  return settings.substr(value, settings.find('\n', value) - value);
+}
+
+std::string showSettings(const std::vector<std::string> &extra) {
+  std::vector<std::string> args = {"-scheme", "capp", "-destination",
+                                   Destination, "-showBuildSettings"};
+  args.insert(args.end(), extra.begin(), extra.end());
+  const ut::RunResult result = run(args);
+  CHECK_EQ(result.exitCode, 0);
+  return result.out;
+}
+
+} // unnamed namespace
+
+TEST("catalyst: target, search paths and directory of the products") {
+  const std::string out =
+      dryRun({"-scheme", "capp", "-destination", Destination});
+  const std::string sdk = harness::fakeSDKPath("macosx");
+
+  CHECK_CONTAINS(out, "-target arm64-apple-ios15.0-macabi");
+  CHECK_CONTAINS(out, "-target x86_64-apple-ios15.0-macabi");
+  CHECK_CONTAINS(out, "-isysroot " + sdk);
+  CHECK_CONTAINS(out, "-isystem " + sdk + "/System/iOSSupport/usr/include");
+  CHECK_CONTAINS(out, "-iframework " + sdk +
+                          "/System/iOSSupport/System/Library/Frameworks");
+  CHECK_CONTAINS(out, "-iframework " + sdk +
+                          "/System/iOSSupport/System/Library/SubFrameworks");
+  CHECK_CONTAINS(out, "-L" + sdk + "/System/iOSSupport/usr/lib");
+  CHECK_CONTAINS(out, "/Build/Products/Debug-maccatalyst/capp.app/Contents/"
+                      "MacOS/capp");
+  CHECK_CONTAINS(out, "Debug-maccatalyst/cfw.framework/Versions/A/cfw");
+  CHECK_CONTAINS(out, "-DSDK_IS_MACOSX");
+  CHECK_NOT_CONTAINS(out, "-DSDK_IS_IPHONEOS");
+  CHECK_CONTAINS(out, "-o runtime");
+}
+
+TEST("catalyst: platform filters take maccatalyst, not ios or macos") {
+  const std::string out =
+      dryRun({"-scheme", "capp", "-destination", Destination});
+
+  CHECK_CONTAINS(out, "only_cat.c");
+  CHECK_NOT_CONTAINS(out, "only_ios.c");
+  CHECK_NOT_CONTAINS(out, "only_mac.c");
+  CHECK_CONTAINS(out, "-framework UIKit");
+  CHECK_NOT_CONTAINS(out, "-framework CoreText");
+  CHECK_NOT_CONTAINS(out, "-framework Cocoa");
+}
+
+TEST("catalyst: the destinations and SDKs that build for it") {
+  const std::string triple = "-apple-ios15.0-macabi";
+
+  CHECK_CONTAINS(dryRun({"-scheme", "capp"}), triple);
+  CHECK_CONTAINS(dryRun({"-scheme", "capp", "-sdk", "macosx"}), triple);
+  CHECK_CONTAINS(dryRun({"-scheme", "capp", "-destination",
+                         "platform=macOS"}),
+                 triple);
+  CHECK_CONTAINS(dryRun({"-scheme", "capp", "-destination",
+                         "platform=macOS,variant=maccatalyst"}),
+                 triple);
+  CHECK_CONTAINS(dryRun({"-scheme", "capp", "-sdk", "iphoneos",
+                         "-destination", Destination}),
+                 triple);
+  CHECK_CONTAINS(dryRun({"-target", "capp", "SDKROOT=macosx",
+                         "SDK_VARIANT=iosmac"}),
+                 triple);
+
+  CHECK_NOT_CONTAINS(dryRun({"-scheme", "capp", "-sdk", "iphoneos"}), "macabi");
+  CHECK_NOT_CONTAINS(dryRun({"-target", "capp"}), "macabi");
+  CHECK_NOT_CONTAINS(dryRun({"-target", "capp", "-sdk", "macosx"}), "macabi");
+}
+
+TEST("catalyst: a target that does not support it has no destination") {
+  const ut::RunResult result = run({"-scheme", "capp", "-destination",
+                                    Destination, "SUPPORTS_MACCATALYST=NO",
+                                    "-dry-run"});
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err,
+                 "Unable to find a destination matching the provided "
+                 "destination specifier");
+}
+
+TEST("catalyst: a dependency that does not support it is built for iOS") {
+  const std::string dir = harness::copyProject("catalyst");
+  const std::string file = dir + "/catalyst.xcodeproj/project.pbxproj";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  const size_t at = text.find("\"PRODUCT_NAME\" = \"$(TARGET_NAME)\";\n\t\t\t"
+                              "\t\"SKIP_INSTALL\" = YES;");
+  REQUIRE(at != std::string::npos);
+  text.insert(at, "\"SUPPORTS_MACCATALYST\" = NO; ");
+  REQUIRE(ut::writeFile(file, text));
+
+  const ut::RunResult result =
+      run({"-scheme", "capp", "-destination", Destination, "-dry-run"}, dir);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "Debug-iphoneos/libcstat.a");
+  CHECK_CONTAINS(result.err + result.out,
+                 "target 'cstat' does not support Mac Catalyst");
+}
+
+TEST("catalyst: an SDK without System/iOSSupport cannot build it") {
+  const std::string bin = harness::makeFakeSDKs();
+  ut::removeAll(harness::fakeSDKPath("macosx") +
+                "/System/iOSSupport");
+  const ut::RunResult result = harness::runProgram(
+      {"-project", "catalyst.xcodeproj", "-scheme", "capp", "-destination",
+       Destination, "-dry-run"},
+      harness::projectDir("catalyst"), {"PATH=" + bin + ":/usr/bin:/bin"});
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err, "Mac Catalyst needs a macOS SDK with "
+                             "System/iOSSupport");
+}
+
+TEST("catalyst: settings") {
+  const std::string settings = showSettings({});
+  CHECK_EQ(getSetting(settings, "PLATFORM_NAME"), "macosx");
+  CHECK_EQ(getSetting(settings, "IS_MACCATALYST"), "YES");
+  CHECK_EQ(getSetting(settings, "EFFECTIVE_PLATFORM_NAME"), "-maccatalyst");
+  CHECK_EQ(getSetting(settings, "LLVM_TARGET_TRIPLE_SUFFIX"), "-macabi");
+  CHECK_EQ(getSetting(settings, "IPHONEOS_DEPLOYMENT_TARGET"), "15.0");
+  CHECK_EQ(getSetting(settings, "MACOSX_DEPLOYMENT_TARGET"), "12.0");
+  CHECK_EQ(getSetting(settings, "ENABLE_HARDENED_RUNTIME"), "YES");
+  CHECK_EQ(getSetting(settings, "PRODUCT_BUNDLE_IDENTIFIER"),
+           "org.example.capp");
+  CHECK_EQ(getSetting(settings, "LD_RUNPATH_SEARCH_PATHS"),
+           "@loader_path/../Frameworks @executable_path/Frameworks "
+           "@executable_path/../Frameworks");
+}
+
+TEST("catalyst: the macOS deployment target comes from the iOS one") {
+  const auto check = [](const std::string &given, const std::string &ios,
+                        const std::string &macos) {
+    ut::Context context(given);
+    const std::string settings = showSettings(
+        {"IPHONEOS_DEPLOYMENT_TARGET=" + given,
+         "MACOSX_DEPLOYMENT_TARGET=13.0"});
+    CHECK_EQ(getSetting(settings, "IPHONEOS_DEPLOYMENT_TARGET"), ios);
+    CHECK_EQ(getSetting(settings, "MACOSX_DEPLOYMENT_TARGET"), macos);
+  };
+
+  check("13.0", "13.1", "10.15");
+  check("14", "14", "11.0");
+  check("16.7", "16.7", "10.15");
+  check("99", "26.5", "26.5");
+}
+
+TEST("catalyst: a derived bundle identifier") {
+  const std::string name = "DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER=YES";
+  CHECK_EQ(getSetting(showSettings({name}), "PRODUCT_BUNDLE_IDENTIFIER"),
+           "maccatalyst.org.example.capp");
+  CHECK_EQ(getSetting(showSettings({name,
+                                    "PRODUCT_BUNDLE_IDENTIFIER=maccatalyst.a"}),
+                      "PRODUCT_BUNDLE_IDENTIFIER"),
+           "maccatalyst.a");
+}
+
+TEST("catalyst: showdestinations") {
+  const ut::RunResult result = run({"-scheme", "capp", "-showdestinations"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(
+      result.out,
+      "\t\t{ platform:macOS, variant:Mac Catalyst, name:Any Mac }\n");
+}

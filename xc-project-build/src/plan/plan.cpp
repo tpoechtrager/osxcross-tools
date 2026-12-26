@@ -815,16 +815,6 @@ struct Planner {
   }
 
   const project::BuildFile *findPlatformFile(const std::string &id) const {
-    static const struct {
-      const char *platform;
-      const char *filter;
-    } Filters[] = {
-        {"macosx", "macos"},           {"iphoneos", "ios"},
-        {"iphonesimulator", "ios"},    {"appletvos", "tvos"},
-        {"appletvsimulator", "tvos"},  {"watchos", "watchos"},
-        {"watchsimulator", "watchos"}, {"xros", "xros"},
-        {"xrsimulator", "xros"},       {"driverkit", "driverkit"},
-    };
     auto file = project.buildFiles.find(id);
 
     if (file == project.buildFiles.end())
@@ -833,16 +823,11 @@ struct Planner {
     if (file->second.platformFilters.empty())
       return &file->second;
 
-    const std::string platform = table.get("PLATFORM_NAME");
+    const sdk::Platform *platform = build::getPlatform(table);
 
-    for (const auto &entry : Filters) {
-      if (platform != entry.platform)
-        continue;
-
-      for (const std::string &filter : file->second.platformFilters) {
-        if (filter == entry.filter)
-          return &file->second;
-      }
+    for (const std::string &filter : file->second.platformFilters) {
+      if (platform && filter == platform->platformFilter)
+        return &file->second;
     }
 
     return nullptr;

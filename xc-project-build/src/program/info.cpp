@@ -254,6 +254,7 @@ const struct {
 bool formatDestinations(const Selection &selection, std::string &out,
                         std::string &error) {
   std::set<std::string> platforms;
+  bool catalyst = false;
 
   for (const SelectedTarget &selected : selection.targets) {
     build::TargetSettings settings;
@@ -265,6 +266,13 @@ bool formatDestinations(const Selection &selection, std::string &out,
     for (const std::string &platform : settings::splitList(
              settings.table.get("SUPPORTED_PLATFORMS")))
       platforms.insert(platform);
+
+    if (settings.table.isYes("SUPPORTS_MACCATALYST")) {
+      sdk::SDK found;
+      std::string ignored;
+      catalyst |= sdk::findSDK("macosx", found, ignored) &&
+                  found.catalyst.available;
+    }
   }
 
   out = "\n\n\tDestinations compatible with the \"" +
@@ -278,6 +286,9 @@ bool formatDestinations(const Selection &selection, std::string &out,
         sdk::findSDK(destination.platform, sdk, ignored))
       out += std::string("\t\t{ ") + destination.entry + " }\n";
   }
+
+  if (catalyst)
+    out += "\t\t{ platform:macOS, variant:Mac Catalyst, name:Any Mac }\n";
 
   out += "\n";
   return true;

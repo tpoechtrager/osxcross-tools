@@ -16,6 +16,8 @@
 
 #include <string>
 
+#include "common/base/util/text.h"
+
 namespace build {
 
 const char *const XcodeVersion = "26.6";
@@ -108,6 +110,7 @@ const Default Defaults[] = {
     {"STRINGS_FILE_OUTPUT_ENCODING", "UTF-16"},
     {"STRIP_INSTALLED_PRODUCT", "YES"},
     {"STRIP_STYLE", "all"},
+    {"SUPPORTS_MACCATALYST", "NO"},
     {"SYMROOT", "$(PROJECT_DIR)/build"},
     {"SYSTEM_APPS_DIR", "/Applications"},
     {"SYSTEM_LIBRARY_DIR", "/System/Library"},
@@ -505,6 +508,11 @@ void pushProductTypeDefaults(const std::string &productType,
 
     pushAll(type.own, type.ownCount, table);
 
+    // A Mac Catalyst app also finds frameworks next to Contents/MacOS.
+    if (*platform.variant &&
+        productType == "com.apple.product-type.application")
+      table.push("LD_RUNPATH_SEARCH_PATHS", "@loader_path/../Frameworks");
+
     if (productType == UnitTestProductType)
       table.push("LD_RUNPATH_SEARCH_PATHS",
                  std::string("$(inherited) @loader_path/") +
@@ -520,6 +528,13 @@ void pushProductTypeDefaults(const std::string &productType,
   if (projectInstallPath ? projectInstallPath->empty()
                          : !table.isDefined("INSTALL_PATH"))
     table.push("SKIP_INSTALL", "YES");
+}
+
+const sdk::Platform *getPlatform(const settings::Table &table) {
+  if (table.isYes("IS_MACCATALYST"))
+    return &sdk::getCatalystPlatform();
+
+  return sdk::findPlatform(table.get("PLATFORM_NAME"));
 }
 
 void pushPlatformDefaults(const sdk::Platform &platform,
@@ -560,6 +575,16 @@ void pushPlatformDefaults(const sdk::Platform &platform,
 
   if (std::string(platform.name) == "macosx") {
     table.push("CODE_SIGN_IDENTITY", "-");
+    table.push("IS_MACCATALYST", *platform.variant ? "YES" : "NO");
+
+    if (*platform.variant) {
+      table.push("DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER", "NO");
+      table.push("ENABLE_HARDENED_RUNTIME", "YES");
+      table.push("SHALLOW_BUNDLE_TRIPLE", "ios-macabi");
+      table.push("SYSTEM_PREFIX", "/System/iOSSupport");
+      table.push("TARGETED_DEVICE_FAMILY", "2");
+    }
+
     return;
   }
 
@@ -586,6 +611,48 @@ void pushPlatformDefaults(const sdk::Platform &platform,
   table.push("INFOPLIST_OUTPUT_FORMAT", "binary");
   table.push("PLIST_FILE_OUTPUT_FORMAT", "binary");
   table.push("STRINGS_FILE_OUTPUT_ENCODING", "binary");
+}
+
+void pushCatalystSettings(const sdk::SDK &sdk, settings::Table &table) {
+  const sdk::CatalystSupport &support = sdk.catalyst;
+  std::string target = table.get("IPHONEOS_DEPLOYMENT_TARGET");
+
+  if (target.empty())
+    target = support.defaultTarget;
+
+  if (!sdk::isVersionAtLeast(target, support.minimumTarget))
+    target = support.minimumTarget;
+  else if (!sdk::isVersionAtLeast(support.maximumTarget, target))
+    target = support.defaultTarget;
+
+  table.push("IPHONEOS_DEPLOYMENT_TARGET", target);
+
+  // The map has no entry for most patch releases and for some minor ones
+  // (13.7, 16.7); Xcode takes the macOS version of the oldest iOS then.
+  auto found = support.macOSVersions.find(
+      target.find('.') == std::string::npos ? target + ".0" : target);
+
+  if (found == support.macOSVersions.end())
+    found = support.macOSVersions.find(support.minimumTarget);
+
+  if (found != support.macOSVersions.end())
+    table.push("MACOSX_DEPLOYMENT_TARGET", found->second);
+
+  table.push("SYSTEM_HEADER_SEARCH_PATHS",
+             "$(inherited) $(SDKROOT)$(SYSTEM_PREFIX)/usr/include");
+  table.push("SYSTEM_FRAMEWORK_SEARCH_PATHS",
+             "$(inherited) "
+             "$(SDKROOT)$(SYSTEM_PREFIX)/System/Library/Frameworks "
+             "$(SDKROOT)$(SYSTEM_PREFIX)/System/Library/SubFrameworks");
+  table.push("LIBRARY_SEARCH_PATHS",
+             "$(inherited) $(SDKROOT)$(SYSTEM_PREFIX)/usr/lib");
+
+  const std::string identifier = table.get("PRODUCT_BUNDLE_IDENTIFIER");
+
+  if (table.isYes("DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER") &&
+      !identifier.empty() && !util::startsWith(identifier, "maccatalyst."))
+    table.push("PRODUCT_BUNDLE_IDENTIFIER",
+               "maccatalyst." + settings::escapeValue(identifier));
 }
 
 void pushImplicitSettings(settings::Table &table) {

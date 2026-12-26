@@ -22,6 +22,7 @@
 #include "common/base/plist/openstep.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "sdk/sdk.h"
 #include "settings/plist.h"
 
 namespace exec {
@@ -75,33 +76,6 @@ void setIfMissing(plist::Value &dict, const char *key,
 // A type or creator code in PkgInfo.
 std::string getFourCharacters(const plist::Value &value) {
   return value.isString() && value.string.size() == 4 ? value.string : "????";
-}
-
-// Compares versions such as 10.13 and 12.0. False for an empty version.
-bool isVersionAtLeast(const std::string &version, const std::string &other) {
-  size_t pos = 0;
-  size_t otherPos = 0;
-
-  if (version.empty())
-    return false;
-
-  while (pos < version.size() || otherPos < other.size()) {
-    const size_t end = std::min(version.find('.', pos), version.size());
-    const size_t otherEnd = std::min(other.find('.', otherPos), other.size());
-    const long part = strtol(version.substr(pos, end - pos).c_str(), nullptr,
-                             10);
-    const long otherPart =
-        strtol(other.substr(otherPos, otherEnd - otherPos).c_str(), nullptr,
-               10);
-
-    if (part != otherPart)
-      return part > otherPart;
-
-    pos = std::min(end + 1, version.size());
-    otherPos = std::min(otherEnd + 1, other.size());
-  }
-
-  return true;
 }
 
 // The INFOPLIST_KEY_ settings that Xcode knows; it ignores others. The
@@ -482,13 +456,13 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
   // source, but not a newer one.
   if (platform == "macosx") {
     if (!minimum.empty() && !dict["LSMinimumSystemVersion"].isArray() &&
-        !isVersionAtLeast(dict["LSMinimumSystemVersion"].string, minimum))
+        !sdk::isVersionAtLeast(dict["LSMinimumSystemVersion"].string, minimum))
       dict.set("LSMinimumSystemVersion", plist::makeString(minimum));
     return;
   }
 
   if (!minimum.empty() &&
-      !isVersionAtLeast(dict["MinimumOSVersion"].string, minimum))
+      !sdk::isVersionAtLeast(dict["MinimumOSVersion"].string, minimum))
     dict.set("MinimumOSVersion", plist::makeString(minimum));
 
   if (table.isYes("INFOPLIST_ENFORCE_MINIMUM_OS") &&

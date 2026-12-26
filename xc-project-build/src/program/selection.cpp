@@ -92,6 +92,34 @@ void checkConfiguration(const project::Project &project, bool warn,
   selection.request.configuration.clear();
 }
 
+// The settings of a selected target for a request; false if they cannot be
+// made, such as for an .xcconfig file that cannot be read.
+bool getSettings(const SelectedTarget &selected, const build::Request &request,
+                 build::TargetSettings &settings, std::string &error) {
+  return build::makeSettings(*selected.project, *selected.target, request,
+                             settings, error);
+}
+
+// True if the first target is for iOS only and supports Mac Catalyst. A Mac
+// then builds it for Mac Catalyst without being asked to (measured with
+// -scheme and no -destination, and with platform=macOS).
+bool prefersCatalyst(const Selection &selection,
+                     const build::Request &request) {
+  build::TargetSettings settings;
+  std::string error;
+
+  if (selection.targets.empty() ||
+      !getSettings(selection.targets[0], request, settings, error) ||
+      !settings.table.isYes("SUPPORTS_MACCATALYST") ||
+      settings.table.get("PLATFORM_NAME") != "iphoneos")
+    return false;
+
+  const std::vector<std::string> platforms =
+      settings::splitList(settings.table.get("SUPPORTED_PLATFORMS"));
+  return std::find(platforms.begin(), platforms.end(), "macosx") ==
+         platforms.end();
+}
+
 std::string join(const std::vector<std::string> &items) {
   std::string out;
 
@@ -281,6 +309,30 @@ bool selectTargets(const Options &options,
       selection.targets.push_back(selected);
     }
 
+    // -sdk macosx does not choose against Mac Catalyst, any other SDK does.
+    // What -sdk asks for is left out to see what the project wants.
+    sdk::SDK given;
+    std::string sdkError;
+
+    if (options.sdk.empty() ||
+        (sdk::findSDK(options.sdk, given, sdkError) &&
+         std::string(given.platform->name) == "macosx")) {
+      build::Request own = request;
+
+      if (!options.sdk.empty()) {
+        own.overrides.erase(std::remove_if(own.overrides.begin(),
+                                           own.overrides.end(),
+                                           [](const std::pair<std::string,
+                                                              std::string>
+                                                  &setting) {
+                                             return setting.first == "SDKROOT";
+                                           }),
+                            own.overrides.end());
+      }
+
+      request.catalyst = prefersCatalyst(selection, own);
+    }
+
     return true;
   }
 
@@ -346,6 +398,7 @@ bool applyDestination(const std::string &destination, Selection &selection,
   bool generic = false;
   std::string platformName;
   std::string arch;
+  std::string variant;
   std::string text;
 
   // Keys that only choose a device, of which there is no list here.
@@ -361,12 +414,21 @@ bool applyDestination(const std::string &destination, Selection &selection,
       platformName = key.second;
     else if (key.first == "arch")
       arch = key.second;
+    else if (key.first == "variant")
+      variant = key.second;
     else if (key.first == "id" || key.first == "OS" ||
              (key.first == "name" && key.second != "My Mac"))
       ignored.push_back(key.first + "=" + key.second);
     else if (key.first != "name")
-      valid = false; // variant= (Mac Catalyst, ...) or an unknown key
+      valid = false; // an unknown key
   }
+
+  const bool catalystVariant =
+      variant == "Mac Catalyst" || variant == "maccatalyst";
+
+  // Other variants, such as "Designed for [iPad,iPhone]", are not built.
+  if (!variant.empty() && !(catalystVariant && platformName == "macOS"))
+    valid = false;
 
   sdk::SDK found;
   std::string sdkError;
@@ -389,8 +451,39 @@ bool applyDestination(const std::string &destination, Selection &selection,
           "xcodebuild: warning: the " + key +
           " of -destination has no effect, the platform and arch= count");
 
-    selection.request.overrides.push_back(
-        std::make_pair("SDKROOT", found.canonicalName));
+    build::Request own = selection.request;
+    own.catalyst = false;
+    bool catalyst = catalystVariant;
+
+    if (platformName == "macOS" && variant.empty())
+      catalyst = prefersCatalyst(selection, own);
+
+    if (catalystVariant) {
+      // As Apple's xcodebuild, a destination needs a target that supports
+      // it.
+      own.catalyst = true;
+      bool supported = false;
+
+      for (const SelectedTarget &selected : selection.targets) {
+        build::TargetSettings settings;
+
+        if (!getSettings(selected, own, settings, error))
+          return false;
+
+        supported |= settings.table.isYes("IS_MACCATALYST");
+      }
+
+      if (!supported)
+        break;
+    }
+
+    selection.request.catalyst = catalyst;
+
+    // For Mac Catalyst, each target gets the SDK that it needs.
+    if (!catalyst)
+      selection.request.overrides.push_back(
+          std::make_pair("SDKROOT", found.canonicalName));
+
     // A scheme builds the active architecture of a destination; a generic
     // one has none, like "Any iOS Device".
     const bool installs =

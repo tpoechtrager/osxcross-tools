@@ -421,11 +421,27 @@ bool makeSettings(const project::Project &project,
   if (sdkName.empty())
     sdkName = "macosx";
 
+  const bool catalyst =
+      (request.catalyst || probe.get("SDK_VARIANT") == "iosmac") &&
+      probe.isYes("SUPPORTS_MACCATALYST");
   std::string sdkError;
   result.haveSDK = sdk::findSDK(sdkName, result.sdk, sdkError);
 
+  // Mac Catalyst builds with the macOS SDK, whatever SDKROOT names.
+  if (catalyst && (!result.haveSDK ||
+                   std::string(result.sdk.platform->name) != "macosx")) {
+    sdkName = "macosx";
+    result.haveSDK = sdk::findSDK(sdkName, result.sdk, sdkError);
+  }
+
   if (!result.haveSDK)
     result.warnings.push_back(sdkError);
+
+  if (catalyst && !(result.haveSDK && result.sdk.catalyst.available)) {
+    error = "Mac Catalyst needs a macOS SDK with System/iOSSupport; " +
+            (result.haveSDK ? result.sdk.path + " has none" : sdkError);
+    return false;
+  }
 
   const sdk::Platform *platform =
       result.haveSDK ? result.sdk.platform
@@ -435,14 +451,26 @@ bool makeSettings(const project::Project &project,
   if (!platform)
     platform = sdk::findPlatform("macosx");
 
+  if (catalyst) {
+    platform = &sdk::getCatalystPlatform();
+  } else if (request.catalyst && std::string(platform->name) == "iphoneos") {
+    result.warnings.push_back(
+        "target '" + target.name + "' does not support Mac Catalyst "
+        "(SUPPORTS_MACCATALYST is not YES) and is built for iOS, as Xcode "
+        "does");
+  }
+
   settings::Table &table = result.table;
   pushVariables(request, table);
   pushEnvironment(project, target, result.configuration, request, table);
   pushDefaults(table);
   pushDerivedData(request, table);
-  pushPlatformDefaults(*platform,
-                       result.haveSDK ? result.sdk.version : std::string(),
-                       table);
+  std::string version = result.haveSDK ? result.sdk.version : std::string();
+
+  if (catalyst)
+    version = result.sdk.catalyst.defaultTarget;
+
+  pushPlatformDefaults(*platform, version, table);
   const std::string projectInstallPath = probe.get("INSTALL_PATH");
   pushProductTypeDefaults(target.productType, *platform,
                           probe.isDefined("INSTALL_PATH")
@@ -467,6 +495,9 @@ bool makeSettings(const project::Project &project,
 
   if (result.haveSDK)
     pushSDKSettings(result.sdk, table);
+
+  if (catalyst)
+    pushCatalystSettings(result.sdk, table);
 
   pushDerivedSettings(table);
   pushInstallSettings(request.action, !target.productType.empty(), table);

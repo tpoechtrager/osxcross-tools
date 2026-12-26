@@ -19,6 +19,7 @@
 // "macosx26.5", "iphoneos") through the xcrun of OSXCross, or by its path,
 // and described by its SDKSettings.json (or SDKSettings.plist).
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -41,13 +42,32 @@ struct Platform {
   const char *validArchs;        // VALID_ARCHS
   const char *preferredArch;     // PLATFORM_PREFERRED_ARCH
   const char *supportedPlatforms; // SUPPORTED_PLATFORMS of a target
+  const char *variant;           // "" or "maccatalyst"
+  const char *platformFilter;    // of files and dependencies: "ios"
 };
 
 // The platform of that name, or nullptr.
 const Platform *findPlatform(const std::string &name);
 
+// Mac Catalyst: the variant of macosx for iOS code. It has the name, SDKs
+// and bundle layout of macosx, and the triple and deployment target of iOS.
+// getPlatforms() does not list it.
+const Platform &getCatalystPlatform();
+
 // All known platforms.
 const std::vector<Platform> &getPlatforms();
+
+// What a macOS SDK says about Mac Catalyst (SupportedTargets.iosmac and
+// VersionMap.iOSMac_macOS). The versions are iOS versions.
+struct CatalystSupport {
+  CatalystSupport() : available(false) {}
+
+  bool available; // the SDK also has System/iOSSupport
+  std::string defaultTarget;
+  std::string minimumTarget;
+  std::string maximumTarget;
+  std::map<std::string, std::string> macOSVersions; // by iOS version
+};
 
 struct SDK {
   std::string path;
@@ -58,6 +78,7 @@ struct SDK {
   // ("25F70"); empty if the SDK has no such file.
   std::string productBuildVersion;
   const Platform *platform; // from the canonical name
+  CatalystSupport catalyst;
 };
 
 // The platform name of an SDK name: "macosx26.5" -> "macosx".
@@ -77,6 +98,9 @@ bool findSDK(const std::string &nameOrPath, SDK &sdk, std::string &error);
 // them in the same directory, without symbolic links, sorted by platform
 // name as -showsdks lists them and then by version.
 std::vector<SDK> listSDKs();
+
+// Compares versions such as 10.13 and 12.0. False for an empty version.
+bool isVersionAtLeast(const std::string &version, const std::string &other);
 
 // A version as a number with two digits for the minor and patch versions,
 // using only the first 'components' parts: "26.5" -> "260500" with 2 or 3

@@ -111,8 +111,8 @@ void printHelp(std::ostream &out, const std::string &name) {
          "  -arch <architecture>       build this architecture; may be "
          "repeated\n"
          "  -destination <specifier>   generic/platform=<platform> or\n"
-         "                             platform=<platform>[,arch=<arch>]"
-         "\n"
+         "                             platform=<platform>[,arch=<arch>]\n"
+         "                             [,variant=Mac Catalyst]\n"
          "  -xcconfig <file>           more build settings\n"
          "  -archivePath <path>        where archive writes the archive\n"
          "  -enableAddressSanitizer YES|NO\n"
@@ -566,8 +566,10 @@ bool makeTargets(const project::Container &container,
     for (const std::string &warning : settings.warnings)
       std::cerr << "xcodebuild: warning: " << warning << std::endl;
 
-    const auto key = std::make_pair(node.project,
-                                    settings.table.get("SDKROOT"));
+    // Mac Catalyst and macOS share the SDK, not the build directory.
+    const auto key = std::make_pair(
+        node.project, settings.table.get("SDKROOT") +
+                          settings.table.get("EFFECTIVE_PLATFORM_NAME"));
 
     if (!products.count(key))
       products[key] = getProducts(*node.project, nodeRequests[index]);

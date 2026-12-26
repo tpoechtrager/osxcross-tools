@@ -76,6 +76,10 @@ struct Request {
   // ARCHS: ONLY_ACTIVE_ARCH is NO whatever the project sets (measured
   // with the tool project and generic/platform=macOS).
   bool genericDestination;
+  // The destination is Mac Catalyst: a target with SUPPORTS_MACCATALYST =
+  // YES is built for it, others for their own SDKROOT. SDK_VARIANT =
+  // iosmac on the command line does the same.
+  bool catalyst = false;
   // The default of COLOR_DIAGNOSTICS (extension): Apple's xcodebuild has
   // NO also on a terminal, this one YES there.
   bool colorDiagnostics;

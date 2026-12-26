@@ -100,7 +100,7 @@ Each platform needs its SDK, which `xcrun` must find.
 | tvOS | ✅ | ✅ | |
 | watchOS | ✅ | ✅ | |
 | visionOS | ✅ | ✅ | |
-| Mac Catalyst | ❌ | | `variant=Mac Catalyst` is an error. `SUPPORTS_MACCATALYST` is ignored: the result is a macOS or iOS build. |
+| Mac Catalyst | ⚠️ | | iOS targets with `SUPPORTS_MACCATALYST`. No Swift. |
 
 ## Actions
 
@@ -162,7 +162,7 @@ The options that work are in [Options](options.md). Any other option ends with `
 | `-list`, `-showBuildSettings`, `-json` | ✅ | |
 | `-arch` | ✅ | an unknown name builds nothing, with Xcode's warning |
 | `-xcconfig` | ✅ | a file that does not exist is an error |
-| `-destination` | ⚠️ | platform and `arch=`. `name=`, `id=` and `OS=` have no effect, with a warning; `variant=` is an error. Several build one after the other. |
+| `-destination` | ⚠️ | platform, `arch=` and `variant=Mac Catalyst`. `name=`, `id=` and `OS=` have no effect, with a warning; other variants are an error. Several build one after the other. |
 | `-verbose`, `-parallelizeTargets`, `-hideShellScriptEnvironment` | ⚠️ | accepted without an effect |
 | `-showdestinations` | ⚠️ | generic destinations only, no devices |
 | `-showTestPlans`, `-showBuildTimingSummary` | ❌ | |
