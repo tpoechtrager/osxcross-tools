@@ -19,5 +19,5 @@
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ❔ | never run |
+| OpenBSD | ✅ | |
 | Windows | ✅ | |

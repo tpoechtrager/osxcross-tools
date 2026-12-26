@@ -15,5 +15,5 @@
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ❔ | never run |
+| OpenBSD | ❔ | builds, tests not run (they need OpenSSL 3) |
 | Windows | ✅ | |
