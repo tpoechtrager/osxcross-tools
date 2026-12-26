@@ -39,7 +39,7 @@ namespace {
 
 std::vector<std::string> getList(const settings::Table &table,
                                  const std::string &name) {
-  return settings::splitList(table.get(name));
+  return table.getList(name);
 }
 
 bool isYes(const settings::Table &table, const std::string &name) {
@@ -89,20 +89,7 @@ std::vector<std::string> getSearchPaths(const settings::Table &table,
                                         const std::string &setting) {
   std::vector<std::string> dirs;
   const std::string root = table.get("SRCROOT") + "/";
-  std::string value = table.get(setting);
-  // build::pushImplicitSettings() puts the directory of the products in
-  // front. It is one entry, whatever spaces and quotes its path has.
-  std::string products = table.get("BUILT_PRODUCTS_DIR");
-
-  if (setting == "HEADER_SEARCH_PATHS")
-    products += "/include";
-
-  if (util::startsWith(value, products + " ")) {
-    dirs.push_back(products);
-    value.erase(0, products.size());
-  }
-
-  for (const std::string &entry : settings::splitList(value)) {
+  for (const std::string &entry : table.getList(setting)) {
     if (entry.size() < 3 || entry.compare(entry.size() - 3, 3, "/**") != 0) {
       const size_t end = entry.find_last_not_of('/');
       dirs.push_back(end == std::string::npos ? "/"
@@ -879,7 +866,7 @@ struct Planner {
     append(c, getOtherCompilerFlags(archTable, cxx));
     c = sortCompilerArguments(c);
     c.insert(c.begin(), {"xcrun", "clang", "-x", source.language});
-    append(c, settings::splitList(archTable.expand(source.compilerFlags)));
+    append(c, archTable.expandList(source.compilerFlags));
 
     const std::string prefixHeader = getPrefixHeader(archTable, source);
 

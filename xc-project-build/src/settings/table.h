@@ -43,10 +43,18 @@
 // -showBuildSettings with -xcconfig), also for settings of lower levels and
 // for cycles through several settings, which are no error.
 //
+// Where a value is a list, the items are those of the text that was written:
+// a reference to a path setting such as $(SRCROOT) stays one item, or a part
+// of one, whatever spaces and quotes the path has (measured with Xcode 27.3,
+// for SRCROOT, PROJECT_DIR, SYMROOT and BUILT_PRODUCTS_DIR; the other path
+// settings are assumed to be alike). References to other settings are split
+// with their values. getList() and expandList() do this.
+//
 // The end of the value closes an open "$(". A modifier with an argument that
 // it does not take ends the value before the reference.
 
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <tuple>
@@ -60,8 +68,9 @@ namespace settings {
 class Table {
 public:
   Table()
-      : projectStart(0), problems(0), cutoffs(0), depth(0), deepest(0),
-        tooDeep(0), steps(0), expansion(0), reevaluations(0) {}
+      : keepPaths(false), projectStart(0), problems(0), cutoffs(0),
+        depth(0), deepest(0), tooDeep(0), steps(0), expansion(0),
+        reevaluations(0) {}
 
   // Adds an assignment above all that were added before.
   void push(const Assignment &assignment);
@@ -94,6 +103,9 @@ public:
   bool isYes(const std::string &name) const;
   // Expands the references in text; $(inherited) is empty in it.
   std::string expand(const std::string &text) const;
+  // The items of a setting and of an expanded text.
+  std::vector<std::string> getList(const std::string &name) const;
+  std::vector<std::string> expandList(const std::string &text) const;
   // The settings that have a matching assignment, sorted by name, without
   // the empty ones of markProjectLevels() and those whose expansion met a
   // limit.
@@ -133,6 +145,9 @@ private:
   // chain).
   std::string evaluate(const std::string &name, size_t below,
                        std::vector<Frame> &stack) const;
+  // The table that getList() and expandList() use, in which the values of
+  // path settings are marked so that splitList() does not split them.
+  const Table &getListTable() const;
   // evaluate() without the use of repeated.
   std::string evaluateChain(const std::string &name, size_t below,
                             std::vector<Frame> &stack) const;
@@ -161,6 +176,9 @@ private:
   // False if there is no value for a reference to 'name'.
   bool lookUp(const std::string &name, Cursor &cursor,
               std::string &value) const;
+  // lookUp() without the mark of getListTable().
+  bool findValue(const std::string &name, Cursor &cursor,
+                 std::string &value) const;
   // True if an assignment of the setting below 'below' matches the
   // conditions.
   bool isDefinedBelow(const std::string &name, size_t below) const;
@@ -175,6 +193,8 @@ private:
   void clearRepeated() const;
   void warn(const std::string &message) const;
 
+  bool keepPaths; // set in the table of getListTable()
+  mutable std::shared_ptr<const Table> listTable;
   std::vector<Assignment> assignments;
   std::map<std::string, std::vector<size_t>> byName;
   std::map<std::string, size_t> environment;
@@ -261,7 +281,8 @@ std::string joinList(const std::vector<std::string> &items);
 std::string escapeValue(const std::string &text);
 
 // Splits a value into the items of a list as Xcode does: at spaces and
-// tabs, where quotes group and a backslash escapes the next character.
+// tabs, where quotes group and a backslash escapes the next character. The
+// marked characters of Table::getList() become what they stand for.
 std::vector<std::string> splitList(const std::string &value);
 
 // The items of references to lists that spaces separate, such as

@@ -447,6 +447,38 @@ TEST("-quiet prints only warnings and errors") {
   CHECK_EQ(result.err, "** BUILD FAILED **\n\n");
 }
 
+// As Xcode 27.3 passes these to the compiler and the linker.
+TEST("a path setting stays one item of a list") {
+  const std::string dir = ut::tmpDir() + "/dir with space";
+  REQUIRE(platform::renameFile(harness::copyProject("tool"), dir));
+  REQUIRE(ut::writeFile(
+      dir + "/t.xcconfig",
+      "MYDIR = $(SRCROOT)/var\n"
+      "HEADER_SEARCH_PATHS = $(SRCROOT)/un \"$(PROJECT_DIR)/qu\" "
+      "$(PROJECT_DIR)/a b $(MYDIR)\n"
+      "LIBRARY_SEARCH_PATHS = $(SRCROOT)/lib\n"
+      "OTHER_CFLAGS = -DA=$(SRCROOT) -I\"$(SRCROOT)/oc\"\n"
+      "GCC_PREPROCESSOR_DEFINITIONS = B=\\\"$(SYMROOT)\\\"\n"));
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "ARCHS=x86_64", "-xcconfig", "t.xcconfig",
+                  "SYMROOT=" + dir + "/sym dir", "-dry-run"});
+  REQUIRE(result.exitCode == 0);
+  std::string root;
+
+  for (char c : dir)
+    root += c == ' ' ? std::string("\\ ") : std::string(1, c);
+
+  for (const std::string &argument :
+       {"-I" + root + "/un ", "-I" + root + "/qu ", "-I" + root + "/a -Ib ",
+        "-I" + root + "/var ", "-L" + root + "/lib ",
+        "-L" + root + "/sym\\ dir/Release ", "-DA\\=" + root + " ",
+        "-I" + root + "/oc ",
+        "-DB\\=\\\"" + root + "/sym\\ dir\\\" "}) {
+    ut::Context context(argument);
+    CHECK_CONTAINS(result.out, argument);
+  }
+}
+
 TEST("clean does not remove the sources") {
   const std::string dir = harness::copyProject("tool");
 

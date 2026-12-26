@@ -855,7 +855,7 @@ void addOption(const Option &option, const settings::Table &table,
   case LIST:
     for (const std::string &item :
          table.isDefined(option.setting)
-             ? settings::splitList(value)
+             ? table.getList(option.setting)
              : settings::expandLists(table, option.value))
       addArguments(option.yes, item, table, flags);
     break;

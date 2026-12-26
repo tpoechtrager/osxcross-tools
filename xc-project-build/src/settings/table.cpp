@@ -29,6 +29,50 @@ bool isNameCharacter(char c) {
 
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
+// What splitList() treats specially, and in the same order the control
+// characters that stand for it in a path.
+const char SplitCharacters[] = " \t\n\r\"'\\";
+const char Marks[] = "\001\002\003\004\005\006\007";
+
+void markPath(std::string &value) {
+  for (char &c : value) {
+    const char *found = c ? strchr(SplitCharacters, c) : nullptr;
+
+    if (found)
+      c = Marks[found - SplitCharacters];
+  }
+}
+
+char unmark(char c) {
+  return c >= '\001' && c <= '\007' ? SplitCharacters[c - '\001'] : c;
+}
+
+bool isPathSetting(const std::string &name) {
+  static const char *const Paths[] = {
+      "BUILD_DIR",           "BUILD_ROOT",
+      "BUILT_PRODUCTS_DIR",  "CONFIGURATION_BUILD_DIR",
+      "CONFIGURATION_TEMP_DIR", "DERIVED_FILES_DIR",
+      "DERIVED_FILE_DIR",    "DERIVED_SOURCES_DIR",
+      "DEVELOPER_DIR",       "DSTROOT",
+      "HOME",                "OBJECT_FILE_DIR",
+      "OBJROOT",             "PLATFORM_DIR",
+      "PROJECT_DIR",         "PROJECT_FILE_PATH",
+      "PROJECT_TEMP_DIR",    "SDKROOT",
+      "SDK_DIR",             "SHARED_DERIVED_FILE_DIR",
+      "SHARED_PRECOMPS_DIR", "SOURCE_ROOT",
+      "SRCROOT",             "SYMROOT",
+      "TARGET_BUILD_DIR",    "TARGET_TEMP_DIR",
+      "TEMP_DIR",            "TOOLCHAIN_DIR",
+      "WORKSPACE_DIR"};
+
+  for (const char *path : Paths) {
+    if (name == path)
+      return true;
+  }
+
+  return false;
+}
+
 std::string toIdentifier(const std::string &value, bool keepNonASCII) {
   std::string out;
 
@@ -248,6 +292,7 @@ const size_t MaxReevaluations = 50;
 } // unnamed namespace
 
 void Table::push(const Assignment &assignment) {
+  listTable.reset();
   byName[assignment.name].push_back(assignments.size());
   assignments.push_back(assignment);
   evaluatedIn.push_back(0);
@@ -265,6 +310,7 @@ void Table::push(const std::string &name, const std::string &value) {
 
 void Table::pushEnvironment(const std::string &name,
                             const std::string &value) {
+  listTable.reset();
   environment[name] = assignments.size();
   Assignment assignment;
   assignment.name = name;
@@ -274,6 +320,7 @@ void Table::pushEnvironment(const std::string &name,
 }
 
 void Table::remove(const std::string &name) {
+  listTable.reset();
   byName.erase(name);
   cache.clear();
   evaluated.clear();
@@ -281,6 +328,7 @@ void Table::remove(const std::string &name) {
 }
 
 void Table::setConditionValues(const ConditionValues &values) {
+  listTable.reset();
   conditions = values;
   cache.clear();
   evaluated.clear();
@@ -333,6 +381,28 @@ std::string Table::expand(const std::string &text) const {
   reevaluations = 0;
   clearRepeated();
   return expandValue(text, std::string(), 0, stack);
+}
+
+const Table &Table::getListTable() const {
+  if (!listTable) {
+    std::shared_ptr<Table> table(new Table(*this));
+    table->keepPaths = true;
+    table->listTable.reset();
+    table->cache.clear();
+    table->evaluated.clear();
+    table->invalid.clear();
+    listTable = table;
+  }
+
+  return *listTable;
+}
+
+std::vector<std::string> Table::getList(const std::string &name) const {
+  return splitList(getListTable().get(name));
+}
+
+std::vector<std::string> Table::expandList(const std::string &text) const {
+  return splitList(getListTable().expand(text));
 }
 
 std::vector<std::string> Table::getNames() const {
@@ -658,6 +728,17 @@ bool Table::expandReference(Cursor &cursor, char close,
 
 bool Table::lookUp(const std::string &name, Cursor &cursor,
                    std::string &value) const {
+  if (!findValue(name, cursor, value))
+    return false;
+
+  if (keepPaths && isPathSetting(name))
+    markPath(value);
+
+  return true;
+}
+
+bool Table::findValue(const std::string &name, Cursor &cursor,
+                      std::string &value) const {
   std::vector<Frame> &stack = cursor.stack;
   size_t outer = stack.size();
 
@@ -896,14 +977,14 @@ std::vector<std::string> splitList(const std::string &value) {
       for (++i; i < value.size() && value[i] != c; ++i) {
         if (value[i] == '\\' && c == '"' && i + 1 < value.size())
           ++i;
-        item += value[i];
+        item += unmark(value[i]);
       }
     } else if (c == '\\' && i + 1 < value.size()) {
       haveItem = true;
-      item += value[++i];
+      item += unmark(value[++i]);
     } else {
       haveItem = true;
-      item += c;
+      item += unmark(c);
     }
   }
 
@@ -918,7 +999,7 @@ std::vector<std::string> expandLists(const Table &table,
   std::vector<std::string> items;
 
   for (const std::string &reference : splitList(references)) {
-    const std::vector<std::string> list = splitList(table.expand(reference));
+    const std::vector<std::string> list = table.expandList(reference);
     items.insert(items.end(), list.begin(), list.end());
   }
 

@@ -666,3 +666,20 @@ TEST("an escaped value expands to the text") {
     CHECK_EQ(table.get("PATH_OF_PROJECT"), text);
   }
 }
+
+TEST("a path setting is not split in a list") {
+  settings::Table table;
+  table.push("SRCROOT", settings::escapeValue("/a b/it's $(x)"));
+  table.push("NAME", "c d");
+  table.push("MINE", "$(SRCROOT)/in $(NAME)");
+  table.push("LIST", "$(MINE) '$(SRCROOT)' e\\ f");
+  const std::vector<std::string> items = {"/a b/it's $(x)/in", "c", "d",
+                                          "/a b/it's $(x)", "e f"};
+  CHECK(table.getList("LIST") == items);
+  CHECK(table.expandList("$(LIST)") == items);
+  // The value itself is not changed.
+  CHECK_EQ(table.get("MINE"), "/a b/it's $(x)/in c d");
+
+  table.push("LIST", "$(SRCROOT)");
+  CHECK_EQ(table.getList("LIST").size(), 1u);
+}
