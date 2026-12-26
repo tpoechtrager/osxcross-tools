@@ -21,11 +21,13 @@
 #include <memory>
 #include <set>
 
-#include "bundle/bundle.h"
+#include "common/codesign/bundle/bundle.h"
+#include "common/codesign/bundle/detached.h"
+#include "common/codesign/bundle/verify.h"
 #include "bundle/changes.h"
 #include "bundle/code.h"
 #include "bundle/detached.h"
-#include "bundle/structure.h"
+#include "common/codesign/bundle/structure.h"
 #include "common/crypto/cms/cms.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"

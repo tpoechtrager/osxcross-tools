@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_BUNDLE_BUNDLE_H
-#define OSXCROSS_CODESIGN_BUNDLE_BUNDLE_H
+#ifndef OSXCROSS_COMMON_CODESIGN_BUNDLE_BUNDLE_H
+#define OSXCROSS_COMMON_CODESIGN_BUNDLE_BUNDLE_H
 
 // The layout of bundles ("Bundle Programming Guide" and TN2206):
 //
@@ -76,4 +76,4 @@ bool openBundle(const std::string &path, const std::string &version,
 
 } // namespace bundle
 
-#endif // OSXCROSS_CODESIGN_BUNDLE_BUNDLE_H
+#endif // OSXCROSS_COMMON_CODESIGN_BUNDLE_BUNDLE_H

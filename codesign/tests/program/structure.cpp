@@ -21,7 +21,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "bundle/structure.h"
+#include "common/codesign/bundle/structure.h"
 #include "common/base/util/file.h"
 #include "harness/bundles.h"
 #include "harness/program.h"

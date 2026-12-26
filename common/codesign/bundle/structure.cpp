@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,15 +8,15 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "bundle/structure.h"
+#include "common/codesign/bundle/structure.h"
 
 #include <cerrno>
 #include <vector>
 
-#include "bundle/detached.h"
+#include "common/codesign/bundle/detached.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 

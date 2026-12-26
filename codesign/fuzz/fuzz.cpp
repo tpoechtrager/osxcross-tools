@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 
-#include "bundle/bundle.h"
-#include "bundle/resources.h"
+#include "common/codesign/bundle/bundle.h"
+#include "common/codesign/bundle/resources.h"
 #include "common/base/plist/plist.h"
 #include "display/display.h"
 #include "dmg/dmg.h"

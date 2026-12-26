@@ -18,7 +18,8 @@
 
 #include <unistd.h>
 
-#include "bundle/resources.h"
+#include "common/codesign/bundle/resources.h"
+#include "common/codesign/bundle/verify.h"
 #include "harness/bundles.h"
 #include "harness/csverify.h"
 #include "harness/program.h"

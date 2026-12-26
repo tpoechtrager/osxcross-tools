@@ -78,6 +78,7 @@ The other parts use this interface:
 | `signature/` | Embedded and detached signatures, CodeDirectory, entitlements and launch constraints |
 | `requirements/` | Compiles, decompiles and evaluates code requirements |
 | `verify/` | Checks signatures, and selects the architectures and the CodeDirectory to show |
+| `bundle/` | Reads the layout of apps and frameworks, and checks their signature with all resources and nested code |
 
 The signing process and the options are in the tool `codesign`.
 
@@ -145,7 +146,7 @@ The [coding style](../../CODING_STYLE.md#layers-and-includes) has the complete r
 
 - `base`: the directories `platform`, `plist`, `json`, `xml`, `http` and `util` form the lowest layer.  
   `macho`, `hmap` and `udif` can use them. `xml` only uses `util`.
-- `codesign`: `requirements` can use `blob`, `signature` can use both, and `verify` can use all three.
+- `codesign`: `requirements` can use `blob`, `signature` can use both, `verify` can use these three, and `bundle` can use all of them.
 - `formats`: `archive` can use `compress`. `image` can use both. `extract` can use `compress` and `archive`.
 
 Only one place includes the headers of an external library:

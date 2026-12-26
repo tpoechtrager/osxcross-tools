@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "bundle/detached.h"
+#include "common/codesign/bundle/detached.h"
 
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"

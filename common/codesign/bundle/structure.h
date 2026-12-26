@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_BUNDLE_STRUCTURE_H
-#define OSXCROSS_CODESIGN_BUNDLE_STRUCTURE_H
+#ifndef OSXCROSS_COMMON_CODESIGN_BUNDLE_STRUCTURE_H
+#define OSXCROSS_COMMON_CODESIGN_BUNDLE_STRUCTURE_H
 
 // The parts of a bundle that CodeResources does not seal: what is next to
 // Contents/ or Versions/, and the files of the signature. The rules are those
@@ -22,7 +22,7 @@
 
 #include <string>
 
-#include "bundle/bundle.h"
+#include "common/codesign/bundle/bundle.h"
 #include "common/codesign/verify/signature.h"
 
 namespace bundle {
@@ -61,4 +61,4 @@ bool hasOwnContents(const Bundle &bundle);
 
 } // namespace bundle
 
-#endif // OSXCROSS_CODESIGN_BUNDLE_STRUCTURE_H
+#endif // OSXCROSS_COMMON_CODESIGN_BUNDLE_STRUCTURE_H

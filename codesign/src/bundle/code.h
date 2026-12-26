@@ -14,15 +14,13 @@
 #ifndef OSXCROSS_CODESIGN_BUNDLE_CODE_H
 #define OSXCROSS_CODESIGN_BUNDLE_CODE_H
 
-// Signing and checking bundles and the code nested in them.
+// Signing bundles and the code nested in them.
 
-#include <functional>
 #include <string>
-#include <vector>
 
 #include "bundle/resources.h"
+#include "common/base/util/bytes.h"
 #include "sign/options.h"
-#include "common/codesign/verify/macho.h"
 
 namespace bundle {
 
@@ -58,38 +56,6 @@ struct SignOptions {
 // a file fails, restore earlier files in reverse order.
 bool signBundle(const std::string &path, const SignOptions &options,
                 std::string &error);
-
-struct VerifyResult {
-  VerifyResult() : nestedCodeModified(false), invalidSymlink(false) {}
-
-  bool isValid() const {
-    return code.status == verify::VALID && problems.empty();
-  }
-
-  verify::Result code;               // the main code, or nested code
-  std::vector<std::string> problems; // of the sealed resources
-  // The first problem is nested code that does not match its seal.
-  bool nestedCodeModified;
-  // The first problem is a symbolic link that --strict=symlinks rejects.
-  bool invalidSymlink;
-  std::string subcomponent;          // nested code that failed
-  // "--prepared:<path>" and "--validated:<path>" for each nested code
-  // that was checked, as Apple's codesign prints them from -vvv on.
-  std::vector<std::string> progress;
-};
-
-// Checks a bundle: its main executable with Info.plist and CodeResources
-// (or the files of detached.h), the files that CodeResources seals and
-// the signatures of the nested code; with 'deep', the nested code
-// completely, with the code nested in it. Paths in the result are
-// absolute and keep Versions/Current, as with Apple's codesign. Apple's
-// codesign checks nested code concurrently, so the order of its progress
-// lines and which of several failures it reports changes from run to run;
-// here they follow the order of the files.
-bool verifyBundle(const std::string &path, bool deep,
-                  const std::string &bundleVersion,
-                  const verify::Options &codeOptions, VerifyResult &result,
-                  std::string &error);
 
 // The identifier in the signature of the first architecture of a Mach-O
 // file, or an empty string.

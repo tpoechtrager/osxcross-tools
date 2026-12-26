@@ -14,53 +14,17 @@
 #ifndef OSXCROSS_CODESIGN_BUNDLE_DETACHED_H
 #define OSXCROSS_CODESIGN_BUNDLE_DETACHED_H
 
-// The signature of a bundle without a main executable. Apple's codesign
-// signs its Info.plist as the code and keeps each blob of the signature in
-// a file of _CodeSignature/, next to CodeResources. See
-// common/codesign/signature/separate.h for the names.
+// Writing and removing the signature of a bundle without a main executable
+// (common/codesign/bundle/detached.h).
 
 #include <string>
-#include <vector>
 
-#include "bundle/bundle.h"
 #include "common/base/util/bytes.h"
-#include "common/codesign/signature/embedded.h"
-#include "common/codesign/verify/signature.h"
+#include "common/codesign/bundle/bundle.h"
 
 namespace bundle {
 
 class Changes;
-
-// What the names of the extended attributes start with that hold the
-// signature of a file that is not Mach-O.
-extern const char AttributePrefix[];
-
-// Whether 'data', which is Mach-O, has only relocatable objects and static
-// archives. They are signed as files that are not Mach-O, even when a
-// universal header wraps them.
-bool isObjectOrArchive(const util::Bytes &data);
-
-// Reads that signature: NOT_SIGNED without one, INVALID with 'error' for a
-// damaged one.
-verify::Status readAttributeSignature(const std::string &path,
-                                      signature::EmbeddedSignature &embedded,
-                                      std::string &error);
-
-// The files in _CodeSignature that hold the signature of the Info.plist.
-void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths);
-
-// True if the bundle has _CodeSignature/CodeDirectory.
-bool hasDetachedSignature(const Bundle &bundle);
-
-// Whether a file of _CodeSignature/ with this name holds a blob of the
-// signature.
-bool isDetachedFile(const std::string &name);
-
-// Reads the files as one signature. Fails with "code object is not signed
-// at all" without _CodeSignature/CodeDirectory.
-bool readDetachedSignature(const Bundle &bundle,
-                           signature::EmbeddedSignature &embedded,
-                           std::string &error);
 
 bool prepareDetachedSignature(const Bundle &bundle,
                               const util::Bytes &superBlob,

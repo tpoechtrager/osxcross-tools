@@ -13,9 +13,9 @@
 
 // The rules of a CodeResources file.
 
-#include "bundle/resources.h"
+#include "common/codesign/bundle/resources.h"
 
-#include "bundle/bundle.h"
+#include "common/codesign/bundle/bundle.h"
 #include "harness/bundles.h"
 #include "test-framework/test.h"
 

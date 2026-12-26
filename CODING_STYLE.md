@@ -104,7 +104,7 @@ library may include its own headers and those of the dependencies below.
 |---|---|---|
 | `base` | None | `plist`, `util`, `platform`, `http`, `json` and `xml` may use each other, except that `xml` may use only `util`. Each of `macho`, `hmap` and `udif` may use those six. |
 | `crypto` | `base` | Keep backend selection and backend conditionals here. |
-| `codesign` | `crypto`, `base` | `blob` uses only the base. `requirements` may use `blob`, `signature` may use both, and `verify` may use all three. |
+| `codesign` | `crypto`, `base` | `blob` uses only the base. `requirements` may use `blob`, `signature` may use both, `verify` may use these three, and `bundle` may use all of them. |
 | `resources` (`formats/resources/`) | `base` | Uses no other library. |
 | `formats` | `crypto`, `base` | `compress` uses neither sibling. `archive` may use `compress`, `image` may use both, and `extract` may use `compress` and `archive`. |
 
