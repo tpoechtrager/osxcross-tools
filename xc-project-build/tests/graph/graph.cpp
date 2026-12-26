@@ -133,7 +133,10 @@ TEST("dependencies on targets of another project") {
                 "RP = { isa = PBXReferenceProxy; path = libother.a;"
                 " remoteRef = Y; sourceTree = BUILT_PRODUCTS_DIR; };\n"
                 "Y = { isa = PBXContainerItemProxy; containerPortal = L;"
-                " proxyType = 2; remoteGlobalIDString = Tother; };\n",
+                // As Xcode writes it: the ID of the product, and a remoteInfo
+                // that no target has as its name any more.
+                " proxyType = 2; remoteGlobalIDString = Fother;\n"
+                " remoteInfo = renamed; };\n",
             dir + "/App.xcodeproj"),
       parse("R = { isa = PBXProject; targets = (Tlib, Tother); };\n" +
                 target("lib", "") + target("other", ""),

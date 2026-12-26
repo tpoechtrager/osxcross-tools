@@ -82,10 +82,17 @@ struct Builder {
     auto target = project->targetObjects.find(
         proxy->second.remoteGlobalIDString);
 
-    if (target == project->targetObjects.end())
-      return Key(project, project->findTarget(proxy->second.remoteInfo));
+    if (target != project->targetObjects.end())
+      return Key(project, &target->second);
 
-    return Key(project, &target->second);
+    // The proxy of a PBXReferenceProxy names the product, and remoteInfo can
+    // be an earlier name of the target.
+    for (const project::Target *product : project->getTargets()) {
+      if (product->productReference == proxy->second.remoteGlobalIDString)
+        return Key(project, product);
+    }
+
+    return Key(project, project->findTarget(proxy->second.remoteInfo));
   }
 
   // The targets of the projects whose product has this file name.
