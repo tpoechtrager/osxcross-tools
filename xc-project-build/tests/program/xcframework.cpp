@@ -101,6 +101,15 @@ TEST("a build takes the libraries of the platform") {
                              "flags --generate-entitlement-der " +
                                  frameworks + "/libPlain.dylib\n");
 
+  // Only the embedded copies are stripped, not what is linked or the
+  // libraries in the XCFrameworks.
+  const std::string stripped = harness::readToolLog("strip");
+  CHECK_CONTAINS(stripped, frameworks + "/libPlain.dylib\n");
+  CHECK_CONTAINS(stripped, frameworks + "/Dyn.framework/Versions/A/Dyn\n");
+  CHECK_NOT_CONTAINS(stripped, project + "/Libs");
+  CHECK_NOT_CONTAINS(stripped, products + "/lib");
+  CHECK_NOT_CONTAINS(stripped, products + "/Dyn.framework");
+
   // The XCFrameworks are not copied again.
   const ut::RunResult again = build(project, {"-scheme", "App", "ARCHS=arm64"});
   CHECK_EQ(again.exitCode, 0);

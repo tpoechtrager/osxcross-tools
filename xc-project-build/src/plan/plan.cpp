@@ -1384,8 +1384,11 @@ struct Planner {
 
     // The program of the toolchain; the strip of Apple's toolchain is the
     // one that xcrun finds.
-    append(c, {"-strip-unsigned-binaries", "-strip-deterministic",
-               "-strip-tool", "strip", "-resolve-src-symlinks"});
+    if (isYes(table, "COPY_PHASE_STRIP"))
+      append(c, {"-strip-unsigned-binaries", "-strip-deterministic",
+                 "-strip-tool", "strip"});
+
+    c.push_back("-resolve-src-symlinks");
 
     if (phase)
       c.push_back("-remove-static-executable");

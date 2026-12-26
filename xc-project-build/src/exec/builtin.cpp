@@ -20,9 +20,13 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/plist/openstep.h"
+#include "common/base/macho/file.h"
+#include "common/base/macho/image.h"
 #include "common/base/plist/plist.h"
+#include "common/base/platform/process.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "common/codesign/signature/embedded.h"
 #include "common/codesign/signature/entitlements.h"
 #include "exec/info-plist.h"
 #include "exec/resources.h"
@@ -148,17 +152,129 @@ bool runMergeInfoPlist(const std::vector<std::string> &args,
   return writeContent(args[1], output, error);
 }
 
+// True for an executable, a library or a bundle without a signature and
+// for a static library. A signature that only the linker wrote does not
+// count, as with Xcode.
+bool canStrip(const std::string &path) {
+  util::Bytes data;
+  macho::Container container;
+  std::string error;
+
+  if (!util::readFile(path, data))
+    return false;
+
+  if (util::startsWith(util::toString(data), "!<arch>\n"))
+    return true;
+
+  if (!macho::isMachO(data) ||
+      !macho::parseContainer(data, container, error))
+    return false;
+
+  for (const macho::Slice &slice : container.slices) {
+    const util::Bytes bytes(data.begin() + slice.offset,
+                            data.begin() + slice.offset + slice.size);
+    macho::Image image;
+    signature::EmbeddedSignature embedded;
+
+    if (util::startsWith(util::toString(bytes), "!<arch>\n"))
+      continue;
+
+    // MH_EXECUTE, MH_DYLIB and MH_BUNDLE.
+    if (!macho::parseImage(bytes, image, error) ||
+        (image.fileType != 2 && image.fileType != 6 && image.fileType != 8))
+      return false;
+
+    if (image.hasSignature &&
+        (!signature::readEmbeddedSignature(bytes, image, embedded, error) ||
+         !embedded.isLinkerSigned()))
+      return false;
+  }
+
+  return true;
+}
+
+// The files of a copy that are stripped: a file itself, or the executable
+// of a bundle or framework.
+std::vector<std::string> getStripCandidates(const std::string &destination) {
+  platform::FileInfo info;
+
+  if (!platform::getFileInfo(destination, /*followLinks=*/false, info))
+    return {};
+
+  if (info.type == platform::FILE_REGULAR)
+    return {destination};
+
+  if (info.type != platform::FILE_DIRECTORY)
+    return {};
+
+  std::string name = util::getBaseName(destination);
+  const size_t dot = name.rfind('.');
+
+  if (dot == std::string::npos)
+    return {};
+
+  name.resize(dot);
+  std::vector<std::string> dirs = {destination,
+                                   destination + "/Contents/MacOS"};
+  std::vector<std::string> versions;
+
+  if (util::listDirectory(destination + "/Versions", versions)) {
+    for (const std::string &version : versions)
+      dirs.push_back(destination + "/Versions/" + version);
+  }
+
+  std::vector<std::string> files;
+
+  // A link, such as Versions/Current, is another name of a file.
+  for (const std::string &dir : dirs) {
+    platform::FileInfo dirInfo, fileInfo;
+    const std::string file = util::joinPath(dir, name);
+
+    if (platform::getFileInfo(dir, /*followLinks=*/false, dirInfo) &&
+        dirInfo.type == platform::FILE_DIRECTORY &&
+        platform::getFileInfo(file, /*followLinks=*/false, fileInfo) &&
+        fileInfo.type == platform::FILE_REGULAR)
+      files.push_back(file);
+  }
+
+  return files;
+}
+
+// Removes the debug symbols of a copy, as -strip-unsigned-binaries does.
+bool stripCopy(const std::string &destination, std::string &error) {
+  for (const std::string &file : getStripCandidates(destination)) {
+    if (!canStrip(file))
+      continue;
+
+    platform::Process process;
+
+    if (!platform::startProcess({"xcrun", "strip", "-D", "-S", file},
+                                util::getDirName(file), {}, process, error))
+      return false;
+
+    platform::waitForAny({&process});
+
+    if (process.exitCode != 0) {
+      error = process.output + "unable to strip '" + file + "'";
+      return false;
+    }
+  }
+
+  return true;
+}
+
 // builtin-copy [options] <source>... <directory>: copies each source into
 // the directory, replacing what is there. -exclude names a pattern of
 // names to leave out; -resolve-src-symlinks copies what a source that is a
 // symbolic link points to, which can be a link again. With -rename, the last
-// argument is the path of the copy. Stripping is not done: the binaries that
-// a build copies are signed, and Xcode does not strip those either.
+// argument is the path of the copy. -strip-unsigned-binaries removes the
+// debug symbols of the binaries that are not signed.
 bool runCopy(const std::vector<std::string> &args, std::string &error) {
   std::vector<std::string> excludes;
   std::vector<std::string> paths;
   bool resolve = false;
   bool rename = false;
+  bool strip = false;
 
   for (size_t i = 1; i < args.size(); ++i) {
     const std::string &arg = args[i];
@@ -173,6 +289,8 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
       resolve = true;
     } else if (arg == "-rename") {
       rename = true;
+    } else if (arg == "-strip-unsigned-binaries") {
+      strip = true;
     } else if (!util::startsWith(arg, "-")) {
       paths.push_back(arg);
     }
@@ -228,6 +346,9 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
       error = "unable to copy '" + path + "' to '" + destination + "'";
       return false;
     }
+
+    if (strip && !stripCopy(destination, error))
+      return false;
   }
 
   return true;
