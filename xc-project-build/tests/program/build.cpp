@@ -16,6 +16,7 @@
 // kinds and titles of the steps and the result lines follow the logs of
 // Apple's xcodebuild 26.6.
 
+#include <csignal>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
+#include "common/base/platform/lock.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "harness/program.h"
@@ -73,6 +75,24 @@ std::string getKinds(const std::string &log) {
   }
 
   return kinds;
+}
+
+// A copy of the names project whose script phase runs the text with sh. The
+// path of the program is in $PROGRAM.
+std::string copyProjectWithScript(const std::string &text) {
+  const std::string dir = harness::copyProject("names");
+  const std::string file = dir + "/names.xcodeproj/project.pbxproj";
+  const std::string script =
+      "echo \\\"$TARGET_NAME\\\" > \\\"$SCRIPT_OUTPUT_FILE_0\\\"";
+  std::string project;
+  REQUIRE(ut::readFile(file, project));
+  REQUIRE(project.find(script) != std::string::npos);
+  project.replace(project.find(script), script.size(),
+                  "exec sh \\\"$SRCROOT/phase.sh\\\"");
+  REQUIRE(ut::writeFile(file, project));
+  REQUIRE(ut::writeFile(dir + "/phase.sh",
+                        "PROGRAM='" + harness::programPath() + "'\n" + text));
+  return dir;
 }
 
 } // unnamed namespace
@@ -402,6 +422,77 @@ TEST("clean keeps TARGET_TEMP_DIR outside of the build directories") {
     args.pop_back();
     CHECK_CONTAINS(getKinds(build(dir, args).out), "CompileC,Ld,");
   }
+}
+
+// Xcode 27.3 waits five seconds for its database and fails with "database is
+// locked" then. It lets a clean delete the directory of a running build.
+TEST("another build has OBJROOT locked") {
+  const std::string dir = harness::copyProject("tool");
+  const std::vector<std::string> args = {"-alltargets", "ARCHS=x86_64"};
+  const std::string error = "xcodebuild: error: the build directory '" + dir +
+                            "/build' is locked: another build or clean is "
+                            "running in it\n";
+  REQUIRE(build(dir, args).exitCode == 0);
+  touchLater(dir + "/main.c");
+  platform::DirectoryLock lock;
+  REQUIRE(lock.lock(dir + "/build"));
+
+  ut::RunResult result = build(dir, args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_EQ(result.err, error + "** BUILD FAILED **\n\n");
+  CHECK_EQ(getKinds(result.out), "");
+
+  std::vector<std::string> other = args;
+  other.push_back("clean");
+  result = build(dir, other);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_EQ(result.err, error);
+  CHECK_CONTAINS(result.out, "** CLEAN FAILED **");
+  CHECK(util::pathExists(dir + "/build/Release/tool"));
+
+  // These only read.
+  for (const std::string option :
+       {"-list", "-showBuildSettings", "-dry-run"}) {
+    ut::Context context(option);
+    CHECK_EQ(build(dir, {option}).exitCode, 0);
+  }
+
+  other.back() = "OBJROOT=" + dir + "/other";
+  CHECK_EQ(build(dir, other).exitCode, 0);
+
+  lock.unlock();
+  CHECK_CONTAINS(getKinds(build(dir, args).out), "CompileC,Ld");
+}
+
+TEST("a script phase that builds the same project") {
+  // As with Xcode, it needs another OBJROOT.
+  const std::string dir = copyProjectWithScript(
+      "[ -z \"$NESTED\" ] || exit 0\n"
+      "NESTED=1; export NESTED\n"
+      "for dir in build other; do\n"
+      "  \"$PROGRAM\" -alltargets OBJROOT=\"$SRCROOT/$dir\" build "
+      "> $dir.log 2>&1\n"
+      "  echo $? > $dir.status\n"
+      "done\n");
+  REQUIRE(build(dir, {"-alltargets", "ARCHS=x86_64"}).exitCode == 0);
+  std::string text;
+  REQUIRE(ut::readFile(dir + "/build.status", text));
+  CHECK_EQ(text, "65\n");
+  REQUIRE(ut::readFile(dir + "/build.log", text));
+  CHECK_CONTAINS(text, "the build directory '" + dir + "/build' is locked");
+  REQUIRE(ut::readFile(dir + "/other.status", text));
+  CHECK_EQ(text, "0\n");
+}
+
+TEST("a program that a script leaves behind does not keep the lock") {
+  const std::string dir = copyProjectWithScript(
+      "sleep 60 > /dev/null 2>&1 &\necho $! > pid\n");
+  const std::vector<std::string> args = {"-alltargets", "ARCHS=x86_64"};
+  CHECK_EQ(build(dir, args).exitCode, 0);
+  CHECK_EQ(build(dir, args).exitCode, 0);
+  std::string pid;
+  REQUIRE(ut::readFile(dir + "/pid", pid));
+  CHECK_EQ(kill(std::stoi(pid), SIGKILL), 0);
 }
 
 TEST("clean of a scheme with an odd TARGET_TEMP_DIR") {

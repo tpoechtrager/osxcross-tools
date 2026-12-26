@@ -107,4 +107,36 @@ bool isMarkedBuildDirectory(const std::string &path) {
           text.substr(end + 1) == util::getRealPath(dir) + "\n");
 }
 
+bool BuildLock::lock(const std::string &objRoot, std::string &error) {
+  std::unique_ptr<platform::DirectoryLock> lock(new platform::DirectoryLock);
+  platform::FileInfo info;
+
+  if (objRoot.empty() || holds(objRoot))
+    return true;
+
+  if (!lock->lock(objRoot)) {
+    if (errno == ENOENT)
+      return true;
+
+    if (errno == EWOULDBLOCK) {
+      error = "the build directory '" + objRoot +
+              "' is locked: another build or clean is running in it";
+      return false;
+    }
+  }
+
+  if (platform::getFileInfo(objRoot, /*followLinks=*/true, info)) {
+    locked.insert(std::make_pair(info.device, info.file));
+    locks.push_back(std::move(lock));
+  }
+
+  return true;
+}
+
+bool BuildLock::holds(const std::string &objRoot) const {
+  platform::FileInfo info;
+  return platform::getFileInfo(objRoot, /*followLinks=*/true, info) &&
+         locked.count(std::make_pair(info.device, info.file));
+}
+
 } // namespace exec

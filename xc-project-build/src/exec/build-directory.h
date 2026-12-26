@@ -32,9 +32,14 @@
 // A copy of the directory has another inode and path and does not count as
 // marked, but a directory that was renamed or restored in its place does.
 
+#include <cstdint>
+#include <memory>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "common/base/platform/lock.h"
 #include "settings/table.h"
 
 namespace exec {
@@ -51,6 +56,24 @@ bool makeBuildDirectory(const std::string &path, std::string &error);
 // If the directory has the mark. On macOS, that of Xcode counts, too. A
 // symbolic link is never marked.
 bool isMarkedBuildDirectory(const std::string &path);
+
+// Keeps other builds and cleans out of the OBJROOTs of a build, as long as the
+// object exists.
+class BuildLock {
+public:
+  // Does not wait: false with a message if another process has the directory
+  // locked. Does nothing if this object has it locked already, or if the
+  // directory does not exist.
+  bool lock(const std::string &objRoot, std::string &error);
+
+  // If the directory that is there now was locked. True as well on a file
+  // system without locks, where nothing keeps other builds out.
+  bool holds(const std::string &objRoot) const;
+
+private:
+  std::set<std::pair<uint64_t, uint64_t>> locked; // device and inode
+  std::vector<std::unique_ptr<platform::DirectoryLock>> locks;
+};
 
 } // namespace exec
 

@@ -70,5 +70,12 @@ On macOS, directories that Xcode created count as marked.
 Build directories of older versions have no mark. Delete them yourself.  
 Files outside of the build directories stay, such as outputs of scripts next to the sources.
 
+Only one build or `clean` can run in an `OBJROOT` at a time.  
+A second one stops at once with an error and status 65.
+This includes a script phase that builds the same project.  
+Set another `OBJROOT` for builds that run at the same time.  
+On file systems without `flock()` for directories, such as NFS,
+overlapping builds are not detected.
+
 If a compilation fails, other sources can still compile.  
 The build skips linking, lists the failed steps on standard error and exits with status 65.

@@ -629,7 +629,9 @@ int build(const Options &options, const project::Container &container,
       return FAILED;
     }
 
-    if (!exec::makeBuildDirectories(targets, error)) {
+    exec::BuildLock lock;
+
+    if (!exec::prepareBuild(targets, lock, error)) {
       printError(error);
       std::cerr << "** BUILD FAILED **\n\n" << std::flush;
       return FAILED;

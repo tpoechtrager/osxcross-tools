@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include "exec/build-directory.h"
 #include "plan/plan.h"
 #include "settings/table.h"
 
@@ -63,11 +64,12 @@ struct Options {
 std::vector<std::string> runBuild(const std::vector<Target> &targets,
                                   const Options &options, std::ostream &out);
 
-// Creates the build directories of the targets before a build, with the mark
-// that cleanBuild() looks for (src/exec/build-directory.h). False with a
-// message if one cannot be created.
-bool makeBuildDirectories(const std::vector<Target> &targets,
-                          std::string &error);
+// Creates the build directories of the targets, with the mark that
+// cleanBuild() looks for (src/exec/build-directory.h), and locks the OBJROOTs.
+// Call it before runBuild(). False with a message if a directory cannot be
+// created or is locked.
+bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
+                  std::string &error);
 
 // Removes what a build made. Without a scheme (derivedData is empty), the
 // build directories go as a whole, as Apple's xcodebuild removes build/
@@ -76,9 +78,10 @@ bool makeBuildDirectories(const std::vector<Target> &targets,
 // (TARGET_TEMP_DIR). Outputs outside of the build directories always stay.
 //
 // False with a message, and nothing is removed, if one of the build
-// directories is not marked as created by a build, or if a directory to remove
-// has the sources of a target in it. As with Xcode, directories in
-// derivedData, the DerivedData directory of a scheme, need no mark.
+// directories is not marked as created by a build, if a directory to remove
+// has the sources of a target in it, or if a build is running in an OBJROOT.
+// As with Xcode, directories in derivedData, the DerivedData directory of a
+// scheme, need no mark.
 bool cleanBuild(const std::vector<Target> &targets,
                 const std::string &derivedData, std::string &error);
 

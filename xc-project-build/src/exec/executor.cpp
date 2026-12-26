@@ -848,8 +848,8 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
   return Executor(targets, options, out).run();
 }
 
-bool makeBuildDirectories(const std::vector<Target> &targets,
-                          std::string &error) {
+bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
+                  std::string &error) {
   // Sorted, so that a directory comes before those in it.
   std::set<std::string> dirs;
 
@@ -858,16 +858,39 @@ bool makeBuildDirectories(const std::vector<Target> &targets,
       dirs.insert(dir);
   }
 
-  for (const std::string &dir : dirs) {
-    if (!makeBuildDirectory(dir, error))
-      return false;
-  }
+  // A clean that is about to end can remove the directories before they are
+  // locked. With the locks, all of them are created again.
+  for (bool haveLocks = false;;) {
+    for (const std::string &dir : dirs) {
+      if (!makeBuildDirectory(dir, error))
+        return false;
+    }
 
-  return true;
+    if (haveLocks)
+      return true;
+
+    haveLocks = true;
+
+    for (const Target &target : targets) {
+      const std::string objRoot = target.table.get("OBJROOT");
+
+      if (!lock.lock(objRoot, error))
+        return false;
+
+      haveLocks &= objRoot.empty() || lock.holds(objRoot);
+    }
+  }
 }
 
 bool cleanBuild(const std::vector<Target> &targets,
                 const std::string &derivedData, std::string &error) {
+  BuildLock lock;
+
+  for (const Target &target : targets) {
+    if (!lock.lock(target.table.get("OBJROOT"), error))
+      return false;
+  }
+
   std::vector<std::string> sources;
 
   for (const Target &target : targets) {
@@ -895,8 +918,14 @@ bool cleanBuild(const std::vector<Target> &targets,
   std::vector<std::string> paths;
 
   for (const Target &target : targets) {
+    const std::string objRoot = target.table.get("OBJROOT");
+
     for (const std::string &dir : getBuildDirectories(target.table)) {
       if (dir.empty() || !util::pathExists(dir))
+        continue;
+
+      // A build that started just now created it.
+      if (dir == objRoot && !lock.holds(dir))
         continue;
 
       const std::string real = util::getRealPath(dir);
@@ -973,10 +1002,10 @@ bool cleanBuild(const std::vector<Target> &targets,
   // The outputs outside of the build directories are still there, so that
   // their steps run again only without a record.
   for (const Target &target : targets) {
-    const std::string stateFile =
-        State::getPath(target.table.get("OBJROOT"));
+    const std::string objRoot = target.table.get("OBJROOT");
+    const std::string stateFile = State::getPath(objRoot);
 
-    if (!util::pathExists(stateFile))
+    if (!lock.holds(objRoot) || !util::pathExists(stateFile))
       continue;
 
     State state;
