@@ -32,8 +32,9 @@ public:
   DirectoryLock &operator=(const DirectoryLock &) = delete;
 
   // Does not wait. False with errno set: EWOULDBLOCK if someone has the lock,
-  // also another object of this process. Other values mean that the directory
-  // cannot be opened or that the file system has no such locks, as with NFS.
+  // also another object of this process. ESTALE if the directory is replaced
+  // every time it is locked. Other values mean that the directory cannot be
+  // opened or that the file system has no such locks, as with NFS.
   bool lock(const std::string &path);
   void unlock();
 

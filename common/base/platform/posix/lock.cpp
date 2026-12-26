@@ -25,7 +25,8 @@ namespace platform {
 bool DirectoryLock::lock(const std::string &path) {
   unlock();
 
-  for (;;) {
+  // The limit is for file systems whose inode numbers change.
+  for (int attempt = 0; attempt < 100; ++attempt) {
     fd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 
     if (fd < 0)
@@ -54,6 +55,9 @@ bool DirectoryLock::lock(const std::string &path) {
     errno = error;
     return false;
   }
+
+  errno = ESTALE;
+  return false;
 }
 
 void DirectoryLock::unlock() {
