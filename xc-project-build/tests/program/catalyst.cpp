@@ -217,3 +217,29 @@ TEST("catalyst: showdestinations") {
       result.out,
       "\t\t{ platform:macOS, variant:Mac Catalyst, name:Any Mac }\n");
 }
+
+namespace {
+
+// The warning about TARGETED_DEVICE_FAMILY, for the target capp.
+std::string familyWarning(const std::string &value) {
+  return "TARGETED_DEVICE_FAMILY value " + value +
+         "does not contain any device family values compatible with the Mac "
+         "Catalyst platform.";
+}
+
+} // unnamed namespace
+
+TEST("catalyst: a warning without a device family of the Mac") {
+  const auto warnings = [](const std::string &families) {
+    return run({"-scheme", "capp", "-destination", Destination,
+                "TARGETED_DEVICE_FAMILY=" + families, "-dry-run"})
+        .err;
+  };
+
+  CHECK_CONTAINS(warnings("1"), familyWarning("(1) "));
+  CHECK_CONTAINS(warnings("1"), "(in target 'capp' from project 'catalyst')");
+  CHECK_NOT_CONTAINS(warnings("1"), "(in target 'ctool'");
+  CHECK_CONTAINS(warnings(""), familyWarning(""));
+  CHECK_NOT_CONTAINS(warnings("2"), "TARGETED_DEVICE_FAMILY");
+  CHECK_NOT_CONTAINS(warnings("6"), "TARGETED_DEVICE_FAMILY");
+}

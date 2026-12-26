@@ -354,6 +354,29 @@ void filterArchs(settings::Table &table, std::string &warning) {
   }
 }
 
+// Xcode warns for a bundle whose TARGETED_DEVICE_FAMILY has neither 2
+// (iPad) nor 6 (Mac); the Info.plist then gets 6.
+void checkCatalystFamilies(const project::Project &project,
+                           const project::Target &target,
+                           const settings::Table &table,
+                           std::vector<std::string> &warnings) {
+  const std::string families = table.get("TARGETED_DEVICE_FAMILY");
+
+  if (families.find('2') != std::string::npos ||
+      families.find('6') != std::string::npos)
+    return;
+
+  warnings.push_back(
+      std::string("TARGETED_DEVICE_FAMILY value ") +
+      (families.empty() ? "" : "(" + families + ") ") +
+      "does not contain any device family values compatible with the Mac "
+      "Catalyst platform. Please add one or more of the following values to "
+      "the TARGETED_DEVICE_FAMILY build setting to indicate the device "
+      "families supported by this target: '2' (indicating 'iPad'), '6' "
+      "(indicating 'Mac'). (in target '" +
+      target.name + "' from project '" + project.name + "')");
+}
+
 } // unnamed namespace
 
 std::string getConfiguration(const project::Project &project,
@@ -501,6 +524,9 @@ bool makeSettings(const project::Project &project,
 
   pushDerivedSettings(table);
   pushInstallSettings(request.action, !target.productType.empty(), table);
+
+  if (catalyst && table.isDefined("PRODUCT_BUNDLE_PACKAGE_TYPE"))
+    checkCatalystFamilies(project, target, table, result.warnings);
 
   // A scheme of a device platform builds for any device of the platform,
   // like Xcode for "Any iOS Device", which has no active architecture.

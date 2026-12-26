@@ -414,6 +414,28 @@ plist::Value getDeviceFamilies(const std::string &setting,
   return list;
 }
 
+// Mac Catalyst runs apps of the iPad idiom (2) or of the Mac idiom (6);
+// without either in TARGETED_DEVICE_FAMILY, Xcode takes the Mac idiom.
+void addCatalystKeys(plist::Value &dict, const settings::Table &table) {
+  // The families are numbers below 10, separated by commas.
+  const std::string families = table.get("TARGETED_DEVICE_FAMILY");
+  const bool pad = families.find('2') != std::string::npos;
+  const bool mac = families.find('6') != std::string::npos;
+
+  plist::Value list = plist::makeArray();
+  list.append(plist::makeInteger(pad && !mac ? 2 : 6));
+  dict.set("UIDeviceFamily", list);
+
+  if (table.get("PRODUCT_BUNDLE_PACKAGE_TYPE") != "APPL")
+    return;
+
+  for (const char *key :
+       {"NSSupportsAutomaticTermination", "NSSupportsSuddenTermination"}) {
+    if (!hasKey(dict, key))
+      dict.set(key, plist::makeBoolean(true));
+  }
+}
+
 } // unnamed namespace
 
 void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
@@ -449,8 +471,12 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
       dict.remove(key);
   }
 
+  // Mac Catalyst has an iOS deployment target; the Info.plist has the macOS
+  // version that follows from it.
   const std::string minimum =
-      table.get(table.get("DEPLOYMENT_TARGET_SETTING_NAME"));
+      table.get(platform == "macosx"
+                    ? std::string("MACOSX_DEPLOYMENT_TARGET")
+                    : table.get("DEPLOYMENT_TARGET_SETTING_NAME"));
 
   // The deployment target replaces an older LSMinimumSystemVersion of the
   // source, but not a newer one.
@@ -458,6 +484,10 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
     if (!minimum.empty() && !dict["LSMinimumSystemVersion"].isArray() &&
         !sdk::isVersionAtLeast(dict["LSMinimumSystemVersion"].string, minimum))
       dict.set("LSMinimumSystemVersion", plist::makeString(minimum));
+
+    if (table.isYes("IS_MACCATALYST"))
+      addCatalystKeys(dict, table);
+
     return;
   }
 

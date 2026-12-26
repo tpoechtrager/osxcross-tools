@@ -537,3 +537,38 @@ TEST("a source that cannot be read") {
       error));
   CHECK_CONTAINS(error, "unable to read the property list");
 }
+
+TEST("the Info.plist of a Mac Catalyst app") {
+  const auto process = [](const std::string &families) {
+    const settings::Table table =
+        makeTable("catalyst",
+                  {{"SDKROOT", "macosx"},
+                   {"SDK_VARIANT", "iosmac"},
+                   {"TARGETED_DEVICE_FAMILY", families}},
+                  "capp");
+    const std::string source = ut::tmpDir() + "/source.plist";
+    const std::string out = ut::tmpDir() + "/out.plist";
+    REQUIRE(ut::writeFile(source, "<plist><dict/></plist>"));
+    std::string error;
+    REQUIRE(exec::processInfoPlist(
+        {source, "-producttype", "com.apple.product-type.application",
+         "-platform", "macosx", "-o", out},
+        table, error));
+    return readPlist(out);
+  };
+
+  const plist::Value dict = process("1,2");
+  CHECK_EQ(dict["LSMinimumSystemVersion"].string, "12.0");
+  CHECK(dict["MinimumOSVersion"].type == plist::Value::NONE);
+  CHECK(dict["NSSupportsAutomaticTermination"].type == plist::Value::BOOLEAN);
+  CHECK(dict["NSSupportsSuddenTermination"].type == plist::Value::BOOLEAN);
+  REQUIRE(dict["UIDeviceFamily"].size() == 1);
+  CHECK_EQ(dict["UIDeviceFamily"][0].string, "2");
+
+  for (const char *families : {"6", "2,6", "1", ""}) {
+    ut::Context context(families);
+    const plist::Value other = process(families);
+    REQUIRE(other["UIDeviceFamily"].size() == 1);
+    CHECK_EQ(other["UIDeviceFamily"][0].string, "6");
+  }
+}
