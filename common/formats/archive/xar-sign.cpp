@@ -14,33 +14,23 @@
 #include "common/formats/archive/xar-sign.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
 
 #include "common/base/util/bytes.h"
-#include "common/base/util/civil-time.h"
 #include "common/base/util/text.h"
-#include "common/base/xml/writer.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/range.h"
 #include "common/formats/archive/xar.h"
-#include "common/formats/compress/zlib.h"
 
 namespace archive {
 
 namespace {
-
-const uint64_t CmsSlotSize = 6144;
-const uint64_t CmsSlotSizeStamped = 9216;
-const uint64_t ChecksumSize = 20;
-const size_t HeaderSize = 28;
 
 // A heap range that an element of the table refers to.
 struct Piece {
   xml::Element *offset; // the <offset> element, rewritten
   uint64_t oldOffset;
   uint64_t length;
-  uint64_t newOffset;
   std::string checksumStyle; // of <archived-checksum>, in lower case
   std::string checksum;      // hexadecimal, in lower case; may be empty
 };
@@ -72,14 +62,6 @@ xml::Element *findChild(xml::Element &element, const std::string &name) {
   return nullptr;
 }
 
-xml::Element makeElement(const std::string &name,
-                         const std::string &text = std::string()) {
-  xml::Element element;
-  element.name = name;
-  element.text = text;
-  return element;
-}
-
 // Finds the heap ranges below 'element': <data> and <ea> elements. Any
 // other element with an <offset> is refused, as it may be a range that
 // would have to move.
@@ -90,7 +72,6 @@ bool collectPieces(xml::Element &element, std::vector<Piece> &pieces,
       xml::Element *length = findChild(child, "length");
       Piece piece;
       piece.offset = offset;
-      piece.newOffset = 0;
 
       if (const xml::Element *checksum =
               findChild(child, "archived-checksum")) {
@@ -117,79 +98,14 @@ bool collectPieces(xml::Element &element, std::vector<Piece> &pieces,
   return true;
 }
 
-std::string formatTime(int64_t seconds) {
-  const util::CivilTime time = util::toCivilTime(seconds);
-  char buffer[64];
-  snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02dT%02d:%02d:%02d",
-           static_cast<long long>(time.year), time.month, time.day,
-           time.hour, time.minute, time.second);
-  return buffer;
-}
-
-// Base64 with a line feed after every 72 characters, as in <X509Certificate>
-// of Apple's tables.
-std::string wrapBase64(const util::Bytes &der) {
-  const std::string text = util::encodeBase64(util::toString(der));
-  std::string out;
-
-  for (size_t at = 0; at < text.size(); at += 72) {
-    if (at != 0)
-      out += '\n';
-
-    out += text.substr(at, 72);
-  }
-
-  return out;
-}
-
-xml::Element makeSignature(const std::string &name, const std::string &style,
-                           uint64_t offset, uint64_t size,
-                           const std::vector<util::Bytes> &certificates) {
-  xml::Element signature = makeElement(name);
-  signature.attributes.push_back({"style", style});
-  signature.children.push_back(makeElement("offset", std::to_string(offset)));
-  signature.children.push_back(makeElement("size", std::to_string(size)));
-  xml::Element keyInfo = makeElement("KeyInfo");
-  keyInfo.attributes.push_back({"xmlns", "http://www.w3.org/2000/09/xmldsig#"});
-  xml::Element data = makeElement("X509Data");
-
-  for (const util::Bytes &der : certificates)
-    data.children.push_back(makeElement("X509Certificate", wrapBase64(der)));
-
-  keyInfo.children.push_back(data);
-  signature.children.push_back(keyInfo);
-  return signature;
-}
-
-void putBE(std::string &out, uint64_t value, int bytes) {
-  for (int shift = (bytes - 1) * 8; shift >= 0; shift -= 8)
-    out += static_cast<char>((value >> shift) & 0xff);
-}
-
 } // unnamed namespace
 
 bool signXar(const Source &input, const XarSignSettings &settings,
              compress::Sink &output, std::string &error) {
-  if (settings.identity == nullptr || settings.identity->chain.empty()) {
-    error = "no signing identity";
+  XarWriter writer;
+
+  if (!writer.sign(settings, error))
     return false;
-  }
-
-  const x509::Identity &identity = *settings.identity;
-
-  if (identity.key.type != x509::RSA_KEY) {
-    error = "package signatures need an RSA key";
-    return false;
-  }
-
-  size_t rsaSize = identity.key.rsa.modulus.size();
-  const util::Bytes &modulus = identity.key.rsa.modulus;
-  size_t lead = 0;
-
-  while (lead < modulus.size() && modulus[lead] == 0)
-    ++lead;
-
-  rsaSize -= lead;
 
   XarReader reader;
   reader.setKeepTable(true);
@@ -205,8 +121,8 @@ bool signXar(const Source &input, const XarSignSettings &settings,
     return false;
   }
 
-  // The new table: creation-time, checksum, signature, x-signature, then
-  // what the old table had.
+  // What the old table had but its own creation time, checksum and
+  // signatures. Attributes and other elements, such as <subdoc>, stay.
   std::vector<xml::Element> kept;
 
   for (xml::Element &child : toc->children) {
@@ -215,16 +131,12 @@ bool signXar(const Source &input, const XarSignSettings &settings,
       kept.push_back(child);
   }
 
+  toc->children.swap(kept);
   std::vector<Piece> pieces;
-  xml::Element body = makeElement("toc");
-  body.children = kept;
 
-  if (!collectPieces(body, pieces, error))
+  if (!collectPieces(*toc, pieces, error))
     return false;
 
-  const uint64_t cmsSlot =
-      settings.timestamper ? CmsSlotSizeStamped : CmsSlotSize;
-  const uint64_t slotsEnd = ChecksumSize + rsaSize + cmsSlot;
   const uint64_t heapStart = reader.heapOffset();
   const uint64_t total = input.size();
   std::vector<size_t> order;
@@ -245,7 +157,6 @@ bool signXar(const Source &input, const XarSignSettings &settings,
     return pieces[a].oldOffset < pieces[b].oldOffset;
   });
 
-  uint64_t cursor = slotsEnd;
   uint64_t previousEnd = 0;
 
   for (size_t index : order) {
@@ -259,9 +170,13 @@ bool signXar(const Source &input, const XarSignSettings &settings,
     if (piece.length != 0)
       previousEnd = piece.oldOffset + piece.length;
 
-    piece.newOffset = cursor;
-    piece.offset->text = std::to_string(cursor);
-    cursor += piece.length;
+    const uint64_t from = heapStart + piece.oldOffset;
+    const uint64_t length = piece.length;
+    piece.offset->text = std::to_string(writer.addData(
+        length,
+        [&input, from, length](compress::Sink &sink, std::string &message) {
+          return copyRange(input, from, length, sink, message);
+        }));
   }
 
   // A member that does not match its checksum would give a signed package
@@ -284,104 +199,9 @@ bool signXar(const Source &input, const XarSignSettings &settings,
     }
   }
 
-  std::vector<util::Bytes> certificates;
-
-  for (const x509::Certificate &certificate : identity.chain)
-    certificates.push_back(certificate.der);
-
-  xml::Element checksum = makeElement("checksum");
-  checksum.attributes.push_back({"style", "sha1"});
-  checksum.children.push_back(makeElement("offset", "0"));
-  checksum.children.push_back(
-      makeElement("size", std::to_string(ChecksumSize)));
-
-  // Attributes and other elements, such as <subdoc>, stay.
-  xml::Element newToc = makeElement("toc");
-  newToc.attributes = toc->attributes;
-  newToc.children.push_back(
-      makeElement("creation-time", formatTime(settings.signingTime)));
-  newToc.children.push_back(checksum);
-  newToc.children.push_back(makeSignature("signature", "RSA", ChecksumSize,
-                                          rsaSize, certificates));
-  newToc.children.push_back(makeSignature("x-signature", "CMS",
-                                          ChecksumSize + rsaSize, cmsSlot,
-                                          certificates));
-  newToc.children.insert(newToc.children.end(), body.children.begin(),
-                         body.children.end());
-  xml::Element newRoot = makeElement("xar");
-  newRoot.attributes = root.attributes;
-
-  for (const xml::Element &child : root.children)
-    newRoot.children.push_back(&child == toc ? newToc : child);
-
-  std::string text;
-
-  if (!xml::write(newRoot, xml::WriteSettings(), text, error)) {
-    error = "cannot write the table of contents: " + error;
-    return false;
-  }
-
-  std::vector<uint8_t> compressed;
-
-  if (!compress::encodeZlib(settings.zlibLevel,
-                            reinterpret_cast<const uint8_t *>(text.data()),
-                            text.size(), compressed, error))
-    return false;
-
-  const util::Bytes digest = crypto::hash(crypto::SHA1, compressed);
-  util::Bytes rsaSignature;
-
-  if (!crypto::getBackend().signRSA(identity.key.rsa, crypto::SHA1,
-                                    digest.data(), digest.size(),
-                                    rsaSignature, error))
-    return false;
-
-  if (rsaSignature.size() != rsaSize) {
-    error = "the RSA signature has an unexpected size";
-    return false;
-  }
-
-  util::Bytes cms;
-
-  if (!cms::signPackage(identity, digest, settings.signingTime, cms, error,
-                        settings.timestamper))
-    return false;
-
-  if (cms.size() > cmsSlot) {
-    error = "the CMS signature (" + std::to_string(cms.size()) +
-            " bytes) does not fit into its slot of " +
-            std::to_string(cmsSlot) + " bytes";
-    return false;
-  }
-
-  cms.resize(static_cast<size_t>(cmsSlot), 0);
-
-  std::string head("xar!", 4);
-  putBE(head, HeaderSize, 2);
-  putBE(head, 1, 2);
-  putBE(head, compressed.size(), 8);
-  putBE(head, text.size(), 8);
-  putBE(head, 1, 4); // SHA-1
-
-  if (!output.write(reinterpret_cast<const uint8_t *>(head.data()),
-                    head.size()) ||
-      !output.write(compressed.data(), compressed.size()) ||
-      !output.write(digest.data(), digest.size()) ||
-      !output.write(rsaSignature.data(), rsaSignature.size()) ||
-      !output.write(cms.data(), cms.size())) {
-    error = "cannot write the output";
-    return false;
-  }
-
-  for (size_t index : order) {
-    const Piece &piece = pieces[index];
-
-    if (!copyRange(input, heapStart + piece.oldOffset, piece.length, output,
-                   error))
-      return false;
-  }
-
-  return true;
+  return writer.prepare(std::move(root), formatXarTime(settings.signingTime),
+                        error) &&
+         writer.write(output, error);
 }
 
 } // namespace archive

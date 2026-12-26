@@ -18,6 +18,7 @@
 #include <memory>
 
 #include "common/base/util/civil-time.h"
+#include "common/base/util/text.h"
 #include "common/base/xml/writer.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/xar.h"
@@ -27,6 +28,8 @@ namespace archive {
 
 namespace {
 
+const uint64_t CmsSlotSize = 6144;
+const uint64_t CmsSlotSizeStamped = 9216;
 const uint64_t ChecksumSize = 20;
 const uint16_t HeaderSize = 28;
 const uint32_t HeaderSha1 = 1;
@@ -44,6 +47,48 @@ xml::Element *findToc(xml::Element &root) {
   }
 
   return nullptr;
+}
+
+// Base64 with a line feed after every 72 characters, as in <X509Certificate>
+// of Apple's tables.
+std::string wrapBase64(const util::Bytes &der) {
+  const std::string text = util::encodeBase64(util::toString(der));
+  std::string out;
+
+  for (size_t at = 0; at < text.size(); at += 72) {
+    if (at != 0)
+      out += '\n';
+
+    out += text.substr(at, 72);
+  }
+
+  return out;
+}
+
+xml::Element makeSignature(const std::string &name, const std::string &style,
+                           uint64_t offset, uint64_t size,
+                           const std::vector<x509::Certificate> &chain) {
+  xml::Element signature = makeXarElement(name);
+  signature.attributes.push_back({"style", style});
+  signature.children.push_back(
+      makeXarElement("offset", std::to_string(offset)));
+  signature.children.push_back(
+      makeXarElement("size", std::to_string(size)));
+  xml::Element keyInfo = makeXarElement("KeyInfo");
+  keyInfo.attributes.push_back({"xmlns", "http://www.w3.org/2000/09/xmldsig#"});
+  xml::Element data = makeXarElement("X509Data");
+
+  for (const x509::Certificate &certificate : chain)
+    data.children.push_back(
+        makeXarElement("X509Certificate", wrapBase64(certificate.der)));
+
+  keyInfo.children.push_back(data);
+  signature.children.push_back(keyInfo);
+  return signature;
+}
+
+uint64_t getCmsSlot(const XarSignSettings &settings) {
+  return settings.timestamper ? CmsSlotSizeStamped : CmsSlotSize;
 }
 
 // Counts what goes through, so that a range with more or less bytes than were
@@ -102,7 +147,36 @@ xml::Element makeXarData(const std::string &tag, const XarStored &stored,
   return data;
 }
 
-XarWriter::XarWriter() : end(ChecksumSize) {}
+XarWriter::XarWriter() : end(ChecksumSize), isSigned(false), rsaSize(0) {}
+
+bool XarWriter::sign(const XarSignSettings &settings, std::string &error) {
+  if (settings.identity == nullptr || settings.identity->chain.empty()) {
+    error = "no signing identity";
+    return false;
+  }
+
+  if (settings.identity->key.type != x509::RSA_KEY) {
+    error = "package signatures need an RSA key";
+    return false;
+  }
+
+  if (!ranges.empty()) {
+    error = "the archive is signed too late";
+    return false;
+  }
+
+  const util::Bytes &modulus = settings.identity->key.rsa.modulus;
+  size_t lead = 0;
+
+  while (lead < modulus.size() && modulus[lead] == 0)
+    ++lead;
+
+  isSigned = true;
+  signSettings = settings;
+  rsaSize = modulus.size() - lead;
+  end = ChecksumSize + rsaSize + getCmsSlot(settings);
+  return true;
+}
 
 uint64_t XarWriter::addData(uint64_t length, const Content &content) {
   const uint64_t offset = end;
@@ -138,6 +212,17 @@ bool XarWriter::prepare(xml::Element root, const std::string &creationTime,
   checksum.children.push_back(makeXarElement("offset", "0"));
   checksum.children.push_back(
       makeXarElement("size", std::to_string(ChecksumSize)));
+  if (isSigned) {
+    const std::vector<x509::Certificate> &chain = signSettings.identity->chain;
+    toc->children.insert(
+        toc->children.begin(),
+        makeSignature("x-signature", "CMS", ChecksumSize + rsaSize,
+                      getCmsSlot(signSettings), chain));
+    toc->children.insert(
+        toc->children.begin(),
+        makeSignature("signature", "RSA", ChecksumSize, rsaSize, chain));
+  }
+
   toc->children.insert(toc->children.begin(), std::move(checksum));
   toc->children.insert(toc->children.begin(),
                        makeXarElement("creation-time", creationTime));
@@ -157,9 +242,15 @@ bool XarWriter::prepare(xml::Element root, const std::string &creationTime,
 
   std::vector<uint8_t> compressed;
 
-  if (!compress::encodeZlib(TocLevel,
+  if (!compress::encodeZlib(isSigned ? signSettings.zlibLevel : TocLevel,
                             reinterpret_cast<const uint8_t *>(text.data()),
                             text.size(), compressed, error))
+    return false;
+
+  const util::Bytes digest = crypto::hash(crypto::SHA1, compressed);
+  util::Bytes signatures;
+
+  if (isSigned && !makeSignatures(digest, signatures, error))
     return false;
 
   head.assign({'x', 'a', 'r', '!'});
@@ -169,8 +260,43 @@ bool XarWriter::prepare(xml::Element root, const std::string &creationTime,
   putBE(head, text.size(), 8);
   putBE(head, HeaderSha1, 4);
   head.insert(head.end(), compressed.begin(), compressed.end());
-  const std::vector<uint8_t> digest = crypto::hash(crypto::SHA1, compressed);
   head.insert(head.end(), digest.begin(), digest.end());
+  head.insert(head.end(), signatures.begin(), signatures.end());
+  return true;
+}
+
+// The RSA signature and the CMS signature in its slot.
+bool XarWriter::makeSignatures(const util::Bytes &digest,
+                               util::Bytes &signatures,
+                               std::string &error) const {
+  const x509::Identity &identity = *signSettings.identity;
+
+  if (!crypto::getBackend().signRSA(identity.key.rsa, crypto::SHA1,
+                                    digest.data(), digest.size(), signatures,
+                                    error))
+    return false;
+
+  if (signatures.size() != rsaSize) {
+    error = "the RSA signature has an unexpected size";
+    return false;
+  }
+
+  const uint64_t cmsSlot = getCmsSlot(signSettings);
+  util::Bytes cms;
+
+  if (!cms::signPackage(identity, digest, signSettings.signingTime, cms, error,
+                        signSettings.timestamper))
+    return false;
+
+  if (cms.size() > cmsSlot) {
+    error = "the CMS signature (" + std::to_string(cms.size()) +
+            " bytes) does not fit into its slot of " +
+            std::to_string(cmsSlot) + " bytes";
+    return false;
+  }
+
+  cms.resize(static_cast<size_t>(cmsSlot), 0);
+  signatures.insert(signatures.end(), cms.begin(), cms.end());
   return true;
 }
 

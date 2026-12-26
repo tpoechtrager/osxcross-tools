@@ -36,29 +36,11 @@
 
 #include <string>
 
-#include "common/crypto/cms/cms.h"
-#include "common/crypto/x509/x509.h"
 #include "common/formats/archive/source.h"
+#include "common/formats/archive/xar-writer.h"
 #include "common/formats/compress/sink.h"
 
 namespace archive {
-
-struct XarSignSettings {
-  XarSignSettings() : identity(nullptr), signingTime(0), zlibLevel(9) {}
-
-  // The signer: an RSA key and its chain, the leaf first. Its certificates
-  // go into <KeyInfo> of both signatures in this order (the CMS signature
-  // itself has them in DER order).
-  const x509::Identity *identity;
-  // Seconds since 1970; <creation-time> and the signing time of the CMS
-  // signature.
-  int64_t signingTime;
-  // Gets the time-stamp token of the CMS signature value (see
-  // cms::signPackage()); none if empty. It changes the size of the CMS slot.
-  cms::Timestamper timestamper;
-  // libdeflate's level for the table of contents.
-  int zlibLevel;
-};
 
 // Writes the signed archive of 'input' to 'output'. Nothing is written
 // before everything is signed and checked, so a failure of the signer, of
