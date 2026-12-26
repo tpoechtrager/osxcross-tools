@@ -275,33 +275,10 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
   return (int)finish(mrun_net_call(NET_GETSOCKOPT, a));
 }
 
-/* Loaders before interface 3 wait in slices of a millisecond (-MRUN_NET_RETRY), so the time that is left is computed
-   here, from the monotonic clock. */
 static int masked_poll(struct pollfd* fds, nfds_t nfds, int timeout, const sigset_t* mask, int selecting) {
-  uint64_t start = 0, now = 0;
+  uint64_t a[8] = {NETARG(fds), nfds, (uint64_t)(int64_t)timeout, mask != NULL, mask ? *mask : 0, selecting};
 
-  if (timeout > 0) {
-    mrun_clock_ns(1, &start);
-  }
-
-  for (;;) {
-    int left = timeout;
-
-    if (timeout > 0) {
-      mrun_clock_ns(1, &now);
-
-      uint64_t used = (now - start) / 1000000;
-
-      left = used >= (uint64_t)timeout ? 0 : (int)((uint64_t)timeout - used);
-    }
-
-    uint64_t a[8] = {NETARG(fds), nfds, (uint64_t)(int64_t)left, mask != NULL, mask ? *mask : 0, selecting};
-    long r = mrun_net(NET_POLL, a);
-
-    if (r != -MRUN_NET_RETRY) {
-      return (int)finish(r);
-    }
-  }
+  return (int)finish(mrun_net_call(NET_POLL, a));
 }
 
 int poll(struct pollfd* fds, nfds_t nfds, int timeout) {

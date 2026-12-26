@@ -17,11 +17,7 @@ extern long mrun_sysvipc(long op, const uint64_t* args);
 #define PTR(x) ((uint64_t)(uintptr_t)(x))
 
 static long ipc(long op, const uint64_t* a) {
-  long r;
-
-  do {
-    r = mrun_sysvipc(op, a);
-  } while (r == -MRUN_IPC_RETRY);
+  long r = mrun_sysvipc(op, a);
 
   if (r < 0 && r > -4096) { /* shmat returns an address */
     errno = (int)-r;

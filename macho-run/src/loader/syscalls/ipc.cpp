@@ -1,6 +1,6 @@
 // System V semaphores, shared memory and message queues: the objects of the host, with Darwin's numbers and errno
 // values. The operations and the status words are those of macho-runtime/include/mrunipc.h. With the green threads a
-// call that would block is tried without waiting, and the runtime calls again after another thread ran.
+// call that would block is tried without waiting first and then waits on another thread of the loader.
 #include "core/machine.h"
 #include "host.h"
 #include <cerrno>

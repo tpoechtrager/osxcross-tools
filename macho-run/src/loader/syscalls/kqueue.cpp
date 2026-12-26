@@ -113,7 +113,7 @@ enum : uint32_t {
   NoteFflagsMask = 0x00ffffffu,
 };
 
-enum Error { ESrch = 3, EIntr = 4, EBadf = 9, ENoent = 2, EInval = 22, NetRetry = 0x4000 };
+enum Error { ESrch = 3, EIntr = 4, EBadf = 9, ENoent = 2, EInval = 22 };
 
 enum class Kind { Other, File, Pipe, Socket, Listen };
 
