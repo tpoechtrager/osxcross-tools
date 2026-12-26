@@ -150,6 +150,22 @@ int mach_vm_region(port_t task, uint64_t* addr, uint64_t* size, int flavor, int*
   return KERN_OK;
 }
 
+/* vm_address_t and vm_size_t, as for vm_region_recurse_64. */
+int vm_region_64(port_t task, unsigned long* addr, unsigned long* size, int flavor, int* info, unsigned* count,
+                 port_t* object) {
+  uint64_t a = *addr, s;
+  int r = mach_vm_region(task, &a, &s, flavor, info, count, object);
+
+  if (r == KERN_OK) {
+    if (a != (unsigned long)a)
+      return KERN_INVALID_ADDRESS;
+    *addr = (unsigned long)a;
+    *size = (unsigned long)s;
+  }
+
+  return r;
+}
+
 /* Only the own task can be named. */
 int task_for_pid(port_t task, int pid, port_t* out) {
   if (task != mach_task_self_ || pid != getpid())

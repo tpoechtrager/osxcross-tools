@@ -1053,6 +1053,11 @@ int fileno(FILE* fp) {
   return fp->_file;
 }
 
+/* fileno takes no lock. */
+int fileno_unlocked(FILE* fp) {
+  return fileno(fp);
+}
+
 /* ---- positions ---- */
 
 /* The position of the stream: that of the descriptor, behind what is read ahead and ahead of what is not yet written. */

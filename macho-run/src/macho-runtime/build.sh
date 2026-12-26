@@ -202,6 +202,7 @@ for f in "$B"/src/macho-runtime/libc/db/*/*.c; do
     -I"$B/src/macho-runtime/libc/db/shim" -include "$B/src/macho-runtime/libc/db/shim/compat.h" -c "$f"
 done
 cc_obj "notify.o" clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/log/notify.c"
+cc_obj "xpc-reply.o" clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/system/xpc-reply.c"
 # libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see dispatch/emu-platform.h).
 # Not compiled with -include emulibc.h: libdispatch spins and calls blocks, so a thread may be preempted in it.
 LD_SRC=$B/src/macho-runtime/dispatch

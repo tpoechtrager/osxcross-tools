@@ -630,6 +630,8 @@ TABLE="$TABLE
 malloc-zone malloc-zone 0
 pthread-introspection pthread-introspection 0 -- --timeout 60
 os-log os-log 0
+libsystem-tsan libsystem-tsan 0
+xpc-reply xpc-reply 0 -- --timeout 60
 dispatch-after dispatch-after 0 -- --timeout 60
 passwd-group passwd-group 0 -- --env PWNAME=@PWNAME@ --env PWDIR=@PWDIR@ --env PWSHELL=@PWSHELL@ --env GRNAME=@GRNAME@
 libsystem-extra libsystem-extra 0 -- --timeout 60"

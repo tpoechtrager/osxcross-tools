@@ -1,7 +1,7 @@
 /* What Xcode's ld, libcodedirectory, libLTO and libswiftDemangle import from libSystem beyond what the C library of
    the emulator had: string and path functions, mkdtemp and mkpath_np, the page size variables, the os_unfair_lock
    family, the _simple_ string buffers of libsystem_platform (ld of the Command Line Tools), and stubs for logging,
-   signposts and XPC (they do nothing). */
+   signposts and XPC (they do nothing; the XPC calls that answer are in xpc-reply.c). */
 #include <emu-objc.h>
 #include <errno.h>
 #include <limits.h>
@@ -388,6 +388,10 @@ char os_lock_type_unfair[32] __asm__("__os_lock_type_unfair");
 
 void os_lock_lock(void* lock) {
   emu_lock_user((volatile int*)((char*)lock + sizeof(void*)));
+}
+
+_Bool os_lock_trylock(void* lock) {
+  return os_unfair_lock_trylock((volatile int*)((char*)lock + sizeof(void*)));
 }
 
 void os_lock_unlock(void* lock) {

@@ -65,6 +65,19 @@ int sigpause(int sig) {
   return sigsuspend(&mask);
 }
 
+/* The BSD calls with the mask in an int. Both return the mask of before. */
+int sigblock(int mask) {
+  sigset_t set = (sigset_t)mask, old = 0;
+
+  return sigprocmask(SIG_BLOCK, &set, &old) ? -1 : (int)old;
+}
+
+int sigsetmask(int mask) {
+  sigset_t set = (sigset_t)mask, old = 0;
+
+  return sigprocmask(SIG_SETMASK, &set, &old) ? -1 : (int)old;
+}
+
 /* Old SDKs declare the signal number as unsigned. */
 void emu_psignal(int sig, const char* s) __asm("_psignal");
 
