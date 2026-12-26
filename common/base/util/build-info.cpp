@@ -36,7 +36,7 @@ std::string formatBuildInfo(const std::string &name, const BuildInfo &info) {
   if (commit.empty())
     text += "unknown commit";
   else
-    text += commit.substr(0, ShortCommitLength);
+    text += getShortCommit(info);
 
   text += info.modified ? " (modified; built " : " (built ";
   text += std::string(info.date) + ")\n";
@@ -50,6 +50,13 @@ std::string formatBuildInfo(const std::string &name, const BuildInfo &info) {
 std::string formatBuildInfo(const std::string &name) {
   return formatBuildInfo(name, programInfo);
 }
+
+std::string getShortCommit(const BuildInfo &info) {
+  const std::string commit = info.commit;
+  return commit.empty() ? "unknown" : commit.substr(0, ShortCommitLength);
+}
+
+std::string getShortCommit() { return getShortCommit(programInfo); }
 
 BuildInfoRegistration::BuildInfoRegistration(const char *commit, bool modified,
                                              const char *date) {

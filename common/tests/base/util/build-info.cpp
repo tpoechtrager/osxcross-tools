@@ -45,3 +45,9 @@ TEST("formatBuildInfo of a program without build information") {
   CHECK_EQ(util::formatBuildInfo("productsign"),
            "OSXCross productsign unknown commit (built unknown)\n");
 }
+
+TEST("getShortCommit gives the commit as --version shows it") {
+  const util::BuildInfo info = {Commit, true, "2000-01-02"};
+  CHECK_EQ(util::getShortCommit(info), "01234567");
+  CHECK_EQ(util::getShortCommit(), "unknown");
+}

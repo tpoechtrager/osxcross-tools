@@ -40,6 +40,12 @@ std::string formatBuildInfo(const std::string &name, const BuildInfo &info);
 // The same with the build information of this program.
 std::string formatBuildInfo(const std::string &name);
 
+// The commit as --version shows it, "unknown" if it is unknown.
+std::string getShortCommit(const BuildInfo &info);
+
+// The same of this program.
+std::string getShortCommit();
+
 // Sets the build information of this program. The strings are not copied.
 struct BuildInfoRegistration {
   BuildInfoRegistration(const char *commit, bool modified, const char *date);
