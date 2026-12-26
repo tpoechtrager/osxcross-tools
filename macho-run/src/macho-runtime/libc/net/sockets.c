@@ -318,6 +318,19 @@ static void fd_bit_set(fd_set* set, int fd) {
   set->fds_bits[fd / 32] |= (__int32_t)(1u << (fd % 32));
 }
 
+/* The sets that the events of poll put the descriptor into: 1 read, 2 write, 4 exception. */
+static int select_bits(const struct pollfd* p) {
+  int bits = 0;
+
+  if ((p->events & POLLIN) && (p->revents & (POLLIN | POLLHUP | POLLERR)))
+    bits |= 1;
+  if ((p->events & POLLOUT) && (p->revents & (POLLOUT | POLLERR)))
+    bits |= 2;
+  if ((p->events & POLLPRI) && (p->revents & POLLPRI))
+    bits |= 4;
+  return bits;
+}
+
 static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* tv, struct pollfd* p,
                      const sigset_t* mask) {
   int n = 0, i, timeout = -1;
@@ -352,12 +365,26 @@ static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeva
 
   /* Darwin ignores a descriptor that is not open and lies beyond the descriptor table (25 entries, then 50, 100, ...).
      Below the end of the table it fails with EBADF. poll returns at once for such a descriptor, so it is dropped and
-     the wait repeated. */
+     the wait repeated. poll also reports a hang-up or an error that no set asks for, as for a descriptor in the
+     exception set only: Darwin waits on, so it is dropped too. */
   long table = -1;
   int r, again;
+  uint64_t start = 0, now = 0;
+  int left = timeout;
+
+  if (timeout > 0)
+    emu_clock_ns(1, &start);
 
   do {
-    r = masked_poll(p, (nfds_t)n, timeout, mask);
+    if (timeout > 0) {
+      emu_clock_ns(1, &now);
+
+      uint64_t used = (now - start) / 1000000;
+
+      left = used >= (uint64_t)timeout ? 0 : (int)((uint64_t)timeout - used);
+    }
+
+    r = masked_poll(p, (nfds_t)n, left, mask);
 
     if (r < 0)
       return -1;
@@ -373,6 +400,21 @@ static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeva
         }
 
         if (p[i].fd >= table) {
+          p[i].fd = -1;
+          again = 1;
+        }
+      }
+    }
+
+    if (!again && r > 0) {
+      int counts = 0;
+
+      for (i = 0; i < n; i++) {
+        counts |= p[i].fd >= 0 && ((p[i].revents & POLLNVAL) || select_bits(&p[i]));
+      }
+
+      for (i = 0; !counts && i < n; i++) {
+        if (p[i].fd >= 0 && p[i].revents) {
           p[i].fd = -1;
           again = 1;
         }
@@ -400,19 +442,19 @@ static int do_select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeva
       return -1;
     }
 
-    if (rd && (p[i].revents & (POLLIN | POLLHUP | POLLERR))) {
-      if (p[i].events & POLLIN) {
-        fd_bit_set(rd, p[i].fd);
-        count++;
-      }
+    int bits = select_bits(&p[i]);
+
+    if (bits & 1) {
+      fd_bit_set(rd, p[i].fd);
+      count++;
     }
 
-    if (wr && (p[i].revents & (POLLOUT | POLLERR)) && (p[i].events & POLLOUT)) {
+    if (bits & 2) {
       fd_bit_set(wr, p[i].fd);
       count++;
     }
 
-    if (ex && (p[i].revents & POLLPRI) && (p[i].events & POLLPRI)) {
+    if (bits & 4) {
       fd_bit_set(ex, p[i].fd);
       count++;
     }
