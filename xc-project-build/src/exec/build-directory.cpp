@@ -82,11 +82,19 @@ bool makeBuildDirectory(const std::string &path, std::string &error) {
 
   if (util::makeDirectories(util::getDirName(path))) {
     if (platform::makeDirectory(path, 0755)) {
+      const std::string mark = util::joinPath(path, MarkName);
+
       if (platform::getFileInfo(path, /*followLinks=*/false, info) &&
-          util::writeFile(util::joinPath(path, MarkName),
+          util::writeFile(mark,
                           util::toBytes(MarkText + getIdentity(info) + "\n" +
                                         util::getRealPath(path) + "\n")))
         return true;
+
+      // Without the mark, every later clean would refuse the directory.
+      const int saved = errno;
+      platform::removeFile(mark);
+      platform::removeDirectory(path);
+      errno = saved;
     } else if (errno == EEXIST) {
       return true;
     }

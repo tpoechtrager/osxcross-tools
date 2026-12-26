@@ -16,9 +16,11 @@
 // does with its own mark was measured with Xcode 27.3.
 
 #include <cerrno>
+#include <csignal>
 #include <string>
 #include <vector>
 
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include "common/base/platform/platform.h"
@@ -68,6 +70,29 @@ TEST("a build directory that cannot be created") {
   REQUIRE(ut::writeFile(file, ""));
   CHECK(!exec::makeBuildDirectory(file + "/build", error));
   CHECK_CONTAINS(error, "unable to create '" + file + "/build': ");
+}
+
+// A file size limit of 0 lets the directory be made, but not the mark in it.
+TEST("a build directory without its mark does not stay") {
+  const std::string dir = ut::tmpDir() + "/a/build";
+  const std::string old = ut::tmpDir() + "/old";
+  std::string error;
+  std::string oldError;
+  REQUIRE(ut::makeDirs(old));
+  struct rlimit limit;
+  REQUIRE(getrlimit(RLIMIT_FSIZE, &limit) == 0);
+  const struct rlimit none = {0, limit.rlim_max};
+  const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+  REQUIRE(setrlimit(RLIMIT_FSIZE, &none) == 0);
+  const bool made = exec::makeBuildDirectory(dir, error);
+  const bool kept = exec::makeBuildDirectory(old, oldError);
+  setrlimit(RLIMIT_FSIZE, &limit);
+  std::signal(SIGXFSZ, handler);
+  CHECK(!made);
+  CHECK_CONTAINS(error, "unable to create '" + dir + "': ");
+  CHECK(!util::pathExists(dir));
+  CHECK(kept);
+  CHECK(util::isDirectory(old));
 }
 
 TEST("the mark does not count in a copy of the directory") {
