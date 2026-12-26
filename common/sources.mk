@@ -19,6 +19,7 @@ MODULE_SRCS_formats = \
   formats/archive/apple-roots.cpp \
   formats/archive/aea-signature.cpp \
   formats/archive/aea.cpp \
+  formats/archive/apple-double.cpp \
   formats/archive/chunks.cpp \
   formats/archive/cpio.cpp \
   formats/archive/cpio-links.cpp \
@@ -156,7 +157,8 @@ MODULE_SRCS_base += \
   base/platform/windows-path.cpp \
   base/util/glob.cpp \
   $(addprefix base/platform/$(PLATFORM)/, \
-    directory.cpp env.cpp file.cpp handle.cpp init.cpp memory.cpp net.cpp \
+    attributes.cpp directory.cpp env.cpp file.cpp handle.cpp init.cpp \
+    memory.cpp net.cpp \
     path.cpp replace.cpp terminal.cpp tree.cpp \
     $(if $(filter win32,$(PLATFORM)),native.cpp,lock.cpp process.cpp))
 

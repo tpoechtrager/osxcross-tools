@@ -279,11 +279,52 @@ bool readNumber(const xml::Element &parent, const char *name, uint64_t &value,
   return true;
 }
 
+// The <ea> elements of a <file>. One that cannot be read does not fail the
+// archive, as most readers have no use for it.
+std::vector<XarAttribute> readAttributes(const xml::Element &node,
+                                         const std::string &path) {
+  std::vector<XarAttribute> attributes;
+
+  for (const xml::Element &ea : node.children) {
+    if (ea.name != "ea")
+      continue;
+
+    XarAttribute attribute;
+    XarFile &data = attribute.data;
+    data.path = path;
+
+    if (const xml::Element *name = ea.findChild("name"))
+      attribute.name = name->text;
+
+    std::string unused;
+    data.hasData =
+        !attribute.name.empty() &&
+        attribute.name.find('\0') == std::string::npos &&
+        readNumber(ea, "offset", data.offset, path, unused) &&
+        readNumber(ea, "length", data.length, path, unused) &&
+        readNumber(ea, "size", data.size, path, unused);
+
+    if (const xml::Element *encoding = ea.findChild("encoding")) {
+      encoding->attribute("style", data.encodingStyle);
+      data.encoding = encodingOf(data.encodingStyle);
+    }
+
+    readChecksum(ea.findChild("archived-checksum"),
+                 data.archivedChecksumStyle, data.archivedChecksum);
+    readChecksum(ea.findChild("extracted-checksum"),
+                 data.extractedChecksumStyle, data.extractedChecksum);
+    attributes.push_back(attribute);
+  }
+
+  return attributes;
+}
+
 // Adds the <file> elements of 'parent' to 'out', each followed by what is in
 // it. 'pathBytes' counts the lengths of the paths.
 bool readFiles(const xml::Element &parent, const std::string &prefix,
-               unsigned depth, std::vector<XarFile> &out, uint64_t &pathBytes,
-               std::string &error) {
+               unsigned depth, std::vector<XarFile> &out,
+               std::vector<std::vector<XarAttribute> > &attributes,
+               uint64_t &pathBytes, std::string &error) {
   if (depth > MaxXarDepth) {
     error = "directories nested too deep";
     return false;
@@ -364,8 +405,9 @@ bool readFiles(const xml::Element &parent, const std::string &prefix,
     // A copy: 'out' grows while the entries below this one are added.
     const std::string path = file.path;
     out.push_back(file);
+    attributes.push_back(readAttributes(node, path));
 
-    if (!readFiles(node, path, depth + 1, out, pathBytes, error))
+    if (!readFiles(node, path, depth + 1, out, attributes, pathBytes, error))
       return false;
   }
 
@@ -458,6 +500,7 @@ XarSignature readSignature(const xml::Element &node, XarSignature signature) {
 bool XarReader::open(const Source &input, std::string &error) {
   source = nullptr;
   entries.clear();
+  attributeList.clear();
   checksumStyle.clear();
   signatures.clear();
   signatureList.clear();
@@ -604,13 +647,17 @@ bool XarReader::open(const Source &input, std::string &error) {
   std::vector<XarFile> files;
   uint64_t pathBytes = 0;
 
-  if (!readFiles(*table, std::string(), 0, files, pathBytes, error))
+  std::vector<std::vector<XarAttribute> > attributes;
+
+  if (!readFiles(*table, std::string(), 0, files, attributes, pathBytes,
+                 error))
     return false;
 
   if (keepTable)
     tableRoot = root;
 
   entries.swap(files);
+  attributeList.swap(attributes);
   signatures.swap(styles);
   signatureList.swap(found);
   digest.swap(tocDigest);

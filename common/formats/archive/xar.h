@@ -100,6 +100,14 @@ struct XarFile {
   std::string extractedChecksum;
 };
 
+// An extended attribute of an entry (an <ea> element).
+struct XarAttribute {
+  std::string name;
+  // Where the value is, for readData() and readMember(); the path is that of
+  // the entry. hasData is false if the element lacks the name or a number.
+  XarFile data;
+};
+
 // A <signature> or <x-signature> element of the table: where its bytes are
 // in the heap, and the certificates of its <KeyInfo> (DER, in the order of
 // the table; Apple puts the signer first). Nothing of it is checked.
@@ -138,6 +146,11 @@ public:
   // All entries of the table in document order, directories before what is
   // in them.
   const std::vector<XarFile> &files() const { return entries; }
+
+  // The extended attributes of an entry of files().
+  const std::vector<XarAttribute> &attributes(const XarFile &file) const {
+    return attributeList[static_cast<size_t>(&file - entries.data())];
+  }
 
   // The entry with this path ("Content", "dir/file"), or null.
   const XarFile *find(const std::string &path) const;
@@ -211,6 +224,7 @@ private:
   std::vector<XarSignature> signatureList;
   std::vector<uint8_t> digest;
   std::vector<XarFile> entries;
+  std::vector<std::vector<XarAttribute> > attributeList; // as 'entries'
   bool keepTable;
   xml::Element tableRoot;
 };

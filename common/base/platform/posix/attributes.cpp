@@ -1,0 +1,181 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+
+#include "common/base/platform/attributes.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstring>
+
+#include <sys/stat.h>
+#include <sys/types.h>
+
+#if defined(__APPLE__) || defined(__linux__)
+#include <sys/xattr.h>
+#elif defined(__FreeBSD__)
+#include <sys/extattr.h>
+#endif
+
+namespace platform {
+
+namespace {
+
+#ifdef __linux__
+const char Prefix[] = "user.";
+#else
+const char Prefix[] = "";
+#endif
+
+ssize_t listNames(const char *path, char *names, size_t size) {
+#if defined(__APPLE__)
+  return listxattr(path, names, size, XATTR_NOFOLLOW);
+#elif defined(__linux__)
+  return llistxattr(path, names, size);
+#elif defined(__FreeBSD__)
+  return extattr_list_link(path, EXTATTR_NAMESPACE_USER, names, size);
+#else
+  (void)path;
+  (void)names;
+  (void)size;
+  errno = ENOTSUP;
+  return -1;
+#endif
+}
+
+ssize_t readValue(const char *path, const char *name, void *data,
+                  size_t size) {
+#if defined(__APPLE__)
+  return getxattr(path, name, data, size, 0, XATTR_NOFOLLOW);
+#elif defined(__linux__)
+  return lgetxattr(path, name, data, size);
+#elif defined(__FreeBSD__)
+  return extattr_get_link(path, EXTATTR_NAMESPACE_USER, name, data, size);
+#else
+  (void)path;
+  (void)name;
+  (void)data;
+  (void)size;
+  errno = ENOTSUP;
+  return -1;
+#endif
+}
+
+bool writeValue(const char *path, const char *name, const void *data,
+                size_t size) {
+#if defined(__APPLE__)
+  return !setxattr(path, name, data, size, 0, XATTR_NOFOLLOW);
+#elif defined(__linux__)
+  return !lsetxattr(path, name, data, size, 0);
+#elif defined(__FreeBSD__)
+  return extattr_set_link(path, EXTATTR_NAMESPACE_USER, name, data, size) ==
+         static_cast<ssize_t>(size);
+#else
+  (void)path;
+  (void)name;
+  (void)data;
+  (void)size;
+  errno = ENOTSUP;
+  return false;
+#endif
+}
+
+} // unnamed namespace
+
+bool listAttributes(const std::string &path, std::vector<std::string> &names) {
+  names.clear();
+  const ssize_t size = listNames(path.c_str(), nullptr, 0);
+
+  if (size <= 0)
+    return size == 0;
+
+  std::vector<char> list(static_cast<size_t>(size));
+  const ssize_t length = listNames(path.c_str(), list.data(), list.size());
+
+  if (length < 0)
+    return false;
+
+  const size_t end = static_cast<size_t>(length);
+
+  for (size_t pos = 0; pos < end;) {
+#ifdef __FreeBSD__
+    // A byte with the length before each name, and no NUL after it.
+    const size_t count = static_cast<unsigned char>(list[pos++]);
+
+    if (count > end - pos)
+      break;
+
+    names.push_back(std::string(list.data() + pos, count));
+    pos += count;
+#else
+    const std::string name(list.data() + pos,
+                           strnlen(list.data() + pos, end - pos));
+    pos += name.size() + 1;
+
+    // Linux also lists the attributes of the system, such as the ACL.
+    if (name.compare(0, sizeof(Prefix) - 1, Prefix) == 0)
+      names.push_back(name.substr(sizeof(Prefix) - 1));
+#endif
+  }
+
+  std::sort(names.begin(), names.end());
+  return true;
+}
+
+bool readEntryAttribute(const std::string &path, const std::string &name,
+                        std::vector<uint8_t> &data) {
+  const std::string stored = Prefix + name;
+  ssize_t size = readValue(path.c_str(), stored.c_str(), nullptr, 0);
+
+  if (size < 0)
+    return false;
+
+  data.resize(static_cast<size_t>(size));
+
+  // Without a buffer, only the size would be read again.
+  if (size > 0)
+    size = readValue(path.c_str(), stored.c_str(), data.data(), data.size());
+
+  if (size < 0)
+    return false;
+
+  data.resize(static_cast<size_t>(size));
+  return true;
+}
+
+bool writeEntryAttribute(const std::string &path, const std::string &name,
+                         const std::vector<uint8_t> &data) {
+  const std::string stored = Prefix + name;
+
+  if (writeValue(path.c_str(), stored.c_str(), data.data(), data.size()))
+    return true;
+
+  const int saved = errno;
+  struct stat info;
+
+  if ((saved != EACCES && saved != EPERM) || lstat(path.c_str(), &info) != 0 ||
+      S_ISLNK(info.st_mode) || (info.st_mode & S_IWUSR) != 0 ||
+      chmod(path.c_str(), (info.st_mode & 07777) | S_IWUSR) != 0) {
+    errno = saved;
+    return false;
+  }
+
+  const bool written =
+      writeValue(path.c_str(), stored.c_str(), data.data(), data.size());
+  const int error = errno;
+  chmod(path.c_str(), info.st_mode & 07777);
+  errno = error;
+  return written;
+}
+
+} // namespace platform
