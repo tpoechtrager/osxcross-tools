@@ -169,7 +169,6 @@ void DynLoader::publish(const Bytes& ldImage, const SymMap& ldSyms) {
         continue;
       }
 
-      img->tlsIndex = t;
       setTls(mem, img->d, lsyms, t++, img->slide);
     }
   }
@@ -207,11 +206,14 @@ void DynLoader::writeSlot(size_t k) {
 }
 
 // An entry of emu_tls_info for the thread-local variables of IMG (loaded by dlopen), or none when the
-// table is full. The entries are not used again after dlclose: threads may still hold a block of one.
+// table is full. As dyld does, dlclose never unloads such an image: threads hold blocks of its variables and
+// functions that free them.
 void DynLoader::writeTls(Image* img) {
   if (!tlsIn(img->d)) {
     return;
   }
+
+  img->pinned = true;
 
   if ((size_t)tlsNext >= RT_TABLE_ENTRIES) {
     fprintf(stderr, "%s no entry for the thread-local variables of %s\n",
@@ -219,22 +221,7 @@ void DynLoader::writeTls(Image* img) {
     return;
   }
 
-  img->tlsIndex = tlsNext++;
-  setTls(mem, img->d, lsyms, img->tlsIndex, img->slide);
-}
-
-// The entry of IMG in emu_tls_info, cleared after dlclose.
-void DynLoader::clearTls(Image* img) {
-  auto it = lsyms.find("_emu_tls_info");
-
-  if (img->tlsIndex < 0 || it == lsyms.end()) {
-    return;
-  }
-
-  int w = images[0]->w;
-  Bytes b((size_t)(6 * w));
-  mem.mustWrite(it->second + 6ull * w * img->tlsIndex, b.data(), b.size());
-  img->tlsIndex = -1;
+  setTls(mem, img->d, lsyms, tlsNext++, img->slide);
 }
 
 // The ranges of __mod_init_func and __init_offsets of IMG (as in emu_dep_init).

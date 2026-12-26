@@ -96,13 +96,12 @@ public:
   bool depsLoaded = false;
 
   // At run time (dlopen, dlclose).
-  bool pinned = false; // loaded at launch, or opened with RTLD_NODELETE: never unloaded
+  bool pinned = false; // loaded at launch, with RTLD_NODELETE or with thread-local variables: never unloaded
   int dlRefs = 0;      // handles of dlopen not yet closed
   bool global = true;  // searched by RTLD_DEFAULT and flat lookups (not RTLD_LOCAL)
   bool loaded = true;  // false once dlclose has unloaded it
   int slot = -1;       // its entry in emu_images
   uint64_t handle = 0; // what dlopen returns for it
-  int tlsIndex = -1;   // its entry in emu_tls_info
   uint64_t mapLo = 0, mapSize = 0; // the address range it was placed in (dylibs)
   uint64_t stubs = 0, stubSize = 0; // the area of Memory::patchText, 0: none
 

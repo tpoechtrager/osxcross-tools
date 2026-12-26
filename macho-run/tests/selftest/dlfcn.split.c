@@ -32,10 +32,6 @@ int plugin_value(void) { return 2; }
 #else
 int plugin_value(void) { return 1; }
 #endif
-#ifndef NO_TLV
-__thread int plugin_tlv = 5;
-int plugin_tlv_next(void) { return ++plugin_tlv; }
-#endif
 /* The program defines the same weak symbol: dyld binds both to the definition of the program. */
 __attribute__((weak)) int weak_shared = 7;
 int* plugin_weak_shared(void) { return &weak_shared; }
@@ -43,6 +39,12 @@ int* plugin_weak_shared(void) { return &weak_shared; }
 int main_fn(void); /* defined by the program, found by a flat lookup */
 int plugin_main_fn(void) { return main_fn(); }
 #endif
+//--- dlfcn-tlv.c
+/* libdltlv.dylib for dlfcn-main.c: a dylib with thread-local variables, which dlclose never unloads. */
+__thread int lib_tlv = 5;
+static int opened;
+int tlv_next(void) { return ++lib_tlv; }
+int tlv_opened(void) { return ++opened; }
 //--- dlfcn-weak.c
 /* For dlfcn-main.c: linked with -DWITH_SYM, run without it, so that the weak import of weak_sym is 0. Also the
    dylibs libdlgone.dylib (-DGONE) and libdlmissing.dylib, which stay in a directory where the programs do not

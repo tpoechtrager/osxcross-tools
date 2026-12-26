@@ -121,7 +121,8 @@ The loader uses the same code as at startup, but the initializers have to run in
 3. The C library runs them.
 
 `dlclose` takes two calls. The first returns the terminators, and the C library runs them.  
-The second unmaps the images that nobody uses any more. Images that were loaded at startup always stay.
+The second unmaps the images that nobody uses any more. Images that were loaded at startup always stay.  
+So do images with thread-local variables, as on macOS.
 
 One recursive lock protects both functions, including the time when initializers run.  
 Functions that run no code of an image, such as `dladdr`, do not take it.
@@ -138,4 +139,3 @@ and C++ exceptions. The loader writes this information into tables in the C libr
 - `emu_tls_info`: thread-local variables
 
 Each table has 256 entries, and the loader prints a warning if one is full.  
-An image with thread-local variables keeps its entry after `dlclose`.

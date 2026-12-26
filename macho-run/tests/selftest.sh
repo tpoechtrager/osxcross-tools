@@ -1242,6 +1242,7 @@ case $MACHO_RUN_ARCH in armv6|armv7|armv7s) tlv=-DNO_TLV;; esac
 dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$L" 2>&1; }
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -rf "$D"; mkdir -p "$D/sub" "$D/envdir" "$D/link"; : > "$L"
+  dlcc -dynamiclib -install_name @rpath/libdltlv.dylib "$S/dlfcn-tlv.c" -o "$D/sub/libdltlv.dylib" 2> /dev/null
   dlcc -dynamiclib -install_name @rpath/libdldep.dylib "$S/dlfcn-dep.c" -o "$D/sub/libdldep.dylib"
   dlcc -dynamiclib $tlv -install_name @rpath/libdlplugin.dylib "$S/dlfcn-plugin.c" -L"$D/sub" -ldldep \
     -Wl,-rpath,@loader_path -o "$D/sub/libdlplugin.dylib"

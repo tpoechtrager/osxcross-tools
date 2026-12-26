@@ -148,7 +148,6 @@ private:
   uint64_t place(uint64_t size);
   void writeSlot(size_t k);
   void writeTls(Image* img);
-  void clearTls(Image* img);
   std::array<uint64_t, 5> initEntry(Image* img);
   uint64_t slotName(int slot);
   Image* imageAt(uint64_t addr);

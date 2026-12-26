@@ -425,7 +425,6 @@ void DynLoader::unloadPending() {
       k->slot = -1;
     }
 
-    clearTls(k);
     freeRanges.push_back({k->mapLo, roundup(k->mapSize + 0x10000, 0x10000)});
     k->loaded = false;
     k->dropFile();

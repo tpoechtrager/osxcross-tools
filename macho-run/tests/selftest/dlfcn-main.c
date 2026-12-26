@@ -110,11 +110,6 @@ int main(int argc, char** argv) {
   int* (*weak_addr)(void) = (int* (*)(void))dlsym(h, "plugin_weak_shared");
   CHECK(60, weak_addr && weak_addr() == &weak_shared);
 
-#ifndef NO_TLV
-  int (*tlv)(void) = (int (*)(void))dlsym(h, "plugin_tlv_next");
-  CHECK(61, tlv && tlv() == 6 && tlv() == 7);
-#endif
-
   /* Reference counts: two of three dlclose keep it; the last one runs the destructor, the callbacks and removes
      the plugin and its dependency. */
   int fini = 0;
@@ -139,5 +134,16 @@ int main(int argc, char** argv) {
   e = dlerror();
   CHECK(79, e && strstr(e, "libdlmissing.dylib") && _dyld_image_count() == n1);
   printf("dlfcn: ok\n");
+#ifndef NO_TLV
+  /* A dylib with thread-local variables stays after dlclose, as on macOS, also after many rounds. */
+  for (int i = 1; i <= 300; i++) {
+    void* t = dlopen("@executable_path/sub/libdltlv.dylib", RTLD_NOW);
+    int (*tlv)(void) = t ? (int (*)(void))dlsym(t, "tlv_next") : 0;
+    int (*opened)(void) = t ? (int (*)(void))dlsym(t, "tlv_opened") : 0;
+    CHECK(61, tlv && opened && tlv() == 5 + i && opened() == i && dlclose(t) == 0);
+    CHECK(62, dlopen("@executable_path/sub/libdltlv.dylib", RTLD_NOLOAD) == t && dlclose(t) == 0);
+  }
+#endif
+
   return 0;
 }
