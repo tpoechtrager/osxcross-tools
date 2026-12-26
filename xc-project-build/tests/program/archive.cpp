@@ -85,6 +85,16 @@ TEST("archive writes the products and dSYMs of an app") {
   CHECK_EQ(app["Team"].string, "");
 }
 
+TEST("the settings of an archive have ACTION=install") {
+  const std::string dir = harness::copyProject("tool");
+  CHECK_EQ(runIn(dir, {"-scheme", "tool", "-derivedDataPath", dir + "/dd",
+                       "-archivePath", dir + "/A", "archive",
+                       "OTHER_CFLAGS=-DACTION=$(ACTION)"})
+               .exitCode,
+           0);
+  CHECK_CONTAINS(harness::readToolLog("clang"), " -DACTION=install ");
+}
+
 TEST("an archive with more than one app has no ApplicationProperties") {
   // App, and the header of Util in usr/local/include.
   const std::string dir = harness::copyProject("multi-target");

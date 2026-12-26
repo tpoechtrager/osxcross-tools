@@ -70,9 +70,10 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
 // Creates the build directories of the targets, with the mark that
 // cleanBuild() looks for (src/exec/build-directory.h), and locks the OBJROOTs.
 // Call it before runBuild(). False with a message if a directory cannot be
-// created or is locked.
-bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
-                  std::string &error);
+// created or is locked. With archives, what an earlier archive installed is
+// removed (src/exec/install.h).
+bool prepareBuild(const std::vector<Target> &targets, bool archives,
+                  BuildLock &lock, std::string &error);
 
 // Removes what a build made. Without a scheme, the build directories go as
 // a whole, as Apple's xcodebuild removes build/ (measured with -alltargets

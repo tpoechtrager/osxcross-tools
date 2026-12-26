@@ -526,6 +526,12 @@ void addHostSigning(const std::vector<exec::Target> &targets,
   }
 }
 
+// ACTION as the scripts of a build see it (measured with Xcode 27.3).
+// -showBuildSettings shows the action itself.
+std::string getScriptAction(const std::string &action) {
+  return action == "archive" ? "install" : action;
+}
+
 // The targets to build with their dependencies, in build order, with
 // their settings and steps. Prints warnings; false after printing an
 // error.
@@ -551,11 +557,12 @@ bool makeTargets(const project::Container &container,
   for (const std::string &warning : targetGraph.warnings)
     std::cerr << "xcodebuild: warning: " << warning << std::endl;
 
+  build::Request request = selection.request;
+  request.action = getScriptAction(request.action);
   std::vector<build::Request> nodeRequests;
   std::vector<build::TargetSettings> nodeSettings;
 
-  if (!makeNodeSettings(targetGraph, selection.request,
-                        nodeRequests, nodeSettings))
+  if (!makeNodeSettings(targetGraph, request, nodeRequests, nodeSettings))
     return false;
 
   for (build::TargetSettings &settings : nodeSettings)
@@ -888,7 +895,7 @@ int runActions(const Options &options, const project::Container &container,
 
     exec::BuildLock lock;
 
-    if (!exec::prepareBuild(targets, lock, error)) {
+    if (!exec::prepareBuild(targets, action == "archive", lock, error)) {
       printError(error);
       std::cerr << "** " << getResultName(action) << " FAILED **\n\n"
                 << std::flush;

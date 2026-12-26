@@ -924,8 +924,8 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
   return Executor(targets, options, out).run();
 }
 
-bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
-                  std::string &error) {
+bool prepareBuild(const std::vector<Target> &targets, bool archives,
+                  BuildLock &lock, std::string &error) {
   // Sorted, so that a directory comes before those in it.
   std::set<std::string> dirs;
 
@@ -947,7 +947,7 @@ bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
     if (attempt && lost.empty()) {
       for (const Target &target : targets) {
         if (!clearProductPath(target.table, error) ||
-            !clearArchiveRoot(target.table, error))
+            (archives && !clearArchiveRoot(target.table, error)))
           return false;
       }
 
