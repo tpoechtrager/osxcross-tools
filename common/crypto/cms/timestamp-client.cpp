@@ -22,7 +22,7 @@ TimestampOutcome requestTimestamp(const http::URL &url,
                                   crypto::HashAlgorithm imprint,
                                   const util::Bytes &signature,
                                   double timeoutSeconds, util::Bytes &token,
-                                  std::string &detail) {
+                                  std::string &detail, bool withPolicy) {
   util::Bytes nonce(8);
   token.clear();
 
@@ -32,7 +32,8 @@ TimestampOutcome requestTimestamp(const http::URL &url,
   http::Response response;
 
   switch (http::post(url, "application/timestamp-query",
-                     makeTimestampRequest(signature, nonce, imprint),
+                     makeTimestampRequest(signature, nonce, imprint,
+                                          withPolicy),
                      timeoutSeconds, response, detail)) {
   case http::POST_OK:
     break;

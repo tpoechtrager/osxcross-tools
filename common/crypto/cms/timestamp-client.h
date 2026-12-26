@@ -51,12 +51,14 @@ enum TimestampOutcome {
 // the answer and the token, in the order of Apple's codesign. 'imprint' is
 // the hash of the message imprint (SHA-1 or SHA-256). The token is set when
 // the authority sent one, also if checking it failed. 'detail' gets the
-// text of the connection error for TIMESTAMP_UNAVAILABLE.
+// text of the connection error for TIMESTAMP_UNAVAILABLE. 'withPolicy' asks
+// for the policy of Apple's codesign, which other authorities refuse.
 TimestampOutcome requestTimestamp(const http::URL &url,
                                   crypto::HashAlgorithm imprint,
                                   const util::Bytes &signature,
                                   double timeoutSeconds, util::Bytes &token,
-                                  std::string &detail);
+                                  std::string &detail,
+                                  bool withPolicy = true);
 
 } // namespace cms
 

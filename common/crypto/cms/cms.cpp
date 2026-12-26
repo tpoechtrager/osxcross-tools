@@ -1080,7 +1080,8 @@ bool verifyDirect(const util::Bytes &der, const util::Bytes &content,
 
 util::Bytes makeTimestampRequest(const util::Bytes &signature,
                                  const util::Bytes &nonce,
-                                 crypto::HashAlgorithm imprint) {
+                                 crypto::HashAlgorithm imprint,
+                                 bool withPolicy) {
   return der::sequence({
       der::integer(1),
       der::sequence({der::sequence({der::oid(imprint == crypto::SHA1
@@ -1091,7 +1092,7 @@ util::Bytes makeTimestampRequest(const util::Bytes &signature,
                          imprint == crypto::SHA1 ? crypto::SHA1
                                                  : crypto::SHA256,
                          signature))}),
-      der::oid(OIDTimestampPolicy),
+      withPolicy ? der::oid(OIDTimestampPolicy) : util::Bytes(),
       der::unsignedInteger(nonce),
       der::boolean(true),
   });
