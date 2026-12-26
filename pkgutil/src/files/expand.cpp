@@ -27,6 +27,7 @@
 #include "common/formats/extract/cpio-extraction.h"
 #include "common/formats/extract/extractor.h"
 #include "common/formats/extract/names.h"
+#include "files/attributes.h"
 
 namespace files {
 
@@ -260,6 +261,17 @@ int expandPackage(const std::string &path, const std::string &directory,
     err << "pkgutil: " << error << "\n";
     return 1;
   }
+
+  AttributeFailures failures;
+  restoreAttributes(reader, target, failures);
+
+  // Apple's --expand leaves the ._ files of a Scripts archive as they are.
+  for (size_t i = 0; full && i < files.size(); ++i) {
+    if (isPartMember[i])
+      mergeAppleDouble(target + "/" + files[i].path, failures);
+  }
+
+  failures.warn("not all extended attributes could be restored", err);
 
   return 0;
 }

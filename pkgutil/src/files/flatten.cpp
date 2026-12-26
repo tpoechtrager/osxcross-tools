@@ -20,6 +20,7 @@
 #include <memory>
 #include <utility>
 
+#include "common/base/platform/attributes.h"
 #include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
@@ -36,6 +37,7 @@
 #include "common/formats/compress/output-sink.h"
 #include "common/formats/compress/zlib.h"
 #include "common/formats/extract/extractor.h"
+#include "files/attributes.h"
 
 namespace files {
 
@@ -46,6 +48,16 @@ const size_t PieceSize = 1u << 20;
 // Apple's pkgutil reads only one gzip member of a Scripts archive, which is
 // compressed in one piece in memory.
 const uint64_t MaxScriptsBytes = 1u << 30;
+// The values are kept in memory until they are written.
+const uint64_t MaxAttributeBytes = 256u << 20;
+
+// An extended attribute of an item, stored in the heap before its data.
+struct StoredAttribute {
+  std::string name;
+  std::vector<uint8_t> data;
+  std::string sha1;
+  uint64_t offset;
+};
 
 struct Item {
   Item()
@@ -56,6 +68,7 @@ struct Item {
   std::string name;
   platform::FileInfo info;
   std::string link;
+  std::vector<StoredAttribute> attributes;
   int id;
   bool packed;   // a Scripts directory, written as one cpio.gz member
   bool inPacked; // below such a directory, not a member of its own
@@ -131,6 +144,63 @@ bool isXmlText(const std::string &text) {
   // U+FFFE and U+FFFF.
   return util::isUTF8(text) && text.find("\xef\xbf\xbe") == std::string::npos &&
          text.find("\xef\xbf\xbf") == std::string::npos;
+}
+
+// The attributes of the file or link 'path', as Apple's pkgutil stores them,
+// with their place in the heap from 'heap' on. 'total' counts their bytes.
+void readAttributes(const std::string &path, Item &item, uint64_t &heap,
+                    uint64_t &total, AttributeFailures &failures) {
+  std::vector<std::string> names;
+
+  if (!platform::listAttributes(path, names)) {
+    // A file system without attributes has none to lose.
+    if (errno != ENOTSUP && errno != EOPNOTSUPP)
+      failures.add(path, "*", platform::getErrorMessage(errno));
+
+    return;
+  }
+
+  for (const std::string &name : names) {
+    StoredAttribute attribute;
+    attribute.name = name;
+
+    if (!platform::readEntryAttribute(path, name, attribute.data)) {
+      failures.add(path, name, platform::getErrorMessage(errno));
+      continue;
+    }
+
+    if (!isXmlText(name) ||
+        attribute.data.size() > MaxAttributeBytes - total) {
+      failures.add(path, name, "the package cannot hold it");
+      continue;
+    }
+
+    const util::Bytes digest = crypto::hash(crypto::SHA1, attribute.data);
+    attribute.sha1 = util::toHex(digest.data(), digest.size());
+    attribute.offset = heap;
+    heap += attribute.data.size();
+    total += attribute.data.size();
+    item.attributes.push_back(attribute);
+  }
+}
+
+// An <ea> or <data> element of a value that is stored as it is.
+xml::Element stored(const std::string &tag, uint64_t size, uint64_t offset,
+                    const std::string &sha1) {
+  xml::Element data = element(tag);
+  data.children.push_back(element("length", std::to_string(size)));
+  data.children.push_back(element("offset", std::to_string(offset)));
+  data.children.push_back(element("size", std::to_string(size)));
+  xml::Element encoding = element("encoding");
+  encoding.attributes.push_back({"style", "application/octet-stream"});
+  data.children.push_back(encoding);
+  xml::Element extracted = element("extracted-checksum", sha1);
+  extracted.attributes.push_back({"style", "sha1"});
+  data.children.push_back(extracted);
+  xml::Element archived = element("archived-checksum", sha1);
+  archived.attributes.push_back({"style", "sha1"});
+  data.children.push_back(archived);
+  return data;
 }
 
 // The path below the top directory for a message, on one line and in ASCII:
@@ -483,12 +553,25 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   // The first pass: the checksums and sizes of the file data.
   std::vector<uint8_t> buffer(PieceSize);
   uint64_t heap = 20; // the checksum of the table comes first
+  uint64_t attributeBytes = 0;
+  AttributeFailures failures;
 
   for (size_t index = 0; index < items.size(); ++index) {
     Item &item = items[index];
 
     if (item.inPacked)
       continue;
+
+    // Apple's pkgutil stores none for a directory, nor inside of a Scripts
+    // archive.
+    if (!item.packed && item.info.type != platform::FILE_DIRECTORY) {
+      std::string path = root;
+
+      for (const std::string &part : partsOf(items, item))
+        path += "/" + part;
+
+      readAttributes(path, item, heap, attributeBytes, failures);
+    }
 
     if (item.packed) {
       if (!packScripts(root, items, index, buffer, item.packedData, error)) {
@@ -561,23 +644,18 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     xml::Element file = element("file");
     file.attributes.push_back({"id", std::to_string(item.id)});
 
-    if (item.hasData) {
-      xml::Element data = element("data");
-      data.children.push_back(
-          element("length", std::to_string(item.info.size)));
-      data.children.push_back(element("offset", std::to_string(item.offset)));
-      data.children.push_back(element("size", std::to_string(item.info.size)));
-      xml::Element encoding = element("encoding");
-      encoding.attributes.push_back({"style", "application/octet-stream"});
-      data.children.push_back(encoding);
-      xml::Element extracted = element("extracted-checksum", item.sha1);
-      extracted.attributes.push_back({"style", "sha1"});
-      data.children.push_back(extracted);
-      xml::Element archived = element("archived-checksum", item.sha1);
-      archived.attributes.push_back({"style", "sha1"});
-      data.children.push_back(archived);
-      file.children.push_back(data);
+    for (size_t k = 0; k < item.attributes.size(); ++k) {
+      const StoredAttribute &attribute = item.attributes[k];
+      xml::Element ea = stored("ea", attribute.data.size(), attribute.offset,
+                               attribute.sha1);
+      ea.attributes.push_back({"id", std::to_string(k)});
+      ea.children.insert(ea.children.begin(), element("name", attribute.name));
+      file.children.push_back(std::move(ea));
     }
+
+    if (item.hasData)
+      file.children.push_back(
+          stored("data", item.info.size, item.offset, item.sha1));
 
     const int64_t mtime = item.info.modificationTime;
     file.children.push_back(element("mtime", formatTime(mtime)));
@@ -676,6 +754,9 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   for (size_t index = 0; index < items.size(); ++index) {
     const Item &item = items[index];
 
+    for (const StoredAttribute &attribute : item.attributes)
+      ok = ok && sink.write(attribute.data.data(), attribute.data.size());
+
     if (!ok || !item.hasData)
       continue;
 
@@ -728,6 +809,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     return 1;
   }
 
+  failures.warn("not all extended attributes could be read and stored", err);
   return 0;
 }
 

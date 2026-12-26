@@ -2,6 +2,7 @@
 
 - [Listing files](#listing-files)
 - [Unpacking](#unpacking)
+- [Extended attributes](#extended-attributes)
 - [Building a package from a directory](#building-a-package-from-a-directory)
 - [Extracting the bill of materials](#extracting-the-bill-of-materials)
 - [Commands for installed packages](#commands-for-installed-packages)
@@ -52,6 +53,16 @@ The directory must not exist. Usually, a package contains:
 
 Before it writes anything, `pkgutil` checks the checksums and names in the package.  
 It never writes outside of the directory. If an error occurs later, the files written so far remain.
+
+## Extended attributes
+
+`--flatten` stores the extended attributes of files and symbolic links, `--expand` and `--expand-full` restore them.  
+`--expand-full` also sets the attributes that the `._` files of a payload hold, and removes these files.  
+As in Apple's `pkgutil`, `--flatten` stores none for directories or for what is in a `Scripts` directory.
+
+On Linux, an attribute `<name>` is stored as `user.<name>`, and other Linux attributes are not stored.  
+If a host or file system cannot take an attribute, one warning names the first. This also happens on Linux  
+for the attributes of a symbolic link. A `._` file whose attributes could not be set stays.
 
 ## Building a package from a directory
 
