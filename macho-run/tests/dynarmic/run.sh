@@ -11,6 +11,7 @@
 # is right.
 export MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos
 . "$(dirname "$0")/../../env.sh" || exit
+export MACHO_RUN_CODE_CACHE_DIR=${MACHO_RUN_CODE_CACHE_DIR:-$TMPDIR/code-cache} # of dynarmic, not that of the user
 R=${MACHO_RUN_LOADER:-macho-run}; case $R in /*) ;; *) R=$B/$R;; esac
 OUT=${DYNARMIC_OUT:-$TMPDIR/dynarmic}; mkdir -p "$OUT"
 case $("$R" --dynarmic 2>&1) in *"without dynarmic"*) echo "dynarmic: skipped, $R has no dynarmic"; exit 0;; esac

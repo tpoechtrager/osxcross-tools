@@ -13,6 +13,7 @@
 #include <dynarmic/interface/A64/a64.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include "cpu/cpu.h"
+#include "cache.h"
 #include "ptrauth.h"
 
 namespace dynarmic {
@@ -44,7 +45,7 @@ enum Access { Read = 1, Write = 2, Fetch = 3 }; // Fault::access
 // threads, one after the other.
 class DynarmicCpu : public Cpu, private A64::UserCallbacks {
 public:
-  DynarmicCpu(CpuHandler* h, bool realThreads);
+  DynarmicCpu(CpuHandler* h, bool realThreads, const std::string& cacheDir, uint64_t cacheSize);
 
   // ---- memory ----
   bool map(uint64_t addr, uint64_t size, int prot) override;
@@ -75,6 +76,7 @@ public:
 
   bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override;
   void codeChanged(uint64_t addr, uint64_t size) override;
+  void imageLoaded(uint64_t addr, uint64_t size) override;
 
   // ---- pointer authentication ----
   bool enablePtrauth() override;
@@ -254,6 +256,7 @@ private:
   Dynarmic::ExclusiveMonitor monitor{1};
   bool checked = false; // the signatures of pointers
   std::shared_ptr<A64::Jit::SharedCode> code; // the translations of real threads
+  std::unique_ptr<TranslationCache> cache;    // null: they are not kept
 
   // Green threads, of the current run:
   uint64_t left = 0; // instructions
@@ -321,6 +324,8 @@ private:
   void finish(Thread& t, std::unique_lock<std::mutex>& l);
   int threadsResult() const;
   void startLimit();
+  void startCache();
+  void saveCode();
   void becomeChild(Thread& t);
   void resetCode();
 

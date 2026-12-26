@@ -30,7 +30,7 @@ void Machine::setupArch(ArchKind k) {
 
   if (args.dynarmic) {
 #if HAVE_DYNARMIC
-    cpu_ = makeDynarmicCpu(this, !args.greenThreads);
+    cpu_ = makeDynarmicCpu(this, !args.greenThreads, args.codeCacheDir, args.codeCacheSize);
     return;
 #endif
   }

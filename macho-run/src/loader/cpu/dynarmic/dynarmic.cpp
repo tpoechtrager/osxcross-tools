@@ -24,7 +24,8 @@ const unsigned MaxSteps = 4096;
 thread_local DynarmicCpu::Thread* DynarmicCpu::tc = nullptr;
 thread_local std::unique_lock<std::mutex>* DynarmicCpu::tlk = nullptr;
 
-DynarmicCpu::DynarmicCpu(CpuHandler* h, bool realThreads) : handler(h), real(realThreads) {
+DynarmicCpu::DynarmicCpu(CpuHandler* h, bool realThreads, const std::string& cacheDir, uint64_t cacheSize)
+    : handler(h), real(realThreads) {
   void* p = reserveArena();
 
   if (p == MAP_FAILED) {
@@ -32,6 +33,10 @@ DynarmicCpu::DynarmicCpu(CpuHandler* h, bool realThreads) : handler(h), real(rea
   }
 
   base = (uint8_t*)p;
+
+  if (real) {
+    cache = TranslationCache::open(cacheDir, cacheSize << 20);
+  }
 }
 
 // MACHO_RUN_TEST_CODE_SIZE=<MB>: for the tests only, less space for translations, so that it fills up.
@@ -79,6 +84,9 @@ A64::UserConfig DynarmicCpu::config() {
     c.code_cache_size = codeSize();
     c.code_cache_low_water = CodeReserve;
     c.code_cache_low_halt = CodeFull;
+    // Code that runs only a few times is interpreted: most blocks at the start of a program. 16 was the fastest of 0 to
+    // 64, with and without the cache on disk.
+    c.interpret_threshold = 16;
   } else {
     c.enable_cycle_counting = true;
     // A misaligned store-exclusive has to fault, which only the callback notices.
@@ -507,10 +515,37 @@ void DynarmicCpu::codeChanged(uint64_t addr, uint64_t size) {
     return;
   }
 
+  if (cache) {
+    cache->codeChanged(addr, size);
+  }
+
   if (code) {
     A64::Jit::InvalidateCacheRange(*code, addr, size);
   } else if (mainThread.theJit) {
     mainThread.theJit->InvalidateCacheRange(addr, size);
+  }
+}
+
+void DynarmicCpu::imageLoaded(uint64_t addr, uint64_t size) {
+  if (cache && allowed(addr, size, MEM_R)) {
+    cache->imageLoaded(addr, addr + size, base + addr);
+  }
+}
+
+// Before the program runs.
+void DynarmicCpu::startCache() {
+  if (cache) {
+    A64::Jit& jit = mainThread.jit(); // makes the space for translations
+    // Machine::prepareProgram gives main of a dynamically linked program to the start code of the C library.
+    const uint64_t main = jit.GetRegister(1);
+    cache->start(code, codeSize() | (uint64_t)checked, codeSize(), stripPointer(main ? main : jit.GetPC()));
+  }
+}
+
+// The program ends or starts another one.
+void DynarmicCpu::saveCode() {
+  if (cache) {
+    cache->save();
   }
 }
 
@@ -732,7 +767,7 @@ static uint64_t untagged(uint64_t addr) {
 template <class T> bool DynarmicCpu::access(uint64_t addr, T* v, bool write) {
   auto it = find(addr);
 
-  if (it != regions.end() && !it->second.anonymous) {
+  if (it != regions.end() && (it->second.shared || (!it->second.anonymous && !self().jit().InInterpreter()))) {
     const iovec here = {v, sizeof *v}, there = {base + addr, sizeof *v};
     return (write ? process_vm_writev(getpid(), &here, 1, &there, 1, 0)
                   : process_vm_readv(getpid(), &here, 1, &there, 1, 0)) == (ssize_t)sizeof *v;
@@ -1174,6 +1209,6 @@ bool dynarmicCanReserve() {
   return true;
 }
 
-std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h, bool realThreads) {
-  return std::unique_ptr<Cpu>(new dynarmic::DynarmicCpu(h, realThreads));
+std::unique_ptr<Cpu> makeDynarmicCpu(CpuHandler* h, bool realThreads, const std::string& cacheDir, uint64_t cacheSize) {
+  return std::unique_ptr<Cpu>(new dynarmic::DynarmicCpu(h, realThreads, cacheDir, cacheSize));
 }

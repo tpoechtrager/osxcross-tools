@@ -13,6 +13,7 @@
 export MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos
 unset MACHO_RUN_TARGET MACHO_RUN_VERSION_MIN
 . "$(dirname "$0")/../../env.sh"
+export MACHO_RUN_CODE_CACHE_DIR=${MACHO_RUN_CODE_CACHE_DIR:-$TMPDIR/code-cache} # of dynarmic, not that of the user
 T=$B/tests/arm64e
 MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;; *) MACHO_RUN_LOADER=$B/$MACHO_RUN_LOADER;; esac
 OUT=${ARM64E_OUT:-$TMPDIR/arm64e}

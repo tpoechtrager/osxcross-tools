@@ -375,6 +375,10 @@ void DynarmicCpu::resetCode() {
 
   if (A64::Jit::SpaceRemaining(*code) < 2 * CodeReserve && holdOthers(held)) {
     A64::Jit::ResetCode(*code);
+
+    if (cache) {
+      cache->dropped();
+    }
   }
 
   releaseOthers(held);
@@ -462,6 +466,7 @@ void DynarmicCpu::finish(Thread& t, std::unique_lock<std::mutex>& l) {
   }
 
   tlk = &l; // for shutdown()
+  saveCode();
   handler->endProcess([this] { return threadsResult(); });
 }
 
@@ -483,6 +488,7 @@ void DynarmicCpu::startLimit() {
       }
 
       tlk = &l;
+      saveCode();
       handler->endProcess([this] { return threadsResult(); });
     });
   }
@@ -498,6 +504,7 @@ void DynarmicCpu::runThreads(uint64_t start, uint64_t timeoutUs) {
   std::unique_lock<std::mutex> l(lock);
   threads[mainThread.id] = &mainThread;
   mainThread.jit().SetPC(start);
+  startCache();
   startLimit();
   serve(mainThread, l);
   finish(mainThread, l);
@@ -548,6 +555,7 @@ void DynarmicCpu::shutdown() {
   }
 
   ended = true;
+  saveCode();
   wakeAll();
 }
 
@@ -766,6 +774,10 @@ void DynarmicCpu::becomeChild(Thread& t) {
     close(memFd);
     memFd = -1;
     openMemory();
+  }
+
+  if (cache) {
+    cache->forked();
   }
 
   startLimit();

@@ -7,6 +7,7 @@
 # Each build below names its architecture. Without one here, env.sh would export the target triple of the host.
 export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-armv7}
 . "$(dirname "$0")/../env.sh"
+export MACHO_RUN_CODE_CACHE_DIR=${MACHO_RUN_CODE_CACHE_DIR:-$TMPDIR/code-cache} # of dynarmic, not that of the user
 OUT=${INTERFACE_OUT:-$TMPDIR/interface}; T=$OUT/tree
 case $(uname -s)-$(uname -m) in
   Linux-x86_64) ARCHS="x86_64 i386" ;;

@@ -5,6 +5,7 @@
 # is another loader to test.
 export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-x86_64}
 . "$(dirname "$0")/../env.sh"
+export MACHO_RUN_CODE_CACHE_DIR=${MACHO_RUN_CODE_CACHE_DIR:-$TMPDIR/code-cache} # of dynarmic, not that of the user
 OUT=${RUNTIME_CHOICE_OUT:-$TMPDIR/runtime-choice}; T=$OUT/tree
 why=$("$B/tests/have-runtime.sh" x86_64:ios-sim x86_64:macos arm64 arm64:macos i386) || { echo "runtime-choice: skipped, $why"; exit 0; }
 mkdir -p "$OUT"

@@ -95,6 +95,8 @@ DY_LIBS := $(addprefix $(DY_BUILD)/,src/dynarmic/libdynarmic.a externals/mcl/src
 SRCS += $(wildcard cpu/dynarmic/*.cpp)
 CPPFLAGS += -DHAVE_DYNARMIC=1
 LIBS := $(DY_LIBS) $(LIBS)
+# The translations on disk belong to one build of the loader.
+LIBS += -Wl,--build-id=sha1
 endif
 
 # Some 32-bit targets call into libatomic for 64-bit atomics. It is linked only if the program needs it to link.

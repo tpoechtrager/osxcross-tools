@@ -419,6 +419,9 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     if (machine.options().binfmt) {
       a.push_back("--binfmt-started");
     }
+
+    a.push_back(fmt("--code-cache=%llu:", (unsigned long long)machine.options().codeCacheSize) +
+                machine.options().codeCacheDir);
 #endif
 
     if (machine.options().greenThreads) {

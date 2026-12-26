@@ -8,6 +8,7 @@ x86_64 Linux hosts only. It is not in normal builds. A loader that is built with
 - [Messages](#messages)
 - [Memory](#memory)
 - [Running](#running)
+- [Translations on disk](#translations-on-disk)
 - [Pointer authentication](#pointer-authentication)
 - [Limits](#limits)
 - [Tests](#tests)
@@ -114,6 +115,9 @@ The thread that changes it waits until no callback is running.
 **Changed code:** the loader tells dynarmic after every change. A thread that is inside the old translation finishes  
 its current block. On an arm64 CPU, a program cannot expect more either.
 
+**Cold code:** a block runs in the interpreter of dynarmic the first 16 times, and is translated after that.  
+Most code at the start of a program runs only a few times. Python starts in 0.25 instead of 0.39 seconds with it.
+
 **Space:** translations are only dropped all together, when 8 of the 256 MB for them are left.  
 The thread that notices it stops the others first (`DynarmicCpu::resetCode`).
 
@@ -131,6 +135,54 @@ There is one `Jit`, which the scheduler loads with the registers of the next thr
 dynarmic counts instructions, but looks at the count only at the end of a block.  
 In the C library, where a thread must not be interrupted, the loader then goes on in single steps.  
 Counting does not work together with shared translations.
+
+## Translations on disk
+
+With real threads, the loader keeps the translations of a program in a file for its next start.  
+The code is in [cache.cpp](../../../src/loader/cpu/dynarmic/cache.cpp). dynarmic has the format of the file.
+
+| Variable | Meaning |
+|---|---|
+| `MACHO_RUN_CODE_CACHE=0` | no files |
+| `MACHO_RUN_CODE_CACHE_DIR=<dir>` | the directory, by default `$XDG_CACHE_HOME/macho-run` or `~/.cache/macho-run` |
+| `MACHO_RUN_CODE_CACHE_SIZE=<MB>` | the size of all files together, 1024 by default |
+| `MACHO_RUN_CODE_CACHE_STATS=1` | print at the end how many translations came from the file |
+
+Programs that the program starts use the same directory, also with `--clean-env`.
+
+### What is in a file
+
+There is one file for each program. Its name consists of the commit of dynarmic and a key, which contains:
+
+- the code of the program and its address
+- the build ID of the loader and the features of the CPU
+- the settings that change translations, such as checked pointers
+
+The file also has the address and a hash of every image whose translations it holds.  
+The loader computes the hash of an image when it is loaded, and uses the translations only if both are the same.  
+A new version of a dylib therefore costs only the translations of that dylib.
+
+Code that the program makes itself does not get into the file. An image is left out as soon as one of its pages  
+changes, for example through `mprotect` (`TranslationCache::codeChanged`).  
+Blocks that dynarmic cannot save, such as system calls, are translated in every run.
+
+### Writing
+
+The loader writes the file when the program ends, also through `abort` or a fault, and before an `exec`.  
+It does so only if at least 100 blocks and 3 % are new. Later runs can thus add what earlier ones did not use.
+
+- The data goes to a temporary file, which then takes the place of the old one.
+- A lock file prevents that two processes write at once. The second one does not wait, it leaves out the writing.
+- After writing, the loader removes the files of other versions of dynarmic, and then those that were not used for the  
+  longest time until the rest fits into the limit.
+- An error, such as a full disk or a read-only directory, only means that there is no file.
+- A program that another process ends with a signal, such as `SIGTERM`, writes nothing unless it handles the signal.
+
+### Safety
+
+The files contain code for the host. The loader uses the directory and a file only if they belong to the user and  
+nobody else can write to them. It does not follow symbolic links there. Otherwise, it runs without them.  
+Hashes detect damaged and incomplete files, but not a file that somebody has made on purpose.
 
 ## Pointer authentication
 
@@ -181,6 +233,7 @@ Limits of the backend:
 MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos MACHO_RUN_DYNARMIC=1 MACHO_RUN_ONLY=. tests/selftest.sh
 MACHO_RUN_DYNARMIC=1 tests/arm64e/run.sh
 tests/dynarmic/run.sh
+tests/dynarmic/cache.sh
 ```
 
 The first one runs the self-tests with `--dynarmic`, also for `arm64e`, and with `MACHO_RUN_GREEN=1` with green threads.  
@@ -193,5 +246,8 @@ script run too, and some of them use Unicorn.
 authentication. It runs threads that change the code of others, and litmus tests of the memory order.  
 It also compares the results of about 1500 instructions, and of random sequences of them, with those  
 under Unicorn.  
-The self-tests with `MACHO_RUN_DYNARMIC=1` and `run.sh` are skipped if the loader has no dynarmic.  
+[cache.sh](../../../tests/dynarmic/cache.sh) tests the translations on disk. The tests do not use the directory of the  
+user, but `tmp/code-cache`. `MACHO_RUN_TEST_CODE_CACHE_NEW=1` writes a file after every run that has translated something.
+
+The self-tests with `MACHO_RUN_DYNARMIC=1`, `run.sh` and `cache.sh` are skipped if the loader has no dynarmic.  
 Without `MACHO_RUN_DYNARMIC=1`, the self-tests use Unicorn with such a loader too.

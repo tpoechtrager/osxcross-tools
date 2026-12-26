@@ -61,6 +61,11 @@ public:
   // program has flushed the instruction cache for, mapped executable or made executable.
   virtual void codeAdded(uint64_t, uint64_t) {}
 
+#if HAVE_DYNARMIC
+  // [ADDR, ADDR + SIZE) is a segment with code of a loaded image, which is mapped and has its final contents.
+  virtual void imageLoaded(uint64_t, uint64_t) {}
+#endif
+
   // A pointer to the N bytes at ADDR in this process, valid until the range is unmapped, or null
   // when there is none (the caller then reads and writes through read/write). WRITE: the caller
   // will modify the bytes.

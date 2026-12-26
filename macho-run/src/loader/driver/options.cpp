@@ -181,6 +181,33 @@ static void addHostEnv(Options& o) {
   o.env = merged;
 }
 
+#if HAVE_DYNARMIC
+// MACHO_RUN_CODE_CACHE=0: no cache of translations. MACHO_RUN_CODE_CACHE_DIR=<directory> (default macho-run in
+// $XDG_CACHE_HOME or ~/.cache) and MACHO_RUN_CODE_CACHE_SIZE=<MB>.
+static void readCodeCache(Options& o) {
+  const char* on = getenv("MACHO_RUN_CODE_CACHE");
+  const char* dir = getenv("MACHO_RUN_CODE_CACHE_DIR");
+  const char* xdg = getenv("XDG_CACHE_HOME");
+  const char* home = getenv("HOME");
+
+  if (on && !strcmp(on, "0")) {
+    return;
+  }
+
+  if (dir && *dir) {
+    o.codeCacheDir = abspath(dir);
+  } else if (xdg && *xdg == '/') {
+    o.codeCacheDir = std::string(xdg) + "/macho-run";
+  } else if (home && *home == '/') {
+    o.codeCacheDir = std::string(home) + "/.cache/macho-run";
+  }
+
+  if (const char* size = getenv("MACHO_RUN_CODE_CACHE_SIZE")) {
+    o.codeCacheSize = (uint64_t)std::max(0ll, toInt("MACHO_RUN_CODE_CACHE_SIZE", size));
+  }
+}
+#endif
+
 // The kernel starts the interpreter of a binfmt_misc entry with the flags P and O (tools/binfmt.sh) as
 //   macho-binfmt PATH ARGV0 ARG...
 // and, with O, the opened program as the descriptor AT_EXECFD of the auxiliary vector. The program
@@ -203,6 +230,9 @@ static Options parseBinfmtOptions(int argc, char** argv) {
   o.argv0 = argv[2];
   o.binfmt = true;
   readOsVersion(o);
+#if HAVE_DYNARMIC
+  readCodeCache(o);
+#endif
 
   for (int i = 3; i < argc; i++) {
     o.args.push_back(argv[i]);
@@ -243,6 +273,9 @@ Options parseOptions(int argc, char** argv) {
   }
 
   readOsVersion(o);
+#if HAVE_DYNARMIC
+  readCodeCache(o);
+#endif
   readQuiet(o);
   const char* fixed = getenv("MACHO_RUN_FIXED_CLOCK");
 
@@ -381,6 +414,10 @@ Options parseOptions(int argc, char** argv) {
       o.quiet = true;
     } else if (a == "--binfmt-started") { // not in the usage text: see Options::binfmt
       o.binfmt = true;
+    } else if (a == "--code-cache") { // not in the usage text: see Options::codeCacheDir
+      const size_t colon = std::min(val.find(':'), val.size() - 1);
+      o.codeCacheSize = (uint64_t)toInt(a, val.substr(0, colon));
+      o.codeCacheDir = val.substr(colon + 1);
 #endif
     } else if (a == "--fixed-clock") {
       if (has_val) {

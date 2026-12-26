@@ -30,6 +30,12 @@ struct Options {
   bool unicornNoted = false;
   bool dynarmicNoted = false;
   bool cpuWarned = false;
+#if HAVE_DYNARMIC
+  // The directory for the translations of dynarmic ("": none), and the size in MB that they may have together: from the
+  // environment, or from --code-cache=SIZE:DIRECTORY of the loader of the parent (not in the usage text).
+  std::string codeCacheDir;
+  uint64_t codeCacheSize = 1024;
+#endif
   bool quiet = false;  // MACHO_RUN_QUIET=1, or --quiet-run from the loader of the parent (not in the usage text)
   // Started through binfmt_misc, or by a program that was (--binfmt-started, not in the usage text): the user has no
   // command line for options such as --unicorn.

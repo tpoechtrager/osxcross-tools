@@ -6,6 +6,7 @@ if [ -z "${MACHO_RUN_ARCH:-}" ] && [ "$(uname -s)" = Linux ]; then
   export MACHO_RUN_NATIVE=${MACHO_RUN_NATIVE:-1}
 fi
 . "$(dirname "$0")/../env.sh" || exit
+export MACHO_RUN_CODE_CACHE_DIR=${MACHO_RUN_CODE_CACHE_DIR:-$TMPDIR/code-cache} # of dynarmic, not that of the user
 # arm64e has the tests of arm64, linked for arm64e: under Unicorn with checked signatures.
 KIND=$MACHO_RUN_ARCH; [ $MACHO_RUN_ARCH = arm64e ] && KIND=arm64
 # MACHO_RUN_LOADER is the loader to test (default macho-run); a relative path is relative to the macho-run
