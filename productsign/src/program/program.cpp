@@ -27,9 +27,9 @@
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/xar-sign.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/package/output.h"
 #include "common/tls/tls.h"
 #include "program/options.h"
-#include "program/package-output.h"
 
 namespace program {
 
@@ -276,7 +276,7 @@ int run(const std::vector<std::string> &args, std::ostream &out,
   if (source.getIdentity(device, file))
     inputs.push_back(std::make_pair(device, file));
 
-  PackageOutput result(options.output, inputs);
+  package::PackageOutput result(options.output, inputs);
 
   if (!archive::signXar(source, settings, result, error))
     return fail(err, result.getError().empty() ? error : result.getError());

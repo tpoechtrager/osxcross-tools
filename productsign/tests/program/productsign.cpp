@@ -22,6 +22,7 @@
 #include "common/crypto/x509/x509.h"
 #include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/package/output.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
 #include "common/tests/harness/python.h"
@@ -30,7 +31,6 @@
 #include "common/tests/harness/xar-fixtures.h"
 #include "common/tls/tls.h"
 #include "harness/run.h"
-#include "program/package-output.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -503,7 +503,7 @@ TEST("a signal removes the unfinished package") {
 
     if (!child) {
       {
-        program::PackageOutput result(output, {});
+        package::PackageOutput result(output, {});
         const uint8_t byte = 0;
 
         if (!result.write(&byte, 1) || raise(number) || result.write(&byte, 1))
