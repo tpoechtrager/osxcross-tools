@@ -54,6 +54,16 @@ struct XarStored {
 xml::Element makeXarData(const std::string &tag, const XarStored &stored,
                          uint64_t offset);
 
+// The <file> element of a file that has 'stored' at 'offset' of the heap.
+xml::Element makeXarFile(uint64_t id, const std::string &name,
+                         const XarStored &stored, uint64_t offset);
+
+// Packs 'data' as a zlib stream, which XAR calls "x-gzip", and says what a
+// <data> element says of it.
+bool packXarData(const std::vector<uint8_t> &data,
+                 std::vector<uint8_t> &packed, XarStored &stored,
+                 std::string &error);
+
 struct XarSignSettings {
   XarSignSettings() : identity(nullptr), signingTime(0), zlibLevel(9) {}
 

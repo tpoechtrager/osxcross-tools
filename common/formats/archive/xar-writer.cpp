@@ -33,6 +33,7 @@ const uint64_t CmsSlotSizeStamped = 9216;
 const uint64_t ChecksumSize = 20;
 const uint16_t HeaderSize = 28;
 const uint32_t HeaderSha1 = 1;
+const int MemberZlibLevel = 9;
 const int TocLevel = 9;
 
 void putBE(std::vector<uint8_t> &out, uint64_t value, int bytes) {
@@ -145,6 +146,31 @@ xml::Element makeXarData(const std::string &tag, const XarStored &stored,
   }
 
   return data;
+}
+
+xml::Element makeXarFile(uint64_t id, const std::string &name,
+                         const XarStored &stored, uint64_t offset) {
+  xml::Element file = makeXarElement("file");
+  file.attributes.push_back({"id", std::to_string(id)});
+  file.children.push_back(makeXarData("data", stored, offset));
+  file.children.push_back(makeXarElement("type", "file"));
+  file.children.push_back(makeXarElement("name", name));
+  return file;
+}
+
+bool packXarData(const std::vector<uint8_t> &data,
+                 std::vector<uint8_t> &packed, XarStored &stored,
+                 std::string &error) {
+  packed.clear();
+
+  if (!compress::encodeZlib(MemberZlibLevel, data.data(), data.size(), packed,
+                            error))
+    return false;
+
+  stored = {packed.size(), data.size(), "application/x-gzip",
+            util::toHex(crypto::hash(crypto::SHA1, packed)),
+            util::toHex(crypto::hash(crypto::SHA1, data))};
+  return true;
 }
 
 XarWriter::XarWriter() : end(ChecksumSize), isSigned(false), rsaSize(0) {}

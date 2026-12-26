@@ -22,14 +22,12 @@
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/gzip.h"
-#include "common/formats/compress/zlib.h"
 #include "common/formats/package/scripts.h"
 
 namespace package {
 
 namespace {
 
-const int ZlibLevel = 9;
 // Each thread of the pbzx writer needs about 130 MiB.
 const unsigned MaxPbzxThreads = 4;
 
@@ -168,20 +166,16 @@ bool ComponentPackage::addScripts(const ComponentSettings &settings,
   return true;
 }
 
-// A member that is stored as one zlib stream, which XAR calls "x-gzip".
 bool ComponentPackage::addCompressed(const std::string &name,
                                      const std::vector<uint8_t> &data,
                                      std::string &error) {
-  std::vector<uint8_t> packed;
-
-  if (!compress::encodeZlib(ZlibLevel, data.data(), data.size(), packed,
-                            error))
-    return false;
-
   Member member;
   member.name = name;
-  member.stored = {packed.size(), data.size(), "application/x-gzip",
-                   sha1Of(packed), sha1Of(data)};
+  std::vector<uint8_t> packed;
+
+  if (!archive::packXarData(data, packed, member.stored, error))
+    return false;
+
   member.bytes =
       std::make_shared<const std::vector<uint8_t> >(std::move(packed));
   members.push_back(member);
@@ -217,13 +211,8 @@ void ComponentPackage::addTo(archive::XarWriter &writer, xml::Element &parent,
       offset = writer.addData(*member.bytes);
     }
 
-    xml::Element file = archive::makeXarElement("file");
-    file.attributes.push_back({"id", std::to_string(nextId++)});
-    file.children.push_back(
-        archive::makeXarData("data", member.stored, offset));
-    file.children.push_back(archive::makeXarElement("type", "file"));
-    file.children.push_back(archive::makeXarElement("name", member.name));
-    files.push_back(std::move(file));
+    files.push_back(
+        archive::makeXarFile(nextId++, member.name, member.stored, offset));
   }
 
   // The table lists the members last to first, as Apple's packages do.
