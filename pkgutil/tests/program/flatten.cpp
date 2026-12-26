@@ -681,3 +681,223 @@ TEST("a FIFO or socket is refused with its name") {
                        "which --flatten does not store\n");
   CHECK(!ut::pathExists(package));
 }
+
+// The layout of a package, byte for byte: the table of contents, the order of
+// the heap and the Scripts archive. Python builds the expected bytes from the
+// file system and the format; only the compressed bytes are taken from the
+// package, since they depend on the library.
+TEST("the bytes that --flatten writes are fixed") {
+  const std::string dir = ut::tmpDir() + "/layout";
+  const std::string package = ut::tmpDir() + "/layout.pkg";
+  ut::removeAll(dir);
+  harness::runPython(R"(
+import os, sys
+d = sys.argv[1]
+def put(name, data, mode=0o644):
+    with open(os.path.join(d, name), 'wb') as f:
+        f.write(data)
+    os.chmod(os.path.join(d, name), mode)
+os.makedirs(os.path.join(d, 'comp/Scripts/sub'))
+os.mkdir(os.path.join(d, 'dir'))
+put('comp/PackageInfo', b'<pkg-info/>\n')
+put('comp/Scripts/postinstall', b'#!/bin/sh\nexit 0\n', 0o755)
+put('comp/Scripts/sub/h1', b'linked' * 100, 0o640)
+os.link(os.path.join(d, 'comp/Scripts/sub/h1'),
+        os.path.join(d, 'comp/Scripts/sub/h2'))
+os.symlink('sub/h1', os.path.join(d, 'comp/Scripts/link'))
+put('dir/a', b'hello\n')
+put('empty', b'')
+os.symlink('dir/a', os.path.join(d, 'link'))
+# 'special' is a file with no permissions for the group and others.
+put('special', b'x' * 3000000, 0o4600)
+try:
+    os.setxattr(os.path.join(d, 'dir/a'), 'user.com.example.k', b'value')
+    os.setxattr(os.path.join(d, 'special'), 'user.b', b'2')
+    os.setxattr(os.path.join(d, 'special'), 'user.a', b'')
+except OSError:
+    pass
+for base, dirs, files in os.walk(d, topdown=False):
+    for n in files + dirs:
+        os.utime(os.path.join(base, n), (1500000000, 1500000000),
+                 follow_symlinks=False)
+os.chmod(os.path.join(d, 'dir'), 0o750)
+os.chmod(os.path.join(d, 'comp'), 0o755)
+os.chmod(os.path.join(d, 'comp/Scripts/sub'), 0o755)
+os.chmod(os.path.join(d, 'comp/Scripts'), 0o700)
+)",
+                     {dir});
+  {
+    ut::ScopedEnv epoch("SOURCE_DATE_EPOCH", "1700000000");
+    REQUIRE(harness::runTool({"--flatten", dir, package}).status == 0);
+  }
+  harness::runPython(R"(
+import hashlib, os, stat, struct, sys, time, zlib
+d, package = sys.argv[1], sys.argv[2]
+raw = open(package, 'rb').read()
+magic, size, version, packed, unpacked, alg = struct.unpack('>4sHHQQI',
+                                                            raw[:28])
+assert (magic, size, version, alg) == (b'xar!', 28, 1, 1)
+toc = zlib.decompress(raw[28:28 + packed])
+assert len(toc) == unpacked
+heap = raw[28 + packed:]
+assert heap[:20] == hashlib.sha1(raw[28:28 + packed]).digest()
+
+def octal(v, w):
+    return b'%0*o' % (w, v)
+
+def cpio(root):
+    out, links, inodes = [], {}, {}
+    entries = []
+    def walk(path, name):
+        entries.append((path, name))
+        if stat.S_ISDIR(os.lstat(path).st_mode):
+            for n in sorted(os.listdir(path), key=os.fsencode):
+                walk(os.path.join(path, n), name + '/' + n)
+    walk(root, '.')
+    for path, name in entries:
+        s = os.lstat(path)
+        if stat.S_ISREG(s.st_mode):
+            links[s.st_ino] = links.get(s.st_ino, 0) + 1
+    ino = 0
+    for path, name in entries:
+        s = os.lstat(path)
+        data, nlink, number = b'', 1, ino
+        if stat.S_ISDIR(s.st_mode):
+            mode = 0o40000 | stat.S_IMODE(s.st_mode)
+            nlink = len(os.listdir(path)) + 2
+        elif stat.S_ISLNK(s.st_mode):
+            mode, data = 0o120755, os.fsencode(os.readlink(path))
+        else:
+            mode = 0o100000 | stat.S_IMODE(s.st_mode)
+            data = open(path, 'rb').read()
+            nlink = links[s.st_ino]
+            if nlink > 1:
+                number = inodes.setdefault(s.st_ino, ino)
+        if number == ino:
+            ino += 1
+        e = name.encode() + b'\0'
+        out.append(b'070707' + b''.join(
+            octal(v, w) for v, w in ((0, 6), (number, 6), (mode, 6), (0, 6),
+                                     (0, 6), (nlink, 6), (0, 6),
+                                     (int(s.st_mtime), 11), (len(e), 6),
+                                     (len(data), 11))) + e + data)
+    e = b'TRAILER!!!\0'
+    out.append(b'070707' + b''.join(
+        octal(v, w) for v, w in ((0, 6), (ino, 6), (0, 6), (0, 6), (0, 6),
+                                 (1, 6), (0, 6), (0, 11), (len(e), 6),
+                                 (0, 11))) + e)
+    out = b''.join(out)
+    return out + b'\0' * (-len(out) % 512)
+
+# The items in the order of their ids.
+items = []
+def collect(path, level, inside):
+    for n in sorted(os.listdir(path), key=os.fsencode):
+        p = os.path.join(path, n)
+        item = {'path': p, 'name': n, 'id': len(items) + 1, 'kids': [],
+                'packed': not inside and n == 'Scripts', 'inside': inside}
+        items.append(item)
+        if stat.S_ISDIR(os.lstat(p).st_mode):
+            start = len(items)
+            collect(p, level + 1, inside or item['packed'])
+            item['kids'] = [i for i in items[start:]
+                            if os.path.dirname(i['path']) == p]
+    return items
+collect(d, 1, False)
+
+blobs, offset = [], 20
+def place(data):
+    global offset
+    at = offset
+    blobs.append(data)
+    offset += len(data)
+    return at
+
+def stored(tag, data, at, sha, indent, before=''):
+    p = ' ' * indent
+    return ('%s<%s>\n' % (p, tag) + before +
+            '%s <length>%d</length>\n' % (p, len(data)) +
+            '%s <offset>%d</offset>\n' % (p, at) +
+            '%s <size>%d</size>\n' % (p, len(data)) +
+            '%s <encoding style="application/octet-stream"/>\n' % p +
+            '%s <extracted-checksum style="sha1">%s</extracted-checksum>\n'
+            % (p, sha) +
+            '%s <archived-checksum style="sha1">%s</archived-checksum>\n'
+            % (p, sha) +
+            '%s</%s>\n' % (p, tag.split()[0]))
+
+for item in items:
+    if item['inside']:
+        continue
+    p = item['path']
+    s = os.lstat(p)
+    item['stat'] = s
+    item['ea'] = []
+    if not item['packed'] and not stat.S_ISDIR(s.st_mode):
+        try:
+            names = os.listxattr(p, follow_symlinks=False)
+        except OSError:
+            names = []
+        for name in sorted(n for n in names if n.startswith('user.')):
+            data = os.getxattr(p, name, follow_symlinks=False)
+            item['ea'].append((name[5:], data, place(data)))
+    if item['packed']:
+        at = 28 + packed
+        want = cpio(p)
+        # The gzip bytes are those of the package.
+        z = zlib.decompressobj(31)
+        member = raw[at + offset:]
+        assert z.decompress(member) == want
+        data = member[:len(member) - len(z.unused_data)]
+        item['data'] = (data, place(data))
+    elif stat.S_ISREG(s.st_mode):
+        data = open(p, 'rb').read()
+        if data:
+            item['data'] = (data, place(data))
+
+def stamp(t):
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
+
+def emit(item, indent):
+    s, p = item['stat'], ' ' * indent
+    out = '%s<file id="%d">\n' % (p, item['id'])
+    for k, (name, data, at) in enumerate(item['ea']):
+        sha = hashlib.sha1(data).hexdigest()
+        out += stored('ea id="%d"' % k, data, at, sha, indent + 1,
+                      '%s  <name>%s</name>\n' % (p, name))
+    if 'data' in item:
+        data, at = item['data']
+        out += stored('data', data, at, hashlib.sha1(data).hexdigest(),
+                      indent + 1)
+    out += '%s <mtime>%s</mtime>\n' % (p, stamp(s.st_mtime))
+    mode = 0o644 if item['packed'] else stat.S_IMODE(s.st_mode)
+    out += '%s <mode>%04o</mode>\n' % (p, mode)
+    out += '%s <deviceno>%d</deviceno>\n' % (p, s.st_dev)
+    out += '%s <inode>%d</inode>\n' % (p, s.st_ino)
+    if item['packed']:
+        kind = 'file'
+    elif stat.S_ISLNK(s.st_mode):
+        out += '%s <link>%s</link>\n' % (p, os.readlink(item['path']))
+        kind = 'symlink'
+    elif stat.S_ISDIR(s.st_mode):
+        kind = 'directory'
+    else:
+        kind = 'file'
+    out += '%s <type>%s</type>\n' % (p, kind)
+    out += '%s <name>%s</name>\n' % (p, item['name'])
+    if not item['packed']:
+        for kid in reversed(item['kids']):
+            out += emit(kid, indent + 1)
+    return out + '%s</file>\n' % p
+
+top = [i for i in items if os.path.dirname(i['path']) == d]
+want = ('<?xml version="1.0" encoding="UTF-8"?>\n<xar>\n <toc>\n'
+        '  <creation-time>2023-11-14T22:13:20Z</creation-time>\n'
+        '  <checksum style="sha1">\n   <offset>0</offset>\n'
+        '   <size>20</size>\n  </checksum>\n' +
+        ''.join(emit(i, 2) for i in reversed(top)) + ' </toc>\n</xar>\n')
+assert toc.decode() == want, (toc.decode(), want)
+assert heap[20:] == b''.join(blobs)
+)",
+                     {dir, package});
+}
