@@ -17,18 +17,13 @@
 #include "common/base/util/text.h"
 #include "common/tls/tls.h"
 #include "program/message.h"
-#include "service/client.h"
-#include "service/log.h"
+#include "program/session.h"
+#include "program/wait.h"
 #include "service/login.h"
 
 namespace program {
 
 namespace {
-
-int fail(std::ostream &err, const std::string &text) {
-  err << "notarytool: " << text << "\n";
-  return 1;
-}
 
 // Fills in the login from the environment, but only if the command line has
 // nothing of it: a mixture would hardly be what the user wants.
@@ -54,33 +49,31 @@ void checkKeyMode(const std::string &path, std::ostream &err) {
         << util::escape(path) << ". Use chmod 600.\n";
 }
 
-int runInfo(const Options &options, service::Client &client,
-            std::ostream &out, std::ostream &err) {
+int runInfo(const Session &session) {
   service::Submission submission;
   service::Failure failure;
 
-  if (!client.getSubmission(options.operands[0], service::DefaultAttempts,
-                            submission, failure))
-    return fail(err, failure.text);
+  if (!session.client.getSubmission(session.options.operands[0], submission,
+                                    failure))
+    return session.fail(failure.text);
 
   printMessage({"Successfully received submission info",
                 {{"createdDate", submission.createdDate},
                  {"id", submission.id},
                  {"name", submission.name},
                  {"status", submission.status}}},
-               options.format, out);
+               session.options.format, session.out);
   return 0;
 }
 
-int runHistory(const Options &options, service::Client &client,
-               std::ostream &out, std::ostream &err) {
+int runHistory(const Session &session) {
   std::vector<service::Submission> submissions;
   service::Failure failure;
 
-  if (!client.getHistory(submissions, failure))
-    return fail(err, failure.text);
+  if (!session.client.getHistory(submissions, failure))
+    return session.fail(failure.text);
 
-  printHistory(submissions, options.format, out);
+  printHistory(submissions, session.options.format, session.out);
   return 0;
 }
 
@@ -90,40 +83,44 @@ int runServiceCommand(const Options &given, service::Clock &clock,
                       std::ostream &out, std::ostream &err) {
   Options options = given;
   std::string error;
+  service::Log log(options.verbose ? &err : nullptr);
+  service::Login login(clock, log);
+  service::Client client(login, clock, log);
+  const Session session = {options, client, clock, log, out, err};
+  const std::string &command = options.command;
   readLoginVariables(options);
 
   if (options.key.empty() || options.keyID.empty()) {
-    fail(err, "a key of App Store Connect is needed: --key and --key-id, and "
-              "--issuer for the key of a team");
+    session.fail("a key of App Store Connect is needed: --key and --key-id, "
+                 "and --issuer for the key of a team");
     return ExitUsage;
   }
 
-  if (options.command != "history" &&
-      !service::isUUID(options.operands[0])) {
-    fail(err, "'" + util::escape(options.operands[0]) +
-                  "' is not the identifier of a submission (a UUID)");
+  if (command != "history" && !service::isUUID(options.operands[0])) {
+    session.fail("'" + util::escape(options.operands[0]) +
+                 "' is not the identifier of a submission (a UUID)");
     return ExitUsage;
   }
 
   if (!tls::getConnector().isAvailable(error))
-    return fail(err, "https is not possible: " + error);
+    return session.fail("https is not possible: " + error);
 
-  service::Log log(options.verbose ? &err : nullptr);
-  service::Login login(clock, log);
   const std::string path = platform::normalizePath(options.key);
 
   if (!login.load(path, options.keyID, options.issuer, error))
-    return fail(err, error);
+    return session.fail(error);
 
   checkKeyMode(path, err);
   err << "notarytool: note: this program was tested only with a server of its "
          "own, not with Apple's service\n";
-  service::Client client(login, clock, log);
 
-  if (options.command == "info")
-    return runInfo(options, client, out, err);
+  if (command == "info")
+    return runInfo(session);
 
-  return runHistory(options, client, out, err);
+  if (command == "wait")
+    return waitAndPrint(session, options.operands[0]);
+
+  return runHistory(session);
 }
 
 } // namespace program

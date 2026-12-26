@@ -57,6 +57,10 @@ int64_t JumpingClock::getTime() {
   return service::Clock::getTime() + offset + error;
 }
 
+int64_t JumpingClock::getSteadyTime() {
+  return service::Clock::getSteadyTime() + offset;
+}
+
 void JumpingClock::sleep(int seconds) {
   sleeps.push_back(seconds);
   offset += seconds;

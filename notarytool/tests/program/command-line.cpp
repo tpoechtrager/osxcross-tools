@@ -59,6 +59,13 @@ TEST("wrong arguments of the commands that contact Apple") {
       {{"history", "-i", "x"}, "option '-i' takes a UUID"},
       {{"history", "-f", "xml"}, "option '-f' takes normal, json or plist"},
       {{"history", "--verbose=1"}, "option '--verbose' takes no value"},
+      {{"wait", "x", "--timeout", "5x"},
+       "option '--timeout' takes a number above 0 and the unit s, m or h"},
+      {{"wait", "x", "--timeout", "0"}, "option '--timeout' takes a number"},
+      {{"wait", "x", "--timeout", "m"}, "option '--timeout' takes a number"},
+      {{"wait", "x", "--timeout", "1000000"},
+       "option '--timeout' takes a number"},
+      {{"info", "x", "--timeout", "5"}, "unknown option '--timeout'"},
       {{"history", "--json"}, "unknown option '--json'"},
       {{"history", "-p", "x"}, "option '-p' is not supported. Use a key"},
   };

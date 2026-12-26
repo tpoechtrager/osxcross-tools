@@ -13,6 +13,7 @@
 
 #include "service/clock.h"
 
+#include <chrono>
 #include <ctime>
 
 #include "common/base/platform/platform.h"
@@ -20,6 +21,12 @@
 namespace service {
 
 int64_t Clock::getTime() { return static_cast<int64_t>(time(nullptr)); }
+
+int64_t Clock::getSteadyTime() {
+  return std::chrono::duration_cast<std::chrono::seconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
 
 void Clock::sleep(int seconds) {
   platform::sleepMilliseconds(static_cast<unsigned>(seconds) * 1000);

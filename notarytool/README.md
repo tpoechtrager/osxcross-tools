@@ -4,7 +4,7 @@
 It checks programs, apps and whole directories, for example for missing timestamps or a missing hardened runtime.  
 You do not need a Mac, an Apple account or a network connection. Nothing is sent to Apple.
 
-`notarytool info` and `notarytool history` show [submissions](docs/submitting.md) to the service. They need a key  
+`notarytool info`, `history` and `wait` show [submissions](docs/submitting.md) to the service. They need a key  
 of App Store Connect. **They were never tried with Apple's service**, only with a server that the tests bring along.
 
 ## Status

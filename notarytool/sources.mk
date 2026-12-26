@@ -7,8 +7,10 @@ LIB_SRCS = \
   program/options.cpp \
   program/output.cpp \
   program/program.cpp \
+  program/wait.cpp \
   service/client.cpp \
   service/clock.cpp \
   service/exchange.cpp \
   service/log.cpp \
-  service/login.cpp
+  service/login.cpp \
+  service/waiting.cpp

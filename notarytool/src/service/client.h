@@ -39,17 +39,18 @@ struct Submission {
 // Whether the text has the form of a UUID, as the identifiers have.
 bool isUUID(const std::string &text);
 
-// For commands that ask once.
-constexpr int DefaultAttempts = 3;
-
 class Client {
 public:
   Client(Login &login, Clock &clock, Log &log)
       : login(login), clock(clock), log(log) {}
 
-  // Tries up to 'attempts' times if the failure is temporary.
-  bool getSubmission(const std::string &id, int attempts,
-                     Submission &submission, Failure &failure);
+  // Tries again a few times if the failure is temporary.
+  bool getSubmission(const std::string &id, Submission &submission,
+                     Failure &failure);
+
+  // The same with one attempt, for a caller that asks again and again.
+  bool pollSubmission(const std::string &id, int timeoutSeconds,
+                      Submission &submission, Failure &failure);
 
   // The last 100 submissions of the team, the newest first.
   bool getHistory(std::vector<Submission> &submissions, Failure &failure);
@@ -57,9 +58,10 @@ public:
 private:
   // A request to Apple's server, with the token.
   bool send(const std::string &method, const std::string &path,
-            const std::string &body, json::Value &answer, Failure &failure);
-  bool get(const std::string &path, int attempts, json::Value &answer,
-           Failure &failure);
+            const std::string &body, int timeoutSeconds, json::Value &answer,
+            Failure &failure);
+  // GET with several attempts.
+  bool get(const std::string &path, json::Value &answer, Failure &failure);
   bool explain(const http::Response &response, Failure &failure) const;
 
   Login &login;

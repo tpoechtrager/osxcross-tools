@@ -6,6 +6,7 @@
 
 - [The key](#the-key)
 - [Looking at submissions](#looking-at-submissions)
+- [Waiting](#waiting)
 - [Options](#options)
 - [Problems](#problems)
 
@@ -54,6 +55,17 @@ Successfully received submission info
   status: Accepted
 ```
 
+## Waiting
+
+```sh
+notarytool wait <submission-id> --timeout 30m --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer <uuid>
+```
+
+`wait` asks for the status every 5 to 30 seconds until Apple has processed the submission. It goes on after failures  
+of the network or of Apple's service, but ends after ten in a row.
+
+`--timeout <number>[s|m|h]` stops the waiting. Apple goes on with the submission, so you can call `wait` again.
+
 ## Options
 
 | Option | What it does |
@@ -68,8 +80,10 @@ Successfully received submission info
 | Exit status | Meaning |
 |---|---|
 | 0 | The command worked. `info` also ends with 0 if the status is `Invalid`. |
-| 1 | An error. |
+| 1 | An error. `wait` also ends with 1 if Apple did not accept the submission, or after `--timeout`. |
 | 64 | Wrong arguments. |
+
+Apple does not document the exit status of its tool. In scripts for both tools, look at `status` in the output.
 
 Results go to the standard output. Errors and notes go to the standard error output.
 

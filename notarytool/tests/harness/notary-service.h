@@ -41,6 +41,7 @@ public:
   explicit JumpingClock(const std::string &path) : path(path) {}
 
   int64_t getTime() override;
+  int64_t getSteadyTime() override;
   void sleep(int seconds) override;
 
   std::vector<int> sleeps; // all calls of sleep()

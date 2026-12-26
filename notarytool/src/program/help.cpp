@@ -24,6 +24,7 @@ const char *const Overview =
     "Commands:\n"
     "  check       examine programs, apps and directories on this computer\n"
     "              (extension)\n"
+    "  wait        wait until a submission is processed\n"
     "  info        show the status of a submission\n"
     "  history     list the last submissions of the team\n"
     "\n"
@@ -72,6 +73,13 @@ struct HelpText {
 
 const HelpText HelpTexts[] = {
     {"check", "check [--json] [--strict] <path>...", CheckText},
+    {"wait", "wait [<options>] <submission-id>",
+     "Waits until Apple has processed a submission, and shows the result.\n"
+     "The exit status is 0 only if the submission was accepted.\n"
+     "\n"
+     "  --timeout <number>[s|m|h]\n"
+     "                         stop waiting after this time; Apple goes on\n"
+     "                         with the submission\n"},
     {"info", "info [<options>] <submission-id>",
      "Shows the name, the date and the status of a submission.\n"
      "\n"},

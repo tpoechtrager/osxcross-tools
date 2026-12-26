@@ -25,6 +25,8 @@ public:
 
   // Seconds since 1970.
   virtual int64_t getTime();
+  // Seconds of a clock that nobody can set.
+  virtual int64_t getSteadyTime();
   virtual void sleep(int seconds);
 };
 

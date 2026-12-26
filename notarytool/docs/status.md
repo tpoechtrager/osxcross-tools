@@ -6,8 +6,8 @@
 |---|---|---|
 | `check` for programs, directories and unpacked bundles (extension) | ✅ | Apple's tool has no such command |
 | `check` for disk images, packages and archives (extension) | ❌ | unpack them first |
-| `info`, `history` | ❔ | written from Apple's documentation and tested with a server of our own, **never with Apple's service** |
-| `submit`, `wait`, `log` | ❌ | unknown commands |
+| `wait`, `info`, `history` | ❔ | written from Apple's documentation and tested with a server of our own, **never with Apple's service** |
+| `submit`, `log` | ❌ | unknown commands |
 | Login with a key of App Store Connect: `--key`, `--key-id`, `--issuer` | ❔ | as `info` |
 | Login with variables (extension) | ✅ | |
 | Login with `--apple-id`, `--password`, `--team-id` | ❌ | ends with a message. Apple does not document it |

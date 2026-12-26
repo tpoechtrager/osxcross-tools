@@ -26,6 +26,7 @@ namespace {
 const char *const Host = "appstoreconnect.apple.com";
 const char *const SubmissionsPath = "/notary/v2/submissions";
 constexpr int TimeoutSeconds = 60;
+constexpr int Attempts = 3;
 // A command does not wait longer than this for another attempt.
 constexpr int MaxDelay = 30;
 
@@ -37,6 +38,21 @@ bool readSubmission(const json::Value &data, Submission &submission) {
   submission.createdDate = attributes["createdDate"].string;
   submission.status = attributes["status"].string;
   return isUUID(submission.id) && attributes["status"].isString();
+}
+
+bool setInvalidAnswer(Failure &failure) {
+  failure = Failure();
+  failure.text = std::string(Host) +
+                 ": the answer does not have the documented form";
+  return false;
+}
+
+// Reads the answer to the question for one submission.
+bool readSubmission(const json::Value &answer, const std::string &id,
+                    Submission &submission, Failure &failure) {
+  return (readSubmission(answer["data"], submission) &&
+          util::asciiLower(submission.id) == util::asciiLower(id)) ||
+         setInvalidAnswer(failure);
 }
 
 // The text of an error: name and description as in the documentation of the
@@ -61,13 +77,6 @@ std::string readErrorText(const http::Response &response) {
   }
 
   return std::string();
-}
-
-bool setInvalidAnswer(Failure &failure) {
-  failure = Failure();
-  failure.text = std::string(Host) +
-                 ": the answer does not have the documented form";
-  return false;
 }
 
 } // unnamed namespace
@@ -124,8 +133,8 @@ bool Client::explain(const http::Response &response,
 }
 
 bool Client::send(const std::string &method, const std::string &path,
-                  const std::string &body, json::Value &answer,
-                  Failure &failure) {
+                  const std::string &body, int timeoutSeconds,
+                  json::Value &answer, Failure &failure) {
   http::Request request;
   request.method = method;
   request.url.secure = true;
@@ -148,7 +157,7 @@ bool Client::send(const std::string &method, const std::string &path,
     if (!body.empty())
       request.headers.push_back({"Content-Type", "application/json"});
 
-    if (!exchange(request, method + " https://" + Host + path, TimeoutSeconds,
+    if (!exchange(request, method + " https://" + Host + path, timeoutSeconds,
                   log, response, failure)) {
       // A server that got a POST may have acted on it.
       if (method != "GET" && response.wasSent)
@@ -175,40 +184,41 @@ bool Client::send(const std::string &method, const std::string &path,
   return true;
 }
 
-bool Client::get(const std::string &path, int attempts, json::Value &answer,
+bool Client::get(const std::string &path, json::Value &answer,
                  Failure &failure) {
-  for (int backoff = 2;; backoff *= 2) {
-    if (send("GET", path, std::string(), answer, failure))
+  for (int attempt = 1, backoff = 2;; ++attempt, backoff *= 2) {
+    if (send("GET", path, std::string(), TimeoutSeconds, answer, failure))
       return true;
 
     const int delay = std::max(backoff, failure.retryAfter);
 
-    if (!failure.temporary || --attempts <= 0 || delay > MaxDelay)
+    if (!failure.temporary || attempt == Attempts || delay > MaxDelay)
       return false;
 
     clock.sleep(delay);
   }
 }
 
-bool Client::getSubmission(const std::string &id, int attempts,
-                           Submission &submission, Failure &failure) {
+bool Client::getSubmission(const std::string &id, Submission &submission,
+                           Failure &failure) {
   json::Value answer;
+  return get(std::string(SubmissionsPath) + "/" + id, answer, failure) &&
+         readSubmission(answer, id, submission, failure);
+}
 
-  if (!get(std::string(SubmissionsPath) + "/" + id, attempts, answer, failure))
-    return false;
-
-  if (!readSubmission(answer["data"], submission) ||
-      util::asciiLower(submission.id) != util::asciiLower(id))
-    return setInvalidAnswer(failure);
-
-  return true;
+bool Client::pollSubmission(const std::string &id, int timeoutSeconds,
+                            Submission &submission, Failure &failure) {
+  json::Value answer;
+  return send("GET", std::string(SubmissionsPath) + "/" + id, std::string(),
+              timeoutSeconds, answer, failure) &&
+         readSubmission(answer, id, submission, failure);
 }
 
 bool Client::getHistory(std::vector<Submission> &submissions,
                         Failure &failure) {
   json::Value answer;
 
-  if (!get(SubmissionsPath, DefaultAttempts, answer, failure))
+  if (!get(SubmissionsPath, answer, failure))
     return false;
 
   if (!answer["data"].isArray())

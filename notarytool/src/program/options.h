@@ -14,6 +14,7 @@
 #ifndef OSXCROSS_NOTARYTOOL_PROGRAM_OPTIONS_H
 #define OSXCROSS_NOTARYTOOL_PROGRAM_OPTIONS_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -24,7 +25,8 @@ enum OutputFormat { NORMAL, JSON, PLIST };
 struct Options {
   Options()
       : help(false), version(false), json(false), strict(false),
-        verbose(false), format(NORMAL), progress(true) {}
+        verbose(false), format(NORMAL), progress(true),
+        timeoutSeconds(0) {}
 
   bool help; // of 'command' if there is one
   bool version;
@@ -43,6 +45,9 @@ struct Options {
   bool verbose;
   OutputFormat format;
   bool progress;
+
+  // submit and wait: 0 for no limit
+  int64_t timeoutSeconds;
 };
 
 // Reads the arguments. On failure 'error' has the reason. It never has the

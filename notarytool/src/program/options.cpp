@@ -13,6 +13,8 @@
 
 #include "program/options.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <functional>
 
 #include "common/base/util/text.h"
@@ -84,6 +86,23 @@ bool setFormat(Options &options, const std::string &value,
   return options.format != NORMAL || value == "normal";
 }
 
+// "<number>[s|m|h]"
+bool setTimeout(Options &options, const std::string &value,
+                std::string &error) {
+  const size_t digits = std::min(value.find_first_not_of("0123456789"),
+                                 value.size());
+  const std::string unit = value.substr(digits);
+  error = "takes a number above 0 and the unit s, m or h";
+
+  if (!digits || digits > 6 ||
+      (!unit.empty() && unit != "s" && unit != "m" && unit != "h"))
+    return false;
+
+  options.timeoutSeconds =
+      atoi(value.c_str()) * (unit == "h" ? 3600 : unit == "m" ? 60 : 1);
+  return options.timeoutSeconds > 0;
+}
+
 // The logins of Apple's tool that need a keychain or an Apple ID.
 bool refuseLogin(Options &, const std::string &, std::string &error) {
   error = "is not supported. Use a key of App Store Connect with --key, "
@@ -112,8 +131,13 @@ const std::vector<Option> ServiceOptions = {
     {"--no-progress", nullptr, false, setFlag(&Options::progress, false)},
 };
 
+const std::vector<Option> WaitOptions = {
+    {"--timeout", nullptr, true, setTimeout},
+};
+
 const std::vector<Command> Commands = {
     {"check", "<path>", 1, static_cast<size_t>(-1), {&CheckOptions}},
+    {"wait", "<submission-id>", 1, 1, {&ServiceOptions, &WaitOptions}},
     {"info", "<submission-id>", 1, 1, {&ServiceOptions}},
     {"history", "", 0, 0, {&ServiceOptions}},
 };
