@@ -95,8 +95,16 @@ struct Builder {
     return Key(project, project->findTarget(proxy->second.remoteInfo));
   }
 
-  // The targets of the projects whose product has this file name.
-  Key findProductOwner(const std::string &fileName) {
+  // The target whose product a file reference is, else the first target of
+  // the projects with a product of that file name.
+  Key findProductOwner(const project::Project &from,
+                       const std::string &referenceID,
+                       const std::string &fileName) {
+    for (const project::Target *target : from.getTargets()) {
+      if (target->productReference == referenceID)
+        return Key(&from, target);
+    }
+
     for (const project::Project &project : projects) {
       for (const project::Target *target : project.getTargets()) {
         auto ref = project.fileReferences.find(target->productReference);
@@ -167,7 +175,8 @@ struct Builder {
         if (ref->second.isa == "PBXReferenceProxy")
           found = resolveProxy(project, ref->second.remoteRef);
         else if (ref->second.sourceTree == "BUILT_PRODUCTS_DIR")
-          found = findProductOwner(util::getBaseName(ref->second.path));
+          found = findProductOwner(project, ref->first,
+                                   util::getBaseName(ref->second.path));
 
         if (found.second && found != key)
           keys.push_back(found);

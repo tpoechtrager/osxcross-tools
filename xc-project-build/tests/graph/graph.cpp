@@ -118,6 +118,27 @@ TEST("implicit dependencies through the Frameworks phase") {
   CHECK_EQ(order(g), "base*,lib*,app");
 }
 
+TEST("a linked product names its own target") {
+  // Two targets whose product is libcore.a, as for two platforms (IGListKit,
+  // built with Xcode 27.3).
+  const auto library = [](const std::string &name) {
+    return "T" + name + " = { isa = PBXNativeTarget; name = " + name +
+           "; productReference = F" + name + "; };\nF" + name +
+           " = { isa = PBXFileReference; path = libcore.a; "
+           "sourceTree = BUILT_PRODUCTS_DIR; };\n";
+  };
+  std::vector<project::Project> projects = {parse(
+      "R = { isa = PBXProject; targets = (Tapp, Tios, Tmac); };\n" +
+      target("app", "", "Bapp") + library("ios") + library("mac") +
+      "Bapp = { isa = PBXBuildFile; fileRef = Fmac; };\n")};
+  const project::Project &p = projects[0];
+  graph::Graph g;
+  std::string error;
+  REQUIRE(graph::buildGraph({{&p, p.findTarget("app")}}, projects,
+                            /*implicitDependencies=*/true, g, error));
+  CHECK_EQ(order(g), "mac*,app");
+}
+
 TEST("dependencies on targets of another project") {
   const std::string dir = ut::tmpDir();
   std::vector<project::Project> projects = {
