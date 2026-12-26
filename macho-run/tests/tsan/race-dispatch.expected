@@ -1,0 +1,20 @@
+exit 134
+--- stdout
+done
+--- stderr
+==================
+WARNING: ThreadSanitizer: data race (pid=N)
+  Write of size 4 at 0xADDR by main thread:
+#0 main race-dispatch.c:23
+
+  Previous write of size 4 at 0xADDR by thread T1:
+#0 __main_block_invoke race-dispatch.c:19
+#1 __wrap_dispatch_group_async_block_invoke <null> (libclang_rt.tsan_osx_dynamic.dylib)
+
+  Location is global 'counter'
+
+  Thread T1 (tid=N) is a GCD worker thread
+
+SUMMARY: ThreadSanitizer: data race race-dispatch.c:23 in main
+==================
+ThreadSanitizer: reported 1 warnings

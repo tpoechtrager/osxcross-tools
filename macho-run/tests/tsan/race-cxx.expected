@@ -1,0 +1,23 @@
+exit 134
+--- stdout
+42
+--- stderr
+==================
+WARNING: ThreadSanitizer: data race (pid=N)
+  Read of size 4 at 0xADDR by main thread:
+#0 Message::get() const race-cxx.cpp:14
+#1 main race-cxx.cpp:28
+
+  Previous write of size 4 at 0xADDR by thread T1:
+#0 Message::set(int) race-cxx.cpp:10
+#1 main::$_0::operator()() const race-cxx.cpp:23
+
+  Location is global 'message'
+
+  Thread T1 (tid=N) created by main thread at:
+#0 pthread_create <null> (libclang_rt.tsan_osx_dynamic.dylib)
+#1 main race-cxx.cpp:22
+
+SUMMARY: ThreadSanitizer: data race race-cxx.cpp:14 in Message::get() const
+==================
+ThreadSanitizer: reported 1 warnings

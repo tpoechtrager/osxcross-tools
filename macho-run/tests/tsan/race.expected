@@ -1,0 +1,25 @@
+exit 134
+--- stdout
+done
+--- stderr
+==================
+WARNING: ThreadSanitizer: data race (pid=N)
+  Write of size 4 at 0xADDR by thread T1:
+#0 add race.c:12
+
+  Previous write of size 4 at 0xADDR by thread T2:
+#0 add race.c:12
+
+  Location is global 'counter'
+
+  Thread T1 (tid=N) created by main thread at:
+#0 pthread_create <null> (libclang_rt.tsan_osx_dynamic.dylib)
+#1 main race.c:20
+
+  Thread T2 (tid=N) created by main thread at:
+#0 pthread_create <null> (libclang_rt.tsan_osx_dynamic.dylib)
+#1 main race.c:19
+
+SUMMARY: ThreadSanitizer: data race race.c:12 in add
+==================
+ThreadSanitizer: reported 1 warnings

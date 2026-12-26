@@ -1441,6 +1441,18 @@ ubsan_check() {
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^ubsan '; echo "FAIL ubsan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
+# ThreadSanitizer reports (tests/tsan/run.sh, like asan_check). Natively each program runs several times, because a
+# conflict with a mapping of Linux shows in some of the starts only. arm64 has run under Unicorn only.
+tsan_check() {
+  case $MACHO_RUN_ARCH$NATIVE_OPT in arm64|x86_64|x86_64--native) ;; *) return;; esac
+  [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return
+  local out rc
+  out=$(env -u MACHO_RUN_PLATFORM -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$MACHO_RUN_ARCH MACHO_RUN_LOADER="$MACHO_RUN_LOADER" TSAN_OUT="$OUT/tsan" \
+    MACHO_RUN_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/tsan/run.sh" -n $([ -n "$NATIVE_OPT" ] && echo 5 || echo 1) 2>&1); rc=$?
+  case $out in *skipped*) echo "limit tsan: $(echo "$out" | head -1)"; return;; esac
+  n=$((n+1))
+  if [ $rc != 0 ]; then echo "$out" | grep -v '^tsan '; echo "FAIL tsan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
+}
 # The optional libraries that the runtime has: for each a program linked against the SDK's stub.
 # optlib_check <name> <dylib of the runtime> <compiler arguments>...
 optlib_check() {
@@ -1545,6 +1557,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-fixed-slots =~ $MACHO_RUN_ONLY ]]; then th
 if [ -n "$MACHO_RUN_ONLY" ] && [[ unixthread-start =~ $MACHO_RUN_ONLY ]]; then unixthread_start_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ start-sigchld =~ $MACHO_RUN_ONLY ]]; then start_sigchld_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ ubsan =~ $MACHO_RUN_ONLY ]]; then ubsan_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ tsan =~ $MACHO_RUN_ONLY ]]; then tsan_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ asan-gcc =~ $MACHO_RUN_ONLY ]]; then asan_gcc_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ arm64e =~ $MACHO_RUN_ONLY ]]; then arm64e_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ backtrace =~ $MACHO_RUN_ONLY ]]; then backtrace_check; fi
@@ -1897,6 +1910,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && unixthread_start_check
 [ -z "$MACHO_RUN_ONLY" ] && start_sigchld_check
 [ -z "$MACHO_RUN_ONLY" ] && ubsan_check
+[ -z "$MACHO_RUN_ONLY" ] && tsan_check
 [ -z "$MACHO_RUN_ONLY" ] && asan_gcc_check
 [ -z "$MACHO_RUN_ONLY" ] && arm64e_check
 [ -z "$MACHO_RUN_ONLY" ] && backtrace_check

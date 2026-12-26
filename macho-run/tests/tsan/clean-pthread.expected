@@ -1,0 +1,5 @@
+exit 0
+--- stdout
+sum 125250, table 200, unfair 2000, passed 2
+--- stderr
+

@@ -1,0 +1,5 @@
+exit 0
+--- stdout
+4000 4 published result shared
+--- stderr
+

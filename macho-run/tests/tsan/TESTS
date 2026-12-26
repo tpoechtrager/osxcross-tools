@@ -1,0 +1,11 @@
+# id source [VAR=value ...] [compiler options]
+# The expected report of each test (<id>.expected) is that of the same binary on macOS 27.3 (run.sh --gen-expected).
+race race.c
+heap-race heap-race.c
+race-cxx race-cxx.cpp
+race-dispatch race-dispatch.c
+no-abort race.c TSAN_OPTIONS=abort_on_error=0:exitcode=7
+clean-pthread clean-pthread.c
+clean-cxx clean-cxx.cpp
+clean-dispatch clean-dispatch.c
+fork fork.c
