@@ -43,7 +43,8 @@ struct FlagName {
   const char *name;
 };
 
-// In the order of the bits. "library" is accepted for -o, too.
+// In the order of the bits. -o takes the first one, without "adhoc", that
+// starts with a name.
 const FlagName FlagNames[] = {
     {signature::FlagHost, "host"},
     {signature::FlagAdhoc, "adhoc"},
@@ -95,10 +96,11 @@ bool parseFlags(const std::string &text, uint32_t &flags,
       comma = text.size();
 
     const std::string name = text.substr(start, comma - start);
-    uint32_t flag = name == "library" ? signature::FlagLibraryValidation : 0;
+    uint32_t flag = 0;
 
     for (const FlagName &entry : FlagNames) {
-      if (name == entry.name)
+      if (!flag && !name.empty() && entry.flag != signature::FlagAdhoc &&
+          !std::string(entry.name).compare(0, name.size(), name))
         flag = entry.flag;
     }
 

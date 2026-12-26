@@ -33,7 +33,8 @@ std::string getFlagNames(uint32_t flags);
 
 // The value of codesign -o: names joined by "," (those of getFlagNames()
 // and "library" for library-validation) or a number (decimal, 0x
-// hexadecimal or 0 octal). Fails for an unknown name and names it in
+// hexadecimal or 0 octal). A name may be shortened, as in "run" or "lib".
+// "adhoc" is not a name here. Fails for an unknown name and names it in
 // 'error'.
 bool parseFlags(const std::string &text, uint32_t &flags,
                 std::string &error);

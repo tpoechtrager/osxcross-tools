@@ -68,13 +68,12 @@ TEST("the flags of CSFlags in Info.plist") {
   CHECK(!policy::parseInfoPlistFlags(plist::makeArray(), flags));
 }
 
-TEST("every flag name is accepted as an option") {
+TEST("every flag name but adhoc is accepted as an option") {
   const struct {
     const char *name;
     uint32_t flag;
   } flagNames[] = {
-      {"host", 0x1},          {"adhoc", 0x2},
-      {"hard", 0x100},        {"kill", 0x200},
+      {"host", 0x1},          {"hard", 0x100},        {"kill", 0x200},
       {"expires", 0x400},     {"restrict", 0x800},
       {"enforcement", 0x1000}, {"library-validation", 0x2000},
       {"runtime", 0x10000},   {"linker-signed", 0x20000},
@@ -135,4 +134,33 @@ TEST("the option names of the hash types") {
                              signature::HashTypeSHA1,
                              signature::HashTypeSHA256};
   CHECK(types == std::vector<uint8_t>(partial, partial + 3));
+}
+
+TEST("-o takes abbreviated names") {
+  // Measured with Apple's codesign of macOS 27.
+  const struct {
+    const char *name;
+    uint32_t flag;
+  } names[] = {
+      {"h", 0x1},        {"ha", 0x100},      {"ho", 0x1},
+      {"k", 0x200},      {"e", 0x400},       {"ex", 0x400},
+      {"en", 0x1000},    {"r", 0x800},       {"res", 0x800},
+      {"ru", 0x10000},   {"run", 0x10000},   {"l", 0x2000},
+      {"lib", 0x2000},   {"library-", 0x2000}, {"linker", 0x20000},
+      {"run,lib", 0x12000},
+  };
+
+  uint32_t flags = 0;
+  std::string error;
+
+  for (const auto &entry : names) {
+    ut::Context context(entry.name);
+    REQUIRE(policy::parseFlags(entry.name, flags, error));
+    CHECK_EQ(flags, entry.flag);
+  }
+
+  for (const char *name : {"a", "ad", "adhoc", "", "kill,", "runtimes"}) {
+    ut::Context context(name);
+    CHECK(!policy::parseFlags(name, flags, error));
+  }
 }
