@@ -107,7 +107,7 @@ void selectMode(Options& o, const char* option) {
 
   if (o.nativeForced) {
     o.native = true;
-  } else if (!o.unicornForced) {
+  } else if (!o.unicornForced && !o.dynarmic) {
     // A file that cannot be read or has no slice gets no message: the run reports the error.
     try {
 #ifdef __linux__

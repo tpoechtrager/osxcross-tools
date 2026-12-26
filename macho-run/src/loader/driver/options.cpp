@@ -336,6 +336,15 @@ Options parseOptions(int argc, char** argv) {
       }
 
       o.unicornForced = true;
+    } else if (a == "--dynarmic") { // not in the usage text: see Options::dynarmic
+      if (has_val) {
+        usageError("argument --dynarmic: expected no value");
+      }
+
+#if !HAVE_DYNARMIC
+      usageError("argument --dynarmic: this macho-run was built without dynarmic");
+#endif
+      o.dynarmic = true;
     } else if (a == "--fixed-clock") {
       if (has_val) {
         usageError("argument --fixed-clock: expected no value");
@@ -385,6 +394,16 @@ Options parseOptions(int argc, char** argv) {
 
   if (o.unicornForced && o.nativeForced) {
     usageError("--unicorn and --native are mutually exclusive");
+  }
+
+  if (o.dynarmic && (o.unicornForced || o.nativeForced)) {
+    usageError("--dynarmic, --unicorn and --native are mutually exclusive");
+  }
+
+  // --slice works with both emulators.
+  if (o.dynarmic && (o.gdbPort >= 0 || o.checkAlign || o.cpuGiven || o.maxInsns)) {
+    usageError(std::string(o.gdbPort >= 0 ? "--gdb" : o.checkAlign ? "--check-align" : o.cpuGiven ? "--cpu" : "--max-insns") +
+               " needs Unicorn: it does not work with --dynarmic");
   }
 
   if (o.gdbPort >= 0 && o.nativeForced) {

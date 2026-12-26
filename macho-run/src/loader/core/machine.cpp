@@ -26,6 +26,14 @@ void Machine::setupArch(ArchKind k) {
     cpu_ = makeNativeCpu(k, argv, this, !args.greenThreads);
     return;
   }
+
+  if (args.dynarmic) {
+#if HAVE_DYNARMIC
+    cpu_ = makeDynarmicCpu(this);
+    return;
+#endif
+  }
+
 #if HAVE_UNICORN
   cpu_ = makeUnicornCpu(k, co, this);
 #else
@@ -321,6 +329,10 @@ int Machine::run() {
 
   if (args.native) {
     checkHostCpu(image);
+  }
+
+  if (args.dynarmic && (kind != ARCH_ARM64 || imageIsArm64e(image))) {
+    throw Fail(EXIT_BAD_IMAGE, args.program + ": " + sliceArch(image) + " program, --dynarmic runs only arm64");
   }
 
   setupArch(kind);

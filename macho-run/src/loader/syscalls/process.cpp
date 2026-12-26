@@ -400,6 +400,8 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       a.push_back("--native");
     } else if (machine.options().unicornForced) {
       a.push_back("--unicorn");
+    } else if (machine.options().dynarmic) {
+      a.push_back("--dynarmic");
     }
 
     if (machine.options().greenThreads) {

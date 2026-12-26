@@ -21,6 +21,7 @@ struct Options {
   bool native = false; // selectMode(): the program runs on the CPU of the host
   bool nativeForced = false;  // --native: native or an error
   bool unicornForced = false; // --unicorn, or MACHO_RUN_UNICORN=1 of macho-binfmt
+  bool dynarmic = false;      // --dynarmic (experimental, not in the usage text): the dynarmic backend or an error
   // MACHO_RUN_QUIET=1, or from the loader of the parent (--unicorn-noted, --cpu-warned, not in the usage text): no line
   // about Unicorn, no warning about the CPU (nor about a missing runtime, see runtimesNoted).
   bool unicornNoted = false;

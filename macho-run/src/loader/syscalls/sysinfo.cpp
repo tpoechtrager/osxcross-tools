@@ -389,6 +389,8 @@ uint64_t maxCpuFreqHz(const std::vector<int>& cpus) {
 const uint64_t unicornHwcap = 1ull << 0 | 1ull << 1 | 1ull << 3 | 1ull << 4 | 1ull << 5 | 1ull << 6 | 1ull << 7 |
                               1ull << 8 | 1ull << 9 | 1ull << 10 | 1ull << 12 | 1ull << 17 | 1ull << 20 |
                               1ull << 21 | 1ull << 23;
+// dynarmic lacks most vector instructions of FPHP and ASIMDHP (bits 9 and 10), ASIMDRDM (12) and ASIMDFHM (23).
+const uint64_t dynarmicHwcap = unicornHwcap & ~(1ull << 9 | 1ull << 10 | 1ull << 12 | 1ull << 23);
 
 } // namespace
 
@@ -505,9 +507,10 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     }
 #endif
     if (!machine.options().native) {
-      h.hwcap = unicornHwcap;
+      h.hwcap = machine.options().dynarmic ? dynarmicHwcap : unicornHwcap;
       h.hwcap2 = 0;
-      snprintf(h.cpu_brand, sizeof h.cpu_brand, "Unicorn %s", machine.options().cpu.c_str());
+      snprintf(h.cpu_brand, sizeof h.cpu_brand, "%s %s", machine.options().dynarmic ? "dynarmic" : "Unicorn",
+               machine.options().cpu.c_str());
     }
 
     gethostname(h.hostname, sizeof h.hostname - 1);
