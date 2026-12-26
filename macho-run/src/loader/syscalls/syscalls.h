@@ -45,6 +45,7 @@ public:
   void yieldRetry();        // switch threads and return -NetRetry
   // Whether a child process that the guest started has not ended yet.
   bool childRunning() const;
+  bool otherProcesses() const; // the program has a parent here or has started a process
   std::vector<int> selectedChildren(int pid) const; // the children that the pid of wait4 means
   void forgetReaped();                              // children that are gone without a wait of the program
   bool waitingForChildren() const {                 // for any child, in the host
@@ -85,6 +86,7 @@ private:
   std::set<int> files;        // host descriptors the program opened
   std::set<int> cloexec;      // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has it
   std::set<int> children;     // processes that the guest started and did not reap yet
+  bool startedChild = false;
   int starting = 0;           // fork and posix_spawn calls that run now
   std::set<int> earlyReaped;  // children that another thread reaped before the call that started them knew them
   int childWaits = 0;         // threads that wait for any child in the host

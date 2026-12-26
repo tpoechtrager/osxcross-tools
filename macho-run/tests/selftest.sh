@@ -517,6 +517,7 @@ vector-io vector-io 0 -- --timeout 60
 mmap-lock mmap-lock 0 -- --timeout 60
 pselect-signal pselect-signal 0 -- --timeout 60
 select-hangup select-hangup 0 -- --timeout 60
+poll-sibling poll-sibling 0 -- --timeout 90
 vm-large vm-large 0 -- --timeout 120
 kevent-turns kevent-turns 0 -- --timeout 60
 large-transfer large-transfer 0 -- --timeout 120

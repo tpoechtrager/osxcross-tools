@@ -75,6 +75,8 @@ The clock does not jump in these cases:
 - An `alarm` or `setitimer` timer ends first. The clock then only jumps to that point.
 - A child process is running.
 - A thread waits for a lock in shared memory, which another process can release.
+- The next timeout is 100 ms away at most, and the program has a parent in macho-run or has started a process.  
+  It may poll for a process that is not its child, as a wait for a lock file does.
 
 With `--fixed-clock`, no time passes in either mode.  
 Each call of `clock_gettime` only adds one microsecond, so the output of a test is the same every time.

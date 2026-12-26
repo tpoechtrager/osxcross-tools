@@ -235,10 +235,14 @@ Scheduler::Thread* Scheduler::pick() {
     double timer = m.sigs.nextTimer();
 
     // It does not jump at all while a child process runs: the program may wait for it, by polling or for SIGCHLD. The
-    // same while a thread waits for a word in shared memory, which another process may change.
+    // same while a thread waits for a word in shared memory, which another process may change. A program that has a
+    // parent here or has started a process may poll for one that is not its child (a lock file of a sibling), so its
+    // short waits take their time.
     const double next = dl && timer > 0 ? std::min(timer, earliest) : dl ? earliest : timer;
 
-    if (sharedWaits ? next <= 0 || next > t : next > t && m.calls.childRunning()) {
+    const bool polls = next - t <= 0.101 && m.calls.otherProcesses();
+
+    if (sharedWaits ? next <= 0 || next > t : next > t && (polls || m.calls.childRunning())) {
       double left = sharedWaits ? 0.0005 : 0.05;
 
       if (next > 0) {

@@ -1110,6 +1110,8 @@ Syscalls::Starting::~Starting() {
 }
 
 void Syscalls::childStarted(int pid) {
+  startedChild = true;
+
   if (!earlyReaped.erase(pid)) {
     children.insert(pid);
     waitsChanged();
@@ -1152,6 +1154,10 @@ void Syscalls::waitsChanged() {
     childless = end;
     machine.sigs.interruptWaits(end);
   }
+}
+
+bool Syscalls::otherProcesses() const {
+  return machine.options().guestChild || startedChild || !children.empty();
 }
 
 bool Syscalls::childRunning() const {
