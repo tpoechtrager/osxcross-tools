@@ -25,5 +25,7 @@ The signature file must be outside of the app:
 
 ## Limits
 
-- **Universal binaries** with two variants of the same CPU, such as `arm64` and `arm64e`, cannot be signed this way.
+- **Universal binaries** with two variants of the same CPU, such as `arm64` and `arm64e`, cannot be signed this way.  
+  A detached signature stores one signature for each CPU type.  
+  Apple's `codesign` writes such a file, but then rejects it for one of the two variants.
 - **Empty files:** do not use `-i`. Apple's `codesign` on macOS 26 rejects such a signature.

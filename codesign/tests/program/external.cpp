@@ -17,10 +17,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "common/base/macho/file.h"
+#include "common/base/macho/macho.h"
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "harness/bundles.h"
 #include "common/tests/harness/certificates.h"
+#include "common/tests/harness/macho-fixtures.h"
 #include "harness/program.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
@@ -223,9 +226,31 @@ TEST("a detached bundle signature uses existing nested signatures") {
   CHECK_EQ(harness::runCodesign({"-v", "--deep", path}).exitCode, 0);
 }
 
+// Apple's codesign on macOS 27.3 signs such files, but its file holds only
+// one of the two signatures and it rejects it for the other variant.
 TEST("the CPU type index cannot distinguish arm64 from arm64e") {
   const std::string path = harness::copyMachO("universal3");
   const std::string sig = path + ".sig";
+  const auto result = harness::runCodesign({"-s", "-", "-D", sig, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "duplicate CPU type");
+  CHECK(!ut::pathExists(sig));
+}
+
+TEST("the CPU type index cannot distinguish x86_64 from x86_64h") {
+  macho::Container container;
+  container.fat = true;
+  container.slices.resize(2);
+  container.slices[0].cpuType = container.slices[1].cpuType =
+      macho::CPUTypeX8664;
+  container.slices[0].cpuSubtype = macho::CPUSubtypeX86All;
+  container.slices[1].cpuSubtype = macho::CPUSubtypeX8664H;
+  const std::string path = ut::tmpDir() + "/fat";
+  const std::string sig = path + ".sig";
+  REQUIRE(ut::writeFile(
+      path, util::toString(macho::assemble(
+                container, {harness::readMachO("x86_64-exe"),
+                            harness::readMachO("x86_64h-exe")}))));
   const auto result = harness::runCodesign({"-s", "-", "-D", sig, path});
   CHECK_EQ(result.exitCode, 1);
   CHECK_CONTAINS(result.err, "duplicate CPU type");
