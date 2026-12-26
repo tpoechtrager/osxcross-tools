@@ -337,6 +337,9 @@ struct hthr {
   reg_t waited;  /* the pc after the last system call if it was a wait, where a signal can be taken, else 0 */
   void* cur_uc;  /* the context of the signal that is being handled: the interrupted thread */
   volatile u32 alive; /* 1 while the thread exists; the kernel clears it when the thread has ended (CLONE_CHILD_CLEARTID) */
+#if defined(__aarch64__)
+  struct emu_exclusive exclusive;
+#endif
   u32 pstate_bits;    /* aarch64: DIT and SSBS of the thread on a CPU without them, see emulate-aarch64.h */
   /* The register block and, behind it, the kind of the message to the loader: one message. */
   struct {
@@ -657,6 +660,9 @@ static int getmsg(struct hthr* t) {
         ctx_save(t->cur_uc, op[1]);
       } else if (op[0] == 5) {
         ctx_restore(t->cur_uc, op[1]);
+#if defined(__aarch64__)
+        t->exclusive.size = 0;
+#endif
         new_slice = 1;
       } else {
         slice_us = op[1];
@@ -1271,6 +1277,38 @@ static void record_fault(struct hthr* t, int sig, void* info, void* uc) {
   t->out.faccess = fault_access(sig, uc);
 }
 
+#if defined(__aarch64__)
+static struct emu_state emulation_state(struct hthr* t, void* uc) {
+  reg_t* r = UC_REGS(uc);
+  u32 size;
+  char* fp = fp_area(uc, &size);
+  /* fpsr and fpcr are in front of v0 */
+  struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0, fp ? (uint32_t*)fp : 0,
+                            fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS], (uint64_t*)&r[S_PC],
+                            &t->pstate_bits};
+  return state;
+}
+
+/* INSN at the pc of UC needs an aligned address on this CPU. Returns 1 when that is dealt with: the instruction is done,
+ * or its fault was reported. */
+static int do_unaligned(struct hthr* t, u32 insn, void* info, void* uc) {
+  struct emu_state state = emulation_state(t, uc);
+  uint64_t where;
+
+  switch (emulate_unaligned(insn, &state, &t->exclusive, &where)) {
+    case EMU_DONE:
+      UC_REGS(uc)[S_PC] += 4;
+      return 1;
+    case EMU_FAULT:
+      t->out.faddr = where;
+      interrupted(t, uc, info, 3);
+      return 1;
+    default:
+      return 0;
+  }
+}
+#endif
+
 static void on_fault(int sig, void* info, void* uc) {
   struct hthr* t = ME();
 
@@ -1294,7 +1332,7 @@ static void on_fault(int sig, void* info, void* uc) {
 #if defined(__aarch64__)
   if (*(int*)((char*)info + 8) > 0) {
     reg_t* r = UC_REGS(uc);
-    uint32_t insn;
+    uint32_t insn = 0;
     uint64_t site;
 
     /* A fault in a stub is that of the instruction, which the emulation reports. It cannot run here, where a second
@@ -1304,6 +1342,13 @@ static void on_fault(int sig, void* info, void* uc) {
       r[S_PC] = site;
     else if (patch_leave((uint64_t*)r, (uint64_t*)&r[S_PC], (uint64_t*)&r[CTX_FLAGS], 1) == PATCH_BEFORE)
       return;
+
+    if (sig == 7 /* SIGBUS */ && *(int*)((char*)info + 8) == 1 /* BUS_ADRALN */) {
+      uint64_t word = insn;
+
+      if ((r[S_PC] != pc || access_load4(pc, &word) == ACCESS_DONE) && do_unaligned(t, (u32)word, info, uc))
+        return;
+    }
   } else {
     leave_stub(uc);
   }
@@ -1352,12 +1397,7 @@ static void addr32_install(void) {
 static void on_undefined_insn(int sig, void* info, void* uc) {
   struct hthr* t = ME();
   reg_t* r = UC_REGS(uc);
-  u32 size;
-  char* fp = fp_area(uc, &size);
-  /* fpsr and fpcr are in front of v0 */
-  struct emu_state state = {r, fp ? (uint64_t(*)[2])(fp + 8) : 0, fp ? (uint32_t*)fp : 0,
-                            fp ? (uint32_t*)(fp + 4) : 0, (uint64_t*)&r[CTX_FLAGS], (uint64_t*)&r[S_PC],
-                            &t->pstate_bits};
+  struct emu_state state = emulation_state(t, uc);
   uint64_t insn, site = r[S_PC];
   uint32_t word;
   int code = *(int*)((char*)info + 8), from_stub = 0;
@@ -1400,6 +1440,8 @@ static void on_undefined_insn(int sig, void* info, void* uc) {
         patch_insn((u32)insn, site);
       return;
     case EMU_FAULT: /* on_fault has recorded it */
+      if (t->out.fsig == 7 && t->out.fcode == 1 && do_unaligned(t, (u32)insn, info, uc))
+        return;
       break;
     case EMU_SP_ALIGN: /* as Linux reports it */
       t->out.fsig = 7;  /* SIGBUS */

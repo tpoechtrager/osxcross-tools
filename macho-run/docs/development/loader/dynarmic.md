@@ -217,7 +217,7 @@ Different from Unicorn, and wrong or missing in dynarmic:
   and the flag for denormal operands (IDC) is never set.
 - With FZ, a result just below the smallest normal number can become that number instead of zero.
 - `dc zva` clears 64 bytes from the address on, not the aligned block that contains it.
-- `ldxr` of a misaligned address does not fault. `stxr` does only with green threads.
+- An atomic or ordered access across a border of 16 bytes does not fault. `stxr` does only with green threads.
 - A jump to an address with a tag in the top byte ignores the tag.
 
 Limits of the backend:

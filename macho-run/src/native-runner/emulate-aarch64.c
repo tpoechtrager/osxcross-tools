@@ -269,6 +269,138 @@ static void rounding_multiply_add(uint32_t insn, struct emu_state* s) {
   s->v[RD(insn)][1] = result[1];
 }
 
+/* An operation on the BYTES at ADDRESS, which are inside 16 bytes but not aligned, as a compare and swap of these 16
+ * bytes. Bits 15 to 12 of the instructions of LSE number the operations; a load stores the old value again. */
+enum { OP_SWAP = 8, OP_LOAD, OP_CAS };
+
+static uint64_t compute(unsigned op, unsigned size, uint64_t old, uint64_t operand, uint64_t expected) {
+  int64_t a = sign_extend(old, size), b = sign_extend(operand, size);
+
+  operand = zero_extend(operand, size);
+
+  switch (op) {
+    case 0:
+      return old + operand;
+    case 1:
+      return old & ~operand;
+    case 2:
+      return old ^ operand;
+    case 3:
+      return old | operand;
+    case 4:
+      return a > b ? old : operand;
+    case 5:
+      return a < b ? old : operand;
+    case 6:
+      return old > operand ? old : operand;
+    case 7:
+      return old < operand ? old : operand;
+    case OP_SWAP:
+      return operand;
+    case OP_LOAD:
+      return old;
+    default:
+      return old == zero_extend(expected, size) ? operand : old;
+  }
+}
+
+static uint64_t extract(const uint64_t* pair, unsigned at, unsigned size) {
+  unsigned __int128 all = (unsigned __int128)pair[1] << 64 | pair[0];
+
+  return zero_extend((uint64_t)(all >> at * 8), size);
+}
+
+static enum emu_result update(uint64_t address, unsigned size, unsigned op, uint64_t operand, uint64_t expected,
+                              uint64_t* old) {
+  uint64_t start = address & ~15ull, now[2] = {0, 0};
+  unsigned at = address & 15;
+  unsigned __int128 mask = (unsigned __int128)zero_extend(~0ull, size) << at * 8;
+
+  for (;;) {
+    *old = extract(now, at, size);
+
+    unsigned __int128 next = ((unsigned __int128)now[1] << 64 | now[0]) & ~mask;
+    next |= (unsigned __int128)zero_extend(compute(op, size, *old, operand, expected), size) << at * 8;
+
+    switch (access_cas16(start, now, (uint64_t)next, (uint64_t)(next >> 64))) {
+      case ACCESS_DONE:
+        return EMU_DONE;
+      case ACCESS_DIFFERENT:
+        break;
+      default: /* memory that is only readable: each half is one access */
+        if (op != OP_LOAD || access_load8(start, now) == ACCESS_FAULT || access_load8(start + 8, now + 1) == ACCESS_FAULT)
+          return EMU_FAULT;
+        *old = extract(now, at, size);
+        return EMU_DONE;
+    }
+  }
+}
+
+enum emu_result emulate_unaligned(uint32_t insn, struct emu_state* s, struct emu_exclusive* x, uint64_t* where) {
+  unsigned size = insn >> 30, rt = RD(insn), rs = RM(insn), is_load = insn >> 22 & 1;
+  uint64_t address = s->x[RN(insn)], old;
+  enum a64_kind kind = a64_decode(insn);
+  enum emu_result result;
+
+  if (RN(insn) == 31 && address % 16)
+    return EMU_UNKNOWN;
+  if (kind == A64_LDAPUR)
+    address += (uint64_t)((int64_t)((uint64_t)insn << 43) >> 55);
+  if (address % 16 + (1u << size) > 16)
+    return EMU_UNKNOWN;
+  *where = address;
+
+  if (kind == A64_ATOMIC || kind == A64_CAS) {
+    int is_cas = kind == A64_CAS;
+
+    result = update(address, size, is_cas ? OP_CAS : insn >> 12 & 15, reg(s, is_cas ? rt : rs), reg(s, rs), &old);
+    if (result == EMU_DONE)
+      set_reg(s, is_cas ? rs : rt, old);
+    return result;
+  }
+
+  if ((insn & 0x3fa00000) == 0x08000000 && !is_load) { /* stxr, stlxr */
+    if (x->size != size + 1 || x->address != address) {
+      set_reg(s, rs, 1);
+      return EMU_DONE;
+    }
+    result = update(address, size, OP_CAS, reg(s, rt), x->value, &old);
+    if (result == EMU_DONE) {
+      set_reg(s, rs, old != x->value);
+      x->size = 0;
+    }
+    return result;
+  }
+
+  if (kind == A64_LDAPUR) {
+    unsigned opc = insn >> 22 & 3;
+
+    if (opc == 0)
+      return update(address, size, OP_SWAP, reg(s, rt), 0, &old);
+    result = update(address, size, OP_LOAD, 0, 0, &old);
+    if (opc == 2)
+      old = (uint64_t)sign_extend(old, size);
+    if (opc == 3)
+      old = (uint32_t)sign_extend(old, size);
+  } else if (kind == A64_LDAPR || ((insn & 0x3f200000) == 0x08000000 && is_load)) { /* ldxr, ldaxr, ldar, ldlar */
+    result = update(address, size, OP_LOAD, 0, 0, &old);
+  } else if ((insn & 0x3fa00000) == 0x08800000) { /* stlr, stllr */
+    return update(address, size, OP_SWAP, reg(s, rt), 0, &old);
+  } else {
+    return EMU_UNKNOWN;
+  }
+
+  if (result == EMU_DONE) {
+    set_reg(s, rt, old);
+    if ((insn & 0x3fa00000) == 0x08000000) {
+      x->address = address;
+      x->value = old;
+      x->size = size + 1;
+    }
+  }
+  return result;
+}
+
 enum emu_result emulate_insn(uint32_t insn, struct emu_state* s) {
   enum a64_kind kind = a64_decode(insn);
 

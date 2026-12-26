@@ -38,5 +38,7 @@
 - **Reads across a page border:** with an installed Unicorn, an unaligned read that starts in a page with  
   read access and ends in one without succeeds instead of faulting.  
   The Unicorn that the build compiles has a fix for it (`make UNICORN_SYSTEM=0`).
+- **Atomic accesses that are not aligned** end an `arm64` program with an alignment fault.  
+  Apple's CPUs, native mode and dynarmic allow them inside a block of 16 bytes.
 - **Unaligned memory accesses** that crash on a real CPU can go unnoticed on `ARM` and with `movaps` on `x86_64`.  
   `--check-align` finds some of them, but only in 32-bit `ARM` programs.

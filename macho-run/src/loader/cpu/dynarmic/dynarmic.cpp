@@ -90,7 +90,7 @@ A64::UserConfig DynarmicCpu::config() {
     c.interpret_threshold = 16;
   } else {
     c.enable_cycle_counting = true;
-    // A misaligned store-exclusive has to fault, which only the callback notices.
+    // A store-exclusive across 16 bytes has to fault, which only the callback notices.
     c.fastmem_exclusive_access = false;
   }
 
@@ -1001,7 +1001,7 @@ void DynarmicCpu::misaligned(uint64_t addr) {
 }
 
 template <class T, class V> bool DynarmicCpu::storeExclusive(uint64_t addr, V value, V expected) {
-  if (addr % sizeof(V)) {
+  if (addr % 16 + sizeof(V) > 16) { // Apple's CPUs only need an access inside 16 bytes
     misaligned(addr);
     return false;
   }

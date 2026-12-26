@@ -30,6 +30,16 @@ enum emu_result {
 
 enum emu_result emulate_insn(uint32_t insn, struct emu_state* s);
 
+/* The value that an exclusive load which was not aligned has read. SIZE is its size field plus 1, 0 without a load. */
+struct emu_exclusive {
+  uint64_t address, value;
+  unsigned size;
+};
+
+/* INSN has raised SIGBUS because its address is not aligned. The CPUs of Apple do such atomic and ordered accesses if
+ * they are inside 16 bytes (FEAT_LSE2). WHERE gets the address of the access: a fault has that of the 16 bytes. */
+enum emu_result emulate_unaligned(uint32_t insn, struct emu_state* s, struct emu_exclusive* x, uint64_t* where);
+
 /* emulate-crypto-aarch64.c: AES, PMULL, SHA1, SHA256, SHA512 and CRC32. */
 enum emu_result emulate_crypto(enum a64_kind kind, uint32_t insn, struct emu_state* s);
 
