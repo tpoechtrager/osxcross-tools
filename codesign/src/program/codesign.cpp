@@ -1189,7 +1189,7 @@ int describeSignature(const Options &options, display::Description description,
     for (const x509::Certificate &certificate : signedData.chain)
       description.authorities.push_back(certificate.commonName);
 
-    if (signedData.signingTime)
+    if (signedData.hasSigningTime)
       description.signedTime = formatTime(signedData.signingTime);
 
     if (signedData.timestamp)

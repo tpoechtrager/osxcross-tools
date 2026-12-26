@@ -59,6 +59,17 @@ TEST("an invalid SOURCE_DATE_EPOCH is an error") {
   CHECK(before == after);
 }
 
+TEST("a signing time of 0 is displayed") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  ut::RunResult result = harness::runCodesign(
+      {"-fs", pki.identityPEM, "--timestamp=none", path},
+      {"SOURCE_DATE_EPOCH=0"});
+  REQUIRE(result.exitCode == 0);
+  result = harness::runCodesign({"-dvv", path}, {"TZ=UTC"});
+  CHECK_CONTAINS(result.err, "\nSigned Time=Jan 1, 1970 at 12:00:00 AM\n");
+}
+
 TEST("sign with a certificate, verify and display") {
   for (const char *keyType : {"rsa:2048", "ec:P-256"}) {
     ut::Context context(keyType);
