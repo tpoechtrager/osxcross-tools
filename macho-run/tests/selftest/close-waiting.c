@@ -6,7 +6,6 @@
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
-#include <string.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -73,7 +72,7 @@ int main(void) {
       return 1;
 
     if (kind == ACCEPT) {
-      strcpy(name.sun_path, "close-waiting.sock");
+      snprintf(name.sun_path, sizeof name.sun_path, "close-waiting.%d", (int)getpid());
       unlink(name.sun_path);
       fd = socket(AF_UNIX, SOCK_STREAM, 0);
 
@@ -107,10 +106,12 @@ int main(void) {
       bad = 1;
     }
 
+    if (kind == ACCEPT)
+      unlink(name.sun_path);
+
     close(s[0]), close(s[1]), close(p[0]), close(p[1]), close(other[0]), close(other[1]);
   }
 
-  unlink("close-waiting.sock");
 
   if (!bad)
     puts("ok");
