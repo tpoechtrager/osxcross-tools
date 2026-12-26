@@ -13,10 +13,116 @@
 
 #include "xcframework/xcframework.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
+#include "common/base/platform/tree.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
+
 namespace xcframework {
+namespace {
+
+// A name of a file or directory inside the XCFramework: not absolute and
+// without "." and "..".
+bool isRelative(const std::string &path) {
+  if (path.empty() || path[0] == '/')
+    return false;
+
+  for (const std::string &part : splitPath(path)) {
+    if (part == "." || part == "..")
+      return false;
+  }
+
+  return true;
+}
+
+// The platform as Xcode names it in messages.
+std::string getName(const std::string &platform, const std::string &variant) {
+  std::string name = platform == "macos"     ? "macOS"
+                     : platform == "ios"     ? "iOS"
+                     : platform == "tvos"    ? "tvOS"
+                     : platform == "watchos" ? "watchOS"
+                     : platform == "xros"    ? "visionOS"
+                                             : platform;
+
+  if (variant == "simulator")
+    name += " Simulator";
+  else if (variant == "maccatalyst")
+    name = "Mac Catalyst";
+
+  return name;
+}
+
+bool readLibrary(const plist::Value &value, Library &library) {
+  library.identifier = value["LibraryIdentifier"].string;
+  library.libraryPath = value["LibraryPath"].string;
+  library.binaryPath = value["BinaryPath"].string;
+  library.headersPath = value["HeadersPath"].string;
+  library.debugSymbolsPath = value["DebugSymbolsPath"].string;
+  library.platform = value["SupportedPlatform"].string;
+  library.variant = value["SupportedPlatformVariant"].string;
+
+  for (const plist::Value &arch : value["SupportedArchitectures"].values)
+    library.archs.push_back(arch.string);
+
+  // Without BinaryPath (XCFrameworks of old Xcode versions), the linker
+  // finds the binary of a framework by its name.
+  if (library.binaryPath.empty()) {
+    library.binaryPath = library.libraryPath;
+
+    if (util::endsWith(library.libraryPath, ".framework")) {
+      const std::string name = library.libraryPath.substr(
+          0, library.libraryPath.size() - std::string(".framework").size());
+      library.binaryPath += "/" + util::getBaseName(name);
+    }
+  }
+
+  return isRelative(library.identifier) && isRelative(library.libraryPath) &&
+         isRelative(library.binaryPath) &&
+         (library.headersPath.empty() || isRelative(library.headersPath)) &&
+         (library.debugSymbolsPath.empty() ||
+          isRelative(library.debugSymbolsPath)) &&
+         !library.platform.empty();
+}
+
+// Adds what is below from, or from itself if it is not a directory, to
+// files, with the same names below to. Links are files of their own.
+bool addFiles(const std::string &from, const std::string &to,
+              std::vector<File> &files, std::string &error) {
+  if (!util::isDirectory(from) || util::isSymlink(from)) {
+    if (!util::pathExists(from)) {
+      error = "the XCFramework has no file '" + from + "'";
+      return false;
+    }
+
+    files.push_back({from, to});
+    return true;
+  }
+
+  struct Visitor : platform::TreeVisitor {
+    Visitor(const std::string &f, const std::string &t, std::vector<File> &out)
+        : from(f), to(t), files(out) {}
+
+    Action entry(const platform::TreeEntry &entry) override {
+      if (entry.type != platform::FILE_DIRECTORY)
+        files.push_back(
+            {util::joinPath(from, entry.path), util::joinPath(to, entry.path)});
+
+      return CONTINUE;
+    }
+
+    const std::string &from;
+    const std::string &to;
+    std::vector<File> &files;
+  } visitor(from, to, files);
+
+  return platform::walkTree(from, visitor, error);
+}
+
+} // unnamed namespace
 
 std::vector<std::string> splitPath(const std::string &path) {
   std::vector<std::string> parts;
@@ -30,6 +136,150 @@ std::vector<std::string> splitPath(const std::string &path) {
 
   parts.push_back(path.substr(start));
   return parts;
+}
+
+bool read(const std::string &dir, XCFramework &framework, std::string &error) {
+  framework = XCFramework();
+  const std::string path = util::joinPath(dir, "Info.plist");
+  util::Bytes data;
+  plist::Value value;
+
+  if (!util::readRegularFile(path, data)) {
+    error = "unable to read the Info.plist of the XCFramework '" + dir + "'";
+    return false;
+  }
+
+  if (!plist::parse(util::toString(data), value) || !value.isDict() ||
+      value["CFBundlePackageType"].string != "XFWK" ||
+      !value["AvailableLibraries"].isArray()) {
+    error = "the Info.plist of '" + dir + "' is not that of an XCFramework";
+    return false;
+  }
+
+  for (const plist::Value &item : value["AvailableLibraries"].values) {
+    Library library;
+
+    if (!readLibrary(item, library)) {
+      error = "the Info.plist of '" + dir + "' has a damaged library";
+      return false;
+    }
+
+    framework.libraries.push_back(library);
+  }
+
+  return true;
+}
+
+bool getPlatform(const std::string &platformName,
+                 const std::string &tripleSuffix, std::string &platform,
+                 std::string &variant) {
+  static const struct {
+    const char *name;
+    const char *platform;
+    const char *variant;
+  } Platforms[] = {
+      {"macosx", "macos", ""},
+      {"iphoneos", "ios", ""},
+      {"iphonesimulator", "ios", "simulator"},
+      {"appletvos", "tvos", ""},
+      {"appletvsimulator", "tvos", "simulator"},
+      {"watchos", "watchos", ""},
+      {"watchsimulator", "watchos", "simulator"},
+      {"xros", "xros", ""},
+      {"xrsimulator", "xros", "simulator"},
+      {"driverkit", "driverkit", ""},
+  };
+
+  for (const auto &entry : Platforms) {
+    if (platformName == entry.name) {
+      platform = entry.platform;
+      variant = entry.variant;
+
+      if (tripleSuffix == "-macabi") {
+        platform = "ios";
+        variant = "maccatalyst";
+      }
+
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool select(const XCFramework &framework, const std::string &name,
+            const std::string &platform, const std::string &variant,
+            Library &library, std::string &error) {
+  // An XCFramework has one library for each platform and variant.
+  for (const Library &each : framework.libraries) {
+    if (each.platform != platform || each.variant != variant)
+      continue;
+
+    library = each;
+    return true;
+  }
+
+  error = "While building for " + getName(platform, variant) +
+          ", no library for this platform was found in '" + name + "'.";
+  return false;
+}
+
+bool getFiles(const std::string &dir, const Library &library,
+              const std::string &products, std::vector<File> &files,
+              std::string &error) {
+  const std::string source = util::joinPath(dir, library.identifier);
+  files.clear();
+
+  if (!addFiles(util::joinPath(source, library.libraryPath),
+                util::joinPath(products, library.libraryPath), files, error))
+    return false;
+
+  if (!library.headersPath.empty() &&
+      !addFiles(util::joinPath(source, library.headersPath),
+                util::joinPath(products, "include"), files, error))
+    return false;
+
+  if (library.debugSymbolsPath.empty())
+    return true;
+
+  return addFiles(util::joinPath(source, library.debugSymbolsPath), products,
+                  files, error);
+}
+
+bool process(const std::string &dir, const std::string &identifier,
+             const std::string &products, std::string &error) {
+  XCFramework framework;
+
+  if (!read(dir, framework, error))
+    return false;
+
+  for (const Library &library : framework.libraries) {
+    if (library.identifier != identifier)
+      continue;
+
+    std::vector<File> files;
+
+    if (!getFiles(dir, library, products, files, error))
+      return false;
+
+    // A framework of an earlier build may have files that are gone now.
+    util::removeTree(util::joinPath(products, library.libraryPath));
+
+    for (const File &file : files) {
+      util::removeTree(file.to);
+
+      if (!util::makeDirectories(util::getDirName(file.to)) ||
+          !util::copyTree(file.from, file.to, std::vector<std::string>())) {
+        error = "unable to copy '" + file.from + "' to '" + file.to + "'";
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  error = "'" + dir + "' has no library '" + identifier + "'";
+  return false;
 }
 
 } // namespace xcframework

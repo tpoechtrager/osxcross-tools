@@ -37,6 +37,7 @@
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
 #include "settings/plist.h"
+#include "xcframework/xcframework.h"
 #include "common/crypto/md5.h"
 
 namespace plan {
@@ -347,6 +348,12 @@ struct Planner {
   std::string simulatedEntitlements;
   // How many sources of the target have each name without suffix.
   std::map<std::string, size_t> stemCounts;
+  // The XCFrameworks of the target, by the id of their file reference.
+  struct XCFrameworkChoice {
+    std::string product; // the library in BUILT_PRODUCTS_DIR
+    std::string source;  // the library in the XCFramework
+  };
+  std::map<std::string, XCFrameworkChoice> xcframeworks;
 
   Planner(const project::Project &p, const project::Target &t,
           const settings::Table &s,
@@ -403,6 +410,11 @@ struct Planner {
   // The path of a file. That of a product comes from the settings of its
   // target, not from the reference: PRODUCT_NAME can differ from it.
   std::string getFilePath(const std::string &id) const {
+    auto choice = xcframeworks.find(id);
+
+    if (choice != xcframeworks.end())
+      return choice->second.product;
+
     auto ref = project.fileReferences.find(id);
 
     if (ref != project.fileReferences.end()) {
@@ -1041,8 +1053,10 @@ struct Planner {
         const std::string path = getFilePath(ref->first);
         const std::string name =
             util::getBaseName(path.empty() ? ref->second.path : path);
-        // The kind of the file is that of the reference.
-        const std::string suffix = getSuffix(ref->second.path);
+        // The kind of the file is that of the reference, or that of the
+        // library of an XCFramework.
+        const std::string suffix = getSuffix(
+            xcframeworks.count(ref->first) ? path : ref->second.path);
 
         // Apple's log has the path of a library of another project.
         if (!foreign.empty() && suffix != "framework") {
@@ -1506,7 +1520,11 @@ struct Planner {
   void copyFile(const project::BuildPhase &phase,
                 const project::BuildFile &file, const std::string &id,
                 const std::string &folder, std::string dir) {
-    const std::string source = getFilePath(id);
+    // An XCFramework embeds its library for the platform.
+    const auto choice = xcframeworks.find(id);
+    const bool fromXCFramework = choice != xcframeworks.end();
+    const std::string source =
+        fromXCFramework ? choice->second.source : getFilePath(id);
 
     if (source.empty())
       return;
@@ -1536,7 +1554,8 @@ struct Planner {
       embeddedFrameworks.push_back(copied);
 
     if (getSuffix(source) != "framework") {
-      if (codeSign && hasCode(id))
+      if (codeSign &&
+          (hasCode(id) || (fromXCFramework && getSuffix(source) != "a")))
         signCopy(copied);
 
       return;
@@ -2598,6 +2617,11 @@ struct Planner {
 
     append(headers, moduleMaps);
 
+    for (const Step &step : steps) {
+      if (step.kind == "ProcessXCFramework")
+        append(headers, step.outputs);
+    }
+
     // The overlay is written once for all targets, by the first.
     const std::string overlay = getOverlayPath();
 
@@ -2883,18 +2907,111 @@ struct Planner {
          list + getWhere());
   }
 
-  // Linking or embedding an XCFramework needs the choice of its library.
-  void checkXCFrameworks(const project::BuildPhase &phase) {
-    for (const std::string &fileID : phase.files) {
-      const project::BuildFile *file = findBuildFile(fileID);
+  // A build copies the library of an XCFramework for the platform into the
+  // directory of the products, once for all targets, and links or embeds
+  // the one there.
+  void processXCFrameworks() {
+    // The files that the XCFrameworks put there, and the one they come from.
+    std::map<std::string, std::string> copied;
+    std::set<std::string> seen;
 
-      if (!file)
+    for (const project::BuildPhase *phase : graph::getPhases(project, target)) {
+      if ((phase->type != project::FRAMEWORKS &&
+           phase->type != project::COPY_FILES) ||
+          !runsInThisBuild(*phase))
         continue;
 
-      const std::string path = getFilePath(file->fileRef);
+      for (const std::string &fileID : phase->files) {
+        const project::BuildFile *file = findBuildFile(fileID);
 
-      if (getSuffix(path) == "xcframework")
-        addError(path, "XCFrameworks are not supported: " + path);
+        if (!file || !seen.insert(file->fileRef).second)
+          continue;
+
+        const std::string path = getFilePath(file->fileRef);
+
+        if (getSuffix(path) == "xcframework")
+          processXCFramework(file->fileRef, path, copied);
+      }
+    }
+  }
+
+  void processXCFramework(const std::string &id, const std::string &path,
+                          std::map<std::string, std::string> &copied) {
+    xcframework::XCFramework framework;
+    xcframework::Library library;
+    std::vector<xcframework::File> files;
+    std::string platform;
+    std::string variant;
+    std::string error;
+
+    if (!xcframework::getPlatform(table.get("PLATFORM_NAME"),
+                                  table.get("LLVM_TARGET_TRIPLE_SUFFIX"),
+                                  platform, variant)) {
+      addError(path, "XCFrameworks have no libraries for the platform " +
+                         table.get("PLATFORM_NAME"));
+      return;
+    }
+
+    const std::string products = table.get("BUILT_PRODUCTS_DIR");
+
+    if (!xcframework::read(path, framework, error) ||
+        !xcframework::select(framework, path, platform, variant, library,
+                             error) ||
+        !xcframework::getFiles(path, library, products, files, error)) {
+      addError(path, error);
+      return;
+    }
+
+    std::string missing;
+
+    for (const std::string &arch : getArchs(table)) {
+      if (std::find(library.archs.begin(), library.archs.end(), arch) ==
+          library.archs.end())
+        missing += (missing.empty() ? "" : ", ") + arch;
+    }
+
+    if (!missing.empty())
+      warn("note: '" + path + "' is missing architecture(s) required by this "
+           "target (" +
+           missing + "), but may still be link-compatible." + getWhere());
+
+    XCFrameworkChoice &choice = xcframeworks[id];
+    choice.product = util::joinPath(products, library.libraryPath);
+    choice.source = util::joinPath(util::joinPath(path, library.identifier),
+                                   library.libraryPath);
+    Step &step = addStep("ProcessXCFramework",
+                         getTitlePath(path) + " " +
+                             getTitlePath(choice.product) + " " + platform +
+                             (variant.empty() ? "" : " " + variant));
+    step.global = true;
+    step.dir = table.get("PROJECT_FILE_PATH");
+    step.command = {"builtin-process-xcframework", "--xcframework", path,
+                    "--platform", platform};
+
+    if (!variant.empty())
+      append(step.command, {"--environment", variant});
+
+    append(step.command, {"--library-identifier", library.identifier,
+                          "--target-path", products});
+    step.inputs = {util::joinPath(path, "Info.plist")};
+    step.outputs = {choice.product};
+
+    // The linker reads the binary of a framework through this path, which
+    // is a link in a framework with versions.
+    if (getSuffix(choice.product) == "framework")
+      step.outputs.push_back(
+          util::joinPath(choice.product, getStem(choice.product)));
+
+    for (const xcframework::File &item : files) {
+      step.inputs.push_back(item.from);
+
+      if (item.to != choice.product)
+        step.outputs.push_back(item.to);
+
+      const auto taken = copied.insert(std::make_pair(item.to, path));
+
+      if (!taken.second && taken.first->second != path)
+        addError(item.to, "Multiple commands produce '" + item.to + "'");
     }
   }
 
@@ -2938,6 +3055,8 @@ struct Planner {
       return;
     }
 
+    processXCFrameworks();
+
     for (const project::BuildPhase *phase :
          graph::getPhases(project, target)) {
       if ((phase->type == project::SOURCES ||
@@ -2947,10 +3066,6 @@ struct Planner {
 
       if (runsInThisBuild(*phase)) {
         checkPhase(*phase);
-
-        if (phase->type == project::FRAMEWORKS ||
-            phase->type == project::COPY_FILES)
-          checkXCFrameworks(*phase);
       }
     }
 

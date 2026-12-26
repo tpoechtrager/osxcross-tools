@@ -14,7 +14,8 @@
 #ifndef OSXCROSS_XC_PROJECT_BUILD_XCFRAMEWORK_XCFRAMEWORK_H
 #define OSXCROSS_XC_PROJECT_BUILD_XCFRAMEWORK_XCFRAMEWORK_H
 
-// The libraries of an XCFramework, as its Info.plist describes them.
+// The Info.plist of an XCFramework and the choice of its library for a
+// build.
 
 #include <string>
 #include <vector>
@@ -34,8 +35,46 @@ struct Library {
   std::vector<std::string> archs;
 };
 
+struct XCFramework {
+  std::vector<Library> libraries;
+};
+
 // The parts of a path between the slashes.
 std::vector<std::string> splitPath(const std::string &path);
+
+// Reads the Info.plist in the directory. False with a message that names the
+// XCFramework.
+bool read(const std::string &dir, XCFramework &framework, std::string &error);
+
+// The platform and variant of the XCFramework for PLATFORM_NAME and
+// LLVM_TARGET_TRIPLE_SUFFIX; false for a platform that has none.
+bool getPlatform(const std::string &platformName,
+                 const std::string &tripleSuffix, std::string &platform,
+                 std::string &variant);
+
+// The library for the platform and variant, which Xcode takes even if it
+// lacks an architecture of the build. False with a message as Xcode's.
+bool select(const XCFramework &framework, const std::string &name,
+            const std::string &platform, const std::string &variant,
+            Library &library, std::string &error);
+
+// A file that a build copies out of an XCFramework.
+struct File {
+  std::string from;
+  std::string to;
+};
+
+// The files of the chosen library in dir that a build puts into the directory
+// of the products: the library or framework, the headers below include/ and
+// the debug symbols. False with a message if they cannot be listed.
+bool getFiles(const std::string &dir, const Library &library,
+              const std::string &products, std::vector<File> &files,
+              std::string &error);
+
+// Copies these files for the library with this identifier, as the step
+// builtin-process-xcframework of a build does. What is there is replaced.
+bool process(const std::string &dir, const std::string &identifier,
+             const std::string &products, std::string &error);
 
 } // namespace xcframework
 

@@ -25,6 +25,7 @@
 #include "common/codesign/signature/entitlements.h"
 #include "exec/info-plist.h"
 #include "exec/resources.h"
+#include "xcframework/xcframework.h"
 
 namespace exec {
 namespace {
@@ -276,6 +277,26 @@ bool runDERQuery(const plan::Step &step, std::string &error) {
          writeContent(step.outputs[0], util::toString(der), error);
 }
 
+// builtin-process-xcframework --xcframework <path> --platform <platform>
+// [--environment <variant>] --library-identifier <id> --target-path <dir>
+bool runProcessXCFramework(const std::vector<std::string> &args,
+                           std::string &error) {
+  std::string dir;
+  std::string identifier;
+  std::string products;
+
+  for (size_t i = 1; i + 1 < args.size(); i += 2) {
+    if (args[i] == "--xcframework")
+      dir = args[i + 1];
+    else if (args[i] == "--library-identifier")
+      identifier = args[i + 1];
+    else if (args[i] == "--target-path")
+      products = args[i + 1];
+  }
+
+  return xcframework::process(dir, identifier, products, error);
+}
+
 // UTF-16 code units of UTF-8 text. False for bytes that are not UTF-8.
 bool decodeUTF8(const std::string &text, std::vector<unsigned> &units) {
   for (size_t i = 0; i < text.size();) {
@@ -420,6 +441,9 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
   if (name == "builtin-copy")
     return runCopy(c, error);
+
+  if (name == "builtin-process-xcframework")
+    return runProcessXCFramework(c, error);
 
   if (name == "builtin-copyStrings" || name == "builtin-copyPlist")
     return runCopyPlist(c, error);

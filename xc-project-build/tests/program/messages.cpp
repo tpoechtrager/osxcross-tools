@@ -80,17 +80,11 @@ TEST("phases and files that are left out give a warning") {
                      "copied as it is (in target 'Phases'");
 }
 
-TEST("Swift packages give a warning, XCFrameworks are an error") {
+TEST("Swift packages give a warning") {
   const ut::RunResult packages = runIn({"-target", "Phases", "-dry-run"});
   CHECK_CONTAINS(packages.out,
                  "warning: Swift packages are not supported, these products "
                  "are not built or linked: Algorithms (in target 'Phases'");
-
-  const ut::RunResult xcframework = runIn({"-target", "XCFramework"});
-  CHECK_EQ(xcframework.exitCode, 65);
-  CHECK_CONTAINS(xcframework.out, "error: XCFrameworks are not supported: " +
-                                      harness::projectDir("unsupported") +
-                                      "/Lib.xcframework");
 }
 
 TEST("scheme actions that are not run give a warning") {

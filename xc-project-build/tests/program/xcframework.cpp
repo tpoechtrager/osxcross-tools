@@ -1,0 +1,177 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+// Builds of targets that use XCFrameworks. The steps and messages are those
+// of Xcode 27.3.
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#include <pwd.h>
+#include <unistd.h>
+
+#include "common/base/platform/tree.h"
+#include "harness/program.h"
+#include "harness/toolchain.h"
+#include "harness/xcframework.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+using harness::createXCFramework;
+using harness::createXCFrameworks;
+
+namespace {
+
+// The project with its XCFrameworks; returns its directory.
+std::string writeProject() {
+  const std::string project = harness::copyProject("xcframeworks");
+  createXCFrameworks(project + "/Libs");
+  return project;
+}
+
+ut::RunResult build(const std::string &project,
+                    const std::vector<std::string> &args) {
+  const std::string bin = harness::makeFakeToolchain();
+  std::vector<std::string> all = {"-derivedDataPath", ut::tmpDir() + "/dd"};
+  all.insert(all.end(), args.begin(), args.end());
+  // INSTALL_OWNER is $(USER).
+  const struct passwd *user = getpwuid(getuid());
+  REQUIRE(user);
+  return harness::runProgram(all, project,
+                             {"PATH=" + bin + ":/usr/bin:/bin",
+                              std::string("USER=") + user->pw_name});
+}
+
+// The files and links below a directory, sorted.
+std::vector<std::string> listFiles(const std::string &dir) {
+  struct Visitor : platform::TreeVisitor {
+    Action entry(const platform::TreeEntry &entry) override {
+      if (entry.type != platform::FILE_DIRECTORY)
+        files.push_back(entry.path);
+
+      return CONTINUE;
+    }
+
+    std::vector<std::string> files;
+  } visitor;
+  std::string error;
+  REQUIRE(platform::walkTree(dir, visitor, error));
+  std::sort(visitor.files.begin(), visitor.files.end());
+  return visitor.files;
+}
+
+} // unnamed namespace
+
+TEST("a build takes the libraries of the platform") {
+  const std::string project = writeProject();
+  const ut::RunResult result =
+      build(project, {"-scheme", "App", "ARCHS=arm64"});
+  CHECK_EQ(result.exitCode, 0);
+  const std::string products = ut::tmpDir() + "/dd/Build/Products/Debug";
+  CHECK_CONTAINS(result.out, "ProcessXCFramework " + project +
+                                 "/Libs/Greet.xcframework " + products +
+                                 "/libGreet.a macos\n");
+  CHECK_CONTAINS(result.out, "--library-identifier macos-arm64_x86_64");
+  CHECK_CONTAINS(result.out, "-lGreet -lPlain -framework Dyn");
+  CHECK(ut::pathExists(products + "/libGreet.a"));
+  CHECK(ut::pathExists(products + "/include/greet.h"));
+  CHECK(ut::pathExists(products + "/include/plain.h"));
+  CHECK(ut::pathExists(products + "/Dyn.framework/Headers/Dyn.h"));
+  CHECK(ut::pathExists(products + "/Dyn.framework.dSYM/Contents/Info.plist"));
+  const std::string frameworks = products + "/App.app/Contents/Frameworks";
+  CHECK(ut::pathExists(frameworks + "/libPlain.dylib"));
+  CHECK(ut::pathExists(frameworks + "/Dyn.framework/Versions/A/Dyn"));
+  CHECK(!ut::pathExists(frameworks + "/Dyn.framework/Versions/A/Headers"));
+  CHECK(!ut::pathExists(frameworks + "/libGreet.a"));
+  // The embedded libraries are signed.
+  CHECK_CONTAINS(result.out, "codesign --force --sign - "
+                             "--timestamp\\=none "
+                             "--preserve-metadata\\=identifier,entitlements,"
+                             "flags --generate-entitlement-der " +
+                                 frameworks + "/libPlain.dylib\n");
+
+  // The XCFrameworks are not copied again.
+  const ut::RunResult again = build(project, {"-scheme", "App", "ARCHS=arm64"});
+  CHECK_EQ(again.exitCode, 0);
+  CHECK_NOT_CONTAINS(again.out, "ProcessXCFramework");
+}
+
+TEST("a library without an architecture gives Xcode's note") {
+  const std::string project = writeProject();
+  const ut::RunResult result =
+      build(project, {"-scheme", "App", "-dry-run", "ARCHS=arm64 x86_64"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "note: '" + project +
+                                 "/Libs/Plain.xcframework' is missing "
+                                 "architecture(s) required by this target "
+                                 "(x86_64), but may still be "
+                                 "link-compatible. (in target 'App'");
+}
+
+TEST("an XCFramework without a library for the platform is an error") {
+  const std::string project = writeProject();
+  const std::string plain = project + "/Libs/Plain.xcframework";
+  ut::removeAll(plain);
+  CHECK_EQ(createXCFramework(
+               {"-library", "dylib-mac/libPlain.dylib", "-output", plain})
+               .exitCode,
+           0);
+  const ut::RunResult result = build(
+      project, {"-scheme", "Phone", "-destination", "generic/platform=iOS"});
+  CHECK_EQ(result.exitCode, 65);
+  const std::string message = "error: While building for iOS, no library for "
+                              "this platform was found in '" +
+                              plain + "'.";
+  CHECK_CONTAINS(result.out, message);
+  // Once, although two phases name the XCFramework.
+  CHECK_EQ(result.out.find(message), result.out.rfind(message));
+}
+
+TEST("install and archive take only the embedded libraries") {
+  const std::string project = writeProject();
+  const std::string dst = ut::tmpDir() + "/dst";
+  const std::string app = "Applications/App.app/Contents/";
+  const std::vector<std::string> installed = {
+      app + "Frameworks/Dyn.framework/Dyn",
+      app + "Frameworks/Dyn.framework/Versions/A/Dyn",
+      app + "Frameworks/Dyn.framework/Versions/Current",
+      app + "Frameworks/libPlain.dylib",
+      app + "Info.plist",
+      app + "MacOS/App",
+      app + "PkgInfo"};
+
+  ut::RunResult result = build(
+      project, {"-scheme", "App", "ARCHS=arm64", "DSTROOT=" + dst, "install"});
+  CHECK_EQ(result.exitCode, 0);
+  // The static library, the headers and the debug symbols are only in the
+  // directory of the products.
+  CHECK(listFiles(dst) == installed);
+  const std::string products =
+      ut::tmpDir() + "/dd/Build/Intermediates.noindex/ArchiveIntermediates/"
+                     "App/BuildProductsPath/Release";
+  CHECK_CONTAINS(result.out, "ProcessXCFramework " + project +
+                                 "/Libs/Greet.xcframework " + products +
+                                 "/libGreet.a macos\n");
+  CHECK(ut::pathExists(products + "/libGreet.a"));
+  CHECK(ut::pathExists(products + "/include/greet.h"));
+  CHECK(ut::pathExists(products + "/Dyn.framework.dSYM/Contents/Info.plist"));
+  CHECK_CONTAINS(result.out, "flags --generate-entitlement-der " + dst + "/" +
+                                 app + "Frameworks/libPlain.dylib\n");
+
+  const std::string archive = ut::tmpDir() + "/App.xcarchive";
+  result = build(project, {"-scheme", "App", "ARCHS=arm64", "-archivePath",
+                           archive, "archive"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(listFiles(archive + "/Products") == installed);
+}

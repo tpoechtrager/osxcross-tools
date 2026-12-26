@@ -23,10 +23,6 @@
 			isa = PBXBuildFile;
 			fileRef = F9DE247F17AD85E74BFEB15A;
 		};
-		D810D2874ECC264FAF779B18 = {
-			isa = PBXBuildFile;
-			fileRef = 1F5600805027A42770A7222E;
-		};
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -50,23 +46,10 @@
 			path = UITests;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		92467D618FA3C47E83AA8D80 = {
-			isa = PBXFileReference;
-			explicitFileType = "compiled.mach-o.executable";
-			includeInIndex = 0;
-			path = XCFramework;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
 		99D4F3B80C02363B40961A3C = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.rez;
 			path = types.r;
-			sourceTree = "<group>";
-		};
-		A9645B0E59C8F9977FEDBB70 = {
-			isa = PBXFileReference;
-			lastKnownFileType = wrapper.xcframework;
-			path = Lib.xcframework;
 			sourceTree = "<group>";
 		};
 		C56D423250DFB7896C6D89CD = {
@@ -111,14 +94,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		BED790C99993DC1778D2E803 = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				E536E8FE37B7AA782C4051A6,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		EE45E7B535049A982E955080 = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -143,7 +118,6 @@
 				67A843646784FD44B4DF66C1,
 				5019030FA33ED34FF83516B9,
 				DA46DC72DACFFA7D9BDEB1BD,
-				92467D618FA3C47E83AA8D80,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -156,7 +130,6 @@
 				99D4F3B80C02363B40961A3C,
 				CEB4DBB0EFCDEF5EDE63B957,
 				C56D423250DFB7896C6D89CD,
-				A9645B0E59C8F9977FEDBB70,
 				11BD12805467F674A1C07E25,
 				5788CBC3B8386F99335B0D18,
 			);
@@ -223,23 +196,6 @@
 			productReference = 67A843646784FD44B4DF66C1;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
-		EFBED55FA92B0E5658C2C3C5 = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 2E47E3FFD06045273433F849;
-			buildPhases = (
-				8C4671E34C42FAECA7930B59,
-				BED790C99993DC1778D2E803,
-				421D20CD5F7EC35FB0287F6C,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = XCFramework;
-			productName = XCFramework;
-			productReference = 92467D618FA3C47E83AA8D80;
-			productType = "com.apple.product-type.tool";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -265,20 +221,12 @@
 				6336729FC9638AC2263E9124,
 				517BE70FE1047684F7BF9D35,
 				5992D802180BB5C0D2584120,
-				EFBED55FA92B0E5658C2C3C5,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		077FCBC7E449FED306EC2D9D = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		421D20CD5F7EC35FB0287F6C = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -320,14 +268,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		8C4671E34C42FAECA7930B59 = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				D810D2874ECC264FAF779B18,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		A327D4CECBE51B80378CE39F = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -339,14 +279,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		0B4D356FAC579C852298EC74 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGNING_ALLOWED = NO;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-			};
-			name = Debug;
-		};
 		0BB50425BF934AD545500187 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -414,26 +346,9 @@
 			};
 			name = Debug;
 		};
-		B7496C53E782F7B2EF99E24B = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGNING_ALLOWED = NO;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		2E47E3FFD06045273433F849 = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				0B4D356FAC579C852298EC74,
-				B7496C53E782F7B2EF99E24B,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		5449F81C32F9CEAEA79B3565 = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -515,10 +430,6 @@
 		B636FAAD315130E8E1B26A5F = {
 			isa = PBXBuildFile;
 			productRef = 497DCDB3DAA0E205D61E8E3A;
-		};
-		E536E8FE37B7AA782C4051A6 = {
-			isa = PBXBuildFile;
-			fileRef = A9645B0E59C8F9977FEDBB70;
 		};
 		C77178ECCD0963194CB7566B = {
 			isa = PBXBuildRule;

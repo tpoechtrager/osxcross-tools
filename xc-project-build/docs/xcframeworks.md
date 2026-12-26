@@ -1,7 +1,19 @@
 # XCFrameworks
 
 An XCFramework holds a library or framework for several platforms.  
-`xc-project-build` creates them.
+`xc-project-build` builds with them and creates them.
+
+## Building with XCFrameworks
+
+Add the XCFramework to the frameworks or embed phase of a target, as in Xcode.  
+The build takes the library for the platform and variant (such as the iOS simulator) of the target.
+
+- The library or framework is copied into the directory of the products, its headers into `include/`  
+  there, and its debug symbols next to it.
+- Frameworks and dynamic libraries in an embed phase go into the app and are signed there.
+- Without a library for the platform, the build stops with an error.
+- A library without one of the architectures of the build gives a note.  
+  The linker then decides whether it can use it.
 
 ## Creating an XCFramework
 

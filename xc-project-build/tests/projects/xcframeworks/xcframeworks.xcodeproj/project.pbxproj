@@ -1,0 +1,48 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		0623C7CCFDBE309DE524649F = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = org.example.phone; CODE_SIGN_IDENTITY = "-"; LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks @executable_path/Frameworks"; IPHONEOS_DEPLOYMENT_TARGET = 15.0; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; CODE_SIGNING_ALLOWED = NO; };};
+		076BC68E65BF12B6FD4ECEAC = {isa = PBXBuildFile; fileRef = 40F282105B075CA78812CDBF;};
+		18F8108F0FEB93D579A93EB2 = {isa = PBXSourcesBuildPhase; files = (FAD233616C292805232D58B8, );};
+		288F89FED725DC490537FF29 = {isa = PBXFrameworksBuildPhase; files = (076BC68E65BF12B6FD4ECEAC, E76E0207B8BFE61CFAFB4403, 47BF3F73A3DF4EA35E982BB9, );};
+		3249C7225427685CDA0B8597 = {isa = XCBuildConfiguration; name = Release; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; };};
+		37AD564ABA6DAE56913E1CC9 = {isa = XCConfigurationList; buildConfigurations = (99DCFB553C8FA686DB9CDD59, 3249C7225427685CDA0B8597, ); defaultConfigurationName = Release;};
+		3BB2B599001062B455805086 = {isa = PBXBuildFile; fileRef = 53CA01640FBC79EDE434B5A6;};
+		40F282105B075CA78812CDBF = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = "Greet.xcframework"; path = "Libs/Greet.xcframework"; sourceTree = "<group>";};
+		46BDA350E8C650C5EC1AA280 = {isa = PBXBuildFile; fileRef = A1F1B7BF2BD00D5AC9864FA0; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); };};
+		46F86FAA6BBF9AC94A7E4595 = {isa = PBXProject; mainGroup = FAD58DE7366495DB4650CFEF; productRefGroup = 86024CAD1E83101D97359D73; compatibilityVersion = "Xcode 14.0"; targets = (76F0A0B98764D72E8C96B04F, 7388F9F39500381B818A781C, ); buildConfigurationList = 37AD564ABA6DAE56913E1CC9; projectDirPath = ""; projectRoot = "";};
+		4752B4184888895DDA635A3D = {isa = PBXBuildFile; fileRef = D841C277803403E69122C3B9;};
+		47BF3F73A3DF4EA35E982BB9 = {isa = PBXBuildFile; fileRef = A1F1B7BF2BD00D5AC9864FA0;};
+		52AEF5CCB693F81ABE0EC354 = {isa = PBXBuildFile; fileRef = 40F282105B075CA78812CDBF;};
+		53CA01640FBC79EDE434B5A6 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = "main.m"; path = "main.m"; sourceTree = "<group>";};
+		613168AE0E269CF75919CD25 = {isa = PBXBuildFile; fileRef = D841C277803403E69122C3B9; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); };};
+		6231CBD2F154F80CDF221DF9 = {isa = PBXFileReference; explicitFileType = wrapper.application; name = "Phone.app"; path = "Phone.app"; sourceTree = BUILT_PRODUCTS_DIR;};
+		7388F9F39500381B818A781C = {isa = PBXNativeTarget; name = Phone; productName = Phone; productType = "com.apple.product-type.application"; productReference = 6231CBD2F154F80CDF221DF9; buildPhases = (18F8108F0FEB93D579A93EB2, DD41962F6A41280A72766452, DCACAA5A313A3C8362594B07, ); buildConfigurationList = FD1FBF0727040CD300AA4A09;};
+		76F0A0B98764D72E8C96B04F = {isa = PBXNativeTarget; name = App; productName = App; productType = "com.apple.product-type.application"; productReference = D25FC343B8ED45F9E80993DC; buildPhases = (BD0DC6C6D2C272B1F7E07283, 288F89FED725DC490537FF29, C959FEFD72FA2FF70FE39360, ); buildConfigurationList = B44B4F787CC3C2DC1524969D;};
+		86024CAD1E83101D97359D73 = {isa = PBXGroup; children = (D25FC343B8ED45F9E80993DC, 6231CBD2F154F80CDF221DF9, ); name = Products; sourceTree = "<group>";};
+		89CCE39161D4F442D43D733A = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = org.example.phone; CODE_SIGN_IDENTITY = "-"; LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks @executable_path/Frameworks"; IPHONEOS_DEPLOYMENT_TARGET = 15.0; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; CODE_SIGNING_ALLOWED = NO; };};
+		978B0202F0DA7BE5591A4620 = {isa = PBXBuildFile; fileRef = A1F1B7BF2BD00D5AC9864FA0; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); };};
+		99DCFB553C8FA686DB9CDD59 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; };};
+		A1F1B7BF2BD00D5AC9864FA0 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = "Dyn.xcframework"; path = "Libs/Dyn.xcframework"; sourceTree = "<group>";};
+		B2A5AE990755ED320D6FFA24 = {isa = PBXBuildFile; fileRef = A1F1B7BF2BD00D5AC9864FA0;};
+		B3060D945C7E83A170B0434D = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = macosx; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = org.example.app; CODE_SIGN_IDENTITY = "-"; LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks @executable_path/Frameworks"; MACOSX_DEPLOYMENT_TARGET = 12.0; };};
+		B44B4F787CC3C2DC1524969D = {isa = XCConfigurationList; buildConfigurations = (B44BCC85CFC9ABA28240C29F, B3060D945C7E83A170B0434D, ); defaultConfigurationName = Release;};
+		B44BCC85CFC9ABA28240C29F = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = macosx; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = org.example.app; CODE_SIGN_IDENTITY = "-"; LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks @executable_path/Frameworks"; MACOSX_DEPLOYMENT_TARGET = 12.0; };};
+		BD0DC6C6D2C272B1F7E07283 = {isa = PBXSourcesBuildPhase; files = (3BB2B599001062B455805086, );};
+		C959FEFD72FA2FF70FE39360 = {isa = PBXCopyFilesBuildPhase; dstPath = ""; dstSubfolderSpec = 10; name = "Embed Frameworks"; files = (613168AE0E269CF75919CD25, 978B0202F0DA7BE5591A4620, );};
+		D25FC343B8ED45F9E80993DC = {isa = PBXFileReference; explicitFileType = wrapper.application; name = "App.app"; path = "App.app"; sourceTree = BUILT_PRODUCTS_DIR;};
+		D841C277803403E69122C3B9 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = "Plain.xcframework"; path = "Libs/Plain.xcframework"; sourceTree = "<group>";};
+		DCACAA5A313A3C8362594B07 = {isa = PBXCopyFilesBuildPhase; dstPath = ""; dstSubfolderSpec = 10; name = "Embed Frameworks"; files = (FB20289B64CC270947386312, 46BDA350E8C650C5EC1AA280, );};
+		DD41962F6A41280A72766452 = {isa = PBXFrameworksBuildPhase; files = (52AEF5CCB693F81ABE0EC354, 4752B4184888895DDA635A3D, B2A5AE990755ED320D6FFA24, );};
+		E76E0207B8BFE61CFAFB4403 = {isa = PBXBuildFile; fileRef = D841C277803403E69122C3B9;};
+		FAD233616C292805232D58B8 = {isa = PBXBuildFile; fileRef = 53CA01640FBC79EDE434B5A6;};
+		FAD58DE7366495DB4650CFEF = {isa = PBXGroup; children = (53CA01640FBC79EDE434B5A6, 40F282105B075CA78812CDBF, D841C277803403E69122C3B9, A1F1B7BF2BD00D5AC9864FA0, 86024CAD1E83101D97359D73, ); sourceTree = "<group>";};
+		FB20289B64CC270947386312 = {isa = PBXBuildFile; fileRef = D841C277803403E69122C3B9; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); };};
+		FD1FBF0727040CD300AA4A09 = {isa = XCConfigurationList; buildConfigurations = (0623C7CCFDBE309DE524649F, 89CCE39161D4F442D43D733A, ); defaultConfigurationName = Release;};
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595;
+}
