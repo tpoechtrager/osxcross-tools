@@ -97,8 +97,8 @@ struct Options {
   bool ignoreResources;
   bool strictSymlinks;
   bool strictSideband;
-  // Unless --no-strict: Apple's codesign refuses resource rules that omit
-  // more than it allows (kSecCSStrictValidate).
+  // Unless --no-strict or --strict=none: Apple's codesign refuses resource
+  // rules that omit more than it allows (kSecCSStrictValidate).
   bool strict;
 
   // Checks the CMS signature of a signature that is not ad hoc and returns

@@ -35,7 +35,7 @@ Options::Options()
       der(false), allArchitectures(false), hasExtractCertificates(false),
       hasTestRequirement(false), continueOnError(false), ignoreResources(false),
       strictSideband(false), noStrict(false), stripXattrs(false),
-      strictSymlinks(false) {}
+      strictSymlinks(false), strictNone(false) {}
 
 void printUsage() {
   std::cerr << "Usage: codesign -s identity [-fv*] [-o flags] [-r reqs] "
@@ -301,12 +301,13 @@ public:
       options.noStrict = true;
       options.strictSideband = options.strictSymlinks = false;
     } else if (name == "strict") {
-      options.noStrict = false;
+      options.noStrict = options.strictNone = false;
 
       if (text.empty() || text == "all") {
         options.strictSideband = options.strictSymlinks = true;
       } else if (text == "none") {
         options.strictSideband = options.strictSymlinks = false;
+        options.strictNone = true;
       } else if (text == "symlinks") {
         options.strictSymlinks = true;
       } else if (text == "sideband") {

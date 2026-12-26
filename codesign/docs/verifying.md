@@ -46,7 +46,7 @@ These options change what is checked:
 | `--strict` | Also check symbolic links and look for Finder information and resource forks. |
 | `--strict=symlinks` | Of these two checks, do only the one for symbolic links. |
 | `--strict=sideband` | Of these two checks, do only the one for Finder information and resource forks. |
-| `--no-strict` | Allow files next to `Contents/` and other layouts that are normally refused. |
+| `--strict=none`, `--no-strict` | Allow files next to `Contents/` and other layouts that are normally refused. |
 | `--ignore-resources` | Check only the main program and `Info.plist`. |
 
 For example, check everything before you ship an app:

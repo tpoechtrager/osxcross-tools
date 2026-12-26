@@ -56,7 +56,8 @@ Without `--strict`, the check of a bundle already refuses
 - bytes outside of the slices of a universal binary
 - a nested framework with an invalid signature in any of its versions
 
-`--no-strict` turns this off. When signing, the main program must still be a regular file,  
+`--no-strict` turns this off, and so does `--strict=none` for verification.  
+When signing, the main program must still be a regular file,  
 and `--deep` never leaves the nested bundle.
 
 Nested code must satisfy its sealed requirement in every architecture.  

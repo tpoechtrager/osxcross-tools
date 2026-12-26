@@ -131,10 +131,47 @@ TEST("unsealed contents in the root directory of an app") {
     CHECK_EQ(check(app, {}),
              item.message ? app + ": " + item.message + "\n" : std::string());
     CHECK_EQ(check(app, {"--no-strict"}), "");
+    CHECK_EQ(check(app, {"--strict=none"}), "");
+    CHECK_EQ(check(app, {"--strict=none", "--deep"}), "");
     CHECK_EQ(sign(app),
              item.message ? app + ": " + item.message + "\n" : std::string());
     CHECK_EQ(sign(app, {"--no-strict"}), "");
   }
+}
+
+// Measured with Apple's codesign for files next to Contents/. The other
+// values of --strict refuse them.
+TEST("--strict=none checks no layout but still the sealed files") {
+  const std::string app = makeSignedApp();
+  const std::string refused = app + ": " + UnsealedRoot + "\n";
+  file("evil")(app);
+
+  for (const char *option : {"--strict", "--strict=all", "--strict=symlinks",
+                             "--strict=sideband"}) {
+    ut::Context context(option);
+    CHECK_EQ(check(app, {option}), refused);
+    CHECK_EQ(check(app, {option, "--strict=none"}), "");
+    CHECK_EQ(check(app, {"--strict=none", option}), refused);
+  }
+
+  CHECK_EQ(check(app, {"--no-strict", "--strict=none"}), "");
+
+  // Signing is not affected.
+  CHECK_EQ(sign(app, {"--strict=none"}), refused);
+
+  const std::string resource = app + "/Contents/Resources/a.txt";
+  std::string data;
+  REQUIRE(ut::readFile(resource, data));
+  REQUIRE(ut::writeFile(resource, "changed\n"));
+  CHECK_CONTAINS(check(app, {"--strict=none"}),
+                 "a sealed resource is missing or invalid");
+  CHECK_CONTAINS(check(app, {"--strict=none", "--deep"}),
+                 "a sealed resource is missing or invalid");
+  REQUIRE(!unlink(resource.c_str()));
+  CHECK_CONTAINS(check(app, {"--strict=none"}),
+                 "a sealed resource is missing or invalid");
+  REQUIRE(ut::writeFile(resource, data));
+  CHECK_EQ(check(app, {"--strict=none"}), "");
 }
 
 TEST("unsealed contents in the root directory of a framework") {

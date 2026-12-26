@@ -88,6 +88,7 @@ struct Options {
   bool noStrict;             // --no-strict when signing
   bool stripXattrs;          // --strip-disallowed-xattrs
   bool strictSymlinks;       // --strict or --strict=symlinks
+  bool strictNone;           // --strict=none, only for verification
 };
 
 // Reads the arguments. Returns -1 to go on, or the exit status after

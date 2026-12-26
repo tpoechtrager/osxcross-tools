@@ -900,7 +900,9 @@ int verifyFile(const Options &options, const std::string &path) {
   verifyOptions.ignoreResources = options.ignoreResources;
   verifyOptions.strictSymlinks = options.strictSymlinks;
   verifyOptions.strictSideband = options.strictSideband;
-  verifyOptions.strict = !options.noStrict;
+  // Apple's codesign accepts files next to Contents/ with --strict=none,
+  // which its library only does without any strict validation.
+  verifyOptions.strict = !options.noStrict && !options.strictNone;
   verifyOptions.architecture = options.architecture;
   verifyOptions.verifyCMS = identity::verifyCMS;
   signature::EmbeddedSignature generic;
