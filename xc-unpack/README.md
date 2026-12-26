@@ -1,81 +1,140 @@
 # xc-unpack
 
-`xc-unpack` lists and extracts files from Apple archives and disk images.  
-To extract just the SDKs from Xcode, use [xc-sdk-gen](../xc-sdk-gen/README.md).
+`xc-unpack` lists and extracts the contents of Apple archives, installer packages and disk images.  
+It opens files such as `Xcode_27.3.xip`, `Example.pkg` and `Example.dmg` on Linux, \*BSD and macOS, without mounting them.
+
+If you only need the SDKs from Xcode, use [xc-sdk-gen](../xc-sdk-gen/README.md).
 
 ## Contents
 
-- [Supported formats](#supported-formats)
-- [Inspecting an archive](#inspecting-an-archive)
+- [Supported files](#supported-files)
+- [Listing the contents](#listing-the-contents)
 - [Extracting files](#extracting-files)
-- [Checking signatures](#checking-signatures)
+- [Reading disk images](#reading-disk-images)
+- [Checking where a file comes from](#checking-where-a-file-comes-from)
+- [Limits](#limits)
 - [Documentation](#documentation)
 - [License](#license)
 
-## Supported formats
+## Supported files
 
-- Xcode downloads (`.xip`, `.aea`) and installer packages (`.pkg`)
-- Disk images (`.dmg`, `.dmg.bin`) with HFS+ or APFS volumes
-- Standalone APFS containers, including macOS and iOS cryptexes
-- XAR, pbzx, Apple Archive, cpio, gzip, xz and bzip2
+- **Xcode downloads:** `.xip`, `.aea` and `.dmg`
+- **Installer packages:** `.pkg`
+- **Disk images:** `.dmg` with HFS+ or APFS volumes
+- **Other archives:** Apple Archive (`.aar`), XAR, cpio and pbzx
+- **Compressed files:** gzip, xz and bzip2
 
-To read disk images that use [LZFSE compression](docs/formats.md#lzfse-lzvn-and-lzbitmap), build with `make LZFSE=1`.
+The name of the file does not matter, because `xc-unpack` looks at the contents.
 
-## Inspecting an archive
+Some disk images need a build with [LZFSE support](docs/disk-images.md#lzfse-compression).
 
-See [Building](../README.md#building) for build and install commands.
+## Listing the contents
 
-Use `info` to identify the format and `ls` to list the entries.
+[Build](../README.md#building) `xc-unpack`, then list the files in a package:
 
 ```sh
-./xc-unpack info Example.pkg
 ./xc-unpack ls Example.pkg
 ```
 
-For example, list the readable volume in `Runtime.dmg` or extract APFS volume 0 from `os.dmg`.
-
-```sh
-./xc-unpack ls Runtime.dmg
-./xc-unpack x os.dmg --volume 0 -C out
+```text
+Payload/usr/local/bin  dir   755  1000  1000  1798234137  -   -
+PackageInfo            file  644  -     -     1798234137  93  -
+...
 ```
 
-See [APFS volumes](docs/formats.md#apfs) for volume selection and format limits.
+The columns are path, type, mode, user, group, time, size and link target.  
+They are separated by tabs. [Reading the listing](docs/listing.md) explains them in detail.
+
+`info` shows the format of a file and how it is compressed:
+
+```sh
+./xc-unpack info Example.pkg
+```
 
 ## Extracting files
 
-Copy a path from the listing to print one file or extract it into a directory.
+Extract everything into the directory `output`:
+
+```sh
+./xc-unpack x Example.pkg -C output
+```
+
+Without `-C`, the files go into the current directory.
+
+To extract only some files or directories, add their paths from the listing:
+
+```sh
+./xc-unpack x Xcode_27.3.xip -C output Xcode.app/Contents/version.plist
+```
+
+`cat` prints a single file:
 
 ```sh
 ./xc-unpack cat Example.pkg PackageInfo
-./xc-unpack x Example.pkg -C output PackageInfo
 ```
 
-Omit the path to extract everything.  
-Without `-C`, files go into the current directory.  
-Existing files and symbolic links cause an error unless you pass `-f` to replace them.
+If a file already exists, `x` stops with an error. Use `-f` to replace existing files.  
+See [Extracting files](docs/extracting.md) for more.
+
+## Reading disk images
+
+The same commands work with disk images. If an image contains several APFS volumes, `ls` prints their names:
+
+```text
+xc-unpack: Example.dmg: several volumes; choose one with --volume: 0 'First', 1 'Second'
+```
+
+Choose one by its name or number:
 
 ```sh
-./xc-unpack x Xcode.xip -C Xcode
+./xc-unpack ls --volume Second Example.dmg
+./xc-unpack x --volume Second Example.dmg -C output
 ```
 
-## Checking signatures
+A package inside a disk image is a normal file. Extract the image first, then the package.
+
+## Checking where a file comes from
+
+`--verify-signature` checks that Apple signed a `.xip`, `.aea` or `.pkg` file:
 
 ```sh
-./xc-unpack --verify-signature info Xcode.xip
+./xc-unpack --verify-signature info Xcode_27.3.xip
 ```
 
-For `.xip`, `.aea` and `.pkg`, this requires an Apple signature.  
-For disk images it requires a match against a [known Xcode download](docs/checks.md#signatures).  
-See [checks](docs/checks.md#checks) for the data each command checks by default.
+The output then contains a line that starts like this:
+
+```text
+checked: Apple signature (certificate "Software Update", Apple Software Update CA, valid until 2029-04-14)
+```
+
+If the check fails, the exit status is not 0. The option works in the same way with `ls`, `cat` and `x`.  
+See [Checks](docs/checks.md) for disk images and expired certificates.
+
+## Limits
+
+- **Windows:** `x` does not work there. The other commands do.
+- **Encrypted files:** encrypted volumes and archives cannot be read.
+- **File attributes:** owners, extended attributes and resource forks are not extracted.
 
 ## Documentation
 
+### Using xc-unpack
+
 | Guide | Covers |
 |---|---|
-| [docs/command-line.md](docs/command-line.md) | Commands, options and exit codes. |
-| [docs/formats.md](docs/formats.md) | Archive layers, disk images, listing columns and extraction rules. |
-| [docs/checks.md](docs/checks.md) | Checksums, signatures and known Xcode downloads. |
-| [docs/development.md](docs/development.md) | Build options, tests, fuzzing and source layout. |
+| [docs/extracting.md](docs/extracting.md) | Choosing files, replacing files, links and errors. |
+| [docs/disk-images.md](docs/disk-images.md) | Volumes, LZFSE compression and resource forks. |
+| [docs/listing.md](docs/listing.md) | The columns of `ls`, for use in scripts. |
+| [docs/checks.md](docs/checks.md) | Checksums and signatures. |
+| [docs/formats.md](docs/formats.md) | Which commands work with which formats. |
+| [docs/options.md](docs/options.md) | All commands, options and exit statuses. |
+
+### Development
+
+| Guide | Covers |
+|---|---|
+| [docs/development.md](docs/development.md) | Building, tests, source layout and how files are checked. |
+| [docs/extraction-rules.md](docs/extraction-rules.md) | The exact rules of `x`, for packages and hard links as well. |
 
 ## License
 
