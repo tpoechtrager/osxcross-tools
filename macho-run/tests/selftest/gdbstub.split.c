@@ -1,3 +1,5 @@
+/* The programs of the debugger test (gdbstub_check). */
+//--- gdbstub.c
 // The program of the debugger test (gdbstub_check in selftest.sh): the line numbers and names are in its patterns.
 #include <pthread.h>
 #include <stdio.h>
@@ -32,4 +34,22 @@ int main(int argc, char** argv) {
   }
 
   return total == 14 && counter == 16 ? 0 : 1;
+}
+//--- gdbstub-dl.c
+// The debugger test (gdbstub_check in selftest.sh): a breakpoint in a dylib that dlopen loads (gdbstub-plugin.c).
+#include <dlfcn.h>
+#include <stdio.h>
+
+int main(int argc, char** argv) {
+  void* h = argc > 1 ? dlopen(argv[1], RTLD_NOW) : 0;
+  int (*f)(int) = h ? (int (*)(int))dlsym(h, "plugin_triple") : 0;
+
+  printf("plugin_triple=%d\n", f ? f(5) : -1);
+  return f ? 0 : 1;
+}
+//--- gdbstub-plugin.c
+// The dylib of the debugger test (gdbstub_check in selftest.sh), loaded with dlopen by gdbstub-dl.c.
+int plugin_triple(int x) {
+  int r = x * 3;
+  return r;
 }

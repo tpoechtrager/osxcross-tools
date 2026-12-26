@@ -1,3 +1,5 @@
+/* C++ weak definitions across dylibs (dlfcn_check). */
+//--- dlfcn-cxx.cpp
 // Weak definitions across images, as dyld coalesces them: the static of an inline function, a static member of a
 // template and the replacement of operator new by the program. libdlcxx.dylib (dlfcn-cxx-lib.cpp) is linked
 // and also opened again with dlopen as libdlcxx2.dylib (a copy with another install name). The exit status is the
@@ -54,3 +56,10 @@ int main() {
   std::printf("dlfcn-cxx: ok\n");
   return 0;
 }
+//--- dlfcn-cxx-lib.cpp
+// For dlfcn-cxx.cpp: inline functions, a template and operator new, used by the program and by this dylib. dyld
+// binds them all to one definition, the program's.
+#include "dlfcn-cxx.h"
+int* lib_counter() { return &shared_counter(); }
+int* lib_template() { return &Holder<int>::value; }
+int* lib_new() { return new int(5); }
