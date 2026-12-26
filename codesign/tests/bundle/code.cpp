@@ -204,12 +204,14 @@ TEST("links to parts of macOS that this host does not have") {
 
     for (bool assumed : {false, true}) {
       verify::Options options;
+      options.strictSideband = true; // reads the attributes of the target
       options.strictSymlinks = true;
       options.assumeSystemFiles = assumed;
       bundle::VerifyResult result;
-      REQUIRE(bundle::verifyBundle(app, /*deep=*/true, std::string(), options,
-                                   result, error));
-      CHECK_EQ(result.isValid(), assumed ? entry.assumed : entry.strict);
+      CHECK_EQ(bundle::verifyBundle(app, /*deep=*/true, std::string(), options,
+                                    result, error) &&
+                   result.isValid(),
+               assumed ? entry.assumed : entry.strict);
     }
 
     REQUIRE(util::removeTree(app));

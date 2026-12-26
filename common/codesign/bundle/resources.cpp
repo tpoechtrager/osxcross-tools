@@ -28,6 +28,7 @@
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "common/codesign/bundle/detached.h"
 #include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/code-directory.h"
@@ -391,6 +392,14 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
   return true;
 }
 
+// See ResourceOptions::assumeSystemFiles.
+bool isMissingSystemFile(const std::string &target) {
+  return (util::startsWith(target, "/System/") ||
+          util::startsWith(target, "/Library/")) &&
+         (target + "/").find("/../") == std::string::npos &&
+         !util::pathExists(target);
+}
+
 // SecStaticCode::validateSymlinkResource() of Apple's
 // libsecurity_codesigning: an absolute link must resolve into /System/ or
 // /Library/; a relative one into the innermost bundle of 'scopes' (the
@@ -404,12 +413,10 @@ bool validDestination(const Bundle &bundle, const std::string &path,
                       const std::string &target, bool assumeSystemFiles,
                       const std::vector<ResourceScope> &scopes) {
   const std::string link = util::joinPath(bundle.contentDir, path);
-  std::string destination = util::getRealPath(link);
+  const std::string destination = util::getRealPath(link);
 
-  if (assumeSystemFiles && platform::isAbsolutePath(target) &&
-      !util::pathExists(target) &&
-      (target + "/").find("/../") == std::string::npos)
-    destination = target;
+  if (assumeSystemFiles && isMissingSystemFile(target))
+    return true;
 
   if (destination == link)
     return false;
@@ -606,6 +613,11 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
     // of a symbolic link, and a broken link ends the check with "No such
     // file or directory". Signing does not check links.
     platform::FileInfo info;
+    std::string target;
+
+    if (entry.kind == SYMLINK_ENTRY && options.assumeSystemFiles &&
+        util::readLink(entry.fullPath, target) && isMissingSystemFile(target))
+      continue;
 
     if (entry.kind == SYMLINK_ENTRY &&
         !platform::getFileInfo(entry.fullPath, /*followLinks=*/true, info)) {
