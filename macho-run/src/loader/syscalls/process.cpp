@@ -1379,9 +1379,9 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
     }
   };
 
-  // A process group with the helper in it: the host would go on waiting for the helper after the last child of the
-  // program left the group, which the host does not report. So the loader looks again and again, after up to 10 ms.
-  const bool looks = any && pid != -1 && !yield && !(options & WNOHANG);
+  // A process group: the host would go on waiting after the last child of the program left the group, which it does
+  // not report. So the loader looks again and again, after up to 10 ms.
+  const bool looks = pid != -1 && pid <= 0 && !yield && !(options & WNOHANG);
   const bool counted = any && !looks;
   int64_t interrupted = 0;
   int error = 0;
