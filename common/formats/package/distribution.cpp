@@ -176,8 +176,9 @@ std::vector<std::string> makeIds(const DistributionSettings &settings,
   return ids;
 }
 
+// 'renamed': the id is not the one that the identifier gives.
 void addPackageChoice(xml::Element &root, const DistributionPackage &package,
-                      const std::string &id) {
+                      const std::string &id, bool renamed) {
   xml::Element choice = makeElement("choice", {{"id", id}});
   addAttribute(choice, "title", package.title);
   choice.attributes.push_back({"visible", "false"});
@@ -190,6 +191,10 @@ void addPackageChoice(xml::Element &root, const DistributionPackage &package,
       {{"id", id}, {"version", package.version}, {"onConclusion", "none"}});
 
   if (package.hasContents) {
+    if (renamed)
+      reference.attributes.push_back(
+          {"packageIdentifier", package.identifier});
+
     reference.attributes.push_back(
         {"installKBytes", std::to_string(package.installKBytes)});
     reference.attributes.push_back({"updateKBytes", "0"});
@@ -307,8 +312,11 @@ bool writeDistribution(const DistributionSettings &settings,
 
   add(root, std::move(choice));
 
+  const std::string prefix = settings.ui.empty() ? "" : settings.ui + "-";
+
   for (size_t i = 0; i < ids.size(); ++i)
-    addPackageChoice(root, settings.packages[i], ids[i]);
+    addPackageChoice(root, settings.packages[i], ids[i],
+                     ids[i] != prefix + settings.packages[i].identifier);
 
   if (hasVolumeCheck && settings.os.fromFloorsOnly)
     add(root, std::move(volumeCheck));

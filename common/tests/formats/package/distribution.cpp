@@ -227,6 +227,8 @@ TEST("ui, options of the product and packages with one identifier") {
   CHECK(document.find("<line choice=\"Installer-org.example.a-1\"/>") !=
         std::string::npos);
   CHECK(document.find(">a%20b.pkg</pkg-ref>") != std::string::npos);
+  // A synthesized Distribution does not name the package behind a new id.
+  CHECK(document.find("packageIdentifier") == std::string::npos);
   CHECK(document.find("    <product version=\"3\"/>\n</installer-gui") !=
         std::string::npos);
 }
