@@ -80,7 +80,8 @@ You can run the program again by hand, for example with `--trace`.
 
 ## Adding a test
 
-1. Write a program in `tests/selftest`. It should check its results itself and return 0 if they are correct.
+1. Write a program in `tests/selftest`. It should check its results itself and return 0 if they are correct.  
+   A small program goes into the collection of its topic, see below.
 2. Add a line to the table in `selftest.sh`: a name, the source file without `.c` and the expected exit status.  
    Options for the loader follow after `--`.
 
@@ -92,6 +93,34 @@ You can run the program again by hand, for example with `--trace`.
 3. If the output matters, save it as `<source>.expected`. The script compares it with the output of the test.  
    Create this file on a Mac, so that the test checks the behavior of macOS and not our own.  
    Add `<source>.expected32` if the output is different for 32-bit programs.
+
+A collection is a file `<topic>.split.c` (or `.split.m`, `.split.cpp`) with several files, in the format  
+of LLVM's `split-file`. A line `//--- <name>` starts a part, which is everything up to the next such  
+line. Text before the first part is a comment. The name ends in `.c`, so that editors show C, and the  
+`.split` in it keeps scripts from taking it for a program. This collection has two tests, the second  
+with its expected output:
+
+```c
+/* Exit statuses of programs that return. */
+//--- exit3.c
+#include <stdlib.h>
+int main(void) { exit(3); }
+//--- greeting.c
+#include <stdio.h>
+int main(void) { puts("hello"); return 0; }
+//--- greeting.expected
+hello
+```
+
+[split-tests.sh](../../tests/split-tests.sh) writes the parts into `src/` in the output directory, next to  
+links to the other files of `tests/selftest`. The table and the scripts use the names of the parts, and  
+compiler messages point to the files in `src/`. To change an expected output, edit its part.
+
+- A test with an expected output of up to about 30 lines is a collection of its own, `<name>.split.c`,  
+  or part of a topic. Longer outputs and large programs are files of their own.
+- Small tests that belong together share a collection. Keep a collection below about 600 lines.
+- A name must be unique among all parts and files. A file that a part includes with `#include "..."`  
+  can be a header of `tests/selftest` as before.
 
 Print a first line that starts with `limit: ` if the host lacks something that the test needs.  
 The script then skips the comparison.
