@@ -28,6 +28,25 @@ def seq(*parts):
     return tlv(0x30, *parts)
 
 
+# BER, which DER does not allow: VALUE with a zero byte before its length, or with an indefinite length
+def content(value):
+    return value[2 + (value[1] & 127 if value[1] & 128 else 0):]
+
+
+def longer(value):
+    size = len(content(value))
+    size = size.to_bytes((size.bit_length() + 7) // 8, "big")
+    return bytes([value[0], 0x81 + len(size), 0]) + size + content(value)
+
+
+def indefinite(value):
+    return bytes([value[0], 0x80]) + content(value) + bytes(2)
+
+
+class Raw(bytes):
+    """The whole encoding of the value of an extension, not only its contents."""
+
+
 def integer(n):
     return tlv(0x02, n.to_bytes(n.bit_length() // 8 + 1, "big"))
 
@@ -129,8 +148,8 @@ def rsa(file, size):
     return Key(file, "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:%d" % size)
 
 
-def rsa_public(modulus, exponent):
-    return seq(seq(oid("1.2.840.113549.1.1.1"), NULL), bits(seq(integer(modulus), integer(exponent))))
+def rsa_public(modulus, exponent, form=bytes):
+    return seq(seq(oid("1.2.840.113549.1.1.1"), NULL), bits(form(seq(integer(modulus), integer(exponent)))))
 
 
 class ExponentOne:
@@ -155,13 +174,15 @@ def algorithm(digest):
 
 
 class Certificate:
-    """Signed by ISSUER, or by itself without one. START and END are dates, or days from now."""
+    """Signed by ISSUER, or by itself without one. START and END are dates, or days from now. SIGNED rewrites the
+    encoding of the signed part, and SIGNATURE that of the signature."""
 
     count = 1
 
-    def __init__(self, subject, key, issuer=None, exts=(), start=-10, end=80, digest="sha256", public=None, version=3, inner=None):
+    def __init__(self, subject, key, issuer=None, exts=(), start=-10, end=80, digest="sha256", public=None, version=3, inner=None,
+                 signed=bytes, signature=bytes):
         Certificate.count += 1
-        self.name = name(subject)
+        self.name = subject if isinstance(subject, bytes) else name(subject)
         self.key = key
         issuer = issuer or self
         parts = [
@@ -174,10 +195,12 @@ class Certificate:
             public or key.public,
         ]
         if exts:
-            items = [seq(oid(o), tlv(0x01, b"\xff") if critical else b"", tlv(0x04, value)) for o, critical, value in exts]
+            # CRITICAL is a bool, or the byte of the BOOLEAN.
+            items = [seq(oid(o), tlv(0x01, b"\xff" if critical is True else critical) if critical else b"",
+                         value if isinstance(value, Raw) else tlv(0x04, value)) for o, critical, value in exts]
             parts.append(tlv(0xA3, seq(*items)))
-        body = seq(*parts)
-        self.der = seq(body, getattr(issuer.key, "algorithm", None) or algorithm(digest), bits(issuer.key.sign(digest, body)))
+        body = signed(seq(*parts))
+        self.der = seq(body, getattr(issuer.key, "algorithm", None) or algorithm(digest), bits(signature(issuer.key.sign(digest, body))))
 
 
 def authority(subject="Test CA", key=CA, issuer=None, drop=(), add=(), ca=True, path=None, use=CERT_SIGN | CRL_SIGN, **more):
@@ -522,6 +545,54 @@ chain("intermediate-rsa-exponent-1", [leaf(through_forged), through_forged])
 forged_root = authority("Forged Root", forged)
 chain("root-rsa-exponent-1", [leaf(forged_root)], anchor=forged_root)
 chain("leaf-rsa-exponent-1", [leaf(ca, key=forged), ca])
+
+# BER inside the certificate, which its issuer signed like this.
+def changed_leaf(case, **more):
+    chain("ber-" + case, [leaf(ca, **more), ca])
+
+
+SAN, KU, EKU, BC = "2.5.29.17", "2.5.29.15", "2.5.29.37", "2.5.29.19"
+changed_leaf("length", signed=longer)
+changed_leaf("indefinite-length", signed=indefinite)
+changed_leaf("boolean-critical", add=[ext(UNKNOWN, NULL, b"\x01")])
+changed_leaf("boolean-two-bytes", add=[ext(UNKNOWN, NULL, b"\xff\xff")])
+changed_leaf("constructed-value", add=[ext(UNKNOWN, Raw(tlv(0x24, tlv(0x04, NULL))))])
+changed_leaf("value-length", add=[ext(UNKNOWN, Raw(longer(tlv(0x04, NULL))))])
+chain("ber-constructed-name", [leaf(ca, seq(tlv(0x31, seq(oid("2.5.4.3"), tlv(0x2C, tlv(0x0C, b"leaf")))))), ca])
+chain("ber-name-length", [leaf(ca, seq(longer(tlv(0x31, seq(oid("2.5.4.3"), tlv(0x0C, b"leaf")))))), ca])
+chain("ber-san", [leaf(ca, san=(), add=[ext(SAN, longer(seq(dns(HOST))))]), ca])
+chain("ber-san-indefinite", [leaf(ca, san=(), add=[ext(SAN, indefinite(seq(dns(HOST))))]), ca])
+chain("ber-san-constructed", [leaf(ca, san=[tlv(0xA2, tlv(0x16, HOST.encode()))]), ca])
+chain("ber-san-trailing", [leaf(ca, san=(), add=[ext(SAN, seq(dns(HOST)) + NULL)]), ca])
+chain("ber-key-usage", [leaf(ca, use=0, add=[ext(KU, longer(bits(bytes([SIGN]), 7)), True)]), ca])
+chain("ber-key-usage-constructed", [leaf(ca, use=0, add=[ext(KU, tlv(0x23, bits(bytes([SIGN]), 7)), True)]), ca])
+chain("ber-eku", [leaf(ca, eku=(), add=[ext(EKU, longer(seq(oid(SERVER))))]), ca])
+odd_ca = Certificate("Test CA", CA, root, [ext(BC, seq(tlv(0x01, b"\x01")), True), usage(CERT_SIGN)], start=-500, end=500)
+chain("ber-ca-boolean", [good, odd_ca])
+odd_ca = Certificate("Test CA", CA, root, [ext(BC, longer(seq(tlv(0x01, b"\xff"))), True), usage(CERT_SIGN)], start=-500, end=500)
+chain("ber-basic-constraints", [good, odd_ca])
+through("ber-name-constraints", add=[ext("2.5.29.30", longer(seq(tlv(0xA0, seq(dns("example.org"))))), True)])
+chain("ber-aki", [leaf(ca, add=[ext("2.5.29.35", longer(seq(tlv(0x80, b"x"))))]), ca])
+chain("ber-ski", [leaf(ca, add=[ext("2.5.29.14", longer(tlv(0x04, b"x")))]), ca])
+chain("ber-aia", [leaf(ca, add=[ext("1.3.6.1.5.5.7.1.1", longer(access(tlv(0x86, b"http://example.org/"))[2]))]), ca])
+POLICY = seq(seq(oid("2.23.140.1.2.1")))
+chain("ber-policies", [leaf(ca, add=[ext("2.5.29.32", longer(POLICY))]), ca])
+chain("ber-crl-points", [leaf(ca, add=[ext("2.5.29.31", longer(seq(seq(tlv(0xA0, tlv(0xA0, tlv(0x86, b"http://example.org/")))))))]), ca])
+changed_leaf("unknown-value", add=[ext(UNKNOWN, longer(seq()))])
+changed_leaf("unknown-value-garbage", add=[ext(UNKNOWN, b"\xff\x80garbage")])
+changed_leaf("public-key", public=rsa_public(2**2047 + 12345, 65537, longer))
+changed_leaf("signature", signature=longer)
+changed_leaf("algorithm", signed=lambda body: seq(content(body).replace(algorithm("sha256"), longer(algorithm("sha256")), 1)))
+
+# What macOS does not look into: a Name in another name, the value of an otherName and a policy qualifier. The length
+# of a Name itself it does check.
+NAME_IN_BER = seq(tlv(0x31, seq(oid("2.5.4.3"), tlv(0x2C, tlv(0x0C, b"x")))))
+chain("ber-name-outer-length", [leaf(ca, longer(name("leaf"))), ca])
+changed_leaf("san-directory-name", san=[dns(HOST), tlv(0xA4, NAME_IN_BER)])
+changed_leaf("san-other-name", san=[dns(HOST), tlv(0xA0, oid(UNKNOWN), indefinite(tlv(0xA0, tlv(0x0C, b"x"))))])
+QUALIFIER = longer(seq(oid("1.3.6.1.5.5.7.2.1"), tlv(0x16, b"http://example.org/")))
+changed_leaf("policy-qualifier", add=[ext("2.5.29.32", seq(seq(oid("2.23.140.1.2.1"), seq(QUALIFIER))))])
+chain("ber-san-ip-constructed", [leaf(ca, san=[dns(HOST), tlv(0xA7, tlv(0x04, b"abcd"))]), ca])
 
 # The security-calls test sets the anchor of this chain.
 own_ca = authority("Own CA", SECOND_CA, other)

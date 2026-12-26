@@ -167,6 +167,39 @@ not-der -67843 certificate is not trusted   # macOS: no certificate
 intermediate-rsa-exponent-1 -25318 “leaf” certificate is not trusted
 root-rsa-exponent-1 -25318 “leaf” certificate is not trusted
 leaf-rsa-exponent-1 trusted 3
+ber-length -67843 certificate is not trusted   # macOS: no certificate
+ber-indefinite-length -67843 certificate is not trusted   # macOS: no certificate
+ber-boolean-critical -67843 certificate is not trusted   # macOS: no certificate
+ber-boolean-two-bytes -67843 certificate is not trusted   # macOS: no certificate
+ber-constructed-value -67843 certificate is not trusted   # macOS: no certificate
+ber-value-length -67843 certificate is not trusted   # macOS: no certificate
+ber-constructed-name trusted 3
+ber-name-length trusted 3
+ber-san -67618 “leaf” certificate is not standards compliant
+ber-san-indefinite -67618 “leaf” certificate is not standards compliant
+ber-san-constructed -67618 “leaf” certificate is not standards compliant
+ber-san-trailing trusted 3
+ber-key-usage -67618 “leaf” certificate is not standards compliant   # macOS: no certificate
+ber-key-usage-constructed -67618 “leaf” certificate is not standards compliant   # macOS: no certificate
+ber-eku -67618 “leaf” certificate is not standards compliant
+ber-ca-boolean -67618 “Test CA” certificate is not standards compliant   # macOS: no certificate
+ber-basic-constraints -67618 “Test CA” certificate is not standards compliant   # macOS: no certificate
+ber-name-constraints -67618 “Test CA 2” certificate is not standards compliant   # macOS: no certificate
+ber-aki -67618 “leaf” certificate is not standards compliant
+ber-ski -67618 “leaf” certificate is not standards compliant
+ber-aia -67618 “leaf” certificate is not standards compliant
+ber-policies -67618 “leaf” certificate is not standards compliant
+ber-crl-points -67618 “leaf” certificate is not standards compliant
+ber-unknown-value trusted 3
+ber-unknown-value-garbage trusted 3
+ber-public-key trusted 3
+ber-signature -25318 “leaf” certificate is not trusted   # macOS: trusted 3
+ber-algorithm -67843 certificate is not trusted   # macOS: no certificate
+ber-name-outer-length -67843 certificate is not trusted   # macOS: no certificate
+ber-san-directory-name trusted 3
+ber-san-other-name trusted 3
+ber-policy-qualifier trusted 3
+ber-san-ip-constructed -67618 “leaf” certificate is not standards compliant
 own-anchor trusted 3
 anchor-leaf-extension-twice -67903 “self” certificate is not standards compliant
 basic:ok trusted 3

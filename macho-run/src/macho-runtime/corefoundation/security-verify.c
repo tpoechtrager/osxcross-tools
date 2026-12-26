@@ -77,12 +77,137 @@ static X509* leaf(const Evaluation* e) {
   return sk_X509_value(e->certificates, 0);
 }
 
-// Decodes a certificate. NULL if it is not DER: LibreSSL takes other encodings, too.
+// Deeper than any certificate nests outside of what isDER does not look into.
+enum { MaxDERDepth = 16 };
+
+// LibreSSL reads BER, which another parser may read differently. Checks what DER asks of the element at P and, as far
+// as LEVELS deep, of those inside it: definite lengths in their shortest form, a BOOLEAN of 0x00 or 0xff, and strings
+// in one piece. Returns the size of the element, or 0 if it breaks a rule or does not fit into SIZE bytes. Like
+// macOS 27.3, it does not look into a Name, the value of an otherName or a directoryName in an extension.
+static size_t isDER(const uint8_t* p, size_t size, int levels) {
+  // No tag of a certificate takes more than a byte.
+  if (size < 2 || (p[0] & 0x1f) == 0x1f) {
+    return 0;
+  }
+
+  size_t head = 2, length = p[1];
+
+  if (length & 0x80) {
+    size_t count = length & 0x7f;
+
+    // No bytes: an indefinite length
+    if (!count || count > 4 || count > size - 2 || !p[2]) {
+      return 0;
+    }
+
+    length = 0;
+
+    for (size_t i = 0; i < count; i++) {
+      length = length << 8 | p[2 + i];
+    }
+
+    if (length < 0x80) {
+      return 0;
+    }
+
+    head += count;
+  }
+
+  if (length > size - head) {
+    return 0;
+  }
+
+  const uint8_t* content = p + head;
+  bool universal = !(p[0] & 0xc0), constructed = p[0] & 0x20;
+  int number = p[0] & 0x1f;
+
+  // Of the universal types, SEQUENCE and SET are the constructed ones.
+  if (universal && constructed != (number == V_ASN1_SEQUENCE || number == V_ASN1_SET)) {
+    return 0;
+  }
+
+  if (p[0] == V_ASN1_BOOLEAN && (length != 1 || (content[0] != 0x00 && content[0] != 0xff))) {
+    return 0;
+  }
+
+  // A string with a tag of the context, as a dNSName, that is made of strings
+  if ((p[0] & 0xe0) == 0xa0 && length && content[0] < 0x20 && content[0] != V_ASN1_INTEGER &&
+      content[0] != V_ASN1_OBJECT) {
+    return 0;
+  }
+
+  bool isName = p[0] == 0x30 && length && content[0] == 0x31;                // a SEQUENCE of SETs
+  bool isOtherName = p[0] == 0xa0 && length && content[0] == V_ASN1_OBJECT;
+  bool isDirectoryName = p[0] == 0xa4;
+
+  if (constructed && levels > 1 && !isName && !isOtherName && !isDirectoryName) {
+    for (size_t at = 0; at < length;) {
+      size_t n = isDER(content + at, length - at, levels - 1);
+
+      if (!n) {
+        return 0;
+      }
+
+      at += n;
+    }
+  }
+
+  return head + length;
+}
+
+// The same for the values of the extensions that macOS reads; it takes anything in the others, and bytes after a
+// value. LEVELS is as deep as it looks.
+static bool hasDERValues(X509* certificate) {
+  for (int i = 0; i < X509_get_ext_count(certificate); i++) {
+    X509_EXTENSION* extension = X509_get_ext(certificate, i);
+    const ASN1_OCTET_STRING* value = X509_EXTENSION_get_data(extension);
+    int levels = MaxDERDepth;
+
+    switch (OBJ_obj2nid(X509_EXTENSION_get_object(extension))) {
+      case NID_authority_key_identifier:
+        levels = 2;
+        break;
+
+      case NID_certificate_policies: // not the qualifiers
+        levels = 3;
+        break;
+
+      case NID_basic_constraints:
+      case NID_crl_distribution_points:
+      case NID_ext_key_usage:
+      case NID_info_access:
+      case NID_inhibit_any_policy:
+      case NID_key_usage:
+      case NID_name_constraints:
+      case NID_policy_constraints:
+      case NID_policy_mappings:
+      case NID_subject_alt_name:
+      case NID_subject_key_identifier:
+        break;
+
+      default:
+        continue;
+    }
+
+    if (!isDER(ASN1_STRING_get0_data(value), (size_t)ASN1_STRING_length(value), levels)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// Decodes a certificate. NULL if it is not DER as far as isDER and the outer part go.
 static X509* decode(CFDataRef data) {
   const unsigned char* bytes = CFDataGetBytePtr(data);
   const unsigned char* p = bytes;
   unsigned char* again = NULL;
   long size = CFDataGetLength(data);
+
+  if (isDER(bytes, (size_t)size, MaxDERDepth) != (size_t)size) {
+    return NULL;
+  }
+
   X509* certificate = d2i_X509(NULL, &p, size);
 
   if (certificate && (i2d_X509(certificate, &again) != size || memcmp(again, bytes, (size_t)size))) {
@@ -564,7 +689,7 @@ static bool checkCertificates(Evaluation* e) {
       return fail(e, CreateChainFailed, leaf(e));
     }
 
-    if (!hasValidInfoAccess(certificate) || !hasValidAuthorityKey(certificate)) {
+    if (!hasDERValues(certificate) || !hasValidInfoAccess(certificate) || !hasValidAuthorityKey(certificate)) {
       return fail(e, UnknownCertExtension, certificate);
     }
 
