@@ -19,6 +19,7 @@
 #include "program/developer-log.h"
 #include "program/message.h"
 #include "program/session.h"
+#include "program/submit.h"
 #include "program/wait.h"
 #include "service/login.h"
 
@@ -81,13 +82,14 @@ int runHistory(const Session &session) {
 } // unnamed namespace
 
 int runServiceCommand(const Options &given, service::Clock &clock,
-                      std::ostream &out, std::ostream &err) {
+                      bool isTerminal, std::ostream &out, std::ostream &err) {
   Options options = given;
   std::string error;
   service::Log log(options.verbose ? &err : nullptr);
   service::Login login(clock, log);
   service::Client client(login, clock, log);
-  const Session session = {options, client, clock, log, out, err};
+  const Session session = {options, client, clock, log,
+                           out,     err,    isTerminal};
   const std::string &command = options.command;
   readLoginVariables(options);
 
@@ -97,7 +99,8 @@ int runServiceCommand(const Options &given, service::Clock &clock,
     return ExitUsage;
   }
 
-  if (command != "history" && !service::isUUID(options.operands[0])) {
+  if (command != "history" && command != "submit" &&
+      !service::isUUID(options.operands[0])) {
     session.fail("'" + util::escape(options.operands[0]) +
                  "' is not the identifier of a submission (a UUID)");
     return ExitUsage;
@@ -114,6 +117,9 @@ int runServiceCommand(const Options &given, service::Clock &clock,
   checkKeyMode(path, err);
   err << "notarytool: note: this program was tested only with a server of its "
          "own, not with Apple's service\n";
+
+  if (command == "submit")
+    return runSubmit(session);
 
   if (command == "info")
     return runInfo(session);

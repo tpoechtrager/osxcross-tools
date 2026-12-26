@@ -22,6 +22,7 @@
 
 #include "common/base/http/http.h"
 #include "common/base/json/json.h"
+#include "common/crypto/auth/s3-signature.h"
 #include "service/clock.h"
 #include "service/failure.h"
 #include "service/log.h"
@@ -36,6 +37,14 @@ struct Submission {
   std::string status; // "In Progress", "Accepted", "Invalid", "Rejected"
 };
 
+// What the service gives for the upload of a new submission.
+struct UploadTicket {
+  std::string id;
+  auth::AWSCredentials credentials; // for 12 hours
+  std::string bucket;
+  std::string object;
+};
+
 // Whether the text has the form of a UUID, as the identifiers have.
 bool isUUID(const std::string &text);
 
@@ -43,6 +52,13 @@ class Client {
 public:
   Client(Login &login, Clock &clock, Log &log)
       : login(login), clock(clock), log(log) {}
+
+  // Announces a file with this name and SHA-256 (in hexadecimal). 'webhook'
+  // may be empty. There is only one attempt, because each one that reaches the
+  // service makes a submission.
+  bool createSubmission(const std::string &name, const std::string &hash,
+                        const std::string &webhook, UploadTicket &ticket,
+                        Failure &failure);
 
   // Tries again a few times if the failure is temporary.
   bool getSubmission(const std::string &id, Submission &submission,

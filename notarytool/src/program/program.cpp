@@ -84,7 +84,7 @@ int run(const std::vector<std::string> &args, std::ostream &out,
   return runServiceCommand(options,
                            environment.clock ? *environment.clock
                                              : systemClock,
-                           out, err);
+                           environment.isTerminal, out, err);
 }
 
 } // namespace program

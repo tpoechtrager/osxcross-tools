@@ -22,6 +22,7 @@
 // NotaryService, https_proxy has a value that the HTTP client refuses, so that
 // no test can reach the real servers by mistake.
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -67,6 +68,9 @@ public:
   // The same without the login.
   Result runPlain(const std::vector<std::string> &args);
 
+  // Calls a function that can reach the server.
+  void call(const std::function<void()> &function);
+
   // The options of the login.
   std::vector<std::string> getLogin() const;
 
@@ -79,6 +83,7 @@ public:
   std::string dir;
   std::string key; // the path of the private key
   JumpingClock clock;
+  bool isTerminal; // of the output, false at first
 
 private:
   std::string issuer;

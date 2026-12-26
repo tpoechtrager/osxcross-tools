@@ -69,7 +69,8 @@ void JumpingClock::sleep(int seconds) {
 
 NotaryService::NotaryService(const std::vector<std::string> &answers,
                              const std::string &issuer)
-    : dir(ut::tmpDir() + "/notary"), clock(dir + "/clock"), issuer(issuer) {
+    : dir(ut::tmpDir() + "/notary"), clock(dir + "/clock"),
+      isTerminal(false), issuer(issuer) {
   if (tls::getBackends().empty())
     SKIP("built without TLS");
 
@@ -109,13 +110,19 @@ Result NotaryService::run(const std::vector<std::string> &args) {
   return runPlain(all);
 }
 
-Result NotaryService::runPlain(const std::vector<std::string> &args) {
+void NotaryService::call(const std::function<void()> &function) {
   const ut::ScopedEnv proxy(
       "https_proxy", ("http://127.0.0.1:" + server->getPort()).c_str());
   const ut::ScopedEnv roots("SSL_CERT_FILE", (dir + "/ca.pem").c_str());
+  function();
+}
+
+Result NotaryService::runPlain(const std::vector<std::string> &args) {
   program::Environment environment;
   environment.clock = &clock;
-  const Result result = runNotarytool(args, environment);
+  environment.isTerminal = isTerminal;
+  Result result;
+  call([&] { result = runNotarytool(args, environment); });
   CHECK_EQ(read("problems.txt"), "");
 
   std::string keyText;

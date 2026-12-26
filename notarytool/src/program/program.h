@@ -25,10 +25,12 @@ namespace program {
 
 // What the tests replace.
 struct Environment {
-  Environment() : isAppleRoot(requirements::isAppleRoot), clock(nullptr) {}
+  Environment() : isAppleRoot(requirements::isAppleRoot), clock(nullptr),
+        isTerminal(false) {}
 
   verify::RootPredicate isAppleRoot; // for certificates of their own
   service::Clock *clock;             // null: that of the system
+  bool isTerminal;                   // whether 'out' is one
 };
 
 // Runs notarytool with the arguments after the program name and returns the

@@ -20,6 +20,8 @@
 
 int main(int argc, char **argv) {
   platform::initialize(argc, argv);
+  program::Environment environment;
+  environment.isTerminal = platform::isTerminal(1);
   return program::run(std::vector<std::string>(argv + 1, argv + argc),
-                      std::cout, std::cerr);
+                      std::cout, std::cerr, environment);
 }

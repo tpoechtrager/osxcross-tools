@@ -32,6 +32,7 @@ struct Session {
   service::Log &log;
   std::ostream &out;
   std::ostream &err;
+  bool isTerminal; // 'out'
 
   // Whether to report steps before the result.
   bool showsProgress() const {

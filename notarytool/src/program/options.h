@@ -26,7 +26,7 @@ struct Options {
   Options()
       : help(false), version(false), json(false), strict(false),
         verbose(false), format(NORMAL), progress(true),
-        timeoutSeconds(0) {}
+        timeoutSeconds(0), wait(false), checksFile(true), accelerates(true) {}
 
   bool help; // of 'command' if there is one
   bool version;
@@ -48,6 +48,12 @@ struct Options {
 
   // submit and wait: 0 for no limit
   int64_t timeoutSeconds;
+
+  // submit
+  bool wait;
+  std::string webhook;
+  bool checksFile;
+  bool accelerates; // the upload, with S3 Transfer Acceleration
 };
 
 // Reads the arguments. On failure 'error' has the reason. It never has the

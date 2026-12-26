@@ -129,7 +129,7 @@ bool Client::explain(const std::string &path, const http::Response &response,
     const std::string note = checkClock(response, clock);
 
     if (!note.empty())
-      failure.text += ". " + note.substr(0, note.size() - 1);
+      failure.text += ". " + note;
   }
 
   return false;
@@ -162,9 +162,9 @@ bool Client::send(const std::string &method, const std::string &path,
 
     if (!exchange(request, method + " https://" + Host + path, timeoutSeconds,
                   log, response, failure)) {
-      // A server that got a POST may have acted on it.
       if (method != "GET" && response.wasSent)
-        failure.temporary = false;
+        failure.text += ". Apple may have got the request, see "
+                        "'notarytool history'";
 
       return false;
     }
@@ -200,6 +200,56 @@ bool Client::get(const std::string &path, json::Value &answer,
 
     clock.sleep(delay);
   }
+}
+
+bool Client::createSubmission(const std::string &name,
+                              const std::string &hash,
+                              const std::string &webhook, UploadTicket &ticket,
+                              Failure &failure) {
+  plist::Value body = plist::makeDict();
+  body.set("submissionName", plist::makeString(name));
+  body.set("sha256", plist::makeString(hash));
+
+  if (!webhook.empty()) {
+    // The address may have a secret of its receiver.
+    log.protect(webhook);
+    plist::Value notification = plist::makeDict();
+    notification.set("channel", plist::makeString("webhook"));
+    notification.set("target", plist::makeString(webhook));
+    plist::Value notifications = plist::makeArray();
+    notifications.append(notification);
+    body.set("notifications", notifications);
+  }
+
+  json::Value answer;
+
+  if (!send("POST", SubmissionsPath, json::writeCompact(body), TimeoutSeconds,
+            answer, failure)) {
+    failure.temporary = false;
+    return false;
+  }
+
+  const json::Value &data = answer["data"];
+  const json::Value &attributes = data["attributes"];
+  ticket.id = data["id"].string;
+  ticket.credentials.accessKeyID = attributes["awsAccessKeyId"].string;
+  ticket.credentials.secretAccessKey = attributes["awsSecretAccessKey"].string;
+  ticket.credentials.sessionToken = attributes["awsSessionToken"].string;
+  ticket.bucket = attributes["bucket"].string;
+  ticket.object = attributes["object"].string;
+
+  for (const std::string *secret :
+       {&ticket.credentials.accessKeyID, &ticket.credentials.secretAccessKey,
+        &ticket.credentials.sessionToken}) {
+    if (secret->empty())
+      return setInvalidAnswer(failure);
+
+    log.protect(*secret);
+  }
+
+  return (isUUID(ticket.id) && !ticket.bucket.empty() &&
+          !ticket.object.empty()) ||
+         setInvalidAnswer(failure);
 }
 
 bool Client::getSubmission(const std::string &id, Submission &submission,

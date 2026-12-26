@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <functional>
 
+#include "common/base/http/http.h"
 #include "common/base/util/text.h"
 #include "service/client.h"
 
@@ -103,6 +104,14 @@ bool setTimeout(Options &options, const std::string &value,
   return options.timeoutSeconds > 0;
 }
 
+bool setWebhook(Options &options, const std::string &value,
+                std::string &error) {
+  http::URL url;
+  options.webhook = value;
+  error = "takes an http or https address";
+  return http::parseURL(value, url);
+}
+
 // The logins of Apple's tool that need a keychain or an Apple ID.
 bool refuseLogin(Options &, const std::string &, std::string &error) {
   error = "is not supported. Use a key of App Store Connect with --key, "
@@ -135,8 +144,22 @@ const std::vector<Option> WaitOptions = {
     {"--timeout", nullptr, true, setTimeout},
 };
 
+const std::vector<Option> SubmitOptions = {
+    {"--wait", nullptr, false, setFlag(&Options::wait, true)},
+    {"--no-wait", nullptr, false, setFlag(&Options::wait, false)},
+    {"--webhook", nullptr, true, setWebhook},
+    {"--s3-acceleration", nullptr, false,
+     setFlag(&Options::accelerates, true)},
+    {"--no-s3-acceleration", nullptr, false,
+     setFlag(&Options::accelerates, false)},
+    // Apple's tool has --force for its own checks before the upload.
+    {"--force", nullptr, false, setFlag(&Options::checksFile, false)},
+    {"--no-check", nullptr, false, setFlag(&Options::checksFile, false)},
+};
+
 const std::vector<Command> Commands = {
     {"check", "<path>", 1, static_cast<size_t>(-1), {&CheckOptions}},
+    {"submit", "<file>", 1, 1, {&ServiceOptions, &WaitOptions, &SubmitOptions}},
     {"wait", "<submission-id>", 1, 1, {&ServiceOptions, &WaitOptions}},
     {"info", "<submission-id>", 1, 1, {&ServiceOptions}},
     {"log", "<submission-id>", 1, 2, {&ServiceOptions}},

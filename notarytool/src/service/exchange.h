@@ -38,8 +38,8 @@ bool isTemporary(int status);
 int getRetryDelay(const http::Response &response);
 
 // If the clock of this computer differs from that of the server, a sentence
-// about it, else empty. Both Apple's tokens and the signatures of S3 have a
-// time.
+// about it without the period, else empty. Both Apple's tokens and the
+// signatures of S3 have a time.
 std::string checkClock(const http::Response &response, Clock &clock);
 
 } // namespace service

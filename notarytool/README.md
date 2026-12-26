@@ -4,8 +4,8 @@
 It checks programs, apps and whole directories, for example for missing timestamps or a missing hardened runtime.  
 You do not need a Mac, an Apple account or a network connection. Nothing is sent to Apple.
 
-`notarytool info`, `history`, `wait` and `log` show [submissions](docs/submitting.md) to the service. They need a key  
-of App Store Connect. **They were never tried with Apple's service**, only with a server that the tests bring along.
+`notarytool submit`, `wait`, `info`, `log` and `history` work with [Apple's service](docs/submitting.md). They need a  
+key of App Store Connect. **They were never tried with Apple's service**, only with a server that the tests bring along.
 
 ## Status
 
@@ -105,7 +105,7 @@ For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `notarytool.exe`.
 |---|---|
 | [docs/status.md](docs/status.md) | What works and what does not. |
 | [docs/check.md](docs/check.md) | All rules, how files are chosen, and the JSON output. |
-| [docs/submitting.md](docs/submitting.md) | The key for Apple's service, and the commands that contact it. |
+| [docs/submitting.md](docs/submitting.md) | The key for Apple's service, submitting software, and looking at the result. |
 | [tests/README.md](tests/README.md) | For developers: the tests and their server. |
 
 ## License

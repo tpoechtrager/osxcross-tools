@@ -8,6 +8,8 @@ LIB_SRCS = \
   program/options.cpp \
   program/output.cpp \
   program/program.cpp \
+  program/submission-file.cpp \
+  program/submit.cpp \
   program/wait.cpp \
   service/client.cpp \
   service/clock.cpp \
@@ -15,4 +17,5 @@ LIB_SRCS = \
   service/exchange.cpp \
   service/log.cpp \
   service/login.cpp \
+  service/upload.cpp \
   service/waiting.cpp

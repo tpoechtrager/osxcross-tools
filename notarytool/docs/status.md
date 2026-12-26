@@ -6,8 +6,11 @@
 |---|---|---|
 | `check` for programs, directories and unpacked bundles (extension) | ✅ | Apple's tool has no such command |
 | `check` for disk images, packages and archives (extension) | ❌ | unpack them first |
-| `wait`, `info`, `log`, `history` | ❔ | written from Apple's documentation and tested with a server of our own, **never with Apple's service** |
-| `submit` | ❌ | unknown command |
+| `submit`, `wait`, `info`, `log`, `history` | ❔ | written from Apple's documentation and tested with a server of our own, **never with Apple's service** |
+| `submit` for files above 5 GiB | ❌ | ends with a message |
+| Checks of `submit` before the upload | ⚠️ | only the format of the file. Run [`check`](check.md) on the software in it |
+| `submit --wait`, `--timeout`, `--webhook`, `--no-s3-acceleration`, `--force` | ❔ | as `submit` |
+| `submit --no-check` (extension) | ✅ | the same as `--force` |
 | Login with a key of App Store Connect: `--key`, `--key-id`, `--issuer` | ❔ | as `info` |
 | Login with variables (extension) | ✅ | |
 | Login with `--apple-id`, `--password`, `--team-id` | ❌ | ends with a message. Apple does not document it |

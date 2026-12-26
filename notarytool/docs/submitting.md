@@ -5,6 +5,7 @@
 > tested with a server of our own. **They were never tried with Apple's service.**
 
 - [The key](#the-key)
+- [Submitting](#submitting)
 - [Looking at submissions](#looking-at-submissions)
 - [Waiting](#waiting)
 - [The log](#the-log)
@@ -38,6 +39,49 @@ Instead of the options, you can set these variables (extension). They count only
 The program never prints the key or what it signs with it, also not with `--verbose`.
 
 An Apple ID with a password and the profiles of a keychain do not work here. The program says so.
+
+## Submitting
+
+First check the software, then submit an archive of it:
+
+```sh
+notarytool check Example.app
+notarytool submit Example.zip --wait --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer <uuid>
+```
+
+`submit` takes ZIP archives, disk images and signed installer packages up to 5 GiB. It looks only at the format of the  
+file and not into it. `--no-check` (extension) and `--force` turn this off.
+
+```text
+Conducting pre-submission checks for Example.zip and initiating connection to the Apple notary service...
+Submission ID received
+  id: 2efe2717-52ef-43a5-96dc-0797e4ca1041
+Successfully uploaded file
+  id: 2efe2717-52ef-43a5-96dc-0797e4ca1041
+  path: /home/user/Example.zip
+Waiting for processing to complete.
+Current status: In Progress
+Current status: Accepted
+Processing complete
+  id: 2efe2717-52ef-43a5-96dc-0797e4ca1041
+  status: Accepted
+```
+
+Keep the `id`. With it, you can look at the submission later.
+
+| Option | What it does |
+|---|---|
+| `--wait` | Wait until Apple has processed the submission, as [`wait`](#waiting) does. |
+| `--timeout <number>[s\|m\|h]` | With `--wait`: stop waiting after this time. |
+| `--webhook <url>` | Apple calls this address when the submission is processed. |
+| `--no-s3-acceleration` | Upload to `s3.us-west-2.amazonaws.com` instead of the accelerated address, for example because of a firewall. |
+
+The file goes to Apple's storage at Amazon. If the upload fails, it is tried again twice. After that, the submission  
+stays without software, and you have to submit the file again. The request for a new submission is never repeated,  
+because Apple may have got the first one: look at `history` before you try again.
+
+After a successful submission, Gatekeeper finds the ticket online. Attaching it to the software (`stapler`) is not  
+supported here.
 
 ## Looking at submissions
 
@@ -90,7 +134,7 @@ Without a file name, `log` prints it. `check` finds many of these [problems](che
 | Exit status | Meaning |
 |---|---|
 | 0 | The command worked. `info` also ends with 0 if the status is `Invalid`. |
-| 1 | An error. `wait` also ends with 1 if Apple did not accept the submission, or after `--timeout`. |
+| 1 | An error. `wait` and `submit --wait` also end with 1 if Apple did not accept the submission, or after `--timeout`. |
 | 64 | Wrong arguments. |
 
 Apple does not document the exit status of its tool. In scripts for both tools, look at `status` in the output.
@@ -104,6 +148,7 @@ Results go to the standard output. Errors and notes go to the standard error out
 | `Apple refused the login` | Compare the identifier of the key and the issuer with App Store Connect. The key may be revoked, or an agreement with Apple may have to be accepted. |
 | `The clock of this computer is ... behind that of the server` | Set the clock. A login is valid for minutes only. |
 | `too many requests with this key` | Wait. Apple limits the requests of a key per hour. |
+| `Apple's service names the storage ...` | Apple may have changed its service, and this program is too old. |
 | `https is not possible` | The program was [built without a TLS library](../../common/docs/building.md#variables-of-the-tls-library). |
 
 A request that only asks for something is repeated twice after a failure that may go away.

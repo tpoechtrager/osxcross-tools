@@ -19,11 +19,12 @@ namespace {
 
 const char *const Overview =
     "Checks software for macOS for what Apple's notary service is known to\n"
-    "refuse, and shows submissions to the service. It works without a Mac.\n"
+    "refuse, and submits software to the service. It works without a Mac.\n"
     "\n"
     "Commands:\n"
     "  check       examine programs, apps and directories on this computer\n"
     "              (extension)\n"
+    "  submit      send software to Apple's notary service\n"
     "  wait        wait until a submission is processed\n"
     "  info        show the status of a submission\n"
     "  log         get Apple's log of a submission\n"
@@ -74,6 +75,18 @@ struct HelpText {
 
 const HelpText HelpTexts[] = {
     {"check", "check [--json] [--strict] <path>...", CheckText},
+    {"submit", "submit [<options>] <file>",
+     "Sends a ZIP archive, a disk image or a signed installer package to\n"
+     "Apple's notary service. Only the format of the file is checked before.\n"
+     "Run 'notarytool check' on the software in it.\n"
+     "\n"
+     "  --wait                 wait until the submission is processed; the\n"
+     "                         exit status is 0 only if it was accepted\n"
+     "  --timeout <number>[s|m|h]\n"
+     "                         with --wait: stop waiting after this time\n"
+     "  --webhook <url>        Apple calls this address when it is ready\n"
+     "  --no-s3-acceleration   upload to the usual address of the storage\n"
+     "  --no-check, --force    do not check the format of the file\n"},
     {"wait", "wait [<options>] <submission-id>",
      "Waits until Apple has processed a submission, and shows the result.\n"
      "The exit status is 0 only if the submission was accepted.\n"

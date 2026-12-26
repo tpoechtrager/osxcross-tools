@@ -24,9 +24,11 @@
 namespace program {
 
 // Runs options.command and returns the exit status: 0, 1 after an error, or
-// ExitUsage. Errors, notes and the lines of --verbose go to 'err'.
+// ExitUsage. 'isTerminal' is about 'out'. Errors, notes and the lines of
+// --verbose go to 'err'.
 int runServiceCommand(const Options &options, service::Clock &clock,
-                      std::ostream &out, std::ostream &err);
+                      bool isTerminal, std::ostream &out,
+                      std::ostream &err);
 
 // For wrong arguments, as Apple's notarytool has it (EX_USAGE).
 constexpr int ExitUsage = 64;

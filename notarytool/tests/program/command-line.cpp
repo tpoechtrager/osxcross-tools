@@ -66,6 +66,9 @@ TEST("wrong arguments of the commands that contact Apple") {
       {{"wait", "x", "--timeout", "1000000"},
        "option '--timeout' takes a number"},
       {{"info", "x", "--timeout", "5"}, "unknown option '--timeout'"},
+      {{"submit"}, "missing argument <file>"},
+      {{"submit", "x", "--webhook", "ftp://a"},
+       "option '--webhook' takes an http or https address"},
       {{"history", "--json"}, "unknown option '--json'"},
       {{"history", "-p", "x"}, "option '-p' is not supported. Use a key"},
   };
@@ -82,7 +85,7 @@ TEST("wrong arguments of the commands that contact Apple") {
 TEST("secrets on the command line are not repeated") {
   for (const char *option :
        {"--key", "--key-id", "--issuer", "--password", "--apple-id",
-        "--unknown"}) {
+        "--unknown", "--webhook"}) {
     ut::Context context(option);
     const std::string secret = "-----BEGIN PRIVATE KEY-----MIGHAgEA";
     harness::Result result = runNotarytool({"history", option, secret});

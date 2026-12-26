@@ -94,7 +94,7 @@ std::string checkClock(const http::Response &response, Clock &clock) {
   return "The clock of this computer is " +
          util::formatSeconds(static_cast<double>(std::llabs(difference))) +
          (difference < 0 ? " behind" : " ahead of") +
-         " that of the server; the login needs the right time.";
+         " that of the server; the login needs the right time";
 }
 
 } // namespace service
