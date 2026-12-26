@@ -17,7 +17,7 @@ These options select Unicorn.
 | `--check-align` | Find unaligned accesses on 32-bit `ARM`. |
 | `--slice N` | Change how many instructions a thread runs per turn. |
 
-See [Debug a failing test](debugging.md) for details.
+See [Debugging](debugging.md) for details.
 
 ## CPU models
 
@@ -35,12 +35,4 @@ With an older model, a program can fail because the CPU lacks an instruction it 
 | `x86_64` | `haswell` | `nehalem`, `skylake`, `qemu64` |
 | `i386` | `penryn` | `coreduo`, `core2duo` |
 
-## Limits
-
-- `x86_64h` programs do not run, because Unicorn lacks AVX.
-- The threads of a program take turns on one host CPU.
-- `open` of a FIFO that waits for the other end stops all threads of the program.
-- Unicorn can miss unaligned accesses on `ARM` and unaligned `movaps` on `x86_64`.  
-  `--check-align` covers selected 32-bit `ARM` instructions only.
-
-See [Known limits](limits.md) for limits that apply to both modes.
+See [Known limits](limits.md#unicorn) for what does not work under Unicorn.

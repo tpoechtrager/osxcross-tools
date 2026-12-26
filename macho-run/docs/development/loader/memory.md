@@ -1,0 +1,101 @@
+# Memory
+
+This page describes the address space of a program and how the loader manages its mappings.
+
+- [Address space](#address-space)
+- [Allocating addresses](#allocating-addresses)
+- [Accessing memory from the loader](#accessing-memory-from-the-loader)
+- [Native mode](#native-mode)
+- [Unicorn](#unicorn)
+- [What the program sees](#what-the-program-sees)
+
+## Address space
+
+The layout is fixed and defined in [arch.h](../../../src/loader/core/arch.h).
+
+64-bit programs:
+
+| Address | Content |
+|---|---|
+| `0x60000000` to `0x68000000` | `vm_allocate` |
+| up to `0x70000000` | main stack, 8 MB by default |
+| as linked, usually `0x100000000` | the program |
+| from `0x200000000` | C library |
+| from `0x300000000` | dylibs |
+| `0x400000000` to `0x3f00000000` | `mmap`, 236 GB |
+| from `0x4000000000` | native helper |
+
+32-bit programs:
+
+| Address | Content |
+|---|---|
+| as linked, usually `0x1000` or `0x4000` | the program |
+| from `0x10000000` | C library |
+| `0x20000000` to `0x60000000` | `mmap`, 1 GB |
+| `0x60000000` to `0x68000000` | `vm_allocate` |
+| up to `0x70000000` | main stack, 8 MB by default |
+| from `0x78000000` | dylibs |
+| from `0xa0000000` | native helper |
+
+Programs for iOS, tvOS, watchOS and visionOS devices are different.  
+Their address space ends at 63 GB, as for an app with the entitlement for extended virtual addressing.  
+Without it, a device offers 15 GB or less, which is too little for this layout.
+
+## Allocating addresses
+
+[AddrRanges](../../../src/loader/syscalls/ranges.h) gives out the addresses for `mmap`.  
+It uses the lowest free range that is large enough and leaves one page unmapped behind it,  
+so that a write beyond the end of a block causes a fault.
+
+`mmap` ignores the address hint. `MAP_FIXED` works in two places:
+
+- Inside the `mmap` range, it replaces what is mapped there.
+- Outside of it, it works where no other mapping lies.  
+  AddressSanitizer places its shadow memory this way, which has 16 TB on x86_64.
+
+The page size is Darwin's: 16 KB for arm64 and arm64_32, 4 KB for all others.
+
+The system calls are in [memory.cpp](../../../src/loader/syscalls/memory.cpp).
+
+## Accessing memory from the loader
+
+Both CPU backends implement the `Memory` interface in [cpu/memory.h](../../../src/loader/cpu/memory.h).  
+An address of the program is a `uint64_t`, never a pointer.
+
+- `read` and `write` copy data and return false for an invalid address.
+- `cstring` reads a string.
+- `mustRead` ends the program if the address is invalid. The loader uses it for its own structures.
+- `Machine::HostBuffer` gives a system call of the host direct access to a buffer of the program,  
+  for example for a large `read`.
+
+None of these functions checks whether the program may write to the page.
+
+## Native mode
+
+Writable memory comes from memfds that the loader and the native helper both map.  
+Many mappings share one large sparse memfd, because each separate one needs a descriptor.
+
+Read-only file mappings, such as the code of dylibs, come directly from the file.  
+`promote` copies a page into shared memory when something is about to write to it.
+
+Untouched pages need no memory, and freed pages go back to the host.
+
+## Unicorn
+
+The loader allocates the memory and registers it with Unicorn.  
+Unicorn needs a lot of time to split or unmap a very large region.  
+A mapping of 4 GB or more is therefore registered in pieces of 64 MB when the program first uses them.
+
+## What the program sees
+
+[vm-region.cpp](../../../src/loader/syscalls/vm-region.cpp) lists the mappings for `vm_region` and similar calls.  
+In native mode, it uses the list that Linux keeps for the helper.  
+The memory of the helper itself appears as regions without access.
+
+The end of the address space is the lower one of the host's limit and Darwin's.  
+On aarch64, Linux often offers 512 GB only.  
+The rest up to Darwin's limit appears as one region without access.
+
+arm64 programs for macOS also see the free parts between 64 GB and 448 GB as a region without access.  
+macOS reserves this range for the GPU. Without these regions, the AddressSanitizer runtime of GCC  
+would put its shadow memory where the native helper lies.

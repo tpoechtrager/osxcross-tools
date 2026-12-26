@@ -30,7 +30,8 @@ Set `MACHO_RUN_QUIET=1` to hide the messages about Unicorn and missing CPU featu
   This is still much faster than running them in [Unicorn](unicorn.md).
 - ARMv8.4 has nearly all of these instructions in hardware.  
   The others, such as FP16 and AES, are optional there, and `macho-run` emulates them if they are missing.
-- `uname -m` prints `aarch64` on a 64-bit ARM system, and `lscpu` shows the CPU model and its features.
+- To check your system, run `uname -m`. It prints `aarch64` if the system is 64-bit ARM.  
+  `lscpu` lists the features of your CPU, for example `atomics` for LSE.
 
 `arm64e`:
 
@@ -64,17 +65,30 @@ In native mode, `macho-run` emulates these features when the CPU does not have t
   They run, but the pointers are not checked. This does not apply to `arm64e` programs,  
   which still need a [CPU with pointer authentication](#cpu-requirements).
 
-It lists the most important missing features when a program for macOS, Mac Catalyst or a simulator starts.  
-It replaces most atomics and memory-ordering instructions in the memory of a dyld-linked program  
-when they run for the second time, so only the first executions are slow.  
-Programs that use the other instructions heavily run slower.  
-On an RK3399, `clang` of Xcode 27.3 compiles a file with 150 functions in 9.3 s on a Cortex-A53  
-and in 4.6 s on a Cortex-A72. Without the replacement it takes 25.4 s and 13.7 s.
+Emulation is slow. When an instruction runs again, `macho-run` replaces it in memory  
+with code that your CPU can run directly. The program file does not change.
 
-Set `MACHO_RUN_PATCH=0` to emulate every execution instead, for example to find out whether  
-the replacement causes a problem.
+- This works for most atomics, memory-ordering and pointer authentication instructions.
+- The math and cryptography instructions are emulated every time. Programs that use them a lot run slower.
+- In static programs and Go programs, nothing is replaced.
+
+For example, `clang` of Xcode 27.3 takes this long to compile a file with 150 functions on an RK3399 (ARMv8.0):
+
+| CPU core | With in-memory replacement | Without |
+|---|---|---|
+| Cortex-A53 | 9.3 s | 25.4 s |
+| Cortex-A72 | 4.6 s | 13.7 s |
+
+Set `MACHO_RUN_PATCH=0` to turn the replacement off, for example to find out whether it causes a problem.
+
+If your CPU lacks some of these features, `macho-run` prints a warning when a macOS, Mac Catalyst or simulator  
+program starts. Programs for devices, such as those for iOS, run without this warning, because many of them  
+are built for older CPUs and do not need these features. If they do, `macho-run` emulates them just the same.
 
 A program that uses an unsupported instruction ends with status 111.
 
-Without LSE2 (ARMv8.4), 16-byte atomic loads and stores can tear.  
-See [Native mode internals](../development/native-mode.md#emulated-arm64-instructions) for other limits.
+On a CPU older than ARMv8.4, a program with several threads can fail in rare cases, even with the emulation.  
+Such a CPU may read or write a 16-byte value in two steps, while newer ones do it in one.  
+Another thread can then see a value that is half old and half new.
+
+[Native mode internals](../development/loader/native-mode.md#emulated-instructions) describes this and other limits.

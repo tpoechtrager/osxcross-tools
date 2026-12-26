@@ -1,95 +1,237 @@
-# Debug a failing test
+# Debugging
 
-Put loader options before the executable.  
-Everything after it goes into the program's `argv`.
+This page shows how to find out why a program crashes, hangs or behaves differently than expected.
+
+- [Which tool for which problem?](#which-tool-for-which-problem)
+- [Finding a crash](#finding-a-crash)
+- [Tracing system calls](#tracing-system-calls)
+- [Ending a program that hangs](#ending-a-program-that-hangs)
+- [Using LLDB](#using-lldb)
+- [Using GDB](#using-gdb)
+- [Debugger limits](#debugger-limits)
+- [Options](#options)
+- [Exit statuses](#exit-statuses)
+
+## Which tool for which problem?
+
+| Problem | Try |
+|---|---|
+| The program crashes. | [Find the line](#finding-a-crash), or use [LLDB](#using-lldb) or [GDB](#using-gdb) |
+| It uses memory incorrectly, or the crash seems random. | [Sanitizers](sanitizers.md) |
+| It cannot find a file, or a system function fails. | [`--trace`](#tracing-system-calls) |
+| It hangs. | [`--timeout`](#ending-a-program-that-hangs) |
+| `macho-run` itself reports an error. | [Exit statuses](#exit-statuses) |
+
+Options of `macho-run` go before the program. Everything after the program is passed to it:
+
+```sh
+./macho-run --trace ./program --option-of-the-program
+```
+
+## Finding a crash
+
+This program crashes if you start it without an argument:
+
+```c
+#include <stdio.h>
+
+static int length(const char *text) {
+  int n = 0;
+  while (text[n])
+    n++;
+  return n;
+}
+
+int main(int argc, char **argv) {
+  printf("%d\n", length(argv[1]));
+  return 0;
+}
+```
+
+Compile it with `-g` and run it with `--unicorn`, which prints the address of the crash after `pc=`:
+
+```sh
+x86_64-apple-darwinXX-clang -g crash.c -o crash
+./macho-run --unicorn ./crash
+```
+
+```text
+macho-run: read from unmapped memory, pc=0x100000637 sp=0x6fffeae0
+```
+
+`llvm-symbolizer` shows the function and the line for this address:
+
+```sh
+llvm-symbolizer --obj=crash 0x100000637
+```
+
+```text
+length
+crash.c:5:3
+```
+
+This works for addresses in the program itself, but not for those in a dylib.  
+Use a debugger to see the callers and the values of variables.
+
+## Tracing system calls
+
+`--trace` prints every system call with its thread number, arguments and result:
+
+```sh
+./macho-run --trace ./program
+./macho-run --trace=trace.txt ./program
+```
+
+The second command writes the trace to a file, so it does not mix with the output of the program.
+
+```text
+[1] Write(1, 0x400000390, 2) = 2
+[1] Exit(0)
+```
+
+The trace also shows which programs are started.  
+If the program calls `abort`, it ends with the addresses of the calling functions.
+
+## Ending a program that hangs
+
+`--timeout` ends the program after the given number of seconds. The exit status is then 117.
+
+```sh
+./macho-run --timeout 10 ./program
+```
+
+`--max-insns` ends it after a number of instructions, so it stops at the same point more reliably.  
+It uses Unicorn and prints the address where the program stopped.
+
+```sh
+./macho-run --max-insns 1000000 ./program
+```
+
+## Using LLDB
+
+With `--gdb`, `macho-run` waits for a debugger before it runs the program.  
+The number is the port. It only accepts connections from the same computer.
+
+```sh
+./macho-run --gdb 1234 ./crash
+```
+
+Start LLDB in a second terminal:
+
+```sh
+lldb ./crash
+```
+
+```text
+(lldb) target symbols add crash.dSYM/Contents/Resources/DWARF/crash
+(lldb) gdb-remote 1234
+(lldb) b main
+(lldb) c
+```
+
+LLDB on Linux does not find the `.dSYM` directory by itself, so the first command loads it.  
+You do not need it if there is no `.dSYM` directory and the object files still exist.
+
+The program now stops in `main`. Enter `c` again, and LLDB shows the crash:
+
+```text
+* thread #1, stop reason = signal SIGSEGV
+    frame #0: 0x0000000100000637 crash`length(text=0x0000000000000000) at crash.c:5:3
+   3   	static int length(const char *text) {
+   4   	  int n = 0;
+-> 5   	  while (text[n])
+```
+
+`bt` shows the callers, and `p text` the value of a variable.
+
+LLDB needs support for XML (libxml2). LLDB 20.1 and 21.1 have been tested.
+
+## Using GDB
+
+GDB needs support for Mach-O files and for the architecture of the program.  
+Start the program with `--gdb` as [above](#using-lldb), then run GDB in a second terminal:
+
+```sh
+gdb ./crash
+```
+
+```text
+(gdb) set osabi none
+(gdb) target remote 127.0.0.1:1234
+(gdb) b main
+(gdb) c
+```
+
+GDB finds the `.dSYM` directory by itself.  
+Without `set osabi none`, it does not see the dylibs. GDB 18.1 has been tested.
+
+## Debugger limits
+
+- The debugger only works with Unicorn. `--gdb` and `--native` cannot be combined.
+- After `fork`, the child runs without the debugger. `exec` ends the debugging session.
+- If a thread waits in a system call during a single step, the debugger stops in another thread.
+- LLDB notices a dylib loaded with `dlopen` only the next time the program stops.
+
+## Options
+
+Finding errors:
 
 | Option | Effect |
 |---|---|
-| `--timeout S` | Stop after S seconds of wall time (default 0: no limit). A program that waits in a host call, such as a `read` from a pipe, ends about a second later. |
-| `--max-insns N` | Select Unicorn. Stop after N instructions. Useful for reproducing a loop at the same instruction. |
-| `--env NAME=value` | Add or replace a variable in the inherited environment. Repeat for more variables. |
-| `--clean-env` | Pass only the variables supplied by `--env`. |
-| `--lib-dir DIR` | Search DIR after the paths recorded in the binary. Repeat for more directories. |
-| `--trace[=FILE]` | Log every system call (thread, name, arguments, result), process launches and the frame chain on `abort()` to stderr, or to FILE. |
-| `--gdb PORT` | Select Unicorn. Wait for [LLDB or GDB](#debug-with-lldb-or-gdb) on 127.0.0.1:PORT before the first instruction (0: a free port, which the loader prints). Unicorn only. |
-| `--stack-mb N` | Set the main thread's stack size in MiB (default 8). |
-| `--arch NAME` | Run the [slice](../development/architectures.md#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64e`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
-| `--no-ptrauth` | Run an `arm64e` program without [pointer authentication](../development/architectures.md#arm64e-and-pointer-authentication). |
-| `--cpu NAME` | Select Unicorn. Override the [default CPU model](unicorn.md#cpu-models). |
-| `--check-align` | Select Unicorn. Check alignment on 32-bit `ARM` for instructions such as `ldrd`, `stm` and `vldm`. This slows execution considerably. |
-| `--slice N` | Select Unicorn. Give each runnable thread N instructions per turn (default 20000). |
-| `--slice-us US` | In native mode with `--green-threads`, give each runnable thread US microseconds per turn (default 1000). |
-| `--fixed-clock` | Use deterministic clocks. `time` and `gettimeofday` return 0 and `clock_gettime` advances by one microsecond for every reading. The environment variable `MACHO_RUN_FIXED_CLOCK=1` does the same. Use it when output must be the same on every run. |
-| `--green-threads` | In native mode, schedule guest threads on one CPU. Unicorn already does this. |
-| `--unicorn` | Emulate the CPU with Unicorn. |
-| `--native` | Require native execution on Linux or fail. |
+| `--trace[=FILE]` | Print every system call to stderr, or write it to FILE. |
+| `--gdb PORT` | Wait for LLDB or GDB. With port 0, `macho-run` chooses a free port and prints it. Uses Unicorn. |
+| `--check-align` | Report unaligned memory accesses of 32-bit `ARM` programs. Very slow. Uses Unicorn. |
+| `--timeout S` | End the program after S seconds. |
+| `--max-insns N` | End the program after N instructions. Uses Unicorn. |
 
-The loader returns the program's exit status.  
-`abort()` gives 134.  
-For loader failures, check stderr for the `macho-run:` diagnostic as well as the status.  
-A test can return the same number.  
-These statuses are those of the program that you start.  
-A child of the program that ends by a fault
-(of `fork` or of `posix_spawn`) ends by the signal of the fault, so that `wait`, `waitpid` and
-`waitid` in the parent report it, as on macOS.  
-The `macho-run:` line still goes to stderr.
+Choosing how the program runs:
+
+| Option | Effect |
+|---|---|
+| `--native` | Run in [native mode](native-mode.md), or fail if this is not possible. |
+| `--unicorn` | Run under [Unicorn](unicorn.md). |
+| `--arch NAME` | Run this architecture of a universal binary, for example `arm64` or `x86_64`. |
+| `--cpu NAME` | Emulate another [CPU model](unicorn.md#cpu-models). Uses Unicorn. |
+| `--no-ptrauth` | Do not check the pointer signatures of an `arm64e` program. |
+| `--stack-mb N` | Set the stack size of the main thread in MiB. The default is 8. |
+
+Environment of the program:
+
+| Option | Effect |
+|---|---|
+| `--env NAME=value` | Set an environment variable. You can repeat this option. |
+| `--clean-env` | Only pass the variables set with `--env`. |
+| `--lib-dir DIR` | Also search for dylibs in DIR. You can repeat this option. |
+
+Getting the same result on every run:
+
+| Option | Effect |
+|---|---|
+| `--fixed-clock` | Let the clock start at 0 and barely advance. `MACHO_RUN_FIXED_CLOCK=1` does the same. |
+| `--green-threads` | Run only one thread at a time in native mode. Unicorn always does this. |
+| `--slice N` | Switch threads after N instructions. The default is 20000. Uses Unicorn. |
+| `--slice-us US` | Switch threads after US microseconds with `--green-threads`. The default is 1000. |
+
+## Exit statuses
+
+`macho-run` returns the exit status of the program.  
+It uses these numbers if something goes wrong:
 
 | Status | Meaning |
 |---|---|
-| 2 | Invalid loader arguments |
-| 111 | Undefined instruction |
-| 112, 113, 114 | Read, write or instruction fetch at an unmapped address, respectively |
-| 115 | Memory protection fault |
-| 116 | Unaligned access detected by `--check-align` |
-| 117 | Time or instruction limit reached |
-| 118 | Unsupported image, missing dylib or unresolved import |
-| 119 | Internal error or missing loader executable |
-| 120 | Unsupported system call |
-| 121 | Other CPU exception, e.g. `bkpt` |
-| 122 | Deadlock |
+| 2 | Wrong option of `macho-run` |
+| 111 | The CPU does not know an instruction |
+| 112 | Read from an invalid address |
+| 113 | Write to an invalid address |
+| 114 | Jump to an invalid address |
+| 115 | Access that the memory protection forbids, for example a write to a constant |
+| 116 | Unaligned access found by `--check-align` |
+| 117 | Limit of `--timeout` or `--max-insns` reached |
+| 118 | The program cannot be loaded, for example because a dylib is missing |
+| 119 | Internal error of `macho-run` |
+| 120 | System call that `macho-run` does not support |
+| 121 | Other CPU exception, for example a breakpoint instruction |
+| 122 | All threads wait for each other |
+| 134 | The program called `abort` |
 
-## Debug with LLDB or GDB
-
-`macho-run --gdb PORT` serves the GDB remote protocol on 127.0.0.1:PORT.  
-The program stops before its first
-instruction, in the startup code of the runtime, until a debugger connects and continues it.  
-Compile with `-g` and
-keep the object files (or run `dsymutil`): the debugger reads the DWARF of the program from them.
-
-```sh
-./macho-run --gdb 1234 tmp/prog arg &
-lldb -o "gdb-remote 1234" -o "b main" -o c tmp/prog
-```
-
-LLDB gets the images (the program, its dylibs and the C library image of the runtime) with their addresses and
-finds their symbols.  
-LLDB must be built with libxml2: the stub describes the registers in XML.  
-GDB needs a build for the
-architecture (such as `gdb-multiarch`) with Mach-O support; `set osabi none` before `target remote` makes it take the
-dylibs from the stub, otherwise it only knows the program.  
-Tested with LLDB 21.1 and GDB 18.1.
-
-```sh
-gdb -ex "set osabi none" -ex "target remote 127.0.0.1:1234" -ex "b main" -ex c tmp/prog
-```
-
-The stub has registers (the general ones and those of the FPU and SIMD unit), memory, breakpoints (hooks of
-Unicorn, the code stays unchanged), watchpoints for writes, reads or both (they stop after the access), single steps, interrupts (Ctrl-C), the threads of the scheduler with their own
-registers, and stops for the signals of faults, `__builtin_trap` and `brk`.  
-Continuing with a signal (`signal SIGSEGV`
-in GDB) passes the signal of the fault to the program, whatever number the debugger names; continuing without one
-runs the instruction again.  
-Detaching lets the program run on without a debugger, and killing ends the loader with
-137. See [gdbstub_check in selftest.sh](../../tests/selftest.sh) for the tested commands.
-
-Limits:
-
-- Unicorn only: `--native` rejects `--gdb`.
-- A stepped thread may block in a system call; the step then stops in the thread that runs next.
-- After `dlopen` and `dlclose`, GDB gets a stop that names the new list of images (`library:`), reads the list and
-  continues by itself, so a pending breakpoint in the new dylib works.  
-  LLDB learns of new images at its next stop.
-- A child of `fork` runs without the debugger, and `exec` ends the session.
-- LLDB never reads inside `__PAGEZERO`.  
-  Because macho-run keeps stacks below 4 GB, the stub reports the
-  `__PAGEZERO` of a 64-bit program as ending at 0x20000000.
+A program can return the same numbers itself. If `macho-run` ended it, there is also a message on stderr.

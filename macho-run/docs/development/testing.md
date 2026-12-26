@@ -1,0 +1,114 @@
+# Tests
+
+- [Running the tests](#running-the-tests)
+- [Selecting tests](#selecting-tests)
+- [Results](#results)
+- [Adding a test](#adding-a-test)
+- [Testing on another host](#testing-on-another-host)
+- [Other test suites](#other-test-suites)
+
+## Running the tests
+
+`make check` runs the self-tests under Unicorn for arm64, arm64e, armv7, x86_64 and i386.  
+It also runs them in native mode for the architectures of the host. Architectures without an SDK are skipped.  
+It builds the loader, but not the native helpers and the runtimes. Run `make` first.
+
+For one architecture, call [selftest.sh](../../tests/selftest.sh) directly:
+
+```sh
+MACHO_RUN_ARCH=arm64 tests/selftest.sh                          # Unicorn
+MACHO_RUN_ARCH=arm64 MACHO_RUN_NATIVE=1 tests/selftest.sh       # native mode
+```
+
+It compiles each program in [tests/selftest](../../tests/selftest), links it with the runtime and runs it.  
+Many programs crash on purpose, and the script compares the exit status with the expected one.
+
+These variables control it:
+
+| Variable | Meaning |
+|---|---|
+| `MACHO_RUN_ARCH=<arch>` | architecture |
+| `MACHO_RUN_PLATFORM=<platform>` | platform, for example `macos` or `ios` |
+| `MACHO_RUN_NATIVE=1` | native mode |
+| `MACHO_RUN_GREEN=1` | green threads, together with `MACHO_RUN_NATIVE=1` |
+| `MACHO_RUN_LOADER=<path>` | the loader to test |
+| `MACHO_RUN_HOSTTESTS=1` | also test files, error numbers and processes of the host |
+| `SELFTEST_OUT=<dir>` | output directory |
+
+`-v` also prints the tests that pass.
+
+## Selecting tests
+
+`MACHO_RUN_ONLY` is a regular expression for the names of the tests.  
+The larger checks at the end of the script do not run then.
+
+```sh
+MACHO_RUN_ARCH=x86_64 MACHO_RUN_ONLY='^fork' tests/selftest.sh -v
+```
+
+`MACHO_RUN_REPEAT` runs each test many times, which helps with errors that depend on timing.  
+`MACHO_RUN_JOBS` sets how many run at the same time:
+
+```sh
+MACHO_RUN_ARCH=x86_64 MACHO_RUN_NATIVE=1 MACHO_RUN_ONLY='^thr-' \
+  MACHO_RUN_REPEAT=200 MACHO_RUN_JOBS=16 tests/selftest.sh
+```
+
+## Results
+
+- `FAIL` means that the exit status or the output is wrong, or that the program does not build.
+- `limit` means that the test could not check something, for example because the host lacks a feature.  
+  It does not count as an error.
+
+The output is in `tmp/selftest-<arch>/`, or in `tmp/selftest-<arch>-native/` for native mode.  
+For each test it contains the program and these files:
+
+- `.cc.log` and `.ld.log`: messages of the compiler and the linker
+- `.out` and `.err`: output of the program and messages of the loader
+
+You can run the program again by hand, for example with `--trace`.
+
+## Adding a test
+
+1. Write a program in `tests/selftest`. It should check its results itself and return 0 if they are correct.
+2. Add a line to the table in `selftest.sh`: a name, the source file without `.c` and the expected exit status.  
+   Options for the loader follow after `--`.
+
+   ```text
+   guards guards 112
+   loop loop 117 -- --timeout 1
+   ```
+
+3. If the output matters, save it as `<source>.expected`. The script compares it with the output of the test.  
+   Create this file on a Mac, so that the test checks the behavior of macOS and not our own.  
+   Add `<source>.expected32` if the output is different for 32-bit programs.
+
+Print a first line that starts with `limit: ` if the host lacks something that the test needs.  
+The script then skips the comparison.
+
+A test that needs several programs, dylibs or special options gets a function of its own.  
+The functions whose name ends with `_check` in `selftest.sh` are examples.
+
+## Testing on another host
+
+The host that runs the tests does not need an SDK or a linker.  
+Build the programs on one host, copy the output directory and the runtime, and run them on the other one:
+
+```sh
+MACHO_RUN_ARCH=arm64 MACHO_RUN_NATIVE=1 MACHO_RUN_PREBUILT=1 tests/selftest.sh
+```
+
+## Other test suites
+
+| Script in `tests/` | What it tests |
+|---|---|
+| `mode.sh` | selection of native mode or Unicorn |
+| `native-emulate/run.sh` | emulated arm64 instructions |
+| `arm64e/run.sh` | pointer authentication |
+| `binfmt-magic.sh`, `binfmt-run.sh` | [binfmt_misc](loader/binfmt-misc.md#tests) entries |
+| `split-libc-test.py`, `symbol-variants-test.py` | build tools of the runtime |
+| `dylib-tests.sh` | programs with the dylibs of GCC, compared with static links |
+| `asan/`, `asan-gcc/`, `tsan/`, `ubsan/` | [sanitizers](sanitizer-tests.md) |
+
+`make check` runs the first two, `binfmt-magic.sh` and the tests of the build tools.  
+See [Testing GCC](gcc-tests.md) for the test suites of GCC.

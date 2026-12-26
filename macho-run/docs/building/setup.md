@@ -1,66 +1,117 @@
-# Setup and a first test
+# Building macho-run
 
-Start in `macho-run/`.  
-For this example, put an unpacked iPhoneOS SDK with `arm64` support in `sdks/`.  
-A symlink such as `sdks/iPhoneOS27.3.sdk` works too.  
-An SDK archive in `sdks/` (`.tar.xz`, `.tar.gz`, `.tar.bz2`, `.tar.zst`, `.tar` or `.zip`, such as the
-packages of OSXCross) works as well: `make`, `make rt` and `make check` unpack it first with
-`tools/unpack-sdks.sh`, into the directory named in the archive.  
-They skip an archive that is already unpacked and unpack it again when the archive changed.  
-A directory or link that you put there yourself is never replaced.
+This page explains the build on Linux step by step and ends with a first program.
 
-You need `bash` with `wait -n`, `git`, `make`, `cmake`, `python3` and a C++14 compiler.  
-Put `clang`, `clang++` and `llvm-ar` from a recent LLVM release in your `PATH`.  
-Building the bundled version of `unicorn` also requires `libatomic`.
+- [1. Install the dependencies](#1-install-the-dependencies)
+- [2. Add an SDK](#2-add-an-sdk)
+- [3. Build](#3-build)
+- [4. Run a first program](#4-run-a-first-program)
+- [Choosing Unicorn](#choosing-unicorn)
+- [Choosing the linker](#choosing-the-linker)
+- [Common problems](#common-problems)
 
-On Debian and Ubuntu, install the build dependencies with
+## 1. Install the dependencies
+
+On Debian and Ubuntu:
 
 ```sh
 sudo apt update
 sudo apt install build-essential git cmake python3 clang llvm \
   libxml2-dev uuid-dev zlib1g-dev
+sudo apt install pkg-config libunicorn-dev  # optional
 ```
 
-The first build downloads compiler-rt, libunwind, cctools-port and libtapi into `tmp/`, and Unicorn
-if the system has none (see below).  
-Use a released Clang version since the build looks up the corresponding `llvmorg-<version>` tag.  
-The build skips cctools-port and libtapi if `xcrun -f ld` finds ld64 with TAPI support and the
-architecture, as in OSXCross with the `stable` or `latest` flavor. lld does not work.  
-Set `LD64=<path>` to use a particular ld64.
+On other systems, install these programs:
 
-If `pkg-config` finds Unicorn 2.1 or newer (for example `pacman -S unicorn` or
-`brew install unicorn`), the loader takes its headers and does not build its own.  
-It loads
-`libunicorn.so.2` (`libunicorn.2.dylib` on macOS) with `dlopen` when it first needs Unicorn.  
-Native execution never loads it, so a host without Unicorn can run compatible programs.  
-If the library is missing, the loader prints an error.  
-Set `MACHO_RUN_UNICORN_LIB=<path>` to load a library from another location.  
-`make UNICORN_DLOPEN=0 loader` links the system library at build time instead.  
-Without a system Unicorn, the build compiles Unicorn 2.1.4 and links it statically.  
-`make UNICORN_SYSTEM=0 loader` builds 2.1.4 even with a system Unicorn.
+- `bash`, `git`, `make`, `cmake` and `python3`
+- a C++14 compiler
+- Clang and the LLVM tools (`llvm-ar`, `llvm-nm`, `llvm-objcopy` and others) of the same version
+- `libatomic`, if the build has to [compile Unicorn](#choosing-unicorn)
+
+Different parts need different versions of Clang:
+
+| Part | Clang |
+|---|---|
+| loader and native helpers | 10 or later |
+| runtimes | 16 or later |
+| `arm64e` runtime (optional) | 21 or later |
+
+You can run `arm64e` programs without the `arm64e` runtime.  
+It is only needed if you want Unicorn to check their [signed pointers](../development/loader/pointer-authentication.md).  
+If your Clang is too old for it, the build skips it.
+
+Use a released version of Clang, not one built from LLVM's development branch.  
+The build downloads the source code of LLVM's libraries for exactly that version.
+
+## 2. Add an SDK
+
+Put at least one SDK into `sdks/`, as a directory or as an archive.  
+For macOS programs, that is a macOS SDK. See [SDKs](sdks.md) for where to get one.
+
+## 3. Build
 
 ```sh
 make -j"$(nproc)"
+```
+
+This builds the loader, the native helpers and a runtime for each platform and architecture that your SDKs support.  
+The first build takes longer, because it downloads and builds other projects in `tmp/`.
+
+`make CORE=1` leaves out Foundation and [libraries such as curl](../development/runtime/dylibs.md#optional-libraries).  
+See [Make targets](../development/targets.md) for all options.
+
+## 4. Run a first program
+
+If you have OSXCross, compile a program for macOS and run it:
+
+```sh
+x86_64-apple-darwinXX-clang hello.c -o hello
+./macho-run ./hello
+```
+
+Without OSXCross, you can use the compiler and linker scripts in `tests/`.  
+They create static programs. This example needs an iPhoneOS SDK with `arm64`:
+
+```sh
 export MACHO_RUN_ARCH=arm64
 tests/clang-ref -O2 -c tests/selftest/print.c -o tmp/print.o
 tests/link-static -o tmp/print tmp/print.o
 ./macho-run --clean-env --env TEST=1 tmp/print hello
 ```
 
-On an `x86_64` host, the `arm64` example uses Unicorn and reports the reason on stderr.  
-The first line should read `argc=2 argv1=hello env=TEST=1`.  
-The last line, `atexit`, comes from
-a handler that [print.c](../../tests/selftest/print.c) registers before it calls `printf`.
+The first line of the output is `argc=2 argv1=hello env=TEST=1`.
 
-To try your own test case, replace `tests/selftest/print.c` with your source file.  
-To test GCC, replace
-the compile command with your cross-compiler's `-c` command and keep the link step the same.  
-`tests/link-static` adds the startup code, `libc.a` and compiler-rt's builtins.  
-To test GCC's builtins as well, pass `--helpers=/path/to/libgcc.a` to `tests/link-static`.
+On an `x86_64` host, an `arm64` program runs under Unicorn. `macho-run` prints a message about this.
 
-If you already have a Mach-O executable, run `./macho-run ./program [args...]`.  
-The loader reads the architecture from the executable.  
-`MACHO_RUN_ARCH` tells the test scripts what to compile.
+## Choosing Unicorn
 
-On 32-bit x86 hosts, system Unicorn 2.1.4 gives incorrect results for some vector instructions.  
-Build the patched copy with `make UNICORN_SYSTEM=0 loader` on those hosts.
+Unicorn emulates the CPU when a program cannot run natively.
+
+- **Unicorn 2.1 or newer is installed:** the loader uses it, if `pkg-config` finds it during the build.  
+  It loads the library only when it needs it, so native programs also run on a computer without Unicorn.
+- **It is not installed:** the build downloads Unicorn 2.1.4 and links it into the loader.
+
+| Setting | Effect |
+|---|---|
+| `make UNICORN_SYSTEM=0` | Build Unicorn 2.1.4, even if it is installed. |
+| `make UNICORN_DLOPEN=0` | Link to the installed Unicorn instead of loading it when needed. |
+| `MACHO_RUN_UNICORN_LIB=<path>` | Load Unicorn from this file when running a program. |
+
+Use `UNICORN_SYSTEM=0` on 32-bit x86 hosts.  
+Unicorn 2.1.4 calculates some vector instructions incorrectly there. The build contains a fix for it.
+
+## Choosing the linker
+
+The runtimes need `ld64`, the linker from Apple's cctools. `lld` does not work.
+
+- If you have OSXCross with the `stable` or `latest` flavor, the build uses its `ld64`.
+- Otherwise, it downloads and builds one.
+- `LD64=<path>` selects another one.
+
+## Common problems
+
+| Problem | Solution |
+|---|---|
+| The build of a runtime fails. | The commands and errors are in `tmp/<runtime>.log`, for example `tmp/arm64-macos.log`. |
+| `macho-run` cannot read `libsystem`. | The runtime for this program is missing. Add the matching [SDK](sdks.md) and run `make` again. |
+| You have installed a new version of Clang. | Run `make rt-all`. `make` does not notice this. |

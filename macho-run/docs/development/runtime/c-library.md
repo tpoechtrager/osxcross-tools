@@ -1,0 +1,123 @@
+# C library
+
+The C library takes the place of Apple's libSystem.  
+It is compiled with the headers of the SDK, so types and structures have the layout that programs expect.
+
+A runtime contains it twice.  
+`libsystem` is a Mach-O image that the loader maps for every dynamically linked program.  
+`libc.a` is for statically linked programs.
+
+- [Sources](#sources)
+- [One function per file](#one-function-per-file)
+- [Code that green threads cannot interrupt](#code-that-green-threads-cannot-interrupt)
+- [Locks](#locks)
+- [Heap](#heap)
+- [Differences between platforms](#differences-between-platforms)
+- [Code from other projects](#code-from-other-projects)
+
+## Sources
+
+Everything is in [src/macho-runtime](../../../src/macho-runtime).
+
+| Directory | Content |
+|---|---|
+| `libc/` | the C library, sorted by subject (`file/`, `process/`, `stdio/`, ...) |
+| `syscalls/` | the [system call](../loader/system-calls.md) stubs |
+| `crt/`, `dyld/` | startup code, `dlopen`, functions about loaded images |
+| `dispatch/` | [libdispatch](libdispatch.md) |
+| `tls/`, `unwind/`, `blocks/`, `cxx/` | thread-local variables, exceptions, blocks, basic C++ functions |
+| `include/` | internal headers |
+
+[build.sh](../../../src/macho-runtime/build.sh) builds one runtime variant and lists every source file.  
+[Making changes](../making-changes.md#adding-a-c-library-function) describes how to add a function.
+
+## One function per file
+
+A static program may define a function that is also in the C library, for example its own `strcpy`.  
+The linker takes whole object files from `libc.a`.  
+If the object with `strlen` also contained `strcpy`, the program would get two definitions and fail to link.
+
+Functions that programs often replace therefore need an object file each.  
+Some of them have their own source file, such as those in `libc/string/`.  
+Other files contain many functions, and [split-libc.py](../../../src/macho-runtime/tools/split-libc.py) cuts them up  
+during the build, for example `malloc.c`, `stdlib.c` and `printf.c`.  
+`build.sh` passes these files to the script.
+
+Some rules apply to files that are split:
+
+- They include `libc-shared.h`, which declares what the functions share.
+- Shared variables are defined in [libc-data.c](../../../src/macho-runtime/libc/libc-data.c), not in the file itself.
+- `#else` may only be used inside a function.
+
+## Code that green threads cannot interrupt
+
+Most of the C library is compiled with [emulibc.h](../../../src/macho-runtime/include/emulibc.h).  
+This puts the code into the section `__TEXT,__emulibc`.  
+The [scheduler](../loader/threads.md#green-threads) does not switch green threads there,  
+and [signal handlers](../loader/signals.md#signals-during-c-library-calls) wait until the thread has left it.
+
+This only helps with green threads and signals.  
+With real threads, several threads run this code at the same time.  
+Shared data therefore always needs a lock or atomic operations.
+
+Code that can run for a long time or that calls functions of the program is compiled without this header.  
+This applies to the math functions, regular expressions, CommonCrypto and libdispatch.
+
+## Locks
+
+`emu_lock` and `emu_unlock` protect the data of the C library. A lock is an `int` that starts with 0:
+
+```c
+static volatile int cache_lock;
+EMU_FORK_LOCK(cache_lock, EMU_RANK_VALUE);
+```
+
+- Hold a lock only for a short time.
+- Do not call functions of the program while you hold one.
+- Register every lock for `fork` with the [right rank](../loader/processes.md#locks-in-the-c-library).
+
+## Heap
+
+The heap is in [malloc.c](../../../src/macho-runtime/libc/malloc/malloc.c).
+
+- **Blocks up to 1 KB** are rounded up to a multiple of 16 bytes, and there is a list of free blocks for each size.  
+  64 caches in front of the heap keep threads from waiting for each other.  
+  A thread selects its cache by its number and uses the heap directly if the cache is busy.
+- **Blocks above 128 KB** get their own mapping.  
+  The heap keeps some of them after `free`, because mapping memory again is slow.
+- **Blocks above 1 GB** are always mapped and unmapped.
+
+The memory of small blocks stays with the program and never goes back to the host.
+
+Programs can come to depend on some details of Apple's `malloc`, so the heap follows them.  
+`free` clears blocks of up to 1008 bytes, and `malloc_size` returns the sizes of macOS on 64-bit targets.  
+A second `free` of the same block ends the program with `SIGABRT`.
+
+[malloc-zone.c](../../../src/macho-runtime/libc/malloc/malloc-zone.c) contains the zones. All zones of the C library use the one heap.  
+A program can register a zone with its own functions, as AddressSanitizer does.
+
+`build.sh` also compiles the heap with extra checks (`HEAP_CHECK`) into `heapcheck/` of the runtime directory.  
+Some self-tests are linked with these files. `malloc_zone_statistics` then checks all lists of the heap.
+
+## Differences between platforms
+
+The same sources are built for all SDKs, from iPhoneOS 4.2 to the current macOS.
+
+- [emu-old-sdk.h](../../../src/macho-runtime/include/emu-old-sdk.h) defines what the headers of old SDKs lack.
+- i386 macOS has several versions of some functions, with names such as `fopen$UNIX2003`.  
+  [symbol-variants.py](../../../src/macho-runtime/tools/symbol-variants.py) creates them from the SDK.
+- Code for a single architecture is in `libc/arch/`.
+- arm64e needs [signed pointers](../loader/pointer-authentication.md#signing-pointers) in some places.
+
+## Code from other projects
+
+| Part | Origin |
+|---|---|
+| math functions (`libc/libm/`) | musl |
+| regular expressions (`libc/regex/`) | TRE, from musl |
+| `glob`, `fts`, `strfmon` and others (`libc/file/`, `libc/bsd/`) | FreeBSD, NetBSD |
+| Berkeley DB (`libc/db/`) | FreeBSD |
+| libdispatch | Swift project |
+| C++ exceptions | LLVM's libunwind, downloaded by the build |
+
+See [Licenses](../licenses.md) before you add or update code from another project.

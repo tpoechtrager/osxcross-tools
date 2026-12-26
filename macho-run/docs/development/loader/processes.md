@@ -1,0 +1,127 @@
+# Processes
+
+This page describes how a program starts other programs, how `fork` and `vfork` work, and how  
+`macho-run` treats the terminal.
+
+- [Starting programs](#starting-programs)
+- [fork](#fork)
+- [vfork](#vfork)
+- [Changing the fork code](#changing-the-fork-code)
+- [Terminals](#terminals)
+
+## Starting programs
+
+`posix_spawn` and `execve` end up in `startProcess` in [process.cpp](../../../src/loader/syscalls/process.cpp).  
+It looks at the file and decides who runs it:
+
+- **Mach-O programs:** run in a new `macho-run` process.
+- **Scripts whose `#!` line names a Mach-O program:** also run in a new `macho-run` process.
+- **Everything else:** the host runs the file directly, for example an ELF program or a shell script.
+
+The new `macho-run` gets the options that its parent was started with, such as `--timeout`, `--env`, `--lib-dir`  
+and `--green-threads`. It selects native mode or Unicorn for the new file itself, unless the user forced a mode.  
+The environment, the working directory and the open descriptors come from the program.
+
+Some options only exist for this case and are not in the output of `--help`:
+
+- `--guest-child` tells the new process that its parent also runs in `macho-run`.  
+  A fault then ends the process with the matching signal, so `waitpid` reports it as on macOS.
+- `--unicorn-noted`, `--cpu-warned` and `--ptrauth-noted` suppress messages that the user has already seen.
+- `--terminal-fd` passes the connection for the [terminal settings](#terminals).
+
+A new option that changes how a program runs usually has to be passed on in `startProcess` too.
+
+### Descriptors
+
+A descriptor of the program is the host descriptor with the same number.  
+The loader needs descriptors of its own and moves them out of the way with `loaderFd`,  
+to numbers from 32768 on, or from half of the hard limit if that is lower ([fds.h](../../../src/loader/support/fds.h)).  
+Use it for every descriptor that stays open while the program runs.
+
+All host descriptors above 2 have the close-on-exec flag set.  
+This way, no descriptor of the loader leaks into another program.  
+The flag that the program sees is kept in a table and applied when it starts a program.
+
+## fork
+
+Under Unicorn, `fork` copies the loader, which contains the whole program.
+
+In native mode, the program lives in the native helper, so two processes have to be copied.  
+Its memory is also shared between the loader and the helper, and `fork` does not copy shared memory.  
+[fork.cpp](../../../src/loader/cpu/native/fork.cpp) therefore does the following:
+
+1. Stop all other threads of the program.
+2. Copy the memory that the program has written to new memfds.
+3. Tell the helper to fork itself.
+4. Fork the loader.
+5. Map the copies over the old memory in both new processes.
+6. Let the other threads of the parent go on.
+
+The new helper is not a child of the new loader, so the loader cannot wait for it.  
+It sends signals to the helper through a pidfd.  
+A pipe that only the loader holds open ends the helper when the loader ends.
+
+### Locks in the C library
+
+Another thread can hold a lock of the C library at the moment of the `fork`.  
+The child would then wait for that lock forever, because the thread does not exist there.  
+`fork` in the runtime takes these locks first and releases them in both processes.
+
+Every such lock is registered with its rank:
+
+```c
+EMU_FORK_LOCK(my_lock, EMU_RANK_VALUE);
+```
+
+The ranks are in [emu-fork.h](../../../src/macho-runtime/include/emu-fork.h). `fork` takes the locks from the lowest rank to the highest.  
+Code that holds a lock may therefore only take locks with a higher rank, otherwise it can deadlock with `fork`.
+
+## vfork
+
+In native mode, the child of `vfork` uses the memory of its parent instead of a copy.  
+This makes starting programs fast for large processes such as compilers.  
+It needs `pidfd_open` (Linux 5.3). Without it, and with several green threads, `vfork` works like `fork`.
+
+The child gets a loader and a helper of its own, but the parent still manages the address space:
+
+- System calls that change mappings, such as `mmap`, run in the parent.  
+  The calling thread of the parent waits for the child and handles them in the meantime.
+- Other threads of the parent go on and can change mappings too.  
+  A counter in shared memory tells the child to update its helper.
+- Addresses that are freed during this time are only used again if no other address is free.
+- `dlopen` and `dlclose` fail in the child, because the list of images belongs to the parent.
+
+If the parent ends while its child still needs a new mapping, the child ends with exit status 119.
+
+The code is in two files named `vfork.cpp`, one in [cpu/native](../../../src/loader/cpu/native/vfork.cpp)  
+and one in [syscalls](../../../src/loader/syscalls/vfork.cpp).
+
+## Changing the fork code
+
+- **New lock in the C library:** register it with `EMU_FORK_LOCK`.
+- **New system call that changes mappings:** add it to `parentRuns` in `syscalls/vfork.cpp`.
+- **New state in the loader:** decide what the child keeps, and reset the rest after the fork.  
+  `Syscalls::sysFork` does this for the system calls and `Scheduler::forkChild` for the threads.
+- **New thread in the loader:** it does not exist in the child.  
+  The child must not depend on it or on a lock that it held.
+
+The tests are `fork-*.c` and `vfork.c` in [tests/selftest](../../../tests/selftest).
+
+## Terminals
+
+A program can change the settings of the terminal that `macho-run` was started on.  
+It could end or crash without restoring them, and the user's shell would then no longer echo its input.
+
+The outermost `macho-run` therefore saves the settings before the first change.  
+It restores them when it ends, and while it is stopped with Ctrl+Z.  
+After `fg`, the program gets its own settings back.
+
+A program started by another program leaves the settings as they are, as on macOS.  
+So `stty` works in a Mach-O shell until that shell ends.  
+Its `macho-run` only reports the old settings to the outermost one, through the descriptor of `--terminal-fd`.
+
+The settings cannot be restored if the outermost `macho-run` is killed with `SIGKILL`.  
+Run `stty sane` or `reset` in this case.
+
+The code is in [host-terminal.cpp](../../../src/loader/syscalls/host-terminal.cpp).  
+[terminal.cpp](../../../src/loader/syscalls/terminal.cpp) translates the settings between Darwin and the host.

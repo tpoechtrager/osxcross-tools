@@ -1,39 +1,79 @@
-# Make targets and tests
+# Make targets
 
-`make` builds the C++ loader, the native helpers and every runtime whose SDK is in `sdks/` (on macOS only the loader).  
-The helpers need `clang` and `ld.lld` in `PATH`.  
-You can override them with `CC=<path>` and `LD=<path>`.
+`make` builds the loader, the native helpers and a runtime for every SDK in `sdks/`.  
+See [Setup](../building/setup.md) for the requirements.
 
-| Command | What it builds |
+- [Targets](#targets)
+- [Build options](#build-options)
+- [When a runtime is built again](#when-a-runtime-is-built-again)
+- [Building a single variant](#building-a-single-variant)
+
+## Targets
+
+| Command | What it does |
 |---|---|
-| `make loader` | `build/loader/macho-run` and the symlinks `macho-run` and `macho-binfmt`. Clang builds it by default. Use `make CXX=g++ loader` to build with GCC. |
-| `make helpers` | The four Linux helpers in `build/native-runner/`. |
-| `make rt` | Missing runtimes and those whose sources or `env.sh` changed. The compiler and linker commands are also in `tmp/<variant>.log`. |
-| `make rt-all` | All available runtimes. Use this after switching SDKs or compilers. |
-| `make rt OPTLIBS=all` | The runtimes with the [optional libraries](linking.md#optional-libraries). |
-| `make rt LIBCXX=0 ZLIB=0` | The runtimes without libc++ and zlib. Both are built by default (see [Dynamic linking](linking.md#dynamic-linking)) and take about 10 s per runtime longer (36% on iPhoneOS 11.4: 1:01 min without, 1:23 min with, for `armv7`, `armv7s` and `arm64`). Use `make rt-all` to add them to runtimes that already exist. |
-| `make V=0` | The same as `make`, without the output of the ld64 and runtime builds and of the downloads. |
-| `make clean` | Removes `build/` and keeps the downloads and tools in `tmp/`. |
+| `make loader` | builds the loader, and the symlinks `macho-run` and `macho-binfmt` |
+| `make native` | builds the native helpers for this machine: x86_64 and i386, or arm64 and 32-bit ARM |
+| `make rt` | builds the runtimes that are missing or out of date |
+| `make rt-all` | builds all runtimes again |
+| `make check` | runs the [tests](testing.md) |
+| `make clean` | removes `build/` and the symlinks, but keeps downloads and tools in `tmp/` |
 
-On Linux with just one SDK, run the self-tests for your target directly.
+`make`, `make rt` and `make check` first unpack the SDK archives in `sdks/`.
+
+## Build options
+
+For all targets:
+
+- `V=0` hides the output of the runtime builds and the commands of `make native`.
+
+For the loader:
+
+- `CXX=g++` builds with GCC instead of Clang.
+- `UNICORN_SYSTEM=0` builds Unicorn from source, even if the system has it.
+- `UNICORN_DLOPEN=0` links to Unicorn instead of loading it when it is needed.
+- `UNICORN=0` builds a loader without Unicorn.
+- `STATIC=1` builds a static loader.
+
+For the native helpers:
+
+- `CC=<path>` and `LD=<path>` select the compiler and the linker. The defaults are `clang` and `ld`.
+- `NATIVE_ARCHS="arm arm64" LD=ld.lld` builds the helpers for another machine.
+
+For the runtimes:
+
+- `CORE=1` leaves out the [optional libraries](runtime/dylibs.md#optional-libraries).
+- `OPTLIBS=<names>` selects the optional libraries.
+- `LIBCXX=0`, `ZLIB=0`, `OBJC=0` and `COREFOUNDATION=0` leave out these [libraries](runtime/dylibs.md#always-built).
+- `LD64=<path>` selects the linker. It has to be ld64, `lld` does not work.
+- `MACHO_RUN_SDK_DIR=<dir>` is the directory of the SDKs, `sdks/` by default.
+
+## When a runtime is built again
+
+`make rt` builds a runtime in these cases:
+
+- It is missing, or its last build failed.
+- A file in `src/macho-runtime` or `env.sh` has changed.
+- The SDK or one of the options above is different from the last build.
+
+It does not notice a new compiler. Use `make rt-all` in this case.
+
+The commands and errors of each build are in `tmp/<variant>.log`.
+
+## Building a single variant
+
+`MACHO_RUN_VARIANTS` limits `make rt` to the variants that you name.  
+For 32-bit ARM and arm64_32, only name the architecture:
 
 ```sh
-MACHO_RUN_LOADER=macho-run MACHO_RUN_ARCH=arm64 tests/selftest.sh -v
+MACHO_RUN_VARIANTS="arm64:macos arm64:ios armv7" make rt
 ```
 
-`make check` runs `arm64`, `arm64e`, `armv7`, `x86_64` and `i386` under Unicorn.  
-On `x86_64` Linux it also runs `x86_64`
-natively, on `aarch64` Linux `arm64`, `arm64_32` and `armv7` (`armv7` needs a CPU with `AArch32`, such as the RK3399).  
-It builds the loader but leaves the runtimes and helpers alone.  
-A target without an SDK is skipped.  
-On Linux, [mode.sh](../../tests/mode.sh) checks automatic mode selection.  
-[native-emulate/run.sh](../../tests/native-emulate/run.sh) tests the instruction decoder and, on `aarch64` Linux, compares emulated instructions with hardware and checks atomic memory ordering.  
-On a Mac, use the [prebuilt tests](../building/macos.md#running-on-macos).
+`build.sh` always builds, and it builds exactly one:
 
-The tests deliberately crash some programs.  
-[selftest.sh](../../tests/selftest.sh) checks their exit codes
-and saves the executables, compiler and linker logs, stdout and stderr in `tmp/selftest-<arch>/`
-(with a `-native` suffix for native runs).  
-Use `SELFTEST_OUT=<dir>` to keep runs for different platforms separate.  
-To add a regression test, put the source in [tests/selftest/](../../tests/selftest/)
-and add the expected status to the appropriate table in the script.
+```sh
+MACHO_RUN_ARCH=arm64 MACHO_RUN_PLATFORM=macos src/macho-runtime/build.sh
+```
+
+If only `cxx/cxx-libc64.c` has changed, `relink-system.sh` is faster for arm64.  
+It compiles this file and links `libsystem` again.

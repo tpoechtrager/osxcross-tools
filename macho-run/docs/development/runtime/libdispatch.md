@@ -1,0 +1,42 @@
+# libdispatch
+
+libdispatch (Grand Central Dispatch) is part of the C library, as on macOS.  
+It is the version of the Swift project, swift-corelibs-libdispatch, which also runs on Linux.  
+The sources are in [dispatch/libdispatch](../../../src/macho-runtime/dispatch/libdispatch).
+
+[Differences from macOS](../differences.md#libdispatch) lists what does not work.
+
+## How it is built
+
+The build uses the variant for generic Unix systems, although the headers are those of the SDK.  
+The variant for macOS needs kernel functions for thread pools that the loader does not have.  
+[emu-platform.h](../../../src/macho-runtime/dispatch/emu-platform.h) sets this up.  
+It first includes the system headers and then removes the macros that identify an Apple platform.
+
+Changes to the original sources are marked with `DISPATCH_EMU`.  
+Keep this mark when you add one, because it shows what to carry over to a new version.
+
+## Threads
+
+libdispatch starts its own worker threads with `pthread_create`.  
+If a worker waits for a semaphore, a group or `dispatch_sync` while there is more work, another one starts.  
+There can be up to 255.
+
+## Timers and sources
+
+A manager thread waits for timers, descriptors and Mach ports.  
+On macOS, it uses the kqueue of the kernel.  
+Here, it uses [kevent-local.c](../../../src/macho-runtime/dispatch/kevent-local.c), which works inside the process.
+
+The reason is the [virtual clock](../loader/threads.md#clocks) of green threads.  
+It only jumps ahead when all threads wait in `emu_fwait`, not while one waits in a system call of the host.  
+`kevent-local.c` therefore waits with `emu_fwait` and checks its descriptors every millisecond.
+
+## Debugging
+
+libdispatch writes a message before it stops a program, such as `BUG IN CLIENT OF LIBDISPATCH`.  
+Set `LIBDISPATCH_LOG=stderr` to see it:
+
+```sh
+./macho-run --env LIBDISPATCH_LOG=stderr ./program
+```

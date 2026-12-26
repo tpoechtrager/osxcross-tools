@@ -1,64 +1,114 @@
-# How it works
+# Overview
+
+`macho-run` runs Mach-O programs on Linux. This page explains its parts and where to find them.  
+Read it first if you want to change something.
+
+## The three parts
+
+- **The loader** (`src/loader`, C++14) reads the program, loads its dylibs and handles its system calls.
+- **The CPU backend** runs the code of the program. There are two of them:
+  - In native mode, the program runs on the host CPU, inside a small process called the native helper  
+    (`src/native-runner`, C and assembly).
+  - Otherwise, Unicorn emulates the CPU.
+- **The runtime** (`src/macho-runtime`, mostly C) takes the place of the libraries of macOS.  
+  It contains the C library, libdispatch, an Objective-C runtime and several dylibs.  
+  There is one variant for each architecture and platform, for example `arm64-macos`.
 
 ```text
- Mach-O program: thin or universal, static or dyld-linked
- armv6, armv7, armv7s, armv7k, arm64, arm64e, arm64_32, x86_64, i386; iOS,
- watchOS, tvOS, visionOS, their simulators, Mac Catalyst, macOS
-
- $ macho-run [--arch A] [--cpu C] [--native] program [args]
-                                       │
-                                       ▼
- ┌──────────────────────────── macho-run: loading ─────────────────────────────┐
- │ 1. pick the slice of a universal binary (--arch, --cpu or the host)       │
- │ 2. map the segments of the program                                        │
- │ 3. dyld-linked: map libsystem and the dylibs of /usr/lib and              │
- │    /System/Library that the runtime has (libc++, libz, libresolv,         │
- │    stand-ins), all from build/macho-runtime/<variant>/, and the program's │
- │    own dylibs (@rpath, @loader_path, --lib-dir), each in the program's    │
- │    slice                                                                  │
- │ 4. rebase and bind (opcodes or chained fixups), lazy imports up front;    │
- │    an unresolved import stops here with exit 118                          │
- │ 5. publish images, initializers, TLS and unwind info to the runtime       │
- │ 6. stack with argv and envp (host, plus --env); start in the startup     │
- │    code of the runtime, which runs the initializers and calls main        │
- └─────────────────┬───────────────────────────────────────┬─────────────────┘
-                   │ fallback or --unicorn                 │ Linux default or --native
-                   ▼                                       ▼
- ┌───────────── Unicorn ─────────────┐   ┌───────────── native ──────────────┐
- │ Emulates the CPU. Runs on any     │   │ Linux only, on the host's own     │
- │ host (Linux or macOS) and runs    │   │ architecture: x86_64 and i386 on  │
- │ every guest architecture above.   │   │ x86_64; arm64, arm64_32 and       │
- │                                   │   │ 32-bit ARM on aarch64.            │
- │ CPU models: 1176, a8, a15, a7,    │   │                                   │
- │ max, haswell and others.          │   │ A helper process (helper32,       │
- │ --check-align checks alignment.   │   │ helper64, helper-x86_64,          │
- │                                   │   │ helper-i386) maps the program     │
- │ Threads take turns on one CPU:    │   │ from shared memfds and runs it on │
- │ each runs N instructions          │   │ the host CPU. seccomp turns each  │
- │ (--slice), then the next one. A   │   │ system call into SIGSYS, and the  │
- │ switch never happens inside the C │   │ handler sends the registers to    │
- │ library. Waits advance the clock. │   │ the loader.                       │
- │ If all threads wait, the program  │   │                                   │
- │ ends with exit 122.               │   │ By default every guest thread     │
- │                                   │   │ runs on its own host thread, so   │
- │                                   │   │ all threads run in parallel on    │
- │                                   │   │ several CPUs. With                │
- │                                   │   │ --green-threads they take turns   │
- │                                   │   │ on one CPU instead, switched by a │
- │                                   │   │ timer.                            │
- └─────────────────┬─────────────────┘   └─────────────────┬─────────────────┘
-                   │ svc, syscall, int $0x80               │ SIGSYS
-                   └───────────────────┬───────────────────┘
-                                       ▼ Darwin system calls and Mach traps
- ┌────────────────────────── macho-run: system calls ──────────────────────────┐
- │ Files: open, read, stat and the rest, with Darwin's struct layouts and    │
- │ errno values.                                                             │
- │ Processes: posix_spawn and exec. A Mach-O program runs through macho-run    │
- │ again; a host program starts directly.                                    │
- │ Memory: mmap of anonymous memory and of files, mprotect, munmap (64-bit   │
- │ programs get up to 188 GB), Mach vm_allocate. Also time and threads.      │
- │ An unsupported call stops the program with exit 120.                      │
- └─────────────────────────────────────┬─────────────────────────────────────┘
-                                       ▼
-                              Linux or macOS host
+            macho-run program
+                   │
+                   ▼
+    ┌─────────────────────────────┐
+    │ Loader                      │
+    │ select the slice and mode,  │
+    │ map images, bind imports    │
+    └──────────────┬──────────────┘
+                   ▼
+    ┌─────────────────────────────┐
+    │ Program + runtime           │
+    │ on the CPU (native helper)  │
+    │ or in Unicorn               │
+    └──────────────┬──────────────┘
+                   │ system call
+                   ▼
+    ┌─────────────────────────────┐
+    │ Loader                      │
+    │ translate the call to Linux │
+    │ and the result to Darwin    │
+    └──────────────┬──────────────┘
+                   ▼
+              Linux kernel
 ```
+
+## Loader or runtime?
+
+A function of macOS can be implemented in the loader, in the runtime or in both.  
+The runtime is the better place if it can do the work alone.  
+Code there runs at full speed in native mode, and a call to the loader costs a signal and two messages.
+
+The loader is needed for everything that involves the host, such as files, processes and memory mappings,  
+and for the images.
+
+The two talk through [system calls](loader/system-calls.md). Many of them are private and do not exist on macOS.  
+A program that makes system calls directly, without the C library, can therefore only use the basic ones.
+
+## Terms
+
+- **Program:** the Mach-O program that `macho-run` runs. The source code often calls it the guest.
+- **Host:** the Linux system.
+- **Image:** a Mach-O file in memory, which is the program or a dylib.
+- **Real threads and green threads:** two ways to run [threads](loader/threads.md).
+- **`emu_` and `EMU_`:** the prefix of internal functions and macros.
+
+## Source tree
+
+| Directory | Content |
+|---|---|
+| `src/loader/driver` | options and mode selection |
+| `src/loader/core` | the program run, green threads, address layout |
+| `src/loader/macho` | Mach-O files, dylibs, `dlopen` |
+| `src/loader/cpu` | the interface of the CPU backends, `native/` and `unicorn/` |
+| `src/loader/syscalls` | system calls and signals |
+| `src/native-runner` | the native helper and the emulated arm64 instructions |
+| `src/macho-runtime` | the runtime and its build scripts |
+| `tests` | self-tests and scripts for other test suites |
+| `tools` | packages, SDK archives, binfmt_misc, table generators |
+
+Generated files are in `build/` (the result) and `tmp/` (downloads, logs and test output).
+
+## All pages
+
+General:
+
+- [From the command line to main](program-start.md): what happens before the program runs.
+- [Making changes](making-changes.md): how to add functions, system calls, libraries and tests.
+- [Debugging the loader](debugging-the-loader.md): how to find an error in `macho-run` itself.
+- [Make targets](targets.md): what `make` builds, and the build options.
+- [Tests](testing.md): how to run the tests and add new ones.
+- [Sanitizer tests](sanitizer-tests.md): how the reports are compared with macOS.
+- [Testing GCC](gcc-tests.md): how to run the test suites of GCC.
+- [Differences from macOS](differences.md): what a program can notice.
+- [Licenses](licenses.md): licenses, credits and code from other projects.
+
+Loader:
+
+- [Loading images](loader/images.md): slices, dylib search, binding, `dlopen`.
+- [System calls](loader/system-calls.md): how a call is handled, and how to add one.
+- [Memory](loader/memory.md): address space and mappings.
+- [Threads](loader/threads.md): real and green threads, clocks, locks.
+- [Signals](loader/signals.md): when and how handlers run.
+- [Processes](loader/processes.md): starting programs, `fork`, `vfork`, terminals.
+- [Native mode](loader/native-mode.md): mode selection, the native helper, emulated instructions.
+- [Pointer authentication](loader/pointer-authentication.md): signed pointers of arm64e programs.
+- [Debugger support](loader/debugger-support.md): the GDB remote protocol of `--gdb`.
+- [binfmt_misc](loader/binfmt-misc.md): the entries that let Linux start Mach-O files directly.
+
+Runtime:
+
+- [C library](runtime/c-library.md): structure, build rules, locks, heap.
+- [Dylibs of the runtime](runtime/dylibs.md): libc++, optional libraries, stand-ins.
+- [Objective-C and frameworks](runtime/frameworks.md): Objective-C, CoreFoundation and Foundation.
+- [libdispatch](runtime/libdispatch.md): how it is built and what is different.
+- [Mach messages](runtime/mach-messages.md): ports and messages, also between processes.
+- [System information](runtime/system-information.md): `sysctl`, OS version, processes.
+- [Locales](runtime/locales.md): locale data, encodings, generated tables.

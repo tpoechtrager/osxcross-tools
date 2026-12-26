@@ -1,48 +1,73 @@
 # Release packages
 
-On an `x86_64` Linux host, `tools/release.sh` builds static packages with Unicorn for `x86_64`, `i386`, `arm64` and `armv7` Linux.  
-It needs Clang, LLD and the LLVM tools, plus `cmake`, `make`, `git`, `curl`, `ar`, GNU `tar`, `xz` and `python3`.
+The release packages contain `macho-run` with Unicorn and the runtimes for macOS programs.  
+They run on Linux without further dependencies.
+
+- [Installing a package](#installing-a-package)
+- [Contents](#contents)
+- [Linux kernel](#linux-kernel)
+- [Building the packages](#building-the-packages)
+
+## Installing a package
+
+There are packages for `x86_64`, `i386`, `arm64` and `armv7` Linux. Install one of the two formats:
 
 ```sh
-tools/release.sh
-```
-
-The `.tar.xz` and `.deb` packages and `SHA256SUMS` are written to `build/release/`.  
-Install either package format.
-
-```sh
-sudo tar -xJf macho-run-<version>-linux-x86_64.tar.xz -C /opt
 sudo dpkg -i macho-run-<version>-linux-x86_64.deb
 ```
 
-Both formats install to `/opt/macho-run`. The Debian package also installs the `/usr/bin/macho-run` link.  
-The package lists the origin and SHA-256 of the sources in `SOURCES` and has the license texts under `licenses/`.
+```sh
+sudo tar -xJf macho-run-<version>-linux-x86_64.tar.xz -C /opt
+```
 
-The default packages include `x86_64`, `arm64`, `arm64e` and `i386` macOS runtimes built with the released [OSXCross Open SDK](https://github.com/tpoechtrager/osxcross-open-sdk).  
-The `x86_64` and `arm64` runtimes have all [optional libraries](../development/linking.md#optional-libraries) and [Foundation](../development/frameworks.md#foundation).  
-`arm64e` has all but `ffi` and Foundation, and `i386` only `iconv`.  
-A `.tar.xz` is about 14 MB (60 MB unpacked), with `--no-optlibs` about 6 MB.  
-The released open SDKs that the script downloads lack headers that Foundation needs, so it stops with them.  
-Use `--open-sdks` with newer ones, or `--no-optlibs`.  
-For dynamically linked programs on other targets, build the matching runtime.  
-Static builds resolve host names through `/etc/hosts` and DNS.
+Both install to `/opt/macho-run`.  
+The Debian package also creates `/usr/bin/macho-run`. With the archive, run `/opt/macho-run/macho-run`.
+
+## Contents
+
+| Programs for | Included libraries |
+|---|---|
+| macOS `x86_64` and `arm64` | all [optional libraries](../development/runtime/dylibs.md#optional-libraries) and [Foundation](../development/runtime/frameworks.md#foundation) |
+| macOS `arm64e` | all optional libraries except `ffi`, no Foundation |
+| macOS `i386` | only `iconv` |
+
+To run programs for other platforms, [build `macho-run`](setup.md) with the matching SDK.
+
+An archive is about 14 MB in size, and 60 MB when unpacked.  
+The file `SOURCES` lists where the sources come from, and `licenses/` contains the licenses.
+
+The packages look up host names only in `/etc/hosts` and with DNS.
+
+## Linux kernel
+
+| Mode | Oldest kernel |
+|---|---|
+| Unicorn | 3.2, or 3.7 on `arm64` |
+| native | 3.17, or 3.19 on `arm64`. Some functions need 5.3. |
+| native `arm64e` | 5.13 |
+
+These versions follow from the system calls that `macho-run` uses. Such old kernels have not been tested.
+
+## Building the packages
+
+`tools/release.sh` builds the packages on an `x86_64` Linux host.  
+It needs Clang, LLD, the LLVM tools, `cmake`, `make`, `git`, `curl`, `ar`, GNU `tar`, `xz` and `python3`.
+
+```sh
+tools/release.sh --open-sdks /path/to/open-sdks
+```
+
+The packages and `SHA256SUMS` are then in `build/release/`.
+
+`--open-sdks` is currently required for packages with Foundation.  
+Without it, the script downloads the released [Open SDKs](https://github.com/tpoechtrager/osxcross-open-sdk), which lack some headers for Foundation, and stops.
 
 | Option | Effect |
 |---|---|
-| `--open-sdks DIR` | Use self-built open SDK archives from DIR. |
-| `--local-sdks` | Use the SDKs in `sdks/`. Keep these packages for local use only. |
-| `--no-optlibs` | Leave out the optional libraries and Foundation. The files have `-no-optlibs` in their names. |
-| `--hosts LIST` | Build for a comma-separated subset of host architectures. |
-| `--formats LIST` | Build `tar.xz`, `deb` or both. |
-| `--version VERSION` | Set the package version. |
-| `--output DIR` | Change the output directory. |
-
-## Linux kernel requirements
-
-| Mode | Minimum kernel |
-|---|---|
-| Unicorn in the static release | Linux 3.2, or 3.7 on `arm64`, as required by the static C library |
-| Native | Linux 3.17, or 3.19 on `arm64`. Linux 5.3 for all functions. |
-| Native `arm64e` | Linux 5.13 for pointer authentication controls |
-
-These versions follow the interfaces used by the build and loader. The oldest kernels in the table have not been tested.
+| `--open-sdks DIR` | Use the Open SDK archives in DIR instead of downloading them. |
+| `--local-sdks` | Use the SDKs in `sdks/`. Do not publish these packages. |
+| `--no-optlibs` | Leave out the optional libraries and Foundation. An archive is then about 6 MB in size. |
+| `--hosts LIST` | Only build for these hosts, for example `x86_64,arm64`. |
+| `--formats LIST` | Only build `tar.xz` or `deb`. |
+| `--version VERSION` | Set the version. The default is the date of the last commit. |
+| `--output DIR` | Write the packages to DIR. |

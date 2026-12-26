@@ -39,10 +39,13 @@ Native `arm64` execution needs an `aarch64` CPU (ARMv8.0 or later). ARMv8.4 or l
 Examples of programs that run in `macho-run` include
 
 - [Xcode command-line tools](docs/using/xcode-tools.md), including `clang`, `ld`, `otool` and `dsymutil`
-- [Compiler test programs](docs/using/compiler-testing.md), including GCC's C torture tests and C++ ABI tests.  
+- [GCC's test suites](docs/development/gcc-tests.md), including the C torture tests and C++ ABI tests.  
   `macho-run` was used extensively to port our [GCC fork](https://github.com/tpoechtrager/gcc-apple-platforms)
   to `arm64_32`, `armv7`, `armv7k`, `armv7s` and `armv6`.
+- Command-line programs for macOS, such as python, node, go, cmake and ripgrep
 - Command-line programs you compile yourself, such as the [first test below](#compiling-a-first-test)
+
+See the [list of tested programs](docs/using/tested-programs.md) for more.
 
 The runtime provides a subset of the system libraries.  
 Apps that require UIKit won't run.
@@ -56,7 +59,7 @@ Apps that require UIKit won't run.
 <!-- Separate lists, so that only the SDK has a gap. -->
 
 - `bash` with `wait -n`, `git`, `make`, `cmake`, `python3` and a C++14 compiler
-- `clang`, `clang++` and `llvm-ar` from a recent LLVM release in your `PATH`  
+- Clang and the LLVM tools (`llvm-ar`, `llvm-nm` and others) from a recent LLVM release in your `PATH`  
   (Clang 10 for the loader and the helpers, Clang 16 for the runtimes, Clang 21 for arm64e)
 - Optional: `pkg-config` and `unicorn`
 
@@ -77,12 +80,12 @@ sudo apt install pkg-config libunicorn-dev  # optional
   Use the full SDK (`MacOSX26.5-open-sdk-*.tar.xz`) for `x86_64` and `arm64`.  
   For `i386`, use the core SDK of macOS 10.13 (`MacOSX10.13-open-core-sdk-*.tar.xz`).
 
-  For other platforms, you can use our [xc-sdk-gen](../xc-sdk-gen/README.md) utility to extract the SDKs from Xcode.  
-  It can also extract macOS SDKs from Xcode and the Command Line Tools.
+  The SDKs for other platforms, such as iOS, are part of Xcode.  
+  You can extract them with our [xc-sdk-gen](../xc-sdk-gen/README.md) utility.  
+  If you prefer Apple's macOS SDK to the Open SDK, the smaller Command Line Tools download is enough.
 
 - **Clang:** Use a released version of Clang, not one built from LLVM's development branch.  
-  The build downloads the source code of LLVM's libraries, such as libunwind, for exactly that version  
-  (libc++ of LLVM 18.1.8 for Clang older than 18).
+  The build downloads the source code of LLVM's libraries, such as libunwind, for exactly that version.
 
 - **Unicorn:** If no suitable version of Unicorn is installed, the first build downloads and builds it.
 
@@ -92,7 +95,7 @@ Then run
 make -j"$(nproc)"
 ```
 
-Add `CORE=1` for a smaller build without [Foundation and libraries such as curl](docs/development/linking.md).  
+Add `CORE=1` for a smaller build without [Foundation and libraries such as curl](docs/development/runtime/dylibs.md#optional-libraries).  
 See the [setup guide](docs/building/setup.md) for details.
 
 ## Running a program
@@ -133,44 +136,30 @@ To try your own code, replace `tests/selftest/print.c` with your source file.
 
 | Guide | Covers |
 |---|---|
-| [docs/building/setup.md](docs/building/setup.md) | Dependencies, downloads and a first `arm64` test. |
-| [docs/building/releases.md](docs/building/releases.md) | Build and install Linux packages, and check kernel requirements. |
-| [docs/building/sdks.md](docs/building/sdks.md) | SDK selection and supported architecture combinations. |
+| [docs/building/setup.md](docs/building/setup.md) | Building step by step, up to a first program. |
+| [docs/building/releases.md](docs/building/releases.md) | Installing and building the Linux packages. |
+| [docs/building/sdks.md](docs/building/sdks.md) | Where to get an SDK, and which platforms and architectures work. |
 
 ### Running programs
 
 | Guide | Covers |
 |---|---|
+| [docs/using/tested-programs.md](docs/using/tested-programs.md) | Which macOS programs work, and which do not. |
 | [docs/using/xcode-tools.md](docs/using/xcode-tools.md) | Using Clang, ld and other tools from Xcode. |
 | [docs/using/native-mode.md](docs/using/native-mode.md) | When programs run natively, and which CPU they need. |
-| [docs/using/unicorn.md](docs/using/unicorn.md) | Running programs for another architecture, and the limits of emulation. |
+| [docs/using/unicorn.md](docs/using/unicorn.md) | Running programs for another architecture, and CPU models. |
 | [docs/using/binfmt.md](docs/using/binfmt.md) | Starting Mach-O files without `macho-run` in front. |
 | [docs/using/debugging.md](docs/using/debugging.md) | Tracing execution and attaching LLDB or GDB. |
-| [docs/using/sanitizers.md](docs/using/sanitizers.md) | Finding undefined behavior and memory errors. |
-| [docs/using/compiler-testing.md](docs/using/compiler-testing.md) | Comparing compiler output and running test suites. |
-| [docs/using/limits.md](docs/using/limits.md) | Known limits of the runtime and native mode. |
+| [docs/using/sanitizers.md](docs/using/sanitizers.md) | Finding memory errors, leaks, undefined behavior and data races. |
+| [docs/using/limits.md](docs/using/limits.md) | What does not work, in general, in native mode and under Unicorn. |
 
 ### Development
 
 | Guide | Covers |
 |---|---|
-| [docs/development/overview.md](docs/development/overview.md) | How the loader, CPU and runtime fit together. |
-| [docs/development/loader.md](docs/development/loader.md) | Image loading, CPU backends and system calls. |
-| [docs/development/native-mode.md](docs/development/native-mode.md) | Mode selection, emulated instructions and binfmt_misc entries. |
-| [docs/development/linking.md](docs/development/linking.md) | Dynamic linking, optional libraries and C++ exceptions. |
-| [docs/development/frameworks.md](docs/development/frameworks.md) | Objective-C, CoreFoundation and Foundation. |
-| [docs/development/processes.md](docs/development/processes.md) | Child processes, terminals, file attributes and mounts. |
-| [docs/development/architectures.md](docs/development/architectures.md) | Universal binaries and `arm64e` pointer authentication. |
-| [docs/development/threads.md](docs/development/threads.md) | Thread scheduling, clocks and CPU counts. |
-| [docs/development/system.md](docs/development/system.md) | System queries, OS versions and Mach messages. |
-| [docs/development/signals.md](docs/development/signals.md) | Signal delivery and handlers. |
-| [docs/development/memory.md](docs/development/memory.md) | Memory mappings and address layout. |
-| [docs/development/libc.md](docs/development/libc.md) | C library behavior and coverage. |
-| [docs/development/libraries.md](docs/development/libraries.md) | Files, math, regular expressions, dispatch and backtraces. |
-| [docs/development/locales.md](docs/development/locales.md) | Locales and wide characters. |
-| [docs/development/malloc.md](docs/development/malloc.md) | Allocation and malloc zones. |
-| [docs/development/targets.md](docs/development/targets.md) | Make targets, runtimes and tests. |
-| [docs/development/contributing.md](docs/development/contributing.md) | Source tree and development workflow. |
+| [docs/development/overview.md](docs/development/overview.md) | How `macho-run` works, the source tree and a list of all development pages. |
+| [docs/development/making-changes.md](docs/development/making-changes.md) | Adding functions, system calls, libraries and tests. |
+| [docs/development/differences.md](docs/development/differences.md) | What a program can notice compared with macOS. |
 | [docs/development/licenses.md](docs/development/licenses.md) | Licenses, credits and third-party code. |
 
 ## License

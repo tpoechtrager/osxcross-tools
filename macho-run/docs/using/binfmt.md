@@ -48,9 +48,23 @@ Use the `macho-run` command to pass options such as `--arch` or `--env`.
 
 ## Chroots and containers
 
-Register with `-F` if the path of `macho-binfmt` does not exist inside the chroot or container.  
-The kernel then opens the file at registration, so register again after you rebuild the loader.
+The entries also apply inside chroots and containers.  
+The `macho-run` directory must exist there under the same path, because `macho-run` loads its runtime from it.  
+For a chroot, you can mount it, for example:
 
-An Android phone with a Linux chroot uses the binfmt_misc of the Android kernel.  
-Run `grep binfmt /proc/filesystems` as root inside the chroot to see whether the kernel has it.  
-Registration on a phone is not tested.
+```sh
+sudo mkdir -p /path/to/chroot/opt/macho-run
+sudo mount --bind /opt/macho-run /path/to/chroot/opt/macho-run
+```
+
+The loader also needs its shared libraries there, such as `libstdc++`.  
+A static loader does not need them. Build it with `make STATIC=1`.
+
+## Android
+
+A Linux chroot on an Android phone uses the kernel of Android, which may not support binfmt_misc.  
+This command prints a line if it does:
+
+```sh
+grep binfmt_misc /proc/filesystems
+```
