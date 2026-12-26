@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_COMMON_CRYPTO_CMS_TIMESTAMP_CLIENT_H
 #define OSXCROSS_COMMON_CRYPTO_CMS_TIMESTAMP_CLIENT_H
 
-// Asking a time-stamp authority (RFC 3161, over HTTP) for the token of a
-// signature value. The tools turn the outcome into the message of the
+// Asking a time-stamp authority (RFC 3161, over HTTP or HTTPS) for the token
+// of a signature value. The tools turn the outcome into the message of the
 // Apple tool that they follow, so the messages are not here.
 
 #include "common/base/http/http.h"
@@ -51,14 +51,16 @@ enum TimestampOutcome {
 // the answer and the token, in the order of Apple's codesign. 'imprint' is
 // the hash of the message imprint (SHA-1 or SHA-256). The token is set when
 // the authority sent one, also if checking it failed. 'detail' gets the
-// text of the connection error for TIMESTAMP_UNAVAILABLE. 'withPolicy' asks
-// for the policy of Apple's codesign, which other authorities refuse.
+// reason for TIMESTAMP_UNAVAILABLE, or stays empty. 'withPolicy' asks for the
+// policy of Apple's codesign, which other authorities refuse. 'connector' is
+// needed for https (see http::send()).
 TimestampOutcome requestTimestamp(const http::URL &url,
                                   crypto::HashAlgorithm imprint,
                                   const util::Bytes &signature,
                                   double timeoutSeconds, util::Bytes &token,
                                   std::string &detail,
-                                  bool withPolicy = true);
+                                  bool withPolicy = true,
+                                  http::Connector *connector = nullptr);
 
 } // namespace cms
 

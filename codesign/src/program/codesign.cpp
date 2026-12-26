@@ -63,6 +63,7 @@
 #include "verify/dmg.h"
 #include "common/codesign/verify/macho.h"
 #include "common/codesign/verify/requirement.h"
+#include "common/tls/tls.h"
 
 namespace program {
 
@@ -354,12 +355,17 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
   http::URL timestampURL;
 
   if (options.hasTimestamp && !noTimestamp &&
-      (!http::parseURL(options.hasTimestampURL
-                           ? options.timestampURL
-                           : identity::DefaultTimestampURL,
-                       timestampURL) ||
-       timestampURL.secure)) {
+      !http::parseURL(options.hasTimestampURL ? options.timestampURL
+                                              : identity::DefaultTimestampURL,
+                      timestampURL)) {
     std::cerr << "Only HTTP timestamp URLs are supported\n";
+    return 1;
+  }
+
+  std::string tlsError;
+
+  if (timestampURL.secure && !tls::getConnector().isAvailable(tlsError)) {
+    std::cerr << "codesign: https is not possible: " << tlsError << "\n";
     return 1;
   }
 

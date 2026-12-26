@@ -21,6 +21,7 @@
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/verify/cms.h"
+#include "common/tls/tls.h"
 
 namespace identity {
 
@@ -177,7 +178,8 @@ bool getTimestampToken(const http::URL &url, const util::Bytes &signature,
   const bool withPolicy = url.host == apple.host;
 
   switch (cms::requestTimestamp(url, crypto::SHA256, signature,
-                                timeoutSeconds, token, detail, withPolicy)) {
+                                timeoutSeconds, token, detail, withPolicy,
+                                &tls::getConnector())) {
   case cms::TIMESTAMP_OK:
     return true;
   case cms::TIMESTAMP_NO_RANDOM:
@@ -189,6 +191,12 @@ bool getTimestampToken(const http::URL &url, const util::Bytes &signature,
   // Measured: unknown host, refused, closed, HTTP 404 and 500, an HTML
   // page and garbage with 200.
   case cms::TIMESTAMP_UNAVAILABLE:
+    error = NotAvailable;
+
+    if (url.secure && !detail.empty())
+      error += " (" + detail + ")";
+
+    return false;
   case cms::TIMESTAMP_UNKNOWN_STATUS:
   case cms::TIMESTAMP_TOKEN_MALFORMED:
   case cms::TIMESTAMP_TOKEN_BAD_SIGNATURE: // measured

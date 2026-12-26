@@ -48,7 +48,7 @@ LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.
-COMMON_MODULES = codesign crypto
+COMMON_MODULES = codesign tls crypto
 COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
   -fno-omit-frame-pointer -fno-sanitize-recover=all
 include $(COMMON)/library.mk

@@ -109,11 +109,16 @@ Notarization requires one.
 |---|---|
 | none | Request a timestamp only for a *Developer ID Application* certificate. |
 | `--timestamp` | Request a timestamp from Apple. |
-| `--timestamp=<url>` | Use another service. The URL must start with `http://`. |
+| `--timestamp=<url>` | Use another service. The URL starts with `http://`, or with `https://` (extension). |
 | `--timestamp=none` | Do not request a timestamp, for example without a network connection. |
 
 The service receives a hash of the signature, not the program. A request fails after 15 seconds without an answer.  
 An ad hoc signature never has a timestamp.
+
+With `https`, the certificate of the server must be valid for its host name.  
+The root certificates are those of the system, or in the file that `SSL_CERT_FILE` (extension) names.  
+`https_proxy` and `no_proxy` (extension) select a proxy. Redirects are not followed.  
+`https` needs a [build with a TLS library](building.md#https).
 
 ## Reproducible signatures
 

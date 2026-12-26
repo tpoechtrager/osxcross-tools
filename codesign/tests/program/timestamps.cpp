@@ -26,12 +26,14 @@
 #include "harness/program.h"
 #include "harness/signatures.h"
 #include "common/tests/harness/timestamps.h"
+#include "common/tests/harness/web-server.h"
 #include "identity/identity.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "common/crypto/crypto.h"
 #include "common/crypto/der/der.h"
 #include "common/crypto/x509/x509.h"
+#include "common/tls/tls.h"
 
 namespace {
 
@@ -151,7 +153,7 @@ TEST("time-stamp URLs that are not HTTP") {
   const std::string pki = harness::makeApplePKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");
 
-  for (const char *url : {"--timestamp=", "--timestamp=https://127.0.0.1/ts",
+  for (const char *url : {"--timestamp=", "--timestamp=ftp://127.0.0.1/ts",
                           "--timestamp=not a url"}) {
     for (const char *identity : {"-", "development-identity.pem"}) {
       ut::Context context(std::string(url) + " " + identity);
@@ -165,6 +167,84 @@ TEST("time-stamp URLs that are not HTTP") {
   CHECK_EQ(harness::runCodesign({"-v", path}).err,
            path + ": code object is not signed at all\n"
                   "In architecture: arm64\n");
+}
+
+TEST("a time-stamp over https") {
+  const std::string pki = harness::makeApplePKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string identity = pki + "/development-identity.pem";
+
+  if (tls::getBackends().empty()) {
+    const ut::RunResult result = harness::runCodesign(
+        {"-s", identity, "--timestamp=https://localhost:1/ts", path});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_CONTAINS(result.err, "codesign: https is not possible: this program "
+                               "was built without TLS (");
+    SKIP("built without TLS");
+  }
+
+  const std::string web = harness::makeWebPKI();
+  const std::string tsa = harness::makeTestTSA();
+  const std::string mode = "tsa:" + tsa + ":" + harness::requireOpenSSL();
+  const std::string unsignedCode = readText(path);
+
+  for (const tls::Backend *backend : tls::getBackends()) {
+    ut::Context context(backend->getName());
+    const std::string name =
+        std::string("OSXCROSS_TOOLS_TLS=") + backend->getName();
+    REQUIRE(ut::writeFile(path, unsignedCode, 0755));
+
+    const auto sign = [&](const std::string &url, const std::string &roots) {
+      return harness::runCodesign(
+          {"-s", identity, "--timestamp=" + url, path},
+          {name, "SSL_CERT_FILE=" + web + "/" + roots});
+    };
+    const std::string notAvailable =
+        path + ": The timestamp service is not available. (localhost: the "
+               "certificate of the server is not valid: ";
+
+    {
+      harness::WebServer wrong(mode, web + "/wrong.pem");
+      const ut::RunResult result = sign(wrong.getURL("/ts"), "ca.pem");
+      CHECK_EQ(result.exitCode, 1);
+      CHECK_CONTAINS(result.err, notAvailable);
+      CHECK_EQ(wrong.getRequest(), "");
+    }
+
+    harness::WebServer server(mode, web + "/good.pem");
+    ut::RunResult result = sign(server.getURL("/ts"), "other-ca.pem");
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_CONTAINS(result.err, notAvailable);
+    CHECK_EQ(server.getRequest(), "");
+
+    // Another server is not asked, neither with http nor with https.
+    harness::TestTSAServer plain(tsa, "reply");
+    const std::string redirect = ut::tmpDir() + "/redirect";
+    REQUIRE(ut::writeFile(redirect, "HTTP/1.1 302 Found\r\nLocation: " +
+                                        plain.getURL() +
+                                        "\r\nContent-Length: 0\r\n\r\n"));
+    harness::WebServer redirecting("file:" + redirect, web + "/good.pem");
+    result = sign(redirecting.getURL("/ts"), "ca.pem");
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, path + ": The timestamp service is not available. "
+                                "(the server answered with the HTTP status "
+                                "302)\n");
+    CHECK_EQ(plain.getRequestCount(), 0);
+    CHECK(readText(path) == unsignedCode);
+
+    result = sign(server.getURL("/ts"), "ca.pem");
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(result.err, "");
+    CHECK_CONTAINS(server.getRequest(), "POST /ts HTTP/1.1\n");
+    CHECK_CONTAINS(harness::runCodesign({"-dvv", path}).err, "\nTimestamp=");
+    CHECK_EQ(harness::runCodesign({"-v", "--strict", path}).exitCode, 0);
+  }
+
+  const ut::RunResult result = harness::runCodesign(
+      {"-s", identity, "--timestamp=https://localhost:1/ts", path},
+      {"OSXCROSS_TOOLS_TLS=other"});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "codesign: https is not possible: ");
 }
 
 TEST("time-stamp authorities that fail") {

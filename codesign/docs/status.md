@@ -110,7 +110,7 @@ In practice this is hardly a drawback:
 | Feature | | Notes |
 |---|---|---|
 | Service of Apple | ✅ | by default for *Developer ID Application* |
-| Other services | ⚠️ | only with `http://`; DigiCert and Sectigo work |
+| Other services | ✅ | with `http://`, or with `https://` (extension); DigiCert and Sectigo work |
 
 ## Requirements
 

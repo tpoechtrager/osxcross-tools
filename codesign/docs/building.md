@@ -19,6 +19,15 @@ unless you set `ENABLE_OPENSSL=1`.
 You can also choose when you run the program, with `OSXCROSS_TOOLS_CRYPTO=openssl` or  
 `OSXCROSS_TOOLS_CRYPTO=builtin` (extension). `productsign` and `pkgutil` use the same variables.
 
+## https
+
+Timestamp services with `https` need a TLS library. The build uses OpenSSL or LibreSSL, or else Mbed TLS.  
+If neither is installed, it downloads and compiles Mbed TLS. If this fails, too, `codesign` is built without `https`,  
+and the build says so at its end. Everything else works, also timestamps with `http`.
+
+`ENABLE_MBEDTLS=0` turns off Mbed TLS.  
+[Variables of the TLS library](../../common/docs/building.md#variables-of-the-tls-library) lists all settings.
+
 ## Offline builds
 
 The build downloads the certificates of Apple's issuers once and keeps them.  

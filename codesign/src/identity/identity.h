@@ -54,7 +54,8 @@ bool isTimestampedByDefault(const std::vector<x509::Certificate> &chain);
 
 // Asks the authority at 'url' for a time-stamp token of 'signature' and
 // checks the token. The errors are the messages of Apple's codesign, such
-// as "The timestamp service is not available.".
+// as "The timestamp service is not available.". With https, which is an
+// extension, that one is followed by the reason.
 bool getTimestampToken(const http::URL &url, const util::Bytes &signature,
                        double timeoutSeconds, util::Bytes &token,
                        std::string &error);

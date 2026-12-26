@@ -39,7 +39,7 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
-COMMON_MODULES = codesign crypto
+COMMON_MODULES = codesign tls crypto
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
 COMMON_PCH = $(PCH)
@@ -47,6 +47,7 @@ include $(COMMON)/library.mk
 
 .PHONY: all install check fuzz clean FORCE
 all: $(ROOT)/codesign$(EXE)
+	$(TLS_NOTICE)
 
 include $(COMMON)/build-info.mk
 

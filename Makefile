@@ -31,20 +31,25 @@ CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 V ?= 1
 CXXFLAGS ?= -O2
-COMMON_MODULES = formats codesign
+# Only codesign and productsign need TLS, which may be downloaded.
+TLS_GOALS = all codesign productsign common-lib install check
+COMMON_MODULES = formats codesign \
+  $(if $(or $(if $(MAKECMDGOALS),,1),$(filter $(TLS_GOALS),$(MAKECMDGOALS))),tls)
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
 COMMON_PCH = $(PCH)
 include $(COMMON)/library.mk
 
-# The include above already printed which crypto backend and system libraries
-# are used. The tools include the same files; keep them from repeating it.
+# The include above already printed which crypto backend, TLS library and system
+# libraries are used. The tools include the same files; keep them from repeating
+# it.
 export CRYPTO_QUIET = 1
 export SYSLIB_QUIET = 1
 
 .PHONY: all install check check-incremental clean common-lib $(TOOLS)
 
 all: $(TOOLS)
+	$(TLS_NOTICE)
 
 common-lib: $(COMMON_PCH_FILE) $(COMMON_LIBS)
 

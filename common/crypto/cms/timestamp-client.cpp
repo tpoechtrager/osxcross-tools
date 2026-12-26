@@ -22,9 +22,11 @@ TimestampOutcome requestTimestamp(const http::URL &url,
                                   crypto::HashAlgorithm imprint,
                                   const util::Bytes &signature,
                                   double timeoutSeconds, util::Bytes &token,
-                                  std::string &detail, bool withPolicy) {
+                                  std::string &detail, bool withPolicy,
+                                  http::Connector *connector) {
   util::Bytes nonce(8);
   token.clear();
+  detail.clear();
 
   if (!platform::getRandomBytes(nonce.data(), nonce.size()))
     return TIMESTAMP_NO_RANDOM;
@@ -34,7 +36,7 @@ TimestampOutcome requestTimestamp(const http::URL &url,
   switch (http::post(url, "application/timestamp-query",
                      makeTimestampRequest(signature, nonce, imprint,
                                           withPolicy),
-                     timeoutSeconds, response, detail)) {
+                     timeoutSeconds, response, detail, connector)) {
   case http::RESULT_OK:
     break;
   case http::RESULT_TIMED_OUT:
@@ -47,9 +49,16 @@ TimestampOutcome requestTimestamp(const http::URL &url,
 
   int64_t status = 0;
 
-  if (response.status != 200 ||
-      !parseTimestampResponse(response.body, status, token))
+  if (response.status != 200) {
+    detail = "the server answered with the HTTP status " +
+             std::to_string(response.status);
     return TIMESTAMP_UNAVAILABLE;
+  }
+
+  if (!parseTimestampResponse(response.body, status, token)) {
+    detail = "the answer of the server is not a timestamp";
+    return TIMESTAMP_UNAVAILABLE;
+  }
 
   // PKIStatus (RFC 3161, 2.4.2): 0 granted, 1 grantedWithMods.
   switch (status) {

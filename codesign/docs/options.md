@@ -108,6 +108,7 @@ behaves the same way, although its man page says that files which are not listed
 | `OSXCROSS_CODESIGN_PASSWORD=<password>` (extension) | Password of a `.p12` file. |
 | `SOURCE_DATE_EPOCH=<seconds>` (extension) | Use this [time of signing](identities.md#reproducible-signatures). |
 | `OSXCROSS_TOOLS_CRYPTO=openssl\|builtin` (extension) | Choose the [crypto library](building.md#openssl). |
+| `SSL_CERT_FILE=<path>`, `https_proxy=<url>`, `no_proxy=<list>` (extension) | Root certificates and proxy for [timestamp services with `https`](identities.md#timestamps). |
 
 ## Exit statuses
 
