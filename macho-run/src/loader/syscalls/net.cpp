@@ -273,7 +273,10 @@ const FlagBit POLL_EVENTS[] = {
 
 const FlagBit AI_FLAGS[] = {
     {0x1, AI_PASSIVE},     {0x2, AI_CANONNAME}, {0x4, AI_NUMERICHOST}, {0x1000, AI_NUMERICSERV},
-    {0x100, AI_ALL},       {0x400, AI_ADDRCONFIG}, {0x800, AI_V4MAPPED}, {0x200, AI_V4MAPPED},
+    {0x400, AI_ADDRCONFIG},
+#ifdef AI_V4MAPPED // not on OpenBSD, neither is AI_ALL
+    {0x100, AI_ALL},       {0x800, AI_V4MAPPED},   {0x200, AI_V4MAPPED},
+#endif
 };
 
 const FlagBit NI_FLAGS[] = {
@@ -544,6 +547,7 @@ bool mapOption(int level, int name, OptInfo& o) {
         case 0x02:
           o.name = TCP_MAXSEG;
           return true;
+#ifdef TCP_KEEPINTVL // OpenBSD has no keepalive options of a socket
         case 0x10:
 #ifdef TCP_KEEPIDLE
           o.name = TCP_KEEPIDLE;
@@ -557,6 +561,7 @@ bool mapOption(int level, int name, OptInfo& o) {
         case 0x102:
           o.name = TCP_KEEPCNT;
           return true;
+#endif
       }
 
       return false;
@@ -2183,12 +2188,14 @@ int64_t NetCall::doGetAddrInfo() {
     hints.ai_socktype = (int)h[2];
     hints.ai_protocol = (int)h[3];
     hp = &hints;
-    in_addr v4;
 
+#ifdef AI_V4MAPPED
+    in_addr v4;
     // Darwin gives a numeric IPv4 address as a mapped one when AF_INET6 is asked for, without AI_ADDRCONFIG.
     if (hasNode && fam == AF_INET6 && !(hints.ai_flags & AI_ADDRCONFIG) && inet_pton(AF_INET, node.c_str(), &v4) == 1) {
       hints.ai_flags |= AI_V4MAPPED;
     }
+#endif
   }
 
   addrinfo* res = nullptr;

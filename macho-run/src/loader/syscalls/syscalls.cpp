@@ -332,9 +332,11 @@ void Syscalls::serveCall(uint64_t num) {
         whence = r1;
       } // the runtime normalizes off_t to r2:r3 and whence to r1
 
+#ifdef SEEK_HOLE // not on OpenBSD, where lseek then fails with EINVAL
       if (whence == 3 || whence == 4) { // Darwin's SEEK_HOLE and SEEK_DATA, the other way round on Linux
         whence = whence == 3 ? SEEK_HOLE : SEEK_DATA;
       }
+#endif
 
       off_t pos = lseek((int)r0, off, (int)whence);
 

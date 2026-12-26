@@ -649,16 +649,16 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
           break;
 
         case Action::Chdir:
-#if defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
-          posix_spawn_file_actions_addchdir(&fa, a.path.c_str()); // macOS 26 deprecates the _np name
+#if (defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000) || defined(__OpenBSD__)
+          posix_spawn_file_actions_addchdir(&fa, a.path.c_str()); // macOS 26 deprecates the _np name, OpenBSD has none
 #else
           posix_spawn_file_actions_addchdir_np(&fa, a.path.c_str());
 #endif
           break;
 
         case Action::Fchdir:
-#if defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
-          posix_spawn_file_actions_addfchdir(&fa, a.fd); // macOS 26 deprecates the _np name
+#if (defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000) || defined(__OpenBSD__)
+          posix_spawn_file_actions_addfchdir(&fa, a.fd); // macOS 26 deprecates the _np name, OpenBSD has none
 #else
           posix_spawn_file_actions_addfchdir_np(&fa, a.fd);
 #endif
@@ -1291,6 +1291,9 @@ void Syscalls::writeUsage(uint64_t addr, const struct rusage& ru) {
 
 // Darwin's resource numbers: CPU 0, FSIZE 1, DATA 2, STACK 3, CORE 4, AS 5, MEMLOCK 6, NPROC 7, NOFILE 8.
 static int hostResource(uint64_t r) {
+#ifndef RLIMIT_AS // OpenBSD; Darwin's RLIMIT_AS is its RLIMIT_RSS
+  const int RLIMIT_AS = RLIMIT_RSS;
+#endif
   static const int map[] = {RLIMIT_CPU,  RLIMIT_FSIZE,   RLIMIT_DATA,  RLIMIT_STACK, RLIMIT_CORE,
                             RLIMIT_AS,   RLIMIT_MEMLOCK, RLIMIT_NPROC, RLIMIT_NOFILE};
   return r < sizeof(map) / sizeof(map[0]) ? map[r] : -1;

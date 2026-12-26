@@ -120,6 +120,9 @@ endif
 UC_CMAKE += $(if $(UC_AR),-DCMAKE_AR=$(UC_AR)) $(if $(UC_RANLIB),-DCMAKE_RANLIB=$(UC_RANLIB))
 endif
 
+# OpenBSD: cmake builds with BSD make, which rejects the MAKEFLAGS of gmake.
+UC_BUILD_ENV := $(if $(filter OpenBSD,$(HOST_OS)),MAKEFLAGS=)
+
 # A patch that is applied already (the source is shared by the builds of all hosts) is left alone.
 $(UC_LIB): $(UC_SRC)/CMakeLists.txt $(UC_PATCHES)
 	for p in $(abspath $(UC_PATCHES)); do \
@@ -127,7 +130,7 @@ $(UC_LIB): $(UC_SRC)/CMakeLists.txt $(UC_PATCHES)
 	done
 	$(UC_ENV) cmake -S $(UC_SRC) -B $(UC_BUILD) -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
 	  -DUNICORN_ARCH="arm;aarch64;x86" -DUNICORN_BUILD_TESTS=OFF $(UC_CMAKE)
-	cmake --build $(UC_BUILD) -j$(UC_JOBS)
+	$(UC_BUILD_ENV) cmake --build $(UC_BUILD) -j$(UC_JOBS)
 
 # Removes the objects and the program; keeps the Unicorn library.
 clean:

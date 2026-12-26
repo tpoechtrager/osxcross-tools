@@ -358,7 +358,11 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
       for (uint64_t i = 0; i < pages; i++) {
         uint64_t p = first + i * page;
+#ifdef __OpenBSD__
+        uint8_t* h = nullptr; // no mincore()
+#else
         uint8_t* h = m.hostPtr(p, page, false);
+#endif
 
         // Unicorn keeps the memory to itself: a page with a non-zero byte counts as resident.
         if (!h) {
@@ -374,6 +378,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
           }
         }
 
+#ifndef __OpenBSD__
         // The host pages that hold the page of the program. The page of the program is several host pages on arm64.
         if (h) {
           uintptr_t hp = (uintptr_t)sysconf(_SC_PAGESIZE);
@@ -396,6 +401,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
             }
           }
         }
+#endif
       }
 
       machine.setRet(m.write(r2, vec.data(), vec.size()) ? 0 : -BadAddress);

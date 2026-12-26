@@ -21,7 +21,8 @@ enum { D_GETNCNT = 3, D_GETPID = 4, D_GETVAL = 5, D_GETALL = 6, D_GETZCNT = 7, D
 enum { D_EINVAL = 22, D_ENOMEM = 12, D_EFAULT = 14, D_EIDRM = 90, D_ENOMSG = 91 };
 const size_t MaxMessage = 1 << 20; // above the msgmax of any host
 
-#ifndef __APPLE__
+// The headers of macOS and OpenBSD declare it.
+#if !defined(__APPLE__) && !defined(__OpenBSD__)
 union semun {
   int val;
   semid_ds* buf;
