@@ -39,7 +39,7 @@ for i, text in enumerate(seeds):
     with open(os.path.join(out, "sdk", "seed%d" % i), "w") as f:
         f.write(text)
 
-# Whole files of every kind: a .xip, a .dmg, an .aea, the Command Line
+# Whole files of every kind: an .xip, a .dmg, an .aea, the Command Line
 # Tools, Xcode 1 and 2 with SDK packages in pax archives and the Lion
 # installer. Only the small ones.
 for directory in ("xip", "dmg", "aeaxcode", "clt", "oldxcode", "installer"):

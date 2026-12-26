@@ -31,7 +31,7 @@ namespace program {
 
 namespace {
 
-// --verify-signature: Apple's signature of a .xip or .pkg and the archived
+// --verify-signature: Apple's signature of an .xip or .pkg and the archived
 // data of every member, checked before the command runs. A disk image has no
 // signature that is checked here; it passes if it is a known Xcode archive
 // (see common/formats/known-archives/README.md).

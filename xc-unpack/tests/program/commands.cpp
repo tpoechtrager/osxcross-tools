@@ -698,7 +698,7 @@ TEST("bench reads the disk with several threads") {
   CHECK_CONTAINS(result.out, "MB/s of disk");
 }
 
-TEST("bench decodes a .xip and an AEA file with several threads") {
+TEST("bench decodes an .xip and an AEA file with several threads") {
   const char *const names[] = {"xip", "xip-one-chunk", "aea", "aea-zlib"};
 
   for (const char *name : names) {

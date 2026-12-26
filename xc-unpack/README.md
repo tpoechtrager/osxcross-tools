@@ -95,7 +95,7 @@ A package inside a disk image is a normal file. Extract the image first, then th
 
 ## Checking where a file comes from
 
-`--verify-signature` checks that Apple signed a `.xip`, `.aea` or `.pkg` file:
+`--verify-signature` checks that Apple signed an `.xip`, `.aea` or `.pkg` file:
 
 ```sh
 ./xc-unpack --verify-signature info Xcode_27.3.xip

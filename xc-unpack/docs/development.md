@@ -71,7 +71,7 @@ The first match counts:
 
 Some formats need a second look:
 
-- **XAR** is a `.xip` if the member `Content` is stored without compression and starts with `pbzx`.  
+- **XAR** is an `.xip` if the member `Content` is stored without compression and starts with `pbzx`.  
   It is an installer package if it has a file `Distribution`  
   or `Payload` at the top level, or a file `<name>.pkg/Payload`.
 - **gzip, xz and bzip2** contain cpio if the decompressed data starts with a cpio magic number.
@@ -83,13 +83,13 @@ A file with a known magic number and damaged contents is reported as recognized,
 
 `xc-unpack` opens these formats inside others:
 
-- cpio in gzip, xz, bzip2, pbzx and its variants, and in the `Content` of a `.xip`
+- cpio in gzip, xz, bzip2, pbzx and its variants, and in the `Content` of an `.xip`
 - cpio in the members `Payload` and `Scripts` of a package
 - Apple Archive in AEA, pbzx and its variants
 - a disk image in the data fork of a MacBinary file
 - HFS+ and APFS in a disk image
 
-Other members of a XAR archive are files. The member `Metadata` of a `.xip` is not read.  
+Other members of a XAR archive are files. The member `Metadata` of an `.xip` is not read.  
 Several gzip, xz or bzip2 streams one after the other, and the padding between xz streams, are read as one stream.
 
 **Files of Apple's `aa`:** compressed archives from `aa archive` on macOS 26 have the same layout as pbzx.  
@@ -142,7 +142,7 @@ It uses one thread if fewer than 124 files can be open, or if the umask removes 
 
 (1) Not with `--no-verify`.
 
-Signatures are only checked with `--verify-signature`. `bench` does not compute the SHA-1 of a `.xip`.
+Signatures are only checked with `--verify-signature`. `bench` does not compute the SHA-1 of an `.xip`.
 
 `cat` writes while it decodes, so an error at the end can leave a part of the output.
 

@@ -1503,7 +1503,7 @@ TEST("x of an Xcode .xip stops at a damaged chunk and keeps what was written") {
   expectSame("outside", s.snapshot(), s.before);
 }
 
-TEST("--format xar reads a .xip as a XAR archive") {
+TEST("--format xar reads an .xip as a XAR archive") {
   Result result = harness::runTool(
       {"--format", "xar", "ls", harness::dataFile("xip.in")});
   expectSame("ls", result.status, 0);

@@ -679,7 +679,7 @@ def link_cases(case):
     pair = [item("a", 0o100644, data, 9, 2), item("b", 0o100644, data, 9, 2)]
     odc = unpack.cpio_odc(pair)
     cut = odc[:odc.index(data, odc.index(data) + 1) + 250]
-    # Two passes read a cpio file: nothing is written. One pass reads a .xip.
+    # Two passes read a cpio file: nothing is written. One pass reads an .xip.
     case.add("x-cpio-links-cut", cut, status=1, lines=[])
     case.add("x-xip-links-cut", unpack.xip_archive(cut), status=1,
              lines=expected([a]))

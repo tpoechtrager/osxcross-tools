@@ -371,7 +371,7 @@ def pbzx_cases(directory):
     add(directory, "pbzx-one-chunk", pbzx.stream(pbzx.chunk_bytes(odc,
                                                                   1 << 20)),
         plain, lss, cat, raw=odc)
-    # Hard links as in a .xip: later links have the placeholder.
+    # Hard links as in an .xip: later links have the placeholder.
     data = common.text_bytes("link", 500)
     canary = b"NULLcanary" + bytes(len(data) - 10)
     links = cpio_odc([dict(name="a", mode=0o100644, data=data, uid=501,

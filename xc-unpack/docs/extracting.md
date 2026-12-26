@@ -75,4 +75,4 @@ Extract it on a file system that distinguishes them.
 `x` uses up to 8 threads for `.xip` and `.aea` files, pbzx files and disk images. Change this with `-j <n>`.  
 The result does not depend on the number of threads.
 
-To extract a single file from a `.xip`, the whole archive has to be read.
+To extract a single file from an `.xip`, the whole archive has to be read.

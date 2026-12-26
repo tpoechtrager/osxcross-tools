@@ -85,7 +85,7 @@ std::string usage() {
          "  --volume <v>      ls, cat, x, rsrc: the APFS volume, by name or "
          "number\n"
          "  --verify-signature\n"
-         "                    require Apple's signature on a .aea, .xip "
+         "                    require Apple's signature on an .aea, .xip "
          "or .pkg file\n"
          "  --raw             ls: write paths and link targets as they are\n"
          "  -C <dir>          x: the target directory (default: .); it is "

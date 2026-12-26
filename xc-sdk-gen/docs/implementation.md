@@ -30,7 +30,7 @@ This page is for developers. It describes how `xc-sdk-gen` finds the SDKs and wr
 
 ## XIP
 
-A `.xip` contains a cpio archive in a pbzx stream, which consists of chunks.  
+An `.xip` contains a cpio archive in a pbzx stream, which consists of chunks.  
 The first pass looks for the SDKs, their links and the files of the toolchain, and notes which chunks each SDK needs.  
 The second pass only decodes these chunks.
 

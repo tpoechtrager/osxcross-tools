@@ -15,7 +15,7 @@
 #define XC_SDK_GEN_EXTRACT_VERIFY_H
 
 // Checks the SHA-1 of a range of a source on a thread of its own, while the
-// other threads decode it. The xz chunks of a .xip have no check of their
+// other threads decode it. The xz chunks of an .xip have no check of their
 // own, so this is what finds a download that is damaged.
 
 #include <atomic>

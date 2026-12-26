@@ -125,7 +125,7 @@ For Xcode 27.3, `x` creates the same 6006 groups of links as `xip --expand` on m
 
 ## Xcode downloads and pbzx
 
-`x` extracts a `.xip` like Archive Utility.  
+`x` extracts an `.xip` like Archive Utility.  
 `--format xar` shows its members `Content` and `Metadata` instead.
 
 - In the cpio archive, only the first hard link to a file has the data.  

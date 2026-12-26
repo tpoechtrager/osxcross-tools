@@ -57,7 +57,7 @@ Status xipStream(Context &context);
 Status xipBench(Context &context);
 Status xipExtract(Context &context);
 
-// "x" of a pbzx file that holds odc, in one pass as for a .xip.
+// "x" of a pbzx file that holds odc, in one pass as for an .xip.
 Status pbzxExtract(Context &context);
 
 } // namespace handler

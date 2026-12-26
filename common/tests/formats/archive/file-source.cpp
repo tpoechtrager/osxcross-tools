@@ -44,7 +44,7 @@ TEST("a file source reads ranges and counts the bytes") {
   CHECK(!source.read(10001, buffer, 0, error));
   CHECK(!source.read(UINT64_MAX, buffer, 1, error));
 
-  // It works through a SliceSource, as the Content of a .xip does.
+  // It works through a SliceSource, as the Content of an .xip does.
   archive::SliceSource slice(source, 500, 1000);
   REQUIRE(slice.read(0, buffer, 4, error));
   CHECK_EQ(buffer[0], static_cast<uint8_t>(500 * 7));

@@ -61,7 +61,7 @@ them into the corpus directory of the run, not into `obj/corpus/`, which `make c
 replaces:
 
 ```sh
-# The first megabyte of a .xip holds the header, the table of contents and
+# The first megabyte of an .xip holds the header, the table of contents and
 # the signatures.
 head -c 1000000 Xcode_26.xip > /tmp/xar-corpus/xcode-prefix
 # An installer package of a few hundred kilobytes, whole.
