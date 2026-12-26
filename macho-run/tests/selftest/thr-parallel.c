@@ -24,7 +24,8 @@ int main(void)
   if (getenv("WORK"))
     work_rounds = atol(getenv("WORK"));
   for (long i = 1; i < n; i++)
-    pthread_create(&t[i], 0, work, (void*) i);
+    if (pthread_create(&t[i], 0, work, (void*) i))
+      return 2;
   work(0);
   for (int i = 1; i < n; i++)
     pthread_join(t[i], 0);

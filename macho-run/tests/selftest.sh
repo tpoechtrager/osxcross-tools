@@ -1166,16 +1166,24 @@ hm=${MODES%% *}; [ "$hm" = none ] && hm=
 if [ $REAL = 1 ] && [ "$(nproc)" -ge 4 ]; then
   n=$((n+1))
   if [ ! -x "$OUT/thr-parallel" ]; then echo "FAIL thr-parallel: does not build"; fail=$((fail+1)); else
-    tm() { local t0=$(date +%s.%N); env "$@" "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/thr-parallel" > /dev/null 2>&1; echo "$t0 $(date +%s.%N)" | awk '{printf "%.3f", $2 - $1}'; }
+    # The seconds that the program takes with $1 threads. The environment of the host does not reach it (--clean-env).
+    tm() {
+      local t0=$(date +%s.%N)
+      "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 --env THREADS=$1 "$OUT/thr-parallel" > "$OUT/thr-parallel.out" 2>&1 &&
+        grep -qx "done $1" "$OUT/thr-parallel.out" || return 1
+      echo "$t0 $(date +%s.%N)" | awk '{printf "%.3f", $2 - $1}'
+    }
     # Several tries: the CPUs of a phone or a build host may be busy.
     best=; t1=; t4=
     for try in 1 2 3; do
-      t1=$(tm THREADS=1); t4=$(tm THREADS=4)
+      t1=$(tm 1) && t4=$(tm 4) || { best=; break; }
       ratio=$(awk -v a=$t1 -v b=$t4 'BEGIN {printf "%.2f", b / a}')
       [ -z "$best" ] || awk -v a=$ratio -v b=$best 'BEGIN {exit !(a < b)}' && best=$ratio
       awk -v r=$best 'BEGIN {exit !(r < 2.5)}' && break
     done
-    if ! awk -v r=$best 'BEGIN {exit !(r < 2.5)}'; then
+    if [ -z "$best" ]; then
+      echo "FAIL thr-parallel: the program fails: $(tail -1 "$OUT/thr-parallel.out")"; fail=$((fail+1))
+    elif ! awk -v r=$best 'BEGIN {exit !(r < 2.5)}'; then
       echo "FAIL thr-parallel: 4 threads took $best times as long as 1 (1: ${t1}s, 4: ${t4}s)"; fail=$((fail+1))
     elif [ "${VERBOSE:-0}" = 1 ]; then echo "ok   thr-parallel: 4 threads took $best times as long as 1"; fi
   fi
