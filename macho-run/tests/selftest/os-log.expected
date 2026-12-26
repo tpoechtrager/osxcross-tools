@@ -1,5 +1,0 @@
-default log 1, created log 1
-enabled: default 1 info 1 debug 0 error 1 fault 1
-os_trace enabled: info 1 debug 0
-os_trace evaluates arguments: info 1 debug 0
-asl_log 0

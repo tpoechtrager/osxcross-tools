@@ -1,5 +1,0 @@
-RLIMIT_STACK: 8388608
-main stack: 8388608
-default attribute: 524288
-thread stack: 524288
-6 MiB on the main stack

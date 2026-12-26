@@ -1,7 +1,0 @@
-get 0 0x0
-set 0
-get 0 0x3c
-set 0
-get 0 0x0
-set other task 268435459
-get other task 268435459
