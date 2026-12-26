@@ -33,6 +33,10 @@ struct CivilTime {
 // values are before 1970. Leap seconds do not exist here, as in POSIX time.
 CivilTime toCivilTime(int64_t seconds);
 
+// The seconds since 1970-01-01 00:00:00 UTC of a time. The month must be 1 to
+// 12; a day, hour, minute or second beyond its range carries over.
+int64_t toSeconds(const CivilTime &time);
+
 } // namespace util
 
 #endif // OSXCROSS_COMMON_BASE_UTIL_CIVIL_TIME_H

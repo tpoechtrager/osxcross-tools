@@ -17,6 +17,7 @@
 #include <cstring>
 
 #include "common/base/util/bytes.h"
+#include "common/base/util/civil-time.h"
 #include "common/crypto/crypto.h"
 #include "common/base/util/text.h"
 #include "common/formats/compress/bzip2.h"
@@ -159,18 +160,6 @@ XarFile::Encoding encodingOf(const std::string &style) {
   return XarFile::UNKNOWN_ENCODING;
 }
 
-// Days since 1970-01-01 of a date of the proleptic Gregorian calendar.
-int64_t daysFromCivil(int64_t year, unsigned month, unsigned day) {
-  year -= month <= 2;
-  const int64_t era = (year >= 0 ? year : year - 399) / 400;
-  const unsigned yearOfEra = static_cast<unsigned>(year - era * 400);
-  const unsigned dayOfYear =
-      (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
-  const unsigned dayOfEra =
-      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
-  return era * 146097 + static_cast<int64_t>(dayOfEra) - 719468;
-}
-
 // Reads "YYYY-MM-DDTHH:MM:SS", optionally followed by "Z" (xar and bsdtar
 // write UTC) into seconds since 1970.
 bool parseTime(const std::string &text, int64_t &seconds) {
@@ -180,7 +169,7 @@ bool parseTime(const std::string &text, int64_t &seconds) {
       text[13] != ':' || text[16] != ':')
     return false;
 
-  int64_t number[6];
+  int number[6];
   static const size_t Starts[6] = {0, 5, 8, 11, 14, 17};
   static const size_t Lengths[6] = {4, 2, 2, 2, 2, 2};
 
@@ -201,9 +190,8 @@ bool parseTime(const std::string &text, int64_t &seconds) {
       number[3] > 23 || number[4] > 59 || number[5] > 60)
     return false;
 
-  seconds = daysFromCivil(number[0], static_cast<unsigned>(number[1]),
-                          static_cast<unsigned>(number[2])) * 86400 +
-            number[3] * 3600 + number[4] * 60 + number[5];
+  seconds = util::toSeconds({number[0], number[1], number[2], number[3],
+                             number[4], number[5]});
   return true;
 }
 

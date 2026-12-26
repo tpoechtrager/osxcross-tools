@@ -93,20 +93,6 @@ bool formatDate(double seconds, std::string &text) {
 // XML property lists
 //
 
-// The day count since 1970-01-01 of a date, after Howard Hinnant's
-// days_from_civil(), the inverse of util::toCivilTime().
-int64_t daysFromCivil(int64_t year, int64_t month, int64_t day) {
-  year -= month <= 2;
-  const int64_t era = (year >= 0 ? year : year - 399) / 400;
-  const int64_t yearOfEra = year - era * 400;
-  const int64_t dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) /
-                                5 +
-                            day - 1;
-  const int64_t dayOfEra =
-      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
-  return era * 146097 + dayOfEra - 719468;
-}
-
 // The date of an XML <date> in seconds since 2001-01-01 00:00:00 UTC, as
 // CoreFoundation reads it (measured with plutil on macOS 26). The text is
 // "[-]<year>-MM-DDTHH:MM:SSZ": any number of year digits and exactly two
@@ -156,7 +142,8 @@ bool parseDate(const std::string &text, double &seconds) {
                                             120, 151, 181, 212, 243,
                                             273, 304, 334, 365};
   const int64_t month = field[0];
-  int64_t days = daysFromCivil(fullYear, 1, 1);
+  int64_t days =
+      util::toSeconds({fullYear, 1, 1, 0, 0, 0}) / SecondsPerDay;
 
   if (month <= 13) {
     const bool leap = fullYear % 4 == 0 &&

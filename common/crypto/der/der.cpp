@@ -15,6 +15,7 @@
 
 #include <algorithm>
 
+#include "common/base/util/civil-time.h"
 #include "common/base/util/text.h"
 
 namespace der {
@@ -274,34 +275,6 @@ bool readDigits(const uint8_t *p, int count, int &value) {
   return true;
 }
 
-// Days since 1970-01-01 of a date in the proleptic Gregorian calendar
-// (Howard Hinnant's days_from_civil).
-int64_t daysFromCivil(int64_t year, unsigned month, unsigned day) {
-  year -= month <= 2;
-  const int64_t era = (year >= 0 ? year : year - 399) / 400;
-  const unsigned yearOfEra = static_cast<unsigned>(year - era * 400);
-  const unsigned dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 +
-                             day - 1;
-  const unsigned dayOfEra =
-      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
-  return era * 146097 + static_cast<int64_t>(dayOfEra) - 719468;
-}
-
-void civilFromDays(int64_t days, int64_t &year, unsigned &month,
-                   unsigned &day) {
-  days += 719468;
-  const int64_t era = (days >= 0 ? days : days - 146096) / 146097;
-  const unsigned dayOfEra = static_cast<unsigned>(days - era * 146097);
-  const unsigned yearOfEra = (dayOfEra - dayOfEra / 1460 +
-                              dayOfEra / 36524 - dayOfEra / 146096) / 365;
-  const unsigned dayOfYear =
-      dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
-  const unsigned mp = (5 * dayOfYear + 2) / 153;
-  day = dayOfYear - (153 * mp + 2) / 5 + 1;
-  month = mp < 10 ? mp + 3 : mp - 9;
-  year = static_cast<int64_t>(yearOfEra) + era * 400 + (month <= 2);
-}
-
 std::string twoDigits(unsigned value) {
   return std::string(1, static_cast<char>('0' + value / 10)) +
          static_cast<char>('0' + value % 10);
@@ -374,17 +347,14 @@ bool parseTime(const Element &element, int64_t &seconds) {
       minute > 59 || second > 60)
     return false;
 
-  const int64_t days = daysFromCivil(year, static_cast<unsigned>(month),
-                                     static_cast<unsigned>(day));
-  int64_t realYear;
-  unsigned realMonth, realDay;
-  civilFromDays(days, realYear, realMonth, realDay);
+  const util::CivilTime time = {year, month, day, hour, minute, second};
+  const int64_t value = util::toSeconds(time);
 
   // February 31 would be a day in March.
-  if (realDay != static_cast<unsigned>(day))
+  if (util::toCivilTime(value - second).day != day)
     return false;
 
-  seconds = days * 86400 + hour * 3600 + minute * 60 + second;
+  seconds = value;
   return true;
 }
 
@@ -577,24 +547,16 @@ util::Bytes utf8String(const std::string &text) {
 }
 
 util::Bytes time(int64_t seconds) {
-  int64_t days = seconds / 86400;
-  int64_t rest = seconds % 86400;
+  const util::CivilTime time = util::toCivilTime(seconds);
+  const bool utc = time.year >= 1950 && time.year < 2050;
+  std::string text = utc ? twoDigits(static_cast<unsigned>(time.year % 100))
+                         : std::to_string(time.year);
 
-  if (rest < 0) {
-    rest += 86400;
-    --days;
-  }
+  for (int value :
+       {time.month, time.day, time.hour, time.minute, time.second})
+    text += twoDigits(static_cast<unsigned>(value));
 
-  int64_t year;
-  unsigned month, day;
-  civilFromDays(days, year, month, day);
-  const bool utc = year >= 1950 && year < 2050;
-  std::string text = utc ? twoDigits(static_cast<unsigned>(year % 100))
-                         : std::to_string(year);
-  text += twoDigits(month) + twoDigits(day) +
-          twoDigits(static_cast<unsigned>(rest / 3600)) +
-          twoDigits(static_cast<unsigned>(rest / 60 % 60)) +
-          twoDigits(static_cast<unsigned>(rest % 60)) + "Z";
+  text += "Z";
   return encode(utc ? TagUTCTime : TagGeneralizedTime, util::toBytes(text));
 }
 

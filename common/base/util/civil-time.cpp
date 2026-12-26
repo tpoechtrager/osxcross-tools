@@ -48,4 +48,18 @@ CivilTime toCivilTime(int64_t seconds) {
   return time;
 }
 
+int64_t toSeconds(const CivilTime &time) {
+  // Howard Hinnant's days_from_civil().
+  const int64_t year = time.year - (time.month <= 2 ? 1 : 0);
+  const int64_t era = (year >= 0 ? year : year - 399) / 400;
+  const int64_t yearOfEra = year - era * 400;
+  const int64_t monthIndex = time.month > 2 ? time.month - 3 : time.month + 9;
+  const int64_t dayOfYear = (153 * monthIndex + 2) / 5 + time.day - 1;
+  const int64_t dayOfEra =
+      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+  const int64_t days = era * 146097 + dayOfEra - 719468;
+  return days * 86400 + static_cast<int64_t>(time.hour) * 3600 +
+         static_cast<int64_t>(time.minute) * 60 + time.second;
+}
+
 } // namespace util
