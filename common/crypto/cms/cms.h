@@ -69,13 +69,14 @@ bool signPackage(const x509::Identity &identity, const util::Bytes &content,
 
 struct SignedData {
   SignedData()
-      : signingTime(0), timestamp(0), hasCDHashes(false),
-        hasCDHashes2(false), detached(true),
+      : signingTime(0), hasSigningTime(false), timestamp(0),
+        hasCDHashes(false), hasCDHashes2(false), detached(true),
         hasSignedAttributes(false), strict(false) {}
 
   std::vector<x509::Certificate> certificates; // in the order of the CMS
   std::vector<x509::Certificate> chain; // the signer and its issuers
   int64_t signingTime;                  // 0 if there is none
+  bool hasSigningTime; // tells a time of 0 from none
   // The time of the time-stamp token in the unsigned attributes of the
   // signer, 0 if there is none. Only verify() checks the token.
   int64_t timestamp;

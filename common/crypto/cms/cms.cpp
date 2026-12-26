@@ -205,8 +205,8 @@ bool isSignatureAlgorithm(const std::string &oid, x509::KeyType keyType) {
 struct SignerInfo {
   SignerInfo()
       : contentTypeValues(0), messageDigestValues(0), signingTime(0),
-        hasCDHashes(false), hasCDHashes2(false), hasTimestampToken(false),
-        hasOtherUnsignedAttributes(false) {}
+        hasSigningTime(false), hasCDHashes(false), hasCDHashes2(false),
+        hasTimestampToken(false), hasOtherUnsignedAttributes(false) {}
 
   // IssuerAndSerialNumber, or the SubjectKeyIdentifier (version 3).
   util::Bytes issuer;
@@ -223,6 +223,7 @@ struct SignerInfo {
   util::Bytes messageDigest;
   size_t messageDigestValues;
   int64_t signingTime;
+  bool hasSigningTime;
   bool hasCDHashes;
   std::vector<util::Bytes> cdHashes;
   bool hasCDHashes2;
@@ -268,6 +269,8 @@ bool parseAttributes(const der::Element &attributes, SignerInfo &info) {
     } else if (oid == OIDSigningTime) {
       if (!der::parseTime(value, info.signingTime))
         return false;
+
+      info.hasSigningTime = true;
     } else if (oid == OIDCDHashes) {
       // What cannot be read becomes an entry that matches no CDHash.
       plist::Value root;
@@ -794,6 +797,7 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
   signer = data.signer;
   result.certificates = data.certificates;
   result.signingTime = signer.signingTime;
+  result.hasSigningTime = signer.hasSigningTime;
   result.timestamp = signer.hasTimestampToken
                          ? readTimestampTime(signer.timestampToken)
                          : 0;

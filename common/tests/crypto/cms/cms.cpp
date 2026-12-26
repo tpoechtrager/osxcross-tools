@@ -503,6 +503,21 @@ TEST("a time-stamp token with many certificates") {
   CHECK_EQ(result.chain.size(), 1u);
 }
 
+TEST("a signing time of 0 is a signing time") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const util::Bytes content = util::toBytes("code directory");
+  util::Bytes der;
+  std::string error;
+  REQUIRE(cms::sign(readIdentity(pki), content, hashesOf(content), 0, der,
+                    error));
+
+  cms::SignedData data;
+  CHECK(!data.hasSigningTime);
+  REQUIRE(cms::parse(der, data, error));
+  CHECK(data.hasSigningTime);
+  CHECK_EQ(data.signingTime, 0);
+}
+
 TEST("CMS signatures with a time-stamp token") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string tsa = harness::makeTestTSA();
