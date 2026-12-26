@@ -46,7 +46,7 @@ std::vector<size_t> entriesBelow(const Tree &tree, size_t top) {
 } // unnamed namespace
 
 bool packScripts(const Tree &tree, size_t top, std::vector<uint8_t> &packed,
-                 std::string &error) {
+                 std::string &error, int64_t maxTime) {
   const std::vector<size_t> below = entriesBelow(tree, top);
   std::map<FileKey, uint32_t> links;
   uint64_t bytes = 0;
@@ -82,7 +82,7 @@ bool packScripts(const Tree &tree, size_t top, std::vector<uint8_t> &packed,
                                   : "/" + info.path.substr(
                                               skip == 0 ? 0 : skip + 1));
     header.mtime = static_cast<uint64_t>(
-        std::max<int64_t>(info.modificationTime, 0));
+        std::max<int64_t>(std::min(info.modificationTime, maxTime), 0));
     uint32_t nlink = 1;
 
     if (info.type == platform::FILE_DIRECTORY) {

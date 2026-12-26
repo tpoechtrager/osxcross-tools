@@ -149,6 +149,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 |---|---|
 | `tree.h` | Collects the entries of a folder that goes into a package |
 | `cpio-entries.h` | Writes collected entries into a cpio archive, checking that the files did not change |
+| `payload.h` | The cpio payload of a folder, and what the Bom and `PackageInfo` say of it |
 | `scripts.h` | The `Scripts` member of a package |
 | `output.h` | Temporary files of members and the package that appears only when complete |
 

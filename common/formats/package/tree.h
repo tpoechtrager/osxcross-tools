@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "common/base/platform/tree.h"
+#include "common/base/util/regex.h"
 
 namespace package {
 
@@ -46,22 +47,37 @@ struct Tree {
   // The root first, then a directory before its entries, the names of each
   // directory sorted by their bytes.
   std::vector<Entry> entries;
+  std::vector<std::string> warnings; // of TreeRules::accept, without a name
+};
+
+// The filter that pkgbuild applies unless others are given.
+extern const char *const DefaultTreeFilter;
+
+// What TreeRules::accept says of an entry.
+enum Decision {
+  TAKE,
+  LEAVE_OUT, // with everything below; a 'reason' becomes a warning
+  REFUSE     // the collection fails with 'reason'
 };
 
 struct TreeRules {
   TreeRules() : maxEntries(10000000) {}
 
-  // Says whether an entry can go into the package; if not, the collection
-  // stops with the text of 'refusal'. May be empty.
-  std::function<bool(const Tree &tree, const Entry &entry,
-                     std::string &refusal)>
+  // An entry that one of these matches is left out with everything below it,
+  // and so is a directory that this leaves empty. They are matched against
+  // "./path"; one that matches "." fails the collection.
+  std::vector<util::Regex> filters;
+  // Says whether an entry that passed the filters can go into the package.
+  // May be empty.
+  std::function<Decision(const Tree &tree, const Entry &entry,
+                         std::string &reason)>
       accept;
   size_t maxEntries; // without the root
 };
 
 // Collects the folder 'root' (a link to a folder is followed). False with the
-// text of TreeRules::accept in 'refusal', or with what failed in 'error'; the
-// other one is empty.
+// reason of a refusal in 'refusal', or with what failed in 'error'; the other
+// one is empty. Entry::diskEntries counts also what is left out.
 bool collectTree(const std::string &root, const TreeRules &rules, Tree &tree,
                  std::string &refusal, std::string &error);
 

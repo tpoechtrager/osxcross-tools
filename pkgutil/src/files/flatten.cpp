@@ -91,8 +91,9 @@ bool isInScripts(const std::string &path) {
 }
 
 // The refusals of --flatten, checked while the tree is collected.
-bool acceptEntry(const package::Tree &, const package::Entry &entry,
-                 std::string &refusal) {
+package::Decision acceptEntry(const package::Tree &,
+                              const package::Entry &entry,
+                              std::string &refusal) {
   const platform::TreeEntry &info = entry.info;
   const std::string name = "'" + package::printablePath(info.path) + "'";
   const size_t level =
@@ -102,12 +103,12 @@ bool acceptEntry(const package::Tree &, const package::Entry &entry,
   if (level > archive::MaxXarDepth) {
     refusal = name + " is nested more than " +
               std::to_string(archive::MaxXarDepth) + " levels deep";
-    return false;
+    return package::REFUSE;
   }
 
   if (!isXmlText(entry.name)) {
     refusal = "the name of " + name + " is not UTF-8 text that XML can hold";
-    return false;
+    return package::REFUSE;
   }
 
   const bool inScripts = isInScripts(info.path);
@@ -118,7 +119,7 @@ bool acceptEntry(const package::Tree &, const package::Entry &entry,
       !inScripts && level <= 2) {
     refusal = name + " is a directory, as --expand-full writes it; use "
                      "--expand to get a payload that --flatten can pack";
-    return false;
+    return package::REFUSE;
   }
 
   // As Apple's pkgutil, at any depth. It follows a symbolic link there, which
@@ -126,22 +127,22 @@ bool acceptEntry(const package::Tree &, const package::Entry &entry,
   if (entry.name == "Scripts" && !inScripts &&
       info.type == platform::FILE_SYMLINK) {
     refusal = name + " is a symbolic link; --flatten does not follow it";
-    return false;
+    return package::REFUSE;
   }
 
   if (info.type == platform::FILE_SYMLINK && !isXmlText(info.link)) {
     refusal = "the target of the symbolic link " + name +
               " is not UTF-8 text that XML can hold";
-    return false;
+    return package::REFUSE;
   }
 
   if (info.type == platform::FILE_OTHER) {
     refusal = name +
               " is a FIFO, socket or device, which --flatten does not store";
-    return false;
+    return package::REFUSE;
   }
 
-  return true;
+  return package::TAKE;
 }
 
 // Whether --expand can open and write a package of these items, as far as the

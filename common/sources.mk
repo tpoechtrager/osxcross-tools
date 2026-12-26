@@ -81,6 +81,7 @@ MODULE_SRCS_formats = \
   formats/image/udif.cpp \
   formats/package/cpio-entries.cpp \
   formats/package/output.cpp \
+  formats/package/payload.cpp \
   formats/package/scripts.cpp \
   formats/package/tree.cpp
 

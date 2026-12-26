@@ -67,12 +67,12 @@ TEST("a refused entry or too many entries stop the collection") {
   std::string refusal, error;
   package::TreeRules rules;
   rules.accept = [](const package::Tree &, const package::Entry &entry,
-                    std::string &refusal) {
+                    std::string &reason) {
     if (entry.name != "c")
-      return true;
+      return package::TAKE;
 
-    refusal = "no " + entry.info.path;
-    return false;
+    reason = "no " + entry.info.path;
+    return package::REFUSE;
   };
   CHECK(!package::collectTree(root, rules, tree, refusal, error));
   CHECK_EQ(refusal, "no b/c");
@@ -87,4 +87,62 @@ TEST("a refused entry or too many entries stop the collection") {
   CHECK(!package::collectTree(root + "/missing", rules, tree, refusal,
                               error));
   CHECK_CONTAINS(error, root + "/missing: ");
+}
+
+TEST("filters leave out entries and the directories they empty") {
+  const std::string root = makeTree("package-tree-filtered");
+  REQUIRE(ut::makeDirs(root + "/empty"));
+  REQUIRE(ut::makeDirs(root + "/e/.git/x"));
+  REQUIRE(ut::makeDirs(root + "/f/g"));
+  REQUIRE(ut::writeFile(root + "/f/g/.DS_Store", ""));
+  REQUIRE(ut::writeFile(root + "/b/.gitignore", ""));
+  package::TreeRules rules;
+  rules.filters.resize(2);
+  REQUIRE(rules.filters[0].compile(package::DefaultTreeFilter));
+  REQUIRE(rules.filters[1].compile("^\\./b/c$"));
+  package::Tree tree;
+  std::string refusal, error;
+  REQUIRE(package::collectTree(root, rules, tree, refusal, error));
+  std::vector<std::string> paths;
+
+  for (const package::Entry &entry : tree.entries) {
+    paths.push_back(entry.info.path);
+
+    if (entry.parent != package::NoParent)
+      CHECK_EQ(tree.entries[entry.parent].info.path,
+               entry.info.path.substr(
+                   0, entry.info.path.size() -
+                          std::min(entry.info.path.size(),
+                                   entry.name.size() + 1)));
+  }
+
+  // "e" and "f" are empty because of the filter, "empty" was empty before.
+  CHECK(paths == std::vector<std::string>(
+                     {"", "a", "b", "b/.gitignore", "b/z", "empty", "link"}));
+  CHECK_EQ(tree.entries[0].diskEntries, 6u);
+  CHECK_EQ(tree.entries[2].diskEntries, 3u);
+
+  rules.filters.resize(1);
+  REQUIRE(rules.filters[0].compile("^\\.$"));
+  CHECK(!package::collectTree(root, rules, tree, refusal, error));
+  CHECK_EQ(refusal, "a filter leaves out the whole folder");
+}
+
+TEST("an entry can be left out with a warning") {
+  const std::string root = makeTree("package-tree-left-out");
+  package::TreeRules rules;
+  rules.accept = [](const package::Tree &, const package::Entry &entry,
+                    std::string &reason) {
+    if (entry.name != "b")
+      return package::TAKE;
+
+    reason = "no b";
+    return package::LEAVE_OUT;
+  };
+  package::Tree tree;
+  std::string refusal, error;
+  REQUIRE(package::collectTree(root, rules, tree, refusal, error));
+  CHECK_EQ(tree.entries.size(), size_t(3));
+  CHECK_EQ(tree.entries[0].diskEntries, 3u);
+  CHECK(tree.warnings == std::vector<std::string>({"no b"}));
 }

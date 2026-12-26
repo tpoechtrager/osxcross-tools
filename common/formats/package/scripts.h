@@ -32,9 +32,9 @@ const uint64_t MaxScriptsBytes = 1u << 30;
 
 // Packs the folder 'top' of the tree into 'packed'. The owner is 0:0, so that
 // the same folder gives the same bytes for every user; the times are those of
-// the files. Fails for more than MaxScriptsBytes of files.
+// the files, cut to 'maxTime'. Fails for more than MaxScriptsBytes of files.
 bool packScripts(const Tree &tree, size_t top, std::vector<uint8_t> &packed,
-                 std::string &error);
+                 std::string &error, int64_t maxTime = INT64_MAX);
 
 } // namespace package
 
