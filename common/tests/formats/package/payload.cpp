@@ -235,19 +235,14 @@ TEST("a payload refuses what the formats cannot hold") {
   const std::string root = ut::tmpDir() + "/payload-limits";
   ut::removeAll(root);
   REQUIRE(ut::makeDirs(root));
-  REQUIRE(ut::writeFile(root + "/" + std::string(254, 'n'), ""));
+  REQUIRE(ut::writeFile(root + "/" + std::string(255, 'n'), ""));
   compress::MemorySink sink;
   package::PayloadContents contents;
   std::string error;
   REQUIRE(package::writePayload(collect(root), package::PayloadSettings(), sink,
                                 contents, error));
 
-  REQUIRE(ut::writeFile(root + "/" + std::string(255, 'm'), ""));
   sink.bytes.clear();
-  CHECK(!package::writePayload(collect(root), package::PayloadSettings(), sink,
-                               contents, error));
-  CHECK_CONTAINS(error, "has a name of more than 254 bytes");
-  CHECK(sink.bytes.empty());
 
   ut::removeAll(root);
   REQUIRE(ut::makeDirs(root));

@@ -34,8 +34,9 @@ namespace {
 // Limits of the fields of a cpio archive in the odc format.
 const uint64_t MaxCpioValue = 0777777;           // six octal digits
 const uint64_t MaxCpioFileSize = 077777777777ull; // eleven
-// Apple's pkgbuild leaves out a file of a longer name without a word.
-const size_t MaxNameLength = 254;
+// Installer unpacks names up to this length. Apple's pkgbuild leaves out a file
+// with a name of 255 bytes without a message.
+const size_t MaxNameLength = 255;
 
 typedef std::pair<uint64_t, uint64_t> FileKey;
 
@@ -169,7 +170,7 @@ bool checkLimits(const Tree &tree, const PayloadSettings &settings,
     const char *reason = nullptr;
 
     if (entry.name.size() > MaxNameLength)
-      reason = "has a name of more than 254 bytes";
+      reason = "has a name of more than 255 bytes";
     else if (getName(info).size() >= MaxCpioValue)
       reason = "has a path that is too long";
     else if (time < 0 || time > int64_t(UINT32_MAX))
@@ -403,7 +404,7 @@ private:
     const std::string shown = "'" + printablePath(info.path) + "'";
 
     if (name.size() > MaxNameLength) {
-      error = shown + " has extended attributes and a name of more than 252 "
+      error = shown + " has extended attributes and a name of more than 253 "
                       "bytes";
       return false;
     }

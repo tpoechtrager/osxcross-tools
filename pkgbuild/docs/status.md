@@ -29,7 +29,7 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | Case | Apple | Here |
 |---|---|---|
 | Owner of names with composed characters such as `ä` | the owner of your file (a defect) | `root:wheel` |
-| Name of 255 bytes | left out of the payload without a message | error |
+| Name of 255 bytes | left out of the payload without a message | packed, installed on macOS 27 |
 | FIFO in the folder | hangs | error |
 | Socket in the folder | left out without a message | left out with a warning |
 | Real file whose name starts with `._` | in the `Bom`, not in the payload | in neither, with a warning |
