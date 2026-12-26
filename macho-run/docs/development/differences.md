@@ -171,6 +171,10 @@ a function the runtime lacks does not start, and the message names the function.
 - The pool starts another worker only when one blocks in libdispatch itself.  
   A worker that blocks in `read`, `sleep` or a mutex is not replaced.
 - `dispatch_write` to a pipe without a reader raises `SIGPIPE`.
+- A program that has used a queue and leaves `main` with `pthread_exit` ends when its work is done  
+  and its workers have been idle for 5 seconds. An active timer or source keeps it running.  
+  On macOS 27.3.1 this depends on the number of workers that the kernel has started.  
+  The same program can end at once and lose its blocks, end after 5 seconds, or never end.
 
 ## Objective-C and Foundation
 

@@ -2,8 +2,8 @@
    pthread_exit. The manager does not keep it running once nothing is left that it waits for. While there is something,
    the program goes on, also after the workers have ended, which they do after 5 s without work: hence the waits of 6 s.
    Each case runs in a child of fork, all at the same time.
-   macOS 27.3.1 agrees in "after", "main" and "cancel". It ends the programs of "late", "period", "read" and "mach"
-   sooner, depending on which of its workers exist, so the output is not compared with macOS there. */
+   macOS 27.3.1 agrees in "after". Otherwise the end depends there on how many workers the kernel has started: the same
+   program ends at once with work left, ends after 5 s or stays for ever. So the output does not come from macOS. */
 #include <dispatch/dispatch.h>
 #include <mach/mach.h>
 #include <pthread.h>

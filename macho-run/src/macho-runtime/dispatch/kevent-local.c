@@ -12,7 +12,7 @@
 
    After pthread_exit in main, the manager thread keeps the program running while it waits for something: a timer, a
    descriptor or a port, or a source whose filter fails here and that never fires. On macOS (27.3.1), sources do not:
-   the program ends with the last worker of the kernel, at once or some seconds later. */
+   whether and when the program ends depends on how many workers the kernel has started. */
 #include "../include/emu-fork.h"
 #include <errno.h>
 #include <limits.h>

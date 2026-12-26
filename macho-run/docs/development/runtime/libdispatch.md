@@ -34,7 +34,8 @@ It only jumps ahead when all threads wait in `emu_fwait`, not while one waits in
 
 When `main` leaves with `pthread_exit`, the program ends with its last thread.  
 The manager thread never ends, so it does not count while no timer or source is active.  
-With an active timer or source the program goes on, but macOS can end it before the timer fires.
+With an active timer or source the program goes on.  
+See [Differences from macOS](../differences.md#libdispatch) for what macOS does.
 
 ## Debugging
 
