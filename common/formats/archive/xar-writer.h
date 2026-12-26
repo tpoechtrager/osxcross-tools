@@ -1,0 +1,93 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_COMMON_FORMATS_ARCHIVE_XAR_WRITER_H
+#define OSXCROSS_COMMON_FORMATS_ARCHIVE_XAR_WRITER_H
+
+// Writes XAR archives. The caller builds the table of contents and asks for a
+// range of the heap for each <data> and <ea> element of it, with a function
+// that writes the bytes. The offsets are final when they are given out. The
+// table is finished before the first byte of the output is written.
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "common/base/xml/element.h"
+#include "common/formats/compress/sink.h"
+
+namespace archive {
+
+// A time as <creation-time> and the times of the files have it, without the
+// "Z" that pkgutil appends and productsign and pkgbuild leave out.
+std::string formatXarTime(int64_t seconds);
+
+xml::Element makeXarElement(const std::string &name,
+                            const std::string &text = std::string());
+
+// What a <data> or <ea> element says of its bytes.
+struct XarStored {
+  uint64_t length;              // in the heap
+  uint64_t size;                // after decoding
+  std::string encoding;         // the "style", "application/octet-stream"
+  std::string archivedSha1;     // of the bytes in the heap, hexadecimal
+  std::string extractedSha1;    // of the decoded bytes
+};
+
+// The element <'tag'> (data or ea) for 'stored' at 'offset' of the heap.
+xml::Element makeXarData(const std::string &tag, const XarStored &stored,
+                         uint64_t offset);
+
+class XarWriter {
+public:
+  // Writes the bytes of one range; returns false with a reason in 'error'.
+  typedef std::function<bool(compress::Sink &output, std::string &error)>
+      Content;
+
+  XarWriter();
+
+  // Reserves 'length' bytes of the heap behind the ranges before and returns
+  // their offset. write() calls 'content' for them, in this order.
+  uint64_t addData(uint64_t length, const Content &content);
+
+  // The same for bytes that are kept in memory.
+  uint64_t addData(std::vector<uint8_t> data);
+
+  // Finishes the table: 'root' is <xar> with a <toc> child that holds the
+  // elements of the files; <creation-time> 'creationTime' and <checksum> are
+  // put in front of them. Fails for a table that is larger than
+  // MaxXarTocSize.
+  bool prepare(xml::Element root, const std::string &creationTime,
+               std::string &error);
+
+  // Writes the header, the table, its checksum and the heap. Call it after
+  // prepare(). The output is not complete if it fails.
+  bool write(compress::Sink &output, std::string &error) const;
+
+private:
+  struct Range {
+    uint64_t length;
+    Content content;
+  };
+
+  uint64_t end; // of the heap so far
+  std::vector<Range> ranges;
+  std::vector<uint8_t> head; // header, table and checksum
+};
+
+} // namespace archive
+
+#endif // OSXCROSS_COMMON_FORMATS_ARCHIVE_XAR_WRITER_H

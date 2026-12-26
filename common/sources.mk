@@ -44,6 +44,7 @@ MODULE_SRCS_formats = \
   formats/archive/tar.cpp \
   formats/archive/xar-member.cpp \
   formats/archive/xar-sign.cpp \
+  formats/archive/xar-writer.cpp \
   formats/archive/xar.cpp \
   formats/archive/xar-signature.cpp \
   formats/archive/xar-ticket.cpp \
