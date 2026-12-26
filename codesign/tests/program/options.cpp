@@ -54,6 +54,28 @@ TEST("unknown, ambiguous and incomplete options") {
   }
 }
 
+TEST("--version, which no abbreviation selects") {
+  ut::RunResult result = harness::runCodesign({"--version"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, "codesign unknown commit (built unknown)\n");
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(harness::runCodesign({"-v", "--version", "x"}).out, result.out);
+
+  result = harness::runCodesign({"--version=1"});
+  CHECK_EQ(result.exitCode, 2);
+  CHECK_CONTAINS(result.err,
+                 "codesign: option `--version' doesn't allow an argument");
+
+  // As before --version: --veri is --verify, --vers is unknown.
+  result = harness::runCodesign({"--vers"});
+  CHECK_CONTAINS(result.err, "unrecognized option `--vers'");
+  result = harness::runCodesign({"--veri", "does-not-exist"});
+  CHECK_CONTAINS(result.err, "does-not-exist");
+
+  result = harness::runCodesign({"--", "--version"});
+  CHECK_CONTAINS(result.err, "Usage: codesign");
+}
+
 TEST("options of Apple that only work on macOS are named and rejected") {
   for (const std::vector<std::string> &args :
        std::vector<std::vector<std::string>>{

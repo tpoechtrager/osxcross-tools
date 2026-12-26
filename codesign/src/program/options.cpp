@@ -18,6 +18,7 @@
 #include <iostream>
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/build-info.h"
 #include "policy/names.h"
 #include "common/codesign/signature/code-directory.h"
 
@@ -45,7 +46,8 @@ void printUsage() {
                "       codesign -d [options] path ... # display contents\n"
                "       codesign -h pid ... # display hosting paths\n"
                "       codesign --validate-constraint path ... # check the "
-               "supplied constraint plist\n";
+               "supplied constraint plist\n"
+               "       codesign --version # show the commit and build date\n";
 }
 
 namespace {
@@ -419,6 +421,16 @@ int parseOptions(int argc, char **argv, Options &options) {
       if (equals != std::string::npos) {
         value = arg + 2 + equals + 1;
         name.erase(equals);
+      }
+
+      // Not in OptionTable: only the complete name, so that the
+      // abbreviations keep their meaning.
+      if (name == "version") {
+        if (value)
+          return usageError("option `--version' doesn't allow an argument");
+
+        std::cout << util::formatBuildInfo("codesign");
+        return 0;
       }
 
       bool ambiguous = false;

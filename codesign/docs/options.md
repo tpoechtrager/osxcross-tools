@@ -76,6 +76,7 @@ You can pass several files or apps. `codesign` stops at the first one that fails
 | `--bundle-version <version>` | Use this version of a framework. |
 | `--file-list <file>` | When signing or showing, append the names of the files with the signature. |
 | `--continue` | Go on with the next file after an error. |
+| `--version` | Print the commit and the build date (extension). |
 
 ## Environment variables
 

@@ -48,6 +48,8 @@ include $(COMMON)/library.mk
 .PHONY: all install check fuzz clean FORCE
 all: $(ROOT)/codesign$(EXE)
 
+include $(COMMON)/build-info.mk
+
 # Objects are rebuilt if the compiler or its flags change.
 $(OBJ)/.config: export CS_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)|$(COMMON_LIB_LIBS)
 $(OBJ)/.config: FORCE
