@@ -156,7 +156,7 @@ TEST("a wrong command line shows the usage of Apple's productsign") {
 TEST("--version, which no abbreviation selects") {
   harness::Result result = harness::runTool({"--version"});
   CHECK_EQ(result.status, 0);
-  CHECK_EQ(result.out, "productsign unknown commit (built unknown)\n");
+  CHECK_EQ(result.out, "OSXCross productsign unknown commit (built unknown)\n");
   CHECK_EQ(result.err, "");
   result = harness::runTool({"--version=1"});
   CHECK_EQ(result.status, 1);

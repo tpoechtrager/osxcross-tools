@@ -225,7 +225,7 @@ expectNothing "no change after make in the tools"
 # for the file itself).
 for tool in $tools; do
   case $("$src/$tool/$tool" --version) in
-  "$tool unknown commit (built "????-??-??")") echo "ok   $tool --version" ;;
+  "OSXCross $tool unknown commit (built "????-??-??")") echo "ok   $tool --version" ;;
   *) fail "$tool --version without a commit" ;;
   esac
 done
@@ -238,7 +238,7 @@ if command -v git >/dev/null 2>&1; then
   expect "a new commit: one file of each tool" 8 "$all"
   for tool in $tools; do
     case $("$src/$tool/$tool" --version) in
-    "$tool "????????" (built "*"/commit/"*) ;;
+    "OSXCross $tool "????????" (built "*"/commit/"*) ;;
     *) fail "$tool --version with a commit" ;;
     esac
   done

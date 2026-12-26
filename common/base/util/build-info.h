@@ -32,7 +32,8 @@ struct BuildInfo {
   const char *date;
 };
 
-// The text of --version for the program 'name', with a final line feed. The
+// The text of --version for the program 'name', with a final line feed. It
+// starts with "OSXCross", because several tools have the name of Apple's. The
 // link to the commit is left out if the commit is unknown.
 std::string formatBuildInfo(const std::string &name, const BuildInfo &info);
 

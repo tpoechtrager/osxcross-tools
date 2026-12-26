@@ -57,7 +57,7 @@ TEST("unknown, ambiguous and incomplete options") {
 TEST("--version, which no abbreviation selects") {
   ut::RunResult result = harness::runCodesign({"--version"});
   CHECK_EQ(result.exitCode, 0);
-  CHECK_EQ(result.out, "codesign unknown commit (built unknown)\n");
+  CHECK_EQ(result.out, "OSXCross codesign unknown commit (built unknown)\n");
   CHECK_EQ(result.err, "");
   CHECK_EQ(harness::runCodesign({"-v", "--version", "x"}).out, result.out);
 

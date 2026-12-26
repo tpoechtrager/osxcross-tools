@@ -73,7 +73,8 @@ TEST("--version prints the same through the link; -version is Apple's") {
     ut::RunResult result =
         harness::runProgram({"--version"}, dir, {}, program);
     CHECK_EQ(result.exitCode, 0);
-    CHECK_EQ(result.out, "xc-project-build unknown commit (built unknown)\n");
+    CHECK_EQ(result.out, "OSXCross xc-project-build unknown commit "
+                         "(built unknown)\n");
     CHECK_EQ(result.err, "");
   }
 

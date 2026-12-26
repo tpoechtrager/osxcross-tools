@@ -553,7 +553,7 @@ TEST("the usage, abbreviations and the receipt commands") {
 
   result = harness::runTool({"--version", "--bogus"});
   CHECK_EQ(result.status, 0);
-  CHECK_EQ(result.out, "pkgutil unknown commit (built unknown)\n");
+  CHECK_EQ(result.out, "OSXCross pkgutil unknown commit (built unknown)\n");
   CHECK_EQ(result.err, "");
   result = harness::runTool({"--version=1"});
   CHECK_EQ(result.status, 1);

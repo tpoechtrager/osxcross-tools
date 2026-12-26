@@ -103,7 +103,7 @@ src=$work/src
 newTree "$src"
 
 build "$src"
-check "no Git" "tool unknown commit (built $today)" "$("$src/tool")"
+check "no Git" "OSXCross tool unknown commit (built $today)" "$("$src/tool")"
 build "$src"
 check "no Git: no change" "" "$(done_)"
 
@@ -114,7 +114,7 @@ short=$(printf %.8s "$head")
 sleep 1
 build "$src"
 check "new commit: built again" "$again" "$(done_)"
-check "commit" "tool $short (built $today)
+check "commit" "OSXCross tool $short (built $today)
 $url/$head" "$("$src/tool")"
 build "$src"
 check "commit: no change" "" "$(done_)"
@@ -133,7 +133,7 @@ check "untracked file: no change" "" "$(done_)"
 sleep 1
 echo '// changed' >> "$src/main.cpp"
 build "$src"
-check "modified: built again" "tool $short (modified; built $today)
+check "modified: built again" "OSXCross tool $short (modified; built $today)
 $url/$head" "$("$src/tool")"
 build "$src"
 check "modified: no change" "" "$(done_)"
@@ -147,7 +147,7 @@ sleep 1
 SOURCE_DATE_EPOCH=0
 export SOURCE_DATE_EPOCH
 build "$src"
-check "SOURCE_DATE_EPOCH=0" "tool $short (built 1970-01-01)
+check "SOURCE_DATE_EPOCH=0" "OSXCross tool $short (built 1970-01-01)
 $url/$head" "$("$src/tool")"
 build "$src"
 check "SOURCE_DATE_EPOCH: no change" "" "$(done_)"
@@ -157,7 +157,7 @@ for pair in 951868799:2000-02-29 951868800:2000-03-01 \
   sleep 1
   SOURCE_DATE_EPOCH=${pair%:*}
   build "$src"
-  check "SOURCE_DATE_EPOCH=${pair%:*}" "tool $short (built ${pair#*:})
+  check "SOURCE_DATE_EPOCH=${pair%:*}" "OSXCross tool $short (built ${pair#*:})
 $url/$head" "$("$src/tool")"
 done
 
@@ -195,7 +195,7 @@ mkdir -p "$work/outer" && newTree "$work/outer/tools" &&
   (cd "$work/outer" && git init -q . && git add . &&
     git commit -q -m outer) || exit 1
 build "$work/outer/tools"
-check "inside another repository" "tool unknown commit (built $today)" \
+check "inside another repository" "OSXCross tool unknown commit (built $today)" \
   "$("$work/outer/tools/tool")"
 
 mkdir -p "$work/root" && newTree "$work/root" && rm "$work/root/.gitattributes" &&
@@ -203,7 +203,7 @@ mkdir -p "$work/root" && newTree "$work/root" && rm "$work/root/.gitattributes" 
   exit 1
 build "$work/root"
 check "repository without the tools' .gitattributes" \
-  "tool unknown commit (built $today)" "$("$work/root/tool")"
+  "OSXCross tool unknown commit (built $today)" "$("$work/root/tool")"
 
 # git archive writes the commit into build-commit, which counts in another
 # repository, too.
@@ -211,7 +211,7 @@ mkdir -p "$work/outer/archive" &&
   (cd "$src" && git archive HEAD) | (cd "$work/outer/archive" && tar -xf -) ||
   exit 1
 build "$work/outer/archive"
-check "git archive" "tool $short (built $today)
+check "git archive" "OSXCross tool $short (built $today)
 $url/$head" "$("$work/outer/archive/tool")"
 
 echo "check-build-info: $checks checks, $failures failed"

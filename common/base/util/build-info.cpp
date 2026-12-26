@@ -31,7 +31,7 @@ BuildInfo programInfo = {"", false, "unknown"};
 
 std::string formatBuildInfo(const std::string &name, const BuildInfo &info) {
   const std::string commit = info.commit;
-  std::string text = name + " ";
+  std::string text = "OSXCross " + name + " ";
 
   if (commit.empty())
     text += "unknown commit";

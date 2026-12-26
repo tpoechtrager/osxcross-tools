@@ -65,7 +65,7 @@ make install PREFIX="$HOME/.local"
 Every tool, `macho-run` too, prints the commit and the date of its build with `--version`:
 
 ```text
-xc-unpack a3417333 (built 2026-12-26)
+OSXCross xc-unpack a3417333 (built 2026-12-26)
 https://github.com/tpoechtrager/osxcross-tools/commit/<full hash>
 ```
 
