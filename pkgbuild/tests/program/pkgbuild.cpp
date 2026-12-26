@@ -358,3 +358,102 @@ TEST("--component packs bundles, and one gives identifier and version") {
   result = run({"--component", one, one + "/a.pkg"});
   CHECK_CONTAINS(result.err, "cannot be written into a packed component");
 }
+
+TEST("--compression latest gives pbzx from 10.10 on") {
+  const Setup setup;
+  const auto pack = [&](std::vector<std::string> extra) {
+    std::vector<std::string> args = {"--root", setup.root, "--identifier",
+                                     "i", setup.output};
+    args.insert(args.begin(), extra.begin(), extra.end());
+    return run(args);
+  };
+  const auto payloadStart = [&]() {
+    const std::string bytes = read(setup.output);
+    return bytes.find("pbzx") == std::string::npos ? "gzip" : "pbzx";
+  };
+  const struct {
+    const char *version;
+    const char *payload;
+  } cases[] = {{"10.9", "gzip"},  {"10.10", "pbzx"}, {"11", "pbzx"},
+               {"26.4", "pbzx"},  {" 12.0", "gzip"}};
+
+  for (const auto &test : cases) {
+    ut::Context context(test.version);
+    CHECK_EQ(pack({"--compression", "latest", "--min-os-version",
+                   test.version})
+                 .status,
+             0);
+    CHECK_EQ(payloadStart(), std::string(test.payload));
+    CHECK_EQ(setup.check().info.minimumSystemVersion, test.version);
+  }
+
+  CHECK_EQ(pack({"--min-os-version", "12.0"}).status, 0);
+  CHECK_EQ(payloadStart(), std::string("gzip"));
+  CHECK_EQ(pack({"--compression", "legacy"}).status, 0);
+
+  harness::Result result = pack({"--compression", "latest"});
+  CHECK_EQ(result.status, 64);
+  CHECK_CONTAINS(result.err, "you must specify [--min-os-version]");
+  result = pack({"--compression", "max"});
+  CHECK_EQ(result.status, 64);
+  CHECK_EQ(result.err, "pkgbuild: Unknown argument to --compression.\n");
+
+  for (const char *version : {"9", "0", "abc", "12.x", ""}) {
+    ut::Context context(version);
+    result = pack({"--min-os-version", version});
+    CHECK_EQ(result.status, 64);
+    CHECK_CONTAINS(result.err, "--min-os-version is invalid");
+  }
+}
+
+TEST("--prior gives identifier, location and the next version") {
+  const Setup setup;
+  const std::string prior = setup.dir + "/prior.pkg";
+  const std::string bundle = setup.dir + "/A.app";
+  writeBundle(bundle, "o.bundle", "4");
+  CHECK_EQ(run({"--root", setup.root, "--identifier", "o.prior", "--version",
+                "2.5.0", "--install-location", "/opt/p", prior})
+               .status,
+           0);
+
+  harness::Result result =
+      run({"--component", bundle, "--prior", prior, setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out,
+                 "pkgbuild: Set package identifier to o.prior from prior "
+                 "package\n"
+                 "pkgbuild: Set package version to 3 by incrementing prior "
+                 "package version\n"
+                 "pkgbuild: Set install location to /opt/p from prior "
+                 "package\n");
+  harness::CheckedPackage package = setup.check();
+  CHECK_EQ(package.info.identifier, "o.prior");
+  CHECK_EQ(package.info.version, "3");
+  CHECK_EQ(package.info.installLocation, "/opt/p");
+
+  result = run({"--root", setup.root, "--identifier", "i", "--version", "9",
+                "--install-location", "/x", "--prior", prior, setup.output});
+  package = setup.check();
+  CHECK_EQ(package.info.identifier, "i");
+  CHECK_EQ(package.info.version, "9");
+  CHECK_EQ(package.info.installLocation, "/x");
+
+  const struct {
+    const char *version;
+    const char *next;
+  } cases[] = {{"abc", "1"}, {"10abc", "11"}, {"-3", "-2"},
+               {"9999999999", "1410065408"}};
+
+  for (const auto &test : cases) {
+    ut::Context context(test.version);
+    run({"--root", setup.root, "--identifier", "a", "--version", test.version,
+         prior});
+    run({"--root", setup.root, "--prior", prior, setup.output});
+    CHECK_EQ(setup.check().info.version, test.next);
+  }
+
+  result = run({"--root", setup.root, "--prior", setup.root + "/opt/tool/run",
+                setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "Could not load prior package at \"");
+}

@@ -18,7 +18,8 @@ The packages were compared with those of `pkgbuild` of macOS 27.
 | `--filter` | ✅ | |
 | Hard links, symbolic links, set-ID and sticky bits | ✅ | |
 | Extended attributes | ⚠️ | none on OpenBSD and Windows |
-| `--compression`, `--min-os-version`, `--prior` | ❌ | gzip only |
+| `--prior`, `--min-os-version` | ✅ | |
+| `--compression legacy` or `latest` | ⚠️ | `latest` gives pbzx from 10.10 on, also where Apple uses LZFSE (26.4 on); not yet installed on a Mac |
 | `--large-payload` | ❌ | a file of 8 GiB or more is refused |
 | `--sign` | ❌ | sign with [productsign](../../productsign/README.md) |
 | Windows | ⚠️ | `--nopayload` without `--scripts` only: Windows has no executable bit |

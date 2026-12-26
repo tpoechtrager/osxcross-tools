@@ -28,7 +28,9 @@ const char *const Usage =
     "<path>,\n"
     "         --scripts <directory>, --ownership "
     "recommended|preserve|preserve-other,\n"
-    "         --component-plist <path>, --filter <regex>, --quiet\n\n";
+    "         --component-plist <path>, --filter <regex>, --prior <package>,\n"
+    "         --compression legacy|latest, --min-os-version <version>, "
+    "--quiet\n\n";
 
 namespace {
 
@@ -39,10 +41,10 @@ const util::LongOption Known[] = {
     {"ownership", true},     {"filter", true},
     {"quiet", false},        {"component", true},
     {"component-plist", true}, {"analyze", false},
-    // Apple's other options. They are known so that the abbreviations are
-    // ambiguous as with Apple's, and refused.
     {"prior", true},         {"compression", true},
     {"min-os-version", true},
+    // Apple's other options. They are known so that the abbreviations are
+    // ambiguous as with Apple's, and refused.
     {"large-payload", false}, {"sign", true},
     {"timestamp", false},    {"keychain", true},
     {"cert", true},
@@ -71,6 +73,14 @@ bool apply(const std::string &name, const std::string &value,
     options.componentPropertyList = value;
   } else if (name == "analyze") {
     options.analyze = true;
+  } else if (name == "prior") {
+    options.prior = value;
+  } else if (name == "compression") {
+    options.hasCompression = true;
+    options.compression = value;
+  } else if (name == "min-os-version") {
+    options.hasMinimumVersion = true;
+    options.minimumVersion = value;
   } else if (name == "nopayload") {
     options.noPayload = true;
   } else if (name == "identifier") {

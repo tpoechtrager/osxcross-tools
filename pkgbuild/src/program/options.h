@@ -36,7 +36,8 @@ struct Options {
       : version(false), hasIdentifier(false), hasInstallLocation(false),
         hasPackageVersion(false), noPayload(false), analyze(false),
         quiet(false),
-        ownership(package::OWNERSHIP_RECOMMENDED) {}
+        ownership(package::OWNERSHIP_RECOMMENDED), hasCompression(false),
+        hasMinimumVersion(false) {}
 
   bool version; // --version alone: of this program
   bool hasIdentifier;
@@ -54,6 +55,11 @@ struct Options {
   bool quiet;
   package::Ownership ownership;
   std::vector<std::string> filters;
+  std::string prior;        // empty without --prior
+  bool hasCompression;
+  std::string compression;
+  bool hasMinimumVersion;
+  std::string minimumVersion; // --min-os-version
   std::string output;
 };
 

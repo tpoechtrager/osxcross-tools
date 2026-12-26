@@ -12,6 +12,8 @@ See [What works and what does not](docs/status.md).
 - [Building a package](#building-a-package)
 - [Applications and other bundles](#applications-and-other-bundles)
 - [Scripts](#scripts)
+- [Compression and minimum system version](#compression-and-minimum-system-version)
+- [Updates](#updates)
 - [Reproducible packages](#reproducible-packages)
 - [License](#license)
 
@@ -65,6 +67,22 @@ The keys are those of Apple's `pkgbuild`. A key that is missing means off.
 The installer runs `preinstall` before and `postinstall` after the installation.
 
 `--nopayload` builds a package without files, only with scripts.
+
+## Compression and minimum system version
+
+The payload is compressed with gzip. For macOS 10.10 and later, pbzx is smaller:
+
+```sh
+./pkgbuild --root root --identifier org.example.tool \
+  --min-os-version 12.0 --compression latest Tool.pkg
+```
+
+`--min-os-version` alone records the oldest system that may install the package.
+
+## Updates
+
+`--prior <package>` takes identifier and install location from an earlier package and counts its  
+version up by one. Options that are given win.
 
 ## Reproducible packages
 

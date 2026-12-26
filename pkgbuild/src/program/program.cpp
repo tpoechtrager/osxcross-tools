@@ -23,6 +23,8 @@
 #include "common/formats/package/component-package.h"
 #include "common/formats/package/output.h"
 #include "common/formats/package/scripts.h"
+#include "program/compression.h"
+#include "program/identity.h"
 #include "program/messages.h"
 #include "program/options.h"
 #include "program/payload-source.h"
@@ -177,26 +179,6 @@ bool compileFilters(const Options &options, package::TreeRules &rules,
   return true;
 }
 
-// Identifier and version: those of the options, else of a single component.
-std::string setIdentity(const Options &options, const PayloadSource &source,
-                        package::PackageInfo &info) {
-  if (!options.hasIdentifier && !source.hasSingleComponent)
-    return "No package identifier specified and not exactly one component to "
-           "derive it from.";
-
-  info.identifier =
-      options.hasIdentifier ? options.identifier : source.component.id;
-
-  if (options.hasPackageVersion)
-    info.version = options.packageVersion;
-  else if (options.hasIdentifier)
-    info.version = "0";
-  else
-    info.version = package::packageVersion(source.component);
-
-  return info.identifier.empty() ? "the identifier is empty." : std::string();
-}
-
 void printTopLevelScripts(const std::vector<package::PackageScript> &scripts,
                           std::ostream &out) {
   for (const package::PackageScript &script : scripts)
@@ -257,6 +239,16 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   if (platform::getEnvironment("SOURCE_DATE_EPOCH", value) && !value.empty())
     settings.payloadSettings.maxTime = time;
 
+  if (!applyCompression(options, settings, err))
+    return CompressionExitCode;
+
+  package::PackageInfo prior;
+
+  if (!options.prior.empty() &&
+      !package::readComponentPackageInfo(options.prior, prior, error))
+    return fail(err, "Could not load prior package at \"" + options.prior +
+                         "\".");
+
   if (!root.empty()) {
     if (!readRoot(options, rules, source, settings.info, out, err, error))
       return fail(err, error);
@@ -272,12 +264,9 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
     settings.info.installLocation = source.installLocation;
   }
 
-  if (options.hasInstallLocation) {
-    settings.info.hasInstallLocation = true;
-    settings.info.installLocation = options.installLocation;
-  }
-
-  message = setIdentity(options, source, settings.info);
+  message = setIdentity(options, source,
+                        options.prior.empty() ? nullptr : &prior,
+                        settings.info, out);
 
   if (!message.empty())
     return fail(err, message);
