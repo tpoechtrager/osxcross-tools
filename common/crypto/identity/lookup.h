@@ -83,7 +83,9 @@ std::string getDefaultKeychain();
 //   hexadecimal digits) or whose common name contains 'name', ignoring
 //   case. Certificates outside of their validity period and those that
 //   the policy does not accept are left out; Apple's tools leave out
-//   those that have expired. An empty name selects nothing.
+//   those that have expired. An empty name selects nothing. Of several
+//   matches, those whose common name is 'name' win, as written and else
+//   ignoring case.
 // The chain of the identity ends with a self-signed certificate; that an
 // issuer is missing, also among the built-in certificates, is an error.
 // Issuers that have expired are only used without others that are valid, as

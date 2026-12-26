@@ -189,6 +189,42 @@ TEST("an empty name selects nothing") {
   CHECK_EQ(findError("", {dir}), ": no identity found");
 }
 
+TEST("an exact name wins over partial matches") {
+  // The common names are "Test <name>".
+  harness::makeCertificate("Name", "", Leaf);
+  harness::makeCertificate("Name 2", "", Leaf);
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+
+  const auto add = [&](const std::string &file, const std::string &key) {
+    const std::string content =
+        contentOf(join(file, {key + ".key", key + ".pem"}));
+    REQUIRE(ut::writeFile(dir + "/" + file, content));
+  };
+  const auto find = [&](const std::string &name) {
+    x509::Identity found;
+    std::string error;
+    return identity::findIdentity(name, {dir}, identity::LookupPolicy(),
+                                  found, error)
+               ? found.chain.front().commonName
+               : error;
+  };
+
+  add("first.pem", "Name");
+  add("second.pem", "Name 2");
+  CHECK_EQ(find("Test Name"), "Test Name");
+  CHECK_EQ(find("test name"), "Test Name");
+  CHECK_EQ(find("Test Name 2"), "Test Name 2");
+  CHECK_CONTAINS(find("Test N"), "ambiguous");
+
+  // Only now: a file system may ignore the case of "name" and "Name".
+  harness::makeCertificate("name", "", Leaf);
+  add("third.pem", "name");
+  CHECK_EQ(find("Test Name"), "Test Name");
+  CHECK_EQ(find("Test name"), "Test name");
+  CHECK_CONTAINS(find("TEST NAME"), "ambiguous");
+}
+
 TEST("a chain without one of the issuers is refused") {
   harness::makeCertificate("root", "", CA);
   harness::makeCertificate("ca", "root", CA);

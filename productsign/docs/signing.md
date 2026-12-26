@@ -14,7 +14,7 @@ productsign [options] --sign <identity> <input> <output>
 
 | Option | Effect |
 |---|---|
-| `--sign <identity>` | Sign with this certificate: a part of its name, its SHA-1 fingerprint, or a file that contains only this certificate and its key. |
+| `--sign <identity>` | Sign with this certificate: a part of its name (a whole name wins over a part), its SHA-1 fingerprint, or a file that contains only this certificate and its key. |
 | `--keychain <path>` | Look for the certificate in this file or directory. You can repeat this option.<br>The default is `~/.config/osxcross/keychains`. |
 | `--timestamp` | Request a timestamp from Apple. This is the default. |
 | `--timestamp=none` | Do not request a timestamp. |

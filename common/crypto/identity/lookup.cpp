@@ -192,6 +192,30 @@ bool unlock(keychain::Reader &reader, const LookupPolicy &policy,
   return true;
 }
 
+// Keeps of 'found' those whose common name is 'name': written the same way, or
+// else with another case. All of them stay if there is none.
+void preferExactName(std::vector<keychain::Entry> &found,
+                     const std::string &name) {
+  for (bool ignoreCase : {false, true}) {
+    std::vector<keychain::Entry> exact;
+
+    for (const keychain::Entry &entry : found) {
+      const std::string &commonName =
+          entry.identity.chain.front().commonName;
+
+      if (ignoreCase ? lowercaseForIdentityMatch(commonName) ==
+                           lowercaseForIdentityMatch(name)
+                     : commonName == name)
+        exact.push_back(entry);
+    }
+
+    if (!exact.empty()) {
+      found = exact;
+      return;
+    }
+  }
+}
+
 // The identities that 'name' selects among 'entries'.
 std::vector<keychain::Entry> select(
     const std::vector<keychain::Entry> &entries, const std::string &name,
@@ -221,6 +245,7 @@ std::vector<keychain::Entry> select(
       found.push_back(entry);
   }
 
+  preferExactName(found, name);
   return found;
 }
 

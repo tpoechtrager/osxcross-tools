@@ -21,7 +21,8 @@ You need a certificate and its private key. On a Mac, Keychain Access exports bo
 `--keychain` takes a file or a directory with several files. You can repeat it.  
 `-s` selects the certificate by one of these:
 
-- a part of its name, such as `"Apple Development"`. Upper and lower case do not matter.
+- a part of its name, such as `"Apple Development"`. Upper and lower case do not matter.  
+  If several names contain it, the certificate with exactly this name is used.
 - its SHA-1 fingerprint, with all 40 digits
 
 If the file contains only one certificate with a key, you can pass it directly to `-s` (extension):
