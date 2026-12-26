@@ -6,7 +6,7 @@
 # pbzx, cpio -i), then gen_sdk_package.sh with XCODE_TOOLS=1, which is what
 # gen_sdk_package_tools.sh runs.
 #
-# Usage: reference-clt.sh <file.dmg> <work dir> [<gen_sdk_package.sh>]
+# Usage: reference-clt.sh <file.dmg> <work dir> <gen_sdk_package.sh>
 #
 # The tarballs are in <work dir>/out/, the extracted files in <work dir>/x/.
 
@@ -14,7 +14,7 @@ set -e
 
 dmg=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 work=$(mkdir -p "$2" && cd "$2" && pwd)
-gen=${3:-$HOME/dev/osxcross/tools/gen_sdk_package.sh}
+gen=${3:?the path of gen_sdk_package.sh is missing}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 rm -rf "$work"

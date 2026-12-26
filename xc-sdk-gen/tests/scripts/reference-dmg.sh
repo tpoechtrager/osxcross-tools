@@ -7,7 +7,7 @@
 # repaired from its own output (fix-extracted.py: hard links, symbolic links
 # that it refuses, absolute link targets).
 #
-# Usage: reference-dmg.sh <image.dmg> <work dir> <xc-unpack> [<gen_sdk_package.sh>]
+# Usage: reference-dmg.sh <image.dmg> <work dir> <xc-unpack> <gen_sdk_package.sh>
 #
 # The tarballs (and copied packages) are in <work dir>/out/, the extracted
 # files in <work dir>/x/. The times of the steps go to the standard output.
@@ -17,7 +17,7 @@ set -e
 image=$1
 work=$2
 tool=$3
-gen=${4:-$HOME/dev/osxcross/tools/gen_sdk_package.sh}
+gen=${4:?the path of gen_sdk_package.sh is missing}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 rm -rf "$work"

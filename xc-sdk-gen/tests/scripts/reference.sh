@@ -9,7 +9,7 @@
 # SDK_PLATFORMS=all. The script fails if a file with the placeholder bytes of
 # a hard link is left.
 #
-# Usage: reference.sh <file.xip> <work dir> [<gen_sdk_package.sh>]
+# Usage: reference.sh <file.xip> <work dir> <gen_sdk_package.sh>
 #
 # The tarballs are in <work dir>/out/, the extracted files in <work dir>/x/.
 # The times of the steps go to the standard output.
@@ -18,7 +18,7 @@ set -e
 
 xip=$1
 work=$2
-gen=${3:-$HOME/dev/osxcross/tools/gen_sdk_package.sh}
+gen=${3:?the path of gen_sdk_package.sh is missing}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 rm -rf "$work"

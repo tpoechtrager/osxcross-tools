@@ -5,7 +5,7 @@
 # Python, without the C++ code of the tool), and the script runs with
 # SDK_PLATFORMS=all. See reference.sh for the .xip.
 #
-# Usage: reference-aea.sh <file.aea> <work dir> [<gen_sdk_package.sh>]
+# Usage: reference-aea.sh <file.aea> <work dir> <gen_sdk_package.sh>
 #
 # The tarballs are in <work dir>/out/, the extracted files in <work dir>/x/.
 
@@ -13,7 +13,7 @@ set -e
 
 aea=$1
 work=$2
-gen=${3:-$HOME/dev/osxcross/tools/gen_sdk_package.sh}
+gen=${3:?the path of gen_sdk_package.sh is missing}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 rm -rf "$work"
