@@ -30,7 +30,29 @@ int main(void){__asm__ volatile (".long 0xe6ff0f30":::"r0","r1");return 0;}
 int main(void){__asm__ volatile (".long 0xe0600190":::"r0","r1");return 0;}
 //--- v7-yield.c
 /* Unicorn reports yield and wfe as invalid instructions. A loop may execute them any number of times. */
-int main(void){for(unsigned i=0;i<3000000;i++)__asm__ volatile("yield\n wfe");return 0;}
+int main(void){
+  for(unsigned i=0;i<3000000;i++)__asm__ volatile("yield\n wfe");
+#ifdef __thumb__
+  /* The 32-bit forms. */
+  for(unsigned i=0;i<3000000;i++)__asm__ volatile("yield.w\n wfe.w");
+  /* A hint after a halfword that looks like the first half of a 32-bit instruction. */
+  for(unsigned i=0;i<1000;i++)__asm__ volatile("b 1f\n .short 0, 0xf000\n 1: yield");
+#endif
+  return 0;
+}
+//--- v7-yield-wide-undef.c
+/* An undefined instruction after a 32-bit instruction whose second half reads as yield. */
+static char data[4096];
+int main(void)
+{
+#ifdef __thumb__
+  register char *base __asm__("r0") = data;
+  __asm__ volatile(".short 0xf8d0, 0xbf10\n .short 0xde00" :: "r"(base) : "r11", "memory"); /* ldr.w r11, [r0, #0xf10] */
+#else
+  __asm__ volatile(".long 0xe7f000f0");
+#endif
+  return data[0];
+}
 //--- v7-yield-undef.c
 /* An undefined instruction right after a hint is still one, also in short time slices, which two threads get. */
 #include <pthread.h>

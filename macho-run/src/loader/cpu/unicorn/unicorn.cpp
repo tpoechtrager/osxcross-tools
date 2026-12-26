@@ -1565,6 +1565,20 @@ private:
     return false;
   }
 
+  // Whether the Thumb halfword at ADDR seems to be the second half of a 32-bit instruction. Only a first half is
+  // 0xe800 or higher, and an instruction starts after any other halfword, so an odd number of such halfwords in
+  // front of ADDR makes it one. Data in the code can mislead this.
+  bool endsWideInstruction(uint64_t addr) {
+    uint16_t h;
+    int n = 0;
+
+    while (n < 64 && addr >= 2 && read(addr -= 2, &h, 2) && h >= 0xe800) {
+      n++;
+    }
+
+    return n & 1;
+  }
+
   // ARM32: Unicorn 2.1.4 reports the hints YIELD and WFE as invalid instructions. They have already run then, and the
   // pc is that of the next instruction, so the run can go on. An invalid instruction right after a hint looks the
   // same and would come back here for ever. After HINT_RESUMES times, also over several runs, run() finds out which of
@@ -1576,12 +1590,22 @@ private:
     uint64_t pc = c->reg(R_PC);
     uint64_t addr = pc & ~1ull;
 
-    if (pc & 1) { // Thumb: 1011 1111 <hint> 0000, hint 1 (YIELD) or 2 (WFE)
-      uint16_t h;
-      unsigned op;
+    bool secondHalf = false; // the halfword at addr - 2 seems to end a 32-bit instruction
 
-      if (addr < 2 || !c->read(addr - 2, &h, 2) || (h & 0xff0f) != 0xbf00 ||
-          ((op = (h >> 4) & 0xf) != 1 && op != 2)) {
+    if (pc & 1) { // Thumb, hint 1 (YIELD) or 2 (WFE): 1011 1111 <hint> 0000, or the 32-bit form f3af 800<hint>
+      uint16_t h, first;
+
+      if (addr < 2 || !c->read(addr - 2, &h, 2)) {
+        return false;
+      }
+
+      if (h == 0x8001 || h == 0x8002) {
+        if (addr < 4 || !c->read(addr - 4, &first, 2) || first != 0xf3af) {
+          return false;
+        }
+      } else if (h == 0xbf10 || h == 0xbf20) {
+        secondHalf = c->endsWideInstruction(addr - 2);
+      } else {
         return false;
       }
     } else { // ARM, any condition: cccc 0011 0010 0000 1111 0000 0000 000x, x 1 (YIELD) or 2 (WFE)
@@ -1597,7 +1621,8 @@ private:
       return false;
     }
 
-    if (++c->hintResumes < HINT_RESUMES || c->budget > HINT_RESUMES) {
+    // A doubtful hint is checked at once.
+    if (c->budget > HINT_RESUMES || (!secondHalf && ++c->hintResumes < HINT_RESUMES)) {
       return true;
     }
 

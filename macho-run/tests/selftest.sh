@@ -92,7 +92,8 @@ fi
 case $MACHO_RUN_ARCH in armv7*)
   TABLE="$TABLE
 yield v7-yield 0
-yield-undef v7-yield-undef 111"
+yield-undef v7-yield-undef 111
+yield-wide-undef v7-yield-wide-undef 111"
 esac
 if [ $MACHO_RUN_ARCH = armv7k ]; then
   # Cortex-A7: integer divide, 16 byte aligned stack, DWARF unwinding (forced unwind with cleanups).
