@@ -127,9 +127,33 @@ uint64_t get(const std::vector<uint8_t>& b, uint64_t off, int n) {
   return v;
 }
 
+// The helper while the loader reaps for SA_NOCLDWAIT, else 0. And whether it has reaped since the last dropReaped().
+std::atomic<pid_t> reapExcept{0};
+std::atomic<bool> reaped{false};
+
+// With --native the host cannot reap for the program: the helper is a child of the loader too, and the loader needs its
+// status. All its other children are children of the program.
+void reapChildren(pid_t helper) {
+  for (;;) {
+    siginfo_t si;
+    si.si_pid = 0;
+
+    if (waitid(P_ALL, 0, &si, WEXITED | WNOHANG | WNOWAIT) != 0 || !si.si_pid || si.si_pid == helper ||
+        waitpid(si.si_pid, nullptr, WNOHANG) != si.si_pid) {
+      return;
+    }
+
+    reaped = true;
+  }
+}
+
 void onHostSignal(int hs, siginfo_t* si, void*) {
   int saved = errno;
   int sig = Signals::fromHost(hs);
+
+  if (sig == D_CHLD && reapExcept) {
+    reapChildren(reapExcept);
+  }
 
   if (sig && instance) {
     instance->hostArrived(sig, si);
@@ -708,8 +732,9 @@ void Signals::setHostAction(int sig) {
   sa.sa_flags = SA_RESTART | SA_SIGINFO;
 
   // The host reaps the children itself with SA_NOCLDWAIT, as xnu does. Not with --native: the helper is a child of
-  // the loader, which needs its status (sysWait() emulates SA_NOCLDWAIT there). Linux also reaps with SIG_IGN.
+  // the loader, which needs its status, so the handler of the loader reaps the others. Linux also reaps with SIG_IGN.
   const bool reapsHelper = sig == D_CHLD && m.options().native;
+  const bool reaps = reapsHelper && (chldFlags & D_SA_NOCLDWAIT) && m.cpu().hostPid() > 0;
 
   if (sig == D_CHLD) {
     sa.sa_flags |= (chldFlags & D_SA_NOCLDSTOP ? SA_NOCLDSTOP : 0) |
@@ -722,9 +747,21 @@ void Signals::setHostAction(int sig) {
                  (act[sig].handler == 1 ||
                   (act[sig].handler == 0 && (sig == D_URG || sig == D_CHLD || sig == D_IO || sig == D_WINCH)));
 
+  if (sig == D_CHLD) {
+    reapExcept = reaps ? m.cpu().hostPid() : 0;
+  }
+
   if (counted) {
     startWatcher();
     sa.sa_sigaction = onHostSignal;
+  } else if (reaps && act[sig].handler <= 1) {
+    instance = this;
+    sa.sa_sigaction = onHostSignal;
+
+    // A thread that already waits for any child has to learn that the last one is gone.
+    if (m.calls.waitingForChildren()) {
+      startWatcher();
+    }
   } else if (sig == D_PIPE) {
     sa.sa_handler = SIG_IGN; // main(): a write to a closed pipe fails with EPIPE; sigpipe() sends the signal
   } else if (act[sig].handler == 0 && (heldBack & bit(sig)) && acts(sig)) {
@@ -786,8 +823,15 @@ void Signals::watchSignal(int sig) {
   }
 }
 
+void Signals::dropReaped() {
+  if (reaped.exchange(false)) {
+    m.calls.forgetReaped();
+  }
+}
+
 void Signals::collectHost() {
   uint32_t b = hostPending.exchange(0);
+  dropReaped();
 
   for (int s = 1; s < NSIG_D; s++) {
     // xnu sends no SIGCHLD to a parent with SA_NOCLDWAIT; Linux does.

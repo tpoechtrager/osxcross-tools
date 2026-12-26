@@ -103,6 +103,8 @@ public:
   // The guest asked for SA_NOCLDWAIT (or SIG_IGN) for SIGCHLD. With --native the host never gets that flag: the
   // loader reaps its helper itself, so sysWait() emulates it for the children of the guest.
   bool noChildWait() const { return chldFlags & 32; }
+  // Takes the children that the handler has reaped out of those of the program.
+  void dropReaped();
 
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);

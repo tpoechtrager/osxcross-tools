@@ -124,6 +124,7 @@ static void childSignals(const Syscalls::SpawnAttr* attr, sigset_t* mask, sigset
 // guest passed to this one, or redirections of the shell. On the host they get close-on-exec like the others.
 void Syscalls::adoptInherited() {
   children.insert(machine.options().children.begin(), machine.options().children.end());
+  forgetReaped(); // the loader before the execve may have reaped some after it listed them
 
   // The program would get it as a child of its own from wait().
   const pid_t helper = machine.options().oldHelper;
@@ -1018,6 +1019,11 @@ void Syscalls::childStarted(int pid) {
     children.insert(pid);
     waitsChanged();
   }
+
+  // It may have ended and been reaped before this.
+  if (machine.sigs.noChildWait() && machine.options().native) {
+    forgetReaped();
+  }
 }
 
 void Syscalls::childReaped(int pid) {
@@ -1026,6 +1032,20 @@ void Syscalls::childReaped(int pid) {
   }
 
   waitsChanged();
+}
+
+void Syscalls::forgetReaped() {
+  const std::set<int> all = children;
+
+  for (int pid : all) {
+    siginfo_t si;
+
+    if (waitid(P_PID, pid, &si, WEXITED | WNOHANG | WNOWAIT) != 0 && errno == ECHILD) {
+      uint64_t user = 0, system = 0; // nobody waits for it: drop them
+      takeChildTimes(pid, user, system);
+      childReaped(pid);
+    }
+  }
 }
 
 // The helper is a child of the loader too, so the host does not end a wait for any child with ECHILD after the last one
@@ -1185,6 +1205,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   // not block on it or report it. It stays in the group that the loader started in.
   const pid_t helper = machine.options().native ? machine.cpu().hostPid() : 0;
   const bool any = helper > 0 && (pid == -1 || (pid <= 0 && getpgid(helper) == (pid ? -pid : getpgrp())));
+  machine.sigs.dropReaped();
 
   if (any && !starting && selectedChildren(pid).empty()) {
     machine.setRet(-ECHILD);
@@ -1210,7 +1231,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
         return;
       }
 
-      if (r == c) {
+      if (r == c || (r < 0 && errno == ECHILD)) { // the handler may have reaped it
         uint64_t user = 0, system = 0; // nobody waits for this child: drop them
         takeChildTimes(c, user, system);
         childReaped(c);
@@ -1316,6 +1337,20 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
 
   if (got < 0) {
     machine.setRet(-processError(error));
+    return;
+  }
+
+  // SIGCHLD was ignored, or got SA_NOCLDWAIT, while the thread waited, and the host gave it the child before the
+  // handler reaped it: the child is gone without a status, and the wait goes on.
+  if (got > 0 && machine.options().native && machine.sigs.noChildWait() && (WIFEXITED(status) || WIFSIGNALED(status))) {
+    if (peek) {
+      waitpid(got, nullptr, WNOHANG);
+    }
+
+    uint64_t user = 0, system = 0;
+    takeChildTimes(got, user, system);
+    childReaped(got);
+    sysWait(r0, r1, r2);
     return;
   }
 

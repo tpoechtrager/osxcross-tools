@@ -480,6 +480,7 @@ proc-fds proc-fds 0 -- --timeout 60
 proc-spawn proc-spawn 0 -- --timeout 60
 proc-wait proc-wait 0 -- --timeout 60
 wait-group wait-group 0 -- --timeout 30
+nocldwait-reap nocldwait-reap 0 -- --timeout 120
 proc-ids proc-ids 0 -- --env UID=@UID@ --env EUID=@EUID@ --env GID=@GID@ --env EGID=@EGID@ --env GROUPS=@GROUPS@ --env NOFILE=@NOFILE@ --env NOFILE_MAX=@NOFILE_MAX@ --env CPU=@CPU@"
 # Mach IPC (libc/mach/mach-ipc.c): in one process, and between a parent and its child (posix_spawn, or fork).
 TABLE="$TABLE

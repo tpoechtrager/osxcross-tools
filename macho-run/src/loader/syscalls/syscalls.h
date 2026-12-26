@@ -44,6 +44,10 @@ public:
   // Whether a child process that the guest started has not ended yet.
   bool childRunning() const;
   std::vector<int> selectedChildren(int pid) const; // the children that the pid of wait4 means
+  void forgetReaped();                              // children that are gone without a wait of the program
+  bool waitingForChildren() const {                 // for any child, in the host
+    return childWaits > 0;
+  }
   // At the end of this process, for the parent that reaps it: the CPU time that the kernel does not give it.
   void reportTimes();
   // A 64-bit program for iOS and the other devices: the address space ends where it ends on such a device
