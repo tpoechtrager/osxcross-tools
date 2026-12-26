@@ -100,6 +100,7 @@ MODULE_SRCS_base = \
   base/plist/openstep.cpp \
   base/plist/plist.cpp \
   base/udif/trailer.cpp \
+  base/util/build-info.cpp \
   base/util/bytes.cpp \
   base/util/civil-time.cpp \
   base/util/file.cpp \

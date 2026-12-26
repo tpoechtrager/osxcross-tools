@@ -3,7 +3,8 @@
 # tests.
 #
 #   make              builds obj/unit-tests and the test data
-#   make check        checks known-archives and runs tests/run.sh
+#   make check        checks known-archives and build-info.sh, and runs
+#                     tests/run.sh
 #   make clean
 #
 #   CXX=...           the C++ compiler (default: clang++, else g++)
@@ -160,6 +161,7 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ_ROOT)/.objects
 # make reach it through the environment.
 check:
 	PYTHON='$(PYTHON)' sh $(ROOT)/formats/known-archives/check-known-archives.sh
+	CXX='$(CXX)' sh $(ROOT)/tests/scripts/check-build-info.sh
 	$(TESTS)run.sh
 
 clean:
