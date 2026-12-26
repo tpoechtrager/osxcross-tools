@@ -1227,9 +1227,10 @@ struct Planner {
 
   // The flags of the files in the Frameworks phase. 'files' receives the
   // paths of the files, as far as they are known: the binary of a
-  // framework, the library itself.
+  // framework, the library itself. 'staticOnly' is for libtool, which takes
+  // the static libraries of the phase into the archive and nothing else.
   std::vector<std::string>
-  getLinkedLibraries(std::vector<std::string> &files) {
+  getLinkedLibraries(std::vector<std::string> &files, bool staticOnly) {
     std::vector<std::string> flags;
 
     for (const project::BuildPhase *phase :
@@ -1258,9 +1259,20 @@ struct Planner {
         const std::string suffix = getSuffix(
             xcframeworks.count(ref->first) ? path : ref->second.path);
         // "Optional" in the Frameworks phase.
-        const bool weak =
+        bool weak =
             std::find(file->attributes.begin(), file->attributes.end(),
                       "Weak") != file->attributes.end();
+
+        if (staticOnly) {
+          if (foreign.empty() ? suffix != "a" : getSuffix(foreign) != "a")
+            continue;
+
+          if (weak)
+            warn("warning: Product " + table.get("FULL_PRODUCT_NAME") +
+                 " cannot weak-link static library " + name + getWhere());
+
+          weak = false;
+        }
 
         // Apple's xcodebuild links the products of other projects by path,
         // frameworks too.
@@ -1386,6 +1398,12 @@ struct Planner {
         step.command.push_back("-L" + dir);
 
       append(step.command, getLinkOptions(archTable, LINK_ARCHIVE));
+      // Xcode 27.3 puts the static libraries before -dependency_info.
+      const std::vector<std::string> libraries =
+          getLinkedLibraries(inputs, /*staticOnly=*/true);
+      step.command.insert(std::find(step.command.begin(), step.command.end(),
+                                    "-dependency_info"),
+                          libraries.begin(), libraries.end());
       append(step.command, {"-o", output});
       addLinkInputs(archTable, inputs);
       step.inputs = inputs;
@@ -1449,7 +1467,7 @@ struct Planner {
       append(inputs, {simulatedEntitlements, der});
     }
 
-    append(c, getLinkedLibraries(inputs));
+    append(c, getLinkedLibraries(inputs, /*staticOnly=*/false));
 
     // Only if Xcode signs the product (measured with ios-app for the iOS
     // simulator).

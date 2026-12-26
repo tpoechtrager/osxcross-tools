@@ -1,0 +1,63 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	objectVersion = 56;
+	objects = {
+		F00000000000000000000001 = {isa = PBXFileReference; path = main.c; sourceTree = "<group>"; };
+		F00000000000000000000002 = {isa = PBXFileReference; path = util.c; sourceTree = "<group>"; };
+		F00000000000000000000003 = {isa = PBXFileReference; path = libutil.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		F00000000000000000000004 = {isa = PBXFileReference; path = libmain.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		F00000000000000000000005 = {isa = PBXFileReference; path = odd.a; sourceTree = "<group>"; };
+		F00000000000000000000006 = {isa = PBXFileReference; path = System/Library/Frameworks/CoreFoundation.framework; sourceTree = SDKROOT; };
+		F00000000000000000000007 = {isa = PBXFileReference; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
+		B00000000000000000000001 = {isa = PBXBuildFile; fileRef = F00000000000000000000001; };
+		B00000000000000000000002 = {isa = PBXBuildFile; fileRef = F00000000000000000000002; };
+		B00000000000000000000003 = {isa = PBXBuildFile; fileRef = F00000000000000000000003; settings = {ATTRIBUTES = (Weak, ); }; };
+		B00000000000000000000004 = {isa = PBXBuildFile; fileRef = F00000000000000000000005; };
+		B00000000000000000000005 = {isa = PBXBuildFile; fileRef = F00000000000000000000006; };
+		B00000000000000000000006 = {isa = PBXBuildFile; fileRef = F00000000000000000000007; };
+		A00000000000000000000001 = {isa = PBXSourcesBuildPhase; files = (B00000000000000000000002, ); };
+		A00000000000000000000002 = {isa = PBXSourcesBuildPhase; files = (B00000000000000000000001, ); };
+		A00000000000000000000003 = {isa = PBXFrameworksBuildPhase; files = (B00000000000000000000003, B00000000000000000000004, B00000000000000000000005, B00000000000000000000006, ); };
+		D00000000000000000000001 = {isa = PBXTargetDependency; target = 700000000000000000000001; };
+		700000000000000000000001 = {
+			isa = PBXNativeTarget;
+			name = util;
+			productName = util;
+			productType = "com.apple.product-type.library.static";
+			productReference = F00000000000000000000003;
+			buildPhases = (A00000000000000000000001, );
+			buildRules = ();
+			dependencies = ();
+			buildConfigurationList = C00000000000000000000002;
+		};
+		700000000000000000000002 = {
+			isa = PBXNativeTarget;
+			name = main;
+			productName = main;
+			productType = "com.apple.product-type.library.static";
+			productReference = F00000000000000000000004;
+			buildPhases = (A00000000000000000000002, A00000000000000000000003, );
+			buildRules = ();
+			dependencies = (D00000000000000000000001, );
+			buildConfigurationList = C00000000000000000000002;
+		};
+		100000000000000000000001 = {
+			isa = PBXGroup;
+			children = (F00000000000000000000001, F00000000000000000000002, F00000000000000000000003, F00000000000000000000004, F00000000000000000000005, F00000000000000000000006, F00000000000000000000007, );
+			sourceTree = "<group>";
+		};
+		E00000000000000000000001 = {isa = XCBuildConfiguration; name = Release; buildSettings = {SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 12.0; }; };
+		E00000000000000000000002 = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; EXECUTABLE_PREFIX = lib; OTHER_LIBTOOLFLAGS = "-no_warning_for_no_symbols"; }; };
+		C00000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000001, ); defaultConfigurationName = Release; };
+		C00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000002, ); defaultConfigurationName = Release; };
+		900000000000000000000001 = {
+			isa = PBXProject;
+			compatibilityVersion = "Xcode 14.0";
+			mainGroup = 100000000000000000000001;
+			buildConfigurationList = C00000000000000000000001;
+			targets = (700000000000000000000001, 700000000000000000000002, );
+		};
+	};
+	rootObject = 900000000000000000000001;
+}

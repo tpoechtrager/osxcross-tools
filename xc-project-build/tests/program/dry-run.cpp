@@ -49,6 +49,23 @@ TEST("-dry-run of a static library") {
   CHECK(!ut::pathExists(dir + "/build"));
 }
 
+TEST("libtool takes the static libraries of the Frameworks phase") {
+  const ut::RunResult result =
+      runIn("static-libs", {"-dry-run", "-target", "main", "-arch", "arm64"});
+  const std::string dir = harness::projectDir("static-libs");
+  CHECK_EQ(result.exitCode, 0);
+  // As Xcode 27.3: after OTHER_LIBTOOLFLAGS, "lib*.a" as -l and another
+  // name by path, the framework and the .tbd not at all, weak or not.
+  CHECK_CONTAINS(result.out, "-no_warning_for_no_symbols -lutil " + dir +
+                                 "/odd.a -dependency_info ");
+  CHECK(result.out.find("CoreFoundation") == std::string::npos);
+  CHECK(result.out.find("-lz ") == std::string::npos);
+  CHECK(result.out.find("-weak") == std::string::npos);
+  CHECK_CONTAINS(result.out, "warning: Product libmain.a cannot weak-link "
+                             "static library libutil.a (in target 'main' from "
+                             "project 'static-libs')\n");
+}
+
 TEST("-dry-run builds dependencies first") {
   const ut::RunResult result =
       runIn("model", {"-dry-run", "-target", "all", "ARCHS=x86_64"});
