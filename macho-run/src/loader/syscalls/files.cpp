@@ -434,6 +434,24 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
   machine.setRet(0);
 }
 
+// pwrite and pwritev of Darwin write at OFF also with O_APPEND, those of Linux append. Kernels before 6.9 have no
+// flag for that and append.
+static ssize_t writeAt(int fd, const iovec* iov, int count, off_t off) {
+#ifdef __linux__
+#ifndef RWF_NOAPPEND
+#define RWF_NOAPPEND 0x20
+#endif
+  if (off >= 0) { // pwritev2 takes -1 as the current position
+    ssize_t n = pwritev2(fd, iov, count, off, RWF_NOAPPEND);
+
+    if (n >= 0 || (errno != EOPNOTSUPP && errno != ENOSYS && errno != EINVAL)) {
+      return n;
+    }
+  }
+#endif
+  return pwritev(fd, iov, count, off);
+}
+
 // pread, pwrite, ftruncate, rename, chmod, fchmod, truncate, utimensat, rmdir, mkdir, memory available, chdir
 void Syscalls::sysFileops(uint64_t r0) {
   Memory& m = machine.mem();
@@ -492,7 +510,8 @@ void Syscalls::sysFileops(uint64_t r0) {
         break;
       }
 
-      ssize_t n = machine.unlocked([&] { return pwrite((int)fd, data.data(), count, off); });
+      iovec one = {data.data(), (size_t)count};
+      ssize_t n = machine.unlocked([&] { return writeAt((int)fd, &one, 1, off); });
 
       if (n < 0) {
         ok = false;
@@ -515,7 +534,7 @@ void Syscalls::sysFileops(uint64_t r0) {
       }
 
       ssize_t n = machine.unlocked([&] {
-        return reading ? preadv((int)fd, iov.data(), iov.count(), off) : pwritev((int)fd, iov.data(), iov.count(), off);
+        return reading ? preadv((int)fd, iov.data(), iov.count(), off) : writeAt((int)fd, iov.data(), iov.count(), off);
       });
 
       if (n < 0) {
