@@ -94,7 +94,7 @@ private:
     ino_t ino;
   };
 
-  std::map<uint64_t, PrivateMap> privateMaps; // those of Memory::mapPrivateFile; parts can be unmapped or replaced
+  std::map<uint64_t, PrivateMap> privateMaps; // those of Memory::mapPrivateFile, by start
   std::map<uint64_t, uint64_t> shmMaps; // the sizes of the attached System V segments, by address
   std::map<uint64_t, int> shmIds;       // and their ids
   std::set<int> files;        // host descriptors the program opened

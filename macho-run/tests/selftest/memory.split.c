@@ -1003,8 +1003,51 @@ int main(void) {
   printf("cut: %d %d %d %d\n", get(m + page), get(m + 5 * page + 1), get(m + Size / 2), put(m + Size / 2, 1));
   printf("read into it: %zd\n", read(zero, m + Size / 2, 10));
   printf("munmap: %d\n", munmap(m, Size + 2 * page));
+
+  // The program cuts a file of which it has unmapped the start and a part of the middle of the mapping.
+  ftruncate(fd, (off_t)Size);
+  m = mmap(NULL, Size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+
+  if (m == MAP_FAILED) {
+    perror("mmap");
+    return 1;
+  }
+
+  m[2 * page] = 31;
+  m[9 * page] = 32;
+  printf("holes: %d %d\n", munmap(m, page), munmap(m + 4 * page, 4 * page));
+  ftruncate(fd, 0);
+  printf("cut: %d %d %d\n", get(m + 2 * page), get(m + 9 * page), get(m + Size / 2));
+  printf("munmap: %d\n", munmap(m, Size));
+
+  // Another large file takes the place of the start of a mapping. The program cuts the first file then.
+  const size_t start = (size_t)2 << 20;
+  char other[] = "/tmp/private-file-XXXXXX";
+  const int fd2 = mkstemp(other);
+
+  if (fd2 < 0 || ftruncate(fd2, (off_t)start) != 0 || pwrite(fd2, ")", 1, (off_t)page) != 1) {
+    perror(other);
+    return 1;
+  }
+
+  ftruncate(fd, (off_t)Size);
+  m = mmap(NULL, Size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+
+  if (m == MAP_FAILED) {
+    perror("mmap");
+    return 1;
+  }
+
+  m[start + page] = 34;
+  printf("unmapped: %d\n", munmap(m, start));
+  printf("taken: %d\n", mmap(m, start, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, fd2, 0) == (void*)m);
+  ftruncate(fd, 0);
+  printf("cut: %d %d %d\n", get(m + start + page), get(m + Size / 2), get(m + page));
+  printf("munmap: %d\n", munmap(m, Size));
   close(fd);
+  close(fd2);
   unlink(name);
+  unlink(other);
   return 0;
 }
 //--- private-file.expected
@@ -1021,6 +1064,13 @@ read only: 0 21 -10 -10
 writable: 0 0 0 11 12
 cut: 11 1 0 0
 read into it: 10
+munmap: 0
+holes: 0 0
+cut: 31 32 0
+munmap: 0
+unmapped: 0
+taken: 1
+cut: 34 0 41
 munmap: 0
 //--- host-mappings.c
 // More ranges with a protection of their own than Linux allows a process to have (vm.max_map_count, 65530): mprotect

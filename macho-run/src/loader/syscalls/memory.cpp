@@ -19,6 +19,35 @@ enum Error {
   NotPermitted = 1, BadDescriptor = 9, NoMemory = 12, Access = 13, BadAddress = 14, NoDevice = 19, Invalid = 22,
   NotSupported = 45
 };
+// Removes [a, e) from MAP, whose ranges are keyed by their start and have an end. What a range has outside stays.
+template <class T> void cutRanges(std::map<uint64_t, T>& map, uint64_t a, uint64_t e) {
+  auto it = map.upper_bound(a);
+
+  if (it != map.begin()) {
+    --it;
+  }
+
+  while (it != map.end() && it->first < e) {
+    const uint64_t s = it->first;
+    T range = it->second;
+
+    if (range.end <= a) {
+      ++it;
+      continue;
+    }
+
+    it = map.erase(it);
+
+    if (e < range.end) {
+      map.emplace(e, range);
+    }
+
+    if (s < a) {
+      range.end = a;
+      map.emplace(s, range);
+    }
+  }
+}
 } // namespace
 
 // A MAP_SHARED mapping of a file overlaps [a, e); READ_ONLY_ONLY: one of a descriptor that was not open for
@@ -43,36 +72,8 @@ void Syscalls::forgetFileMaps(uint64_t a, uint64_t e) {
   shmMaps.erase(shmMaps.lower_bound(a), shmMaps.lower_bound(e));
   shmIds.erase(shmIds.lower_bound(a), shmIds.lower_bound(e));
   machine.mem().forgetTails(a, e);
-
-  for (auto it = privateMaps.lower_bound(a); it != privateMaps.end() && it->second.end <= e;) {
-    it = privateMaps.erase(it);
-  }
-
-  auto it = fileMaps.upper_bound(a);
-
-  if (it != fileMaps.begin()) {
-    --it;
-  }
-
-  while (it != fileMaps.end() && it->first < e) {
-    uint64_t s = it->first;
-    FileMap f = it->second;
-
-    if (f.end <= a) {
-      ++it;
-      continue;
-    }
-
-    it = fileMaps.erase(it);
-
-    if (s < a) {
-      fileMaps[s] = {a, f.writable};
-    }
-
-    if (e < f.end) {
-      fileMaps[e] = f;
-    }
-  }
+  cutRanges(fileMaps, a, e);
+  cutRanges(privateMaps, a, e);
 }
 
 // munmap and vm_deallocate: the mappings of mmap and of vm_allocate in [a, e). What is not mapped is skipped.
