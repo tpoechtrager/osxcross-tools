@@ -27,6 +27,7 @@ MODULE_SRCS_formats = \
   formats/archive/aea-signature.cpp \
   formats/archive/aea.cpp \
   formats/archive/apple-double.cpp \
+  formats/archive/bom.cpp \
   formats/archive/chunks.cpp \
   formats/archive/cpio.cpp \
   formats/archive/cpio-links.cpp \
