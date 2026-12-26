@@ -1,0 +1,13 @@
+exit 5
+--- stdout
+end
+--- stderr
+=================================================================
+==PID==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 1234 byte(s) in 1 object(s) allocated from:
+#0 malloc (libclang_rt.asan_osx_dynamic.dylib)
+#1 leak leak-exit.c:8
+#2 main leak-exit.c:15
+
+SUMMARY: AddressSanitizer: 1234 byte(s) leaked in 1 allocation(s).

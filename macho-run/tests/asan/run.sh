@@ -10,6 +10,7 @@
 # the LLVM of clang), ASAN_EXTRA_OPTIONS is appended to ASAN_OPTIONS of every run in the emulator.
 # ASAN_PLATFORM=ios builds arm64 programs for iOS (the runtime libclang_rt.asan_ios_dynamic.dylib); ASAN_CFLAGS is
 # added to the compiler options (Xcode's runtime with a newer clang: -mllvm -asan-guard-against-version-mismatch=0).
+# Tests with -fsanitize=leak use LeakSanitizer alone (LSAN_RT, default: that of the LLVM of clang). They are for macOS.
 # ASAN_PREBUILT=1 runs the programs that an earlier run built into ASAN_OUT (copied to a host without SDK and ld64, such
 # as a phone). Without the runtime or an SDK the script says "skipped" and succeeds.
 export MACHO_RUN_ARCH=${MACHO_RUN_ARCH:-x86_64} MACHO_RUN_PLATFORM=${ASAN_PLATFORM:-macos}
@@ -33,6 +34,7 @@ case $MACHO_RUN_PLATFORM in
   *) echo "asan: ASAN_PLATFORM must be macos or ios"; exit 2;;
 esac
 RT_ASAN=${ASAN_RT:-$(ls "$CLANG_DIR"/../lib/clang/*/lib/darwin/libclang_rt.asan_${RT_NAME}_dynamic.dylib 2>/dev/null | tail -1)}
+RT_LSAN=${LSAN_RT:-$(ls "$CLANG_DIR"/../lib/clang/*/lib/darwin/libclang_rt.lsan_${RT_NAME}_dynamic.dylib 2>/dev/null | tail -1)}
 SYMBOLIZER=$CLANG_DIR/llvm-symbolizer
 PRE=${ASAN_PREBUILT:-0}
 [ -x "$SYMBOLIZER" ] || SYMBOLIZER=$(command -v llvm-symbolizer)
@@ -44,21 +46,26 @@ NATIVE_OPT=--unicorn; [ "${MACHO_RUN_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
 link=(-fsanitize=address)
 case $RT_ASAN in "$CLANG_DIR"/../lib/clang/*) ;; ?*) link=("$OUT/${RT_ASAN##*/}");; esac
 mkdir -p "$OUT"; [ $PRE = 1 ] || cp "$RT_ASAN" "$OUT/"
+[ $PRE = 1 ] || [ ! -f "$RT_LSAN" ] || cp "$RT_LSAN" "$OUT/"
 fail=0; n=0
-ids() { awk '!/^#/ && NF {print $1}' "$A/TESTS"; }
+ids() { # without LeakSanitizer's runtime, not the tests of -fsanitize=leak
+  awk -v lsan=$([ -f "$RT_LSAN" ] || [ $PRE = 1 ] && [ $MACHO_RUN_PLATFORM = macos ] && echo 1 || echo 0) \
+    '!/^#/ && NF && (lsan || !/ -fsanitize=leak( |$)/) {print $1}' "$A/TESTS"
+}
 field() { awk -v id="$1" '$1 == id {print}' "$A/TESTS"; }   # the line of a test
 build() { # id: compile and link (and dsymutil)
-  local id=$1 line src cc=() opts=() t
+  local id=$1 line src cc=() opts=() t san=-fsanitize=address lib=("${link[@]}")
   line=$(field "$id"); set -- $line; src=$2; shift 2
   for t; do case $t in -*) opts+=("$t");; esac; done
   case $src in
     *.cpp) cc=("$CLANG_DIR/clang" --driver-mode=g++ -std=c++17);;
     *) cc=("$CLANG_DIR/clang");;
   esac
+  case " ${opts[*]} " in *" -fsanitize=leak "*) san=; lib=(-fsanitize=leak);; esac
   # The object file stays: dsymutil reads the debug information from it (the debug map of the link).
   "${cc[@]}" -target $TARGET -isysroot "$SDK" -Wno-incompatible-sysroot -O0 -g -fno-omit-frame-pointer \
-    -fsanitize=address $ASAN_CFLAGS "${opts[@]}" -c "$A/$src" -o "$OUT/$id.o" > "$OUT/$id.cc.log" 2>&1 \
-    && "${cc[@]}" -target $TARGET -isysroot "$SDK" -Wno-incompatible-sysroot "${link[@]}" \
+    $san $ASAN_CFLAGS "${opts[@]}" -c "$A/$src" -o "$OUT/$id.o" > "$OUT/$id.cc.log" 2>&1 \
+    && "${cc[@]}" -target $TARGET -isysroot "$SDK" -Wno-incompatible-sysroot "${lib[@]}" \
     -fuse-ld="$LD" "$OUT/$id.o" -o "$OUT/$id" -Wl,-rpath,@executable_path >> "$OUT/$id.cc.log" 2>&1 || return 1
   "$CLANG_DIR/dsymutil" "$OUT/$id" -o "$OUT/$id.dSYM" >> "$OUT/$id.cc.log" 2>&1
 }
@@ -103,7 +110,7 @@ for id in $(ids); do
   n=$((n+1))
   e=(); sym=1
   for v in $(envs "$id"); do case $v in ASAN_SYMBOLIZER_PATH=*) sym=0;; esac; e+=(--env "$v"); done
-  [ $sym = 1 ] && e+=(--env ASAN_SYMBOLIZER_PATH="$SYMBOLIZER")
+  [ $sym = 1 ] && e+=(--env ASAN_SYMBOLIZER_PATH="$SYMBOLIZER" --env LSAN_SYMBOLIZER_PATH="$SYMBOLIZER")
   if [ -n "$ASAN_EXTRA_OPTIONS" ]; then
     o=; for v in $(envs "$id"); do case $v in ASAN_OPTIONS=*) o=${v#ASAN_OPTIONS=}:;; esac; done
     e+=(--env "ASAN_OPTIONS=$o$ASAN_EXTRA_OPTIONS")

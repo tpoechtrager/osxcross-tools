@@ -29,7 +29,7 @@ NATIVE_OPT=--unicorn; [ "${MACHO_RUN_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
 mkdir -p "$OUT"; cp "$LIBDIR"/libasan.8.dylib "$LIBDIR"/libstdc++.6.dylib "$LIBDIR"/libgcc_s.1.1.dylib "$OUT/"
 export PATH=$(dirname "$GCC"):$PATH
 fail=0; n=0
-ids() { awk '!/^#/ && NF && $1 != "sym-off" && $1 != "sym-dladdr" {print $1}' "$AS/TESTS"; }
+ids() { awk '!/^#/ && NF && $1 != "sym-off" && $1 != "sym-dladdr" && $2 != "leak-exit.c" {print $1}' "$AS/TESTS"; }
 field() { awk -v id="$1" '$1 == id {print}' "$AS/TESTS"; }
 envs() { local t; set -- $(field "$1"); shift 2; for t; do case $t in -*) ;; *=*) echo "$t";; esac; done; }
 for id in $(ids); do

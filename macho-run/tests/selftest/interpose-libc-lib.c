@@ -1,9 +1,10 @@
 /* libinterposelibc.dylib for interpose-libc.c: replaces malloc, calloc, realloc, free and malloc_size with blocks that
-   carry a mark before the address, and memmove with a counter. Its own calls of malloc and free reach the C
-   library's. */
+   carry a mark before the address, memmove with a counter and _exit with one that adds to the status.
+   Its own calls of malloc and free reach the C library's. */
 #include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define MARK 0x6d61726b6d61726bull
 
@@ -66,6 +67,13 @@ static void* my_memmove(void* d, const void* s, size_t n) {
   return memmove(d, s, n);
 }
 
+static int exit_add;
+
+static void my_exit(int status) {
+  _exit(status + exit_add);
+}
+
+void lib_exit_add(int n) { exit_add = n; }
 int lib_foreign(void) { return foreign; }
 int lib_memmoves(void) { return memmoves; }
 
@@ -106,4 +114,5 @@ __attribute__((used)) static struct {
     {(const void*)my_free, (const void*)free},
     {(const void*)my_malloc_size, (const void*)malloc_size},
     {(const void*)my_memmove, (const void*)memmove},
+    {(const void*)my_exit, (const void*)_exit},
 };

@@ -21,5 +21,9 @@ int main(void) {
   pthread_join(a, 0);
   pthread_join(b, 0);
   puts("done");
+#ifdef END_WITH
+  fflush(stdout);
+  END_WITH(0); // the status is that of ThreadSanitizer's replacement of _exit
+#endif
   return 0;
 }

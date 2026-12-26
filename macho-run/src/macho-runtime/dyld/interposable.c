@@ -1,6 +1,6 @@
 /* Functions that interposing (__DATA,__interpose of a dylib) replaces also for the calls inside the C library.
-   On Darwin they are in libsystem_malloc.dylib, and libsystem_c.dylib calls them through its binds: memory that
-   strdup, getline or realpath allocate comes from the replacement, and the program can give it to the
+   On Darwin they are in other dylibs than their callers in libsystem_c.dylib, which calls them through its binds:
+   memory that strdup, getline or realpath allocate comes from the replacement, and the program can give it to the
    replacement's free. The C library of the emulator is one image without binds. build.sh renames the definition
    of each NAME below to emu_real_NAME (only in the libsystem image, not in libc.a), and NAME calls through the
    pointer emu_interpose_NAME, which the loader sets to the replacement (src/loader/macho/loader.cpp). Without an
@@ -56,6 +56,12 @@ INTERPOSABLE_VOID(free, (void* p), (p))
 #endif
 #ifdef EMU_HAS_malloc_default_zone
 INTERPOSABLE(void*, malloc_default_zone, (void), ())
+#endif
+/* _exit is in libsystem_kernel.dylib: exit, _Exit, quick_exit and daemon end the program with it. LeakSanitizer
+   replaces it to change the exit status of a program with leaks. It is a single call through the pointer, so it
+   stays async-signal-safe for the child of fork and vfork. */
+#ifdef EMU_HAS__exit
+INTERPOSABLE_VOID(_exit, (int status), (status))
 #endif
 /* The functions that the checked variants in libc/string/string-chk.c call, and that an AddressSanitizer runtime replaces. */
 #ifdef EMU_HAS_memcpy

@@ -26,3 +26,11 @@ sym-off heap-overflow-write.c ASAN_OPTIONS=symbolize=0
 sym-dladdr heap-overflow-write.c ASAN_SYMBOLIZER_PATH=/nonexistent/llvm-symbolizer
 aligned-alloc aligned-alloc.c
 fork fork.c
+leak-return leak-exit.c ASAN_OPTIONS=detect_leaks=1
+leak-exit0 leak-exit.c ASAN_OPTIONS=detect_leaks=1 -DEXIT_STATUS=0
+leak-exit3 leak-exit.c ASAN_OPTIONS=detect_leaks=1 -DEXIT_STATUS=3
+leak-exitcode leak-exit.c ASAN_OPTIONS=detect_leaks=1:exitcode=5
+leak-none leak-exit.c ASAN_OPTIONS=detect_leaks=1 -DNO_LEAK
+leak-underscore-exit leak-exit.c ASAN_OPTIONS=detect_leaks=1 -DCALL_UNDERSCORE_EXIT
+lsan-return leak-exit.c -fsanitize=leak
+lsan-exit0 leak-exit.c -fsanitize=leak -DEXIT_STATUS=0
