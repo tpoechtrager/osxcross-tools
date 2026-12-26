@@ -18,11 +18,13 @@
 #include <algorithm>
 #include <iostream>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "build/defaults.h"
+#include "build/settings.h"
 #include "common/base/json/json.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
@@ -223,7 +225,63 @@ int license(const Options &options) {
   return USAGE_ERROR;
 }
 
+// The generic destination of each platform; the ids and names of macOS and
+// iOS are those of Xcode 27.3, the others follow them.
+const struct {
+  const char *platform;
+  const char *entry;
+} Destinations[] = {
+    {"macosx", "platform:macOS, name:Any Mac"},
+    {"iphoneos", "platform:iOS, id:dvtdevice-DVTiPhonePlaceholder-"
+                 "iphoneos:placeholder, name:Any iOS Device"},
+    {"iphonesimulator",
+     "platform:iOS Simulator, id:dvtdevice-DVTiOSDeviceSimulatorPlaceholder-"
+     "iphonesimulator:placeholder, name:Any iOS Simulator Device"},
+    {"appletvos", "platform:tvOS, name:Any tvOS Device"},
+    {"appletvsimulator",
+     "platform:tvOS Simulator, name:Any tvOS Simulator Device"},
+    {"watchos", "platform:watchOS, name:Any watchOS Device"},
+    {"watchsimulator",
+     "platform:watchOS Simulator, name:Any watchOS Simulator Device"},
+    {"xros", "platform:visionOS, name:Any visionOS Device"},
+    {"xrsimulator",
+     "platform:visionOS Simulator, name:Any visionOS Simulator Device"},
+    {"driverkit", "platform:DriverKit, name:Any DriverKit Host"},
+};
+
 } // unnamed namespace
+
+bool formatDestinations(const Selection &selection, std::string &out,
+                        std::string &error) {
+  std::set<std::string> platforms;
+
+  for (const SelectedTarget &selected : selection.targets) {
+    build::TargetSettings settings;
+
+    if (!build::makeSettings(*selected.project, *selected.target,
+                             selection.request, settings, error))
+      return false;
+
+    for (const std::string &platform : settings::splitList(
+             settings.table.get("SUPPORTED_PLATFORMS")))
+      platforms.insert(platform);
+  }
+
+  out = "\n\n\tDestinations compatible with the \"" +
+        selection.scheme->name + "\" scheme:\n";
+
+  for (const auto &destination : Destinations) {
+    sdk::SDK sdk;
+    std::string ignored;
+
+    if (platforms.count(destination.platform) &&
+        sdk::findSDK(destination.platform, sdk, ignored))
+      out += std::string("\t\t{ ") + destination.entry + " }\n";
+  }
+
+  out += "\n";
+  return true;
+}
 
 bool runInfoOption(const Options &options, int &status) {
   if (options.xcodeVersion)

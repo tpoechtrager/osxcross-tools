@@ -17,7 +17,7 @@
 - **Actions:** only `build` and `clean` work. You cannot run tests or create archives.
 - **Platforms:** Mac Catalyst is not supported.
 - **Destinations:** you can choose a platform and an architecture, but not a certain device or simulator.  
-  `-showdestinations` does not exist.
+  `-showdestinations` lists no devices.
 - **Signing:** provisioning profiles are not supported.
 - **dSYM files:** without `dsymutil` in OSXCross, the build prints a warning and creates no `.dSYM` directory.
 - **Static libraries:** the settings `EXPORTED_SYMBOLS_FILE` and `UNEXPORTED_SYMBOLS_FILE` cause an error,  

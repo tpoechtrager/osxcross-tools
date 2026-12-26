@@ -180,6 +180,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.json = true;
     else if (arg == "-version")
       options.xcodeVersion = true;
+    else if (arg == "-showdestinations")
+      options.showDestinations = true;
     else if (arg == "-showsdks")
       options.showSDKs = true;
     else if (arg == "-help")

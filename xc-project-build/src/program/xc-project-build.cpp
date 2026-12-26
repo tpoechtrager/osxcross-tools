@@ -116,6 +116,7 @@ void printHelp(std::ostream &out, const std::string &name) {
          "  -dry-run, -n               print the steps without running "
          "them\n"
          "  -showBuildSettings [-json] print the build settings\n"
+         "  -showdestinations          list the destinations of a scheme\n"
          "  -showsdks [-json]          list the SDKs\n"
          "  -version [-sdk ...]        print the Xcode or SDK versions\n"
          "  -license check|accept      succeed; there is no license here\n"
@@ -981,8 +982,14 @@ int run(int argc, char **argv) {
     return SUCCEEDED;
   }
 
+  if (options.showDestinations && options.scheme.empty()) {
+    printError("-showdestinations requires a workspace and scheme.");
+    return USAGE_ERROR;
+  }
+
   const bool builds =
       options.dryRun || (!options.showBuildSettings &&
+                         !options.showDestinations &&
                          (options.actions.empty() ||
                           std::find(options.actions.begin(),
                                     options.actions.end(),
@@ -1002,6 +1009,18 @@ int run(int argc, char **argv) {
     std::cerr << warning << "\n" << std::endl;
 
   selection.warnings.clear();
+
+  if (options.showDestinations) {
+    std::string text;
+
+    if (!formatDestinations(selection, text, error)) {
+      printError(error);
+      return FAILED;
+    }
+
+    std::cout << text;
+    return SUCCEEDED;
+  }
 
   if (options.showBuildSettings && options.destinations.size() > 1) {
     printError("Could not configure request to show build settings: You must "

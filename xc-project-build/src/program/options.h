@@ -36,8 +36,8 @@ struct Options {
       : allTargets(false), list(false), json(false),
         showBuildSettings(false), dryRun(false), quiet(false),
         verbose(false), version(false), xcodeVersion(false),
-        sdkVersions(false), showSDKs(false), help(false), usage(false),
-        license(false), jobs(0) {}
+        sdkVersions(false), showSDKs(false), showDestinations(false),
+        help(false), usage(false), license(false), jobs(0) {}
 
   std::string project;
   std::string workspace;
@@ -75,6 +75,7 @@ struct Options {
   bool xcodeVersion;
   bool sdkVersions;
   bool showSDKs;
+  bool showDestinations;
   bool help;
   bool usage;
   bool license;
