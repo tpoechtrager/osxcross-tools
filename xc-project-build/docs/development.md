@@ -48,6 +48,9 @@ Where this does not work, for example on NFS, builds run without a lock.
 The steps for macOS and iOS devices follow build logs of Xcode.  
 Those for the simulators, tvOS, watchOS and visionOS use the same rules.
 
+- **Deployment targets** below the range that the SDK gives for the platform  
+  (`MinimumDeploymentTarget` in `SDKSettings.json`) give a warning, once per target and platform.  
+  Xcode 27.3 stops with an error. A target above the range builds without a message.
 - **Prefix headers** are passed with `-include`, even with `GCC_PRECOMPILE_PREFIX_HEADER=YES`.
 - **Arguments** go directly to the compiler, not through a response file.
 - **Skipped steps:** the scan and precompilation of modules, SDK stat caches,  

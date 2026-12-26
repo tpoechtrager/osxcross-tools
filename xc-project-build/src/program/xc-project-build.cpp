@@ -517,6 +517,44 @@ std::string getScriptAction(const std::string &action) {
                                : action;
 }
 
+// Xcode stops with an error for a deployment target outside of the range of
+// the SDK. A target below the range is only a warning here, since many
+// projects still ask for old versions.
+void checkDeploymentTarget(const build::TargetSettings &settings,
+                           const project::Project &project,
+                           exec::Target &target) {
+  const sdk::SDK &sdk = settings.sdk;
+  const std::string name =
+      settings.table.get("DEPLOYMENT_TARGET_SETTING_NAME");
+
+  if (!settings.haveSDK || name != sdk.platform->deploymentSetting ||
+      sdk.minimumDeploymentTarget.empty() ||
+      sdk.maximumDeploymentTarget.empty())
+    return;
+
+  const std::string value = settings.table.get(name);
+  const auto number = [](const std::string &version) {
+    return std::strtol(sdk::formatVersionNumber(version, 3).c_str(), nullptr,
+                       10);
+  };
+
+  if (value.empty() || number(value) >= number(sdk.minimumDeploymentTarget))
+    return;
+
+  // Xcode writes the maximum "27.3.99" as "27.3.x".
+  std::string maximum = sdk.maximumDeploymentTarget;
+
+  if (util::endsWith(maximum, ".99"))
+    maximum.replace(maximum.size() - 2, 2, "x");
+
+  target.warnings.push_back(
+      project.path + ": warning: The " + sdk.platform->displayName +
+      " deployment target '" + name + "' is set to " + value +
+      ", but the range of supported deployment target versions is " +
+      sdk.minimumDeploymentTarget + " to " + maximum + ". (in target '" +
+      target.name + "' from project '" + target.projectName + "')");
+}
+
 // The targets to build with their dependencies, in build order, with
 // their settings and steps. Prints warnings; false after printing an
 // error.
@@ -634,6 +672,9 @@ bool makeTargets(const project::Container &container,
                                 " (in target '" + target.name +
                                 "' from project '" + target.projectName +
                                 "')");
+
+    if (node.target->kind == project::NATIVE)
+      checkDeploymentTarget(settings, *node.project, target);
 
     if (node.target->kind == project::LEGACY)
       target.cleanSteps.push_back(

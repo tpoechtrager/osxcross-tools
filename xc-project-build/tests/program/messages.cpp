@@ -39,7 +39,49 @@ ut::RunResult runTool(const std::vector<std::string> &args) {
                              {"PATH=" + bin + ":/usr/bin:/bin"});
 }
 
+// The tool project with a macOS SDK whose range is 12.0 to 27.3.99.
+ut::RunResult runWithRange(const std::string &deploymentTarget) {
+  const std::string bin = harness::makeFakeSDKs();
+  REQUIRE(ut::writeFile(
+      harness::fakeSDKPath("macosx") + "/SDKSettings.json",
+      "{\"CanonicalName\": \"macosx26.5\", \"Version\": \"26.5\", "
+      "\"SupportedTargets\": {\"macosx\": {"
+      "\"MinimumDeploymentTarget\": \"12.0\", "
+      "\"MaximumDeploymentTarget\": \"27.3.99\"}}}"));
+  return harness::runProgram(
+      {"-target", "tool", "-dry-run", "SYMROOT=" + ut::tmpDir() + "/sym",
+       "OBJROOT=" + ut::tmpDir() + "/obj",
+       "MACOSX_DEPLOYMENT_TARGET=" + deploymentTarget},
+      harness::projectDir("tool"), {"PATH=" + bin + ":/usr/bin:/bin"});
+}
+
 } // unnamed namespace
+
+TEST("a deployment target below the range of the SDK gives one warning") {
+  const ut::RunResult result = runWithRange("10.9");
+  CHECK_EQ(result.exitCode, 0);
+  const std::string warning =
+      harness::projectDir("tool") +
+      "/tool.xcodeproj: warning: The macOS deployment target "
+      "'MACOSX_DEPLOYMENT_TARGET' is set to 10.9, but the range of supported "
+      "deployment target versions is 12.0 to 27.3.x. (in target 'tool' from "
+      "project 'tool')\n";
+  CHECK_CONTAINS(result.out, warning);
+  CHECK_EQ(result.out.find(warning), result.out.rfind(warning));
+}
+
+TEST("a deployment target at the limit of the SDK gives no warning") {
+  const ut::RunResult result = runWithRange("12.0");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(result.out.find("deployment target") == std::string::npos);
+}
+
+TEST("an SDK without a range gives no deployment target warning") {
+  const ut::RunResult result =
+      runTool({"-dry-run", "MACOSX_DEPLOYMENT_TARGET=10.9"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(result.out.find("deployment target") == std::string::npos);
+}
 
 TEST("a product type that cannot be built is an error") {
   const ut::RunResult result = runIn({"-target", "UITests"});

@@ -42,6 +42,15 @@ void readCatalystSupport(const Value &root, CatalystSupport &support) {
     support.macOSVersions[versions.keys[i]] = versions.values[i].string;
 }
 
+// Settings is json::Value or plist::Value.
+template <typename Settings>
+void readDeploymentRange(const Settings &root, SDK &sdk) {
+  const Settings &target =
+      root["SupportedTargets"][getPlatformName(sdk.canonicalName).c_str()];
+  sdk.minimumDeploymentTarget = target["MinimumDeploymentTarget"].string;
+  sdk.maximumDeploymentTarget = target["MaximumDeploymentTarget"].string;
+}
+
 bool readSettingsJSON(const std::string &file, SDK &sdk) {
   util::Bytes data;
   json::Value root;
@@ -54,6 +63,7 @@ bool readSettingsJSON(const std::string &file, SDK &sdk) {
   sdk.version = root["Version"].string;
   sdk.displayName = root["DisplayName"].string;
   readCatalystSupport(root, sdk.catalyst);
+  readDeploymentRange(root, sdk);
   return true;
 }
 
@@ -69,6 +79,7 @@ bool readSettingsPlist(const std::string &file, SDK &sdk) {
   sdk.version = root["Version"].string;
   sdk.displayName = root["DisplayName"].string;
   readCatalystSupport(root, sdk.catalyst);
+  readDeploymentRange(root, sdk);
   return true;
 }
 

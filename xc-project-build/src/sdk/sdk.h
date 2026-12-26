@@ -77,6 +77,10 @@ struct SDK {
   // ProductBuildVersion of System/Library/CoreServices/SystemVersion.plist
   // ("25F70"); empty if the SDK has no such file.
   std::string productBuildVersion;
+  // The range of deployment targets for the platform of the SDK, from
+  // SupportedTargets; empty if the SDK does not give it.
+  std::string minimumDeploymentTarget; // "12.0"
+  std::string maximumDeploymentTarget; // "27.3.99"
   const Platform *platform; // from the canonical name
   CatalystSupport catalyst;
 };

@@ -143,6 +143,7 @@ Each platform needs its SDK, which `xcrun` must find.
 | Setting | | Effect in `xc-project-build` |
 |---|---|---|
 | `OTHER_CODE_SIGN_FLAGS` | ✅ | passed to `codesign` |
+| `MACOSX_DEPLOYMENT_TARGET` and those of the other platforms | ⚠️ | below the range of the SDK: [a warning](development.md#differences-from-xcode), Xcode stops with an error |
 | `PROVISIONING_PROFILE`, `PROVISIONING_PROFILE_SPECIFIER` | ❌ | no profile is embedded, with a warning |
 | `CC`, `CPLUSPLUS`, `LD`, `LDPLUSPLUS`, `LIBTOOL` | ✅ | |
 | `TOOLCHAINS` | ❌ | the build runs the tools that `xcrun` finds, with a warning |
