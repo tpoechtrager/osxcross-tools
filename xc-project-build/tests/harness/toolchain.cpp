@@ -52,6 +52,9 @@ std::string makeFakeToolchain() {
       "shift\n"
       "echo \"$tool $*\" >> \"$log\"\n"
       "out=; dep=; src=\n"
+      "if [ \"$1\" = -E ] && [ -n \"$FAKE_NO_MACABI\" ]; then\n"
+      "  case \"$*\" in *-macabi*) exit 1 ;; esac\n"
+      "fi\n"
       // The preprocessor copies the source and replaces the definitions.
       "if [ \"$1\" = -E ]; then\n"
       "  script=\n"

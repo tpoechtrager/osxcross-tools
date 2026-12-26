@@ -21,6 +21,7 @@
 
 #include "harness/program.h"
 #include "harness/sdk.h"
+#include "harness/toolchain.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -267,4 +268,24 @@ TEST("catalyst: a warning without a device family of the Mac") {
   CHECK_CONTAINS(warnings(""), familyWarning(""));
   CHECK_NOT_CONTAINS(warnings("2"), "TARGETED_DEVICE_FAMILY");
   CHECK_NOT_CONTAINS(warnings("6"), "TARGETED_DEVICE_FAMILY");
+}
+
+TEST("catalyst: a compiler that does not know the triple is an error") {
+  const std::string bin = harness::makeFakeToolchain();
+  const auto build = [&bin](const std::string &environment) {
+    return harness::runProgram(
+        {"-project", "catalyst.xcodeproj", "-scheme", "ctool", "-destination",
+         Destination, "-derivedDataPath", ut::tmpDir() + "/dd"},
+        harness::projectDir("catalyst"),
+        {"PATH=" + bin + ":/usr/bin:/bin", environment});
+  };
+
+  const ut::RunResult old = build("FAKE_NO_MACABI=1");
+  CHECK_EQ(old.exitCode, 65);
+  CHECK_CONTAINS(old.err, "error: the compiler of the toolchain does not know "
+                          "the target arm64-apple-ios15.0-macabi; Mac Catalyst "
+                          "needs Clang 9 or later");
+  CHECK_CONTAINS(old.err, "** BUILD FAILED **");
+  CHECK_NOT_CONTAINS(build("FAKE_NO_MACABI=").err,
+                     "does not know the target");
 }

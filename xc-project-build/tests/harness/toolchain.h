@@ -34,6 +34,7 @@ namespace harness {
 //   FAKE_VERSION=<version>  what "xcrun clang --version" prints; that call
 //                         is not in toolLog()
 //   FAKE_NO_DSYMUTIL=1    "xcrun -f dsymutil" fails
+//   FAKE_NO_MACABI=1      preprocessing for a macabi target fails
 //
 // Returns the bin directory.
 std::string makeFakeToolchain();

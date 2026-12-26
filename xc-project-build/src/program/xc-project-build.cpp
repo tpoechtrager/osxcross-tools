@@ -28,6 +28,7 @@
 #include "build/defaults.h"
 #include "build/install.h"
 #include "build/settings.h"
+#include "common/base/platform/process.h"
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
@@ -721,6 +722,54 @@ bool checkSteps(const std::vector<exec::Target> &targets) {
   return ok;
 }
 
+// Whether the compiler of the toolchain knows the triple of Mac Catalyst.
+// Clang before 9 ignores "macabi" without an error and builds for iOS.
+// Prints an error and returns false if it does not.
+bool checkToolchain(const std::vector<exec::Target> &targets) {
+  const auto catalyst = std::find_if(
+      targets.begin(), targets.end(), [](const exec::Target &target) {
+        return target.table.isYes("IS_MACCATALYST") && !target.steps.empty();
+      });
+
+  if (catalyst == targets.end())
+    return true;
+
+  const settings::Table &table = catalyst->table;
+  const std::string archs = table.get("ARCHS");
+  const std::string triple =
+      archs.substr(0, archs.find(' ')) + "-apple-ios" +
+      table.get("IPHONEOS_DEPLOYMENT_TARGET") + "-macabi";
+  const char *tmp = getenv("TMPDIR");
+  std::string dir = util::joinPath(tmp && *tmp ? tmp : "/tmp",
+                                   "xc-project-build-XXXXXX");
+
+  if (!mkdtemp(&dir[0])) {
+    printError("unable to create a temporary directory");
+    return false;
+  }
+
+  const std::string source = util::joinPath(dir, "macabi.c");
+  const std::string text = "#if !__is_target_environment(macabi)\n"
+                           "#error\n"
+                           "#endif\n";
+  std::string output;
+  int exitCode = -1;
+  const bool known =
+      util::writeFile(source, util::Bytes(text.begin(), text.end())) &&
+      platform::captureOutput({"xcrun", "clang", "-E", "-target", triple,
+                               "-isysroot", table.get("SDKROOT"), "-o",
+                               "/dev/null", source},
+                              output, exitCode) &&
+      exitCode == 0;
+  util::removeTree(dir);
+
+  if (!known)
+    printError("the compiler of the toolchain does not know the target " +
+               triple + "; Mac Catalyst needs Clang 9 or later");
+
+  return known;
+}
+
 // The result of a failed action, on stderr as Apple's xcodebuild prints it.
 void printFailures(const std::string &action,
                    const std::vector<std::string> &failures) {
@@ -947,7 +996,8 @@ int runActions(const Options &options, const project::Container &container,
     if (!writeCompileCommands(options, targets, commands))
       return FAILED;
 
-    if (!checkSigning(targets) || !checkSteps(targets)) {
+    if (!checkToolchain(targets) || !checkSigning(targets) ||
+        !checkSteps(targets)) {
       std::cerr << "** " << result << " FAILED **\n\n" << std::flush;
       return FAILED;
     }
