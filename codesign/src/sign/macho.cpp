@@ -327,13 +327,14 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
 }
 
 bool checkSizes(const macho::Container &container,
-                const std::vector<util::Bytes> &slices, std::string &error) {
+                const std::vector<util::Bytes> &slices, uint64_t limit,
+                std::string &error) {
   std::vector<uint64_t> sizes;
 
   for (const util::Bytes &slice : slices)
     sizes.push_back(slice.size());
 
-  return macho::checkSliceSizes(container, sizes, error);
+  return macho::checkSliceSizes(container, sizes, error, limit);
 }
 
 } // unnamed namespace
@@ -450,7 +451,7 @@ bool signMachO(util::Bytes &data, const std::string &fileName,
   }
 
   if (!options.external) {
-    if (!checkSizes(container, slices, error))
+    if (!checkSizes(container, slices, options.universalLimit, error))
       return false;
 
     data = macho::assemble(container, std::move(slices));
@@ -483,7 +484,8 @@ bool signMachO(util::Bytes &data, const std::string &fileName,
   return true;
 }
 
-bool removeMachOSignature(util::Bytes &data, std::string &error) {
+bool removeMachOSignature(util::Bytes &data, std::string &error,
+                          uint64_t universalLimit) {
   macho::Container container;
 
   if (!macho::parseContainer(data, container, error))
@@ -504,7 +506,7 @@ bool removeMachOSignature(util::Bytes &data, std::string &error) {
     slices.push_back(std::move(slice));
   }
 
-  if (!checkSizes(container, slices, error))
+  if (!checkSizes(container, slices, universalLimit, error))
     return false;
 
   data = macho::assemble(container, std::move(slices));

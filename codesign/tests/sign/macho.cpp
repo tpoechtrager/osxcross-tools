@@ -317,6 +317,33 @@ TEST("universal files are laid out as by Apple's codesign") {
   CHECK_EQ(data.size(), 132480u);
 }
 
+// 4 GiB files are too large for a test, so the limit is lowered.
+TEST("a universal file that would pass its limit is not written") {
+  const util::Bytes original = harness::readMachO("universal3");
+  util::Bytes data = original;
+  std::string error;
+  sign::Options options;
+  // The signed file has 132480 bytes.
+  options.universalLimit = 132479;
+  CHECK(!sign::signMachO(data, "s-fx-universal3", options, error));
+  CHECK_EQ(error,
+           "the universal file would be too large for its 32-bit header");
+  CHECK(data == original);
+
+  options.universalLimit = 132480;
+  REQUIRE(sign::signMachO(data, "s-fx-universal3", options, error));
+
+  const util::Bytes signedData = data;
+  util::Bytes removed = data;
+  REQUIRE(sign::removeMachOSignature(removed, error));
+  CHECK(!sign::removeMachOSignature(data, error, removed.size() - 1));
+  CHECK_EQ(error,
+           "the universal file would be too large for its 32-bit header");
+  CHECK(data == signedData);
+  CHECK(sign::removeMachOSignature(data, error, removed.size()));
+  CHECK(data == removed);
+}
+
 TEST("a signature is replaced only with force, except a linker's") {
   sign::Options options;
   options.hasEntitlements = true;

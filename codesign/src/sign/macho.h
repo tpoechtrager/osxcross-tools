@@ -57,7 +57,9 @@ bool getMachOIdentifier(const util::Bytes &data, const std::string &fileName,
 // Removes the signature of every architecture that has one. As with
 // Apple's codesign, a file without a signature is no error, and a
 // universal file is written again with its slices at multiples of 16 KiB.
-bool removeMachOSignature(util::Bytes &data, std::string &error);
+// 'universalLimit' is that of Options.
+bool removeMachOSignature(util::Bytes &data, std::string &error,
+                          uint64_t universalLimit = macho::Fat32Limit);
 
 } // namespace sign
 

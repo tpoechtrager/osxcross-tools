@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/macho/file.h"
 #include "common/base/util/bytes.h"
 
 namespace sign {
@@ -65,7 +66,7 @@ struct Options {
         flags(0), hasEntitlements(false), forceLibraryEntitlements(false),
         hasRequirements(false), hasRuntimeVersion(false), runtimeVersion(0),
         hasPageSize(false), pageSize(0), preserve(0), hasInfoPlist(false),
-        hasResources(false) {}
+        hasResources(false), universalLimit(macho::Fat32Limit) {}
 
   const Signer *signer;  // nullptr: ad hoc
   bool force;            // replace a signature that is not a linker's
@@ -103,6 +104,8 @@ struct Options {
   std::string bundleName;
   bool hasResources;
   util::Bytes resources;
+  // The limit of macho::checkSliceSizes(), lower in tests only.
+  uint64_t universalLimit;
 };
 
 } // namespace sign
