@@ -16,8 +16,11 @@ Variables:
   CXX                               the C++ compiler (default: clang++ in
                                     the PATH, else g++)
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
-  ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see ../../common/crypto/crypto.mk)
-  OPENSSL_LIBS, BUILTIN, CRYPTO
+  ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see
+  OPENSSL_LIBS, BUILTIN, CRYPTO     ../../common/crypto/crypto.mk)
+  ENABLE_MBEDTLS, SYSTEM_MBEDTLS,   the TLS backends (see
+  SYSTEM_MBEDTLS_CFLAGS,            ../../common/tls/tls.mk)
+  SYSTEM_MBEDTLS_LIBS, MBEDTLS_SOURCE
   V=1                               print the whole compiler commands
                                     (also set by --verbose)
   JOBS                              parallel jobs of the build and of the
@@ -89,7 +92,9 @@ setupEnvironment() {
   fi
 
   for var in CXX SANITIZE OPTIMIZE PYTHON V ENABLE_OPENSSL \
-             OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO; do
+             OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO \
+             ENABLE_MBEDTLS SYSTEM_MBEDTLS SYSTEM_MBEDTLS_CFLAGS \
+             SYSTEM_MBEDTLS_LIBS MBEDTLS_SOURCE; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

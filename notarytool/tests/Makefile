@@ -15,8 +15,8 @@
 #                     python3)
 #   DATA=...          where the test data goes (default: obj/data)
 #
-# The crypto backends are chosen as for notarytool itself (see
-# ../../common/crypto/crypto.mk).
+# The crypto and TLS backends are chosen as for notarytool itself (see
+# ../../common/crypto/crypto.mk and ../../common/tls/tls.mk).
 # Everything is built into tests/obj/, with the sanitizers, and not into the
 # obj/ of notarytool.
 
@@ -87,7 +87,7 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
-COMMON_MODULES = codesign
+COMMON_MODULES = codesign tls
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk

@@ -4,7 +4,8 @@
 It checks programs, apps and whole directories, for example for missing timestamps or a missing hardened runtime.  
 You do not need a Mac, an Apple account or a network connection. Nothing is sent to Apple.
 
-This program does not submit software. `submit` and the other commands of Apple's `notarytool` end with a message.
+`notarytool info` and `notarytool history` show [submissions](docs/submitting.md) to the service. They need a key  
+of App Store Connect. **They were never tried with Apple's service**, only with a server that the tests bring along.
 
 ## Status
 
@@ -13,7 +14,7 @@ See [What works and what does not](docs/status.md).
 ## Contents
 
 - [Checking an app](#checking-an-app)
-- [Options](#options)
+- [Options of `check`](#options-of-check)
 - [What the result means](#what-the-result-means)
 - [Before you submit](#before-you-submit)
 - [Building and testing](#building-and-testing)
@@ -46,7 +47,7 @@ You can also check a single program or a directory with several of them.
 For an archive, a disk image or an installer package, unpack it first and check the directory.  
 [`xc-unpack`](../xc-unpack/README.md) and [`pkgutil --expand-full`](../pkgutil/README.md) can do that.
 
-## Options
+## Options of `check`
 
 | Option | What it does |
 |---|---|
@@ -104,6 +105,8 @@ For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `notarytool.exe`.
 |---|---|
 | [docs/status.md](docs/status.md) | What works and what does not. |
 | [docs/check.md](docs/check.md) | All rules, how files are chosen, and the JSON output. |
+| [docs/submitting.md](docs/submitting.md) | The key for Apple's service, and the commands that contact it. |
+| [tests/README.md](tests/README.md) | For developers: the tests and their server. |
 
 ## License
 

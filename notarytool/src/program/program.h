@@ -19,16 +19,24 @@
 #include <vector>
 
 #include "common/codesign/verify/cms.h"
+#include "service/clock.h"
 
 namespace program {
 
+// What the tests replace.
+struct Environment {
+  Environment() : isAppleRoot(requirements::isAppleRoot), clock(nullptr) {}
+
+  verify::RootPredicate isAppleRoot; // for certificates of their own
+  service::Clock *clock;             // null: that of the system
+};
+
 // Runs notarytool with the arguments after the program name and returns the
-// exit status: 0 if nothing is wrong, 1 for errors that the check found, 2 for
-// wrong arguments, files that cannot be read and commands that do not exist
-// here. 'isAppleRoot' is for tests with certificates of their own.
+// exit status. For "check": 0 if nothing is wrong, 1 for errors that the check
+// found, 2 for wrong arguments and files that cannot be read. For the other
+// commands: 0, 1 after an error, 64 for wrong arguments.
 int run(const std::vector<std::string> &args, std::ostream &out,
-        std::ostream &err,
-        const verify::RootPredicate &isAppleRoot = requirements::isAppleRoot);
+        std::ostream &err, const Environment &environment = Environment());
 
 } // namespace program
 

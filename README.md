@@ -25,7 +25,7 @@ a compiler toolchain for Apple's platforms.
 | [productsign](productsign/README.md) | Signs installer packages. |
 | [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
 | [csreq](csreq/README.md) | Checks and converts code requirements. |
-| [notarytool](notarytool/README.md) | Finds what Apple's notary service would refuse, before you submit software. |
+| [notarytool](notarytool/README.md) | Finds what Apple's notary service would refuse, before you submit software, and shows submissions. |
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
 `codesign`, `productsign`, `pkgutil` and `csreq` take the same options as Apple's tools.  
@@ -81,7 +81,8 @@ All libraries are optional:
   This needs `curl` or `wget`.  
   For a build without a network connection, [provide the source code](common/docs/building.md#variables-of-the-formats-library).
 - **OpenSSL or LibreSSL:** without them, the tools use their own cryptographic functions.  
-  For timestamp services with `https`, `codesign` and `productsign` then use [Mbed TLS](common/docs/building.md#variables-of-the-tls-library).  
+  For timestamp services with `https`, `codesign` and `productsign` then use [Mbed TLS](common/docs/building.md#variables-of-the-tls-library),  
+  as does `notarytool` for its connections to Apple.  
   If it is not installed, the build downloads and compiles it.
 
 ## First steps

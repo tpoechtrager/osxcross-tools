@@ -15,6 +15,8 @@
 
 #include "common/base/util/build-info.h"
 #include "common/codesign/distribution/check.h"
+#include "program/commands.h"
+#include "program/help.h"
 #include "program/options.h"
 #include "program/output.h"
 
@@ -22,50 +24,12 @@ namespace program {
 
 namespace {
 
-const char *const Usage =
-    "usage: notarytool check [--json] [--strict] <path>...\n"
-    "       notarytool --help | --version\n";
-
-const char *const Help =
-    "\n"
-    "Checks programs, apps and directories for what Apple's notary service\n"
-    "is known to refuse. It works without a Mac, an Apple account and a\n"
-    "network, and sends nothing to Apple.\n"
-    "\n"
-    "  --json      print the result as JSON\n"
-    "  --strict    count warnings as errors\n"
-    "\n"
-    "Exit status: 0 no known problem, 1 errors, 2 wrong arguments or files\n"
-    "that cannot be read.\n";
-
-} // unnamed namespace
-
-int run(const std::vector<std::string> &args, std::ostream &out,
-        std::ostream &err, const verify::RootPredicate &isAppleRoot) {
-  Options options;
+int runCheck(const Options &options, const verify::RootPredicate &isAppleRoot,
+             std::ostream &out, std::ostream &err) {
+  distribution::Report report;
   std::string error;
 
-  if (!parseOptions(args, options, error)) {
-    if (!error.empty())
-      err << "notarytool: " << error << "\n";
-
-    err << Usage;
-    return 2;
-  }
-
-  if (options.help) {
-    out << Usage << Help;
-    return 0;
-  }
-
-  if (options.version) {
-    out << util::formatBuildInfo("notarytool");
-    return 0;
-  }
-
-  distribution::Report report;
-
-  for (const std::string &path : options.paths) {
+  for (const std::string &path : options.operands) {
     const size_t code = report.codeFiles;
 
     if (!distribution::check(path, report, error, isAppleRoot)) {
@@ -88,6 +52,39 @@ int run(const std::vector<std::string> &args, std::ostream &out,
     printText(report, options.strict, out);
 
   return isAccepted(report, options.strict) ? 0 : 1;
+}
+
+} // unnamed namespace
+
+int run(const std::vector<std::string> &args, std::ostream &out,
+        std::ostream &err, const Environment &environment) {
+  Options options;
+  std::string error;
+
+  if (!parseOptions(args, options, error)) {
+    err << "notarytool: " << error << "\n";
+    printUsage(options.command, err);
+    return options.command == "check" ? 2 : ExitUsage;
+  }
+
+  if (options.help) {
+    printHelp(options.command, out);
+    return 0;
+  }
+
+  if (options.version) {
+    out << util::formatBuildInfo("notarytool");
+    return 0;
+  }
+
+  if (options.command == "check")
+    return runCheck(options, environment.isAppleRoot, out, err);
+
+  service::Clock systemClock;
+  return runServiceCommand(options,
+                           environment.clock ? *environment.clock
+                                             : systemClock,
+                           out, err);
 }
 
 } // namespace program

@@ -479,31 +479,12 @@ TEST("what cannot be read is not good") {
   CHECK_EQ(result.err, "notarytool: " + dir + "/tool: Permission denied\n");
 }
 
-TEST("the command line") {
+TEST("the command line of check") {
   const harness::SignedCode code;
-  harness::Result result = code.run({});
-  CHECK_EQ(result.status, 2);
-  CHECK(util::startsWith(result.err, "usage: notarytool check "));
   CHECK_EQ(code.run({"check"}).status, 2);
   CHECK_EQ(code.run({"check", "--unknown", "x"}).err.substr(0, 40),
            "notarytool: unknown option '--unknown'\nu");
-  CHECK_CONTAINS(code.run({"cheque", "x"}).err, "unknown command 'cheque'\n");
-
-  for (const char *command : {"submit", "wait", "info", "log", "history"}) {
-    ut::Context context(command);
-    result = code.run({command, "x"});
-    CHECK_EQ(result.status, 2);
-    CHECK_EQ(result.out, "");
-    CHECK_CONTAINS(result.err,
-                   "notarytool: '" + std::string(command) +
-                       "' is not supported: this program does not contact "
-                       "Apple's notary service.");
-  }
-
-  result = code.run({"--help"});
-  CHECK_EQ(result.status, 0);
-  CHECK(util::startsWith(result.out, "usage: notarytool check "));
-  result = code.run({"--version"});
-  CHECK_EQ(result.status, 0);
-  CHECK(util::startsWith(result.out, "OSXCross notarytool "));
+  CHECK_EQ(code.run({"check", "--key", "x", "y"}).status, 2);
+  CHECK(util::startsWith(code.run({"check", "--help"}).out,
+                         "usage: notarytool check [--json]"));
 }

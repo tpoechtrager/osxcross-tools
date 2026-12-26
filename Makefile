@@ -31,8 +31,8 @@ CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 V ?= 1
 CXXFLAGS ?= -O2
-# Only codesign and productsign need TLS, which may be downloaded.
-TLS_GOALS = all codesign productsign common-lib install check
+# Only codesign, notarytool and productsign need TLS, which may be downloaded.
+TLS_GOALS = all codesign notarytool productsign common-lib install check
 COMMON_MODULES = formats codesign \
   $(if $(or $(if $(MAKECMDGOALS),,1),$(filter $(TLS_GOALS),$(MAKECMDGOALS))),tls)
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)

@@ -24,16 +24,9 @@
 #include "common/base/json/json.h"
 #include "common/base/util/bytes.h"
 #include "common/tests/harness/timestamps.h"
+#include "harness/run-notarytool.h"
 
 namespace harness {
-
-struct Result {
-  Result() : status(-1) {}
-
-  int status;
-  std::string out;
-  std::string err;
-};
 
 class SignedCode {
 public:

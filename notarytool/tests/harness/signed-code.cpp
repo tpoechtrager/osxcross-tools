@@ -14,7 +14,6 @@
 #include "harness/signed-code.h"
 
 #include <algorithm>
-#include <sstream>
 
 #include "common/base/macho/file.h"
 #include "common/base/macho/macho.h"
@@ -22,7 +21,6 @@
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "common/tests/harness/openssl.h"
-#include "program/program.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
 #include "test-framework/test.h"
@@ -90,15 +88,11 @@ void SignedCode::sign(const std::string &path, const std::string &kind,
 }
 
 Result SignedCode::run(const std::vector<std::string> &args) const {
-  Result result;
-  std::ostringstream out, err;
-  result.status =
-      program::run(args, out, err, [this](const util::Bytes &certificate) {
-        return certificate == root;
-      });
-  result.out = out.str();
-  result.err = err.str();
-  return result;
+  program::Environment environment;
+  environment.isAppleRoot = [this](const util::Bytes &certificate) {
+    return certificate == root;
+  };
+  return runNotarytool(args, environment);
 }
 
 std::string SignedCode::check(const std::string &path) const {

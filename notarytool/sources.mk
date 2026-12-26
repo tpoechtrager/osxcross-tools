@@ -1,6 +1,14 @@
 # Shared by Makefile and tests/Makefile: the sources of notarytool without
 # main.cpp, relative to src/.
 LIB_SRCS = \
+  program/commands.cpp \
+  program/help.cpp \
+  program/message.cpp \
   program/options.cpp \
   program/output.cpp \
-  program/program.cpp
+  program/program.cpp \
+  service/client.cpp \
+  service/clock.cpp \
+  service/exchange.cpp \
+  service/log.cpp \
+  service/login.cpp

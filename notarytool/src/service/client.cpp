@@ -1,0 +1,231 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see notarytool/COPYING.                     *
+ ***********************************************************************/
+
+#include "service/client.h"
+
+#include <algorithm>
+#include <cstring>
+
+#include "common/base/util/text.h"
+#include "service/exchange.h"
+
+namespace service {
+
+namespace {
+
+const char *const Host = "appstoreconnect.apple.com";
+const char *const SubmissionsPath = "/notary/v2/submissions";
+constexpr int TimeoutSeconds = 60;
+// A command does not wait longer than this for another attempt.
+constexpr int MaxDelay = 30;
+
+// Reads an element of "data".
+bool readSubmission(const json::Value &data, Submission &submission) {
+  const json::Value &attributes = data["attributes"];
+  submission.id = data["id"].string;
+  submission.name = attributes["name"].string;
+  submission.createdDate = attributes["createdDate"].string;
+  submission.status = attributes["status"].string;
+  return isUUID(submission.id) && attributes["status"].isString();
+}
+
+// The text of an error: name and description as in the documentation of the
+// Notary API, or title and detail as in that of the App Store Connect API.
+std::string readErrorText(const http::Response &response) {
+  json::Value answer;
+
+  if (!json::parse(util::toString(response.body), answer))
+    return std::string();
+
+  const json::Value &first =
+      answer["errors"].size() ? answer["errors"][0] : answer;
+  const char *const keys[][2] = {{"title", "detail"},
+                                 {"name", "description"}};
+
+  for (const auto &pair : keys) {
+    const std::string &title = first[pair[0]].string;
+    const std::string &detail = first[pair[1]].string;
+
+    if (!title.empty() || !detail.empty())
+      return title + (title.empty() || detail.empty() ? "" : ": ") + detail;
+  }
+
+  return std::string();
+}
+
+bool setInvalidAnswer(Failure &failure) {
+  failure = Failure();
+  failure.text = std::string(Host) +
+                 ": the answer does not have the documented form";
+  return false;
+}
+
+} // unnamed namespace
+
+bool isUUID(const std::string &text) {
+  static const char Pattern[] = "00000000-0000-0000-0000-000000000000";
+
+  if (text.size() != sizeof(Pattern) - 1)
+    return false;
+
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (Pattern[i] == '-' ? text[i] != '-'
+                          : !text[i] || !strchr("0123456789abcdefABCDEF",
+                                                text[i]))
+      return false;
+  }
+
+  return true;
+}
+
+bool Client::explain(const http::Response &response,
+                     Failure &failure) const {
+  const int status = response.status;
+  std::string reason;
+  failure.temporary = isTemporary(status);
+  failure.retryAfter = getRetryDelay(response);
+
+  if (status == 401 || status == 403)
+    reason = "Apple refused the login. Check the key, its identifier and the "
+             "issuer";
+  else if (status == 404)
+    reason = "Apple has no such submission of your team";
+  else if (status == 429)
+    reason = "too many requests with this key. Try again later";
+  else if (status / 100 == 3)
+    reason = "the server answered with a redirect, which is not followed";
+  else if (status / 100 == 5)
+    reason = "Apple's service has a problem. Try again later";
+  else
+    reason = "Apple's service refused the request";
+
+  const std::string detail = log.clean(readErrorText(response));
+  failure.text = reason + " (status " + std::to_string(status) +
+                 (detail.empty() ? "" : ", " + detail) + ")";
+
+  if (status == 401 || status == 403) {
+    const std::string note = checkClock(response, clock);
+
+    if (!note.empty())
+      failure.text += ". " + note.substr(0, note.size() - 1);
+  }
+
+  return false;
+}
+
+bool Client::send(const std::string &method, const std::string &path,
+                  const std::string &body, json::Value &answer,
+                  Failure &failure) {
+  http::Request request;
+  request.method = method;
+  request.url.secure = true;
+  request.url.host = request.url.hostHeader = Host;
+  request.url.port = "443";
+  request.url.path = path;
+  request.body = util::toBytes(body);
+  http::Response response;
+
+  for (int attempt = 0;; ++attempt) {
+    std::string token;
+    failure = Failure();
+
+    if (!login.getToken(token, failure.text))
+      return false;
+
+    request.headers = {{"Accept", "application/json"},
+                       {"Authorization", "Bearer " + token}};
+
+    if (!body.empty())
+      request.headers.push_back({"Content-Type", "application/json"});
+
+    if (!exchange(request, method + " https://" + Host + path, TimeoutSeconds,
+                  log, response, failure)) {
+      // A server that got a POST may have acted on it.
+      if (method != "GET" && response.wasSent)
+        failure.temporary = false;
+
+      return false;
+    }
+
+    // The token may have ended earlier than expected, for example because the
+    // clock was set. Nothing has happened then, so that this is safe for a
+    // POST, too.
+    if (response.status != 401 || attempt > 0)
+      break;
+
+    login.renew();
+  }
+
+  if (response.status / 100 != 2)
+    return explain(response, failure);
+
+  if (!json::parse(util::toString(response.body), answer))
+    return setInvalidAnswer(failure);
+
+  return true;
+}
+
+bool Client::get(const std::string &path, int attempts, json::Value &answer,
+                 Failure &failure) {
+  for (int backoff = 2;; backoff *= 2) {
+    if (send("GET", path, std::string(), answer, failure))
+      return true;
+
+    const int delay = std::max(backoff, failure.retryAfter);
+
+    if (!failure.temporary || --attempts <= 0 || delay > MaxDelay)
+      return false;
+
+    clock.sleep(delay);
+  }
+}
+
+bool Client::getSubmission(const std::string &id, int attempts,
+                           Submission &submission, Failure &failure) {
+  json::Value answer;
+
+  if (!get(std::string(SubmissionsPath) + "/" + id, attempts, answer, failure))
+    return false;
+
+  if (!readSubmission(answer["data"], submission) ||
+      util::asciiLower(submission.id) != util::asciiLower(id))
+    return setInvalidAnswer(failure);
+
+  return true;
+}
+
+bool Client::getHistory(std::vector<Submission> &submissions,
+                        Failure &failure) {
+  json::Value answer;
+
+  if (!get(SubmissionsPath, DefaultAttempts, answer, failure))
+    return false;
+
+  if (!answer["data"].isArray())
+    return setInvalidAnswer(failure);
+
+  submissions.clear();
+
+  for (const json::Value &data : answer["data"].values) {
+    Submission submission;
+
+    if (!readSubmission(data, submission))
+      return setInvalidAnswer(failure);
+
+    submissions.push_back(submission);
+  }
+
+  return true;
+}
+
+} // namespace service

@@ -19,19 +19,34 @@
 
 namespace program {
 
-struct Options {
-  Options() : help(false), version(false), json(false), strict(false) {}
+enum OutputFormat { NORMAL, JSON, PLIST };
 
-  bool help;
+struct Options {
+  Options()
+      : help(false), version(false), json(false), strict(false),
+        verbose(false), format(NORMAL), progress(true) {}
+
+  bool help; // of 'command' if there is one
   bool version;
-  std::string command; // "check"
+  std::string command;
+  std::vector<std::string> operands;
+
+  // check
   bool json;
   bool strict; // warnings count as errors
-  std::vector<std::string> paths;
+
+  // The commands that contact Apple. The key options are empty if they were
+  // not given.
+  std::string key;
+  std::string keyID;
+  std::string issuer;
+  bool verbose;
+  OutputFormat format;
+  bool progress;
 };
 
-// Reads the arguments. On failure 'error' has the reason, or is empty for
-// missing arguments.
+// Reads the arguments. On failure 'error' has the reason. It never has the
+// value of an option that may be a secret.
 bool parseOptions(const std::vector<std::string> &args, Options &options,
                   std::string &error);
 
