@@ -21,10 +21,10 @@
 namespace program {
 
 // Runs pkgutil with the arguments after the program name and returns the
-// exit status: 0, 1 for a failure or an unusable package, 2 for a command
-// that needs the receipt database of an installed macOS or is not
-// implemented. The results go to 'out', the messages of failures to 'err',
-// as Apple's pkgutil writes them.
+// exit status: 0 if every command succeeded, 1 for a failure or an unusable
+// package, 2 if nothing failed but a command needs the receipt database of
+// an installed macOS or is not implemented. The results go to 'out', the
+// messages of failures to 'err', as Apple's pkgutil writes them.
 int run(const std::vector<std::string> &args, std::ostream &out,
         std::ostream &err);
 

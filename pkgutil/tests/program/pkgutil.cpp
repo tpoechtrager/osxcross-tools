@@ -491,3 +491,55 @@ TEST("the usage, abbreviations and the receipt commands") {
   CHECK_EQ(result.status, 2);
   CHECK_CONTAINS(result.err, "receipt database");
 }
+
+// As measured with Apple's pkgutil on macOS 27, except that there a command
+// after --expand or --flatten is taken for the destination and does not run.
+TEST("several commands all run, in order, and a failure stays") {
+  const std::string path = ut::tmpDir() + "/several.pkg";
+  REQUIRE(ut::writeFile(path, harness::makeUnsignedPackage()));
+  const std::string report =
+      "Package \"several.pkg\":\n   Status: no signature\n";
+  const std::string missing = "Package does not exist: nonexist\n";
+
+  // The unsigned package fails the check, whatever comes after it.
+  harness::Result result = harness::runTool(
+      {"--check-signature", path, "--payload-files", path});
+  CHECK_EQ(result.status, 1);
+  CHECK(util::startsWith(result.out, report + "\n"));
+
+  result = harness::runTool(
+      {"--check-signature", "nonexist", "--check-signature", path});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, missing);
+  CHECK_EQ(result.out, "\n" + report);
+
+  result = harness::runTool(
+      {"--check-signature", path, "--check-signature", "nonexist"});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, report + "\n");
+  CHECK_EQ(result.err, missing);
+
+  result = harness::runTool(
+      {"--check-signature", "nonexist", "--check-signature", "nonexist"});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, missing + missing);
+
+  // A command after one with two operands runs, too.
+  const std::string dir = ut::tmpDir() + "/several.d";
+  ut::removeAll(dir);
+  result = harness::runTool(
+      {"--expand", path, dir, "--check-signature", "nonexist"});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, missing);
+  CHECK(ut::pathExists(dir));
+
+  result = harness::runTool({"--pkgs", "--check-signature", "nonexist"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "receipt database");
+  CHECK_CONTAINS(result.err, missing);
+
+  // Nothing runs if the command line is wrong.
+  result = harness::runTool({"--check-signature", path, "--bogus"});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "");
+}

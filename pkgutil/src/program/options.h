@@ -22,19 +22,20 @@
 
 namespace program {
 
+struct Command {
+  // The long name without the dashes, such as "check-signature" or "expand".
+  std::string name;
+  // One or two paths, none for some commands of the receipt database.
+  std::vector<std::string> operands;
+};
+
 struct Options {
-  Options()
-      : help(false), version(false), hasCommand(false), arguments(0) {}
+  Options() : help(false), version(false) {}
 
   bool help; // --help or -h; the arguments after it are not read
   bool version; // --version, likewise
-  bool hasCommand;
-  // The command as its long name without the dashes, such as
-  // "check-signature" or "expand".
-  std::string command;
-  // The operands of the command: one or two paths.
-  std::vector<std::string> operands;
-  size_t arguments;
+  // In the order of the command line; all of them run.
+  std::vector<Command> commands;
 };
 
 // The usage text of Apple's pkgutil, written to the error stream.

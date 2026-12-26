@@ -130,10 +130,9 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   for (size_t i = 0; i < args.size(); ++i) {
     const std::string &arg = args[i];
 
-    if (arg.size() < 2 || arg[0] != '-') {
-      options.operands.push_back(arg);
+    // Apple's pkgutil ignores arguments that no option takes.
+    if (arg.size() < 2 || arg[0] != '-')
       continue;
-    }
 
     if (arg == "-v" || arg == "-f")
       continue;
@@ -220,10 +219,10 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     }
 
     if (found->command) {
-      options.hasCommand = true;
-      options.command = found->name;
-      options.operands = values;
-      options.arguments = values.size();
+      Command command;
+      command.name = found->name;
+      command.operands = values;
+      options.commands.push_back(command);
     }
   }
 

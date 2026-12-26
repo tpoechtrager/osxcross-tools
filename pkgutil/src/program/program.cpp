@@ -23,6 +23,40 @@
 
 namespace program {
 
+namespace {
+
+int runCommand(const Command &command, std::ostream &out, std::ostream &err) {
+  if (isReceiptCommand(command.name)) {
+    err << "pkgutil: --" << command.name
+        << " needs the receipt database of an installed macOS and is not "
+           "supported\n";
+    return 2;
+  }
+
+  const std::vector<std::string> &operands = command.operands;
+
+  if (command.name == "check-signature")
+    return signature::checkSignature(operands[0], out, err);
+
+  if (command.name == "expand" || command.name == "expand-full")
+    return files::expandPackage(operands[0], operands[1],
+                                command.name == "expand-full", out, err);
+
+  if (command.name == "flatten")
+    return files::flattenDirectory(operands[0], operands[1], out, err);
+
+  if (command.name == "bom")
+    return files::extractBoms(operands[0], out, err);
+
+  if (command.name == "payload-files")
+    return files::listPayloadFiles(operands[0], out, err);
+
+  err << "pkgutil: --" << command.name << " is not implemented\n";
+  return 2;
+}
+
+} // unnamed namespace
+
 int run(const std::vector<std::string> &args, std::ostream &out,
         std::ostream &err) {
   Options options;
@@ -46,37 +80,28 @@ int run(const std::vector<std::string> &args, std::ostream &out,
     return 0;
   }
 
-  if (!options.hasCommand) {
+  if (options.commands.empty()) {
     err << Usage;
     return 1;
   }
 
-  if (isReceiptCommand(options.command)) {
-    err << "pkgutil: --" << options.command
-        << " needs the receipt database of an installed macOS and is not "
-           "supported\n";
-    return 2;
+  // Apple's pkgutil runs every command, also after a failure, with an empty
+  // line between their outputs, and ends with 1 if one of them failed.
+  bool failed = false;
+  bool unsupported = false;
+
+  for (size_t i = 0; i < options.commands.size(); ++i) {
+    if (i > 0)
+      out << "\n";
+
+    const int status = runCommand(options.commands[i], out, err);
+    out.flush();
+
+    failed = failed || status == 1;
+    unsupported = unsupported || status > 1;
   }
 
-  if (options.command == "check-signature")
-    return signature::checkSignature(options.operands[0], out, err);
-
-  if (options.command == "expand" || options.command == "expand-full")
-    return files::expandPackage(options.operands[0], options.operands[1],
-                                options.command == "expand-full", out, err);
-
-  if (options.command == "flatten")
-    return files::flattenDirectory(options.operands[0], options.operands[1],
-                                   out, err);
-
-  if (options.command == "bom")
-    return files::extractBoms(options.operands[0], out, err);
-
-  if (options.command == "payload-files")
-    return files::listPayloadFiles(options.operands[0], out, err);
-
-  err << "pkgutil: --" << options.command << " is not implemented\n";
-  return 2;
+  return failed ? 1 : unsupported ? 2 : 0;
 }
 
 } // namespace program
