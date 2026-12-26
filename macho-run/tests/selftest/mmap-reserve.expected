@@ -1,0 +1,24 @@
+shadow: mapped
+meta shadow: mapped
+gap: mapped
+upper gap: mapped
+reserved: 0, listed 1, protection 0
+mprotect 0
+in use: 0, listed 1, protection 3
+behind it: 0, listed 1, protection 0
+zero 0
+read 12
+across two pages, from a pipe
+mprotect 0
+across two pages, 0
+over a part 1
+munmap 0
+before the part: 0, listed 1, protection 0
+mprotect of the hole: -1
+child: across two pages, part, 1
+child: mprotect 0
+child: behind it: 0, listed 1, protection 0
+status 0, parent: across two pages, 1
+vfork: status 3
+elsewhere 1
+signal 10

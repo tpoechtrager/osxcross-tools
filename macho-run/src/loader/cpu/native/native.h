@@ -125,6 +125,7 @@ public:
   bool write(uint64_t addr, const void* buf, size_t n) override;
 
   bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override;
+  bool vacate(uint64_t start, uint64_t end) override;
 
   uint64_t stubSize(uint64_t textSize) const override;
   void patchText(uint64_t addr, uint64_t size, uint64_t stubs, uint64_t stubSize) override;
@@ -261,8 +262,8 @@ private:
     int prot = 0;
     bool file = false;        // a shared mapping of a file (mapHostFile): never MADV_REMOVE, it would cut the file
     bool shared = false;      // MAP_SHARED | MAP_ANON: other processes may have it after a fork (MEM is its own)
-    uint8_t* local = nullptr; // address of the first page in this process
-    std::shared_ptr<Backing> mem; // the memfd, null for a file or a segment of shmat
+    uint8_t* local = nullptr; // address of the first page in this process, null while reserved
+    std::shared_ptr<Backing> mem; // the memfd, null for a file, a segment of shmat or while reserved
     uint64_t off = 0;             // the offset of the start in MEM
   };
 
@@ -270,6 +271,16 @@ private:
   std::shared_ptr<Backing> arena; // where allocate() takes the memory of new mappings from
   static std::shared_ptr<Backing> newBacking(uint64_t size, uint64_t wanted);
   bool allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off);
+  // A mapping without access from this size on is reserved: only the helper has it, until something needs its memory
+  // (commit). ThreadSanitizer blocks 75 TB in this way, for which this process has no room beside 41 TB of shadow memory.
+  static const uint64_t ReserveSize = 1ull << 40;
+
+  static bool reserves(uint64_t size, int prot, bool shared) {
+    return size >= ReserveSize && !prot && !shared;
+  }
+
+  bool reserve(uint64_t addr, uint64_t size);
+  bool commit(uint64_t addr, uint64_t size);
   bool mapLocal(const Region& r);
   void pushMap(const Region& r);
 

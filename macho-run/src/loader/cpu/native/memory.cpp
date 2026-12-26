@@ -102,7 +102,7 @@ bool NativeCpu::isShared(uint64_t addr) const {
   }
 
   const Region& r = std::prev(it)->second;
-  return addr < r.end && (r.shared || r.file || !r.mem);
+  return addr < r.end && (r.shared || r.file || (!r.mem && r.local));
 }
 
 bool NativeCpu::mapShared(uint64_t addr, uint64_t size, int prot) {
@@ -130,6 +130,10 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
 
   if (it != regions.begin() && std::prev(it)->second.end > addr) {
     return false;
+  }
+
+  if (!initlen && reserves(size, prot, shared)) {
+    return reserve(addr, size);
   }
 
   std::shared_ptr<Backing> mem;
@@ -179,8 +183,66 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
   return true;
 }
 
+bool NativeCpu::reserve(uint64_t addr, uint64_t size) {
+  auto mem = newBacking(PAGE, PAGE); // nothing reads or writes it: the mapping has no access
+
+  if (!mem) {
+    return false;
+  }
+
+  Region r;
+  r.start = addr;
+  r.end = addr + size;
+  regions[addr] = r;
+  ops.push_back({MappingOp::MapShared, addr, size, 0, mem->fd, false, mem, false});
+  return true;
+}
+
+// Memory for the pages of ADDR..ADDR+SIZE that are only reserved.
+bool NativeCpu::commit(uint64_t addr, uint64_t size) {
+  const uint64_t a = addr & ~(PAGE - 1), e = (addr + size + PAGE - 1) & ~(PAGE - 1);
+
+  while (size) {
+    auto it = regions.upper_bound(a);
+
+    if (it != regions.begin()) {
+      --it;
+    }
+
+    while (it != regions.end() && (it->second.local || it->second.end <= a)) {
+      ++it;
+    }
+
+    if (it == regions.end() || it->first >= e) {
+      return true;
+    }
+
+    const uint64_t s = std::max(it->first, a);
+    split(s);
+    split(e);
+    Region r = regions[s];
+    const uint64_t n = r.end - r.start;
+
+    if (!allocate(n, r.mem, r.off)) {
+      return false;
+    }
+
+    void* p = mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_SHARED, r.mem->fd, (off_t)r.off);
+
+    if (p == MAP_FAILED) {
+      return false;
+    }
+
+    r.local = (uint8_t*)p;
+    regions[s] = r;
+    pushMap(r);
+  }
+
+  return true;
+}
+
 bool NativeCpu::protect(uint64_t addr, uint64_t size, int prot) {
-  if (!covered(addr, size)) {
+  if (!covered(addr, size) || (prot && !commit(addr, size))) {
     return false;
   }
 
@@ -312,7 +374,7 @@ bool NativeCpu::discard(uint64_t addr, uint64_t size) {
     Region* r = find(a);
     uint64_t k = std::min(end, r->end) - a;
 
-    if (r->file) { // the pages are the file's
+    if (r->file || !r->local) { // the pages are the file's, or there are none
       a += k;
       continue;
     }
@@ -420,7 +482,7 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
 uint8_t* NativeCpu::hostPtr(uint64_t addr, size_t n, bool write) {
   Region* r = find(addr);
 
-  if (!r || addr + n < addr) {
+  if (!r || !r->local || addr + n < addr) {
     return nullptr;
   }
 
@@ -453,7 +515,13 @@ bool NativeCpu::read(uint64_t addr, void* buf, size_t n) {
   while (n) {
     Region* r = find(addr);
     size_t k = (size_t)std::min<uint64_t>(n, r->end - addr);
-    memcpy(out, r->local + (addr - r->start), k);
+
+    if (r->local) {
+      memcpy(out, r->local + (addr - r->start), k);
+    } else {
+      memset(out, 0, k);
+    }
+
     out += k;
     addr += k;
     n -= k;
@@ -463,7 +531,7 @@ bool NativeCpu::read(uint64_t addr, void* buf, size_t n) {
 }
 
 bool NativeCpu::write(uint64_t addr, const void* buf, size_t n) {
-  if (!covered(addr, n)) {
+  if (!covered(addr, n) || !commit(addr, n)) {
     return false;
   }
 
@@ -554,6 +622,38 @@ bool NativeCpu::hostRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* p
   return helperFirst || it != regions.end();
 }
 
+// The kernel maps the vdso and its data at a random address of the area of mmap, which is 16 TB wide on x86_64.
+// ThreadSanitizer maps most of that area at fixed addresses. The helper makes its system calls itself and has its own
+// return from signal handlers. The kernel can only remove such a mapping as a whole.
+bool NativeCpu::vacate(uint64_t start, uint64_t end) {
+  auto it = regions.lower_bound(start);
+
+  if (it != regions.end() && it->first < end) {
+    return true; // removed already, but the helper has not done it yet
+  }
+
+  LoaderFdLimit raised;
+  FILE* f = pid > 0 ? fopen(fmt("/proc/%d/maps", (int)pid).c_str(), "re") : nullptr;
+  char line[512];
+  bool found = false;
+
+  while (f && !found && fgets(line, sizeof line, f)) {
+    unsigned long long s, e;
+    found = sscanf(line, "%llx-%llx", &s, &e) == 2 && s == start && e == end &&
+            (strstr(line, "[vdso]") || strstr(line, "[vvar"));
+  }
+
+  if (f) {
+    fclose(f);
+  }
+
+  if (found) {
+    ops.push_back({MappingOp::Unmap, start, end - start, 0, -1, false, nullptr, false});
+  }
+
+  return found;
+}
+
 NativeCpu::Region* NativeCpu::find(uint64_t addr) {
   auto it = regions.upper_bound(addr);
 
@@ -590,7 +690,7 @@ void NativeCpu::split(uint64_t at) {
   if (r && r->start < at) {
     Region n = *r;
     n.start = at;
-    n.local = r->local + (at - r->start);
+    n.local = r->local ? r->local + (at - r->start) : nullptr;
     n.off = r->off + (at - r->start);
     r->end = at;
     regions[at] = n;
@@ -599,6 +699,10 @@ void NativeCpu::split(uint64_t at) {
 
 void NativeCpu::release(Region& r) {
   uint64_t n = r.end - r.start;
+
+  if (!r.local) {
+    return;
+  }
 
   if (r.mem && !r.shared) {
     madvise(r.local, n, MADV_REMOVE); // the memfd stays: free the pages

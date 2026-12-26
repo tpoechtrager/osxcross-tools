@@ -93,6 +93,12 @@ public:
     return false;
   }
 
+  // The program maps memory over [START, END), a region that region() has returned. When it is something that the
+  // runner has mapped and can do without, the runner removes it. False when it has to stay.
+  virtual bool vacate(uint64_t, uint64_t) {
+    return false;
+  }
+
   // The size of the free area that patchText needs for SIZE bytes of text, a multiple of 64 KB. 0: this runner does not
   // change the text of the program.
   virtual uint64_t stubSize(uint64_t) const {

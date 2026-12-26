@@ -405,7 +405,10 @@ void NativeCpu::dropLocal(uint64_t a, uint64_t e) {
   forgetStubs(a, e);
 
   for (auto it = regions.lower_bound(a); it != regions.end() && it->first < e;) {
-    munmap(it->second.local, it->second.end - it->second.start);
+    if (it->second.local) {
+      munmap(it->second.local, it->second.end - it->second.start);
+    }
+
     it = regions.erase(it);
   }
 }
@@ -435,6 +438,13 @@ void NativeCpu::takeChange(Op o) {
   Region r;
   r.start = o.addr;
   r.end = end;
+
+  if (o.mem && reserves(o.size, (int)(o.prot & 0xff), o.shared)) {
+    regions[r.start] = r;
+    ops.push_back(o);
+    return;
+  }
+
   r.prot = (int)(o.prot & 0xff);
   r.file = !o.mem && o.kind != MapPrivate;
   r.shared = o.shared;

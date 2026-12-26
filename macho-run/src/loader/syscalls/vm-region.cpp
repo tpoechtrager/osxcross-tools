@@ -128,7 +128,7 @@ bool Syscalls::inFar(uint64_t a) const {
 }
 
 // [a, e) is below the limit and holds nothing but MAP_FIXED mappings outside the areas of mmap and memory of
-// vm_allocate, which a new one replaces.
+// vm_allocate, which a new one replaces, and what the runner can remove.
 bool Syscalls::farFree(uint64_t a, uint64_t e) {
   uint64_t s, t, page = machine.arch().page;
   int prot;
@@ -144,6 +144,8 @@ bool Syscalls::farFree(uint64_t a, uint64_t e) {
         c = std::prev(farMaps.upper_bound(c))->second;
       } else if (vmPages.count(c / page)) {
         c = (c / page + 1) * page;
+      } else if (machine.mem().vacate(s, t)) {
+        c = ce;
       } else {
         return false;
       }
