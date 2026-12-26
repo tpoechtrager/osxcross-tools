@@ -2,6 +2,7 @@
 // keeps its own at fdBase() and above, which the descriptor limit of the program never reaches, so that for the
 // program they are closed descriptors.
 #pragma once
+#include <vector>
 
 // Reads the descriptor limit, which is the program's, and caps it at fdBase(). Call it before anything else.
 void initFds();
@@ -14,6 +15,20 @@ struct LoaderFdLimit {
   ~LoaderFdLimit();
   LoaderFdLimit(const LoaderFdLimit&) = delete;
   LoaderFdLimit& operator=(const LoaderFdLimit&) = delete;
+};
+
+// While one of these exists, every descriptor that the host opens gets a number from fdBase() on: the free ones below
+// are taken. For functions of the host library that keep a descriptor open. No program code may run meanwhile.
+class LowFdsTaken {
+public:
+  LowFdsTaken();
+  ~LowFdsTaken();
+  LowFdsTaken(const LowFdsTaken&) = delete;
+  LowFdsTaken& operator=(const LowFdsTaken&) = delete;
+
+private:
+  LoaderFdLimit raised;
+  std::vector<int> taken;
 };
 
 // FD, which a call without the loader lock has made for the program. Another thread may have had a LoaderFdLimit

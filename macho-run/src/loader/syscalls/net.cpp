@@ -13,6 +13,7 @@
 #include "core/machine.h"
 #include "host.h"
 #include "net-interfaces.h"
+#include "support/fds.h"
 #include "support/own-files-thread.h"
 #include "support/path.h"
 #include <arpa/inet.h>
@@ -2132,6 +2133,11 @@ int64_t NetCall::doIoctl() {
 // Runs a call of the resolver of the host, which opens sockets and files, without the loader lock.
 void NetCall::resolve(const std::function<void()>& call) {
   if (!machine.cpu().threadsRun()) {
+#ifdef __APPLE__
+    // The library keeps its connection to mDNSResponder. On a low number, the program could replace it with dup2, and
+    // the library would then take that file for its connection, wait a minute for an answer and close it.
+    LowFdsTaken high;
+#endif
     call();
     return;
   }

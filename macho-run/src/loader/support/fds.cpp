@@ -71,6 +71,36 @@ LoaderFdLimit::~LoaderFdLimit() {
   errno = e;
 }
 
+LowFdsTaken::LowFdsTaken() {
+  const int high = loaderFd(open("/dev/null", O_RDONLY | O_CLOEXEC));
+
+  if (high < g_base) { // no descriptor left
+    close(high);
+    return;
+  }
+
+  for (int fd; (fd = dup(high)) >= 0;) {
+    if (fd >= g_base) {
+      close(fd);
+      break;
+    }
+
+    taken.push_back(fd);
+  }
+
+  close(high);
+}
+
+LowFdsTaken::~LowFdsTaken() {
+  int e = errno;
+
+  for (int fd : taken) {
+    close(fd);
+  }
+
+  errno = e;
+}
+
 int programFd(int fd) {
   rlimit rl;
 

@@ -36,7 +36,8 @@ A new option that changes how a program runs usually has to be passed on in `sta
 A descriptor of the program is the host descriptor with the same number.  
 The loader needs descriptors of its own and moves them out of the way with `loaderFd`,  
 to numbers from 32768 on, or from half of the hard limit if that is lower ([fds.h](../../../src/loader/support/fds.h)).  
-Use it for every descriptor that stays open while the program runs.
+Use it for every descriptor that stays open while the program runs.  
+`getaddrinfo` of a macOS host keeps its connection to the system open. `LowFdsTaken` gives it a high number too.
 
 All host descriptors above 2 have the close-on-exec flag set.  
 This way, no descriptor of the loader leaks into another program.  
