@@ -40,8 +40,8 @@
 | RSA and CMS signature with SHA-1 digest, as Apple's tool writes it | ✅ | no option for another digest |
 | Timestamp of Apple | ✅ | by default for every certificate. Apple's man page names only *Developer ID*. |
 | Without timestamp (`--timestamp=none`) | ✅ | |
-| Other timestamp services | ⚠️ | only `http://`; DigiCert and Sectigo work |
-| Access through a proxy | ❌ | `http_proxy` is ignored, **no message** |
+| Other timestamp services (`--timestamp=<url>`) | ✅ | extension, with `http://` or `https://`; DigiCert and Sectigo work |
+| Access through a proxy | ⚠️ | only for `https`, with `https_proxy` (extension). `http_proxy` is ignored, **no message** |
 | Same result on every run | ✅ | with `SOURCE_DATE_EPOCH` (extension) and without a timestamp |
 
 ## Related steps
@@ -58,7 +58,7 @@
 |---|---|---|
 | `--sign` | ✅ | |
 | `--keychain` | ✅ | a file or directory, can be repeated |
-| `--timestamp`, `--timestamp=none` | ✅ | |
+| `--timestamp`, `--timestamp=none` | ✅ | `--timestamp=<url>` is an extension |
 | `--cert` | ✅ | whole common name, can be repeated |
 
 ## Hosts

@@ -27,6 +27,7 @@
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/xar-sign.h"
 #include "common/formats/archive/xar.h"
+#include "common/tls/tls.h"
 #include "program/options.h"
 #include "program/package-output.h"
 
@@ -229,10 +230,17 @@ int run(const std::vector<std::string> &args, std::ostream &out,
     std::string text = DefaultTimestampURL;
     platform::getEnvironment("OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL",
                              text);
+
+    if (!options.timestampURL.empty())
+      text = options.timestampURL;
+
     http::URL url;
 
-    if (!http::parseURL(text, url) || url.secure)
+    if (!http::parseURL(text, url))
       return fail(err, "only HTTP timestamp URLs are supported");
+
+    if (url.secure && !tls::getConnector().isAvailable(error))
+      return fail(err, "https is not possible: " + error);
 
     // DigiCert and Sectigo refuse a request that names the policy.
     const bool apple = text == DefaultTimestampURL;
@@ -243,8 +251,13 @@ int run(const std::vector<std::string> &args, std::ostream &out,
       std::string detail;
       const cms::TimestampOutcome outcome = cms::requestTimestamp(
           url, crypto::SHA256, signature, TimestampTimeoutSeconds, token,
-          detail, /*withPolicy=*/apple);
+          detail, /*withPolicy=*/apple, &tls::getConnector());
       message = describeTimestamp(outcome);
+
+      if (outcome == cms::TIMESTAMP_UNAVAILABLE && url.secure &&
+          !detail.empty())
+        message += ": " + detail;
+
       return outcome == cms::TIMESTAMP_OK;
     };
   }

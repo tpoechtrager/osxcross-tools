@@ -37,6 +37,8 @@ struct Options {
   std::vector<std::string> certificates;
   // --timestamp (also the default) and --timestamp=none.
   bool timestamp;
+  // The URL of --timestamp=<url>, an extension; else empty.
+  std::string timestampURL;
   std::string input;
   std::string output;
 };

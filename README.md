@@ -80,7 +80,9 @@ All libraries are optional:
 - **`liblzma`, `libdeflate` and `libbz2`:** if one is missing, the build downloads and compiles it.  
   This needs `curl` or `wget`.  
   For a build without a network connection, [provide the source code](common/docs/building.md#variables-of-the-formats-library).
-- **OpenSSL or LibreSSL:** without them, the tools use their own cryptographic functions.
+- **OpenSSL or LibreSSL:** without them, the tools use their own cryptographic functions.  
+  For timestamp services with `https`, `codesign` and `productsign` then use [Mbed TLS](common/docs/building.md#variables-of-the-tls-library).  
+  If it is not installed, the build downloads and compiles it.
 
 ## First steps
 

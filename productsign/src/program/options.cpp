@@ -13,6 +13,8 @@
 
 #include "program/options.h"
 
+#include "common/base/http/http.h"
+
 namespace program {
 
 const char *const Usage =
@@ -140,10 +142,16 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     } else if (option == "cert") {
       options.certificates.push_back(value);
     } else if (option == "timestamp") {
+      http::URL url;
+      options.timestampURL.clear();
+
       if (!hasValue) {
         options.timestamp = true;
       } else if (value == "none") {
         options.timestamp = false;
+      } else if (http::parseURL(value, url)) {
+        options.timestamp = true;
+        options.timestampURL = value;
       } else {
         error = "error: unsupported --timestamp value \"" + value + "\".";
         return false;

@@ -18,6 +18,7 @@ productsign [options] --sign <identity> <input> <output>
 | `--keychain <path>` | Look for the certificate in this file or directory. You can repeat this option.<br>The default is `~/.config/osxcross/keychains`. |
 | `--cert <name>` | Put the certificate with this common name into the signature, too. You can repeat this option. |
 | `--timestamp` | Request a timestamp from Apple. This is the default. |
+| `--timestamp=<url>` | Use another [timestamp service](#timestamps) (extension). |
 | `--timestamp=none` | Do not request a timestamp. |
 | `--version` | Print the commit and the build date (extension). |
 
@@ -59,8 +60,9 @@ Notarization requires one.
 Apple's service is asked by default, with the SHA-256 of the signature.  
 Other services do not get Apple's policy in the request, which DigiCert and Sectigo refuse.
 
-To use another service, set `OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL=<url>` (extension).  
-The URL must start with `http://`.
+To use another service, pass `--timestamp=<url>` or set `OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL=<url>` (extensions).  
+The URL starts with `http://` or `https://`. For `https`, the same rules apply  
+[as for codesign](../../codesign/docs/identities.md#timestamps).
 
 ## Reproducible packages
 

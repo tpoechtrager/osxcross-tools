@@ -26,7 +26,9 @@
 #include "common/tests/harness/openssl.h"
 #include "common/tests/harness/python.h"
 #include "common/tests/harness/timestamps.h"
+#include "common/tests/harness/web-server.h"
 #include "common/tests/harness/xar-fixtures.h"
+#include "common/tls/tls.h"
 #include "harness/run.h"
 #include "program/package-output.h"
 #include "test-framework/files.h"
@@ -147,10 +149,10 @@ TEST("a wrong command line shows the usage of Apple's productsign") {
   CHECK_EQ(result.err,
            "productsign: error: unsupported --timestamp value \"bogus\".\n");
   result = harness::runTool(
-      {"--sign", "X", "--timestamp=http://localhost:1/", "a", "b"});
+      {"--sign", "X", "--timestamp=ftp://localhost:1/", "a", "b"});
   CHECK_EQ(result.err,
            "productsign: error: unsupported --timestamp value "
-           "\"http://localhost:1/\".\n");
+           "\"ftp://localhost:1/\".\n");
 }
 
 TEST("--version, which no abbreviation selects") {
@@ -378,6 +380,72 @@ TEST("by default the CMS signature has a time-stamp of the authority") {
   CHECK_CONTAINS(failed.err, "productsign: error: the timestamp service is "
                              "not available");
   CHECK(!ut::pathExists(setup.output));
+}
+
+TEST("a time-stamp service of the user, with http and https") {
+  const std::string openssl = harness::requireOpenSSL();
+  Setup setup;
+  const std::string tsa = harness::makeTestTSA();
+  const auto sign = [&](const std::string &url) {
+    unlink(setup.output.c_str());
+    return harness::runTool(
+        setup.args("Developer ID Installer", {"--timestamp=" + url}));
+  };
+  const auto hasTimestamp = [&]() {
+    archive::XarSignatureDetail detail;
+    check(setup.output, setup.pki, detail);
+    return detail.cmsValid && detail.timestamp != 0;
+  };
+
+  {
+    harness::TestTSAServer server(tsa, "reply");
+    CHECK_EQ(sign(server.getURL()).status, 0);
+    CHECK(hasTimestamp());
+  }
+
+  if (tls::getBackends().empty()) {
+    const harness::Result result = sign("https://localhost:1/ts");
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "productsign: error: https is not possible: "
+                               "this program was built without TLS (");
+    CHECK(!ut::pathExists(setup.output));
+    SKIP("built without TLS");
+  }
+
+  const std::string web = harness::makeWebPKI();
+  const std::string mode = "tsa:" + tsa + ":" + openssl;
+  const std::string notValid =
+      "productsign: error: the timestamp service is not available: "
+      "localhost: the certificate of the server is not valid: ";
+  ut::ScopedEnv proxy("https_proxy", nullptr);
+  ut::ScopedEnv upperProxy("HTTPS_PROXY", nullptr);
+
+  for (const tls::Backend *backend : tls::getBackends()) {
+    ut::Context context(backend->getName());
+    ut::ScopedEnv name("OSXCROSS_TOOLS_TLS", backend->getName());
+    harness::WebServer server(mode, web + "/good.pem");
+
+    {
+      ut::ScopedEnv roots("SSL_CERT_FILE", (web + "/other-ca.pem").c_str());
+      const harness::Result result = sign(server.getURL("/ts"));
+      CHECK_EQ(result.status, 1);
+      CHECK_CONTAINS(result.err, notValid);
+      CHECK(!ut::pathExists(setup.output));
+    }
+
+    ut::ScopedEnv roots("SSL_CERT_FILE", (web + "/ca.pem").c_str());
+    harness::WebServer wrong(mode, web + "/wrong.pem");
+    const harness::Result result = sign(wrong.getURL("/ts"));
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, notValid);
+    CHECK_EQ(wrong.getRequest(), "");
+    CHECK(!ut::pathExists(setup.output));
+
+    CHECK_EQ(server.getRequest(), "");
+    CHECK_EQ(sign(server.getURL("/ts")).status, 0);
+    CHECK(hasTimestamp());
+    CHECK_CONTAINS(server.getRequest(), "POST /ts HTTP/1.1\n");
+  }
 }
 
 TEST("a warning for a stapled notarization ticket that is dropped") {
