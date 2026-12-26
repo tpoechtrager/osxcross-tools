@@ -267,6 +267,21 @@ bool startStep(const plan::Step &step, const Target &target,
   if (platform::startProcess(command, step.dir, environment, process, error))
     return true;
 
+  // Hosts without the names lex and yacc may have flex and bison.
+  if (command[0] == "lex" || command[0] == "yacc") {
+    const bool yacc = command[0] == "yacc";
+    command[0] = yacc ? "bison" : "flex";
+
+    if (yacc)
+      command.insert(command.begin() + 1, "-y");
+
+    if (platform::startProcess(command, step.dir, environment, process, error))
+      return true;
+
+    error += yacc ? "; install bison or yacc, or set YACC"
+                  : "; install flex or lex, or set LEX";
+  }
+
   if (step.command[0] == "codesign")
     error += "; set CODESIGN to the codesign of OSXCross, or "
              "CODE_SIGNING_ALLOWED=NO";

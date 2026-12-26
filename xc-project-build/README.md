@@ -12,7 +12,8 @@ for these platforms:
 - watchOS (device and simulator)
 - visionOS (device and simulator)
 
-The code can be C, C++, Objective-C, Objective-C++ or assembly. Swift and Metal are **not** supported.
+The code can be C, C++, Objective-C, Objective-C++ or assembly, also written by lex and yacc.  
+Swift and Metal are **not** supported.
 
 ## Contents
 
@@ -36,6 +37,8 @@ xcrun --show-sdk-path
 ```
 
 The second command prints the macOS SDK that will be used.
+
+For `.l` and `.y` files, you also need `lex` and `yacc`, or `flex` and `bison`, from your system.
 
 Then [build](../README.md#building) `xc-project-build` and [codesign](../codesign/README.md), which signs the products.  
 If `codesign` is not in your `PATH`, set `CODESIGN` (extension) to its location:

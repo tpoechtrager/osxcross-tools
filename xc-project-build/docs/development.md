@@ -54,6 +54,7 @@ Those for the simulators, tvOS, watchOS and visionOS use the same rules.
   eager linking stubs and Launch Services registration, `ValidateEmbeddedBinary` and the  
   generated `Info.plist` part of ExtensionKit extensions.
 - **Host apps of test bundles** are signed again after the bundle is built into them.
+- **lex and yacc** are the programs of the host. Without `lex` or `yacc` in `PATH`, `flex` and `bison -y` run.
 - **`COPY_PHASE_STRIP`** strips with `strip -D -S`, without the `-no_atom_info` of Apple's `strip`.
 - **SDK build numbers** come from the installed SDK.
 - **`BuildMachineOSBuild`** is only written into `Info.plist` if `MAC_OS_X_PRODUCT_BUILD_VERSION` is set.

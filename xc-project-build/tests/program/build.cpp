@@ -315,8 +315,7 @@ TEST("code that cannot be compiled stops the build") {
 
   for (const Case &row : {Case{"sourcecode.swift", "AppDelegate.swift"},
                           Case{"sourcecode.metal", "shader.metal"},
-                          Case{"sourcecode.mig", "server.defs"},
-                          Case{"sourcecode.yacc", "parser.y"}}) {
+                          Case{"sourcecode.mig", "server.defs"}}) {
     ut::Context context(row.type);
     REQUIRE(util::removeTree(ut::tmpDir() + "/app"));
     const std::string dir = harness::copyProject("app");

@@ -34,6 +34,7 @@
 #include "graph/graph.h"
 #include "plan/flags.h"
 #include "plan/legacy.h"
+#include "plan/lex-yacc.h"
 #include "plan/resources.h"
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
@@ -257,10 +258,21 @@ bool needsOtherTool(const std::string &type) {
   return false;
 }
 
+// The type of a file, by its name if the project does not say.
+std::string getType(const project::FileReference &ref) {
+  return ref.fileType().empty()
+             ? project::getFileTypeByName(ref.displayName())
+             : ref.fileType();
+}
+
 struct Source {
   std::string path;
   std::string language;
   std::string compilerFlags;
+  // The source of lex or yacc that 'path' is written from, if any.
+  std::string origin;
+  std::string originFlags;
+  GeneratedSource generated;
 };
 
 // The program of a compile or link step.
@@ -347,6 +359,8 @@ struct Planner {
   std::string entitlements;
   // Those for the sections of a product for a simulator.
   std::string simulatedEntitlements;
+  // The source of lex or yacc for each file that is written from one.
+  std::map<std::string, std::string> generatedBy;
   // How many sources of the target have each name without suffix.
   std::map<std::string, size_t> stemCounts;
   // The XCFrameworks of the target, by the id of their file reference.
@@ -799,6 +813,17 @@ struct Planner {
         source.language = getLanguage(ref->second);
         source.path = getPath(project, table, ref->first);
         source.compilerFlags = file->compilerFlags;
+        source.generated = GeneratedSource();
+
+        if (!source.path.empty() &&
+            getGeneratedSource(getType(ref->second), source.path, table,
+                               source.generated)) {
+          // The flags of the file are for lex or yacc.
+          source.origin = source.path;
+          source.path = source.generated.output;
+          source.language = source.generated.language;
+          source.originFlags.swap(source.compilerFlags);
+        }
 
         if (source.language.empty() || source.path.empty())
           continue;
@@ -828,7 +853,8 @@ struct Planner {
     // The objects of the target link with the generated file in front.
     if (!sources.empty() && table.get("VERSIONING_SYSTEM") == "apple-generic")
       sources.insert(sources.begin(),
-                     Source{getVersionSource(), "c", std::string()});
+                     Source{getVersionSource(), "c", std::string(),
+                            std::string(), std::string(), GeneratedSource()});
 
     return sources;
   }
@@ -968,6 +994,19 @@ struct Planner {
     program.file.clear();
     program.command = {value};
     return program;
+  }
+
+  // Runs lex or yacc, once for all architectures.
+  void generate(const Source &source) {
+    for (Step &step :
+         planLexYacc(source.generated, source.origin,
+                     table.expandList(source.originFlags), table)) {
+      step.title = step.kind == "Rename"
+                       ? getTitlePath(step.inputs[0]) + " " +
+                             util::getBaseName(step.outputs[0])
+                       : getTitlePath(source.origin);
+      steps.push_back(step);
+    }
   }
 
   void compile(const Source &source, const std::string &arch) {
@@ -1262,6 +1301,11 @@ struct Planner {
     const std::vector<std::string> archs = getArchs(table);
 
     if (!linkNow) {
+      for (const Source &source : sources) {
+        if (!source.origin.empty())
+          generate(source);
+      }
+
       for (const Source &source : sources) {
         for (const std::string &arch : archs)
           compile(source, arch);
@@ -2678,7 +2722,7 @@ struct Planner {
     std::vector<std::string> headers;
 
     for (const Step &step : steps) {
-      if (step.kind == "CpHeader" ||
+      if (step.kind == "CpHeader" || step.kind == "Yacc" ||
           (step.kind == "WriteAuxiliaryFile" && !step.outputs.empty() &&
            getSuffix(step.outputs[0]) == "hmap"))
         append(headers, step.outputs);
@@ -2771,10 +2815,7 @@ struct Planner {
         if (ref == project.fileReferences.end())
           continue;
 
-        const std::string type =
-            ref->second.fileType().empty()
-                ? project::getFileTypeByName(ref->second.displayName())
-                : ref->second.fileType();
+        const std::string type = getType(ref->second);
         std::string path = getPath(project, table, id);
 
         if (path.empty())
@@ -2826,6 +2867,25 @@ struct Planner {
           continue;
 
         std::string error;
+        GeneratedSource generated;
+
+        if (getGeneratedSource(type, path, table, generated)) {
+          // All sources of yacc have the same names for their output.
+          const std::string written =
+              generated.yacc
+                  ? util::joinPath(table.get("DERIVED_FILE_DIR"), "y.tab.c")
+                  : generated.output;
+          auto other = generatedBy.emplace(written, path).first;
+
+          if (other->second == path)
+            continue;
+
+          error = "multiple commands produce '" + written +
+                  "': " + other->second + " and " + path;
+          Step &step = addStep("Unsupported", getTitlePath(path));
+          step.error = error;
+          continue;
+        }
 
         if (compiled) {
           if (!getPath(project, table, id).empty())
