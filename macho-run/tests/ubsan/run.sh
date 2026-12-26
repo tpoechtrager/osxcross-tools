@@ -4,7 +4,7 @@
 #
 # TESTS lists the programs. The report is reduced by normalize.py (no addresses, only the frames of the program and
 # of the runtime) and compared with <id>.expected, together with the exit status and stdout.
-#   --gen-expected [host]   build, run on a Mac by ssh (default 192.0.2.12, directory ~/ubsan-tests) and write
+#   --gen-expected HOST     build, run on a Mac by ssh (directory ~/macho-run-ubsan-tests) and write
 #                           the .expected files. Only for x86_64: the binary of the PC runs on the Mac.
 # Native mode (--native) is the default, MACHO_RUN_NATIVE=0 selects Unicorn. ASAN_RT and UBSAN_RT are the runtime dylibs (default: those
 # of the LLVM of clang).
@@ -16,11 +16,11 @@ A=$B/tests/ubsan
 [ -d "$TMPDIR/cctools/lib" ] && export LD_LIBRARY_PATH=$TMPDIR/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}   # libtapi of ld64
 MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;; *) MACHO_RUN_LOADER=$B/$MACHO_RUN_LOADER;; esac
 OUT=${UBSAN_OUT:-$TMPDIR/ubsan-$MACHO_RUN_ARCH}
-GEN=; MACHOST=192.0.2.12; VERBOSE=0
+MACHOST=; VERBOSE=0
 while [ $# -gt 0 ]; do
   case $1 in
     -v) VERBOSE=1; shift;;
-    --gen-expected) GEN=1; shift; case $1 in *.*.*.*) MACHOST=$1; shift;; esac;;
+    --gen-expected) MACHOST=$2; [ -n "$MACHOST" ] || { echo "ubsan: --gen-expected needs a host"; exit 2; }; shift 2;;
     *) break;;
   esac
 done
@@ -72,9 +72,9 @@ for id in $(ids); do
   [ $PRE = 1 ] && continue
   if ! build "$id"; then echo "FAIL $id: does not build (see $OUT/$id.cc.log)"; fail=$((fail+1)); n=$((n+1)); continue; fi
 done
-if [ -n "$GEN" ]; then
+if [ -n "$MACHOST" ]; then
   [ $MACHO_RUN_ARCH = x86_64 ] || { echo "ubsan: --gen-expected needs MACHO_RUN_ARCH=x86_64"; exit 2; }
-  D=asan-tests/run
+  D=macho-run-ubsan-tests/run
   ssh "$MACHOST" "mkdir -p $D" || exit 1
   rsync -a --delete "$OUT/" "$MACHOST:$D/" --exclude '*.rc' --exclude '*.out' --exclude '*.err' --exclude '*.log' --exclude '*.o' || exit 1
   for id in $(ids); do

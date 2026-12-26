@@ -4,8 +4,8 @@
 # as the same program linked statically. Run: MACHO_RUN_ARCH=arm64 tests/dylib-tests.sh [test ...]
 #
 # MACHO_RUN_ARCH, MACHO_RUN_PLATFORM as for selftest.sh. GCC_TARGET is the directory of the cross GCC installs
-# (tests/gcc-16.2/target: bin/, SDKs/, gcc-<platform>/), GCC_ARM_WATCH the directory with gcc-armv7k and gcc-arm64_32
-# (tests/clang-emu). Tests: exception iostream vector thread threads cthreads (std::thread, std::mutex, condition variables, atomics) (the examples of the report on shared libraries),
+# (bin/, SDKs/, gcc-<platform>/), GCC_ARM_WATCH the directory with gcc-armv7k and gcc-arm64_32 (only for these two
+# architectures). Tests: exception iostream vector thread threads cthreads (std::thread, std::mutex, condition variables, atomics) (the examples of the report on shared libraries),
 # eh-user tls (own types, thread-local variables), mylib (a dylib of its own, found through @rpath),
 # tlv (native thread-local variables of a dylib, Clang), gcc-s (libgcc_s as a dylib), loader (symbol lookup,
 # load order and limits of the loader, tests/dylibs/loader), utime (utimensat). Without arguments all of them.
@@ -17,12 +17,14 @@ MACHO_RUN_LOADER=${MACHO_RUN_LOADER:-macho-run}; case $MACHO_RUN_LOADER in /*) ;
 # MACHO_RUN_NATIVE=1 runs the programs with --native, else they run under Unicorn.
 MODE_OPT=--unicorn; [ "${MACHO_RUN_NATIVE:-0}" = 1 ] && MODE_OPT=--native
 RUN="$MACHO_RUN_LOADER $MODE_OPT --clean-env"
-T=${GCC_TARGET:-$HOME/dev/oc-implementations/tests/gcc-16.2/target}
-CE=${GCC_ARM_WATCH:-$HOME/dev/oc-implementations/tests/clang-emu}
+T=$GCC_TARGET
+CE=$GCC_ARM_WATCH
+case $MACHO_RUN_ARCH in armv7k|arm64_32) need=GCC_ARM_WATCH;; *) need=GCC_TARGET;; esac
+[ -n "${!need}" ] || { echo "dylib-tests.sh: set $need to the directory of the cross GCC" >&2; exit 2; }
 S=$B/tests/dylibs
 OUT=${DYLIB_TESTS_OUT:-$TMPDIR/dylib-tests-$MACHO_RUN_ARCH$([ $MACHO_RUN_ARCH = arm64 -o $MACHO_RUN_ARCH = x86_64 ] && echo -$MACHO_RUN_PLATFORM)}
 rm -rf "$OUT"; mkdir -p "$OUT"
-export PATH=$T/bin:$PATH
+export PATH=${T:+$T/bin:}$PATH
 PLAT=; { [ $MACHO_RUN_ARCH = arm64 ] || [ $MACHO_RUN_ARCH = x86_64 ]; } && case $MACHO_RUN_PLATFORM in ios) PLAT=ios;; ios-sim) PLAT=ios-simulator;; macabi) PLAT=ios-macabi;; tvos-sim) PLAT=tvos-simulator;;
   watchos-sim) PLAT=watchos-simulator;; xros-sim) PLAT=xros-simulator;; *) PLAT=$MACHO_RUN_PLATFORM;; esac
 DIRECT=

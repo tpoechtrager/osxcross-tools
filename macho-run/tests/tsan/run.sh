@@ -7,7 +7,7 @@
 # exit status and stdout.
 #   -n COUNT                run every program COUNT times (TSan needs memory at fixed addresses, and Linux chooses its
 #                           addresses at random: a conflict shows in some of the starts only)
-#   --gen-expected HOST     build, run on a Mac by ssh (directory ~/tsan-tests) and write the .expected files.
+#   --gen-expected HOST     build, run on a Mac by ssh (directory ~/macho-run-tsan-tests) and write the .expected files.
 #                           Only for x86_64: the binary of the PC runs on the Mac.
 # Native mode (--native) is the default, MACHO_RUN_NATIVE=0 selects Unicorn. TSAN_RT is the runtime dylib (default: that
 # of the LLVM of clang). Without the runtime or an SDK the script says "skipped" and succeeds.
@@ -75,7 +75,7 @@ for id in $(ids); do
 done
 if [ -n "$MACHOST" ]; then
   [ $MACHO_RUN_ARCH = x86_64 ] || { echo "tsan: --gen-expected needs MACHO_RUN_ARCH=x86_64"; exit 2; }
-  D=tsan-tests/run
+  D=macho-run-tsan-tests/run
   ssh "$MACHOST" "mkdir -p $D" || exit 1
   rsync -a --delete "$OUT/" "$MACHOST:$D/" --exclude '*.rc' --exclude '*.out' --exclude '*.err' --exclude '*.log' --exclude '*.o' || exit 1
   for id in "${built[@]}"; do
