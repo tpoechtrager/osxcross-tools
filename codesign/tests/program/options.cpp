@@ -121,3 +121,8 @@ TEST("--verbose=N is N times -v") {
                  "valid on disk");
   CHECK_EQ(harness::runCodesign({"--verbose=0", path}).exitCode, 2);
 }
+
+TEST("the usage names no process IDs") {
+  const ut::RunResult result = harness::runCodesign({});
+  CHECK_NOT_CONTAINS(result.err, "pid");
+}

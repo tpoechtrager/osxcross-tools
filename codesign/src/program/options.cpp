@@ -43,9 +43,8 @@ void printUsage() {
   std::cerr << "Usage: codesign -s identity [-fv*] [-o flags] [-r reqs] "
                "[-i ident] path ... # sign\n"
                "       codesign -v [-v*] [-R=<req string>|-R <req file "
-               "path>] path|[+]pid ... # verify\n"
+               "path>] path ... # verify\n"
                "       codesign -d [options] path ... # display contents\n"
-               "       codesign -h pid ... # display hosting paths\n"
                "       codesign --validate-constraint path ... # check the "
                "supplied constraint plist\n"
                "       codesign --version # show the commit and build date\n";
