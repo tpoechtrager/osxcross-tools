@@ -41,7 +41,7 @@ A command can write at most 8 MiB into one file, so that a stream that expands a
 
 ## Platforms
 
-`pkgutil` runs on Linux, macOS and the BSDs. The MinGW build compiles, but has not been run.  
+`pkgutil` runs on Linux, macOS, the BSDs and, as a MinGW build, on Windows.  
 On Windows, `--expand`, `--expand-full` and `--flatten` fail, because the platform layer has no directory functions there.
 
 ## Checks of signatures

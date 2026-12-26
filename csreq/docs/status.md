@@ -11,3 +11,13 @@
 | Verbose output (`-v`) | ✅ | |
 | Messages for syntax errors | ⚠️ | other words, no line and column |
 | Damaged binary requirements | ⚠️ | refused; Apple's tool accepts an unknown operation or kind |
+
+## Hosts
+
+| Host | | Notes |
+|---|---|---|
+| Linux | ✅ | |
+| macOS | ✅ | |
+| FreeBSD | ✅ | |
+| OpenBSD | ❔ | never run |
+| Windows | ✅ | |

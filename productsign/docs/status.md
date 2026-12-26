@@ -69,4 +69,4 @@
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ❔ | builds, tests not run |
-| Windows | ❔ | never run |
+| Windows | ✅ | |

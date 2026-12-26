@@ -8,7 +8,7 @@ You can choose the [crypto library](../../codesign/docs/building.md#openssl) and
 The build downloads the certificates of Apple's issuers once and keeps them.  
 For a build without a network connection, see [Apple certificates](../../common/formats/third_party/apple-roots/README.md).
 
-For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `productsign.exe`. It has not been tested on Windows.
+For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `productsign.exe`.
 
 ## Tests
 

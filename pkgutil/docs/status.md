@@ -96,4 +96,4 @@
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ❔ | builds, tests not run |
-| Windows | ⚠️ | never run. `--expand`, `--expand-full` and `--flatten` do not work. |
+| Windows | ⚠️ | `--expand`, `--expand-full` and `--flatten` do not work. |

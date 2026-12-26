@@ -65,7 +65,7 @@ make check
 ./check_coding_style.sh
 ```
 
-For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `csreq.exe`. It has not been tested on Windows.
+For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `csreq.exe`.
 
 ## License
 
