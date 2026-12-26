@@ -173,7 +173,8 @@ class Server:
             if version:
                 number = getattr(ssl.TLSVersion,
                                  "TLSv" + version.replace(".", "_"))
-                if version == "1.1":
+                # LibreSSL has no security levels.
+                if version == "1.1" and "LibreSSL" not in ssl.OPENSSL_VERSION:
                     self.context.set_ciphers("ALL:@SECLEVEL=0")
                 self.context.minimum_version = number
                 self.context.maximum_version = number

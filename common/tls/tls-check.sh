@@ -145,7 +145,7 @@ printf '%s\n' "$libs" > "$dir/libs.tmp" && mv "$dir/libs.tmp" "$dir/libs"
 
 # As in openssl-probe.sh: headers that change without a newer time.
 text=$(printf '%s\n' "$headers" |
-  eval "$TLS_CXX $TLS_FLAGS $cflags -MF /dev/null -E -x c++ -" 2>> "$log") ||
+  eval "sh '$common/preprocess.sh' $TLS_CXX $TLS_FLAGS $cflags" 2>> "$log") ||
   finish "0 no headers of $library"
 version=$(printf '%s\n' "$text" | sed -n '$s/"//gp')
 # The text of OpenSSL and LibreSSL has the name.

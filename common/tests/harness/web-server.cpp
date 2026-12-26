@@ -53,6 +53,15 @@ std::string makeWebPKI(const std::string &name) {
   return dir;
 }
 
+std::vector<std::string> getTLSVersions() {
+  std::vector<std::string> versions(1, "1.2");
+
+  if (runPython("import ssl; print(ssl.HAS_TLSv1_3)").out == "True\n")
+    versions.push_back("1.3");
+
+  return versions;
+}
+
 WebServer::WebServer(const std::string &mode, const std::string &certificate,
                      const std::string &version)
     : secure(!certificate.empty()), pid(-1) {

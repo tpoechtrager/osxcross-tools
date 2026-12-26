@@ -19,6 +19,7 @@
 // and those that need certificates without openssl.
 
 #include <string>
+#include <vector>
 
 namespace harness {
 
@@ -26,6 +27,10 @@ namespace harness {
 // directory: ca.pem and other-ca.pem, two roots, and good.pem, wrong.pem and
 // expired.pem, the certificates of servers with their keys.
 std::string makeWebPKI(const std::string &name = "web-pki");
+
+// The TLS versions from 1.2 on that the server supports: "1.2" and, unless
+// Python has an old LibreSSL as on macOS, "1.3".
+std::vector<std::string> getTLSVersions();
 
 // "web.py serve" on 127.0.0.1 with a free port, while the object lives. See
 // web.py for the modes.

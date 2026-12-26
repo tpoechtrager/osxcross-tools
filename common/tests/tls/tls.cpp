@@ -114,8 +114,11 @@ TEST("valid connections") {
   const std::string pki = harness::makeWebPKI();
   const std::string mode = "file:" + makeResponse(Hello);
 
+  std::vector<std::string> versions = harness::getTLSVersions();
+  versions.push_back("");
+
   forEachBackend(pki + "/ca.pem", [&] {
-    for (const char *version : {"", "1.2", "1.3"}) {
+    for (const std::string &version : versions) {
       ut::Context context(version);
       harness::WebServer server(mode, pki + "/good.pem", version);
       Exchange exchange(server.getURL("/path"));
@@ -135,7 +138,7 @@ TEST("certificates that are not valid") {
   const std::string pki = harness::makeWebPKI();
   const std::string mode = "file:" + makeResponse(Hello);
 
-  for (const char *version : {"1.2", "1.3"}) {
+  for (const std::string &version : harness::getTLSVersions()) {
     ut::Context context(version);
     harness::WebServer good(mode, pki + "/good.pem", version);
     harness::WebServer wrong(mode, pki + "/wrong.pem", version);
@@ -186,7 +189,7 @@ TEST("connections that are cut off") {
   const std::string pki = harness::makeWebPKI();
   const std::string head = "HTTP/1.1 200 OK\r\n";
 
-  for (const char *version : {"1.2", "1.3"}) {
+  for (const std::string &version : harness::getTLSVersions()) {
     ut::Context context(version);
 
     // In the middle of the body, and where only the end of TLS tells that the
@@ -240,7 +243,7 @@ TEST("large bodies") {
   const size_t size = 5000003;
   const util::Bytes data = makePattern(size);
 
-  for (const char *version : {"1.2", "1.3"}) {
+  for (const std::string &version : harness::getTLSVersions()) {
     ut::Context context(version);
     harness::WebServer server("large:" + std::to_string(size),
                               pki + "/good.pem", version);

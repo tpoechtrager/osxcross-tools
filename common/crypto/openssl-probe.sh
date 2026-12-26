@@ -56,9 +56,9 @@ cs_too_old
 #include <openssl/rsa.h>
 #endif
 OPENSSL_VERSION_TEXT'
-# Of a compiler for several architectures (-arch), each one prints them.
 text=$(printf '%s\n' "$headers" |
-  eval "$CS_CXX $CS_FLAGS $CS_CFLAGS -MF /dev/null -E -x c++ -" 2>> "$log") ||
+  eval "sh '$CS_ROOT/common/preprocess.sh' $CS_CXX $CS_FLAGS $CS_CFLAGS" \
+  2>> "$log") ||
   finish "0 no headers of OpenSSL"
 version=$(printf '%s\n' "$text" | sed -n '$s/"//gp')
 
