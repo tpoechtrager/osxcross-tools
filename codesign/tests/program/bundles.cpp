@@ -1147,3 +1147,37 @@ TEST("--remove-signature with a directory or link in _CodeSignature") {
     REQUIRE(!rename(app.c_str(), (app + (link ? ".2" : ".1")).c_str()));
   }
 }
+
+TEST("--strict takes an abbreviated name, but no list") {
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+
+  // A link out of the bundle fails only the check of symbolic links.
+  REQUIRE(ut::makeSymlink("/tmp", app + "/Contents/Resources/outside"));
+  REQUIRE(harness::runCodesign({"-fs", "-", app}).exitCode == 0);
+
+  // Measured with Apple's codesign of macOS 27.
+  for (const char *name : {"s", "sym", "symlinks", "a", "al", ""}) {
+    ut::Context context(name);
+    CHECK_EQ(harness::runCodesign(
+                 {"-v", std::string("--strict=") + name, app}).exitCode,
+             1);
+  }
+
+  for (const char *name : {"si", "side", "sideband", "n", "no", "none"}) {
+    ut::Context context(name);
+    CHECK_EQ(harness::runCodesign(
+                 {"-v", std::string("--strict=") + name, app}).exitCode,
+             0);
+  }
+
+  for (const char *list : {"symlinks,sideband", "symlinks,", ",",
+                           "symlinksx", "ALL"}) {
+    ut::Context context(list);
+    const ut::RunResult result = harness::runCodesign(
+        {"-v", std::string("--strict=") + list, app});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err,
+             std::string("invalid strict option - ") + list + "\n");
+  }
+}

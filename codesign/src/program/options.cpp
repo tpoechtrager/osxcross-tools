@@ -120,6 +120,17 @@ int usageError(const std::string &message) {
   return 2;
 }
 
+// The check of --strict that 'text' abbreviates. Apple's codesign takes the
+// first name in this order, so "s" is "symlinks". A list is refused.
+std::string getStrictCheck(const std::string &text) {
+  for (const char *name : {"all", "symlinks", "sideband", "none"}) {
+    if (!strncmp(name, text.c_str(), text.size()))
+      return name;
+  }
+
+  return std::string();
+}
+
 // "26.2.0" or "26.2" as xxxx.yy.zz.
 bool parseVersion(const std::string &text, uint32_t &version) {
   unsigned parts[3] = {0, 0, 0};
@@ -304,15 +315,16 @@ public:
       options.strictSideband = options.strictSymlinks = false;
     } else if (name == "strict") {
       options.noStrict = options.strictNone = false;
+      const std::string check = getStrictCheck(text);
 
-      if (text.empty() || text == "all") {
+      if (check == "all") {
         options.strictSideband = options.strictSymlinks = true;
-      } else if (text == "none") {
+      } else if (check == "none") {
         options.strictSideband = options.strictSymlinks = false;
         options.strictNone = true;
-      } else if (text == "symlinks") {
+      } else if (check == "symlinks") {
         options.strictSymlinks = true;
-      } else if (text == "sideband") {
+      } else if (check == "sideband") {
         options.strictSideband = true;
       } else {
         std::cerr << "invalid strict option - " << text << "\n";

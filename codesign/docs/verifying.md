@@ -55,6 +55,9 @@ For example, check everything before you ship an app:
 ./codesign -vv --deep --strict Example.app
 ```
 
+The names can be shortened, as in `--strict=side`. `s` is `symlinks`.  
+Only one name is accepted, not a list.
+
 With `--strict`, a symbolic link must point to a file inside of the app that belongs to the signature,  
 or to an existing path in `/System/` or `/Library/`. On Linux, links to `/System/` therefore fail.
 
