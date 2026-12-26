@@ -101,10 +101,12 @@ private:
 };
 
 // Finishes 'writer' and writes its archive to 'path' through a
-// PackageOutput. 'toc' holds the <file> elements of the archive, 'time' is its
-// <creation-time>.
+// PackageOutput with these 'inputs'. 'toc' holds the <file> elements of the
+// archive, 'time' is its <creation-time>.
 bool writePackage(archive::XarWriter &writer, xml::Element toc, int64_t time,
-                  const std::string &path, std::string &error);
+                  const std::string &path,
+                  const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
+                  std::string &error);
 
 } // namespace package
 

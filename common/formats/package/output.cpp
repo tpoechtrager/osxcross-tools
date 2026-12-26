@@ -134,14 +134,16 @@ bool PackageOutput::commit(std::string &message) {
 }
 
 bool writePackage(archive::XarWriter &writer, xml::Element toc, int64_t time,
-                  const std::string &path, std::string &error) {
+                  const std::string &path,
+                  const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
+                  std::string &error) {
   xml::Element xar = archive::makeXarElement("xar");
   xar.children.push_back(std::move(toc));
 
   if (!writer.prepare(std::move(xar), archive::formatXarTime(time), error))
     return false;
 
-  PackageOutput output(path, {});
+  PackageOutput output(path, inputs);
 
   if (writer.write(output, error) && output.commit(error))
     return true;

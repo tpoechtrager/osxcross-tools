@@ -53,6 +53,11 @@ public:
 
   const PackageInfo &getInfo() const override { return info; }
 
+  // The device and file number of the package that was opened.
+  bool getIdentity(uint64_t &device, uint64_t &file) const {
+    return source.getIdentity(device, file);
+  }
+
   void addTo(archive::XarWriter &writer, xml::Element &parent,
              uint64_t &nextId) const override;
 

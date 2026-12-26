@@ -287,7 +287,7 @@ int writeComponentPackage(const Options &options,
   uint64_t id = 1;
   component.addTo(writer, toc, id);
 
-  if (!package::writePackage(writer, std::move(toc), time, options.output,
+  if (!package::writePackage(writer, std::move(toc), time, options.output, {},
                              error))
     return fail(err, failed + error + ")");
 
