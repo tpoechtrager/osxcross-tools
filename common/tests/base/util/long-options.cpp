@@ -17,8 +17,11 @@
 
 namespace {
 
-const util::LongOption Options[] = {
-    {"root", true}, {"quiet", false}, {"version", true}, {"verbose", false}};
+const util::LongOption Options[] = {{"root", util::NEEDS_VALUE},
+                                    {"quiet", util::NO_VALUE},
+                                    {"version", util::NEEDS_VALUE},
+                                    {"verbose", util::NO_VALUE},
+                                    {"stamp", util::OPTIONAL_VALUE}};
 
 std::string readAll(const std::vector<std::string> &args) {
   util::LongOptionReader reader(args, Options);
@@ -53,6 +56,8 @@ TEST("long options are read as getopt_long() reads them") {
            "error: option `--quiet' doesn't allow an argument");
   CHECK_EQ(readAll({"-q"}), "error: invalid option -- q");
   CHECK_EQ(readAll({"-", ""}), "(-)()");
+  CHECK_EQ(readAll({"--stamp", "a", "--stamp=b"}),
+           "[stamp=](a)[stamp=b]");
 }
 
 TEST("a further value of an option is taken if it is no option") {

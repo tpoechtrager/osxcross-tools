@@ -35,19 +35,28 @@ const char *const Usage =
 namespace {
 
 const util::LongOption Known[] = {
-    {"root", true},          {"nopayload", false},
-    {"identifier", true},    {"version", true},
-    {"install-location", true}, {"scripts", true},
-    {"ownership", true},     {"filter", true},
-    {"quiet", false},        {"component", true},
-    {"component-plist", true}, {"analyze", false},
-    {"prior", true},         {"compression", true},
-    {"min-os-version", true},
+    {"root", util::NEEDS_VALUE},
+    {"nopayload", util::NO_VALUE},
+    {"identifier", util::NEEDS_VALUE},
+    {"version", util::NEEDS_VALUE},
+    {"install-location", util::NEEDS_VALUE},
+    {"scripts", util::NEEDS_VALUE},
+    {"ownership", util::NEEDS_VALUE},
+    {"filter", util::NEEDS_VALUE},
+    {"quiet", util::NO_VALUE},
+    {"component", util::NEEDS_VALUE},
+    {"component-plist", util::NEEDS_VALUE},
+    {"analyze", util::NO_VALUE},
+    {"prior", util::NEEDS_VALUE},
+    {"compression", util::NEEDS_VALUE},
+    {"min-os-version", util::NEEDS_VALUE},
     // Apple's other options. They are known so that the abbreviations are
     // ambiguous as with Apple's, and refused.
-    {"large-payload", false}, {"sign", true},
-    {"timestamp", false},    {"keychain", true},
-    {"cert", true},
+    {"large-payload", util::NO_VALUE},
+    {"sign", util::NEEDS_VALUE},
+    {"timestamp", util::OPTIONAL_VALUE},
+    {"keychain", util::NEEDS_VALUE},
+    {"cert", util::NEEDS_VALUE},
 };
 
 bool parseOwnership(const std::string &value, package::Ownership &ownership) {

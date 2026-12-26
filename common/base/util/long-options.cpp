@@ -19,6 +19,7 @@ LongOptionReader::Kind LongOptionReader::read(std::string &name,
                                               std::string &value) {
   name.clear();
   value.clear();
+  valueGiven = false;
 
   while (next < args.size()) {
     const std::string &arg = args[next++];
@@ -68,19 +69,21 @@ LongOptionReader::Kind LongOptionReader::read(std::string &name,
     name = found->name;
 
     if (equals != std::string::npos) {
-      if (!found->takesValue) {
+      if (found->value == NO_VALUE) {
         value = "option `--" + name + "' doesn't allow an argument";
         return ERROR;
       }
 
       value = arg.substr(equals + 1);
-    } else if (found->takesValue) {
+      valueGiven = true;
+    } else if (found->value == NEEDS_VALUE) {
       if (next >= args.size()) {
         value = "option `--" + name + "' requires an argument";
         return ERROR;
       }
 
       value = args[next++];
+      valueGiven = true;
     }
 
     return OPTION;

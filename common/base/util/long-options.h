@@ -25,9 +25,15 @@
 
 namespace util {
 
+enum OptionValue {
+  NO_VALUE,
+  NEEDS_VALUE,   // "--name=value", or the next argument
+  OPTIONAL_VALUE // "--name" or "--name=value"
+};
+
 struct LongOption {
   const char *name; // without "--"
-  bool takesValue;
+  OptionValue value;
 };
 
 class LongOptionReader {
@@ -39,11 +45,14 @@ public:
   LongOptionReader(const std::vector<std::string> &args,
                    const LongOption (&options)[length])
       : args(args), options(options), count(length), next(0),
-        operandsOnly(false) {}
+        operandsOnly(false), valueGiven(false) {}
 
   // The next argument: an option with its name in 'name' and its value, or an
   // operand in 'value'. ERROR leaves the message in 'value'.
   Kind read(std::string &name, std::string &value);
+
+  // Whether the last option had a value, which may be empty.
+  bool hasValue() const { return valueGiven; }
 
   // Takes the next argument as a further value, if there is one that does not
   // start with "-".
@@ -55,6 +64,7 @@ private:
   size_t count;
   size_t next;
   bool operandsOnly;
+  bool valueGiven;
 };
 
 } // namespace util
