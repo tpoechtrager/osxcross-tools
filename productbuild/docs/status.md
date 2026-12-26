@@ -16,7 +16,7 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | `--component`, `--root` | ✅ | |
 | `--component-compression` | ⚠️ | `none` is missing |
 | `--content`, `--plugins`, `--large-payload` | ❌ | |
-| Windows | ❔ | builds with MinGW |
+| Windows | ⚠️ | finished packages only, no `--component`, `--root` or `--scripts`. Run on Windows 11: `--package`, `--synthesize --product`, `--distribution` with `--resources` and `--sign`. |
 
 ## Differences from Apple's `productbuild`
 
