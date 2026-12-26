@@ -70,6 +70,7 @@ enum {
   ISO2022JP,
   ISO2022KR,
   UTF7,
+  UTF8MAC, /* UTF-8 in the decomposed form of HFS+ file names */
   TABLES /* TABLES + an index of iconv_tables */
 };
 #define TABLE(t) (TABLES + T_##t)

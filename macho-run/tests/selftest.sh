@@ -613,6 +613,7 @@ fi
 # differences.
 TABLE="$TABLE
 iconv-cases iconv-cases 0
+iconv-utf8mac iconv-utf8mac 0
 iconv-map iconv-map 0 -- --timeout 900"
 # malloc: the limits of the size classes, threads that share a cache, blocks that another thread frees, fork and signals.
 # With +heapcheck, the objects of $RT/heapcheck replace the heap: malloc_zone_statistics checks all its lists there, and

@@ -17,7 +17,8 @@ static const struct {
   const char *name, *utf8, *bytes;
 } more[] = {{"KOI8-R", "\xd0\x9c\xd0\xb8\xd1\x80", "\xed\xc9\xd2"},
             {"EUC-JP", "\xe6\x97\xa5\xe6\x9c\xac", "\xc6\xfc\xcb\xdc"},
-            {"GB18030", "\xe4\xb8\xad\xe6\x96\x87", "\xd6\xd0\xce\xc4"}};
+            {"GB18030", "\xe4\xb8\xad\xe6\x96\x87", "\xd6\xd0\xce\xc4"},
+            {"UTF-8-MAC", "\xc3\xa9", "e\xcc\x81"}};
 
 static int convert(const char* to, const char* from, const char* in, const char* want) {
   char buf[64], *ip = (char*)in, *op = buf;
@@ -61,6 +62,7 @@ int main(void) {
   CHECK(seen_utf8 && seen_koi8);
   CHECK(!strcmp(iconv_canonicalize("csKOI8R"), "KOI8-R") && !strcmp(iconv_canonicalize("eucJP"), "EUC-JP"));
   CHECK(!strcmp(iconv_canonicalize("gb18030"), "GB18030"));
+  CHECK(!strcmp(iconv_canonicalize("utf-8-mac"), "UTF-8-MAC"));
   iconv_allocation_t room;
   CHECK(iconv_open_into("UTF-16LE", "UTF-8", &room) == 0);
   ip = in, il = strlen(in), op = out, ol = sizeof out;

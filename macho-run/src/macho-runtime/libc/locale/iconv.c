@@ -1,18 +1,24 @@
 /* iconv with the libiconv interface of Darwin (iconv_open, iconv, iconv_close, and the libiconv_* names of the
-   GNU library that libstdc++ links): the Unicode forms, ASCII, the single byte code sets of ISO 8859, Windows,
+   GNU library that libstdc++ links): the Unicode forms, UTF-8-MAC, ASCII, the single byte code sets of ISO 8859, Windows,
    KOI8, DOS and MacRoman, the Japanese, Chinese and Korean code sets, ISO-2022-JP and -KR and UTF-7. The names
    are not case sensitive. It behaves as macOS 26, whose iconv converts some characters to similar ones even
    without a suffix. A suffix //TRANSLIT also writes a replacement in ASCII, such as "a for U+00E4 or EUR for the
    euro sign, and //IGNORE skips invalid input and unencodable characters.
    As on macOS 26, "UTF-16" and "UTF-32" write a byte order mark and big endian, read a byte order mark and
    assume big endian without one; "UCS-2" and "UCS-4" are big endian without a mark. WCHAR_T and the -INTERNAL
-   names are little endian, the -SWAPPED names big endian. */
+   names are little endian, the -SWAPPED names big endian.
+   UTF-8-MAC is UTF-8 in the decomposed form of HFS+ file names: characters are decomposed as Unicode 3.2 does,
+   without reordering combining marks and except for U+2000-U+2FFF, U+F900-U+FAFF and U+2F800-U+2FAFF, and
+   composed again from adjacent pairs, within one call. As on macOS 27, U+FEFF and U+FFFE become '?' on the way
+   to UTF-8-MAC. macOS 27 truncates the characters above U+FFFF to 16 bits on the way to UTF-8-MAC and rejects
+   them on the way back; this iconv converts them. */
 #include <errno.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "iconv-codes.h"
+#include "utf8mac-tables.h"
 
 int _libiconv_version = 0x010B;
 
@@ -23,6 +29,7 @@ static const struct {
 } names[] = {
   {"UTF-8", UTF8}, {"UTF8", UTF8},
   {"", UTF8}, {"CHAR", UTF8}, /* UTF-8 in every locale */
+  {"UTF-8-MAC", UTF8MAC},     /* macOS has no other spelling */
   {"UTF-16", UTF16}, {"UTF16", UTF16}, {"UNICODE", UTF16},
   {"UCS-2", UTF16BE}, {"UCS-2BE", UTF16BE}, {"UTF-16BE", UTF16BE}, {"UTF16BE", UTF16BE}, {"CSUNICODE", UTF16BE},
   {"CSUNICODE11", UTF16BE}, {"ISO-10646-UCS-2", UTF16BE}, {"UNICODE-1-1", UTF16BE}, {"UNICODEBIG", UTF16BE},
@@ -334,6 +341,96 @@ static int dec_utf32(struct cd* cd, int enc, const unsigned char* p, size_t n, u
   return OK;
 }
 
+/* The pair that cp stands for in the tables of utf8mac-tables.h, b 0 for a single character. 0 if it has none. */
+static int utf8mac_pair(unsigned cp, unsigned* a, unsigned* b) {
+  size_t lo = 0, hi = COUNT_OF(utf8mac_bmp);
+
+  if (cp > 0xffff) {
+    for (size_t i = 0; i < COUNT_OF(utf8mac_other); i++)
+      if (utf8mac_other[i][0] == cp) {
+        *a = utf8mac_other[i][1];
+        *b = utf8mac_other[i][2];
+        return 1;
+      }
+    return 0;
+  }
+  while (lo < hi) {
+    size_t mid = (lo + hi) / 2;
+
+    if (utf8mac_bmp[mid][0] < cp)
+      lo = mid + 1;
+    else
+      hi = mid;
+  }
+  if (lo == COUNT_OF(utf8mac_bmp) || utf8mac_bmp[lo][0] != cp)
+    return 0;
+  *a = utf8mac_bmp[lo][1];
+  *b = utf8mac_bmp[lo][2];
+  return 1;
+}
+
+/* The composed character of a and b, or 0. Hangul syllables are computed. */
+static unsigned utf8mac_compose(unsigned a, unsigned b) {
+  size_t lo = 0, hi = COUNT_OF(utf8mac_pairs);
+
+  if (a - 0x1100 < 19 && b - 0x1161 < 21)
+    return 0xac00 + ((a - 0x1100) * 21 + (b - 0x1161)) * 28;
+  if (a - 0xac00 < 19 * 21 * 28 && (a - 0xac00) % 28 == 0 && b - 0x11a8 < 27)
+    return a + (b - 0x11a7);
+  if (b < 0x300) /* the first combining mark */
+    return 0;
+  while (lo < hi) {
+    size_t mid = (lo + hi) / 2;
+    const uint16_t* e = utf8mac_bmp[utf8mac_pairs[mid]];
+
+    if (e[1] == a && e[2] == b)
+      return e[0];
+    if (e[1] < a || (e[1] == a && e[2] < b))
+      lo = mid + 1;
+    else
+      hi = mid;
+  }
+  return 0;
+}
+
+/* One character of UTF-8-MAC input. As on macOS, the lead byte gives the length: a shorter rest of the input is
+   incomplete, and so are the bytes that lead no character of up to four bytes. */
+static int dec_utf8mac_char(const unsigned char* p, size_t n, unsigned* cp, size_t* used) {
+  size_t need = p[0] < 0x80 ? 1 : p[0] < 0xc0 || p[0] >= 0xf8 ? 0 : p[0] < 0xe0 ? 2 : p[0] < 0xf0 ? 3 : 4;
+
+  *used = 1;
+  if (!need || n < need)
+    return SHORT;
+  if (dec_utf8(p, need, cp, used) != OK || *cp == 0xfffe || *cp == 0xffff) {
+    *used = 1;
+    return BAD;
+  }
+  return OK;
+}
+
+/* A character and the ones that compose with it. A following character that cannot be decoded fails the whole
+   sequence, which stays in the input. */
+static int dec_utf8mac(const unsigned char* p, size_t n, unsigned* cp, size_t* used) {
+  int r = dec_utf8mac_char(p, n, cp, used);
+
+  while (r == OK && *used < n) {
+    unsigned next, composed;
+    size_t len;
+
+    r = dec_utf8mac_char(p + *used, n - *used, &next, &len);
+    if (r != OK) {
+      *used = 1;
+      break;
+    }
+    composed = utf8mac_compose(*cp, next);
+    if (!composed)
+      break;
+    *cp = composed;
+    *used += len;
+  }
+  return r;
+}
+
 static int decode(struct cd* cd, const unsigned char* p, size_t n, unsigned* cp, size_t* used) {
   switch (cd->from) {
     case UTF8:
@@ -355,6 +452,8 @@ static int decode(struct cd* cd, const unsigned char* p, size_t n, unsigned* cp,
       return dec_iso2022(&cd->in_shift, cd->from == ISO2022KR, p, n, cp, used);
     case UTF7:
       return dec_utf7(&cd->in_shift, p, n, cp, used);
+    case UTF8MAC:
+      return dec_utf8mac(p, n, cp, used);
     default:
       return dec_table(cd->from - TABLES, p, n, cp, used);
   }
@@ -427,6 +526,28 @@ static size_t encode_unicode(int enc, unsigned cp, unsigned char* o) {
   }
 }
 
+/* The bytes of the decomposed form of cp; their number (at most 12). */
+static size_t enc_utf8mac(unsigned cp, unsigned char* o) {
+  unsigned a, b;
+  size_t n;
+
+  if (cp - 0xac00 < 19 * 21 * 28) {
+    unsigned s = cp - 0xac00;
+
+    n = encode_unicode(UTF8, 0x1100 + s / (21 * 28), o);
+    n += encode_unicode(UTF8, 0x1161 + s / 28 % 21, o + n);
+    if (s % 28)
+      n += encode_unicode(UTF8, 0x11a7 + s % 28, o + n);
+    return n;
+  }
+  if (cp - 0x2000 < 0x1000 || cp - 0xf900 < 0x200 || cp - 0x2f800 < 0x300 || !utf8mac_pair(cp, &a, &b))
+    return encode_unicode(UTF8, cp, o);
+  n = enc_utf8mac(a, o);
+  if (b)
+    n += enc_utf8mac(b, o + n);
+  return n;
+}
+
 /* The bytes of cp in the target (at most 16), 0 if it has no such character. The shift states of ISO-2022 and
    UTF-7 change in cd. *replaced is set when '?' stands for the character. */
 static size_t encode(struct cd* cd, unsigned cp, unsigned char* o, int* replaced) {
@@ -436,6 +557,13 @@ static size_t encode(struct cd* cd, unsigned cp, unsigned char* o, int* replaced
       return enc_iso2022(&cd->out_shift, cd->to == ISO2022KR, cp, o);
     case UTF7:
       return enc_utf7(&cd->out_shift, cp, o);
+    case UTF8MAC:
+      if (cp == 0xfeff || cp == 0xfffe) {
+        o[0] = '?';
+        *replaced = 1;
+        return 1;
+      }
+      return enc_utf8mac(cp, o);
     default:
       if (cd->to >= TABLES) {
         size_t k = enc_table(cd->to - TABLES, cp, o);
