@@ -602,16 +602,19 @@ int build(const Options &options, const project::Container &container,
   if (codesign && *codesign)
     execOptions.codesign = codesign;
 
+  // A target build has none.
+  const std::string derivedData =
+      selection.scheme ? selection.request.derivedDataPath : std::string();
   std::vector<std::string> actions = options.actions;
 
   if (actions.empty())
     actions.push_back("build");
 
   for (const std::string &action : actions) {
-    if (action == "clean") {
-      std::string error;
+    std::string error;
 
-      if (!exec::cleanBuild(targets, !selection.scheme, error)) {
+    if (action == "clean") {
+      if (!exec::cleanBuild(targets, derivedData, error)) {
         printError(error);
         std::cout << "** CLEAN FAILED **\n\n";
         return FAILED;
@@ -622,6 +625,12 @@ int build(const Options &options, const project::Container &container,
     }
 
     if (!checkSigning(targets)) {
+      std::cerr << "** BUILD FAILED **\n\n" << std::flush;
+      return FAILED;
+    }
+
+    if (!exec::makeBuildDirectories(targets, error)) {
+      printError(error);
       std::cerr << "** BUILD FAILED **\n\n" << std::flush;
       return FAILED;
     }

@@ -63,15 +63,24 @@ struct Options {
 std::vector<std::string> runBuild(const std::vector<Target> &targets,
                                   const Options &options, std::ostream &out);
 
-// Removes what the steps of the targets wrote: their outputs and the
-// directory of each target's intermediate files (TARGET_TEMP_DIR). With
-// buildDirectories, SYMROOT and OBJROOT go as a whole, as Apple's
-// xcodebuild removes build/ for a clean without a scheme (measured with
-// -alltargets clean); a scheme keeps them. False with a message if
-// something cannot be removed, or if a directory to remove has the sources of
-// a target in it. Outputs of scripts outside of SYMROOT and OBJROOT stay.
-bool cleanBuild(const std::vector<Target> &targets, bool buildDirectories,
-                std::string &error);
+// Creates the build directories of the targets before a build, with the mark
+// that cleanBuild() looks for (src/exec/build-directory.h). False with a
+// message if one cannot be created.
+bool makeBuildDirectories(const std::vector<Target> &targets,
+                          std::string &error);
+
+// Removes what a build made. Without a scheme (derivedData is empty), the
+// build directories go as a whole, as Apple's xcodebuild removes build/
+// (measured with -alltargets clean). With a scheme, they stay without the
+// outputs of the steps and the directory of each target's intermediate files
+// (TARGET_TEMP_DIR). Outputs outside of the build directories always stay.
+//
+// False with a message, and nothing is removed, if one of the build
+// directories is not marked as created by a build, or if a directory to remove
+// has the sources of a target in it. As with Xcode, directories in
+// derivedData, the DerivedData directory of a scheme, need no mark.
+bool cleanBuild(const std::vector<Target> &targets,
+                const std::string &derivedData, std::string &error);
 
 } // namespace exec
 

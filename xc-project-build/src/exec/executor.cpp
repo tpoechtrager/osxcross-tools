@@ -15,6 +15,7 @@
 #include "exec/executor.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <map>
@@ -27,6 +28,7 @@
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 #include "common/crypto/md5.h"
+#include "exec/build-directory.h"
 #include "exec/builtin.h"
 #include "exec/state.h"
 
@@ -834,6 +836,11 @@ private:
   }
 };
 
+std::string getSourcesError(const std::string &path) {
+  return "unable to remove '" + path +
+         "': the sources of the project are in it";
+}
+
 } // unnamed namespace
 
 std::vector<std::string> runBuild(const std::vector<Target> &targets,
@@ -841,8 +848,26 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
   return Executor(targets, options, out).run();
 }
 
-bool cleanBuild(const std::vector<Target> &targets, bool buildDirectories,
-                std::string &error) {
+bool makeBuildDirectories(const std::vector<Target> &targets,
+                          std::string &error) {
+  // Sorted, so that a directory comes before those in it.
+  std::set<std::string> dirs;
+
+  for (const Target &target : targets) {
+    for (const std::string &dir : getBuildDirectories(target.table))
+      dirs.insert(dir);
+  }
+
+  for (const std::string &dir : dirs) {
+    if (!makeBuildDirectory(dir, error))
+      return false;
+  }
+
+  return true;
+}
+
+bool cleanBuild(const std::vector<Target> &targets,
+                const std::string &derivedData, std::string &error) {
   std::vector<std::string> sources;
 
   for (const Target &target : targets) {
@@ -865,62 +890,102 @@ bool cleanBuild(const std::vector<Target> &targets, bool buildDirectories,
     return false;
   };
 
+  // Everything is checked before the first file is removed.
+  std::set<std::string> buildDirs;
+  std::vector<std::string> paths;
+
   for (const Target &target : targets) {
-    const settings::Table &table = target.table;
-    std::vector<std::string> paths = {table.get("TARGET_TEMP_DIR")};
-    std::vector<std::string> buildDirs;
-    const std::string stateFile = State::getPath(table.get("OBJROOT"));
+    for (const std::string &dir : getBuildDirectories(target.table)) {
+      if (dir.empty() || !util::pathExists(dir))
+        continue;
+
+      const std::string real = util::getRealPath(dir);
+
+      if (derivedData.empty()) {
+        if (hasSources(dir)) {
+          error = getSourcesError(dir);
+          return false;
+        }
+
+        paths.push_back(real);
+      }
+
+      if (!isMarkedBuildDirectory(dir) &&
+          (derivedData.empty() ||
+           !isIn(real, util::getRealPath(derivedData)))) {
+        error = "unable to remove '" + dir + "': xc-project-build did not "
+                "create this directory. If it only has old build products, "
+                "delete it yourself";
+        return false;
+      }
+
+      buildDirs.insert(real);
+    }
+  }
+
+  for (const Target &target : targets) {
+    // The build directories go as a whole.
+    if (derivedData.empty())
+      break;
+
+    std::vector<std::string> outputs = {target.table.get("TARGET_TEMP_DIR")};
+
+    for (const plan::Step &step : target.steps) {
+      // The products directory itself stays, as with Xcode.
+      if (step.kind != "CreateBuildDirectory")
+        outputs.insert(outputs.end(), step.outputs.begin(),
+                       step.outputs.end());
+    }
+
+    for (const std::string &path : outputs) {
+      const std::string name = util::getBaseName(path);
+
+      if (name.empty() || name == "." || name == "..")
+        continue;
+
+      // The output itself can be a link, which is not followed.
+      const std::string real = util::joinPath(
+          util::getRealPath(util::getDirName(path)), name);
+
+      for (const std::string &dir : buildDirs) {
+        if (real == dir || !isIn(real, dir))
+          continue;
+
+        if (hasSources(real)) {
+          error = getSourcesError(path);
+          return false;
+        }
+
+        paths.push_back(real);
+        break;
+      }
+    }
+  }
+
+  for (const std::string &path : paths) {
+    if (!util::removeTree(path)) {
+      error = "unable to remove '" + path +
+              "': " + platform::getErrorMessage(errno);
+      return false;
+    }
+  }
+
+  // The outputs outside of the build directories are still there, so that
+  // their steps run again only without a record.
+  for (const Target &target : targets) {
+    const std::string stateFile =
+        State::getPath(target.table.get("OBJROOT"));
+
+    if (!util::pathExists(stateFile))
+      continue;
+
     State state;
     state.load(stateFile);
 
-    for (const std::string &dir :
-         {table.get("SYMROOT"), table.get("OBJROOT")}) {
-      if (buildDirectories)
-        paths.push_back(dir);
-
-      if (!dir.empty() && !hasSources(dir))
-        buildDirs.push_back(util::getRealPath(dir));
-    }
-
-    for (const plan::Step &step : target.steps) {
+    for (const plan::Step &step : target.steps)
       state.erase(getKey(target, step));
 
-      // The products directory itself stays, as with Xcode.
-      if (step.kind == "CreateBuildDirectory")
-        continue;
-
-      for (const std::string &path : step.outputs) {
-        // A script can name a file next to the sources as its output, which
-        // may be under version control.
-        bool remove = step.kind != "PhaseScriptExecution";
-
-        for (const std::string &dir : buildDirs)
-          remove |= isIn(util::getRealPath(path), dir);
-
-        if (remove)
-          paths.push_back(path);
-      }
-    }
-
-    for (const std::string &path : paths) {
-      if (path.empty())
-        continue;
-
-      if (hasSources(path)) {
-        error = "unable to remove '" + path +
-                "': the sources of the project are in it";
-        return false;
-      }
-
-      if (!util::removeTree(path)) {
-        error = "unable to remove '" + path + "'";
-        return false;
-      }
-    }
-
-    // The outputs outside of the build directories are still there.
-    if (util::pathExists(stateFile))
-      state.save(stateFile);
+    state.save(stateFile);
   }
 
   return true;

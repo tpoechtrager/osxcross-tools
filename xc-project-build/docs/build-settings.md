@@ -52,13 +52,23 @@ Actions run in the order you specify.
 ./xc-project-build -project MyApp.xcodeproj -alltargets clean build
 ```
 
-**Check the output paths before cleaning.**  
-For a target build, `clean` removes the entire
-`build/` directory or the directories specified by `SYMROOT` and `OBJROOT`.  
-For a scheme build,
-it removes the selected targets' products and intermediate files.  
-`clean` refuses to remove a directory that contains the project,
-and keeps the outputs of scripts outside of `SYMROOT` and `OBJROOT`.
+For a target build, `clean` removes the entire `build/` directory,
+or the directories specified by `SYMROOT`, `OBJROOT` and `CONFIGURATION_BUILD_DIR`.  
+For a scheme build, it removes the selected targets' products and intermediate files.
+
+`clean` only removes directories that a build created.  
+A build marks them with the file `.xc-project-build-directory`.  
+A directory that was there before the build gets no mark, even if it was empty.
+If one of the directories has no mark or contains the project,
+`clean` removes nothing and exits with status 65.  
+Directories in the DerivedData directory of a scheme need no mark.
+
+**Everything in a marked directory is removed**, including files that you put there.  
+A copy of a marked directory does not count as marked.  
+On macOS, directories that Xcode created count as marked.
+
+Build directories of older versions have no mark. Delete them yourself.  
+Files outside of the build directories stay, such as outputs of scripts next to the sources.
 
 If a compilation fails, other sources can still compile.  
 The build skips linking, lists the failed steps on standard error and exits with status 65.

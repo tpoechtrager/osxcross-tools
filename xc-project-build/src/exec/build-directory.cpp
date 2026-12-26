@@ -1,0 +1,110 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+
+#include "exec/build-directory.h"
+
+#include <cerrno>
+
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
+
+namespace exec {
+namespace {
+
+const char *const MarkName = ".xc-project-build-directory";
+const char *const MarkText =
+    "Created by xc-project-build, which deletes this directory with clean.\n";
+const char *const XcodeAttribute = "com.apple.xcode.CreatedByBuildSystem";
+
+std::string getIdentity(const platform::FileInfo &info) {
+  return std::to_string(info.device) + " " + std::to_string(info.file);
+}
+
+} // unnamed namespace
+
+std::vector<std::string> getBuildDirectories(const settings::Table &table) {
+  std::vector<std::string> dirs = {table.get("SYMROOT")};
+  const std::string objRoot = table.get("OBJROOT");
+
+  for (const char *name : {"CONFIGURATION_BUILD_DIR", "TARGET_BUILD_DIR"}) {
+    const std::string dir = table.get(name);
+
+    if (!util::startsWith(dir + "/", dirs[0] + "/") &&
+        !util::startsWith(dir + "/", objRoot + "/") && dir != dirs.back())
+      dirs.push_back(dir);
+  }
+
+  if (objRoot != dirs[0])
+    dirs.push_back(objRoot);
+
+  return dirs;
+}
+
+bool makeBuildDirectory(const std::string &path, std::string &error) {
+  if (path.empty() || util::pathExists(path))
+    return true;
+
+  platform::FileInfo info;
+
+  if (util::makeDirectories(util::getDirName(path))) {
+    if (platform::makeDirectory(path, 0755)) {
+      if (platform::getFileInfo(path, /*followLinks=*/false, info) &&
+          util::writeFile(util::joinPath(path, MarkName),
+                          util::toBytes(MarkText + getIdentity(info) + "\n" +
+                                        util::getRealPath(path) + "\n")))
+        return true;
+    } else if (errno == EEXIST) {
+      return true;
+    }
+  }
+
+  error = "unable to create '" + path +
+          "': " + platform::getErrorMessage(errno);
+  return false;
+}
+
+bool isMarkedBuildDirectory(const std::string &path) {
+  std::string dir = path;
+
+  // With a slash at the end, a link would be followed.
+  while (dir.size() > 1 && dir[dir.size() - 1] == '/')
+    dir.erase(dir.size() - 1);
+
+  platform::FileInfo info;
+
+  if (!platform::getFileInfo(dir, /*followLinks=*/false, info) ||
+      info.type != platform::FILE_DIRECTORY)
+    return false;
+
+  util::Bytes data;
+
+  if (platform::isMacOS() &&
+      platform::getAttribute(dir, XcodeAttribute, data) &&
+      util::toString(data) == "true")
+    return true;
+
+  if (!util::readRegularFile(util::joinPath(dir, MarkName), data))
+    return false;
+
+  const std::string text = util::toString(data);
+  const size_t start = std::string(MarkText).size();
+  const size_t end = text.find('\n', start);
+
+  return util::startsWith(text, MarkText) && end != std::string::npos &&
+         (text.substr(start, end - start) == getIdentity(info) ||
+          text.substr(end + 1) == util::getRealPath(dir) + "\n");
+}
+
+} // namespace exec

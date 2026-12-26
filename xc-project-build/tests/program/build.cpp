@@ -23,6 +23,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "harness/program.h"
 #include "harness/toolchain.h"
@@ -287,6 +288,165 @@ TEST("clean does not remove the sources") {
                                    "': the sources of the project are in it");
     CHECK(util::pathExists(dir + "/main.c"));
   }
+}
+
+TEST("clean does not remove the sources in a marked directory") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string out = ut::tmpDir() + "/out";
+  REQUIRE(build(dir, {"-alltargets", "ARCHS=x86_64", "SYMROOT=" + out})
+              .exitCode == 0);
+  REQUIRE(platform::renameFile(dir, out + "/moved"));
+  const ut::RunResult result =
+      build(out + "/moved", {"-alltargets", "SYMROOT=" + out, "clean"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "the sources of the project are in it");
+  CHECK(util::pathExists(out + "/moved/main.c"));
+}
+
+// Xcode 27.3 refuses these directories, too, with exit code 65. It removes
+// SYMROOT before it looks at OBJROOT, though.
+TEST("clean keeps a directory that no build created") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string foreign = ut::tmpDir() + "/foreign";
+  const std::string created = ut::tmpDir() + "/created";
+  const std::string link = ut::tmpDir() + "/link";
+  REQUIRE(ut::writeFile(foreign + "/keep", ""));
+  REQUIRE(build(dir, {"-alltargets", "ARCHS=x86_64", "SYMROOT=" + created})
+              .exitCode == 0);
+  REQUIRE(ut::makeDirs(created + "/sub"));
+  REQUIRE(ut::makeSymlink(created, link));
+
+  // The directory that the message names, and the settings.
+  const std::vector<std::vector<std::string>> cases = {
+      {foreign, "SYMROOT=" + foreign},
+      {foreign, "SYMROOT=" + created, "OBJROOT=" + foreign},
+      {foreign, "SYMROOT=" + created, "CONFIGURATION_BUILD_DIR=" + foreign},
+      {created + "/sub", "SYMROOT=" + created, "OBJROOT=" + created + "/sub"},
+      {link, "SYMROOT=" + link},
+  };
+
+  for (const std::vector<std::string> &row : cases) {
+    ut::Context context(row.back());
+    std::vector<std::string> args = {"-alltargets", "ARCHS=x86_64"};
+    args.insert(args.end(), row.begin() + 1, row.end());
+
+    // A build in the directory does not change that.
+    REQUIRE(build(dir, args).exitCode == 0);
+    args.push_back("clean");
+    args.push_back("build");
+    const ut::RunResult result = build(dir, args);
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.err,
+                   "xcodebuild: error: unable to remove '" + row[0] +
+                       "': xc-project-build did not create this directory.");
+    CHECK_CONTAINS(result.out, "** CLEAN FAILED **");
+    CHECK_NOT_CONTAINS(result.out, "** BUILD");
+    CHECK(util::pathExists(foreign + "/keep"));
+    CHECK(util::pathExists(created + "/Release/tool"));
+  }
+
+  // The rest of the marked directory goes with it.
+  CHECK_EQ(build(dir, {"-alltargets", "SYMROOT=" + created, "clean"}).exitCode,
+           0);
+  CHECK(!util::pathExists(created));
+}
+
+TEST("clean keeps an empty directory that was there before the build") {
+  const std::string dir = harness::copyProject("tool");
+  REQUIRE(ut::makeDirs(dir + "/build"));
+  REQUIRE(build(dir, {"-alltargets", "ARCHS=x86_64"}).exitCode == 0);
+  CHECK_EQ(build(dir, {"-alltargets", "clean"}).exitCode, 65);
+  CHECK(util::pathExists(dir + "/build/Release/tool"));
+}
+
+TEST("clean without a build directory") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult result = build(dir, {"-alltargets", "clean"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "** CLEAN SUCCEEDED **");
+  CHECK(!util::pathExists(dir + "/build"));
+}
+
+TEST("clean removes the directory of the products") {
+  // As Xcode 27.3, if the build created it.
+  const std::string dir = harness::copyProject("tool");
+  const std::string products = ut::tmpDir() + "/products";
+  std::vector<std::string> args = {
+      "-alltargets", "ARCHS=x86_64", "CONFIGURATION_BUILD_DIR=" + products};
+  REQUIRE(build(dir, args).exitCode == 0);
+  CHECK(util::pathExists(products + "/tool"));
+  args.push_back("clean");
+  CHECK_EQ(build(dir, args).exitCode, 0);
+  CHECK(!util::pathExists(products));
+  CHECK(!util::pathExists(dir + "/build"));
+}
+
+TEST("clean keeps TARGET_TEMP_DIR outside of the build directories") {
+  // Xcode 27.3 leaves everything in it and succeeds.
+  const std::string dir = harness::copyProject("tool");
+  const std::string temp = ut::tmpDir() + "/temp";
+  const std::vector<std::vector<std::string>> cases = {
+      {"-alltargets"}, {"-scheme", "tool", "-derivedDataPath", dir + "/dd"}};
+  REQUIRE(ut::writeFile(temp + "/keep", ""));
+
+  for (const std::vector<std::string> &row : cases) {
+    ut::Context context(row[0]);
+    std::vector<std::string> args = row;
+    args.push_back("ARCHS=x86_64");
+    args.push_back("TARGET_TEMP_DIR=" + temp);
+    REQUIRE(build(dir, args).exitCode == 0);
+    args.push_back("clean");
+    CHECK_EQ(build(dir, args).exitCode, 0);
+    CHECK(util::pathExists(temp + "/keep"));
+    // The objects are still there, but the next build makes them again.
+    args.pop_back();
+    CHECK_CONTAINS(getKinds(build(dir, args).out), "CompileC,Ld,");
+  }
+}
+
+TEST("clean of a scheme with an odd TARGET_TEMP_DIR") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string build = dir + "/dd/Build";
+  const std::string sub = build + "/Products/sub";
+  REQUIRE(ut::writeFile(build + "/keep", ""));
+  REQUIRE(ut::writeFile(sub + "/keep", ""));
+
+  // An empty one is not the current directory.
+  for (const std::string &temp :
+       {std::string(), std::string("."), std::string(".."),
+        build + "/Products/..", build + "/Products/."}) {
+    ut::Context context(temp);
+    const ut::RunResult result = harness::runProgram(
+        {"-project", dir + "/tool.xcodeproj", "-scheme", "tool",
+         "-derivedDataPath", dir + "/dd", "TARGET_TEMP_DIR=" + temp, "clean"},
+        sub, {"PATH=" + harness::makeFakeToolchain() + ":/usr/bin:/bin"});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK(util::pathExists(build + "/keep"));
+    CHECK(util::pathExists(sub + "/keep"));
+  }
+}
+
+TEST("clean of a scheme with a directory that no build created") {
+  // Xcode 27.3 refuses it unless it is in DerivedData.
+  const std::string dir = harness::copyProject("tool");
+  const std::string foreign = ut::tmpDir() + "/foreign";
+  std::vector<std::string> args = {"-derivedDataPath", dir + "/dd",
+                                   "-scheme",          "tool",
+                                   "ARCHS=x86_64",     "SYMROOT=" + foreign};
+  REQUIRE(ut::writeFile(foreign + "/keep", ""));
+  REQUIRE(build(dir, args).exitCode == 0);
+  args.push_back("clean");
+  ut::RunResult result = build(dir, args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "unable to remove '" + foreign + "'");
+  CHECK(util::pathExists(foreign + "/Debug/tool"));
+  CHECK(util::pathExists(foreign + "/keep"));
+
+  args[1] = ut::tmpDir();
+  result = build(dir, args);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(!util::pathExists(foreign + "/Debug/tool"));
+  CHECK(util::pathExists(foreign + "/keep"));
 }
 
 TEST("clean keeps the outputs of scripts outside of the build directories") {

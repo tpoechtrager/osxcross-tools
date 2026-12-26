@@ -993,6 +993,8 @@ TREE_APPLE_ONLY = [
 
 # Paths that only xc-project-build writes.
 TREE_OURS_ONLY = [
+    (r"/\.xc-project-build-directory$",
+     "the mark of a build directory, an extended attribute with Xcode"),
     (r"/XCBuildData/osxcross-build-state\.txt$",
      "the records of xc-project-build for incremental builds"),
     (r"_lto\.o$", "ld64.lld creates the path of -object_path_lto as a "
