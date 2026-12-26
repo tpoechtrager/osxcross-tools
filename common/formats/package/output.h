@@ -27,7 +27,9 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/output-file.h"
+#include "common/base/xml/element.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/xar-writer.h"
 #include "common/formats/compress/sink.h"
 
 namespace package {
@@ -97,6 +99,12 @@ private:
   std::string error;
   bool failed;
 };
+
+// Finishes 'writer' and writes its archive to 'path' through a
+// PackageOutput. 'toc' holds the <file> elements of the archive, 'time' is its
+// <creation-time>.
+bool writePackage(archive::XarWriter &writer, xml::Element toc, int64_t time,
+                  const std::string &path, std::string &error);
 
 } // namespace package
 

@@ -133,4 +133,23 @@ bool PackageOutput::commit(std::string &message) {
   return file.commit(message);
 }
 
+bool writePackage(archive::XarWriter &writer, xml::Element toc, int64_t time,
+                  const std::string &path, std::string &error) {
+  xml::Element xar = archive::makeXarElement("xar");
+  xar.children.push_back(std::move(toc));
+
+  if (!writer.prepare(std::move(xar), archive::formatXarTime(time), error))
+    return false;
+
+  PackageOutput output(path, {});
+
+  if (writer.write(output, error) && output.commit(error))
+    return true;
+
+  if (!output.getError().empty())
+    error = output.getError();
+
+  return false;
+}
+
 } // namespace package

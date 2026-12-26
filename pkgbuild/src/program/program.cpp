@@ -13,15 +13,15 @@
 
 #include "program/program.h"
 
-#include <cerrno>
-
 #include "common/base/platform/platform.h"
 #include "common/base/util/build-info.h"
+#include "common/base/util/file.h"
 #include "common/base/util/regex.h"
 #include "common/base/util/signing-time.h"
 #include "common/formats/archive/xar-writer.h"
 #include "common/formats/package/component-package.h"
 #include "common/formats/package/output.h"
+#include "common/formats/package/paths.h"
 #include "common/formats/package/scripts.h"
 #include "common/formats/package/signing.h"
 #include "program/compression.h"
@@ -36,88 +36,6 @@ namespace {
 
 // The value of generator-version in PackageInfo.
 const char *const Generator = "osxcross-tools pkgbuild";
-
-typedef std::vector<std::pair<uint64_t, uint64_t> > Files;
-
-std::string getDirectory(const std::string &path) {
-  const size_t slash = path.find_last_of("/\\");
-
-  if (slash == std::string::npos)
-    return ".";
-
-  return slash == 0 ? path.substr(0, 1) : path.substr(0, slash);
-}
-
-bool isSameFile(const platform::FileInfo &a, const platform::FileInfo &b) {
-  return a.device == b.device && a.file == b.file;
-}
-
-// Whether 'directory' is 'root' or somewhere below it.
-bool isInside(std::string directory, const platform::FileInfo &root) {
-  platform::FileInfo info;
-
-  if (!platform::getFileInfo(directory, true, info))
-    return false;
-
-  while (!isSameFile(info, root)) {
-    directory += "/..";
-    platform::FileInfo above;
-
-    if (!platform::getFileInfo(directory, true, above) ||
-        isSameFile(above, info))
-      return false;
-
-    info = above;
-  }
-
-  return true;
-}
-
-// The message of an output that cannot be used, or empty.
-std::string checkOutput(const std::string &output) {
-  const std::string directory = getDirectory(output);
-  platform::FileInfo info;
-
-  if (!platform::getFileInfo(directory, true, info) ||
-      info.type != platform::FILE_DIRECTORY)
-    return "directory \"" + directory + "\" does not exist for writing \"" +
-           output.substr(output.find_last_of("/\\") + 1) + "\".";
-
-  if (!platform::getFileInfo(output, false, info))
-    return std::string();
-
-  if (info.type == platform::FILE_DIRECTORY)
-    return "output path \"" + output +
-           "\" is a directory; specify a path to the package to be written.";
-
-  if (info.type == platform::FILE_SYMLINK)
-    return "output path \"" + output + "\" is a symbolic link.";
-
-  return std::string();
-}
-
-// The message of a folder that cannot be packed, or empty.
-std::string checkFolder(const std::string &what, const std::string &path,
-                        const std::string &output) {
-#ifdef _WIN32
-  return "packing a folder (" + what + ") does not work on Windows, which "
-         "has no executable bit.";
-#endif
-  platform::FileInfo info;
-  const std::string name = what + " path \"" + path + "\"";
-
-  if (!platform::getFileInfo(path, true, info))
-    return "Specified " + name + " does not exist.";
-
-  if (info.type != platform::FILE_DIRECTORY)
-    return "Specified " + name + " is not a directory.";
-
-  if (isInside(getDirectory(output), info))
-    return "the package cannot be written into the packed " + what +
-           " folder.";
-
-  return std::string();
-}
 
 // What the options ask for that does not go together, or empty.
 std::string checkContents(const Options &options) {
@@ -142,24 +60,87 @@ std::string checkContents(const Options &options) {
   return std::string();
 }
 
-// The message of components that cannot be packed, or empty. Those that do
-// not exist are reported when they are located.
+// The message of an output that cannot be used, or empty.
+std::string checkOutput(const std::string &output) {
+  switch (package::checkOutputPath(output)) {
+  case package::OUTPUT_WITHOUT_DIRECTORY:
+    return "directory \"" + package::getOutputDirectory(output) +
+           "\" does not exist for writing \"" + util::getBaseName(output) +
+           "\".";
+  case package::OUTPUT_IS_DIRECTORY:
+    return "output path \"" + output +
+           "\" is a directory; specify a path to the package to be written.";
+  case package::OUTPUT_IS_SYMLINK:
+    return "output path \"" + output + "\" is a symbolic link.";
+  case package::OUTPUT_USABLE:
+    break;
+  }
+
+  return std::string();
+}
+
+// The message of a folder that cannot be packed, or empty.
+std::string checkFolder(const std::string &what, const std::string &path,
+                        const std::string &output) {
+  const std::string name = what + " path \"" + path + "\"";
+
+  switch (package::checkPackedFolder(path, output)) {
+  case package::FOLDER_UNSUPPORTED:
+    return "packing a folder (" + what + ") does not work on Windows, which "
+           "has no executable bit.";
+  case package::FOLDER_MISSING:
+    return "Specified " + name + " does not exist.";
+  case package::FOLDER_NOT_DIRECTORY:
+    return "Specified " + name + " is not a directory.";
+  case package::FOLDER_HOLDS_OUTPUT:
+    return "the package cannot be written into the packed " + what +
+           " folder.";
+  case package::FOLDER_USABLE:
+    break;
+  }
+
+  return std::string();
+}
+
+// The message of components that cannot be packed, or empty. Those that are
+// missing or no directories are reported when they are located.
 std::string checkComponents(const std::vector<std::string> &components,
                             const std::string &output) {
   for (const std::string &component : components) {
-#ifdef _WIN32
-    return "packing a folder (component) does not work on Windows, which has "
-           "no executable bit.";
-#endif
-    platform::FileInfo info;
+    const package::FolderCheck check =
+        package::checkPackedFolder(component, output);
 
-    if (platform::getFileInfo(component, true, info) &&
-        info.type == platform::FILE_DIRECTORY &&
-        isInside(getDirectory(output), info))
+    if (check == package::FOLDER_UNSUPPORTED)
+      return checkFolder("component", component, output);
+
+    if (check == package::FOLDER_HOLDS_OUTPUT)
       return "the package cannot be written into a packed component.";
   }
 
   return std::string();
+}
+
+// What is wrong with the options and the paths they name, or empty.
+std::string checkOptions(const Options &options) {
+  std::string message = checkContents(options);
+
+  if (message.empty() && options.hasPackageVersion &&
+      options.packageVersion.empty())
+    message = "the version is empty.";
+
+  if (message.empty())
+    message = checkOutput(options.output);
+
+  if (message.empty() && !options.noPayload && !options.root.empty())
+    message = checkFolder("root", options.root, options.output);
+
+  if (message.empty() && !options.noPayload)
+    message = checkComponents(options.components, options.output);
+
+  if (message.empty() && !options.scripts.empty())
+    message = checkFolder("scripts", options.scripts, options.output);
+
+  return message;
 }
 
 bool compileFilters(const Options &options, package::TreeRules &rules,
@@ -215,29 +196,112 @@ void printSigner(const package::InstallerSigning &signing, std::ostream &out) {
     out << "pkgbuild: Adding certificate \"" << chain[i].commonName << "\"\n";
 }
 
-int build(const Options &options, std::ostream &out, std::ostream &err) {
+// What the package is made of. 'settings' points into the other two.
+struct Contents {
+  PayloadSource source;
+  package::Tree scripts;
+  package::ComponentSettings settings;
+};
+
+// Reads the folders and settles the identity of the package. Returns the
+// message of a failure, or empty.
+std::string collectContents(const Options &options,
+                            const package::TreeRules &rules,
+                            const package::PackageInfo *prior,
+                            Contents &contents, std::ostream &out,
+                            std::ostream &err) {
+  package::ComponentSettings &settings = contents.settings;
+  PayloadSource &source = contents.source;
+  std::string error;
+
+  if (!options.noPayload) {
+    const bool read =
+        options.root.empty()
+            ? readComponents(options, rules, source, settings.info, out, err,
+                             error)
+            : readRoot(options, rules, source, settings.info, out, err, error);
+
+    if (!read)
+      return error;
+
+    settings.payload = &source.tree;
+
+    if (options.root.empty()) {
+      settings.info.hasInstallLocation = true;
+      settings.info.installLocation = source.installLocation;
+    }
+  }
+
+  const std::string message =
+      setIdentity(options, source, prior, settings.info, out);
+
+  if (!message.empty() || options.scripts.empty())
+    return message;
+
+  package::TreeRules scriptRules;
+  scriptRules.accept = package::acceptScriptsEntry;
+  std::string refusal;
+
+  if (!package::collectTree(options.scripts, scriptRules, contents.scripts,
+                            refusal, error))
+    return "Cannot write package to \"" + options.output + "\". (" +
+           (refusal.empty() ? error : refusal) + ")";
+
+  printWarnings(contents.scripts, err);
+  settings.scripts = &contents.scripts;
+  return std::string();
+}
+
+// Makes the members of the component package and writes it. 'signing' is null
+// for an unsigned package.
+int writeComponentPackage(const Options &options,
+                          const package::ComponentSettings &settings,
+                          const package::InstallerSigning *signing,
+                          int64_t time, std::ostream &out, std::ostream &err) {
   const std::string failed =
       "Cannot write package to \"" + options.output + "\". (";
+  std::string error;
 
-  std::string message = checkContents(options);
+  // Outlives the temporary files of the component.
+  platform::SignalBlock block;
+  package::ComponentPackage component;
 
-  if (message.empty() && options.hasPackageVersion &&
-      options.packageVersion.empty())
-    message = "the version is empty.";
+  if (!component.prepare(settings,
+                         package::getOutputDirectory(options.output), block,
+                         error))
+    return fail(err, failed + error + ")");
 
-  if (message.empty())
-    message = checkOutput(options.output);
+  if (!options.quiet) {
+    printTopLevelScripts(component.getInfo().preinstall, out);
+    printTopLevelScripts(component.getInfo().postinstall, out);
+  }
 
-  const std::string root = options.noPayload ? std::string() : options.root;
+  archive::XarWriter writer;
 
-  if (message.empty() && !root.empty())
-    message = checkFolder("root", root, options.output);
+  if (signing != nullptr) {
+    if (!writer.sign(signing->getSettings(), error))
+      return fail(err, failed + error + ")");
 
-  if (message.empty() && !options.noPayload)
-    message = checkComponents(options.components, options.output);
+    if (!options.quiet)
+      printSigner(*signing, out);
+  }
 
-  if (message.empty() && !options.scripts.empty())
-    message = checkFolder("scripts", options.scripts, options.output);
+  xml::Element toc = archive::makeXarElement("toc");
+  uint64_t id = 1;
+  component.addTo(writer, toc, id);
+
+  if (!package::writePackage(writer, std::move(toc), time, options.output,
+                             error))
+    return fail(err, failed + error + ")");
+
+  if (!options.quiet)
+    out << "pkgbuild: Wrote package to " << options.output << "\n";
+
+  return 0;
+}
+
+int build(const Options &options, std::ostream &out, std::ostream &err) {
+  const std::string message = checkOptions(options);
 
   if (!message.empty())
     return fail(err, message);
@@ -257,9 +321,8 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   if (options.analyze)
     return analyzeRoot(options, rules, out, err, error) ? 0 : fail(err, error);
 
-  PayloadSource source;
-  package::Tree scripts;
-  package::ComponentSettings settings;
+  Contents contents;
+  package::ComponentSettings &settings = contents.settings;
   settings.info.generatorVersion = Generator;
   settings.payloadSettings.ownership = options.ownership;
   settings.payloadSettings.userId = platform::getUserId();
@@ -284,86 +347,16 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
     return fail(err, "Could not load prior package at \"" + options.prior +
                          "\".");
 
-  if (!root.empty()) {
-    if (!readRoot(options, rules, source, settings.info, out, err, error))
-      return fail(err, error);
+  const std::string refused = collectContents(
+      options, rules, options.prior.empty() ? nullptr : &prior, contents, out,
+      err);
 
-    settings.payload = &source.tree;
-  } else if (!options.noPayload) {
-    if (!readComponents(options, rules, source, settings.info, out, err,
-                        error))
-      return fail(err, error);
+  if (!refused.empty())
+    return fail(err, refused);
 
-    settings.payload = &source.tree;
-    settings.info.hasInstallLocation = true;
-    settings.info.installLocation = source.installLocation;
-  }
-
-  message = setIdentity(options, source,
-                        options.prior.empty() ? nullptr : &prior,
-                        settings.info, out);
-
-  if (!message.empty())
-    return fail(err, message);
-
-  if (!options.scripts.empty()) {
-    package::TreeRules scriptRules;
-    scriptRules.accept = package::acceptScriptsEntry;
-    std::string refusal;
-
-    if (!package::collectTree(options.scripts, scriptRules, scripts, refusal,
-                              error))
-      return fail(err, failed + (refusal.empty() ? error : refusal) + ")");
-
-    printWarnings(scripts, err);
-    settings.scripts = &scripts;
-  }
-
-  // Outlives the temporary files of the component.
-  platform::SignalBlock block;
-  package::ComponentPackage component;
-
-  if (!component.prepare(settings, getDirectory(options.output), block,
-                         error))
-    return fail(err, failed + error + ")");
-
-  if (!options.quiet) {
-    printTopLevelScripts(component.getInfo().preinstall, out);
-    printTopLevelScripts(component.getInfo().postinstall, out);
-  }
-
-  archive::XarWriter writer;
-
-  if (options.sign) {
-    if (!writer.sign(signing.getSettings(), error))
-      return fail(err, failed + error + ")");
-
-    if (!options.quiet)
-      printSigner(signing, out);
-  }
-
-  xml::Element toc = archive::makeXarElement("toc");
-  uint64_t id = 1;
-  component.addTo(writer, toc, id);
-  xml::Element xar = archive::makeXarElement("xar");
-  xar.children.push_back(std::move(toc));
-
-  if (!writer.prepare(std::move(xar), archive::formatXarTime(time), error))
-    return fail(err, failed + error + ")");
-
-  package::PackageOutput output(options.output, Files());
-
-  if (!writer.write(output, error) || !output.commit(error)) {
-    if (!output.getError().empty())
-      error = output.getError();
-
-    return fail(err, failed + error + ")");
-  }
-
-  if (!options.quiet)
-    out << "pkgbuild: Wrote package to " << options.output << "\n";
-
-  return 0;
+  return writeComponentPackage(options, settings,
+                               options.sign ? &signing : nullptr, time, out,
+                               err);
 }
 
 } // unnamed namespace

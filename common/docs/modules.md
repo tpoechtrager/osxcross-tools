@@ -159,6 +159,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | `scripts.h` | The `Scripts` member of a package |
 | `signing.h` | Identity and time stamp of the signature of an installer |
 | `output.h` | Temporary files of members and the package that appears only when complete |
+| `paths.h` | Checks the folders a package is made from and its output path |
 
 **`third_party/`** contains the versions and build rules of liblzma, libdeflate, libbz2 and LZFSE,  
 and the list of Apple's certificates. See its [README](../formats/third_party/README.md).
