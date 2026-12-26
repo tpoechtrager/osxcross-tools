@@ -89,6 +89,10 @@ MODULE_SRCS_codesign = \
   codesign/bundle/resources.cpp \
   codesign/bundle/structure.cpp \
   codesign/bundle/verify.cpp \
+  codesign/distribution/check.cpp \
+  codesign/distribution/code.cpp \
+  codesign/distribution/entitlements.cpp \
+  codesign/distribution/report.cpp \
   codesign/requirements/requirements.cpp \
   codesign/signature/code-directory.cpp \
   codesign/signature/constraints.cpp \

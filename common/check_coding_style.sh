@@ -247,7 +247,8 @@ report "files without a license header" "${missing%$'\n'}"
 # not include them. crypto/ includes only itself
 # and the base. codesign/ includes itself, crypto/ and the base. In it, blob/
 # includes only itself and the base, requirements/ also blob/, signature/
-# both, verify/ all three, and bundle/ all four. ticket/ stands alone.
+# both, verify/ all three, bundle/ all four, and distribution/ all five.
+# ticket/ stands alone.
 # formats/ may include crypto/, and in it compress uses nothing of the other
 # directories, archive may use compress, and image both. The tests of a
 # directory follow the rule of the directory and may also include the harness
@@ -284,7 +285,10 @@ check_layer codesign/signature \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)"
 check_layer codesign/verify \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify)"
-check_layer codesign/bundle "$BASE|$CRYPTO|common/codesign"
+check_layer codesign/bundle \
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify|bundle)"
+check_layer codesign/distribution \
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify|bundle|distribution)"
 check_layer codesign/ticket "$BASE|$CRYPTO|common/codesign/ticket"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
 # apple-roots/apple-roots.inc is made by apple-roots/fetch-roots.sh,
@@ -321,6 +325,7 @@ check_layer tests/codesign/requirements \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements)|$TESTS"
 check_layer tests/codesign/signature \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)|$TESTS"
+check_layer tests/codesign/distribution "$BASE|$CRYPTO|common/codesign|$TESTS"
 check_layer tests/codesign/ticket "$BASE|$CRYPTO|common/codesign/ticket|$TESTS"
 check_layer tests/codesign/verify \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify)|$TESTS"
