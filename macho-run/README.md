@@ -4,7 +4,9 @@
 
 It supports two modes:
 - **[Native mode](docs/using/native-mode.md)** is the default when the program can run on the host CPU.
-- **[Unicorn](docs/using/unicorn.md)** emulates the CPU when a program cannot run natively.
+- **Emulation** is used when a program cannot run natively:
+  - **[Unicorn](docs/using/unicorn.md)** is the default.
+  - **[dynarmic](docs/development/loader/dynarmic.md)** (experimental) is much faster, but only for `arm64` on `x86_64` hosts.
 
 `macho-run` runs binaries for the following platforms:
 
@@ -89,6 +91,8 @@ sudo apt install pkg-config libunicorn-dev  # optional
   The build downloads the source code of LLVM's libraries, such as libunwind, for exactly that version.
 
 - **Unicorn:** If no suitable version of Unicorn is installed, the first build downloads and builds it.
+
+- **dynarmic:** Add `DYNARMIC=1` to the command below to build it in. Then it is used by default for `arm64` and `arm64e` programs.
 
 Then run
 
