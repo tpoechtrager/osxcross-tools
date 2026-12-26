@@ -114,6 +114,7 @@ MODULE_SRCS_crypto = \
   crypto/cms/timestamp-client.cpp \
   crypto/crypto.cpp \
   crypto/der/der.cpp \
+  crypto/identity/installer.cpp \
   crypto/identity/lookup.cpp \
   crypto/kdf.cpp \
   crypto/keychain/reader.cpp \

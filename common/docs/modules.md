@@ -73,7 +73,7 @@ The other parts use this interface:
 | `der/` | DER |
 | `x509/` | Certificates, private keys, PEM and PKCS#12 |
 | `keychain/` | Reads keychain files and the identities in them |
-| `identity/` | Finds signing identities and adds missing certificates of Apple |
+| `identity/` | Finds signing identities, also those of installer packages (`installer.h`), and adds missing certificates of Apple |
 | `cms/` | CMS signatures and timestamps |
 | `trust/` | Checks a certificate chain up to a fixed root, for one purpose and at a given time. It does not check revocation. |
 
@@ -157,6 +157,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | `cpio-entries.h` | Writes collected entries into a cpio archive, checking that the files did not change |
 | `payload.h` | The cpio payload of a folder, and what the Bom and `PackageInfo` say of it |
 | `scripts.h` | The `Scripts` member of a package |
+| `signing.h` | Identity and time stamp of the signature of an installer |
 | `output.h` | Temporary files of members and the package that appears only when complete |
 
 **`third_party/`** contains the versions and build rules of liblzma, libdeflate, libbz2 and LZFSE,  

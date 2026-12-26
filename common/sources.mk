@@ -87,6 +87,7 @@ MODULE_SRCS_formats = \
   formats/package/package-info.cpp \
   formats/package/payload.cpp \
   formats/package/scripts.cpp \
+  formats/package/signing.cpp \
   formats/package/tree.cpp
 
 # Module "resources": libosxcross-tools-resources.a. Readers and writers for
