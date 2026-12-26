@@ -87,6 +87,7 @@ MODULE_SRCS_formats = \
   formats/package/component-properties.cpp \
   formats/package/cpio-entries.cpp \
   formats/package/distribution.cpp \
+  formats/package/distribution-edit.cpp \
   formats/package/output.cpp \
   formats/package/paths.cpp \
   formats/package/package-info.cpp \

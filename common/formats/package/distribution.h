@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/xml/element.h"
 #include "common/formats/package/package-info.h"
 #include "common/formats/package/requirements.h"
 
@@ -64,6 +65,9 @@ bool writeDistribution(const DistributionSettings &settings,
                        std::string &document,
                        std::vector<std::string> &duplicates,
                        std::string &error);
+
+// The <bundle-version> of a pkg-ref: the bundles of its package.
+xml::Element makeBundleVersion(const std::vector<BundleRecord> &bundles);
 
 // The name in a URL or a reference, percent encoded.
 std::string encodeReference(const std::string &name);

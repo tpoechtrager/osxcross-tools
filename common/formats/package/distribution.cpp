@@ -228,6 +228,20 @@ std::string encodeReference(const std::string &name) {
   return encoded;
 }
 
+xml::Element makeBundleVersion(const std::vector<BundleRecord> &bundles) {
+  xml::Element list = makeElement("bundle-version");
+
+  for (const BundleRecord &bundle : bundles) {
+    const std::string path = bundle.path.compare(0, 2, "./") == 0
+                                 ? bundle.path.substr(2)
+                                 : bundle.path;
+    add(list,
+        makeBundle(bundle.shortVersion, bundle.version, bundle.id, path));
+  }
+
+  return list;
+}
+
 bool writeDistribution(const DistributionSettings &settings,
                        std::string &document,
                        std::vector<std::string> &duplicates,
@@ -241,19 +255,8 @@ bool writeDistribution(const DistributionSettings &settings,
     const DistributionPackage &package = settings.packages[i];
     xml::Element reference = makeElement("pkg-ref", {{"id", ids[i]}});
 
-    if (package.hasContents) {
-      xml::Element bundles = makeElement("bundle-version");
-
-      for (const BundleRecord &bundle : package.bundles) {
-        const std::string path = bundle.path.compare(0, 2, "./") == 0
-                                     ? bundle.path.substr(2)
-                                     : bundle.path;
-        add(bundles, makeBundle(bundle.shortVersion, bundle.version,
-                                bundle.id, path));
-      }
-
-      add(reference, std::move(bundles));
-    }
+    if (package.hasContents)
+      add(reference, makeBundleVersion(package.bundles));
 
     add(root, std::move(reference));
   }

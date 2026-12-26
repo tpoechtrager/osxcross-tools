@@ -156,6 +156,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | `component.h` | What a component package gives to an archive, packed now or imported |
 | `package-info.h` | Reads and writes `PackageInfo` |
 | `distribution.h` | Writes the Distribution of a product |
+| `distribution-edit.h` | Reads a Distribution that was written elsewhere and changes only what a product needs |
 | `predicate.h` | Writes hardware requirement predicates as NSPredicate formats them |
 | `requirements.h` | Reads a product definition and gives the ranges of macOS versions that it allows |
 | `bundles.h` | Finds the bundles among the entries of a package |
