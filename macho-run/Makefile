@@ -11,7 +11,7 @@
 #                  cannot be built is left out with a warning. CORE=1 builds core runtimes without them.
 #                  OPTLIBS="names" or OPTLIBS=all selects them for every platform, and a failure is an error
 #   make rt-all    every runtime again
-#   make check     tests/command-line.sh (--version), self tests: arm64, arm64e,
+#   make check     tests/command-line.sh (--version and files that are no Mach-O binary), self tests: arm64, arm64e,
 #                  armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the tests of split-libc.py,
 #                  symbol-variants.py, fetch.sh and the emulated arm64 instructions (tests/native-emulate), on Linux
 #                  tests/mode.sh (choice of the mode), tests/interface.sh and tests/runtime-choice.sh, then

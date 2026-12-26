@@ -1,5 +1,6 @@
 #!/bin/sh
-# macho-run --version. It needs no runtime, SDK or native mode, and runs on Linux, macOS and FreeBSD. Run: tests/command-line.sh. MACHO_RUN_LOADER is another
+# What macho-run says without running a program: --version, and files that are not a Mach-O binary. It needs no runtime,
+# SDK or native mode, and runs on Linux, macOS and FreeBSD. Run: tests/command-line.sh. MACHO_RUN_LOADER is another
 # loader to test.
 B=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 R=${MACHO_RUN_LOADER:-$B/macho-run}
@@ -45,8 +46,22 @@ check "--version without the Unicorn library" grep -qE '^Unicorn( [0-9]|: none)'
 run "$R" --version=1
 check "--version with a value" [ $rc = 2 ]
 
-# After the program, --version is an argument of the program.
+# Another file than a Mach-O binary: no word about a mode or an architecture.
 echo text > "$OUT/text"
+: > "$OUT/empty"
+{ printf '\177ELF\002\001\001'; dd if=/dev/zero bs=1 count=57 2> /dev/null; } > "$OUT/elf"
+modes="default --unicorn"
+[ "$(uname -s)" != Linux ] || modes="$modes --native"
+for f in text empty elf; do
+  for o in $modes; do
+    [ $o != default ] || o=
+    run "$R" $o "$OUT/$f"
+    check "$f $o: status" [ $rc = 118 ]
+    check "$f $o: message" [ "$(cat "$OUT/err")" = "macho-run: $OUT/$f: not a Mach-O binary" ]
+    check "$f $o: no output" [ ! -s "$OUT/out" ]
+  done
+done
+# After the program, --version is an argument of the program.
 run "$R" "$OUT/text" --version
 check "--version of a program" [ $rc = 118 ]
 

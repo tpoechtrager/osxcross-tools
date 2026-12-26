@@ -141,7 +141,7 @@ MACHO_RUN_ARCH=arm64 MACHO_RUN_NATIVE=1 MACHO_RUN_PREBUILT=1 tests/selftest.sh
 
 | Script in `tests/` | What it tests |
 |---|---|
-| `command-line.sh` | `--version` |
+| `command-line.sh` | `--version` and files that are no Mach-O binary |
 | `mode.sh` | selection of native mode or Unicorn |
 | `runtime-choice.sh` | messages about a missing runtime |
 | `native-emulate/run.sh` | emulated arm64 instructions |
