@@ -120,6 +120,11 @@ bool NativeCpu::vacant(uint64_t addr, uint64_t size) const {
     return false;
   }
 
+  if (!hasRoom()) {
+    tooManyMappings();
+    return false;
+  }
+
   auto it = regions.lower_bound(addr);
   return (it == regions.end() || it->first >= end) && (it == regions.begin() || std::prev(it)->second.end <= addr);
 }
@@ -248,6 +253,11 @@ bool NativeCpu::protect(uint64_t addr, uint64_t size, int prot) {
     return false;
   }
 
+  if ((splits(addr) || splits(addr + size)) && !hasRoom()) {
+    tooManyMappings();
+    return false;
+  }
+
   if (prot & MEM_W) {
     promote(addr, size); // a page that the program can write must be seen by this process too
   }
@@ -300,6 +310,8 @@ bool NativeCpu::unmap(uint64_t addr, uint64_t size) {
     return true;
   }
 
+  // munmap does not fail. When the host does not allow the hole, the pages stay mapped until something replaces them.
+  const bool keep = (splits(addr) || splits(addr + size)) && !hasRoom();
   uint64_t end = addr + size;
   split(addr);
   split(end);
@@ -307,8 +319,19 @@ bool NativeCpu::unmap(uint64_t addr, uint64_t size) {
   forgetStubs(addr, end);
 
   for (auto it = regions.lower_bound(addr); it != regions.end() && it->first < end;) {
-    release(it->second);
+    const Region& r = it->second;
+
+    if (!keep) {
+      release(it->second);
+    } else if (r.local && r.mem && !r.shared && !r.lazy) {
+      madvise(r.local, r.end - r.start, MADV_REMOVE);
+    }
+
     it = regions.erase(it);
+  }
+
+  if (keep) {
+    return true;
   }
 
   ops.push_back({MappingOp::Unmap, addr, size, 0, -1, false, nullptr, false});

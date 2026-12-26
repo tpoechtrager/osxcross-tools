@@ -122,6 +122,35 @@ void Memory::writeAuthPointers(const std::vector<AuthPointer>& pointers) {
   }
 }
 
+size_t Memory::hostMappings() {
+  static const size_t count = [] {
+    unsigned long n = 65530;
+
+    if (FILE* f = fopen("/proc/sys/vm/max_map_count", "re")) {
+      if (fscanf(f, "%lu", &n) != 1) {
+        n = 65530;
+      }
+
+      fclose(f);
+    }
+
+    return (size_t)n;
+  }();
+  return count;
+}
+
+void Memory::tooManyMappings() {
+  static bool warned;
+
+  if (!warned) {
+    warned = true;
+    fprintf(stderr,
+            "macho-run: warning: the program needs more mappings than the host allows (vm.max_map_count = %zu): mmap "
+            "and mprotect fail with ENOMEM\n",
+            hostMappings());
+  }
+}
+
 bool Memory::coverTail(uint64_t addr) {
   const uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
 

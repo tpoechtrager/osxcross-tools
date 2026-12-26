@@ -215,8 +215,15 @@ public:
     return true;
   }
 
-  // A range and a piece that contain X start at X from now on.
+  // A range that contains X starts at X from now on. A region that contains it goes: the program often uses only a few
+  // parts, and Unicorn would make two regions of it, which takes longer the more there are.
   void split(uint64_t x) {
+    auto pt = pieces.upper_bound(x);
+
+    if (pt != pieces.begin() && (--pt)->first < x && x < pt->second.end) {
+      removePiece(pt);
+    }
+
     auto it = rangeAt(x);
 
     if (it != ranges.end() && it->first < x) {
@@ -225,13 +232,6 @@ public:
       it->second.shm = r.shm = false;
       r.p += x - it->first;
       ranges[x] = r;
-    }
-
-    auto pt = pieces.upper_bound(x);
-
-    if (pt != pieces.begin() && (--pt)->first < x && x < pt->second.end) {
-      pieces[x] = pt->second;
-      pt->second.end = x;
     }
   }
 

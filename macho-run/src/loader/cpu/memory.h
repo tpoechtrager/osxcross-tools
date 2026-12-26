@@ -208,6 +208,11 @@ protected:
   // Copies between BUF and P, the memory of ADDR in this process, which is of a mapped file.
   bool copyFile(uint64_t addr, uint8_t* p, void* buf, size_t n, bool write);
 
+  // Linux allows a process vm.max_map_count mappings. NativeCpu and DynarmicCpu need one for every range of pages with
+  // the same protection.
+  static size_t hostMappings();
+  static void tooManyMappings(); // a warning, once
+
 private:
   std::mutex tailLock; // threads of dynarmic call coverTail at the same time
   std::map<uint64_t, uint64_t> tails; // start and end of what coverTail has covered in shared mappings

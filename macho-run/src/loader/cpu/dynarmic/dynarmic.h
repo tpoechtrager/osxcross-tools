@@ -268,6 +268,8 @@ private:
   uint8_t* base; // of the reservation, which stays until the process ends
   Regions regions;
   mutable Regions::const_iterator last = regions.end(); // the result of the last find(), only with green threads
+  size_t hostCount = 0; // at most so many mappings of the host for the regions and the holes between them
+  size_t fullSize = 0;  // hasRoom: the number of regions when the host had no room, 0: it has
   std::atomic<bool> changing{false};
   int memFd = -1; // /proc/self/mem, see forced()
   Dynarmic::ExclusiveMonitor monitor{1};
@@ -362,6 +364,9 @@ private:
   }
 
   void split(uint64_t addr);
+  void join(uint64_t addr);
+  bool splits(uint64_t addr) const;
+  bool hasRoom();
   bool place(uint64_t addr, uint64_t size, int prot, int flags, Region r);
   template <class F> bool copy(uint64_t addr, size_t n, bool write, F fn);
   void openMemory();

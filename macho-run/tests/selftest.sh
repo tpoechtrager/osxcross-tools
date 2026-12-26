@@ -582,7 +582,8 @@ fault-again fault-again 0 -- --timeout 120
 fault-border fault-border 0
 file-ends file-ends 0
 private-file private-file 0
-many-mappings many-mappings 0 -- --timeout 120"
+many-mappings many-mappings 0 -- --timeout 120
+host-mappings host-mappings 0 -- --timeout 120"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
 # The address space as AddressSanitizer sees it (syscalls/vm-region.cpp): mach_vm_region_recurse, the limits of
 # task_info, MAP_FIXED far from the range of mmap. vm-region-far reserves a terabyte as the shadow memory of ASan

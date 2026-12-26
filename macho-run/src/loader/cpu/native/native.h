@@ -299,6 +299,18 @@ private:
   bool reserve(uint64_t addr, uint64_t size);
   bool commit(uint64_t addr, uint64_t size);
   bool vacant(uint64_t addr, uint64_t size) const;
+
+  // The helper can have two more mappings. An estimate: it has about one for each region, and some of its own.
+  bool hasRoom() const {
+    return regions.size() < 1000 || regions.size() + 500 < hostMappings();
+  }
+
+  // A region starts before ADDR and goes on behind it.
+  bool splits(uint64_t addr) const {
+    const Region* r = find(addr);
+    return r && r->start < addr;
+  }
+
   bool mapLocal(const Region& r);
   void pushMap(const Region& r);
 

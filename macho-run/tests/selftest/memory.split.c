@@ -980,3 +980,64 @@ writable: 0 0 0 11 12
 cut: 11 1 0 0
 read into it: 10
 munmap: 0
+//--- host-mappings.c
+// More ranges with a protection of their own than Linux allows a process to have (vm.max_map_count, 65530): mprotect
+// fails with ENOMEM then, munmap does not, and the program goes on.
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+enum { Pages = 100000 };
+
+int main(void) {
+  const size_t page = (size_t)getpagesize();
+  char* m = mmap(NULL, Pages * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+
+  if (m == MAP_FAILED) {
+    perror("mmap");
+    return 1;
+  }
+
+  for (size_t i = 0; i < Pages; i += 1000) {
+    m[i * page] = 1;
+  }
+
+  size_t i = 0;
+
+  while (i < Pages && mprotect(m + i * page, page, PROT_READ) == 0) {
+    i += 2;
+  }
+
+  printf("protected: %s\n", i >= Pages || (i > 40000 && errno == ENOMEM) ? "ok" : strerror(errno));
+  printf("written: %d\n", m[page] = 2);
+  printf("all: %d\n", mprotect(m, Pages * page, PROT_READ | PROT_WRITE));
+
+  int wrong = 0;
+
+  for (i = 0; i < Pages; i += 1000) {
+    wrong += m[i * page]++ != 1;
+  }
+
+  for (i = 0; i < Pages; i += 2) {
+    wrong += munmap(m + i * page, page) != 0;
+  }
+
+  for (i = 1; i < Pages; i += 1000) {
+    wrong += m[i * page] != (i == 1 ? 2 : 0);
+  }
+
+  printf("unmapped: %d wrong\n", wrong);
+  printf("the rest: %d\n", munmap(m, Pages * page));
+  m = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  printf("a new mapping: %d\n", m != MAP_FAILED && m[0] == 0);
+  return 0;
+}
+//--- host-mappings.expected
+protected: ok
+written: 2
+all: 0
+unmapped: 0 wrong
+the rest: 0
+a new mapping: 1

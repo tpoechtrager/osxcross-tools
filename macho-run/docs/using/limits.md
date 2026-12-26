@@ -9,6 +9,9 @@
   `__thread` variables do not work in `armv6`, `armv7` and `armv7s` programs.
 - **Dylibs:** a program can load up to 254 dylibs.  
   With more, `macho-run` prints a warning, and the program may not work correctly.
+- **Memory mappings:** Linux allows a process 65530 mappings (`vm.max_map_count`), and every range of pages with its own  
+  protection needs one. Above this limit, `mmap` and `mprotect` fail with `ENOMEM`, and `macho-run` prints a warning.  
+  Unicorn only needs one for each `mmap`.
 - **Certificates:** `Security.framework` checks TLS certificates against the CA certificates of the host.  
   It does not check whether a certificate has been revoked.  
   Without the optional library `security`, for example after `make CORE=1`, it rejects every certificate.

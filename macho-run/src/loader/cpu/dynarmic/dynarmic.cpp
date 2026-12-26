@@ -230,6 +230,57 @@ void DynarmicCpu::split(uint64_t addr) {
   last = regions.end();
 }
 
+// The region that starts at ADDR becomes a part of the one before it, when the two have the same properties.
+void DynarmicCpu::join(uint64_t addr) {
+  auto it = regions.find(addr);
+
+  if (it != regions.end() && it != regions.begin()) {
+    Region& b = std::prev(it)->second;
+    const Region& r = it->second;
+
+    if (b.end == addr && b.prot == r.prot && b.shared == r.shared && b.readOnly == r.readOnly &&
+        b.anonymous == r.anonymous && b.file == r.file) {
+      b.end = r.end;
+      regions.erase(it);
+    }
+  }
+
+  last = regions.end();
+}
+
+// A region starts before ADDR and goes on behind it.
+bool DynarmicCpu::splits(uint64_t addr) const {
+  auto it = find(addr);
+  return it != regions.end() && it->first < addr;
+}
+
+// The host allows the two mappings more that a change of the regions can need, and the loader still gets memory for
+// itself. A hole between two regions is a mapping of the reservation.
+bool DynarmicCpu::hasRoom() {
+  const size_t limit = hostMappings() - 500;
+  hostCount += 2;
+
+  if (regions.size() < 1000 || (fullSize && regions.size() + 100 > fullSize)) {
+    return regions.size() < 1000;
+  }
+
+  fullSize = 0;
+
+  if (hostCount >= limit) {
+    uint64_t end = 0;
+    hostCount = 2;
+
+    for (auto& r : regions) {
+      hostCount += r.first == end ? 1 : 2;
+      end = r.second.end;
+    }
+
+    fullSize = hostCount >= limit ? regions.size() : 0;
+  }
+
+  return !fullSize;
+}
+
 bool DynarmicCpu::place(uint64_t addr, uint64_t size, int prot, int flags, Region r) {
   if (!size || addr % PageSize || size % PageSize || addr > ArenaSize || size > ArenaSize - addr) {
     return false;
@@ -238,6 +289,11 @@ bool DynarmicCpu::place(uint64_t addr, uint64_t size, int prot, int flags, Regio
   auto next = regions.lower_bound(addr);
 
   if ((next != regions.end() && next->first < addr + size) || find(addr) != regions.end()) {
+    return false;
+  }
+
+  if (!hasRoom()) {
+    tooManyMappings();
     return false;
   }
 
@@ -377,6 +433,11 @@ bool DynarmicCpu::protect(uint64_t addr, uint64_t size, int prot) {
     return false;
   }
 
+  if ((splits(addr) || splits(addr + size)) && !hasRoom()) {
+    tooManyMappings();
+    return false;
+  }
+
   if (prot == MEM_X) {
     openMemory();
   }
@@ -394,6 +455,12 @@ bool DynarmicCpu::protect(uint64_t addr, uint64_t size, int prot) {
     }
 
     ok = mprotect(base + addr, size, hostProt(prot)) == 0;
+
+    for (auto it = regions.find(addr); it != regions.end() && it->first <= addr + size;) {
+      const uint64_t start = it->first;
+      ++it;
+      join(start);
+    }
   }
 
   // After the change: another thread may translate the old code until then, and the translation has to go.
@@ -409,7 +476,9 @@ bool DynarmicCpu::unmap(uint64_t addr, uint64_t size) {
     return false;
   }
 
-  bool ok, changed = false;
+  bool ok = true, changed = false;
+  // munmap does not fail. When the host does not allow the hole, the pages stay until something replaces them.
+  const bool keep = (splits(addr) || splits(addr + size)) && !hasRoom();
 
   {
     Changing c(*this);
@@ -423,8 +492,8 @@ bool DynarmicCpu::unmap(uint64_t addr, uint64_t size) {
 
     last = regions.end();
     // This also detaches a System V segment.
-    ok = mmap(base + addr, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) !=
-         MAP_FAILED;
+    ok = keep || mmap(base + addr, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) !=
+                     MAP_FAILED;
   }
 
   if (changed) {

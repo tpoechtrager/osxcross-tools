@@ -72,6 +72,13 @@ An address of the program is a `uint64_t`, never a pointer.
 
 None of these functions checks whether the program may write to the page.
 
+## Number of mappings
+
+Linux allows a process `vm.max_map_count` mappings. In native mode, the helper needs one for every range of pages  
+with its own protection. With dynarmic it is the loader itself, which could then not allocate memory any more.  
+Both keep 500 in reserve (`hasRoom`): `mmap` and `mprotect` fail with `ENOMEM` before the limit.  
+`munmap` does not fail. The pages stay mapped without contents until another mapping replaces them.
+
 ## Mappings of files
 
 A mapping can reach behind the end of its file, and the file can grow or get shorter later.  
@@ -110,6 +117,8 @@ The loader keeps the list of the mappings and their memory, and registers them w
 Unicorn can have about 1000 regions for ARM and 4000 for x86, and ends the process when it gets more.  
 The loader therefore uses at most 600. When there are more mappings, it removes the older half of the regions  
 and registers a mapping again when the program uses it. This takes about 0.3 ms each time.
+
+A region of which a part changes goes as a whole, because Unicorn needs about 1 ms to make several regions of it.
 
 Unicorn also needs a lot of time to split or unmap a very large region.  
 A mapping of 4 GB or more is therefore registered in pieces of 64 MB when the program first uses them.
