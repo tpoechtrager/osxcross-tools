@@ -1,89 +1,111 @@
-# osxcross-codesign
+# codesign
 
-`codesign` signs, inspects and verifies Mach-O binaries, apps, frameworks and disk images.  
-Use an ad hoc signature to detect changes or a certificate to identify the signer.
+`codesign` signs Mach-O programs, apps, frameworks and disk images without a Mac.  
+It also shows and checks existing signatures.
+
+It takes the same options as Apple's `codesign` and runs on Linux, \*BSD, macOS and Windows.
 
 ## Contents
 
-- [Signing a binary](#signing-a-binary)
+- [Signing a program](#signing-a-program)
 - [Signing an app](#signing-an-app)
 - [Signing with a certificate](#signing-with-a-certificate)
-- [Inspecting and verifying signatures](#inspecting-and-verifying-signatures)
-- [Limitations](#limitations)
+- [Checking a signature](#checking-a-signature)
+- [Limits](#limits)
 - [Documentation](#documentation)
 - [License](#license)
 
-## Signing a binary
+## Signing a program
 
-Start with a copy of an unsigned Mach-O executable named `program`.  
-Signing modifies it in place.  
-The dash after `-s` selects ad hoc signing, so you can try this without a certificate.
+[Build](../README.md#building) `codesign`, then sign a program:
 
 ```sh
 ./codesign -s - program
 ```
 
-If the linker already signed the file, use `./codesign -f -s - program` to replace its signature.
+`-s -` creates an ad hoc signature, which needs no certificate.  
+It is enough to run a program on your own Mac. It does not say who signed the program.
 
-To sign a script or static archive, see [signatures for single files](docs/compatibility.md#scripts-and-other-single-files).
+The linker already signs `arm64` programs for macOS this way.  
+If a program has another signature, `codesign` refuses to sign it again. Use `-f` to replace the signature:
+
+```sh
+./codesign -f -s - program
+```
 
 ## Signing an app
 
-Pass the app directory to include its resources.  
-Use `--deep` to sign and check nested code, such as frameworks and plug-ins.
+Pass the directory of the app. `--deep` also signs the frameworks and plug-ins in it.
 
 ```sh
 ./codesign --deep -s - Example.app
-./codesign --deep -vv Example.app
 ```
+
+See [Signing apps](docs/apps.md) for entitlements and for signing the parts of an app one by one.
 
 ## Signing with a certificate
 
-Use a file or directory as your keychain.  
-For example, to sign an unsigned app with an
-identity exported as a PKCS#12 file, select the certificate by name.
+Export your certificate with its private key as a `.p12` file, for example from Keychain Access.  
+Pass the file with `--keychain`, and a part of the certificate's name with `-s`:
 
 ```sh
-./codesign --keychain identity.p12 -s "Apple Development" Example.app
+./codesign --keychain identity.p12 -s "Apple Development" program
 ```
 
-## Inspecting and verifying signatures
+`codesign` asks for the password of the file.  
+See [Signing with a certificate](docs/identities.md) for automated builds and timestamps.
+
+## Checking a signature
 
 ```sh
-./codesign -dvvv program
 ./codesign -vv program
 ```
 
-Look for `Signature=adhoc` in the output of `-dvvv`.  
-The last command should print `program: valid on disk`.  
-For scripts, use `-v` to verify silently and check the exit status.  
-Zero means verification succeeded.
+```text
+program: valid on disk
+program: satisfies its Designated Requirement
+```
 
-## Limitations
+Add `--deep` to check the frameworks and plug-ins of an app completely.  
+In a script, use `-v`. It prints only errors, and the exit status is 0 if the signature is valid.
 
-Identities come from files.  
-The tool cannot notarize software.  
-See the
-[compatibility notes](docs/compatibility.md#compatibility-and-limitations) for unsupported options.
+`-dvv` shows who signed the program and how:
+
+```sh
+./codesign -dvv program
+```
+
+For a program with an ad hoc signature, the output contains `Signature=adhoc`.
+
+## Limits
+
+- **Keychains:** `codesign` reads certificates and keys from files, not from the keychains of macOS.
+- **Notarization:** `codesign` cannot notarize software.
+- **Trust:** a valid signature does not mean that macOS trusts the signer or lets the program run.
+
+See [Known limits](docs/limits.md) for the options of Apple's tool that are missing.
 
 ## Documentation
 
-### Signing and verification
+### Using codesign
 
 | Guide | Covers |
 |---|---|
-| [docs/apps.md](docs/apps.md) | Nested code, resources, dry runs and recovery after a failed signing operation. |
-| [docs/identities.md](docs/identities.md) | Keychains, passwords, timestamps and trust. |
-| [docs/detached-signatures.md](docs/detached-signatures.md) | Storing a signature separately from the signed file. |
-| [docs/constraints.md](docs/constraints.md) | Launch and library constraints. |
-| [docs/compatibility.md](docs/compatibility.md) | Bundles, disk images, `PowerPC` and unsupported Apple options. |
+| [docs/apps.md](docs/apps.md) | Signing apps and frameworks, entitlements and signing again. |
+| [docs/identities.md](docs/identities.md) | Certificates, passwords and timestamps. |
+| [docs/verifying.md](docs/verifying.md) | Checking and showing signatures. |
+| [docs/file-types.md](docs/file-types.md) | Disk images, scripts, static libraries and `PowerPC` programs. |
+| [docs/detached-signatures.md](docs/detached-signatures.md) | Storing a signature in a separate file. |
+| [docs/constraints.md](docs/constraints.md) | Restricting how a program starts and which libraries it loads. |
+| [docs/options.md](docs/options.md) | All options, environment variables and exit statuses. |
+| [docs/limits.md](docs/limits.md) | What does not work, and what differs from Apple's tool. |
 
 ### Building and development
 
 | Guide | Covers |
 |---|---|
-| [docs/building.md](docs/building.md) | Crypto backends and Windows builds. |
-| [docs/development.md](docs/development.md) | Source layout and tests. |
+| [docs/building.md](docs/building.md) | OpenSSL, offline builds and Windows. |
+| [docs/development.md](docs/development.md) | Source layout, tests and a detailed comparison with Apple's tool. |
 
 ## License
 

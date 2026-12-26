@@ -1,107 +1,118 @@
 # Signing with a certificate
 
-- [Make an identity available to build tools](#make-an-identity-available-to-build-tools)
-- [Passwords for automated builds](#passwords-for-automated-builds)
-- [Timestamps and trust](#timestamps-and-trust)
+- [Choosing a certificate](#choosing-a-certificate)
+- [File formats](#file-formats)
+- [Making a certificate available to all builds](#making-a-certificate-available-to-all-builds)
+- [Passwords in automated builds](#passwords-in-automated-builds)
+- [Missing certificates of the issuer](#missing-certificates-of-the-issuer)
+- [Timestamps](#timestamps)
+- [Reproducible signatures](#reproducible-signatures)
 
-A keychain can be a file or a directory.  
-If you have an exported PKCS#12 file, select the identity by name.
+You need a certificate and its private key. On a Mac, Keychain Access exports both as a `.p12` file.
 
 ```sh
 ./codesign --keychain identity.p12 -s "Apple Development" Example.app
 ```
 
-Use a case-insensitive substring of the certificate's common name or its full SHA-1 fingerprint
-(40 hexadecimal digits).  
-Signing requires a certificate that is valid now and permits code signing.  
-Self-signed signing certificates are accepted.  
-If the file contains just one identity, you can pass its path directly to `-s` (extension).
+`codesign` asks for the password of the file.
+
+## Choosing a certificate
+
+`--keychain` takes a file or a directory with several files. You can repeat it.  
+`-s` selects the certificate by one of these:
+
+- a part of its name, such as `"Apple Development"`. Upper and lower case do not matter.
+- its SHA-1 fingerprint, with all 40 digits
+
+If the file contains only one certificate with a key, you can pass it directly to `-s` (extension):
 
 ```sh
 ./codesign -s identity.pem Example.app
 ```
 
-An export containing only the signing identity is enough for Apple's Developer ID (G1 and G2) and Worldwide Developer Relations (G2 through G6) issuers.  
-The corresponding intermediates and two Apple roots are built in (extension).  
-`codesign` checks certificates from your files first. For other issuers, supply the certificates through the self-signed root.
+The certificate must be valid now and must be allowed to sign code. A self-signed certificate works too.
 
-If an issuer is missing, `codesign` names it and lists any password-protected keychain files it skipped.  
-Apple publishes its certificates on the [certificate authority page](https://www.apple.com/certificateauthority/).
+## File formats
 
-## Make an identity available to build tools
-
-If your build runs `codesign -s "Apple Development"` without `--keychain`, put the identity in
-the default search directory.  
-Make sure the build can find the installed `codesign` in `PATH`.
-
-```sh
-keychains="${XDG_CONFIG_HOME:-$HOME/.config}/osxcross/keychains"
-mkdir -p "$keychains"
-cp identity.p12 "$keychains/"
-```
-
-The search combines keys and certificates from all recognized files in the directory.  
-You can keep intermediate certificates in separate files.
-
-| Format | File extensions | Contents |
+| Format | Extensions | Contents |
 |---|---|---|
-| PKCS#12 | `.p12`, `.pfx` | An exported identity |
+| PKCS#12 | `.p12`, `.pfx` | A certificate with its private key |
 | PEM | `.pem`, `.key`, `.crt` | Private keys or certificates |
 | DER | `.cer`, `.der` | A certificate, such as one downloaded from Apple |
 
-A private key must be an RSA or P-256 key.  
-The `openssl` tool of macOS writes P-256 keys with the parameters of the curve instead of its name.  
-`codesign` reads such a key, which macOS cannot import.  
-A certificate must name the curve: macOS does not trust one with the parameters, and `codesign`
-finds no identity for it.  
-`openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt
-ec_param_enc:named_curve` makes a key that names it, so that requests made with it do too.
+The key and the certificate can be in separate files of the same directory.
 
-## Passwords for automated builds
+The private key must be an RSA or P-256 key.  
+If you create a P-256 key with `openssl`, let it store the name of the curve:
 
-If the only matching identity is in a password-protected PKCS#12 file, `codesign` prompts
-for the password at the terminal.  
-For unattended builds, set one of these variables.
+```sh
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
+  -pkeyopt ec_param_enc:named_curve -out key.pem
+```
+
+The `openssl` of macOS stores the parameters of the curve instead by default.  
+`codesign` can read such a key, but not a certificate that was made this way.
+
+## Making a certificate available to all builds
+
+Without `--keychain`, `codesign` looks for certificates in `~/.config/osxcross/keychains`.  
+Put your file there if a build system runs `codesign` for you:
+
+```sh
+mkdir -p ~/.config/osxcross/keychains
+cp identity.p12 ~/.config/osxcross/keychains/
+```
+
+If `XDG_CONFIG_HOME` is set, `codesign` uses that directory instead of `~/.config`.
+
+## Passwords in automated builds
+
+Set one of these variables, so that `codesign` does not ask for the password:
 
 | Variable | Effect |
 |---|---|
-| `OSXCROSS_CODESIGN_PASSWORD_FILE=<path>` (extension) | Read the password from a file, removing one trailing LF or CRLF. |
-| `OSXCROSS_CODESIGN_PASSWORD=<password>` (extension) | Read the password from the environment, for example from a CI secret. |
-
-Prefer a secret file readable only by the build account.  
-The same password is tried once per locked file.  
-A wrong password stops the build without prompting.
+| `OSXCROSS_CODESIGN_PASSWORD_FILE=<path>` (extension) | Read the password from this file. A line break at the end is ignored. |
+| `OSXCROSS_CODESIGN_PASSWORD=<password>` (extension) | Use this password, for example from a CI secret. |
 
 ```sh
-OSXCROSS_CODESIGN_PASSWORD_FILE=/run/secrets/signing-password \
-  ./codesign --keychain identity.p12 -s "Apple Development" Example.app
+export OSXCROSS_CODESIGN_PASSWORD_FILE=/run/secrets/signing-password
+./codesign --keychain identity.p12 -s "Apple Development" Example.app
 ```
 
-## Timestamps and trust
+With several protected files, the same password is used for all of them.  
+A wrong password is an error. `codesign` does not ask for another one.
 
-For a Developer ID Application identity, `codesign` automatically requests a signed timestamp
-from Apple's RFC 3161 service at `http://timestamp.apple.com/ts01`.  
-The service receives a SHA-256 hash of the signature.  
-The request times out after 15 seconds.
+## Missing certificates of the issuer
 
-- `--timestamp` requests a timestamp for other certificate types.
-- `--timestamp=<URL>` selects another service.  
-  Only plain HTTP is supported.
-- `--timestamp=none` disables the request.  
-  Ad hoc signatures never include a timestamp.
+A signature also contains the certificates of the issuer, up to the root.  
+For certificates from Apple, `codesign` already has them (Developer ID and Worldwide Developer Relations).
 
-`SOURCE_DATE_EPOCH=<seconds>` (extension) sets the signing time in seconds since the Unix epoch.  
-An empty value is treated as unset. When signing with a certificate, `codesign` rejects values outside years 0000 through 9999 and anything other than decimal integer seconds, with an optional leading minus.  
-It does not set the time returned by the timestamp service.
+For other issuers, put their certificates into the same directory or file.  
+If one is missing, the error names it.  
+Apple publishes its certificates on the [certificate authority page](https://www.apple.com/certificateauthority/).
 
-Verification checks the CMS signature and a complete chain that is valid for code signing.  
-A self-signed root can satisfy the chain check without being trusted by macOS.  
-Use a requirement such as `anchor apple` for Apple's own software, `anchor apple generic` for Apple-rooted identities including developers, or `certificate root = H"..."` for a specific root.
+## Timestamps
 
-With a timestamp, certificates must have been valid at the timestamp time.  
-Without one, expired certificates are accepted unless the signature requires expiration checks through `-o expires`.  
-An Apple-rooted signing chain requires a timestamp from an Apple-rooted authority.  
-For other chains the tool checks the timestamp signature and chain, but does not apply macOS trust settings.  
-Apple's verification can reject a timestamp accepted here.
+A timestamp proves when a program was signed, so its signature stays valid after the certificate expires.  
+Notarization requires one.
 
-The timestamp request uses SHA-256 and has a 15-second timeout apart from name resolution.
+| Option | Effect |
+|---|---|
+| none | Request a timestamp only for a *Developer ID Application* certificate. |
+| `--timestamp` | Request a timestamp from Apple. |
+| `--timestamp=<url>` | Use another service. The URL must start with `http://`. |
+| `--timestamp=none` | Do not request a timestamp, for example without a network connection. |
+
+The service receives a hash of the signature, not the program. A request fails after 15 seconds without an answer.  
+An ad hoc signature never has a timestamp.
+
+## Reproducible signatures
+
+A signature contains the time of signing. Set `SOURCE_DATE_EPOCH` (extension) to use a fixed time:
+
+```sh
+SOURCE_DATE_EPOCH=1700000000 ./codesign --timestamp=none -s identity.pem program
+```
+
+The number is the time in seconds since 1970. The result is the same on every run with an RSA key.  
+With a P-256 key, it can differ if `codesign` was built with LibreSSL or with an OpenSSL older than 3.2.

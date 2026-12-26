@@ -1,0 +1,96 @@
+# Options
+
+- [Commands](#commands)
+- [Signing](#signing)
+- [Checking](#checking)
+- [Showing](#showing)
+- [Other options](#other-options)
+- [Environment variables](#environment-variables)
+- [Exit statuses](#exit-statuses)
+
+Long options can be shortened, for example `--ent` for `--entitlements`.  
+You can pass several files or apps. `codesign` stops at the first one that fails, unless you add `--continue`.
+
+## Commands
+
+| Option | Effect |
+|---|---|
+| `-s`, `--sign <identity>` | Sign with this [certificate](identities.md#choosing-a-certificate), or ad hoc with `-`. |
+| `-v`, `--verify` | [Check](verifying.md) a signature. |
+| `-d`, `--display` | [Show](verifying.md#showing-a-signature) a signature. |
+| `--remove-signature` | Remove a signature. |
+| `--validate-constraint` | Check a file with a [launch or library constraint](constraints.md). |
+
+## Signing
+
+| Option | Effect |
+|---|---|
+| `-f`, `--force` | Replace an existing signature. |
+| `--deep` | Also sign frameworks, plug-ins and other code in an app. |
+| `--keychain <path>` | Take the certificate from this file or directory. You can repeat this option. |
+| `--entitlements <file>` | Add these [entitlements](apps.md#entitlements). |
+| `-o`, `--options <flags>` | Set flags, separated by commas: `runtime`, `library`, `hard`, `kill`, `expires`, `restrict`, `enforcement`, `host`, `linker-signed` or a number. |
+| `-i`, `--identifier <name>` | Set the [identifier](apps.md#the-identifier). |
+| `--prefix <text>` | Put this text in front of an identifier that `codesign` derives from the file name. |
+| `-r`, `--requirements <file>` | Set the requirements. Text needs a `=` in front: `-r='designated => ...'`.<br>`$self.identifier` in the text stands for the identifier. |
+| `--timestamp[=<url>]` | Request a [timestamp](identities.md#timestamps). |
+| `--preserve-metadata[=<list>]` | Keep parts of the [old signature](apps.md#signing-again). |
+| `-D`, `--detached <file>` | Write a [detached signature](detached-signatures.md). |
+| `--dryrun` | Do not change any file. |
+| `--strip-disallowed-xattrs` | Remove Finder information and resource forks from the files of an app. |
+| `--no-strict` | Sign an app with an unusual layout. |
+| `--runtime-version <version>` | Set the version of the hardened runtime, for example `14.0`. |
+| `--digest-algorithm <list>` | Choose the hashes: `sha1`, `sha256`, `sha256_truncated` or `sha384`, separated by commas. |
+| `-P`, `--pagesize <bytes>` | Set the page size of the hashes. It must be a power of two. |
+| `--force-library-entitlements` | Allow entitlements for libraries and disk images. |
+| `--launch-constraint-self`, `--launch-constraint-parent`, `--launch-constraint-responsible`, `--library-constraint <file>` | Add a [constraint](constraints.md). |
+| `--enforce-constraint-validity` | Fail if a constraint has unknown keys. |
+
+## Checking
+
+| Option | Effect |
+|---|---|
+| `--deep` | Check frameworks and plug-ins completely. |
+| `--strict[=all\|symlinks\|sideband\|none]`, `--no-strict` | Choose the [additional checks](verifying.md#checking-an-app) for apps. |
+| `--ignore-resources` | Check only the main program and `Info.plist`. |
+| `-R`, `--test-requirement <file>` | Check a [requirement](verifying.md#checking-who-signed-it). Text needs a `=` in front. |
+| `-a`, `--architecture <name>` | Check only this architecture. |
+| `-D`, `--detached <file>` | Use this detached signature. |
+
+## Showing
+
+| Option | Effect |
+|---|---|
+| `--entitlements <file>` | Write the entitlements to a file, or to the terminal with `-`. |
+| `--xml`, `--der` | Write the entitlements as XML or in the binary DER format. |
+| `-r <file>` | Write the requirements to a file, or to the terminal with `-r-`. |
+| `--extract-certificates[=<prefix>]` | Write the certificates to files. The default prefix is `codesign`. |
+| `-a <name>`, `--all-architectures` | Show this architecture or all of them. |
+| `-D`, `--detached <file>` | Show this detached signature. |
+
+## Other options
+
+| Option | Effect |
+|---|---|
+| `--verbose[=<n>]` | Print more. `--verbose=2` is the same as adding `vv`. |
+| `--bundle-version <version>` | Use this version of a framework. |
+| `--file-list <file>` | When signing or showing, append the names of the files with the signature. |
+| `--continue` | Go on with the next file after an error. |
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `OSXCROSS_CODESIGN_PASSWORD_FILE=<path>` (extension) | Read the password of a `.p12` file from this file. |
+| `OSXCROSS_CODESIGN_PASSWORD=<password>` (extension) | Password of a `.p12` file. |
+| `SOURCE_DATE_EPOCH=<seconds>` (extension) | Use this [time of signing](identities.md#reproducible-signatures). |
+| `OSXCROSS_TOOLS_CRYPTO=openssl\|builtin` (extension) | Choose the [crypto library](building.md#openssl). |
+
+## Exit statuses
+
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | An error, or the signature is not valid |
+| 2 | Wrong or unsupported option |
+| 3 | The program does not satisfy a requirement |

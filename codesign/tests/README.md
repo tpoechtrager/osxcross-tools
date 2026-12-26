@@ -56,7 +56,7 @@ symbolic links stay. The script lists the cases in which the result of Apple's c
 
 The space of ad-hoc signatures follows macOS 27.3, so on macOS 26 the ad-hoc cases differ in it.
 On 27.3, the list does not cover the
-[differences from macOS 27.3](../docs/compatibility.md#differences-from-macos-273).
+[differences from macOS 27.3](../docs/development.md#comparison-with-apples-codesign).
 
 `prepare-real` replaces `prepare` with code that Apple signed, such as apps, frameworks, plug-ins  
 and Mach-O files copied from Xcode. Put them into one directory; they stay on your machines and  

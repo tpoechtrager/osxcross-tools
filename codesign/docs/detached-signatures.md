@@ -1,31 +1,29 @@
 # Detached signatures
 
-Use `-D` (`--detached`) to save the signature in a separate file.  
-This works even if the input is read-only or already has an embedded signature.  
-You can also sign individual files such as scripts, object files and static archives this way.
+A detached signature is stored in its own file, and the signed file stays unchanged.  
+Use it for files that you cannot change, and for [scripts](file-types.md#scripts-and-static-libraries).
 
 ```sh
 ./codesign -s - --detached program.sig program
-./codesign -dvvv -D program.sig program
 ./codesign -vv -D program.sig program
+./codesign -dvvv -D program.sig program
 ```
 
-Signing leaves `program` unchanged and replaces `program.sig` if it exists.  
-Pass the signature file explicitly when inspecting or verifying it.  
-With `-D`, the tool ignores any embedded signature.  
-Without `-D`, it does not look for a signature file next to the program.
+`-D` is the short form of `--detached`.  
+An existing `program.sig` is replaced, and a signature inside of `program` is ignored.  
+Without `-D`, `codesign` does not look for `program.sig`.
 
-For a bundle, sign nested components first and save the signature outside the bundle.  
-The signature file includes the resource manifest.  
-Even with `--deep`, detached signing leaves nested code untouched.  
-Use `--deep` when verifying to check nested code recursively.
+## Apps
 
-A detached Mach-O signature has one entry per CPU type.  
-The tool rejects universal binaries
-that contain two variants of the same CPU type, such as `arm64` and `arm64e`, because the format
-cannot distinguish them.
+Sign the frameworks and plug-ins of the app first. `--deep` does not sign them in this case.  
+The signature file must be outside of the app:
 
-For empty files, prefer the default identifier.  
-On macOS 26, Apple's `codesign` rejected its
-own detached signature for an empty file signed with `-i probe`.  
-This tool verified the same signature successfully.
+```sh
+./codesign -s - --detached Example.sig Example.app
+./codesign -vv --deep -D Example.sig Example.app
+```
+
+## Limits
+
+- **Universal binaries** with two variants of the same CPU, such as `arm64` and `arm64e`, cannot be signed this way.
+- **Empty files:** do not use `-i`. Apple's `codesign` on macOS 26 rejects such a signature.

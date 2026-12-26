@@ -1,0 +1,50 @@
+# Disk images, scripts and other files
+
+- [Disk images](#disk-images)
+- [Scripts and static libraries](#scripts-and-static-libraries)
+- [Bundles without a program](#bundles-without-a-program)
+- [`PowerPC` programs](#powerpc-programs)
+
+## Disk images
+
+Sign the finished image:
+
+```sh
+./codesign -s "Developer ID Application" Example.dmg
+./codesign -vv Example.dmg
+```
+
+This works with compressed images (UDZO, UDBZ, ULFO and ULMO) and with read-only images (UDRO).  
+Images that are encrypted or writable (UDRW, `.sparseimage`) and CD masters (`.cdr`) cannot be signed.
+
+You can replace the signature with `-f`, but not remove it.  
+To give a disk image entitlements, add `--force-library-entitlements` to `--entitlements`.
+
+## Scripts and static libraries
+
+You can sign any other file with the same commands, for example a script, an object file or a static library:
+
+```sh
+./codesign -s - script.sh
+./codesign -v script.sh
+```
+
+The file itself does not change. The signature is stored in its extended attributes.
+
+- **Copying:** many programs do not copy extended attributes, so the signature can get lost.
+- **Linux and macOS:** a signature made on Linux is not visible on macOS,  
+  because the names of the attributes start with `user.` on Linux.
+- **Size:** file systems such as ext4 only have room for about 4 KB, which can be too little for a certificate.
+- **OpenBSD and Windows** do not support this.
+
+In all these cases, use a [detached signature](detached-signatures.md) instead.
+
+## Bundles without a program
+
+A bundle that only contains resources can be signed as well. The signature is stored in `_CodeSignature/`.
+
+Frameworks with a static library work too. The library itself does not change.
+
+## `PowerPC` programs
+
+`codesign` signs and checks `ppc` and `ppc64` programs, also as part of a universal binary.

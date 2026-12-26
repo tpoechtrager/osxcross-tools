@@ -1,39 +1,34 @@
-# Build options
+# Building
 
-The build checks for a working copy of `openssl` (3.0 or later) or `libressl` and prints the
-selected crypto backend.  
-If the test fails, the build uses the built-in implementation.  
-The test log and cached result are in `common/obj/<target>/probe-<id>/openssl-probe/`.  
-The crypto code is in [../common/crypto/](../../common/crypto/), which the other tools build too; the
-variables below work for every tool that uses it.
+See [Building](../../README.md#building) for the dependencies and for building all tools.  
+To build only `codesign`, run `make` in its directory.
+
+## OpenSSL
+
+`codesign` uses OpenSSL 3.0 or later, or LibreSSL, if the build finds a working version.  
+Otherwise, it uses its own code. The build prints which one it chose.
 
 | Make variable | Effect |
 |---|---|
-| `ENABLE_OPENSSL=auto\|1\|0` | Probe the library (default), require it without probing, or disable it. |
-| `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Override the flags from `pkg-config libcrypto` or the fallback `-lcrypto`. |
-| `BUILTIN=0` | Omit the built-in backend. |
-| `CRYPTO=openssl\|builtin` | Choose the default backend. |
+| `ENABLE_OPENSSL=auto\|1\|0` | Use OpenSSL if it works (default), require it, or do not use it. |
+| `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Set the flags for OpenSSL instead of asking `pkg-config`. |
+| `BUILTIN=0` | Leave out the built-in code. |
+| `CRYPTO=openssl\|builtin` | Choose the default if both are included. |
 
-If both backends are available, set `OSXCROSS_TOOLS_CRYPTO=openssl|builtin` (extension)
-to select one at run time.  
-ECDSA signatures can vary between runs with `libressl` or `openssl`
-before 3.2 because these libraries use random nonces.
+You can also choose when you run the program, with `OSXCROSS_TOOLS_CRYPTO=openssl` or  
+`OSXCROSS_TOOLS_CRYPTO=builtin` (extension). `productsign` and `pkgutil` use the same variables.
+
+## Offline builds
+
+The build downloads the certificates of Apple's issuers once and keeps them.  
+For a build without a network connection, see [Apple certificates](../../common/formats/third_party/apple-roots/README.md).
 
 ## Windows
 
-With MinGW-w64, the build on Linux gives `codesign.exe`, which runs without other files.  
-It uses the builtin crypto backend and the Windows API for files, the console and the network:
+MinGW-w64 on Linux builds a `codesign.exe` that needs no other files:
 
 ```sh
 make CXX=x86_64-w64-mingw32-g++
 ```
 
-Paths may be written as `C:\x\y`, `C:/x/y` or `\\server\share\x`; the output uses `C:/x/y`.  
-Symbolic links in a bundle are read without special rights, but the tests of `tests/` do not run on
-Windows.
-
-## Apple issuer certificates
-
-The build downloads the Apple intermediates and caches them for subsequent builds.  
-With `OFFLINE=1`, provide the certificate files in the download cache or in the directory set by `APPLE_ROOTS_SOURCE`.  
-See the [certificate manifests and build options](../../common/formats/third_party/apple-roots/README.md).
+You can write paths as `C:\x\y`, `C:/x/y` or `\\server\share\x`.

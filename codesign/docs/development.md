@@ -1,17 +1,107 @@
 # Development
 
-Run `make check` to build and run the [test suite](../tests/README.md).
+- [Tests](#tests)
+- [Source layout](#source-layout)
+- [How files are replaced](#how-files-are-replaced)
+- [Verification](#verification)
+- [Comparison with Apple's codesign](#comparison-with-apples-codesign)
+
+## Tests
+
+`make check` builds and runs the [tests](../tests/README.md).  
+`tests/scripts/macos-check.sh` [compares](../tests/README.md#comparison-with-apples-codesign) the results with those of Apple's tool on a Mac.
 
 ## Source layout
 
 | Directory | Contents |
 |---|---|
-| `../common/` | Shared with the other tools: Apple's signature format (`codesign/`: the indexed blobs, CodeDirectory, entitlements, launch constraints, embedded and detached signatures, requirements), byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML), hashes and signatures behind one interface, with DER, certificates, PKCS#12, keychain files and CMS (`crypto/`, with the OpenSSL and builtin backends), reading Mach-O files and making room for a signature (`macho/`), regular expressions of POSIX with the behavior of macOS for the rules of CodeResources (`util/regex`), HTTP POST requests to time-stamp authorities (`http/`), the interface to the operating system (`platform/`). See [../common/README.md](../../common/README.md). |
-| `src/dmg/` | The trailer of disk images (UDIF), where their signature goes, and reading it. |
-| `src/policy/` | What codesign chooses and how it spells things: the option and display names of flags and hash types, the CodeDirectory that `-d` shows and the order in which it lists them. |
-| `src/sign/` | Signing Mach-O files and disk images, including the executable segment flags that entitlements set. |
+| `src/program/` | The command line and the main sequence of each command. |
+| `src/sign/` | Signing of Mach-O files and disk images, and the executable segment flags that entitlements set. |
 | `src/verify/` | Checking signatures. |
 | `src/display/` | The output of `codesign -d`. |
-| `src/identity/` | Finding identities in keychains (the files and the identities are read by `common/crypto/keychain/`; which files, which identity and the passwords are decided here), signing with them, checking CMS signatures. |
 | `src/bundle/` | Bundles: their layout, `_CodeSignature/CodeResources` and nested code. |
-| `src/program/` | The command line. |
+| `src/dmg/` | The trailer of disk images (UDIF) and the place of their signature. |
+| `src/identity/` | Which files are searched for an identity, passwords, signing with an identity and checking CMS signatures. |
+| `src/policy/` | The names of flags and hash types, and which CodeDirectory `-d` shows. |
+
+Code that other tools use as well is in [common](../../common/README.md):
+
+| Directory | Contents |
+|---|---|
+| `codesign/` | Apple's signature format: blobs, CodeDirectory, requirements, entitlements, constraints and detached signatures. |
+| `crypto/` | Hashes, signatures, certificates, PKCS#12, keychain files and CMS, with OpenSSL or built-in code. |
+| `base/macho/` | Reading Mach-O files and making room for a signature. |
+| `base/plist/`, `base/http/`, `base/util/regex.*` | Property lists, requests to timestamp services and the regular expressions of `CodeResources`. |
+
+## How files are replaced
+
+- `codesign` prepares all signatures of a bundle in memory, including nested code with `--deep`.  
+  An error up to this point, also a failed timestamp request, leaves all files unchanged.
+- It checks signatures that were made with a certificate and writes all new files under temporary names.  
+  Only then does it replace the old files. If one replacement fails, it restores the originals in reverse order.  
+  If that fails too, the error message names the backup.
+- Ctrl-C and `SIGTERM` wait until the files are replaced or restored.
+- The new files keep mode, ACLs and extended attributes. They keep the owner if `codesign` runs as root or as the owner.  
+  Otherwise, they belong to the user who signs and lose the setuid and setgid bits.
+- Other hard links to a replaced file keep the old contents.
+- Each bundle on the command line is handled separately.
+
+## Verification
+
+Without `--strict`, the check of a bundle already refuses
+
+- files next to `Contents/` or at the root of a framework that are not signed
+- unexpected files in `_CodeSignature/`
+- a main program or an `Info.plist` that is a symbolic link
+- bytes outside of the slices of a universal binary
+- a nested framework with an invalid signature in any of its versions
+
+`--no-strict` turns this off. When signing, the main program must still be a regular file,  
+and `--deep` never leaves the nested bundle.
+
+Nested code must satisfy its sealed requirement in every architecture.  
+This is enough if it was signed again and its CDHash differs. `-a` does not limit the check of nested code,  
+and the bytes between the slices are checked as well.
+
+A CMS signature needs a complete chain of certificates that are allowed to sign code.  
+Without a timestamp, expired certificates are accepted, unless the program was signed with `-o expires`.  
+With a timestamp, they must have been valid at its time.  
+A chain that ends at an Apple root needs a timestamp from an authority that also ends at an Apple root.  
+For other chains, only the signature and the chain of the timestamp are checked.
+
+These inputs are rejected even if Apple's tool accepts them:
+
+- Mach-O files with two `LC_CODE_SIGNATURE` commands or with the signature in front of the code
+- CodeDirectories with different identifiers, or that do not cover all parts of the signature
+- slices of an app that do not seal the resources
+- resource rules and requirements that exceed the resource limits
+- bundles that contain themselves through symbolic links
+- RSA keys with fewer than 1024 or more than 8192 bits
+- CMS algorithms other than RSA PKCS #1 v1.5 and ECDSA with SHA-1 or SHA-2
+- RFC 3161 tokens with an unsupported version, critical extensions or data at the end
+
+## Comparison with Apple's codesign
+
+`codesign` reserves the same space for a signature as Apple's tool on macOS 27.3.  
+An ad hoc signature only gets what it needs. One with a certificate gets 18000 bytes for the CMS signature.  
+The size with a certificate was not measured on macOS 27.3.
+
+Ad hoc signed files are identical to Apple's, except in these cases:
+
+- **No minimum OS version and bundles without code:** Apple's tool on macOS 27.3 only uses SHA-256.  
+  `codesign` also adds SHA-1, as macOS 26 does.
+- **Identifier of universal files:** if it contains a UUID, Apple's tool on Apple silicon takes that of the `arm64` slice.  
+  `codesign` takes the first slice.
+- **`PowerPC`:** Apple's tool stores the size of `__TEXT` byte-swapped in the CodeDirectory.  
+  `codesign` stores the correct size.  
+  Each tool accepts the signatures of the other one, and the Mac OS X releases for `PowerPC` do not read this field.
+
+Other differences:
+
+- Apple's tool refuses `--digest-algorithm=sha1`.
+- With `-dvvvv`, Apple's tool also prints `Total signatures` and `Chosen signature`.  
+  For a universal file, it shows the slice of the Mac's architecture.
+- With `-vvv`, the nested code is listed in the order of the files.  
+  Apple's tool checks several at once, so its order varies.
+- On macOS 26, Apple's tool rejects its own detached signature of an empty file if it was signed with `-i`.  
+  `codesign` accepts it.

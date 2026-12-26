@@ -1,14 +1,9 @@
 # Launch and library constraints
 
-A launch constraint restricts when macOS can start an executable.  
-A library constraint restricts which libraries a process can load.  
-Define each constraint in an XML or binary property list
-using [Apple's constraint syntax](https://developer.apple.com/documentation/security/defining-launch-environment-and-library-constraints).
+A launch constraint tells macOS who may start a program.  
+A library constraint tells macOS which libraries it may load.
 
-To check the signing identifier of a helper's parent process, save this dictionary as
-`parent.plist`.  
-Replace `org.example.App` with the expected identifier.  
-The identifier alone does not establish who signed the parent app.
+This example lets only one app start a helper. Save it as `parent.plist`:
 
 ```xml
 <dict>
@@ -17,24 +12,42 @@ The identifier alone does not establish who signed the parent app.
 </dict>
 ```
 
+Check the file, then sign the helper with it:
+
 ```sh
 ./codesign -v --validate-constraint parent.plist
-./codesign -s - --enforce-constraint-validity --launch-constraint-parent parent.plist helper
+./codesign -s - --launch-constraint-parent parent.plist helper
 ./codesign -dvvv helper
 ```
 
-Use `--launch-constraint-self` for the executable itself, `--launch-constraint-responsible` for
-the responsible process and `--library-constraint` for libraries.  
-Each option takes a file path.
+The first command prints `Constraint validated successfully`.  
+The output of the last one contains `Has Parent Launch Constraints`.
 
-By default, signing reports validation warnings so you can use facts introduced by newer systems.  
-Use `--enforce-constraint-validity` to fail the build on a validation error.  
-Like Apple's tool on macOS 26, `--validate-constraint` can report a failed check and still exit
-with status zero.  
-The validator checks the structure and known facts. macOS evaluates the
-rules when it launches a process or loads a library.
+Anyone can use the same identifier for another app.  
+Apple describes [all keys](https://developer.apple.com/documentation/security/defining-launch-environment-and-library-constraints), for example for the team ID.
 
-When signing again, use `--preserve-metadata=launch-constraints,library-constraints` to keep
-both groups.  
-Supplying any launch constraint replaces the entire launch group.  
-Supplying a library constraint replaces only the library constraint.
+## Options
+
+| Option | Restricts |
+|---|---|
+| `--launch-constraint-self <file>` | the program itself, for example where it may be installed |
+| `--launch-constraint-parent <file>` | the process that starts the program |
+| `--launch-constraint-responsible <file>` | the app on whose behalf the program is started |
+| `--library-constraint <file>` | the libraries that the program may load |
+
+Unknown keys only cause a warning, because a newer macOS may know them.  
+Add `--enforce-constraint-validity` to make them an error.
+
+`--validate-constraint` returns status 0 even if the check fails, like Apple's tool on macOS 26.  
+In a script, look for `Constraint validation failed` in the output.
+
+## Signing again
+
+A new signature does not keep the constraints. Pass them again or keep the old ones:
+
+```sh
+./codesign -f -s - --preserve-metadata=launch-constraints,library-constraints helper
+```
+
+If you pass one launch constraint, all old launch constraints are replaced.  
+A library constraint only replaces the old library constraint.

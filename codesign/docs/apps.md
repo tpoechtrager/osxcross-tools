@@ -1,129 +1,158 @@
-# Signing and verifying apps
+# Signing apps
 
+- [Signing everything at once](#signing-everything-at-once)
+- [Signing the parts one by one](#signing-the-parts-one-by-one)
+- [Frameworks with several versions](#frameworks-with-several-versions)
+- [Entitlements](#entitlements)
+- [Hardened runtime](#hardened-runtime)
+- [The identifier](#the-identifier)
+- [Signing again](#signing-again)
+- [Trying a command first](#trying-a-command-first)
 - [If signing fails](#if-signing-fails)
-- [Testing a signing command](#testing-a-signing-command)
-- [Listing signature files](#listing-signature-files)
-- [Checking bundle resources](#checking-bundle-resources)
 
-Pass the app directory or its main executable to sign, verify or display the entire app, including
-its resources.  
-Signing a helper in the same directory affects only that helper.
+The examples use an ad hoc signature (`-s -`).  
+To sign with a certificate, replace the dash as described in [Signing with a certificate](identities.md).
 
-`codesign` uses `CFBundleExecutable` in `Info.plist` to identify the main executable.  
-If the key is missing or empty, it looks for a file named after the app.  
-For example, it recognizes `Example.app/Contents/MacOS/Example` even without an `Info.plist`.  
-For a flat app without an `Info.plist`, pass `Example.app` to sign the bundle.  
-Passing `Example.app/Example` signs only that file.
+## Signing everything at once
 
-For a versioned framework, pass the executable in the version you want to sign, or use
-`--bundle-version` with the framework directory.  
-A symbolic link selects its target.
-
-An app can contain other signed components, such as frameworks and plug-ins.  
-Use `--deep` to sign nested components along with the app and to verify their contents recursively.
+An app can contain other code, such as frameworks, plug-ins and helper programs.  
+`--deep` signs this code first and then the app:
 
 ```sh
 ./codesign --deep -s - Example.app
-./codesign --deep -vv Example.app
 ```
 
-Without `--deep`, verification checks each directly nested component's signature, its
-`Info.plist` and its entry in the app's `CodeResources` file.  
-Add `--deep` to check the component's code, resources and any components it contains.
+You can pass the app directory or its main program. Both sign the whole app.  
+Any other program in the app is signed alone.
 
-Use `-vv` to also check the designated requirement, the rule that identifies the signed code.  
-Use `-vvv` to see which nested components the verifier checks.  
-It lists them in file order, so the order may differ from Apple's concurrent verifier.
+## Signing the parts one by one
 
-To remove the signature from an executable, run `./codesign --remove-signature program`.
+Sign the parts separately if they need different options, for example their own entitlements.  
+Start with the innermost part and sign the app last:
 
-The signing identifier comes from `CFBundleIdentifier`, then `CFBundleName`, then the app directory name.  
-Use `-i` to override it. In a signing requirement passed with `-r`, `$self.identifier` expands to the chosen identifier.  
-Entitlements must be XML property lists with unique keys.  
-The parser rejects CDATA, numeric character references, comments inside values and CRLF line endings.
+```sh
+./codesign -s - Example.app/Contents/Frameworks/Example.framework
+./codesign -s - --entitlements helper.plist Example.app/Contents/MacOS/helper
+./codesign -s - --entitlements app.plist Example.app
+```
 
-Sign every file in locations reserved for nested code, including `MacOS/`, `Frameworks/` and the root of `Contents/` or of a framework version, before signing the bundle without `--deep`.  
-This includes scripts and text files. Move ordinary data to `Resources/`.  
-With `--deep`, `codesign` seals non-Mach-O files in those locations by their content hashes.
+Without `--deep`, every file in these places needs a signature before you sign the app:
+
+- `Contents/MacOS/` and `Contents/Frameworks/`
+- directly in `Contents/`
+- at the top of a framework version, such as `Example.framework/Versions/A/`
+
+This includes scripts and text files. Move ordinary data to `Contents/Resources/`.  
+If a signature is missing, the error names the file:
+
+```text
+Example.app: code object is not signed at all
+In subcomponent: Example.app/Contents/Frameworks/libexample.dylib
+```
+
+## Frameworks with several versions
+
+`codesign` signs the current version of a framework.  
+Use `--bundle-version` to sign another one:
+
+```sh
+./codesign -s - --bundle-version B Example.framework
+```
+
+## Entitlements
+
+Write the entitlements into an XML property list and pass it with `--entitlements`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+</dict>
+</plist>
+```
+
+```sh
+./codesign -s - --entitlements app.plist program
+./codesign -d --entitlements - program
+```
+
+The second command shows the entitlements of the signed program.
+
+The file must not contain the same key twice, CDATA, numeric references such as `&#65;`,  
+comments inside of values or Windows line endings.
+
+## Hardened runtime
+
+Notarized software needs the hardened runtime. Turn it on with `-o runtime`:
+
+```sh
+./codesign -s "Developer ID Application" -o runtime Example.app
+```
+
+See [`-o`](options.md#signing) for the other flags.
+
+## The identifier
+
+Every signature contains an identifier. For an app, it is `CFBundleIdentifier` from `Info.plist`.  
+Use `-i` to choose another one:
+
+```sh
+./codesign -s - -i org.example.program program
+```
+
+If an app has no `CFBundleIdentifier`, `codesign` uses `CFBundleName` or the name of the directory.
+
+## Signing again
+
+Use `-f` to replace a signature. The new signature does not keep the entitlements of the old one.  
+`--preserve-metadata` keeps them:
+
+```sh
+./codesign -f -s - --preserve-metadata=entitlements,flags Example.app
+```
+
+It accepts `identifier`, `requirements`, `entitlements`, `flags`, `runtime`, `launch-constraints` and  
+`library-constraints`. Without a list, it keeps all of them.
+
+To remove the signature instead, run
+
+```sh
+./codesign --remove-signature Example.app
+```
+
+This does not remove the signatures of the frameworks and plug-ins in the app.
+
+## Trying a command first
+
+`--dryrun` does everything except changing the files:
+
+```sh
+./codesign -f -s "Apple Development" --dryrun -v Example.app
+```
+
+It uses your certificate and requests a timestamp, so it also finds problems with those.  
+With `--deep`, the code in the app must already be signed.
 
 ## If signing fails
 
-`codesign` prepares all signatures for a bundle in memory, including nested code signed with
-`--deep`.  
-If signing or timestamping fails, the original files stay in place.  
-The tool needs
-space for temporary files and write access to the directories containing the files it replaces.
+**`resource fork, Finder information, or similar detritus not allowed`**
 
-`codesign` verifies certificate signatures and stages all replacement files before updating a bundle.  
-If a replacement fails, it restores the originals in reverse order.  
-If restoration fails, the error message names the backup to recover. Each bundle is handled separately.  
-Normal interruption signals wait for the update or rollback to finish.  
-After a crash or forced kill, remove any leftover `.codesign-*` directory in the bundle and sign again.
-Replacements keep mode, ACLs and extended attributes.  
-Ownership is preserved when running as root or as the owner. Otherwise, the new file belongs to the signer and loses its setuid and setgid bits. Other hard links retain the old file contents.
+A file of the app has extended attributes that macOS does not allow in a signed app.  
+`--strip-disallowed-xattrs` removes them while signing. Use it on a copy, because a resource fork can contain data.
 
-## Testing a signing command
+**`unsealed contents present in the bundle root`**
 
-Use `--dryrun` to try a signing command without changing the app or writing a detached signature.  
-The tool still uses your signing identity and requests a timestamp if enabled.  
-With `--deep`, the outer bundle still needs valid signatures on disk for its nested code.
+There is a file next to `Contents/`. Remove it, or use `--no-strict` to sign the app anyway.
 
-```sh
-./codesign -fs "Apple Development" --dryrun Example.app
-```
+**`is already signed`**
 
-## Listing signature files
+Use `-f` to replace the signature.
 
-Use `--file-list` when signing or displaying a signature.  
-It appends absolute paths to a file, one per line.  
-Pass `-` to print the list to standard output.  
-For an app, the list includes the main executable and the existing `CodeResources` file.  
-Even with `--deep`, it describes only the outer signature.  
-A dry run can still write this list.
+If one part of an app cannot be signed, `codesign` leaves the whole app unchanged.  
+It needs write access to the directories of the files it replaces, and space for temporary files.
 
-```sh
-./codesign -d --file-list - Example.app
-./codesign -fs - --file-list signed-files.txt Example.app
-```
-
-## Checking bundle resources
-
-Use `--strict=symlinks` to check where symbolic links point.  
-This rejects broken links, loops
-and links to files that the resource rules leave out, such as `Info.plist`.  
-Relative links must
-resolve inside the bundle's content directory, for example to a file of a nested framework.  
-With `--deep`, links of nested code may also resolve into the bundles that contain it.  
-Absolute links must resolve to an existing path under `/System/` or `/Library/` on the host.
-
-```sh
-./codesign -vv --deep --strict=symlinks Example.app
-```
-
-Use `--strict=sideband` to check for Finder information and resource forks.  
-Signing rejects these attributes by default.  
-To remove them while signing, use `--strip-disallowed-xattrs` on a copy of the app.  
-A resource fork can contain data you want to keep.
-
-```sh
-./codesign -vv --strict=sideband Example.app
-./codesign -fs - --strip-disallowed-xattrs Example.app
-```
-
-On macOS this checks `com.apple.FinderInfo` and `com.apple.ResourceFork`.  
-On Linux and FreeBSD it checks the corresponding extended attributes in the user namespace.  
-The check and removal have no effect on Windows or OpenBSD.  
-With `--dryrun`, attributes are left intact.
-
-When verifying, `--strict` and `--strict=all` enable both checks.  
-Use `--no-strict` or `--strict=none` to disable them.
-
-To check only the main code and its bound `Info.plist`, use `--ignore-resources`.  
-This skips `CodeResources`, resource files, symbolic links and nested code, even with `--deep`.  
-A successful `-vv` check then reports `valid on disk (not all contents verified)`.
-
-Every architecture of nested code must satisfy its sealed requirement, even when its CDHash has changed after re-signing.  
-Strict verification rejects unsealed contents beside `Contents/` or at the framework root, unexpected signature-directory contents, symlink main executables or `Info.plist` files, and bytes outside the slices of a universal binary.  
-Nested versioned frameworks must have valid signatures in every version.  
-Use `--strict=none` for verification when you need to allow unsealed contents or obsolete resource envelopes.  
-For signing, `--no-strict` relaxes the layout checks, while the main executable must still be a regular file. Deep signing never follows a nested layout that leads outside the nested bundle.
+After a crash, a directory `.codesign-*` can remain in the app. Delete it and sign the app again.  
+If an error message names a backup, copy the original files from there first.

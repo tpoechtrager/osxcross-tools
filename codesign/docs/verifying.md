@@ -1,0 +1,104 @@
+# Checking and showing signatures
+
+- [Checking a signature](#checking-a-signature)
+- [Checking an app](#checking-an-app)
+- [Checking who signed it](#checking-who-signed-it)
+- [Showing a signature](#showing-a-signature)
+
+## Checking a signature
+
+```sh
+./codesign -v program
+```
+
+`-v` prints nothing if the signature is valid. Add more `v` to see more:
+
+| Option | Effect |
+|---|---|
+| `-v` | Check the signature. |
+| `-vv` | Also check the designated requirement, print the result and list the changed files of an app. |
+| `-vvv` | Also list the frameworks and plug-ins that are checked. |
+
+If the program was changed after signing, the check fails with status 1:
+
+```text
+program: invalid signature (code or signature have been modified)
+In architecture: x86_64
+```
+
+For a universal binary, all architectures are checked. Use `-a arm64` to select one.
+
+## Checking an app
+
+`codesign` checks the main program, `Info.plist` and all resources of the app.  
+With `-vv`, it lists the files that were changed:
+
+```text
+Example.app: a sealed resource is missing or invalid
+file modified: /path/to/Example.app/Contents/Resources/data.txt
+```
+
+These options change what is checked:
+
+| Option | Effect |
+|---|---|
+| `--deep` | Check frameworks and plug-ins completely. Without it, only their signatures are checked, not their resources. |
+| `--strict` | Also check symbolic links and look for Finder information and resource forks. |
+| `--strict=symlinks` | Of these two checks, do only the one for symbolic links. |
+| `--strict=sideband` | Of these two checks, do only the one for Finder information and resource forks. |
+| `--no-strict` | Allow files next to `Contents/` and other layouts that are normally refused. |
+| `--ignore-resources` | Check only the main program and `Info.plist`. |
+
+For example, check everything before you ship an app:
+
+```sh
+./codesign -vv --deep --strict Example.app
+```
+
+With `--strict`, a symbolic link must point to a file inside of the app that belongs to the signature,  
+or to an existing path in `/System/` or `/Library/`. On Linux, links to `/System/` therefore fail.
+
+Finder information and resource forks are extended attributes.  
+On Linux and FreeBSD, `codesign` looks for them with the prefix `user.`, such as `user.com.apple.FinderInfo`.  
+It cannot check them on Windows and OpenBSD.
+
+## Checking who signed it
+
+`-v` alone accepts every signer, also an ad hoc signature.  
+Use `-R` to require a certain one. The status is 3 if the program does not meet the requirement.
+
+```sh
+./codesign -v -R='anchor apple generic and certificate leaf[subject.OU] = "TEAMID1234"' Example.app
+```
+
+| Requirement | Meaning |
+|---|---|
+| `anchor apple` | Signed by Apple itself. |
+| `anchor apple generic` | Signed by Apple or with a certificate that Apple issued to a developer. |
+| `certificate leaf[subject.OU] = "TEAMID1234"` | Signed by the team with this ID. |
+| `certificate root = H"<SHA-1>"` | The chain of certificates ends at this root. |
+| `identifier "org.example.App"` | The signature has this identifier. |
+
+`=` in front of the text is needed. Without it, `-R` takes the name of a file with the requirement.
+
+An expired certificate is accepted if it was valid at the time of the timestamp, or if there is no timestamp.  
+The check does not use the network, so it does not notice that a certificate has been revoked.
+
+## Showing a signature
+
+```sh
+./codesign -d program
+```
+
+| Option | Effect |
+|---|---|
+| `-dv` | Show the identifier, the format, the flags and the team ID. |
+| `-dvv` | Also show the certificates and the time of signing. |
+| `-dvvv` | Also show the hashes. |
+| `-d --entitlements -` | Show the entitlements. Add `--xml` to get a property list. |
+| `-d -r-` | Show the requirements, such as the designated requirement. |
+| `-d --extract-certificates` | Write the certificates to `codesign0`, `codesign1` and so on. The first one is the signer's. |
+| `-d --file-list -` | List the main program and the file with the hashes of the resources (`CodeResources`). |
+
+Use a file name instead of `-` to write the output to a file.  
+For a universal binary, `-a arm64` selects an architecture, and `--all-architectures` shows all of them.
