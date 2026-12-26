@@ -24,24 +24,24 @@
 #include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
-#include "common/base/util/civil-time.h"
 #include "common/base/util/file.h"
 #include "common/base/util/output-file.h"
 #include "common/base/util/signing-time.h"
 #include "common/base/util/text.h"
-#include "common/base/xml/writer.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/cpio-writer.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/archive/xar-writer.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/output-sink.h"
-#include "common/formats/compress/zlib.h"
 #include "common/formats/extract/extractor.h"
 #include "files/attributes.h"
 
 namespace files {
 
 namespace {
+
+using archive::makeXarElement;
 
 const uint64_t MaxEntries = 10000000;
 const size_t PieceSize = 1u << 20;
@@ -54,8 +54,7 @@ const uint64_t MaxAttributeBytes = 256u << 20;
 // An extended attribute of an item, stored in the heap before its data.
 struct StoredAttribute {
   std::string name;
-  std::vector<uint8_t> data;
-  std::string sha1;
+  archive::XarStored stored;
   uint64_t offset;
 };
 
@@ -75,7 +74,6 @@ struct Item {
   bool hasData;
   uint64_t offset;
   std::string sha1;
-  std::vector<uint8_t> packedData; // of a packed directory
   std::vector<size_t> children;
 };
 
@@ -111,26 +109,6 @@ bool openThrough(const std::string &root, const std::vector<std::string> &parts,
   return holder.openFile(parts.back(), reader);
 }
 
-std::string formatSeconds(int64_t seconds) {
-  const util::CivilTime time = util::toCivilTime(seconds);
-  char buffer[64];
-  snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02dT%02d:%02d:%02dZ",
-           static_cast<long long>(time.year), time.month, time.day,
-           time.hour, time.minute, time.second);
-  return buffer;
-}
-
-std::string formatTime(int64_t nanoseconds) {
-  return formatSeconds(nanoseconds / 1000000000);
-}
-
-xml::Element element(const std::string &name, const std::string &text = "") {
-  xml::Element result;
-  result.name = name;
-  result.text = text;
-  return result;
-}
-
 // Whether a name or a link target can go into the table as it is: UTF-8
 // without the characters that XML 1.0 does not allow.
 bool isXmlText(const std::string &text) {
@@ -146,10 +124,21 @@ bool isXmlText(const std::string &text) {
          text.find("\xef\xbf\xbf") == std::string::npos;
 }
 
+// What the table says of bytes that are stored as they are.
+archive::XarStored storedAs(uint64_t size, const std::string &sha1) {
+  return archive::XarStored{size, size, "application/octet-stream", sha1, sha1};
+}
+
+std::string sha1Of(const std::vector<uint8_t> &data) {
+  const util::Bytes digest = crypto::hash(crypto::SHA1, data);
+  return util::toHex(digest.data(), digest.size());
+}
+
 // The attributes of the file or link 'path', as Apple's pkgutil stores them,
-// with their place in the heap from 'heap' on. 'total' counts their bytes.
-void readAttributes(const std::string &path, Item &item, uint64_t &heap,
-                    uint64_t &total, AttributeFailures &failures) {
+// with their place in the heap of 'writer'. 'total' counts their bytes.
+void readAttributes(const std::string &path, Item &item,
+                    archive::XarWriter &writer, uint64_t &total,
+                    AttributeFailures &failures) {
   std::vector<std::string> names;
 
   if (!platform::listAttributes(path, names)) {
@@ -161,46 +150,25 @@ void readAttributes(const std::string &path, Item &item, uint64_t &heap,
   }
 
   for (const std::string &name : names) {
-    StoredAttribute attribute;
-    attribute.name = name;
+    std::vector<uint8_t> data;
 
-    if (!platform::readEntryAttribute(path, name, attribute.data)) {
+    if (!platform::readEntryAttribute(path, name, data)) {
       failures.add(path, name, platform::getErrorMessage(errno));
       continue;
     }
 
-    if (!isXmlText(name) ||
-        attribute.data.size() > MaxAttributeBytes - total) {
+    if (!isXmlText(name) || data.size() > MaxAttributeBytes - total) {
       failures.add(path, name, "the package cannot hold it");
       continue;
     }
 
-    const util::Bytes digest = crypto::hash(crypto::SHA1, attribute.data);
-    attribute.sha1 = util::toHex(digest.data(), digest.size());
-    attribute.offset = heap;
-    heap += attribute.data.size();
-    total += attribute.data.size();
+    StoredAttribute attribute;
+    attribute.name = name;
+    attribute.stored = storedAs(data.size(), sha1Of(data));
+    total += data.size();
+    attribute.offset = writer.addData(std::move(data));
     item.attributes.push_back(attribute);
   }
-}
-
-// An <ea> or <data> element of a value that is stored as it is.
-xml::Element stored(const std::string &tag, uint64_t size, uint64_t offset,
-                    const std::string &sha1) {
-  xml::Element data = element(tag);
-  data.children.push_back(element("length", std::to_string(size)));
-  data.children.push_back(element("offset", std::to_string(offset)));
-  data.children.push_back(element("size", std::to_string(size)));
-  xml::Element encoding = element("encoding");
-  encoding.attributes.push_back({"style", "application/octet-stream"});
-  data.children.push_back(encoding);
-  xml::Element extracted = element("extracted-checksum", sha1);
-  extracted.attributes.push_back({"style", "sha1"});
-  data.children.push_back(extracted);
-  xml::Element archived = element("archived-checksum", sha1);
-  archived.attributes.push_back({"style", "sha1"});
-  data.children.push_back(archived);
-  return data;
 }
 
 // The path below the top directory for a message, on one line and in ASCII:
@@ -495,6 +463,43 @@ bool packScripts(const std::string &root, const std::vector<Item> &items,
                                    packed, error);
 }
 
+// The bytes of the file 'parts', read again and checked against 'sha1': a file
+// that changed since then does not match its checksum in the table.
+bool copyFile(const std::string &root, const std::vector<std::string> &parts,
+              uint64_t size, const std::string &sha1, compress::Sink &output,
+              std::string &error) {
+  platform::Directory holder;
+  platform::FileReader reader;
+  error = "cannot read '" + printablePath(parts) + "'";
+
+  if (!openThrough(root, parts, holder, reader))
+    return false;
+
+  std::vector<uint8_t> buffer(PieceSize);
+  std::unique_ptr<crypto::Hasher> hasher =
+      crypto::getBackend().createHasher(crypto::SHA1);
+
+  for (uint64_t done = 0; done < size;) {
+    const size_t want =
+        static_cast<size_t>(std::min<uint64_t>(buffer.size(), size - done));
+    size_t count = 0;
+
+    if (!reader.read(done, buffer.data(), want, count) || count != want)
+      return false;
+
+    hasher->update(buffer.data(), count);
+
+    if (!output.write(buffer.data(), count))
+      return false;
+
+    done += count;
+  }
+
+  uint8_t digest[20];
+  hasher->finish(digest);
+  return util::toHex(digest, sizeof(digest)) == sha1;
+}
+
 } // unnamed namespace
 
 bool isInTree(const std::string &path, const std::string &root) {
@@ -552,7 +557,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
 
   // The first pass: the checksums and sizes of the file data.
   std::vector<uint8_t> buffer(PieceSize);
-  uint64_t heap = 20; // the checksum of the table comes first
+  archive::XarWriter writer;
   uint64_t attributeBytes = 0;
   AttributeFailures failures;
 
@@ -570,21 +575,21 @@ int flattenDirectory(const std::string &directory, const std::string &package,
       for (const std::string &part : partsOf(items, item))
         path += "/" + part;
 
-      readAttributes(path, item, heap, attributeBytes, failures);
+      readAttributes(path, item, writer, attributeBytes, failures);
     }
 
     if (item.packed) {
-      if (!packScripts(root, items, index, buffer, item.packedData, error)) {
+      std::vector<uint8_t> packed;
+
+      if (!packScripts(root, items, index, buffer, packed, error)) {
         err << "pkgutil: " << error << "\n";
         return 1;
       }
 
-      const util::Bytes digest = crypto::hash(crypto::SHA1, item.packedData);
-      item.sha1 = util::toHex(digest.data(), digest.size());
-      item.info.size = item.packedData.size();
+      item.sha1 = sha1Of(packed);
+      item.info.size = packed.size();
       item.hasData = true;
-      item.offset = heap;
-      heap += item.info.size;
+      item.offset = writer.addData(std::move(packed));
       continue;
     }
 
@@ -625,8 +630,13 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     item.hasData = size > 0;
 
     if (item.hasData) {
-      item.offset = heap;
-      heap += size;
+      const std::vector<std::string> parts = partsOf(items, item);
+      const std::string sha1 = item.sha1;
+      item.offset = writer.addData(
+          size, [root, parts, size, sha1](compress::Sink &output,
+                                          std::string &message) {
+            return copyFile(root, parts, size, sha1, output, message);
+          });
     }
   }
 
@@ -641,44 +651,47 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     if (item.inPacked)
       continue;
 
-    xml::Element file = element("file");
+    xml::Element file = makeXarElement("file");
     file.attributes.push_back({"id", std::to_string(item.id)});
 
     for (size_t k = 0; k < item.attributes.size(); ++k) {
       const StoredAttribute &attribute = item.attributes[k];
-      xml::Element ea = stored("ea", attribute.data.size(), attribute.offset,
-                               attribute.sha1);
+      xml::Element ea =
+          archive::makeXarData("ea", attribute.stored, attribute.offset);
       ea.attributes.push_back({"id", std::to_string(k)});
-      ea.children.insert(ea.children.begin(), element("name", attribute.name));
+      ea.children.insert(ea.children.begin(),
+                         makeXarElement("name", attribute.name));
       file.children.push_back(std::move(ea));
     }
 
     if (item.hasData)
-      file.children.push_back(
-          stored("data", item.info.size, item.offset, item.sha1));
+      file.children.push_back(archive::makeXarData(
+          "data", storedAs(item.info.size, item.sha1), item.offset));
 
     const int64_t mtime = item.info.modificationTime;
-    file.children.push_back(element("mtime", formatTime(mtime)));
+    file.children.push_back(makeXarElement(
+        "mtime", archive::formatXarTime(mtime / 1000000000) + "Z"));
     char mode[16];
     snprintf(mode, sizeof(mode), "%04o",
              item.packed ? 0644u : item.info.mode & 07777);
-    file.children.push_back(element("mode", mode));
+    file.children.push_back(makeXarElement("mode", mode));
     file.children.push_back(
-        element("deviceno", std::to_string(item.info.device)));
-    file.children.push_back(element("inode", std::to_string(item.info.file)));
+        makeXarElement("deviceno", std::to_string(item.info.device)));
+    file.children.push_back(
+        makeXarElement("inode", std::to_string(item.info.file)));
 
     if (item.packed) {
-      file.children.push_back(element("type", "file"));
+      file.children.push_back(makeXarElement("type", "file"));
     } else if (item.info.type == platform::FILE_SYMLINK) {
-      file.children.push_back(element("link", item.link));
-      file.children.push_back(element("type", "symlink"));
+      file.children.push_back(makeXarElement("link", item.link));
+      file.children.push_back(makeXarElement("type", "symlink"));
     } else if (item.info.type == platform::FILE_DIRECTORY) {
-      file.children.push_back(element("type", "directory"));
+      file.children.push_back(makeXarElement("type", "directory"));
     } else {
-      file.children.push_back(element("type", "file"));
+      file.children.push_back(makeXarElement("type", "file"));
     }
 
-    file.children.push_back(element("name", item.name));
+    file.children.push_back(makeXarElement("name", item.name));
 
     // The entries come last to first, as in Apple's packages.
     for (size_t k = item.packed ? 0 : item.children.size(); k-- > 0;)
@@ -687,45 +700,22 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     built[i] = std::move(file);
   }
 
-  xml::Element toc = element("toc");
-  toc.children.push_back(
-      element("creation-time", formatSeconds(creationTime)));
-  xml::Element checksum = element("checksum");
-  checksum.attributes.push_back({"style", "sha1"});
-  checksum.children.push_back(element("offset", "0"));
-  checksum.children.push_back(element("size", "20"));
-  toc.children.push_back(checksum);
+  xml::Element toc = makeXarElement("toc");
 
   for (size_t i = items.size(); i-- > 0;) {
     if (items[i].parent == SIZE_MAX)
       toc.children.push_back(std::move(built[i]));
   }
 
-  xml::Element rootElement = element("xar");
+  xml::Element rootElement = makeXarElement("xar");
   rootElement.children.push_back(std::move(toc));
-  std::string text;
 
-  if (!xml::write(rootElement, xml::WriteSettings(), text, error)) {
-    err << "Could not open directory: " << directory << "\n";
+  if (!writer.prepare(std::move(rootElement),
+                      archive::formatXarTime(creationTime) + "Z", error)) {
+    err << "pkgutil: " << error << "\n";
     return 1;
   }
 
-  if (text.size() > archive::MaxXarTocSize) {
-    err << "pkgutil: the table of contents of the package would have "
-        << text.size() << " bytes, more than the " << archive::MaxXarTocSize
-        << " that can be read\n";
-    return 1;
-  }
-
-  std::vector<uint8_t> compressed;
-
-  if (!compress::encodeZlib(9, reinterpret_cast<const uint8_t *>(text.data()),
-                            text.size(), compressed, error)) {
-    err << fail << "\n";
-    return 1;
-  }
-
-  const util::Bytes digest = crypto::hash(crypto::SHA1, compressed);
   util::OutputFile output;
   std::vector<std::pair<uint64_t, uint64_t> > none;
 
@@ -735,76 +725,9 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     return 1;
   }
 
-  std::string head("xar!\0\x1c\0\1", 8);
-
-  for (uint64_t value : {static_cast<uint64_t>(compressed.size()),
-                         static_cast<uint64_t>(text.size())}) {
-    for (int shift = 56; shift >= 0; shift -= 8)
-      head += static_cast<char>((value >> shift) & 0xff);
-  }
-
-  head += std::string("\0\0\0\1", 4); // SHA-1
   compress::OutputFileSink sink(output);
-  bool ok = sink.write(reinterpret_cast<const uint8_t *>(head.data()),
-                       head.size()) &&
-            sink.write(compressed.data(), compressed.size()) &&
-            sink.write(digest.data(), digest.size());
 
-  // The second pass: the data, read again and checked against the first.
-  for (size_t index = 0; index < items.size(); ++index) {
-    const Item &item = items[index];
-
-    for (const StoredAttribute &attribute : item.attributes)
-      ok = ok && sink.write(attribute.data.data(), attribute.data.size());
-
-    if (!ok || !item.hasData)
-      continue;
-
-    if (item.packed) {
-      ok = sink.write(item.packedData.data(), item.packedData.size());
-      continue;
-    }
-
-    platform::Directory holder;
-    platform::FileReader reader;
-
-    if (!openThrough(root, partsOf(items, item), holder, reader)) {
-      ok = false;
-      break;
-    }
-
-    std::unique_ptr<crypto::Hasher> hasher =
-        crypto::getBackend().createHasher(crypto::SHA1);
-    uint64_t done = 0;
-
-    while (done < item.info.size) {
-      const size_t want = static_cast<size_t>(
-          std::min<uint64_t>(buffer.size(), item.info.size - done));
-      size_t count = 0;
-
-      if (!reader.read(done, buffer.data(), want, count) || count != want) {
-        ok = false;
-        break;
-      }
-
-      hasher->update(buffer.data(), count);
-      ok = sink.write(buffer.data(), count);
-
-      if (!ok)
-        break;
-
-      done += count;
-    }
-
-    uint8_t again[20];
-    hasher->finish(again);
-
-    // A file that changed between the passes does not match its checksum.
-    if (ok && util::toHex(again, sizeof(again)) != item.sha1)
-      ok = false;
-  }
-
-  if (!ok || !output.commit(error)) {
+  if (!writer.write(sink, error) || !output.commit(error)) {
     err << fail << "\n";
     return 1;
   }
