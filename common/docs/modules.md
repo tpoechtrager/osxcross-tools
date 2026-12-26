@@ -47,6 +47,8 @@ The helpers are in `util/`:
 | `signing-time.h` | The current time, or `SOURCE_DATE_EPOCH` |
 | `civil-time.h` | Dates and times |
 | `glob.h` | Shell patterns for file names |
+| `long-options.h` | Reads a command line of long options as `getopt_long()` does |
+| `cksum.h` | The checksum of POSIX `cksum` |
 | `regex.h` | POSIX regular expressions that behave as on macOS |
 | `ordered-pool.h` | [Parallel jobs with ordered results](ordered-pool.md) |
 | `worker-pool.h` | `WorkerPool`, a queue of jobs with limits |

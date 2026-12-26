@@ -154,6 +154,7 @@ MODULE_SRCS_base = \
   base/util/cksum.cpp \
   base/util/file.cpp \
   base/util/format.cpp \
+  base/util/long-options.cpp \
   base/util/output-file.cpp \
   base/util/regex.cpp \
   base/util/signing-time.cpp \
