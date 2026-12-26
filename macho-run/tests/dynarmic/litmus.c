@@ -52,6 +52,15 @@ static void run(int me) {
   }
 }
 
+static void startThread(pthread_t* t, void* (*fn)(void*), int me) {
+  const int err = pthread_create(t, NULL, fn, (void*)(intptr_t)me);
+
+  if (err) {
+    printf("FAIL pthread_create: %s\n", strerror(err));
+    exit(1);
+  }
+}
+
 static void* litmusThread(void* arg) {
   const int me = (int)(intptr_t)arg;
 
@@ -76,7 +85,7 @@ static void litmus(const Litmus* t) {
   test = t;
   atomic_store(&started, 0), atomic_store(&finished, 0), atomic_store(&generation, 0), atomic_store(&over, 0);
   for (i = 0; i < t->threads; i++) {
-    pthread_create(&th[i], NULL, litmusThread, (void*)(intptr_t)i);
+    startThread(&th[i], litmusThread, i);
   }
 
   do {
@@ -268,7 +277,7 @@ static void many(const char* name, int threads, void (*fn)(int), long (*check)(v
   atomic_store(&count, 0), atomic_store(&bad, 0), atomic_store(&over, 0);
   worker = fn;
   for (i = 0; i < threads; i++) {
-    pthread_create(&th[i], NULL, workerThread, (void*)(intptr_t)i);
+    startThread(&th[i], workerThread, i);
   }
   usleep((useconds_t)limit * 1000);
   atomic_store(&over, 1);
@@ -276,9 +285,9 @@ static void many(const char* name, int threads, void (*fn)(int), long (*check)(v
     pthread_join(th[i], NULL);
   }
 
-  const long wrong = atomic_load(&bad) + (check ? check() : 0);
-  printf("%s: %s%ld of %ld\n", name, relaxed ? "relaxed " : wrong ? "WRONG " : "", wrong, atomic_load(&count));
-  failures += wrong && !relaxed;
+  const long wrong = atomic_load(&bad) + (check ? check() : 0), done = atomic_load(&count);
+  printf("%s: %s%ld of %ld\n", name, !done ? "NOTHING DONE " : relaxed ? "relaxed " : wrong ? "WRONG " : "", wrong, done);
+  failures += !done || (wrong && !relaxed);
 }
 
 // Every thread adds 1 to the word, 1000 times per call. No addition may get lost.

@@ -390,6 +390,7 @@ void DynarmicCpu::resetCode() {
 
   if (A64::Jit::SpaceRemaining(*code) < 2 * CodeReserve && holdOthers(held)) {
     A64::Jit::ResetCode(*code);
+    resets++;
 
     if (cache) {
       cache->dropped();
@@ -455,14 +456,14 @@ void DynarmicCpu::dropEnded() {
   }), workers.end());
 }
 
-// MACHO_RUN_TEST_THREAD_STATS=1: for the tests.
-void DynarmicCpu::reportThreads() const {
-  const char* on = getenv("MACHO_RUN_TEST_THREAD_STATS");
+// MACHO_RUN_TEST_STATS=1: for the tests.
+void DynarmicCpu::reportCounts() const {
+  const char* on = getenv("MACHO_RUN_TEST_STATS");
 
   if (on && !strcmp(on, "1")) {
     const auto kept = std::count_if(workers.begin(), workers.end(),
                                     [](const std::unique_ptr<Thread>& w) { return w->served; });
-    fprintf(stderr, "macho-run: ended threads kept: %zd\n", (ssize_t)kept);
+    fprintf(stderr, "macho-run: ended threads kept: %zd, translations dropped: %u\n", (ssize_t)kept, resets);
   }
 }
 
@@ -493,7 +494,7 @@ void DynarmicCpu::finish(Thread& t, std::unique_lock<std::mutex>& l) {
   }
 
   tlk = &l; // for shutdown()
-  reportThreads();
+  reportCounts();
   saveCode();
   handler->endProcess([this] { return threadsResult(); });
 }

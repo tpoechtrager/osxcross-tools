@@ -289,6 +289,7 @@ private:
 
   // For the timer thread, which interrupts threads without the lock of the loader: those that run.
   std::mutex kickMu;
+  unsigned resets = 0; // how often resetCode has dropped all translations
   std::map<uint64_t, Thread*> kickable;
 
   Thread& self() {
@@ -318,7 +319,7 @@ private:
   void removeKickable(Thread& t);
   void threadEnded(Thread& t);
   void dropEnded();
-  void reportThreads() const;
+  void reportCounts() const;
   void endProgram(std::exception_ptr e);
   void wakeAll();
   Stop go(Thread& t);

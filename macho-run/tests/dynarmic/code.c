@@ -34,6 +34,13 @@ static void wrong(const char* what, uint64_t a, uint64_t b) {
   }
 }
 
+// A test that has done nothing has not tested anything.
+static void progress(const char* what, long n) {
+  if (!n) {
+    wrong(what, 0, 1);
+  }
+}
+
 static void start(pthread_t* t, int n, void* (*fn)(void*)) {
   atomic_store(&over, 0);
   for (int i = 0; i < n; i++) {
@@ -104,7 +111,10 @@ static void changedCode(void) {
     }
   }
   join(t, Threads);
-  printf("changed code: %u versions, %ld calls\n", n, atomic_exchange(&calls, 0));
+  const long done = atomic_exchange(&calls, 0);
+  progress("changed code: versions", n);
+  progress("changed code: calls", done);
+  printf("changed code: %u versions, %ld calls\n", n, done);
 }
 
 // ---- A barrier next to a pair changes ----
@@ -165,9 +175,12 @@ static void* makeCode(void* arg) {
     }
     p[i] = 0xd65f03c0;
     sys_icache_invalidate(p, 4 * (i + 1));
-    const uint32_t v = ((Function)(void*)p)();
-    if (v != expected) {
-      wrong("new code", v, expected);
+    // More than 16 calls: the first ones of new code run in an interpreter.
+    for (int k = 0; k < 20; k++) {
+      const uint32_t v = ((Function)(void*)p)();
+      if (v != expected) {
+        wrong("new code", v, expected);
+      }
     }
     atomic_fetch_add_explicit(&calls, 1, memory_order_relaxed);
   }
@@ -181,7 +194,9 @@ static void newCode(void) {
   start(t, Threads, makeCode);
   usleep((useconds_t)limit * 1000);
   join(t, Threads);
-  printf("new code: %ld functions\n", atomic_exchange(&calls, 0));
+  const long done = atomic_exchange(&calls, 0);
+  progress("new code: functions", done);
+  printf("new code: %ld functions\n", done);
 }
 
 // ---- Memory and code that come and go ----
@@ -277,7 +292,11 @@ static void mappedMemory(void) {
     }
   }
   join(t, Threads);
-  printf("mapped memory: %ld changes, %ld accesses, %ld faults\n", n, atomic_exchange(&calls, 0), atomic_load(&faults));
+  const long done = atomic_exchange(&calls, 0);
+  progress("mapped memory: changes", n);
+  progress("mapped memory: accesses", done);
+  progress("mapped memory: faults", atomic_load(&faults));
+  printf("mapped memory: %ld changes, %ld accesses, %ld faults\n", n, done, atomic_load(&faults));
   signal(SIGSEGV, SIG_DFL), signal(SIGBUS, SIG_DFL), signal(SIGILL, SIG_DFL);
 }
 
@@ -286,6 +305,8 @@ static void mappedMemory(void) {
 static void* shortThread(void* arg) {
   return (void*)((intptr_t)arg + 1);
 }
+
+static atomic_long threadsEnded;
 
 static void* startThreads(void* arg) {
   (void)arg;
@@ -297,7 +318,7 @@ static void* startThreads(void* arg) {
       if ((intptr_t)v != 42) {
         wrong("result of a thread", (uint64_t)(intptr_t)v, 42);
       }
-      atomic_fetch_add_explicit(&calls, 1, memory_order_relaxed);
+      atomic_fetch_add_explicit(&threadsEnded, 1, memory_order_relaxed);
     }
   }
   return NULL;
@@ -333,7 +354,11 @@ static void forks(void) {
     n++;
   }
   join(t, Threads);
-  printf("forks: %ld, with %ld functions and threads\n", n, atomic_exchange(&calls, 0));
+  const long made = atomic_exchange(&calls, 0), ended = atomic_load(&threadsEnded);
+  progress("forks: forks", n);
+  progress("forks: functions", made);
+  progress("forks: threads", ended);
+  printf("forks: %ld, with %ld functions and %ld threads\n", n, made, ended);
 }
 
 int main(int argc, char** argv) {

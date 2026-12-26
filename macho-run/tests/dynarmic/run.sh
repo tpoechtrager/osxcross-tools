@@ -31,10 +31,13 @@ run "$OUT/faults" no-flags
 run --green-threads "$OUT/faults"
 run "$OUT/code" 1000
 run --green-threads "$OUT/code" 300 green
-MACHO_RUN_TEST_CODE_SIZE=32 run "$OUT/code" 1500 # the space for translations fills up
+# The space for translations fills up, and all of them are dropped.
+MACHO_RUN_TEST_CODE_SIZE=32 MACHO_RUN_TEST_STATS=1 "$R" --dynarmic --clean-env --timeout 180 "$OUT/code" 4000 \
+  > "$OUT/out" 2>&1 && grep -q 'translations dropped: [1-9]' "$OUT/out" ||
+  { echo "FAIL code, small space for translations"; grep -v '^macho-run: ended' "$OUT/out"; fail=1; }
 run "$OUT/litmus" 50
-MACHO_RUN_TEST_THREAD_STATS=1 "$R" --dynarmic --clean-env --timeout 120 "$OUT/ended" > "$OUT/out" 2>&1 &&
-  ! grep -q 'ended threads kept: [1-9]' "$OUT/out" && grep -q 'ended threads kept: 0' "$OUT/out" ||
+MACHO_RUN_TEST_STATS=1 "$R" --dynarmic --clean-env --timeout 120 "$OUT/ended" > "$OUT/out" 2>&1 &&
+  ! grep -q 'ended threads kept: [1-9]' "$OUT/out" && grep -q 'ended threads kept: 0,' "$OUT/out" ||
   { echo "FAIL ended: threads that have ended are kept"; sort "$OUT/out" | uniq -c; fail=1; }
 
 refused() { # text options...
