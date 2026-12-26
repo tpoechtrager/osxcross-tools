@@ -1979,6 +1979,8 @@ if [ -f "$RT/corefoundation-runtime" ]; then
     -framework SystemConfiguration -framework CoreFoundation
   objc_cf_check security-stand-in "$B/tests/selftest/security-stand-in.c" "$B/tests/selftest/security-stand-in.expected" \
     -framework Security -framework IOKit -framework CoreServices -framework CoreFoundation
+  objc_cf_check security-anchors "$B/tests/selftest/security-anchors.c" "$B/tests/selftest/security-anchors.expected" \
+    -framework Security -framework CoreFoundation
 fi
 # Foundation (optlibs/foundation.sh), in full macOS runtimes and with OPTLIBS=foundation. A runtime that was built
 # with it (see <runtime>.config)

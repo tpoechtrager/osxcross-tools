@@ -1,11 +1,13 @@
 // Security.framework as far as command-line programs need it to load and to go on without a keychain: certificates and
-// policies as objects that hold their data, and errors for the rest. There is no keychain, no trust store and no check of
-// certificates here: a trust evaluation always fails, whatever it is given.
+// policies as objects that hold their data, the CA certificates of the host as the anchors of the system, and errors for
+// the rest. There is no keychain and no check of certificates here: a trust evaluation always fails, whatever it is given.
 #include <CoreFoundation/CoreFoundation.h>
 #include <CFRuntime.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
+
+#include "host-certificates.h"
 
 #define EXPORT __attribute__((visibility("default")))
 #define STRING(name, value) EXPORT const CFStringRef name = CFSTR(value);
@@ -23,12 +25,18 @@ STRING(kSecPolicyClient, "SecPolicyClient")
 
 enum {
   Success = 0,
+  Unimplemented = -4,
   Param = -50,
   NotAvailable = -25291,
+  NoTrustSettings = -25263,
   ItemNotFound = -25300,
   NoDefaultKeychain = -25307,
   ServiceNotAvailable = -67585,
 };
+
+// The domains of the trust settings and the formats of SecItemExport.
+enum { DomainSystem = 2 };
+enum { FormatUnknown = 0, FormatX509 = 9 };
 
 // A certificate holds its DER data, a policy its properties, a trust the certificates.
 typedef struct {
@@ -202,7 +210,9 @@ EXPORT CFStringRef SecCopyErrorMessageString(OSStatus status, void* reserved) {
     CFStringRef text;
   } known[] = {
       {Success, CFSTR("No error.")},
+      {Unimplemented, CFSTR("Function or operation not implemented.")},
       {Param, CFSTR("One or more parameters passed to a function were not valid.")},
+      {NoTrustSettings, CFSTR("No Trust Settings were found.")},
       {NotAvailable, CFSTR("No keychain is available. You may need to restart your computer.")},
       {ItemNotFound, CFSTR("The specified item could not be found in the keychain.")},
       {NoDefaultKeychain, CFSTR("A default keychain could not be found.")},
@@ -260,14 +270,103 @@ EXPORT OSStatus SecTrustSetOCSPResponse(CFTypeRef trust, CFTypeRef response) {
   return is(trust, &trustType) ? Success : Param;
 }
 
-EXPORT OSStatus SecTrustSettingsCopyTrustSettings(CFTypeRef certificate, uint32_t domain, CFArrayRef* settings) {
-  (void)domain;
+// The CA certificates of the host (host-certificates.c) are the anchors of the system domain. They are read once; the
+// array and the set hold the same certificates, and are empty on a host without any.
+static CFMutableArrayRef anchors;
+static CFMutableSetRef anchorSet;
+static pthread_once_t anchorsOnce = PTHREAD_ONCE_INIT;
 
+static void addAnchor(void* context, const uint8_t* der, size_t size) {
+  CFDataRef data = CFDataCreate(NULL, der, (CFIndex)size);
+  CFTypeRef certificate = data ? SecCertificateCreateWithData(NULL, data) : NULL;
+
+  (void)context;
+
+  if (certificate && !CFSetContainsValue(anchorSet, certificate)) {
+    CFSetAddValue(anchorSet, certificate);
+    CFArrayAppendValue(anchors, certificate);
+  }
+
+  if (certificate) {
+    CFRelease(certificate);
+  }
+
+  if (data) {
+    CFRelease(data);
+  }
+}
+
+static void loadAnchors(void) {
+  anchors = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+  anchorSet = CFSetCreateMutable(NULL, 0, &kCFTypeSetCallBacks);
+
+  if (anchors && anchorSet) {
+    emu_host_certificates(addAnchor, NULL);
+  }
+}
+
+EXPORT OSStatus SecTrustSettingsCopyCertificates(uint32_t domain, CFArrayRef* certificates) {
+  if (certificates) {
+    *certificates = NULL;
+  }
+
+  if (!certificates || domain > DomainSystem) {
+    return Param;
+  }
+
+  if (domain != DomainSystem) {
+    return NoTrustSettings;
+  }
+
+  pthread_once(&anchorsOnce, loadAnchors);
+
+  if (!anchors || !anchorSet || !CFArrayGetCount(anchors)) {
+    return NoTrustSettings;
+  }
+
+  *certificates = CFArrayCreateCopy(NULL, anchors);
+  return *certificates ? Success : NoTrustSettings;
+}
+
+// An anchor of the system has empty settings, as on macOS: it is trusted for everything.
+EXPORT OSStatus SecTrustSettingsCopyTrustSettings(CFTypeRef certificate, uint32_t domain, CFArrayRef* settings) {
   if (settings) {
     *settings = NULL;
   }
 
-  return is(certificate, &certificateType) && settings ? ItemNotFound : Param;
+  if (!is(certificate, &certificateType) || !settings) {
+    return Param;
+  }
+
+  if (domain == DomainSystem) {
+    pthread_once(&anchorsOnce, loadAnchors);
+
+    if (anchorSet && CFSetContainsValue(anchorSet, certificate)) {
+      *settings = CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks);
+    }
+  }
+
+  return *settings ? Success : ItemNotFound;
+}
+
+// The DER data of a certificate, without PEM armour. There are no other items or formats.
+EXPORT OSStatus SecItemExport(CFTypeRef item, uint32_t format, uint32_t flags, const void* parameters, CFDataRef* data) {
+  (void)parameters;
+
+  if (data) {
+    *data = NULL;
+  }
+
+  if (!is(item, &certificateType) || !data) {
+    return Param;
+  }
+
+  if ((format != FormatUnknown && format != FormatX509) || flags) {
+    return Unimplemented;
+  }
+
+  *data = SecCertificateCopyData(item);
+  return Success;
 }
 
 EXPORT OSStatus SecItemCopyMatching(CFDictionaryRef query, CFTypeRef* result) {

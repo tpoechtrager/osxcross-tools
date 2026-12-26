@@ -590,8 +590,10 @@ if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}"
     "$O/usrlib/systemconfiguration.o" "$O/CoreFoundation"
   run clang $CF -fvisibility=hidden -fconstant-cfstrings -I"$S/include" \
     -c "$B/src/macho-runtime/corefoundation/security.c" -o "$O/usrlib/security.o"
+  run clang $CF -fvisibility=hidden -c "$B/src/macho-runtime/corefoundation/host-certificates.c" \
+    -o "$O/usrlib/host-certificates.o"
   dylib_link_as Security /System/Library/Frameworks/Security.framework/Versions/A/Security \
-    "$O/usrlib/security.o" "$O/CoreFoundation"
+    "$O/usrlib/security.o" "$O/usrlib/host-certificates.o" "$O/CoreFoundation"
   run clang $CF -fvisibility=hidden -fconstant-cfstrings -c "$B/src/macho-runtime/corefoundation/iokit.c" -o "$O/usrlib/iokit.o"
   dylib_link_as IOKit /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit "$O/usrlib/iokit.o" "$O/CoreFoundation"
 fi
