@@ -527,7 +527,7 @@ void Syscalls::sysFileops(uint64_t r0) {
       const bool reading = operation == FileOp::Preadv;
       HostIov iov;
 
-      if (off < 0 || !iov.load(machine, buf, count, reading)) {
+      if (off < 0 || !count || !iov.load(machine, buf, count, reading)) { // Darwin needs a vector
         errno = iov.fault ? EFAULT : EINVAL;
         ok = false;
         break;

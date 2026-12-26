@@ -94,6 +94,8 @@ int main(void) {
   CHECK(preadv(p[0], v, 2, 0) == -1 && errno == ESPIPE);
   CHECK(readv(fd, v, -1) == -1 && errno == EINVAL);
   CHECK(writev(fd, v, 1025) == -1 && errno == EINVAL);
+  CHECK(readv(fd, v, 0) == -1 && errno == EINVAL);
+  CHECK(writev(fd, v, 0) == -1 && errno == EINVAL);
   struct iovec bad[2] = {{a, 4}, {(void*)1, 4}};
   CHECK(writev(fd, bad, 2) == -1 && errno == EFAULT);
   CHECK(readv(-1, v, 2) == -1 && errno == EBADF);

@@ -166,7 +166,7 @@ void Syscalls::serveCall(uint64_t num) {
 
       HostIov iov;
 
-      if (vectored ? !iov.load(machine, r1, r2, false) : !iov.add(m, r1, r2, false)) {
+      if (vectored ? !r2 || !iov.load(machine, r1, r2, false) : !iov.add(m, r1, r2, false)) {
         machine.setRet(iov.fault ? -fileError(EFAULT) : -darwin::InvalidArgument);
         return;
       }
@@ -253,7 +253,7 @@ void Syscalls::serveCall(uint64_t num) {
 
       HostIov iov;
 
-      if (vectored ? !iov.load(machine, r1, r2, true) : !iov.add(m, r1, r2, true)) {
+      if (vectored ? !r2 || !iov.load(machine, r1, r2, true) : !iov.add(m, r1, r2, true)) {
         machine.setRet(iov.fault ? -fileError(EFAULT) : -darwin::InvalidArgument);
         return;
       }
