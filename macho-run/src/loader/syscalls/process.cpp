@@ -382,6 +382,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       a.push_back("--ptrauth-noted");
     }
 
+    if (!machine.options().runtimesNoted.empty()) {
+      a.push_back("--runtimes-noted");
+      a.push_back(machine.options().runtimesNoted);
+    }
+
     // The program that an execve of the directly started one runs is still the user's own process.
     if (!exec || machine.options().guestChild) {
       a.push_back("--guest-child");

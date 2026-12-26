@@ -22,7 +22,7 @@ struct Options {
   bool nativeForced = false;  // --native: native or an error
   bool unicornForced = false; // --unicorn, or MACHO_RUN_UNICORN=1 of macho-binfmt
   // MACHO_RUN_QUIET=1, or from the loader of the parent (--unicorn-noted, --cpu-warned, not in the usage text): no line
-  // about Unicorn, no warning about the CPU.
+  // about Unicorn, no warning about the CPU (nor about a missing runtime, see runtimesNoted).
   bool unicornNoted = false;
   bool cpuWarned = false;
   // --guest-child (from the loader of the parent): a program of the emulator waits for this process, so a fault ends
@@ -42,6 +42,9 @@ struct Options {
   bool greenThreads = false; // --native: threads take turns on one CPU (otherwise each runs on a host thread)
   bool ptrauth = true;       // --no-ptrauth: arm64e programs run without pointer authentication
   bool ptrauthNoted = false; // --ptrauth-noted, from the loader of the parent: it has said so already
+  // The missing runtimes that need no warning any more, each as ",name,", or "*" for none (MACHO_RUN_QUIET=1).
+  // --runtimes-noted, from the loader of the parent.
+  std::string runtimesNoted;
   int gdbPort = -1;          // --gdb PORT: wait for a debugger (0: a free port)
   std::string program;
   // argv[0] of the guest: the program, the name that a binfmt_misc start was given, or the one of an exec or spawn of

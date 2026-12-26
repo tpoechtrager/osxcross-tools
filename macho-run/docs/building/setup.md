@@ -113,5 +113,5 @@ The runtimes need `ld64`, the linker from Apple's cctools. `lld` does not work.
 | Problem | Solution |
 |---|---|
 | The build of a runtime fails. | The commands and errors are in `tmp/<runtime>.log`, for example `tmp/arm64-macos.log`. |
-| `macho-run` cannot read `libsystem`. | The runtime for this program is missing. Add the matching [SDK](sdks.md) and run `make` again. |
+| `macho-run` warns that a runtime is missing, or cannot read `libsystem`. | Add the matching [SDK](sdks.md) and run the `make` command of the message. |
 | You have installed a new version of Clang. | Run `make rt-all`. `make` does not notice this. |

@@ -36,6 +36,11 @@ public:
   void preferHaswell(bool prefer) {
     haswell = prefer;
   }
+  // NOTE says which runtime is missing when that of another platform is used: the message about undefined symbols
+  // names it as the probable cause.
+  void setMissingRuntime(const std::string& note) {
+    missingRuntime = note;
+  }
   // Another runtime directory, whose dylibs serve when that of the variant lacks one.
   void setFallbackDir(const std::string& dir) {
     rtFallbackDir = dir;
@@ -78,6 +83,7 @@ private:
   std::vector<std::string> libDirs;
   std::string rtDir; // the runtime directory of the variant: the dylibs that stand in for /usr/lib
   std::string rtFallbackDir;
+  std::string missingRuntime;
   uint64_t page;
   bool arm64eAllowed = true;
   bool haswell = false;

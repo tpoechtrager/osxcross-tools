@@ -53,7 +53,7 @@ static void useInterpreter(Options& o) {
 static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns", "--env",
                                          "--stack-mb", "--lib-dir", "--slice",  "--slice-us", "--arch",
                                          "--gdb",    "--terminal-fd", "--child", "--old-helper",
-                                         "--argv0"};
+                                         "--argv0",    "--runtimes-noted"};
 
 static const char* USAGE =
     "usage: macho-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--clean-env] "
@@ -133,12 +133,13 @@ static void readOsVersion(Options& o) {
   o.osVersionText = text;
 }
 
-// MACHO_RUN_QUIET=1: no line about Unicorn and no warning about the CPU.
+// MACHO_RUN_QUIET=1: no line about Unicorn, no warning about the CPU or a missing runtime.
 static void readQuiet(Options& o) {
   const char* text = getenv("MACHO_RUN_QUIET");
 
   if (text && !strcmp(text, "1")) {
     o.unicornNoted = o.cpuWarned = true;
+    o.runtimesNoted = "*";
   }
 }
 
@@ -349,6 +350,8 @@ Options parseOptions(int argc, char** argv) {
       o.ptrauth = false;
     } else if (a == "--ptrauth-noted") { // not in the usage text: see Options::ptrauthNoted
       o.ptrauthNoted = true;
+    } else if (a == "--runtimes-noted") { // not in the usage text: see Options::runtimesNoted
+      o.runtimesNoted = val;
     } else if (a == "--unicorn-noted") { // not in the usage text: see Options::unicornNoted
       o.unicornNoted = true;
     } else if (a == "--cpu-warned") { // not in the usage text: see Options::cpuWarned

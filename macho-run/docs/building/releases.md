@@ -31,7 +31,8 @@ The Debian package also creates `/usr/bin/macho-run`. With the archive, run `/op
 | macOS `arm64e` | all optional libraries except `ffi`, no Foundation |
 | macOS `i386` | only `iconv` |
 
-To run programs for other platforms, [build `macho-run`](setup.md) with the matching SDK.
+To run programs for other platforms, [build `macho-run`](setup.md) with the matching SDK.  
+A package cannot build runtimes. It says which one it does not contain.
 
 An archive is about 14 MB in size, and 60 MB when unpacked.  
 The file `SOURCES` lists where the sources come from, and `licenses/` contains the licenses.

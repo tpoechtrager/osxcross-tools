@@ -1,5 +1,6 @@
 #include "core/machine.h"
 #include "core/cpu-features.h"
+#include "core/runtime-choice.h"
 #include "support/color.h"
 #include "syscalls/system-version.h"
 #include "../../macho-runtime/include/emu-sysinfo.h"
@@ -16,16 +17,22 @@ static bool contains(const Bytes& d, const char* s, size_t n) {
 // The runtime with signed pointers, for programs whose signatures are checked. It exists for macOS only.
 static const char ARM64E_RUNTIME[] = "arm64e-macos";
 
-static std::string runtimeVariant(const Bytes& image, const ArchInfo& arch) {
+// The directory in build/macho-runtime/ for IMAGE. When it is that of another platform, *MISSING gets the one that
+// the program needs.
+static std::string runtimeVariant(const Bytes& image, const ArchInfo& arch, std::string* missing = nullptr) {
   if (arch.wide) {
-    return systemDir64(image, arch.name);
+    return systemDir64(image, arch.name, missing);
   }
 
   if (arch.kind == ARCH_ARM64_32) {
     return arch.name;
   }
 
-  if (arch.kind == ARCH_I386) { // macOS is the only platform of i386
+  if (arch.kind == ARCH_I386) { // macOS is the only platform of i386 with a runtime
+    if (missing && forSimulatorOrDevice(image)) {
+      *missing = "i386-ios-sim";
+    }
+
     return "i386-macos";
   }
 
@@ -69,6 +76,30 @@ static void mapCommPage(Memory& m) {
   m.mustWrite(base, page, sizeof(page));
 }
 
+// VARIANT serves the program instead of the runtime MISSING: say so once, not again for the programs that it starts.
+// Returns the reason for the message about undefined symbols.
+static std::string noteRuntime(Options& args, const std::string& missing, const std::string& variant) {
+  // There is no i386 runtime other than that of macOS, so nothing to build.
+  const bool buildable = missing != "i386-ios-sim";
+  const std::string instead = variant + " (" + runtimePlatform(variant) + ")";
+  const std::string note = buildable ? "the runtime " + missing + " is missing" : "there is no runtime " + missing;
+  const std::string entry = "," + missing + ",";
+
+  if (args.runtimesNoted != "*" && args.runtimesNoted.find(entry) == std::string::npos) {
+    const color::Style style;
+    fprintf(stderr, "%s %s, using %s instead\n", style.warning("macho-run: warning:").c_str(), note.c_str(),
+            instead.c_str());
+
+    if (buildable) {
+      fprintf(stderr, "%s %s\n", style.note("macho-run:").c_str(), runtimeRemedy(missing).c_str());
+    }
+
+    args.runtimesNoted += entry;
+  }
+
+  return note + (buildable ? "; " + runtimeRemedy(missing) : "");
+}
+
 // The arm64e program runs without pointer authentication: say so once, not again for the programs that it starts.
 void Machine::notePtrauth(const std::string& reason) {
   if (!args.ptrauthNoted) {
@@ -90,7 +121,7 @@ bool Machine::checkPointers(const Bytes& image, std::string& reason) {
   } else if (isDynamic(image) && !forMacOS(image)) {
     reason = "only programs for macOS have a runtime for it";
   } else if (isDynamic(image) && stat((g_rt_dir + "/" + ARM64E_RUNTIME + "/libsystem").c_str(), &st) != 0) {
-    reason = std::string("no runtime ") + ARM64E_RUNTIME + ", run make rt";
+    reason = std::string("no runtime ") + ARM64E_RUNTIME + "; " + runtimeRemedy(ARM64E_RUNTIME);
   } else if (!isDynamic(image) && !hasStaticPointers(image)) {
     reason = "static image without __thread_starts";
   } else {
@@ -142,22 +173,20 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   if (dyn) {
     // No dyld and no libSystem: the C library of macho-runtime is loaded as a static image and the
     // imports of the program (and of its dylibs) are bound to its symbols.
-    const std::string variant = checked ? ARM64E_RUNTIME : runtimeVariant(d, *ai);
+    std::string missing;
+    const std::string variant = checked ? ARM64E_RUNTIME : runtimeVariant(d, *ai, &missing);
     const std::string lib = g_rt_dir + "/" + variant + "/libsystem";
 
     try {
       ld = readImage(lib, ARM_V7, false);
     } catch (Fail&) {
-      const auto split = variant.find('-');
-      std::string vars = "MACHO_RUN_ARCH=" + variant.substr(0, split);
-
-      if (split != std::string::npos) {
-        vars += " MACHO_RUN_PLATFORM=" + variant.substr(split + 1);
-      }
-
-      throw Fail(EXIT_BAD_IMAGE, "cannot read " + lib + " (run " + vars +
-                                     " src/macho-runtime/build.sh, or make rt)");
+      // Without the fallback either, the runtime to build is that of the program's platform.
+      const std::string wanted = missing.empty() || missing == "i386-ios-sim" ? variant : missing;
+      throw Fail(EXIT_BAD_IMAGE, "cannot read " + lib + ": the runtime " + wanted + " is missing; " +
+                                     runtimeRemedy(wanted));
     }
+
+    const std::string runtimeNote = missing.empty() ? "" : noteRuntime(args, missing, variant);
 
     entry = loadMacho(m, ld, lib, ai->wide ? 64 : 32);
     libPath = lib;
@@ -171,6 +200,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
 
     dyld.reset(new DynLoader(m, syms, *ai, model, a.libDir, g_rt_dir + "/" + variant));
     dyld->setEnvironment(a.env);
+    dyld->setMissingRuntime(runtimeNote);
     dyld->preferHaswell(a.native && nativeHostRunsHaswell());
 
     if (checked) {

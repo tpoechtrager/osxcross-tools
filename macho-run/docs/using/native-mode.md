@@ -9,7 +9,8 @@ Otherwise it uses [Unicorn](unicorn.md), which is much slower, and prints the re
 | `--unicorn` | Always use Unicorn. |
 | `--arch NAME` | Select a slice of a universal binary. |
 
-Set `MACHO_RUN_QUIET=1` to hide the messages about Unicorn and missing CPU features.
+Set `MACHO_RUN_QUIET=1` to hide the messages about Unicorn and missing CPU features,  
+and the warning about a [missing runtime](../development/loader/images.md#the-c-library-image).
 
 ## CPU requirements
 

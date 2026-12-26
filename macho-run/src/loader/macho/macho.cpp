@@ -738,33 +738,72 @@ bool tlsRange(const Bytes& d, TlsRange& r) {
   return true;
 }
 
-std::string systemDir64(const Bytes& d, const std::string& arch) {
+std::string systemDir64(const Bytes& d, const std::string& arch, std::string* missing) {
   static const std::unordered_map<uint32_t, const char*> plat = {
       {1, "macos"},    {3, "tvos"},        {4, "watchos"}, {6, "macabi"},   {7, "ios-sim"},
       {8, "tvos-sim"}, {9, "watchos-sim"}, {11, "xros"},   {12, "xros-sim"}};
 
+  // The runtime without a platform in its name is that of iOS, for x86_64 of the iOS simulator.
+  const bool x86 = arch == "x86_64";
+  const std::string basePlatform = x86 ? "ios-sim" : "ios";
   LoadCommands commands(d, 32);
+  uint32_t cmd;
+  uint64_t o;
+  std::string wanted;
+
+  while (commands.next(cmd, o)) {
+    uint32_t platform = 0;
+
+    if (cmd == LC_BUILD_VERSION) {
+      platform = get<uint32_t>(d, o + 8);
+    } else if (cmd == LC_VERSION_MIN_TVOS) {
+      platform = x86 ? 8 : 3;
+    } else if (cmd == LC_VERSION_MIN_WATCHOS) {
+      platform = x86 ? 9 : 4;
+    } else if (cmd == LC_VERSION_MIN_MACOSX) { // a minimum of macOS 10.13 or older
+      return arch + "-macos";
+    }
+
+    auto it = plat.find(platform);
+
+    if (it != plat.end() && it->second != basePlatform) {
+      std::string dir = arch + "-" + it->second;
+      struct stat st;
+
+      if (stat((g_rt_dir + "/" + dir + "/libsystem").c_str(), &st) == 0) {
+        return dir;
+      }
+
+      if (wanted.empty()) {
+        wanted = dir;
+      }
+    }
+  }
+
+  if (missing) {
+    *missing = wanted;
+  }
+
+  return arch;
+}
+
+bool forSimulatorOrDevice(const Bytes& d) {
+  LoadCommands commands(d, get<uint32_t>(d, 0) == MH_MAGIC_64 ? 32 : 28);
   uint32_t cmd;
   uint64_t o;
 
   while (commands.next(cmd, o)) {
     if (cmd == LC_BUILD_VERSION) {
-      auto it = plat.find(get<uint32_t>(d, o + 8));
+      const uint32_t p = get<uint32_t>(d, o + 8);
+      return p != 1 && p != 6; // PLATFORM_MACOS, PLATFORM_MACCATALYST
+    }
 
-      if (it != plat.end()) {
-        std::string dir = arch + "-" + it->second;
-        struct stat st;
-
-        if (stat((g_rt_dir + "/" + dir + "/libsystem").c_str(), &st) == 0) {
-          return dir;
-        }
-      }
-    } else if (cmd == LC_VERSION_MIN_MACOSX) { // a minimum of macOS 10.13 or older
-      return arch + "-macos";
+    if (cmd == LC_VERSION_MIN_IPHONEOS || cmd == LC_VERSION_MIN_TVOS || cmd == LC_VERSION_MIN_WATCHOS) {
+      return true;
     }
   }
 
-  return arch;
+  return false;
 }
 
 bool forEmbeddedDevice(const Bytes& d) {

@@ -63,9 +63,11 @@ void DynLoader::undefined(Image* img, const std::vector<std::string>& missing) {
   }
 
   bool many = missing.size() > 1;
-  throw Fail(EXIT_BAD_IMAGE, img->path + ": undefined symbol" + (many ? "s " : " ") + names +
-                                 " (the small C library of the emulator does not have " +
-                                 (many ? "them" : "it") + ")");
+  const std::string cause = !missingRuntime.empty() ? "probably because " + missingRuntime
+                                                    : std::string("the small C library of the emulator does not have ") +
+                                                          (many ? "them" : "it");
+  throw Fail(EXIT_BAD_IMAGE,
+             img->path + ": undefined symbol" + (many ? "s " : " ") + names + " (" + cause + ")");
 }
 
 // The page_start entries of dyld_chained_starts_in_segment: a page without chain, a page whose entry

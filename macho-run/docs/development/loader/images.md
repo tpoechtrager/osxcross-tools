@@ -44,7 +44,23 @@ An arm64e program also accepts an arm64 dylib, and an x86_64 program prefers `x8
 
 Instead of Apple's libSystem, the loader maps the file `libsystem` from the directory of the runtime variant,  
 for example `build/macho-runtime/arm64-macos`.  
-If this directory does not exist, it uses the one without a platform (`build/macho-runtime/arm64`).
+If this directory does not exist, it uses the one without a platform: `build/macho-runtime/arm64` (iOS)  
+or `build/macho-runtime/x86_64` (iOS simulator). A program with a minimum of macOS 10.13 or older has no  
+such fallback. For `i386`, there is only the runtime for macOS, also for programs of the simulator.
+
+A program that runs with the runtime of another platform gets a warning, and functions of its own platform  
+may be missing:
+
+```text
+macho-run: warning: the runtime x86_64-macos is missing, using x86_64 (iOS simulator) instead
+macho-run: build it with: MACHO_RUN_VARIANTS="x86_64:macos" make rt
+```
+
+The programs that it starts do not repeat the warning. Programs that a program of the host starts, such as  
+the compilers of a build with `make`, print it each. `MACHO_RUN_QUIET=1` hides it.  
+The message about undefined symbols names the missing runtime even then.  
+A [release package](../../building/releases.md) cannot build runtimes and says that it does not contain it.  
+It is recognized by the missing `src/macho-runtime/build-all.sh`.
 
 `libsystem` also takes the place of some other libraries:  
 `libunwind`, `libiconv.2` (unless the runtime has a real one) and `libgcc_s`.
