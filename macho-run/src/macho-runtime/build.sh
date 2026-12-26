@@ -592,8 +592,12 @@ if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}"
     -c "$B/src/macho-runtime/corefoundation/security.c" -o "$O/usrlib/security.o"
   run clang $CF -fvisibility=hidden -c "$B/src/macho-runtime/corefoundation/host-certificates.c" \
     -o "$O/usrlib/host-certificates.o"
+  run clang $CF -fvisibility=hidden -fconstant-cfstrings -I"$S/include" \
+    -c "$B/src/macho-runtime/corefoundation/security-verify-none.c" -o "$O/usrlib/security-verify-none.o"
+  # The objects of Security but emu_sec_verify (security-verify.h).
+  SEC_OBJS=("$O/usrlib/security.o" "$O/usrlib/host-certificates.o")
   dylib_link_as Security /System/Library/Frameworks/Security.framework/Versions/A/Security \
-    "$O/usrlib/security.o" "$O/usrlib/host-certificates.o" "$O/CoreFoundation"
+    "${SEC_OBJS[@]}" "$O/usrlib/security-verify-none.o" "$O/CoreFoundation"
   run clang $CF -fvisibility=hidden -fconstant-cfstrings -c "$B/src/macho-runtime/corefoundation/iokit.c" -o "$O/usrlib/iokit.o"
   dylib_link_as IOKit /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit "$O/usrlib/iokit.o" "$O/CoreFoundation"
 fi

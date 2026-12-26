@@ -1,6 +1,7 @@
 // Security.framework as far as command-line programs need it to load and to go on without a keychain: certificates and
 // policies as objects that hold their data, the CA certificates of the host as the anchors of the system, and errors for
-// the rest. There is no keychain and no check of certificates here: a trust evaluation always fails, whatever it is given.
+// the rest. There is no keychain. SecTrustEvaluateWithError asks emu_sec_verify (security-verify.h), which so far trusts
+// nothing.
 #include <CoreFoundation/CoreFoundation.h>
 #include <CFRuntime.h>
 #include <pthread.h>
@@ -8,6 +9,7 @@
 #include <stdlib.h>
 
 #include "host-certificates.h"
+#include "security-verify.h"
 
 #define EXPORT __attribute__((visibility("default")))
 #define STRING(name, value) EXPORT const CFStringRef name = CFSTR(value);
@@ -304,17 +306,27 @@ EXPORT CFStringRef SecCopyErrorMessageString(OSStatus status, void* reserved) {
   return CFStringCreateWithFormat(NULL, NULL, CFSTR("OSStatus %d"), (int)status);
 }
 
-EXPORT bool SecTrustEvaluateWithError(CFTypeRef trust, CFErrorRef* error) {
-  (void)trust;
+// The DER data of the certificates of a trust, or NULL.
+static CFArrayRef certificateData(CFTypeRef trust) {
+  CFArrayRef certificates = is(trust, &trustType) ? ((const Object*)trust)->value : NULL;
+  CFMutableArrayRef data = certificates ? CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks) : NULL;
 
-  if (error) {
-    const void* key = kCFErrorLocalizedDescriptionKey;
-    const void* text = CFSTR("macho-run cannot verify certificates");
-
-    *error = CFErrorCreateWithUserInfoKeysAndValues(NULL, kCFErrorDomainOSStatus, ServiceNotAvailable, &key, &text, 1);
+  for (CFIndex i = 0; data && i < CFArrayGetCount(certificates); i++) {
+    CFArrayAppendValue(data, ((const Object*)CFArrayGetValueAtIndex(certificates, i))->value);
   }
 
-  return false;
+  return data;
+}
+
+EXPORT bool SecTrustEvaluateWithError(CFTypeRef trust, CFErrorRef* error) {
+  const EmuSecTrustInput input = {.certificates = certificateData(trust)};
+  bool trusted = emu_sec_verify(&input, NULL, error);
+
+  if (input.certificates) {
+    CFRelease(input.certificates);
+  }
+
+  return trusted;
 }
 
 // The older call. The result of a trust that was not evaluated is kSecTrustResultInvalid (0).
