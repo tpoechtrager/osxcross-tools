@@ -531,7 +531,7 @@ sleep-child sleep-child 0 -- --timeout 60
 sigpipe sigpipe 0 -- --timeout 60
 sigpipe-default sigpipe 141 -- --timeout 60 --env MODE=default"
 # Waits of hours and days: only where the clock of the program jumps to the end of them.
-if [ "$NATIVE_OPT" != --native ] && [ $MACHO_RUN_ARCH != armv6 ]; then
+if [ $REAL = 0 ] && [ $MACHO_RUN_ARCH != armv6 ]; then
   TABLE="$TABLE
 long-waits long-waits 0 -- --timeout 120
 long-waits-fixed long-waits 0 -- --timeout 120 --fixed-clock --env FIXED=1"
@@ -548,7 +548,7 @@ close-waiting close-waiting 0 -- --timeout 60
 short-transfer short-transfer 0 -- --timeout 120"
 fi
 # A sigwait that no signal can end. Real threads wait for ever.
-if [ "$NATIVE_OPT" != --native ]; then
+if [ $REAL = 0 ]; then
   TABLE="$TABLE
 sigwait-none sigwait-outside 122 -- --timeout 60 --env MODE=none"
 fi
