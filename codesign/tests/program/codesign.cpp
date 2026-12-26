@@ -395,6 +395,32 @@ TEST("preserved entitlements get the DER slot") {
   CHECK_EQ(check.get("0.slots"), "0,2,5,7,65536");
 }
 
+TEST("--der converts the entitlements of a signature without DER") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/e.plist", Entitlements));
+  REQUIRE(harness::runCodesign({"-s", "-", "--entitlements",
+                                ut::tmpDir() + "/e.plist", path})
+              .exitCode == 0);
+  const std::vector<std::string> args = {"-d", "--entitlements", "-", "--der",
+                                         path};
+  const std::string der = harness::runCodesign(args).out;
+  std::vector<blob::Entry> blobs = harness::readBlobs(path);
+
+  for (size_t i = 0; i < blobs.size(); ++i) {
+    if (blobs[i].type == signature::SlotDEREntitlements) {
+      blobs.erase(blobs.begin() + static_cast<ptrdiff_t>(i));
+      break;
+    }
+  }
+
+  harness::writeBlobs(path, blobs);
+  CHECK_EQ(harness::runCodesign(args).out, der);
+  CHECK_EQ(harness::runCodesign({"-d", "--entitlements", "-", "--xml",
+                                 "--der", path})
+               .out,
+           der);
+}
+
 // Apple's codesign on macOS 27 refuses such XML only in a file.
 TEST("preserved entitlements may have XML that a file may not have") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");

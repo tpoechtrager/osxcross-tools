@@ -1169,6 +1169,23 @@ int displayEntitlements(const Options &options,
     return writeOutput(target, util::Bytes(derBlob->payload.begin() + 8,
                                            derBlob->payload.end()));
 
+  // As Apple's codesign, --der converts the XML of a signature without DER,
+  // and wins over --xml.
+  if (options.der) {
+    util::Bytes der;
+    std::string message;
+
+    if (!signature::encodeEntitlements(
+            std::string(xmlBlob->payload.begin() + 8, xmlBlob->payload.end()),
+            der, message, /*preserved=*/true)) {
+      std::cerr << "codesign: cannot convert the entitlements to DER: "
+                << message << "\n";
+      return 1;
+    }
+
+    return writeOutput(target, der);
+  }
+
   plist::Value value;
   std::string error;
   bool found = derBlob && signature::decodeEntitlements(
