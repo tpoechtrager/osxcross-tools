@@ -1,6 +1,7 @@
 // Virtual functions, member function pointers, RTTI, exceptions and thread_local. Exits with the number of the check
 // that failed.
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -67,7 +68,7 @@ __attribute__((noinline)) static int through(const Base& b) {
   return b.value() * 100 + b.twice();
 }
 
-static int tlsDestroyed;
+static std::atomic<int> tlsDestroyed; // by several threads at once
 struct Tls {
   int v = 3;
   ~Tls() {

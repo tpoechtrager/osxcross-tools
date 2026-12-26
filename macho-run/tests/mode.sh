@@ -139,7 +139,7 @@ t "--max-insns" 0 $UNI "$(unicorn "--max-insns needs Unicorn")" "$R" --max-insns
 t "--slice" 0 $UNI "$(unicorn "--slice needs Unicorn")" "$R" --slice 1000 "$P"
 t "--native ignores --slice" 0 $NATIVE "" "$R" --native --slice 1000 "$P"
 # --gdb waits for a debugger: look at what it has printed by then.
-"$R" --gdb 0 "$P" > /dev/null 2> "$OUT/gdb.err" & pid=$!
+: > "$OUT/gdb.err"; "$R" --gdb 0 "$P" > /dev/null 2> "$OUT/gdb.err" & pid=$!
 for i in $(seq 100); do grep -q "waiting for a debugger" "$OUT/gdb.err" && break; sleep 0.1; done
 kill $pid 2> /dev/null; wait $pid 2> /dev/null
 n=$((n+1))
@@ -320,7 +320,7 @@ elif [ $DY = 1 ]; then
   t "arm64 with real threads" 0 $NATIVE "" "$R" --dynarmic "$OUT/arm64"
   t "arm64 --green-threads" 0 $UNI "" "$R" --dynarmic --green-threads "$OUT/arm64"
   t "arm64 --slice" 0 dynarmic "$DMSG" "$R" --slice 1000 "$OUT/arm64" brand
-  "$R" --gdb 0 "$OUT/arm64" > /dev/null 2> "$OUT/gdb.err" & pid=$!
+  : > "$OUT/gdb.err"; "$R" --gdb 0 "$OUT/arm64" > /dev/null 2> "$OUT/gdb.err" & pid=$!
   for i in $(seq 100); do grep -q "waiting for a debugger" "$OUT/gdb.err" && break; sleep 0.1; done
   kill $pid 2> /dev/null; wait $pid 2> /dev/null
   n=$((n+1))
