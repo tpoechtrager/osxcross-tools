@@ -304,15 +304,20 @@ bool selectTargets(const Options &options,
                         : project::RUN)) {
       SelectedTarget selected;
 
-      if (!resolveBuildable(container, *selection.scheme, *buildable,
-                            selected)) {
-        error = "The scheme \"" + options.scheme +
-                "\" refers to the missing target \"" +
-                buildable->blueprintName + "\".";
-        return false;
-      }
+      // Apple's xcodebuild leaves out a target that does not exist, without
+      // a message (measured with Xcode 27.3).
+      if (resolveBuildable(container, *selection.scheme, *buildable,
+                           selected))
+        selection.targets.push_back(selected);
+    }
 
-      selection.targets.push_back(selected);
+    if (selection.targets.empty()) {
+      const std::string action = analyzes             ? "analyze"
+                                 : request.action.empty() ? "build"
+                                                          : request.action;
+      error = "Scheme " + options.scheme +
+              " is not currently configured for the " + action + " action.";
+      return false;
     }
 
     // -sdk macosx does not choose against Mac Catalyst, any other SDK does.

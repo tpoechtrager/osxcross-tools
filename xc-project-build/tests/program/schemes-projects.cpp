@@ -21,6 +21,7 @@
 
 #include "harness/program.h"
 #include "harness/settings.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -114,6 +115,41 @@ TEST("schemes: the settings of a scheme come from its actions") {
   result = harness::showBuildSettings("schemes", args);
   CHECK_EQ(result.targets().size(), 1u);
   CHECK_EQ(result.get("gamma", "CONFIGURATION"), "Debug");
+}
+
+TEST("schemes: a target that does not exist is left out") {
+  // As Apple's xcodebuild 27.3 does it.
+  harness::copyProject("schemes");
+  const std::string dir = ut::tmpDir() + "/schemes";
+  const std::string missing =
+      "<BuildActionEntry buildForRunning='YES'><BuildableReference "
+      "BlueprintName='gone' ReferencedContainer='container:schemes.xcodeproj'/>"
+      "</BuildActionEntry>";
+  const std::string beta =
+      "<BuildActionEntry buildForRunning='YES'><BuildableReference "
+      "BlueprintName='beta' ReferencedContainer='container:schemes.xcodeproj'/>"
+      "</BuildActionEntry>";
+  const std::string path = dir + "/schemes.xcodeproj/xcshareddata/xcschemes/";
+  REQUIRE(ut::writeFile(path + "Some.xcscheme",
+                        "<Scheme><BuildAction><BuildActionEntries>" + missing +
+                            beta + "</BuildActionEntries></BuildAction>"
+                                   "</Scheme>"));
+  REQUIRE(ut::writeFile(path + "None.xcscheme",
+                        "<Scheme><BuildAction><BuildActionEntries>" + missing +
+                            "</BuildActionEntries></BuildAction></Scheme>"));
+
+  const ut::RunResult some = harness::runProgram(
+      {"-project", "schemes.xcodeproj", "-scheme", "Some",
+       "-showBuildSettings"},
+      dir);
+  CHECK_EQ(some.exitCode, 0);
+  CHECK_CONTAINS(some.out, "and target beta:\n");
+
+  const ut::RunResult none = harness::runProgram(
+      {"-project", "schemes.xcodeproj", "-scheme", "None", "analyze"}, dir);
+  CHECK(none.exitCode != 0);
+  CHECK_CONTAINS(none.err, "Scheme None is not currently configured for the "
+                           "analyze action.");
 }
 
 TEST("multi-target: -list keeps the targets in the order of the project") {
