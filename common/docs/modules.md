@@ -121,6 +121,7 @@ The signing process and the options are in the tool `codesign`.
 |---|---|
 | `xar.h`, `xar-member.h` | XAR archives, checks of their members and hard links |
 | `xar-signature.h` | Checks signatures of Apple and of installer packages (`inspectXarSignature()`, `getInstallerTrust()`) |
+| `xar-data.h` | Checks the heap data of an existing archive and moves it into a new one |
 | `xar-sign.h` | Signs a XAR archive as Apple's `productsign` does (`signXar()`) |
 | `xar-writer.h` | Writes XAR archives, also signed, from a prepared table and data ranges (`XarWriter`) |
 | `bom.h` | Writes the Bom files of installer packages (`writeBom`) |
