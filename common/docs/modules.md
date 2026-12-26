@@ -126,6 +126,8 @@ does not build the compression libraries.
 | Header | Contents |
 |---|---|
 | `string-catalog.h` | Compiles string catalogs (`.xcstrings`) into the tables of `.strings` and `.stringsdict` files |
+| `app-icon.h` | Reads app icon sets of asset catalogs and chooses the images of a platform |
+| `icns.h` | Writes `.icns` files and reads the size of a PNG file |
 
 ## Other directories
 

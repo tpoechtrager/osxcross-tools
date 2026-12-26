@@ -22,7 +22,7 @@ There are five static libraries, one for each module:
 | [crypto](crypto/) | Hashes, signatures and certificates | `base` |
 | [codesign](codesign/) | Apple's code signatures and code requirements | `crypto`, `base` |
 | [formats](formats/) | Archives, disk images, compression and extraction | `crypto`, `base` |
-| [resources](formats/resources/) | String catalogs | `base` |
+| [resources](formats/resources/) | String catalogs and app icons | `base` |
 
 [Modules](docs/modules.md) lists the headers of each module.
 

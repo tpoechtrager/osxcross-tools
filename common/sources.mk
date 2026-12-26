@@ -70,8 +70,10 @@ MODULE_SRCS_formats = \
   formats/image/udif.cpp
 
 # Module "resources": libosxcross-tools-resources.a. Readers and writers for
-# the resources of apps (string catalogs).
+# the resources of apps (string catalogs, app icons).
 MODULE_SRCS_resources = \
+  formats/resources/app-icon.cpp \
+  formats/resources/icns.cpp \
   formats/resources/string-catalog.cpp
 
 # Module "codesign": libosxcross-tools-codesign.a. Apple's code signature

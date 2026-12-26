@@ -42,7 +42,7 @@ LDFLAGS =
 # fuzz-<name>.cpp.
 TARGETS = xz adc lzvn lzbitmap udif hfsplus xar pbzx cpio macbinary \
           der x509 pkcs12 cms requirements regex http \
-          blob signature macho openstep plist xcstrings
+          blob signature macho openstep plist xcstrings appicon
 OWN_TARGETS = aea aar apfs xml partitions gzip known xcode pkg streams crypto \
               xmlwrite xarsign
 
