@@ -33,6 +33,7 @@
 #include "graph/graph.h"
 #include "graph/header-maps.h"
 #include "plan/plan.h"
+#include "program/compile-commands.h"
 #include "program/info.h"
 #include "program/list.h"
 #include "program/options.h"
@@ -108,6 +109,7 @@ void printHelp(std::ostream &out, const std::string &name) {
          "  -enableThreadSanitizer YES|NO\n"
          "  -enableUndefinedBehaviorSanitizer YES|NO\n"
          "                             build with that sanitizer\n"
+         "  -compileCommands <file>    also write compile_commands.json\n"
          "  -jobs <number>             commands that run at the same "
          "time\n"
          "  -quiet                     print only warnings and errors\n"
@@ -697,10 +699,32 @@ bool checkSteps(const std::vector<exec::Target> &targets) {
   return ok;
 }
 
-int dryRun(const project::Container &container, const Selection &selection) {
+// Writes the database of -compileCommands for the targets so far.
+bool writeCompileCommands(const Options &options,
+                          const std::vector<exec::Target> &targets,
+                          CompileCommands &commands) {
+  if (options.compileCommands.empty())
+    return true;
+
+  const std::string path =
+      options.compileCommands[0] == '/'
+          ? options.compileCommands
+          : util::joinPath(getCurrentDir(), options.compileCommands);
+  std::string error;
+
+  if (commands.add(targets, error) && commands.write(path, error))
+    return true;
+
+  printError(error);
+  return false;
+}
+
+int dryRun(const Options &options, const project::Container &container,
+           const Selection &selection, CompileCommands &commands) {
   std::vector<exec::Target> targets;
 
-  if (!makeTargets(container, selection, targets))
+  if (!makeTargets(container, selection, targets) ||
+      !writeCompileCommands(options, targets, commands))
     return FAILED;
 
   std::cout << formatCommandLineSettings(selection.commandLineSettings);
@@ -781,7 +805,7 @@ getReferencedFiles(const project::Container &container,
 
 // Runs the actions build and clean in the order of the command line.
 int build(const Options &options, const project::Container &container,
-          const Selection &selection) {
+          const Selection &selection, CompileCommands &commands) {
   std::vector<exec::Target> targets;
 
   if (!makeTargets(container, selection, targets))
@@ -823,6 +847,9 @@ int build(const Options &options, const project::Container &container,
 
       continue;
     }
+
+    if (!writeCompileCommands(options, targets, commands))
+      return FAILED;
 
     if (!checkSigning(targets) || !checkSteps(targets)) {
       std::cerr << "** BUILD FAILED **\n\n" << std::flush;
@@ -1024,9 +1051,11 @@ int run(int argc, char **argv) {
     }
   }
 
+  CompileCommands commands;
+
   for (const Selection &each : selections) {
     if (options.dryRun) {
-      const int status = dryRun(container, each);
+      const int status = dryRun(options, container, each, commands);
 
       if (status != SUCCEEDED)
         return status;
@@ -1039,7 +1068,7 @@ int run(int argc, char **argv) {
       return SOFTWARE_ERROR;
     }
 
-    const int status = build(options, container, each);
+    const int status = build(options, container, each, commands);
 
     if (status != SUCCEEDED)
       return status;

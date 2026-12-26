@@ -37,6 +37,7 @@ Without an action, `xc-project-build` builds. Several actions run in the given o
 | `-enableUndefinedBehaviorSanitizer YES\|NO` | Build with UndefinedBehaviorSanitizer. |
 | `-derivedDataPath <path>` | Put the products and intermediate files of a scheme into this directory. |
 | `-quiet` | Print only warnings, errors and the output of the commands. |
+| `-compileCommands <file>` (extension) | Write the compile commands as a [compilation database](#compilation-database). |
 | `-jobs <n>` | Run at most this many commands at the same time. The default is the number of processors. |
 
 A sanitizer option overrides the setting of the project and its `.xcconfig` files,  
@@ -50,6 +51,13 @@ project. As in Xcode, `CC` also compiles C++ unless `CPLUSPLUS` is set, `LD` lin
 `LDPLUSPLUS` links C++, and `CXX` is not used. A value is one program, a path (relative to  
 `SRCROOT`) or a name that `xcrun` or `PATH` finds, without arguments.  
 `TOOLCHAINS` has no effect.
+
+## Compilation database
+
+`-compileCommands compile_commands.json` writes the database that clangd and other tools read,  
+with one entry for each file and architecture. With `-dry-run`, nothing is built.  
+The header maps, the overlay and the generated sources that the commands name are written too.  
+Run the build if the project has sources that scripts generate.
 
 ## Showing information
 

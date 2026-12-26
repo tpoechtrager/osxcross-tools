@@ -55,6 +55,8 @@ struct Options {
   std::string threadSanitizer;
   std::string undefinedBehaviorSanitizer;
   std::string derivedDataPath;
+  // -compileCommands (extension): the compilation database to write.
+  std::string compileCommands;
   // NAME=value, in the order of the command line.
   std::vector<std::pair<std::string, std::string>> settings;
   // build, clean, ...; unknown names too, which Apple's xcodebuild

@@ -28,6 +28,7 @@ LIB_SRCS = \
   program/options.cpp \
   program/list.cpp \
   program/info.cpp \
+  program/compile-commands.cpp \
   program/selection.cpp \
   program/show-settings.cpp \
   program/xc-project-build.cpp

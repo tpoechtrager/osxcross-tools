@@ -133,6 +133,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       value = &options.xcconfig;
     else if (arg == "-derivedDataPath")
       value = &options.derivedDataPath;
+    else if (arg == "-compileCommands")
+      value = &options.compileCommands;
     else if (arg == "-enableAddressSanitizer")
       value = &options.addressSanitizer;
     else if (arg == "-enableThreadSanitizer")
