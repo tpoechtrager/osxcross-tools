@@ -588,6 +588,28 @@ static void idle(int kind) {
   close(kq);
 }
 
+static void idle_child(void) {
+  int status;
+  pid_t pid;
+
+  fflush(stdout);
+  pid = fork();
+
+  if (pid == 0) {
+    struct kevent e;
+    int kq = kqueue();
+    double t = cpu();
+    int n = next(kq, &e, 500);
+
+    t = cpu() - t;
+    printf("idle after fork: %d %s\n", n, t < 0.15 ? "ok" : "BUSY");
+    fflush(stdout);
+    _exit(0);
+  }
+
+  waitpid(pid, &status, 0);
+}
+
 int main(void) {
   signal(SIGPIPE, SIG_IGN);
 
@@ -609,5 +631,6 @@ int main(void) {
   file();
   descriptors();
   waiting();
+  idle_child();
   return 0;
 }

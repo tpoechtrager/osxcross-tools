@@ -6,6 +6,8 @@
 
 // Reads the descriptor limit, which is the program's, and caps it at fdBase(). Call it before anything else.
 void initFds();
+// Lets poll wait for the descriptors of the loader on a macOS host. initFds() calls it; the child of a fork has to.
+void allowPoll();
 int fdBase();
 
 // While one of these exists, the loader may open descriptors beyond the limit of the program (ulimit -n 6 must

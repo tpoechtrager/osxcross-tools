@@ -165,3 +165,4 @@ descriptors
   replaced by dup2: none
   dup2, added again: read 5
 two threads: 100
+idle after fork: 0 ok

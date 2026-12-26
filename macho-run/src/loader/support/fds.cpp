@@ -5,6 +5,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <mutex>
+#include <poll.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -19,6 +20,28 @@ static rlim_t ceiling(const rlimit& rl) {
   return std::min<rlim_t>(rl.rlim_max, 10240);
 #else
   return rl.rlim_max;
+#endif
+}
+
+// poll of macOS reports POLLNVAL at once for an open descriptor when the table of its waits ends below the number and
+// the number is beyond the soft limit: the waits of the loader would not wait. The table grows with the first poll of a
+// high descriptor below the limit and never shrinks. Darwin does not inherit it with fork.
+void allowPoll() {
+#ifdef __APPLE__
+  LoaderFdLimit raised;
+  rlimit rl;
+  int p[2];
+
+  if (getrlimit(RLIMIT_NOFILE, &rl) != 0 || pipe(p) != 0) {
+    return;
+  }
+
+  pollfd high = {fcntl(p[0], F_DUPFD_CLOEXEC, (int)rl.rlim_cur - 1), POLLIN, 0};
+  poll(&high, 1, 0);
+
+  for (int fd : {p[0], p[1], high.fd}) {
+    close(fd);
+  }
 #endif
 }
 
@@ -41,6 +64,8 @@ void initFds() {
     rl.rlim_cur = (rlim_t)g_base;
     setrlimit(RLIMIT_NOFILE, &rl);
   }
+
+  allowPoll();
 }
 
 int fdBase() {

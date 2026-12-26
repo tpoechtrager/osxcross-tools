@@ -460,6 +460,7 @@ bool Signals::forkChild() {
   const uint64_t id = curId();
 
   m.args.guestChild = true;
+  allowPoll();
   hostTerminal::forked();
 
   for (auto it = threads.begin(); it != threads.end();) {
