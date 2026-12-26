@@ -58,6 +58,11 @@ writeComponentProperties(const std::vector<ComponentProperties> &list);
 std::vector<ComponentProperties>
 defaultComponentProperties(const std::vector<Bundle> &bundles);
 
+// What pkgbuild --component sets for the bundles that are named, without a
+// list: their elements in the order of their paths, also a repeated one. The
+// bundles within them are not listed.
+void addComponentBundles(std::vector<Bundle> named, PackageInfo &info);
+
 // Sets the bundle elements and lists of 'info' for the bundles that 'list'
 // names, sorted by path; other bundles are not listed. Of two dictionaries
 // for one bundle the last counts. Fails for a path that is no bundle of

@@ -32,13 +32,16 @@ namespace package {
 const size_t NoParent = static_cast<size_t>(-1);
 
 struct Entry {
-  Entry() : parent(NoParent), diskEntries(0) {}
+  Entry() : parent(NoParent), between(false), diskEntries(0) {}
 
   size_t parent;     // the index of the directory; NoParent for the root
   std::string name;  // empty for the root
   // As walkTree() gives it; info.path is relative to the folder, with '/' and
   // empty for the root.
   platform::TreeEntry info;
+  // A directory of collectComponentTree() that only leads to components, or
+  // its root.
+  bool between;
   uint32_t diskEntries; // of a directory: its entries on disk
 };
 
@@ -80,6 +83,26 @@ struct TreeRules {
 // one is empty. Entry::diskEntries counts also what is left out.
 bool collectTree(const std::string &root, const TreeRules &rules, Tree &tree,
                  std::string &refusal, std::string &error);
+
+// Where the components that collectComponentTree() takes are.
+struct ComponentLocations {
+  std::string root; // the nearest directory that holds all of them
+  // The path of each given component below 'root', in the given order.
+  std::vector<std::string> paths;
+};
+
+// Finds the common folder of the component directories 'components' and their
+// paths below it. Links on the way to a component are resolved; a component
+// that is a link or no directory is refused. False as collectTree().
+bool locateComponents(const std::vector<std::string> &components,
+                      ComponentLocations &locations, std::string &refusal,
+                      std::string &error);
+
+// As collectTree() of 'locations.root', but of the component directories and
+// the directories that lead to them only.
+bool collectComponentTree(const ComponentLocations &locations,
+                          const TreeRules &rules, Tree &tree,
+                          std::string &refusal, std::string &error);
 
 // The path of an entry for a message, on one line and in ASCII: bytes of 0x80
 // and above are written as \xNN like the control characters.

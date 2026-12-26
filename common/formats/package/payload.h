@@ -15,7 +15,7 @@
 #define OSXCROSS_COMMON_FORMATS_PACKAGE_PAYLOAD_H
 
 // The payload of a package: the cpio archive of a collected folder, as
-// pkgbuild --root writes it, and what the Bom and PackageInfo say of it.
+// pkgbuild writes it, and what the Bom and PackageInfo say of it.
 
 #include <cstdint>
 #include <string>
@@ -58,7 +58,8 @@ struct PayloadContents {
 Decision acceptPayloadEntry(const Tree &tree, const Entry &entry,
                             std::string &reason);
 
-// Writes the cpio archive of 'tree' into 'output', uncompressed, and reads
+// Writes the cpio archive of 'tree' (collectTree() or collectComponentTree(),
+// which count differently) into 'output', uncompressed, and reads
 // each file once. The extended attributes of an entry below the root become a
 // "._" entry behind it, behind its contents for a directory; where the system
 // has no attributes, there are none. The archive and the Bom do not depend on

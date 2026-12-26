@@ -16,6 +16,7 @@
 
 #include <algorithm>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/text.h"
 
 namespace package {
@@ -27,13 +28,16 @@ namespace {
 
 class Collector : public platform::TreeVisitor {
 public:
-  Collector(const TreeRules &rules, Tree &tree, std::string &refusal,
-            std::string &error)
-      : rules(rules), tree(tree), refusal(refusal), error(error) {}
+  // 'components', if not null, are the paths that are taken.
+  Collector(const TreeRules &rules, const std::vector<std::string> *components,
+            Tree &tree, std::string &refusal, std::string &error)
+      : rules(rules), components(components), tree(tree), refusal(refusal),
+        error(error) {}
 
   bool root(const platform::TreeEntry &info) override {
     Entry entry;
     entry.info = info;
+    entry.between = components != nullptr;
     tree.entries.push_back(entry);
     parents.assign(1, 0);
     lostEntries.assign(1, false);
@@ -56,6 +60,9 @@ public:
     entry.name = info.path.substr(info.path.rfind('/') + 1);
     entry.info = info;
     ++tree.entries[entry.parent].diskEntries;
+
+    if (components && !isSelected(info, entry.between))
+      return SKIP;
 
     if (isFiltered("./" + info.path)) {
       lostEntries[entry.parent] = true;
@@ -139,6 +146,25 @@ public:
   }
 
 private:
+  // Whether an entry is in a component or a directory on the way to one.
+  bool isSelected(const platform::TreeEntry &info, bool &between) const {
+    between = false;
+
+    for (const std::string &component : *components)
+      if (info.path == component ||
+          util::startsWith(info.path, component + "/"))
+        return true;
+
+    if (info.type != platform::FILE_DIRECTORY)
+      return false;
+
+    for (const std::string &component : *components)
+      if (util::startsWith(component, info.path + "/"))
+        between = true;
+
+    return between;
+  }
+
   bool isFiltered(const std::string &path) const {
     for (const util::Regex &filter : rules.filters)
       if (filter.search(path))
@@ -148,12 +174,63 @@ private:
   }
 
   const TreeRules &rules;
+  const std::vector<std::string> *components;
   Tree &tree;
   std::string &refusal;
   std::string &error;
   std::vector<size_t> parents; // of the entry that comes next, by depth
   std::vector<bool> lostEntries; // by the filters, for each entry
 };
+
+// The names of an absolute path.
+std::vector<std::string> splitPath(const std::string &path) {
+  std::vector<std::string> names;
+  size_t start = 0;
+
+  while (start <= path.size()) {
+    const size_t end = std::min(path.find('/', start), path.size());
+
+    if (end > start)
+      names.push_back(path.substr(start, end - start));
+
+    start = end + 1;
+  }
+
+  return names;
+}
+
+std::string joinPath(const std::vector<std::string> &names) {
+  std::string path;
+
+  for (const std::string &name : names)
+    path += "/" + name;
+
+  return path.empty() ? "/" : path;
+}
+
+bool collect(const std::string &root,
+             const std::vector<std::string> *components,
+             const TreeRules &rules, Tree &tree, std::string &refusal,
+             std::string &error) {
+  tree.root = root;
+  tree.entries.clear();
+  tree.warnings.clear();
+  refusal.clear();
+  error.clear();
+  Collector collector(rules, components, tree, refusal, error);
+  std::string walkError;
+
+  if (!platform::walkTree(root, collector, walkError)) {
+    error = walkError;
+    return false;
+  }
+
+  if (!refusal.empty() || !error.empty())
+    return false;
+
+  collector.removeEmptied();
+  return true;
+}
 
 } // unnamed namespace
 
@@ -175,24 +252,79 @@ std::string printablePath(const std::string &path) {
 
 bool collectTree(const std::string &root, const TreeRules &rules, Tree &tree,
                  std::string &refusal, std::string &error) {
-  tree.root = root;
-  tree.entries.clear();
-  tree.warnings.clear();
+  return collect(root, nullptr, rules, tree, refusal, error);
+}
+
+bool locateComponents(const std::vector<std::string> &components,
+                      ComponentLocations &locations, std::string &refusal,
+                      std::string &error) {
+  locations = ComponentLocations();
   refusal.clear();
   error.clear();
-  Collector collector(rules, tree, refusal, error);
-  std::string walkError;
+  std::vector<std::vector<std::string>> parents;
+  std::vector<std::string> names;
 
-  if (!platform::walkTree(root, collector, walkError)) {
-    error = walkError;
-    return false;
+  for (const std::string &component : components) {
+    std::vector<std::string> path =
+        splitPath(platform::getAbsolutePath(component));
+    platform::FileInfo info;
+
+    if (component.empty() || path.empty() ||
+        !platform::getFileInfo(joinPath(path), false, info)) {
+      refusal = "component path \"" + printablePath(component) +
+                "\" does not exist";
+      return false;
+    }
+
+    if (info.type != platform::FILE_DIRECTORY) {
+      refusal = "path \"" + printablePath(component) +
+                "\" is not a valid bundle component";
+      return false;
+    }
+
+    names.push_back(path.back());
+    path.pop_back();
+    parents.push_back(path);
   }
 
-  if (!refusal.empty() || !error.empty())
-    return false;
+  std::vector<std::string> common = parents.front();
 
-  collector.removeEmptied();
+  for (const std::vector<std::string> &parent : parents) {
+    size_t length = 0;
+
+    while (length < common.size() && length < parent.size() &&
+           common[length] == parent[length])
+      ++length;
+
+    common.resize(length);
+  }
+
+  locations.root = platform::getRealPath(joinPath(common));
+  const std::string prefix =
+      util::endsWith(locations.root, "/") ? locations.root
+                                          : locations.root + "/";
+
+  for (size_t i = 0; i < parents.size(); ++i) {
+    const std::string real =
+        platform::getRealPath(joinPath(parents[i])) + "/" + names[i];
+
+    if (!util::startsWith(real, prefix)) {
+      refusal = "component path \"" + printablePath(components[i]) +
+                "\" leads out of the folder of the components";
+      return false;
+    }
+
+    locations.paths.push_back(real.substr(prefix.size()));
+  }
+
   return true;
+}
+
+bool collectComponentTree(const ComponentLocations &locations,
+                          const TreeRules &rules, Tree &tree,
+                          std::string &refusal, std::string &error) {
+  return collect(locations.root, &locations.paths, rules, tree, refusal,
+                 error);
 }
 
 bool openEntry(const Tree &tree, size_t index, platform::FileReader &reader) {

@@ -349,3 +349,77 @@ TEST("a payload leaves out \"._\" files with a warning") {
   REQUIRE(tree.warnings.size() == 1);
   CHECK_CONTAINS(tree.warnings[0], "'._x' is not packed");
 }
+
+TEST("the payload of components has the folders between them, not counted") {
+  // The case c/diff of the measurements with pkgbuild --component.
+  const std::string root = ut::tmpDir() + "/components";
+  ut::removeAll(root);
+  const std::string a = root + "/one/deep/A.app/Contents";
+  const std::string b = root + "/two/B.app/Contents";
+  const std::string c = b + "/PlugIns/C.appex/Contents";
+
+  for (const std::string &contents : {a, b, c}) {
+    REQUIRE(ut::writeFile(contents + "/MacOS/x", "x"));
+    REQUIRE(ut::writeFile(contents + "/Info.plist", std::string(233, ' ')));
+  }
+
+  REQUIRE(ut::writeFile(root + "/one/other", "left out"));
+  REQUIRE(ut::writeFile(root + "/three/f", "left out"));
+  REQUIRE(ut::makeSymlink("one", root + "/link"));
+  REQUIRE(chmod(root.c_str(), 0700) == 0);
+
+  package::ComponentLocations locations;
+  std::string refusal, error;
+  REQUIRE(package::locateComponents(
+      {root + "/link/deep/A.app", root + "/two/./B.app/../B.app/"},
+      locations, refusal, error));
+  REQUIRE(locations.paths.size() == 2);
+  REQUIRE(locations.paths[0] == "one/deep/A.app");
+  REQUIRE(locations.paths[1] == "two/B.app");
+
+  package::Tree tree;
+  REQUIRE(package::collectComponentTree(locations, package::TreeRules(), tree,
+                                        refusal, error));
+  compress::MemorySink sink;
+  package::PayloadContents contents;
+  REQUIRE(package::writePayload(tree, package::PayloadSettings(), sink,
+                                contents, error));
+
+  Collector cpio;
+  archive::CpioReader reader(cpio);
+  REQUIRE(reader.feed(sink.bytes.data(), sink.bytes.size(), error));
+  REQUIRE(cpio.entries.size() == 20);
+  CHECK_EQ(cpio.entries[0].mode, 040700u);
+  CHECK_EQ(cpio.entries[1].name, "./one");
+  // All entries of the folder on disk count.
+  CHECK_EQ(cpio.entries[0].nlink, 6u);
+  CHECK_EQ(cpio.entries[1].nlink, 4u);
+
+  REQUIRE(contents.bom.size() == 20);
+  CHECK_EQ(contents.bom[0].mode, 0u);
+  CHECK_EQ(contents.bom[1].mode, 040755u);
+  CHECK_EQ(contents.bom[1].size, 0u);
+  CHECK_EQ(contents.bom[1].mtime, 0u);
+  REQUIRE(!contents.bom[1].summed);
+  CHECK_EQ(contents.numberOfFiles, 16u);
+  CHECK_EQ(contents.installKBytes, 1u);
+  REQUIRE(contents.totals.size() == 1);
+  CHECK_EQ(contents.totals[0].size, 1790u);
+}
+
+TEST("a component that is a link or missing is refused") {
+  const std::string root = ut::tmpDir() + "/refused";
+  ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root + "/A.app"));
+  REQUIRE(ut::makeSymlink("A.app", root + "/L.app"));
+  package::ComponentLocations locations;
+  std::string refusal, error;
+
+  REQUIRE(!package::locateComponents({root + "/L.app"}, locations, refusal,
+                                     error));
+  REQUIRE(refusal.find("is not a valid bundle component") !=
+          std::string::npos);
+  REQUIRE(!package::locateComponents({root + "/B.app"}, locations, refusal,
+                                     error));
+  REQUIRE(refusal.find("does not exist") != std::string::npos);
+}

@@ -228,6 +228,40 @@ void setStatistics(PayloadContents &contents) {
       std::max<uint64_t>(contents.totals[0].size, largestDirectory));
 }
 
+// As pkgbuild --component computes them: the entries of the components alone,
+// which are those with a checksum flag, each name of a hard link counts, and
+// so do the sizes of the directories.
+void setComponentStatistics(PayloadContents &contents) {
+  std::map<uint32_t, size_t> positions;
+  uint64_t bytes = 0;
+  contents.totals.assign(1, archive::BomTotal());
+
+  for (const archive::BomEntry &entry : contents.bom) {
+    if (!entry.summed)
+      continue;
+
+    ++contents.numberOfFiles;
+    bytes += entry.size;
+
+    if (entry.archs.empty())
+      contents.totals[0].size += static_cast<uint32_t>(entry.size);
+
+    for (const archive::BomArch &arch : entry.archs) {
+      const auto position = positions.insert(
+          std::make_pair(arch.cputype, contents.totals.size()));
+
+      if (position.second) {
+        const archive::BomTotal total = {arch.cputype, 0};
+        contents.totals.push_back(total);
+      }
+
+      contents.totals[position.first->second].size += arch.size;
+    }
+  }
+
+  contents.installKBytes = bytes / 1024;
+}
+
 // Writes the entries of a tree one after the other into the cpio archive and
 // the Bom. A directory is pending until its contents are written, because its
 // "._" entry follows them.
@@ -321,6 +355,14 @@ private:
 
     header.mode = bom.mode;
 
+    // The Bom only names a directory that leads to the components.
+    if (entry.between) {
+      bom.summed = false;
+      bom.mode = index ? 040755 : 0;
+      bom.size = 0;
+      bom.mtime = 0;
+    }
+
     if (!entries.add(index, header, getLinkCount(index), summary.get(), error))
       return false;
 
@@ -344,7 +386,7 @@ private:
 
   // The "._" entry of 'index', if it has extended attributes.
   bool writeAttributes(size_t index, std::string &error) {
-    if (index == 0)
+    if (index == 0 || tree.entries[index].between)
       return true;
 
     const Entry &entry = tree.entries[index];
@@ -483,7 +525,11 @@ bool writePayload(const Tree &tree, const PayloadSettings &settings,
   if (!writer.write(error))
     return false;
 
-  setStatistics(contents);
+  if (tree.entries[0].between)
+    setComponentStatistics(contents);
+  else
+    setStatistics(contents);
+
   return true;
 }
 

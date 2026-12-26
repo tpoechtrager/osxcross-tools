@@ -277,6 +277,20 @@ defaultComponentProperties(const std::vector<Bundle> &bundles) {
   return list;
 }
 
+void addComponentBundles(std::vector<Bundle> named, PackageInfo &info) {
+  std::stable_sort(
+      named.begin(), named.end(),
+      [](const Bundle &a, const Bundle &b) { return a.path < b.path; });
+
+  for (const Bundle &bundle : named) {
+    ComponentProperties properties;
+    properties.versionChecked = true;
+    properties.strictIdentifier = isApp(bundle.path);
+    properties.overwriteAction = "upgrade";
+    addBundle(bundle, properties, info);
+  }
+}
+
 bool applyComponentProperties(const std::vector<ComponentProperties> &list,
                               const Tree &tree,
                               const std::vector<Bundle> &bundles,
