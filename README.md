@@ -23,13 +23,14 @@ a compiler toolchain for Apple's platforms.
 | [xc-project-build](xc-project-build/README.md) | Builds Xcode projects and workspaces with OSXCross. |
 | [codesign](codesign/README.md) | Signs programs, apps and disk images, and checks signatures. |
 | [pkgbuild](pkgbuild/README.md) | Builds installer packages from a folder. |
+| [productbuild](productbuild/README.md) | Builds installers from packages, apps and folders. |
 | [productsign](productsign/README.md) | Signs installer packages. |
 | [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
 | [csreq](csreq/README.md) | Checks and converts code requirements. |
 | [notarytool](notarytool/README.md) | Finds what Apple's notary service would refuse, and submits software to it. |
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
-`codesign`, `pkgbuild`, `productsign`, `pkgutil` and `csreq` take the same options as Apple's tools.  
+`codesign`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil` and `csreq` take the same options as Apple's tools.  
 `xc-project-build` takes those of `xcodebuild`.
 
 ## Building
@@ -93,6 +94,7 @@ All libraries are optional:
 - [Sign a program or an app](codesign/README.md)
 - [Check software before notarization](notarytool/README.md)
 - [Build an installer package](pkgbuild/README.md#building-a-package)
+- [Make a signed installer of a program](productbuild/README.md#from-a-program-to-a-signed-installer)
 - [Sign an installer package](productsign/README.md#signing-a-package)
 - [Compile and run a small macOS program](macho-run/README.md#compiling-a-first-test)
 

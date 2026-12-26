@@ -11,6 +11,7 @@ See [What works and what does not](docs/status.md).
 ## Contents
 
 - [Building a product](#building-a-product)
+- [From a program to a signed installer](#from-a-program-to-a-signed-installer)
 - [Distributions and requirements](#distributions-and-requirements)
 - [Your own Distribution](#your-own-distribution)
 - [Signing](#signing)
@@ -45,6 +46,26 @@ The product then takes its identifier, version and title from the first such bun
 
 `--component-compression auto` packs these with pbzx if that system is macOS 10.10 or newer.  
 Packing a folder does not work on Windows.
+
+## From a program to a signed installer
+
+This puts a command line program into `/usr/local/bin`. It needs  
+[OSXCross](https://github.com/tpoechtrager/osxcross) for the compiler, [codesign](../codesign/README.md)  
+and [pkgbuild](../pkgbuild/README.md), and two Developer ID identities: "Application" for the  
+program and "Installer" for the package.
+
+```sh
+mkdir -p root/usr/local/bin
+arm64-apple-darwin25-clang hello.c -o root/usr/local/bin/hello
+codesign --sign "Developer ID Application" --keychain application.p12 \
+  --options runtime --timestamp root/usr/local/bin/hello
+pkgbuild --root root --identifier org.example.hello --version 1.0 hello.pkg
+productbuild --package hello.pkg --identifier org.example.hello --version 1.0 \
+  --sign "Developer ID Installer" --keychain installer.p12 Hello-installer.pkg
+```
+
+Replace `darwin25` with the version of your OSXCross SDK. macOS asks for a notarization by Apple  
+before it opens a downloaded installer without a warning; no tool here submits it yet.
 
 ## Distributions and requirements
 

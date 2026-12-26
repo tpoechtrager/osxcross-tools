@@ -66,7 +66,7 @@
 | Devices, FIFOs and sockets | ❌ | refused with the name of the file. Apple's tool stores an entry. |
 | Compression of the files | ❌ | stored without, except for `Payload` and `Scripts` |
 | Fixed creation time | ✅ | `SOURCE_DATE_EPOCH` (extension) |
-| New package from a folder of programs | ❌ | that is what `pkgbuild` does |
+| New package from a folder of programs | ❌ | that is what [pkgbuild](../../pkgbuild/README.md) does |
 
 ## Kinds of packages
 
