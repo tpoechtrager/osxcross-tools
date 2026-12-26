@@ -500,8 +500,9 @@ void pushImplicitSettings(settings::Table &table) {
 }
 
 void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table) {
-  table.push("SDKROOT", sdk.path);
-  table.push("SDK_DIR", sdk.path);
+  const std::string path = settings::escapeValue(sdk.path);
+  table.push("SDKROOT", path);
+  table.push("SDK_DIR", path);
   table.push("SDK_NAME", sdk.canonicalName);
   table.push("SDK_NAMES", sdk.canonicalName);
   table.push("SDK_VERSION", sdk.version);
@@ -516,9 +517,9 @@ void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table) {
   }
 
   if (sdk.platform)
-    table.push(std::string("SDK_DIR_") + sdk.platform->name, sdk.path);
+    table.push(std::string("SDK_DIR_") + sdk.platform->name, path);
 
-  table.push("SDK_DIR_" + toIdentifierPart(sdk.canonicalName), sdk.path);
+  table.push("SDK_DIR_" + toIdentifierPart(sdk.canonicalName), path);
 }
 
 } // namespace build

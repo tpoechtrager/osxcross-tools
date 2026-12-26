@@ -861,6 +861,21 @@ std::string joinList(const std::vector<std::string> &items) {
   return out;
 }
 
+std::string escapeValue(const std::string &text) {
+  std::string out;
+  bool escaped = false; // by a backslash, which stays in the value
+
+  for (char c : text) {
+    if (c == '$' && !escaped)
+      out += '$';
+
+    out += c;
+    escaped = c == '\\' && !escaped;
+  }
+
+  return out;
+}
+
 std::vector<std::string> splitList(const std::string &value) {
   std::vector<std::string> items;
   std::string item;

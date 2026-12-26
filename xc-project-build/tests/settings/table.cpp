@@ -654,3 +654,15 @@ TEST("lists split at spaces, with quotes and backslashes") {
                settings::joinList({"-a", "b c", "d\"e"}))),
            "-a|b|c|de");
 }
+
+TEST("an escaped value expands to the text") {
+  for (const std::string text :
+       {"/a/$NAME/$(NAME)/${NAME}/$[NAME]", "$", "a$$b", "a\\$b", "a\\\\$b",
+        "a b"}) {
+    ut::Context context(text);
+    settings::Table table;
+    table.push("NAME", "x");
+    table.push("PATH_OF_PROJECT", settings::escapeValue(text));
+    CHECK_EQ(table.get("PATH_OF_PROJECT"), text);
+  }
+}

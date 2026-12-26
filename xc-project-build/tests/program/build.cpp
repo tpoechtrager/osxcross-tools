@@ -323,6 +323,20 @@ TEST("clean does not remove the sources in a marked directory") {
   CHECK(util::pathExists(out + "/moved/main.c"));
 }
 
+TEST("a dollar sign in the path of the project is not a reference") {
+  for (const std::string name : {"$NAME", "$(NAME)", "${NAME}", "a$$b"}) {
+    ut::Context context(name);
+    const std::string dir = ut::tmpDir() + "/" + name;
+    REQUIRE(platform::renameFile(harness::copyProject("tool"), dir));
+    const ut::RunResult result = build(dir, {"-alltargets", "ARCHS=x86_64"});
+    CHECK_EQ(result.err, "");
+    CHECK_EQ(result.exitCode, 0);
+    CHECK(util::isRegularFile(dir + "/build/Release/tool"));
+    CHECK_EQ(build(dir, {"-alltargets", "clean"}).exitCode, 0);
+    CHECK(!util::pathExists(dir + "/build"));
+  }
+}
+
 // Xcode 27.3 refuses these directories, too, with exit code 65. It removes
 // SYMROOT before it looks at OBJROOT, though.
 TEST("clean keeps a directory that no build created") {

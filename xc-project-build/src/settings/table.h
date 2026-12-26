@@ -256,6 +256,10 @@ bool isYes(const std::string &value);
 // that an element "b c" becomes two list items, as in Xcode.
 std::string joinList(const std::vector<std::string> &items);
 
+// The value of an assignment that expands to text as it is, for paths and
+// names that are not written by the project or the user.
+std::string escapeValue(const std::string &text);
+
 // Splits a value into the items of a list as Xcode does: at spaces and
 // tabs, where quotes group and a backslash escapes the next character.
 std::vector<std::string> splitList(const std::string &value);

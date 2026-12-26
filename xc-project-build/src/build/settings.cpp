@@ -137,21 +137,22 @@ void pushEnvironment(const project::Project &project,
                      const project::Target &target,
                      const std::string &configuration,
                      const Request &request, settings::Table &table) {
-  table.push("HOME", request.home);
+  table.push("HOME", settings::escapeValue(request.home));
   table.push("USER", request.user);
   table.push("ACTION", request.action);
   table.push("CONFIGURATION", configuration);
-  table.push("PROJECT", project.name);
-  table.push("PROJECT_NAME", project.name);
-  table.push("PROJECT_DIR", project.sourceDir);
-  table.push("PROJECT_FILE_PATH", project.path);
-  table.push("SRCROOT", project.sourceRoot());
+  table.push("PROJECT", settings::escapeValue(project.name));
+  table.push("PROJECT_NAME", settings::escapeValue(project.name));
+  table.push("PROJECT_DIR", settings::escapeValue(project.sourceDir));
+  table.push("PROJECT_FILE_PATH", settings::escapeValue(project.path));
+  table.push("SRCROOT", settings::escapeValue(project.sourceRoot()));
   table.push("SOURCE_ROOT", "$(SRCROOT)");
   table.push("LOCROOT", "$(SRCROOT)");
   table.push("LOCSYMROOT", "$(SRCROOT)");
-  table.push("WORKSPACE_DIR", request.workspaceDir.empty()
-                                  ? project.path
-                                  : request.workspaceDir);
+  table.push("WORKSPACE_DIR",
+             settings::escapeValue(request.workspaceDir.empty()
+                                       ? project.path
+                                       : request.workspaceDir));
   table.push("TARGET_NAME", target.name);
   table.push("TARGETNAME", "$(TARGET_NAME)");
   table.push("NATIVE_ARCH", request.nativeArch);
@@ -169,9 +170,9 @@ void pushDerivedData(const Request &request, settings::Table &table) {
   if (request.derivedDataPath.empty())
     return;
 
-  table.push("SYMROOT", request.derivedDataPath + "/Build/Products");
-  table.push("OBJROOT",
-             request.derivedDataPath + "/Build/Intermediates.noindex");
+  const std::string path = settings::escapeValue(request.derivedDataPath);
+  table.push("SYMROOT", path + "/Build/Products");
+  table.push("OBJROOT", path + "/Build/Intermediates.noindex");
   table.push("SHARED_PRECOMPS_DIR", "$(OBJROOT)/PrecompiledHeaders");
 }
 

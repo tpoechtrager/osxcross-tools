@@ -24,6 +24,7 @@
 #include "common/base/util/file.h"
 #include "project/workspace.h"
 #include "sdk/sdk.h"
+#include "settings/table.h"
 
 // unistd.h declares it on some systems only.
 extern char **environ;
@@ -174,7 +175,8 @@ bool selectTargets(const Options &options,
   if (options.sdk.find('/') != std::string::npos) {
     for (auto &setting : request.overrides) {
       if (setting.first == "SDKROOT")
-        setting.second = util::getRealPath(options.sdk);
+        setting.second =
+            settings::escapeValue(util::getRealPath(options.sdk));
     }
   }
 
