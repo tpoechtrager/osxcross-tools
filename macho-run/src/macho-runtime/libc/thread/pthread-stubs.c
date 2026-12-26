@@ -139,8 +139,12 @@ void emu_lock_user(volatile int* l) {
 }
 
 void emu_unlock(volatile int* l) {
-  if (__atomic_exchange_n(l, 0, REL) == 2)
+  if (__atomic_exchange_n(l, 0, REL) == 2) {
     emu_fwake(l, 1);
+    /* Green threads: the woken waiter runs only when this thread gives up the CPU. A loop that locks and unlocks would
+       otherwise always have the lock again before the waiter runs. With --native this is a sched_yield of the host. */
+    emu_tyield();
+  }
 }
 
 #define SIG_THREAD 0x54485244
@@ -1374,8 +1378,10 @@ int pthread_mutex_lock(void* m) {
 }
 
 static void mutex_free(struct mtx* p) {
-  if (__atomic_exchange_n(&p->lock, 0, REL) == 2)
+  if (__atomic_exchange_n(&p->lock, 0, REL) == 2) {
     fwake(&p->lock, 1, p->shared);
+    emu_tyield(); /* see emu_unlock */
+  }
 }
 
 int pthread_mutex_unlock(void* m) {
