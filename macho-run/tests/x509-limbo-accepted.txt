@@ -6,63 +6,137 @@
 # entry only covers its own direction. Patterns are those of fnmatch. Write ids in full for "trusted",
 # so that a new case is never accepted unseen.
 #
-# The entries come from measurements of macOS 27.3.1 and LibreSSL 4.4.1 with the suite of the commit
-# that x509-limbo.py pins. They are not checked against the verification of macho-run yet.
+# The entries are those of the verification of macho-run with the suite of the commit that x509-limbo.py
+# pins. "as macOS 27.3": macOS 27.3.1 gives the same verdict.
 
 # Excluded names against a wildcard name of the leaf (CVE-2025-61727, also a case of rfc5280).
-trusted cve::cve-2025-61727 excluded name against a wildcard name; macOS 27.3 trusts it too
-trusted rfc5280::nc::nc-forbids-dnsname-wildcard-san excluded name against a wildcard name; macOS 27.3 trusts it too
+trusted cve::cve-2025-61727 excluded name against a wildcard name, as macOS 27.3
+trusted rfc5280::nc::nc-forbids-dnsname-wildcard-san excluded name against a wildcard name, as macOS 27.3
 
 # No call of Security takes a maximum depth.
 trusted pathlen::max-chain-depth-0-exhausted a maximum depth cannot be passed to Security
 trusted pathlen::max-chain-depth-1-exhausted a maximum depth cannot be passed to Security
 
 # Rules of RFC 5280 and the CA/Browser Forum for those who issue certificates.
-trusted rfc5280::aki::critical-aki rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::aki::leaf-missing-aki rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::aki::intermediate-missing-aki rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::aki::cross-signed-root-missing-aki rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::nc::permitted-dns-match-noncritical rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::nc::permitted-empty-sequence-excluded-nonempty rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::nc::permitted-nonempty-excluded-empty-sequence rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::nc::invalid-dnsname-leading-period rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::nc::not-allowed-in-ee-noncritical rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::nc::not-allowed-in-ee-critical rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::nc::nc-permits-invalid-dns-san rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::pc::ica-noncritical-pc rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::san::underscore-dns rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::serial::too-long rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::serial::zero rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::serial::negative rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::ski::root-missing-ski rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::ski::intermediate-missing-ski rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::unknown-critical-extension-root rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted rfc5280::root-non-critical-basic-constraints rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::aki::root-with-aki-missing-keyidentifier rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::aki::root-with-aki-all-fields rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::aki::root-with-aki-ski-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::ipv4-hex-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::ipv4-leading-zeros-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::ipv6-uppercase-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::ipv6-uncompressed-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::ipv6-non-rfc5952-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::punycode-not-in-san rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::utf8-vs-punycode-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::not-in-san rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::cn::case-mismatch rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::eku::ee-anyeku rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::eku::ee-critical-eku rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::eku::ee-without-eku rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::eku::root-has-eku rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::nc::intermediate-permitted-excluded-subtrees-both-null rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::san::san-critical-with-nonempty-subject rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::forbidden-rsa-not-divisible-by-8-in-root rule for CAs, not for verifiers; macOS 27.3 trusts it too
-trusted webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf rule for CAs, not for verifiers; macOS 27.3 trusts it too
+trusted rfc5280::aki::leaf-missing-aki rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::aki::intermediate-missing-aki rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::aki::cross-signed-root-missing-aki rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::nc::permitted-dns-match-noncritical rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::nc::permitted-empty-sequence-excluded-nonempty rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::nc::permitted-nonempty-excluded-empty-sequence rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::nc::invalid-dnsname-leading-period rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::nc::not-allowed-in-ee-noncritical rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::nc::not-allowed-in-ee-critical rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::pc::ica-noncritical-pc rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::san::underscore-dns rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::serial::too-long rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::serial::zero rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::ski::root-missing-ski rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::ski::intermediate-missing-ski rule for CAs, not for verifiers, as macOS 27.3
+trusted rfc5280::root-non-critical-basic-constraints rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::aki::root-with-aki-missing-keyidentifier rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::aki::root-with-aki-all-fields rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::aki::root-with-aki-ski-mismatch rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::ipv4-hex-mismatch rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::ipv4-leading-zeros-mismatch rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::ipv6-uppercase-mismatch rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::ipv6-uncompressed-mismatch rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::ipv6-non-rfc5952-mismatch rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::punycode-not-in-san rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::utf8-vs-punycode-mismatch rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::not-in-san rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::cn::case-mismatch rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::eku::ee-anyeku rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::eku::ee-critical-eku rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::eku::ee-without-eku rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::eku::root-has-eku rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::nc::intermediate-permitted-excluded-subtrees-both-null rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::san::san-critical-with-nonempty-subject rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::forbidden-rsa-not-divisible-by-8-in-root rule for CAs, not for verifiers, as macOS 27.3
+trusted webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf rule for CAs, not for verifiers, as macOS 27.3
 
-# Left out on purpose: the public suffix list. macOS 27.3 refuses these.
-trusted webpki::san::public-suffix-wildcard-san no public suffix list
+# Left out on purpose: the public suffix list. macOS 27.3 refuses this one.
 trusted webpki::san::public-suffix-multi-label-wildcard-san no public suffix list
 
-# Only RSA from 2048 bits, P-256, P-384 and P-521 keys are accepted. macOS 27.3 refuses these too.
-refused rfc9881::ml-dsa-* ML-DSA keys are not supported
+# Only RSA from 2048 bits, P-256, P-384 and P-521 keys are accepted.
+refused rfc9881::ml-dsa-* ML-DSA keys are not supported, as macOS 27.3
+
+# A CA flag on the certificate of the server, whose key usage allows a server.
+trusted rfc5280::leaf-ku-keycertsign CA flag on the leaf is not checked, as macOS 27.3
+trusted webpki::ee-basicconstraints-ca CA flag on the leaf is not checked, as macOS 27.3
+
+# Valid chains that are refused.
+refused rfc5280::ca-as-leaf key usage of the leaf is only keyCertSign; macOS 27.3 trusts it
+refused pathlen::validation-ignores-pathlen-in-leaf LibreSSL refuses a path length in the leaf; macOS 27.3 trusts it
+refused rfc5280::nc::permitted-self-issued LibreSSL applies name constraints to CAs with the subject of their issuer; macOS 27.3 trusts it
+refused rfc5280::nc::nc-forbids-same-chain-ica LibreSSL does not go back to the other path; macOS 27.3 trusts it
+refused rfc5280::nc::nc-forbids-othername-noop name constraints of an unknown kind, as macOS 27.3
+refused rfc5280::ee-aia authority information access with a location that is no URI, as macOS 27.3
+
+# LibreSSL applies name constraints to the common name of the leaf. macOS 27.3 trusts these.
+refused bettertls::nameconstraints::tc5194 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5196 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5203 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5205 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5221 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5223 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5230 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5232 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5245 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5247 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5248 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5250 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5251 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5253 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5254 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5256 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5257 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5259 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5260 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5262 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5926 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5928 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5935 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5937 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5947 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5949 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5950 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5952 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5953 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5955 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5956 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5958 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5959 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5961 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5962 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5964 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5980 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5982 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5989 name constraints applied to the common name
+refused bettertls::nameconstraints::tc5991 name constraints applied to the common name
+
+# Chains with several possible paths. LibreSSL keeps the error of a path that it has given up, and the chain is
+# refused then. macOS 27.3 trusts these.
+refused bettertls::pathbuilding::tc31 a name constraint on a path that was given up
+refused bettertls::pathbuilding::tc56 a name constraint on a path that was given up
+refused bettertls::pathbuilding::tc48 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc49 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc50 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc51 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc52 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc53 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc54 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc55 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc57 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc58 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc59 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc60 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc61 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc62 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc63 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc64 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc65 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc66 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc67 another issuer on a path that was given up
+refused bettertls::pathbuilding::tc68 another issuer on a path that was given up
