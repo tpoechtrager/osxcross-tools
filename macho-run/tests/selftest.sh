@@ -22,6 +22,8 @@ GREEN_OPT=; [ "$NATIVE_OPT" = --native ] || GREEN_OPT=" --env GREEN=1"
 RUN_OPT="$MODE_OPT --timeout 60"   # a later --timeout replaces this one
 RUN_ARGS=   # the arguments of the program in objc_cf_check
 OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$MACHO_RUN_ARCH$NSUF}; mkdir -p "$OUT"
+# The sources of the tests: the parts of the collections (selftest/*.split.*) and links to the other files there.
+TS=$OUT/src; "$B/tests/split-tests.sh" "$B/tests/selftest" "$TS" || exit 1
 # A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
 # runs link them above it (MACHO_RUN_LDFLAGS and PAGEZERO). The loader moves PIE programs up itself.
 PAGEZERO=
@@ -871,7 +873,7 @@ check() { # id mode
   local id=$1 mode=$2 want opts line name src modeflags=$2
   [ "$mode" = none ] && modeflags=
   line=$(echo "$TABLE" | grep "^$id ")
-  name=$(echo "$line" | awk '{print $2}'); src=$B/tests/selftest/$name.c
+  name=$(echo "$line" | awk '{print $2}'); src=$TS/$name.c
   want=${line#$id $name }; opts=
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
@@ -906,7 +908,7 @@ check() { # id mode
       ok=0; echo "  output of $id is not $want whole lines"
     fi
   fi
-  local exp=$B/tests/selftest/$name.expected   # the output of the program on a Mac; .expected32 for 32-bit long
+  local exp=$TS/$name.expected   # the output of the program on a Mac; .expected32 for 32-bit long
   case $MACHO_RUN_ARCH in armv6|armv7|armv7s|armv7k|arm64_32|i386) [ -f "$exp"32 ] && exp=$exp"32";; esac
   # "limit: ..." as the first line: the host lacks a feature, and the program has checked what it can.
   if [ $ok = 1 ] && [ -f "$exp" ] && [[ $(head -n 1 "$OUT/$id$mode.out") == "limit: "* ]]; then
@@ -931,7 +933,7 @@ check() { # id mode
 # The instructions that --native replaces (native-runner/patch-aarch64.c), only in dyld-linked programs, and the switch
 # MACHO_RUN_PATCH. The programs that the table runs as static ones, and dylibs that take turns at an address.
 patch_check() {
-local D=$OUT/patch S=$B/tests/selftest i t rc replaced programs="a64-patch a64-m1-faults"
+local D=$OUT/patch S=$TS i t rc replaced programs="a64-patch a64-m1-faults"
 [ -n "$NATIVE_OPT" ] || return 0
 case $MACHO_RUN_ARCH in arm64) programs="$programs a64-m1-threads";; arm64_32) programs=a64-patch;; *) return 0;; esac
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
@@ -991,7 +993,7 @@ local src=$(ls "$B"/tmp/llvm-project-*/compiler-rt/lib/builtins/os_version_check
 n=$((n+1))
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/system-version-rt"
-  "$CLANG_REF" -O1 -fuse-ld="$LD" -fblocks "$B/tests/selftest/system-version-rt.c" "$src" -framework CoreFoundation \
+  "$CLANG_REF" -O1 -fuse-ld="$LD" -fblocks "$TS/system-version-rt.c" "$src" -framework CoreFoundation \
     -o "$OUT/system-version-rt" > "$OUT/system-version-rt.ld.log" 2>&1
 fi
 if [ ! -x "$OUT/system-version-rt" ]; then echo "FAIL system-version-rt: does not build"; fail=$((fail+1)); return; fi
@@ -1004,7 +1006,7 @@ done
 # The frameworks that programs link by default (usrlib/systemconfiguration.c, usrlib/coreservices.c).
 preflight_check() {
 # dlopen_preflight (selftest/libc-preflight.c): a dylib that loads, one whose dependency is missing.
-local D=$OUT/preflight S=$B/tests/selftest rc
+local D=$OUT/preflight S=$TS rc
 dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$D.ld.log" 2>&1; }
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -rf "$D"; mkdir -p "$D"; : > "$D.ld.log"
@@ -1022,7 +1024,7 @@ if [ ! -x "$D/preflight" ]; then echo "FAIL preflight: does not build (see $D.ld
 }
 getsect_framework_check() {
 # selftest/libc-more-getsect.c: a program and the framework whose section it reads.
-local D=$OUT/getsect S=$B/tests/selftest rc
+local D=$OUT/getsect S=$TS rc
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -rf "$D"; mkdir -p "$D/Probe.framework"
   "$CLANG_REF" -O2 -fuse-ld="$LD" -dynamiclib -DPROBE -install_name @executable_path/Probe.framework/Probe \
@@ -1039,7 +1041,7 @@ framework_standin_check() {
 n=$((n+1))
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/framework-standins"
-  "$CLANG_REF" -O1 -fuse-ld="$LD" "$B/tests/selftest/framework-standins.c" -framework CoreServices \
+  "$CLANG_REF" -O1 -fuse-ld="$LD" "$TS/framework-standins.c" -framework CoreServices \
     -framework SystemConfiguration -framework CoreFoundation -o "$OUT/framework-standins" > "$OUT/framework-standins.ld.log" 2>&1
 fi
 if [ ! -x "$OUT/framework-standins" ]; then echo "FAIL framework-standins: does not build"; fail=$((fail+1)); return; fi
@@ -1065,15 +1067,15 @@ script_check() {
 }
 [ "$1" = -v ] && VERBOSE=1
 # Reference output of print.c from the host compiler.
-${HOSTCC:-cc} -w -o "$OUT/print.host" "$B/tests/selftest/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
+${HOSTCC:-cc} -w -o "$OUT/print.host" "$TS/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
 # Reference output of locale-wide.c from the host's C library (empty without a host compiler or locale).
-${HOSTCC:-cc} -w -o "$OUT/locale-wide.host" "$B/tests/selftest/locale-wide.c" 2>/dev/null && env -i "$OUT/locale-wide.host" > "$OUT/locale-wide.host.out" 2>/dev/null
+${HOSTCC:-cc} -w -o "$OUT/locale-wide.host" "$TS/locale-wide.c" 2>/dev/null && env -i "$OUT/locale-wide.host" > "$OUT/locale-wide.host.out" 2>/dev/null
 # Real threads run at the same time: 4 busy threads take about as long as 1 (not 4 times as long). Only with --native
 # without --green-threads, and with at least 4 CPUs.
 parallel_check() {
 # Built in every run, so that a native run with MACHO_RUN_PREBUILT=1 on another host has it.
 hm=${MODES%% *}; [ "$hm" = none ] && hm=
-"$CLANG_REF" -O2 $hm -c "$B/tests/selftest/thr-parallel.c" -o "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.cc.log" \
+"$CLANG_REF" -O2 $hm -c "$TS/thr-parallel.c" -o "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.cc.log" \
   && "$LINK_STATIC" -o "$OUT/thr-parallel" "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.ld.log"
 if [ -n "$NATIVE_OPT" ] && [ "${MACHO_RUN_GREEN:-0}" != 1 ] && [ "$(nproc)" -ge 4 ]; then
   n=$((n+1))
@@ -1099,7 +1101,7 @@ cxx_threads_check() {
 case $MACHO_RUN_ARCH in armv6|armv7|armv7s) return;; esac
 if [ -f "$RT/libc++.1.dylib" ]; then
   if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
-    "$CLANG_REF" --driver-mode=g++ -O1 -std=c++20 -fuse-ld="$LD" $MACHO_RUN_CXXFLAGS "$B/tests/selftest/thr-cxx.cpp" -o "$OUT/thr-cxx" > "$OUT/thr-cxx.ld.log" 2>&1
+    "$CLANG_REF" --driver-mode=g++ -O1 -std=c++20 -fuse-ld="$LD" $MACHO_RUN_CXXFLAGS "$TS/thr-cxx.cpp" -o "$OUT/thr-cxx" > "$OUT/thr-cxx.ld.log" 2>&1
   fi
   if [ -x "$OUT/thr-cxx" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     n=$((n+1))
@@ -1117,15 +1119,15 @@ backtrace_check() {
 local rc
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/backtrace-dyn"
-  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/backtrace.c" -o "$OUT/backtrace-dyn" > "$OUT/backtrace-dyn.ld.log" 2>&1
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/backtrace.c" -o "$OUT/backtrace-dyn" > "$OUT/backtrace-dyn.ld.log" 2>&1
 fi
 n=$((n+1))
 if [ ! -x "$OUT/backtrace-dyn" ]; then echo "FAIL backtrace: does not build"; fail=$((fail+1)); return; fi
 "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/backtrace-dyn" arg1 > "$OUT/backtrace-dyn.out" 2>&1; rc=$?
 if [ $rc != 0 ]; then echo "FAIL backtrace: exit $rc: $(tail -1 "$OUT/backtrace-dyn.out")"; fail=$((fail+1))
-elif ! diff -q "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" > /dev/null; then
+elif ! diff -q "$TS/backtrace.expected" "$OUT/backtrace-dyn.out" > /dev/null; then
   echo "FAIL backtrace: output differs from backtrace.expected:"
-  diff "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" | head; fail=$((fail+1))
+  diff "$TS/backtrace.expected" "$OUT/backtrace-dyn.out" | head; fail=$((fail+1))
 fi
 }
 # The runtime's initializers run before the program's: the program starts without floating point exception flags.
@@ -1134,7 +1136,7 @@ fp_start_check() {
 local rc
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/fp-start-dyn"
-  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/fp-start.c" -o "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.ld.log" 2>&1
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/fp-start.c" -o "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.ld.log" 2>&1
 fi
 n=$((n+1))
 if [ ! -x "$OUT/fp-start-dyn" ]; then echo "FAIL fp-start: does not build"; fail=$((fail+1)); return; fi
@@ -1148,21 +1150,21 @@ case $KIND in arm64|arm64_32|x86_64|i386) ;; *) return;; esac
 [ -f "$RT/libc++.1.dylib" ] || return
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/personality"
-  "$CLANG_REF" -O2 -fexceptions -c "$B/tests/selftest/personality-c.c" -o "$OUT/personality-c.o" > "$OUT/personality.ld.log" 2>&1 \
-    && "$CLANG_REF" --driver-mode=g++ -O2 -fuse-ld="$LD" "$B/tests/selftest/personality-main.cpp" "$OUT/personality-c.o" \
+  "$CLANG_REF" -O2 -fexceptions -c "$TS/personality-c.c" -o "$OUT/personality-c.o" > "$OUT/personality.ld.log" 2>&1 \
+    && "$CLANG_REF" --driver-mode=g++ -O2 -fuse-ld="$LD" "$TS/personality-main.cpp" "$OUT/personality-c.o" \
       -o "$OUT/personality" >> "$OUT/personality.ld.log" 2>&1
 fi
 n=$((n+1))
 if [ ! -x "$OUT/personality" ]; then echo "FAIL personality: does not build"; fail=$((fail+1)); return; fi
 "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/personality" > "$OUT/personality.out" 2> "$OUT/personality.err"; rc=$?
 if [ $rc != 0 ]; then echo "FAIL personality: exit $rc: $(tail -1 "$OUT/personality.err")"; fail=$((fail+1))
-elif ! diff "$B/tests/selftest/personality.expected" "$OUT/personality.out" > /dev/null; then
+elif ! diff "$TS/personality.expected" "$OUT/personality.out" > /dev/null; then
   echo "FAIL personality: output differs from personality.expected"; fail=$((fail+1)); fi
 }
 dlfcn_check() {
 # dlopen, dlsym, dlclose, dlerror, dladdr, weak imports and the image callbacks: the dylibs of
 # selftest/dlfcn-*.c in $OUT/dl (see dlfcn-main.c), then the program, also with DYLD_LIBRARY_PATH; interposing.
-local D=$OUT/dl L=$OUT/dl.ld.log S=$B/tests/selftest tlv= rc
+local D=$OUT/dl L=$OUT/dl.ld.log S=$TS tlv= rc
 case $MACHO_RUN_ARCH in armv6|armv7|armv7s) tlv=-DNO_TLV;; esac
 dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$L" 2>&1; }
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
@@ -1249,11 +1251,11 @@ gdbstub_check() {
   [ "$MODES" = none ] || mode=-mthumb
   if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     rm -f "$P" "$P-dl" "$P-plugin.dylib"
-    "$CLANG_REF" -g -O0 $mode -c "$B/tests/selftest/gdbstub.c" -o "$P.o" > "$L" 2>&1 \
+    "$CLANG_REF" -g -O0 $mode -c "$TS/gdbstub.c" -o "$P.o" > "$L" 2>&1 \
       && "$CLANG_REF" -fuse-ld="$LD" "$P.o" -o "$P" >> "$L" 2>&1
-    "$CLANG_REF" -g -O0 $mode -c "$B/tests/selftest/gdbstub-plugin.c" -o "$P-plugin.o" >> "$L" 2>&1 \
+    "$CLANG_REF" -g -O0 $mode -c "$TS/gdbstub-plugin.c" -o "$P-plugin.o" >> "$L" 2>&1 \
       && "$CLANG_REF" -fuse-ld="$LD" -dynamiclib "$P-plugin.o" -o "$P-plugin.dylib" >> "$L" 2>&1 \
-      && "$CLANG_REF" -g -O0 $mode -c "$B/tests/selftest/gdbstub-dl.c" -o "$P-dl.o" >> "$L" 2>&1 \
+      && "$CLANG_REF" -g -O0 $mode -c "$TS/gdbstub-dl.c" -o "$P-dl.o" >> "$L" 2>&1 \
       && "$CLANG_REF" -fuse-ld="$LD" "$P-dl.o" -o "$P-dl" >> "$L" 2>&1
   fi
   n=$((n+1))
@@ -1329,7 +1331,7 @@ gdbstub_check() {
 stdio_tty_check() {
   local tm=${MODES%% *} got
   [ "$tm" = none ] && tm=
-  "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/stdio-tty.c" -o "$OUT/stdio-tty.o" 2> "$OUT/stdio-tty.cc.log" \
+  "$CLANG_REF" -O2 $tm -c "$TS/stdio-tty.c" -o "$OUT/stdio-tty.o" 2> "$OUT/stdio-tty.cc.log" \
     && "$LINK_STATIC" -o "$OUT/stdio-tty" "$OUT/stdio-tty.o" 2> "$OUT/stdio-tty.ld.log"
   n=$((n+1))
   if [ ! -x "$OUT/stdio-tty" ]; then echo "FAIL stdio-tty: does not build"; fail=$((fail+1)); return; fi
@@ -1348,7 +1350,7 @@ tty_check() {
   [ "$tm" = none ] && tm=
   [ "$(uname -s)" = Linux ] && command -v python3 > /dev/null || return 0
   for p in tty-settings tty-password; do
-    "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/$p.c" -o "$OUT/$p.o" 2> "$OUT/$p.cc.log" \
+    "$CLANG_REF" -O2 $tm -c "$TS/$p.c" -o "$OUT/$p.o" 2> "$OUT/$p.cc.log" \
       && "$LINK_STATIC" -o "$OUT/$p" "$OUT/$p.o" 2> "$OUT/$p.ld.log"
     [ -x "$OUT/$p" ] || { echo "FAIL $p: does not build"; n=$((n+1)); fail=$((fail+1)); return; }
   done
@@ -1379,7 +1381,7 @@ asan_check() {
 vm_dyn_check() {
   case $KIND in arm64|x86_64) ;; *) return;; esac
   local rc
-  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$B/tests/selftest/vm-region.c" -o "$OUT/vm-region-dyn" \
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$TS/vm-region.c" -o "$OUT/vm-region-dyn" \
     > "$OUT/vm-region-dyn.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$OUT/vm-region-dyn" ]; then echo "FAIL vm-region-dyn: does not build"; fail=$((fail+1)); return; fi
@@ -1391,12 +1393,12 @@ vm_dyn_check() {
 dyn_check() {
   local name=$1 rc; shift
   [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || { rm -f "$OUT/$name"
-    "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$@" "$B/tests/selftest/$name.c" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
+    "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$@" "$TS/$name.c" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
   n=$((n+1))
   if [ ! -x "$OUT/$name" ]; then echo "FAIL $name: does not build"; fail=$((fail+1)); return; fi
   "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/$name" arg1 > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
   if [ $rc != 0 ]; then echo "FAIL $name: exit $rc: $(tail -1 "$OUT/$name.err")"; fail=$((fail+1))
-  elif ! diff "$B/tests/selftest/$name.expected" "$OUT/$name.out" > "$OUT/$name.diff"; then
+  elif ! diff "$TS/$name.expected" "$OUT/$name.out" > "$OUT/$name.diff"; then
     echo "FAIL $name: output differs from $name.expected:"; head "$OUT/$name.diff"; fail=$((fail+1))
   elif [ "$VERBOSE" = 1 ]; then echo "ok   $name"; fi
 }
@@ -1427,10 +1429,10 @@ start_sigchld_check() {
   case $MACHO_RUN_ARCH in armv7k|arm64_32) return;; esac # no posix_spawn
   local P=$OUT/start-sigchld
   [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] ||
-    "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/start-sigchld.c" -o "$P" > "$P.ld.log" 2>&1
+    "$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/start-sigchld.c" -o "$P" > "$P.ld.log" 2>&1
   n=$((n+1))
   (trap '' CHLD; exec "$MACHO_RUN_LOADER" $RUN_OPT "$P") > "$P.out" 2>&1
-  if ! diff "$B/tests/selftest/start-sigchld.expected" "$P.out" > "$P.diff"; then
+  if ! diff "$TS/start-sigchld.expected" "$P.out" > "$P.diff"; then
     echo "FAIL start-sigchld: output differs from start-sigchld.expected:"; head "$P.diff"; fail=$((fail+1))
   fi
 }
@@ -1438,7 +1440,7 @@ start_sigchld_check() {
 mach_session_check() {
   local P=$OUT/mach-session m=${MODES%% *} d
   [ "$m" = none ] && m=
-  "$CLANG_REF" -O2 $m -c "$B/tests/selftest/mach-session.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
+  "$CLANG_REF" -O2 $m -c "$TS/mach-session.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
   n=$((n+1))
   if [ ! -x "$P" ]; then echo "FAIL mach-session: does not build"; fail=$((fail+1)); return; fi
   d=$(TMPDIR=/tmp mktemp -d)
@@ -1503,7 +1505,7 @@ optlib_check() {
   [ -f "$RT/$lib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return 0
   local t=optlib-$name${OPTLIB_TAG:-}
   n=$((n+1)); rm -f "$OUT/$t"
-  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/optlib-$name.c" "$@" -o "$OUT/$t" > "$OUT/$t.ld.log" 2>&1
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/optlib-$name.c" "$@" -o "$OUT/$t" > "$OUT/$t.ld.log" 2>&1
   if [ ! -x "$OUT/$t" ]; then echo "FAIL $t: does not build"; fail=$((fail+1)); return; fi
   (cd "$OUT" && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 300 "$OUT/$t") > "$OUT/$t.out" 2> "$OUT/$t.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL $t: check $rc failed: $(tail -1 "$OUT/$t.err")"; fail=$((fail+1)); }
@@ -1524,11 +1526,11 @@ optlib_tls_check() {
   [ -f "$inc/curl.h" ] || inc=$(ls -d "$B"/sdks/MacOSX*.sdk/usr/include/curl | tail -1)
   [ -e "$SDK/usr/lib/libcurl.4.tbd" ] || [ -e "$SDK/usr/lib/libcurl.4.dylib" ] || lib=$RT/libcurl.4.dylib
   ln -s "$inc" "$d/include/curl"
-  "$CLANG_REF" -O2 -fuse-ld="$LD" -I"$d/include" "$B/tests/selftest/$t.c" "$lib" -o "$OUT/$t" > "$OUT/$t.ld.log" 2>&1
+  "$CLANG_REF" -O2 -fuse-ld="$LD" -I"$d/include" "$TS/$t.c" "$lib" -o "$OUT/$t" > "$OUT/$t.ld.log" 2>&1
   [ -x "$OUT/$t" ] || { echo "FAIL $t: does not build"; fail=$((fail+1)); return; }
-  "$B/tests/selftest/tls-certs.sh" "$d" > "$d/certs.log" 2>&1 ||
+  "$TS/tls-certs.sh" "$d" > "$d/certs.log" 2>&1 ||
     { echo "FAIL $t: cannot make the certificates ($d/certs.log)"; fail=$((fail+1)); return; }
-  python3 -I "$B/tests/selftest/tls-server.py" "$d/ports" "$d"/{good,wrong-host,expired,unknown}.{pem,key} \
+  python3 -I "$TS/tls-server.py" "$d/ports" "$d"/{good,wrong-host,expired,unknown}.{pem,key} \
     > "$d/server.log" 2>&1 & pid=$!
   for i in $(seq 100); do [ -f "$d/ports" ] && break; sleep 0.1; done
   read -r -a ports < "$d/ports"
@@ -1598,25 +1600,25 @@ security_verify_check() {
       "the certificates"; return 0
   fi
   rm -rf "$d"; mkdir "$d"
-  n=$((n+1)); python3 -I "$B/tests/selftest/security-chains.py" "$d" > "$OUT/security-chains.log" 2>&1 ||
+  n=$((n+1)); python3 -I "$TS/security-chains.py" "$d" > "$OUT/security-chains.log" 2>&1 ||
     { echo "FAIL security-chains: $(tail -1 "$OUT/security-chains.log")"; fail=$((fail+1)); return; }
-  sed 's/ *# macOS: .*//' "$B/tests/selftest/security-trust.expected" > "$OUT/security-trust.expected"
+  sed 's/ *# macOS: .*//' "$TS/security-trust.expected" > "$OUT/security-trust.expected"
   # Without --native, changing every byte of two certificates takes too long.
   [ -n "$NATIVE_OPT" ] || step=50
-  RUN_ARGS="$d" objc_cf_check security-trust "$B/tests/selftest/security-trust.c" "$OUT/security-trust.expected" \
+  RUN_ARGS="$d" objc_cf_check security-trust "$TS/security-trust.c" "$OUT/security-trust.expected" \
     -framework Security -framework CoreFoundation
-  RUN_ARGS="$d $step wrong-types" objc_cf_check security-closed "$B/tests/selftest/security-closed.c" \
-    "$B/tests/selftest/security-closed.expected" -framework Security -framework CoreFoundation
-  RUN_ARGS="$d root.pem wrong-types" objc_cf_check security-calls "$B/tests/selftest/security-calls.c" \
-    "$B/tests/selftest/security-calls.expected" -framework Security -framework CoreFoundation
+  RUN_ARGS="$d $step wrong-types" objc_cf_check security-closed "$TS/security-closed.c" \
+    "$TS/security-closed.expected" -framework Security -framework CoreFoundation
+  RUN_ARGS="$d root.pem wrong-types" objc_cf_check security-calls "$TS/security-calls.c" \
+    "$TS/security-calls.expected" -framework Security -framework CoreFoundation
   if ! command -v go > /dev/null || { [ $MACHO_RUN_ARCH != x86_64 ] && [ $MACHO_RUN_ARCH != arm64 ]; }; then
     echo "SKIP security-go: the host has no go, or Go does not build for $MACHO_RUN_ARCH"; return 0
   fi
   n=$((n+1)); rm -f "$OUT/security-go"
   (cd "$OUT" && GOOS=darwin GOARCH=${MACHO_RUN_ARCH/x86_64/amd64} CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS= GO111MODULE=off \
-    go build -o "$OUT/security-go" "$B/tests/selftest/security-go.go") > "$OUT/security-go.ld.log" 2>&1
+    go build -o "$OUT/security-go" "$TS/security-go.go") > "$OUT/security-go.ld.log" 2>&1
   [ -x "$OUT/security-go" ] || { echo "FAIL security-go: does not build"; fail=$((fail+1)); return; }
-  python3 -I "$B/tests/selftest/tls-server.py" "$d/ports" "$d/server-good.pem" "$d/leaf.key" "$d/server-wrong-host.pem" \
+  python3 -I "$TS/tls-server.py" "$d/ports" "$d/server-good.pem" "$d/leaf.key" "$d/server-wrong-host.pem" \
     "$d/leaf.key" "$d/server-expired.pem" "$d/leaf.key" "$d/server-unknown.pem" "$d/leaf.key" > "$d/server.log" 2>&1 & pid=$!
   for i in $(seq 100); do [ -f "$d/ports" ] && break; sleep 0.1; done
   for i in $(cat "$d/ports"); do urls="$urls https://127.0.0.1:$i/"; done
@@ -1673,7 +1675,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ optlibs =~ $MACHO_RUN_ONLY ]]; then optlibs_ch
 [ -n "$MACHO_RUN_ONLY" ] && { # isatty, TIOCGWINSZ and tcgetattr: no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
-"$CLANG_REF" -O2 $tm -c "$B/tests/selftest/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
+"$CLANG_REF" -O2 $tm -c "$TS/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
   && "$LINK_STATIC" -o "$OUT/terminal" "$OUT/terminal.o" 2> "$OUT/terminal.ld.log"
 n=$((n+1))
 if [ ! -x "$OUT/terminal" ]; then echo "FAIL terminal: does not build"; fail=$((fail+1))
@@ -1720,7 +1722,7 @@ n=$((n+1))
 # --timeout ends a run that waits in a host call: hang-read reads stdin, a pipe whose writer stays open for 20
 # seconds.
 hm=${MODES%% *}; [ "$hm" = none ] && hm=
-"$CLANG_REF" -O2 $hm -c "$B/tests/selftest/hang-read.c" -o "$OUT/hang-read.o" 2> "$OUT/hang-read.cc.log" \
+"$CLANG_REF" -O2 $hm -c "$TS/hang-read.c" -o "$OUT/hang-read.o" 2> "$OUT/hang-read.cc.log" \
   && "$LINK_STATIC" -o "$OUT/hang-read" "$OUT/hang-read.o" 2> "$OUT/hang-read.ld.log"
 n=$((n+1))
 if [ ! -x "$OUT/hang-read" ]; then echo "FAIL hang-read: does not build"; fail=$((fail+1)); else
@@ -1737,11 +1739,11 @@ fi
 if [ $KIND != armv6 ] && [ $KIND != arm64 ] && [ $KIND != arm64_32 ] && [ $KIND != x86_64 ] && [ $KIND != i386 ]; then
 # Thumb entry point, without the runtime.
 raw_link() { "$LD" -arch $MACHO_RUN_ARCH -static -e start $MACHO_RUN_LD_MIN $MACHO_RUN_VER -o "$@" 2>&1 | grep -v "directory not found"; }
-"$CLANG_REF" -c "$B/tests/selftest/thumbentry.S" -o "$OUT/thumbentry.o" && raw_link "$OUT/thumbentry" "$OUT/thumbentry.o"
+"$CLANG_REF" -c "$TS/thumbentry.S" -o "$OUT/thumbentry.o" && raw_link "$OUT/thumbentry" "$OUT/thumbentry.o"
 "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/thumbentry"; rc=$?; n=$((n+1))
 [ $rc = 42 ] || { echo "FAIL thumbentry: exit $rc, expected 42"; fail=$((fail+1)); }
 # A PIE image and a dyld linked image are refused.
-"$CLANG_REF" -c "$B/tests/selftest/thumbentry.S" -o "$OUT/pie.o"
+"$CLANG_REF" -c "$TS/thumbentry.S" -o "$OUT/pie.o"
 raw_link "$OUT/pie" -pie "$OUT/pie.o" >/dev/null 2>&1
 if [ -x "$OUT/pie" ]; then "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/pie" 2>/dev/null; rc=$?; n=$((n+1))
   [ $rc = 118 ] || { echo "FAIL pie: exit $rc, expected 118"; fail=$((fail+1)); }; fi
@@ -1751,7 +1753,7 @@ if [ $MACHO_RUN_ARCH = arm64_32 ] || [ $MACHO_RUN_ARCH = x86_64 ] || [ $MACHO_RU
 # thread-local variable in one.
 TLS=a32-tls; [ $MACHO_RUN_ARCH = x86_64 ] || [ $MACHO_RUN_ARCH = i386 ] && TLS=x86-tls
 for name in print $TLS; do
-  "$CLANG_REF" -O2 -c "$B/tests/selftest/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
+  "$CLANG_REF" -O2 -c "$TS/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
     && SDKROOT=$SDK "$LD" -arch $MACHO_RUN_ARCH $MACHO_RUN_LD_MIN $MACHO_RUN_VERSION_MIN $MACHO_RUN_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
        -o "$OUT/dyn-$name" > "$OUT/dyn-$name.ld.log" 2>&1
   n=$((n+1))
@@ -1767,20 +1769,20 @@ if [ $KIND = arm64 ] || [ $KIND = x86_64 ]; then
 # backtrace_symbols names the image and symbol through dladdr, which only a dyld-linked program has. The output is
 # compared with what macOS 26 printed (selftest/backtrace-symbols.expected).
 name=backtrace-symbols
-"$CLANG_REF" -O2 -c "$B/tests/selftest/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
+"$CLANG_REF" -O2 -c "$TS/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
   && SDKROOT=$SDK "$LD" -arch $MACHO_RUN_ARCH $MACHO_RUN_LD_MIN $MACHO_RUN_VERSION_MIN $MACHO_RUN_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
      -o "$OUT/dyn-$name" > "$OUT/dyn-$name.ld.log" 2>&1
 n=$((n+1))
 if [ ! -x "$OUT/dyn-$name" ]; then echo "FAIL dyn-$name: does not build"; fail=$((fail+1))
 elif ! "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/dyn-$name" > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; then
   echo "FAIL dyn-$name: exit $?: $(tail -1 "$OUT/dyn-$name.err")"; fail=$((fail+1))
-elif ! diff -q "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" > /dev/null; then
-  echo "FAIL dyn-$name: output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" | head; fail=$((fail+1))
+elif ! diff -q "$TS/$name.expected" "$OUT/dyn-$name.out" > /dev/null; then
+  echo "FAIL dyn-$name: output differs from $name.expected:"; diff "$TS/$name.expected" "$OUT/dyn-$name.out" | head; fail=$((fail+1))
 fi
 fi
 if [ $KIND = arm64 ] || [ $KIND = x86_64 ]; then
 # libutil (openpty and forkpty) is a stand-in in the runtime directory: a program that links it must load.
-"$CLANG_REF" -O2 -c "$B/tests/selftest/dyn-util.c" -o "$OUT/dyn-util.o" 2> "$OUT/dyn-util.cc.log" \
+"$CLANG_REF" -O2 -c "$TS/dyn-util.c" -o "$OUT/dyn-util.o" 2> "$OUT/dyn-util.cc.log" \
   && SDKROOT=$SDK "$LD" -arch $MACHO_RUN_ARCH $MACHO_RUN_LD_MIN $MACHO_RUN_VERSION_MIN $MACHO_RUN_LD_SDK -syslibroot "$SDK" -lSystem -lutil "$OUT/dyn-util.o" \
      -o "$OUT/dyn-util" > "$OUT/dyn-util.ld.log" 2>&1
 n=$((n+1))
@@ -1793,7 +1795,7 @@ if [ $MACHO_RUN_ARCH = arm64_32 ]; then
 # An image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32), several
 # chain starts in a page, binds in data and thread-local variables. ld64 writes these for watchOS 9 and
 # later with -fixup_chains.
-"$CLANG_REF" -O2 -c "$B/tests/selftest/chained32.c" -o "$OUT/chained32.o" 2> "$OUT/chained32.cc.log" \
+"$CLANG_REF" -O2 -c "$TS/chained32.c" -o "$OUT/chained32.o" 2> "$OUT/chained32.cc.log" \
   && SDKROOT=$SDK "$LD" -arch $MACHO_RUN_ARCH -platform_version watchos 9.0 ${SDK_VERSION:-9.0} -syslibroot "$SDK" \
      -fixup_chains -lSystem "$OUT/chained32.o" -o "$OUT/chained32" > "$OUT/chained32.ld.log" 2>&1
 "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/chained32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
@@ -1805,7 +1807,7 @@ if [ $MACHO_RUN_ARCH = x86_64 ]; then
 # emulator takes the 32-bit ARM slice, --native the slice of the host, --arch the named one.
 [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true
 for a in armv7 arm64 x86_64; do
-  env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
+  env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$TS/fatarch.c" \
     -o "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.cc.log" \
     && env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$LINK_STATIC" -o "$OUT/fatarch-$a" \
     "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.ld.log"
@@ -1824,7 +1826,7 @@ if [ $MACHO_RUN_ARCH = arm64_32 ]; then
 # the arm64_32 one (an aarch64 host), --arch the named one.
 [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true
 for a in armv7k arm64_32; do
-  env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
+  env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$TS/fatarch.c" \
     -o "$OUT/fatwatch-$a.o" 2> "$OUT/fatwatch.cc.log" \
     && env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=$a "$LINK_STATIC" -o "$OUT/fatwatch-$a" \
     "$OUT/fatwatch-$a.o" 2> "$OUT/fatwatch.ld.log"
@@ -1843,7 +1845,7 @@ if [ $MACHO_RUN_ARCH = i386 ]; then
 # takes x86_64, --arch i386 and an i386 processor (--cpu) take i386. One with only i386 runs its i386 slice.
 [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true
 for a in x86_64 i386; do
-  env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN -u MACHO_RUN_PLATFORM MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
+  env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN -u MACHO_RUN_PLATFORM MACHO_RUN_ARCH=$a "$CLANG_REF" -O2 -c "$TS/fatarch.c" \
     -o "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.cc.log" \
     && env -u MACHO_RUN_TARGET -u MACHO_RUN_VERSION_MIN -u MACHO_RUN_PLATFORM MACHO_RUN_ARCH=$a "$LINK_STATIC" -o "$OUT/fatarch-$a" \
     "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.ld.log"
@@ -1864,7 +1866,7 @@ done
 CC386="$CLANG_DIR/clang"; [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && CC386=true
 for v in 10.4 10.5 10.6; do
   out=$OUT/dyn-print-$v
-  "$CC386" -target i386-apple-macos$v -isysroot "$SDK" -O2 -fuse-ld="$LD" $PAGEZERO "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
+  "$CC386" -target i386-apple-macos$v -isysroot "$SDK" -O2 -fuse-ld="$LD" $PAGEZERO "$TS/print.c" -o "$out" > "$out.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$out" ]; then echo "FAIL dyn-print $v: does not build"; fail=$((fail+1)); continue; fi
   "$MACHO_RUN_LOADER" $RUN_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
@@ -1875,9 +1877,9 @@ done
 mkdir -p "$OUT/classic"
 cl() { "$CC386" -target i386-apple-macos10.5 -isysroot "$SDK" -O2 -fuse-ld="$LD" "$@" >> "$OUT/classic/ld.log" 2>&1; }
 rm -f "$OUT/classic/ld.log"
-cl -c -DDATA "$B/tests/selftest/classic-dylib.c" -o "$OUT/classic/data.o" && cl -c -DCODE "$B/tests/selftest/classic-dylib.c" -o "$OUT/classic/code.o" \
+cl -c -DDATA "$TS/classic-dylib.c" -o "$OUT/classic/data.o" && cl -c -DCODE "$TS/classic-dylib.c" -o "$OUT/classic/code.o" \
   && cl -dynamiclib -install_name @executable_path/libclassic.dylib "$OUT/classic/data.o" "$OUT/classic/code.o" -o "$OUT/classic/libclassic.dylib" \
-  && cl -DMAIN $PAGEZERO "$B/tests/selftest/classic-dylib.c" "$OUT/classic/libclassic.dylib" -o "$OUT/classic/classic-main"
+  && cl -DMAIN $PAGEZERO "$TS/classic-dylib.c" "$OUT/classic/libclassic.dylib" -o "$OUT/classic/classic-main"
 n=$((n+1))
 if [ ! -x "$OUT/classic/classic-main" ]; then echo "FAIL classic-dylib: does not build"; fail=$((fail+1))
 else
@@ -1901,7 +1903,7 @@ case $MACHO_RUN_ARCH in armv6|armv7|armv7s|armv7k)
 # LC_UNIXTHREAD), in ARM and Thumb mode. The loader binds its imports to the C library image.
 for mode in -marm -mthumb; do
   out=$OUT/dyn-print$mode
-  "$CLANG_REF" -O2 $mode -fuse-ld="$LD" "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
+  "$CLANG_REF" -O2 $mode -fuse-ld="$LD" "$TS/print.c" -o "$out" > "$out.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$out" ]; then echo "FAIL dyn-print $mode: does not build"; fail=$((fail+1)); continue; fi
   "$MACHO_RUN_LOADER" $RUN_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
@@ -1911,15 +1913,15 @@ done;;
 esac
 # A dylib of its own (Clang, ld64), found through @rpath = @loader_path: initializer, rebased pointers, bound
 # imports; and the loader's message when the dylib is missing.
-"$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libselfdy.dylib "$B/tests/selftest/dylib-lib.c" \
+"$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libselfdy.dylib "$TS/dylib-lib.c" \
   -o "$OUT/libselfdy.dylib" > "$OUT/dylib.ld.log" 2>&1 \
-  && "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/dylib-main.c" -L"$OUT" -lselfdy -Wl,-rpath,@loader_path \
+  && "$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/dylib-main.c" -L"$OUT" -lselfdy -Wl,-rpath,@loader_path \
   -o "$OUT/dylib-main" >> "$OUT/dylib.ld.log" 2>&1
 if [ $MACHO_RUN_ARCH = arm64_32 ] && [ -x "$OUT/dylib-main" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   # A universal dylib with an arm64 slice: an arm64_32 program loads the arm64_32 slice, as with dyld.
   mv "$OUT/libselfdy.dylib" "$OUT/libselfdy-arm64_32.dylib"
   env -u MACHO_RUN_TARGET -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN MACHO_RUN_ARCH=arm64 "$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" \
-    -install_name @rpath/libselfdy.dylib "$B/tests/selftest/dylib-lib.c" -o "$OUT/libselfdy-arm64.dylib" >> "$OUT/dylib.ld.log" 2>&1
+    -install_name @rpath/libselfdy.dylib "$TS/dylib-lib.c" -o "$OUT/libselfdy-arm64.dylib" >> "$OUT/dylib.ld.log" 2>&1
   "$LIPO" -create "$OUT/libselfdy-arm64.dylib" "$OUT/libselfdy-arm64_32.dylib" \
     -output "$OUT/libselfdy.dylib" >> "$OUT/dylib.ld.log" 2>&1
 fi
@@ -1935,11 +1937,11 @@ else
 fi
 # A symbol that a dylib re-exports from another one (a re-export entry of its export trie).
 echo _dep_value > "$OUT/reexport.list"
-"$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libreexdep.dylib "$B/tests/selftest/reexport-dep.c" \
+"$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libreexdep.dylib "$TS/reexport-dep.c" \
   -o "$OUT/libreexdep.dylib" > "$OUT/reexport.ld.log" 2>&1 \
-  && "$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libreex.dylib "$B/tests/selftest/reexport-lib.c" \
+  && "$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libreex.dylib "$TS/reexport-lib.c" \
   "$OUT/libreexdep.dylib" -Wl,-reexported_symbols_list,"$OUT/reexport.list" -o "$OUT/libreex.dylib" >> "$OUT/reexport.ld.log" 2>&1 \
-  && "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/reexport-main.c" "$OUT/libreex.dylib" -Wl,-rpath,@loader_path \
+  && "$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/reexport-main.c" "$OUT/libreex.dylib" -Wl,-rpath,@loader_path \
   -o "$OUT/reexport-main" >> "$OUT/reexport.ld.log" 2>&1
 n=$((n+1))
 if [ ! -x "$OUT/reexport-main" ]; then echo "FAIL reexport: does not build"; fail=$((fail+1))
@@ -1948,7 +1950,7 @@ else
   [ $rc = 0 ] || { echo "FAIL reexport: exit $rc: $(tail -1 "$OUT/reexport.out")"; fail=$((fail+1)); }
 fi
 # The dylibs of /usr/lib that the runtime directory provides (libresolv.9.dylib): a program that imports them.
-"$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/dyn-resolv.c" -lresolv -o "$OUT/dyn-resolv" > "$OUT/dyn-resolv.ld.log" 2>&1
+"$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/dyn-resolv.c" -lresolv -o "$OUT/dyn-resolv" > "$OUT/dyn-resolv.ld.log" 2>&1
 n=$((n+1))
 if [ ! -x "$OUT/dyn-resolv" ]; then echo "FAIL dyn-resolv: does not build"; fail=$((fail+1))
 else
@@ -1956,7 +1958,7 @@ else
   [ $rc = 0 ] || { echo "FAIL dyn-resolv: exit $rc: $(tail -1 "$OUT/dyn-resolv.out")"; fail=$((fail+1)); }
 fi
 # libxar of the runtime directory (the stand-in that ld-classic of the Command Line Tools links).
-"$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/dyn-xar.c" "$RT/libxar.1.dylib" -o "$OUT/dyn-xar" > "$OUT/dyn-xar.ld.log" 2>&1
+"$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/dyn-xar.c" "$RT/libxar.1.dylib" -o "$OUT/dyn-xar" > "$OUT/dyn-xar.ld.log" 2>&1
 n=$((n+1))
 if [ ! -x "$OUT/dyn-xar" ]; then echo "FAIL dyn-xar: does not build"; fail=$((fail+1))
 else
@@ -1971,7 +1973,7 @@ if [ -f "$RT/libobjc.A.dylib" ]; then
   if [ ! -f "$RT/Foundation" ]; then XS_LIBS=$RT/libobjc.A.dylib; XS_DEF=-DLIBOBJC_ONLY; fi
   [ -f "$RT/objc-runtime" ] && XS_DEF="$XS_DEF -DREAL_OBJC"
   if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
-    "$CLANG_REF" -O2 $XS_DEF -fuse-ld="$LD" "$B/tests/selftest/usrlib-stubs.c" $XS_LIBS -o "$OUT/usrlib-stubs" > "$OUT/usrlib-stubs.ld.log" 2>&1
+    "$CLANG_REF" -O2 $XS_DEF -fuse-ld="$LD" "$TS/usrlib-stubs.c" $XS_LIBS -o "$OUT/usrlib-stubs" > "$OUT/usrlib-stubs.ld.log" 2>&1
   fi
   if [ -x "$OUT/usrlib-stubs" ] || [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     n=$((n+1))
@@ -1992,10 +1994,10 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
     lx=$OUT/libcxx$mode
     n=$((n+1))
     if [ -f "$SDK/usr/include/c++/v1/filesystem" ]; then # the headers and the libc++ stub of the SDK
-      "$CLANG_REF" --driver-mode=g++ -O1 -std=gnu++20 $m $uw -fuse-ld="$LD" "$B/tests/selftest/libcxx.cpp" -o "$lx" > "$lx.ld.log" 2>&1
+      "$CLANG_REF" --driver-mode=g++ -O1 -std=gnu++20 $m $uw -fuse-ld="$LD" "$TS/libcxx.cpp" -o "$lx" > "$lx.ld.log" 2>&1
     else # an old SDK (iOS 11.4 and older): the headers of llvm-project and the dylib of the runtime directory
       "$CLANG_REF" --driver-mode=g++ -O1 -std=gnu++20 $m $uw -nostdinc++ -nostdlib++ -isystem "$RT/libcxx/config" \
-        -isystem "$(ls -d "$TMPDIR"/llvm-project-*/libcxx/include | tail -1)" -fuse-ld="$LD" "$B/tests/selftest/libcxx.cpp" \
+        -isystem "$(ls -d "$TMPDIR"/llvm-project-*/libcxx/include | tail -1)" -fuse-ld="$LD" "$TS/libcxx.cpp" \
         "$RT/libc++.1.dylib" "$RT/libc++abi.dylib" -o "$lx" > "$lx.ld.log" 2>&1
     fi
     if [ ! -x "$lx" ]; then echo "FAIL libcxx $mode: does not build"; fail=$((fail+1)); else
@@ -2029,7 +2031,7 @@ fi
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))
-  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/zlib.c" -lz -o "$OUT/zlib" > "$OUT/zlib.ld.log" 2>&1
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$TS/zlib.c" -lz -o "$OUT/zlib" > "$OUT/zlib.ld.log" 2>&1
   if [ ! -x "$OUT/zlib" ]; then echo "FAIL zlib: does not build"; fail=$((fail+1)); else
     "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$OUT/zlib" > "$OUT/zlib.out" 2> "$OUT/zlib.err"; rc=$?
     [ $rc = 0 ] || { echo "FAIL zlib: check $rc failed: $(tail -1 "$OUT/zlib.err")"; fail=$((fail+1)); }
@@ -2051,44 +2053,44 @@ objc_cf_check() {
   fi
 }
 if [ -f "$RT/objc-runtime" ]; then
-  objc_cf_check objc-basic "$B/tests/selftest/objc-basic.m" "$B/tests/selftest/objc-basic.expected" \
+  objc_cf_check objc-basic "$TS/objc-basic.m" "$TS/objc-basic.expected" \
     -fobjc-arc -fobjc-exceptions -lobjc
-  objc_cf_check objc-impblock "$B/tests/selftest/objc-impblock.m" "$B/tests/selftest/objc-impblock.expected" \
+  objc_cf_check objc-impblock "$TS/objc-impblock.m" "$TS/objc-impblock.expected" \
     -fobjc-arc -lobjc
   # Manual reference counting, and a superclass in a dylib that has grown (objc-slide-base.m).
   [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O1 -fuse-ld="$LD" -dynamiclib -install_name @rpath/libobjc-slide-base.dylib \
-    -I"$B/tests/selftest" "$B/tests/selftest/objc-slide-base.m" -lobjc -o "$OUT/libobjc-slide-base.dylib" > "$OUT/objc-slide-base.ld.log" 2>&1
-  objc_cf_check objc-mrc "$B/tests/selftest/objc-mrc.m" "$B/tests/selftest/objc-mrc.expected" -fno-objc-arc \
-    -I"$B/tests/selftest" "$OUT/libobjc-slide-base.dylib" -Wl,-rpath,@executable_path -lobjc
-  objc_cf_check objc-alloc "$B/tests/selftest/objc-alloc.m" "$B/tests/selftest/objc-alloc.expected" -fobjc-arc -lobjc
-  objc_cf_check objc-race "$B/tests/selftest/objc-race.m" "$B/tests/selftest/objc-race.expected" -fobjc-arc -lobjc
-  objc_cf_check objc-fork "$B/tests/selftest/objc-fork.m" "$B/tests/selftest/objc-fork.expected" -fno-objc-arc -lobjc
-  objc_cf_check objc-ivars "$B/tests/selftest/objc-ivars.m" "$B/tests/selftest/objc-ivars.expected" -fobjc-arc -lobjc
-  objc_cf_check objc-atomic-struct "$B/tests/selftest/objc-atomic-struct.m" "$B/tests/selftest/objc-atomic-struct.expected" -fobjc-arc -lobjc
-  objc_cf_check objc-cpp-copy "$B/tests/selftest/objc-cpp-copy.m" "$B/tests/selftest/objc-cpp-copy.expected" -fno-objc-arc -lobjc
-  objc_cf_check objc-rr-race "$B/tests/selftest/objc-rr-race.m" "$B/tests/selftest/objc-rr-race.expected" -fno-objc-arc -lobjc
-  objc_cf_check objc-reflect "$B/tests/selftest/objc-reflect.m" "$B/tests/selftest/objc-reflect.expected" \
+    -I"$TS" "$TS/objc-slide-base.m" -lobjc -o "$OUT/libobjc-slide-base.dylib" > "$OUT/objc-slide-base.ld.log" 2>&1
+  objc_cf_check objc-mrc "$TS/objc-mrc.m" "$TS/objc-mrc.expected" -fno-objc-arc \
+    -I"$TS" "$OUT/libobjc-slide-base.dylib" -Wl,-rpath,@executable_path -lobjc
+  objc_cf_check objc-alloc "$TS/objc-alloc.m" "$TS/objc-alloc.expected" -fobjc-arc -lobjc
+  objc_cf_check objc-race "$TS/objc-race.m" "$TS/objc-race.expected" -fobjc-arc -lobjc
+  objc_cf_check objc-fork "$TS/objc-fork.m" "$TS/objc-fork.expected" -fno-objc-arc -lobjc
+  objc_cf_check objc-ivars "$TS/objc-ivars.m" "$TS/objc-ivars.expected" -fobjc-arc -lobjc
+  objc_cf_check objc-atomic-struct "$TS/objc-atomic-struct.m" "$TS/objc-atomic-struct.expected" -fobjc-arc -lobjc
+  objc_cf_check objc-cpp-copy "$TS/objc-cpp-copy.m" "$TS/objc-cpp-copy.expected" -fno-objc-arc -lobjc
+  objc_cf_check objc-rr-race "$TS/objc-rr-race.m" "$TS/objc-rr-race.expected" -fno-objc-arc -lobjc
+  objc_cf_check objc-reflect "$TS/objc-reflect.m" "$TS/objc-reflect.expected" \
     -fobjc-arc -Wno-deprecated-declarations -lobjc
   # Without optimization ARC keeps every retain and release. The open SDK's libobjc.tbd lacks the function after -U.
-  objc_cf_check objc-dispatch "$B/tests/selftest/objc-dispatch.m" "$B/tests/selftest/objc-dispatch.expected" \
+  objc_cf_check objc-dispatch "$TS/objc-dispatch.m" "$TS/objc-dispatch.expected" \
     -O0 -fobjc-arc -lobjc -Wl,-U,_objc_retainAutoreleaseReturnValue
-  objc_cf_check objc-dispatch-mrc "$B/tests/selftest/objc-dispatch-mrc.m" "$B/tests/selftest/objc-dispatch-mrc.expected" \
+  objc_cf_check objc-dispatch-mrc "$TS/objc-dispatch-mrc.m" "$TS/objc-dispatch-mrc.expected" \
     -fno-objc-arc -lobjc
-  objc_cf_check objc-dispatch-c "$B/tests/selftest/objc-dispatch-mrc.m" "$B/tests/selftest/objc-dispatch-mrc.expected" \
+  objc_cf_check objc-dispatch-c "$TS/objc-dispatch-mrc.m" "$TS/objc-dispatch-mrc.expected" \
     -fno-objc-arc -DOS_OBJECT_USE_OBJC=0 -lobjc
-  objc_cf_check dispatch-objc-later "$B/tests/selftest/dispatch-objc-later.c" "$B/tests/selftest/dispatch-objc-later.expected" \
+  objc_cf_check dispatch-objc-later "$TS/dispatch-objc-later.c" "$TS/dispatch-objc-later.expected" \
     -DWITHOUT_LIBOBJC
 fi
 if [ -f "$RT/corefoundation-runtime" ]; then
-  objc_cf_check cf-basic "$B/tests/selftest/cf-basic.c" "$B/tests/selftest/cf-basic.expected" -fblocks \
+  objc_cf_check cf-basic "$TS/cf-basic.c" "$TS/cf-basic.expected" -fblocks \
     -framework CoreFoundation
-  objc_cf_check sc-proxies "$B/tests/selftest/sc-proxies.c" "$B/tests/selftest/sc-proxies.expected" \
+  objc_cf_check sc-proxies "$TS/sc-proxies.c" "$TS/sc-proxies.expected" \
     -framework SystemConfiguration -framework CoreFoundation
-  objc_cf_check security-stand-in "$B/tests/selftest/security-stand-in.c" "$B/tests/selftest/security-stand-in.expected" \
+  objc_cf_check security-stand-in "$TS/security-stand-in.c" "$TS/security-stand-in.expected" \
     -framework Security -framework IOKit -framework CoreServices -framework CoreFoundation
-  objc_cf_check security-anchors "$B/tests/selftest/security-anchors.c" "$B/tests/selftest/security-anchors.expected" \
+  objc_cf_check security-anchors "$TS/security-anchors.c" "$TS/security-anchors.expected" \
     -framework Security -framework CoreFoundation
-  objc_cf_check security-own-ssl "$B/tests/selftest/security-own-ssl.c" "$B/tests/selftest/security-own-ssl.expected" \
+  objc_cf_check security-own-ssl "$TS/security-own-ssl.c" "$TS/security-own-ssl.expected" \
     -Wl,-export_dynamic -framework Security -framework CoreFoundation
   security_optlib_check
   security_verify_check
@@ -2108,23 +2110,23 @@ elif [ -f "$RT/foundation-runtime" ] && ! grep -qs '^OPTLIBS=.*foundation' "$RT.
   echo "FAIL foundation: the runtime has Foundation, but was not built with it"; fail=$((fail+1))
 fi
 if [ -f "$RT/foundation-runtime" ]; then
-  objc_cf_check foundation-basic "$B/tests/selftest/foundation-basic.m" "$B/tests/selftest/foundation-basic.expected" \
+  objc_cf_check foundation-basic "$TS/foundation-basic.m" "$TS/foundation-basic.expected" \
     -fobjc-arc -fobjc-exceptions -framework Foundation
-  objc_cf_check foundation-more "$B/tests/selftest/foundation-more.m" "$B/tests/selftest/foundation-more.expected" \
+  objc_cf_check foundation-more "$TS/foundation-more.m" "$TS/foundation-more.expected" \
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
-  RUN_OPT="$RUN_OPT$GREEN_OPT" objc_cf_check cf-ports "$B/tests/selftest/cf-ports.c" "$B/tests/selftest/cf-ports.expected" -fblocks \
+  RUN_OPT="$RUN_OPT$GREEN_OPT" objc_cf_check cf-ports "$TS/cf-ports.c" "$TS/cf-ports.expected" -fblocks \
     -framework CoreFoundation
-  objc_cf_check cf-ports-proc "$B/tests/selftest/cf-ports-proc.c" "$B/tests/selftest/cf-ports-proc.expected" \
+  objc_cf_check cf-ports-proc "$TS/cf-ports-proc.c" "$TS/cf-ports-proc.expected" \
     -framework CoreFoundation
-  objc_cf_check foundation-ports "$B/tests/selftest/foundation-ports.m" "$B/tests/selftest/foundation-ports.expected" \
+  objc_cf_check foundation-ports "$TS/foundation-ports.m" "$TS/foundation-ports.expected" \
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
-  objc_cf_check foundation-dispatch "$B/tests/selftest/foundation-dispatch.m" \
-    "$B/tests/selftest/foundation-dispatch.expected" -O0 -fobjc-arc -framework Foundation
-  objc_cf_check foundation-operation "$B/tests/selftest/foundation-operation.m" \
-    "$B/tests/selftest/foundation-operation.expected" -fobjc-arc -Wno-arc-retain-cycles -framework Foundation
-  objc_cf_check foundation-load "$B/tests/selftest/foundation-load.m" "$B/tests/selftest/foundation-load.expected" \
+  objc_cf_check foundation-dispatch "$TS/foundation-dispatch.m" \
+    "$TS/foundation-dispatch.expected" -O0 -fobjc-arc -framework Foundation
+  objc_cf_check foundation-operation "$TS/foundation-operation.m" \
+    "$TS/foundation-operation.expected" -fobjc-arc -Wno-arc-retain-cycles -framework Foundation
+  objc_cf_check foundation-load "$TS/foundation-load.m" "$TS/foundation-load.expected" \
     -fobjc-arc -framework Foundation
-  objc_cf_check foundation-limits "$B/tests/selftest/foundation-limits.m" "$B/tests/selftest/foundation-limits.expected" \
+  objc_cf_check foundation-limits "$TS/foundation-limits.m" "$TS/foundation-limits.expected" \
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
   n=$((n+1))
   grep -q 'foundation-basic\[.*\] done with NSLog 5' "$OUT/foundation-basic.err" || {
@@ -2133,7 +2135,7 @@ fi
 # --trace=FILE: the system call log of a small program (Open, Write, Read, Unlink, an error, Exit), in the
 # Unicorn run and, with MACHO_RUN_NATIVE=1, in the --native run. The lines must come in this order.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
-"$CLANG_REF" -O2 $tm -c "$B/tests/selftest/trace.c" -o "$OUT/trace.o" 2> "$OUT/trace.cc.log" \
+"$CLANG_REF" -O2 $tm -c "$TS/trace.c" -o "$OUT/trace.o" 2> "$OUT/trace.cc.log" \
   && "$LINK_STATIC" -o "$OUT/trace" "$OUT/trace.o" 2> "$OUT/trace.ld.log"
 n=$((n+1)); rm -f "$OUT/trace.log"
 if [ ! -x "$OUT/trace" ]; then echo "FAIL trace: does not build"; fail=$((fail+1))
@@ -2160,7 +2162,7 @@ local BW=(bwrap --bind / / --tmpfs /dev --dev-bind /dev/null /dev/null --dev-bin
 "${BW[@]}" true 2> /dev/null || return 0
 n=$((n+1))
 "${BW[@]}" "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/$1${MODES%% *}" > "$OUT/$1-no-shm.out" 2> "$OUT/$1-no-shm.err"
-diff "$B/tests/selftest/$1.expected" "$OUT/$1-no-shm.out" > "$OUT/$1-no-shm.diff" \
+diff "$TS/$1.expected" "$OUT/$1-no-shm.out" > "$OUT/$1-no-shm.diff" \
   || { echo "FAIL $1 without /dev/shm:"; head "$OUT/$1-no-shm.diff"; fail=$((fail+1)); }
 }
 # SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
@@ -2169,7 +2171,7 @@ fork_kill_check() {
 local P=$OUT/fork-kill hm=${MODES%% *} sid left= how
 command -v setsid > /dev/null && [ -d /proc/self ] || return 0
 [ "$hm" = none ] && hm=
-"$CLANG_REF" -O2 $hm -c "$B/tests/selftest/fork-kill.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
+"$CLANG_REF" -O2 $hm -c "$TS/fork-kill.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
 for how in fork vfork; do
 n=$((n+1))
 if [ ! -x "$P" ]; then echo "FAIL fork-kill: does not build"; fail=$((fail+1)); return; fi
@@ -2188,7 +2190,7 @@ done
 # isatty, TIOCGWINSZ and tcgetattr: no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
-"$CLANG_REF" -O2 $tm -c "$B/tests/selftest/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
+"$CLANG_REF" -O2 $tm -c "$TS/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
   && "$LINK_STATIC" -o "$OUT/terminal" "$OUT/terminal.o" 2> "$OUT/terminal.ld.log"
 n=$((n+1))
 if [ ! -x "$OUT/terminal" ]; then echo "FAIL terminal: does not build"; fail=$((fail+1))
