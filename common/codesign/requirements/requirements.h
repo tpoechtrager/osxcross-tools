@@ -79,7 +79,9 @@ struct Certificate {
 };
 
 struct Context {
-  Context() : infoPlist(nullptr), entitlements(nullptr), platform(0) {}
+  Context()
+      : infoPlist(nullptr), entitlements(nullptr), platform(0),
+        unchecked(nullptr) {}
 
   std::string identifier;
   util::Bytes cdHash;                    // 20 bytes
@@ -89,6 +91,9 @@ struct Context {
   // The platform byte of the CodeDirectory: 0 unless Apple signed the code as
   // part of an operating system. Not the platform of LC_BUILD_VERSION.
   uint32_t platform;
+  // If set, evaluate() adds the names of the terms of the requirement that
+  // need the keychains or services of macOS. Each of them is false.
+  std::set<std::string> *unchecked;
 };
 
 // Whether a certificate is a root that "anchor apple" and "anchor apple

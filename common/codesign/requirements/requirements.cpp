@@ -1564,6 +1564,11 @@ bool readMatch(Reader &reader, Operand &match) {
   return true;
 }
 
+void addUnchecked(const Context &context, const char *term) {
+  if (context.unchecked)
+    context.unchecked->insert(term);
+}
+
 bool evaluateOp(Reader &reader, const Context &context, int depth,
                 bool &result) {
   uint32_t word = 0;
@@ -1721,11 +1726,15 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
       return false;
 
     // Trust settings live in the keychains of macOS.
+    addUnchecked(context, "trusted");
     result = false;
     return true;
   case OP_TRUSTED_CERTS:
   case OP_NOTARIZED:
   case OP_LEGACY_DEV_ID:
+    addUnchecked(context, op == OP_TRUSTED_CERTS ? "anchor trusted"
+                          : op == OP_NOTARIZED   ? "notarized"
+                                                 : "legacy");
     result = false;
     return true;
   case OP_NAMED_ANCHOR:
@@ -1733,6 +1742,8 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
     if (!reader.readData(data))
       return false;
 
+    addUnchecked(context, op == OP_NAMED_ANCHOR ? "a named anchor"
+                                                : "a named requirement");
     result = false;
     return true;
   case OP_PLATFORM:
