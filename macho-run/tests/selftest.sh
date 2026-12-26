@@ -1697,9 +1697,11 @@ echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
 "$LINK_STATIC" --raw-exit -o "$OUT/print-raw" "$OUT/print${MODES%% *}.o" 2>/dev/null
 "$MACHO_RUN_LOADER" $RUN_OPT "$OUT/print-raw" arg1 | grep -q '^atexit$' && { echo "FAIL raw exit ran atexit handlers"; fail=$((fail+1)); }
-# A signed executable (LC_CODE_SIGNATURE) runs. CODESIGN is the codesign of OSXCross tools (or of macOS); it is
-# not part of the SDK, so the check is skipped without it.
-CODESIGN=${CODESIGN:-$(command -v codesign codesign.exe "$HOME/dev/osxcross-tools/codesign/codesign.exe" 2>/dev/null | head -1)}
+# A signed executable (LC_CODE_SIGNATURE) runs. CODESIGN is the codesign of OSXCross tools (or of macOS), by default
+# that of PATH, else that of codesign/ next to macho-run (build it with make there). It is not part of the SDK, so
+# the check is skipped without it.
+CODESIGN=${CODESIGN:-$(command -v codesign codesign.exe "$B/../codesign/codesign" "$B/../codesign/codesign.exe" \
+  2>/dev/null | head -1)}
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] && [ -n "$CODESIGN" ]; then
   n=$((n+1))
   cp "$OUT/exit3${MODES%% *}" "$OUT/signed" \
