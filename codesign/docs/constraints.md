@@ -39,7 +39,8 @@ Unknown keys only cause a warning, because a newer macOS may know them.
 Add `--enforce-constraint-validity` to make them an error.
 
 `--validate-constraint` returns status 0 even if the check fails, like Apple's tool on macOS 26.  
-In a script, look for `Constraint validation failed` in the output.
+In a script, look for `Constraint validation failed` in the output.  
+A file that cannot be read or is no property list with a dictionary ends with status 1.
 
 ## Signing again
 

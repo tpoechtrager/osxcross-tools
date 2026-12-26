@@ -45,7 +45,7 @@ The exit status is that of the error that ends the run. With `--continue`, it is
 | `--no-strict` | Sign an app with an unusual layout. |
 | `--runtime-version <version>` | Set the version of the hardened runtime, for example `14.0`. |
 | `--digest-algorithm <list>` | Choose the hashes: `sha1`, `sha256`, `sha256_truncated` or `sha384`, separated by commas. As with Apple's tool, `sha1` alone is refused. |
-| `-P`, `--pagesize <bytes>` | Set the page size of the hashes. It must be a power of two. |
+| `-P`, `--pagesize <bytes>` | Set the page size of the hashes. It must be a power of two, or `0` for one hash of the whole file. |
 | `--force-library-entitlements` | Allow entitlements for libraries and disk images. |
 | `--launch-constraint-self`, `--launch-constraint-parent`, `--launch-constraint-responsible`, `--library-constraint <file>` | Add a [constraint](constraints.md). |
 | `--enforce-constraint-validity` | Fail if a constraint has unknown keys. |
@@ -115,5 +115,7 @@ behaves the same way, although its man page says that files which are not listed
 |---|---|
 | 0 | Success |
 | 1 | An error, or the signature is not valid |
-| 2 | Wrong or unsupported option |
+| 2 | Unknown or unsupported option, or a wrong value of most options |
 | 3 | The program does not satisfy a requirement |
+
+As with Apple's tool, a wrong value of `--strict` and an empty path for a constraint end with status 1.

@@ -22,7 +22,7 @@
 | `src/bundle/` | Bundles: their layout, `_CodeSignature/CodeResources` and nested code. |
 | `src/dmg/` | The trailer of disk images (UDIF) and the place of their signature. |
 | `src/identity/` | Which files are searched for an identity, passwords, signing with an identity and checking CMS signatures. |
-| `src/policy/` | The names of flags and hash types, and which CodeDirectory `-d` shows. |
+| `src/policy/` | The names of flags and hash types, the architectures of `-a` and which CodeDirectory `-d` shows. |
 
 Code that other tools use as well is in [common](../../common/README.md):
 
@@ -89,9 +89,9 @@ These inputs are rejected even if Apple's tool accepts them:
 
 ## Comparison with Apple's codesign
 
-`codesign` reserves the same space for a signature as Apple's tool on macOS 27.3.  
-An ad hoc signature only gets what it needs. One with a certificate gets 18000 bytes for the CMS signature.  
-The size with a certificate was not measured on macOS 27.3.
+For an ad hoc signature, `codesign` reserves the same space as Apple's tool on macOS 27.3,  
+which is only what it needs. For one with a certificate, it reserves 18000 bytes for the CMS signature.  
+That size was not measured on macOS 27.3.
 
 Ad hoc signed files are identical to Apple's, except in these cases:
 
@@ -103,7 +103,6 @@ Ad hoc signed files are identical to Apple's, except in these cases:
 
 Other differences:
 
-- With `-d` of a universal file, Apple's tool shows the slice of the Mac's architecture.
 - With `-vvv`, the nested code is listed in the order of the files.  
   Apple's tool checks several at once, so its order varies.
 - On macOS 26, Apple's tool rejects its own detached signature of an empty file if it was signed with `-i`.  

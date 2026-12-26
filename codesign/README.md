@@ -3,7 +3,8 @@
 `codesign` signs Mach-O programs, apps, frameworks and disk images without a Mac.  
 It also shows and checks existing signatures.
 
-It takes the same options as Apple's `codesign` and runs on Linux, \*BSD, macOS and Windows.
+It takes the options of Apple's `codesign`, except for [some](docs/limits.md), and runs on Linux, \*BSD,  
+macOS and Windows.
 
 ## Contents
 
@@ -35,7 +36,8 @@ If a program has another signature, `codesign` refuses to sign it again. Use `-f
 
 ## Signing an app
 
-Pass the directory of the app. `--deep` also signs the frameworks and plug-ins in it.
+Pass the directory of the app. `--deep` also signs the frameworks and plug-ins in it.  
+Apple has deprecated `--deep` for signing, as [Signing apps](docs/apps.md#signing-everything-at-once) explains.
 
 ```sh
 ./codesign --deep -s - Example.app

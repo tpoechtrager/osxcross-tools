@@ -69,7 +69,8 @@ Example.app: resource fork, Finder information, or similar detritus not allowed
 file with invalid attached data: Disallowed xattr user.com.apple.FinderInfo found on /path/to/Example.app/Contents/Resources/data.txt
 ```
 
-On Linux and FreeBSD, `codesign` looks for them with the prefix `user.`, such as `user.com.apple.FinderInfo`.  
+On Linux, `codesign` looks for them with the prefix `user.`, such as `user.com.apple.FinderInfo`.  
+On FreeBSD, it looks for `com.apple.FinderInfo` in the `user` namespace.  
 It cannot check them on Windows and OpenBSD.
 
 ## Checking who signed it
@@ -92,6 +93,7 @@ Use `-R` to require a certain one. The status is 3 if the program does not meet 
 `=` in front of the text is needed. Without it, `-R` takes the name of a file with the requirement.
 
 An expired certificate is accepted if it was valid at the time of the timestamp, or if there is no timestamp.  
+A signature with the flag `expires` and no timestamp needs a certificate that is valid now.  
 The check does not use the network, so it does not notice that a certificate has been revoked.
 
 ## Showing a signature
@@ -110,6 +112,9 @@ The check does not use the network, so it does not notice that a certificate has
 | `-d --extract-certificates` | Write the certificates to `codesign0`, `codesign1` and so on. The first one is the signer's. |
 | `-d --deep` | Also list the frameworks, plug-ins and other code in an app as `Nested=<path>`, one level. |
 | `-d --file-list -` | List the main program and the file with the hashes of the resources (`CodeResources`). |
+
+`Notarization Ticket=stapled` in the output of `-dvv` only says that the app has a file for the ticket,  
+`Contents/CodeResources`. `codesign` does not check the ticket.
 
 Use a file name instead of `-` to write the output to a file.  
 For a universal binary, `-a arm64` selects an architecture, and `--all-architectures` shows all of them.

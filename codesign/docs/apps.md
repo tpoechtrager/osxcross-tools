@@ -22,6 +22,10 @@ An app can contain other code, such as frameworks, plug-ins and helper programs.
 ./codesign --deep -s - Example.app
 ```
 
+Apple has deprecated `--deep` for signing since macOS 13, and its tool still takes it.  
+It signs all code with the same options, and it only finds code in the usual places.  
+For anything else, [sign the parts one by one](#signing-the-parts-one-by-one).
+
 You can pass the app directory or its main program. Both sign the whole app.  
 Any other program in the app is signed alone.
 
