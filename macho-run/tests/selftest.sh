@@ -1071,7 +1071,7 @@ script_check() {
   printf '#!%s.missing\n' "$P" > "$S"
   got=$("$MACHO_RUN_LOADER" $RUN_OPT "$S" 2>&1); rc=$?
   [ $rc = 118 ] && echo "$got" | grep -q "interpreter $P.missing: " || { echo "FAIL script, no interpreter: $rc $got"; fail=$((fail+1)); return; }
-  printf '#!/bin/sh\n' > "$S"
+  printf '#!%s\n' "$B/tests/have-runtime.sh" > "$S"   # a host script; /bin/sh is a Mach-O file on a macOS host
   got=$("$MACHO_RUN_LOADER" $RUN_OPT "$S" 2>&1); rc=$?
   [ $rc = 118 ] && echo "$got" | grep -q 'is not a macOS program' || { echo "FAIL script, host interpreter: $rc $got"; fail=$((fail+1)); }
 }
