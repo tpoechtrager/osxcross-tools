@@ -124,6 +124,8 @@ bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info) {
   return true;
 }
 
+bool hasFileModes() { return true; }
+
 bool listDirectory(const std::string &path,
                    std::vector<DirectoryEntry> &entries) {
   DIR *dir = opendir(path.c_str());

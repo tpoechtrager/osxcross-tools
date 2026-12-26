@@ -81,6 +81,10 @@ struct FileInfo {
 // followLinks: describe the target of a symbolic link instead of the link.
 bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info);
 
+// Whether FileInfo::mode tells who can read a file. False on Windows, where it
+// only has the read-only attribute.
+bool hasFileModes();
+
 struct DirectoryEntry {
   std::string name;
   FileType type; // of the entry itself, symbolic links are not followed

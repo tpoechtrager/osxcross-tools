@@ -422,6 +422,8 @@ bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info) {
                    !followLinks, path, info);
 }
 
+bool hasFileModes() { return false; }
+
 bool listDirectory(const std::string &path,
                    std::vector<DirectoryEntry> &entries) {
   WIN32_FIND_DATAW data;
