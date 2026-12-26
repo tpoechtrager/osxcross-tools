@@ -47,6 +47,8 @@ Without it, a device offers 15 GB or less, which is too little for this layout.
 It uses the lowest free range that is large enough and leaves one page unmapped behind it,  
 so that a write beyond the end of a block causes a fault.
 
+`vm_allocate` uses its own range first. What does not fit there gets addresses of the `mmap` range.
+
 `mmap` ignores the address hint. `MAP_FIXED` works in two places:
 
 - Inside the `mmap` range, it replaces what is mapped there.

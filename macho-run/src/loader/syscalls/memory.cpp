@@ -504,7 +504,8 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
     case guest::Call::VmAllocate: { // vm_allocate(&addr, size): anywhere, the address is returned
                                     // in *addr
-      uint64_t pg = std::max(VM_BASE / page, vmFloor), n = size / page;
+      const uint64_t length = roundup(size, page); // the whole pages, as on Darwin
+      uint64_t pg = std::max(VM_BASE / page, vmFloor), n = length / page;
 
       if (pg + n > VM_LIMIT / page) {
         pg = VM_BASE / page;
@@ -528,18 +529,36 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         pg = busy + 1;
       }
 
-      if (size == 0 || pg + n > VM_LIMIT / page) {
+      uint64_t addr = pg * page;
+
+      if (size == 0 || length < size || length != (size_t)length) {
         machine.setRet(NoSpace);
         return;
       } // KERN_NO_SPACE
 
-      m.mmapOrDie(pg * page, size, MEM_R | MEM_W);
+      if (pg + n <= VM_LIMIT / page) {
+        m.mmapOrDie(addr, length, MEM_R | MEM_W);
 
-      for (uint64_t p = pg; p < pg + n; p++) {
-        vmPages.insert(p);
+        for (uint64_t p = pg; p < pg + n; p++) {
+          vmPages.insert(p);
+        }
+      } else { // the area of vm_allocate is small: what does not fit there goes where mmap puts its mappings
+        initMaps();
+        AddrRanges& area = machine.arch().wide ? highMap : lowMap;
+
+        if (!area.alloc(length, page, &addr)) {
+          machine.setRet(NoSpace);
+          return;
+        }
+
+        if (!m.map(addr, length, MEM_R | MEM_W)) {
+          area.cancel(addr, length, page);
+          machine.setRet(NoSpace);
+          return;
+        }
       }
 
-      m.writeWord(r0, pg * page, ws);
+      m.writeWord(r0, addr, ws);
       machine.setRet(Success);
       return;
     }
@@ -566,8 +585,18 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       } // KERN_INVALID_ARGUMENT: only a fixed address
 
       bool bad = false;
+      // A target from vm_allocate that did not fit into its area: only to replace it.
+      AddrRanges* area = nullptr;
 
-      for (uint64_t p = lo; p < hi; p++) {
+      if (overwrite && mapsReady && lo < hi) {
+        for (AddrRanges* r : {&lowMap, &highMap}) {
+          if (r->contains(lo * page, hi * page) && r->covers(lo * page, hi * page)) {
+            area = r;
+          }
+        }
+      }
+
+      for (uint64_t p = lo; p < hi && !area; p++) {
         if ((!overwrite && vmPages.count(p)) || p * page < VM_BASE || p * page >= VM_LIMIT) {
           bad = true;
         }
@@ -580,14 +609,19 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
       Bytes data = m.readBytes(src, size); // a copy: the emulator cannot share pages
 
-      if (overwrite) {
+      if (area) {
+        area->take(lo * page, hi * page, page, [&](uint64_t s, uint64_t n) {
+          forgetFileMaps(s, s + n);
+          m.unmap(s, n);
+        });
+      } else if (overwrite) {
         unmapRange(lo * page, hi * page);
       }
 
       m.mmapOrDie(target, size, MEM_R | MEM_X);
       m.mustWrite(target, data.data(), data.size());
 
-      for (uint64_t p = lo; p < hi; p++) {
+      for (uint64_t p = lo; p < hi && !area; p++) {
         vmPages.insert(p);
       }
 
