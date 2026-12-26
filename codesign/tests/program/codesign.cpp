@@ -271,6 +271,17 @@ TEST("CSFlags can ask for linker-signed") {
                  "flags=0x20002(adhoc,linker-signed)");
 }
 
+TEST("a guest requirement does not set the host flag") {
+  // As Apple's codesign on macOS 27.3, although its man page says so.
+  const std::string path = harness::copyMachO("arm64-exe");
+  REQUIRE(harness::runCodesign({"-fs", "-", "-r=guest => identifier x", path})
+              .exitCode == 0);
+  CHECK_CONTAINS(harness::runCodesign({"-d", "-r-", path}).out,
+                 "guest => identifier x\n");
+  CHECK_CONTAINS(harness::runCodesign({"-dv", path}).err,
+                 "flags=0x2(adhoc) ");
+}
+
 TEST("--preserve-metadata=runtime keeps the hardened runtime") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
   REQUIRE(harness::runCodesign({"-s", "-", "-o", "runtime,kill",

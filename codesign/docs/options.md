@@ -29,7 +29,7 @@ You can pass several files or apps. `codesign` stops at the first one that fails
 | `--deep` | Also sign frameworks, plug-ins and other code in an app. |
 | `--keychain <path>` | Take the certificate from this file or directory. You can repeat this option. |
 | `--entitlements <file>` | Add these [entitlements](apps.md#entitlements). |
-| `-o`, `--options <flags>` | Set flags, separated by commas: `runtime`, `library`, `hard`, `kill`, `expires`, `restrict`, `enforcement`, `host`, `linker-signed` or a number. A `linker-signed` signature is replaced without `-f`, and nothing of it is preserved. |
+| `-o`, `--options <flags>` | Set flags, separated by commas: `runtime`, `library`, `hard`, `kill`, `expires`, `restrict`, `enforcement`, `host`, `linker-signed` or a number. A `linker-signed` signature is replaced without `-f`, and nothing of it is preserved. As with Apple's tool, a guest requirement does not set `host`. |
 | `-i`, `--identifier <name>` | Set the [identifier](apps.md#the-identifier). |
 | `--prefix <text>` | Put this text in front of a derived identifier that has no dot, also if it comes from `CFBundleIdentifier`. |
 | `-r`, `--requirements <file>` | Set the requirements. Text needs a `=` in front: `-r='designated => ...'`.<br>`$self.identifier` in the text stands for the identifier. |
