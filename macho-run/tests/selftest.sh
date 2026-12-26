@@ -147,6 +147,12 @@ if [ $KIND = arm64 ]; then
 tlv a64-tlv 0
 mem-huge mem-huge 0"
 fi
+# The atomic maximum and minimum of LSE, which a CPU without LSE cannot run natively.
+if [ $KIND = arm64 ] && [ -z "$NATIVE_OPT" ]; then
+  TABLE="$TABLE
+a64-lse-minmax a64-lse-minmax 0 -- --timeout 120
+a64-lse-minmax+slice a64-lse-minmax 0 -- --timeout 120 --slice 1"
+fi
 # The instructions of the Apple M1 that --native emulates on a CPU without them.
 if [ -n "$NATIVE_OPT" ]; then
   case $MACHO_RUN_ARCH in arm64 | arm64_32)

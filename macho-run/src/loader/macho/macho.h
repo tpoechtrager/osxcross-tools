@@ -111,6 +111,9 @@ bool isDynamic(const Bytes& d);
 std::string defaultCpu(const std::string& path, bool native = false);
 
 std::vector<SegInfo> machoSegments(const Bytes& d);
+
+// Tells MEM where the code of the image D is, which is mapped and has its final contents (Memory::codeAdded).
+void codeLoaded(Memory& mem, const Bytes& d, uint64_t slide);
 // The lowest address that the image needs at its linked address: its lowest segment (without __PAGEZERO), or ~0
 // for a dyld-linked PIE image, which the loader can move.
 uint64_t fixedLowest(const Bytes& d);

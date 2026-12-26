@@ -257,6 +257,10 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     }
   }
 
+  if (ok && !anon && (prot & MEM_X)) {
+    m.codeAdded(addr, filebytes);
+  }
+
   if (ok && fixed) {
     parts([](AddrRanges&, uint64_t, uint64_t) {}, [&](uint64_t s, uint64_t t) { farMaps[s] = t; });
   }
@@ -315,8 +319,14 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         machine.setRet(-Invalid);
       } else if ((r2 & MEM_W) && fileMapped(r0, r0 + size, true)) {
         machine.setRet(-Access); // MAP_SHARED of a file that was opened read-only
+      } else if (!size || m.protect(r0, size, (int)(r2 & MEM_ALL))) {
+        if (size && (r2 & MEM_X)) {
+          m.codeAdded(r0, size);
+        }
+
+        machine.setRet(0);
       } else {
-        machine.setRet(!size || m.protect(r0, size, (int)(r2 & MEM_ALL)) ? 0 : -NoMemory);
+        machine.setRet(-NoMemory);
       }
 
       return;
@@ -488,6 +498,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       }
 
       m.codeChanged(r0, r1);
+      m.codeAdded(r0, r1);
       machine.setRet(0);
       return;
 

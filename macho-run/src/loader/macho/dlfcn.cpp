@@ -174,6 +174,7 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
         }
 
         patchImage(mem, images[i]->d, images[i]->slide, images[i]->stubs, images[i]->stubSize);
+        codeLoaded(mem, images[i]->d, images[i]->slide);
       }
     }
   } catch (Fail& f) {

@@ -724,6 +724,7 @@ uint64_t DynLoader::bind() {
     }
 
     patchImage(mem, img->d, img->slide, img->stubs, img->stubSize);
+    codeLoaded(mem, img->d, img->slide);
   }
 
   mapDyldHeader();

@@ -1,4 +1,5 @@
 #include "alignment.h"
+#include "lse-minmax.h"
 #include "ptrauth.h"
 #include "unicorn-api.h"
 #include <atomic>
@@ -109,6 +110,10 @@ public:
 
     setModel(o.model);
     addHooks();
+
+    if (a == ARCH_ARM64 || a == ARCH_ARM64_32) {
+      minMax.reset(new SignedMinMaxFix(*ucf, uc, *this));
+    }
   }
 
   ~UnicornCpu() {
@@ -368,6 +373,12 @@ public:
     return mmap((void*)lo, hi - lo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED,
                 -1, 0) != MAP_FAILED;
 #endif
+  }
+
+  void codeAdded(uint64_t addr, uint64_t size) override {
+    if (minMax) {
+      minMax->scan(addr, size);
+    }
   }
 
   bool protect(uint64_t addr, uint64_t size, int prot) override {
@@ -941,6 +952,10 @@ public:
 
     skipAt = ~0ull;
 
+    if (minMax) {
+      minMax->finish(e == UC_ERR_OK && !pending, reg(R_PC));
+    }
+
     if (t) {
       if (t->pid == getpid()) {
         std::lock_guard<std::mutex> lk(t->mu);
@@ -1091,6 +1106,7 @@ private:
   CpuOptions opts;
   CpuHandler* handler;
   std::unique_ptr<PointerSigner> signer; // while signatures are checked
+  std::unique_ptr<SignedMinMaxFix> minMax; // arm64 and arm64_32
   uint64_t restart = 0;          // arm64_32: low half of a fetch address above 4 GB
   uint64_t hintResumes = 0;      // ARM32: how often onInvalidInsn went on after a hint since the last check in run()
   uint64_t hintCheck = ~0ull;    // the instruction after a hint that run() has to check, ~0: none

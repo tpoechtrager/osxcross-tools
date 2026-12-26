@@ -57,6 +57,10 @@ public:
     return false;
   }
 
+  // [ADDR, ADDR + SIZE) holds code that is new: a section with instructions of a loaded image, or memory that the
+  // program has flushed the instruction cache for, mapped executable or made executable.
+  virtual void codeAdded(uint64_t, uint64_t) {}
+
   // A pointer to the N bytes at ADDR in this process, valid until the range is unmapped, or null
   // when there is none (the caller then reads and writes through read/write). WRITE: the caller
   // will modify the bytes.

@@ -645,6 +645,17 @@ std::vector<SegInfo> machoSegments(const Bytes& d) {
   return out;
 }
 
+void codeLoaded(Memory& mem, const Bytes& d, uint64_t slide) {
+  for (auto& seg : machoSegments(d)) {
+    for (auto& s : seg.secs) {
+      // The section of the C library (include/emulibc.h) has code without the flag.
+      if (s.code || s.name == "__emulibc") {
+        mem.codeAdded(s.addr + slide, s.size);
+      }
+    }
+  }
+}
+
 static SymMap symbolsOf(const Bytes& d, bool wide, bool thumb) {
 
   LoadCommands commands(d, wide ? 32 : 28);
@@ -1086,6 +1097,7 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
     }
   }
 
+  codeLoaded(mem, d, 0);
   return entry;
 }
 
