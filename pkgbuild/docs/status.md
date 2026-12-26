@@ -19,7 +19,7 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | Hard links, symbolic links, set-ID and sticky bits | ✅ | |
 | Extended attributes | ⚠️ | none on OpenBSD and Windows |
 | `--prior`, `--min-os-version` | ✅ | |
-| `--compression legacy` or `latest` | ⚠️ | `latest` gives pbzx from 10.10 on, also where Apple uses LZFSE (26.4 on); not yet installed on a Mac |
+| `--compression legacy` or `latest` | ⚠️ | `latest` gives pbzx from 10.10 on, also where Apple uses LZFSE (26.4 on); installed on macOS 27 |
 | `--large-payload` | ❌ | a file of 8 GiB or more is refused |
 | `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | not yet compared with Apple's `pkgbuild` |
 | Windows | ⚠️ | `--nopayload` without `--scripts` only, run on Windows 11: Windows has no executable bit |
