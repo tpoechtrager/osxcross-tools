@@ -1994,11 +1994,17 @@ TEST("a product to install is stripped before it is signed") {
   const plan::Step *strip = findStep(p.steps, "Strip");
   REQUIRE(strip);
   CHECK_EQ(join(strip->command), "xcrun strip -D " + tool);
-  CHECK_CONTAINS(kinds(p.steps),
-                 "Strip,SetOwnerAndGroup,SetMode,CodeSign");
+  // As Apple's xcodebuild 27.3: the owner and mode are set only for a
+  // product in the place of an installation.
+  CHECK_CONTAINS(kinds(p.steps), "Strip,CodeSign");
   const plan::Step *sign = findStep(p.steps, "CodeSign");
   REQUIRE(sign);
   CHECK_NOT_CONTAINS(join(sign->command), "--timestamp");
+
+  makePlan("tool", "tool", {{"DEPLOYMENT_POSTPROCESSING", "YES"},
+                            {"DEPLOYMENT_LOCATION", "YES"}}, p);
+  CHECK_CONTAINS(kinds(p.steps),
+                 "Strip,SetOwnerAndGroup,SetMode,CodeSign");
 
   makePlan("tool", "tool", {{"DEPLOYMENT_POSTPROCESSING", "YES"},
                             {"STRIP_STYLE", "non-global"},

@@ -2414,9 +2414,10 @@ struct Planner {
 
   // An installed product gets INSTALL_OWNER, INSTALL_GROUP and
   // INSTALL_MODE_FLAG. Without root, another owner fails here, as with
-  // Xcode.
+  // Xcode. DEPLOYMENT_POSTPROCESSING = YES alone only strips.
   void setPermissions() {
-    if (!isYes(table, "DEPLOYMENT_POSTPROCESSING"))
+    if (!isYes(table, "DEPLOYMENT_POSTPROCESSING") ||
+        !isYes(table, "DEPLOYMENT_LOCATION"))
       return;
 
     const std::string wrapper = getWrapperDir();
