@@ -19,6 +19,7 @@
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <set>
 
 #include "bundle/bundle.h"
 #include "bundle/changes.h"
@@ -982,6 +983,18 @@ int checkRequirements(const Options &options, const std::string &path,
 
     if (!verify::checkRequirement(verified, test, satisfied, error))
       return fail(path, error);
+
+    // Apple's codesign asks macOS for these, so its answer may differ.
+    std::set<std::string> unchecked;
+    requirements::Context context;
+    bool ignored = false;
+    context.unchecked = &unchecked;
+
+    if (requirements::evaluate(test, context, ignored, error)) {
+      for (const std::string &term : unchecked)
+        std::cerr << "test-requirement: cannot check \"" << term
+                  << "\" on this system, so it counts as not satisfied\n";
+    }
 
     // Apple's codesign does not name the file in this message.
     if (!satisfied) {

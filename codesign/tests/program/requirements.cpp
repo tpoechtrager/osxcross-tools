@@ -486,3 +486,39 @@ TEST("-r- and -R- read the standard input once") {
   CHECK_EQ(harness::runCodesign({"-v", "-R-", a}).exitCode, 1);
   CHECK_EQ(harness::runCodesign({"-fs", "-", "-r-", a}).exitCode, 1);
 }
+
+TEST("-R names the terms that only macOS can check") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "tool", path}).exitCode == 0);
+  const std::string failed = "test-requirement: code failed to satisfy "
+                             "specified code requirement(s)\n";
+  const auto note = [](const std::string &term) {
+    return "test-requirement: cannot check \"" + term +
+           "\" on this system, so it counts as not satisfied\n";
+  };
+
+  const struct {
+    const char *requirement;
+    const char *term;
+  } cases[] = {
+      {"=notarized", "notarized"},
+      {"=legacy", "legacy"},
+      {"=anchor trusted", "anchor trusted"},
+      {"=certificate leaf trusted", "trusted"},
+      {"=anchor apple named", "a named anchor"},
+      {"=(foo)", "a named requirement"},
+  };
+
+  for (const auto &entry : cases) {
+    ut::Context context(entry.requirement);
+    const ut::RunResult result = harness::runCodesign(
+        {"-v", std::string("-R") + entry.requirement, path});
+    CHECK_EQ(result.exitCode, 3);
+    CHECK_EQ(result.err, note(entry.term) + failed);
+  }
+
+  const ut::RunResult result = harness::runCodesign(
+      {"-v", "-R=notarized or identifier \"tool\"", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, note("notarized"));
+}
