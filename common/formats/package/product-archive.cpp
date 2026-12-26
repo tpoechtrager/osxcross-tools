@@ -15,6 +15,8 @@
 
 #include <set>
 
+#include "common/base/util/file.h"
+
 namespace package {
 
 namespace {
@@ -45,12 +47,70 @@ xml::Element makeDirectory(uint64_t id, const std::string &name) {
   return directory;
 }
 
+bool addCompressed(archive::XarWriter &writer, xml::Element &parent,
+                   uint64_t id, const std::string &name,
+                   const std::vector<uint8_t> &data, std::string &error) {
+  std::vector<uint8_t> packed;
+  archive::XarStored stored;
+
+  if (!archive::packXarData(data, packed, stored, error))
+    return false;
+
+  parent.children.push_back(archive::makeXarFile(
+      id, name, stored, writer.addData(std::move(packed))));
+  return true;
+}
+
+// The Resources directory with a directory for each language. 'resources' is
+// sorted, so the files of one folder follow each other.
+bool addResources(archive::XarWriter &writer, xml::Element &toc,
+                  const std::vector<Resource> &resources, uint64_t &nextId,
+                  std::string &error) {
+  xml::Element top = makeDirectory(nextId++, "Resources");
+  std::string folder;
+  xml::Element language;
+
+  for (const Resource &resource : resources) {
+    const size_t slash = resource.name.find('/');
+    const std::string parent =
+        slash == std::string::npos ? std::string()
+                                   : resource.name.substr(0, slash);
+
+    if (parent != folder) {
+      if (!folder.empty())
+        top.children.push_back(std::move(language));
+
+      folder = parent;
+
+      if (!folder.empty())
+        language = makeDirectory(nextId++, folder);
+    }
+
+    std::vector<uint8_t> data;
+
+    if (!util::readRegularFile(resource.path, data)) {
+      error = "cannot read \"" + resource.path + "\"";
+      return false;
+    }
+
+    if (!addCompressed(writer, folder.empty() ? top : language, nextId++,
+                       resource.name.substr(slash + 1), data, error))
+      return false;
+  }
+
+  if (!folder.empty())
+    top.children.push_back(std::move(language));
+
+  toc.children.push_back(std::move(top));
+  return true;
+}
+
 } // unnamed namespace
 
 bool addProduct(archive::XarWriter &writer, xml::Element &toc,
                 const std::string &distribution,
                 const std::vector<ProductComponent> &components,
-                std::string &error) {
+                const ProductFiles &files, std::string &error) {
   std::set<std::string> names;
 
   for (const ProductComponent &component : components) {
@@ -70,19 +130,30 @@ bool addProduct(archive::XarWriter &writer, xml::Element &toc,
     component.component->addTo(writer, directories.back(), nextId);
   }
 
-  std::vector<uint8_t> packed;
-  archive::XarStored stored;
+  // Its element comes first, its data behind that of the components.
+  xml::Element list;
 
-  if (!archive::packXarData(
+  if (!addCompressed(
+          writer, list, nextId++, "Distribution",
           std::vector<uint8_t>(distribution.begin(), distribution.end()),
-          packed, stored, error))
+          error))
     return false;
 
-  toc.children.push_back(archive::makeXarFile(
-      nextId, "Distribution", stored, writer.addData(std::move(packed))));
+  toc.children.push_back(std::move(list.children.front()));
 
   for (size_t i = directories.size(); i-- > 0;)
     toc.children.push_back(std::move(directories[i]));
+
+  if (!files.resources.empty() &&
+      !addResources(writer, toc, files.resources, nextId, error))
+    return false;
+
+  if (!files.scripts.empty()) {
+    std::vector<uint8_t> scripts = files.scripts;
+    const archive::XarStored stored = archive::describeXarData(scripts);
+    toc.children.push_back(archive::makeXarFile(
+        nextId, "Scripts", stored, writer.addData(std::move(scripts))));
+  }
 
   return true;
 }

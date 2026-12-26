@@ -173,6 +173,11 @@ bool packXarData(const std::vector<uint8_t> &data,
   return true;
 }
 
+XarStored describeXarData(const std::vector<uint8_t> &data) {
+  const std::string sha1 = util::toHex(crypto::hash(crypto::SHA1, data));
+  return {data.size(), data.size(), "application/octet-stream", sha1, sha1};
+}
+
 XarWriter::XarWriter() : end(ChecksumSize), isSigned(false), rsaSize(0) {}
 
 bool XarWriter::sign(const XarSignSettings &settings, std::string &error) {

@@ -17,6 +17,7 @@
 #include "common/formats/archive/source.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/sink.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -50,7 +51,8 @@ TEST("a product has its Distribution first and a folder for each component") {
   xml::Element toc = archive::makeXarElement("toc");
   std::string error;
   REQUIRE(package::addProduct(writer, toc, "<installer-gui-script/>",
-                              {{"a.pkg", &a}, {"b.pkg", &b}}, error));
+                              {{"a.pkg", &a}, {"b.pkg", &b}},
+                              package::ProductFiles(), error));
   xml::Element xar = archive::makeXarElement("xar");
   xar.children.push_back(toc);
   REQUIRE(writer.prepare(xar, "2026-01-02T03:04:05", error));
@@ -87,7 +89,49 @@ TEST("two members of a product cannot have one name") {
   xml::Element toc = archive::makeXarElement("toc");
   std::string error;
   CHECK(!package::addProduct(writer, toc, "x",
-                             {{"a.pkg", &a}, {"a.pkg", &a}}, error));
+                             {{"a.pkg", &a}, {"a.pkg", &a}},
+                             package::ProductFiles(), error));
   CHECK_EQ(error, "two members of the product have the name \"a.pkg\"");
-  CHECK(!package::addProduct(writer, toc, "x", {{"Resources", &a}}, error));
+  CHECK(!package::addProduct(writer, toc, "x", {{"Resources", &a}},
+                             package::ProductFiles(), error));
+}
+
+TEST("resources go into their folders and Scripts stays as it is") {
+  const NamedComponent a("a");
+  const std::string file = ut::tmpDir() + "/resource";
+  REQUIRE(ut::writeFile(file, "text"));
+  package::ProductFiles files;
+  files.resources = {{"de.lproj/a.txt", file},
+                     {"de.lproj/b.txt", file},
+                     {"en.lproj/a.txt", file},
+                     {"welcome.txt", file}};
+  files.scripts = util::toBytes("packed");
+  archive::XarWriter writer;
+  xml::Element toc = archive::makeXarElement("toc");
+  std::string error;
+  REQUIRE(package::addProduct(writer, toc, "x", {{"a.pkg", &a}}, files,
+                              error));
+  xml::Element xar = archive::makeXarElement("xar");
+  xar.children.push_back(toc);
+  REQUIRE(writer.prepare(xar, "2026-01-02T03:04:05", error));
+  compress::MemorySink sink;
+  REQUIRE(writer.write(sink, error));
+  const archive::MemorySource source(sink.bytes);
+  archive::XarReader reader;
+  REQUIRE(reader.open(source, error));
+
+  for (const char *path :
+       {"Resources/de.lproj/a.txt", "Resources/de.lproj/b.txt",
+        "Resources/en.lproj/a.txt", "Resources/welcome.txt"}) {
+    const archive::XarFile *resource = reader.find(path);
+    REQUIRE(resource != nullptr);
+    compress::MemorySink content;
+    REQUIRE(reader.readData(*resource, content, error));
+    CHECK_EQ(util::toString(content.bytes), std::string("text"));
+  }
+
+  compress::MemorySink scripts;
+  REQUIRE(reader.find("Scripts") != nullptr);
+  REQUIRE(reader.readData(*reader.find("Scripts"), scripts, error));
+  CHECK_EQ(util::toString(scripts.bytes), std::string("packed"));
 }

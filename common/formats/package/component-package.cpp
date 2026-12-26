@@ -48,10 +48,6 @@ bool packPayload(const ComponentSettings &settings, compress::Sink &output,
          gzip.finish(error);
 }
 
-std::string sha1Of(const std::vector<uint8_t> &data) {
-  return util::toHex(crypto::hash(crypto::SHA1, data));
-}
-
 bool hasScript(const Tree &tree, const std::string &name) {
   for (size_t i = 1; i < tree.entries.size(); ++i)
     if (tree.entries[i].parent == 0 && tree.entries[i].name == name)
@@ -186,9 +182,7 @@ void ComponentPackage::addPlain(const std::string &name,
                                 std::vector<uint8_t> data) {
   Member member;
   member.name = name;
-  const std::string sha1 = sha1Of(data);
-  member.stored = {data.size(), data.size(), "application/octet-stream", sha1,
-                   sha1};
+  member.stored = archive::describeXarData(data);
   member.bytes = std::make_shared<const std::vector<uint8_t> >(std::move(data));
   members.push_back(member);
 }

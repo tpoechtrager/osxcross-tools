@@ -64,6 +64,9 @@ bool packXarData(const std::vector<uint8_t> &data,
                  std::vector<uint8_t> &packed, XarStored &stored,
                  std::string &error);
 
+// What a <data> element says of 'data' that is stored as it is.
+XarStored describeXarData(const std::vector<uint8_t> &data);
+
 struct XarSignSettings {
   XarSignSettings() : identity(nullptr), signingTime(0), zlibLevel(9) {}
 

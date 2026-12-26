@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_COMMON_FORMATS_PACKAGE_PRODUCT_ARCHIVE_H
 #define OSXCROSS_COMMON_FORMATS_PACKAGE_PRODUCT_ARCHIVE_H
 
-// A product archive: the Distribution and a directory "name.pkg" with the
-// members of each component.
+// A product archive: the Distribution, a directory "name.pkg" with the
+// members of each component, and the Resources and Scripts of the product.
 
 #include <cstdint>
 #include <string>
@@ -24,6 +24,7 @@
 #include "common/base/xml/element.h"
 #include "common/formats/archive/xar-writer.h"
 #include "common/formats/package/component.h"
+#include "common/formats/package/resources.h"
 
 namespace package {
 
@@ -32,14 +33,20 @@ struct ProductComponent {
   const Component *component;
 };
 
-// Adds the Distribution and the directories of the components, in their
-// order, to 'writer' and their <file> elements to 'toc', which lists them as
-// productbuild does: the Distribution first, the components from the last to
-// the first one. Fails for two components with one name.
+// What a product has besides its Distribution and components.
+struct ProductFiles {
+  std::vector<Resource> resources; // as findResources() gives them
+  std::vector<uint8_t> scripts;    // of packScripts(); empty: none
+};
+
+// Adds the Distribution, the directories of the components in their order,
+// and the files to 'writer' and their <file> elements to 'toc', which lists
+// them as productbuild does: the Distribution first, the components from the
+// last to the first one. Fails for two components with one name.
 bool addProduct(archive::XarWriter &writer, xml::Element &toc,
                 const std::string &distribution,
                 const std::vector<ProductComponent> &components,
-                std::string &error);
+                const ProductFiles &files, std::string &error);
 
 } // namespace package
 

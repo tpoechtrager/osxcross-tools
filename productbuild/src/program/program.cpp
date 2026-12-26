@@ -175,7 +175,7 @@ int writeProduct(const Options &options, const std::string &document,
   xml::Element toc = archive::makeXarElement("toc");
 
   if (!package::addProduct(writer, toc, document, contents.getMembers(),
-                           error) ||
+                           package::ProductFiles(), error) ||
       !package::writePackage(writer, std::move(toc), time, options.output,
                              contents.getIdentities(), error))
     return fail(err, failed + error + ")");
