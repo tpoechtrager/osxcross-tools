@@ -107,6 +107,45 @@ static void changedCode(void) {
   printf("changed code: %u versions, %ld calls\n", n, atomic_exchange(&calls, 0));
 }
 
+// ---- A barrier next to a pair changes ----
+
+// ldp and stp with a barrier are one access of 16 bytes, also after the barrier has gone or come back. The barrier is on
+// another page than the pair (dynarmic drops translations by pages of 4 KB), and only the barrier is invalidated.
+static void changedBarrier(void) {
+  static uint64_t data[2] __attribute__((aligned(16)));
+  const uint32_t Nop = 0xd503201f, DmbIsh = 0xd5033bbf, DmbIshld = 0xd50339bf;
+  uint32_t* p = mmap(NULL, Page, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_JIT, -1, 0);
+  uint32_t* const ldp = p + 1023; // the last word of a page
+  uint32_t* const dmbBefore = p + 2047;
+  uint64_t (*load)(uint64_t*) = (uint64_t (*)(uint64_t*))(void*)ldp;
+  void (*store)(uint64_t*, uint64_t, uint64_t) = (void (*)(uint64_t*, uint64_t, uint64_t))(void*)(dmbBefore + 1);
+
+  ldp[0] = 0xa9400801; // ldp x1, x2, [x0]
+  ldp[1] = DmbIshld;
+  ldp[2] = 0x8b020020; // add x0, x1, x2
+  ldp[3] = 0xd65f03c0; // ret
+  dmbBefore[0] = DmbIsh;
+  dmbBefore[1] = 0xa9000801; // stp x1, x2, [x0]
+  dmbBefore[2] = 0xd65f03c0; // ret
+  sys_icache_invalidate(p, Page);
+
+  for (int round = 0; round < 4; round++) {
+    for (uint64_t i = 0; i < 100; i++) {
+      store(data, i, 3 * i);
+      const uint64_t v = load(data);
+      if (v != 4 * i) {
+        wrong("pair", v, 4 * i);
+      }
+    }
+    ldp[1] = round % 2 ? DmbIshld : Nop;
+    dmbBefore[0] = round % 2 ? DmbIsh : Nop;
+    sys_icache_invalidate(&ldp[1], 4);
+    sys_icache_invalidate(&dmbBefore[0], 4);
+  }
+  munmap(p, Page);
+  printf("changed barrier: done\n");
+}
+
 // ---- New code all the time, in every thread, more than the loader keeps ----
 
 static void* makeCode(void* arg) {
@@ -304,6 +343,7 @@ int main(int argc, char** argv) {
   }
 
   changedCode();
+  changedBarrier();
   newCode();
   if (argc < 3) {
     mappedMemory();

@@ -519,10 +519,13 @@ void DynarmicCpu::codeChanged(uint64_t addr, uint64_t size) {
     cache->codeChanged(addr, size);
   }
 
+  // How a ldp or stp is translated depends on the barrier next to it (isAtomicPair), which its block does not contain.
+  const uint64_t from = addr < 4 ? 0 : addr - 4, length = addr + size + 4 - from;
+
   if (code) {
-    A64::Jit::InvalidateCacheRange(*code, addr, size);
+    A64::Jit::InvalidateCacheRange(*code, from, length);
   } else if (mainThread.theJit) {
-    mainThread.theJit->InvalidateCacheRange(addr, size);
+    mainThread.theJit->InvalidateCacheRange(from, length);
   }
 }
 

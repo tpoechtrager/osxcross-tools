@@ -328,7 +328,7 @@ void TranslationCache::codeChanged(uint64_t addr, uint64_t size) {
 
   // The blocks of the file that nobody has used stay: an image may be loaded there next, with the same code.
   for (Entry& e : entries) {
-    if (overlaps(e.lo, e.hi, addr, addr + size)) {
+    if (overlaps(e.lo, e.hi, addr < 4 ? 0 : addr - 4, addr + size + 4)) { // as DynarmicCpu::codeChanged
       e.taken = true;
       e.present = false;
     }
