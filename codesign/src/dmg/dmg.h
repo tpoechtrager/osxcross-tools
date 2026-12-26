@@ -27,16 +27,54 @@
 #include <cstdint>
 #include <string>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 #include "common/codesign/signature/embedded.h"
 
 namespace dmg {
+
+// The bytes of an image, which can be too large for memory.
+class Source {
+public:
+  virtual ~Source() {}
+  virtual uint64_t getSize() const = 0;
+  // Fills 'buffer' with the 'size' bytes at 'offset', or returns false.
+  virtual bool read(uint64_t offset, uint8_t *buffer, size_t size) const = 0;
+};
+
+class MemorySource : public Source {
+public:
+  explicit MemorySource(const util::Bytes &data) : data(data) {}
+  uint64_t getSize() const override { return data.size(); }
+  bool read(uint64_t offset, uint8_t *buffer, size_t size) const override;
+
+private:
+  const util::Bytes &data;
+};
+
+class FileSource : public Source {
+public:
+  FileSource() : modificationTime(0) {}
+
+  // False for anything but a regular file (or a link to one).
+  bool open(const std::string &path);
+  uint64_t getSize() const override { return reader.getSize(); }
+  bool read(uint64_t offset, uint8_t *buffer, size_t size) const override;
+  // Whether the file still has the size and the time of open().
+  bool isUnchanged() const;
+
+private:
+  std::string path;
+  platform::FileReader reader;
+  int64_t modificationTime;
+};
 
 // True for data that Apple's codesign takes as a disk image
 // (DiskImageRep::candidate()): a trailer with the magic "koly" and version
 // 4 at the end, and at least 8 bytes before it (measured with Apple's
 // codesign on macOS 26, which signs smaller files as plain files).
 bool isDiskImage(const util::Bytes &data);
+bool isDiskImage(const Source &source);
 
 struct Image {
   Image() : dataEnd(0), signatureSize(0) {}
@@ -57,6 +95,7 @@ struct Image {
 // as Apple's codesign does ("disk image format unrecognized, invalid, or
 // unsuitable").
 bool parseImage(const util::Bytes &data, Image &image, std::string &error);
+bool parseImage(const Source &source, Image &image, std::string &error);
 
 // Reads the embedded signature of a signed disk image (the SuperBlob at
 // image.dataEnd). Fails for an image that is not signed ("code object is not
@@ -64,6 +103,12 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error);
 bool readDiskImageSignature(const util::Bytes &data, const Image &image,
                             signature::EmbeddedSignature &signature,
                             std::string &error);
+bool readDiskImageSignature(const Source &source, const Image &image,
+                            signature::EmbeddedSignature &signature,
+                            std::string &error);
+
+// The trailer of the image with a signature of 'signatureSize' bytes.
+util::Bytes makeTrailer(const Image &image, size_t signatureSize);
 
 // The data of the image up to image.dataEnd, 'signature' and the trailer
 // with the offset and the length of the signature.

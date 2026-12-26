@@ -3,6 +3,7 @@
 # ../common/crypto/ (see crypto.mk there).
 LIB_SRCS = \
   dmg/dmg.cpp \
+  dmg/write.cpp \
   identity/identity.cpp \
   policy/directory.cpp \
   policy/names.cpp \

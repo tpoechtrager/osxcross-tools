@@ -19,11 +19,13 @@
 // signature.
 
 #include "common/base/util/bytes.h"
+#include "dmg/dmg.h"
 #include "verify/signature.h"
 
 namespace verify {
 
 Result verifyDiskImage(const util::Bytes &data, const Options &options);
+Result verifyDiskImage(const dmg::Source &source, const Options &options);
 
 } // namespace verify
 

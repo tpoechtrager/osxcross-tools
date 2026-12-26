@@ -23,6 +23,7 @@
 #include <string>
 
 #include "common/base/util/bytes.h"
+#include "dmg/dmg.h"
 #include "sign/options.h"
 
 namespace sign {
@@ -34,6 +35,13 @@ namespace sign {
 // detached signature is returned in data.
 bool signDiskImage(util::Bytes &data, const std::string &fileName,
                    const Options &options, std::string &error);
+
+// The same without the image in memory: only returns the signature (a
+// SuperBlob) of the image that 'image' describes.
+bool makeDiskImageSignature(const dmg::Source &source, const dmg::Image &image,
+                            const std::string &fileName,
+                            const Options &options, util::Bytes &superBlob,
+                            std::string &error);
 
 } // namespace sign
 

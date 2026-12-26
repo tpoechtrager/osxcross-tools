@@ -30,7 +30,7 @@ bool fail(Result &result, const std::string &detail) {
   return false;
 }
 
-bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
+bool checkDirectory(const PageHashes &pageHashes, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const signature::CodeDirectory &directory,
                     const Components &components, const Options &options,
@@ -126,8 +126,10 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
   if (directory.codeSlots.size() != pages)
     return fail(result, "the number of page hashes is wrong");
 
-  const std::vector<util::Bytes> hashes =
-      signature::hashPages(code, directory.codeLimit, pageSize, type);
+  std::vector<util::Bytes> hashes;
+
+  if (!pageHashes(directory, hashes))
+    return fail(result, "cannot read the file");
 
   for (size_t i = 0; i < hashes.size(); ++i) {
     if (hashes[i] != directory.codeSlots[i])
@@ -220,6 +222,21 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const Components &components, const Options &options,
                     Result &result) {
+  const PageHashes pages = [code](const signature::CodeDirectory &directory,
+                                  std::vector<util::Bytes> &hashes) {
+    hashes = signature::hashPages(code, directory.codeLimit,
+                                  directory.getPageSize(), directory.hashType);
+    return true;
+  };
+
+  return checkSignature(pages, codeLimit, embedded, components, options,
+                        result);
+}
+
+bool checkSignature(const PageHashes &pages, uint64_t codeLimit,
+                    const signature::EmbeddedSignature &embedded,
+                    const Components &components, const Options &options,
+                    Result &result) {
   if (!checkBlobs(embedded, result))
     return false;
 
@@ -237,7 +254,7 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
         directory.teamID != primary.teamID)
       return fail(result, "the CodeDirectories do not agree");
 
-    if (!checkDirectory(code, codeLimit, embedded, directory, components,
+    if (!checkDirectory(pages, codeLimit, embedded, directory, components,
                         options, result))
       return false;
   }

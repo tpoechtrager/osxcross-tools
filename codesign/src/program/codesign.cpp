@@ -32,6 +32,7 @@
 #include "common/crypto/crypto.h"
 #include "display/display.h"
 #include "dmg/dmg.h"
+#include "dmg/write.h"
 #include "common/base/http/http.h"
 #include "identity/identity.h"
 #include "policy/names.h"
@@ -84,6 +85,15 @@ bool isDiskImage(const util::Bytes &data) {
 bool isGeneric(const util::Bytes &data) {
   return macho::isMachO(data) ? bundle::isObjectOrArchive(data)
                               : !isDiskImage(data);
+}
+
+// Opens a disk image, which is not read into memory. False for every other
+// file, also one that cannot be read.
+bool openDiskImage(const std::string &path, dmg::FileSource &source) {
+  util::Bytes start(8);
+
+  return source.open(path) && dmg::isDiskImage(source) &&
+         source.read(0, start.data(), start.size()) && !macho::isMachO(start);
 }
 
 // 'message' is the error for a file that is neither Mach-O nor a disk image.
@@ -701,6 +711,55 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   return 0;
 }
 
+int signDiskImageFile(const Options &options, const sign::Options &signOptions,
+                      const std::string &path, const dmg::FileSource &source) {
+  dmg::Image image;
+  std::string error;
+
+  if (!dmg::parseImage(source, image, error))
+    return fail(path, BadDiskImage);
+
+  // Apple's codesign on macOS 26 reports the format and the identifier of the
+  // old signature, and none for an image without one: "signed disk image
+  // [old.id]" or "signed  []".
+  std::string identifier, format;
+  signature::EmbeddedSignature old;
+
+  if (dmg::readDiskImageSignature(source, image, old, error)) {
+    format = "disk image";
+    identifier = old.getPrimary().identifier;
+
+    if (signOptions.external)
+      std::cerr << path << ": not disturbing embedded signature\n";
+    else if (options.force)
+      std::cerr << path << ": replacing existing signature\n";
+  }
+
+  util::Bytes superBlob;
+
+  if (!sign::makeDiskImageSignature(source, image, util::getBaseName(path),
+                                    signOptions, superBlob, error))
+    return fail(path, error);
+
+  if (!source.isUnchanged())
+    return fail(path, "the file changed while it was read");
+
+  if (!options.dryRun) {
+    if (signOptions.external) {
+      if (int status = writeDetached(options, superBlob))
+        return status;
+    } else if (!dmg::writeSignature(path, source, image, superBlob, error)) {
+      return fail(path, error);
+    }
+  }
+
+  if (options.verbosity >= 1)
+    std::cerr << path << ": signed " << format << " [" << identifier
+              << "]\n";
+
+  return 0;
+}
+
 int signFile(const Options &options, const sign::Options &signOptions,
              const std::string &path) {
   bundle::Bundle opened;
@@ -723,6 +782,11 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
   if (!error.empty())
     return fail(path, error);
+
+  dmg::FileSource image;
+
+  if (openDiskImage(path, image))
+    return signDiskImageFile(options, signOptions, path, image);
 
   util::Bytes data;
 
@@ -778,26 +842,6 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
     data.swap(output);
     format = "generic";
-  } else if (isDiskImage(data)) {
-    dmg::Image image;
-    signature::EmbeddedSignature old;
-
-    // Apple's codesign on macOS 26 reports the format and the identifier
-    // of the old signature, and none for an image without one: "signed
-    // disk image [old.id]" or "signed  []".
-    if (dmg::parseImage(data, image, error) &&
-        dmg::readDiskImageSignature(data, image, old, error)) {
-      format = "disk image";
-      identifier = old.getPrimary().identifier;
-
-      if (signOptions.external)
-        std::cerr << path << ": not disturbing embedded signature\n";
-      else if (options.force)
-        std::cerr << path << ": replacing existing signature\n";
-    }
-
-    if (!sign::signDiskImage(data, name, signOptions, error))
-      return fail(path, error);
   } else {
     bool linkerSigned = false;
 
@@ -951,8 +995,18 @@ int verifyFile(const Options &options, const std::string &path) {
         std::cerr << line << "\n";
     }
   } else {
-    if (int status = readCode(path, data, /*allowGeneric=*/true))
+    dmg::FileSource image;
+    const bool isImage = openDiskImage(path, image);
+
+    if (isImage) {
+      dmg::Image parsed;
+      std::string error;
+
+      if (!dmg::parseImage(image, parsed, error))
+        return fail(path, BadDiskImage);
+    } else if (int status = readCode(path, data, /*allowGeneric=*/true)) {
       return status;
+    }
 
     if (options.strictSideband) {
       std::string error;
@@ -961,7 +1015,7 @@ int verifyFile(const Options &options, const std::string &path) {
         return fail(path, error);
     }
 
-    plain = isGeneric(data);
+    plain = !isImage && isGeneric(data);
 
     if (plain) {
       std::string error;
@@ -980,8 +1034,8 @@ int verifyFile(const Options &options, const std::string &path) {
           generic.getPrimary().codeLimit < data.size())
         result.status = verify::UNSUPPORTED_SIGNATURE;
     } else {
-      result = isDiskImage(data) ? verify::verifyDiskImage(data, verifyOptions)
-                                 : verify::verifyMachO(data, verifyOptions);
+      result = isImage ? verify::verifyDiskImage(image, verifyOptions)
+                       : verify::verifyMachO(data, verifyOptions);
     }
   }
 
@@ -1246,12 +1300,12 @@ int describeSignature(const Options &options, display::Description description,
 }
 
 int displayDiskImage(const Options &options, const std::string &path,
-                     const util::Bytes &data) {
+                     const dmg::Source &source) {
   dmg::Image image;
   signature::EmbeddedSignature embedded;
   std::string error;
 
-  if (!dmg::parseImage(data, image, error))
+  if (!dmg::parseImage(source, image, error))
     return fail(path, BadDiskImage);
 
   if (!image.signatureSize && !options.external)
@@ -1259,7 +1313,7 @@ int displayDiskImage(const Options &options, const std::string &path,
 
   if (!(options.external
             ? options.external->read(0, embedded, error)
-            : dmg::readDiskImageSignature(data, image, embedded, error)))
+            : dmg::readDiskImageSignature(source, image, embedded, error)))
     return fail(path, error);
 
   display::Description description;
@@ -1344,6 +1398,11 @@ int displayFile(const Options &options, const std::string &path) {
       return fail(path, error);
   }
 
+  dmg::FileSource image;
+
+  if (opened.root.empty() && openDiskImage(codePath, image))
+    return displayDiskImage(options, path, image);
+
   if (int status = readCode(codePath, data,
                             options.external || opened.root.empty(),
                             NotSigned))
@@ -1373,9 +1432,6 @@ int displayFile(const Options &options, const std::string &path) {
                ? displayRequirements(options, path, {embedded})
                : 0;
   }
-
-  if (opened.root.empty() && isDiskImage(data))
-    return displayDiskImage(options, path, data);
 
   macho::Container container;
   std::string error;
@@ -1492,6 +1548,19 @@ int removeFile(const Options &options, const std::string &path,
     codePath = opened.executablePath;
   }
 
+  dmg::FileSource image;
+
+  // Apple's codesign cannot remove the signature of a disk image.
+  if (opened.root.empty() && openDiskImage(codePath, image)) {
+    dmg::Image parsed;
+
+    if (!dmg::parseImage(image, parsed, error))
+      return fail(path, BadDiskImage);
+
+    return fail(path, "operation inapplicable or not supported for this "
+                      "type of code");
+  }
+
   if (int status = readCode(codePath, data, opened.root.empty()))
     return status;
 
@@ -1509,11 +1578,6 @@ int removeFile(const Options &options, const std::string &path,
     written.push_back(path);
     return 0;
   }
-
-  // Apple's codesign cannot remove the signature of a disk image.
-  if (isDiskImage(data))
-    return fail(path, "operation inapplicable or not supported for this "
-                      "type of code");
 
   if (!sign::removeMachOSignature(data, error))
     return fail(path, error);

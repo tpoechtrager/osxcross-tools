@@ -21,6 +21,7 @@
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/embedded.h"
+#include "common/codesign/signature/stream-hash.h"
 
 namespace sign {
 
@@ -45,17 +46,32 @@ std::string deriveImageIdentifier(const dmg::Image &image,
 
 bool signDiskImage(util::Bytes &data, const std::string &fileName,
                    const Options &options, std::string &error) {
+  const dmg::MemorySource source(data);
   dmg::Image image;
+  util::Bytes superBlob;
 
-  if (!dmg::parseImage(data, image, error))
+  if (!dmg::parseImage(source, image, error) ||
+      !makeDiskImageSignature(source, image, fileName, options, superBlob,
+                              error))
     return false;
 
+  if (options.external)
+    data.swap(superBlob);
+  else
+    data = dmg::assemble(data, image, superBlob);
+  return true;
+}
+
+bool makeDiskImageSignature(const dmg::Source &source, const dmg::Image &image,
+                            const std::string &fileName,
+                            const Options &options, util::Bytes &superBlob,
+                            std::string &error) {
   signature::EmbeddedSignature old;
   bool useOld = false;
 
   if (image.signatureSize) {
     std::string oldError;
-    useOld = dmg::readDiskImageSignature(data, image, old, oldError);
+    useOld = dmg::readDiskImageSignature(source, image, old, oldError);
 
     if (!options.force && !options.external &&
         !(useOld && old.isLinkerSigned())) {
@@ -85,8 +101,25 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
   const uint32_t specialCount =
       countSpecialSlots(metadata.blobs, signature::SlotRepSpecific);
   std::vector<util::Bytes> directoryBlobs;
+  std::vector<signature::PageRequest> requests;
 
-  for (uint8_t type : imageOptions.hashTypes) {
+  for (uint8_t type : imageOptions.hashTypes)
+    requests.push_back({type, pageSize});
+
+  const signature::ReadFunction read = [&source](uint64_t offset,
+                                                 uint8_t *buffer,
+                                                 size_t size) {
+    return source.read(offset, buffer, size);
+  };
+  std::vector<std::vector<util::Bytes>> codeSlots;
+
+  if (!signature::hashPagesFrom(read, image.dataEnd, requests, codeSlots)) {
+    error = "cannot read the file";
+    return false;
+  }
+
+  for (size_t i = 0; i < imageOptions.hashTypes.size(); ++i) {
+    const uint8_t type = imageOptions.hashTypes[i];
     signature::CodeDirectory directory;
     // A disk image has no executable segment and no runtime version.
     directory.version = getDirectoryVersion(image.dataEnd, teamID);
@@ -108,27 +141,17 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
       directory.specialSlots[entry.type - 1] =
           signature::hashData(type, entry.payload.data(), entry.payload.size());
 
-    directory.codeSlots =
-        signature::hashPages(data.data(), image.dataEnd, pageSize, type);
+    directory.codeSlots = std::move(codeSlots[i]);
     directoryBlobs.push_back(directory.encode());
   }
-
-  util::Bytes superBlob;
 
   util::Bytes identification;
 
   if (options.external)
     identification = crypto::hash(crypto::SHA1, image.trailer);
 
-  if (!makeSignature(imageOptions, directoryBlobs, metadata.blobs, superBlob,
-                     error, identification))
-    return false;
-
-  if (options.external)
-    data.swap(superBlob);
-  else
-    data = dmg::assemble(data, image, superBlob);
-  return true;
+  return makeSignature(imageOptions, directoryBlobs, metadata.blobs, superBlob,
+                       error, identification);
 }
 
 } // namespace sign

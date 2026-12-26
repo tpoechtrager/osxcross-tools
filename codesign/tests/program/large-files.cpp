@@ -15,11 +15,16 @@
 // memory. The files are sparse.
 
 #include <sys/resource.h>
+#include <sys/types.h>
 
 #include <unistd.h>
 
+#include <cstdio>
+
+#include "common/base/platform/platform.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
+#include "common/codesign/signature/embedded.h"
 #include "harness/bundles.h"
 #include "harness/program.h"
 #include "test-framework/files.h"
@@ -50,6 +55,43 @@ void run(const std::vector<std::string> &args) {
 }
 
 } // unnamed namespace
+
+TEST("a large disk image is not loaded into memory") {
+  const std::string path = ut::tmpDir() + "/large.dmg";
+  // The trailer of UDIF at the end of 3 GB of zeros: "koly", version 4 and
+  // the size of the trailer.
+  util::Bytes trailer(512, 0);
+  util::writeBE32(trailer.data(), 0x6b6f6c79);
+  util::writeBE32(trailer.data() + 4, 4);
+  util::writeBE32(trailer.data() + 8, 512);
+  REQUIRE(ut::writeFile(path, ""));
+  REQUIRE(!truncate(path.c_str(), LargeSize));
+  FILE *file = fopen(path.c_str(), "ab");
+  REQUIRE(file);
+  REQUIRE(fwrite(trailer.data(), 1, trailer.size(), file) == trailer.size());
+  REQUIRE(!fclose(file));
+
+  run({"-s", "-", path});
+  run({"-v", path});
+  run({"-dvvv", path});
+  run({"-f", "-s", "-", "-i", "other", path});
+  run({"-v", path});
+
+  // The signature starts where the data ends.
+  platform::FileReader reader;
+  REQUIRE(reader.open(path));
+  util::Bytes rest(static_cast<size_t>(reader.getSize() - LargeSize));
+  size_t count;
+  REQUIRE(reader.read(LargeSize, rest.data(), rest.size(), count));
+  signature::EmbeddedSignature embedded;
+  std::string error;
+  REQUIRE(signature::parseEmbeddedSignature(
+      rest.data(), rest.size() - trailer.size(), embedded, error));
+  // SHA-256 of 3 GB of zeros from Python's hashlib.
+  CHECK_EQ(util::toHex(embedded.getPrimary().codeSlots.at(0)),
+           "305b66a59d15b252092fbda9d0971123"
+           "0c429f351897cbd430e7b55a35fd3b97");
+}
 
 TEST("a large resource is not loaded into memory") {
   const std::string app = ut::tmpDir() + "/Large.app";

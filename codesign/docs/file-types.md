@@ -20,6 +20,10 @@ Images that are encrypted or writable (UDRW, `.sparseimage`) and CD masters (`.c
 You can replace the signature with `-f`, but not remove it.  
 To give a disk image entitlements, add `--force-library-entitlements` to `--entitlements`.
 
+Large images need no memory or disk space for a copy. `codesign` only writes the new signature into  
+the file. If signing is interrupted, the data of the image stays as it is: run the command again.  
+An image with several hard links, or one that you may not write to, is copied and replaced instead.
+
 ## Scripts and static libraries
 
 You can sign any other file with the same commands, for example a script, an object file or a static library:

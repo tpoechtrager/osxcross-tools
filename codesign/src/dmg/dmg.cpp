@@ -13,6 +13,8 @@
 
 #include "dmg/dmg.h"
 
+#include <algorithm>
+
 #include "common/base/udif/trailer.h"
 
 namespace dmg {
@@ -22,26 +24,77 @@ namespace {
 constexpr uint32_t Version = 4;
 constexpr size_t MinimumDataSize = 8;
 
-} // unnamed namespace
-
-bool isDiskImage(const util::Bytes &data) {
-  if (data.size() < udif::TrailerSize + MinimumDataSize)
+bool readTrailer(const Source &source, util::Bytes &trailer) {
+  if (source.getSize() < udif::TrailerSize + MinimumDataSize)
     return false;
 
-  const uint8_t *trailer = data.data() + data.size() - udif::TrailerSize;
-  return udif::hasMagic(trailer) && udif::getVersion(trailer) == Version;
+  trailer.resize(udif::TrailerSize);
+  return source.read(source.getSize() - udif::TrailerSize, trailer.data(),
+                     trailer.size()) &&
+         udif::hasMagic(trailer.data()) &&
+         udif::getVersion(trailer.data()) == Version;
+}
+
+} // unnamed namespace
+
+bool MemorySource::read(uint64_t offset, uint8_t *buffer, size_t size) const {
+  if (offset > data.size() || size > data.size() - offset)
+    return false;
+
+  std::copy(data.begin() + static_cast<ptrdiff_t>(offset),
+            data.begin() + static_cast<ptrdiff_t>(offset + size), buffer);
+  return true;
+}
+
+bool FileSource::open(const std::string &file) {
+  platform::FileInfo info;
+
+  // The type comes first, as opening a FIFO would wait for a writer.
+  if (!platform::getFileInfo(file, /*followLinks=*/true, info) ||
+      info.type != platform::FILE_REGULAR || !reader.open(file))
+    return false;
+
+  path = file;
+  modificationTime = info.modificationTime;
+  return true;
+}
+
+bool FileSource::read(uint64_t offset, uint8_t *buffer, size_t size) const {
+  size_t count;
+  return reader.read(offset, buffer, size, count) && count == size;
+}
+
+bool FileSource::isUnchanged() const {
+  platform::FileInfo info;
+  return platform::getFileInfo(path, /*followLinks=*/true, info) &&
+         info.size == reader.getSize() &&
+         info.modificationTime == modificationTime;
+}
+
+bool isDiskImage(const util::Bytes &data) {
+  return isDiskImage(MemorySource(data));
+}
+
+bool isDiskImage(const Source &source) {
+  util::Bytes trailer;
+  return readTrailer(source, trailer);
 }
 
 bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
-  if (!isDiskImage(data)) {
+  return parseImage(MemorySource(data), image, error);
+}
+
+bool parseImage(const Source &source, Image &image, std::string &error) {
+  util::Bytes trailer;
+
+  if (!readTrailer(source, trailer)) {
     error = "not a disk image";
     return false;
   }
 
-  const uint64_t trailerOffset = data.size() - udif::TrailerSize;
-  const uint8_t *trailer = data.data() + trailerOffset;
-  const uint64_t offset = udif::getSignatureOffset(trailer);
-  const uint64_t length = udif::getSignatureLength(trailer);
+  const uint64_t trailerOffset = source.getSize() - udif::TrailerSize;
+  const uint64_t offset = udif::getSignatureOffset(trailer.data());
+  const uint64_t length = udif::getSignatureLength(trailer.data());
   Image result;
 
   // Apple's codesign also takes the offset of an image without a
@@ -55,17 +108,17 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
     return false;
   }
 
+  uint8_t start[8];
+
   if (length &&
-      (length < 12 ||
-       util::readBE32(data.data() + result.dataEnd) !=
-           blob::MagicEmbeddedSignature ||
-       util::readBE32(data.data() + result.dataEnd + 4) != length)) {
+      (length < 12 || !source.read(result.dataEnd, start, sizeof(start)) ||
+       util::readBE32(start) != blob::MagicEmbeddedSignature ||
+       util::readBE32(start + 4) != length)) {
     error = "the signature is not a SuperBlob of its length";
     return false;
   }
 
-  result.trailer.assign(data.begin() + static_cast<ptrdiff_t>(trailerOffset),
-                        data.end());
+  result.trailer = std::move(trailer);
   udif::setSignatureOffset(result.trailer.data(), result.dataEnd);
   udif::setSignatureLength(result.trailer.data(), 0);
   image = result;
@@ -75,14 +128,32 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
 bool readDiskImageSignature(const util::Bytes &data, const Image &image,
                             signature::EmbeddedSignature &signature,
                             std::string &error) {
+  return readDiskImageSignature(MemorySource(data), image, signature, error);
+}
+
+bool readDiskImageSignature(const Source &source, const Image &image,
+                            signature::EmbeddedSignature &signature,
+                            std::string &error) {
   if (!image.signatureSize) {
     error = "code object is not signed at all";
     return false;
   }
 
-  return signature::parseEmbeddedSignature(data.data() + image.dataEnd,
-                                           image.signatureSize, signature,
-                                           error);
+  util::Bytes blob(static_cast<size_t>(image.signatureSize));
+
+  if (!source.read(image.dataEnd, blob.data(), blob.size())) {
+    error = "cannot read the signature";
+    return false;
+  }
+
+  return signature::parseEmbeddedSignature(blob.data(), blob.size(),
+                                           signature, error);
+}
+
+util::Bytes makeTrailer(const Image &image, size_t signatureSize) {
+  util::Bytes trailer = image.trailer;
+  udif::setSignatureLength(trailer.data(), signatureSize);
+  return trailer;
 }
 
 util::Bytes assemble(const util::Bytes &data, const Image &image,
@@ -90,9 +161,8 @@ util::Bytes assemble(const util::Bytes &data, const Image &image,
   util::Bytes out(data.begin(),
                   data.begin() + static_cast<ptrdiff_t>(image.dataEnd));
   out.insert(out.end(), signature.begin(), signature.end());
-  const size_t trailer = out.size();
-  out.insert(out.end(), image.trailer.begin(), image.trailer.end());
-  udif::setSignatureLength(out.data() + trailer, signature.size());
+  const util::Bytes trailer = makeTrailer(image, signature.size());
+  out.insert(out.end(), trailer.begin(), trailer.end());
   return out;
 }
 

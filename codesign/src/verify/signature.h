@@ -127,6 +127,12 @@ struct Components {
 
 struct Result;
 
+// The hashes of the pages of the code as 'directory' counts them (up to its
+// code limit). False if the code cannot be read.
+typedef std::function<bool(const signature::CodeDirectory &directory,
+                           std::vector<util::Bytes> &hashes)>
+    PageHashes;
+
 // A signature that checkSignature() has accepted. Only checkSignature()
 // makes these objects, and makeContext() takes nothing else, so that a
 // requirement never sees a certificate or an Info.plist that was not
@@ -147,7 +153,7 @@ public:
   const util::Bytes &getInfoPlist() const { return infoPlist; }
 
 private:
-  friend bool checkSignature(const uint8_t *code, uint64_t codeLimit,
+  friend bool checkSignature(const PageHashes &pages, uint64_t codeLimit,
                              const signature::EmbeddedSignature &embedded,
                              const Components &components,
                              const Options &options, Result &result);
@@ -178,6 +184,12 @@ struct Result {
 // ad hoc. Adds the signature to result.verified, or sets result.status and
 // returns false.
 bool checkSignature(const uint8_t *code, uint64_t codeLimit,
+                    const signature::EmbeddedSignature &embedded,
+                    const Components &components, const Options &options,
+                    Result &result);
+
+// The same for code that is not in memory.
+bool checkSignature(const PageHashes &pages, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const Components &components, const Options &options,
                     Result &result);

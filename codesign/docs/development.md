@@ -44,6 +44,12 @@ Code that other tools use as well is in [common](../../common/README.md):
 - The new files keep mode, ACLs and extended attributes. They keep the owner if `codesign` runs as root or as the owner.  
   Otherwise, they belong to the user who signs and lose the setuid and setgid bits.
 - Other hard links to a replaced file keep the old contents.
+- A disk image is changed in place, so that it needs no room for a copy (`src/dmg/write.h`).  
+  A trailer of the unsigned image stays at the end of the file until the new signature is written.  
+  If `codesign` is killed, the image is unsigned or signed, and its data is the same.  
+  Apple's `codesign` on macOS 27 refuses the file in two short moments: after the added trailer is  
+  written and before the magic of the old signature is removed, and after the new magic is written  
+  and before the file is cut. `codesign` signs it in all cases.
 - Each bundle on the command line is handled separately.
 
 ## Verification
