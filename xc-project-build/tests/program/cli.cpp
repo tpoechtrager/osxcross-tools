@@ -42,7 +42,7 @@ TEST("run through the link, the output names xcodebuild") {
   CHECK_EQ(result.exitCode, 64);
   CHECK_CONTAINS(result.err, "Usage: xcodebuild [-project <projectname>] ");
   // The continuation lines start below the first option.
-  CHECK_CONTAINS(result.err, "\n                  [-configuration ");
+  CHECK_CONTAINS(result.err, "\n                  [<option>]");
 
   result = harness::runProgram({"-project", "tool.xcodeproj", "frobnicate"},
                                dir, {}, harness::linkPath());
@@ -244,4 +244,17 @@ TEST("a workspace in the directory") {
   CHECK_EQ(result.err, "xcodebuild: error: If you specify a workspace then "
                        "you must also specify a scheme.  Use -list to see "
                        "the schemes in this workspace.\n");
+}
+
+TEST("the usage names the options that work") {
+  const ut::RunResult result = harness::runProgram({"-nonsense"});
+
+  for (const char *option :
+       {"-project", "-workspace", "-scheme", "-target", "-alltargets",
+        "-configuration", "-sdk", "-arch", "-destination", "-xcconfig",
+        "-derivedDataPath", "-jobs", "-quiet", "-dry-run", "-list", "-json",
+        "-showBuildSettings"}) {
+    ut::Context context(option);
+    CHECK_CONTAINS(result.err, option);
+  }
 }

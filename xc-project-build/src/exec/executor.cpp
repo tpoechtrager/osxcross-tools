@@ -351,7 +351,9 @@ public:
       const bool ok = entry.process.exitCode == 0;
 
       if (!ok && output.empty())
-        output = "error: the command failed with exit code " +
+        output = "error: " +
+                 (options.quiet ? getLine(nodes[entry.node]) + ": " : "") +
+                 "the command failed with exit code " +
                  std::to_string(entry.process.exitCode) + "\n";
 
       print(nodes[entry.node], output);
@@ -538,10 +540,10 @@ private:
 
         setTargetRan(t, 0);
 
-        if (util::removeTree(path))
-          out << "note: Removed stale file '" << path << "'" << std::endl;
-        else
+        if (!util::removeTree(path))
           files.insert(path);
+        else if (!options.quiet)
+          out << "note: Removed stale file '" << path << "'" << std::endl;
       }
 
       if (state.getOutputs(key) != files) {
@@ -771,6 +773,16 @@ private:
 
     if (!node.step->warning.empty())
       out << node.step->warning << "\n";
+
+    if (options.quiet) {
+      text = output;
+
+      if (!text.empty() && text[text.size() - 1] != '\n')
+        text += '\n';
+
+      out << text << std::flush;
+      return;
+    }
 
     out << text << "\n" << std::flush;
   }

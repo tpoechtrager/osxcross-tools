@@ -49,18 +49,21 @@ struct Target {
 };
 
 struct Options {
-  Options() : jobs(1), codesign("codesign") {}
+  Options() : jobs(1), codesign("codesign"), quiet(false) {}
 
   int jobs; // how many programs run at the same time
   // The program that signs, for the "codesign" of the plan.
   std::string codesign;
+  // Print only what the commands print, warnings and errors.
+  bool quiet;
 };
 
 // Runs the steps of the targets, which are in build order. The steps that
 // run are printed to out as Apple's log shows them, followed by what their
-// command printed. Returns the lines of the steps that failed, in the form
-// of the list after "** BUILD FAILED **"; empty if the build succeeded.
-// After a failure, only steps that compile a source start.
+// command printed. With quiet, the steps themselves are left out. Returns
+// the lines of the steps that failed, in the form of the list after
+// "** BUILD FAILED **"; empty if the build succeeded. After a failure, only
+// steps that compile a source start.
 std::vector<std::string> runBuild(const std::vector<Target> &targets,
                                   const Options &options, std::ostream &out);
 

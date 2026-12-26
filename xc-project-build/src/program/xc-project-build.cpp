@@ -65,24 +65,39 @@ void printUsage(const std::string &name) {
             << " [-project <projectname>] "
                "[[-target <targetname>]...|-alltargets]\n"
             << indent
-            << "[-configuration <configurationname>] "
-               "[-arch <architecture>]...\n"
-            << indent
-            << "[-sdk <sdkname>|<sdkpath>] [-xcconfig <file>] "
-               "[-showBuildSettings [-json]]\n"
-            << indent << "[<buildsetting>=<value>]... [<buildaction>]...\n"
+            << "[<option>]... [<buildsetting>=<value>]... "
+               "[<buildaction>]...\n"
             << "       " << name
-            << " [-project <projectname>] -scheme <schemeName> "
-               "[-derivedDataPath <path>]\n"
+            << " [-project <projectname>] -scheme <schemeName>\n"
             << indent
-            << "[-configuration <configurationname>] "
-               "[-showBuildSettings [-json]]\n"
+            << "[-derivedDataPath <path>] [<option>]... "
+               "[<buildsetting>=<value>]...\n"
+            << indent << "[<buildaction>]...\n"
             << "       " << name
-            << " -workspace <workspacename> -scheme <schemeName> "
-               "[-showBuildSettings]\n"
+            << " -workspace <workspacename> -scheme <schemeName>\n"
+            << indent
+            << "[-derivedDataPath <path>] [<option>]... "
+               "[<buildsetting>=<value>]...\n"
+            << indent << "[<buildaction>]...\n"
             << "       " << name
             << " -list [[-project <projectname>]|"
-               "[-workspace <workspacename>]] [-json]\n";
+               "[-workspace <workspacename>]] [-json]\n"
+            << "\nBuild actions: build (default), clean\n"
+            << "\nOptions:\n"
+               "  -configuration <name>      build this configuration\n"
+               "  -sdk <sdkname>|<sdkpath>   build with this SDK\n"
+               "  -arch <architecture>       build this architecture; may be "
+               "repeated\n"
+               "  -destination <specifier>   generic/platform=<platform> or\n"
+               "                             platform=<platform>[,arch=<arch>]"
+               "\n"
+               "  -xcconfig <file>           more build settings\n"
+               "  -jobs <number>             commands that run at the same "
+               "time\n"
+               "  -quiet                     print only warnings and errors\n"
+               "  -dry-run, -n               print the steps without running "
+               "them\n"
+               "  -showBuildSettings [-json] print the build settings\n";
 }
 
 std::string getCurrentDir() {
@@ -676,9 +691,14 @@ int build(const Options &options, const project::Container &container,
   if (!makeTargets(container, selection, targets))
     return FAILED;
 
-  std::cout << formatCommandLineSettings(selection.commandLineSettings)
-            << std::flush;
+  // With -quiet, only warnings and errors, as with Xcode 27.3, which does
+  // not print that an action succeeded either.
+  if (!options.quiet)
+    std::cout << formatCommandLineSettings(selection.commandLineSettings)
+              << std::flush;
+
   exec::Options execOptions;
+  execOptions.quiet = options.quiet;
   execOptions.jobs = options.jobs > 0 ? options.jobs : getProcessorCount();
   const char *codesign = getenv("CODESIGN");
 
@@ -702,7 +722,9 @@ int build(const Options &options, const project::Container &container,
         return FAILED;
       }
 
-      std::cout << "** CLEAN SUCCEEDED **\n\n" << std::flush;
+      if (!options.quiet)
+        std::cout << "** CLEAN SUCCEEDED **\n\n" << std::flush;
+
       continue;
     }
 
@@ -724,12 +746,19 @@ int build(const Options &options, const project::Container &container,
     printTargetWarnings(targets);
 
     if (failures.empty()) {
-      std::cout << "** BUILD SUCCEEDED **\n\n" << std::flush;
+      if (!options.quiet)
+        std::cout << "** BUILD SUCCEEDED **\n\n" << std::flush;
+
       continue;
     }
 
     // Apple's xcodebuild prints the result of a failed build to stderr,
     // that of a successful one to stdout (measured with m3-err).
+    if (options.quiet) {
+      std::cerr << "** BUILD FAILED **\n\n" << std::flush;
+      return FAILED;
+    }
+
     std::cerr << "** BUILD FAILED **\n\n\nThe following build commands "
                  "failed:\n";
 
@@ -770,7 +799,10 @@ int run(int argc, char **argv) {
 
   // Errors from here on come after the invocation, as in Apple's
   // xcodebuild. The JSON output has no such line.
-  if (!options.json)
+  const bool quietBuild = options.quiet && !options.list &&
+                          !options.showBuildSettings && !options.dryRun;
+
+  if (!options.json && !quietBuild)
     std::cout << formatInvocation(argc, argv) << std::flush;
 
   for (const std::string &action : options.actions) {

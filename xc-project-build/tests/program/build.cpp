@@ -356,6 +356,30 @@ TEST("a file that needs a tool of Xcode gets a warning") {
   CHECK_EQ(result.out.find(warning), result.out.rfind(warning));
 }
 
+TEST("-quiet prints only warnings and errors") {
+  const std::string dir = harness::copyProject("tool");
+  const std::vector<std::string> args = {"-alltargets", "-quiet",
+                                         "ARCHS=x86_64"};
+  ut::RunResult result = build(dir, args);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, "");
+  CHECK_EQ(result.err, "");
+  CHECK(util::isRegularFile(dir + "/build/Release/tool"));
+
+  result = build(dir, {"-alltargets", "-quiet", "clean"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, "");
+
+  // The output of a script is that of a command, as with Xcode.
+  const std::string names =
+      copyProjectWithScript("echo from-script\nexit 1\n");
+  result = build(names, args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "from-script\n");
+  CHECK_NOT_CONTAINS(result.out, "PhaseScriptExecution");
+  CHECK_EQ(result.err, "** BUILD FAILED **\n\n");
+}
+
 TEST("clean does not remove the sources") {
   const std::string dir = harness::copyProject("tool");
 
