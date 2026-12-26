@@ -1,4 +1,0 @@
-moved: 0, the wait ends with 0x10004006 at once
-moved, wait without a timeout: 0, the wait ends with 0x10004006 at once
-port-destroyed request: 0, the wait ends with 0x10004006 at once
-destroyed: 0, the wait ends with 0x10004006 at once

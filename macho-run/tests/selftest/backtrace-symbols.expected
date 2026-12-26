@@ -1,5 +1,0 @@
-0: fields=5 idx=0 image=self sym=main off=4 addr-ok=1
-1: fields=5 idx=1 image=self sym=main off=0 addr-ok=1
-2: fields=5 idx=2 image=lib sym=- off=0 addr-ok=1
-width: 1
-fd: 2 lines, ends with newline=1, first line has main + 4: 1

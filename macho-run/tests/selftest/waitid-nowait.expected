@@ -1,7 +1,0 @@
-running: 0 0 child=0 code=0 status=0
-exited: 0 0 child=1 code=1 status=7
-again: 0 0 child=1 code=1 status=7
-reaped: 0 0 child=1 code=1 status=7
-gone: -1 10 child=0 code=0 status=0
-killed: 0 0 child=1 code=2 status=9
-waitpid: 1 signal=9

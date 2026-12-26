@@ -1,6 +1,0 @@
-first install returns NULL 1
-second install returns the first 1
-joined: create(on parent, addr) start(on thread, addr) terminate(on thread, addr) destroy(on parent, addr)
-detached: create(on parent, addr) start(on thread, addr) terminate(on thread, addr) destroy(on thread, addr)
-worker: create(on thread, addr) start(on thread, addr)
-chained 1

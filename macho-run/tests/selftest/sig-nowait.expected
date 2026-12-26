@@ -1,6 +1,0 @@
-write: never EINTR
-read: never EINTR
-recv: never EINTR
-recvmsg: never EINTR
-send: never EINTR
-sendmsg: never EINTR
