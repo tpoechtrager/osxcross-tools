@@ -1070,6 +1070,12 @@ script_check() {
   got=$("$MACHO_RUN_LOADER" $RUN_OPT "$S" 2>&1); rc=$?
   [ $rc = 118 ] && echo "$got" | grep -q 'is not a macOS program' || { echo "FAIL script, host interpreter: $rc $got"; fail=$((fail+1)); }
 }
+# fat_ready NAME ARCH...: whether the universal program NAME with these parts can be built (or was, on another host).
+fat_ready() {
+  local name=$1 why
+  shift
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || why=$("$B/tests/have-runtime.sh" "$@") || { echo "limit $name: skipped, $why"; return 1; }
+}
 [ "$1" = -v ] && VERBOSE=1
 # Reference output of print.c from the host compiler.
 ${HOSTCC:-cc} -w -o "$OUT/print.host" "$TS/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
@@ -1809,7 +1815,7 @@ if [ $MACHO_RUN_ARCH = arm64_32 ]; then
 [ $rc = 0 ] && grep -q '^chained32: done$' "$OUT/chained32.out" \
   || { echo "FAIL chained32: exit $rc: $(head -3 "$OUT/chained32.out" "$OUT/chained32.err" | tr '\n' ' ')"; fail=$((fail+1)); }
 fi
-if [ $MACHO_RUN_ARCH = x86_64 ]; then
+if [ $MACHO_RUN_ARCH = x86_64 ] && fat_ready fatarch armv7 arm64 x86_64:ios-sim; then
 # A universal binary (armv7, arm64, x86_64; the exit code names the slice that ran): without options the
 # emulator takes the 32-bit ARM slice, --native the slice of the host, --arch the named one.
 [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true
@@ -1828,7 +1834,7 @@ for t in $FAT; do
   [ $rc = $want ] || { echo "FAIL fatarch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
 done
 fi
-if [ $MACHO_RUN_ARCH = arm64_32 ]; then
+if [ $MACHO_RUN_ARCH = arm64_32 ] && fat_ready fatwatch armv7k arm64_32; then
 # A universal watchOS binary (armv7k, arm64_32): without options the emulator takes the 32-bit ARM slice, --native
 # the arm64_32 one (an aarch64 host), --arch the named one.
 [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true
@@ -1847,7 +1853,7 @@ for t in $FAT; do
   [ $rc = $want ] || { echo "FAIL fatwatch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatwatch.err")"; fail=$((fail+1)); }
 done
 fi
-if [ $MACHO_RUN_ARCH = i386 ]; then
+if [ $MACHO_RUN_ARCH = i386 ] && fat_ready fatarch x86_64:ios-sim i386; then
 # A universal binary with i386 and x86_64 (the exit code names the slice that ran): without options the emulator
 # takes x86_64, --arch i386 and an i386 processor (--cpu) take i386. One with only i386 runs its i386 slice.
 [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] && LIPO=true

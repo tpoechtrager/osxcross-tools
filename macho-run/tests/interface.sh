@@ -16,6 +16,12 @@ esac
 mkdir -p "$OUT"
 
 if [ "${INTERFACE_PREBUILT:-0}" != 1 ]; then
+  ready=
+  for a in $ARCHS; do
+    if why=$("$B/tests/have-runtime.sh" "$a"); then ready="$ready $a"; else echo "interface: $a skipped, $why"; fi
+  done
+  ARCHS=$ready
+  [ -n "$ARCHS" ] || exit 0
   echo 'int main(void) { return 42; }' > "$OUT/main.c"
   for a in $ARCHS; do
     case $a in x86_64) platform=ios-sim ;; i386) platform=macos ;; *) platform=ios ;; esac

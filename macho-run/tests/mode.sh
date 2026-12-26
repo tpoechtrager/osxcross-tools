@@ -30,6 +30,7 @@ build() { # name arch platform source [link options]
       -o "$OUT/$name" "$OUT/$name.o" || { echo "mode: cannot build $name"; exit 1; }
 }
 if [ "${MODE_PREBUILT:-0}" != 1 ]; then
+  why=$("$B/tests/have-runtime.sh" x86_64:ios-sim i386 arm64 arm64:macos arm64_32 armv7) || { echo "mode: skipped, $why"; exit 0; }
   S=$B/tests/selftest
   build x86_64 x86_64 ios-sim "$S/mode.c"
   build i386 i386 macos "$S/mode.c" -pagezero_size 0x10000
