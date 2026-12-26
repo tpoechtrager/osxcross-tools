@@ -103,6 +103,7 @@ Put the directory of `xc-project-build` in front of that of OSXCross in your `PA
 - **Languages:** a target with Swift, Metal or `mig` (`.defs`) files cannot be built.  
   The build stops with an error that names the file.
 - **Resources:** storyboards, `.xib` files and asset catalogs are copied, but not compiled.  
+  Only the app icon of an asset catalog is used.  
   An app cannot use them in this form. The build prints a warning for each of them.
 - **Targets:** UI tests, system, driver and kernel extensions, watchOS 2 apps, iMessage apps, App  
   Clips and legacy targets cannot be built. The build stops with an error.

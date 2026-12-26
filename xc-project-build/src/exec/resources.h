@@ -19,11 +19,19 @@
 #include <string>
 #include <vector>
 
+#include "settings/table.h"
+
 namespace exec {
 
 // builtin-xcstringstool compile --output-directory <dir> <catalog>
 bool runStringCatalog(const std::vector<std::string> &args,
                       std::string &error);
+
+// builtin-actool <catalog> --compile <dir> --app-icon <name>
+// --output-partial-info-plist <file>: the icon, and a property list with the
+// keys that the Info.plist gets for it.
+bool runAppIcon(const std::vector<std::string> &args,
+                const settings::Table &table, std::string &error);
 
 } // namespace exec
 

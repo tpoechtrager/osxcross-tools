@@ -9,6 +9,11 @@
   Other files are copied without a change. This includes files that an app needs in a compiled form:  
   asset catalogs, storyboards, `.xib` files and Core Data models.  
   The build prints a warning for each of them.
+- **App icon:** of an asset catalog, only the icon set of `ASSETCATALOG_COMPILER_APPICON_NAME` is used.  
+  For macOS it becomes `<name>.icns`, for iOS the PNG files of 60, 76 and 83.5 points,  
+  with the `Info.plist` keys of Apple's `actool`. No `Assets.car` is made.  
+  A set with only one large image (Xcode 14 and later) cannot be scaled, and you get a warning.  
+  iOS was not tested on a device.
 - **Actions:** only `build` and `clean` work. You cannot run tests or create archives.
 - **Platforms:** Mac Catalyst is not supported.
 - **Destinations:** you can choose a platform and an architecture, but not a certain device or simulator.  

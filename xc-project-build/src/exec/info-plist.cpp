@@ -572,6 +572,7 @@ bool processInfoPlist(const std::vector<std::string> &args,
   std::string productType;
   std::vector<std::string> requiredArchs;
   bool expandSettings = false;
+  std::vector<std::string> additionalFiles;
 
   for (size_t i = 0; i < args.size(); ++i) {
     const std::string &arg = args[i];
@@ -593,6 +594,8 @@ bool processInfoPlist(const std::vector<std::string> &args,
       productType = args[++i];
     } else if (arg == "-scanforprivacyfile" && hasValue) {
       ++i;
+    } else if (arg == "-additionalcontentfile" && hasValue) {
+      additionalFiles.push_back(args[++i]);
     } else if (!arg.empty() && arg[0] != '-' && source.empty()) {
       source = arg;
     } else {
@@ -649,6 +652,22 @@ bool processInfoPlist(const std::vector<std::string> &args,
 
   removeKeys(dict, platform);
   addInfoPlistKeys(dict, table, platform, requiredArchs);
+
+  // Such as the keys of the app icon, which replace those of the source
+  // (measured with Xcode 27.3).
+  for (const std::string &file : additionalFiles) {
+    util::Bytes content;
+    plist::Value more;
+
+    if (!util::readFile(file, content) ||
+        !plist::parse(util::toString(content), more) || !more.isDict()) {
+      error = "unable to read the property list '" + file + "'";
+      return false;
+    }
+
+    for (size_t i = 0; i < more.size(); ++i)
+      dict.set(more.keys[i], more.values[i]);
+  }
 
   const bool binary = format == "binary" ||
                       (format.empty() && text.compare(0, 6, "bplist") == 0);

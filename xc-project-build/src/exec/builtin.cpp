@@ -427,6 +427,9 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
   if (name == "builtin-xcstringstool")
     return runStringCatalog(c, error);
 
+  if (name == "builtin-actool")
+    return runAppIcon(c, table, error);
+
   if (name == "builtin-infoPlistUtility")
     return processInfoPlist(std::vector<std::string>(c.begin() + 1, c.end()),
                             table, error);

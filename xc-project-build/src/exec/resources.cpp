@@ -17,6 +17,7 @@
 
 #include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
+#include "common/formats/resources/icns.h"
 #include "plan/resources.h"
 
 namespace exec {
@@ -75,6 +76,50 @@ bool runStringCatalog(const std::vector<std::string> &args,
   }
 
   return true;
+}
+
+bool runAppIcon(const std::vector<std::string> &args,
+                const settings::Table &table, std::string &error) {
+  const std::string name = getOption(args, "--app-icon");
+  const std::string dir = getOption(args, "--compile");
+  const std::string partial = getOption(args, "--output-partial-info-plist");
+
+  if (args.size() < 2 || name.empty() || dir.empty() || partial.empty()) {
+    error = "builtin-actool: missing arguments";
+    return false;
+  }
+
+  const std::string set = plan::findIconSet(args[1], name);
+  std::vector<std::string> warnings;
+  const resources::IconSelection selection =
+      plan::selectIconFiles(set, name, table, warnings, error);
+
+  if (!error.empty())
+    return false;
+
+  std::vector<resources::IcnsElement> elements;
+
+  for (const resources::IconSelection::File &file : selection.files) {
+    util::Bytes data;
+
+    if (!util::readRegularFile(util::joinPath(set, file.source), data)) {
+      error = "unable to read '" + util::joinPath(set, file.source) + "'";
+      return false;
+    }
+
+    if (file.name.empty())
+      elements.push_back({file.type, util::toString(data)});
+    else if (!writeOutput(util::joinPath(dir, file.name),
+                          util::toString(data), error))
+      return false;
+  }
+
+  if (!elements.empty() &&
+      !writeOutput(util::joinPath(dir, name + ".icns"),
+                   resources::writeIcns(elements), error))
+    return false;
+
+  return writeOutput(partial, plist::writeXML(selection.infoPlist), error);
 }
 
 } // namespace exec

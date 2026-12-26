@@ -282,6 +282,8 @@ struct Planner {
   std::vector<Step> steps;
   std::vector<std::string> warnings;
   std::set<std::string> madeDirs;
+  // The property list with the Info.plist keys of the app icon.
+  std::string appIconPlist;
   // Folders of the product that something is copied into.
   std::set<std::string> usedDirs;
   // The module maps in the directory of intermediate files.
@@ -1525,6 +1527,9 @@ struct Planner {
       return;
     }
 
+    if (util::endsWith(source, ".xcassets"))
+      takeAppIcon(source, folder);
+
     if (!copyPropertyList(source, dir))
       addCopy("CpResource", source, dir, /*phase=*/false, /*framework=*/false);
   }
@@ -1559,6 +1564,54 @@ struct Planner {
 
     for (const std::string &file : files)
       copyPropertyList(file, addLanguage(folder, file));
+  }
+
+  // The app icon set that the target names, if it makes an app and this
+  // catalog has it; empty otherwise.
+  std::string findAppIcon(const std::string &catalog) const {
+    const std::string name = table.get("ASSETCATALOG_COMPILER_APPICON_NAME");
+
+    if (name.empty() || !util::startsWith(table.get("PRODUCT_TYPE"),
+                                          "com.apple.product-type.application"))
+      return std::string();
+
+    return findIconSet(catalog, name);
+  }
+
+  void takeAppIcon(const std::string &catalog, const std::string &folder) {
+    const std::string set = findAppIcon(catalog);
+
+    if (set.empty() || !appIconPlist.empty())
+      return;
+
+    const std::string name = table.get("ASSETCATALOG_COMPILER_APPICON_NAME");
+    std::vector<std::string> found;
+    std::string error;
+    const resources::IconSelection selection =
+        selectIconFiles(set, name, table, found, error);
+
+    for (const std::string &warning : found)
+      warn(warning + " (in target '" + target.name + "' from project '" +
+           project.name + "')");
+
+    if (error.empty() && selection.files.empty())
+      return;
+
+    appIconPlist = util::joinPath(table.get("TARGET_TEMP_DIR"),
+                                  "assetcatalog_generated_info.plist");
+    Step &step = addStep("CompileAssetCatalog",
+                         getTitlePath(folder) + " " + getTitlePath(catalog));
+    step.command = {"builtin-actool", catalog, "--compile", folder,
+                    "--app-icon", name, "--output-partial-info-plist",
+                    appIconPlist};
+    step.error = error;
+    step.inputs = {util::joinPath(set, "Contents.json")};
+
+    for (const resources::IconSelection::File &file : selection.files)
+      step.inputs.push_back(util::joinPath(set, file.source));
+
+    step.outputs = getIconOutputs(selection, name, folder);
+    step.outputs.push_back(appIconPlist);
   }
 
   void copyResources(const project::BuildPhase &phase) {
@@ -1779,6 +1832,11 @@ struct Planner {
 
     if (table.get("PLATFORM_NAME") == "iphoneos" && !archs.empty())
       append(c, {"-requiredArchitecture", archs[0]});
+
+    if (!appIconPlist.empty()) {
+      append(c, {"-additionalcontentfile", appIconPlist});
+      step.inputs.push_back(appIconPlist);
+    }
 
     append(c, {"-o", output});
   }
@@ -2433,8 +2491,17 @@ struct Planner {
 
         if (needsOtherTool(type) || suffix == "icon" ||
             suffix == "rcproject") {
-          warn("warning: " + path + ": " + type + " is not compiled, " +
-               (sources ? "it is left out" : "it is copied as it is") + where);
+          std::string how =
+              sources ? "it is left out" : "it is copied as it is";
+
+          if (!sources && type == "folder.assetcatalog" &&
+              !findAppIcon(path).empty())
+            how = "only the app icon '" +
+                  table.get("ASSETCATALOG_COMPILER_APPICON_NAME") +
+                  "' is taken from it, and it is copied as it is";
+
+          warn("warning: " + path + ": " + type + " is not compiled, " + how +
+               where);
           continue;
         }
 
