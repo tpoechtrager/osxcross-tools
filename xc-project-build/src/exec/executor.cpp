@@ -29,6 +29,7 @@
 #include "common/base/util/text.h"
 #include "common/crypto/md5.h"
 #include "exec/build-directory.h"
+#include "exec/install.h"
 #include "exec/builtin.h"
 #include "exec/state.h"
 
@@ -943,8 +944,14 @@ bool prepareBuild(const std::vector<Target> &targets, BuildLock &lock,
         return false;
     }
 
-    if (attempt && lost.empty())
+    if (attempt && lost.empty()) {
+      for (const Target &target : targets) {
+        if (!clearProductPath(target.table, error))
+          return false;
+      }
+
       return true;
+    }
 
     lost.clear();
 
@@ -987,6 +994,10 @@ bool cleanBuild(const std::vector<Target> &targets,
 
     for (const char *name : {"SYMROOT", "OBJROOT", "CONFIGURATION_BUILD_DIR",
                              "TARGET_BUILD_DIR"}) {
+      if (std::string(name) == "TARGET_BUILD_DIR" &&
+          target.table.isYes("DEPLOYMENT_LOCATION"))
+        continue;
+
       const std::string dir = target.table.get(name);
 
       if (!dir.empty())

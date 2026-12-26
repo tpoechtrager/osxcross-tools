@@ -20,9 +20,11 @@
 #include <string>
 #include <vector>
 
+#include <grp.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
+#include "build/install.h"
 #include "common/base/util/file.h"
 #include "project/workspace.h"
 #include "sdk/sdk.h"
@@ -128,6 +130,8 @@ bool selectTargets(const Options &options,
   request.user = user ? user : "";
   request.home = home ? home : "";
   request.nativeArch = getNativeArch();
+  const struct group *primary = getgrgid(getgid());
+  request.group = primary ? primary->gr_name : std::to_string(getgid());
 
   for (char **entry = environ; *entry; ++entry) {
     const std::string variable = *entry;
@@ -224,12 +228,20 @@ bool selectTargets(const Options &options,
       return false;
     }
 
+    // An action that installs builds what the scheme archives, for every
+    // architecture, like Xcode for "Any Mac".
+    const bool installs = build::isInstallAction(request.action);
+
     if (request.configuration.empty())
-      request.configuration = selection.scheme->launchConfiguration;
+      request.configuration = installs
+                                  ? selection.scheme->archiveConfiguration
+                                  : selection.scheme->launchConfiguration;
     else
       checkConfiguration(container.projects[0], /*warn=*/false, selection);
 
-    request.activeArchOnly = true;
+    request.scheme = selection.scheme->name;
+    request.activeArchOnly = !installs;
+    request.genericDestination = installs;
 
     if (request.derivedDataPath.empty())
       request.derivedDataPath =
@@ -238,7 +250,8 @@ bool selectTargets(const Options &options,
                              build::getDerivedDataName(container.path));
 
     for (const project::BuildableReference *buildable :
-         selection.scheme->getBuildables(project::RUN)) {
+         selection.scheme->getBuildables(installs ? project::ARCHIVE
+                                                  : project::RUN)) {
       SelectedTarget selected;
 
       if (!resolveBuildable(container, *selection.scheme, *buildable,
@@ -364,8 +377,12 @@ bool applyDestination(const std::string &destination, Selection &selection,
         std::make_pair("SDKROOT", found.canonicalName));
     // A scheme builds the active architecture of a destination; a generic
     // one has none, like "Any iOS Device".
-    selection.request.activeArchOnly = selection.scheme && !generic;
-    selection.request.genericDestination = generic;
+    const bool installs =
+        build::isInstallAction(selection.request.action);
+    selection.request.activeArchOnly =
+        selection.scheme && !generic && !installs;
+    selection.request.genericDestination =
+        generic || (selection.scheme && installs);
 
     if (!arch.empty())
       selection.request.nativeArch = arch;

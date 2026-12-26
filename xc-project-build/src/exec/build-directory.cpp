@@ -39,6 +39,12 @@ std::vector<std::string> getBuildDirectories(const settings::Table &table) {
   const std::string objRoot = table.get("OBJROOT");
 
   for (const char *name : {"CONFIGURATION_BUILD_DIR", "TARGET_BUILD_DIR"}) {
+    // With DEPLOYMENT_LOCATION it is in DSTROOT or OBJROOT. DSTROOT is not
+    // ours: it gets no mark, and clean leaves it.
+    if (std::string(name) == "TARGET_BUILD_DIR" &&
+        table.isYes("DEPLOYMENT_LOCATION"))
+      continue;
+
     const std::string dir = table.get(name);
 
     if (!util::startsWith(dir + "/", dirs[0] + "/") &&

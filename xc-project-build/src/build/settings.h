@@ -63,6 +63,10 @@ struct Request {
   std::string user;
   std::string home;
   std::string nativeArch; // the architecture of this machine
+  std::string group;      // the primary group of the user
+  // With -scheme, its name: an action that installs builds into
+  // ArchiveIntermediates/<scheme> of the derived data.
+  std::string scheme;
   // Builds of a scheme build only nativeArch if ONLY_ACTIVE_ARCH is YES,
   // as Xcode does for the run destination "My Mac".
   bool activeArchOnly;

@@ -7,10 +7,12 @@
 - [Exit statuses](#exit-statuses)
 
 ```text
-xc-project-build [options] [<setting>=<value>...] [build] [clean]
+xc-project-build [options] [<setting>=<value>...] [<action>...]
 ```
 
-Without an action, `xc-project-build` builds. Several actions run in the given order.
+The actions are `build`, `clean`, `install` and `installhdrs`  
+([Installing](installing.md)). Without an action, `xc-project-build` builds.  
+Several actions run in the given order.
 
 ## What to build
 

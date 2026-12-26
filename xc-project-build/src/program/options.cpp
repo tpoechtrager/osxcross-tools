@@ -27,7 +27,8 @@ namespace {
 
 const char *const Actions[] = {
     "build",      "build-for-testing", "analyze", "archive", "test",
-    "test-without-building", "install", "installsrc", "clean", "docbuild",
+    "test-without-building", "install", "installhdrs", "installsrc", "clean",
+    "docbuild",
 };
 
 bool isYesOrNo(const std::string &value) {

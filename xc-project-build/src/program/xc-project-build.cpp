@@ -25,6 +25,7 @@
 
 #include <unistd.h>
 
+#include "build/install.h"
 #include "build/settings.h"
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
@@ -95,7 +96,7 @@ void printUsage(std::ostream &out, const std::string &name) {
 // The full help: the usage and the options.
 void printHelp(std::ostream &out, const std::string &name) {
   printUsage(out, name);
-  out << "\nBuild actions: build (default), clean\n"
+  out << "\nBuild actions: build (default), clean, install, installhdrs\n"
          "\nOptions:\n"
          "  -configuration <name>      build this configuration\n"
          "  -sdk <sdkname>|<sdkpath>   build with this SDK\n"
@@ -416,9 +417,7 @@ getProducts(const project::Project &project, const build::Request &request) {
     product.reference = target->productReference;
 
     if (!product.reference.empty())
-      product.productPath =
-          util::joinPath(settings.table.get("TARGET_BUILD_DIR"),
-                         settings.table.get("FULL_PRODUCT_NAME"));
+      product.productPath = build::getProductPath(settings.table);
 
     product.definesModule = settings.table.isYes("DEFINES_MODULE");
     product.productHeaders =
@@ -598,8 +597,7 @@ bool makeTargets(const project::Container &container,
       const settings::Table &table = nodeSettings[dependency].table;
       graph::TargetProduct &product = nodeProducts[other.target->id];
       product.productName = table.get("PRODUCT_NAME");
-      product.productPath = util::joinPath(table.get("TARGET_BUILD_DIR"),
-                                           table.get("FULL_PRODUCT_NAME"));
+      product.productPath = build::getProductPath(table);
       product.foreign = true;
     }
 
@@ -804,9 +802,23 @@ getReferencedFiles(const project::Container &container,
   return files;
 }
 
-// Runs the actions build and clean in the order of the command line.
-int build(const Options &options, const project::Container &container,
-          const Selection &selection, CompileCommands &commands) {
+// The actions that build the targets.
+bool isBuildAction(const std::string &action) {
+  return action == "build" || build::isInstallAction(action);
+}
+
+// The name of an action in the line with its result.
+std::string getResultName(const std::string &action) {
+  if (action == "install")
+    return "INSTALL";
+  if (action == "installhdrs")
+    return "INSTALL HEADERS";
+  return "BUILD";
+}
+
+// Runs the actions in the order of the command line.
+int runActions(const Options &options, const project::Container &container,
+               const Selection &selection, CompileCommands &commands) {
   std::vector<exec::Target> targets;
 
   if (!makeTargets(container, selection, targets))
@@ -853,7 +865,8 @@ int build(const Options &options, const project::Container &container,
       return FAILED;
 
     if (!checkSigning(targets) || !checkSteps(targets)) {
-      std::cerr << "** BUILD FAILED **\n\n" << std::flush;
+      std::cerr << "** " << getResultName(action) << " FAILED **\n\n"
+                << std::flush;
       return FAILED;
     }
 
@@ -861,7 +874,8 @@ int build(const Options &options, const project::Container &container,
 
     if (!exec::prepareBuild(targets, lock, error)) {
       printError(error);
-      std::cerr << "** BUILD FAILED **\n\n" << std::flush;
+      std::cerr << "** " << getResultName(action) << " FAILED **\n\n"
+                << std::flush;
       return FAILED;
     }
 
@@ -871,7 +885,8 @@ int build(const Options &options, const project::Container &container,
 
     if (failures.empty()) {
       if (!options.quiet)
-        std::cout << "** BUILD SUCCEEDED **\n\n" << std::flush;
+        std::cout << "** " << getResultName(action) << " SUCCEEDED **\n\n"
+                  << std::flush;
 
       continue;
     }
@@ -879,11 +894,13 @@ int build(const Options &options, const project::Container &container,
     // Apple's xcodebuild prints the result of a failed build to stderr,
     // that of a successful one to stdout (measured with m3-err).
     if (options.quiet) {
-      std::cerr << "** BUILD FAILED **\n\n" << std::flush;
+      std::cerr << "** " << getResultName(action) << " FAILED **\n\n"
+                << std::flush;
       return FAILED;
     }
 
-    std::cerr << "** BUILD FAILED **\n\n\nThe following build commands "
+    std::cerr << "** " << getResultName(action)
+              << " FAILED **\n\n\nThe following build commands "
                  "failed:\n";
 
     for (const std::string &failure : failures)
@@ -991,9 +1008,8 @@ int run(int argc, char **argv) {
       options.dryRun || (!options.showBuildSettings &&
                          !options.showDestinations &&
                          (options.actions.empty() ||
-                          std::find(options.actions.begin(),
-                                    options.actions.end(),
-                                    "build") != options.actions.end()));
+                          std::any_of(options.actions.begin(),
+                                      options.actions.end(), isBuildAction)));
 
   if (builds && !checkXCConfig(options.xcconfig, container))
     return FAILED;
@@ -1061,9 +1077,10 @@ int run(int argc, char **argv) {
 
   if (!options.dryRun) {
     for (const std::string &action : options.actions) {
-      if (action != "build" && action != "clean") {
+      if (!isBuildAction(action) && action != "clean") {
         std::cerr << getOwnName(argv[0]) << ": error: the action '" << action
-                  << "' is not supported; only build and clean are"
+                  << "' is not supported; only build, clean, install "
+                     "and installhdrs are"
                   << std::endl;
         return USAGE_ERROR;
       }
@@ -1087,7 +1104,7 @@ int run(int argc, char **argv) {
       return SOFTWARE_ERROR;
     }
 
-    const int status = build(options, container, each, commands);
+    const int status = runActions(options, container, each, commands);
 
     if (status != SUCCEEDED)
       return status;

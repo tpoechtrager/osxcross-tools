@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "build/defaults.h"
+#include "build/install.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
@@ -141,6 +142,8 @@ void pushEnvironment(const project::Project &project,
                      const Request &request, settings::Table &table) {
   table.push("HOME", settings::escapeValue(request.home));
   table.push("USER", request.user);
+  table.push("INSTALL_OWNER", "$(USER)");
+  table.push("INSTALL_GROUP", request.group);
   table.push("ACTION", request.action);
   table.push("CONFIGURATION", configuration);
   table.push("PROJECT", settings::escapeValue(project.name));
@@ -176,6 +179,9 @@ void pushDerivedData(const Request &request, settings::Table &table) {
   table.push("SYMROOT", path + "/Build/Products");
   table.push("OBJROOT", path + "/Build/Intermediates.noindex");
   table.push("SHARED_PRECOMPS_DIR", "$(OBJROOT)/PrecompiledHeaders");
+
+  if (isInstallAction(request.action) && !request.scheme.empty())
+    pushArchiveDerivedData(request.derivedDataPath, request.scheme, table);
 }
 
 // The levels from the project up to the command line.
@@ -461,6 +467,7 @@ bool makeSettings(const project::Project &project,
     pushSDKSettings(result.sdk, table);
 
   pushDerivedSettings(table);
+  pushInstallSettings(request.action, !target.productType.empty(), table);
 
   // A scheme of a device platform builds for any device of the platform,
   // like Xcode for "Any iOS Device", which has no active architecture.

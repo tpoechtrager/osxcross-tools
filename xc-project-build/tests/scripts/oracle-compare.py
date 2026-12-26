@@ -63,6 +63,8 @@ SDK_SETTINGS = ("SDKROOT", "LLVM_TARGET_TRIPLE_OS_VERSION")
 # than the one of the measurements. Only whether both have them counts.
 SDK_BUILD_SETTINGS = ("SDK_PRODUCT_BUILD_VERSION",
                       "PLATFORM_PRODUCT_BUILD_VERSION")
+# The primary group of the user, "staff" on macOS.
+HOST_SETTINGS = ("INSTALL_GROUP",)
 MAC_DERIVED = "/Users/tester/oc-xcodebuild.noindex/dd/"
 MAC_XCODE = ("/Users/tester/oc-xcodebuild.noindex/Xcode.app/Contents/"
              "Developer/")
@@ -167,7 +169,7 @@ class Report:
                     key in SDK_SETTINGS or key.endswith("_DEPLOYMENT_TARGET")
                     or (other_sdk and key.startswith("SDK_"))):
                 skipped += 1
-            elif a == o or key in SDK_BUILD_SETTINGS:
+            elif a == o or key in SDK_BUILD_SETTINGS + HOST_SETTINGS:
                 same += 1
             else:
                 different += 1

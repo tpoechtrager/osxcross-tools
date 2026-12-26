@@ -27,6 +27,7 @@
 #include "common/base/plist/openstep.h"
 #include "common/base/plist/plist.h"
 #include "build/defaults.h"
+#include "build/install.h"
 #include "common/base/util/file.h"
 #include "common/base/util/glob.h"
 #include "common/base/util/text.h"
@@ -352,6 +353,8 @@ struct Planner {
           const std::map<std::string, graph::TargetProduct> &all)
       : project(p), target(t), table(s), products(all) {}
 
+  bool isDeployment() const { return isYes(table, "DEPLOYMENT_LOCATION"); }
+
   Step &addStep(const std::string &kind, const std::string &title) {
     Step step;
     step.kind = kind;
@@ -367,7 +370,7 @@ struct Planner {
 
     // Apple's log creates the directory of the products before all
     // targets, not in the target that needs it first.
-    if (dir == table.get("TARGET_BUILD_DIR")) {
+    if (dir == table.get("TARGET_BUILD_DIR") && !isDeployment()) {
       Step &step = addStep("CreateBuildDirectory", getTitlePath(dir));
       step.global = true;
       step.dir = table.get("PROJECT_FILE_PATH");
@@ -1415,8 +1418,11 @@ struct Planner {
       // TARGET_BUILD_DIR, as in Apple's log.
       const std::string source =
           getPath(project, table, file->fileRef);
+      // An installed one is below DSTROOT, also with SKIP_INSTALL.
       const std::string dir =
-          folder[0] == '/' ? table.get("TARGET_BUILD_DIR") + folder
+          folder[0] == '/' ? table.get(isDeployment() ? "INSTALL_ROOT"
+                                                      : "TARGET_BUILD_DIR") +
+                                 folder
                            : util::joinPath(table.get("TARGET_BUILD_DIR"),
                                             folder);
 
@@ -1968,7 +1974,7 @@ struct Planner {
 
   // The links of a framework with versions: Versions/Current and one for
   // each folder and the executable.
-  void linkFramework() {
+  void linkFramework(bool withExecutable = true) {
     // A shallow framework has no versions: its folder is the wrapper.
     if (table.get("VERSIONS_FOLDER_PATH").empty() ||
         getWrapperDir().empty() ||
@@ -1993,7 +1999,8 @@ struct Planner {
         names.push_back(util::getBaseName(dir));
     }
 
-    names.push_back(table.get("EXECUTABLE_NAME"));
+    if (withExecutable)
+      names.push_back(table.get("EXECUTABLE_NAME"));
 
     for (const std::string &name : names)
       addSymLink(util::joinPath(wrapper, name), "Versions/Current/" + name);
@@ -2019,6 +2026,98 @@ struct Planner {
     Step &step = addStep("Touch", getTitlePath(wrapper));
     step.command = {"/usr/bin/touch", "-c", wrapper};
     step.barrier = true;
+  }
+
+  // The link in the directory of the products to a product that is built
+  // somewhere else.
+  void linkProduct() {
+    const std::string name = table.get("FULL_PRODUCT_NAME");
+    const std::string dir = table.get("BUILT_PRODUCTS_DIR");
+    const std::string target =
+        util::joinPath(table.get("TARGET_BUILD_DIR"), name);
+
+    if (!isDeployment() || name.empty() || !table.get("TEST_HOST").empty() ||
+        util::getDirName(target) == dir)
+      return;
+
+    addSymLink(util::joinPath(dir, name), getRelativePath(target, dir));
+  }
+
+  // path as seen from the directory dir; both are absolute.
+  static std::string getRelativePath(const std::string &path,
+                                     const std::string &dir) {
+    const std::string from = platform::getAbsolutePath(dir) + "/";
+    const std::string to = platform::getAbsolutePath(path);
+    size_t common = 0;
+
+    for (size_t i = 0; i < from.size() && i < to.size() && from[i] == to[i];
+         ++i) {
+      if (from[i] == '/')
+        common = i + 1;
+    }
+
+    std::string result;
+
+    for (size_t i = common; i < from.size(); ++i) {
+      if (from[i] == '/')
+        result += "../";
+    }
+
+    return result + to.substr(common);
+  }
+
+  // An installed product gets INSTALL_OWNER, INSTALL_GROUP and
+  // INSTALL_MODE_FLAG. Without root, another owner fails here, as with
+  // Xcode.
+  void setPermissions() {
+    if (!isYes(table, "DEPLOYMENT_POSTPROCESSING"))
+      return;
+
+    const std::string wrapper = getWrapperDir();
+    const std::string path =
+        !wrapper.empty() ? wrapper
+                         : util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                          table.get("EXECUTABLE_PATH"));
+    std::string owner = table.get("INSTALL_OWNER");
+    const std::string group = table.get("INSTALL_GROUP");
+    const std::string mode = table.get("INSTALL_MODE_FLAG");
+
+    if (!group.empty())
+      owner += ":" + group;
+
+    const auto add = [&](const char *kind, const char *tool,
+                         const std::string &value) {
+      if (value.empty())
+        return;
+
+      Step &step = addStep(kind, value + " " + getTitlePath(path));
+      step.command = {tool, "-R", value, path};
+      step.barrier = true;
+      step.afterChanges = true;
+    };
+
+    add("SetOwnerAndGroup", "chown", owner);
+    add("SetMode", "chmod", mode);
+  }
+
+  // installhdrs copies the headers and module maps of a target, and nothing
+  // is compiled.
+  void planHeaders() {
+    writeModuleMaps();
+
+    for (const project::BuildPhase *phase :
+         graph::getPhases(project, target)) {
+      if (phase->type == project::HEADERS && runsInThisBuild(*phase))
+        copyHeaders(*phase);
+    }
+
+    copyModuleMaps();
+
+    if (!getWrapperDir().empty() && !usedDirs.empty()) {
+      linkProduct();
+      linkFramework(/*withExecutable=*/false);
+      touchWrapper();
+    }
   }
 
   // A path of a script phase; a relative one is in SRCROOT, where the script
@@ -2821,11 +2920,6 @@ struct Planner {
            "not preprocessed" +
            getWhere());
 
-    if (isYes(table, "DEPLOYMENT_LOCATION"))
-      warn("warning: DEPLOYMENT_LOCATION has no effect, the product stays in "
-           "the build directory" +
-           getWhere());
-
     if (!table.get("TOOLCHAINS").empty())
       warn("warning: TOOLCHAINS has no effect, the build runs the tools that "
            "xcrun finds" +
@@ -2839,6 +2933,11 @@ struct Planner {
   }
 
   void plan() {
+    if (table.get("ACTION") == "installhdrs") {
+      planHeaders();
+      return;
+    }
+
     for (const project::BuildPhase *phase :
          graph::getPhases(project, target)) {
       if ((phase->type == project::SOURCES ||
@@ -2910,8 +3009,10 @@ struct Planner {
     processInfoPlist();
 
     if (linked) {
+      linkProduct();
       linkFramework();
       strip();
+      setPermissions();
       codeSign();
       touchWrapper();
     }
@@ -2977,11 +3078,11 @@ getProductHeaders(const project::Project &project,
   // "mylib" for include/mylib (measured with dylib, static-lib and
   // multi-target). An app has them in <WRAPPER_NAME>/Headers (measured
   // with m3-hmapdeps).
+  const std::string dir = util::getDirName(build::getProductPath(table));
   const std::string wrapper =
       table.get("WRAPPER_NAME").empty()
-          ? table.get("TARGET_BUILD_DIR")
-          : util::joinPath(table.get("TARGET_BUILD_DIR"),
-                           table.get("WRAPPER_NAME"));
+          ? dir
+          : util::joinPath(dir, table.get("WRAPPER_NAME"));
 
   // The copies go to Versions/A/Headers of a framework with versions;
   // the overlay has the path through the link Headers.

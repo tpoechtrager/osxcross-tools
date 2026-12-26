@@ -14,6 +14,7 @@ LIB_SRCS = \
   sdk/sdk.cpp \
   build/defaults.cpp \
   build/settings.cpp \
+  build/install.cpp \
   graph/graph.cpp \
   graph/header-maps.cpp \
   plan/flags.cpp \
@@ -23,6 +24,7 @@ LIB_SRCS = \
   exec/resources.cpp \
   exec/builtin.cpp \
   exec/build-directory.cpp \
+  exec/install.cpp \
   exec/state.cpp \
   exec/executor.cpp \
   program/options.cpp \

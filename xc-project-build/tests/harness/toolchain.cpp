@@ -77,6 +77,7 @@ std::string makeFakeToolchain() {
       "  echo object > \"$out\" ;;\n"
       "libtool|lipo) echo binary > \"$out\" ;;\n"
       "dsymutil) mkdir -p \"$out/Contents/Resources/DWARF\" ;;\n"
+      "strip) ;;\n"
       "*) echo \"fake xcrun: unknown tool $tool\" >&2; exit 1 ;;\n"
       "esac\n",
       0755));

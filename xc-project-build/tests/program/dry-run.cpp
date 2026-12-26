@@ -77,17 +77,19 @@ TEST("-dry-run creates the products directory once") {
                                      "/build/Release (in target");
 }
 
-TEST("actions other than build and clean are not supported") {
-  const ut::RunResult result = runIn("tool", {"archive"});
+TEST("an action that is not supported is an error") {
+  const ut::RunResult result = runIn("tool", {"test"});
   CHECK_EQ(result.exitCode, 64);
-  CHECK_EQ(result.err, "xc-project-build: error: the action 'archive' is not "
-                       "supported; only build and clean are\n");
+  CHECK_EQ(result.err, "xc-project-build: error: the action 'test' is not "
+                       "supported; only build, clean, install and "
+                       "installhdrs are\n");
 
   const ut::RunResult linked = harness::runProgram(
-      {"-project", "tool.xcodeproj", "archive"}, harness::projectDir("tool"),
+      {"-project", "tool.xcodeproj", "test"}, harness::projectDir("tool"),
       {}, harness::linkPath());
-  CHECK_EQ(linked.err, "xcodebuild: error: the action 'archive' is not "
-                       "supported; only build and clean are\n");
+  CHECK_EQ(linked.err, "xcodebuild: error: the action 'test' is not "
+                       "supported; only build, clean, install and "
+                       "installhdrs are\n");
 }
 
 TEST("an SDK given by its path is used by its path") {

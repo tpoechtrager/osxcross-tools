@@ -22,7 +22,7 @@
 namespace harness {
 
 // The fake SDKs of makeFakeSDKs() and, in the same bin directory, an xcrun
-// that also runs clang, clang++, libtool, lipo and dsymutil, and a
+// that also runs clang, clang++, libtool, lipo, dsymutil and strip, and a
 // codesign. The tools write their outputs (-o, -output, the .d file of
 // -MF with the source and $FAKE_HEADER) and append each call as
 // "<tool> <arguments>" to toolLog(). Variables of the environment change
