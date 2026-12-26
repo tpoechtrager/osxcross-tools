@@ -1,6 +1,7 @@
 #include "core/machine.h"
 #include "host.h"
 #include "iov.h"
+#include <sys/socket.h>
 #include <cerrno>
 #include <climits>
 #include <cstdlib>
@@ -173,7 +174,15 @@ void Syscalls::serveCall(uint64_t num) {
       ssize_t n;
 
       // Without a byte to write, writev does not reach the file, so an empty datagram would be lost.
+      const bool noWait = socket && sendsNoWait((int)r0);
       auto writeIt = [&](size_t done) -> ssize_t {
+        if (noWait) {
+          msghdr h = {};
+          h.msg_iov = iov.data();
+          h.msg_iovlen = iov.count();
+          return sendmsg((int)r0, &h, MSG_DONTWAIT);
+        }
+
         if (done) {
           std::vector<iovec> rest = iov.rest(done);
           return writev((int)r0, rest.data(), (int)rest.size());
@@ -190,6 +199,10 @@ void Syscalls::serveCall(uint64_t num) {
       } else if (int64_t g = machine.blockingTransfer(n, iov.total(), writeIt)) {
         machine.setRet(g);
         return;
+      }
+
+      if (n < 0 && noWait && errno == EAGAIN) {
+        errno = ENOBUFS;
       }
 
       if (n > 0) {

@@ -57,6 +57,9 @@ int socketError(int error);
 bool unixStreamReset(int fd);
 // Whether errno is the ECONNRESET of a write to a stream socket, for which Darwin reports EPIPE.
 bool sendReset(int fd);
+// Linux waits in a send to a datagram socket of the AF_UNIX family whose receiver is full (EAGAIN with MSG_DONTWAIT);
+// Darwin fails with ENOBUFS, also without O_NONBLOCK. True for such a socket: send with MSG_DONTWAIT and report it so.
+bool sendsNoWait(int fd);
 // Whether a socket has not had a peer: a write to it fails with ENOTCONN on Darwin, not with EPIPE.
 bool neverConnected(int fd);
 

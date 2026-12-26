@@ -1229,11 +1229,17 @@ int64_t NetCall::doSendTo() {
   }
 
   ssize_t n;
+  const bool noWait = sendsNoWait(fd);
+  flags |= noWait ? MSG_DONTWAIT : 0;
 
   if (int64_t g = transfer(n, (int)(int32_t)a[3], len, [&](size_t done) {
         return sendto(fd, data.data() + done, len - done, flags, a[4] ? (sockaddr*)&ss : nullptr, hl);
       })) {
     return g;
+  }
+
+  if (n < 0 && noWait && errno == EAGAIN) {
+    errno = ENOBUFS;
   }
 
   if (n < 0 && sendReset(fd)) {
@@ -1434,6 +1440,9 @@ int64_t NetCall::doSendMsg() {
     return calls.notReady;
   }
 
+  const bool noWait = sendsNoWait(fd);
+  flags |= noWait ? MSG_DONTWAIT : 0;
+
   std::vector<iovec> rest;
   msghdr hm;
   memset(&hm, 0, sizeof hm);
@@ -1457,6 +1466,10 @@ int64_t NetCall::doSendMsg() {
         return sendmsg(fd, &hm, flags);
       })) {
     return g;
+  }
+
+  if (n < 0 && noWait && errno == EAGAIN) {
+    errno = ENOBUFS;
   }
 
   if (n < 0 && sendReset(fd)) {
@@ -2346,6 +2359,19 @@ int64_t NetCall::doGetNameInfo() {
 
 int socketError(int error) {
   return hostToDarwinError(error);
+}
+
+bool sendsNoWait(int fd) {
+#ifdef __linux__
+  int type = 0, domain = 0;
+  socklen_t len = sizeof type;
+
+  return getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 && type == SOCK_DGRAM &&
+         getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) == 0 && domain == AF_UNIX;
+#else
+  (void)fd;
+  return false;
+#endif
 }
 
 bool sendReset(int fd) {
