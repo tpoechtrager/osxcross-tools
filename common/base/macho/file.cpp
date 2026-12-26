@@ -29,6 +29,9 @@ constexpr size_t FatArch64Size = 32;
 // More architectures than this are a Java class file (whose version takes
 // the place of the count) or garbage.
 constexpr uint32_t MaxFatArchs = 30;
+static_assert(MaxContainerHeaderSize ==
+                  FatHeaderSize + MaxFatArchs * FatArch64Size,
+              "the header of the most slices");
 
 // The largest alignment that a universal file may ask for (2^15, as
 // lipo writes it at most).
@@ -57,26 +60,32 @@ bool isMachO(const util::Bytes &data) {
 
 bool parseContainer(const util::Bytes &data, Container &container,
                     std::string &error) {
+  return parseContainerHeader(data.data(), data.size(), data.size(),
+                              container, error);
+}
+
+bool parseContainerHeader(const uint8_t *data, size_t size, uint64_t fileSize,
+                          Container &container, std::string &error) {
   Container result;
 
-  if (data.size() < 8) {
+  if (size < 8) {
     error = "the file is too small for a Mach-O file";
     return false;
   }
 
-  const uint32_t be = util::readBE32(data.data());
+  const uint32_t be = util::readBE32(data);
   bool is64, bigEndian;
 
-  if (readThinMagic(data.data(), data.size(), is64, bigEndian)) {
-    if (data.size() < (is64 ? 32u : 28u)) {
+  if (readThinMagic(data, size, is64, bigEndian)) {
+    if (size < (is64 ? 32u : 28u)) {
       error = "the Mach-O header is truncated";
       return false;
     }
 
     Slice slice;
-    slice.cpuType = read32(data.data() + 4, bigEndian);
-    slice.cpuSubtype = read32(data.data() + 8, bigEndian);
-    slice.size = data.size();
+    slice.cpuType = read32(data + 4, bigEndian);
+    slice.cpuSubtype = read32(data + 8, bigEndian);
+    slice.size = fileSize;
     result.slices.push_back(slice);
     container = result;
     return true;
@@ -89,7 +98,7 @@ bool parseContainer(const util::Bytes &data, Container &container,
 
   result.fat = true;
   result.fat64 = be == MagicFat64;
-  const uint32_t count = util::readBE32(data.data() + 4);
+  const uint32_t count = util::readBE32(data + 4);
   const size_t entrySize = result.fat64 ? FatArch64Size : FatArchSize;
 
   if (count == 0 || count > MaxFatArchs) {
@@ -99,7 +108,7 @@ bool parseContainer(const util::Bytes &data, Container &container,
 
   const size_t headerEnd = FatHeaderSize + count * entrySize;
 
-  if (headerEnd > data.size()) {
+  if (headerEnd > size) {
     error = "the header of the universal file is truncated";
     return false;
   }
@@ -107,7 +116,7 @@ bool parseContainer(const util::Bytes &data, Container &container,
   result.headerSize = headerEnd;
 
   for (uint32_t i = 0; i < count; ++i) {
-    const uint8_t *entry = data.data() + FatHeaderSize + i * entrySize;
+    const uint8_t *entry = data + FatHeaderSize + i * entrySize;
     Slice slice;
     slice.cpuType = util::readBE32(entry);
     slice.cpuSubtype = util::readBE32(entry + 4);
@@ -122,8 +131,8 @@ bool parseContainer(const util::Bytes &data, Container &container,
       slice.align = util::readBE32(entry + 16);
     }
 
-    if (slice.offset < headerEnd || slice.offset > data.size() ||
-        slice.size > data.size() - slice.offset || slice.size == 0) {
+    if (slice.offset < headerEnd || slice.offset > fileSize ||
+        slice.size > fileSize - slice.offset || slice.size == 0) {
       error = "architecture " + getArchName(slice.cpuType, slice.cpuSubtype) +
               " is outside of the universal file";
       return false;

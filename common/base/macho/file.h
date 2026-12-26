@@ -49,6 +49,14 @@ struct Container {
 // apart by the number of architectures.
 bool isMachO(const util::Bytes &data);
 
+// The bytes that hold any header that parseContainer() accepts.
+const size_t MaxContainerHeaderSize = 8 + 30 * 32;
+
+// The same for a file of 'fileSize' bytes of which only the first 'size' are
+// in 'data' (the whole file if it is shorter than MaxContainerHeaderSize).
+bool parseContainerHeader(const uint8_t *data, size_t size, uint64_t fileSize,
+                          Container &container, std::string &error);
+
 // Reads the header of a thin or universal file. Fails for anything else,
 // and for slices that are outside of the file or overlap. The error message
 // does not name the file.

@@ -147,6 +147,7 @@ MODULE_SRCS_base = \
   base/util/build-info.cpp \
   base/util/bytes.cpp \
   base/util/civil-time.cpp \
+  base/util/cksum.cpp \
   base/util/file.cpp \
   base/util/format.cpp \
   base/util/output-file.cpp \

@@ -298,3 +298,42 @@ TEST("universal files with 32-bit entries end below 4 GiB") {
   container.fat64 = true;
   CHECK(macho::checkSliceSizes(container, {0xffffc001ULL, 100}, error));
 }
+
+TEST("parseContainerHeader needs only the header and the size of the file") {
+  // A universal header with two slices of a file of 40000 bytes.
+  util::Bytes header = {0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2};
+  const uint32_t entries[2][5] = {{0x01000007, 3, 16384, 1000, 14},
+                                  {0x0100000c, 0, 32768, 7232, 14}};
+
+  for (const auto &entry : entries) {
+    for (const uint32_t value : entry) {
+      for (int shift = 24; shift >= 0; shift -= 8)
+        header.push_back(static_cast<uint8_t>(value >> shift));
+    }
+  }
+
+  macho::Container container;
+  std::string error;
+  REQUIRE(macho::parseContainerHeader(header.data(), header.size(), 40000,
+                                      container, error));
+  REQUIRE(container.slices.size() == 2u);
+  CHECK_EQ(container.slices[1].offset, 32768u);
+  CHECK_EQ(container.slices[1].size, 7232u);
+  // The same slices do not fit into a file that is one byte shorter.
+  CHECK(!macho::parseContainerHeader(header.data(), header.size(), 39999,
+                                     container, error));
+  CHECK_CONTAINS(error, "is outside of the universal file");
+  CHECK(!macho::parseContainerHeader(header.data(), 40, 40000, container,
+                                     error));
+  CHECK_EQ(error, "the header of the universal file is truncated");
+
+  // A thin header: the whole file is its slice.
+  const util::Bytes thin = {0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1, 3, 0, 0, 0,
+                            2,    0,    0,    0,    0, 0, 0, 0, 0, 0, 0, 0,
+                            0,    0,    0,    0,    0, 0, 0, 0};
+  REQUIRE(macho::parseContainerHeader(thin.data(), thin.size(), 123456,
+                                      container, error));
+  CHECK(!container.fat);
+  CHECK_EQ(container.slices[0].size, 123456u);
+  CHECK_EQ(container.slices[0].cpuType, 0x01000007u);
+}
