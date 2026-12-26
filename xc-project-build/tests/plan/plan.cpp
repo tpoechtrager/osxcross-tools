@@ -1213,6 +1213,26 @@ TEST("the signature of a copy follows the copying target") {
                  "--preserve-metadata=identifier,entitlements,flags ");
 }
 
+TEST("only an app lists the XPC services for the privacy files") {
+  // Measured with Xcode 27.3 for an app and a framework.
+  for (const char *type : {"com.apple.product-type.application",
+                           "com.apple.product-type.framework"}) {
+    Planned p;
+    makePlan("app", "app", {{"PRODUCT_TYPE", type}}, p);
+
+    for (auto &ref : p.project.fileReferences) {
+      if (ref.second.path == "data.txt")
+        ref.second.path = "data.xpc";
+    }
+
+    const std::vector<plan::Step> steps = planCopyFiles(p);
+    const plan::Step *info = findStep(steps, "ProcessInfoPlistFile");
+    REQUIRE(info);
+    CHECK_EQ(join(info->command).find("data.xpc") != std::string::npos,
+             std::string(type) == "com.apple.product-type.application");
+  }
+}
+
 TEST("a framework links its XPCServices folder") {
   Planned p;
   makePlan("framework", "MyFW", {}, p);

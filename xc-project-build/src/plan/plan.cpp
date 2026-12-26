@@ -1799,8 +1799,10 @@ struct Planner {
     Step &copy = addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
 
     // The host app lists the extensions and services that it embeds for
-    // the privacy files.
-    if (getSuffix(source) == "appex" || getSuffix(source) == "xpc")
+    // the privacy files. A framework with XPC services does not.
+    if ((getSuffix(source) == "appex" || getSuffix(source) == "xpc") &&
+        util::startsWith(table.get("PRODUCT_TYPE"),
+                         "com.apple.product-type.application"))
       embeddedFrameworks.push_back(copied);
 
     if (getSuffix(source) != "framework") {
