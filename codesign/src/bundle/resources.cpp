@@ -41,6 +41,7 @@
 #include "common/base/util/text.h"
 #include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/code-directory.h"
+#include "common/codesign/signature/stream-hash.h"
 #include "common/crypto/crypto.h"
 #include "common/base/macho/file.h"
 
@@ -174,10 +175,25 @@ bool isExcluded(const Bundle &bundle, const std::string &path) {
          util::joinPath(bundle.contentDir, path) == code;
 }
 
+bool startsAsMachO(const std::string &path) {
+  platform::FileReader reader;
+  util::Bytes start(8);
+  size_t count = 0;
+
+  if (!reader.open(path) ||
+      !reader.read(0, start.data(), start.size(), count))
+    return false;
+
+  start.resize(count);
+  return macho::isMachO(start);
+}
+
 // Apple's codesign takes objects and static archives as other files.
 bool isMachOFile(const std::string &path) {
   util::Bytes data;
-  return util::readRegularFile(path, data) && macho::isMachO(data) &&
+  // Not the whole file unless it starts like Mach-O: it can be very large.
+  return util::isRegularFile(path) && startsAsMachO(path) &&
+         util::readRegularFile(path, data) && macho::isMachO(data) &&
          !isObjectOrArchive(data);
 }
 
@@ -260,14 +276,23 @@ bool walk(const Bundle &bundle, const std::vector<Rule> &rules,
   return true;
 }
 
+// The digests of the files, so that each file is read once for both "files"
+// and "files2".
+struct FileDigests {
+  std::vector<uint8_t> types; // all types that either of the two needs
+  std::map<std::string, std::vector<util::Bytes>> files; // by full path
+};
+
 // The entry of a file with its hash of each type, as Apple's codesign on macOS
-// 26 writes it. SHA-1 alone needs no dictionary.
-plist::Value makeFileEntry(const util::Bytes &data,
+// 26 writes it. SHA-1 alone needs no dictionary. digests[i] is of types[i].
+plist::Value makeFileEntry(const std::vector<uint8_t> &types,
+                           const std::vector<util::Bytes> &digests,
                            const std::vector<uint8_t> &hashTypes,
                            bool optional) {
   const auto hash = [&](uint8_t type) {
-    return plist::makeData(util::toString(
-        signature::hashData(type, data.data(), data.size())));
+    const size_t i = static_cast<size_t>(
+        std::find(types.begin(), types.end(), type) - types.begin());
+    return plist::makeData(util::toString(digests[i]));
   };
 
   if (!optional && hashTypes.size() == 1 &&
@@ -293,8 +318,8 @@ plist::Value makeFileEntry(const util::Bytes &data,
 }
 
 bool makeEntry(const Entry &entry, const std::vector<uint8_t> &hashTypes,
-               const NestedCodeInfo &nested, plist::Value &value,
-               std::string &error) {
+               const NestedCodeInfo &nested, FileDigests &digests,
+               plist::Value &value, std::string &error) {
   if (entry.kind == SYMLINK_ENTRY) {
     std::string target;
 
@@ -334,14 +359,19 @@ bool makeEntry(const Entry &entry, const std::vector<uint8_t> &hashTypes,
     return true;
   }
 
-  util::Bytes data;
+  auto found = digests.files.find(entry.fullPath);
 
-  if (!util::readRegularFile(entry.fullPath, data)) {
-    error = entry.fullPath + ": cannot read the file";
-    return false;
+  if (found == digests.files.end()) {
+    std::vector<util::Bytes> result;
+
+    if (!signature::hashFile(entry.fullPath, digests.types, result, error))
+      return false;
+
+    found = digests.files.emplace(entry.fullPath, std::move(result)).first;
   }
 
-  value = makeFileEntry(data, hashTypes, entry.rule->optional);
+  value = makeFileEntry(digests.types, found->second, hashTypes,
+                        entry.rule->optional);
   return true;
 }
 
@@ -434,8 +464,8 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
 
 bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
                 bool version2, const std::vector<uint8_t> &hashTypes,
-                const NestedCodeInfo &nested, plist::Value &files,
-                bool strict, std::string &error,
+                const NestedCodeInfo &nested, FileDigests &digests,
+                plist::Value &files, bool strict, std::string &error,
                 Sideband sideband = IGNORE_XATTRS) {
   std::vector<Entry> entries;
 
@@ -460,7 +490,7 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
         !checkSideband(entry.fullPath, sideband, error))
       return false;
 
-    if (!makeEntry(entry, hashTypes, nested, value, error))
+    if (!makeEntry(entry, hashTypes, nested, digests, value, error))
       return false;
 
     // Value::set() searches all keys, and every path is new.
@@ -753,10 +783,18 @@ bool buildCodeResources(const Bundle &bundle,
   const Rules rules = getDefaultRules(bundle.resources);
   plist::Value files, files2;
 
+  FileDigests digests;
+  digests.types = hashTypes;
+
+  if (std::find(hashTypes.begin(), hashTypes.end(),
+                signature::HashTypeSHA1) == hashTypes.end())
+    digests.types.push_back(signature::HashTypeSHA1);
+
   if (!buildFiles(bundle, rules.rules, /*version2=*/false,
-                  {signature::HashTypeSHA1}, nested, files, strict, error) ||
+                  {signature::HashTypeSHA1}, nested, digests, files, strict,
+                  error) ||
       !buildFiles(bundle, rules.rules2, /*version2=*/true, hashTypes,
-                  nested, files2, strict, error, sideband))
+                  nested, digests, files2, strict, error, sideband))
     return false;
 
   plist::Value root = plist::makeDict();
@@ -854,16 +892,15 @@ bool readSeals(const plist::Value &files, std::map<std::string, Seal> &seals,
 bool matchesHashes(const Entry &entry, const plist::Value &seal,
                    const std::vector<uint8_t> &hashTypes, bool &matches,
                    bool &valid, std::string &error) {
-  util::Bytes data;
+  std::vector<util::Bytes> digests;
   matches = !hashTypes.empty();
   valid = true;
 
-  if (!util::readRegularFile(entry.fullPath, data)) {
-    error = entry.fullPath + ": cannot read the file";
+  if (!signature::hashFile(entry.fullPath, hashTypes, digests, error))
     return false;
-  }
 
-  for (uint8_t type : hashTypes) {
+  for (size_t i = 0; i < hashTypes.size(); ++i) {
+    const uint8_t type = hashTypes[i];
     const std::string name = "hash" + std::to_string(type);
     const plist::Value *hash = &seal[name.c_str()];
 
@@ -876,8 +913,7 @@ bool matchesHashes(const Entry &entry, const plist::Value &seal,
       return true;
     }
 
-    if (hash->string != util::toString(signature::hashData(type, data.data(),
-                                                           data.size())))
+    if (hash->string != util::toString(digests[i]))
       matches = false;
   }
 
