@@ -1,0 +1,6 @@
+/obj/
+/notarytool
+/notarytool.exe
+/tests/obj/
+__pycache__/
+/obj-coverage/

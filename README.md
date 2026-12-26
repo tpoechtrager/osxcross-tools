@@ -25,6 +25,7 @@ a compiler toolchain for Apple's platforms.
 | [productsign](productsign/README.md) | Signs installer packages. |
 | [pkgutil](pkgutil/README.md) | Shows, unpacks and rebuilds installer packages, and checks their signatures. |
 | [csreq](csreq/README.md) | Checks and converts code requirements. |
+| [notarytool](notarytool/README.md) | Finds what Apple's notary service would refuse, before you submit software. |
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
 `codesign`, `productsign`, `pkgutil` and `csreq` take the same options as Apple's tools.  
@@ -86,6 +87,7 @@ All libraries are optional:
 - [Extract an SDK for OSXCross](xc-sdk-gen/README.md#extracting-an-sdk-from-xcode)
 - [Build an Xcode project](xc-project-build/README.md)
 - [Sign a program or an app](codesign/README.md)
+- [Check software before notarization](notarytool/README.md)
 - [Sign an installer package](productsign/README.md#signing-a-package)
 - [Compile and run a small macOS program](macho-run/README.md#compiling-a-first-test)
 
