@@ -304,6 +304,13 @@ public:
 
   virtual void shutdown() {} // end the helper, before an exec or when the loader gives up
 
+  // Before an execve of the host with real threads. False: this has ended the helper, and the program cannot go on if
+  // the call fails.
+  virtual bool prepareExec() {
+    shutdown();
+    return false;
+  }
+
   // Threads: save and restore the CPU state of a thread.
   virtual Context contextSave() {
     throw Fail(EXIT_INTERNAL, "contextSave is not supported");

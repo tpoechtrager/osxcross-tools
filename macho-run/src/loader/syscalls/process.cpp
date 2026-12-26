@@ -189,8 +189,37 @@ void Syscalls::inheritForExec(bool on) {
   }
 }
 
-// The errno that execve of PATH fails with on Darwin or will most likely fail with here, or 0. With real threads the
-// helper has ended before the call of the host, and the program could not go on. A shell runs a file itself after ENOEXEC.
+// Whether the file of SIZE bytes that starts with the N bytes at HEAD is an ELF file without its whole header or program
+// headers, which Linux refuses.
+static bool truncatedElf(const char* head, size_t n, uint64_t size) {
+  if (n < 4 || memcmp(head, "\x7f" "ELF", 4) != 0) {
+    return false;
+  }
+
+  const bool wide = n > 4 && head[4] == 2, big = n > 5 && head[5] == 2;
+
+  if (n < (wide ? 64u : 52u)) {
+    return true;
+  }
+
+  auto number = [&](size_t at, size_t bytes) {
+    uint64_t v = 0;
+
+    for (size_t i = 0; i < bytes; i++) {
+      v = v << 8 | (unsigned char)head[at + (big ? i : bytes - 1 - i)];
+    }
+
+    return v;
+  };
+
+  const uint64_t offset = number(wide ? 32 : 28, wide ? 8 : 4);
+  const uint64_t table = number(wide ? 54 : 42, 2) * number(wide ? 56 : 44, 2);
+  return !table || offset > size || table > size - offset;
+}
+
+// The errno that execve of PATH fails with on Darwin or will most likely fail with here, or 0. In native mode with real
+// threads the helper has ended before the call of the host, and the program could not go on. A shell runs a file itself
+// after ENOEXEC.
 static int execError(const std::string& path) {
   struct stat st;
   char head[256] = "";
@@ -219,6 +248,10 @@ static int execError(const std::string& path) {
   std::string line(head, (size_t)n);
   line = line.substr(0, line.find('\n'));
 
+  if (truncatedElf(head, (size_t)n, (uint64_t)st.st_size)) {
+    return ENOEXEC;
+  }
+
   if (line.compare(0, 2, "#!") != 0) { // text; the host may have a handler for another binary format
     return line.find('\0') == std::string::npos && line.compare(0, 4, "\x7f" "ELF") != 0 ? ENOEXEC : 0;
   }
@@ -236,15 +269,30 @@ static int execError(const std::string& path) {
   }
 
   // Darwin does not run a script whose interpreter is a script; Linux does.
-  char magic[2] = "";
+  char magic[64] = "";
+  struct stat is = {};
   fd = open(interpreter.c_str(), O_RDONLY | O_CLOEXEC);
 
-  if (fd >= 0) {
-    n = read(fd, magic, sizeof magic);
-    close(fd);
+  if (fd < 0 || fstat(fd, &is) != 0) {
+    if (fd >= 0) {
+      close(fd);
+    }
+
+    return 0;
   }
 
-  return n == 2 && !memcmp(magic, "#!", 2) ? ENOEXEC : 0;
+  n = read(fd, magic, sizeof magic);
+  close(fd);
+
+  if (!S_ISREG(is.st_mode)) {
+    return EACCES;
+  }
+
+  if (n >= 2 && !memcmp(magic, "#!", 2)) {
+    return ENOEXEC;
+  }
+
+  return n > 0 && truncatedElf(magic, (size_t)n, (uint64_t)is.st_size) ? ENOEXEC : 0;
 }
 
 // Whether this process holds an fcntl lock on the file of FD.
@@ -560,6 +608,8 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   }
 
   if (exec) {
+    bool helperEnded = false;
+
     if (int e = execError(path)) {
       throw std::system_error(e, std::generic_category());
     }
@@ -571,7 +621,7 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       }
 #endif
 
-      machine.cpu().shutdown();
+      helperEnded = !machine.cpu().prepareExec();
     }
 
     reportTimes(); // of the helper that ran this program: execve ends it
@@ -605,7 +655,7 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       }
     }
 
-    if (machine.cpu().realThreads()) {
+    if (helperEnded) {
       fprintf(stderr, "%s execve %s failed after the helper ended: %s\n",
               color::Style().error("macho-run:").c_str(), path.c_str(), strerror(e));
       _exit(EXIT_INTERNAL);

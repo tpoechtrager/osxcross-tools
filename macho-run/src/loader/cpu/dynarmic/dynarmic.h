@@ -152,6 +152,7 @@ public:
   pid_t forkProcess(const std::function<pid_t()>& hostFork) override;
   void forkLock(bool on) override;
   void shutdown() override;
+  bool prepareExec() override;
 
 private:
   // Why the code of a guest thread stopped.

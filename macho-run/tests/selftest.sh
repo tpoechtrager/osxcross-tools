@@ -620,6 +620,11 @@ fork-signals fork-signals 0 -- --timeout 120
 fork-threads fork-threads 0 -- --timeout 120
 exec-format exec-format 0 -- --timeout 60
 signal-blocked signal-blocked 0 -- --timeout 60"
+# execve that fails in the host. BUSY=1 makes only the call of Linux fail, which native mode with real threads does not
+# survive (the helper has ended by then).
+BUSY=; [ "$(uname -s)" = Linux ] && { [ -z "$NATIVE_OPT" ] || [ $REAL = 0 ]; } && BUSY=" --env BUSY=1"
+TABLE="$TABLE
+exec-fails exec-fails 0 -- --timeout 60$BUSY"
 # vfork shares the memory with --native, with green threads only while the program has one thread.
 VFORK=copy; [ -n "$NATIVE_OPT" ] && { VFORK=real; [ "${MACHO_RUN_GREEN:-0}" = 1 ] && VFORK=green; }
 TABLE="$TABLE

@@ -559,6 +559,12 @@ void DynarmicCpu::shutdown() {
   wakeAll();
 }
 
+// The threads end with the execve of the host, and only if it succeeds. The caller holds the lock.
+bool DynarmicCpu::prepareExec() {
+  saveCode();
+  return true;
+}
+
 // ---- thread_suspend, and the registers of other threads ----
 
 void DynarmicCpu::setStopped(Thread& t) {
