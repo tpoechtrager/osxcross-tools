@@ -34,6 +34,7 @@
 
 #include <openssl/bn.h>
 #include <openssl/ec.h>
+#include <openssl/ecdsa.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/obj_mac.h>
@@ -98,10 +99,6 @@ bool fail(const char *what, std::string &error) {
   ERR_clear_error();
   return false;
 }
-
-#ifndef CODESIGN_LIBRESSL
-const char *const CurveNameP256 = "prime256v1";
-#endif
 
 const EVP_MD *getDigest(HashAlgorithm algorithm) {
   switch (algorithm) {
@@ -246,6 +243,13 @@ bool makeRSAPrivateKey(const RSAPrivateKey &rsa, PKey &key,
   e.release();
   d.release();
 
+  // LibreSSL 3.4 crashes with some of these, in BN_MONT_CTX_set().
+  if (!BN_is_odd(p.get()) || !BN_is_odd(q.get()) || BN_is_one(p.get()) ||
+      BN_is_one(q.get())) {
+    error = "invalid RSA key: a factor is not an odd prime";
+    return false;
+  }
+
   if (!RSA_set0_factors(result.get(), p.get(), q.get()))
     return fail("cannot import the RSA key", error);
 
@@ -282,10 +286,6 @@ int curveID(Curve curve) {
   return curve == P384 ? NID_secp384r1 : NID_X9_62_prime256v1;
 }
 
-const char *curveName(Curve curve) {
-  return curve == P384 ? "secp384r1" : CurveNameP256;
-}
-
 bool checkCurve(Curve curve, std::string &error) {
   if (curve != P256 && curve != P384) {
     error = "unsupported elliptic curve";
@@ -296,6 +296,10 @@ bool checkCurve(Curve curve, std::string &error) {
 }
 
 #ifndef CODESIGN_LIBRESSL
+
+const char *curveName(Curve curve) {
+  return curve == P384 ? "secp384r1" : "prime256v1";
+}
 
 // The uncompressed encoding of a point (SEC 1, 2.3.3): 0x04 || x || y.
 bool encodePoint(const ECPublicKey &key, Bytes &point, std::string &error) {
