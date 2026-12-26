@@ -1037,6 +1037,41 @@ TEST("the identifier of a bundle without CFBundleIdentifier") {
   }
 }
 
+TEST("--prefix applies to a CFBundleIdentifier without a dot") {
+  // As Apple's codesign on macOS 27.3, which adds no identification to it.
+  const struct {
+    const char *declared, *prefix, *identifier;
+  } cases[] = {{"plain", "com.ex.", "com.ex.plain"},
+               {"my.app", "com.ex.", "my.app"},
+               {"plain", "", "plain"}};
+
+  const std::string app = harness::makeMacApp();
+
+  for (const auto &c : cases) {
+    ut::Context context(std::string(c.declared) + " " + c.prefix);
+    harness::writeInfoPlist(app + "/Contents/Info.plist", c.declared, "App");
+    ut::RunResult result = harness::runCodesign(
+        {"-f", "-v", "-s", "-", "--deep", "--prefix", c.prefix, app});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.err, "[" + std::string(c.identifier) + "]\n");
+    result = harness::runCodesign({"-dv", app});
+    CHECK_CONTAINS(result.err,
+                   "\nIdentifier=" + std::string(c.identifier) + "\n");
+  }
+}
+
+TEST("--preserve-metadata=identifier keeps that of a bundle") {
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", "-i", "old.name", app})
+              .exitCode == 0);
+  const ut::RunResult result = harness::runCodesign(
+      {"-f", "-v", "-s", "-", "--preserve-metadata=identifier", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err, "[old.name]\n");
+  CHECK_CONTAINS(harness::runCodesign({"-dv", app}).err,
+                 "\nIdentifier=old.name\n");
+}
+
 TEST("links in a localization are optional") {
   const std::string app = harness::makeMacApp();
   const std::string lproj = app + "/Contents/Resources/de.lproj";

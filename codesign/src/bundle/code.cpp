@@ -807,9 +807,6 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
   mainOptions.hasResources = true;
   mainOptions.resources = resources;
 
-  if (mainOptions.identifier.empty())
-    mainOptions.identifier = bundle.getIdentifier();
-
   mainOptions.bundleName = bundle.getName();
 
   if (options.output) {

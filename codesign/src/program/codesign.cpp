@@ -669,10 +669,17 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   if (options.verbosity < 1)
     return 0;
 
-  std::string identifier = signOptions.identifier.empty()
-                               ? opened.getIdentifier()
-                               : signOptions.identifier;
+  std::string identifier = signOptions.identifier;
   signature::EmbeddedSignature embedded;
+
+  // The signature has the one of --prefix or of the old signature, if the
+  // files were written.
+  if (identifier.empty() && !options.dryRun && !signOptions.external &&
+      !opened.detached)
+    identifier = bundle::readSignedIdentifier(opened.executablePath);
+
+  if (identifier.empty())
+    identifier = opened.getIdentifier();
 
   // The identifier of a bundle without CFBundleIdentifier is derived.
   if (opened.detached && signOptions.external) {

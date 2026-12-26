@@ -31,7 +31,7 @@ You can pass several files or apps. `codesign` stops at the first one that fails
 | `--entitlements <file>` | Add these [entitlements](apps.md#entitlements). |
 | `-o`, `--options <flags>` | Set flags, separated by commas: `runtime`, `library`, `hard`, `kill`, `expires`, `restrict`, `enforcement`, `host`, `linker-signed` or a number. A `linker-signed` signature is replaced without `-f`, and nothing of it is preserved. |
 | `-i`, `--identifier <name>` | Set the [identifier](apps.md#the-identifier). |
-| `--prefix <text>` | Put this text in front of an identifier that `codesign` derives from the file name. |
+| `--prefix <text>` | Put this text in front of a derived identifier that has no dot, also if it comes from `CFBundleIdentifier`. |
 | `-r`, `--requirements <file>` | Set the requirements. Text needs a `=` in front: `-r='designated => ...'`.<br>`$self.identifier` in the text stands for the identifier. |
 | `--timestamp[=<url>]` | Request a [timestamp](identities.md#timestamps). |
 | `--preserve-metadata[=<list>]` | Keep parts of the [old signature](apps.md#signing-again). |

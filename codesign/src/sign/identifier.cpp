@@ -72,8 +72,13 @@ std::string deriveIdentifier(const std::string &fileName,
 
   if (!infoPlist.empty() && parseInfoPlistSection(infoPlist, info) &&
       info["CFBundleIdentifier"].isString() &&
-      !info["CFBundleIdentifier"].string.empty())
-    return info["CFBundleIdentifier"].string;
+      !info["CFBundleIdentifier"].string.empty()) {
+    // --prefix applies to it, too, but an ad-hoc signature does not add
+    // the identification to it.
+    const std::string &declared = info["CFBundleIdentifier"].string;
+    return declared.find('.') == std::string::npos ? prefix + declared
+                                                   : declared;
+  }
 
   std::string identifier = getCanonicalName(fileName);
 
