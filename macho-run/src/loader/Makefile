@@ -71,6 +71,10 @@ endif
 DEPLIB := $(UC_LIB)
 endif
 endif
+# Some 32-bit targets call into libatomic for 64-bit atomics. It is linked only if the program needs it to link.
+ATOMIC_TEST := printf '%s\n' 'unsigned long long v; int main(int c, char**) { __atomic_add_fetch(&v, c, 5); \
+               return (int)__atomic_load_n(&v, 5); }' | $(CXX) $(CXXFLAGS) $(LDFLAGS) -x c++ - -o /dev/null
+LIBS += $(shell $(ATOMIC_TEST) 2>/dev/null || { $(ATOMIC_TEST) -latomic 2>/dev/null && echo -latomic; })
 OBJS := $(SRCS:%.cpp=$(OUT)/obj/%.o)
 
 # Everything is built again when the choice of Unicorn changes (other headers, other library).
