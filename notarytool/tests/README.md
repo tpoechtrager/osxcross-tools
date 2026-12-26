@@ -29,3 +29,7 @@ the signature, the claims and the times of each token, and that a request has on
 A violation fails the test. The comment at its top lists the answers that a test can choose.
 
 It cannot show how Apple's service really behaves.
+
+The requests of `rcodesign` 0.29.0 (main of August 2026), an independent client, were compared with those of  
+`notarytool` in December 2026: `submit` with and without waiting, `wait`, `log` and `history`. `rcodesign` ran  
+against this server with an addition for its chunked upload, a form of S3 that the server refuses.
