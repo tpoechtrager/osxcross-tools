@@ -30,6 +30,9 @@
 #   <status>     this status, with an error in the documented form
 #   429:<n>      with Retry-After: <n>
 #   apierror     403 with the error of the App Store Connect API
+#   unauthenticated
+#                401 with a body in plain text instead of JSON, as users of
+#                other clients report it from Apple's server
 #   echo         400 with an error that repeats all headers of the request
 #   lost         closes the connection after the request
 #   silent       reads the request and does not answer
@@ -413,6 +416,9 @@ class Server:
                 "title": "This request is forbidden for security reasons",
                 "detail": "The API key in use does not allow this request"}]
             }, {}
+        if answer == "unauthenticated":
+            return 401, (b"Unauthenticated\n\n    Request ID: "
+                         b"ABCDEFGHIJKLMNOPQRSTUVWXYZ.0.0\n"), {}
         if answer == "echo":
             text = "; ".join("%s=%s" % i for i in request.headers.items())
             return 400, (error("ECHO", text) if request.host == API

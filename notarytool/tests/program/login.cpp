@@ -93,6 +93,18 @@ TEST("a login that the server refuses") {
   CHECK_EQ(service.getRequests(), "history 401\nhistory 401\n");
 }
 
+TEST("a refusal in plain text") {
+  harness::NotaryService service({"history=unauthenticated"});
+  const harness::Result result = service.run({"history"});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "");
+  CHECK_EQ(result.err,
+           std::string(harness::UntestedNote) +
+               "notarytool: Apple refused the login. Check the key, its "
+               "identifier and the issuer (status 401)\n");
+  CHECK_EQ(service.getRequests(), "history 401\nhistory 401\n");
+}
+
 TEST("a wrong clock is named") {
   harness::NotaryService service;
   service.clock.error = -1800;
