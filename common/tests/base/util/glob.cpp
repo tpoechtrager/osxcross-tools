@@ -59,7 +59,12 @@ TEST("glob patterns that are not complete") {
     ut::Context context(std::string(test.pattern) + " " + test.name);
     CHECK_EQ(util::matchGlob(test.pattern, test.name), test.matches);
 #ifdef __APPLE__
-    CHECK_EQ(fnmatch(test.pattern, test.name, 0) == 0, test.matches);
+    // macOS 27.3 returns an error for incomplete patterns, also where macOS 26
+    // matched a backslash at the end.
+    const int result = fnmatch(test.pattern, test.name, 0);
+
+    if (result == 0 || result == FNM_NOMATCH)
+      CHECK_EQ(result == 0, test.matches);
 #endif
   }
 }
