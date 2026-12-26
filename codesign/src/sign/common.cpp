@@ -17,10 +17,10 @@
 #include <vector>
 
 #include "common/codesign/requirements/requirements.h"
+#include "common/codesign/signature/info-plist.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/entitlements.h"
 #include "policy/names.h"
-#include "sign/identifier.h"
 
 namespace sign {
 
@@ -119,7 +119,8 @@ bool makeMetadata(const Options &options,
   metadata.flags = 0;
   plist::Value info, declared;
 
-  if (!infoPlist.empty() && parseInfoPlistSection(infoPlist, info))
+  if (!infoPlist.empty() &&
+      signature::parseInfoPlistSection(infoPlist, info))
     declared = info["CSFlags"];
 
   // The order of Apple's codesign on macOS 26: -o, CSFlags, the old flags.

@@ -88,6 +88,7 @@ MODULE_SRCS_codesign = \
   codesign/signature/constraints.cpp \
   codesign/signature/detached.cpp \
   codesign/signature/embedded.cpp \
+  codesign/signature/info-plist.cpp \
   codesign/signature/resources.cpp \
   codesign/signature/separate.cpp \
   codesign/signature/stream-hash.cpp \
@@ -96,6 +97,7 @@ MODULE_SRCS_codesign = \
   codesign/verify/arch.cpp \
   codesign/verify/directory.cpp \
   codesign/verify/macho.cpp \
+  codesign/verify/requirement.cpp \
   codesign/verify/signature.cpp
 
 # Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by

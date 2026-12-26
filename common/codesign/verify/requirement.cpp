@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,17 +8,17 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "verify/requirement.h"
+#include "common/codesign/verify/requirement.h"
 
 #include "common/codesign/verify/directory.h"
-#include "sign/identifier.h"
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/entitlements.h"
+#include "common/codesign/signature/info-plist.h"
 
 namespace verify {
 
@@ -73,7 +73,7 @@ bool makeContext(const VerifiedCode &code, plist::Value &infoPlistStorage,
   context.platform = best.platform;
   context.certificates = code.getCertificates();
 
-  if (sign::parseInfoPlistSection(code.getInfoPlist(), infoPlistStorage))
+  if (signature::parseInfoPlistSection(code.getInfoPlist(), infoPlistStorage))
     context.infoPlist = &infoPlistStorage;
 
   const blob::Entry *der =

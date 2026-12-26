@@ -18,15 +18,9 @@
 
 #include <string>
 
-#include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
 
 namespace sign {
-
-// Reads the Info.plist of a __TEXT,__info_plist section. As Apple's
-// codesign on macOS 26, it ignores what follows the first "</plist>":
-// codesign_allocate of Xcode 27.3 has two copies of its Info.plist there.
-bool parseInfoPlistSection(const util::Bytes &section, plist::Value &value);
 
 // The file name as Apple's codesign (DiskRep::canonicalIdentifier) turns
 // it into an identifier: without its last extension unless that starts

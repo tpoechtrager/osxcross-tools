@@ -38,7 +38,7 @@
 #include "test-framework/test.h"
 #include "verify/dmg.h"
 #include "common/codesign/verify/macho.h"
-#include "verify/requirement.h"
+#include "common/codesign/verify/requirement.h"
 #include "common/crypto/x509/x509.h"
 
 namespace {

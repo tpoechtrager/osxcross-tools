@@ -16,6 +16,7 @@
 #include <cctype>
 
 #include "common/base/plist/plist.h"
+#include "common/codesign/signature/info-plist.h"
 
 namespace sign {
 
@@ -52,25 +53,14 @@ std::string getCanonicalName(const std::string &fileName) {
   return name.substr(0, end);
 }
 
-bool parseInfoPlistSection(const util::Bytes &section, plist::Value &value) {
-  const std::string text = util::toString(section);
-
-  if (plist::parse(text, value))
-    return true;
-
-  const std::string end = "</plist>";
-  const size_t pos = text.find(end);
-  return pos != std::string::npos &&
-         plist::parse(text.substr(0, pos + end.size()), value);
-}
-
 std::string deriveIdentifier(const std::string &fileName,
                              const std::string &prefix,
                              const util::Bytes &infoPlist,
                              const util::Bytes &identification) {
   plist::Value info;
 
-  if (!infoPlist.empty() && parseInfoPlistSection(infoPlist, info) &&
+  if (!infoPlist.empty() &&
+      signature::parseInfoPlistSection(infoPlist, info) &&
       info["CFBundleIdentifier"].isString() &&
       !info["CFBundleIdentifier"].string.empty()) {
     // --prefix applies to it, too, but an ad-hoc signature does not add
@@ -97,7 +87,8 @@ std::string deriveBundleIdentifier(const std::string &bundleName,
                                    const util::Bytes &identification) {
   plist::Value info;
 
-  if (!infoPlist.empty() && parseInfoPlistSection(infoPlist, info) &&
+  if (!infoPlist.empty() &&
+      signature::parseInfoPlistSection(infoPlist, info) &&
       info["CFBundleIdentifier"].type == plist::Value::NONE &&
       info["CFBundleName"].isString() &&
       !info["CFBundleName"].string.empty()) {

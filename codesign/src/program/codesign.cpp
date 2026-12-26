@@ -48,6 +48,7 @@
 #include "sign/identifier.h"
 #include "sign/macho.h"
 #include "common/codesign/blob/blob.h"
+#include "common/codesign/signature/info-plist.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/detached.h"
@@ -57,7 +58,7 @@
 #include "common/codesign/signature/separate.h"
 #include "verify/dmg.h"
 #include "common/codesign/verify/macho.h"
-#include "verify/requirement.h"
+#include "common/codesign/verify/requirement.h"
 
 namespace program {
 
@@ -1558,7 +1559,7 @@ int displayFile(const Options &options, const std::string &path) {
           slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset),
           slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset +
                                                  image.infoPlistSize));
-      description.hasInfoPlist = sign::parseInfoPlistSection(
+      description.hasInfoPlist = signature::parseInfoPlistSection(
           description.infoPlistData, description.infoPlist);
     }
 

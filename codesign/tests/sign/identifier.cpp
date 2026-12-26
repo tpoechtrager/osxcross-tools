@@ -76,6 +76,4 @@ TEST("derived identifiers") {
   CHECK_EQ(sign::deriveIdentifier("tool", "", util::toBytes(info + "junk\n"),
                                   uuid),
            "org.example.app");
-  plist::Value value;
-  CHECK(!sign::parseInfoPlistSection(util::toBytes("junk</plist>"), value));
 }

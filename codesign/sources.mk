@@ -14,7 +14,6 @@ LIB_SRCS = \
   sign/detached.cpp \
   verify/dmg.cpp \
   display/display.cpp \
-  verify/requirement.cpp \
   bundle/bundle.cpp \
   bundle/resources.cpp \
   bundle/structure.cpp \

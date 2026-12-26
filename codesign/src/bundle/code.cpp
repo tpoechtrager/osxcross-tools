@@ -33,7 +33,7 @@
 #include "common/codesign/requirements/requirements.h"
 #include "common/base/util/file.h"
 #include "common/codesign/verify/directory.h"
-#include "verify/requirement.h"
+#include "common/codesign/verify/requirement.h"
 
 namespace bundle {
 
