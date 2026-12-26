@@ -861,6 +861,33 @@ TEST("a low descriptor limit gives the same tree") {
   CHECK_EQ(after, used);
 }
 
+TEST("the targets of waiting symbolic links count against the limit") {
+  platform::Directory root;
+  const std::string path = ut::tmpDir() + "/links";
+  REQUIRE(ut::makeDirs(path + "/d"));
+  REQUIRE(root.openRoot(path));
+  Lines lines;
+  // 100 targets of 1000 bytes are above the limit, the rest of the
+  // operations is far below it.
+  const std::unique_ptr<unpack::TreeWriter> writer =
+      unpack::TreeWriter::create(root, 2, &lines, 100 * 1000);
+  REQUIRE(writer != nullptr);
+  unpack::TreeWriter::Node *const node = writer->addDirectory("d");
+
+  for (int i = 0; i < 100; i++) {
+    const std::string name = "d/" + std::to_string(i);
+    writer->makeSymlink(*node, name,
+                        symbolicLink(name, std::string(1000, 't')).entry,
+                        name);
+  }
+
+  // Lines arrive before settle() only if the writer had to wait.
+  CHECK(!lines.text.empty());
+  std::string error;
+  CHECK(writer->settle(error));
+  CHECK_EQ(std::count(lines.text.begin(), lines.text.end(), '\n'), 100);
+}
+
 // Lifting the umask changes it for the whole process.
 TEST("no thread writes with a umask that removes owner bits") {
   const mode_t old = umask(0277);
