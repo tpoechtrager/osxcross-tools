@@ -158,6 +158,8 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | `distribution.h` | Writes the Distribution of a product |
 | `distribution-edit.h` | Reads a Distribution that was written elsewhere and changes only what a product needs |
 | `predicate.h` | Writes hardware requirement predicates as NSPredicate formats them |
+| `package-search.h` | Finds the package that a URL of a Distribution names |
+| `resources.h` | Finds the files that a Distribution names in the resource folder |
 | `requirements.h` | Reads a product definition and gives the ranges of macOS versions that it allows |
 | `bundles.h` | Finds the bundles among the entries of a package |
 | `component-properties.h` | The component property list and the bundle lists of `PackageInfo` |

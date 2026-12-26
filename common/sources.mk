@@ -92,9 +92,11 @@ MODULE_SRCS_formats = \
   formats/package/paths.cpp \
   formats/package/package-info.cpp \
   formats/package/payload.cpp \
+  formats/package/package-search.cpp \
   formats/package/predicate.cpp \
   formats/package/product-archive.cpp \
   formats/package/requirements.cpp \
+  formats/package/resources.cpp \
   formats/package/scripts.cpp \
   formats/package/signing.cpp \
   formats/package/tree.cpp
