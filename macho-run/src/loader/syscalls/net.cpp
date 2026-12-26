@@ -1126,6 +1126,12 @@ int64_t NetCall::doAccept() {
   }
 
   adopt(nfd);
+
+  // As on Darwin, it inherits SO_NOSIGPIPE.
+  if (noSigpipe.count(fd)) {
+    noSigpipe[nfd] = 1;
+  }
+
   return nfd;
 }
 
