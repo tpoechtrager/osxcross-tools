@@ -3,6 +3,7 @@
 // AddressSanitizer reserves terabytes at fixed addresses.
 #include "support/fds.h"
 #include "core/machine.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -62,10 +63,10 @@ uint64_t Syscalls::darwinMax() {
   return a.x86 ? DarwinMaxX86 : deviceLayout ? DEVICE_VM_MAX : DarwinMaxArm64;
 }
 
-// The end of the address space that the program can map: 4 GB for 32-bit programs; for 64-bit ones the smaller
-// of the host's limit and Darwin's.
+// The end of the address space that the program can map: 4 GB for 32-bit programs; for 64-bit ones the smallest
+// of the limits of the host, the CPU runner and Darwin.
 uint64_t Syscalls::addressLimit() {
-  return machine.arch().wide ? std::min(hostLimit(), darwinMax()) : 1ull << 32;
+  return machine.arch().wide ? std::min({hostLimit(), machine.mem().highestAddress(), darwinMax()}) : 1ull << 32;
 }
 
 // The first region that ends above ADDR, in pages of the program: where the host has smaller pages (4 KB under a

@@ -99,6 +99,10 @@ public:
     return false;
   }
 
+  // The program or the loader has changed the code in [ADDR, ADDR + SIZE): a runner that does not notice this itself
+  // drops its translation.
+  virtual void codeChanged(uint64_t, uint64_t) {}
+
   // The size of the free area that patchText needs for SIZE bytes of text, a multiple of 64 KB. 0: this runner does not
   // change the text of the program.
   virtual uint64_t stubSize(uint64_t) const {

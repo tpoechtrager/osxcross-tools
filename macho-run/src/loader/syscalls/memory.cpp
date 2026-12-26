@@ -487,6 +487,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
         a += n;
       }
 
+      m.codeChanged(r0, r1);
       machine.setRet(0);
       return;
 
