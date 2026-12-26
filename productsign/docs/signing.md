@@ -1,35 +1,66 @@
-# Command line
+# Signing options
 
-The built-in Apple Developer ID (G1 and G2) and Worldwide Developer Relations (G2 through G6) intermediates and their two roots can complete an exported identity (extension).  
-Certificates from your files take precedence. For other issuers, supply the chain through the self-signed root.  
-If an issuer is missing, the error names it and lists any password-protected files that were skipped.
+- [Options](#options)
+- [Certificates](#certificates)
+- [Passwords in automated builds](#passwords-in-automated-builds)
+- [Timestamps](#timestamps)
+- [Reproducible packages](#reproducible-packages)
 
+```text
+productsign [options] --sign <identity> <input> <output>
 ```
-productsign [options] --sign <identity> <input-product-path> <output-product-path>
+
+## Options
+
+| Option | Effect |
+|---|---|
+| `--sign <identity>` | Sign with this certificate: a part of its name, its SHA-1 fingerprint, or a file that contains only this certificate and its key. |
+| `--keychain <path>` | Look for the certificate in this file or directory. You can repeat this option.<br>The default is `~/.config/osxcross/keychains`. |
+| `--timestamp` | Request a timestamp from Apple. This is the default. |
+| `--timestamp=none` | Do not request a timestamp. |
+
+The exit status is 0 on success and 1 after an error.
+
+## Certificates
+
+`productsign` reads the same [file formats](../../codesign/docs/identities.md#file-formats) as `codesign`: PKCS#12, PEM and DER.  
+It only uses certificates for installer packages.  
+For example, `--sign "Developer ID"` never selects a *Developer ID Application* certificate.
+
+The signed package also contains the certificates of the issuer.  
+For certificates from Apple, `productsign` already has them.  
+For other issuers, put them into the same directory or file. If one is missing, the error names it.
+
+## Passwords in automated builds
+
+Set one of these variables, so that `productsign` does not ask for the password of the `.p12` file:
+
+| Variable | Effect |
+|---|---|
+| `OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD_FILE=<path>` (extension) | Read the password from this file. |
+| `OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD=<password>` (extension) | Use this password. |
+
+```sh
+export OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD_FILE=/run/secrets/signing-password
+./productsign --keychain identity.p12 --sign "Developer ID Installer" Example.pkg Signed.pkg
 ```
 
-| Option | Meaning |
-|---|---|
-| `--sign <identity>` | The installer identity: the SHA-1 of its certificate (40 hexadecimal digits) or a part of its common name, ignoring case, or a file with one identity. Only certificates with the extended key usage of installer signing (1.2.840.113635.100.4.13 or 100.4.9) are considered, so "Developer ID Application" never matches. |
-| `--keychain <path>` | A keychain: a file or a directory of files (PEM, PKCS#12, DER certificates; see [codesign](../../codesign/docs/identities.md#signing-with-a-certificate)). May be given more than once. Default: `~/.config/osxcross/keychains`. |
-| `--timestamp[=none]` | `--timestamp` is the default: the CMS signature gets a time-stamp token from Apple's authority, which needs the network. `--timestamp=none` leaves it out. Other values fail, as in Apple's tool. |
-| `--cert <name>` | Accepted and refused with an error: it is not implemented. |
-| `--signature-size <bytes>` | Refused with an error: it is not implemented. |
-| `--tool-version` | Refused with an error: it is not implemented. |
+## Timestamps
 
-Options may be abbreviated as `getopt_long()` does.  
-The options are those of Apple's productsign,
-so abbreviations are ambiguous as with Apple's: `--s`, `--si` and `--sig` (`--sign`,
-`--signature-size`) and `--t` (`--timestamp`, `--tool-version`).  
-The messages and the exit status
-(0, or 1 for every error) follow Apple's productsign on macOS 26, with the typographic
-quotes of its identity message.
+A timestamp proves when the package was signed, so the signature stays valid after the certificate expires.  
+Notarization requires one.
 
-## Passwords and timestamps
+To use another service, set `OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL=<url>` (extension).  
+The URL must start with `http://`.
 
-| Variable | Meaning |
-|---|---|
-| `OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD_FILE=<path>` (extension) | The password of a PKCS#12 file, from a file. |
-| `OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD=<password>` (extension) | The same, from the environment. |
-| `OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL=<url>` (extension) | Another time-stamp authority (plain HTTP). |
-| `SOURCE_DATE_EPOCH=<seconds>` | The signing time in decimal integer seconds, with an optional leading minus. An empty value is unset. Values outside years 0000 through 9999 and malformed values cause an error. Use with `--timestamp=none` for reproducible output. |
+## Reproducible packages
+
+A signature contains the time of signing. Set `SOURCE_DATE_EPOCH` (extension) to use a fixed time.  
+Leave out the timestamp, because it is different every time:
+
+```sh
+SOURCE_DATE_EPOCH=1700000000 ./productsign --timestamp=none \
+  --keychain identity.p12 --sign "Developer ID Installer" Example.pkg Signed.pkg
+```
+
+The number is the time in seconds since 1970.

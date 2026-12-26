@@ -1,53 +1,64 @@
 # productsign
 
 `productsign` signs macOS installer packages (`.pkg`) without a Mac.  
-It reads the installer certificate and private key from a file.
+It takes the same options as Apple's `productsign` and runs on Linux, \*BSD and macOS.
 
 ## Contents
 
 - [Signing a package](#signing-a-package)
 - [Checking the signature](#checking-the-signature)
-- [Limitations](#limitations)
+- [Limits](#limits)
 - [Documentation](#documentation)
 - [License](#license)
 
 ## Signing a package
 
-Use an installer identity such as *Developer ID Installer*.  
-A *Developer ID Application* certificate cannot sign installer packages.
+You need a certificate for installer packages, such as *Developer ID Installer*, with its private key.  
+A *Developer ID Application* certificate is only for apps and does not work here.
+
+Export the certificate as a `.p12` file, for example from Keychain Access.  
+[Build](../README.md#building) `productsign`, then sign the package:
 
 ```sh
 ./productsign --keychain identity.p12 --sign "Developer ID Installer" Example.pkg Signed.pkg
 ```
 
-Choose a different path for the signed package.  
-An existing output file will be replaced.
+`productsign` asks for the password of the file and writes the signed package to `Signed.pkg`.  
+`Example.pkg` stays unchanged. If `Signed.pkg` exists, it is replaced.
 
-By default, `productsign` contacts Apple's timestamp service.  
-To sign offline, add `--timestamp=none`.  
-For unattended builds, see [password files](docs/signing.md#passwords-and-timestamps).
+The signature gets a timestamp from Apple, which needs a network connection.  
+Add `--timestamp=none` to sign without one.
+
+See [Signing options](docs/signing.md) for passwords in automated builds and other certificates.
 
 ## Checking the signature
 
-Use [pkgutil](../pkgutil/README.md) to inspect the signature and certificate chain.
+Use [pkgutil](../pkgutil/README.md):
 
 ```sh
-pkgutil --check-signature Signed.pkg
+../pkgutil/pkgutil --check-signature Signed.pkg
 ```
 
-## Limitations
+For a package signed with a certificate from Apple, the output contains
 
-Only RSA keys are supported.  
-Signing does not check certificate trust or revocation.  
-The `--cert` option is unsupported.
+```text
+Status: signed by a developer certificate issued by Apple for distribution
+```
+
+## Limits
+
+- **Keys:** only RSA keys work.
+- **Certificates:** `productsign` does not check whether a certificate is trusted or has been revoked.
+- **Notarization:** `productsign` cannot notarize a package.
+- **Missing options:** `--cert`, `--signature-size` and `--tool-version` end with an error.
 
 ## Documentation
 
 | Guide | Covers |
 |---|---|
-| [docs/signing.md](docs/signing.md) | Identity selection, password files, timestamps and exit status. |
-| [docs/package-format.md](docs/package-format.md) | Archive layout, signatures and output file handling. |
-| [docs/building.md](docs/building.md) | Compiler requirements, tests and MinGW support. |
+| [docs/signing.md](docs/signing.md) | Options, certificates, passwords and timestamps. |
+| [docs/building.md](docs/building.md) | Building, tests and Windows. |
+| [docs/package-format.md](docs/package-format.md) | For developers: the format of a signed package. |
 
 ## License
 

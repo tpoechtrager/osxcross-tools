@@ -1,18 +1,20 @@
-# Build
+# Building
+
+See [Building](../../README.md#building) for the dependencies and for building all tools.  
+To build only `productsign`, run `make` in its directory.
+
+You can choose the [crypto library](../../codesign/docs/building.md#openssl) and the
+[compression libraries](../../common/docs/building.md#variables-of-the-formats-library).  
+The build downloads the certificates of Apple's issuers once and keeps them.  
+For a build without a network connection, see [Apple certificates](../../common/formats/third_party/apple-roots/README.md).
+
+For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `productsign.exe`. It has not been tested on Windows.
+
+## Tests
+
+The tests need Python 3 and the `openssl` tool.
 
 ```sh
-make                  # ./productsign
-make check            # the tests (needs Python 3 and the openssl tool)
+make check
 ./check_coding_style.sh
 ```
-
-See [build requirements](../../README.md#building) and
-[compression library settings](../../common/docs/building.md#variables-of-the-formats-library).
-
-The MinGW build has been compiled but has not been tested on Windows.
-
-## Apple issuer certificates
-
-The build downloads the Apple intermediates and caches them for subsequent builds.  
-With `OFFLINE=1`, provide the certificate files in the download cache or in the directory set by `APPLE_ROOTS_SOURCE`.  
-See the [certificate manifests and build options](../../common/formats/third_party/apple-roots/README.md).
