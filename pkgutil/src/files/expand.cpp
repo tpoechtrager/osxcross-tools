@@ -14,6 +14,7 @@
 #include "files/expand.h"
 
 #include <cerrno>
+#include <map>
 #include <memory>
 
 #include "common/base/platform/directory.h"
@@ -97,6 +98,14 @@ bool isSegmented(const archive::XarReader &reader,
   return false;
 }
 
+bool isSameFile(const archive::XarFile &a, const archive::XarFile &b) {
+  return b.type == a.type && b.hasMode == a.hasMode && b.mode == a.mode &&
+         b.hasData && a.hasData && b.size == a.size &&
+         !a.extractedChecksum.empty() &&
+         b.extractedChecksumStyle == a.extractedChecksumStyle &&
+         b.extractedChecksum == a.extractedChecksum;
+}
+
 } // unnamed namespace
 
 int expandPackage(const std::string &path, const std::string &directory,
@@ -146,9 +155,23 @@ int expandPackage(const std::string &path, const std::string &directory,
   std::vector<const archive::XarFile *> data(files.size(), nullptr);
   std::vector<std::unique_ptr<unpack::CpioExtraction> > extractions;
   std::vector<char> isPartMember(files.size(), 0);
+  // Files that the table names a second time.
+  std::vector<char> isRepeated(files.size(), 0);
+  std::map<std::string, const archive::XarFile *> seenFiles;
 
   for (size_t i = 0; i < files.size(); ++i) {
     const archive::XarFile &member = files[i];
+
+    if (member.type == "file") {
+      const auto seen = seenFiles.insert(std::make_pair(member.path, &member));
+
+      // The installer of Go 1.17 has one of its resources twice, and Apple's
+      // pkgutil expands it. Two entries that differ stay an error.
+      if (!seen.second && isSameFile(*seen.first->second, member)) {
+        isRepeated[i] = 1;
+        continue;
+      }
+    }
 
     const bool part =
         member.hasData && isPart(member, full, scripts, payloads);
@@ -200,14 +223,17 @@ int expandPackage(const std::string &path, const std::string &directory,
 
     unpack::Entry &entry = entries[i];
     entry.path = member.path;
-    entry.hasMode = member.hasMode;
-    entry.mode = member.mode;
+    // Without a stored mode, Apple's pkgutil creates a new file.
+    entry.hasMode = true;
+    entry.mode = member.hasMode ? member.mode : 0666 & ~platform::getUmask();
     entry.hasMtime = member.hasMtime;
     entry.mtime = member.mtime;
     bool isFile = false;
 
     if (member.type == "directory") {
       entry.type = unpack::Entry::DIRECTORY;
+      if (!member.hasMode)
+        entry.mode = 0777 & ~platform::getUmask();
 
       // Measured with Apple's pkgutil: --expand keeps the stored mode,
       // such as 0700 for the component directories of a product archive.
@@ -290,6 +316,9 @@ int expandPackage(const std::string &path, const std::string &directory,
 
   for (size_t i = 0; i < files.size(); ++i) {
     bool ok = true;
+
+    if (isRepeated[i])
+      continue;
 
     if (isPartMember[i]) {
       ok = extractions[nextExtraction++]->write(error);

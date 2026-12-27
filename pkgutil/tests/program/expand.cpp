@@ -254,6 +254,34 @@ TEST("the modes of a package are set whatever the umask is") {
   CHECK_EQ(modeOf(out + "/Payload/none"), 0u);
 }
 
+TEST("XAR members without a mode, and one that the table names twice") {
+  umask(027);
+  const std::string path = writePackage(
+      "r.pkg",
+      member("1", "Distribution", 0, "xml") + member("2", "bg", 3, "png") +
+          member("3", "bg", 6, "png"),
+      "xmlpngpng");
+
+  for (const char *command : {"--expand", "--expand-full"}) {
+    const std::string out = ut::tmpDir() + "/repeated";
+    ut::removeAll(out);
+    const harness::Result result = harness::runTool({command, path, out});
+    CHECK_EQ(result.status, 0);
+    CHECK_EQ(result.err, "");
+    CHECK_EQ(contentOf(out + "/bg"), "png");
+    // As a new file.
+    CHECK_EQ(modeOf(out + "/Distribution"), 0640u);
+  }
+
+  const std::string other = writePackage(
+      "d.pkg", member("1", "bg", 0, "png") + member("2", "bg", 3, "gif"),
+      "pnggif");
+  const harness::Result result =
+      harness::runTool({"--expand", other, ut::tmpDir() + "/differ"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "pkgutil: 'bg' collides");
+}
+
 TEST("--expand-full of a product inside a product") {
   const std::string payload = makeCpio({{"./f", 0100644, "data"}});
   const std::string path = writePackage(
