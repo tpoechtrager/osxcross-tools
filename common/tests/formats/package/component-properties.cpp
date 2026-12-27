@@ -204,3 +204,15 @@ TEST("a component property list is refused with a reason") {
   REQUIRE(error ==
           "path \"App.app/Contents\" is not a valid bundle component");
 }
+
+TEST("an empty identifier and a way through a file give no bundle") {
+  const std::string root = ut::tmpDir() + "/not-bundles";
+  ut::removeAll(root);
+  writeBundle(root + "/Empty.app/Contents/Info.plist", "");
+  REQUIRE(ut::makeDirs(root + "/Through.app/Contents"));
+  REQUIRE(ut::writeFile(root + "/Through.app/Contents/file", ""));
+  writeBundle(root + "/Through.app/Contents/real.plist", "x.through");
+  REQUIRE(ut::makeSymlink("file/../real.plist",
+                          root + "/Through.app/Contents/Info.plist"));
+  CHECK(find(collect(root)).empty());
+}

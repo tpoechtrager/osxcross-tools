@@ -62,6 +62,10 @@ private:
       const std::string name = path.substr(start, end - start);
       start = end + 1;
 
+      // As the file system, which goes on from directories only.
+      if (tree.entries[current].info.type != platform::FILE_DIRECTORY)
+        return NotFound;
+
       if (name.empty() || name == ".")
         continue;
 
@@ -228,7 +232,8 @@ bool findBundles(const Tree &tree, std::vector<Bundle> &bundles,
 
     plist::Value info;
 
-    if (!plist::parse(data, info) || !info["CFBundleIdentifier"].isString())
+    if (!plist::parse(data, info) || !info["CFBundleIdentifier"].isString() ||
+        info["CFBundleIdentifier"].string.empty())
       continue;
 
     Bundle bundle;

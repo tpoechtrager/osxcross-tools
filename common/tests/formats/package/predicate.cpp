@@ -41,6 +41,8 @@ TEST("predicates are written as NSPredicate formats them") {
            "NOT (hw.ncpu > 1 OR hw.ncpu < 1)");
   CHECK_EQ(format("NOT hw.ncpu > 1"), "NOT hw.ncpu > 1");
   CHECK_EQ(format("not not hw.a == 1"), "hw.a == 1");
+  CHECK_EQ(format("NOT NOT (a == 1 OR b == 2) AND c == 3"),
+           "(a == 1 OR b == 2) AND c == 3");
   CHECK_EQ(format("hw.a == yes || hw.b == false"), "hw.a == 1 OR hw.b == 0");
   CHECK_EQ(format("hw.a == 2.50"), "hw.a == 2.5");
   CHECK_EQ(format("hw.a == 0.000"), "hw.a == 0");

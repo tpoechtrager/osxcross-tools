@@ -74,6 +74,15 @@ bool isInput(const std::string &name) {
 bool apply(const std::string &name, const std::string &value, bool hasValue,
            util::LongOptionReader &reader, Options &options,
            std::string &error) {
+  // An empty one, from an unset variable of a script, is not "not given".
+  if (value.empty() &&
+      (isInput(name) || name == "distribution" || name == "package-path" ||
+       name == "resources" || name == "scripts" || name == "product" ||
+       name == "keychain")) {
+    error = "error: --" + name + " needs a path.";
+    return false;
+  }
+
   if (name == "synthesize") {
     options.synthesize = true;
   } else if (isInput(name)) {

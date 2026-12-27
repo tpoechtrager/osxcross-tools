@@ -18,6 +18,7 @@
 #include "common/base/util/file.h"
 #include "common/formats/package/paths.h"
 #include "common/formats/package/requirements.h"
+#include "program/messages.h"
 
 namespace program {
 
@@ -163,7 +164,7 @@ std::string Contents::readRoot(const Options &options,
 
 std::string Contents::read(const Options &options,
                            const package::FileList &secrets,
-                           std::ostream &out) {
+                           std::ostream &out, std::ostream &err) {
   for (const Input &input : options.inputs) {
     parts.emplace_back();
     Part &part = parts.back();
@@ -179,6 +180,9 @@ std::string Contents::read(const Options &options,
       return message;
 
     if (part.direct) {
+      for (const std::string &warning : part.direct->tree.warnings)
+        warn(err, warning);
+
       part.name = part.direct->settings.info.identifier + ".pkg";
 
       if (!input.location.empty()) {

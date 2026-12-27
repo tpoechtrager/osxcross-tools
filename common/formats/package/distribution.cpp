@@ -153,11 +153,17 @@ xml::Element makeInstallationCheck(const Requirements &requirements) {
   return check;
 }
 
+// The id of the choice that holds those of the packages.
+std::string getTopChoiceId(const DistributionSettings &settings) {
+  return settings.ui.empty() ? "default" : settings.ui;
+}
+
 // The identifiers as ids of pkg-refs and choices.
 std::vector<std::string> makeIds(const DistributionSettings &settings,
                                  std::vector<std::string> &duplicates) {
   const std::string prefix = settings.ui.empty() ? "" : settings.ui + "-";
-  std::set<std::string> used;
+  std::set<std::string> used = {getTopChoiceId(settings)};
+  std::set<std::string> identifiers;
   std::vector<std::string> ids;
 
   for (const DistributionPackage &package : settings.packages) {
@@ -166,7 +172,7 @@ std::vector<std::string> makeIds(const DistributionSettings &settings,
     for (unsigned i = 1; used.count(id); ++i)
       id = prefix + package.identifier + "-" + std::to_string(i);
 
-    if (id != prefix + package.identifier)
+    if (!identifiers.insert(package.identifier).second)
       duplicates.push_back(package.identifier);
 
     used.insert(id);
@@ -297,7 +303,7 @@ bool writeDistribution(const DistributionSettings &settings,
   if (hasInstallationCheck)
     add(root, std::move(installationCheck));
 
-  const std::string top = settings.ui.empty() ? "default" : settings.ui;
+  const std::string top = getTopChoiceId(settings);
   xml::Element outline = makeElement("choices-outline");
   addAttribute(outline, "ui", settings.ui);
   xml::Element line = makeElement("line", {{"choice", top}});

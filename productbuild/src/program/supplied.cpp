@@ -56,17 +56,23 @@ std::string SuppliedProduct::addPackage(const Options &options,
   entry.identifier = info.identifier;
   entry.version = info.version.empty() ? "0" : info.version;
   entry.file = util::getBaseName(path);
+
+  Member member;
+  component->getIdentity(member.identity.first, member.identity.second);
+
+  // Two ids may name one file, which goes in once, under its first name.
+  for (const Member &other : members) {
+    if (other.identity == member.identity)
+      entry.file = other.name;
+  }
   entry.installKBytes = info.installKBytes;
   entry.bundles = info.bundles;
 
   if (!distribution.setPackage(id, entry, error))
     return util::toSentence(error);
 
-  Member member;
   member.name = entry.file;
-  component->getIdentity(member.identity.first, member.identity.second);
 
-  // Two ids may name one package, which goes in once.
   for (const Member &other : members) {
     if (other.identity == member.identity)
       return std::string();

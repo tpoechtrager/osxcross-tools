@@ -41,7 +41,7 @@ public:
   // message of a failure, or empty.
   // 'secrets' as TreeRules has them.
   std::string read(const Options &options, const package::FileList &secrets,
-                   std::ostream &out);
+                   std::ostream &out, std::ostream &err);
 
   // Compresses the components that are packed here into temporary files in
   // 'stagingDirectory'. 'block' lives as long as this object. Returns the

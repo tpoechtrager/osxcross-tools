@@ -198,6 +198,31 @@ private:
   std::vector<bool> lostEntries; // by the filters, for each entry
 };
 
+// The absolute path of 'component' with the links of its folder resolved, as
+// the file system resolves them before a "..". The component itself is not
+// followed.
+std::string resolveComponent(const std::string &component) {
+  std::string path = component;
+
+  while (path.size() > 1 && path.back() == '/')
+    path.pop_back();
+
+  const size_t slash = path.rfind('/');
+  const std::string name =
+      slash == std::string::npos ? path : path.substr(slash + 1);
+
+  if (name == "." || name == "..")
+    return platform::getRealPath(path);
+
+  const std::string folder =
+      slash == std::string::npos ? "."
+                                 : slash == 0 ? "/" : path.substr(0, slash);
+  const std::string real = platform::getRealPath(folder);
+  return real.empty() ? std::string()
+                      : util::endsWith(real, "/") ? real + name
+                                                  : real + "/" + name;
+}
+
 // The names of an absolute path.
 std::vector<std::string> splitPath(const std::string &path) {
   std::vector<std::string> names;
@@ -282,7 +307,7 @@ bool locateComponents(const std::vector<std::string> &components,
 
   for (const std::string &component : components) {
     std::vector<std::string> path =
-        splitPath(platform::getAbsolutePath(component));
+        splitPath(component.empty() ? component : resolveComponent(component));
     platform::FileInfo info;
 
     if (component.empty() || path.empty() ||
@@ -321,8 +346,12 @@ bool locateComponents(const std::vector<std::string> &components,
                                           : locations.root + "/";
 
   for (size_t i = 0; i < parents.size(); ++i) {
-    const std::string real =
-        platform::getRealPath(joinPath(parents[i])) + "/" + names[i];
+    std::string real = platform::getRealPath(joinPath(parents[i]));
+
+    if (!util::endsWith(real, "/"))
+      real += "/";
+
+    real += names[i];
 
     if (!util::startsWith(real, prefix)) {
       refusal = "component path \"" + printablePath(components[i]) +

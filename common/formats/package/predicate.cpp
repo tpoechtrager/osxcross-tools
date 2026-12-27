@@ -82,7 +82,7 @@ private:
     NodeKind kind;
     std::string text;
     std::string negated; // of NOT: the text of what it negates
-    bool negatedCompound;
+    NodeKind negatedKind; // of NOT: its kind
   };
 
   bool next() {
@@ -244,15 +244,16 @@ private:
 
       // Two negations cancel each other.
       if (operand.kind == NOT) {
-        node.kind = operand.negatedCompound ? AND : COMPARISON;
+        node.kind = operand.negatedKind;
         node.text = operand.negated;
         return true;
       }
 
       node.kind = NOT;
       node.negated = operand.text;
-      node.negatedCompound = operand.kind == AND || operand.kind == OR;
-      node.text = node.negatedCompound ? "NOT (" + operand.text + ")"
+      node.negatedKind = operand.kind;
+      const bool compound = operand.kind == AND || operand.kind == OR;
+      node.text = compound ? "NOT (" + operand.text + ")"
                                        : "NOT " + operand.text;
       return true;
     }

@@ -536,3 +536,38 @@ TEST("the output must not replace a file that is read, and the signing files "
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "is read to sign the product");
 }
+
+TEST("two ids of one file refer to the name it is stored under") {
+  const Setup setup;
+  REQUIRE(link(setup.a.c_str(), (setup.dir + "/same.pkg").c_str()) == 0);
+  const std::string document = setup.dir + "/Distribution";
+  REQUIRE(ut::writeFile(
+      document,
+      "<installer-gui-script><choices-outline><line choice=\"c\"/>"
+      "</choices-outline><choice id=\"c\"><pkg-ref id=\"x\"/>"
+      "<pkg-ref id=\"y\"/></choice><pkg-ref id=\"x\">a.pkg</pkg-ref>"
+      "<pkg-ref id=\"y\">same.pkg</pkg-ref></installer-gui-script>\n"));
+  const harness::Result result =
+      run({"--distribution", document, "--package-path", setup.dir,
+           setup.output});
+  CHECK_EQ(result.status, 0);
+  const std::string written = member(setup.output, "Distribution");
+  CHECK(written.find("same.pkg") == std::string::npos);
+  const std::string named = ">#a.pkg</pkg-ref>";
+  CHECK(written.find(named) != written.rfind(named));
+}
+
+TEST("what a folder leaves out is named, and an empty path is an error") {
+  const Setup setup;
+  const std::string root = setup.dir + "/root";
+  REQUIRE(ut::makeDirs(root));
+  REQUIRE(ut::writeFile(root + "/._notes", "x"));
+  harness::Result result = run({"--root", root, "/opt", setup.output});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "productbuild: warning: ");
+  CHECK_CONTAINS(result.err, "._notes");
+
+  result = run({"--package", setup.a, "--scripts", "", setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "--scripts needs a path.");
+}

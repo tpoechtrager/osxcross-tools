@@ -13,9 +13,12 @@
 
 #include "common/formats/package/resources.h"
 
+#include <sys/stat.h>
+
 #include <string>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -104,4 +107,17 @@ TEST("resources that cannot be taken are errors") {
   REQUIRE(ut::makeSymlink("../elsewhere.txt", root + "/link.txt"));
   CHECK_CONTAINS(findError(root, {"link.txt"}), "leads out of");
 #endif
+}
+
+TEST("a resource that cannot be examined is an error, not a missing one") {
+  // root reads every folder.
+  if (platform::getUserId() == 0)
+    return;
+
+  const std::string root = makeFolder();
+  const std::string folder = root + "/en.lproj";
+  REQUIRE(chmod(folder.c_str(), 0) == 0);
+  const std::string error = findError(root, {"welcome.txt"});
+  REQUIRE(chmod(folder.c_str(), 0755) == 0);
+  CHECK_CONTAINS(error, "cannot examine the resource");
 }

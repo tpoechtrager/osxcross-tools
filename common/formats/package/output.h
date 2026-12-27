@@ -80,7 +80,7 @@ class PackageOutput : public compress::Sink {
 public:
   PackageOutput(const std::string &path,
                 const std::vector<std::pair<uint64_t, uint64_t> > &inputs)
-      : path(path), inputs(inputs), failed(false) {}
+      : path(platform::normalizePath(path)), inputs(inputs), failed(false) {}
 
   bool write(const uint8_t *data, size_t size) override;
 

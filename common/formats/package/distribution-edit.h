@@ -96,7 +96,6 @@ private:
   // UTF-8 as the document writes it, escaped for text or for a value in
   // 'quote' quotes.
   std::string encode(const std::string &text, char quote) const;
-  std::string fromDocument(const std::string &text) const;
 
   std::vector<const Node *> getChoices(const std::string &id) const;
   // The pkg-refs with this id, outside of choices or anywhere, in order.

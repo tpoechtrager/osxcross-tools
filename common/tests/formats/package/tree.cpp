@@ -146,3 +146,23 @@ TEST("an entry can be left out with a warning") {
   CHECK_EQ(tree.entries[0].diskEntries, 3u);
   CHECK(tree.warnings == std::vector<std::string>({"no b"}));
 }
+
+TEST("components are found as the file system resolves their paths") {
+  const std::string root = ut::tmpDir() + "/resolve";
+  ut::removeAll(root);
+  REQUIRE(ut::makeDirs(root + "/work/App.app"));
+  REQUIRE(ut::makeDirs(root + "/other/sub"));
+  REQUIRE(ut::makeDirs(root + "/other/App.app"));
+  REQUIRE(ut::makeSymlink("../other/sub", root + "/work/link"));
+  package::ComponentLocations locations;
+  std::string refusal, error;
+  REQUIRE(package::locateComponents({root + "/work/link/../App.app/"},
+                                    locations, refusal, error));
+  CHECK_EQ(locations.root, platform::getRealPath(root + "/other"));
+  CHECK(locations.paths == std::vector<std::string>(1, "App.app"));
+
+  // Directly below "/".
+  REQUIRE(package::locateComponents({"/dev"}, locations, refusal, error));
+  CHECK_EQ(locations.root, std::string("/"));
+  CHECK(locations.paths == std::vector<std::string>(1, "dev"));
+}

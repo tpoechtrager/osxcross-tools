@@ -159,6 +159,15 @@ TEST("entities of the document and Latin-1 are read and kept") {
   REQUIRE(distribution.write(result, error));
   CHECK_CONTAINS(result, "<welcome file=\"\xf6&quot;.txt\"/>");
   CHECK_CONTAINS(result, "&package-file;</pkg-ref>");
+
+  // A reference is a character, not two bytes of the encoding.
+  const std::string referenced =
+      "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n"
+      "<installer-gui-script><welcome file=\"caf&#233;\xe9.txt\"/>"
+      "</installer-gui-script>\n";
+  REQUIRE(distribution.read(referenced, error));
+  CHECK(distribution.getResourceFiles() ==
+        std::vector<std::string>(1, "caf\xc3\xa9\xc3\xa9.txt"));
 }
 
 TEST("documents that are not taken") {

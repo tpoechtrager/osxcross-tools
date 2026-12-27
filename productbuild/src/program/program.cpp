@@ -338,7 +338,7 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   const bool fromFile = !options.distribution.empty();
   Product product;
   message = fromFile ? supplied.read(options, secrets, err)
-                     : contents.read(options, secrets, out);
+                     : contents.read(options, secrets, out, err);
 
   if (message.empty() && !options.scripts.empty() && !options.synthesize)
     message =

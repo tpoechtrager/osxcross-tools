@@ -112,6 +112,29 @@ std::string readWord(const std::string &text, size_t &position) {
   return word;
 }
 
+std::string convertFromLatin1(const std::string &text) {
+  std::string converted;
+
+  for (char c : text)
+    util::appendUTF8(converted, static_cast<unsigned char>(c));
+
+  return converted;
+}
+
+// Characters that ISO-8859-1 does not have are written as references; only
+// what the edits add can have any.
+std::string convertToLatin1(const std::string &text) {
+  std::string converted;
+
+  for (size_t i = 0; i < text.size();) {
+    const unsigned code = decodeUTF8(text, i);
+    converted += code <= 0xff ? std::string(1, static_cast<char>(code))
+                              : "&#" + std::to_string(code) + ";";
+  }
+
+  return converted;
+}
+
 } // unnamed namespace
 
 const std::string *
@@ -122,18 +145,6 @@ SuppliedDistribution::Node::find(const std::string &attribute) const {
   }
 
   return nullptr;
-}
-
-std::string SuppliedDistribution::fromDocument(const std::string &text) const {
-  if (!latin1)
-    return text;
-
-  std::string converted;
-
-  for (char c : text)
-    util::appendUTF8(converted, static_cast<unsigned char>(c));
-
-  return converted;
 }
 
 std::string SuppliedDistribution::encode(const std::string &text,
@@ -154,12 +165,8 @@ std::string SuppliedDistribution::encode(const std::string &text,
       encoded += quote == '"' ? "&quot;" : "&apos;";
     else if (code == '\r' || (quote && (code == '\t' || code == '\n')))
       encoded += "&#" + std::to_string(code) + ";";
-    else if (!latin1)
-      encoded += text.substr(start, i - start);
-    else if (code <= 0xff)
-      encoded += static_cast<char>(code);
     else
-      encoded += "&#" + std::to_string(code) + ";";
+      encoded += text.substr(start, i - start);
   }
 
   return encoded;
@@ -281,7 +288,7 @@ bool SuppliedDistribution::readTree(const xml::Settings &settings,
 
       for (const auto &attribute : token.attributes)
         node.attributes.push_back(
-            {attribute.first, fromDocument(attribute.second)});
+            {attribute.first, attribute.second});
 
       Node *added = &root;
 
@@ -340,7 +347,7 @@ bool SuppliedDistribution::readTree(const xml::Settings &settings,
     }
 
     if (!open.empty()) {
-      open.back()->content += fromDocument(text);
+      open.back()->content += text;
     } else if (!util::trimSpace(text).empty()) {
       error = "it has text outside of the root element";
       return false;
@@ -370,6 +377,10 @@ bool SuppliedDistribution::read(const std::string &text, std::string &error) {
     error = "it has bytes that are no text";
     return false;
   }
+
+  // Everything below, the edits too, is UTF-8; write() converts back.
+  if (latin1)
+    document = convertFromLatin1(document);
 
   // The declarations first: the scanner needs the entities from the start.
   xml::Settings settings;
@@ -581,18 +592,7 @@ std::string SuppliedDistribution::serialize(const xml::Element &element,
     start = end + 1;
   }
 
-  if (!latin1)
-    return result;
-
-  std::string converted;
-
-  for (size_t i = 0; i < result.size();) {
-    const unsigned code = decodeUTF8(result, i);
-    converted += code <= 0xff ? std::string(1, static_cast<char>(code))
-                              : "&#" + std::to_string(code) + ";";
-  }
-
-  return converted;
+  return result;
 }
 
 void SuppliedDistribution::appendChild(const Node &parent,
@@ -763,6 +763,10 @@ bool SuppliedDistribution::write(std::string &text,
   }
 
   result.append(document, position, std::string::npos);
+
+  if (latin1)
+    result = convertToLatin1(result);
+
   SuppliedDistribution check;
 
   if (!check.read(result, error))

@@ -232,3 +232,14 @@ TEST("ui, options of the product and packages with one identifier") {
   CHECK(document.find("    <product version=\"3\"/>\n</installer-gui") !=
         std::string::npos);
 }
+
+TEST("a package cannot take the id of the choice that holds the others") {
+  package::DistributionSettings settings;
+  settings.packages.push_back(makePackage("default", "1.0", "a.pkg"));
+  std::string document, error;
+  std::vector<std::string> duplicates;
+  REQUIRE(package::writeDistribution(settings, document, duplicates, error));
+  CHECK(duplicates.empty());
+  CHECK_CONTAINS(document, "<line choice=\"default-1\"/>");
+  CHECK_CONTAINS(document, "<choice id=\"default-1\"");
+}

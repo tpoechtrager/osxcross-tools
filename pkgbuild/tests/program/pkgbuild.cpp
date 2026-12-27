@@ -565,3 +565,27 @@ TEST("the output must not replace a file that is read, and the signing files "
                .status,
            0);
 }
+
+TEST("an empty path and a path that XML cannot hold are errors") {
+  const Setup setup;
+  for (const char *option :
+       {"--scripts", "--component-plist", "--prior", "--component"}) {
+    ut::Context context(option);
+    const harness::Result result =
+        run({"--root", setup.root, "--identifier", "a", option, "",
+             setup.output});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, std::string(option) + " needs a path.");
+  }
+
+  const std::string app = setup.root + "/bad\x01.app/Contents";
+  REQUIRE(ut::makeDirs(app));
+  REQUIRE(ut::writeFile(app + "/Info.plist",
+                        "<plist version=\"1.0\"><dict>"
+                        "<key>CFBundleIdentifier</key><string>a</string>"
+                        "</dict></plist>\n"));
+  const harness::Result result =
+      run({"--analyze", "--root", setup.root, setup.dir + "/c.plist"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "cannot be written into a property list");
+}

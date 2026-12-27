@@ -13,6 +13,7 @@
 
 #include "common/formats/package/resources.h"
 
+#include <cerrno>
 #include <map>
 
 #include "common/base/platform/platform.h"
@@ -54,10 +55,26 @@ bool addFile(const std::string &directory, const std::string &name,
   return true;
 }
 
+// What is at 'path', following links; 'found' is false if nothing is. False
+// if the system does not say.
+bool examine(const std::string &path, platform::FileInfo &info, bool &found,
+             std::string &error) {
+  found = platform::getFileInfo(path, true, info);
+
+  if (found || errno == ENOENT || errno == ENOTDIR)
+    return true;
+
+  error = "cannot examine the resource \"" + path +
+          "\": " + platform::getErrorMessage(errno);
+  return false;
+}
+
 // The regular file at 'path'. A directory is an error.
 bool findFile(const std::string &path, bool &found, std::string &error) {
   platform::FileInfo info;
-  found = platform::getFileInfo(path, true, info);
+
+  if (!examine(path, info, found, error))
+    return false;
 
   if (found && info.type != platform::FILE_REGULAR) {
     error = "the resource \"" + path + "\" is not a file";
@@ -124,10 +141,15 @@ bool findResources(const std::string &directory,
 
   for (const platform::DirectoryEntry &entry : entries) {
     platform::FileInfo info;
+    bool there = false;
 
-    if (!util::endsWith(entry.name, Suffix) ||
-        !platform::getFileInfo(top + "/" + entry.name, true, info) ||
-        info.type != platform::FILE_DIRECTORY)
+    if (!util::endsWith(entry.name, Suffix))
+      continue;
+
+    if (!examine(top + "/" + entry.name, info, there, error))
+      return false;
+
+    if (!there || info.type != platform::FILE_DIRECTORY)
       continue;
 
     languages.push_back(entry.name);

@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/text.h"
 #include "common/formats/package/component-properties.h"
 #include "common/formats/package/output.h"
 #include "program/messages.h"
@@ -25,6 +26,18 @@ namespace program {
 namespace {
 
 const uint64_t MaxPropertyListSize = 16 << 20;
+
+// Whether XML can hold 'text': UTF-8 without the control characters that it
+// does not allow.
+bool isXMLText(const std::string &text) {
+  for (char c : text) {
+    if (static_cast<unsigned char>(c) < 0x20 && c != '\t' && c != '\n' &&
+        c != '\r')
+      return false;
+  }
+
+  return util::isUTF8(text);
+}
 
 bool collect(const std::string &folder, const package::TreeRules &rules,
              package::Tree &tree, std::ostream &err, std::string &error) {
@@ -177,6 +190,14 @@ bool analyzeRoot(const Options &options, const package::TreeRules &rules,
 
   if (!findRootBundles(options, rules, tree, bundles, out, err, error))
     return false;
+
+  for (const package::Bundle &bundle : bundles) {
+    if (!isXMLText(bundle.path)) {
+      error = "the path \"" + package::printablePath(bundle.path) +
+              "\" cannot be written into a property list";
+      return false;
+    }
+  }
 
   const std::string document = package::writeComponentProperties(
       package::defaultComponentProperties(bundles));

@@ -76,6 +76,14 @@ bool parseOwnership(const std::string &value, package::Ownership &ownership) {
 
 bool apply(const std::string &name, const std::string &value, bool hasValue,
            Options &options, std::string &error) {
+  // An empty one, from an unset variable of a script, is not "not given".
+  if (value.empty() &&
+      (name == "root" || name == "component" || name == "component-plist" ||
+       name == "prior" || name == "scripts" || name == "keychain")) {
+    error = "error: --" + name + " needs a path.";
+    return false;
+  }
+
   if (name == "root") {
     options.root = value;
   } else if (name == "component") {
