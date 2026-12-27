@@ -108,3 +108,44 @@ TEST("the signature fields are written and leave the rest alone") {
       CHECK_EQ(trailer[i], before[i]);
   }
 }
+
+// The expected bytes are those of Apple's images: see the fields in
+// UDIFFileHeader.
+TEST("a new trailer has the fields that are set and zeros elsewhere") {
+  std::vector<uint8_t> trailer(512, 0xee);
+  uint8_t *t = trailer.data();
+  udif::initialize(t);
+  udif::setDataForkOffset(t, 0);
+  udif::setDataForkLength(t, 0x0102);
+  udif::setXmlOffset(t, 0x0102);
+  udif::setXmlLength(t, 0x0304);
+  udif::setChecksumCRC32(t, udif::MasterChecksumField, 0xa1b2c3d4);
+  udif::setImageVariant(t, 2);
+  udif::setSectorCount(t, 0x0506);
+
+  std::vector<uint8_t> expected(512, 0);
+  const uint8_t head[] = {'k', 'o', 'l', 'y', 0, 0, 0, 4, 0, 0, 2, 0,
+                          0,   0,   0,   1};
+  std::copy(head, head + sizeof(head), expected.begin());
+  expected[38] = 1;
+  expected[39] = 2;
+  expected[222] = 1;
+  expected[223] = 2;
+  expected[230] = 3;
+  expected[231] = 4;
+  const uint8_t checksum[] = {0, 0, 0, 2, 0, 0, 0, 32, 0xa1, 0xb2, 0xc3, 0xd4};
+  std::copy(checksum, checksum + sizeof(checksum), expected.begin() + 352);
+  expected[491] = 2;
+  expected[498] = 5;
+  expected[499] = 6;
+  CHECK(trailer == expected);
+
+  CHECK_EQ(udif::getImageVariant(t), 2u);
+  CHECK_EQ(udif::getSectorCount(t), 0x0506u);
+  const udif::Checksum master =
+      udif::getChecksum(t, udif::MasterChecksumField);
+  CHECK_EQ(master.type, udif::ChecksumCRC32);
+  CHECK_EQ(master.bits, 32u);
+  CHECK_EQ(master.value, 0xa1b2c3d4u);
+  CHECK_EQ(udif::getChecksum(t, udif::DataChecksumField).type, 0u);
+}

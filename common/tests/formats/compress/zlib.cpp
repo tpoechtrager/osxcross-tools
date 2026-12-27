@@ -448,3 +448,23 @@ TEST("encodeZlib makes streams that Python's zlib decodes") {
   CHECK(!compress::encodeZlib(0, nullptr, 0, encoded, error));
   CHECK(!compress::encodeZlib(13, nullptr, 0, encoded, error));
 }
+
+// Python's zlib.crc32() is the reference.
+TEST("zlib crc32 continues over pieces as Python's does") {
+  Bytes data;
+
+  for (int i = 0; i < 5000; ++i)
+    data.push_back(static_cast<uint8_t>(i * 7 + i / 251));
+
+  const ut::RunResult result = harness::runPython(
+      "import zlib\n"
+      "d = bytes((i * 7 + i // 251) & 255 for i in range(5000))\n"
+      "print(zlib.crc32(d), zlib.crc32(b''))\n");
+  const uint32_t whole = compress::crc32(0, data.data(), data.size());
+  CHECK_EQ(std::to_string(whole) + " " +
+               std::to_string(compress::crc32(0, data.data(), 0)) + "\n",
+           result.out);
+  CHECK_EQ(compress::crc32(compress::crc32(0, data.data(), 1234),
+                           data.data() + 1234, data.size() - 1234),
+           whole);
+}

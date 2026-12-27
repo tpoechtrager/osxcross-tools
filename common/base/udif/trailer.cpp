@@ -13,6 +13,8 @@
 
 #include "common/base/udif/trailer.h"
 
+#include <cstring>
+
 #include "common/base/util/bytes.h"
 
 namespace udif {
@@ -55,6 +57,60 @@ void setSignatureOffset(uint8_t *trailer, uint64_t offset) {
 
 void setSignatureLength(uint8_t *trailer, uint64_t length) {
   util::writeBE64(trailer + SignatureLengthField, length);
+}
+
+void initialize(uint8_t *trailer) {
+  memset(trailer, 0, TrailerSize);
+  util::writeBE32(trailer, Magic);
+  util::writeBE32(trailer + VersionField, 4);
+  util::writeBE32(trailer + HeaderSizeField, TrailerSize);
+  util::writeBE32(trailer + FlagsField, 1);
+}
+
+void setDataForkOffset(uint8_t *trailer, uint64_t offset) {
+  util::writeBE64(trailer + DataForkOffsetField, offset);
+}
+
+void setDataForkLength(uint8_t *trailer, uint64_t length) {
+  util::writeBE64(trailer + DataForkLengthField, length);
+}
+
+void setXmlOffset(uint8_t *trailer, uint64_t offset) {
+  util::writeBE64(trailer + XmlOffsetField, offset);
+}
+
+void setXmlLength(uint8_t *trailer, uint64_t length) {
+  util::writeBE64(trailer + XmlLengthField, length);
+}
+
+void setImageVariant(uint8_t *trailer, uint32_t variant) {
+  util::writeBE32(trailer + ImageVariantField, variant);
+}
+
+void setSectorCount(uint8_t *trailer, uint64_t sectors) {
+  util::writeBE64(trailer + SectorCountField, sectors);
+}
+
+uint32_t getImageVariant(const uint8_t *trailer) {
+  return util::readBE32(trailer + ImageVariantField);
+}
+
+uint64_t getSectorCount(const uint8_t *trailer) {
+  return util::readBE64(trailer + SectorCountField);
+}
+
+Checksum getChecksum(const uint8_t *trailer, size_t field) {
+  Checksum checksum;
+  checksum.type = util::readBE32(trailer + field);
+  checksum.bits = util::readBE32(trailer + field + 4);
+  checksum.value = util::readBE32(trailer + field + 8);
+  return checksum;
+}
+
+void setChecksumCRC32(uint8_t *trailer, size_t field, uint32_t value) {
+  util::writeBE32(trailer + field, ChecksumCRC32);
+  util::writeBE32(trailer + field + 4, 32);
+  util::writeBE32(trailer + field + 8, value);
 }
 
 } // namespace udif

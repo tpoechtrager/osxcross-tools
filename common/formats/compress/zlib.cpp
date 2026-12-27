@@ -19,6 +19,10 @@
 
 namespace compress {
 
+uint32_t crc32(uint32_t crc, const uint8_t *data, size_t size) {
+  return libdeflate_crc32(crc, data, size);
+}
+
 bool encodeZlib(int level, const uint8_t *data, size_t size,
                 std::vector<uint8_t> &out, std::string &error) {
   out.clear();
