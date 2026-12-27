@@ -131,8 +131,9 @@ static void aligned_room(void) {
     }
 }
 
-/* Above 32768 bytes on 64-bit targets, a block has a power of two as its capacity, and malloc_size reports whole pages.
-   realloc leaves a plain block where it is up to the capacity; an aligned one moves. The totals count the capacity. */
+/* Above 32768 bytes and up to 1 GB on 64-bit targets, a block has a power of two as its capacity, and malloc_size reports
+   whole pages. realloc leaves a block where it is up to the capacity, but one with a separate header for its alignment
+   moves when it outgrows malloc_size. The totals count the capacity. */
 static void grow(void) {
   static const size_t requests[] = {32769, 40000, 65537, 100000, 200000, 1000000};
 

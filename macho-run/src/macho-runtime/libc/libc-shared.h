@@ -66,8 +66,8 @@ struct blk {
 #define HEAP_ZERO_ON_FREE 1008 /* free() clears blocks up to here, as macOS 26 does */
 #ifdef __LP64__
 /* Sizes of Darwin's allocator (measured on macOS 26, x86_64): 16 byte steps up to 1008, 512 byte steps up to
-   HEAP_DARWIN_SMALL, then whole pages. The blocks above HEAP_DARWIN_SMALL keep power of two capacities (for reuse);
-   malloc_size reports the size of a block of Darwin (BLK_REQ). */
+   HEAP_DARWIN_SMALL, then whole pages. The blocks above HEAP_DARWIN_SMALL and up to HEAP_BIG keep power of two
+   capacities (for reuse); malloc_size reports the size of a block of Darwin (BLK_REQ). */
 #define HEAP_DARWIN_SMALL 32768
 #define HEAP_NBINS (HEAP_SMALL / 16 + (HEAP_DARWIN_SMALL / 512 - 2) + 15)
 #else

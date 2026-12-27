@@ -87,7 +87,7 @@ The heap is in [malloc.c](../../../src/macho-runtime/libc/malloc/malloc.c).
   A cache keeps at most 2 MB (`HEAP_KEEP`). If a block does not fit, half of the blocks go back to the heap first.
 - **Blocks above 32 KB and up to 1 GB** on 64-bit targets have a power of two as their capacity, while  
   `malloc_size` reports whole pages as on macOS. `realloc` leaves a block where it is until the capacity is used up.  
-  It moves a block of `posix_memalign` that has a header of its own for the alignment.
+  It moves a block of `posix_memalign` that has a header of its own for the alignment and outgrows its `malloc_size`.
 - **Blocks above 128 KB** get their own mapping.  
   The heap keeps some of them after `free`, because mapping memory again is slow.
 - **Blocks above 1 GB** are always mapped and unmapped.
