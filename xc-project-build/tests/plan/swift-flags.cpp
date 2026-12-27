@@ -283,6 +283,40 @@ TEST("the names of the module and of the header") {
   CHECK_EQ(plan::getSwiftHeaderName(table), "H.h");
 }
 
+TEST("library evolution and module interfaces") {
+  struct Row {
+    Case settings;
+    bool evolution;
+    bool interface;
+  };
+
+  // Measured with Xcode 27.3.
+  for (const Row &row :
+       {Row{{"none", {}}, false, false},
+        Row{{"distribution", {{"BUILD_LIBRARY_FOR_DISTRIBUTION", "YES"}}},
+            true, true},
+        Row{{"evolution", {{"SWIFT_ENABLE_LIBRARY_EVOLUTION", "YES"}}}, true,
+            false},
+        Row{{"interface", {{"SWIFT_EMIT_MODULE_INTERFACE", "YES"}}}, false,
+            true},
+        Row{{"no evolution",
+             {{"BUILD_LIBRARY_FOR_DISTRIBUTION", "YES"},
+              {"SWIFT_ENABLE_LIBRARY_EVOLUTION", "NO"}}},
+            false, true},
+        Row{{"no interface",
+             {{"BUILD_LIBRARY_FOR_DISTRIBUTION", "YES"},
+              {"SWIFT_EMIT_MODULE_INTERFACE", "NO"}}},
+            true, false}}) {
+    ut::Context context(row.settings.name);
+    const settings::Table table = makeTable(row.settings);
+    CHECK_EQ(plan::isSwiftLibraryEvolution(table), row.evolution);
+    CHECK_EQ(plan::emitsSwiftInterface(table), row.interface);
+    CHECK_EQ(join(plan::getSwiftOptions(table, {}).codegen)
+                     .find("-enable-library-evolution") != std::string::npos,
+             row.evolution);
+  }
+}
+
 TEST("settings that stop the build of Swift sources") {
   struct Row {
     Case settings;
@@ -314,7 +348,7 @@ TEST("settings that stop the build of Swift sources") {
             "Using bridging headers with framework targets is unsupported"},
         Row{{"bridging header", {{"SWIFT_OBJC_BRIDGING_HEADER", "b.h"}}}, ""},
         Row{{"distribution", {{"BUILD_LIBRARY_FOR_DISTRIBUTION", "YES"}}},
-            "BUILD_LIBRARY_FOR_DISTRIBUTION is 'YES'"},
+            ""},
         Row{{"C++", {{"SWIFT_OBJC_INTEROP_MODE", "objcxx"}}},
             "SWIFT_OBJC_INTEROP_MODE is 'objcxx'"},
         Row{{"C++ flag",

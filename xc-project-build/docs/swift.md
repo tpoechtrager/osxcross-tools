@@ -4,6 +4,7 @@
 - [Targets](#targets)
 - [Swift with other languages](#swift-with-other-languages)
 - [Modules](#modules)
+- [Module interfaces](#module-interfaces)
 - [Linking](#linking)
 - [Libraries of the Swift runtime](#libraries-of-the-swift-runtime)
 - [Settings without an effect](#settings-without-an-effect)
@@ -56,6 +57,14 @@ of its Swift code, so that Objective-C code can import it, as with Xcode.
 
 If a module gets another name, or is no longer built for an architecture, the next build removes the old files.
 
+## Module interfaces
+
+A module (`.swiftmodule`) can only be read by the compiler version that wrote it.  
+With `BUILD_LIBRARY_FOR_DISTRIBUTION=YES`, a target is compiled with library evolution and also writes  
+`<triple>.swiftinterface` and `<triple>.private.swiftinterface` beside the module, which other versions  
+can read. The compiler checks both in the same run. `SWIFT_ENABLE_LIBRARY_EVOLUTION` and  
+`SWIFT_EMIT_MODULE_INTERFACE` set the two halves on their own, as in Xcode.
+
 ## Linking
 
 The link of a target with Swift sources has the runpath `/usr/lib/swift`, the library directories of the  
@@ -95,4 +104,4 @@ These targets stop the build with an error before anything is compiled:
 - A framework with `SWIFT_OBJC_BRIDGING_HEADER`, as with Xcode.
 - A script phase after Compile Sources that writes a header which the Swift code imports.
 - Swift for Mac Catalyst.
-- `BUILD_LIBRARY_FOR_DISTRIBUTION`, sanitizers, macros and C++ interoperability.
+- Sanitizers, macros and C++ interoperability.

@@ -47,14 +47,23 @@ struct ModuleFiles {
     module = base + ".swiftmodule";
     documentation = base + ".swiftdoc";
     sourceInfo = base + ".swiftsourceinfo";
-    interface = base + ".abi.json";
+    descriptor = base + ".abi.json";
+
+    if (emitsSwiftInterface(archTable)) {
+      interface = base + ".swiftinterface";
+      privateInterface = base + ".private.swiftinterface";
+    }
+
     header = name.empty() ? name : util::joinPath(dir, name);
   }
 
   std::string module;
   std::string documentation;
   std::string sourceInfo;
+  std::string descriptor; // of the ABI
+  // Empty without a module interface.
   std::string interface;
+  std::string privateInterface;
   std::string header; // empty without a name for it
 };
 
@@ -225,6 +234,11 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
   append(c, {"-output-file-map", files.map, "-no-color-diagnostics",
              "-emit-dependencies", "-emit-module", "-emit-module-path",
              module.module, "-serialize-diagnostics"});
+
+  if (!module.interface.empty())
+    append(c, {"-emit-module-interface-path", module.interface,
+               "-emit-private-module-interface-path", module.privateInterface});
+
   append(c, getSwiftClangOptions(archTable, inputs.headerArguments));
 
   if (!module.header.empty())
@@ -240,12 +254,18 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
     append(c, {"-Xcc", "-ivfsoverlay", "-Xcc",
                inputs.underlyingModule.overlay});
 
+  // Xcode compiles the interfaces in a step of their own, after the module.
+  if (!module.interface.empty())
+    c.push_back("-verify-emitted-module-interface");
+
   append(c, {"-working-directory", step.dir});
 
-  if (wholeModule)
-    c.push_back("-no-emit-module-separately-wmo");
-  else
+  if (!wholeModule)
     append(c, {"-experimental-emit-module-separately", "-disable-cmo"});
+  else if (isSwiftLibraryEvolution(archTable))
+    append(c, {"-emit-module-separately-wmo", "-disable-cmo"});
+  else
+    c.push_back("-no-emit-module-separately-wmo");
 
   step.inputs = paths;
   append(step.inputs, {fileList, files.map});
@@ -264,7 +284,10 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
     step.outputs.push_back(source.object);
 
   append(step.outputs, {module.module, module.documentation, module.sourceInfo,
-                        module.interface});
+                        module.descriptor});
+
+  if (!module.interface.empty())
+    append(step.outputs, {module.interface, module.privateInterface});
 
   if (!module.header.empty())
     step.outputs.push_back(module.header);
@@ -349,7 +372,13 @@ getSwiftModuleFiles(const settings::Table &table,
     files.push_back({module.documentation, base + ".swiftdoc"});
 
     if (isYesByDefault(table, "SWIFT_INSTALL_MODULE_ABI_DESCRIPTOR"))
-      files.push_back({module.interface, base + ".abi.json"});
+      files.push_back({module.descriptor, base + ".abi.json"});
+
+    if (!module.interface.empty()) {
+      files.push_back({module.interface, base + ".swiftinterface"});
+      files.push_back(
+          {module.privateInterface, base + ".private.swiftinterface"});
+    }
 
     // The locations of the sources are not for others.
     if (!table.isYes("DEPLOYMENT_POSTPROCESSING"))

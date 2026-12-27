@@ -44,12 +44,14 @@ void makeFakeSwiftc(const std::string &bin, const std::string &log) {
       "/../swift/macosx\", \"/usr/lib/swift\"]}}'\n"
       "  exit 0 ;;\n"
       "esac\n"
-      "map=; module=; header=; list=; incremental=\n"
+      "map=; module=; header=; list=; incremental=; interfaces=\n"
       "while [ $# -gt 0 ]; do\n"
       "  case $1 in\n"
       "  -output-file-map) map=$2; shift ;;\n"
       "  -emit-module-path) module=${2%.swiftmodule}; shift ;;\n"
       "  -emit-objc-header-path) header=$2; shift ;;\n"
+      "  -emit-module-interface-path|-emit-private-module-interface-path)\n"
+      "    interfaces=\"$interfaces $2\"; shift ;;\n"
       "  -incremental) incremental=1 ;;\n"
       "  @*) list=${1#@} ;;\n"
       "  esac\n"
@@ -97,6 +99,9 @@ void makeFakeSwiftc(const std::string &bin, const std::string &log) {
       "  sleep \"$FAKE_SWIFT_SLEEP\"\n"
       "  echo 'swiftc end' >> \"$log\"\n"
       "fi\n"
+      "for path in $interfaces; do\n"
+      "  write \"$path\" interface\n"
+      "done\n"
       "[ -z \"$header\" ] || write \"$header\" \"// $exported\"\n",
       0755));
 }

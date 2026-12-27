@@ -290,6 +290,9 @@ std::vector<std::string> getCodegenOptions(const settings::Table &table) {
   if (table.isYes("SWIFT_TREAT_WARNINGS_AS_ERRORS"))
     out.push_back("-warnings-as-errors");
 
+  if (isSwiftLibraryEvolution(table))
+    out.push_back("-enable-library-evolution");
+
   // Xcode gives the importer the hardening of the C++ compiler.
   for (const std::string &arg : getCompilerOptions(table, LANGUAGE_CXX)) {
     if (util::startsWith(arg, "-D_LIBCPP_HARDENING_MODE="))
@@ -358,16 +361,6 @@ std::vector<std::string> getSwiftSettingErrors(const settings::Table &table) {
       installsSwiftHeader(table))
     errors.push_back("SWIFT_ALLOW_INSTALL_OBJC_HEADER is not allowed in the "
                      "current context");
-
-  // Library evolution and module interfaces.
-  for (const char *name :
-       {"BUILD_LIBRARY_FOR_DISTRIBUTION", "SWIFT_ENABLE_LIBRARY_EVOLUTION",
-        "SWIFT_EMIT_MODULE_INTERFACE"}) {
-    if (table.isYes(name)) {
-      refuse(table, name, errors);
-      break;
-    }
-  }
 
   if (table.get("SWIFT_OBJC_INTEROP_MODE") == "objcxx")
     refuse(table, "SWIFT_OBJC_INTEROP_MODE", errors);
@@ -452,6 +445,16 @@ getIgnoredSwiftSettings(const settings::Table &table) {
     names.push_back("SWIFT_OMIT_FRAME_POINTERS");
 
   return names;
+}
+
+bool isSwiftLibraryEvolution(const settings::Table &table) {
+  return isYesOr(table, "SWIFT_ENABLE_LIBRARY_EVOLUTION",
+                 table.isYes("BUILD_LIBRARY_FOR_DISTRIBUTION"));
+}
+
+bool emitsSwiftInterface(const settings::Table &table) {
+  return isYesOr(table, "SWIFT_EMIT_MODULE_INTERFACE",
+                 table.isYes("BUILD_LIBRARY_FOR_DISTRIBUTION"));
 }
 
 std::string getSwiftModuleName(const settings::Table &table) {

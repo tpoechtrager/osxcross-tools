@@ -38,6 +38,11 @@ std::vector<std::string> getSwiftSettingErrors(const settings::Table &table);
 std::vector<std::string>
 getIgnoredSwiftSettings(const settings::Table &table);
 
+// SWIFT_ENABLE_LIBRARY_EVOLUTION and SWIFT_EMIT_MODULE_INTERFACE, which
+// BUILD_LIBRARY_FOR_DISTRIBUTION sets for a project that does not set them.
+bool isSwiftLibraryEvolution(const settings::Table &table);
+bool emitsSwiftInterface(const settings::Table &table);
+
 // SWIFT_MODULE_NAME, the name of the module.
 std::string getSwiftModuleName(const settings::Table &table);
 
