@@ -76,6 +76,7 @@ MODULE_SRCS_formats = \
   formats/image/apfs/volume-info.cpp \
   formats/image/apfs/volume.cpp \
   formats/image/decmpfs.cpp \
+  formats/image/gpt-writer.cpp \
   formats/image/hfs-btree-writer.cpp \
   formats/image/hfs-name-tables.cpp \
   formats/image/hfs-names.cpp \
@@ -84,6 +85,8 @@ MODULE_SRCS_formats = \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \
   formats/image/udif.cpp \
+  formats/image/udif-checksum.cpp \
+  formats/image/udif-writer.cpp \
   formats/package/bundles.cpp \
   formats/package/component-import.cpp \
   formats/package/component-package.cpp \

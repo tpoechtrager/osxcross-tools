@@ -49,8 +49,8 @@ const char *lzfseUnavailableReason();
 bool decodeLzfse(const uint8_t *in, size_t inSize, uint8_t *out,
                  size_t outCapacity, size_t &outSize, std::string &error);
 
-// Compresses 'size' bytes (0 is allowed) into one LZFSE stream. For the tests
-// and the test of a system library; the tools only decode.
+// Compresses 'size' bytes (0 is allowed) into one LZFSE stream, for the
+// blocks of ULFO disk images, the tests and the test of a system library.
 bool encodeLzfse(const uint8_t *data, size_t size, std::vector<uint8_t> &out,
                  std::string &error);
 

@@ -147,7 +147,10 @@ For writing disk images:
 | `hfs-names.h` | The names of HFS+: decomposition, case folding and order |
 | `hfs-btree-writer.h` | Builds the B-trees of an HFS+ volume |
 | `hfsplus-writer.h` | Writes an HFS+ volume from entries and sources in memory |
-| `disk-volume.h` | What a file system gives to the writers of disks and images |
+| `disk-volume.h` | What a file system and a disk give to the writers of disks and images |
+| `gpt-writer.h` | The disk around a volume: a GUID partition table or none |
+| `udif-writer.h` | Writes a UDIF disk image of a disk, compressing in several threads |
+| `udif-checksum.h` | The checksums of a UDIF image |
 | `hfs-format.h` | Values of HFS+ that the reader and the writer share |
 
 **`extract/`** writes the files of an archive into a directory:
