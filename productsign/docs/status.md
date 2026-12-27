@@ -68,5 +68,5 @@
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ❔ | builds, tests not run |
+| OpenBSD | ✅ | measured at e2b4815b: 14 tests passed, 1 skipped |
 | Windows | ✅ | |
