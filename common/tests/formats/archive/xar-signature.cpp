@@ -126,6 +126,7 @@ struct Archive {
   // The RSA signature is over the SHA-1 of the table digest, as in some old
   // packages.
   bool oldRsa = false;
+  bool sha256Table = false; // a SHA-256 digest of the table instead of SHA-1
 };
 
 x509::Identity readIdentity(const std::string &name,
@@ -176,7 +177,8 @@ std::string signStamped(const Archive &spec, const std::string &digest) {
 
 // The archive as bytes: header, table, heap (table digest at 0, RSA
 // signature at 20, the member Content at 276, then the CMS signature in a
-// slot with 16 bytes of zeros at its end).
+// slot with 16 bytes of zeros at its end). The offsets after the digest move
+// with a SHA-256 table digest.
 std::string makeArchive(const Archive &spec) {
   REQUIRE(ut::writeFile(ut::tmpDir() + "/content", Content));
   const std::string contentSize = std::to_string(strlen(Content));
@@ -189,13 +191,18 @@ std::string makeArchive(const Archive &spec) {
 
   std::string toc = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xar><toc>";
 
+  const std::string tableStyle = spec.sha256Table ? "sha256" : "sha1";
+  const size_t digestSize = spec.sha256Table ? 32 : 20;
+  // The RSA signature follows the table digest, and the member follows it.
+  const std::string contentOffset = std::to_string(digestSize + 256);
+
   if (spec.checksum)
-    toc += "<checksum style=\"sha1\"><offset>0</offset><size>20</size>"
-           "</checksum>";
+    toc += "<checksum style=\"" + tableStyle + "\"><offset>0</offset><size>" +
+           std::to_string(digestSize) + "</size></checksum>";
 
   if (spec.signature)
-    toc += "<signature style=\"" + spec.style +
-           "\"><offset>20</offset><size>256</size><KeyInfo "
+    toc += "<signature style=\"" + spec.style + "\"><offset>" +
+           std::to_string(digestSize) + "</offset><size>256</size><KeyInfo "
            "xmlns=\"http://www.w3.org/2000/09/xmldsig#\"><X509Data>" +
            keyInfo + "</X509Data></KeyInfo></signature>";
 
@@ -205,11 +212,13 @@ std::string makeArchive(const Archive &spec) {
 
   if (spec.cms)
     toc += "<x-signature style=\"CMS\"><offset>" +
-           std::to_string(276 + strlen(Content)) + "</offset><size>" +
+           std::to_string(digestSize + 256 + strlen(Content)) +
+           "</offset><size>" +
            std::to_string(cmsSlot) + "</size></x-signature>";
 
   toc += "<file id=\"1\"><name>Content</name><type>file</type><data>"
-         "<offset>276</offset><length>" +
+         "<offset>" +
+         contentOffset + "</offset><length>" +
          contentSize + "</length><size>" + contentSize +
          "</size><encoding style=\"application/octet-stream\"/>";
 
@@ -224,8 +233,8 @@ std::string makeArchive(const Archive &spec) {
   const std::string compressed = storeZlib(toc);
   const std::string d = ut::tmpDir() + "/";
   REQUIRE(ut::writeFile(d + "toc.z", compressed));
-  harness::runOpenSSL({"dgst", "-sha1", "-binary", "-out", d + "toc.sha1",
-                       d + "toc.z"});
+  harness::runOpenSSL({"dgst", "-" + tableStyle, "-binary", "-out",
+                       d + "toc.sha1", d + "toc.z"});
 
   if (spec.oldRsa)
     harness::runOpenSSL({"dgst", "-sha1", "-binary", "-out", d + "toc.outer",
@@ -234,10 +243,11 @@ std::string makeArchive(const Archive &spec) {
   const std::string signedFile = spec.oldRsa ? "toc.outer" : "toc.sha1";
   harness::runOpenSSL({"pkeyutl", "-sign", "-inkey", d + spec.signer + ".key",
                        "-in", d + signedFile,
-                       "-pkeyopt", "digest:sha1", "-out", d + "toc.sig"});
+                       "-pkeyopt", "digest:" + tableStyle, "-out",
+                       d + "toc.sig"});
   const std::string digest = readTmp("toc.sha1");
   const std::string signature = readTmp("toc.sig");
-  REQUIRE(digest.size() == 20);
+  REQUIRE(digest.size() == digestSize);
   REQUIRE(signature.size() == 256);
 
   std::string header("xar!\x00\x1c\x00\x01", 8);
@@ -1545,6 +1555,18 @@ TEST("the RSA signature over the SHA-1 of the table digest of old packages") {
   other.cmsSigner = "second";
   CHECK(check(makeArchive(other), trust, result, error) ==
         archive::XAR_SIGNATURE_INVALID);
+
+  // A CMS signature without signed attributes only with a SHA-1 table
+  // digest.
+  other = spec;
+  other.sha256Table = true;
+  other.oldRsa = false;
+  CHECK(check(makeArchive(other), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "invalid signed attributes");
+  other.directCms = false;
+  CHECK(check(makeArchive(other), trust, result, error) ==
+        archive::XAR_SIGNATURE_VALID);
 }
 
 TEST("time-stamps of other services are trusted only where listed") {
