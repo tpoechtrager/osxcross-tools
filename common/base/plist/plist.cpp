@@ -1016,6 +1016,20 @@ void writeValue(const Value &value, size_t level, std::string &out) {
 // Binary property lists
 //
 
+// The number of an integer or UID, a negative one in two's complement. Only
+// "0x" selects base 16, so "010" is 10, as plutil of macOS 27 reads it. 0 for
+// text that isInteger() does not accept.
+uint64_t toInteger(const std::string &text) {
+  if (!isInteger(text))
+    return 0;
+
+  const size_t sign = text[0] == '+' || text[0] == '-';
+  const bool hex = !text.compare(sign, 2, "0x") || !text.compare(sign, 2, "0X");
+  const uint64_t magnitude =
+      strtoull(text.c_str() + sign, nullptr, hex ? 16 : 10);
+  return text[0] == '-' ? 0 - magnitude : magnitude;
+}
+
 // UTF-16 code units of UTF-8 text; the text is valid UTF-8.
 std::vector<uint16_t> toUTF16(const std::string &text) {
   std::vector<uint16_t> units;
@@ -1172,12 +1186,11 @@ struct BinaryWriter {
   static void writeInteger(std::string &out, const std::string &text) {
     if (!text.empty() && text[0] == '-') {
       out += '\x13';
-      appendBE(out, static_cast<uint64_t>(strtoll(text.c_str(), nullptr, 0)),
-               8);
+      appendBE(out, toInteger(text), 8);
       return;
     }
 
-    const uint64_t number = strtoull(text.c_str(), nullptr, 0);
+    const uint64_t number = toInteger(text);
 
     // CoreFoundation keeps numbers above the signed range in 16 bytes.
     if (number > 0x7fffffffffffffffull) {
@@ -1235,7 +1248,7 @@ struct BinaryWriter {
       out += value.string;
       break;
     case Value::UID: {
-      const uint64_t number = strtoull(value.string.c_str(), nullptr, 0);
+      const uint64_t number = toInteger(value.string);
       const size_t size = getIntegerSize(number);
       out += static_cast<char>(0x80 | (size - 1));
       appendBE(out, number, size);

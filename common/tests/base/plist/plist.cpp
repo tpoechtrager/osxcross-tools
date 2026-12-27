@@ -710,6 +710,31 @@ TEST("written binary reads back with plistlib") {
   CHECK_EQ(read["many"][19].string, "\xf0\x9f\x98\x80");
 }
 
+// plutil of macOS 27 reads a leading zero as decimal.
+TEST("written binary integers are decimal unless they start with 0x") {
+  plist::Value xml;
+  REQUIRE(plist::parse("<plist><array><integer>010</integer>"
+                       "<integer>019</integer><integer>08</integer>"
+                       "<integer>-010</integer><integer>+010</integer>"
+                       "<integer>0x10</integer><integer>-0X10</integer>"
+                       "<integer>018446744073709551615</integer>"
+                       "</array></plist>",
+                       xml));
+
+  // Set by a caller, not by parse().
+  plist::Value other = plist::makeInteger(1);
+  other.string = "1x";
+  xml.append(other);
+
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/out.plist", plist::writeBinary(xml)));
+  const ut::RunResult result = harness::runPython(
+      "import plistlib, sys\n"
+      "print(plistlib.load(open(sys.argv[1], 'rb')))\n",
+      {ut::tmpDir() + "/out.plist"});
+  CHECK_EQ(result.out,
+           "[10, 19, 8, -10, 10, 16, -16, 18446744073709551615, 0]\n");
+}
+
 // The seconds that plutil -convert binary1 of macOS 26 wrote for each
 // <date>, so that the fields out of range and the years that wrap to 32
 // bits are read as CoreFoundation reads them.
