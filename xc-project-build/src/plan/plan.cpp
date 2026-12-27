@@ -2250,21 +2250,32 @@ struct Planner {
     moduleMaps.push_back(copy);
   }
 
-  // The module maps of a framework: those of the project (also without
-  // DEFINES_MODULE) or the one that Xcode writes with DEFINES_MODULE.
-  // Without the umbrella header <module>.h among the public headers, Xcode
+  // The module maps of a framework with DEFINES_MODULE: those of the project
+  // or the one that Xcode writes. Without the umbrella header <module>.h among the public headers, Xcode
   // writes none (measured), except for the Swift header of a target with
   // Swift sources; see writeSwiftModuleMap().
   void writeModuleMaps() {
     if (table.get("WRAPPER_EXTENSION") != "framework")
       return;
 
+    // As Xcode 27.3; 26.6 copied them.
+    if (!isYes(table, "DEFINES_MODULE")) {
+      for (const char *setting :
+           {"MODULEMAP_FILE", "MODULEMAP_PRIVATE_FILE"}) {
+        if (!table.get(setting).empty())
+          warnings.push_back(project.path + ": warning: " + setting +
+                             " has no effect if DEFINES_MODULE is not set" +
+                             getWhere());
+      }
+
+      return;
+    }
+
     renameModuleMap("MODULEMAP_FILE", "module.modulemap");
     renameModuleMap("MODULEMAP_PRIVATE_FILE", "module.private.modulemap");
     const std::string name = table.get("PRODUCT_MODULE_NAME");
 
-    if (!isYes(table, "DEFINES_MODULE") ||
-        !table.get("MODULEMAP_FILE").empty())
+    if (!table.get("MODULEMAP_FILE").empty())
       return;
 
     if (!hasPublicHeader(name + ".h")) {

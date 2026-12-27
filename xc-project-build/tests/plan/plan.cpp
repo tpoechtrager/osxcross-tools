@@ -2187,7 +2187,7 @@ TEST("the module maps of a project replace the generated one") {
   Planned p;
   makePlan("framework", "MyFW", {{"MODULEMAP_FILE", "my.modulemap"},
                                  {"MODULEMAP_PRIVATE_FILE", "/x/p.modulemap"},
-                                 {"DEFINES_MODULE", "NO"}}, p);
+                                 {"DEFINES_MODULE", "YES"}}, p);
   const std::string dir = harness::projectDir("framework");
   const std::string temp = p.settings.table.get("TARGET_TEMP_DIR");
   const plan::Step *step =
@@ -2202,6 +2202,22 @@ TEST("the module maps of a project replace the generated one") {
                                       temp + "/module.modulemap"));
   CHECK(findStep(p.steps, "Copy", "/Modules/module.private.modulemap "));
   CHECK(!findStep(p.steps, "WriteAuxiliaryFile", "modulemap"));
+}
+
+TEST("the module maps of a project need DEFINES_MODULE") {
+  Planned p;
+  makePlan("framework", "MyFW", {{"MODULEMAP_FILE", "my.modulemap"},
+                                 {"MODULEMAP_PRIVATE_FILE", "/x/p.modulemap"},
+                                 {"DEFINES_MODULE", "NO"}}, p);
+  CHECK(!findStep(p.steps, "Copy", "modulemap"));
+  const std::string warning = " has no effect if DEFINES_MODULE is not set "
+                              "(in target 'MyFW' from project 'framework')";
+  const project::Target *target = p.project.findTarget("MyFW");
+  REQUIRE(target);
+  std::vector<std::string> warnings;
+  plan::planTarget(p.project, *target, p.settings.table, {}, &warnings);
+  CHECK_CONTAINS(join(warnings), "warning: MODULEMAP_FILE" + warning);
+  CHECK_CONTAINS(join(warnings), "warning: MODULEMAP_PRIVATE_FILE" + warning);
 }
 
 TEST("Compile Sources As replaces the language of the sources") {
