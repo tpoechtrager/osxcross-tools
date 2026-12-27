@@ -19,6 +19,7 @@
 
 #include <unistd.h>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "exec/script-tools.h"
 #include "test-framework/files.h"
@@ -205,6 +206,17 @@ TEST("the programs of several directories do not start each other") {
       ut::runProcess({tools + "/sed", "-i", "", "p"}, {path});
   CHECK_EQ(r.exitCode, 3);
   CHECK_EQ(r.out, "[-i][p]");
+}
+
+TEST("a program does not start itself without the marker") {
+  const std::string tools = getTools();
+  REQUIRE(platform::removeFile(tools + "/.xc-project-build-tools"));
+  REQUIRE(util::makeSymlink(tools, ut::tmpDir() + "/again"));
+  const ut::RunResult r = ut::runProcess(
+      {tools + "/sed", "p"}, {"PATH=" + tools + ":" + ut::tmpDir() +
+                              "/again:" + getPrinters()});
+  CHECK_EQ(r.exitCode, 3);
+  CHECK_EQ(r.out, "[p]");
 }
 
 TEST("the programs are written again only if they differ") {

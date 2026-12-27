@@ -126,14 +126,16 @@ const char LnArguments[] = R"sh(  case $xc_state in
 done
 )sh";
 
-// Directories with the marker are skipped, so that no program starts itself or
-// another one of these, also if PATH has several of them.
+// Directories with the marker are skipped, so that no program starts another
+// one of these, also if PATH has several of them. A program skips itself by
+// the identity of the file, which also holds if the marker is gone.
 const char RunNext[] = R"sh(xc_name=${0##*/}
 IFS=:
 set -f
 for xc_dir in $PATH; do
   [ -n "$xc_dir" ] || xc_dir=.
   [ -e "$xc_dir/.xc-project-build-tools" ] && continue
+  [ "$xc_dir/$xc_name" -ef "$0" ] && continue
   if [ -f "$xc_dir/$xc_name" ] && [ -x "$xc_dir/$xc_name" ]; then
     exec "$xc_dir/$xc_name" "$@"
   fi
