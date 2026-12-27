@@ -341,6 +341,76 @@ TEST("the order of the linker arguments") {
       "-fobjc");
 }
 
+TEST("duplicate libraries are not reported by default") {
+  const settings::Table table = makeTable();
+  CHECK_CONTAINS(join(plan::getLinkOptions(table, plan::LINK_BEFORE_PATHS)),
+                 "-Xlinker -no_warn_duplicate_libraries");
+}
+
+TEST("a mergeable library gets its data, or a hook for debugging") {
+  settings::Table table = makeTable();
+  table.push("MACH_O_TYPE", "mh_dylib");
+  table.push("MERGEABLE_LIBRARY", "YES");
+  const auto link = [&table]() {
+    return join(plan::getLinkOptions(table, plan::LINK_AFTER_PATHS));
+  };
+
+  CHECK_CONTAINS(link(), "-Xlinker -add_mergeable_debug_hook");
+  CHECK_NOT_CONTAINS(link(), "-make_mergeable");
+
+  table.push("MAKE_MERGEABLE", "YES");
+  CHECK_CONTAINS(link(), "-Xlinker -make_mergeable -Xlinker "
+                         "-add_mergeable_debug_hook");
+
+  table.push("GCC_OPTIMIZATION_LEVEL", "s");
+  table.push("MAKE_MERGEABLE", "NO");
+  CHECK_CONTAINS(link(), "-Xlinker -make_mergeable");
+  CHECK_NOT_CONTAINS(link(), "debug_hook");
+
+  // Once, although two settings ask for it.
+  table.push("MAKE_MERGEABLE", "YES");
+  CHECK_EQ(link().find("-make_mergeable"), link().rfind("-make_mergeable"));
+
+  table.push("SWIFT_OPTIMIZATION_LEVEL", "-Onone");
+  CHECK_CONTAINS(link(), "debug_hook");
+
+  // Apple's linker takes the hook only for a dynamic library.
+  table.push("MACH_O_TYPE", "mh_execute");
+  CHECK_NOT_CONTAINS(link(), "debug_hook");
+}
+
+TEST("container overflow detection is switched off as the SDK asks") {
+  settings::Table table = makeTable();
+  table.push("ENABLE_ADDRESS_SANITIZER", "YES");
+  table.push("SDK_VERSION", "26.5");
+  CHECK_CONTAINS(join(plan::getCompilerOptions(table, plan::LANGUAGE_CXX)),
+                 "-D_LIBCPP_HAS_NO_ASAN -D_LIBCPP_HAS_ASAN=0");
+
+  table.push("SDK_VERSION", "27.0");
+  const std::string flags =
+      join(plan::getCompilerOptions(table, plan::LANGUAGE_CXX));
+  CHECK_CONTAINS(flags, "-D__SANITIZER_DISABLE_CONTAINER_OVERFLOW__");
+  CHECK_NOT_CONTAINS(flags, "_LIBCPP_HAS_ASAN");
+
+  table.push("CLANG_ADDRESS_SANITIZER_CONTAINER_OVERFLOW", "YES");
+  CHECK_NOT_CONTAINS(
+      join(plan::getCompilerOptions(table, plan::LANGUAGE_CXX)),
+      "CONTAINER_OVERFLOW");
+}
+
+TEST("the link gets the options of profiles and fuzzing as Xcode's") {
+  settings::Table table = makeTable();
+  table.push("CLANG_COVERAGE_MAPPING", "YES");
+  table.push("CLANG_INSTRUMENT_FOR_OPTIMIZATION_PROFILING", "YES");
+  table.push("CLANG_LIBFUZZER", "YES");
+  const std::string link =
+      join(plan::getLinkerDriverOptions(table, {plan::LANGUAGE_C}));
+  CHECK_EQ(link.find("-fprofile-instr-generate"),
+           link.rfind("-fprofile-instr-generate"));
+  CHECK_CONTAINS(link, "-fsanitize=fuzzer");
+  CHECK_NOT_CONTAINS(link, "pc-table");
+}
+
 TEST("the arguments of libtool") {
   settings::Table table = makeTable();
   table.push("OBJECT_FILE_DIR", "/o");

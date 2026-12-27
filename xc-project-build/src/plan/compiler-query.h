@@ -31,6 +31,13 @@ namespace plan {
 std::string findRuntimeLibrary(const std::vector<std::string> &compiler,
                                const std::string &name);
 
+// Whether the linker of this link does not take the option, such as
+// -add_mergeable_debug_hook for ld64. link is a command that starts the link,
+// with the target and everything that selects the linker. False if the linker
+// takes it or cannot be asked.
+bool rejectsLinkerOption(const std::vector<std::string> &link,
+                         const std::string &option);
+
 } // namespace plan
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_PLAN_COMPILER_QUERY_H

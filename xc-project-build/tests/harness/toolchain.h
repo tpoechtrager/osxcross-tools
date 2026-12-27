@@ -33,6 +33,7 @@ namespace harness {
 //   FAKE_SLEEP=<seconds>  clang waits and writes "start" and "end" to
 //                         toolLog() + ".parallel"
 //   FAKE_RESOURCES=<dir>  what "clang -print-resource-dir" prints
+//   FAKE_LD_REJECTS=<options>  linker options that "-Wl,-v" reports as unknown
 //   FAKE_VERSION=<version>  what "xcrun clang --version" prints; that call
 //                         is not in toolLog()
 //   FAKE_NO_DSYMUTIL=1    "xcrun -f dsymutil" fails

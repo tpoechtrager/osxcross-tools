@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "sdk/sdk.h"
 #include "settings/table.h"
 
 namespace plan {
@@ -158,6 +159,18 @@ bool canUseProfile(const settings::Table &table) {
 
 bool usesEnhancedSecurity(const settings::Table &table) {
   return table.isYes("ENABLE_ENHANCED_SECURITY");
+}
+
+// Only the libc++ of the SDKs from version 27 on knows
+// __SANITIZER_DISABLE_CONTAINER_OVERFLOW__.
+bool usesASanBeforeSDK27(const settings::Table &table) {
+  const std::string version = table.get("SDK_VERSION");
+  return usesASan(table) &&
+         (version.empty() || !sdk::isVersionAtLeast(version, "27"));
+}
+
+bool usesASanSinceSDK27(const settings::Table &table) {
+  return usesASan(table) && !usesASanBeforeSDK27(table);
 }
 
 const char StandardLibrary[] = "libstdc++:|compiler-default:|*:-stdlib=$";
@@ -532,7 +545,11 @@ const Option Options[] = {
     {BOOL, "CLANG_ADDRESS_SANITIZER", "$(ENABLE_ADDRESS_SANITIZER)",
      "-fsanitize=address", "", ALL, nullptr, "-fsanitize=address"},
     {BOOL, "CLANG_ADDRESS_SANITIZER_CONTAINER_OVERFLOW", "NO", "",
-     "-D_LIBCPP_HAS_NO_ASAN -D_LIBCPP_HAS_ASAN=0", ALL, usesASan, ""},
+     "-D__SANITIZER_DISABLE_CONTAINER_OVERFLOW__", ALL, usesASanSinceSDK27,
+     ""},
+    {BOOL, "CLANG_ADDRESS_SANITIZER_CONTAINER_OVERFLOW", "NO", "",
+     "-D_LIBCPP_HAS_NO_ASAN -D_LIBCPP_HAS_ASAN=0", ALL, usesASanBeforeSDK27,
+     ""},
     {BOOL, "CLANG_ADDRESS_SANITIZER_USE_AFTER_SCOPE", "NO",
      "-fsanitize-address-use-after-scope", "", ALL, usesASan, ""},
     {BOOL, "CLANG_ADDRESS_SANITIZER_ALLOW_ERROR_RECOVERY",
@@ -542,7 +559,7 @@ const Option Options[] = {
      ALL, usesASan, "-fsanitize-stable-abi"},
     {BOOL, "CLANG_LIBFUZZER", "$(ENABLE_LIBFUZZER)",
      "-fsanitize=fuzzer -fno-sanitize-coverage=pc-table", "", ALL, nullptr,
-     "-fsanitize=fuzzer -fno-sanitize-coverage=pc-table"},
+     "-fsanitize=fuzzer"},
     {BOOL, "CLANG_SANITIZER_COVERAGE", "$(ENABLE_SANITIZER_COVERAGE)",
      "-fsanitize=fuzzer-no-link -fno-sanitize-coverage=pc-table", "", ALL,
      hasNoFuzzer,
@@ -596,6 +613,23 @@ bool isUnoptimized(const settings::Table &table) {
   return getOptimizationLevel(table) == "0";
 }
 
+// Whether a mergeable library is built for debugging, and so only gets a
+// hook instead of the data for merging it.
+bool isDebugMergeableLibrary(const settings::Table &table) {
+  return table.isYes("MERGEABLE_LIBRARY") && isDylib(table) &&
+         (isUnoptimized(table) ||
+          table.get("SWIFT_OPTIMIZATION_LEVEL") == "-Onone");
+}
+
+// Whether MERGEABLE_LIBRARY alone asks for the data.
+bool needsMergeableData(const settings::Table &table) {
+  return table.isYes("MERGEABLE_LIBRARY") && isDylib(table) &&
+         !isDebugMergeableLibrary(table) &&
+         !table.isYes(table.isDefined("LD_MAKE_MERGEABLE")
+                          ? "LD_MAKE_MERGEABLE"
+                          : "MAKE_MERGEABLE");
+}
+
 bool isInstrumented(const settings::Table &table) {
   return usesASan(table) || usesUBSan(table) ||
          table.isYes("ENABLE_THREAD_SANITIZER") ||
@@ -621,7 +655,8 @@ const Option LinkOptionsBeforePaths[] = {
     {BOOL, "LD_WARN_UNUSED_DYLIBS", "NO", "-Xlinker -warn_unused_dylibs", "",
      ALL, nullptr, ""},
     {BOOL, "LD_WARN_DUPLICATE_LIBRARIES", "NO",
-     "-Xlinker -warn_duplicate_libraries", "", ALL, nullptr, ""},
+     "-Xlinker -warn_duplicate_libraries",
+     "-Xlinker -no_warn_duplicate_libraries", ALL, nullptr, ""},
 };
 
 const Option LinkOptionsAfterPaths[] = {
@@ -682,6 +717,10 @@ const Option LinkOptionsAfterPaths[] = {
      "-Xlinker -allowable_client -Xlinker $", "", ALL, nullptr, ""},
     {BOOL, "LD_MAKE_MERGEABLE", "$(MAKE_MERGEABLE)",
      "-Xlinker -make_mergeable", "", ALL, nullptr, ""},
+    {BOOL, "", "YES", "-Xlinker -make_mergeable", "", ALL,
+     needsMergeableData, ""},
+    {BOOL, "", "YES", "-Xlinker -add_mergeable_debug_hook", "", ALL,
+     isDebugMergeableLibrary, ""},
     {CHOICE, "LD_SHARED_CACHE_ELIGIBLE", "",
      "NO:-Xlinker -not_for_dyld_shared_cache "
      "-Xlinker -no_shared_cache_eligible",
@@ -1024,6 +1063,13 @@ getLinkerDriverOptions(const settings::Table &table,
     else if (settings::isYes(value))
       addArguments(option.linker, value, table, flags);
   }
+
+  // Two settings ask for it, and Xcode passes it once.
+  const auto profile =
+      std::find(flags.begin(), flags.end(), "-fprofile-instr-generate");
+
+  if (profile != flags.end())
+    flags.erase(std::remove(profile + 1, flags.end(), *profile), flags.end());
 
   return flags;
 }

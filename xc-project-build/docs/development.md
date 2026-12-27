@@ -69,6 +69,12 @@ Those for the simulators, tvOS, watchOS and visionOS use the same rules.
 - **Swift** is one step for each architecture. Xcode runs the jobs of the driver itself, so that a target  
   can start as soon as the modules that it imports are there. Here it starts after the targets that it depends on.  
   Explicitly built modules, constant values, the index store and `-save-temps` are left out.
+- **Linker options** that are passed by default or for a setting, such as `-reproducible`,  
+  `-no_warn_duplicate_libraries`, `-make_mergeable` and `-add_mergeable_debug_hook`, are left  
+  out if the linker does not take them (ld64 711 and 957, `ld64.lld`). This is asked with  
+  `-Wl,-v`. `OTHER_LDFLAGS` is passed unchanged.
+- **Mergeable libraries:** only a dynamic library gets `-add_mergeable_debug_hook`. Apple's  
+  linker refuses it for other products, and Xcode 27.3 passes it to them.
 - **Sanitizer libraries** come from the compiler that links, with `-print-file-name` or  
   `-print-resource-dir`. A compiler without the library for the platform fails the build.  
   A build without the sanitizer removes the library from the bundle; Xcode leaves it there.

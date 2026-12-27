@@ -201,3 +201,25 @@ TEST("sanitizers: a compiler without the library fails the build") {
                  "error: the compiler has no "
                  "libclang_rt.asan_osx_dynamic.dylib");
 }
+
+TEST("sanitizers: an option that the linker does not take is left out") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string bin = harness::makeFakeToolchain();
+  const std::vector<std::string> build = {"-project", "tool.xcodeproj",
+                                          "-target", "tool"};
+  std::vector<std::string> env = {"PATH=" + bin + ":/usr/bin:/bin"};
+  CHECK_EQ(harness::runProgram(build, dir, env).exitCode, 0);
+  CHECK_CONTAINS(harness::readToolLog("clang"),
+                 "-Xlinker -no_warn_duplicate_libraries");
+  CHECK_CONTAINS(harness::readToolLog("clang"), "-Xlinker -reproducible");
+
+  // Such as ld64 711. Changed commands link again.
+  env.push_back("FAKE_LD_REJECTS=-reproducible -no_warn_duplicate_libraries");
+  const std::string before = harness::readToolLog("clang");
+  CHECK_EQ(harness::runProgram(build, dir, env).exitCode, 0);
+  const std::string links =
+      harness::readToolLog("clang").substr(before.size());
+  CHECK_CONTAINS(links, "-o ");
+  CHECK_NOT_CONTAINS(links, "-reproducible");
+  CHECK_NOT_CONTAINS(links, "duplicate_libraries");
+}

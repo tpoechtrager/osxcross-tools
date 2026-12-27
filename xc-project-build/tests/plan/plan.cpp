@@ -238,7 +238,8 @@ TEST("a tool for one architecture is linked in place and signed") {
   CHECK_EQ(join(link->command),
            "xcrun clang -Xlinker -reproducible -target "
            "x86_64-apple-macos11.0 -isysroot " +
-               harness::fakeSDKPath("macosx") + " -O0 -L" + dir +
+               harness::fakeSDKPath("macosx") +
+               " -O0 -Xlinker -no_warn_duplicate_libraries -L" + dir +
                "/build/Debug -F" + dir + "/build/Debug -filelist " + temp +
                "/Objects-normal/x86_64/tool.LinkFileList -Xlinker "
                "-object_path_lto -Xlinker " +

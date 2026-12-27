@@ -62,6 +62,13 @@ std::string makeFakeToolchain() {
       // Questions to the compiler; a Clang older than 23 does not find the
       // libraries of compiler-rt with -print-file-name.
       "case \"$*\" in\n"
+      "*-Wl,-v*)\n"
+      "  for option in $FAKE_LD_REJECTS; do\n"
+      "    case \"$*\" in\n"
+      "    *\"-Wl,$option \"*) echo \"ld: unknown option: $option\" >&2 ;;\n"
+      "    esac\n"
+      "  done\n"
+      "  exit 1 ;;\n"
       "*-print-file-name=*) echo \"${*##*-print-file-name=}\"; exit 0 ;;\n"
       "*-print-resource-dir*) echo \"$FAKE_RESOURCES\"; exit 0 ;;\n"
       "esac\n"

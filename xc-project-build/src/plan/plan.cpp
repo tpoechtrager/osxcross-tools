@@ -1714,6 +1714,7 @@ struct Planner {
 
     append(c, getFrameworkFlags(archTable));
     append(c, getLinkOptions(optionTable, LINK_AFTER_PATHS));
+    removeRejectedLinkerOptions(linker, archTable, arch, c);
     addLinkInputs(archTable, inputs);
     const std::string infoSection = getInfoSectionPath(archTable);
 
@@ -2424,6 +2425,41 @@ struct Planner {
       usedDirs.insert(dir);
       addCopy("Copy", library, dir, /*phase=*/true, /*framework=*/false);
       signCopy(util::joinPath(dir, name), /*bound=*/false);
+    }
+  }
+
+  // Removes the options that Xcode passes by default, or for a setting of its
+  // own, and that the linker of this link does not take, as ld64 711 or
+  // ld64.lld do with some of them. OTHER_LDFLAGS is not part of arguments.
+  void removeRejectedLinkerOptions(const Program &linker,
+                                   const settings::Table &archTable,
+                                   const std::string &arch,
+                                   std::vector<std::string> &arguments) {
+    std::vector<std::string> link = linker.command;
+    append(link, {"-target", getTriple(archTable, arch)});
+
+    for (const std::string &argument :
+         getLinkOptions(archTable, LINK_OTHER)) {
+      if (util::startsWith(argument, "-fuse-ld=") ||
+          util::startsWith(argument, "--ld-path="))
+        link.push_back(argument);
+    }
+
+    for (size_t i = 0; i + 1 < arguments.size();) {
+      const std::string &option = arguments[i + 1];
+
+      if (arguments[i] == "-Xlinker" &&
+          (option == "-reproducible" ||
+           option == "-no_warn_duplicate_libraries" ||
+           option == "-warn_duplicate_libraries" ||
+           option == "-make_mergeable" ||
+           option == "-add_mergeable_debug_hook") &&
+          rejectsLinkerOption(link, option)) {
+        const auto first = arguments.begin() + static_cast<long>(i);
+        arguments.erase(first, first + 2);
+      } else {
+        ++i;
+      }
     }
   }
 
