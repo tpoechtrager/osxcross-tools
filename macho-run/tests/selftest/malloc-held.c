@@ -243,6 +243,7 @@ static void no_memory(void) {
     CHECK(!alloc_zero(1, requests[i]) && errno == ENOMEM);
     errno = 0;
     CHECK(!resize(p[0], 100 << 20) && errno == ENOMEM);
+    CHECK(malloc_size(p[0]) == malloc_good_size(requests[i]));
     heap_statistics();
     heap_test_no_memory = 0;
     void* q = alloc(requests[i]);

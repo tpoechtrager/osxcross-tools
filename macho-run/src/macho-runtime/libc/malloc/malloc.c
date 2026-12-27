@@ -601,6 +601,14 @@ void* realloc(void* p, size_t n) {
   b = (struct blk*)p - 1;
   if (blk_usable(b) >= n)
     return p;
+#ifdef __LP64__
+  /* malloc_size reports less than the capacity above HEAP_DARWIN_SMALL. A buffer that grows is copied once per capacity
+     then, not once per page. */
+  if ((b->size & (BLK_REQ | BLK_ALIGNED)) == BLK_REQ && blk_cap(b) >= n) {
+    blk_use(b, blk_cap(b), n);
+    return p;
+  }
+#endif
   q = malloc(n);
 
   if (!q)

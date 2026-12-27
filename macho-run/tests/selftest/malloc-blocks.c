@@ -122,12 +122,61 @@ static void aligned_room(void) {
 
         CHECK(resize(p[k], room[k]) == p[k]);
         q = resize(p[k], room[k] + 1);
-        CHECK(q && q != p[k] && malloc_size(q) > room[k] && q[0] == first && q[room[k] - 1] == last);
+        CHECK(q && malloc_size(q) > room[k] && q[0] == first && q[room[k] - 1] == last);
+        CHECK(q != p[k] || (sizeof(void*) == 8 && room[k] > 32768)); /* see grow */
         p[k] = q;
       }
       for (int k = 0; k < N; k++)
         release(p[k]);
     }
+}
+
+/* Above 32768 bytes on 64-bit targets, a block has a power of two as its capacity, and malloc_size reports whole pages.
+   realloc leaves a plain block where it is up to the capacity; an aligned one moves. The totals count the capacity. */
+static void grow(void) {
+  static const size_t requests[] = {32769, 40000, 65537, 100000, 200000, 1000000};
+
+  if (sizeof(void*) != 8)
+    return;
+  for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++) {
+    size_t n = requests[i], capacity = 65536;
+    malloc_statistics_t empty = heap_statistics(), st;
+
+    while (capacity < n)
+      capacity *= 2;
+
+    char *p = alloc(n), *next = alloc(n), *q, *copy;
+    fill(p, n, 1);
+    fill(next, n, 2);
+    st = heap_statistics();
+    CHECK(st.size_in_use == empty.size_in_use + 2 * capacity);
+    for (size_t want = n; want <= capacity; want += 4097) {
+      CHECK(resize(p, want) == p && malloc_size(p) == malloc_good_size(want) && intact(p, n, 1));
+      memset(p + n, 0xaa, malloc_size(p) - n);
+    }
+    CHECK(resize(p, capacity) == p && malloc_size(p) == capacity);
+    memset(p + n, 0xaa, capacity - n);
+    CHECK(intact(p, n, 1) && intact(next, n, 2));
+    CHECK(heap_statistics().size_in_use == st.size_in_use && heap_statistics().blocks_in_use == st.blocks_in_use);
+
+    copy = alloc(n);
+    memcpy(copy, p, n);
+    q = resize(p, capacity + 1);
+    CHECK(q && q != p && malloc_size(q) > capacity && !memcmp(q, copy, n) && malloc_size(p) == 0);
+    release(q);
+    release(next);
+    release(copy);
+
+    void* a;
+    CHECK(posix_memalign(&a, 65536, n) == 0);
+    size_t room = malloc_size(a);
+    memset(a, 0x55, room);
+    q = resize(a, room + 1);
+    CHECK(q && malloc_size(q) > room && q[0] == 0x55 && q[room - 1] == 0x55);
+    release(q);
+    st = heap_statistics();
+    CHECK(st.size_in_use == empty.size_in_use && st.blocks_in_use == empty.blocks_in_use);
+  }
 }
 
 static void double_free(void) {
@@ -194,6 +243,7 @@ int main(void) {
   sizes();
   aligned();
   aligned_room();
+  grow();
   double_free();
   statistics();
   unseen_peak();
