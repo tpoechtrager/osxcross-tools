@@ -46,7 +46,8 @@ An iOS target with `SUPPORTS_MACCATALYST = YES` also builds for the Mac:
   -destination 'generic/platform=macOS,variant=Mac Catalyst'
 ```
 
-It needs Clang 9 or later and a macOS SDK with `System/iOSSupport`, which the SDK from Xcode has.  
+It needs Clang 9 or later and a macOS SDK with `System/iOSSupport` and the Mac Catalyst versions in  
+its `SDKSettings`, which the SDK from Xcode has.  
 The products are in `DerivedData/Build/Products/Debug-maccatalyst/`.  
 The minimum macOS version follows from `IPHONEOS_DEPLOYMENT_TARGET`;  
 `MACOSX_DEPLOYMENT_TARGET` has no effect.

@@ -182,8 +182,11 @@ bool readSDK(const std::string &path, SDK &sdk, std::string &error) {
     sdk.productBuildVersion = version["ProductBuildVersion"].string;
 
   sdk.platform = findPlatform(getPlatformName(sdk.canonicalName));
+  // The version map gives the macOS deployment target of a Mac Catalyst
+  // build, for iOS versions without an entry that of the oldest one.
   sdk.catalyst.available =
       !sdk.catalyst.defaultTarget.empty() &&
+      sdk.catalyst.macOSVersions.count(sdk.catalyst.minimumTarget) != 0 &&
       util::isDirectory(util::joinPath(path, "System/iOSSupport"));
 
   if (!sdk.platform) {

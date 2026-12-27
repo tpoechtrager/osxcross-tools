@@ -127,6 +127,29 @@ TEST("a version map that is not a dictionary") {
   CHECK(found.catalyst.macOSVersions.empty());
 }
 
+TEST("Mac Catalyst needs the macOS version of the oldest iOS") {
+  const auto available = [](const std::string &versions) {
+    const std::string path = makeSDK(
+        "MacOSX26.5.sdk",
+        "{\"CanonicalName\": \"macosx26.5\", \"SupportedTargets\": "
+        "{\"iosmac\": {\"DefaultDeploymentTarget\": \"26.5\", "
+        "\"MinimumDeploymentTarget\": \"13.1\", "
+        "\"MaximumDeploymentTarget\": \"26.5.99\"}}" +
+            versions + "}");
+    REQUIRE(ut::writeFile(path + "/System/iOSSupport/.keep", ""));
+    sdk::SDK found;
+    std::string error;
+    REQUIRE(sdk::readSDK(path, found, error));
+    return found.catalyst.available;
+  };
+
+  CHECK(available(
+      ", \"VersionMap\": {\"iOSMac_macOS\": {\"13.1\": \"10.15\"}}"));
+  CHECK(!available(""));
+  CHECK(!available(
+      ", \"VersionMap\": {\"iOSMac_macOS\": {\"15.0\": \"12.0\"}}"));
+}
+
 TEST("SDKs that cannot be used") {
   sdk::SDK found;
   std::string error;

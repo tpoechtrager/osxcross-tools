@@ -514,8 +514,9 @@ bool makeSettings(const project::Project &project,
     result.warnings.push_back(sdkError);
 
   if (catalyst && !(result.haveSDK && result.sdk.catalyst.available)) {
-    error = "Mac Catalyst needs a macOS SDK with System/iOSSupport; " +
-            (result.haveSDK ? result.sdk.path + " has none" : sdkError);
+    error = "Mac Catalyst needs a macOS SDK with System/iOSSupport and the "
+            "versions of iOSMac_macOS in SDKSettings; " +
+            (result.haveSDK ? result.sdk.path + " lacks them" : sdkError);
     return false;
   }
 
