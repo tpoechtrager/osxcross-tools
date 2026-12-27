@@ -253,6 +253,9 @@ TEST("catalyst: showdestinations") {
   CHECK_CONTAINS(
       result.out,
       "\t\t{ platform:macOS, variant:Mac Catalyst, name:Any Mac }\n");
+  // As Xcode 27.3: iOS stays, and there is no native macOS.
+  CHECK_CONTAINS(result.out, "{ platform:iOS, ");
+  CHECK_NOT_CONTAINS(result.out, "{ platform:macOS, name:Any Mac }");
 }
 
 namespace {

@@ -256,11 +256,15 @@ bool formatDestinations(const Selection &selection, std::string &out,
   std::set<std::string> platforms;
   bool catalyst = false;
 
+  // The platforms of the project, not those of the Mac Catalyst build that
+  // may be chosen for it, which is added below.
+  const build::Request request = getProjectRequest(selection.request);
+
   for (const SelectedTarget &selected : selection.targets) {
     build::TargetSettings settings;
 
-    if (!build::makeSettings(*selected.project, *selected.target,
-                             selection.request, settings, error))
+    if (!build::makeSettings(*selected.project, *selected.target, request,
+                             settings, error))
       return false;
 
     for (const std::string &platform : settings::splitList(
