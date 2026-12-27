@@ -775,6 +775,20 @@ struct Planner {
     return archs;
   }
 
+  // The architectures that a rule for a source runs for.
+  std::vector<std::string> getRuleArchs(const std::string &path) {
+    const std::vector<std::string> excluded = getExcludedArchs(path);
+    std::vector<std::string> archs = getArchs(table);
+    archs.erase(std::remove_if(archs.begin(), archs.end(),
+                               [&](const std::string &arch) {
+                                 return std::find(excluded.begin(),
+                                                  excluded.end(),
+                                                  arch) != excluded.end();
+                               }),
+                archs.end());
+    return archs;
+  }
+
   // The files of a reference: those of a localized group, or the file.
   std::vector<std::string> getAllFiles(const std::string &reference) const {
     auto ref = project.fileReferences.find(reference);
@@ -858,10 +872,10 @@ struct Planner {
 
   // The outputs of a rule that are compiled or linked.
   void addRuleOutputs(const project::BuildRule &rule, const Source &input,
-                      std::vector<Source> &sources) const {
+                      std::vector<Source> &sources) {
     for (const RuleRun &run :
-         planRuleScript(rule, input.path, input.compilerFlags, getArchs(table),
-                        table)) {
+         planRuleScript(rule, input.path, input.compilerFlags,
+                        getRuleArchs(input.path), table)) {
       for (const RuleOutput &output : run.outputs) {
         Source source = Source();
         source.path = output.path;
@@ -896,7 +910,7 @@ struct Planner {
       const project::BuildRule *rule = findScriptRule(ref->second, path);
 
       if (rule)
-        addRuleSteps(*rule, path, file->compilerFlags, getArchs(table));
+        addRuleSteps(*rule, path, file->compilerFlags, getRuleArchs(path));
     }
   }
 
@@ -3135,7 +3149,7 @@ struct Planner {
 
     for (const RuleRun &run : planRuleScript(
              rule, path, std::string(),
-             sources ? getArchs(table) : std::vector<std::string>(), table)) {
+             sources ? getRuleArchs(path) : std::vector<std::string>(), table)) {
       for (const RuleOutput &output : run.outputs) {
         const auto other = generatedBy.emplace(output.path, path);
 

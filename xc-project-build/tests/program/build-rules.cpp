@@ -24,10 +24,16 @@
 
 namespace {
 
-ut::RunResult build(const std::string &dir, const std::string &target) {
+ut::RunResult build(const std::string &dir, const std::string &target,
+                    const std::string &config = "") {
   const std::string bin = harness::makeFakeToolchain();
-  return harness::runProgram({"-target", target, "CODE_SIGNING_ALLOWED=NO"},
-                             dir, {"PATH=" + bin + ":/usr/bin:/bin"});
+  std::vector<std::string> args = {"-target", target,
+                                   "CODE_SIGNING_ALLOWED=NO"};
+
+  if (!config.empty())
+    args.insert(args.end(), {"-xcconfig", config});
+
+  return harness::runProgram(args, dir, {"PATH=" + bin + ":/usr/bin:/bin"});
 }
 
 std::string getDerived(const std::string &dir) {
@@ -61,6 +67,18 @@ TEST("a script rule writes sources that are compiled and linked") {
                        list));
   CHECK_CONTAINS(list, derived + "/arm64/three.o\n");
   CHECK_CONTAINS(list, "/Objects-normal/arm64/one.o\n");
+}
+
+TEST("a rule does not run for the architectures that exclude its file") {
+  const std::string dir = harness::copyProject("rules");
+  REQUIRE(ut::writeFile(
+      dir + "/arch.xcconfig",
+      "EXCLUDED_SOURCE_FILE_NAMES[arch=x86_64] = two.tpl\n"));
+  const ut::RunResult r = build(dir, "App", "arch.xcconfig");
+  CHECK_EQ(r.exitCode, 0);
+  CHECK_CONTAINS(r.out, "/two.tpl normal arm64 (");
+  CHECK_NOT_CONTAINS(r.out, "/two.tpl normal x86_64 (");
+  CHECK_NOT_CONTAINS(harness::readToolLog("clang"), "/x86_64/two.c");
 }
 
 TEST("the script of a rule sees the file and its outputs") {
