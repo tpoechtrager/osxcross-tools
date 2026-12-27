@@ -291,6 +291,33 @@ TEST("openFileBelow reads a file through directories and follows no link") {
   CHECK(!platform::openFileBelow(root, "b/missing", reader));
 }
 
+TEST("getTreeEntry and getInfo describe a link, its target and an open file") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/file", "12345"));
+  REQUIRE(ut::makeSymlink("file", dir + "/link"));
+
+  platform::TreeEntry entry;
+  REQUIRE(platform::getTreeEntry(dir + "/link", false, entry));
+  CHECK_EQ(entry.type, platform::FILE_SYMLINK);
+  CHECK_EQ(entry.link, "file");
+  REQUIRE(platform::getTreeEntry(dir + "/link", true, entry));
+  CHECK_EQ(entry.type, platform::FILE_REGULAR);
+  CHECK_EQ(entry.size, 5u);
+  CHECK_EQ(entry.uid, static_cast<uint32_t>(getuid()));
+  CHECK(!platform::getTreeEntry(dir + "/none", true, entry));
+
+  platform::FileReader reader;
+  platform::FileInfo info;
+  CHECK(!reader.getInfo(info));
+  REQUIRE(reader.open(dir + "/link"));
+  REQUIRE(reader.getInfo(info));
+  CHECK_EQ(info.type, platform::FILE_REGULAR);
+  CHECK_EQ(info.size, 5u);
+  CHECK_EQ(info.file, entry.file);
+  CHECK_EQ(info.modificationTime,
+           entry.modificationTime * 1000000000 + entry.nanoseconds);
+}
+
 TEST("isMacOS tells the system that the program runs on") {
 #ifdef __APPLE__
   CHECK(platform::isMacOS());

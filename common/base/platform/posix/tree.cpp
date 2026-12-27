@@ -216,6 +216,18 @@ bool walkTree(const std::string &root, TreeVisitor &visitor,
   return walker.walk(dir, root, std::string(), 0);
 }
 
+bool getTreeEntry(const std::string &path, bool followLinks,
+                  TreeEntry &entry) {
+  struct stat st;
+
+  if (followLinks ? stat(path.c_str(), &st) : lstat(path.c_str(), &st))
+    return false;
+
+  entry = TreeEntry();
+  describe(st, entry);
+  return entry.type != FILE_SYMLINK || readLink(path, entry.link);
+}
+
 bool openFileBelow(const std::string &root, const std::string &path,
                    FileReader &reader) {
   Directory parent;

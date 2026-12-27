@@ -76,6 +76,11 @@ public:
 bool walkTree(const std::string &root, TreeVisitor &visitor,
               std::string &error);
 
+// Describes 'path' as walkTree() describes its root, or what a symbolic link
+// at 'path' points to if 'followLinks'. The path of the entry is empty. False
+// with errno set.
+bool getTreeEntry(const std::string &path, bool followLinks, TreeEntry &entry);
+
 // Opens the file at 'path' (names separated by '/') below the directory
 // 'root' through the directories on the way, so that no link is followed. A
 // link at 'root' is followed. False with errno set.

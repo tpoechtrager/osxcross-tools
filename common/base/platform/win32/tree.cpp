@@ -24,6 +24,11 @@ bool walkTree(const std::string &root, TreeVisitor &, std::string &error) {
   return false;
 }
 
+bool getTreeEntry(const std::string &, bool, TreeEntry &) {
+  errno = ENOSYS;
+  return false;
+}
+
 bool openFileBelow(const std::string &, const std::string &, FileReader &) {
   errno = ENOSYS;
   return false;
