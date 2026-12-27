@@ -683,6 +683,9 @@ udp-pktinfo udp-pktinfo 0"
 # connectx (libc/net/sockets.c).
 TABLE="$TABLE
 connectx connectx 0"
+# The short path of strtod (libc/stdlib/strtod.c) against the long one.
+TABLE="$TABLE
+strtod-short strtod-short 0 -- --timeout 120$([ "$MODE_OPT" = "--unicorn --clean-env" ] && echo " --env UNICORN=1")"
 # getaddrinfo of a numeric address of the other family (src/loader/syscalls/net.cpp).
 TABLE="$TABLE
 gai-numeric gai-numeric 0"

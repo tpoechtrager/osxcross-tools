@@ -3,6 +3,7 @@
    in the default rounding mode. Hexadecimal floating point, "inf", "infinity" and "nan" are accepted. The decimal
    point is the one of LC_NUMERIC. */
 #include <errno.h>
+#include <float.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -517,12 +518,69 @@ static void set_errno(const struct fres* r, int p) {
     errno = ERANGE; /* zero or a subnormal that lost bits */
 }
 
+/* 1 if a double operation rounds once, to nearest, and raises no signal for an inexact result. */
+static inline int plain_rounding(void) {
+#if FLT_EVAL_METHOD == 0 && (defined(__x86_64__) || defined(__i386__))
+  return (__builtin_ia32_stmxcsr() & 0x7000) == 0x1000; /* rounding control, mask of the inexact exception */
+#elif FLT_EVAL_METHOD == 0 && defined(__arm64__)
+  return (__builtin_arm_rsr64("fpcr") & 0xc01000) == 0; /* RMode, IXE */
+#else
+  return 0;
+#endif
+}
+
+/* Decimal numbers of at most 19 digits without an exponent whose digits, read as an integer, are below 2^53. That
+   integer and the power of ten below it are exact in a double, so their quotient is rounded once and correctly. An
+   inexact quotient sets the inexact flag, which convert does not do; so does strtold where long double is a double.
+   Returns the end of the number, 0 if convert has to read it. */
+static const char* short_decimal(const char* s, void* loc, double* d) {
+  static const double pow10[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,
+                                 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19};
+  const char* radix = mrun_radix(loc);
+  unsigned long long m = 0;
+  int neg = 0, digits = 0, frac = 0, point = 0;
+
+  if (radix[0] != '.' || radix[1])
+    return 0;
+  if (*s == '-' || *s == '+')
+    neg = *s++ == '-';
+  if (*s == '0' && (s[1] == 'x' || s[1] == 'X'))
+    return 0;
+
+  for (;; s++) {
+    if (*s >= '0' && *s <= '9') {
+      if (++digits > 19)
+        return 0;
+      m = m * 10 + (unsigned)(*s - '0');
+      frac += point;
+    } else if (*s == '.' && !point) {
+      point = 1;
+    } else {
+      break;
+    }
+  }
+
+  if (!digits || m >> 53 || *s == 'e' || *s == 'E' || !plain_rounding())
+    return 0;
+  *d = (double)(long long)m / pow10[frac];
+  if (neg)
+    *d = -*d;
+  return s;
+}
+
 static double strtod_x(const char* s, char** e, void* loc) {
   struct fres r;
-  const char* end = convert(s, loc, 53, -1074, 1023, 310, -330, &r);
+  const char* end;
   unsigned long long bits;
   double d;
 
+  if ((end = short_decimal(s, loc, &d))) {
+    if (e)
+      *e = (char*)end;
+    return d;
+  }
+
+  end = convert(s, loc, 53, -1074, 1023, 310, -330, &r);
   if (e)
     *e = (char*)end;
 
