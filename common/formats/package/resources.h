@@ -17,6 +17,7 @@
 // The Resources of a product: the files of the resource folder that the
 // Distribution names, and the Localizable.strings of its languages.
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,7 @@ namespace package {
 struct Resource {
   std::string name; // in the product: "license.txt" or "de.lproj/license.txt"
   std::string path; // the file
+  uint64_t device, file; // which file that was, to see a replaced one
 };
 
 // The name of a language folder as productbuild writes it, such as

@@ -275,15 +275,7 @@ bool queryInfo(const std::wstring &native, bool link, const std::string &name,
                                    sizeof(tagInfo)))
     tag = tagInfo.ReparseTag;
 
-  info.type = getType(data.dwFileAttributes, tag);
-  info.size = (static_cast<uint64_t>(data.nFileSizeHigh) << 32) |
-              data.nFileSizeLow;
-  info.modificationTime = getUnixTime(data.ftLastWriteTime);
-  info.mode = getMode(data.dwFileAttributes, name);
-  info.device = data.dwVolumeSerialNumber;
-  info.file = (static_cast<uint64_t>(data.nFileIndexHigh) << 32) |
-              data.nFileIndexLow;
-  info.linkCount = data.nNumberOfLinks;
+  win32::describeFile(data, tag, name, info);
   return true;
 }
 
@@ -412,6 +404,23 @@ bool readAll(const Handle &file, std::vector<uint8_t> &data) {
 }
 
 } // unnamed namespace
+
+namespace win32 {
+
+void describeFile(const BY_HANDLE_FILE_INFORMATION &data, DWORD tag,
+                  const std::string &name, FileInfo &info) {
+  info.type = getType(data.dwFileAttributes, tag);
+  info.size = (static_cast<uint64_t>(data.nFileSizeHigh) << 32) |
+              data.nFileSizeLow;
+  info.modificationTime = getUnixTime(data.ftLastWriteTime);
+  info.mode = getMode(data.dwFileAttributes, name);
+  info.device = data.dwVolumeSerialNumber;
+  info.file = (static_cast<uint64_t>(data.nFileIndexHigh) << 32) |
+              data.nFileIndexLow;
+  info.linkCount = data.nNumberOfLinks;
+}
+
+} // namespace win32
 
 std::wstring win32::toLinkedPath(const std::string &path, bool followLast) {
   return toNativePath(expandLinks(path, followLast));

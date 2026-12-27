@@ -19,6 +19,7 @@
 #endif
 
 #include "common/base/platform/platform.h"
+#include "common/base/platform/posix/native.h"
 
 #include <cerrno>
 
@@ -78,6 +79,21 @@ bool FileReader::getIdentity(uint64_t &device, uint64_t &file) const {
 
   device = static_cast<uint64_t>(st.st_dev);
   file = static_cast<uint64_t>(st.st_ino);
+  return true;
+}
+
+bool FileReader::getInfo(FileInfo &info) const {
+  struct stat st;
+
+  if (handle == -1) {
+    errno = EBADF;
+    return false;
+  }
+
+  if (fstat(static_cast<int>(handle), &st) != 0)
+    return false;
+
+  posix::describeFile(st, info);
   return true;
 }
 

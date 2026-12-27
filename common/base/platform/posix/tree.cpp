@@ -64,6 +64,13 @@ void describe(const struct stat &st, TreeEntry &entry) {
   }
 }
 
+// Whether the open directory is the one that stat() described.
+bool isSameDirectory(const Directory &dir, const struct stat &st) {
+  struct stat opened;
+  return fstat(static_cast<int>(dir.handle), &opened) == 0 &&
+         opened.st_dev == st.st_dev && opened.st_ino == st.st_ino;
+}
+
 class Walker {
 public:
   Walker(TreeVisitor &visitor, std::string &error)
@@ -106,8 +113,19 @@ bool Walker::walk(Directory &dir, const std::string &path,
     entry.path = prefix + name;
     describe(st, entry);
 
-    if (entry.type == FILE_SYMLINK && !dir.readSymlink(name, entry.link))
-      return fail(full, errno);
+    if (entry.type == FILE_SYMLINK) {
+      struct stat after;
+
+      if (!dir.readSymlink(name, entry.link) ||
+          fstatat(static_cast<int>(dir.handle), name.c_str(), &after,
+                  AT_SYMLINK_NOFOLLOW))
+        return fail(full, errno);
+
+      // Target and description belong to one link, or the tree changed.
+      if (after.st_dev != st.st_dev || after.st_ino != st.st_ino ||
+          !S_ISLNK(after.st_mode))
+        return fail(full, ESTALE);
+    }
 
     const TreeVisitor::Action action = visitor.entry(entry);
 
@@ -124,6 +142,9 @@ bool Walker::walk(Directory &dir, const std::string &path,
 
       if (!dir.openChild(name, child))
         return fail(full, errno);
+
+      if (!isSameDirectory(child, st))
+        return fail(full, ESTALE);
 
       if (!walk(child, full, entry.path + "/", depth + 1))
         return false;
@@ -182,6 +203,9 @@ bool walkTree(const std::string &root, TreeVisitor &visitor,
 
   if (!openFollowing(root, dir))
     return walker.fail(root, errno);
+
+  if (!isSameDirectory(dir, st))
+    return walker.fail(root, ESTALE);
 
   TreeEntry entry;
   describe(st, entry);

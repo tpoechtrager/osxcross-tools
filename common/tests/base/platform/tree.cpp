@@ -233,6 +233,51 @@ TEST("walkTree stops when the root is refused") {
   CHECK(collector.entries.empty());
 }
 
+TEST("walkTree stops at a directory that was replaced after it was listed") {
+  const std::string root = makeTree("walk-tree-replaced");
+
+  struct Replacing : Collector {
+    std::string root;
+
+    platform::TreeVisitor::Action
+    entry(const platform::TreeEntry &item) override {
+      if (item.path == "b") {
+        REQUIRE(!rename((root + "/b").c_str(), (root + "/was-b").c_str()));
+        REQUIRE(ut::makeDirs(root + "/b"));
+      }
+
+      return Collector::entry(item);
+    }
+  } collector;
+
+  collector.root = root;
+  std::string error;
+  CHECK(!platform::walkTree(root, collector, error));
+  CHECK_CONTAINS(error, "/b: ");
+}
+
+TEST("openFileBelow does not wait for the writer of a FIFO") {
+  const std::string root = makeTree("open-below-fifo");
+  REQUIRE(!mkfifo((root + "/fifo").c_str(), 0644));
+  platform::FileReader reader;
+  CHECK(!platform::openFileBelow(root, "fifo", reader));
+}
+
+TEST("an open file is described whatever its name leads to by now") {
+  const std::string root = makeTree("open-info");
+  platform::FileReader reader;
+  REQUIRE(reader.open(root + "/a.txt"));
+  platform::FileInfo before, after;
+  REQUIRE(reader.getInfo(before));
+  CHECK_EQ(before.type, platform::FILE_REGULAR);
+  CHECK_EQ(before.size, 3u);
+  REQUIRE(!rename((root + "/b/inner.txt").c_str(),
+                  (root + "/a.txt").c_str()));
+  REQUIRE(reader.getInfo(after));
+  CHECK_EQ(after.file, before.file);
+  CHECK_EQ(after.size, 3u);
+}
+
 TEST("openFileBelow reads a file through directories and follows no link") {
   const std::string root = makeTree("open-below");
   REQUIRE(ut::makeSymlink("b", root + "/alias"));

@@ -13,6 +13,7 @@
 
 #include "common/formats/package/product-archive.h"
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 #include "common/formats/archive/source.h"
 #include "common/formats/archive/xar.h"
@@ -42,6 +43,14 @@ private:
   std::string name;
   package::PackageInfo info;
 };
+
+// A resource as findResources() returns it.
+package::Resource makeResource(const std::string &name,
+                               const std::string &file) {
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo(file, true, info));
+  return {name, file, info.device, info.file};
+}
 
 } // unnamed namespace
 
@@ -96,15 +105,32 @@ TEST("two members of a product cannot have one name") {
                              package::ProductFiles(), error));
 }
 
+TEST("a resource that was replaced after it was found is an error") {
+  const NamedComponent a("a");
+  const std::string file = ut::tmpDir() + "/replaced";
+  const std::string other = ut::tmpDir() + "/replacement";
+  REQUIRE(ut::writeFile(file, "text"));
+  REQUIRE(ut::writeFile(other, "other"));
+  package::ProductFiles files;
+  files.resources = {makeResource("welcome.txt", file)};
+  std::string error;
+  REQUIRE(platform::renameFileOver(other, file));
+  archive::XarWriter writer;
+  xml::Element toc = archive::makeXarElement("toc");
+  CHECK(!package::addProduct(writer, toc, "x", {{"a.pkg", &a}}, files,
+                             error));
+  CHECK_CONTAINS(error, "changed while it was packed");
+}
+
 TEST("resources go into their folders and Scripts stays as it is") {
   const NamedComponent a("a");
   const std::string file = ut::tmpDir() + "/resource";
   REQUIRE(ut::writeFile(file, "text"));
   package::ProductFiles files;
-  files.resources = {{"de.lproj/a.txt", file},
-                     {"de.lproj/b.txt", file},
-                     {"en.lproj/a.txt", file},
-                     {"welcome.txt", file}};
+  files.resources = {makeResource("de.lproj/a.txt", file),
+                     makeResource("de.lproj/b.txt", file),
+                     makeResource("en.lproj/a.txt", file),
+                     makeResource("welcome.txt", file)};
   files.scripts = util::toBytes("packed");
   archive::XarWriter writer;
   xml::Element toc = archive::makeXarElement("toc");

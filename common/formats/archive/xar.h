@@ -46,6 +46,9 @@ const unsigned MaxXarDepth = 253;
 const uint64_t MaxXarTocSize = 64u << 20;
 const uint64_t MaxXarPathBytes = 256u << 20;
 
+// A number of the table of contents: decimal digits, at most INT64_MAX.
+bool parseNumber(const std::string &text, uint64_t &value);
+
 struct XarFile {
   enum Encoding {
     STORED,  // application/octet-stream, or no encoding given

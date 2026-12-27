@@ -205,8 +205,17 @@ bool findResources(const std::string &directory,
 
   resources.clear();
 
-  for (const auto &file : files)
-    resources.push_back({file.first, file.second});
+  for (const auto &file : files) {
+    platform::FileInfo info;
+
+    if (!platform::getFileInfo(file.second, true, info)) {
+      error = "cannot examine the resource \"" + file.second +
+              "\": " + platform::getErrorMessage(errno);
+      return false;
+    }
+
+    resources.push_back({file.first, file.second, info.device, info.file});
+  }
 
   return true;
 }

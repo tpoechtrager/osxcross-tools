@@ -27,18 +27,6 @@
 
 namespace archive {
 
-namespace {
-
-const size_t HeaderSize = 28;
-// The pieces in which a stored member is copied.
-const size_t CopySize = 1u << 20;
-// The most elements in the table of contents, and the deepest nesting: that
-// of the files below <xar> and <toc>, with <data> and what is in it.
-const size_t MaxTocElements = 4u * 1000 * 1000;
-const size_t MaxTocDepth = MaxXarDepth + 4;
-
-// An unsigned decimal number without anything else around it (white space is
-// fine); at most 2^63 - 1, so that the sums of offsets cannot overflow.
 bool parseNumber(const std::string &text, uint64_t &value) {
   if (text.empty() || text.size() > 19)
     return false;
@@ -58,6 +46,19 @@ bool parseNumber(const std::string &text, uint64_t &value) {
   value = result;
   return true;
 }
+
+namespace {
+
+const size_t HeaderSize = 28;
+// The pieces in which a stored member is copied.
+const size_t CopySize = 1u << 20;
+// The most elements in the table of contents, and the deepest nesting: that
+// of the files below <xar> and <toc>, with <data> and what is in it.
+const size_t MaxTocElements = 4u * 1000 * 1000;
+const size_t MaxTocDepth = MaxXarDepth + 4;
+
+// An unsigned decimal number without anything else around it (white space is
+// fine); at most 2^63 - 1, so that the sums of offsets cannot overflow.
 
 // The message for an error of the XML reader, with the byte offset.
 std::string describeXmlError(const xml::Error &error) {

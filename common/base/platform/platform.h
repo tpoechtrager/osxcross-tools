@@ -142,6 +142,10 @@ public:
   // when the path that opened this one is a symbolic link.
   bool getIdentity(uint64_t &device, uint64_t &file) const;
 
+  // The open file itself, whatever its names are now. On Windows the mode
+  // does not know the name of the file.
+  bool getInfo(FileInfo &info) const;
+
   intptr_t handle; // the descriptor or HANDLE; -1 if not open
   uint64_t size;
 };

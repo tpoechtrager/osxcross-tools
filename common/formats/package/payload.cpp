@@ -394,7 +394,7 @@ private:
     const platform::TreeEntry &info = entry.info;
     std::vector<platform::Attribute> attributes;
 
-    if (!readAttributes(info.path, attributes, error))
+    if (!readAttributes(info, attributes, error))
       return false;
 
     if (attributes.empty())
@@ -446,9 +446,20 @@ private:
                                 error);
   }
 
-  bool readAttributes(const std::string &path,
+  // Whether the path still leads to the entry that was collected, and does
+  // so without a link on the way: attributes are read by the path.
+  bool isStillThere(const platform::TreeEntry &entry) const {
+    platform::FileInfo named, below;
+    return platform::getFileInfo(tree.root + "/" + entry.path, false, named) &&
+           platform::getFileInfoBelow(tree.root, entry.path, below) &&
+           named.device == entry.device && named.file == entry.file &&
+           below.device == entry.device && below.file == entry.file;
+  }
+
+  bool readAttributes(const platform::TreeEntry &entry,
                       std::vector<platform::Attribute> &attributes,
                       std::string &error) const {
+    const std::string &path = entry.path;
     const std::string full = tree.root + "/" + path;
     std::vector<std::string> names;
 
@@ -457,6 +468,17 @@ private:
         return true;
 
       error = "cannot read the attributes of '" + printablePath(path) + "'";
+      return false;
+    }
+
+    if (names.empty())
+      return true;
+
+    const std::string changed =
+        "'" + printablePath(path) + "' changed while it was packed";
+
+    if (!isStillThere(entry)) {
+      error = changed;
       return false;
     }
 
@@ -471,6 +493,11 @@ private:
       }
 
       attributes.push_back(std::move(attribute));
+    }
+
+    if (!isStillThere(entry)) {
+      error = changed;
+      return false;
     }
 
     return true;

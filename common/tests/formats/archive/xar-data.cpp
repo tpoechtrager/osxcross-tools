@@ -73,6 +73,24 @@ TEST("data is checked and moved in the order of the old heap") {
   CHECK_EQ(reader.find("b")->offset, 23u);
 }
 
+TEST("data that changes while it is moved is an error") {
+  Table table(harness::makeFileElement("1", "a", 0, "one"), "one");
+  REQUIRE(table.valid);
+  CHECK_EQ(checkError(table), "");
+
+  archive::XarWriter writer;
+  archive::moveXarData(table.toc, table.source, table.reader.heapOffset(),
+                       writer);
+  std::string error;
+  xml::Element root = archive::makeXarElement("xar");
+  root.children.push_back(table.toc);
+  REQUIRE(writer.prepare(std::move(root), "2023-11-14T22:13:20", error));
+  table.bytes[static_cast<size_t>(table.reader.heapOffset())] ^= 1;
+  compress::MemorySink sink;
+  CHECK(!writer.write(sink, error));
+  CHECK_CONTAINS(error, "the input changed while it was copied");
+}
+
 TEST("a range with two offsets or checksums is refused") {
   for (const char *extra :
        {"<offset>0</offset>", "<length>1</length>",

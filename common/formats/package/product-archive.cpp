@@ -61,6 +61,35 @@ bool addCompressed(archive::XarWriter &writer, xml::Element &parent,
   return true;
 }
 
+// The content of the file that was found in the resource folder, not of one
+// that has its name by now.
+bool readResource(const Resource &resource, std::vector<uint8_t> &data,
+                  std::string &error) {
+  platform::FileReader reader;
+  uint64_t device, file;
+
+  if (!reader.open(resource.path) || !reader.getIdentity(device, file)) {
+    error = "cannot read \"" + resource.path + "\"";
+    return false;
+  }
+
+  if (device != resource.device || file != resource.file) {
+    error = "\"" + resource.path + "\" changed while it was packed";
+    return false;
+  }
+
+  data.resize(static_cast<size_t>(reader.size));
+  size_t count = 0;
+
+  if (!reader.read(0, data.data(), data.size(), count) ||
+      count != data.size()) {
+    error = "cannot read \"" + resource.path + "\"";
+    return false;
+  }
+
+  return true;
+}
+
 // The Resources directory with a directory for each language. 'resources' is
 // sorted, so the files of one folder follow each other.
 bool addResources(archive::XarWriter &writer, xml::Element &toc,
@@ -88,10 +117,8 @@ bool addResources(archive::XarWriter &writer, xml::Element &toc,
 
     std::vector<uint8_t> data;
 
-    if (!util::readRegularFile(resource.path, data)) {
-      error = "cannot read \"" + resource.path + "\"";
+    if (!readResource(resource, data, error))
       return false;
-    }
 
     if (!addCompressed(writer, folder.empty() ? top : language, nextId++,
                        resource.name.substr(slash + 1), data, error))

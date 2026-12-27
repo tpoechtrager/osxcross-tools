@@ -96,16 +96,6 @@ bool readAll(int fd, std::vector<uint8_t> &data) {
   return true;
 }
 
-FileType getType(mode_t mode) {
-  if (S_ISREG(mode))
-    return FILE_REGULAR;
-
-  if (S_ISDIR(mode))
-    return FILE_DIRECTORY;
-
-  return S_ISLNK(mode) ? FILE_SYMLINK : FILE_OTHER;
-}
-
 } // unnamed namespace
 
 bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info) {
@@ -114,13 +104,7 @@ bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info) {
   if (followLinks ? stat(path.c_str(), &st) : lstat(path.c_str(), &st))
     return false;
 
-  info.type = getType(st.st_mode);
-  info.size = static_cast<uint64_t>(st.st_size);
-  info.modificationTime = posix::getModificationTime(st);
-  info.mode = st.st_mode & 07777;
-  info.device = static_cast<uint64_t>(st.st_dev);
-  info.file = static_cast<uint64_t>(st.st_ino);
-  info.linkCount = static_cast<unsigned>(st.st_nlink);
+  posix::describeFile(st, info);
   return true;
 }
 
@@ -401,6 +385,19 @@ int64_t getModificationTime(const struct stat &st) {
   // tv_nsec is below one second, so only the sum can pass the maximum.
   const int64_t whole = seconds * perSecond;
   return whole > max - nanoseconds ? max : whole + nanoseconds;
+}
+
+void describeFile(const struct stat &st, FileInfo &info) {
+  info.type = S_ISREG(st.st_mode)   ? FILE_REGULAR
+              : S_ISDIR(st.st_mode) ? FILE_DIRECTORY
+              : S_ISLNK(st.st_mode) ? FILE_SYMLINK
+                                    : FILE_OTHER;
+  info.size = static_cast<uint64_t>(st.st_size);
+  info.modificationTime = getModificationTime(st);
+  info.mode = st.st_mode & 07777;
+  info.device = static_cast<uint64_t>(st.st_dev);
+  info.file = static_cast<uint64_t>(st.st_ino);
+  info.linkCount = static_cast<unsigned>(st.st_nlink);
 }
 
 } // namespace posix

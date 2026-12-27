@@ -15,6 +15,7 @@
 #include "common/formats/package/cpio-entries.h"
 
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 namespace package {
@@ -23,13 +24,28 @@ namespace {
 
 const size_t PieceSize = 1u << 20;
 
+// The time of the entry in nanoseconds, limited to the range of int64_t like
+// that of FileInfo.
+int64_t getNanoseconds(const platform::TreeEntry &entry) {
+  const int64_t billion = 1000000000;
+  const int64_t max = std::numeric_limits<int64_t>::max();
+  const int64_t min = std::numeric_limits<int64_t>::min();
+
+  if (entry.modificationTime >= max / billion)
+    return max;
+
+  if (entry.modificationTime < min / billion)
+    return min;
+
+  return entry.modificationTime * billion + entry.nanoseconds;
+}
+
 // Whether the file is still the one that was collected.
 bool isUnchanged(const platform::TreeEntry &entry,
                  const platform::FileInfo &info) {
   return info.type == entry.type && info.size == entry.size &&
          info.device == entry.device && info.file == entry.file &&
-         info.modificationTime ==
-             entry.modificationTime * 1000000000 + entry.nanoseconds;
+         info.modificationTime == getNanoseconds(entry);
 }
 
 } // unnamed namespace
@@ -93,8 +109,8 @@ bool CpioEntries::addData(size_t index, compress::Sink *observer,
   platform::FileReader reader;
   platform::FileInfo info;
 
-  if (!openEntry(tree, index, reader) ||
-      !platform::getFileInfoBelow(tree.root, entry.path, info)) {
+  // What is read is what the open file says, not its name.
+  if (!openEntry(tree, index, reader) || !reader.getInfo(info)) {
     error = "cannot read " + name;
     return false;
   }
@@ -129,7 +145,8 @@ bool CpioEntries::addData(size_t index, compress::Sink *observer,
     done += count;
   }
 
-  if (!same || !platform::getFileInfoBelow(tree.root, entry.path, info) ||
+  if (!same || !reader.getInfo(info) || !isUnchanged(entry, info) ||
+      !platform::getFileInfoBelow(tree.root, entry.path, info) ||
       !isUnchanged(entry, info)) {
     error = name + " changed while it was packed";
     return false;

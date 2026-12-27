@@ -285,7 +285,8 @@ bool Directory::openFile(const std::string &name, FileReader &reader) {
   int descriptor;
 
   if (!openDescriptor(fd(*this), name.c_str(),
-                      O_RDONLY | O_NOFOLLOW | O_CLOEXEC, 0, descriptor))
+                      O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0,
+                      descriptor))
     return false;
 
   struct stat st;

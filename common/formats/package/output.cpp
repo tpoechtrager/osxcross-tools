@@ -98,6 +98,9 @@ bool StagedFile::copyTo(compress::Sink &output, std::string &error) const {
   }
 
   std::vector<uint8_t> buffer(PieceSize);
+  // What is copied must be what was written: the file is read by its name.
+  const std::unique_ptr<crypto::Hasher> check =
+      crypto::getBackend().createHasher(crypto::SHA1);
 
   for (uint64_t done = 0; done < length;) {
     const size_t want =
@@ -109,12 +112,22 @@ bool StagedFile::copyTo(compress::Sink &output, std::string &error) const {
       return false;
     }
 
+    check->update(buffer.data(), count);
+
     if (!output.write(buffer.data(), count)) {
       error = "cannot write the output";
       return false;
     }
 
     done += count;
+  }
+
+  uint8_t bytes[20];
+  check->finish(bytes);
+
+  if (util::toHex(bytes, sizeof(bytes)) != digest) {
+    error = "'" + path + "' changed while it was written";
+    return false;
   }
 
   return true;

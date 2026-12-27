@@ -28,6 +28,9 @@ namespace posix {
 // and tmpfs hold later times, which an archive can set.
 int64_t getModificationTime(const struct stat &st);
 
+// FileInfo of what stat() says.
+void describeFile(const struct stat &st, FileInfo &info);
+
 } // namespace posix
 } // namespace platform
 

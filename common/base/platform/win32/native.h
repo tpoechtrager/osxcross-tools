@@ -35,6 +35,8 @@
 #include <windows.h>
 
 namespace platform {
+
+struct FileInfo;
 namespace win32 {
 
 // A path of the tools for the functions with wide characters. Paths that
@@ -55,6 +57,11 @@ void setErrnoFromLastError();
 
 // Sets errno from an error of Windows and returns false.
 bool fail(DWORD error);
+
+// FileInfo of what GetFileInformationByHandle() says. 'tag' is that of a
+// reparse point, 0 otherwise; 'name' decides the mode bits.
+void describeFile(const BY_HANDLE_FILE_INFORMATION &data, DWORD tag,
+                  const std::string &name, FileInfo &info);
 
 } // namespace win32
 } // namespace platform

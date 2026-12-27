@@ -14,11 +14,14 @@
 #include "common/formats/archive/xar-data.h"
 
 #include <algorithm>
+#include <memory>
 #include <set>
 #include <vector>
 
 #include "common/base/util/text.h"
+#include "common/crypto/crypto.h"
 #include "common/formats/archive/range.h"
+#include "common/formats/archive/xar.h"
 
 namespace archive {
 
@@ -32,24 +35,6 @@ struct Piece {
   std::string checksumStyle; // of <archived-checksum>, in lower case
   std::string checksum;      // hexadecimal, in lower case; may be empty
 };
-
-bool parseNumber(const std::string &text, uint64_t &value) {
-  const std::string trimmed = util::trimSpace(text);
-
-  if (trimmed.empty() || trimmed.size() > 19)
-    return false;
-
-  value = 0;
-
-  for (char c : trimmed) {
-    if (c < '0' || c > '9')
-      return false;
-
-    value = value * 10 + static_cast<uint64_t>(c - '0');
-  }
-
-  return true;
-}
 
 xml::Element *findChild(xml::Element &element, const std::string &name) {
   for (xml::Element &child : element.children) {
@@ -93,8 +78,8 @@ bool collectPieces(xml::Element &element, std::vector<Piece> &pieces,
       }
 
       if ((child.name != "data" && child.name != "ea") || length == nullptr ||
-          !parseNumber(offset->text, piece.oldOffset) ||
-          !parseNumber(length->text, piece.length)) {
+          !parseNumber(offset->trimmedText(), piece.oldOffset) ||
+          !parseNumber(length->trimmedText(), piece.length)) {
         error = "the table of contents has an element <" + child.name +
                 "> with a heap reference that cannot be rewritten";
         return false;
@@ -105,6 +90,57 @@ bool collectPieces(xml::Element &element, std::vector<Piece> &pieces,
 
     if (!collectPieces(child, pieces, error))
       return false;
+  }
+
+  return true;
+}
+
+// Passes on what goes through it and hashes it.
+class HashingSink : public compress::Sink {
+public:
+  HashingSink(compress::Sink &output, crypto::Hasher &hasher)
+      : output(output), hasher(hasher) {}
+
+  bool write(const uint8_t *data, size_t size) override {
+    hasher.update(data, size);
+    return output.write(data, size);
+  }
+
+private:
+  compress::Sink &output;
+  crypto::Hasher &hasher;
+};
+
+// Whether the checksum of the piece can be checked, and with which algorithm.
+bool getAlgorithm(const Piece &piece, crypto::HashAlgorithm &algorithm) {
+  algorithm =
+      piece.checksumStyle == "sha256" ? crypto::SHA256 : crypto::SHA1;
+  return !piece.checksum.empty() &&
+         (piece.checksumStyle == "sha256" || piece.checksumStyle == "sha1");
+}
+
+// Copies the range and checks it against its checksum again: the input may
+// have changed since it was checked.
+bool copyPiece(const Source &input, uint64_t from, const Piece &piece,
+               compress::Sink &output, std::string &error) {
+  crypto::HashAlgorithm algorithm;
+
+  if (!getAlgorithm(piece, algorithm))
+    return copyRange(input, from, piece.length, output, error);
+
+  const std::unique_ptr<crypto::Hasher> hasher =
+      crypto::getBackend().createHasher(algorithm);
+  HashingSink hashed(output, *hasher);
+
+  if (!copyRange(input, from, piece.length, hashed, error))
+    return false;
+
+  std::vector<uint8_t> digest(crypto::getDigestSize(algorithm));
+  hasher->finish(digest.data());
+
+  if (util::toHex(digest.data(), digest.size()) != piece.checksum) {
+    error = "the input changed while it was copied";
+    return false;
   }
 
   return true;
@@ -187,8 +223,8 @@ void moveXarData(xml::Element &element, const Source &input,
     const uint64_t length = piece.length;
     piece.offset->text = std::to_string(writer.addData(
         length,
-        [&input, from, length](compress::Sink &sink, std::string &message) {
-          return copyRange(input, from, length, sink, message);
+        [&input, from, piece](compress::Sink &sink, std::string &message) {
+          return copyPiece(input, from, piece, sink, message);
         }));
   }
 }

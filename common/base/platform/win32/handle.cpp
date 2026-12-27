@@ -94,6 +94,22 @@ bool FileReader::getIdentity(uint64_t &device, uint64_t &file) const {
   return true;
 }
 
+bool FileReader::getInfo(FileInfo &info) const {
+  BY_HANDLE_FILE_INFORMATION data;
+
+  if (handle == -1) {
+    errno = EBADF;
+    return false;
+  }
+
+  if (!GetFileInformationByHandle(toHandle(handle), &data))
+    return win32::fail(GetLastError());
+
+  // The name is not known here, so no file is executable.
+  win32::describeFile(data, 0, std::string(), info);
+  return true;
+}
+
 bool FileReader::read(uint64_t offset, void *buffer, size_t length,
                       size_t &count) const {
   count = 0;

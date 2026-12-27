@@ -68,6 +68,20 @@ TEST("a staged file keeps its bytes and SHA-1 and is deleted") {
   CHECK(filesIn(folder).empty());
 }
 
+TEST("a staged file that was changed is not copied") {
+  const std::string folder = makeFolder("staged-changed");
+  const platform::SignalBlock block;
+  package::StagedFile staged(block);
+  std::string error;
+  REQUIRE(staged.create(folder, error));
+  CHECK(staged.write(reinterpret_cast<const uint8_t *>("abc"), 3));
+  REQUIRE(staged.finish(error));
+  REQUIRE(ut::writeFile(staged.getPath(), "abd"));
+  compress::MemorySink copy;
+  CHECK(!staged.copyTo(copy, error));
+  CHECK_CONTAINS(error, "changed while it was written");
+}
+
 TEST("a staged file needs a folder that it can write") {
   const platform::SignalBlock block;
   package::StagedFile staged(block);
