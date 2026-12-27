@@ -1515,6 +1515,38 @@ struct Planner {
     return flags;
   }
 
+  // libtool gets -l<name> for a library of the Frameworks phase, as from
+  // Xcode 27.3, and takes the first lib<name>.a of its -L directories, which
+  // need not be the file of the phase. 'files' gets the path that it takes.
+  void findLibtoolInputs(const settings::Table &archTable,
+                         const std::vector<std::string> &command,
+                         std::vector<std::string> &files) const {
+    for (std::string &file : files) {
+      const std::string name = util::getBaseName(file);
+
+      if (!util::startsWith(name, "lib") || getSuffix(name) != "a" ||
+          std::find(command.begin(), command.end(),
+                    "-l" + getStem(name).substr(3)) == command.end())
+        continue;
+
+      for (const std::string &arg : command) {
+        if (!util::startsWith(arg, "-L"))
+          continue;
+
+        std::string candidate = util::joinPath(arg.substr(2), name);
+
+        if (!platform::isAbsolutePath(candidate))
+          candidate = util::joinPath(archTable.get("SRCROOT"), candidate);
+
+        // A product of the build may not be there yet.
+        if (context.products.count(candidate) || util::pathExists(candidate)) {
+          file = candidate;
+          break;
+        }
+      }
+    }
+  }
+
   // The files that the options of the link name. A relative path is passed
   // as it is; the linker runs in SRCROOT.
   void addLinkInputs(const settings::Table &archTable,
@@ -1614,6 +1646,7 @@ struct Planner {
                                     "-dependency_info"),
                           libraries.begin(), libraries.end());
       append(step.command, {"-o", output});
+      findLibtoolInputs(archTable, step.command, inputs);
       step.usesSwiftRuntime =
           hasSwift || linksSwiftLibrary(archTable, arch, /*staticOnly=*/true,
                                         step.command, context.products,

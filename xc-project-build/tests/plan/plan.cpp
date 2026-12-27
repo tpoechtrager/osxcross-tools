@@ -635,6 +635,35 @@ TEST("a source tree with a relative value is relative to SRCROOT") {
                  harness::projectDir("names") + "/vendor/x.c");
 }
 
+// As Xcode 27.3, libtool gets -l and takes the first library of this name in
+// the search paths, whatever file the Frameworks phase names.
+TEST("the input of libtool is the library that it takes") {
+  Planned p;
+  const std::string other = ut::tmpDir() + "/other";
+  makePlan("static-libs", "main",
+           {{"ARCHS", "arm64"}, {"LIBRARY_SEARCH_PATHS", other}}, p, "Release");
+  const project::Target *target = p.project.findTarget("main");
+  REQUIRE(target);
+  project::FileReference &ref =
+      p.project.fileReferences["F00000000000000000000005"];
+  ref.path = "vendor/libFoo.a";
+  const std::string dir = harness::projectDir("static-libs");
+
+  const auto inputs = [&]() {
+    const std::vector<plan::Step> steps =
+        plan::planTarget(p.project, *target, p.settings.table, {});
+    const plan::Step *libtool = findStep(steps, "Libtool");
+    REQUIRE(libtool);
+    CHECK_CONTAINS(join(libtool->command), " -lFoo ");
+    return join(libtool->inputs);
+  };
+
+  CHECK_CONTAINS(inputs(), dir + "/vendor/libFoo.a");
+  REQUIRE(ut::writeFile(other + "/libFoo.a", ""));
+  CHECK_CONTAINS(inputs(), other + "/libFoo.a");
+  CHECK_NOT_CONTAINS(inputs(), dir + "/vendor/libFoo.a");
+}
+
 // Measured with Xcode 27.3. It keeps the CR of a CRLF line, though, and joins
 // such lines.
 TEST("the file lists of a script phase") {
