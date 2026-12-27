@@ -114,6 +114,34 @@ def check_gpt(disk):
             check_header(disk, total - 1, 1, total), "GPT copies differ")
 
 
+def check_map(disk, starts):
+    """An MBR or an Apple partition map: every partition is inside the disk
+    and starts a table."""
+    places = []
+
+    if disk[SECTOR:SECTOR + 2] == b"PM":
+        count = struct.unpack(">I", disk[SECTOR + 4:SECTOR + 8])[0]
+
+        for i in range(1, count + 1):
+            require(disk[i * SECTOR:i * SECTOR + 2] == b"PM", "map entry")
+            places.append(struct.unpack(">II", disk[i * SECTOR + 8:
+                                                    i * SECTOR + 16]))
+    else:
+        require(disk[510:512] == b"\x55\xaa", "no partition map")
+
+        for i in range(4):
+            entry = disk[446 + 16 * i:462 + 16 * i]
+
+            if entry[4]:
+                places.append(struct.unpack("<II", entry[8:16]))
+
+    require(places, "no partitions")
+
+    for first, count in places:
+        require((first + count) * SECTOR <= len(disk), "partition outside")
+        require(first in starts, "partition without a table of its own")
+
+
 def main():
     with open(sys.argv[1], "rb") as file:
         image = file.read()
@@ -137,11 +165,13 @@ def main():
     disk = bytearray(total * SECTOR)
     checksums = b""
     end = 0
+    starts = set()
     print("sectors=%d variant=%d" % (total, variant))
 
     for entry in plist["resource-fork"]["blkx"]:
         start, part, checksum, types = decode_table(image, entry["Data"],
                                                     total, fork_length)
+        starts.add(start)
         require(start == end, "tables with gaps")
         end = start + len(part) // SECTOR
         disk[start * SECTOR:end * SECTOR] = part
@@ -154,7 +184,10 @@ def main():
     require(zlib.crc32(checksums) == master, "master checksum")
 
     if variant == 1:
-        check_gpt(disk)
+        if disk[SECTOR:SECTOR + 8] == b"EFI PART":
+            check_gpt(disk)
+        else:
+            check_map(disk, starts)
 
     if len(sys.argv) > 2:
         with open(sys.argv[2], "wb") as file:

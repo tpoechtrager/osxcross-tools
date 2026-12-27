@@ -45,19 +45,23 @@ bool classifyDiskFile(const archive::Source &file, DiskFile &type,
 
 // The disk of an open UDIF image, which must outlive 'disk': one part per
 // block table with its name and number, and the sectors that the image does
-// not store as free ranges. Sectors that no table covers become free parts of
-// their own. Fails for tables that overlap or blocks outside their table.
-// 'file' is the one that 'image' was opened with.
+// not store as free ranges. Tables with the same number are numbered anew.
+// The tables have to cover the disk from the start to the number of sectors in
+// the trailer, and their blocks all of their sectors. 'file' is the one that
+// 'image' was opened with.
 bool getUdifDisk(const archive::Source &file, const UdifImage &image,
                  Disk &disk, std::string &error);
 
 // The disk of a raw disk image, which must outlive 'disk'. A partitioned disk
 // is cut into parts at the ends of its partitions, as the images of Apple's
 // tools are; another is one part. The file has to be a whole number of sectors
-// with a partition map, an HFS+ volume or an APFS container that fits into it;
-// 'force' takes any file of whole sectors.
+// with an intact partition map and nothing but zeros behind the disk that it
+// describes, an HFS+ volume or an APFS container that fits into it. 'force'
+// takes any file of whole sectors. Neither takes a file that shows what is
+// left of a damaged UDIF image; one that was cut before its property list
+// cannot be told from other data. For those, 'damagedImage' is set.
 bool getRawDisk(const archive::Source &file, bool force, Disk &disk,
-                std::string &error);
+                std::string &error, bool *damagedImage = nullptr);
 
 } // namespace image
 

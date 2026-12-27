@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <vector>
 
 #include "common/base/udif/trailer.h"
@@ -33,10 +34,10 @@ const uint64_t SectorBytes = SectorSize;
 // their bytes can be counted.
 const uint64_t MaxSectors = uint64_t(1) << 50;
 
-// 'length' bytes of a source from 'offset', with zeros behind its end.
-class PaddedSlice : public archive::Source {
+// 'length' bytes of a source from 'offset'.
+class Slice : public archive::Source {
 public:
-  PaddedSlice(const archive::Source &base, uint64_t offset, uint64_t length)
+  Slice(const archive::Source &base, uint64_t offset, uint64_t length)
       : base(base), start(offset), length(length) {}
 
   uint64_t size() const override { return length; }
@@ -48,16 +49,7 @@ public:
       return false;
     }
 
-    const uint64_t at = start + offset;
-    const uint64_t end = base.size();
-    const size_t inside =
-        at >= end ? 0 : static_cast<size_t>(std::min<uint64_t>(size, end - at));
-
-    if (inside > 0 && !base.read(at, buffer, inside, error))
-      return false;
-
-    memset(buffer + inside, 0, size - inside);
-    return true;
+    return base.read(start + offset, buffer, size, error);
   }
 
 private:
@@ -68,59 +60,215 @@ private:
 
 const archive::Source &addSlice(Disk &disk, const archive::Source &base,
                                 uint64_t offset, uint64_t length) {
-  disk.owned.push_back(std::make_shared<PaddedSlice>(base, offset, length));
+  disk.owned.push_back(std::make_shared<Slice>(base, offset, length));
   return *disk.owned.back();
 }
 
-// A part for sectors that no table covers: zeros that the image leaves out.
-void addGap(Disk &disk, const archive::Source &base, uint64_t sector,
-            uint64_t sectors) {
-  DiskPart part;
-  const size_t number = disk.parts.size();
-  part.name = " (Apple_Free : " + std::to_string(number) + ")";
-  part.id = static_cast<int32_t>(number) - 1;
-  part.sector = sector;
-  part.contents =
-      &addSlice(disk, base, base.size(), sectors * SectorBytes);
-  const ByteRange range = {0, sectors * SectorBytes};
-  part.freeRanges.push_back(range);
-  disk.parts.push_back(part);
-}
+// Whether all bytes from 'offset' on are zero.
+bool isZeroFrom(const archive::Source &file, uint64_t offset, bool &zero,
+                std::string &error) {
+  std::vector<uint8_t> buffer(1u << 20);
+  zero = false;
 
-// Whether the GPT at sector 1 and its copy are intact and inside the disk.
-bool checkGpt(const archive::Source &file, uint64_t sectors,
-              std::string &error) {
-  std::vector<uint8_t> header(SectorBytes);
-  uint64_t at = 1;
-  uint64_t other = 0;
+  while (offset < file.size()) {
+    const size_t count = static_cast<size_t>(
+        std::min<uint64_t>(buffer.size(), file.size() - offset));
 
-  for (int copy = 0; copy < 2; ++copy) {
-    if (!file.read(at * SectorBytes, header.data(), header.size(), error))
+    if (!file.read(offset, buffer.data(), count, error))
       return false;
 
-    const uint32_t size = util::readLE32(&header[12]);
-    const uint32_t checksum = util::readLE32(&header[16]);
-    util::writeLE32(&header[16], 0);
-
-    if (memcmp(header.data(), "EFI PART", 8) != 0 || size < 92 ||
-        size > SectorBytes ||
-        compress::crc32(0, header.data(), size) != checksum ||
-        util::readLE64(&header[24]) != at) {
-      error = copy == 0 ? "damaged partition table"
-                        : "damaged or missing copy of the partition table";
-      return false;
+    for (size_t i = 0; i < count; ++i) {
+      if (buffer[i] != 0)
+        return true;
     }
 
-    other = util::readLE64(&header[32]);
-
-    if (copy == 0 && (other <= 1 || other >= sectors)) {
-      error = "the disk is shorter than its partition table says";
-      return false;
-    }
-
-    at = other;
+    offset += count;
   }
 
+  zero = true;
+  return true;
+}
+
+// Whether the text that ends at 'end' of 'bytes' is the property list of a
+// UDIF image, or its beginning. Zeros behind it are left out.
+bool endsInList(const std::vector<uint8_t> &bytes, size_t end) {
+  static const char Marker[] = "<key>resource-fork</key>";
+
+  while (end > 0 && bytes[end - 1] == 0)
+    --end;
+
+  size_t begin = end;
+
+  while (begin > 0 && bytes[begin - 1] != 0)
+    --begin;
+
+  const uint8_t *last = bytes.data() + end;
+  return std::search(bytes.data() + begin, last, Marker,
+                     Marker + sizeof(Marker) - 1) != last;
+}
+
+// Whether the end of 'file', which has no trailer where one belongs, shows
+// what is left of a UDIF image: a trailer that describes the bytes before it,
+// with more data behind it, or a property list of block tables that the file
+// ends in. An image inside the file system of a disk is neither.
+bool hasUdifRemains(const archive::Source &file, bool &found,
+                    std::string &error) {
+  // The largest list that is read, and what may come between it and the
+  // trailer (a signature).
+  const uint64_t maxTail = 64u << 20;
+  const uint64_t maxBetween = 64u << 10;
+  const size_t count =
+      static_cast<size_t>(std::min<uint64_t>(file.size(), maxTail));
+  const uint64_t start = file.size() - count;
+  std::vector<uint8_t> bytes(count);
+  // The version 4 and the size 512 behind the magic "koly", which may be the
+  // part that is damaged.
+  static const uint8_t Fields[] = {0, 0, 0, 4, 0, 0, 2, 0};
+  found = false;
+
+  if (!file.read(start, bytes.data(), bytes.size(), error))
+    return false;
+
+  size_t end = bytes.size();
+
+  for (size_t position = 0; position + 4 <= bytes.size(); ++position) {
+    const uint8_t *trailer = bytes.data() + position;
+
+    if (bytes.size() - position < udif::TrailerSize) {
+      // A trailer that is cut off.
+      if (udif::hasMagic(trailer))
+        end = std::min(end, position);
+    } else if (memcmp(trailer + 4, Fields, sizeof(Fields)) == 0) {
+      const uint64_t place = start + position;
+      const uint64_t offset = udif::getXmlOffset(trailer);
+      const uint64_t length = udif::getXmlLength(trailer);
+
+      if (length != 0 && offset <= place && length <= place - offset &&
+          place - offset - length <= maxBetween) {
+        found = true;
+        return true;
+      }
+    }
+  }
+
+  found = endsInList(bytes, end);
+  return true;
+}
+
+// One of the two headers of a GPT.
+struct GptCopy {
+  uint64_t other;
+  uint64_t firstUsable;
+  uint64_t lastUsable;
+  uint8_t guid[16];
+  uint32_t entrySize;
+  std::vector<uint8_t> entries;
+};
+
+// Reads the header at sector 'at' and its entries, and checks both CRCs.
+bool readGptCopy(const archive::Source &file, uint64_t at, GptCopy &copy,
+                 bool &valid, std::string &error) {
+  const uint64_t sectors = file.size() / SectorBytes;
+  uint8_t header[SectorBytes];
+  valid = false;
+
+  if (!file.read(at * SectorBytes, header, sizeof(header), error))
+    return false;
+
+  const uint32_t size = util::readLE32(header + 12);
+  const uint32_t checksum = util::readLE32(header + 16);
+  util::writeLE32(header + 16, 0);
+
+  if (memcmp(header, "EFI PART", 8) != 0 || size < 92 || size > SectorBytes ||
+      compress::crc32(0, header, size) != checksum ||
+      util::readLE64(header + 24) != at)
+    return true;
+
+  copy.other = util::readLE64(header + 32);
+  copy.firstUsable = util::readLE64(header + 40);
+  copy.lastUsable = util::readLE64(header + 48);
+  memcpy(copy.guid, header + 56, sizeof(copy.guid));
+  const uint64_t lba = util::readLE64(header + 72);
+  const uint32_t count = util::readLE32(header + 80);
+  copy.entrySize = util::readLE32(header + 84);
+
+  // The limits of readPartitions().
+  if (count == 0 || count > 4096 || copy.entrySize < 128 ||
+      copy.entrySize > 4096 || lba >= sectors)
+    return true;
+
+  const uint64_t bytes = uint64_t(count) * copy.entrySize;
+
+  if (bytes > file.size() - lba * SectorBytes)
+    return true;
+
+  copy.entries.resize(static_cast<size_t>(bytes));
+
+  if (!file.read(lba * SectorBytes, copy.entries.data(), copy.entries.size(),
+                 error))
+    return false;
+
+  valid = compress::crc32(0, copy.entries.data(), copy.entries.size()) ==
+          util::readLE32(header + 88);
+  return true;
+}
+
+// Whether the GPT at sector 1 and its copy are intact, say the same and only
+// name partitions that are inside the disk. 'end' is the sector behind the
+// copy.
+bool checkGpt(const archive::Source &file, uint64_t &end, std::string &error) {
+  const uint64_t sectors = file.size() / SectorBytes;
+  GptCopy primary, backup;
+  bool valid = false;
+
+  if (!readGptCopy(file, 1, primary, valid, error))
+    return false;
+
+  if (!valid) {
+    error = "damaged primary partition table";
+    return false;
+  }
+
+  if (primary.other <= 1 || primary.other >= sectors) {
+    error = "the disk is shorter than its partition table says";
+    return false;
+  }
+
+  if (!readGptCopy(file, primary.other, backup, valid, error))
+    return false;
+
+  if (!valid) {
+    error = "damaged or missing backup partition table";
+    return false;
+  }
+
+  if (backup.other != 1 || backup.firstUsable != primary.firstUsable ||
+      backup.lastUsable != primary.lastUsable ||
+      memcmp(backup.guid, primary.guid, sizeof(primary.guid)) != 0 ||
+      backup.entrySize != primary.entrySize ||
+      backup.entries != primary.entries) {
+    error = "the primary and the backup partition table differ";
+    return false;
+  }
+
+  for (size_t at = 0; at < primary.entries.size(); at += primary.entrySize) {
+    const uint8_t *entry = &primary.entries[at];
+    static const uint8_t Unused[16] = {0};
+
+    if (memcmp(entry, Unused, sizeof(Unused)) == 0)
+      continue;
+
+    const uint64_t first = util::readLE64(entry + 32);
+    const uint64_t last = util::readLE64(entry + 40);
+
+    if (first < primary.firstUsable || last < first ||
+        last > primary.lastUsable || last >= primary.other) {
+      error = "a partition is outside of the disk";
+      return false;
+    }
+  }
+
+  end = primary.other + 1;
   return true;
 }
 
@@ -137,11 +285,23 @@ bool isHfsPlus(const archive::Source &file, const uint8_t *header) {
       bytes < 4096 || bytes > file.size())
     return false;
 
-  // The copy of the header, 1024 bytes before the end of the volume.
-  uint8_t copy[2];
-  std::string error;
-  return file.read(bytes - 1024, copy, sizeof(copy), error) &&
-         copy[0] == header[0] && copy[1] == header[1];
+  // The copy of the header is 1024 bytes before the end of the device, which
+  // may be a part of a block longer than the volume.
+  std::vector<uint64_t> places = {bytes - 1024};
+
+  if (file.size() - bytes < blockSize)
+    places.push_back(file.size() - 1024);
+
+  for (uint64_t place : places) {
+    uint8_t copy[2];
+    std::string error;
+
+    if (file.read(place, copy, sizeof(copy), error) && copy[0] == header[0] &&
+        copy[1] == header[1])
+      return true;
+  }
+
+  return false;
 }
 
 // A part of a partitioned raw disk that gets a block table of its own.
@@ -285,23 +445,58 @@ bool recognizeDisk(const archive::Source &file, std::string &type,
     return false;
 
   const std::string &scheme = partitions[0].scheme;
+  // The sector behind what the partition map describes.
+  uint64_t end = 0;
 
   if (memcmp(head + SectorBytes, "EFI PART", 8) == 0) {
-    if (!checkGpt(file, sectors, error))
+    if (!checkGpt(file, end, error))
       return false;
 
     partitioned = true;
-  } else if (scheme == "apm") {
+  } else {
+    // A copy of a GPT without the primary one.
+    GptCopy backup;
+    bool valid = false;
+
+    if (!readGptCopy(file, sectors - 1, backup, valid, error))
+      return false;
+
+    if (valid && backup.other == 1) {
+      error = "damaged primary partition table";
+      return false;
+    }
+  }
+
+  if (!partitioned && scheme == "apm") {
     const uint64_t blockSize = util::readBE16(head + 2);
     const uint64_t blocks = util::readBE32(head + 4);
+    const bool described = head[0] == 'E' && head[1] == 'R';
 
-    if (head[0] == 'E' && head[1] == 'R' && blockSize * blocks > size) {
+    if (described && blockSize * blocks > size) {
       error = "the disk is shorter than its partition map says";
       return false;
     }
 
+    // readPartitions() leaves entries out that do not fit.
+    uint8_t first[8];
+    const uint64_t entry = described && blockSize >= 512 ? blockSize : 512;
+
+    if (!file.read(entry, first, sizeof(first), error))
+      return false;
+
+    if (util::readBE32(first + 4) != partitions.size()) {
+      error = "damaged partition table";
+      return false;
+    }
+
+    for (const Partition &partition : partitions)
+      end = std::max(end, (partition.offset + partition.size) / SectorBytes);
+
+    if (described)
+      end = std::max(end, blockSize * blocks / SectorBytes);
+
     partitioned = true;
-  } else if (head[510] == 0x55 && head[511] == 0xaa) {
+  } else if (!partitioned && head[510] == 0x55 && head[511] == 0xaa) {
     // readPartitions() leaves entries out that do not fit.
     for (int i = 0; i < 4; ++i) {
       const uint8_t *entry = head + 446 + 16 * i;
@@ -309,15 +504,29 @@ bool recognizeDisk(const archive::Source &file, std::string &type,
       if (entry[4] == 0)
         continue;
 
+      const uint64_t behind =
+          uint64_t(util::readLE32(entry + 8)) + util::readLE32(entry + 12);
+
       // A protective entry without a GPT, or one that is too long.
-      if (entry[4] == 0xee ||
-          uint64_t(util::readLE32(entry + 8)) + util::readLE32(entry + 12) >
-              sectors) {
+      if (entry[4] == 0xee || behind > sectors) {
         error = "damaged partition table";
         return false;
       }
 
+      end = std::max(end, behind);
       partitioned = true;
+    }
+  }
+
+  if (partitioned) {
+    bool zero = false;
+
+    if (!isZeroFrom(file, end * SectorBytes, zero, error))
+      return false;
+
+    if (!zero) {
+      error = "data follows the end of the partitioned disk";
+      return false;
     }
   }
 
@@ -387,8 +596,6 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
   const std::vector<UdifTable> &tables = image.tables();
   const std::vector<UdifBlock> &blocks = image.blocks();
   std::vector<size_t> order;
-  uint64_t total = std::max(udif::getSectorCount(trailer),
-                            image.size() / SectorBytes);
 
   for (size_t i = 0; i < tables.size(); ++i) {
     if (tables[i].sectors == 0)
@@ -400,18 +607,14 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
     }
 
     order.push_back(i);
-    total = std::max(total, tables[i].sector + tables[i].sectors);
-  }
-
-  if (total > MaxSectors) {
-    error = "invalid number of sectors";
-    return false;
   }
 
   std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
     return tables[a].sector < tables[b].sector;
   });
   std::vector<std::vector<ByteRange> > free(tables.size());
+  // The sectors of each table that have a block.
+  std::vector<uint64_t> described(tables.size(), 0);
 
   for (const UdifBlock &block : blocks) {
     const UdifTable &table = tables[block.table];
@@ -422,6 +625,9 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
       return false;
     }
 
+    // The reader refuses blocks that overlap.
+    described[block.table] += block.sectors;
+
     if (block.type == UDIF_IGNORE) {
       const uint64_t begin = (block.sector - table.sector) * SectorBytes;
       const ByteRange range = {begin, begin + block.sectors * SectorBytes};
@@ -430,6 +636,8 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
   }
 
   uint64_t next = 0;
+  std::set<int32_t> ids;
+  bool unique = true;
 
   for (size_t index : order) {
     const UdifTable &table = tables[index];
@@ -439,8 +647,15 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
       return false;
     }
 
-    if (table.sector > next)
-      addGap(disk, image, next, table.sector - next);
+    if (table.sector > next) {
+      error = "sectors that no block table covers";
+      return false;
+    }
+
+    if (described[index] != table.sectors) {
+      error = "a block table does not describe all of its sectors";
+      return false;
+    }
 
     DiskPart part;
     part.name = table.name;
@@ -450,29 +665,59 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
                               table.sectors * SectorBytes);
     part.freeRanges = free[index];
     disk.parts.push_back(part);
+    unique = ids.insert(table.id).second && unique;
     next = table.sector + table.sectors;
   }
-
-  if (next < total)
-    addGap(disk, image, next, total - next);
 
   if (disk.parts.empty()) {
     error = "the image has no sectors";
     return false;
   }
 
-  disk.sectors = total;
+  if (udif::getSectorCount(trailer) != next) {
+    error = "the number of sectors does not match the block tables";
+    return false;
+  }
+
+  disk.sectors = next;
   disk.partitioned = udif::getImageVariant(trailer) == 1;
+
+  // macOS finds a table by its number, so each needs its own. A partitioned
+  // disk counts from -1, as gpt-writer does.
+  if (!unique) {
+    int32_t id = disk.partitioned ? -1 : 0;
+
+    for (DiskPart &part : disk.parts)
+      part.id = id++;
+  }
+
   return true;
 }
 
 bool getRawDisk(const archive::Source &file, bool force, Disk &disk,
-                std::string &error) {
+                std::string &error, bool *damagedImage) {
   disk = Disk();
+
+  if (damagedImage)
+    *damagedImage = false;
+
   const uint64_t size = file.size();
 
   if (size == 0 || size % SectorBytes != 0) {
     error = "the size is not a whole number of sectors";
+    return false;
+  }
+
+  bool remains = false;
+
+  if (!hasUdifRemains(file, remains, error))
+    return false;
+
+  if (remains) {
+    if (damagedImage)
+      *damagedImage = true;
+
+    error = "it looks like a damaged UDIF image";
     return false;
   }
 

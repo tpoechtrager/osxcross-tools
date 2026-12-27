@@ -21,6 +21,7 @@
 #include <functional>
 #include <string>
 
+#include "common/formats/archive/source.h"
 #include "common/formats/compress/sink.h"
 #include "common/formats/image/disk-volume.h"
 
@@ -32,6 +33,10 @@ namespace image {
 bool writeRawDisk(const Disk &disk,
                   const std::function<void(uint64_t, uint64_t)> &progress,
                   compress::Sink &output, std::string &error);
+
+// Whether 'raw' holds what writeRawDisk() writes for 'disk'.
+bool checkRawDisk(const Disk &disk, const archive::Source &raw,
+                  std::string &error);
 
 } // namespace image
 
