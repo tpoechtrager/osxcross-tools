@@ -17,7 +17,7 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/platform/tree.h"
-#include "common/formats/image/volume-entry.h"
+#include "common/base/util/civil-time.h"
 
 namespace source {
 
@@ -30,7 +30,7 @@ bool isUnchanged(const platform::FileReader &reader, const FileState &state) {
          info.device == state.device && info.file == state.file &&
          info.size == state.size &&
          info.modificationTime ==
-             image::getNanosecondTime(state.seconds, state.nanoseconds);
+             util::getNanosecondTime(state.seconds, state.nanoseconds);
 }
 
 } // unnamed namespace

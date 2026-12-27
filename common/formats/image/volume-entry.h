@@ -31,21 +31,6 @@ enum VolumeInputType { VOLUME_FOLDER, VOLUME_FILE, VOLUME_SYMLINK };
 
 const size_t NotLinked = static_cast<size_t>(-1);
 
-// A time in nanoseconds since 1970, clamped to what 64 signed bits hold (the
-// years 1677 to 2262). 'nanoseconds' is below 1000000000.
-inline int64_t getNanosecondTime(int64_t seconds, uint32_t nanoseconds) {
-  const int64_t perSecond = 1000000000;
-
-  if (seconds >= INT64_MAX / perSecond)
-    return seconds > INT64_MAX / perSecond ||
-                   nanoseconds > INT64_MAX % perSecond
-               ? INT64_MAX
-               : seconds * perSecond + nanoseconds;
-
-  return seconds < INT64_MIN / perSecond ? INT64_MIN
-                                         : seconds * perSecond + nanoseconds;
-}
-
 struct VolumeInputAttribute {
   std::string name;
   std::shared_ptr<const archive::Source> value;

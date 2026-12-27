@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/civil-time.h"
 #include "common/base/platform/posix/native.h"
 
 #include <algorithm>
@@ -19,7 +20,6 @@
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
-#include <limits>
 #include <string>
 #include <vector>
 
@@ -370,21 +370,8 @@ int64_t getModificationTime(const struct stat &st) {
 #else
   const struct timespec &modified = st.st_mtim;
 #endif
-  const int64_t perSecond = 1000000000;
-  const int64_t max = std::numeric_limits<int64_t>::max();
-  const int64_t min = std::numeric_limits<int64_t>::min();
-  const int64_t seconds = static_cast<int64_t>(modified.tv_sec);
-  const int64_t nanoseconds = static_cast<int64_t>(modified.tv_nsec);
-
-  if (seconds > max / perSecond)
-    return max;
-
-  if (seconds < min / perSecond)
-    return min;
-
-  // tv_nsec is below one second, so only the sum can pass the maximum.
-  const int64_t whole = seconds * perSecond;
-  return whole > max - nanoseconds ? max : whole + nanoseconds;
+  return util::getNanosecondTime(static_cast<int64_t>(modified.tv_sec),
+                                 static_cast<uint32_t>(modified.tv_nsec));
 }
 
 void describeFile(const struct stat &st, FileInfo &info) {

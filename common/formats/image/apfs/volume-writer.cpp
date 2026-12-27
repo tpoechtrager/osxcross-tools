@@ -17,6 +17,7 @@
 #include <map>
 
 #include "common/base/util/bytes.h"
+#include "common/base/util/civil-time.h"
 #include "common/formats/image/apfs/btree-writer.h"
 #include "common/formats/image/apfs/geometry.h"
 #include "common/formats/image/apfs/names.h"
@@ -107,7 +108,7 @@ void appendName(Bytes &out, const std::string &name) {
 
 // Nanoseconds since 1970 as APFS stores them.
 uint64_t toTime(int64_t seconds, uint32_t nanoseconds = 0) {
-  return static_cast<uint64_t>(getNanosecondTime(seconds, nanoseconds));
+  return static_cast<uint64_t>(util::getNanosecondTime(seconds, nanoseconds));
 }
 
 struct Field {

@@ -37,6 +37,28 @@ CivilTime toCivilTime(int64_t seconds);
 // 12; a day, hour, minute or second beyond its range carries over.
 int64_t toSeconds(const CivilTime &time);
 
+// A time in nanoseconds since 1970, clamped to what 64 signed bits hold (the
+// years 1677 to 2262). 'nanoseconds' is below 1000000000.
+inline int64_t getNanosecondTime(int64_t seconds, uint32_t nanoseconds) {
+  const int64_t perSecond = 1000000000;
+  const int64_t latest = INT64_MAX / perSecond;
+  const int64_t earliest = INT64_MIN / perSecond; // rounded towards zero
+
+  if (seconds >= latest)
+    return seconds > latest || nanoseconds > INT64_MAX % perSecond
+               ? INT64_MAX
+               : seconds * perSecond + nanoseconds;
+
+  if (seconds >= earliest)
+    return seconds * perSecond + nanoseconds;
+
+  // The second before 'earliest' reaches INT64_MIN only with its end.
+  const int64_t missing = perSecond - nanoseconds;
+  return seconds < earliest - 1 || missing > -(INT64_MIN % perSecond)
+             ? INT64_MIN
+             : earliest * perSecond - missing;
+}
+
 } // namespace util
 
 #endif // OSXCROSS_COMMON_BASE_UTIL_CIVIL_TIME_H
