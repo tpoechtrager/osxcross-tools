@@ -27,7 +27,8 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 | Feature | | Notes |
 |---|---|---|
 | `verify` | ✅ | CRC-32 checksums only; all of the contents must have one |
-| `convert` to `UDRO`, `UDZO`, `ULMO`, `UDBZ`, `UDRW` | ⚠️ | from UDIF and raw disks; not yet checked on macOS |
+| `convert` of a UDIF image to `UDRO`, `UDZO`, `ULMO`, `UDBZ`, `UDRW` | ⚠️ | checked on macOS only from HFS+ to `UDBZ` and `ULMO` |
+| `convert` of a raw disk | ⚠️ | not yet working on macOS as far as checked: an HFS+ disk with GPT was not attached; the change that should fix it is not checked |
 | `convert` to `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
 | `convert` of signed images | ⚠️ | the new image is not signed |
 | `convert` of encrypted, segmented or sparse images | ❌ | |
