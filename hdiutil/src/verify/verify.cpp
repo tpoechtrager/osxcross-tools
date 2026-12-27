@@ -44,7 +44,8 @@ bool run(const Options &options, std::ostream &out, std::string &error) {
   const image::ChecksumResult result = image::verifyUdif(
       file, image, std::min(platform::getCpuCount(), MaxThreads), error);
 
-  if (result == image::CHECKSUM_UNSUPPORTED)
+  if (result == image::CHECKSUM_UNSUPPORTED ||
+      result == image::CHECKSUM_UNREADABLE)
     return false;
 
   const bool valid = result == image::CHECKSUM_VALID;
@@ -53,9 +54,7 @@ bool run(const Options &options, std::ostream &out, std::string &error) {
     out << "hdiutil: verify: checksum of \"" << options.image << "\" is "
         << (valid ? "VALID" : "INVALID") << std::endl;
 
-  if (!valid)
-    error.clear();
-
+  // 'error' says what is wrong with a block that cannot be decoded.
   return valid;
 }
 

@@ -179,8 +179,10 @@ ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
     uint32_t checksum = 0;
 
     if (!getForkChecksum(file, image.getDataForkOffset(),
-                         image.getDataForkLength(), checksum, error) ||
-        checksum != data.value)
+                         image.getDataForkLength(), checksum, error))
+      return CHECKSUM_UNREADABLE;
+
+    if (checksum != data.value)
       return CHECKSUM_INVALID;
   }
 
@@ -217,7 +219,8 @@ ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
 
     if (!job || !job->error.empty()) {
       error = job ? job->error : "cannot get a block";
-      return CHECKSUM_INVALID;
+      return !job || image.hasReadError() ? CHECKSUM_UNREADABLE
+                                          : CHECKSUM_INVALID;
     }
 
     uint32_t &checksum = checksums[job->piece.table];

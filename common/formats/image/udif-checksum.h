@@ -33,6 +33,8 @@ uint32_t getMasterChecksum(const std::vector<uint32_t> &tables);
 enum ChecksumResult {
   CHECKSUM_VALID,
   CHECKSUM_INVALID,
+  // The file of the image cannot be read.
+  CHECKSUM_UNREADABLE,
   // The image cannot be checked: it has a checksum of another type, or parts
   // without one and none of the data fork.
   CHECKSUM_UNSUPPORTED
@@ -41,8 +43,8 @@ enum ChecksumResult {
 // Checks the checksums of an image, those of the tables, the one of the image
 // and that of the data fork, if it has one. Blocks are decoded by 'threads'
 // threads. 'file' is the one that 'image' was opened with. A block that
-// cannot be decoded makes the image invalid; 'error' says which, or why the
-// image cannot be checked.
+// cannot be decoded makes the image invalid. 'error' says why for such a
+// block and for an image that cannot be read or checked.
 ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
                           unsigned threads, std::string &error);
 

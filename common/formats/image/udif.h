@@ -27,6 +27,7 @@
 // 0x80000007, "ULFO"). LZFSE needs the LZFSE library (compress/lzfse.h);
 // without it an image with such blocks is refused when it is opened.
 
+#include <atomic>
 #include <cstdint>
 #include <list>
 #include <map>
@@ -116,7 +117,14 @@ public:
   bool read(uint64_t offset, uint8_t *buffer, size_t size,
             std::string &error) const override;
 
+  // Whether a read of the file failed. Otherwise a read() that fails means
+  // that the image is damaged.
+  bool hasReadError() const { return readFailed; }
+
 private:
+  bool readFile(uint64_t offset, uint8_t *buffer, size_t size,
+                std::string &error) const;
+
   typedef std::shared_ptr<std::vector<uint8_t> > Decoded;
 
   bool decode(size_t index, Decoded &out, std::string &error) const;
@@ -124,6 +132,7 @@ private:
                  size_t size, std::string &error) const;
 
   const archive::Source *file;
+  mutable std::atomic<bool> readFailed;
   std::vector<UdifTable> tableList;
   std::vector<UdifBlock> blockList; // sorted by sector
   uint64_t diskSize;

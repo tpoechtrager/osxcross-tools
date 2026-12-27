@@ -52,7 +52,8 @@ TEST("verify says whether the checksums of an image are right") {
   CHECK_EQ(result.status, 1);
   CHECK_EQ(result.out,
            "hdiutil: verify: checksum of \"bad.dmg\" is INVALID\n");
-  CHECK_EQ(result.err, "");
+  // The byte is in a compressed block.
+  CHECK_CONTAINS(result.err, "hdiutil: verify failed - ");
 
   result = verify({"none.dmg"});
   CHECK_EQ(result.status, 1);

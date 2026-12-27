@@ -51,7 +51,7 @@ bool compressedType(uint32_t type) {
 } // unnamed namespace
 
 UdifImage::UdifImage(uint64_t cacheBytes)
-    : file(nullptr), diskSize(0), cacheLimit(cacheBytes), masterChecksum(),
+    : file(nullptr), readFailed(false), diskSize(0), cacheLimit(cacheBytes), masterChecksum(),
       dataChecksum(), dataForkOffset(0), dataForkLength(0), cached(0) {}
 
 UdifImage::~UdifImage() {}
@@ -256,12 +256,21 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
   return true;
 }
 
+bool UdifImage::readFile(uint64_t offset, uint8_t *buffer, size_t size,
+                         std::string &error) const {
+  if (file->read(offset, buffer, size, error))
+    return true;
+
+  readFailed = true;
+  return false;
+}
+
 bool UdifImage::decode(size_t index, Decoded &out, std::string &error) const {
   const UdifBlock &block = blockList[index];
   const size_t size = static_cast<size_t>(block.sectors * SectorSize);
   std::vector<uint8_t> stored(static_cast<size_t>(block.length));
 
-  if (!file->read(block.offset, stored.data(), stored.size(), error))
+  if (!readFile(block.offset, stored.data(), stored.size(), error))
     return false;
 
   // One byte more than the block, so that data that is too long is seen.
@@ -310,7 +319,7 @@ bool UdifImage::readBlock(size_t index, uint64_t offsetInBlock,
     memset(buffer, 0, size);
     return true;
   case UDIF_RAW:
-    return file->read(block.offset + offsetInBlock, buffer, size, error);
+    return readFile(block.offset + offsetInBlock, buffer, size, error);
   default:
     break;
   }

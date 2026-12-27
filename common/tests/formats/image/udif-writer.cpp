@@ -381,6 +381,49 @@ TEST("a huge zero block is verified at once") {
            image::CHECKSUM_VALID);
 }
 
+namespace {
+
+// Fails the reads of the first 'length' bytes once 'fail' is set.
+class UnreadableSource : public archive::Source {
+public:
+  UnreadableSource(const Bytes &bytes, size_t length)
+      : fail(false), bytes(bytes), length(length) {}
+
+  uint64_t size() const override { return bytes.size(); }
+
+  bool read(uint64_t offset, uint8_t *buffer, size_t count,
+            std::string &error) const override {
+    if (fail && offset < length) {
+      error = "cannot read the file";
+      return false;
+    }
+
+    return archive::MemorySource(bytes).read(offset, buffer, count, error);
+  }
+
+  bool fail;
+
+private:
+  const Bytes &bytes;
+  size_t length;
+};
+
+} // unnamed namespace
+
+TEST("a read failure is told apart from a damaged disk image") {
+  for (bool dataChecksum : {false, true}) {
+    const Bytes written = makeImage({2}, dataChecksum);
+    UnreadableSource file(written, image::SectorSize);
+    image::UdifImage reader;
+    std::string error;
+    REQUIRE(reader.open(file, error));
+    file.fail = true;
+    CHECK_EQ(image::verifyUdif(file, reader, 4, error),
+             image::CHECKSUM_UNREADABLE);
+    CHECK_EQ(error, "cannot read the file");
+  }
+}
+
 TEST("a disk image without a partition map") {
   const SlowSource source;
   const image::Disk disk = layOut(volume(source), image::LAYOUT_NONE);
