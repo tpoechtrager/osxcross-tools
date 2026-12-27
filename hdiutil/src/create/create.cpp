@@ -272,7 +272,8 @@ private:
     if (options.quiet)
       return true;
 
-    const std::string path = platform::getAbsolutePath(options.image);
+    // Not lexically: "link/../image" is not beside the link.
+    const std::string path = platform::getRealPath(options.image);
 
     if (!options.plist) {
       out << "created: " << path << std::endl;

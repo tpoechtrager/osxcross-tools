@@ -475,8 +475,15 @@ TEST("create prints a property list and the progress") {
   CHECK_EQ(result.status, 0);
   CHECK_EQ(result.out.compare(0, 18, "PERCENT:-1.000000\n"), 0);
   CHECK_CONTAINS(result.out, "PERCENT:100.000000\n<?xml ");
-  CHECK_CONTAINS(result.out,
-                 "<string>" + setup.dir + "/out.dmg</string>");
+  CHECK_CONTAINS(result.out, "<string>" + platform::getRealPath(setup.dir) +
+                                 "/out.dmg</string>");
+
+  // ".." behind a link leaves the folder that the link points to.
+  makeFolder("a");
+  makeFolder("a/b");
+  REQUIRE(ut::makeSymlink("a/b", "into"));
+  CHECK_EQ(run({"-srcfolder", "src", "into/../up"}).out,
+           "created: " + platform::getRealPath(setup.dir) + "/a/up.dmg\n");
 }
 
 TEST("hdiutil prints its usage and refuses other verbs") {
