@@ -107,10 +107,12 @@ bool parse(const std::string &data, Value &value);
 // string. Strings must be UTF-8.
 std::string writeXML(const Value &value);
 
-// Writes the value as a binary property list (bplist00). Equal values are
-// not shared, and dictionary members are in file order; parse() reads it
-// back to the same value. A NONE value is written as null, which macOS does
-// not accept in a property list (measured with plutil of macOS 27).
+// Writes the value as a binary property list (bplist00). Equal keys and
+// single values are written once and shared; data, UIDs, arrays and
+// dictionaries are not. Dictionary members are in file order, and parse()
+// reads it back to the same value. A NONE value is written as null, which
+// macOS does not accept in a property list (measured with plutil of
+// macOS 27).
 // Integers, reals, dates and UIDs are converted from their text; a date
 // that parse() would reject is written as 2001-01-01 00:00:00 UTC, an
 // integer or UID as 0. A date is written from 'seconds' instead if 'string'
