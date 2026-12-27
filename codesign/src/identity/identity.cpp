@@ -18,6 +18,7 @@
 #include "common/crypto/cms/cms.h"
 #include "common/crypto/cms/timestamp-client.h"
 #include "common/crypto/crypto.h"
+#include "common/crypto/identity/purpose.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/verify/cms.h"
@@ -29,7 +30,6 @@ namespace {
 
 const char *const OIDDeveloperIDCA = "1.2.840.113635.100.6.2.6";
 const char *const OIDDeveloperIDApplication = "1.2.840.113635.100.6.1.13";
-const char *const OIDCodeSigning = "1.3.6.1.5.5.7.3.3";
 const char *const OIDWWDRCA = "1.2.840.113635.100.6.2.1";
 
 std::string quote(const std::string &text) {
@@ -43,15 +43,6 @@ std::string quote(const std::string &text) {
   }
 
   return out + "\"";
-}
-
-// Measured with codesign on macOS 26: it finds no identity whose certificate
-// lacks the extended key usage or the key usage, or has them without
-// codeSigning or digitalSignature. The code would not be valid, either, except
-// with contentCommitment instead of digitalSignature.
-bool isCodeSigningCertificate(const x509::Certificate &leaf) {
-  return leaf.extendedKeyUsages.count(OIDCodeSigning) != 0 &&
-         (leaf.keyUsage & x509::KeyUsageDigitalSignature) != 0;
 }
 
 // Whether the verification accepts a new CMS signature. It would not with a

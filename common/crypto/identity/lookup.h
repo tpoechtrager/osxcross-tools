@@ -24,6 +24,7 @@
 // searches the directory of getDefaultKeychain(), the counterpart of the
 // keychain search list of macOS.
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -49,8 +50,8 @@ struct LookupPolicy {
 
   // Decides whether a leaf certificate may be selected at all. Applied to
   // every candidate before the match is decided, so that a certificate of
-  // another kind never makes a name ambiguous. nullptr: every certificate.
-  bool (*isEligible)(const x509::Certificate &leaf);
+  // another kind never makes a name ambiguous. Empty: every certificate.
+  std::function<bool(const x509::Certificate &leaf)> isEligible;
 
   // The message for a file whose one identity is not eligible, such as
   // "the identity is not an installer identity".

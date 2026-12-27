@@ -116,6 +116,7 @@ MODULE_SRCS_crypto = \
   crypto/der/der.cpp \
   crypto/identity/installer.cpp \
   crypto/identity/lookup.cpp \
+  crypto/identity/purpose.cpp \
   crypto/kdf.cpp \
   crypto/keychain/reader.cpp \
   crypto/md5.cpp \
