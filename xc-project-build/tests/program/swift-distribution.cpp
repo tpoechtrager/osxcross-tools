@@ -162,3 +162,29 @@ TEST("installhdrs of a Swift framework") {
   CHECK_EQ(harness::readToolLog("swiftc").find("-emit-module"),
            std::string::npos);
 }
+
+// The libraries of an archive are not installed, and their modules are
+// imported from the directory of the products.
+TEST("an archive of a program that imports libraries which are skipped") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string archive = dir + "/out/run.xcarchive";
+  const std::string data = dir + "/dd";
+  const std::string bin = ut::tmpDir() + "/bin";
+  REQUIRE(harness::makeFakeToolchain() == bin);
+  const struct passwd *user = getpwuid(getuid());
+  REQUIRE(user);
+  const ut::RunResult result = harness::runProgram(
+      {"-scheme", "run", "-archivePath", archive, "-derivedDataPath", data,
+       "SKIP_INSTALL=YES", "archive"},
+      dir,
+      {"PATH=" + bin + ":/usr/bin:/bin",
+       std::string("USER=") + user->pw_name});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const std::string products =
+      data + "/Build/Intermediates.noindex/ArchiveIntermediates/run/"
+             "BuildProductsPath/Release";
+  CHECK(util::isRegularFile(products +
+                            "/Lib.swiftmodule/arm64-apple-macos.swiftmodule"));
+  CHECK(!util::pathExists(archive + "/Products/Lib.swiftmodule"));
+}
