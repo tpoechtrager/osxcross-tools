@@ -4,7 +4,8 @@
 that has the command line of Apple's. This is off unless you turn it on, on every host, also on macOS.
 
 No `ibtool` is shipped with it, and none of the free replacements has been tried with it.  
-The command lines below are those of Xcode 27.3.
+On a Mac, the `ibtool` of Xcode 27.3 gave the same files as in a build with `xcodebuild`,  
+for a small macOS app and a small iOS app.
 
 - [Turning it on](#turning-it-on)
 - [Where the program is found](#where-the-program-is-found)
