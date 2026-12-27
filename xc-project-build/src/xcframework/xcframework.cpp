@@ -124,6 +124,21 @@ bool addFiles(const std::string &from, const std::string &to,
   return platform::walkTree(from, visitor, error);
 }
 
+// Nothing below the directory of the products may be written through a link,
+// which can lead anywhere. The directory itself can be one.
+bool checkParents(const std::string &products, const std::string &path,
+                  std::string &error) {
+  for (std::string dir = util::getDirName(path);
+       dir.size() > products.size(); dir = util::getDirName(dir)) {
+    if (util::isSymlink(dir)) {
+      error = "'" + dir + "' is a link, so '" + path + "' is not written";
+      return false;
+    }
+  }
+
+  return true;
+}
+
 } // unnamed namespace
 
 std::vector<std::string> splitPath(const std::string &path) {
@@ -271,27 +286,32 @@ bool getFiles(const std::string &dir, const Library &library,
                 util::joinPath(products, library.libraryPath), files, error))
     return false;
 
+  // These are merged into directories that others use, too. A link in their
+  // place would replace such a directory, so what it leads to is copied.
+  const auto add = [&](const std::string &from, const std::string &to) {
+    const bool link = util::isSymlink(from) && util::isDirectory(from);
+    return addFiles(link ? util::getRealPath(from) : from, to, files, error);
+  };
+
   std::vector<std::string> modules;
 
   if (!getSwiftModules(source, library, modules, error))
     return false;
 
   for (const std::string &module : modules) {
-    if (!addFiles(util::joinPath(source, module),
-                  util::joinPath(products, module), files, error))
+    if (!add(util::joinPath(source, module), util::joinPath(products, module)))
       return false;
   }
 
   if (!library.headersPath.empty() &&
-      !addFiles(util::joinPath(source, library.headersPath),
-                util::joinPath(products, "include"), files, error))
+      !add(util::joinPath(source, library.headersPath),
+           util::joinPath(products, "include")))
     return false;
 
   if (library.debugSymbolsPath.empty())
     return true;
 
-  return addFiles(util::joinPath(source, library.debugSymbolsPath), products,
-                  files, error);
+  return add(util::joinPath(source, library.debugSymbolsPath), products);
 }
 
 bool process(const std::string &dir, const std::string &identifier,
@@ -321,7 +341,11 @@ bool process(const std::string &dir, const std::string &identifier,
     // Other targets share the directories of the Swift modules. The build
     // removes the files that are gone from them.
     for (const File &file : files) {
-      if (!util::removeTree(file.to)) {
+      if (!checkParents(products, file.to, error))
+        return false;
+
+      // Never a directory: it can hold the files of others.
+      if (!platform::removeFile(file.to) && errno != ENOENT) {
         error = "unable to remove '" + file.to + "'";
         return false;
       }

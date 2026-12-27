@@ -15,6 +15,7 @@
 // of Xcode 27.3.
 
 #include <algorithm>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -336,4 +337,55 @@ TEST("processing an XCFramework reports what it cannot list or remove") {
   CHECK_EQ(result.exitCode, 65);
   CHECK_CONTAINS(result.out + result.err,
                  "unable to remove '" + framework + "'");
+}
+
+// Nothing outside the directory of the products is removed, and nothing of
+// others in a shared directory below it.
+TEST("processing an XCFramework does not follow links") {
+  const std::string project = writeProject();
+  writeModuleFile(project, "Greet", "Greet.swiftmodule/a.swiftinterface");
+  const std::vector<std::string> args = {"-scheme", "App", "ARCHS=arm64"};
+  const std::string products = ut::tmpDir() + "/dd/Build/Products/Debug";
+  const std::string outside = ut::tmpDir() + "/outside";
+  REQUIRE(util::makeDirectories(outside));
+  REQUIRE(ut::writeFile(outside + "/a.swiftinterface", "outside\n"));
+  REQUIRE(util::makeDirectories(products));
+  REQUIRE(ut::makeSymlink(outside, products + "/Greet.swiftmodule"));
+  ut::RunResult result = build(project, args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out + result.err,
+                 "'" + products + "/Greet.swiftmodule' is a link, so ");
+  std::string content;
+  REQUIRE(ut::readFile(outside + "/a.swiftinterface", content));
+  CHECK_EQ(content, "outside\n");
+
+  // A module or a headers directory that is a link in the XCFramework is
+  // copied as a directory, into what is there.
+  const std::string slice = project + "/Libs/Greet.xcframework" + Slice;
+  REQUIRE(util::removeTree(products));
+  REQUIRE(std::rename((slice + "Greet.swiftmodule").c_str(),
+                      (slice + "Real").c_str()) == 0);
+  REQUIRE(ut::makeSymlink("Real", slice + "Greet.swiftmodule"));
+  REQUIRE(std::rename((slice + "Headers").c_str(),
+                      (slice + "RealHeaders").c_str()) == 0);
+  REQUIRE(ut::makeSymlink("RealHeaders", slice + "Headers"));
+  REQUIRE(util::makeDirectories(products + "/Greet.swiftmodule"));
+  REQUIRE(util::makeDirectories(products + "/include"));
+  REQUIRE(ut::writeFile(products + "/Greet.swiftmodule/other", "other\n"));
+  REQUIRE(ut::writeFile(products + "/include/other.h", "other\n"));
+  result = build(project, args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK(util::isRegularFile(products + "/Greet.swiftmodule/other"));
+  CHECK(util::isRegularFile(products + "/include/other.h"));
+  CHECK(util::isRegularFile(products + "/Greet.swiftmodule/a.swiftinterface"));
+  CHECK(!util::isSymlink(products + "/include"));
+}
+
+// The directory of the products itself can be reached through a link.
+TEST("processing an XCFramework into a linked products directory") {
+  const std::string project = writeProject();
+  REQUIRE(util::makeDirectories(ut::tmpDir() + "/real"));
+  REQUIRE(ut::makeSymlink(ut::tmpDir() + "/real", ut::tmpDir() + "/dd"));
+  CHECK_EQ(build(project, {"-scheme", "App", "ARCHS=arm64"}).exitCode, 0);
 }

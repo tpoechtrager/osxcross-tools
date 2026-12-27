@@ -15,6 +15,8 @@ The build takes the library for the platform and variant (such as the iOS simula
   that are gone. Other files in these directories stay.
 - The build stops if a `.swiftmodule` directory would be filled by an XCFramework and by another  
   XCFramework or target.
+- Nothing is written or removed through a link below the directory of the products: the build stops.  
+  A module or headers directory that is a link in the XCFramework is copied as a directory (extension).
 - Frameworks and dynamic libraries in an embed phase go into the app and are signed there.
 - Without a library for the platform, the build stops with an error.
 - A library without one of the architectures of the build gives a note.  
