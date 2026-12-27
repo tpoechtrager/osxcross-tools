@@ -27,10 +27,20 @@ struct SystemColorValue {
   double components[4];
 };
 
+// The appearances that have values of their own.
+enum SystemColorVariant {
+  VARIANT_ANY,
+  VARIANT_DARK,
+  VARIANT_HIGH_CONTRAST,
+  VARIANT_DARK_HIGH_CONTRAST,
+  VARIANT_LIGHT
+};
+
 // 'mac': the platform that is built; 'macReference': the reference names
 // macOS and not iOS. Null for a name that is not known there.
 const SystemColorValue *findSystemColor(const std::string &name, bool mac,
-                                        bool macReference);
+                                        bool macReference,
+                                        SystemColorVariant variant);
 
 } // namespace compile
 

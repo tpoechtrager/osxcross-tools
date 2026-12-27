@@ -186,8 +186,21 @@ const char *getPlatformName(const std::string &platform) {
                                  : "Universal";
 }
 
+// The variant of an appearance number of the platform that is built.
+SystemColorVariant getVariant(bool mac, uint16_t appearance) {
+  if (appearance == (mac ? 8 : 4))
+    return VARIANT_LIGHT;
+  if (appearance == 1)
+    return VARIANT_DARK;
+  if (appearance == (mac ? 3 : 2))
+    return VARIANT_HIGH_CONTRAST;
+  if (appearance == (mac ? 6 : 3))
+    return VARIANT_DARK_HIGH_CONTRAST;
+  return VARIANT_ANY;
+}
+
 void makeSystemColor(Context &context, const resources::CatalogSet &set,
-                     const resources::CatalogColor &source,
+                     const resources::CatalogColor &source, uint16_t appearance,
                      image::CarColor &color) {
   const bool mac = context.isMac();
   const std::string own = mac ? "osx" : "ios";
@@ -195,9 +208,12 @@ void makeSystemColor(Context &context, const resources::CatalogSet &set,
       source.platform.empty() ? "universal" : source.platform;
   // The names of the platform that is built come first, then those of the
   // platform of the reference.
-  const SystemColorValue *value = findSystemColor(source.reference, mac, mac);
+  const SystemColorVariant variant = getVariant(mac, appearance);
+  const SystemColorValue *value =
+      findSystemColor(source.reference, mac, mac, variant);
   if (!value && (platform == "ios" || platform == "osx"))
-    value = findSystemColor(source.reference, mac, platform == "osx");
+    value =
+        findSystemColor(source.reference, mac, platform == "osx", variant);
   const std::string name = util::escape(source.reference);
 
   if (platform != own && !isShared(source.reference))
@@ -231,7 +247,8 @@ void makeSystemColor(Context &context, const resources::CatalogSet &set,
 } // unnamed namespace
 
 bool makeColor(Context &context, const resources::CatalogSet &set,
-               const resources::CatalogEntry &entry, image::CarColor &color) {
+               const resources::CatalogEntry &entry, uint16_t appearance,
+               image::CarColor &color) {
   const resources::CatalogColor &source = entry.color;
   color = image::CarColor();
   const std::string where = "The color set \"" + util::escape(set.name) + "\"";
@@ -246,7 +263,7 @@ bool makeColor(Context &context, const resources::CatalogSet &set,
                                    util::escape(source.reference) + "\".");
       return false;
     }
-    makeSystemColor(context, set, source, color);
+    makeSystemColor(context, set, source, appearance, color);
     return true;
   }
 

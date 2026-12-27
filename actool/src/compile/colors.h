@@ -20,8 +20,10 @@ namespace compile {
 
 // The color of an entry as actool stores it, with warnings where it reads a
 // value in an unexpected way. Returns false for a color that is left out.
+// 'appearance' is the number of the entry's appearance in the catalog.
 bool makeColor(Context &context, const resources::CatalogSet &set,
-               const resources::CatalogEntry &entry, image::CarColor &color);
+               const resources::CatalogEntry &entry, uint16_t appearance,
+               image::CarColor &color);
 
 } // namespace compile
 

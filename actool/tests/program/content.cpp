@@ -158,6 +158,26 @@ TEST("system colors have the value of the platform that is built") {
   CHECK_EQ(describe("Link"), "scale=1 : 4 0 0.477999985 1 1\n");
 }
 
+TEST("a system color has the value of the entry's appearance") {
+  const std::string dark =
+      "\"appearances\":[{\"appearance\":\"luminosity\",\"value\":\"dark\"}],";
+  makeGroup("A.xcassets");
+  colors("Label", {entry(reference("ios", "labelColor")),
+                   entry(dark + reference("ios", "labelColor"))});
+  // The tinted appearance is one of icons only.
+  colors("Tinted",
+         {entry(shade(1)),
+          entry(shade(2, "\"appearances\":[{\"appearance\":\"luminosity\","
+                         "\"value\":\"tinted\"}]"))});
+
+  const harness::Result result = compileFor("iphoneos", "15.0");
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(describe("Label"),
+           "scale=1 : 2 0 1\nscale=1 appearance=1 : 2 1 1\n");
+  CHECK_EQ(describe("Tinted"), "scale=1 " + stored(1));
+  CHECK_CONTAINS(result.out, "\"Tinted\" has an unassigned child.");
+}
+
 TEST("macOS selects the mac entry and no classes") {
   makeGroup("A.xcassets");
   // The universal entries give way, with their conflict.

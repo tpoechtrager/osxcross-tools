@@ -68,8 +68,11 @@ struct Compiler {
 
   void addColors(const CatalogSet &set, const std::vector<Choice> &choices) {
     for (const Choice &choice : choices) {
+      const auto appearance = choice.key.find(image::CAR_APPEARANCE);
       image::CarColor color;
-      if (!makeColor(context, set, *choice.entry, color))
+      if (!makeColor(context, set, *choice.entry,
+                     appearance == choice.key.end() ? 0 : appearance->second,
+                     color))
         continue;
       std::string error;
       if (!writer.addColor(set.name, choice.key, color, error)) {

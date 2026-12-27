@@ -268,6 +268,9 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
                             "platform does not have.");
     return DROP;
   }
+  // actool knows the tinted appearance for icons only.
+  if (catalogSet.type == resources::SET_COLOR && appearance == 10)
+    return UNASSIGNED;
   candidate.appearanceRank = weak;
   set(candidate.key, image::CAR_APPEARANCE,
       static_cast<uint16_t>(appearance));
