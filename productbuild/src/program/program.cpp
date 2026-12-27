@@ -271,11 +271,8 @@ std::string checkSources(const Options &options) {
 // --component-compression: empty, or what is wrong with it.
 std::string checkCompression(const std::string &value) {
   if (value.empty() || value == "default" || value == "legacy" ||
-      value == "auto")
+      value == "auto" || value == "none")
     return std::string();
-
-  if (value == "none")
-    return "--component-compression none is not supported yet.";
 
   return "--component-compression takes default, legacy, auto or none.";
 }

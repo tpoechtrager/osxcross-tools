@@ -223,6 +223,9 @@ std::string Contents::pack(const Options &options, int64_t time,
         settings.compression = package::PAYLOAD_PBZX;
     }
 
+    if (options.componentCompression == "none")
+      settings.compression = package::PAYLOAD_NONE;
+
     part.packed.reset(new package::ComponentPackage);
     std::string error;
 

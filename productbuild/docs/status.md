@@ -15,7 +15,7 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | `--distribution`, `--package-path`, `--resources` | ✅ | |
 | `--scripts` | ✅ | |
 | `--component`, `--root` | ✅ | |
-| `--component-compression` | ⚠️ | `none` is missing |
+| `--component-compression` | ✅ | |
 | `--content`, `--plugins`, `--large-payload` | ❌ | |
 
 ## Differences from Apple's `productbuild`

@@ -640,3 +640,20 @@ TEST("what a folder leaves out is named, and an empty path is an error") {
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "--scripts needs a path.");
 }
+
+TEST("--component-compression none stores a plain cpio archive") {
+  const Setup setup;
+  const std::string app = makeApp(setup.dir + "/A.app", "org.example.app");
+  const harness::Result result =
+      run({"--component", app, "--package", setup.b,
+           "--component-compression", "none", setup.output});
+  CHECK_EQ(result.status, 0);
+  const std::string payload =
+      member(setup.output, "org.example.app.pkg/Payload");
+  CHECK_EQ(payload.substr(0, 6), "070707");
+  CHECK_CONTAINS(payload, "TRAILER!!!");
+  CHECK_CONTAINS(payload, "./A.app/Contents/Info.plist");
+  // A package that is taken in stays as it is.
+  CHECK_EQ(member(setup.output, "b.pkg/Payload"),
+           member(setup.b, "Payload"));
+}
