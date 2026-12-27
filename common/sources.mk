@@ -226,10 +226,10 @@ MODULE_SRCS_base += \
     $(if $(filter win32,$(PLATFORM)),native.cpp,lock.cpp process.cpp))
 
 # Threads (Thread, Mutex and Condition of base/platform/platform.h, and what
-# is built on them). The tools that use them add THREAD_FLAGS to their linker
-# flags: the POSIX systems need -pthread, MinGW has it in PLATFORM_LIBS
-# already. The library is always compiled with THREAD_FLAGS; a tool links
-# these objects only if it calls them.
+# is built on them). The POSIX systems need -pthread to link them, which
+# library.mk adds to COMMON_LIB_LIBS; MinGW has it in PLATFORM_LIBS already.
+# The library is always compiled with THREAD_FLAGS; a tool links these objects
+# only if it calls them.
 MODULE_SRCS_base += \
   base/platform/$(PLATFORM)/thread.cpp \
   base/util/ordered-pool.cpp \

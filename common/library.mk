@@ -214,6 +214,9 @@ COMMON_LIB_FLAGS_codesign = $(COMMON_LIB_FLAGS)
 COMMON_LIB_CONFIG_codesign =
 COMMON_LIB_PCH_codesign = $(COMMON_PCH_FILE)
 COMMON_LIB_LIBS += $(COMMON_LIB_LIBS_crypto)
+# The threads of base/platform are linked into a tool also when it only calls
+# platform::sleepMilliseconds(), which is in the same file.
+COMMON_LIB_LIBS += $(THREAD_FLAGS)
 
 # The key of a module: a POSIX cksum of everything that changes its objects
 # (not the place of the repository, so that a copy of the tree reuses them).
