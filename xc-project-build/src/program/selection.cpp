@@ -102,9 +102,10 @@ bool getSettings(const SelectedTarget &selected, const build::Request &request,
 
 // True if the first target is for iOS only and supports Mac Catalyst. A Mac
 // then builds it for Mac Catalyst without being asked to (measured with
-// -scheme and no -destination, and with platform=macOS).
-bool prefersCatalyst(const Selection &selection,
-                     const build::Request &request) {
+// -scheme and no -destination, and with platform=macOS). What -sdk or
+// SDKROOT= asks for is left out to see what the project wants.
+bool prefersCatalyst(const Selection &selection) {
+  const build::Request request = getProjectRequest(selection.request);
   build::TargetSettings settings;
   std::string error;
 
@@ -120,6 +121,24 @@ bool prefersCatalyst(const Selection &selection,
          platforms.end();
 }
 
+// True if -sdk or SDKROOT= on the command line names no SDK or that of
+// macOS. Another SDK is not built for Mac Catalyst without a destination,
+// that of macOS is (measured with Xcode 27.3).
+bool allowsCatalyst(const Selection &selection) {
+  for (auto it = selection.commandLineSettings.rbegin();
+       it != selection.commandLineSettings.rend(); ++it) {
+    if (it->first != "SDKROOT")
+      continue;
+
+    sdk::SDK found;
+    std::string error;
+    return sdk::findSDK(it->second, found, error) &&
+           std::string(found.platform->name) == "macosx";
+  }
+
+  return true;
+}
+
 std::string join(const std::vector<std::string> &items) {
   std::string out;
 
@@ -130,6 +149,18 @@ std::string join(const std::vector<std::string> &items) {
 }
 
 } // unnamed namespace
+
+build::Request getProjectRequest(const build::Request &request) {
+  build::Request own = request;
+  own.catalyst = false;
+  own.overrides.erase(
+      std::remove_if(own.overrides.begin(), own.overrides.end(),
+                     [](const std::pair<std::string, std::string> &setting) {
+                       return setting.first == "SDKROOT";
+                     }),
+      own.overrides.end());
+  return own;
+}
 
 std::string getNativeArch() {
   struct utsname name;
@@ -328,29 +359,7 @@ bool selectTargets(const Options &options,
       return false;
     }
 
-    // -sdk macosx does not choose against Mac Catalyst, any other SDK does.
-    // What -sdk asks for is left out to see what the project wants.
-    sdk::SDK given;
-    std::string sdkError;
-
-    if (options.sdk.empty() ||
-        (sdk::findSDK(options.sdk, given, sdkError) &&
-         std::string(given.platform->name) == "macosx")) {
-      build::Request own = request;
-
-      if (!options.sdk.empty()) {
-        own.overrides.erase(std::remove_if(own.overrides.begin(),
-                                           own.overrides.end(),
-                                           [](const std::pair<std::string,
-                                                              std::string>
-                                                  &setting) {
-                                             return setting.first == "SDKROOT";
-                                           }),
-                            own.overrides.end());
-      }
-
-      request.catalyst = prefersCatalyst(selection, own);
-    }
+    request.catalyst = allowsCatalyst(selection) && prefersCatalyst(selection);
 
     return true;
   }
@@ -471,11 +480,10 @@ bool applyDestination(const std::string &destination, Selection &selection,
           " of -destination has no effect, the platform and arch= count");
 
     build::Request own = selection.request;
-    own.catalyst = false;
     bool catalyst = catalystVariant;
 
     if (platformName == "macOS" && variant.empty())
-      catalyst = prefersCatalyst(selection, own);
+      catalyst = prefersCatalyst(selection);
 
     if (catalystVariant) {
       // As Apple's xcodebuild, a destination needs a target that supports

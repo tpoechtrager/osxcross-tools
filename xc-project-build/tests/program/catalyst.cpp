@@ -146,6 +146,17 @@ TEST("catalyst: the destinations and SDKs that build for it") {
                          "SDK_VARIANT=iosmac"}),
                  triple);
 
+  // As Xcode 27.3, also SDKROOT= and -sdk macosx leave it to the project,
+  // and with a destination any SDK does.
+  CHECK_CONTAINS(dryRun({"-scheme", "capp", "-sdk", "macosx", "-destination",
+                         "platform=macOS"}),
+                 triple);
+  CHECK_CONTAINS(dryRun({"-scheme", "capp", "SDKROOT=macosx"}), triple);
+  CHECK_CONTAINS(dryRun({"-scheme", "capp", "SDKROOT=iphoneos",
+                         "-destination", "platform=macOS"}),
+                 triple);
+  CHECK_NOT_CONTAINS(dryRun({"-scheme", "capp", "SDKROOT=iphoneos"}), "macabi");
+
   CHECK_NOT_CONTAINS(dryRun({"-scheme", "capp", "-sdk", "iphoneos"}), "macabi");
   CHECK_NOT_CONTAINS(dryRun({"-target", "capp"}), "macabi");
   CHECK_NOT_CONTAINS(dryRun({"-target", "capp", "-sdk", "macosx"}), "macabi");

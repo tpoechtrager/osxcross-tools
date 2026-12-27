@@ -45,6 +45,10 @@ struct Selection {
   std::vector<std::string> warnings;
 };
 
+// The request without what -sdk, SDKROOT= and Mac Catalyst add: the settings
+// of a target with it say what the project itself asks for.
+build::Request getProjectRequest(const build::Request &request);
+
 // The architecture of this machine as Apple names it ("arm64" for
 // aarch64).
 std::string getNativeArch();
