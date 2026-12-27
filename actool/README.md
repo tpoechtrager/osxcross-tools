@@ -39,6 +39,13 @@ For Mac Catalyst, use `--platform macosx --ui-framework-family uikit`.
 - Images are stored as they are or compressed with gzip, one by one. Apple's actool packs small  
   images into atlases and uses its own compressions.
 - iOS builds for 12.0 and older lack the copies of each entry that Apple's actool adds.
+- Gray images are stored with four channels. The pixels are the same.
+- A wide-gamut or 16-bit image is stored once, as 8-bit Display P3. Apple's actool also writes an
+  sRGB copy and keeps 16 bits. A 16-bit image gives a warning.
+- "Preserve vector data" is not recorded.
+- A JPEG file is stored unchanged. Apple's actool reorders some of its markers.
+- Cap insets larger than the image are clipped, with a warning.
+- ICC profiles with lookup tables are refused.
 - Where Apple's result changes from run to run (an entry with and without a language direction or  
   the sRGB gamut), the one without is used, with a warning.
 - `--version` gives the version of Apple's actool that is followed (27.3, bundle version 25509),  

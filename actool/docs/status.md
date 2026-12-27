@@ -21,6 +21,6 @@
 |---|---|---|
 | Linux | ✅ | |
 | macOS | ❔ | |
-| FreeBSD | ❔ | |
-| OpenBSD | ❔ | |
+| FreeBSD | ❔ | cross-built, tests not run |
+| OpenBSD | ❔ | cross-built, tests not run |
 | Windows | ❔ | |
