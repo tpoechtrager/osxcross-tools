@@ -367,6 +367,16 @@ TEST("unsupported types, keys and values are reported") {
       "\"symbolset\".\n");
 }
 
+TEST("a folder with a dot that names no type of set is a group") {
+  putSet("My.Icons/A.colorset", "\"colors\": []");
+  putSet("Dot.imagesetx/B.colorset", "\"colors\": []");
+
+  const resources::CatalogContents contents = read();
+  CHECK_EQ(problems(contents), "");
+  CHECK_EQ(contents.sets.size(), 2u);
+  CHECK_EQ(contents.groups.size(), 3u);
+}
+
 TEST("damaged input") {
   put("Broken.colorset/Contents.json", "{\"colors\": [ }");
   put("Array.colorset/Contents.json", "[]");
@@ -534,7 +544,7 @@ TEST("two template intents are a problem") {
 
   const resources::CatalogContents contents = read();
   REQUIRE(contents.sets.size() == 2u);
-  CHECK_EQ(contents.sets[0].templateIntent, "");
+  CHECK_EQ(contents.sets[0].templateIntent, "original");
   CHECK_EQ(contents.sets[1].templateIntent, "template");
   REQUIRE(contents.problems.size() == 1u);
   CHECK_EQ(contents.problems[0].key,

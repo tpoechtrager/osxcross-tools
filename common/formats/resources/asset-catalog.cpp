@@ -90,6 +90,18 @@ std::string getSuffix(const std::string &name) {
   return name.substr(dot + 1);
 }
 
+// actool reads a folder such as "My.Icons" as a group. A suffix that ends in
+// "set" or names another type of set is taken as that of a set.
+bool isSetSuffix(const std::string &suffix) {
+  static const std::set<std::string> Others = {
+      "arreferenceimage",  "arreferenceobject", "arresourcegroup",
+      "brandassets",       "gcachievement",     "gcdashboardimage",
+      "gcleaderboard",     "icon",              "imagestack",
+      "imagestacklayer",   "launchimage",       "spriteatlas",
+      "sticker",           "stickerpack",       "stickersequence"};
+  return util::endsWith(suffix, "set") || Others.count(suffix) != 0;
+}
+
 // Only files: a folder or a link with such a name is read like any other.
 bool isDesignTimeFile(const platform::DirectoryEntry &entry) {
   return entry.type == platform::FILE_REGULAR &&
@@ -711,7 +723,6 @@ bool parseSet(const std::string &text, const std::string &location,
                  "info.template-rendering-intent, "
                  "properties.template-rendering-intent",
                  infoIntent + ", " + set.templateIntent);
-    set.templateIntent.clear();
   }
 
   const std::string list = getListName(set.type);
@@ -940,7 +951,7 @@ struct Reader {
                      entry.name);
       } else if (!isShallow(childPath, depth + 1)) {
         continue;
-      } else if (!getSuffix(entry.name).empty()) {
+      } else if (isSetSuffix(getSuffix(entry.name))) {
         readSet(child, childPath, groupPrefix, entry.name, index, depth + 1);
       } else {
         walk(child, childPath, groupPrefix, index, depth + 1);

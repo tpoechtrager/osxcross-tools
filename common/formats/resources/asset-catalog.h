@@ -27,8 +27,9 @@
 // another process changes while it is read is not defended against.
 //
 // A folder is a set, or is refused as a set of an unsupported type, if the
-// text after its last dot consists of ASCII letters. All other folders are
-// groups.
+// text after its last dot consists of ASCII letters and either ends in "set" or
+// names another type of set, such as "icon". All other folders, such as
+// "My.Icons", are groups.
 
 #include <cstddef>
 #include <string>
@@ -157,8 +158,8 @@ struct CatalogSet {
   std::vector<CatalogEntry> entries;
 
   // The "properties". templateIntent is "template", "original" or empty; it
-  // is also taken from "info", which actool honors. It is empty, with a
-  // problem, if the two differ.
+  // is also taken from "info", which actool honors. That of the properties
+  // wins, with a problem, if the two differ.
   std::string templateIntent;
   std::string compressionType;
   bool preservesVector = false;
