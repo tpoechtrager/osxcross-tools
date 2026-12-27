@@ -66,6 +66,7 @@ MODULE_SRCS_formats = \
   formats/extract/extractor.cpp \
   formats/extract/names.cpp \
   formats/extract/output.cpp \
+  formats/extract/segments.cpp \
   formats/extract/tree-writer.cpp \
   formats/image/apfs/apfs-writer.cpp \
   formats/image/apfs/btree.cpp \

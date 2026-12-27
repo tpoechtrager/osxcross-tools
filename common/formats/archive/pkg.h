@@ -18,8 +18,10 @@
 // "Payload" of the components, and the cpio archives in them. A flat
 // component package has Bom, PackageInfo, Payload and Scripts at the top
 // level; a product archive has a directory <name>.pkg with the same members
-// for each component. This is only reading: it needs no extractor and
-// writes nothing.
+// for each component, and such a directory can hold further ones (a product
+// inside a product). A component with files of 8 GiB or more has
+// "LargeSegmentedPayload" instead of "Payload". This is only reading: it
+// needs no extractor and writes nothing.
 
 #include <functional>
 #include <string>
@@ -31,15 +33,15 @@
 
 namespace archive {
 
-// The members called Payload, at the top level or directly in a directory
-// whose name ends with ".pkg", in the order of the table. Only members that
+// The members called Payload or LargeSegmentedPayload of the components (see
+// isComponentMember()), in the order of the table. Only members that
 // have data count. A Payload that is compressed by the XAR itself (an
 // encoding other than stored) is included too: it is the caller's decision
 // what to do with it.
 std::vector<const XarFile *> findPayloads(const XarReader &reader);
 
 // Whether 'file' is a regular file with data called 'name' at the top level
-// or directly in a directory whose name ends with ".pkg".
+// or in directories whose names all end with ".pkg".
 bool isComponentMember(const XarFile &file, const std::string &name);
 
 // The same for another member name of a component, such as "Scripts" or
@@ -48,7 +50,9 @@ std::vector<const XarFile *> findComponentMembers(const XarReader &reader,
                                                   const std::string &name);
 
 // How the bytes of a Payload start: a cpio archive in the odc or the new
-// format, or a gzip, xz, bzip2 or pbzx stream (which should hold one).
+// format, or a gzip, xz, bzip2 or pbzx stream (which should hold one). The
+// last is also the pbz streams of the other codecs (see pbzx.h), of which not
+// all can be decoded.
 enum PayloadKind {
   PAYLOAD_CPIO,
   PAYLOAD_GZIP,

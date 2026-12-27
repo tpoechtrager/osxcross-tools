@@ -188,8 +188,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
       __builtin_trap();
   }
 
-  if (archive::findPayloads(reader) !=
-      archive::findComponentMembers(reader, "Payload"))
+  std::vector<const archive::XarFile *> payloads;
+
+  for (const archive::XarFile &file : reader.files()) {
+    if (archive::isComponentMember(file, "Payload") ||
+        archive::isComponentMember(file, "LargeSegmentedPayload"))
+      payloads.push_back(&file);
+  }
+
+  if (archive::findPayloads(reader) != payloads)
     __builtin_trap();
 
   // Every member: the links, the stored bytes and the decoded content.

@@ -52,12 +52,22 @@ TEST("the Payload members of components are found in table order") {
   const std::string table =
       harness::makeFileElement("1", "Payload", 0, payload) +
       directory("a.pkg", harness::makeFileElement("2", "Payload", 0, payload)) +
-      // Not components: another directory name, a deeper one, other names.
-      directory("b", harness::makeFileElement("3", "Payload", 0, payload)) +
+      // A product inside a product.
       directory("c.pkg",
-                directory("d.pkg", harness::makeFileElement("4", "Payload", 0,
-                                                            payload))) +
-      harness::makeFileElement("5", "Scripts", 0, payload);
+                directory("d.pkg",
+                          harness::makeFileElement("3", "Payload", 0,
+                                                   payload))) +
+      directory("e.pkg", harness::makeFileElement(
+                             "4", "LargeSegmentedPayload", 0, payload)) +
+      // Not components: other directory names and other member names.
+      directory("b", harness::makeFileElement("5", "Payload", 0, payload)) +
+      directory("f.pkg.old",
+                harness::makeFileElement("6", "Payload", 0, payload)) +
+      directory("g.pkg",
+                directory("Resources",
+                          harness::makeFileElement("7", "Payload", 0,
+                                                   payload))) +
+      harness::makeFileElement("8", "Scripts", 0, payload);
   const util::Bytes data = util::toBytes(harness::makeXar(table, payload));
   archive::MemorySource source(data);
   archive::XarReader reader;
@@ -65,9 +75,23 @@ TEST("the Payload members of components are found in table order") {
   REQUIRE(reader.open(source, error));
   const std::vector<const archive::XarFile *> found =
       archive::findPayloads(reader);
-  REQUIRE(found.size() == 2u);
+  REQUIRE(found.size() == 4u);
   CHECK_EQ(found[0]->path, "Payload");
   CHECK_EQ(found[1]->path, "a.pkg/Payload");
+  CHECK_EQ(found[2]->path, "c.pkg/d.pkg/Payload");
+  CHECK_EQ(found[3]->path, "e.pkg/LargeSegmentedPayload");
+}
+
+TEST("the pbz streams of all codecs are payloads") {
+  for (const char *magic : {"pbzx", "pbzz", "pbze", "pbz4", "pbzb"}) {
+    const util::Bytes data = util::toBytes(std::string(magic) + "rest");
+    CHECK(archive::probePayload(archive::MemorySource(data)) ==
+          archive::PAYLOAD_PBZX);
+  }
+
+  const util::Bytes other = util::toBytes("pbzy rest");
+  CHECK(archive::probePayload(archive::MemorySource(other)) ==
+        archive::PAYLOAD_UNKNOWN);
 }
 
 TEST("a plain cpio payload is listed, and the visitor can stop early") {

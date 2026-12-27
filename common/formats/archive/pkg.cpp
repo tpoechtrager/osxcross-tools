@@ -84,7 +84,15 @@ bool readPbzx(const Source &source, CpioHandler &handler,
 } // unnamed namespace
 
 std::vector<const XarFile *> findPayloads(const XarReader &reader) {
-  return findComponentMembers(reader, "Payload");
+  std::vector<const XarFile *> found;
+
+  for (const XarFile &file : reader.files()) {
+    if (isComponentMember(file, "Payload") ||
+        isComponentMember(file, "LargeSegmentedPayload"))
+      found.push_back(&file);
+  }
+
+  return found;
 }
 
 bool isComponentMember(const XarFile &file, const std::string &member) {
@@ -100,9 +108,21 @@ bool isComponentMember(const XarFile &file, const std::string &member) {
   if (name != member)
     return false;
 
-  return parent.empty() ||
-         (parent.find('/') == std::string::npos && parent.size() > 4 &&
-          parent.compare(parent.size() - 4, 4, ".pkg") == 0);
+  for (size_t start = 0; !parent.empty();) {
+    const size_t end = parent.find('/', start);
+    const size_t length =
+        (end == std::string::npos ? parent.size() : end) - start;
+
+    if (length <= 4 || parent.compare(start + length - 4, 4, ".pkg") != 0)
+      return false;
+
+    if (end == std::string::npos)
+      break;
+
+    start = end + 1;
+  }
+
+  return true;
 }
 
 std::vector<const XarFile *> findComponentMembers(const XarReader &reader,
@@ -140,8 +160,10 @@ PayloadKind probePayload(const Source &source) {
   if (hasPrefix(head, size, "BZh", 3))
     return PAYLOAD_BZIP2;
 
-  if (hasPrefix(head, size, "pbzx", 4))
-    return PAYLOAD_PBZX;
+  for (const char *magic : {"pbzx", "pbzz", "pbze", "pbz4", "pbzb"}) {
+    if (hasPrefix(head, size, magic, 4))
+      return PAYLOAD_PBZX;
+  }
 
   return PAYLOAD_UNKNOWN;
 }
