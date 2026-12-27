@@ -51,10 +51,11 @@ bool classifyDiskFile(const archive::Source &file, DiskFile &type,
 bool getUdifDisk(const archive::Source &file, const UdifImage &image,
                  Disk &disk, std::string &error);
 
-// The disk of a raw disk image, which must outlive 'disk', as one part. The
-// file has to be a whole number of sectors with a partition map, an HFS+
-// volume or an APFS container that fits into it; 'force' takes any file of
-// whole sectors.
+// The disk of a raw disk image, which must outlive 'disk'. A partitioned disk
+// is cut into parts at the ends of its partitions, as the images of Apple's
+// tools are; another is one part. The file has to be a whole number of sectors
+// with a partition map, an HFS+ volume or an APFS container that fits into it;
+// 'force' takes any file of whole sectors.
 bool getRawDisk(const archive::Source &file, bool force, Disk &disk,
                 std::string &error);
 

@@ -209,7 +209,7 @@ TEST("raw disks are taken if they are recognized") {
   Bytes gpt = writeRaw(volume.layOut(image::LAYOUT_GPT));
   std::string name, error;
   REQUIRE(takes(gpt, &name));
-  CHECK_EQ(name, "whole disk (unknown partition : 0)");
+  CHECK_EQ(name, "Protective Master Boot Record (MBR : 0)");
 
   // Cut off, and with a damaged copy of the table.
   const Bytes shorter(gpt.begin(), gpt.end() - 512);
@@ -253,6 +253,34 @@ TEST("raw disks are taken if they are recognized") {
   util::writeLE32(&mbr[446 + 12], 64);
   CHECK(!takes(mbr, nullptr, &error));
   CHECK_EQ(error, "damaged partition table");
+}
+
+TEST("a partitioned raw disk has a block table for each region") {
+  harness::requirePython();
+  const Volume volume;
+  const image::Disk disk = volume.layOut(image::LAYOUT_GPT);
+  const Bytes raw = writeRaw(disk);
+  archive::MemorySource file(raw);
+  image::Disk again;
+  std::string error;
+  REQUIRE(image::getRawDisk(file, false, again, error));
+  CHECK(again.partitioned);
+  Bytes decoded;
+  const std::string listing = check(writeImage(again), decoded);
+  CHECK(decoded == raw);
+
+  // Those of the disk that was laid out; the volume is one table.
+  REQUIRE(again.parts.size() == disk.parts.size());
+
+  for (size_t i = 0; i < disk.parts.size(); ++i) {
+    ut::Context context(disk.parts[i].name);
+    CHECK_EQ(again.parts[i].sector, disk.parts[i].sector);
+    CHECK_EQ(again.parts[i].id, disk.parts[i].id);
+  }
+
+  CHECK_CONTAINS(listing, "name= (Apple_Free : 3)\n");
+  CHECK_CONTAINS(listing, "name=disk image (01234567-89ab-cdef-0123-"
+                          "456789abcdef : 4)\n");
 }
 
 TEST("other files are raw disks only if forced") {

@@ -144,8 +144,124 @@ bool isHfsPlus(const archive::Source &file, const uint8_t *header) {
          copy[0] == header[0] && copy[1] == header[1];
 }
 
-// The type in the name of the block table of a raw disk, or an empty string
-// if the disk is not recognized.
+// A part of a partitioned raw disk that gets a block table of its own.
+struct Region {
+  uint64_t begin; // in sectors
+  uint64_t end;
+  std::string name; // of the table, without the number
+};
+
+// The name that the tables of Apple's images have for a partition.
+std::string getPartitionName(const Partition &partition) {
+  if (partition.scheme == "gpt") {
+    if (partition.type == "48465300-0000-11aa-aa11-00306543ecac")
+      return partition.name + " (Apple_HFS";
+
+    if (partition.type == "7c3457ef-0000-11aa-aa11-00306543ecac")
+      return partition.name + " (Apple_APFS";
+  }
+
+  return partition.name + " (" + partition.type;
+}
+
+// The table of the GPT whose header is at 'at', and the header.
+bool addGptRegions(const archive::Source &file, uint64_t at, bool primary,
+                   std::vector<Region> &regions, uint64_t &other,
+                   std::string &error) {
+  uint8_t header[SectorBytes];
+
+  if (!file.read(at * SectorBytes, header, sizeof(header), error))
+    return false;
+
+  other = util::readLE64(header + 32);
+  const uint64_t entries = util::readLE64(header + 72);
+  const uint64_t bytes = uint64_t(util::readLE32(header + 80)) *
+                         util::readLE32(header + 84);
+  const std::string which = primary ? "Primary" : "Backup";
+  regions.push_back(
+      {at, at + 1, "GPT Header (" + which + " GPT Header"});
+
+  if (entries < file.size() / SectorBytes && bytes <= file.size())
+    regions.push_back({entries, entries + (bytes + SectorBytes - 1) /
+                                              SectorBytes,
+                       "GPT Partition Data (" + which + " GPT Table"});
+
+  return true;
+}
+
+// Cuts the disk at the ends of the partitions and of what describes them.
+// Sectors between them are parts of their own.
+bool addPartitionedParts(Disk &disk, const archive::Source &file,
+                         std::string &error) {
+  std::vector<Partition> partitions;
+
+  if (!readPartitions(file, partitions, error))
+    return false;
+
+  const uint64_t sectors = file.size() / SectorBytes;
+  std::vector<Region> regions;
+
+  if (partitions[0].scheme == "gpt") {
+    uint64_t other = 0;
+    uint64_t unused = 0;
+    regions.push_back({0, 1, "Protective Master Boot Record (MBR"});
+
+    if (!addGptRegions(file, 1, true, regions, other, error) ||
+        !addGptRegions(file, other, false, regions, unused, error))
+      return false;
+  } else {
+    // The Apple partition map is one of its partitions.
+    regions.push_back({0, 1, partitions[0].scheme == "apm"
+                                 ? "Driver Descriptor Map (DDM"
+                                 : "Master Boot Record (MBR"});
+  }
+
+  for (const Partition &partition : partitions) {
+    if (partition.scheme != "none")
+      regions.push_back({partition.offset / SectorBytes,
+                         (partition.offset + partition.size) / SectorBytes,
+                         getPartitionName(partition)});
+  }
+
+  std::vector<uint64_t> cuts = {0, sectors};
+
+  for (Region &region : regions) {
+    region.end = std::min(region.end, sectors);
+
+    if (region.begin < region.end) {
+      cuts.push_back(region.begin);
+      cuts.push_back(region.end);
+    }
+  }
+
+  std::sort(cuts.begin(), cuts.end());
+  cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+
+  for (size_t i = 0; i + 1 < cuts.size(); ++i) {
+    std::string name = " (Apple_Free";
+
+    for (const Region &region : regions) {
+      if (region.begin <= cuts[i] && cuts[i] < region.end) {
+        name = region.name;
+        break;
+      }
+    }
+
+    DiskPart part;
+    const size_t number = disk.parts.size();
+    part.name = name + " : " + std::to_string(number) + ")";
+    part.id = static_cast<int32_t>(number) - 1;
+    part.sector = cuts[i];
+    part.contents = &addSlice(disk, file, cuts[i] * SectorBytes,
+                              (cuts[i + 1] - cuts[i]) * SectorBytes);
+    disk.parts.push_back(part);
+  }
+
+  return true;
+}
+
+// The type in the name of the block table of a raw disk without a partition
+// map, or whether there is one. Fails for a disk that is not recognized.
 bool recognizeDisk(const archive::Source &file, std::string &type,
                    bool &partitioned, std::string &error) {
   const uint64_t size = file.size();
@@ -205,10 +321,8 @@ bool recognizeDisk(const archive::Source &file, std::string &type,
     }
   }
 
-  if (partitioned) {
-    type = "unknown partition";
+  if (partitioned)
     return true;
-  }
 
   if (isHfsPlus(file, head + 1024)) {
     type = "Apple_HFS";
@@ -370,8 +484,15 @@ bool getRawDisk(const archive::Source &file, bool force, Disk &disk,
       return false;
 
     type = "unknown partition";
+    partitioned = false;
     error.clear();
   }
+
+  disk.sectors = size / SectorBytes;
+  disk.partitioned = partitioned;
+
+  if (partitioned)
+    return addPartitionedParts(disk, file, error);
 
   DiskPart part;
   part.name = "whole disk (" + type + " : 0)";
@@ -379,8 +500,6 @@ bool getRawDisk(const archive::Source &file, bool force, Disk &disk,
   part.sector = 0;
   part.contents = &addSlice(disk, file, 0, size);
   disk.parts.push_back(part);
-  disk.sectors = size / SectorBytes;
-  disk.partitioned = partitioned;
   return true;
 }
 
