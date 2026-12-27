@@ -13,6 +13,8 @@
 
 #include "common/formats/package/paths.h"
 
+#include <climits>
+
 #include <unistd.h>
 
 #include "test-framework/files.h"
@@ -50,4 +52,19 @@ TEST("a packed folder must not hold the output") {
         package::FOLDER_MISSING);
   CHECK(package::checkPackedFolder(folder + "/file", folder + "/a.pkg") ==
         package::FOLDER_NOT_DIRECTORY);
+}
+
+TEST("a packed folder holds an output far below it") {
+  const std::string root = ut::tmpDir() + "/packed-deep";
+  ut::removeAll(root);
+  std::string deep = root;
+
+  // So deep that "/.." for each folder would pass the limit of a path.
+  while (deep.size() + 100 < PATH_MAX)
+    deep += "/d";
+
+  REQUIRE(ut::makeDirs(deep));
+  CHECK(package::checkPackedFolder(root, deep + "/a.pkg") ==
+        package::FOLDER_HOLDS_OUTPUT);
+  ut::removeAll(root);
 }

@@ -25,25 +25,25 @@ bool isSameFile(const platform::FileInfo &a, const platform::FileInfo &b) {
   return a.device == b.device && a.file == b.file;
 }
 
-// Whether 'directory' is 'root' or somewhere below it.
-bool isInside(std::string directory, const platform::FileInfo &root) {
-  platform::FileInfo info;
+// Whether 'directory' is 'root' or somewhere below it. The folders above are
+// those of the real path, which never gets longer than the given one. One
+// that cannot be examined counts as 'root', so that nothing is written.
+bool isInside(const std::string &directory, const platform::FileInfo &root) {
+  std::string path = platform::getRealPath(directory);
 
-  if (!platform::getFileInfo(directory, true, info))
-    return false;
+  for (;;) {
+    platform::FileInfo info;
 
-  while (!isSameFile(info, root)) {
-    directory += "/..";
-    platform::FileInfo above;
+    if (!platform::getFileInfo(path, true, info) || isSameFile(info, root))
+      return true;
 
-    if (!platform::getFileInfo(directory, true, above) ||
-        isSameFile(above, info))
+    const std::string above = util::getDirName(path);
+
+    if (above == path)
       return false;
 
-    info = above;
+    path = above;
   }
-
-  return true;
 }
 
 } // unnamed namespace
