@@ -459,6 +459,59 @@ TEST("a package with a CMS signature and no RSA signature") {
   CHECK_CONTAINS(result.out, "    1. Developer ID Installer: Test Org");
 }
 
+TEST("a time-stamp of another service that is trusted") {
+  Setup setup;
+  const x509::Identity identity =
+      readIdentity(setup.pki + "/developer-id-installer-identity.pem");
+  harness::makeCertificate("svc-root", "",
+                           "basicConstraints=critical,CA:TRUE\n"
+                           "keyUsage=critical,keyCertSign,cRLSign\n");
+  const std::string tsa = harness::makeAppleTSA(
+      "svc", "svc-root", "extendedKeyUsage=timeStamping\n");
+  const std::string path = ut::tmpDir() + "/s.pkg";
+  REQUIRE(ut::writeFile(
+      path, harness::makeCmsPackage([&](const std::string &digest) {
+        util::Bytes der;
+        std::string error;
+        REQUIRE(cms::signPackage(
+            identity, util::toBytes(digest), 1700000000, der, error,
+            [&](const util::Bytes &signature, util::Bytes &token,
+                std::string &) {
+              token = harness::makeTimestampToken(tsa, signature, "sha1");
+              return true;
+            }));
+        return util::toString(der);
+      })));
+  archive::XarTimestampService service;
+  service.anchors.push_back(
+      util::toBytes(read(ut::tmpDir() + "/svc-root.der")));
+  service.policy.extendedKeyUsage = "1.3.6.1.5.5.7.3.8";
+  service.policy.intermediatesNeedPurpose = true;
+  setenv("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS", setup.roots.c_str(), 1);
+  std::ostringstream out, err;
+  CHECK_EQ(signature::checkSignature(path, out, err, {}, {service}), 0);
+  CHECK_CONTAINS(out.str(),
+                 "   Status: signed by a certificate trusted on this system\n"
+                 "   Signed with a trusted timestamp on: ");
+
+  // The program does not trust the service of the test.
+  const harness::Result result = setup.check(path, true);
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "Package \"s.pkg\":\n   Status: invalid signature\n");
+
+  // The root of a service is none for a signer.
+  unsetenv("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS");
+  const std::string signerRoot = ut::tmpDir() + "/signer-root.der";
+  harness::runOpenSSL({"x509", "-in", setup.pki + "/root.pem", "-outform",
+                       "DER", "-out", signerRoot});
+  service.anchors.push_back(util::toBytes(read(signerRoot)));
+  std::ostringstream untrusted;
+  CHECK_EQ(
+      signature::checkSignature(path, untrusted, err, {}, {service}), 1);
+  CHECK_CONTAINS(untrusted.str(),
+                 "   Status: signed by untrusted certificate\n");
+}
+
 TEST("an expired certificate without a time-stamp") {
   Setup setup;
   const std::string expired =

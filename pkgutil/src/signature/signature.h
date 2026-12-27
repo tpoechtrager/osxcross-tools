@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "common/base/util/bytes.h"
+#include "common/formats/archive/timestamp-roots.h"
 
 namespace signature {
 
@@ -42,10 +43,16 @@ std::vector<util::Bytes> getTicketRoots();
 // 'ticketRoots' (tests pass their own) and names this package. Apple's
 // pkgutil prints it also for a package without a ticket that the notary
 // service knows.
+//
+// 'timestampServices' are those besides Apple's that are trusted for the
+// time-stamps of installer signatures (tests pass their own).
 int checkSignature(const std::string &path, std::ostream &out,
                    std::ostream &err,
                    const std::vector<util::Bytes> &ticketRoots =
-                       getTicketRoots());
+                       getTicketRoots(),
+                   const std::vector<archive::XarTimestampService>
+                       &timestampServices =
+                           archive::getOtherTimestampServices());
 
 } // namespace signature
 

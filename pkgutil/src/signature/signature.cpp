@@ -26,7 +26,6 @@
 #include "common/crypto/x509/x509.h"
 #include "common/formats/archive/apple-roots.h"
 #include "common/formats/archive/file-source.h"
-#include "common/formats/archive/timestamp-roots.h"
 #include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar-ticket.h"
 #include "common/formats/archive/xar.h"
@@ -169,7 +168,9 @@ std::vector<util::Bytes> getTicketRoots() {
 
 int checkSignature(const std::string &path, std::ostream &out,
                    std::ostream &err,
-                   const std::vector<util::Bytes> &ticketRoots) {
+                   const std::vector<util::Bytes> &ticketRoots,
+                   const std::vector<archive::XarTimestampService>
+                       &timestampServices) {
   std::vector<util::Bytes> extraRoots;
   std::string error;
 
@@ -215,7 +216,6 @@ int checkSignature(const std::string &path, std::ostream &out,
   archive::XarTrust trust = archive::getAppleSoftwareUpdateTrust(now);
   trust.allowExpired = false;
   trust.oldPackageForms = true;
-  trust.otherTimestamps = archive::getOtherTimestampServices();
   archive::XarSignatureStatus status =
       archive::inspectXarSignature(reader, trust, detail, reason);
 
@@ -225,7 +225,7 @@ int checkSignature(const std::string &path, std::ostream &out,
     trust = archive::getInstallerTrust(now, extraRoots);
     trust.allowExpired = false;
     trust.cmsNeedsTimestamp = false;
-    trust.otherTimestamps = archive::getOtherTimestampServices();
+    trust.otherTimestamps = timestampServices;
     status = archive::inspectXarSignature(reader, trust, detail, reason);
   }
 
