@@ -116,6 +116,7 @@ private:
   bool readMasks(std::string &error);
   bool checkIcons(std::string &error) const;
 
+  const archive::Source &source;
   archive::BomStoreReader store;
   CarMetadata metadata;
   std::vector<uint16_t> format;

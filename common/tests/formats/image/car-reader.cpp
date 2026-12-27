@@ -664,3 +664,17 @@ TEST("a damaged catalog does not crash the reader") {
       read(harness::mutateBytes(file, random));
   }
 }
+
+TEST("a file over the limit of a reader is refused") {
+  struct Large : archive::Source {
+    uint64_t size() const override { return image::MaxCarFileSize + 1; }
+    bool read(uint64_t, uint8_t *, size_t, std::string &) const override {
+      FAIL("the reader read from the file");
+      return false;
+    }
+  } source;
+  image::CarReader reader(source);
+  std::string error;
+  CHECK(!reader.open(error));
+  CHECK_EQ(error, "the file is over 1073741824 bytes");
+}

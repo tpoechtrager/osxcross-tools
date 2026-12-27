@@ -482,7 +482,8 @@ getNames(const CarMetadata &metadata) {
 
 } // unnamed namespace
 
-CarReader::CarReader(const archive::Source &source) : store(source) {}
+CarReader::CarReader(const archive::Source &source)
+    : source(source), store(source) {}
 
 bool CarReader::readVariable(const char *name, util::Bytes &data,
                              std::string &error) const {
@@ -843,6 +844,10 @@ bool CarReader::checkIcons(std::string &error) const {
 }
 
 bool CarReader::open(std::string &error) {
+  if (source.size() > MaxCarFileSize) {
+    error = "the file is over " + std::to_string(MaxCarFileSize) + " bytes";
+    return false;
+  }
   uint32_t count;
   return store.open(StoreLayout.alignment, error) && readMetadata(error) &&
          readHeader(count, error) && readFormat(error) &&

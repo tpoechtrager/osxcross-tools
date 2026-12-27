@@ -174,6 +174,8 @@ const uint32_t MaxCarDimension = 32768;
 const uint64_t MaxCarPixels = 64000000;
 const uint64_t MaxCarBitmapSize = 256u << 20;
 const size_t MaxCarRenditionName = 127; // bytes
+// Of a whole file; a reader allocates its tables by their sizes in it.
+const uint64_t MaxCarFileSize = 1u << 30;
 
 class CarWriter {
 public:
