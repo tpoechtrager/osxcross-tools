@@ -3,7 +3,8 @@
 xc-sdk-gen and xc-unpack check the signatures of AEA, XIP and package archives against Apple root  
 certificates that are built into the programs. codesign and productsign complete the chain of a  
 signing identity with Apple intermediates and roots that are built in the same way. The repository  
-holds no Apple certificate. It holds [manifest.txt](manifest.txt) (the roots) and  
+holds no Apple certificate for the builds; only the tests have a copy of Apple Root CA  
+([certificates.cpp](../../../tests/harness/certificates.cpp)). It holds [manifest.txt](manifest.txt) (the roots) and  
 [intermediates.txt](intermediates.txt), one line per certificate with four fields separated by tabs:
 
 | Field | Meaning |
@@ -79,6 +80,6 @@ in.
 
 ## Redistribution
 
-The programs contain the bytes of these certificates. Apple's Certificate Policy does not grant  
-redistribution explicitly (sections 5.3 and 5.4 of v7.0 cover confidentiality and ownership).  
-This question is open; see the report of the work that added them.
+The programs contain the bytes of these certificates, which Apple offers for download on its website.  
+Apple's Certificate Policy does not explicitly grant redistribution (sections 5.3 and 5.4 of v7.0  
+cover confidentiality and ownership).

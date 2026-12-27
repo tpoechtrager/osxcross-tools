@@ -135,7 +135,8 @@ TEST("the layout of a header map with one entry") {
 }
 
 // The bytes of tool-project-headers.hmap that Xcode 26.6 wrote for the
-// tool project.
+// tool project. The user name in the paths is replaced by one of the same
+// length.
 TEST("a header map as Xcode writes it") {
   const std::string prefix = "/Users/tester/oc-xcodebuild.noindex/projects/"
                              "tool/";
