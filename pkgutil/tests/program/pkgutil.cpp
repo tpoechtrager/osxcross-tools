@@ -624,6 +624,15 @@ TEST("the usage, abbreviations and the receipt commands") {
   result = harness::runTool({"--check-signature"});
   CHECK_CONTAINS(result.err, "pkgutil: option `--check-signature' requires "
                              "an argument\nUsage:");
+  // One operand of two is missing.
+  for (const std::vector<std::string> &args :
+       {std::vector<std::string>{"--expand", "x.pkg"},
+        {"--expand-full", "x.pkg"}, {"--flatten", "dir"}, {"--expand=x.pkg"}}) {
+    result = harness::runTool(args);
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "requires an argument\nUsage:");
+  }
+
   result = harness::runTool({"--check-sig", "nonexist"});
   CHECK_EQ(result.err, "Package does not exist: nonexist\n");
   result = harness::runTool({"--p", "x"});

@@ -204,7 +204,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       return false;
     }
 
-    if (needed > 0 && i + 1 >= args.size()) {
+    if (needed > args.size() - i - 1) {
       error = std::string("option `--") + found->name +
               "' requires an argument";
       return false;
