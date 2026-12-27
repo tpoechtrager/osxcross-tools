@@ -16,11 +16,14 @@
 #include <algorithm>
 #include <cerrno>
 #include <memory>
+#include <map>
 #include <unordered_map>
 
+#include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "common/base/platform/tree.h"
 #include "common/base/util/file.h"
+#include "source/attribute-source.h"
 #include "source/file-source.h"
 
 namespace source {
@@ -28,6 +31,9 @@ namespace source {
 namespace {
 
 const char *const UntitledName = "untitled";
+const char *const FinderInfoName = "com.apple.FinderInfo";
+const char *const ResourceForkName = "com.apple.ResourceFork";
+const size_t FinderInfoSize = 32;
 
 std::string getExtension(const std::string &name) {
   const size_t dot = name.rfind('.');
@@ -62,12 +68,28 @@ std::string getSourceName(const std::string &path) {
   return name;
 }
 
+// A small attribute value.
+class OwnedSource : public archive::Source {
+public:
+  explicit OwnedSource(const std::vector<uint8_t> &value) : value(value) {}
+
+  uint64_t size() const override { return value.size(); }
+
+  bool read(uint64_t offset, uint8_t *buffer, size_t count,
+            std::string &error) const override {
+    return archive::MemorySource(value).read(offset, buffer, count, error);
+  }
+
+private:
+  std::vector<uint8_t> value;
+};
+
 class Collector : public platform::TreeVisitor {
 public:
   Collector(const CollectOptions &options, Collection &collection,
             std::string &error)
       : options(options), entries(collection.entries), error(error),
-        folder(0) {}
+        folder(0), cache(std::make_shared<AttributeCache>()) {}
 
   bool run() {
     entries.clear();
@@ -154,10 +176,12 @@ public:
       folders[source.path] = index;
     else if (source.type == platform::FILE_SYMLINK)
       entries[index].target = source.link;
+    else if (addLink(index, source))
+      return CONTINUE;
     else
       addData(index, tree, source.path, source);
 
-    return CONTINUE;
+    return addAttributes(index, full) ? CONTINUE : STOP;
   }
 
 private:
@@ -196,6 +220,86 @@ private:
                     : source.mode | ((source.mode & 0444) >> 2);
     root.uid = source.uid;
     root.gid = source.gid;
+  }
+
+  // Whether the entry is another name of a file that is in the volume
+  // already. Hard linked symbolic links are written as separate links, as
+  // hdiutil does.
+  bool addLink(size_t index, const platform::TreeEntry &source) {
+    if (source.linkCount < 2)
+      return false;
+
+    const auto inserted = links.insert(
+        std::make_pair(std::make_pair(source.device, source.file), index));
+
+    if (inserted.second)
+      return false;
+
+    entries[index].hardLinkOf = inserted.first->second;
+    return true;
+  }
+
+  // The extended attributes of 'path' as those of the entry.
+  bool addAttributes(size_t index, const std::string &path) {
+    std::vector<std::string> names;
+
+    if (!platform::listAttributes(path, names))
+      return errno == ENOTSUP || failAttribute(path);
+
+    for (const std::string &name : names) {
+      if (!addAttribute(entries[index], path, name))
+        return false;
+    }
+
+    return true;
+  }
+
+  bool failAttribute(const std::string &path) {
+    error = path + ": " + platform::getErrorMessage(errno);
+    return false;
+  }
+
+  bool addAttribute(image::HfsInputEntry &entry, const std::string &path,
+                    const std::string &name) {
+    std::vector<uint8_t> value;
+
+    if (!platform::readEntryAttribute(path, name, value))
+      return failAttribute(path + ": " + name);
+
+    if (name == FinderInfoName) {
+      // That of a link holds its type, which the writer sets.
+      if (entry.type == image::HFS_SYMLINK)
+        return true;
+
+      if (value.size() != FinderInfoSize) {
+        error = path + ": " + name + " does not have 32 bytes";
+        return false;
+      }
+
+      entry.finderInfo = value;
+      return true;
+    }
+
+    std::shared_ptr<const archive::Source> source;
+
+    // Large values are read again when they are written.
+    if (value.size() > image::MaxInlineAttributeSize)
+      source = std::make_shared<AttributeSource>(cache, path, name,
+                                                 value.size());
+    else
+      source = std::make_shared<OwnedSource>(value);
+
+    if (name == ResourceForkName) {
+      // Only files have a resource fork.
+      if (entry.type == image::HFS_FILE && !value.empty())
+        entry.resourceFork = source;
+
+      return true;
+    }
+
+    const image::HfsInputAttribute attribute = {name, source};
+    entry.attributes.push_back(attribute);
+    return true;
   }
 
   // The new entry, or 0 with an error if there are too many.
@@ -245,14 +349,17 @@ private:
 
     const size_t index = addEntry(0, name, source);
 
-    if (index == 0)
+    // The attributes are those of what a link points to.
+    if (index == 0 || !addAttributes(index, platform::getRealPath(path)))
       return false;
 
     if (source.type == platform::FILE_DIRECTORY)
       return addTree(index, path);
 
-    addData(index, std::make_shared<const std::string>(path), std::string(),
-            source);
+    if (!addLink(index, source))
+      addData(index, std::make_shared<const std::string>(path),
+              std::string(), source);
+
     return true;
   }
 
@@ -279,6 +386,9 @@ private:
   size_t folder;
   std::shared_ptr<const std::string> tree;
   std::unordered_map<std::string, size_t> folders;
+  // The first entries of the files with several names, by device and file.
+  std::map<std::pair<uint64_t, uint64_t>, size_t> links;
+  std::shared_ptr<AttributeCache> cache;
 };
 
 } // unnamed namespace

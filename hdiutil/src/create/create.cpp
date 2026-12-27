@@ -60,6 +60,14 @@ public:
       util::appendBE64(bytes,
                        static_cast<uint64_t>(entry.modificationTime));
       util::appendBE64(bytes, entry.data ? entry.data->size() : 0);
+      util::appendBE64(bytes, entry.hardLinkOf);
+
+      for (const image::HfsInputAttribute &attribute : entry.attributes) {
+        bytes.insert(bytes.end(), attribute.name.begin(),
+                     attribute.name.end());
+        bytes.push_back(0);
+        util::appendBE64(bytes, attribute.value->size());
+      }
     }
 
     seed = hash(bytes);

@@ -20,7 +20,9 @@
 #include <unistd.h>
 
 #include <cstdlib>
+#include <cstring>
 
+#include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "harness/image.h"
 #include "harness/run.h"
@@ -300,6 +302,73 @@ TEST("create with SOURCE_DATE_EPOCH makes the same image again") {
   CHECK_CONTAINS(failure({"-srcfolder", "src", "three"}),
                  "SOURCE_DATE_EPOCH");
   REQUIRE(unsetenv("SOURCE_DATE_EPOCH") == 0);
+}
+
+TEST("create keeps the names of a hard linked file together") {
+  const Setup setup;
+  REQUIRE(link("src/hello.txt", "src/sub/again") == 0);
+  write("other", "x");
+  REQUIRE(link("other", "other too") == 0);
+  create({"-quiet", "-srcfolder", "src", "out"});
+  std::string listing = harness::listImage("out.dmg");
+  CHECK_CONTAINS(listing, "F hello.txt " + meta(0100640) +
+                              " mtime=1000000000");
+  CHECK_CONTAINS(listing, "F sub/again " + meta(0100640) +
+                              " mtime=1000000000");
+  CHECK_CONTAINS(listing, "links=2 inode=");
+
+  // Also across several sources.
+  create({"-quiet", "-srcfolder", "other", "-srcfolder", "other too", "two"});
+  listing = harness::listImage("two.dmg");
+  CHECK_CONTAINS(listing, "links=2 inode=");
+}
+
+TEST("create keeps extended attributes, Finder information and forks") {
+  const Setup setup;
+  const std::vector<uint8_t> small = {'v', 'a', 'l'};
+  // Above the size of an inline attribute; ext4 holds little more for a file.
+  std::vector<uint8_t> large(3900);
+
+  for (size_t i = 0; i < large.size(); ++i)
+    large[i] = static_cast<uint8_t>(i * 7);
+
+  std::vector<uint8_t> info(32, 0);
+  memcpy(info.data(), "TEXTttxt", 8);
+
+  if (!platform::writeEntryAttribute("src/hello.txt", "small", small))
+    SKIP("no extended attributes here");
+
+  REQUIRE(platform::writeEntryAttribute("src/sub/empty", "large", large));
+  REQUIRE(platform::writeEntryAttribute("src/hello.txt",
+                                        "com.apple.FinderInfo", info));
+  REQUIRE(platform::writeEntryAttribute("src/sub/.hidden",
+                                        "com.apple.ResourceFork", large));
+  REQUIRE(platform::writeEntryAttribute("src/sub", "folder", small));
+  // Those of the source folder are not those of the root.
+  REQUIRE(platform::writeEntryAttribute("src", "root", small));
+  create({"-quiet", "-srcfolder", "src", "out"});
+  std::string listing = harness::listImage("out.dmg");
+  CHECK_CONTAINS(listing, "A hello.txt small 3 76616c inline\n");
+  CHECK_CONTAINS(listing, "A sub/empty large 3900 sha256:");
+  CHECK_CONTAINS(listing, " fork\n");
+  CHECK_CONTAINS(listing, "A sub folder 3 76616c inline\n");
+  CHECK_CONTAINS(listing, "finder=5445585474747874");
+  CHECK_CONTAINS(listing, " rsrc=3900:sha256:");
+  CHECK(listing.find("A . root") == std::string::npos);
+  CHECK(listing.find("com.apple.") == std::string::npos);
+
+  // A file as a source has its attributes, also through a link.
+  REQUIRE(ut::makeSymlink("src/hello.txt", "alias"));
+  create({"-quiet", "-srcfolder", "alias", "file"});
+  listing = harness::listImage("file.dmg");
+  CHECK_CONTAINS(listing, "A hello.txt small 3 76616c inline\n");
+
+  info.resize(31);
+  REQUIRE(platform::writeEntryAttribute("src/hello.txt",
+                                        "com.apple.FinderInfo", info));
+  CHECK_EQ(failure({"-srcfolder", "src", "bad"}),
+           failed("src/hello.txt: com.apple.FinderInfo does not have 32 "
+                  "bytes"));
 }
 
 TEST("create leaves the image out of its source folder") {

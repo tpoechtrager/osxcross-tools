@@ -22,7 +22,11 @@
 //   - one file: the file (for a link, under the name of its target)
 //   - several sources: each of them under its name
 //
-// Links are followed for the sources themselves and kept below them.
+// Links are followed for the sources themselves and kept below them. Names of
+// a file that is hard linked stay names of one file. Extended attributes are
+// kept; com.apple.FinderInfo and com.apple.ResourceFork become the Finder
+// information and the resource fork. Those of the folder whose contents are
+// the volume are not.
 
 #include <cstdint>
 #include <string>

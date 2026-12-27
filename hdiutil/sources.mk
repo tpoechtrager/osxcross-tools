@@ -5,5 +5,6 @@ LIB_SRCS = \
   create/image-output.cpp \
   program/options.cpp \
   program/program.cpp \
+  source/attribute-source.cpp \
   source/collector.cpp \
   source/file-source.cpp

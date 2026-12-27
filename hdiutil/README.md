@@ -46,9 +46,12 @@ All options are listed in [Options](docs/options.md).
 | a file | name of the file | the file |
 | several `-srcfolder` | `untitled` | each source under its name |
 
-Names, permissions, owners, modification times and symbolic links are kept.  
-Hidden files such as `.DS_Store` are copied.  
-The extended attributes of the files are not copied yet.
+Names, permissions, owners, modification times, symbolic links, hard links and extended attributes  
+are kept. Hidden files such as `.DS_Store` are copied, `._name` files as ordinary files.  
+On Linux these are the attributes of the `user.` namespace, under their names without `user.`:  
+`user.com.apple.FinderInfo` becomes the Finder information and `user.com.apple.ResourceFork` the  
+resource fork of the file. A signature that `codesign` keeps in attributes stays with its file.  
+OpenBSD has no extended attributes.
 
 ## Format and size
 

@@ -11,8 +11,8 @@ Images were checked on macOS 27 with `hdiutil verify` and `fsck_hfs`, and mounte
 | `create -srcfolder` with folders, bundles, files and several sources | ✅ | |
 | `UDZO` | ✅ | |
 | Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
-| Hard links | ⚠️ | written as separate files |
-| Extended attributes, Finder information, resource forks | ❌ | |
+| Hard links | ✅ | hard linked symbolic links become separate links, as with Apple's |
+| Extended attributes, Finder information, resource forks | ⚠️ | none on OpenBSD |
 | `create` without `-srcfolder` (empty images), `-srcdevice`, `-attach` | ❌ | |
 | Encryption, APFS | ❌ | |
 | `create` on Windows | ❌ | |
@@ -35,6 +35,7 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 | Size of the volume | with much free space | only what the contents need; `-size` for more |
 | `-uid`, `-gid` | ask for authentication | written without a question |
 | Creation date of the volume | local time | UTC |
+| `._name` files | the tested ones were left out | copied as ordinary files |
 
 ## Limits
 
