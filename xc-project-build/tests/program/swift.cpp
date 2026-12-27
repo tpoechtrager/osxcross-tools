@@ -129,6 +129,23 @@ TEST("the settings of a Swift target") {
   CHECK_EQ(harness::readToolLog("swiftc"), "");
 }
 
+TEST("a Swift source with a line break in its path") {
+  const std::string dir = copySwiftProject();
+  const std::string file = dir + "/tool.xcodeproj/project.pbxproj";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  REQUIRE(text.find("path = main.swift;") != std::string::npos);
+  text.replace(text.find("path = main.swift;"), 18,
+               "path = \"main\\n.swift\";");
+  REQUIRE(ut::writeFile(file, text));
+  REQUIRE(ut::writeFile(dir + "/main\n.swift", "print(1)\n"));
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "ARCHS=x86_64", "SWIFT_VERSION=5"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, ".swift' has a line break" + Where);
+  CHECK_NOT_CONTAINS(harness::readToolLog("swiftc"), "-emit-module");
+}
+
 TEST("the Swift settings of one architecture") {
   const std::string dir = copySwiftProject();
   const std::vector<std::string> args = {

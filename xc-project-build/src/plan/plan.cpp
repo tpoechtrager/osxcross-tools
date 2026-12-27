@@ -1235,6 +1235,15 @@ struct Planner {
   void compileSwift(const std::vector<Source> &sources) {
     std::vector<std::string> archs;
 
+    // swiftc reads its sources from a list with one path in each line.
+    for (const Source &source : sources) {
+      if (source.language == Swift &&
+          source.path.find_first_of("\r\n") != std::string::npos)
+        addError(target.name, "the path of the Swift source '" +
+                                  getTitlePath(source.path) +
+                                  "' has a line break");
+    }
+
     for (const std::string &arch : getArchs(table)) {
       const settings::Table archTable = getArchSettings(table, arch);
       SwiftInputs inputs;
