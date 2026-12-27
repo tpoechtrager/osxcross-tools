@@ -20,7 +20,7 @@ jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 if command -v gmake >/dev/null 2>&1; then gnuMake=gmake; else gnuMake=make; fi
 
 tools="codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil"
-tools="$tools pkgbuild productbuild csreq notarytool hdiutil"
+tools="$tools pkgbuild productbuild csreq notarytool hdiutil actool"
 toolCount=$(set -- $tools && echo $#)
 
 command -v "${cxx%% *}" >/dev/null 2>&1 || {
@@ -388,10 +388,11 @@ runFake() {
 for program in xc-sdk-gen/xc-sdk-gen xc-unpack/xc-unpack \
   productsign/productsign pkgutil/pkgutil csreq/csreq \
   notarytool/notarytool hdiutil/hdiutil pkgbuild/pkgbuild \
-  productbuild/productbuild \
+  productbuild/productbuild actool/actool \
   xc-sdk-gen/tests/obj/unit-tests xc-unpack/tests/obj/unit-tests \
   productsign/tests/obj/unit-tests pkgutil/tests/obj/unit-tests \
   csreq/tests/obj/unit-tests hdiutil/tests/obj/unit-tests \
+  actool/tests/obj/unit-tests \
   pkgbuild/tests/obj/unit-tests productbuild/tests/obj/unit-tests \
   common/obj/unit-tests; do
   case $program in

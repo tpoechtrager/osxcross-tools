@@ -1,0 +1,50 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see actool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_ACTOOL_PROGRAM_OPTIONS_H
+#define OSXCROSS_ACTOOL_PROGRAM_OPTIONS_H
+
+#include <string>
+#include <vector>
+
+#include "report/report.h"
+
+namespace program {
+
+struct Options {
+  bool version = false;
+  std::string compileDirectory;
+  std::vector<std::string> catalogs;
+  std::string platform; // "macosx", "iphoneos" or "iphonesimulator"
+  std::string deploymentTarget;
+  unsigned targetMajor = 0;
+  unsigned targetMinor = 0;
+  std::vector<std::string> devices; // "mac", "iphone", "ipad", ...
+  bool uikit = false;               // Mac Catalyst
+  std::string appIcon;
+  std::string accentColor;
+  std::string partialPlist;
+  std::string dependencyInfo;
+  bool xml = true;
+  bool warnings = false;
+  bool skipUnsupported = false;
+};
+
+// Reads the arguments. Errors go into 'report'; --output-format and
+// --warnings are read even after one, for the form of the messages.
+void parseOptions(const std::vector<std::string> &args, Options &options,
+                  report::Report &report);
+
+} // namespace program
+
+#endif // OSXCROSS_ACTOOL_PROGRAM_OPTIONS_H

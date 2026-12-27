@@ -1,0 +1,13 @@
+# Shared by Makefile and tests/Makefile: the sources of actool without
+# main.cpp, relative to src/.
+LIB_SRCS = \
+  compile/colors.cpp \
+  compile/compile.cpp \
+  compile/context.cpp \
+  compile/problems.cpp \
+  compile/selection.cpp \
+  compile/system-colors.cpp \
+  output/publish.cpp \
+  program/options.cpp \
+  program/program.cpp \
+  report/report.cpp

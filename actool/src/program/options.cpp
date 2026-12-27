@@ -1,0 +1,191 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see actool/COPYING.                         *
+ ***********************************************************************/
+
+#include "program/options.h"
+
+#include <algorithm>
+
+namespace program {
+namespace {
+
+enum Option {
+  VERSION,
+  COMPILE,
+  PLATFORM,
+  DEVICE,
+  TARGET,
+  APP_ICON,
+  ACCENT_COLOR,
+  PARTIAL_PLIST,
+  DEPENDENCY_INFO,
+  OUTPUT_FORMAT,
+  WARNINGS,
+  UI_FRAMEWORK,
+  SKIP_UNSUPPORTED,
+  IGNORED,       // without a value
+  IGNORED_VALUE, // with one
+  NOT_YET
+};
+
+struct Definition {
+  const char *name;
+  Option option;
+  bool value;
+};
+
+const Definition Definitions[] = {
+    {"--version", VERSION, false},
+    {"--compile", COMPILE, true},
+    {"--platform", PLATFORM, true},
+    {"--target-device", DEVICE, true},
+    {"--minimum-deployment-target", TARGET, true},
+    {"--app-icon", APP_ICON, true},
+    {"--accent-color", ACCENT_COLOR, true},
+    {"--output-partial-info-plist", PARTIAL_PLIST, true},
+    {"--export-dependency-info", DEPENDENCY_INFO, true},
+    {"--output-format", OUTPUT_FORMAT, true},
+    {"--warnings", WARNINGS, false},
+    {"--errors", IGNORED, false},
+    {"--notices", IGNORED, false},
+    {"--ui-framework-family", UI_FRAMEWORK, true},
+    {"--skip-unsupported", SKIP_UNSUPPORTED, false},
+    {"--compress-pngs", IGNORED, false},
+    {"--development-region", IGNORED_VALUE, true},
+    {"--enable-on-demand-resources", IGNORED_VALUE, true},
+    {"--bundle-identifier", IGNORED_VALUE, true},
+    {"--generate-swift-asset-symbols", NOT_YET, true},
+    {"--generate-objc-asset-symbols", NOT_YET, true},
+    {"--generate-asset-symbol-index", NOT_YET, true}};
+
+// "11", "10.9" or "10.9.5".
+bool parseVersion(const std::string &text, unsigned &major, unsigned &minor) {
+  unsigned numbers[3] = {0, 0, 0};
+  size_t count = 0, digits = 0;
+
+  for (char c : text) {
+    if (c >= '0' && c <= '9' && ++digits <= 4) {
+      numbers[count] = numbers[count] * 10 + static_cast<unsigned>(c - '0');
+    } else if (c == '.' && digits && count < 2) {
+      ++count;
+      digits = 0;
+    } else {
+      return false;
+    }
+  }
+
+  major = numbers[0];
+  minor = numbers[1];
+  return digits != 0;
+}
+
+void apply(Option option, const std::string &name, const std::string &value,
+           Options &options, report::Report &report) {
+  const auto invalid = [&] {
+    report.error("Invalid value '" + value + "' of the argument '" + name +
+                 "'.");
+  };
+
+  switch (option) {
+  case VERSION:
+    options.version = true;
+    break;
+  case COMPILE:
+    options.compileDirectory = value;
+    break;
+  case PLATFORM:
+    options.platform = value;
+    if (value != "macosx" && value != "iphoneos" && value != "iphonesimulator")
+      report.error("The platform '" + value +
+                   "' is not supported; macosx, iphoneos and iphonesimulator "
+                   "are.");
+    break;
+  case DEVICE:
+    if (value == "mac" || value == "iphone" || value == "ipad")
+      options.devices.push_back(value);
+    else
+      report.error("The target device '" + value +
+                   "' is not supported; mac, iphone and ipad are.");
+    break;
+  case TARGET:
+    options.deploymentTarget = value;
+    if (!parseVersion(value, options.targetMajor, options.targetMinor))
+      invalid();
+    break;
+  case APP_ICON:
+    options.appIcon = value;
+    break;
+  case ACCENT_COLOR:
+    options.accentColor = value;
+    break;
+  case PARTIAL_PLIST:
+    options.partialPlist = value;
+    break;
+  case DEPENDENCY_INFO:
+    options.dependencyInfo = value;
+    break;
+  case OUTPUT_FORMAT:
+    if (value == "xml1" || value == "human-readable-text")
+      options.xml = value == "xml1";
+    else
+      invalid();
+    break;
+  case WARNINGS:
+    options.warnings = true;
+    break;
+  case UI_FRAMEWORK:
+    options.uikit = value == "uikit";
+    if (!options.uikit)
+      invalid();
+    break;
+  case SKIP_UNSUPPORTED:
+    options.skipUnsupported = true;
+    break;
+  case NOT_YET:
+    report.error("The argument '" + name + "' is not supported yet.");
+    break;
+  case IGNORED:
+  case IGNORED_VALUE:
+    break;
+  }
+}
+
+} // unnamed namespace
+
+void parseOptions(const std::vector<std::string> &args, Options &options,
+                  report::Report &report) {
+  for (size_t i = 0; i < args.size(); ++i) {
+    const std::string &arg = args[i];
+
+    if (arg.empty() || arg[0] != '-') {
+      options.catalogs.push_back(arg);
+      continue;
+    }
+
+    const Definition *found = nullptr;
+    for (const Definition &definition : Definitions)
+      if (arg == definition.name)
+        found = &definition;
+
+    if (!found) {
+      report.error("Unknown argument '" + arg + "'.");
+    } else if (!found->value) {
+      apply(found->option, arg, std::string(), options, report);
+    } else if (i + 1 == args.size()) {
+      report.error("The argument '" + arg + "' needs a value.");
+    } else {
+      apply(found->option, arg, args[++i], options, report);
+    }
+  }
+}
+
+} // namespace program

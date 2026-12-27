@@ -1,0 +1,37 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see actool/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_ACTOOL_COMPILE_SYSTEM_COLORS_H
+#define OSXCROSS_ACTOOL_COMPILE_SYSTEM_COLORS_H
+
+#include <string>
+
+#include "common/formats/image/car.h"
+
+namespace compile {
+
+// A system color as actool stores it. Gray colors have two components.
+struct SystemColorValue {
+  bool known;
+  image::CarColorSpace space;
+  double components[4];
+};
+
+// 'mac': the platform that is built; 'macReference': the reference names
+// macOS and not iOS. Null for a name that is not known there.
+const SystemColorValue *findSystemColor(const std::string &name, bool mac,
+                                        bool macReference);
+
+} // namespace compile
+
+#endif // OSXCROSS_ACTOOL_COMPILE_SYSTEM_COLORS_H

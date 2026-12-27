@@ -1,0 +1,189 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see actool/COPYING.                         *
+ ***********************************************************************/
+
+#include "program/program.h"
+
+#include "common/base/platform/platform.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/build-info.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
+#include "compile/compile.h"
+#include "output/publish.h"
+#include "program/options.h"
+#include "report/report.h"
+
+namespace program {
+namespace {
+
+// The version of Apple's actool whose behavior is followed; build scripts read
+// it.
+const char *const BundleVersion = "25509";
+const char *const ShortVersion = "27.3";
+
+std::string formatVersion(const Options &options) {
+  const std::string own = util::getShortCommit();
+
+  if (!options.xml)
+    return std::string("/* com.apple.actool.version */\nbundle-version: ") +
+           BundleVersion + "\nshort-bundle-version: " + ShortVersion +
+           "\nosxcross-version: " + own + "\n\n";
+
+  plist::Value version = plist::makeDict();
+  version.set("bundle-version", plist::makeString(BundleVersion));
+  version.set("osxcross-version", plist::makeString(own));
+  version.set("short-bundle-version", plist::makeString(ShortVersion));
+  plist::Value root = plist::makeDict();
+  root.set("com.apple.actool.version", version);
+  return plist::writeXML(root);
+}
+
+// The dependencies in the format of ld64: a byte for the kind, the path and a
+// NUL.
+util::Bytes makeDependencies(const std::vector<std::string> &inputs,
+                             const std::vector<std::string> &outputs) {
+  util::Bytes data;
+  const auto add = [&](uint8_t kind, const std::string &text) {
+    data.push_back(kind);
+    util::append(data, text);
+    data.push_back(0);
+  };
+
+  add(0x00, std::string("actool-") + BundleVersion);
+  for (const std::string &input : inputs)
+    add(0x10, input);
+  for (const std::string &output : outputs)
+    add(0x40, output);
+  return data;
+}
+
+// Whether the run can start: it has a directory, catalogs and a platform.
+void checkRequired(const Options &options, report::Report &report) {
+  if (options.catalogs.empty())
+    report.error("Not enough arguments provided; where is the input document "
+                 "to operate on?");
+
+  if (report.failed())
+    return;
+
+  if (options.compileDirectory.empty())
+    report.error("Compiling requires passing \"--compile [path]\".");
+  if (options.platform.empty())
+    report.error("Compiling requires passing \"--platform "
+                 "[platform-name]\".");
+  if (options.deploymentTarget.empty())
+    report.error("Compiling requires passing \"--minimum-deployment-target "
+                 "[value]\".");
+  if (options.uikit && !options.platform.empty() &&
+      options.platform != "macosx")
+    report.error("\"--ui-framework-family uikit\" is for the platform "
+                 "macosx.");
+}
+
+void setDefaultDevices(Options &options) {
+  if (!options.devices.empty())
+    return;
+  if (options.platform != "macosx")
+    options.devices = {"iphone", "ipad"};
+  else if (options.uikit)
+    options.devices = {"ipad", "mac"};
+  else
+    options.devices = {"mac"};
+}
+
+// Returns whether the output files were compiled and written.
+void compileAndWrite(Options &options, report::Report &report,
+                     std::vector<std::string> &written) {
+  const std::string directory =
+      platform::getAbsolutePath(options.compileDirectory);
+
+  if (!util::isDirectory(directory)) {
+    report.error("The output directory \"" + util::escape(directory) +
+                 "\" does not exist.");
+    return;
+  }
+
+  std::vector<std::string> catalogs;
+  for (const std::string &catalog : options.catalogs)
+    catalogs.push_back(platform::getAbsolutePath(catalog));
+
+  setDefaultDevices(options);
+
+  const std::string car = util::joinPath(directory, "Assets.car");
+  std::string partial, dependencies;
+  if (!options.partialPlist.empty())
+    partial = platform::getAbsolutePath(options.partialPlist);
+  if (!options.dependencyInfo.empty())
+    dependencies = platform::getAbsolutePath(options.dependencyInfo);
+
+  compile::Compilation compilation;
+  compile::compileCatalogs(options, catalogs, report, compilation);
+
+  const output::Publisher publisher(catalogs, compilation.inputs);
+  std::vector<std::string> paths = {car};
+  if (!partial.empty())
+    paths.push_back(partial);
+
+  if (!report.failed()) {
+    std::vector<output::File> files;
+    if (!partial.empty()) {
+      const std::string text = plist::writeXML(compilation.partialPlist);
+      files.push_back({partial, util::Bytes(text.begin(), text.end())});
+      written.push_back(partial);
+    }
+    if (!compilation.car.empty()) {
+      files.push_back({car, std::move(compilation.car)});
+      written.push_back(car);
+    } else {
+      // A catalog of an earlier run is not the one of this run.
+      publisher.removeStale({car});
+    }
+    if (!dependencies.empty())
+      files.push_back(
+          {dependencies, makeDependencies(compilation.inputs, written)});
+    publisher.publish(files, report);
+  }
+
+  if (report.failed()) {
+    written.clear();
+    if (!dependencies.empty())
+      paths.push_back(dependencies);
+    publisher.removeStale(paths);
+  }
+}
+
+} // unnamed namespace
+
+int run(const std::vector<std::string> &args, std::istream &,
+        std::ostream &out, std::ostream &) {
+  report::Report report;
+  Options options;
+  parseOptions(args, options, report);
+
+  if (options.version && !report.failed()) {
+    out << formatVersion(options);
+    return 0;
+  }
+
+  checkRequired(options, report);
+
+  std::vector<std::string> written;
+  const bool compiled = !report.failed();
+  if (compiled)
+    compileAndWrite(options, report, written);
+
+  out << report.format({options.xml, options.warnings}, compiled, written);
+  return report.failed() ? 1 : 0;
+}
+
+} // namespace program

@@ -1,0 +1,39 @@
+# actool
+
+`actool` compiles asset catalogs (`.xcassets`) into `Assets.car`, like Apple's tool of that name,  
+on Linux, \*BSD and macOS.
+
+So far it compiles color sets and data sets. Image sets and app icons are refused, or with  
+`--skip-unsupported` left out with a message.
+
+## Status
+
+See [What works and what does not](docs/status.md).
+
+## Compiling a catalog
+
+[Build](../README.md#building) `actool`, then run it as Apple's:
+
+```sh
+mkdir -p out
+./actool Assets.xcassets --compile out --platform macosx --minimum-deployment-target 11.0 \
+         --accent-color AccentColor --output-partial-info-plist out.plist
+```
+
+`--platform` is `macosx`, `iphoneos` or `iphonesimulator`. The directory of `--compile` must exist.  
+For Mac Catalyst, use `--platform macosx --ui-framework-family uikit`.
+
+## Differences from Apple's actool
+
+- A run writes all of its files or none. After an error, the files of an earlier run at the output  
+  paths are removed, so that they are not taken for new ones.
+- `--platform` and `--minimum-deployment-target` are required, and a missing catalog is an error.
+- Content that is not supported is an error. With `--skip-unsupported` (extension) it is left out  
+  and named.
+- The same input gives the same bytes. `Assets.car` has no time stamp.
+- `--version` gives the version of Apple's actool that is followed (27.3, bundle version 25509),  
+  because build scripts read it, and `osxcross-version` with the commit of this build.
+
+## License
+
+GPL-2.0 with an exception for OpenSSL, see [COPYING](COPYING).

@@ -1,5 +1,5 @@
 # Builds codesign, xc-project-build, xc-sdk-gen, xc-unpack, productsign, pkgutil,
-# pkgbuild, productbuild, csreq, notarytool and hdiutil.
+# pkgbuild, productbuild, csreq, notarytool, hdiutil and actool.
 #
 #   make                  builds all of them
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
@@ -17,7 +17,7 @@
 # Makefile.
 
 TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil \
-        pkgbuild productbuild csreq notarytool hdiutil
+        pkgbuild productbuild csreq notarytool hdiutil actool
 
 # The libraries of common/ are built once, with the flags of the tools, before
 # the tools start, so that make -j does not build them in several places. The
@@ -34,7 +34,7 @@ CXXFLAGS ?= -O2
 # Only the tools that use https need TLS, which may be downloaded.
 TLS_GOALS = all codesign notarytool productsign pkgbuild productbuild \
   common-lib install check
-COMMON_MODULES = formats codesign \
+COMMON_MODULES = formats resources codesign \
   $(if $(or $(if $(MAKECMDGOALS),,1),$(filter $(TLS_GOALS),$(MAKECMDGOALS))),tls)
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
@@ -69,6 +69,7 @@ install:
 	$(MAKE) -C csreq install
 	$(MAKE) -C notarytool install
 	$(MAKE) -C hdiutil install
+	$(MAKE) -C actool install
 
 check:
 	$(MAKE) -C codesign check
@@ -82,6 +83,7 @@ check:
 	$(MAKE) -C csreq check
 	$(MAKE) -C notarytool check
 	$(MAKE) -C hdiutil check
+	$(MAKE) -C actool check
 	$(MAKE) -C common check
 	$(MAKE) -C test-framework check
 
@@ -101,5 +103,6 @@ clean:
 	$(MAKE) -C csreq clean
 	$(MAKE) -C notarytool clean
 	$(MAKE) -C hdiutil clean
+	$(MAKE) -C actool clean
 	$(MAKE) -C common clean
 	$(MAKE) -C test-framework clean

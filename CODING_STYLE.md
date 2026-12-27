@@ -1,7 +1,7 @@
 # Coding style
 
 These rules cover C++ in `common/` and the tools (codesign, xc-project-build, xc-sdk-gen,  
-xc-unpack, productsign, pkgutil, csreq and notarytool), including tests and fuzz targets. They follow the OSXCross compiler  
+xc-unpack, productsign, pkgutil, csreq, notarytool and actool), including tests and fuzz targets. They follow the OSXCross compiler  
 wrapper's style. They do not apply to `macho-run/`, which keeps its own style.
 
 ## Language and platforms
@@ -164,11 +164,11 @@ headers. A clean run is silent and exits with status 0.
 The common checker also checks include layers. Add rules for new directories it does not cover.  
 Both common and xc-project-build check fuzz targets.  
 xc-project-build skips `tests/projects/`. The codesign,  
-xc-sdk-gen, xc-unpack, productsign, pkgutil, csreq and notarytool formatting checks cover `src/` and `tests/`,  
+xc-sdk-gen, xc-unpack, productsign, pkgutil, csreq, notarytool and actool formatting checks cover `src/` and `tests/`,  
 those of xc-unpack and pkgutil also `fuzz/`. xc-sdk-gen, xc-unpack, productsign and pkgutil also check  
 for direct includes of compression libraries in those directories and `fuzz/`.
 
 For changes to one part, prefix the commit subject with `[common]`, `[codesign]`,  
-`[xc-project-build]`, `[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]`, `[pkgutil]`, `[csreq]` or  
-`[notarytool]`, followed by  
+`[xc-project-build]`, `[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]`, `[pkgutil]`, `[csreq]`, `[actool]`  
+or `[notarytool]`, followed by  
 `<area>: <Imperative summary>`, as in `[common] Refactor: Move the base library into common/base`.
