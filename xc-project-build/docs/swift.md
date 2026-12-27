@@ -19,11 +19,12 @@ To use a certain compiler, pass the build setting `SWIFT_EXEC=<path>`.
 
 ## Targets
 
-Programs, dynamic and static libraries, frameworks and bundles for macOS can be built if all their sources are Swift.  
+Programs, dynamic and static libraries, frameworks, bundles and apps can be built if all their sources are Swift,  
+for macOS, iOS and the iOS Simulator. Other platforms were not tried. Objective-C targets can use and link them.  
 Debug builds compile only the affected files again. Release builds compile the whole module, as the project sets it.
 
-The programs use the Swift libraries of macOS. The deployment target must be macOS 10.14.4 or later,  
-and macOS 12 or later for code with `async`.
+The programs use the Swift libraries of the system. The deployment target must be macOS 10.14.4 or iOS 12.2  
+or later, and macOS 12 or iOS 15 or later for code with `async`.
 
 ## Modules
 

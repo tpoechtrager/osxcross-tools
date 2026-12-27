@@ -13,7 +13,7 @@ for these platforms:
 - visionOS (device and simulator)
 
 The code can be C, C++, Objective-C, Objective-C++ or assembly, also written by lex and yacc.  
-Targets for macOS with only [Swift](docs/swift.md) sources can be built too. Metal is **not** supported.
+Targets with only [Swift](docs/swift.md) sources can be built too. Metal is **not** supported.
 
 ## Status
 
