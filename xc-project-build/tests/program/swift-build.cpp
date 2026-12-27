@@ -1088,6 +1088,35 @@ TEST("installhdrs of a framework with Swift sources") {
   CHECK(!util::pathExists(version + "/Headers/Fw-Swift.h"));
 }
 
+TEST("another step writes the header that swiftc generates") {
+  // An error in Xcode 27.3 too.
+  const struct {
+    const char *from;
+    const char *to;
+    const char *producer;
+  } cases[] = {
+      {"path = Fw/FwOC.h;", "path = \"Fw/Fw-Swift.h\";", "CpHeader "},
+      {"$(DERIVED_FILE_DIR)/headers.txt",
+       "$(TARGET_BUILD_DIR)/$(PUBLIC_HEADERS_FOLDER_PATH)/Fw-Swift.h",
+       "PhaseScriptExecution "},
+  };
+
+  for (const auto &each : cases) {
+    ut::Context context(each.producer);
+    const std::string dir = harness::copyProject("swift-mixed");
+    REQUIRE(ut::writeFile(dir + "/Fw/Fw-Swift.h", ""));
+    edit(dir + "/swift-mixed.xcodeproj/project.pbxproj", each.from, each.to);
+    const ut::RunResult result = build(dir, "Fw", DebugArm64);
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.out,
+                   "Multiple commands produce '" + dir +
+                       "/build/Debug/Fw.framework/Versions/A/Headers/"
+                       "Fw-Swift.h': '" +
+                       each.producer);
+    CHECK_EQ(getCompiled(result.out), "");
+  }
+}
+
 TEST("a late script writes a header that the Swift sources import") {
   const std::string dir = harness::copyProject("swift-mixed");
   edit(dir + "/swift-mixed.xcodeproj/project.pbxproj",

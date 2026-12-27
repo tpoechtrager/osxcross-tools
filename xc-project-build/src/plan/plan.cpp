@@ -3594,6 +3594,28 @@ struct Planner {
                  "FRAMEWORK_SEARCH_PATHS";
   }
 
+  // Another step could write the header that has the interface of the Swift
+  // sources: a header of the project with its name, or a script.
+  void checkSwiftHeaderPath() {
+    for (const Step &step : steps) {
+      if (step.kind != SwiftHeaderKind)
+        continue;
+
+      const std::string header = step.outputs[0];
+
+      for (const Step &other : steps) {
+        if (other.kind != SwiftHeaderKind &&
+            std::find(other.outputs.begin(), other.outputs.end(), header) !=
+                other.outputs.end()) {
+          addError(target.name, "Multiple commands produce '" + header +
+                                    "': '" + other.kind + " " + other.title +
+                                    "' and the header that swiftc generates");
+          return;
+        }
+      }
+    }
+  }
+
   // A header that a script writes after the Swift compile is missing in the
   // first build and old in the next ones.
   void checkSwiftHeaders() {
@@ -3950,6 +3972,7 @@ struct Planner {
 
     moveModuleMaps();
     addHeaderInputs();
+    checkSwiftHeaderPath();
     checkSwiftHeaders();
   }
 };
