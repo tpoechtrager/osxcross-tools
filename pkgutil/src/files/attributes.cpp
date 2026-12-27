@@ -104,7 +104,7 @@ void mergeDirectory(platform::Directory &dir, const std::string &path,
 
     // The payload may have made the directory read-only.
     if (!dir.removeFile(name) &&
-        (!dir.setMode(self.mode | 0200) || !dir.removeFile(name)))
+        (!dir.setMode(self.mode | 0200, false) || !dir.removeFile(name)))
       failures.add(path, name, platform::getErrorMessage(errno));
     else
       removed = true;
@@ -112,7 +112,7 @@ void mergeDirectory(platform::Directory &dir, const std::string &path,
 
   if (removed) {
     // As the extraction left it.
-    dir.setMode(self.mode);
+    dir.setMode(self.mode, false);
     dir.setModificationTime(self.modificationTime / 1000000000,
                             static_cast<uint32_t>(self.modificationTime %
                                                   1000000000));

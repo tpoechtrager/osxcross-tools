@@ -102,6 +102,8 @@ int expandPackage(const std::string &path, const std::string &directory,
   platform::Directory root;
   unpack::Extractor extractor(root, unpack::Limits(),
                               std::vector<std::string>());
+  // Apple's pkgutil sets the modes of the package whatever the umask is.
+  extractor.setExactModes(true);
   const std::vector<const archive::XarFile *> scripts =
       archive::findComponentMembers(reader, "Scripts");
   const std::vector<const archive::XarFile *> payloads =
@@ -157,12 +159,12 @@ int expandPackage(const std::string &path, const std::string &directory,
     if (member.type == "directory") {
       entry.type = unpack::Entry::DIRECTORY;
 
-      // Measured with Apple's pkgutil: the component directories of a
-      // product archive are 0700 as stored by --expand and 0755 with
-      // --expand-full.
+      // Measured with Apple's pkgutil: --expand keeps the stored mode,
+      // such as 0700 for the component directories of a product archive.
+      // --expand-full makes them as a new directory.
       if (full) {
         entry.hasMode = true;
-        entry.mode = 0755;
+        entry.mode = (0777 & ~platform::getUmask()) | 0700;
       }
     } else if (member.type == "symlink") {
       entry.type = unpack::Entry::SYMLINK;
@@ -213,8 +215,16 @@ int expandPackage(const std::string &path, const std::string &directory,
     return 1;
   }
 
-  if (!platform::makeDirectory(target, 0777) || !root.openRoot(target) ||
-      !extractor.rootReady(error)) {
+  // The destination itself gets the mode of a new directory; Apple's tool
+  // gives --expand 0755 at most. The owner must be able to use it, which
+  // Apple's tool does not ensure.
+  const unsigned targetMode = full ? 0777 : 0755;
+  const unsigned mask = platform::getUmask();
+
+  if (!platform::makeDirectory(target, targetMode) ||
+      ((mask & 0700) != 0 &&
+       !platform::setMode(target, (targetMode & ~mask) | 0700)) ||
+      !root.openRoot(target) || !extractor.rootReady(error)) {
     err << "Error encountered while creating " << directory << ". Error "
         << errno << ": " << platform::getErrorMessage(errno) << "\n";
     return 1;

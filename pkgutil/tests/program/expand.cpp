@@ -232,3 +232,24 @@ TEST("an existing directory, a bad package and a hostile archive") {
   CHECK(!ut::pathExists(ut::tmpDir() + "/hostile-out/outside"));
   CHECK(!ut::pathExists(target + "/Scripts/../outside"));
 }
+
+TEST("the modes of a package are set whatever the umask is") {
+  // The umask of the test run, or one that masks more than the usual one.
+  umask(027);
+  const Package package("m.pkg", ScriptItems,
+                        {{".", 040755, ""},
+                         {"./dir", 042775, ""},
+                         {"./dir/sticky", 041777, ""},
+                         {"./all", 0107777, "x"},
+                         {"./none", 0100000, "x"}});
+  const std::string out = ut::tmpDir() + "/out";
+  const harness::Result result =
+      harness::runTool({"--expand-full", package.path, out});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  // As Apple's pkgutil, without the special bits.
+  CHECK_EQ(modeOf(out + "/Payload/dir"), 0775u);
+  CHECK_EQ(modeOf(out + "/Payload/dir/sticky"), 0777u);
+  CHECK_EQ(modeOf(out + "/Payload/all"), 0777u);
+  CHECK_EQ(modeOf(out + "/Payload/none"), 0u);
+}
