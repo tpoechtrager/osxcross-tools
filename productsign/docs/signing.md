@@ -64,6 +64,9 @@ To use another service, pass `--timestamp=<url>` or set `OSXCROSS_TOOLS_PRODUCTS
 The URL starts with `http://` or `https://`. For `https`, the same rules apply  
 [as for codesign](../../codesign/docs/identities.md#timestamps).
 
+Use a service that macOS trusts. Apple's `pkgutil` reports a package with a timestamp of another one  
+as `invalid signature`.
+
 ## Reproducible packages
 
 A signature contains the time of signing. Set `SOURCE_DATE_EPOCH` (extension) to use a fixed time.  
