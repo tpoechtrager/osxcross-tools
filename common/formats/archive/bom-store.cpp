@@ -367,7 +367,8 @@ struct BomStoreReader::Walk {
 BomStoreReader::BomStoreReader(const Source &source)
     : source(source), used(0) {}
 
-bool BomStoreReader::open(uint32_t alignment, std::string &error) {
+bool BomStoreReader::open(uint32_t alignment, std::string &error,
+                          bool allowFreeBlocks) {
   blocks.clear();
   variables.clear();
   used = 0;
@@ -415,18 +416,25 @@ bool BomStoreReader::open(uint32_t alignment, std::string &error) {
   if (!source.read(tableOffset, table.data(), table.size(), error))
     return false;
   const uint64_t slots = util::readBE32(table.data());
-  if (4 + slots * 8 + FreeListSize != tableSize || count >= slots) {
+  const bool wrongSize =
+      allowFreeBlocks ? 4 + slots * 8 + 4 > tableSize
+                      : 4 + slots * 8 + FreeListSize != tableSize;
+  if (wrongSize || count >= slots) {
     error = "wrong size of the block table";
     return false;
   }
-  if (!isZero(&table[4 + static_cast<size_t>(slots) * 8], FreeListSize)) {
+  if (!allowFreeBlocks &&
+      !isZero(&table[4 + static_cast<size_t>(slots) * 8], FreeListSize)) {
     error = "the file has a list of free blocks";
     return false;
   }
 
   for (size_t i = 0; i < slots; ++i) {
-    const uint32_t offset = util::readBE32(&table[4 + 8 * i]);
-    const uint32_t size = util::readBE32(&table[8 + 8 * i]);
+    uint32_t offset = util::readBE32(&table[4 + 8 * i]);
+    uint32_t size = util::readBE32(&table[8 + 8 * i]);
+    // mkbom marks some blocks that nothing uses like this.
+    if (allowFreeBlocks && offset == UINT32_MAX && size == UINT32_MAX)
+      offset = size = 0;
     if ((i == 0 || i > count) && (offset || size)) {
       error = "an unused entry of the block table is not empty";
       return false;

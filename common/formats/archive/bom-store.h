@@ -161,7 +161,11 @@ public:
   // Reads the header, the block table and the variables. Fails for ranges
   // outside of the file, ranges that overlap, blocks that are not aligned to
   // 'alignment', and variables with the same name or without a block.
-  bool open(uint32_t alignment, std::string &error);
+  // With 'allowFreeBlocks', the block table may have what those of mkbom have:
+  // a list of free blocks, which is not read, and unused blocks with all bits
+  // set.
+  bool open(uint32_t alignment, std::string &error,
+            bool allowFreeBlocks = false);
 
   // The blocks are numbered from 1 to this number.
   uint32_t getBlockCount() const;
