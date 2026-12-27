@@ -1194,6 +1194,17 @@ TEST("a late script writes a header of a framework with Swift sources") {
       {"private map", "", "framework module Fw_Private { header \"FwOC.h\" }",
        "MODULEMAP_PRIVATE_FILE=Fw/late.modulemap", warning},
       {"no Swift header", "", "", "DEFINES_MODULE=NO", ""},
+      {"excluded", "",
+       "framework module Fw { header \"Fw.h\" exclude header \"FwOC.h\" }",
+       "MODULEMAP_FILE=Fw/late.modulemap", ""},
+      {"textual and comments", "",
+       "framework module Fw { textual header \"FwOC.h\" /* \"FwOC.h\" */ }",
+       "MODULEMAP_FILE=Fw/late.modulemap", ""},
+      {"requires", "",
+       "framework module Fw { module A { requires x header \"FwOC.h\" } }",
+       "MODULEMAP_FILE=Fw/late.modulemap", warning},
+      {"another framework", "#import <Other/FwOC.h>\n", "", "", ""},
+      {"name only", "#import <FwOC.h>\n", "", "", warning},
   };
 
   for (const auto &each : cases) {

@@ -3710,14 +3710,18 @@ struct Planner {
       needed.insert(file);
     }
 
-    ModuleHeaders module = findModuleHeaders(file, headers);
+    const std::string framework = getStem(table.get("WRAPPER_NAME"));
+    ModuleHeaders module = findModuleHeaders(file, framework, headers);
     needed.insert(module.files.begin(), module.files.end());
+    possible = module.maybe;
     const std::string privateMap = getModuleMapPath("MODULEMAP_PRIVATE_FILE");
 
     // The sources can import the private module or not.
     if (!privateMap.empty()) {
-      const ModuleHeaders other = findModuleHeaders(privateMap, headers);
-      possible = other.files;
+      const ModuleHeaders other =
+          findModuleHeaders(privateMap, framework, headers);
+      possible.insert(other.files.begin(), other.files.end());
+      possible.insert(other.maybe.begin(), other.maybe.end());
       module.complete &= other.complete;
     }
 

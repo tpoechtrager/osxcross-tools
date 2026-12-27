@@ -14,7 +14,10 @@
 
 #include "plan/swift-module-map.h"
 
+#include <algorithm>
+#include <cctype>
 #include <sstream>
+#include <utility>
 
 #include "common/base/json/json.h"
 #include "common/base/plist/plist.h"
@@ -79,30 +82,84 @@ std::string formatOverlay(const settings::Table &table,
   return json::write(overlay);
 }
 
-// The names in quotes in a module map; one after "umbrella" is a directory.
-std::vector<std::string> parseModuleMap(const std::string &text,
-                                        bool &hasDirectory) {
-  std::vector<std::string> names;
-  size_t end = 0;
+// The words, punctuation and strings of a module map, without comments. A
+// string keeps its opening quote.
+std::vector<std::string> getTokens(const std::string &text) {
+  std::vector<std::string> tokens;
 
-  for (size_t start = text.find('"'); start != std::string::npos;
-       start = text.find('"', end + 1)) {
-    const std::string before = util::trimSpace(text.substr(end, start - end));
-    end = text.find('"', start + 1);
+  for (size_t i = 0; i < text.size();) {
+    const size_t start = i;
 
-    if (end == std::string::npos)
-      break;
+    if (text.compare(i, 2, "//") == 0) {
+      i = std::min(text.find('\n', i), text.size());
+    } else if (text.compare(i, 2, "/*") == 0) {
+      const size_t end = text.find("*/", i + 2);
+      i = end == std::string::npos ? text.size() : end + 2;
+    } else if (text[i] == '"') {
+      const size_t end = std::min(text.find('"', i + 1), text.size());
+      tokens.push_back(text.substr(i, end - i));
+      i = end + 1;
+    } else if (std::isalnum(static_cast<unsigned char>(text[i])) ||
+               text[i] == '_') {
+      while (i < text.size() &&
+             (std::isalnum(static_cast<unsigned char>(text[i])) ||
+              text[i] == '_'))
+        ++i;
 
-    names.push_back(text.substr(start + 1, end - start - 1));
-    hasDirectory |= util::endsWith(before, "umbrella");
+      tokens.push_back(text.substr(start, i - start));
+    } else {
+      if (!std::isspace(static_cast<unsigned char>(text[i])))
+        tokens.push_back(std::string(1, text[i]));
+
+      ++i;
+    }
   }
 
-  return names;
+  return tokens;
 }
 
-// The names in the #include and #import lines of a header.
-std::vector<std::string> parseIncludes(const std::string &text) {
-  std::vector<std::string> names;
+// A header that a module map or a header names. It is not sure that the
+// compiler reads that of the framework if maybe is true.
+struct Reference {
+  std::string name;
+  bool maybe;
+};
+
+// The headers that a module map names: not the excluded ones, nor the textual
+// ones, which are read where a header includes them. A submodule with
+// "requires" can be left out. complete is false for an umbrella directory and
+// for another module map.
+std::vector<Reference> parseModuleMap(const std::string &text,
+                                      bool &complete) {
+  const std::vector<std::string> tokens = getTokens(text);
+  const bool conditional =
+      std::find(tokens.begin(), tokens.end(), "requires") != tokens.end();
+  std::vector<Reference> references;
+
+  for (size_t i = 1; i < tokens.size(); ++i) {
+    if (tokens[i][0] != '"')
+      continue;
+
+    const std::string &before = tokens[i - 1];
+    const std::string first = i > 1 ? tokens[i - 2] : std::string();
+
+    if (before == "header") {
+      if (first != "exclude" && first != "textual")
+        references.push_back({tokens[i].substr(1), conditional});
+    } else if (before == "umbrella" ||
+               (i > 2 && first == "module" && tokens[i - 3] == "extern")) {
+      complete = false;
+    }
+  }
+
+  return references;
+}
+
+// The headers in the #include and #import lines of a header that can be those
+// of the framework with this name.
+std::vector<Reference> parseIncludes(const std::string &text,
+                                     const std::string &framework) {
+  std::vector<Reference> references;
   std::istringstream lines(text);
   std::string line;
 
@@ -121,11 +178,25 @@ std::vector<std::string> parseIncludes(const std::string &text) {
 
     const size_t end = line.find_first_of("\">", start + 1);
 
-    if (end != std::string::npos)
-      names.push_back(line.substr(start + 1, end - start - 1));
+    if (end == std::string::npos)
+      continue;
+
+    const std::string name = line.substr(start + 1, end - start - 1);
+    const size_t slash = name.find('/');
+    const bool own = slash != std::string::npos &&
+                     name.compare(0, slash, framework) == 0;
+
+    // <Other/Name.h> is the header of another framework. "dir/Name.h" and
+    // <Name.h> can be another file with that name.
+    if (line[start] == '<') {
+      if (slash == std::string::npos || own)
+        references.push_back({name, !own});
+    } else {
+      references.push_back({name, slash != std::string::npos && !own});
+    }
   }
 
-  return names;
+  return references;
 }
 
 } // unnamed namespace
@@ -180,13 +251,15 @@ SwiftModuleMap planSwiftModuleMap(const settings::Table &table,
 }
 
 ModuleHeaders
-findModuleHeaders(const std::string &file,
+findModuleHeaders(const std::string &file, const std::string &framework,
                   const std::map<std::string, std::string> &headers) {
   ModuleHeaders module;
-  std::vector<std::string> pending = {file};
+  // With whether it is only maybe read.
+  std::vector<std::pair<std::string, bool>> pending = {{file, false}};
 
   while (!pending.empty()) {
-    const std::string path = pending.back();
+    const std::string path = pending.back().first;
+    const bool maybe = pending.back().second;
     pending.pop_back();
     util::Bytes data;
 
@@ -196,18 +269,29 @@ findModuleHeaders(const std::string &file,
     }
 
     const std::string text = util::toString(data);
-    bool hasDirectory = false;
 
-    for (const std::string &name :
-         util::endsWith(path, ".modulemap") ? parseModuleMap(text, hasDirectory)
-                                            : parseIncludes(text)) {
-      const auto header = headers.find(util::getBaseName(name));
+    for (const Reference &reference :
+         util::endsWith(path, ".modulemap")
+             ? parseModuleMap(text, module.complete)
+             : parseIncludes(text, framework)) {
+      const auto header = headers.find(util::getBaseName(reference.name));
 
-      if (header != headers.end() && module.files.insert(header->second).second)
-        pending.push_back(header->second);
+      if (header == headers.end() || module.files.count(header->second))
+        continue;
+
+      const bool unsure = maybe || reference.maybe;
+
+      // Found again for sure, its includes are followed again.
+      if (unsure) {
+        if (!module.maybe.insert(header->second).second)
+          continue;
+      } else {
+        module.maybe.erase(header->second);
+        module.files.insert(header->second);
+      }
+
+      pending.push_back({header->second, unsure});
     }
-
-    module.complete &= !hasDirectory;
   }
 
   return module;

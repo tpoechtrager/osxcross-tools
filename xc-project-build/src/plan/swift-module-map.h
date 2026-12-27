@@ -55,16 +55,19 @@ SwiftModuleMap planSwiftModuleMap(const settings::Table &table,
 
 struct ModuleHeaders {
   std::set<std::string> files;
+  // Headers of which this is not known, such as those of a submodule with
+  // "requires" or those that <Name.h> names.
+  std::set<std::string> maybe;
   // False if the module can have others, as a file cannot be read or the
-  // module map has an umbrella directory.
+  // module map has an umbrella directory or names another module map.
   bool complete = true;
 };
 
 // The headers that a module map (.modulemap) or an umbrella header names, and
-// those that they include. headers has the headers of the framework, from
-// their names to their files; others are left out.
+// those that they include. framework is the name of the framework, and headers
+// has its headers, from their names to their files; others are left out.
 ModuleHeaders
-findModuleHeaders(const std::string &file,
+findModuleHeaders(const std::string &file, const std::string &framework,
                   const std::map<std::string, std::string> &headers);
 
 } // namespace plan
