@@ -14,13 +14,14 @@
    each call.  heap_lock protects the lists and the counters.
 
    Threads that allocate at the same time would wait for heap_lock most of the
-   time, so the blocks up to HEAP_SMALL go through caches (heap_caches), which
+   time, so the blocks up to HEAP_CARVE go through caches (heap_caches), which
    exchange several blocks at once with the heap.  Any free block may lie in
-   any cache of its class or in the heap.
+   any cache or in the heap.  A cache keeps at most HEAP_KEEP bytes in all
+   classes together.
 
-   The operations are separate: heap_get gives a free block, heap_give and the
-   caches move free blocks (BLK_FREE set, the plain capacity in size, next links
-   the list), and blk_use makes one a block in use, which is counted once.  */
+   The operations are separate: heap_get gives a free block, the caches
+   move free blocks (BLK_FREE set, the plain capacity in size, next links the
+   list), and blk_use makes one a block in use, which is counted once.  */
 
 /* Locks the cache for this thread; NULL if it is locked already.  Two threads can have the same cache, so each cache has
    a lock.  Nobody waits for it: the caller uses the heap instead.  A thread that is suspended while it holds a cache
@@ -38,10 +39,6 @@ static struct heap_cache* cache_try(void) {
 
 static void cache_release(struct heap_cache* h) {
   __atomic_store_n(&h->lock, 0, __ATOMIC_RELEASE);
-}
-
-static int cache_full(size_t n, size_t sz) {
-  return n > HEAP_KEEP || n * (sz + sizeof(struct blk)) > HEAP_KEEP_BYTES;
 }
 
 /* The counters wrap around: a cache whose blocks are freed into another one counts up without end, and the sum of all
@@ -121,7 +118,8 @@ static void heap_note_max(size_t n) {
 
 /* Under heap_lock.  Adds to the blocks in use what the heap gave out or got back itself (BLOCKS and BYTES), and what
    the cache H did since it was here last (another thread may be using H now).  What the other caches did meanwhile is
-   not in the sum yet, so the maximum can be too low or too high by the blocks that they can keep.  */
+   not in the sum yet, nor is a list that a thread has taken out of a cache and not brought here.  The maximum can be
+   too low or too high by both: usually by up to HEAP_KEEP for each cache in use.  */
 static void heap_account(struct heap_cache* h, size_t blocks, size_t bytes) {
   count_add(&heap_blocks, blocks);
   count_add(&heap_in_use, bytes);
@@ -210,15 +208,44 @@ static struct blk* heap_get(int i, size_t sz) {
   return heap_cut(sz);
 }
 
-/* Puts a list of free blocks into bin I of the heap; H is the cache that they come from. */
-static void heap_give(struct heap_cache* h, int i, struct blk* first) {
-  struct blk* last = first;
+/* Puts the N blocks from FIRST to LAST, BYTES with their headers, into bin I of the locked cache H. */
+static void cache_put(struct heap_cache* h, int i, struct blk* first, struct blk* last, size_t n, size_t bytes) {
+  last->next = h->bins[i].first;
+  h->bins[i].first = first;
+  h->bins[i].n += n;
+  h->held += bytes;
+}
 
-  while (last->next)
-    last = last->next;
+/* cache_put with BYTES that would exceed HEAP_KEEP.  Before, the older half of each class leaves the cache: the blocks
+   freed last are still in the cache of the CPU.  At most half of the bytes stay.  Releases the cache.  */
+static __attribute__((noinline)) void cache_put_full(struct heap_cache* h, int i, struct blk* first, struct blk* last,
+                                                     size_t n, size_t bytes) {
+  struct blk *rest[HEAP_CACHE_BINS], *end[HEAP_CACHE_BINS];
+
+  for (int k = 0; k < HEAP_CACHE_BINS; k++) {
+    struct blk** b = &h->bins[k].first;
+    size_t keep = h->bins[k].n / 2;
+
+    if (*b)
+      h->held -= (h->bins[k].n - keep) * (blk_cap(*b) + sizeof **b);
+    h->bins[k].n = keep;
+    while (keep--)
+      b = &(*b)->next;
+    rest[k] = *b;
+    *b = 0;
+  }
+  cache_put(h, i, first, last, n, bytes);
+  cache_release(h);
+
+  for (int k = 0; k < HEAP_CACHE_BINS; k++)
+    for (struct blk* b = rest[k]; b; b = b->next)
+      end[k] = b;
   mrun_lock(&heap_lock);
-  last->next = heap_bins[i];
-  heap_bins[i] = first;
+  for (int k = 0; k < HEAP_CACHE_BINS; k++)
+    if (rest[k]) {
+      end[k]->next = heap_bins[k];
+      heap_bins[k] = rest[k];
+    }
   heap_account(h, 0, 0);
   mrun_unlock(&heap_lock);
 }
@@ -230,10 +257,33 @@ static size_t cache_batch(size_t sz) {
   return n > HEAP_BATCH ? HEAP_BATCH : n;
 }
 
+/* Gives the N blocks that heap_alloc took from the heap for the cache to it, or back if it is locked or has blocks of
+   the class. */
+static void cache_refill(int i, struct blk* first, struct blk* last, size_t n, size_t bytes) {
+  struct heap_cache* h = cache_try();
+
+  if (h && !h->bins[i].n) {
+    if (h->held + bytes > HEAP_KEEP) {
+      cache_put_full(h, i, first, last, n, bytes);
+      return;
+    }
+    cache_put(h, i, first, last, n, bytes);
+    cache_release(h);
+    return;
+  }
+  if (h)
+    cache_release(h);
+
+  mrun_lock(&heap_lock);
+  last->next = heap_bins[i];
+  heap_bins[i] = first;
+  mrun_unlock(&heap_lock);
+}
+
 /* A block of the heap for a request of n bytes.  With a cache H, which had no block of the class, some more go there,
    but no chunk is mapped for them.  The cache is not locked meanwhile, so another thread may have filled it.  */
 static void* heap_alloc(size_t n, struct heap_cache* h) {
-  struct blk *b, *next, *more = 0, **end = &more;
+  struct blk *b, *next, *more = 0, *last = 0;
   size_t sz, count = 0, cut = 0;
   char* c = 0;
   int i = 0;
@@ -254,10 +304,8 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
   if (b && h) {
     size_t most = cache_batch(sz);
 
-    for (count = 1; count < most && (next = heap_pop(i, sz)); count++) {
-      *end = next;
-      end = &next->next;
-    }
+    for (count = 1; count < most && (next = heap_pop(i, sz)); count++)
+      last = more ? (last->next = next) : (more = next);
     for (c = heap_cur; count + cut < most && heap_cut(sz);)
       cut++;
   }
@@ -267,10 +315,8 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
   for (; cut; cut--, count++, c += sz + sizeof *b) {
     next = (struct blk*)c;
     next->size = sz | BLK_FREE;
-    *end = next;
-    end = &next->next;
+    last = more ? (last->next = next) : (more = next);
   }
-  *end = 0;
 
   if (!b)
     return 0;
@@ -278,23 +324,15 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
     __atomic_store_n(&heap_caches[mrun_tself() % HEAP_CACHES].fresh, b->size & BLK_FREE ? 0 : b, __ATOMIC_RELAXED);
   blk_use(b, sz, n);
 
-  if (more && (h = cache_try())) {
-    if (!h->bins[i].n) {
-      h->bins[i].first = more;
-      h->bins[i].n = count - 1;
-      more = 0;
-    }
-    cache_release(h);
-  }
   if (more)
-    heap_give(0, i, more);
+    cache_refill(i, more, last, count - 1, (count - 1) * (sz + sizeof *b));
   return b + 1;
 }
 
 void* malloc(size_t n) {
   struct heap_cache* h = 0;
 
-  if (n <= HEAP_SMALL && (h = cache_try())) {
+  if (n <= HEAP_CARVE && (h = cache_try())) {
     size_t sz;
     int i = heap_bin(n, &sz);
     struct blk* b = h->bins[i].first;
@@ -303,6 +341,7 @@ void* malloc(size_t n) {
       HEAP_TEST(if (b->size != (sz | BLK_FREE)) abort();)
       h->bins[i].first = b->next;
       h->bins[i].n--;
+      h->held -= sz + sizeof *b;
       count_add(&h->blocks, 1);
       count_add(&h->bytes, sz);
       cache_release(h);
@@ -343,34 +382,59 @@ void* mrun_aligned(size_t align, size_t size) {
 /* Frees block B of capacity sz into a cache.  0: it is locked.  */
 static int cache_free(struct blk* b, size_t sz) {
   struct heap_cache* h = cache_try();
-  int i = (int)(sz / 16) - 1;
-  struct blk* rest = 0;
+  size_t c;
+  int i = heap_bin(sz, &c);
 
   if (!h)
     return 0;
-  HEAP_TEST(if (b->size != sz) abort();)
   b->size = sz | BLK_FREE;
-  b->next = h->bins[i].first;
-  h->bins[i].first = b;
-  h->bins[i].n++;
   count_add(&h->blocks, (size_t)-1);
   count_add(&h->bytes, -sz);
-
-  /* The older half goes to the heap: the blocks freed last are still in the cache of the CPU. */
-  if (cache_full(h->bins[i].n, sz)) {
-    size_t keep = h->bins[i].n / 2;
-
-    h->bins[i].n = keep;
-    while (--keep)
-      b = b->next;
-    rest = b->next;
-    b->next = 0;
+  if (h->held + sz + sizeof *b > HEAP_KEEP) {
+    cache_put_full(h, i, b, b, 1, sz + sizeof *b);
+    return 1;
   }
+  cache_put(h, i, b, b, 1, sz + sizeof *b);
   cache_release(h);
-  if (rest)
-    heap_give(h, i, rest);
   return 1;
 }
+
+#ifdef HEAP_CHECK
+/* Aborts when the header of a block in use is not one that blk_use or mrun_aligned wrote.  Free blocks are left to the
+   caller.  */
+static void check_header(const struct blk* b) {
+  if (b->size & BLK_ALIGNED) {
+    const struct blk* real = b->next;
+
+    if ((uintptr_t)real < heap_lo || real >= b || (real->size & BLK_ALIGNED))
+      abort();
+    if (!(real->size & BLK_FREE) && b->size != ((blk_usable(real) - (size_t)((const char*)b - (const char*)real)) | BLK_ALIGNED))
+      abort();
+    b = real;
+  }
+  if (b->size & BLK_FREE)
+    return;
+
+  size_t sz = blk_cap(b), flags = 0, c;
+
+  if (sz > HEAP_BIG) {
+    c = ((sz + sizeof *b + 0xfff) & ~(size_t)0xfff) - sizeof *b;
+  } else {
+    heap_bin(sz, &c);
+#ifdef __LP64__
+    if (sz > HEAP_DARWIN_SMALL) { /* the size for malloc_size: whole pages, more than the class below has */
+      size_t use = blk_usable(b);
+
+      if (use > sz || use <= sz / 2 || use & ((size_t)getpagesize() - 1))
+        abort();
+      flags = BLK_REQ | ((use >> 4) << 32);
+    }
+#endif
+  }
+  if (c != sz || b->size != (sz | flags) || b->next != (struct blk*)((uintptr_t)b ^ BLK_MAGIC))
+    abort();
+}
+#endif
 
 /* Aborts when P is free already, unless two threads free it at the same moment. */
 void free(void* p) {
@@ -380,6 +444,7 @@ void free(void* p) {
   if (!p)
     return;
   b = (struct blk*)p - 1;
+  HEAP_TEST(check_header(b);)
 
   if (b->size & BLK_ALIGNED)
     b = b->next;
@@ -390,10 +455,10 @@ void free(void* p) {
      from the block: the header of an aligned block must stay. */
   if (sz <= HEAP_ZERO_ON_FREE)
     memset(p, 0, (char*)(b + 1) + sz - (char*)p);
-  if (sz <= HEAP_SMALL && cache_free(b, sz))
+  if (sz <= HEAP_CARVE && cache_free(b, sz))
     return;
   mrun_lock(&heap_lock);
-  b->size |= BLK_FREE;
+  b->size = sz | BLK_FREE;
   heap_account(0, (size_t)-1, -sz);
 
   if (sz > HEAP_BIG || (sz > HEAP_CARVE && heap_cached + sz > HEAP_CACHE_MAX)) {
@@ -486,7 +551,7 @@ static size_t check_list(struct blk* b, size_t sz, int mark) {
 
 /* No other thread may use the heap meanwhile. A cache that is locked then is one that fork left to a child. */
 static void heap_check(size_t in_use) {
-  size_t n = 0, sz, locked = 0;
+  size_t n = 0, sz, locked = 0, held[HEAP_CACHES] = {0};
 
   for (int mark = 1; mark >= 0; mark--) {
     n = 0;
@@ -494,7 +559,7 @@ static void heap_check(size_t in_use) {
       int i = heap_bin(want, &sz);
 
       n += check_list(heap_bins[i], sz, mark);
-      for (int c = 0; sz <= HEAP_SMALL && c < HEAP_CACHES; c++) {
+      for (int c = 0; sz <= HEAP_CARVE && c < HEAP_CACHES; c++) {
         if (heap_caches[c].lock) {
           locked += mark ? heap_caches[c].bins[i].n : 0;
           continue;
@@ -502,12 +567,16 @@ static void heap_check(size_t in_use) {
 
         size_t k = check_list(heap_caches[c].bins[i].first, sz, mark);
 
-        if (k != heap_caches[c].bins[i].n || cache_full(k, sz))
+        if (k != heap_caches[c].bins[i].n)
           abort();
         n += k;
+        held[c] += mark ? k * (sz + sizeof(struct blk)) : 0;
       }
     }
   }
+  for (int c = 0; c < HEAP_CACHES; c++)
+    if (!heap_caches[c].lock && (held[c] != heap_caches[c].held || held[c] > HEAP_KEEP))
+      abort();
   n = heap_test_blocks - n - in_use;
   if (n != heap_test_lost && !heap_test_forked)
     abort();

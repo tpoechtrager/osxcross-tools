@@ -87,8 +87,9 @@ int main(void) {
   malloc_statistics_t after = heap_statistics();
 
   CHECK(after.blocks_in_use == before.blocks_in_use && after.size_in_use == before.size_in_use);
-  /* PAIRS queues with what the threads hold, 1 KB each, and nothing near the sum of all blocks */
-  CHECK(after.max_size_in_use < 4 << 20);
+  /* The queues hold up to 512 KB. The maximum counts what the caches of the four threads got and gave with a delay, usually
+     up to 2 MB each. All blocks together are 37 MB. */
+  CHECK(after.max_size_in_use < 10 << 20);
   for (int i = 0; i < PAIRS; i++)
     CHECK(queues[i].regions <= queues[i].early_regions + 3);
   puts("malloc-handoff: ok");

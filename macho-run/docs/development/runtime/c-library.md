@@ -80,9 +80,11 @@ MRUN_FORK_LOCK(cache_lock, MRUN_RANK_VALUE);
 
 The heap is in [malloc.c](../../../src/macho-runtime/libc/malloc/malloc.c).
 
-- **Blocks up to 1 KB** are rounded up to a multiple of 16 bytes, and there is a list of free blocks for each size.  
-  64 caches in front of the heap keep threads from waiting for each other.  
-  A thread selects its cache by its number and uses the heap directly if the cache is busy.
+- **Blocks up to 1 KB** are rounded up to a multiple of 16 bytes, larger ones to coarser steps.  
+  There is a list of free blocks for each size.  
+  64 caches in front of the heap keep threads from waiting for each other. They hold blocks of up to 128 KB.  
+  A thread selects its cache by its number and uses the heap directly if the cache is busy.  
+  A cache keeps at most 2 MB (`HEAP_KEEP`). If a block does not fit, half of the blocks go back to the heap first.
 - **Blocks above 32 KB and up to 1 GB** on 64-bit targets have a power of two as their capacity, while  
   `malloc_size` reports whole pages as on macOS. `realloc` leaves a block where it is until the capacity is used up.  
   It moves a block of `posix_memalign` that has a header of its own for the alignment.

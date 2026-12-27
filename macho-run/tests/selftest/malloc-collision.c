@@ -44,7 +44,7 @@ static void use_heap(unsigned id) {
       release(u->p[k]);
     }
     /* few classes, so that the threads take from and give to the same lists */
-    u->n[k] = 1 + next_random(&x) % 80;
+    u->n[k] = 1 + next_random(&x) % 80 + (i % 32 ? 0 : 16384u << i / 32 % 3);
     u->p[k] = alloc(u->n[k]);
     CHECK(u->p[k]);
     fill(u->p[k], u->n[k], id);

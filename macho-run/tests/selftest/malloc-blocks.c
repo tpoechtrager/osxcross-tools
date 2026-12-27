@@ -224,7 +224,7 @@ static void cleared(void) {
 }
 
 static void double_free(void) {
-  static const size_t requests[] = {16, 64, 1008, 1024, 1040, 5000};
+  static const size_t requests[] = {16, 64, 1008, 1024, 1040, 5000, 40000, 131072};
 
   CHECK(signal(SIGABRT, on_abort) != SIG_ERR);
   for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++) {
@@ -248,6 +248,55 @@ static void double_free(void) {
   signal(SIGABRT, SIG_DFL);
 }
 
+/* Every class that goes through the caches, up to 128 KB: with the heap checks, malloc_zone_statistics compares the bytes
+   in a cache with its limit, after the refill for one block of each class and after more blocks than fit are freed. */
+static void classes(void) {
+  enum { CLASSES = 200, MORE = 40 };
+  static void *one[CLASSES], *more[CLASSES][MORE];
+  size_t size[CLASSES];
+  int n = 0;
+  malloc_statistics_t before = heap_statistics(), st;
+
+  for (size_t want = 1; want <= 131072; want = size[n++] + 1) {
+    CHECK(n < CLASSES);
+    size[n] = malloc_good_size(want);
+    if (sizeof(void*) == 8 && want > 32768)
+      size[n] = want <= 65536 ? 65536 : 131072;
+  }
+  CHECK(n == (sizeof(void*) == 8 ? 128 : 71));
+
+  for (int round = 0; round < 3; round++) {
+    size_t sum = 0;
+
+    for (int i = 0; i < n; i++) {
+      one[i] = alloc(size[i]);
+      memset(one[i], i + 1, size[i]);
+      sum += size[i];
+    }
+    st = heap_statistics();
+    CHECK(st.size_in_use == before.size_in_use + sum && st.blocks_in_use == before.blocks_in_use + (unsigned)n);
+    for (int i = 0; i < n; i++)
+      for (int k = 0; k < (size[i] > 8192 ? 4 : MORE); k++) {
+        more[i][k] = alloc(size[i]);
+        memset(more[i][k], 0xee, size[i]);
+      }
+    for (int k = 0; k < MORE; k++) {
+      for (int i = round & 1 ? n - 1 : 0; i >= 0 && i < n; i += round & 1 ? -1 : 1)
+        if (size[i] <= 8192 || k < 4)
+          release(more[i][k]);
+      heap_statistics();
+    }
+    for (int i = 0; i < n; i++) {
+      const unsigned char* p = one[i];
+
+      CHECK(p[0] == i + 1 && p[size[i] / 2] == i + 1 && p[size[i] - 1] == i + 1);
+      release(one[i]);
+    }
+    st = heap_statistics();
+    CHECK(st.size_in_use == before.size_in_use && st.blocks_in_use == before.blocks_in_use);
+  }
+}
+
 static void statistics(void) {
   void* p[30];
   malloc_statistics_t before = heap_statistics(), peak, after;
@@ -269,9 +318,9 @@ static void statistics(void) {
   }
 }
 
-/* A peak between two calls of malloc_zone_statistics: the maximum may be off by what a cache keeps of the class. */
+/* A peak between two calls of malloc_zone_statistics: the maximum may be off by what a cache keeps, up to 2 MB. */
 static void unseen_peak(void) {
-  enum { BLOCKS = 8000, SIZE = 1008, SLACK = 1 << 17 };
+  enum { BLOCKS = 8000, SIZE = 1008, SLACK = 1 << 21 };
   static void* p[BLOCKS];
   size_t before = heap_statistics().size_in_use, max;
 
@@ -284,13 +333,14 @@ static void unseen_peak(void) {
 }
 
 int main(void) {
+  unseen_peak(); /* first: the larger blocks of the others would hide it */
   sizes();
   aligned();
   aligned_room();
   grow();
   double_free();
   statistics();
-  unseen_peak();
+  classes();
   cleared();
   CHECK(heap_statistics().size_in_use < 100000);
   puts("malloc-blocks: ok");

@@ -3,6 +3,8 @@
 // there and aborts when a block is neither free nor in use.
 #include <errno.h>
 #include <mach/mach.h>
+#include <setjmp.h>
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "malloc-test.h"
@@ -97,7 +99,7 @@ static void use(unsigned id) {
       CHECK(intact(p[k], n[k], id));
       release(p[k]);
     }
-    n[k] = 1 + next_random(&x) % 1200;
+    n[k] = 1 + next_random(&x) % (i % 64 ? 1200 : 9000);
     p[k] = fill(alloc(n[k]), n[k], id);
   }
   for (int k = 0; k < 50; k++)
@@ -279,8 +281,92 @@ static void clear_once(void) {
   counting = 0;
 }
 
+static size_t in_cache;
+static void count_cached(void) {
+  heap_test_held = NULL;
+  heap_test_forked = 1; /* the blocks of the locked cache count as lost meanwhile */
+  heap_statistics();
+  in_cache = heap_test_locked;
+}
+
+/* The number of blocks in the cache of this thread. */
+static size_t cached_blocks(void) {
+  heap_test_held = count_cached;
+  release(alloc(100));
+  heap_test_forked = 1;
+  heap_statistics();
+  return in_cache;
+}
+
+/* A cache that has no block of a class takes a batch of up to 64 blocks and 16 KB from the heap, with their headers. A
+   block of up to 128 KB goes into the cache when it is freed, a larger one does not. */
+static void batches(void) {
+  static const struct {
+    size_t size, batch;
+  } c[] = {{160, 64}, {240, 64}, {496, 32}, {1008, 16}, {2048, 7}, {16384, 1}, {32768, 1}, {131072, 1}, {131073, 0}};
+
+  release(alloc(100));
+  for (unsigned i = 0; i < sizeof c / sizeof *c; i++) {
+    size_t before = cached_blocks();
+    void* p = alloc(c[i].size);
+
+    CHECK(cached_blocks() == before + (c[i].batch ? c[i].batch - 1 : 0));
+    release(p);
+    CHECK(cached_blocks() == before + c[i].batch);
+  }
+}
+
+static sigjmp_buf back;
+static void on_signal(int s) {
+  (void)s;
+  siglongjmp(back, 1);
+}
+
+static int aborts(void* p) {
+  if (sigsetjmp(back, 1))
+    return 1;
+  release(p);
+  return 0;
+}
+
+/* free with the heap checks finds a header that is damaged in one bit. Only another valid size of the block goes
+   unnoticed: the capacity of another class, or other pages of a large block. */
+static void damaged_headers(void) {
+  static const size_t requests[] = {16, 112, 512, 1040, 20000, 32768, 40000, 131072, 200000, (size_t)3 << 20};
+  enum { BITS = 8 * sizeof(size_t), LP64 = BITS == 64 };
+
+  CHECK(signal(SIGABRT, on_signal) != SIG_ERR && signal(SIGSEGV, on_signal) != SIG_ERR);
+  for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++)
+    for (int align = 16; align <= 4096; align += 4080) {
+      void* p;
+      CHECK(posix_memalign(&p, (size_t)align, requests[i]) == 0);
+      size_t* header = (size_t*)((char*)p - 16);
+      int large = LP64 && requests[i] > 32768;
+      int own = header[0] & 2; /* a header for the alignment: nothing in it can change */
+      int first = own ? BITS : large ? 40 : 4, end = large ? 64 : 31;
+
+      CHECK(align == 4096 || !own);
+      for (int bit = 0; bit < 2 * BITS; bit++) {
+        if (bit >= first && bit < end)
+          continue;
+        header[bit / BITS] ^= (size_t)1 << bit % BITS;
+        if (!aborts(p)) {
+          fprintf(stderr, "size %zu, alignment %d: bit %d\n", requests[i], align, bit);
+          CHECK(!"found");
+        }
+        header[bit / BITS] ^= (size_t)1 << bit % BITS;
+      }
+      CHECK(!aborts(p));
+    }
+  signal(SIGABRT, SIG_DFL);
+  signal(SIGSEGV, SIG_DFL);
+  heap_statistics();
+}
+
 int main(void) {
   clear_once();
+  batches();
+  damaged_headers();
   no_memory();
   held_cache(0);
   held_cache(1);

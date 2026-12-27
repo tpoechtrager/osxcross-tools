@@ -83,21 +83,26 @@ struct blk {
 #endif
 #define HEAP_PURGE_ALIGN 0x4000 /* the largest page size of a guest */
 
-/* A cache of free blocks of the classes up to HEAP_SMALL in front of the heap (see cache_try). */
+/* A cache of free blocks of the classes up to HEAP_CARVE in front of the heap (see cache_try). */
 #define HEAP_CACHES 64
 #define HEAP_BATCH 64 /* blocks that a cache takes from the heap at once, with the one for the caller */
 #define HEAP_BATCH_BYTES 0x4000
-#define HEAP_KEEP 512 /* blocks of a class that a cache may keep */
-#define HEAP_KEEP_BYTES 0x10000
+#define HEAP_KEEP 0x200000 /* bytes that a cache may keep, with the headers */
+#ifdef __LP64__
+#define HEAP_CACHE_BINS (HEAP_SMALL / 16 + (HEAP_DARWIN_SMALL / 512 - 2) + 2)
+#else
+#define HEAP_CACHE_BINS (HEAP_SMALL / 16 + 7)
+#endif
 struct heap_cache {
   volatile int lock;
   size_t blocks, bytes; /* in use: allocated from this cache less freed into it, so only the sum of all is meaningful */
   size_t counted;       /* the part of bytes that heap_in_caches contains; under heap_lock */
+  size_t held;             /* bytes of the blocks in bins, with their headers */
   const struct blk* fresh; /* for calloc: the last block above HEAP_CARVE that heap_alloc gave out, 0 if it was used before */
   struct {
     struct blk* first;
     size_t n;
-  } bins[HEAP_SMALL / 16];
+  } bins[HEAP_CACHE_BINS];
 } __attribute__((aligned(128))); /* a cache line of its own, and the one that x86 fetches with it */
 
 #ifdef HEAP_CHECK /* the build for the self tests (heapcheck in build.sh) */
