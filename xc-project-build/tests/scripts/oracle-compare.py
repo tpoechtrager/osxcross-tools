@@ -556,6 +556,11 @@ SKIPPED_ARGUMENT_REGEXES = {
         "does not generate",
 }
 
+# Arguments that Xcode 27.3 passes and the logs of an older Xcode do not
+# have. They are only removed from our command if Apple's lacks them.
+ADDED_BY_XCODE_27 = (("-Xlinker", "-no_warn_duplicate_libraries"),
+                     ("--strip-disallowed-xattrs",))
+
 # The kinds whose order is compared, per target: all steps of one group come
 # before all steps of the next group in both logs.
 ORDERED_KINDS = [
@@ -812,6 +817,19 @@ def order_violations(side):
     return problems
 
 
+def drop_added_arguments(apple, ours):
+    """Our command without the arguments of ADDED_BY_XCODE_27 that Apple's
+    command does not have."""
+    for added in ADDED_BY_XCODE_27:
+        if added[-1] in apple:
+            continue
+        for i in range(len(ours) - len(added) + 1):
+            if tuple(ours[i:i + len(added)]) == added:
+                ours = ours[:i] + ours[i + len(added):]
+                break
+    return ours
+
+
 def diff_commands(apple, ours):
     import difflib
     matcher = difflib.SequenceMatcher(None, apple, ours, autojunk=False)
@@ -937,12 +955,13 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
         a = apple_steps[key]
         o = our_steps[key]
         a_command = drop_skipped_arguments(a["command"])
+        o_command = drop_added_arguments(a_command, o["command"])
         problems = []
         if a["directory"] != o["directory"]:
             problems.append("      cd: apple %s, ours %s" % (a["directory"],
                                                             o["directory"]))
-        if a_command != o["command"]:
-            problems.extend(diff_commands(a_command, o["command"]))
+        if a_command != o_command:
+            problems.extend(diff_commands(a_command, o_command))
         if problems:
             lines.append("    %s %s [%s]:" % (key[1], key[2], key[0]))
             lines.extend(problems)
