@@ -13,7 +13,7 @@ for these platforms:
 - visionOS (device and simulator)
 
 The code can be C, C++, Objective-C, Objective-C++ or assembly, also written by lex and yacc.  
-Swift and Metal are **not** supported.
+Targets for macOS with only [Swift](docs/swift.md) sources can be built too. Metal is **not** supported.
 
 ## Status
 
@@ -125,7 +125,7 @@ OSXCross has an `xcodebuild` of its own, which only answers questions about the 
 
 ## Limits
 
-- **Languages:** a target with Swift, Metal or `mig` (`.defs`) files cannot be built.
+- **Languages:** a target with Metal or `mig` (`.defs`) files, or with Swift and Objective-C, cannot be built.
 - **Resources:** storyboards, `.xib` files and asset catalogs are not compiled, so an app cannot use them.  
   Only the app icon of an asset catalog works.
 - **Tests:** unit test bundles are built, but not run.
@@ -137,6 +137,7 @@ These [open source projects](tests/scripts/real-projects.txt) were built for tes
 | Guide | Covers |
 |---|---|
 | [docs/status.md](docs/status.md) | What works and what does not. |
+| [docs/swift.md](docs/swift.md) | Building Swift targets. |
 | [docs/platforms.md](docs/platforms.md) | Building for iOS and other platforms, and signing. |
 | [docs/installing.md](docs/installing.md) | The actions `install`, `installhdrs` and `archive`. |
 | [docs/xcframeworks.md](docs/xcframeworks.md) | Building with XCFrameworks and creating them. |

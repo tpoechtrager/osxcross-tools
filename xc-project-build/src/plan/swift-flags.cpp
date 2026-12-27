@@ -349,6 +349,11 @@ std::vector<std::string> getSwiftSettingErrors(const settings::Table &table) {
                      "' is unsupported, supported versions are: 4.0, 4.2, "
                      "5.0, 6.0.");
 
+  if (!isYesByDefault(table, "SWIFT_ALLOW_INSTALL_OBJC_HEADER") &&
+      installsSwiftHeader(table))
+    errors.push_back("SWIFT_ALLOW_INSTALL_OBJC_HEADER is not allowed in the "
+                     "current context");
+
   // Library evolution and module interfaces.
   for (const char *name :
        {"BUILD_LIBRARY_FOR_DISTRIBUTION", "SWIFT_ENABLE_LIBRARY_EVOLUTION",
@@ -416,6 +421,13 @@ std::string getSwiftHeaderName(const settings::Table &table) {
   return table.isDefined("SWIFT_OBJC_INTERFACE_HEADER_NAME")
              ? table.get("SWIFT_OBJC_INTERFACE_HEADER_NAME")
              : getSwiftModuleName(table) + "-Swift.h";
+}
+
+bool installsSwiftHeader(const settings::Table &table) {
+  return table.get("WRAPPER_EXTENSION") == "framework" &&
+         !getSwiftHeaderName(table).empty() &&
+         isYesByDefault(table, "SWIFT_INSTALL_MODULE") &&
+         isYesByDefault(table, "SWIFT_INSTALL_OBJC_HEADER");
 }
 
 bool isSwiftWholeModule(const settings::Table &table) {

@@ -24,10 +24,19 @@ namespace harness {
 // Writes the program bin/swiftc, which the fake xcrun runs with the SDK of
 // its --sdk. It answers --version with "Swift version $FAKE_SWIFT_VERSION"
 // (default 6.4) and -print-target-info, and fails with the message of the
-// OSXCross wrapper if $FAKE_NO_SWIFT is set. Every other call writes the
-// outputs that -emit-module-path, -emit-objc-header-path and the
-// -output-file-map name; dependency files list the inputs. All calls go into
-// the tool log as "swiftc <arguments> (SDK <sdk>)".
+// OSXCross wrapper if $FAKE_NO_SWIFT is set. All calls go into the tool log
+// as "swiftc <arguments> (SDK <sdk>)".
+//
+// Every other call writes the module, the header (with the lines of the
+// sources that have @objc) and the objects and dependency files of the
+// -output-file-map. As with the real one, -incremental keeps the objects if
+// there is a build record and no source is newer. Variables of the
+// environment change what it does:
+//
+//   FAKE_FAIL=<name>       fails if a source has that file name, and leaves
+//                          the text "broken" in the objects
+//   FAKE_SWIFT_SKIP=<end>  does not write the files whose names end so
+//   FAKE_HEADER=<path>     one more file for the dependency files
 void makeFakeSwiftc(const std::string &bin, const std::string &log);
 
 } // namespace harness

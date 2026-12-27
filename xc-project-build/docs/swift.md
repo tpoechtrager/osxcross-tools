@@ -1,0 +1,49 @@
+# Swift
+
+- [Requirements](#requirements)
+- [Targets](#targets)
+- [Modules](#modules)
+- [Building again](#building-again)
+- [What stops the build](#what-stops-the-build)
+
+## Requirements
+
+`xcrun --sdk macosx swiftc --version` must find a Swift compiler, and it must be able to read the Swift modules of the SDK.  
+Without one, the build of a target with Swift sources stops with an error. Other targets need no Swift compiler.
+
+To use a certain compiler, pass the build setting `SWIFT_EXEC=<path>`.  
+`SWIFT_VERSION` must be set to 4.0, 4.2, 5.0 or 6.0, as with Xcode.
+
+## Targets
+
+Programs, dynamic and static libraries, frameworks and bundles for macOS can be built if all their sources are Swift.  
+Debug builds compile only the affected files again. Release builds compile the whole module, as the project sets it.
+
+The programs use the Swift libraries of macOS. The deployment target must be macOS 10.14.4 or later,  
+and macOS 12 or later for code with `async`.
+
+## Modules
+
+A target can import the module of another target if it depends on it. The module is written to these places:
+
+| Target | Module |
+|---|---|
+| Framework | `<name>.framework/Modules/<module>.swiftmodule/` |
+| Others | `<module>.swiftmodule/` next to the product |
+
+This also works for a target of another project, even if that project has its own `build/` directory (extension).  
+Xcode finds the module there only if both projects build into the same directory.
+
+## Building again
+
+Run the same command again after a change. A module that changed builds the targets that import it again.  
+After an error, the next build compiles all Swift files of the target.
+
+## What stops the build
+
+These targets stop the build with an error before anything is compiled:
+
+- Swift together with C or Objective-C sources, or with `SWIFT_OBJC_BRIDGING_HEADER`.
+- A Swift framework with a module map for its Objective-C headers.
+- Swift for Mac Catalyst.
+- `BUILD_LIBRARY_FOR_DISTRIBUTION`, sanitizers, macros and C++ interoperability.

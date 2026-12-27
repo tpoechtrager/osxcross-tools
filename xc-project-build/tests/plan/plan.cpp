@@ -82,14 +82,14 @@ void makePlan(const std::string &name, const std::string &targetName,
   }
 
   // As a build of all targets.
-  bool moduleInBuild = false;
+  plan::BuildContext context;
 
   for (const auto &product : products)
-    moduleInBuild |= product.second.definesModule;
+    context.moduleInBuild |= product.second.definesModule;
 
   planned.steps =
       plan::planTarget(planned.project, *target, planned.settings.table,
-                       products, nullptr, moduleInBuild);
+                       products, nullptr, context);
 }
 
 // The arguments of a C compile step in front of -isysroot and behind it,

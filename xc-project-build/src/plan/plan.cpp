@@ -39,6 +39,7 @@
 #include "plan/lex-yacc.h"
 #include "plan/program.h"
 #include "plan/resources.h"
+#include "plan/swift.h"
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
 #include "settings/plist.h"
@@ -55,11 +56,6 @@ std::vector<std::string> getList(const settings::Table &table,
 
 bool isYes(const settings::Table &table, const std::string &name) {
   return table.isYes(name);
-}
-
-// The value of a setting that is YES without one.
-bool isYesByDefault(const settings::Table &table, const std::string &name) {
-  return !table.isDefined(name) || table.isYes(name);
 }
 
 // A directory of a search path setting as Xcode passes it: without ".",
@@ -138,6 +134,10 @@ void addDirectoryTree(const settings::Table &table, const std::string &dir,
 
 } // unnamed namespace
 
+bool isYesByDefault(const settings::Table &table, const std::string &name) {
+  return !table.isDefined(name) || table.isYes(name);
+}
+
 std::vector<std::string> getSearchPaths(const settings::Table &table,
                                         const std::string &setting) {
   std::vector<std::string> dirs;
@@ -213,6 +213,9 @@ std::string getStem(const std::string &path) {
   return dot == std::string::npos ? name : name.substr(0, dot);
 }
 
+// The language of Swift sources, which clang does not compile.
+const char *const Swift = "swift";
+
 // The language of a type of source files for -x, or empty if they are not
 // compiled.
 std::string getLanguageOfType(std::string type) {
@@ -236,6 +239,8 @@ std::string getLanguageOfType(std::string type) {
     return "objective-c++";
   if (type == "sourcecode.asm")
     return "assembler-with-cpp";
+  if (type == "sourcecode.swift")
+    return Swift;
 
   return std::string();
 }
@@ -257,6 +262,8 @@ std::string getLanguage(const project::FileReference &ref) {
     return "objective-c++";
   if (suffix == "s" || suffix == "S")
     return "assembler-with-cpp";
+  if (suffix == "swift")
+    return Swift;
 
   return std::string();
 }
@@ -355,28 +362,12 @@ std::string getChown() {
   return "chown";
 }
 
-// A path in the title of a step: Apple's log escapes whitespace, quotes and
-// backslashes with a backslash, but not other characters that are special
-// to a shell ("names\ (Mac).build").
-std::string getTitlePath(const std::string &path) {
-  std::string out;
-
-  for (char c : path) {
-    if (c == ' ' || c == '\t' || c == '\'' || c == '"' || c == '\\')
-      out += '\\';
-
-    out += c;
-  }
-
-  return out;
-}
-
 struct Planner {
   const project::Project &project;
   const project::Target &target;
   const settings::Table &table;
   const std::map<std::string, graph::TargetProduct> &products;
-  bool moduleInBuild = false;
+  BuildContext context;
   std::vector<Step> steps;
   std::vector<std::string> warnings;
   std::set<std::string> madeDirs;
@@ -557,7 +548,7 @@ struct Planner {
     if (!isYes(t, "CLANG_ENABLE_MODULES"))
       return false;
 
-    return isYes(t, "DEFINES_MODULE") || moduleInBuild;
+    return isYes(t, "DEFINES_MODULE") || context.moduleInBuild;
   }
 
   // With the overlay, the framework headers of the other targets are found
@@ -584,7 +575,9 @@ struct Planner {
     return flags;
   }
 
-  std::vector<std::string> getSearchPathFlags(const settings::Table &t) {
+  // The directories for #include: those of the settings and the ones of
+  // generated files.
+  std::vector<std::string> getHeaderSearchFlags(const settings::Table &t) {
     std::vector<std::string> flags;
     // With ALWAYS_SEARCH_USER_PATHS, which is the default, #include <...>
     // finds the user headers as well.
@@ -623,6 +616,11 @@ struct Planner {
       flags.push_back("-I" + derived);
     }
 
+    return flags;
+  }
+
+  std::vector<std::string> getSearchPathFlags(const settings::Table &t) {
+    std::vector<std::string> flags = getHeaderSearchFlags(t);
     append(flags,
            settings::expandLists(t, "$(PER_ARCH_CFLAGS_$(CURRENT_ARCH)) "
                                     "$(WARNING_CFLAGS) "
@@ -977,7 +975,7 @@ struct Planner {
         if (source.language.empty() || source.path.empty())
           continue;
 
-        if (!language.empty())
+        if (!language.empty() && source.language != Swift)
           source.language = language;
 
         const auto same = [&source](const Source &other) {
@@ -1217,6 +1215,68 @@ struct Planner {
               getStem(object));
   }
 
+  // Runs swiftc once for each architecture, with all Swift sources of the
+  // target, and copies the module and the Objective-C header.
+  void compileSwift(const std::vector<Source> &sources) {
+    std::vector<std::string> archs;
+
+    for (const std::string &arch : getArchs(table)) {
+      const settings::Table archTable = getArchSettings(table, arch);
+      SwiftInputs inputs;
+
+      for (const Source &source : sources) {
+        if (source.language == Swift && isForArch(source, arch))
+          inputs.sources.push_back(
+              {source.path, getObjectPath(archTable, source)});
+      }
+
+      if (inputs.sources.empty())
+        continue;
+
+      inputs.arch = arch;
+      inputs.triple = getTriple(archTable, arch);
+      inputs.headerArguments = getHeaderMapFlags(archTable);
+      append(inputs.headerArguments, getHeaderSearchFlags(archTable));
+      inputs.moduleDirs = context.moduleDirs;
+      inputs.jobs = context.jobs;
+      const std::vector<Step> compile = planSwiftCompile(archTable, inputs);
+      steps.insert(steps.end(), compile.begin(), compile.end());
+      archs.push_back(arch);
+    }
+
+    if (archs.empty())
+      return;
+
+    const std::string header = getSwiftHeaderPath(table);
+
+    if (!header.empty()) {
+      useFrameworkDir(util::getDirName(header));
+      steps.push_back(planSwiftHeader(table, archs, header));
+    }
+
+    const std::string dir = getSwiftModuleDir(table);
+
+    if (dir.empty())
+      return;
+
+    useFrameworkDir(util::getDirName(dir));
+
+    for (const SwiftModuleFile &file : getSwiftModuleFiles(table, archs, dir))
+      addRenamedCopy(file.source, file.destination).usesSwift = true;
+  }
+
+  // For a folder of the framework that gets a file. Other directories are
+  // made by the step that writes into them.
+  void useFrameworkDir(const std::string &dir) {
+    const std::string wrapper = getWrapperDir();
+
+    if (wrapper.empty() || !util::startsWith(dir, wrapper + "/"))
+      return;
+
+    makeLayoutDir(dir);
+    usedDirs.insert(dir);
+  }
+
   // The step of the static analyzer for a file that is compiled with
   // 'command'. Its result is a property list; warnings are printed.
   void analyze(const Source &source, const std::string &arch,
@@ -1363,12 +1423,15 @@ struct Planner {
     std::string objects;
     std::vector<Language> languages;
     bool cxx = false;
+    bool hasSwift = false;
 
     for (const Source &source : sources) {
       if (!isForArch(source, arch))
         continue;
 
-      if (source.language != "object") {
+      if (source.language == Swift) {
+        hasSwift = true;
+      } else if (source.language != "object") {
         Language language = LANGUAGE_C;
         parseLanguage(source.language, language);
         languages.push_back(language);
@@ -1451,6 +1514,11 @@ struct Planner {
       for (const std::string &dir :
            getSearchPaths(archTable, "LIBRARY_SEARCH_PATHS"))
         c.push_back("-L" + dir);
+
+      if (hasSwift) {
+        for (const std::string &dir : getSwiftLibraryDirs(archTable, arch))
+          c.push_back("-L" + dir);
+      }
     }
 
     append(c, getFrameworkFlags(archTable));
@@ -1524,9 +1592,12 @@ struct Planner {
           generate(source);
       }
 
+      compileSwift(sources);
+
       for (const Source &source : sources) {
         for (const std::string &arch : archs) {
-          if (source.language != "object" && isForArch(source, arch))
+          if (source.language != "object" && source.language != Swift &&
+              isForArch(source, arch))
             compile(source, arch);
         }
       }
@@ -1669,6 +1740,19 @@ struct Planner {
     Step &step =
         addStep(kind, getTitlePath(destination) + " " + getTitlePath(source));
     step.command = getCopyCommand(source, dir, phase, framework);
+    step.inputs = {source};
+    step.outputs = {destination};
+    return step;
+  }
+
+  // A step that copies the file source to another name.
+  Step &addRenamedCopy(const std::string &source,
+                       const std::string &destination) {
+    Step &step = addStep("Copy", getTitlePath(destination) + " " +
+                                     getTitlePath(source));
+    step.command = getCopyCommand(source, destination, /*phase=*/false,
+                                  /*framework=*/false);
+    step.command.insert(step.command.end() - 2, "-rename");
     step.inputs = {source};
     step.outputs = {destination};
     return step;
@@ -2103,13 +2187,7 @@ struct Planner {
         file[0] == '/' ? file : util::joinPath(table.get("SRCROOT"), file);
     const std::string copy =
         util::joinPath(table.get("TARGET_TEMP_DIR"), name);
-    Step &step =
-        addStep("Copy", getTitlePath(copy) + " " + getTitlePath(source));
-    step.command = getCopyCommand(source, copy, /*phase=*/false,
-                                  /*framework=*/false);
-    step.command.insert(step.command.end() - 2, "-rename");
-    step.inputs = {source};
-    step.outputs = {copy};
+    addRenamedCopy(source, copy);
     moduleMaps.push_back(copy);
   }
 
@@ -2992,7 +3070,8 @@ struct Planner {
     const std::string overlay = getOverlayPath();
 
     for (Step &step : steps) {
-      if (step.kind != "CompileC" && !util::startsWith(step.kind, "Analyze"))
+      if (step.kind != "CompileC" && step.kind != SwiftCompileKind &&
+          !util::startsWith(step.kind, "Analyze"))
         continue;
 
       append(step.inputs, headers);
@@ -3036,6 +3115,13 @@ struct Planner {
   static bool selectsClang(const project::BuildRule &rule) {
     return util::startsWith(rule.compilerSpec,
                             "com.apple.compilers.llvm.clang");
+  }
+
+  static bool selectsDefault(const project::BuildRule &rule,
+                             const std::string &language) {
+    return language == Swift
+               ? rule.compilerSpec == "com.apple.xcode.tools.swift.compiler"
+               : selectsClang(rule);
   }
 
   static std::string describeRule(const project::BuildRule &rule) {
@@ -3103,9 +3189,10 @@ struct Planner {
         if (path.empty())
           path = ref->second.displayName();
 
-        // Of the other rules, one that selects clang changes nothing for a
-        // file that is compiled with it.
-        const bool compiled = !getLanguage(ref->second).empty();
+        // Of the other rules, one that selects the compiler of a file changes
+        // nothing.
+        const std::string language = getLanguage(ref->second);
+        const bool compiled = !language.empty();
         const project::BuildRule *rule =
             sources ? findBuildRule(type, path) : nullptr;
 
@@ -3116,7 +3203,7 @@ struct Planner {
           }
         }
 
-        if (rule && (!selectsClang(*rule) ||
+        if (rule && (!selectsDefault(*rule, language) ||
                      (!compiled && !util::endsWith(type, ".h")))) {
           Step &step = addStep("Unsupported", getTitlePath(path));
           step.error = "cannot compile " + path + " of type " + type + ": " +
@@ -3195,7 +3282,6 @@ struct Planner {
 
         Step &step = addStep("Unsupported", getTitlePath(path));
         step.error = error;
-        step.usesSwift = type == "sourcecode.swift";
       }
     }
   }
@@ -3238,6 +3324,40 @@ struct Planner {
     step.error = "a unit test bundle needs XCTest.framework, which is not in "
                  "the SDK; add the directory that has it to "
                  "FRAMEWORK_SEARCH_PATHS";
+  }
+
+  // Xcode compiles the two parts of such a target with the declarations of
+  // each other, which is not implemented.
+  void checkMixedSources() {
+    bool hasSwift = false;
+    std::string other;
+
+    for (const Source &source : getSources()) {
+      if (source.language == Swift)
+        hasSwift = true;
+      else if (source.language != "object" &&
+               source.path != getVersionSource() && other.empty())
+        other = source.path;
+    }
+
+    if (!hasSwift)
+      return;
+
+    const std::string bridging = table.get("SWIFT_OBJC_BRIDGING_HEADER");
+    std::string error;
+
+    if (!other.empty())
+      error = "Swift sources together with C or Objective-C sources (" + other +
+              ") are not supported";
+    else if (!bridging.empty())
+      error = "Swift sources with SWIFT_OBJC_BRIDGING_HEADER (" + bridging +
+              ") are not supported";
+    else if (!moduleMaps.empty())
+      error = "Swift sources in a framework with a module map for its "
+              "Objective-C headers are not supported";
+
+    if (!error.empty())
+      addError(target.name, error);
   }
 
   void addError(const std::string &title, const std::string &error) {
@@ -3495,6 +3615,7 @@ struct Planner {
     writeOverlay();
     writeHeaderMaps();
     writeModuleMaps();
+    checkMixedSources();
     writeVersionSource();
     processEntitlements();
 
@@ -3587,9 +3708,9 @@ std::vector<Step>
 planTarget(const project::Project &project, const project::Target &target,
            const settings::Table &table,
            const std::map<std::string, graph::TargetProduct> &products,
-           std::vector<std::string> *warnings, bool moduleInBuild) {
+           std::vector<std::string> *warnings, const BuildContext &context) {
   Planner planner(project, target, table, products);
-  planner.moduleInBuild = moduleInBuild;
+  planner.context = context;
   planner.plan();
 
   if (warnings)
@@ -3663,6 +3784,19 @@ std::string formatStep(const Step &step, const std::string &targetName,
   }
 
   return out + "\n";
+}
+
+std::string getTitlePath(const std::string &path) {
+  std::string out;
+
+  for (char c : path) {
+    if (c == ' ' || c == '\t' || c == '\'' || c == '"' || c == '\\')
+      out += '\\';
+
+    out += c;
+  }
+
+  return out;
 }
 
 std::string quotePlanArgument(const std::string &arg) {

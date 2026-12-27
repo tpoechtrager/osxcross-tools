@@ -39,6 +39,9 @@ std::string getSwiftModuleName(const settings::Table &table);
 // SWIFT_OBJC_INTERFACE_HEADER_NAME, "<module>-Swift.h" by default.
 std::string getSwiftHeaderName(const settings::Table &table);
 
+// Whether that header goes into the public headers of a framework.
+bool installsSwiftHeader(const settings::Table &table);
+
 // Whether swiftc compiles the whole module in one job
 // (-whole-module-optimization) instead of one job for each batch of files.
 bool isSwiftWholeModule(const settings::Table &table);

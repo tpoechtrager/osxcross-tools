@@ -33,6 +33,7 @@
 #include "exec/builtin.h"
 #include "exec/script-tools.h"
 #include "exec/state.h"
+#include "plan/swift.h"
 
 namespace exec {
 namespace {
@@ -259,9 +260,16 @@ std::string getKey(const Target &target, const plan::Step &step) {
     return digest({target.projectName, target.name, "Binary",
                    step.outputs[0]});
 
-  return digest({step.global ? std::string() : target.projectName,
-                 step.global ? std::string() : target.name, step.kind,
-                 step.title});
+  std::vector<std::string> parts = {
+      step.global ? std::string() : target.projectName,
+      step.global ? std::string() : target.name, step.kind, step.title};
+
+  // The title of a Swift step has no path that tells the configurations
+  // apart.
+  if (step.usesSwift)
+    parts.push_back(step.dependencyFile);
+
+  return digest(parts);
 }
 
 // Starts the command of a step that is not built in.
@@ -684,6 +692,16 @@ private:
     return settingsDigests[target] = digest(parts);
   }
 
+  // -j<n> of swiftc, and <n> after its -num-threads: -jobs does not change
+  // what a step makes.
+  static bool isJobCount(const std::string &arg, const std::string &previous) {
+    const std::string number =
+        util::startsWith(arg, "-j") ? arg.substr(2)
+                                    : previous == "-num-threads" ? arg : "";
+    return !number.empty() &&
+           number.find_first_not_of("0123456789") == std::string::npos;
+  }
+
   std::string getSignature(const Node &node) {
     const plan::Step &step = *node.step;
     std::vector<std::string> parts = {step.kind, step.title, step.dir,
@@ -695,7 +713,8 @@ private:
     // Colors do not change what a step makes, so that a build on a
     // terminal and one into a pipe do not run each other's steps again.
     for (const std::string &arg : step.command) {
-      if (arg != "-fcolor-diagnostics" && arg != "-fno-color-diagnostics")
+      if (arg != "-fcolor-diagnostics" && arg != "-fno-color-diagnostics" &&
+          !(step.usesSwift && isJobCount(arg, parts.back())))
         parts.push_back(arg);
     }
 
@@ -983,7 +1002,8 @@ bool writesFiles(const plan::Step &step) {
   for (const char *kind :
        {"CompileC", "Ld", "Libtool", "CreateUniversalBinary",
         "ProcessInfoPlistFile", "WriteAuxiliaryFile",
-        "ProcessProductPackaging", "ProcessProductPackagingDER"}) {
+        "ProcessProductPackaging", "ProcessProductPackagingDER",
+        plan::SwiftCompileKind, plan::SwiftHeaderKind}) {
     if (step.kind == kind)
       return true;
   }

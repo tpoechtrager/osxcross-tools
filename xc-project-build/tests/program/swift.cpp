@@ -84,12 +84,7 @@ TEST("a Swift target without a Swift compiler") {
 
 TEST("a Swift target asks for the compiler of each architecture") {
   const std::string dir = copySwiftProject();
-  const ut::RunResult result =
-      build(dir, {"-alltargets", "SWIFT_VERSION=5.0"});
-  // The sources cannot be compiled yet, and the compiler has no error.
-  CHECK_EQ(result.exitCode, 65);
-  CHECK_CONTAINS(result.out, "error: cannot compile " + dir + "/main.swift");
-  CHECK_NOT_CONTAINS(result.out, "Swift compiler");
+  CHECK_EQ(build(dir, {"-alltargets", "SWIFT_VERSION=5.0"}).exitCode, 0);
   const std::string log = harness::readToolLog("swiftc");
   CHECK_CONTAINS(log, "-target arm64-apple-macos11.0 ");
   CHECK_CONTAINS(log, "-target x86_64-apple-macos11.0 ");
@@ -122,7 +117,11 @@ TEST("the settings of a Swift target") {
     CHECK_CONTAINS(result.err, "** BUILD FAILED **");
   }
 
+  // Nothing was compiled.
+  CHECK_NOT_CONTAINS(harness::readToolLog("swiftc"), "-emit-module");
+
   // A target without Swift sources needs neither.
+  REQUIRE(util::removeTree(harness::toolLog()));
   const ut::RunResult c = build(harness::copyProject("app"),
                                 {"-alltargets", "ARCHS=x86_64"},
                                 {"FAKE_NO_SWIFT=1"});
@@ -139,5 +138,6 @@ TEST("Swift sources cannot be built for Mac Catalyst") {
   CHECK_CONTAINS(result.out,
                  "error: Swift sources cannot be built for Mac Catalyst yet" +
                      Where);
-  CHECK_EQ(harness::readToolLog("swiftc"), "");
+  // Nothing was compiled.
+  CHECK_NOT_CONTAINS(harness::readToolLog("swiftc"), "-emit-module");
 }

@@ -149,16 +149,22 @@ TEST("the fake swiftc writes the outputs of the output file map") {
       "{\"\": {\"dependencies\": \"" + dir + "/m.d\"},\n"
       " \"/s/a.swift\": {\"object\": \"" + dir + "/a.o\",\n"
       "  \"swift-dependencies\": \"" + dir + "/a.swiftdeps\"}}\n"));
+  // The list has backslashes in front of spaces.
+  REQUIRE(ut::writeFile(dir + "/a b.swift", ""));
+  std::string source = dir + "/a b.swift";
+  source.replace(source.find("out dir"), 7, "out\\ dir");
+  source.replace(source.find("a b"), 3, "a\\ b");
+  REQUIRE(ut::writeFile(dir + "/list", source + "\n"));
   std::string output;
   int exitCode = -1;
   REQUIRE(platform::captureOutput(
       {bin + "/swiftc", "-output-file-map", dir + "/map.json",
-       "-emit-module-path", dir + "/mod/m.swiftmodule", "/s/a.swift"},
+       "-emit-module-path", dir + "/mod/m.swiftmodule", "@" + dir + "/list"},
       output, exitCode));
   CHECK_EQ(exitCode, 0);
   CHECK(util::pathExists(dir + "/a.o"));
   CHECK(util::pathExists(dir + "/mod/m.swiftmodule"));
   std::string deps;
   CHECK(ut::readFile(dir + "/m.d", deps));
-  CHECK_EQ(deps, "outputs: /s/a.swift\n");
+  CHECK_EQ(deps, "outputs: " + source + "\n");
 }

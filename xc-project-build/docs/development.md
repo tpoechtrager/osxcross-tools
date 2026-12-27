@@ -30,6 +30,10 @@ A step runs again if its command changed, an output is missing or an input chang
 The inputs include the headers in the dependency files of the compiler and the libraries that the linker read.  
 Another compiler version builds everything again.
 
+- A Swift compile that failed or was interrupted loses the build record of the driver (`.priors`).  
+  The driver would otherwise keep objects that are only half written.
+- The compile step of Swift fails if `swiftc` does not write one of its outputs or the dependency file.
+- `-jobs` is in the arguments of `swiftc`, but does not count as a change.
 - A target is signed again if any of its steps ran.
 - Copies of embedded frameworks run in every build.
 - A script gets copies of its file lists, with settings and relative paths resolved,  
@@ -56,6 +60,9 @@ Those for the simulators, tvOS, watchOS and visionOS use the same rules.
 - **Skipped steps:** the scan and precompilation of modules, SDK stat caches,  
   eager linking stubs and Launch Services registration, `ValidateEmbeddedBinary` and the  
   generated `Info.plist` part of ExtensionKit extensions.
+- **Swift** is one step for each architecture. Xcode runs the jobs of the driver itself, so that a target  
+  can start as soon as the modules that it imports are there. Here it starts after the targets that it depends on.  
+  Explicitly built modules, constant values, the index store and `-save-temps` are left out.
 - **Host apps of test bundles** are signed again after the bundle is built into them.
 - **lex and yacc** are the programs of the host. Without `lex` or `yacc` in `PATH`, `flex` and `bison -y` run.
 - **`COPY_PHASE_STRIP`** strips with `strip -D -S`, without the `-no_atom_info` of Apple's `strip`.

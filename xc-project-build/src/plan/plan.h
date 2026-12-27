@@ -109,6 +109,9 @@ std::vector<std::string> getArchs(const settings::Table &table);
 settings::Table getArchSettings(const settings::Table &table,
                                 const std::string &arch);
 
+// The value of a setting that is YES without one.
+bool isYesByDefault(const settings::Table &table, const std::string &name);
+
 // The directories of a search path setting. An entry that ends with
 // "/**" stands for its directory and all directories below it; as in
 // Apple's log of searchpaths, these are relative to the project directory,
@@ -116,18 +119,30 @@ settings::Table getArchSettings(const settings::Table &table,
 std::vector<std::string> getSearchPaths(const settings::Table &table,
                                         const std::string &setting);
 
+// What a target needs to know of the other targets of the build.
+struct BuildContext {
+  // A target of the build graph has DEFINES_MODULE.
+  bool moduleInBuild = false;
+  // How many programs run at the same time, for a compiler with jobs of its
+  // own.
+  int jobs = 1;
+  // Where the products of the targets are that this one depends on, also
+  // through others, if that is not its own BUILT_PRODUCTS_DIR: swiftc looks
+  // for the modules that it imports there.
+  std::vector<std::string> moduleDirs;
+};
+
 // The steps of a target. products describes all targets of the project
 // for the header maps. warnings (if given) gets the warnings of Xcode
 // about the target, which its log shows before the result of the build,
 // such as that of a framework with DEFINES_MODULE without its umbrella
-// header. moduleInBuild says whether a target of the build graph has
-// DEFINES_MODULE.
+// header.
 std::vector<Step>
 planTarget(const project::Project &project, const project::Target &target,
            const settings::Table &table,
            const std::map<std::string, graph::TargetProduct> &products,
            std::vector<std::string> *warnings = nullptr,
-           bool moduleInBuild = false);
+           const BuildContext &context = BuildContext());
 
 // The headers and the module map that a target copies into its product,
 // as pairs of the path in the product and the file it comes from. The
@@ -144,6 +159,11 @@ getProductHeaders(const project::Project &project,
 // end.
 std::string formatStep(const Step &step, const std::string &targetName,
                        const std::string &projectName);
+
+// A path in the title of a step: Apple's log escapes whitespace, quotes and
+// backslashes with a backslash, but not other characters that are special
+// to a shell ("names\ (Mac).build").
+std::string getTitlePath(const std::string &path);
 
 // An argument as the build log shows it: a backslash before characters
 // that a shell would interpret, such as spaces and '='. Not the quoting of

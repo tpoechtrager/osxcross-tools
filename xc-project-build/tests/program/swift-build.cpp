@@ -1,0 +1,347 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+
+// Builds of targets with Swift sources, with the fake swiftc of
+// harness/swift.h. In the project swift, run (a tool) imports Kit (a
+// framework), which imports Lib (a static library) and Dep, a static library
+// of a project with its own build directory. A build rule of Lib generates
+// a Swift source and a header.
+
+#include <ctime>
+#include <string>
+#include <vector>
+
+#include <fcntl.h>
+#include <pwd.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "common/base/util/file.h"
+#include "harness/program.h"
+#include "harness/toolchain.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+typedef std::vector<std::string> Args;
+
+ut::RunResult run(const std::string &dir, const Args &args,
+                  const Args &env = {}) {
+  const std::string bin = ut::tmpDir() + "/bin";
+
+  // A new swiftc would make its steps run again.
+  if (!util::pathExists(bin))
+    REQUIRE(harness::makeFakeToolchain() == bin);
+
+  // Installed files get the owner USER, and only the user itself can be that.
+  const struct passwd *user = getpwuid(getuid());
+  REQUIRE(user);
+  Args environment = {"PATH=" + bin + ":/usr/bin:/bin",
+                      std::string("USER=") + user->pw_name};
+  environment.insert(environment.end(), env.begin(), env.end());
+  return harness::runProgram(args, dir, environment);
+}
+
+// Builds a target and what it depends on.
+ut::RunResult build(const std::string &dir, const std::string &target,
+                    const Args &more = {}, const Args &env = {}) {
+  Args args = {"-target", target};
+  args.insert(args.end(), more.begin(), more.end());
+  return run(dir, args, env);
+}
+
+const Args DebugArm64 = {"-configuration", "Debug", "ARCHS=arm64"};
+
+// The runs of swiftc, as "<target> <architecture>;".
+std::string getCompiled(const std::string &log) {
+  const std::string kind = "SwiftDriver\\ Compilation ";
+  std::string compiled;
+
+  for (size_t i = log.find(kind); i != std::string::npos;
+       i = log.find(kind, i)) {
+    i += kind.size();
+    const size_t space = log.find(' ', i);
+    const size_t arch = log.find(" normal ", i) + 8;
+    compiled += log.substr(i, space - i) + " " +
+                log.substr(arch, log.find(' ', arch) - arch) + ";";
+  }
+
+  return compiled;
+}
+
+bool hasSteps(const std::string &log) {
+  return log.find(" (in target '") != std::string::npos;
+}
+
+void edit(const std::string &file, const std::string &from,
+          const std::string &to) {
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  REQUIRE(text.find(from) != std::string::npos);
+  text.replace(text.find(from), from.size(), to);
+  REQUIRE(ut::writeFile(file, text));
+}
+
+// Sets the modification time of a file, in seconds from now.
+void setTime(const std::string &path, int seconds) {
+  struct timespec times[2];
+  times[0].tv_sec = times[1].tv_sec = time(nullptr) + seconds;
+  times[0].tv_nsec = times[1].tv_nsec = 0;
+  REQUIRE(utimensat(AT_FDCWD, path.c_str(), times, 0) == 0);
+}
+
+std::string getContent(const std::string &path) {
+  std::string text;
+  REQUIRE(ut::readFile(path, text));
+  return text;
+}
+
+} // unnamed namespace
+
+TEST("Swift targets are built, and not built again") {
+  const std::string dir = harness::copyProject("swift");
+
+  for (const char *configuration : {"Debug", "Release"}) {
+    ut::Context context(configuration);
+    const ut::RunResult result =
+        build(dir, "run", {"-configuration", configuration});
+    CHECK_EQ(result.err, "");
+    REQUIRE(result.exitCode == 0);
+
+    for (const char *step :
+         {"Dep arm64;", "Dep x86_64;", "Lib arm64;", "Lib x86_64;",
+          "Kit arm64;", "Kit x86_64;", "run arm64;", "run x86_64;"})
+      CHECK_CONTAINS(getCompiled(result.out), step);
+
+    CHECK(util::isRegularFile(dir + "/build/" + configuration + "/run"));
+  }
+
+  // The configurations have the same titles for the steps, but not the same
+  // state.
+  for (const char *configuration : {"Debug", "Release", "Debug"}) {
+    ut::Context context(configuration);
+    // -jobs is in the arguments of swiftc.
+    const ut::RunResult result =
+        build(dir, "run", {"-configuration", configuration, "-jobs", "3"});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK(!hasSteps(result.out));
+  }
+}
+
+TEST("the places of Swift modules and headers") {
+  const std::string dir = harness::copyProject("swift");
+  const ut::RunResult result = build(dir, "run", DebugArm64);
+  REQUIRE(result.exitCode == 0);
+  const std::string products = dir + "/build/Debug";
+  const std::string triple = "/arm64-apple-macos.swiftmodule";
+
+  for (const char *path :
+       {"/Lib.swiftmodule", "/run.swiftmodule",
+        "/Kit.framework/Versions/A/Modules/Kit.swiftmodule",
+        // Through the links of the framework.
+        "/Kit.framework/Modules/Kit.swiftmodule"})
+    CHECK(util::isRegularFile(products + path + triple));
+
+  CHECK(util::isRegularFile(dir + "/Dep/build/Debug/Dep.swiftmodule" +
+                            triple));
+  CHECK(!util::pathExists(products + "/Kit.swiftmodule"));
+  CHECK(util::isRegularFile(products + "/Kit.framework/Headers/Kit-Swift.h"));
+  CHECK(util::isRegularFile(dir + "/build/swift.build/Debug/Lib.build/"
+                                  "DerivedSources/Lib-Swift.h"));
+
+  // Only the targets that need Dep look into the products of its project.
+  const std::string log = harness::readToolLog("swiftc");
+  const std::string other =
+      "-I " + dir + "/Dep/build/Debug -F " + dir + "/Dep/build/Debug ";
+
+  for (const std::string name : {"Lib", "Kit", "run"}) {
+    ut::Context context(name);
+    const size_t start = log.find(" -module-name " + name + " ");
+    REQUIRE(start != std::string::npos);
+    const std::string line = log.substr(start, log.find('\n', start) - start);
+    const bool needs = name == "Kit" || name == "run";
+    CHECK_EQ(line.find(other) != std::string::npos, needs);
+  }
+
+  // The linker finds the libraries that the objects name.
+  CHECK_CONTAINS(harness::readToolLog("clang"), "/swift/macosx -L");
+}
+
+TEST("the generated files of a build rule are inputs of the Swift compile") {
+  const std::string dir = harness::copyProject("swift");
+  const Args args = {"-target", "Lib", "-configuration", "Debug",
+                     "ARCHS=arm64", "-jobs", "8"};
+  // The step starts only when both are there, and it lists the source.
+  edit(dir + "/swift.xcodeproj/project.pbxproj", "script = \"",
+       "script = \"sleep 0.3\\n");
+  ut::RunResult result = run(dir, args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK(result.out.find("RuleScriptExecution") <
+        result.out.find("SwiftDriver"));
+  const std::string temp = dir + "/build/swift.build/Debug/Lib.build";
+  CHECK_CONTAINS(getContent(temp + "/Objects-normal/arm64/Lib.SwiftFileList"),
+                 temp + "/DerivedSources/Number.swift\n");
+  CHECK_CONTAINS(getContent(temp + "/Objects-normal/arm64/Lib.LinkFileList"),
+                 temp + "/Objects-normal/arm64/Number.o\n");
+
+  // Also if the rule makes only the header.
+  edit(dir + "/swift.xcodeproj/project.pbxproj",
+       "$(DERIVED_FILE_DIR)/$(INPUT_FILE_BASE).swift",
+       "$(DERIVED_FILE_DIR)/$(INPUT_FILE_BASE).txt");
+  REQUIRE(util::removeTree(dir + "/build"));
+  result = run(dir, args);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(result.out.find("RuleScriptExecution") <
+        result.out.find("SwiftDriver"));
+
+  REQUIRE(ut::writeFile(dir + "/Lib/Number.txt", "33\n"));
+  setTime(dir + "/Lib/Number.txt", -50);
+  result = run(dir, args);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(getCompiled(result.out), "Lib arm64;");
+}
+
+TEST("a file that a Swift module was made from makes its step run again") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string header = dir + "/imported.h";
+  REQUIRE(ut::writeFile(header, "\n"));
+  setTime(header, -100);
+  const Args env = {"FAKE_HEADER=" + header};
+
+  for (const char *configuration : {"Debug", "Release"}) {
+    ut::Context context(configuration);
+    const Args args = {"-configuration", configuration, "ARCHS=arm64"};
+    REQUIRE(build(dir, "Lib", args, env).exitCode == 0);
+    CHECK(!hasSteps(build(dir, "Lib", args, env).out));
+    setTime(header, configuration == std::string("Debug") ? -90 : -80);
+    CHECK_EQ(getCompiled(build(dir, "Lib", args, env).out), "Lib arm64;");
+  }
+}
+
+TEST("an unchanged Swift header is not written again") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string header =
+      dir + "/build/swift.build/Debug/Lib.build/DerivedSources/Lib-Swift.h";
+  REQUIRE(build(dir, "Lib", DebugArm64).exitCode == 0);
+  setTime(header, -100);
+  int64_t before = 0, after = 0;
+  REQUIRE(util::getModificationTime(header, before));
+
+  REQUIRE(ut::writeFile(dir + "/Lib/B.swift", "func b() -> Int { 5 }\n"));
+  setTime(dir + "/Lib/B.swift", -50);
+  ut::RunResult result = build(dir, "Lib", DebugArm64);
+  CHECK_EQ(getCompiled(result.out), "Lib arm64;");
+  REQUIRE(util::getModificationTime(header, after));
+  CHECK_EQ(after, before);
+
+  REQUIRE(ut::writeFile(dir + "/Lib/B.swift", "@objc func b() {}\n"));
+  setTime(dir + "/Lib/B.swift", -40);
+  REQUIRE(build(dir, "Lib", DebugArm64).exitCode == 0);
+  CHECK_CONTAINS(getContent(header), "@objc func b()");
+}
+
+TEST("a build after a failed Swift compile starts from scratch") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string object =
+      dir + "/build/swift.build/Debug/Lib.build/Objects-normal/arm64/A.o";
+
+  // The first build fails, and one after a good one.
+  for (const int seconds : {-50, -40}) {
+    ut::Context context(std::to_string(seconds));
+    setTime(dir + "/Lib/B.swift", seconds);
+    const ut::RunResult failed =
+        build(dir, "Lib", DebugArm64, {"FAKE_FAIL=B.swift"});
+    CHECK_EQ(failed.exitCode, 65);
+    CHECK_CONTAINS(failed.out, "B.swift:1:1: error: fake failure\n");
+    CHECK_NOT_CONTAINS(failed.out, "Libtool");
+
+    CHECK_EQ(build(dir, "Lib", DebugArm64).exitCode, 0);
+    CHECK_EQ(getContent(object), "object\n");
+  }
+}
+
+TEST("a Swift compile that does not write an output") {
+  const std::string dir = harness::copyProject("swift");
+
+  for (const char *file : {"/A.o", "/Lib.swiftdoc", "-emit-module.d"}) {
+    ut::Context context(file);
+    const ut::RunResult result = build(
+        dir, "Lib", DebugArm64, {std::string("FAKE_SWIFT_SKIP=") + file});
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.out, "error: the command did not write ");
+    CHECK_CONTAINS(result.out, std::string(file) + "\n");
+    REQUIRE(util::removeTree(dir + "/build"));
+  }
+}
+
+TEST("an installed Swift framework") {
+  const std::string dir = harness::copyProject("swift");
+  Args args = DebugArm64;
+  args.push_back("DSTROOT=" + dir + "/dst");
+  args.push_back("INSTALL_PATH=/L");
+  args.push_back("install");
+  const ut::RunResult result = build(dir, "Kit", args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK(util::isRegularFile(
+      dir + "/dst/L/Kit.framework/Versions/A/Modules/Kit.swiftmodule/"
+            "arm64-apple-macos.swiftmodule"));
+  // Where the targets that import it look; that of a library stays there.
+  CHECK(util::isRegularFile(dir + "/build/Debug/Lib.swiftmodule/"
+                                  "arm64-apple-macos.swiftmodule"));
+  CHECK(!util::pathExists(dir + "/dst/L/Lib.swiftmodule"));
+}
+
+TEST("targets with Swift that cannot be built yet") {
+  const std::string dir = harness::copyProject("swift");
+  ut::RunResult result = build(dir, "mixed", DebugArm64);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out,
+                 "error: Swift sources together with C or Objective-C sources "
+                 "(" + dir + "/mixed/Parser.m) are not supported (in target "
+                 "'mixed' from project 'swift')\n");
+  CHECK(!util::pathExists(dir + "/build"));
+
+  // Sources with the same name have objects of their own.
+  Args dry = DebugArm64;
+  dry.push_back("-dry-run");
+  result = build(dir, "mixed", dry);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_NOT_CONTAINS(result.out, "/Parser.o");
+  CHECK_CONTAINS(result.out, "/Parser-");
+
+  Args bridging = DebugArm64;
+  bridging.push_back("SWIFT_OBJC_BRIDGING_HEADER=b.h");
+  result = build(dir, "Lib", bridging);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "error: Swift sources with "
+                             "SWIFT_OBJC_BRIDGING_HEADER (b.h) are not "
+                             "supported");
+}
+
+TEST("a Swift target with a version source") {
+  const std::string dir = harness::copyProject("swift");
+  Args args = DebugArm64;
+  args.push_back("VERSIONING_SYSTEM=apple-generic");
+  args.push_back("CURRENT_PROJECT_VERSION=7");
+  const ut::RunResult result = build(dir, "Kit", args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const std::string objects =
+      dir + "/build/swift.build/Debug/Kit.build/Objects-normal/arm64/";
+  CHECK_EQ(getContent(objects + "Kit.LinkFileList"),
+           objects + "Kit_vers.o\n" + objects + "Kit.o\n");
+}

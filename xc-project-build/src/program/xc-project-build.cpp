@@ -557,11 +557,27 @@ void checkDeploymentTarget(const build::TargetSettings &settings,
       target.name + "' from project '" + target.projectName + "')");
 }
 
+// The targets that the target depends on, also through others.
+std::vector<size_t> getAllDependencies(const graph::Graph &targetGraph,
+                                       size_t target) {
+  std::vector<size_t> dependencies = targetGraph.nodes[target].dependencies;
+
+  for (size_t i = 0; i < dependencies.size(); ++i) {
+    for (size_t other : targetGraph.nodes[dependencies[i]].dependencies) {
+      if (std::find(dependencies.begin(), dependencies.end(), other) ==
+          dependencies.end())
+        dependencies.push_back(other);
+    }
+  }
+
+  return dependencies;
+}
+
 // The targets to build with their dependencies, in build order, with
 // their settings and steps. Prints warnings; false after printing an
 // error.
 bool makeTargets(const project::Container &container,
-                 const Selection &selection,
+                 const Selection &selection, int jobs,
                  std::vector<exec::Target> &targets) {
   std::vector<graph::Root> roots;
 
@@ -617,7 +633,9 @@ bool makeTargets(const project::Container &container,
       products;
   std::set<std::string> globalSteps;
   std::map<size_t, size_t> positions; // graph node -> index in targets
-  const bool moduleInBuild = std::any_of(
+  plan::BuildContext context;
+  context.jobs = jobs;
+  context.moduleInBuild = std::any_of(
       nodeSettings.begin(), nodeSettings.end(),
       [](const build::TargetSettings &settings) {
         return settings.table.isYes("DEFINES_MODULE");
@@ -651,13 +669,21 @@ bool makeTargets(const project::Container &container,
     // with nested).
     std::map<std::string, graph::TargetProduct> nodeProducts = products[key];
 
-    for (size_t dependency : node.dependencies) {
+    context.moduleDirs.clear();
+
+    for (size_t dependency : getAllDependencies(targetGraph, index)) {
       const graph::Node &other = targetGraph.nodes[dependency];
+      const settings::Table &table = nodeSettings[dependency].table;
+      const std::string dir = table.get("BUILT_PRODUCTS_DIR");
+      std::vector<std::string> &dirs = context.moduleDirs;
+
+      if (!dir.empty() && dir != settings.table.get("BUILT_PRODUCTS_DIR") &&
+          std::find(dirs.begin(), dirs.end(), dir) == dirs.end())
+        dirs.push_back(dir);
 
       if (other.project == node.project)
         continue;
 
-      const settings::Table &table = nodeSettings[dependency].table;
       graph::TargetProduct &product = nodeProducts[other.target->id];
       product.productName = table.get("PRODUCT_NAME");
       product.productPath = build::getProductPath(table);
@@ -668,7 +694,7 @@ bool makeTargets(const project::Container &container,
 
     for (const plan::Step &step :
          plan::planTarget(*node.project, *node.target, settings.table,
-                          nodeProducts, &target.warnings, moduleInBuild)) {
+                          nodeProducts, &target.warnings, context)) {
       // A step of the whole build is planned by every target that needs it.
       if (!step.global || globalSteps.insert(step.kind + step.title).second)
         target.steps.push_back(step);
@@ -852,11 +878,21 @@ bool writeCompileCommands(const Options &options,
   return false;
 }
 
+// How many commands run at the same time.
+int getJobs(const Options &options) {
+  const long count = sysconf(_SC_NPROCESSORS_ONLN);
+
+  if (options.jobs > 0)
+    return options.jobs;
+
+  return count > 0 ? static_cast<int>(count) : 1;
+}
+
 int dryRun(const Options &options, const project::Container &container,
            const Selection &selection, CompileCommands &commands) {
   std::vector<exec::Target> targets;
 
-  if (!makeTargets(container, selection, targets) ||
+  if (!makeTargets(container, selection, getJobs(options), targets) ||
       !writeCompileCommands(options, targets, commands))
     return FAILED;
 
@@ -877,11 +913,6 @@ int dryRun(const Options &options, const project::Container &container,
                    std::cout, failures);
   printTargetWarnings(targets);
   return SUCCEEDED;
-}
-
-int getProcessorCount() {
-  const long count = sysconf(_SC_NPROCESSORS_ONLN);
-  return count > 0 ? static_cast<int>(count) : 1;
 }
 
 // The files and folders that the projects list, which clean keeps. Products
@@ -985,7 +1016,7 @@ int runActions(const Options &options, const project::Container &container,
 
   exec::Options execOptions;
   execOptions.quiet = options.quiet;
-  execOptions.jobs = options.jobs > 0 ? options.jobs : getProcessorCount();
+  execOptions.jobs = getJobs(options);
   const char *codesign = getenv("CODESIGN");
 
   if (codesign && *codesign)
@@ -1012,7 +1043,8 @@ int runActions(const Options &options, const project::Container &container,
 
     // Planned after the first pre-actions, which may write sources or file
     // lists.
-    if (targets.empty() && !makeTargets(container, selection, targets))
+    if (targets.empty() &&
+        !makeTargets(container, selection, execOptions.jobs, targets))
       return FAILED;
 
     if (action == "clean") {

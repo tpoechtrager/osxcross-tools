@@ -299,6 +299,15 @@ TEST("settings that stop the build of Swift sources") {
             "4.2, 5.0, 6.0."},
         Row{{"Catalyst", {{"IS_MACCATALYST", "YES"}}},
             "Swift sources cannot be built for Mac Catalyst yet"},
+        // Measured with Xcode 27.3.
+        Row{{"header of a framework",
+             {{"SWIFT_ALLOW_INSTALL_OBJC_HEADER", "NO"},
+              {"WRAPPER_EXTENSION", "framework"}}},
+            "SWIFT_ALLOW_INSTALL_OBJC_HEADER is not allowed in the current "
+            "context"},
+        Row{{"header of a tool",
+             {{"SWIFT_ALLOW_INSTALL_OBJC_HEADER", "NO"}}},
+            ""},
         Row{{"distribution", {{"BUILD_LIBRARY_FOR_DISTRIBUTION", "YES"}}},
             "BUILD_LIBRARY_FOR_DISTRIBUTION is 'YES'"},
         Row{{"C++", {{"SWIFT_OBJC_INTEROP_MODE", "objcxx"}}},
