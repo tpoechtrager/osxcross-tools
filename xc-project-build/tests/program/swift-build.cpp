@@ -186,6 +186,45 @@ TEST("the places of Swift modules and headers") {
   CHECK_CONTAINS(harness::readToolLog("clang"), "/swift/macosx -L");
 }
 
+// Measured with Xcode 27.3.
+TEST("two targets with one Swift module") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string project = dir + "/swift.xcodeproj/project.pbxproj";
+  const std::string name = "PRODUCT_NAME = \"$(TARGET_NAME)\";";
+  // The settings for Debug of Lib and mixed.
+  const struct {
+    const char *id;
+    const char *arch;
+  } configurations[] = {{"0DE02AF6865144091716C174", "arm64"},
+                        {"F9002ABC20A6E5741D48E4EC", "x86_64"}};
+  std::string text = getContent(project);
+
+  for (const auto &configuration : configurations) {
+    const size_t start =
+        text.find(name, text.find(std::string(configuration.id) + " = {"));
+    REQUIRE(start != std::string::npos);
+    text.insert(start, std::string("SWIFT_MODULE_NAME = Same; ARCHS = ") +
+                           configuration.arch + "; ");
+  }
+
+  REQUIRE(ut::writeFile(project, text));
+  const Args args = {"-target", "mixed", "-configuration", "Debug"};
+  ut::RunResult result = build(dir, "Lib", args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const std::string module = dir + "/build/Debug/Same.swiftmodule/";
+  CHECK(util::isRegularFile(module + "arm64-apple-macos.swiftmodule"));
+  CHECK(util::isRegularFile(module + "x86_64-apple-macos.swiftmodule"));
+
+  edit(project, "ARCHS = x86_64;", "ARCHS = \"arm64 x86_64\";");
+  result = build(dir, "Lib", args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "error: Multiple commands produce '" + module +
+                                 "arm64-apple-macos.swiftmodule': target "
+                                 "'mixed' and target 'Lib'\n");
+  CHECK_EQ(getCompiled(result.out), "");
+}
+
 TEST("the link of Swift objects") {
   const std::string dir = harness::copyProject("swift");
   Args args = DebugArm64;

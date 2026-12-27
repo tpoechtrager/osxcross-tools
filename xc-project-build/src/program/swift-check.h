@@ -23,9 +23,9 @@ namespace program {
 
 // The checks before a build for the targets with Swift sources: their
 // settings (plan::getSwiftSettingErrors()) and a Swift compiler for each
-// architecture that has some, and that no Swift module comes from an
-// XCFramework and from somewhere else. Prints the errors to stdout; false if
-// there are some.
+// architecture that has some, that no Swift module comes from an XCFramework
+// and from somewhere else, and that no two targets write the same file of one.
+// Prints the errors to stdout; false if there are some.
 bool checkSwift(const std::vector<exec::Target> &targets);
 
 } // namespace program

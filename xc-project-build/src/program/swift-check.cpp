@@ -45,13 +45,15 @@ std::vector<std::string> getSwiftArchs(const exec::Target &target) {
 
 // A .swiftmodule directory that an XCFramework and another XCFramework or
 // target write into: their files would replace each other, or make a module
-// of two libraries.
+// of two libraries. Of two targets, only a file that both write is an error:
+// Xcode lets them build one module for different architectures.
 bool checkModuleProducers(const std::vector<exec::Target> &targets) {
   struct Producer {
     std::string xcframework; // empty for a target
     std::string target;
   };
   std::map<std::string, Producer> producers;
+  std::map<std::string, const exec::Target *> writers; // targets, by file
   std::set<std::string> reported;
 
   for (const exec::Target &target : targets) {
@@ -72,17 +74,26 @@ bool checkModuleProducers(const std::vector<exec::Target> &targets) {
         const auto first = producers.insert(std::make_pair(dir, producer));
         const Producer &other = first.first->second;
 
-        if (other.xcframework == producer.xcframework ||
-            !reported.insert(dir).second)
-          continue;
-
         const auto name = [](const Producer &p) {
           return p.xcframework.empty() ? "target '" + p.target + "'"
                                        : "'" + p.xcframework + "'";
         };
-        std::cout << "error: Multiple commands produce '" << dir
-                  << "': " << name(other) << " and " << name(producer)
-                  << "\n";
+        const auto report = [&](const std::string &path,
+                                const std::string &first) {
+          if (reported.insert(dir).second)
+            std::cout << "error: Multiple commands produce '" << path
+                      << "': " << first << " and " << name(producer) << "\n";
+        };
+
+        if (other.xcframework != producer.xcframework) {
+          report(dir, name(other));
+        } else if (producer.xcframework.empty()) {
+          const exec::Target *writer =
+              writers.insert(std::make_pair(output, &target)).first->second;
+
+          if (writer != &target)
+            report(output, "target '" + writer->name + "'");
+        }
       }
     }
   }

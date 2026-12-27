@@ -111,5 +111,6 @@ These targets stop the build with an error before anything is compiled:
 - A script phase after Compile Sources that writes the module map or a header which the Swift code imports.
 - A framework with Objective-C headers whose `SWIFT_MODULE_NAME` is not its `PRODUCT_MODULE_NAME`, as with Xcode.
 - A header of the framework or an output of a script with the path of the generated `Name-Swift.h`, as with Xcode.
+- Two targets that write the module of the same name for the same architecture into one products directory, as with Xcode.
 - Swift for Mac Catalyst.
 - Sanitizers, macros and C++ interoperability.
