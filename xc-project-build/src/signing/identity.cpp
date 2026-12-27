@@ -72,7 +72,7 @@ bool hasCertificate(const profile::Profile &profile,
 // The certificates of the profile that the selector names, the newest first.
 std::vector<x509::Certificate>
 getCandidates(const IdentityRequest &request) {
-  identity::Purpose purpose;
+  identity::Purpose purpose = identity::DEVELOPMENT;
   const bool generic = getGenericPurpose(request.selector, purpose);
   const std::string lower = util::asciiLower(request.selector);
   std::vector<x509::Certificate> found;

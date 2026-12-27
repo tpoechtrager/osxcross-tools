@@ -93,7 +93,7 @@ bool checkSigner(const cms::SignedData &data, const TrustSettings &settings,
 
 // A date of the XML property list, "2026-12-27T08:00:00Z".
 bool parseDate(const plist::Value &value, int64_t &seconds) {
-  util::CivilTime time = {};
+  util::CivilTime time = util::CivilTime();
   int year = 0;
   char zone = 0;
 
