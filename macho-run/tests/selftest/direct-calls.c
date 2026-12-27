@@ -34,7 +34,8 @@ static pthread_t main_thread;
 static int clocks, woken, yields;
 
 static long count_clock(long kind, long time[2]) {
-  clocks += pthread_equal(pthread_self(), main_thread);
+  if (pthread_equal(pthread_self(), main_thread))
+    clocks++;
   return real_clock(kind, time);
 }
 
@@ -47,7 +48,8 @@ static long count_wake(volatile void* addr, long n) {
 }
 
 static long count_yield(void) {
-  yields += pthread_equal(pthread_self(), main_thread);
+  if (pthread_equal(pthread_self(), main_thread))
+    yields++;
   return real_yield();
 }
 
@@ -95,7 +97,9 @@ int main(void) {
     usleep(100);
   CHECK(woken == direct && pthread_join(t, NULL) == 0);
 
-  // The unlock wakes the thread that waits. A real thread needs no yield for it.
+  // The unlock wakes the thread that waits. A real thread needs no yield for it. Only the wake shows that the thread did
+  // wait, so a round counts if there was one. Nothing guarantees that the other thread gets that far within a
+  // millisecond, but not 1000 times in a row is a fault. Without the direct functions, one round shows that it works.
   for (int waited = 0, i = 0; !waited; i++) {
     CHECK(i < 1000 && pthread_mutex_lock(&m) == 0);
     asking = 0;

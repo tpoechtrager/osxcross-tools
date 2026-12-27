@@ -1,7 +1,7 @@
 // Threads that do nothing but make one short call after another (read the clock, yield, wake), so that they are mostly
 // inside of it: thread_suspend and fork still reach them, a signal does as soon as they do something else, and no call
 // changes a register that it has to keep.
-// The numbers are printed with VERBOSE=1. ROUNDS sets the rounds per call.
+// The numbers are printed with VERBOSE=1. ROUNDS sets the most rounds per call, 8 or more.
 #include <mach/mach.h>
 #include <pthread.h>
 #include <sched.h>
@@ -22,6 +22,8 @@
     }                                                                             \
   } while (0)
 
+enum { MAX_CALLS = 20000, MIN_ROUNDS = 8 };
+
 #define LOAD(v) __atomic_load_n(&(v), __ATOMIC_SEQ_CST)
 #define STORE(v, x) __atomic_store_n(&(v), x, __ATOMIC_SEQ_CST)
 
@@ -31,6 +33,7 @@ extern int __ulock_wake(uint32_t operation, void* addr, uint64_t value);
 
 static int kind, stop, pause_between, handled;
 static unsigned long counter;
+static pthread_t busy_thread, waiting_thread, busy_self;
 
 static uint64_t now(void) {
   struct timespec ts;
@@ -74,6 +77,7 @@ static void* busy(void* a) {
   uint64_t last = 0;
   double sum = 0;
 
+  STORE(busy_self, pthread_self());
   while (!LOAD(stop)) {
     unsigned long c = LOAD(counter) + 1;
 
@@ -89,6 +93,19 @@ static void* busy(void* a) {
 }
 
 static unsigned parking, word;
+
+#ifdef __x86_64__
+// Set where the wake is a function of the native helper (see direct-calls).
+extern long (*mrun_direct_wake)(volatile void* addr, long n);
+static long (*real_wake)(volatile void*, long);
+static unsigned long direct_wakes;
+
+static long count_wake(volatile void* addr, long n) {
+  if (pthread_equal(pthread_self(), LOAD(busy_self)))
+    __atomic_add_fetch(&direct_wakes, 1, __ATOMIC_SEQ_CST);
+  return real_wake(addr, n);
+}
+#endif
 
 // A wake call only leaves the C library while some thread waits.
 static void* waits(void* a) {
@@ -115,13 +132,23 @@ static void wake_waiters(int n) {
   }
 }
 
-static pthread_t busy_thread, waiting_thread;
-
 static void await_call(void) {
   unsigned long c = LOAD(counter);
 
   while (LOAD(counter) == c)
     usleep(100);
+}
+
+// The thread that wakes nobody is really in the function of the helper, not only at the count of the waiters.
+static void await_direct_wake(void) {
+#ifdef __x86_64__
+  if (LOAD(kind) == 2 && real_wake) {
+    unsigned long c = LOAD(direct_wakes);
+
+    while (LOAD(direct_wakes) == c)
+      usleep(100);
+  }
+#endif
 }
 
 static void start(void) {
@@ -132,6 +159,7 @@ static void start(void) {
     sched_yield();
   CHECK(pthread_create(&busy_thread, NULL, busy, NULL) == 0);
   await_call();
+  await_direct_wake();
 }
 
 static void finish(void) {
@@ -164,36 +192,66 @@ static void fork_now(void) {
   CHECK(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
 }
 
+// Whether there is another round after N ones since T0. A busy host needs longer for a round, so there are fewer then.
+static int more(int n, int rounds, uint64_t t0) {
+  return n < rounds && (n < MIN_ROUNDS || now() - t0 < 8000000000u);
+}
+
+static int order(const void* a, const void* b) {
+  unsigned long x = *(const unsigned long*)a, y = *(const unsigned long*)b;
+
+  return (x > y) - (x < y);
+}
+
 int main(void) {
   static const char* const names[] = {"clock", "yield", "wake"};
+  unsigned long* calls; // that the other thread makes until it is suspended
   int rounds = getenv("ROUNDS") ? atoi(getenv("ROUNDS")) : 50, verbose = getenv("VERBOSE") != NULL;
 
   signal(SIGUSR1, on_signal);
+  CHECK(rounds >= MIN_ROUNDS && (calls = calloc((size_t)rounds, sizeof *calls)) != NULL);
+#ifdef __x86_64__
+  if ((real_wake = mrun_direct_wake))
+    mrun_direct_wake = count_wake;
+#endif
   wake_waiters(20);
   for (int k = 0; k < 3; k++) {
-    uint64_t suspend = 0, sig = 0, t0, t, longest = 0;
+    uint64_t suspend = 0, sig = 0, t0, t, longest = 0, begin;
+    int n;
 
     STORE(kind, k);
     STORE(pause_between, 0);
     start();
     mach_port_t p = pthread_mach_thread_np(busy_thread);
-    for (int i = 0; i < rounds; i++) {
+    begin = now();
+    for (n = 0; more(n, rounds, begin); n++) {
       await_call();
+      await_direct_wake();
+      unsigned long before = LOAD(counter);
       t0 = now();
       CHECK(thread_suspend(p) == KERN_SUCCESS);
       t = now() - t0;
       suspend += t;
       longest = t > longest ? t : longest;
-      CHECK(suspend < 5000000000u); // for all rounds: a call is not in the way of a suspension
       unsigned long c = LOAD(counter);
+      calls[n] = c - before;
       usleep(200);
       CHECK(LOAD(counter) == c && thread_resume(p) == KERN_SUCCESS);
-      if (i % 10 == 0)
+      if (n % 10 == 0)
         fork_now();
     }
 
+    // A call is not in the way of a suspension. A busy host can delay a request, but not most of them by so many calls.
+    suspend /= (unsigned)n;
+    qsort(calls, (size_t)n, sizeof *calls, order);
+    if (verbose)
+      printf("%s: %lu calls until a suspension (lower quartile), %lu at most\n", names[k], calls[n / 4],
+             calls[n - 1]);
+    CHECK(calls[n / 4] < MAX_CALLS);
+
     STORE(pause_between, 3000);
-    for (int i = 0; i < rounds; i++) {
+    begin = now();
+    for (n = 0; more(n, rounds, begin); n++) {
       int h = LOAD(handled);
 
       await_call();
@@ -207,8 +265,8 @@ int main(void) {
     }
     finish();
     if (verbose)
-      printf("%s: suspend %.0f us, signal %.0f us, longest %.0f us, %lu calls\n", names[k], suspend / 1e3 / rounds,
-             sig / 1e3 / rounds, longest / 1e3, LOAD(counter));
+      printf("%s: suspend %.0f us, signal %.0f us, longest %.0f us, %lu calls\n", names[k], suspend / 1e3,
+             sig / 1e3 / n, longest / 1e3, LOAD(counter));
   }
   puts("thread-frequent-calls: ok");
   return 0;

@@ -610,7 +610,8 @@ thread-suspend thread-suspend 0 -- --timeout 120"
 # thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
 TABLE="$TABLE
 thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"
-# The functions of the native helper that replace system calls (mrun_direct): x86_64 programs with real threads have them.
+# The functions of the native helper that replace system calls (mrun_direct). Only the x86_64 runtime has the pointers to
+# them, and they are set for programs with real threads.
 if [ $KIND = x86_64 ]; then
   TABLE="$TABLE
 direct-calls direct-calls 0 -- --timeout 120$([ $REAL = 1 ] && echo " --env EXPECT=direct")"
