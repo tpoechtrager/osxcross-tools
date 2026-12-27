@@ -47,6 +47,19 @@ TEST("a memory source reads inside its range and refuses the rest") {
   CHECK(!source.read(1, buffer, SIZE_MAX, error));
 }
 
+TEST("a buffer source keeps its bytes and refuses what is outside") {
+  const archive::BufferSource source(numbers(100));
+  CHECK_EQ(source.size(), 100u);
+
+  uint8_t buffer[10];
+  std::string error;
+  REQUIRE(source.read(90, buffer, 10, error));
+  CHECK_EQ(buffer[0], 90);
+  CHECK(!source.read(91, buffer, 10, error));
+  CHECK(!error.empty());
+  CHECK(!source.read(UINT64_MAX, buffer, 1, error));
+}
+
 TEST("a slice reads a window of its base") {
   std::vector<uint8_t> bytes = numbers(100);
   archive::MemorySource base(bytes);

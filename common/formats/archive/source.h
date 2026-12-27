@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace archive {
@@ -53,6 +54,22 @@ public:
 private:
   const uint8_t *data;
   size_t length;
+};
+
+// Bytes that the source keeps, with the checks of MemorySource.
+class BufferSource : public Source {
+public:
+  explicit BufferSource(std::vector<uint8_t> bytes)
+      : bytes(std::move(bytes)) {}
+
+  uint64_t size() const override { return bytes.size(); }
+  bool read(uint64_t offset, uint8_t *buffer, size_t size,
+            std::string &error) const override {
+    return MemorySource(bytes).read(offset, buffer, size, error);
+  }
+
+private:
+  std::vector<uint8_t> bytes;
 };
 
 // A part of another source, which must outlive it. The window must be inside

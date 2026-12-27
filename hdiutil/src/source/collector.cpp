@@ -68,22 +68,6 @@ std::string getSourceName(const std::string &path) {
   return name;
 }
 
-// A small attribute value.
-class OwnedSource : public archive::Source {
-public:
-  explicit OwnedSource(const std::vector<uint8_t> &value) : value(value) {}
-
-  uint64_t size() const override { return value.size(); }
-
-  bool read(uint64_t offset, uint8_t *buffer, size_t count,
-            std::string &error) const override {
-    return archive::MemorySource(value).read(offset, buffer, count, error);
-  }
-
-private:
-  std::vector<uint8_t> value;
-};
-
 class Collector : public platform::TreeVisitor {
 public:
   Collector(const CollectOptions &options, Collection &collection,
@@ -289,7 +273,7 @@ private:
       source = std::make_shared<AttributeSource>(cache, path, name,
                                                  value.size());
     else
-      source = std::make_shared<OwnedSource>(value);
+      source = std::make_shared<archive::BufferSource>(value);
 
     if (name == ResourceForkName) {
       // Only files have a resource fork.

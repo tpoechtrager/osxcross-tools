@@ -38,22 +38,6 @@ const size_t HeaderSize = 92;
 
 typedef std::vector<uint8_t> Bytes;
 
-class OwnedSource : public archive::Source {
-public:
-  explicit OwnedSource(const Bytes &bytes) : bytes(bytes) {}
-
-  uint64_t size() const override { return bytes.size(); }
-
-  bool read(uint64_t offset, uint8_t *buffer, size_t count,
-            std::string &) const override {
-    memcpy(buffer, bytes.data() + offset, count);
-    return true;
-  }
-
-private:
-  Bytes bytes;
-};
-
 // The 16 stored bytes of "48465300-0000-11aa-aa11-00306543ecac".
 bool parseGuid(const std::string &text, uint8_t *out) {
   util::Bytes bytes;
@@ -133,7 +117,7 @@ void addPart(Disk &disk, const std::string &name, uint64_t sector,
 }
 
 const archive::Source &own(Disk &disk, const Bytes &bytes) {
-  disk.owned.push_back(std::make_shared<OwnedSource>(bytes));
+  disk.owned.push_back(std::make_shared<archive::BufferSource>(bytes));
   return *disk.owned.back();
 }
 
