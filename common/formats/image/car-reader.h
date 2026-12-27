@@ -17,6 +17,8 @@
 // Reads compiled asset catalogs (Assets.car, see car.h) and checks them: the
 // fields with a known value, the lengths, and that the key format, the
 // appearances, the facets, the masks and the icon sizes match the renditions.
+// Not checked: blocks that nothing refers to, and that the padding between the
+// blocks is zero. tests/scripts/car-check.py checks both.
 //
 // The rules come from files of actool of Xcode 27.3 for macOS, iOS, Mac
 // Catalyst, tvOS, watchOS and visionOS. Files of other versions can differ and
@@ -91,9 +93,10 @@ public:
 
   // Reads the pixels of a bitmap, its rows without padding, or the bytes of
   // data; for colors and icon sizes, their record in the file. 'decoded' is
-  // false and 'data' empty for what is not supported: pixels in chunks or with
-  // another compression than those of CarCompression, vector images, and links
-  // to an atlas. The headers of such pixels are checked.
+  // false for what is not supported: pixels in chunks or with another
+  // compression than those of CarCompression, vector images, and links to an
+  // atlas. 'data' is then the content as it is stored. Of such pixels only the
+  // envelope and the lengths of the chunks are checked.
   bool readData(const CarRendition &rendition, util::Bytes &data, bool &decoded,
                 std::string &error) const;
 
@@ -109,6 +112,7 @@ private:
   bool checkFormat(std::string &error) const;
   bool readAppearances(std::string &error);
   bool readFacets(std::string &error);
+  bool checkIdentifiers(std::string &error) const;
   bool readMasks(std::string &error);
   bool checkIcons(std::string &error) const;
 
@@ -121,8 +125,10 @@ private:
 };
 
 // Describes the whole file as text, one line for each rendition, with a hash of
-// its data. The lines are the same as those of tests/scripts/car-check.py.
-// Fails if the data of a rendition is damaged.
+// its data ("data="), or of the content as it is stored if it cannot be decoded
+// ("stored="). The lines are the same as those of tests/scripts/car-check.py.
+// Fails if readData() fails, so damage in content that is not decoded only
+// shows as another hash.
 bool dumpCar(const CarReader &reader, std::string &text, std::string &error);
 
 } // namespace image

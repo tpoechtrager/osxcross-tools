@@ -32,7 +32,6 @@ namespace {
 using namespace car;
 
 const size_t MaxAttributes = 32;
-const size_t MaxKeyLength = 4096; // the longest name of an asset
 
 struct Platform {
   const char *name;
@@ -141,6 +140,42 @@ bool readTlvs(const util::Bytes &data, size_t end, std::vector<CarTlv> &tlvs) {
   return true;
 }
 
+// The values that are the same in every file of actool, for the TLVs that a
+// rendition has. The slice of a converted .icon file can be larger than the
+// image, so the positions of slices are not checked.
+bool checkTlvs(const CarRendition &rendition, unsigned pixels) {
+  const uint32_t opacity = pixels == PIXELS_NONE ? 0 : FullOpacity;
+  for (const CarTlv &tlv : rendition.tlvs) {
+    const util::Bytes &value = tlv.value;
+    bool valid = true;
+    switch (tlv.tag) {
+    case TLV_SLICES:
+      valid = value.size() >= 4 &&
+              value.size() - 4 == uint64_t(16) * getNumber(value, 0);
+      break;
+    case TLV_METRICS:
+      valid = value.size() == 28 && hasNumbers(value, 0, {1, 0, 0, 0, 0});
+      // JPEG and HEIF images have their size only here and in the slice.
+      if (pixels != PIXELS_PHOTO)
+        valid =
+            valid && hasNumbers(value, 20, {rendition.width, rendition.height});
+      break;
+    case TLV_BLEND:
+      valid = value.size() == 8 && hasNumbers(value, 0, {0, opacity});
+      break;
+    case TLV_ORIENTATION:
+      valid = value.size() == 4 && hasNumbers(value, 0, {1});
+      break;
+    case TLV_ROW_SIZE:
+      valid = value.size() == 4;
+      break;
+    }
+    if (!valid)
+      return false;
+  }
+  return true;
+}
+
 bool hasTags(const std::vector<CarTlv> &tlvs,
              const std::vector<uint32_t> &tags) {
   return tlvs.size() == tags.size() &&
@@ -178,7 +213,8 @@ bool readColor(const util::Bytes &data, CarColor &color) {
   if (!length || data.size() - end < 12 || data.size() - end - 12 != length)
     return false;
   color.systemName.assign(data.begin() + end + 12, data.end());
-  return util::isUTF8(color.systemName);
+  return isAscii(color.systemName) &&
+         color.systemName.find('\0') == std::string::npos;
 }
 
 bool readSizes(const util::Bytes &data, std::vector<CarIconSize> &sizes) {
@@ -204,7 +240,7 @@ bool readType(const util::Bytes &value, std::string &type) {
   return value.size() > 8 &&
          hasNumbers(value, 0, {static_cast<uint32_t>(value.size() - 8), 0}) &&
          value.back() == 0 && readText(value, 8, value.size() - 8, type) &&
-         type.size() == value.size() - 9;
+         isAscii(type) && type.size() == value.size() - 9;
 }
 
 bool readRendition(const util::Bytes &data, CarRendition &rendition,
@@ -273,6 +309,8 @@ bool readRendition(const util::Bytes &data, CarRendition &rendition,
                     layout != 1020 && layout != 1021))
     return fail("wrong scale");
 
+  if (!checkTlvs(rendition, pixels))
+    return fail("wrong value of a TLV");
   const std::vector<CarTlv> &tlvs = rendition.tlvs;
   const bool noImage = !rendition.width && !rendition.height &&
                        !rendition.space && !rendition.flags && scale == 1;
@@ -280,8 +318,6 @@ bool readRendition(const util::Bytes &data, CarRendition &rendition,
     const util::Bytes content(data.begin() + rendition.offset, data.end());
     if (!noImage || rendition.scale ||
         !hasTags(tlvs, {TLV_BLEND, TLV_ORIENTATION}) ||
-        tlvs[0].value != util::Bytes(8) || tlvs[1].value.size() != 4 ||
-        !hasNumbers(tlvs[1].value, 0, {1}) ||
         !(layout == LAYOUT_COLOR ? readColor(content, rendition.color)
                                  : readSizes(content, rendition.sizes)))
       return fail(layout == LAYOUT_COLOR ? "invalid color"
@@ -297,6 +333,9 @@ bool readRendition(const util::Bytes &data, CarRendition &rendition,
         rendition.scale != scale * 100u ||
         rendition.space != findPixelInfo(&data[24])->space)
       return fail("invalid header of a bitmap");
+    if (!isValidSize(*findPixelInfo(&data[24]), rendition.width,
+                     rendition.height))
+      return fail("the bitmap is too large");
     if (!hasTags(tlvs,
                  atlas
                      ? std::vector<uint32_t>{TLV_SLICES, TLV_BLEND,
@@ -305,8 +344,6 @@ bool readRendition(const util::Bytes &data, CarRendition &rendition,
                                              TLV_ORIENTATION, TLV_ROW_SIZE}) ||
         tlvs.back().value.size() != 4)
       return fail("wrong TLVs of a bitmap");
-    // The slice of a converted .icon file can be larger than the image, so
-    // their positions are not checked.
     if (tlvs[0].value.size() != 4 + 16 * info->slices ||
         !hasNumbers(tlvs[0].value, 0, {info->slices}))
       return fail("wrong number of slices");
@@ -399,8 +436,7 @@ bool readPixels(const CarRendition &rendition, const PixelInfo &info,
     error = "the rows are too short";
     return false;
   }
-  if (rendition.height > MaxCarDimension ||
-      uint64_t(stride) * rendition.height > MaxCarBitmapSize) {
+  if (uint64_t(stride) * rendition.height > MaxCarBitmapSize) {
     error = "the bitmap is too large";
     return false;
   }
@@ -408,14 +444,8 @@ bool readPixels(const CarRendition &rendition, const PixelInfo &info,
   if (compression == CAR_GZIP) {
     BytesInput input(data.data() + at, length);
     LimitedSink sink(size);
-    if (!compress::decodeGzipStream(input, sink, error)) {
+    if (!compress::decodeGzipMember(input, sink, error)) {
       error = "gzip: " + error;
-      return false;
-    }
-    // The decoder ignores bytes after the stream, which ends with the size.
-    if (!hasNumbers(data, data.size() - 4,
-                    {static_cast<uint32_t>(sink.bytes.size())})) {
-      error = "gzip: more than one stream";
       return false;
     }
     pixels.swap(sink.bytes);
@@ -466,8 +496,20 @@ bool CarReader::readTree(const char *name, archive::BomTree &tree,
     error = std::string("the catalog has no ") + name;
     return false;
   }
-  if (!store.readTree(block, MaxKeyLength, tree, error)) {
+  if (!store.readTree(block, MaxFacetName, tree, error)) {
     error = std::string(name) + ": " + error;
+    return false;
+  }
+  // Keys of the same length are repeated in the nodes, so that a lookup does
+  // not need their blocks.
+  bool sameLength = !tree.inlineKeys && !tree.entries.empty();
+  for (const archive::BomTreeEntry &entry : tree.entries)
+    sameLength = sameLength && entry.key.size() == tree.entries[0].key.size();
+  const size_t length = sameLength ? tree.entries[0].key.size() : 0;
+  if (!tree.keyedHead ||
+      (!tree.inlineKeys &&
+       tree.keyLength != (length ? static_cast<int32_t>(length) : -1))) {
+    error = std::string(name) + ": the keys are not repeated in the nodes";
     return false;
   }
   return true;
@@ -620,9 +662,15 @@ bool CarReader::readAppearances(std::string &error) {
 
 bool CarReader::readFacets(std::string &error) {
   std::set<std::pair<uint16_t, uint16_t>> parts; // with their identifier
-  for (const CarRendition &rendition : renditions)
-    parts.insert(std::make_pair(getValue(rendition.key, CAR_IDENTIFIER),
-                                getValue(rendition.key, CAR_PART)));
+  for (const CarRendition &rendition : renditions) {
+    const uint16_t identifier = getValue(rendition.key, CAR_IDENTIFIER);
+    // Only an atlas belongs to no asset.
+    if (!identifier && rendition.layout != LAYOUT_ATLAS) {
+      error = "rendition " + rendition.name + ": no identifier";
+      return false;
+    }
+    parts.insert(std::make_pair(identifier, getValue(rendition.key, CAR_PART)));
+  }
 
   archive::BomTree tree;
   if (!readTree("FACETKEYS", tree, error))
@@ -664,6 +712,29 @@ bool CarReader::readFacets(std::string &error) {
       error = "no facet has the identifier " + std::to_string(part.first);
       return false;
     }
+  return checkIdentifiers(error);
+}
+
+bool CarReader::checkIdentifiers(std::string &error) const {
+  // For each hash the names that have it, as NFC in the order of their bytes.
+  std::map<uint16_t, std::map<std::string, uint16_t>> hashes;
+  for (const CarFacet &facet : facets) {
+    const std::string name = composeCarName(facet.name);
+    if (decomposeCarName(name) != facet.name) {
+      error = "the name of a facet is not decomposed: " + facet.name;
+      return false;
+    }
+    hashes[hashCarName(name)][name] = facet.identifier;
+  }
+  // The first name of a collision has the hash. It is not known how actool
+  // chooses the numbers of the others.
+  for (const auto &hash : hashes) {
+    const auto &first = *hash.second.begin();
+    if (first.second != hash.first) {
+      error = "wrong identifier of the facet " + first.first;
+      return false;
+    }
+  }
   return true;
 }
 
@@ -723,34 +794,51 @@ bool CarReader::readMasks(std::string &error) {
 }
 
 bool CarReader::checkIcons(std::string &error) const {
+  // An identifier, an idiom, a subtype and the index of a size.
   const auto getGroup = [](const CarRendition &rendition, uint16_t index) {
-    std::vector<uint16_t> group;
-    for (uint16_t attribute :
-         {CAR_IDENTIFIER, CAR_IDIOM, CAR_SUBTYPE, CAR_APPEARANCE})
-      group.push_back(getValue(rendition.key, attribute));
-    group.push_back(index);
-    return group;
+    return std::vector<uint16_t>{getValue(rendition.key, CAR_IDENTIFIER),
+                                 getValue(rendition.key, CAR_IDIOM),
+                                 getValue(rendition.key, CAR_SUBTYPE), index};
   };
-  std::map<std::vector<uint16_t>, std::vector<const CarRendition *>> icons;
-  for (const CarRendition &rendition : renditions)
-    if (getValue(rendition.key, CAR_PART) == PartIcon)
-      icons[getGroup(rendition, getValue(rendition.key, CAR_DIMENSION2))]
-          .push_back(&rendition);
-  for (const CarRendition &rendition : renditions)
-    for (const CarIconSize &size : rendition.sizes) {
-      const auto found = icons.find(getGroup(rendition, size.index));
-      bool valid = found != icons.end();
-      if (valid)
-        for (const CarRendition *icon : found->second) {
-          // Half a point is left out of the sizes: 83.5 points are 83.
-          const uint16_t scale = getValue(icon->key, CAR_SCALE);
-          valid = valid && icon->width / scale == size.width &&
-                  icon->height / scale == size.height;
-        }
-      if (!valid) {
-        error = "the icons of " + rendition.name + " do not match its sizes";
+  std::map<std::vector<uint16_t>, std::pair<CarIconSize, std::string>> sizes;
+  for (const CarRendition &rendition : renditions) {
+    if (!rendition.sizes.empty() && getValue(rendition.key, CAR_APPEARANCE)) {
+      error = "the icon sizes of " + rendition.name + " have an appearance";
+      return false;
+    }
+    for (const CarIconSize &size : rendition.sizes)
+      if (!sizes
+               .insert(std::make_pair(getGroup(rendition, size.index),
+                                      std::make_pair(size, rendition.name)))
+               .second) {
+        error = "the icon sizes of " + rendition.name + " are not unique";
         return false;
       }
+  }
+
+  // The icons of all appearances share the sizes, and each size has an icon
+  // without an appearance.
+  std::set<std::vector<uint16_t>> found;
+  for (const CarRendition &rendition : renditions) {
+    if (getValue(rendition.key, CAR_PART) != PartIcon)
+      continue;
+    const auto size = sizes.find(
+        getGroup(rendition, getValue(rendition.key, CAR_DIMENSION2)));
+    // Half a point is left out of the sizes: 83.5 points are 83.
+    const uint16_t scale = getValue(rendition.key, CAR_SCALE);
+    if (size == sizes.end() ||
+        rendition.width / scale != size->second.first.width ||
+        rendition.height / scale != size->second.first.height) {
+      error = "the icon " + rendition.name + " has none of the icon sizes";
+      return false;
+    }
+    if (!getValue(rendition.key, CAR_APPEARANCE))
+      found.insert(size->first);
+  }
+  for (const auto &size : sizes)
+    if (!found.count(size.first)) {
+      error = "an icon size of " + size.second.second + " has no icon";
+      return false;
     }
   return true;
 }
@@ -779,22 +867,27 @@ bool CarReader::readData(const CarRendition &rendition, util::Bytes &data,
 
   const LayoutInfo *info = findLayout(rendition.layout);
   const PixelInfo *pixels = findPixelInfo(&block[24]);
-  if (info && info->slices && pixels)
-    return readPixels(rendition, *pixels, block, data, decoded, error) ||
-           fail(error);
+  if (info && info->slices && pixels) {
+    if (!readPixels(rendition, *pixels, block, data, decoded, error))
+      return fail(error);
+    if (!decoded)
+      data.assign(block.begin() + rendition.offset, block.end());
+    return true;
+  }
 
   size_t start = rendition.offset;
-  if (rendition.layout != LAYOUT_COLOR &&
-      rendition.layout != LAYOUT_ICON_SIZES) {
-    if (!hasTag(block, start, "DWAR"))
-      return rendition.layout != LAYOUT_DATA || fail("invalid data");
+  decoded =
+      rendition.layout == LAYOUT_COLOR || rendition.layout == LAYOUT_ICON_SIZES;
+  if (!decoded && hasTag(block, start, "DWAR")) {
     if (block.size() - start < 12 || getNumber(block, start + 4) > 1 ||
         getNumber(block, start + 8) != block.size() - start - 12)
       return fail("the length of the data does not match");
     start += 12;
+    decoded = true;
+  } else if (rendition.layout == LAYOUT_DATA) {
+    return fail("invalid data");
   }
   data.assign(block.begin() + start, block.end());
-  decoded = true;
   return true;
 }
 
@@ -885,7 +978,8 @@ bool dumpCar(const CarReader &reader, std::string &text, std::string &error) {
              std::to_string(rendition.width) + "x" +
              std::to_string(rendition.height) + "@" +
              std::to_string(rendition.scale) + " " + format +
-             " space=" + std::to_string(rendition.space) + " data=" +
+             " space=" + std::to_string(rendition.space) +
+             (decoded ? " data=" : " stored=") +
              util::toHex(crypto::hash(crypto::SHA256, data)).substr(0, 16) +
              " name=" + quote(rendition.name);
     if (!rendition.type.empty())

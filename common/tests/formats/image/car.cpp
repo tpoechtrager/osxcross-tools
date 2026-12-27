@@ -610,7 +610,8 @@ TEST("the script finds one wrong value in a catalog") {
   check(envelope + 4, 1, image + "chunk");
   check(envelope + 12, file[envelope + 12] + 1, image + "size of the envelope");
   check(envelope + 16 + 9, 255, image + "gzip header");
-  check(rendition + 12, 51, image + "bytes of a row");
+  check(rendition + 12, 51, image + "TLV of the metrics");
+  check(envelope - 4, 199, image + "bytes of a row");
   check(rendition + 28, 2, image + "color space");
   check(rendition + 4 + 4, 1, image + "flags 0x1");
   // The number of the dark appearance, in its table.

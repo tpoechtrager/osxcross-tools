@@ -13,6 +13,8 @@
 
 #include "common/formats/image/car-reader.h"
 
+#include <algorithm>
+#include <functional>
 #include <random>
 #include <string>
 #include <utility>
@@ -21,9 +23,11 @@
 #include "common/base/util/bytes.h"
 #include "common/formats/archive/bom-store.h"
 #include "common/formats/archive/source.h"
+#include "common/formats/compress/gzip.h"
 #include "common/formats/compress/sink.h"
 #include "common/formats/image/car-names.h"
 #include "common/tests/harness/car-check.h"
+#include "common/tests/harness/car-edit.h"
 #include "common/tests/harness/car-sample.h"
 #include "common/tests/harness/mutate.h"
 #include "test-framework/test.h"
@@ -182,7 +186,7 @@ TEST("wrong fields of a catalog are refused") {
   check(start, 'X', "invalid header of a rendition");
   check(start + 4, 2, where + "invalid header");
   check(start + 8, 1, where + "unknown flags");
-  check(start + 12, 0, where + "invalid header of a bitmap");
+  check(start + 12, 0, where + "wrong value of a TLV");
   check(start + 20, 200, where + "invalid header of a bitmap");
   check(start + 24, 'X', where + "wrong pixel format");
   check(start + 36, 13, where + "unknown layout 13");
@@ -191,7 +195,7 @@ TEST("wrong fields of a catalog are refused") {
   check(start + 168, 1, where + "the lengths do not match");
   check(start + 184, 3, where + "wrong TLVs of a bitmap");
   check(start + 188, 255, where + "invalid TLVs");
-  check(start + 192, 2, where + "wrong number of slices");
+  check(start + 192, 2, where + "wrong value of a TLV");
   check(envelope, 'X', where + "invalid envelope of the pixels");
   check(envelope + 4, 4, where + "unknown flags of the pixels");
   check(envelope + 4, 1, where + "the lengths of the pixels do not match");
@@ -215,8 +219,8 @@ TEST("wrong fields of a catalog are refused") {
   const size_t list = getOffset(file, sizes.block) + sizes.offset;
   check(list + 8, 1, "rendition AppIcon: invalid icon sizes");
   check(list + 20, 2, "rendition AppIcon: invalid icon sizes");
-  check(list + 20, 3, "the icons of AppIcon do not match its sizes");
-  check(list + 12, 17, "the icons of AppIcon do not match its sizes");
+  check(list + 20, 3, "the icon image16.png has none of the icon sizes");
+  check(list + 12, 17, "the icon image16.png has none of the icon sizes");
   const CarRendition &data = find(reader, 1000, "CoreStructuredImage");
   const size_t content = getOffset(file, data.block) + data.offset;
   check(content + 8, 1,
@@ -267,6 +271,27 @@ TEST("pixels in chunks and with another compression are not decoded") {
   changed[envelope + 8] = 4;
   CHECK_EQ(read(changed, &listing), "");
   CHECK_CONTAINS(listing, " undecoded=1\n");
+  CHECK_CONTAINS(listing, " stored=");
+  CHECK_EQ(harness::checkCar(changed).listing, listing);
+  {
+    const archive::MemorySource source(changed);
+    CarReader reader(source);
+    std::string error;
+    REQUIRE(reader.open(error));
+    util::Bytes data;
+    bool decoded = true;
+    CHECK(reader.readData(reader.getRenditions()[0], data, decoded, error));
+    CHECK(!decoded);
+    CHECK(data == util::Bytes(changed.begin() + envelope,
+                              changed.begin() + envelope + 16 + 24));
+  }
+  // Damage is not found, but it changes the listing.
+  std::string other;
+  util::Bytes damagedPixels = changed;
+  damagedPixels[envelope + 39] = 1;
+  CHECK_EQ(read(damagedPixels, &other), "");
+  CHECK(other != listing);
+  CHECK_EQ(harness::checkCar(damagedPixels).listing, other);
 
   changed[envelope + 4] = 1;
   changed[envelope + 12] = 1;
@@ -290,8 +315,12 @@ TEST("rows with padding are read without it") {
   for (size_t i = 0; i < pixels.size(); ++i)
     pixels[i] = static_cast<uint8_t>(i);
   size_t rendition = 0;
-  util::Bytes file = makeRaw(3, 2, pixels, rendition);
-  file[rendition + 12] = 2;
+  harness::CarEditor editor(makeRaw(3, 2, pixels, rendition));
+  harness::CarRenditionRecord record(editor.renditions[0].value);
+  record.setSize(2, 2);
+  editor.renditions[0].value = record.join();
+  const util::Bytes file = editor.write();
+  CHECK_EQ(harness::checkCar(file).error, "");
   const archive::MemorySource source(file);
   CarReader reader(source);
   std::string error;
@@ -302,6 +331,315 @@ TEST("rows with padding are read without it") {
   CHECK(decoded);
   CHECK(data ==
         (util::Bytes{0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19}));
+}
+
+namespace {
+
+// The errors of the reader and of the script, which are empty for a valid file.
+void checkBoth(const util::Bytes &file, const std::string &error,
+               const std::string &scriptError) {
+  CHECK_EQ(read(file), error);
+  CHECK_EQ(harness::checkCar(file).error, scriptError);
+}
+
+void change(harness::CarRecord &record,
+            const std::function<void(harness::CarRenditionRecord &)> &edit) {
+  harness::CarRenditionRecord rendition(record.value);
+  edit(rendition);
+  record.value = rendition.join();
+}
+
+void appendNumbers(util::Bytes &bytes, const std::vector<uint32_t> &numbers) {
+  for (uint32_t number : numbers) {
+    bytes.resize(bytes.size() + 4);
+    util::writeLE32(&bytes[bytes.size() - 4], number);
+  }
+}
+
+} // unnamed namespace
+
+TEST("a catalog that was taken apart is still valid") {
+  for (CarProfile profile : {CAR_MACOS, CAR_IOS})
+    checkBoth(harness::CarEditor(harness::makeCarSample(profile)).write(), "",
+              "");
+}
+
+TEST("the trees of a catalog repeat keys of the same length") {
+  harness::CarEditor editor(harness::makeCarSample(CAR_IOS));
+  // The names of the facets have different lengths.
+  for (const std::string tree : {"FACETKEYS", "RENDITIONS"})
+    checkBoth(editor.write(tree),
+              tree + ": the keys are not repeated in the nodes",
+              tree + ": head");
+
+  // A head that says that the lengths differ, for a leaf without copies.
+  const util::Bytes file = editor.write("RENDITIONS");
+  const archive::MemorySource source(file);
+  archive::BomStoreReader store(source);
+  std::string error;
+  REQUIRE(store.open(16, error));
+  archive::BomStoreWriter writer({16, 256, 8});
+  for (uint32_t i = 1; i <= store.getBlockCount(); ++i) {
+    util::Bytes data;
+    REQUIRE(store.readBlock(i, data, error));
+    if (i == store.findVariable("RENDITIONS")) {
+      data.resize(25, 0xff);
+      data.resize(29);
+    }
+    writer.add(data);
+  }
+  for (const auto &variable : store.getVariables())
+    REQUIRE(writer.addVariable(variable.first, variable.second, error));
+  compress::MemorySink sink;
+  REQUIRE(writer.write(sink, error));
+  checkBoth(sink.bytes, "RENDITIONS: the keys are not repeated in the nodes",
+            "RENDITIONS: key length");
+}
+
+TEST("the pixels of a catalog are one gzip member of their size") {
+  const std::string name = "image8.png";
+  const util::Bytes file = harness::makeCarSample(CAR_IOS);
+  const auto check = [&](const std::function<void(util::Bytes &)> &edit,
+                         const std::string &error,
+                         const std::string &scriptError) {
+    harness::CarEditor editor(file);
+    change(editor.find(name, 181), [&](harness::CarRenditionRecord &record) {
+      util::Bytes stream(record.payload.begin() + 16, record.payload.end());
+      edit(stream);
+      record.payload.resize(12);
+      appendNumbers(record.payload, {static_cast<uint32_t>(stream.size())});
+      util::append(record.payload, stream);
+    });
+    checkBoth(editor.write(), "rendition image8.png: gzip: " + error,
+              "rendition 'image8.png' (layout 12): gzip: " + scriptError);
+  };
+  const std::string after = "data after the gzip member";
+  // The size of the pixels, as at the end of the member.
+  check([](util::Bytes &stream) { appendNumbers(stream, {8 * 8 * 4}); }, after,
+        "data after the stream");
+  // The script wants the header of actool.
+  const auto encode = [](const util::Bytes &data) {
+    util::Bytes member;
+    std::string error;
+    REQUIRE(
+        compress::encodeGzipBlock(6, data.data(), data.size(), member, error));
+    member[8] = 0;
+    member[9] = 3;
+    return member;
+  };
+  const util::Bytes empty = encode({}), bomb = encode(util::Bytes(20000000));
+  check(
+      [&](util::Bytes &stream) {
+        stream.insert(stream.begin(), empty.begin(), empty.end());
+      },
+      after, "data after the stream");
+  CHECK(bomb.size() < 100000);
+  harness::CarEditor editor(file);
+  change(editor.find(name, 181), [&](harness::CarRenditionRecord &record) {
+    record.payload.resize(12);
+    appendNumbers(record.payload, {static_cast<uint32_t>(bomb.size())});
+    util::append(record.payload, bomb);
+  });
+  const util::Bytes changed = editor.write();
+  CHECK_CONTAINS(read(changed), "rendition image8.png: gzip: ");
+  CHECK_EQ(harness::checkCar(changed).error,
+           "rendition 'image8.png' (layout 12): gzip: more than the pixels");
+}
+
+TEST("a bitmap that is too large is refused even if it is not decoded") {
+  const auto check = [](uint32_t width, uint32_t height, bool valid) {
+    harness::CarEditor editor(harness::makeCarSample(CAR_IOS));
+    change(editor.find("image8.png", 181),
+           [&](harness::CarRenditionRecord &record) {
+             record.setSize(width, height);
+             record.payload[8] = 4;
+           });
+    checkBoth(editor.write(),
+              valid ? "" : "rendition image8.png: the bitmap is too large",
+              valid ? "" : "rendition 'image8.png' (layout 12): too large");
+  };
+  check(32768, 1, true);
+  check(32769, 1, false);
+  check(1, 32769, false);
+  check(8000, 8000, true);
+  check(8001, 8000, false);
+}
+
+TEST("every icon has a size and every size has an icon") {
+  const util::Bytes file = harness::makeCarSample(CAR_IOS);
+  const auto check = [&](const std::function<void(harness::CarEditor &)> &edit,
+                         const std::string &error,
+                         const std::string &scriptError) {
+    harness::CarEditor editor(file);
+    edit(editor);
+    checkBoth(editor.write(), error, scriptError);
+  };
+  const auto addIcon = [](harness::CarEditor &editor, uint16_t appearance,
+                          uint16_t index, uint32_t size) {
+    harness::CarRecord icon = editor.find("image32.png", 220);
+    editor.set(icon, CAR_APPEARANCE, appearance);
+    editor.set(icon, CAR_DIMENSION2, index);
+    change(icon, [&](harness::CarRenditionRecord &record) {
+      record.setSize(size, size);
+      record.payload[8] = 4; // not decoded
+    });
+    editor.renditions.push_back(icon);
+  };
+  const std::string noSize = "the icon image32.png has none of the icon sizes";
+  // The icons of an appearance share the sizes.
+  check([&](harness::CarEditor &editor) { addIcon(editor, 1, 2, 32); }, "", "");
+  check([&](harness::CarEditor &editor) { addIcon(editor, 0, 3, 32); }, noSize,
+        "icon 'image32.png': there is no size 3");
+  check([&](harness::CarEditor &editor) { addIcon(editor, 1, 3, 32); }, noSize,
+        "icon 'image32.png': there is no size 3");
+  check([&](harness::CarEditor &editor) { addIcon(editor, 1, 2, 31); }, noSize,
+        "sizes 'AppIcon': image 2 has 31x31 pixels");
+  check(
+      [&](harness::CarEditor &editor) {
+        editor.set(editor.find("image32.png", 220), CAR_APPEARANCE, 1);
+      },
+      "an icon size of AppIcon has no icon",
+      "sizes 'AppIcon': there is no image 2");
+  check(
+      [&](harness::CarEditor &editor) {
+        editor.set(editor.find("AppIcon", 218), CAR_APPEARANCE, 1);
+      },
+      "the icon sizes of AppIcon have an appearance",
+      "sizes 'AppIcon': appearance");
+}
+
+TEST("only an atlas has no identifier") {
+  const util::Bytes file = harness::makeCarSample(CAR_IOS);
+  {
+    harness::CarEditor editor(file);
+    harness::CarRecord color = editor.find("Folder/Gr\u00fcn", 217);
+    editor.set(color, CAR_IDENTIFIER, 0);
+    editor.renditions.push_back(color);
+    checkBoth(editor.write(), "rendition Folder/Gr\u00fcn: no identifier",
+              "rendition 'Folder/Gr\u00fcn' has the identifier 0");
+  }
+  {
+    harness::CarEditor editor(file);
+    harness::CarRecord atlas = editor.find("image8.png", 181);
+    editor.set(atlas, CAR_IDENTIFIER, 0);
+    editor.set(atlas, CAR_ELEMENT, 9);
+    change(atlas, [](harness::CarRenditionRecord &record) {
+      util::writeLE16(&record.header[36], 1004);
+      record.tlvs.erase(record.tlvs.begin() + 1);
+      std::fill(record.tlv(1001).begin() + 4, record.tlv(1001).end(),
+                uint8_t(0));
+    });
+    editor.renditions.push_back(atlas);
+    checkBoth(editor.write(), "", "");
+  }
+}
+
+TEST("the identifiers of a catalog are the hashes of the names") {
+  {
+    harness::CarEditor editor(harness::makeCarSample(CAR_IOS));
+    const uint16_t data = hashCarName("Data"), image = hashCarName("Image");
+    editor.swapIdentifiers(data, image);
+    const util::Bytes file = editor.write();
+    CHECK_CONTAINS(read(file), "wrong identifier of the facet ");
+    CHECK_CONTAINS(harness::checkCar(file).error, " has the identifier ");
+  }
+
+  // Two names with one hash: the first one has it.
+  CarWriter writer({CAR_IOS, "12.0", "test", ""});
+  std::string error;
+  for (const char *name : {"n30207", "n162390"})
+    CHECK(writer.addColor(name, {}, {CAR_SRGB, {0, 0, 0, 1}, ""}, error));
+  compress::MemorySink sink;
+  REQUIRE(writer.write(sink, error));
+  harness::CarEditor editor(sink.bytes);
+  checkBoth(editor.write(), "", "");
+  editor.swapIdentifiers(1000, 1001);
+  checkBoth(editor.write(), "wrong identifier of the facet n162390",
+            "facet 'n162390' has the identifier 1001 instead of 1000");
+}
+
+TEST("the names of facets are decomposed") {
+  harness::CarEditor editor(harness::makeCarSample(CAR_IOS));
+  for (harness::CarRecord &facet : editor.facets)
+    if (util::toString(facet.key) == "Folder/Gru\u0308n")
+      facet.key = util::toBytes("Folder/Gr\u00fcn");
+  const util::Bytes file = editor.write();
+  CHECK_EQ(read(file),
+           "the name of a facet is not decomposed: Folder/Gr\u00fcn");
+  CHECK_CONTAINS(harness::checkCar(file).error, " is not decomposed");
+}
+
+TEST("the TLVs of a rendition have the values of actool") {
+  const util::Bytes file = harness::makeCarSample(CAR_IOS);
+  const auto check = [&](const std::string &name, uint16_t part, uint32_t tag,
+                         const std::function<void(util::Bytes &)> &edit,
+                         const std::string &scriptError) {
+    harness::CarEditor editor(file);
+    change(editor.find(name, part),
+           [&](harness::CarRenditionRecord &record) { edit(record.tlv(tag)); });
+    const util::Bytes changed = editor.write();
+    CHECK_EQ(read(changed), "rendition " + name + ": wrong value of a TLV");
+    CHECK_CONTAINS(harness::checkCar(changed).error, "): " + scriptError);
+  };
+  const auto add = [](util::Bytes &value) { value.push_back(0); };
+  const auto shorten = [](util::Bytes &value) { value.pop_back(); };
+  const struct {
+    uint32_t tag;
+    const char *error;
+    std::vector<size_t> positions; // that have one valid value
+  } tags[] = {{1001, "TLV of the slices", {}},
+              {1003, "TLV of the metrics", {0, 4, 8, 12, 16, 20, 24}},
+              {1004, "TLV of the opacity", {0, 3, 4, 7}},
+              {1006, "TLV of the orientation", {0, 3}},
+              {1007, "TLV of the bytes of a row", {}}};
+  for (const auto &tag : tags) {
+    check("image8.png", 181, tag.tag, add, tag.error);
+    check("image8.png", 181, tag.tag, shorten, tag.error);
+    for (size_t position : tag.positions)
+      check(
+          "image8.png", 181, tag.tag,
+          [&](util::Bytes &value) { value[position] ^= 2; }, tag.error);
+  }
+  const auto setByte = [](util::Bytes &value) { value[7] = 0x3f; };
+  check("Folder/Gr\u00fcn", 217, 1004, setByte, "TLV of the opacity");
+  check("AppIcon", 218, 1004, setByte, "TLV of the opacity");
+  check(
+      "CoreStructuredImage", 181, 1004,
+      [](util::Bytes &value) { value[7] = 0; }, "TLV of the opacity");
+
+  // The number of slices belongs to the layout.
+  harness::CarEditor editor(file);
+  change(editor.find("image8.png", 181),
+         [](harness::CarRenditionRecord &record) {
+           record.tlv(1001)[0] = 2;
+           record.tlv(1001).resize(4 + 2 * 16);
+         });
+  checkBoth(editor.write(), "rendition image8.png: wrong number of slices",
+            "rendition 'image8.png' (layout 12): number of slices");
+}
+
+TEST("the type of data and the name of a system color are ASCII") {
+  const util::Bytes file = harness::makeCarSample(CAR_IOS);
+  for (const char *text : {"\u00fc", "\xff\xff", "\0a"}) {
+    harness::CarEditor editor(file);
+    change(editor.find("Folder/Gr\u00fcn", 217),
+           [&](harness::CarRenditionRecord &record) {
+             std::copy(text, text + 2, record.payload.end() - 2);
+           });
+    checkBoth(editor.write(), "rendition Folder/Gr\u00fcn: invalid color",
+              "rendition 'Folder/Gr\u00fcn' (layout 1009): name of a system "
+              "color");
+  }
+  for (const char *text : {"\u00fc", "\xff\xff"}) {
+    harness::CarEditor editor(file);
+    change(editor.find("CoreStructuredImage", 181),
+           [&](harness::CarRenditionRecord &record) {
+             std::copy(text, text + 2, record.tlv(1005).end() - 3);
+           });
+    checkBoth(editor.write(), "rendition CoreStructuredImage: invalid data",
+              "rendition 'CoreStructuredImage' (layout 1000): type of a data "
+              "set");
+  }
 }
 
 TEST("a damaged catalog does not crash the reader") {

@@ -10,24 +10,29 @@ branches.
 
 The rules are facts about the files of actool of Xcode 27.3, not about what
 macOS or iOS accept. Of the 269 files that they were compared with, two break
-one: the bitmap of a converted .icon has a slice larger than the image. Payloads that Python cannot decode (LZFSE, deepmap, RLE)
-are only checked as far as their headers go; "undecoded" counts them.
+one: the bitmap of a converted .icon has a slice larger than the image. Payloads
+that Python cannot decode (LZFSE, deepmap, RLE) are only checked as far as their
+headers go; "undecoded" counts them, and "stored" is the hash of the payload
+itself.
 """
 
 import bisect
 import collections
-import gzip
 import hashlib
 import math
 import struct
 import sys
 import unicodedata
+import zlib
 
 ALIGNMENT = 16
 
 # Limits, so that a small file does not need much memory.
 MAX_KEY = 4096
 MAX_PAGE = 65536
+MAX_SIDE = 32768
+MAX_PIXELS = 64000000
+MAX_BITMAP = 256 << 20
 
 APPEARANCE, ELEMENT, PART, SIZE, DIRECTION = 7, 1, 2, 3, 4
 DIM1, DIM2, LAYER, SCALE, LOCALIZATION = 8, 9, 11, 12, 13
@@ -101,6 +106,10 @@ def text(data, what):
     require(end >= 0 and is_zero(data[end:]), "%s is not padded with zeros",
             what)
     return data[:end].decode("utf-8")
+
+
+def is_ascii(data):
+    return all(0 < byte < 128 for byte in data)
 
 
 class Bom:
@@ -355,9 +364,7 @@ class Car:
         self.read_appearances()
         self.read_facets()
         self.read_masks()
-        for key, rendition in self.renditions:
-            if rendition["layout"] == 1010:
-                self.check_multisize(key, rendition)
+        self.check_icons()
 
     def variable(self, name):
         return self.bom.block(self.bom.variables[name])
@@ -437,7 +444,10 @@ class Car:
     def read_facets(self):
         self.facets = []
         parts = collections.defaultdict(set)
-        for key, _ in self.renditions:
+        for key, rendition in self.renditions:
+            require(key[IDENTIFIER] != 0 or
+                    (key[ELEMENT], key[PART]) == (9, 181),
+                    "rendition %r has the identifier 0", rendition["name"])
             parts[key[IDENTIFIER]].add(key[PART])
         for key, value in self.trees["FACETKEYS"].entries:
             name = key.decode("utf-8")
@@ -464,12 +474,16 @@ class Car:
         for identifier in parts:
             require(identifier == 0 or identifier in identifiers,
                     "renditions of %d have no facet", identifier)
-        natural = collections.Counter(natural_hash(name)
-                                      for name, _, _ in self.facets)
+        # Of the names with the same hash, the first one has it as its
+        # identifier. The rule for the others is not known.
+        natural = collections.defaultdict(list)
         for name, identifier, _ in self.facets:
-            expected = natural_hash(name)
-            require(identifier == expected or natural[expected] > 1 or
-                    expected in identifiers,
+            composed = unicodedata.normalize("NFC", name)
+            natural[natural_hash(name)].append((composed.encode(), name,
+                                                identifier))
+        for expected, group in natural.items():
+            _, name, identifier = min(group)
+            require(identifier == expected,
                     "facet %r has the identifier %d instead of %d", name,
                     identifier, expected)
 
@@ -536,14 +550,17 @@ class Car:
         result = {"name": name, "layout": layout, "pixels": pixels,
                   "space": space, "width": width, "height": height,
                   "scale": scale, "flags": flags, "tlvs": tlvs}
+        self.check_tlvs(result, where)
         payload = data[184 + tlv_size:]
         if layout in (1009, 1010):
             require(width == height == scale == space == flags == 0 and
                     key[SCALE] == 1, where + "fields that must be 0")
-            require(dict(tlvs) == {1004: bytes(8), 1006: b"\1\0\0\0"},
-                    where + "TLVs")
-            result["data"] = (self.color if layout == 1009 else
-                              self.sizes)(payload, where)
+            require(list(tlvs) == [1004, 1006], where + "TLVs")
+            if layout == 1009:
+                self.color(payload, where)
+            else:
+                result["sizes"] = self.sizes(payload, where)
+            content = payload
         elif layout == 1000:
             require(width == height == space == flags == 0 and scale == 100 and
                     key[SCALE] == 1, where + "fields of a data set")
@@ -553,17 +570,48 @@ class Car:
             require(length == len(kind) - 8 and zero == 0 and
                     kind[-1:] == b"\0" and kind.count(b"\0", 8) == 1,
                     where + "type of a data set")
+            require(is_ascii(kind[8:-1]), where + "type of a data set")
             result["type"] = kind[8:-1].decode("ascii")
-            result["data"] = self.raw_data(payload, where)
+            content = self.raw_data(payload, where)
         elif layout in BITMAP_LAYOUTS and pixels in PIXELS:
             require(scale == 100 * key[SCALE], where + "scale")
-            result["data"] = self.bitmap(result, payload, where)
+            content = self.bitmap(result, payload, where)
         elif payload[:4] == b"DWAR":
-            result["data"] = self.raw_data(payload, where)
+            content = self.raw_data(payload, where)
         else:
+            content = None
+        # Only the hash is kept: all pixels together can be large.
+        result["decoded"] = content is not None
+        if content is None:
             self.undecoded += 1
-            result["data"] = b""
+            content = payload
+        result["digest"] = hashlib.sha256(content).hexdigest()[:16]
         return result
+
+    @staticmethod
+    def check_tlvs(rendition, where):
+        """The values that are the same in all files."""
+        tlvs = rendition["tlvs"]
+        pixels = rendition["pixels"]
+        opacity = 0 if pixels == NO_IMAGE else 1
+        size = (rendition["width"], rendition["height"])
+        if 1001 in tlvs:
+            require(len(tlvs[1001]) >= 4 and len(tlvs[1001]) ==
+                    4 + 16 * struct.unpack("<I", tlvs[1001][:4])[0],
+                    where + "TLV of the slices")
+        if 1003 in tlvs:
+            # JPEG and HEIF images have their size only here and in the slice.
+            require(len(tlvs[1003]) == 28 and
+                    tlvs[1003][:20] == struct.pack("<5I", 1, 0, 0, 0, 0) and
+                    (pixels in ("JPEG", "HEIF") or
+                     tlvs[1003][20:] == struct.pack("<2I", *size)),
+                    where + "TLV of the metrics")
+        require(tlvs.get(1004, struct.pack("<If", 0, opacity)) ==
+                struct.pack("<If", 0, opacity), where + "TLV of the opacity")
+        require(tlvs.get(1006, b"\1\0\0\0") == b"\1\0\0\0",
+                where + "TLV of the orientation")
+        require(len(tlvs.get(1007, bytes(4))) == 4,
+                where + "TLV of the bytes of a row")
 
     @staticmethod
     def raw_data(data, where):
@@ -589,10 +637,9 @@ class Car:
             size, = struct.unpack("<I", data[end + 8:end + 12])
             require(size > 0 and len(data) == end + 12 + size,
                     where + "name of a system color")
-            data[end + 12:].decode("ascii")
+            require(is_ascii(data[end + 12:]), where + "name of a system color")
         else:
             require(len(data) == end, where + "size of the color")
-        return data
 
     @staticmethod
     def sizes(data, where):
@@ -600,29 +647,42 @@ class Car:
         version, count = struct.unpack("<2I", data[4:12])
         require(version == 1 and count > 0 and len(data) == 12 + 12 * count,
                 where + "sizes")
-        return data
+        return list(struct.iter_unpack("<3I", data[12:]))
 
-    def check_multisize(self, key, rendition):
-        where = "sizes %r: " % rendition["name"]
+    def check_icons(self):
+        """The icons of all appearances share the sizes. Each size has an icon
+        without an appearance, and each icon has a size."""
+        def group(key, index):
+            return (key[IDENTIFIER], key.get(IDIOM, 0), key.get(SUBTYPE, 0),
+                    index)
+
         images = collections.defaultdict(list)
-        for other, image in self.renditions:
-            if (other[PART] == 220 and
-                    all(other.get(attribute, 0) == key.get(attribute, 0)
-                        for attribute in (IDENTIFIER, IDIOM, SUBTYPE,
-                                          APPEARANCE))):
-                images[other.get(DIM2, 0)].append((other[SCALE], image))
-        seen = set()
-        for width, height, index in struct.iter_unpack(
-                "<3I", rendition["data"][12:]):
-            require(index not in seen, where + "index %d twice", index)
-            seen.add(index)
-            require(images[index], where + "there is no image %d", index)
-            for scale, image in images[index]:
-                # 83.5 points are written as 83.
-                require((image["width"] // scale, image["height"] // scale) ==
-                        (width, height),
-                        where + "image %d has %dx%d pixels", index,
-                        image["width"], image["height"])
+        for key, image in self.renditions:
+            if key[PART] == 220:
+                images[group(key, key.get(DIM2, 0))].append((key, image))
+        sizes = set()
+        for key, rendition in self.renditions:
+            if rendition["layout"] != 1010:
+                continue
+            where = "sizes %r: " % rendition["name"]
+            require(key[APPEARANCE] == 0, where + "appearance")
+            for width, height, index in rendition["sizes"]:
+                require(group(key, index) not in sizes,
+                        where + "index %d twice", index)
+                sizes.add(group(key, index))
+                found = images[group(key, index)]
+                require(any(other[APPEARANCE] == 0 for other, _ in found),
+                        where + "there is no image %d", index)
+                for other, image in found:
+                    # 83.5 points are written as 83.
+                    require((image["width"] // other[SCALE],
+                             image["height"] // other[SCALE]) ==
+                            (width, height),
+                            where + "image %d has %dx%d pixels", index,
+                            image["width"], image["height"])
+        for key, found in images.items():
+            require(key in sizes, "icon %r: there is no size %d",
+                    found[0][1]["name"], key[3])
 
     def bitmap(self, rendition, data, where):
         width, height = rendition["width"], rendition["height"]
@@ -630,6 +690,9 @@ class Car:
         tlvs = rendition["tlvs"]
         require(rendition["space"] == space, where + "color space")
         require(width > 0 and height > 0, where + "size")
+        require(width <= MAX_SIDE and height <= MAX_SIDE and
+                width * height <= MAX_PIXELS and
+                width * height * size <= MAX_BITMAP, where + "too large")
         atlas = rendition["layout"] == 1004
         require(list(tlvs) == ([1001, 1004, 1006, 1007] if atlas else
                                [1001, 1003, 1004, 1006, 1007]),
@@ -660,21 +723,25 @@ class Car:
         else:
             require(length == len(data) - 16, where + "size of the envelope")
         if flags & 1 or method not in (0, 2):
-            self.undecoded += 1
-            return b""
+            return None
 
         # deepmap2 has smaller numbers for a few gray images.
         require(stride >= width * size, where + "bytes of a row")
+        require(stride * height <= MAX_BITMAP, where + "too large")
         pixels = data[16:]
         if method == 2:
             require(pixels[:10] == bytes.fromhex("1f8b0800000000000003"),
                     where + "gzip header")
+            stream = zlib.decompressobj(31)
             try:
-                expected = gzip.decompress(pixels)
-            except (EOFError, OSError, ValueError) as error:
+                pixels = stream.decompress(pixels, stride * height + 1)
+            except zlib.error as error:
                 raise Invalid(where + "gzip: %s" % error)
-            require(gzip_members(pixels) == 1, where + "gzip members")
-            pixels = expected
+            require(len(pixels) <= stride * height,
+                    where + "gzip: more than the pixels")
+            require(stream.eof, where + "gzip: cut off")
+            require(not stream.unused_data,
+                    where + "gzip: data after the stream")
         require(len(pixels) == stride * height, where + "size of the pixels")
         rows = [pixels[y * stride:y * stride + width * size]
                 for y in range(height)]
@@ -716,7 +783,7 @@ class Car:
                 ascii(name)))
         for key, rendition in self.renditions:
             print("rendition %s layout=%d flags=%#x %dx%d@%d %s space=%d "
-                  "data=%s name=%s%s" % (
+                  "%s=%s name=%s%s" % (
                       " ".join("%s=%d" % (NAMES.get(attribute, attribute),
                                           key[attribute])
                                for attribute in self.format if key[attribute]),
@@ -725,21 +792,10 @@ class Car:
                       rendition["scale"],
                       rendition["pixels"].strip().replace("\0", "") or "-",
                       rendition["space"],
-                      hashlib.sha256(rendition["data"]).hexdigest()[:16],
+                      "data" if rendition["decoded"] else "stored",
+                      rendition["digest"],
                       ascii(rendition["name"]),
                       " " + rendition["type"] if "type" in rendition else ""))
-
-
-def gzip_members(data):
-    """The number of gzip streams, with anything else after them."""
-    import zlib
-    members = 0
-    while data:
-        stream = zlib.decompressobj(31)
-        stream.decompress(data)
-        data = stream.unused_data
-        members += 1
-    return members
 
 
 def main(arguments):
