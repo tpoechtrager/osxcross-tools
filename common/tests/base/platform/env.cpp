@@ -19,6 +19,10 @@
 #include <cstdlib>
 #include <string>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 #include "common/base/platform/platform.h"
 #include "test-framework/test.h"
 
@@ -137,4 +141,14 @@ TEST("getErrorMessage gives the text of an error number") {
   CHECK_EQ(platform::getErrorMessage(ENOENT), "No such file or directory");
   CHECK(!platform::getErrorMessage(EACCES).empty());
   CHECK(!platform::getErrorMessage(0).empty());
+}
+
+TEST("getUserId and getGroupId are those of the process") {
+#ifdef _WIN32
+  CHECK_EQ(platform::getUserId(), 0u);
+  CHECK_EQ(platform::getGroupId(), 0u);
+#else
+  CHECK_EQ(platform::getUserId(), static_cast<uint32_t>(getuid()));
+  CHECK_EQ(platform::getGroupId(), static_cast<uint32_t>(getgid()));
+#endif
 }

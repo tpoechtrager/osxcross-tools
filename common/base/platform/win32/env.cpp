@@ -101,6 +101,7 @@ bool getLocalTime(int64_t seconds, LocalTime &time) {
 }
 
 uint32_t getUserId() { return 0; }
+uint32_t getGroupId() { return 0; }
 
 bool getRandomBytes(uint8_t *data, size_t size) {
   return BCryptGenRandom(nullptr, data, static_cast<ULONG>(size),
