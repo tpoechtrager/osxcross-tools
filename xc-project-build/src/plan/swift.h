@@ -56,6 +56,8 @@ struct SwiftInputs {
   // Where the modules of targets are that build into another directory than
   // BUILT_PRODUCTS_DIR.
   std::vector<std::string> moduleDirs;
+  // The absolute path of SWIFT_OBJC_BRIDGING_HEADER; empty without one.
+  std::string bridgingHeader;
   // How many files the compiler works on at the same time.
   int jobs = 1;
 };

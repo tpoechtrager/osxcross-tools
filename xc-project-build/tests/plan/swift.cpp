@@ -54,7 +54,8 @@ settings::Table makeTable(const Settings &settings = {}) {
 
 // The steps for a.swift and "b c.swift". They start xcrun to ask for the
 // version of the compiler.
-std::vector<plan::Step> planCompile(const Settings &settings) {
+std::vector<plan::Step> planCompile(const Settings &settings,
+                                    const std::string &bridgingHeader = "") {
   ut::ScopedEnv path("PATH", (harness::makeFakeToolchain() + ":/usr/bin:/bin")
                                  .c_str());
   plan::SwiftInputs inputs;
@@ -64,6 +65,7 @@ std::vector<plan::Step> planCompile(const Settings &settings) {
                     {"/src/b c.swift", "/obj/b c.o"}};
   inputs.headerArguments = {"-I/hmap"};
   inputs.moduleDirs = {"/other/products"};
+  inputs.bridgingHeader = bridgingHeader;
   inputs.jobs = 3;
   return plan::planSwiftCompile(makeTable(settings), inputs);
 }
@@ -151,6 +153,18 @@ TEST("settings that turn parts of the Swift driver off") {
   CHECK_NOT_CONTAINS(command, " -enable-batch-mode ");
   CHECK_NOT_CONTAINS(command, "-emit-objc-header");
   CHECK(steps[2].incrementalState.empty());
+}
+
+TEST("the bridging header of a Swift compile") {
+  plan::Step step = planCompile({}, "/src/b.h").back();
+  std::string command = " " + join(step.command) + " ";
+  CHECK_CONTAINS(command, " -import-objc-header /src/b.h -working-directory ");
+  CHECK_NOT_CONTAINS(command, "-disable-bridging-pch");
+  CHECK_CONTAINS(join(step.inputs), "/src/b.h");
+
+  step = planCompile({{"SWIFT_PRECOMPILE_BRIDGING_HEADER", "NO"}}, "/src/b.h")
+             .back();
+  CHECK_CONTAINS(join(step.command), "swiftc -disable-bridging-pch ");
 }
 
 TEST("where the Swift header and module go") {

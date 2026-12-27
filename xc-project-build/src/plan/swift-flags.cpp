@@ -342,6 +342,11 @@ std::vector<std::string> getSwiftSettingErrors(const settings::Table &table) {
   if (table.isYes("IS_MACCATALYST"))
     errors.push_back("Swift sources cannot be built for Mac Catalyst yet");
 
+  if (table.get("WRAPPER_EXTENSION") == "framework" &&
+      !table.get("SWIFT_OBJC_BRIDGING_HEADER").empty())
+    errors.push_back("Using bridging headers with framework targets is "
+                     "unsupported");
+
   const std::string version = table.get("SWIFT_VERSION");
 
   if (build::getSwiftLanguageVersion(version).empty())

@@ -1231,6 +1231,13 @@ struct Planner {
               getStem(object));
   }
 
+  std::string getBridgingHeader(const settings::Table &archTable) const {
+    const std::string header = archTable.get("SWIFT_OBJC_BRIDGING_HEADER");
+    return header.empty() || header[0] == '/'
+               ? header
+               : util::joinPath(archTable.get("SRCROOT"), header);
+  }
+
   // Runs swiftc once for each architecture, with all Swift sources of the
   // target, and copies the module and the Objective-C header.
   void compileSwift(const std::vector<Source> &sources) {
@@ -1263,6 +1270,7 @@ struct Planner {
       inputs.headerArguments = getHeaderMapFlags(archTable);
       append(inputs.headerArguments, getHeaderSearchFlags(archTable));
       inputs.moduleDirs = context.moduleDirs;
+      inputs.bridgingHeader = getBridgingHeader(archTable);
       inputs.jobs = context.jobs;
       const std::vector<Step> compile = planSwiftCompile(archTable, inputs);
       steps.insert(steps.end(), compile.begin(), compile.end());
@@ -2302,9 +2310,10 @@ struct Planner {
   // Whether the generated module map of a framework without an umbrella
   // header is the one of the Swift header.
   bool hasSwiftModuleMap() {
-    if (!installsSwiftHeader(table))
-      return false;
+    return installsSwiftHeader(table) && hasSwiftSources();
+  }
 
+  bool hasSwiftSources() {
     const std::vector<Source> sources = getSources();
     return std::any_of(
         sources.begin(), sources.end(),
@@ -2312,7 +2321,7 @@ struct Planner {
   }
 
   // Measured with Xcode 27.3, also with other public headers. It is added
-  // after checkMixedSources(), which refuses the other module maps.
+  // after checkSwiftModuleMap(), which refuses the other module maps.
   void writeSwiftModuleMap() {
     const std::string name = table.get("PRODUCT_MODULE_NAME");
 
@@ -3172,6 +3181,15 @@ struct Planner {
         append(headers, step.outputs);
     }
 
+    // The Swift compile writes this header, so that only the sources in the
+    // other languages wait for it.
+    std::vector<std::string> swiftHeaders;
+
+    for (const Step &step : steps) {
+      if (step.kind == SwiftHeaderKind)
+        append(swiftHeaders, step.outputs);
+    }
+
     // The overlay is written once for all targets, by the first.
     const std::string overlay = getOverlayPath();
 
@@ -3181,6 +3199,9 @@ struct Planner {
         continue;
 
       append(step.inputs, headers);
+
+      if (step.kind != SwiftCompileKind)
+        append(step.inputs, swiftHeaders);
 
       if (std::find(step.command.begin(), step.command.end(), overlay) !=
           step.command.end())
@@ -3432,38 +3453,40 @@ struct Planner {
                  "FRAMEWORK_SEARCH_PATHS";
   }
 
-  // Xcode compiles the two parts of such a target with the declarations of
-  // each other, which is not implemented.
-  void checkMixedSources() {
-    bool hasSwift = false;
-    std::string other;
-
-    for (const Source &source : getSources()) {
-      if (source.language == Swift)
-        hasSwift = true;
-      else if (source.language != "object" &&
-               source.path != getVersionSource() && other.empty())
-        other = source.path;
-    }
-
-    if (!hasSwift)
+  void checkSwiftModuleMap() {
+    if (moduleMaps.empty() || !hasSwiftSources())
       return;
 
-    const std::string bridging = table.get("SWIFT_OBJC_BRIDGING_HEADER");
-    std::string error;
+    addError(target.name, "Swift sources in a framework with a module map for "
+                          "its Objective-C headers are not supported");
+  }
 
-    if (!other.empty())
-      error = "Swift sources together with C or Objective-C sources (" + other +
-              ") are not supported";
-    else if (!bridging.empty())
-      error = "Swift sources with SWIFT_OBJC_BRIDGING_HEADER (" + bridging +
-              ") are not supported";
-    else if (!moduleMaps.empty())
-      error = "Swift sources in a framework with a module map for its "
-              "Objective-C headers are not supported";
+  // A header that a script writes after the Swift compile is missing in the
+  // first build and old in the next ones.
+  void checkSwiftHeaders() {
+    std::vector<std::string> headers;
 
-    if (!error.empty())
-      addError(target.name, error);
+    for (const Step &step : steps) {
+      if (step.kind == SwiftCompileKind) {
+        headers.push_back(
+            getBridgingHeader(getArchSettings(table, step.swiftArch)));
+        continue;
+      }
+
+      if (step.kind != "PhaseScriptExecution")
+        continue;
+
+      for (const std::string &header : headers) {
+        if (!header.empty() &&
+            std::find(step.outputs.begin(), step.outputs.end(), header) !=
+                step.outputs.end()) {
+          addError(target.name, "the Swift sources need '" + header +
+                                    "', but a script phase after Compile "
+                                    "Sources writes it");
+          return;
+        }
+      }
+    }
   }
 
   void addError(const std::string &title, const std::string &error) {
@@ -3729,7 +3752,7 @@ struct Planner {
     writeOverlay();
     writeHeaderMaps();
     writeModuleMaps();
-    checkMixedSources();
+    checkSwiftModuleMap();
     writeSwiftModuleMap();
     writeVersionSource();
     processEntitlements();
@@ -3786,6 +3809,7 @@ struct Planner {
     }
 
     addHeaderInputs();
+    checkSwiftHeaders();
   }
 };
 

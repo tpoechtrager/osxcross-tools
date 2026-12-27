@@ -192,6 +192,11 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
 
   std::vector<std::string> &c = step.command;
   c = compiler.command;
+
+  if (!inputs.bridgingHeader.empty() &&
+      !isYesByDefault(archTable, "SWIFT_PRECOMPILE_BRIDGING_HEADER"))
+    c.push_back("-disable-bridging-pch");
+
   append(c, options.module);
   c.push_back("@" + fileList);
   append(c, options.language);
@@ -225,6 +230,9 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
   if (!module.header.empty())
     append(c, {"-emit-objc-header", "-emit-objc-header-path", module.header});
 
+  if (!inputs.bridgingHeader.empty())
+    append(c, {"-import-objc-header", inputs.bridgingHeader});
+
   append(c, {"-working-directory", step.dir});
 
   if (wholeModule)
@@ -234,6 +242,9 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
 
   step.inputs = paths;
   append(step.inputs, {fileList, files.map});
+
+  if (!inputs.bridgingHeader.empty())
+    step.inputs.push_back(inputs.bridgingHeader);
 
   if (!compiler.file.empty())
     step.inputs.push_back(compiler.file);

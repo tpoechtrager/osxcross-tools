@@ -93,6 +93,10 @@ void makeFakeSwiftc(const std::string &bin, const std::string &log) {
       "for ending in swiftmodule swiftdoc swiftsourceinfo abi.json; do\n"
       "  write \"$module.$ending\" $ending\n"
       "done\n"
+      "if [ -n \"$FAKE_SWIFT_SLEEP\" ]; then\n"
+      "  sleep \"$FAKE_SWIFT_SLEEP\"\n"
+      "  echo 'swiftc end' >> \"$log\"\n"
+      "fi\n"
       "[ -z \"$header\" ] || write \"$header\" \"// $exported\"\n",
       0755));
 }

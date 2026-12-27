@@ -19,6 +19,7 @@
 // a Swift source and a header. The tools objcuse and vendored have
 // Objective-C sources; they link Lib and a library of the source tree.
 
+#include <algorithm>
 #include <ctime>
 #include <cstdint>
 #include <string>
@@ -578,31 +579,85 @@ TEST("an installed Swift framework") {
   CHECK(!util::pathExists(dir + "/dst/L/Lib.swiftmodule"));
 }
 
-TEST("targets with Swift that cannot be built yet") {
+TEST("Swift and Objective-C sources in one target") {
   const std::string dir = harness::copyProject("swift");
-  ut::RunResult result = build(dir, "mixed", DebugArm64);
-  CHECK_EQ(result.exitCode, 65);
-  CHECK_CONTAINS(result.out,
-                 "error: Swift sources together with C or Objective-C sources "
-                 "(" + dir + "/mixed/Parser.m) are not supported (in target "
-                 "'mixed' from project 'swift')\n");
-  CHECK(!util::pathExists(dir + "/build"));
+  Args args = DebugArm64;
+  args.push_back("SWIFT_OBJC_BRIDGING_HEADER=mixed/mixed-Bridging-Header.h");
+  ut::RunResult result = build(dir, "mixed", args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const std::string swiftc = harness::readToolLog("swiftc");
+  CHECK_CONTAINS(swiftc, " -import-objc-header " + dir +
+                             "/mixed/mixed-Bridging-Header.h ");
 
   // Sources with the same name have objects of their own.
-  Args dry = DebugArm64;
-  dry.push_back("-dry-run");
-  result = build(dir, "mixed", dry);
-  CHECK_EQ(result.exitCode, 0);
-  CHECK_NOT_CONTAINS(result.out, "/Parser.o");
-  CHECK_CONTAINS(result.out, "/Parser-");
+  const std::string temp = dir + "/build/swift.build/Debug/mixed.build";
+  const std::string list =
+      getContent(temp + "/Objects-normal/arm64/mixed.LinkFileList");
+  CHECK_NOT_CONTAINS(list, "/Parser.o");
+  CHECK_EQ(std::count(list.begin(), list.end(), '\n'), 2);
+  CHECK(!hasSteps(build(dir, "mixed", args).out));
 
-  Args bridging = DebugArm64;
-  bridging.push_back("SWIFT_OBJC_BRIDGING_HEADER=b.h");
-  result = build(dir, "Lib", bridging);
-  CHECK_EQ(result.exitCode, 65);
-  CHECK_CONTAINS(result.out, "error: Swift sources with "
-                             "SWIFT_OBJC_BRIDGING_HEADER (b.h) are not "
-                             "supported");
+  // Another interface of the Swift sources compiles the others again,
+  // another function body does not.
+  setTime(dir + "/mixed/Parser.swift", 10);
+  result = build(dir, "mixed", args);
+  CHECK_EQ(getCompiled(result.out), "mixed arm64;");
+  CHECK_NOT_CONTAINS(result.out, "CompileC ");
+  edit(dir + "/mixed/Parser.swift", "public func",
+       "@objc class A {}\npublic func");
+  setTime(dir + "/mixed/Parser.swift", 20);
+  CHECK_CONTAINS(build(dir, "mixed", args).out, "CompileC ");
+
+  // Another bridging header compiles only the Swift sources again.
+  setTime(dir + "/mixed/mixed-Bridging-Header.h", 30);
+  result = build(dir, "mixed", args);
+  CHECK_EQ(getCompiled(result.out), "mixed arm64;");
+  CHECK_NOT_CONTAINS(result.out, "CompileC ");
+}
+
+TEST("the Objective-C sources wait for the Swift header") {
+  const std::string dir = harness::copyProject("swift");
+  REQUIRE(build(dir, "mixed", DebugArm64, {"FAKE_SWIFT_SLEEP=1"}).exitCode ==
+          0);
+  const std::string log = getContent(harness::toolLog());
+  const size_t end = log.find("swiftc end\n");
+  REQUIRE(end != std::string::npos);
+  CHECK(log.find("/mixed/Parser.m -o ") > end);
+}
+
+TEST("a script writes the bridging header") {
+  // The build of the project works for a script before Compile Sources. After
+  // it, Xcode 27.3 does not find the header either.
+  for (const bool before : {true, false}) {
+    ut::Context context(before ? "before" : "after");
+    const std::string dir = harness::copyProject("swift");
+    const std::string project = dir + "/swift.xcodeproj/project.pbxproj";
+    const std::string sources = "EE2A4100E7AABA0FC4D930DE,";
+    const std::string script = "5C0000000000000000000001,";
+    edit(project, sources,
+         before ? script + " " + sources : sources + " " + script);
+    edit(project, "\t\tEE2A4100E7AABA0FC4D930DE = {",
+         "\t\t5C0000000000000000000001 = {isa = PBXShellScriptBuildPhase; "
+         "files = (); inputPaths = (); "
+         "outputPaths = (\"$(DERIVED_FILE_DIR)/b.h\"); "
+         "shellPath = /bin/sh; "
+         "shellScript = \"touch \\\"$SCRIPT_OUTPUT_FILE_0\\\"\";};\n"
+         "\t\tEE2A4100E7AABA0FC4D930DE = {");
+    Args args = DebugArm64;
+    args.push_back("SWIFT_OBJC_BRIDGING_HEADER=$(DERIVED_FILE_DIR)/b.h");
+    const ut::RunResult result = build(dir, "mixed", args);
+
+    if (before) {
+      CHECK_EQ(result.exitCode, 0);
+      CHECK_CONTAINS(getCompiled(result.out), "mixed arm64;");
+    } else {
+      CHECK_EQ(result.exitCode, 65);
+      CHECK_CONTAINS(result.out, "/b.h', but a script phase after Compile "
+                                 "Sources writes it (in target 'mixed'");
+      CHECK_EQ(getCompiled(result.out), "");
+    }
+  }
 }
 
 TEST("a Swift source with the name of the files of the module") {

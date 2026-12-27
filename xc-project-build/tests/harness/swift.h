@@ -36,6 +36,8 @@ namespace harness {
 //   FAKE_FAIL=<name>       fails if a source has that file name, and leaves
 //                          the text "broken" in the objects
 //   FAKE_SWIFT_SKIP=<end>  does not write the files whose names end so
+//   FAKE_SWIFT_SLEEP=<seconds>  waits and writes "swiftc end" to the log
+//                          before it writes the header
 //   FAKE_HEADER=<path>     one more file for the dependency files
 void makeFakeSwiftc(const std::string &bin, const std::string &log);
 
