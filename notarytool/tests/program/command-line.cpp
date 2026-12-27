@@ -14,6 +14,8 @@
 #include "common/base/util/text.h"
 #include "common/tls/tls.h"
 #include "harness/run-notarytool.h"
+#include "test-framework/files.h"
+#include "test-framework/process.h"
 #include "test-framework/test.h"
 
 using harness::runNotarytool;
@@ -95,6 +97,17 @@ TEST("secrets on the command line are not repeated") {
     CHECK_EQ(result.status, 64);
     CHECK_NOT_CONTAINS(result.err, "MIGHAgEA");
   }
+}
+
+TEST("output that cannot be written is an error") {
+  if (!ut::pathExists("/dev/full"))
+    SKIP("no /dev/full");
+
+  const ut::RunResult result = ut::runProcess(
+      {"/bin/sh", "-c", std::string(UT_NOTARYTOOL) + " --help >/dev/full"},
+      {"PATH=/usr/bin:/bin"});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, "notarytool: cannot write the output\n");
 }
 
 TEST("a program without TLS says so") {

@@ -16,10 +16,13 @@
 #include <vector>
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/standard-output.h"
 #include "program/program.h"
 
 int main(int argc, char **argv) {
   platform::initialize(argc, argv);
-  return program::run(std::vector<std::string>(argv + 1, argv + argc),
-                      std::cout, std::cerr);
+  return util::finishStandardOutput(
+      "pkgutil",
+      program::run(std::vector<std::string>(argv + 1, argv + argc),
+                   std::cout, std::cerr));
 }

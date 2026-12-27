@@ -136,7 +136,7 @@ Without a file name, `log` prints it. `check` finds many of these [problems](che
 | Exit status | Meaning |
 |---|---|
 | 0 | The command worked. `info` also ends with 0 if the status is `Invalid`. |
-| 1 | An error. `wait` and `submit --wait` also end with 1 if Apple did not accept the submission, or after `--timeout`. |
+| 1 | An error, also if the output cannot be written. `wait` and `submit --wait` also end with 1 if Apple did not accept the submission, or after `--timeout`. |
 | 64 | Wrong arguments. |
 
 Apple does not document the exit status of its tool. In scripts for both tools, look at `status` in the output.

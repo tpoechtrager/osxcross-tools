@@ -15,9 +15,12 @@
 #include <vector>
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/standard-output.h"
 #include "program/program.h"
 
 int main(int argc, char **argv) {
   platform::initialize(argc, argv);
-  return program::run(std::vector<std::string>(argv + 1, argv + argc));
+  return util::finishStandardOutput(
+      "xc-sdk-gen",
+      program::run(std::vector<std::string>(argv + 1, argv + argc)));
 }

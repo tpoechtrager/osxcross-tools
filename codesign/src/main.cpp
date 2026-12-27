@@ -12,9 +12,10 @@
  ***********************************************************************/
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/standard-output.h"
 #include "program/codesign.h"
 
 int main(int argc, char **argv) {
   platform::initialize(argc, argv);
-  return program::codesign(argc, argv);
+  return util::finishStandardOutput("codesign", program::codesign(argc, argv));
 }

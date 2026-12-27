@@ -1,7 +1,8 @@
 # Builds the tests of notarytool.
 #
-#   make              builds obj/unit-tests, ../codesign/codesign, which signs
-#                     the programs that the tests check, and the test data
+#   make              builds obj/unit-tests, ../notarytool for a test of the
+#                     program itself, ../codesign/codesign, which signs the
+#                     programs that the tests check, and the test data
 #   make check        builds and runs everything
 #   make clean
 #
@@ -94,9 +95,10 @@ COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
 include $(COMMON)/library.mk
 
 CODESIGN_BIN = $(abspath $(ROOT)/../codesign)/codesign
+NOTARYTOOL_BIN = $(ROOT)/notarytool
 
 .PHONY: all check clean FORCE
-all: $(TEST_BIN) $(CODESIGN_BIN) $(DATA)/.generated
+all: $(TEST_BIN) $(CODESIGN_BIN) $(NOTARYTOOL_BIN) $(DATA)/.generated
 
 # The test data is written by a script and its modules. It is written again
 # if one of them changes, and it is not part of the repository.
@@ -124,7 +126,8 @@ LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) \
 TEST_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(HERE) \
              -I$(abspath $(ROOT)/..) \
              -DUT_COMMON_DIR='"$(COMMON)"' -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' \
-             -DUT_CODESIGN='"$(CODESIGN_BIN)"' $(RECOVER)
+             -DUT_CODESIGN='"$(CODESIGN_BIN)"' \
+             -DUT_NOTARYTOOL='"$(NOTARYTOOL_BIN)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
@@ -175,8 +178,10 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
 	  $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
-# Signs programs for the tests. Its own Makefile knows what it depends on.
-$(CODESIGN_BIN): FORCE
+# Their own Makefiles know what they depend on. The order avoids two builds of
+# the libraries at the same time.
+$(NOTARYTOOL_BIN): $(CODESIGN_BIN)
+$(CODESIGN_BIN) $(NOTARYTOOL_BIN): FORCE
 	$(Q)$(MAKE) --no-print-directory -C $(@D) CXX='$(CXX)' CRYPTO_QUIET=1
 
 check: all
