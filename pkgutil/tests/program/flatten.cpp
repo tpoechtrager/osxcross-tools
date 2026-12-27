@@ -312,6 +312,13 @@ TEST("symbolic links are not followed, the output is replaced and refused "
 
   result = harness::runTool({"--flatten", dir + "/a.txt", pkg});
   CHECK_EQ(result.err, "Could not open directory: " + dir + "/a.txt\n");
+  // A link to the directory is not followed.
+  const std::string alias = ut::tmpDir() + "/flat-alias";
+  ut::removeAll(alias);
+  REQUIRE(ut::makeSymlink(dir, alias));
+  result = harness::runTool({"--flatten", alias, pkg});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "Could not open directory: " + alias + "\n");
   result = harness::runTool({"--flatten", "nonexist", pkg});
   CHECK_EQ(result.status, 1);
   CHECK_EQ(result.err, "Could not open directory: nonexist\n");

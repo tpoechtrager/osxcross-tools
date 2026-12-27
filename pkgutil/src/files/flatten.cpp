@@ -24,14 +24,13 @@
 #include "common/base/platform/tree.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
-#include "common/base/util/output-file.h"
 #include "common/base/util/signing-time.h"
 #include "common/base/util/text.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/archive/xar-writer.h"
-#include "common/formats/compress/output-sink.h"
 #include "common/formats/extract/extractor.h"
+#include "common/formats/package/output.h"
 #include "common/formats/package/scripts.h"
 #include "common/formats/package/tree.h"
 #include "files/attributes.h"
@@ -296,6 +295,27 @@ bool copyFile(const std::string &root, const std::string &path, uint64_t size,
   return util::toHex(digest, sizeof(digest)) == sha1;
 }
 
+// Whether each file is still the one that was hashed and has its size. The
+// checksum of the copy does not see appended bytes, and empty files are not
+// read again.
+bool keptSizes(const package::Tree &tree, const std::vector<Item> &items) {
+  for (size_t index = 1; index < items.size(); ++index) {
+    const platform::TreeEntry &entry = tree.entries[index].info;
+    platform::FileInfo info;
+
+    if (items[index].inPacked || items[index].packed ||
+        entry.type != platform::FILE_REGULAR)
+      continue;
+
+    if (!platform::getFileInfoBelow(tree.root, entry.path, info) ||
+        info.size != items[index].size || info.device != entry.device ||
+        info.file != entry.file)
+      return false;
+  }
+
+  return true;
+}
+
 // The <file> element of the item 'index', with those of its entries, which
 // are moved out of 'built': a copy at each level would multiply the memory by
 // the depth of the tree.
@@ -367,8 +387,11 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   const std::string root = platform::normalizePath(directory);
   platform::FileInfo info;
 
+  // Opening the directory refuses a link, which the walk would follow.
+  platform::Directory top;
+
   if (!platform::getFileInfo(root, true, info) ||
-      info.type != platform::FILE_DIRECTORY) {
+      info.type != platform::FILE_DIRECTORY || !top.openRoot(root)) {
     err << "Could not open directory: " << directory << "\n";
     return 1;
   }
@@ -497,18 +520,10 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     return 1;
   }
 
-  util::OutputFile output;
-  std::vector<std::pair<uint64_t, uint64_t> > none;
+  package::PackageOutput output(package, {});
 
-  if (!output.open(platform::normalizePath(package), /*overwrite=*/true, none,
-                   error)) {
-    err << fail << "\n";
-    return 1;
-  }
-
-  compress::OutputFileSink sink(output);
-
-  if (!writer.write(sink, error) || !output.commit(error)) {
+  if (!writer.write(output, error) || !keptSizes(tree, items) ||
+      !output.commit(error)) {
     err << fail << "\n";
     return 1;
   }
