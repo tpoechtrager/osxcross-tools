@@ -23,7 +23,7 @@ There are six static libraries, one for each module:
 | [tls](tls/) | TLS for `https`, with OpenSSL, LibreSSL or Mbed TLS | `base` |
 | [codesign](codesign/) | Apple's code signatures and code requirements | `crypto`, `base` |
 | [formats](formats/) | Archives, disk images, compression and extraction | `crypto`, `base` |
-| [resources](formats/resources/) | String catalogs and app icons | `base` |
+| [resources](formats/resources/) | String catalogs, asset catalogs and app icons | `base` |
 
 [Modules](docs/modules.md) lists the headers of each module.
 

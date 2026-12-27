@@ -224,6 +224,25 @@ if "car" in targets:
                       "wb") as f:
                 f.write(bytes([profile]) + change)
 
+if "catalog" in targets:
+    # The first byte is the type of the set: color, image, app icon, data.
+    seeds = {
+        0: b'{"colors":[{"idiom":"universal","color":{"color-space":"srgb",'
+           b'"components":{"red":"1","green":"0.5","blue":"0xFF",'
+           b'"alpha":1}}}],"info":{"author":"xcode","version":1}}',
+        1: b'{"images":[{"idiom":"universal","scale":"2x","filename":"a.png",'
+           b'"appearances":[{"appearance":"luminosity","value":"dark"}],'
+           b'"resizing":{"mode":"9-part","center":{"mode":"tile","width":1},'
+           b'"cap-insets":{"top":1}}}],"properties":'
+           b'{"template-rendering-intent":"template"}}',
+        2: b'{"images":[{"idiom":"mac","size":"16x16","scale":"1x"}]}',
+        3: b'{"data":[{"idiom":"universal","filename":"x",'
+           b'"universal-type-identifier":"public.data"}]}',
+    }
+    for kind, raw in seeds.items():
+        with open(os.path.join(out, "catalog", "set-%d" % kind), "wb") as f:
+            f.write(bytes([kind]) + raw)
+
 if "partitions" in targets:
     # The tables are in the first sectors of a disk of 4 MiB.
     for name, fmt, raw in cases("partitions", 1 << 30):

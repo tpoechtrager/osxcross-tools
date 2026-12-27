@@ -122,9 +122,10 @@ MODULE_SRCS_formats = \
   formats/package/tree.cpp
 
 # Module "resources": libosxcross-tools-resources.a. Readers and writers for
-# the resources of apps (string catalogs, app icons).
+# the resources of apps (string catalogs, asset catalogs, app icons).
 MODULE_SRCS_resources = \
   formats/resources/app-icon.cpp \
+  formats/resources/asset-catalog.cpp \
   formats/resources/icns.cpp \
   formats/resources/string-catalog.cpp
 

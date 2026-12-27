@@ -63,6 +63,7 @@
 #include "common/formats/image/udif-checksum.h"
 #include "common/formats/image/udif.h"
 #include "common/formats/resources/app-icon.h"
+#include "common/formats/resources/asset-catalog.h"
 #include "common/formats/resources/string-catalog.h"
 #include "common/fuzz/macbinary-crc.h"
 
@@ -846,6 +847,20 @@ FUZZ_UNUSED void fuzzAppIcon(const util::Bytes &data) {
   }
 }
 
+// The first byte chooses the type of the set.
+FUZZ_UNUSED void fuzzCatalog(const util::Bytes &data) {
+  if (data.empty())
+    return;
+
+  resources::CatalogSet set;
+  set.type = static_cast<resources::CatalogSetType>(data[0] % 4);
+  set.name = "a";
+  set.path = "a.set";
+  std::vector<resources::CatalogProblem> problems;
+  resources::parseCatalogSet(std::string(data.begin() + 1, data.end()),
+                             "a.xcassets", set, problems);
+}
+
 FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
   checkResourceSeals(data);
   plist::Value value;
@@ -909,6 +924,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzXCStrings(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_APPICON)
   fuzzAppIcon(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_CATALOG)
+  fuzzCatalog(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_PLIST)
   fuzzPlist(util::Bytes(data, data + size));
 #else
