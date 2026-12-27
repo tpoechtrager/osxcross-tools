@@ -17,6 +17,8 @@
 #include <cstring>
 #include <iterator>
 
+#include "common/base/util/text.h"
+
 namespace image {
 namespace car {
 namespace {
@@ -101,6 +103,17 @@ bool getMask(uint16_t attribute, const std::set<uint16_t> &values,
   return true;
 }
 
+bool isValidText(const std::string &text, size_t maxSize) {
+  return text.size() <= maxSize && text.find('\0') == std::string::npos &&
+         util::isUTF8(text);
+}
+
+bool isAscii(const std::string &text) {
+  return std::all_of(text.begin(), text.end(), [](char c) {
+    return static_cast<unsigned char>(c) < 0x80;
+  });
+}
+
 const PixelInfo &getPixelInfo(CarPixelFormat format) {
   return PixelInfos[format];
 }
@@ -110,6 +123,12 @@ const PixelInfo *findPixelInfo(const uint8_t *tag) {
     if (!std::memcmp(info.tag, tag, 4))
       return &info;
   return nullptr;
+}
+
+bool isValidSize(const PixelInfo &info, uint32_t width, uint32_t height) {
+  const uint64_t count = uint64_t(width) * height;
+  return width <= MaxCarDimension && height <= MaxCarDimension &&
+         count <= MaxCarPixels && count * info.size <= MaxCarBitmapSize;
 }
 
 bool isOpaque(const PixelInfo &info, const util::Bytes &pixels) {

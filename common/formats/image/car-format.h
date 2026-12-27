@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "common/base/util/bytes.h"
@@ -55,6 +56,9 @@ const uint16_t PartImage = 181; // and data
 const uint16_t PartColor = 217;
 const uint16_t PartIconSizes = 218;
 const uint16_t PartIcon = 220;
+
+// The bytes of the longest name of an asset in NFD, the key of its facet.
+const size_t MaxFacetName = 4096;
 
 const size_t RenditionHeaderSize = 184;
 const size_t RenditionNameSize = 128;
@@ -105,6 +109,13 @@ std::vector<uint16_t> getKeyFormat(bool mac, const std::set<uint16_t> &used);
 bool getMask(uint16_t attribute, const std::set<uint16_t> &values,
              uint32_t &mask);
 
+// Not more than 'maxSize' bytes of UTF-8 without a NUL.
+bool isValidText(const std::string &text, size_t maxSize);
+bool isAscii(const std::string &text);
+
+// The bits of a float 1.0.
+const uint32_t FullOpacity = 0x3f800000;
+
 struct PixelInfo {
   char tag[5];
   size_t size;      // of a pixel
@@ -115,6 +126,9 @@ struct PixelInfo {
 const PixelInfo &getPixelInfo(CarPixelFormat format);
 // Null for other formats; 'tag' has 4 bytes.
 const PixelInfo *findPixelInfo(const uint8_t *tag);
+
+// The size is inside of the limits of car.h. Neither side is 0.
+bool isValidSize(const PixelInfo &info, uint32_t width, uint32_t height);
 
 bool isOpaque(const PixelInfo &info, const util::Bytes &pixels);
 

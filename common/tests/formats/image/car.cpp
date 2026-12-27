@@ -27,6 +27,7 @@
 #include "common/formats/archive/bom-store.h"
 #include "common/formats/archive/source.h"
 #include "common/formats/compress/sink.h"
+#include "common/formats/image/car-reader.h"
 #include "common/tests/harness/car-check.h"
 #include "test-framework/test.h"
 
@@ -419,12 +420,17 @@ TEST("invalid contents of a catalog are refused") {
              image.compression = static_cast<CarCompression>(3);
            }),
            "unknown compression of a bitmap");
-  CHECK_EQ(bitmap([](CarBitmap &image) { image.fileName.clear(); }),
-           "the name of a bitmap is empty or longer than 127 bytes: ");
+  CHECK_EQ(
+      bitmap([](CarBitmap &image) { image.fileName.clear(); }),
+      "the name of a bitmap is empty, longer than 127 bytes or not UTF-8: ");
   const std::string tooLong(128, 'x');
-  CHECK_EQ(bitmap([&](CarBitmap &image) { image.fileName = tooLong; }),
-           "the name of a bitmap is empty or longer than 127 bytes: " +
-               tooLong);
+  CHECK_EQ(
+      bitmap([&](CarBitmap &image) { image.fileName = tooLong; }),
+      "the name of a bitmap is empty, longer than 127 bytes or not UTF-8: " +
+          tooLong);
+  CHECK_EQ(bitmap([](CarBitmap &image) { image.fileName = "a\xff"; }),
+           "the name of a bitmap is empty, longer than 127 bytes or not UTF-8: "
+           "a\xff");
 
   const auto color = [&](const std::function<void(CarColor &)> &change) {
     CarColor value = makeColor(1);
@@ -440,13 +446,18 @@ TEST("invalid contents of a catalog are refused") {
   color([](CarColor &value) {
     value.components[0] = std::numeric_limits<double>::quiet_NaN();
   });
+  color([](CarColor &value) { value.systemName = "a\xff"; });
+  color([](CarColor &value) { value.systemName = "gr\u00fcn"; });
+  color([](CarColor &value) { value.systemName = std::string("a\0", 2); });
   CHECK(!writer.addColor(tooLong, {}, makeColor(1), error));
   CHECK_EQ(error, "the name of a color is longer than 127 bytes: " + tooLong);
   CHECK(!writer.addColor("", {}, makeColor(1), error));
   CHECK_EQ(error, "the name of an asset is empty");
 
-  CHECK(!writer.addData("A", {}, {{}, ""}, error));
-  CHECK_EQ(error, "invalid type of the data A");
+  for (const char *type : {"", "a\xff", "gr\u00fcn"}) {
+    CHECK(!writer.addData("A", {}, {{}, type}, error));
+    CHECK_EQ(error, "invalid type of the data A");
+  }
   CHECK(!writer.addIconSizes("A", {}, {}, error));
   CHECK_EQ(error, "the icon has no sizes: A");
   CHECK(!writer.addIconSizes("A", {}, {{1, 1, 1}, {2, 2, 1}}, error));
@@ -495,15 +506,42 @@ TEST("a catalog whose renditions do not match is refused") {
     catalog.icon("Icon", one, 16);
     CHECK_EQ(catalog.refusal(), "a size of the icon Icon has no bitmap");
   }
-  {
-    CarOptions options = makeOptions(CAR_MACOS);
-    options.producer = std::string(128, 'x');
-    CarWriter writer(options);
-    std::string error;
-    CHECK(writer.addColor("A", {}, makeColor(1), error));
-    compress::MemorySink sink;
-    CHECK(!writer.write(sink, error));
-    CHECK_EQ(error, "a text of the metadata is too long");
+  const std::string invalid[] = {std::string(256, 'x'), "a\xff"};
+  for (std::string CarOptions::*text :
+       {&CarOptions::producer, &CarOptions::deploymentTarget,
+        &CarOptions::thinning})
+    for (const std::string &value : invalid) {
+      CarOptions options = makeOptions(CAR_MACOS);
+      options.*text = value;
+      CarWriter writer(options);
+      std::string error;
+      CHECK(writer.addColor("A", {}, makeColor(1), error));
+      compress::MemorySink sink;
+      CHECK(!writer.write(sink, error));
+      CHECK_EQ(error, "a text of the metadata is too long or not UTF-8");
+    }
+}
+
+TEST("the name of an asset has a limit") {
+  const std::string longest(4096, 'x');
+  Catalog catalog(CAR_MACOS);
+  catalog.bitmap(longest, {{CAR_SCALE, 1}}, makeBitmap(4, 4));
+  const util::Bytes file = catalog.write();
+  CHECK_CONTAINS(list(file), " '" + longest + "'\n");
+  const archive::MemorySource source(file);
+  CarReader reader(source);
+  std::string error;
+  CHECK(reader.open(error));
+  CHECK_EQ(error, "");
+
+  // The second one has 2800 bytes, but 4200 when it is decomposed.
+  std::string umlauts;
+  for (int i = 0; i < 1400; ++i)
+    umlauts += "\u00fc";
+  for (const std::string &name : {longest + "x", umlauts}) {
+    CHECK(!catalog.writer.addBitmap(name, {{CAR_SCALE, 1}}, makeBitmap(4, 4),
+                                    error));
+    CHECK_EQ(error, "the name of an asset is longer than 4096 bytes: " + name);
   }
 }
 

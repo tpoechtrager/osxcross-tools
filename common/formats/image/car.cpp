@@ -120,9 +120,6 @@ util::Bytes numbers(const std::vector<uint32_t> &values) {
   return bytes;
 }
 
-// The bits of a float 1.0.
-const uint32_t FullOpacity = 0x3f800000;
-
 struct RenditionHeader {
   uint32_t flags;
   uint32_t width;
@@ -188,10 +185,6 @@ bool makeEnvelope(const CarBitmap &bitmap, util::Bytes &bytes,
   return true;
 }
 
-bool isValidText(const std::string &text, size_t maxSize) {
-  return text.size() <= maxSize && text.find('\0') == std::string::npos;
-}
-
 archive::BomTreePair addPair(archive::BomStoreWriter &store,
                              const util::Bytes &key, const util::Bytes &value) {
   archive::BomTreePair pair;
@@ -229,6 +222,10 @@ bool CarWriter::checkAsset(const std::string &name, Kind kind,
   if (!checkCarName(name, error))
     return false;
   asset = composeCarName(name);
+  if (decomposeCarName(name).size() > MaxFacetName) {
+    error = "the name of an asset is longer than 4096 bytes: " + name;
+    return false;
+  }
   const auto found = assets.find(asset);
   if (found != assets.end() && found->second != kind) {
     error = "two kinds of assets have the name " + asset;
@@ -286,7 +283,8 @@ bool CarWriter::addColor(const std::string &name, const CarKey &key,
   for (double component : color.components)
     valid = valid && std::isfinite(component);
   valid = valid && color.components.back() >= 0 &&
-          color.components.back() <= 1 && isValidText(color.systemName, 255);
+          color.components.back() <= 1 && isValidText(color.systemName, 255) &&
+          isAscii(color.systemName);
   if (!valid) {
     error = "invalid color: " + name;
     return false;
@@ -321,7 +319,8 @@ bool CarWriter::encodeBitmap(const CarKey &key, const CarBitmap &bitmap,
                              util::Bytes &bytes, std::string &error) const {
   if (bitmap.fileName.empty() ||
       !isValidText(bitmap.fileName, MaxCarRenditionName)) {
-    error = "the name of a bitmap is empty or longer than 127 bytes: " +
+    error = "the name of a bitmap is empty, longer than 127 bytes or not "
+            "UTF-8: " +
             bitmap.fileName;
     return false;
   }
@@ -331,8 +330,7 @@ bool CarWriter::encodeBitmap(const CarKey &key, const CarBitmap &bitmap,
   }
   const uint64_t count = uint64_t(bitmap.width) * bitmap.height;
   const PixelInfo &info = getPixelInfo(bitmap.format);
-  if (bitmap.width > MaxCarDimension || bitmap.height > MaxCarDimension ||
-      count > MaxCarPixels || count * info.size > MaxCarBitmapSize) {
+  if (!isValidSize(info, bitmap.width, bitmap.height)) {
     error = PixelsTooLarge + bitmap.fileName;
     return false;
   }
@@ -412,7 +410,8 @@ bool CarWriter::addData(const std::string &name, const CarKey &key,
   if (!checkAsset(name, DATA, rendition.asset, error) ||
       !checkKey(key, {}, error))
     return false;
-  if (data.type.empty() || !isValidText(data.type, 255)) {
+  if (data.type.empty() || !isValidText(data.type, 255) ||
+      !isAscii(data.type)) {
     error = "invalid type of the data " + name;
     return false;
   }
@@ -526,7 +525,7 @@ bool CarWriter::write(compress::Sink &output, std::string &error) const {
   if (!isValidText(options.producer, MainStringSize - 1) ||
       !isValidText(options.deploymentTarget, MetadataStringSize - 1) ||
       !isValidText(options.thinning, MetadataStringSize - 1)) {
-    error = "a text of the metadata is too long";
+    error = "a text of the metadata is too long or not UTF-8";
     return false;
   }
   std::vector<std::string> names;
