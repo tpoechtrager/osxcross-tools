@@ -420,6 +420,8 @@ static const struct arm_opt arm_opts[] = {
     {"arm.FEAT_SHA256", 0, 6},
     {"arm.FEAT_SHA3", 0, 17},
     {"arm.FEAT_SHA512", 0, 21},
+    {"arm.FEAT_SME", 1, 23},
+    {"arm.FEAT_SME2", 1, 37},
     {"arm.FEAT_SSBS", 0, 28},
 };
 #else /* 32-bit ARM: ARMv6 has no NEON */
@@ -499,6 +501,9 @@ static const struct ent ents[] = {
     {"hw.byteorder", CTL_HW, HW_BYTEORDER, 0, V_BYTEORDER},
     {"hw.machine", CTL_HW, HW_MACHINE, 0, V_MACHINE},
     {"hw.model", CTL_HW, HW_MODEL, 0, V_MODEL},
+#if TARGET_OS_OSX || TARGET_OS_MACCATALYST || TARGET_OS_SIMULATOR
+    {"hw.product", CTL_HW, DYN, 0, V_MODEL}, /* that of a Mac is its model; iOS has another name for each */
+#endif
     {"hw.cputype", CTL_HW, DYN, 0, V_CPUTYPE},
     {"hw.cpusubtype", CTL_HW, DYN, 0, V_CPUSUBTYPE},
     {"hw.cpu64bit_capable", CTL_HW, DYN, 0, V_CPU64},
@@ -991,8 +996,8 @@ static int fetch(int id, int arg, const void* extra, struct out* o) {
   return 0;
 }
 
-/* The entry of a name or a MIB. libunwind asks for hw.optional.arm.FEAT_SME, which has no entry here, whenever it
-   sets up the registers of a frame: several hundred times for one exception through a dozen frames. A walk that
+/* The entry of a name or a MIB. libunwind asks for hw.optional.arm.FEAT_SME whenever it sets up the
+   registers of a frame: several hundred times for one exception through a dozen frames. A walk that
    builds every name with nth costs about 24000 instructions per lookup, so names go through a hash table of all
    entries, built on the first lookup, and MIBs of the numbered ranges map to their entry directly. */
 #define NALL (NENTS + MAXLEVELS * NLEVELFIELDS + NOPTS)

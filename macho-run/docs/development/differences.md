@@ -192,7 +192,9 @@ a function the runtime lacks does not start, and the message names the function.
 - macOS programs see macOS 26.0 by default. See [OS version](runtime/system-information.md#os-version).
 - `SystemVersionCompat.plist` does not exist.  
   Programs built with an older SDK also see the real version, not 16.0.
-- `hw.model` is a fixed identifier, such as `Mac14,2`, that says nothing about the host.
+- `hw.model` is a fixed identifier, such as `Mac14,2`, that says nothing about the host.  
+  `hw.product` is the same on macOS. `hw.busfrequency` does not exist, also not for `x86_64` programs.
+- The registry of IOKit has no entries.
 - `phys_footprint` is the resident size of the process.
 - `thread_info` knows the CPU time of the calling thread only.
 

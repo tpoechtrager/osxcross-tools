@@ -1,5 +1,5 @@
-// IOKit.framework for a computer whose registry has no entries: a search finds nothing, as on macOS for a class that does
-// not exist, and there are no power sources. The results are those of macOS 27.
+// IOKit.framework for a computer whose registry has no entries: a search or a path finds nothing, as on macOS for one
+// that does not exist, and there are no power sources. The results are those of macOS 27.
 #include <CoreFoundation/CoreFoundation.h>
 #include <mach/mach.h>
 
@@ -58,6 +58,73 @@ EXPORT mach_port_t IOServiceGetMatchingService(mach_port_t port, CFDictionaryRef
 
   IOServiceGetMatchingServices(port, matching, &none);
   return none;
+}
+
+EXPORT CFMutableDictionaryRef IORegistryEntryIDMatching(uint64_t entryID) {
+  CFMutableDictionaryRef d =
+      CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  CFNumberRef value = CFNumberCreate(NULL, kCFNumberSInt64Type, &entryID);
+
+  if (d && value) {
+    CFDictionarySetValue(d, CFSTR("IORegistryEntryID"), value);
+  }
+
+  if (value) {
+    CFRelease(value);
+  }
+
+  return d;
+}
+
+// No path leads to an entry.
+EXPORT mach_port_t IORegistryEntryFromPath(mach_port_t port, const char* path) {
+  (void)port;
+  (void)path;
+  return MACH_PORT_NULL;
+}
+
+// There is no entry, so every port that a caller passes for one, or for a connection to one, is not valid.
+EXPORT kern_return_t IORegistryEntryGetParentEntry(mach_port_t entry, const char* plane, mach_port_t* parent) {
+  (void)entry;
+  (void)plane;
+  (void)parent;
+  return MACH_SEND_INVALID_DEST;
+}
+
+EXPORT kern_return_t IOServiceOpen(mach_port_t service, mach_port_t task, uint32_t type, mach_port_t* connection) {
+  (void)service;
+  (void)task;
+  (void)type;
+  (void)connection;
+  return MACH_SEND_INVALID_DEST;
+}
+
+EXPORT kern_return_t IOServiceClose(mach_port_t connection) {
+  (void)connection;
+  return MACH_SEND_INVALID_DEST;
+}
+
+EXPORT kern_return_t IOConnectCallMethod(mach_port_t connection, uint32_t selector, const uint64_t* input,
+                                         uint32_t inputCount, const void* inputStruct, size_t inputStructSize,
+                                         uint64_t* output, uint32_t* outputCount, void* outputStruct,
+                                         size_t* outputStructSize) {
+  (void)connection;
+  (void)selector;
+  (void)input;
+  (void)inputCount;
+  (void)inputStruct;
+  (void)inputStructSize;
+  (void)output;
+  (void)outputCount;
+  (void)outputStruct;
+  (void)outputStructSize;
+  return MACH_SEND_INVALID_DEST;
+}
+
+EXPORT kern_return_t IOConnectCallStructMethod(mach_port_t connection, uint32_t selector, const void* inputStruct,
+                                               size_t inputStructSize, void* outputStruct, size_t* outputStructSize) {
+  return IOConnectCallMethod(connection, selector, NULL, 0, inputStruct, inputStructSize, NULL, NULL, outputStruct,
+                             outputStructSize);
 }
 
 EXPORT mach_port_t IOIteratorNext(mach_port_t iterator) {

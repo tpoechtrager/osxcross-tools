@@ -2225,6 +2225,10 @@ if [ -f "$RT/corefoundation-runtime" ]; then
     -framework Security -framework CoreFoundation
   objc_cf_check security-own-ssl "$TS/security-own-ssl.c" "$TS/security-own-ssl.expected" \
     -Wl,-export_dynamic -framework Security -framework CoreFoundation
+  if [ "$MACHO_RUN_PLATFORM" = macos ]; then
+    objc_cf_check iokit-registry "$TS/iokit-registry.c" "$TS/iokit-registry.expected" \
+      -framework IOKit -framework CoreFoundation
+  fi
   security_optlib_check
   security_verify_check
 fi

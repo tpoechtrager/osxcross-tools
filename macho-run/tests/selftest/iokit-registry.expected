@@ -1,0 +1,9 @@
+missing path: 0
+parent of no entry: 0x10000003, 12345
+matching: 1 keys, ID 77
+open: 0x10000003, 12345
+close: 0x10000003
+call: 0x10000003
+call with a structure: 0x10000003
+hw.product: the model
+hw.optional.avx512vnni: No such file or directory
