@@ -20,6 +20,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
+#include "common/base/util/civil-time.h"
 #include "common/base/util/signing-time.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/image/apfs/apfs-writer.h"
@@ -235,6 +236,14 @@ private:
     image::HfsVolumeOptions volume;
     volume.time = time;
     volume.sectors = sectors;
+    platform::LocalTime local;
+
+    // An image with SOURCE_DATE_EPOCH does not depend on the time zone.
+    if (collect.latestTime == INT64_MAX && platform::getLocalTime(time, local))
+      volume.utcOffset = static_cast<int32_t>(
+          util::toSeconds({local.year, local.month, local.day, local.hour,
+                           local.minute, local.second}) -
+          time);
 
     if (!ids.get("volume", volume.volumeId, sizeof(volume.volumeId), error) ||
         !hfsPlus.build(collection.entries, volume, error))

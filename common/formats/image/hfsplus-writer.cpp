@@ -893,7 +893,7 @@ void HfsPlusWriter::Impl::buildHeader(const HfsVolumeOptions &options) {
   util::appendBE32(vh, VolumeAttributes);
   util::append(vh, std::string("10.0")); // the version that last mounted it
   util::appendBE32(vh, 0);               // no journal
-  util::appendBE32(vh, hfsDate(time)); // created
+  util::appendBE32(vh, hfsDate(time + options.utcOffset)); // created
   util::appendBE32(vh, hfsDate(time)); // modified
   util::appendBE32(vh, 0);             // never backed up
   util::appendBE32(vh, hfsDate(time)); // checked

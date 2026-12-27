@@ -25,6 +25,7 @@
 
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
+#include "common/base/util/bytes.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/image/apfs/volume.h"
@@ -465,6 +466,30 @@ TEST("create with SOURCE_DATE_EPOCH makes the same image again") {
   CHECK_CONTAINS(failure({"-srcfolder", "src", "three"}),
                  "SOURCE_DATE_EPOCH");
   REQUIRE(unsetenv("SOURCE_DATE_EPOCH") == 0);
+}
+
+TEST("create writes the creation date of an HFS+ volume in local time") {
+  const Setup setup;
+  std::string zone;
+  const bool hasZone = platform::getEnvironment("TZ", zone);
+  // Two hours ahead of UTC.
+  REQUIRE(setenv("TZ", "TST-2", 1) == 0);
+  create({"-quiet", "-srcfolder", "src", "local"});
+  REQUIRE(setenv("SOURCE_DATE_EPOCH", "1500000000", 1) == 0);
+  create({"-quiet", "-srcfolder", "src", "epoch"});
+  REQUIRE(unsetenv("SOURCE_DATE_EPOCH") == 0);
+  REQUIRE((hasZone ? setenv("TZ", zone.c_str(), 1) : unsetenv("TZ")) == 0);
+
+  for (const char *name : {"local", "epoch"}) {
+    harness::listImage(std::string(name) + ".dmg");
+    std::string volume;
+    REQUIRE(ut::readFile(ut::tmpDir() + "/volume.raw", volume));
+    REQUIRE(volume.size() > 1536);
+    const uint8_t *header =
+        reinterpret_cast<const uint8_t *>(volume.data()) + 1024;
+    CHECK_EQ(util::readBE32(header + 16) - util::readBE32(header + 20),
+             name == std::string("local") ? 7200u : 0u);
+  }
 }
 
 TEST("create keeps the names of a hard linked file together") {

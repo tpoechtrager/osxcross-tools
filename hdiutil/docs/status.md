@@ -38,7 +38,7 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 | setuid and sticky bits in an APFS volume | dropped | kept |
 | Size of the volume | with much free space | HFS+: only what the contents need; APFS: a tenth free, at least 10 MiB; `-size` for more |
 | `-uid`, `-gid` | ask for authentication | written without a question |
-| Creation date of the volume | local time | UTC |
+| Creation date of an HFS+ volume | local time | local time; UTC with `SOURCE_DATE_EPOCH` |
 | `._name` files | the tested ones were left out | copied as ordinary files |
 
 ## Limits

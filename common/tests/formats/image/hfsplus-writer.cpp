@@ -20,6 +20,7 @@
 #include <map>
 
 #include "common/base/platform/platform.h"
+#include "common/base/util/bytes.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/tests/harness/fixtures.h"
 #include "common/tests/harness/python.h"
@@ -451,6 +452,17 @@ TEST("dates outside of HFS+ are clamped") {
                           "mtime=-2082844799 ");
   CHECK_CONTAINS(listing, "F late mode=100644 uid=501 gid=20 "
                           "mtime=2212122495 ");
+}
+
+TEST("HFS+ has only the creation date of the volume in local time") {
+  image::HfsVolumeOptions local = options();
+  local.utcOffset = -3600;
+  Bytes volume;
+  build(Tree("vol"), volume, local);
+  const uint32_t utc = static_cast<uint32_t>(local.time + 2082844800);
+  CHECK_EQ(util::readBE32(&volume[1024 + 16]), utc - 3600);
+  CHECK_EQ(util::readBE32(&volume[1024 + 20]), utc);
+  CHECK_EQ(util::readBE32(&volume[1024 + 28]), utc);
 }
 
 TEST("HFS+ drops the nanoseconds of times") {

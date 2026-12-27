@@ -40,13 +40,17 @@ const size_t MaxInlineAttributeSize = 3802;
 const size_t MaxHfsEntries = 10000000;
 
 struct HfsVolumeOptions {
-  HfsVolumeOptions() : time(0), sectors(0), metadataLimit(MaxVolumeMetadata) {
+  HfsVolumeOptions()
+      : time(0), utcOffset(0), sectors(0), metadataLimit(MaxVolumeMetadata) {
     for (uint8_t &byte : volumeId)
       byte = 0;
   }
 
   // Dates of the volume and of what the writer adds, in seconds since 1970.
   int64_t time;
+  // The seconds that local time is ahead of UTC. The volume header has its
+  // creation date in local time (TN1150), all other dates are UTC.
+  int32_t utcOffset;
   // The size of the volume in sectors of 512 bytes, or 0 for the smallest
   // one.
   uint64_t sectors;
