@@ -55,8 +55,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_ORACLE = os.path.join(os.path.dirname(os.path.dirname(ROOT)),
                               "_scratch", "xcodebuild", "oracle")
-MAC_PROJECTS = "/Users/tester/oc-xcodebuild.noindex/projects/"
-MAC_HOME = "/Users/tester"
+# The home directory on the Mac of the measurements. find_mac_home() replaces
+# it, and the paths below it, with the one that the oracle names.
+MAC_HOME = "/Users/macuser"
+MAC_WORK = MAC_HOME + "/oc-xcodebuild.noindex/"
+MAC_PROJECTS = MAC_WORK + "projects/"
 # What an SDK that is not installed here decides: its path and version.
 SDK_SETTINGS = ("SDKROOT", "LLVM_TARGET_TRIPLE_OS_VERSION")
 # The build of the SDK: the SDK of OSXCross can come from another Xcode
@@ -65,9 +68,8 @@ SDK_BUILD_SETTINGS = ("SDK_PRODUCT_BUILD_VERSION",
                       "PLATFORM_PRODUCT_BUILD_VERSION")
 # The primary group of the user, "staff" on macOS.
 HOST_SETTINGS = ("INSTALL_GROUP",)
-MAC_DERIVED = "/Users/tester/oc-xcodebuild.noindex/dd/"
-MAC_XCODE = ("/Users/tester/oc-xcodebuild.noindex/Xcode.app/Contents/"
-             "Developer/")
+MAC_DERIVED = MAC_WORK + "dd/"
+MAC_XCODE = MAC_WORK + "Xcode.app/Contents/Developer/"
 
 
 def read(path):
@@ -356,9 +358,8 @@ def cli_normalizer(oracle, root):
         text = text.replace(MAC_PROJECTS, "<PROJECTS>/")
         text = text.replace(projects + "/", "<PROJECTS>/")
         # measure-cli2-mac.sh ran its cases in cli2.
-        text = text.replace("/Users/tester/oc-xcodebuild.noindex/cli2",
-                            "<CLI>")
-        text = text.replace("/Users/tester/oc-xcodebuild.noindex/cli", "<CLI>")
+        text = text.replace(MAC_WORK + "cli2", "<CLI>")
+        text = text.replace(MAC_WORK + "cli", "<CLI>")
         text = text.replace(root, "<CLI>")
         return re.sub(r"(?m)^    \S*xcodebuild( |$)", r"    xcodebuild\1", text)
 
@@ -407,8 +408,7 @@ def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
         shutil.copytree(os.path.join(projects, directory),
                         os.path.join(root, directory))
     rest = rest.replace(MAC_PROJECTS, projects + "/")
-    for mac in ("/Users/tester/oc-xcodebuild.noindex/cli2",
-                "/Users/tester/oc-xcodebuild.noindex/cli"):
+    for mac in (MAC_WORK + "cli2", MAC_WORK + "cli"):
         rest = rest.replace(mac, root)
     args = shlex.split(rest)
     out, err, code = run(xcodebuild, args, os.path.join(root, directory))
@@ -1678,6 +1678,24 @@ def compare_touch(apple_log, project, mac_dd, our_dd, sdk, xcodebuild):
     return lines
 
 
+def find_mac_home(oracle):
+    """Takes the paths of the Mac from the first one that the oracle names."""
+    global MAC_HOME, MAC_WORK, MAC_PROJECTS, MAC_DERIVED, MAC_XCODE
+    pattern = re.compile(r"(/Users/[^/\s]+)/oc-xcodebuild\.noindex/")
+    for directory, directories, files in os.walk(os.path.join(oracle,
+                                                              "apple")):
+        directories.sort()
+        for file_name in sorted(files):
+            match = pattern.search(read(os.path.join(directory, file_name)))
+            if match:
+                MAC_HOME = match.group(1)
+                MAC_WORK = MAC_HOME + "/oc-xcodebuild.noindex/"
+                MAC_PROJECTS = MAC_WORK + "projects/"
+                MAC_DERIVED = MAC_WORK + "dd/"
+                MAC_XCODE = MAC_WORK + "Xcode.app/Contents/Developer/"
+                return
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--oracle", default=DEFAULT_ORACLE)
@@ -1697,6 +1715,7 @@ def main():
     names = options.names or sorted(os.listdir(os.path.join(options.oracle,
                                                             "apple")))
     report = Report(options.verbose)
+    find_mac_home(options.oracle)
 
     xcodebuild = os.path.abspath(options.xcodebuild)
     for name in names:

@@ -652,7 +652,7 @@ struct Resolver {
   // for each file name. The strings file of a storyboard or xib is part
   // of its group; with a storyboard it replaces the storyboard in a
   // region that has both, with a xib it is dropped there (measured for one
-  // storyboard and two xib cases, see REPORT-1 section 2).
+  // storyboard and two xib cases).
   void addVariantGroups(const std::string &dir, const std::string &relDir,
                         const std::string &parentID,
                         const std::vector<std::string> &lprojs,

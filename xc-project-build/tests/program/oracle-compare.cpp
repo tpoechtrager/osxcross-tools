@@ -28,7 +28,7 @@
 
 namespace {
 
-const char *const MacProject = "/Users/tester/oc-xcodebuild.noindex/"
+const char *const MacProject = "/Users/macuser/oc-xcodebuild.noindex/"
                                "projects/tool";
 const char *const MacSDK = "/Applications/Xcode.app/Contents/Developer/"
                            "Platforms/MacOSX.platform/Developer/SDKs/"
@@ -81,8 +81,8 @@ std::string makeOracle(const std::string &bin, const std::string &from,
              "xcodebuild");
   replaceAll(settings, oracle + "/projects/tool", MacProject);
   replaceAll(settings, harness::fakeSDKPath("macosx"), MacSDK);
-  replaceAll(settings, ut::tmpDir(), "/Users/tester");
-  replaceAll(settings, "= tester", "= tester");
+  replaceAll(settings, ut::tmpDir(), "/Users/macuser");
+  replaceAll(settings, "= tester", "= macuser");
   replaceAll(settings, from, to);
   settings.insert(settings.find("    DSTROOT"),
                   "    DEVELOPER_DIR = /Applications/Xcode.app/Contents/"
@@ -249,7 +249,7 @@ TEST("a command line case of the oracle") {
       "xcodebuild: error: The project 'tool.xcodeproj' does not contain a "
       "target named 'nope'.\n";
   const std::string out =
-      "Command line invocation:\n    /Users/tester/oc-xcodebuild.noindex/"
+      "Command line invocation:\n    /Users/macuser/oc-xcodebuild.noindex/"
       "Xcode.app/Contents/Developer/usr/bin/xcodebuild -project "
       "tool.xcodeproj -target nope\n\n";
   const std::string command =
@@ -310,7 +310,7 @@ TEST("a response file is expanded") {
   const size_t end = oracle.log.find(" -MMD ", start);
   REQUIRE(end != std::string::npos);
   const std::string flags = oracle.log.substr(start + 1, end - start - 1);
-  const std::string resp = "/Users/tester/dd/abc-common-args.resp";
+  const std::string resp = "/Users/macuser/dd/abc-common-args.resp";
   oracle.log.replace(start + 1, end - start - 1, "@" + resp);
   oracle.log += "\nWriteAuxiliaryFile " + resp +
                 " (in target 'tool' from project 'tool')\n    cd " +
@@ -361,7 +361,7 @@ TEST("command line cases in the directory of another project") {
                          {"PATH=/usr/bin:/bin"})
               .exitCode == 0);
   const std::string out =
-      "Command line invocation:\n    /Users/tester/oc-xcodebuild.noindex/"
+      "Command line invocation:\n    /Users/macuser/oc-xcodebuild.noindex/"
       "Xcode.app/Contents/Developer/usr/bin/xcodebuild -target nope\n\n";
   const std::string err = "xcodebuild: error: The project 'dylib.xcodeproj' "
                           "does not contain a target named 'nope'.\n";
@@ -389,7 +389,7 @@ TEST("a build is compared with Apple's tree") {
                           oracle + "/projects/tool"},
                          {"PATH=/usr/bin:/bin"})
               .exitCode == 0);
-  const std::string dd = "/Users/tester/oc-xcodebuild.noindex/dd/tool";
+  const std::string dd = "/Users/macuser/oc-xcodebuild.noindex/dd/tool";
   const std::string log =
       "Command line invocation:\n    /Applications/Xcode.app/Contents/"
       "Developer/usr/bin/xcodebuild -project tool.xcodeproj -alltargets "
