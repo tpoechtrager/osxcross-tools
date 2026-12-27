@@ -18,6 +18,7 @@
 #include <functional>
 
 #include "common/base/http/http.h"
+#include "common/base/platform/platform.h"
 #include "common/base/util/text.h"
 #include "service/client.h"
 
@@ -54,9 +55,22 @@ Setter setFlag(bool Options::*member, bool value) {
   };
 }
 
+// Whether the value is the key instead of its path: the file, the file in
+// base64 or only the base64 text in it.
+bool isKeyItself(const std::string &value) {
+  static const char Mark[] = "PRIVATE KEY";
+  std::string data;
+  return value.find(Mark) != std::string::npos ||
+         value.find('\n') != std::string::npos ||
+         (util::decodeBase64(value, data) &&
+          (data.find(Mark) != std::string::npos ||
+           // A SEQUENCE of DER that is long enough for the key.
+           (data.size() > 64 && data[0] == 0x30)));
+}
+
 bool setKey(Options &options, const std::string &value, std::string &error) {
   // Otherwise the key would be shown as the name of a missing file.
-  if (value.find("PRIVATE KEY") != std::string::npos) {
+  if (isKeyItself(value)) {
     error = "takes the path of the key file, not the key itself";
     return false;
   }
@@ -205,6 +219,33 @@ bool parseCommandName(const std::string &name, Options &options,
 }
 
 } // unnamed namespace
+
+bool readLoginVariables(Options &options, std::string &error) {
+  static const struct {
+    const char *name;
+    bool (*set)(Options &, const std::string &, std::string &);
+  } Variables[] = {
+      {"OSXCROSS_TOOLS_NOTARYTOOL_KEY_FILE", setKey},
+      {"OSXCROSS_TOOLS_NOTARYTOOL_KEY_ID", setKeyID},
+      {"OSXCROSS_TOOLS_NOTARYTOOL_ISSUER", setIssuer},
+  };
+
+  if (!options.key.empty() || !options.keyID.empty() ||
+      !options.issuer.empty())
+    return true;
+
+  for (const auto &variable : Variables) {
+    std::string value, reason;
+
+    if (platform::getEnvironment(variable.name, value) && !value.empty() &&
+        !variable.set(options, value, reason)) {
+      error = std::string(variable.name) + " " + reason;
+      return false;
+    }
+  }
+
+  return true;
+}
 
 bool parseOptions(const std::vector<std::string> &args, Options &options,
                   std::string &error) {

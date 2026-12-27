@@ -36,6 +36,8 @@ Instead of the options, you can set these variables (extension). They count only
 | `OSXCROSS_TOOLS_NOTARYTOOL_KEY_ID=<id>` | `--key-id` |
 | `OSXCROSS_TOOLS_NOTARYTOOL_ISSUER=<uuid>` | `--issuer` |
 
+They take the same values as the options. The first one takes the path of the file, not the key itself.
+
 The program never prints the key or what it signs with it, also not with `--verbose`.
 
 Each request names `notarytool` and the commit of its build in `User-Agent`, and nothing about your computer.

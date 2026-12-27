@@ -108,6 +108,42 @@ TEST("secrets on the command line are not repeated") {
   }
 }
 
+TEST("the variables of the login are checked as the options") {
+  const char *const keyFile = "OSXCROSS_TOOLS_NOTARYTOOL_KEY_FILE";
+  // What the .p8 file of a key has between its first and its last line.
+  const std::string body =
+      "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAECAwQFBgcICQoLDA0O"
+      "DxAREhMUFRYXGBkaGxwdHh+hRANCAAR6WTVW1qDB0QqXsYdM8nm8k2EUkqQnzB1tXH0W"
+      "0u6y2bUQ0uWwG5rq3m0dO8r6Vx0r1mZt9qS2m3Hq0n1h";
+  const std::string file =
+      "-----BEGIN PRIVATE KEY-----\n" + body + "\n-----END PRIVATE KEY-----\n";
+  const struct {
+    const char *name;
+    std::string value;
+    const char *error;
+  } cases[] = {
+      {keyFile, file, "takes the path of the key file, not the key itself"},
+      {keyFile, util::encodeBase64(file), "takes the path of the key file"},
+      {keyFile, body, "takes the path of the key file"},
+      {"OSXCROSS_TOOLS_NOTARYTOOL_KEY_ID", file,
+       "takes the identifier of the key"},
+      {"OSXCROSS_TOOLS_NOTARYTOOL_ISSUER", file, "takes a UUID"},
+  };
+  const ut::ScopedEnv key(keyFile, "/missing/AuthKey.p8");
+  const ut::ScopedEnv keyID("OSXCROSS_TOOLS_NOTARYTOOL_KEY_ID", "2X9R4HXF34");
+
+  for (const auto &test : cases) {
+    ut::Context context(std::string(test.name) + ": " + test.error);
+    const ut::ScopedEnv variable(test.name, test.value.c_str());
+    const harness::Result result = runNotarytool({"history", "--verbose"});
+    CHECK_EQ(result.status, 64);
+    CHECK_CONTAINS(result.err, "notarytool: " + std::string(test.name) + " " +
+                                   test.error);
+    CHECK_NOT_CONTAINS(result.err, test.value.substr(0, 20));
+    CHECK_NOT_CONTAINS(result.err, "MIGHAgEA");
+  }
+}
+
 TEST("output that cannot be written is an error") {
   if (!ut::pathExists("/dev/full"))
     SKIP("no /dev/full");

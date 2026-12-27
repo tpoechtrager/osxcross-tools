@@ -27,19 +27,6 @@ namespace program {
 
 namespace {
 
-// Fills in the login from the environment, but only if the command line has
-// nothing of it: a mixture would hardly be what the user wants.
-void readLoginVariables(Options &options) {
-  if (!options.key.empty() || !options.keyID.empty() ||
-      !options.issuer.empty())
-    return;
-
-  platform::getEnvironment("OSXCROSS_TOOLS_NOTARYTOOL_KEY_FILE", options.key);
-  platform::getEnvironment("OSXCROSS_TOOLS_NOTARYTOOL_KEY_ID", options.keyID);
-  platform::getEnvironment("OSXCROSS_TOOLS_NOTARYTOOL_ISSUER",
-                           options.issuer);
-}
-
 // Others can sign software in the name of the team with the key.
 void checkKeyMode(const std::string &path, std::ostream &err) {
   platform::FileInfo info;
@@ -91,7 +78,11 @@ int runServiceCommand(const Options &given, service::Clock &clock,
   const Session session = {options, client, clock, log,
                            out,     err,    isTerminal};
   const std::string &command = options.command;
-  readLoginVariables(options);
+
+  if (!readLoginVariables(options, error)) {
+    session.fail(error);
+    return ExitUsage;
+  }
 
   if (options.key.empty() || options.keyID.empty()) {
     session.fail("a key of App Store Connect is needed: --key and --key-id, "

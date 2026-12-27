@@ -56,6 +56,11 @@ struct Options {
   bool accelerates; // the upload, with S3 Transfer Acceleration
 };
 
+// Fills in the login from the environment, but only if the command line has
+// nothing of it: a mixture would hardly be what the user wants. The values have
+// to be valid as those of the options. 'error' never has a value.
+bool readLoginVariables(Options &options, std::string &error);
+
 // Reads the arguments. On failure 'error' has the reason. It never has the
 // value of an option that may be a secret.
 bool parseOptions(const std::vector<std::string> &args, Options &options,
