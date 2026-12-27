@@ -118,15 +118,6 @@ SwiftCompiler getSwiftCompiler(const settings::Table &archTable,
       arch + "-apple-" + archTable.get("LLVM_TARGET_TRIPLE_OS_VERSION") +
       suffix;
   const std::string setting = archTable.get("SWIFT_EXEC");
-  const auto known = compilers.find({setting, sdk, triple});
-
-  if (known != compilers.end())
-    return known->second;
-
-  SwiftCompiler &compiler = compilers[{setting, sdk, triple}];
-  compiler.moduleTriple = arch + "-apple-" +
-                          archTable.get("SWIFT_PLATFORM_TARGET_PREFIX") +
-                          suffix;
   Program program;
   const bool found =
       findProgram(setting, archTable.get("SRCROOT"), "swiftc", program);
@@ -135,6 +126,18 @@ SwiftCompiler getSwiftCompiler(const settings::Table &archTable,
   if (program.command[0] == "xcrun")
     program.command.insert(program.command.begin() + 1, {"--sdk", sdk});
 
+  // Two projects can have a compiler of their own at the same relative path.
+  const std::vector<std::string> key =
+      add({program.file, sdk, triple}, program.command);
+  const auto known = compilers.find(key);
+
+  if (known != compilers.end())
+    return known->second;
+
+  SwiftCompiler &compiler = compilers[key];
+  compiler.moduleTriple = arch + "-apple-" +
+                          archTable.get("SWIFT_PLATFORM_TARGET_PREFIX") +
+                          suffix;
   compiler.command = program.command;
 
   if (!found) {

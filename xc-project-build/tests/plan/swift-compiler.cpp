@@ -141,6 +141,24 @@ TEST("SWIFT_EXEC names the compiler") {
            "not a program that can run");
 }
 
+TEST("SWIFT_EXEC of two projects names the compiler of each") {
+  ut::ScopedEnv path("PATH", getPath().c_str());
+
+  for (const char *name : {"one", "two"}) {
+    const std::string root = ut::tmpDir() + "/" + name;
+    REQUIRE(ut::writeFile(root + "/bin/swiftc",
+                          std::string("#!/bin/sh\necho ") + name + "\n",
+                          0755));
+    settings::Table table = makeTable();
+    table.push("SRCROOT", root);
+    table.push("SWIFT_EXEC", "bin/swiftc");
+    const plan::SwiftCompiler compiler =
+        plan::getSwiftCompiler(table, "arm64");
+    CHECK_EQ(compiler.file, root + "/bin/swiftc");
+    CHECK_EQ(compiler.version, std::string(name) + "\n");
+  }
+}
+
 TEST("the fake swiftc writes the outputs of the output file map") {
   const std::string bin = harness::makeFakeToolchain();
   const std::string dir = ut::tmpDir() + "/out dir";
