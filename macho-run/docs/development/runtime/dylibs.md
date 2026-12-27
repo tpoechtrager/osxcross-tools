@@ -31,6 +31,8 @@ They contain only the functions that these programs import:
 
 The sources are in [usrlib](../../../src/macho-runtime/usrlib).
 
+The frameworks of a [computer without a GPU](frameworks.md#computers-without-a-gpu) are stand-ins too.
+
 ## Optional libraries
 
 The macOS runtimes contain open source versions of more libraries.  

@@ -2228,6 +2228,10 @@ if [ -f "$RT/corefoundation-runtime" ]; then
   if [ "$MACHO_RUN_PLATFORM" = macos ]; then
     objc_cf_check iokit-registry "$TS/iokit-registry.c" "$TS/iokit-registry.expected" \
       -framework IOKit -framework CoreFoundation
+    if [ -f "$RT/Metal" ] && [ -f "$RT/OpenCL" ]; then
+      objc_cf_check gpu-none "$TS/gpu-none.m" "$TS/gpu-none.expected" -fno-objc-arc -lobjc -framework CoreFoundation \
+        -framework OpenCL -framework Metal -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph
+    fi
   fi
   security_optlib_check
   security_verify_check

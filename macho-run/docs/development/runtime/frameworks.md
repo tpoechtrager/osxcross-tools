@@ -38,6 +38,21 @@ The run loop waits for [Mach messages](mach-messages.md), as on macOS.
 
 The Swift version is built with a [patch](../../../src/macho-runtime/corefoundation/swift-corelibs-foundation.patch).
 
+## Computers without a GPU
+
+macOS runtimes have `OpenCL`, `Metal`, `MetalPerformanceShaders` and `MetalPerformanceShadersGraph`  
+for programs that link them and can work without a GPU ([gpu](../../../src/macho-runtime/gpu)).  
+Nothing is emulated:
+
+- `clGetPlatformIDs` and `clGetDeviceIDs` report no platform and no device.  
+  Every other function of OpenCL 1.2 fails with the error for an invalid handle.
+- `MTLCreateSystemDefaultDevice` returns `nil`, and `MTLCopyAllDevices` an empty array.
+- `MPSSupportsMTLDevice` returns `NO`.
+- A few descriptor, matrix and graph classes exist without methods.  
+  Sending them a message of their framework raises an exception.
+
+Other functions and classes of these frameworks are missing, and so are the Apple and OpenGL extensions of OpenCL.
+
 ## Foundation
 
 Foundation comes from [Darling](https://www.darlinghq.org/) and is built for macOS on x86_64 and arm64.  

@@ -606,6 +606,28 @@ if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}"
   run clang $CF -fvisibility=hidden -fconstant-cfstrings -c "$B/src/macho-runtime/corefoundation/iokit.c" -o "$O/usrlib/iokit.o"
   dylib_link_as IOKit /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit "$O/usrlib/iokit.o" "$O/CoreFoundation"
 fi
+# OpenCL, Metal and Metal Performance Shaders of a computer without a GPU (gpu/).
+if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ]; then
+  # gpu_framework <name> <object> [<library>...]
+  gpu_framework() {
+    local f=/System/Library/Frameworks/$1.framework/Versions/A/$1
+    dylib_link_as "$1" "$f" "${@:2}"
+  }
+  # The Open SDK has neither the headers of OpenCL nor those of Metal; Metal is built without them.
+  if [ -f "$SDK/System/Library/Frameworks/OpenCL.framework/Headers/opencl.h" ]; then
+    run clang $CF -fvisibility=hidden -DCL_SILENCE_DEPRECATION -c "$B/src/macho-runtime/gpu/opencl.c" \
+      -o "$O/usrlib/opencl.o"
+    gpu_framework OpenCL "$O/usrlib/opencl.o"
+  fi
+  if [ -f "$O/objc-runtime" ] && [ -f "$O/corefoundation-runtime" ]; then
+    for n in metal metal-performance-shaders metal-performance-shaders-graph; do
+      run clang $CF -fvisibility=hidden -c "$B/src/macho-runtime/gpu/$n.m" -o "$O/usrlib/$n.o"
+    done
+    gpu_framework Metal "$O/usrlib/metal.o" "$O/CoreFoundation" "$O/libobjc.A.dylib"
+    gpu_framework MetalPerformanceShaders "$O/usrlib/metal-performance-shaders.o" "$O/libobjc.A.dylib"
+    gpu_framework MetalPerformanceShadersGraph "$O/usrlib/metal-performance-shaders-graph.o" "$O/libobjc.A.dylib"
+  fi
+fi
 [ -z "$OPT_LIST" ] || . "$B/src/macho-runtime/optlibs/build-optlibs.sh"
 printf '%s\n' "$CONFIG" >"$O.config"
 echo "Done: $O"
