@@ -69,7 +69,7 @@ const CallInfo CALLS[] = {
     {guest::Call::LegacySpawn, "LegacySpawn", Result::PosErrno, true},
     {guest::Call::Execv, "Execv", Result::NegErrno, false},
     {guest::Call::Dup2, "Dup2", Result::NegErrno, true},
-    {guest::Call::Arc4Random, "Arc4Random", Result::Plain, true},
+    {guest::Call::Entropy, "Entropy", Result::NegErrno, true},
     {guest::Call::Pipe, "Pipe", Result::NegErrno, true},
     {guest::Call::ThreadCreate, "ThreadCreate", Result::NegErrno, true},
     {guest::Call::FutexWait, "FutexWait", Result::Plain, false},
@@ -556,7 +556,11 @@ void Syscalls::dispatchTraced() {
       args = dec(r0) + ", " + ptr(r1) + ", " + ptr(r2);
       break;
 
-    default: // Abort, GetPid, GetPpid, Fork, Arc4Random, ThreadYield, ThreadExit
+    case guest::Call::Entropy:
+      args = ptr(r0) + ", " + dec(r1);
+      break;
+
+    default: // Abort, GetPid, GetPpid, Fork, ThreadYield, ThreadExit
       break;
   }
 

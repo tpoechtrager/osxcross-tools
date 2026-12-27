@@ -68,6 +68,7 @@ static bool failsWithEfault(uint64_t num) {
     case guest::Call::FileOp:
     case guest::Call::RenameFlags:
     case guest::Call::Net:
+    case guest::Call::Entropy:
       return true;
   }
 
@@ -341,18 +342,22 @@ void Syscalls::serveCall(uint64_t num) {
       machine.setRet(getppid());
       return;
 
-    // Clang uses the low bits for temporary names, including response files
-    // shared by concurrent driver processes.
-    case guest::Call::Arc4Random: {
+    case guest::Call::Entropy: {
+      uint8_t b[256];
+
+      if (r1 > sizeof b) {
+        machine.setRet(-EIO);
+        return;
+      }
+
 #ifdef __linux__
-      uint32_t value;
-      if (getentropy(&value, sizeof(value)) != 0) {
+      if (getentropy(b, r1) != 0) {
         throw Fail(EXIT_INTERNAL, "getentropy failed");
       }
-      machine.setRet(value);
 #else
-      machine.setRet(arc4random());
+      arc4random_buf(b, r1);
 #endif
+      machine.setRet(m.write(r0, b, r1) ? 0 : -EFAULT);
       return;
     }
 

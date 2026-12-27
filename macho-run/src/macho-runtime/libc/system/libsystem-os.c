@@ -214,20 +214,7 @@ int mkpath_np(const char* path, mode_t mode) {
   return err;
 }
 
-/* ---- random numbers, time, the page size ---- */
-void arc4random_buf(void* buf, size_t n) {
-  unsigned char* p = buf;
-
-  while (n) {
-    unsigned r = arc4random();
-
-    for (int i = 0; i < 4 && n; i++, n--) {
-      *p++ = (unsigned char)r;
-      r >>= 8;
-    }
-  }
-}
-
+/* ---- time, the page size ---- */
 void uuid_clear(unsigned char uu[16]) {
   memset(uu, 0, 16);
 }

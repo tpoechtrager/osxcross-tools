@@ -108,24 +108,16 @@ void uuid_unparse(const unsigned char uu[16], char out[37]) {
   out[o] = 0;
 }
 
+extern int mrun_entropy(void* buf, unsigned long n);
+
+/* From the host, not from the generator of arc4random. */
 int getentropy(void* buf, size_t len) {
-  unsigned char* p = buf;
+  int r = len > 256 ? -EIO : mrun_entropy(buf, len);
 
-  if (len > 256) {
-    errno = EIO;
-    return -1;
-  }
-
-  while (len) {
-    unsigned r = arc4random();
-
-    for (int i = 0; i < 4 && len; i++, len--) {
-      *p++ = (unsigned char)r;
-      r >>= 8;
-    }
-  }
-
-  return 0;
+  if (r == 0)
+    return 0;
+  errno = -r;
+  return -1;
 }
 
 /* The UUID of this computer, made of the id that Linux and FreeBSD give an installation (or of the host name), which stays

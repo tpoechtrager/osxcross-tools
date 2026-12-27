@@ -13,6 +13,7 @@ extern void mrun_stdio_after_fork(void);   /* stdio.c */
 extern void mrun_threads_after_fork(void); /* pthread-stubs.c */
 extern uint64_t mrun_heap_fork(void);      /* malloc.c */
 extern void mrun_heap_after_fork(uint64_t held, int child);
+extern void mrun_random_after_fork(void);  /* arc4random.c */
 __attribute__((weak)) void mrun_zones_lock(int on) { (void)on; } /* malloc-zone.c */
 __attribute__((weak)) void mrun_zones_after_fork(void) {}      /* malloc-zone.c */
 __attribute__((weak)) void mrun_dyld_after_fork(void) {}       /* dlfcn.c */
@@ -89,6 +90,8 @@ static pid_t copy_process(void) {
   uint64_t caches = mrun_heap_fork();
   int r = mrun_fork();
 
+  if (r == 0)
+    mrun_random_after_fork();
   mrun_heap_after_fork(caches, r == 0);
   if (r == 0) {
     mrun_threads_after_fork(); /* before a lock wakes a waiter of the parent */

@@ -12,6 +12,7 @@ A runtime contains it twice.
 - [Code that green threads cannot interrupt](#code-that-green-threads-cannot-interrupt)
 - [Locks](#locks)
 - [Heap](#heap)
+- [Random numbers](#random-numbers)
 - [Differences between platforms](#differences-between-platforms)
 - [Code from other projects](#code-from-other-projects)
 
@@ -108,6 +109,19 @@ A program can register a zone with its own functions, as AddressSanitizer does.
 
 `build.sh` also compiles the heap with extra checks (`HEAP_CHECK`) into `heapcheck/` of the runtime directory.  
 Some self-tests are linked with these files. `malloc_zone_statistics` then checks all lists of the heap.
+
+## Random numbers
+
+`arc4random`, `arc4random_buf` and `arc4random_uniform` take their numbers from a generator in the program,  
+[arc4random.c](../../../src/macho-runtime/libc/stdlib/arc4random.c). A system call for each number would be slow.  
+It uses the ChaCha20 block function of RFC 8439.
+
+- There are 64 generators. A thread selects one by its number and never waits: if several are busy, it asks the host.
+- A generator takes a new seed from the host after 1 MB, and after `fork`, so the child never gets the numbers of the  
+  parent.
+- The key changes with every 512 bytes, and numbers are erased when the program gets them.
+
+`getentropy` always asks the host.
 
 ## Differences between platforms
 

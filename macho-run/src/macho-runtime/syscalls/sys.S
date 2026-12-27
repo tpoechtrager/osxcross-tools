@@ -34,7 +34,7 @@
   SYSL      _mrun_fork, 0x1009
   SYSL      _mrun_execve, 0x100a
   SYSL      _mrun_dup2, 0x100d
-  SYSL      _arc4random, 0x100e
+  SYSL      _mrun_entropy, 0x100e
   SYSL      _mrun_pipe, 0x100f
   SYSL      _mrun_tnew, 0x1010
   SYSL      _mrun_fwait_raw, 0x1011

@@ -52,7 +52,7 @@ enum Call : uint64_t {
   LegacySpawn = 0x100b,
   Execv = 0x100c,
   Dup2 = 0x100d,
-  Arc4Random = 0x100e,
+  Entropy = 0x100e, // mrun_entropy(buf, n <= 256): random bytes of the host
   Pipe = 0x100f,
   ThreadCreate = 0x1010,
   FutexWait = 0x1011,

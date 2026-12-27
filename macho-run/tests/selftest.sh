@@ -623,6 +623,9 @@ fi
 TABLE="$TABLE
 process-id process-id 0 -- --timeout 120
 signal-mask-jumps signal-mask-jumps 0 -- --timeout 120$([ $KIND = x86_64 ] && [ $REAL = 1 ] && echo " --env EXPECT=shared")"
+# arc4random is a generator in the program.
+TABLE="$TABLE
+random-numbers random-numbers 0 -- --timeout 120"
 # Threads that ask for a mutex get it, although another one locks and unlocks it without a pause.
 TABLE="$TABLE
 mutex-fairness mutex-fairness 0 -- --timeout 120"
@@ -2346,6 +2349,17 @@ else
   done
   if [ $rc != 7 ]; then echo "FAIL trace: exit $rc, expected 7: $(tail -1 "$OUT/trace.err")"; fail=$((fail+1))
   elif [ -n "$missing" ]; then echo "FAIL trace: no line (in this order) matches $missing, see $OUT/trace.log"; fail=$((fail+1)); fi
+fi
+# setjmp, getpid and arc4random of native x86_64 programs with real threads do not call the loader each time: the --trace
+# has the four seeds of calls-without-loader.c and its two changes of the mask.
+if [ $KIND = x86_64 ] && [ $REAL = 1 ]; then
+n=$((n+1)); rm -f "$OUT/cwl.log"
+"$CLANG_REF" -O2 $tm -c "$TS/calls-without-loader.c" -o "$OUT/cwl.o" 2> "$OUT/cwl.cc.log" \
+  && "$LINK_STATIC" -o "$OUT/cwl" "$OUT/cwl.o" 2> "$OUT/cwl.ld.log" \
+  && "$MACHO_RUN_LOADER" $RUN_OPT --trace="$OUT/cwl.log" "$OUT/cwl" > /dev/null 2> "$OUT/cwl.err"; rc=$?
+calls="$(grep -c '\] Entropy(' "$OUT/cwl.log") $(grep -c '\] SigProcMask(' "$OUT/cwl.log") $(grep -c '\] GetPid(' "$OUT/cwl.log")"
+[ "$rc $calls" = "0 4 2 0" ] || {
+  echo "FAIL calls-without-loader: exit $rc, calls for seeds, masks and process ids: $calls instead of 4 2 0"; fail=$((fail+1)); }
 fi
 # Named semaphores and shared memory on a host without /dev/shm (a chroot): their tests in a mount namespace of
 # bubblewrap.

@@ -51,7 +51,7 @@
   SYS       _mrun_fork, 0x1009
   SYS       _mrun_execve, 0x100a
   SYS       _mrun_dup2, 0x100d
-  SYS       _arc4random, 0x100e
+  SYS       _mrun_entropy, 0x100e
   SYS       _mrun_pipe, 0x100f
   SYS       _mrun_tnew, 0x1010
   SYS       _mrun_fwait_raw, 0x1011
