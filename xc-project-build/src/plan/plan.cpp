@@ -359,6 +359,19 @@ std::string findInPath(const std::string &name) {
   return std::string();
 }
 
+// chown as the steps run it. macOS and the BSDs have it in a directory of the
+// system programs, which a PATH such as the one of cron lacks.
+std::string getChown() {
+  if (findInPath("chown").empty()) {
+    for (const char *path : {"/usr/sbin/chown", "/sbin/chown"}) {
+      if (util::isExecutable(path))
+        return path;
+    }
+  }
+
+  return "chown";
+}
+
 // The file that "xcrun -f name" finds; empty if it finds none.
 std::string findByXcrun(const std::string &name) {
   static std::map<std::string, std::string> found;
@@ -2445,7 +2458,7 @@ struct Planner {
     if (!group.empty())
       owner += ":" + group;
 
-    const auto add = [&](const char *kind, const char *tool,
+    const auto add = [&](const char *kind, const std::string &tool,
                          const std::string &value) {
       if (value.empty())
         return;
@@ -2456,7 +2469,7 @@ struct Planner {
       step.afterChanges = true;
     };
 
-    add("SetOwnerAndGroup", "chown", owner);
+    add("SetOwnerAndGroup", getChown(), owner);
     add("SetMode", "chmod", mode);
   }
 
