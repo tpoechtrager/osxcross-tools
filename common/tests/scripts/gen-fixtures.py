@@ -29,6 +29,8 @@
 #              bsdtar extract from them (fixtures/cpiolinks.py)
 #              (manifest.txt)
 #   pbzx/      pbzx streams that a small writer makes (manifest.txt)
+#   png/       PNG files from an encoder of its own, valid and damaged
+#              (manifest.txt)
 #   hfsdisk/   disks and UDIF images with an Apple partition map and an HFSX
 #              volume in the third partition (fixtures/hfsdisk.py)
 #   hfsplus/   HFS+ and HFSX volumes that a small writer makes, with the
@@ -63,7 +65,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fixtures import (aar, adc, aea, apfs, common, cpio,  # noqa: E402
                       cpiolinks, hfsdisk, hfsplus, inflate, lzbitmap, lzfse,
                       lzvn,
-                      partitions, pbzx, udif, xar,
+                      partitions, pbzx, png, udif, xar,
                       xardata, xarmeta, xarodd, xml, xz)
 from fixtures.json_cases import generate_json  # noqa: E402
 from fixtures.macho_cases import generate_macho  # noqa: E402
@@ -80,8 +82,8 @@ def main():
     generate_json()
 
     for module in (aar, adc, aea, apfs, cpio, cpiolinks, hfsdisk, hfsplus,
-                   inflate, lzbitmap, lzfse, lzvn, partitions, pbzx, udif, xar, xardata,
-                   xarmeta, xarodd, xml, xz):
+                   inflate, lzbitmap, lzfse, lzvn, partitions, pbzx, png, udif, xar,
+                   xardata, xarmeta, xarodd, xml, xz):
         module.write(os.path.join(out, module.__name__.split(".")[-1]))
 
 

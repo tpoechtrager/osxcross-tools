@@ -97,6 +97,7 @@ MODULE_SRCS_formats = \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \
+  formats/image/png.cpp \
   formats/image/udif.cpp \
   formats/image/udif-checksum.cpp \
   formats/image/udif-writer.cpp \
