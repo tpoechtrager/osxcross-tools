@@ -106,7 +106,7 @@
 | `--verbose`, `-v`, `--force`, `-f` | ⚠️ | accepted without an effect |
 | `--expand`, `--expand-full`, `--flatten`, `--bom`, `--payload-files`, `--check-signature` | ✅ | see above |
 | `--flatten-full` | ❌ | ends with *unrecognized option* |
-| `--pkgs`, `--files`, `--pkg-info`, `--forget` and the other [commands for installed packages](commands.md#commands-for-installed-packages) | ❌ | end with status 2, also on macOS |
+| `--pkgs`, `--files`, `--pkg-info`, `--forget`, `--learn` and the other [commands for installed packages](commands.md#commands-for-installed-packages) | ❌ | end with status 2, also on macOS |
 | `--volume`, `--only-files`, `--only-dirs`, `--regexp`, `--edit-pkg` | ❌ | they belong to those commands. Next to other commands they are ignored. |
 
 ## Hosts
