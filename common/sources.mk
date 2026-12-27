@@ -88,6 +88,7 @@ MODULE_SRCS_formats = \
   formats/image/car-format.cpp \
   formats/image/car-names.cpp \
   formats/image/car-reader.cpp \
+  formats/image/color-profile.cpp \
   formats/image/decmpfs.cpp \
   formats/image/gpt-writer.cpp \
   formats/image/hfs-btree-writer.cpp \

@@ -24,6 +24,9 @@
 #              (manifest.txt)
 #   xz/        xz streams written by Python's lzma and the xz tool
 #              (manifest.txt)
+#   colorprofile/
+#              PNGs with ICC profiles and color chunks and the sRGB values of
+#              their colors (manifest.txt; fixtures/colorprofile.py)
 #   cpio/      cpio archives from GNU cpio, bsdtar and a small writer
 #   cpiolinks/ cpio archives with hard links, with the files that cpio and
 #              bsdtar extract from them (fixtures/cpiolinks.py)
@@ -62,7 +65,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import (aar, adc, aea, apfs, common, cpio,  # noqa: E402
+from fixtures import (aar, adc, aea, apfs, colorprofile, common,  # noqa: E402
+                      cpio,
                       cpiolinks, hfsdisk, hfsplus, inflate, lzbitmap, lzfse,
                       lzvn,
                       partitions, pbzx, png, udif, xar,
@@ -81,7 +85,7 @@ def main():
     generate_macho(out)
     generate_json()
 
-    for module in (aar, adc, aea, apfs, cpio, cpiolinks, hfsdisk, hfsplus,
+    for module in (aar, adc, aea, apfs, colorprofile, cpio, cpiolinks, hfsdisk, hfsplus,
                    inflate, lzbitmap, lzfse, lzvn, partitions, pbzx, png, udif, xar,
                    xardata, xarmeta, xarodd, xml, xz):
         module.write(os.path.join(out, module.__name__.split(".")[-1]))
