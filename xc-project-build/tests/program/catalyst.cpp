@@ -300,3 +300,85 @@ TEST("catalyst: a compiler that does not know the triple is an error") {
   CHECK_NOT_CONTAINS(build("FAKE_NO_MACABI=").err,
                      "does not know the target");
 }
+
+namespace {
+
+// A scheme that builds the targets in this order and runs one of them.
+void writeScheme(const std::string &dir, const std::string &name,
+                 const std::vector<std::string> &targets,
+                 const std::string &run = std::string()) {
+  const auto reference = [](const std::string &target) {
+    return "<BuildableReference BlueprintIdentifier=\"X\" BlueprintName=\"" +
+           target +
+           "\" ReferencedContainer=\"container:catalyst.xcodeproj\"/>";
+  };
+  std::string text = "<Scheme><BuildAction><BuildActionEntries>";
+
+  for (const std::string &target : targets)
+    text += "<BuildActionEntry buildForRunning=\"YES\" "
+            "buildForArchiving=\"YES\">" +
+            reference(target) + "</BuildActionEntry>";
+
+  text += "</BuildActionEntries></BuildAction><LaunchAction "
+          "buildConfiguration=\"Debug\">";
+
+  if (!run.empty())
+    text += "<BuildableProductRunnable>" + reference(run) +
+            "</BuildableProductRunnable>";
+
+  REQUIRE(ut::writeFile(dir + "/catalyst.xcodeproj/xcshareddata/xcschemes/" +
+                            name + ".xcscheme",
+                        text + "</LaunchAction></Scheme>\n"));
+}
+
+} // unnamed namespace
+
+// As Xcode 27.3 chooses for schemes with several targets.
+TEST("catalyst: what a scheme with several targets is built for") {
+  const std::string dir = harness::copyProject("catalyst");
+  const std::string file = dir + "/catalyst.xcodeproj/project.pbxproj";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+
+  // Adds settings to a build configuration.
+  const auto add = [&text](const std::string &configuration,
+                           const std::string &settings) {
+    const std::string start = "\"PRODUCT_NAME\" = \"$(TARGET_NAME)\";";
+    const size_t object =
+        text.find(configuration + " = {\n\t\t\tisa = XCBuildConfiguration");
+    REQUIRE(object != std::string::npos);
+    const size_t at = text.find(start, object);
+    REQUIRE(at != std::string::npos);
+    text.insert(at, settings);
+  };
+
+  // cstat does not support Mac Catalyst, ctool is a tool of macOS.
+  for (const char *cstat : {"664700607AF3CF029EFB26A7",
+                            "DC9168FE2F41595214DB2C38"})
+    add(cstat, "\"SUPPORTS_MACCATALYST\" = NO; ");
+
+  for (const char *ctool : {"8C4F8D62B16B2CF1FF922CFC",
+                            "3FE1A23E6E0FAF8CE38A4854"})
+    add(ctool, "\"SDKROOT\" = macosx; ");
+
+  REQUIRE(ut::writeFile(file, text));
+  writeScheme(dir, "libFirst", {"cstat", "capp"}, "capp");
+  writeScheme(dir, "noRun", {"cstat", "capp"});
+  writeScheme(dir, "runOther", {"capp", "cstat"}, "cstat");
+  writeScheme(dir, "toolNoRun", {"capp", "ctool"});
+  writeScheme(dir, "runTool", {"capp", "ctool"}, "ctool");
+  writeScheme(dir, "runApp", {"ctool", "capp"}, "capp");
+
+  const auto isCatalyst = [&dir](const std::string &scheme) {
+    ut::Context context(scheme);
+    const std::string out = dryRun({"-scheme", scheme}, dir);
+    return out.find("Debug-maccatalyst/capp.app") != std::string::npos;
+  };
+
+  CHECK(isCatalyst("libFirst"));
+  CHECK(isCatalyst("noRun"));
+  CHECK(!isCatalyst("runOther"));
+  CHECK(!isCatalyst("toolNoRun"));
+  CHECK(!isCatalyst("runTool"));
+  CHECK(isCatalyst("runApp"));
+}

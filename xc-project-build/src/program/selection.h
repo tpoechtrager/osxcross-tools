@@ -32,10 +32,11 @@ struct SelectedTarget {
 };
 
 struct Selection {
-  Selection() : scheme(nullptr) {}
+  Selection() : scheme(nullptr), runnable() {}
 
   std::vector<SelectedTarget> targets;
   const project::Scheme *scheme; // with -scheme
+  SelectedTarget runnable;       // what the scheme runs; else null pointers
   build::Request request;
   // The settings of the command line, as "Build settings from command
   // line:" shows them: -sdk with the canonical name of the SDK.

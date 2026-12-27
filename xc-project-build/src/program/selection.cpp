@@ -100,25 +100,62 @@ bool getSettings(const SelectedTarget &selected, const build::Request &request,
                              settings, error);
 }
 
-// True if the first target is for iOS only and supports Mac Catalyst. A Mac
-// then builds it for Mac Catalyst without being asked to (measured with
-// -scheme and no -destination, and with platform=macOS). What -sdk or
-// SDKROOT= asks for is left out to see what the project wants.
-bool prefersCatalyst(const Selection &selection) {
-  const build::Request request = getProjectRequest(selection.request);
+// How a Mac can build a target without being asked for a platform: natively
+// for macOS, or for Mac Catalyst if it is for iOS only and supports that.
+struct MacSupport {
+  bool native;
+  bool catalyst;
+};
+
+MacSupport getMacSupport(const SelectedTarget &selected,
+                         const build::Request &request) {
+  MacSupport support = {false, false};
   build::TargetSettings settings;
   std::string error;
 
-  if (selection.targets.empty() ||
-      !getSettings(selection.targets[0], request, settings, error) ||
-      !settings.table.isYes("SUPPORTS_MACCATALYST") ||
-      settings.table.get("PLATFORM_NAME") != "iphoneos")
-    return false;
+  if (!getSettings(selected, request, settings, error))
+    return support;
 
+  const std::string platform = settings.table.get("PLATFORM_NAME");
   const std::vector<std::string> platforms =
       settings::splitList(settings.table.get("SUPPORTED_PLATFORMS"));
-  return std::find(platforms.begin(), platforms.end(), "macosx") ==
-         platforms.end();
+  support.native =
+      platform == "macosx" ||
+      std::find(platforms.begin(), platforms.end(), "macosx") !=
+          platforms.end();
+  support.catalyst = !support.native && platform == "iphoneos" &&
+                     settings.table.isYes("SUPPORTS_MACCATALYST");
+  return support;
+}
+
+// Whether a Mac builds the selection for Mac Catalyst without being asked to
+// (measured with Xcode 27.3 with -scheme and no -destination, and with
+// platform=macOS). The program that a scheme runs decides it. Without one,
+// a target that builds natively for macOS is taken before Mac Catalyst. Else
+// the first target counts. What -sdk or SDKROOT= asks for is left out to see
+// what the project wants.
+bool prefersCatalyst(const Selection &selection) {
+  const build::Request request = getProjectRequest(selection.request);
+
+  if (selection.runnable.target)
+    return getMacSupport(selection.runnable, request).catalyst;
+
+  if (!selection.scheme)
+    return !selection.targets.empty() &&
+           getMacSupport(selection.targets[0], request).catalyst;
+
+  bool catalyst = false;
+
+  for (const SelectedTarget &selected : selection.targets) {
+    const MacSupport support = getMacSupport(selected, request);
+
+    if (support.native)
+      return false;
+
+    catalyst |= support.catalyst;
+  }
+
+  return catalyst;
 }
 
 // True if -sdk or SDKROOT= on the command line names no SDK or that of
@@ -349,6 +386,13 @@ bool selectTargets(const Options &options,
                            selected))
         selection.targets.push_back(selected);
     }
+
+    const project::BuildableReference &runnable = selection.scheme->runnable;
+    SelectedTarget run;
+
+    if (!runnable.blueprintName.empty() &&
+        resolveBuildable(container, *selection.scheme, runnable, run))
+      selection.runnable = run;
 
     if (selection.targets.empty()) {
       const std::string action = analyzes             ? "analyze"
