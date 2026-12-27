@@ -143,8 +143,14 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
   LinkGroup *group = nullptr;
 
   if (e.isRegular() && e.nlink > 1) {
-    auto inserted = groups.insert(std::make_pair(
-        std::make_pair(e.dev, e.ino), LinkGroup()));
+    const std::pair<uint64_t, uint64_t> file(e.dev, e.ino);
+
+    if (groups.size() >= MaxLinkGroups && !groups.count(file)) {
+      fail("more hard-linked files than this tool handles");
+      return STOP;
+    }
+
+    auto inserted = groups.insert(std::make_pair(file, LinkGroup()));
     group = &inserted.first->second;
 
     if (inserted.second) {
@@ -242,6 +248,11 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
     SdkDirectory &directory = index.directories[it->second];
 
     if (later) {
+      if (index.linkMembers.size() >= MaxLinkedNames) {
+        fail("more hard links in the SDKs than this tool handles");
+        return STOP;
+      }
+
       // The data is with the first of the links, whose chunks are needed,
       // and not here.
       for (size_t c = later->firstChunk; c <= later->lastChunk; c++)
@@ -271,7 +282,11 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
   if (location.kind == sdk::Location::TOOLCHAIN &&
       keptToolchainPath(location.rest, e.isDirectory()) &&
       (e.isDirectory() || e.isRegular() || e.isSymlink())) {
-    if (index.toolchainBytes + e.size > MaxToolchainBytes) {
+    // A later hard link gets the data of the first one, whatever size it
+    // declares itself.
+    const uint64_t kept = later ? later->size : e.size;
+
+    if (kept > MaxToolchainBytes - index.toolchainBytes) {
       fail("the toolchain files for the SDKs are larger than expected");
       return STOP;
     }
@@ -282,7 +297,7 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
       return STOP;
     }
 
-    index.toolchainBytes += e.size;
+    index.toolchainBytes += kept;
     pendingItem = ToolchainItem();
     pendingItem.app = location.app;
     sdk::ToolchainEntry &t = pendingItem.entry;
