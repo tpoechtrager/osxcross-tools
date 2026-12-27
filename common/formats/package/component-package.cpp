@@ -42,6 +42,10 @@ bool packPayload(const ComponentSettings &settings, compress::Sink &output,
            pbzx.finish(error);
   }
 
+  if (settings.compression == PAYLOAD_NONE)
+    return writePayload(*settings.payload, settings.payloadSettings, output,
+                        contents, error);
+
   compress::GzipStream gzip(compress::GzipDefaultLevel, output);
   return writePayload(*settings.payload, settings.payloadSettings, gzip,
                       contents, error) &&

@@ -34,7 +34,8 @@
 
 namespace package {
 
-enum PayloadCompression { PAYLOAD_GZIP, PAYLOAD_PBZX };
+// PAYLOAD_NONE is the plain cpio archive.
+enum PayloadCompression { PAYLOAD_GZIP, PAYLOAD_PBZX, PAYLOAD_NONE };
 
 struct ComponentSettings {
   ComponentSettings()
