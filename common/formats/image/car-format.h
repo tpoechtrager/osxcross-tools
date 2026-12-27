@@ -1,0 +1,97 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_COMMON_FORMATS_IMAGE_CAR_FORMAT_H
+#define OSXCROSS_COMMON_FORMATS_IMAGE_CAR_FORMAT_H
+
+// Values of compiled asset catalogs that the writer (car.h) and the reader
+// (car-reader.h) share. The trees and the block table are big-endian, all
+// other numbers little-endian. Tags are written as the file has them.
+
+#include <cstddef>
+#include <cstdint>
+
+#include "common/formats/archive/bom-store.h"
+
+namespace image {
+namespace car {
+
+const archive::BomStoreLayout StoreLayout = {/*alignment=*/16,
+                                             /*minimumSlots=*/256,
+                                             /*slotMultiple=*/8};
+const archive::BomTreeLayout TreeLayout = {4096, archive::BOM_KEYS_REPEATED,
+                                           256};
+const archive::BomTreeLayout MaskTreeLayout = {1024, archive::BOM_KEYS_INLINE,
+                                               64};
+
+const size_t HeaderSize = 436;
+const size_t MainStringSize = 128;
+const size_t VersionStringSize = 256;
+const uint32_t CoreUIVersion = 1011;
+const uint32_t StorageVersion = 17;
+const size_t MetadataSize = 1028;
+const size_t MetadataStringSize = 256;
+
+// CAR_ELEMENT
+const uint16_t ElementAsset = 85;
+const uint16_t ElementAtlas = 9;
+
+// CAR_PART
+const uint16_t PartImage = 181; // and data
+const uint16_t PartColor = 217;
+const uint16_t PartIconSizes = 218;
+const uint16_t PartIcon = 220;
+
+const size_t RenditionHeaderSize = 184;
+const size_t RenditionNameSize = 128;
+
+enum Layout {
+  LAYOUT_VECTOR = 9,
+  LAYOUT_BITMAP = 12,
+  LAYOUT_DATA = 1000,
+  LAYOUT_ATLAS_LINK = 1003,
+  LAYOUT_ATLAS = 1004,
+  LAYOUT_COLOR = 1009,
+  LAYOUT_ICON_SIZES = 1010
+};
+
+enum Tlv {
+  TLV_SLICES = 1001,
+  TLV_METRICS = 1003,
+  TLV_BLEND = 1004,
+  TLV_TYPE = 1005,
+  TLV_ORIENTATION = 1006,
+  TLV_ROW_SIZE = 1007
+};
+
+// The envelope of pixels: "MLEC", flags, compression, and the length of the
+// data, or the number of chunks. A chunk is "KCBC", two zeros, its number of
+// rows, its length and its data.
+const size_t EnvelopeSize = 16;
+const size_t ChunkHeaderSize = 20;
+const uint32_t EnvelopeChunked = 1;
+const uint32_t EnvelopeOpaque = 2;
+
+// The gzip header of actool: no name, no time, system 3 (Unix).
+const uint8_t GzipSystem = 3;
+const size_t GzipSystemOffset = 9;
+
+// CAR_SUBTYPE has its own bit in a mask for this value, the others the bit of
+// their number.
+const uint16_t SubtypeLargePhone = 1792;
+const unsigned SubtypeLargePhoneBit = 16;
+
+} // namespace car
+} // namespace image
+
+#endif // OSXCROSS_COMMON_FORMATS_IMAGE_CAR_FORMAT_H

@@ -14,6 +14,7 @@ one: the bitmap of a converted .icon has a slice larger than the image. Payloads
 are only checked as far as their headers go; "undecoded" counts them.
 """
 
+import bisect
 import collections
 import gzip
 import hashlib
@@ -285,9 +286,7 @@ class Tree:
         while True:
             leaf, pairs, _, _, last, copies = self.nodes[number]
             keys = copies or [self.key(block) for _, block in pairs]
-            i = 0
-            while i < len(keys) and keys[i] < key:
-                i += 1
+            i = bisect.bisect_left(keys, key)
             if leaf:
                 if i < len(keys) and keys[i] == key:
                     return self.bom.block(pairs[i][0])
@@ -464,6 +463,9 @@ class Car:
         require({key for key, _ in tree.entries} ==
                 {identifier for _, identifier, _ in self.facets},
                 "BITMAPKEYS: other identifiers than the facets")
+        keys = collections.defaultdict(list)
+        for key, _ in self.renditions:
+            keys[key[IDENTIFIER]].append(key)
         self.masks = {}
         for identifier, value in tree.entries:
             count = len(self.format)
@@ -474,8 +476,7 @@ class Car:
             masks = struct.unpack("<%dI" % count, value[16:])
             self.masks[identifier] = masks
             for attribute, mask in zip(self.format, masks):
-                values = {key[attribute] for key, _ in self.renditions
-                          if key[IDENTIFIER] == identifier}
+                values = {key[attribute] for key in keys[identifier]}
                 expected = expected_mask(attribute, values)
                 require(mask == expected or expected is None and
                         bin(mask).count("1") == len(values),
