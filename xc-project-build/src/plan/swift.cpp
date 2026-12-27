@@ -132,13 +132,16 @@ Step makeFileStep(const settings::Table &table, const std::string &path,
 
 const char *const SwiftCompileKind = "SwiftDriver\\ Compilation";
 const char *const SwiftHeaderKind = "SwiftMergeGeneratedHeaders";
+const char *const SwiftVerificationKind =
+    "SwiftDriver\\ Interface\\ Verification";
 
 std::vector<std::string> getSwiftModuleStems(const std::string &targetName) {
   return {targetName + "-primary", targetName + "-primary-emit-module"};
 }
 
 std::vector<Step> planSwiftCompile(const settings::Table &archTable,
-                                   const SwiftInputs &inputs) {
+                                   const SwiftInputs &inputs,
+                                   Step &verification) {
   const std::string dir = archTable.get("PER_ARCH_OBJECT_FILE_DIR");
   const std::string fileList =
       util::joinPath(dir, archTable.get("PRODUCT_NAME") + ".SwiftFileList");
@@ -188,6 +191,8 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
   for (const std::string &moduleDir : inputs.moduleDirs)
     append(c, {"-I", moduleDir, "-F", moduleDir});
 
+  // What the check shares with the compile.
+  std::vector<std::string> check = c;
   c.push_back("-c");
 
   // Without -num-threads, a whole module has a single object.
@@ -227,8 +232,15 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
                inputs.underlyingModule.overlay});
 
   // Xcode compiles the interfaces in a step of their own, after the module.
+  // Here that is only needed while the module map of the framework names a
+  // header that does not exist yet.
+  const bool checkLater =
+      !module.interface.empty() && !inputs.underlyingModule.overlay.empty();
+
+  // swiftc checks by default, so that the later check must be said.
   if (!module.interface.empty())
-    c.push_back("-verify-emitted-module-interface");
+    c.push_back(checkLater ? "-no-verify-emitted-module-interface"
+                           : "-verify-emitted-module-interface");
 
   append(c, {"-working-directory", step.dir});
 
@@ -263,6 +275,33 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
 
   if (!module.header.empty())
     step.outputs.push_back(module.header);
+
+  if (checkLater) {
+    // The driver checks only interfaces that it has emitted itself.
+    const std::string base =
+        util::joinPath(dir, "verify/" + getSwiftModuleName(archTable));
+    append(check, {"-emit-module", "-emit-module-path", base + ".swiftmodule",
+                   "-emit-module-interface-path", base + ".swiftinterface",
+                   "-emit-private-module-interface-path",
+                   base + ".private.swiftinterface", "-no-color-diagnostics"});
+    append(check, getSwiftClangOptions(archTable, inputs.headerArguments));
+    append(check, {"-import-underlying-module", "-Xcc", "-ivfsoverlay",
+                   "-Xcc", inputs.underlyingModule.overlay,
+                   "-verify-emitted-module-interface", "-working-directory",
+                   step.dir});
+
+    verification.kind = SwiftVerificationKind;
+    verification.title = step.title;
+    verification.dir = step.dir;
+    verification.command = check;
+    verification.usesSwift = true;
+    verification.swiftArch = inputs.arch;
+    verification.toolIdentity = compiler.version;
+    verification.checksOutputs = true;
+    verification.inputs = step.inputs;
+    append(verification.inputs, {module.interface, module.privateInterface});
+    verification.outputs = {base + ".swiftmodule"};
+  }
 
   // The build record of the driver, which it names after the entry
   // "swift-dependencies" of the module.

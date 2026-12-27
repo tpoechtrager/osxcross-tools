@@ -285,7 +285,8 @@ std::string getKey(const Target &target, const plan::Step &step) {
     return digest({target.projectName, target.name, step.kind,
                    step.outputs[0]});
 
-  if (step.kind == plan::SwiftCompileKind)
+  if (step.kind == plan::SwiftCompileKind ||
+      step.kind == plan::SwiftVerificationKind)
     return digest({target.projectName, target.name, step.kind,
                    util::getDirName(step.outputs[0])});
 

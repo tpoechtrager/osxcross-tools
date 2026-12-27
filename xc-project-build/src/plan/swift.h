@@ -40,6 +40,8 @@ namespace plan {
 // The kinds of the steps, as Apple's log writes them.
 extern const char *const SwiftCompileKind; // "SwiftDriver\ Compilation"
 extern const char *const SwiftHeaderKind;  // "SwiftMergeGeneratedHeaders"
+// "SwiftDriver\ Interface\ Verification"
+extern const char *const SwiftVerificationKind;
 
 struct SwiftSource {
   std::string path;
@@ -86,8 +88,14 @@ std::vector<std::string> getSwiftModuleStems(const std::string &targetName);
 // archTable has the settings of the architecture. The inputs of the last
 // step are only the files that are known here; the planner adds the headers
 // that it finds through headerArguments.
+//
+// The check of the module interfaces is part of the compile step, unless the
+// module of the framework needs the Swift header. Then verification gets the
+// check as a step of its own, whose command is empty otherwise. Its inputs
+// lack the headers, which the planner adds.
 std::vector<Step> planSwiftCompile(const settings::Table &archTable,
-                                   const SwiftInputs &inputs);
+                                   const SwiftInputs &inputs,
+                                   Step &verification);
 
 // Where the merged header goes: into the public headers of a framework,
 // otherwise into SWIFT_OBJC_INTERFACE_HEADER_DIR or DERIVED_FILE_DIR. Empty

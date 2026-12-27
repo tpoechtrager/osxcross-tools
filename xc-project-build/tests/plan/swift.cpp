@@ -67,7 +67,8 @@ std::vector<plan::Step> planCompile(const Settings &settings,
   inputs.moduleDirs = {"/other/products"};
   inputs.bridgingHeader = bridgingHeader;
   inputs.jobs = 3;
-  return plan::planSwiftCompile(makeTable(settings), inputs);
+  plan::Step verification;
+  return plan::planSwiftCompile(makeTable(settings), inputs, verification);
 }
 
 std::string join(const std::vector<std::string> &items) {

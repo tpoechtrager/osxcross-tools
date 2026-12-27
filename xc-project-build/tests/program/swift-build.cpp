@@ -846,6 +846,29 @@ TEST("the module maps of a framework with Objective-C headers") {
   }
 }
 
+TEST("the interfaces of a mixed framework are checked with its Swift header") {
+  for (const char *configuration : {"Debug", "Release"}) {
+    ut::Context context(configuration);
+    REQUIRE(util::removeTree(harness::toolLog()));
+    const std::string dir = harness::copyProject("swift-mixed");
+    Args args = DebugArm64;
+    args.insert(args.end(), {"-configuration", configuration,
+                             "BUILD_LIBRARY_FOR_DISTRIBUTION=YES"});
+    const ut::RunResult result = build(dir, "Fw", args);
+    CHECK_EQ(result.err, "");
+    REQUIRE(result.exitCode == 0);
+    CHECK_CONTAINS(harness::readToolLog("swiftc"),
+                   " -no-verify-emitted-module-interface ");
+    const size_t header = result.out.find("\nSwiftMergeGeneratedHeaders ");
+    const size_t check =
+        result.out.find("\nSwiftDriver\\ Interface\\ Verification Fw ");
+    REQUIRE(header != std::string::npos);
+    REQUIRE(check != std::string::npos);
+    CHECK(header < check);
+    CHECK(!hasSteps(build(dir, "Fw", args).out));
+  }
+}
+
 TEST("the Swift header is in Headers when the other sources are compiled") {
   const std::string dir = harness::copyProject("swift-mixed");
   const ut::RunResult result = build(dir, "Fw", DebugArm64);

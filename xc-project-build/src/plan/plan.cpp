@@ -1253,6 +1253,7 @@ struct Planner {
   // target, and copies the module and the Objective-C header.
   void compileSwift(const std::vector<Source> &sources) {
     std::vector<std::string> archs;
+    std::vector<Step> verifications;
 
     // swiftc reads its sources from a list with one path in each line.
     for (const Source &source : sources) {
@@ -1284,7 +1285,13 @@ struct Planner {
       inputs.moduleDirs = context.moduleDirs;
       inputs.bridgingHeader = getBridgingHeader(archTable);
       inputs.jobs = context.jobs;
-      const std::vector<Step> compile = planSwiftCompile(archTable, inputs);
+      Step verification;
+      const std::vector<Step> compile =
+          planSwiftCompile(archTable, inputs, verification);
+
+      if (!verification.command.empty())
+        verifications.push_back(verification);
+
       steps.insert(steps.end(), compile.begin(), compile.end());
       archs.push_back(arch);
     }
@@ -1313,13 +1320,17 @@ struct Planner {
 
     const std::string dir = getSwiftModuleDir(table);
 
-    if (dir.empty())
-      return;
+    if (!dir.empty()) {
+      useFrameworkDir(util::getDirName(dir));
 
-    useFrameworkDir(util::getDirName(dir));
+      for (const SwiftModuleFile &file :
+           getSwiftModuleFiles(table, archs, dir))
+        addRenamedCopy(file.source, file.destination).usesSwift = true;
+    }
 
-    for (const SwiftModuleFile &file : getSwiftModuleFiles(table, archs, dir))
-      addRenamedCopy(file.source, file.destination).usesSwift = true;
+    // The interfaces are checked with the Swift header in place:
+    // addHeaderInputs() makes the check wait for it.
+    steps.insert(steps.end(), verifications.begin(), verifications.end());
   }
 
   // For a folder of the framework that gets a file. Other directories are
@@ -3254,6 +3265,7 @@ struct Planner {
 
     for (Step &step : steps) {
       if (step.kind != "CompileC" && step.kind != SwiftCompileKind &&
+          step.kind != SwiftVerificationKind &&
           !util::startsWith(step.kind, "Analyze"))
         continue;
 
