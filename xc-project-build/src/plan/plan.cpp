@@ -1624,7 +1624,7 @@ struct Planner {
       inputs.push_back(infoSection);
     }
 
-    append(c, getLinkerDriverOptions(archTable, languages));
+    append(c, getLinkerDriverOptions(archTable, languages, hasSwift));
     // The Swift options go here, once it is known what is linked.
     const size_t swiftPosition = c.size();
     append(c, getLinkOptions(archTable, LINK_OTHER));

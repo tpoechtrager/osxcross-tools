@@ -66,10 +66,12 @@ std::vector<std::string> getLinkOptions(const settings::Table &table,
                                         LinkPart part);
 
 // The arguments for the link of a target with sources in these languages
-// that belong to options of the compiler, such as -fobjc-link-runtime.
+// that belong to options of the compiler, such as -fobjc-link-runtime. swift
+// says that the target has Swift sources.
 std::vector<std::string>
 getLinkerDriverOptions(const settings::Table &table,
-                       const std::vector<Language> &languages);
+                       const std::vector<Language> &languages,
+                       bool swift = false);
 
 // Moves the arguments that Xcode keeps on the command line, such as the
 // warnings, in front of those that it writes into a response file. The

@@ -206,6 +206,18 @@ TEST("the link of Swift objects") {
                                  "Objects-normal/arm64/run.swiftmodule ");
 }
 
+TEST("the link of a target with only Swift sources gets the options of all "
+     "languages") {
+  const std::string dir = harness::copyProject("swift");
+  const ut::RunResult result =
+      build(dir, "run", {"CLANG_COVERAGE_MAPPING=YES", "-dry-run"});
+  REQUIRE(result.exitCode == 0);
+  const size_t link = result.out.find("/run.LinkFileList -");
+  REQUIRE(link != std::string::npos);
+  CHECK_CONTAINS(result.out.substr(link, result.out.find('\n', link) - link),
+                 " -fprofile-instr-generate ");
+}
+
 TEST("the Swift runtime of the libraries that a target links") {
   const std::string dir = harness::copyProject("swift");
   const std::string swiftDir = "/swift/macosx -L";

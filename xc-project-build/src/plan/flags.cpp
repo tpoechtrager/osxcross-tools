@@ -1001,7 +1001,7 @@ std::vector<std::string> getLinkOptions(const settings::Table &table,
 
 std::vector<std::string>
 getLinkerDriverOptions(const settings::Table &table,
-                       const std::vector<Language> &languages) {
+                       const std::vector<Language> &languages, bool swift) {
   std::vector<std::string> flags;
   unsigned mask = 0;
 
@@ -1009,7 +1009,12 @@ getLinkerDriverOptions(const settings::Table &table,
     mask |= 1u << language;
 
   for (const Option &option : Options) {
-    if (!*option.linker || !applies(option, mask, table))
+    // What applies to every language also applies to Swift, which has no
+    // bit of its own.
+    const unsigned languageMask =
+        swift && option.languages == ALL ? unsigned(ALL) : mask;
+
+    if (!*option.linker || !applies(option, languageMask, table))
       continue;
 
     const std::string value = getValue(option, table);
