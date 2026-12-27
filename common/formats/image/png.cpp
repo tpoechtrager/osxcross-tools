@@ -493,6 +493,27 @@ bool isImageSizeAllowed(uint32_t width, uint32_t height, unsigned channels,
          pixels * channels * (deep ? 2 : 1) <= MaxImageBytes;
 }
 
+bool readPngSize(const uint8_t *data, size_t size, uint32_t &width,
+                 uint32_t &height) {
+  if (size < 8 || std::memcmp(data, Signature, 8) != 0)
+    return false;
+
+  // IHDR comes first, in CgBI files after the CgBI chunk.
+  for (size_t at = 8; size - at >= 16;) {
+    const uint32_t length = util::readBE32(data + at);
+    if (!std::memcmp(data + at + 4, "IHDR", 4)) {
+      width = util::readBE32(data + at + 8);
+      height = util::readBE32(data + at + 12);
+      return true;
+    }
+    if (at != 8 || std::memcmp(data + at + 4, "CgBI", 4) != 0 ||
+        length > size - at - 12)
+      break;
+    at += 12 + size_t(length);
+  }
+  return false;
+}
+
 bool decodePng(const uint8_t *data, size_t size, PngImage &image,
                std::string &error) {
   image = PngImage();

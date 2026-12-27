@@ -16,6 +16,7 @@
 #include "common/formats/image/png.h"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -254,4 +255,29 @@ TEST("png: invalid bitmaps are not encoded") {
 
   CHECK(!encodePng(makeBitmap(2, 2, 3, false), PNG_ENCODE_PLAIN, file, error));
   CHECK(!encodePng(makeBitmap(0, 2, 4, false), PNG_ENCODE_PLAIN, file, error));
+}
+
+TEST("png: the size is read from the header alone") {
+  const uint8_t plain[] = {0x89, 'P', 'N', 'G', 13,  10,  26,  10,
+                           0,    0,   0,   13,  'I', 'H', 'D', 'R',
+                           0,    0,   1,   2,   0,   3,   0,   4};
+  uint32_t width = 0, height = 0;
+  REQUIRE(image::readPngSize(plain, sizeof(plain), width, height));
+  CHECK_EQ(width, 0x102u);
+  CHECK_EQ(height, 0x30004u);
+  CHECK(!image::readPngSize(plain, sizeof(plain) - 1, width, height));
+
+  const uint8_t cgbi[] = {0x89, 'P', 'N', 'G', 13,   10,  26,  10,  0,  0,
+                          0,    4,   'C', 'g', 'B',  'I', 0x50, 0,  32, 2,
+                          0,    0,   0,   0,   0,    0,   0,   13,  'I', 'H',
+                          'D',  'R', 0,   0,   0,    5,   0,   0,   0,  6};
+  REQUIRE(image::readPngSize(cgbi, sizeof(cgbi), width, height));
+  CHECK_EQ(width, 5u);
+  CHECK_EQ(height, 6u);
+
+  // A first chunk that is longer than the file.
+  uint8_t cut[sizeof(cgbi)];
+  std::memcpy(cut, cgbi, sizeof(cgbi));
+  cut[8] = 0xff;
+  CHECK(!image::readPngSize(cut, sizeof(cut), width, height));
 }

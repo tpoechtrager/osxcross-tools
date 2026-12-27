@@ -70,6 +70,11 @@ struct PngImage {
   Bitmap bitmap;
 };
 
+// The size that the header of a PNG or CgBI file gives. Nothing else is
+// checked, so that a caller can apply limits of its own before decodePng().
+bool readPngSize(const uint8_t *data, size_t size, uint32_t &width,
+                 uint32_t &height);
+
 // Returns false and sets 'error' for damaged files and for what is not
 // supported: images over the limits of bitmap.h, unknown critical chunks, and
 // an eXIf or orNT chunk with another orientation than 1.
