@@ -85,6 +85,9 @@ struct Step {
   bool settingsInEnvironment = false;
   // The step runs again whenever an earlier step of its target ran.
   bool afterChanges = false;
+  // Paths that the dependency file may name but that the step does not read:
+  // an overlay maps them to its inputs.
+  std::vector<std::string> mappedDependencies;
   // The step runs in every build, as in Xcode: a script without outputs,
   // or the copy of a framework. A script without outputs does not make the
   // product be signed again (measured with script-noout).

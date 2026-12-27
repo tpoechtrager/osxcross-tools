@@ -580,6 +580,24 @@ std::string encodeUTF8(const std::vector<unsigned> &units) {
   return out;
 }
 
+// builtin-concatenate <output> <file>...
+bool runConcatenate(const std::vector<std::string> &args, std::string &error) {
+  std::string content;
+
+  for (size_t i = 2; i < args.size(); ++i) {
+    util::Bytes data;
+
+    if (!util::readFile(args[i], data)) {
+      error = "unable to read file '" + args[i] + "'";
+      return false;
+    }
+
+    content += util::toString(data);
+  }
+
+  return writeContent(args[1], content, error);
+}
+
 } // unnamed namespace
 
 bool isBuiltin(const plan::Step &step) {
@@ -630,6 +648,9 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
   if (name == "builtin-copy")
     return runCopy(c, error);
+
+  if (name == "builtin-concatenate")
+    return runConcatenate(c, error);
 
   if (name == "builtin-process-xcframework")
     return runProcessXCFramework(c, error);

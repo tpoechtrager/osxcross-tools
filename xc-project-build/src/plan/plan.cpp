@@ -40,6 +40,7 @@
 #include "plan/program.h"
 #include "plan/resources.h"
 #include "plan/swift-flags.h"
+#include "plan/swift-module-map.h"
 #include "plan/swift.h"
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
@@ -380,6 +381,8 @@ struct Planner {
   std::set<std::string> usedDirs;
   // The module maps in the directory of intermediate files.
   std::vector<std::string> moduleMaps;
+  SwiftUnderlyingModule swiftModule;
+  std::set<std::string> wrapperLinks; // that have a step
   // Frameworks that a Copy Files phase embeds.
   std::vector<std::string> embeddedFrameworks;
   // A Copy Files phase copies a framework.
@@ -474,7 +477,7 @@ struct Planner {
     return getPath(project, table, id);
   }
 
-  std::string getWrapperDir() {
+  std::string getWrapperDir() const {
     const std::string name = table.get("WRAPPER_NAME");
     return name.empty() ? std::string()
                         : util::joinPath(table.get("TARGET_BUILD_DIR"), name);
@@ -534,9 +537,9 @@ struct Planner {
   // A target with modules compiles with the overlay if any target of the
   // build graph defines a module, of this project or another one, but not
   // one that is not built (measured with Xcode 27.3). t has the settings of
-  // an architecture.
-  bool usesOverlay(const settings::Table &t) const {
-    if (!isYes(t, "CLANG_ENABLE_MODULES"))
+  // an architecture. Swift sources always use modules.
+  bool usesOverlay(const settings::Table &t, bool swift) const {
+    if (!swift && !isYes(t, "CLANG_ENABLE_MODULES"))
       return false;
 
     return isYes(t, "DEFINES_MODULE") || context.moduleInBuild;
@@ -545,18 +548,25 @@ struct Planner {
   // With the overlay, the framework headers of the other targets are found
   // in their products, which the overlay maps to the sources. Without it,
   // the map of all targets has them.
-  std::vector<std::string> getHeaderMapFlags(const settings::Table &t) {
+  std::vector<std::string> getHeaderMapFlags(const settings::Table &t,
+                                             bool swift = false) {
     std::vector<std::string> flags;
 
-    if (!isYes(table, "USE_HEADERMAP"))
+    if (!isYes(table, "USE_HEADERMAP")) {
+      // Swift sources import the module of their framework before it has its
+      // module map, and maybe its headers.
+      if (swift && swiftModule.importsObjC)
+        flags = {"-ivfsoverlay", getOverlayPath()};
+
       return flags;
+    }
 
     const std::string base =
         util::joinPath(table.get("TARGET_TEMP_DIR"), table.get("PRODUCT_NAME"));
     flags = {"-iquote", base + "-generated-files.hmap",
              "-I" + base + "-own-target-headers.hmap"};
 
-    if (usesOverlay(t))
+    if (usesOverlay(t, swift))
       append(flags, {"-I" + base + "-all-non-framework-target-headers.hmap",
                      "-ivfsoverlay", getOverlayPath()});
     else
@@ -1267,7 +1277,8 @@ struct Planner {
 
       inputs.arch = arch;
       inputs.triple = getTriple(archTable, arch);
-      inputs.headerArguments = getHeaderMapFlags(archTable);
+      inputs.headerArguments = getHeaderMapFlags(archTable, /*swift=*/true);
+      inputs.underlyingModule = swiftModule;
       append(inputs.headerArguments, getHeaderSearchFlags(archTable));
       inputs.moduleDirs = context.moduleDirs;
       inputs.bridgingHeader = getBridgingHeader(archTable);
@@ -1288,6 +1299,14 @@ struct Planner {
 
     if (!header.empty()) {
       useFrameworkDir(util::getDirName(header));
+
+      // Clang finds the header in <framework>/Headers, a link that must not
+      // wait for the end of the target: a script may stand in between.
+      if (installsSwiftHeader(table) && hasVersions()) {
+        linkVersion();
+        linkFolder(util::getBaseName(util::getDirName(header)));
+      }
+
       steps.push_back(planSwiftHeader(table, archs, header));
     }
 
@@ -2243,25 +2262,17 @@ struct Planner {
     return false;
   }
 
-  // Copies a module map of the project to its name in the framework.
-  void renameModuleMap(const std::string &setting, const std::string &name) {
+  std::string getModuleMapPath(const std::string &setting) const {
     const std::string file = table.get(setting);
-
-    if (file.empty())
-      return;
-
-    const std::string source =
-        file[0] == '/' ? file : util::joinPath(table.get("SRCROOT"), file);
-    const std::string copy =
-        util::joinPath(table.get("TARGET_TEMP_DIR"), name);
-    addRenamedCopy(source, copy);
-    moduleMaps.push_back(copy);
+    return file.empty() || file[0] == '/'
+               ? file
+               : util::joinPath(table.get("SRCROOT"), file);
   }
 
   // The module maps of a framework with DEFINES_MODULE: those of the project
-  // or the one that Xcode writes. Without the umbrella header <module>.h among the public headers, Xcode
-  // writes none (measured), except for the Swift header of a target with
-  // Swift sources; see writeSwiftModuleMap().
+  // or the one that Xcode writes. Without the umbrella header <module>.h
+  // among the public headers, Xcode writes none (measured), except for the
+  // Swift header of a target with Swift sources.
   void writeModuleMaps() {
     if (table.get("WRAPPER_EXTENSION") != "framework")
       return;
@@ -2279,38 +2290,50 @@ struct Planner {
       return;
     }
 
-    renameModuleMap("MODULEMAP_FILE", "module.modulemap");
-    renameModuleMap("MODULEMAP_PRIVATE_FILE", "module.private.modulemap");
+    const std::string temp = table.get("TARGET_TEMP_DIR");
+    writeModuleMap(util::joinPath(temp, "module.modulemap"));
+    const std::string source = getModuleMapPath("MODULEMAP_PRIVATE_FILE");
+
+    if (!source.empty()) {
+      const std::string file = util::joinPath(temp, "module.private.modulemap");
+      addRenamedCopy(source, file);
+      moduleMaps.push_back(file);
+    }
+  }
+
+  void writeModuleMap(const std::string &file) {
+    const std::string source = getModuleMapPath("MODULEMAP_FILE");
     const std::string name = table.get("PRODUCT_MODULE_NAME");
+    const bool hasObjC = !source.empty() || hasPublicHeader(name + ".h");
+    const bool hasSwift = hasSwiftSources();
+    const bool hasSwiftHeader = hasSwift && installsSwiftHeader(table);
 
-    if (!table.get("MODULEMAP_FILE").empty())
-      return;
-
-    if (!hasPublicHeader(name + ".h")) {
-      if (hasSwiftModuleMap())
-        return;
-
+    if (!hasObjC && !hasSwiftHeader) {
       warnings.push_back(project.path + ": warning: DEFINES_MODULE was set, "
                          "but no umbrella header could be found to "
-                         "generate the module map (in target '" +
-                         target.name + "' from project '" + project.name +
-                         "')");
+                         "generate the module map" + getWhere());
       return;
     }
 
-    const std::string file =
-        util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
-    Step &step = addStep("WriteAuxiliaryFile", getTitlePath(file));
-    step.content = "framework module " + name + " {\n  umbrella header \"" +
-                   name + ".h\"\n  export *\n\n  module * { export * }\n}\n";
-    step.outputs = {file};
     moduleMaps.push_back(file);
-  }
+    swiftModule.importsObjC = hasObjC && hasSwift;
+    const std::string umbrella = "framework module " + name +
+                                 " {\n  umbrella header \"" + name +
+                                 ".h\"\n  export *\n\n"
+                                 "  module * { export * }\n}\n";
 
-  // Whether the generated module map of a framework without an umbrella
-  // header is the one of the Swift header.
-  bool hasSwiftModuleMap() {
-    return installsSwiftHeader(table) && hasSwiftSources();
+    if (hasObjC && hasSwiftHeader) {
+      const SwiftModuleMap maps = planSwiftModuleMap(table, umbrella, source);
+      steps.insert(steps.end(), maps.steps.begin(), maps.steps.end());
+      swiftModule.overlay = maps.overlay;
+      swiftModule.unextended = maps.unextended;
+    } else if (!source.empty()) {
+      addRenamedCopy(source, file);
+    } else {
+      Step &step = addStep("WriteAuxiliaryFile", getTitlePath(file));
+      step.content = hasObjC ? umbrella : formatSwiftOnlyModuleMap(table);
+      step.outputs = {file};
+    }
   }
 
   bool hasSwiftSources() {
@@ -2318,26 +2341,6 @@ struct Planner {
     return std::any_of(
         sources.begin(), sources.end(),
         [](const Source &source) { return source.language == Swift; });
-  }
-
-  // Measured with Xcode 27.3, also with other public headers. It is added
-  // after checkSwiftModuleMap(), which refuses the other module maps.
-  void writeSwiftModuleMap() {
-    const std::string name = table.get("PRODUCT_MODULE_NAME");
-
-    if (table.get("WRAPPER_EXTENSION") != "framework" ||
-        !isYes(table, "DEFINES_MODULE") ||
-        !table.get("MODULEMAP_FILE").empty() ||
-        hasPublicHeader(name + ".h") || !hasSwiftModuleMap())
-      return;
-
-    const std::string file =
-        util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
-    Step &step = addStep("WriteAuxiliaryFile", getTitlePath(file));
-    step.content = "framework module " + name + " {\n  header \"" +
-                   getSwiftHeaderName(table) + "\"\n}\n";
-    step.outputs = {file};
-    moduleMaps.push_back(file);
   }
 
   void copyModuleMaps() {
@@ -2354,6 +2357,20 @@ struct Planner {
 
     for (const std::string &file : moduleMaps)
       addCopy("Copy", file, dir, /*phase=*/false, /*framework=*/false);
+  }
+
+  // The copies of the module maps, as the overlays name them.
+  std::vector<std::string> getProductModuleMaps() const {
+    const std::string dir =
+        util::joinPath(util::joinPath(table.get("BUILT_PRODUCTS_DIR"),
+                                      table.get("WRAPPER_NAME")),
+                       "Modules");
+    std::vector<std::string> maps;
+
+    for (const std::string &file : moduleMaps)
+      maps.push_back(util::joinPath(dir, util::getBaseName(file)));
+
+    return maps;
   }
 
   // The Info.plist of a bundle.
@@ -2541,17 +2558,12 @@ struct Planner {
   // The links of a framework with versions: Versions/Current and one for
   // each folder and the executable.
   void linkFramework(bool withExecutable = true) {
-    // A shallow framework has no versions: its folder is the wrapper.
-    if (table.get("VERSIONS_FOLDER_PATH").empty() ||
-        getWrapperDir().empty() ||
-        table.get("CONTENTS_FOLDER_PATH") == table.get("WRAPPER_NAME"))
+    if (!hasVersions())
       return;
 
-    const std::string wrapper = getWrapperDir();
     const std::string contents = util::joinPath(
         table.get("TARGET_BUILD_DIR"), table.get("CONTENTS_FOLDER_PATH"));
-    const std::string version = table.get("FRAMEWORK_VERSION");
-    addSymLink(util::joinPath(wrapper, "Versions/Current"), version);
+    linkVersion();
     std::vector<std::string> names;
 
     for (const char *setting :
@@ -2570,7 +2582,27 @@ struct Planner {
       names.push_back(table.get("EXECUTABLE_NAME"));
 
     for (const std::string &name : names)
-      addSymLink(util::joinPath(wrapper, name), "Versions/Current/" + name);
+      linkFolder(name);
+  }
+
+  // A shallow framework has no versions: its folder is the wrapper.
+  bool hasVersions() const {
+    return !table.get("VERSIONS_FOLDER_PATH").empty() &&
+           !getWrapperDir().empty() &&
+           table.get("CONTENTS_FOLDER_PATH") != table.get("WRAPPER_NAME");
+  }
+
+  void linkVersion() {
+    addWrapperLink("Versions/Current", table.get("FRAMEWORK_VERSION"));
+  }
+
+  void linkFolder(const std::string &name) {
+    addWrapperLink(name, "Versions/Current/" + name);
+  }
+
+  void addWrapperLink(const std::string &name, const std::string &value) {
+    if (wrapperLinks.insert(name).second)
+      addSymLink(util::joinPath(getWrapperDir(), name), value);
   }
 
   void addSymLink(const std::string &path, const std::string &value) {
@@ -3186,8 +3218,21 @@ struct Planner {
     std::vector<std::string> swiftHeaders;
 
     for (const Step &step : steps) {
-      if (step.kind == SwiftHeaderKind)
-        append(swiftHeaders, step.outputs);
+      if (step.kind != SwiftHeaderKind)
+        continue;
+
+      append(swiftHeaders, step.outputs);
+
+      // The paths through the links make the compile wait for them. The
+      // links as inputs would have the time of the directory.
+      if (installsSwiftHeader(table) && hasVersions()) {
+        const std::string name =
+            "Headers/" + util::getBaseName(step.outputs[0]);
+        const std::string wrapper = getWrapperDir();
+        append(swiftHeaders,
+               {util::joinPath(wrapper, name),
+                util::joinPath(wrapper, "Versions/Current/" + name)});
+      }
     }
 
     // The overlay is written once for all targets, by the first.
@@ -3202,6 +3247,8 @@ struct Planner {
 
       if (step.kind != SwiftCompileKind)
         append(step.inputs, swiftHeaders);
+      else if (swiftModule.importsObjC)
+        step.mappedDependencies = getProductModuleMaps();
 
       if (std::find(step.command.begin(), step.command.end(), overlay) !=
           step.command.end())
@@ -3453,27 +3500,28 @@ struct Planner {
                  "FRAMEWORK_SEARCH_PATHS";
   }
 
-  void checkSwiftModuleMap() {
-    if (moduleMaps.empty() || !hasSwiftSources())
-      return;
-
-    addError(target.name, "Swift sources in a framework with a module map for "
-                          "its Objective-C headers are not supported");
-  }
-
   // A header that a script writes after the Swift compile is missing in the
   // first build and old in the next ones.
   void checkSwiftHeaders() {
     std::vector<std::string> headers;
 
+    // The overlay maps the headers of the framework to their sources.
+    for (const Step &step : steps) {
+      if (swiftModule.importsObjC && step.kind == "CpHeader")
+        append(headers, step.inputs);
+    }
+
+    bool compiled = false;
+
     for (const Step &step : steps) {
       if (step.kind == SwiftCompileKind) {
+        compiled = true;
         headers.push_back(
             getBridgingHeader(getArchSettings(table, step.swiftArch)));
         continue;
       }
 
-      if (step.kind != "PhaseScriptExecution")
+      if (!compiled || step.kind != "PhaseScriptExecution")
         continue;
 
       for (const std::string &header : headers) {
@@ -3752,8 +3800,6 @@ struct Planner {
     writeOverlay();
     writeHeaderMaps();
     writeModuleMaps();
-    checkSwiftModuleMap();
-    writeSwiftModuleMap();
     writeVersionSource();
     processEntitlements();
 
@@ -3880,6 +3926,15 @@ getProductHeaders(const project::Project &project,
   // The copies go to Versions/A/Headers of a framework with versions;
   // the overlay has the path through the link Headers.
   for (const Step &step : planner.steps) {
+    // The Swift header has no source; the overlay gives both paths of it the
+    // same identity (measured).
+    if (step.kind == SwiftHeaderKind && installsSwiftHeader(table)) {
+      headers.push_back(std::make_pair(
+          step.outputs[0],
+          wrapper + "/Headers/" + util::getBaseName(step.outputs[0])));
+      continue;
+    }
+
     const bool moduleMap =
         step.kind == "Copy" && !step.inputs.empty() &&
         std::count(planner.moduleMaps.begin(), planner.moduleMaps.end(),

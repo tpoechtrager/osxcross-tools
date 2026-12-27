@@ -233,6 +233,13 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
   if (!inputs.bridgingHeader.empty())
     append(c, {"-import-objc-header", inputs.bridgingHeader});
 
+  if (inputs.underlyingModule.importsObjC)
+    c.push_back("-import-underlying-module");
+
+  if (!inputs.underlyingModule.overlay.empty())
+    append(c, {"-Xcc", "-ivfsoverlay", "-Xcc",
+               inputs.underlyingModule.overlay});
+
   append(c, {"-working-directory", step.dir});
 
   if (wholeModule)
@@ -245,6 +252,10 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
 
   if (!inputs.bridgingHeader.empty())
     step.inputs.push_back(inputs.bridgingHeader);
+
+  if (!inputs.underlyingModule.overlay.empty())
+    append(step.inputs, {inputs.underlyingModule.overlay,
+                         inputs.underlyingModule.unextended});
 
   if (!compiler.file.empty())
     step.inputs.push_back(compiler.file);

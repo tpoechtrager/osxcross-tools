@@ -46,6 +46,16 @@ struct SwiftSource {
   std::string object;
 };
 
+// The module of the Objective-C headers of a framework, which its Swift
+// sources import; see plan/swift-module-map.h.
+struct SwiftUnderlyingModule {
+  bool importsObjC = false;
+  // The overlay without the Swift header, and the module map in it; empty if
+  // the framework has no Swift header.
+  std::string overlay;
+  std::string unextended;
+};
+
 // What the compile step of an architecture gets from the planner.
 struct SwiftInputs {
   std::string arch;
@@ -58,6 +68,7 @@ struct SwiftInputs {
   std::vector<std::string> moduleDirs;
   // The absolute path of SWIFT_OBJC_BRIDGING_HEADER; empty without one.
   std::string bridgingHeader;
+  SwiftUnderlyingModule underlyingModule;
   // How many files the compiler works on at the same time.
   int jobs = 1;
 };

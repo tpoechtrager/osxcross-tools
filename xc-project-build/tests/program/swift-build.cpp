@@ -341,7 +341,7 @@ TEST("a file that a Swift module was made from makes its step run again") {
   const std::string header = dir + "/imported.h";
   REQUIRE(ut::writeFile(header, "\n"));
   setTime(header, -100);
-  const Args env = {"FAKE_HEADER=" + header};
+  const Args env = {"FAKE_SWIFT_HEADER=" + header};
 
   for (const char *configuration : {"Debug", "Release"}) {
     ut::Context context(configuration);
@@ -658,6 +658,148 @@ TEST("a script writes the bridging header") {
       CHECK_EQ(getCompiled(result.out), "");
     }
   }
+}
+
+TEST("the module maps of a framework with Objective-C headers") {
+  // The project swift-mixed: a framework with Swift and Objective-C sources,
+  // and a script after Compile Sources that lists its headers.
+  const std::string umbrella = "framework module Fw {\n"
+                               "  umbrella header \"Fw.h\"\n  export *\n\n"
+                               "  module * { export * }\n}\n";
+  const std::string file = "framework module Fw {\n"
+                           "  umbrella header \"Fw.h\"\n}\n";
+  const std::string swift = "\nmodule Fw.Swift {\n"
+                            "  header \"Fw-Swift.h\"\n}\n";
+  const std::string noSwift = "\nmodule Fw.__Swift {\n"
+                              "  exclude header \"Fw-Swift.h\"\n}\n";
+
+  for (const bool own : {false, true}) {
+    ut::Context context(own ? "MODULEMAP_FILE" : "umbrella header");
+    const std::string dir = harness::copyProject("swift-mixed");
+    const std::string framework = dir + "/build/Debug/Fw.framework";
+    const std::string temp = dir + "/build/swift-mixed.build/Debug/Fw.build";
+    // The real swiftc names the map in the framework, also when an overlay
+    // puts another one in its place.
+    const Args env = {
+        "FAKE_SWIFT_HEADER=" + framework + "/Modules/module.modulemap"};
+    Args args = DebugArm64;
+
+    if (own)
+      args.push_back("MODULEMAP_FILE=Fw/my.modulemap");
+
+    const ut::RunResult result = build(dir, "Fw", args, env);
+    CHECK_EQ(result.err, "");
+    REQUIRE(result.exitCode == 0);
+    const std::string map = own ? file : umbrella;
+    CHECK_EQ(getContent(framework + "/Modules/module.modulemap"),
+             map + swift);
+    CHECK_EQ(getContent(temp + "/unextended-module.modulemap"),
+             map + noSwift);
+    const std::string overlay = temp + "/unextended-module-overlay.yaml";
+    CHECK_CONTAINS(harness::readToolLog("swiftc"),
+                   " -import-underlying-module -Xcc -ivfsoverlay -Xcc " +
+                       overlay + " ");
+    CHECK_CONTAINS(getContent(overlay), temp + "/unextended-module.modulemap");
+    CHECK_CONTAINS(getContent(overlay), framework + "/Headers\"");
+    CHECK(!hasSteps(build(dir, "Fw", args, env).out));
+
+    if (!own)
+      continue;
+
+    edit(dir + "/Fw/my.modulemap", "}", "  export *\n}");
+    setTime(dir + "/Fw/my.modulemap", 10);
+    CHECK_EQ(getCompiled(build(dir, "Fw", args, env).out), "Fw arm64;");
+    CHECK_CONTAINS(getContent(framework + "/Modules/module.modulemap"),
+                   "  export *\n}\n\nmodule Fw.Swift {");
+  }
+}
+
+TEST("the Swift header is in Headers when the other sources are compiled") {
+  const std::string dir = harness::copyProject("swift-mixed");
+  const ut::RunResult result = build(dir, "Fw", DebugArm64);
+  REQUIRE(result.exitCode == 0);
+  const std::string temp = dir + "/build/swift-mixed.build/Debug/";
+  CHECK_EQ(getContent(temp + "Fw.build/DerivedSources/headers.txt"),
+           "Fw-Swift.h\nFw.h\nFwOC.h\n");
+  const size_t compile = result.out.find("\nCompileC ");
+  REQUIRE(compile != std::string::npos);
+  const std::string link = "\nSymLink " + dir + "/build/Debug/Fw.framework/";
+  CHECK(result.out.find(link + "Headers ") < compile);
+  CHECK(result.out.find(link + "Versions/Current ") < compile);
+
+  // Clang gets the same identity for both paths of the header.
+  const size_t vfs = result.out.find(" -ivfsoverlay ", compile) + 14;
+  const std::string overlay = getContent(
+      result.out.substr(vfs, result.out.find(' ', vfs) - vfs));
+  CHECK_CONTAINS(overlay, "/Fw.framework/Headers/Fw-Swift.h");
+}
+
+TEST("frameworks whose Swift sources get other module arguments") {
+  const std::string import = " -import-underlying-module ";
+  const std::string unextended = "/unextended-module-overlay.yaml ";
+  const std::string project = "/all-product-headers.yaml ";
+  // Measured with Xcode 27.3.
+  const struct {
+    const char *setting;
+    bool import, unextended, project;
+    const char *map; // a part of the module map; empty without one
+  } cases[] = {
+      {"SWIFT_INSTALL_OBJC_HEADER=NO", true, false, true, "export * }\n}\n"},
+      {"PRODUCT_MODULE_NAME=Other", false, false, true,
+       "framework module Other {\n  header \"Other-Swift.h\"\n}\n"},
+      {"DEFINES_MODULE=NO", false, false, false, ""},
+      // Xcode does not pass the overlay of the project here; the module map
+      // may not be in the framework yet.
+      {"USE_HEADERMAP=NO", true, true, true, "\nmodule Fw.Swift {"},
+      {"CLANG_ENABLE_MODULES=NO", true, true, true, "\nmodule Fw.Swift {"},
+  };
+
+  for (const auto &each : cases) {
+    ut::Context context(each.setting);
+    const std::string dir = harness::copyProject("swift-mixed");
+    Args args = DebugArm64;
+    args.push_back(each.setting);
+    REQUIRE(build(dir, "Fw", args).exitCode == 0);
+    const std::string log = harness::readToolLog("swiftc");
+    const std::string swiftc = log.substr(log.rfind(" -module-name "));
+    CHECK_EQ(swiftc.find(import) != std::string::npos, each.import);
+    CHECK_EQ(swiftc.find(unextended) != std::string::npos, each.unextended);
+    CHECK_EQ(swiftc.find(project) != std::string::npos, each.project);
+    const std::string map =
+        dir + "/build/Debug/Fw.framework/Modules/module.modulemap";
+    CHECK_EQ(util::pathExists(map), *each.map != 0);
+
+    if (*each.map)
+      CHECK_CONTAINS(getContent(map), each.map);
+
+    if (!each.unextended && *each.map)
+      CHECK_NOT_CONTAINS(getContent(map), "module Fw.Swift");
+  }
+}
+
+TEST("installhdrs of a framework with Swift sources") {
+  const std::string dir = harness::copyProject("swift-mixed");
+  Args args = DebugArm64;
+  args.push_back("DSTROOT=" + dir + "/dst");
+  args.push_back("INSTALL_PATH=/L");
+  args.push_back("installhdrs");
+  REQUIRE(build(dir, "Fw", args).exitCode == 0);
+  const std::string version = dir + "/dst/L/Fw.framework/Versions/A";
+  // As Xcode 27.3, without the header.
+  CHECK_CONTAINS(getContent(version + "/Modules/module.modulemap"),
+                 "header \"Fw-Swift.h\"");
+  CHECK(util::pathExists(version + "/Headers/Fw.h"));
+  CHECK(!util::pathExists(version + "/Headers/Fw-Swift.h"));
+}
+
+TEST("a late script writes a header that the Swift sources import") {
+  const std::string dir = harness::copyProject("swift-mixed");
+  edit(dir + "/swift-mixed.xcodeproj/project.pbxproj",
+       "$(DERIVED_FILE_DIR)/headers.txt", "$(SRCROOT)/Fw/FwOC.h");
+  const ut::RunResult result = build(dir, "Fw", DebugArm64);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "/Fw/FwOC.h', but a script phase after Compile "
+                             "Sources writes it");
 }
 
 TEST("a Swift source with the name of the files of the module") {

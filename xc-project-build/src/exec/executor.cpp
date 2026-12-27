@@ -238,7 +238,9 @@ void addDependencies(const plan::Step &step, int64_t startTime,
     return;
 
   for (const std::string &path : readDependencyFile(step.dependencyFile)) {
-    if (inputs.count(path))
+    if (inputs.count(path) ||
+        std::count(step.mappedDependencies.begin(),
+                   step.mappedDependencies.end(), path))
       continue;
 
     const std::string state = getInputState(step, path);

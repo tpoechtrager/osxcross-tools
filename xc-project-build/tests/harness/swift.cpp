@@ -85,7 +85,7 @@ void makeFakeSwiftc(const std::string &bin, const std::string &log) {
       "      write \"$path\" $content ;;\n"
       "  dependencies|emit-module-dependencies)\n"
       "    write \"$path\" "
-      "\"outputs:$sources${FAKE_HEADER:+ $FAKE_HEADER}\" ;;\n"
+      "\"outputs:$sources${FAKE_SWIFT_HEADER:+ $FAKE_SWIFT_HEADER}\" ;;\n"
       "  esac\n"
       "done\n"
       "[ -z \"$incremental\" ] || write \"$priors\" record\n"

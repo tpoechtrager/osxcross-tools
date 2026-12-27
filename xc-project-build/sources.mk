@@ -27,6 +27,7 @@ LIB_SRCS = \
   plan/swift.cpp \
   plan/swift-compiler.cpp \
   plan/swift-flags.cpp \
+  plan/swift-module-map.cpp \
   plan/resources.cpp \
   xcframework/xcframework.cpp \
   xcframework/create.cpp \
