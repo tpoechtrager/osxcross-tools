@@ -17,12 +17,13 @@ Images were checked on macOS 27 with `hdiutil verify` and `fsck_hfs`, and mounte
 | Extended attributes, Finder information, resource forks | ⚠️ | none on OpenBSD |
 | `create` without `-srcfolder` (empty images), `-srcdevice`, `-attach` | ❌ | |
 | Encryption, APFS | ❌ | |
-| `create` on Windows | ❌ | |
+| `create` on Windows | ❌ | `verify` works there |
 
 ## Other verbs
 
 | Feature | | Notes |
 |---|---|---|
+| `verify` | ✅ | CRC-32 checksums only; images without one are refused |
 | `attach`, `detach`, `convert`, `makehybrid`, `unflatten` | ❌ | nothing is mounted |
 
 Tools that arrange the window of a mounted image (create-dmg, the DragNDrop generator of CPack,  

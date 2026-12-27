@@ -2,6 +2,7 @@
 
 ```
 hdiutil create [options] -srcfolder <source> [-srcfolder <source> ...] <image>
+hdiutil verify [-quiet] <image>
 hdiutil help | -help | --version
 ```
 
@@ -28,5 +29,12 @@ hdiutil help | -help | --version
 
 `-anyowners`, `-noanyowners`, `-atomic`, `-noatomic` and `-verbose` are accepted and change nothing.
 `-fsargs` is ignored with a warning.
+
+## verify
+
+Checks the CRC-32 checksums of the image, of each of its parts and of the stored data.  
+Images with other checksum types are not supported. `-quiet` prints nothing for an image that is valid.
+
+## Build
 
 `ULFO` needs a build with LZFSE support: `make LZFSE=1`, or an LZFSE library of the system.

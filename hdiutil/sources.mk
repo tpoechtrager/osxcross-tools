@@ -7,4 +7,5 @@ LIB_SRCS = \
   program/program.cpp \
   source/attribute-source.cpp \
   source/collector.cpp \
-  source/file-source.cpp
+  source/file-source.cpp \
+  verify/verify.cpp

@@ -16,6 +16,7 @@
 #include "common/base/util/build-info.h"
 #include "create/create.h"
 #include "program/options.h"
+#include "verify/verify.h"
 
 namespace program {
 
@@ -24,6 +25,7 @@ namespace {
 const char *const Usage =
     "Usage: hdiutil create [options] -srcfolder <source> "
     "[-srcfolder <source> ...] <image>\n"
+    "       hdiutil verify [-quiet] <image>\n"
     "       hdiutil help | -help | --version\n"
     "\n"
     "Options of create:\n"
@@ -63,6 +65,39 @@ int create(const std::vector<std::string> &args, std::ostream &out,
   return 1;
 }
 
+int verifyImage(const std::vector<std::string> &args, std::ostream &out,
+                std::ostream &err) {
+  verify::Options options;
+  std::string message;
+
+  for (const std::string &arg : args) {
+    if (arg == "-quiet")
+      options.quiet = true;
+    else if (arg.size() > 1 && arg[0] == '-')
+      message = "unknown option \"" + arg + "\"";
+    else if (!options.image.empty())
+      message = "only one image can be given";
+    else
+      options.image = arg;
+  }
+
+  if (message.empty() && options.image.empty())
+    message = "image name parameter missing";
+
+  if (!message.empty()) {
+    err << "hdiutil: verify: " << message << std::endl << Usage;
+    return 1;
+  }
+
+  if (verify::run(options, out, message))
+    return 0;
+
+  if (!message.empty())
+    err << "hdiutil: verify failed - " << message << std::endl;
+
+  return 1;
+}
+
 } // unnamed namespace
 
 int run(const std::vector<std::string> &args, std::ostream &out,
@@ -86,6 +121,9 @@ int run(const std::vector<std::string> &args, std::ostream &out,
 
   if (verb == "create")
     return create({args.begin() + 1, args.end()}, out, err);
+
+  if (verb == "verify")
+    return verifyImage({args.begin() + 1, args.end()}, out, err);
 
   if (verb == "convert" || verb == "makehybrid" || verb == "unflatten" ||
       verb == "attach" || verb == "detach")

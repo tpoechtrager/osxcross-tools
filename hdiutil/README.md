@@ -1,7 +1,7 @@
 # hdiutil
 
 `hdiutil` makes macOS disk images (`.dmg`) without a Mac.  
-It takes the options of Apple's `hdiutil create` and runs on Linux, \*BSD and macOS.
+It takes the options of Apple's `hdiutil create` and `verify` and runs on Linux, \*BSD and macOS.
 
 ## Status
 
@@ -13,6 +13,7 @@ See [What works and what does not](docs/status.md).
 - [What goes into the volume](#what-goes-into-the-volume)
 - [Format and size](#format-and-size)
 - [Reproducible images](#reproducible-images)
+- [Checking an image](#checking-an-image)
 - [License](#license)
 
 ## Making an image
@@ -68,6 +69,16 @@ With `SOURCE_DATE_EPOCH=<seconds>`, the same sources give the same image, byte f
 Later modification times are lowered to that time.  
 The identifiers of the image then come from the names and metadata of the files, not from their  
 contents, so two images with different contents can have the same identifiers.
+
+## Checking an image
+
+`verify` compares the checksums of an image with its contents:
+
+```sh
+./hdiutil verify Tool.dmg
+```
+
+It exits with 1 if the image is damaged. It works on Windows, too.
 
 ## License
 
