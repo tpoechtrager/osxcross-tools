@@ -43,6 +43,7 @@ The helpers are in `util/`:
 | `text.h` | Base64, UTF-8, trimming, prefixes and escaping of control characters |
 | `format.h` | Sizes, times and plurals for messages |
 | `file.h` | Reading and writing whole files, paths, directories, links, times and modes |
+| `standard-output.h` | Turns a failed write to the standard output into an error at the end of a program |
 | `output-file.h` | `OutputFile`, a file that only appears under its name when it is complete |
 | `signing-time.h` | The current time, or `SOURCE_DATE_EPOCH` |
 | `civil-time.h` | Dates and times |

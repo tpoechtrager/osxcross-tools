@@ -187,6 +187,7 @@ MODULE_SRCS_base = \
   base/util/output-file.cpp \
   base/util/regex.cpp \
   base/util/signing-time.cpp \
+  base/util/standard-output.cpp \
   base/util/text.cpp \
   base/xml/element.cpp \
   base/xml/scanner.cpp \
