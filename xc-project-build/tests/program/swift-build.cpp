@@ -29,6 +29,7 @@
 
 #include "common/base/util/file.h"
 #include "harness/program.h"
+#include "harness/sdk.h"
 #include "harness/toolchain.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -177,6 +178,26 @@ TEST("the places of Swift modules and headers") {
 
   // The linker finds the libraries that the objects name.
   CHECK_CONTAINS(harness::readToolLog("clang"), "/swift/macosx -L");
+}
+
+TEST("the link of Swift objects") {
+  const std::string dir = harness::copyProject("swift");
+  Args args = DebugArm64;
+  args.push_back("LD_RUNPATH_SEARCH_PATHS=@executable_path");
+  REQUIRE(build(dir, "run", args).exitCode == 0);
+  const std::string log = harness::readToolLog("clang");
+  const size_t start = log.rfind("\nclang ");
+  const std::string line =
+      log.substr(start == std::string::npos ? 0 : start + 1);
+
+  // The runpath of the system comes before those of the target.
+  CHECK_CONTAINS(line, "-Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker "
+                       "-rpath -Xlinker @executable_path ");
+  CHECK_CONTAINS(line, "-fobjc-link-runtime -L");
+  CHECK_CONTAINS(line, "/swift/macosx -L" + harness::fakeSDKPath("macosx") +
+                           "/usr/lib/swift -Xlinker -add_ast_path -Xlinker " +
+                           dir + "/build/swift.build/Debug/run.build/"
+                                 "Objects-normal/arm64/run.swiftmodule ");
 }
 
 TEST("the generated files of a build rule are inputs of the Swift compile") {

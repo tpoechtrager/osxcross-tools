@@ -102,6 +102,19 @@ getSwiftModuleFiles(const settings::Table &table,
 std::vector<std::string>
 getSwiftLibraryDirs(const settings::Table &archTable, const std::string &arch);
 
+// The settings for the options of a link of Swift objects: Xcode gives it the
+// runpath of the Swift runtime of the system before those of
+// LD_RUNPATH_SEARCH_PATHS.
+settings::Table getSwiftLinkSettings(const settings::Table &archTable);
+
+// The arguments that follow the options of the linker driver: -L of the Swift
+// runtime, for a link that takes Swift objects of this build or of a library.
+// With objects of the target's own Swift sources also what Xcode adds for
+// them: the runtime of Objective-C and the module for the debugger.
+std::vector<std::string>
+getSwiftLinkOptions(const settings::Table &archTable, const std::string &arch,
+                    bool ownSources, const std::vector<std::string> &command);
+
 } // namespace plan
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_PLAN_SWIFT_H

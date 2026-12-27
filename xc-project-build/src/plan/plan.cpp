@@ -1530,7 +1530,9 @@ struct Planner {
       append(c, {"-Xlinker", "-reproducible"});
 
     append(c, {"-target", getTriple(archTable, arch)});
-    append(c, getLinkOptions(archTable, LINK_BEFORE_PATHS));
+    const settings::Table optionTable =
+        hasSwift ? getSwiftLinkSettings(archTable) : archTable;
+    append(c, getLinkOptions(optionTable, LINK_BEFORE_PATHS));
 
     // The directory of the eager linking stubs is only in the log; see
     // SKIPPED_ARGUMENT_REGEXES in tests/scripts/oracle-compare.py.
@@ -1538,15 +1540,10 @@ struct Planner {
       for (const std::string &dir :
            getSearchPaths(archTable, "LIBRARY_SEARCH_PATHS"))
         c.push_back("-L" + dir);
-
-      if (hasSwift) {
-        for (const std::string &dir : getSwiftLibraryDirs(archTable, arch))
-          c.push_back("-L" + dir);
-      }
     }
 
     append(c, getFrameworkFlags(archTable));
-    append(c, getLinkOptions(archTable, LINK_AFTER_PATHS));
+    append(c, getLinkOptions(optionTable, LINK_AFTER_PATHS));
     addLinkInputs(archTable, inputs);
     const std::string infoSection = getInfoSectionPath(archTable);
 
@@ -1556,6 +1553,10 @@ struct Planner {
     }
 
     append(c, getLinkerDriverOptions(archTable, languages));
+
+    if (hasSwift && machOType != "mh_object")
+      append(c, getSwiftLinkOptions(archTable, arch, /*ownSources=*/true, c));
+
     append(c, getLinkOptions(archTable, LINK_OTHER));
 
     // Test bundles of Swift also need this library of XCTest.

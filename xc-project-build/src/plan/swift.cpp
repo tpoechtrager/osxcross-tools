@@ -14,6 +14,7 @@
 
 #include "plan/swift.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "common/base/json/json.h"
@@ -321,6 +322,37 @@ getSwiftLibraryDirs(const settings::Table &archTable, const std::string &arch) {
 
   dirs.push_back(archTable.get("SDKROOT") + "/usr/lib/swift");
   return dirs;
+}
+
+settings::Table getSwiftLinkSettings(const settings::Table &archTable) {
+  settings::Table table = archTable;
+  const std::vector<std::string> runpaths =
+      table.getList("LD_RUNPATH_SEARCH_PATHS");
+
+  if (std::find(runpaths.begin(), runpaths.end(), "/usr/lib/swift") ==
+      runpaths.end())
+    table.push("LD_RUNPATH_SEARCH_PATHS", "/usr/lib/swift $(inherited)");
+
+  return table;
+}
+
+std::vector<std::string>
+getSwiftLinkOptions(const settings::Table &archTable, const std::string &arch,
+                    bool ownSources, const std::vector<std::string> &command) {
+  std::vector<std::string> options;
+
+  if (ownSources && std::find(command.begin(), command.end(),
+                              "-fobjc-link-runtime") == command.end())
+    options.push_back("-fobjc-link-runtime");
+
+  for (const std::string &dir : getSwiftLibraryDirs(archTable, arch))
+    options.push_back("-L" + dir);
+
+  if (ownSources)
+    append(options, {"-Xlinker", "-add_ast_path", "-Xlinker",
+                     ModuleFiles(archTable).module});
+
+  return options;
 }
 
 } // namespace plan

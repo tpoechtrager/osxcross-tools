@@ -3,6 +3,7 @@
 - [Requirements](#requirements)
 - [Targets](#targets)
 - [Modules](#modules)
+- [Linking](#linking)
 - [Building again](#building-again)
 - [What stops the build](#what-stops-the-build)
 
@@ -35,6 +36,11 @@ This also works for a target of another project, even if that project has its ow
 Xcode finds the module there only if both projects build into the same directory.
 
 If a module gets another name, or is no longer built for an architecture, the next build removes the old files.
+
+## Linking
+
+The link of a target with Swift sources has the runpath `/usr/lib/swift`, the library directories of the  
+Swift runtime and the module of the target for the debugger, as with Xcode.
 
 ## Building again
 
