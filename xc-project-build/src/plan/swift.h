@@ -56,6 +56,7 @@ struct SwiftUnderlyingModule {
   // the framework has no Swift header.
   std::string overlay;
   std::string unextended;
+  std::string mapped; // the map in the framework that it replaces
 };
 
 // What the compile step of an architecture gets from the planner.

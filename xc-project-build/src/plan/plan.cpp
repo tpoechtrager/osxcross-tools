@@ -546,6 +546,11 @@ struct Planner {
     return isYes(t, "DEFINES_MODULE") || context.moduleInBuild;
   }
 
+  bool usesOverlay(const Step &step) const {
+    return std::find(step.command.begin(), step.command.end(),
+                     getOverlayPath()) != step.command.end();
+  }
+
   // With the overlay, the framework headers of the other targets are found
   // in their products, which the overlay maps to the sources. Without it,
   // the map of all targets has them.
@@ -2414,6 +2419,7 @@ struct Planner {
       steps.insert(steps.end(), maps.steps.begin(), maps.steps.end());
       swiftModule.overlay = maps.overlay;
       swiftModule.unextended = maps.unextended;
+      swiftModule.mapped = maps.mapped;
     } else if (!source.empty()) {
       addRenamedCopy(source, file);
     } else {
@@ -2446,16 +2452,23 @@ struct Planner {
       addCopy("Copy", file, dir, /*phase=*/false, /*framework=*/false);
   }
 
-  // The copies of the module maps, as the overlays name them.
-  std::vector<std::string> getProductModuleMaps() const {
-    const std::string dir =
-        util::joinPath(util::joinPath(table.get("BUILT_PRODUCTS_DIR"),
-                                      table.get("WRAPPER_NAME")),
-                       "Modules");
+  // The module maps in the framework that the overlays of a Swift compile
+  // replace.
+  std::vector<std::string> getMappedModuleMaps(const Step &step) const {
     std::vector<std::string> maps;
 
-    for (const std::string &file : moduleMaps)
-      maps.push_back(util::joinPath(dir, util::getBaseName(file)));
+    if (!swiftModule.mapped.empty())
+      maps.push_back(swiftModule.mapped);
+
+    const auto product = products.find(target.id);
+
+    if (product != products.end() && usesOverlay(step)) {
+      for (const auto &header : product->second.productHeaders) {
+        if (header.first != swiftModule.mapped &&
+            std::count(moduleMaps.begin(), moduleMaps.end(), header.second))
+          maps.push_back(header.first);
+      }
+    }
 
     return maps;
   }
@@ -3326,9 +3339,6 @@ struct Planner {
       }
     }
 
-    // The overlay is written once for all targets, by the first.
-    const std::string overlay = getOverlayPath();
-
     for (Step &step : steps) {
       if (!isCompile(step))
         continue;
@@ -3338,11 +3348,10 @@ struct Planner {
       if (step.kind != SwiftCompileKind)
         append(step.inputs, swiftHeaders);
       else if (swiftModule.importsObjC)
-        step.mappedDependencies = getProductModuleMaps();
+        step.mappedDependencies = getMappedModuleMaps(step);
 
-      if (std::find(step.command.begin(), step.command.end(), overlay) !=
-          step.command.end())
-        step.inputs.push_back(overlay);
+      if (usesOverlay(step))
+        step.inputs.push_back(getOverlayPath());
     }
   }
 

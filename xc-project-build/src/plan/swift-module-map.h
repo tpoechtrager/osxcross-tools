@@ -42,6 +42,7 @@ struct SwiftModuleMap {
   std::vector<Step> steps;
   std::string overlay; // unextended-module-overlay.yaml
   std::string unextended;
+  std::string mapped; // the file in the framework that the overlay replaces
 };
 
 // Writes both maps to TARGET_TEMP_DIR. The part for the Objective-C headers

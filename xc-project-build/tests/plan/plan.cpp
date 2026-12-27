@@ -25,6 +25,7 @@
 #include "harness/program.h"
 #include "harness/sdk.h"
 #include "plan/plan.h"
+#include "plan/swift.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "common/crypto/md5.h"
@@ -2202,6 +2203,30 @@ TEST("the module maps of a project replace the generated one") {
                                       temp + "/module.modulemap"));
   CHECK(findStep(p.steps, "Copy", "/Modules/module.private.modulemap "));
   CHECK(!findStep(p.steps, "WriteAuxiliaryFile", "modulemap"));
+}
+
+// The dependency file of swiftc has the paths in the framework. Those that an
+// overlay replaces change with every build.
+TEST("the module maps that a Swift compile does not read itself") {
+  Planned p;
+  makePlan("swift-mixed", "Fw", {{"ARCHS", "arm64"},
+                                 {"MODULEMAP_PRIVATE_FILE", "/x/p.modulemap"}},
+           p);
+  const std::string maps =
+      harness::projectDir("swift-mixed") + "/build/Debug/Fw.framework/Modules";
+  const plan::Step *step = findStep(p.steps, plan::SwiftCompileKind, "Fw ");
+  REQUIRE(step);
+  CHECK_EQ(join(step->mappedDependencies),
+           maps + "/module.modulemap " + maps + "/module.private.modulemap");
+
+  // The overlay of the project does not have the framework.
+  const project::Target *target = p.project.findTarget("Fw");
+  REQUIRE(target);
+  const std::vector<plan::Step> steps = plan::planTarget(
+      p.project, *target, p.settings.table, {}, nullptr, {});
+  step = findStep(steps, plan::SwiftCompileKind, "Fw ");
+  REQUIRE(step);
+  CHECK_EQ(join(step->mappedDependencies), maps + "/module.modulemap");
 }
 
 TEST("the module maps of a project need DEFINES_MODULE") {

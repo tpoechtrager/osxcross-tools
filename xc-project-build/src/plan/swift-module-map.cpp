@@ -53,11 +53,15 @@ plist::Value makeDirectory(const std::string &dir, const std::string &name,
   return directory;
 }
 
+std::string getFramework(const settings::Table &table) {
+  return util::joinPath(table.get("BUILT_PRODUCTS_DIR"),
+                        table.get("WRAPPER_NAME"));
+}
+
 // The overlay hides the header with a file that does not exist.
 std::string formatOverlay(const settings::Table &table,
                           const std::string &unextended) {
-  const std::string framework = util::joinPath(
-      table.get("BUILT_PRODUCTS_DIR"), table.get("WRAPPER_NAME"));
+  const std::string framework = getFramework(table);
   plist::Value roots = plist::makeArray();
   roots.append(makeDirectory(framework + "/Modules", "module.modulemap",
                            unextended));
@@ -86,6 +90,7 @@ SwiftModuleMap planSwiftModuleMap(const settings::Table &table,
   SwiftModuleMap result;
   result.overlay = base + "unextended-module-overlay.yaml";
   result.unextended = base + "unextended-module.modulemap";
+  result.mapped = getFramework(table) + "/Modules/module.modulemap";
   const struct {
     std::string output;
     std::string submodule;
