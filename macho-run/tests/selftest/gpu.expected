@@ -1,0 +1,33 @@
+platforms: 0, 0
+no result wanted: -30
+devices: -1, 0, 0
+context: 0, -33
+queue: 0, -34
+buffer: 0, -34
+program without a place for the error: 0
+kernel argument, finish, read, release: -48 -36 -36 -34
+map: 0, -36
+default Metal device: 0
+Metal devices: 0
+Metal Performance Shaders: 0
+default Metal device: 1
+name: macho-run (no GPU), registry ID 1
+Metal devices: 1, the default one 1
+Metal Performance Shaders: 0
+missing methods: 0
+families: 0 0 0, feature set: 0, ray tracing: 0
+limits: 0 0 0, threads 1
+queue, buffers, texture, library, event: 0 0 0 0 0 0
+library: 0, MTLLibraryErrorDomain 1, macho-run (no GPU): there is no GPU
+pipeline: 0, MTLLibraryErrorDomain 1, macho-run (no GPU): there is no GPU
+dynamic library: 0, MTLDynamicLibraryDomain 5, macho-run (no GPU): there is no GPU
+log state: 0, MTLDeviceErrorDomain 1, macho-run (no GPU): there is no GPU
+IO queue: 0, MTLDeviceErrorDomain 1, macho-run (no GPU): there is no GPU
+binary archive: 0, MTLDeviceErrorDomain 1, macho-run (no GPU): there is no GPU
+without a place for the error: 0
+library, later: 0, MTLLibraryErrorDomain 1, macho-run (no GPU): there is no GPU
+pipeline, later: 0, MTLLibraryErrorDomain 1, macho-run (no GPU): there is no GPU
+MTLCompileOptions: 1
+MPSMatrix: 1
+MPSGraph: 1
+MPSGraphTensorData: 1

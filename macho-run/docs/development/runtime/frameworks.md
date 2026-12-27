@@ -46,10 +46,18 @@ Nothing is emulated:
 
 - `clGetPlatformIDs` and `clGetDeviceIDs` report no platform and no device.  
   Every other function of OpenCL 1.2 fails with the error for an invalid handle.
-- `MTLCreateSystemDefaultDevice` returns `nil`, and `MTLCopyAllDevices` an empty array.
+- Metal has one device, named `macho-run (no GPU)`. Every Apple silicon Mac has a GPU, and programs for it  
+  do not check for `nil`. `x86_64` programs get the same device.
+- The device supports no family or feature, and everything that would create a queue, a buffer, a library  
+  or another object returns `nil`. Methods with an `NSError` set it, completion handlers get it.
+- With `MACHO_RUN_GPU=0` in the environment of the program there is no device: `MTLCreateSystemDefaultDevice`  
+  returns `nil`, and `MTLCopyAllDevices` an empty array. With `--clean-env`, pass it with `--env`.
 - `MPSSupportsMTLDevice` returns `NO`.
 - A few descriptor, matrix and graph classes exist without methods.  
   Sending them a message of their framework raises an exception.
+
+A program can take the device for a GPU without checking what it supports. It then fails when it uses it,  
+for example at a `nil` command queue. `MACHO_RUN_GPU=0` helps programs that can work without a device.
 
 Other functions and classes of these frameworks are missing, and so are the Apple and OpenGL extensions of OpenCL.
 

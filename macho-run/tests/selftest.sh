@@ -2228,8 +2228,12 @@ if [ -f "$RT/corefoundation-runtime" ]; then
   if [ "$MACHO_RUN_PLATFORM" = macos ]; then
     objc_cf_check iokit-registry "$TS/iokit-registry.c" "$TS/iokit-registry.expected" \
       -framework IOKit -framework CoreFoundation
-    if [ -f "$RT/Metal" ] && [ -f "$RT/OpenCL" ]; then
-      objc_cf_check gpu-none "$TS/gpu-none.m" "$TS/gpu-none.expected" -fno-objc-arc -lobjc -framework CoreFoundation \
+    # gpu.m needs headers of OpenCL and Metal, which the Open SDK does not have, and stubs of the other two frameworks.
+    fw=$SDK/System/Library/Frameworks
+    if [ -f "$RT/Metal" ] && [ -f "$RT/OpenCL" ] && [ -f "$fw/OpenCL.framework/Headers/opencl.h" ] &&
+      [ -f "$fw/Metal.framework/Headers/Metal.h" ] && [ -d "$fw/MetalPerformanceShaders.framework" ] &&
+      [ -d "$fw/MetalPerformanceShadersGraph.framework" ]; then
+      objc_cf_check gpu "$TS/gpu.m" "$TS/gpu.expected" -fno-objc-arc -lobjc -framework CoreFoundation \
         -framework OpenCL -framework Metal -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph
     fi
   fi

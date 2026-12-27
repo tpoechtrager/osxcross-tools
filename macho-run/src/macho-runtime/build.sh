@@ -620,10 +620,10 @@ if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ]; then
     gpu_framework OpenCL "$O/usrlib/opencl.o"
   fi
   if [ -f "$O/objc-runtime" ] && [ -f "$O/corefoundation-runtime" ]; then
-    for n in metal metal-performance-shaders metal-performance-shaders-graph; do
+    for n in metal metal-device metal-performance-shaders metal-performance-shaders-graph; do
       run clang $CF -fvisibility=hidden -c "$B/src/macho-runtime/gpu/$n.m" -o "$O/usrlib/$n.o"
     done
-    gpu_framework Metal "$O/usrlib/metal.o" "$O/CoreFoundation" "$O/libobjc.A.dylib"
+    gpu_framework Metal "$O/usrlib/metal.o" "$O/usrlib/metal-device.o" "$O/CoreFoundation" "$O/libobjc.A.dylib"
     gpu_framework MetalPerformanceShaders "$O/usrlib/metal-performance-shaders.o" "$O/libobjc.A.dylib"
     gpu_framework MetalPerformanceShadersGraph "$O/usrlib/metal-performance-shaders-graph.o" "$O/libobjc.A.dylib"
   fi
