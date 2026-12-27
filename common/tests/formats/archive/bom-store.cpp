@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -125,6 +126,15 @@ TEST("a BOMStore tree holds all entries at the limits of its pages") {
     checkTree(CarTree, count, true, 1);
   for (size_t count : {511, 512, 513, 2000})
     checkTree(CarTree, count, true, 2);
+  // The gap before the repeated keys takes the room of an entry for some sizes.
+  for (uint32_t size : {64, 67, 68, 69, 71, 72, 76, 79}) {
+    const archive::BomTreeLayout layout = {size, archive::BOM_KEYS_REPEATED, 0};
+    const size_t entries = size < 72 ? 6 : 7;
+    checkTree(layout, entries, true, 1);
+    checkTree(layout, entries + 1, true, 2);
+    checkTree(layout, 100, true, 3);
+    CHECK_EQ(harness::checkCarBom(makeTreeFile(layout, 100)).error, "");
+  }
   for (size_t count : {0, 1, 63, 64, 65, 125, 126})
     checkTree(CarInlineTree, count, true, 1);
   for (size_t count : {127, 128, 129, 1000})
@@ -272,18 +282,32 @@ TEST("the BOMStore writer refuses trees and variables that are not valid") {
 TEST("a BOMStore file of 4 GiB is refused before anything is written") {
   class Large : public archive::Source {
   public:
-    uint64_t size() const override { return UINT32_MAX - 1000; }
+    explicit Large(uint64_t length) : length(length) {}
+    uint64_t size() const override { return length; }
     bool read(uint64_t, uint8_t *, size_t, std::string &) const override {
       FAIL("the source is read");
     }
+
+  private:
+    uint64_t length;
   };
-  archive::BomStoreWriter store(CarLayout);
-  store.add(std::make_shared<Large>());
-  compress::MemorySink sink;
-  std::string error;
-  CHECK(!store.write(sink, error));
-  CHECK_EQ(error, "the Bom would be larger than 4 GiB");
-  CHECK(sink.bytes.empty());
+  const uint64_t max = std::numeric_limits<uint64_t>::max();
+  for (const auto &sizes : std::vector<std::vector<uint64_t>>{
+           {UINT32_MAX - 1000},
+           {max},
+           {max, 1000},
+           {max - 511},
+           {uint64_t(1) << 63, uint64_t(1) << 63}}) {
+    archive::BomStoreWriter store(CarLayout);
+    for (uint64_t size : sizes)
+      store.add(std::make_shared<Large>(size));
+    store.add(number(1));
+    compress::MemorySink sink;
+    std::string error;
+    CHECK(!store.write(sink, error));
+    CHECK_EQ(error, "the Bom would be larger than 4 GiB");
+    CHECK(sink.bytes.empty());
+  }
 }
 
 namespace {

@@ -66,7 +66,8 @@ size_t getBomNodeCapacity(uint32_t pageSize) {
 }
 
 BomStoreWriter::BomStoreWriter(const BomStoreLayout &layout)
-    : layout(layout), blocks(1), memory(HeaderSize), end(HeaderSize) {}
+    : layout(layout), blocks(1), memory(HeaderSize), end(HeaderSize),
+      tooLarge(false) {}
 
 uint32_t BomStoreWriter::reserve() {
   blocks.push_back(Block());
@@ -95,7 +96,7 @@ void BomStoreWriter::set(uint32_t number, const util::Bytes &data) {
   block.size = data.size();
   block.position = memory.size();
   util::append(memory, data);
-  end += data.size();
+  advance(data.size());
 }
 
 void BomStoreWriter::set(uint32_t number,
@@ -109,7 +110,15 @@ void BomStoreWriter::set(uint32_t number,
   block.inMemory = false;
   const External external = {memory.size(), source};
   externals.push_back(external);
-  end += source->size();
+  advance(block.size);
+}
+
+// The sizes of sources can be anything, so 'end' must not wrap.
+void BomStoreWriter::advance(uint64_t size) {
+  if (end > UINT32_MAX || size > UINT32_MAX - end)
+    tooLarge = true;
+  else
+    end += size;
 }
 
 void BomStoreWriter::align() {
@@ -207,8 +216,10 @@ bool BomStoreWriter::addTree(const BomTreeLayout &layout,
 
   const size_t capacity = getBomNodeCapacity(layout.pageSize);
   size_t perLeaf = capacity;
-  if (pairs.size() > capacity && layout.entriesPerSplitLeaf)
-    perLeaf = std::min<size_t>(capacity, layout.entriesPerSplitLeaf);
+  if (layout.keys == BOM_KEYS_REPEATED && keyLength > 0)
+    perLeaf = getBomNodeCapacity(layout.pageSize - LeafKeyGap);
+  if (pairs.size() > perLeaf && layout.entriesPerSplitLeaf)
+    perLeaf = std::min<size_t>(perLeaf, layout.entriesPerSplitLeaf);
 
   // Installer Boms have the head in front of the nodes. In asset catalogs the
   // order of the numbers is that of the blocks in the file.
@@ -300,7 +311,7 @@ bool BomStoreWriter::write(compress::Sink &output, std::string &error) const {
       (std::max<uint64_t>(blocks.size(), layout.minimumSlots) + multiple - 1) /
       multiple * multiple;
   const uint64_t tableSize = 4 + slots * 8 + FreeListSize;
-  if (tableOffset + tableSize > UINT32_MAX) {
+  if (tooLarge || tableOffset + tableSize > UINT32_MAX) {
     error = "the Bom would be larger than 4 GiB";
     return false;
   }
@@ -524,6 +535,7 @@ bool BomStoreReader::readTree(uint32_t head, size_t maxKeyLength, BomTree &tree,
   }
   tree.pageSize = util::readBE32(&bytes[12]);
   tree.inlineKeys = bytes[20] == 1;
+  tree.keyedHead = size == KeyedHeadSize;
   tree.keyLength = size == KeyedHeadSize
                        ? static_cast<int32_t>(util::readBE32(&bytes[21]))
                        : -1;

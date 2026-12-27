@@ -64,7 +64,8 @@ struct BomTreeLayout {
   uint32_t entriesPerSplitLeaf;
 };
 
-// The number of entries that a node of a page of this size can hold.
+// The number of entries that a node of a page of this size can hold. A leaf
+// with repeated keys can hold one less.
 size_t getBomNodeCapacity(uint32_t pageSize);
 
 struct BomTreePair {
@@ -117,6 +118,7 @@ private:
   };
 
   void align();
+  void advance(uint64_t size);
   bool getKey(uint32_t number, const uint8_t *&data, size_t &size) const;
   bool checkKeys(const BomTreeLayout &layout,
                  const std::vector<BomTreePair> &pairs, int32_t &keyLength,
@@ -129,7 +131,8 @@ private:
   std::vector<Block> blocks;
   util::Bytes memory; // the blocks that are not external, with the padding
   std::vector<External> externals;
-  uint64_t end; // of the file so far
+  uint64_t end; // of the file so far, without what made it too large
+  bool tooLarge;
   std::vector<std::pair<std::string, uint32_t>> variables;
 };
 
@@ -142,6 +145,7 @@ struct BomTreeEntry {
 struct BomTree {
   uint32_t pageSize;
   bool inlineKeys;
+  bool keyedHead;    // the head has 29 bytes, with the length of the keys
   int32_t keyLength; // -1 if the keys are not repeated, 0 for inline keys
   size_t depth;      // 1 for a tree of one leaf
   std::vector<BomTreeEntry> entries;
