@@ -17,6 +17,7 @@
 #include <sstream>
 
 #include "harness/sdk.h"
+#include "harness/swift.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -39,6 +40,10 @@ std::string makeFakeToolchain() {
       "  esac\n"
       "  exit 0\n"
       "fi\n"
+      "sdk=\n"
+      "if [ \"$1\" = --sdk ]; then\n"
+      "  sdk=$2; shift 2\n"
+      "fi\n"
       "if [ \"$1\" = -f ]; then\n"
       "  [ \"$2\" = dsymutil ] && [ -n \"$FAKE_NO_DSYMUTIL\" ] && exit 1\n"
       "  echo \"" + bin + "/$2\"\n"
@@ -50,6 +55,8 @@ std::string makeFakeToolchain() {
       "fi\n"
       "tool=$1\n"
       "shift\n"
+      "[ \"$tool\" = swiftc ] && exec '" + bin +
+      "/swiftc' --fake-sdk \"$sdk\" \"$@\"\n"
       "echo \"$tool $*\" >> \"$log\"\n"
       "out=; dep=; src=\n"
       "if [ \"$1\" = -E ] && [ -n \"$FAKE_NO_MACABI\" ]; then\n"
@@ -101,6 +108,7 @@ std::string makeFakeToolchain() {
       "*) echo \"fake xcrun: unknown tool $tool\" >&2; exit 1 ;;\n"
       "esac\n",
       0755));
+  makeFakeSwiftc(bin, log);
   REQUIRE(ut::writeFile(bin + "/codesign",
                         "#!/bin/sh\n"
                         "echo \"codesign $*\" >> '" + log + "'\n"

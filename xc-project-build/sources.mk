@@ -23,6 +23,8 @@ LIB_SRCS = \
   plan/legacy.cpp \
   plan/lex-yacc.cpp \
   plan/plan.cpp \
+  plan/program.cpp \
+  plan/swift-compiler.cpp \
   plan/swift-flags.cpp \
   plan/resources.cpp \
   xcframework/xcframework.cpp \

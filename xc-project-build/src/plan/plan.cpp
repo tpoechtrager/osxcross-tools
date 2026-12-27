@@ -37,6 +37,7 @@
 #include "plan/build-rules.h"
 #include "plan/legacy.h"
 #include "plan/lex-yacc.h"
+#include "plan/program.h"
 #include "plan/resources.h"
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
@@ -333,32 +334,6 @@ struct Source {
   std::string arch;
 };
 
-// The program of a compile or link step.
-struct Program {
-  std::vector<std::string> command; // its arguments at the start
-  std::string file; // the program that a change of rebuilds; may be empty
-};
-
-// The first executable file of that name in PATH; empty if there is none.
-std::string findInPath(const std::string &name) {
-  const char *path = getenv("PATH");
-  const std::string list = path ? path : "";
-
-  for (size_t start = 0; start <= list.size();) {
-    const size_t end = std::min(list.find(':', start), list.size());
-    const std::string dir = list.substr(start, end - start);
-    const std::string candidate =
-        util::joinPath(dir.empty() ? "." : dir, name);
-
-    if (util::isRegularFile(candidate) && util::isExecutable(candidate))
-      return candidate;
-
-    start = end + 1;
-  }
-
-  return std::string();
-}
-
 // chown as the steps run it. macOS and the BSDs have it in a directory of the
 // system programs, which a PATH such as the one of cron lacks.
 std::string getChown() {
@@ -370,24 +345,6 @@ std::string getChown() {
   }
 
   return "chown";
-}
-
-// The file that "xcrun -f name" finds; empty if it finds none.
-std::string findByXcrun(const std::string &name) {
-  static std::map<std::string, std::string> found;
-  const auto known = found.find(name);
-
-  if (known != found.end())
-    return known->second;
-
-  std::string output;
-  int exitCode = -1;
-
-  if (!platform::captureOutput({"xcrun", "-f", name}, output, exitCode) ||
-      exitCode != 0)
-    output.clear();
-
-  return found[name] = util::trimSpace(output);
 }
 
 // A path in the title of a step: Apple's log escapes whitespace, quotes and
@@ -1081,43 +1038,15 @@ struct Planner {
   }
 
   // The program that a setting such as CC names in place of the tool that
-  // xcrun finds, as in Xcode: a path, relative to SRCROOT, or one name,
-  // which xcrun looks up first. A value of several words is one name. Without
-  // such a program, the build fails.
+  // xcrun finds, as in Xcode (findProgram()). Without such a program, the
+  // build fails.
   Program getProgram(const settings::Table &archTable, const char *setting,
                      const char *tool) {
     Program program;
-    program.command = {"xcrun", tool};
     const std::string value = archTable.get(setting);
 
-    if (value.empty() || value == tool)
+    if (findProgram(value, table.get("SRCROOT"), tool, program))
       return program;
-
-    if (value.find('/') != std::string::npos) {
-      const std::string file =
-          value[0] == '/' ? value
-                          : util::joinPath(table.get("SRCROOT"), value);
-
-      if (util::isRegularFile(file) && util::isExecutable(file)) {
-        program.command = {value};
-        program.file = file;
-        return program;
-      }
-    } else {
-      program.file = findByXcrun(value);
-
-      if (!program.file.empty()) {
-        program.command = {"xcrun", value};
-        return program;
-      }
-
-      program.file = findInPath(value);
-
-      if (!program.file.empty()) {
-        program.command = {program.file};
-        return program;
-      }
-    }
 
     // The origin of an .xcconfig file is "path:line".
     std::string origin = archTable.getOrigin(setting);
@@ -1131,8 +1060,6 @@ struct Planner {
                                             : " (set " + origin + ")") +
                             ", which is not a program that can run");
 
-    program.file.clear();
-    program.command = {value};
     return program;
   }
 
