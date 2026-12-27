@@ -94,6 +94,13 @@ std::vector<std::string> getArchs(const settings::Table &table);
 settings::Table getArchSettings(const settings::Table &table,
                                 const std::string &arch);
 
+// The directories of a search path setting. An entry that ends with
+// "/**" stands for its directory and all directories below it; as in
+// Apple's log of searchpaths, these are relative to the project directory,
+// the working directory of the steps, if they are below it.
+std::vector<std::string> getSearchPaths(const settings::Table &table,
+                                        const std::string &setting);
+
 // The steps of a target. products describes all targets of the project
 // for the header maps. warnings (if given) gets the warnings of Xcode
 // about the target, which its log shows before the result of the build,

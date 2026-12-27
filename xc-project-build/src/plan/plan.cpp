@@ -135,10 +135,8 @@ void addDirectoryTree(const settings::Table &table, const std::string &dir,
   }
 }
 
-// The directories of a search path setting. An entry that ends with
-// "/**" stands for its directory and all directories below it; as in
-// Apple's log of searchpaths, these are relative to the project directory,
-// the working directory of the steps, if they are below it.
+} // unnamed namespace
+
 std::vector<std::string> getSearchPaths(const settings::Table &table,
                                         const std::string &setting) {
   std::vector<std::string> dirs;
@@ -171,6 +169,8 @@ std::vector<std::string> getSearchPaths(const settings::Table &table,
 
   return dirs;
 }
+
+namespace {
 
 // A JSON string: quotes, backslashes and control characters escaped.
 std::string toJSONString(const std::string &text) {
