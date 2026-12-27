@@ -94,10 +94,9 @@ const uint32_t EnvelopeOpaque = 2;
 const uint8_t GzipSystem = 3;
 const size_t GzipSystemOffset = 9;
 
-// CAR_SUBTYPE has its own bit in a mask for this value, the others the bit of
-// their number.
-const uint16_t SubtypeLargePhone = 1792;
-const unsigned SubtypeLargePhoneBit = 16;
+// The bit in a mask of a value of CAR_SUBTYPE that is a screen size or Mac
+// Catalyst, or -1 for other values, which have the bit of their number.
+int getSubtypeBit(uint16_t subtype);
 
 // The attributes of the keys in their order, for macOS or the other platforms.
 // 'used' are the attributes that have a value other than 0 in a rendition;

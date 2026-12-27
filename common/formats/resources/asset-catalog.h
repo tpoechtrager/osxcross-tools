@@ -65,7 +65,8 @@ struct CatalogProblem {
   std::string set;      // the name of the set; empty for none
   std::string file;     // the file concerned; empty for none
   std::string key;      // such as "images[1].idiom"; empty for none
-  std::string value;    // the value of the key; empty for none
+  std::string value;    // the value of the key; empty for none. The number
+                        // of the children for unassigned children.
 };
 
 // How a number is written, which decides what it means: in a color, "1" is

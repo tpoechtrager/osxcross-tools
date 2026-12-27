@@ -365,7 +365,11 @@ TEST("attributes that were not measured are refused") {
       {CAR_IOS, {{CAR_IDIOM, 5}}, "value 5 of the attribute 15"},
       {CAR_MACOS, {{CAR_WIDTH_CLASS, 1}}, "value 1 of the attribute 20"},
       {CAR_IOS, {{CAR_HEIGHT_CLASS, 3}}, "value 3 of the attribute 21"},
-      {CAR_IOS, {{CAR_SUBTYPE, 1792}}, "value 1792 of the attribute 16"},
+      {CAR_IOS, {{CAR_SUBTYPE, 571}}, "value 571 of the attribute 16"},
+      {CAR_MACOS, {{CAR_SUBTYPE, 1792}}, "value 1792 of the attribute 16"},
+      {CAR_IOS, {{CAR_MEMORY, 4}}, "value 4 of the attribute 22"},
+      {CAR_IOS, {{CAR_GRAPHICS, 3}}, "value 3 of the attribute 23"},
+      {CAR_MACOS, {{CAR_MEMORY, 1}}, "value 1 of the attribute 22"},
       {CAR_MACOS, {{CAR_APPEARANCE, 2}}, "value 2 of the attribute 7"},
       {CAR_IOS, {{CAR_APPEARANCE, 6}}, "value 6 of the attribute 7"},
       {CAR_IOS, {{CAR_GAMUT, 2}}, "value 2 of the attribute 24"},
@@ -391,6 +395,28 @@ TEST("attributes that were not measured are refused") {
   CHECK(!writer.addIcon("A", {{CAR_SCALE, 1}, {CAR_DIMENSION2, 32}},
                         makeIcon(4), error));
   CHECK_EQ(error, "unsupported value 32 of the attribute 9");
+}
+
+TEST("colors, images and data take the classes of the platforms") {
+  Catalog catalog(CAR_IOS);
+  std::string error;
+  uint16_t index = 0;
+  for (uint16_t subtype :
+       {568, 569, 570, 1792, 2436, 2688, 2732, 32401}) {
+    const CarKey key = {{CAR_IDIOM, ++index < 5 ? 1 : 7},
+                        {CAR_SUBTYPE, subtype},
+                        {CAR_MEMORY, 3},
+                        {CAR_GRAPHICS, 2},
+                        {CAR_WIDTH_CLASS, 1},
+                        {CAR_DIRECTION, 4}};
+    CarKey scaled = key;
+    scaled[CAR_SCALE] = 2;
+    REQUIRE(catalog.writer.addColor("Color", key, makeColor(1), error));
+    REQUIRE(catalog.writer.addData("Data", key, {{1}, "public.data"}, error));
+    REQUIRE(catalog.writer.addBitmap("Image", scaled, makeBitmap(4, 4), error));
+  }
+  // The script checks the masks and the key format.
+  CHECK_CONTAINS(list(catalog.write()), "facet ");
 }
 
 TEST("invalid contents of a catalog are refused") {

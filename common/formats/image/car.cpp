@@ -56,9 +56,9 @@ bool isSupported(CarProfile profile, uint16_t attribute, uint16_t value) {
   case CAR_SCALE:
     return value >= 1 && value <= (mac ? 2 : 3);
   case CAR_IDIOM:
-    return !mac && (value <= 2 || value == 4 || value == 6);
+    return !mac && (value <= 2 || value == 4 || value == 6 || value == 7);
   case CAR_SUBTYPE:
-    return !mac && value == SubtypeLargePhone;
+    return !mac && getSubtypeBit(value) >= 0;
   case CAR_GAMUT:
     return value == 1;
   case CAR_DIRECTION:
@@ -66,12 +66,24 @@ bool isSupported(CarProfile profile, uint16_t attribute, uint16_t value) {
   case CAR_WIDTH_CLASS:
   case CAR_HEIGHT_CLASS:
     return !mac && value <= 2;
+  case CAR_MEMORY:
+    return !mac && value <= 3;
+  case CAR_GRAPHICS:
+    return !mac && value <= 2;
   case CAR_DIMENSION2:
     // Larger numbers have no bit in the mask.
     return value >= 1 && value <= 31;
   default:
     return false;
   }
+}
+
+// The attributes that select among the renditions of an image, a color or
+// data. The values that a platform does not have are refused.
+std::vector<uint16_t> getAssetAttributes() {
+  return {CAR_APPEARANCE,  CAR_IDIOM,        CAR_SUBTYPE,
+          CAR_GAMUT,       CAR_DIRECTION,    CAR_WIDTH_CLASS,
+          CAR_HEIGHT_CLASS, CAR_MEMORY,      CAR_GRAPHICS};
 }
 
 uint16_t getValue(const CarKey &key, uint16_t attribute) {
@@ -270,7 +282,7 @@ bool CarWriter::addColor(const std::string &name, const CarKey &key,
                          const CarColor &color, std::string &error) {
   Rendition rendition = Rendition();
   if (!checkAsset(name, COLOR, rendition.asset, error) ||
-      !checkKey(key, {CAR_APPEARANCE, CAR_IDIOM, CAR_GAMUT}, error))
+      !checkKey(key, getAssetAttributes(), error))
     return false;
   if (rendition.asset.size() > MaxCarRenditionName) {
     error = "the name of a color is longer than 127 bytes: " + rendition.asset;
@@ -383,10 +395,9 @@ bool CarWriter::addPixels(const std::string &name, Kind kind, const CarKey &key,
 
 bool CarWriter::addBitmap(const std::string &name, const CarKey &key,
                           const CarBitmap &bitmap, std::string &error) {
-  return checkKey(key,
-                  {CAR_APPEARANCE, CAR_SCALE, CAR_IDIOM, CAR_GAMUT,
-                   CAR_DIRECTION, CAR_WIDTH_CLASS, CAR_HEIGHT_CLASS},
-                  error) &&
+  std::vector<uint16_t> allowed = getAssetAttributes();
+  allowed.push_back(CAR_SCALE);
+  return checkKey(key, allowed, error) &&
          addPixels(name, BITMAP, key, bitmap, error);
 }
 
@@ -408,7 +419,7 @@ bool CarWriter::addData(const std::string &name, const CarKey &key,
                         const CarData &data, std::string &error) {
   Rendition rendition = Rendition();
   if (!checkAsset(name, DATA, rendition.asset, error) ||
-      !checkKey(key, {}, error))
+      !checkKey(key, getAssetAttributes(), error))
     return false;
   if (data.type.empty() || !isValidText(data.type, 255) ||
       !isAscii(data.type)) {

@@ -1196,7 +1196,7 @@ struct Reader {
                      (children.size() == 1
                           ? std::string("an unassigned child.")
                           : count + " unassigned children."),
-                 children[0]);
+                 children[0], std::string(), count);
   }
 
   // A group is walked before a set next to it whose name has the group's name

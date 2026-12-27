@@ -353,7 +353,9 @@ def expected_mask(attribute, values):
     if attribute in (APPEARANCE, ELEMENT, PART, IDENTIFIER):
         return 0xffffffff
     if attribute == SUBTYPE:
-        values = {16 if value == 1792 else value for value in values}
+        bits = {568: 1, 569: 2, 570: 3, 2732: 4, 2436: 11, 2688: 12, 1792: 16,
+                32401: 17}
+        values = {bits.get(value, value) for value in values}
     if any(value >= 32 for value in values):
         return None
     return sum(1 << value for value in values)

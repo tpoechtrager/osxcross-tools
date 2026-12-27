@@ -86,6 +86,29 @@ std::vector<uint16_t> getKeyFormat(bool mac, const std::set<uint16_t> &used) {
   return format;
 }
 
+int getSubtypeBit(uint16_t subtype) {
+  switch (subtype) {
+  case 568: // retina4
+    return 1;
+  case 569: // 667h
+    return 2;
+  case 570: // 736h
+    return 3;
+  case 2732: // 1366h
+    return 4;
+  case 2436: // 2436h
+    return 11;
+  case 2688: // 2688h
+    return 12;
+  case 1792: // 1792h, and the large size of phone icons
+    return 16;
+  case 32401: // mac-catalyst
+    return 17;
+  default:
+    return -1;
+  }
+}
+
 bool getMask(uint16_t attribute, const std::set<uint16_t> &values,
              uint32_t &mask) {
   if (attribute == CAR_APPEARANCE || attribute == CAR_ELEMENT ||
@@ -95,9 +118,8 @@ bool getMask(uint16_t attribute, const std::set<uint16_t> &values,
   }
   mask = 0;
   for (uint16_t value : values) {
-    const unsigned bit = attribute == CAR_SUBTYPE && value == SubtypeLargePhone
-                             ? SubtypeLargePhoneBit
-                             : value;
+    const int subtype = attribute == CAR_SUBTYPE ? getSubtypeBit(value) : -1;
+    const unsigned bit = subtype < 0 ? value : static_cast<unsigned>(subtype);
     if (bit > 31)
       return false;
     mask |= uint32_t(1) << bit;
