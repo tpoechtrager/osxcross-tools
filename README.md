@@ -3,8 +3,8 @@
 These tools work with files of Apple's developer platforms on Linux, \*BSD and other systems. You do not need a Mac.  
 For example, you can extract an SDK from Xcode, build an Xcode project, sign an app or run a macOS program.
 
-Most of the tools work on their own. `xc-project-build` needs [OSXCross](https://github.com/tpoechtrager/osxcross),  
-a compiler toolchain for Apple's platforms.
+Most of the tools work on their own. `xc-project-build` runs the compiler and linker of [OSXCross](https://github.com/tpoechtrager/osxcross),  
+or those of Xcode on a Mac.
 
 ## Contents
 
@@ -20,7 +20,7 @@ a compiler toolchain for Apple's platforms.
 |---|---|
 | [xc-sdk-gen](xc-sdk-gen/README.md) | Extracts SDKs from Xcode and Command Line Tools downloads. |
 | [xc-unpack](xc-unpack/README.md) | Lists and extracts Apple archives, installer packages and disk images. |
-| [xc-project-build](xc-project-build/README.md) | Builds Xcode projects and workspaces with OSXCross. |
+| [xc-project-build](xc-project-build/README.md) | Builds Xcode projects and workspaces with OSXCross or Xcode. |
 | [codesign](codesign/README.md) | Signs programs, apps and disk images, and checks signatures. |
 | [pkgbuild](pkgbuild/README.md) | Builds installer packages from a folder. |
 | [hdiutil](hdiutil/README.md) | Makes disk images from folders. |
@@ -31,8 +31,8 @@ a compiler toolchain for Apple's platforms.
 | [notarytool](notarytool/README.md) | Finds what Apple's notary service would refuse, and submits software to it. |
 | [macho-run](macho-run/README.md) | Runs command-line programs for macOS, iOS and other Apple platforms on Linux. |
 
-`codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil` and `csreq` take the same options as Apple's tools.  
-`xc-project-build` takes those of `xcodebuild`.
+`codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `pkgutil` and `csreq` have the same options as Apple's tools.  
+`xc-project-build` has the same options as `xcodebuild`.
 
 ## Building
 

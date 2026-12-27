@@ -1,6 +1,7 @@
 # xc-project-build
 
-`xc-project-build` builds Xcode projects and workspaces on Linux and \*BSD with [OSXCross](https://github.com/tpoechtrager/osxcross).  
+`xc-project-build` builds Xcode projects and workspaces on Linux and \*BSD with [OSXCross](https://github.com/tpoechtrager/osxcross),  
+and on a Mac with Xcode.  
 It takes the same options as Apple's `xcodebuild` and reads targets, schemes and build settings from the project.
 
 It builds programs, libraries, frameworks, apps, app extensions, XPC services and unit test bundles  
@@ -32,8 +33,10 @@ See [What works and what does not](docs/status.md).
 
 ## Requirements
 
-You need OSXCross with an SDK for each platform that you want to build for.  
-Put the directory with its `xcrun` in front of your `PATH`:
+To build a project, `xc-project-build` needs OSXCross with an SDK for each platform that you want to build for.  
+On a Mac, Xcode is enough.
+
+With OSXCross, put the directory with its `xcrun` in front of your `PATH`:
 
 ```sh
 export PATH="/path/to/osxcross/target/bin:$PATH"
