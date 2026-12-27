@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "common/base/util/bytes.h"
+#include "common/crypto/crypto.h"
 #include "common/tests/harness/bom-reader.h"
 #include "test-framework/test.h"
 
@@ -260,4 +261,62 @@ TEST("the Bom writer refuses entries that are no tree") {
   entries.back() = file(1, "b", 1, 1);
   CHECK(!archive::writeBom(entries, {}, bytes, error));
   CHECK_EQ(error, std::string("invalid entry of a Bom: b"));
+}
+
+// The digests (SHA-256) are those of the writer as it was before it used
+// bom-store.h. The other tests compare its records with mkbom. Another digest
+// means that the bytes of installer packages change.
+TEST("a Bom keeps its bytes") {
+  const struct {
+    size_t files;
+    size_t links;
+    const char *digest;
+  } cases[] = {{0, 0,
+                "4fedb99f3eb99caee676d9ac918ea7c9"
+                "91c4a55884eea0548f55283a6cada34e"},
+               {1, 0,
+                "24a25a8f8fe5ded5b77d6f891eda5087"
+                "7f43a4e24211d82a0968c94c7ed19ab9"},
+               {509, 7,
+                "23a7193bf429c2bcc1fa2307c5c3c386"
+                "4d6277698f15b0559f85ceae3f2282b0"},
+               {510, 8,
+                "532105006d63535460d71f30e60298b0"
+                "2df634997dbfe8bbf4377949d68f1b37"},
+               {511, 6,
+                "8e04d078ffb5d58c6646c057bd172c17"
+                "3b106ecb44b084879b1a0ac93b6e4261"},
+               {1019, 0,
+                "ddc53e498230d4e99ad8238f27f2fdd1"
+                "b1ce56bd12cbd28924e1aa7f0c88c85a"},
+               {1020, 0,
+                "077f9ce2c4d0752e1e173c3946d9f1f5"
+                "aa7ec62a4cc739074046e53b4aa29371"},
+               {3000, 2000,
+                "361aa429d45c9dcf7377f4c0c74058ea"
+                "d94cf9b267ed67cfd1cf679ce1787c20"},
+               {261000, 0,
+                "79af2e6bc0a653da664e2ad6d077c278"
+                "ba03b57e1ee70799c8901f5649d1c773"}};
+  for (const auto &test : cases) {
+    std::vector<archive::BomEntry> entries = root(test.files);
+    for (size_t i = 0; i < test.files; ++i) {
+      const uint32_t value = static_cast<uint32_t>(i);
+      entries.push_back(file(0, "f" + std::to_string(1000000 + i), i, value));
+      if (i > 0 && i < test.links)
+        entries.back().linkOf = 1;
+      else if (i % 300 == 299)
+        entries.back().size = (uint64_t(1) << 32) + i;
+      else if (i % 7 == 6) {
+        entries.back().type = archive::BOM_SYMLINK;
+        entries.back().target = "target" + std::to_string(i);
+      }
+    }
+    std::vector<uint8_t> bytes;
+    std::string error;
+    REQUIRE(archive::writeBom(entries, archive::sumBomTotals(entries), bytes,
+                              error));
+    CHECK_EQ(util::toHex(crypto::hash(crypto::SHA256, bytes)),
+             std::string(test.digest));
+  }
 }

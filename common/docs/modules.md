@@ -126,6 +126,7 @@ The signing process and the options are in the tool `codesign`.
 | `xar-sign.h` | Signs a XAR archive as Apple's `productsign` does (`signXar()`) |
 | `xar-writer.h` | Writes XAR archives, also signed, from a prepared table and data ranges (`XarWriter`) |
 | `bom.h` | Writes the Bom files of installer packages (`writeBom`) |
+| `bom-store.h` | The container of Bom files and compiled asset catalogs: blocks, variables and trees (`BomStoreWriter`, `BomStoreReader`) |
 | `xar-ticket.h` | Finds the ticket of Apple's notary service at the end of a package |
 | `pkg.h` | Finds the payloads of an installer package and reads their cpio archives |
 | `cpio.h`, `gzip-cpio.h`, `stream-cpio.h`, `cpio-links.h` | cpio archives, also compressed ones, and their hard links |
