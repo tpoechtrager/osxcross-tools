@@ -82,6 +82,9 @@ class Runs:
         if count:
             self.list.append((start, start + count, what))
 
+    def count(self):
+        return sum(end - start for start, end, _ in self.list)
+
     def merged(self):
         result = []
         last = None
@@ -132,6 +135,31 @@ def difference(ours, theirs):
         if a != b:
             return min(a[0], b[0]) if a[0] != b[0] else min(a[1], b[1])
     return None
+
+
+def key_order(subtype):
+    """How the keys of a tree are ordered."""
+
+    def object_map(key):
+        return struct.unpack('<2Q', key)
+
+    def physical(key):
+        head = u64(key, 0)
+        return head & (1 << 60) - 1, head >> 60
+
+    def file_system(key):
+        identifier, kind = physical(key)
+        rest = ()
+        if kind == 9:  # a directory entry, by hash and length, then name
+            rest = u32(key, 8), key[12:]
+        elif kind == 4:  # an extended attribute, by name
+            rest = key[10:],
+        elif kind in (5, 8):  # a sibling or the offset of an extent
+            rest = u64(key, 8),
+        return (identifier, kind) + rest
+
+    return {OMAP: object_map, FSTREE: file_system,
+            QUEUE: object_map}.get(subtype, physical)
 
 
 class Expected:
@@ -237,6 +265,11 @@ class Container:
 
         next_, next_data, index, length, data_index, data_length = \
             struct.unpack_from('<6I', newest, 128)
+        for what, first_index, used_length, size in (
+                ('descriptor', index, length, blocks),
+                ('data', data_index, data_length, data_blocks)):
+            check(first_index < size and used_length <= size,
+                  'the index or length in the %s area is outside it' % what)
         same('the next descriptor block', next_, (index + length) % blocks)
         same('the next data block', next_data,
              (data_index + data_length) % data_blocks)
@@ -291,9 +324,9 @@ class Container:
              (u32(info, 8), u32(info, 12)), fixed or (0, 0))
         records = []
         count = 0
-        stack = [(data, None)]
+        stack = [(data, None, None)]
         while stack:
-            node, level = stack.pop()
+            node, level, separator = stack.pop()
             count += 1
             flags, height, keys, table, table_size = struct.unpack_from(
                 '<HHIHH', node, 32)
@@ -323,11 +356,18 @@ class Container:
                       value_size <= value, 'an entry of the ' + what)
                 entries.append((node[base + key:base + key + key_size],
                                 node[end - value:end - value + value_size]))
+            check(root or entries[0][0] == separator,
+                  'an index key of the %s is not the first key of its node'
+                  % what)
             if height:
-                stack.extend((child(u64(value, 0)), height - 1)
-                             for _, value in reversed(entries))
+                stack.extend((child(u64(value, 0)), height - 1, key)
+                             for key, value in reversed(entries))
             else:
                 records += entries
+        order = key_order(u32(data, 28))
+        keys = [order(key) for key, _ in records]
+        check(all(a < b for a, b in zip(keys, keys[1:])),
+              'the records of the %s are not in order' % what)
         same('the record count of the ' + what, u64(info, 24), len(records))
         same('the node count of the ' + what, u64(info, 32), count)
         return records, count
@@ -474,6 +514,8 @@ class Container:
             oid, transaction = struct.unpack('<2Q', key)
             check(transaction <= self.transaction, 'the %s has a newer object'
                   % what)
+            same('the flags and size of an entry of the ' + what,
+                 struct.unpack_from('<2I', value, 0), (0, SIZE))
             result[oid] = u64(value, 8)
         self.highest = max([self.highest] + list(result))
         return result
@@ -491,6 +533,11 @@ class Container:
         check(oid in objects, 'volume %d is not in the object map' % oid)
         self.used.add(objects[oid], 1, 'volume superblock')
         sb = self.object(objects[oid], 'volume superblock', VOLUME, oid)
+        same('the magic of the volume superblock', sb[32:36], b'APSB')
+        # Case-insensitive or insensitive to the normalization of names only.
+        check(u64(sb, 56) in (1, 8),
+              'the incompatible features of the volume are %#x' % u64(sb, 56))
+        before = self.used.count()
         own = self.object_map(u64(sb, 128), 'volume object map', 0)
 
         def node(kind):
@@ -507,25 +554,37 @@ class Container:
                                     None, node(NODE))
         same('the objects of the volume object map', len(own), nodes)
         self.physical_tree(u64(sb, 152), 'snapshot tree', SNAPMETA)
-        data = Runs()
+        physical = {}
         for key, value in self.physical_tree(
                 u64(sb, 144), 'extent reference tree', EXTENTREF):
             start = u64(key, 0) & (1 << 60) - 1
             length = u64(value, 0) & (1 << 60) - 1
-            data.add(start, length, 'file data')
+            physical[start] = length, u64(value, 8), u32(value, 16)
             self.used.add(start, length, 'file data')
-        # File extents may share blocks, so that they are joined first.
-        mapped = []
-        extents = sorted((u64(value, 8), u64(value, 0) & (1 << 56) - 1)
-                         for key, value in records
-                         if u64(key, 0) >> 60 == 8 and u64(value, 8))
-        for start, length in extents:
-            end = start + length // SIZE
-            if mapped and start <= mapped[-1][1]:
-                mapped[-1][1] = max(mapped[-1][1], end)
-            else:
-                mapped.append([start, end])
-        self.compare('extent reference tree', data.merged(), mapped)
+        # There are no clones: each extent has one owner, its data stream.
+        mapped = {}
+        for key, value in records:
+            identifier = u64(key, 0) & (1 << 60) - 1
+            if u64(key, 0) >> 60 == 8 and u64(value, 8):
+                start = u64(value, 8)
+                check(start not in mapped, 'two file extents at block %d'
+                      % start)
+                mapped[start] = (u64(value, 0) & (1 << 56) - 1) // SIZE, \
+                    identifier, 1
+        for start in sorted(set(physical) | set(mapped)):
+            same('the length, owner and reference count of the extent at block '
+                 '%d in the extent reference tree' % start,
+                 physical.get(start), mapped.get(start))
+        # The root (2) and private-dir (3) are not counted.
+        modes = [u16(value, 80) & 0o170000 for key, value in records
+                 if u64(key, 0) >> 60 == 3 and
+                 u64(key, 0) & (1 << 60) - 1 > 3]
+        same('the number of files, folders and symbolic links',
+             struct.unpack_from('<3Q', sb, 184),
+             tuple(modes.count(kind)
+                   for kind in (0o100000, 0o040000, 0o120000)))
+        same('the allocated blocks of the volume', u64(sb, 88),
+             self.used.count() - before)
 
     def finish(self, volumes):
         if volumes:

@@ -18,11 +18,13 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <map>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 #include "common/formats/compress/sink.h"
+#include "common/formats/image/apfs/object.h"
 #include "common/formats/image/apfs/volume.h"
 #include "common/formats/image/gpt-writer.h"
 #include "common/formats/image/udif-writer.h"
@@ -135,10 +137,12 @@ uint64_t usedBytes(const ApfsWriter &writer) {
   return volume.freeRanges[0].begin;
 }
 
-// Runs apfs-check.py on the blocks before the free range that are not zero.
-void checkContainer(const ApfsWriter &writer) {
+typedef std::map<uint64_t, Bytes> Blocks;
+
+// The blocks before the free range that are not zero.
+Blocks getBlocks(const ApfsWriter &writer) {
   const uint64_t used = usedBytes(writer);
-  Bytes file;
+  Blocks blocks;
 
   for (uint64_t at = 0; at < used; at += 1 << 20) {
     const size_t length =
@@ -146,26 +150,109 @@ void checkContainer(const ApfsWriter &writer) {
     const Bytes part = readAt(writer, at, length);
 
     for (size_t block = 0; block < part.size(); block += 4096) {
-      if (std::all_of(part.begin() + block, part.begin() + block + 4096,
-                      [](uint8_t byte) { return byte == 0; }))
-        continue;
+      const Bytes bytes(part.begin() + block, part.begin() + block + 4096);
 
-      uint8_t number[8];
-      util::writeLE64(number, (at + block) / 4096);
-      file.insert(file.end(), number, number + 8);
-      file.insert(file.end(), part.begin() + block,
-                  part.begin() + block + 4096);
+      if (bytes != Bytes(4096))
+        blocks[(at + block) / 4096] = bytes;
     }
+  }
+
+  return blocks;
+}
+
+ut::RunResult runCheck(const Blocks &blocks) {
+  Bytes file;
+
+  for (const Blocks::value_type &block : blocks) {
+    uint8_t number[8];
+    util::writeLE64(number, block.first);
+    file.insert(file.end(), number, number + 8);
+    file.insert(file.end(), block.second.begin(), block.second.end());
   }
 
   const std::string path = ut::tmpDir() + "/container.blocks";
   REQUIRE(platform::writeFile(path, file));
-  const ut::RunResult result = ut::runProcess(
-      {harness::requirePython(), "-I",
-       UT_COMMON_DIR "/tests/scripts/apfs-check.py", "--blocks", path},
-      {});
+  return ut::runProcess({harness::requirePython(), "-I",
+                         UT_COMMON_DIR "/tests/scripts/apfs-check.py",
+                         "--blocks", path},
+                        {});
+}
+
+void checkContainer(const ApfsWriter &writer) {
+  const ut::RunResult result = runCheck(getBlocks(writer));
   CHECK_EQ(result.err, "");
   CHECK_EQ(result.exitCode, 0);
+}
+
+// Writes the checksum of a changed block again.
+void seal(Bytes &block) {
+  util::writeLE64(block.data(),
+                  image::apfs::computeChecksum(block.data(), block.size()));
+}
+
+// The message of the checker for blocks that were changed.
+std::string problem(Blocks blocks, const std::function<void(Blocks &)> &edit) {
+  edit(blocks);
+  const ut::RunResult result = runCheck(blocks);
+  CHECK_EQ(result.exitCode, 1);
+  return result.err;
+}
+
+// The first block with this object type and subtype that 'accept' takes.
+Bytes &findObject(Blocks &blocks, uint32_t type, uint32_t subtype,
+                  const std::function<bool(const Bytes &)> &accept =
+                      [](const Bytes &) { return true; }) {
+  for (Blocks::value_type &block : blocks) {
+    if ((util::readLE32(&block.second[24]) & 0xffff) == type &&
+        util::readLE32(&block.second[28]) == subtype && accept(block.second))
+      return block.second;
+  }
+
+  FAIL("no such object");
+}
+
+// The offsets of the key and value of record 'index' of a node.
+struct Entry {
+  size_t key;
+  size_t keySize;
+  size_t value;
+};
+
+Entry entryOf(const Bytes &node, size_t index) {
+  const bool root = (util::readLE16(&node[32]) & 1) != 0;
+  const bool fixed = (util::readLE16(&node[32]) & 4) != 0;
+  const size_t table = 56 + util::readLE16(&node[40]);
+  const size_t keys = table + util::readLE16(&node[42]);
+  const uint8_t *toc = &node[table + index * (fixed ? 4 : 8)];
+  Entry entry;
+  entry.key = keys + util::readLE16(toc);
+  entry.keySize = fixed ? 16 : util::readLE16(toc + 2);
+  entry.value = 4096 - (root ? 40 : 0) - util::readLE16(toc + (fixed ? 2 : 4));
+  return entry;
+}
+
+// The values of the file-system records of one type in the leaves, with the
+// blocks they are in.
+std::vector<std::pair<Bytes *, size_t> > findRecords(Blocks &blocks,
+                                                     unsigned type) {
+  std::vector<std::pair<Bytes *, size_t> > found;
+
+  for (Blocks::value_type &block : blocks) {
+    Bytes &node = block.second;
+
+    if (util::readLE32(&node[28]) != image::apfs::OBJECT_FS_TREE ||
+        util::readLE16(&node[34]) != 0)
+      continue;
+
+    for (uint32_t i = 0; i < util::readLE32(&node[36]); ++i) {
+      const Entry entry = entryOf(node, i);
+
+      if (util::readLE64(&node[entry.key]) >> 60 == type)
+        found.push_back(std::make_pair(&node, entry.value));
+    }
+  }
+
+  return found;
 }
 
 class Collect : public image::VolumeVisitor {
@@ -400,4 +487,92 @@ TEST("an image of an APFS container does not depend on the threads") {
   }
 
   CHECK(images[0] == images[1]);
+}
+
+TEST("APFS check: damaged volumes") {
+  Input tree;
+  tree.addFile("first", 5000);
+  tree.addFile("second", 5000);
+
+  for (int i = 0; i < 200; ++i)
+    tree.addFile("f" + std::to_string(i), 0);
+
+  ApfsWriter writer;
+  std::string error;
+  REQUIRE(writer.build(tree.entries, makeOptions(), error));
+  const Blocks blocks = getBlocks(writer);
+  CHECK_EQ(runCheck(blocks).exitCode, 0);
+
+  const auto inSuperblock = [&](size_t offset, uint8_t value) {
+    return problem(blocks, [&](Blocks &changed) {
+      Bytes &superblock =
+          findObject(changed, image::apfs::OBJECT_VOLUME, 0);
+      superblock[offset] = value;
+      seal(superblock);
+    });
+  };
+
+  CHECK_CONTAINS(inSuperblock(32, 0), "the magic of the volume superblock");
+  CHECK_CONTAINS(inSuperblock(56, 3), "incompatible features");
+  CHECK_CONTAINS(inSuperblock(184, 200),
+                 "the number of files, folders and symbolic links");
+  CHECK_CONTAINS(inSuperblock(88, 1), "the allocated blocks of the volume");
+
+  // The one entry of the object map of the container, flags and size.
+  for (const size_t offset : {0, 4}) {
+    CHECK_CONTAINS(
+        problem(blocks,
+                [&](Blocks &changed) {
+                  Bytes &node = findObject(changed, image::apfs::OBJECT_BTREE,
+                                           image::apfs::OBJECT_MAP);
+                  node[entryOf(node, 0).value + offset] ^= 1;
+                  seal(node);
+                }),
+        "the flags and size of an entry");
+  }
+
+  // Two records of a leaf in the wrong order.
+  CHECK_CONTAINS(
+      problem(blocks,
+              [](Blocks &changed) {
+                Bytes &node = findObject(
+                    changed, image::apfs::OBJECT_BTREE_NODE,
+                    image::apfs::OBJECT_FS_TREE, [](const Bytes &leaf) {
+                      return util::readLE16(&leaf[34]) == 0;
+                    });
+                const size_t table = 56 + util::readLE16(&node[40]);
+                std::swap_ranges(node.begin() + table + 8,
+                                 node.begin() + table + 16,
+                                 node.begin() + table + 16);
+                seal(node);
+              }),
+      "not in order");
+
+  // An index key that is not the first key of its node.
+  CHECK_CONTAINS(
+      problem(blocks,
+              [](Blocks &changed) {
+                Bytes &node = findObject(changed, image::apfs::OBJECT_BTREE,
+                                         image::apfs::OBJECT_FS_TREE);
+                REQUIRE(util::readLE16(&node[34]) != 0);
+                const Entry entry = entryOf(node, 1);
+                ++node[entry.key + entry.keySize - 2];
+                seal(node);
+              }),
+      "an index key");
+
+  // Two files with each other's blocks.
+  CHECK_CONTAINS(
+      problem(blocks,
+              [](Blocks &changed) {
+                auto extents = findRecords(changed, 8);
+                REQUIRE(extents.size() == 2);
+                std::swap_ranges(
+                    extents[0].first->begin() + extents[0].second + 8,
+                    extents[0].first->begin() + extents[0].second + 16,
+                    extents[1].first->begin() + extents[1].second + 8);
+                seal(*extents[0].first);
+                seal(*extents[1].first);
+              }),
+      "the length, owner and reference count of the extent");
 }

@@ -184,6 +184,25 @@ TEST("APFS check: node limits of the free queues") {
   }
 }
 
+// The kernel takes them as they are; the checker does not.
+TEST("APFS check: checkpoint indexes outside their areas") {
+  for (const size_t offset : {136, 144}) {
+    Built container(2560, 0);
+    // In both superblocks: the index that is the size of its area.
+    for (const uint64_t block :
+         {uint64_t(0), container.geometry.descriptorStart +
+                           uint64_t(1)}) {
+      const uint32_t size = util::readLE32(
+          &container[block][offset == 136 ? 104 : 108]);
+      container.change(block, [=](uint8_t *superblock) {
+        util::writeLE32(superblock + offset, size);
+      });
+    }
+
+    CHECK_CONTAINS(runCheck(container).err, "is outside it");
+  }
+}
+
 TEST("APFS check: damaged space management") {
   CHECK_CONTAINS(problem(2560, &Geometry::dataStart, 0,
                          [](uint8_t *manager) { ++manager[72]; }),
