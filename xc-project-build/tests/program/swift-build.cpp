@@ -253,6 +253,21 @@ TEST("an unchanged Swift header is not written again") {
   CHECK_CONTAINS(getContent(header), "@objc func b()");
 }
 
+TEST("a merged Swift header has the architectures of the last build") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string header =
+      dir + "/build/Debug/Kit.framework/Headers/Kit-Swift.h";
+  const Args universal = {"-configuration", "Debug"};
+  REQUIRE(build(dir, "Kit", universal).exitCode == 0);
+  const std::string merged = getContent(header);
+  CHECK_CONTAINS(merged, "__x86_64__");
+  REQUIRE(build(dir, "Kit", DebugArm64).exitCode == 0);
+  CHECK_NOT_CONTAINS(getContent(header), "__x86_64__");
+  REQUIRE(build(dir, "Kit", universal).exitCode == 0);
+  CHECK_EQ(getContent(header), merged);
+  CHECK(!hasSteps(build(dir, "Kit", universal).out));
+}
+
 TEST("a build after a failed Swift compile starts from scratch") {
   const std::string dir = harness::copyProject("swift");
   const std::string object =

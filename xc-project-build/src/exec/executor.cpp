@@ -275,16 +275,20 @@ std::string getKey(const Target &target, const plan::Step &step) {
     return digest({target.projectName, target.name, "Binary",
                    step.outputs[0]});
 
-  std::vector<std::string> parts = {
-      step.global ? std::string() : target.projectName,
-      step.global ? std::string() : target.name, step.kind, step.title};
+  // Of the titles of these steps, one lists the architectures, and the other
+  // has nothing that tells the configurations apart. All that is compiled
+  // into one directory overwrites each other.
+  if (step.kind == plan::SwiftHeaderKind)
+    return digest({target.projectName, target.name, step.kind,
+                   step.outputs[0]});
 
-  // The title of a Swift step has no path that tells the configurations
-  // apart.
-  if (step.usesSwift)
-    parts.push_back(step.dependencyFile);
+  if (step.kind == plan::SwiftCompileKind)
+    return digest({target.projectName, target.name, step.kind,
+                   util::getDirName(step.outputs[0])});
 
-  return digest(parts);
+  return digest({step.global ? std::string() : target.projectName,
+                 step.global ? std::string() : target.name, step.kind,
+                 step.title});
 }
 
 // The bundle of the target, or empty.
