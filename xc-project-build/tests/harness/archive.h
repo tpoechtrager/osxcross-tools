@@ -20,6 +20,9 @@
 
 namespace harness {
 
+// A universal file of an arm64 and an x86_64 file.
+std::string combine(const std::string &arm, const std::string &intel);
+
 // Writes the bundle of an app or extension: Info.plist and the executable
 // named as the bundle, a copy of the Mach-O fixture `machO`.
 void writeBundle(const std::string &path, const std::string &bundleID,

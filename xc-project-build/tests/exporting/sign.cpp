@@ -17,6 +17,8 @@
 
 #include "common/base/util/file.h"
 #include "exporting/tree.h"
+#include "common/tests/harness/macho-fixtures.h"
+#include "harness/archive.h"
 #include "harness/signed-archive.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -24,6 +26,8 @@
 namespace {
 
 struct Fixture : harness::SignedArchive {
+  explicit Fixture(bool macOS = false) : harness::SignedArchive(macOS) {}
+
   // Signs a copy of the app of the archive for the method.
   bool run(const std::string &method,
            const std::map<std::string, std::string> &mapping,
@@ -39,7 +43,7 @@ struct Fixture : harness::SignedArchive {
     plist::Value options = plist::makeDict();
     options.set("method", plist::makeString(method));
     std::vector<std::string> warnings;
-    REQUIRE(exporting::parseExportOptions(options, false, request.options,
+    REQUIRE(exporting::parseExportOptions(options, macOS, request.options,
                                           warnings, error));
     request.options.profiles = mapping;
     request.options.signingCertificate = certificate;
@@ -49,6 +53,7 @@ struct Fixture : harness::SignedArchive {
     request.trust.roots.push_back(root);
     request.now = static_cast<int64_t>(time(nullptr));
     request.codesign = UT_CODESIGN;
+    request.timestamps = false; // never ask Apple
     request.work = work;
     request.keychains = {keys};
     return exporting::signApp(request, result, error);
@@ -190,4 +195,45 @@ TEST("teams that contradict each other") {
   REQUIRE(ut::writeFile(f.path + "/Info.plist", info));
   CHECK(!f.run("release-testing", f.both("adhoc")));
   CHECK_CONTAINS(f.error, "The archive names the team OTHER99999");
+}
+
+TEST("a partly signed executable is not exported") {
+  Fixture f(/*macOS=*/true);
+  const std::string executable = f.app() + "/Contents/MacOS/A";
+  const util::Bytes intel = harness::readMachO("x86_64-exe");
+  const util::Bytes arm = harness::readMachO("arm64-exe");
+  std::string signedArm;
+  REQUIRE(ut::readFile(executable, signedArm));
+  const std::string file = f.work + "/intel";
+  REQUIRE(ut::writeFile(file, std::string(intel.begin(), intel.end()), 0755));
+  f.sign(file, "");
+  std::string signedIntel;
+  REQUIRE(ut::readFile(file, signedIntel));
+
+  for (const std::string &code :
+       {harness::combine(signedArm, std::string(intel.begin(), intel.end())),
+        harness::combine(std::string(arm.begin(), arm.end()), signedIntel)}) {
+    REQUIRE(ut::writeFile(executable, code, 0755));
+    CHECK(!f.run("debugging", {}));
+    CHECK_CONTAINS(f.error, "only some of the architectures are signed");
+  }
+}
+
+TEST("an older profile of the name is taken if the newest cannot be used") {
+  Fixture f;
+  f.addProfile("newer", "org.example.*", "iphone-distribution",
+               {"--name", "adhoc", "--device", "0001", "--created", "0"});
+  f.addProfile("adhoc", "org.example.*", "distribution",
+               {"--device", "0001", "--created", "5"});
+
+  if (!f.run("release-testing", f.both("adhoc")))
+    FAIL(f.error);
+}
+
+TEST("the certificate of the kind of the method is taken") {
+  Fixture f(/*macOS=*/true);
+
+  // The name is also in other certificates.
+  if (!f.run("developer-id", {}, "Test Org"))
+    FAIL(f.error);
 }

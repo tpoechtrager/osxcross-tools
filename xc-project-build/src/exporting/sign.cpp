@@ -133,6 +133,15 @@ bool needsProfile(const Item &item, const std::string &team) {
   return false;
 }
 
+// What the profiles that were chosen have in common.
+struct Shared {
+  Shared() : provisioned(false) {}
+
+  bool provisioned;
+  profile::Profile profile; // its certificates are those of all
+  std::map<std::string, std::vector<std::string>> devices; // by platform
+};
+
 class Signer {
 public:
   Signer(const SignRequest &r, SignResult &s, std::string &e)
@@ -152,6 +161,7 @@ private:
   Codesign codesign;
   const bool macOS;
   std::vector<Item> items; // the app last
+  Shared shared;
   std::string selector;
   std::string identity;    // what codesign gets for all code
   std::string fingerprint; // of its certificate
@@ -180,7 +190,18 @@ private:
       if (unit.provisionable && !readBundle(unit.path, item.info, error))
         return false;
 
-      if (!codesign.read(unit.path, item.old, error) ||
+      // codesign shows one architecture, which can be the unsigned one.
+      SignatureState state;
+
+      if (!getSignatureState(unit.executable, state, error))
+        return false;
+
+      if (state == PARTLY_SIGNED)
+        return fail(unit.executable +
+                    ": only some of the architectures are signed");
+
+      if ((state == SIGNED &&
+           !codesign.read(unit.path, item.old, error)) ||
           (item.old.isSigned &&
            !codesign.verify(unit.path, /*deep=*/false, error)))
         return false;
@@ -241,6 +262,74 @@ private:
     return true;
   }
 
+  // Whether the profile goes with those chosen before: a certificate with a
+  // key, its entitlements and, for the watch apart from the rest, a device.
+  bool addProfile(Item &item, const profile::Profile &candidate,
+                  std::string &problem) {
+    Shared next = shared;
+    item.provisioned = true;
+    item.profile = candidate;
+
+    if (!next.provisioned) {
+      next.provisioned = true;
+      next.profile = candidate;
+    } else {
+      std::vector<util::Bytes> common;
+
+      for (const util::Bytes &der : next.profile.certificates) {
+        const std::vector<util::Bytes> &other = candidate.certificates;
+
+        if (std::find(other.begin(), other.end(), der) != other.end())
+          common.push_back(der);
+      }
+
+      next.profile.certificates = common;
+
+      if (common.empty()) {
+        problem = "The provisioning profiles have no certificate in common.";
+        return false;
+      }
+    }
+
+    if (!candidate.devices.empty()) {
+      std::vector<std::string> &devices =
+          next.devices[item.info.sdkPlatform];
+
+      if (devices.empty()) {
+        devices = candidate.devices;
+      } else {
+        std::vector<std::string> common;
+
+        for (const std::string &device : devices) {
+          if (signing::shareDevice({device}, candidate.devices))
+            common.push_back(device);
+        }
+
+        if (common.empty()) {
+          problem = "The provisioning profiles of the app and its "
+                    "extensions have no device in common.";
+          return false;
+        }
+
+        devices = common;
+      }
+    }
+
+    std::string argument, sha1;
+
+    if (!findIdentity(&next.profile, argument, sha1) ||
+        !resolveEntitlements(item)) {
+      problem = error;
+      error.clear();
+      return false;
+    }
+
+    shared = next;
+    return true;
+  }
+
+  // The newest profile of the name that goes with those chosen before. There
+  // is no search over all combinations.
   bool selectProfile(Item &item, const signing::ProfileStore &store,
                      const std::string &name) {
     const Method method = request.options.method;
@@ -259,18 +348,33 @@ private:
     wanted.bundleID = item.info.bundleID;
     wanted.team = result.team;
     wanted.now = request.now;
+    std::vector<profile::Profile> candidates;
     std::string reason;
 
-    if (signing::selectProfile(typed, wanted, item.profile, reason) ==
-        signing::PROFILE_FOUND) {
-      item.provisioned = true;
-      return true;
+    if (signing::findProfiles(typed, wanted, candidates, reason) !=
+        signing::PROFILE_FOUND)
+      return fail("No \"" +
+                  profile::getTypeName(getWantedType(method), macOS) +
+                  "\" profiles for team '" + result.team + "' matching '" +
+                  name + "' are installed.\n" + reason);
+
+    std::string first;
+
+    for (const profile::Profile &candidate : candidates) {
+      std::string problem;
+
+      if (addProfile(item, candidate, problem))
+        return true;
+
+      if (first.empty())
+        first = problem;
     }
 
-    return fail("No \"" +
-                profile::getTypeName(getWantedType(method), macOS) +
-                "\" profiles for team '" + result.team + "' matching '" +
-                name + "' are installed.\n" + reason);
+    if (shared.provisioned)
+      first += "\nName the profiles of the app and its extensions in "
+               "provisioningProfiles, by UUID if several have the name.";
+
+    return fail(first);
   }
 
   bool resolveProfiles() {
@@ -283,7 +387,10 @@ private:
     std::set<std::string> used;
     std::string missing;
 
-    for (Item &item : items) {
+    // The app, which is last, chooses first.
+    for (auto it = items.rbegin(); it != items.rend(); ++it) {
+      Item &item = *it;
+
       if (!item.unit.provisionable)
         continue;
 
@@ -336,7 +443,7 @@ private:
       return fail("The method \"" + request.options.methodName +
                   "\" needs a certificate, not an ad hoc signature.");
 
-    if (!resolveProfiles() || !checkDevices() || !resolveIdentity())
+    if (!resolveProfiles() || !resolveIdentity())
       return false;
 
     for (Item &item : items) {
@@ -349,81 +456,29 @@ private:
     return true;
   }
 
-  // The app and its extensions must run on a common device; those for the
-  // watch run on another one.
-  bool checkDevices() {
-    std::map<std::string, std::vector<std::string>> devices;
-
-    for (const Item &item : items) {
-      if (!item.provisioned || item.profile.devices.empty())
-        continue;
-
-      const auto found = devices.find(item.info.sdkPlatform);
-
-      if (found == devices.end()) {
-        devices[item.info.sdkPlatform] = item.profile.devices;
-        continue;
-      }
-
-      std::vector<std::string> common;
-
-      for (const std::string &device : found->second) {
-        if (signing::shareDevice({device}, item.profile.devices))
-          common.push_back(device);
-      }
-
-      if (common.empty())
-        return fail("The provisioning profiles of the app and its "
-                    "extensions have no device in common.");
-
-      found->second = common;
-    }
-
-    return true;
-  }
-
-  // One identity for all code, which all profiles have the certificate of.
-  bool resolveIdentity() {
-    identity = selector;
+  // The identity for the certificates of 'allowed', or without it any one
+  // that the selector names.
+  bool findIdentity(const profile::Profile *allowed, std::string &argument,
+                    std::string &sha1) {
+    argument = selector;
 
     if (selector == "-")
       return true;
 
-    profile::Profile shared;
-    bool provisioned = false;
-
-    for (const Item &item : items) {
-      if (!item.provisioned)
-        continue;
-
-      if (!provisioned) {
-        shared = item.profile;
-        provisioned = true;
-        continue;
-      }
-
-      std::vector<util::Bytes> common;
-
-      for (const util::Bytes &der : shared.certificates) {
-        const std::vector<util::Bytes> &other = item.profile.certificates;
-
-        if (std::find(other.begin(), other.end(), der) != other.end())
-          common.push_back(der);
-      }
-
-      shared.certificates = common;
-    }
-
-    if (provisioned && shared.certificates.empty())
-      return fail("The provisioning profiles have no certificate in common.");
-
     signing::IdentityRequest wanted;
     wanted.selector = selector;
     wanted.keychains = request.keychains;
-    wanted.profile = provisioned ? &shared : nullptr;
+    wanted.profile = allowed;
     wanted.team = result.team;
+    wanted.marker = getCertificateMarker(request.options.method, macOS);
     wanted.macOS = macOS;
-    return signing::resolveIdentity(wanted, identity, fingerprint, error);
+    return signing::resolveIdentity(wanted, argument, sha1, error);
+  }
+
+  // One identity for all code, which all profiles have the certificate of.
+  bool resolveIdentity() {
+    return findIdentity(shared.provisioned ? &shared.profile : nullptr,
+                        identity, fingerprint);
   }
 
   bool resolveEntitlements(Item &item) {
@@ -575,8 +630,6 @@ private:
     return unit == certificate.subject.end() ? std::string() : unit->second;
   }
 
-  // codesign --verify does not say whether the profile fits what was
-  // signed, so that is compared here.
   // Every piece of code has the identity that was chosen, with a
   // certificate of the class that the method needs.
   bool checkSigner(const Item &item) {
@@ -606,6 +659,8 @@ private:
     return true;
   }
 
+  // codesign --verify does not say whether the profile fits what was
+  // signed, so that is compared here.
   bool checkResult() {
     const std::string &app = items.back().unit.path;
 

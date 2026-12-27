@@ -17,6 +17,7 @@
 
 #include "common/base/macho/file.h"
 #include "common/base/platform/platform.h"
+#include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 #include "common/codesign/bundle/bundle.h"
@@ -147,11 +148,73 @@ bool checkEntries(const std::string &root, const std::string &relative,
 }
 
 // Only the start is read, as resources can be large.
-bool isMachOFile(const std::string &path) {
+bool readIsMachO(const std::string &path, bool &result, std::string &error) {
   util::Bytes data;
-  return util::readRegularFileStart(path, data, 4096,
-                                    /*followLinks=*/true) &&
-         macho::isMachO(data);
+
+  if (!util::readRegularFileStart(path, data, 4096, /*followLinks=*/true)) {
+    error = path + ": unable to read it";
+    return false;
+  }
+
+  result = macho::isMachO(data);
+  return true;
+}
+
+// The executable that a bundle names must be a plain name, and the file in the
+// bundle: whoever opens the bundle reads it, also codesign.
+bool checkExecutableNames(const std::string &dir, std::string &error) {
+  std::vector<std::string> contents = {dir, util::joinPath(dir, "Contents")};
+  std::vector<std::string> versions;
+
+  if (util::listDirectory(util::joinPath(dir, "Versions"), versions)) {
+    for (const std::string &version : versions)
+      contents.push_back(util::joinPath(dir, "Versions/" + version));
+  }
+
+  const std::string root = util::getRealPath(dir) + "/";
+
+  for (const std::string &content : contents) {
+    for (const char *file : {"Info.plist", "Resources/Info.plist"}) {
+      const std::string path = util::joinPath(content, file);
+      util::Bytes data;
+      plist::Value info;
+
+      if (!util::isRegularFile(path))
+        continue;
+
+      if (!util::readRegularFile(path, data, 16 * 1024 * 1024,
+                                 /*followLinks=*/true)) {
+        error = path + ": unable to read it";
+        return false;
+      }
+
+      if (!plist::parse(util::toString(data), info))
+        continue;
+
+      const std::string name = info["CFBundleExecutable"].string;
+
+      if (name.empty())
+        continue;
+
+      if (name == "." || name == ".." || name.find('/') != std::string::npos ||
+          name.find('\0') != std::string::npos) {
+        error = path + ": CFBundleExecutable is not a file name";
+        return false;
+      }
+
+      for (const std::string &executable :
+           {util::joinPath(content, name),
+            util::joinPath(content, "MacOS/" + name)}) {
+        if (util::pathExists(executable) &&
+            !util::startsWith(util::getRealPath(executable), root)) {
+          error = executable + ": the executable is not in its bundle";
+          return false;
+        }
+      }
+    }
+  }
+
+  return true;
 }
 
 struct Finder {
@@ -201,6 +264,9 @@ struct Finder {
 
     std::string executable;
 
+    if (!checkExecutableNames(dir, error))
+      return false;
+
     if (isBundle) {
       bundle::Bundle opened;
       std::string problem;
@@ -210,8 +276,13 @@ struct Finder {
       else if (provisionable || framework)
         return fail(dir, problem);
 
+      bool isCode = false;
+
+      if (!executable.empty() && !readIsMachO(executable, isCode, error))
+        return false;
+
       // A bundle of resources only is not signed by itself.
-      if (executable.empty() || !isMachOFile(executable)) {
+      if (!isCode) {
         if (provisionable)
           return fail(dir, "it has no executable");
 
@@ -241,9 +312,14 @@ struct Finder {
           return false;
         }
       } else if (type == platform::FILE_REGULAR &&
-                 !executables.count(util::getRealPath(path)) &&
-                 isMachOFile(path)) {
-        add(path, path, /*isBundle=*/false, /*provisionable=*/false);
+                 !executables.count(util::getRealPath(path))) {
+        bool isCode = false;
+
+        if (!readIsMachO(path, isCode, error))
+          return false;
+
+        if (isCode)
+          add(path, path, /*isBundle=*/false, /*provisionable=*/false);
       }
     }
 

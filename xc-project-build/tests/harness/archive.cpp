@@ -13,6 +13,7 @@
 
 #include "harness/archive.h"
 
+#include "common/base/macho/macho.h"
 #include "common/base/util/file.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "test-framework/files.h"
@@ -31,6 +32,35 @@ const char *const Header = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 const char *const Footer = "</dict></plist>\n";
 
 } // unnamed namespace
+
+namespace {
+
+void appendBE32(std::string &out, uint32_t value) {
+  for (int shift = 24; shift >= 0; shift -= 8)
+    out += static_cast<char>(value >> shift);
+}
+
+} // unnamed namespace
+
+std::string combine(const std::string &arm, const std::string &intel) {
+  const uint32_t first = 0x4000;
+  const uint32_t second =
+      first + static_cast<uint32_t>((arm.size() + 0x3fff) & ~size_t(0x3fff));
+  std::string out;
+  appendBE32(out, macho::MagicFat);
+  appendBE32(out, 2);
+
+  for (uint32_t value : {0x0100000cu, 0u, first,
+                         static_cast<uint32_t>(arm.size()), 14u, 0x01000007u,
+                         3u, second, static_cast<uint32_t>(intel.size()), 14u})
+    appendBE32(out, value);
+
+  out.resize(first);
+  out += arm;
+  out.resize(second);
+  out += intel;
+  return out;
+}
 
 void writeBundle(const std::string &path, const std::string &bundleID,
                  const std::string &machO, bool macOS) {

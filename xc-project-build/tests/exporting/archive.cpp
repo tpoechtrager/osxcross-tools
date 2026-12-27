@@ -13,6 +13,7 @@
 
 #include "exporting/archive.h"
 
+#include <cstdio>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -106,4 +107,24 @@ TEST("links, FIFOs and contradicting metadata") {
     CHECK_CONTAINS(error, "does not describe the app");
     ut::removeAll(path);
   }
+}
+
+TEST("a name with a NUL byte is refused") {
+  const std::string path = harness::writeArchive();
+  std::string text;
+  REQUIRE(ut::readFile(path + "/Info.plist", text));
+  plist::Value info;
+  REQUIRE(plist::parse(text, info));
+  plist::Value properties = info["ApplicationProperties"];
+  properties.set("ApplicationPath",
+                 plist::makeString(std::string("Applications/A\0.app", 19)));
+  info.set("ApplicationProperties", properties);
+  REQUIRE(ut::writeFile(path + "/Info.plist", plist::writeBinary(info)));
+  // The system would take the name up to the NUL, which is there.
+  const std::string apps = path + "/Products/Applications/";
+  REQUIRE(rename((apps + "A.app").c_str(), (apps + "A").c_str()) == 0);
+  exporting::Archive archive;
+  std::string error;
+  CHECK(!exporting::openArchive(path, archive, error));
+  CHECK_CONTAINS(error, "it has no app");
 }

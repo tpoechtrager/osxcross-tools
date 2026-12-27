@@ -19,6 +19,7 @@
 #include "common/base/macho/macho.h"
 #include "common/base/util/bytes.h"
 #include "common/tests/harness/macho-fixtures.h"
+#include "harness/archive.h"
 #include "exporting/codesign.h"
 #include "exporting/signed-entitlements.h"
 #include "test-framework/files.h"
@@ -47,32 +48,6 @@ std::string sign(const std::string &machO, const std::string &value) {
   return signedCode;
 }
 
-void appendBE32(std::string &out, uint32_t value) {
-  for (int shift = 24; shift >= 0; shift -= 8)
-    out += static_cast<char>(value >> shift);
-}
-
-// A universal file of two thin ones.
-std::string combine(const std::string &arm, const std::string &intel) {
-  const uint32_t first = 0x4000;
-  const uint32_t second =
-      first + static_cast<uint32_t>((arm.size() + 0x3fff) & ~size_t(0x3fff));
-  std::string out;
-  appendBE32(out, macho::MagicFat);
-  appendBE32(out, 2);
-
-  for (uint32_t value : {0x0100000cu, 0u, first,
-                         static_cast<uint32_t>(arm.size()), 14u, 0x01000007u,
-                         3u, second, static_cast<uint32_t>(intel.size()), 14u})
-    appendBE32(out, value);
-
-  out.resize(first);
-  out += arm;
-  out.resize(second);
-  out += intel;
-  return out;
-}
-
 bool readEntitlements(const std::string &data, std::string &error) {
   const std::string file = ut::tmpDir() + "/subject";
   REQUIRE(ut::writeFile(file, data, 0755));
@@ -96,7 +71,19 @@ TEST("the XML and the DER entitlements must agree") {
 TEST("all architectures must have the same entitlements") {
   const std::string arm = sign("arm64-exe", "one");
   std::string error;
-  CHECK(readEntitlements(combine(arm, sign("x86_64-exe", "one")), error));
-  CHECK(!readEntitlements(combine(arm, sign("x86_64-exe", "two")), error));
+  const std::string same = sign("x86_64-exe", "one");
+  const std::string other = sign("x86_64-exe", "two");
+  CHECK(readEntitlements(harness::combine(arm, same), error));
+  CHECK(!readEntitlements(harness::combine(arm, other), error));
   CHECK_CONTAINS(error, "of the architectures differ");
+}
+
+TEST("integers are compared by their number") {
+  plist::Value xml = plist::makeInteger(16), der = plist::makeInteger(16);
+  xml.string = "0x10";
+  CHECK(exporting::isSameValue(xml, der));
+  xml.string = "+016";
+  CHECK(exporting::isSameValue(xml, der));
+  xml.string = "-16";
+  CHECK(!exporting::isSameValue(xml, der));
 }

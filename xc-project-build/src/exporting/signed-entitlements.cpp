@@ -13,6 +13,8 @@
 
 #include "exporting/signed-entitlements.h"
 
+#include <cstdlib>
+
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
 #include "common/base/util/file.h"
@@ -22,6 +24,17 @@
 namespace exporting {
 
 namespace {
+
+// The magnitude and sign of an <integer>, which the plist reader has checked:
+// decimal with an optional sign, or hexadecimal with "0x".
+void readInteger(const std::string &text, uint64_t &magnitude,
+                 bool &negative) {
+  size_t pos = !text.empty() && (text[0] == '+' || text[0] == '-') ? 1 : 0;
+  const bool hex = !text.compare(pos, 2, "0x") || !text.compare(pos, 2, "0X");
+  pos += hex ? 2 : 0;
+  magnitude = strtoull(text.c_str() + pos, nullptr, hex ? 16 : 10);
+  negative = !text.empty() && text[0] == '-' && magnitude;
+}
 
 // The content of the blob of a slot, without its header; false if the slot
 // is missing.
@@ -106,7 +119,47 @@ bool isSameValue(const plist::Value &a, const plist::Value &b) {
     return true;
   }
 
+  // DER has the number, XML keeps how it was written.
+  if (a.type == plist::Value::INTEGER) {
+    uint64_t first, second;
+    bool firstSign, secondSign;
+    readInteger(a.string, first, firstSign);
+    readInteger(b.string, second, secondSign);
+    return first == second && firstSign == secondSign;
+  }
+
   return a.string == b.string && a.boolean == b.boolean;
+}
+
+bool getSignatureState(const std::string &path, SignatureState &state,
+                       std::string &error) {
+  util::Bytes data;
+  macho::Container container;
+
+  if (!util::readRegularFile(path, data) ||
+      !macho::parseContainer(data, container, error)) {
+    error = path + ": not a Mach-O file";
+    return false;
+  }
+
+  size_t count = 0;
+
+  for (const macho::Slice &slice : container.slices) {
+    macho::Image image;
+
+    if (!macho::parseImage(data.data() + slice.offset, slice.size, image,
+                           error)) {
+      error = path + ": " + error;
+      return false;
+    }
+
+    count += image.hasSignature ? 1 : 0;
+  }
+
+  state = count == 0                        ? UNSIGNED
+          : count == container.slices.size() ? SIGNED
+                                            : PARTLY_SIGNED;
+  return true;
 }
 
 bool readSignedEntitlements(const std::string &path, plist::Value &value,

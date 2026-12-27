@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "exporting/tree.h"
+#include "common/tests/harness/macho-fixtures.h"
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -120,4 +121,33 @@ TEST("only the start of a resource is read") {
   std::vector<exporting::Unit> units;
   std::string error;
   CHECK(exporting::findUnits(app, units, error));
+}
+
+TEST("a framework cannot name an executable outside of the app") {
+  const std::string app = makeApp();
+  const std::string framework = app + "/Frameworks/F.framework";
+  const util::Bytes code = harness::readMachO("arm64-dylib");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/outside",
+                        std::string(code.begin(), code.end()), 0755));
+  REQUIRE(ut::makeDirs(framework));
+  REQUIRE(ut::writeFile(framework + "/Info.plist",
+                        "<plist version=\"1.0\"><dict>"
+                        "<key>CFBundleExecutable</key>"
+                        "<string>../../../outside</string></dict></plist>"));
+  std::vector<exporting::Unit> units;
+  std::string error;
+  CHECK(!exporting::findUnits(app, units, error));
+  CHECK_CONTAINS(error, "is not a file name");
+}
+
+TEST("a resource that cannot be read is an error") {
+  if (geteuid() == 0)
+    SKIP("root reads every file");
+
+  const std::string app = makeApp();
+  REQUIRE(ut::writeFile(app + "/secret", "data", 0));
+  std::vector<exporting::Unit> units;
+  std::string error;
+  CHECK(!exporting::findUnits(app, units, error));
+  CHECK_CONTAINS(error, "unable to read it");
 }

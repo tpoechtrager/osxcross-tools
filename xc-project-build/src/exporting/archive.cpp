@@ -119,8 +119,10 @@ bool matchesProperties(const plist::Value &properties,
 
 // A name that stays in its directory.
 bool isPlainName(const std::string &name) {
+  // A binary property list can have NUL, which ends a name for the system.
   return !name.empty() && name != "." && name != ".." &&
-         name.find('/') == std::string::npos;
+         name.find('/') == std::string::npos &&
+         name.find('\0') == std::string::npos;
 }
 
 } // unnamed namespace
@@ -222,9 +224,20 @@ bool openArchive(const std::string &path, Archive &archive,
     return false;
   }
 
+  if (!archive.scheme.empty() && !isPlainName(archive.scheme)) {
+    error = malformed + ": the scheme is not a name";
+    return false;
+  }
+
   if (archive.scheme.empty()) {
-    archive.scheme = util::getBaseName(archive.app);
-    archive.scheme.resize(archive.scheme.size() - 4);
+    const std::string name = util::getBaseName(archive.app);
+
+    if (!util::endsWith(name, ".app")) {
+      error = malformed + ": it has no app";
+      return false;
+    }
+
+    archive.scheme = name.substr(0, name.size() - 4);
   }
 
   return true;

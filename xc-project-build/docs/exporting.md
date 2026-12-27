@@ -38,6 +38,13 @@ must have. The app and its extensions need a device in common. The methods for t
 profiles with an explicit App ID, not a wildcard. An archive whose `Info.plist` names another app  
 or team than its app is an error; `teamID` chooses a team.
 
+Of several profiles of one name, the export takes the newest one that fits. The app is chosen first,  
+then each extension; not all combinations are tried. Name profiles by UUID if this picks the wrong  
+ones.
+
+The archive must not change while it is exported. The export checks it before it copies it, and does  
+not defend against changes in between.
+
 The profiles are searched in the same places as for a [build](signing.md#provisioning-profiles).  
 Unlike a build, the export does not pick a profile by itself.
 
