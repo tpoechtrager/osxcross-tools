@@ -79,7 +79,24 @@ public:
   AarAdapter(archive::CpioHandler &handler, int64_t time)
       : handler(handler), time(time), failed(false), reading(false) {}
 
+  // The reason if a record was refused.
+  const std::string &getError() const { return error; }
+
   Action entry(const archive::AarEntry &e) override {
+    // The type of a record and the type bits of its mode, if it has any.
+    const uint32_t bits = e.mode & 0170000;
+    const uint32_t wanted = e.isDirectory() ? 0040000
+                            : e.isSymlink() ? 0120000
+                            : e.isRegular() ? 0100000
+                                            : 0;
+
+    if (bits != 0 &&
+        (wanted != 0 ? bits != wanted
+                     : bits == 0040000 || bits == 0120000 || bits == 0100000)) {
+      error = "the type of " + e.path + " does not match its mode";
+      return STOP;
+    }
+
     current = archive::CpioEntry();
     current.name = e.path;
     current.mode = e.mode;
@@ -132,6 +149,7 @@ private:
   archive::CpioHandler &handler;
   int64_t time;
   archive::CpioEntry current;
+  std::string error;
   bool failed;
   bool reading;
 };
@@ -144,12 +162,22 @@ public:
   void start(uint64_t offset) override { reader.start(offset); }
 
   bool feed(const uint8_t *data, size_t size, std::string &error) override {
-    return reader.feed(data, size, error);
+    return reader.feed(data, size, error) && accepted(error);
   }
 
-  bool complete(std::string &error) override { return reader.finish(error); }
+  bool complete(std::string &error) override {
+    return accepted(error) && reader.finish(error);
+  }
 
 private:
+  bool accepted(std::string &error) const {
+    if (adapter.getError().empty())
+      return true;
+
+    error = adapter.getError();
+    return false;
+  }
+
   AarAdapter adapter;
   archive::AarReader reader;
 };
