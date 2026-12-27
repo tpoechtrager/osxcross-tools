@@ -43,6 +43,14 @@ size_t getFixedTableSize(uint32_t keySize, uint32_t valueSize) {
   return roundUp(records * 4, TableUnit);
 }
 
+// Whether nodes of fixed sizes can hold one record in a leaf, also a root, and
+// two in an index node, so that the levels above the leaves get smaller.
+bool fitsFixedSizes(uint64_t keySize, uint64_t valueSize) {
+  const uint64_t space = WriterBlockSize - NodeHeaderSize - TreeInfoSize;
+  return keySize + valueSize + TableUnit <= space &&
+         2 * (keySize + ChildSize) + TableUnit <= space;
+}
+
 // Whether 'count' records with 'bytes' of keys and values fit into a node.
 bool fits(const BTreeKind &kind, uint32_t level, size_t count, size_t bytes,
           bool root) {
@@ -64,6 +72,11 @@ bool fits(const BTreeKind &kind, uint32_t level, size_t count, size_t bytes,
 bool BTreeWriter::add(std::vector<uint8_t> key, std::vector<uint8_t> value,
                       std::string &error) {
   if (kind.keySize != 0) {
+    if (!fitsFixedSizes(kind.keySize, kind.valueSize)) {
+      error = "the records of a B-tree are too large for its nodes";
+      return false;
+    }
+
     if (key.size() != kind.keySize || value.size() != kind.valueSize) {
       error = "a record of a B-tree does not have the size of the tree";
       return false;

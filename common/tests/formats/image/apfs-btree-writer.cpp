@@ -253,3 +253,43 @@ TEST("APFS records that do not fit into a node are refused") {
   BTreeWriter map(getObjectMapKind());
   CHECK(!map.add(Bytes(16), Bytes(8), error));
 }
+
+// A root of 4000 bytes and a table of 64 hold at most 3936 bytes of one
+// record, and two index records with keys of 1960 bytes.
+TEST("an APFS tree with fixed sizes too large for its nodes") {
+  static const struct {
+    uint32_t keySize;
+    uint32_t valueSize;
+    bool fits;
+  } Cases[] = {{16, 3920, true},  {16, 3921, false},
+               {1960, 8, true},   {1961, 8, false},
+               {16, 4100, false}, {2048, 16, false},
+               {0x80000000u, 0x80000000u, false}};
+
+  for (const auto &test : Cases) {
+    ut::Context context(std::to_string(test.keySize) + " and " +
+                        std::to_string(test.valueSize) + " bytes");
+    BTreeWriter tree(BTreeKind(StoragePhysical, image::apfs::OBJECT_MAP, 0,
+                               test.keySize, test.valueSize));
+    std::string error;
+    // The huge sizes would not fit into memory.
+    const size_t keySize = std::min<size_t>(test.keySize, 8192);
+    const size_t valueSize = std::min<size_t>(test.valueSize, 8192);
+    CHECK_EQ(tree.add(Bytes(keySize), Bytes(valueSize), error), test.fits);
+
+    if (!test.fits)
+      continue;
+
+    REQUIRE(tree.add(Bytes(keySize, 1), Bytes(valueSize), error));
+    REQUIRE(tree.add(Bytes(keySize, 2), Bytes(valueSize), error));
+    tree.pack();
+    std::vector<uint64_t> ids;
+
+    for (size_t i = 0; i < tree.nodeCount(); ++i)
+      ids.push_back(i + 1);
+
+    std::vector<Bytes> nodes;
+    tree.build(ids, nodes);
+    CHECK_EQ(nodes.size(), tree.nodeCount());
+  }
+}
