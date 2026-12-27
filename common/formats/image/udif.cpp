@@ -38,6 +38,7 @@ const uint64_t MaxPlistSize = 64u << 20;
 // decompressed.
 const uint64_t MaxDecodedBlock = 64u << 20;
 const size_t TableHeaderSize = 204;
+const size_t TableChecksumField = 64;
 const size_t BlockEntrySize = 40;
 
 bool addOverflows(uint64_t a, uint64_t b) { return a > UINT64_MAX - b; }
@@ -50,7 +51,8 @@ bool compressedType(uint32_t type) {
 } // unnamed namespace
 
 UdifImage::UdifImage(uint64_t cacheBytes)
-    : file(nullptr), diskSize(0), cacheLimit(cacheBytes), cached(0) {}
+    : file(nullptr), diskSize(0), cacheLimit(cacheBytes), masterChecksum(),
+      dataChecksum(), dataForkOffset(0), dataForkLength(0), cached(0) {}
 
 UdifImage::~UdifImage() {}
 
@@ -143,6 +145,7 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
         strtol(item["ID"].string.c_str(), nullptr, 10));
     info.sector = util::readBE64(table + 8);
     info.sectors = util::readBE64(table + 16);
+    info.checksum = udif::getChecksum(table, TableChecksumField);
     const uint64_t base = util::readBE64(table + 24);
     const uint32_t count = util::readBE32(table + 200);
 
@@ -154,6 +157,7 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
     for (uint32_t i = 0; i < count; i++) {
       const uint8_t *entry = table + TableHeaderSize + i * BlockEntrySize;
       UdifBlock block;
+      block.table = static_cast<uint32_t>(tableList.size());
       block.type = util::readBE32(entry);
       block.sector = util::readBE64(entry + 8);
       block.sectors = util::readBE64(entry + 16);
@@ -244,6 +248,10 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
                                SectorSize);
   }
 
+  masterChecksum = udif::getChecksum(koly, udif::MasterChecksumField);
+  dataChecksum = udif::getChecksum(koly, udif::DataChecksumField);
+  dataForkOffset = dataOffset;
+  dataForkLength = dataLength;
   file = &source;
   return true;
 }

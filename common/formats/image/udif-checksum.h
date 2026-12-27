@@ -20,11 +20,30 @@
 // checksums of the tables, big-endian and in the order of the property list.
 
 #include <cstdint>
+#include <string>
 #include <vector>
+
+#include "common/formats/archive/source.h"
+#include "common/formats/image/udif.h"
 
 namespace image {
 
 uint32_t getMasterChecksum(const std::vector<uint32_t> &tables);
+
+enum ChecksumResult {
+  CHECKSUM_VALID,
+  CHECKSUM_INVALID,
+  // The image cannot be checked: it has no checksum or one of another type.
+  CHECKSUM_UNSUPPORTED
+};
+
+// Checks the checksums of an image, those of the tables, the one of the image
+// and that of the data fork, if it has one. Blocks are decoded by 'threads'
+// threads. 'file' is the one that 'image' was opened with. A block that
+// cannot be decoded makes the image invalid; 'error' says which, or why the
+// image cannot be checked.
+ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
+                          unsigned threads, std::string &error);
 
 } // namespace image
 

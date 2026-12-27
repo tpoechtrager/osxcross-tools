@@ -13,10 +13,101 @@
 
 #include "common/formats/image/udif-checksum.h"
 
+#include <algorithm>
+#include <memory>
+
 #include "common/base/util/bytes.h"
+#include "common/base/util/ordered-pool.h"
 #include "common/formats/compress/zlib.h"
 
 namespace image {
+
+namespace {
+
+// The most bytes that one job reads.
+const uint64_t PieceSize = 1u << 20;
+
+class ReadJob : public util::OrderedJob {
+public:
+  ReadJob(const archive::Source &source, uint64_t offset, size_t size,
+          uint32_t table)
+      : source(source), offset(offset), size(size), table(table) {}
+
+  void run() override {
+    data.resize(size);
+    source.read(offset, data.data(), size, error);
+  }
+
+  const archive::Source &source;
+  uint64_t offset;
+  size_t size;
+  uint32_t table;
+  std::vector<uint8_t> data;
+  std::string error;
+};
+
+// The ranges of the disk that count for the checksums, in pieces: the blocks
+// that are not ignored, in the order of the sectors.
+class Pieces {
+public:
+  explicit Pieces(const std::vector<UdifBlock> &blocks)
+      : blocks(blocks), block(0), done(0) {}
+
+  bool next(uint64_t &offset, size_t &size, uint32_t &table) {
+    for (; block < blocks.size(); ++block, done = 0) {
+      const UdifBlock &current = blocks[block];
+      const uint64_t length = current.sectors * SectorSize;
+
+      if (current.type == UDIF_IGNORE || done == length)
+        continue;
+
+      offset = current.sector * SectorSize + done;
+      size = static_cast<size_t>(std::min(PieceSize, length - done));
+      table = current.table;
+      done += size;
+      return true;
+    }
+
+    return false;
+  }
+
+private:
+  const std::vector<UdifBlock> &blocks;
+  size_t block;
+  uint64_t done;
+};
+
+bool isSupported(const udif::Checksum &checksum, std::string &error) {
+  if (checksum.type == 0 || checksum.type == udif::ChecksumCRC32)
+    return true;
+
+  error = "the checksum type " + std::to_string(checksum.type) +
+          " is not supported";
+  return false;
+}
+
+// The CRC-32 of 'length' bytes of 'file' from 'offset'.
+bool getForkChecksum(const archive::Source &file, uint64_t offset,
+                     uint64_t length, uint32_t &checksum,
+                     std::string &error) {
+  std::vector<uint8_t> buffer(static_cast<size_t>(PieceSize));
+  checksum = 0;
+
+  while (length > 0) {
+    const size_t size = static_cast<size_t>(std::min(PieceSize, length));
+
+    if (!file.read(offset, buffer.data(), size, error))
+      return false;
+
+    checksum = compress::crc32(checksum, buffer.data(), size);
+    offset += size;
+    length -= size;
+  }
+
+  return true;
+}
+
+} // unnamed namespace
 
 uint32_t getMasterChecksum(const std::vector<uint32_t> &tables) {
   std::vector<uint8_t> bytes;
@@ -25,6 +116,100 @@ uint32_t getMasterChecksum(const std::vector<uint32_t> &tables) {
     util::appendBE32(bytes, checksum);
 
   return compress::crc32(0, bytes.data(), bytes.size());
+}
+
+ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
+                          unsigned threads, std::string &error) {
+  const std::vector<UdifTable> &tables = image.tables();
+  const udif::Checksum master = image.getMasterChecksum();
+  const udif::Checksum data = image.getDataChecksum();
+  bool any = master.type != 0 || data.type != 0;
+
+  if (!isSupported(master, error) || !isSupported(data, error))
+    return CHECKSUM_UNSUPPORTED;
+
+  for (const UdifTable &table : tables) {
+    if (!isSupported(table.checksum, error))
+      return CHECKSUM_UNSUPPORTED;
+
+    any = any || table.checksum.type != 0;
+  }
+
+  if (!any) {
+    error = "the image has no checksum";
+    return CHECKSUM_UNSUPPORTED;
+  }
+
+  if (master.type != 0) {
+    std::vector<uint32_t> values;
+
+    for (const UdifTable &table : tables) {
+      if (table.checksum.type != 0)
+        values.push_back(table.checksum.value);
+    }
+
+    if (getMasterChecksum(values) != master.value)
+      return CHECKSUM_INVALID;
+  }
+
+  if (data.type != 0) {
+    uint32_t checksum = 0;
+
+    if (!getForkChecksum(file, image.getDataForkOffset(),
+                         image.getDataForkLength(), checksum, error) ||
+        checksum != data.value)
+      return CHECKSUM_INVALID;
+  }
+
+  threads = std::max(threads, 1u);
+  const size_t capacity = 2 * static_cast<size_t>(threads) + 2;
+  util::OrderedPool pool(threads, capacity);
+
+  if (pool.getThreadCount() == 0) {
+    error = "cannot start a thread";
+    return CHECKSUM_UNSUPPORTED;
+  }
+
+  std::vector<uint32_t> checksums(tables.size(), 0);
+  Pieces pieces(image.blocks());
+  size_t inPool = 0;
+  uint64_t offset = 0;
+  size_t size = 0;
+  uint32_t table = 0;
+  bool more = true;
+
+  for (;;) {
+    while (more && inPool < capacity) {
+      more = pieces.next(offset, size, table);
+
+      if (more && pool.submit(std::unique_ptr<util::OrderedJob>(
+                      new ReadJob(image, offset, size, table))))
+        ++inPool;
+    }
+
+    if (inPool == 0)
+      break;
+
+    const std::unique_ptr<util::OrderedJob> result = pool.take();
+    const ReadJob *job = static_cast<const ReadJob *>(result.get());
+    --inPool;
+
+    if (!job || !job->error.empty()) {
+      error = job ? job->error : "cannot get a block";
+      return CHECKSUM_INVALID;
+    }
+
+    uint32_t &checksum = checksums[job->table];
+    checksum = compress::crc32(checksum, job->data.data(), job->size);
+  }
+
+  for (size_t i = 0; i < tables.size(); ++i) {
+    if (tables[i].checksum.type != 0 &&
+        checksums[i] != tables[i].checksum.value)
+      return CHECKSUM_INVALID;
+  }
+
+  return CHECKSUM_VALID;
 }
 
 } // namespace image

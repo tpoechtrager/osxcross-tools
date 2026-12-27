@@ -60,6 +60,7 @@
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
+#include "common/formats/image/udif-checksum.h"
 #include "common/formats/image/udif.h"
 #include "common/formats/resources/app-icon.h"
 #include "common/formats/resources/string-catalog.h"
@@ -204,6 +205,10 @@ FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
     }
 
     disk = &udif;
+
+    // A larger disk, most of it zeros, takes too long for one input.
+    if (diskSize <= (1u << 24))
+      image::verifyUdif(source, udif, 1, error);
   }
 
   std::vector<image::Partition> partitions;

@@ -25,8 +25,10 @@
 #include "common/base/platform/platform.h"
 #include "common/base/udif/trailer.h"
 #include "common/formats/compress/lzfse.h"
+#include "common/formats/compress/zlib.h"
 #include "common/formats/image/gpt-writer.h"
 #include "common/formats/image/partitions.h"
+#include "common/formats/image/udif-checksum.h"
 #include "common/formats/image/udif.h"
 #include "common/tests/harness/fixtures.h"
 #include "common/tests/harness/python.h"
@@ -176,6 +178,21 @@ Bytes expected() {
   return bytes;
 }
 
+image::ChecksumResult verify(const Bytes &image,
+                             std::string *reason = nullptr) {
+  archive::MemorySource file(image);
+  image::UdifImage reader;
+  std::string error;
+  REQUIRE(reader.open(file, error));
+  const image::ChecksumResult result =
+      image::verifyUdif(file, reader, 4, error);
+
+  if (reason)
+    *reason = error;
+
+  return result;
+}
+
 Bytes part(const Bytes &disk, uint64_t sector, uint64_t sectors) {
   return Bytes(disk.begin() + sector * image::SectorSize,
                disk.begin() + (sector + sectors) * image::SectorSize);
@@ -220,6 +237,47 @@ TEST("a disk image with a GPT is read back and checks out") {
   CHECK_EQ(partitions[0].name, "disk image");
   CHECK_EQ(partitions[0].offset, 40u * 512);
   CHECK_EQ(partitions[0].size, VolumeSectors * 512);
+}
+
+TEST("the checksums of a disk image are verified") {
+  const SlowSource source;
+  const image::Disk disk = layOut(volume(source), image::LAYOUT_GPT);
+  Bytes written = write(disk, options(image::UDIF_ZLIB));
+  CHECK_EQ(verify(written), image::CHECKSUM_VALID);
+  CHECK_EQ(verify(write(disk, options(image::UDIF_RAW))),
+           image::CHECKSUM_VALID);
+
+  // A byte of a stored block: of the noise, which is raw.
+  Bytes damaged = written;
+  uint8_t trailer[udif::TrailerSize];
+  memcpy(trailer, &written[written.size() - sizeof(trailer)], sizeof(trailer));
+  damaged[static_cast<size_t>(udif::getDataForkLength(trailer)) - 100] ^= 1;
+  CHECK_EQ(verify(damaged), image::CHECKSUM_INVALID);
+
+  // The master checksum.
+  damaged = written;
+  damaged[damaged.size() - sizeof(trailer) + udif::MasterChecksumField + 11] ^=
+      1;
+  CHECK_EQ(verify(damaged), image::CHECKSUM_INVALID);
+
+  // Another type, and none.
+  damaged = written;
+  damaged[damaged.size() - sizeof(trailer) + udif::MasterChecksumField + 3] = 4;
+  std::string error;
+  CHECK_EQ(verify(damaged, &error), image::CHECKSUM_UNSUPPORTED);
+  CHECK_EQ(error, "the checksum type 4 is not supported");
+
+  // A checksum of the data fork, which the writer does not set.
+  damaged = written;
+  const size_t fork =
+      static_cast<size_t>(udif::getDataForkLength(trailer));
+  udif::setChecksumCRC32(&damaged[damaged.size() - sizeof(trailer)],
+                         udif::DataChecksumField,
+                         compress::crc32(0, damaged.data(), fork));
+  CHECK_EQ(verify(damaged), image::CHECKSUM_VALID);
+  udif::setChecksumCRC32(&damaged[damaged.size() - sizeof(trailer)],
+                         udif::DataChecksumField, 1);
+  CHECK_EQ(verify(damaged), image::CHECKSUM_INVALID);
 }
 
 TEST("a disk image without a partition map") {

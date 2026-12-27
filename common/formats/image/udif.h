@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "common/base/platform/platform.h"
+#include "common/base/udif/trailer.h"
 #include "common/formats/archive/source.h"
 
 namespace image {
@@ -64,6 +65,7 @@ struct UdifBlock {
   uint64_t sectors;
   uint64_t offset;
   uint64_t length;
+  uint32_t table; // the index in tables()
 };
 
 // One block table, which belongs to one partition of the disk (or to the
@@ -73,6 +75,8 @@ struct UdifTable {
   int32_t id;
   uint64_t sector;
   uint64_t sectors;
+  // Of its blocks, see udif-checksum.h.
+  udif::Checksum checksum;
 };
 
 class UdifImage : public archive::Source {
@@ -93,8 +97,15 @@ public:
   bool open(const archive::Source &file, std::string &error,
             bool *unsupported = nullptr);
 
+  // In the order of the property list.
   const std::vector<UdifTable> &tables() const { return tableList; }
+  // In the order of their sectors.
   const std::vector<UdifBlock> &blocks() const { return blockList; }
+  // The checksums of the trailer and the place of the data fork in the file.
+  udif::Checksum getMasterChecksum() const { return masterChecksum; }
+  udif::Checksum getDataChecksum() const { return dataChecksum; }
+  uint64_t getDataForkOffset() const { return dataForkOffset; }
+  uint64_t getDataForkLength() const { return dataForkLength; }
 
   // The size of the disk in bytes: the end of the last block.
   uint64_t size() const override { return diskSize; }
@@ -117,6 +128,10 @@ private:
   std::vector<UdifBlock> blockList; // sorted by sector
   uint64_t diskSize;
   uint64_t cacheLimit;
+  udif::Checksum masterChecksum;
+  udif::Checksum dataChecksum;
+  uint64_t dataForkOffset;
+  uint64_t dataForkLength;
 
   // The decoded blocks that were used last, the newest at the front.
   mutable platform::Mutex mutex;
