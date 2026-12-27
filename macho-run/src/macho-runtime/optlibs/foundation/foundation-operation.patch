@@ -4,7 +4,7 @@
  //  Copyright (c) 2014 Apportable. All rights reserved.
  //
  
-+// Changed by macho-run, 2026-12-23: the completion block is released.
++// Changed by macho-run, 2026-12-26: the completion block is released.
 +
  #import <Foundation/NSOperation.h>
  #include "CFOnce.h"
