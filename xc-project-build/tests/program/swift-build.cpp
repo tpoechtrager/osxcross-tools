@@ -943,6 +943,59 @@ TEST("the module maps after a build with another MODULEMAP_FILE") {
   }
 }
 
+TEST("a script writes the module map of a framework") {
+  const std::string script = "49ADFD9357647652FD377BC4,";
+  const struct {
+    const char *setting;
+    const char *file;
+    const char *before; // the phase after the script; empty for the last one
+  } cases[] = {
+      {"MODULEMAP_FILE", "module.modulemap", "EA46E77D1865A54069CF8FAD,"},
+      {"MODULEMAP_FILE", "module.modulemap", ""},
+      {"MODULEMAP_PRIVATE_FILE", "module.private.modulemap",
+       "EA46E77D1865A54069CF8FAD,"},
+      {"MODULEMAP_PRIVATE_FILE", "module.private.modulemap", ""},
+  };
+
+  for (const auto &each : cases) {
+    const std::string before = each.before;
+    ut::Context context(each.setting + (" " + before));
+    const std::string dir = harness::copyProject("swift-mixed");
+    const std::string project = dir + "/swift-mixed.xcodeproj/project.pbxproj";
+    edit(project, "headers.txt", "gen/./a.modulemap");
+    edit(project, "shellScript = \"ls", "shellScript = \"echo v1 > "
+                                        "$SCRIPT_OUTPUT_FILE_0\\nls");
+    edit(project, "Headers\\\" > \\\"$SCRIPT_OUTPUT_FILE_0\\\"", "\\\"");
+
+    if (!before.empty()) {
+      edit(project, script, "");
+      edit(project, before, script + " " + before);
+    }
+
+    Args args = DebugArm64;
+    args.push_back(each.setting +
+                   std::string("=build/swift-mixed.build/Debug/Fw.build/"
+                               "DerivedSources/x/../gen/a.modulemap"));
+    const ut::RunResult result = build(dir, "Fw", args);
+
+    // A cycle in Xcode 27.3.
+    if (before.empty()) {
+      CHECK_EQ(result.exitCode, 65);
+      CHECK_CONTAINS(result.out, "/gen/a.modulemap', but a script phase after "
+                                 "Compile Sources writes it");
+      continue;
+    }
+
+    REQUIRE(result.exitCode == 0);
+    CHECK(!hasSteps(build(dir, "Fw", args).out));
+    edit(project, "echo v1", "echo v2");
+    CHECK_EQ(getCompiled(build(dir, "Fw", args).out), "Fw arm64;");
+    CHECK_CONTAINS(getContent(dir + "/build/Debug/Fw.framework/Modules/" +
+                              each.file),
+                   "v2\n");
+  }
+}
+
 TEST("a C source takes the place of a Swift source for one build") {
   const std::string dir = harness::copyProject("swift") + "/Dep";
   const std::string project = dir + "/Dep.xcodeproj/project.pbxproj";

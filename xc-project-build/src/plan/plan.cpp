@@ -2307,11 +2307,55 @@ struct Planner {
     return false;
   }
 
+  // An absolute path without "." and ".."; a relative one is in SRCROOT.
+  // Steps find each other by the paths of their files, so that those of
+  // settings and of script phases have to be the same.
+  std::string getSourcePath(const std::string &path) const {
+    return platform::getAbsolutePath(
+        path[0] == '/' ? path : util::joinPath(table.get("SRCROOT"), path));
+  }
+
   std::string getModuleMapPath(const std::string &setting) const {
     const std::string file = table.get(setting);
-    return file.empty() || file[0] == '/'
-               ? file
-               : util::joinPath(table.get("SRCROOT"), file);
+    return file.empty() ? file : getSourcePath(file);
+  }
+
+  // A script phase can write the module map of the project. No other step runs
+  // together with a script, so that those that read the map come after it.
+  void moveModuleMaps() {
+    if (moduleMaps.empty())
+      return;
+
+    for (const char *setting : {"MODULEMAP_FILE", "MODULEMAP_PRIVATE_FILE"}) {
+      const std::string source = getModuleMapPath(setting);
+      const auto has = [&source](const std::vector<std::string> &paths) {
+        return std::find(paths.begin(), paths.end(), source) != paths.end();
+      };
+      bool compiled = false;
+
+      for (auto step = steps.begin(); step != steps.end(); ++step) {
+        compiled |= isCompile(*step);
+
+        if (step->kind != "PhaseScriptExecution" || !has(step->outputs))
+          continue;
+
+        // A cycle in Xcode 27.3.
+        if (compiled) {
+          addError(target.name, "the sources need '" + source +
+                                    "', but a script phase after Compile "
+                                    "Sources writes it");
+          return;
+        }
+
+        std::stable_partition(steps.begin(), step + 1,
+                              [&has](const Step &each) {
+                                return (each.kind != "Concatenate" &&
+                                        each.kind != "Copy") ||
+                                       !has(each.inputs);
+                              });
+        break;
+      }
+    }
   }
 
   // The module maps of a framework with DEFINES_MODULE: those of the project
@@ -2774,9 +2818,7 @@ struct Planner {
     if (expanded.empty())
       return expanded;
 
-    return platform::getAbsolutePath(
-        expanded[0] == '/' ? expanded
-                           : util::joinPath(table.get("SRCROOT"), expanded));
+    return getSourcePath(expanded);
   }
 
   // The files that a file list (.xcfilelist) of a script phase names, one in
@@ -3230,6 +3272,12 @@ struct Planner {
     step.afterChanges = true;
   }
 
+  static bool isCompile(const Step &step) {
+    return step.kind == "CompileC" || step.kind == SwiftCompileKind ||
+           step.kind == SwiftVerificationKind ||
+           util::startsWith(step.kind, "Analyze");
+  }
+
   // Compiling waits for the header maps and the headers of the target.
   void addHeaderInputs() {
     std::vector<std::string> headers;
@@ -3284,9 +3332,7 @@ struct Planner {
     const std::string overlay = getOverlayPath();
 
     for (Step &step : steps) {
-      if (step.kind != "CompileC" && step.kind != SwiftCompileKind &&
-          step.kind != SwiftVerificationKind &&
-          !util::startsWith(step.kind, "Analyze"))
+      if (!isCompile(step))
         continue;
 
       append(step.inputs, headers);
@@ -3902,6 +3948,7 @@ struct Planner {
       touchWrapper();
     }
 
+    moveModuleMaps();
     addHeaderInputs();
     checkSwiftHeaders();
   }
