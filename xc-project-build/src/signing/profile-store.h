@@ -67,10 +67,19 @@ enum ProfileResult {
   PROFILE_ERROR
 };
 
-// Selects the profile: of those for the platform, team and bundle identifier
-// that have not expired (and, with a specifier or UUID, have that name or
-// UUID), the one made last, then the one with the smallest UUID. With both a
-// specifier and a UUID, the two must select the same profile.
+// The team that the specifier "TEAM/name" names, else empty.
+std::string getSpecifierTeam(const std::string &specifier);
+
+// The profiles for the platform, team and bundle identifier that have not
+// expired (and, with a specifier or UUID, have that name or UUID; with both,
+// both), the one made last first, then the smallest UUID first. A specifier
+// that names another team than the request is an error.
+ProfileResult findProfiles(const ProfileStore &store,
+                           const ProfileRequest &request,
+                           std::vector<profile::Profile> &candidates,
+                           std::string &error);
+
+// The first one of findProfiles().
 ProfileResult selectProfile(const ProfileStore &store,
                             const ProfileRequest &request,
                             profile::Profile &selected, std::string &error);

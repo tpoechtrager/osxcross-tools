@@ -14,6 +14,7 @@
 #include "exporting/sign.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 #include "common/base/platform/platform.h"
@@ -21,10 +22,12 @@
 #include "common/base/util/text.h"
 #include "common/codesign/profile/match.h"
 #include "common/crypto/x509/x509.h"
+#include "exporting/signed-entitlements.h"
 #include "exporting/tree.h"
 #include "signing/entitlements.h"
 #include "signing/identity.h"
 #include "signing/profile-store.h"
+#include "signing/provider.h"
 
 namespace exporting {
 
@@ -41,6 +44,29 @@ struct Item {
   std::string identity;
   plist::Value entitlements;
 };
+
+// The marker of Apple's that a certificate for the method has: that of
+// development, distribution or Developer ID certificates.
+std::string getCertificateMarker(Method method, bool macOS) {
+  const std::string arc = "1.2.840.113635.100.6.1.";
+
+  switch (method) {
+  case DEBUGGING:
+  case MAC_APPLICATION:
+    return arc + (macOS ? "12" : "2");
+  case DEVELOPER_ID:
+    return arc + "13";
+  default:
+    return arc + (macOS ? "7" : "4");
+  }
+}
+
+// An App Store profile names one application, not a wildcard.
+bool hasExplicitAppID(const profile::Profile &profile, bool macOS) {
+  const std::string &appID =
+      profile.entitlements[profile::getAppIDKey(macOS)].string;
+  return !appID.empty() && appID.find('*') == std::string::npos;
+}
 
 std::string getDefaultSelector(Method method) {
   switch (method) {
@@ -127,6 +153,8 @@ private:
   const bool macOS;
   std::vector<Item> items; // the app last
   std::string selector;
+  std::string identity;    // what codesign gets for all code
+  std::string fingerprint; // of its certificate
 
   bool fail(const std::string &message) {
     error = message;
@@ -157,6 +185,12 @@ private:
            !codesign.verify(unit.path, /*deep=*/false, error)))
         return false;
 
+      // codesign shows one representation of one architecture only.
+      if (item.old.isSigned &&
+          !readSignedEntitlements(unit.executable, item.old.entitlements,
+                                  error))
+        return false;
+
       items.push_back(item);
     }
 
@@ -165,9 +199,18 @@ private:
 
   bool findTeam() {
     const Item &app = items.back();
+    const std::string signedTeam = getTeam(app.old);
+    const std::string &archiveTeam = request.archive.team;
+
+    if (request.options.teamID.empty() && !signedTeam.empty() &&
+        !archiveTeam.empty() && signedTeam != archiveTeam)
+      return fail("The archive names the team " + archiveTeam +
+                  ", but the app is signed by " + signedTeam +
+                  ". teamID chooses one.");
+
     result.team = !request.options.teamID.empty() ? request.options.teamID
-                  : !app.old.team.empty()         ? app.old.team
-                                                  : request.archive.team;
+                  : !signedTeam.empty()           ? signedTeam
+                                                  : archiveTeam;
     return result.team.empty() ? fail("No Team Found in Archive") : true;
   }
 
@@ -205,7 +248,8 @@ private:
     typed.rejected = store.rejected;
 
     for (const profile::Profile &candidate : store.profiles) {
-      if (fitsMethod(profile::getType(candidate), method))
+      if (fitsMethod(profile::getType(candidate), method) &&
+          (!isAppStore(method) || hasExplicitAppID(candidate, macOS)))
         typed.profiles.push_back(candidate);
     }
 
@@ -292,28 +336,94 @@ private:
       return fail("The method \"" + request.options.methodName +
                   "\" needs a certificate, not an ad hoc signature.");
 
-    if (!resolveProfiles())
+    if (!resolveProfiles() || !checkDevices() || !resolveIdentity())
       return false;
 
     for (Item &item : items) {
-      item.identity = selector;
-
-      if (item.provisioned && selector != "-") {
-        signing::IdentityRequest identity;
-        identity.selector = selector;
-        identity.keychains = request.keychains;
-        identity.profile = &item.profile;
-        identity.macOS = macOS;
-
-        if (!signing::resolveIdentity(identity, item.identity, error))
-          return false;
-      }
+      item.identity = identity;
 
       if (!resolveEntitlements(item))
         return false;
     }
 
     return true;
+  }
+
+  // The app and its extensions must run on a common device; those for the
+  // watch run on another one.
+  bool checkDevices() {
+    std::map<std::string, std::vector<std::string>> devices;
+
+    for (const Item &item : items) {
+      if (!item.provisioned || item.profile.devices.empty())
+        continue;
+
+      const auto found = devices.find(item.info.sdkPlatform);
+
+      if (found == devices.end()) {
+        devices[item.info.sdkPlatform] = item.profile.devices;
+        continue;
+      }
+
+      std::vector<std::string> common;
+
+      for (const std::string &device : found->second) {
+        if (signing::shareDevice({device}, item.profile.devices))
+          common.push_back(device);
+      }
+
+      if (common.empty())
+        return fail("The provisioning profiles of the app and its "
+                    "extensions have no device in common.");
+
+      found->second = common;
+    }
+
+    return true;
+  }
+
+  // One identity for all code, which all profiles have the certificate of.
+  bool resolveIdentity() {
+    identity = selector;
+
+    if (selector == "-")
+      return true;
+
+    profile::Profile shared;
+    bool provisioned = false;
+
+    for (const Item &item : items) {
+      if (!item.provisioned)
+        continue;
+
+      if (!provisioned) {
+        shared = item.profile;
+        provisioned = true;
+        continue;
+      }
+
+      std::vector<util::Bytes> common;
+
+      for (const util::Bytes &der : shared.certificates) {
+        const std::vector<util::Bytes> &other = item.profile.certificates;
+
+        if (std::find(other.begin(), other.end(), der) != other.end())
+          common.push_back(der);
+      }
+
+      shared.certificates = common;
+    }
+
+    if (provisioned && shared.certificates.empty())
+      return fail("The provisioning profiles have no certificate in common.");
+
+    signing::IdentityRequest wanted;
+    wanted.selector = selector;
+    wanted.keychains = request.keychains;
+    wanted.profile = provisioned ? &shared : nullptr;
+    wanted.team = result.team;
+    wanted.macOS = macOS;
+    return signing::resolveIdentity(wanted, identity, fingerprint, error);
   }
 
   bool resolveEntitlements(Item &item) {
@@ -451,29 +561,6 @@ private:
     return true;
   }
 
-  static bool isEqual(const plist::Value &a, const plist::Value &b) {
-    if (a.type != b.type)
-      return false;
-
-    if (a.type == plist::Value::DICT) {
-      if (a.size() != b.size())
-        return false;
-
-      for (size_t i = 0; i < a.size(); ++i) {
-        if (!isEqual(a.values[i], b[a.keys[i].c_str()]))
-          return false;
-      }
-
-      return true;
-    }
-
-    plist::Value left = plist::makeDict();
-    plist::Value right = plist::makeDict();
-    left.set("v", a);
-    right.set("v", b);
-    return plist::writeXML(left) == plist::writeXML(right);
-  }
-
   // codesign writes a team only for certificates of Apple's; for others, it
   // is the organizational unit of the certificate.
   static std::string getTeam(const Signature &signature) {
@@ -490,6 +577,35 @@ private:
 
   // codesign --verify does not say whether the profile fits what was
   // signed, so that is compared here.
+  // Every piece of code has the identity that was chosen, with a
+  // certificate of the class that the method needs.
+  bool checkSigner(const Item &item) {
+    if (selector == "-")
+      return true;
+
+    Signature signature;
+    x509::Certificate certificate;
+    std::string problem;
+
+    if (!codesign.read(item.unit.path, signature, error))
+      return false;
+
+    const std::string name = getName(item);
+
+    if (!x509::parseCertificate(signature.certificate, certificate,
+                                problem) ||
+        x509::getFingerprint(certificate) != fingerprint)
+      return fail(name + " was not signed with the chosen certificate");
+
+    if (!certificate.extensions.count(
+            getCertificateMarker(request.options.method, macOS)))
+      return fail("The certificate '" + certificate.commonName +
+                  "' is not of the kind that the method \"" +
+                  request.options.methodName + "\" needs.");
+
+    return true;
+  }
+
   bool checkResult() {
     const std::string &app = items.back().unit.path;
 
@@ -497,6 +613,9 @@ private:
       return false;
 
     for (const Item &item : items) {
+      if (!checkSigner(item))
+        return false;
+
       if (!item.unit.provisionable)
         continue;
 
@@ -514,7 +633,9 @@ private:
       const std::string name = getName(item);
 
       if (!signature.isSigned ||
-          !isEqual(signature.entitlements, item.entitlements))
+          !readSignedEntitlements(item.unit.executable,
+                                  product.signature.entitlements, error) ||
+          !isSameValue(product.signature.entitlements, item.entitlements))
         return fail(name + ": the signature does not have the entitlements "
                            "that were asked for");
 
@@ -524,12 +645,11 @@ private:
         return fail(name + " was signed by team '" + team + "', not '" +
                     result.team + "'");
 
-      if (item.provisioned) {
-        if (signature.identifier != item.info.bundleID)
-          return fail(name + ": the signature's identifier '" +
-                      signature.identifier + "' is not the bundle "
-                      "identifier");
+      if (signature.identifier != item.info.bundleID)
+        return fail(name + ": the signature's identifier '" +
+                    signature.identifier + "' is not the bundle identifier");
 
+      if (item.provisioned) {
         const std::vector<util::Bytes> &allowed = item.profile.certificates;
 
         if (std::find(allowed.begin(), allowed.end(),

@@ -11,6 +11,9 @@
  *  exception for OpenSSL; see xc-project-build/COPYING.               *
  ***********************************************************************/
 
+#include <sys/stat.h>
+#include "common/tests/harness/openssl.h"
+#include "common/base/util/text.h"
 #include "signing/identity.h"
 
 #include "common/base/util/file.h"
@@ -41,26 +44,40 @@ struct Fixture {
   void addKey(const std::string &kind) {
     std::string pem;
     REQUIRE(ut::readFile(pki + "/" + kind + "-identity.pem", pem));
-    REQUIRE(ut::writeFile(keys + "/" + kind + ".pem", pem));
+    const std::string file = keys + "/" + kind + ".pem";
+    REQUIRE(ut::writeFile(file, pem, 0600));
+    struct stat info;
+    REQUIRE(stat(file.c_str(), &info) == 0);
+    CHECK_EQ(info.st_mode & 0777, 0600u);
   }
 
-  // The SHA-1 of the certificate of a kind.
+  // The SHA-1 of the certificate of a kind, as openssl computes it.
   std::string fingerprint(const std::string &kind) {
-    std::string pem;
-    REQUIRE(ut::readFile(pki + "/" + kind + ".pem", pem));
-    std::vector<std::pair<std::string, util::Bytes>> blocks;
-    std::string error;
-    REQUIRE(x509::parsePEM(pem, blocks, error));
-    x509::Certificate certificate;
-    REQUIRE(x509::parseCertificate(blocks.front().second, certificate, error));
-    return x509::getFingerprint(certificate);
+    const ut::RunResult result = harness::runOpenSSL(
+        {"x509", "-in", pki + "/" + kind + ".pem", "-noout", "-fingerprint",
+         "-sha1"});
+    const size_t start = result.out.find('=');
+    REQUIRE(result.exitCode == 0 && start != std::string::npos);
+    std::string hex;
+
+    for (size_t i = start + 1; i < result.out.size(); ++i) {
+      if (std::isxdigit(static_cast<unsigned char>(result.out[i])))
+        hex += result.out[i];
+    }
+
+    return util::asciiLower(hex);
   }
 
   std::string resolve(const std::string &selector) {
-    std::string argument, error;
+    std::string argument, found, error;
     request.selector = selector;
-    return signing::resolveIdentity(request, argument, error) ? argument
-                                                              : error;
+
+    if (!signing::resolveIdentity(request, argument, found, error))
+      return error;
+
+    CHECK_EQ(argument == selector ? argument : util::asciiLower(argument),
+             argument == selector ? selector : util::asciiLower(found));
+    return argument == selector ? argument : util::asciiLower(argument);
   }
 
   std::string pki, keys;
@@ -104,4 +121,30 @@ TEST("the keychains of the codesign flags") {
   CHECK(signing::getKeychains({"--timestamp=none", "--keychain", "a",
                                "--keychain=b", "--keychain"}) ==
         std::vector<std::string>({"a", "b"}));
+}
+
+TEST("the team of the certificate") {
+  Fixture f;
+  f.addCertificate("development");
+  f.addKey("development");
+  f.request.team = "TEAM123456";
+  CHECK_EQ(f.resolve("Apple Development"), f.fingerprint("development"));
+  f.request.team = "OTHER99999";
+  CHECK_CONTAINS(f.resolve("Apple Development"), "is not of the team");
+}
+
+TEST("flags that override what a profile decides") {
+  for (const char *flag :
+       {"--sign", "-s", "-fs", "--sig=-", "--identifier", "-i",
+        "--entitlements=x", "--preserve-metadata", "--remove-signature",
+        "--force-library-entitlements", "-d", "--prefix"}) {
+    ut::Context context(flag);
+    CHECK_EQ(signing::findOverridingFlag({"--force", flag, "value"}), flag);
+  }
+
+  CHECK_EQ(signing::findOverridingFlag(
+               {"--force", "--deep", "--der", "--keychain", "-s", "-o",
+                "runtime", "--options", "-i", "--timestamp=none", "-v",
+                "--requirements=x", "-r", "--sign"}),
+           "");
 }

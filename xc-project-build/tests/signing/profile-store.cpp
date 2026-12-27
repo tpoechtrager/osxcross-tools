@@ -12,7 +12,10 @@
  ***********************************************************************/
 
 #include "signing/profile-store.h"
+#include "signing/provider.h"
 
+#include <unistd.h>
+#include <sys/stat.h>
 #include <ctime>
 
 #include "common/base/util/file.h"
@@ -161,4 +164,61 @@ TEST("unusable files are listed, not used") {
   CHECK(!signing::loadProfiles({ut::tmpDir() + "/absent"}, {}, f.trust, 0,
                                none, error));
   CHECK_CONTAINS(error, "no such provisioning profile or directory");
+}
+
+TEST("expiry, another team and unusable files") {
+  Fixture f;
+  f.add("a.mobileprovision", options("Old", "AAAA", "10"));
+  REQUIRE(mkfifo((ut::tmpDir() + "/fifo.mobileprovision").c_str(), 0600) ==
+          0);
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/large.mobileprovision", ""));
+  REQUIRE(truncate((ut::tmpDir() + "/large.mobileprovision").c_str(),
+                   static_cast<off_t>(1) << 40) == 0);
+  const signing::ProfileStore store = f.load({ut::tmpDir()});
+  CHECK_EQ(store.rejected.size(), 2u);
+  REQUIRE(store.profiles.size() == 1);
+  profile::Profile selected;
+  std::string error;
+
+  signing::ProfileRequest wanted = request();
+  wanted.now = store.profiles.front().expires - 1;
+  CHECK_EQ(signing::selectProfile(store, wanted, selected, error),
+           signing::PROFILE_FOUND);
+  wanted.now = store.profiles.front().expires;
+  CHECK_EQ(signing::selectProfile(store, wanted, selected, error),
+           signing::PROFILE_NONE);
+
+  // The team of the specifier against DEVELOPMENT_TEAM.
+  wanted = request();
+  wanted.team = "OTHER99999";
+  wanted.specifier = "TEAM123456/Old";
+  CHECK_EQ(signing::selectProfile(store, wanted, selected, error),
+           signing::PROFILE_ERROR);
+  CHECK_CONTAINS(error, "but DEVELOPMENT_TEAM is OTHER99999");
+}
+
+TEST("the profile of a copied bundle") {
+  Fixture f;
+  std::vector<std::string> all = options("Ext", "AAAA", "1");
+  all.insert(all.end(), {"--device", "0001"});
+  f.add("embedded.mobileprovision", all);
+  const std::string bundle = ut::tmpDir() + "/E.appex";
+  REQUIRE(ut::makeDirs(bundle));
+  std::string data;
+  REQUIRE(ut::readFile(ut::tmpDir() + "/embedded.mobileprovision", data));
+  REQUIRE(ut::writeFile(bundle + "/embedded.mobileprovision", data));
+  const int64_t now = static_cast<int64_t>(time(nullptr));
+  std::string error;
+  // The profile has no certificate of the identity.
+  CHECK(!signing::checkEmbeddedProfile(bundle, true, "00", {}, f.trust, now,
+                                       error));
+  CHECK_CONTAINS(error, "cannot be signed again");
+  CHECK(signing::checkEmbeddedProfile(bundle, false, "", {}, f.trust, now,
+                                      error));
+  CHECK(!signing::checkEmbeddedProfile(bundle, false, "", {"other"}, f.trust,
+                                       now, error));
+  CHECK_CONTAINS(error, "no device in common");
+  // A bundle without a profile has nothing to check.
+  CHECK(signing::checkEmbeddedProfile(ut::tmpDir() + "/none", true, "00", {},
+                                      f.trust, now, error));
 }

@@ -24,9 +24,10 @@ namespace harness {
 
 struct SignedArchive {
   // Writes the PKI, the keychain directory 'keys' with the development and
-  // the distribution identity, the profiles "dev", "adhoc" and "store" of
-  // org.example.* in 'profiles' and the archive of the app org.example.a with
-  // the extension PlugIns/S.appex and a framework.
+  // the distribution identity, the profiles "dev", "adhoc" and "wildstore" of
+  // org.example.*, "store" of the app and "store.s" of the extension in
+  // 'profiles' and the archive of the app org.example.a with the extension
+  // PlugIns/S.appex and a framework.
   //
   // For macOS, the app has neither of the two. 'keys' also gets the Developer
   // ID and the Mac installer identity, and the profiles are "dev" and "store".

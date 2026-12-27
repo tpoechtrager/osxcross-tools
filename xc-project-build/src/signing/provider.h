@@ -17,6 +17,7 @@
 // The provisioning profile and identity of the targets of a build.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,9 @@ struct TargetRequest {
   // The entitlements without a profile; on macOS they decide whether the
   // product needs one.
   plist::Value entitlements;
+  // Whether the profile allows the entitlements of the product; an empty
+  // function allows every profile.
+  std::function<bool(const profile::Profile &, std::string &)> authorize;
 };
 
 struct TargetProfile {
@@ -46,6 +50,8 @@ struct TargetProfile {
   bool found;
   profile::Profile profile;
   std::string identity; // what codesign gets for --sign
+  std::string fingerprint; // of its certificate, if it was looked up
+  std::string team;        // of the target, may be empty
   std::string warning;  // "warning: ..." for the log, or empty
   std::string error;    // the build cannot sign the target
 };
@@ -59,7 +65,8 @@ public:
            const profile::TrustSettings &trust, int64_t now,
            bool resolveIdentities);
 
-  // The profile of an app, app extension or XPC service that is signed. A
+  // The profile of an app, app extension or XPC service that is signed: the
+  // newest one that fits, has an identity and allows the entitlements. A
   // profile that the settings name must be there and suitable. Without one, a
   // suitable installed one is used if CODE_SIGN_STYLE is not Manual and the
   // product needs one: always on the platforms other than macOS, on macOS only
@@ -67,6 +74,9 @@ public:
   // signed without it, with a warning, or with
   // PROVISIONING_PROFILE_REQUIRED=YES is an error.
   TargetProfile resolve(const TargetRequest &request);
+
+  // The devices of "-destination id=", which a profile must have.
+  std::vector<std::string> destinationDevices;
 
 private:
   std::vector<std::string> named;
@@ -77,6 +87,21 @@ private:
   std::string loadError;
   ProfileStore store;
 };
+
+// The profile that a bundle which was copied into a product has embedded, if
+// it has one. With resigned, the copy is signed again, so that its profile
+// must have the certificate of 'fingerprint' (empty: an ad hoc signature, or
+// one that was not looked up). With devices of the profile of the product,
+// one of them must be in the embedded profile.
+bool checkEmbeddedProfile(const std::string &bundle, bool resigned,
+                          const std::string &fingerprint,
+                          const std::vector<std::string> &devices,
+                          const profile::TrustSettings &trust, int64_t now,
+                          std::string &error);
+
+// Whether two profiles with these devices have one in common.
+bool shareDevice(const std::vector<std::string> &a,
+                 const std::vector<std::string> &b);
 
 // The trust of the profiles: Apple's roots. Tests build a program with theirs.
 profile::TrustSettings getProfileTrust();

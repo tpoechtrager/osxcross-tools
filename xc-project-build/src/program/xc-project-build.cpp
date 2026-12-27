@@ -18,7 +18,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
-#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
@@ -673,10 +672,21 @@ void addProvisioned(const settings::Table &table,
 
 // The provisioning profiles of a run.
 signing::Provider makeProvider(const Options &options, bool identities) {
-  return signing::Provider(
+  signing::Provider provider(
       signing::getNamedProfilePaths(options.provisioningProfilePaths),
       signing::getProfileTrust(), static_cast<int64_t>(time(nullptr)),
       identities);
+
+  for (const std::string &destination : options.destinations) {
+    std::istringstream keys(destination);
+
+    for (std::string key; std::getline(keys, key, ',');) {
+      if (util::startsWith(key, "id="))
+        provider.destinationDevices.push_back(key.substr(3));
+    }
+  }
+
+  return provider;
 }
 
 bool makeTargets(const project::Container &container,
@@ -1344,9 +1354,7 @@ int runExportArchive(const Options &options) {
     if (setting.first != "OTHER_CODE_SIGN_FLAGS")
       continue;
 
-    std::istringstream words(setting.second);
-    flags.assign(std::istream_iterator<std::string>(words),
-                 std::istream_iterator<std::string>());
+    flags = settings::splitList(setting.second);
   }
 
   const char *timestamp =

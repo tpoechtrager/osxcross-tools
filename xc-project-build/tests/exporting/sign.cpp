@@ -59,6 +59,11 @@ struct Fixture : harness::SignedArchive {
             {"Applications/A.app/PlugIns/S.appex", name}};
   }
 
+  std::map<std::string, std::string> store() {
+    return {{"org.example.a", "store"},
+            {"Applications/A.app/PlugIns/S.appex", "store.s"}};
+  }
+
   std::string error;
   exporting::SignResult result;
 };
@@ -104,7 +109,7 @@ TEST("an export for debugging and for the App Store") {
             .signature.entitlements["get-task-allow"]
             .boolean);
 
-  if (!f.run("app-store-connect", f.both("store")))
+  if (!f.run("app-store-connect", f.store()))
     FAIL(f.error);
 
   CHECK(!f.result.products.back()
@@ -123,7 +128,7 @@ TEST("exports that fail before anything is signed") {
   mapping["org.example.typo"] = "adhoc";
   CHECK(!f.run("release-testing", mapping));
   CHECK_CONTAINS(f.error, "'org.example.typo'");
-  CHECK(!f.run("app-store-connect", f.both("store"), "-"));
+  CHECK(!f.run("app-store-connect", f.store(), "-"));
   CHECK_CONTAINS(f.error, "needs a certificate");
   CHECK(!f.run("release-testing", f.both("adhoc"), "-"));
   CHECK_CONTAINS(f.error, "requires a provisioning profile");
@@ -140,4 +145,49 @@ TEST("an archive whose code was changed is not signed again") {
   REQUIRE(ut::writeFile(app + "/A", code, 0755));
   CHECK(!f.run("release-testing", f.both("adhoc")));
   CHECK_CONTAINS(f.error, "codesign failed");
+}
+
+TEST("an App Store export needs explicit application identifiers") {
+  Fixture f;
+  CHECK(!f.run("app-store-connect", f.both("wildstore")));
+  CHECK_CONTAINS(f.error, "No \"iOS App Store\" profiles");
+}
+
+TEST("the app and its extension need a device in common") {
+  Fixture f;
+  f.addProfile("other", "org.example.a.s", "distribution",
+               {"--device", "0002"});
+  CHECK(!f.run("release-testing",
+               {{"org.example.a", "adhoc"}, {"org.example.a.s", "other"}}));
+  CHECK_CONTAINS(f.error, "no device in common");
+}
+
+TEST("all code is signed with one identity") {
+  Fixture f;
+  std::string identity;
+  REQUIRE(ut::readFile(f.pki + "/iphone-distribution-identity.pem",
+                       identity));
+  REQUIRE(ut::writeFile(f.keys + "/iphone.pem", identity, 0600));
+
+  // Both certificates have this text; the profiles have only one of them.
+  if (!f.run("release-testing", f.both("adhoc"), "Test Org"))
+    FAIL(f.error);
+
+  exporting::Codesign codesign(UT_CODESIGN, f.work);
+  const std::string app = f.result.products.back().path;
+  exporting::Signature framework;
+  std::string error;
+  REQUIRE(codesign.read(app + "/Frameworks/F.framework", framework, error));
+  CHECK(framework.certificate ==
+        f.result.products.back().signature.certificate);
+}
+
+TEST("teams that contradict each other") {
+  Fixture f;
+  std::string info;
+  REQUIRE(ut::readFile(f.path + "/Info.plist", info));
+  info.replace(info.find("TEAM123456"), 10, "OTHER99999");
+  REQUIRE(ut::writeFile(f.path + "/Info.plist", info));
+  CHECK(!f.run("release-testing", f.both("adhoc")));
+  CHECK_CONTAINS(f.error, "The archive names the team OTHER99999");
 }

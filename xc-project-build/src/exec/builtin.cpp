@@ -14,6 +14,8 @@
 
 #include "exec/builtin.h"
 
+#include <ctime>
+#include <sstream>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -32,6 +34,7 @@
 #include "exec/resources.h"
 #include "exec/swift.h"
 #include "xcframework/xcframework.h"
+#include "signing/provider.h"
 
 namespace exec {
 namespace {
@@ -607,6 +610,46 @@ bool isBuiltin(const plan::Step &step) {
          step.kind == "MkDir" || step.kind == "SymLink" || step.kind == "Touch";
 }
 
+// builtin-checkProductIdentifier <Info.plist> <identifier>: the product must
+// have the identifier that its provisioning profile was chosen for.
+bool runCheckIdentifier(const std::vector<std::string> &args,
+                        std::string &error) {
+  util::Bytes data;
+  plist::Value info;
+
+  if (args.size() != 3 || !util::readFile(args[1], data) ||
+      !plist::parse(util::toString(data), info)) {
+    error = "unable to read the property list of the product";
+    return false;
+  }
+
+  if (info["CFBundleIdentifier"].string == args[2])
+    return true;
+
+  error = "the CFBundleIdentifier of the product is '" +
+          info["CFBundleIdentifier"].string + "', not '" + args[2] +
+          "', for which the provisioning profile was chosen";
+  return false;
+}
+
+// builtin-checkEmbeddedProfile <bundle> resign|keep, with the fingerprint of
+// the certificate and the devices of the profile of the product as lines of
+// the content.
+bool runCheckEmbeddedProfile(const plan::Step &step, std::string &error) {
+  std::vector<std::string> lines;
+  std::istringstream content(step.content);
+
+  for (std::string line; std::getline(content, line);)
+    lines.push_back(line);
+
+  const std::string fingerprint = lines.empty() ? std::string() : lines[0];
+  const std::vector<std::string> devices(
+      lines.begin() + (lines.empty() ? 0 : 1), lines.end());
+  return signing::checkEmbeddedProfile(
+      step.command[1], step.command[2] == "resign", fingerprint, devices,
+      signing::getProfileTrust(), static_cast<int64_t>(time(nullptr)), error);
+}
+
 bool runBuiltin(const plan::Step &step, const settings::Table &table,
                 std::string &error) {
   const std::vector<std::string> &c = step.command;
@@ -648,6 +691,12 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
   if (name == "builtin-copy")
     return runCopy(c, error);
+
+  if (name == "builtin-checkProductIdentifier")
+    return runCheckIdentifier(c, error);
+
+  if (name == "builtin-checkEmbeddedProfile")
+    return runCheckEmbeddedProfile(step, error);
 
   if (name == "builtin-concatenate")
     return runConcatenate(c, error);

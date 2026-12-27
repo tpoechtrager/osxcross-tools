@@ -33,6 +33,11 @@ identifier:
 </plist>
 ```
 
+All code is signed with one certificate, of the kind that the method needs, which every profile  
+must have. The app and its extensions need a device in common. The methods for the App Store need  
+profiles with an explicit App ID, not a wildcard. An archive whose `Info.plist` names another app  
+or team than its app is an error; `teamID` chooses a team.
+
 The profiles are searched in the same places as for a [build](signing.md#provisioning-profiles).  
 Unlike a build, the export does not pick a profile by itself.
 

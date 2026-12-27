@@ -14,6 +14,7 @@
 // -exportArchive with the codesign of this repository and profiles of a test
 // PKI.
 
+#include <cstdio>
 #include <map>
 #include <string>
 
@@ -29,6 +30,8 @@ namespace {
 
 struct Fixture : harness::SignedArchive {
   explicit Fixture(bool macOS = false) : harness::SignedArchive(macOS) {}
+
+  std::string quote; // around the keychain path
 
   // Writes the options with the profile for the app and the extension and
   // returns their path.
@@ -69,7 +72,8 @@ struct Fixture : harness::SignedArchive {
     std::vector<std::string> all = {"-exportArchive", "-archivePath", path,
                                     "-provisioningProfilePath", profiles,
                                     "OTHER_CODE_SIGN_FLAGS=--keychain " +
-                                        keys + " --timestamp=none"};
+                                        quote + keys + quote +
+                                        " --timestamp=none"};
     all.insert(all.end(), args.begin(), args.end());
     return harness::runProgram(
         all, ut::tmpDir(),
@@ -293,4 +297,46 @@ TEST("-exportArchive writes only the app for mac-application") {
   std::vector<std::string> names;
   REQUIRE(util::listDirectory(out, names));
   CHECK(names == std::vector<std::string>(1, "A.app"));
+}
+
+TEST("-exportArchive checks the kind of the certificates") {
+  Fixture f(true);
+  const std::string out = ut::tmpDir() + "/out";
+  const std::string options = f.work + "/options.plist";
+  const auto runWith = [&](const std::string &plist) {
+    REQUIRE(ut::writeFile(options, "<plist version=\"1.0\"><dict>" + plist +
+                                       "</dict></plist>\n"));
+    return f.run({"-exportPath", out, "-exportOptionsPlist", options});
+  };
+  ut::RunResult result = runWith(
+      "<key>method</key><string>developer-id</string>"
+      "<key>signingCertificate</key><string>Apple Development</string>");
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "is not of the kind that the method");
+
+  // The usage of an installer certificate, not its name, decides.
+  std::string identity;
+  REQUIRE(ut::readFile(f.pki + "/odd-installer-identity.pem", identity));
+  REQUIRE(ut::writeFile(f.keys + "/odd-installer.pem", identity, 0600));
+  result = runWith(
+      "<key>method</key><string>app-store-connect</string>"
+      "<key>provisioningProfiles</key><dict><key>org.example.a</key>"
+      "<string>store</string></dict><key>installerSigningCertificate</key>"
+      "<string>Test Org Installer</string>");
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "is not an installer certificate");
+}
+
+TEST("-exportArchive takes quoted keychain paths") {
+  Fixture f;
+  const std::string keys = ut::tmpDir() + "/signing keys";
+  REQUIRE(rename(f.keys.c_str(), keys.c_str()) == 0);
+  f.keys = keys;
+  f.quote = "\"";
+  const ut::RunResult result =
+      f.run({"-exportPath", ut::tmpDir() + "/out", "-exportOptionsPlist",
+             f.options("release-testing", "adhoc")});
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
 }

@@ -14,6 +14,7 @@
 #include "signing/identity.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
@@ -120,26 +121,109 @@ getKeychains(const std::vector<std::string> &codeSignFlags) {
   return keychains;
 }
 
+std::string findOverridingFlag(const std::vector<std::string> &flags) {
+  // The long names of codesign that change what is signed, or the action.
+  static const char *const Long[] = {
+      "detached",          "display",           "entitlements",
+      "file-list",         "force-library-entitlements",
+      "identifier",        "prefix",            "preserve-metadata",
+      "remove-signature",  "sign",              "validate-constraint",
+      "verify",
+  };
+  // Those whose value is the next argument.
+  static const char *const WithValue[] = {
+      "architecture",   "bundle-version", "digest-algorithm",
+      "keychain",       "launch-constraint-parent",
+      "launch-constraint-responsible",    "launch-constraint-self",
+      "library-constraint",               "options",
+      "pagesize",       "requirements",   "runtime-version",
+      "test-requirement",
+  };
+
+  for (size_t i = 0; i < flags.size(); ++i) {
+    const std::string &flag = flags[i];
+
+    if (util::startsWith(flag, "--") && flag.size() > 2) {
+      const std::string name = flag.substr(2, flag.find('=') - 2);
+
+      // codesign takes any abbreviation of a name.
+      for (const char *forbidden : Long) {
+        if (util::startsWith(forbidden, name) && name != "force" &&
+            name != "deep" && name != "der")
+          return flag;
+      }
+
+      if (flag.find('=') == std::string::npos &&
+          std::find(std::begin(WithValue), std::end(WithValue), name) !=
+              std::end(WithValue))
+        ++i;
+    } else if (flag.size() > 1 && flag[0] == '-') {
+      // A group of short options; the value of one with a value is the rest
+      // or the next argument.
+      for (size_t c = 1; c < flag.size(); ++c) {
+        if (std::string("Dsid").find(flag[c]) != std::string::npos)
+          return flag;
+
+        if (std::string("aoPrR").find(flag[c]) != std::string::npos) {
+          if (c + 1 == flag.size())
+            ++i;
+
+          break;
+        }
+      }
+    }
+  }
+
+  return std::string();
+}
+
 bool resolveIdentity(const IdentityRequest &request, std::string &argument,
-                     std::string &error) {
+                     std::string &fingerprint, std::string &error) {
   const identity::LookupPolicy policy = makePolicy();
-  const std::string name = "provisioning profile '" + request.profile->name +
-                           "'";
+  const std::string name =
+      request.profile
+          ? "provisioning profile '" + request.profile->name + "'"
+          : std::string();
   x509::Identity identity;
+
+  // Records the identity that was found.
+  const auto take = [&](const std::string &value) {
+    const x509::Certificate &leaf = identity.chain.front();
+    const auto unit = leaf.subject.find("OU");
+
+    if (!request.team.empty() && unit != leaf.subject.end() &&
+        unit->second != request.team) {
+      error = "The signing certificate '" + leaf.commonName +
+              "' is not of the team " + request.team + ".";
+      return false;
+    }
+
+    argument = value;
+    fingerprint = x509::getFingerprint(leaf);
+    return true;
+  };
 
   if (util::isRegularFile(request.selector)) {
     if (!identity::findIdentity(request.selector, request.keychains, policy,
                                 identity, error))
       return false;
 
-    if (!hasCertificate(*request.profile, identity.chain.front())) {
+    if (request.profile &&
+        !hasCertificate(*request.profile, identity.chain.front())) {
       error = "The " + name + " doesn't include the signing certificate of " +
               request.selector + ".";
       return false;
     }
 
-    argument = request.selector;
-    return true;
+    return take(request.selector);
+  }
+
+  if (!request.profile) {
+    if (!identity::findIdentity(request.selector, request.keychains, policy,
+                                identity, error))
+      return false;
+
+    return take(x509::getFingerprint(identity.chain.front()));
   }
 
   const std::vector<x509::Certificate> candidates = getCandidates(request);
@@ -153,18 +237,15 @@ bool resolveIdentity(const IdentityRequest &request, std::string &argument,
   std::string problem;
 
   for (const x509::Certificate &candidate : candidates) {
-    const std::string fingerprint =
-        x509::getFingerprint(candidate);
+    const std::string sha1 = x509::getFingerprint(candidate);
     std::string lookupError;
 
-    if (identity::findIdentity(fingerprint, request.keychains, policy,
-                               identity, lookupError)) {
-      argument = fingerprint;
-      return true;
-    }
+    if (identity::findIdentity(sha1, request.keychains, policy, identity,
+                               lookupError))
+      return take(sha1);
 
     // Such as a password that does not open a file.
-    if (lookupError != fingerprint + ": no identity found")
+    if (lookupError != sha1 + ": no identity found")
       problem = lookupError;
   }
 

@@ -48,6 +48,7 @@ LIB_SRCS = \
   exporting/options.cpp \
   exporting/output.cpp \
   exporting/sign.cpp \
+  exporting/signed-entitlements.cpp \
   exporting/tree.cpp \
   signing/entitlements.cpp \
   signing/identity.cpp \

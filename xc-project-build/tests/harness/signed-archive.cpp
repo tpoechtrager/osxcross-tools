@@ -41,7 +41,7 @@ SignedArchive::SignedArchive(bool mac)
   for (const std::string &kind : kinds) {
     std::string identity;
     REQUIRE(ut::readFile(pki + "/" + kind + "-identity.pem", identity));
-    REQUIRE(ut::writeFile(keys + "/" + kind + ".pem", identity));
+    REQUIRE(ut::writeFile(keys + "/" + kind + ".pem", identity, 0600));
   }
 
   runOpenSSL({"x509", "-in", pki + "/root.pem", "-outform", "DER", "-out",
@@ -50,7 +50,7 @@ SignedArchive::SignedArchive(bool mac)
   if (macOS) {
     addProfile("dev", "org.example.*", "development",
                {"--development", "--device", "0001"});
-    addProfile("store", "org.example.*", "distribution", {});
+    addProfile("store", "org.example.a", "distribution", {});
     sign(app(), "");
     return;
   }
@@ -61,7 +61,9 @@ SignedArchive::SignedArchive(bool mac)
   addProfile("dev", "org.example.*", "development",
              {"--development", "--device", "0001"});
   addProfile("adhoc", "org.example.*", "distribution", {"--device", "0001"});
-  addProfile("store", "org.example.*", "distribution", {});
+  addProfile("store", "org.example.a", "distribution", {});
+  addProfile("store.s", "org.example.a.s", "distribution", {});
+  addProfile("wildstore", "org.example.*", "distribution", {});
   sign(app() + "/Frameworks/F.framework", "");
   sign(app() + "/PlugIns/S.appex", writeEntitlements("org.example.a.s"));
   sign(app(), writeEntitlements("org.example.a"));
