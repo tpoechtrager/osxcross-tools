@@ -16,6 +16,8 @@
 
 #include <algorithm>
 #include <iostream>
+#include <map>
+#include <set>
 
 #include "plan/plan.h"
 #include "plan/swift-compiler.h"
@@ -35,6 +37,53 @@ std::vector<std::string> getSwiftArchs(const exec::Target &target) {
   }
 
   return archs;
+}
+
+// A .swiftmodule directory that an XCFramework and another XCFramework or
+// target write into: their files would replace each other, or make a module
+// of two libraries.
+bool checkModuleProducers(const std::vector<exec::Target> &targets) {
+  struct Producer {
+    std::string xcframework; // empty for a target
+    std::string target;
+  };
+  std::map<std::string, Producer> producers;
+  std::set<std::string> reported;
+
+  for (const exec::Target &target : targets) {
+    for (const plan::Step &step : target.steps) {
+      Producer producer;
+      producer.target = target.name;
+
+      if (step.kind == "ProcessXCFramework" && step.command.size() > 2)
+        producer.xcframework = step.command[2];
+
+      for (const std::string &output : step.outputs) {
+        const size_t end = output.find(".swiftmodule/");
+
+        if (end == std::string::npos)
+          continue;
+
+        const std::string dir = output.substr(0, end + 12);
+        const auto first = producers.insert(std::make_pair(dir, producer));
+        const Producer &other = first.first->second;
+
+        if (other.xcframework == producer.xcframework ||
+            !reported.insert(dir).second)
+          continue;
+
+        const auto name = [](const Producer &p) {
+          return p.xcframework.empty() ? "target '" + p.target + "'"
+                                       : "'" + p.xcframework + "'";
+        };
+        std::cout << "error: Multiple commands produce '" << dir
+                  << "': " << name(other) << " and " << name(producer)
+                  << "\n";
+      }
+    }
+  }
+
+  return reported.empty();
 }
 
 // Why the settings stop the build, without repeated messages.
@@ -83,7 +132,7 @@ std::string getCompilerError(const exec::Target &target,
 } // unnamed namespace
 
 bool checkSwift(const std::vector<exec::Target> &targets) {
-  bool ok = true;
+  bool ok = checkModuleProducers(targets);
 
   for (const exec::Target &target : targets) {
     const std::vector<std::string> archs = getSwiftArchs(target);

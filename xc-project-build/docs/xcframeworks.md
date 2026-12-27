@@ -11,6 +11,10 @@ The build takes the library for the platform and variant (such as the iOS simula
 - The library or framework is copied into the directory of the products, its headers into `include/`  
   there, and its debug symbols next to it. The `.swiftmodule` directories next to a library are  
   copied with it, so that Swift targets can import it.
+- After an update of the XCFramework, the build removes the module files that it copied before and  
+  that are gone. Other files in these directories stay.
+- The build stops if a `.swiftmodule` directory would be filled by an XCFramework and by another  
+  XCFramework or target.
 - Frameworks and dynamic libraries in an embed phase go into the app and are signed there.
 - Without a library for the platform, the build stops with an error.
 - A library without one of the architectures of the build gives a note.  

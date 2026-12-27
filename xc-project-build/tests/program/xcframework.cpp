@@ -255,3 +255,61 @@ TEST("a build takes the Swift modules of a library in an XCFramework") {
   CHECK_CONTAINS(result.out, "ProcessXCFramework");
   CHECK(!util::pathExists(products + "Greet.swiftmodule/Project"));
 }
+
+namespace {
+
+const char *const Slice = "/macos-arm64_x86_64/";
+// Plain has no x86_64 slice for macOS.
+const char *const ArmSlice = "/macos-arm64/";
+
+// Writes a file of a module into an XCFramework of the project.
+void writeModuleFile(const std::string &project, const std::string &framework,
+                     const std::string &file, const char *slice = Slice) {
+  const std::string path =
+      project + "/Libs/" + framework + ".xcframework" + slice + file;
+  REQUIRE(util::makeDirectories(util::getDirName(path)));
+  REQUIRE(ut::writeFile(path, "// interface\n"));
+}
+
+} // unnamed namespace
+
+TEST("processing an XCFramework removes only files that it copied") {
+  const std::string project = writeProject();
+  const std::string arm = "arm64-apple-macos.swiftinterface";
+  writeModuleFile(project, "Greet", "Old.swiftmodule/" + arm);
+  writeModuleFile(project, "Greet", "Kept.swiftmodule/" + arm);
+  const std::vector<std::string> args = {"-scheme", "App", "ARCHS=arm64"};
+  REQUIRE(build(project, args).exitCode == 0);
+  const std::string products = ut::tmpDir() + "/dd/Build/Products/Debug/";
+
+  // A file of somebody else in a module that the XCFramework has, too.
+  const std::string other =
+      products + "Kept.swiftmodule/x86_64-apple-macos.swiftmodule";
+  REQUIRE(ut::writeFile(other, "other\n"));
+
+  // The module has a new name in the updated XCFramework.
+  const std::string slice = project + "/Libs/Greet.xcframework" + Slice;
+  REQUIRE(util::removeTree(slice + "Old.swiftmodule"));
+  writeModuleFile(project, "Greet", "New.swiftmodule/" + arm);
+  writeModuleFile(project, "Greet", "Kept.swiftmodule/" + arm + "2");
+  const ut::RunResult result = build(project, args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK(util::isRegularFile(other));
+  CHECK(util::isRegularFile(products + "New.swiftmodule/" + arm));
+  CHECK(!util::pathExists(products + "Old.swiftmodule"));
+}
+
+TEST("two XCFrameworks with one Swift module are an error") {
+  const std::string project = writeProject();
+  writeModuleFile(project, "Greet", "Same.swiftmodule/a.swiftinterface");
+  writeModuleFile(project, "Plain", "Same.swiftmodule/b.swiftinterface",
+                  ArmSlice);
+  const ut::RunResult result =
+      build(project, {"-scheme", "App", "ARCHS=arm64"});
+  CHECK_EQ(result.exitCode, 65);
+  const std::string dir =
+      ut::tmpDir() + "/dd/Build/Products/Debug/Same.swiftmodule";
+  CHECK_CONTAINS(result.out,
+                 "error: Multiple commands produce '" + dir + "': ");
+}

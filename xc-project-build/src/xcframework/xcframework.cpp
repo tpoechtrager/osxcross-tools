@@ -292,10 +292,8 @@ bool process(const std::string &dir, const std::string &identifier,
     // A framework of an earlier build may have files that are gone now.
     util::removeTree(util::joinPath(products, library.libraryPath));
 
-    for (const std::string &module :
-         getSwiftModules(util::joinPath(dir, identifier), library))
-      util::removeTree(util::joinPath(products, module));
-
+    // Other targets share the directories of the Swift modules. The build
+    // removes the files that are gone from them.
     for (const File &file : files) {
       util::removeTree(file.to);
 

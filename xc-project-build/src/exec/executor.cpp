@@ -309,11 +309,16 @@ Outputs getModuleFiles(const Target &target) {
   Outputs files;
 
   for (const plan::Step &step : target.steps) {
-    if (!step.usesSwift || step.kind == plan::SwiftCompileKind)
+    // Of an XCFramework, only the modules: the library has its own name.
+    const bool xcframework = step.kind == "ProcessXCFramework";
+
+    if (!(step.usesSwift || xcframework) ||
+        step.kind == plan::SwiftCompileKind)
       continue;
 
     for (const std::string &path : step.outputs) {
-      if (bundle.empty() || !isIn(path, bundle))
+      if ((bundle.empty() || !isIn(path, bundle)) &&
+          (!xcframework || path.find(".swiftmodule/") != std::string::npos))
         files[path] = true;
     }
   }
@@ -328,13 +333,20 @@ std::string getModuleKey(const Target &target) {
                  target.table.get("BUILT_PRODUCTS_DIR")});
 }
 
-// Removes the directory with the source information of a Swift module after
-// its last file. Other directories can be those of somebody else.
-void removeEmptyProject(const std::string &path) {
-  const std::string dir = util::getDirName(path);
+// Removes the directories of a Swift module after their last file: that of
+// the source information and the module itself. Other directories can be
+// those of somebody else.
+void removeEmptyModule(const std::string &path) {
+  std::string dir = util::getDirName(path);
 
   if (util::getBaseName(dir) == "Project" &&
-      util::endsWith(util::getDirName(dir), ".swiftmodule"))
+      util::endsWith(util::getDirName(dir), ".swiftmodule")) {
+    platform::removeDirectory(dir);
+    dir = util::getDirName(dir);
+  }
+
+  // Fails while a file is left, also one of another target.
+  if (util::endsWith(dir, ".swiftmodule"))
     platform::removeDirectory(dir);
 }
 
@@ -760,7 +772,7 @@ private:
       }
 
       if (output.second)
-        removeEmptyProject(path);
+        removeEmptyModule(path);
     }
 
     if (state.getOutputs(key) != files) {
@@ -1460,7 +1472,7 @@ bool cleanBuild(const std::vector<Target> &targets,
       return false;
     }
 
-    removeEmptyProject(path);
+    removeEmptyModule(path);
   }
 
   for (const std::string &path : paths) {
