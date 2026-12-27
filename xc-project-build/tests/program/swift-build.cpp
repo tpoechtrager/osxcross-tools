@@ -310,7 +310,8 @@ TEST("a Swift module that is not made any more is removed") {
   Args renamed = DebugArm64;
   renamed.push_back("PRODUCT_MODULE_NAME=New");
   REQUIRE(build(dir, "Lib", renamed).exitCode == 0);
-  CHECK(!util::pathExists(module));
+  CHECK(!util::pathExists(module + "/arm64-apple-macos.swiftmodule"));
+  CHECK(!util::pathExists(module + "/Project"));
   CHECK(util::isRegularFile(products + "/New.swiftmodule/"
                                        "arm64-apple-macos.swiftmodule"));
 
@@ -347,13 +348,64 @@ TEST("clean of a scheme removes a Swift module with an old name") {
   ut::RunResult result = run(dir, renamed);
   CHECK_EQ(result.err, "");
   REQUIRE(result.exitCode == 0);
-  REQUIRE(util::pathExists(old));
+  const std::string file = old + "/arm64-apple-macos.swiftmodule";
+  REQUIRE(util::isRegularFile(file));
   Args clean = scheme;
   clean.push_back("clean");
   result = run(dir, clean);
   CHECK_EQ(result.err, "");
   CHECK_EQ(result.exitCode, 0);
-  CHECK(!util::pathExists(old));
+  CHECK(!util::pathExists(file));
+  CHECK(!util::pathExists(old + "/Project"));
+
+  // A directory in the place of a file of the module is not from a build.
+  REQUIRE(run(dir, renamed).exitCode == 0);
+  REQUIRE(util::removeTree(file));
+  REQUIRE(util::makeDirectories(file));
+  REQUIRE(ut::writeFile(file + "/mine", ""));
+
+  for (const Args &args : {clean, renamed}) {
+    Args again = args;
+
+    if (args == renamed)
+      again.push_back("clean");
+
+    REQUIRE(run(dir, again).exitCode == 0);
+    CHECK(util::pathExists(file + "/mine"));
+  }
+}
+
+TEST("clean of a scheme leaves the Swift module of another target") {
+  const std::string dir = harness::copyProject("swift");
+  Args args = {"-scheme", "Lib", "SYMROOT=" + dir + "/out",
+               "OBJROOT=" + dir + "/out", "ARCHS=arm64"};
+  REQUIRE(run(dir, args).exitCode == 0);
+  const std::string module =
+      dir + "/out/Debug/Lib.swiftmodule/arm64-apple-macos.swiftmodule";
+  // As a target with the same module name records it.
+  const std::string state = dir + "/out/XCBuildData/osxcross-build-state.txt";
+  REQUIRE(ut::writeFile(state, getContent(state) + "file 0123 " + module +
+                                   "\n"));
+  args.push_back("clean");
+  const ut::RunResult result = run(dir, args);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(util::isRegularFile(module));
+  CHECK(!util::pathExists(dir + "/out/Debug/Lib.swiftmodule/Project"));
+}
+
+TEST("clean leaves a directory with the name of one in a Swift module") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string root = dir + "/Project/build";
+  const Args args = {"-target", "tool", "SYMROOT=" + root, "OBJROOT=" + root};
+  REQUIRE(run(dir, args).exitCode == 0);
+  Args clean = args;
+  clean.push_back("clean");
+  const ut::RunResult result = run(dir, clean);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(!util::pathExists(root));
+  CHECK(util::isDirectory(dir + "/Project"));
 }
 
 TEST("an installed Swift framework") {

@@ -37,10 +37,10 @@
 //   output <place> <path>
 //
 // where <place> is a digest that names the target and the bundle or the
-// directories.
+// directories. "file" instead of "output" stands for one that is a single
+// file: a directory in its place is not from a build.
 
 #include <map>
-#include <set>
 #include <string>
 
 namespace exec {
@@ -49,6 +49,10 @@ struct Record {
   std::string signature;
   std::string inputs;
 };
+
+// The paths of outputs, and whether each is a single file. The others can be
+// directories, such as a copied framework.
+using Outputs = std::map<std::string, bool>;
 
 class State {
 public:
@@ -71,15 +75,14 @@ public:
   void append(const std::string &path, const std::string &key) const;
 
   // The files that a target put into a place.
-  const std::set<std::string> &getOutputs(const std::string &place);
-  void setOutputs(const std::string &place,
-                  const std::set<std::string> &paths);
+  const Outputs &getOutputs(const std::string &place);
+  void setOutputs(const std::string &place, const Outputs &paths);
   // Whether another place than the given one has the file.
   bool isOutputOfOther(const std::string &path, const std::string &place) const;
 
 private:
   std::map<std::string, Record> records;
-  std::map<std::string, std::set<std::string>> outputs;
+  std::map<std::string, Outputs> outputs;
 };
 
 } // namespace exec

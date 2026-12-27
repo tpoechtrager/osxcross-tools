@@ -47,9 +47,10 @@ void State::load(const std::string &path) {
     if (!(fields >> key >> record.signature >> record.inputs))
       continue;
 
-    if (key == "output")
-      outputs[record.signature].insert(
-          line.substr(key.size() + record.signature.size() + 2));
+    if (key == "output" || key == "file")
+      outputs[record.signature]
+             [line.substr(key.size() + record.signature.size() + 2)] =
+                 key == "file";
     else if (record.signature == "-")
       records.erase(key);
     else
@@ -65,8 +66,9 @@ bool State::save(const std::string &path) const {
             entry.second.inputs + "\n";
 
   for (const auto &entry : outputs) {
-    for (const std::string &file : entry.second)
-      text += "output " + entry.first + " " + file + "\n";
+    for (const auto &output : entry.second)
+      text += std::string(output.second ? "file " : "output ") + entry.first +
+              " " + output.first + "\n";
   }
 
   // A new file that replaces the old one, so that an interrupted build
@@ -108,17 +110,16 @@ void State::append(const std::string &path, const std::string &key) const {
     platform::removeFile(path);
 }
 
-const std::set<std::string> &State::getOutputs(const std::string &place) {
+const Outputs &State::getOutputs(const std::string &place) {
   return outputs[place];
 }
 
-void State::setOutputs(const std::string &place,
-                       const std::set<std::string> &paths) {
+void State::setOutputs(const std::string &place, const Outputs &paths) {
   outputs[place].clear();
 
   // The file has one line for each path.
-  for (const std::string &path : paths) {
-    if (path.find('\n') == std::string::npos)
+  for (const auto &path : paths) {
+    if (path.first.find('\n') == std::string::npos)
       outputs[place].insert(path);
   }
 }

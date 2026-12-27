@@ -426,9 +426,8 @@ TEST("files of a Swift module that no step makes any more are removed") {
   runSteps({makeModule("a", "N")});
   CHECK(util::pathExists(products + "/M.swiftmodule/Project/arm64"));
 
-  // The directories go with their last file, as swiftc looks for them.
   runSteps({makeModule("b", "O")});
-  CHECK(!util::pathExists(products + "/M.swiftmodule"));
+  CHECK(!util::pathExists(products + "/M.swiftmodule/Project"));
   CHECK(util::pathExists(products + "/N.swiftmodule/Project/arm64"));
 
   // A file outside of the products and of OBJROOT is left alone.
@@ -438,6 +437,49 @@ TEST("files of a Swift module that no step makes any more are removed") {
   target.steps.clear();
   runSteps({target});
   CHECK(util::pathExists(products + "/O.swiftmodule/Project/arm64"));
+}
+
+// What lies in the place of a file that a build wrote can be of the user.
+TEST("only the files of a Swift module are removed") {
+  const std::string dir = ut::tmpDir();
+  const std::string old = dir + "/products/Old.swiftmodule";
+  plan::Step step = makeStep("module", "products/Old.swiftmodule/arm64");
+  step.usesSwift = true;
+  exec::Target target = makeTarget("t", {step});
+  target.table.push("BUILT_PRODUCTS_DIR", dir + "/products");
+  const auto rename = [&]() {
+    exec::Target renamed = target;
+    renamed.steps[0] = makeStep("module", "products/New.swiftmodule/arm64");
+    renamed.steps[0].usesSwift = true;
+    runSteps({renamed});
+  };
+
+  // A directory.
+  runSteps({target});
+  REQUIRE(util::removeTree(old + "/arm64"));
+  REQUIRE(util::makeDirectories(old + "/arm64"));
+  REQUIRE(ut::writeFile(old + "/arm64/mine", "1"));
+  rename();
+  CHECK(util::pathExists(old + "/arm64/mine"));
+
+  // A link to a file: the link goes.
+  REQUIRE(util::removeTree(old));
+  runSteps({target});
+  REQUIRE(ut::writeFile(dir + "/mine", "1"));
+  REQUIRE(util::removeTree(old + "/arm64"));
+  REQUIRE(util::makeSymlink(dir + "/mine", old + "/arm64"));
+  rename();
+  CHECK(!util::isSymlink(old + "/arm64"));
+  CHECK(util::pathExists(dir + "/mine"));
+
+  // The module is a link to another one.
+  runSteps({target});
+  REQUIRE(util::removeTree(old));
+  REQUIRE(util::makeDirectories(dir + "/products/Other.swiftmodule"));
+  REQUIRE(ut::writeFile(dir + "/products/Other.swiftmodule/arm64", "1"));
+  REQUIRE(util::makeSymlink("Other.swiftmodule", old));
+  rename();
+  CHECK(util::pathExists(dir + "/products/Other.swiftmodule/arm64"));
 }
 
 TEST("after a failure, only compiling goes on") {
