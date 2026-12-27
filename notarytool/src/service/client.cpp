@@ -258,7 +258,9 @@ bool Client::send(const std::string &method, const std::string &path,
   if (response.status / 100 != 2)
     return explain(path, response, failure);
 
-  if (!json::parse(util::toString(response.body), answer))
+  const std::string text = util::toString(response.body);
+
+  if (!util::isUTF8(text) || !json::parse(text, answer))
     return setInvalidAnswer(failure);
 
   return true;

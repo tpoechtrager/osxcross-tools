@@ -57,18 +57,21 @@ TEST("history") {
                line +
                "    createdDate: 2022-06-08T01:38:09.498Z\n"
                "    id: 38ce81cc-0bf7-454b-91ef-3f7395bf297b\n"
-               "    name: caf\u00e9 \\x1b[31m.zip\n"
+               "    name: caf\u00e9 \\x1b[31m\uffff.zip\n"
                "    status: Invalid\n");
 
   result = service.run({"history", "--output-format=json"});
   json::Value value;
   REQUIRE(json::parse(result.out, value));
   CHECK_EQ(value["history"].size(), 2u);
-  CHECK_EQ(value["history"][1]["name"].string, "caf\u00e9 \x1b[31m.zip");
+  CHECK_EQ(value["history"][1]["name"].string, "caf\u00e9 \x1b[31m\uffff.zip");
 
   result = service.run({"history", "-f", "plist"});
   CHECK(util::startsWith(result.out, "<?xml "));
   CHECK_CONTAINS(result.out, "<key>history</key>");
+  // XML cannot have the control character and U+FFFF.
+  CHECK_CONTAINS(result.out,
+                 "<string>caf\u00e9 \ufffd[31m\ufffd.zip</string>");
 }
 
 TEST("failures that go away are tried again") {
@@ -97,6 +100,7 @@ TEST("failures that stay") {
       {"500", "Apple's service has a problem. Try again later (status", 3},
       {"redirect", "answered with a redirect, which is not followed", 1},
       {"broken", "the answer does not have the documented form", 1},
+      {"notutf8", "the answer does not have the documented form", 1},
       {"empty", "the answer does not have the documented form", 1},
       {"huge", "appstoreconnect.apple.com: ", 0},
       {"lost", "appstoreconnect.apple.com: ", 3},

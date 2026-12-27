@@ -38,11 +38,37 @@ void printFields(const Fields &fields, const std::string &indent,
     out << indent << field.first << ": " << util::escape(field.second) << "\n";
 }
 
-plist::Value makeDict(const Fields &fields) {
+// XML 1.0 has no form for most control characters, U+FFFE and U+FFFF. They
+// become U+FFFD, the replacement character.
+std::string makeXMLText(const std::string &text) {
+  const std::string replacement = "\xef\xbf\xbd";
+  std::string result;
+
+  for (size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+
+    if (static_cast<unsigned char>(c) < 0x20 && c != '\t' && c != '\n' &&
+        c != '\r') {
+      result += replacement;
+    } else if (text.compare(i, 3, "\xef\xbf\xbe") == 0 ||
+               text.compare(i, 3, "\xef\xbf\xbf") == 0) {
+      result += replacement;
+      i += 2;
+    } else {
+      result += c;
+    }
+  }
+
+  return result;
+}
+
+plist::Value makeDict(const Fields &fields, OutputFormat format) {
   plist::Value dict = plist::makeDict();
 
   for (const auto &field : fields)
-    dict.set(field.first, plist::makeString(field.second));
+    dict.set(field.first,
+             plist::makeString(format == PLIST ? makeXMLText(field.second)
+                                               : field.second));
 
   return dict;
 }
@@ -65,7 +91,7 @@ void printMessage(const Message &message, OutputFormat format,
     return;
   }
 
-  plist::Value value = makeDict(message.fields);
+  plist::Value value = makeDict(message.fields, format);
   value.set("message", plist::makeString(message.text));
   printValue(value, format, out);
 }
@@ -87,7 +113,7 @@ void printHistory(const std::vector<service::Submission> &submissions,
   plist::Value list = plist::makeArray();
 
   for (const service::Submission &submission : submissions)
-    list.append(makeDict(getFields(submission)));
+    list.append(makeDict(getFields(submission), format));
 
   plist::Value value = plist::makeDict();
   value.set("history", list);

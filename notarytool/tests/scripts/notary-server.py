@@ -45,6 +45,7 @@
 #   broken       200 with JSON that ends in the middle
 #   brokenerror  500 with the start of the JSON of "ok"
 #   brokentext   the same after some text
+#   notutf8      "ok" with a byte in the last text that is not UTF-8
 #   empty        200 with {}
 #   huge         200 with an endless body
 #
@@ -350,7 +351,7 @@ class Server:
         return {"data": [
             first,
             self.getSubmission("Invalid", OTHER_ID,
-                               "caf\u00e9 \u001b[31m.zip")], "meta": {}}
+                               "caf\u00e9 \u001b[31m\uffff.zip")], "meta": {}}
 
     def logs(self, request, answer):
         query = "X-Amz-Signature=" + secrets.token_hex(32)
@@ -540,6 +541,11 @@ class Server:
         if answer in ("brokenerror", "brokentext"):
             text = b"Bad gateway: " if answer == "brokentext" else b""
             return 500, text + json.dumps(body).encode()[:-20], {}
+        if answer == "notutf8":
+            if not isinstance(body, bytes):
+                body = json.dumps(body).encode()
+            start, end = body.rsplit(b'"', 1)
+            return 200, start + b'\xff"' + end, {}
         if answer == "empty":
             return 200, {}, {}
         if answer == "huge":

@@ -51,7 +51,9 @@ bool download(const http::URL &address, const std::string &id, const Log &log,
     return false;
   }
 
-  if (!json::parse(util::toString(response.body), content, MaxValues)) {
+  const std::string text = util::toString(response.body);
+
+  if (!util::isUTF8(text) || !json::parse(text, content, MaxValues)) {
     failure.text = address.host + ": the log is not JSON or has more than " +
                    std::to_string(MaxValues) + " values";
     return false;

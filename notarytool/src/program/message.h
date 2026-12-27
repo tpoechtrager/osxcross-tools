@@ -33,7 +33,8 @@ struct Message {
 };
 
 // The text and an indented line for each field, or one JSON object or
-// property list in which "message" is the text.
+// property list in which "message" is the text. A property list has U+FFFD in
+// place of the characters that XML cannot have.
 void printMessage(const Message &message, OutputFormat format,
                   std::ostream &out);
 

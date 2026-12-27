@@ -97,6 +97,7 @@ TEST("logs that cannot be read") {
       {"logfile=expired", "log.example.com: cannot get the log (status 403)"},
       {"logfile=redirect", "log.example.com: cannot get the log (status 307)"},
       {"logfile=broken", "log.example.com: the log is not JSON"},
+      {"logfile=notutf8", "log.example.com: the log is not JSON"},
       {"logfile=zeros", "the log is not JSON or has more than 2000000 values"},
       {"logfile=other", "the log is not that of the submission"},
       {"logfile=null", "the log is not that of the submission"},
