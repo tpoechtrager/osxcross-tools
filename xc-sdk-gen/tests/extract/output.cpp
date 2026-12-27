@@ -18,7 +18,9 @@
 #include <memory>
 
 #ifndef _WIN32
+#include <csignal>
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -325,6 +327,32 @@ TEST("a slow output does not let finished blocks pile up") {
           compress::GZIP_REFERENCE_OK);
   CHECK(output == tar);
 }
+
+#ifndef _WIN32
+// A new file whose XZ header cannot be written, as on a full disk, must not
+// stay behind. A file size limit of 0 lets the file be made and no more.
+TEST("a file whose header cannot be written is removed") {
+  util::ThreadBudget budget(1);
+  util::WorkerPool pool(budget, 1, 2);
+  const std::string path = ut::tmpDir() + "/header.tar.xz.part";
+  struct rlimit old;
+  REQUIRE(getrlimit(RLIMIT_FSIZE, &old) == 0);
+  struct rlimit none = old;
+  none.rlim_cur = 0;
+  void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+  REQUIRE(setrlimit(RLIMIT_FSIZE, &none) == 0);
+
+  extract::OutputFile file(pool, 1, 4096);
+  std::string error;
+  const bool created = file.create(path, error);
+  setrlimit(RLIMIT_FSIZE, &old);
+  signal(SIGXFSZ, handler);
+
+  CHECK(!created);
+  CHECK_CONTAINS(error, "cannot write the file");
+  CHECK(!ut::pathExists(path));
+}
+#endif
 
 // /dev/full accepts the open and refuses every write (disk full).
 TEST("a full disk is an error and not a hang") {

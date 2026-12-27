@@ -120,6 +120,11 @@ bool OutputFile::start(const std::string &path, bool exclusive,
     if (header.empty() || !file.write(header.data(), header.size())) {
       error = path + ": cannot write the file";
       file.close();
+
+      // PendingFiles removes only the files that were made completely.
+      if (exclusive)
+        platform::removeFile(path);
+
       return false;
     }
   }
