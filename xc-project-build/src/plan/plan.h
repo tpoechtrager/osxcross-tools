@@ -70,12 +70,12 @@ struct Step {
   // includes (-MF); they are inputs, too.
   std::string dependencyFile;
   // The command fails if it does not write all of its outputs and its
-  // dependency file.
+  // dependency file. They are removed before a run after one that failed or
+  // was interrupted, or had another command.
   bool checksOutputs = false;
   // Files that the command reads in its next run to do only what changed,
   // such as the record of the Swift driver. It does not look at its outputs,
-  // so that a run after one that failed or was interrupted starts without
-  // these files.
+  // so that these files are removed in the same cases.
   std::vector<std::string> incrementalState;
   // A step for the product as a whole, such as signing it: it runs after
   // the earlier steps of its target and before the later ones.

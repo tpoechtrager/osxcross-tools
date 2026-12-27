@@ -468,9 +468,9 @@ public:
         }
 
         if (isBuiltin(*node.step)) {
-          prepare(index);
           std::string error;
           const bool ok =
+              prepare(index, error) &&
               runBuiltin(*node.step, targets[node.target].table, error);
           print(node, ok ? std::string() : "error: " + error + "\n");
           finish(index, /*ran=*/true, ok);
@@ -488,9 +488,9 @@ public:
         Running entry;
         entry.node = index;
         std::string error;
-        prepare(index);
 
-        if (!startStep(*node.step, targets[node.target], options, entry.process,
+        if (!prepare(index, error) ||
+            !startStep(*node.step, targets[node.target], options, entry.process,
                        error)) {
           print(node, "error: " + error + "\n");
           finish(index, /*ran=*/true, /*ok=*/false);
@@ -921,10 +921,33 @@ private:
     return std::string();
   }
 
+  // Removes what an earlier run of an incremental compiler left, so that the
+  // next one neither builds on it nor passes it off as its own.
+  static bool removeOutputs(const plan::Step &step, std::string &error) {
+    std::vector<std::string> files = step.incrementalState;
+
+    if (step.checksOutputs) {
+      files.insert(files.end(), step.outputs.begin(), step.outputs.end());
+
+      if (!step.dependencyFile.empty())
+        files.push_back(step.dependencyFile);
+    }
+
+    for (const std::string &path : files) {
+      if (!platform::removeFile(path) && errno != ENOENT) {
+        error = "unable to remove '" + path + "', which is from an earlier "
+                "build: " + platform::getErrorMessage(errno);
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   // Before a step runs: creates the directories of its outputs, as Xcode, and
   // removes its record. If the build is interrupted, its outputs can be
   // incomplete.
-  void prepare(size_t index) {
+  bool prepare(size_t index, std::string &error) {
     Node &node = nodes[index];
 
     for (const std::string &path : node.step->outputs)
@@ -933,12 +956,8 @@ private:
     node.startTime = getTime();
     node.inputs = readInputs(*node.step);
     Record record;
-
-    if (!getState(node.target).find(getKey(node), record)) {
-      for (const std::string &path : node.step->incrementalState)
-        util::removeTree(path);
-    }
-
+    const bool usable = getState(node.target).find(getKey(node), record) &&
+                        record.signature == getSignature(node);
     getState(node.target).erase(getKey(node));
     append(node.target, getKey(node));
 
@@ -946,6 +965,8 @@ private:
     // the product again for it.
     if (!node.step->always || !node.step->outputs.empty())
       setTargetRan(node.target, index + 1);
+
+    return usable || removeOutputs(*node.step, error);
   }
 
   std::string getLine(const Node &node) const {

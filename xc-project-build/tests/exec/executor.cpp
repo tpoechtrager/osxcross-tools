@@ -226,11 +226,44 @@ TEST("a step that has to write its outputs fails without one") {
              1u);
     CHECK_CONTAINS(out.str(), "error: the command did not write " + dir +
                                   "/" + name + "\n");
-    REQUIRE(ut::writeFile(dir + "/" + name, "x"));
+    step.command[2] += "; echo x > " + name;
   }
 
   CHECK_EQ(runSteps({makeTarget("t", {step})}), "swift\n");
   CHECK_EQ(runSteps({makeTarget("t", {step})}), "");
+}
+
+TEST("a retry does not take the outputs of a failed run for its own") {
+  const std::string dir = ut::tmpDir();
+  plan::Step step = makeStep("swift", "object");
+  step.checksOutputs = true;
+  step.dependencyFile = dir + "/object.d";
+  step.command[2] = "[ -e second ] || { echo broken > object; echo x > "
+                    "object.d; exit 1; }; [ -e third ] && echo x > object; "
+                    "echo x > object.d";
+  const exec::Target target = makeTarget("t", {step});
+  std::ostringstream out;
+  REQUIRE(exec::runBuild({target}, exec::Options(), out).size() == 1);
+  REQUIRE(ut::writeFile(dir + "/second", ""));
+  REQUIRE(exec::runBuild({target}, exec::Options(), out).size() == 1);
+  CHECK_CONTAINS(out.str(), "error: the command did not write " + dir +
+                                "/object\n");
+  REQUIRE(ut::writeFile(dir + "/third", ""));
+  CHECK(exec::runBuild({target}, exec::Options(), out).empty());
+}
+
+// Something that cannot be removed must not be used.
+TEST("a retry fails if it cannot remove the files of a failed run") {
+  const std::string dir = ut::tmpDir();
+  plan::Step step = makeStep("swift", "object");
+  step.incrementalState = {dir + "/record"};
+  REQUIRE(util::makeDirectories(dir + "/record/mine"));
+  std::ostringstream out;
+  REQUIRE(exec::runBuild({makeTarget("t", {step})}, exec::Options(), out)
+              .size() == 1);
+  CHECK_CONTAINS(out.str(), "error: unable to remove '" + dir + "/record'");
+  CHECK(!util::pathExists(dir + "/order"));
+  CHECK(util::pathExists(dir + "/record/mine"));
 }
 
 TEST("a retry starts without the state of an incremental compiler") {

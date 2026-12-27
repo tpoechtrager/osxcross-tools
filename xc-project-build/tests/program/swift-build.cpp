@@ -288,6 +288,22 @@ TEST("a build after a failed Swift compile starts from scratch") {
   }
 }
 
+TEST("a Swift compile in another mode starts from scratch") {
+  const std::string dir = harness::copyProject("swift") + "/Dep";
+  const std::string object =
+      dir + "/build/Dep.build/Debug/Dep.build/Objects-normal/arm64/Dep.o";
+  Args whole = DebugArm64;
+  whole.push_back("SWIFT_COMPILATION_MODE=wholemodule");
+  REQUIRE(build(dir, "Dep", DebugArm64).exitCode == 0);
+
+  // The record of the driver says that this one is up to date.
+  for (const Args &args : {whole, DebugArm64}) {
+    REQUIRE(ut::writeFile(object, "of the other mode\n"));
+    REQUIRE(build(dir, "Dep", args).exitCode == 0);
+    CHECK_EQ(getContent(object), "object\n");
+  }
+}
+
 TEST("a Swift compile that does not write an output") {
   const std::string dir = harness::copyProject("swift");
 
