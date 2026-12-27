@@ -60,15 +60,18 @@ public:
   bool isAvailable(std::string &) override { return true; }
 
   http::Result connect(platform::Connection &connection,
-                       const std::string &host, http::Clock::time_point,
+                       const std::string &host,
+                       http::Clock::time_point deadline,
                        std::unique_ptr<http::Stream> &stream,
                        std::string &) override {
     hosts += host + "\n";
+    lastDeadline = deadline;
     stream = http::makePlainStream(connection);
     return http::RESULT_OK;
   }
 
   std::string hosts;
+  http::Clock::time_point lastDeadline;
 };
 
 // Stands for a connection that breaks while the request is written, with a
@@ -410,6 +413,35 @@ TEST("a transfer that stops, and one that is only slow") {
   CHECK_EQ(http::send(request, nullptr, after(5), response, error),
            http::RESULT_FAILED);
   CHECK(!response.wasSent);
+}
+
+TEST("a proxy or a TLS handshake that stops") {
+  FakeConnector connector;
+  http::Request request;
+  http::Response response;
+  std::string error;
+  request.stallSeconds = 1;
+
+  {
+    ut::ScopedEnv list("no_proxy", nullptr);
+    ut::ScopedEnv upperList("NO_PROXY", nullptr);
+    harness::WebServer proxy("silent");
+    ut::ScopedEnv variable("https_proxy",
+                           ("127.0.0.1:" + proxy.getPort()).c_str());
+    request.url = parse("https://host.invalid/");
+    // The server gives up after 60 seconds.
+    CHECK_EQ(http::send(request, &connector, after(3600), response, error),
+             http::RESULT_TIMED_OUT);
+    CHECK_CONTAINS(error, "the response timed out");
+    CHECK(!response.wasSent);
+  }
+
+  ut::ScopedEnv list("no_proxy", "*");
+  harness::WebServer server(makeResponse(Hello));
+  request.url = parse("https://localhost:" + server.getPort() + "/");
+  CHECK_EQ(http::send(request, &connector, after(3600), response, error),
+           http::RESULT_OK);
+  CHECK(connector.lastDeadline <= after(1));
 }
 
 TEST("redirects are not followed") {

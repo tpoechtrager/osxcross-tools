@@ -86,7 +86,8 @@ struct Request {
   uint64_t maxResponseSize;
 
   // The longest time without progress, for long transfers with a distant
-  // deadline; 0: only the deadline counts.
+  // deadline; 0: only the deadline counts. The connection, the tunnel through a
+  // proxy and the TLS handshake have to be complete within this time each.
   int stallSeconds;
 };
 

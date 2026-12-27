@@ -482,10 +482,14 @@ Result send(const Request &request, Connector *connector,
   Result result = getResult(
       platform::connect(useProxy ? proxy.host : url.host,
                         useProxy ? proxy.port : url.port,
-                        getRemainingTime(deadline), connection, error));
+                        getRemainingTime(
+                            getStepDeadline(deadline, request.stallSeconds)),
+                        connection, error));
 
   if (result == RESULT_OK && useProxy)
-    result = openTunnel(connection, url, proxy, deadline, error);
+    result = openTunnel(connection, url, proxy,
+                        getStepDeadline(deadline, request.stallSeconds),
+                        error);
 
   if (result != RESULT_OK)
     return result;
@@ -493,7 +497,9 @@ Result send(const Request &request, Connector *connector,
   std::unique_ptr<Stream> stream;
 
   if (url.secure) {
-    result = connector->connect(connection, url.host, deadline, stream, error);
+    result = connector->connect(
+        connection, url.host, getStepDeadline(deadline, request.stallSeconds),
+        stream, error);
 
     if (result == RESULT_TIMED_OUT)
       error = "the TLS handshake timed out";
