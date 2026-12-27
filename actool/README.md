@@ -3,8 +3,8 @@
 `actool` compiles asset catalogs (`.xcassets`) into `Assets.car`, like Apple's tool of that name,  
 on Linux, \*BSD and macOS.
 
-So far it compiles color sets and data sets. Image sets and app icons are refused, or with  
-`--skip-unsupported` left out with a message.
+So far it compiles color sets, data sets and image sets of PNG and JPEG files. App icons and  
+other content are refused, or with `--skip-unsupported` left out with a message.
 
 ## Status
 
@@ -31,6 +31,11 @@ For Mac Catalyst, use `--platform macosx --ui-framework-family uikit`.
 - Content that is not supported is an error. With `--skip-unsupported` (extension) it is left out  
   and named.
 - The same input gives the same bytes. `Assets.car` has no time stamp.
+- Images are stored as they are or compressed with gzip, one by one. Apple's actool packs small  
+  images into atlases and uses its own compressions.
+- iOS builds for 12.0 and older lack the copies of each entry that Apple's actool adds.
+- Where Apple's result changes from run to run (an entry with and without a language direction or  
+  the sRGB gamut), the one without is used, with a warning.
 - `--version` gives the version of Apple's actool that is followed (27.3, bundle version 25509),  
   because build scripts read it, and `osxcross-version` with the commit of this build.
 

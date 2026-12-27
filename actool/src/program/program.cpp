@@ -148,6 +148,11 @@ void compileAndWrite(Options &options, report::Report &report,
       // A catalog of an earlier run is not the one of this run.
       publisher.removeStale({car});
     }
+    for (compile::LooseFile &file : compilation.loose) {
+      const std::string path = util::joinPath(directory, file.name);
+      files.push_back({path, std::move(file.data)});
+      written.push_back(path);
+    }
     if (!dependencies.empty())
       files.push_back(
           {dependencies, makeDependencies(compilation.inputs, written)});
@@ -156,6 +161,8 @@ void compileAndWrite(Options &options, report::Report &report,
 
   if (report.failed()) {
     written.clear();
+    for (const compile::LooseFile &file : compilation.loose)
+      paths.push_back(util::joinPath(directory, file.name));
     if (!dependencies.empty())
       paths.push_back(dependencies);
     publisher.removeStale(paths);

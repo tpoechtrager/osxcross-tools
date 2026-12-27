@@ -26,7 +26,14 @@
 
 namespace compile {
 
+// A file next to Assets.car.
+struct LooseFile {
+  std::string name;
+  util::Bytes data;
+};
+
 struct Compilation {
+  std::vector<LooseFile> loose;
   // Assets.car; empty if no set has anything for the platform.
   util::Bytes car;
   plist::Value partialPlist = plist::makeDict();

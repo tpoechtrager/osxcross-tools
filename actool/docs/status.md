@@ -6,13 +6,13 @@
 |---|---|---|
 | Color sets (`.colorset`) | ✅ | all color spaces, appearances, system colors |
 | Data sets (`.dataset`) | ✅ | stored unchanged |
-| Image sets (`.imageset`) | ❌ | |
+| Image sets (`.imageset`) | ⚠️ | PNG and JPEG with scales, idioms, subtypes, slices and Display P3; no PDF, SVG or HEIC |
 | App icons (`--app-icon`) | ❌ | |
 | Symbol sets, stickers, stacks, `.icon` | ❌ | |
 | `--accent-color`, partial `Info.plist`, dependency file | ✅ | |
 | Messages as `xml1` and as text | ✅ | own texts where Apple's were not measured |
 | Asset symbols (`--generate-swift-asset-symbols`) | ❌ | |
-| Loading the result on Apple's systems | ❔ | |
+| Loading the result on Apple's systems | ⚠️ | colors, images, slices and data on macOS 27; iOS not checked |
 
 ## Hosts
 

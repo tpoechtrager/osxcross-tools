@@ -23,6 +23,7 @@
 #include "common/formats/image/car.h"
 #include "compile/colors.h"
 #include "compile/context.h"
+#include "compile/images.h"
 #include "compile/problems.h"
 #include "compile/selection.h"
 
@@ -31,9 +32,6 @@ namespace {
 
 using resources::CatalogContents;
 using resources::CatalogSet;
-
-const size_t MaxDataSize = 256u << 20; // of one file
-const size_t MaxTotalSize = 1u << 30;  // of all files that are read
 
 // The type that actool gives data without one, by the extension of its file.
 std::string getDataType(const std::string &filename) {
@@ -64,28 +62,9 @@ struct Compiler {
   Context &context;
   image::CarWriter writer;
   size_t renditions = 0;
-  size_t bytes = 0;
+  std::vector<LooseFile> loose;
   // The colors that are in the catalog, for the accent color.
   std::map<std::string, bool> colors;
-
-  void fail(const CatalogSet &set, const std::string &text) {
-    context.report.add({report::ERRORS, context.catalogs[set.catalog],
-                        Context::getItem(set), text, "", ""});
-  }
-
-  bool readFile(const CatalogSet &set, const resources::CatalogEntry &entry,
-                util::Bytes &data) {
-    const std::string path = util::joinPath(set.folder, entry.filename);
-    if (!util::readRegularFile(path, data, MaxDataSize, false) ||
-        data.size() > MaxTotalSize - bytes) {
-      fail(set, "The file \"" + util::escape(entry.filename) + "\" of \"" +
-                    util::escape(set.name) +
-                    "\" cannot be read or is too large.");
-      return false;
-    }
-    bytes += data.size();
-    return true;
-  }
 
   void addColors(const CatalogSet &set, const std::vector<Choice> &choices) {
     for (const Choice &choice : choices) {
@@ -94,7 +73,7 @@ struct Compiler {
         continue;
       std::string error;
       if (!writer.addColor(set.name, choice.key, color, error)) {
-        fail(set, error);
+        context.fail(set, error);
         continue;
       }
       ++renditions;
@@ -108,28 +87,24 @@ struct Compiler {
       data.type = choice.entry->dataType.empty()
                       ? getDataType(choice.entry->filename)
                       : choice.entry->dataType;
-      if (!readFile(set, *choice.entry, data.data))
+      if (!context.readFile(set, *choice.entry, data.data))
         continue;
       std::string error;
       if (writer.addData(set.name, choice.key, data, error))
         ++renditions;
       else
-        fail(set, error);
+        context.fail(set, error);
     }
   }
 
   void addSet(const CatalogSet &set, const SetState &state) {
-    if (set.type == resources::SET_IMAGE) {
-      context.unsupported(set, "The image set \"" + util::escape(set.name) +
-                                   "\" is not supported yet.");
-      return;
-    }
-
     const std::vector<Choice> choices = selectEntries(
         context, set, state.omittedEntries, state.unassignedFiles);
 
     if (set.type == resources::SET_COLOR)
       addColors(set, choices);
+    else if (set.type == resources::SET_IMAGE)
+      renditions += addImages(context, writer, set, choices, loose);
     else
       addData(set, choices);
   }
@@ -148,7 +123,7 @@ struct Compiler {
 
       std::string error;
       if (!image::checkCarName(set.name, error)) {
-        fail(set, error);
+        context.fail(set, error);
         continue;
       }
 
@@ -158,7 +133,7 @@ struct Compiler {
       if (!added.second) {
         // Two forms of one name would leave an image without a name.
         if (added.first->second != set.name)
-          fail(set, "The name \"" + util::escape(set.name) +
+          context.fail(set, "The name \"" + util::escape(set.name) +
                         "\" is used twice, in composed and in decomposed "
                         "Unicode form.");
         continue;
@@ -216,6 +191,8 @@ void compileCatalogs(const program::Options &options,
                         util::escape(options.accentColor) +
                         "\xe2\x80\x99 is not present in any asset catalogs.");
   }
+
+  compilation.loose = std::move(compiler.loose);
 
   if (report.failed() || !compiler.renditions)
     return;

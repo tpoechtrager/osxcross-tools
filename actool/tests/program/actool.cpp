@@ -339,8 +339,8 @@ TEST("iOS keeps the entries of its devices and the classes") {
        "--minimum-deployment-target", "15.0"});
   CHECK_EQ(result.status, 0);
   const std::string text = dump("out/Assets.car");
-  // Universal gives way, as both devices have an entry of their own.
-  CHECK_CONTAINS(text, "renditions=4 ");
+  // Universal stays, as CarPlay, an idiom of the phone, has no entry.
+  CHECK_CONTAINS(text, "renditions=5 ");
   CHECK_CONTAINS(text, "idiom=1 ");
   CHECK_CONTAINS(text, "idiom=2 ");
   CHECK_CONTAINS(text, "memory=2 ");

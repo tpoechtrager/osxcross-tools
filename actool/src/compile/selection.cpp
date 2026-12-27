@@ -32,7 +32,7 @@ struct Candidate {
   const CatalogEntry *entry;
   image::CarKey key; // without the idiom
   Idiom idiom;
-  int gamutRank;       // 0 without a gamut, 1 for sRGB and Display P3
+  int gamutRank;       // 0 without a gamut, 1 with one, 2 see classify()
   int appearanceRank;  // 1 if an appearance has no value
 };
 
@@ -113,7 +113,8 @@ Outcome getIdiom(const Context &context, const std::string &name,
   case image::CAR_IOS:
     if (name == "iphone" && context.hasDevice("iphone"))
       idiom = IDIOM_PHONE;
-    else if (name == "car" && context.hasDevice("iphone"))
+    else if (name == "car" &&
+             (context.hasDevice("iphone") || context.hasDevice("car")))
       idiom = IDIOM_CAR;
     else if (name == "ipad" && context.hasDevice("ipad"))
       idiom = IDIOM_PAD;
@@ -172,9 +173,15 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
                           "Unsupported Configuration", ""});
       return UNASSIGNED;
     }
-    if (mac || (image && !(found->scales &
-                           1u << candidate.key[image::CAR_SCALE])))
+    // A subtype needs an idiom of its own.
+    if (mac || candidate.idiom == IDIOM_UNIVERSAL ||
+        (image &&
+         !(found->scales & 1u << candidate.key[image::CAR_SCALE])))
       return UNASSIGNED;
+    // Catalyst has no screens of other sizes.
+    if (context.profile == image::CAR_CATALYST &&
+        entry.subtype != "mac-catalyst")
+      return DROP;
     set(candidate.key, image::CAR_SUBTYPE, found->value);
   }
 
@@ -222,10 +229,14 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
       : entry.languageDirection == "left-to-right" ? 5
                                                    : 0);
 
+  const bool p3 = entry.displayGamut == "display-P3";
   if (!entry.displayGamut.empty())
     candidate.gamutRank = 1;
-  set(candidate.key, image::CAR_GAMUT,
-      entry.displayGamut == "display-P3" ? 1 : 0);
+  // Catalyst has no gamut; the Display P3 entry is the last choice there.
+  if (context.profile == image::CAR_CATALYST)
+    candidate.gamutRank += p3;
+  else
+    set(candidate.key, image::CAR_GAMUT, p3 ? 1 : 0);
 
   bool weak = false;
   const int appearance = getAppearance(context, entry, weak);
@@ -248,6 +259,16 @@ bool hasContent(const CatalogSet &catalogSet, const CatalogEntry &entry) {
              : entry.fileStatus == resources::ENTRY_FILE_FOUND;
 }
 
+// An image without a scale next to images with one.
+bool hasAnyScale(const std::vector<Candidate> &candidates) {
+  bool any = false, specific = false;
+  for (const Candidate &candidate : candidates) {
+    any = any || !candidate.entry->scale;
+    specific = specific || candidate.entry->scale;
+  }
+  return any && specific;
+}
+
 // Entries of an idiom give way to more specific ones.
 void resolveIdioms(const Context &context, std::vector<Candidate> &candidates) {
   std::map<image::CarKey, std::set<Idiom>> specific;
@@ -263,16 +284,23 @@ void resolveIdioms(const Context &context, std::vector<Candidate> &candidates) {
     case image::CAR_MACOS:
       return candidate.idiom == IDIOM_UNIVERSAL && idioms.count(IDIOM_MAC) != 0;
     case image::CAR_IOS:
+      // CarPlay is one of the idioms of the phone.
       return candidate.idiom == IDIOM_UNIVERSAL &&
-             (!context.hasDevice("iphone") || idioms.count(IDIOM_PHONE)) &&
+             (!context.hasDevice("iphone") ||
+              (idioms.count(IDIOM_PHONE) && idioms.count(IDIOM_CAR))) &&
+             (!context.hasDevice("car") || idioms.count(IDIOM_CAR)) &&
              (!context.hasDevice("ipad") || idioms.count(IDIOM_PAD));
     case image::CAR_CATALYST:
       // The iPad entries are those of the Mac, too, where it has none.
-      if (candidate.idiom == IDIOM_PAD)
-        return !context.hasDevice("ipad") && idioms.count(IDIOM_MAC) != 0;
+      if (candidate.idiom == IDIOM_PAD) {
+        image::CarKey key = candidate.key;
+        key.erase(image::CAR_SUBTYPE);
+        return !context.hasDevice("ipad") &&
+               specific[key].count(IDIOM_MAC) != 0;
+      }
       return candidate.idiom == IDIOM_UNIVERSAL &&
-             (!context.hasDevice("ipad") || idioms.count(IDIOM_PAD)) &&
-             (!context.hasDevice("mac") || idioms.count(IDIOM_MAC));
+             (idioms.count(IDIOM_PAD) ||
+              (!context.hasDevice("ipad") && idioms.count(IDIOM_MAC)));
     }
 
     return false;
@@ -280,6 +308,38 @@ void resolveIdioms(const Context &context, std::vector<Candidate> &candidates) {
 
   candidates.erase(
       std::remove_if(candidates.begin(), candidates.end(), isShadowed),
+      candidates.end());
+}
+
+// On Catalyst an iPad entry of the subtype mac-catalyst replaces the plain
+// one, and a set with nothing but size classes has nothing.
+void resolveCatalyst(const Context &context,
+                     std::vector<Candidate> &candidates) {
+  if (context.profile != image::CAR_CATALYST)
+    return;
+
+  std::set<image::CarKey> special;
+  bool unclassed = false;
+  for (const Candidate &candidate : candidates) {
+    unclassed = unclassed || (!candidate.entry->widthClass.size() &&
+                              !candidate.entry->heightClass.size());
+    if (get(candidate.key, image::CAR_SUBTYPE)) {
+      image::CarKey key = candidate.key;
+      key.erase(image::CAR_SUBTYPE);
+      special.insert(key);
+    }
+  }
+
+  if (!unclassed)
+    candidates.clear();
+
+  candidates.erase(
+      std::remove_if(candidates.begin(), candidates.end(),
+                     [&](const Candidate &candidate) {
+                       return candidate.idiom == IDIOM_PAD &&
+                              !get(candidate.key, image::CAR_SUBTYPE) &&
+                              special.count(candidate.key);
+                     }),
       candidates.end());
 }
 
@@ -310,8 +370,9 @@ void resolveMemory(const Context &context, std::vector<Candidate> &candidates) {
       candidates.end());
 }
 
-// An entry without a direction replaces those with one.
-void resolveDirections(std::vector<Candidate> &candidates) {
+// An entry without a direction replaces those with one. Returns whether it
+// did.
+bool resolveDirections(std::vector<Candidate> &candidates) {
   const auto group = [](const Candidate &candidate) {
     image::CarKey key = candidate.key;
     key.erase(image::CAR_DIRECTION);
@@ -324,6 +385,7 @@ void resolveDirections(std::vector<Candidate> &candidates) {
     if (!get(candidate.key, image::CAR_DIRECTION))
       plain.insert(group(candidate));
 
+  const size_t before = candidates.size();
   candidates.erase(
       std::remove_if(candidates.begin(), candidates.end(),
                      [&](const Candidate &candidate) {
@@ -331,6 +393,7 @@ void resolveDirections(std::vector<Candidate> &candidates) {
                               plain.count(group(candidate));
                      }),
       candidates.end());
+  return candidates.size() != before;
 }
 
 // Whether 'a' is used instead of 'b', which has the same attributes.
@@ -340,6 +403,10 @@ bool isBetter(const CatalogSet &catalogSet, const Candidate &a,
   const bool hasB = hasContent(catalogSet, *b.entry);
   if (hasA != hasB)
     return hasA;
+  // actool keeps the image without a scale over the one of 1x.
+  const bool anyA = !a.entry->scale, anyB = !b.entry->scale;
+  if (catalogSet.type == resources::SET_IMAGE && anyA != anyB)
+    return anyA;
   if (a.appearanceRank != b.appearanceRank)
     return a.appearanceRank < b.appearanceRank;
   if (a.gamutRank != b.gamutRank)
@@ -405,7 +472,15 @@ std::vector<Choice> selectEntries(Context &context,
     }
   }
 
-  // An entry without content does not hide another one.
+  // actool lets an image entry without a file name take the place of one with
+  // the same attributes, as the empty name is the smallest.
+  std::set<std::pair<image::CarKey, Idiom>> nameless;
+  if (catalogSet.type == resources::SET_IMAGE)
+    for (const Candidate &candidate : candidates)
+      if (candidate.entry->filename.empty())
+        nameless.insert(std::make_pair(candidate.key, candidate.idiom));
+
+  // An entry without content does not hide one for another idiom.
   candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
                                   [&](const Candidate &candidate) {
                                     return !hasContent(catalogSet,
@@ -413,9 +488,21 @@ std::vector<Choice> selectEntries(Context &context,
                                   }),
                    candidates.end());
 
+  if (catalogSet.type == resources::SET_IMAGE && hasAnyScale(candidates))
+    context.report.add(
+        {report::DOCUMENT_ERRORS, context.catalogs[catalogSet.catalog],
+         Context::getItem(catalogSet),
+         "Image set has a child with bitmap content and the \"Any\" scale. "
+         "The image set also has children with specific scales and content. "
+         "Please remove the content with specific scales or change the content "
+         "of the \"Any\" scale to vector content.",
+         "Ambiguous Content", ""});
+
   resolveIdioms(context, candidates);
+  resolveCatalyst(context, candidates);
   resolveMemory(context, candidates);
-  resolveDirections(candidates);
+  const bool plainDirection = resolveDirections(candidates);
+  bool plainGamut = false;
 
   // One entry for each set of attributes.
   std::map<std::pair<image::CarKey, Idiom>, Candidate> slots;
@@ -429,8 +516,11 @@ std::vector<Choice> selectEntries(Context &context,
 
     const bool better = isBetter(catalogSet, candidate, found->second);
     const Candidate &loser = better ? found->second : candidate;
-    // Conflicts of the gamut are silent in actool.
-    if (loser.gamutRank == (better ? candidate : found->second).gamutRank)
+    // Conflicts of the gamut and of the "Any" scale are silent here.
+    const Candidate &winner = better ? candidate : found->second;
+    if (loser.gamutRank != winner.gamutRank)
+      plainGamut = true;
+    else if (!loser.entry->scale == !winner.entry->scale)
       addUnassigned(*loser.entry);
     if (better)
       found->second = candidate;
@@ -438,6 +528,11 @@ std::vector<Choice> selectEntries(Context &context,
 
   std::map<image::CarKey, const CatalogEntry *> result;
   for (const auto &slot : slots) {
+    if (nameless.count(slot.first)) {
+      addUnassigned(*slot.second.entry);
+      continue;
+    }
+
     image::CarKey key = slot.second.key;
     set(key, image::CAR_IDIOM, getCarIdiom(context, slot.second.idiom));
     // On macOS the Mac and the universal entry have one key; only one of
@@ -454,7 +549,8 @@ std::vector<Choice> selectEntries(Context &context,
       const uint16_t direction = get(key, image::CAR_DIRECTION);
       if (!direction)
         continue;
-      key.erase(image::CAR_DIRECTION);
+      // The copy is still marked as one with a direction.
+      key[image::CAR_DIRECTION] = 0;
       // Left to right comes after right to left in the map and wins.
       copies[key] = choice.second;
     }
@@ -469,6 +565,21 @@ std::vector<Choice> selectEntries(Context &context,
       catalogSet.type == resources::SET_COLOR   ? "color set"
       : catalogSet.type == resources::SET_IMAGE ? "image set"
                                                 : "data set";
+
+  // actool picks another of these entries from run to run.
+  const std::string varying =
+      "The " + type + " \"" + util::escape(catalogSet.name) +
+      "\" has entries that differ only in ";
+  if (plainDirection)
+    context.warn(catalogSet,
+                 varying + "the language direction; the one without one is "
+                           "used.",
+                 "Ambiguous Content");
+  if (plainGamut)
+    context.warn(catalogSet,
+                 varying + "the gamut; no gamut is used before sRGB and sRGB "
+                           "before Display P3.",
+                 "Ambiguous Content");
 
   if (unassigned)
     context.warn(

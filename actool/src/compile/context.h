@@ -25,11 +25,27 @@
 
 namespace compile {
 
+const size_t MaxFileSize = 256u << 20; // of one file of a set
+const size_t MaxTotalSize = 1u << 30;  // of all files that are read
+
 struct Context {
+  Context(const program::Options &options, report::Report &report,
+          const std::vector<std::string> &catalogs, image::CarProfile profile)
+      : options(options), report(report), catalogs(catalogs),
+        profile(profile) {}
+
   const program::Options &options;
   report::Report &report;
   const std::vector<std::string> &catalogs; // absolute paths
   image::CarProfile profile;
+  size_t bytesRead = 0;
+
+  // The file of an entry; says why not.
+  bool readFile(const resources::CatalogSet &set,
+                const resources::CatalogEntry &entry, util::Bytes &data);
+
+  // An error about a set.
+  void fail(const resources::CatalogSet &set, const std::string &text);
 
   bool isMac() const { return profile == image::CAR_MACOS; }
   bool hasDevice(const char *device) const;

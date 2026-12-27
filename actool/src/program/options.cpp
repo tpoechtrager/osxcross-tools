@@ -110,11 +110,13 @@ void apply(Option option, const std::string &name, const std::string &value,
                    "are.");
     break;
   case DEVICE:
-    if (value == "mac" || value == "iphone" || value == "ipad")
+    if (value == "mac" || value == "iphone" || value == "ipad" ||
+        value == "car")
       options.devices.push_back(value);
     else
       report.error("The target device '" + value +
-                   "' is not supported; mac, iphone and ipad are.");
+                   "' is not supported; mac, iphone, ipad and car "
+                   "are.");
     break;
   case TARGET:
     options.deploymentTarget = value;

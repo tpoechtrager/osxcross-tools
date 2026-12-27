@@ -15,6 +15,7 @@
 
 #include <algorithm>
 
+#include "common/base/util/file.h"
 #include "common/base/util/text.h"
 
 namespace compile {
@@ -22,6 +23,26 @@ namespace compile {
 bool Context::hasDevice(const char *device) const {
   return std::find(options.devices.begin(), options.devices.end(), device) !=
          options.devices.end();
+}
+
+bool Context::readFile(const resources::CatalogSet &set,
+                       const resources::CatalogEntry &entry,
+                       util::Bytes &data) {
+  const std::string path = util::joinPath(set.folder, entry.filename);
+  if (!util::readRegularFile(path, data, MaxFileSize, false) ||
+      data.size() > MaxTotalSize - bytesRead) {
+    fail(set, "The file \"" + util::escape(entry.filename) + "\" of \"" +
+                  util::escape(set.name) +
+                  "\" cannot be read or is too large.");
+    return false;
+  }
+  bytesRead += data.size();
+  return true;
+}
+
+void Context::fail(const resources::CatalogSet &set, const std::string &text) {
+  report.add({report::ERRORS, catalogs[set.catalog], getItem(set), text, "",
+              ""});
 }
 
 std::string Context::getItem(const resources::CatalogSet &set,
