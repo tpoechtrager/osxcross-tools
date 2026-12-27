@@ -16,10 +16,14 @@
 #include <cerrno>
 
 #include "common/base/platform/platform.h"
+#include "common/formats/compress/lzfse.h"
 
 namespace program {
 
 namespace {
+
+// The level of xz for ULMO images.
+const int XzLevel = 6;
 
 std::string toLower(std::string text) {
   for (char &c : text) {
@@ -92,6 +96,10 @@ public:
         toLower(options.image.substr(options.image.size() -
                                      extension.size())) != extension)
       options.image += extension;
+
+    // -imagekey sets the level of zlib only.
+    if (options.compression == image::UDIF_LZMA)
+      options.level = XzLevel;
 
     return result;
   }
@@ -197,6 +205,14 @@ private:
 
     if (format == "udzo")
       options.compression = image::UDIF_ZLIB;
+    else if (format == "udro")
+      options.compression = image::UDIF_RAW;
+    else if (format == "ulmo")
+      options.compression = image::UDIF_LZMA;
+    else if (format == "ulfo" && !compress::lzfseAvailable())
+      fail("-format " + value + ": " + compress::lzfseUnavailableReason());
+    else if (format == "ulfo")
+      options.compression = image::UDIF_LZFSE;
     else if (isOneOf(format, Unsupported))
       fail("-format " + value + " is not supported");
     else

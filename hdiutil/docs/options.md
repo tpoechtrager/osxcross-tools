@@ -13,8 +13,8 @@ hdiutil help | -help | --version
 |---|---|
 | `-srcfolder <source>`, `-srcdir <source>` | a folder or file to put into the volume |
 | `-volname <name>` | name of the volume; `:` is stored as `/` |
-| `-format UDZO` | format of the image (default) |
-| `-imagekey zlib-level=<0..9>` | compression level, default 1; 0 stores the data |
+| `-format <format>` | `UDZO` (zlib, default), `UDRO` (not compressed), `ULMO` (xz) or `ULFO` (LZFSE) |
+| `-imagekey zlib-level=<0..9>` | compression level of `UDZO`, default 1; 0 stores the data |
 | `-fs HFS+` | file system (default) |
 | `-layout GPTSPUD`, `-layout NONE` | with (default) or without partition table |
 | `-size <n>[b\|k\|m\|g\|t]` | size of the image; `b` counts sectors of 512 bytes |
@@ -28,3 +28,5 @@ hdiutil help | -help | --version
 
 `-anyowners`, `-noanyowners`, `-atomic`, `-noatomic` and `-verbose` are accepted and change nothing.
 `-fsargs` is ignored with a warning.
+
+`ULFO` needs a build with LZFSE support: `make LZFSE=1`, or an LZFSE library of the system.

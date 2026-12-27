@@ -9,7 +9,9 @@ Images were checked on macOS 27 with `hdiutil verify` and `fsck_hfs`, and mounte
 | Feature | | Notes |
 |---|---|---|
 | `create -srcfolder` with folders, bundles, files and several sources | ✅ | |
-| `UDZO` | ✅ | |
+| `UDZO`, `UDRO`, `ULMO` | ✅ | |
+| `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
+| `UDRW`, `UDBZ`, other formats | ❌ | |
 | Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
 | Hard links | ✅ | hard linked symbolic links become separate links, as with Apple's |
 | Extended attributes, Finder information, resource forks | ⚠️ | none on OpenBSD |

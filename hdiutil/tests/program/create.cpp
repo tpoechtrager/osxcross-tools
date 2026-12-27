@@ -24,6 +24,9 @@
 
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
+#include "common/formats/archive/file-source.h"
+#include "common/formats/compress/lzfse.h"
+#include "common/formats/image/udif.h"
 #include "harness/image.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
@@ -225,6 +228,44 @@ TEST("create stores the chunks as -imagekey asks") {
   CHECK_CONTAINS(result.err, "warning: -imagekey ci=1 is ignored\n");
   CHECK_CONTAINS(result.err, "warning: -fsargs is ignored\n");
   CHECK_CONTAINS(result.err, "without a journal\n");
+}
+
+TEST("create writes UDRO and ULMO images") {
+  const Setup setup;
+  write("src/text", std::string(100000, 't'));
+  create({"-quiet", "-srcfolder", "src", "-format", "udro", "raw"});
+  CHECK_CONTAINS(harness::listImage("raw.dmg"),
+                 "types=raw name=disk image (Apple_HFS : 4)\n");
+  create({"-quiet", "-srcfolder", "src", "-format", "ULMO", "xz"});
+  CHECK_CONTAINS(harness::listImage("xz.dmg"),
+                 "types=xz name=disk image (Apple_HFS : 4)\n");
+}
+
+TEST("create writes ULFO images where LZFSE is part of the build") {
+  const Setup setup;
+  write("src/text", std::string(100000, 't'));
+
+  if (!compress::lzfseAvailable()) {
+    CHECK_EQ(failure({"-srcfolder", "src", "-format", "ULFO", "out"}),
+             failed("-format ULFO: " +
+                    std::string(compress::lzfseUnavailableReason())));
+    return;
+  }
+
+  create({"-quiet", "-srcfolder", "src", "-format", "ULFO", "out"});
+  archive::FileSource file;
+  image::UdifImage reader;
+  std::string error;
+  REQUIRE(file.open("out.dmg", error));
+  REQUIRE(reader.open(file, error));
+  bool found = false;
+
+  for (const image::UdifBlock &block : reader.blocks())
+    found = found || block.type == image::UDIF_LZFSE;
+
+  CHECK(found);
+  std::vector<uint8_t> disk(static_cast<size_t>(reader.size()));
+  CHECK(reader.read(0, disk.data(), disk.size(), error));
 }
 
 TEST("create adds .dmg and replaces an image only with -ov") {
