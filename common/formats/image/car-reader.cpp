@@ -826,7 +826,7 @@ bool CarReader::checkIcons(std::string &error) const {
         getGroup(rendition, getValue(rendition.key, CAR_DIMENSION2)));
     // Half a point is left out of the sizes: 83.5 points are 83.
     const uint16_t scale = getValue(rendition.key, CAR_SCALE);
-    if (size == sizes.end() ||
+    if (size == sizes.end() || !scale ||
         rendition.width / scale != size->second.first.width ||
         rendition.height / scale != size->second.first.height) {
       error = "the icon " + rendition.name + " has none of the icon sizes";
