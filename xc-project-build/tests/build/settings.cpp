@@ -83,8 +83,8 @@ TEST("the settings of the tool project") {
   CHECK_EQ(table.get("SDK_PRODUCT_BUILD_VERSION"), "25F70");
   CHECK_EQ(table.get("PLATFORM_PRODUCT_BUILD_VERSION"), "25F70");
   CHECK_EQ(table.get("GCC_VERSION"), "com.apple.compilers.llvm.clang.1_0");
-  CHECK_EQ(table.get("XCODE_VERSION_ACTUAL"), "2660");
-  CHECK_EQ(table.get("XCODE_PRODUCT_BUILD_VERSION"), "17F113");
+  CHECK_EQ(table.get("XCODE_VERSION_ACTUAL"), "2730");
+  CHECK_EQ(table.get("XCODE_PRODUCT_BUILD_VERSION"), "27C47");
   CHECK_EQ(table.get("PROJECT_FILE_PATH"), dir + "/tool.xcodeproj");
   CHECK_EQ(table.get("SDKROOT"), harness::fakeSDKPath("macosx"));
   CHECK_EQ(table.get("SDK_DIR_macosx26_5"), harness::fakeSDKPath("macosx"));

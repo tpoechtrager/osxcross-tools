@@ -20,8 +20,8 @@
 // project that changes one setting changes those that derive from it, as
 // in Xcode. The values come from what Apple's xcodebuild 26.6 shows with
 // -showBuildSettings for tools, libraries, frameworks, applications and
-// bundles on macOS, and for a tool with -sdk iphoneos; only settings that
-// the build uses are here.
+// bundles on macOS, and for a tool with -sdk iphoneos; the Xcode version is
+// that of 27.3. Only settings that the build uses are here.
 
 #include <string>
 
@@ -31,8 +31,8 @@
 namespace build {
 
 // The Xcode that the settings and -version report.
-extern const char *const XcodeVersion;      // "26.6"
-extern const char *const XcodeBuildVersion; // "17F113"
+extern const char *const XcodeVersion;      // "27.3"
+extern const char *const XcodeBuildVersion; // "27C47"
 
 const char *const UnitTestProductType =
     "com.apple.product-type.bundle.unit-test";

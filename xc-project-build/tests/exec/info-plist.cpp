@@ -74,7 +74,8 @@ std::string getKeys(const plist::Value &dict) {
 
 TEST("the Info.plist and PkgInfo of a macOS app") {
   // The build of the Mac that measured, so that the file has the size of
-  // Apple's.
+  // Apple's: 1326 bytes with Xcode 26.6, one less with the shorter build of
+  // Xcode 27.3.
   const settings::Table table = makeTable(
       "app", {{"MAC_OS_X_PRODUCT_BUILD_VERSION", "25A5279m"}});
   const std::string out = ut::tmpDir() + "/Info.plist";
@@ -88,7 +89,7 @@ TEST("the Info.plist and PkgInfo of a macOS app") {
 
   std::string text;
   REQUIRE(ut::readFile(out, text));
-  CHECK_EQ(text.size(), 1326u);
+  CHECK_EQ(text.size(), 1325u);
   CHECK_CONTAINS(text, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 
   const plist::Value dict = readPlist(out);
@@ -105,8 +106,8 @@ TEST("the Info.plist and PkgInfo of a macOS app") {
   CHECK_EQ(dict["DTPlatformVersion"].string, "26.5");
   CHECK_EQ(dict["DTSDKBuild"].string, "25F70");
   CHECK_EQ(dict["DTSDKName"].string, "macosx26.5");
-  CHECK_EQ(dict["DTXcode"].string, "2660");
-  CHECK_EQ(dict["DTXcodeBuild"].string, "17F113");
+  CHECK_EQ(dict["DTXcode"].string, "2730");
+  CHECK_EQ(dict["DTXcodeBuild"].string, "27C47");
   CHECK_EQ(dict["LSMinimumSystemVersion"].string, "11.0");
   CHECK_EQ(dict["NSPrincipalClass"].string, "NSApplication");
   CHECK_EQ(dict.size(), 20u);
@@ -130,7 +131,8 @@ std::string writeEmptyPlist() {
 
 TEST("the generated Info.plist of an app and of a tool") {
   // As Apple's xcodebuild 26.6 wrote them for GenApp (1558 bytes) and
-  // GenTool (1222 bytes) of genplist.
+  // GenTool (1222 bytes) of genplist. The build of Xcode 27.3 is one byte
+  // shorter.
   settings::Table table = makeTable(
       "genplist", {{"MAC_OS_X_PRODUCT_BUILD_VERSION", "25A5279m"}}, "GenApp");
   const std::string out = ut::tmpDir() + "/Info.plist";
@@ -142,7 +144,7 @@ TEST("the generated Info.plist of an app and of a tool") {
       table, error));
   std::string text;
   REQUIRE(ut::readFile(out, text));
-  CHECK_EQ(text.size(), 1558u);
+  CHECK_EQ(text.size(), 1557u);
 
   plist::Value dict = readPlist(out);
   CHECK_EQ(getKeys(dict),
@@ -168,7 +170,7 @@ TEST("the generated Info.plist of an app and of a tool") {
        "-expandbuildsettings", "-platform", "macosx", "-o", out},
       table, error));
   REQUIRE(ut::readFile(out, text));
-  CHECK_EQ(text.size(), 1222u);
+  CHECK_EQ(text.size(), 1221u);
   dict = readPlist(out);
   CHECK(dict["CFBundlePackageType"].type == plist::Value::NONE);
   CHECK_EQ(dict["CFBundleExecutable"].string, "GenTool");

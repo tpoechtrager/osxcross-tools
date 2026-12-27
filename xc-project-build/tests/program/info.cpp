@@ -47,7 +47,7 @@ std::string getSDKBlock() {
 TEST("info: -version names the Xcode of the settings") {
   const ut::RunResult result = runWithSDKs({"-version", "Path"});
   CHECK_EQ(result.exitCode, 0);
-  CHECK_EQ(result.out, std::string("Xcode 26.6\nBuild version 17F113\n"));
+  CHECK_EQ(result.out, std::string("Xcode 27.3\nBuild version 27C47\n"));
 }
 
 TEST("info: -version -sdk prints the block of the SDK or the values") {

@@ -20,8 +20,8 @@
 
 namespace build {
 
-const char *const XcodeVersion = "26.6";
-const char *const XcodeBuildVersion = "17F113";
+const char *const XcodeVersion = "27.3";
+const char *const XcodeBuildVersion = "27C47";
 namespace {
 
 struct Default {
@@ -132,9 +132,9 @@ const Default Defaults[] = {
     // The version of Xcode that xc-project-build follows, as the xcodebuild
     // of OSXCross reports it with -version. Info.plist files get it.
     {"XCODE_PRODUCT_BUILD_VERSION", XcodeBuildVersion},
-    {"XCODE_VERSION_ACTUAL", "2660"},
-    {"XCODE_VERSION_MAJOR", "2600"},
-    {"XCODE_VERSION_MINOR", "2660"},
+    {"XCODE_VERSION_ACTUAL", "2730"},
+    {"XCODE_VERSION_MAJOR", "2700"},
+    {"XCODE_VERSION_MINOR", "2730"},
     {"arch", "$(CURRENT_ARCH)"},
     {"variant", "$(CURRENT_VARIANT)"},
 };
