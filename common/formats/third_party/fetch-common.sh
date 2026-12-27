@@ -51,7 +51,13 @@ file_sha256() {
   fi
 }
 
-# get <url> <file>: downloads with the first tool that exists.
+has_download_tool() {
+  command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 ||
+    command -v fetch >/dev/null 2>&1 || command -v ftp >/dev/null 2>&1
+}
+
+# get <url> <file> [<what else to do>]: downloads with the first tool that
+# exists. The third argument is for the message if there is none.
 get() {
   if command -v curl >/dev/null 2>&1; then
     curl -fsSL -o "$2" "$1"
@@ -63,6 +69,6 @@ get() {
     ftp -o "$2" "$1"
   else
     fail "none of curl, wget, fetch and ftp found; download $1" \
-         "and set ${upper}_SOURCE (see the README)"
+         "and ${3:-set ${upper}_SOURCE (see the README)}"
   fi
 }

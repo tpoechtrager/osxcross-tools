@@ -322,6 +322,52 @@ expect_fail "apple-roots: missing file, no network" "download of" \
   APPLE_ROOTS_MANIFEST="$work/roots-old.txt" sh "$roots" "$work/roots-none" \
   "$work/roots-wk-out"
 
+# Without a download tool: the weekly comparison warns, a first build stops.
+noGetRoots=$(pathWithout noget-roots curl wget fetch ftp)
+[ -e "$noGetRoots/awk" ] || ln -s "$(command -v awk)" "$noGetRoots/awk"
+rm -f "$work/roots-wk/Test.cer.checked"
+expect_ok "apple-roots: weekly check without a download tool" weekly \
+  PATH="$noGetRoots" APPLE_ROOTS_MANIFEST="$work/roots-old.txt"
+grep -q -F "cannot download" "$work/out" && pass ||
+  bad "apple-roots: no warning without a download tool"
+expect_fail "apple-roots: no download tool" \
+  "and save it as $work/roots-none/Test.cer" env PATH="$noGetRoots" \
+  APPLE_ROOTS_MANIFEST="$work/roots-old.txt" sh "$roots" "$work/roots-none" \
+  "$work/roots-wk-out"
+
+# A second build downloads the same certificate while the first one does.
+mkdir -p "$work/twobin"
+cat > "$work/twobin/curl" <<'FAKE'
+#!/bin/sh
+# curl -fsSL -o <file> <url>
+cp "$FAKE_CERT" "$3"
+if [ -z "${FAKE_SECOND:-}" ]; then
+  FAKE_SECOND=1 sh "$ROOTS" "$ROOTS_DIR" "$ROOTS_DIR-out2"
+fi
+FAKE
+chmod +x "$work/twobin/curl"
+expect_ok "apple-roots: two first builds at the same time" env \
+  PATH="$work/twobin:$PATH" ROOTS="$roots" ROOTS_DIR="$work/roots-two" \
+  FAKE_CERT="$work/roots-same.cer" APPLE_ROOTS_MANIFEST="$work/roots.txt" \
+  sh "$roots" "$work/roots-two" "$work/roots-two-out"
+[ -z "$(find "$work/roots-two" -name '*.part*')" ] && pass ||
+  bad "apple-roots: a partial download stayed"
+
+# od fails after a part of the certificate.
+mkdir -p "$work/odbin"
+cat > "$work/odbin/od" <<'FAKE'
+#!/bin/sh
+echo ' 6e'
+exit 1
+FAKE
+chmod +x "$work/odbin/od"
+cp "$work/roots-two-out/apple-roots.inc" "$work/inc-before"
+expect_fail "apple-roots: od fails" "cannot read" env PATH="$work/odbin:$PATH" \
+  APPLE_ROOTS_MANIFEST="$work/roots.txt" sh "$roots" "$work/roots-two" \
+  "$work/roots-two-out"
+cmp -s "$work/inc-before" "$work/roots-two-out/apple-roots.inc" && pass ||
+  bad "apple-roots: a failed od changed apple-roots.inc"
+
 # --- the checksum tool against Python
 mkdir -p "$work/sha"
 OWN_SHASUM=1 HOST_CXX=$CXX sh "$third/fetch.sh" xz "$work/dl" \

@@ -76,8 +76,10 @@ get_bounded() {
     curl -fsSL --connect-timeout 10 --max-time 60 -o "$2" "$1"
   elif command -v wget >/dev/null 2>&1; then
     wget -q -T 30 -t 1 -O "$2" "$1"
-  else
+  elif has_download_tool; then
     get "$1" "$2"
+  else
+    return 1
   fi
 }
 
@@ -132,7 +134,8 @@ check_remote() {
 tab=$(printf '\t')
 mkdir -p "$out"
 tmp=
-trap 'rm -f "$tmp"' EXIT
+part=
+trap 'rm -f "$tmp" "$tmp.od" "$part"' EXIT
 
 # make_table <manifest> <file name of the .inc> <prefix of the arrays>
 # <name of the table>
@@ -179,22 +182,19 @@ make_table() {
     if [ ! -f "$cert" ]; then
       mkdir -p "$download"
       echo "$name: downloading $url" 1>&2
-      rm -f "$cert.part"
+      # A name of its own, as several builds can download at the same time.
+      part=$cert.part.$$
+      rm -f "$part"
 
-      if ! get "$url" "$cert.part"; then
-        rm -f "$cert.part"
-        fail "download of $url failed"
-      fi
-
-      have=$(file_sha256 "$cert.part")
+      get "$url" "$part" "save it as $cert" || fail "download of $url failed"
+      have=$(file_sha256 "$part")
 
       if [ "$have" != "$sha256" ]; then
-        rm -f "$cert.part"
         fail "SHA-256 of $url is $have, the manifest pins $sha256;" \
              "the manifest is only changed after a manual review"
       fi
 
-      mv "$cert.part" "$cert"
+      mv "$part" "$cert"
     fi
 
     have=$(file_sha256 "$cert")
@@ -202,11 +202,13 @@ make_table() {
       fail "SHA-256 of $cert is $have, the manifest pins $sha256"
 
     check_remote "$file" "$url" "$sha256" "$checked"
+    # Not in a pipe, which would hide a failure of od.
+    od -An -v -tx1 "$cert" > "$tmp.od" || fail "cannot read $cert"
 
     {
       echo "const uint8_t $3$count[] = {"
-      od -An -v -tx1 "$cert" | sed -e 's/ *\([0-9a-f][0-9a-f]\)/0x\1, /g' \
-                                   -e 's/, $/,/' -e 's/^/  /'
+      sed -e 's/ *\([0-9a-f][0-9a-f]\)/0x\1, /g' -e 's/, $/,/' \
+          -e 's/^/  /' "$tmp.od"
       echo "};"
     } >> "$tmp"
     table="$table  {\"$file\", $3$count, sizeof($3$count)},
@@ -214,6 +216,7 @@ make_table() {
     count=$((count + 1))
   done < "$1"
 
+  rm -f "$tmp.od"
   [ "$count" -gt 0 ] || fail "manifest: no certificates"
 
   {
