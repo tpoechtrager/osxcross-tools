@@ -609,15 +609,20 @@ TEST("a stale file that cannot be removed stops the build") {
   target.table.push("WRAPPER_NAME", "P.app");
   runSteps({target});
   target.steps = {makeStep("b", "P.app/b")};
-  REQUIRE(util::setMode(old, 0555));
-  std::ostringstream out;
-  const size_t failures =
-      exec::runBuild({target}, exec::Options(), out).size();
-  REQUIRE(util::setMode(old, 0755));
-  CHECK_EQ(failures, 1u);
-  CHECK_CONTAINS(out.str(),
-                 "error: unable to remove the stale file '" + old + "/a': ");
-  CHECK(!util::pathExists(dir + "/P.app/b"));
+
+  // Without permission to write, or to look for the file.
+  for (const unsigned mode : {0555u, 0444u}) {
+    ut::Context context(std::to_string(mode));
+    REQUIRE(util::setMode(old, mode));
+    std::ostringstream out;
+    const size_t failures =
+        exec::runBuild({target}, exec::Options(), out).size();
+    REQUIRE(util::setMode(old, 0755));
+    CHECK_EQ(failures, 1u);
+    CHECK_CONTAINS(out.str(),
+                   "error: unable to remove the stale file '" + old + "/a': ");
+    CHECK(!util::pathExists(dir + "/P.app/b"));
+  }
 
   // The next build tries it again.
   CHECK_EQ(runSteps({target}), "b\n");

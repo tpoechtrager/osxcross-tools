@@ -802,7 +802,14 @@ private:
   static bool isStale(const std::string &path,
                       const std::vector<std::string> &dirs,
                       const std::set<std::string> &current) {
-    if (current.count(path) || !util::pathExists(path))
+    if (current.count(path))
+      return false;
+
+    platform::FileInfo info;
+    const bool found =
+        platform::getFileInfo(path, /*followLinks=*/false, info);
+
+    if (!found && (errno == ENOENT || errno == ENOTDIR || errno == ELOOP))
       return false;
 
     // A step can make a file in it, or copy a directory around it.
@@ -812,8 +819,11 @@ private:
     }
 
     return std::any_of(dirs.begin(), dirs.end(),
-                       [&path](const std::string &dir) {
-                         return isReallyIn(path, dir);
+                       [&path, found](const std::string &dir) {
+                         // Without access to the file, removing it fails, and
+                         // the next build tries it again.
+                         return found ? isReallyIn(path, dir)
+                                      : isIn(path, dir);
                        });
   }
 
