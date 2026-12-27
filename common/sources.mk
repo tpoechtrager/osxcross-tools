@@ -28,6 +28,7 @@ MODULE_SRCS_formats = \
   formats/archive/aea.cpp \
   formats/archive/apple-double.cpp \
   formats/archive/bom.cpp \
+  formats/archive/bom-reader.cpp \
   formats/archive/bom-store.cpp \
   formats/archive/chunks.cpp \
   formats/archive/cpio.cpp \
