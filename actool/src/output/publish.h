@@ -17,6 +17,7 @@
 // Writes the output files of a run, all or none, and removes the old ones of a
 // run that failed, so that they are not taken for new ones.
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -37,20 +38,35 @@ public:
   Publisher(const std::vector<std::string> &catalogs,
             const std::vector<std::string> &inputs);
 
+  // Whether two of 'paths' are one file; says which. /dev/null may be given
+  // more than once.
+  bool checkDistinct(const std::vector<std::string> &paths,
+                     report::Report &report) const;
+
   // Whether 'path' may be written; says why not.
   bool check(const std::string &path, report::Report &report) const;
 
-  // Writes all files or, if one fails, leaves none of them.
+  // Writes all files or, if one fails, leaves none of them. What goes to
+  // /dev/null is not written.
   bool publish(const std::vector<File> &files, report::Report &report) const;
+
+  // Called between writing and renaming the files; for tests.
+  void setBeforeCommit(const std::function<void()> &hook) {
+    beforeCommit = hook;
+  }
 
   // Removes the regular files and links at 'paths' that may be written.
   void removeStale(const std::vector<std::string> &paths) const;
 
 private:
+  typedef std::pair<uint64_t, uint64_t> Identity; // device and file
+
   bool isSafe(const std::string &path) const;
 
   std::vector<std::string> catalogs; // with links resolved
-  std::vector<std::pair<uint64_t, uint64_t>> inputs; // device and file
+  std::vector<Identity> folders;     // of the catalogs
+  std::vector<Identity> inputs;
+  std::function<void()> beforeCommit;
 };
 
 } // namespace output

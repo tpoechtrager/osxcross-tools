@@ -36,7 +36,9 @@ struct Candidate {
   int appearanceRank;  // 1 if an appearance has no value
 };
 
-enum Outcome { KEEP, DROP, UNASSIGNED };
+// DROP is for foreign idioms and scales, which every shared catalog has, and
+// UNUSED for classes that the platform does not have.
+enum Outcome { KEEP, DROP, UNUSED, UNASSIGNED };
 
 struct Subtype {
   const char *name;
@@ -144,6 +146,15 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
   candidate.gamutRank = 0;
   candidate.appearanceRank = 0;
 
+  if (!entry.locale.empty()) {
+    context.unsupported(catalogSet,
+                        "The set \"" + util::escape(catalogSet.name) +
+                            "\" has an entry for the locale \"" +
+                            util::escape(entry.locale) +
+                            "\", which is not supported yet.");
+    return DROP;
+  }
+
   if (!entry.screenWidth.empty())
     return UNASSIGNED;
 
@@ -181,14 +192,14 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
     // Catalyst has no screens of other sizes.
     if (context.profile == image::CAR_CATALYST &&
         entry.subtype != "mac-catalyst")
-      return DROP;
+      return UNUSED;
     set(candidate.key, image::CAR_SUBTYPE, found->value);
   }
 
   // macOS has no size, graphics or memory classes.
   if (mac && (!entry.widthClass.empty() || !entry.heightClass.empty() ||
               !entry.graphicsFeatureSet.empty() || !entry.memory.empty()))
-    return DROP;
+    return UNUSED;
 
   set(candidate.key, image::CAR_WIDTH_CLASS, getSizeClass(entry.widthClass));
   set(candidate.key, image::CAR_HEIGHT_CLASS, getSizeClass(entry.heightClass));
@@ -205,7 +216,7 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
       return UNASSIGNED;
     }
     if (context.profile == image::CAR_CATALYST)
-      return DROP;
+      return UNUSED;
     set(candidate.key, image::CAR_GRAPHICS, value);
   }
 
@@ -237,6 +248,16 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
     candidate.gamutRank += p3;
   else
     set(candidate.key, image::CAR_GAMUT, p3 ? 1 : 0);
+
+  size_t luminosities = 0;
+  for (const resources::CatalogAppearance &given : entry.appearances)
+    luminosities +=
+        given.appearance == "luminosity" && !given.value.empty();
+  if (luminosities > 1)
+    context.warn(catalogSet,
+                 "An entry of \"" + util::escape(catalogSet.name) +
+                     "\" has more than one luminosity; the last one is used.",
+                 "Ambiguous Content");
 
   bool weak = false;
   const int appearance = getAppearance(context, entry, weak);
@@ -312,11 +333,12 @@ void resolveIdioms(const Context &context, std::vector<Candidate> &candidates) {
 }
 
 // On Catalyst an iPad entry of the subtype mac-catalyst replaces the plain
-// one, and a set with nothing but size classes has nothing.
-void resolveCatalyst(const Context &context,
+// one, and a set with nothing but size classes has nothing. Returns whether the
+// latter left out entries.
+bool resolveCatalyst(const Context &context,
                      std::vector<Candidate> &candidates) {
   if (context.profile != image::CAR_CATALYST)
-    return;
+    return false;
 
   std::set<image::CarKey> special;
   bool unclassed = false;
@@ -330,6 +352,7 @@ void resolveCatalyst(const Context &context,
     }
   }
 
+  const bool dropped = !unclassed && !candidates.empty();
   if (!unclassed)
     candidates.clear();
 
@@ -341,12 +364,14 @@ void resolveCatalyst(const Context &context,
                               special.count(candidate.key);
                      }),
       candidates.end());
+  return dropped;
 }
 
-// Catalyst keeps only the highest memory class of equal entries.
-void resolveMemory(const Context &context, std::vector<Candidate> &candidates) {
+// Catalyst keeps only the highest memory class of equal entries. Returns
+// whether it left out entries.
+bool resolveMemory(const Context &context, std::vector<Candidate> &candidates) {
   if (context.profile != image::CAR_CATALYST)
-    return;
+    return false;
 
   const auto group = [](const Candidate &candidate) {
     image::CarKey key = candidate.key;
@@ -361,6 +386,7 @@ void resolveMemory(const Context &context, std::vector<Candidate> &candidates) {
     value = std::max(value, get(candidate.key, image::CAR_MEMORY));
   }
 
+  const size_t before = candidates.size();
   candidates.erase(
       std::remove_if(candidates.begin(), candidates.end(),
                      [&](const Candidate &candidate) {
@@ -368,6 +394,7 @@ void resolveMemory(const Context &context, std::vector<Candidate> &candidates) {
                               highest[group(candidate)];
                      }),
       candidates.end());
+  return candidates.size() != before;
 }
 
 // An entry without a direction replaces those with one. Returns whether it
@@ -442,6 +469,7 @@ std::vector<Choice> selectEntries(Context &context,
   std::vector<Candidate> candidates;
   unsigned unassigned = unassignedFiles;
   std::string firstUnassigned;
+  bool unused = false;
 
   const auto addUnassigned = [&](const CatalogEntry &entry) {
     ++unassigned;
@@ -467,6 +495,9 @@ std::vector<Choice> selectEntries(Context &context,
     case UNASSIGNED:
       addUnassigned(entry);
       break;
+    case UNUSED:
+      unused = true;
+      break;
     case DROP:
       break;
     }
@@ -479,6 +510,16 @@ std::vector<Choice> selectEntries(Context &context,
     for (const Candidate &candidate : candidates)
       if (candidate.entry->filename.empty())
         nameless.insert(std::make_pair(candidate.key, candidate.idiom));
+
+  if (catalogSet.type == resources::SET_COLOR &&
+      std::any_of(candidates.begin(), candidates.end(),
+                  [](const Candidate &candidate) {
+                    return !candidate.entry->hasColor;
+                  }))
+    context.warn(catalogSet,
+                 "The color set \"" + util::escape(catalogSet.name) +
+                     "\" has an entry without a color, which is left out.",
+                 "Missing Content");
 
   // An entry without content does not hide one for another idiom.
   candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
@@ -499,8 +540,8 @@ std::vector<Choice> selectEntries(Context &context,
          "Ambiguous Content", ""});
 
   resolveIdioms(context, candidates);
-  resolveCatalyst(context, candidates);
-  resolveMemory(context, candidates);
+  unused = resolveCatalyst(context, candidates) || unused;
+  unused = resolveMemory(context, candidates) || unused;
   const bool plainDirection = resolveDirections(candidates);
   bool plainGamut = false;
 
@@ -516,7 +557,8 @@ std::vector<Choice> selectEntries(Context &context,
 
     const bool better = isBetter(catalogSet, candidate, found->second);
     const Candidate &loser = better ? found->second : candidate;
-    // Conflicts of the gamut and of the "Any" scale are silent here.
+    // Conflicts of the gamut get a warning below, and those of the "Any"
+    // scale have their own message.
     const Candidate &winner = better ? candidate : found->second;
     if (loser.gamutRank != winner.gamutRank)
       plainGamut = true;
@@ -580,6 +622,13 @@ std::vector<Choice> selectEntries(Context &context,
                  varying + "the gamut; no gamut is used before sRGB and sRGB "
                            "before Display P3.",
                  "Ambiguous Content");
+
+  if (unused)
+    context.warn(catalogSet,
+                 "The " + type + " \"" + util::escape(catalogSet.name) +
+                     "\" has entries for classes or screens that the platform "
+                     "does not have; they are left out.",
+                 "Unsupported Configuration");
 
   if (unassigned)
     context.warn(

@@ -14,9 +14,8 @@
 #include "compile/colors.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <limits>
-#include <locale>
-#include <sstream>
 
 #include "common/base/util/text.h"
 #include "compile/system-colors.h"
@@ -26,11 +25,46 @@ namespace {
 
 using resources::CatalogNumber;
 
-// The leading number of 'text' in the C locale.
+size_t skipDigits(const std::string &text, size_t i) {
+  while (i < text.size() && text[i] >= '0' && text[i] <= '9')
+    ++i;
+  return i;
+}
+
+// The leading number of 'text': white space, a sign, digits with a point and
+// an exponent. The C++ libraries differ in what they take of a longer text.
 bool readNumber(const std::string &text, double &value) {
-  std::istringstream stream(text);
-  stream.imbue(std::locale::classic());
-  return static_cast<bool>(stream >> value) && std::isfinite(value);
+  const size_t start = text.find_first_not_of(" \t\n\r\f\v");
+  if (start == std::string::npos)
+    return false;
+  size_t end = start;
+  if (text[end] == '-' || text[end] == '+')
+    ++end;
+
+  const size_t whole = skipDigits(text, end);
+  size_t digits = whole - end;
+  end = whole;
+  if (end < text.size() && text[end] == '.') {
+    const size_t fraction = skipDigits(text, end + 1);
+    digits += fraction - end - 1;
+    end = fraction;
+  }
+  if (!digits)
+    return false;
+
+  if (end < text.size() && (text[end] == 'e' || text[end] == 'E')) {
+    size_t exponent = end + 1;
+    if (exponent < text.size() &&
+        (text[exponent] == '-' || text[exponent] == '+'))
+      ++exponent;
+    const size_t last = skipDigits(text, exponent);
+    if (last > exponent)
+      end = last;
+  }
+
+  // The program keeps the C locale.
+  value = std::strtod(text.substr(start, end - start).c_str(), nullptr);
+  return std::isfinite(value);
 }
 
 // The leading integer: spaces, a sign and digits.
@@ -224,8 +258,12 @@ bool makeColor(Context &context, const resources::CatalogSet &set,
                                  "\", which is not supported.");
     return false;
   }
-  if (color.space == image::CAR_DISPLAY_P3 && !space.empty() &&
-      space != "display-p3")
+  if (space.empty())
+    context.warn(set,
+                 where + " has no color space and is stored as Display P3, as "
+                         "actool does.",
+                 "Unsupported Configuration");
+  else if (color.space == image::CAR_DISPLAY_P3 && space != "display-p3")
     context.warn(set,
                  where + " has the color space \"" + util::escape(space) +
                      "\", which is stored as Display P3, as actool does.",

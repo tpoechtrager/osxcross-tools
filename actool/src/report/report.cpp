@@ -14,8 +14,10 @@
 #include "report/report.h"
 
 #include <algorithm>
+#include <cstdint>
 
 #include "common/base/plist/plist.h"
+#include "common/base/util/text.h"
 
 namespace report {
 namespace {
@@ -24,12 +26,42 @@ const char *const Keys[] = {
     "com.apple.actool.errors", "com.apple.actool.notices",
     "com.apple.actool.document.errors", "com.apple.actool.document.warnings"};
 
-// Text goes into one line and into XML.
+// The code point at 'i' and the length of its UTF-8 sequence, or 0 for bytes
+// that are no UTF-8.
+size_t decode(const std::string &text, size_t i, uint32_t &code) {
+  const unsigned char first = static_cast<unsigned char>(text[i]);
+  const size_t length = first < 0x80   ? 1
+                        : first < 0xc2 ? 0
+                        : first < 0xe0 ? 2
+                        : first < 0xf0 ? 3
+                        : first < 0xf5 ? 4
+                                       : 0;
+  if (!length || length > text.size() - i ||
+      !util::isUTF8(text.substr(i, length)))
+    return 0;
+  code = first & (length == 1 ? 0x7f : 0x3f >> (length - 1));
+  for (size_t j = 1; j < length; ++j)
+    code = code << 6 | (static_cast<unsigned char>(text[i + j]) & 0x3f);
+  return length;
+}
+
+// Text goes into one line and into XML. Controls, also those that change the
+// direction of text, and bytes that are no UTF-8 become '?'.
 std::string clean(const std::string &text) {
   std::string result;
-  for (char c : text) {
-    const unsigned char byte = static_cast<unsigned char>(c);
-    result += byte < 0x20 || byte == 0x7f ? '?' : c;
+  for (size_t i = 0; i < text.size();) {
+    uint32_t code = 0;
+    const size_t length = decode(text, i, code);
+    const bool control = code < 0x20 || (code >= 0x7f && code < 0xa0) ||
+                         (code >= 0x200e && code <= 0x200f) ||
+                         (code >= 0x202a && code <= 0x202e) ||
+                         (code >= 0x2066 && code <= 0x2069) ||
+                         code == 0xfffe || code == 0xffff;
+    if (!length || control)
+      result += '?';
+    else
+      result.append(text, i, length);
+    i += length ? length : 1;
   }
   return result;
 }
@@ -47,8 +79,13 @@ plist::Value toValue(const Message &message) {
     value.set("type", plist::makeString(message.type));
   } else {
     value.set("description", plist::makeString(clean(message.text)));
-    if (!message.reason.empty())
-      value.set("failure-reason", plist::makeString(clean(message.reason)));
+    // The text of an error need not name its place.
+    std::string reason = message.reason;
+    if (!message.catalog.empty())
+      reason += (reason.empty() ? "" : " in ") + message.catalog +
+                (message.item.empty() ? "" : ":" + message.item);
+    if (!reason.empty())
+      value.set("failure-reason", plist::makeString(clean(reason)));
   }
   return value;
 }
@@ -73,7 +110,7 @@ std::string toLine(const Message &message) {
 
 } // unnamed namespace
 
-void Report::add(const Message &message) {
+bool Report::add(const Message &message) {
   if (message.section == ERRORS)
     failure = true;
   // Such as one for each component of a color.
@@ -81,16 +118,18 @@ void Report::add(const Message &message) {
   for (const std::string *part :
        {&message.catalog, &message.item, &message.text})
     id += *part + '\0';
-  if (seen.insert(id).second)
-    messages.push_back(message);
+  if (!seen.insert(id).second)
+    return false;
+  messages.push_back(message);
+  return true;
 }
 
 void Report::error(const std::string &text) {
   add({ERRORS, "", "", text, "", ""});
 }
 
-void Report::notice(const std::string &catalog, const std::string &text) {
-  add({NOTICES, catalog, "", text, "", ""});
+bool Report::notice(const std::string &catalog, const std::string &text) {
+  return add({NOTICES, catalog, "", text, "", ""});
 }
 
 std::string Report::format(const Format &format, bool compiled,

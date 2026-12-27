@@ -11,61 +11,31 @@
  *  exception for OpenSSL; see actool/COPYING.                         *
  ***********************************************************************/
 
-#include <algorithm>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 #include "common/base/util/bytes.h"
-#include "common/formats/archive/file-source.h"
-#include "common/formats/image/car-reader.h"
-#include "harness/run.h"
+#include "harness/catalog.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
 // The messages and their sections are those of actool of Xcode 27.3. The
 // catalogs that it writes are checked with the reader of common/.
 
+using harness::arguments;
+using harness::color;
+using harness::compile;
+using harness::count;
+using harness::dump;
+using harness::entry;
+using harness::makeGroup;
+using harness::makeSet;
+using harness::path;
+using harness::read;
+using harness::write;
+
 namespace {
-
-const std::string Info = "\"info\":{\"author\":\"xcode\",\"version\":1}";
-
-std::string path(const std::string &name) { return ut::tmpDir() + "/" + name; }
-
-std::string write(const std::string &name, const std::string &content) {
-  REQUIRE(ut::writeFile(path(name), content));
-  return path(name);
-}
-
-std::string read(const std::string &name) {
-  std::string content;
-  REQUIRE(ut::readFile(path(name), content));
-  return content;
-}
-
-// A catalog or group with its Contents.json.
-void makeGroup(const std::string &folder) {
-  write(folder + "/Contents.json", "{" + Info + "}");
-}
-
-std::string entry(const std::string &values) {
-  return std::string("{\"idiom\":\"universal\"") +
-         (values.empty() ? "" : ",") + values +
-         "}";
-}
-
-void makeSet(const std::string &folder, const std::string &list,
-             const std::vector<std::string> &entries) {
-  std::string text = "{" + Info + ",\"" + list + "\":[";
-  for (size_t i = 0; i < entries.size(); ++i)
-    text += (i ? "," : "") + entries[i];
-  write(folder + "/Contents.json", text + "]}");
-}
-
-std::string color(const std::string &red, const std::string &space = "srgb") {
-  return "\"color\":{\"color-space\":\"" + space +
-         "\",\"components\":{\"red\":\"" + red +
-         "\",\"green\":\"0.5\",\"blue\":\"0x80\",\"alpha\":\"1.000\"}}";
-}
 
 const char *const Dark =
     "\"appearances\":[{\"appearance\":\"luminosity\",\"value\":\"dark\"}],";
@@ -78,42 +48,6 @@ void makeCatalog(const std::string &name) {
   makeSet(name + "/Blob.dataset", "data",
           {entry("\"filename\":\"blob.json\"")});
   write(name + "/Blob.dataset/blob.json", "{\"a\":1}");
-}
-
-std::vector<std::string> arguments(const std::string &catalog,
-                                   const std::string &out) {
-  return {catalog,        "--compile",
-          out,            "--platform",
-          "macosx",       "--minimum-deployment-target",
-          "11.0",         "--warnings",
-          "--output-format", "human-readable-text"};
-}
-
-harness::Result compile(const std::vector<std::string> &extra = {},
-                        const std::string &catalog = "A.xcassets",
-                        const std::string &out = "out") {
-  REQUIRE(ut::makeDirs(path(out)));
-  std::vector<std::string> args = arguments(path(catalog), path(out));
-  args.insert(args.end(), extra.begin(), extra.end());
-  return harness::runTool(args);
-}
-
-std::string dump(const std::string &name) {
-  archive::FileSource source;
-  std::string error, text;
-  REQUIRE(source.open(path(name), error));
-  image::CarReader reader(source);
-  if (!reader.open(error) || !image::dumpCar(reader, text, error))
-    FAIL(name + ": " + error);
-  return text;
-}
-
-size_t count(const std::string &text, const std::string &part) {
-  size_t found = 0;
-  for (size_t at = text.find(part); at != std::string::npos;
-       at = text.find(part, at + 1))
-    ++found;
-  return found;
 }
 
 } // unnamed namespace
@@ -273,6 +207,69 @@ TEST("an output that cannot be written leaves no other") {
   CHECK(!ut::pathExists(path("out/Assets.car")));
 }
 
+TEST("two outputs that are one file are refused") {
+  makeCatalog("A.xcassets");
+  REQUIRE(ut::makeDirs(path("out")));
+  const std::vector<std::vector<std::string>> cases = {
+      {"--export-dependency-info", path("out/./Assets.car")},
+      {"--output-partial-info-plist", path("out/Assets.car")},
+      {"--output-partial-info-plist", path("x"), "--export-dependency-info",
+       path("x")}};
+  for (const std::vector<std::string> &extra : cases) {
+    const harness::Result result = compile(extra);
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "Two outputs are the file");
+    CHECK(!ut::pathExists(path("out/Assets.car")));
+    CHECK(!ut::pathExists(path("x")));
+  }
+}
+
+TEST("/dev/null is an output") {
+  makeCatalog("A.xcassets");
+  const harness::Result result =
+      compile({"--output-partial-info-plist", "/dev/null",
+               "--export-dependency-info", "/dev/null"});
+  CHECK_EQ(result.status, 0);
+  CHECK(ut::pathExists(path("out/Assets.car")));
+}
+
+TEST("an input is not replaced by way of a hard link") {
+  makeCatalog("A.xcassets");
+  REQUIRE(link(path("A.xcassets/Blob.dataset/blob.json").c_str(),
+               path("hard").c_str()) == 0);
+  const harness::Result result =
+      compile({"--export-dependency-info", path("hard")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "is an input or inside of a catalog.");
+  CHECK_EQ(read("hard"), "{\"a\":1}");
+}
+
+TEST("a wrong command line removes the outputs of an earlier run") {
+  makeCatalog("A.xcassets");
+  const std::vector<std::string> extra = {
+      "--output-partial-info-plist", path("p.plist"),
+      "--export-dependency-info", path("d.dep")};
+  CHECK_EQ(compile(extra).status, 0);
+  std::vector<std::string> wrong = extra;
+  wrong.push_back("--bogus");
+  CHECK_EQ(compile(wrong).status, 1);
+  CHECK(!ut::pathExists(path("out/Assets.car")));
+  CHECK(!ut::pathExists(path("p.plist")));
+  CHECK(!ut::pathExists(path("d.dep")));
+}
+
+TEST("errors in xml1 name their place, and the text is UTF-8") {
+  makeCatalog("B\xff\xc2\x85.xcassets");
+  write("B\xff\xc2\x85.xcassets/Accent.colorset/Contents.json", "{");
+  REQUIRE(ut::makeDirs(path("out")));
+  const harness::Result result = harness::runTool(
+      {path("B\xff\xc2\x85.xcassets"), "--compile", path("out"), "--platform",
+       "macosx", "--minimum-deployment-target", "11.0"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "<key>failure-reason</key>");
+  CHECK_CONTAINS(result.out, "B??.xcassets</string>");
+}
+
 TEST("a link in a catalog is refused") {
   makeCatalog("A.xcassets");
   REQUIRE(ut::makeSymlink(path("A.xcassets/Blob.dataset"),
@@ -293,6 +290,7 @@ TEST("unsupported content is an error or, on request, named and left out") {
   result = compile({"--skip-unsupported"});
   CHECK_EQ(result.status, 0);
   CHECK_CONTAINS(result.out, "warning: Left out: ");
+  CHECK_CONTAINS(result.out, "actool: warning: 1 item was left out.");
   CHECK_CONTAINS(result.out, "Stars.symbolset");
   CHECK(ut::pathExists(path("out/Assets.car")));
 }

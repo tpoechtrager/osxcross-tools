@@ -13,6 +13,8 @@
 
 #include "program/program.h"
 
+#include <algorithm>
+
 #include "common/base/platform/platform.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/build-info.h"
@@ -90,6 +92,25 @@ void checkRequired(const Options &options, report::Report &report) {
                  "macosx.");
 }
 
+// A platform none of whose devices is asked for would get a catalog without
+// the entries for every device. macOS does not look at the devices.
+void checkDevices(const Options &options, report::Report &report) {
+  std::vector<std::string> fitting;
+  if (options.platform != "macosx")
+    fitting = {"iphone", "ipad", "car"};
+  else if (options.uikit)
+    fitting = {"ipad", "mac"};
+  else
+    return;
+
+  for (const std::string &device : options.devices)
+    if (std::find(fitting.begin(), fitting.end(), device) != fitting.end())
+      return;
+  report.error("No target device fits the platform; give " +
+               std::string(options.uikit ? "ipad or mac."
+                                         : "iphone, ipad or car."));
+}
+
 void setDefaultDevices(Options &options) {
   if (!options.devices.empty())
     return;
@@ -101,23 +122,41 @@ void setDefaultDevices(Options &options) {
     options.devices = {"mac"};
 }
 
+// The paths of the outputs that the options name; those of catalogs without
+// one are empty.
+std::vector<std::string> getOutputPaths(const Options &options) {
+  std::vector<std::string> paths;
+  if (!options.compileDirectory.empty())
+    paths.push_back(util::joinPath(
+        platform::getAbsolutePath(options.compileDirectory), "Assets.car"));
+  for (const std::string *path :
+       {&options.partialPlist, &options.dependencyInfo})
+    if (!path->empty())
+      paths.push_back(platform::getAbsolutePath(*path));
+  return paths;
+}
+
+std::vector<std::string> getCatalogPaths(const Options &options) {
+  std::vector<std::string> catalogs;
+  for (const std::string &catalog : options.catalogs)
+    catalogs.push_back(platform::getAbsolutePath(catalog));
+  return catalogs;
+}
+
 // Returns whether the output files were compiled and written.
 void compileAndWrite(Options &options, report::Report &report,
                      std::vector<std::string> &written) {
   const std::string directory =
       platform::getAbsolutePath(options.compileDirectory);
 
+  const std::vector<std::string> catalogs = getCatalogPaths(options);
+
   if (!util::isDirectory(directory)) {
     report.error("The output directory \"" + util::escape(directory) +
                  "\" does not exist.");
+    output::Publisher(catalogs, {}).removeStale(getOutputPaths(options));
     return;
   }
-
-  std::vector<std::string> catalogs;
-  for (const std::string &catalog : options.catalogs)
-    catalogs.push_back(platform::getAbsolutePath(catalog));
-
-  setDefaultDevices(options);
 
   const std::string car = util::joinPath(directory, "Assets.car");
   std::string partial, dependencies;
@@ -134,7 +173,11 @@ void compileAndWrite(Options &options, report::Report &report,
   if (!partial.empty())
     paths.push_back(partial);
 
-  if (!report.failed()) {
+  std::vector<std::string> all = getOutputPaths(options);
+  for (const compile::LooseFile &file : compilation.loose)
+    all.push_back(util::joinPath(directory, file.name));
+
+  if (!report.failed() && publisher.checkDistinct(all, report)) {
     std::vector<output::File> files;
     if (!partial.empty()) {
       const std::string text = plist::writeXML(compilation.partialPlist);
@@ -183,11 +226,19 @@ int run(const std::vector<std::string> &args, std::istream &,
   }
 
   checkRequired(options, report);
+  if (!report.failed()) {
+    setDefaultDevices(options);
+    checkDevices(options, report);
+  }
 
   std::vector<std::string> written;
   const bool compiled = !report.failed();
   if (compiled)
     compileAndWrite(options, report, written);
+  else
+    // The files of an earlier run are not those of this one.
+    output::Publisher(getCatalogPaths(options), {})
+        .removeStale(getOutputPaths(options));
 
   out << report.format({options.xml, options.warnings}, compiled, written);
   return report.failed() ? 1 : 0;

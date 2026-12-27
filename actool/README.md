@@ -29,7 +29,9 @@ For Mac Catalyst, use `--platform macosx --ui-framework-family uikit`.
   paths are removed, so that they are not taken for new ones.
 - `--platform` and `--minimum-deployment-target` are required, and a missing catalog is an error.
 - Content that is not supported is an error. With `--skip-unsupported` (extension) it is left out  
-  and named.
+  and named, and the number of left out items is given.
+- A target device that no entry of the platform can have, such as `mac` for `iphoneos`, is an  
+  error.
 - The same input gives the same bytes. `Assets.car` has no time stamp.
 - Images are stored as they are or compressed with gzip, one by one. Apple's actool packs small  
   images into atlases and uses its own compressions.

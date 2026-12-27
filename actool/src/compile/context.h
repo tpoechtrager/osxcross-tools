@@ -39,6 +39,7 @@ struct Context {
   const std::vector<std::string> &catalogs; // absolute paths
   image::CarProfile profile;
   size_t bytesRead = 0;
+  size_t omitted = 0; // what --skip-unsupported left out
 
   // The file of an entry; says why not.
   bool readFile(const resources::CatalogSet &set,
@@ -62,6 +63,9 @@ struct Context {
   // notice, which is always printed; the caller leaves the content out. 'text'
   // names the set, the file or key and the value.
   void unsupported(const resources::CatalogSet &set, const std::string &text);
+
+  // Names something that is left out.
+  void leaveOut(const std::string &catalog, const std::string &text);
 };
 
 } // namespace compile

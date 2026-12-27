@@ -46,11 +46,12 @@ struct Format {
 
 class Report {
 public:
-  void add(const Message &message);
+  // Returns whether the message is new.
+  bool add(const Message &message);
 
   // An error of the run, without a place.
   void error(const std::string &text);
-  void notice(const std::string &catalog, const std::string &text);
+  bool notice(const std::string &catalog, const std::string &text);
 
   // Makes the run fail; add() does this for ERRORS.
   void fail() { failure = true; }

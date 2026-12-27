@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <set>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
@@ -23,30 +24,83 @@
 
 namespace output {
 
+namespace {
+
+// The path with the links of its directory resolved.
+std::string getRealOutput(const std::string &path) {
+  return util::joinPath(platform::getRealPath(util::getDirName(path)),
+                        util::getBaseName(path));
+}
+
+bool isNull(const std::string &path) {
+  platform::FileInfo info, null;
+  return platform::getFileInfo(path, true, info) &&
+         platform::getFileInfo("/dev/null", true, null) &&
+         info.device == null.device && info.file == null.file;
+}
+
+} // unnamed namespace
+
 Publisher::Publisher(const std::vector<std::string> &catalogs,
                      const std::vector<std::string> &inputs) {
-  for (const std::string &catalog : catalogs)
+  platform::FileInfo info;
+  for (const std::string &catalog : catalogs) {
     this->catalogs.push_back(platform::getRealPath(catalog));
-
-  for (const std::string &input : inputs) {
-    platform::FileInfo info;
-    if (platform::getFileInfo(input, true, info))
-      this->inputs.push_back(std::make_pair(info.device, info.file));
+    if (platform::getFileInfo(catalog, true, info))
+      folders.push_back(Identity(info.device, info.file));
   }
+
+  for (const std::string &input : inputs)
+    if (platform::getFileInfo(input, true, info))
+      this->inputs.push_back(Identity(info.device, info.file));
 }
 
 bool Publisher::isSafe(const std::string &path) const {
-  const std::string real = util::joinPath(
-      platform::getRealPath(util::getDirName(path)), util::getBaseName(path));
+  const std::string real = getRealOutput(path);
 
   for (const std::string &catalog : catalogs)
     if (real == catalog || util::startsWith(real, catalog + "/"))
       return false;
 
+  // By the files too, as a file system can ignore the case of names.
   platform::FileInfo info;
+  for (std::string folder = real;;) {
+    if (platform::getFileInfo(folder, true, info) &&
+        std::find(folders.begin(), folders.end(),
+                  Identity(info.device, info.file)) != folders.end())
+      return false;
+    const std::string parent = util::getDirName(folder);
+    if (parent == folder)
+      break;
+    folder = parent;
+  }
+
   return !platform::getFileInfo(path, true, info) ||
          std::find(inputs.begin(), inputs.end(),
-                   std::make_pair(info.device, info.file)) == inputs.end();
+                   Identity(info.device, info.file)) == inputs.end();
+}
+
+bool Publisher::checkDistinct(const std::vector<std::string> &paths,
+                              report::Report &report) const {
+  std::set<std::string> names;
+  std::set<Identity> files;
+
+  for (const std::string &path : paths) {
+    if (isNull(path))
+      continue;
+    platform::FileInfo info;
+    const bool newName = names.insert(getRealOutput(path)).second;
+    const bool newFile =
+        !platform::getFileInfo(path, true, info) ||
+        files.insert(Identity(info.device, info.file)).second;
+    if (!newName || !newFile) {
+      report.error("Two outputs are the file \"" + util::escape(path) +
+                   "\".");
+      return false;
+    }
+  }
+
+  return true;
 }
 
 bool Publisher::check(const std::string &path, report::Report &report) const {
@@ -68,7 +122,10 @@ bool Publisher::publish(const std::vector<File> &files,
     return false;
   };
 
+  std::vector<std::string> written;
   for (const File &file : files) {
+    if (isNull(file.path))
+      continue;
     std::unique_ptr<util::OutputFile> output(new util::OutputFile);
     if (!check(file.path, report))
       return false;
@@ -79,14 +136,18 @@ bool Publisher::publish(const std::vector<File> &files,
       return fail(file.path);
     }
     outputs.push_back(std::move(output));
+    written.push_back(file.path);
   }
+
+  if (beforeCommit)
+    beforeCommit();
 
   platform::SignalBlock signals;
   for (size_t i = 0; i < outputs.size(); ++i) {
     if (!outputs[i]->commit(error)) {
       for (size_t j = 0; j < i; ++j)
-        platform::removeFile(files[j].path);
-      return fail(files[i].path);
+        platform::removeFile(written[j]);
+      return fail(written[i]);
     }
   }
 
@@ -100,7 +161,7 @@ void Publisher::removeStale(const std::vector<std::string> &paths) const {
     if (platform::getFileInfo(path, false, info) &&
         (info.type == platform::FILE_REGULAR ||
          info.type == platform::FILE_SYMLINK) &&
-        isSafe(path))
+        !isNull(path) && isSafe(path))
       platform::removeFile(path);
   }
 }

@@ -98,6 +98,13 @@ struct Compiler {
   }
 
   void addSet(const CatalogSet &set, const SetState &state) {
+    if (set.localizable) {
+      context.unsupported(set, "The set \"" + util::escape(set.name) +
+                                   "\" is localizable, which is not "
+                                   "supported yet.");
+      return;
+    }
+
     const std::vector<Choice> choices = selectEntries(
         context, set, state.omittedEntries, state.unassignedFiles);
 
@@ -193,6 +200,11 @@ void compileCatalogs(const program::Options &options,
   }
 
   compilation.loose = std::move(compiler.loose);
+
+  if (context.omitted)
+    report.notice("", std::to_string(context.omitted) +
+                          (context.omitted == 1 ? " item was" : " items were") +
+                          " left out.");
 
   if (report.failed() || !compiler.renditions)
     return;

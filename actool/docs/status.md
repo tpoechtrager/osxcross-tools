@@ -4,8 +4,9 @@
 
 | Feature | | Notes |
 |---|---|---|
-| Color sets (`.colorset`) | ✅ | all color spaces, appearances, system colors |
-| Data sets (`.dataset`) | ✅ | stored unchanged |
+| Color sets (`.colorset`) | ⚠️ | all color spaces but `extended-linear-gray`; appearances but light with high contrast; system colors |
+| Data sets (`.dataset`) | ✅ | stored unchanged; a data set cannot have the name of a color or image set |
+| Localized content | ❌ | |
 | Image sets (`.imageset`) | ⚠️ | PNG and JPEG with scales, idioms, subtypes, slices and Display P3; no PDF, SVG or HEIC |
 | App icons (`--app-icon`) | ❌ | |
 | Symbol sets, stickers, stacks, `.icon` | ❌ | |

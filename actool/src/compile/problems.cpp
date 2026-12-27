@@ -103,7 +103,7 @@ struct Handler {
     } else if (context.options.skipUnsupported) {
       std::string catalog, item;
       split(problem.location, catalog, item);
-      context.report.notice(catalog, "Left out: " + text);
+      context.leaveOut(catalog, text);
     } else {
       add(report::ERRORS, problem, text, "");
     }

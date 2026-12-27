@@ -60,10 +60,15 @@ void Context::unsupported(const resources::CatalogSet &set,
                           const std::string &text) {
   const std::string &catalog = catalogs[set.catalog];
   if (options.skipUnsupported) {
-    report.notice(catalog, "Left out: " + text);
+    leaveOut(catalog, text);
   } else {
     report.add({report::ERRORS, catalog, getItem(set), text, "", ""});
   }
+}
+
+void Context::leaveOut(const std::string &catalog, const std::string &text) {
+  if (report.notice(catalog, "Left out: " + text))
+    ++omitted;
 }
 
 } // namespace compile
