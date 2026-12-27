@@ -354,6 +354,14 @@ bool HfsPlusWriter::Impl::checkEntries(std::string &error) const {
       return false;
     }
 
+    for (const HfsInputAttribute &attribute : entry.attributes) {
+      if (!attribute.value) {
+        error = getPath(i) + ": the attribute " + attribute.name +
+                " has no value";
+        return false;
+      }
+    }
+
     if (entry.type == HFS_SYMLINK && entry.target.empty()) {
       error = getPath(i) + ": the symbolic link has no target";
       return false;
