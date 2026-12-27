@@ -247,7 +247,8 @@ TEST("a payload refuses what the formats cannot hold") {
   ut::removeAll(root);
   REQUIRE(ut::makeDirs(root));
   REQUIRE(ut::writeFile(root + "/old", ""));
-  setTime(root + "/old", -1);
+  // Not -1, which the BSDs take as "leave the time as it is".
+  setTime(root + "/old", -100);
   CHECK(!package::writePayload(collect(root), package::PayloadSettings(), sink,
                                contents, error));
   CHECK_EQ(error, "'old' has a modification time before 1970 or after 2106");

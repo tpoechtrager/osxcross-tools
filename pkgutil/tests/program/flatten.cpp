@@ -721,7 +721,7 @@ try:
     os.setxattr(os.path.join(d, 'dir/a'), 'user.com.example.k', b'value')
     os.setxattr(os.path.join(d, 'special'), 'user.b', b'2')
     os.setxattr(os.path.join(d, 'special'), 'user.a', b'')
-except OSError:
+except (AttributeError, OSError):  # Python has them on Linux only
     pass
 for base, dirs, files in os.walk(d, topdown=False):
     for n in files + dirs:
@@ -843,7 +843,7 @@ for item in items:
     if not item['packed'] and not stat.S_ISDIR(s.st_mode):
         try:
             names = os.listxattr(p, follow_symlinks=False)
-        except OSError:
+        except (AttributeError, OSError):
             names = []
         for name in sorted(n for n in names if n.startswith('user.')):
             data = os.getxattr(p, name, follow_symlinks=False)
