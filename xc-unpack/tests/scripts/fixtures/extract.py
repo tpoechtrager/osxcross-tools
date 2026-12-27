@@ -434,6 +434,14 @@ def model_cases(case):
              lines=expected(unpack.pkg_view(
                  members, {"Payload": ([], False, 1700000000)})))
 
+    # The members of a product inside a product stay files.
+    members = [unpack.text_member("Distribution", "<installer-gui-script/>"),
+               E("a.pkg", "dir", 0o755), E("a.pkg/b.pkg", "dir", 0o755),
+               E("a.pkg/b.pkg/Payload", "file", 0o644, unpack.payload_bytes(
+                   unpack.tree(), "gzip"))]
+    case.add("x-pkg-nested", unpack.xar_archive(members),
+             lines=expected(members))
+
     # XAR hard links.
     case.add("x-xar-hardlinks", unpack.xar_archive(
         pair, links={"two": "one"}), lines=one_file(pair))

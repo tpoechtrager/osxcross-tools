@@ -160,9 +160,11 @@ typedef std::vector<std::unique_ptr<PackagePart> > PackageParts;
 // PackageInfo, Payload and Scripts at the top level) or a product archive
 // (Distribution, Resources and a directory <name>.pkg for each component
 // with the same members). Payload and Scripts that are stored and hold a
-// cpio archive become parts; everything else stays a file.
+// cpio archive become parts; everything else stays a file, also the members of
+// a product inside a product.
 bool isPartName(const archive::XarFile &file) {
   return file.encoding == archive::XarFile::STORED &&
+         file.path.find('/') == file.path.rfind('/') &&
          (archive::isComponentMember(file, "Payload") ||
           archive::isComponentMember(file, "Scripts"));
 }
