@@ -102,6 +102,9 @@ public:
   const std::vector<UdifTable> &tables() const { return tableList; }
   // In the order of their sectors.
   const std::vector<UdifBlock> &blocks() const { return blockList; }
+  // What the property list has besides the block tables and "plst", such as
+  // the licence of an image that asks to accept one: the names of the kinds.
+  const std::vector<std::string> &otherResources() const { return others; }
   // The checksums of the trailer and the place of the data fork in the file.
   udif::Checksum getMasterChecksum() const { return masterChecksum; }
   udif::Checksum getDataChecksum() const { return dataChecksum; }
@@ -135,6 +138,7 @@ private:
   mutable std::atomic<bool> readFailed;
   std::vector<UdifTable> tableList;
   std::vector<UdifBlock> blockList; // sorted by sector
+  std::vector<std::string> others;
   uint64_t diskSize;
   uint64_t cacheLimit;
   udif::Checksum masterChecksum;

@@ -65,6 +65,7 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
   file = nullptr;
   tableList.clear();
   blockList.clear();
+  others.clear();
   diskSize = 0;
   const uint64_t fileSize = source.size();
 
@@ -120,6 +121,11 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
   if (!list.isArray() || list.size() == 0) {
     error = "UDIF property list without block tables";
     return false;
+  }
+
+  for (const std::string &key : root["resource-fork"].keys) {
+    if (key != "blkx" && key != "plst")
+      others.push_back(key);
   }
 
   for (size_t t = 0; t < list.size(); t++) {

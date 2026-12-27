@@ -155,6 +155,8 @@ For writing disk images:
 | `gpt-writer.h` | The disk around a volume: a GUID partition table or none |
 | `udif-writer.h` | Writes a UDIF disk image of a disk, compressing in several threads |
 | `udif-checksum.h` | The checksums of a UDIF image |
+| `disk-copy.h` | The disk of an existing disk image or raw disk, to write it again |
+| `raw-writer.h` | Writes the sectors of a disk without a container |
 | `hfs-format.h` | Values of HFS+ that the reader and the writer share |
 
 For compiled asset catalogs (`Assets.car`):

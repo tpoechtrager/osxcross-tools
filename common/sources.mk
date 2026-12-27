@@ -95,6 +95,7 @@ MODULE_SRCS_formats = \
   formats/image/car-reader.cpp \
   formats/image/color-profile.cpp \
   formats/image/decmpfs.cpp \
+  formats/image/disk-copy.cpp \
   formats/image/exif.cpp \
   formats/image/gpt-writer.cpp \
   formats/image/hfs-btree-writer.cpp \
@@ -106,6 +107,7 @@ MODULE_SRCS_formats = \
   formats/image/jpeg-info.cpp \
   formats/image/partitions.cpp \
   formats/image/png.cpp \
+  formats/image/raw-writer.cpp \
   formats/image/udif.cpp \
   formats/image/udif-checksum.cpp \
   formats/image/udif-writer.cpp \

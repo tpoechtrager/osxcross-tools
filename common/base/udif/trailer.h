@@ -40,6 +40,10 @@ constexpr size_t HeaderSizeField = 8;
 constexpr size_t FlagsField = 12;
 constexpr size_t DataForkOffsetField = 24;
 constexpr size_t DataForkLengthField = 32;
+// Of an image that is split into several files: the number of this one, from
+// 1, and how many there are. 0 and 0 (or 1) for an image in one file.
+constexpr size_t SegmentNumberField = 56;
+constexpr size_t SegmentCountField = 60;
 // The checksums of the data fork and of the whole image, each a type, the
 // number of bits and the value.
 constexpr size_t DataChecksumField = 80;
@@ -72,6 +76,9 @@ uint32_t getVersion(const uint8_t *trailer);
 // blocks.
 uint64_t getDataForkOffset(const uint8_t *trailer);
 uint64_t getDataForkLength(const uint8_t *trailer);
+
+uint32_t getSegmentNumber(const uint8_t *trailer);
+uint32_t getSegmentCount(const uint8_t *trailer);
 
 // The XML property list with the block tables.
 uint64_t getXmlOffset(const uint8_t *trailer);

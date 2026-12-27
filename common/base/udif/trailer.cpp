@@ -35,6 +35,14 @@ uint64_t getDataForkLength(const uint8_t *trailer) {
   return util::readBE64(trailer + DataForkLengthField);
 }
 
+uint32_t getSegmentNumber(const uint8_t *trailer) {
+  return util::readBE32(trailer + SegmentNumberField);
+}
+
+uint32_t getSegmentCount(const uint8_t *trailer) {
+  return util::readBE32(trailer + SegmentCountField);
+}
+
 uint64_t getXmlOffset(const uint8_t *trailer) {
   return util::readBE64(trailer + XmlOffsetField);
 }
