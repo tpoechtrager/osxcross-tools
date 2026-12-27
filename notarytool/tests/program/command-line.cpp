@@ -14,6 +14,7 @@
 #include "common/base/util/text.h"
 #include "common/tls/tls.h"
 #include "harness/run-notarytool.h"
+#include "program/options.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
 #include "test-framework/test.h"
@@ -82,6 +83,14 @@ TEST("wrong arguments of the commands that contact Apple") {
     CHECK_EQ(result.out, "");
     CHECK_CONTAINS(result.err, "notarytool: " + std::string(test.error));
   }
+}
+
+TEST("long timeouts") {
+  program::Options options;
+  std::string error;
+  REQUIRE(program::parseOptions({"wait", "x", "--timeout", "999999h"}, options,
+                                error));
+  CHECK_EQ(options.timeoutSeconds, INT64_C(3599996400));
 }
 
 TEST("secrets on the command line are not repeated") {

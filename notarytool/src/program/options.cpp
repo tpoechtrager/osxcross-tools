@@ -100,7 +100,8 @@ bool setTimeout(Options &options, const std::string &value,
     return false;
 
   options.timeoutSeconds =
-      atoi(value.c_str()) * (unit == "h" ? 3600 : unit == "m" ? 60 : 1);
+      int64_t(atoi(value.c_str())) *
+      (unit == "h" ? 3600 : unit == "m" ? 60 : 1);
   return options.timeoutSeconds > 0;
 }
 
