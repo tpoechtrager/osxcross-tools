@@ -202,6 +202,23 @@ void readFileReference(const Object &object, Project &project) {
     ref.sourceTree = "<group>";
 }
 
+// The platform filters of a build file or a target dependency.
+std::vector<std::string> getPlatformFilters(const plist::Value &fields) {
+  std::vector<std::string> filters = getStrings(fields, "platformFilters");
+
+  // The older single platformFilter keeps to iOS with "ios", but Apple's
+  // xcodebuild ignores "macos" there: a file and a dependency count for every
+  // platform, while platformFilters = (macos, ) limits them to macOS
+  // (measured with filters). Other values than ios and maccatalyst are taken
+  // to be ignored as well.
+  const std::string single = getString(fields, "platformFilter");
+
+  if (filters.empty() && (single == "ios" || single == "maccatalyst"))
+    filters.push_back(single);
+
+  return filters;
+}
+
 void readBuildFile(const Object &object, Project &project) {
   const plist::Value &fields = object.fields;
   BuildFile &file = project.buildFiles[object.id];
@@ -210,18 +227,7 @@ void readBuildFile(const Object &object, Project &project) {
   file.productRef = getString(fields, "productRef");
   file.compilerFlags = getString(fields["settings"], "COMPILER_FLAGS");
   file.attributes = getStrings(fields["settings"], "ATTRIBUTES");
-  file.platformFilters = getStrings(fields, "platformFilters");
-
-  // The older single platformFilter keeps a file to iOS with "ios", but
-  // Apple's xcodebuild ignores "macos" there: the file is built for every
-  // platform, while platformFilters = (macos, ) limits it to macOS
-  // (measured with filters). Other values than ios and maccatalyst are
-  // taken to be ignored as well.
-  const std::string single = getString(fields, "platformFilter");
-
-  if (file.platformFilters.empty() &&
-      (single == "ios" || single == "maccatalyst"))
-    file.platformFilters.push_back(single);
+  file.platformFilters = getPlatformFilters(fields);
 }
 
 void readSyncExceptionSet(const Object &object, SyncExceptionKind kind,
@@ -303,10 +309,7 @@ void readTargetDependency(const Object &object, Project &project) {
   dependency.target = getString(fields, "target");
   dependency.targetProxy = getString(fields, "targetProxy");
   dependency.productRef = getString(fields, "productRef");
-  dependency.platformFilters = getStrings(fields, "platformFilters");
-
-  if (dependency.platformFilters.empty())
-    dependency.platformFilters = getStrings(fields, "platformFilter");
+  dependency.platformFilters = getPlatformFilters(fields);
 }
 
 void readItemProxy(const Object &object, Project &project) {

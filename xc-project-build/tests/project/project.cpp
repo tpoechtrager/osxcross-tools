@@ -502,3 +502,19 @@ TEST("fields of the wrong type in a synchronized folder are ignored") {
   CHECK_EQ(joinStringsMap(set.platformFiltersByRelativePath), "a.c=ios;b.c=");
   CHECK_EQ(join(set.membershipExceptions), "x.c");
 }
+
+// Apple's xcodebuild 27.3 ignores a single platformFilter = macos.
+TEST("the single platformFilter of a target dependency") {
+  const std::string text = wrapObjects(
+      "A = { isa = PBXTargetDependency; platformFilter = ios; };\n"
+      "B = { isa = PBXTargetDependency; platformFilter = maccatalyst; };\n"
+      "C = { isa = PBXTargetDependency; platformFilter = macos; };\n"
+      "D = { isa = PBXTargetDependency; platformFilters = (macos, ); };\n");
+  project::Project p;
+  std::string error;
+  REQUIRE(project::parseProject(text, "/tmp/T.xcodeproj", p, error));
+  CHECK_EQ(join(p.targetDependencies["A"].platformFilters), "ios");
+  CHECK_EQ(join(p.targetDependencies["B"].platformFilters), "maccatalyst");
+  CHECK(p.targetDependencies["C"].platformFilters.empty());
+  CHECK_EQ(join(p.targetDependencies["D"].platformFilters), "macos");
+}
