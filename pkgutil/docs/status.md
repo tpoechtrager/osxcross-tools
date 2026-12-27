@@ -33,7 +33,7 @@
 | Your own certificates | ✅ | name the root in a [variable](signatures.md#trusting-your-own-certificates) (extension) |
 | Unknown issuer, damaged signature, damaged files | ✅ | reported, with status 1 |
 | Trusted timestamp | ✅ | shown, and the certificates are checked at its time |
-| Timestamp of another service than Apple's | ⚠️ | not shown, **no message**. Apple's tool shows those of DigiCert and Sectigo as trusted. |
+| Timestamp of another service than Apple's | ⚠️ | reported as `signed by untrusted certificate`. Apple's tool shows those of DigiCert and Sectigo as trusted, and reports `invalid signature` for a service that macOS does not trust. |
 | [Expired certificates](signatures.md#expired-certificates) | ✅ | |
 | Certificates, SHA-256 fingerprints, expiry dates | ✅ | |
 | `Notarization:` in `--check-signature` | ⚠️ | from the ticket in the package. Apple's tool also asks the notary service, so the line can be missing here |
