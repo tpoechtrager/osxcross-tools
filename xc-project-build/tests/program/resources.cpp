@@ -287,3 +287,16 @@ TEST("actool is strict when the setting or the program says so") {
   CHECK(result.exitCode != 0);
   CHECK_CONTAINS(result.out + result.err, "is not a program that can run");
 }
+
+TEST("actool gets the devices and the deployment target of iOS") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  const ut::RunResult result = buildWithActool(
+      dir, writeAssetCompiler("<key>osxcross-version</key>"),
+      {"-alltargets", "-sdk", "iphoneos", "ARCHS=arm64",
+       "CODE_SIGNING_ALLOWED=NO", "TARGETED_DEVICE_FAMILY=1,2",
+       "IPHONEOS_DEPLOYMENT_TARGET=15.0"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "--platform iphoneos --target-device iphone "
+                             "--target-device ipad "
+                             "--minimum-deployment-target 15.0 ");
+}
