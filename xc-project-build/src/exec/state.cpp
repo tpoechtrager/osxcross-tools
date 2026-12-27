@@ -17,23 +17,23 @@
 #include <sstream>
 #include <string>
 
+#include <cerrno>
 #include <cstdio>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 
 namespace exec {
-namespace {
 
-void appendLines(const std::string &path, const std::string &lines) {
+bool State::appendLines(const std::string &path, const std::string &lines) {
+  changed = true;
+
   // The line before can be the incomplete one of an interrupted build.
-  if (!util::makeDirectories(util::getDirName(path)) ||
-      !platform::writeFile(path, util::toBytes("\n" + lines),
-                           /*append=*/true))
-    platform::removeFile(path);
+  return (util::makeDirectories(util::getDirName(path)) &&
+          platform::writeFile(path, util::toBytes("\n" + lines),
+                              /*append=*/true)) ||
+         platform::removeFile(path) || errno == ENOENT;
 }
-
-} // unnamed namespace
 
 std::string State::getPath(const std::string &objRoot) {
   return util::joinPath(objRoot, "XCBuildData/osxcross-build-state.txt");
@@ -43,6 +43,7 @@ void State::load(const std::string &path) {
   records.clear();
   writers.clear();
   outputs.clear();
+  changed = false;
   util::Bytes data;
 
   if (!util::readFile(path, data))
@@ -73,7 +74,10 @@ void State::load(const std::string &path) {
   }
 }
 
-bool State::save(const std::string &path) const {
+bool State::save(const std::string &path) {
+  if (!changed)
+    return true;
+
   std::string text;
 
   for (const auto &entry : records)
@@ -92,9 +96,14 @@ bool State::save(const std::string &path) const {
   // A new file that replaces the old one, so that an interrupted build
   // does not leave half a file.
   const std::string temporary = path + ".new";
-  return util::makeDirectories(util::getDirName(path)) &&
-         util::writeFile(temporary, util::toBytes(text)) &&
-         !rename(temporary.c_str(), path.c_str());
+
+  if (!util::makeDirectories(util::getDirName(path)) ||
+      !util::writeFile(temporary, util::toBytes(text)) ||
+      rename(temporary.c_str(), path.c_str()))
+    return false;
+
+  changed = false;
+  return true;
 }
 
 bool State::find(const std::string &key, Record &record) const {
@@ -109,18 +118,22 @@ bool State::find(const std::string &key, Record &record) const {
 
 void State::set(const std::string &key, const Record &record) {
   records[key] = record;
+  changed = true;
 }
 
-void State::erase(const std::string &key) { records.erase(key); }
+void State::erase(const std::string &key) {
+  if (records.erase(key))
+    changed = true;
+}
 
-void State::append(const std::string &path, const std::string &key) const {
+bool State::append(const std::string &path, const std::string &key) {
   Record record;
 
   if (!find(key, record))
     record.signature = record.inputs = "-";
 
-  appendLines(path,
-              key + " " + record.signature + " " + record.inputs + "\n");
+  return appendLines(path, key + " " + record.signature + " " +
+                               record.inputs + "\n");
 }
 
 std::string State::getWriter(const std::string &path) const {
@@ -128,7 +141,7 @@ std::string State::getWriter(const std::string &path) const {
   return found == writers.end() ? std::string() : found->second;
 }
 
-void State::setWriter(const std::string &path, const std::string &key,
+bool State::setWriter(const std::string &path, const std::string &key,
                       const std::vector<std::string> &files) {
   std::string lines;
 
@@ -141,8 +154,7 @@ void State::setWriter(const std::string &path, const std::string &key,
     lines += "writer " + key + " " + file + "\n";
   }
 
-  if (!lines.empty())
-    appendLines(path, lines);
+  return lines.empty() || appendLines(path, lines);
 }
 
 const Outputs &State::getOutputs(const std::string &place) {
@@ -150,6 +162,7 @@ const Outputs &State::getOutputs(const std::string &place) {
 }
 
 void State::setOutputs(const std::string &place, const Outputs &paths) {
+  changed = true;
   outputs[place].clear();
 
   // The file has one line for each path.

@@ -70,8 +70,9 @@ public:
   // Reads the file; a file that does not exist gives an empty state. Lines
   // that cannot be read are ignored.
   void load(const std::string &path);
-  // Writes the file and the directories above it.
-  bool save(const std::string &path) const;
+  // Writes the file and the directories above it; nothing if the file has all
+  // that there is. False with errno.
+  bool save(const std::string &path);
 
   // False if the step has no record.
   bool find(const std::string &key, Record &record) const;
@@ -80,13 +81,14 @@ public:
 
   // Appends the record of a step to the file, or that it has none. If the
   // file cannot be written, it is removed: without a state, all steps run.
-  void append(const std::string &path, const std::string &key) const;
+  // False with errno if that fails, too, and the file has an old state.
+  bool append(const std::string &path, const std::string &key);
 
   // The key of the step that wrote a file last; empty if it is not known.
   std::string getWriter(const std::string &path) const;
   // Sets the writer of files and appends those that change to the file of the
-  // state.
-  void setWriter(const std::string &path, const std::string &key,
+  // state, as append().
+  bool setWriter(const std::string &path, const std::string &key,
                  const std::vector<std::string> &files);
 
   // The files that a target put into a place.
@@ -99,6 +101,9 @@ private:
   std::map<std::string, Record> records;
   std::map<std::string, std::string> writers;
   std::map<std::string, Outputs> outputs;
+  bool changed = false; // since load() or save()
+
+  bool appendLines(const std::string &path, const std::string &lines);
 };
 
 } // namespace exec

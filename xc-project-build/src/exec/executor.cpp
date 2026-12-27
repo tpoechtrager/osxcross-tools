@@ -579,8 +579,10 @@ public:
       finish(entry.node, /*ran=*/true, ok);
     }
 
-    for (auto &entry : states)
-      entry.second.save(State::getPath(entry.first));
+    for (auto &entry : states) {
+      const std::string path = State::getPath(entry.first);
+      checkState(path, entry.second.save(path));
+    }
 
     // Steps that wait for each other never become ready; this would be an
     // error of the plan.
@@ -608,6 +610,7 @@ private:
   std::vector<std::string> failures;
   bool failed;
   std::map<std::string, State> states; // by OBJROOT
+  std::set<std::string> badStates;     // files that cannot be written
   std::map<size_t, std::string> settingsDigests;
   bool checkedDsymutil;
   bool haveDsymutil;
@@ -799,7 +802,7 @@ private:
 
     if (state.getOutputs(key) != files) {
       state.setOutputs(key, files);
-      state.save(State::getPath(targets[target].table.get("OBJROOT")));
+      checkState(getStatePath(target), state.save(getStatePath(target)));
     }
   }
 
@@ -926,9 +929,28 @@ private:
     return state;
   }
 
+  std::string getStatePath(size_t target) const {
+    return State::getPath(targets[target].table.get("OBJROOT"));
+  }
+
+  // Stops the build if the state cannot be written: the next one would take an
+  // old state for the current one, and leave files that are not needed any
+  // more.
+  void checkState(const std::string &path, bool written) {
+    if (written || !badStates.insert(path).second)
+      return;
+
+    const std::string error = "unable to write '" + path +
+                              "', the state of the build: " +
+                              platform::getErrorMessage(errno);
+    out << "error: " << error << std::endl;
+    failures.push_back(error);
+    failed = true;
+  }
+
   void append(size_t target, const std::string &key) {
-    getState(target).append(
-        State::getPath(targets[target].table.get("OBJROOT")), key);
+    const std::string path = getStatePath(target);
+    checkState(path, getState(target).append(path, key));
   }
 
   // The steps for the product as a whole run again after one of the target
@@ -1076,10 +1098,16 @@ private:
     append(node.target, getKey(node));
 
     if (!makesDirectory(*node.step))
-      getState(node.target)
-          .setWriter(
-              State::getPath(targets[node.target].table.get("OBJROOT")),
-              getKey(node), node.step->outputs);
+      checkState(getStatePath(node.target),
+                 getState(node.target).setWriter(getStatePath(node.target),
+                                                 getKey(node),
+                                                 node.step->outputs));
+
+    if (badStates.count(getStatePath(node.target))) {
+      error = "the step did not run, as the state of the build cannot be "
+              "written";
+      return false;
+    }
 
     // A script without outputs runs in every build; Xcode does not sign
     // the product again for it.
@@ -1584,7 +1612,11 @@ bool cleanBuild(const std::vector<Target> &targets,
     if (withScheme)
       state.setOutputs(getModuleKey(target), Outputs());
 
-    state.save(stateFile);
+    if (!state.save(stateFile)) {
+      error = "unable to write '" + stateFile +
+              "', the state of the build: " + platform::getErrorMessage(errno);
+      return false;
+    }
   }
 
   return true;

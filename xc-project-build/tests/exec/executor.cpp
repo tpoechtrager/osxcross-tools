@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "common/base/util/file.h"
@@ -627,6 +628,47 @@ TEST("a stale file that cannot be removed stops the build") {
   // The next build tries it again.
   CHECK_EQ(runSteps({target}), "b\n");
   CHECK(!util::pathExists(old + "/a"));
+}
+
+// With an old state, the next build would not remove a file that has become
+// stale.
+TEST("a state that cannot be written stops the build") {
+  if (geteuid() == 0)
+    SKIP("root can write everywhere");
+
+  const std::string dir = ut::tmpDir();
+  const std::string state = exec::State::getPath(dir + "/obj");
+  const exec::Target old = makeTarget("t", {makeStep("a", "x")});
+  const exec::Target target =
+      makeTarget("t", {makeStep("b", "y"), makeStep("c", "z", {dir + "/y"})});
+  runSteps({old});
+  const auto build = [&](const exec::Target &t, unsigned directory,
+                         unsigned file) {
+    REQUIRE(util::removeTree(dir + "/order"));
+    REQUIRE(chmod(state.c_str(), file) == 0);
+    REQUIRE(util::setMode(util::getDirName(state), directory));
+    std::ostringstream out;
+    const size_t failures =
+        exec::runBuild({t}, exec::Options(), out).size();
+    REQUIRE(util::setMode(util::getDirName(state), 0755));
+    REQUIRE(chmod(state.c_str(), 0644) == 0);
+    CHECK_EQ(out.str().find("error: unable to write '" + state + "'") !=
+                 std::string::npos,
+             failures != 0);
+    return failures != 0;
+  };
+
+  // Nothing to write.
+  CHECK(!build(old, 0555, 0444));
+
+  // Neither a line at the end nor a new file, before the first step.
+  CHECK(build(target, 0555, 0444));
+  CHECK(!util::pathExists(dir + "/order"));
+
+  // Only no new file, at the end.
+  CHECK(build(target, 0555, 0644));
+  CHECK(util::pathExists(dir + "/z"));
+  CHECK_EQ(runSteps({target}), "");
 }
 
 TEST("after a failure, only compiling goes on") {
