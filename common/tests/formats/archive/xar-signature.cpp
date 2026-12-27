@@ -1596,6 +1596,13 @@ TEST("time-stamps of other services are trusted only where listed") {
   trust.otherTimestamps.push_back(service);
   CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
 
+  // The chain of the authority is checked at the time of the token, not at
+  // that of the check: after the end of the service's root, it still passes.
+  const int64_t now = trust.time;
+  trust.time = 2224000000; // 2040, after the 3650 days of the root
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+  trust.time = now;
+
   // The root of the service is no anchor for a signer.
   Archive signedBy = spec;
   signedBy.signer = signedBy.cmsSigner = "svc-signer";
@@ -1627,6 +1634,9 @@ TEST("time-stamps of other services are trusted only where listed") {
                                      "extendedKeyUsage=timeStamping\n");
     trust.otherTimestamps.front().anchors = {
         util::toBytes(readTmp(root + ".der"))};
+    // Checked at a time at which the root is valid, where there is one after
+    // the token.
+    trust.time = past ? now : 2224000000; // 2040
     CHECK(check(makeArchive(spec), trust, result, error) ==
           archive::XAR_SIGNATURE_UNTRUSTED);
     CHECK_CONTAINS(error, "untrusted time-stamp authority");
