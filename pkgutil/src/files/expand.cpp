@@ -13,7 +13,9 @@
 
 #include "files/expand.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <cstring>
 #include <map>
 #include <memory>
 
@@ -50,52 +52,65 @@ private:
   unpack::Extractor &extractor;
 };
 
+// The members of the lists are in the order of the table, so their addresses
+// increase.
 bool isPart(const archive::XarFile &file, bool full,
             const std::vector<const archive::XarFile *> &scripts,
             const std::vector<const archive::XarFile *> &payloads) {
-  for (const archive::XarFile *candidate : scripts) {
-    if (candidate == &file)
-      return true;
-  }
-
-  if (full) {
-    for (const archive::XarFile *candidate : payloads) {
-      if (candidate == &file)
-        return true;
-    }
-  }
-
-  return false;
+  return std::binary_search(scripts.begin(), scripts.end(), &file) ||
+         (full &&
+          std::binary_search(payloads.begin(), payloads.end(), &file));
 }
+
+typedef std::map<std::string, const archive::XarFile *> Members;
 
 // Whether 'payload' is a LargeSegmentedPayload that the PackageInfo beside it
 // declares as segmented.
 bool isSegmented(const archive::XarReader &reader,
-                 const archive::XarFile &payload) {
+                 const archive::XarFile &payload, const Members &infos) {
   const std::string name = "LargeSegmentedPayload";
 
   if (!archive::isComponentMember(payload, name))
     return false;
 
-  const std::string infoPath =
+  const Members::const_iterator found = infos.find(
       payload.path.substr(0, payload.path.size() - name.size()) +
-      "PackageInfo";
+      "PackageInfo");
 
-  for (const archive::XarFile &file : reader.files()) {
-    if (file.path != infoPath || !file.hasData ||
-        file.size > package::MaxPackageInfoSize)
-      continue;
+  if (found == infos.end() ||
+      found->second->size > package::MaxPackageInfoSize)
+    return false;
 
-    compress::MemorySink document;
-    package::PackageInfo info;
-    std::string error;
-    return archive::readMember(reader, file, document, archive::MemberChecks(),
-                               error) &&
-           package::readPackageInfo(document.bytes, info, error) &&
-           info.largeSegmented;
-  }
+  compress::MemorySink document;
+  package::PackageInfo info;
+  std::string error;
+  return archive::readMember(reader, *found->second, document,
+                             archive::MemberChecks(), error) &&
+         package::readPackageInfo(document.bytes, info, error) &&
+         info.largeSegmented;
+}
 
-  return false;
+// Reads through a cpio archive and keeps nothing.
+class SkipEntries : public archive::CpioHandler {
+public:
+  Action entry(const archive::CpioEntry &) override { return SKIP_DATA; }
+};
+
+// Whether 'member' is a chunked stream of another kind than pbzx that cannot
+// be decoded, such as pbze in a build without LZFSE.
+bool isUnreadableStream(const archive::XarReader &reader,
+                        const archive::XarFile &member) {
+  uint8_t magic[4];
+  std::string error;
+
+  if (member.length < sizeof(magic) ||
+      !reader.getSource().read(reader.heapOffset() + member.offset, magic,
+                               sizeof(magic), error) ||
+      std::memcmp(magic, "pbz", 3) != 0 || magic[3] == 'x')
+    return false;
+
+  SkipEntries entries;
+  return !archive::readPayload(reader, member, entries, error);
 }
 
 bool isSameFile(const archive::XarFile &a, const archive::XarFile &b) {
@@ -109,7 +124,8 @@ bool isSameFile(const archive::XarFile &a, const archive::XarFile &b) {
 } // unnamed namespace
 
 int expandPackage(const std::string &path, const std::string &directory,
-                  bool full, std::ostream &, std::ostream &err) {
+                  bool full, std::ostream &, std::ostream &err,
+                  uint64_t segmentSize) {
   const std::string failure =
       "Could not open package for expansion: " + path;
   archive::FileSource source;
@@ -149,6 +165,12 @@ int expandPackage(const std::string &path, const std::string &directory,
       archive::findComponentMembers(reader, "Scripts");
   const std::vector<const archive::XarFile *> payloads =
       archive::findPayloads(reader);
+  Members packageInfos;
+
+  for (const archive::XarFile *info :
+       archive::findComponentMembers(reader, "PackageInfo"))
+    packageInfos.insert(std::make_pair(info->path, info));
+
   archive::MemberChecks checks;
   const std::vector<archive::XarFile> &files = reader.files();
   std::vector<unpack::Entry> entries(files.size());
@@ -179,7 +201,9 @@ int expandPackage(const std::string &path, const std::string &directory,
         part && member.encoding == archive::XarFile::STORED &&
         archive::probePayload(archive::SliceSource(
             source, reader.heapOffset() + member.offset, member.length)) !=
-            archive::PAYLOAD_UNKNOWN;
+            archive::PAYLOAD_UNKNOWN &&
+        // --expand keeps such Scripts as a file.
+        (full || !isUnreadableStream(reader, member));
 
     // --expand-full must not leave a payload packed; an empty one has nothing
     // to unpack.
@@ -205,8 +229,8 @@ int expandPackage(const std::string &path, const std::string &directory,
         return archive::readPayload(reader, *packed, handler, reason);
       };
 
-      if (isSegmented(reader, member))
-        feed = unpack::joinSegments(feed);
+      if (isSegmented(reader, member, packageInfos))
+        feed = unpack::joinSegments(feed, segmentSize);
 
       extractions.push_back(std::unique_ptr<unpack::CpioExtraction>(
           new unpack::CpioExtraction(

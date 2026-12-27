@@ -16,8 +16,10 @@
 
 #include <cstdio>
 #include <set>
+#include <sstream>
 
 #include "common/tests/harness/xar-fixtures.h"
+#include "files/expand.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -282,6 +284,40 @@ TEST("XAR members without a mode, and one that the table names twice") {
   CHECK_CONTAINS(result.err, "pkgutil: 'bg' collides");
 }
 
+TEST("--expand-full keeps hard links under a umask that hides the owner") {
+  const Package package("h.pkg", ScriptItems,
+                        {{".", 040755, ""},
+                         {"./a", 0100644, "x"},
+                         {"./b", 0100644, "x"}},
+                        {"./a", "./b"});
+  const std::string out = ut::tmpDir() + "/out";
+  umask(0477);
+  const harness::Result result =
+      harness::runTool({"--expand-full", package.path, out});
+  umask(022);
+  CHECK_EQ(result.status, 0);
+  struct stat a, b;
+  REQUIRE(lstat((out + "/Payload/a").c_str(), &a) == 0);
+  REQUIRE(lstat((out + "/Payload/b").c_str(), &b) == 0);
+  CHECK_EQ(a.st_ino, b.st_ino);
+  CHECK_EQ(a.st_mode & 07777, 0644u);
+}
+
+TEST("--expand keeps Scripts that cannot be decoded as a file") {
+  const std::string scripts("pbz4\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 20);
+  const std::string path = writePackage(
+      "z.pkg", member("1", "Scripts", 0, scripts), scripts);
+  const std::string out = ut::tmpDir() + "/out";
+  harness::Result result = harness::runTool({"--expand", path, out});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(contentOf(out + "/Scripts"), scripts);
+
+  result =
+      harness::runTool({"--expand-full", path, ut::tmpDir() + "/full"});
+  CHECK_EQ(result.status, 1);
+}
+
 TEST("--expand-full of a product inside a product") {
   const std::string payload = makeCpio({{"./f", 0100644, "data"}});
   const std::string path = writePackage(
@@ -313,20 +349,46 @@ TEST("--expand-full fails for a payload that it cannot unpack") {
   CHECK_EQ(contentOf(out + "/Payload"), text);
 }
 
-TEST("a segmented payload needs the mark in the PackageInfo") {
-  // The segments of a real one have 1 GiB; here only the names repeat.
+TEST("--expand-full joins the segments of a marked payload") {
+  // Segments of 4 bytes instead of 1 GiB.
   const std::string payload =
-      makeCpio({{"./f", 0100644, "a"}, {"./f", 0100644, "b"}});
-  const std::string info = "<pkg-info><payload large-segmented=\"true\" "
-                           "numberOfFiles=\"1\" installKBytes=\"1\"/>"
-                           "</pkg-info>";
-  const std::string path = writePackage(
-      "s.pkg",
-      member("1", "LargeSegmentedPayload", 0, payload) +
-          member("2", "PackageInfo", payload.size(), info),
-      payload + info);
-  const harness::Result result =
-      harness::runTool({"--expand-full", path, ut::tmpDir() + "/out"});
-  CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.err, "collides with another entry");
+      makeCpio({{"./f", 0100644, "abcd"}, {"./f", 0100644, "ef"}});
+  const std::string marked = "<pkg-info><payload large-segmented=\"true\" "
+                             "numberOfFiles=\"1\" installKBytes=\"1\"/>"
+                             "</pkg-info>";
+  const std::string unmarked = "<pkg-info><payload numberOfFiles=\"1\" "
+                               "installKBytes=\"1\"/></pkg-info>";
+  // The first segment with two links, as a hard link has.
+  std::string linked = payload;
+  linked.replace(36, 6, "000002");
+
+  const struct {
+    const char *name;
+    std::string payload, info;
+    bool joined;
+  } cases[] = {{"marked", payload, marked, true},
+               {"no mark", payload, unmarked, false},
+               {"a hard link", linked, marked, false}};
+
+  for (const auto &entry : cases) {
+    ut::Context context(entry.name);
+    const std::string path = writePackage(
+        "s.pkg",
+        member("1", "LargeSegmentedPayload", 0, entry.payload) +
+            member("2", "PackageInfo", entry.payload.size(), entry.info),
+        entry.payload + entry.info);
+    const std::string out = ut::tmpDir() + "/segmented";
+    ut::removeAll(out);
+    std::ostringstream unused, err;
+    const int status =
+        files::expandPackage(path, out, true, unused, err, 4);
+
+    if (entry.joined) {
+      CHECK_EQ(status, 0);
+      CHECK_EQ(contentOf(out + "/LargeSegmentedPayload/f"), "abcdef");
+    } else {
+      CHECK_EQ(status, 1);
+      CHECK_CONTAINS(err.str(), "collides with another entry");
+    }
+  }
 }

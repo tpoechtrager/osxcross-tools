@@ -14,8 +14,11 @@
 #ifndef PKGUTIL_FILES_EXPAND_H
 #define PKGUTIL_FILES_EXPAND_H
 
+#include <cstdint>
 #include <ostream>
 #include <string>
+
+#include "common/formats/extract/segments.h"
 
 namespace files {
 
@@ -32,8 +35,11 @@ namespace files {
 // "Error encountered while creating <directory>. Error 17: File exists" and,
 // with 'full', "Could not unarchive <package> (The operation couldn’t be
 // completed. File exists)" (with the typographic apostrophe).
+//
+// 'segmentSize' is that of a LargeSegmentedPayload (tests pass a small one).
 int expandPackage(const std::string &path, const std::string &directory,
-                  bool full, std::ostream &out, std::ostream &err);
+                  bool full, std::ostream &out, std::ostream &err,
+                  uint64_t segmentSize = unpack::SegmentSize);
 
 } // namespace files
 

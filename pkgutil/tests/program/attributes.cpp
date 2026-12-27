@@ -12,6 +12,8 @@
  ***********************************************************************/
 
 
+#include <sys/stat.h>
+
 #include <cstdio>
 #include <cstring>
 
@@ -175,6 +177,53 @@ TEST("--expand-full merges the ._ files of a payload, --expand keeps those "
   CHECK_EQ(result.status, 0);
   CHECK(ut::pathExists(out + "/Scripts/._r"));
   CHECK_EQ(get(out + "/Scripts/r", "com.apple.ResourceFork"), "(none)");
+}
+
+TEST("merging a ._ file keeps the mode of its directory under any umask") {
+  const std::string probe = ut::tmpDir() + "/probe";
+  REQUIRE(ut::writeFile(probe, ""));
+  set(probe, "com.example.p", "p");
+
+  // A directory that others may write into, which the umask would forbid.
+  compress::MemorySink sink;
+  archive::CpioWriter writer(sink);
+  std::string error;
+  const std::string sidecar = makeAppleDouble("RSRC");
+  const struct {
+    const char *name;
+    uint32_t mode;
+    std::string data;
+  } items[] = {{"./d", 040777, ""},
+               {"./d/._f", 0100644, sidecar},
+               {"./d/f", 0100644, "data"}};
+  uint64_t inode = 0;
+
+  for (const auto &item : items) {
+    archive::CpioEntry entry;
+    entry.name = item.name;
+    entry.mode = item.mode;
+    entry.nlink = 1;
+    entry.ino = inode++;
+    entry.size = item.data.size();
+    REQUIRE(writer.addEntry(entry, error));
+    REQUIRE(writer.writeData(
+        reinterpret_cast<const uint8_t *>(item.data.data()), item.data.size(),
+        error));
+  }
+
+  REQUIRE(writer.finish(error));
+  const std::string cpio(sink.bytes.begin(), sink.bytes.end());
+  const std::string package = writePackage(
+      "mode.pkg", harness::makeFileElement("1", "Payload", 0, cpio), cpio);
+  const std::string out = ut::tmpDir() + "/mode.out";
+  umask(027);
+  const harness::Result result =
+      harness::runTool({"--expand-full", package, out});
+  CHECK_EQ(result.status, 0);
+  CHECK(!ut::pathExists(out + "/Payload/d/._f"));
+  struct stat info;
+  REQUIRE(lstat((out + "/Payload/d").c_str(), &info) == 0);
+  CHECK_EQ(info.st_mode & 07777, 0777u);
 }
 
 TEST("one warning for the attributes that cannot be restored") {
