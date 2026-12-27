@@ -279,8 +279,8 @@ private:
     std::shared_ptr<const archive::Source> source;
 
     if (value.size() > image::MaxInlineAttributeSize)
-      source = std::make_shared<AttributeSource>(cache, path, name,
-                                                 value.size());
+      source =
+          std::make_shared<AttributeSource>(cache, path, name, value);
     else
       source = std::make_shared<archive::BufferSource>(value);
 

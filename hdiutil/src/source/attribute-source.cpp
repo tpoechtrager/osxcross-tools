@@ -17,8 +17,29 @@
 #include <cstring>
 
 #include "common/base/platform/attributes.h"
+#include "common/crypto/crypto.h"
 
 namespace source {
+
+namespace {
+
+std::vector<uint8_t> getDigest(const std::vector<uint8_t> &value) {
+  const std::unique_ptr<crypto::Hasher> hasher =
+      crypto::getBackend().createHasher(crypto::SHA256);
+  std::vector<uint8_t> digest(crypto::getDigestSize(crypto::SHA256));
+  hasher->update(value.data(), value.size());
+  hasher->finish(digest.data());
+  return digest;
+}
+
+} // unnamed namespace
+
+AttributeSource::AttributeSource(const std::shared_ptr<AttributeCache> &cache,
+                                 const std::string &path,
+                                 const std::string &name,
+                                 const std::vector<uint8_t> &value)
+    : cache(cache), path(path), name(name), length(value.size()),
+      digest(getDigest(value)) {}
 
 bool AttributeSource::read(uint64_t offset, uint8_t *buffer, size_t count,
                            std::string &error) const {
@@ -32,12 +53,16 @@ bool AttributeSource::read(uint64_t offset, uint8_t *buffer, size_t count,
       return false;
     }
 
+    if (cache->value.size() != length || getDigest(cache->value) != digest) {
+      error = path + ": " + name + " changed while the image was made";
+      return false;
+    }
+
     cache->owner = this;
   }
 
-  if (cache->value.size() != length || offset > length ||
-      count > length - offset) {
-    error = path + ": " + name + " changed while the image was made";
+  if (offset > length || count > length - offset) {
+    error = path + ": " + name + ": read outside of the attribute";
     return false;
   }
 

@@ -35,14 +35,13 @@ struct AttributeCache {
   std::vector<uint8_t> value;
 };
 
-// The value of an attribute of a file, folder or link, which is read when it
-// is needed. A read fails if its size is not the one that was collected.
+// The value of an attribute of a file, folder or link, which is read again
+// when it is needed. A read fails if it is not the value that was collected.
 class AttributeSource : public archive::Source {
 public:
   AttributeSource(const std::shared_ptr<AttributeCache> &cache,
                   const std::string &path, const std::string &name,
-                  uint64_t size)
-      : cache(cache), path(path), name(name), length(size) {}
+                  const std::vector<uint8_t> &value);
 
   uint64_t size() const override { return length; }
 
@@ -54,6 +53,7 @@ private:
   std::string path;
   std::string name;
   uint64_t length;
+  std::vector<uint8_t> digest; // of the value that was collected
 };
 
 } // namespace source

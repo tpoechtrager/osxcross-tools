@@ -81,3 +81,26 @@ TEST("the Finder information of a symbolic link is kept") {
   REQUIRE(collection.entries.size() == 2);
   CHECK(collection.entries[1].finderInfo == info);
 }
+
+TEST("a large attribute that changed is not read") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/file", "data"));
+  std::vector<uint8_t> value(3900, 1);
+
+  if (!platform::writeEntryAttribute(dir + "/file", "large", value))
+    SKIP("no extended attributes here");
+
+  const source::Collection collection = collectFolder(dir);
+  REQUIRE(collection.entries.size() == 2);
+  REQUIRE(collection.entries[1].attributes.size() == 1);
+  // Of the same size as before.
+  value.back() = 2;
+  REQUIRE(platform::writeEntryAttribute(dir + "/file", "large", value));
+  uint8_t buffer[16];
+  std::string error;
+  CHECK(!collection.entries[1].attributes[0].value->read(0, buffer,
+                                                         sizeof(buffer),
+                                                         error));
+  CHECK_EQ(error,
+           dir + "/file: large changed while the image was made");
+}
