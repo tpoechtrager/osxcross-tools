@@ -352,15 +352,16 @@ TEST("create says what is wrong with the command line") {
   CHECK_CONTAINS(failure({"-srcfolder", "src", "a", "b"}),
                  "only one image can be given");
   CHECK_CONTAINS(failure({"out", "-srcfolder"}), "needs a value");
-  CHECK_EQ(failure({"-size", "1m", "out"}),
-           failed("Invalid argument (no -srcfolder; empty images are not "
-                  "supported)"));
+  CHECK_EQ(failure({"out"}),
+           failed("Invalid argument (-size or -srcfolder is needed)"));
+  CHECK_EQ(failure({"-size", "1m", "-type", "SPARSE", "out"}),
+           failed("-type SPARSE is not supported"));
   CHECK_EQ(failure({"-srcfolder", "none", "out"}),
            failed("none: No such file or directory"));
   CHECK_EQ(failure({"-srcfolder", "src", "-format", "XXXX", "out"}),
            failed("Function not implemented (-format XXXX)"));
-  CHECK_EQ(failure({"-srcfolder", "src", "-format", "UDRW", "out"}),
-           failed("-format UDRW is not supported"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-format", "UDTO", "out"}),
+           failed("-format UDTO is not supported"));
   CHECK_EQ(failure({"-srcfolder", "src", "-fs", "HFSX", "out"}),
            failed("-fs HFSX is not supported; only HFS+ and APFS are"));
   CHECK_EQ(failure({"-srcfolder", "src", "-fs", "APFSX", "out"}),
@@ -657,4 +658,75 @@ TEST("hdiutil prints its usage and refuses other verbs") {
   CHECK_EQ(result.err, "hdiutil: attach is not supported\n");
   result = harness::runTool({"frobnicate"});
   CHECK_CONTAINS(result.err, "unknown verb \"frobnicate\"");
+}
+
+TEST("create makes empty images that can be written to") {
+  const Setup setup;
+  create({"-quiet", "-size", "4m", "-volname", "Blank", "plain"});
+  std::string raw;
+  REQUIRE(ut::readFile("plain.dmg", raw));
+  CHECK_EQ(raw.size(), 4u * 1024 * 1024);
+  // The sectors without a container: convert takes them as a raw disk.
+  REQUIRE(harness::runTool({"convert", "plain.dmg", "-format", "UDZO", "-o",
+                            "packed", "-quiet"})
+              .status == 0);
+  const std::string listing = harness::listImage("packed.dmg");
+  CHECK_CONTAINS(listing, "\nvolume Blank block=4096 ");
+  CHECK_CONTAINS(listing, " files=0 folders=0\nD . mode=40755 uid=" +
+                              std::to_string(getuid()) + " gid=" +
+                              std::to_string(getgid()) + " ");
+}
+
+TEST("create makes empty images of every file system, layout and format") {
+  const Setup setup;
+  const std::vector<std::string> systems = {"HFS+", "APFS",
+                                            "Case-sensitive APFS"};
+
+  for (const std::string &system : systems) {
+    for (const char *layout : {"GPTSPUD", "NONE"}) {
+      ut::Context context(system + " " + layout);
+      create({"-quiet", "-ov", "-size", "20m", "-fs", system, "-layout",
+              layout, "-format", "UDZO", "-uid", "7", "-gid", "8", "-mode",
+              "700", "empty"});
+      const std::string listing = harness::listImage("empty.dmg");
+
+      // Without a partition map the image is the volume.
+      if (std::string(layout) == "NONE")
+        CHECK_CONTAINS(listing, "sectors=40960 variant=2");
+      else
+        CHECK_CONTAINS(listing, "sectors=40960 variant=1");
+
+      // hfs-check.py prints the root folder; for APFS the reader of common/
+      // tells the name and that the volume is empty.
+      if (system == "HFS+") {
+        CHECK_CONTAINS(listing, " mode=40700 uid=7 gid=8 ");
+      } else {
+        const Volume volume(ut::tmpDir() + "/volume.raw");
+        CHECK_EQ(volume.info.name, "untitled");
+        CHECK(volume.entries.empty());
+      }
+    }
+  }
+
+  // The smallest sizes that the writers take, and one sector less.
+  CHECK_EQ(failure({"-size", "40b", "tiny"}),
+           failed("No space left on device"));
+  CHECK(!exists("tiny.dmg"));
+}
+
+TEST("create of an empty image is the same with SOURCE_DATE_EPOCH") {
+  const Setup setup;
+  REQUIRE(setenv("SOURCE_DATE_EPOCH", "1000000000", 1) == 0);
+
+  for (const char *system : {"HFS+", "APFS"}) {
+    ut::Context context(system);
+    create({"-quiet", "-ov", "-size", "10m", "-fs", system, "one"});
+    create({"-quiet", "-ov", "-size", "10m", "-fs", system, "two"});
+    std::string one, two;
+    REQUIRE(ut::readFile("one.dmg", one));
+    REQUIRE(ut::readFile("two.dmg", two));
+    CHECK(one == two);
+  }
+
+  unsetenv("SOURCE_DATE_EPOCH");
 }

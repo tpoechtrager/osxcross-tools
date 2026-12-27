@@ -83,6 +83,15 @@ public:
     root.type = image::VOLUME_FOLDER;
     entries.push_back(root);
 
+    // An empty volume: the root belongs to the user who makes it.
+    if (options.sources.empty()) {
+      entries[0].name = UntitledName;
+      entries[0].mode = 0755;
+      entries[0].uid = platform::getUserId();
+      entries[0].gid = platform::getGroupId();
+      return true;
+    }
+
     if (options.sources.size() > 1) {
       entries[0].name = UntitledName;
 

@@ -63,6 +63,12 @@ The image holds one HFS+ volume in a GUID partition table, compressed with zlib 
 macOS 10.11 and later), `UDBZ` uses bzip2, and `UDRO` does not compress.  
 `-layout NONE` leaves out the partition table.
 
+`-size` without `-srcfolder` makes an empty volume that can be written to:
+
+```sh
+./hdiutil create -size 100m -volname Data Data.dmg
+```
+
 An HFS+ volume is as large as its contents, an APFS container has a tenth of free space, at least  
 10 MiB. `-size 100m` makes an image of 100 MiB.
 

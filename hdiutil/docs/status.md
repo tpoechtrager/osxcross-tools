@@ -12,12 +12,14 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 | `UDZO`, `UDRO`, `ULMO` | ✅ | |
 | `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
 | `UDBZ` | ✅ | Apple calls the format deprecated |
-| `UDRW` with `create` of a folder, other formats | ❌ | |
+| `UDRW` | ⚠️ | the raw disk; not yet checked on macOS |
+| Other formats | ❌ | |
 | Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
 | Hard links | ✅ | hard linked symbolic links become separate links, as with Apple's |
 | Extended attributes, Finder information, resource forks | ✅ | |
 | APFS and case-sensitive APFS | ✅ | one volume; no snapshots, clones, sparse files or compression |
-| `create` without `-srcfolder` (empty images), `-srcdevice`, `-attach` | ❌ | |
+| Empty images (`-size` without `-srcfolder`) | ⚠️ | HFS+ and APFS; not yet mounted on macOS |
+| Sparse images, `-srcdevice`, `-attach` | ❌ | |
 | Encryption | ❌ | |
 
 ## Other verbs
@@ -38,7 +40,7 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 
 | Case | Apple | Here |
 |---|---|---|
-| File system | APFS by default | HFS+ by default, APFS with `-fs` |
+| File system | APFS by default with a folder | HFS+ by default, APFS with `-fs` |
 | `-fs HFS+J`, `JHFS+` | journaled | written without journal, with a warning |
 | setuid and sticky bits in an APFS volume | dropped | kept |
 | Size of the volume | with much free space | HFS+: only what the contents need; APFS: a tenth free, at least 10 MiB; `-size` for more |

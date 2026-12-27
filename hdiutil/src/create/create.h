@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_HDIUTIL_CREATE_CREATE_H
 #define OSXCROSS_HDIUTIL_CREATE_CREATE_H
 
-// hdiutil create: collects the sources, builds an HFS+ or APFS volume and the
-// disk around it and writes the image.
+// hdiutil create: collects the sources, if there are any, builds an HFS+ or
+// APFS volume and the disk around it and writes the image.
 
 #include <cstdint>
 #include <ostream>
@@ -34,9 +34,10 @@ struct Options {
       : hasVolumeName(false), compression(image::UDIF_ZLIB), level(1),
         fileSystem(HFS_PLUS), layout(image::LAYOUT_GPT), sectors(0),
         overwrite(false), hasUid(false), hasGid(false), hasMode(false), uid(0),
-        gid(0), mode(0), quiet(false), plist(false), puppetStrings(false) {}
+        gid(0), mode(0), raw(false), quiet(false), plist(false),
+        puppetStrings(false) {}
 
-  std::vector<std::string> sources;
+  std::vector<std::string> sources; // none for an empty volume
   std::string image; // with ".dmg"
   bool hasVolumeName;
   std::string volumeName;
@@ -53,6 +54,7 @@ struct Options {
   uint32_t uid;
   uint32_t gid;
   unsigned mode;
+  bool raw; // UDRW: the disk without a container
   bool quiet;
   bool plist;
   bool puppetStrings;

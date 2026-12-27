@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <functional>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
@@ -25,6 +26,7 @@
 #include "common/formats/image/apfs/apfs-writer.h"
 #include "common/formats/image/apfs/volume-writer.h"
 #include "common/formats/image/hfsplus-writer.h"
+#include "common/formats/image/raw-writer.h"
 #include "common/formats/image/udif-writer.h"
 #include "output/image-output.h"
 #include "output/report.h"
@@ -263,14 +265,11 @@ private:
                            disk, error))
       return false;
 
-    image::UdifWriterOptions udif;
-    udif.compression = options.compression;
-    udif.level = options.level;
-    udif.threads = std::min(platform::getCpuCount(), MaxThreads);
     output::Progress progress(out);
+    std::function<void(uint64_t, uint64_t)> report;
 
     if (options.puppetStrings)
-      udif.progress = [&progress](uint64_t done, uint64_t total) {
+      report = [&progress](uint64_t done, uint64_t total) {
         progress.report(done, total);
       };
 
@@ -280,7 +279,7 @@ private:
     if (!target.open(options.image, options.overwrite, {}, error))
       return false;
 
-    if (!image::writeUdif(disk, udif, target, error)) {
+    if (!writeDisk(disk, report, target)) {
       if (target.isInterrupted())
         error = "interrupted";
 
@@ -288,6 +287,20 @@ private:
     }
 
     return source::checkEmptyFiles(collection, error) && target.commit(error);
+  }
+
+  bool writeDisk(const image::Disk &disk,
+                 const std::function<void(uint64_t, uint64_t)> &progress,
+                 compress::Sink &target) {
+    if (options.raw)
+      return image::writeRawDisk(disk, progress, target, error);
+
+    image::UdifWriterOptions udif;
+    udif.compression = options.compression;
+    udif.level = options.level;
+    udif.threads = std::min(platform::getCpuCount(), MaxThreads);
+    udif.progress = progress;
+    return image::writeUdif(disk, udif, target, error);
   }
 
   bool report() {

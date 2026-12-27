@@ -2,6 +2,7 @@
 
 ```
 hdiutil create [options] -srcfolder <source> [-srcfolder <source> ...] <image>
+hdiutil create [options] -size <n> <image>
 hdiutil convert <image> -format <format> -o <image> [options]
 hdiutil verify [-quiet] <image>
 hdiutil help | -help | --help | --version
@@ -16,7 +17,8 @@ The other names are taken as they are.
 |---|---|
 | `-srcfolder <source>`, `-srcdir <source>` | a folder or file to put into the volume |
 | `-volname <name>` | name of the volume; HFS+ stores `:` as `/` |
-| `-format <format>` | `UDZO` (zlib, default), `UDRO` (not compressed), `ULMO` (xz), `ULFO` (LZFSE) or `UDBZ` (bzip2) |
+| `-format <format>` | `UDZO` (zlib, default), `UDRO` (not compressed), `ULMO` (xz), `ULFO` (LZFSE), `UDBZ` (bzip2) or `UDRW` |
+| `-type UDIF` | accepted and changes nothing; other types are not supported |
 | `-imagekey zlib-level=<0..9>` | compression level of `UDZO`, default 1; 0 stores the data |
 | `-fs <name>` | file system: `HFS+` (default), `APFS` or `"Case-sensitive APFS"` |
 | `-layout GPTSPUD`, `-layout NONE` | with (default) or without partition table |
@@ -31,6 +33,13 @@ The other names are taken as they are.
 
 `-anyowners`, `-noanyowners`, `-atomic`, `-noatomic` and `-verbose` are accepted and change nothing.
 `-fsargs` is ignored with a warning.
+
+`UDRW` is the disk without a container: a file of the size of the disk, which can be attached and
+written to. An HFS+ volume made from a folder has no free space unless `-size` gives it some.
+
+Without `-srcfolder`, `-size` makes an empty volume, `UDRW` unless `-format` says otherwise. It is
+named `untitled` unless `-volname` is given, and its root folder has mode 755 and belongs to the
+user and group that run `hdiutil`.
 
 ## convert
 

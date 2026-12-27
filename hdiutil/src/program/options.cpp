@@ -149,7 +149,7 @@ class CreateParser : public Parser {
 public:
   CreateParser(const std::vector<std::string> &args, create::Options &options,
                std::vector<std::string> &warnings, std::string &message)
-      : Parser(args, warnings, message), options(options) {}
+      : Parser(args, warnings, message), options(options), format(false) {}
 
   OptionResult parse() {
     while (result == OPTIONS_OK && next < args.size()) {
@@ -169,9 +169,16 @@ public:
       return OPTIONS_USAGE;
     }
 
+    // Without a folder the image is empty and, as with Apple's tool, can be
+    // written to unless -format asks for another kind.
     if (options.sources.empty()) {
-      invalid("no -srcfolder; empty images are not supported");
-      return result;
+      if (options.sectors == 0) {
+        invalid("-size or -srcfolder is needed");
+        return result;
+      }
+
+      if (!format)
+        options.raw = true;
     }
 
     options.image = output::addExtension(options.image);
@@ -199,9 +206,9 @@ private:
                                           "-atomic",    "-noatomic",
                                           "-verbose",   nullptr};
     static const char *const Unsupported[] = {
-        "-encryption",    "-srcdevice", "-attach",         "-type",
-        "-stretch",       "-copyuid",   "-partitionType",  "-segmentSize",
-        "-skipunreadable", "-nocrossdev", nullptr};
+        "-encryption",     "-srcdevice",   "-attach",      "-stretch",
+        "-copyuid",        "-partitionType", "-segmentSize",
+        "-skipunreadable", "-nocrossdev",  nullptr};
     std::string value;
 
     if (isOneOf(option, Ignored))
@@ -229,12 +236,17 @@ private:
         options.hasVolumeName = true;
         options.volumeName = value;
       }
+    } else if (option == "-type") {
+      if (getValue(option, value) && toLower(value) != "udif")
+        fail("-type " + value + " is not supported");
     } else if (option == "-fsargs") {
       if (getValue(option, value))
         warnings.push_back("-fsargs is ignored");
     } else if (option == "-format") {
-      if (getValue(option, value))
-        setFormat(value);
+      if (getValue(option, value)) {
+        format = true;
+        parseFormat(value, options.compression, options.raw);
+      }
     } else if (option == "-imagekey") {
       if (getValue(option, value))
         setImageKey(value);
@@ -255,14 +267,6 @@ private:
       message = "unknown option \"" + option + "\"";
       result = OPTIONS_USAGE;
     }
-  }
-
-  void setFormat(const std::string &value) {
-    bool raw = false;
-    parseFormat(value, options.compression, raw);
-
-    if (result == OPTIONS_OK && raw)
-      fail("-format " + value + " is not supported");
   }
 
   void setImageKey(const std::string &value) {
@@ -351,6 +355,7 @@ private:
   }
 
   create::Options &options;
+  bool format; // whether -format was given
 };
 
 class ConvertParser : public Parser {
