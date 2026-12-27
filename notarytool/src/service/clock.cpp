@@ -22,8 +22,8 @@ namespace service {
 
 int64_t Clock::getTime() { return static_cast<int64_t>(time(nullptr)); }
 
-int64_t Clock::getSteadyTime() {
-  return std::chrono::duration_cast<std::chrono::seconds>(
+double Clock::getSteadyTime() {
+  return std::chrono::duration<double>(
              std::chrono::steady_clock::now().time_since_epoch())
       .count();
 }

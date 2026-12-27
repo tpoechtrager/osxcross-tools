@@ -39,7 +39,7 @@ bool download(const http::URL &address, const std::string &id, const Log &log,
   http::Response response;
 
   if (!exchange(request, "GET of the log from " + address.host,
-                TimeoutSeconds, log, response, failure))
+                getDeadline(TimeoutSeconds), log, response, failure))
     return false;
 
   if (response.status != 200) {

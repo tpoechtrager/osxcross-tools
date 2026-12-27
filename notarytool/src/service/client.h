@@ -65,7 +65,8 @@ public:
                      Failure &failure);
 
   // The same with one attempt, for a caller that asks again and again.
-  bool pollSubmission(const std::string &id, int timeoutSeconds,
+  // 'timeoutSeconds' is also the limit if the login has to be renewed.
+  bool pollSubmission(const std::string &id, double timeoutSeconds,
                       Submission &submission, Failure &failure);
 
   // The signed address of the log of a submission. Who has it can read the
@@ -79,8 +80,8 @@ public:
 private:
   // A request to Apple's server, with the token.
   bool send(const std::string &method, const std::string &path,
-            const std::string &body, int timeoutSeconds, json::Value &answer,
-            Failure &failure);
+            const std::string &body, http::Clock::time_point deadline,
+            json::Value &answer, Failure &failure);
   // GET with several attempts.
   bool get(const std::string &path, json::Value &answer, Failure &failure);
   bool explain(const std::string &path, const http::Response &response,

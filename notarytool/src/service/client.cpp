@@ -213,7 +213,7 @@ bool Client::explain(const std::string &path, const http::Response &response,
 }
 
 bool Client::send(const std::string &method, const std::string &path,
-                  const std::string &body, int timeoutSeconds,
+                  const std::string &body, http::Clock::time_point deadline,
                   json::Value &answer, Failure &failure) {
   http::Request request;
   request.method = method;
@@ -237,7 +237,7 @@ bool Client::send(const std::string &method, const std::string &path,
     if (!body.empty())
       request.headers.push_back({"Content-Type", "application/json"});
 
-    if (!exchange(request, method + " https://" + Host + path, timeoutSeconds,
+    if (!exchange(request, method + " https://" + Host + path, deadline,
                   log, response, failure)) {
       if (method != "GET" && response.wasSent)
         failure.text += ". Apple may have got the request, see "
@@ -269,7 +269,8 @@ bool Client::send(const std::string &method, const std::string &path,
 bool Client::get(const std::string &path, json::Value &answer,
                  Failure &failure) {
   for (int attempt = 1, backoff = 2;; ++attempt, backoff *= 2) {
-    if (send("GET", path, std::string(), TimeoutSeconds, answer, failure))
+    if (send("GET", path, std::string(), getDeadline(TimeoutSeconds), answer,
+             failure))
       return true;
 
     const int delay = std::max(backoff, failure.retryAfter);
@@ -302,8 +303,8 @@ bool Client::createSubmission(const std::string &name,
 
   json::Value answer;
 
-  if (!send("POST", SubmissionsPath, json::writeCompact(body), TimeoutSeconds,
-            answer, failure)) {
+  if (!send("POST", SubmissionsPath, json::writeCompact(body),
+            getDeadline(TimeoutSeconds), answer, failure)) {
     failure.temporary = false;
     return false;
   }
@@ -338,11 +339,11 @@ bool Client::getSubmission(const std::string &id, Submission &submission,
          readSubmission(answer, id, log, submission, failure);
 }
 
-bool Client::pollSubmission(const std::string &id, int timeoutSeconds,
+bool Client::pollSubmission(const std::string &id, double timeoutSeconds,
                             Submission &submission, Failure &failure) {
   json::Value answer;
   return send("GET", std::string(SubmissionsPath) + "/" + id, std::string(),
-              timeoutSeconds, answer, failure) &&
+              getDeadline(timeoutSeconds), answer, failure) &&
          readSubmission(answer, id, log, submission, failure);
 }
 

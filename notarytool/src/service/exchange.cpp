@@ -30,10 +30,16 @@ constexpr int64_t MaxClockDifference = 2 * 60;
 
 } // unnamed namespace
 
+http::Clock::time_point getDeadline(double seconds) {
+  return http::Clock::now() + std::chrono::duration_cast<http::Clock::duration>(
+                                  std::chrono::duration<double>(seconds));
+}
+
 bool exchange(const http::Request &request, const std::string &name,
-              int timeoutSeconds, const Log &log, http::Response &response,
-              Failure &failure) {
+              http::Clock::time_point deadline, const Log &log,
+              http::Response &response, Failure &failure) {
   failure = Failure();
+  response = http::Response();
 
   // The addresses are made here or checked before. This is the last guard for
   // the secrets in the headers.
@@ -48,10 +54,15 @@ bool exchange(const http::Request &request, const std::string &name,
       {"User-Agent", "notarytool/" + util::getShortCommit()});
 
   const http::Clock::time_point start = http::Clock::now();
-  const http::Result result =
-      http::send(sent, &tls::getConnector(),
-                 start + std::chrono::seconds(timeoutSeconds), response,
-                 failure.text);
+
+  if (start >= deadline) {
+    failure.text = request.url.host + ": timed out";
+    failure.temporary = true;
+    return false;
+  }
+
+  const http::Result result = http::send(sent, &tls::getConnector(), deadline,
+                                         response, failure.text);
   const double seconds =
       std::chrono::duration<double>(http::Clock::now() - start).count();
 

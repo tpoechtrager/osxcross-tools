@@ -25,11 +25,15 @@
 
 namespace service {
 
+// The time that is 'seconds' from now.
+http::Clock::time_point getDeadline(double seconds);
+
 // Sends a request over https and logs it as 'name', which must not have
-// secrets. True if there is a response, whatever its status.
+// secrets. True if there is a response, whatever its status. Nothing is sent
+// after the deadline.
 bool exchange(const http::Request &request, const std::string &name,
-              int timeoutSeconds, const Log &log, http::Response &response,
-              Failure &failure);
+              http::Clock::time_point deadline, const Log &log,
+              http::Response &response, Failure &failure);
 
 // Whether a later request may get a better status.
 bool isTemporary(int status);

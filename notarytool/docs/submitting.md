@@ -113,7 +113,9 @@ notarytool wait <submission-id> --timeout 30m --key AuthKey_2X9R4HXF34.p8 --key-
 `wait` asks for the status every 5 to 30 seconds until Apple has processed the submission. It goes on after failures  
 of the network or of Apple's service, but ends after ten in a row.
 
-`--timeout <number>[s|m|h]` stops the waiting. Apple goes on with the submission, so you can call `wait` again.
+`--timeout <number>[s|m|h]` stops the waiting. Apple goes on with the submission, so you can call `wait` again. No  
+request starts after this time or goes on longer. The one exception is the system's search for the address of the  
+server, which has its own limits.
 
 ## The log
 

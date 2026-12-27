@@ -41,6 +41,8 @@
 #   lost         closes the connection after the request
 #   silent       reads the request and does not answer
 #   slow         "ok" after two seconds
+#   slow:<status>
+#                this status after two seconds
 #   redirect     307 to the same path on the host of the log
 #   broken       200 with JSON that ends in the middle
 #   brokenerror  500 with the start of the JSON of "ok"
@@ -503,8 +505,10 @@ class Server:
         if answer == "silent":
             time.sleep(120)
             return None, None, None
-        if answer == "slow":
+        if code == "slow":
             time.sleep(2)
+            if argument:
+                code, argument = argument, ""
         if code.isdigit():
             isAPI = request.host == API
             return (int(code),

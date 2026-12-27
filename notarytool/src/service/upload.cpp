@@ -191,7 +191,7 @@ bool upload(const platform::FileReader &file, const std::string &hash,
                                           clock.getTime());
 
     if (exchange(request, "PUT of the file to " + signature.host,
-                 TimeoutSeconds, log, response, failure)) {
+                 getDeadline(TimeoutSeconds), log, response, failure)) {
       if (response.status == 200)
         return true;
 

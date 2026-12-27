@@ -83,6 +83,32 @@ TEST("wait with --timeout") {
   CHECK(slept <= 120 && slept > 100);
 }
 
+TEST("no request after --timeout") {
+  harness::NotaryService service({"status=pending,ok"});
+  const harness::Result result =
+      service.run({"wait", harness::SubmissionID, "--timeout", "1s"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "Timeout of 1 second(s) was reached");
+  CHECK_EQ(service.getRequests(), "status 200\n");
+}
+
+TEST("--timeout includes the renewal of the login") {
+  harness::NotaryService service({"status=slow:401,slow"});
+  const harness::Result result =
+      service.run({"wait", harness::SubmissionID, "--timeout", "3s"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "timed out");
+}
+
+TEST("the last request before the end of --timeout") {
+  // The second request would be too late after the usual pause.
+  harness::NotaryService service({"status=500,ok"});
+  const harness::Result result =
+      service.run({"wait", harness::SubmissionID, "--timeout", "8s"});
+  CHECK_EQ(result.status, 0);
+  CHECK((service.clock.sleeps == std::vector<int>{3}));
+}
+
 TEST("the login is renewed while waiting") {
   // The server refuses tokens that have ended.
   harness::NotaryService service(

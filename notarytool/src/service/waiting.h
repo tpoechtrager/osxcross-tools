@@ -30,8 +30,9 @@ enum WaitResult { WAIT_FINISHED, WAIT_TIMEOUT, WAIT_FAILED };
 
 // Asks for the status until it is a final one: "Accepted", "Invalid" or
 // "Rejected". Temporary failures do not end the waiting, unless there are many
-// in a row. 'timeoutSeconds' is 0 for no limit. 'onStatus' gets each new
-// status. After WAIT_TIMEOUT, 'submission' has the last known status.
+// in a row. 'timeoutSeconds' is 0 for no limit; no request starts after it, and
+// no request takes longer. 'onStatus' gets each new status. After WAIT_TIMEOUT,
+// 'submission' has the last known status.
 WaitResult waitForSubmission(
     Client &client, Clock &clock, const std::string &id,
     int64_t timeoutSeconds,
