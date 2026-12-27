@@ -96,7 +96,57 @@ bool readAll(const image::VolumeEntry &entry, const Bytes &fork, size_t piece,
   return true;
 }
 
+void putBE(Bytes &out, uint32_t value) {
+  for (int shift = 24; shift >= 0; shift -= 8)
+    out.push_back(static_cast<uint8_t>(value >> shift));
+}
+
+// A fork of type 4 with one block of 'size' bytes at 'at' from the block
+// table: a header, the data part (from 256) with the length of the resource,
+// the table and the stored block, and behind it, where the resource map is,
+// another stored block.
+Bytes resourceFork(uint32_t at, uint32_t size) {
+  const Bytes block = {0xff, 'a', 'b', 'c'};
+  const uint32_t tableSize = 4 + 8;
+  const uint32_t dataLength = 4 + tableSize + 4;
+  Bytes fork;
+  putBE(fork, 256);
+  putBE(fork, 256 + dataLength);
+  putBE(fork, dataLength);
+  putBE(fork, 4);
+  fork.resize(256);
+  putBE(fork, dataLength - 4);
+  putLE(fork, 1, 4);
+  putLE(fork, at, 4);
+  putLE(fork, size, 4);
+  fork.insert(fork.end(), block.begin(), block.end());
+  fork.insert(fork.end(), block.begin(), block.end());
+  return fork;
+}
+
 } // unnamed namespace
+
+TEST("decmpfs refuses a block of type 4 outside the data of the fork") {
+  std::string error;
+  image::VolumeEntry entry;
+  REQUIRE(image::parseDecmpfs(attribute(4, 3, Bytes()), entry, error));
+  Bytes out;
+  Bytes fork = resourceFork(12, 4);
+  entry.rsrcSize = fork.size();
+  REQUIRE(readAll(entry, fork, 3, out, error));
+  CHECK(out == Bytes({'a', 'b', 'c'}));
+
+  // In the block table (the count of the blocks and the row), after the data
+  // part and reaching beyond it. Offset 4 is the offset 4 in the row itself.
+  const uint32_t Bad[][2] = {{4, 4}, {0, 4}, {16, 4}, {13, 4}};
+
+  for (const auto &block : Bad) {
+    ut::Context context(std::to_string(block[0]));
+    fork = resourceFork(block[0], block[1]);
+    CHECK(!readAll(entry, fork, 3, out, error));
+    CHECK_EQ(error, "invalid compressed block");
+  }
+}
 
 TEST("decmpfs takes type and size from the attribute") {
   std::string error;

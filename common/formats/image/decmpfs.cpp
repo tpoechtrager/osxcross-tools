@@ -161,7 +161,12 @@ bool readCompressedFork(const VolumeEntry &entry, const ForkRead &readFork,
     if (!readFork(0, head, 16, error))
       return false;
 
-    const uint64_t tableAt = static_cast<uint64_t>(util::readBE32(head)) + 4;
+    // The data part of the resource fork holds the length of the resource,
+    // the block table and the blocks.
+    const uint64_t dataAt = util::readBE32(head);
+    const uint64_t dataEnd = dataAt + util::readBE32(head + 8);
+    const uint64_t tableAt = dataAt + 4;
+    const uint64_t tableSize = 4 + expected * 8;
     uint8_t countBytes[4];
 
     if (!readFork(tableAt, countBytes, 4, error))
@@ -179,8 +184,16 @@ bool readCompressedFork(const VolumeEntry &entry, const ForkRead &readFork,
 
     for (uint64_t b = first; b <= last; b++) {
       const uint8_t *row = table.data() + (b - first) * 8;
-      starts.push_back(tableAt + util::readLE32(row));
-      lengths.push_back(util::readLE32(row + 4));
+      const uint64_t at = util::readLE32(row);
+      const uint64_t length = util::readLE32(row + 4);
+
+      if (at < tableSize || tableAt + at + length > dataEnd) {
+        error = "invalid compressed block";
+        return false;
+      }
+
+      starts.push_back(tableAt + at);
+      lengths.push_back(length);
     }
   } else {
     uint8_t firstOffset[4];
