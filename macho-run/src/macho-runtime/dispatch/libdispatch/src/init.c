@@ -17,6 +17,7 @@
  *
  * @APPLE_APACHE_LICENSE_HEADER_END@
  */
+/* Changed for macho-run, see DISPATCH_MRUN. */
 
 // Contains exported global data and initialization & other routines that must
 // only exist once in the shared library even when resolvers are used.

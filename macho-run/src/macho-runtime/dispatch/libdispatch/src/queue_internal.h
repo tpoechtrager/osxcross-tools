@@ -17,6 +17,7 @@
  *
  * @APPLE_APACHE_LICENSE_HEADER_END@
  */
+/* Changed for macho-run, see OS_OBJECT_MRUN_ISA. */
 
 /*
  * IMPORTANT: This header file describes INTERNAL interfaces to libdispatch

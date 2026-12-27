@@ -1,7 +1,7 @@
 # libdispatch
 
 libdispatch (Grand Central Dispatch) is part of the C library, as on macOS.  
-It is the version of the Swift project, swift-corelibs-libdispatch, which also runs on Linux.  
+It is the version of the Swift project, swift-corelibs-libdispatch, which also runs on Linux, from `swift-6.4.4-RELEASE`.  
 The sources are in [dispatch/libdispatch](../../../src/macho-runtime/dispatch/libdispatch).
 
 [Differences from macOS](../differences.md#libdispatch) lists what does not work.
@@ -14,7 +14,9 @@ The variant for macOS needs kernel functions for thread pools that the loader do
 It first includes the system headers and then removes the macros that identify an Apple platform.
 
 Changes to the original sources are marked with `DISPATCH_MRUN`.  
-Keep this mark when you add one, because it shows what to carry over to a new version.
+Keep this mark when you add one, because it shows what to carry over to a new version.  
+Each changed file says so in a line below its license header, `Changed for macho-run`.  
+Add that line when you change another file.
 
 ## Threads
 

@@ -17,6 +17,7 @@
  *
  * @APPLE_APACHE_LICENSE_HEADER_END@
  */
+/* Changed for macho-run, see DISPATCH_MRUN. */
 
 #include "internal.h"
 
