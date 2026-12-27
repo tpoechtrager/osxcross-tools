@@ -48,6 +48,8 @@ The other options of Apple's actool that are taken are `--target-device`, `--exp
   Apple's tool is not known.
 - Icons for CarPlay, `.iconset` folders in catalogs for iOS and the options  
   `--alternate-app-icon` and `--include-all-app-icons` are not supported.
+- App icon entries for a language direction or for Display P3 are not supported. Entries with a  
+  locale are ignored, as by Apple's actool.
 - The notice that Apple's actool prints about a missing 76x76 icon at 1x is not printed.
 - Mac Catalyst apps built for the Mac idiom are not supported.
 - Target devices none of which the platform has, such as `mac` for `iphoneos`, are an error.

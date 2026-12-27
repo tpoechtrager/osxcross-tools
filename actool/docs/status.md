@@ -8,7 +8,7 @@
 | Data sets (`.dataset`) | ✅ | stored unchanged; a data set cannot have the name of a color or image set |
 | Localized content | ❌ | entries with a locale are refused; a localizable set without them is compiled |
 | Image sets (`.imageset`) | ⚠️ | PNG and JPEG with scales, idioms, subtypes, slices and Display P3; no PDF, SVG or HEIC |
-| App icons (`--app-icon`) | ⚠️ | PNG files; `Assets.car`, `.icns`, the iOS PNG files and the partial `Info.plist`; no CarPlay icons, no alternate icons; not checked on a device |
+| App icons (`--app-icon`) | ⚠️ | PNG files; `Assets.car`, `.icns`, the iOS PNG files and the partial `Info.plist`; no CarPlay icons, no alternate icons, no entries for a language direction or Display P3; not checked on a device |
 | Symbol sets, stickers, stacks, `.icon` | ❌ | |
 | `--accent-color`, partial `Info.plist`, dependency file | ✅ | |
 | Messages as `xml1` and as text | ✅ | own texts where Apple's were not measured |

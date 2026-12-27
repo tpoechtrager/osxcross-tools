@@ -99,6 +99,9 @@ struct Icon {
   unsigned unassigned = 0;
   bool macIgnored = false, appearanceIgnored = false;
   bool hasEmptyPlace = false;
+  // The entries whose images could not be decoded.
+  std::set<const CatalogEntry *> bad;
+  bool leftOut = false; // something is not supported
 
   std::string describeSet() const {
     return (set.type == resources::SET_ICONSET ? "The icon set \""
@@ -118,6 +121,7 @@ struct Icon {
   }
 
   void unsupported(const std::string &what) {
+    leftOut = true;
     context.unsupported(set, describeSet() + " has " + what + ".");
   }
 
@@ -231,6 +235,17 @@ struct Icon {
         hasEmptyPlace |= isPlace(entry);
         continue;
       }
+      // actool takes an entry with a locale for an unassigned child.
+      if (!entry.locale.empty()) {
+        ++unassigned;
+        hasEmptyPlace |= isPlace(entry);
+        continue;
+      }
+      if (isPlace(entry) && (!entry.languageDirection.empty() ||
+                             entry.displayGamut == "display-P3")) {
+        unsupported("an icon for a language direction or for Display P3");
+        continue;
+      }
       if (context.isMac())
         classifyMac(entry);
       else
@@ -260,26 +275,32 @@ struct Icon {
 
   // Leaves out the files that are not PNG files of the size of their place.
   // 'files' gets those that are read.
-  void readFiles(std::map<const CatalogEntry *, util::Bytes> &files) {
-    std::set<const CatalogEntry *> bad;
+  // The content of the files by their names: each is read once, however many
+  // places use it.
+  typedef std::map<std::string, util::Bytes> Files;
+
+  void readFiles(Files &files) {
+    std::set<std::string> bad;
     std::vector<Slot> kept;
     for (const Slot &slot : slots) {
       const CatalogEntry &entry = *slot.entry;
-      if (bad.count(&entry))
+      if (bad.count(entry.filename))
         continue;
-      auto found = files.find(&entry);
+      auto found = files.find(entry.filename);
       if (found == files.end()) {
         util::Bytes data;
         if (!context.readFile(set, entry, data)) {
-          bad.insert(&entry);
+          bad.insert(entry.filename);
           continue;
         }
         if (!isPng(data)) {
           context.unsupported(set, describe(entry) + " is not a PNG file.");
-          bad.insert(&entry);
+          leftOut = true;
+          bad.insert(entry.filename);
           continue;
         }
-        found = files.insert(std::make_pair(&entry, std::move(data))).first;
+        found = files.insert(std::make_pair(entry.filename,
+                                            std::move(data))).first;
       }
 
       uint32_t width = 0, height = 0;
@@ -312,10 +333,54 @@ struct Icon {
     }
   }
 
+  bool addSource(const CatalogEntry &entry, const image::PngImage &png,
+                 const image::ColorProfile &profile,
+                 std::map<const CatalogEntry *, image::Bitmap> &sources) {
+    image::Bitmap copy = png.bitmap;
+    image::ColorOutput ignored;
+    if (!convertSetColors(context, set, describe(entry), png.depth, profile,
+                          image::TARGET_SRGB, copy, ignored))
+      return false;
+    sources[&entry] = image::toPremultipliedRoundTrip(copy);
+    return true;
+  }
+
+  // Takes the places of the images that could not be decoded away, so that
+  // they count for nothing, and returns the files that the others give. Their
+  // sources are decoded, if they are not yet.
+  std::vector<Derived>
+  dropBad(const Files &files,
+          std::map<const CatalogEntry *, image::Bitmap> &sources) {
+    for (;;) {
+      slots.erase(std::remove_if(slots.begin(), slots.end(),
+                                 [&](const Slot &slot) {
+                                   return bad.count(slot.entry) != 0;
+                                 }),
+                  slots.end());
+      std::vector<Derived> derived = getDerived();
+      const size_t dropped = bad.size();
+
+      for (const Derived &file : derived) {
+        const CatalogEntry &entry = *file.source->entry;
+        if (sources.count(&entry) || bad.count(&entry))
+          continue;
+        image::PngImage png;
+        image::ColorProfile profile;
+        if (!decodeSetPng(context, set, entry, files.at(entry.filename),
+                          describe(entry), png, profile) ||
+            !addSource(entry, png, profile, sources))
+          bad.insert(&entry);
+      }
+
+      if (bad.size() == dropped)
+        return derived;
+    }
+  }
+
   // Writes the renditions. 'sources' gets the pixels of the slots that files
   // are derived from, in sRGB and with straight alpha.
   size_t addRenditions(
-      const std::map<const CatalogEntry *, util::Bytes> &files,
+      const Files &files,
       const std::set<const CatalogEntry *> &wanted,
       std::map<const CatalogEntry *, image::Bitmap> &sources) {
     // The number of a size is its place among all sizes of the set.
@@ -349,17 +414,16 @@ struct Icon {
       image::PngImage png;
       image::ColorProfile profile;
       image::ColorOutput output;
-      if (!decodeSetPng(context, set, entry, files.at(&entry), describe(entry),
-                        png, profile))
+      if (!decodeSetPng(context, set, entry, files.at(entry.filename),
+                        describe(entry), png, profile)) {
+        bad.insert(&entry);
         continue;
+      }
 
-      if (wanted.count(&entry)) {
-        image::Bitmap copy = png.bitmap;
-        image::ColorOutput ignored;
-        if (!convertSetColors(context, set, describe(entry), png.depth,
-                              profile, image::TARGET_SRGB, copy, ignored))
-          continue;
-        sources[&entry] = image::toPremultipliedRoundTrip(copy);
+      if (wanted.count(&entry) &&
+          !addSource(entry, png, profile, sources)) {
+        bad.insert(&entry);
+        continue;
       }
       if (!convertSetColors(context, set, describe(entry), png.depth, profile,
                             context.profile == image::CAR_CATALYST
@@ -551,7 +615,7 @@ struct Icon {
 
   // The .icns file or the PNG files.
   void addFiles(const std::vector<Derived> &derived,
-                const std::map<const CatalogEntry *, util::Bytes> &files,
+                const Files &files,
                 const std::map<const CatalogEntry *, image::Bitmap> &sources,
                 std::vector<LooseFile> &loose) {
     std::vector<resources::IcnsElement> elements;
@@ -572,7 +636,7 @@ struct Icon {
 
       util::Bytes data;
       if (copied) {
-        data = files.at(file.source->entry);
+        data = files.at(file.source->entry->filename);
         addLooseFile(context, set, *file.source->entry, file.name, data,
                      loose);
       } else if (file.name == "ic04" || file.name == "ic05") {
@@ -712,10 +776,14 @@ size_t addAppIcon(Context &context, image::CarWriter &writer,
   icon.classify(omitted);
   // actool says nothing about a set with places for the platform and no files.
   const bool empty = icon.slots.empty() && icon.hasEmptyPlace;
-  std::map<const CatalogEntry *, util::Bytes> files;
+  Icon::Files files;
   icon.readFiles(files);
   icon.report();
   if (empty)
+    return 0;
+
+  // What is not supported is reported by now.
+  if (icon.slots.empty() && icon.leftOut)
     return 0;
 
   if (icon.slots.empty()) {
@@ -730,13 +798,18 @@ size_t addAppIcon(Context &context, image::CarWriter &writer,
     return 0;
   }
 
-  const std::vector<Derived> derived = icon.getDerived();
   std::set<const CatalogEntry *> wanted;
-  for (const Derived &file : derived)
+  for (const Derived &file : icon.getDerived())
     wanted.insert(file.source->entry);
 
   std::map<const CatalogEntry *, image::Bitmap> sources;
   const size_t renditions = icon.addRenditions(files, wanted, sources);
+  const std::vector<Derived> derived = icon.dropBad(files, sources);
+  if (icon.slots.empty()) {
+    if (context.profile == image::CAR_IOS)
+      checkRequired(context, icon);
+    return renditions;
+  }
   icon.addFiles(derived, files, sources, loose);
 
   if (context.profile == image::CAR_IOS) {
@@ -765,7 +838,7 @@ size_t addIconFolder(Context &context, image::CarWriter &writer,
   icon.classify(omitted);
   // actool says nothing about a set with places for the platform and no files.
   const bool empty = icon.slots.empty() && icon.hasEmptyPlace;
-  std::map<const CatalogEntry *, util::Bytes> files;
+  Icon::Files files;
   icon.readFiles(files);
   icon.report();
   if (empty)

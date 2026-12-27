@@ -191,6 +191,18 @@ void compileAndWrite(Options &options, report::Report &report,
       // A catalog of an earlier run is not the one of this run.
       publisher.removeStale({car});
     }
+    // An icon that an earlier run wrote is not the one of this run.
+    std::vector<std::string> stale;
+    for (const std::string &name : compilation.iconNames) {
+      const auto same = [&](const compile::LooseFile &file) {
+        return file.name == name;
+      };
+      if (name.find('/') == std::string::npos &&
+          std::none_of(compilation.loose.begin(), compilation.loose.end(),
+                       same))
+        stale.push_back(util::joinPath(directory, name));
+    }
+    publisher.removeStale(stale);
     for (compile::LooseFile &file : compilation.loose) {
       const std::string path = util::joinPath(directory, file.name);
       files.push_back({path, std::move(file.data)});

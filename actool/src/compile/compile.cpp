@@ -205,8 +205,9 @@ void compileCatalogs(const program::Options &options,
 
   const std::vector<SetState> states = handleProblems(context, contents);
 
-  for (const std::string &name : getAppIconFileNames(context))
-    context.looseNames.insert(name);
+  compilation.iconNames = getAppIconFileNames(context);
+  context.looseNames.insert(compilation.iconNames.begin(),
+                            compilation.iconNames.end());
 
   const image::CarOptions carOptions = {context.profile,
                                         options.deploymentTarget,

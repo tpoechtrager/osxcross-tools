@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 #include "common/formats/image/png.h"
@@ -213,6 +214,78 @@ TEST("Mac Catalyst keeps only the plain icon") {
   CHECK_CONTAINS(describe("AppIcon"), "a.png");
   CHECK_NOT_CONTAINS(describe("AppIcon"), "b.png");
   CHECK(exists("out/AppIcon.icns"));
+}
+
+TEST("an icon whose image cannot be decoded counts for nothing") {
+  makeGroup("A.xcassets");
+  iconSet({single("a.png")});
+  std::string content = png(1024);
+  content[content.size() - 20] ^= 1; // in the image data
+  file("a.png", content);
+  harness::makeSet("A.xcassets/C.colorset", "colors",
+                   {entry(harness::color("1"))});
+  const harness::Result result =
+      build("iphoneos", "15.0", {"--skip-unsupported", "--notices"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "A 1024x1024 app store icon is required");
+  CHECK_NOT_CONTAINS(read("out/partial.plist"), "CFBundle");
+  CHECK(!exists("out/AppIcon60x60@2x.png"));
+}
+
+TEST("entries of an app icon with a locale or for Display P3") {
+  makeGroup("A.xcassets");
+  iconSet({single("z.png"), single("a.png", ",\"locale\":\"fr\"")});
+  file("z.png", png(1024));
+  file("a.png", png(1024, 200));
+  harness::Result result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "has an unassigned child.");
+  CHECK_CONTAINS(describe("AppIcon"), "z.png");
+  CHECK_NOT_CONTAINS(describe("AppIcon"), "a.png");
+
+  iconSet({single("a.png", ",\"locale\":\"fr\"")});
+  result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 0);
+  CHECK_NOT_CONTAINS(read("out/partial.plist"), "CFBundle");
+
+  iconSet({single("z.png"),
+           single("a.png", ",\"display-gamut\":\"display-P3\"")});
+  result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "a language direction or for Display P3");
+  CHECK_EQ(build("iphoneos", "15.0", {"--skip-unsupported"}).status, 0);
+  CHECK_NOT_CONTAINS(describe("AppIcon"), "a.png");
+
+  // Nothing is left of the set, which is reported already.
+  iconSet({single("a.png", ",\"language-direction\":\"right-to-left\"")});
+  result = build("iphoneos", "15.0", {"--skip-unsupported"});
+  CHECK_EQ(result.status, 0);
+  CHECK_NOT_CONTAINS(result.out, "applicable content");
+}
+
+TEST("the icon files of an earlier run are removed") {
+  makeGroup("A.xcassets");
+  iconSet({mac("16x16", "1x", "a.png")});
+  file("a.png", png(16));
+  CHECK_EQ(build("macosx", "13.0").status, 0);
+  CHECK(exists("out/AppIcon.icns"));
+  iconSet({"{\"idiom\":\"mac\",\"size\":\"16x16\",\"scale\":\"1x\"}"});
+  CHECK_EQ(build("macosx", "13.0").status, 0);
+  CHECK(!exists("out/AppIcon.icns"));
+}
+
+TEST("a file that many places of an app icon name is read once") {
+  makeGroup("A.xcassets");
+  iconSet({mac("16x16", "1x", "a.png"), mac("32x32", "1x", "a.png"),
+           mac("128x128", "1x", "a.png"), mac("256x256", "1x", "a.png"),
+           mac("512x512", "1x", "a.png")});
+  // Five reads would pass the limit for all files of a run.
+  file("a.png", png(16));
+  REQUIRE(truncate(path("A.xcassets/AppIcon.appiconset/a.png").c_str(),
+                   250u << 20) == 0);
+  const harness::Result result = build("macosx", "13.0");
+  CHECK_NOT_CONTAINS(result.out, "too large");
+  CHECK_CONTAINS(result.out, "but should be 512x512.");
 }
 
 TEST("an icon for CarPlay is not supported") {

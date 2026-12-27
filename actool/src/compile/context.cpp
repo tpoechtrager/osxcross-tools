@@ -15,6 +15,7 @@
 
 #include <algorithm>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 
@@ -29,8 +30,11 @@ bool Context::readFile(const resources::CatalogSet &set,
                        const resources::CatalogEntry &entry,
                        util::Bytes &data) {
   const std::string path = util::joinPath(set.folder, entry.filename);
-  if (!util::readRegularFile(path, data, MaxFileSize, false) ||
-      data.size() > MaxTotalSize - bytesRead) {
+  // Before the file is read, which can be large.
+  const size_t limit = std::min<size_t>(MaxFileSize, MaxTotalSize - bytesRead);
+  platform::FileInfo info;
+  if ((platform::getFileInfo(path, false, info) && info.size > limit) ||
+      !util::readRegularFile(path, data, limit, false)) {
     fail(set, "The file \"" + util::escape(entry.filename) + "\" of \"" +
                   util::escape(set.name) +
                   "\" cannot be read or is too large.");
