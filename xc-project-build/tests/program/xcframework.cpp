@@ -101,7 +101,8 @@ TEST("a build takes the libraries of the platform") {
   CHECK_CONTAINS(result.out, "codesign --force --sign - "
                              "--timestamp\\=none "
                              "--preserve-metadata\\=identifier,entitlements,"
-                             "flags --generate-entitlement-der " +
+                             "flags --generate-entitlement-der "
+               "--strip-disallowed-xattrs " +
                                  frameworks + "/libPlain.dylib\n");
 
   // Only the embedded copies are stripped, not what is linked or the
@@ -178,7 +179,8 @@ TEST("install and archive take only the embedded libraries") {
   CHECK(ut::pathExists(products + "/libGreet.a"));
   CHECK(ut::pathExists(products + "/include/greet.h"));
   CHECK(ut::pathExists(products + "/Dyn.framework.dSYM/Contents/Info.plist"));
-  CHECK_CONTAINS(result.out, "flags --generate-entitlement-der " + dst + "/" +
+  CHECK_CONTAINS(result.out, "flags --generate-entitlement-der "
+               "--strip-disallowed-xattrs " + dst + "/" +
                                  app + "Frameworks/libPlain.dylib\n");
 
   const std::string archive = ut::tmpDir() + "/App.xcarchive";

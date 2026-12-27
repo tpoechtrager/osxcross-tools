@@ -132,7 +132,8 @@ TEST("a tool is built, signed, and not built again") {
   CHECK_EQ(harness::readToolLog("codesign"),
            "codesign --force --sign - --entitlements " + dir +
                "/build/tool.build/Debug/tool.build/tool.xcent "
-               "--timestamp=none --generate-entitlement-der " +
+               "--timestamp=none --generate-entitlement-der "
+               "--strip-disallowed-xattrs " +
                dir + "/build/Debug/tool\n");
 
   // Nothing has changed: no step runs, as in Apple's second build.

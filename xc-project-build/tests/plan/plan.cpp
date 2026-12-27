@@ -254,7 +254,8 @@ TEST("a tool for one architecture is linked in place and signed") {
   REQUIRE(sign);
   CHECK_EQ(join(sign->command),
            "codesign --force --sign - --entitlements " + temp +
-               "/tool.xcent --timestamp=none --generate-entitlement-der " +
+               "/tool.xcent --timestamp=none --generate-entitlement-der "
+               "--strip-disallowed-xattrs " +
                dir + "/build/Debug/tool");
   CHECK(sign->barrier);
   CHECK(sign->afterChanges);
@@ -1279,7 +1280,8 @@ TEST("a copied framework is copied and signed again in every build") {
   CHECK_EQ(join(sign->command),
            "codesign --force --sign - --timestamp=none "
            "--preserve-metadata=identifier,entitlements,flags "
-           "--generate-entitlement-der " +
+           "--generate-entitlement-der "
+               "--strip-disallowed-xattrs " +
                core + "/Versions/A");
 
   // The subfolder of a Copy Files phase is not made by a MkDir.

@@ -160,7 +160,8 @@ TEST("sanitizers: apps and extensions get the libraries, signed") {
     CHECK(!project.exists(frameworks + "tsan_osx_dynamic.dylib"));
     CHECK_CONTAINS(harness::readToolLog("codesign"),
                    "--preserve-metadata=identifier,entitlements,flags "
-                   "--generate-entitlement-der " +
+                   "--generate-entitlement-der "
+               "--strip-disallowed-xattrs " +
                        project.dir + "/build/Release/" + frameworks +
                        "asan_osx_dynamic.dylib\n");
   }

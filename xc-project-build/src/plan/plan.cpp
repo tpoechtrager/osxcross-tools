@@ -2503,7 +2503,8 @@ struct Planner {
       step.command.push_back("--timestamp=none");
 
     append(step.command, {"--preserve-metadata=identifier,entitlements,flags",
-                    "--generate-entitlement-der", path});
+                    "--generate-entitlement-der",
+                    "--strip-disallowed-xattrs", path});
     step.barrier = true;
     step.afterChanges = true;
 
@@ -4126,7 +4127,8 @@ struct Planner {
     if (!isYes(table, "DEPLOYMENT_POSTPROCESSING"))
       step.command.push_back("--timestamp=none");
 
-    append(step.command, {"--generate-entitlement-der", path});
+    append(step.command, {"--generate-entitlement-der",
+                          "--strip-disallowed-xattrs", path});
     step.barrier = true;
     step.afterChanges = true;
 
