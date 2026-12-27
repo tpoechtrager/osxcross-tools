@@ -3949,6 +3949,8 @@ struct Planner {
       step.outputs.push_back(
           util::joinPath(choice.product, getStem(choice.product)));
 
+    std::vector<std::string> conflicts;
+
     for (const xcframework::File &item : files) {
       step.inputs.push_back(item.from);
 
@@ -3958,8 +3960,12 @@ struct Planner {
       const auto taken = copied.insert(std::make_pair(item.to, path));
 
       if (!taken.second && taken.first->second != path)
-        addError(item.to, "Multiple commands produce '" + item.to + "'");
+        conflicts.push_back(item.to);
     }
+
+    // Another step can move the one above in memory.
+    for (const std::string &file : conflicts)
+      addError(file, "Multiple commands produce '" + file + "'");
   }
 
   // Settings that change what Xcode builds and have no effect here. Only

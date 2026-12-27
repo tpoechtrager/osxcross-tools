@@ -316,6 +316,26 @@ TEST("two XCFrameworks with one Swift module are an error") {
                  "error: Multiple commands produce '" + dir + "': ");
 }
 
+// The errors are steps, too, and more than the plan has room for.
+TEST("two XCFrameworks with many equal files are an error") {
+  const std::string project = writeProject();
+
+  for (int i = 0; i < 100; ++i) {
+    const std::string file =
+        "Same.swiftmodule/" + std::to_string(i) + ".swiftinterface";
+    writeModuleFile(project, "Greet", file);
+    writeModuleFile(project, "Plain", file, ArmSlice);
+  }
+
+  const ut::RunResult result =
+      build(project, {"-scheme", "App", "ARCHS=arm64"});
+  CHECK_EQ(result.err, "** BUILD FAILED **\n\n");
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "error: Multiple commands produce '" +
+                                 ut::tmpDir() +
+                                 "/dd/Build/Products/Debug/Same.swiftmodule'");
+}
+
 TEST("processing an XCFramework reports what it cannot list or remove") {
   const std::string project = writeProject();
   const std::vector<std::string> args = {"-scheme", "App", "ARCHS=arm64"};
