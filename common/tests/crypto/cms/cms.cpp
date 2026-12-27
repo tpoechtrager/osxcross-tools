@@ -1411,6 +1411,11 @@ TEST("SignedData with its content") {
   CHECK(!cms::verifyContent(changed, data, content, error));
   CHECK_EQ(error, "the CMS signature does not match the content");
 
+  // Other errors keep their reason.
+  CHECK(!cms::verifyContent(sign({"-nodetach", "-md", "md5"}), data, content,
+                            error));
+  CHECK_EQ(error, "unsupported digest algorithm in the CMS signature");
+
   changed = good;
   changed.back() ^= 1;
   CHECK(!cms::verifyContent(changed, data, content, error));

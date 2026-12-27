@@ -574,7 +574,8 @@ bool checkSignedAttributes(const ParsedSignedData &data, std::string &error) {
 // signed attributes with the message digest of 'content', or over
 // 'content' itself if there are no signed attributes.
 bool checkSignature(const SignerInfo &signer, const x509::Certificate &leaf,
-                    const util::Bytes &content, std::string &error) {
+                    const util::Bytes &content, const char *contentName,
+                    std::string &error) {
   const crypto::HashAlgorithm digestAlgorithm =
       getDigestAlgorithm(signer.digestAlgorithm);
 
@@ -587,7 +588,8 @@ bool checkSignature(const SignerInfo &signer, const x509::Certificate &leaf,
     digest = crypto::hash(digestAlgorithm, content);
   } else {
     if (signer.messageDigest != crypto::hash(digestAlgorithm, content))
-      return fail("the CMS signature does not match the CodeDirectory",
+      return fail(std::string("the CMS signature does not match the ") +
+                      contentName,
                   error);
 
     // The signed attributes are [0] IMPLICIT in the SignerInfo; the
@@ -996,7 +998,8 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
   SignerInfo signer;
 
   if (!parseSignedData(der, result, signer, error) ||
-      !checkSignature(signer, result.chain.front(), content, error) ||
+      !checkSignature(signer, result.chain.front(), content, "CodeDirectory",
+                      error) ||
       !checkChain(result.chain, error))
     return false;
 
@@ -1048,11 +1051,8 @@ bool verifyContent(const util::Bytes &der, SignedData &data,
     return fail("missing signer certificate in the CMS signature", error);
 
   if (!checkSignature(parsed.signer, result.chain.front(), parsed.content,
-                      error)) {
-    // checkSignature() names the content of a code signature.
-    error = "the CMS signature does not match the content";
+                      "content", error))
     return false;
-  }
 
   result.certificates = parsed.certificates;
   data = result;
@@ -1118,7 +1118,8 @@ bool verifyDirect(const util::Bytes &der, const util::Bytes &content,
   if (result.chain.empty())
     return fail("missing signer certificate in the CMS signature", error);
 
-  if (!checkSignature(parsed.signer, result.chain.front(), content, error))
+  if (!checkSignature(parsed.signer, result.chain.front(), content,
+                      "CodeDirectory", error))
     return false;
 
   result.certificates = parsed.certificates;
@@ -1204,7 +1205,8 @@ TimestampStatus verifyTimestampToken(const util::Bytes &token,
     return TIMESTAMP_BAD_ALGORITHM;
   }
 
-  if (!checkSignature(data.signer, chain.front(), data.content, error)) {
+  if (!checkSignature(data.signer, chain.front(), data.content,
+                      "CodeDirectory", error)) {
     error = "the signature of the time-stamp authority is not valid";
     return TIMESTAMP_BAD_SIGNATURE;
   }
