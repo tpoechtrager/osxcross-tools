@@ -51,8 +51,9 @@ bool compressedType(uint32_t type) {
 } // unnamed namespace
 
 UdifImage::UdifImage(uint64_t cacheBytes)
-    : file(nullptr), readFailed(false), diskSize(0), cacheLimit(cacheBytes), masterChecksum(),
-      dataChecksum(), dataForkOffset(0), dataForkLength(0), cached(0) {}
+    : file(nullptr), readFailed(false), diskSize(0), cacheLimit(cacheBytes),
+      masterChecksum(), dataChecksum(), dataForkOffset(0), dataForkLength(0),
+      cached(0) {}
 
 UdifImage::~UdifImage() {}
 
