@@ -364,11 +364,9 @@ Bytes makeImage(const std::vector<uint32_t> &types, bool dataChecksum,
 TEST("a disk image is not valid without checksums of its contents") {
   std::string error;
   CHECK_EQ(verify(makeImage({2, 2}, false)), image::CHECKSUM_VALID);
-  CHECK_EQ(verify(makeImage({0, 0}, false), &error),
-           image::CHECKSUM_UNSUPPORTED);
+  CHECK_EQ(verify(makeImage({0, 0}, false), &error), image::CHECKSUM_MISSING);
   CHECK_EQ(error, "the image has no checksum");
-  CHECK_EQ(verify(makeImage({2, 0}, false), &error),
-           image::CHECKSUM_UNSUPPORTED);
+  CHECK_EQ(verify(makeImage({2, 0}, false), &error), image::CHECKSUM_MISSING);
   CHECK_EQ(error, "not all of the image has a checksum");
   // The checksum of the data fork covers every table.
   CHECK_EQ(verify(makeImage({0, 0}, true)), image::CHECKSUM_VALID);

@@ -45,7 +45,8 @@ bool run(const Options &options, std::ostream &out, std::string &error) {
       file, image, std::min(platform::getCpuCount(), MaxThreads), error);
 
   if (result == image::CHECKSUM_UNSUPPORTED ||
-      result == image::CHECKSUM_UNREADABLE)
+      result == image::CHECKSUM_UNREADABLE ||
+      result == image::CHECKSUM_MISSING)
     return false;
 
   const bool valid = result == image::CHECKSUM_VALID;

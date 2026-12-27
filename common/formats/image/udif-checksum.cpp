@@ -148,17 +148,14 @@ ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
     any = any || table.checksum.type != 0;
   }
 
-  if (!any) {
-    error = "the image has no checksum";
-    return CHECKSUM_UNSUPPORTED;
-  }
-
   // Without one of the data fork, every table with blocks needs one.
-  if (data.type == 0) {
+  const char *missing = any ? nullptr : "the image has no checksum";
+
+  if (data.type == 0 && !missing) {
     for (const UdifBlock &block : image.blocks()) {
       if (block.type != UDIF_IGNORE && tables[block.table].checksum.type == 0) {
-        error = "not all of the image has a checksum";
-        return CHECKSUM_UNSUPPORTED;
+        missing = "not all of the image has a checksum";
+        break;
       }
     }
   }
@@ -234,6 +231,11 @@ ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
     if (tables[i].checksum.type != 0 &&
         checksums[i] != tables[i].checksum.value)
       return CHECKSUM_INVALID;
+  }
+
+  if (missing) {
+    error = missing;
+    return CHECKSUM_MISSING;
   }
 
   return CHECKSUM_VALID;

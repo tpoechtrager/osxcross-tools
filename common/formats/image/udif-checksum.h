@@ -35,16 +35,19 @@ enum ChecksumResult {
   CHECKSUM_INVALID,
   // The file of the image cannot be read.
   CHECKSUM_UNREADABLE,
-  // The image cannot be checked: it has a checksum of another type, or parts
-  // without one and none of the data fork.
-  CHECKSUM_UNSUPPORTED
+  // The image cannot be checked: it has a checksum of another type.
+  CHECKSUM_UNSUPPORTED,
+  // Parts have no checksum and the data fork has none either. The ones that
+  // there are were checked and are right.
+  CHECKSUM_MISSING
 };
 
 // Checks the checksums of an image, those of the tables, the one of the image
 // and that of the data fork, if it has one. Blocks are decoded by 'threads'
 // threads. 'file' is the one that 'image' was opened with. A block that
 // cannot be decoded makes the image invalid. 'error' says why for such a
-// block and for an image that cannot be read or checked.
+// block, for an image that cannot be read or checked and for one with parts
+// without a checksum.
 ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
                           unsigned threads, std::string &error);
 
