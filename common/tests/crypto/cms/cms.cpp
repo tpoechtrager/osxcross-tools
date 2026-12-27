@@ -1353,3 +1353,80 @@ TEST("signing times that do not fit in a certificate time") {
   REQUIRE(cms::verify(der, content, data, error));
   CHECK_EQ(data.signingTime, INT64_C(253402300799));
 }
+
+TEST("SignedData with its content") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string dir = pki.dir + "/";
+  const std::string text = "the content of a provisioning profile\n";
+  REQUIRE(ut::writeFile(dir + "content", text));
+
+  // Signs the content with openssl and returns the SignedData.
+  const auto sign = [&](const std::vector<std::string> &options) {
+    std::vector<std::string> command = {
+        "cms",     "-sign",           "-binary",   "-outform",
+        "DER",     "-in",             dir + "content", "-signer",
+        pki.leafPEM, "-inkey",        pki.leafKey, "-certfile",
+        pki.intermediatePEM, "-out",  dir + "signed.der"};
+    command.insert(command.end(), options.begin(), options.end());
+    harness::runOpenSSL(command);
+    std::string data;
+    REQUIRE(ut::readFile(dir + "signed.der", data));
+    return util::toBytes(data);
+  };
+
+  cms::SignedData data;
+  util::Bytes content;
+  std::string error;
+
+  for (const std::vector<std::string> &options :
+       std::vector<std::vector<std::string>>{
+           {"-nodetach"},
+           {"-nodetach", "-noattr"},
+           {"-nodetach", "-md", "sha1"},
+           // Indefinite lengths and a constructed string.
+           {"-nodetach", "-stream"}}) {
+    ut::Context context(options.back());
+    REQUIRE(cms::verifyContent(sign(options), data, content, error));
+    CHECK_EQ(util::toString(content), text);
+    REQUIRE(!data.chain.empty());
+    CHECK_EQ(data.chain.front().commonName,
+             "Developer ID Application: Test (TEAM123456)");
+  }
+
+  content.clear();
+  CHECK(!cms::verifyContent(sign({}), data, content, error));
+  CHECK_EQ(error, "the CMS signature does not contain data");
+  CHECK(!cms::verifyContent(
+      sign({"-nodetach", "-econtent_type", "1.2.840.113549.1.7.5"}), data,
+      content, error));
+  CHECK_EQ(error, "the CMS signature does not contain data");
+
+  const util::Bytes good = sign({"-nodetach"});
+  util::Bytes changed = good;
+  const std::string needle = "provisioning";
+  const auto at = std::search(changed.begin(), changed.end(), needle.begin(),
+                              needle.end());
+  REQUIRE(at != changed.end());
+  *at = 'P';
+  CHECK(!cms::verifyContent(changed, data, content, error));
+  CHECK_EQ(error, "the CMS signature does not match the content");
+
+  changed = good;
+  changed.back() ^= 1;
+  CHECK(!cms::verifyContent(changed, data, content, error));
+  changed = good;
+  changed.push_back(0);
+  CHECK(!cms::verifyContent(changed, data, content, error));
+  changed.assign(good.begin(), good.begin() + good.size() / 2);
+  CHECK(!cms::verifyContent(changed, data, content, error));
+  CHECK(content.empty());
+
+  // A second signer.
+  harness::makeLeaf(pki, "other", {"-days", "30"});
+  CHECK(!cms::verifyContent(
+      sign({"-nodetach", "-signer", dir + "other.pem", "-inkey",
+            dir + "other.key"}),
+      data, content, error));
+  CHECK_EQ(error, "the CMS signature does not have exactly one signer and one "
+                  "content");
+}

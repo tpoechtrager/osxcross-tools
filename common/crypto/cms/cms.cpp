@@ -430,6 +430,9 @@ struct ParsedSignedData {
   std::string contentType;
   util::Bytes content;
   bool detached;
+  // There is one SignerInfo, and no structure down to the encapsulated
+  // content has anything after what RFC 5652 puts there.
+  bool exact;
   SignerInfo signer;
 };
 
@@ -479,6 +482,9 @@ bool parseContentInfo(const util::Bytes &ber, ParsedSignedData &result,
 
   result.detached = !present && encapsulatedReader.atEnd();
 
+  result.exact = top.atEnd() && contentReader.atEnd() &&
+                 wrapperReader.atEnd() && encapsulatedReader.atEnd();
+
   if (present) {
     der::Reader octetReader(explicitContent);
 
@@ -486,6 +492,8 @@ bool parseContentInfo(const util::Bytes &ber, ParsedSignedData &result,
     if (!octetReader.next(octets) ||
         !der::readOctets(octets, der::TagOctetString, result.content))
       return fail("invalid CMS signature", error);
+
+    result.exact = result.exact && octetReader.atEnd();
   }
 
   if (!fields.readOptional(der::contextTag(0, true), certificates, present))
@@ -518,6 +526,8 @@ bool parseContentInfo(const util::Bytes &ber, ParsedSignedData &result,
 
   if (!parseSignerInfo(info, result.signer))
     return fail("invalid signer in the CMS signature", error);
+
+  result.exact = result.exact && infoReader.atEnd() && fields.atEnd();
 
   return true;
 }
@@ -1009,6 +1019,44 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
   }
 
   data = result;
+  return true;
+}
+
+bool verifyContent(const util::Bytes &der, SignedData &data,
+                   util::Bytes &content, std::string &error) {
+  ParsedSignedData parsed;
+
+  if (!parseContentInfo(der, parsed, error))
+    return false;
+
+  if (parsed.detached || parsed.contentType != OIDData)
+    return fail("the CMS signature does not contain data", error);
+
+  if (!parsed.exact)
+    return fail("the CMS signature does not have exactly one signer and one "
+                "content",
+                error);
+
+  if (!parsed.signer.signedAttributes.empty() &&
+      !checkSignedAttributes(parsed, error))
+    return false;
+
+  SignedData result;
+  result.chain = findChain(parsed);
+
+  if (result.chain.empty())
+    return fail("missing signer certificate in the CMS signature", error);
+
+  if (!checkSignature(parsed.signer, result.chain.front(), parsed.content,
+                      error)) {
+    // checkSignature() names the content of a code signature.
+    error = "the CMS signature does not match the content";
+    return false;
+  }
+
+  result.certificates = parsed.certificates;
+  data = result;
+  content = parsed.content;
   return true;
 }
 

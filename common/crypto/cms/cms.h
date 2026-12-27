@@ -111,6 +111,16 @@ bool parse(const util::Bytes &der, SignedData &data, std::string &error);
 bool verify(const util::Bytes &der, const util::Bytes &content,
             SignedData &data, std::string &error);
 
+// For a SignedData that contains what it signs, such as a provisioning
+// profile: the content must be of the type id-data, there must be exactly one
+// signer with its certificate, and signed attributes, if there are any, must
+// have the content type and the message digest once each. Checks the signature
+// of the signer over that content; unsigned attributes are not looked at.
+// The chain is not checked: the caller has to verify data.chain.front() with
+// data.certificates against its anchors. 'content' is set only on success.
+bool verifyContent(const util::Bytes &der, SignedData &data,
+                   util::Bytes &content, std::string &error);
+
 // Whether each CDHashes attribute that is there names exactly the
 // CodeDirectories 'hashes'. True if there is none; the signature then covers
 // only the first CodeDirectory.
