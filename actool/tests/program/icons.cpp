@@ -188,6 +188,16 @@ TEST("an image set and an app icon of one name") {
   CHECK_CONTAINS(describe("AppIcon"), "a.png");
 }
 
+TEST("a color and an app icon of one name") {
+  makeGroup("A.xcassets");
+  iconSet({mac("16x16", "1x", "a.png")});
+  file("a.png", png(16));
+  harness::makeSet("A.xcassets/AppIcon.colorset", "colors",
+                   {entry(harness::color("1"))});
+  CHECK_EQ(build("macosx", "13.0").status, 0);
+  CHECK_CONTAINS(describe("AppIcon"), "a.png");
+}
+
 TEST("Mac Catalyst keeps only the plain icon") {
   makeGroup("A.xcassets");
   iconSet({single("a.png"),
