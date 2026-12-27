@@ -42,8 +42,8 @@ bool checkName(const std::string &name, std::string &error);
 // Valid UTF-8 without NUL, not empty, at most MaxAttributeNameBytes.
 bool checkAttributeName(const std::string &name, std::string &error);
 
-// Valid UTF-8 without NUL, at most MaxVolumeNameBytes. '/' and ':' are stored
-// as they are. An empty name passes.
+// Valid UTF-8 of assigned code points without NUL, at most MaxVolumeNameBytes.
+// '/' and ':' are stored as they are. An empty name passes.
 bool checkVolumeName(const std::string &name, std::string &error);
 
 // The form of a name that folders compare: two names collide if their keys are

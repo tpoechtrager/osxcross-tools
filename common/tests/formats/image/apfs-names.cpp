@@ -150,4 +150,8 @@ TEST("APFS attribute and volume names are limited in bytes") {
   CHECK(!checkVolumeName(repeat("a", 256), error));
   CHECK(checkVolumeName("a/b:c", error));
   CHECK(checkVolumeName("", error));
+  CHECK(!checkVolumeName("a\315\270", error)); // U+0378
+  CHECK_CONTAINS(error, "U+0378, which Unicode 17 does not assign");
+  // Attribute names may have it, as on macOS.
+  CHECK(checkAttributeName("a\315\270", error));
 }

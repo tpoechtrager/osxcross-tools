@@ -205,6 +205,18 @@ struct Crc32cTable {
   uint32_t entries[256];
 };
 
+bool checkAssigned(const std::string &name, std::string &error) {
+  for (char32_t code : decode(name)) {
+    if (!isAssigned(code)) {
+      error = "the name has " + formatCodePoint(code) +
+              ", which Unicode 17 does not assign";
+      return false;
+    }
+  }
+
+  return true;
+}
+
 } // unnamed namespace
 
 bool checkName(const std::string &name, std::string &error) {
@@ -221,17 +233,13 @@ bool checkName(const std::string &name, std::string &error) {
     return false;
   }
 
+  if (!checkAssigned(name, error))
+    return false;
+
   size_t units = 0;
 
-  for (char32_t code : decode(name)) {
-    if (!isAssigned(code)) {
-      error = "the name has " + formatCodePoint(code) +
-              ", which Unicode 17 does not assign";
-      return false;
-    }
-
+  for (char32_t code : decode(name))
     units += code >= 0x10000 ? 2 : 1;
-  }
 
   if (units > MaxNameUnits) {
     error = "the name is longer than 255 UTF-16 units";
@@ -241,6 +249,8 @@ bool checkName(const std::string &name, std::string &error) {
   return true;
 }
 
+// No check for unassigned code points: macOS 27 takes them in names of
+// attributes.
 bool checkAttributeName(const std::string &name, std::string &error) {
   if (!checkText(name, error))
     return false;
@@ -259,7 +269,7 @@ bool checkAttributeName(const std::string &name, std::string &error) {
 }
 
 bool checkVolumeName(const std::string &name, std::string &error) {
-  if (!checkText(name, error))
+  if (!checkText(name, error) || !checkAssigned(name, error))
     return false;
 
   if (name.size() > MaxVolumeNameBytes) {
