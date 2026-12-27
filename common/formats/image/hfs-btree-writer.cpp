@@ -146,6 +146,14 @@ bool HfsBTreeWriter::layoutLevel(size_t below, size_t count, uint8_t height,
 }
 
 bool HfsBTreeWriter::finish(std::string &error) {
+  // An index level with one record in each node is as long as the level
+  // below it, and the tree would never get a root.
+  if (DescriptorSize + 2 + 2 * (even(2 + maxKeyLength) + 4 + 2) > nodeSize) {
+    error = "the nodes of the B-tree are too small for two of its longest "
+            "keys";
+    return false;
+  }
+
   nodes.clear();
   depth = 0;
   size_t below = 0;

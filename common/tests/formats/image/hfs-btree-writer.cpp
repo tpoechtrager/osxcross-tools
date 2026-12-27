@@ -249,3 +249,19 @@ TEST("a B-tree refuses long keys and large records") {
   CHECK(!writer.add(Bytes(4), Bytes(500), error));
   CHECK_EQ(error, "a B-tree record does not fit into a node");
 }
+
+// Two index records of 260 byte keys do not fit into 512 bytes.
+TEST("a B-tree refuses nodes that cannot hold two index records") {
+  image::HfsBTreeWriter writer(512, 260, 6, 0);
+  std::string error;
+
+  for (int i = 0; i < 2; ++i) {
+    Bytes key(260, 0);
+    key[259] = static_cast<uint8_t>(i);
+    REQUIRE(writer.add(key, Bytes(200), error));
+  }
+
+  CHECK(!writer.finish(error));
+  CHECK_EQ(error, "the nodes of the B-tree are too small for two of its "
+                  "longest keys");
+}
