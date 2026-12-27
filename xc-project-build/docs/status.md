@@ -28,6 +28,12 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Modules and module maps | ✅ | |
 | Swift | ⚠️ | for macOS and iOS, also together with C or Objective-C in a target, see [Swift](swift.md) |
 | `BUILD_LIBRARY_FOR_DISTRIBUTION` for Swift | ✅ | [module interfaces](swift.md#module-interfaces), also into XCFrameworks |
+| Bridging headers, and frameworks with Swift and Objective-C | ✅ | [Swift with other languages](swift.md#swift-with-other-languages) |
+| Objective-C targets that use Swift libraries or frameworks | ✅ | |
+| Swift cross-import overlays | ✅ | |
+| Swift modules of projects with their own build directories | ✅ | extension, see [Modules](swift.md#modules) |
+| Embedding the Swift libraries for old systems | ❌ | the products use [those of the system](swift.md#libraries-of-the-swift-runtime), with a warning if one is missing there |
+| Documentation compiler (DocC) | ❌ | no `.doccarchive` is built |
 | Metal, `mig` (`.defs`) | ❌ | the build stops with an error that names the file, before it compiles anything |
 | Lex, Yacc (`.l`, `.lm`, `.y`, `.ym`, ...) | ✅ | needs `lex` and `yacc`, or `flex` and `bison`, on the host |
 | OpenCL, DTrace, `.iig`, `.asm`, NASM | ❌ | the build stops with an error; a build rule with a script can handle them |
@@ -149,6 +155,7 @@ Each platform needs its SDK, which `xcrun` must find.
 | `MACOSX_DEPLOYMENT_TARGET` and those of the other platforms | ⚠️ | below the range of the SDK: [a warning](development.md#differences-from-xcode), Xcode stops with an error |
 | `PROVISIONING_PROFILE`, `PROVISIONING_PROFILE_SPECIFIER` | ❌ | no profile is embedded, with a warning |
 | `CC`, `CPLUSPLUS`, `LD`, `LDPLUSPLUS`, `LIBTOOL` | ✅ | |
+| `ENABLE_DEBUG_DYLIB` | ❌ | the executable is built as with `NO`, with a warning |
 | `TOOLCHAINS` | ❌ | the build runs the tools that `xcrun` finds, with a warning |
 | `CLANG_ANALYZER_*` | ❌ | the analyzer runs with the default checkers of Xcode |
 | `ASSETCATALOG_*` | ⚠️ | only `ASSETCATALOG_COMPILER_APPICON_NAME` |
