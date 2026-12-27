@@ -29,7 +29,7 @@ struct Value {
     NONE, STRING, INTEGER, REAL, BOOLEAN, DATE, DATA, ARRAY, DICT, UID
   };
 
-  Value() : type(NONE), boolean(false) {}
+  Value() : type(NONE), boolean(false), seconds(0) {}
 
   Type type;                     // NONE: a value that does not exist
   std::string string;            // STRING (UTF-8); INTEGER, REAL and UID as
@@ -37,6 +37,8 @@ struct Value {
                                  // ("2026-11-19T12:00:00Z"); DATA as the
                                  // raw bytes
   bool boolean;                  // BOOLEAN
+  double seconds;                // DATE of a binary property list: its
+                                 // seconds since 2001 with the fraction
   std::vector<std::string> keys; // DICT: the keys, in file order
   std::vector<Value> values;     // DICT: the value of each key;
                                  // ARRAY: the elements
@@ -108,9 +110,11 @@ std::string writeXML(const Value &value);
 // Writes the value as a binary property list (bplist00). Equal values are
 // not shared, and dictionary members are in file order; parse() reads it
 // back to the same value. A NONE value is written as null, which macOS does
-// not accept in a property list (measured with plutil of macOS 27). Integers, reals, dates and UIDs are converted
-// from their text; a date that parse() would reject is written as
-// 2001-01-01 00:00:00 UTC, an integer or UID as 0.
+// not accept in a property list (measured with plutil of macOS 27).
+// Integers, reals, dates and UIDs are converted from their text; a date
+// that parse() would reject is written as 2001-01-01 00:00:00 UTC, an
+// integer or UID as 0. A date is written from 'seconds' instead if 'string'
+// is still the text of that number.
 std::string writeBinary(const Value &value);
 
 } // namespace plist

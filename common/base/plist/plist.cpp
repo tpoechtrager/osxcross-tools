@@ -610,6 +610,7 @@ struct BinaryParser {
       double seconds;
       memcpy(&seconds, &bits, sizeof(seconds));
       value.type = Value::DATE;
+      value.seconds = seconds;
       return formatDate(seconds, value.string);
     }
     case 0x4: // data
@@ -1237,8 +1238,15 @@ struct BinaryWriter {
       writeDouble(out, 0x23, strtod(value.string.c_str(), nullptr));
       break;
     case Value::DATE: {
-      double seconds = 0;
-      parseDate(value.string, seconds);
+      // The text has no fraction of a second.
+      std::string text;
+      double seconds = value.seconds;
+
+      if (!formatDate(seconds, text) || text != value.string) {
+        seconds = 0;
+        parseDate(value.string, seconds);
+      }
+
       writeDouble(out, 0x33, seconds);
       break;
     }

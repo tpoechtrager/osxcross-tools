@@ -710,6 +710,33 @@ TEST("written binary reads back with plistlib") {
   CHECK_EQ(read["many"][19].string, "\xf0\x9f\x98\x80");
 }
 
+TEST("a binary date keeps its fraction of a second") {
+  // An array of the dates 0.75, -0.25 and 1.5 seconds after 2001.
+  const std::string binary("bplist00"
+                           "\xa3\x01\x02\x03"
+                           "\x33\x3f\xe8\0\0\0\0\0\0"
+                           "\x33\xbf\xd0\0\0\0\0\0\0"
+                           "\x33\x3f\xf8\0\0\0\0\0\0"
+                           "\x08\x0c\x15\x1e"
+                           "\0\0\0\0\0\0\x01\x01"
+                           "\0\0\0\0\0\0\0\x04"
+                           "\0\0\0\0\0\0\0\0"
+                           "\0\0\0\0\0\0\0\x27",
+                           8 + 4 + 27 + 4 + 32);
+  plist::Value value;
+  REQUIRE(plist::parse(binary, value));
+  CHECK_EQ(value[0].string, "2001-01-01T00:00:00Z");
+  CHECK_EQ(value[1].string, "2000-12-31T23:59:59Z");
+  CHECK_EQ(plist::writeBinary(value), binary);
+
+  // A new text counts, not the number that the date had.
+  value.values[0].string = "2026-11-19T12:00:00Z";
+  plist::Value read;
+  REQUIRE(plist::parse(plist::writeBinary(value), read));
+  CHECK_EQ(read[0].string, "2026-11-19T12:00:00Z");
+  CHECK_EQ(read[0].seconds, 816782400.0);
+}
+
 TEST("a null of a binary property list is written back as null") {
   plist::Value array = plist::makeArray();
   array.append(plist::Value());
