@@ -6,7 +6,9 @@
 
 ## Choosing a platform
 
-OSXCross needs an SDK for the platform. `xcrun --sdk iphoneos --show-sdk-path` prints its path if it has one.
+OSXCross needs an SDK for the platform. `xcrun --sdk iphoneos --show-sdk-path` prints its path if it has one.  
+The commands of a build get `SDKROOT` with the SDK of their target, so that `xcrun` runs the compiler  
+for its platform.
 
 With a scheme, choose the platform with `-destination`.  
 These commands build a sample app for the iOS Simulator and for devices:

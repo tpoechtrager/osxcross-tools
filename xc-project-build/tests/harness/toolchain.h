@@ -25,7 +25,8 @@ namespace harness {
 // that also runs clang, clang++, libtool, lipo, dsymutil and strip, and a
 // codesign. The tools write their outputs (-o, -output, the .d file of
 // -MF with the source and $FAKE_HEADER) and append each call as
-// "<tool> <arguments>" to toolLog(). Variables of the environment change
+// "<tool> <arguments>" to toolLog(). clang fails for an iOS target unless
+// SDKROOT or --sdk names an iOS SDK. Variables of the environment change
 // what they do:
 //
 //   FAKE_FAIL=<name>      clang fails for the source of that file name

@@ -368,6 +368,15 @@ TEST("a failed step fails the build") {
   CHECK(!util::pathExists(dir + "/build/Debug/tool"));
 }
 
+TEST("the compiler of an iOS build is that of its SDK") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "-sdk", "iphoneos", "ARCHS=arm64",
+                  "CODE_SIGNING_ALLOWED=NO"});
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+}
+
 TEST("a device build that cannot be signed does not start") {
   // Measured with the tool project and -sdk iphoneos: without a team, and
   // ad hoc. Nothing runs; the error is on stdout, the result on stderr.

@@ -362,6 +362,13 @@ bool startStep(const plan::Step &step, const Target &target,
   if (command[0] == "codesign")
     command[0] = options.codesign;
 
+  // "xcrun clang" without --sdk takes the SDK and its platform from SDKROOT;
+  // -isysroot alone does not select the compiler of an iOS SDK.
+  const std::string sdkRoot = target.table.get("SDKROOT");
+
+  if (!sdkRoot.empty())
+    environment.push_back("SDKROOT=" + sdkRoot);
+
   // A script sees the build settings, as in Xcode, but keeps the PATH of
   // this process, where the tools of OSXCross are.
   if (step.settingsInEnvironment || step.kind == "PhaseScriptExecution") {

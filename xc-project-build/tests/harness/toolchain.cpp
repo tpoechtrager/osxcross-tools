@@ -58,6 +58,15 @@ std::string makeFakeToolchain() {
       "[ \"$tool\" = swiftc ] && exec '" + bin +
       "/swiftc' --fake-sdk \"$sdk\" \"$@\"\n"
       "echo \"$tool $*\" >> \"$log\"\n"
+      // As the clang of a cross toolchain, which SDKROOT or --sdk selects.
+      "case \"$tool $*\" in\n"
+      "clang*-macabi*) ;;\n"
+      "clang*'-target '*-apple-ios*)\n"
+      "  case ${sdk:-$SDKROOT} in\n"
+      "  *iPhone*|iphoneos*) ;;\n"
+      "  *) echo \"error: $tool builds for macOS\"; exit 1 ;;\n"
+      "  esac ;;\n"
+      "esac\n"
       "out=; dep=; src=\n"
       "if [ \"$1\" = -E ] && [ -n \"$FAKE_NO_MACABI\" ]; then\n"
       "  case \"$*\" in *-macabi*) exit 1 ;; esac\n"
