@@ -286,10 +286,14 @@ namespace {
 
 // An image of one raw sector for each of the given tables, with these types
 // of their checksums, and with the one of the image over those that have one.
-Bytes makeImage(const std::vector<uint32_t> &types, bool dataChecksum) {
+// With 'zeros' the blocks are zero blocks of that many sectors instead.
+Bytes makeImage(const std::vector<uint32_t> &types, bool dataChecksum,
+                uint64_t zeros = 0) {
   const Bytes sector(image::SectorSize, 7);
+  const uint64_t sectors = zeros ? zeros : 1;
   const uint32_t sectorChecksum =
-      compress::crc32(0, sector.data(), sector.size());
+      zeros ? compress::crc32Zeros(0, zeros * image::SectorSize)
+            : compress::crc32(0, sector.data(), sector.size());
   Bytes image;
   std::vector<uint32_t> checksums;
   plist::Value list = plist::makeArray();
@@ -297,8 +301,8 @@ Bytes makeImage(const std::vector<uint32_t> &types, bool dataChecksum) {
   for (size_t i = 0; i < types.size(); ++i) {
     Bytes table = {'m', 'i', 's', 'h'};
     util::appendBE32(table, 1);
-    util::appendBE64(table, i); // the first sector
-    util::appendBE64(table, 1);
+    util::appendBE64(table, i * sectors); // the first sector
+    util::appendBE64(table, sectors);
     table.resize(64);
     util::appendBE32(table, types[i]);
     util::appendBE32(table, types[i] ? 32 : 0);
@@ -309,19 +313,22 @@ Bytes makeImage(const std::vector<uint32_t> &types, bool dataChecksum) {
     for (const uint32_t type : {uint32_t(image::UDIF_RAW),
                                 uint32_t(image::UDIF_END)}) {
       const bool raw = type == image::UDIF_RAW;
-      util::appendBE32(table, type);
+      util::appendBE32(table, raw && zeros ? image::UDIF_ZERO : type);
       util::appendBE32(table, 0);
-      util::appendBE64(table, raw ? 0 : 1);
-      util::appendBE64(table, raw ? 1 : 0);
-      util::appendBE64(table, image.size() + (raw ? 0 : sector.size()));
-      util::appendBE64(table, raw ? sector.size() : 0);
+      util::appendBE64(table, raw ? 0 : sectors);
+      util::appendBE64(table, raw ? sectors : 0);
+      util::appendBE64(table,
+                       image.size() + (raw || zeros ? 0 : sector.size()));
+      util::appendBE64(table, raw && !zeros ? sector.size() : 0);
     }
 
     plist::Value entry = plist::makeDict();
     entry.set("Data", plist::makeData(util::toString(table)));
     entry.set("ID", plist::makeString(std::to_string(i)));
     list.append(entry);
-    image.insert(image.end(), sector.begin(), sector.end());
+
+    if (!zeros)
+      image.insert(image.end(), sector.begin(), sector.end());
 
     if (types[i])
       checksums.push_back(sectorChecksum);
@@ -345,7 +352,7 @@ Bytes makeImage(const std::vector<uint32_t> &types, bool dataChecksum) {
                            compress::crc32(0, image.data(), image.size()));
 
   udif::setImageVariant(trailer, 2);
-  udif::setSectorCount(trailer, types.size());
+  udif::setSectorCount(trailer, types.size() * sectors);
   image.insert(image.end(), xml.begin(), xml.end());
   image.insert(image.end(), trailer, trailer + sizeof(trailer));
   return image;
@@ -366,6 +373,12 @@ TEST("a disk image is not valid without checksums of its contents") {
   // The checksum of the data fork covers every table.
   CHECK_EQ(verify(makeImage({0, 0}, true)), image::CHECKSUM_VALID);
   CHECK_EQ(verify(makeImage({2, 0}, true)), image::CHECKSUM_VALID);
+}
+
+// 4 EiB of zeros, which would take years to hash byte by byte.
+TEST("a huge zero block is verified at once") {
+  CHECK_EQ(verify(makeImage({2}, false, uint64_t(1) << 53)),
+           image::CHECKSUM_VALID);
 }
 
 TEST("a disk image without a partition map") {

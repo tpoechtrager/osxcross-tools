@@ -27,33 +27,41 @@ namespace {
 // The most bytes that one job reads.
 const uint64_t PieceSize = 1u << 20;
 
+// A range of the disk: either 'size' bytes to read or 'zeros' zero bytes.
+struct Piece {
+  uint64_t offset;
+  size_t size;
+  uint64_t zeros;
+  uint32_t table;
+};
+
 class ReadJob : public util::OrderedJob {
 public:
-  ReadJob(const archive::Source &source, uint64_t offset, size_t size,
-          uint32_t table)
-      : source(source), offset(offset), size(size), table(table) {}
+  ReadJob(const archive::Source &source, const Piece &piece)
+      : source(source), piece(piece) {}
 
   void run() override {
-    data.resize(size);
-    source.read(offset, data.data(), size, error);
+    data.resize(piece.size);
+
+    if (piece.size > 0)
+      source.read(piece.offset, data.data(), piece.size, error);
   }
 
   const archive::Source &source;
-  uint64_t offset;
-  size_t size;
-  uint32_t table;
+  Piece piece;
   std::vector<uint8_t> data;
   std::string error;
 };
 
 // The ranges of the disk that count for the checksums, in pieces: the blocks
-// that are not ignored, in the order of the sectors.
+// that are not ignored, in the order of the sectors. A zero block is one
+// piece, however large it is.
 class Pieces {
 public:
   explicit Pieces(const std::vector<UdifBlock> &blocks)
       : blocks(blocks), block(0), done(0) {}
 
-  bool next(uint64_t &offset, size_t &size, uint32_t &table) {
+  bool next(Piece &piece) {
     for (; block < blocks.size(); ++block, done = 0) {
       const UdifBlock &current = blocks[block];
       const uint64_t length = current.sectors * SectorSize;
@@ -61,10 +69,13 @@ public:
       if (current.type == UDIF_IGNORE || done == length)
         continue;
 
-      offset = current.sector * SectorSize + done;
-      size = static_cast<size_t>(std::min(PieceSize, length - done));
-      table = current.table;
-      done += size;
+      const bool zero = current.type == UDIF_ZERO;
+      piece.offset = current.sector * SectorSize + done;
+      piece.size =
+          zero ? 0 : static_cast<size_t>(std::min(PieceSize, length - done));
+      piece.zeros = zero ? length : 0;
+      piece.table = current.table;
+      done = zero ? length : done + piece.size;
       return true;
     }
 
@@ -185,17 +196,15 @@ ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
   std::vector<uint32_t> checksums(tables.size(), 0);
   Pieces pieces(image.blocks());
   size_t inPool = 0;
-  uint64_t offset = 0;
-  size_t size = 0;
-  uint32_t table = 0;
+  Piece piece = Piece();
   bool more = true;
 
   for (;;) {
     while (more && inPool < capacity) {
-      more = pieces.next(offset, size, table);
+      more = pieces.next(piece);
 
       if (more && pool.submit(std::unique_ptr<util::OrderedJob>(
-                      new ReadJob(image, offset, size, table))))
+                      new ReadJob(image, piece))))
         ++inPool;
     }
 
@@ -211,8 +220,11 @@ ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
       return CHECKSUM_INVALID;
     }
 
-    uint32_t &checksum = checksums[job->table];
-    checksum = compress::crc32(checksum, job->data.data(), job->size);
+    uint32_t &checksum = checksums[job->piece.table];
+    checksum =
+        job->piece.zeros > 0
+            ? compress::crc32Zeros(checksum, job->piece.zeros)
+            : compress::crc32(checksum, job->data.data(), job->piece.size);
   }
 
   for (size_t i = 0; i < tables.size(); ++i) {

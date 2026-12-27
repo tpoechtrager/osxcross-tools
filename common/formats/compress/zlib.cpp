@@ -23,6 +23,42 @@ uint32_t crc32(uint32_t crc, const uint8_t *data, size_t size) {
   return libdeflate_crc32(crc, data, size);
 }
 
+namespace {
+
+// The product of two polynomials modulo that of CRC-32, all with the
+// coefficient of x^0 in the highest bit; 'a' must not be 0.
+uint32_t multiplyModCrc32(uint32_t a, uint32_t b) {
+  uint32_t product = 0;
+
+  for (uint32_t bit = 0x80000000u;; bit >>= 1) {
+    if (a & bit) {
+      product ^= b;
+
+      if ((a & (bit - 1)) == 0)
+        return product;
+    }
+
+    b = b & 1 ? (b >> 1) ^ 0xedb88320u : b >> 1;
+  }
+}
+
+} // unnamed namespace
+
+uint32_t crc32Zeros(uint32_t crc, uint64_t length) {
+  // A zero byte multiplies the register by x^8.
+  uint32_t factor = 0x80000000u; // x^0
+  uint32_t power = 0x00800000u;  // x^8
+
+  for (; length > 0; length >>= 1) {
+    if (length & 1)
+      factor = multiplyModCrc32(factor, power);
+
+    power = multiplyModCrc32(power, power);
+  }
+
+  return ~multiplyModCrc32(factor, ~crc);
+}
+
 bool encodeZlib(int level, const uint8_t *data, size_t size,
                 std::vector<uint8_t> &out, std::string &error) {
   out.clear();

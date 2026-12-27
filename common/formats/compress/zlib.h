@@ -62,6 +62,9 @@ bool encodeZlib(int level, const uint8_t *data, size_t size,
 // data[0, size), continuing from 'crc', which is 0 at the start.
 uint32_t crc32(uint32_t crc, const uint8_t *data, size_t size);
 
+// crc32() continued over 'length' zero bytes, computed without them.
+uint32_t crc32Zeros(uint32_t crc, uint64_t length);
+
 // Decodes one zlib stream of any size in pieces, like decodeGzipStream() does
 // for gzip (same buffers and the same Huffman code checks; it is implemented
 // in gzip.cpp, which has the inflater). The Adler-32 is checked. The output

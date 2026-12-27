@@ -449,6 +449,21 @@ TEST("encodeZlib makes streams that Python's zlib decodes") {
   CHECK(!compress::encodeZlib(13, nullptr, 0, encoded, error));
 }
 
+TEST("zlib crc32Zeros gives the crc32 of zero bytes") {
+  const Bytes zeros(70000, 0);
+
+  for (uint32_t start : {0u, 1u, 0xdeadbeefu}) {
+    for (size_t length : {0, 1, 2, 3, 63, 4096, 65537, 70000})
+      CHECK_EQ(compress::crc32Zeros(start, length),
+               compress::crc32(start, zeros.data(), length));
+  }
+
+  // Too long to compare with the bytes: in two halves.
+  const uint64_t huge = uint64_t(1) << 62;
+  CHECK_EQ(compress::crc32Zeros(compress::crc32Zeros(5, huge), huge + 3),
+           compress::crc32Zeros(5, 2 * huge + 3));
+}
+
 // Python's zlib.crc32() is the reference.
 TEST("zlib crc32 continues over pieces as Python's does") {
   Bytes data;
