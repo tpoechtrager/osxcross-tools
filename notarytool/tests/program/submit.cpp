@@ -108,6 +108,14 @@ TEST("submit with --wait") {
                        "\"message\":\"Processing complete\"}\n");
 }
 
+TEST("a status that repeats the key of the upload") {
+  harness::NotaryService service({"status=key:status,ok"});
+  const harness::Result result =
+      service.run({"submit", writeArchive(), "--wait"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "the answer does not have the documented form");
+}
+
 TEST("submit with --output-format json and without --wait") {
   harness::NotaryService service;
   const harness::Result result =

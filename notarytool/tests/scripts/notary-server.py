@@ -49,6 +49,8 @@
 #   huge         200 with an endless body
 #
 # Of "status": pending, accepted (the same as ok), invalid, rejected, other.
+# Of "status" and "history": token:<name> (this attribute has the token of the
+# request), key:<name> (it has the secret key of the upload).
 # Of "submit": bucket (a bucket with another name), shortkey (credentials of a
 # few letters, which are in many other texts).
 # Of "logs": http (an address without TLS), other (the answer for another
@@ -222,6 +224,7 @@ class Server:
             self.problem("no token")
             raise refused
         self.append("secrets.txt", token)
+        request.token = token
         try:
             first, second, signature = token.split(".")
             header = json.loads(decode(first))
@@ -330,11 +333,22 @@ class Server:
         status = {"pending": "In Progress", "invalid": "Invalid",
                   "rejected": "Rejected", "other": "Resting"}.get(
                       answer, "Accepted")
-        return {"data": self.getSubmission(status), "meta": {}}
+        submission = self.getSubmission(status)
+        self.addSecret(request, answer, submission)
+        return {"data": submission, "meta": {}}
+
+    def addSecret(self, request, answer, submission):
+        kind, _, name = answer.partition(":")
+        if kind in ("token", "key"):
+            submission["attributes"][name] = "a " + (
+                request.token if kind == "token"
+                else self.credentials["awsSecretAccessKey"])
 
     def history(self, request, answer):
+        first = self.getSubmission("Accepted")
+        self.addSecret(request, answer, first)
         return {"data": [
-            self.getSubmission("Accepted"),
+            first,
             self.getSubmission("Invalid", OTHER_ID,
                                "caf\u00e9 \u001b[31m.zip")], "meta": {}}
 

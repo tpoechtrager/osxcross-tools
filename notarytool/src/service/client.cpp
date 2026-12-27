@@ -42,14 +42,19 @@ bool isCredential(const std::string &text) {
                      [](char c) { return c > 0x20 && c < 0x7f; });
 }
 
-// Reads an element of "data".
-bool readSubmission(const json::Value &data, Submission &submission) {
+// Reads an element of "data". Its texts are printed as they are, so that none
+// may repeat a secret of the requests.
+bool readSubmission(const json::Value &data, const Log &log,
+                    Submission &submission) {
   const json::Value &attributes = data["attributes"];
   submission.id = data["id"].string;
   submission.name = attributes["name"].string;
   submission.createdDate = attributes["createdDate"].string;
   submission.status = attributes["status"].string;
-  return isUUID(submission.id) && attributes["status"].isString();
+  return isUUID(submission.id) && attributes["status"].isString() &&
+         !log.hasSecret(submission.name) &&
+         !log.hasSecret(submission.createdDate) &&
+         !log.hasSecret(submission.status);
 }
 
 bool setInvalidAnswer(Failure &failure) {
@@ -61,8 +66,9 @@ bool setInvalidAnswer(Failure &failure) {
 
 // Reads the answer to the question for one submission.
 bool readSubmission(const json::Value &answer, const std::string &id,
-                    Submission &submission, Failure &failure) {
-  return (readSubmission(answer["data"], submission) &&
+                    const Log &log, Submission &submission,
+                    Failure &failure) {
+  return (readSubmission(answer["data"], log, submission) &&
           util::asciiLower(submission.id) == util::asciiLower(id)) ||
          setInvalidAnswer(failure);
 }
@@ -327,7 +333,7 @@ bool Client::getSubmission(const std::string &id, Submission &submission,
                            Failure &failure) {
   json::Value answer;
   return get(std::string(SubmissionsPath) + "/" + id, answer, failure) &&
-         readSubmission(answer, id, submission, failure);
+         readSubmission(answer, id, log, submission, failure);
 }
 
 bool Client::pollSubmission(const std::string &id, int timeoutSeconds,
@@ -335,7 +341,7 @@ bool Client::pollSubmission(const std::string &id, int timeoutSeconds,
   json::Value answer;
   return send("GET", std::string(SubmissionsPath) + "/" + id, std::string(),
               timeoutSeconds, answer, failure) &&
-         readSubmission(answer, id, submission, failure);
+         readSubmission(answer, id, log, submission, failure);
 }
 
 bool Client::getLogAddress(const std::string &id, http::URL &address,
@@ -376,7 +382,7 @@ bool Client::getHistory(std::vector<Submission> &submissions,
   for (const json::Value &data : answer["data"].values) {
     Submission submission;
 
-    if (!readSubmission(data, submission))
+    if (!readSubmission(data, log, submission))
       return setInvalidAnswer(failure);
 
     submissions.push_back(submission);

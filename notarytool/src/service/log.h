@@ -29,6 +29,8 @@ public:
   // Registers a secret for clean().
   void protect(const std::string &secret);
 
+  bool hasSecret(const std::string &text) const;
+
   // A text of a server for one line of a message: without the secrets, which
   // it may repeat, without control characters, and not too long.
   std::string clean(const std::string &text) const;

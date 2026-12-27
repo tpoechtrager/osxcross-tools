@@ -30,6 +30,13 @@ void Log::protect(const std::string &secret) {
     secrets.push_back(secret);
 }
 
+bool Log::hasSecret(const std::string &text) const {
+  return std::any_of(secrets.begin(), secrets.end(),
+                     [&](const std::string &secret) {
+                       return text.find(secret) != std::string::npos;
+                     });
+}
+
 std::string Log::clean(const std::string &text) const {
   std::string result;
   size_t end = 0; // of the secret that is left out

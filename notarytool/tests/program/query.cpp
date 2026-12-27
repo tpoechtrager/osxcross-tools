@@ -117,6 +117,29 @@ TEST("failures that stay") {
   }
 }
 
+TEST("answers that repeat a secret") {
+  for (const char *answer :
+       {"token:name", "token:createdDate", "token:status"}) {
+    ut::Context context(answer);
+    ut::removeAll(ut::tmpDir() + "/notary");
+    harness::NotaryService service({"status=" + std::string(answer),
+                                    "history=" + std::string(answer)});
+
+    for (const std::vector<std::string> &command :
+         {std::vector<std::string>{"info", harness::SubmissionID},
+          std::vector<std::string>{"wait", harness::SubmissionID,
+                                   "--no-progress"},
+          std::vector<std::string>{"history"},
+          std::vector<std::string>{"history", "-f", "json"}}) {
+      const harness::Result result = service.run(command);
+      CHECK_EQ(result.status, 1);
+      CHECK_EQ(result.out, "");
+      CHECK_CONTAINS(result.err,
+                     "the answer does not have the documented form");
+    }
+  }
+}
+
 TEST("no server in place of Apple without a proxy") {
   // The default of the tests, see harness/notary-service.cpp.
   harness::NotaryService service;
