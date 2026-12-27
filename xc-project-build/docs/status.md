@@ -26,8 +26,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Assembly (`.s`, `.S`) | ✅ | |
 | Prefix headers | ✅ | included as text, not precompiled |
 | Modules and module maps | ✅ | |
-| Swift | ⚠️ | targets with only Swift sources for macOS and iOS, see [Swift](swift.md) |
-| Swift together with C or Objective-C in a target | ❌ | the build stops with an error before it compiles anything |
+| Swift | ⚠️ | for macOS and iOS, also together with C or Objective-C in a target, see [Swift](swift.md) |
 | Metal, `mig` (`.defs`) | ❌ | the build stops with an error that names the file, before it compiles anything |
 | Lex, Yacc (`.l`, `.lm`, `.y`, `.ym`, ...) | ✅ | needs `lex` and `yacc`, or `flex` and `bison`, on the host |
 | OpenCL, DTrace, `.iig`, `.asm`, NASM | ❌ | the build stops with an error; a build rule with a script can handle them |

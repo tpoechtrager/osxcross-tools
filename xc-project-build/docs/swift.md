@@ -2,6 +2,7 @@
 
 - [Requirements](#requirements)
 - [Targets](#targets)
+- [Swift with other languages](#swift-with-other-languages)
 - [Modules](#modules)
 - [Linking](#linking)
 - [Libraries of the Swift runtime](#libraries-of-the-swift-runtime)
@@ -19,12 +20,24 @@ To use a certain compiler, pass the build setting `SWIFT_EXEC=<path>`.
 
 ## Targets
 
-Programs, dynamic and static libraries, frameworks, bundles and apps can be built if all their sources are Swift,  
-for macOS, iOS and the iOS Simulator. Other platforms were not tried. Objective-C targets can use and link them.  
+Programs, dynamic and static libraries, frameworks, bundles and apps can be built for macOS, iOS  
+and the iOS Simulator. Other platforms were not tried. Objective-C targets can use and link them.  
 Debug builds compile only the affected files again. Release builds compile the whole module, as the project sets it.
 
 The programs use the Swift libraries of the system. The deployment target must be macOS 10.14.4 or iOS 12.2  
 or later, and macOS 12 or iOS 15 or later for code with `async`.
+
+## Swift with other languages
+
+A target can have C, C++, Objective-C and Objective-C++ sources next to the Swift ones, as with Xcode:
+
+- In a framework, the Swift code sees the public Objective-C headers. It needs `DEFINES_MODULE=YES` and  
+  an umbrella header `<module>.h` or a module map (`MODULEMAP_FILE`).
+- In other targets, it sees the headers that the bridging header includes (`SWIFT_OBJC_BRIDGING_HEADER=<header>`).
+- The other sources include the Objective-C interface of the Swift code: `<Name/Name-Swift.h>` in a framework,  
+  `"Name-Swift.h"` elsewhere.
+
+A script phase that writes a header for the Swift code must stand before Compile Sources.
 
 ## Modules
 
@@ -79,7 +92,7 @@ After an error, the next build compiles all Swift files of the target.
 
 These targets stop the build with an error before anything is compiled:
 
-- Swift together with C or Objective-C sources, or with `SWIFT_OBJC_BRIDGING_HEADER`.
-- A Swift framework with a module map for its Objective-C headers.
+- A framework with `SWIFT_OBJC_BRIDGING_HEADER`, as with Xcode.
+- A script phase after Compile Sources that writes a header which the Swift code imports.
 - Swift for Mac Catalyst.
 - `BUILD_LIBRARY_FOR_DISTRIBUTION`, sanitizers, macros and C++ interoperability.
