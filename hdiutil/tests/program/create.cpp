@@ -288,6 +288,18 @@ TEST("create writes UDRO and ULMO images") {
                  "types=xz name=disk image (Apple_HFS : 4)\n");
 }
 
+TEST("create writes UDBZ images") {
+  const Setup setup;
+  write("src/text", std::string(100000, 't'));
+  create({"-quiet", "-srcfolder", "src", "-format", "udbz", "bz"});
+  CHECK_CONTAINS(harness::listImage("bz.dmg"),
+                 "types=bzip2 name=disk image (Apple_HFS : 4)\n");
+  // -imagekey is for zlib; 0 does not store the blocks of bzip2.
+  create({"-quiet", "-srcfolder", "src", "-format", "UDBZ", "-imagekey",
+          "zlib-level=0", "bz0"});
+  CHECK_CONTAINS(harness::listImage("bz0.dmg"), "types=bzip2 name=disk");
+}
+
 TEST("create writes ULFO images where LZFSE is part of the build") {
   const Setup setup;
   write("src/text", std::string(100000, 't'));

@@ -14,7 +14,7 @@ hdiutil help | -help | --help | --version
 |---|---|
 | `-srcfolder <source>`, `-srcdir <source>` | a folder or file to put into the volume |
 | `-volname <name>` | name of the volume; HFS+ stores `:` as `/` |
-| `-format <format>` | `UDZO` (zlib, default), `UDRO` (not compressed), `ULMO` (xz) or `ULFO` (LZFSE) |
+| `-format <format>` | `UDZO` (zlib, default), `UDRO` (not compressed), `ULMO` (xz), `ULFO` (LZFSE) or `UDBZ` (bzip2) |
 | `-imagekey zlib-level=<0..9>` | compression level of `UDZO`, default 1; 0 stores the data |
 | `-fs <name>` | file system: `HFS+` (default), `APFS` or `"Case-sensitive APFS"` |
 | `-layout GPTSPUD`, `-layout NONE` | with (default) or without partition table |

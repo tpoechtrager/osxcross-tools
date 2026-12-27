@@ -30,7 +30,7 @@ const char *const Usage =
     "\n"
     "Options of create:\n"
     "  -volname <name>     name of the volume\n"
-    "  -format UDZO|UDRO|ULMO|ULFO\n"
+    "  -format UDZO|UDRO|ULMO|ULFO|UDBZ\n"
     "                      format of the image\n"
     "  -imagekey zlib-level=0..9\n"
     "  -fs HFS+|APFS|\"Case-sensitive APFS\"\n"

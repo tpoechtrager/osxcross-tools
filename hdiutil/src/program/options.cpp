@@ -199,14 +199,16 @@ private:
   }
 
   void setFormat(const std::string &value) {
-    static const char *const Unsupported[] = {"udrw", "udbz", "udco", "udsp",
-                                              "udsb", "udto", nullptr};
+    static const char *const Unsupported[] = {"udrw", "udco", "udsp", "udsb",
+                                              "udto", nullptr};
     const std::string format = toLower(value);
 
     if (format == "udzo")
       options.compression = image::UDIF_ZLIB;
     else if (format == "udro")
       options.compression = image::UDIF_RAW;
+    else if (format == "udbz")
+      options.compression = image::UDIF_BZIP2;
     else if (format == "ulmo")
       options.compression = image::UDIF_LZMA;
     else if (format == "ulfo" && !compress::lzfseAvailable())

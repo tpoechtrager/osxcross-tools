@@ -59,7 +59,7 @@ OpenBSD has no extended attributes.
 The image holds one HFS+ volume in a GUID partition table, compressed with zlib (`UDZO`).  
 `-fs APFS` and `-fs "Case-sensitive APFS"` write an APFS volume instead.  
 `-format ULMO` makes smaller images (xz, macOS 10.15 and later), `ULFO` faster ones (LZFSE,  
-macOS 10.11 and later), and `UDRO` does not compress.  
+macOS 10.11 and later), `UDBZ` uses bzip2, and `UDRO` does not compress.  
 `-layout NONE` leaves out the partition table.
 
 An HFS+ volume is as large as its contents, an APFS container has a tenth of free space, at least  
