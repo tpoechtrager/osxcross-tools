@@ -38,6 +38,11 @@ bool isOpenSSL3();
 // Ends the test as skipped without OpenSSL 3.
 void requireOpenSSL3();
 
+// Whether that openssl handles CMS signatures of EC keys as RFC 5753 has it.
+// LibreSSL (4.4.0) signs and verifies them with SHA-1, whatever digest the
+// SignerInfo names (ec_ameth.c makes SHA-1 the mandatory digest of EC keys).
+bool hasCMSWithECKeys();
+
 // Runs openssl with the arguments in the working directory ut::tmpDir().
 // Ends the test with a failure unless it exits with 0. "-legacy" is left out
 // without OpenSSL 3: it is the default of LibreSSL's pkcs12.

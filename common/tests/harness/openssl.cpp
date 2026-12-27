@@ -80,6 +80,13 @@ bool isOpenSSL3() {
   return Version3;
 }
 
+bool hasCMSWithECKeys() {
+  static const bool LibreSSL = util::startsWith(
+      ut::runProcess({requireOpenSSL(), "version"}, {"PATH=/usr/bin:/bin"}).out,
+      "LibreSSL ");
+  return !LibreSSL;
+}
+
 void requireOpenSSL3() {
   if (!isOpenSSL3())
     SKIP("needs the openssl tool of OpenSSL 3");

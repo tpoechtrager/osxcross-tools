@@ -65,11 +65,14 @@ TEST("SignedData that openssl cms -verify accepts") {
     const std::string dir = pki.dir + "/";
     REQUIRE(ut::writeFile(dir + "sig.der", util::toString(der)));
     REQUIRE(ut::writeFile(dir + "content", util::toString(content)));
-    const ut::RunResult result = harness::runOpenSSL(
-        {"cms", "-verify", "-binary", "-inform", "DER", "-in",
-         dir + "sig.der", "-content", dir + "content", "-CAfile",
-         pki.rootPEM, "-purpose", "any", "-out", dir + "out"});
-    CHECK_CONTAINS(result.err, "Verification successful");
+
+    if (keyType[0] == 'r' || harness::hasCMSWithECKeys()) {
+      const ut::RunResult result = harness::runOpenSSL(
+          {"cms", "-verify", "-binary", "-inform", "DER", "-in",
+           dir + "sig.der", "-content", dir + "content", "-CAfile",
+           pki.rootPEM, "-purpose", "any", "-out", dir + "out"});
+      CHECK_CONTAINS(result.err, "Verification successful");
+    }
 
     const std::string attributes =
         harness::runOpenSSL({"asn1parse", "-inform", "DER", "-in",
@@ -128,6 +131,12 @@ TEST("the keys and hash algorithms of a signer") {
 
     for (const char *digest : {"sha1", "sha256", "sha384", "sha512"}) {
       ut::Context context(std::string(keyType) + " " + digest);
+
+      // LibreSSL signs with SHA-1 for EC keys, whatever -md says.
+      if (keyType[0] == 'e' && std::string(digest) != "sha1" &&
+          !harness::hasCMSWithECKeys())
+        continue;
+
       const util::Bytes der = util::toBytes(
           harness::runOpenSSL({"cms", "-sign", "-binary", "-md", digest,
                                "-outform", "DER", "-signer", pki.leafPEM,
@@ -1182,6 +1191,10 @@ TEST("time-stamp tokens of authorities with other algorithms") {
   makeAuthority("rsa", "rsa:2048");
 
   for (const char *name : {"p384", "rsa"}) {
+    // LibreSSL signs with SHA-1 for EC keys, whatever -md says.
+    if (name[0] == 'p' && !harness::hasCMSWithECKeys())
+      continue;
+
     for (const char *digest : {"sha384", "sha512"}) {
       ut::Context context(std::string(name) + " " + digest);
       CHECK_EQ(verifyToken(signToken(name, makeTSTInfo(signature), digest),
@@ -1220,8 +1233,11 @@ TEST("the signature algorithm of the signer") {
   for (const char *keyType : {"rsa:2048", "ec:P-256"}) {
     const harness::TestPKI pki = harness::makeTestPKI(keyType, keyType + 3);
     const bool rsa = keyType[0] == 'r';
+    // LibreSSL signs with SHA-1 for EC keys, whatever -md says.
+    const char *const digest =
+        rsa || harness::hasCMSWithECKeys() ? "sha256" : "sha1";
     const util::Bytes der = util::toBytes(
-        harness::runOpenSSL({"cms", "-sign", "-binary", "-md", "sha256",
+        harness::runOpenSSL({"cms", "-sign", "-binary", "-md", digest,
                              "-outform", "DER", "-signer", pki.leafPEM,
                              "-inkey", pki.leafKey, "-certfile",
                              pki.intermediatePEM},

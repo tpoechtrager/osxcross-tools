@@ -93,12 +93,15 @@ TEST("sign with a certificate, verify and display") {
     CHECK_NE(check.get("0.cms_size"), "0");
 
     // The CMS signature covers the CodeDirectory for openssl, too.
-    result = ut::runProcess({harness::requireOpenSSL(), "cms", "-verify",
-                             "-binary", "-inform", "DER", "-in", cmsFile,
-                             "-content", cdFile, "-CAfile", pki.rootPEM,
-                             "-purpose", "any", "-out", pki.dir + "/out"},
-                            {"PATH=/usr/bin:/bin"});
-    CHECK_CONTAINS(result.err, "Verification successful");
+    if (std::string(keyType).compare(0, 3, "rsa") == 0 ||
+        harness::hasCMSWithECKeys()) {
+      result = ut::runProcess({harness::requireOpenSSL(), "cms", "-verify",
+                               "-binary", "-inform", "DER", "-in", cmsFile,
+                               "-content", cdFile, "-CAfile", pki.rootPEM,
+                               "-purpose", "any", "-out", pki.dir + "/out"},
+                              {"PATH=/usr/bin:/bin"});
+      CHECK_CONTAINS(result.err, "Verification successful");
+    }
 
     result = harness::runCodesign({"-vv", path});
     CHECK_EQ(result.exitCode, 0);
