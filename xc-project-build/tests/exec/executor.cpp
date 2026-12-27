@@ -208,6 +208,53 @@ TEST("a step that was interrupted runs again") {
   CHECK_EQ(runSteps({makeTarget("t", {first})}), "");
 }
 
+TEST("a step that has to write its outputs fails without one") {
+  const std::string dir = ut::tmpDir();
+  plan::Step step = makeStep("swift", "object");
+  step.outputs.push_back(dir + "/module");
+  step.dependencyFile = dir + "/module.d";
+  std::ostringstream unchecked;
+  CHECK(exec::runBuild({makeTarget("t", {step})}, exec::Options(), unchecked)
+            .empty());
+
+  step.checksOutputs = true;
+
+  for (const std::string name : {"module", "module.d"}) {
+    std::ostringstream out;
+    CHECK_EQ(exec::runBuild({makeTarget("t", {step})}, exec::Options(), out)
+                 .size(),
+             1u);
+    CHECK_CONTAINS(out.str(), "error: the command did not write " + dir +
+                                  "/" + name + "\n");
+    REQUIRE(ut::writeFile(dir + "/" + name, "x"));
+  }
+
+  CHECK_EQ(runSteps({makeTarget("t", {step})}), "swift\n");
+  CHECK_EQ(runSteps({makeTarget("t", {step})}), "");
+}
+
+TEST("a retry starts without the state of an incremental compiler") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/input", "1"));
+  plan::Step step = makeStep("full", "object", {dir + "/input"});
+  step.command[2] = "if [ -e record ]; then echo part >> order; else "
+                    "echo full >> order; echo x > object; fi; "
+                    "touch record; test ! -e bad";
+  step.incrementalState = {dir + "/record"};
+  const exec::Target target = makeTarget("t", {step});
+  CHECK_EQ(runSteps({target}), "full\n");
+  REQUIRE(ut::writeFile(dir + "/input", "2"));
+  CHECK_EQ(runSteps({target}), "part\n");
+
+  REQUIRE(ut::writeFile(dir + "/input", "3"));
+  REQUIRE(ut::writeFile(dir + "/bad", ""));
+  std::ostringstream out;
+  REQUIRE(exec::runBuild({target}, exec::Options(), out).size() == 1);
+  REQUIRE(util::removeTree(dir + "/bad"));
+  CHECK_EQ(runSteps({target}), "full\n");
+  CHECK_EQ(runSteps({target}), "");
+}
+
 TEST("signing is made up for after a failed build") {
   const std::string input = ut::tmpDir() + "/input";
   plan::Step check = makeStep("check", "");

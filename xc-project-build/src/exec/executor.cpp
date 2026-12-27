@@ -416,7 +416,15 @@ public:
       const Running entry = running[done];
       running.erase(running.begin() + static_cast<long>(done));
       std::string output = entry.process.output;
-      const bool ok = entry.process.exitCode == 0;
+      bool ok = entry.process.exitCode == 0;
+
+      if (ok && nodes[entry.node].step->checksOutputs) {
+        const std::string missing = findMissingOutput(*nodes[entry.node].step);
+        ok = missing.empty();
+
+        if (!ok)
+          output += "error: the command did not write " + missing + "\n";
+      }
 
       if (!ok && output.empty())
         output = "error: " +
@@ -772,6 +780,20 @@ private:
     return !haveDsymutil;
   }
 
+  static std::string findMissingOutput(const plan::Step &step) {
+    std::vector<std::string> files = step.outputs;
+
+    if (!step.dependencyFile.empty())
+      files.push_back(step.dependencyFile);
+
+    for (const std::string &path : files) {
+      if (!util::pathExists(path))
+        return path;
+    }
+
+    return std::string();
+  }
+
   // Before a step runs: creates the directories of its outputs, as Xcode, and
   // removes its record. If the build is interrupted, its outputs can be
   // incomplete.
@@ -783,6 +805,13 @@ private:
 
     node.startTime = getTime();
     node.inputs = readInputs(*node.step);
+    Record record;
+
+    if (!getState(node.target).find(getKey(node), record)) {
+      for (const std::string &path : node.step->incrementalState)
+        util::removeTree(path);
+    }
+
     getState(node.target).erase(getKey(node));
     append(node.target, getKey(node));
 
