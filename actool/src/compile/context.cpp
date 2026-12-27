@@ -40,6 +40,23 @@ bool Context::readFile(const resources::CatalogSet &set,
   return true;
 }
 
+bool Context::countPixels(const resources::CatalogSet &set,
+                          const resources::CatalogEntry &entry, uint32_t width,
+                          uint32_t height) {
+  const bool exceeded = pixelsDecoded > MaxTotalPixels;
+  pixelsDecoded += uint64_t(width) * height;
+  if (pixelsDecoded <= MaxTotalPixels)
+    return true;
+  if (!exceeded)
+    fail(set, "The file \"" + util::escape(entry.filename) + "\" of \"" +
+                  util::escape(set.name) + "\" has " + std::to_string(width) +
+                  "x" + std::to_string(height) +
+                  " pixels. With it the images are over " +
+                  std::to_string(MaxTotalPixels) +
+                  " pixels, the limit of one run.");
+  return false;
+}
+
 void Context::fail(const resources::CatalogSet &set, const std::string &text) {
   report.add({report::ERRORS, catalogs[set.catalog], getItem(set), text, "",
               ""});

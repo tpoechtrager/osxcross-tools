@@ -347,3 +347,42 @@ TEST("outputs that are hard links of each other are replaced") {
   CHECK_CONTAINS(read("out/p.plist"), "<plist");
   CHECK_CONTAINS(harness::dump("out/Assets.car"), "renditions=1 ");
 }
+
+namespace {
+
+// The signature and IHDR of a PNG of 'width' x 'height', and no pixels.
+std::string header(uint32_t width, uint32_t height) {
+  std::string png("\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR", 16);
+  for (const uint32_t value : {width, height})
+    for (int shift = 24; shift >= 0; shift -= 8)
+      png += static_cast<char>(value >> shift);
+  return png + std::string("\x08\x06\0\0\0\0\0\0\0", 9);
+}
+
+void headerSet(const std::string &name, uint32_t width, uint32_t height) {
+  imageSet(name, {at("1x", name + ".png")});
+  file(name, name + ".png", header(width, height));
+}
+
+} // unnamed namespace
+
+TEST("actool: the pixels of one run are limited") {
+  makeGroup("A.xcassets");
+  // Together exactly 512 * 2^20 pixels. The files have no pixels, so none
+  // are decoded.
+  for (int i = 0; i < 8; ++i)
+    headerSet("a" + std::to_string(i), 8000, 8000);
+  headerSet("b", 8192, 3036);
+
+  harness::Result result = compile({"--skip-unsupported"});
+  CHECK_NOT_CONTAINS(result.out, "the limit of one run");
+
+  headerSet("c", 1, 1);
+  headerSet("d", 1, 1);
+  result = compile({"--skip-unsupported"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out,
+                 "The file \"c.png\" of \"c\" has 1x1 pixels. With it the "
+                 "images are over 536870912 pixels, the limit of one run.");
+  CHECK_EQ(harness::count(result.out, "the limit of one run"), size_t(1));
+}

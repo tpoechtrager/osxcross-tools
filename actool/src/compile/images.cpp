@@ -118,6 +118,13 @@ struct Image {
                                    ".");
     };
 
+    // An image over the limits of one image is left to the decoder.
+    uint32_t width = 0, height = 0;
+    if (image::readPngSize(data.data(), data.size(), width, height) &&
+        image::isImageSizeAllowed(width, height, 4, false) &&
+        !context.countPixels(set, entry, width, height))
+      return;
+
     if (!image::decodePng(data.data(), data.size(), png, error))
       return refuse();
     const bool gray = png.colorType == image::PNG_GRAY ||

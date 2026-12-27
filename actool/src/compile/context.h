@@ -28,6 +28,9 @@ namespace compile {
 
 const size_t MaxFileSize = 256u << 20; // of one file of a set
 const size_t MaxTotalSize = 1u << 30;  // of all files that are read
+// Of all images that are decoded. The renditions stay in memory until
+// Assets.car is written, and a small file can hold a very large image.
+const uint64_t MaxTotalPixels = 512u << 20;
 
 struct Context {
   Context(const program::Options &options, report::Report &report,
@@ -40,6 +43,7 @@ struct Context {
   const std::vector<std::string> &catalogs; // absolute paths
   image::CarProfile profile;
   size_t bytesRead = 0;
+  uint64_t pixelsDecoded = 0;
   size_t omitted = 0; // what --skip-unsupported left out
   // The files next to Assets.car that the sets ask for.
   std::set<std::string> looseNames;
@@ -47,6 +51,12 @@ struct Context {
   // The file of an entry; says why not.
   bool readFile(const resources::CatalogSet &set,
                 const resources::CatalogEntry &entry, util::Bytes &data);
+
+  // Counts an image that is about to be decoded. Returns false if the run
+  // would exceed MaxTotalPixels, with an error for the first such file.
+  bool countPixels(const resources::CatalogSet &set,
+                   const resources::CatalogEntry &entry, uint32_t width,
+                   uint32_t height);
 
   // An error about a set.
   void fail(const resources::CatalogSet &set, const std::string &text);

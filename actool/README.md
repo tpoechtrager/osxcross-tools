@@ -40,6 +40,9 @@ The other options of Apple's actool that are taken are `--target-device`, `--exp
 - Content that is not supported is an error. With `--skip-unsupported` (extension) it is left out  
   and named, and the number of left out items is given.
 - Target devices none of which the platform has, such as `mac` for `iphoneos`, are an error.
+- One run decodes at most 536870912 pixels (512 times 1024 times 1024). More is an error that  
+  names the file. An image that is decoded twice, such as a Display P3 image for its sRGB copy,  
+  counts twice. Apple's actool was not checked for a limit.
 - The same input gives the same bytes. `Assets.car` has no time stamp.
 - Images are stored as they are or compressed with gzip, one by one. Apple's actool packs small  
   images into atlases and uses its own compressions.
