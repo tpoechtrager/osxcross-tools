@@ -407,11 +407,11 @@ TEST("a package with a CMS signature and no RSA signature") {
                          "Developer ID Installer: Test Org (TEAM123456)", 1,
                          false));
 
-  // Neither the signer nor the authority chains to a trusted root.
+  // Neither the signer nor the authority chains to a trusted root; an
+  // untrusted time-stamp makes the signature invalid, as with Apple's tool.
   result = setup.check(path, false);
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.out, "   Status: signed by untrusted certificate\n");
-  CHECK_CONTAINS(result.out, "    1. Developer ID Installer: Test Org");
+  CHECK_EQ(result.out, "Package \"d.pkg\":\n   Status: invalid signature\n");
 
   std::string bad = good;
   bad[bad.size() - 3] ^= 1;

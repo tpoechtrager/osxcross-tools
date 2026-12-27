@@ -26,6 +26,7 @@
 #include "common/crypto/x509/x509.h"
 #include "common/formats/archive/apple-roots.h"
 #include "common/formats/archive/file-source.h"
+#include "common/formats/archive/timestamp-roots.h"
 #include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar-ticket.h"
 #include "common/formats/archive/xar.h"
@@ -214,6 +215,7 @@ int checkSignature(const std::string &path, std::ostream &out,
   archive::XarTrust trust = archive::getAppleSoftwareUpdateTrust(now);
   trust.allowExpired = false;
   trust.oldPackageForms = true;
+  trust.otherTimestamps = archive::getOtherTimestampServices();
   archive::XarSignatureStatus status =
       archive::inspectXarSignature(reader, trust, detail, reason);
 
@@ -223,6 +225,7 @@ int checkSignature(const std::string &path, std::ostream &out,
     trust = archive::getInstallerTrust(now, extraRoots);
     trust.allowExpired = false;
     trust.cmsNeedsTimestamp = false;
+    trust.otherTimestamps = archive::getOtherTimestampServices();
     status = archive::inspectXarSignature(reader, trust, detail, reason);
   }
 
@@ -260,7 +263,10 @@ int checkSignature(const std::string &path, std::ostream &out,
     return 0;
   }
 
-  if (status == archive::XAR_SIGNATURE_UNTRUSTED) {
+  // Apple's pkgutil calls a signature with the time-stamp of a service that
+  // it does not trust invalid.
+  if (status == archive::XAR_SIGNATURE_UNTRUSTED &&
+      !(detail.timestamp != 0 && !detail.timestampTrusted)) {
     out << Indent << "Status: "
         << (detail.expired ? "signed by a certificate that has since expired"
                            : "signed by untrusted certificate")
