@@ -23,9 +23,9 @@
 
 namespace create {
 
-// The image, written to a temporary file next to it. SIGINT, SIGTERM and
-// SIGHUP are held back while that file exists: the next write fails, and the
-// signal ends the program once the file is gone.
+// The image, written to a temporary file next to it. SIGINT, SIGTERM, SIGHUP
+// and SIGPIPE are held back while that file exists: the next write fails, and
+// the signal ends the program once the file is gone.
 class ImageOutput : public compress::Sink {
 public:
   bool open(const std::string &path, bool overwrite, std::string &error);

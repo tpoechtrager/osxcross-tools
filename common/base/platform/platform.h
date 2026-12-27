@@ -262,9 +262,9 @@ bool renameFileOver(const std::string &from, const std::string &to);
 // do it, and Linux may allow it only for one's own files.
 bool makeHardLink(const std::string &from, const std::string &to);
 
-// Holds back what would end the program from outside (SIGINT, SIGTERM and
-// SIGHUP; on Windows the events of the console) for the lifetime of the
-// object, so that several files change together. The destructor lets it
+// Holds back what would end the program from outside (SIGINT, SIGTERM,
+// SIGHUP and SIGPIPE; on Windows the events of the console) for the lifetime
+// of the object, so that several files change together. The destructor lets it
 // happen.
 class SignalBlock {
 public:

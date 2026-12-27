@@ -259,7 +259,9 @@ bool hasSignatureAttributes(int fd) {
   return false;
 }
 
-const int BlockedSignals[] = {SIGINT, SIGTERM, SIGHUP};
+// SIGPIPE is raised by a write to a closed pipe, such as that of a progress
+// report that nobody reads anymore.
+const int BlockedSignals[] = {SIGINT, SIGTERM, SIGHUP, SIGPIPE};
 
 } // unnamed namespace
 

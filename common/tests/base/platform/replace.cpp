@@ -284,7 +284,7 @@ TEST("makeHardLink gives a file a second name") {
 }
 
 TEST("SignalBlock holds signals back") {
-  for (int number : {SIGINT, SIGTERM, SIGHUP}) {
+  for (int number : {SIGINT, SIGTERM, SIGHUP, SIGPIPE}) {
     ut::Context context(std::to_string(number));
     const std::string path = ut::tmpDir() + "/done";
     ut::removeAll(path);
@@ -293,6 +293,7 @@ TEST("SignalBlock holds signals back") {
 
     if (!child) {
       {
+        signal(number, SIG_DFL);
         platform::SignalBlock block;
         bool ok = !block.isPending();
         raise(number);
