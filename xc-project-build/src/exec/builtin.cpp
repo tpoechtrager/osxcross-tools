@@ -30,6 +30,7 @@
 #include "common/codesign/signature/entitlements.h"
 #include "exec/info-plist.h"
 #include "exec/resources.h"
+#include "exec/swift.h"
 #include "xcframework/xcframework.h"
 
 namespace exec {
@@ -654,6 +655,14 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
   if (name == "builtin-productPackagingUtility")
     return runProductPackaging(step, error);
+
+  // Written only if it changed, so that nothing that includes the header is
+  // compiled again after a change inside a function.
+  if (name == "builtin-swiftHeaderTool") {
+    std::string output, content;
+    return mergeSwiftHeaders(c, output, content, error) &&
+           writeContent(output, content, error);
+  }
 
   error = "unknown builtin command '" + name + "'";
   return false;

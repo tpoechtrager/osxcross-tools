@@ -37,6 +37,7 @@ LIB_SRCS = \
   exec/archive.cpp \
   exec/script-tools.cpp \
   exec/state.cpp \
+  exec/swift.cpp \
   exec/executor.cpp \
   program/options.cpp \
   program/list.cpp \
