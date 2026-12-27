@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "common/formats/compress/zlib.h"
+#include "common/formats/image/exif.h"
 
 namespace image {
 namespace {
@@ -213,34 +214,13 @@ bool Decoder::readIcc(const uint8_t *data, size_t size) {
   }
 }
 
-// Only the orientation of the first image directory matters.
 bool Decoder::readExif(const uint8_t *data, size_t size) {
-  if (size < 8 || (std::memcmp(data, "MM\0*", 4) != 0 &&
-                   std::memcmp(data, "II*\0", 4) != 0))
+  uint16_t orientation = 1;
+
+  if (!readExifOrientation(data, size, orientation))
     return fail("invalid eXIf chunk");
-
-  const bool big = data[0] == 'M';
-  const auto read16 = [&](size_t at) {
-    return big ? util::readBE16(data + at) : util::readLE16(data + at);
-  };
-  const size_t directory =
-      big ? util::readBE32(data + 4) : util::readLE32(data + 4);
-
-  if (directory > size - 2)
-    return fail("invalid eXIf chunk");
-
-  const size_t count = read16(directory);
-
-  if (count > (size - directory - 2) / 12)
-    return fail("invalid eXIf chunk");
-
-  for (size_t i = 0; i < count; ++i) {
-    const size_t entry = directory + 2 + i * 12;
-
-    if (read16(entry) == 0x112 && read16(entry + 8) != 1)
-      return fail("unsupported eXIf orientation " +
-                  std::to_string(read16(entry + 8)));
-  }
+  if (orientation != 1)
+    return fail("unsupported eXIf orientation " + std::to_string(orientation));
 
   return true;
 }
