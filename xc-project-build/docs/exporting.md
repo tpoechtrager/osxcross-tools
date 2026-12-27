@@ -7,7 +7,8 @@
 ## Exporting an archive
 
 `-exportArchive` signs a copy of the app of an [archive](installing.md#archive) again, for  
-distribution. The archive is not changed. For an app for a device, it writes an `.ipa`.
+distribution. The archive is not changed. For an app for a device, it writes an `.ipa`, for a macOS  
+app a `.app` or an installer package.
 
 ```sh
 ./xc-project-build -exportArchive -archivePath MyApp.xcarchive -exportPath export \
@@ -35,29 +36,43 @@ identifier:
 The profiles are searched in the same places as for a [build](signing.md#provisioning-profiles).  
 Unlike a build, the export does not pick a profile by itself.
 
+On macOS, only `app-store-connect` and `validation` always need a profile for the app. The other  
+methods need one only for entitlements that a profile has to allow. For these two methods, the  
+export makes the package with `productbuild`. Build [productbuild](../../productbuild/README.md) and  
+put it in your `PATH`, or set `PRODUCTBUILD` (extension) to its location.
+
 The export directory gets these files:
 
 | File | Content |
 |---|---|
-| `MyApp.ipa` | the signed app |
+| `MyApp.ipa` | the signed app of iOS, tvOS, watchOS and visionOS |
+| `MyApp.app` | the signed macOS app |
+| `MyApp.pkg` | the installer package, for `app-store-connect` and `validation` on macOS |
 | `DistributionSummary.plist` | certificate, profile, team and versions of what was signed |
 | `ExportOptions.plist` | the options as they were used |
 | `manifest.plist` | with the `manifest` option, for installing from a web server |
 
-Files of these names are replaced, other files stay. If the export fails, the directory is not  
+With the method `mac-application`, the directory gets only the app.
+
+Files and apps of these names are replaced, other files stay. If the export fails, the directory is not  
 changed.
 
 ## Export options
 
 | Key | Value |
 |---|---|
-| `method` | `debugging` (default), `release-testing`, `enterprise`, `app-store-connect` or `validation`. The older names `development`, `ad-hoc` and `app-store` work too. |
+| `method` | `debugging` (default), `app-store-connect` or `validation`. Not on macOS: `release-testing` and `enterprise`. Only on macOS: `developer-id` and `mac-application`. The older names `development`, `ad-hoc` and `app-store` work too. |
 | `provisioningProfiles` | the profile (name or UUID) by bundle identifier or by the path below `Products/` |
-| `signingCertificate` | the certificate, as for `CODE_SIGN_IDENTITY`. The default fits the method. `-` (ad hoc) only works with `debugging` and `release-testing`. |
+| `signingCertificate` | the certificate, as for `CODE_SIGN_IDENTITY`. The default fits the method. `-` (ad hoc) only works with `debugging`, `release-testing` and `mac-application`. |
+| `installerSigningCertificate` | the certificate of the package. The default is the Mac installer certificate. It must be of the team. |
 | `teamID` | the team, instead of the one of the archive |
 | `iCloudContainerEnvironment` | `Development` or `Production` |
 | `stripSwiftSymbols` | remove the symbols of embedded Swift libraries (default) |
 | `manifest` | `appURL`, `displayImageURL` and `fullSizeImageURL` |
+
+A `developer-id` signature gets a timestamp from Apple, unless  
+`OSXCROSS_TOOLS_XC_PROJECT_BUILD_TIMESTAMP=none` (extension) is set or `OTHER_CODE_SIGN_FLAGS` has  
+`--timestamp=none`. The export does not notarize the app.
 
 `codesign` is found as for a build, see `CODESIGN`. `OTHER_CODE_SIGN_FLAGS` on the command line can  
 name a keychain with `--keychain`.

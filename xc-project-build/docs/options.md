@@ -107,6 +107,7 @@ Run the build if the project has sources that scripts generate.
 | `CODESIGN=<path>` (extension) | Use this `codesign` instead of the one in `PATH`. |
 | `OSXCROSS_TOOLS_XC_PROJECT_BUILD_PROVISIONING_PROFILES=<paths>` (extension) | More [provisioning profiles](signing.md#provisioning-profiles). |
 | `OSXCROSS_TOOLS_XC_PROJECT_BUILD_TIMESTAMP=none` (extension) | Sign without a timestamp from Apple in an export. |
+| `PRODUCTBUILD=<path>` (extension) | Use this `productbuild` for a [macOS package](exporting.md). |
 | `NO_COLOR=1` (extension) | Turn off colored compiler messages. They are on by default in a terminal. |
 
 To get colors in a log file, pass the build setting `COLOR_DIAGNOSTICS=YES`.

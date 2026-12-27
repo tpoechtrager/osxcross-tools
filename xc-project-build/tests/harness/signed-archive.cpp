@@ -24,15 +24,21 @@
 
 namespace harness {
 
-SignedArchive::SignedArchive()
-    : pki(makeApplePKI()), keys(ut::tmpDir() + "/keys"),
-      profiles(ut::tmpDir() + "/profiles"), path(writeArchive()),
+SignedArchive::SignedArchive(bool mac)
+    : macOS(mac), pki(makeApplePKI()), keys(ut::tmpDir() + "/keys"),
+      profiles(ut::tmpDir() + "/profiles"),
+      path(writeArchive(mac ? "arm64-exe" : "arm64-ios", mac)),
       work(ut::tmpDir() + "/work") {
   REQUIRE(ut::makeDirs(keys));
   REQUIRE(ut::makeDirs(profiles));
   REQUIRE(ut::makeDirs(work));
 
-  for (const char *kind : {"development", "distribution"}) {
+  std::vector<std::string> kinds = {"development", "distribution"};
+
+  if (macOS)
+    kinds.insert(kinds.end(), {"developer-id", "mac-installer"});
+
+  for (const std::string &kind : kinds) {
     std::string identity;
     REQUIRE(ut::readFile(pki + "/" + kind + "-identity.pem", identity));
     REQUIRE(ut::writeFile(keys + "/" + kind + ".pem", identity));
@@ -40,6 +46,15 @@ SignedArchive::SignedArchive()
 
   runOpenSSL({"x509", "-in", pki + "/root.pem", "-outform", "DER", "-out",
               pki + "/root.der"});
+
+  if (macOS) {
+    addProfile("dev", "org.example.*", "development",
+               {"--development", "--device", "0001"});
+    addProfile("store", "org.example.*", "distribution", {});
+    sign(app(), "");
+    return;
+  }
+
   writeBundle(app() + "/PlugIns/S.appex", "org.example.a.s", "arm64-ios");
   writeBundle(app() + "/Frameworks/F.framework", "org.example.f",
               "arm64-dylib");
@@ -61,13 +76,15 @@ void SignedArchive::addProfile(const std::string &name,
                                const std::string &kind,
                                const std::vector<std::string> &options) {
   std::vector<std::string> all = {
-      "--platform", "iOS", "--name",        name,
+      "--platform", macOS ? "OSX" : "iOS", "--name",        name,
       "--app-id",   appID, "--certificate", pki + "/" + kind + ".pem"};
   all.insert(all.end(), options.begin(), options.end());
-  const std::string file = makeProfile(pki, name + ".mobileprovision", all);
+  const std::string fileName =
+      name + (macOS ? ".provisionprofile" : ".mobileprovision");
+  const std::string file = makeProfile(pki, fileName, all);
   std::string data;
   REQUIRE(ut::readFile(file, data));
-  REQUIRE(ut::writeFile(profiles + "/" + name + ".mobileprovision", data));
+  REQUIRE(ut::writeFile(profiles + "/" + fileName, data));
 }
 
 std::string SignedArchive::writeEntitlements(const std::string &bundleID) {

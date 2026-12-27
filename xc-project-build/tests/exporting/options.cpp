@@ -90,4 +90,8 @@ TEST("profiles, manifest and iCloud environment") {
   CHECK(!parse("<key>manifest</key><dict>" + key("appURL", "a") + "</dict>")
              .ok);
   CHECK(!parse(key("iCloudContainerEnvironment", "Test")).ok);
+  const std::string installer = key("installerSigningCertificate", "Name");
+  CHECK(parse(installer + key("method", "app-store-connect"), true).ok);
+  CHECK(!parse(installer + key("method", "developer-id"), true).ok);
+  CHECK(!parse(installer + key("method", "app-store-connect")).ok);
 }

@@ -28,6 +28,8 @@
 namespace {
 
 struct Fixture : harness::SignedArchive {
+  explicit Fixture(bool macOS = false) : harness::SignedArchive(macOS) {}
+
   // Writes the options with the profile for the app and the extension and
   // returns their path.
   std::string options(const std::string &method, const std::string &profile,
@@ -53,6 +55,7 @@ struct Fixture : harness::SignedArchive {
     return harness::runProgram(
         all, ut::tmpDir(),
         {std::string("CODESIGN=") + UT_CODESIGN, "PATH=/usr/bin:/bin",
+         std::string("PRODUCTBUILD=") + UT_PRODUCTBUILD,
          "XB_TEST_PROFILE_ROOT=" + pki + "/root.der",
          "SOURCE_DATE_EPOCH=1798329906"});
   }
@@ -180,4 +183,95 @@ TEST("the command line of -exportArchive") {
                   f.options("developer-id", "adhoc")});
   CHECK_EQ(result.exitCode, 70);
   CHECK_CONTAINS(result.err, "expected one {app-store-connect");
+}
+
+TEST("-exportArchive writes a macOS app signed with Developer ID") {
+  Fixture f(true);
+  const std::string out = ut::tmpDir() + "/out";
+  const std::string options = f.work + "/options.plist";
+  REQUIRE(ut::writeFile(options, "<plist version=\"1.0\"><dict>"
+                                 "<key>method</key><string>developer-id"
+                                 "</string></dict></plist>\n"));
+  const std::vector<std::string> args = {"-exportPath", out,
+                                         "-exportOptionsPlist", options};
+  ut::RunResult result = f.run(args);
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
+
+  CHECK_CONTAINS(result.err, "was not signed with the hardened runtime");
+  std::vector<std::string> names;
+  REQUIRE(util::listDirectory(out, names));
+  CHECK(names == std::vector<std::string>(
+                     {"A.app", "DistributionSummary.plist",
+                      "ExportOptions.plist"}));
+  CHECK(!util::pathExists(out + "/A.app/Contents/embedded.provisionprofile"));
+  const plist::Value summary = readPlist(out + "/DistributionSummary.plist");
+  CHECK_EQ(summary["A.app"][0]["certificate"]["type"].string,
+           "Developer ID Application");
+
+  // Again: the app is replaced.
+  result = f.run(args);
+  CHECK_EQ(result.exitCode, 0);
+}
+
+TEST("-exportArchive writes a package for the Mac App Store") {
+  harness::requirePython();
+  Fixture f(true);
+  const std::string out = ut::tmpDir() + "/out";
+  const std::string options = f.work + "/options.plist";
+  const auto write = [&](const std::string &more) {
+    REQUIRE(ut::writeFile(
+        options, "<plist version=\"1.0\"><dict><key>method</key><string>"
+                 "app-store-connect</string><key>provisioningProfiles</key>"
+                 "<dict><key>org.example.a</key><string>store</string></dict>" +
+                     more + "</dict></plist>\n"));
+  };
+  write(std::string());
+  const std::vector<std::string> args = {"-exportPath", out,
+                                         "-exportOptionsPlist", options};
+  ut::RunResult result = f.run(args);
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
+
+  std::vector<std::string> names;
+  REQUIRE(util::listDirectory(out, names));
+  CHECK(names == std::vector<std::string>(
+                     {"A.pkg", "DistributionSummary.plist",
+                      "ExportOptions.plist"}));
+  // A xar archive whose table of contents has a signature.
+  harness::runPython(
+      "import struct, zlib\n"
+      "d = open('out/A.pkg', 'rb').read()\n"
+      "magic, header, version, size = struct.unpack('>4sHHQ', d[:16])\n"
+      "assert magic == b'xar!'\n"
+      "toc = zlib.decompress(d[header:header + size])\n"
+      "assert b'<signature' in toc and b'X509Certificate' in toc\n");
+  const plist::Value summary = readPlist(out + "/DistributionSummary.plist");
+  CHECK_EQ(summary["A.pkg"][0]["profile"]["name"].string, "store");
+
+  write("<key>installerSigningCertificate</key><string>no such name</string>");
+  result = f.run(args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "no such name");
+}
+
+TEST("-exportArchive writes only the app for mac-application") {
+  Fixture f(true);
+  const std::string out = ut::tmpDir() + "/out";
+  const std::string options = f.work + "/options.plist";
+  REQUIRE(ut::writeFile(
+      options, "<plist version=\"1.0\"><dict><key>method</key><string>"
+               "mac-application</string><key>signingCertificate</key>"
+               "<string>-</string></dict></plist>\n"));
+  ut::RunResult result =
+      f.run({"-exportPath", out, "-exportOptionsPlist", options});
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
+
+  std::vector<std::string> names;
+  REQUIRE(util::listDirectory(out, names));
+  CHECK(names == std::vector<std::string>(1, "A.app"));
 }

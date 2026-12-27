@@ -15,6 +15,7 @@
 
 #include <cerrno>
 #include <climits>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <iostream>
@@ -24,7 +25,10 @@
 #include "common/base/util/file.h"
 #include "common/base/util/signing-time.h"
 #include "common/base/util/text.h"
+#include "common/crypto/identity/installer.h"
+#include "common/crypto/x509/x509.h"
 #include "exporting/archive.h"
+#include "exporting/codesign.h"
 #include "exporting/options.h"
 #include "exporting/output.h"
 #include "exporting/sign.h"
@@ -104,22 +108,102 @@ bool writePlist(const std::string &dir, const std::string &name,
   return false;
 }
 
-// Writes the signed app and the files beside it into 'output'.
-bool writeOutput(const Archive &archive, const ExportOptions &options,
-                 const SignResult &result, const std::string &work,
-                 const std::string &output, std::string &error) {
-  std::string name = util::getBaseName(archive.app);
-  name.resize(name.size() - 4);
-  int64_t time = 0;
+// The installer identity of the team, as productbuild takes it.
+bool findInstaller(const ExportCommand &command, const ExportOptions &options,
+                   const std::string &team, std::vector<std::string> &args,
+                   std::string &error) {
+  identity::InstallerRequest request;
+  request.name = options.installerCertificate;
+  request.keychains = command.keychains;
+  request.passwordVariable = "OSXCROSS_TOOLS_PRODUCTBUILD_PASSWORD";
+  request.passwordFileVariable = "OSXCROSS_TOOLS_PRODUCTBUILD_PASSWORD_FILE";
 
-  if (!util::getSigningTime(time, error))
+  // Xcode's names for any installer certificate of the Mac App Store.
+  if (request.name.empty() || request.name == "Mac Installer Distribution")
+    request.name = "3rd Party Mac Developer Installer";
+
+  identity::InstallerIdentity found;
+
+  if (!identity::findInstallerIdentity(request, found, error))
     return false;
 
-  const std::string file = name + ".ipa";
+  const x509::Certificate &leaf = found.identity.chain.front();
+  const auto unit = leaf.subject.find("OU");
 
-  if (!writeZip(util::joinPath(work, "content"), util::joinPath(output, file),
-                time, error))
+  if (util::startsWith(leaf.commonName, "Developer ID Installer"))
+    error = "\"" + leaf.commonName +
+            "\" is not an installer certificate for the App Store.";
+  else if (unit == leaf.subject.end() || unit->second != team)
+    error = "The installer certificate \"" + leaf.commonName +
+            "\" is not of the team " + team +
+            ". installerSigningCertificate chooses another one.";
+  else {
+    args = {"--sign", x509::getFingerprint(leaf), "--keychain",
+            found.keychain};
+    return true;
+  }
+
+  return false;
+}
+
+bool makePackage(const ExportCommand &command, const ExportOptions &options,
+                 const std::string &team, const std::string &app,
+                 const std::string &package, std::string &error) {
+  std::vector<std::string> identity;
+
+  if (!findInstaller(command, options, team, identity, error))
     return false;
+
+  std::vector<std::string> args = {command.productbuild, "--component", app,
+                                   "/Applications",      "--quiet",
+                                   "--timestamp=none"};
+  args.insert(args.end(), identity.begin(), identity.end());
+  args.push_back(package);
+  std::string output;
+
+  if (runTool(args, output))
+    return true;
+
+  error = command.productbuild + " failed: " + output;
+  return false;
+}
+
+// Writes the signed app, in its form for the method, and the files beside it
+// into 'output'.
+bool writeOutput(const ExportCommand &command, const Archive &archive,
+                 const ExportOptions &options, const SignResult &result,
+                 const std::string &work, const std::string &output,
+                 std::string &error) {
+  const std::string app = util::getBaseName(archive.app);
+  const std::string name = app.substr(0, app.size() - 4);
+  const std::string content = util::joinPath(work, "content");
+  std::string file = name + ".ipa";
+
+  if (!archive.info.macOS) {
+    int64_t time = 0;
+
+    if (!util::getSigningTime(time, error) ||
+        !writeZip(content, util::joinPath(output, file), time, error))
+      return false;
+  } else {
+    const std::string source = util::joinPath(content, app);
+    const bool package = makesPackage(options.method, /*macOS=*/true);
+    file = package ? name + ".pkg" : app;
+    const std::string target = util::joinPath(output, file);
+
+    if (package) {
+      if (!makePackage(command, options, result.team, source, target, error))
+        return false;
+    } else if (rename(source.c_str(), target.c_str()) != 0) {
+      error = "unable to write " + target + ": " +
+              platform::getErrorMessage(errno);
+      return false;
+    }
+
+    // As Xcode, only the app for this method.
+    if (options.method == MAC_APPLICATION)
+      return true;
+  }
 
   if (options.hasManifest &&
       !writePlist(output, "manifest.plist",
@@ -163,10 +247,6 @@ int runExport(const ExportCommand &command) {
   for (const std::string &warning : warnings)
     std::cerr << "warning: " << warning << "\n";
 
-  if (archive.info.macOS)
-    return fail("exportArchive macOS archives cannot be exported yet",
-                ArchiveError);
-
   const std::string target = resolvePath(command.exportPath);
   const std::string source = util::getRealPath(command.archivePath);
 
@@ -184,12 +264,15 @@ int runExport(const ExportCommand &command) {
 
   const std::string work = util::joinPath(staging.path, "work");
   const std::string content = util::joinPath(work, "content");
-  const std::string app = util::joinPath(content + "/Payload",
-                                         util::getBaseName(archive.app));
+  // An .ipa has the app in Payload/.
+  const std::string appDir =
+      archive.info.macOS ? content : util::joinPath(content, "Payload");
+  const std::string app =
+      util::joinPath(appDir, util::getBaseName(archive.app));
   const std::string output = util::joinPath(staging.path, "output");
   const std::string backup = util::joinPath(staging.path, "backup");
 
-  if (!util::makeDirectories(content + "/Payload") ||
+  if (!util::makeDirectories(appDir) ||
       !util::makeDirectory(output) || !util::makeDirectory(backup))
     return fail("exportArchive unable to create the temporary directories",
                 ArchiveError);
@@ -214,7 +297,7 @@ int runExport(const ExportCommand &command) {
   for (const std::string &warning : result.warnings)
     std::cerr << "warning: " << warning << "\n";
 
-  if (!writeOutput(archive, options, result, work, output, error) ||
+  if (!writeOutput(command, archive, options, result, work, output, error) ||
       !publish(output, target, backup, error))
     return fail("exportArchive " + error, ArchiveError);
 

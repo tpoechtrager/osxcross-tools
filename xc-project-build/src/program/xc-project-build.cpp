@@ -1335,6 +1335,9 @@ int runExportArchive(const Options &options) {
       signing::getNamedProfilePaths(options.provisioningProfilePaths);
   const char *codesign = getenv("CODESIGN");
   command.codesign = codesign && *codesign ? codesign : "codesign";
+  const char *productbuild = getenv("PRODUCTBUILD");
+  command.productbuild =
+      productbuild && *productbuild ? productbuild : "productbuild";
   std::vector<std::string> flags;
 
   for (const auto &setting : options.settings) {

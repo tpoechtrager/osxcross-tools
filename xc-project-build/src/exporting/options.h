@@ -59,6 +59,9 @@ struct ExportOptions {
 // Whether the method is one for Apple's App Store.
 bool isAppStore(Method method);
 
+// Whether the export is an installer package: a macOS app for the App Store.
+bool makesPackage(Method method, bool macOS);
+
 // Reads the options for an archive of the platform. The methods of iOS and
 // macOS differ, and Xcode's older names are accepted. Options that need
 // Apple's servers, automatic signing or are not made here are errors; unknown

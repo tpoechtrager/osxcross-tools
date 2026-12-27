@@ -29,6 +29,7 @@ struct ExportCommand {
   std::string optionsPath; // -exportOptionsPlist
   std::vector<std::string> profilePaths; // named ones
   std::string codesign;
+  std::string productbuild;
   std::vector<std::string> keychains;
   bool timestamps;
 };

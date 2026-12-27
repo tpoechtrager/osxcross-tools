@@ -27,7 +27,10 @@ struct SignedArchive {
   // the distribution identity, the profiles "dev", "adhoc" and "store" of
   // org.example.* in 'profiles' and the archive of the app org.example.a with
   // the extension PlugIns/S.appex and a framework.
-  SignedArchive();
+  //
+  // For macOS, the app has neither of the two. 'keys' also gets the Developer
+  // ID and the Mac installer identity, and the profiles are "dev" and "store".
+  explicit SignedArchive(bool macOS = false);
 
   void addProfile(const std::string &name, const std::string &appID,
                   const std::string &kind,
@@ -36,6 +39,7 @@ struct SignedArchive {
   void sign(const std::string &path, const std::string &entitlements);
   std::string app() const; // in the archive
 
+  const bool macOS;
   std::string pki, keys, profiles, path, work;
 };
 

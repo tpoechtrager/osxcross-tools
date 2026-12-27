@@ -237,6 +237,10 @@ bool isAppStore(Method method) {
   return method == APP_STORE_CONNECT || method == VALIDATION;
 }
 
+bool makesPackage(Method method, bool macOS) {
+  return macOS && isAppStore(method);
+}
+
 bool parseExportOptions(const plist::Value &plist, bool macOS,
                         ExportOptions &options,
                         std::vector<std::string> &warnings,
@@ -269,6 +273,14 @@ bool parseExportOptions(const plist::Value &plist, bool macOS,
   if (options.hasManifest && (macOS || isAppStore(options.method))) {
     error = "exportOptionsPlist error for key \"manifest\": not for this "
             "method or platform.";
+    return false;
+  }
+
+  if (!options.installerCertificate.empty() &&
+      !makesPackage(options.method, macOS)) {
+    error = "exportOptionsPlist error for key "
+            "\"installerSigningCertificate\": only for a macOS app for the "
+            "App Store.";
     return false;
   }
 

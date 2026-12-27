@@ -97,14 +97,18 @@ include $(COMMON)/library.mk
 PROGRAM_BIN = $(OBJ)/xc-project-build
 PROGRAM_LINK = $(OBJ)/xcodebuild
 
-.PHONY: all check clean codesign-tool FORCE
+.PHONY: all check clean codesign-tool productbuild-tool FORCE
 all: $(TEST_BIN) $(PROGRAM_BIN) $(PROGRAM_LINK) $(DATA)/.generated \
-  codesign-tool
+  codesign-tool productbuild-tool
 
-# The codesign of this repository, which the export tests run. It shares the
-# libraries of common/, so it is built after those of this build.
+# The codesign and productbuild of this repository, which the export tests run.
+# They share the libraries of common/, so they are built after those of this
+# build, one after the other.
 codesign-tool: | $(COMMON_LIBS)
 	$(Q)$(MAKE) -C $(ROOT)/../codesign CXX='$(CXX)'
+
+productbuild-tool: | codesign-tool
+	$(Q)$(MAKE) -C $(ROOT)/../productbuild CXX='$(CXX)'
 
 # The Mach-O files of common/, for the archives of the export tests.
 $(DATA)/.generated: $(COMMON)/tests/scripts/gen-fixtures.py \
@@ -131,7 +135,9 @@ TEST_FLAGS = $(COMMON_FLAGS) $(TOOL_FLAGS) -I$(HERE) \
              -I$(abspath $(ROOT)/..) \
              -DUT_COMMON_DIR='"$(COMMON)"' \
              -DUT_SOURCE_DIR='"$(ROOT)"' \
-             -DUT_CODESIGN='"$(abspath $(ROOT)/../codesign)/codesign"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
+             -DUT_CODESIGN='"$(abspath $(ROOT)/../codesign)/codesign"' \
+             -DUT_PRODUCTBUILD='"$(abspath $(ROOT)/../productbuild)/productbuild"' \
+             -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)

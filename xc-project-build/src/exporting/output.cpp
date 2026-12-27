@@ -190,6 +190,10 @@ plist::Value makeResolvedOptions(const ExportOptions &options,
   if (!options.signingCertificate.empty())
     setString(value, "signingCertificate", options.signingCertificate);
 
+  if (!options.installerCertificate.empty())
+    setString(value, "installerSigningCertificate",
+              options.installerCertificate);
+
   setString(value, "signingStyle", "manual");
   value.set("stripSwiftSymbols",
             plist::makeBoolean(options.stripSwiftSymbols));
