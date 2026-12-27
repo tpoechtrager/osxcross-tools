@@ -15,7 +15,8 @@
 #ifndef OSXCROSS_XC_PROJECT_BUILD_PLAN_COMPILER_QUERY_H
 #define OSXCROSS_XC_PROJECT_BUILD_PLAN_COMPILER_QUERY_H
 
-// Questions to the compiler and linker that a build uses. Answers are kept
+// Questions to the compiler and linker that a link uses. They are only asked
+// for a build: they start programs that the project may name. Answers are kept
 // for the life of the process.
 
 #include <string>
@@ -23,20 +24,30 @@
 
 namespace plan {
 
-// The library of compiler-rt with this name, such as
-// libclang_rt.asan_osx_dynamic.dylib. compiler is a command that starts the
-// compiler. The library is that of -print-file-name, or the one in lib/darwin
-// of the resource directory, where Clang older than 23 does not look. Empty if
-// the compiler has none.
-std::string findRuntimeLibrary(const std::vector<std::string> &compiler,
-                               const std::string &name);
+// What starts the compiler as the link does: the command with the arguments
+// that select the toolchain and the linker, its directory and environment.
+struct LinkQuery {
+  std::vector<std::string> command;
+  std::string dir;
+  std::vector<std::string> environment; // NAME=value
+};
 
-// Whether the linker of this link does not take the option, such as
-// -add_mergeable_debug_hook for ld64. link is a command that starts the link,
-// with the target and everything that selects the linker. False if the linker
-// takes it or cannot be asked.
-bool rejectsLinkerOption(const std::vector<std::string> &link,
-                         const std::string &option);
+// The library of compiler-rt with this name, such as
+// libclang_rt.asan_osx_dynamic.dylib: that of -print-file-name, or the one in
+// lib/darwin of the resource directory, where Clang older than 23 does not
+// look. Empty if the compiler has none. error says why if it cannot start.
+std::string findRuntimeLibrary(const LinkQuery &link, const std::string &name,
+                               std::string &error);
+
+// Whether the linker does not take the option, such as
+// -add_mergeable_debug_hook for ld64. False, with error, if the compiler
+// cannot start.
+bool rejectsLinkerOption(const LinkQuery &link, const std::string &option,
+                         std::string &error);
+
+// True if the file is Mach-O and has all of these architectures.
+bool hasArchitectures(const std::string &path,
+                      const std::vector<std::string> &archs);
 
 } // namespace plan
 

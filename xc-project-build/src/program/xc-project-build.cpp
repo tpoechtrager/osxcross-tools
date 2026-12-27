@@ -710,7 +710,7 @@ signing::Provider makeProvider(const Options &options, bool identities) {
 bool makeTargets(const project::Container &container,
                  const Selection &selection, int jobs,
                  signing::Provider &provider,
-                 plan::ExternalTools &external,
+                 plan::ExternalTools &external, bool queryTools,
                  std::vector<exec::Target> &targets) {
   std::vector<graph::Root> roots;
 
@@ -804,6 +804,7 @@ bool makeTargets(const project::Container &container,
   context.jobs = jobs;
   context.signing = &provider;
   context.external = &external;
+  context.queryTools = queryTools;
   context.moduleInBuild = std::any_of(
       nodeSettings.begin(), nodeSettings.end(),
       [](const build::TargetSettings &settings) {
@@ -1098,7 +1099,7 @@ int dryRun(const Options &options, const project::Container &container,
   plan::ExternalTools external(/*enabled=*/true);
 
   if (!makeTargets(container, selection, getJobs(options), provider, external,
-                   targets) ||
+                   /*queryTools=*/false, targets) ||
       !writeCompileCommands(options, targets, commands))
     return FAILED;
 
@@ -1242,11 +1243,11 @@ int runActions(const Options &options, const project::Container &container,
                              return action != "clean";
                            }));
 
-  // clean alone looks for no external program.
-  plan::ExternalTools external(std::any_of(actions.begin(), actions.end(),
-                                           [](const std::string &action) {
-                                             return action != "clean";
-                                           }));
+  // clean alone looks for no external program, and asks no compiler.
+  const bool builds = std::any_of(
+      actions.begin(), actions.end(),
+      [](const std::string &action) { return action != "clean"; });
+  plan::ExternalTools external(builds);
 
   for (const std::string &action : actions) {
     std::string error;
@@ -1266,7 +1267,7 @@ int runActions(const Options &options, const project::Container &container,
     // lists.
     if (targets.empty() &&
         !makeTargets(container, selection, execOptions.jobs, provider,
-                     external, targets))
+                     external, builds, targets))
       return FAILED;
 
     if (action == "clean") {

@@ -1610,7 +1610,6 @@ struct Planner {
                          "$(CURRENT_ARCH)/$(PRODUCT_NAME).LinkFileList");
     std::string objects;
     std::vector<Language> languages;
-    bool cxx = false;
     bool hasSwift = false;
 
     for (const Source &source : sources) {
@@ -1623,7 +1622,6 @@ struct Planner {
         Language language = LANGUAGE_C;
         parseLanguage(source.language, language);
         languages.push_back(language);
-        cxx |= language == LANGUAGE_CXX || language == LANGUAGE_OBJCXX;
       }
 
       objects += getObjectPath(archTable, source) + "\n";
@@ -1685,8 +1683,7 @@ struct Planner {
       return;
     }
 
-    const Program linker = getProgram(archTable, cxx ? "LDPLUSPLUS" : "LD",
-                                      cxx ? "clang++" : "clang");
+    const Program linker = getLinker(archTable, arch, sources);
 
     if (!linker.file.empty())
       inputs.push_back(linker.file);
@@ -1706,7 +1703,7 @@ struct Planner {
     append(c, {"-target", getTriple(archTable, arch)});
     settings::Table optionTable =
         hasSwift ? getSwiftLinkSettings(archTable) : archTable;
-    addSanitizerRunpath(optionTable);
+    addSanitizerRunpath(archTable, optionTable);
     append(c, getLinkOptions(optionTable, LINK_BEFORE_PATHS));
 
     // The directory of the eager linking stubs is only in the log; see
@@ -1719,7 +1716,13 @@ struct Planner {
 
     append(c, getFrameworkFlags(archTable));
     append(c, getLinkOptions(optionTable, LINK_AFTER_PATHS));
-    removeRejectedLinkerOptions(linker, archTable, arch, c);
+    std::string error;
+
+    if (context.queryTools &&
+        !removeRejectedLinkerOptions(getLinkQuery(linker, archTable, arch), c,
+                                     error))
+      step.error = "cannot ask the linker which options it takes: " + error;
+
     addLinkInputs(archTable, inputs);
     const std::string infoSection = getInfoSectionPath(archTable);
 
@@ -2320,16 +2323,20 @@ struct Planner {
 
   // The names of the libraries of the sanitizers that Xcode copies into the
   // product, such as "ubsan". CLANG_*_SANITIZER alone does not copy any.
-  std::vector<std::string> getSanitizers() const {
+  // With the stable ABI of ENABLE_SYSTEM_SANITIZERS, the system has the
+  // library of ASan.
+  static std::vector<std::string>
+  getSanitizers(const settings::Table &archTable) {
     std::vector<std::string> names;
 
-    if (table.isYes("ENABLE_UNDEFINED_BEHAVIOR_SANITIZER"))
+    if (archTable.isYes("ENABLE_UNDEFINED_BEHAVIOR_SANITIZER"))
       names.push_back("ubsan");
 
-    if (table.isYes("ENABLE_ADDRESS_SANITIZER"))
+    if (archTable.isYes("ENABLE_ADDRESS_SANITIZER") &&
+        !archTable.isYes("ENABLE_SYSTEM_SANITIZERS"))
       names.push_back("asan");
 
-    if (table.isYes("ENABLE_THREAD_SANITIZER"))
+    if (archTable.isYes("ENABLE_THREAD_SANITIZER"))
       names.push_back("tsan");
 
     return names;
@@ -2350,11 +2357,14 @@ struct Planner {
     return false;
   }
 
-  // Only apps get an rpath to them. Extensions and services have those of the
-  // project, unit test bundles one by default.
-  void addSanitizerRunpath(settings::Table &linkTable) const {
+  // Only apps get an rpath to them, also for the ASan of the system.
+  // Extensions and services have those of the project, unit test bundles one
+  // by default.
+  void addSanitizerRunpath(const settings::Table &archTable,
+                           settings::Table &linkTable) const {
     if (table.get("PRODUCT_TYPE") != "com.apple.product-type.application" ||
-        getSanitizers().empty())
+        (getSanitizers(archTable).empty() &&
+         !archTable.isYes("ENABLE_ADDRESS_SANITIZER")))
       return;
 
     const std::string runpath =
@@ -2387,44 +2397,150 @@ struct Planner {
     return platform;
   }
 
+  // The program that links the objects of one architecture.
+  Program getLinker(const settings::Table &archTable, const std::string &arch,
+                    const std::vector<Source> &sources) {
+    bool cxx = false;
+
+    for (const Source &source : sources) {
+      cxx |= isForArch(source, arch) && (source.language == "c++" ||
+                                         source.language == "objective-c++");
+    }
+
+    return getProgram(archTable, cxx ? "LDPLUSPLUS" : "LD",
+                      cxx ? "clang++" : "clang");
+  }
+
+  LinkQuery getLinkQuery(const Program &linker,
+                         const settings::Table &archTable,
+                         const std::string &arch) {
+    LinkQuery link;
+    link.command = linker.command;
+    link.dir = table.get("SRCROOT");
+    const std::string sdk = table.get("SDKROOT");
+
+    if (!arch.empty())
+      append(link.command, {"-target", getTriple(archTable, arch)});
+
+    if (!sdk.empty()) {
+      append(link.command, {"-isysroot", sdk});
+      link.environment.push_back("SDKROOT=" + sdk);
+    }
+
+    // What selects the toolchain, the linker and the runtime libraries.
+    const std::vector<std::string> options =
+        getLinkOptions(archTable, LINK_OTHER);
+
+    for (size_t i = 0; i < options.size(); ++i) {
+      if (util::startsWith(options[i], "-Xarch_")) {
+        // The next argument is only for that architecture.
+        if (options[i].substr(7) != arch)
+          ++i;
+      } else if (options[i] == "-Xlinker") {
+        ++i;
+      } else if ((options[i] == "-B" || options[i] == "-resource-dir") &&
+                 i + 1 < options.size()) {
+        append(link.command, {options[i], options[i + 1]});
+        ++i;
+      } else {
+        for (const char *prefix : {"-B", "-fuse-ld=", "--ld-path=",
+                                   "-resource-dir=", "--gcc-toolchain="}) {
+          if (util::startsWith(options[i], prefix))
+            link.command.push_back(options[i]);
+        }
+      }
+    }
+
+    return link;
+  }
+
+  // The library for the architectures with this sanitizer, from the compilers
+  // that link them; each must have one. Empty with a message in error if none
+  // of those has all the architectures.
+  std::string findSanitizerLibrary(const std::string &name,
+                                   const std::vector<std::string> &archs,
+                                   std::string &error) {
+    const std::vector<Source> sources = getSources();
+    std::vector<std::string> libraries;
+    std::vector<std::string> wanted;
+    std::string list;
+
+    for (const std::string &arch : archs) {
+      const settings::Table archTable =
+          arch.empty() ? table : getArchSettings(table, arch);
+      const Program linker = getLinker(archTable, arch, sources);
+      libraries.push_back(findRuntimeLibrary(
+          getLinkQuery(linker, archTable, arch), name, error));
+
+      if (!error.empty()) {
+        error = "cannot ask the compiler for " + name + ": " + error;
+        return std::string();
+      }
+
+      if (libraries.back().empty()) {
+        error = "the compiler has no " + name +
+                ", which the sanitizer needs; see compiler-rt";
+        return std::string();
+      }
+
+      if (!arch.empty()) {
+        wanted.push_back(arch);
+        list += " " + arch;
+      }
+    }
+
+    for (const std::string &library : libraries) {
+      if (hasArchitectures(library, wanted))
+        return library;
+    }
+
+    error = "the compiler has no " + name + " for all of" + list;
+    return std::string();
+  }
+
   // Xcode copies the sanitizer libraries of its compiler into Frameworks and
   // signs them.
   void copySanitizerLibraries() {
-    const std::vector<std::string> sanitizers = getSanitizers();
     const std::string folder = table.get("FRAMEWORKS_FOLDER_PATH");
 
-    if (sanitizers.empty() || !takesSanitizerLibraries() || folder.empty())
+    if (!takesSanitizerLibraries() || folder.empty())
       return;
-
-    // The compiler that links: its library fits its instrumentation.
-    bool cxx = false;
-
-    for (const Source &source : getSources()) {
-      cxx |= source.language == "c++" || source.language == "objective-c++";
-    }
-
-    const std::vector<std::string> archs = getArchs(table);
-    const settings::Table archTable =
-        archs.empty() ? table : getArchSettings(table, archs[0]);
-    Program compiler = getProgram(
-        archTable, cxx ? "LDPLUSPLUS" : "LD", cxx ? "clang++" : "clang");
-
-    if (!archs.empty())
-      append(compiler.command, {"-target", getTriple(archTable, archs[0])});
 
     const std::string dir =
         util::joinPath(table.get("TARGET_BUILD_DIR"), folder);
+    std::vector<std::string> archs = getArchs(table);
 
-    for (const std::string &sanitizer : sanitizers) {
-      const std::string name = "libclang_rt." + sanitizer + "_" +
+    // Without any, Xcode still copies them.
+    if (archs.empty())
+      archs.push_back(std::string());
+
+    // The architectures that use each sanitizer.
+    std::map<std::string, std::vector<std::string>> sanitizers;
+
+    for (const std::string &arch : archs) {
+      for (const std::string &sanitizer : getSanitizers(
+               arch.empty() ? table : getArchSettings(table, arch)))
+        sanitizers[sanitizer].push_back(arch);
+    }
+
+    for (const char *sanitizer : {"ubsan", "asan", "tsan"}) {
+      const std::vector<std::string> &users = sanitizers[sanitizer];
+
+      if (users.empty())
+        continue;
+
+      const std::string name = std::string("libclang_rt.") + sanitizer + "_" +
                                getRuntimeOS() + "_dynamic.dylib";
-      const std::string library = findRuntimeLibrary(compiler.command, name);
+      std::string error;
+      // Where it comes from is only known after asking the compiler.
+      const std::string library =
+          context.queryTools ? findSanitizerLibrary(name, users, error)
+                             : name;
 
       if (library.empty()) {
         Step &step = addStep("Copy", getTitlePath(util::joinPath(dir, name)));
         step.command = {"builtin-copy", name, dir};
-        step.error = "the compiler has no " + name +
-                     ", which the sanitizer needs; see compiler-rt";
+        step.error = error;
         continue;
       }
 
@@ -2438,36 +2554,34 @@ struct Planner {
   // Removes the options that Xcode passes by default, or for a setting of its
   // own, and that the linker of this link does not take, as ld64 711 or
   // ld64.lld do with some of them. OTHER_LDFLAGS is not part of arguments.
-  void removeRejectedLinkerOptions(const Program &linker,
-                                   const settings::Table &archTable,
-                                   const std::string &arch,
-                                   std::vector<std::string> &arguments) {
-    std::vector<std::string> link = linker.command;
-    append(link, {"-target", getTriple(archTable, arch)});
-
-    for (const std::string &argument :
-         getLinkOptions(archTable, LINK_OTHER)) {
-      if (util::startsWith(argument, "-fuse-ld=") ||
-          util::startsWith(argument, "--ld-path="))
-        link.push_back(argument);
-    }
-
+  // False with a message in error if the linker cannot be asked.
+  bool removeRejectedLinkerOptions(const LinkQuery &link,
+                                   std::vector<std::string> &arguments,
+                                   std::string &error) {
     for (size_t i = 0; i + 1 < arguments.size();) {
       const std::string &option = arguments[i + 1];
+      bool rejected = false;
 
       if (arguments[i] == "-Xlinker" &&
           (option == "-reproducible" ||
            option == "-no_warn_duplicate_libraries" ||
            option == "-warn_duplicate_libraries" ||
            option == "-make_mergeable" ||
-           option == "-add_mergeable_debug_hook") &&
-          rejectsLinkerOption(link, option)) {
+           option == "-add_mergeable_debug_hook"))
+        rejected = rejectsLinkerOption(link, option, error);
+
+      if (!error.empty())
+        return false;
+
+      if (rejected) {
         const auto first = arguments.begin() + static_cast<long>(i);
         arguments.erase(first, first + 2);
       } else {
         ++i;
       }
     }
+
+    return true;
   }
 
   // Signs a file or bundle that was copied into the product. The signature
@@ -4980,6 +5094,7 @@ getProductHeaders(const project::Project &project,
   std::vector<std::pair<std::string, std::string>> headers;
   const std::map<std::string, graph::TargetProduct> none;
   Planner planner(project, target, table, none);
+  planner.context.queryTools = false;
   planner.plan();
   // A library has its headers in a folder of the products named after the
   // last part of its header folder: "include" for /usr/local/include,

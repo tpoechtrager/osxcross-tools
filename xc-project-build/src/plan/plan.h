@@ -197,6 +197,9 @@ struct BuildContext {
   Products products;
   // Where the provisioning profiles come from; without one, none are used.
   signing::Provider *signing = nullptr;
+  // Whether the compiler and linker of the project may be asked what they
+  // take; not for -dry-run and clean.
+  bool queryTools = true;
   // The programs for the files that this one does not compile itself;
   // without it, none are used.
   ExternalTools *external = nullptr;

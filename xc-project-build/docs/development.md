@@ -71,12 +71,16 @@ Those for the simulators, tvOS, watchOS and visionOS use the same rules.
   Explicitly built modules, constant values, the index store and `-save-temps` are left out.
 - **Linker options** that are passed by default or for a setting, such as `-reproducible`,  
   `-no_warn_duplicate_libraries`, `-make_mergeable` and `-add_mergeable_debug_hook`, are left  
-  out if the linker does not take them (ld64 711 and 957, `ld64.lld`). This is asked with  
-  `-Wl,-v`. `OTHER_LDFLAGS` is passed unchanged.
+  out if the linker does not take them (ld64 711 and 957, `ld64.lld`). A build asks this with  
+  `-Wl,-v`, as the link runs: from `SRCROOT`, with `SDKROOT` and with `-B`, `-fuse-ld=`,  
+  `--ld-path=`, `-resource-dir` and `-Xarch_<arch>` of `OTHER_LDFLAGS`. Options in an `@` file  
+  are not seen. `-dry-run` and `clean` do not ask. `OTHER_LDFLAGS` is passed unchanged.
 - **Mergeable libraries:** only a dynamic library gets `-add_mergeable_debug_hook`. Apple's  
   linker refuses it for other products, and Xcode 27.3 passes it to them.
 - **Sanitizer libraries** come from the compiler that links, with `-print-file-name` or  
-  `-print-resource-dir`. A compiler without the library for the platform fails the build.  
+  `-print-resource-dir`, for each architecture. The build fails if one of these compilers has no  
+  library for the platform, or if none of the libraries has all the architectures. With  
+  `ENABLE_SYSTEM_SANITIZERS=YES` there is no copy of the ASan library, as with Xcode 27.3.  
   A build without the sanitizer removes the library from the bundle; Xcode leaves it there.
 - **Host apps of test bundles** are signed again after the bundle is built into them.
 - **lex and yacc** are the programs of the host. Without `lex` or `yacc` in `PATH`, `flex` and `bison -y` run.

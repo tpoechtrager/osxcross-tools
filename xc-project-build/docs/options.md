@@ -89,7 +89,7 @@ Run the build if the project has sources that scripts generate.
 | `-list` | List the targets, configurations and schemes. |
 | `-showBuildSettings` | Print the build settings of the selected targets. |
 | `-json` | Print the output of the two options above as JSON. |
-| `-dry-run`, `-n` (extension) | Print the commands of the build, but do not run them. |
+| `-dry-run`, `-n` (extension) | Print the commands of the build, but do not run them. The compiler and linker of the project are not asked, so that all linker options are printed; a build leaves out those that the linker does not take. |
 | `-version` | Print the Xcode version and build that the settings name. Needs no project. |
 | `-version -sdk [<name or path>] [<item>...]` | Print the values of an SDK, all SDKs without a name, or only the named items such as `SDKVersion` and `Path`. |
 | `-showdestinations` | List the generic destinations of the platforms of a scheme (needs `-scheme`). Devices are not listed. |
