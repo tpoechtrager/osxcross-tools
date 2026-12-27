@@ -79,6 +79,7 @@ MODULE_SRCS_formats = \
   formats/image/hfs-btree-writer.cpp \
   formats/image/hfs-name-tables.cpp \
   formats/image/hfs-names.cpp \
+  formats/image/hfsplus-writer.cpp \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \

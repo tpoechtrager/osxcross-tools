@@ -19,23 +19,16 @@
 
 #include "common/base/util/bytes.h"
 #include "common/formats/image/decmpfs.h"
+#include "common/formats/image/hfs-format.h"
 
 namespace image {
 
 namespace {
 
-const uint32_t RootParentId = 1;
-const uint32_t RootFolderId = 2;
-const uint32_t CatalogFileId = 4;
-const uint32_t AttributesFileId = 8;
-// Seconds between 1904-01-01 and 1970-01-01.
-const int64_t HfsEpochOffset = 2082844800;
 const size_t MaxDepth = 256;
 // The largest symbolic link target that is read.
 const size_t MaxLinkSize = 4096;
 const uint32_t UfCompressed = 0x20;
-const uint32_t TypeFolder = 1;
-const uint32_t TypeFile = 2;
 
 // UTF-16 units to UTF-8; an unpaired surrogate becomes U+FFFD. The '/' of
 // an HFS+ name is the ':' that the POSIX layer shows (and the other way
@@ -86,17 +79,9 @@ std::vector<uint16_t> ascii16(const char *text) {
   return units;
 }
 
-// The name of the directory of the inodes: four zero characters and text.
-std::vector<uint16_t> inodeDirectoryName() {
-  std::vector<uint16_t> name(4, 0);
-  const std::vector<uint16_t> text = ascii16("HFS+ Private Data");
-  name.insert(name.end(), text.begin(), text.end());
-  return name;
-}
-
-// The directory of the directories that have hard links.
-std::vector<uint16_t> directoryInodeDirectoryName() {
-  return ascii16(".HFS+ Private Directory Data\r");
+template <size_t size>
+std::vector<uint16_t> toUnits(const char16_t (&text)[size]) {
+  return std::vector<uint16_t>(text, text + size - 1);
 }
 
 // A file record that is a hard link of a directory: the flag of a link
@@ -640,7 +625,7 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
 
   std::vector<HfsExtent> catalogList;
 
-  if (!impl->completeExtents(catalogFork, CatalogFileId, 0, catalogList,
+  if (!impl->completeExtents(catalogFork, HfsCatalogFileId, 0, catalogList,
                              error) ||
       !impl->catalog.open(impl->reader, catalogList, catalogFork.logicalSize,
                           error))
@@ -649,7 +634,7 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
   if (attributesFork.logicalSize != 0) {
     std::vector<HfsExtent> attributesList;
 
-    if (!impl->completeExtents(attributesFork, AttributesFileId, 0,
+    if (!impl->completeExtents(attributesFork, HfsAttributesFileId, 0,
                                attributesList, error) ||
         !impl->attributesTree.open(impl->reader, attributesList,
                                    attributesFork.logicalSize, error))
@@ -662,11 +647,12 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
   // of the volume.
   std::vector<Child> top;
 
-  if (!impl->listChildren(RootParentId, top, error))
+  if (!impl->listChildren(HfsRootParentId, top, error))
     return false;
 
-  if (top.empty() || top[0].type != TypeFolder || top[0].record.size() < 88 ||
-      util::readBE32(top[0].record.data() + 8) != RootFolderId) {
+  if (top.empty() || top[0].type != HfsFolderRecord ||
+      top[0].record.size() < 88 ||
+      util::readBE32(top[0].record.data() + 8) != HfsRootFolderId) {
     error = "the HFS+ volume has no root folder";
     return false;
   }
@@ -676,15 +662,16 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
   // The directories of the inodes of hard links are children of the root.
   std::vector<Child> rootChildren;
 
-  if (!impl->listChildren(RootFolderId, rootChildren, error))
+  if (!impl->listChildren(HfsRootFolderId, rootChildren, error))
     return false;
 
-  const std::vector<uint16_t> inodes = inodeDirectoryName();
+  const std::vector<uint16_t> inodes = toUnits(HfsInodeFolderName);
 
-  const std::vector<uint16_t> directories = directoryInodeDirectoryName();
+  const std::vector<uint16_t> directories =
+      toUnits(HfsDirectoryInodeFolderName);
 
   for (const Child &child : rootChildren) {
-    if (child.type != TypeFolder || child.record.size() < 88)
+    if (child.type != HfsFolderRecord || child.record.size() < 88)
       continue;
 
     if (child.name == inodes)
@@ -784,7 +771,7 @@ bool HfsVolume::Impl::listChildren(uint32_t parent,
 
         const uint32_t type = util::readBE16(data);
 
-        if (type != TypeFolder && type != TypeFile)
+        if (type != HfsFolderRecord && type != HfsFileRecord)
           return true;
 
         Child child;
@@ -837,8 +824,8 @@ bool HfsVolume::Impl::findInode(uint32_t inode, Child &file,
 
   bool found = false;
 
-  if (!findRecord(privateDirectory, "iNode" + std::to_string(inode), TypeFile,
-                  248, file, found, error))
+  if (!findRecord(privateDirectory, "iNode" + std::to_string(inode),
+                  HfsFileRecord, 248, file, found, error))
     return false;
 
   if (!found) {
@@ -855,8 +842,8 @@ bool HfsVolume::Impl::findDirectoryInode(uint32_t inode, Child &folder,
   bool found = false;
 
   if (directoryInodes != 0 &&
-      !findRecord(directoryInodes, "dir_" + std::to_string(inode), TypeFolder,
-                  88, folder, found, error))
+      !findRecord(directoryInodes, "dir_" + std::to_string(inode),
+                  HfsFolderRecord, 88, folder, found, error))
     return false;
 
   if (!found) {
@@ -1006,8 +993,9 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
   if (!listChildren(directory, children, error))
     return false;
 
-  const std::vector<uint16_t> inodes = inodeDirectoryName();
-  const std::vector<uint16_t> directories = directoryInodeDirectoryName();
+  const std::vector<uint16_t> inodes = toUnits(HfsInodeFolderName);
+  const std::vector<uint16_t> directories =
+      toUnits(HfsDirectoryInodeFolderName);
 
   for (const Child &child : children) {
     if (child.record.size() < 88) {
@@ -1016,7 +1004,7 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
     }
 
     // The directories of the inodes of hard links are not part of the tree.
-    if (directory == RootFolderId && child.type == TypeFolder &&
+    if (directory == HfsRootFolderId && child.type == HfsFolderRecord &&
         (child.name == inodes || child.name == directories))
       continue;
 
@@ -1030,7 +1018,7 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
                                  ? toUtf8(child.name)
                                  : prefix + "/" + toUtf8(child.name);
     HfsEntry entry;
-    bool isDirectory = child.type == TypeFolder;
+    bool isDirectory = child.type == HfsFolderRecord;
     bool directoryLink = false;
 
     if (isDirectory) {
@@ -1080,7 +1068,7 @@ bool HfsVolume::walk(HfsVisitor &visitor, std::string &error,
   impl->linkedEntries = 0;
   impl->maxLinkedEntries = maxLinkedEntries;
   bool stop = false;
-  return impl->visitDirectory(RootFolderId, "", visitor, 0, false, stop,
+  return impl->visitDirectory(HfsRootFolderId, "", visitor, 0, false, stop,
                               error);
 }
 

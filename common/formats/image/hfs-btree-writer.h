@@ -46,10 +46,16 @@ public:
   bool add(const std::vector<uint8_t> &key, const std::vector<uint8_t> &data,
            std::string &error);
 
+  // The number of records that have been added.
+  size_t getRecordCount() const { return offsets.size() - 1; }
+
   // The data of the record of the given number, counted from 0, so that
   // values that are known later can be filled in before the tree is read. The
   // pointer is valid until the next add().
   uint8_t *getData(size_t record);
+
+  // The bytes of the records as they are stored in the nodes.
+  uint64_t getRecordBytes() const { return records.size(); }
 
   // Lays out the nodes. No records can be added afterwards.
   bool finish(std::string &error);
@@ -73,7 +79,6 @@ private:
     uint8_t height; // 1 for a leaf
   };
 
-  size_t getRecordCount() const { return offsets.size() - 1; }
   size_t getKeyLength(size_t record) const;
   size_t getIndexRecordSize(size_t keyRecord) const;
   bool layoutLevel(size_t below, size_t count, uint8_t height,
