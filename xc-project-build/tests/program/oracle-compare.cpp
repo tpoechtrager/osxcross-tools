@@ -19,6 +19,8 @@
 
 #include <string>
 
+#include <sys/stat.h>
+
 #include "common/tests/harness/python.h"
 #include "harness/program.h"
 #include "harness/sdk.h"
@@ -430,4 +432,41 @@ TEST("a build is compared with Apple's tree") {
   // The product itself is the same file with the same mode.
   CHECK_NOT_CONTAINS(result.out, "Products/Debug/tool:");
   CHECK_NOT_CONTAINS(result.out, "second build ran");
+}
+
+// The logs can come from Macs of different users, and no file outside of the
+// copy of the project is touched.
+TEST("--build touches only a source of the copy") {
+  const std::string bin = harness::makeFakeToolchain();
+  const std::string oracle = ut::tmpDir() + "/oracle";
+  REQUIRE(ut::makeDirs(oracle + "/projects"));
+  REQUIRE(ut::runProcess({"/bin/cp", "-R", harness::projectDir("tool"),
+                          oracle + "/projects/tool"},
+                         {"PATH=/usr/bin:/bin"})
+              .exitCode == 0);
+  const std::string outside = ut::tmpDir() + "/outside.c";
+  REQUIRE(ut::writeFile(outside, ""));
+  struct stat before;
+  REQUIRE(stat(outside.c_str(), &before) == 0);
+  const std::string log =
+      "Command line invocation:\n    xcodebuild -project tool.xcodeproj "
+      "build\n\nCompileC main.o " +
+      outside +
+      " normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler (in "
+      "target 'tool' from project 'tool')\n    clang\n\n** BUILD SUCCEEDED "
+      "**\n\nexit=0\n";
+  REQUIRE(ut::writeFile(oracle + "/apple/tool/build.txt", log));
+  REQUIRE(ut::writeFile(oracle + "/apple/tool/tree.txt",
+                        "Directory|96|drwxr-xr-x|.|\n"));
+  const ut::RunResult result = ut::runProcess(
+      {harness::requirePython(), "-I",
+       ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
+       oracle, "--xcodebuild", harness::linkPath(), "--no-plan", "--build",
+       "tool"},
+      {"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + ut::tmpDir(),
+       "USER=tester", "TMPDIR=" + ut::tmpDir()});
+  CHECK_NOT_CONTAINS(result.out, "touch outside.c");
+  struct stat after;
+  REQUIRE(stat(outside.c_str(), &after) == 0);
+  CHECK_EQ(after.st_mtime, before.st_mtime);
 }

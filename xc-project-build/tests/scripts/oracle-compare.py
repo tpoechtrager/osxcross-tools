@@ -55,8 +55,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_ORACLE = os.path.join(os.path.dirname(os.path.dirname(ROOT)),
                               "_scratch", "xcodebuild", "oracle")
-# The home directory on the Mac of the measurements. find_mac_home() replaces
-# it, and the paths below it, with the one that the oracle names.
+# The home directory on the Mac of the measurements. use_mac_home() replaces
+# it, and the paths below it, with the one that the measured file names.
 MAC_HOME = "/Users/macuser"
 MAC_WORK = MAC_HOME + "/oc-xcodebuild.noindex/"
 MAC_PROJECTS = MAC_WORK + "projects/"
@@ -117,6 +117,23 @@ def parse_json_settings(text):
         return {}
     return {entry.get("target"): entry.get("buildSettings", {})
             for entry in data if isinstance(entry, dict)}
+
+
+def use_mac_home(*texts):
+    """Takes the paths of the Mac from the first one that the texts name. The
+    logs of an oracle can come from different Macs."""
+    global MAC_HOME, MAC_WORK, MAC_PROJECTS, MAC_DERIVED, MAC_XCODE
+    home = "/Users/macuser"
+    for text in texts:
+        match = re.search(r"(/Users/[^/\s]+)/oc-xcodebuild\.noindex/", text)
+        if match:
+            home = match.group(1)
+            break
+    MAC_HOME = home
+    MAC_WORK = MAC_HOME + "/oc-xcodebuild.noindex/"
+    MAC_PROJECTS = MAC_WORK + "projects/"
+    MAC_DERIVED = MAC_WORK + "dd/"
+    MAC_XCODE = MAC_WORK + "Xcode.app/Contents/Developer/"
 
 
 def normalizer(apple, ours, project_dir, name):
@@ -226,6 +243,7 @@ def compare_project(name, oracle, xcodebuild, report):
         if not os.path.exists(path):
             continue
         apple = read(path)
+        use_mac_home(apple)
         args = invocation(read(os.path.join(apple_dir, "list.txt")))
         if args is None:
             continue
@@ -243,6 +261,7 @@ def compare_project(name, oracle, xcodebuild, report):
         text_path = re.sub(r"\.json$", ".txt", path)
         if not os.path.exists(text_path):
             continue
+        use_mac_home(read(text_path), read(path))
         args = invocation(read(text_path))
         if args is None:
             continue
@@ -407,14 +426,15 @@ def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
             return
         shutil.copytree(os.path.join(projects, directory),
                         os.path.join(root, directory))
+    apple_out = read(os.path.join(cli_dir, case + ".out"))
+    apple_err = read(os.path.join(cli_dir, case + ".err"))
+    use_mac_home(command, apple_out, apple_err)
     rest = rest.replace(MAC_PROJECTS, projects + "/")
     for mac in (MAC_WORK + "cli2", MAC_WORK + "cli"):
         rest = rest.replace(mac, root)
     args = shlex.split(rest)
     out, err, code = run(xcodebuild, args, os.path.join(root, directory))
     apple_code = int(read(os.path.join(cli_dir, case + ".rc")).strip())
-    apple_out = read(os.path.join(cli_dir, case + ".out"))
-    apple_err = read(os.path.join(cli_dir, case + ".err"))
 
     # The Mac of the oracle has no iOS platform support; this host has a
     # destination if xcrun finds the SDK of the scheme.
@@ -880,6 +900,7 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
     project_dir = os.path.join(oracle, "projects", name)
     label = "%s/%s" % (name, file_name)
     apple_text = read(os.path.join(apple_dir, file_name))
+    use_mac_home(apple_text)
     args = invocation(apple_text)
     if args is None:
         return
@@ -1386,6 +1407,7 @@ def compare_build(name, oracle, xcodebuild, report, sdk):
 
 def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
                      apple_log, log_path):
+    use_mac_home(apple_log)
     project = os.path.join(root, "projects", name)
     shutil.copytree(os.path.join(oracle, "projects", name), project)
     workaround = BUILD_WORKAROUNDS.get(name, {"patch": [], "logs": [],
@@ -1661,7 +1683,11 @@ def compare_touch(apple_log, project, mac_dd, our_dd, sdk, xcodebuild):
         return []
     source = sources[0].replace(MAC_PROJECTS.rstrip("/"),
                                 os.path.dirname(project))
-    if not os.path.exists(source):
+    # Only the copy of the project: a path of the log that was not replaced
+    # can name a file of this host.
+    copies = os.path.dirname(project) + os.sep
+    if not os.path.normpath(source).startswith(copies) or \
+            not os.path.exists(source):
         return []
     later = os.stat(source).st_mtime + 100
     os.utime(source, (later, later))
@@ -1676,24 +1702,6 @@ def compare_touch(apple_log, project, mac_dd, our_dd, sdk, xcodebuild):
     if code != 0:
         lines.append("touch: exit code %d" % code)
     return lines
-
-
-def find_mac_home(oracle):
-    """Takes the paths of the Mac from the first one that the oracle names."""
-    global MAC_HOME, MAC_WORK, MAC_PROJECTS, MAC_DERIVED, MAC_XCODE
-    pattern = re.compile(r"(/Users/[^/\s]+)/oc-xcodebuild\.noindex/")
-    for directory, directories, files in os.walk(os.path.join(oracle,
-                                                              "apple")):
-        directories.sort()
-        for file_name in sorted(files):
-            match = pattern.search(read(os.path.join(directory, file_name)))
-            if match:
-                MAC_HOME = match.group(1)
-                MAC_WORK = MAC_HOME + "/oc-xcodebuild.noindex/"
-                MAC_PROJECTS = MAC_WORK + "projects/"
-                MAC_DERIVED = MAC_WORK + "dd/"
-                MAC_XCODE = MAC_WORK + "Xcode.app/Contents/Developer/"
-                return
 
 
 def main():
@@ -1715,7 +1723,6 @@ def main():
     names = options.names or sorted(os.listdir(os.path.join(options.oracle,
                                                             "apple")))
     report = Report(options.verbose)
-    find_mac_home(options.oracle)
 
     xcodebuild = os.path.abspath(options.xcodebuild)
     for name in names:
