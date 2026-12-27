@@ -20,6 +20,11 @@
 #   developer-id-installer  "Developer ID Installer", marker .6.1.14
 #   mac-installer         "3rd Party Mac Developer Installer", marker .6.1.10
 #   profile-signing       the signer of provisioning profiles
+#   ios-profile-signing, mac-profile-signing
+#                         signers in the two forms that Apple's trust
+#                         policies accept for provisioning profiles: the
+#                         names of the iOS signer and of its CA, and the
+#                         marker of the macOS signer below the WWDR CA
 #
 # For each leaf <kind>: <kind>.key, <kind>.pem, <kind>-identity.pem (the
 # key and the chain), <kind>-chain.pem (the issuers) and <kind>.p12 with
@@ -88,6 +93,12 @@ subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid
 certificatePolicies=$apple.5.1
 $apple.6.1.4=critical,ASN1:NULL
+[mac-profile]
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid
+$apple.4.11=critical,ASN1:NULL
 [devid-installer]
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature
@@ -174,13 +185,23 @@ issue mac-installer \
 issue profile-signing \
   "/CN=Test iPhone OS Provisioning Profile Signing/O=Test CA/C=US" leaf root
 
+issue iphone-ca \
+  "/CN=Apple iPhone Certification Authority/O=Test CA/C=US" ca root
+issue ios-profile-signing \
+  "/CN=Apple iPhone OS Provisioning Profile Signing/O=Test CA/C=US" leaf \
+  iphone-ca
+issue mac-profile-signing \
+  "/CN=Test Mac Provisioning Profile Signing/O=Test CA/C=US" mac-profile wwdr
+
 cat wwdr.pem devidca.pem root.pem > chain.pem
 
 for kind in development development-ec distribution iphone-distribution \
-            developer-id developer-id-installer mac-installer profile-signing; do
+            developer-id developer-id-installer mac-installer profile-signing \
+            ios-profile-signing mac-profile-signing; do
   case $kind in
     developer-id|developer-id-installer) intermediate=devidca.pem ;;
     profile-signing) intermediate= ;;
+    ios-profile-signing) intermediate=iphone-ca.pem ;;
     *) intermediate=wwdr.pem ;;
   esac
   # shellcheck disable=SC2086

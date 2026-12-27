@@ -84,7 +84,7 @@ tools of the repository.
 | Path | Contents |
 |---|---|
 | `harness/` | Helpers for codesign: running the program, building Mach-O files and bundles, test certificates. |
-| `scripts/` | `common.sh` for `run.sh`, Python scripts that write fixtures and check signatures independently of codesign, `mkpki.sh` (a test PKI with Apple's kinds of developer certificates), `mkprofile.py` (provisioning profiles signed with it) and `tsa.py` (a time-stamp authority with `openssl ts`, also as a local HTTP service). |
+| `scripts/` | `common.sh` for `run.sh`, Python scripts that write fixtures and check signatures independently of codesign, `mkpki.sh` (a test PKI with Apple's kinds of developer certificates), `common/tests/scripts/mkprofile.py` (provisioning profiles signed with it) and `tsa.py` (a time-stamp authority with `openssl ts`, also as a local HTTP service). |
 
 ## Fuzzing
 

@@ -302,6 +302,7 @@ check_layer codesign/bundle \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify|bundle)"
 check_layer codesign/distribution \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify|bundle|distribution)"
+check_layer codesign/profile "$BASE|$CRYPTO|common/codesign/profile"
 check_layer codesign/ticket "$BASE|$CRYPTO|common/codesign/ticket"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
 # apple-roots/apple-roots.inc is made by apple-roots/fetch-roots.sh,
@@ -342,6 +343,8 @@ check_layer tests/codesign/requirements \
 check_layer tests/codesign/signature \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)|$TESTS"
 check_layer tests/codesign/distribution "$BASE|$CRYPTO|common/codesign|$TESTS"
+check_layer tests/codesign/profile \
+  "$BASE|$CRYPTO|common/codesign/profile|$TESTS"
 check_layer tests/codesign/ticket "$BASE|$CRYPTO|common/codesign/ticket|$TESTS"
 check_layer tests/codesign/verify \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature|verify)|$TESTS"

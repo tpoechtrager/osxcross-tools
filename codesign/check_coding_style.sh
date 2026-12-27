@@ -57,7 +57,7 @@ report() {
 FLAGS=(-std=c++11 -Isrc -I.. -DCODESIGN_VERSION='"0"'
        -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1 -DOSXCROSS_TOOLS_CRYPTO_BUILTIN=1
        -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"openssl"')
-TEST_FLAGS=("${FLAGS[@]}" -Itests -I.. -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
+TEST_FLAGS=("${FLAGS[@]}" -Itests -I.. -DUT_SOURCE_DIR='"x"' -DUT_COMMON_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources
 # that include them.

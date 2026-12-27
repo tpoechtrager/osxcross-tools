@@ -11,13 +11,13 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
-// Provisioning profiles: tests/scripts/mkprofile.py, and what codesign does
-// with a profile in a bundle. Measured with Apple's codesign on macOS 26:
+// Provisioning profiles: common/tests/scripts/mkprofile.py, and what codesign
+// does with a profile in a bundle. Measured with Apple's codesign on macOS 26:
 // it seals embedded.mobileprovision (iOS) and
-// Contents/embedded.provisionprofile (macOS) as resources and does not
-// read them. A profile that is not one, an expired one and entitlements
-// that the profile does not allow all sign and verify; a changed profile
-// breaks the seal.
+// Contents/embedded.provisionprofile (macOS) as resources and does not read
+// them. A profile that is not one, an expired one and entitlements that the
+// profile does not allow all sign and verify; a changed profile breaks the
+// seal.
 
 #include <string>
 
@@ -38,7 +38,7 @@ std::string makeProfile(const std::string &pki, const std::string &name,
   const std::string path = ut::tmpDir() + "/" + name;
   std::vector<std::string> command = {
       harness::requirePython(), "-I",
-      ut::sourceDir() + "/tests/scripts/mkprofile.py", "--out", path,
+      std::string(UT_COMMON_DIR) + "/tests/scripts/mkprofile.py", "--out", path,
       "--signer", pki + "/profile-signing-identity.pem", "--team",
       "TEAM123456", "--openssl", harness::requireOpenSSL()};
   command.insert(command.end(), options.begin(), options.end());

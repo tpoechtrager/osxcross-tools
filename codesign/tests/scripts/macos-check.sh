@@ -356,7 +356,7 @@ entitlements() {
 }
 
 profile() {
-  python3 -I "$root/tests/scripts/mkprofile.py" \
+  python3 -I "$root/../common/tests/scripts/mkprofile.py" \
     --signer "$dir/pki/profile-signing-identity.pem" --team TEAM123456 \
     "$@" || exit 1
 }

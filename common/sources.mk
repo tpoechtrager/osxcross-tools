@@ -149,6 +149,7 @@ MODULE_SRCS_codesign = \
   codesign/distribution/code.cpp \
   codesign/distribution/entitlements.cpp \
   codesign/distribution/report.cpp \
+  codesign/profile/profile.cpp \
   codesign/requirements/requirements.cpp \
   codesign/signature/code-directory.cpp \
   codesign/signature/constraints.cpp \
