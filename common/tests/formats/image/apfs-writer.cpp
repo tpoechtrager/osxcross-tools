@@ -22,7 +22,11 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
+#include "common/formats/compress/sink.h"
 #include "common/formats/image/apfs/volume.h"
+#include "common/formats/image/gpt-writer.h"
+#include "common/formats/image/udif-writer.h"
+#include "common/formats/image/udif.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
@@ -373,4 +377,27 @@ TEST("what ApfsWriter passes on") {
   CHECK_CONTAINS(refusal(many, options), "bytes of memory");
   options.metadataLimit = 2000000;
   CHECK(writer.build(many.entries, options, error));
+}
+
+TEST("an image of an APFS container does not depend on the threads") {
+  Input tree;
+  tree.addFile("data", 5000000);
+  ApfsWriter writer;
+  std::string error;
+  REQUIRE(writer.build(tree.entries, makeOptions(), error));
+  image::Disk disk;
+  REQUIRE(image::layOutDisk(writer.getDiskVolume(), image::LAYOUT_GPT, 0,
+                            image::GptIds(), disk, error));
+  Bytes images[2];
+
+  for (int i = 0; i < 2; ++i) {
+    image::UdifWriterOptions options;
+    options.compression = image::UDIF_ZLIB;
+    options.threads = i == 0 ? 1 : 8;
+    compress::MemorySink sink;
+    REQUIRE(image::writeUdif(disk, options, sink, error));
+    images[i] = sink.bytes;
+  }
+
+  CHECK(images[0] == images[1]);
 }
