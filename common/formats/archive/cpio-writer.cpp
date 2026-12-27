@@ -19,6 +19,9 @@ namespace archive {
 
 namespace {
 
+// The name of the entry that ends an archive.
+const char *const TrailerName = "TRAILER!!!";
+
 // Appends 'value' as 'width' octal digits.
 bool appendOctal(std::string &header, uint64_t value, int width) {
   if (width * 3 < 64 && value >> (width * 3) != 0)
@@ -43,6 +46,16 @@ bool CpioWriter::put(const uint8_t *data, size_t size, std::string &error) {
 }
 
 bool CpioWriter::addEntry(const CpioEntry &entry, std::string &error) {
+  // Readers would take it for the end of the archive.
+  if (entry.name == TrailerName) {
+    error = std::string("the cpio name '") + TrailerName + "' is reserved";
+    return false;
+  }
+
+  return writeHeader(entry, error);
+}
+
+bool CpioWriter::writeHeader(const CpioEntry &entry, std::string &error) {
   if (dataLeft != 0) {
     error = "the data of a cpio entry is not complete";
     return false;
@@ -92,11 +105,12 @@ bool CpioWriter::writeData(const uint8_t *data, size_t size,
 
 bool CpioWriter::finish(std::string &error) {
   CpioEntry trailer;
-  trailer.name = "TRAILER!!!";
-  trailer.ino = nextInode;
+  trailer.name = TrailerName;
+  // The largest number of six octal digits has no successor.
+  trailer.ino = std::min<uint64_t>(nextInode, 0777777);
   trailer.nlink = 1;
 
-  if (!addEntry(trailer, error))
+  if (!writeHeader(trailer, error))
     return false;
 
   static const uint8_t Zeros[512] = {0};

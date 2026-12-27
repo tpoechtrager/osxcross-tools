@@ -132,11 +132,37 @@ TEST("the padding elsewhere does not depend on the rule") {
   }
 }
 
-TEST("the largest inode leaves no number for the trailer") {
+TEST("the trailer takes the largest inode if it has no successor") {
   compress::MemorySink sink;
   archive::CpioWriter writer(sink);
   std::string error;
   REQUIRE(writer.addEntry(entry("a", 0100644, 0777777, 0), error));
-  CHECK(!writer.finish(error));
-  CHECK_CONTAINS(error, "TRAILER!!!");
+  REQUIRE(writer.finish(error));
+
+  const std::string bytes(sink.bytes.begin(), sink.bytes.end());
+  const size_t trailer = bytes.find("TRAILER!!!");
+  REQUIRE(trailer != std::string::npos);
+  CHECK_EQ(bytes.substr(trailer - 76 + 12, 6), "777777");
+}
+
+TEST("the name of the trailer is refused for an entry") {
+  compress::MemorySink sink;
+  archive::CpioWriter writer(sink);
+  std::string error;
+  CHECK(!writer.addEntry(entry("TRAILER!!!", 0100644, 0, 0), error));
+  CHECK_EQ(error, "the cpio name 'TRAILER!!!' is reserved");
+  CHECK(sink.bytes.empty());
+
+  // Longer names are ordinary ones.
+  REQUIRE(writer.addEntry(entry("./TRAILER!!!", 0100644, 1, 0), error));
+  REQUIRE(writer.addEntry(entry("dir/TRAILER!!!", 0100644, 2, 0), error));
+  REQUIRE(writer.addEntry(entry("last", 0100644, 3, 0), error));
+  REQUIRE(writer.finish(error));
+
+  Collector collector;
+  archive::CpioReader reader(collector);
+  REQUIRE(reader.feed(sink.bytes.data(), sink.bytes.size(), error));
+  CHECK(reader.finished());
+  REQUIRE(collector.entries.size() == 3u);
+  CHECK_EQ(collector.entries[2].name, "last");
 }

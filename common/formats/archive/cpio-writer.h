@@ -45,14 +45,17 @@ public:
         nextInode(0) {}
 
   // Fails, with the reason in 'error', also if the data of the entry before
-  // is not complete or the output cannot be written.
+  // is not complete, the output cannot be written or the name is that of
+  // the trailer, "TRAILER!!!".
   bool addEntry(const CpioEntry &entry, std::string &error);
   bool writeData(const uint8_t *data, size_t size, std::string &error);
 
-  // The inode of the trailer is one more than the largest of the entries.
+  // The inode of the trailer is one more than the largest of the entries, or
+  // 0777777 if that is the largest.
   bool finish(std::string &error);
 
 private:
+  bool writeHeader(const CpioEntry &entry, std::string &error);
   bool put(const uint8_t *data, size_t size, std::string &error);
 
   compress::Sink &output;
