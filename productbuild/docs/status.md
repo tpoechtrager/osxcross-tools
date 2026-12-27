@@ -11,6 +11,7 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | `--product` | ⚠️ | predicates: comparisons, `AND`, `OR`, `NOT` and lists only |
 | `--identifier`, `--version`, `--ui` | ✅ | |
 | `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | not yet compared with Apple's `productbuild` |
+| `--timestamp=<url>` | ✅ | extension, with `http://` or `https://` |
 | `--distribution`, `--package-path`, `--resources` | ✅ | |
 | `--scripts` | ✅ | |
 | `--component`, `--root` | ✅ | |

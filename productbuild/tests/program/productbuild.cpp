@@ -22,6 +22,10 @@
 #include "common/formats/package/component-package.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/package-check.h"
+#include "common/tests/harness/openssl.h"
+#include "common/tests/harness/timestamps.h"
+#include "common/tests/harness/web-server.h"
+#include "common/tls/tls.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -481,6 +485,63 @@ TEST("--sign signs the product with an installer identity") {
                 "Nobody", setup.output});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "Could not find appropriate signing identity");
+}
+
+TEST("a time-stamp service of the user, with http and https") {
+  const std::string openssl = harness::requireOpenSSL();
+  const Setup setup;
+  const std::string pki = harness::makeApplePKI();
+  const std::string keychain = setup.dir + "/keychain";
+  REQUIRE(ut::makeDirs(keychain));
+  REQUIRE(ut::writeFile(keychain + "/installer.pem",
+                        read(pki + "/developer-id-installer-identity.pem")));
+  const std::string tsa = harness::makeTestTSA();
+  const auto sign = [&](const std::string &url) {
+    unlink(setup.output.c_str());
+    return run({"--package", setup.a, "--keychain", keychain,
+                "--sign", "Installer", "--timestamp=" + url, setup.output});
+  };
+  const auto hasTimestamp = [&]() {
+    const util::Bytes data = util::toBytes(read(setup.output));
+    const archive::MemorySource source(data);
+    archive::XarReader reader;
+    archive::XarSignatureDetail detail;
+    std::string error;
+    REQUIRE(reader.open(source, error));
+    archive::inspectXarSignature(
+        reader,
+        archive::getInstallerTrust(static_cast<int64_t>(time(nullptr)), {}),
+        detail, error);
+    return detail.cmsValid && detail.timestamp != 0;
+  };
+
+  {
+    harness::TestTSAServer server(tsa, "reply");
+    CHECK_EQ(sign(server.getURL()).status, 0);
+    CHECK(hasTimestamp());
+  }
+
+  if (tls::getBackends().empty())
+    SKIP("built without TLS");
+
+  const std::string web = harness::makeWebPKI();
+  const std::string mode = "tsa:" + tsa + ":" + openssl;
+  ut::ScopedEnv proxy("https_proxy", nullptr);
+  ut::ScopedEnv upperProxy("HTTPS_PROXY", nullptr);
+  harness::WebServer server(mode, web + "/good.pem");
+
+  {
+    ut::ScopedEnv roots("SSL_CERT_FILE", (web + "/other-ca.pem").c_str());
+    const harness::Result result = sign(server.getURL("/ts"));
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "the certificate of the server is not valid");
+    CHECK(!ut::pathExists(setup.output));
+  }
+
+  ut::ScopedEnv roots("SSL_CERT_FILE", (web + "/ca.pem").c_str());
+  CHECK_EQ(sign(server.getURL("/ts")).status, 0);
+  CHECK(hasTimestamp());
+  CHECK_CONTAINS(server.getRequest(), "POST /ts HTTP/1.1\n");
 }
 
 TEST("the output must not replace a file that is read, and the signing files "

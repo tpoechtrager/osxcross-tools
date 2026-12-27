@@ -25,6 +25,7 @@
 #include "common/formats/package/paths.h"
 #include "common/formats/package/scripts.h"
 #include "common/formats/package/signing.h"
+#include "common/tls/tls.h"
 #include "program/compression.h"
 #include "program/identity.h"
 #include "program/messages.h"
@@ -179,6 +180,7 @@ package::SigningRequest makeSigningRequest(const Options &options,
       "OSXCROSS_TOOLS_PKGBUILD_PASSWORD_FILE";
   request.timestampVariable = "OSXCROSS_TOOLS_PKGBUILD_TIMESTAMP_URL";
   request.signingTime = time;
+  request.connector = &tls::getConnector();
   return request;
 }
 

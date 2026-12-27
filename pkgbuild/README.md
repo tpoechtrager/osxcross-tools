@@ -99,7 +99,9 @@ version up by one. Options that are given win.
 The password of the file is asked for, or comes from `OSXCROSS_TOOLS_PKGBUILD_PASSWORD` or  
 `OSXCROSS_TOOLS_PKGBUILD_PASSWORD_FILE` (extension).  
 The signature gets a time stamp from Apple unless `--timestamp=none` is given.  
-`--timestamp=<url>` or `OSXCROSS_TOOLS_PKGBUILD_TIMESTAMP_URL` names another server (extension).
+`--timestamp=<url>` or `OSXCROSS_TOOLS_PKGBUILD_TIMESTAMP_URL` names another server (extension).  
+The URL starts with `http://` or `https://`. For `https`, the same rules apply  
+[as for codesign](../codesign/docs/identities.md#timestamps).
 
 A downloaded installer that is not signed with a Developer ID certificate and notarized is  
 blocked by macOS at first.

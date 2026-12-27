@@ -22,6 +22,9 @@ Variables:
                                     (see ../Makefile)
   ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see
   OPENSSL_LIBS, BUILTIN, CRYPTO     ../../common/crypto/crypto.mk)
+  ENABLE_MBEDTLS, SYSTEM_MBEDTLS,   the TLS backends (see
+  SYSTEM_MBEDTLS_CFLAGS,            ../../common/tls/tls.mk)
+  SYSTEM_MBEDTLS_LIBS, MBEDTLS_SOURCE
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
   V=1                               print the whole compiler commands
                                     (also set by --verbose)
@@ -74,7 +77,9 @@ setupEnvironment() {
   for var in CXX CC XZ_SOURCE LIBDEFLATE_SOURCE BZIP2_SOURCE LZFSE \
              LZFSE_SOURCE SYSTEM_LZMA SYSTEM_LIBDEFLATE SYSTEM_BZIP2 \
              SYSTEM_LZFSE SANITIZE OPTIMIZE PYTHON V \
-             ENABLE_OPENSSL OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO; do
+             ENABLE_OPENSSL OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO \
+             ENABLE_MBEDTLS SYSTEM_MBEDTLS SYSTEM_MBEDTLS_CFLAGS \
+             SYSTEM_MBEDTLS_LIBS MBEDTLS_SOURCE; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

@@ -65,7 +65,7 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
-COMMON_MODULES = formats
+COMMON_MODULES = formats tls
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
 COMMON_PCH = $(PCH)
@@ -73,6 +73,7 @@ include $(COMMON)/library.mk
 
 .PHONY: all install check clean FORCE
 all: $(ROOT)/productbuild$(EXE)
+	$(TLS_NOTICE)
 
 include $(COMMON)/build-info.mk
 
@@ -99,8 +100,8 @@ $(OBJ_ROOT)/.link$(EXE): FORCE
 
 $(ROOT)/productbuild$(EXE): $(OBJS) $(COMMON_LIBS) $(OBJ_ROOT)/.link$(EXE)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
-	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

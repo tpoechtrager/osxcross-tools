@@ -88,7 +88,7 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
-COMMON_MODULES = formats
+COMMON_MODULES = formats tls
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk
@@ -151,7 +151,8 @@ endif
 # library of another configuration, such as LZFSE=1, is in another directory
 # and may be older than the program). The file is not in obj/<target>/: the
 # test program of another target has the same path.
-$(OBJ_ROOT)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS)
+$(OBJ_ROOT)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS) \
+  $(COMMON_LIB_LIBS) $(LDFLAGS)
 $(OBJ_ROOT)/.objects: FORCE
 	@mkdir -p $(OBJ_ROOT)
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
@@ -159,9 +160,8 @@ $(OBJ_ROOT)/.objects: FORCE
 
 $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ_ROOT)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
-	  $(COMMON_LIB_LIBS) \
-	  $(PLATFORM_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
 check: all
 	$(TEST_BIN)
