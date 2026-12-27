@@ -24,20 +24,32 @@ namespace {
 
 std::string describe(int number) { return platform::getErrorMessage(number); }
 
-// Whether 'path', also through symbolic links, is one of the 'inputs'.
-bool isOneOf(const std::string &path,
-             const std::vector<std::pair<uint64_t, uint64_t> > &inputs) {
+// Fails if 'path', also through symbolic links, is one of the 'inputs', or if
+// that cannot be told.
+bool isNoInput(const std::string &path,
+               const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
+               std::string &error) {
   platform::FileInfo info;
 
-  if (!platform::getFileInfo(path, true, info))
-    return false;
+  if (inputs.empty())
+    return true;
 
-  for (const std::pair<uint64_t, uint64_t> &input : inputs) {
-    if (input.first == info.device && input.second == info.file)
+  if (!platform::getFileInfo(path, true, info)) {
+    if (errno == ENOENT)
       return true;
+
+    error = "cannot examine '" + path + "': " + describe(errno);
+    return false;
   }
 
-  return false;
+  for (const std::pair<uint64_t, uint64_t> &input : inputs) {
+    if (input.first == info.device && input.second == info.file) {
+      error = "'" + path + "' is the input";
+      return false;
+    }
+  }
+
+  return true;
 }
 
 } // unnamed namespace
@@ -78,10 +90,8 @@ bool OutputFile::open(
   }
 
   // What it refers to, which the input must not be.
-  if (isOneOf(destination, inputs)) {
-    error = "'" + destination + "' is the input";
+  if (!isNoInput(destination, inputs, error))
     return false;
-  }
 
   const std::string directory = getDirName(destination);
   const std::string name = getBaseName(destination);
@@ -135,8 +145,7 @@ bool OutputFile::commit(std::string &error,
 
   // Since open(), an input may have been moved there, and a long time may
   // have passed since the last write.
-  if (isOneOf(destination, inputs)) {
-    error = "'" + destination + "' is the input";
+  if (!isNoInput(destination, inputs, error)) {
     abandon();
     return false;
   }

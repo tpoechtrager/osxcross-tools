@@ -202,6 +202,25 @@ TEST("an input that is moved to the destination is not replaced") {
   CHECK_EQ(namesIn(dir), std::vector<std::string>(1, "out"));
 }
 
+TEST("a destination that cannot be examined is not taken for another file") {
+  const std::string dir = dirOf("output-loop");
+  const std::vector<std::pair<uint64_t, uint64_t> > inputs(
+      1, std::make_pair(uint64_t(0), uint64_t(0)));
+  const std::string loop = dir + "/loop";
+  REQUIRE(ut::makeSymlink("loop", loop));
+  std::string error;
+  util::OutputFile file;
+  CHECK(!file.open(loop, true, inputs, error));
+  CHECK_CONTAINS(error, "cannot examine");
+
+  // Also when it appears after open().
+  REQUIRE(file.open(dir + "/out", true, inputs, error));
+  REQUIRE(ut::makeSymlink("out", dir + "/out"));
+  CHECK(!file.commit(error));
+  CHECK_CONTAINS(error, "cannot examine");
+  CHECK_EQ(namesIn(dir).size(), 2u);
+}
+
 TEST("nothing is committed while a signal is held back") {
   const std::string dir = dirOf("output-signal");
   REQUIRE(ut::writeFile(dir + "/out", "old"));
