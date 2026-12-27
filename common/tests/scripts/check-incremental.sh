@@ -20,7 +20,8 @@ jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 if command -v gmake >/dev/null 2>&1; then gnuMake=gmake; else gnuMake=make; fi
 
 tools="codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil"
-tools="$tools csreq notarytool"
+tools="$tools pkgbuild productbuild csreq notarytool hdiutil"
+toolCount=$(set -- $tools && echo $#)
 
 command -v "${cxx%% *}" >/dev/null 2>&1 || {
   echo "check-incremental.sh: no compiler $cxx" >&2
@@ -237,7 +238,7 @@ if command -v git >/dev/null 2>&1; then
     git -c user.name=test -c user.email=test@example.com \
       commit -q -m test) || exit 1
   build
-  expect "a new commit: one file of each tool" 8 "$all"
+  expect "a new commit: one file of each tool" "$toolCount" "$all"
   for tool in $tools; do
     case $("$src/$tool/$tool" --version) in
     "OSXCross $tool "????????" (built "*"/commit/"*) ;;
@@ -250,7 +251,7 @@ if command -v git >/dev/null 2>&1; then
   rm -rf "$src/.git"
   change
   build
-  expect "without the commit again" 8 "$all"
+  expect "without the commit again" "$toolCount" "$all"
 fi
 
 change
@@ -384,10 +385,13 @@ runFake() {
 # program: after another target it has to be linked again.
 for program in xc-sdk-gen/xc-sdk-gen xc-unpack/xc-unpack \
   productsign/productsign pkgutil/pkgutil csreq/csreq \
-  notarytool/notarytool \
+  notarytool/notarytool hdiutil/hdiutil pkgbuild/pkgbuild \
+  productbuild/productbuild \
   xc-sdk-gen/tests/obj/unit-tests xc-unpack/tests/obj/unit-tests \
   productsign/tests/obj/unit-tests pkgutil/tests/obj/unit-tests \
-  csreq/tests/obj/unit-tests common/obj/unit-tests; do
+  csreq/tests/obj/unit-tests hdiutil/tests/obj/unit-tests \
+  pkgbuild/tests/obj/unit-tests productbuild/tests/obj/unit-tests \
+  common/obj/unit-tests; do
   case $program in
   */obj/unit-tests) dir=${program%/obj/unit-tests} ;;
   *) dir=${program%/*} ;;
