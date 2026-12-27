@@ -71,6 +71,53 @@ public:
   std::string hosts;
 };
 
+// Stands for a connection that breaks while the request is written, with a
+// response that has arrived before.
+class BreakingConnector : public FakeConnector {
+public:
+  explicit BreakingConnector(const std::string &response)
+      : response(response) {}
+
+  http::Result connect(platform::Connection &, const std::string &,
+                       http::Clock::time_point,
+                       std::unique_ptr<http::Stream> &stream,
+                       std::string &) override {
+    stream.reset(new BreakingStream(response));
+    return http::RESULT_OK;
+  }
+
+private:
+  class BreakingStream : public http::Stream {
+  public:
+    explicit BreakingStream(const std::string &response)
+        : response(response) {}
+
+    http::Result read(char *buffer, size_t size, size_t &count,
+                      http::Clock::time_point, std::string &) override {
+      count = response.copy(buffer, size);
+      response.erase(0, count);
+      return http::RESULT_OK;
+    }
+
+    http::Result write(const char *, size_t size, http::Clock::time_point,
+                       std::string &error) override {
+      written += size;
+      error = "broken pipe";
+      return written < 100000 ? http::RESULT_OK : http::RESULT_FAILED;
+    }
+
+    http::Result close(http::Clock::time_point, std::string &) override {
+      return http::RESULT_OK;
+    }
+
+  private:
+    std::string response;
+    size_t written = 0;
+  };
+
+  const std::string response;
+};
+
 // 'size' bytes in parts of odd sizes.
 class PatternSource : public http::BodySource {
 public:
@@ -401,6 +448,45 @@ TEST("a server that answers before the end of the request") {
     CHECK_EQ(response.status, 403);
   else
     CHECK_CONTAINS(error, "cannot send the request: ");
+}
+
+TEST("only a refusal counts if the request was not sent as a whole") {
+  ut::ScopedEnv list("no_proxy", "*");
+  harness::WebServer server("silent");
+  const struct {
+    const char *status;
+    http::Result result;
+  } cases[] = {
+      {"200", http::RESULT_FAILED},
+      {"204", http::RESULT_FAILED},
+      {"307", http::RESULT_OK},
+      {"403", http::RESULT_OK},
+      {"503", http::RESULT_OK},
+  };
+
+  for (const auto &test : cases) {
+    ut::Context context(test.status);
+    BreakingConnector connector("HTTP/1.1 " + std::string(test.status) +
+                                " Status\r\nContent-Length: 0\r\n\r\n");
+    PatternSource source(1000 * 1000);
+    http::Request request;
+    http::Response response;
+    std::string error;
+    request.method = "PUT";
+    request.url = parse("https://localhost:" + server.getPort() + "/");
+    request.source = &source;
+    request.sourceSize = source.left;
+    CHECK_EQ(http::send(request, &connector, after(20), response, error),
+             test.result);
+    CHECK(response.wasSent);
+
+    if (test.result == http::RESULT_OK) {
+      CHECK_EQ(std::to_string(response.status), test.status);
+    } else {
+      CHECK_EQ(response.status, 0);
+      CHECK_EQ(error, "cannot send the request: broken pipe");
+    }
+  }
 }
 
 TEST("https without TLS, and with an IP address") {

@@ -93,9 +93,10 @@ struct Request {
 // Sends the request and reads the response. 'deadline' is the end time of the
 // whole exchange, without the name resolution. 'connector' makes the TLS of
 // https and may be null without it; then https is an error. RESULT_OK means a
-// complete response, with any status. 'error' names the host if the connection
-// failed. After a failure, response.wasSent tells whether the server may have
-// acted on the request.
+// complete response, with any status. If the request could not be sent as a
+// whole, only a response that is no success (2xx) counts. 'error' names the
+// host if the connection failed. After a failure, response.wasSent tells
+// whether the server may have acted on the request.
 Result send(const Request &request, Connector *connector,
             Clock::time_point deadline, Response &response,
             std::string &error);

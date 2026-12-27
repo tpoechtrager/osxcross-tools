@@ -533,6 +533,14 @@ Result send(const Request &request, Connector *connector,
   if (readResult != RESULT_OK)
     return readResult;
 
+  // Success for a part of the request is no success of the request.
+  if (result != RESULT_OK && response.status / 100 == 2) {
+    response = Response();
+    response.wasSent = true;
+    error = writeError;
+    return result;
+  }
+
   // The response is complete, whatever happens to the connection now.
   std::string ignored;
   stream->close(std::min(deadline, Clock::now() + std::chrono::seconds(1)),
