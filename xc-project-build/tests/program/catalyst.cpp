@@ -382,3 +382,16 @@ TEST("catalyst: what a scheme with several targets is built for") {
   CHECK(!isCatalyst("runTool"));
   CHECK(isCatalyst("runApp"));
 }
+
+// As Xcode 27.3: without a destination, archive and install take iOS.
+TEST("catalyst: archive and install without a destination") {
+  for (const char *action : {"archive", "install"}) {
+    ut::Context context(action);
+    CHECK_NOT_CONTAINS(dryRun({"-scheme", "capp", action}), "macabi");
+    CHECK_CONTAINS(dryRun({"-scheme", "capp", "-sdk", "macosx", action}),
+                   "macabi");
+    CHECK_CONTAINS(dryRun({"-scheme", "capp", "-destination",
+                           "generic/platform=macOS", action}),
+                   "macabi");
+  }
+}

@@ -56,6 +56,8 @@ As with Xcode, such a project builds for Mac Catalyst if you give `-scheme` and 
 or `platform=macOS`, and it has no native macOS destination. With several targets in a scheme, the  
 program that the scheme runs decides. Without one, a target of the scheme that builds natively for  
 macOS goes first.  
+`archive` and `install` without `-destination` build such a project for iOS; add  
+`-destination 'generic/platform=macOS'` for Mac Catalyst.  
 A dependency without `SUPPORTS_MACCATALYST` is built for iOS, with a warning.
 
 As with Xcode, the products have the hardened runtime. A program that is signed ad hoc then cannot  

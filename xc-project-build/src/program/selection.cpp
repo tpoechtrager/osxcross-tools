@@ -158,10 +158,10 @@ bool prefersCatalyst(const Selection &selection) {
   return catalyst;
 }
 
-// True if -sdk or SDKROOT= on the command line names no SDK or that of
-// macOS. Another SDK is not built for Mac Catalyst without a destination,
-// that of macOS is (measured with Xcode 27.3).
-bool allowsCatalyst(const Selection &selection) {
+// The SDK that -sdk or SDKROOT= on the command line names.
+enum GivenSDK { NO_SDK, MACOS_SDK, OTHER_SDK };
+
+GivenSDK getGivenSDK(const Selection &selection) {
   for (auto it = selection.commandLineSettings.rbegin();
        it != selection.commandLineSettings.rend(); ++it) {
     if (it->first != "SDKROOT")
@@ -170,10 +170,12 @@ bool allowsCatalyst(const Selection &selection) {
     sdk::SDK found;
     std::string error;
     return sdk::findSDK(it->second, found, error) &&
-           std::string(found.platform->name) == "macosx";
+                   std::string(found.platform->name) == "macosx"
+               ? MACOS_SDK
+               : OTHER_SDK;
   }
 
-  return true;
+  return NO_SDK;
 }
 
 std::string join(const std::vector<std::string> &items) {
@@ -403,7 +405,12 @@ bool selectTargets(const Options &options,
       return false;
     }
 
-    request.catalyst = allowsCatalyst(selection) && prefersCatalyst(selection);
+    // Without a destination, only -sdk or SDKROOT= of a macOS SDK leave the
+    // choice to the project, and the actions that install take it for iOS
+    // without one (measured with Xcode 27.3).
+    const GivenSDK given = getGivenSDK(selection);
+    request.catalyst = (given == MACOS_SDK || (given == NO_SDK && !installs)) &&
+                       prefersCatalyst(selection);
 
     return true;
   }
