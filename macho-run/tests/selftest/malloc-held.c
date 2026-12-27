@@ -330,11 +330,27 @@ static int aborts(void* p) {
   return 0;
 }
 
-/* free with the heap checks finds a header that is damaged in one bit. Only another valid size of the block goes
-   unnoticed: the capacity of another class, or other pages of a large block. */
+/* Whether N can be the first word of the header of a block of malloc: the capacity of a class, and above 32768 bytes on
+   64-bit targets also the size for malloc_size, in units of 16 bytes from bit 32 on, with bit 3 set. */
+static int is_size(size_t n) {
+#ifdef __LP64__
+  if (n >> 32) {
+    size_t cap = (unsigned)n & ~15u, use = (n >> 32) << 4;
+
+    return (n & 15) == 8 && cap > 32768 && !(cap & (cap - 1)) && use > cap / 2 && use <= cap &&
+           !(use & ((size_t)getpagesize() - 1));
+  }
+  if (n > 32768)
+    return 0;
+#endif
+  return !(n & 15) && malloc_good_size(n) == n;
+}
+
+/* free with the heap checks finds a header that is damaged in one bit, unless it is the header of a block of another
+   size then. */
 static void damaged_headers(void) {
   static const size_t requests[] = {16, 112, 512, 1040, 20000, 32768, 40000, 131072, 200000, (size_t)3 << 20};
-  enum { BITS = 8 * sizeof(size_t), LP64 = BITS == 64 };
+  enum { BITS = 8 * sizeof(size_t) };
 
   CHECK(signal(SIGABRT, on_signal) != SIG_ERR && signal(SIGSEGV, on_signal) != SIG_ERR);
   for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++)
@@ -342,16 +358,13 @@ static void damaged_headers(void) {
       void* p;
       CHECK(posix_memalign(&p, (size_t)align, requests[i]) == 0);
       size_t* header = (size_t*)((char*)p - 16);
-      int large = LP64 && requests[i] > 32768;
-      int own = header[0] & 2; /* a header for the alignment: nothing in it can change */
-      int first = own ? BITS : large ? 40 : 4, end = large ? 64 : 31;
+      int own = header[0] & 2; /* a header for the alignment: no bit in it can change */
 
       CHECK(align == 4096 || !own);
+      CHECK(own || is_size(header[0]));
       for (int bit = 0; bit < 2 * BITS; bit++) {
-        if (bit >= first && bit < end)
-          continue;
         header[bit / BITS] ^= (size_t)1 << bit % BITS;
-        if (!aborts(p)) {
+        if ((own || bit >= BITS || !is_size(header[0])) && !aborts(p)) {
           fprintf(stderr, "size %zu, alignment %d: bit %d\n", requests[i], align, bit);
           CHECK(!"found");
         }

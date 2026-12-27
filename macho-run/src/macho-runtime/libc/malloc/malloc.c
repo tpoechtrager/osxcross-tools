@@ -406,7 +406,7 @@ static void check_header(const struct blk* b) {
   if (b->size & BLK_ALIGNED) {
     const struct blk* real = b->next;
 
-    if ((uintptr_t)real < heap_lo || real >= b || (real->size & BLK_ALIGNED))
+    if ((uintptr_t)real < __atomic_load_n(&heap_lo, __ATOMIC_RELAXED) || real >= b || (real->size & BLK_ALIGNED))
       abort();
     if (!(real->size & BLK_FREE) && b->size != ((blk_usable(real) - (size_t)((const char*)b - (const char*)real)) | BLK_ALIGNED))
       abort();
