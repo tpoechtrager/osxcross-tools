@@ -47,6 +47,9 @@ public:
       return false;
     }
 
+    if (isSecret(info, tree.root))
+      return false;
+
     return true;
   }
 
@@ -73,6 +76,9 @@ public:
       error = "too many entries";
       return STOP;
     }
+
+    if (isSecret(info, tree.root + "/" + info.path))
+      return STOP;
 
     if (rules.accept) {
       std::string reason;
@@ -163,6 +169,16 @@ private:
         between = true;
 
     return between;
+  }
+
+  // Sets the refusal for a file of TreeRules::secrets.
+  bool isSecret(const platform::TreeEntry &info, const std::string &path) {
+    if (!containsFile(rules.secrets, info.device, info.file))
+      return false;
+
+    refusal = "'" + printablePath(path) +
+              "' is read to sign the package and cannot be part of it";
+    return true;
   }
 
   bool isFiltered(const std::string &path) const {

@@ -44,3 +44,5 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | Output is a symbolic link | followed | error |
 | Order of the files | that of the disk | sorted by name |
 | `SOURCE_DATE_EPOCH` (extension) | ignored | used |
+| Output is the identity, keychain, password file or another file that is read | not measured | error |
+| Identity, keychain or password file among the packed files | not measured | error |

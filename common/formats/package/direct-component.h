@@ -54,14 +54,16 @@ enum DirectResult {
 
 // Reads the bundle at 'path', which is installed into the folder that holds
 // it.
+// 'secrets' as TreeRules has them.
 DirectResult readDirectComponent(const std::string &path,
                                  DirectComponent &component,
-                                 std::string &error);
+                                 std::string &error,
+                                 const FileList &secrets = FileList());
 
 // Reads the folder 'path'. Its name is the identifier, and it is installed
 // without an install location.
 bool readDirectRoot(const std::string &path, DirectComponent &component,
-                    std::string &error);
+                    std::string &error, const FileList &secrets = FileList());
 
 } // namespace package
 

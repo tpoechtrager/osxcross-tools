@@ -27,8 +27,10 @@ bool isInstallerCertificate(const x509::Certificate &leaf) {
          leaf.extendedKeyUsages.count("1.2.840.113635.100.4.9") != 0;
 }
 
-LookupPolicy getPolicy(const InstallerRequest &request) {
+LookupPolicy getPolicy(const InstallerRequest &request,
+                       std::vector<std::string> &filesRead) {
   LookupPolicy policy;
+  policy.filesRead = &filesRead;
   policy.passwordVariable = request.passwordVariable;
   policy.passwordFileVariable = request.passwordFileVariable;
   policy.isEligible = isInstallerCertificate;
@@ -40,7 +42,8 @@ LookupPolicy getPolicy(const InstallerRequest &request) {
 // far as it does not have them already.
 bool addCertificates(const InstallerRequest &request,
                      const std::vector<std::string> &keychains,
-                     x509::Identity &identity, std::string &error) {
+                     x509::Identity &identity,
+                     std::vector<std::string> &filesRead, std::string &error) {
   std::vector<x509::Certificate> found;
 
   for (const std::string &name : request.certificates) {
@@ -50,8 +53,9 @@ bool addCertificates(const InstallerRequest &request,
       inChain = inChain || util::asciiLower(certificate.commonName) ==
                                util::asciiLower(name);
 
-    if (!inChain && !findCertificates(name, keychains, getPolicy(request),
-                                      found, error))
+    if (!inChain && !findCertificates(name, keychains,
+                                      getPolicy(request, filesRead), found,
+                                      error))
       return false;
   }
 
@@ -77,8 +81,11 @@ bool findInstallerIdentity(const InstallerRequest &request,
   for (const std::string &path : request.keychains)
     keychains.push_back(platform::normalizePath(path));
 
-  if (!findIdentity(request.name, keychains, getPolicy(request),
-                    result.identity, error, &result.keychain)) {
+  result.filesRead.clear();
+
+  if (!findIdentity(request.name, keychains,
+                    getPolicy(request, result.filesRead), result.identity,
+                    error, &result.keychain)) {
     // The lookup says why: a missing identity has Apple's message.
     if (error == request.name + ": no identity found") {
       error = "Could not find appropriate signing identity for \xe2\x80\x9c" +
@@ -94,7 +101,8 @@ bool findInstallerIdentity(const InstallerRequest &request,
     return false;
   }
 
-  return addCertificates(request, keychains, result.identity, error);
+  return addCertificates(request, keychains, result.identity, result.filesRead,
+                         error);
 }
 
 } // namespace identity

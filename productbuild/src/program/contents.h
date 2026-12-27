@@ -39,7 +39,9 @@ public:
   // Reads and checks what the inputs name, and prints the components that are
   // added. The packages are then in the order of the product. Returns the
   // message of a failure, or empty.
-  std::string read(const Options &options, std::ostream &out);
+  // 'secrets' as TreeRules has them.
+  std::string read(const Options &options, const package::FileList &secrets,
+                   std::ostream &out);
 
   // Compresses the components that are packed here into temporary files in
   // 'stagingDirectory'. 'block' lives as long as this object. Returns the
@@ -61,8 +63,8 @@ public:
   // The members of the product archive, after pack().
   std::vector<package::ProductComponent> getMembers() const;
 
-  // The device and file numbers of the files that are copied.
-  std::vector<std::pair<uint64_t, uint64_t> > getIdentities() const;
+  // The files that are copied.
+  package::FileList getIdentities() const;
 
 private:
   struct Part {
@@ -76,9 +78,11 @@ private:
   };
 
   std::string importPackage(Part &part) const;
-  std::string readComponent(const Options &options, Part &part,
+  std::string readComponent(const Options &options,
+                            const package::FileList &secrets, Part &part,
                             std::ostream &out) const;
-  std::string readRoot(const Options &options, Part &part,
+  std::string readRoot(const Options &options,
+                       const package::FileList &secrets, Part &part,
                        std::ostream &out) const;
   // The first --component, or null.
   const package::DirectComponent *findFirstComponent() const;

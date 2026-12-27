@@ -72,7 +72,8 @@ std::string describe(const keychain::Status &status) {
 // keychain that is neither a directory nor a file is an error.
 bool readKeychains(keychain::Reader &reader,
                    const std::vector<std::string> &keychains,
-                   bool requireKeychains, std::string &error) {
+                   bool requireKeychains, const LookupPolicy &policy,
+                   std::string &error) {
   for (size_t i = 0; i < keychains.size(); ++i) {
     const std::string &path = keychains[i];
     std::vector<std::string> files;
@@ -96,6 +97,14 @@ bool readKeychains(keychain::Reader &reader,
     } else if (requireKeychains) {
       error = path + ": cannot read the keychain";
       return false;
+    }
+
+    if (policy.filesRead) {
+      if (util::isDirectory(path))
+        policy.filesRead->push_back(path);
+
+      policy.filesRead->insert(policy.filesRead->end(), files.begin(),
+                               files.end());
     }
 
     for (const std::string &file : files) {
@@ -135,6 +144,9 @@ bool unlock(keychain::Reader &reader, const std::vector<size_t> &indices,
 
   if (fromFile) {
     util::Bytes data;
+
+    if (policy.filesRead)
+      policy.filesRead->push_back(platform::normalizePath(path));
 
     if (!util::readFile(platform::normalizePath(path), data)) {
       error = "cannot read " + policy.passwordFileVariable;
@@ -488,7 +500,8 @@ bool findIdentity(const std::string &name,
 
     // The one file is locked or not; its index is 0.
     if (!readKeychains(reader, std::vector<std::string>(1, file),
-                       /*requireKeychains=*/true, error) ||
+                       /*requireKeychains=*/true, policy,
+                       error) ||
         (reader.files().front().locked &&
          !unlock(reader, std::vector<size_t>(1, 0), policy, error)) ||
         !error.empty())
@@ -538,7 +551,7 @@ bool findIdentity(const std::string &name,
   keychain::Reader reader(list);
 
   if (!readKeychains(reader, list, /*requireKeychains=*/!keychains.empty(),
-                     error))
+                     policy, error))
     return false;
 
   std::vector<keychain::Entry> found =
@@ -601,7 +614,7 @@ bool findCertificates(const std::string &name,
   keychain::Reader reader(list);
 
   if (!readKeychains(reader, list, /*requireKeychains=*/!keychains.empty(),
-                     error))
+                     policy, error))
     return false;
 
   std::vector<x509::Certificate> matches = selectCertificates(reader, name);

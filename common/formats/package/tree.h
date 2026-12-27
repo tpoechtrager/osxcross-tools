@@ -26,6 +26,7 @@
 
 #include "common/base/platform/tree.h"
 #include "common/base/util/regex.h"
+#include "common/formats/package/file-list.h"
 
 namespace package {
 
@@ -75,6 +76,9 @@ struct TreeRules {
   std::function<Decision(const Tree &tree, const Entry &entry,
                          std::string &reason)>
       accept;
+  // Files and directories that must not go into a package; the collection
+  // fails at one of them.
+  FileList secrets;
   size_t maxEntries; // without the root
 };
 

@@ -169,6 +169,7 @@ and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).
 | `scripts.h` | The `Scripts` member of a package |
 | `signing.h` | Identity and time stamp of the signature of an installer |
 | `product-archive.h` | Puts the Distribution and the components into the archive of a product |
+| `file-list.h` | Device and file numbers: the files a run has read, and those that must not be packed |
 | `output.h` | Temporary files of members and the package that appears only when complete |
 | `paths.h` | Checks the folders a package is made from and its output path |
 

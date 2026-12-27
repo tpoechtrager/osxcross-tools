@@ -237,6 +237,7 @@ std::string collectContents(const Options &options,
 
   package::TreeRules scriptRules;
   scriptRules.accept = package::acceptScriptsEntry;
+  scriptRules.secrets = rules.secrets;
   std::string refusal;
 
   if (!package::collectTree(options.scripts, scriptRules, contents.scripts,
@@ -254,7 +255,8 @@ std::string collectContents(const Options &options,
 int writeComponentPackage(const Options &options,
                           const package::ComponentSettings &settings,
                           const package::InstallerSigning *signing,
-                          int64_t time, std::ostream &out, std::ostream &err) {
+                          const package::FileList &inputs, int64_t time,
+                          std::ostream &out, std::ostream &err) {
   const std::string failed =
       "Cannot write package to \"" + options.output + "\". (";
   std::string error;
@@ -287,8 +289,8 @@ int writeComponentPackage(const Options &options,
   uint64_t id = 1;
   component.addTo(writer, toc, id);
 
-  if (!package::writePackage(writer, std::move(toc), time, options.output, {},
-                             error))
+  if (!package::writePackage(writer, std::move(toc), time, options.output,
+                             inputs, error))
     return fail(err, failed + error + ")");
 
   if (!options.quiet)
@@ -334,6 +336,14 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
       !signing.prepare(makeSigningRequest(options, time), error))
     return fail(err, error);
 
+  rules.secrets = signing.getInputs();
+  // The files that are read, which the output must not replace.
+  package::FileList inputs = signing.getInputs();
+
+  for (const std::string &path : {options.prior, options.componentPropertyList})
+    if (!path.empty())
+      package::addFile(path, inputs);
+
   package::PackageInfo prior;
 
   if (!options.prior.empty() &&
@@ -349,8 +359,8 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
     return fail(err, refused);
 
   return writeComponentPackage(options, settings,
-                               options.sign ? &signing : nullptr, time, out,
-                               err);
+                               options.sign ? &signing : nullptr, inputs, time,
+                               out, err);
 }
 
 } // unnamed namespace

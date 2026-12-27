@@ -143,12 +143,22 @@ void printSigner(const package::InstallerSigning &signing, std::ostream &out) {
 }
 
 int writeDistributionFile(const Options &options,
-                          const std::string &document, std::ostream &out,
+                          const std::string &document,
+                          const package::FileList &inputs, std::ostream &out,
                           std::ostream &err) {
-  if (!util::replaceFile(options.output,
-                         util::Bytes(document.begin(), document.end())))
+  // Outlives the temporary file of the output.
+  platform::SignalBlock block;
+  package::PackageOutput output(options.output, inputs);
+  std::string error;
+
+  if (!output.write(reinterpret_cast<const uint8_t *>(document.data()),
+                    document.size()) ||
+      !output.commit(error))
     return fail(err, "Cannot write distribution to \"" + options.output +
-                         "\". (" + platform::getErrorMessage(errno) + ")");
+                         "\". (" +
+                         (output.getError().empty() ? error
+                                                    : output.getError()) +
+                         ")");
 
   if (!options.quiet)
     out << "productbuild: Wrote synthesized distribution to "
@@ -161,7 +171,7 @@ int writeDistributionFile(const Options &options,
 struct Product {
   std::string document;
   std::vector<package::ProductComponent> members;
-  std::vector<std::pair<uint64_t, uint64_t> > inputs; // the files read
+  package::FileList inputs; // the files read
   package::ProductFiles files;
 };
 
@@ -197,7 +207,8 @@ int writeProduct(const Options &options, const Product &product,
 
 // The Scripts archive of --scripts. Returns the message of a failure, or
 // empty.
-std::string readScripts(const Options &options, int64_t time,
+std::string readScripts(const Options &options,
+                        const package::FileList &secrets, int64_t time,
                         std::vector<uint8_t> &packed, std::ostream &err) {
   const std::string name = "Specified scripts path \"" + options.scripts +
                            "\"";
@@ -218,6 +229,7 @@ std::string readScripts(const Options &options, int64_t time,
 
   package::TreeRules rules;
   rules.accept = package::acceptScriptsEntry;
+  rules.secrets = secrets;
   package::Tree tree;
   std::string refusal, error;
   const int64_t maxTime =
@@ -309,6 +321,15 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   if (!util::getSigningTime(time, error))
     return fail(err, error);
 
+  package::InstallerSigning signing;
+
+  // First: what the folders must not hold is then known, and the signals are
+  // not yet held back while a password is asked for.
+  if (options.sign && !options.synthesize &&
+      !signing.prepare(makeSigningRequest(options, time), error))
+    return fail(err, error);
+
+  const package::FileList &secrets = signing.getInputs();
   // Outlives the temporary files of the components.
   platform::SignalBlock block;
   // The two sources of a product; the members point into the one used.
@@ -316,18 +337,12 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   SuppliedProduct supplied;
   const bool fromFile = !options.distribution.empty();
   Product product;
-  message = fromFile ? supplied.read(options, err)
-                     : contents.read(options, out);
+  message = fromFile ? supplied.read(options, secrets, err)
+                     : contents.read(options, secrets, out);
 
   if (message.empty() && !options.scripts.empty() && !options.synthesize)
-    message = readScripts(options, time, product.files.scripts, err);
-
-  // Before the components are compressed, which may take long.
-  package::InstallerSigning signing;
-
-  if (message.empty() && options.sign && !options.synthesize &&
-      !signing.prepare(makeSigningRequest(options, time), error))
-    message = error;
+    message =
+        readScripts(options, secrets, time, product.files.scripts, err);
 
   if (message.empty() && !options.synthesize)
     message = contents.pack(
@@ -342,19 +357,27 @@ int build(const Options &options, std::ostream &out, std::ostream &err) {
   if (!message.empty())
     return fail(err, message);
 
+  // The files that are read, which the output must not replace.
+  package::FileList inputs =
+      fromFile ? supplied.getIdentities() : contents.getIdentities();
+  inputs.insert(inputs.end(), secrets.begin(), secrets.end());
+
+  for (const std::string &path : {options.requirements, options.distribution})
+    if (!path.empty())
+      package::addFile(path, inputs);
+
   if (options.synthesize)
-    return writeDistributionFile(options, product.document, out, err);
+    return writeDistributionFile(options, product.document, inputs, out, err);
 
   if (fromFile) {
     product.document = supplied.getDocument();
     product.members = supplied.getMembers();
-    product.inputs = supplied.getIdentities();
     product.files.resources = supplied.getResources();
   } else {
     product.members = contents.getMembers();
-    product.inputs = contents.getIdentities();
   }
 
+  product.inputs = inputs;
   const int status =
       writeProduct(options, product, options.sign ? &signing : nullptr, time,
                    out, err);

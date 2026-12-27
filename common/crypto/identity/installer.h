@@ -40,6 +40,8 @@ struct InstallerRequest {
 struct InstallerIdentity {
   x509::Identity identity; // with the certificates of --cert in its chain
   std::string keychain;    // the keychain or file that has it
+  // What the lookup read (see LookupPolicy::filesRead).
+  std::vector<std::string> filesRead;
 };
 
 // The lookup of findIdentity() for installer certificates only (Developer ID

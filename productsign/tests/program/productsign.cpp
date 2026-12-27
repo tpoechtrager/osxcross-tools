@@ -525,3 +525,15 @@ TEST("a signal removes the unfinished package") {
     CHECK(!ut::pathExists(output));
   }
 }
+
+TEST("the output must not be a file of the identity") {
+  Setup setup;
+  const std::string identity = setup.keychain + "/developer-id-installer.pem";
+  const std::string before = read(identity);
+  setup.output = identity;
+  const harness::Result result = harness::runTool(
+      setup.args("Developer ID Installer", {"--timestamp=none"}));
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is the input");
+  CHECK(read(identity) == before);
+}

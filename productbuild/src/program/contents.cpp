@@ -87,8 +87,9 @@ std::string Contents::importPackage(Part &part) const {
   return std::string();
 }
 
-std::string Contents::readComponent(const Options &options, Part &part,
-                                    std::ostream &out) const {
+std::string Contents::readComponent(const Options &options,
+                                    const package::FileList &secrets,
+                                    Part &part, std::ostream &out) const {
   const std::string &path = part.input.path;
   const std::string unusable = "The component at \"" + path +
                                "\" does not exist or is not a directory.";
@@ -101,7 +102,8 @@ std::string Contents::readComponent(const Options &options, Part &part,
   part.direct.reset(new package::DirectComponent);
   std::string error;
 
-  switch (package::readDirectComponent(path, *part.direct, error)) {
+  switch (package::readDirectComponent(path, *part.direct, error,
+                                       secrets)) {
   case package::DIRECT_NOT_A_BUNDLE:
     return "The component at \"" + path + "\" is not a bundle.";
   case package::DIRECT_FAILED:
@@ -131,7 +133,8 @@ std::string Contents::readComponent(const Options &options, Part &part,
   return std::string();
 }
 
-std::string Contents::readRoot(const Options &options, Part &part,
+std::string Contents::readRoot(const Options &options,
+                               const package::FileList &secrets, Part &part,
                                std::ostream &out) const {
   const std::string &path = part.input.path;
   const std::string message = checkFolder(
@@ -145,7 +148,7 @@ std::string Contents::readRoot(const Options &options, Part &part,
   part.direct.reset(new package::DirectComponent);
   std::string error;
 
-  if (!package::readDirectRoot(path, *part.direct, error))
+  if (!package::readDirectRoot(path, *part.direct, error, secrets))
     return "Cannot add the root at \"" + path + "\". (" + error + ")";
 
   if (!options.quiet) {
@@ -158,7 +161,9 @@ std::string Contents::readRoot(const Options &options, Part &part,
   return std::string();
 }
 
-std::string Contents::read(const Options &options, std::ostream &out) {
+std::string Contents::read(const Options &options,
+                           const package::FileList &secrets,
+                           std::ostream &out) {
   for (const Input &input : options.inputs) {
     parts.emplace_back();
     Part &part = parts.back();
@@ -166,8 +171,9 @@ std::string Contents::read(const Options &options, std::ostream &out) {
     const std::string message =
         input.kind == Input::PACKAGE
             ? importPackage(part)
-            : input.kind == Input::COMPONENT ? readComponent(options, part, out)
-                                             : readRoot(options, part, out);
+            : input.kind == Input::COMPONENT
+                  ? readComponent(options, secrets, part, out)
+                  : readRoot(options, secrets, part, out);
 
     if (!message.empty())
       return message;
@@ -310,8 +316,8 @@ std::vector<package::ProductComponent> Contents::getMembers() const {
   return members;
 }
 
-std::vector<std::pair<uint64_t, uint64_t> > Contents::getIdentities() const {
-  std::vector<std::pair<uint64_t, uint64_t> > identities;
+package::FileList Contents::getIdentities() const {
+  package::FileList identities;
 
   for (const Part &part : parts) {
     uint64_t device = 0, file = 0;

@@ -514,3 +514,54 @@ TEST("--sign signs the package with an installer identity") {
                .status,
            0);
 }
+
+TEST("the output must not replace a file that is read, and the signing files "
+     "are not packed") {
+  const Setup setup;
+  const std::string pki = harness::makeApplePKI();
+  const std::string keychain = setup.dir + "/keychain";
+  const std::string identity = keychain + "/installer.pem";
+  REQUIRE(ut::makeDirs(keychain));
+  REQUIRE(ut::writeFile(
+      identity, read(pki + "/developer-id-installer-identity.pem")));
+  const std::string before = read(identity);
+
+  harness::Result result =
+      run({"--root", setup.root, "--identifier", "a", "--keychain", keychain,
+           "--sign", "Installer", "--timestamp=none", identity});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is the input");
+  CHECK(read(identity) == before);
+
+  const std::string prior = setup.dir + "/prior.pkg";
+  CHECK_EQ(run({"--nopayload", "--identifier", "a", prior}).status, 0);
+  result = run({"--nopayload", "--prior", prior, prior});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is the input");
+
+  // A copy of the identity in the packed folder, and the keychain itself.
+  REQUIRE(link(identity.c_str(), (setup.root + "/opt/key.pem").c_str()) == 0);
+
+  for (const std::string &folder : {setup.root, setup.dir}) {
+    ut::Context context(folder);
+    result = run({"--root", folder, "--identifier", "a", "--keychain",
+                  keychain, "--sign", "Installer", "--timestamp=none",
+                  ut::tmpDir() + "/signed.pkg"});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "is read to sign the package");
+  }
+
+  REQUIRE(link(identity.c_str(), (setup.scripts + "/key.pem").c_str()) == 0);
+  REQUIRE(unlink((setup.root + "/opt/key.pem").c_str()) == 0);
+  result = run({"--root", setup.root, "--scripts", setup.scripts,
+                "--identifier", "a", "--keychain", keychain, "--sign",
+                "Installer", "--timestamp=none", setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is read to sign the package");
+
+  // The same folder without --sign is packed as usual.
+  CHECK_EQ(run({"--root", setup.root, "--scripts", setup.scripts,
+                "--identifier", "a", setup.output})
+               .status,
+           0);
+}

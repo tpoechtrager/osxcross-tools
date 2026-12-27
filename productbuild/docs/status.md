@@ -37,3 +37,5 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | `pkg-ref` with another `packageIdentifier` | warning | error |
 | External or parameter entities and external DTDs | not measured | error |
 | Encodings other than UTF-8 and Latin-1 | not measured | error |
+| Output is the identity, keychain, password file or another file that is read | not measured | error |
+| Identity, keychain or password file among the packed files | not measured | error |

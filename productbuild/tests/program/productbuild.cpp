@@ -11,6 +11,8 @@
  *  exception for OpenSSL; see productbuild/COPYING.                   *
  ***********************************************************************/
 
+#include <unistd.h>
+
 #include <cstdlib>
 #include <ctime>
 
@@ -471,4 +473,66 @@ TEST("--sign signs the product with an installer identity") {
                 "Nobody", setup.output});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "Could not find appropriate signing identity");
+}
+
+TEST("the output must not replace a file that is read, and the signing files "
+     "are not packed") {
+  const Setup setup;
+  const std::string requirements = setup.dir + "/requirements.plist";
+  REQUIRE(ut::writeFile(requirements,
+                        "<plist version=\"1.0\"><dict/></plist>\n"));
+  const std::string component = read(setup.a);
+
+  for (const std::string &input : {setup.a, requirements}) {
+    ut::Context context(input);
+    const harness::Result result = run({"--synthesize", "--product",
+                                        requirements, "--package", setup.a,
+                                        input});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "is the input");
+  }
+
+  CHECK(read(setup.a) == component);
+
+  const std::string pki = harness::makeApplePKI();
+  const std::string keychain = setup.dir + "/keychain";
+  const std::string identity = keychain + "/installer.pem";
+  REQUIRE(ut::makeDirs(keychain));
+  REQUIRE(ut::writeFile(
+      identity, read(pki + "/developer-id-installer-identity.pem")));
+  const std::string before = read(identity);
+  const auto sign = [&](std::vector<std::string> args) {
+    args.insert(args.end(), {"--keychain", keychain, "--sign", "Installer",
+                             "--timestamp=none"});
+    return run(args);
+  };
+
+  harness::Result result = sign({"--package", setup.a, identity});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is the input");
+  CHECK(read(identity) == before);
+
+  // A link to the identity in a folder that is packed.
+  const std::string root = setup.dir + "/root";
+  REQUIRE(ut::makeDirs(root));
+  REQUIRE(link(identity.c_str(), (root + "/key.pem").c_str()) == 0);
+  result = sign({"--root", root, "/opt", setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is read to sign the package");
+
+  result = sign({"--package", setup.a, "--scripts", root, setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is read to sign the package");
+
+  const std::string document = setup.dir + "/Distribution";
+  REQUIRE(ut::writeFile(
+      document, "<installer-gui-script><welcome file=\"key.pem\"/>"
+                "<choices-outline><line choice=\"c\"/></choices-outline>"
+                "<choice id=\"c\"><pkg-ref id=\"org.example.a\"/></choice>"
+                "<pkg-ref id=\"org.example.a\">a.pkg</pkg-ref>"
+                "</installer-gui-script>\n"));
+  result = sign({"--distribution", document, "--package-path", setup.dir,
+                 "--resources", root, setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is read to sign the product");
 }

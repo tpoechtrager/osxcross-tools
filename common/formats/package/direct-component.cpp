@@ -27,8 +27,9 @@ namespace package {
 
 namespace {
 
-TreeRules makeRules() {
+TreeRules makeRules(const FileList &secrets) {
   TreeRules rules;
+  rules.secrets = secrets;
   rules.accept = acceptPayloadEntry;
   return rules;
 }
@@ -73,14 +74,14 @@ std::vector<std::string> readArchitectures(const Tree &tree, size_t index) {
 
 DirectResult readDirectComponent(const std::string &path,
                                  DirectComponent &component,
-                                 std::string &error) {
+                                 std::string &error, const FileList &secrets) {
   ComponentLocations locations;
   std::vector<Bundle> bundles;
   std::string refusal;
 
   if (!locateComponents({path}, locations, refusal, error) ||
-      !collectComponentTree(locations, makeRules(), component.tree, refusal,
-                            error)) {
+      !collectComponentTree(locations, makeRules(secrets), component.tree,
+                            refusal, error)) {
     if (!refusal.empty())
       error = refusal;
 
@@ -124,11 +125,11 @@ DirectResult readDirectComponent(const std::string &path,
 }
 
 bool readDirectRoot(const std::string &path, DirectComponent &component,
-                    std::string &error) {
+                    std::string &error, const FileList &secrets) {
   std::vector<Bundle> bundles;
   std::string refusal;
 
-  if (!collectTree(path, makeRules(), component.tree, refusal, error)) {
+  if (!collectTree(path, makeRules(secrets), component.tree, refusal, error)) {
     if (!refusal.empty())
       error = refusal;
 

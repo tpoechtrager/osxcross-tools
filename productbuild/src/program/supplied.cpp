@@ -78,7 +78,8 @@ std::string SuppliedProduct::addPackage(const Options &options,
   return std::string();
 }
 
-std::string SuppliedProduct::addResources(const Options &options) {
+std::string SuppliedProduct::addResources(const Options &options,
+                                          const package::FileList &secrets) {
   platform::FileInfo info;
 
   if (!platform::getFileInfo(options.resources, true, info) ||
@@ -95,13 +96,23 @@ std::string SuppliedProduct::addResources(const Options &options) {
   for (size_t i = 0; i < references.size(); ++i)
     distribution.setResourceFile(i, references[i]);
 
-  for (const package::Resource &resource : resources)
+  for (const package::Resource &resource : resources) {
+    platform::FileInfo file;
+
+    if (platform::getFileInfo(resource.path, true, file) &&
+        package::containsFile(secrets, file.device, file.file))
+      return "The resource \"" + resource.path +
+             "\" is read to sign the product and cannot be part of it.";
+
     addIdentity(resource.path);
+  }
 
   return std::string();
 }
 
-std::string SuppliedProduct::read(const Options &options, std::ostream &err) {
+std::string SuppliedProduct::read(const Options &options,
+                                  const package::FileList &secrets,
+                                  std::ostream &err) {
   util::Bytes data;
   const std::string failed =
       "Could not read \"" + options.distribution + "\".";
@@ -128,7 +139,7 @@ std::string SuppliedProduct::read(const Options &options, std::ostream &err) {
   }
 
   if (!options.resources.empty()) {
-    const std::string message = addResources(options);
+    const std::string message = addResources(options, secrets);
 
     if (!message.empty())
       return message;

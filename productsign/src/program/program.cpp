@@ -150,7 +150,7 @@ int run(const std::vector<std::string> &args, std::ostream &out,
         << "\"\n";
 
   uint64_t device = 0, file = 0;
-  std::vector<std::pair<uint64_t, uint64_t> > inputs;
+  package::FileList inputs = signing.getInputs();
 
   if (source.getIdentity(device, file))
     inputs.push_back(std::make_pair(device, file));

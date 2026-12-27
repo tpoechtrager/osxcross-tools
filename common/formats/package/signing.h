@@ -23,6 +23,7 @@
 #include "common/base/http/stream.h"
 #include "common/crypto/identity/installer.h"
 #include "common/formats/archive/xar-writer.h"
+#include "common/formats/package/file-list.h"
 
 namespace package {
 
@@ -59,10 +60,14 @@ public:
   // Of the prepared signature; it refers to this object.
   const archive::XarSignSettings &getSettings() const { return settings; }
   const identity::InstallerIdentity &getSigner() const { return signer; }
+  // The identity, keychain and password files that were read, and the
+  // keychain directories.
+  const FileList &getInputs() const { return inputs; }
 
 private:
   identity::InstallerIdentity signer;
   archive::XarSignSettings settings;
+  FileList inputs;
 };
 
 } // namespace package

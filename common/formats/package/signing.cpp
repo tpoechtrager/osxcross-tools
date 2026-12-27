@@ -107,6 +107,11 @@ bool InstallerSigning::prepare(const SigningRequest &request,
   if (!identity::findInstallerIdentity(request.identity, signer, error))
     return false;
 
+  inputs.clear();
+
+  for (const std::string &path : signer.filesRead)
+    addFile(path, inputs);
+
   settings = archive::XarSignSettings();
   settings.identity = &signer.identity;
   settings.signingTime = request.signingTime;

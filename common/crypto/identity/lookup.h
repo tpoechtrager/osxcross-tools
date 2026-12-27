@@ -69,6 +69,10 @@ struct LookupPolicy {
   // signed it.
   std::vector<util::Bytes> builtinIntermediates;
   std::vector<util::Bytes> builtinRoots;
+
+  // If given, gets the path of every file that a lookup reads, the password
+  // file too, and of every keychain directory.
+  std::vector<std::string> *filesRead = nullptr;
 };
 
 // $XDG_CONFIG_HOME/osxcross/keychains, or ~/.config/osxcross/keychains if

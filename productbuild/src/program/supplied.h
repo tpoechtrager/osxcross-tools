@@ -35,14 +35,16 @@ class SuppliedProduct {
 public:
   // Reads the Distribution and what it names, changes it and checks all of
   // it. Returns the message of a failure, or empty.
-  std::string read(const Options &options, std::ostream &err);
+  // 'secrets' must not be among the resources.
+  std::string read(const Options &options, const package::FileList &secrets,
+                   std::ostream &err);
 
   const std::string &getDocument() const { return document; }
   std::vector<package::ProductComponent> getMembers() const;
   std::vector<package::Resource> getResources() const { return resources; }
 
-  // The device and file numbers of the files that are read.
-  std::vector<std::pair<uint64_t, uint64_t> > getIdentities() const {
+  // The files that are read.
+  package::FileList getIdentities() const {
     return identities;
   }
 
@@ -54,13 +56,14 @@ private:
   };
 
   std::string addPackage(const Options &options, const std::string &id);
-  std::string addResources(const Options &options);
+  std::string addResources(const Options &options,
+                           const package::FileList &secrets);
   void addIdentity(const std::string &path);
 
   package::SuppliedDistribution distribution;
   std::vector<Member> members;
   std::vector<package::Resource> resources;
-  std::vector<std::pair<uint64_t, uint64_t> > identities;
+  package::FileList identities;
   std::string document;
 };
 
