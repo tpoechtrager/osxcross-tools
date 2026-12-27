@@ -32,5 +32,13 @@ As with Apple's `xcodebuild`, its path must be absolute.
 The platform, variant and architectures come from the binaries.  
 Each platform and variant can be there only once; combine architectures with `lipo` first.
 
-`-archive` and `.bcsymbolmap` files are not supported.  
-`-allow-internal-distribution` is accepted and has no effect.
+`-archive` and `.bcsymbolmap` files are not supported.
+
+## Swift modules
+
+A Swift framework must be built with [`BUILD_LIBRARY_FOR_DISTRIBUTION=YES`](swift.md#module-interfaces).  
+Without a `.swiftinterface` file in its `.swiftmodule` directories, it is refused.  
+For a library, the directory `<name>.swiftmodule` next to `lib<name>.a` or `lib<name>.dylib` is taken along.
+
+The binary `.swiftmodule` files are left out of both, as only one compiler version can read them.  
+`-allow-internal-distribution` keeps them and takes frameworks without interfaces.

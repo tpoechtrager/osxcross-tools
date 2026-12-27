@@ -189,3 +189,94 @@ TEST("-create-xcframework does not overwrite") {
   REQUIRE(ut::readFile(xcDir() + "/a.xcframework/Info.plist", after));
   CHECK_EQ(after, before);
 }
+
+namespace {
+
+// The module of an architecture in dir, a .swiftmodule directory below
+// xcDir(), with or without interfaces.
+void writeSwiftModule(const std::string &dir, bool interfaces) {
+  const std::string base = dir + "/arm64-apple-macos";
+  writeInput(base + ".swiftmodule", "binary\n");
+  writeInput(base + ".swiftdoc", "doc\n");
+  writeInput(dir + "/Project/arm64-apple-macos.swiftsourceinfo", "info\n");
+
+  if (interfaces) {
+    writeInput(base + ".swiftinterface", "// interface\n");
+    writeInput(base + ".private.swiftinterface", "// private\n");
+  }
+}
+
+} // unnamed namespace
+
+TEST("-create-xcframework leaves the binary Swift modules out") {
+  writeLibraries();
+  writeSwiftModule("fw-mac/Dyn.framework/Versions/A/Modules/Dyn.swiftmodule",
+                   true);
+  REQUIRE(ut::makeSymlink(
+      "Versions/Current/Modules",
+      xcDir() + "/fw-mac/Dyn.framework/Modules"));
+  // A library has its module next to it, named without "lib".
+  writeSwiftModule("mac/Greet.swiftmodule", false);
+  writeSwiftModule("mac/Other.swiftmodule", true);
+  writeSwiftModule("mac/libGreet.swiftmodule", true);
+
+  for (const bool internal : {false, true}) {
+    ut::Context context(internal ? "internal" : "public");
+    const std::string fw = internal ? "i/Dyn.xcframework" : "Dyn.xcframework";
+    const std::string lib =
+        internal ? "i/Greet.xcframework" : "Greet.xcframework";
+    std::vector<std::string> args = {"-framework", "fw-mac/Dyn.framework",
+                                     "-output", fw};
+
+    if (internal)
+      args.push_back("-allow-internal-distribution");
+
+    const ut::RunResult framework = createXCFramework(args);
+    CHECK_EQ(framework.err, "");
+    REQUIRE(framework.exitCode == 0);
+    args = {"-library", "mac/libGreet.a", "-output", lib};
+
+    if (internal)
+      args.push_back("-allow-internal-distribution");
+
+    REQUIRE(createXCFramework(args).exitCode == 0);
+
+    const std::string modules[] = {
+        xcDir() + "/" + fw +
+            "/macos-arm64/Dyn.framework/Modules/Dyn.swiftmodule",
+        xcDir() + "/" + lib + "/macos-arm64_x86_64/Greet.swiftmodule"};
+
+    for (const std::string &module : modules) {
+      ut::Context each(module);
+      CHECK_EQ(ut::pathExists(module + "/arm64-apple-macos.swiftmodule"),
+               internal);
+      CHECK(ut::pathExists(module + "/arm64-apple-macos.swiftdoc"));
+      CHECK(ut::pathExists(module +
+                           "/Project/arm64-apple-macos.swiftsourceinfo"));
+    }
+
+    CHECK(ut::pathExists(modules[0] +
+                         "/arm64-apple-macos.private.swiftinterface"));
+    CHECK(!ut::pathExists(xcDir() + "/" + lib +
+                          "/macos-arm64_x86_64/Other.swiftmodule"));
+    CHECK(!ut::pathExists(xcDir() + "/" + lib +
+                          "/macos-arm64_x86_64/libGreet.swiftmodule"));
+  }
+
+  // The input keeps its module.
+  CHECK(ut::pathExists(xcDir() + "/mac/Greet.swiftmodule/"
+                                 "arm64-apple-macos.swiftmodule"));
+}
+
+TEST("-create-xcframework needs the interfaces of a Swift framework") {
+  writeLibraries();
+  writeSwiftModule("fw-ios/Dyn.framework/Modules/Dyn.swiftmodule", false);
+  const std::vector<std::string> args = {
+      "-framework", "fw-ios/Dyn.framework", "-output", "Dyn.xcframework"};
+  const ut::RunResult result = createXCFramework(args);
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_EQ(result.err, "No 'swiftinterface' files found within '" + xcDir() +
+                           "/fw-ios/Dyn.framework/Modules/"
+                           "Dyn.swiftmodule'.\n");
+  CHECK(!ut::pathExists(xcDir() + "/Dyn.xcframework"));
+}

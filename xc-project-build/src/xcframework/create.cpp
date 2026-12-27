@@ -70,6 +70,8 @@ struct Request {
   std::vector<Input> inputs;
   std::string output;
   bool help = false;
+  // Keeps the binary Swift modules, which only one compiler version reads.
+  bool allowInternalDistribution = false;
 };
 
 // What the binary of an input is built for.
@@ -84,6 +86,8 @@ struct Entry {
   Input input;
   Library library;
   std::string source; // the framework directory or the library file
+  // The Swift modules that lie next to a library, by name.
+  std::vector<std::string> modules;
 };
 
 // The path without the slashes at the end.
@@ -102,8 +106,13 @@ bool parse(const std::vector<std::string> &args, Request &request,
                             arg == "-headers" || arg == "-debug-symbols" ||
                             arg == "-output";
 
-    if (arg == "-create-xcframework" || arg == "-allow-internal-distribution")
+    if (arg == "-create-xcframework")
       continue;
+
+    if (arg == "-allow-internal-distribution") {
+      request.allowInternalDistribution = true;
+      continue;
+    }
 
     if (arg == "-help") {
       request.help = true;
@@ -364,7 +373,58 @@ std::string getExecutableName(const std::string &framework) {
   return name;
 }
 
-bool analyze(const Input &input, Entry &entry, std::string &error) {
+// The entries of a directory that end with 'suffix'.
+std::vector<std::string> getEntries(const std::string &dir,
+                                    const std::string &suffix) {
+  std::vector<std::string> names, matching;
+
+  if (!util::listDirectory(dir, names))
+    return matching;
+
+  for (const std::string &name : names) {
+    if (util::endsWith(name, suffix))
+      matching.push_back(name);
+  }
+
+  std::sort(matching.begin(), matching.end());
+  return matching;
+}
+
+// Without its interfaces, another compiler version cannot import the module
+// of a framework.
+bool checkSwiftModules(const std::string &framework, std::string &error) {
+  const std::string modules = util::joinPath(framework, "Modules");
+
+  for (const std::string &name : getEntries(modules, ".swiftmodule")) {
+    const std::string module = util::joinPath(modules, name);
+
+    if (util::isDirectory(module) &&
+        getEntries(module, ".swiftinterface").empty()) {
+      error = "No 'swiftinterface' files found within '" + module + "'.";
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// The module of the library <name>.a, lib<name>.a or .dylib: the directory
+// <name>.swiftmodule next to it, as Xcode writes it.
+std::string getLibraryModule(const std::string &library) {
+  std::string name = util::getBaseName(library);
+  name.resize(name.rfind('.'));
+
+  if (util::startsWith(name, "lib"))
+    name.erase(0, 3);
+
+  name += ".swiftmodule";
+  return util::isDirectory(util::joinPath(util::getDirName(library), name))
+             ? name
+             : std::string();
+}
+
+bool analyze(const Input &input, bool allowInternalDistribution, Entry &entry,
+             std::string &error) {
   entry.input = input;
   entry.source = input.path;
   Library &library = entry.library;
@@ -393,6 +453,10 @@ bool analyze(const Input &input, Entry &entry, std::string &error) {
   }
 
   std::string binaryPath = input.path;
+
+  if (input.isFramework && !allowInternalDistribution &&
+      !checkSwiftModules(input.path, error))
+    return false;
 
   if (input.isFramework) {
     const std::string name = getExecutableName(input.path);
@@ -435,6 +499,13 @@ bool analyze(const Input &input, Entry &entry, std::string &error) {
           "' in library '" + library.identifier + "'.";
       return false;
     }
+  }
+
+  if (!input.isFramework) {
+    const std::string module = getLibraryModule(input.path);
+
+    if (!module.empty())
+      entry.modules.push_back(module);
   }
 
   if (!input.headers.empty())
@@ -497,10 +568,41 @@ std::vector<Copy> getCopies(const Entry &entry) {
   if (!entry.input.headers.empty())
     copies.push_back({entry.input.headers, dir + "Headers"});
 
+  for (const std::string &module : entry.modules)
+    copies.push_back(
+        {util::joinPath(util::getDirName(entry.source), module),
+         dir + module});
+
   for (const std::string &symbols : entry.input.debugSymbols)
     copies.push_back({symbols, dir + "dSYMs/" + util::getBaseName(symbols)});
 
   return copies;
+}
+
+// Removes the binary modules of the copy of an entry.
+bool removeBinaryModules(const Entry &entry, const std::string &output) {
+  const std::string dir = util::joinPath(output, entry.library.identifier);
+  std::vector<std::string> modules;
+
+  for (const std::string &module : entry.modules)
+    modules.push_back(util::joinPath(dir, module));
+
+  if (entry.input.isFramework) {
+    const std::string parent = util::joinPath(
+        util::joinPath(dir, entry.library.libraryPath), "Modules");
+
+    for (const std::string &name : getEntries(parent, ".swiftmodule"))
+      modules.push_back(util::joinPath(parent, name));
+  }
+
+  for (const std::string &module : modules) {
+    for (const std::string &name : getEntries(module, ".swiftmodule")) {
+      if (!platform::removeFile(util::joinPath(module, name)))
+        return false;
+    }
+  }
+
+  return true;
 }
 
 bool write(const Request &request, const std::vector<Entry> &entries,
@@ -537,6 +639,11 @@ bool write(const Request &request, const std::vector<Entry> &entries,
            util::copyTree(copy.from, copy.to, std::vector<std::string>());
   }
 
+  if (!request.allowInternalDistribution) {
+    for (const Entry &entry : entries)
+      done = done && removeBinaryModules(entry, output);
+  }
+
   done =
       done && util::writeFile(util::joinPath(output, "Info.plist"),
                               util::toBytes(plist::writeXML(toPlist(entries))));
@@ -556,6 +663,7 @@ bool hasPrefix(const std::string &error) {
   return !util::startsWith(error, "\xe2\x80\x9c") &&
          !util::startsWith(error, "Both ") &&
          !util::startsWith(error, "An XCFramework") &&
+         !util::startsWith(error, "No 'swiftinterface'") &&
          !util::startsWith(error, "Unknown library type");
 }
 
@@ -568,7 +676,7 @@ bool create(const Request &request, std::string &error) {
   for (const Input &input : request.inputs) {
     Entry entry;
 
-    if (!analyze(input, entry, error))
+    if (!analyze(input, request.allowInternalDistribution, entry, error))
       return false;
 
     bool duplicate = false;
