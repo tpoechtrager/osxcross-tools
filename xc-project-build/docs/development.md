@@ -26,7 +26,8 @@ The readers of property lists (also the OpenStep format of `project.pbxproj`), X
 ## Incremental builds
 
 The state of a build is in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`.  
-A step runs again if its command changed, an output is missing or an input changed.  
+A step runs again if its command changed, an output is missing or an input changed. It also runs again  
+if a step that this build does not have wrote an output last, such as the compile of `x.m` for the `x.o` of `x.c`.  
 The inputs include the headers in the dependency files of the compiler and the libraries that the linker read.  
 Another compiler version builds everything again.
 

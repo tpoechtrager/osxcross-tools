@@ -40,7 +40,8 @@ A target can have C, C++, Objective-C and Objective-C++ sources next to the Swif
 - The other sources include the Objective-C interface of the Swift code: `<Name/Name-Swift.h>` in a framework,  
   `"Name-Swift.h"` elsewhere.
 
-A script phase that writes a header for the Swift code must stand before Compile Sources.
+A script phase that writes a header for the Swift code or the module map must stand before Compile Sources  
+and declare the file as an output.
 
 ## Modules
 
@@ -107,6 +108,8 @@ After an error, the next build compiles all Swift files of the target.
 These targets stop the build with an error before anything is compiled:
 
 - A framework with `SWIFT_OBJC_BRIDGING_HEADER`, as with Xcode.
-- A script phase after Compile Sources that writes a header which the Swift code imports.
+- A script phase after Compile Sources that writes the module map or a header which the Swift code imports.
+- A framework with Objective-C headers whose `SWIFT_MODULE_NAME` is not its `PRODUCT_MODULE_NAME`, as with Xcode.
+- A header of the framework or an output of a script with the path of the generated `Name-Swift.h`, as with Xcode.
 - Swift for Mac Catalyst.
 - Sanitizers, macros and C++ interoperability.
