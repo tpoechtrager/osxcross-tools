@@ -19,6 +19,7 @@
 
 #include "harness/program.h"
 #include "harness/sdk.h"
+#include "harness/toolchain.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -30,6 +31,38 @@ ut::RunResult build(std::vector<std::string> args) {
                              {"PATH=" + harness::makeFakeSDKs() +
                               ":/usr/bin:/bin"});
 }
+
+// The files in the Frameworks folders of the products of the project
+// extensions, after a build with these arguments.
+struct Extensions {
+  Extensions()
+      : dir(harness::copyProject("extensions")),
+        bin(harness::makeFakeToolchain()),
+        resources(ut::tmpDir() + "/resources") {
+    for (const char *name : {"asan", "tsan", "ubsan"}) {
+      REQUIRE(ut::writeFile(resources + "/lib/darwin/libclang_rt." + name +
+                                "_osx_dynamic.dylib",
+                            name, 0755));
+    }
+  }
+
+  ut::RunResult build(std::vector<std::string> args, bool libraries = true) {
+    args.insert(args.begin(),
+                {"-project", "extensions.xcodeproj", "-alltargets"});
+    std::vector<std::string> env = {"PATH=" + bin + ":/usr/bin:/bin"};
+
+    if (libraries)
+      env.push_back("FAKE_RESOURCES=" + resources);
+
+    return harness::runProgram(args, dir, env);
+  }
+
+  bool exists(const std::string &path) const {
+    return ut::pathExists(dir + "/build/Release/" + path);
+  }
+
+  std::string dir, bin, resources;
+};
 
 bool has(const ut::RunResult &result, const std::string &text) {
   return result.out.find(text) != std::string::npos;
@@ -109,4 +142,62 @@ TEST("sanitizers: an argument other than YES and NO") {
   CHECK_EQ(missing.exitCode, 64);
   CHECK_CONTAINS(missing.err,
                  "option '-enableAddressSanitizer' requires an argument");
+}
+
+TEST("sanitizers: apps and extensions get the libraries, signed") {
+  Extensions project;
+  const ut::RunResult result = project.build(
+      {"-enableAddressSanitizer", "YES", "-enableUndefinedBehaviorSanitizer",
+       "YES"});
+  CHECK_EQ(result.exitCode, 0);
+
+  for (const char *product : {"Host.app", "Share.appex", "Worker.xpc"}) {
+    ut::Context context(product);
+    const std::string frameworks =
+        std::string(product) + "/Contents/Frameworks/libclang_rt.";
+    CHECK(project.exists(frameworks + "asan_osx_dynamic.dylib"));
+    CHECK(project.exists(frameworks + "ubsan_osx_dynamic.dylib"));
+    CHECK(!project.exists(frameworks + "tsan_osx_dynamic.dylib"));
+    CHECK_CONTAINS(harness::readToolLog("codesign"),
+                   "--preserve-metadata=identifier,entitlements,flags "
+                   "--generate-entitlement-der " +
+                       project.dir + "/build/Release/" + frameworks +
+                       "asan_osx_dynamic.dylib\n");
+  }
+
+  // Only the app gets an rpath, once in each of its links.
+  int appLinks = 0;
+
+  for (const std::string &line :
+       ut::splitLines(harness::readToolLog("clang"))) {
+    if (line.find("-rpath") == std::string::npos)
+      continue;
+
+    ++appLinks;
+    CHECK_CONTAINS(line, "-rpath -Xlinker @executable_path/../Frameworks ");
+    CHECK_EQ(line.find("-rpath"), line.rfind("-rpath"));
+    CHECK_CONTAINS(line, "/Binary/Host");
+  }
+
+  CHECK(appLinks > 0);
+}
+
+TEST("sanitizers: a build without them removes the libraries") {
+  Extensions project;
+  const std::string library =
+      "Host.app/Contents/Frameworks/libclang_rt.tsan_osx_dynamic.dylib";
+  CHECK_EQ(project.build({"-enableThreadSanitizer", "YES"}).exitCode, 0);
+  CHECK(project.exists(library));
+  CHECK_EQ(project.build({}).exitCode, 0);
+  CHECK(!project.exists(library));
+}
+
+TEST("sanitizers: a compiler without the library fails the build") {
+  Extensions project;
+  const ut::RunResult result =
+      project.build({"-enableAddressSanitizer", "YES"}, /*libraries=*/false);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out,
+                 "error: the compiler has no "
+                 "libclang_rt.asan_osx_dynamic.dylib");
 }

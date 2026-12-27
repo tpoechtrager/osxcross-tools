@@ -36,6 +36,7 @@
 #include "plan/interface-builder.h"
 #include "plan/analyze.h"
 #include "plan/build-rules.h"
+#include "plan/compiler-query.h"
 #include "plan/legacy.h"
 #include "plan/lex-yacc.h"
 #include "plan/paths.h"
@@ -1698,8 +1699,9 @@ struct Planner {
       append(c, {"-Xlinker", "-reproducible"});
 
     append(c, {"-target", getTriple(archTable, arch)});
-    const settings::Table optionTable =
+    settings::Table optionTable =
         hasSwift ? getSwiftLinkSettings(archTable) : archTable;
+    addSanitizerRunpath(optionTable);
     append(c, getLinkOptions(optionTable, LINK_BEFORE_PATHS));
 
     // The directory of the eager linking stubs is only in the log; see
@@ -2306,6 +2308,123 @@ struct Planner {
 
     step.barrier = true;
     step.afterChanges = true;
+  }
+
+  // The names of the libraries of the sanitizers that Xcode copies into the
+  // product, such as "ubsan". CLANG_*_SANITIZER alone does not copy any.
+  std::vector<std::string> getSanitizers() const {
+    std::vector<std::string> names;
+
+    if (table.isYes("ENABLE_UNDEFINED_BEHAVIOR_SANITIZER"))
+      names.push_back("ubsan");
+
+    if (table.isYes("ENABLE_ADDRESS_SANITIZER"))
+      names.push_back("asan");
+
+    if (table.isYes("ENABLE_THREAD_SANITIZER"))
+      names.push_back("tsan");
+
+    return names;
+  }
+
+  // The products that get the libraries (measured with Xcode 27.3): not
+  // frameworks, libraries, plain bundles and tools.
+  bool takesSanitizerLibraries() const {
+    const std::string type = table.get("PRODUCT_TYPE");
+
+    for (const char *name : {"application", "app-extension",
+                             "extensionkit-extension", "xpc-service",
+                             "bundle.unit-test"}) {
+      if (type == std::string("com.apple.product-type.") + name)
+        return true;
+    }
+
+    return false;
+  }
+
+  // Only apps get an rpath to them. Extensions and services have those of the
+  // project, unit test bundles one by default.
+  void addSanitizerRunpath(settings::Table &linkTable) const {
+    if (table.get("PRODUCT_TYPE") != "com.apple.product-type.application" ||
+        getSanitizers().empty())
+      return;
+
+    const std::string runpath =
+        table.get("PLATFORM_NAME") == "macosx"
+            ? "@executable_path/../Frameworks"
+            : "@executable_path/Frameworks";
+    const std::vector<std::string> runpaths =
+        linkTable.getList("LD_RUNPATH_SEARCH_PATHS");
+
+    if (std::find(runpaths.begin(), runpaths.end(), runpath) == runpaths.end())
+      linkTable.push("LD_RUNPATH_SEARCH_PATHS", "$(inherited) " + runpath);
+  }
+
+  // The <os> of libclang_rt.<sanitizer>_<os>_dynamic.dylib.
+  std::string getRuntimeOS() const {
+    static const std::pair<const char *, const char *> Names[] = {
+        {"macosx", "osx"},        {"iphoneos", "ios"},
+        {"iphonesimulator", "iossim"}, {"appletvos", "tvos"},
+        {"appletvsimulator", "tvossim"}, {"watchos", "watchos"},
+        {"watchsimulator", "watchossim"}, {"xros", "xros"},
+        {"xrsimulator", "xrossim"},
+    };
+    const std::string platform = table.get("PLATFORM_NAME");
+
+    for (const auto &name : Names) {
+      if (platform == name.first)
+        return name.second;
+    }
+
+    return platform;
+  }
+
+  // Xcode copies the sanitizer libraries of its compiler into Frameworks and
+  // signs them.
+  void copySanitizerLibraries() {
+    const std::vector<std::string> sanitizers = getSanitizers();
+    const std::string folder = table.get("FRAMEWORKS_FOLDER_PATH");
+
+    if (sanitizers.empty() || !takesSanitizerLibraries() || folder.empty())
+      return;
+
+    // The compiler that links: its library fits its instrumentation.
+    bool cxx = false;
+
+    for (const Source &source : getSources()) {
+      cxx |= source.language == "c++" || source.language == "objective-c++";
+    }
+
+    const std::vector<std::string> archs = getArchs(table);
+    const settings::Table archTable =
+        archs.empty() ? table : getArchSettings(table, archs[0]);
+    Program compiler = getProgram(
+        archTable, cxx ? "LDPLUSPLUS" : "LD", cxx ? "clang++" : "clang");
+
+    if (!archs.empty())
+      append(compiler.command, {"-target", getTriple(archTable, archs[0])});
+
+    const std::string dir =
+        util::joinPath(table.get("TARGET_BUILD_DIR"), folder);
+
+    for (const std::string &sanitizer : sanitizers) {
+      const std::string name = "libclang_rt." + sanitizer + "_" +
+                               getRuntimeOS() + "_dynamic.dylib";
+      const std::string library = findRuntimeLibrary(compiler.command, name);
+
+      if (library.empty()) {
+        Step &step = addStep("Copy", getTitlePath(util::joinPath(dir, name)));
+        step.command = {"builtin-copy", name, dir};
+        step.error = "the compiler has no " + name +
+                     ", which the sanitizer needs; see compiler-rt";
+        continue;
+      }
+
+      makeLayoutDir(dir);
+      usedDirs.insert(dir);
+      addCopy("Copy", library, dir, /*phase=*/true, /*framework=*/false);
+      signCopy(util::joinPath(dir, name), /*bound=*/false);
+    }
   }
 
   // Signs a file or bundle that was copied into the product. The signature
@@ -4731,6 +4850,7 @@ struct Planner {
     warnOfExternalProgram();
     copyModuleMaps();
     processInfoPlist();
+    copySanitizerLibraries();
 
     if (linked) {
       linkProduct();

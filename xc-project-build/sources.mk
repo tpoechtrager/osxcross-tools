@@ -20,6 +20,7 @@ LIB_SRCS = \
   plan/flags.cpp \
   plan/analyze.cpp \
   plan/build-rules.cpp \
+  plan/compiler-query.cpp \
   plan/external-tools.cpp \
   plan/interface-builder.cpp \
   plan/paths.cpp \

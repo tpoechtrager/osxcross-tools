@@ -59,6 +59,12 @@ std::string makeFakeToolchain() {
       "fi\n"
       "tool=$1\n"
       "shift\n"
+      // Questions to the compiler; a Clang older than 23 does not find the
+      // libraries of compiler-rt with -print-file-name.
+      "case \"$*\" in\n"
+      "*-print-file-name=*) echo \"${*##*-print-file-name=}\"; exit 0 ;;\n"
+      "*-print-resource-dir*) echo \"$FAKE_RESOURCES\"; exit 0 ;;\n"
+      "esac\n"
       "[ \"$tool\" = swiftc ] && exec '" + bin +
       "/swiftc' --fake-sdk \"$sdk\" \"$@\"\n"
       "echo \"$tool $*\" >> \"$log\"\n"

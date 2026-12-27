@@ -69,6 +69,9 @@ Those for the simulators, tvOS, watchOS and visionOS use the same rules.
 - **Swift** is one step for each architecture. Xcode runs the jobs of the driver itself, so that a target  
   can start as soon as the modules that it imports are there. Here it starts after the targets that it depends on.  
   Explicitly built modules, constant values, the index store and `-save-temps` are left out.
+- **Sanitizer libraries** come from the compiler that links, with `-print-file-name` or  
+  `-print-resource-dir`. A compiler without the library for the platform fails the build.  
+  A build without the sanitizer removes the library from the bundle; Xcode leaves it there.
 - **Host apps of test bundles** are signed again after the bundle is built into them.
 - **lex and yacc** are the programs of the host. Without `lex` or `yacc` in `PATH`, `flex` and `bison -y` run.
 - **`COPY_PHASE_STRIP`** strips with `strip -D -S`, without the `-no_atom_info` of Apple's `strip`.

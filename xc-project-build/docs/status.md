@@ -142,7 +142,7 @@ Each platform needs its SDK, which `xcrun` must find.
 | [Building again only what has changed](rebuilding.md#building-again) | ✅ | |
 | Several commands at the same time | ✅ | `-jobs <n>` |
 | [Lock against a second build in the same directory](rebuilding.md#builds-at-the-same-time) | ✅ | the second one ends with an error |
-| Sanitizers, LTO | ✅ | sanitizers need compiler-rt |
+| Sanitizers, LTO | ✅ | the compiler needs compiler-rt; apps and extensions get the libraries of the sanitizers |
 | dSYM files | ✅ | needs `dsymutil`, else a warning |
 
 ## Build settings
