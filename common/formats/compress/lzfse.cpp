@@ -17,6 +17,8 @@
 
 #ifdef OSXCROSS_TOOLS_LZFSE
 #include <lzfse.h>
+
+#include "common/formats/compress/lzvn.h"
 #endif
 
 namespace compress {
@@ -28,6 +30,14 @@ namespace {
 uint32_t load32(const uint8_t *p) {
   return static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 |
          static_cast<uint32_t>(p[2]) << 16 | static_cast<uint32_t>(p[3]) << 24;
+}
+
+// True if the LZVN data ends without giving a byte.
+bool isEmptyLzvn(const uint8_t *in, size_t size) {
+  uint8_t unused;
+  size_t produced = 0;
+  std::string error;
+  return decodeLzvn(in, size, &unused, 0, produced, error) && produced == 0;
 }
 
 // The library returns 0 for an error and for data that has no bytes in it, so
@@ -46,7 +56,8 @@ bool isEmptyStream(const uint8_t *in, size_t size) {
       pos += 8;
     } else if (memcmp(in + pos, "bvxn", 4) == 0 && size - pos >= 12 &&
                load32(in + pos + 4) == 0 &&
-               load32(in + pos + 8) <= size - pos - 12) {
+               load32(in + pos + 8) <= size - pos - 12 &&
+               isEmptyLzvn(in + pos + 12, load32(in + pos + 8))) {
       pos += 12 + load32(in + pos + 8);
     } else {
       return false;

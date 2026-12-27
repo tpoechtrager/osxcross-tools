@@ -46,7 +46,12 @@ def write(directory):
           stored(b"xyz") + END, text[:50] + data + data2 + b"xyz")
     m.add("junk-after-end", "lzfse", stored(text) + END + b"junk", text)
 
+    end_opcode = b"\x06" + bytes(7)
+    m.add("lzvn-empty-block", "lzfse", lzvn_block(end_opcode, 0) + END, b"")
+
     # Damaged.
+    m.add("lzvn-empty-block-damaged", "lzfse", lzvn_block(b"\xff", 0) + END,
+          None)
     good = stored(text) + END
     m.add("no-end", "lzfse", stored(text), None)
     m.add("cut-stored", "lzfse", good[:5000], None)
