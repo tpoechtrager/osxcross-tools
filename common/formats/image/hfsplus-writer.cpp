@@ -236,7 +236,7 @@ struct HfsPlusWriter::Impl {
         time(0), totalBlocks(0), usedBlocks(0), deviceSize(0),
         nextId(HfsFirstUserId), fileCount(0), folderCount(0) {}
 
-  bool build(const std::vector<HfsInputEntry> &list,
+  bool build(const std::vector<VolumeInputEntry> &list,
              const HfsVolumeOptions &options, std::string &error);
 
   std::string getPath(size_t entry) const;
@@ -252,14 +252,14 @@ struct HfsPlusWriter::Impl {
   void addFork(const archive::Source *source, size_t offset, Bytes &data);
   void addItems(uint32_t parent, uint32_t name, uint32_t id, size_t entry,
                 ItemKind kind);
-  const std::vector<HfsInputEntry> &list() const { return *input; }
+  const std::vector<VolumeInputEntry> &list() const { return *input; }
   bool buildAttributes(const HfsVolumeOptions &options, std::string &error);
   bool allocate(const HfsVolumeOptions &options, std::string &error);
   void buildHeader(const HfsVolumeOptions &options);
   void addSegment(uint64_t block, const archive::Source &source);
   bool checkLimit(const HfsVolumeOptions &options, std::string &error) const;
 
-  const std::vector<HfsInputEntry> *input;
+  const std::vector<VolumeInputEntry> *input;
   size_t entries;
   std::vector<uint32_t> ids;      // of the record of each entry
   std::vector<uint32_t> inodeIds; // of the inode of the first entry of a file
@@ -310,9 +310,9 @@ std::string HfsPlusWriter::Impl::getPath(size_t entry) const {
 }
 
 bool HfsPlusWriter::Impl::checkEntries(std::string &error) const {
-  const std::vector<HfsInputEntry> &list = *input;
+  const std::vector<VolumeInputEntry> &list = *input;
 
-  if (list.empty() || list[0].type != HFS_FOLDER) {
+  if (list.empty() || list[0].type != VOLUME_FOLDER) {
     error = "the root of the volume is not a folder";
     return false;
   }
@@ -323,18 +323,18 @@ bool HfsPlusWriter::Impl::checkEntries(std::string &error) const {
   }
 
   for (size_t i = 0; i < list.size(); ++i) {
-    const HfsInputEntry &entry = list[i];
+    const VolumeInputEntry &entry = list[i];
 
     if (i > 0 && (entry.parent >= i ||
-                  list[entry.parent].type != HFS_FOLDER)) {
+                  list[entry.parent].type != VOLUME_FOLDER)) {
       error = "an entry is not below a folder";
       return false;
     }
 
-    if (entry.hardLinkOf != HfsNotLinked) {
-      if (entry.type != HFS_FILE || entry.hardLinkOf >= i ||
-          list[entry.hardLinkOf].type != HFS_FILE ||
-          list[entry.hardLinkOf].hardLinkOf != HfsNotLinked) {
+    if (entry.hardLinkOf != NotLinked) {
+      if (entry.type != VOLUME_FILE || entry.hardLinkOf >= i ||
+          list[entry.hardLinkOf].type != VOLUME_FILE ||
+          list[entry.hardLinkOf].hardLinkOf != NotLinked) {
         error = "a hard link does not name a file before it";
         return false;
       }
@@ -348,7 +348,7 @@ bool HfsPlusWriter::Impl::checkEntries(std::string &error) const {
     }
 
     // The types and creators of hard links and symbolic links mark those.
-    if (entry.type == HFS_FILE && !entry.finderInfo.empty() &&
+    if (entry.type == VOLUME_FILE && !entry.finderInfo.empty() &&
         (memcmp(entry.finderInfo.data(), "hlnkhfs+", 8) == 0 ||
          memcmp(entry.finderInfo.data(), "slnkrhap", 8) == 0)) {
       error = getPath(i) + ": the Finder info has the type and creator of a "
@@ -356,7 +356,7 @@ bool HfsPlusWriter::Impl::checkEntries(std::string &error) const {
       return false;
     }
 
-    for (const HfsInputAttribute &attribute : entry.attributes) {
+    for (const VolumeInputAttribute &attribute : entry.attributes) {
       if (!attribute.value) {
         error = getPath(i) + ": the attribute " + attribute.name +
                 " has no value";
@@ -364,7 +364,7 @@ bool HfsPlusWriter::Impl::checkEntries(std::string &error) const {
       }
     }
 
-    if (entry.type == HFS_SYMLINK && entry.target.empty()) {
+    if (entry.type == VOLUME_SYMLINK && entry.target.empty()) {
       error = getPath(i) + ": the symbolic link has no target";
       return false;
     }
@@ -376,7 +376,7 @@ bool HfsPlusWriter::Impl::checkEntries(std::string &error) const {
 // Every entry has a record; a file with several names also has an inode in
 // the private folder.
 bool HfsPlusWriter::Impl::assignIds(std::string &) {
-  const std::vector<HfsInputEntry> &list = *input;
+  const std::vector<VolumeInputEntry> &list = *input;
   ids.assign(entries, 0);
   inodeIds.assign(entries, 0);
   links.assign(entries, 1);
@@ -390,7 +390,7 @@ bool HfsPlusWriter::Impl::assignIds(std::string &) {
     ids[i] = nextId++;
     ++valence[list[i].parent];
 
-    if (list[i].hardLinkOf != HfsNotLinked) {
+    if (list[i].hardLinkOf != NotLinked) {
       ++links[list[i].hardLinkOf];
       hasLinks = true;
     }
@@ -406,9 +406,9 @@ bool HfsPlusWriter::Impl::assignIds(std::string &) {
 
   for (size_t i = 1; i < entries; ++i) {
     const size_t target =
-        list[i].hardLinkOf != HfsNotLinked ? list[i].hardLinkOf : i;
+        list[i].hardLinkOf != NotLinked ? list[i].hardLinkOf : i;
 
-    if (list[target].type != HFS_FILE || links[target] < 2)
+    if (list[target].type != VOLUME_FILE || links[target] < 2)
       continue;
 
     if (target == i)
@@ -457,7 +457,7 @@ void HfsPlusWriter::Impl::addItems(uint32_t parent, uint32_t name,
 }
 
 bool HfsPlusWriter::Impl::listItems(std::string &error) {
-  const std::vector<HfsInputEntry> &list = *input;
+  const std::vector<VolumeInputEntry> &list = *input;
   names.assign(1, Name());
   nameOfEntry.clear();
 
@@ -483,10 +483,10 @@ bool HfsPlusWriter::Impl::listItems(std::string &error) {
       return false;
     }
 
-    const bool linked = list[i].hardLinkOf != HfsNotLinked || inodeIds[i] != 0;
+    const bool linked = list[i].hardLinkOf != NotLinked || inodeIds[i] != 0;
     addItems(parent, nameOfEntry[i], ids[i], i,
             linked ? LINK_ITEM
-                   : list[i].type == HFS_FOLDER ? FOLDER_ITEM : FILE_ITEM);
+                   : list[i].type == VOLUME_FOLDER ? FOLDER_ITEM : FILE_ITEM);
   }
 
   if (inodeFolder == 0)
@@ -537,7 +537,7 @@ void HfsPlusWriter::Impl::makeThread(const Item &item, Bytes &data) const {
 
 void HfsPlusWriter::Impl::makeFolder(const Item &item, Bytes &data) const {
   const bool isPrivate = item.kind == PRIVATE_FOLDER_ITEM;
-  const HfsInputEntry &entry = list()[item.entry];
+  const VolumeInputEntry &entry = list()[item.entry];
   uint16_t flags = isPrivate ? HasFolderCount : 0;
   uint32_t count = valence[item.entry];
 
@@ -588,11 +588,11 @@ void HfsPlusWriter::Impl::addFork(const archive::Source *source,
 
 bool HfsPlusWriter::Impl::makeFile(const Item &item, Bytes &data,
                                    std::string &) {
-  const HfsInputEntry &entry = list()[item.entry];
+  const VolumeInputEntry &entry = list()[item.entry];
   const bool isInode = item.kind == INODE_ITEM;
   const bool isLink = item.kind == LINK_ITEM;
   const size_t target =
-      entry.hardLinkOf != HfsNotLinked ? entry.hardLinkOf : item.entry;
+      entry.hardLinkOf != NotLinked ? entry.hardLinkOf : item.entry;
   const uint32_t modified =
       isLink ? hfsDate(time) : hfsDate(entry.modificationTime);
   uint16_t flags = ThreadExists;
@@ -626,7 +626,7 @@ bool HfsPlusWriter::Impl::makeFile(const Item &item, Bytes &data,
     uint16_t mode =
         static_cast<uint16_t>(0100000 | (entry.mode & 07777));
 
-    if (entry.type == HFS_SYMLINK) {
+    if (entry.type == VOLUME_SYMLINK) {
       mode = 0120755;
       memcpy(info.data(), "slnkrhap", 8);
       targets.emplace_back(new TargetSource(entry.target));
@@ -711,9 +711,9 @@ bool HfsPlusWriter::Impl::buildAttributes(const HfsVolumeOptions &options,
   std::vector<Attribute> all;
 
   for (size_t i = 0; i < entries; ++i) {
-    const HfsInputEntry &entry = list()[i];
+    const VolumeInputEntry &entry = list()[i];
 
-    if (entry.hardLinkOf != HfsNotLinked)
+    if (entry.hardLinkOf != NotLinked)
       continue;
 
     for (size_t a = 0; a < entry.attributes.size(); ++a) {
@@ -938,7 +938,7 @@ void HfsPlusWriter::Impl::buildHeader(const HfsVolumeOptions &options) {
   segments.push_back(last);
 }
 
-bool HfsPlusWriter::Impl::build(const std::vector<HfsInputEntry> &entryList,
+bool HfsPlusWriter::Impl::build(const std::vector<VolumeInputEntry> &entryList,
                                 const HfsVolumeOptions &options,
                                 std::string &error) {
   input = &entryList;
@@ -968,7 +968,7 @@ HfsPlusWriter::HfsPlusWriter() : impl(new Impl) {}
 
 HfsPlusWriter::~HfsPlusWriter() {}
 
-bool HfsPlusWriter::build(const std::vector<HfsInputEntry> &entries,
+bool HfsPlusWriter::build(const std::vector<VolumeInputEntry> &entries,
                           const HfsVolumeOptions &options,
                           std::string &error) {
   impl.reset(new Impl);

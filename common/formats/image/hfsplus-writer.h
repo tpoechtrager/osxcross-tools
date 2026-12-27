@@ -30,46 +30,23 @@
 #include "common/formats/archive/source.h"
 #include "common/formats/image/disk-volume.h"
 #include "common/formats/image/metadata-limit.h"
+#include "common/formats/image/volume-entry.h"
 
 namespace image {
 
-enum HfsEntryType { HFS_FOLDER, HFS_FILE, HFS_SYMLINK };
+// Names of the shared input types that hdiutil still uses.
+typedef VolumeInputType HfsEntryType;
+typedef VolumeInputAttribute HfsInputAttribute;
+typedef VolumeInputEntry HfsInputEntry;
+const HfsEntryType HFS_FOLDER = VOLUME_FOLDER;
+const HfsEntryType HFS_FILE = VOLUME_FILE;
+const HfsEntryType HFS_SYMLINK = VOLUME_SYMLINK;
+const size_t HfsNotLinked = NotLinked;
 
-const size_t HfsNotLinked = static_cast<size_t>(-1);
 // Extended attributes up to this size are in the attributes tree, larger ones
 // in blocks of their own.
 const size_t MaxInlineAttributeSize = 3802;
 const size_t MaxHfsEntries = 10000000;
-
-struct HfsInputAttribute {
-  std::string name;
-  std::shared_ptr<const archive::Source> value;
-};
-
-struct HfsInputEntry {
-  HfsInputEntry()
-      : parent(0), type(HFS_FOLDER), mode(0), uid(0), gid(0),
-        modificationTime(0), hardLinkOf(HfsNotLinked) {}
-
-  // The index of the folder of the entry, which is before it. Entry 0 is the
-  // root folder, whose parent is ignored.
-  size_t parent;
-  // The POSIX name; the one of the root is the name of the volume.
-  std::string name;
-  HfsEntryType type;
-  unsigned mode; // the permission bits, with setuid, setgid and sticky
-  uint32_t uid;
-  uint32_t gid;
-  int64_t modificationTime; // seconds since 1970-01-01
-  std::vector<uint8_t> finderInfo; // empty or 32 bytes
-  std::vector<HfsInputAttribute> attributes;
-  std::string target; // of a symbolic link
-  std::shared_ptr<const archive::Source> data;         // of a file, or null
-  std::shared_ptr<const archive::Source> resourceFork; // of a file, or null
-  // For another name of a file: the index of the first entry of the file. The
-  // other fields except parent and name are those of that entry.
-  size_t hardLinkOf;
-};
 
 struct HfsVolumeOptions {
   HfsVolumeOptions() : time(0), sectors(0), metadataLimit(MaxVolumeMetadata) {
@@ -93,7 +70,7 @@ public:
 
   // Lays out the volume. The sources of the entries must stay valid. Fails
   // with a message that names the entry it is about.
-  bool build(const std::vector<HfsInputEntry> &entries,
+  bool build(const std::vector<VolumeInputEntry> &entries,
              const HfsVolumeOptions &options, std::string &error);
 
   // The size in bytes, which is the one that was asked for.

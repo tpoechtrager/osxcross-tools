@@ -74,12 +74,12 @@ std::shared_ptr<const archive::Source> source(const Bytes &bytes) {
 // A tree of entries, built with indexes of the folders.
 struct Tree {
   explicit Tree(const std::string &volumeName) {
-    add(0, volumeName, image::HFS_FOLDER, 0755);
+    add(0, volumeName, image::VOLUME_FOLDER, 0755);
   }
 
-  size_t add(size_t parent, const std::string &name, image::HfsEntryType type,
-             unsigned mode) {
-    image::HfsInputEntry entry;
+  size_t add(size_t parent, const std::string &name,
+             image::VolumeInputType type, unsigned mode) {
+    image::VolumeInputEntry entry;
     entry.parent = parent;
     entry.name = name;
     entry.type = type;
@@ -93,24 +93,24 @@ struct Tree {
 
   size_t addFile(size_t parent, const std::string &name, const Bytes &content,
                  unsigned mode = 0644) {
-    const size_t index = add(parent, name, image::HFS_FILE, mode);
+    const size_t index = add(parent, name, image::VOLUME_FILE, mode);
     entries[index].data = source(content);
     return index;
   }
 
   size_t addLink(size_t parent, const std::string &name, size_t target) {
-    const size_t index = add(parent, name, image::HFS_FILE, 0);
+    const size_t index = add(parent, name, image::VOLUME_FILE, 0);
     entries[index].hardLinkOf = target;
     return index;
   }
 
   void addAttribute(size_t index, const std::string &name,
                     const Bytes &value) {
-    const image::HfsInputAttribute attribute = {name, source(value)};
+    const image::VolumeInputAttribute attribute = {name, source(value)};
     entries[index].attributes.push_back(attribute);
   }
 
-  std::vector<image::HfsInputEntry> entries;
+  std::vector<image::VolumeInputEntry> entries;
 };
 
 image::HfsVolumeOptions options() {
@@ -215,11 +215,11 @@ TEST("an empty HFS+ volume") {
 
 TEST("HfsVolume reads the files, folders and links of a written volume") {
   Tree tree("Read back");
-  const size_t folder = tree.add(0, "folder", image::HFS_FOLDER, 0700);
+  const size_t folder = tree.add(0, "folder", image::VOLUME_FOLDER, 0700);
   tree.addFile(folder, "small", pattern(10));
   tree.addFile(folder, "large", pattern(100000), 04755);
   tree.addFile(folder, "empty", Bytes(), 0600);
-  const size_t link = tree.add(0, "link", image::HFS_SYMLINK, 0777);
+  const size_t link = tree.add(0, "link", image::VOLUME_SYMLINK, 0777);
   tree.entries[link].target = "folder/small";
   tree.addFile(0, "a:b", pattern(1));
   tree.addFile(0, "\303\251", pattern(2));
@@ -263,7 +263,7 @@ TEST("HfsVolume reads the files, folders and links of a written volume") {
 
 TEST("hard links share an inode in the private folder") {
   Tree tree("Links");
-  const size_t folder = tree.add(0, "folder", image::HFS_FOLDER, 0755);
+  const size_t folder = tree.add(0, "folder", image::VOLUME_FOLDER, 0755);
   const size_t first = tree.addFile(0, "first", pattern(5000), 0640);
   tree.addLink(folder, "second", first);
   tree.addLink(0, "third", first);
@@ -303,9 +303,9 @@ TEST("inline and fork attributes and resource forks") {
   tree.addAttribute(file, "forked", pattern(3803));
   tree.addAttribute(file, "\303\251t\303\251", pattern(2));
   tree.addAttribute(0, "root", pattern(1));
-  const size_t folder = tree.add(0, "folder", image::HFS_FOLDER, 0755);
+  const size_t folder = tree.add(0, "folder", image::VOLUME_FOLDER, 0755);
   tree.addAttribute(folder, "folder", pattern(1));
-  const size_t link = tree.add(0, "link", image::HFS_SYMLINK, 0777);
+  const size_t link = tree.add(0, "link", image::VOLUME_SYMLINK, 0777);
   tree.entries[link].target = "file";
   tree.addAttribute(link, "link", pattern(1));
   const size_t resource = tree.addFile(0, "resource", Bytes());
@@ -379,7 +379,7 @@ TEST("the writer refuses what cannot be a volume") {
   }
   {
     Tree tree("T");
-    tree.add(0, ".HFS+ Private Directory Data\r", image::HFS_FOLDER, 0755);
+    tree.add(0, ".HFS+ Private Directory Data\r", image::VOLUME_FOLDER, 0755);
     CHECK_CONTAINS(refusal(tree), "the name is reserved for hard links");
   }
   {
@@ -451,4 +451,16 @@ TEST("dates outside of HFS+ are clamped") {
                           "mtime=-2082844799 ");
   CHECK_CONTAINS(listing, "F late mode=100644 uid=501 gid=20 "
                           "mtime=2212122495 ");
+}
+
+TEST("HFS+ drops the nanoseconds of times") {
+  Tree tree("Times");
+  tree.addFile(0, "file", pattern(10));
+  image::HfsPlusWriter whole;
+  std::string error;
+  REQUIRE(whole.build(tree.entries, options(), error));
+  tree.entries[1].modificationNanoseconds = 999999999;
+  image::HfsPlusWriter fraction;
+  REQUIRE(fraction.build(tree.entries, options(), error));
+  CHECK(read(whole) == read(fraction));
 }
