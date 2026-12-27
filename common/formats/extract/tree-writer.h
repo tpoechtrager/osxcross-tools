@@ -125,6 +125,9 @@ public:
   // The bytes of file data that were written.
   uint64_t getWritten() const;
 
+  // The records of directories that rest, for tests.
+  size_t getRestingCount() const;
+
 private:
   typedef TreeOperation Operation;
 

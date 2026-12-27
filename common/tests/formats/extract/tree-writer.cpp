@@ -611,6 +611,33 @@ TEST("a target with content is the same with any number of threads") {
 // thread can be done with it, and the caller can free it, before the thread
 // of the directory goes on. ThreadSanitizer always sees that, the address
 // sanitizer sometimes.
+TEST("a directory that rests often keeps only a few records") {
+  const std::string path = ut::tmpDir() + "/tree-writer-resting";
+  ut::removeAll(path);
+  REQUIRE(ut::makeDirs(path + "/d"));
+  platform::Directory root;
+  REQUIRE(root.openRoot(path));
+  const std::unique_ptr<unpack::TreeWriter> writer =
+      unpack::TreeWriter::create(root, 2, nullptr);
+
+  if (!writer)
+    SKIP("no threads");
+
+  unpack::TreeWriter::Node *const node = writer->addDirectory("d");
+  std::string error;
+
+  // Waiting after each file lets the directory rest every time.
+  for (int i = 0; i < 500; i++) {
+    const Item item = file("d/" + std::to_string(i), "x");
+    writer->makeFile(*node, item.entry.path, item.entry,
+                     std::make_shared<Content>(item), "");
+    REQUIRE(writer->settle(error));
+  }
+
+  CHECK(writer->getRestingCount() <= 18);
+  ut::removeAll(path);
+}
+
 TEST("a large file can be finished before its directory goes on") {
   const std::string path = ut::tmpDir() + "/tree-writer-large";
   const Item large = unreadable("large/x", (256u << 10) + 1, 0, 0);

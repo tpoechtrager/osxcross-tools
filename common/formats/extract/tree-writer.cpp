@@ -429,6 +429,11 @@ uint64_t TreeWriter::getWritten() const {
   return written;
 }
 
+size_t TreeWriter::getRestingCount() const {
+  platform::MutexLock lock(mutex);
+  return resting.size();
+}
+
 // Removes what was created after the failed operation, the last first. The
 // paths are walked again from the root, following no link; only entries that
 // this run created are in the list, and none has the name of another.
@@ -524,8 +529,24 @@ void TreeWriter::keep(Node &node, const Handle &handle) {
 // Tells that the directory has nothing to do now, so that its descriptor can
 // be given to another one.
 void TreeWriter::rest(Node &node) {
-  if (!node.busy && node.handle)
-    resting.push_back(std::make_pair(&node, ++node.rests));
+  if (node.busy || !node.handle)
+    return;
+
+  resting.push_back(std::make_pair(&node, ++node.rests));
+
+  // Each time a directory rests leaves a record behind. Only the last one of
+  // each open directory counts.
+  if (resting.size() <= 2 * openNodes + 16)
+    return;
+
+  std::deque<std::pair<Node *, uint64_t> > current;
+
+  for (const std::pair<Node *, uint64_t> &record : resting) {
+    if (record.first->rests == record.second && record.first->handle)
+      current.push_back(record);
+  }
+
+  resting.swap(current);
 }
 
 void TreeWriter::finished(Operation &operation) {
