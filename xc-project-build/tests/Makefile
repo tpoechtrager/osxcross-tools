@@ -69,9 +69,11 @@ TEST_SRCS := $(filter-out %/coverage-exec.cpp $(HERE)projects/%, \
 
 FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
-# The Python helper of the tests of common/.
+# The helpers of the tests of common/: Python, openssl, the test PKI and
+# provisioning profiles.
 HARNESS := $(COMMON)/tests/harness
-HARNESS_SRCS := $(HARNESS)/python.cpp
+HARNESS_SRCS := $(HARNESS)/python.cpp $(HARNESS)/openssl.cpp \
+                $(HARNESS)/certificates.cpp $(HARNESS)/profiles.cpp
 
 TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
@@ -84,10 +86,7 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
-# xc-project-build uses only the builtin MD5 of the crypto module, so it does not
-# use OpenSSL (ENABLE_OPENSSL=1 would).
-ENABLE_OPENSSL ?= 0
-CRYPTO_MD5_ONLY = 1
+# Provisioning profiles and signing identities need all of the crypto module.
 COMMON_MODULES = resources codesign crypto
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
@@ -114,6 +113,7 @@ LIB_FLAGS = $(COMMON_FLAGS) $(TOOL_FLAGS) -I$(abspath $(ROOT)/..) \
             $(RECOVER)
 TEST_FLAGS = $(COMMON_FLAGS) $(TOOL_FLAGS) -I$(HERE) \
              -I$(abspath $(ROOT)/..) \
+             -DUT_COMMON_DIR='"$(COMMON)"' \
              -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
@@ -153,7 +153,8 @@ endif
 # when a source file is removed or another set of libraries is used (the
 # library of another configuration is in another directory and may be older
 # than the programs).
-$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS)
+$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS) \
+  $(COMMON_LIB_LIBS)
 $(OBJ)/.objects: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
@@ -161,14 +162,15 @@ $(OBJ)/.objects: FORCE
 
 $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK)
+	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) \
+	  $(COVERAGE_LINK) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
 # The program that the tests in tests/program/ run.
 $(PROGRAM_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ) \
   $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) \
-	  $(COVERAGE_LINK)
+	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o \
+	  $(COMMON_LIBS) $(COVERAGE_LINK) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
 $(PROGRAM_LINK): $(PROGRAM_BIN)
 	ln -sf xc-project-build $@

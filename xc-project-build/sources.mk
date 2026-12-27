@@ -42,6 +42,8 @@ LIB_SRCS = \
   exec/state.cpp \
   exec/swift.cpp \
   exec/executor.cpp \
+  signing/identity.cpp \
+  signing/profile-store.cpp \
   program/options.cpp \
   program/list.cpp \
   program/info.cpp \

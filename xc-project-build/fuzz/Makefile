@@ -45,10 +45,7 @@ LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.
-# xc-project-build uses only the builtin MD5 of the crypto module, so it does not
-# use OpenSSL (ENABLE_OPENSSL=1 would).
-ENABLE_OPENSSL ?= 0
-CRYPTO_MD5_ONLY = 1
+# Provisioning profiles and signing identities need all of the crypto module.
 COMMON_MODULES = resources codesign crypto
 COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
   -fno-omit-frame-pointer -fno-sanitize-recover=all
@@ -68,7 +65,7 @@ $(OBJ)/.config: FORCE
 
 # The binaries are linked again if the list of the objects or libraries
 # changes: a library that was kept may be older than them.
-$(OBJ)/.link: export LINK_CONFIG = $(LIB_OBJS)|$(COMMON_LIBS)
+$(OBJ)/.link: export LINK_CONFIG = $(LIB_OBJS)|$(COMMON_LIBS)|$(COMMON_LIB_LIBS)
 $(OBJ)/.link: FORCE
 	@mkdir -p $(@D)
 	@printf '%s\n' "$$LINK_CONFIG" | cmp -s - $@ || \
@@ -86,7 +83,8 @@ $(OBJ)/target/%.o: $(HERE)fuzz.cpp $(OBJ)/.config
 
 $(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS) $(COMMON_LIBS) $(OBJ)/.link
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $(filter-out %/.link,$^)
+	$(Q)$(COMMON_LINK)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ \
+	  $(filter-out %/.link,$^) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
 # Each file is copied to the targets that read its format.
 PROJECTS = $(ROOT)/tests/projects

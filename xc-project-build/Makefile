@@ -37,10 +37,7 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
-# xc-project-build uses only the builtin MD5 of the crypto module, so it does not
-# use OpenSSL (ENABLE_OPENSSL=1 would).
-ENABLE_OPENSSL ?= 0
-CRYPTO_MD5_ONLY = 1
+# Provisioning profiles and signing identities need all of the crypto module.
 COMMON_MODULES = resources codesign crypto
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
@@ -65,7 +62,7 @@ $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config $(COMMON_PCH_FILE)
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
 
 # Switching back to a cached library can make it older than the tool.
-$(OBJ)/.link: export LINK_CONFIG = $(OBJS)|$(COMMON_LIBS)|$(LDFLAGS)
+$(OBJ)/.link: export LINK_CONFIG = $(OBJS)|$(COMMON_LIBS)|$(COMMON_LIB_LIBS)|$(PLATFORM_LIBS)|$(LDFLAGS)
 $(OBJ)/.link: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$LINK_CONFIG" | cmp -s - $@ || \
@@ -73,7 +70,8 @@ $(OBJ)/.link: FORCE
 
 $(ROOT)/xc-project-build: $(OBJS) $(COMMON_LIBS) $(OBJ)/.link
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS)
+	$(Q)$(COMMON_LINK)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
 # Scripts and projects call xcodebuild. A link is a file of its own for make
 # only through its target, so it is checked on every run; a file in its place,
