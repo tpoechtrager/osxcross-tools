@@ -403,6 +403,21 @@ def write(directory):
     write_pkg_case(m, "clt-damaged", sdks + [executables(t, "pbzx", 4096)],
                    t, damaged=(sdks[0][0], "Payload"))
 
+    # A second SDK package that does not decode, and one whose chunk declares
+    # far more stored bytes than data.
+    sdks = sdk_packages(t, "pbzx", 4096)
+    for case, chunks in (("clt-broken-payload", [(10, b"not xz data", False)]),
+                         ("clt-big-chunk", [(10, bytes(100000), False)])):
+        write_pkg_case(m, case,
+                       sdks + [("CLTools_SDK_9.pkg", pbzx.stream(chunks))], t,
+                       expect=False)
+
+    # The package of the tools does not decode, but the SDK needs its libc++
+    # headers.
+    t = base_tree(False)
+    write_pkg_case(m, "clt-broken-tools",
+                   sdk_packages(t, "pbzx", 4096) + [junk], t, expect=False)
+
     # An image of 2012: an .mpkg (a XAR without payloads) and the packages in
     # a directory.
     mpkg = xar_package([("Resources", {"Distribution": b"<installer/>"})])

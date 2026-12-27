@@ -243,15 +243,18 @@ PayloadKind kindOf(const std::vector<std::string> &names) {
   return PAYLOAD_OTHER;
 }
 
-// Reads the start of a payload and says what it is.
-void probePayload(const archive::Source &pkg, Payload &payload) {
-  std::string error;
+// Reads the start of a payload and says what it is. False if it is damaged:
+// it could be the payload of an SDK, which must not be left out.
+bool probePayload(const archive::Source &pkg, Payload &payload,
+                  std::string &error) {
   std::vector<uint8_t> head(
       static_cast<size_t>(std::min<uint64_t>(payload.length, 16)));
 
-  if (head.size() < 4 || !pkg.read(payload.offset, head.data(), head.size(),
-                                   error))
-    return;
+  if (head.size() < 4)
+    return true;
+
+  if (!pkg.read(payload.offset, head.data(), head.size(), error))
+    return false;
 
   std::vector<uint8_t> data;
 
@@ -259,16 +262,23 @@ void probePayload(const archive::Source &pkg, Payload &payload) {
     payload.format = FORMAT_PBZX;
     uint8_t header[16];
 
-    if (payload.length < 28 ||
-        !pkg.read(payload.offset + 12, header, 16, error))
-      return;
+    if (payload.length < 28) {
+      error = "a pbzx chunk header is cut off";
+      return false;
+    }
+
+    if (!pkg.read(payload.offset + 12, header, 16, error))
+      return false;
 
     const uint64_t size = util::readBE64(header);
     const uint64_t stored = util::readBE64(header + 8);
 
     if (size == 0 || size > (64u << 20) || stored == 0 ||
-        stored > payload.length - 28)
-      return;
+        stored > archive::pbzxMaxStoredSize(size) ||
+        stored > payload.length - 28) {
+      error = "invalid size of a pbzx chunk";
+      return false;
+    }
 
     archive::PbzxChunk chunk;
     chunk.offset = payload.offset + 28;
@@ -280,11 +290,11 @@ void probePayload(const archive::Source &pkg, Payload &payload) {
 
     if (!pkg.read(chunk.offset, in.data(), in.size(), error) ||
         !archive::decodePbzxChunk(chunk, in.data(), data.data(), error))
-      return;
+      return false;
   } else {
-    // Only pbzx payloads can hold an SDK (see FINDINGS-CLT.md). The gzip
-    // and bzip2 payloads of the oldest images are not decoded.
-    return;
+    // Only pbzx payloads hold an SDK. The gzip and bzip2 payloads of the
+    // oldest images are not decoded.
+    return true;
   }
 
   FirstNames names;
@@ -293,6 +303,8 @@ void probePayload(const archive::Source &pkg, Payload &payload) {
   // An error in a cut-off entry does not matter: the names so far do.
   reader.feed(data.data(), data.size(), error);
   payload.kind = kindOf(names.names);
+  error.clear();
+  return true;
 }
 
 // The SHA-1 of the stored payload against the table of the package.
@@ -494,6 +506,7 @@ bool processCommandLineTools(const archive::FileSource &file,
   std::vector<std::string> signatures;
   PackageFiles pkg;
   std::vector<Payload> payloads;
+  std::string damagedTools; // the message for a damaged package of them
 
   for (const image::HfsEntry *package : packageFiles) {
     sources.emplace_back(
@@ -548,7 +561,17 @@ bool processCommandLineTools(const archive::FileSource &file,
       if (member.archivedChecksumStyle == "sha1")
         payload.checksum = member.archivedChecksum;
 
-      probePayload(pkg, payload);
+      if (!probePayload(pkg, payload, error)) {
+        error = path + ": " + payload.package + ": damaged: " + error;
+
+        // The package of the tools is only needed for an SDK without libc++
+        // headers, which is known after the SDKs were read.
+        if (payload.package.find("Executables") == std::string::npos)
+          return false;
+
+        damagedTools = error;
+      }
+
       payloads.push_back(payload);
     }
   }
@@ -681,6 +704,11 @@ bool processCommandLineTools(const archive::FileSource &file,
   for (const SdkDirectory &directory : index.directories)
     needLibcxx = needLibcxx || !directory.hasLibcxxVersion;
 
+  if (needLibcxx && !haveExecutables && !damagedTools.empty()) {
+    error = damagedTools;
+    return false;
+  }
+
   if (needLibcxx && haveExecutables) {
     if (options.verify && !checkChecksum(pkg, *executables, error)) {
       error = path + ": " + error;
@@ -699,6 +727,7 @@ bool processCommandLineTools(const archive::FileSource &file,
 
   index.apps.push_back("Xcode.app");
   notice->end();
+
   report.line(
       VERBOSE,
       "  Index pass: " + util::plural(stats.chunks, "chunk", "chunks") +
