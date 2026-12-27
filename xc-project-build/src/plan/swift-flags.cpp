@@ -413,6 +413,42 @@ std::vector<std::string> getSwiftSettingErrors(const settings::Table &table) {
   return errors;
 }
 
+std::vector<std::string>
+getIgnoredSwiftSettings(const settings::Table &table) {
+  std::vector<std::string> names;
+
+  for (const char *name :
+       {"SWIFT_WARNINGS_AS_ERRORS_GROUPS", "SWIFT_WARNINGS_AS_WARNINGS_GROUPS",
+        "SWIFT_SKIP_AUTOLINKING_FRAMEWORKS",
+        "SWIFT_SKIP_AUTOLINKING_LIBRARIES"}) {
+    if (!table.get(name).empty())
+      names.push_back(name);
+  }
+
+  for (const char *name :
+       {"SWIFT_SKIP_AUTOLINKING_ALL_FRAMEWORKS",
+        "SWIFT_ENABLE_OPAQUE_TYPE_ERASURE", "SWIFT_ENABLE_EMBEDDED",
+        "SWIFT_ENABLE_PREFIX_MAPPING"}) {
+    if (table.isYes(name))
+      names.push_back(name);
+  }
+
+  // This one defaults to the setting of all languages.
+  if (isYesOr(table, "SWIFT_LIBFUZZER", table.isYes("ENABLE_LIBFUZZER")))
+    names.push_back("SWIFT_LIBFUZZER");
+
+  if (!isYesOr(table, "SWIFT_MODULES_AUTOLINK", true))
+    names.push_back("SWIFT_MODULES_AUTOLINK");
+
+  // Anything but YES and NO leaves it to the compiler.
+  const std::string framePointers = table.get("SWIFT_OMIT_FRAME_POINTERS");
+
+  if (framePointers == "YES" || framePointers == "NO")
+    names.push_back("SWIFT_OMIT_FRAME_POINTERS");
+
+  return names;
+}
+
 std::string getSwiftModuleName(const settings::Table &table) {
   return getOr(table, "SWIFT_MODULE_NAME", "PRODUCT_MODULE_NAME");
 }

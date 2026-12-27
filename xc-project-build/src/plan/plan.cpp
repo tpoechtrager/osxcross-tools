@@ -1272,6 +1272,10 @@ struct Planner {
     if (archs.empty())
       return;
 
+    for (const std::string &name : getIgnoredSwiftSettings(table))
+      warn("warning: " + name + " has no effect, swiftc does not get it" +
+           getWhere());
+
     const std::string header = getSwiftHeaderPath(table);
 
     if (!header.empty()) {
@@ -3659,6 +3663,14 @@ struct Planner {
         break;
       }
     }
+
+    // The debug dylib serves the previews of Xcode. No default sets this, so
+    // the project asks for it.
+    if (table.isYes("ENABLE_DEBUG_DYLIB") &&
+        table.get("MACH_O_TYPE") == "mh_execute")
+      warn("warning: ENABLE_DEBUG_DYLIB has no effect, the executable is "
+           "built as with NO" +
+           getWhere());
 
     if (!table.get("TOOLCHAINS").empty())
       warn("warning: TOOLCHAINS has no effect, the build runs the tools that "

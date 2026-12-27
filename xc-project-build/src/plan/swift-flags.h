@@ -33,6 +33,11 @@ namespace plan {
 // not have. Messages without "error: "; empty if nothing does.
 std::vector<std::string> getSwiftSettingErrors(const settings::Table &table);
 
+// The names of settings that would change the command of swiftc in Xcode and
+// that are left out here.
+std::vector<std::string>
+getIgnoredSwiftSettings(const settings::Table &table);
+
 // SWIFT_MODULE_NAME, the name of the module.
 std::string getSwiftModuleName(const settings::Table &table);
 

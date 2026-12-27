@@ -261,6 +261,23 @@ TEST("the module map of a Swift framework without headers") {
                                 "module.modulemap"));
 }
 
+TEST("warnings about settings without an effect on a Swift target") {
+  const std::string dir = harness::copyProject("swift");
+  Args args = DebugArm64;
+  args.push_back("SWIFT_ENABLE_EMBEDDED=YES");
+  args.push_back("ENABLE_DEBUG_DYLIB=YES");
+  const ut::RunResult result = build(dir, "run", args);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "warning: SWIFT_ENABLE_EMBEDDED has no effect, "
+                             "swiftc does not get it (in target 'run' from "
+                             "project 'swift')\n");
+  // Only executables have a debug dylib in Xcode.
+  const std::string dylib = "warning: ENABLE_DEBUG_DYLIB has no effect, the "
+                            "executable is built as with NO (in target '";
+  CHECK_CONTAINS(result.out, dylib + "run'");
+  CHECK_NOT_CONTAINS(result.out, dylib + "Kit'");
+}
+
 TEST("the generated files of a build rule are inputs of the Swift compile") {
   const std::string dir = harness::copyProject("swift");
   const Args args = {"-target", "Lib", "-configuration", "Debug",

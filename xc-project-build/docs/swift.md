@@ -4,6 +4,7 @@
 - [Targets](#targets)
 - [Modules](#modules)
 - [Linking](#linking)
+- [Settings without an effect](#settings-without-an-effect)
 - [Building again](#building-again)
 - [What stops the build](#what-stops-the-build)
 
@@ -49,6 +50,16 @@ A target without Swift sources gets the library directories if it links a Swift 
 one of a target that it depends on, or a static library that is not built here and has Swift objects.  
 This covers libraries in the Frameworks phase, XCFrameworks and those that `OTHER_LDFLAGS` names.  
 Xcode needs no directories there, as Apple's linker finds the Swift runtime itself.
+
+## Settings without an effect
+
+These settings give a warning and are not passed to the compiler:  
+`SWIFT_WARNINGS_AS_ERRORS_GROUPS`, `SWIFT_WARNINGS_AS_WARNINGS_GROUPS`, `SWIFT_SKIP_AUTOLINKING_*`,  
+`SWIFT_MODULES_AUTOLINK=NO`, `SWIFT_OMIT_FRAME_POINTERS`, `SWIFT_ENABLE_OPAQUE_TYPE_ERASURE`,  
+`SWIFT_ENABLE_EMBEDDED`, `SWIFT_LIBFUZZER` and `SWIFT_ENABLE_PREFIX_MAPPING`.
+
+`ENABLE_DEBUG_DYLIB=YES` in a project gives a warning, and the executable is built as with `NO`.  
+The debug dylib of Xcode serves its previews.
 
 ## Building again
 

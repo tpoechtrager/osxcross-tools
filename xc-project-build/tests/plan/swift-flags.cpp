@@ -346,3 +346,40 @@ TEST("settings that stop the build of Swift sources") {
     }
   }
 }
+
+TEST("settings of swiftc that are left out") {
+  settings::Table table = makeTable();
+  CHECK_EQ(join(plan::getIgnoredSwiftSettings(table)), "");
+
+  // The values without an effect on the command.
+  for (const Case &row :
+       {Case{"defaults",
+             {{"SWIFT_MODULES_AUTOLINK", "YES"},
+              {"SWIFT_OMIT_FRAME_POINTERS", "compiler-default"},
+              {"SWIFT_ENABLE_EMBEDDED", "NO"}}},
+        Case{"off for Swift",
+             {{"ENABLE_LIBFUZZER", "YES"}, {"SWIFT_LIBFUZZER", "NO"}}}}) {
+    ut::Context context(row.name);
+    CHECK_EQ(join(plan::getIgnoredSwiftSettings(makeTable(row))), "");
+  }
+
+  const Case all{"all",
+                 {{"SWIFT_WARNINGS_AS_ERRORS_GROUPS", "g"},
+                  {"SWIFT_WARNINGS_AS_WARNINGS_GROUPS", "g"},
+                  {"SWIFT_SKIP_AUTOLINKING_FRAMEWORKS", "F"},
+                  {"SWIFT_SKIP_AUTOLINKING_LIBRARIES", "l"},
+                  {"SWIFT_SKIP_AUTOLINKING_ALL_FRAMEWORKS", "YES"},
+                  {"SWIFT_ENABLE_OPAQUE_TYPE_ERASURE", "YES"},
+                  {"SWIFT_ENABLE_EMBEDDED", "YES"},
+                  {"SWIFT_ENABLE_PREFIX_MAPPING", "YES"},
+                  {"ENABLE_LIBFUZZER", "YES"},
+                  {"SWIFT_MODULES_AUTOLINK", "NO"},
+                  {"SWIFT_OMIT_FRAME_POINTERS", "NO"}}};
+  CHECK_EQ(join(plan::getIgnoredSwiftSettings(makeTable(all))),
+           "SWIFT_WARNINGS_AS_ERRORS_GROUPS SWIFT_WARNINGS_AS_WARNINGS_GROUPS "
+           "SWIFT_SKIP_AUTOLINKING_FRAMEWORKS SWIFT_SKIP_AUTOLINKING_LIBRARIES "
+           "SWIFT_SKIP_AUTOLINKING_ALL_FRAMEWORKS "
+           "SWIFT_ENABLE_OPAQUE_TYPE_ERASURE SWIFT_ENABLE_EMBEDDED "
+           "SWIFT_ENABLE_PREFIX_MAPPING SWIFT_LIBFUZZER SWIFT_MODULES_AUTOLINK "
+           "SWIFT_OMIT_FRAME_POINTERS");
+}
