@@ -619,6 +619,10 @@ if [ $KIND = x86_64 ]; then
   TABLE="$TABLE
 direct-calls direct-calls 0 -- --timeout 120$([ $REAL = 1 ] && echo " --env EXPECT=direct")"
 fi
+# The same: the process id, and the copy of the signal mask for setjmp and longjmp.
+TABLE="$TABLE
+process-id process-id 0 -- --timeout 120
+signal-mask-jumps signal-mask-jumps 0 -- --timeout 120$([ $KIND = x86_64 ] && [ $REAL = 1 ] && echo " --env EXPECT=shared")"
 # Threads that ask for a mutex get it, although another one locks and unlocks it without a pause.
 TABLE="$TABLE
 mutex-fairness mutex-fairness 0 -- --timeout 120"

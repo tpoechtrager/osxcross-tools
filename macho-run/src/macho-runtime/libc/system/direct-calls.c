@@ -5,15 +5,23 @@
 #ifdef __x86_64__
 extern void* mrun_direct(long function);
 extern void mrun_tyield_raw(void);
+extern int mrun_getpid(void);
 
 long (*mrun_direct_clock)(long, long[2]);
 long (*mrun_direct_wake)(volatile void*, long);
 long (*mrun_direct_yield)(void);
+const volatile int* mrun_direct_pid;
 
 void mrun_direct_init(void) {
   mrun_direct_clock = (long (*)(long, long[2]))mrun_direct(MRUN_DIRECT_CLOCK);
   mrun_direct_wake = (long (*)(volatile void*, long))mrun_direct(MRUN_DIRECT_WAKE);
   mrun_direct_yield = (long (*)(void))mrun_direct(MRUN_DIRECT_YIELD);
+  mrun_direct_pid = mrun_direct(MRUN_DIRECT_PID);
+}
+
+/* The loader sets the value for each process, before the child of fork or vfork runs. */
+int getpid(void) {
+  return mrun_direct_pid ? *mrun_direct_pid : mrun_getpid();
 }
 
 void mrun_tyield(void) {

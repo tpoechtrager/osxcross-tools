@@ -24,6 +24,7 @@ extern int __ulock_wake(uint32_t operation, void* addr, uint64_t value);
 extern long (*mrun_direct_clock)(long kind, long time[2]);
 extern long (*mrun_direct_wake)(volatile void* addr, long n);
 extern long (*mrun_direct_yield)(void);
+extern const volatile int* mrun_direct_pid;
 
 static long (*real_clock)(long, long[2]);
 static long (*real_wake)(volatile void*, long);
@@ -75,6 +76,7 @@ int main(void) {
   pthread_t t;
 
   CHECK(!mrun_direct_clock == !direct && !mrun_direct_wake == !direct && !mrun_direct_yield == !direct);
+  CHECK(!mrun_direct_pid == !direct && (!direct || *mrun_direct_pid == getpid()));
   main_thread = pthread_self();
   if (direct) {
     real_clock = mrun_direct_clock;

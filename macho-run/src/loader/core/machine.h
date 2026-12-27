@@ -43,6 +43,10 @@ public:
     sigs.threadGone(id);
   }
 
+  uint32_t signalMask() override {
+    return sigs.mask();
+  }
+
   [[noreturn]] void endProcess(const std::function<int()>& result) override;
   std::string faultMessage(const Fault& f) override;
 

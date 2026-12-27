@@ -229,6 +229,11 @@ struct thr {
      and keeps it for the next thread of this slot of the same size. */
   void* stack;
   unsigned long stack_size;
+#ifdef __x86_64__
+  /* With mrun_mask_shared, the signal mask of the thread, which the loader keeps up to date. Directly before tsd: setjmp
+     and longjmp read it at %gs:-8. */
+  const volatile unsigned* mask;
+#endif
   /* The slots of Darwin's thread-specific data: 0 the pthread_t, 1 the address of errno (tsd_init), from FIRSTKEY on
      the values of pthread_getspecific. Programs read them inline, through %gs or TPIDRRO_EL0. */
 #ifdef __arm64__
@@ -658,13 +663,28 @@ static int tsd_init(struct thr* th) {
   return 1;
 #else
   extern long mrun_set_tp(void* base, unsigned long slot);
+  long r = mrun_set_tp(th->tsd, th->id);
 
-  return mrun_set_tp(th->tsd, th->id) == 0;
+#ifdef __x86_64__
+  _Static_assert(__builtin_offsetof(struct thr, mask) + 8 == __builtin_offsetof(struct thr, tsd), "setjmp needs this");
+  if (r > 0) {
+    th->mask = (const volatile unsigned*)r;
+    return 1;
+  }
+#endif
+  return r == 0;
 #endif
 }
 
+#ifdef __x86_64__
+int mrun_mask_shared; /* native with real threads: struct thr has the address of the mask in each thread */
+#endif
+
 void mrun_tsd_main(void) {
   tp_set = tsd_init(&main_thr);
+#ifdef __x86_64__
+  mrun_mask_shared = main_thr.mask != 0;
+#endif
 }
 #endif
 

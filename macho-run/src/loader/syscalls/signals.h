@@ -130,6 +130,10 @@ public:
   // in the function of wakeWaitHost.
   void waitHost(double seconds, bool signals, const std::function<bool()>& over);
   void wakeWaitHost(const std::function<void()>& change);
+  // The mask of the current thread.
+  uint32_t mask() {
+    return cur().mask;
+  }
   // The calling thread of the loader starts to work for the current guest thread (HostCalls).
   void workerBegins() {
     masksChanged();

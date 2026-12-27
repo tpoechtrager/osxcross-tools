@@ -436,11 +436,17 @@ void NativeCpu::becomeChild(Chan& ch, int table) {
     chans[ch.id] = &ch;
     records.clear();
     freeRecords.clear();
-    usedRecords = 1;
+    usedRecords = ch.record + 1;
+
+    for (int i = 0; i < ch.record; i++) {
+      freeRecords.push_back(i);
+    }
+
     opSeq = 0;
     live = 1;
-    ch.record = 0;
-    records[ch.id] = 0;
+    // The thread keeps its record: the program has the address of it in memory that a child of vfork shares with the
+    // parent.
+    records[ch.id] = ch.record;
     ch.suspended = ch.inspected = 0;
     ch.newState.clear();
     new (&ch.cv) std::condition_variable;
@@ -453,7 +459,8 @@ void NativeCpu::becomeChild(Chan& ch, int table) {
     }
 
     *lastSignal() = 1;
-    ops.push_back({RealThreads, (uint64_t)guestWord, libStart, libSize, table, true, nullptr, false});
+    setProgramPid();
+    ops.push_back({RealThreads, (uint64_t)guestWord | (uint64_t)ch.record << 8, libStart, libSize, table, true, nullptr, false});
   }
 
   startCounters(); // its own ones, after the fork the memory is that of the parent

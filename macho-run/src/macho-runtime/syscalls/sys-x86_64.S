@@ -32,7 +32,7 @@
   SYS       ___armv7run_open, 5
   SYS       _mrun_close, 6
   SYS       _mrun_unlink, 10
-  SYS       _getpid, 20
+  SYS       _mrun_getpid, 20
   SYS       _getppid, 39
   SYSW      _mrun_lseek, 199
 
@@ -138,6 +138,9 @@ _mrun_syscall6:
 
 // int setjmp(jmp_buf): rbx, rbp, r12-r15, rsp and the return address (64 bytes of the 148 of jmp_buf), then at 64
 // whether the signal mask was saved and at 68 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
+// With real threads the loader keeps a copy of the mask where the word before %gs:0 points (mrun_mask_shared, struct thr
+// in macho-runtime/libc/thread/pthread-stubs.c). setjmp reads it there, and longjmp calls the loader only if the mask
+// changes.
   .globl    _setjmp, __setjmp, _sigsetjmp
 _setjmp:
   movl      $1, %esi
@@ -145,6 +148,13 @@ _sigsetjmp:
   movl      %esi, 64(%rdi)
   testl     %esi, %esi
   jz        1f
+  cmpl      $0, _mrun_mask_shared(%rip)
+  je        2f
+  movq      %gs:-8, %rax
+  movl      (%rax), %eax
+  movl      %eax, 68(%rdi)
+  jmp       1f
+2:
   movq      %rdi, %r8
   leaq      68(%rdi), %rdx
   xorl      %esi, %esi
@@ -174,6 +184,13 @@ _longjmp:
 _siglongjmp:
   cmpl      $0, 64(%rdi)
   je        __longjmp
+  cmpl      $0, _mrun_mask_shared(%rip)
+  je        1f
+  movq      %gs:-8, %rax
+  movl      (%rax), %eax
+  cmpl      68(%rdi), %eax
+  je        __longjmp
+1:
   movq      %rdi, %r8
   movl      %esi, %r9d
   leaq      68(%rdi), %rsi

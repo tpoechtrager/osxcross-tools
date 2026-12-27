@@ -1269,6 +1269,9 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
       return;
     }
 
+    // Only the thread itself changes its mask, in a system call or when it takes a signal, so this is the one place
+    // where the copy of the mask has to follow.
+    record(ch)->mask = handler->signalMask();
     sendBlock(ch);
   }
 }
@@ -1303,6 +1306,8 @@ void NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   shared = static_cast<uint8_t*>(p);
   setRecord(mainChan.id, mainChan.record);
   *lastSignal() = 1;
+  setProgramPid();
+  record(mainChan)->mask = handler->signalMask();
   ops.push_back({RealThreads, (uint64_t)guestWord, libStart, libSize, fd, true, nullptr, false});
   sendBlock(mainChan);
   serve(mainChan, l);
@@ -1383,6 +1388,7 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   }
 
   *record(*ch) = Shared();
+  record(*ch)->mask = record(C())->mask;
   setRecord(id, ch->record);
   ch->running = true; // it runs when the helper has the request
   chans[id] = raw;

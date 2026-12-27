@@ -73,6 +73,8 @@ struct Shared {
   uint32_t waiting; // the thread is in a futex wait, and the block holds its registers
   uint32_t tid;     // the thread in the host, 0 until it runs
   uint32_t held;    // the thread leaves SIGALRM alone inside the C library while this is the number of the last signal
+  uint32_t mask;    // the signal mask of the program, which setjmp and longjmp read
+  uint32_t unused;
 };
 
 // struct patch_counters in native-runner/patch-aarch64.h.
@@ -375,6 +377,11 @@ private:
 
   uint32_t* lastSignal() const {
     return reinterpret_cast<uint32_t*>(shared + SharedSize) - 1;
+  }
+
+  // The process id of the program, which getpid reads. Every process has a table of its own, the child of vfork too.
+  void setProgramPid() {
+    reinterpret_cast<int32_t*>(shared + SharedSize)[-2] = getpid();
   }
 
   Shared* record(int number) const {

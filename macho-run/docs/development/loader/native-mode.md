@@ -57,6 +57,13 @@ The system calls in them raise no signal, because the seccomp filter allows syst
 The C library gets the addresses with `mrun_direct` at startup.  
 `mrun_direct` returns 0 without real threads and on other CPUs. The C library then makes a system call of the runtime.
 
+With real threads on x86_64, the C library also reads two values that the loader keeps in memory shared with the program:
+
+- the process ID, for `getpid`. Every process has a table of its own, the child of `vfork` too.
+- the signal mask of each thread, for `setjmp` and `longjmp`. `longjmp` makes a system call only if it changes the mask.  
+  The address is the result of `mrun_set_tp`. Only the thread itself changes its mask, in a system call or when it  
+  takes a signal, so the loader writes it before it lets the thread go on (`NativeCpu::serve`).
+
 The code of the helper is in [src/native-runner](../../../src/native-runner).  
 The code for the loader's side is in [src/loader/cpu/native](../../../src/loader/cpu/native).
 

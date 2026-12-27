@@ -321,12 +321,15 @@ struct shared {
   volatile u32 tid; /* of the thread in the host, 0 until it runs */
   volatile u32 held; /* a signal waits until the thread leaves the C library: SIGALRM has no effect inside it, as long as
                         this is the number of the last signal (LAST_SIGNAL); 0: none waits */
+  volatile u32 mask; /* the signal mask of the program: setjmp and longjmp read it (mrun_set_tp gives them the address) */
+  u32 unused;
   reg_t r[REGS]; /* while WAITING is set: the registers of the program */
 };
 #define NSHARED 8192
 #define SHARED_SIZE 512
 static char shared[NSHARED][SHARED_SIZE] __attribute__((aligned(65536)));
 #define LAST_SIGNAL (*(volatile u32*)(shared[1] - sizeof(u32))) /* the loader counts it for each new signal */
+#define PROGRAM_PID (*(volatile int*)(shared[1] - 2 * sizeof(u32))) /* of the loader, for getpid */
 
 /* The state of a thread of the helper. Without real threads there is one, slot 0. */
 struct hthr {
@@ -537,10 +540,10 @@ static int getmsg(struct hthr* t) {
       if (r < 0 && r > -4096)
         die(121);
       real = 1;
-      wmask = op[1] == 4 ? 0xffffffffull : ~0ull;
+      wmask = (op[1] & 0xff) == 4 ? 0xffffffffull : ~0ull;
       lib_start = op[2];
       lib_size = op[3];
-      t->sh = (struct shared*)shared[0];
+      t->sh = (struct shared*)shared[op[1] >> 8];
       t->sh->tid = (u32)t->out.tid;
       continue;
     }
@@ -1080,10 +1083,11 @@ static int local_call(struct hthr* t, reg_t* r) {
 
 #if defined(__x86_64__)
   if (num == 0x1020) { /* mrun_direct(function), see mrun-interface.h */
-    static void (*const functions[])(void) = {
+    static void* const functions[] = {
         [MRUN_DIRECT_CLOCK] = mrun_direct_clock,
         [MRUN_DIRECT_WAKE] = mrun_direct_wake,
         [MRUN_DIRECT_YIELD] = mrun_direct_yield,
+        [MRUN_DIRECT_PID] = (void*)&PROGRAM_PID,
     };
 
     r[S_RET] = r[S_A0] < sizeof functions / sizeof *functions ? (reg_t)(uptr)functions[r[S_A0]] : 0;
@@ -1131,10 +1135,13 @@ static void set_tp(reg_t* r, void* uc) {
 }
 #elif defined(__x86_64__)
 /* mrun_set_tp(base, slot): the base of %gs of the thread is BASE (Darwin's thread data). The kernel keeps it per host
- * thread; ctx_save and ctx_restore carry it when green threads take turns. */
+ * thread; ctx_save and ctx_restore carry it when green threads take turns. With real threads the result is the address of
+ * the signal mask in the record of the thread. */
 static void set_tp(reg_t* r, void* uc) {
+  long k = sc(NR_arch_prctl, 0x1001, (long)r[S_A0], 0, 0, 0, 0); /* ARCH_SET_GS */
+
   (void)uc;
-  r[S_RET] = (reg_t)sc(NR_arch_prctl, 0x1001, (long)r[S_A0], 0, 0, 0, 0); /* ARCH_SET_GS */
+  r[S_RET] = k == 0 && real ? (reg_t)(uptr)&ME()->sh->mask : (reg_t)k;
 }
 #endif
 
