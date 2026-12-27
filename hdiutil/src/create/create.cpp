@@ -22,6 +22,8 @@
 #include "common/base/util/bytes.h"
 #include "common/base/util/signing-time.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/image/apfs/apfs-writer.h"
+#include "common/formats/image/apfs/volume-writer.h"
 #include "common/formats/image/hfsplus-writer.h"
 #include "common/formats/image/udif-writer.h"
 #include "create/image-output.h"
@@ -60,6 +62,7 @@ public:
       util::appendBE32(bytes, entry.gid);
       util::appendBE64(bytes,
                        static_cast<uint64_t>(entry.modificationTime));
+      util::appendBE32(bytes, entry.modificationNanoseconds);
       util::appendBE64(bytes, entry.data ? entry.data->size() : 0);
       util::appendBE64(bytes, entry.hardLinkOf);
 
@@ -184,6 +187,9 @@ private:
 
     collect.sources = options.sources;
 
+    if (options.fileSystem != HFS_PLUS)
+      collect.maxEmbeddedAttribute = image::apfs::MaxEmbeddedAttributeBytes;
+
     if (!source::collect(collect, collection, error))
       return false;
 
@@ -210,22 +216,49 @@ private:
   }
 
   bool buildVolume() {
-    image::HfsVolumeOptions volume;
-    volume.time = time;
+    uint64_t sectors = 0; // of the volume; 0 for what its contents need
 
     if (options.sectors != 0) {
-      volume.sectors =
-          image::getVolumeSectors(options.layout, options.sectors);
+      sectors = image::getVolumeSectors(options.layout, options.sectors);
 
-      if (volume.sectors == 0) {
+      if (sectors == 0) {
         error = platform::getErrorMessage(ENOSPC);
         return false;
       }
     }
 
-    return ids.get("volume", volume.volumeId, sizeof(volume.volumeId),
-                   error) &&
-           writer.build(collection.entries, volume, error);
+    return options.fileSystem == HFS_PLUS ? buildHfsPlus(sectors)
+                                          : buildApfs(sectors);
+  }
+
+  bool buildHfsPlus(uint64_t sectors) {
+    image::HfsVolumeOptions volume;
+    volume.time = time;
+    volume.sectors = sectors;
+
+    if (!ids.get("volume", volume.volumeId, sizeof(volume.volumeId), error) ||
+        !hfsPlus.build(collection.entries, volume, error))
+      return false;
+
+    diskVolume = hfsPlus.getDiskVolume();
+    return true;
+  }
+
+  bool buildApfs(uint64_t sectors) {
+    image::ApfsVolumeOptions volume;
+    volume.time = time;
+    volume.sectors = sectors;
+    volume.caseSensitive = options.fileSystem == APFS_CASE_SENSITIVE;
+
+    if (!ids.get("container", volume.containerUuid,
+                 sizeof(volume.containerUuid), error) ||
+        !ids.get("volume", volume.volumeUuid, sizeof(volume.volumeUuid),
+                 error) ||
+        !apfs.build(collection.entries, volume, error))
+      return false;
+
+    diskVolume = apfs.getDiskVolume();
+    return true;
   }
 
   bool writeImage() {
@@ -235,11 +268,10 @@ private:
         !ids.get("partition", gpt.partition, sizeof(gpt.partition), error))
       return false;
 
-    const image::DiskVolume volume = writer.getDiskVolume();
     image::Disk disk;
 
-    if (!image::layOutDisk(volume, options.layout, options.sectors, gpt, disk,
-                           error))
+    if (!image::layOutDisk(diskVolume, options.layout, options.sectors, gpt,
+                           disk, error))
       return false;
 
     image::UdifWriterOptions udif;
@@ -293,7 +325,10 @@ private:
   source::CollectOptions collect;
   source::Collection collection;
   Ids ids;
-  image::HfsPlusWriter writer;
+  // The writer of options.fileSystem, and what it made.
+  image::HfsPlusWriter hfsPlus;
+  image::ApfsWriter apfs;
+  image::DiskVolume diskVolume;
 };
 
 } // unnamed namespace

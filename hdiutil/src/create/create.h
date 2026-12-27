@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_HDIUTIL_CREATE_CREATE_H
 #define OSXCROSS_HDIUTIL_CREATE_CREATE_H
 
-// hdiutil create: collects the sources, builds an HFS+ volume and the disk
-// around it and writes the image.
+// hdiutil create: collects the sources, builds an HFS+ or APFS volume and the
+// disk around it and writes the image.
 
 #include <cstdint>
 #include <ostream>
@@ -27,12 +27,14 @@
 
 namespace create {
 
+enum FileSystem { HFS_PLUS, APFS, APFS_CASE_SENSITIVE };
+
 struct Options {
   Options()
       : hasVolumeName(false), compression(image::UDIF_ZLIB), level(1),
-        layout(image::LAYOUT_GPT), sectors(0), overwrite(false),
-        hasUid(false), hasGid(false), hasMode(false), uid(0), gid(0), mode(0),
-        quiet(false), plist(false), puppetStrings(false) {}
+        fileSystem(HFS_PLUS), layout(image::LAYOUT_GPT), sectors(0),
+        overwrite(false), hasUid(false), hasGid(false), hasMode(false), uid(0),
+        gid(0), mode(0), quiet(false), plist(false), puppetStrings(false) {}
 
   std::vector<std::string> sources;
   std::string image; // with ".dmg"
@@ -40,6 +42,7 @@ struct Options {
   std::string volumeName;
   uint32_t compression; // see image::UdifWriterOptions
   int level;
+  FileSystem fileSystem;
   image::DiskLayout layout;
   uint64_t sectors; // of the disk (-size); 0 for what the sources need
   bool overwrite;

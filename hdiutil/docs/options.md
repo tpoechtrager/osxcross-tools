@@ -13,10 +13,10 @@ hdiutil help | -help | --version
 | Option | Meaning |
 |---|---|
 | `-srcfolder <source>`, `-srcdir <source>` | a folder or file to put into the volume |
-| `-volname <name>` | name of the volume; `:` is stored as `/` |
+| `-volname <name>` | name of the volume; HFS+ stores `:` as `/` |
 | `-format <format>` | `UDZO` (zlib, default), `UDRO` (not compressed), `ULMO` (xz) or `ULFO` (LZFSE) |
 | `-imagekey zlib-level=<0..9>` | compression level of `UDZO`, default 1; 0 stores the data |
-| `-fs HFS+` | file system (default) |
+| `-fs <name>` | file system: `HFS+` (default), `APFS` or `"Case-sensitive APFS"` |
 | `-layout GPTSPUD`, `-layout NONE` | with (default) or without partition table |
 | `-size <n>[b\|k\|m\|g\|t]` | size of the image; `b` counts sectors of 512 bytes |
 | `-sectors <n>`, `-megabytes <n>` | the same in sectors or MiB |

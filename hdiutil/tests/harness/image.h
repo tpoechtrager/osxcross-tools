@@ -19,7 +19,8 @@
 namespace harness {
 
 // The listing of an image by common/tests/scripts/udif-check.py and then of
-// its volume by hfs-check.py. Ends the test with a failure if one of them
+// its volume by hfs-check.py or apfs-check.py, which leaves the volume in
+// ut::tmpDir() + "/volume.raw". Ends the test with a failure if one of them
 // finds damage.
 std::string listImage(const std::string &path);
 

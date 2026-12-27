@@ -21,11 +21,13 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <map>
 
 #include "common/base/platform/attributes.h"
 #include "common/base/platform/platform.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/compress/lzfse.h"
+#include "common/formats/image/apfs/volume.h"
 #include "common/formats/image/udif.h"
 #include "harness/image.h"
 #include "harness/run.h"
@@ -93,6 +95,46 @@ harness::Result run(std::vector<std::string> args) {
   args.insert(args.begin(), "create");
   return harness::runTool(args);
 }
+
+class Collect : public image::VolumeVisitor {
+public:
+  Action entry(const image::VolumeEntry &entry) override {
+    entries[entry.path] = entry;
+    return CONTINUE;
+  }
+
+  std::map<std::string, image::VolumeEntry> entries;
+};
+
+// An APFS container file as the readers of common/ see it.
+struct Volume {
+  explicit Volume(const std::string &path) {
+    std::string error;
+    REQUIRE(source.open(path, error));
+    REQUIRE(container.open(source, error) == image::apfs::OPENED);
+    REQUIRE(container.volumes().size() == 1);
+    info = container.volumes()[0];
+    REQUIRE(volume.open(container, info, error) == image::apfs::OPENED);
+    Collect found;
+    REQUIRE(volume.walk(found, error));
+    entries = found.entries;
+  }
+
+  std::string read(const std::string &name) {
+    std::string content(static_cast<size_t>(entries[name].size), 0);
+    std::string error;
+    REQUIRE(volume.readFile(entries[name], 0,
+                            reinterpret_cast<uint8_t *>(&content[0]),
+                            content.size(), error));
+    return content;
+  }
+
+  archive::FileSource source;
+  image::apfs::Container container;
+  image::apfs::ApfsVolume volume;
+  image::apfs::VolumeInfo info;
+  std::map<std::string, image::VolumeEntry> entries;
+};
 
 void create(const std::vector<std::string> &args) {
   const harness::Result result = run(args);
@@ -306,8 +348,10 @@ TEST("create says what is wrong with the command line") {
            failed("Function not implemented (-format XXXX)"));
   CHECK_EQ(failure({"-srcfolder", "src", "-format", "UDRW", "out"}),
            failed("-format UDRW is not supported"));
-  CHECK_EQ(failure({"-srcfolder", "src", "-fs", "APFS", "out"}),
-           failed("-fs APFS is not supported; only HFS+ is"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-fs", "HFSX", "out"}),
+           failed("-fs HFSX is not supported; only HFS+ and APFS are"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-fs", "APFSX", "out"}),
+           failed("Invalid argument (-fs APFSX)"));
   CHECK_EQ(failure({"-srcfolder", "src", "-fs", "NTFS", "out"}),
            failed("Invalid argument (-fs NTFS)"));
   CHECK_EQ(failure({"-srcfolder", "src", "-layout", "SPUD", "out"}),
@@ -324,6 +368,73 @@ TEST("create says what is wrong with the command line") {
   CHECK_CONTAINS(failure({"-srcfolder", "src", "-mode", "8", "out"}),
                  "Invalid argument");
   CHECK(!exists("out.dmg"));
+}
+
+TEST("create makes APFS volumes") {
+  const Setup setup;
+  create({"-quiet", "-srcfolder", "src", "-fs", "apfs", "out"});
+  const std::string listing = harness::listImage("out.dmg");
+  CHECK_CONTAINS(listing,
+                 "types=zlib,ignore name=disk image (Apple_APFS : 4)\n");
+  CHECK_CONTAINS(listing, "blocks=");
+
+  Volume volume(ut::tmpDir() + "/volume.raw");
+  CHECK_EQ(volume.info.name, "src");
+  CHECK(!volume.info.caseSensitive);
+  CHECK_EQ(volume.entries.size(), 6u);
+  CHECK_EQ(volume.entries["hello.txt"].mode, 0100640u);
+  CHECK_EQ(volume.entries["hello.txt"].mtime, Time);
+  CHECK_EQ(volume.read("hello.txt"), "hello\n");
+  CHECK_EQ(volume.entries["sub"].mode, 040700u);
+  CHECK_EQ(volume.entries["sub/.hidden"].mode, 0104755u);
+  CHECK_EQ(volume.entries["sub/empty"].size, 0u);
+  CHECK_EQ(volume.entries["sub/link"].mode, 0120755u);
+}
+
+TEST("create takes the name, size and layout of an APFS volume") {
+  const Setup setup;
+  create({"-quiet", "-srcfolder", "src", "-fs", "Case-sensitive APFS",
+          "-volname", "a:b/c", "-layout", "NONE", "-sectors", "8001", "out"});
+  const std::string listing = harness::listImage("out.dmg");
+  CHECK_CONTAINS(listing, "sectors=8001 ");
+  CHECK_CONTAINS(listing, "blocks=1000 ");
+  Volume volume(ut::tmpDir() + "/volume.raw");
+  CHECK_EQ(volume.info.name, "a:b/c");
+  CHECK(volume.info.caseSensitive);
+
+  create({"-quiet", "-srcfolder", "src", "-fs", "APFS", "-size", "20m",
+          "sized"});
+  CHECK_CONTAINS(harness::listImage("sized.dmg"), "sectors=40960 ");
+
+  for (const char *layout : {"NONE", "GPTSPUD"}) {
+    CHECK_EQ(failure({"-srcfolder", "src", "-fs", "APFS", "-layout", layout,
+                      "-sectors", "100", "small"}),
+             failed("No space left on device"));
+  }
+
+  CHECK(!exists("small.dmg"));
+}
+
+TEST("names that differ only in case need a case-sensitive volume") {
+  const Setup setup;
+  write("src/Hello.txt", "x");
+  CHECK_CONTAINS(failure({"-srcfolder", "src", "-fs", "APFS", "out"}),
+                 "the two names are the same on this volume");
+  create({"-quiet", "-srcfolder", "src", "-fs", "Case-sensitive APFS", "out"});
+  harness::listImage("out.dmg");
+}
+
+TEST("create with SOURCE_DATE_EPOCH makes the same APFS image again") {
+  const Setup setup;
+  REQUIRE(setenv("SOURCE_DATE_EPOCH", "1500000000", 1) == 0);
+  create({"-quiet", "-srcfolder", "src", "-fs", "APFS", "one"});
+  setTime("src/sub/empty", 1600000000);
+  create({"-quiet", "-srcfolder", "src", "-fs", "APFS", "two"});
+  std::string one, two;
+  REQUIRE(ut::readFile("one.dmg", one));
+  REQUIRE(ut::readFile("two.dmg", two));
+  CHECK(one == two);
+  REQUIRE(unsetenv("SOURCE_DATE_EPOCH") == 0);
 }
 
 TEST("create with SOURCE_DATE_EPOCH makes the same image again") {

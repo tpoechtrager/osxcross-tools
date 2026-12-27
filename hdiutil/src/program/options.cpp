@@ -239,15 +239,21 @@ private:
   void setFileSystem(const std::string &value) {
     const std::string name = toLower(value);
 
+    options.fileSystem = create::HFS_PLUS;
+
     if (name == "hfs+")
       return;
 
     if (name == "hfs+j" || name == "jhfs+" || name == "journaled hfs+")
       warnings.push_back("-fs " + value +
                          ": the volume is written without a journal");
-    else if (name == "apfs" || name == "hfsx" || name == "exfat" ||
-             name == "ms-dos" || name == "udf")
-      fail("-fs " + value + " is not supported; only HFS+ is");
+    else if (name == "apfs")
+      options.fileSystem = create::APFS;
+    else if (name == "case-sensitive apfs")
+      options.fileSystem = create::APFS_CASE_SENSITIVE;
+    else if (name == "hfsx" || name == "exfat" || name == "ms-dos" ||
+             name == "udf")
+      fail("-fs " + value + " is not supported; only HFS+ and APFS are");
     else
       invalid("-fs " + value);
   }
@@ -279,7 +285,8 @@ private:
       }
     }
 
-    // Above 2^32 blocks of 4096 bytes there is no HFS+ volume.
+    // Above 2^32 blocks of 4096 bytes there is no HFS+ volume. The writer of
+    // APFS has a lower limit of its own.
     const uint64_t limit = uint64_t(1) << 35;
     uint64_t number = 0;
 

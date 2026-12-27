@@ -268,10 +268,9 @@ private:
       return false;
     }
 
-    // Large values are not kept, they are read again when they are written.
-    if (!keep(name.size() +
-              (value.size() > image::MaxInlineAttributeSize ? 0
-                                                            : value.size()))) {
+    const bool embedded = value.size() <= options.maxEmbeddedAttribute;
+
+    if (!keep(name.size() + (embedded ? value.size() : 0))) {
       error = path + ": " + name + ": " + error;
       return false;
     }
@@ -289,11 +288,10 @@ private:
 
     std::shared_ptr<const archive::Source> source;
 
-    if (value.size() > image::MaxInlineAttributeSize)
-      source =
-          std::make_shared<AttributeSource>(cache, path, name, value);
-    else
+    if (embedded)
       source = std::make_shared<archive::BufferSource>(value);
+    else
+      source = std::make_shared<AttributeSource>(cache, path, name, value);
 
     if (name == ResourceForkName) {
       // Only files have a resource fork.

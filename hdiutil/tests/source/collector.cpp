@@ -93,6 +93,28 @@ TEST("the Finder information of a symbolic link is kept") {
   CHECK(collection.entries[1].finderInfo == info);
 }
 
+TEST("attributes that the file system does not embed are not kept") {
+  const std::string dir = ut::tmpDir();
+  const std::vector<uint8_t> value(3801, 1);
+
+  for (const char *name : {"/a", "/b"}) {
+    REQUIRE(ut::writeFile(dir + name, "data"));
+
+    if (!platform::writeEntryAttribute(dir + name, "large", value))
+      SKIP("no extended attributes here");
+  }
+
+  source::CollectOptions options;
+  options.sources.push_back(dir);
+  options.metadataLimit = 6000;
+  source::Collection collection;
+  std::string error;
+  CHECK(!source::collect(options, collection, error));
+
+  options.maxEmbeddedAttribute = 3800;
+  CHECK(source::collect(options, collection, error));
+}
+
 TEST("a large attribute that changed is not read") {
   const std::string dir = ut::tmpDir();
   REQUIRE(ut::writeFile(dir + "/file", "data"));

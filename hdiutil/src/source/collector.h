@@ -40,7 +40,8 @@ namespace source {
 struct CollectOptions {
   CollectOptions()
       : latestTime(INT64_MAX), hasImage(false), imageDevice(0), imageFile(0),
-        metadataLimit(image::MaxVolumeMetadata) {}
+        metadataLimit(image::MaxVolumeMetadata),
+        maxEmbeddedAttribute(image::MaxInlineAttributeSize) {}
 
   std::vector<std::string> sources; // at least one
   // Later modification times are lowered to it.
@@ -52,6 +53,9 @@ struct CollectOptions {
   uint64_t imageFile;
   // The most bytes of names, link targets and attributes that are kept.
   uint64_t metadataLimit;
+  // The largest attribute value that the file system keeps with its metadata.
+  // Larger ones are not kept here, they are read again when they are written.
+  size_t maxEmbeddedAttribute;
 };
 
 struct Collection {

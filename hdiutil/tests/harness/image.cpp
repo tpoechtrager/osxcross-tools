@@ -32,12 +32,16 @@ sys.argv_dir, image, work = sys.argv[1:]
 run("udif-check.py", image, work + "/disk.raw")
 with open(work + "/disk.raw", "rb") as file:
     disk = file.read()
-if disk[1024:1026] != b"H+":
+def is_apfs(volume):
+    return volume[32:36] == b"NXSB"
+
+if disk[1024:1026] != b"H+" and not is_apfs(disk):
     first, last = struct.unpack("<QQ", disk[1024 + 32:1024 + 48])
     disk = disk[first * 512:(last + 1) * 512]
 with open(work + "/volume.raw", "wb") as file:
     file.write(disk)
-run("hfs-check.py", work + "/volume.raw")
+run("apfs-check.py" if is_apfs(disk) else "hfs-check.py",
+    work + "/volume.raw")
 )";
   return runPython(Script, {UT_COMMON_DIR "/tests/scripts",
                             platform::getAbsolutePath(path), ut::tmpDir()})

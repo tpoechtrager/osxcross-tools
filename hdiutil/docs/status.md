@@ -2,7 +2,7 @@
 
 ✅ works · ⚠️ works partly · ❌ does not work
 
-Images were checked on macOS 27 with `hdiutil verify` and `fsck_hfs`, and mounted there.
+Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs`, and mounted there.
 
 ## Making images
 
@@ -15,8 +15,9 @@ Images were checked on macOS 27 with `hdiutil verify` and `fsck_hfs`, and mounte
 | Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
 | Hard links | ✅ | hard linked symbolic links become separate links, as with Apple's |
 | Extended attributes, Finder information, resource forks | ⚠️ | none on OpenBSD |
+| APFS and case-sensitive APFS | ✅ | one volume; no snapshots, clones, sparse files or compression |
 | `create` without `-srcfolder` (empty images), `-srcdevice`, `-attach` | ❌ | |
-| Encryption, APFS | ❌ | |
+| Encryption | ❌ | |
 | `create` on Windows | ❌ | `verify` works there |
 
 ## Other verbs
@@ -33,9 +34,10 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 
 | Case | Apple | Here |
 |---|---|---|
-| File system | APFS by default | HFS+ only |
+| File system | APFS by default | HFS+ by default, APFS with `-fs` |
 | `-fs HFS+J`, `JHFS+` | journaled | written without journal, with a warning |
-| Size of the volume | with much free space | only what the contents need; `-size` for more |
+| setuid and sticky bits in an APFS volume | dropped | kept |
+| Size of the volume | with much free space | HFS+: only what the contents need; APFS: a tenth free, at least 10 MiB; `-size` for more |
 | `-uid`, `-gid` | ask for authentication | written without a question |
 | Creation date of the volume | local time | UTC |
 | `._name` files | the tested ones were left out | copied as ordinary files |
@@ -44,7 +46,9 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 
 - At most 10 million files and folders, and 1 GiB of metadata, which is kept in memory.
 - A file name has at most 255 UTF-16 units and must be valid UTF-8.  
-  Two names in one folder that differ only in case are an error.
+  Two names in one folder that differ only in case are an error, except on case-sensitive APFS.
+- APFS: the target of a symbolic link has at most 1023 bytes, an attribute name at most 127, and  
+  the container at most 2 TiB. Names cannot have code points that Unicode 17 does not assign.
 - Sockets, pipes and device files are an error.
 - A file that changes while the image is made is an error. The image is no snapshot: files can  
   change between each other.
