@@ -93,6 +93,7 @@ struct heap_cache {
   volatile int lock;
   size_t blocks, bytes; /* in use: allocated from this cache less freed into it, so only the sum of all is meaningful */
   size_t counted;       /* the part of bytes that heap_in_caches contains; under heap_lock */
+  const struct blk* fresh; /* for calloc: the last block above HEAP_CARVE that heap_alloc gave out, 0 if it was used before */
   struct {
     struct blk* first;
     size_t n;

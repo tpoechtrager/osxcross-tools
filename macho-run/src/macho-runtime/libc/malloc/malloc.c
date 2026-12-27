@@ -259,6 +259,8 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
 
   if (!b)
     return 0;
+  if (sz > HEAP_CARVE)
+    __atomic_store_n(&heap_caches[mrun_tself() % HEAP_CACHES].fresh, b->size & BLK_FREE ? 0 : b, __ATOMIC_RELAXED);
   blk_use(b, sz, n);
 
   if (more && (h = cache_try())) {
@@ -537,6 +539,14 @@ void malloc_zone_statistics(void* zone, struct mrun_malloc_statistics* st) {
   st->max_size_in_use = st->size_allocated = max > bytes ? max : bytes;
 }
 
+/* A block of its own mapping holds zeros the first time.  heap_alloc notes that for calloc, which calls malloc, as a
+   static program can define malloc alone.  Several threads can have the same field, but no block is found there that was
+   used before: heap_alloc writes it before it returns the block, and after the block was freed, whoever gets it writes 0
+   or another block first.  Purged blocks are cleared: the loader may have kept their pages.  */
+static int is_fresh(const void* p) {
+  return __atomic_load_n(&heap_caches[mrun_tself() % HEAP_CACHES].fresh, __ATOMIC_RELAXED) == (const struct blk*)p - 1;
+}
+
 void* calloc(size_t a, size_t b) {
   size_t n;
   void* p;
@@ -548,6 +558,10 @@ void* calloc(size_t a, size_t b) {
   n = a * b;
   p = malloc(n);
 
+  if (p && n > HEAP_CARVE && is_fresh(p)) {
+    HEAP_TEST(for (size_t i = 0; i < n; i++) if (((char*)p)[i]) abort();)
+    return p;
+  }
   if (p)
     memset(p, 0, n);
   return p;

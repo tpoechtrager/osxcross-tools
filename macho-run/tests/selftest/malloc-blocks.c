@@ -179,6 +179,50 @@ static void grow(void) {
   }
 }
 
+/* calloc of blocks with a mapping of their own: new ones, used ones, ones whose pages went back because more than 64 MB
+   were free, and above 1 GB ones that are unmapped by free. */
+static void cleared(void) {
+  static const size_t requests[] = {131072, 131073, 262144, 300000, (size_t)3 << 20, (size_t)30 << 20};
+  enum { N = 5 };
+
+  for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++) {
+    size_t n = requests[i];
+
+    for (int round = 0; round < 4; round++) {
+      char* p[N];
+
+      for (int k = 0; k < N; k++) {
+        CHECK(p[k] = alloc_zero(n / 16 + (n % 16 != 0), 16));
+        for (size_t j = 0; j < n; j += 61)
+          CHECK(!p[k][j]);
+        CHECK(!p[k][n - 1] && malloc_size(p[k]) >= n);
+        memset(p[k], 0xff, malloc_size(p[k]));
+      }
+      for (int k = 0; k < N; k++)
+        release(p[k]);
+      if (round == 1) { /* the next one takes a used block from malloc */
+        p[0] = alloc(n);
+        release(p[0]);
+      }
+    }
+  }
+
+  for (int round = 0; round < 3; round++) {
+    size_t n = ((size_t)1 << 30) + 1;
+    char* p = alloc_zero(1, n);
+
+    if (!p) { /* a 32-bit target may not have the room */
+      CHECK(sizeof(void*) == 4);
+      break;
+    }
+    for (size_t j = 0; j < n; j += 50000017) {
+      CHECK(!p[j]);
+      p[j] = 1;
+    }
+    release(p);
+  }
+}
+
 static void double_free(void) {
   static const size_t requests[] = {16, 64, 1008, 1024, 1040, 5000};
 
@@ -247,6 +291,7 @@ int main(void) {
   double_free();
   statistics();
   unseen_peak();
+  cleared();
   CHECK(heap_statistics().size_in_use < 100000);
   puts("malloc-blocks: ok");
   return 0;

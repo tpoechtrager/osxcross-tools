@@ -1,6 +1,6 @@
 // Threads that use the same cache of malloc at the same time: their numbers are equal modulo 64. Two of them run on
 // stacks that are not their own (sigaltstack, makecontext). No block may have two owners. ROUNDS is the number of blocks
-// that each of them allocates.
+// that each of them allocates; some more have a mapping of their own.
 #define _XOPEN_SOURCE 600
 #define _DARWIN_C_SOURCE
 #include <signal.h>
@@ -51,6 +51,34 @@ static void use_heap(unsigned id) {
   }
 }
 
+/* Blocks with a mapping of their own, new ones and used ones: calloc leaves out the clearing of a new one, and the note
+   about it is shared as well. */
+static void use_calloc(unsigned id) {
+  unsigned x = id * 2654435761u + 1;
+  char* p[3] = {0};
+  size_t n[3];
+
+  for (long i = 0; i < rounds / 50; i++) {
+    unsigned k = next_random(&x) % 3;
+
+    if (p[k])
+      release(p[k]);
+    n[k] = 131073 + next_random(&x) % 500000;
+    if (next_random(&x) % 4)
+      p[k] = alloc_zero(1, n[k]);
+    else
+      p[k] = memset(alloc(n[k]), 0, n[k]);
+    CHECK(!p[k][n[k] - 1]);
+    p[k][n[k] - 1] = (char)0xff;
+    for (size_t j = 0; j < n[k] - 1; j += 509) {
+      CHECK(!p[k][j]);
+      p[k][j] = (char)0xff;
+    }
+  }
+  for (int k = 0; k < 3; k++)
+    release(p[k]);
+}
+
 static void wait_for_start(void) {
   __atomic_add_fetch(&ready, 1, __ATOMIC_SEQ_CST);
   while (!GET(go))
@@ -64,6 +92,7 @@ static void on_signal(int s) {
   CHECK(&here >= stacks[0] && &here < stacks[0] + sizeof stacks[0]);
   wait_for_start();
   use_heap(2);
+  use_calloc(2);
 }
 
 static void signal_stack(void) {
@@ -82,6 +111,7 @@ static void on_context(void) {
   CHECK(&here >= stacks[1] && &here < stacks[1] + sizeof stacks[1]);
   wait_for_start();
   use_heap(3);
+  use_calloc(3);
 }
 
 static void context_stack(void) {
@@ -103,6 +133,7 @@ static void* same_cache(void* arg) {
     case 65:
       wait_for_start();
       use_heap(1);
+      use_calloc(1);
       break;
     case 129:
       signal_stack();
@@ -141,6 +172,7 @@ int main(void) {
     sched_yield();
   SET(go, 1);
   use_heap(0);
+  use_calloc(0);
   for (int i = 0; i < PARKED; i++)
     pthread_join(parked[i], NULL);
 

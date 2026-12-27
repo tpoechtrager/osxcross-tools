@@ -378,7 +378,7 @@ par clang $CF -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1.o"
 par clang $CF -DRAW_EXIT -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1-raw.o"
 # The heap with its checks and test hooks, which the self tests link in front of libc.a.
 mkdir -p "$O/heapcheck"
-for u in malloc free malloc_zone_statistics mrun_heap_fork mrun_heap_after_fork libc_data; do
+for u in malloc calloc free malloc_zone_statistics mrun_heap_fork mrun_heap_after_fork libc_data; do
   par clang $UNIT_CL -DHEAP_CHECK -c "$O/src/$u.c" -o "$O/heapcheck/$u.o"
 done
 wait_jobs

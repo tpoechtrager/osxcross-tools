@@ -23,6 +23,8 @@ static int held, go_on;
 
 /* The memset of the program, also for the C library. It allocates while NOISY is set: fork must not call it. */
 static int noisy;
+static int counting; /* while there is one thread */
+static size_t cleared; /* bytes */
 #undef memset
 __attribute__((no_builtin)) void* memset(void* d, int c, size_t n) {
   if (noisy) {
@@ -30,6 +32,8 @@ __attribute__((no_builtin)) void* memset(void* d, int c, size_t n) {
     release(alloc(2048));
     noisy = 1;
   }
+  if (counting)
+    cleared += n;
   for (size_t i = 0; i < n; i++)
     ((unsigned char*)d)[i] = (unsigned char)c;
   return d;
@@ -256,7 +260,27 @@ static void no_memory(void) {
   CHECK(heap_statistics().size_in_use == before.size_in_use && heap_test_lost == 0);
 }
 
+/* calloc clears a block with a mapping of its own only if it was used before. */
+static void clear_once(void) {
+  enum { N = 3 << 20 };
+  char *p, *q;
+
+  counting = 1;
+  p = alloc_zero(1, N);
+  CHECK(p && cleared == 0);
+  p[0] = p[N - 1] = 1;
+  release(p);
+  q = alloc_zero(1, N);
+  CHECK(q == p && cleared == N && !q[0] && !q[N - 1]);
+  p = alloc_zero(1, N);
+  CHECK(p && cleared == N);
+  release(p);
+  release(q);
+  counting = 0;
+}
+
 int main(void) {
+  clear_once();
   no_memory();
   held_cache(0);
   held_cache(1);
