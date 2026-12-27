@@ -408,12 +408,14 @@ TEST("create keeps extended attributes, Finder information and forks") {
   listing = harness::listImage("file.dmg");
   CHECK_CONTAINS(listing, "A hello.txt small 3 76616c inline\n");
 
+  // macOS does not store another size.
   info.resize(31);
-  REQUIRE(platform::writeEntryAttribute("src/hello.txt",
-                                        "com.apple.FinderInfo", info));
-  CHECK_EQ(failure({"-srcfolder", "src", "bad"}),
-           failed("src/hello.txt: com.apple.FinderInfo does not have 32 "
-                  "bytes"));
+
+  if (platform::writeEntryAttribute("src/hello.txt", "com.apple.FinderInfo",
+                                    info))
+    CHECK_EQ(failure({"-srcfolder", "src", "bad"}),
+             failed("src/hello.txt: com.apple.FinderInfo does not have 32 "
+                    "bytes"));
 }
 
 TEST("create leaves the image out of its source folder") {
