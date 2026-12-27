@@ -44,7 +44,8 @@
 //    error. Nothing is rolled back after a failure, except what several
 //    threads created for the entries after the one that failed.
 //  - Only the permission bits rwxrwxrwx are set, never setuid, setgid or
-//    sticky, and never an owner. The umask applies. A time that the archive
+//    sticky, and never an owner. The umask applies, unless setExactModes()
+//    was called. A time that the archive
 //    does not have is left as the creation gave it.
 //  - Devices, FIFOs, sockets and unknown types are errors if they are
 //    selected.
@@ -103,13 +104,14 @@ struct Entry {
   enum Type { FILE, DIRECTORY, SYMLINK, OTHER };
 
   Entry()
-      : type(FILE), hasMode(false), mode(0), hasMtime(false), mtime(0),
-        size(0) {}
+      : type(FILE), hasMode(false), mode(0), exactMode(false),
+        hasMtime(false), mtime(0), size(0) {}
 
   std::string path; // as in the archive
   Type type;
   bool hasMode;
   uint32_t mode; // the bits of 07777 are enough; the type bits are ignored
+  bool exactMode; // set the mode without the umask, see setExactModes()
   bool hasMtime;
   int64_t mtime;    // seconds since 1970
   uint64_t size;    // FILE: the bytes of data
@@ -169,6 +171,11 @@ public:
   // An existing file or symbolic link that an entry writes is replaced
   // instead of being an error (-f).
   void setReplace(bool value) { replace = value; }
+
+  // The modes of the entries are set as they are, without the umask, as
+  // Apple's tools do for a package. The special bits are still not set.
+  // Without threads: startThreads() does nothing then.
+  void setExactModes(bool value) { exactModes = value; }
 
   // The identities of the input: a file that has one of them is never
   // replaced. The program gives that of the file it has open and, if the
@@ -338,14 +345,15 @@ private:
 
   struct DirectoryInfo {
     DirectoryInfo()
-        : hasEntry(false), hasMode(false), mode(0), hasMtime(false),
-          mtime(0), node(nullptr) {}
+        : hasEntry(false), hasMode(false), mode(0), exactMode(false),
+          hasMtime(false), mtime(0), node(nullptr) {}
 
     Entry attributes() const;
 
     bool hasEntry;
     bool hasMode;
     uint32_t mode;
+    bool exactMode;
     bool hasMtime;
     int64_t mtime;
     TreeNode *node; // with threads
@@ -430,6 +438,7 @@ private:
   Progress *progress;
 
   bool replace;
+  bool exactModes;
   std::vector<FileKey> input;
 
   // The directories that this run created, by path.

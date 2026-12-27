@@ -98,7 +98,7 @@ bool Directory::removeDirectory(const std::string &) {
   return unsupported();
 }
 bool Directory::isEmpty(bool &) const { return unsupported(); }
-bool Directory::setMode(unsigned) { return unsupported(); }
+bool Directory::setMode(unsigned, bool) { return unsupported(); }
 bool Directory::setModificationTime(int64_t, uint32_t) {
   return unsupported();
 }
@@ -107,7 +107,7 @@ bool Directory::setSymlinkModificationTime(const std::string &, int64_t,
   return unsupported();
 }
 
-bool setFileMode(FileWriter &, unsigned) { return unsupported(); }
+bool setFileMode(FileWriter &, unsigned, bool) { return unsupported(); }
 bool setFileModificationTime(FileWriter &, int64_t, uint32_t) {
   return unsupported();
 }

@@ -575,14 +575,14 @@ bool Directory::isEmpty(bool &empty) const {
   return true;
 }
 
-bool Directory::setMode(unsigned mode) {
+bool Directory::setMode(unsigned mode, bool applyUmask) {
   if (!isOpen()) {
     errno = EBADF;
     return false;
   }
 
-  return fchmod(fd(*this), static_cast<mode_t>(mode & 0777 & ~getUmask())) ==
-         0;
+  const unsigned mask = applyUmask ? getUmask() : 0;
+  return fchmod(fd(*this), static_cast<mode_t>(mode & 0777 & ~mask)) == 0;
 }
 
 bool Directory::setModificationTime(int64_t seconds, uint32_t nanoseconds) {
@@ -619,14 +619,15 @@ bool Directory::setSymlinkModificationTime(const std::string &name,
   return utimensat(fd(*this), name.c_str(), times, AT_SYMLINK_NOFOLLOW) == 0;
 }
 
-bool setFileMode(FileWriter &writer, unsigned mode) {
+bool setFileMode(FileWriter &writer, unsigned mode, bool applyUmask) {
   if (!writer.isOpen()) {
     errno = EBADF;
     return false;
   }
 
+  const unsigned mask = applyUmask ? getUmask() : 0;
   return fchmod(static_cast<int>(writer.handle),
-                static_cast<mode_t>(mode & 0777 & ~getUmask())) == 0;
+                static_cast<mode_t>(mode & 0777 & ~mask)) == 0;
 }
 
 bool setFileModificationTime(FileWriter &writer, int64_t seconds,

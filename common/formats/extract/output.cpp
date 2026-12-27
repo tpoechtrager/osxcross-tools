@@ -73,7 +73,8 @@ bool OutputFile::create(platform::Directory &dir, const std::string &wanted,
 }
 
 bool OutputFile::close(const Entry &entry, std::string &error) {
-  if (!platform::setFileMode(writer, permissionBits(entry, 0666))) {
+  if (!platform::setFileMode(writer, permissionBits(entry, 0666),
+                             !entry.exactMode)) {
     error = "cannot set the mode of " + quote(entry.path) + ": " +
             systemError();
     return false;
@@ -150,7 +151,7 @@ bool writeSymlink(platform::Directory &dir, const Entry &entry,
 
 bool setAttributes(platform::Directory &dir, const Entry &entry,
                    const std::string &path, std::string &error) {
-  if (!dir.setMode(permissionBits(entry, 0777))) {
+  if (!dir.setMode(permissionBits(entry, 0777), !entry.exactMode)) {
     error = "cannot set the mode of " + quote(path) + ": " + systemError();
     return false;
   }

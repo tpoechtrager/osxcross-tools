@@ -120,6 +120,31 @@ TEST("a tree is written with its modes and links") {
   CHECK(!extractor.strippedNote().empty());
 }
 
+
+TEST("exact modes leave out the umask and the special bits") {
+  umask(027);
+  Target target("extract-exact");
+  unpack::Extractor extractor(target.root, unpack::Limits(),
+                              std::vector<std::string>());
+  extractor.setExactModes(true);
+  std::string error;
+  REQUIRE(extractor.rootReady(error));
+  REQUIRE(put(extractor, makeEntry("d", unpack::Entry::DIRECTORY, 01777), "",
+              error));
+  REQUIRE(put(extractor, makeEntry("d/f", unpack::Entry::FILE, 04666, 1), "x",
+              error));
+  // Not usable by its owner, so it is closed after what is below it.
+  REQUIRE(put(extractor, makeEntry("c", unpack::Entry::DIRECTORY, 0555), "",
+              error));
+  REQUIRE(put(extractor, makeEntry("c/f", unpack::Entry::FILE, 0444, 1), "x",
+              error));
+  REQUIRE(extractor.finish(error));
+  CHECK_EQ(modeOf(target.path + "/d"), 0777u);
+  CHECK_EQ(modeOf(target.path + "/d/f"), 0666u);
+  CHECK_EQ(modeOf(target.path + "/c"), 0555u);
+  CHECK_EQ(modeOf(target.path + "/c/f"), 0444u);
+  CHECK(chmod((target.path + "/c").c_str(), 0755) == 0);
+}
 TEST("hostile names and repeated names are errors") {
   Target target("extract-hostile");
   unpack::Extractor extractor(target.root, unpack::Limits(),

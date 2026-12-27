@@ -91,7 +91,8 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
       matched(selection.size(), false), secondPass(false), entries(0),
       plannedBytes(0), plannedMemory(0), retained(0), bytes(0), files(0),
       directories(0), links(0), stripped(0),
-      written(0), progress(nullptr), replace(false), linked(0), linkCopies(0),
+      written(0), progress(nullptr), replace(false), exactModes(false),
+      linked(0), linkCopies(0),
       rootNames(nullptr), maxLevels(openLevels()), deepDepth(0),
       missing(false), lastParent(&root),
       fileSize(0), comparing(false), compared(0) {}
@@ -99,7 +100,8 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
 Extractor::~Extractor() { removeCurrent(); }
 
 void Extractor::startThreads(unsigned threads) {
-  tree = TreeWriter::create(root, threads, progress);
+  if (!exactModes)
+    tree = TreeWriter::create(root, threads, progress);
 }
 
 void Extractor::announce(const std::string &line) {
@@ -132,6 +134,7 @@ Entry Extractor::DirectoryInfo::attributes() const {
   entry.type = Entry::DIRECTORY;
   entry.hasMode = hasMode;
   entry.mode = mode;
+  entry.exactMode = exactMode;
   entry.hasMtime = hasMtime;
   entry.mtime = mtime;
   return entry;
@@ -777,6 +780,7 @@ bool Extractor::placeDirectory(const Entry &entry, std::string &error) {
   it->second.hasEntry = true;
   it->second.hasMode = entry.hasMode;
   it->second.mode = entry.mode & 0777;
+  it->second.exactMode = exactModes;
   it->second.hasMtime = entry.hasMtime;
   it->second.mtime = entry.mtime;
 
@@ -1056,8 +1060,8 @@ bool Extractor::countBytes(uint64_t &total, const Entry &entry, uint64_t count,
 }
 
 bool Extractor::canLink(const Entry &source) {
-  return !source.hasMode ||
-         (source.mode & 0400 & ~platform::getUmask()) != 0;
+  const unsigned mask = source.exactMode ? 0 : platform::getUmask();
+  return !source.hasMode || (source.mode & 0400 & ~mask) != 0;
 }
 
 bool Extractor::beginFile(const Entry &entry, bool writeHere,
@@ -1236,7 +1240,10 @@ bool Extractor::finishFile(const Entry &entry, std::string &error) {
   if (hasSpecialBits(entry))
     stripped++;
 
-  if (!output.close(entry, error) ||
+  Entry written = entry;
+  written.exactMode = exactModes;
+
+  if (!output.close(written, error) ||
       !output.rename(parentDir(), entry, error))
     return false;
 
@@ -1533,7 +1540,8 @@ bool Extractor::finish(std::string &error) {
       continue;
 
     const unsigned mode = item.second.hasMode ? item.second.mode : 0777;
-    ((mode & ~platform::getUmask() & 0700) == 0700 ? order : closed)
+    const unsigned mask = item.second.exactMode ? 0 : platform::getUmask();
+    ((mode & ~mask & 0700) == 0700 ? order : closed)
         .push_back(&item);
   }
 

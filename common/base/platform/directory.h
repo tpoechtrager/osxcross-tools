@@ -143,8 +143,8 @@ public:
   bool isEmpty(bool &empty) const;
 
   // The permission bits of this directory (mode & 0777, without the umask
-  // bits); the special bits are never set.
-  bool setMode(unsigned mode);
+  // bits, unless 'applyUmask' is false); the special bits are never set.
+  bool setMode(unsigned mode, bool applyUmask = true);
 
   // The modification time of this directory; the access time stays.
   bool setModificationTime(int64_t seconds, uint32_t nanoseconds = 0);
@@ -164,7 +164,7 @@ public:
 // Set the metadata of a file that is open, through its descriptor, so that a
 // name that was replaced in the meantime is not touched. The mode is the
 // permission bits as for Directory::setMode(). Call them before close().
-bool setFileMode(FileWriter &writer, unsigned mode);
+bool setFileMode(FileWriter &writer, unsigned mode, bool applyUmask = true);
 bool setFileModificationTime(FileWriter &writer, int64_t seconds,
                              uint32_t nanoseconds = 0);
 
