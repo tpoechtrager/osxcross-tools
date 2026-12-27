@@ -213,14 +213,14 @@ static void readCodeCache(Options& o) {
 // and, with O, the opened program as the descriptor AT_EXECFD of the auxiliary vector. The program
 // runs like one that macho-run starts without options: no time limit (MACHO_RUN_UNICORN=1 is --unicorn).
 static Options parseBinfmtOptions(int argc, char** argv) {
-#ifdef __linux__
-  Options o;
-
   // The kernel passes at least two arguments.
   if (argc == 2 && !strcmp(argv[1], "--version")) {
     printVersion();
     exit(0);
   }
+
+#ifdef __linux__
+  Options o;
 
   if (argc < 3) {
     usageError("macho-binfmt: started by the kernel as: macho-binfmt PATH ARGV0 ARG... (see tools/binfmt.sh)");
