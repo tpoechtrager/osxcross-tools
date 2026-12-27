@@ -23,7 +23,9 @@
 #include <thread>
 
 #include "common/base/platform/platform.h"
+#include "common/base/plist/plist.h"
 #include "common/base/udif/trailer.h"
+#include "common/base/util/bytes.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/zlib.h"
 #include "common/formats/image/gpt-writer.h"
@@ -278,6 +280,92 @@ TEST("the checksums of a disk image are verified") {
   udif::setChecksumCRC32(&damaged[damaged.size() - sizeof(trailer)],
                          udif::DataChecksumField, 1);
   CHECK_EQ(verify(damaged), image::CHECKSUM_INVALID);
+}
+
+namespace {
+
+// An image of one raw sector for each of the given tables, with these types
+// of their checksums, and with the one of the image over those that have one.
+Bytes makeImage(const std::vector<uint32_t> &types, bool dataChecksum) {
+  const Bytes sector(image::SectorSize, 7);
+  const uint32_t sectorChecksum =
+      compress::crc32(0, sector.data(), sector.size());
+  Bytes image;
+  std::vector<uint32_t> checksums;
+  plist::Value list = plist::makeArray();
+
+  for (size_t i = 0; i < types.size(); ++i) {
+    Bytes table = {'m', 'i', 's', 'h'};
+    util::appendBE32(table, 1);
+    util::appendBE64(table, i); // the first sector
+    util::appendBE64(table, 1);
+    table.resize(64);
+    util::appendBE32(table, types[i]);
+    util::appendBE32(table, types[i] ? 32 : 0);
+    util::appendBE32(table, types[i] ? sectorChecksum : 0);
+    table.resize(200);
+    util::appendBE32(table, 2); // the blocks
+
+    for (const uint32_t type : {uint32_t(image::UDIF_RAW),
+                                uint32_t(image::UDIF_END)}) {
+      const bool raw = type == image::UDIF_RAW;
+      util::appendBE32(table, type);
+      util::appendBE32(table, 0);
+      util::appendBE64(table, raw ? 0 : 1);
+      util::appendBE64(table, raw ? 1 : 0);
+      util::appendBE64(table, image.size() + (raw ? 0 : sector.size()));
+      util::appendBE64(table, raw ? sector.size() : 0);
+    }
+
+    plist::Value entry = plist::makeDict();
+    entry.set("Data", plist::makeData(util::toString(table)));
+    entry.set("ID", plist::makeString(std::to_string(i)));
+    list.append(entry);
+    image.insert(image.end(), sector.begin(), sector.end());
+
+    if (types[i])
+      checksums.push_back(sectorChecksum);
+  }
+
+  plist::Value fork = plist::makeDict();
+  fork.set("blkx", list);
+  plist::Value root = plist::makeDict();
+  root.set("resource-fork", fork);
+  const std::string xml = plist::writeXML(root);
+  uint8_t trailer[udif::TrailerSize];
+  udif::initialize(trailer);
+  udif::setDataForkLength(trailer, image.size());
+  udif::setXmlOffset(trailer, image.size());
+  udif::setXmlLength(trailer, xml.size());
+  udif::setChecksumCRC32(trailer, udif::MasterChecksumField,
+                         image::getMasterChecksum(checksums));
+
+  if (dataChecksum)
+    udif::setChecksumCRC32(trailer, udif::DataChecksumField,
+                           compress::crc32(0, image.data(), image.size()));
+
+  udif::setImageVariant(trailer, 2);
+  udif::setSectorCount(trailer, types.size());
+  image.insert(image.end(), xml.begin(), xml.end());
+  image.insert(image.end(), trailer, trailer + sizeof(trailer));
+  return image;
+}
+
+} // unnamed namespace
+
+// The checksum of the image is valid in all of these, also over no table.
+TEST("a disk image is not valid without checksums of its contents") {
+  std::string error;
+  CHECK_EQ(verify(makeImage({2, 2}, false)), image::CHECKSUM_VALID);
+  CHECK_EQ(verify(makeImage({0, 0}, false), &error),
+           image::CHECKSUM_UNSUPPORTED);
+  CHECK_EQ(error, "the image has no checksum");
+  CHECK_EQ(verify(makeImage({2, 0}, false), &error),
+           image::CHECKSUM_UNSUPPORTED);
+  CHECK_EQ(error, "not all of the image has a checksum");
+  // The checksum of the data fork covers every table.
+  CHECK_EQ(verify(makeImage({0, 0}, true)), image::CHECKSUM_VALID);
+  CHECK_EQ(verify(makeImage({2, 0}, true)), image::CHECKSUM_VALID);
 }
 
 TEST("a disk image without a partition map") {

@@ -123,7 +123,9 @@ ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
   const std::vector<UdifTable> &tables = image.tables();
   const udif::Checksum master = image.getMasterChecksum();
   const udif::Checksum data = image.getDataChecksum();
-  bool any = master.type != 0 || data.type != 0;
+  // Whether something of the contents has a checksum. The one of the image
+  // covers those of the tables only.
+  bool any = data.type != 0;
 
   if (!isSupported(master, error) || !isSupported(data, error))
     return CHECKSUM_UNSUPPORTED;
@@ -138,6 +140,16 @@ ChecksumResult verifyUdif(const archive::Source &file, const UdifImage &image,
   if (!any) {
     error = "the image has no checksum";
     return CHECKSUM_UNSUPPORTED;
+  }
+
+  // Without one of the data fork, every table with blocks needs one.
+  if (data.type == 0) {
+    for (const UdifBlock &block : image.blocks()) {
+      if (block.type != UDIF_IGNORE && tables[block.table].checksum.type == 0) {
+        error = "not all of the image has a checksum";
+        return CHECKSUM_UNSUPPORTED;
+      }
+    }
   }
 
   if (master.type != 0) {

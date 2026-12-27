@@ -33,7 +33,8 @@ uint32_t getMasterChecksum(const std::vector<uint32_t> &tables);
 enum ChecksumResult {
   CHECKSUM_VALID,
   CHECKSUM_INVALID,
-  // The image cannot be checked: it has no checksum or one of another type.
+  // The image cannot be checked: it has a checksum of another type, or parts
+  // without one and none of the data fork.
   CHECKSUM_UNSUPPORTED
 };
 
