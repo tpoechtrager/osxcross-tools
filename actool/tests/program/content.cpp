@@ -273,6 +273,7 @@ TEST("a device that does not fit the platform is an error") {
 TEST("localized content is refused") {
   makeGroup("A.xcassets");
   colors("Locale", {entry(shade(1)), entry(shade(2, "\"locale\":\"de\""))});
+  // "localizable" alone changes nothing, as in actool.
   write("A.xcassets/Localizable.colorset/Contents.json",
         "{" + harness::Info + ",\"properties\":{\"localizable\":true},"
         "\"colors\":[" + entry(shade(3)) + "]}");
@@ -280,13 +281,12 @@ TEST("localized content is refused") {
   harness::Result result = compile();
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "has an entry for the locale \"de\"");
-  CHECK_CONTAINS(result.out, "\"Localizable\" is localizable");
 
   result = compile({"--skip-unsupported"});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.out, "2 items were left out.");
+  CHECK_CONTAINS(result.out, "1 item was left out.");
   CHECK_EQ(describe("Locale"), "scale=1 " + stored(1));
-  CHECK_EQ(describe("Localizable"), "");
+  CHECK_EQ(describe("Localizable"), "scale=1 " + stored(3));
 }
 
 TEST("images are stored with their scales and intent") {

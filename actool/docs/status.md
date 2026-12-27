@@ -6,7 +6,7 @@
 |---|---|---|
 | Color sets (`.colorset`) | ⚠️ | all color spaces but `extended-linear-gray`; appearances but light with high contrast; system colors |
 | Data sets (`.dataset`) | ✅ | stored unchanged; a data set cannot have the name of a color or image set |
-| Localized content | ❌ | |
+| Localized content | ❌ | entries with a locale are refused; a localizable set without them is compiled |
 | Image sets (`.imageset`) | ⚠️ | PNG and JPEG with scales, idioms, subtypes, slices and Display P3; no PDF, SVG or HEIC |
 | App icons (`--app-icon`) | ❌ | |
 | Symbol sets, stickers, stacks, `.icon` | ❌ | |

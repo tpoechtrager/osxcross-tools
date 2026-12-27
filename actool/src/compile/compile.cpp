@@ -98,13 +98,6 @@ struct Compiler {
   }
 
   void addSet(const CatalogSet &set, const SetState &state) {
-    if (set.localizable) {
-      context.unsupported(set, "The set \"" + util::escape(set.name) +
-                                   "\" is localizable, which is not "
-                                   "supported yet.");
-      return;
-    }
-
     const std::vector<Choice> choices = selectEntries(
         context, set, state.omittedEntries, state.unassignedFiles);
 
