@@ -474,7 +474,12 @@ void free(void* p) {
     if (heap_threads < threads)
       heap_threads = threads;
     heap_cached += sz;
-    if (heap_dirty + sz > HEAP_DIRTY_MAX + (size_t)heap_threads * HEAP_DIRTY_THREAD) {
+    /* No more than HEAP_CACHE_MAX is kept at all.  126 threads would make the limit 0 in 32 bits. */
+    size_t limit = HEAP_CACHE_MAX;
+
+    if (heap_threads < (HEAP_CACHE_MAX - HEAP_DIRTY_MAX) / HEAP_DIRTY_THREAD)
+      limit = HEAP_DIRTY_MAX + (size_t)heap_threads * HEAP_DIRTY_THREAD;
+    if (heap_dirty + sz > limit) {
       /* The pages from the first boundary after the header to the last one before the end. */
       uintptr_t lo = ((uintptr_t)b + sizeof *b + HEAP_PURGE_ALIGN - 1) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
       uintptr_t hi = ((uintptr_t)b + sizeof *b + sz) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);

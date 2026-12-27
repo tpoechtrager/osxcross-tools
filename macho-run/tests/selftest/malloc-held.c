@@ -19,6 +19,7 @@ extern int heap_test_no_memory;      // mmap of the heap fails
 extern size_t heap_test_lost;        // blocks that are neither free nor in use
 extern int heap_test_forked;         // the next count of them may differ
 extern size_t heap_test_locked;      // free blocks in caches that stay locked
+extern size_t heap_dirty;            // bytes of free blocks above 128 KB that have pages
 
 static pthread_t holder;
 static int held, go_on;
@@ -363,6 +364,24 @@ static void damaged_headers(void) {
   heap_statistics();
 }
 
+/* A freed block with a mapping of its own keeps its pages also after 140 threads ran at the same time: the limit, which
+   grows with their number, does not wrap around in 32 bits. */
+static void many_threads(void) {
+  pthread_t t[140];
+
+  pthread_mutex_lock(&gate);
+  for (int i = 0; i < 140; i++) {
+    CHECK(pthread_create(&t[i], NULL, parked, NULL) == 0);
+    void* p = alloc(1 << 20);
+    size_t before = heap_dirty;
+    release(p);
+    CHECK(heap_dirty > before);
+  }
+  pthread_mutex_unlock(&gate);
+  for (int i = 0; i < 140; i++)
+    CHECK(pthread_join(t[i], NULL) == 0);
+}
+
 int main(void) {
   clear_once();
   batches();
@@ -373,6 +392,7 @@ int main(void) {
   fork_by_holder(0);
   fork_by_holder(1);
   no_memory();
+  many_threads();
   puts("malloc-held: ok");
   return 0;
 }
