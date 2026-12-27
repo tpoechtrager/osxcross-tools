@@ -15,10 +15,9 @@
 #include "exec/swift.h"
 
 #include <algorithm>
+#include <fstream>
 #include <utility>
 
-#include "common/base/macho/file.h"
-#include "common/base/macho/image.h"
 #include "common/base/util/file.h"
 
 namespace exec {
@@ -85,52 +84,108 @@ bool mergeSwiftHeaders(const std::vector<std::string> &args,
   return true;
 }
 
+namespace {
+
+// Reads size bytes at offset of a file; false if the file ends before.
+bool readAt(std::ifstream &file, uint64_t offset, size_t size,
+            util::Bytes &data) {
+  data.resize(size);
+  file.clear();
+  file.seekg(static_cast<std::streamoff>(offset));
+  return size && file.read(reinterpret_cast<char *>(data.data()),
+                           static_cast<std::streamsize>(size));
+}
+
+// Where the images of a Mach-O file start, thin or universal.
+std::vector<uint64_t> getImageOffsets(std::ifstream &file) {
+  util::Bytes header, entry;
+
+  if (!readAt(file, 0, 8, header))
+    return {};
+
+  const uint32_t magic = util::readBE32(header.data());
+
+  if (magic != 0xcafebabe && magic != 0xcafebabf)
+    return {0};
+
+  const uint32_t count = util::readBE32(header.data() + 4);
+  const bool wide = magic == 0xcafebabf;
+  const size_t size = wide ? 32 : 20;
+  std::vector<uint64_t> offsets;
+
+  for (uint32_t i = 0; i < count && count <= 64; ++i) {
+    if (!readAt(file, 8 + i * size, size, entry))
+      break;
+
+    uint64_t offset = util::readBE32(entry.data() + 8);
+
+    if (wide)
+      offset = offset << 32 | util::readBE32(entry.data() + 12);
+
+    offsets.push_back(offset);
+  }
+
+  return offsets;
+}
+
+// Adds the Swift libraries that the image at offset loads from @rpath. Reads
+// its header and load commands. Swift has no big endian targets.
+void addRpathLibraries(std::ifstream &file, uint64_t offset,
+                       std::vector<std::string> &names) {
+  util::Bytes header, commands;
+
+  if (!readAt(file, offset, 28, header))
+    return;
+
+  const uint32_t magic = util::readLE32(header.data());
+  const uint32_t commandCount = util::readLE32(header.data() + 16);
+  const uint32_t commandsSize = util::readLE32(header.data() + 20);
+
+  if ((magic != 0xfeedface && magic != 0xfeedfacf) ||
+      commandsSize > (1 << 24) ||
+      !readAt(file, offset + (magic == 0xfeedfacf ? 32 : 28), commandsSize,
+              commands))
+    return;
+
+  size_t position = 0;
+
+  for (uint32_t i = 0; i < commandCount && position + 12 <= commands.size();
+       ++i) {
+    const uint8_t *start = commands.data() + position;
+    const uint32_t command = util::readLE32(start);
+    const uint32_t size = util::readLE32(start + 4);
+    const uint32_t name = util::readLE32(start + 8);
+
+    if (size < 12 || size > commands.size() - position)
+      break;
+
+    // LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB.
+    if ((command == 0xc || command == 0x80000018 || command == 0x8000001f) &&
+        name < size) {
+      const char *text = reinterpret_cast<const char *>(start);
+      const std::string library(text + name,
+                                std::find(text + name, text + size, '\0'));
+
+      if (library.compare(0, 15, "@rpath/libswift") == 0 &&
+          std::find(names.begin(), names.end(), library) == names.end())
+        names.push_back(library);
+    }
+
+    position += size;
+  }
+}
+
+} // unnamed namespace
+
 std::string getSwiftRuntimeWarnings(const std::string &path) {
-  util::Bytes data;
-  macho::Container container;
-  std::string error;
-
-  if (!util::readFile(path, data) || !macho::isMachO(data) ||
-      !macho::parseContainer(data, container, error))
-    return std::string();
-
+  std::ifstream file(path, std::ios::binary);
   std::vector<std::string> names;
 
-  for (const macho::Slice &slice : container.slices) {
-    const uint8_t *start = data.data() + slice.offset;
-    macho::Image image;
+  if (!file)
+    return std::string();
 
-    if (!macho::parseImage(start, static_cast<size_t>(slice.size), image,
-                           error))
-      continue;
-
-    const auto read = image.bigEndian ? util::readBE32 : util::readLE32;
-    size_t offset = image.headerSize;
-    const size_t end = offset + image.commandsSize;
-
-    for (uint32_t i = 0; i < image.commandCount && offset + 12 <= end; ++i) {
-      const uint32_t command = read(start + offset);
-      const uint32_t size = read(start + offset + 4);
-      const uint32_t name = read(start + offset + 8);
-
-      if (size < 12 || size > end - offset)
-        break;
-
-      // LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB.
-      if ((command == 0xc || command == 0x80000018 || command == 0x8000001f) &&
-          name < size) {
-        const char *text = reinterpret_cast<const char *>(start + offset);
-        const std::string library(
-            text + name, std::find(text + name, text + size, '\0'));
-
-        if (library.compare(0, 15, "@rpath/libswift") == 0 &&
-            std::find(names.begin(), names.end(), library) == names.end())
-          names.push_back(library);
-      }
-
-      offset += size;
-    }
-  }
+  for (const uint64_t offset : getImageOffsets(file))
+    addRpathLibraries(file, offset, names);
 
   std::string warnings;
 

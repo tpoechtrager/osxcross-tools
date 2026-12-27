@@ -36,7 +36,8 @@ namespace harness {
 //                         is not in toolLog()
 //   FAKE_NO_DSYMUTIL=1    "xcrun -f dsymutil" fails
 //   FAKE_NO_MACABI=1      preprocessing for a macabi target fails
-//   FAKE_LINKED=<file>    a link of clang copies the file to its output
+//   FAKE_LINKED=<file>    a link of clang, libtool and lipo copy the file to
+//                         their output
 //
 // Returns the bin directory.
 std::string makeFakeToolchain();

@@ -377,6 +377,22 @@ TEST("a link of Swift that loads a library from @rpath") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.out, "warning: " + dir + "/build/Debug/objcuse loads " +
                                  name + ", which");
+  // Only linked images load libraries: the output of libtool is not read.
+  CHECK_NOT_CONTAINS(result.out, "libLib.a loads");
+
+  // The same image in a universal file.
+  std::string universal;
+
+  for (const uint32_t field : {0xcafebabeu, 1u, 0x100000cu, 0u, 28u,
+                               static_cast<uint32_t>(file.size()), 0u}) {
+    for (int shift = 24; shift >= 0; shift -= 8)
+      universal += static_cast<char>(field >> shift);
+  }
+
+  REQUIRE(ut::writeFile(dir + "/linked", universal + file));
+  REQUIRE(util::removeTree(dir + "/build"));
+  CHECK_CONTAINS(build(dir, "objcuse", DebugArm64, env).out,
+                 "objcuse loads " + name);
 }
 
 TEST("the module map of a Swift framework without headers") {

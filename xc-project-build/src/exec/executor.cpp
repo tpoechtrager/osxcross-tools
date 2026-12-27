@@ -553,7 +553,9 @@ public:
           output += "error: the command did not write " + missing + "\n";
       }
 
-      if (ok && nodes[entry.node].step->usesSwiftRuntime &&
+      // Only a linked image has load commands.
+      if (ok && nodes[entry.node].step->kind == "Ld" &&
+          nodes[entry.node].step->usesSwiftRuntime &&
           !nodes[entry.node].step->outputs.empty())
         output +=
             getSwiftRuntimeWarnings(nodes[entry.node].step->outputs[0]);
