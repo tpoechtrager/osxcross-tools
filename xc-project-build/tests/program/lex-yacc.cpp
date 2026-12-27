@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "harness/program.h"
+#include "harness/sdk.h"
 #include "harness/toolchain.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -53,6 +54,27 @@ ut::RunResult build(const std::string &dir, const std::string &target,
 }
 
 } // unnamed namespace
+
+TEST("yacc and lex run again with another SDKROOT") {
+  const std::string dir = harness::copyProject("lexyacc");
+  const std::string bin = harness::makeFakeToolchain();
+  makeTools(bin, "yacc", "lex");
+  REQUIRE(build(dir, "Parser", bin + ":/bin").exitCode == 0);
+
+  // Their command lines do not name the SDK.
+  const std::string sdk = ut::tmpDir() + "/sdks/MacOSX26.4.sdk";
+  std::string settings;
+  REQUIRE(ut::readFile(harness::fakeSDKPath("macosx") + "/SDKSettings.json",
+                         settings));
+  REQUIRE(ut::makeDirs(sdk));
+  REQUIRE(ut::writeFile(sdk + "/SDKSettings.json", settings));
+
+  const ut::RunResult result =
+      build(dir, "Parser", bin + ":/bin", {"SDKROOT=" + sdk});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "Yacc ");
+  CHECK_CONTAINS(result.out, "Lex ");
+}
 
 TEST("yacc and lex run once before the sources are compiled") {
   const std::string dir = harness::copyProject("lexyacc");

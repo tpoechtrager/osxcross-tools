@@ -367,6 +367,14 @@ bool writesFiles(const plan::Step &step) {
   return false;
 }
 
+// "xcrun clang" without --sdk takes the SDK and its platform from SDKROOT;
+// -isysroot alone does not select the compiler of an iOS SDK. Empty without
+// an SDK.
+std::string getSdkVariable(const Target &target) {
+  const std::string sdkRoot = target.table.get("SDKROOT");
+  return sdkRoot.empty() ? sdkRoot : "SDKROOT=" + sdkRoot;
+}
+
 // Starts the command of a step that is not built in.
 bool startStep(const plan::Step &step, const Target &target,
                const Options &options, platform::Process &process,
@@ -377,12 +385,10 @@ bool startStep(const plan::Step &step, const Target &target,
   if (command[0] == "codesign")
     command[0] = options.codesign;
 
-  // "xcrun clang" without --sdk takes the SDK and its platform from SDKROOT;
-  // -isysroot alone does not select the compiler of an iOS SDK.
-  const std::string sdkRoot = target.table.get("SDKROOT");
+  const std::string sdkVariable = getSdkVariable(target);
 
-  if (!sdkRoot.empty())
-    environment.push_back("SDKROOT=" + sdkRoot);
+  if (!sdkVariable.empty())
+    environment.push_back(sdkVariable);
 
   // A script sees the build settings, as in Xcode, but keeps the PATH of
   // this process, where the tools of OSXCross are.
@@ -854,6 +860,11 @@ private:
           !(step.usesSwift && isJobCount(arg, parts.back())))
         parts.push_back(arg);
     }
+
+    // What startStep() puts into the environment of a command.
+    if (!step.command.empty() &&
+        !util::startsWith(step.command[0], "builtin-"))
+      parts.push_back(getSdkVariable(targets[node.target]));
 
     parts.insert(parts.end(), step.environment.begin(),
                  step.environment.end());
