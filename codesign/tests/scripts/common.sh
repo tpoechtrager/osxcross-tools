@@ -16,6 +16,7 @@ Variables:
   CXX                               the C++ compiler (default: clang++ in
                                     the PATH, else g++)
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
+  OFFLINE, APPLE_ROOTS_SOURCE       passed to the build (see Makefile)
   ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see ../../common/crypto/crypto.mk)
   OPENSSL_LIBS, BUILTIN, CRYPTO
   ENABLE_MBEDTLS, SYSTEM_MBEDTLS,   the TLS backends (see
@@ -94,7 +95,7 @@ setupEnvironment() {
   for var in CXX CC SANITIZE OPTIMIZE PYTHON V ENABLE_OPENSSL \
              OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO \
              ENABLE_MBEDTLS SYSTEM_MBEDTLS SYSTEM_MBEDTLS_CFLAGS \
-             SYSTEM_MBEDTLS_LIBS MBEDTLS_SOURCE; do
+             SYSTEM_MBEDTLS_LIBS MBEDTLS_SOURCE OFFLINE APPLE_ROOTS_SOURCE; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

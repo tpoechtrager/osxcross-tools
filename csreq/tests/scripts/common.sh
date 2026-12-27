@@ -19,6 +19,7 @@ Variables:
   ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see
   OPENSSL_LIBS, BUILTIN, CRYPTO     ../../common/crypto/crypto.mk)
   SANITIZE, OPTIMIZE                passed to the build (see Makefile)
+  OFFLINE, APPLE_ROOTS_SOURCE       passed to the build (see Makefile)
   V=1                               print the whole compiler commands
                                     (also set by --verbose)
   JOBS                              parallel jobs of the build and of the
@@ -64,7 +65,8 @@ setupEnvironment() {
   cleanEnv=(HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin)
 
   for var in CXX CC SANITIZE OPTIMIZE V \
-             ENABLE_OPENSSL OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO; do
+             ENABLE_OPENSSL OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO \
+             OFFLINE APPLE_ROOTS_SOURCE; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

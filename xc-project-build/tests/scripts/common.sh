@@ -15,6 +15,7 @@ Variables:
   CXX                               the C++ compiler (default: clang++ in
                                     the PATH, else g++)
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
+  OFFLINE, APPLE_ROOTS_SOURCE       passed to the build (see Makefile)
   V=1                               print the whole compiler commands
                                     (also set by --verbose)
   JOBS                              parallel jobs of the build and of the
@@ -63,7 +64,7 @@ setupEnvironment() {
     PYTHON=$detectedPython
   fi
 
-  for var in CXX SANITIZE OPTIMIZE PYTHON V; do
+  for var in CXX SANITIZE OPTIMIZE PYTHON V OFFLINE APPLE_ROOTS_SOURCE; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi
