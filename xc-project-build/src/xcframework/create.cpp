@@ -373,13 +373,15 @@ std::string getExecutableName(const std::string &framework) {
   return name;
 }
 
-// The entries of a directory that end with 'suffix'.
-std::vector<std::string> getEntries(const std::string &dir,
-                                    const std::string &suffix) {
-  std::vector<std::string> names, matching;
+// The entries of a directory that end with 'suffix'. None for a directory
+// that does not exist.
+bool getEntries(const std::string &dir, const std::string &suffix,
+                std::vector<std::string> &matching, std::string &error) {
+  std::vector<std::string> names;
+  matching.clear();
 
-  if (!util::listDirectory(dir, names))
-    return matching;
+  if (!listOptionalDirectory(dir, names, error))
+    return false;
 
   for (const std::string &name : names) {
     if (util::endsWith(name, suffix))
@@ -387,7 +389,7 @@ std::vector<std::string> getEntries(const std::string &dir,
   }
 
   std::sort(matching.begin(), matching.end());
-  return matching;
+  return true;
 }
 
 // Whether the path below root stays below it through its links, also in a
@@ -437,10 +439,18 @@ bool staysInside(const std::string &root, const std::string &relative) {
 bool checkModuleLinks(const std::string &framework, std::string &error) {
   const std::string modules = util::joinPath(framework, "Modules");
 
-  for (const std::string &name : getEntries(modules, ".swiftmodule")) {
+  std::vector<std::string> names, binaries;
+
+  if (!getEntries(modules, ".swiftmodule", names, error))
+    return false;
+
+  for (const std::string &name : names) {
     const std::string module = util::joinPath(modules, name);
 
-    if (!getEntries(module, ".swiftmodule").empty() &&
+    if (!getEntries(module, ".swiftmodule", binaries, error))
+      return false;
+
+    if (!binaries.empty() &&
         !staysInside(framework, "Modules/" + name)) {
       error = "'" + module + "' is a link out of its framework.";
       return false;
@@ -455,11 +465,21 @@ bool checkModuleLinks(const std::string &framework, std::string &error) {
 bool checkSwiftModules(const std::string &framework, std::string &error) {
   const std::string modules = util::joinPath(framework, "Modules");
 
-  for (const std::string &name : getEntries(modules, ".swiftmodule")) {
+  std::vector<std::string> names, interfaces;
+
+  if (!getEntries(modules, ".swiftmodule", names, error))
+    return false;
+
+  for (const std::string &name : names) {
     const std::string module = util::joinPath(modules, name);
 
-    if (util::isDirectory(module) &&
-        getEntries(module, ".swiftinterface").empty()) {
+    if (!util::isDirectory(module))
+      continue;
+
+    if (!getEntries(module, ".swiftinterface", interfaces, error))
+      return false;
+
+    if (interfaces.empty()) {
       error = "No 'swiftinterface' files found within '" + module + "'.";
       return false;
     }
@@ -646,7 +666,8 @@ std::vector<Copy> getCopies(const Entry &entry) {
 }
 
 // Removes the binary modules of the copy of an entry.
-bool removeBinaryModules(const Entry &entry, const std::string &output) {
+bool removeBinaryModules(const Entry &entry, const std::string &output,
+                         std::string &error) {
   const std::string dir = util::joinPath(output, entry.library.identifier);
   std::vector<std::string> modules;
 
@@ -657,14 +678,28 @@ bool removeBinaryModules(const Entry &entry, const std::string &output) {
     const std::string parent = util::joinPath(
         util::joinPath(dir, entry.library.libraryPath), "Modules");
 
-    for (const std::string &name : getEntries(parent, ".swiftmodule"))
+    std::vector<std::string> names;
+
+    if (!getEntries(parent, ".swiftmodule", names, error))
+      return false;
+
+    for (const std::string &name : names)
       modules.push_back(util::joinPath(parent, name));
   }
 
   for (const std::string &module : modules) {
-    for (const std::string &name : getEntries(module, ".swiftmodule")) {
-      if (!platform::removeFile(util::joinPath(module, name)))
+    std::vector<std::string> binaries;
+
+    if (!getEntries(module, ".swiftmodule", binaries, error))
+      return false;
+
+    for (const std::string &name : binaries) {
+      const std::string path = util::joinPath(module, name);
+
+      if (!platform::removeFile(path)) {
+        error = "unable to remove '" + path + "'";
         return false;
+      }
     }
   }
 
@@ -707,7 +742,7 @@ bool write(const Request &request, const std::vector<Entry> &entries,
 
   if (!request.allowInternalDistribution) {
     for (const Entry &entry : entries)
-      done = done && removeBinaryModules(entry, output);
+      done = done && removeBinaryModules(entry, output, error);
   }
 
   done =
@@ -718,7 +753,8 @@ bool write(const Request &request, const std::vector<Entry> &entries,
     if (!existed)
       util::removeTree(output);
 
-    error = "unable to write the xcframework to '" + output + "'";
+    const std::string reason = error.empty() ? error : ": " + error;
+    error = "unable to write the xcframework to '" + output + "'" + reason;
   }
 
   return done;

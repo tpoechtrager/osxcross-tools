@@ -64,6 +64,11 @@ struct File {
   std::string to;
 };
 
+// The names in a directory that may be missing: none then. False with a
+// message if a directory cannot be listed.
+bool listOptionalDirectory(const std::string &dir,
+                           std::vector<std::string> &names, std::string &error);
+
 // The files of the chosen library in dir that a build puts into the directory
 // of the products: the library or framework, the Swift modules next to a
 // library, the headers below include/ and the debug symbols. False with a

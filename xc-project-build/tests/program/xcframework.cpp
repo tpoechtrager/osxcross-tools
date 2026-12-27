@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <pwd.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "common/base/platform/tree.h"
@@ -312,4 +313,27 @@ TEST("two XCFrameworks with one Swift module are an error") {
       ut::tmpDir() + "/dd/Build/Products/Debug/Same.swiftmodule";
   CHECK_CONTAINS(result.out,
                  "error: Multiple commands produce '" + dir + "': ");
+}
+
+TEST("processing an XCFramework reports what it cannot list or remove") {
+  const std::string project = writeProject();
+  const std::vector<std::string> args = {"-scheme", "App", "ARCHS=arm64"};
+  const std::string slice = project + "/Libs/Greet.xcframework" + Slice;
+  REQUIRE(chmod(slice.c_str(), 0111) == 0);
+  ut::RunResult result = build(project, args);
+  chmod(slice.c_str(), 0755);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out + result.err, "unable to list '");
+
+  REQUIRE(build(project, args).exitCode == 0);
+  const std::string framework =
+      ut::tmpDir() + "/dd/Build/Products/Debug/Dyn.framework";
+  writeModuleFile(project, "Dyn", "Dyn.framework/Versions/A/added",
+                  ArmSlice);
+  REQUIRE(chmod(framework.c_str(), 0555) == 0);
+  result = build(project, args);
+  chmod(framework.c_str(), 0755);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out + result.err,
+                 "unable to remove '" + framework + "'");
 }

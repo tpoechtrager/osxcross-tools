@@ -14,6 +14,8 @@
 #include "xcframework/xcframework.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -226,13 +228,15 @@ bool select(const XCFramework &framework, const std::string &name,
 
 // The Swift modules that lie next to a library, as -create-xcframework puts
 // them there. A framework has them inside.
-std::vector<std::string> getSwiftModules(const std::string &source,
-                                         const Library &library) {
-  std::vector<std::string> names, modules;
+bool getSwiftModules(const std::string &source, const Library &library,
+                     std::vector<std::string> &modules, std::string &error) {
+  std::vector<std::string> names;
 
-  if (util::endsWith(library.libraryPath, ".framework") ||
-      !util::listDirectory(source, names))
-    return modules;
+  if (util::endsWith(library.libraryPath, ".framework"))
+    return true;
+
+  if (!listOptionalDirectory(source, names, error))
+    return false;
 
   std::sort(names.begin(), names.end());
 
@@ -242,7 +246,19 @@ std::vector<std::string> getSwiftModules(const std::string &source,
       modules.push_back(name);
   }
 
-  return modules;
+  return true;
+}
+
+bool listOptionalDirectory(const std::string &dir,
+                           std::vector<std::string> &names,
+                           std::string &error) {
+  names.clear();
+
+  if (util::listDirectory(dir, names) || errno == ENOENT || errno == ENOTDIR)
+    return true;
+
+  error = "unable to list '" + dir + "': " + std::strerror(errno);
+  return false;
 }
 
 bool getFiles(const std::string &dir, const Library &library,
@@ -255,7 +271,12 @@ bool getFiles(const std::string &dir, const Library &library,
                 util::joinPath(products, library.libraryPath), files, error))
     return false;
 
-  for (const std::string &module : getSwiftModules(source, library)) {
+  std::vector<std::string> modules;
+
+  if (!getSwiftModules(source, library, modules, error))
+    return false;
+
+  for (const std::string &module : modules) {
     if (!addFiles(util::joinPath(source, module),
                   util::joinPath(products, module), files, error))
       return false;
@@ -290,12 +311,20 @@ bool process(const std::string &dir, const std::string &identifier,
       return false;
 
     // A framework of an earlier build may have files that are gone now.
-    util::removeTree(util::joinPath(products, library.libraryPath));
+    const std::string product = util::joinPath(products, library.libraryPath);
+
+    if (!util::removeTree(product)) {
+      error = "unable to remove '" + product + "'";
+      return false;
+    }
 
     // Other targets share the directories of the Swift modules. The build
     // removes the files that are gone from them.
     for (const File &file : files) {
-      util::removeTree(file.to);
+      if (!util::removeTree(file.to)) {
+        error = "unable to remove '" + file.to + "'";
+        return false;
+      }
 
       if (!util::makeDirectories(util::getDirName(file.to)) ||
           !util::copyTree(file.from, file.to, std::vector<std::string>())) {

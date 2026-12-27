@@ -14,6 +14,8 @@
 // -create-xcframework. The expected values are those of xcodebuild of Xcode
 // 27.3 for libraries made by Apple's tools.
 
+#include <sys/stat.h>
+
 #include <string>
 #include <vector>
 
@@ -323,6 +325,20 @@ TEST("-create-xcframework removes nothing through links out of a framework") {
                            "/arm64-apple-macos.swiftmodule"));
     }
   }
+}
+
+TEST("-create-xcframework reports a directory that it cannot list") {
+  writeLibraries();
+  writeSwiftModule("fw-ios/Dyn.framework/Modules/Dyn.swiftmodule", true);
+  const std::string modules = xcDir() + "/fw-ios/Dyn.framework/Modules";
+  // Its entries can be opened, but their names are not listed.
+  REQUIRE(chmod(modules.c_str(), 0111) == 0);
+  const ut::RunResult result = createXCFramework(
+      createFramework("fw-ios/Dyn.framework", "Dyn.xcframework"));
+  chmod(modules.c_str(), 0755);
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err, "error: unable to list '" + modules + "': ");
+  CHECK(!ut::pathExists(xcDir() + "/Dyn.xcframework"));
 }
 
 TEST("-create-xcframework copies a framework or module that is a link") {
