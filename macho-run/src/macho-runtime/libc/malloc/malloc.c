@@ -223,11 +223,19 @@ static void heap_give(struct heap_cache* h, int i, struct blk* first) {
   mrun_unlock(&heap_lock);
 }
 
+/* The number of blocks of capacity sz that a cache takes from the heap at once, with the one for the caller. */
+static size_t cache_batch(size_t sz) {
+  size_t n = HEAP_BATCH_BYTES / (sz + sizeof(struct blk));
+
+  return n > HEAP_BATCH ? HEAP_BATCH : n;
+}
+
 /* A block of the heap for a request of n bytes.  With a cache H, which had no block of the class, some more go there,
    but no chunk is mapped for them.  The cache is not locked meanwhile, so another thread may have filled it.  */
 static void* heap_alloc(size_t n, struct heap_cache* h) {
-  struct blk *b, *more = 0;
-  size_t sz, count = 0;
+  struct blk *b, *next, *more = 0, **end = &more;
+  size_t sz, count = 0, cut = 0;
+  char* c = 0;
   int i = 0;
 
   if (n > (size_t)-1 / 2)
@@ -244,18 +252,25 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
     heap_account(h, 1, sz);
   }
   if (b && h) {
-    struct blk *next, **end = &more;
+    size_t most = cache_batch(sz);
 
-    while (count + 1 < HEAP_BATCH && (count + 2) * (sz + sizeof *b) <= HEAP_BATCH_BYTES &&
-           ((next = heap_pop(i, sz)) || (next = heap_cut(sz)))) {
-      next->size = sz | BLK_FREE;
+    for (count = 1; count < most && (next = heap_pop(i, sz)); count++) {
       *end = next;
       end = &next->next;
-      count++;
     }
-    *end = 0;
+    for (c = heap_cur; count + cut < most && heap_cut(sz);)
+      cut++;
   }
   mrun_unlock(&heap_lock);
+
+  /* These follow each other.  Writing their headers takes page faults, so it is done without the lock. */
+  for (; cut; cut--, count++, c += sz + sizeof *b) {
+    next = (struct blk*)c;
+    next->size = sz | BLK_FREE;
+    *end = next;
+    end = &next->next;
+  }
+  *end = 0;
 
   if (!b)
     return 0;
@@ -266,7 +281,7 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
   if (more && (h = cache_try())) {
     if (!h->bins[i].n) {
       h->bins[i].first = more;
-      h->bins[i].n = count;
+      h->bins[i].n = count - 1;
       more = 0;
     }
     cache_release(h);

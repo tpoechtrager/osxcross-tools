@@ -85,10 +85,10 @@ struct blk {
 
 /* A cache of free blocks of the classes up to HEAP_SMALL in front of the heap (see cache_try). */
 #define HEAP_CACHES 64
-#define HEAP_BATCH 8 /* blocks that a cache takes from the heap at once, with the one for the caller */
-#define HEAP_BATCH_BYTES 0x1000
-#define HEAP_KEEP 32 /* blocks of a class that a cache may keep */
-#define HEAP_KEEP_BYTES 0x4000
+#define HEAP_BATCH 64 /* blocks that a cache takes from the heap at once, with the one for the caller */
+#define HEAP_BATCH_BYTES 0x4000
+#define HEAP_KEEP 512 /* blocks of a class that a cache may keep */
+#define HEAP_KEEP_BYTES 0x10000
 struct heap_cache {
   volatile int lock;
   size_t blocks, bytes; /* in use: allocated from this cache less freed into it, so only the sum of all is meaningful */

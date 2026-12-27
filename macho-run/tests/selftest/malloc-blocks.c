@@ -269,9 +269,9 @@ static void statistics(void) {
   }
 }
 
-/* A peak between two calls of malloc_zone_statistics: the maximum may be off by what a cache keeps, less than 1 MB. */
+/* A peak between two calls of malloc_zone_statistics: the maximum may be off by what a cache keeps of the class. */
 static void unseen_peak(void) {
-  enum { BLOCKS = 8000, SIZE = 1008, SLACK = 1 << 20 };
+  enum { BLOCKS = 8000, SIZE = 1008, SLACK = 1 << 17 };
   static void* p[BLOCKS];
   size_t before = heap_statistics().size_in_use, max;
 
