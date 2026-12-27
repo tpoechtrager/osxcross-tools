@@ -61,12 +61,95 @@ bool parseNumber(const std::string &text, unsigned base, uint64_t limit,
   return !text.empty();
 }
 
+// What the parsers of create and convert share.
 class Parser {
-public:
-  Parser(const std::vector<std::string> &args, create::Options &options,
+protected:
+  Parser(const std::vector<std::string> &args,
          std::vector<std::string> &warnings, std::string &message)
-      : args(args), options(options), warnings(warnings), message(message),
-        next(0), result(OPTIONS_OK) {}
+      : args(args), warnings(warnings), message(message), next(0),
+        result(OPTIONS_OK) {}
+
+  void fail(const std::string &text) {
+    message = text;
+    result = OPTIONS_FAILED;
+  }
+
+  void invalid(const std::string &detail) {
+    fail(platform::getErrorMessage(EINVAL) + " (" + detail + ")");
+  }
+
+  void usage(const std::string &text) {
+    message = text;
+    result = OPTIONS_USAGE;
+  }
+
+  bool getValue(const std::string &option, std::string &value) {
+    if (next < args.size()) {
+      value = args[next++];
+      return true;
+    }
+
+    usage("option \"" + option + "\" needs a value");
+    return false;
+  }
+
+  // 'raw' for UDRW, the sectors without a container; otherwise the block
+  // type of a disk image.
+  void parseFormat(const std::string &value, uint32_t &compression,
+                   bool &raw) {
+    static const char *const Unsupported[] = {"udco", "udsp", "udsb", "udto",
+                                              "ufbi", "ipod", nullptr};
+    const std::string format = toLower(value);
+    raw = false;
+
+    if (format == "udzo")
+      compression = image::UDIF_ZLIB;
+    else if (format == "udro")
+      compression = image::UDIF_RAW;
+    else if (format == "udbz")
+      compression = image::UDIF_BZIP2;
+    else if (format == "ulmo")
+      compression = image::UDIF_LZMA;
+    else if (format == "ulfo" && !compress::lzfseAvailable())
+      fail("-format " + value + ": " + compress::lzfseUnavailableReason());
+    else if (format == "ulfo")
+      compression = image::UDIF_LZFSE;
+    else if (format == "udrw")
+      raw = true;
+    else if (isOneOf(format, Unsupported))
+      fail("-format " + value + " is not supported");
+    else
+      fail(platform::getErrorMessage(ENOSYS) + " (-format " + value + ")");
+  }
+
+  // True for "zlib-level=<n>", which sets 'level'.
+  bool parseZlibLevel(const std::string &value, int &level) {
+    const std::string key = "zlib-level=";
+
+    if (value.compare(0, key.size(), key) != 0)
+      return false;
+
+    uint64_t number = 0;
+
+    // hdiutil of macOS 27 takes a level above 9 as the default.
+    level = parseNumber(value.substr(key.size()), 10, 9, number)
+                ? static_cast<int>(number)
+                : 1;
+    return true;
+  }
+
+  const std::vector<std::string> &args;
+  std::vector<std::string> &warnings;
+  std::string &message;
+  size_t next;
+  OptionResult result;
+};
+
+class CreateParser : public Parser {
+public:
+  CreateParser(const std::vector<std::string> &args, create::Options &options,
+               std::vector<std::string> &warnings, std::string &message)
+      : Parser(args, warnings, message), options(options) {}
 
   OptionResult parse() {
     while (result == OPTIONS_OK && next < args.size()) {
@@ -101,15 +184,6 @@ public:
   }
 
 private:
-  void fail(const std::string &text) {
-    message = text;
-    result = OPTIONS_FAILED;
-  }
-
-  void invalid(const std::string &detail) {
-    fail(platform::getErrorMessage(EINVAL) + " (" + detail + ")");
-  }
-
   void setImage(const std::string &path) {
     if (!options.image.empty()) {
       message = "only one image can be given: \"" + options.image +
@@ -118,17 +192,6 @@ private:
     }
 
     options.image = path;
-  }
-
-  bool getValue(const std::string &option, std::string &value) {
-    if (next < args.size()) {
-      value = args[next++];
-      return true;
-    }
-
-    message = "option \"" + option + "\" needs a value";
-    result = OPTIONS_USAGE;
-    return false;
   }
 
   void parseOption(const std::string &option) {
@@ -195,43 +258,16 @@ private:
   }
 
   void setFormat(const std::string &value) {
-    static const char *const Unsupported[] = {"udrw", "udco", "udsp", "udsb",
-                                              "udto", nullptr};
-    const std::string format = toLower(value);
+    bool raw = false;
+    parseFormat(value, options.compression, raw);
 
-    if (format == "udzo")
-      options.compression = image::UDIF_ZLIB;
-    else if (format == "udro")
-      options.compression = image::UDIF_RAW;
-    else if (format == "udbz")
-      options.compression = image::UDIF_BZIP2;
-    else if (format == "ulmo")
-      options.compression = image::UDIF_LZMA;
-    else if (format == "ulfo" && !compress::lzfseAvailable())
-      fail("-format " + value + ": " + compress::lzfseUnavailableReason());
-    else if (format == "ulfo")
-      options.compression = image::UDIF_LZFSE;
-    else if (isOneOf(format, Unsupported))
+    if (result == OPTIONS_OK && raw)
       fail("-format " + value + " is not supported");
-    else
-      fail(platform::getErrorMessage(ENOSYS) + " (-format " + value + ")");
   }
 
   void setImageKey(const std::string &value) {
-    const std::string key = "zlib-level=";
-
-    if (value.compare(0, key.size(), key) != 0) {
+    if (!parseZlibLevel(value, options.level))
       warnings.push_back("-imagekey " + value + " is ignored");
-      return;
-    }
-
-    uint64_t level = 0;
-
-    // hdiutil of macOS 27 takes a level above 9 as the default.
-    options.level =
-        parseNumber(value.substr(key.size()), 10, 9, level)
-            ? static_cast<int>(level)
-            : 1;
   }
 
   void setFileSystem(const std::string &value) {
@@ -314,12 +350,110 @@ private:
     }
   }
 
-  const std::vector<std::string> &args;
   create::Options &options;
-  std::vector<std::string> &warnings;
-  std::string &message;
-  size_t next;
-  OptionResult result;
+};
+
+class ConvertParser : public Parser {
+public:
+  ConvertParser(const std::vector<std::string> &args,
+                convert::Options &options,
+                std::vector<std::string> &warnings, std::string &message)
+      : Parser(args, warnings, message), options(options), format(false) {}
+
+  OptionResult parse() {
+    while (result == OPTIONS_OK && next < args.size()) {
+      const std::string &arg = args[next++];
+
+      if (arg.size() > 1 && arg[0] == '-')
+        parseOption(arg);
+      else if (options.source.empty())
+        options.source = arg;
+      else
+        usage("only one source can be given: \"" + options.source +
+              "\" and \"" + arg + "\"");
+    }
+
+    if (result != OPTIONS_OK)
+      return result;
+
+    if (options.source.empty())
+      usage("image name parameter missing");
+    else if (!format)
+      usage("-format is missing");
+    else if (options.image.empty())
+      usage("-o is missing");
+    else
+      options.image = output::addExtension(options.image);
+
+    // -imagekey sets the level of zlib only.
+    if (options.compression == image::UDIF_LZMA)
+      options.level = XzLevel;
+
+    return result;
+  }
+
+private:
+  void parseOption(const std::string &option) {
+    static const char *const Ignored[] = {"-verbose", nullptr};
+    static const char *const Unsupported[] = {
+        "-encryption",  "-stdinpass", "-agentpass", "-certificate",
+        "-segmentSize", "-shadow",    "-align",     "-pmap",
+        nullptr};
+    std::string value;
+
+    if (isOneOf(option, Ignored))
+      return;
+
+    if (isOneOf(option, Unsupported))
+      return fail(option + " is not supported");
+
+    if (option == "-ov")
+      options.overwrite = true;
+    else if (option == "-quiet")
+      options.quiet = true;
+    else if (option == "-plist")
+      options.plist = true;
+    else if (option == "-puppetstrings")
+      options.puppetStrings = true;
+    else if (option == "-o") {
+      if (getValue(option, value))
+        options.image = value;
+    } else if (option == "-format") {
+      if (getValue(option, value)) {
+        format = true;
+        parseFormat(value, options.compression, options.raw);
+      }
+    } else if (option == "-imagekey" || option == "-srcimagekey" ||
+               option == "-tgtimagekey") {
+      if (getValue(option, value))
+        setImageKey(option, value);
+    } else if (option == "-tasks") {
+      uint64_t number = 0;
+
+      if (!getValue(option, value))
+        return;
+
+      if (!parseNumber(value, 10, 1024, number) || number == 0)
+        return invalid(option + " " + value);
+
+      options.tasks = static_cast<unsigned>(number);
+    } else {
+      usage("unknown option \"" + option + "\"");
+    }
+  }
+
+  // -imagekey is for the source and the target, as with Apple's tool.
+  void setImageKey(const std::string &option, const std::string &value) {
+    if (option != "-tgtimagekey" &&
+        value == "diskimage-class=CRawDiskImage")
+      options.rawSource = true;
+    else if (option == "-srcimagekey" ||
+             !parseZlibLevel(value, options.level))
+      warnings.push_back(option + " " + value + " is ignored");
+  }
+
+  convert::Options &options;
+  bool format;
 };
 
 } // unnamed namespace
@@ -329,7 +463,15 @@ OptionResult parseCreateOptions(const std::vector<std::string> &args,
                                 std::vector<std::string> &warnings,
                                 std::string &message) {
   options = create::Options();
-  return Parser(args, options, warnings, message).parse();
+  return CreateParser(args, options, warnings, message).parse();
+}
+
+OptionResult parseConvertOptions(const std::vector<std::string> &args,
+                                 convert::Options &options,
+                                 std::vector<std::string> &warnings,
+                                 std::string &message) {
+  options = convert::Options();
+  return ConvertParser(args, options, warnings, message).parse();
 }
 
 } // namespace program

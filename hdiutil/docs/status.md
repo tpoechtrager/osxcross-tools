@@ -12,7 +12,7 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 | `UDZO`, `UDRO`, `ULMO` | ✅ | |
 | `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
 | `UDBZ` | ✅ | Apple calls the format deprecated |
-| `UDRW`, other formats | ❌ | |
+| `UDRW` with `create` of a folder, other formats | ❌ | |
 | Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
 | Hard links | ✅ | hard linked symbolic links become separate links, as with Apple's |
 | Extended attributes, Finder information, resource forks | ✅ | |
@@ -25,7 +25,11 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 | Feature | | Notes |
 |---|---|---|
 | `verify` | ✅ | CRC-32 checksums only; all of the contents must have one |
-| `attach`, `detach`, `convert`, `makehybrid`, `unflatten` | ❌ | nothing is mounted |
+| `convert` to `UDRO`, `UDZO`, `ULMO`, `UDBZ`, `UDRW` | ⚠️ | from UDIF and raw disks; not yet checked on macOS |
+| `convert` to `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
+| `convert` of signed images | ⚠️ | the new image is not signed |
+| `convert` of encrypted, segmented or sparse images | ❌ | |
+| `attach`, `detach`, `makehybrid`, `unflatten` | ❌ | nothing is mounted |
 
 Tools that arrange the window of a mounted image (create-dmg, the DragNDrop generator of CPack,  
 electron-builder) do not work with this `hdiutil`. A direct `create` from a prepared folder does.
@@ -41,6 +45,7 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 | `-uid`, `-gid` | ask for authentication | written without a question |
 | Creation date of an HFS+ volume | local time | local time; UTC with `SOURCE_DATE_EPOCH` |
 | `._name` files | the tested ones were left out | copied as ordinary files |
+| `convert` of an image without partition map | adds one (man page) | none is added |
 
 ## Limits
 

@@ -14,6 +14,7 @@
 #include "program/program.h"
 
 #include "common/base/util/build-info.h"
+#include "convert/convert.h"
 #include "create/create.h"
 #include "program/options.h"
 #include "verify/verify.h"
@@ -25,6 +26,7 @@ namespace {
 const char *const Usage =
     "Usage: hdiutil create [options] -srcfolder <source> "
     "[-srcfolder <source> ...] <image>\n"
+    "       hdiutil convert <image> -format <format> -o <image> [options]\n"
     "       hdiutil verify [-quiet] <image>\n"
     "       hdiutil help | -help | --help | --version\n"
     "\n"
@@ -41,6 +43,13 @@ const char *const Usage =
     "  -ov                 replace an existing image\n"
     "  -uid <id>, -gid <id>, -mode <octal>\n"
     "                      of the root folder\n"
+    "  -quiet, -plist, -puppetstrings\n"
+    "\n"
+    "Options of convert:\n"
+    "  -format UDZO|UDRO|ULMO|ULFO|UDBZ|UDRW\n"
+    "  -o <image>, -ov, -imagekey zlib-level=0..9, -tasks <n>\n"
+    "  -srcimagekey diskimage-class=CRawDiskImage\n"
+    "                      take the source as a raw disk\n"
     "  -quiet, -plist, -puppetstrings\n";
 
 int create(const std::vector<std::string> &args, std::ostream &out,
@@ -63,6 +72,33 @@ int create(const std::vector<std::string> &args, std::ostream &out,
     return 0;
 
   err << "hdiutil: create failed - " << message << std::endl;
+  return 1;
+}
+
+int convertImage(const std::vector<std::string> &args, std::ostream &out,
+                 std::ostream &err) {
+  convert::Options options;
+  std::vector<std::string> warnings;
+  std::string message;
+  const OptionResult result =
+      parseConvertOptions(args, options, warnings, message);
+  bool done = false;
+
+  if (result == OPTIONS_OK)
+    done = convert::run(options, out, warnings, message);
+
+  for (const std::string &warning : warnings)
+    err << "hdiutil: convert: warning: " << warning << std::endl;
+
+  if (result == OPTIONS_USAGE) {
+    err << "hdiutil: convert: " << message << std::endl << Usage;
+    return 1;
+  }
+
+  if (done)
+    return 0;
+
+  err << "hdiutil: convert failed - " << message << std::endl;
   return 1;
 }
 
@@ -123,10 +159,13 @@ int run(const std::vector<std::string> &args, std::ostream &out,
   if (verb == "create")
     return create({args.begin() + 1, args.end()}, out, err);
 
+  if (verb == "convert")
+    return convertImage({args.begin() + 1, args.end()}, out, err);
+
   if (verb == "verify")
     return verifyImage({args.begin() + 1, args.end()}, out, err);
 
-  if (verb == "convert" || verb == "makehybrid" || verb == "unflatten" ||
+  if (verb == "makehybrid" || verb == "unflatten" ||
       verb == "attach" || verb == "detach")
     err << "hdiutil: " << verb << " is not supported" << std::endl;
   else

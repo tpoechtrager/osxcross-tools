@@ -2,11 +2,13 @@
 
 ```
 hdiutil create [options] -srcfolder <source> [-srcfolder <source> ...] <image>
+hdiutil convert <image> -format <format> -o <image> [options]
 hdiutil verify [-quiet] <image>
 hdiutil help | -help | --help | --version
 ```
 
-`create` adds `.dmg` to an image name that does not end in it. `verify` takes the name as it is.
+`create` and `convert` add `.dmg` to the name of the new image unless it ends in it.  
+The other names are taken as they are.
 
 ## create
 
@@ -29,6 +31,33 @@ hdiutil help | -help | --help | --version
 
 `-anyowners`, `-noanyowners`, `-atomic`, `-noatomic` and `-verbose` are accepted and change nothing.
 `-fsargs` is ignored with a warning.
+
+## convert
+
+`convert` writes the disk of an image in another format. It copies the sectors as they are, and
+builds no partition map and no file system.
+
+| Option | Meaning |
+|---|---|
+| `-format <format>` | the formats of `create`, or `UDRW`: the sectors without a container |
+| `-o <image>` | the new image |
+| `-ov` | replace an existing file, never the source |
+| `-imagekey zlib-level=<0..9>`, `-tgtimagekey` | compression level of `UDZO` |
+| `-imagekey diskimage-class=CRawDiskImage`, `-srcimagekey` | take the source as a raw disk |
+| `-tasks <n>` | number of threads that compress, at most 16 |
+| `-quiet`, `-plist`, `-puppetstrings` | as for `create` |
+
+The source is a UDIF image (`.dmg`) or a raw disk. Encrypted, segmented and sparse images, sparse
+bundles and devices are refused. A raw disk is taken when it has a partition map, an HFS+ volume or
+an APFS container that fits into the file; anything else only with `diskimage-class=CRawDiskImage`.
+A damaged UDIF image is an error and is never taken as a raw disk.
+
+The checksums of the source are checked first. A wrong checksum is an error, a missing one is a
+warning. The new image is written to a temporary file, read back and then renamed.
+
+Two things of the source are not kept, each with a warning: its signature (sign the new image
+again) and other resources of a UDIF image, such as a licence that has to be accepted. A stapled
+notarization ticket is part of the signature.
 
 ## verify
 

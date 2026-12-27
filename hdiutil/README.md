@@ -1,7 +1,7 @@
 # hdiutil
 
 `hdiutil` makes macOS disk images (`.dmg`) without a Mac.  
-It takes the options of Apple's `hdiutil create` and `verify` and runs on Linux, \*BSD and macOS.
+It takes the options of Apple's `hdiutil create`, `convert` and `verify` and runs on Linux, \*BSD and macOS.
 
 ## Status
 
@@ -13,6 +13,7 @@ See [What works and what does not](docs/status.md).
 - [What goes into the volume](#what-goes-into-the-volume)
 - [Format and size](#format-and-size)
 - [Reproducible images](#reproducible-images)
+- [Converting an image](#converting-an-image)
 - [Checking an image](#checking-an-image)
 - [License](#license)
 
@@ -71,6 +72,17 @@ With `SOURCE_DATE_EPOCH=<seconds>`, the same sources give the same image, byte f
 Later modification times are lowered to that time.  
 The identifiers of the image then come from the names and metadata of the files, not from their  
 contents, so two images with different contents can have the same identifiers.
+
+## Converting an image
+
+`convert` writes an image in another format, here with xz instead of zlib:
+
+```sh
+./hdiutil convert Tool.dmg -format ULMO -o Tool-xz.dmg
+```
+
+The volume stays as it is. A signed image has to be signed again.  
+See [convert](docs/options.md#convert).
 
 ## Checking an image
 

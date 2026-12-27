@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "convert/convert.h"
 #include "create/create.h"
 
 namespace program {
@@ -36,6 +37,12 @@ OptionResult parseCreateOptions(const std::vector<std::string> &args,
                                 create::Options &options,
                                 std::vector<std::string> &warnings,
                                 std::string &message);
+
+// The same for the arguments after "convert".
+OptionResult parseConvertOptions(const std::vector<std::string> &args,
+                                 convert::Options &options,
+                                 std::vector<std::string> &warnings,
+                                 std::string &message);
 
 } // namespace program
 
