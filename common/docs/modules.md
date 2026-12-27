@@ -156,6 +156,12 @@ For writing disk images:
 | `udif-checksum.h` | The checksums of a UDIF image |
 | `hfs-format.h` | Values of HFS+ that the reader and the writer share |
 
+For compiled asset catalogs (`Assets.car`):
+
+| Header | Contents |
+|---|---|
+| `car-names.h` | The normalization and the identifiers of asset names |
+
 **`extract/`** writes the files of an archive into a directory:
 
 - `Extractor` checks names, existing files, links and limits. It does not know the format of the archive.
