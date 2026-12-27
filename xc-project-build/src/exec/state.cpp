@@ -23,6 +23,17 @@
 #include "common/base/util/file.h"
 
 namespace exec {
+namespace {
+
+void appendLines(const std::string &path, const std::string &lines) {
+  // The line before can be the incomplete one of an interrupted build.
+  if (!util::makeDirectories(util::getDirName(path)) ||
+      !platform::writeFile(path, util::toBytes("\n" + lines),
+                           /*append=*/true))
+    platform::removeFile(path);
+}
+
+} // unnamed namespace
 
 std::string State::getPath(const std::string &objRoot) {
   return util::joinPath(objRoot, "XCBuildData/osxcross-build-state.txt");
@@ -30,6 +41,7 @@ std::string State::getPath(const std::string &objRoot) {
 
 void State::load(const std::string &path) {
   records.clear();
+  writers.clear();
   outputs.clear();
   util::Bytes data;
 
@@ -47,10 +59,13 @@ void State::load(const std::string &path) {
     if (!(fields >> key >> record.signature >> record.inputs))
       continue;
 
+    const std::string path =
+        line.substr(key.size() + record.signature.size() + 2);
+
     if (key == "output" || key == "file")
-      outputs[record.signature]
-             [line.substr(key.size() + record.signature.size() + 2)] =
-                 key == "file";
+      outputs[record.signature][path] = key == "file";
+    else if (key == "writer")
+      writers[path] = record.signature;
     else if (record.signature == "-")
       records.erase(key);
     else
@@ -64,6 +79,9 @@ bool State::save(const std::string &path) const {
   for (const auto &entry : records)
     text += entry.first + " " + entry.second.signature + " " +
             entry.second.inputs + "\n";
+
+  for (const auto &entry : writers)
+    text += "writer " + entry.second + " " + entry.first + "\n";
 
   for (const auto &entry : outputs) {
     for (const auto &output : entry.second)
@@ -101,13 +119,30 @@ void State::append(const std::string &path, const std::string &key) const {
   if (!find(key, record))
     record.signature = record.inputs = "-";
 
-  // The line before can be the incomplete one of an interrupted build.
-  const std::string line =
-      "\n" + key + " " + record.signature + " " + record.inputs + "\n";
+  appendLines(path,
+              key + " " + record.signature + " " + record.inputs + "\n");
+}
 
-  if (!util::makeDirectories(util::getDirName(path)) ||
-      !platform::writeFile(path, util::toBytes(line), /*append=*/true))
-    platform::removeFile(path);
+std::string State::getWriter(const std::string &path) const {
+  auto found = writers.find(path);
+  return found == writers.end() ? std::string() : found->second;
+}
+
+void State::setWriter(const std::string &path, const std::string &key,
+                      const std::vector<std::string> &files) {
+  std::string lines;
+
+  for (const std::string &file : files) {
+    // The file has one line for each path.
+    if (file.find('\n') != std::string::npos || getWriter(file) == key)
+      continue;
+
+    writers[file] = key;
+    lines += "writer " + key + " " + file + "\n";
+  }
+
+  if (!lines.empty())
+    appendLines(path, lines);
 }
 
 const Outputs &State::getOutputs(const std::string &place) {

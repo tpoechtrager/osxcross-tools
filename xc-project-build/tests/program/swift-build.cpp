@@ -920,6 +920,43 @@ TEST("the overlay has the headers of the targets that are built") {
   CHECK_NOT_CONTAINS(overlay, "/Other.build/");
 }
 
+TEST("the module maps after a build with another MODULEMAP_FILE") {
+  const std::string dir = harness::copyProject("swift-mixed");
+  const std::string map = getContent(dir + "/Fw/my.modulemap");
+  REQUIRE(ut::writeFile(dir + "/Fw/b.modulemap", "// b\n" + map));
+  const std::string built =
+      dir + "/build/swift-mixed.build/Debug/Fw.build/";
+  Args args = DebugArm64;
+  args.push_back("");
+
+  for (const char *name : {"my", "b", "my"}) {
+    ut::Context context(name);
+    args.back() = std::string("MODULEMAP_FILE=Fw/") + name + ".modulemap";
+    REQUIRE(build(dir, "Fw", args).exitCode == 0);
+    CHECK(!hasSteps(build(dir, "Fw", args).out));
+    const std::string source =
+        getContent(dir + "/Fw/" + name + ".modulemap");
+
+    for (const char *file :
+         {"module.modulemap", "unextended-module.modulemap"})
+      CHECK_EQ(getContent(built + file).compare(0, source.size(), source), 0);
+  }
+}
+
+TEST("a C source takes the place of a Swift source for one build") {
+  const std::string dir = harness::copyProject("swift") + "/Dep";
+  const std::string project = dir + "/Dep.xcodeproj/project.pbxproj";
+  REQUIRE(ut::writeFile(dir + "/Dep.c", "int dep;\n"));
+  REQUIRE(build(dir, "Dep", DebugArm64).exitCode == 0);
+  edit(project, "Dep.swift;", "Dep.c;");
+  edit(project, "sourcecode.swift;", "sourcecode.c.c;");
+  CHECK_CONTAINS(build(dir, "Dep", DebugArm64).out, "CompileC ");
+  edit(project, "Dep.c;", "Dep.swift;");
+  edit(project, "sourcecode.c.c;", "sourcecode.swift;");
+  CHECK_EQ(getCompiled(build(dir, "Dep", DebugArm64).out), "Dep arm64;");
+  CHECK(!hasSteps(build(dir, "Dep", DebugArm64).out));
+}
+
 TEST("the Swift header is in Headers when the other sources are compiled") {
   const std::string dir = harness::copyProject("swift-mixed");
   const ut::RunResult result = build(dir, "Fw", DebugArm64);

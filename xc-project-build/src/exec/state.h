@@ -31,6 +31,13 @@
 // is right if the build is interrupted: "<key> - -" removes a record, and
 // of several lines for a key the last one counts.
 //
+// The step that wrote a file last is kept as
+//
+//   writer <key> <path>
+//
+// so that a step does not take the file of another one, from a build in
+// between, for its own. Nothing is known about files without such a line.
+//
 // The files that a target put into its bundle, and those of its Swift module
 // elsewhere, are kept as
 //
@@ -42,6 +49,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 namespace exec {
 
@@ -74,6 +82,13 @@ public:
   // file cannot be written, it is removed: without a state, all steps run.
   void append(const std::string &path, const std::string &key) const;
 
+  // The key of the step that wrote a file last; empty if it is not known.
+  std::string getWriter(const std::string &path) const;
+  // Sets the writer of files and appends those that change to the file of the
+  // state.
+  void setWriter(const std::string &path, const std::string &key,
+                 const std::vector<std::string> &files);
+
   // The files that a target put into a place.
   const Outputs &getOutputs(const std::string &place);
   void setOutputs(const std::string &place, const Outputs &paths);
@@ -82,6 +97,7 @@ public:
 
 private:
   std::map<std::string, Record> records;
+  std::map<std::string, std::string> writers;
   std::map<std::string, Outputs> outputs;
 };
 

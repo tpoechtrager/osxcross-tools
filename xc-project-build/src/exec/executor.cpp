@@ -376,6 +376,10 @@ std::string getSdkVariable(const Target &target) {
   return sdkRoot.empty() ? sdkRoot : "SDKROOT=" + sdkRoot;
 }
 
+bool makesDirectory(const plan::Step &step) {
+  return step.kind == "MkDir" || step.kind == "CreateBuildDirectory";
+}
+
 // Starts the command of a step that is not built in.
 bool startStep(const plan::Step &step, const Target &target,
                const Options &options, platform::Process &process,
@@ -593,6 +597,8 @@ private:
   const Options &options;
   std::ostream &out;
   std::vector<Node> nodes;
+  // The keys of the steps of this build that write a file.
+  std::map<std::string, std::set<std::string>> writerKeys;
   std::set<size_t> ready;
   std::vector<bool> targetRan;
   std::vector<std::string> failures;
@@ -640,7 +646,11 @@ private:
         if (step.barrier)
           ++segment;
 
+        const std::string key = getKey(nodes.back());
+
         for (const std::string &path : step.outputs) {
+          writerKeys[path].insert(key);
+
           if (!writers.count(path))
             writers[path] = nodes.size() - 1;
         }
@@ -717,8 +727,7 @@ private:
     std::set<std::string> current;
 
     for (const Node &node : nodes) {
-      if (node.step && node.step->kind != "MkDir" &&
-          node.step->kind != "CreateBuildDirectory")
+      if (node.step && !makesDirectory(*node.step))
         current.insert(node.step->outputs.begin(), node.step->outputs.end());
     }
 
@@ -919,12 +928,29 @@ private:
     }
   }
 
+  // Whether an earlier build ran a step that wrote an output of this one last
+  // and that this build does not have: the compile of a source with the same
+  // name in another language, or the copy of another file.
+  bool hasOtherWriter(const Node &node) {
+    if (makesDirectory(*node.step))
+      return false;
+
+    for (const std::string &path : node.step->outputs) {
+      const std::string writer = getState(node.target).getWriter(path);
+
+      if (!writer.empty() && !writerKeys[path].count(writer))
+        return true;
+    }
+
+    return false;
+  }
+
   bool needsToRun(Node &node) {
     const plan::Step &step = *node.step;
     Record record;
 
     if (step.always || !getState(node.target).find(getKey(node), record) ||
-        record.signature != getSignature(node))
+        record.signature != getSignature(node) || hasOtherWriter(node))
       return true;
 
     for (const std::string &path : step.outputs) {
@@ -1009,8 +1035,8 @@ private:
     return true;
   }
 
-  // Before a step runs: creates the directories of its outputs, as Xcode, and
-  // removes its record. If the build is interrupted, its outputs can be
+  // Before a step runs: creates the directories of its outputs, as Xcode,
+  // and removes its record. If the build is interrupted, its outputs can be
   // incomplete.
   bool prepare(size_t index, std::string &error) {
     Node &node = nodes[index];
@@ -1022,9 +1048,16 @@ private:
     node.inputs = readInputs(*node.step);
     Record record;
     const bool usable = getState(node.target).find(getKey(node), record) &&
-                        record.signature == getSignature(node);
+                        record.signature == getSignature(node) &&
+                        !hasOtherWriter(node);
     getState(node.target).erase(getKey(node));
     append(node.target, getKey(node));
+
+    if (!makesDirectory(*node.step))
+      getState(node.target)
+          .setWriter(
+              State::getPath(targets[node.target].table.get("OBJROOT")),
+              getKey(node), node.step->outputs);
 
     // A script without outputs runs in every build; Xcode does not sign
     // the product again for it.

@@ -210,6 +210,55 @@ TEST("a step that was interrupted runs again") {
   CHECK_EQ(runSteps({makeTarget("t", {first})}), "");
 }
 
+TEST("a step does not take the output of another one for its own") {
+  // x.c and x.m have the same object.
+  const std::string dir = ut::tmpDir();
+  const plan::Step c = makeStep("c", "x");
+  const plan::Step m = makeStep("m", "x");
+  const plan::Step last = makeStep("last", "x");
+  CHECK_EQ(runSteps({makeTarget("t", {c})}), "c\n");
+  CHECK_EQ(runSteps({makeTarget("t", {m})}), "m\n");
+  CHECK_EQ(runSteps({makeTarget("t", {c})}), "c\n");
+  CHECK_EQ(runSteps({makeTarget("t", {c})}), "");
+
+  // Two writers in one build, in the order of the steps.
+  CHECK_EQ(runSteps({makeTarget("t", {c, last})}, 1), "last\n");
+  CHECK_EQ(runSteps({makeTarget("t", {c, last})}), "");
+  CHECK_EQ(runSteps({makeTarget("t", {c})}), "c\n");
+
+  // The other step was interrupted.
+  plan::Step bad = m;
+  bad.command[2] += "; exit 1";
+  std::ostringstream out;
+  REQUIRE(exec::runBuild({makeTarget("t", {bad})}, exec::Options(), out)
+              .size() == 1);
+  CHECK_EQ(runSteps({makeTarget("t", {c})}), "c\n");
+
+  // Directories have no content of their own.
+  plan::Step first = makeStep("first", "");
+  first.kind = "MkDir";
+  first.command[2] += "; mkdir -p d";
+  first.outputs = {dir + "/d"};
+  plan::Step second = first;
+  second.title = "second";
+  runSteps({makeTarget("t", {first})});
+  runSteps({makeTarget("t", {second})});
+  CHECK_EQ(runSteps({makeTarget("t", {first})}), "");
+}
+
+TEST("a state without the writers of the files is still used") {
+  const plan::Step step = makeStep("a", "x");
+  runSteps({makeTarget("t", {step})});
+  const std::string path = exec::State::getPath(ut::tmpDir() + "/obj");
+  std::string text;
+  REQUIRE(ut::readFile(path, text));
+  const size_t line = text.find("writer ");
+  REQUIRE(line != std::string::npos);
+  text.erase(line, text.find('\n', line) - line + 1);
+  REQUIRE(ut::writeFile(path, text));
+  CHECK_EQ(runSteps({makeTarget("t", {step})}), "");
+}
+
 TEST("a step that has to write its outputs fails without one") {
   const std::string dir = ut::tmpDir();
   plan::Step step = makeStep("swift", "object");
