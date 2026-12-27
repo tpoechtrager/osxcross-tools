@@ -37,7 +37,8 @@ struct Policy {
   Policy()
       : time(0), allowExpired(false), ignoreValidity(false),
         signerKeyUsage(x509::KeyUsageDigitalSignature),
-        requireKeyUsage(false), allowCASigner(false) {}
+        requireKeyUsage(false), allowCASigner(false),
+        intermediatesNeedPurpose(false) {}
 
   // The time in seconds since 1970 at which every certificate of the path,
   // the anchor included, must be valid.
@@ -65,6 +66,9 @@ struct Policy {
   // Accept a signer that is a certification authority, and one that is
   // itself an anchor, such as a self-signed certificate.
   bool allowCASigner;
+  // Every intermediate must have an extendedKeyUsage that allows the
+  // purpose, instead of none.
+  bool intermediatesNeedPurpose;
   // Extensions the signer and each intermediate must have, such as the
   // OIDs by which Apple marks the kind of a certificate. The extensions
   // in these lists may also be critical.

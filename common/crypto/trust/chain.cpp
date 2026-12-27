@@ -239,6 +239,13 @@ struct Search {
           !isIssuedInValidity(current, candidate))
         continue;
 
+      if (policy.intermediatesNeedPurpose &&
+          candidate.extendedKeyUsages.empty()) {
+        fail(describe(candidate) + " does not list the purpose of the signer",
+             error);
+        continue;
+      }
+
       bool marked = true;
 
       for (const std::string &oid : policy.intermediateExtensions) {

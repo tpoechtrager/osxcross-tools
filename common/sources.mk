@@ -44,6 +44,7 @@ MODULE_SRCS_formats = \
   formats/archive/source.cpp \
   formats/archive/stream-cpio.cpp \
   formats/archive/tar.cpp \
+  formats/archive/timestamp-roots.cpp \
   formats/archive/xar-member.cpp \
   formats/archive/xar-data.cpp \
   formats/archive/xar-sign.cpp \

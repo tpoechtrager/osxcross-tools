@@ -82,6 +82,12 @@ enum XarSignatureStatus {
   XAR_SIGNATURE_UNTRUSTED
 };
 
+// A time-stamp service with its own roots, which are no anchors for signers.
+struct XarTimestampService {
+  std::vector<util::Bytes> anchors;
+  trust::Policy policy;
+};
+
 struct XarTrust {
   XarTrust()
       : time(0), allowExpired(true), cmsNeedsTimestamp(true),
@@ -109,6 +115,8 @@ struct XarTrust {
   bool cmsNeedsTimestamp;
   // Accept the two forms of old packages (see above).
   bool oldPackageForms;
+  // Accepted besides 'anchors' with 'timestamp', each with its own policy.
+  std::vector<XarTimestampService> otherTimestamps;
 };
 
 // The built-in Apple roots (apple-roots.h) with the policies of Apple's

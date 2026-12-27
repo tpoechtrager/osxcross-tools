@@ -1546,3 +1546,45 @@ TEST("the RSA signature over the SHA-1 of the table digest of old packages") {
   CHECK(check(makeArchive(other), trust, result, error) ==
         archive::XAR_SIGNATURE_INVALID);
 }
+
+TEST("time-stamps of other services are trusted only where listed") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  harness::makeCertificate("svc-root", "", RootExt);
+  harness::makeCertificate("svc-int", "svc-root", IntermediateExt);
+  harness::makeCertificate("svc-signer", "svc-int", SignerExt);
+  Archive spec;
+  spec.cms = true;
+  spec.tsa = harness::makeAppleTSA("svc", "svc-root",
+                                   "extendedKeyUsage=timeStamping\n");
+  const std::string bytes = makeArchive(spec);
+  archive::XarTrust trust = makeTrust();
+  trust.time = static_cast<int64_t>(time(nullptr));
+  archive::XarSignatureResult result;
+  std::string error;
+
+  CHECK(check(bytes, trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted time-stamp authority");
+
+  archive::XarTimestampService service;
+  service.anchors.push_back(util::toBytes(readTmp("svc-root.der")));
+  service.policy.extendedKeyUsage = "1.3.6.1.5.5.7.3.8";
+  service.policy.intermediatesNeedPurpose = true;
+  trust.otherTimestamps.push_back(service);
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+
+  // The root of the service is no anchor for a signer.
+  Archive signedBy = spec;
+  signedBy.signer = signedBy.cmsSigner = "svc-signer";
+  signedBy.cmsIntermediate = "svc-int";
+  signedBy.certificates = {"svc-signer", "svc-int", "svc-root"};
+  CHECK(check(makeArchive(signedBy), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted signer");
+
+  // An intermediate without the purpose of time-stamping.
+  spec.tsa = harness::makeAppleTSA("plain", "svc-root", "");
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+}

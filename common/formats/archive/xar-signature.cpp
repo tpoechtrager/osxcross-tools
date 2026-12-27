@@ -157,12 +157,23 @@ XarSignatureStatus checkTimestamp(const XarTrust &trust,
   std::vector<x509::Certificate> path;
   std::string reason;
 
-  if (!trust::verifyChain(data.timestampChain.front(), data.timestampChain,
-                          trust.anchors, policy, path, reason))
-    return fail(XAR_SIGNATURE_UNTRUSTED,
-                "untrusted time-stamp authority: " + reason, error);
+  if (trust::verifyChain(data.timestampChain.front(), data.timestampChain,
+                         trust.anchors, policy, path, reason))
+    return XAR_SIGNATURE_VALID;
 
-  return XAR_SIGNATURE_VALID;
+  for (const XarTimestampService &service : trust.otherTimestamps) {
+    trust::Policy other = service.policy;
+    other.time = data.timestamp;
+    other.allowExpired = false;
+    std::string otherReason;
+
+    if (trust::verifyChain(data.timestampChain.front(), data.timestampChain,
+                           service.anchors, other, path, otherReason))
+      return XAR_SIGNATURE_VALID;
+  }
+
+  return fail(XAR_SIGNATURE_UNTRUSTED,
+              "untrusted time-stamp authority: " + reason, error);
 }
 
 // Whether a certificate of 'untrusted' that signed 'signer' is of the kind
