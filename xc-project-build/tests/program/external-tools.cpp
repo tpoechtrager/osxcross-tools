@@ -275,6 +275,13 @@ void checkNothingPublished(const Project &project) {
   CHECK(!project.has("de.lproj/Main.strings"));
 }
 
+// Tests that expect no ibtool keep /usr/bin in PATH for the shell's tools,
+// where macOS has one.
+void skipWithSystemIbtool() {
+  if (util::pathExists("/usr/bin/ibtool"))
+    SKIP("/usr/bin has an ibtool");
+}
+
 } // unnamed namespace
 
 TEST("interface files are copied unless a program is asked for") {
@@ -584,6 +591,7 @@ TEST("where the program is found") {
 }
 
 TEST("programs of relative PATH entries and of the project are not used") {
+  skipWithSystemIbtool();
   Project project;
   project.addFile("Win.xib");
   REQUIRE(ut::writeFile(project.dir + "/ibtool", StandIn, 0755));
@@ -642,6 +650,7 @@ TEST("xcrun and the program get no entries of the project in PATH") {
 }
 
 TEST("programs of the build directories are not used") {
+  skipWithSystemIbtool();
   Project project;
   project.addFile("Win.xib");
 
@@ -742,6 +751,7 @@ TEST("a project cannot turn external programs on") {
 }
 
 TEST("a dry run decides like the build, and clean looks for no program") {
+  skipWithSystemIbtool();
   Project project;
   project.addInterfaces();
 
