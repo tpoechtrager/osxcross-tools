@@ -77,7 +77,10 @@ std::string projectDir(const std::string &name) {
     const ut::RunResult result = ut::runProcess(
         {"/usr/bin/env", "bash",
          ut::sourceDir() + "/tests/scripts/write-test-project.sh", name, dir},
-        {"PATH=/usr/local/bin:/usr/bin:/bin"});
+        {"PATH=/usr/local/bin:/usr/bin:/bin"}, std::string(), std::string(),
+        // The script starts some hundred processes, which takes a slow
+        // system longer than the default.
+        12 * ut::DefaultTimeoutSeconds);
     REQUIRE(result.exitCode == 0);
   }
 

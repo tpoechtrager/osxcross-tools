@@ -30,7 +30,8 @@ cd "$2"
 file() {
   local path=$1
   shift
-  mkdir -p "$(dirname "$path")"
+  # A process for each file is slow on some systems.
+  [ -d "${path%/*}" ] || [ "$path" = "${path##*/}" ] || mkdir -p "${path%/*}"
   printf '%s\n' "$@" > "$path"
 }
 
