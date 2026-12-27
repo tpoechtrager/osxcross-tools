@@ -59,8 +59,8 @@ the last run is in the same directory.
 `fetch.sh <library> <download dir> <destination dir>` reads `<library>/<library>.version`
 (`XZ_VERSION`, `XZ_SHA256`, `XZ_URL` and the same for the others), downloads the release tarball
 (`<LIBRARY>_SUFFIX` names its type, default `tar.gz`) with the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exists, checks its
-SHA-256 and unpacks it. It stops with a message if no download tool exists (the message says to
-download the file and set `<LIBRARY>_SOURCE=<file>`), or if the checksum differs.
+SHA-256 and unpacks it. It stops with a message if no download tool exists (the message says how to
+pass the file instead), or if the checksum differs.
 
 If the download fails and `<LIBRARY>_URL2` is set, the script tries that URL once. LZFSE 1.0  
 comes from Debian with Debian Snapshot as the fallback. Both copies must match the pinned  
@@ -73,5 +73,5 @@ build, not the target) into `third_party/download/`, checks it against the SHA-2
 it. `OWN_SHASUM=1` uses that tool even if the system has one.
 
 `check-third-party.sh` tests the download script (right and wrong hash, with a system
-tool and with ours, offline with `*_SOURCE=`, no download tool), the checksum tool, and each failure
+tool and with ours, with a given file, no download tool), the checksum tool, and each failure
 mode of the probe.

@@ -132,7 +132,7 @@ The [README of third_party](../formats/third_party/README.md) lists the versions
 |---|---|
 | `SYSTEM_LZMA=<mode>`, `SYSTEM_LIBDEFLATE=<mode>`, `SYSTEM_BZIP2=<mode>` | `auto`: use the system library if it passes a test (default). `1`: require it. `0`: always build the fixed version. |
 | `SYSTEM_LZMA_CFLAGS=<flags>`, `SYSTEM_LZMA_LIBS=<flags>` | Flags for liblzma of the system, instead of those from `pkg-config`. The same exists for `LIBDEFLATE` and `BZIP2`. |
-| `XZ_SOURCE=<path>`, `LIBDEFLATE_SOURCE=<path>`, `BZIP2_SOURCE=<path>` | Use this source archive or directory instead of a download. |
+| `XZ_SOURCE=<path>`, `LIBDEFLATE_SOURCE=<path>`, `BZIP2_SOURCE=<path>` | Use this source archive or directory instead of a download. An archive must be that of the fixed version, a directory is used as it is. |
 | `LZFSE=1` | Add support for LZFSE with [Apple's library](../formats/third_party/lzfse/README.md). `SYSTEM_LZFSE` and `LZFSE_SOURCE` work like the variables above. |
 | `CC=<compiler>` | C compiler for these libraries. By default, it belongs to `CXX`. |
 | `HOST_CXX=<compiler>` | Compiler for the checksum tool that runs during the build. The default is `c++`. |

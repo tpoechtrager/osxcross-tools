@@ -26,7 +26,6 @@ Variables:
   SYSTEM_MBEDTLS_CFLAGS,
   SYSTEM_MBEDTLS_LIBS, MBEDTLS_SOURCE
   SANITIZE, OPTIMIZE, PYTHON,       passed to the build (see ../Makefile)
-  OFFLINE, APPLE_ROOTS_SOURCE       passed to the build (see Makefile)
   COVERAGE, DATA
   OBJ_ROOT=<dir>                    where the build goes (default:
                                     ../obj); relative to common/
@@ -86,7 +85,7 @@ setupEnvironment() {
              SYSTEM_LZFSE SANITIZE OPTIMIZE PYTHON COVERAGE DATA V TMPDIR \
              ENABLE_OPENSSL OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO \
              ENABLE_MBEDTLS SYSTEM_MBEDTLS SYSTEM_MBEDTLS_CFLAGS \
-             SYSTEM_MBEDTLS_LIBS MBEDTLS_SOURCE OFFLINE APPLE_ROOTS_SOURCE; do
+             SYSTEM_MBEDTLS_LIBS MBEDTLS_SOURCE; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

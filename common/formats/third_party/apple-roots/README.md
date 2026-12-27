@@ -25,13 +25,8 @@ checks its SHA-256 against the manifest and writes `apple-roots.inc` and
 script writes each only when its contents change, so a build without a change recompiles nothing. It uses `od` and  
 `sed` and the download and checksum tools of [fetch.sh](../README.md#download-and-checksum).
 
-| Variable | Meaning |
-|---|---|
-| `APPLE_ROOTS_SOURCE=<dir>` | Take the files from this directory instead of downloading them. The SHA-256 is checked as well. |
-| `OFFLINE=1` | Never download, and skip the weekly comparison. The files must be in `download/` or in `APPLE_ROOTS_SOURCE`, else the build stops. |
-
-A file whose SHA-256 differs from the manifest stops the build, whether it was downloaded or  
-given. The build never changes the manifest.
+The first build needs a network connection. A file whose SHA-256 differs from the manifest stops  
+the build. The build never changes the manifest.
 
 ## Weekly comparison with Apple
 
@@ -45,7 +40,7 @@ review.
 
 | Variable | Meaning |
 |---|---|
-| `UPDATE_CERTS=1` | Compare now, even if the last check is recent. A difference or a failed download stops the build. Not with `OFFLINE=1`. |
+| `UPDATE_CERTS=1` | Compare now, even if the last check is recent. A difference or a failed download stops the build. |
 
 The comparison only covers the URLs in the manifest. It cannot find a new root, does not check  
 revocation and does not change programs that were built before.

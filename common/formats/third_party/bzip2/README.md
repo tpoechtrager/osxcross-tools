@@ -22,9 +22,6 @@ own code stay on.
   stops if the checksum differs.
 - The tarball is kept in `third_party/bzip2/download/`, which `make clean` does not delete. The unpacked
   source is in `common/obj/bzip2-src/`.
-- `BZIP2_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the SHA-256
-  of `bzip2.version` as well. A directory is used as it is (the bzip2 source tree, with `bzlib.h`); it
-  can be another version.
 - `CC` is the C compiler. By default it follows `CXX` as for liblzma (`clang++` gives `clang`,
   `g++` gives `gcc`, `x86_64-w64-mingw32-g++` gives `x86_64-w64-mingw32-gcc`).
 

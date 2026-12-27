@@ -27,9 +27,6 @@ of libdeflate is compiled with `-w`; the warnings of our own code stay on.
   stops if the checksum differs.
 - The tarball is kept in `third_party/libdeflate/download/`, which `make clean` does not delete.
   The unpacked source is in `common/obj/libdeflate-src/`.
-- `LIBDEFLATE_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the
-  SHA-256 of `libdeflate.version` as well. A directory is used as it is (the libdeflate source tree,
-  with `libdeflate.h`); it can be another version.
 - `CC` is the C compiler. By default it follows `CXX` as for liblzma (`clang++` gives `clang`,
   `g++` gives `gcc`, `x86_64-w64-mingw32-g++` gives `x86_64-w64-mingw32-gcc`).
 - The x86 and ARM CPU feature files compile to nothing on other processors. libdeflate chooses

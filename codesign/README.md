@@ -108,7 +108,7 @@ For a program with an ad hoc signature, the output contains `Signature=adhoc`.
 
 | Guide | Covers |
 |---|---|
-| [docs/building.md](docs/building.md) | OpenSSL, `https`, offline builds and Windows. |
+| [docs/building.md](docs/building.md) | OpenSSL, `https` and Windows. |
 | [docs/development.md](docs/development.md) | Source layout, tests and a detailed comparison with Apple's tool. |
 
 ## License

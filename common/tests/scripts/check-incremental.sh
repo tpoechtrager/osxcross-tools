@@ -120,7 +120,6 @@ pch=1
 runMake() {
   : > "$log"
   env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" LC_ALL=C \
-    OFFLINE="${OFFLINE:-}" APPLE_ROOTS_SOURCE="${APPLE_ROOTS_SOURCE:-}" \
     "$gnuMake" -j"$jobs" V=0 CXX="$work/cxx" CC="$cc" CXXFLAGS="$cxxflags" \
     LDFLAGS="$ldflags" PCH="$pch" "$@" > "$out" 2>&1 || {
     tail -n 40 "$out"

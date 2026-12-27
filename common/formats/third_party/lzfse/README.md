@@ -30,8 +30,6 @@ knows that the library is there.
   stops if the checksum differs.
 - The tarball is kept in `third_party/lzfse/download/`, which `make clean` does not delete. The unpacked
   source is in `common/obj/lzfse-src/`.
-- `LZFSE_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the SHA-256
-  of `lzfse.version` as well. A directory is used as it is (a source tree with `src/lzfse.h`).
 - `CC` is the C compiler. By default it follows `CXX` as for liblzma.
 - `SYSTEM_LZFSE=auto|1|0` chooses the liblzfse of the system (flags from `pkg-config lzfse`, else
   `-llzfse`) or the pinned version, as for the other libraries. The default is `auto`, and `0` for

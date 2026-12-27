@@ -98,7 +98,7 @@ See [Checking downloads](docs/checks.md) for older versions of Xcode.
 
 | Guide | Covers |
 |---|---|
-| [docs/building.md](docs/building.md) | Libraries, offline builds and Windows. |
+| [docs/building.md](docs/building.md) | Libraries and Windows. |
 | [docs/implementation.md](docs/implementation.md) | How `xc-sdk-gen` works, and its source layout. |
 | [docs/testing.md](docs/testing.md) | Tests, fuzzing and comparisons with the scripts of OSXCross. |
 

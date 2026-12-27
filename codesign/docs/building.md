@@ -28,11 +28,6 @@ and the build says so at its end. Everything else works, also timestamps with `h
 `ENABLE_MBEDTLS=0` turns off Mbed TLS.  
 [Variables of the TLS library](../../common/docs/building.md#variables-of-the-tls-library) lists all settings.
 
-## Offline builds
-
-The build downloads the certificates of Apple's issuers once and keeps them.  
-For a build without a network connection, see [Apple certificates](../../common/formats/third_party/apple-roots/README.md).
-
 ## Windows
 
 MinGW-w64 on Linux builds a `codesign.exe` that needs no other files:

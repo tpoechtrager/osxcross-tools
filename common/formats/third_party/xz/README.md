@@ -21,9 +21,6 @@ code of xz is compiled with `-w`; the warnings of our own code stay on.
   stops if the checksum differs.
 - The tarball is kept in `third_party/xz/download/`, which `make clean` does not delete.
   The unpacked source is in `common/obj/xz-src/`.
-- `XZ_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the
-  SHA-256 of `xz.version` as well. A directory is used as it is (the xz-utils source tree, with
-  `src/liblzma/`); it can be another version.
 - `CC` is the C compiler. By default it follows `CXX`: `clang++` gives `clang`, `g++` gives
   `gcc` and `x86_64-w64-mingw32-g++` gives `x86_64-w64-mingw32-gcc`.
 - POSIX threads are used, and the Vista thread API of Windows with MinGW.

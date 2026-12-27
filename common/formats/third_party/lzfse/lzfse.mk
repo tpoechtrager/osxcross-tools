@@ -22,8 +22,8 @@
 #                  then)
 #   LZFSE_SOURCE=<tarball or directory>
 #                  use this instead of downloading the release (tarball:
-#                  its SHA-256 is checked; directory: used as it is, for
-#                  an offline build with a source that is not this version)
+#                  its SHA-256 is checked; directory: used as it is, so it
+#                  can be another version)
 #   CC             the C compiler (default: derived from CXX, as for xz)
 #   LZFSE_CFLAGS   flags for the C files (default: -O2)
 

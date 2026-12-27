@@ -5,12 +5,10 @@
 #
 # Usage: fetch-roots.sh <download dir> <output dir>
 #
-# For each line of a manifest, takes <file name> from APPLE_ROOTS_SOURCE
-# (a directory) if set, else from <download dir>, and downloads it from the
-# URL of the manifest into <download dir> if it is not there. The SHA-256 of
+# For each line of a manifest, takes <file name> from <download dir>, and
+# downloads it from the URL of the manifest if it is not there. The SHA-256 of
 # the file must be the one in the manifest; a mismatch stops the build and
-# never replaces the pinned value. With OFFLINE=1 nothing is downloaded and a
-# missing file stops the build.
+# never replaces the pinned value.
 #
 # Writes <output dir>/apple-roots.inc (from manifest.txt) and
 # <output dir>/apple-intermediates.inc (from intermediates.txt), each only if
@@ -21,8 +19,7 @@
 # always with UPDATE_CERTS=1, the file at the URL is downloaded again and
 # compared with the pin. Other bytes or a failed download only warn, and the
 # pinned certificate stays; with UPDATE_CERTS=1 they stop the build. A
-# successful check changes nothing but the .checked file. OFFLINE=1 skips
-# the check; OFFLINE=1 together with UPDATE_CERTS=1 is an error.
+# successful check changes nothing but the .checked file.
 
 set -eu
 
@@ -45,23 +42,15 @@ fi
 
 download=$1
 out=$2
-source=${APPLE_ROOTS_SOURCE:-}
-offline=${OFFLINE:-0}
 
 . "$here/fetch-common.sh"
 
 update=${UPDATE_CERTS:-0}
 
-case $offline in
-  0|1) ;;
-  *) fail "OFFLINE must be 0 or 1, not $offline" ;;
-esac
 case $update in
   0|1) ;;
   *) fail "UPDATE_CERTS must be 0 or 1, not $update" ;;
 esac
-[ "$offline" = 0 ] || [ "$update" = 0 ] ||
-  fail "OFFLINE=1 and UPDATE_CERTS=1 exclude each other"
 
 now=$(date -u +%s)
 week=604800
@@ -185,42 +174,34 @@ make_table() {
       *) fail "manifest: invalid check time for $file: $checked" ;;
     esac
 
-    if [ -n "$source" ]; then
-      cert=$source/$file
-      [ -f "$cert" ] || fail "APPLE_ROOTS_SOURCE has no $file"
-    else
-      cert=$download/$file
+    cert=$download/$file
 
-      if [ ! -f "$cert" ]; then
-        [ "$offline" = 0 ] ||
-          fail "OFFLINE=1, and $cert is missing; download $url" \
-               "or set APPLE_ROOTS_SOURCE=<directory with $file>"
-        mkdir -p "$download"
-        echo "$name: downloading $url" 1>&2
+    if [ ! -f "$cert" ]; then
+      mkdir -p "$download"
+      echo "$name: downloading $url" 1>&2
+      rm -f "$cert.part"
+
+      if ! get "$url" "$cert.part"; then
         rm -f "$cert.part"
-
-        if ! get "$url" "$cert.part"; then
-          rm -f "$cert.part"
-          fail "download of $url failed"
-        fi
-
-        have=$(file_sha256 "$cert.part")
-
-        if [ "$have" != "$sha256" ]; then
-          rm -f "$cert.part"
-          fail "SHA-256 of $url is $have, the manifest pins $sha256;" \
-               "the manifest is only changed after a manual review"
-        fi
-
-        mv "$cert.part" "$cert"
+        fail "download of $url failed"
       fi
+
+      have=$(file_sha256 "$cert.part")
+
+      if [ "$have" != "$sha256" ]; then
+        rm -f "$cert.part"
+        fail "SHA-256 of $url is $have, the manifest pins $sha256;" \
+             "the manifest is only changed after a manual review"
+      fi
+
+      mv "$cert.part" "$cert"
     fi
 
     have=$(file_sha256 "$cert")
     [ "$have" = "$sha256" ] ||
       fail "SHA-256 of $cert is $have, the manifest pins $sha256"
 
-    [ "$offline" = 1 ] || check_remote "$file" "$url" "$sha256" "$checked"
+    check_remote "$file" "$url" "$sha256" "$checked"
 
     {
       echo "const uint8_t $3$count[] = {"

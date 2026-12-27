@@ -4,7 +4,6 @@ See [Building](../../README.md#building) for the dependencies and for building a
 To build only `xc-sdk-gen`, run `make` in its directory.
 
 - [Compression libraries](#compression-libraries)
-- [Offline builds](#offline-builds)
 - [OpenSSL](#openssl)
 - [Windows](#windows)
 
@@ -18,18 +17,8 @@ Otherwise, it downloads a fixed version of the library and builds it.
 | `SYSTEM_LZMA=auto\|1\|0`<br>`SYSTEM_LIBDEFLATE=auto\|1\|0`<br>`SYSTEM_BZIP2=auto\|1\|0` | Use the library of the system if it works (default), require it, or always build the fixed version. |
 | `LZFSE=1` | Add support for LZFSE with Apple's library. It is off by default. |
 
-## Offline builds
-
-Download the libraries on another computer and pass the archives or unpacked directories to `make`:
-
-| Make variable | Library | Used for |
-|---|---|---|
-| `XZ_SOURCE=<path>` | [liblzma](../../common/formats/third_party/xz/README.md) | reading Xcode, writing xz |
-| `LIBDEFLATE_SOURCE=<path>` | [libdeflate](../../common/formats/third_party/libdeflate/README.md) | reading disk images, writing gzip |
-| `BZIP2_SOURCE=<path>` | [libbz2](../../common/formats/third_party/bzip2/README.md) | reading disk images |
-| `LZFSE_SOURCE=<path>` | [LZFSE](../../common/formats/third_party/lzfse/README.md), with `LZFSE=1` | reading disk images |
-
-The build also needs [Apple's certificates](../../common/formats/third_party/apple-roots/README.md).
+[Variables of the formats library](../../common/docs/building.md#variables-of-the-formats-library) lists the others.  
+The first build also downloads [Apple's certificates](../../common/formats/third_party/apple-roots/README.md) and needs a network connection.
 
 ## OpenSSL
 

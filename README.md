@@ -83,12 +83,13 @@ The date is in UTC. Set `SOURCE_DATE_EPOCH=<seconds>` to use a fixed one.
 All libraries are optional:
 
 - **`liblzma`, `libdeflate` and `libbz2`:** if one is missing, the build downloads and compiles it.  
-  This needs `curl` or `wget`.  
-  For a build without a network connection, [provide the source code](common/docs/building.md#variables-of-the-formats-library).
+  This needs `curl` or `wget`.
 - **OpenSSL or LibreSSL:** without them, the tools use their own cryptographic functions.  
   For timestamp services with `https`, `codesign`, `productsign`, `pkgbuild` and `productbuild` then use [Mbed TLS](common/docs/building.md#variables-of-the-tls-library),  
   as does `notarytool` for its connections to Apple.  
   If it is not installed, the build downloads and compiles it.
+
+The first build also downloads Apple's root certificates and needs a network connection.
 
 ## First steps
 
