@@ -39,6 +39,22 @@ Step planAssetCatalogs(const std::vector<std::string> &catalogs,
                        const std::string &appIcon,
                        const std::string &partialPlist);
 
+// The generated symbols of a target, which its sources name.
+struct AssetSymbols {
+  bool generate = false;
+  std::vector<std::string> catalogs;
+  std::string swift; // empty without Swift sources
+  std::string header;
+  std::string index;
+};
+
+// Whether the settings ask for them.
+bool wantsAssetSymbols(const settings::Table &table);
+
+// The call of actool that writes them, before the sources are compiled.
+Step planAssetSymbols(const AssetSymbols &symbols, const settings::Table &table,
+                      const ExternalProgram &program);
+
 } // namespace plan
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_PLAN_ASSET_CATALOGS_H

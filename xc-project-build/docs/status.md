@@ -48,6 +48,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Images, sounds and other files | ✅ | copied without a change |
 | String catalogs (`.xcstrings`) | ✅ | |
 | Asset catalogs (`.xcassets`) with an `actool` | ⚠️ | `actool` from `ACTOOL` or `PATH` compiles all catalogs of a target. With [actool](../../actool/docs/status.md) of these tools, what it does not support is left out and named. |
+| Asset symbols (`ImageResource`, `ACImageName…`) with an `actool` | ⚠️ | written before the sources are compiled, if the target has a bundle identifier. `actool` must be able to generate them. Generated Swift code has not been compiled. |
 | App icon of an asset catalog, macOS, without `actool` | ✅ | as `.icns` file, without `Assets.car` |
 | App icon of an asset catalog, iOS and iPadOS, without `actool` | ⚠️ | as PNG files of 60, 76 and 83.5 points, without `Assets.car`. A set with only one large image gives a warning. Not tested on a device. |
 | Storyboards, `.xib` | ⚠️ | only with an installed `ibtool`, see [Interface files](external-tools.md), otherwise copied with a warning. No free `ibtool` has been tried. |
@@ -160,7 +161,7 @@ Each platform needs its SDK, which `xcrun` must find.
 | `ENABLE_DEBUG_DYLIB` | ❌ | the executable is built as with `NO`, with a warning |
 | `TOOLCHAINS` | ❌ | the build runs the tools that `xcrun` finds, with a warning |
 | `CLANG_ANALYZER_*` | ❌ | the analyzer runs with the default checkers of Xcode |
-| `ASSETCATALOG_*` | ⚠️ | only `ASSETCATALOG_COMPILER_APPICON_NAME` |
+| `ASSETCATALOG_*` | ⚠️ | only `ASSETCATALOG_COMPILER_APPICON_NAME`, and for asset symbols `ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS`, `..._GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`, `..._GENERATE_ASSET_SYMBOL_FRAMEWORKS` and `..._BUNDLE_IDENTIFIER` |
 | `ENABLE_ON_DEMAND_RESOURCES`, `MERGED_BINARY_TYPE` | ❌ | no effect |
 | `ENABLE_USER_SCRIPT_SANDBOXING` | ❌ | scripts run without a sandbox |
 

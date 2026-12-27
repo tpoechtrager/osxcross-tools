@@ -32,6 +32,34 @@ bool isStrict(const settings::Table &table) {
   return platform::getEnvironment(StrictSetting, value) && value == "YES";
 }
 
+std::string getBundleIdentifier(const settings::Table &table) {
+  const std::string value =
+      table.get("ASSETCATALOG_COMPILER_BUNDLE_IDENTIFIER");
+  return value.empty() ? table.get("PRODUCT_BUNDLE_IDENTIFIER") : value;
+}
+
+// The options that both calls of actool have.
+void addPlatform(std::vector<std::string> &command,
+                 const settings::Table &table) {
+  const bool catalyst = table.isYes("IS_MACCATALYST");
+  const std::string platformName = table.get("PLATFORM_NAME");
+
+  command.insert(command.end(),
+                 {"--platform", catalyst ? "macosx" : platformName});
+
+  if (catalyst)
+    command.insert(command.end(), {"--ui-framework-family", "uikit"});
+
+  for (const std::string &device : getTargetDevices(table))
+    command.insert(command.end(), {"--target-device", device});
+
+  command.insert(command.end(),
+                 {"--minimum-deployment-target",
+                  table.get(platformName == "macosx" && !catalyst
+                                ? "MACOSX_DEPLOYMENT_TARGET"
+                                : "IPHONEOS_DEPLOYMENT_TARGET")});
+}
+
 } // unnamed namespace
 
 bool hasAssetCompiler(const settings::Table &table) {
@@ -41,11 +69,8 @@ bool hasAssetCompiler(const settings::Table &table) {
 Step planAssetCatalogs(const std::vector<std::string> &catalogs,
                        const settings::Table &table,
                        const ExternalProgram &program,
-                       const std::string &resources,
-                       const std::string &appIcon,
+                       const std::string &resources, const std::string &appIcon,
                        const std::string &partialPlist) {
-  const bool catalyst = table.isYes("IS_MACCATALYST");
-  const std::string platformName = table.get("PLATFORM_NAME");
   const std::string scratch =
       util::joinPath(table.get("TARGET_TEMP_DIR"), "external/assets");
   Step step;
@@ -66,23 +91,10 @@ Step planAssetCatalogs(const std::vector<std::string> &catalogs,
 
   step.command = program.command;
   step.command.insert(step.command.end(), catalogs.begin(), catalogs.end());
-  step.command.insert(
-      step.command.end(),
-      {"--compile", step.external.stagedRoot, "--output-partial-info-plist",
-       partialPlist, "--platform", catalyst ? "macosx" : platformName});
-
-  if (catalyst)
-    step.command.insert(step.command.end(), {"--ui-framework-family", "uikit"});
-
-  for (const std::string &device : getTargetDevices(table))
-    step.command.insert(step.command.end(), {"--target-device", device});
-
-  step.command.insert(
-      step.command.end(),
-      {"--minimum-deployment-target",
-       table.get(platformName == "macosx" && !catalyst
-                     ? "MACOSX_DEPLOYMENT_TARGET"
-                     : "IPHONEOS_DEPLOYMENT_TARGET")});
+  step.command.insert(step.command.end(),
+                      {"--compile", step.external.stagedRoot,
+                       "--output-partial-info-plist", partialPlist});
+  addPlatform(step.command, table);
 
   if (!appIcon.empty())
     step.command.insert(step.command.end(), {"--app-icon", appIcon});
@@ -93,9 +105,9 @@ Step planAssetCatalogs(const std::vector<std::string> &catalogs,
   if (!accent.empty())
     step.command.insert(step.command.end(), {"--accent-color", accent});
 
-  step.command.insert(step.command.end(), {"--warnings", "--notices",
-                                           "--output-format",
-                                           "human-readable-text"});
+  step.command.insert(
+      step.command.end(),
+      {"--warnings", "--notices", "--output-format", "human-readable-text"});
 
   if (program.isOurs && !isStrict(table))
     step.command.push_back("--skip-unsupported");
@@ -105,6 +117,69 @@ Step planAssetCatalogs(const std::vector<std::string> &catalogs,
       {step.external.stagedRoot, resources, ExternalProduct::TREE},
       {partialPlist, std::string(), ExternalProduct::PLIST}};
   step.outputs = {partialPlist};
+  return step;
+}
+
+bool wantsAssetSymbols(const settings::Table &table) {
+  return isYesByDefault(table,
+                        "ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS") &&
+         !getBundleIdentifier(table).empty();
+}
+
+Step planAssetSymbols(const AssetSymbols &symbols, const settings::Table &table,
+                      const ExternalProgram &program) {
+  Step step;
+  step.kind = "GenerateAssetSymbols";
+  step.title = getTitlePath(symbols.header);
+
+  for (const std::string &catalog : symbols.catalogs)
+    step.title += " " + getTitlePath(catalog);
+
+  step.dir = table.get("SRCROOT");
+  step.toolIdentity = program.identity;
+  step.command = program.command;
+  step.command.insert(step.command.end(), symbols.catalogs.begin(),
+                      symbols.catalogs.end());
+  // actool writes nothing but the files of the symbols with these options.
+  step.command.insert(step.command.end(),
+                      {"--compile", util::getDirName(symbols.header)});
+  addPlatform(step.command, table);
+  step.command.insert(step.command.end(),
+                      {"--bundle-identifier", getBundleIdentifier(table)});
+
+  if (!symbols.swift.empty()) {
+    if (!table.isYes(
+            "ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS"))
+      step.command.insert(step.command.end(),
+                          {"--generate-swift-asset-symbol-extensions", "NO"});
+
+    for (const std::string &framework : table.expandList(table.get(
+             "ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOL_FRAMEWORKS")))
+      step.command.insert(
+          step.command.end(),
+          {"--generate-asset-symbol-framework-support", framework});
+
+    step.command.insert(step.command.end(),
+                        {"--generate-swift-asset-symbols", symbols.swift});
+  }
+
+  step.command.insert(step.command.end(),
+                      {"--generate-objc-asset-symbols", symbols.header,
+                       "--generate-asset-symbol-index", symbols.index,
+                       "--output-format", "human-readable-text"});
+
+  if (program.isOurs && !isStrict(table))
+    step.command.push_back("--skip-unsupported");
+
+  step.inputTrees = symbols.catalogs;
+  step.outputs = {symbols.header, symbols.index};
+
+  if (!symbols.swift.empty())
+    step.outputs.push_back(symbols.swift);
+
+  step.checksOutputs = true;
+  // The sources in all languages can name a symbol.
+  step.barrier = true;
   return step;
 }
 

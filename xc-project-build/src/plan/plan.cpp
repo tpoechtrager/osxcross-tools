@@ -387,6 +387,7 @@ struct Planner {
   // which is looked up once.
   std::vector<std::string> assetCatalogs;
   std::string assetCatalogFolder;
+  AssetSymbols assetSymbols;
   // Where the step belongs: after the last Resources phase with catalogs.
   size_t assetCatalogPosition = 0;
   ExternalProgram assetCompiler;
@@ -1052,6 +1053,14 @@ struct Planner {
     }
 
     // The objects of the target link with the generated file in front. A
+    if (!assetSymbols.swift.empty()) {
+      Source source;
+      source.language = Swift;
+      source.path = assetSymbols.swift;
+      source.generated = GeneratedSource();
+      sources.push_back(source);
+    }
+
     // Compile Sources phase without files gets it too, so such a target is
     // linked (measured with Xcode 27.3).
     if (sourcesPhase && table.get("VERSIONING_SYSTEM") == "apple-generic")
@@ -2813,6 +2822,60 @@ struct Planner {
     const ExternalProgram::Status status = getAssetCompiler().status;
     return status == ExternalProgram::FOUND ||
            status == ExternalProgram::INVALID;
+  }
+
+  // Xcode generates the symbols of the catalogs before it compiles the
+  // sources, so that the catalogs are looked up before the phases run.
+  void findAssetSymbols() {
+    if (!wantsAssetSymbols(table))
+      return;
+
+    for (const project::BuildPhase *phase :
+         graph::getPhases(project, target)) {
+      if (phase->type != project::RESOURCES || !runsInThisBuild(*phase))
+        continue;
+
+      for (const std::string &fileID : phase->files) {
+        const project::BuildFile *file = findBuildFile(fileID);
+
+        if (!file)
+          continue;
+
+        for (const std::string &id : getFiles(file->fileRef)) {
+          const std::string path = getPath(project, table, id);
+          auto ref = project.fileReferences.find(id);
+
+          if (!util::endsWith(path, ".xcassets") ||
+              (ref != project.fileReferences.end() &&
+               findScriptRule(ref->second, path)) ||
+              std::find(assetSymbols.catalogs.begin(),
+                        assetSymbols.catalogs.end(),
+                        path) != assetSymbols.catalogs.end())
+            continue;
+
+          assetSymbols.catalogs.push_back(path);
+        }
+      }
+    }
+
+    const std::vector<Source> sources = getSources();
+
+    if (assetSymbols.catalogs.empty() || sources.empty() ||
+        !compilesAssetCatalogs() ||
+        getAssetCompiler().status != ExternalProgram::FOUND)
+      return;
+
+    const std::string dir = table.get("DERIVED_FILE_DIR");
+    assetSymbols.generate = true;
+    assetSymbols.header = util::joinPath(dir, "GeneratedAssetSymbols.h");
+    assetSymbols.index =
+        util::joinPath(dir, "GeneratedAssetSymbols-Index.plist");
+
+    const auto isSwift = [](const Source &source) {
+      return source.language == Swift;
+    };
+    if (std::any_of(sources.begin(), sources.end(), isSwift))
+      assetSymbols.swift = util::joinPath(dir, "GeneratedAssetSymbols.swift");
   }
 
   void takeAssetCatalog(const std::string &catalog,
@@ -5038,6 +5101,7 @@ struct Planner {
     }
 
     processXCFrameworks();
+    findAssetSymbols();
 
     for (const project::BuildPhase *phase :
          graph::getPhases(project, target)) {
@@ -5070,6 +5134,10 @@ struct Planner {
 
     for (const project::BuildPhase *phase : phases)
       hasFrameworks |= phase->type == project::FRAMEWORKS;
+
+    if (assetSymbols.generate)
+      steps.push_back(
+          planAssetSymbols(assetSymbols, table, getAssetCompiler()));
 
     for (const project::BuildPhase *phase : phases) {
       if (!runsInThisBuild(*phase))

@@ -207,14 +207,17 @@ std::string writeAssetCompiler(const std::string &version,
   REQUIRE(ut::writeFile(
       path, "#!/bin/sh\n"
             "if [ \"$1\" = --version ]; then echo '" + version + "'; exit; fi\n"
-            "out= plist=\n"
+            "out= plist= symbols=\n"
             "while [ $# -gt 0 ]; do\n"
             "  case $1 in\n"
             "    --compile) out=$2; shift ;;\n"
             "    --output-partial-info-plist) plist=$2; shift ;;\n"
+            "    --generate-*-symbols|--generate-asset-symbol-index)\n"
+            "      echo \"$1\" > \"$2\"; symbols=1; shift ;;\n"
             "  esac\n"
             "  shift\n"
             "done\n"
+            "[ -z \"$symbols\" ] || exit 0\n"
             "echo car > \"$out/Assets.car\"\n" + more + "\n"
             "echo '<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>"
             "<key>CFBundleIconName</key><string>FromActool</string>"
@@ -429,4 +432,28 @@ TEST("actool gets the devices and the deployment target of iOS") {
   CHECK_CONTAINS(result.out, "--platform iphoneos --target-device iphone "
                              "--target-device ipad "
                              "--minimum-deployment-target 15.0 ");
+}
+
+TEST("the asset symbols are generated before the sources are compiled") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  const std::string actool = writeAssetCompiler(Ours);
+  ut::RunResult result = buildWithActool(dir, actool);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "GenerateAssetSymbols ");
+  CHECK_CONTAINS(result.out, "--bundle-identifier org.example.app ");
+  // Without Swift sources only the header and the index are asked for.
+  CHECK_CONTAINS(result.out, "--generate-objc-asset-symbols ");
+  CHECK_NOT_CONTAINS(result.out, "--generate-swift-asset-symbols");
+  CHECK(result.out.find("GenerateAssetSymbols ") <
+        result.out.find("CompileC "));
+
+  result = buildWithActool(dir, actool);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_NOT_CONTAINS(result.out, "GenerateAssetSymbols ");
+
+  result = buildWithActool(
+      dir, actool,
+      {"-alltargets", "ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS=NO"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_NOT_CONTAINS(result.out, "GenerateAssetSymbols ");
 }
