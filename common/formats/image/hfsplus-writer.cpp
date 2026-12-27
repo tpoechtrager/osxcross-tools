@@ -129,12 +129,14 @@ struct Fork {
   size_t offset; // of the fork data in the data of the record
 };
 
+// The fork data of a fork in one extent. Where the start block is not known
+// yet, setForkStart() fills it in.
 void appendForkData(Bytes &out, uint64_t size, uint64_t blocks,
-                    uint32_t clumpSize) {
+                    uint32_t clumpSize, uint32_t start = 0) {
   util::appendBE64(out, size);
   util::appendBE32(out, clumpSize);
   util::appendBE32(out, static_cast<uint32_t>(blocks));
-  util::appendBE32(out, 0); // the start block, filled in later
+  util::appendBE32(out, start);
   util::appendBE32(out, static_cast<uint32_t>(blocks));
   out.resize(out.size() + 7 * 8);
 }
@@ -913,12 +915,8 @@ void HfsPlusWriter::Impl::buildHeader(const HfsVolumeOptions &options) {
 
   const auto appendFile = [&vh](uint64_t start, uint64_t blocks,
                                 uint64_t size) {
-    util::appendBE64(vh, size);
-    util::appendBE32(vh, ForkClumpSize);
-    util::appendBE32(vh, static_cast<uint32_t>(blocks));
-    util::appendBE32(vh, static_cast<uint32_t>(start));
-    util::appendBE32(vh, static_cast<uint32_t>(blocks));
-    vh.resize(vh.size() + 7 * 8);
+    appendForkData(vh, size, blocks, ForkClumpSize,
+                   static_cast<uint32_t>(start));
   };
   const uint64_t extentsBlocks = blocksOf(extents.size());
   const uint64_t catalogBlocks = blocksOf(catalog.size());
