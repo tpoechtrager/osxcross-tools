@@ -54,7 +54,9 @@
 | A payload that cannot be unpacked | ❌ | `--expand-full` fails, also for one that the archive compressed. Apple's tool fails for those too. |
 | File modes | ✅ | as in the package, whatever the umask, without set-user-ID, set-group-ID and sticky bits |
 | Symbolic links, hard links in a payload | ✅ | |
-| Extended attributes | ⚠️ | restored, also from `._` files with `--expand-full`. On Linux as `user.` attributes, not for symbolic links. If one cannot be set, there is a warning and the `._` file stays, which can break the signature of an app. |
+| Extended attributes | ⚠️ | restored, also from `._` files with `--expand-full`. On Linux as `user.` attributes, not for symbolic links. A `._` file whose attributes cannot be read or set stays, with a warning, which can break the signature of an app. |
+| `._` files without a file beside them, or that are not AppleDouble | ⚠️ | kept, as they may be files of the package. Apple's tool removes them. |
+| Damaged attributes in the table, or more than 1 GiB of them | ❌ | the command fails before it writes anything |
 | Set-user-ID and set-group-ID bits | ❌ | dropped, **no message**, as with Apple's tool |
 | Devices, FIFOs and sockets in a payload | ❌ | the command stops with an error that names the file |
 | `--payload-files` with several packages | ✅ | lists all of them. Apple's tool on macOS 27.3 lists only the first. |

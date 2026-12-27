@@ -16,6 +16,7 @@
 #include <cstring>
 
 #include "common/base/platform/attributes.h"
+#include "common/base/platform/platform.h"
 #include "common/formats/archive/cpio-writer.h"
 #include "common/formats/compress/output-sink.h"
 #include "common/tests/harness/xar-fixtures.h"
@@ -101,6 +102,11 @@ std::string ea(const std::string &name, size_t offset,
          std::to_string(offset) + "</offset><size>" +
          std::to_string(value.size()) +
          "</size><encoding style=\"application/octet-stream\"/></ea>";
+}
+
+bool exists(const std::string &path) {
+  platform::FileInfo info;
+  return platform::getFileInfo(path, false, info);
 }
 
 } // unnamed namespace
@@ -189,4 +195,68 @@ TEST("one warning for the attributes that cannot be restored") {
                             "could be restored, such as '";
   CHECK_EQ(result.err.substr(0, start.size()), start);
   CHECK_EQ(result.err.find('\n'), result.err.size() - 1);
+}
+
+TEST("damaged or too large attributes fail --expand and --expand-full") {
+  const std::string value = "value";
+  const std::string good = ea("user.a", 0, value);
+  std::string many;
+
+  // 17 references to one range, each declared as 64 MiB.
+  for (int i = 0; i < 17; ++i)
+    many += "<ea id=\"0\"><name>user.n" + std::to_string(i) +
+            "</name><length>5</length><offset>0</offset><size>67108864</size>"
+            "<encoding style=\"application/x-gzip\"/></ea>";
+
+  const struct {
+    std::string eas, expected;
+  } cases[] = {
+      {"<ea id=\"0\"><name>user.a</name></ea>", "does not say where"},
+      {"<ea id=\"0\"><name>user.a</name><length>5</length><offset>0</offset>"
+       "<size>67108865</size></ea>",
+       "is too large"},
+      {many, "exceed the limit"},
+      {"<ea id=\"0\"><name>user.a</name><length>5</length><offset>0</offset>"
+       "<size>5</size><archived-checksum style=\"sha1\">"
+       "0000000000000000000000000000000000000000</archived-checksum></ea>",
+       "attribute 'user.a' of 'f'"}};
+
+  for (const auto &test : cases) {
+    const std::string path = writePackage(
+        "a.pkg",
+        "<file id=\"1\"><name>f</name><type>file</type>" + test.eas +
+            "</file>",
+        value);
+
+    for (const char *command : {"--expand", "--expand-full"}) {
+      const std::string out = ut::tmpDir() + "/out";
+      ut::removeAll(out);
+      const harness::Result result = harness::runTool({command, path, out});
+      CHECK_EQ(result.status, 1);
+      CHECK_CONTAINS(result.err, test.expected);
+      CHECK(!exists(out));
+    }
+  }
+}
+
+TEST("a ._ file that stays is kept, with a warning for damaged data") {
+  // Not AppleDouble, AppleDouble cut off, and one without an owner.
+  const std::string cut = std::string("\0\5\x16\7", 4) + "cut";
+  const std::string payload = makeCpio({{"./t", "x"},
+                                        {"./._t", "just text"},
+                                        {"./c", "x"},
+                                        {"./._c", cut},
+                                        {"./._orphan", "y"}});
+  const std::string path = writePackage(
+      "k.pkg", harness::makeFileElement("1", "Payload", 0, payload), payload);
+  const std::string out = ut::tmpDir() + "/out";
+  const harness::Result result =
+      harness::runTool({"--expand-full", path, out});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "'._c' of");
+  CHECK_CONTAINS(result.err, "the AppleDouble data cannot be read");
+
+  for (const char *name : {"/Payload/._t", "/Payload/._c",
+                           "/Payload/._orphan"})
+    CHECK(exists(out + name));
 }

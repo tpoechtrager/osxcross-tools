@@ -40,6 +40,12 @@ private:
   std::string example;
 };
 
+// Checks the attributes of the table before anything is written: their
+// number, names and sizes against limits, and their values against the
+// checksums. An attribute that the table describes incompletely or that does
+// not match is an error.
+bool checkAttributes(const archive::XarReader &reader, std::string &error);
+
 // Sets the attributes that the table has for its entries (<ea>) on what was
 // written for them below 'target'.
 void restoreAttributes(const archive::XarReader &reader,

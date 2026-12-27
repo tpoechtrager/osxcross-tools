@@ -260,6 +260,11 @@ int expandPackage(const std::string &path, const std::string &directory,
     }
   }
 
+  if (!checkAttributes(reader, error)) {
+    err << "pkgutil: " << error << "\n";
+    return 1;
+  }
+
   if (!extractor.checkSelection(error)) {
     err << "pkgutil: " << error << "\n";
     return 1;
