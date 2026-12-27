@@ -33,6 +33,7 @@ const size_t OffsetCreated = 91;
 const size_t OffsetModified = 95;
 const size_t OffsetFlagsLow = 101;
 const size_t OffsetSignature = 102;
+const size_t OffsetSecondaryLength = 120;
 const size_t OffsetVersion = 122;
 const size_t OffsetMinVersion = 123;
 const size_t OffsetCrc = 124;
@@ -82,6 +83,7 @@ bool readMacBinaryHeader(const Source &file, MacBinaryHeader &result) {
   fields.resourceLength = util::readBE32(header + OffsetResourceLength);
   fields.created = util::readBE32(header + OffsetCreated);
   fields.modified = util::readBE32(header + OffsetModified);
+  fields.secondaryLength = util::readBE16(header + OffsetSecondaryLength);
   fields.version = header[OffsetVersion];
   fields.hasSignature = header[OffsetSignature] == 'm' &&
                         header[OffsetSignature + 1] == 'B' &&
@@ -98,14 +100,20 @@ bool findMacBinaryDataFork(const Source &file, uint64_t &offset,
   if (!readMacBinaryHeader(file, header))
     return false;
 
-  const uint64_t available = file.size() - MacBinaryHeaderSize;
+  // The data fork follows the secondary header, which is padded to a
+  // multiple of 128 bytes.
+  const uint64_t start =
+      MacBinaryHeaderSize + (header.secondaryLength + 127u) / 128 * 128;
+
+  if (start > file.size())
+    return false;
 
   // The resource fork is not used, so it may be cut off; the data fork may
   // not.
-  if (header.dataLength > available)
+  if (header.dataLength > file.size() - start)
     return false;
 
-  offset = MacBinaryHeaderSize;
+  offset = start;
   length = header.dataLength;
   return true;
 }

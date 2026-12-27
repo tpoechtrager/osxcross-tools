@@ -39,7 +39,7 @@ const size_t MacBinaryHeaderSize = 128;
 struct MacBinaryHeader {
   MacBinaryHeader()
       : finderFlags(0), dataLength(0), resourceLength(0), created(0),
-        modified(0), version(0), hasSignature(false) {}
+        modified(0), secondaryLength(0), version(0), hasSignature(false) {}
 
   std::string name;     // the bytes as stored (Mac OS Roman), 1 to 63
   std::string type;     // the four bytes of the file type, as stored
@@ -49,6 +49,7 @@ struct MacBinaryHeader {
   uint64_t resourceLength;
   uint32_t created;     // seconds since 1904-01-01, as stored
   uint32_t modified;
+  uint16_t secondaryLength; // of a secondary header, mostly 0
   uint8_t version;      // 129 (MacBinary II) or 130 (MacBinary III)
   bool hasSignature;    // "mBIN" at offset 102, which MacBinary III has
 };
@@ -62,8 +63,8 @@ const int64_t MacBinaryEpochOffset = 2082844800;
 bool readMacBinaryHeader(const Source &file, MacBinaryHeader &header);
 
 // If 'file' starts with a valid MacBinary header whose data fork is inside
-// the file, sets its offset (always 128) and length and returns true. A fork
-// of length 0 is valid.
+// the file, sets its offset (128, or more after a secondary header) and
+// length and returns true. A fork of length 0 is valid.
 bool findMacBinaryDataFork(const Source &file, uint64_t &offset,
                            uint64_t &length);
 

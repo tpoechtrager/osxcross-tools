@@ -454,8 +454,8 @@ void checkMacBinary(const uint8_t *data, size_t size) {
   uint64_t offset, length;
 
   if (archive::findMacBinaryDataFork(source, offset, length) &&
-      (offset != archive::MacBinaryHeaderSize ||
-       length > size - archive::MacBinaryHeaderSize))
+      (offset < archive::MacBinaryHeaderSize || offset > size ||
+       length > size - offset))
     __builtin_trap();
 }
 

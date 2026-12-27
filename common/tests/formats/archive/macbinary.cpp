@@ -93,6 +93,25 @@ TEST("a header with a wrong CRC, version or layout is not MacBinary") {
   CHECK(!find(noName, offset, length));
 }
 
+TEST("the data fork follows a secondary header") {
+  uint64_t offset = 0, length = 0;
+  Bytes file = header(100, 0, 130, 0xb2b5);
+  file[121] = 200; // padded to 256 bytes
+  file.resize(128 + 256 + 100);
+  REQUIRE(find(file, offset, length));
+  CHECK_EQ(offset, 384u);
+  CHECK_EQ(length, 100u);
+
+  // The data fork, or already the secondary header, is cut off.
+  file.pop_back();
+  CHECK(!find(file, offset, length));
+  Bytes longer = header(100, 0, 130, 0xb923);
+  longer[120] = 0xff;
+  longer[121] = 0xff;
+  longer.resize(4096);
+  CHECK(!find(longer, offset, length));
+}
+
 // The CRC-16 0xe820 is binascii.crc_hqx(header[:124], 0) of the bytes below.
 TEST("readMacBinaryHeader gives the fields of the header") {
   Bytes file(128 + 1000, 0);
