@@ -417,11 +417,18 @@ TEST("create takes the name, size and layout of an APFS volume") {
 
 TEST("names that differ only in case need a case-sensitive volume") {
   const Setup setup;
-  write("src/Hello.txt", "x");
-  CHECK_CONTAINS(failure({"-srcfolder", "src", "-fs", "APFS", "out"}),
+  // Two folders, as the file system of the sources may not tell the names
+  // apart.
+  makeFolder("other");
+  write("other/Hello.txt", "x");
+  CHECK_CONTAINS(failure({"-srcfolder", "src/hello.txt", "-srcfolder",
+                          "other/Hello.txt", "-fs", "APFS", "out"}),
                  "the two names are the same on this volume");
-  create({"-quiet", "-srcfolder", "src", "-fs", "Case-sensitive APFS", "out"});
+  create({"-quiet", "-srcfolder", "src/hello.txt", "-srcfolder",
+          "other/Hello.txt", "-fs", "Case-sensitive APFS", "out"});
   harness::listImage("out.dmg");
+  Volume volume(ut::tmpDir() + "/volume.raw");
+  CHECK_EQ(volume.entries.size(), 2u);
 }
 
 TEST("create with SOURCE_DATE_EPOCH makes the same APFS image again") {
