@@ -30,6 +30,7 @@
 // Touch steps, are done by xc-project-build itself (src/exec/).
 
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -98,8 +99,11 @@ struct Step {
   // the compiler before the build.
   std::string swiftArch;
   // The link or the archive of the step takes Swift objects, of this build
-  // or of a library: what links its product needs the Swift runtime too.
+  // or of a library.
   bool usesSwiftRuntime = false;
+  // The architecture of a static library or relocatable object with Swift
+  // objects that the step makes: what links it needs the Swift runtime.
+  std::string swiftLibraryArch;
   // A line that the log shows before the step, such as Xcode's warning
   // about a script without outputs.
   std::string warning;
@@ -145,8 +149,10 @@ struct BuildContext {
     std::string executablePath; // empty if it has none
   };
   std::map<std::string, ForeignProduct> foreignProducts;
-  // One of those targets has Swift sources or takes Swift objects.
-  bool swiftInDependencies = false;
+  // The files that the products of those targets can be linked by, and the
+  // architectures for which they have Swift objects for what links them.
+  typedef std::map<std::string, std::set<std::string>> Products;
+  Products products;
 };
 
 // The steps of a target. products describes all targets of the project

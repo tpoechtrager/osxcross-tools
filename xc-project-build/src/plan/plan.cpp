@@ -37,6 +37,7 @@
 #include "plan/build-rules.h"
 #include "plan/legacy.h"
 #include "plan/lex-yacc.h"
+#include "plan/link-libraries.h"
 #include "plan/program.h"
 #include "plan/resources.h"
 #include "plan/swift-flags.h"
@@ -1355,6 +1356,26 @@ struct Planner {
     step.dependencyFile = dependencies;
   }
 
+  // What the build copies out of XCFrameworks, and where from, as a link
+  // names the files.
+  std::map<std::string, std::string> getXCFrameworkCopies() const {
+    std::map<std::string, std::string> copies;
+
+    for (const auto &entry : xcframeworks) {
+      std::string product = entry.second.product;
+      std::string source = entry.second.source;
+
+      if (getSuffix(source) == "framework") {
+        product = util::joinPath(product, getStem(product));
+        source = util::joinPath(source, getStem(source));
+      }
+
+      copies[product] = source;
+    }
+
+    return copies;
+  }
+
   // The flags of the files in the Frameworks phase. 'files' receives the
   // paths of the files, as far as they are known: the binary of a
   // framework, the library itself. 'staticOnly' is for libtool, which takes
@@ -1437,23 +1458,6 @@ struct Planner {
     }
 
     return flags;
-  }
-
-  // The libraries among the files that a link names, for
-  // linksSwiftLibrary(). Those of an XCFramework are copies that the build
-  // makes, so the originals stand for them.
-  std::vector<std::string>
-  getSwiftFiles(const std::vector<std::string> &inputs) const {
-    std::vector<std::string> files = inputs;
-
-    for (const auto &entry : xcframeworks) {
-      const std::string &source = entry.second.source;
-      files.push_back(getSuffix(source) == "framework"
-                          ? util::joinPath(source, getStem(source))
-                          : source);
-    }
-
-    return files;
   }
 
   // The files that the options of the link name. A relative path is passed
@@ -1551,13 +1555,18 @@ struct Planner {
       // Xcode 27.3 puts the static libraries before -dependency_info.
       const std::vector<std::string> libraries =
           getLinkedLibraries(inputs, /*staticOnly=*/true);
-      step.usesSwiftRuntime = hasSwift || context.swiftInDependencies ||
-                              linksSwiftLibrary(archTable, libraries,
-                                                getSwiftFiles(inputs));
       step.command.insert(std::find(step.command.begin(), step.command.end(),
                                     "-dependency_info"),
                           libraries.begin(), libraries.end());
       append(step.command, {"-o", output});
+      step.usesSwiftRuntime =
+          hasSwift || linksSwiftLibrary(archTable, arch, /*staticOnly=*/true,
+                                        step.command, context.products,
+                                        getXCFrameworkCopies());
+
+      if (step.usesSwiftRuntime)
+        step.swiftLibraryArch = arch;
+
       addLinkInputs(archTable, inputs);
       step.inputs = inputs;
       step.dependencyFile = getLinkDependencyFile(step.command);
@@ -1647,9 +1656,14 @@ struct Planner {
 
     append(c, {"-o", output});
 
-    if (machOType != "mh_object" &&
-        (hasSwift || context.swiftInDependencies ||
-         linksSwiftLibrary(archTable, c, getSwiftFiles(inputs)))) {
+    const bool swift =
+        hasSwift || linksSwiftLibrary(archTable, arch, /*staticOnly=*/false, c,
+                                      context.products, getXCFrameworkCopies());
+
+    // A relocatable object gets the runtime with what links it.
+    if (swift && machOType == "mh_object") {
+      step.swiftLibraryArch = arch;
+    } else if (swift) {
       const std::vector<std::string> options =
           getSwiftLinkOptions(archTable, arch, hasSwift, c);
       c.insert(c.begin() + static_cast<long>(swiftPosition), options.begin(),

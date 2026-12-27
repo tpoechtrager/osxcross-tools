@@ -128,14 +128,6 @@ std::vector<std::string>
 getSwiftLinkOptions(const settings::Table &archTable, const std::string &arch,
                     bool ownSources, const std::vector<std::string> &command);
 
-// Whether a link takes a static library with Swift objects that this build
-// does not make. command is that of the link, with its -l, -framework and
-// archive arguments, and files are the libraries that it names by path.
-// Libraries below the directories of the build and of the SDK are not read.
-bool linksSwiftLibrary(const settings::Table &table,
-                       const std::vector<std::string> &command,
-                       const std::vector<std::string> &files);
-
 } // namespace plan
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_PLAN_SWIFT_H

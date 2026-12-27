@@ -573,6 +573,36 @@ std::vector<size_t> getAllDependencies(const graph::Graph &targetGraph,
   return dependencies;
 }
 
+// Adds the files that the product of a target can be linked by, with the
+// architectures of the Swift objects that its steps make for others.
+void addProducts(const settings::Table &table,
+                 const std::vector<plan::Step> &steps,
+                 plan::BuildContext::Products &products) {
+  const std::string executable = table.get("EXECUTABLE_PATH");
+
+  if (executable.empty())
+    return;
+
+  std::set<std::string> archs;
+
+  for (const plan::Step &step : steps) {
+    if (!step.swiftLibraryArch.empty())
+      archs.insert(step.swiftLibraryArch);
+  }
+
+  for (const char *setting : {"BUILT_PRODUCTS_DIR", "TARGET_BUILD_DIR"}) {
+    const std::string dir = table.get(setting);
+    products[util::joinPath(dir, executable)].insert(archs.begin(),
+                                                     archs.end());
+
+    // A framework is linked through the link at its top.
+    if (!table.get("WRAPPER_NAME").empty())
+      products[util::joinPath(util::joinPath(dir, table.get("WRAPPER_NAME")),
+                              table.get("EXECUTABLE_NAME"))]
+          .insert(archs.begin(), archs.end());
+  }
+}
+
 // The targets to build with their dependencies, in build order, with
 // their settings and steps. Prints warnings; false after printing an
 // error.
@@ -667,7 +697,7 @@ bool makeTargets(const project::Container &container,
     std::map<const project::Target *, plan::BuildContext::ForeignProduct>
         foreign;
     context.moduleDirs.clear();
-    context.swiftInDependencies = false;
+    context.products.clear();
 
     for (size_t dependency : getAllDependencies(targetGraph, index)) {
       const graph::Node &other = targetGraph.nodes[dependency];
@@ -679,9 +709,8 @@ bool makeTargets(const project::Container &container,
           std::find(dirs.begin(), dirs.end(), dir) == dirs.end())
         dirs.push_back(dir);
 
-      for (const plan::Step &step : targets[positions[dependency]].steps)
-        context.swiftInDependencies |=
-            step.usesSwift || step.usesSwiftRuntime;
+      addProducts(table, targets[positions[dependency]].steps,
+                  context.products);
 
       if (other.project == node.project)
         continue;

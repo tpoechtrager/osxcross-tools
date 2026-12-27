@@ -73,9 +73,9 @@ can read. The compiler checks both in the same run. `SWIFT_ENABLE_LIBRARY_EVOLUT
 The link of a target with Swift sources has the runpath `/usr/lib/swift`, the library directories of the  
 Swift runtime and the module of the target for the debugger, as with Xcode.
 
-A target without Swift sources gets the library directories if it links a Swift library (extension):  
-one of a target that it depends on, or a static library that is not built here and has Swift objects.  
-This covers libraries in the Frameworks phase, XCFrameworks and those that `OTHER_LDFLAGS` names.  
+A target without Swift sources gets the library directories if its link takes a static library with  
+Swift objects for that architecture (extension), one of this build or one from elsewhere.  
+The libraries are those that the linker selects from the arguments of the link.  
 Xcode needs no directories there, as Apple's linker finds the Swift runtime itself.
 
 ## Libraries of the Swift runtime

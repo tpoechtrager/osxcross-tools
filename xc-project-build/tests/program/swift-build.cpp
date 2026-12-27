@@ -228,7 +228,9 @@ TEST("the Swift runtime of the libraries that a target links") {
     ut::Context context(swift ? "Swift" : "C");
     REQUIRE(ut::writeFile(library, header + (swift ? "-lswiftCore" : "-lc")));
     REQUIRE(util::removeTree(dir + "/build"));
-    REQUIRE(build(dir, "vendored", DebugArm64).exitCode == 0);
+    Args vendor = DebugArm64;
+    vendor.push_back("LIBRARY_SEARCH_PATHS=Vendor");
+    REQUIRE(build(dir, "vendored", vendor).exitCode == 0);
     CHECK_EQ(getLink().find(swiftDir) != std::string::npos, swift);
   }
 
@@ -240,6 +242,120 @@ TEST("the Swift runtime of the libraries that a target links") {
   REQUIRE(util::removeTree(dir + "/build"));
   REQUIRE(build(dir, "vendored", args).exitCode == 0);
   CHECK_CONTAINS(getLink(), swiftDir);
+}
+
+// Libraries that the linker takes, however the command names them.
+TEST("the Swift runtime of libraries that the options of a link name") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string header = "!<arch>\n";
+  REQUIRE(ut::writeFile(dir + "/Vendor/libPre.a", header + "-lc"));
+  REQUIRE(ut::writeFile(dir + "/Vendor/libOther.a", header + "__swift5_"));
+  REQUIRE(ut::writeFile(dir + "/Vendor/c/libOther.a", header + "-lc"));
+  REQUIRE(ut::writeFile(dir + "/Vendor/Other.framework/Other",
+                        header + "__swift5_"));
+
+  // Universal files whose x86_64 slice alone, or arm64 slice alone, has
+  // Swift objects.
+  const auto makeUniversal = [](uint32_t swiftCPU) {
+    std::string file;
+    const auto add = [&file](uint32_t value) {
+      for (int shift = 24; shift >= 0; shift -= 8)
+        file += static_cast<char>(value >> shift);
+    };
+
+    add(0xcafebabe);
+    add(2);
+    uint32_t offset = 48;
+
+    for (const uint32_t cpu : {0x1000007u, 0x100000cu}) {
+      for (const uint32_t field : {cpu, 0u, offset, 16u, 0u})
+        add(field);
+
+      offset += 16;
+    }
+
+    for (const uint32_t cpu : {0x1000007u, 0x100000cu}) {
+      std::string slice = cpu == swiftCPU ? "__swift5_" : "-lc";
+      slice.resize(16);
+      file += slice;
+    }
+
+    return file;
+  };
+
+  REQUIRE(ut::writeFile(dir + "/Vendor/libIntel.a", makeUniversal(0x1000007)));
+  REQUIRE(ut::writeFile(dir + "/Vendor/libArm.a", makeUniversal(0x100000c)));
+
+  struct Case {
+    const char *paths, *flags;
+    bool swift;
+  };
+  const Case cases[] = {
+      {"Vendor", "-Wl,-force_load,Vendor/libOther.a", true},
+      {"Vendor", "-Xlinker -force_load -Xlinker Vendor/libOther.a", true},
+      {"", "-L Vendor -lOther", true},
+      {"Vendor", "-F Vendor -framework Other", true},
+      // The first directory with the library wins.
+      {"Vendor/c Vendor", "-lOther", false},
+      {"Vendor Vendor/c", "-lOther", true},
+      {"Vendor", "-lIntel", false},
+      {"Vendor", "-lArm", true},
+  };
+
+  for (const Case &item : cases) {
+    ut::Context context(std::string(item.paths) + " " + item.flags);
+    Args args = DebugArm64;
+    args.push_back(std::string("LIBRARY_SEARCH_PATHS=") + item.paths);
+    args.push_back(std::string("OTHER_LDFLAGS=") + item.flags);
+    REQUIRE(util::removeTree(dir + "/build"));
+    REQUIRE(util::removeTree(harness::toolLog()));
+    REQUIRE(build(dir, "vendored", args).exitCode == 0);
+    CHECK_EQ(harness::readToolLog("clang").find("/swift/macosx -L") !=
+                 std::string::npos,
+             item.swift);
+  }
+}
+
+TEST("the Swift runtime for the architectures that need it") {
+  const std::string dir = harness::copyProject("swift");
+  REQUIRE(ut::writeFile(dir + "/arm.xcconfig",
+                        "EXCLUDED_SOURCE_FILE_NAMES[arch=x86_64] = "
+                        "*.swift *.txt\n"));
+  const Args args = {"-configuration", "Debug", "ARCHS=arm64 x86_64",
+                     "-xcconfig", "arm.xcconfig"};
+  REQUIRE(build(dir, "objcuse", args).exitCode == 0);
+  const std::string log = harness::readToolLog("clang");
+
+  for (const std::string arch : {"arm64", "x86_64"}) {
+    const size_t start = log.find("clang -Xlinker -reproducible -target " +
+                                  arch + "-");
+    REQUIRE(start != std::string::npos);
+    const std::string line = log.substr(start, log.find('\n', start) - start);
+    CHECK_EQ(line.find("/swift/macosx -L") != std::string::npos,
+             arch == "arm64");
+  }
+}
+
+// A static library can get Swift objects from the options of libtool.
+TEST("the Swift runtime of what OTHER_LIBTOOLFLAGS adds to a library") {
+  const std::string dir = harness::copyProject("swift");
+  REQUIRE(ut::writeFile(dir + "/Vendor/libOther.a", "!<arch>\n__swift5_"));
+  // Lib with a C source in place of its Swift sources.
+  const std::string path = dir + "/swift.xcodeproj/project.pbxproj";
+  std::string project = getContent(path);
+  const std::string source = "lastKnownFileType = sourcecode.swift;\n"
+                             "\t\t\tpath = Lib/A.swift;";
+  const size_t at = project.find(source);
+  REQUIRE(at != std::string::npos);
+  project.replace(at, source.size(),
+                  "lastKnownFileType = sourcecode.c.c;\n\t\t\tpath = Lib/A.c;");
+  REQUIRE(ut::writeFile(path, project));
+  REQUIRE(ut::writeFile(dir + "/Lib/A.c", "int lib(void) { return 1; }\n"));
+  Args args = DebugArm64;
+  args.push_back("EXCLUDED_SOURCE_FILE_NAMES=*.swift *.txt");
+  args.push_back("OTHER_LIBTOOLFLAGS=Vendor/libOther.a");
+  REQUIRE(build(dir, "objcuse", args).exitCode == 0);
+  CHECK_CONTAINS(harness::readToolLog("clang"), "/swift/macosx -L");
 }
 
 TEST("a link of Swift that loads a library from @rpath") {

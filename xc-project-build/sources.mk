@@ -22,6 +22,7 @@ LIB_SRCS = \
   plan/build-rules.cpp \
   plan/legacy.cpp \
   plan/lex-yacc.cpp \
+  plan/link-libraries.cpp \
   plan/plan.cpp \
   plan/program.cpp \
   plan/swift.cpp \
