@@ -119,3 +119,11 @@ TEST("a document that is no PackageInfo is refused") {
 
   CHECK(package::readPackageInfo(bytes("<pkg-info/>"), info, error));
 }
+
+TEST("a PackageInfo that cannot be read again is not written") {
+  package::PackageInfo info;
+  info.identifier = std::string(package::MaxPackageInfoSize, 'a');
+  std::string document, error;
+  CHECK(!package::writePackageInfo(info, document, error));
+  CHECK_CONTAINS(error, "would have more than");
+}

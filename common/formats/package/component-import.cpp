@@ -19,6 +19,7 @@
 #include "common/formats/archive/xar-data.h"
 #include "common/formats/archive/xar-member.h"
 #include "common/formats/compress/sink.h"
+#include "common/formats/package/tree.h"
 
 namespace package {
 
@@ -74,6 +75,19 @@ void relink(xml::Element &element,
   }
 }
 
+// Whether the member 'name' is a file with data, as such or as a hard link to
+// one.
+bool isFile(const archive::XarReader &reader, const std::string &name) {
+  const archive::XarFile *file = reader.find(name);
+  std::string ignored;
+
+  if (file && file->type == "hardlink")
+    file = archive::findStrictLinkData(reader, *file, ignored);
+
+  return file && (file->type == "file" || file->type == "hardlink") &&
+         file->hasData;
+}
+
 } // unnamed namespace
 
 bool readComponentPackageInfo(const std::string &path, PackageInfo &info,
@@ -124,9 +138,12 @@ bool ImportedComponent::checkMembers(std::string &error) const {
   const archive::MemberChecks checks;
 
   for (const archive::XarFile &file : reader.files()) {
-    const std::string name = file.path.substr(file.path.find_last_of('/') + 1);
-    if (name == "." || name == "..") {
-      error = "it has a member with the name '" + name + "'";
+    // The name goes into the product as it is, below the folder of the
+    // component.
+    if (file.name == "." || file.name == ".." ||
+        file.name.find('/') != std::string::npos) {
+      error = "it has a member with the name '" + printablePath(file.name) +
+              "'";
       return false;
     }
 
@@ -156,10 +173,10 @@ bool ImportedComponent::checkMembers(std::string &error) const {
     }
   }
 
-  if (info.hasPayload &&
-      (!reader.find("Bom") ||
-       !reader.find(info.largeSegmented ? "LargeSegmentedPayload"
-                                        : "Payload"))) {
+  const char *payload =
+      info.largeSegmented ? "LargeSegmentedPayload" : "Payload";
+
+  if (info.hasPayload && (!isFile(reader, "Bom") || !isFile(reader, payload))) {
     error = "it names a payload but has no Bom or Payload";
     return false;
   }

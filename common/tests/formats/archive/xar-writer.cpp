@@ -171,3 +171,28 @@ TEST("formatXarTime writes a time in UTC") {
   CHECK_EQ(archive::formatXarTime(0), "1970-01-01T00:00:00");
   CHECK_EQ(archive::formatXarTime(1700000000), "2023-11-14T22:13:20");
 }
+
+TEST("XarWriter refuses a table that XarReader cannot take") {
+  xml::Element inner;
+  bool hasInner = false;
+
+  for (unsigned i = 0; i <= archive::MaxXarDepth; ++i) {
+    xml::Element file = archive::makeXarElement("file");
+    file.children.push_back(archive::makeXarElement("name", "d"));
+
+    if (hasInner)
+      file.children.push_back(inner);
+
+    inner = file;
+    hasInner = true;
+  }
+
+  xml::Element toc = archive::makeXarElement("toc");
+  toc.children.push_back(inner);
+  xml::Element xar = archive::makeXarElement("xar");
+  xar.children.push_back(toc);
+  archive::XarWriter writer;
+  std::string error;
+  CHECK(!writer.prepare(xar, "2026-01-02T03:04:05", error));
+  CHECK_CONTAINS(error, "nested too deep");
+}

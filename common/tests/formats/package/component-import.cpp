@@ -173,3 +173,21 @@ TEST("a component with missing, doubled or damaged members is refused") {
            "the sha1 of 'x' does not match the table of contents: the file "
            "is damaged");
 }
+
+TEST("names with separators and members of the wrong kind are refused") {
+  const std::string info = makeInfo("org.example.t", false);
+  CHECK_EQ(importError(infoElement(info) +
+                           harness::makeFileElement("2", "../outside",
+                                                    info.size(), "a"),
+                       info + "a"),
+           "it has a member with the name '../outside'");
+
+  const std::string payload = makeInfo("org.example.t", true);
+  CHECK_EQ(importError(infoElement(payload) +
+                           "<file id=\"2\"><name>Bom</name>"
+                           "<type>directory</type></file>"
+                           "<file id=\"3\"><name>Payload</name>"
+                           "<type>directory</type></file>",
+                       payload),
+           "it names a payload but has no Bom or Payload");
+}

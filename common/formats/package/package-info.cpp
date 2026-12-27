@@ -212,6 +212,13 @@ bool writePackageInfo(const PackageInfo &info, std::string &document,
 
   // Apple ends the file without a line feed.
   text.pop_back();
+
+  if (text.size() > MaxPackageInfoSize) {
+    error = "the PackageInfo would have more than " +
+            std::to_string(MaxPackageInfoSize) + " bytes";
+    return false;
+  }
+
   document.swap(text);
   return true;
 }

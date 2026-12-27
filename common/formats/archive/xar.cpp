@@ -355,6 +355,7 @@ bool readFiles(const xml::Element &parent, const std::string &prefix,
       return false;
     }
 
+    file.name = text;
     file.path = prefix.empty() ? text : prefix + "/" + text;
     node.attribute("id", file.id);
 

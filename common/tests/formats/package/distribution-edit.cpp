@@ -192,4 +192,16 @@ TEST("documents that are not taken") {
                  "not supported");
   CHECK_CONTAINS(readError("<installer-gui-script>\x01</installer-gui-script>"),
                  "no text");
+
+  // Entities that attributes would expand past the limit.
+  std::string references;
+
+  for (int i = 0; i < 20000; ++i)
+    references += "&e;";
+
+  CHECK_CONTAINS(readError("<!DOCTYPE a [<!ENTITY e \"" +
+                           std::string(1000, 'x') +
+                           "\">]><installer-gui-script a=\"" + references +
+                           "\"/>"),
+                 "too much text");
 }

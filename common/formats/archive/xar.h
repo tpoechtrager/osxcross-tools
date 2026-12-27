@@ -62,6 +62,7 @@ struct XarFile {
         offset(0), length(0), size(0) {}
 
   std::string id;
+  std::string name; // decoded, as the table has it
   // The names of the directories and of the file, joined with '/'.
   std::string path;
   std::string type; // "file", "directory", "symlink", "hardlink", ...

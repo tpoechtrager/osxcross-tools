@@ -395,6 +395,24 @@ bool SuppliedDistribution::read(const std::string &text, std::string &error) {
       return false;
   }
 
+  // The scanner expands the entities of a value at once, so the sum of all
+  // of them is bounded before that.
+  size_t expanded = 0;
+
+  for (const auto &entity : settings.entities) {
+    const std::string reference = "&" + entity.first + ";";
+
+    for (size_t at = document.find(reference); at != std::string::npos;
+         at = document.find(reference, at + reference.size())) {
+      expanded += entity.second.size();
+
+      if (expanded > MaxTextSize) {
+        error = "it has too much text";
+        return false;
+      }
+    }
+  }
+
   if (!readTree(settings, error))
     return false;
 

@@ -92,6 +92,36 @@ uint64_t getCmsSlot(const XarSignSettings &settings) {
   return settings.timestamper ? CmsSlotSizeStamped : CmsSlotSize;
 }
 
+// The limits of XarReader for the <file> elements below 'parent', whose path
+// has 'prefix' bytes. 'pathBytes' counts the lengths of the paths.
+bool checkFiles(const xml::Element &parent, uint64_t prefix, unsigned depth,
+                uint64_t &pathBytes, std::string &error) {
+  if (depth > MaxXarDepth) {
+    error = "the package would have directories nested too deep";
+    return false;
+  }
+
+  for (const xml::Element &node : parent.children) {
+    if (node.name != "file")
+      continue;
+
+    const xml::Element *name = node.findChild("name");
+    const uint64_t path = prefix + (prefix ? 1 : 0) +
+                          (name ? name->text.size() : 0);
+    pathBytes += path;
+
+    if (pathBytes > MaxXarPathBytes) {
+      error = "the paths of the members of the package would be too long";
+      return false;
+    }
+
+    if (!checkFiles(node, path, depth + 1, pathBytes, error))
+      return false;
+  }
+
+  return true;
+}
+
 // Counts what goes through, so that a range with more or less bytes than were
 // reserved is an error.
 class CountingSink : public compress::Sink {
@@ -237,6 +267,11 @@ bool XarWriter::prepare(xml::Element root, const std::string &creationTime,
     error = "the table of contents has no <toc>";
     return false;
   }
+
+  uint64_t pathBytes = 0;
+
+  if (!checkFiles(*toc, 0, 0, pathBytes, error))
+    return false;
 
   xml::Element checksum = makeXarElement("checksum");
   checksum.attributes.push_back({"style", "sha1"});

@@ -14,6 +14,7 @@
 #include "common/formats/archive/xar-data.h"
 
 #include <algorithm>
+#include <set>
 #include <vector>
 
 #include "common/base/util/text.h"
@@ -75,6 +76,20 @@ bool collectPieces(xml::Element &element, std::vector<Piece> &pieces,
         checksum->attribute("style", piece.checksumStyle);
         piece.checksumStyle = util::asciiLower(piece.checksumStyle);
         piece.checksum = util::asciiLower(checksum->trimmedText());
+      }
+
+      // A second one would not be rewritten, and a reader may take it.
+      std::set<std::string> fields;
+
+      for (const xml::Element &field : child.children) {
+        if ((field.name == "offset" || field.name == "length" ||
+             field.name == "size" || field.name == "archived-checksum" ||
+             field.name == "extracted-checksum") &&
+            !fields.insert(field.name).second) {
+          error = "the table of contents has an element <" + child.name +
+                  "> with <" + field.name + "> twice";
+          return false;
+        }
       }
 
       if ((child.name != "data" && child.name != "ea") || length == nullptr ||

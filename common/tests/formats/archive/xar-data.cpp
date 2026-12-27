@@ -73,6 +73,19 @@ TEST("data is checked and moved in the order of the old heap") {
   CHECK_EQ(reader.find("b")->offset, 23u);
 }
 
+TEST("a range with two offsets or checksums is refused") {
+  for (const char *extra :
+       {"<offset>0</offset>", "<length>1</length>",
+        "<archived-checksum style=\"sha1\">0</archived-checksum>"}) {
+    ut::Context context(extra);
+    std::string element = harness::makeFileElement("1", "a", 0, "x");
+    element.insert(element.find("</data>"), extra);
+    Table table(element, "x");
+    REQUIRE(table.valid);
+    CHECK_CONTAINS(checkError(table), "> twice");
+  }
+}
+
 TEST("overlapping, outside and damaged data is refused") {
   Table overlap(harness::makeFileElement("1", "a", 0, "abc") +
                     harness::makeFileElement("2", "b", 2, "cd"),
