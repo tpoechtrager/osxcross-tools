@@ -25,6 +25,9 @@ constexpr int Attempts = 3;
 constexpr int TimeoutSeconds = 10 * 60;
 constexpr int StallSeconds = 60;
 constexpr uint64_t MaxSize = 64 << 20;
+// About 200 MB of memory. The log has less than ten values for each file and
+// each issue.
+constexpr size_t MaxValues = 2000000;
 
 // The address is signed. No login is sent to it.
 bool download(const http::URL &address, const Log &log, json::Value &content,
@@ -48,8 +51,9 @@ bool download(const http::URL &address, const Log &log, json::Value &content,
     return false;
   }
 
-  if (!json::parse(util::toString(response.body), content)) {
-    failure.text = address.host + ": the log is not JSON";
+  if (!json::parse(util::toString(response.body), content, MaxValues)) {
+    failure.text = address.host + ": the log is not JSON or has more than " +
+                   std::to_string(MaxValues) + " values";
     return false;
   }
 

@@ -53,7 +53,8 @@
 # few letters, which are in many other texts).
 # Of "logs": http (an address without TLS).
 # Of "upload": cut (closes the connection after a part of the file).
-# Of "logfile": expired (403 as S3 does for an old address).
+# Of "logfile": expired (403 as S3 does for an old address), long (an issue for
+# each of 50000 files), zeros (a small text with very many values).
 #
 # <dir>/clock can have a number of seconds to add to the clock of the server.
 #
@@ -351,8 +352,17 @@ class Server:
         if answer == "expired":
             raise Refused(403, s3Error("AccessDenied",
                                        "Request has expired"))
+        issues = b""
+        if answer == "long":
+            issues = b"".join(
+                b'{"severity": "warning", "code": null, "path": "a.zip/%d", '
+                b'"message": "The signature is old.", "docUrl": null, '
+                b'"architecture": "arm64"}, ' % i for i in range(50000))
+        if answer == "zeros":
+            issues = b"0," * 3000000
         return (b'{"logFormatVersion": 1, "jobId": "' + ID.encode() +
-                b'", "status": "Invalid", "issues": [{"severity": "error", '
+                b'", "status": "Invalid", "issues": [' + issues +
+                b'{"severity": "error", '
                 b'"path": "a/\xc3\xa9", "code": null}]}')
 
     def getEndpoint(self, request):

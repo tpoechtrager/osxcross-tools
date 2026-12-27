@@ -59,6 +59,14 @@ TEST("log") {
   CHECK_CONTAINS(result.err, "notarytool: cannot write ");
 }
 
+TEST("a log of many files") {
+  harness::NotaryService service({"logfile=long"});
+  const harness::Result result = service.run({"log", harness::SubmissionID});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "\"path\": \"a.zip/49999\",\n");
+  CHECK_CONTAINS(result.out, "\"path\": \"a/\u00e9\",\n");
+}
+
 TEST("the address of the log expires") {
   harness::NotaryService service({"logfile=expired,500,ok"});
   CHECK_EQ(service.run({"log", harness::SubmissionID}).out, Log);
@@ -78,6 +86,7 @@ TEST("logs that cannot be read") {
       {"logfile=expired", "log.example.com: cannot get the log (status 403)"},
       {"logfile=redirect", "log.example.com: cannot get the log (status 307)"},
       {"logfile=broken", "log.example.com: the log is not JSON"},
+      {"logfile=zeros", "the log is not JSON or has more than 2000000 values"},
       {"logfile=huge", "log.example.com: "},
       {"logfile=lost", "log.example.com: "},
   };
