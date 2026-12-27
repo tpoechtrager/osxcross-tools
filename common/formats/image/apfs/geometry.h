@@ -26,9 +26,15 @@ namespace apfs {
 // 2 TiB. The space manager of a larger container needs more than one block.
 const uint64_t MaxContainerBlocks = 1ull << 29;
 
+// A chunk has the blocks of one bitmap block.
+const uint32_t BlocksPerChunk = 32768;
+const uint32_t ChunksPerCib = 126;
+// The ip bitmap ring has room for this many versions of the bitmap.
+const uint32_t IpBitmapVersions = 16;
+
 struct Geometry {
   uint64_t blocks; // of the container
-  uint64_t chunks; // of 32768 blocks
+  uint64_t chunks; // of BlocksPerChunk blocks
   uint32_t cibs;   // chunk info blocks
   uint32_t cabs;   // cib address blocks
   uint64_t ipBlocks; // of the internal pool
