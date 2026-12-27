@@ -43,6 +43,8 @@ newTree() {
     cp "$repo/common/base/util/build-info.h" \
       "$repo/common/base/util/build-info.cpp" "$1/common/base/util/" &&
     cp "$repo/.gitattributes" "$1/" || exit 1
+  # In a copy made by git archive, build-commit already names a commit.
+  printf '$Format:%%H$\n' > "$1/common/build-commit" || exit 1
   cat > "$1/main.cpp" <<'END'
 #include <iostream>
 

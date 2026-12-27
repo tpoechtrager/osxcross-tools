@@ -53,6 +53,8 @@ mkdir -p "$src" "$work/isys" "$work/ldflags" || exit 1
   done
   tar -cf - --exclude=obj --exclude=obj-coverage --exclude=__pycache__ $list
 ) | (cd "$src" && tar -xf -) || exit 1
+# In a copy made by git archive, build-commit already names a commit.
+printf '$Format:%%H$\n' > "$src/common/build-commit" || exit 1
 
 # The compiler of the builds. As "cxx" it runs the real compiler. The file
 # <work>/version adds a line to the output of --version, and the file
