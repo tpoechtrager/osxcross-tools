@@ -54,7 +54,8 @@ struct ExternalProduct {
   enum Type {
     NIB,         // a file, or a directory with NIB files
     STORYBOARDC, // a directory
-    PLIST        // a property list with a dictionary
+    PLIST,       // a property list with a dictionary
+    TREE         // a directory, whose files are all published; may be empty
   };
 
   std::string staged; // where the program writes it
@@ -76,6 +77,9 @@ struct ExternalRun {
   std::string manifest;
   // PATH without relative entries and directories of the project.
   std::string searchPath;
+  // Gets the lines of the output that name what the program left out, which
+  // a later build that does not run the step shows again; empty for none.
+  std::string leftOut;
 };
 
 struct Step {

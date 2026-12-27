@@ -107,6 +107,16 @@ bool checkProduct(const plan::ExternalProduct &product,
     return false;
   };
 
+  if (product.type == plan::ExternalProduct::TREE) {
+    std::string bad;
+
+    if (type != platform::FILE_DIRECTORY)
+      return wrong(path, "a directory");
+
+    return listFiles(path, std::string(), files, bad) ||
+           wrong(bad, "a file or directory");
+  }
+
   if (type == platform::FILE_NONE || (type == platform::FILE_REGULAR &&
                                       isEmptyFile(path)))
     return missing(path);
@@ -308,6 +318,9 @@ bool prepareExternalRun(const plan::Step &step, const std::string &tempDir,
     return false;
   }
 
+  if (!run.leftOut.empty())
+    platform::removeFile(run.leftOut);
+
   if (!util::removeTree(run.scratch) ||
       !util::makeDirectories(run.stagedRoot)) {
     error = "unable to empty '" + run.scratch + "': " +
@@ -319,6 +332,29 @@ bool prepareExternalRun(const plan::Step &step, const std::string &tempDir,
     util::makeDirectories(util::getDirName(product.staged));
 
   return true;
+}
+
+// "warning: Left out: ..." lines and the line with their number.
+void writeLeftOut(const std::string &path, const std::string &output) {
+  std::string lines;
+
+  for (size_t start = 0; start < output.size();) {
+    size_t end = output.find('\n', start);
+
+    if (end == std::string::npos)
+      end = output.size();
+
+    const std::string line = output.substr(start, end - start);
+
+    if (line.find("Left out: ") != std::string::npos ||
+        util::endsWith(line, " left out."))
+      lines += line + "\n";
+
+    start = end + 1;
+  }
+
+  if (!lines.empty())
+    util::writeFile(path, util::toBytes(lines));
 }
 
 bool finishExternalRun(const plan::Step &step, std::string &error) {

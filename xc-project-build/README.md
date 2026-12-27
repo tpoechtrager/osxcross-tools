@@ -129,7 +129,8 @@ OSXCross has an `xcodebuild` of its own, which only answers questions about the 
 ## Limits
 
 - **Languages:** a target with Metal or `mig` (`.defs`) files cannot be built.
-- **Resources:** asset catalogs are not compiled, so an app cannot use them. Only their app icon works.  
+- **Resources:** asset catalogs are compiled only with an `actool`, such as [actool](../actool/README.md)  
+  in `PATH` or named by `ACTOOL` (extension). Without one, only their app icon works.  
   Storyboards and `.xib` files need an installed `ibtool`, see [Interface files](docs/external-tools.md).
 - **Tests:** unit test bundles are built, but not run.
 

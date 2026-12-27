@@ -38,6 +38,9 @@ struct InterfaceFile {
   std::vector<std::pair<std::string, std::string>> strings;
 };
 
+// The --target-device values of a target, as Xcode passes them.
+std::vector<std::string> getTargetDevices(const settings::Table &table);
+
 // True for the platforms whose ibtool command lines are known: macOS,
 // including Mac Catalyst, and iOS with its simulator.
 bool hasInterfaceCompiler(const settings::Table &table);

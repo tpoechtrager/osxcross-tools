@@ -104,7 +104,9 @@ Run the build if the project has sources that scripts generate.
 
 | Variable | Effect |
 |---|---|
+| `ACTOOL=<path>` (extension) | Compile [asset catalogs](status.md) with this `actool` instead of the one in `PATH`. Empty: with none. |
 | `CODESIGN=<path>` (extension) | Use this `codesign` instead of the one in `PATH`. |
+| `OSXCROSS_TOOLS_XC_PROJECT_BUILD_STRICT_ASSET_CATALOGS=YES` (extension) | Fail for content of an asset catalog that `actool` of these tools does not support, instead of leaving it out. Also a build setting. |
 | `OSXCROSS_TOOLS_XC_PROJECT_BUILD_EXTERNAL_TOOLS=YES` or `NO` (extension) | Compile [interface files](external-tools.md) with an installed `ibtool`, or never. Also a build setting; the command line wins. |
 | `OSXCROSS_TOOLS_XC_PROJECT_BUILD_PROVISIONING_PROFILES=<paths>` (extension) | More [provisioning profiles](signing.md#provisioning-profiles). |
 | `OSXCROSS_TOOLS_XC_PROJECT_BUILD_TIMESTAMP=none` (extension) | Sign without a timestamp from Apple in an export. |

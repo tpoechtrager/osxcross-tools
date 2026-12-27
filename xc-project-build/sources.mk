@@ -19,6 +19,7 @@ LIB_SRCS = \
   graph/header-maps.cpp \
   plan/flags.cpp \
   plan/analyze.cpp \
+  plan/asset-catalogs.cpp \
   plan/build-rules.cpp \
   plan/compiler-query.cpp \
   plan/external-tools.cpp \

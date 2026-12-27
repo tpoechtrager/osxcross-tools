@@ -33,6 +33,7 @@
 #include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
+#include "plan/asset-catalogs.h"
 #include "plan/interface-builder.h"
 #include "plan/analyze.h"
 #include "plan/build-rules.h"
@@ -382,6 +383,12 @@ struct Planner {
   std::set<std::string> madeDirs;
   // The property list with the Info.plist keys of the app icon.
   std::string appIconPlist;
+  // The asset catalogs that one actool call compiles, and the program,
+  // which is looked up once.
+  std::vector<std::string> assetCatalogs;
+  std::string assetCatalogFolder;
+  ExternalProgram assetCompiler;
+  bool assetCompilerKnown = false;
   // The settings and values of getProgram() that were reported.
   std::set<std::string> missingPrograms;
   // Folders of the product that something is copied into.
@@ -2689,8 +2696,14 @@ struct Planner {
       return;
     }
 
-    if (util::endsWith(source, ".xcassets"))
+    if (util::endsWith(source, ".xcassets")) {
+      if (compilesAssetCatalogs()) {
+        takeAssetCatalog(source, folder);
+        return;
+      }
+
       takeAppIcon(source, folder);
+    }
 
     if (!copyPropertyList(source, dir))
       addCopy("CpResource", source, dir, /*phase=*/false, /*framework=*/false);
@@ -2774,6 +2787,64 @@ struct Planner {
 
     step.outputs = getIconOutputs(selection, name, folder);
     step.outputs.push_back(appIconPlist);
+  }
+
+  // Without an actool, only the app icon is taken from a catalog, and the
+  // catalog is copied.
+  const ExternalProgram &getAssetCompiler() {
+    if (assetCompilerKnown || !context.external || !hasAssetCompiler(table))
+      return assetCompiler;
+
+    assetCompilerKnown = true;
+    std::vector<std::string> notes;
+    assetCompiler = context.external->findAssetCompiler(table, notes);
+
+    for (const std::string &note : notes) {
+      if (context.external->isFirstTime(note))
+        warn(note);
+    }
+
+    return assetCompiler;
+  }
+
+  bool compilesAssetCatalogs() {
+    const ExternalProgram::Status status = getAssetCompiler().status;
+    return status == ExternalProgram::FOUND ||
+           status == ExternalProgram::INVALID;
+  }
+
+  void takeAssetCatalog(const std::string &catalog,
+                        const std::string &folder) {
+    if (std::find(assetCatalogs.begin(), assetCatalogs.end(), catalog) ==
+        assetCatalogs.end())
+      assetCatalogs.push_back(catalog);
+
+    assetCatalogFolder = folder;
+  }
+
+  void compileAssetCatalogs() {
+    if (assetCatalogs.empty())
+      return;
+
+    const ExternalProgram &program = getAssetCompiler();
+
+    if (program.status == ExternalProgram::INVALID) {
+      addStep("CompileAssetCatalog", getTitlePath(assetCatalogFolder)).error =
+          program.error;
+      return;
+    }
+
+    std::string appIcon;
+
+    if (util::startsWith(table.get("PRODUCT_TYPE"),
+                         "com.apple.product-type.application"))
+      appIcon = table.get("ASSETCATALOG_COMPILER_APPICON_NAME");
+
+    appIconPlist = util::joinPath(table.get("TARGET_TEMP_DIR"),
+                                  "external/assets/partial.plist");
+    steps.push_back(planAssetCatalogs(assetCatalogs, table, program,
+                                      assetCatalogFolder, appIcon,
+                                      appIconPlist));
   }
 
   static bool isInterfaceType(const std::string &type) {
@@ -4503,6 +4574,10 @@ struct Planner {
         if (interface && compilesInterfaces())
           continue;
 
+        if (!sources && type == "folder.assetcatalog" &&
+            compilesAssetCatalogs())
+          continue;
+
         if (needsOtherTool(type) || suffix == "icon" ||
             suffix == "rcproject") {
           std::string how =
@@ -5016,6 +5091,7 @@ struct Planner {
     }
 
     linkStoryboards(phases);
+    compileAssetCatalogs();
     warnOfExternalProgram();
     copyModuleMaps();
     processInfoPlist();

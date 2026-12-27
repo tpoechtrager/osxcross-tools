@@ -57,6 +57,7 @@ struct ExternalProgram {
   std::string identity;             // changes if the program does
   std::string searchPath;           // PATH for the program
   std::string error;                // why it cannot be used (INVALID)
+  bool isOurs = false;              // actool: the one of these tools
 };
 
 // Finds the programs of the targets of one invocation. It caches what xcrun
@@ -78,12 +79,18 @@ public:
   std::string findAvailable(const ExternalTool &tool,
                             const settings::Table &table);
 
+  // actool, which needs no switch: the program that the environment variable
+  // ACTOOL names, else the first actool in PATH. OFF if ACTOOL is empty.
+  ExternalProgram findAssetCompiler(const settings::Table &table,
+                                    std::vector<std::string> &notes);
+
   // True the first time it is called with the key.
   bool isFirstTime(const std::string &key);
 
 private:
   bool enabled;
   std::map<std::string, std::string> xcrunResults;
+  std::map<std::string, bool> ownPrograms; // by path
   std::set<std::string> seen;
 
   std::vector<std::string> getForbidden(const settings::Table &table) const;

@@ -58,34 +58,6 @@ std::vector<std::string> getFamilies(const settings::Table &table) {
   return entries;
 }
 
-std::vector<std::string> getDevices(const settings::Table &table) {
-  const std::vector<std::string> families = getFamilies(table);
-
-  // 6 in the families of a Mac Catalyst app is the Mac idiom.
-  if (isMacCatalyst(table)) {
-    const bool mac = std::find(families.begin(), families.end(), "6") !=
-                     families.end();
-    return {mac ? "mac" : "ipad"};
-  }
-
-  if (table.get("PLATFORM_NAME") == "macosx")
-    return {"mac"};
-
-  std::vector<std::string> devices;
-
-  for (const std::string &family : families) {
-    if (family == "1")
-      devices.push_back("iphone");
-    else if (family == "2")
-      devices.push_back("ipad");
-  }
-
-  if (devices.empty())
-    devices.push_back("iphone");
-
-  return devices;
-}
-
 // The suffixes of the IBC_ and IBSC_ settings that are passed on.
 const char *const PassedSettings[] = {
     "ERRORS",     "WARNINGS",    "NOTICES",
@@ -134,7 +106,7 @@ std::vector<std::string> getOptions(const settings::Table &table,
       command.push_back("--auto-activate-custom-fonts");
   }
 
-  for (const std::string &device : getDevices(table))
+  for (const std::string &device : getTargetDevices(table))
     command.insert(command.end(), {"--target-device", device});
 
   const bool mac =
@@ -178,6 +150,34 @@ std::vector<std::string> getStringNames(const InterfaceFile &file) {
 }
 
 } // unnamed namespace
+
+std::vector<std::string> getTargetDevices(const settings::Table &table) {
+  const std::vector<std::string> families = getFamilies(table);
+
+  // 6 in the families of a Mac Catalyst app is the Mac idiom.
+  if (isMacCatalyst(table)) {
+    const bool mac = std::find(families.begin(), families.end(), "6") !=
+                     families.end();
+    return {mac ? "mac" : "ipad"};
+  }
+
+  if (table.get("PLATFORM_NAME") == "macosx")
+    return {"mac"};
+
+  std::vector<std::string> devices;
+
+  for (const std::string &family : families) {
+    if (family == "1")
+      devices.push_back("iphone");
+    else if (family == "2")
+      devices.push_back("ipad");
+  }
+
+  if (devices.empty())
+    devices.push_back("iphone");
+
+  return devices;
+}
 
 bool hasInterfaceCompiler(const settings::Table &table) {
   const std::string platform = table.get("PLATFORM_NAME");

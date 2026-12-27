@@ -28,7 +28,8 @@ namespace harness {
 // Runs xc-project-build with the arguments in dir (default: the temporary
 // directory of the test); 'env' adds "NAME=value" entries to a minimal
 // environment of PATH=/usr/bin:/bin, HOME=<the temporary directory>,
-// USER=tester and OSXCROSS_TOOLS_XC_PROJECT_BUILD_EXTERNAL_TOOLS=NO, or
+// USER=tester, OSXCROSS_TOOLS_XC_PROJECT_BUILD_EXTERNAL_TOOLS=NO and
+// ACTOOL= (no asset compiler), or
 // replaces them. 'program' is the path to run instead of
 // programPath().
 ut::RunResult runProgram(const std::vector<std::string> &args,

@@ -35,7 +35,7 @@ ut::RunResult runProgram(const std::vector<std::string> &args,
   // compile.
   std::vector<std::string> environment = {
       "PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir(), "USER=tester",
-      "OSXCROSS_TOOLS_XC_PROJECT_BUILD_EXTERNAL_TOOLS=NO"};
+      "OSXCROSS_TOOLS_XC_PROJECT_BUILD_EXTERNAL_TOOLS=NO", "ACTOOL="};
 
   // The sanitizers of the test build report through the same variables.
   for (const char *name : {"ASAN_OPTIONS", "UBSAN_OPTIONS"}) {

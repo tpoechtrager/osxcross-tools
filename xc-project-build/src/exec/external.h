@@ -36,6 +36,10 @@ bool isReallyIn(const std::string &path, const std::string &dir);
 bool prepareExternalRun(const plan::Step &step, const std::string &tempDir,
                         std::string &error);
 
+// Keeps the lines of the output that name what was left out, in
+// plan::ExternalRun::leftOut.
+void writeLeftOut(const std::string &path, const std::string &output);
+
 // After a run that ended with 0: checks what the program wrote and publishes
 // it. Nothing is published if a check fails.
 bool finishExternalRun(const plan::Step &step, std::string &error);

@@ -14,6 +14,9 @@
 // String catalogs and app icons in a build (plan/resources.h). The files and
 // the Info.plist keys are those of Xcode 27.3 for such a project.
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <string>
 #include <vector>
 
@@ -191,4 +194,96 @@ TEST("a string catalog that is not valid stops the build") {
   CHECK_CONTAINS(result.out,
                  "Text.xcstrings: Missing required key 'sourceLanguage'");
   CHECK_NOT_CONTAINS(result.out, "CompileC");
+}
+
+namespace {
+
+// An actool that writes Assets.car and a partial Info.plist, and says that it
+// left something out. 'version' goes into the answer to --version.
+std::string writeAssetCompiler(const std::string &version) {
+  const std::string path = ut::tmpDir() + "/actool";
+  REQUIRE(ut::writeFile(
+      path, "#!/bin/sh\n"
+            "if [ \"$1\" = --version ]; then echo '" + version + "'; exit; fi\n"
+            "out= plist=\n"
+            "while [ $# -gt 0 ]; do\n"
+            "  case $1 in\n"
+            "    --compile) out=$2; shift ;;\n"
+            "    --output-partial-info-plist) plist=$2; shift ;;\n"
+            "  esac\n"
+            "  shift\n"
+            "done\n"
+            "echo car > \"$out/Assets.car\"\n"
+            "echo '<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>"
+            "<key>CFBundleIconName</key><string>FromActool</string>"
+            "</dict></plist>' > \"$plist\"\n"
+            "echo '/x.xcassets: warning: Left out: a thing.'\n"
+            "echo 'actool: warning: 1 item was left out.'\n"));
+  REQUIRE(chmod(path.c_str(), 0755) == 0);
+  return path;
+}
+
+ut::RunResult buildWithActool(const std::string &dir, const std::string &actool,
+                              std::vector<std::string> args = {
+                                  "-alltargets"}) {
+  return harness::runProgram(
+      args, dir,
+      {"PATH=" + harness::makeFakeToolchain() + ":/usr/bin:/bin",
+       "ACTOOL=" + actool});
+}
+
+} // unnamed namespace
+
+TEST("asset catalogs are compiled by actool") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  const std::string actool =
+      writeAssetCompiler("<key>osxcross-version</key>");
+  ut::RunResult result = buildWithActool(dir, actool);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "CompileAssetCatalog ");
+  CHECK_CONTAINS(result.out, "--platform macosx --target-device mac ");
+  CHECK_CONTAINS(result.out, " --skip-unsupported");
+  CHECK_NOT_CONTAINS(result.out, "folder.assetcatalog is not");
+  const std::string app = dir + "/build/Release/app.app/Contents";
+  CHECK(ut::pathExists(app + "/Resources/Assets.car"));
+  CHECK(!ut::pathExists(app + "/Resources/Assets.xcassets"));
+  const plist::Value info = readPlist(app + "/Info.plist");
+  CHECK_EQ(info["CFBundleIconName"].string, "FromActool");
+
+  // The step does not run again, and what was left out is named again.
+  result = buildWithActool(dir, actool);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_NOT_CONTAINS(result.out, "CompileAssetCatalog ");
+  CHECK_CONTAINS(result.out, "Left out: a thing.\n");
+  CHECK_CONTAINS(result.out, "1 item was left out.\n");
+
+  // A new file in a catalog is an input.
+  REQUIRE(ut::writeFile(dir + "/Assets.xcassets/new", "x"));
+  result = buildWithActool(dir, actool);
+  CHECK_CONTAINS(result.out, "CompileAssetCatalog ");
+
+  // A file of actool that is gone is made again.
+  REQUIRE(unlink((app + "/Resources/Assets.car").c_str()) == 0);
+  result = buildWithActool(dir, actool);
+  CHECK(ut::pathExists(app + "/Resources/Assets.car"));
+}
+
+TEST("actool is strict when the setting or the program says so") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  ut::RunResult result = buildWithActool(
+      dir, writeAssetCompiler("<key>osxcross-version</key>"),
+      {"-alltargets",
+       "OSXCROSS_TOOLS_XC_PROJECT_BUILD_STRICT_ASSET_CATALOGS=YES"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_NOT_CONTAINS(result.out, "--skip-unsupported");
+
+  // Apple's does not have the option.
+  result = buildWithActool(dir, writeAssetCompiler("Apple"));
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "CompileAssetCatalog ");
+  CHECK_NOT_CONTAINS(result.out, "--skip-unsupported");
+
+  result = buildWithActool(dir, ut::tmpDir() + "/missing");
+  CHECK(result.exitCode != 0);
+  CHECK_CONTAINS(result.out + result.err, "is not a program that can run");
 }

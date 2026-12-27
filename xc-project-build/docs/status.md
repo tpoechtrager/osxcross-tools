@@ -47,10 +47,11 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Localized files (`.lproj`) | ✅ | |
 | Images, sounds and other files | ✅ | copied without a change |
 | String catalogs (`.xcstrings`) | ✅ | |
-| App icon of an asset catalog, macOS | ✅ | as `.icns` file, without `Assets.car` |
-| App icon of an asset catalog, iOS and iPadOS | ⚠️ | as PNG files of 60, 76 and 83.5 points, without `Assets.car`. A set with only one large image gives a warning. Not tested on a device. |
+| Asset catalogs (`.xcassets`) with an `actool` | ⚠️ | `actool` from `ACTOOL` or `PATH` compiles all catalogs of a target. With [actool](../../actool/docs/status.md) of these tools, what it does not support is left out and named. |
+| App icon of an asset catalog, macOS, without `actool` | ✅ | as `.icns` file, without `Assets.car` |
+| App icon of an asset catalog, iOS and iPadOS, without `actool` | ⚠️ | as PNG files of 60, 76 and 83.5 points, without `Assets.car`. A set with only one large image gives a warning. Not tested on a device. |
 | Storyboards, `.xib` | ⚠️ | only with an installed `ibtool`, see [Interface files](external-tools.md), otherwise copied with a warning. No free `ibtool` has been tried. |
-| Other content of asset catalogs (`.xcassets`) | ❌ | copied, not compiled, with a warning. The app cannot use them. |
+| Other content of asset catalogs without `actool` | ❌ | copied, not compiled, with a warning. The app cannot use them. |
 | Core Data models, intent definitions, Core ML models, `.scnassets` | ❌ | the same. In *Compile Sources*, they are left out with a warning. |
 | Icon Composer icons (`.icon`), Reality Composer projects (`.rcproject`) | ❌ | copied, not compiled, with a warning |
 

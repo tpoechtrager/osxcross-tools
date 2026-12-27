@@ -493,8 +493,10 @@ public:
 
         if (!node.step || !needsToRun(node)) {
           // Another target can have run a step that they share.
-          if (node.step)
+          if (node.step) {
             recordOutputs(node, /*finished=*/true);
+            printLeftOut(*node.step);
+          }
 
           finish(index, /*ran=*/false, /*ok=*/true);
           continue;
@@ -562,6 +564,8 @@ public:
 
         if (!ok)
           output += "error: " + error + "\n";
+        else if (!nodes[entry.node].step->external.leftOut.empty())
+          writeLeftOut(nodes[entry.node].step->external.leftOut, output);
       }
 
       // Only a linked image has load commands.
@@ -1242,6 +1246,15 @@ private:
               target.projectName + "')";
 
     return line;
+  }
+
+  // What a step left out is shown again when the step does not run.
+  void printLeftOut(const plan::Step &step) {
+    util::Bytes content;
+
+    if (!step.external.leftOut.empty() &&
+        util::readFile(step.external.leftOut, content))
+      out << util::toString(content);
   }
 
   void print(const Node &node, const std::string &output) {

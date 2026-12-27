@@ -317,6 +317,64 @@ ExternalProgram ExternalTools::find(const ExternalTool &tool,
   return program;
 }
 
+ExternalProgram
+ExternalTools::findAssetCompiler(const settings::Table &table,
+                                 std::vector<std::string> &notes) {
+  ExternalProgram program;
+
+  if (!enabled)
+    return program;
+
+  std::string value;
+  const bool given = platform::getEnvironment("ACTOOL", value);
+
+  if (given && value.empty())
+    return program;
+
+  const std::vector<std::string> forbidden = getForbidden(table);
+  std::string path;
+
+  if (value.find('/') != std::string::npos) {
+    path = platform::getAbsolutePath(value);
+  } else {
+    path = findInSafePath(given ? value : "actool", forbidden, notes);
+
+    if (path.empty() && !given) {
+      program.status = ExternalProgram::NOT_FOUND;
+      return program;
+    }
+  }
+
+  if (!canRun(path)) {
+    program.status = ExternalProgram::INVALID;
+    program.error = "ACTOOL is '" + value + "', which is not a program that "
+                    "can run";
+    return program;
+  }
+
+  auto own = ownPrograms.find(path);
+
+  if (own == ownPrograms.end()) {
+    std::string output;
+    int exitCode = -1;
+    const bool ran = platform::captureOutput(
+        {path, "--version", "--output-format", "xml1"}, output, exitCode);
+    own = ownPrograms
+              .emplace(path, ran && exitCode == 0 &&
+                                 output.find("<key>osxcross-version</key>") !=
+                                     std::string::npos)
+              .first;
+  }
+
+  program.status = ExternalProgram::FOUND;
+  program.path = path;
+  program.command = {path};
+  program.identity = getIdentity(path);
+  program.searchPath = getSearchPath(forbidden);
+  program.isOurs = own->second;
+  return program;
+}
+
 std::string ExternalTools::findAvailable(const ExternalTool &tool,
                                          const settings::Table &table) {
   std::vector<std::string> notes;
