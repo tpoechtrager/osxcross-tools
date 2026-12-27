@@ -3317,9 +3317,11 @@ struct Planner {
       error = "shell script build rule for '" + path +
               "' must declare at least one output file";
 
-    for (const RuleRun &run : planRuleScript(
-             rule, path, std::string(),
-             sources ? getRuleArchs(path) : std::vector<std::string>(), table)) {
+    const std::vector<std::string> archs =
+        sources ? getRuleArchs(path) : std::vector<std::string>();
+
+    for (const RuleRun &run :
+         planRuleScript(rule, path, std::string(), archs, table)) {
       for (const RuleOutput &output : run.outputs) {
         const auto other = generatedBy.emplace(output.path, path);
 
