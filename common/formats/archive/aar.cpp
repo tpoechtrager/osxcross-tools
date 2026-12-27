@@ -74,6 +74,12 @@ bool AarReader::fail(const std::string &text, std::string &error) {
   return false;
 }
 
+bool AarReader::handlerFailed(std::string &error) {
+  return fail("Apple Archive handler failed in the record at offset " +
+                  std::to_string(current.headerOffset),
+              error);
+}
+
 // The start of a record: the magic and the length.
 bool AarReader::checkPrefix(const uint8_t *prefix, std::string &error) {
   if (memcmp(prefix, "AA01", 4) != 0)
@@ -290,7 +296,7 @@ bool AarReader::endEntry(std::string &error) {
   state = skipAfter != 0 ? SKIP_AFTER : HEADER;
 
   if (!handler.entryEnd(current))
-    return fail("Apple Archive handler failed", error);
+    return handlerFailed(error);
 
   return true;
 }
@@ -372,7 +378,7 @@ bool AarReader::feed(const uint8_t *data, size_t size, std::string &error) {
           static_cast<size_t>(std::min<uint64_t>(dataLeft, size));
 
       if (readData && !handler.data(current, data, take))
-        return fail("Apple Archive handler failed", error);
+        return handlerFailed(error);
 
       position += take;
       data += take;

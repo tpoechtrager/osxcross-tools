@@ -159,6 +159,7 @@ private:
   static const size_t PrefixSize = 6;
 
   bool fail(const std::string &text, std::string &error);
+  bool handlerFailed(std::string &error);
   bool checkPrefix(const uint8_t *prefix, std::string &error);
   bool parseRecord(const uint8_t *record, size_t size, std::string &error);
   bool finishRecord(const uint8_t *record, size_t size, std::string &error);

@@ -428,13 +428,13 @@ TEST("the Apple Archive reader reports a failure of the handler") {
     data.failData = true;
     archive::AarReader first(data);
     CHECK(!feedAll(first, entry.input, 0, 0, error));
-    CHECK_CONTAINS(error, "handler");
+    CHECK_CONTAINS(error, "handler failed in the record at offset ");
 
     Recorder ends(Recorder::SKIP_ALL);
     ends.failEnd = true;
     archive::AarReader second(ends);
     CHECK(!feedAll(second, entry.input, 0, 0, error));
-    CHECK_CONTAINS(error, "handler");
+    CHECK_CONTAINS(error, "handler failed in the record at offset 0");
     CHECK_EQ(ends.entries.size(), 1u);
   }
 }
