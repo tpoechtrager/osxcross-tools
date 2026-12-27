@@ -522,6 +522,28 @@ bool readRegularFile(const std::string &path, std::vector<uint8_t> &data) {
   return readAll(file, data);
 }
 
+bool readRegularFileStart(const std::string &path, std::vector<uint8_t> &data,
+                          size_t count, bool followLinks) {
+  FileInfo info;
+
+  if (!followLinks && getFileInfo(path, false, info) &&
+      info.type == FILE_SYMLINK) {
+    errno = ELOOP;
+    return false;
+  }
+
+  std::vector<uint8_t> all;
+
+  if (!readRegularFile(path, all))
+    return false;
+
+  if (all.size() > count)
+    all.resize(count);
+
+  data.swap(all);
+  return true;
+}
+
 bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
                bool append) {
   if (path == "-") {

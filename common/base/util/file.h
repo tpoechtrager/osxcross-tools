@@ -34,6 +34,16 @@ bool readFile(const std::string &path, Bytes &data);
 // or a device, which may have no end.
 bool readRegularFile(const std::string &path, Bytes &data);
 
+// The same with a limit: fails with EFBIG for a larger file, of which no more
+// than one byte beyond the limit is read. Without followLinks, a symbolic link
+// fails.
+bool readRegularFile(const std::string &path, Bytes &data, size_t limit,
+                     bool followLinks);
+
+// The first 'count' bytes of a regular file, or all of a shorter one.
+bool readRegularFileStart(const std::string &path, Bytes &data, size_t count,
+                          bool followLinks);
+
 // Replaces a file, or creates it. The data is written to a new file next to
 // it, which is then renamed, so that a program that has the old file open keeps
 // its content and a failure leaves the old file. The new file has the metadata

@@ -28,6 +28,28 @@ bool readRegularFile(const std::string &path, Bytes &data) {
   return platform::readRegularFile(path, data);
 }
 
+bool readRegularFile(const std::string &path, Bytes &data, size_t limit,
+                     bool followLinks) {
+  const size_t count = limit < static_cast<size_t>(-1) ? limit + 1 : limit;
+  Bytes read;
+
+  if (!platform::readRegularFileStart(path, read, count, followLinks))
+    return false;
+
+  if (read.size() > limit) {
+    errno = EFBIG;
+    return false;
+  }
+
+  data.swap(read);
+  return true;
+}
+
+bool readRegularFileStart(const std::string &path, Bytes &data, size_t count,
+                          bool followLinks) {
+  return platform::readRegularFileStart(path, data, count, followLinks);
+}
+
 bool replaceFile(const std::string &path, const Bytes &data,
                  const std::vector<platform::Attribute> &attributes) {
   return replaceFile(

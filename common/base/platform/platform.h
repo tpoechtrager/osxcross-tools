@@ -111,6 +111,11 @@ bool readStandardInput(std::vector<uint8_t> &data);
 // waiting for the other end of a FIFO.
 bool readRegularFile(const std::string &path, std::vector<uint8_t> &data);
 
+// The same for at most the first 'count' bytes. Without followLinks, a path
+// that is a symbolic link fails with ELOOP (only its last part is checked).
+bool readRegularFileStart(const std::string &path, std::vector<uint8_t> &data,
+                          size_t count, bool followLinks);
+
 // Creates, overwrites or appends to a file; "-" is the standard output.
 bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
                bool append = false);

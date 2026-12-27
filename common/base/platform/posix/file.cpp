@@ -205,6 +205,58 @@ bool readRegularFile(const std::string &path, std::vector<uint8_t> &data) {
   return false;
 }
 
+bool readRegularFileStart(const std::string &path, std::vector<uint8_t> &data,
+                          size_t count, bool followLinks) {
+  const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOCTTY |
+                                        (followLinks ? 0 : O_NOFOLLOW));
+
+  if (fd < 0)
+    return false;
+
+  struct stat st;
+  const bool known = !fstat(fd, &st);
+
+  if (!known || !S_ISREG(st.st_mode)) {
+    const int saved =
+        !known ? errno : S_ISDIR(st.st_mode) ? EISDIR : ENOTSUP;
+    close(fd);
+    errno = saved;
+    return false;
+  }
+
+  std::vector<uint8_t> result;
+  size_t used = 0;
+
+  // The buffer grows with what is read, not with what 'count' allows.
+  while (used < count) {
+    if (used == result.size())
+      result.resize(used + std::min<size_t>(count - used,
+                                            used ? used : 65536));
+
+    const ssize_t got = read(fd, result.data() + used, result.size() - used);
+
+    if (got < 0) {
+      if (errno == EINTR)
+        continue;
+
+      const int saved = errno;
+      close(fd);
+      errno = saved;
+      return false;
+    }
+
+    if (got == 0)
+      break;
+
+    used += static_cast<size_t>(got);
+  }
+
+  close(fd);
+  result.resize(used);
+  data.swap(result);
+  return true;
+}
+
 bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
                bool append) {
   if (path == "-")
