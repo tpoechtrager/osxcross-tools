@@ -28,7 +28,8 @@ CarCheck check(const util::Bytes &file, bool onlyBom) {
   if (!ut::writeFile(path, std::string(file.begin(), file.end())))
     FAIL("cannot write " + path);
   std::vector<std::string> command = {
-      requirePython(), "-I", UT_COMMON_DIR "/tests/scripts/car-check.py", path};
+      requirePython(), "-I", UT_COMMON_DIR "/tests/scripts/car-check.py",
+      "--own", path};
   if (onlyBom)
     command.push_back("--bom");
   const ut::RunResult result = ut::runProcess(command, {"PATH=/usr/bin:/bin"});

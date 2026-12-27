@@ -432,8 +432,10 @@ bool BomStoreReader::open(uint32_t alignment, std::string &error,
   for (size_t i = 0; i < slots; ++i) {
     uint32_t offset = util::readBE32(&table[4 + 8 * i]);
     uint32_t size = util::readBE32(&table[8 + 8 * i]);
-    // mkbom marks some blocks that nothing uses like this.
-    if (allowFreeBlocks && offset == UINT32_MAX && size == UINT32_MAX)
+    // mkbom marks some blocks that nothing uses like this, and actool leaves
+    // such entries behind for blocks that it deleted.
+    if (offset == UINT32_MAX && size == UINT32_MAX &&
+        (allowFreeBlocks || (i && i <= count)))
       offset = size = 0;
     if ((i == 0 || i > count) && (offset || size)) {
       error = "an unused entry of the block table is not empty";

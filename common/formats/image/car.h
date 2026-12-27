@@ -58,6 +58,8 @@ enum CarAttribute {
   CAR_IDENTIFIER = 17,  // of the facet
   CAR_WIDTH_CLASS = 20, // 1 compact, 2 regular
   CAR_HEIGHT_CLASS = 21,
+  CAR_MEMORY = 22,   // the memory class, iOS and Mac Catalyst
+  CAR_GRAPHICS = 23, // the graphics class, iOS
   CAR_GAMUT = 24, // 0 sRGB, 1 Display P3
   CAR_TARGET = 25
 };

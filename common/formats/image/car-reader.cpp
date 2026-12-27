@@ -164,7 +164,11 @@ bool checkTlvs(const CarRendition &rendition, unsigned pixels) {
       valid = value.size() == 8 && hasNumbers(value, 0, {0, opacity});
       break;
     case TLV_ORIENTATION:
-      valid = value.size() == 4 && hasNumbers(value, 0, {1});
+      // A JPEG file keeps the orientation of its Exif data.
+      valid = value.size() == 4 &&
+              (rendition.format == "JPEG"
+                   ? getNumber(value, 0) >= 1 && getNumber(value, 0) <= 8
+                   : hasNumbers(value, 0, {1}));
       break;
     case TLV_ROW_SIZE:
       valid = value.size() == 4;
@@ -203,8 +207,7 @@ bool readColor(const util::Bytes &data, CarColor &color) {
       return false;
     color.components.push_back(value);
   }
-  if (color.components.back() < 0 || color.components.back() > 1)
-    return false;
+  // actool keeps an alpha outside of 0 to 1; car.h does not write one.
   if (!(space & 0x100))
     return data.size() == end;
   if (!hasTag(data, end, "RLOC") || !hasNumbers(data, end + 4, {1}))
@@ -648,7 +651,13 @@ bool CarReader::readAppearances(std::string &error) {
     appearances.push_back(*found);
     known.insert(found->second);
   }
-  if (known != used) {
+  // actool leaves out "Any" if only the records of icon sizes have it, as for
+  // an icon that is only dark.
+  std::set<uint16_t> usedByImages = {};
+  for (const CarRendition &rendition : renditions)
+    if (rendition.layout != LAYOUT_ICON_SIZES)
+      usedByImages.insert(getValue(rendition.key, CAR_APPEARANCE));
+  if (known != used && known != usedByImages) {
     error = "APPEARANCEKEYS has other appearances than the renditions";
     return false;
   }
@@ -716,25 +725,14 @@ bool CarReader::readFacets(std::string &error) {
 }
 
 bool CarReader::checkIdentifiers(std::string &error) const {
-  // For each hash the names that have it, as NFC in the order of their bytes.
-  std::map<uint16_t, std::map<std::string, uint16_t>> hashes;
-  for (const CarFacet &facet : facets) {
-    const std::string name = composeCarName(facet.name);
-    if (decomposeCarName(name) != facet.name) {
+  // actool numbers a name that shares its hash with another one, and a name
+  // that was in NFD on disk, in ways that are not known. A lookup goes through
+  // the facets, so every number that is not 0 and unique is valid.
+  for (const CarFacet &facet : facets)
+    if (decomposeCarName(composeCarName(facet.name)) != facet.name) {
       error = "the name of a facet is not decomposed: " + facet.name;
       return false;
     }
-    hashes[hashCarName(name)][name] = facet.identifier;
-  }
-  // The first name of a collision has the hash. It is not known how actool
-  // chooses the numbers of the others.
-  for (const auto &hash : hashes) {
-    const auto &first = *hash.second.begin();
-    if (first.second != hash.first) {
-      error = "wrong identifier of the facet " + first.first;
-      return false;
-    }
-  }
   return true;
 }
 
@@ -816,8 +814,8 @@ bool CarReader::checkIcons(std::string &error) const {
       }
   }
 
-  // The icons of all appearances share the sizes, and each size has an icon
-  // without an appearance.
+  // The icons of all appearances share the sizes, and each size has an icon.
+  // actool accepts a set with only a dark one.
   std::set<std::vector<uint16_t>> found;
   for (const CarRendition &rendition : renditions) {
     if (getValue(rendition.key, CAR_PART) != PartIcon)
@@ -832,8 +830,7 @@ bool CarReader::checkIcons(std::string &error) const {
       error = "the icon " + rendition.name + " has none of the icon sizes";
       return false;
     }
-    if (!getValue(rendition.key, CAR_APPEARANCE))
-      found.insert(size->first);
+    found.insert(size->first);
   }
   for (const auto &size : sizes)
     if (!found.count(size.first)) {
@@ -910,6 +907,8 @@ std::string getAttributeName(uint16_t attribute) {
       {CAR_IDENTIFIER, "identifier"},
       {CAR_WIDTH_CLASS, "class-h"},
       {CAR_HEIGHT_CLASS, "class-v"},
+      {CAR_MEMORY, "memory"},
+      {CAR_GRAPHICS, "graphics"},
       {CAR_GAMUT, "gamut"},
       {CAR_TARGET, "target"}};
   const auto found = Names.find(attribute);

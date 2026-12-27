@@ -213,7 +213,6 @@ TEST("wrong fields of a catalog are refused") {
   check(record + 8, 7, invalid);
   check(record + 9, 0, invalid);
   check(record + 12, 2, invalid);
-  check(record + 47, 0xbf, invalid); // an alpha of -1
   check(record + 56, 0, invalid);
   const CarRendition &sizes = find(reader, 1010, "AppIcon");
   const size_t list = getOffset(file, sizes.block) + sizes.offset;
@@ -498,8 +497,7 @@ TEST("every icon has a size and every size has an icon") {
       [&](harness::CarEditor &editor) {
         editor.set(editor.find("image32.png", 220), CAR_APPEARANCE, 1);
       },
-      "an icon size of AppIcon has no icon",
-      "sizes 'AppIcon': there is no image 2");
+      "", "sizes 'AppIcon': there is no image 2");
   check(
       [&](harness::CarEditor &editor) {
         editor.set(editor.find("AppIcon", 218), CAR_APPEARANCE, 1);
@@ -534,13 +532,15 @@ TEST("only an atlas has no identifier") {
   }
 }
 
-TEST("the identifiers of a catalog are the hashes of the names") {
+// The reader accepts every number that is not 0 and unique, as actool gives
+// other ones than the hashes. The script keeps the rule of our files.
+TEST("the identifiers of our files are the hashes of the names") {
   {
     harness::CarEditor editor(harness::makeCarSample(CAR_IOS));
     const uint16_t data = hashCarName("Data"), image = hashCarName("Image");
     editor.swapIdentifiers(data, image);
     const util::Bytes file = editor.write();
-    CHECK_CONTAINS(read(file), "wrong identifier of the facet ");
+    CHECK_EQ(read(file), "");
     CHECK_CONTAINS(harness::checkCar(file).error, " has the identifier ");
   }
 
@@ -554,7 +554,7 @@ TEST("the identifiers of a catalog are the hashes of the names") {
   harness::CarEditor editor(sink.bytes);
   checkBoth(editor.write(), "", "");
   editor.swapIdentifiers(1000, 1001);
-  checkBoth(editor.write(), "wrong identifier of the facet n162390",
+  checkBoth(editor.write(), "",
             "facet 'n162390' has the identifier 1001 instead of 1000");
 }
 
@@ -616,6 +616,20 @@ TEST("the TLVs of a rendition have the values of actool") {
          });
   checkBoth(editor.write(), "rendition image8.png: wrong number of slices",
             "rendition 'image8.png' (layout 12): number of slices");
+}
+
+TEST("an alpha of actool outside of 0 to 1 is read") {
+  util::Bytes file = harness::makeCarSample(CAR_IOS);
+  const archive::MemorySource source(file);
+  CarReader reader(source);
+  std::string error;
+  REQUIRE(reader.open(error));
+  const CarRendition &color = find(reader, 1009, "Folder/Gr\xc3\xbcn");
+  // The last byte of the last component: 1.0 becomes -1.0.
+  file[getOffset(file, color.block) + color.offset + 47] = 0xbf;
+  checkBoth(file, "",
+            "rendition 'Folder/Gr\u00fcn' (layout 1009): components of the "
+            "color");
 }
 
 TEST("the type of data and the name of a system color are ASCII") {

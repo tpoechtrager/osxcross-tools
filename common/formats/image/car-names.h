@@ -29,8 +29,8 @@ namespace image {
 // names.
 bool checkCarName(const std::string &name, std::string &error);
 
-// The name in NFC, with the tables of Unicode 17. The hash is that of this
-// form.
+// The name in NFC, with the tables of Unicode 17. The hash of our files is
+// that of this form; actool hashes the form that the name has on disk.
 std::string composeCarName(const std::string &name);
 
 // The name in NFD, as actool writes the names of assets.
@@ -43,7 +43,9 @@ uint16_t hashCarName(const std::string &name);
 // Of the names with the same hash, the first one in the order of their bytes
 // gets it. The other names then get, in the same order, the next number that
 // is free. actool also gives the hash to the first name, but it is not known
-// how it chooses the other numbers. Fails for more than 65535 names.
+// how it chooses the other numbers; a lookup goes through the facets, so the
+// number does not matter. The result does not depend on the order of 'names'.
+// Fails for more than 65535 names.
 bool assignCarIdentifiers(const std::vector<std::string> &names,
                           std::map<std::string, uint16_t> &identifiers,
                           std::string &error);

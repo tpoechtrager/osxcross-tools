@@ -65,6 +65,8 @@ const FormatEntry MobileFormat[] = {{CAR_APPEARANCE, true},
                                     {CAR_DIRECTION, false},
                                     {CAR_WIDTH_CLASS, false},
                                     {CAR_HEIGHT_CLASS, false},
+                                    {CAR_GRAPHICS, false},
+                                    {CAR_MEMORY, false},
                                     {CAR_IDENTIFIER, true},
                                     {CAR_ELEMENT, true},
                                     {CAR_PART, true}};

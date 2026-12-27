@@ -430,6 +430,26 @@ TEST("the BOMStore reader refuses files that are not consistent") {
                .empty());
 }
 
+TEST("the BOMStore reader skips the entry of a deleted block") {
+  archive::BomStoreWriter store(CarLayout);
+  const std::vector<BomTreePair> pairs =
+      addPairs(store, 3, CarTree.keys, true);
+  const uint32_t deleted = store.add(number(1));
+  uint32_t head;
+  std::string error;
+  REQUIRE(store.addTree(CarTree, pairs, head, error));
+  REQUIRE(store.addVariable("TREE", head, error));
+  util::Bytes file = writeStore(store);
+  util::writeBE32(&file[tableEntry(file, deleted)], UINT32_MAX);
+  util::writeBE32(&file[tableEntry(file, deleted) + 4], UINT32_MAX);
+
+  archive::BomTree tree;
+  CHECK_EQ(readTreeFile(file, tree), "");
+  // Only the whole entry means that the block was deleted.
+  util::writeBE32(&file[tableEntry(file, deleted) + 4], 4);
+  CHECK(!readTreeFile(file, tree).empty());
+}
+
 TEST("a script finds every key of a BOMStore tree through its branches") {
   const struct {
     archive::BomTreeLayout layout;

@@ -2,7 +2,12 @@
 """Checks a compiled asset catalog (Assets.car) independent of the code of the
 tools, and prints what it holds.
 
-    car-check.py [--bom] [--quiet] <file>...
+    car-check.py [--bom] [--quiet] [--own] <file>...
+
+--own also checks what our files keep but some files of actool do not: the
+identifiers are the hashes of the names, the slices lie inside of their images
+and fill them, no entry of the block table is left over, and APPEARANCEKEYS has
+the appearance 0.
 
 --bom checks only the container: its blocks, variables and trees. Every tree is
 walked from the root, and each key is then looked up from the root through the
@@ -10,7 +15,9 @@ branches.
 
 The rules are facts about the files of actool of Xcode 27.3, not about what
 macOS or iOS accept. Of the 269 files that they were compared with, two break
-one: the bitmap of a converted .icon has a slice larger than the image. Payloads
+one: the bitmap of a converted .icon has a slice larger than the image. Slices
+that do not fit their image, for center sizes that are too large, and numbers of
+colliding names that are not hashes are accepted without --own. Payloads
 that Python cannot decode (LZFSE, deepmap, RLE) are only checked as far as their
 headers go; "undecoded" counts them, and "stored" is the hash of the payload
 itself.
@@ -38,18 +45,25 @@ APPEARANCE, ELEMENT, PART, SIZE, DIRECTION = 7, 1, 2, 3, 4
 DIM1, DIM2, LAYER, SCALE, LOCALIZATION = 8, 9, 11, 12, 13
 IDIOM, SUBTYPE, IDENTIFIER = 15, 16, 17
 CLASS_H, CLASS_V, GAMUT, TARGET = 20, 21, 24, 25
+MEMORY, GRAPHICS = 22, 23
+
+# The entry of a block that actool deleted.
+DELETED = (0xffffffff, 0xffffffff)
+
+own = False
 
 NAMES = {APPEARANCE: "appearance", ELEMENT: "element", PART: "part",
          SIZE: "size", DIRECTION: "direction", DIM1: "dim1", DIM2: "dim2",
          LAYER: "layer", SCALE: "scale", LOCALIZATION: "localization",
          IDIOM: "idiom", SUBTYPE: "subtype", IDENTIFIER: "identifier",
          CLASS_H: "class-h", CLASS_V: "class-v", GAMUT: "gamut",
-         TARGET: "target"}
+         TARGET: "target", MEMORY: "memory", GRAPHICS: "graphics"}
 
 # The order of the attributes, and those that are always there.
 MAC_ORDER = [7, 13, 1, 2, 3, 4, 17, 8, 9, 11, 12, 24, 25, 26, 27]
 MAC_ALWAYS = {7, 13, 1, 2, 3, 17, 11, 12}
-IOS_ORDER = [7, 13, 12, 15, 16, 26, 27, 9, 8, 25, 24, 4, 20, 21, 17, 1, 2]
+IOS_ORDER = [7, 13, 12, 15, 16, 26, 27, 9, 8, 25, 24, 4, 20, 21, 23, 22, 17,
+             1, 2]
 IOS_ALWAYS = {7, 13, 12, 15, 16, 17, 1, 2}
 
 # platform: schema, key semantics
@@ -133,6 +147,9 @@ class Bom:
         self.blocks = [struct.unpack(">2I", data[at:at + 8])
                        for at in range(table + 4, table + 4 + 8 * slots, 8)]
         for number, (offset, size) in enumerate(self.blocks):
+            if (not own and 0 < number <= self.used and
+                    (offset, size) == DELETED):
+                continue
             if 0 < number <= self.used:
                 require(size > 0, "block %d is empty", number)
                 self.add_range(offset, size, "block %d" % number)
@@ -351,7 +368,8 @@ class Car:
             if bom.block(block)[:4] == b"tree":
                 self.trees[name] = Tree(bom, name)
         for number in range(1, bom.used + 1):
-            require(number in bom.uses, "block %d is not used", number)
+            require(number in bom.uses or bom.blocks[number] == DELETED,
+                    "block %d is not used", number)
         for name in ("CARHEADER", "KEYFORMAT", "EXTENDED_METADATA"):
             require(name in bom.variables, "no %s", name)
         for name in ("RENDITIONS", "FACETKEYS", "BITMAPKEYS"):
@@ -437,7 +455,10 @@ class Car:
             require(names.get(name) == self.appearances[name],
                     "appearance %s with the number %d", name,
                     self.appearances[name])
-        require(set(self.appearances.values()) == used,
+        by_images = {key.get(APPEARANCE, 0) for key, rendition
+                     in self.renditions if rendition["layout"] != 1010}
+        require(set(self.appearances.values()) == used or
+                not own and set(self.appearances.values()) == by_images,
                 "appearances %s, but the renditions have %s",
                 sorted(self.appearances.values()), sorted(used))
 
@@ -481,7 +502,7 @@ class Car:
             composed = unicodedata.normalize("NFC", name)
             natural[natural_hash(name)].append((composed.encode(), name,
                                                 identifier))
-        for expected, group in natural.items():
+        for expected, group in natural.items() if own else ():
             _, name, identifier = min(group)
             require(identifier == expected,
                     "facet %r has the identifier %d instead of %d", name,
@@ -608,7 +629,9 @@ class Car:
                     where + "TLV of the metrics")
         require(tlvs.get(1004, struct.pack("<If", 0, opacity)) ==
                 struct.pack("<If", 0, opacity), where + "TLV of the opacity")
-        require(tlvs.get(1006, b"\1\0\0\0") == b"\1\0\0\0",
+        require(tlvs.get(1006, b"\1\0\0\0") == b"\1\0\0\0" or
+                pixels == "JPEG" and len(tlvs[1006]) == 4 and
+                1 <= struct.unpack("<I", tlvs[1006])[0] <= 8,
                 where + "TLV of the orientation")
         require(len(tlvs.get(1007, bytes(4))) == 4,
                 where + "TLV of the bytes of a row")
@@ -630,7 +653,7 @@ class Car:
                 len(data) >= end, where + "color")
         values = struct.unpack("<%dd" % count, data[16:end])
         require(all(math.isfinite(value) for value in values) and
-                0 <= values[-1] <= 1, where + "components of the color")
+                (not own or 0 <= values[-1] <= 1), where + "components of the color")
         if space & 0x100:
             require(data[end:end + 8] == b"RLOC\1\0\0\0",
                     where + "name of a system color")
@@ -671,7 +694,9 @@ class Car:
                         where + "index %d twice", index)
                 sizes.add(group(key, index))
                 found = images[group(key, index)]
-                require(any(other[APPEARANCE] == 0 for other, _ in found),
+                # actool accepts a set with only a dark icon.
+                require(any(other[APPEARANCE] == 0 or not own
+                            for other, _ in found),
                         where + "there is no image %d", index)
                 for other, image in found:
                     # 83.5 points are written as 83.
@@ -707,11 +732,12 @@ class Car:
         if atlas:
             require(is_zero(slices[4:]), where + "slice of an atlas")
         for x, y, w, h in struct.iter_unpack("<4I", slices[4:]):
-            require(x + w <= width and y + h <= height,
+            require(not own or x + w <= width and y + h <= height,
                     where + "a slice is outside of the image")
             area += w * h
         # The one slice of a rendered SVG can be a pixel smaller.
-        require(area == width * height or count == 1 and (area > 0 or atlas),
+        require(not own or area == width * height or
+                count == 1 and (area > 0 or atlas),
                 where + "slices do not fill the image")
 
         stride, = struct.unpack("<I", tlvs[1007])
@@ -799,6 +825,8 @@ class Car:
 
 
 def main(arguments):
+    global own
+    own = "--own" in arguments
     only_bom = "--bom" in arguments
     quiet = "--quiet" in arguments
     failed = False
