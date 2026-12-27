@@ -33,11 +33,12 @@ libc/bsd/vis.c|Copyright (c) 1999, 2005 The NetBSD Foundation, Inc.
 libc/io/readpassphrase.c|Todd C. Miller
 LIST
 
-# Every copyright line of every C source.
+# Every copyright line of every C source, in the notices of that source.
 : >"$T/missing"
 while IFS= read -r f; do
+  block "$T/notices" "${f#"$B/src/macho-runtime/"}" >"$T/block"
   grep -I 'Copyright' "$f" | while IFS= read -r line; do
-    grep -qF -- "$line" "$T/notices" || printf '%s: %s\n' "$f" "$line" >>"$T/missing"
+    grep -qF -- "$line" "$T/block" || printf '%s: %s\n' "$f" "$line" >>"$T/missing"
   done
 done < <(find "$B/src/macho-runtime" -type f \( -name '*.[chmS]' -o -name '*.cpp' \))
 cat "$T/missing"
@@ -46,11 +47,23 @@ check "the copyright lines of all C sources" test ! -s "$T/missing"
 mkdir "$T/src"
 printf '/* $Id$ */\n\n// more\n/* Copyright A */\n\n/*\n * terms\n */\n#include <x.h>\n/* Copyright B */\n' >"$T/src/two.c"
 printf '#include <x.h>\n/* Copyright C */\n' >"$T/src/late.c"
+printf '/* Copyright D */ int value;\n' >"$T/src/same.c"
 "$B/tools/source-notices.sh" "$T/src" >"$T/made"
 check "all comments in front of the code" has "$T/made" "Copyright A"
 check "the comment after the notice" has "$T/made" " * terms"
 check "nothing behind the code" hasNot "$T/made" "Copyright B"
 check "no file without a notice in front" hasNot "$T/made" "late.c"
+check "a comment on the line of the first code" has "$T/made" "Copyright D"
+check "without the code" hasNot "$T/made" "int value"
+
+# A failure of a step must not leave a list that looks complete.
+mkdir "$T/bin"
+printf '#!/bin/sh\nexit 2\n' >"$T/bin/sort"
+chmod +x "$T/bin/sort"
+fails() { ! "$@" >/dev/null 2>&1; }
+check "a failure of sort" fails env PATH="$T/bin:$PATH" "$B/tools/source-notices.sh" "$T/src"
+mv "$T/bin/sort" "$T/bin/grep"
+check "a failure of grep" fails env PATH="$T/bin:$PATH" "$B/tools/source-notices.sh" "$T/src"
 
 check "release.sh uses the script" has "$B/tools/release.sh" 'tools/source-notices.sh'
 

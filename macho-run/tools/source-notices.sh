@@ -13,10 +13,20 @@ set -eu
 [ $# -eq 1 ] || { echo "usage: source-notices.sh <directory>" >&2; exit 2; }
 cd "$1"
 
-grep -rlI 'Copyright' . | LC_ALL=C sort | while IFS= read -r f; do
+# Not in a pipe, which would hide a failure of grep or sort. grep exits with 1
+# if no file matches and with more on an error.
+list=$(mktemp "${TMPDIR:-/tmp}/source-notices.XXXXXX")
+trap 'rm -f "$list"' EXIT
+status=0
+grep -rlI 'Copyright' . >"$list" || status=$?
+[ "$status" -le 1 ] || exit "$status"
+LC_ALL=C sort -o "$list" "$list"
+
+while IFS= read -r f; do
   LC_ALL=C awk -v file="${f#./}" '
     {
       line = $0
+      seen = comment
       while (1) {
         if (comment) {
           end = index(line, "*/")
@@ -26,11 +36,16 @@ grep -rlI 'Copyright' . | LC_ALL=C sort | while IFS= read -r f; do
         }
         sub(/^[ \t\r\f]+/, "", line)
         if (line == "" || substr(line, 1, 2) == "//") break
-        if (substr(line, 1, 2) != "/*") exit
+        if (substr(line, 1, 2) != "/*") {
+          # Code. Keep a comment in front of it on the same line.
+          if (seen) text = text substr($0, 1, length($0) - length(line)) "\n"
+          exit
+        }
+        seen = 1
         comment = 1
         line = substr(line, 3)
       }
       text = text $0 "\n"
     }
     END { if (text ~ /Copyright/) printf "==== %s ====\n%s\n", file, text }' "$f"
-done
+done <"$list"
