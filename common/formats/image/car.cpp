@@ -271,10 +271,8 @@ bool CarWriter::checkAsset(const std::string &name, Kind kind,
   const auto found = assets.find(asset);
   const unsigned both =
       (found == assets.end() ? 0 : found->second) | 1u << kind;
-  // One name can be that of an image and of a color or an icon.
-  if (both != 1u << kind && both != (1u << COLOR | 1u << BITMAP) &&
-      both != (1u << ICON | 1u << BITMAP) &&
-      both != (1u << COLOR | 1u << BITMAP | 1u << ICON)) {
+  // One name can be that of an image, a color and an icon.
+  if (both != 1u << kind && (both & 1u << DATA)) {
     error = "two kinds of assets have the name " + asset;
     return false;
   }
@@ -717,11 +715,12 @@ bool CarWriter::write(compress::Sink &output, std::string &error) const {
 
   std::map<std::string, util::Bytes> facets;
   for (const auto &asset : assets) {
-    // The facet of an image and a color or icon of one name is the image's.
+    // Of several kinds with one name the facet is that of the image, else
+    // that of the icon.
     uint16_t part = PartImage;
     if (asset.second == 1u << COLOR)
       part = PartColor;
-    else if (asset.second == 1u << ICON)
+    else if (!(asset.second & 1u << BITMAP) && asset.second & 1u << ICON)
       part = PartIcon;
     util::Bytes facet;
     for (uint16_t value :

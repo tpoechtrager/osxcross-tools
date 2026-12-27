@@ -610,6 +610,14 @@ TEST("an image and an icon of one name, and an icon that is only dark") {
   CHECK_EQ(error, "two kinds of assets have the name A");
 }
 
+TEST("the facet of a color and an icon of one name is the icon's") {
+  Catalog catalog(CAR_MACOS);
+  catalog.color("A", {}, 1);
+  catalog.sizes("A", {}, {{16, 16, 1}});
+  catalog.icon("A", {{CAR_SCALE, 1}, {CAR_DIMENSION2, 1}}, 16);
+  CHECK_CONTAINS(list(catalog.write()), "part=220 ");
+}
+
 TEST("the name of an asset has a limit") {
   const std::string longest(4096, 'x');
   Catalog catalog(CAR_MACOS);
