@@ -20,13 +20,16 @@ namespace service {
 
 // Why a request failed.
 struct Failure {
-  Failure() : temporary(false), retryAfter(0) {}
+  Failure() : temporary(false), retryAfter(0), mayHaveWorked(false) {}
 
   std::string text; // for the user, without secrets
   // The same request may work later. Never set for a request that must not be
   // repeated.
   bool temporary;
   int retryAfter; // the seconds that the server asks to wait, or 0
+  // The server got everything, but did not say that it refused it. Only set by
+  // upload(), also if that was so for an earlier attempt.
+  bool mayHaveWorked;
 };
 
 } // namespace service

@@ -29,6 +29,9 @@ namespace program {
 
 namespace {
 
+// So that a script does not submit the file again without a look.
+constexpr int UnknownResultStatus = 2;
+
 // The line that shows how much was sent, on a terminal.
 class ProgressLine {
 public:
@@ -146,6 +149,14 @@ int runSubmit(const Session &session) {
       file, state, ticket, options.accelerates, session.clock, session.log,
       [&](uint64_t sent) { progress.show(sent); }, failure);
   progress.finish();
+
+  if (!uploaded && failure.mayHaveWorked) {
+    session.fail(failure.text + ". Apple may have got the software of the "
+                 "submission " + ticket.id + " in spite of that. Look at it "
+                 "with 'notarytool info " + ticket.id + "' before you submit "
+                 "the file again");
+    return UnknownResultStatus;
+  }
 
   if (!uploaded)
     return session.fail(failure.text + ". The submission " + ticket.id +

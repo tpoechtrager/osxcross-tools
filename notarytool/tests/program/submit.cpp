@@ -179,28 +179,42 @@ TEST("uploads that are repeated") {
 }
 
 TEST("uploads that fail") {
+  const std::string id = harness::SubmissionID;
+  const std::string known = "The submission " + id +
+                            " has no software and cannot be used again\n";
+  const std::string unknown = "Apple may have got the software of the "
+                              "submission " + id + " in spite of that. Look "
+                              "at it with 'notarytool info " + id + "' ";
   const struct {
-    const char *answer;
-    const char *error;
+    const char *answers;
+    std::string error;
+    std::string result;
+    int status;
   } cases[] = {
       {"403", ".s3-accelerate.amazonaws.com refused the upload (status 403, "
-              "Error403: Text of the server.). The submission 2efe2717-"},
-      {"echo", "Echo: "},
-      {"redirect", " refused the upload (status 307). "},
-      {"500", "(status 500, "},
-      {"lost", "The submission 2efe2717-52ef-43a5-96dc-0797e4ca1041 has no "
-               "software and cannot be used again\n"},
+              "Error403: Text of the server.). ", known, 1},
+      {"echo", "Echo: ", known, 1},
+      {"redirect", " refused the upload (status 307). ", known, 1},
+      {"503", "(status 503, ", known, 1},
+      {"cut", "", known, 1},
+      {"500", "(status 500, ", unknown, 2},
+      {"lost", "", unknown, 2},
+      // The first attempt may have worked.
+      {"lost,503", "(status 503, ", unknown, 2},
+      {"500,403", "(status 403, ", unknown, 2},
   };
-  const std::string path = writeArchive();
+  // More than the buffers of the connection take.
+  const std::string path = writeArchive(30000000);
 
   for (const auto &test : cases) {
-    ut::Context context(test.answer);
+    ut::Context context(test.answers);
     ut::removeAll(ut::tmpDir() + "/notary");
-    harness::NotaryService service({"upload=" + std::string(test.answer)});
+    harness::NotaryService service({"upload=" + std::string(test.answers)});
     const harness::Result result =
         service.run({"submit", path, "--wait", "--verbose"});
-    CHECK_EQ(result.status, 1);
+    CHECK_EQ(result.status, test.status);
     CHECK_CONTAINS(result.err, test.error);
+    CHECK_CONTAINS(result.err, test.result);
     CHECK_NOT_CONTAINS(service.getRequests(), "status");
   }
 }

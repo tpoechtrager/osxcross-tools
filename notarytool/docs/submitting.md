@@ -80,9 +80,14 @@ Keep the `id`. With it, you can look at the submission later.
 | `--webhook <url>` | Apple calls this address when the submission is processed. |
 | `--no-s3-acceleration` | Upload to `s3.us-west-2.amazonaws.com` instead of the accelerated address, for example because of a firewall. |
 
-The file goes to Apple's storage at Amazon. If the upload fails, it is tried again twice. After that, the submission  
-stays without software, and you have to submit the file again. The request for a new submission is never repeated,  
-because Apple may have got the first one: look at `history` before you try again.
+The file goes to Apple's storage at Amazon. If the upload fails, it is tried again twice. After that:
+
+- Exit status 1: the submission stays without software. Submit the file again.
+- Exit status 2: Amazon got the whole file, but its answer is missing or says nothing about the result. Apple may be  
+  processing the submission. Look at it with `info` before you submit the file again.
+
+The request for a new submission is never repeated, because Apple may have got the first one: look at `history` before  
+you try again.
 
 After a successful submission, Gatekeeper finds the ticket online. Attaching it to the software (`stapler`) is not  
 supported here.
@@ -141,6 +146,7 @@ Without a file name, `log` prints it. `check` finds many of these [problems](che
 |---|---|
 | 0 | The command worked. `info` also ends with 0 if the status is `Invalid`. |
 | 1 | An error, also if the output cannot be written. `wait` and `submit --wait` also end with 1 if Apple did not accept the submission, or after `--timeout`. |
+| 2 | `submit` does not know whether the upload worked, see [Submitting](#submitting). |
 | 64 | Wrong arguments. |
 
 Apple does not document the exit status of its tool. In scripts for both tools, look at `status` in the output.

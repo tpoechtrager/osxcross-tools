@@ -88,6 +88,8 @@ public:
     return true;
   }
 
+  bool isComplete() const { return offset == file.getSize(); }
+
   // Not empty if the file is the reason of a failed request.
   std::string failure;
 
@@ -108,6 +110,12 @@ std::string getElement(const std::string &xml, const std::string &name) {
     return std::string();
 
   return xml.substr(start + name.size() + 2, end - start - name.size() - 2);
+}
+
+// Whether S3 may have stored the file. With 503, it says that it did not.
+bool mayBeStored(const http::Response &response) {
+  return !response.status || response.status / 100 == 2 ||
+         (response.status / 100 == 5 && response.status != 503);
 }
 
 void explain(const http::Response &response, const std::string &host,
@@ -204,10 +212,13 @@ bool upload(const platform::FileReader &file, const FileState &state,
   request.sourceSize = file.getSize();
   request.stallSeconds = StallSeconds;
 
+  bool mayHaveWorked = false;
+
   for (int attempt = 1;; ++attempt) {
     if (!isUnchanged(file, state.modificationTime)) {
       failure = Failure();
       failure.text = ChangedText;
+      failure.mayHaveWorked = mayHaveWorked;
       return false;
     }
 
@@ -227,6 +238,11 @@ bool upload(const platform::FileReader &file, const FileState &state,
       failure.text = body.failure;
       failure.temporary = false;
     }
+
+    if (body.isComplete() && mayBeStored(response))
+      mayHaveWorked = true;
+
+    failure.mayHaveWorked = mayHaveWorked;
 
     if (!failure.temporary || attempt == Attempts)
       return false;
