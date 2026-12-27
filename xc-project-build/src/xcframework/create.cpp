@@ -499,9 +499,7 @@ bool analyze(const Input &input, bool allowInternalDistribution, Entry &entry,
           "' in library '" + library.identifier + "'.";
       return false;
     }
-  }
 
-  if (!input.isFramework) {
     const std::string module = getLibraryModule(input.path);
 
     if (!module.empty())
