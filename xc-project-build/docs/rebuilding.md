@@ -24,7 +24,7 @@ Two forms of macOS work anyway (extension):
 
 | Form in the script | Runs as | Hosts that need it |
 |---|---|---|
-| `sed -i '' ...` | `sed -i ...` | Linux, OpenBSD |
+| `sed -i '' ...` | `sed -i ...` | Linux with GNU or busybox `sed`, OpenBSD |
 | `ln -h ...`, also combined as in `ln -sfh` | `ln -n ...` | Linux |
 
 This applies to *Run Script* phases, build rules with a script, external build tool targets  

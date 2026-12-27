@@ -19,7 +19,7 @@
 // PATH that translate the options and then start the next program of the name
 // in PATH:
 //
-//   sed -i '' ...   -> sed -i ...    (Linux, OpenBSD)
+//   sed -i '' ...   -> sed -i ...    (Linux with GNU or busybox sed, OpenBSD)
 //   ln -h ...       -> ln -n ...     (Linux)
 
 #include <string>

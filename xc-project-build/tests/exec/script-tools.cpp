@@ -114,6 +114,28 @@ TEST("the directory is below the cache directory of the user") {
   CHECK(environment.empty());
 }
 
+#ifdef __linux__
+TEST("a BSD sed in PATH gets its arguments unchanged") {
+  const std::string bin = ut::tmpDir() + "/bsd";
+  REQUIRE(ut::writeFile(bin + "/sed",
+                        "#!/bin/sh\n"
+                        "echo 'sed: illegal option -- -' >&2\n"
+                        "exit 1\n",
+                        0755));
+  const ut::ScopedEnv cache("XDG_CACHE_HOME",
+                            (ut::tmpDir() + "/cache").c_str());
+  const ut::ScopedEnv path("PATH", (bin + ":/usr/bin:/bin").c_str());
+  std::vector<std::string> environment;
+  exec::addScriptTools(environment);
+  const std::string dir =
+      ut::tmpDir() + "/cache/xc-project-build/script-tools/ln";
+  REQUIRE(environment.size() == 1);
+  CHECK_EQ(environment[0], "PATH=" + dir + ":" + bin + ":/usr/bin:/bin");
+  CHECK(!ut::pathExists(dir + "/sed"));
+  CHECK(util::isExecutable(dir + "/ln"));
+}
+#endif
+
 TEST("sed loses the empty suffix of -i") {
   CHECK_EQ(translate("sed", {"-i", "", "-e", "s/a/b/", "f"}),
            "[-i][-e][s/a/b/][f]");

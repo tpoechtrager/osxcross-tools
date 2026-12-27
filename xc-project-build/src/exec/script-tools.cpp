@@ -16,6 +16,7 @@
 #include <cstdlib>
 
 #include "common/base/platform/platform.h"
+#include "common/base/platform/process.h"
 #include "common/base/util/file.h"
 #include "common/base/util/output-file.h"
 
@@ -164,6 +165,32 @@ bool writeProgram(const std::string &path, const std::string &text,
          util::setMode(file.getTemporaryPath(), mode) && file.commit(error);
 }
 
+// Whether "sed -i ''" needs the translation for the sed in PATH. A BSD sed,
+// which some Linux systems have, takes the empty argument itself and would
+// take the script as the suffix without it. GNU sed says "GNU sed" for
+// --version, and so do those that take its options ("This is not GNU sed").
+// The answer is kept for the PATH that it was asked with.
+bool needsSed() {
+#ifdef __linux__
+  static std::string asked;
+  static bool answer = false;
+  std::string path;
+  platform::getEnvironment("PATH", path);
+
+  if (path.empty() || path != asked) {
+    std::string output;
+    int exitCode;
+    asked = path;
+    answer = platform::captureOutput({"sed", "--version"}, output, exitCode) &&
+             output.find("GNU sed") != std::string::npos;
+  }
+
+  return answer;
+#else
+  return NeedsSed;
+#endif
+}
+
 // The directory of a set of programs; empty if it cannot be named. Each set
 // has its own, so that a host that shares the home directory with another one
 // does not find a program in it that it does not need.
@@ -211,9 +238,14 @@ void addScriptTools(std::vector<std::string> &environment) {
   if (!NeedsSed && !NeedsLn)
     return;
 
-  const std::string dir = getToolsDirectory(NeedsSed, NeedsLn);
+  const bool sed = needsSed();
 
-  if (dir.empty() || !writeScriptTools(dir, NeedsSed, NeedsLn))
+  if (!sed && !NeedsLn)
+    return;
+
+  const std::string dir = getToolsDirectory(sed, NeedsLn);
+
+  if (dir.empty() || !writeScriptTools(dir, sed, NeedsLn))
     return;
 
   std::string path;
