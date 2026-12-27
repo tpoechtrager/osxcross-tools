@@ -62,6 +62,14 @@ The other options of Apple's actool that are taken are `--target-device`, `--exp
 - Asset symbols are named after the asset for symbol sets too, which are not compiled. In names,  
   letters outside of Latin, Greek and Cyrillic count as letters without case. Assets of one name  
   in several namespaces are listed in the order of their full names; Apple's order varies.
+- The symbol index names a constant after the last part of a name, as Apple's does, while the  
+  header uses the namespaces, too: `ACColorNameBlue` and `ACColorNameIconsBlue`.
+- Where Apple's Swift file does not compile, for an asset named `resourceBundle`, the variable of  
+  the bundle gets another name. An asset with the name of a namespace beside it has no Swift symbol,  
+  as with Apple's actool, and a notice says so.
+- The symbol index leaves out assets whose path has a control character, which XML cannot hold.
+- With another `--app-icon`, the `.icns` file of an earlier run stays in the output directory, as  
+  with Apple's actool. A notice names it.
 - Target devices none of which the platform has, such as `mac` for `iphoneos`, are an error.
 - One run decodes at most 536870912 pixels (512 times 1024 times 1024). More is an error that  
   names the file. An image that is decoded twice, such as a Display P3 image for its sRGB copy,  

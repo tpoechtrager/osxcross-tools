@@ -35,32 +35,58 @@ struct Range {
   CharClass type;
 };
 
-// What is not listed is a letter without case.
+// What is not listed is a letter without case. Punctuation, symbols and
+// private use separate words, as for actool; a symbol with one of them would
+// not compile.
 const Range Ranges[] = {
-    {0x0000, 0x002F, SEPARATOR},  {0x0030, 0x0039, DIGIT},
-    {0x003A, 0x0040, SEPARATOR},  {0x0041, 0x005A, UPPER},
-    {0x005B, 0x0060, SEPARATOR},  {0x0061, 0x007A, LOWER},
-    {0x007B, 0x00A9, SEPARATOR},  {0x00AA, 0x00AA, LETTER},
-    {0x00AB, 0x00B1, SEPARATOR},  {0x00B2, 0x00B3, DIGIT},
-    {0x00B4, 0x00B4, SEPARATOR},  {0x00B5, 0x00B5, LOWER},
-    {0x00B6, 0x00B8, SEPARATOR},  {0x00B9, 0x00B9, DIGIT},
-    {0x00BA, 0x00BA, LETTER},     {0x00BB, 0x00BB, SEPARATOR},
-    {0x00BC, 0x00BE, DIGIT},      {0x00BF, 0x00BF, SEPARATOR},
-    {0x00C0, 0x00D6, UPPER},      {0x00D7, 0x00D7, SEPARATOR},
-    {0x00D8, 0x00DE, UPPER},      {0x00DF, 0x00F6, LOWER},
-    {0x00F7, 0x00F7, SEPARATOR},  {0x00F8, 0x00FF, LOWER},
-    {0x0300, 0x036F, MARK},       {0x0660, 0x0669, DIGIT},
-    {0x2000, 0x206F, SEPARATOR},  {0x20A0, 0x20CF, SEPARATOR},
-    {0x2100, 0x2125, SEPARATOR},  {0x2126, 0x2126, UPPER},
-    {0x2127, 0x2129, SEPARATOR},  {0x212A, 0x212B, UPPER},
-    {0x212C, 0x214F, SEPARATOR},  {0x2150, 0x218F, DIGIT},
-    {0x2190, 0x245F, SEPARATOR},  {0x2460, 0x24FF, DIGIT},
-    {0x2500, 0x2BFF, SEPARATOR},  {0x3000, 0x3004, SEPARATOR},
-    {0x3008, 0x3020, SEPARATOR},  {0xFE00, 0xFE0F, MARK},
-    {0xFF01, 0xFF0F, SEPARATOR},  {0xFF10, 0xFF19, DIGIT},
-    {0xFF1A, 0xFF20, SEPARATOR},  {0xFF21, 0xFF3A, UPPER},
-    {0xFF3B, 0xFF40, SEPARATOR},  {0xFF41, 0xFF5A, LOWER},
-    {0x1F000, 0x1FAFF, SEPARATOR}};
+    {0x0000, 0x002F, SEPARATOR},   {0x0030, 0x0039, DIGIT},
+    {0x003A, 0x0040, SEPARATOR},   {0x0041, 0x005A, UPPER},
+    {0x005B, 0x0060, SEPARATOR},   {0x0061, 0x007A, LOWER},
+    {0x007B, 0x00A9, SEPARATOR},   {0x00AA, 0x00AA, LETTER},
+    {0x00AB, 0x00B1, SEPARATOR},   {0x00B2, 0x00B3, DIGIT},
+    {0x00B4, 0x00B4, SEPARATOR},   {0x00B5, 0x00B5, LOWER},
+    {0x00B6, 0x00B8, SEPARATOR},   {0x00B9, 0x00B9, DIGIT},
+    {0x00BA, 0x00BA, LETTER},      {0x00BB, 0x00BB, SEPARATOR},
+    {0x00BC, 0x00BE, DIGIT},       {0x00BF, 0x00BF, SEPARATOR},
+    {0x00C0, 0x00D6, UPPER},       {0x00D7, 0x00D7, SEPARATOR},
+    {0x00D8, 0x00DE, UPPER},       {0x00DF, 0x00F6, LOWER},
+    {0x00F7, 0x00F7, SEPARATOR},   {0x00F8, 0x00FF, LOWER},
+    {0x02C2, 0x02C5, SEPARATOR},   {0x02D2, 0x02DF, SEPARATOR},
+    {0x02E5, 0x02EB, SEPARATOR},   {0x02ED, 0x02ED, SEPARATOR},
+    {0x02EF, 0x02FF, SEPARATOR},   {0x0300, 0x036F, MARK},
+    {0x037E, 0x037E, SEPARATOR},   {0x0387, 0x0387, SEPARATOR},
+    {0x055A, 0x055F, SEPARATOR},   {0x0589, 0x058A, SEPARATOR},
+    {0x05BE, 0x05BE, SEPARATOR},   {0x05C0, 0x05C0, SEPARATOR},
+    {0x05C3, 0x05C3, SEPARATOR},   {0x05C6, 0x05C6, SEPARATOR},
+    {0x05F3, 0x05F4, SEPARATOR},   {0x0609, 0x060D, SEPARATOR},
+    {0x061B, 0x061F, SEPARATOR},   {0x0660, 0x0669, DIGIT},
+    {0x066A, 0x066D, SEPARATOR},   {0x06D4, 0x06D4, SEPARATOR},
+    {0x0964, 0x0965, SEPARATOR},   {0x0970, 0x0970, SEPARATOR},
+    {0x0E4F, 0x0E4F, SEPARATOR},   {0x10FB, 0x10FB, SEPARATOR},
+    {0x1360, 0x1368, SEPARATOR},   {0x1400, 0x1400, SEPARATOR},
+    {0x166D, 0x166E, SEPARATOR},   {0x1680, 0x1680, SEPARATOR},
+    {0x169B, 0x169C, SEPARATOR},   {0x16EB, 0x16ED, SEPARATOR},
+    {0x180E, 0x180E, SEPARATOR},   {0x1AB0, 0x1AFF, MARK},
+    {0x1DC0, 0x1DFF, MARK},        {0x2000, 0x206F, SEPARATOR},
+    {0x20A0, 0x20CF, SEPARATOR},   {0x20D0, 0x20FF, MARK},
+    {0x2100, 0x2125, SEPARATOR},   {0x2126, 0x2126, UPPER},
+    {0x2127, 0x2129, SEPARATOR},   {0x212A, 0x212B, UPPER},
+    {0x212C, 0x214F, SEPARATOR},   {0x2150, 0x218F, DIGIT},
+    {0x2190, 0x245F, SEPARATOR},   {0x2460, 0x24FF, DIGIT},
+    {0x2500, 0x2BFF, SEPARATOR},   {0x2E00, 0x2E7F, SEPARATOR},
+    {0x3000, 0x3004, SEPARATOR},   {0x3008, 0x3020, SEPARATOR},
+    {0x3030, 0x3030, SEPARATOR},   {0x303D, 0x303F, SEPARATOR},
+    {0x3099, 0x309A, MARK},        {0xE000, 0xF8FF, SEPARATOR},
+    {0xFDD0, 0xFDEF, SEPARATOR},   {0xFE00, 0xFE0F, MARK},
+    {0xFE10, 0xFE19, SEPARATOR},   {0xFE20, 0xFE2F, MARK},
+    {0xFE30, 0xFE6F, SEPARATOR},   {0xFEFF, 0xFEFF, SEPARATOR},
+    {0xFF01, 0xFF0F, SEPARATOR},   {0xFF10, 0xFF19, DIGIT},
+    {0xFF1A, 0xFF20, SEPARATOR},   {0xFF21, 0xFF3A, UPPER},
+    {0xFF3B, 0xFF40, SEPARATOR},   {0xFF41, 0xFF5A, LOWER},
+    {0xFFF0, 0xFFFF, SEPARATOR},   {0x10100, 0x1013F, SEPARATOR},
+    {0x1D000, 0x1D164, SEPARATOR}, {0x1F000, 0x1FAFF, SEPARATOR},
+    {0x1FB00, 0x1FBFF, SEPARATOR}, {0xE0000, 0xE007F, SEPARATOR},
+    {0xE0100, 0xE01EF, MARK},      {0xF0000, 0x10FFFF, SEPARATOR}};
 
 CharClass getClass(uint32_t c) {
   for (const Range &range : Ranges)
@@ -309,71 +335,43 @@ std::string makeSwiftSymbol(const std::string &name, bool isNamespace) {
   return result;
 }
 
-} // unnamed namespace
-
-std::string getSwiftAssetSymbol(const std::string &name) {
-  const std::string symbol = makeSwiftSymbol(name, false);
-  static const char *const Keywords[] = {"Any",
-                                         "Self",
-                                         "as",
-                                         "associatedtype",
-                                         "break",
-                                         "case",
-                                         "catch",
-                                         "class",
-                                         "continue",
-                                         "default",
-                                         "defer",
-                                         "deinit",
-                                         "do",
-                                         "else",
-                                         "enum",
-                                         "extension",
-                                         "fallthrough",
-                                         "false",
-                                         "fileprivate",
-                                         "for",
-                                         "func",
-                                         "guard",
-                                         "if",
-                                         "import",
-                                         "in",
-                                         "init",
-                                         "inout",
-                                         "internal",
-                                         "is",
-                                         "let",
-                                         "nil",
-                                         "operator",
-                                         "precedencegroup",
-                                         "private",
-                                         "protocol",
-                                         "public",
-                                         "repeat",
-                                         "rethrows",
-                                         "return",
-                                         "self",
-                                         "static",
-                                         "struct",
-                                         "subscript",
-                                         "super",
-                                         "switch",
-                                         "throw",
-                                         "throws",
-                                         "true",
-                                         "try",
-                                         "typealias",
-                                         "var",
-                                         "where",
-                                         "while"};
+// In backticks if the name is a keyword. "Protocol" and "Type" are those of
+// the metatypes.
+std::string escapeKeyword(const std::string &symbol) {
+  static const char *const Keywords[] = {
+      "Any",       "Protocol",    "Self",
+      "Type",      "as",          "associatedtype",
+      "break",     "case",        "catch",
+      "class",     "continue",    "default",
+      "defer",     "deinit",      "do",
+      "else",      "enum",        "extension",
+      "false",     "fallthrough", "fileprivate",
+      "for",       "func",        "guard",
+      "if",        "import",      "in",
+      "init",      "inout",       "internal",
+      "is",        "let",         "nil",
+      "operator",  "private",     "precedencegroup",
+      "protocol",  "public",      "repeat",
+      "rethrows",  "return",      "self",
+      "static",    "struct",      "subscript",
+      "super",     "switch",      "throw",
+      "throws",    "true",        "try",
+      "typealias", "var",         "where",
+      "while"};
   for (const char *keyword : Keywords)
     if (symbol == keyword)
       return "`" + symbol + "`";
   return symbol;
 }
 
+} // unnamed namespace
+
+std::string getSwiftAssetSymbol(const std::string &name) {
+  return escapeKeyword(makeSwiftSymbol(name, false));
+}
+
 std::string getSwiftNamespaceSymbol(const std::string &name) {
-  return makeSwiftSymbol(name, true);
+  return escapeKeyword(makeSwiftSymbol(name, true));
 }
 
 std::string getObjcSymbol(const std::string &name) {

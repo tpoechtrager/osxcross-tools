@@ -19,6 +19,7 @@
 #include <set>
 
 #include "common/base/plist/plist.h"
+#include "common/base/util/text.h"
 #include "compile/symbol-names.h"
 
 namespace compile {
@@ -58,6 +59,17 @@ std::string quote(const std::string &text, bool swift) {
   return result;
 }
 
+// Whether XML 1.0 can hold the text.
+bool isXMLText(const std::string &text) {
+  if (!util::isUTF8(text) || text.find("\xEF\xBF\xBE") != std::string::npos ||
+      text.find("\xEF\xBF\xBF") != std::string::npos)
+    return false;
+  for (const unsigned char c : text)
+    if (c < 0x20 && c != '\t' && c != '\n' && c != '\r')
+      return false;
+  return true;
+}
+
 // A warning about the symbol of a name; 'symbol' is empty or taken. The text
 // is for the #warning of Swift, which takes a literal, and of C.
 std::string makeWarning(const std::string &name, const std::string &what,
@@ -70,6 +82,8 @@ std::string makeWarning(const std::string &name, const std::string &what,
       ". Try renaming the " + (isNamespace ? "namespace." : "asset.");
   if (swift)
     return "#warning(\"" + quote(text, true) + "\")";
+  // The name is the only part that can hold a line break or a quote.
+  text.replace(text.find(name), name.size(), quote(name, false));
   return "#warning " + text;
 }
 
@@ -145,6 +159,8 @@ struct SwiftWriter {
   bool colors;
   Extension extension;
   bool backDeploy;
+  const std::string &bundle; // the variable with the resource bundle
+  std::vector<std::string> *dropped;
 
   void line(size_t depth, const std::string &text) {
     out += std::string(depth * 4, ' ') + text + "\n";
@@ -176,7 +192,7 @@ struct SwiftWriter {
 
     if (extension == RESOURCE) {
       line(depth, "static let " + symbol + " = " + type + "(name: \"" +
-                      quote(name, true) + "\", bundle: resourceBundle)");
+                      quote(name, true) + "\", bundle: " + bundle + ")");
     } else if (extension == SWIFTUI || extension == SHAPE_STYLE) {
       line(depth, "static var " + symbol + ": " + type + " { .init(." + path +
                       symbol + ") }");
@@ -195,6 +211,13 @@ struct SwiftWriter {
   void write(const Node &node, size_t depth, const std::string &path) {
     std::set<std::string> assets, namespaces;
 
+    // An asset with the name of a namespace beside it would be declared twice.
+    // actool leaves it out.
+    std::set<std::string> enums;
+    for (const auto &child : node.children)
+      if (child.first.second)
+        enums.insert(getSwiftNamespaceSymbol(child.first.first));
+
     for (const auto &child : node.children) {
       const std::string &component = child.first.first;
       const bool isNamespace = child.first.second;
@@ -205,6 +228,11 @@ struct SwiftWriter {
                                      ? getSwiftNamespaceSymbol(component)
                                      : getSwiftAssetSymbol(component);
       std::set<std::string> &used = isNamespace ? namespaces : assets;
+      if (!isNamespace && enums.count(symbol)) {
+        if (dropped && extension == RESOURCE)
+          dropped->push_back(child.second.name);
+        continue;
+      }
 
       if (symbol.empty() || !used.insert(symbol).second) {
         // The accessors repeat the warnings about namespaces only.
@@ -238,8 +266,10 @@ struct SwiftWriter {
 };
 
 void writeExtension(std::string &out, const Node &tree, bool colors,
-                    Extension extension, bool backDeploy) {
-  SwiftWriter writer{out, colors, extension, backDeploy};
+                    Extension extension, bool backDeploy,
+                    const std::string &bundle,
+                    std::vector<std::string> *dropped) {
+  SwiftWriter writer{out, colors, extension, backDeploy, bundle, dropped};
   out += getAvailability(colors, extension, backDeploy);
   out += "extension " +
          (extension == SHAPE_STYLE
@@ -252,21 +282,25 @@ void writeExtension(std::string &out, const Node &tree, bool colors,
 
 void writeAccessors(std::string &out, const Node &tree, bool colors,
                     SymbolFrameworks frameworks, bool backDeploy) {
+  const std::string none; // accessors do not name the bundle
   if (frameworks.appKit) {
     out += "#if canImport(AppKit)\n";
-    writeExtension(out, tree, colors, APPKIT, backDeploy);
+    writeExtension(out, tree, colors, APPKIT, backDeploy, none,
+                   nullptr);
     out += "#endif\n\n";
   }
   if (frameworks.uiKit) {
     out += "#if canImport(UIKit)\n";
-    writeExtension(out, tree, colors, UIKIT, backDeploy);
+    writeExtension(out, tree, colors, UIKIT, backDeploy, none,
+                   nullptr);
     out += "#endif\n\n";
   }
   if (colors && frameworks.swiftUI) {
     out += "#if canImport(SwiftUI)\n";
-    writeExtension(out, tree, colors, SWIFTUI, backDeploy);
+    writeExtension(out, tree, colors, SWIFTUI, backDeploy, none, nullptr);
     out += "\n";
-    writeExtension(out, tree, colors, SHAPE_STYLE, backDeploy);
+    writeExtension(out, tree, colors, SHAPE_STYLE, backDeploy, none,
+                   nullptr);
     out += "#endif\n\n";
   }
 }
@@ -453,7 +487,8 @@ std::string getObjcName(const std::string &name) {
 
 std::string makeSwiftSymbols(const std::vector<SymbolAsset> &assets,
                              bool extensions, SymbolFrameworks frameworks,
-                             bool backDeploy) {
+                             bool backDeploy,
+                             std::vector<std::string> *dropped) {
   // The initializers of older systems need the frameworks in every case.
   if (!extensions && !backDeploy)
     frameworks = {false, false, false};
@@ -472,18 +507,30 @@ std::string makeSwiftSymbols(const std::vector<SymbolAsset> &assets,
   import(frameworks.swiftUI, "SwiftUI");
   import(true, "DeveloperToolsSupport");
 
+  // A member of that name would hide the variable, also from its own
+  // initializer, which Swift refuses; actool's file does not compile then.
+  std::set<std::string> symbols;
+  for (const SymbolAsset &asset : assets)
+    symbols.insert(getSwiftAssetSymbol(getLeaf(asset.name)));
+  std::string bundle = "resourceBundle";
+  while (symbols.count(bundle))
+    bundle += "_";
+
   out += "\n#if SWIFT_PACKAGE\n"
-         "private let resourceBundle = Foundation.Bundle.module\n"
+         "private let " +
+         bundle +
+         " = Foundation.Bundle.module\n"
          "#else\n"
          "private class ResourceBundleClass {}\n"
-         "private let resourceBundle = Foundation.Bundle(for: "
-         "ResourceBundleClass.self)\n"
+         "private let " +
+         bundle +
+         " = Foundation.Bundle(for: ResourceBundleClass.self)\n"
          "#endif\n\n";
 
   out += "// MARK: - Color Symbols -\n\n";
-  writeExtension(out, colors, true, RESOURCE, backDeploy);
+  writeExtension(out, colors, true, RESOURCE, backDeploy, bundle, dropped);
   out += "\n// MARK: - Image Symbols -\n\n";
-  writeExtension(out, images, false, RESOURCE, backDeploy);
+  writeExtension(out, images, false, RESOURCE, backDeploy, bundle, dropped);
   out += "\n";
 
   if (extensions) {
@@ -546,7 +593,8 @@ std::string makeObjcSymbols(const std::vector<SymbolAsset> &assets,
   return out + "#undef AC_SWIFT_PRIVATE\n";
 }
 
-std::string makeSymbolIndex(const std::vector<SymbolAsset> &assets) {
+std::string makeSymbolIndex(const std::vector<SymbolAsset> &assets,
+                            std::vector<std::string> *skipped) {
   plist::Value lists[3] = {plist::makeArray(), plist::makeArray(),
                            plist::makeArray()};
 
@@ -557,6 +605,14 @@ std::string makeSymbolIndex(const std::vector<SymbolAsset> &assets) {
       const std::string objc = getObjcSymbol(leaf);
       if (swift.empty() && objc.empty())
         continue;
+
+      // A property list in XML cannot hold these; actool writes them as they
+      // are.
+      if (!isXMLText(asset->catalog) || !isXMLText(asset->path)) {
+        if (skipped)
+          skipped->push_back(asset->name);
+        continue;
+      }
 
       plist::Value entry = plist::makeDict();
       entry.set("catalogPath", plist::makeString(asset->catalog));

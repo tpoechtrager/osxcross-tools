@@ -748,8 +748,8 @@ void checkRequired(Context &context, Icon &icon) {
 
 } // unnamed namespace
 
-std::vector<std::string> getAppIconFileNames(const Context &context) {
-  const std::string &name = context.options.appIcon;
+std::vector<std::string> getAppIconFileNames(const Context &context,
+                                             const std::string &name) {
   if (name.empty() || name.find('/') != std::string::npos)
     return {};
   if (context.profile != image::CAR_IOS)

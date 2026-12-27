@@ -38,6 +38,8 @@ struct Compilation {
   std::vector<LooseFile> loose;
   // The files that the app icon can have next to Assets.car.
   std::vector<std::string> iconNames;
+  // Those of the app icons that are not selected.
+  std::vector<std::string> otherIconNames;
   // The names of all files next to Assets.car that the catalogs ask for, also
   // of those that could not be made.
   std::vector<std::string> looseNames;

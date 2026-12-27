@@ -242,3 +242,77 @@ TEST("asset symbols without a bundle identifier are not generated") {
   CHECK(ut::pathExists(path("out/Assets.car")));
   CHECK(contains(result.out, "only with --bundle-identifier"));
 }
+
+TEST("a namespace that is a keyword is in backticks") {
+  makeGroup("A.xcassets");
+  for (const char *name : {"self", "any", "Type", "Protocol", "class"}) {
+    namespaceGroup(name);
+    colorSet(std::string(name) + "/a");
+  }
+  const Symbols symbols = generate();
+  for (const char *name : {"`Self`", "`Any`", "`Type`", "`Protocol`"}) {
+    CHECK(contains(symbols.swift, std::string("enum ") + name + " {"));
+    CHECK(contains(symbols.swift, std::string("resource: .") + name + ".a)"));
+  }
+  CHECK(contains(symbols.swift, "enum Class {"));
+}
+
+TEST("an asset with the name of a namespace beside it has no Swift symbol") {
+  makeGroup("A.xcassets");
+  colorSet("RGB");
+  namespaceGroup("RGB");
+  colorSet("RGB/y");
+  const Symbols symbols = generate();
+  CHECK(contains(symbols.swift, "enum RGB {"));
+  CHECK(!contains(symbols.swift, "static let RGB "));
+  CHECK(!contains(symbols.swift, "static var RGB:"));
+  CHECK(contains(symbols.result.out, "has no Swift symbol"));
+  CHECK(contains(symbols.objc, "ACColorNameRGB "));
+}
+
+TEST("an asset named resourceBundle does not hide the bundle") {
+  makeGroup("A.xcassets");
+  namespaceGroup("N");
+  colorSet("N/resourceBundle");
+  colorSet("other");
+  const Symbols symbols = generate();
+  CHECK(contains(symbols.swift, "private let resourceBundle_ = "));
+  CHECK(contains(symbols.swift, "bundle: resourceBundle_)"));
+  CHECK(!contains(symbols.swift, "bundle: resourceBundle)"));
+}
+
+TEST("a name cannot add lines to the Objective-C header") {
+  makeGroup("A.xcassets");
+  colorSet("!\n#error x\n!");
+  colorSet("x");
+  colorSet("x\n");
+  const Symbols symbols = generate();
+  CHECK(!contains(symbols.objc, "\n#error"));
+  CHECK(contains(symbols.objc, "#warning The \"x\\n\" color asset name"));
+}
+
+TEST("the symbol index leaves out a path that XML cannot hold") {
+  makeGroup("A.xcassets");
+  makeGroup("A.xcassets/g\x01h");
+  colorSet("g\x01h/blue");
+  colorSet("red");
+  const Symbols symbols = generate();
+  CHECK(!contains(symbols.index, "\x01"));
+  CHECK(!contains(symbols.index, "blue"));
+  CHECK(contains(symbols.index, "<string>red</string>"));
+  CHECK(contains(symbols.result.out, "left out of the symbol index"));
+}
+
+TEST("punctuation and private use separate the words of a symbol") {
+  makeGroup("A.xcassets");
+  // U+E000, U+F0000, U+2E00 and a kana voicing mark, which stays.
+  colorSet("\xee\x80\x80one");
+  colorSet("two\xf3\xb0\x80\x80x");
+  colorSet("three\xe2\xb8\x80x");
+  colorSet("q4\xe3\x82\x99z");
+  const Symbols symbols = generate();
+  CHECK(contains(symbols.swift, "static let one = "));
+  CHECK(contains(symbols.swift, "static let twoX = "));
+  CHECK(contains(symbols.swift, "static let threeX = "));
+  CHECK(contains(symbols.swift, "static let q4\xe3\x82\x99Z = "));
+}

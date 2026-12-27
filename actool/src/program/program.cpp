@@ -169,18 +169,32 @@ void writeSymbols(const Options &options,
     paths.push_back(platform::getAbsolutePath(path));
     files.push_back({paths.back(), util::Bytes(text.begin(), text.end())});
   };
-  if (!options.symbolIndex.empty())
-    add(options.symbolIndex, compile::makeSymbolIndex(compilation.assets));
+  if (!options.symbolIndex.empty()) {
+    std::vector<std::string> skipped;
+    add(options.symbolIndex,
+        compile::makeSymbolIndex(compilation.assets, &skipped));
+    for (const std::string &name : skipped)
+      report.notice("", "The asset \"" + util::escape(name) +
+                            "\" is left out of the symbol index: its path "
+                            "has characters that XML cannot hold.");
+  }
   if (!options.objcSymbols.empty())
     add(options.objcSymbols,
         compile::makeObjcSymbols(compilation.assets, options.bundleIdentifier));
-  if (!options.swiftSymbols.empty())
+  if (!options.swiftSymbols.empty()) {
+    std::vector<std::string> dropped;
     add(options.swiftSymbols,
         compile::makeSwiftSymbols(
             compilation.assets, options.symbolExtensions,
             {has("AppKit"), has("UIKit"), has("SwiftUI")},
             options.targetMajor <
-                (options.platform == "macosx" && !options.uikit ? 14u : 17u)));
+                (options.platform == "macosx" && !options.uikit ? 14u : 17u),
+            &dropped));
+    for (const std::string &name : dropped)
+      report.notice("", "The asset \"" + util::escape(name) +
+                            "\" has no Swift symbol: a namespace has the "
+                            "same name.");
+  }
 
   if (!report.failed() && publisher.checkDistinct(paths, report) &&
       publisher.publish(files, report))
@@ -259,6 +273,14 @@ void compileAndWrite(Options &options, report::Report &report,
         stale.push_back(util::joinPath(directory, name));
     }
     publisher.removeStale(stale);
+    // actool keeps the icon of an earlier run with another --app-icon, and so
+    // does this: the file can be anyone's.
+    for (const std::string &name : compilation.otherIconNames)
+      if (util::pathExists(util::joinPath(directory, name)))
+        report.notice("", "\"" + util::escape(name) +
+                              "\" in the output directory is named after an "
+                              "app icon that is not selected; it is not "
+                              "removed.");
     for (compile::LooseFile &file : compilation.loose) {
       const std::string path = util::joinPath(directory, file.name);
       files.push_back({path, std::move(file.data)});

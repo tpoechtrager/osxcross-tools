@@ -220,7 +220,15 @@ void compileCatalogs(const program::Options &options,
 
   const std::vector<SetState> states = handleProblems(context, contents);
 
-  compilation.iconNames = getAppIconFileNames(context);
+  compilation.iconNames = getAppIconFileNames(context, options.appIcon);
+  for (const resources::CatalogSet &set : contents.sets) {
+    if (set.suffix != "appiconset" || set.name == options.appIcon)
+      continue;
+    const std::vector<std::string> names =
+        getAppIconFileNames(context, set.name);
+    compilation.otherIconNames.insert(compilation.otherIconNames.end(),
+                                      names.begin(), names.end());
+  }
   context.looseNames.insert(compilation.iconNames.begin(),
                             compilation.iconNames.end());
 

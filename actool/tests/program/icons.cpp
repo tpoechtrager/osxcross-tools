@@ -274,6 +274,18 @@ TEST("the icon files of an earlier run are removed") {
   CHECK(!exists("out/AppIcon.icns"));
 }
 
+TEST("the .icns of another app icon stays, with a message") {
+  makeGroup("A.xcassets");
+  iconSet({mac("16x16", "1x", "a.png")});
+  file("a.png", png(16));
+  CHECK_EQ(build("macosx", "13.0").status, 0);
+  CHECK_NOT_CONTAINS(build("macosx", "13.0").out, "not selected");
+  const harness::Result result =
+      compileFor("macosx", "13.0", {"--app-icon", "Other"});
+  CHECK(exists("out/AppIcon.icns"));
+  CHECK_CONTAINS(result.out, "\"AppIcon.icns\" in the output directory");
+}
+
 TEST("a file that many places of an app icon name is read once") {
   makeGroup("A.xcassets");
   iconSet({mac("16x16", "1x", "a.png"), mac("32x32", "1x", "a.png"),

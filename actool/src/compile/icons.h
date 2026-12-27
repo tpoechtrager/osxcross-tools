@@ -26,8 +26,9 @@
 
 namespace compile {
 
-// The files next to Assets.car that the app icon of the options can have.
-std::vector<std::string> getAppIconFileNames(const Context &context);
+// The files next to Assets.car that an app icon set of that name can have.
+std::vector<std::string> getAppIconFileNames(const Context &context,
+                                             const std::string &name);
 
 // Adds the app icon set 'set' and returns the number of renditions. 'omitted'
 // are indexes of entries that were left out already.

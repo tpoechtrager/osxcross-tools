@@ -40,16 +40,20 @@ struct SymbolFrameworks {
 
 // Without 'extensions' only the resources are declared. With 'backDeploy',
 // for systems before macOS 14 and iOS 17, the file declares the resource types
-// itself.
+// itself. Assets that get no Swift symbol, because a namespace beside them has
+// their name, are added to 'dropped'.
 std::string makeSwiftSymbols(const std::vector<SymbolAsset> &assets,
                              bool extensions, SymbolFrameworks frameworks,
-                             bool backDeploy);
+                             bool backDeploy,
+                             std::vector<std::string> *dropped);
 
 std::string makeObjcSymbols(const std::vector<SymbolAsset> &assets,
                             const std::string &bundleId);
 
-// A property list.
-std::string makeSymbolIndex(const std::vector<SymbolAsset> &assets);
+// A property list. Assets whose path XML cannot hold are left out and added
+// to 'skipped'.
+std::string makeSymbolIndex(const std::vector<SymbolAsset> &assets,
+                            std::vector<std::string> *skipped);
 
 } // namespace compile
 
