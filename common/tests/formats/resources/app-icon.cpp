@@ -126,3 +126,22 @@ TEST("icns files") {
   CHECK_EQ(height, 32u);
   CHECK(!resources::getPngSize("GIF89a", width, height));
 }
+
+TEST("the planes of an ARGB icon element") {
+  // Alpha: four equal bytes. Red: two equal bytes and two that differ.
+  const std::vector<unsigned char> rgba = {1, 9, 0, 200, 1, 9, 1, 200,
+                                           2, 9, 2, 200, 3, 9, 3, 200};
+  const std::string expected("ARGB"
+                             "\x81\xc8"         // A: 4 x 200
+                             "\x03\x01\x01\x02\x03" // R
+                             "\x81\x09"         // G
+                             "\x03\x00\x01\x02\x03", // B
+                             18);
+  CHECK_EQ(resources::encodeIcnsArgb(rgba), expected);
+
+  // A run has at most 130 bytes.
+  const std::string flat =
+      resources::encodeIcnsArgb(std::vector<unsigned char>(4 * 131));
+  CHECK_EQ(flat.size(), size_t(4 + 4 * 4));
+  CHECK_EQ(flat.substr(4, 4), std::string("\xff\x00\x00\x00", 4));
+}

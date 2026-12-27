@@ -33,6 +33,33 @@ unsigned readBE32(const std::string &data, size_t offset) {
   return value;
 }
 
+// The planes of ARGB, see encodeIcnsArgb().
+void appendRuns(std::string &out, const std::vector<unsigned char> &plane) {
+  const size_t size = plane.size();
+  const auto isRun = [&](size_t i) {
+    return i + 2 < size && plane[i] == plane[i + 1] && plane[i] == plane[i + 2];
+  };
+
+  for (size_t i = 0; i < size;) {
+    if (isRun(i)) {
+      size_t length = 3;
+      while (length < 130 && i + length < size && plane[i + length] == plane[i])
+        ++length;
+      out += static_cast<char>(length + 125);
+      out += static_cast<char>(plane[i]);
+      i += length;
+      continue;
+    }
+
+    size_t end = i + 1;
+    while (end < size && end - i < 128 && !isRun(end))
+      ++end;
+    out += static_cast<char>(end - i - 1);
+    out.append(plane.begin() + i, plane.begin() + end);
+    i = end;
+  }
+}
+
 } // unnamed namespace
 
 const char *getIcnsType(int points, int scale) {
@@ -54,6 +81,20 @@ const char *getIcnsType(int points, int scale) {
   }
 
   return nullptr;
+}
+
+std::string encodeIcnsArgb(const std::vector<unsigned char> &rgba) {
+  std::string out = "ARGB";
+  std::vector<unsigned char> plane(rgba.size() / 4);
+
+  for (const size_t channel : {3, 0, 1, 2}) {
+    for (size_t i = 0; i < plane.size(); ++i)
+      plane[i] = rgba[i * 4 + channel];
+
+    appendRuns(out, plane);
+  }
+
+  return out;
 }
 
 std::string writeIcns(const std::vector<IcnsElement> &elements) {

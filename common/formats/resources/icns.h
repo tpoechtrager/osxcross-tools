@@ -32,6 +32,13 @@ struct IcnsElement {
 // for a size that has none.
 const char *getIcnsType(int points, int scale);
 
+// The content of the elements ic04 and ic05: "ARGB" and the four planes
+// alpha, red, green and blue of 'rgba' (4 bytes for each pixel, straight
+// alpha), each compressed by runs: a byte n below 128 is followed by n + 1
+// bytes as they are, a byte from 128 on by one byte that is repeated n - 125
+// times.
+std::string encodeIcnsArgb(const std::vector<unsigned char> &rgba);
+
 std::string writeIcns(const std::vector<IcnsElement> &elements);
 
 // The width and height of a PNG file; false for other data.
