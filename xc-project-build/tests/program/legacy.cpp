@@ -68,13 +68,12 @@ TEST("clean runs the legacy tool with the action clean") {
 }
 
 TEST("install and installhdrs run the legacy tool with their action") {
-  CHECK_EQ(run({"-target", "Make", "install"}).result.exitCode, 0);
-  // The log has both runs.
-  const Run headers = run({"-target", "Make", "installhdrs"});
-  CHECK_EQ(headers.result.exitCode, 0);
-  CHECK_EQ(headers.log,
-           "args=install a b action=install flag= setting=unset\n"
-           "args=installhdrs a b action=installhdrs flag= setting=unset\n");
+  for (const std::string action : {"install", "installhdrs"}) {
+    const Run build = run({"-target", "Make", action});
+    CHECK_EQ(build.result.exitCode, 0);
+    CHECK_EQ(build.log, "args=" + action + " a b action=" + action +
+                            " flag= setting=unset\n");
+  }
 }
 
 TEST("a target that depends on a legacy target is built after it") {

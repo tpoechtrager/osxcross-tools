@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <unistd.h>
 
+#include "common/base/util/file.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -89,6 +90,8 @@ std::string projectDir(const std::string &name) {
 
 std::string copyProject(const std::string &name) {
   const std::string copy = ut::tmpDir() + "/" + name;
+  // cp would put a second copy into the first one.
+  REQUIRE(util::removeTree(copy));
   const ut::RunResult result = ut::runProcess(
       {"/bin/cp", "-R", projectDir(name), copy}, {"PATH=/usr/bin:/bin"});
   REQUIRE(result.exitCode == 0);
