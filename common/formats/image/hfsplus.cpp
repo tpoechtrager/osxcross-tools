@@ -32,7 +32,7 @@ const uint32_t UfCompressed = 0x20;
 
 // UTF-16 units to UTF-8; an unpaired surrogate becomes U+FFFD. The '/' of
 // an HFS+ name is the ':' that the POSIX layer shows (and the other way
-// round, which no name has).
+// round, which no name has), and NUL is U+2400 there.
 std::string toUtf8(const std::vector<uint16_t> &units) {
   std::string out;
 
@@ -41,6 +41,8 @@ std::string toUtf8(const std::vector<uint16_t> &units) {
 
     if (c == '/')
       c = ':';
+    else if (c == 0)
+      c = 0x2400;
 
     if (c >= 0xd800 && c < 0xdc00 && i + 1 < units.size() &&
         units[i + 1] >= 0xdc00 && units[i + 1] < 0xe000) {

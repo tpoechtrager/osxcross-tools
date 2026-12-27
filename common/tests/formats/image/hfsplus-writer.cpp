@@ -223,6 +223,8 @@ TEST("HfsVolume reads the files, folders and links of a written volume") {
   tree.entries[link].target = "folder/small";
   tree.addFile(0, "a:b", pattern(1));
   tree.addFile(0, "\303\251", pattern(2));
+  // U+2400 is stored as the NUL of the HFS+ private folder names.
+  tree.addFile(0, "n\342\220\200n", pattern(3));
 
   Bytes volume;
   build(tree, volume);
@@ -233,8 +235,9 @@ TEST("HfsVolume reads the files, folders and links of a written volume") {
   CHECK_EQ(reader.volumeName(), "Read back");
   Collect found;
   REQUIRE(reader.walk(found, error));
-  CHECK_EQ(found.entries.size(), 7u);
+  CHECK_EQ(found.entries.size(), 8u);
   CHECK_EQ(found.entries.count("a:b"), 1u);
+  CHECK_EQ(found.entries.count("n\342\220\200n"), 1u);
   // Decomposed.
   CHECK_EQ(found.entries.count("e\314\201"), 1u);
 
