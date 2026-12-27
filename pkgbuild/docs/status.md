@@ -21,7 +21,7 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | `--prior`, `--min-os-version` | ✅ | |
 | `--compression legacy` or `latest` | ⚠️ | `latest` gives pbzx from 10.10 on, also where Apple uses LZFSE (26.4 on); installed on macOS 27 |
 | `--large-payload` | ❌ | a file of 8 GiB or more is refused |
-| `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | not yet compared with Apple's `pkgbuild` |
+| `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | checked on macOS 27 with test certificates; Apple's `pkgbuild` was not run with one |
 | `--timestamp=<url>` | ✅ | extension, with `http://` or `https://` |
 | Windows | ⚠️ | `--nopayload` without `--scripts` only, run on Windows 11: Windows has no executable bit |
 
