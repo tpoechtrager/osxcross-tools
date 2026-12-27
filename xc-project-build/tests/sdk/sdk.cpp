@@ -108,6 +108,25 @@ TEST("an SDK with SDKSettings.plist") {
   CHECK_EQ(std::string(found.platform->name), "iphoneos");
 }
 
+TEST("a version map that is not a dictionary") {
+  sdk::SDK found;
+  std::string error;
+  const std::string json = makeSDK(
+      "MacOSX26.5.sdk", "{\"CanonicalName\": \"macosx26.5\", \"VersionMap\": "
+                        "{\"iOSMac_macOS\": [\"10.15\"]}}");
+  REQUIRE(sdk::readSDK(json, found, error));
+  CHECK(found.catalyst.macOSVersions.empty());
+
+  const std::string plist = makeSDK(
+      "MacOSX27.0.sdk",
+      "<plist><dict><key>CanonicalName</key><string>macosx27.0</string>"
+      "<key>VersionMap</key><dict><key>iOSMac_macOS</key>"
+      "<array><string>10.15</string></array></dict></dict></plist>",
+      "SDKSettings.plist");
+  REQUIRE(sdk::readSDK(plist, found, error));
+  CHECK(found.catalyst.macOSVersions.empty());
+}
+
 TEST("SDKs that cannot be used") {
   sdk::SDK found;
   std::string error;

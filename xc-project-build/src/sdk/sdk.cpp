@@ -38,7 +38,8 @@ void readCatalystSupport(const Value &root, CatalystSupport &support) {
   support.maximumTarget = target["MaximumDeploymentTarget"].string;
   const Value &versions = root["VersionMap"]["iOSMac_macOS"];
 
-  for (size_t i = 0; i < versions.size(); ++i)
+  // Only a dictionary has a key for each value.
+  for (size_t i = 0; i < versions.keys.size(); ++i)
     support.macOSVersions[versions.keys[i]] = versions.values[i].string;
 }
 
