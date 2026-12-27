@@ -734,12 +734,28 @@ static void proc_value(int pid, struct out* o) {
     o->len = sizeof(struct kinfo_proc);
 }
 
+/* The features of the CPU do not change, and libunwind of an arm64 program asks for hw.optional.arm.FEAT_SME for every
+   frame that it unwinds: hw.optional reads the host once. */
+static struct mrun_sysinfo_host features;
+static pthread_once_t features_once = PTHREAD_ONCE_INIT;
+
+static void read_features(void) {
+  mrun_host_snapshot(&features);
+}
+
 /* Fills O for the entry. Returns 0 when it has no value here (ENOENT), else 1. */
 static int fetch(int id, int arg, const void* extra, struct out* o) {
   struct mrun_sysinfo_host h;
   char s[512];
 
   o->flex = 0;
+
+  if (id == O_OPTIONAL) {
+    pthread_once(&features_once, read_features);
+    put_int(o, opt_value(&features, arg));
+    return 1;
+  }
+
   mrun_host_snapshot(&h);
 
   switch (id) {
@@ -986,9 +1002,6 @@ static int fetch(int id, int arg, const void* extra, struct out* o) {
       o->len = sizeof u;
       return 1;
     }
-    case O_OPTIONAL:
-      put_int(o, opt_value(&h, arg));
-      return 1;
     case P_LEVEL:
       return level_value(&h, arg, o);
   }
