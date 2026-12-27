@@ -234,6 +234,21 @@ TEST("the depth limit is the same in both formats") {
 // stand for gigabytes. The reader must stop at its budget before it
 // allocates, so each of these returns quickly (a child process ends it
 // after five seconds otherwise).
+// Equal strings are written once, so a list of many of them is small. The
+// budget must still allow the values that the reader makes of it.
+TEST("a written list of many equal strings is read back") {
+  plist::Value list;
+  list.type = plist::Value::ARRAY;
+  plist::Value text;
+  text.type = plist::Value::STRING;
+  text.string.assign(64, 'x');
+  list.values.assign(32000, text);
+  const std::string binary = plist::writeBinary(list);
+  plist::Value read;
+  REQUIRE(plist::parse(binary, read));
+  CHECK_EQ(read.values.size(), list.values.size());
+}
+
 TEST("the memory budget is checked before allocating") {
   const char *const names[] = {
     "invalid-bin-expansion-array-of-big-string",

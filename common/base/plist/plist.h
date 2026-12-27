@@ -31,14 +31,17 @@ struct Value {
 
   Value() : type(NONE), boolean(false), seconds(0) {}
 
+  // The members that are smaller than a pointer come first: the reader of
+  // the binary format counts sizeof(Value) against its memory budget, so
+  // padding between them would make it refuse lists that it reads else.
   Type type;                     // NONE: a value that does not exist
+  bool boolean;                  // BOOLEAN
+  double seconds;                // DATE of a binary property list: its
+                                 // seconds since 2001 with the fraction
   std::string string;            // STRING (UTF-8); INTEGER, REAL and UID as
                                  // text ("42", "10.5"); DATE in ISO 8601
                                  // ("2026-11-19T12:00:00Z"); DATA as the
                                  // raw bytes
-  bool boolean;                  // BOOLEAN
-  double seconds;                // DATE of a binary property list: its
-                                 // seconds since 2001 with the fraction
   std::vector<std::string> keys; // DICT: the keys, in file order
   std::vector<Value> values;     // DICT: the value of each key;
                                  // ARRAY: the elements
