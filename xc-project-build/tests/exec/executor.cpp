@@ -160,9 +160,6 @@ TEST("which steps run again") {
   CHECK_EQ(runSteps({makeTarget("t", steps)}), "compile\nsign\n");
 }
 
-// The default of COLOR_DIAGNOSTICS depends on whether the output is a
-// terminal; a build into a pipe after one on a terminal runs nothing
-// again.
 TEST("a new version of a tool makes its steps run again") {
   plan::Step step = makeStep("swift", "module");
   step.toolIdentity = "Swift version 6.4";
@@ -172,6 +169,9 @@ TEST("a new version of a tool makes its steps run again") {
   CHECK_EQ(runSteps({makeTarget("t", {step})}), "swift\n");
 }
 
+// The default of COLOR_DIAGNOSTICS depends on whether the output is a
+// terminal; a build into a pipe after one on a terminal runs nothing
+// again.
 TEST("colors do not make steps run again") {
   plan::Step compile = makeStep("compile", "object");
   compile.command.push_back("sh");
@@ -280,6 +280,38 @@ TEST("a changed file that the linker read makes the step run again") {
   // One that the linker did not find comes before the other.
   REQUIRE(ut::writeFile(dir + "/libf.dylib", "1"));
   CHECK_EQ(runSteps({target}), "link\n");
+  CHECK_EQ(runSteps({target}), "");
+}
+
+// swiftc writes a rule for each output, and a rule can go on in the next
+// line.
+TEST("a dependency file can have several rules") {
+  const std::string dir = ut::tmpDir();
+  const std::vector<std::string> files = {"a.swift", "with space", "L",
+                                          "l$1.h", "last"};
+
+  for (const std::string &file : files)
+    REQUIRE(ut::writeFile(dir + "/" + file, "1"));
+
+  REQUIRE(ut::writeFile(dir + "/rules.d",
+                        "a.o : a.swift with\\ space\n"
+                        "b\\ c.o: a.swift \\\n  L \\\r\n  l$$1.h\n"
+                        "M.swiftmodule : last"));
+  plan::Step compile = makeStep("compile", "a.o");
+  compile.command[2] += "; echo x > M.swiftmodule";
+  compile.dependencyFile = dir + "/rules.d";
+  const exec::Target target = makeTarget("t", {compile});
+  CHECK_EQ(runSteps({target}), "compile\n");
+  CHECK_EQ(runSteps({target}), "");
+
+  for (const std::string &file : files) {
+    REQUIRE(ut::writeFile(dir + "/" + file, "2"));
+    CHECK_EQ(runSteps({target}), "compile\n");
+    CHECK_EQ(runSteps({target}), "");
+  }
+
+  // The outputs in front of the colons are not inputs.
+  REQUIRE(ut::writeFile(dir + "/M.swiftmodule", "2"));
   CHECK_EQ(runSteps({target}), "");
 }
 

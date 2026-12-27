@@ -77,10 +77,10 @@ std::vector<std::string> parseLinkDependencies(const std::string &text) {
 }
 
 // The files of the dependency file of a step. That of the linker starts with
-// a zero byte. For the others, these are the files after the colon of a .d
-// file that the compiler wrote with -MMD:
-// "dependencies: a.c \<newline> b.h". A backslash escapes a space in a name,
-// "$$" is a dollar sign.
+// a zero byte. The others have rules of make: clang writes one with -MMD,
+// "dependencies: a.c \<newline> b.h", and swiftc one for each output,
+// "a.o : a.swift L.swiftmodule". The files are those after the colons. A
+// backslash escapes a space in a name, "$$" is a dollar sign.
 std::vector<std::string> readDependencyFile(const std::string &path) {
   std::vector<std::string> files;
   util::Bytes data;
@@ -93,30 +93,42 @@ std::vector<std::string> readDependencyFile(const std::string &path) {
   if (!text.empty() && text[0] == 0)
     return parseLinkDependencies(text);
 
-  size_t i = text.find(": ");
-
-  if (i == std::string::npos)
-    return files;
-
   std::string name;
+  bool afterColon = false;
 
-  for (i += 2; i <= text.size(); ++i) {
+  for (size_t i = 0; i <= text.size(); ++i) {
     const char c = i < text.size() ? text[i] : '\n';
+    const char next = i + 1 < text.size() ? text[i + 1] : '\n';
 
-    if (c == '\\' && i + 1 < text.size() && text[i + 1] != '\n' &&
-        text[i + 1] != '\r') {
-      name += text[++i];
-    } else if (c == '$' && i + 1 < text.size() && text[i + 1] == '$') {
-      name += '$';
+    if (c == '\\' && next != '\n' && next != '\r') {
+      name += next;
       ++i;
-    } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
-               c == '\\') {
-      if (!name.empty())
-        files.push_back(name);
-      name.clear();
-    } else {
-      name += c;
+      continue;
     }
+
+    if (c == '$' && next == '$') {
+      name += c;
+      ++i;
+      continue;
+    }
+
+    if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\\') {
+      name += c;
+      continue;
+    }
+
+    if (afterColon && !name.empty())
+      files.push_back(name);
+    else if (!name.empty() && name[name.size() - 1] == ':')
+      afterColon = true;
+
+    name.clear();
+
+    // A backslash continues the rule on the next line.
+    if (c == '\\')
+      i += next == '\r' && i + 2 < text.size() && text[i + 2] == '\n' ? 2 : 1;
+    else if (c == '\n')
+      afterColon = false;
   }
 
   return files;
