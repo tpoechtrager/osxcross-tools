@@ -1,0 +1,9 @@
+# Shared by Makefile and tests/Makefile: the sources of hdiutil without
+# main.cpp, relative to src/.
+LIB_SRCS = \
+  create/create.cpp \
+  create/image-output.cpp \
+  program/options.cpp \
+  program/program.cpp \
+  source/collector.cpp \
+  source/file-source.cpp

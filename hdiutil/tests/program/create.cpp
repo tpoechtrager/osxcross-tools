@@ -1,0 +1,373 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ ***********************************************************************/
+
+// The images are decoded and checked by the Python scripts of
+// common/tests/scripts, which share nothing with the writers. The messages are
+// those of Apple's hdiutil on macOS 27 where it has them.
+
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <cstdlib>
+
+#include "common/base/platform/platform.h"
+#include "harness/image.h"
+#include "harness/run.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+const long Time = 1000000000;
+
+void setTime(const std::string &path, long seconds) {
+  struct timeval times[2];
+  times[0].tv_sec = times[1].tv_sec = seconds;
+  times[0].tv_usec = times[1].tv_usec = 0;
+  REQUIRE(utimes(path.c_str(), times) == 0);
+}
+
+void write(const std::string &path, const std::string &content,
+           unsigned mode = 0644) {
+  REQUIRE(ut::writeFile(path, content));
+  REQUIRE(chmod(path.c_str(), mode) == 0);
+}
+
+bool exists(const std::string &path) {
+  platform::FileInfo info;
+  return platform::getFileInfo(path, false, info);
+}
+
+void makeFolder(const std::string &path, unsigned mode = 0755) {
+  REQUIRE(ut::makeDirs(path));
+  REQUIRE(chmod(path.c_str(), mode) == 0);
+}
+
+// A folder "src" to make images of, in the current directory.
+struct Setup {
+  Setup() : dir(ut::tmpDir() + "/create"), src(dir + "/src") {
+    ut::removeAll(dir);
+    makeFolder(src, 0750);
+    write(src + "/hello.txt", "hello\n", 0640);
+    makeFolder(src + "/sub", 0700);
+    write(src + "/sub/empty", "");
+    write(src + "/sub/.hidden", "x", 04755);
+    REQUIRE(ut::makeSymlink("../hello.txt", src + "/sub/link"));
+    write(src + "/.DS_Store", "ds");
+    setTime(src + "/hello.txt", Time);
+    REQUIRE(chdir(dir.c_str()) == 0);
+  }
+
+  std::string dir, src;
+};
+
+// "mode=... uid=... gid=..." of a file or folder, as hfs-check.py prints it.
+std::string meta(unsigned mode) {
+  char text[16];
+  snprintf(text, sizeof(text), "%o", mode);
+  return "mode=" + std::string(text) + " uid=" + std::to_string(getuid()) +
+         " gid=" + std::to_string(getgid());
+}
+
+harness::Result run(std::vector<std::string> args) {
+  args.insert(args.begin(), "create");
+  return harness::runTool(args);
+}
+
+void create(const std::vector<std::string> &args) {
+  const harness::Result result = run(args);
+  REQUIRE(result.status == 0);
+  CHECK_EQ(result.err, "");
+}
+
+std::string failure(const std::vector<std::string> &args) {
+  const harness::Result result = run(args);
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "");
+  return result.err;
+}
+
+std::string failed(const std::string &reason) {
+  return "hdiutil: create failed - " + reason + "\n";
+}
+
+} // unnamed namespace
+
+TEST("create puts the contents of a folder into a volume with its name") {
+  const Setup setup;
+  const harness::Result result = run({"-srcfolder", "src", "out"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "created: " + setup.dir + "/out.dmg\n");
+  const std::string listing = harness::listImage("out.dmg");
+  CHECK_CONTAINS(listing, "variant=1\n");
+  CHECK_CONTAINS(listing, "types=zlib name=disk image (Apple_HFS : 4)\n");
+  CHECK_CONTAINS(listing, "volume src ");
+  CHECK_CONTAINS(listing, "files=5 folders=1\n");
+  CHECK_CONTAINS(listing, "D . " + meta(040750));
+  CHECK_CONTAINS(listing, "F hello.txt " + meta(0100640) +
+                              " mtime=1000000000 size=6 data=68656c6c6f0a\n");
+  CHECK_CONTAINS(listing, "D sub " + meta(040700));
+  CHECK_CONTAINS(listing, "F sub/.hidden " + meta(0104755));
+  CHECK_CONTAINS(listing, "size=0 data=\n");
+  CHECK_CONTAINS(listing, "L sub/link " + meta(0120755));
+  CHECK_CONTAINS(listing, "target=../hello.txt\n");
+  CHECK_CONTAINS(listing, "F .DS_Store ");
+}
+
+TEST("create puts a bundle into the volume as a folder") {
+  const Setup setup;
+  makeFolder("Tool.app/Contents", 0750);
+  write("Tool.app/Contents/x", "x");
+  create({"-quiet", "-srcfolder", "Tool.app/", "out"});
+  const std::string listing = harness::listImage("out.dmg");
+  CHECK_CONTAINS(listing, "volume Tool ");
+  CHECK_CONTAINS(listing, "D Tool.app ");
+  CHECK_CONTAINS(listing, "F Tool.app/Contents/x ");
+}
+
+TEST("create follows a source that is a link") {
+  const Setup setup;
+  REQUIRE(ut::makeSymlink("src", "folder link"));
+  create({"-quiet", "-srcfolder", "folder link", "folder"});
+  std::string listing = harness::listImage("folder.dmg");
+  CHECK_CONTAINS(listing, "volume folder link ");
+  CHECK_CONTAINS(listing, "F hello.txt ");
+
+  REQUIRE(ut::makeSymlink("src/hello.txt", "file link"));
+  create({"-quiet", "-srcfolder", "file link", "file"});
+  listing = harness::listImage("file.dmg");
+  CHECK_CONTAINS(listing, "volume file link ");
+  CHECK_CONTAINS(listing, "files=1 folders=0\n");
+  // The file has the name of the target, the root the mode of a file with
+  // search permissions.
+  CHECK_CONTAINS(listing, "D . " + meta(040750));
+  CHECK_CONTAINS(listing, "F hello.txt " + meta(0100640));
+}
+
+TEST("create puts several sources into a volume named untitled") {
+  const Setup setup;
+  write("first", "1", 0600);
+  create({"-quiet", "-srcfolder", "first", "-srcdir", "src", "out"});
+  const std::string listing = harness::listImage("out.dmg");
+  CHECK_CONTAINS(listing, "volume untitled ");
+  CHECK_CONTAINS(listing, "D . " + meta(040700));
+  CHECK_CONTAINS(listing, "F first " + meta(0100600));
+  CHECK_CONTAINS(listing, "D src " + meta(040750));
+  CHECK_CONTAINS(listing, "F src/hello.txt ");
+}
+
+TEST("create takes the name and the root metadata of the volume") {
+  const Setup setup;
+  create({"-quiet", "-srcfolder", "src", "-volname", "a/b:c", "-uid", "0",
+          "-gid", "80", "-mode", "1775", "out"});
+  std::string listing = harness::listImage("out.dmg");
+  CHECK_CONTAINS(listing, "volume a/b/c ");
+  CHECK_CONTAINS(listing, "D . mode=41775 uid=0 gid=80 ");
+
+  create({"-quiet", "-ov", "-srcfolder", "src", "-volname", "", "out"});
+  CHECK_CONTAINS(harness::listImage("out.dmg"), "volume untitled ");
+
+  CHECK_CONTAINS(failure({"-ov", "-srcfolder", "src", "-volname",
+                          std::string(256, 'v'), "out"}),
+                 "hdiutil: create failed - ");
+}
+
+TEST("create writes a disk without a partition map and of a given size") {
+  const Setup setup;
+  create({"-quiet", "-srcfolder", "src", "-layout", "NONE", "-size", "1m",
+          "none"});
+  std::string listing = harness::listImage("none.dmg");
+  CHECK_CONTAINS(listing, "sectors=2048 variant=2\n");
+  CHECK_CONTAINS(listing, "name=whole disk (Apple_HFS : 0)\n");
+
+  create({"-quiet", "-srcfolder", "src", "-megabytes", "2", "gpt"});
+  listing = harness::listImage("gpt.dmg");
+  CHECK_CONTAINS(listing, "sectors=4096 variant=1\n");
+  CHECK_CONTAINS(listing, "table 3 sector=40 sectors=4016 ");
+
+  create({"-quiet", "-ov", "-srcfolder", "src", "-sectors", "4096", "gpt"});
+  CHECK_CONTAINS(harness::listImage("gpt.dmg"), "sectors=4096 ");
+
+  CHECK_EQ(failure({"-srcfolder", "src", "-size", "64k", "small"}),
+           failed("No space left on device"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-size", "40b", "small"}),
+           failed("No space left on device"));
+  CHECK(!exists("small.dmg"));
+}
+
+TEST("create stores the chunks as -imagekey asks") {
+  const Setup setup;
+  write("src/text", std::string(100000, 't'));
+  create({"-quiet", "-srcfolder", "src", "-imagekey", "zlib-level=0",
+          "-format", "UDZO", "raw"});
+  CHECK_CONTAINS(harness::listImage("raw.dmg"),
+                 "types=raw name=disk image (Apple_HFS : 4)\n");
+  create({"-quiet", "-srcfolder", "src", "-imagekey", "zlib-level=99",
+          "default"});
+  CHECK_CONTAINS(harness::listImage("default.dmg"), "types=zlib name=disk");
+  const harness::Result result =
+      run({"-quiet", "-srcfolder", "src", "-imagekey", "ci=1", "-fsargs",
+           "x", "-fs", "HFS+J", "-nocrossdevx", "a"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "warning: -imagekey ci=1 is ignored\n");
+  CHECK_CONTAINS(result.err, "warning: -fsargs is ignored\n");
+  CHECK_CONTAINS(result.err, "without a journal\n");
+}
+
+TEST("create adds .dmg and replaces an image only with -ov") {
+  const Setup setup;
+  create({"-quiet", "-srcfolder", "src", "-o", "Out.DMG"});
+  CHECK(exists("Out.DMG"));
+  CHECK_EQ(failure({"-srcfolder", "src", "Out.DMG"}), failed("File exists"));
+  create({"-quiet", "-ov", "-anyowners", "-noatomic", "-verbose",
+          "-srcfolder", "src", "Out.DMG"});
+  makeFolder("folder.dmg");
+  CHECK_EQ(failure({"-ov", "-srcfolder", "src", "folder"}),
+           failed("folder.dmg: Is a directory"));
+  CHECK_EQ(failure({"-srcfolder", "src", "missing/out"}),
+           failed("cannot create a file in 'missing': No such file or "
+                  "directory"));
+}
+
+TEST("create says what is wrong with the command line") {
+  const Setup setup;
+  const std::string unknown = failure({"-bogus", "-srcfolder", "src", "out"});
+  CHECK_CONTAINS(unknown, "hdiutil: create: unknown option \"-bogus\"\n"
+                          "Usage: ");
+  CHECK_CONTAINS(failure({"-srcfolder", "src"}),
+                 "hdiutil: create: image name parameter missing\nUsage: ");
+  CHECK_CONTAINS(failure({"-srcfolder", "src", "a", "b"}),
+                 "only one image can be given");
+  CHECK_CONTAINS(failure({"out", "-srcfolder"}), "needs a value");
+  CHECK_EQ(failure({"-size", "1m", "out"}),
+           failed("Invalid argument (no -srcfolder; empty images are not "
+                  "supported)"));
+  CHECK_EQ(failure({"-srcfolder", "none", "out"}),
+           failed("none: No such file or directory"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-format", "XXXX", "out"}),
+           failed("Function not implemented (-format XXXX)"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-format", "UDRW", "out"}),
+           failed("-format UDRW is not supported"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-fs", "APFS", "out"}),
+           failed("-fs APFS is not supported; only HFS+ is"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-fs", "NTFS", "out"}),
+           failed("Invalid argument (-fs NTFS)"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-layout", "SPUD", "out"}),
+           failed("Invalid argument (-layout SPUD)"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-encryption", "out"}),
+           failed("-encryption is not supported"));
+  CHECK_EQ(failure({"-srcfolder", "src", "-nocrossdev", "out"}),
+           failed("-nocrossdev is not supported"));
+
+  for (const char *size : {"0", "1x", "", "-1", "999999999999t"})
+    CHECK_CONTAINS(failure({"-srcfolder", "src", "-size", size, "out"}),
+                   "Invalid argument");
+
+  CHECK_CONTAINS(failure({"-srcfolder", "src", "-mode", "8", "out"}),
+                 "Invalid argument");
+  CHECK(!exists("out.dmg"));
+}
+
+TEST("create with SOURCE_DATE_EPOCH makes the same image again") {
+  const Setup setup;
+  REQUIRE(setenv("SOURCE_DATE_EPOCH", "1500000000", 1) == 0);
+  create({"-quiet", "-srcfolder", "src", "one"});
+  setTime("src/sub/empty", 1600000000);
+  create({"-quiet", "-srcfolder", "src", "two"});
+  std::string one, two;
+  REQUIRE(ut::readFile("one.dmg", one));
+  REQUIRE(ut::readFile("two.dmg", two));
+  CHECK(one == two);
+  const std::string listing = harness::listImage("one.dmg");
+  // Later times are lowered to it, earlier ones kept.
+  CHECK_CONTAINS(listing, "D . " + meta(040750) + " mtime=1500000000");
+  CHECK_CONTAINS(listing, "mtime=1000000000 size=6");
+  CHECK_CONTAINS(listing, "F sub/empty " + meta(0100644) +
+                              " mtime=1500000000");
+
+  REQUIRE(setenv("SOURCE_DATE_EPOCH", "now", 1) == 0);
+  CHECK_CONTAINS(failure({"-srcfolder", "src", "three"}),
+                 "SOURCE_DATE_EPOCH");
+  REQUIRE(unsetenv("SOURCE_DATE_EPOCH") == 0);
+}
+
+TEST("create leaves the image out of its source folder") {
+  const Setup setup;
+  create({"-quiet", "-srcfolder", "src", "src/inner"});
+  create({"-quiet", "-ov", "-srcfolder", "src", "src/inner"});
+  CHECK_CONTAINS(harness::listImage("src/inner.dmg"), "files=5 folders=1\n");
+
+  REQUIRE(link("src/inner.dmg", "src/other") == 0);
+  CHECK_CONTAINS(failure({"-ov", "-srcfolder", "src", "src/inner"}),
+                 ": the image is also a source\n");
+  CHECK_EQ(failure({"-ov", "-srcfolder", "src/inner.dmg", "src/inner"}),
+           failed("src/inner.dmg: the image is also a source"));
+}
+
+TEST("create names what cannot be put into a volume") {
+  const Setup setup;
+  makeFolder("fifo");
+  REQUIRE(mkfifo("fifo/pipe", 0644) == 0);
+  CHECK_EQ(failure({"-srcfolder", "fifo", "out"}),
+           failed("fifo/pipe: not a file, folder or symbolic link"));
+  CHECK_EQ(failure({"-srcfolder", "fifo/pipe", "out"}),
+           failed("fifo/pipe: not a file or folder"));
+
+#ifndef __APPLE__
+  // APFS refuses such names itself.
+  makeFolder("case");
+  write("case/a", "");
+  write("case/A", "");
+  const std::string same = failure({"-srcfolder", "case", "out"});
+  CHECK_CONTAINS(same, "a");
+  CHECK_CONTAINS(same, "A");
+
+  makeFolder("bytes");
+  write("bytes/\377", "");
+  CHECK_CONTAINS(failure({"-srcfolder", "bytes", "out"}), "UTF-8");
+#endif
+
+  if (getuid() != 0) {
+    write("src/secret", "x", 0);
+    CHECK_EQ(failure({"-srcfolder", "src", "out"}),
+             failed("src/secret: Permission denied"));
+  }
+
+  CHECK(!exists("out.dmg"));
+}
+
+TEST("create prints a property list and the progress") {
+  const Setup setup;
+  const harness::Result result =
+      run({"-plist", "-puppetstrings", "-srcfolder", "src", "out"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out.compare(0, 18, "PERCENT:-1.000000\n"), 0);
+  CHECK_CONTAINS(result.out, "PERCENT:100.000000\n<?xml ");
+  CHECK_CONTAINS(result.out,
+                 "<string>" + setup.dir + "/out.dmg</string>");
+}
+
+TEST("hdiutil prints its usage and refuses other verbs") {
+  harness::Result result = harness::runTool({"help"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "Usage: hdiutil create ");
+  result = harness::runTool({"--version"});
+  CHECK_CONTAINS(result.out, "OSXCross hdiutil");
+  result = harness::runTool({});
+  CHECK_EQ(result.status, 1);
+  result = harness::runTool({"attach", "x.dmg"});
+  CHECK_EQ(result.err, "hdiutil: attach is not supported\n");
+  result = harness::runTool({"frobnicate"});
+  CHECK_CONTAINS(result.err, "unknown verb \"frobnicate\"");
+}

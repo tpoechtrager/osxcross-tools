@@ -6,6 +6,8 @@
 - [Partitions](#partitions)
 - [What cannot be read](#what-cannot-be-read)
 
+[hdiutil](../../hdiutil/README.md) makes disk images from folders.
+
 ## Volumes
 
 `info` lists the partitions of an image and its APFS volumes:

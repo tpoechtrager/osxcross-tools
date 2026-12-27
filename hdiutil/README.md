@@ -1,0 +1,69 @@
+# hdiutil
+
+`hdiutil` makes macOS disk images (`.dmg`) without a Mac.  
+It takes the options of Apple's `hdiutil create` and runs on Linux, \*BSD and macOS.
+
+## Status
+
+See [What works and what does not](docs/status.md).
+
+## Contents
+
+- [Making an image](#making-an-image)
+- [What goes into the volume](#what-goes-into-the-volume)
+- [Format and size](#format-and-size)
+- [Reproducible images](#reproducible-images)
+- [License](#license)
+
+## Making an image
+
+[Build](../README.md#building) `hdiutil`, then pack a folder:
+
+```sh
+./hdiutil create -srcfolder build/Tool -volname "Tool 1.0" Tool.dmg
+```
+
+The volume contains what is in `build/Tool`. `-volname` is the name that Finder shows.  
+`-ov` replaces an image that exists already.
+
+For an image with an `Applications` link next to the app, prepare the folder:
+
+```sh
+mkdir staging
+cp -a build/Tool.app staging/
+ln -s /Applications staging/Applications
+./hdiutil create -srcfolder staging -volname Tool Tool.dmg
+```
+
+All options are listed in [Options](docs/options.md).
+
+## What goes into the volume
+
+| Source | Volume name | Contents |
+|---|---|---|
+| a folder | name of the folder | what is in the folder |
+| `Tool.app`, `.bundle`, `.kext`, `.pkg` | name without the extension | the bundle itself |
+| a file | name of the file | the file |
+| several `-srcfolder` | `untitled` | each source under its name |
+
+Names, permissions, owners, modification times and symbolic links are kept.  
+Hidden files such as `.DS_Store` are copied.  
+The extended attributes of the files are not copied yet.
+
+## Format and size
+
+The image holds one HFS+ volume in a GUID partition table, compressed with zlib (`UDZO`).  
+`-layout NONE` leaves out the partition table.
+
+The volume is as large as its contents. `-size 100m` makes an image of 100 MiB with free space.
+
+## Reproducible images
+
+With `SOURCE_DATE_EPOCH=<seconds>`, the same sources give the same image, byte for byte.  
+Later modification times are lowered to that time.  
+The identifiers of the image then come from the names and metadata of the files, not from their  
+contents, so two images with different contents can have the same identifiers.
+
+## License
+
+GPL-2.0-only with an OpenSSL exception, see [COPYING](COPYING).

@@ -1,0 +1,98 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ ***********************************************************************/
+
+#include "program/program.h"
+
+#include "common/base/util/build-info.h"
+#include "create/create.h"
+#include "program/options.h"
+
+namespace program {
+
+namespace {
+
+const char *const Usage =
+    "Usage: hdiutil create [options] -srcfolder <source> "
+    "[-srcfolder <source> ...] <image>\n"
+    "       hdiutil help | -help | --version\n"
+    "\n"
+    "Options of create:\n"
+    "  -volname <name>     name of the volume\n"
+    "  -format UDZO        format of the image\n"
+    "  -imagekey zlib-level=0..9\n"
+    "  -fs HFS+            file system\n"
+    "  -layout GPTSPUD|NONE\n"
+    "  -size <n>[b|k|m|g|t], -sectors <n>, -megabytes <n>\n"
+    "                      size of the image\n"
+    "  -ov                 replace an existing image\n"
+    "  -uid <id>, -gid <id>, -mode <octal>\n"
+    "                      of the root folder\n"
+    "  -quiet, -plist, -puppetstrings\n";
+
+int create(const std::vector<std::string> &args, std::ostream &out,
+           std::ostream &err) {
+  create::Options options;
+  std::vector<std::string> warnings;
+  std::string message;
+  const OptionResult result =
+      parseCreateOptions(args, options, warnings, message);
+
+  for (const std::string &warning : warnings)
+    err << "hdiutil: create: warning: " << warning << std::endl;
+
+  if (result == OPTIONS_USAGE) {
+    err << "hdiutil: create: " << message << std::endl << Usage;
+    return 1;
+  }
+
+  if (result == OPTIONS_OK && create::run(options, out, message))
+    return 0;
+
+  err << "hdiutil: create failed - " << message << std::endl;
+  return 1;
+}
+
+} // unnamed namespace
+
+int run(const std::vector<std::string> &args, std::ostream &out,
+        std::ostream &err) {
+  if (args.empty()) {
+    err << Usage;
+    return 1;
+  }
+
+  const std::string &verb = args[0];
+
+  if (verb == "help" || verb == "-help" || verb == "--help") {
+    out << Usage;
+    return 0;
+  }
+
+  if (verb == "--version") {
+    out << util::formatBuildInfo("hdiutil");
+    return 0;
+  }
+
+  if (verb == "create")
+    return create({args.begin() + 1, args.end()}, out, err);
+
+  if (verb == "convert" || verb == "makehybrid" || verb == "unflatten" ||
+      verb == "attach" || verb == "detach")
+    err << "hdiutil: " << verb << " is not supported" << std::endl;
+  else
+    err << "hdiutil: unknown verb \"" << verb << "\"" << std::endl << Usage;
+
+  return 1;
+}
+
+} // namespace program

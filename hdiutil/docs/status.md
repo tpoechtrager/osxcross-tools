@@ -1,0 +1,46 @@
+# What works and what does not
+
+✅ works · ⚠️ works partly · ❌ does not work
+
+Images were checked on macOS 27 with `hdiutil verify` and `fsck_hfs`, and mounted there.
+
+## Making images
+
+| Feature | | Notes |
+|---|---|---|
+| `create -srcfolder` with folders, bundles, files and several sources | ✅ | |
+| `UDZO` | ✅ | |
+| Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
+| Hard links | ⚠️ | written as separate files |
+| Extended attributes, Finder information, resource forks | ❌ | |
+| `create` without `-srcfolder` (empty images), `-srcdevice`, `-attach` | ❌ | |
+| Encryption, APFS | ❌ | |
+| `create` on Windows | ❌ | |
+
+## Other verbs
+
+| Feature | | Notes |
+|---|---|---|
+| `attach`, `detach`, `convert`, `makehybrid`, `unflatten` | ❌ | nothing is mounted |
+
+Tools that arrange the window of a mounted image (create-dmg, the DragNDrop generator of CPack,  
+electron-builder) do not work with this `hdiutil`. A direct `create` from a prepared folder does.
+
+## Differences to Apple's hdiutil
+
+| Case | Apple | Here |
+|---|---|---|
+| File system | APFS by default | HFS+ only |
+| `-fs HFS+J`, `JHFS+` | journaled | written without journal, with a warning |
+| Size of the volume | with much free space | only what the contents need; `-size` for more |
+| `-uid`, `-gid` | ask for authentication | written without a question |
+| Creation date of the volume | local time | UTC |
+
+## Limits
+
+- At most 10 million files and folders, and 1 GiB of metadata, which is kept in memory.
+- A file name has at most 255 UTF-16 units and must be valid UTF-8.  
+  Two names in one folder that differ only in case are an error.
+- Sockets, pipes and device files are an error.
+- A file that changes while the image is made is an error. The image is no snapshot: files can  
+  change between each other.

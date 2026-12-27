@@ -1,0 +1,47 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see hdiutil/COPYING.                       *
+ ***********************************************************************/
+
+#include "harness/image.h"
+
+#include "common/base/platform/platform.h"
+#include "common/tests/harness/python.h"
+#include "test-framework/files.h"
+
+namespace harness {
+
+std::string listImage(const std::string &path) {
+  // The volume is the whole disk or the partition of the first GPT entry.
+  static const char *const Script = R"(
+import runpy, struct, sys
+
+def run(script, *args):
+    sys.argv = [script] + list(args)
+    runpy.run_path(sys.argv_dir + "/" + script, run_name="__main__")
+
+sys.argv_dir, image, work = sys.argv[1:]
+run("udif-check.py", image, work + "/disk.raw")
+with open(work + "/disk.raw", "rb") as file:
+    disk = file.read()
+if disk[1024:1026] != b"H+":
+    first, last = struct.unpack("<QQ", disk[1024 + 32:1024 + 48])
+    disk = disk[first * 512:(last + 1) * 512]
+with open(work + "/volume.raw", "wb") as file:
+    file.write(disk)
+run("hfs-check.py", work + "/volume.raw")
+)";
+  return runPython(Script, {UT_COMMON_DIR "/tests/scripts",
+                            platform::getAbsolutePath(path), ut::tmpDir()})
+      .out;
+}
+
+} // namespace harness

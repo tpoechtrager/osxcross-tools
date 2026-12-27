@@ -1,5 +1,5 @@
 # Builds codesign, xc-project-build, xc-sdk-gen, xc-unpack, productsign, pkgutil,
-# pkgbuild, productbuild, csreq and notarytool.
+# pkgbuild, productbuild, csreq, notarytool and hdiutil.
 #
 #   make                  builds all of them
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
@@ -17,7 +17,7 @@
 # Makefile.
 
 TOOLS = codesign xc-project-build xc-sdk-gen xc-unpack productsign pkgutil \
-        pkgbuild productbuild csreq notarytool
+        pkgbuild productbuild csreq notarytool hdiutil
 
 # The libraries of common/ are built once, with the flags of the tools, before
 # the tools start, so that make -j does not build them in several places. The
@@ -68,6 +68,7 @@ install:
 	$(MAKE) -C productbuild install
 	$(MAKE) -C csreq install
 	$(MAKE) -C notarytool install
+	$(MAKE) -C hdiutil install
 
 check:
 	$(MAKE) -C codesign check
@@ -80,6 +81,7 @@ check:
 	$(MAKE) -C productbuild check
 	$(MAKE) -C csreq check
 	$(MAKE) -C notarytool check
+	$(MAKE) -C hdiutil check
 	$(MAKE) -C common check
 	$(MAKE) -C test-framework check
 
@@ -98,5 +100,6 @@ clean:
 	$(MAKE) -C productbuild clean
 	$(MAKE) -C csreq clean
 	$(MAKE) -C notarytool clean
+	$(MAKE) -C hdiutil clean
 	$(MAKE) -C common clean
 	$(MAKE) -C test-framework clean

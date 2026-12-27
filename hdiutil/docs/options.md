@@ -1,0 +1,30 @@
+# Options
+
+```
+hdiutil create [options] -srcfolder <source> [-srcfolder <source> ...] <image>
+hdiutil help | -help | --version
+```
+
+`.dmg` is added to an image name that does not end in it.
+
+## create
+
+| Option | Meaning |
+|---|---|
+| `-srcfolder <source>`, `-srcdir <source>` | a folder or file to put into the volume |
+| `-volname <name>` | name of the volume; `:` is stored as `/` |
+| `-format UDZO` | format of the image (default) |
+| `-imagekey zlib-level=<0..9>` | compression level, default 1; 0 stores the data |
+| `-fs HFS+` | file system (default) |
+| `-layout GPTSPUD`, `-layout NONE` | with (default) or without partition table |
+| `-size <n>[b\|k\|m\|g\|t]` | size of the image; `b` counts sectors of 512 bytes |
+| `-sectors <n>`, `-megabytes <n>` | the same in sectors or MiB |
+| `-ov` | replace an existing image |
+| `-uid <id>`, `-gid <id>`, `-mode <octal>` | owner and permissions of the root folder of the volume |
+| `-o <image>` | the image name |
+| `-quiet` | print nothing on success |
+| `-plist` | print the path of the image as a property list |
+| `-puppetstrings` | print `PERCENT:` lines with the progress |
+
+`-anyowners`, `-noanyowners`, `-atomic`, `-noatomic` and `-verbose` are accepted and change nothing.
+`-fsargs` is ignored with a warning.
