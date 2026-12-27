@@ -1268,6 +1268,16 @@ struct Planner {
       addError(target.name, "SWIFT_OBJC_INTERFACE_HEADER_NAME is '" + header +
                                 "', which is not a name for a file in the "
                                 "directory of the objects");
+
+    // Xcode 27.3 does not find the module either, also if MODULEMAP_FILE has
+    // the other name.
+    if (swiftModule.importsObjC && module != table.get("PRODUCT_MODULE_NAME"))
+      addError(target.name,
+               "SWIFT_MODULE_NAME is '" + module +
+                   "' and PRODUCT_MODULE_NAME '" +
+                   table.get("PRODUCT_MODULE_NAME") +
+                   "': the Swift sources of a framework import its "
+                   "Objective-C headers as a module with the same name");
   }
 
   // Runs swiftc once for each architecture, with all Swift sources of the

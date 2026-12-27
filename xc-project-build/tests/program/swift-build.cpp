@@ -1076,6 +1076,20 @@ TEST("frameworks whose Swift sources get other module arguments") {
   }
 }
 
+TEST("a framework with two names for its module") {
+  const std::string dir = harness::copyProject("swift-mixed");
+  Args args = DebugArm64;
+  args.push_back("SWIFT_MODULE_NAME=FwSwift");
+  const ut::RunResult result = build(dir, "Fw", args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "error: SWIFT_MODULE_NAME is 'FwSwift' and "
+                             "PRODUCT_MODULE_NAME 'Fw': ");
+  // Without headers in the module map, Swift does not import it.
+  edit(dir + "/swift-mixed.xcodeproj/project.pbxproj", "path = Fw/Fw.h;",
+       "path = Fw/FwOC.h;");
+  CHECK_EQ(build(dir, "Fw", args).exitCode, 0);
+}
+
 TEST("installhdrs of a framework with Swift sources") {
   const std::string dir = harness::copyProject("swift-mixed");
   Args args = DebugArm64;
