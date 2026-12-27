@@ -18,6 +18,7 @@
 // are put into the export directory.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #include "common/base/plist/plist.h"
@@ -43,12 +44,18 @@ plist::Value makeResolvedOptions(const ExportOptions &options,
 plist::Value makeManifest(const ExportOptions &options,
                           const BundleInfo &info, const std::string &title);
 
+// rename() of the C library, which the tests replace.
+typedef std::function<int(const char *, const char *)> Rename;
+
 // Moves every entry of the directory 'from' into 'to'. A file or an app
 // bundle of the same name is replaced; anything else there is an error. After
 // a failure, 'to' is as it was. 'backup' is an empty directory on the same
-// file system for the replaced entries.
+// file system for the replaced entries. If one of them cannot be put back,
+// 'keepBackup' is set and the error names them: the backup directory must
+// then be kept.
 bool publish(const std::string &from, const std::string &to,
-             const std::string &backup, std::string &error);
+             const std::string &backup, bool &keepBackup, std::string &error,
+             const Rename &move = Rename());
 
 } // namespace exporting
 

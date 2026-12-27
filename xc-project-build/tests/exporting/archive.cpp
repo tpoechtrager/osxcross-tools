@@ -13,6 +13,7 @@
 
 #include "exporting/archive.h"
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "harness/archive.h"
@@ -61,4 +62,48 @@ TEST("archives that cannot be exported") {
   REQUIRE(ut::writeFile(path + "/Info.plist", info));
   CHECK(!exporting::openArchive(path, archive, error));
   CHECK_CONTAINS(error, "it has no app");
+}
+
+TEST("links, FIFOs and contradicting metadata") {
+  exporting::Archive archive;
+  std::string error;
+
+  // Products as a link to a directory outside of the archive.
+  std::string path = harness::writeArchive();
+  const std::string elsewhere = ut::tmpDir() + "/elsewhere";
+  REQUIRE(rename((path + "/Products").c_str(), elsewhere.c_str()) == 0);
+  REQUIRE(symlink(elsewhere.c_str(), (path + "/Products").c_str()) == 0);
+  CHECK(!exporting::openArchive(path, archive, error));
+  CHECK_CONTAINS(error, "Products is not a directory");
+  ut::removeAll(path);
+  ut::removeAll(elsewhere);
+
+  path = harness::writeArchive();
+  const std::string app = path + "/Products/Applications/A.app";
+  REQUIRE(unlink((app + "/Info.plist").c_str()) == 0);
+  REQUIRE(mkfifo((app + "/Info.plist").c_str(), 0600) == 0);
+  CHECK(!exporting::openArchive(path, archive, error));
+  ut::removeAll(path);
+
+  path = harness::writeArchive();
+  REQUIRE(rename((app + "/A").c_str(), elsewhere.c_str()) == 0);
+  REQUIRE(symlink(elsewhere.c_str(), (app + "/A").c_str()) == 0);
+  CHECK(!exporting::openArchive(path, archive, error));
+  CHECK_CONTAINS(error, "not a Mach-O file");
+  ut::removeAll(path);
+
+  for (const char *field :
+       {"<key>CFBundleIdentifier</key><string>org.example.b</string>",
+        "<key>Architectures</key><array><string>x86_64</string></array>"}) {
+    ut::Context context(field);
+    path = harness::writeArchive();
+    std::string info;
+    REQUIRE(ut::readFile(path + "/Info.plist", info));
+    const std::string mark = "<key>ApplicationProperties</key><dict>";
+    info.insert(info.find(mark) + mark.size(), field);
+    REQUIRE(ut::writeFile(path + "/Info.plist", info));
+    CHECK(!exporting::openArchive(path, archive, error));
+    CHECK_CONTAINS(error, "does not describe the app");
+    ut::removeAll(path);
+  }
 }

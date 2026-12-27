@@ -35,26 +35,72 @@ bool getType(const std::string &path, platform::FileType &type) {
   return true;
 }
 
-// Whether the relative target of a link at 'relative' stays in the app.
-bool staysInside(const std::string &relative, const std::string &target) {
-  if (target.empty() || target[0] == '/')
-    return false;
-
-  const std::string path = util::getDirName(relative) + "/" + target;
-  int depth = 0;
+// Appends the parts of a path, without "." and empty ones, in reverse order,
+// so that the first one is at the back.
+void pushParts(const std::string &path, std::vector<std::string> &parts) {
+  std::vector<std::string> split;
 
   for (size_t start = 0; start < path.size();) {
     size_t end = path.find('/', start);
     end = end == std::string::npos ? path.size() : end;
     const std::string part = path.substr(start, end - start);
 
-    if (part == ".." && --depth < 0)
-      return false;
-
-    if (!part.empty() && part != "." && part != "..")
-      ++depth;
+    if (!part.empty() && part != ".")
+      split.push_back(part);
 
     start = end + 1;
+  }
+
+  parts.insert(parts.end(), split.rbegin(), split.rend());
+}
+
+// Whether the link at 'below' leads to a place in the app, following the
+// links on the way as the system would. A target that does not exist is
+// accepted only if nothing after its first missing part leads upwards, as
+// its place is not known then.
+bool staysInside(const std::string &root, const std::string &below) {
+  std::vector<std::string> todo;
+  std::vector<std::string> done;
+  int links = 0;
+  bool missing = false;
+  pushParts(below, todo);
+
+  while (!todo.empty()) {
+    const std::string part = todo.back();
+    todo.pop_back();
+
+    if (part == "..") {
+      if (missing || done.empty())
+        return false;
+
+      done.pop_back();
+      continue;
+    }
+
+    done.push_back(part);
+
+    if (missing)
+      continue;
+
+    std::string path = root;
+
+    for (const std::string &name : done)
+      path += "/" + name;
+
+    platform::FileType type;
+
+    if (!getType(path, type)) {
+      missing = true;
+    } else if (type == platform::FILE_SYMLINK) {
+      std::string target;
+
+      if (++links > 40 || !util::readLink(path, target) || target.empty() ||
+          target[0] == '/')
+        return false;
+
+      done.pop_back();
+      pushParts(target, todo);
+    }
   }
 
   return true;
@@ -87,12 +133,7 @@ bool checkEntries(const std::string &root, const std::string &relative,
       if (!checkEntries(root, below, error))
         return false;
     } else if (type == platform::FILE_SYMLINK) {
-      std::string target;
-      // The resolved path catches a chain of links that leads out.
-      const std::string real = util::getRealPath(path);
-
-      if (!util::readLink(path, target) || !staysInside(below, target) ||
-          !(real == path || util::startsWith(real, root + "/"))) {
+      if (!staysInside(root, below)) {
         error = path + ": the link leads out of the app";
         return false;
       }
@@ -105,9 +146,12 @@ bool checkEntries(const std::string &root, const std::string &relative,
   return true;
 }
 
+// Only the start is read, as resources can be large.
 bool isMachOFile(const std::string &path) {
   util::Bytes data;
-  return util::readFile(path, data) && macho::isMachO(data);
+  return util::readRegularFileStart(path, data, 4096,
+                                    /*followLinks=*/true) &&
+         macho::isMachO(data);
 }
 
 struct Finder {
@@ -126,8 +170,10 @@ struct Finder {
     return false;
   }
 
-  void add(const std::string &path, bool isBundle, bool provisionable) {
+  void add(const std::string &path, const std::string &executable,
+           bool isBundle, bool provisionable) {
     Unit unit;
+    unit.executable = executable;
     unit.path = path;
     unit.relative = getRelative(path);
     unit.bundle = isBundle;
@@ -197,12 +243,12 @@ struct Finder {
       } else if (type == platform::FILE_REGULAR &&
                  !executables.count(util::getRealPath(path)) &&
                  isMachOFile(path)) {
-        add(path, /*isBundle=*/false, /*provisionable=*/false);
+        add(path, path, /*isBundle=*/false, /*provisionable=*/false);
       }
     }
 
     if (isBundle && !top)
-      add(dir, /*isBundle=*/true, provisionable);
+      add(dir, executable, /*isBundle=*/true, provisionable);
 
     return true;
   }
@@ -261,7 +307,13 @@ bool findUnits(const std::string &app, std::vector<Unit> &units,
   if (!finder.walk(finder.app))
     return false;
 
-  finder.add(finder.app, /*isBundle=*/true, /*provisionable=*/true);
+  bundle::Bundle opened;
+
+  if (!bundle::openBundle(finder.app, "", opened, error))
+    return false;
+
+  finder.add(finder.app, opened.executablePath, /*isBundle=*/true,
+             /*provisionable=*/true);
   return true;
 }
 

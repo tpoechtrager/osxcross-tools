@@ -249,7 +249,10 @@ plist::Value makeManifest(const ExportOptions &options,
 }
 
 bool publish(const std::string &from, const std::string &to,
-             const std::string &backup, std::string &error) {
+             const std::string &backup, bool &keepBackup, std::string &error,
+             const Rename &move) {
+  const Rename rename = move ? move : Rename(::rename);
+  keepBackup = false;
   std::vector<std::string> names;
 
   if (!util::listDirectory(from, names)) {
@@ -293,12 +296,21 @@ bool publish(const std::string &from, const std::string &to,
   error = "unable to write into " + to + ": " +
           platform::getErrorMessage(errno);
 
-  for (const std::string &name : done)
-    util::removeTree(util::joinPath(to, name));
+  for (const std::string &name : done) {
+    if (!util::removeTree(util::joinPath(to, name)))
+      error += "\n" + util::joinPath(to, name) + " is a new file that could "
+                                                 "not be removed";
+  }
 
-  for (const std::string &name : saved)
-    rename(util::joinPath(backup, name).c_str(),
-           util::joinPath(to, name).c_str());
+  for (const std::string &name : saved) {
+    const std::string kept = util::joinPath(backup, name);
+
+    if (rename(kept.c_str(), util::joinPath(to, name).c_str()) != 0) {
+      keepBackup = true;
+      error += "\n" + util::joinPath(to, name) +
+               " could not be restored, it is kept in " + kept;
+    }
+  }
 
   return false;
 }

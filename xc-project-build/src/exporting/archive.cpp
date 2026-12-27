@@ -14,6 +14,7 @@
 #include "exporting/archive.h"
 
 #include <algorithm>
+#include <set>
 
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
@@ -25,9 +26,12 @@ namespace exporting {
 
 namespace {
 
+// The archive comes from someone else: links are not followed, and FIFOs and
+// files of any size are refused.
 bool readPlist(const std::string &path, plist::Value &value) {
   util::Bytes data;
-  return util::readFile(path, data) &&
+  return util::readRegularFile(path, data, 16 * 1024 * 1024,
+                               /*followLinks=*/false) &&
          plist::parse(util::toString(data), value) && value.isDict();
 }
 
@@ -56,7 +60,8 @@ bool readExecutable(const std::string &path, BundleInfo &info,
   util::Bytes data;
   macho::Container container;
 
-  if (!util::readFile(path, data) ||
+  if (!util::readRegularFile(path, data, static_cast<size_t>(-1),
+                             /*followLinks=*/false) ||
       !macho::parseContainer(data, container, error)) {
     error = path + ": not a Mach-O file";
     return false;
@@ -89,6 +94,29 @@ bool readExecutable(const std::string &path, BundleInfo &info,
   return true;
 }
 
+// Whether the fields of ApplicationProperties that are there fit the app.
+bool matchesProperties(const plist::Value &properties,
+                       const BundleInfo &info) {
+  const plist::Value &identifier = properties["CFBundleIdentifier"];
+
+  if (identifier.type != plist::Value::NONE &&
+      identifier.string != info.bundleID)
+    return false;
+
+  const plist::Value &archs = properties["Architectures"];
+
+  if (archs.type == plist::Value::NONE)
+    return true;
+
+  std::set<std::string> declared;
+
+  for (const plist::Value &arch : archs.values)
+    declared.insert(arch.string);
+
+  return declared == std::set<std::string>(info.archs.begin(),
+                                           info.archs.end());
+}
+
 // A name that stays in its directory.
 bool isPlainName(const std::string &name) {
   return !name.empty() && name != "." && name != ".." &&
@@ -102,6 +130,13 @@ bool readBundle(const std::string &path, BundleInfo &info,
   info = BundleInfo();
   const std::string contents = util::joinPath(path, "Contents");
   info.macOS = util::isDirectory(contents);
+
+  if (util::isSymlink(contents) ||
+      util::isSymlink(util::joinPath(contents, "MacOS"))) {
+    error = path + ": its directories must not be links";
+    return false;
+  }
+
   plist::Value plist;
   const std::string file =
       util::joinPath(info.macOS ? contents : path, "Info.plist");
@@ -136,7 +171,13 @@ bool openArchive(const std::string &path, Archive &archive,
   }
 
   const std::string malformed = "archive at path '" + path + "' is malformed";
+  const std::string products = util::joinPath(path, "Products");
   plist::Value info;
+
+  if (util::isSymlink(products) || !util::isDirectory(products)) {
+    error = malformed + ": Products is not a directory";
+    return false;
+  }
 
   if (!readPlist(util::joinPath(path, "Info.plist"), info)) {
     error = malformed;
@@ -149,7 +190,7 @@ bool openArchive(const std::string &path, Archive &archive,
   archive.scheme = info["SchemeName"].string;
 
   // The path must lead to a directory below Products/ without links.
-  std::string directory = util::joinPath(path, "Products");
+  std::string directory = products;
   size_t start = 0;
   bool valid = !archive.relative.empty() &&
                util::endsWith(archive.relative, ".app");
@@ -173,6 +214,11 @@ bool openArchive(const std::string &path, Archive &archive,
 
   if (!readBundle(archive.app, archive.info, error)) {
     error = malformed + ": " + error;
+    return false;
+  }
+
+  if (!matchesProperties(properties, archive.info)) {
+    error = malformed + ": its Info.plist does not describe the app";
     return false;
   }
 

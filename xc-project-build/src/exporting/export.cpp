@@ -97,6 +97,22 @@ struct Staging {
   }
 };
 
+// publish(), which keeps the staging directory if the backup in it is still
+// needed.
+bool publishOutput(const std::string &from, const std::string &to,
+                   const std::string &backup, Staging &staging,
+                   std::string &error) {
+  bool keepBackup = false;
+
+  if (publish(from, to, backup, keepBackup, error))
+    return true;
+
+  if (keepBackup)
+    staging.path.clear();
+
+  return false;
+}
+
 bool writePlist(const std::string &dir, const std::string &name,
                 const plist::Value &value, std::string &error) {
   const std::string path = util::joinPath(dir, name);
@@ -130,7 +146,8 @@ bool findInstaller(const ExportCommand &command, const ExportOptions &options,
   const x509::Certificate &leaf = found.identity.chain.front();
   const auto unit = leaf.subject.find("OU");
 
-  if (util::startsWith(leaf.commonName, "Developer ID Installer"))
+  // That of installers of the Mac App Store, not of Developer ID.
+  if (!leaf.extendedKeyUsages.count("1.2.840.113635.100.4.9"))
     error = "\"" + leaf.commonName +
             "\" is not an installer certificate for the App Store.";
   else if (unit == leaf.subject.end() || unit->second != team)
@@ -298,7 +315,7 @@ int runExport(const ExportCommand &command) {
     std::cerr << "warning: " << warning << "\n";
 
   if (!writeOutput(command, archive, options, result, work, output, error) ||
-      !publish(output, target, backup, error))
+      !publishOutput(output, target, backup, staging, error))
     return fail("exportArchive " + error, ArchiveError);
 
   std::cout << "Exported " << archive.scheme << " to: " << target

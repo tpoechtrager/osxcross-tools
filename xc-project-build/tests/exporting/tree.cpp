@@ -100,3 +100,24 @@ TEST("the copy of an app has no link that leads out of it") {
   REQUIRE(mkfifo((app + "/pipe").c_str(), 0600) == 0);
   CHECK(!exporting::copyApp(app, ut::tmpDir() + "/other.app", error));
 }
+
+TEST("a chain of links to a missing place outside of the app") {
+  const std::string app = makeApp();
+  REQUIRE(ut::makeDirs(app + "/x"));
+  REQUIRE(ut::makeDirs(app + "/d"));
+  REQUIRE(symlink("../x", (app + "/d/u").c_str()) == 0);
+  REQUIRE(symlink("u/../../outside", (app + "/d/link").c_str()) == 0);
+  std::string error;
+  CHECK(!exporting::copyApp(app, ut::tmpDir() + "/copy.app", error));
+  CHECK_CONTAINS(error, "leads out of the app");
+}
+
+TEST("only the start of a resource is read") {
+  const std::string app = makeApp();
+  const std::string large = app + "/large";
+  REQUIRE(ut::writeFile(large, "data"));
+  REQUIRE(truncate(large.c_str(), static_cast<off_t>(1) << 40) == 0);
+  std::vector<exporting::Unit> units;
+  std::string error;
+  CHECK(exporting::findUnits(app, units, error));
+}

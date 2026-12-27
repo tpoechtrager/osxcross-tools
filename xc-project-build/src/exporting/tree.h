@@ -34,6 +34,7 @@ struct Unit {
 
   std::string path;     // absolute
   std::string relative; // below the app, empty for the app itself
+  std::string executable; // the Mach-O file of the unit
   bool bundle;          // else a single Mach-O file
   bool provisionable;   // an app, app extension or XPC service
 };
