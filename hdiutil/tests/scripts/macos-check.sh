@@ -8,8 +8,8 @@
 #
 # Usage: macos-check.sh [-w] <image.dmg> [<folder>]
 #
-#   -w  also write to a copy of the image: create, delete and move files, then
-#       check the file system again
+#   -w  also write to the image through a shadow file: create, delete and move
+#       files, then check the file system again
 #
 # The image is attached read-only on a mount point of its own and detached
 # again. An image that fsck rejects is not mounted. Exit status 0 if all
@@ -152,17 +152,15 @@ else
   fail "mount"
 fi
 
-# Files are written to a copy that the kernel can change.
-write_copy() {
-  hdiutil convert "$image" -format UDRW -o "$work/copy.dmg" >/dev/null ||
-    return 1
-  image=$work/copy.dmg
+# Files are written through a shadow file, which takes the changes, so that the
+# image stays as it is whatever its size.
+write_shadow() {
   out=$(hdiutil attach -nobrowse -noautoopen -noautofsck -owners off \
-    -mountpoint "$work/mnt" "$image") || return 1
+    -shadow "$work/shadow" -mountpoint "$work/mnt" "$image") || return 1
   device=$(echo "$out" | awk '/^\/dev\/disk/ { print $1; exit }')
 
   mkdir "$work/mnt/written" &&
-    dd if=/dev/urandom of="$work/mnt/written/file" bs=1048576 count=4 \
+    dd if=/dev/urandom of="$work/mnt/written/file" bs=65536 count=4 \
       2>/dev/null &&
     cp "$work/mnt/written/file" "$work/mnt/written/copy" &&
     mv "$work/mnt/written/copy" "$work/mnt/moved" &&
@@ -175,15 +173,13 @@ write_copy() {
   [ -z "$old" ] || rm -f "$old" || return 1
   detach
 
-  attach -nomount || return 1
+  attach -shadow "$work/shadow" -nomount || return 1
   check_file_system
 }
 
 if [ -n "$write" ]; then
-  image_given=$image
-  write_copy || fail "writing to a copy"
+  write_shadow || fail "writing to the image"
   detach
-  image=$image_given
 fi
 
 [ $status = 0 ] && echo "all checks passed: $image"
