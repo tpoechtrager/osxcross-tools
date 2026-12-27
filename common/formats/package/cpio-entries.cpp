@@ -31,13 +31,14 @@ int64_t getNanoseconds(const platform::TreeEntry &entry) {
   const int64_t max = std::numeric_limits<int64_t>::max();
   const int64_t min = std::numeric_limits<int64_t>::min();
 
-  if (entry.modificationTime >= max / billion)
+  if (entry.modificationTime > max / billion)
     return max;
 
   if (entry.modificationTime < min / billion)
     return min;
 
-  return entry.modificationTime * billion + entry.nanoseconds;
+  const int64_t seconds = entry.modificationTime * billion;
+  return seconds > max - entry.nanoseconds ? max : seconds + entry.nanoseconds;
 }
 
 // Whether the file is still the one that was collected.

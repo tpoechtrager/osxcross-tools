@@ -87,3 +87,12 @@ TEST("a time-stamp URL that is not HTTP is refused") {
   REQUIRE(signing.prepare(request, error));
   CHECK(static_cast<bool>(signing.getSettings().timestamper));
 }
+
+TEST("a request need not name the variables for a password") {
+  package::InstallerSigning signing;
+  std::string error;
+  package::SigningRequest request = makeRequest("Installer");
+  request.identity.passwordVariable = nullptr;
+  request.identity.passwordFileVariable = nullptr;
+  CHECK(signing.prepare(request, error));
+}

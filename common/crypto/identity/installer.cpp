@@ -31,8 +31,14 @@ LookupPolicy getPolicy(const InstallerRequest &request,
                        std::vector<std::string> &filesRead) {
   LookupPolicy policy;
   policy.filesRead = &filesRead;
-  policy.passwordVariable = request.passwordVariable;
-  policy.passwordFileVariable = request.passwordFileVariable;
+
+  if (request.passwordVariable)
+    policy.passwordVariable = request.passwordVariable;
+
+  if (request.passwordFileVariable)
+    policy.passwordFileVariable = request.passwordFileVariable;
+
+
   policy.isEligible = isInstallerCertificate;
   policy.ineligibleMessage = "the identity is not an installer identity";
   return policy;
