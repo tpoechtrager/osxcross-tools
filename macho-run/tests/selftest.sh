@@ -626,6 +626,9 @@ signal-mask-jumps signal-mask-jumps 0 -- --timeout 120$([ $KIND = x86_64 ] && [ 
 # arc4random is a generator in the program.
 TABLE="$TABLE
 random-numbers random-numbers 0 -- --timeout 120"
+# No wake calls for nobody, and no lost wakeup.
+TABLE="$TABLE
+wake-without-waiters wake-without-waiters 0 -- --timeout 120$([ $KIND = x86_64 ] && [ $REAL = 1 ] && echo " --env EXPECT=direct")"
 # Threads that ask for a mutex get it, although another one locks and unlocks it without a pause.
 TABLE="$TABLE
 mutex-fairness mutex-fairness 0 -- --timeout 120"

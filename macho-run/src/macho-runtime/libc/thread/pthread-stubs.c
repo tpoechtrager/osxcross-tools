@@ -41,6 +41,8 @@
 #define REL __ATOMIC_RELEASE
 #define SEQ __ATOMIC_SEQ_CST
 
+typedef int wait_fn(volatile void* addr, unsigned val, unsigned long us);
+
 /* System calls of the loader (sys.S, sys-arm64.S). */
 extern int mrun_tnew(unsigned long* block); /* start a thread: entry, fn, arg, stack base, stack size, number */
 extern void* mmap(void*, size_t, int, int, int, long long);
@@ -51,20 +53,40 @@ extern int mrun_fwait_raw(volatile void* addr, unsigned val, unsigned long us);
 extern int mrun_fwake_raw(volatile void* addr, long n);
 extern unsigned long mrun_wait_us(uint64_t ns);
 
-/* The number of threads in mrun_fwait_raw. The wake call is a system call (also a trap into the loader or a signal in
-   the helper without mrun_direct), and most wake calls (those of the os_sync and __ulock functions that libc++ uses) find nobody waiting: clang
-   makes about 1000 of them to compile a small file. A waiter counts itself before it looks at the word and a waker looks at
-   the count after it changed the word. Both orders are sequentially consistent, so a waker that reads 0 ran before the
-   waiter counted itself, and the waiter then sees the new word and does not sleep. */
-static volatile int nwaiters;
+/* The number of threads in a wait call, by the hash of the address. The wake call is a system call (also a trap into the
+   loader or a signal in the helper without mrun_direct), and most wake calls find nobody waiting: a condition variable, a
+   rwlock and the os_sync and __ulock functions that libc++ uses do not know whether they have waiters. Two addresses
+   with the same hash cost no more than a wake call for nobody.
 
-int mrun_fwait(volatile void* addr, unsigned val, unsigned long us) {
+   A waiter counts itself before the kernel or the loader looks at the word, and a waker looks at the count after it
+   changed the word. A full barrier stands between the two steps on both sides, so a waker that reads 0 ran before the
+   waiter counted itself, and the waiter then sees the new word and does not sleep. */
+#define WAIT_BUCKETS 256
+static struct {
+  _Alignas(64) volatile int n;
+} waiters[WAIT_BUCKETS];
+static volatile unsigned waiters_forks; /* counted by the child of fork, which has none of the waiters */
+
+static volatile int* waiters_of(volatile void* addr) {
+  return &waiters[((uint32_t)((uintptr_t)addr >> 2) * 0x9e3779b1u) >> 24].n; /* WAIT_BUCKETS */
+}
+
+static inline __attribute__((always_inline)) int counted_wait(wait_fn* wait, volatile void* addr, unsigned val, unsigned long us) {
+  volatile int* n = waiters_of(addr);
+  unsigned forks = waiters_forks;
   int r;
 
-  __atomic_add_fetch(&nwaiters, 1, SEQ);
-  r = mrun_fwait_raw(addr, val, us);
-  __atomic_sub_fetch(&nwaiters, 1, SEQ);
+  __atomic_add_fetch(n, 1, SEQ);
+  __atomic_thread_fence(SEQ);
+  r = wait(addr, val, us);
+  /* A signal handler that ran in the wait may have called fork: then this is the child, which has cleared the counts. */
+  if (forks == waiters_forks)
+    __atomic_sub_fetch(n, 1, SEQ);
   return r;
+}
+
+int mrun_fwait(volatile void* addr, unsigned val, unsigned long us) {
+  return counted_wait(mrun_fwait_raw, addr, val, us);
 }
 
 /* As mrun_fwait; 3: a signal ended the wait (its handler has run). For the waits that Darwin interrupts. With --native
@@ -74,9 +96,8 @@ extern int mrun_clock_ns(int id, uint64_t* ns);
 
 int mrun_fwait_sig(volatile void* addr, unsigned val, unsigned long us) {
   uint64_t t0 = 0, t1;
-  int timed = us != NOTIMEOUT && mrun_clock_ns(6, &t0) == 0, r;
+  int timed = us != NOTIMEOUT && mrun_clock_ns(6, &t0) == 0;
 
-  __atomic_add_fetch(&nwaiters, 1, SEQ);
   for (;;) {
     unsigned long left = us;
 
@@ -85,17 +106,17 @@ int mrun_fwait_sig(volatile void* addr, unsigned val, unsigned long us) {
 
       left = used >= us ? 0 : us - (unsigned long)used;
     }
-    r = mrun_fwait_sig_raw(addr, val, left);
+
+    int r = counted_wait(mrun_fwait_sig_raw, addr, val, left);
+
     if (r != 4)
-      break;
+      return r;
   }
-  __atomic_sub_fetch(&nwaiters, 1, SEQ);
-  return r;
 }
 
 int mrun_fwake(volatile void* addr, long n) { /* wake n (-1: all) waiters of addr; returns how many */
   __atomic_thread_fence(SEQ);
-  if (!__atomic_load_n(&nwaiters, SEQ))
+  if (!__atomic_load_n(waiters_of(addr), SEQ))
     return 0;
 #ifdef __x86_64__
   if (mrun_direct_wake) {
@@ -107,12 +128,10 @@ int mrun_fwake(volatile void* addr, long n) { /* wake n (-1: all) waiters of add
   return mrun_fwake_raw(addr, n);
 }
 
-/* SHARED: the waiters can be in other processes, which nwaiters does not count. */
+/* SHARED: the waiters can be in other processes, which the counts do not have. */
 static int fwake(volatile void* addr, long n, int shared) {
   return shared ? mrun_fwake_raw(addr, n) : mrun_fwake(addr, n);
 }
-
-typedef int wait_fn(volatile void* addr, unsigned val, unsigned long us);
 
 /* WAIT for NS nanoseconds, FOREVER for no limit. The microseconds of a 32-bit program hold no more than 71 minutes, so
    a long wait is made in pieces. Returns 1 (timeout) only when the whole time has passed. */
@@ -986,7 +1005,9 @@ void mrun_threads_after_fork(void) {
     }
   }
 
-  nwaiters = 0;
+  for (int i = 0; i < WAIT_BUCKETS; i++)
+    waiters[i].n = 0;
+  waiters_forks++;
   own_pid = 0;
   mrun_threads = self != 1;
   live = 1;

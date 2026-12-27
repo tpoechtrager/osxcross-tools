@@ -27,12 +27,13 @@ enum { MAX_CALLS = 20000, MIN_ROUNDS = 8 };
 #define LOAD(v) __atomic_load_n(&(v), __ATOMIC_SEQ_CST)
 #define STORE(v, x) __atomic_store_n(&(v), x, __ATOMIC_SEQ_CST)
 
-// Operation 1 is UL_COMPARE_AND_WAIT. The wait returns 0 when it was woken, the wake when it woke a thread.
+// Operation 1 is UL_COMPARE_AND_WAIT, 3 the same for a word that other processes share. The wait returns 0 when it was woken, the wake when it woke a thread.
 extern int __ulock_wait(uint32_t operation, void* addr, uint64_t value, uint32_t microseconds);
 extern int __ulock_wake(uint32_t operation, void* addr, uint64_t value);
 
 static int kind, stop, pause_between, handled;
 static unsigned long counter;
+static unsigned words[8192], *nobody = words, nobody_operation = 3; // nobody waits for this word
 static pthread_t busy_thread, waiting_thread, busy_self;
 
 static uint64_t now(void) {
@@ -43,7 +44,6 @@ static uint64_t now(void) {
 }
 
 static __attribute__((noinline)) void call(uint64_t* last) {
-  static unsigned nobody;
   uint64_t t;
 
   switch (LOAD(kind)) {
@@ -56,7 +56,7 @@ static __attribute__((noinline)) void call(uint64_t* last) {
       sched_yield();
       break;
     default:
-      __ulock_wake(1, &nobody, 0);
+      __ulock_wake(nobody_operation, nobody, 0);
   }
 }
 
@@ -107,7 +107,6 @@ static long count_wake(volatile void* addr, long n) {
 }
 #endif
 
-// A wake call only leaves the C library while some thread waits.
 static void* waits(void* a) {
   while (!LOAD(parking))
     __ulock_wait(1, &parking, 0, 0);
@@ -151,12 +150,30 @@ static void await_direct_wake(void) {
 #endif
 }
 
+// A wake only leaves the C library if the word is shared, or if a thread waits for a word with the same hash. The function
+// of the helper is only used for the latter: finds such a word while a thread waits for another one.
+static void choose_word(void) {
+#ifdef __x86_64__
+  if (real_wake) {
+    unsigned long c = LOAD(direct_wakes);
+    unsigned i = 0;
+
+    STORE(busy_self, pthread_self());
+    while (__ulock_wake(1, &words[i], 0), LOAD(direct_wakes) == c)
+      CHECK(++i < sizeof words / sizeof *words);
+    nobody = &words[i];
+    nobody_operation = 1;
+  }
+#endif
+}
+
 static void start(void) {
   STORE(stop, 0);
   STORE(parking, 0);
   CHECK(pthread_create(&waiting_thread, NULL, waits, NULL) == 0);
   while (__ulock_wake(1, &parking, 0) != 0)
     sched_yield();
+  choose_word();
   CHECK(pthread_create(&busy_thread, NULL, busy, NULL) == 0);
   await_call();
   await_direct_wake();
