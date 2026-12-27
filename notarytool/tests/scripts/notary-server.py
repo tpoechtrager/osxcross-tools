@@ -43,6 +43,8 @@
 #   slow         "ok" after two seconds
 #   redirect     307 to the same path on the host of the log
 #   broken       200 with JSON that ends in the middle
+#   brokenerror  500 with the start of the JSON of "ok"
+#   brokentext   the same after some text
 #   empty        200 with {}
 #   huge         200 with an endless body
 #
@@ -505,6 +507,9 @@ class Server:
                                           % (LOG_HOST, request.path)}
         if answer == "broken":
             return 200, b'{"data": {"id": "', {}
+        if answer in ("brokenerror", "brokentext"):
+            text = b"Bad gateway: " if answer == "brokentext" else b""
+            return 500, text + json.dumps(body).encode()[:-20], {}
         if answer == "empty":
             return 200, {}, {}
         if answer == "huge":

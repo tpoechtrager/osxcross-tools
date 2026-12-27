@@ -129,6 +129,9 @@ TEST("a new submission is asked for only once") {
       {"lost", ". Apple may have got the request, see 'notarytool history'"},
       {"redirect", "answered with a redirect, which is not followed"},
       {"broken", "the answer does not have the documented form"},
+      // run() looks for the credentials.
+      {"brokenerror", "has a problem. Try again later (status 500)\n"},
+      {"brokentext", "has a problem. Try again later (status 500)\n"},
       {"empty", "the answer does not have the documented form"},
       {"shortkey", "the answer does not have the documented form"},
       {"bucket", "names the storage 'EXAMPLE-BUCKET', which this program does "

@@ -82,8 +82,16 @@ std::string findRequestID(const std::string &text) {
   return id.size() > MaxRequestIDSize ? std::string() : Label + id;
 }
 
+// Whether a text that is not valid JSON has a part of it, such as an answer
+// that was cut. Its members may be secrets that nobody has registered.
+bool hasPartOfJSON(const std::string &text) {
+  return text.find_first_of("{[\"") == 0 ||
+         text.find("\":") != std::string::npos ||
+         text.find("\" :") != std::string::npos;
+}
+
 // A body that is not JSON, as one line. Nothing for HTML, which is a page for
-// a browser.
+// a browser, and for damaged JSON.
 std::string readPlainText(const http::Response &response, const Log &log) {
   std::string text;
   bool blank = false;
@@ -103,7 +111,8 @@ std::string readPlainText(const http::Response &response, const Log &log) {
   const std::string type =
       util::asciiLower(response.getHeader("Content-Type"));
 
-  if (text.compare(0, 1, "<") == 0 || type.find("html") != std::string::npos)
+  if (text.compare(0, 1, "<") == 0 || type.find("html") != std::string::npos ||
+      hasPartOfJSON(text))
     return std::string();
 
   std::string result = log.clean(text);
