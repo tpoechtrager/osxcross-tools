@@ -128,7 +128,7 @@ def payload_of(cpio, fmt, chunk=4096):
 
 
 def xar_package(packages, damaged=None, checksums=True, style="sha1",
-                short=False):
+                short=False, upper=False):
     """A flat package: 'packages' is [(name, {member: bytes})]. The table
     has a directory for each package; with the name None the members are
     in the root of the table, as in a package of its own."""
@@ -147,6 +147,8 @@ def xar_package(packages, damaged=None, checksums=True, style="sha1",
                 digest = "0" * 40
             if short:
                 digest = digest[:-1]
+            if upper:
+                digest = digest.upper()
             sums = ""
             if checksums:
                 sums = ('<archived-checksum style="%s">%s'
@@ -305,7 +307,7 @@ def markers(fmt):
 
 
 def write_pkg_case(m, case, packages, tree, damaged=None, expect=True,
-                   loose=False):
+                   loose=False, **table):
     """The image of a flat package with a directory for each package, or
     with 'loose' of one flat package for each of them in the root of the
     volume, as the tools for macOS 10.13 are."""
@@ -320,7 +322,7 @@ def write_pkg_case(m, case, packages, tree, damaged=None, expect=True,
             files[name] = xar_package([(None, member)], bad)
             files[name.replace(".pkg", ".pkm")] = b"pkm"
     else:
-        pkg = xar_package(members, damaged)
+        pkg = xar_package(members, damaged, **table)
         files = {"Command Line Developer Tools/Command Line Tools.pkg": pkg,
                  "Command Line Developer Tools/.DS_Store":
                  b"\0\0\0\1Bud1"}
@@ -402,6 +404,13 @@ def write(directory):
     sdks = sdk_packages(t, "pbzx", 4096)
     write_pkg_case(m, "clt-damaged", sdks + [executables(t, "pbzx", 4096)],
                    t, damaged=(sdks[0][0], "Payload"))
+
+    # Checksums in capitals, none at all, and ones that are not a SHA-1.
+    t = base_tree(False)
+    packages = sdk_packages(t, "pbzx", 4096) + [executables(t, "pbzx", 4096)]
+    write_pkg_case(m, "clt-upper", packages, t, upper=True)
+    write_pkg_case(m, "clt-no-checksums", packages, t, checksums=False)
+    write_pkg_case(m, "clt-short-checksums", packages, t, short=True)
 
     # A second SDK package that does not decode, and one whose chunk declares
     # far more stored bytes than data.

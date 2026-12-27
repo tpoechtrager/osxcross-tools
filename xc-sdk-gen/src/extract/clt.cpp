@@ -307,10 +307,11 @@ bool probePayload(const archive::Source &pkg, Payload &payload,
   return true;
 }
 
-// The SHA-1 of the stored payload against the table of the package.
+// The SHA-1 of the stored payload against the table of the package. A
+// payload without a SHA-1 there passes; see the report of the checksums.
 bool checkChecksum(const archive::Source &pkg, const Payload &payload,
                    std::string &error) {
-  if (payload.checksum.size() != 40)
+  if (payload.checksum.empty())
     return true;
 
   std::unique_ptr<crypto::Hasher> sha =
@@ -338,7 +339,7 @@ bool checkChecksum(const archive::Source &pkg, const Payload &payload,
     hex += Digits[b & 15];
   }
 
-  if (hex != payload.checksum) {
+  if (hex != util::asciiLower(payload.checksum)) {
     error = "the checksum of " + payload.package + " is wrong";
     return false;
   }
@@ -728,6 +729,16 @@ bool processCommandLineTools(const archive::FileSource &file,
   index.apps.push_back("Xcode.app");
   notice->end();
 
+  // The payloads that were read, and those of them with a checksum.
+  size_t readPayloads = 0, checkedPayloads = 0;
+
+  for (const Payload &payload : payloads) {
+    if (payload.kind == PAYLOAD_SDK ||
+        (needLibcxx && haveExecutables && &payload == executables)) {
+      readPayloads++;
+      checkedPayloads += !payload.checksum.empty();
+    }
+  }
   report.line(
       VERBOSE,
       "  Index pass: " + util::plural(stats.chunks, "chunk", "chunks") +
@@ -740,8 +751,17 @@ bool processCommandLineTools(const archive::FileSource &file,
                              : ", an SDK has no libc++ headers")
                       : ""));
 
-  if (options.verify)
-    report.line(NORMAL, "Checksums of the packages (SHA-1): ok");
+  if (options.verify) {
+    std::string result = "ok";
+
+    if (checkedPayloads == 0)
+      result = "the packages have none";
+    else if (checkedPayloads < readPayloads)
+      result = "ok for " + std::to_string(checkedPayloads) + " of " +
+               std::to_string(readPayloads) + " packages, the others have none";
+
+    report.line(NORMAL, "Checksums of the packages (SHA-1): " + result);
+  }
 
   CltWriter writer(file, pkg, index, mapper);
   return runPlan(path, index, options, out, report, started, writer, error);

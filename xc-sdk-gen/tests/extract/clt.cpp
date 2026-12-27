@@ -243,6 +243,27 @@ TEST("a wrong checksum of a package is an error unless --no-verify") {
   checkTarballs("clt-damaged", dir);
 }
 
+TEST("the report says which checksums were compared") {
+  for (const char *name : {"clt-upper", "clt-no-checksums"}) {
+    ut::Context context(name);
+    const std::string dir = freshDirectory(std::string("sums-") + name);
+    harness::Result result = runTool({"-o", dir, input(name)});
+    CHECK_EQ(result.status, 0);
+    CHECK_CONTAINS(result.err,
+                   std::string("Checksums of the packages (SHA-1): ") +
+                       (name == std::string("clt-upper")
+                            ? "ok\n"
+                            : "the packages have none\n"));
+    checkTarballs(name, dir);
+  }
+
+  const std::string dir = freshDirectory("sums-short");
+  harness::Result result = runTool({"-o", dir, input("clt-short-checksums")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is wrong");
+  CHECK(filesIn(dir).empty());
+}
+
 TEST("a damaged payload is not taken for one that is not needed") {
   const char *const Cases[][2] = {
       {"clt-broken-payload", "CLTools_SDK_9.pkg: damaged: "},

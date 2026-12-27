@@ -15,7 +15,7 @@ If the download is damaged, it prints an error and writes no tarball.
 |---|---|
 | `.xip` | The whole contents |
 | `.aea` | The parts that are read. Use `--full-scan` to read everything. |
-| Command Line Tools | The packages that are read |
+| Command Line Tools | The packages that are read and have a SHA-1 |
 | `.dmg` of Xcode | Only the packages in Xcode 4.1 and 4.2. Use `--verify-signature` for the others. |
 
 A checksum finds damage, but it does not prove that the file comes from Apple.
