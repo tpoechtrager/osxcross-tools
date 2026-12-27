@@ -90,6 +90,40 @@ TEST("a product archive keeps the directory of each component") {
   ut::removeAll(directory);
 }
 
+TEST("a product inside a product, in each order of the table") {
+  const auto directory = [](const std::string &id, const std::string &name,
+                            const std::string &content) {
+    return "<file id=\"" + id + "\"><name>" + name +
+           "</name><type>directory</type>" + content + "</file>";
+  };
+  const std::string inner = directory(
+      "2", "b.pkg", harness::makeFileElement("3", "Bom", 0, "TWO"));
+  const std::string own = harness::makeFileElement("4", "Bom", 3, "ONE");
+
+  // Without a Bom of the outer directory, and with one after and before the
+  // nested one.
+  for (const std::string &content : {inner, inner + own, own + inner}) {
+    const std::string path = writePackage(
+        "nested.pkg", directory("1", "a.pkg", content), "TWOONE");
+    const harness::Result result = harness::runTool({"--bom", path});
+    CHECK_EQ(result.status, 0);
+    CHECK_EQ(result.err, "");
+    const size_t end = result.out.find("/a.pkg/");
+    REQUIRE(end != std::string::npos);
+    const std::string root = result.out.substr(0, end);
+    std::string expected = root + "/a.pkg/b.pkg/Bom\n";
+
+    if (content != inner)
+      expected = root + "/a.pkg/Bom\n" + expected;
+
+    CHECK_EQ(result.out, expected);
+    std::string bom;
+    REQUIRE(ut::readFile(root + "/a.pkg/b.pkg/Bom", bom));
+    CHECK_EQ(bom, "TWO");
+    ut::removeAll(root);
+  }
+}
+
 TEST("no Bom gives no output, and a bad package an error") {
   const std::string path = writePackage(
       "nobom.pkg", harness::makeFileElement("1", "Scripts", 0, "x"), "x");

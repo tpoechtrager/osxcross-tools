@@ -13,6 +13,7 @@
 
 #include "files/bom.h"
 
+#include <algorithm>
 #include <cerrno>
 
 #include "common/base/platform/platform.h"
@@ -66,6 +67,24 @@ bool makeTemporaryDirectory(const std::string &name, std::string &path) {
   return false;
 }
 
+// The directories of the member below 'target', which becomes the last of
+// them.
+bool makeDirectories(const std::string &member, std::string &target) {
+  for (size_t start = 0;;) {
+    const size_t end = member.find('/', start);
+
+    if (end == std::string::npos)
+      return true;
+
+    target = util::joinPath(target, member.substr(start, end - start));
+
+    if (!platform::makeDirectory(target, 0700) && errno != EEXIST)
+      return false;
+
+    start = end + 1;
+  }
+}
+
 } // unnamed namespace
 
 int extractBoms(const std::string &path, std::ostream &out,
@@ -87,27 +106,28 @@ int extractBoms(const std::string &path, std::ostream &out,
   std::string directory;
   std::vector<std::string> written;
   archive::MemberChecks checks;
+  std::vector<const archive::XarFile *> members =
+      archive::findComponentMembers(reader, "Bom");
 
-  for (const archive::XarFile &member : reader.files()) {
-    if (!archive::isComponentMember(member, "Bom"))
-      continue;
+  // The same output for each order of the table.
+  std::sort(members.begin(), members.end(),
+            [](const archive::XarFile *a, const archive::XarFile *b) {
+              return a->path < b->path;
+            });
 
+  for (const archive::XarFile *member : members) {
     if (directory.empty() &&
         !makeTemporaryDirectory(util::getBaseName(path), directory)) {
       err << failure << "\n";
       return 1;
     }
 
-    const size_t slash = member.path.rfind('/');
     std::string target = directory;
 
-    if (slash != std::string::npos) {
-      target = util::joinPath(directory, member.path.substr(0, slash));
-
-      if (!platform::makeDirectory(target, 0700) && errno != EEXIST) {
-        err << failure << "\n";
-        return 1;
-      }
+    // A component inside a product may have no Bom beside it.
+    if (!makeDirectories(member->path, target)) {
+      err << failure << "\n";
+      return 1;
     }
 
     target = util::joinPath(target, "Bom");
@@ -115,7 +135,7 @@ int extractBoms(const std::string &path, std::ostream &out,
     WriterSink sink(writer);
 
     if (!writer.create(target, 0666) ||
-        !archive::readMember(reader, member, sink, checks, error) ||
+        !archive::readMember(reader, *member, sink, checks, error) ||
         !writer.close()) {
       err << failure << "\n";
       return 1;
