@@ -40,6 +40,17 @@ Bytes pattern(size_t size) {
   return bytes;
 }
 
+// A size without data, for volumes that are refused before they are read.
+class HugeSource : public archive::Source {
+public:
+  uint64_t size() const override { return INT64_MAX; }
+
+  bool read(uint64_t, uint8_t *, size_t, std::string &error) const override {
+    error = "read of a source without data";
+    return false;
+  }
+};
+
 class OwnedSource : public archive::Source {
 public:
   explicit OwnedSource(const Bytes &bytes) : bytes(bytes) {}
@@ -398,6 +409,18 @@ TEST("the writer refuses what cannot be a volume") {
     CHECK_EQ(refusal(tree, limited),
              "the names and attributes need more than 100 bytes of memory");
   }
+}
+
+// The blocks of these files add up to 2^64.
+TEST("the writer refuses files whose sizes overflow the sum of the blocks") {
+  Tree tree("T");
+  const std::shared_ptr<const archive::Source> huge =
+      std::make_shared<HugeSource>();
+
+  for (int i = 0; i < 8192; ++i)
+    tree.entries[tree.addFile(0, std::to_string(i), Bytes())].data = huge;
+
+  CHECK_EQ(refusal(tree), "the volume is too large");
 }
 
 // HfsVolume reads this date as the Unix time 0, and 2040 is the last year of

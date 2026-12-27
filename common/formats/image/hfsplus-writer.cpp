@@ -791,11 +791,20 @@ bool HfsPlusWriter::Impl::allocate(const HfsVolumeOptions &options,
   uint64_t content = 1 + blocksOf(extents.size()) +
                      blocksOf(catalog.size()) + blocksOf(attributes.size()) + 1;
 
-  for (const Fork &fork : forks)
-    content += blocksOf(fork.size);
+  // The block numbers have 32 bits. Checking every fork keeps the sum from
+  // wrapping around.
+  for (const std::vector<Fork> *group : {&forks, &attributeForks}) {
+    for (const Fork &fork : *group) {
+      const uint64_t blocks = blocksOf(fork.size);
 
-  for (const Fork &fork : attributeForks)
-    content += blocksOf(fork.size);
+      if (content > UINT32_MAX || blocks > UINT32_MAX - content) {
+        error = "the volume is too large";
+        return false;
+      }
+
+      content += blocks;
+    }
+  }
 
   if (options.sectors == 0) {
     bitmapBlocks = 1;
