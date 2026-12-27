@@ -14,6 +14,7 @@
 #include "common/codesign/profile/match.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace profile {
 namespace {
@@ -112,59 +113,100 @@ bool isIdentifierKey(const std::string &key) {
          key == "com.apple.security.application-groups";
 }
 
+// Keys whose value is a list, each element of which the profile must cover.
+bool isListKey(const std::string &key) {
+  static const char *const Keys[] = {
+      "keychain-access-groups",
+      "com.apple.security.application-groups",
+      "com.apple.developer.associated-domains",
+      "com.apple.developer.icloud-container-identifiers",
+      "com.apple.developer.icloud-container-development-container-identifiers",
+      "com.apple.developer.ubiquity-container-identifiers",
+      "com.apple.developer.icloud-services",
+      "com.apple.developer.in-app-payments",
+      "com.apple.developer.networking.networkextension",
+      "com.apple.developer.nfc.readersession.formats",
+      "com.apple.developer.pass-type-identifiers",
+      "com.apple.developer.applesignin",
+  };
+
+  return std::find(std::begin(Keys), std::end(Keys), key) != std::end(Keys);
+}
+
+// Keys whose profile value may be the list of the strings to choose one of.
+bool isChoiceKey(const std::string &key) {
+  return key == "com.apple.developer.icloud-container-environment";
+}
+
+// Keys with a string value, for which false means nothing.
+bool isStringKey(const std::string &key) {
+  return key == "application-identifier" ||
+         key == "com.apple.application-identifier" ||
+         key == "com.apple.developer.team-identifier" ||
+         key == "aps-environment" ||
+         key == "com.apple.developer.aps-environment" || isListKey(key) ||
+         isChoiceKey(key) ||
+         key == "com.apple.developer.ubiquity-kvstore-identifier";
+}
+
+bool isAllowedList(const std::string &key, const plist::Value &allowed,
+                   const plist::Value &value) {
+  if (!value.isArray())
+    return false;
+
+  // Apple's profiles give some lists as the string "*".
+  if (allowed.isString())
+    return hasWildcards(key) && allowed.string == "*" &&
+           std::all_of(value.values.begin(), value.values.end(),
+                       [](const plist::Value &element) {
+                         return element.isString();
+                       });
+
+  return allowed.isArray() &&
+         std::all_of(value.values.begin(), value.values.end(),
+                     [&](const plist::Value &element) {
+                       return element.isString() &&
+                              isAuthorized(key, allowed, element.string);
+                     });
+}
+
 bool isAllowedValue(const Profile &profile, const std::string &key,
                     const plist::Value &value, bool macOS,
                     const std::string &team) {
   const plist::Value &allowed = profile.entitlements[key.c_str()];
 
-  if (value.type == plist::Value::BOOLEAN && !value.boolean)
+  // A false capability grants nothing.
+  if (value.type == plist::Value::BOOLEAN && !value.boolean &&
+      !isStringKey(key) &&
+      (allowed.type == plist::Value::NONE ||
+       allowed.type == plist::Value::BOOLEAN))
     return true;
 
+  // The team of the signature, and one that the profile is of.
+  if (key == "com.apple.developer.team-identifier")
+    return value.isString() && (team.empty() || value.string == team) &&
+           isAuthorized(key, allowed, value.string);
+
+  // macOS also allows groups of the team that the profile does not list.
   if (key == "com.apple.security.application-groups") {
-    if (!value.isArray())
-      return false;
-
-    return std::all_of(
-        value.values.begin(), value.values.end(),
-        [&](const plist::Value &group) {
-          return group.isString() &&
-                 ((macOS && !team.empty() &&
-                   startsWith(group.string, team + ".")) ||
-                  isAuthorized(key, allowed, group.string));
-        });
-  }
-
-  if (key == "keychain-access-groups" && !value.isArray())
-    return false;
-
-  switch (value.type) {
-  case plist::Value::STRING:
-    // A string of the profile may be a list of what is allowed.
-    return isAuthorized(key, allowed, value.string);
-  case plist::Value::ARRAY:
-    // Apple's profiles give some lists as the string "*".
-    if (allowed.isString())
-      return hasWildcards(key) && allowed.string == "*" &&
-             std::all_of(value.values.begin(), value.values.end(),
-                         [](const plist::Value &element) {
-                           return element.isString();
-                         });
-
-    return allowed.isArray() &&
+    return value.isArray() &&
            std::all_of(value.values.begin(), value.values.end(),
-                       [&](const plist::Value &element) {
-                         if (element.isString())
-                           return isAuthorized(key, allowed, element.string);
-
-                         return std::any_of(
-                             allowed.values.begin(), allowed.values.end(),
-                             [&](const plist::Value &other) {
-                               return isEqual(element, other);
-                             });
+                       [&](const plist::Value &group) {
+                         return group.isString() &&
+                                ((macOS && !team.empty() &&
+                                  startsWith(group.string, team + ".")) ||
+                                 isAuthorized(key, allowed, group.string));
                        });
-  default:
-    return isEqual(value, allowed);
   }
+
+  if (isListKey(key))
+    return isAllowedList(key, allowed, value);
+
+  if (isChoiceKey(key) ||
+      key == "com.apple.developer.ubiquity-kvstore-identifier")
+    return value.isString() && isAuthorized(key, allowed, value.string);
+
+  return isEqual(value, allowed);
 }
 
 } // unnamed namespace
@@ -176,7 +218,8 @@ bool matchesPlatform(const Profile &profile, const std::string &sdkPlatform) {
   if (sdkPlatform == "appletvos")
     return hasPlatform(profile, "tvOS");
 
-  // Watch apps and visionOS apps are provisioned with profiles for iOS, too.
+  // Watch apps are also provisioned with profiles for iOS. The names of the
+  // platforms are not confirmed with profiles of Apple.
   if (sdkPlatform == "watchos")
     return hasPlatform(profile, "watchOS") || hasPlatform(profile, "iOS");
 

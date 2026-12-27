@@ -19,12 +19,16 @@
 #   developer-id          "Developer ID Application", marker .6.1.13
 #   developer-id-installer  "Developer ID Installer", marker .6.1.14
 #   mac-installer         "3rd Party Mac Developer Installer", marker .6.1.10
+#   odd-installer         the usage of a Developer ID installer under another
+#                         name
 #   profile-signing       the signer of provisioning profiles
 #   ios-profile-signing, mac-profile-signing
 #                         signers in the two forms that Apple's trust
 #                         policies accept for provisioning profiles: the
 #                         names of the iOS signer and of its CA, and the
 #                         marker of the macOS signer below the WWDR CA
+#   overlap-profile-signing
+#                         the macOS form with the name of the iOS signer
 #
 # For each leaf <kind>: <kind>.key, <kind>.pem, <kind>-identity.pem (the
 # key and the chain), <kind>-chain.pem (the issuers) and <kind>.p12 with
@@ -36,6 +40,8 @@
 set -eu
 
 dir=${1:?usage: mkpki.sh <dir>}
+# The files with private keys are for this user only.
+umask 077
 mkdir -p "$dir"
 cd "$dir"
 
@@ -179,6 +185,8 @@ issue developer-id \
 issue developer-id-installer \
   "/UID=$team/CN=Developer ID Installer: Test Org ($team)$org" \
   devid-installer devidca
+issue odd-installer "/UID=$team/CN=Test Org Installer$org" devid-installer \
+  devidca
 issue mac-installer \
   "/UID=$team/CN=3rd Party Mac Developer Installer: Test Org ($team)$org" \
   mac-installer wwdr
@@ -192,14 +200,18 @@ issue ios-profile-signing \
   iphone-ca
 issue mac-profile-signing \
   "/CN=Test Mac Provisioning Profile Signing/O=Test CA/C=US" mac-profile wwdr
+issue overlap-profile-signing \
+  "/CN=Apple iPhone OS Provisioning Profile Signing/O=Test CA/C=US" \
+  mac-profile wwdr
 
 cat wwdr.pem devidca.pem root.pem > chain.pem
 
 for kind in development development-ec distribution iphone-distribution \
             developer-id developer-id-installer mac-installer profile-signing \
-            ios-profile-signing mac-profile-signing; do
+            odd-installer \
+            ios-profile-signing mac-profile-signing overlap-profile-signing; do
   case $kind in
-    developer-id|developer-id-installer) intermediate=devidca.pem ;;
+    developer-id|developer-id-installer|odd-installer) intermediate=devidca.pem ;;
     profile-signing) intermediate= ;;
     ios-profile-signing) intermediate=iphone-ca.pem ;;
     *) intermediate=wwdr.pem ;;

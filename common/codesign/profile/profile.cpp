@@ -63,6 +63,7 @@ bool checkSigner(const cms::SignedData &data, const TrustSettings &settings,
   std::vector<x509::Certificate> path;
   std::string reason;
 
+  // The two policies are tried independently of each other.
   if (signer.commonName == IPhoneSigner) {
     trust::Policy policy;
     policy.ignoreValidity = true;
@@ -70,8 +71,10 @@ bool checkSigner(const cms::SignedData &data, const TrustSettings &settings,
     if (buildPath(data, settings, policy, path, reason) &&
         path[1].commonName == IPhoneIssuer)
       return true;
-  } else if (signer.extensions.count(OIDMacProfileSigner) ||
-             signer.extensions.count(OIDMacProfileSignerCPS)) {
+  }
+
+  if (signer.extensions.count(OIDMacProfileSigner) ||
+      signer.extensions.count(OIDMacProfileSignerCPS)) {
     trust::Policy policy;
     policy.time = created;
     policy.requireKeyUsage = true;

@@ -51,6 +51,7 @@ profile::Profile makeProfile() {
                            strings({"iCloud.a", "iCloud.b"}));
   profile.entitlements.set("com.apple.security.application-groups",
                            strings({"group.a"}));
+  profile.entitlements.set("org.example.list", strings({"A", "B"}));
   return profile;
 }
 
@@ -118,6 +119,16 @@ TEST("the entitlements that a profile allows") {
   CHECK(!allows("com.apple.developer.icloud-container-identifiers",
                 strings({"iCloud.b", "iCloud.c"})));
   CHECK(!allows("org.example.unknown", plist::makeBoolean(true)));
+  // False does not stand for a string or a list.
+  CHECK(!allows("com.apple.developer.team-identifier",
+                plist::makeBoolean(false)));
+  CHECK(!allows("keychain-access-groups", plist::makeBoolean(false)));
+  CHECK(!allows("aps-environment", plist::makeBoolean(false)));
+  CHECK(allows("org.example.unknown", plist::makeBoolean(false)));
+  // Unknown keys are compared exactly.
+  CHECK(allows("org.example.list", strings({"A", "B"})));
+  CHECK(!allows("org.example.list", strings({"A"})));
+  CHECK(!allows("org.example.list", text("A")));
 
   std::string error;
   CHECK(!profile::checkEntitlement(makeProfile(), "org.example.unknown",

@@ -102,6 +102,19 @@ TEST("a profile of each of the two signer policies") {
   CHECK_CONTAINS(error, "Apple iPhone Certification Authority");
 }
 
+TEST("a signer with the iOS name may satisfy the macOS policy") {
+  const std::string pki = harness::makeApplePKI();
+  const std::string path = harness::makeProfile(
+      pki, "overlap.mobileprovision",
+      {"--app-id", "com.example.app", "--certificate",
+       pki + "/development.pem"},
+      "overlap-profile-signing");
+  profile::Profile profile;
+  std::string error;
+  CHECK(profile::read(readBytes(path), getTestTrust(pki), now(), profile,
+                      error));
+}
+
 TEST("profiles of other signers and damaged ones are rejected") {
   const std::string pki = harness::makeApplePKI();
   const profile::TrustSettings trust = getTestTrust(pki);
