@@ -10,7 +10,7 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | `--synthesize` | ✅ | |
 | `--product` | ⚠️ | predicates: comparisons, `AND`, `OR`, `NOT` and lists only |
 | `--identifier`, `--version`, `--ui` | ✅ | |
-| `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | not yet compared with Apple's `productbuild` |
+| `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | checked on macOS 27 with test certificates; Apple's `productbuild` was not run with one |
 | `--timestamp=<url>` | ✅ | extension, with `http://` or `https://` |
 | `--distribution`, `--package-path`, `--resources` | ✅ | |
 | `--scripts` | ✅ | |
