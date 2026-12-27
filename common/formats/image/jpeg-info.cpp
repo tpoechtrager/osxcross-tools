@@ -26,6 +26,7 @@ namespace {
 struct Component {
   uint8_t id;
   uint8_t quantizationTable;
+  bool coded; // by a sequential scan or the first DC scan of a progressive one
 };
 
 struct Parser {
@@ -36,6 +37,9 @@ struct Parser {
   size_t at = 2;
   std::vector<Component> frame;
   unsigned quantizationTables = 0; // one bit for each table
+  unsigned wideTables = 0;         // those with 16-bit values
+  bool baseline = false;
+  bool exif = false;
   unsigned dcTables = 0;
   unsigned acTables = 0;
   unsigned scans = 0;
@@ -73,6 +77,7 @@ bool Parser::readFrame(uint8_t marker, const uint8_t *body, size_t length) {
   info.width = util::readBE16(body + 3);
   info.components = body[5];
   info.progressive = marker == 0xc2;
+  baseline = marker == 0xc0;
 
   if (info.components != 1 && info.components != 3 && info.components != 4)
     return fail("unsupported number of components " +
@@ -96,7 +101,7 @@ bool Parser::readFrame(uint8_t marker, const uint8_t *body, size_t length) {
       if (component.id == entry[0])
         return fail("two components with the same id");
 
-    frame.push_back({entry[0], entry[2]});
+    frame.push_back({entry[0], entry[2], false});
   }
 
   return true;
@@ -115,7 +120,12 @@ bool Parser::readQuantization(const uint8_t *body, size_t length) {
     if (precision > 1 || id > 3 || bytes > length - i - 1)
       return fail("invalid quantization table");
 
+    for (size_t k = 0; k < 64; ++k)
+      if (!(precision ? util::readBE16(body + i + 1 + k * 2) : body[i + 1 + k]))
+        return fail("quantization table with a value of 0");
+
     quantizationTables |= 1u << id;
+    wideTables = (wideTables & ~(1u << id)) | precision << id;
     i += 1 + bytes;
   } while (i < length);
 
@@ -137,14 +147,17 @@ bool Parser::readHuffman(const uint8_t *body, size_t length) {
       codes = (codes << 1) + count;
       total += count;
 
-      if (codes > (1u << bits))
+      // The code of only 1 bits is reserved.
+      if (codes >= (1u << bits))
         return fail("invalid Huffman table");
     }
 
     if (type > 1 || id > 3 || total > 256 || total > length - i - 17)
       return fail("invalid Huffman table");
 
-    (type ? acTables : dcTables) |= 1u << id;
+    // An empty table is as good as none.
+    unsigned &tables = type ? acTables : dcTables;
+    tables = (tables & ~(1u << id)) | (total ? 1u << id : 0);
     i += 17 + total;
   } while (i < length);
 
@@ -184,25 +197,46 @@ bool Parser::readScan(const uint8_t *body, size_t length) {
   const unsigned count = body[0];
   const unsigned start = body[1 + 2 * count], end = body[2 + 2 * count];
   const unsigned high = body[3 + 2 * count] >> 4;
+  const unsigned low = body[3 + 2 * count] & 15;
 
-  if (info.progressive ? end > 63 || start > end || (start == 0 && end != 0) ||
-                             (start != 0 && count != 1)
-                       : start != 0 || end != 63)
+  if (info.progressive
+          ? end > 63 || start > end || (start == 0 && end != 0) ||
+                (start != 0 && count != 1) || high > 13 || low > 13 ||
+                (high != 0 && low != high - 1)
+          : start != 0 || end != 63 || high != 0 || low != 0)
     return fail("invalid scan header");
+
+  unsigned used = 0; // one bit for each component of the frame
 
   for (unsigned i = 0; i < count; ++i) {
     const uint8_t id = body[1 + 2 * i];
     const unsigned dc = body[2 + 2 * i] >> 4, ac = body[2 + 2 * i] & 15;
-    const Component *found = nullptr;
+    size_t index = 0;
 
-    for (const Component &component : frame)
-      if (component.id == id)
-        found = &component;
+    while (index < frame.size() && frame[index].id != id)
+      ++index;
 
-    if (!found)
+    if (index == frame.size())
       return fail("scan of an unknown component");
+
+    Component *found = &frame[index];
+
+    if (used & (1u << index))
+      return fail("scan names a component twice");
+
+    used |= 1u << index;
+
+    if (!info.progressive) {
+      if (found->coded)
+        return fail("two scans of one component");
+      found->coded = true;
+    } else if (start == 0 && high == 0) {
+      found->coded = true;
+    }
     if (!(quantizationTables & (1u << found->quantizationTable)))
       return fail("missing quantization table");
+    if (baseline && (wideTables & (1u << found->quantizationTable)))
+      return fail("baseline frame with a 16-bit quantization table");
     // A refinement of the DC values uses no table.
     if ((start == 0 && high == 0 && (dc > 3 || !(dcTables & (1u << dc)))) ||
         (end != 0 && (ac > 3 || !(acTables & (1u << ac)))))
@@ -215,13 +249,17 @@ bool Parser::readScan(const uint8_t *body, size_t length) {
 
 // Moves 'at' to the next marker that is not part of the entropy coded data.
 bool Parser::skipEntropy() {
+  bool hasData = false;
+
   while (at < size) {
     const void *found = std::memchr(data + at, 0xff, size - at);
 
     if (!found)
       break;
 
-    at = static_cast<const uint8_t *>(found) - data;
+    const size_t position = static_cast<const uint8_t *>(found) - data;
+    hasData = hasData || position > at;
+    at = position;
     size_t next = at + 1;
 
     while (next < size && data[next] == 0xff)
@@ -233,8 +271,13 @@ bool Parser::skipEntropy() {
     const uint8_t code = data[next];
 
     // A stuffed 0xff or a restart marker.
-    if (code != 0 && (code < 0xd0 || code > 0xd7))
+    if (code != 0 && (code < 0xd0 || code > 0xd7)) {
+      if (!hasData)
+        return fail("scan without image data");
       return true;
+    }
+
+    hasData = hasData || code == 0;
 
     at = next + 1;
   }
@@ -299,6 +342,11 @@ bool Parser::run() {
         return fail("invalid restart interval");
     } else if (marker == 0xe1 && bodySize >= 6 &&
                std::memcmp(body, "Exif\0\0", 6) == 0) {
+      if (exif)
+        return fail("second Exif segment");
+
+      exif = true;
+
       if (!readExifOrientation(body + 6, bodySize - 6, info.orientation))
         return fail("damaged Exif data");
     } else if (marker == 0xe2 && bodySize >= 12 &&
@@ -313,6 +361,10 @@ bool Parser::run() {
 
   if (!scans)
     return fail("no image data");
+
+  for (const Component &component : frame)
+    if (!component.coded)
+      return fail("component without a scan");
 
   for (size_t i = 0; i < profile.size(); ++i) {
     if (!profileSeen[i])

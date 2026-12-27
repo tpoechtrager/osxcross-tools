@@ -282,6 +282,22 @@ def write_errors(m):
         image(chunk(b"eXIf", exif)))
     add("exif-bad", "invalid eXIf",
         image(chunk(b"eXIf", b"MM\0*" + struct.pack(">IH", 8, 200))))
+    add("chunk-length", "chunk length above",
+        png(ihdr, struct.pack(">I", 0x80000000) + b"IDAT" + bytes(4)))
+    add("reserved-bit", "reserved bit", image(chunk(b"teXt"[:2] + b"xt",
+                                                    b"")))
+    add("exif-late", "eXIf is repeated or out of order",
+        png(ihdr, idat, chunk(b"eXIf", b"MM\0*" + struct.pack(
+            ">IHHHIHHI", 8, 1, 0x112, 3, 1, 1, 0, 0)), iend))
+    # 68 bytes of rows allow 68 + 17 + 3 * 16 + 65536 bytes of IDAT.
+    add("idat-large", "more compressed data",
+        png(ihdr, chunk(b"IDAT", zlib.compress(rows) + bytes(40000)),
+            chunk(b"IDAT", bytes(40000)), iend))
+    compressor = zlib.compressobj(9, zlib.DEFLATED, -15)
+    data = compressor.compress(b"\0\1\2\3") + compressor.flush()
+    add("cgbi-trns", "CgBI image with a tRNS",
+        png(chunk(b"CgBI", bytes(4)), header(1, 1, 8, 2),
+            chunk(b"tRNS", bytes(6)), chunk(b"IDAT", data), iend))
     add("cgbi-depth", "unsupported CgBI",
         png(chunk(b"CgBI", bytes(4)), header(4, 3, 16, 6), iend))
     add("cgbi-gray", "unsupported CgBI",
@@ -314,6 +330,18 @@ def write(directory):
     for kind in range(5):
         file, out = build(seed + kind, 9, 9, 8, 6, filters=(kind,))
         m.add("filter%d" % kind, "png", file, out)
+    # A flush after every row, the largest overhead of an encoder.
+    compressor = zlib.compressobj(9)
+    data = b""
+    for i in range(3000):
+        data += compressor.compress(bytes([0, i & 255]))
+        data += compressor.flush(zlib.Z_FULL_FLUSH)
+    data += compressor.flush()
+    m.add("flushed-rows", "png",
+          SIGNATURE + header(1, 3000, 8, 0) + chunk(b"IDAT", data) +
+          chunk(b"IEND", b""),
+          b"1 3000 2 8\n" + bytes(v for i in range(3000)
+                                  for v in (i & 255, 255)))
     for color in (2, 6):
         file, out = cgbi(9, 7, color, color)
         m.add("cgbi-c%d" % color, "png", file, out)

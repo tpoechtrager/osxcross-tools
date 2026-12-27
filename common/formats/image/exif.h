@@ -23,7 +23,8 @@ namespace image {
 
 // The orientation (tag 274) of the first directory of the TIFF structure
 // data[0, size), 1 if it has none. Returns false if the header or that
-// directory is damaged.
+// directory is damaged, or the tag is not one short from 1 to 8 or is there
+// twice.
 bool readExifOrientation(const uint8_t *data, size_t size,
                          uint16_t &orientation);
 

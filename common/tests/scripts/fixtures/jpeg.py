@@ -19,9 +19,10 @@ def segment(marker, body):
     return bytes([0xff, marker]) + struct.pack(">H", len(body) + 2) + body
 
 
-def dqt(ids=(0,), precision=0):
-    return segment(0xdb, b"".join(bytes([precision << 4 | i]) +
-                                  bytes(64 * (precision + 1)) for i in ids))
+def dqt(ids=(0,), precision=0, value=1):
+    entry = struct.pack(">H" if precision else "B", value)
+    return segment(0xdb, b"".join(bytes([precision << 4 | i]) + entry * 64
+                                  for i in ids))
 
 
 def dht(classes=((0, 0), (1, 0))):
@@ -38,18 +39,20 @@ def sof(marker, width, height, components, precision=8, sampling=0x11):
     return segment(marker, body)
 
 
-def sos(ids, start=0, end=63, high=0, tables=0, entropy=ENTROPY):
+def sos(ids, start=0, end=63, high=0, tables=0, entropy=ENTROPY, low=0):
     body = bytes([len(ids)])
     for i in ids:
         body += bytes([i, tables])
-    return segment(0xda, body + bytes([start, end, high << 4])) + entropy
+    return segment(0xda, body + bytes([start, end, high << 4 | low])) + entropy
 
 
-def exif(orientation, order="MM"):
+def exif(orientation, order="MM", kind=3, count=1, entries=1, offset=8,
+         end=4):
     e = ">" if order == "MM" else "<"
-    tiff = order.encode() + struct.pack(e + "HIH", 42, 8, 1)
-    tiff += struct.pack(e + "HHIHHI", 0x112, 3, 1, orientation, 0, 0)
-    return segment(0xe1, b"Exif\0\0" + tiff)
+    tiff = order.encode() + struct.pack(e + "HIH", 42, offset, entries)
+    tiff += struct.pack(e + "HHIHH", 0x112, kind, count, orientation,
+                        0) * entries
+    return segment(0xe1, b"Exif\0\0" + tiff + bytes(end))
 
 
 def icc(number, count, data):
@@ -83,7 +86,8 @@ def write(directory):
     m.add("progressive", "jpeg",
           SOI + dqt() + sof(0xc2, 8, 8, 3) + dht(((0, 0),)) +
           sos((1, 2, 3), 0, 0) + dht(((1, 0),)) + sos((1,), 1, 5) +
-          sos((1,), 6, 63) + sos((1, 2, 3), 0, 0, 1) + EOI,
+          sos((1,), 6, 63, low=1) + sos((1,), 6, 63, 1) +
+          sos((1, 2, 3), 0, 0, 1) + EOI,
           output(8, 8, 3, progressive=1))
     exif_mm = baseline(3, exif(6)) + EOI
     m.add("exif-big", "jpeg", exif_mm, output(40, 30, 3, orientation=6))
@@ -95,6 +99,9 @@ def write(directory):
     m.add("adobe-ycck", "jpeg",
           baseline(4, segment(0xee, b"Adobe\0\x64" + bytes(4) + b"\2")) + EOI,
           output(40, 30, 4, transform=2))
+    m.add("separate-scans", "jpeg",
+          SOI + dqt() + sof(0xc0, 8, 8, 3) + dht() + sos((2,)) + sos((3,)) +
+          sos((1,)) + EOI, output(8, 8, 3))
     m.add("comment-and-restart", "jpeg",
           baseline(3, segment(0xfe, b"hi"), segment(0xdd, b"\0\4")) + EOI,
           output(40, 30, 3))
@@ -103,6 +110,56 @@ def write(directory):
         m.add(name, message, data, None)
 
     head = SOI + dqt() + sof(0xc0, 40, 30, 3) + dht()
+    def scans(name, message, *parts):
+        bad(name, message, head + b"".join(parts) + EOI)
+
+    scans("component-missing", "component without a scan", sos((1,)))
+    scans("component-twice", "names a component twice", sos((1, 1, 1)))
+    scans("component-again", "two scans of one component", sos((1, 2)),
+          sos((1, 3)))
+    scans("sequential-high", "invalid scan", sos((1, 2, 3), high=1))
+    scans("sequential-low", "invalid scan", sos((1, 2, 3), low=1))
+    scans("scan-empty", "scan without image data",
+          sos((1, 2, 3), entropy=b""))
+    scans("scan-only-restarts", "scan without image data",
+          sos((1, 2, 3), entropy=b"\xff\xd0\xff\xff\xd1"))
+    progressive = SOI + dqt() + sof(0xc2, 8, 8, 3) + dht()
+
+    def refined(name, message, *parts):
+        bad(name, message, progressive + b"".join(parts) + EOI)
+
+    refined("no-dc", "component without a scan", sos((1, 2), 0, 0))
+    refined("only-refinement", "component without a scan",
+            sos((1, 2, 3), 0, 0, 1))
+    refined("approximation-high", "invalid scan",
+            sos((1, 2, 3), 0, 0, low=14))
+    refined("approximation-step", "invalid scan",
+            sos((1, 2, 3), 0, 0, 3, low=1))
+    bad("dqt-zero", "value of 0", SOI + dqt(value=0) + EOI)
+    bad("dqt-zero-wide", "value of 0",
+        SOI + dqt(precision=1, value=0) + EOI)
+    bad("baseline-wide", "16-bit quantization",
+        SOI + dqt(precision=1) + sof(0xc0, 4, 4, 3) + dht() +
+        sos((1, 2, 3)) + EOI)
+    bad("dht-full", "Huffman table",
+        SOI + segment(0xc4, bytes([0, 2] + [0] * 15) + bytes(2)) + EOI)
+    bad("dht-empty", "missing Huffman",
+        SOI + dqt() + sof(0xc0, 4, 4, 3) + dht() +
+        segment(0xc4, bytes(17)) + sos((1, 2, 3)) + EOI)
+
+    def wrong_exif(name, *segments):
+        bad(name, "damaged Exif", baseline(3, *segments) + EOI)
+
+    wrong_exif("exif-type", exif(6, kind=4))
+    wrong_exif("exif-count", exif(6, count=2))
+    wrong_exif("exif-zero", exif(0))
+    wrong_exif("exif-nine", exif(9))
+    wrong_exif("exif-twice", exif(6, entries=2))
+    wrong_exif("exif-no-next", exif(6, end=3))
+    wrong_exif("exif-offset", exif(6, offset=4))
+    bad("exif-second", "second Exif",
+        baseline(3, exif(6), segment(0xe1, b"Exif\0\0MM\0*\0\0\0\x08" +
+                                     bytes(6))) + EOI)
     bad("empty", "not a JPEG", b"")
     bad("signature", "not a JPEG", b"\xff\xd9" + baseline()[2:])
     bad("only-soi", "cut off before the end", SOI)

@@ -17,8 +17,10 @@
 // Reads the markers of a JPEG file without decoding it, for callers that store
 // the file unchanged. Baseline, extended and progressive Huffman files with 8
 // bits are accepted. Checked are the segment lengths, the tables that the frame
-// and the scans name, and that the file ends with EOI. The entropy coded data
-// is only searched for markers, so damage inside of it is not found.
+// and the scans name, the components and parameters of the scans, that each
+// scan has data and that the file ends with EOI. The refinements of
+// progressive files are not followed. The entropy coded data is only searched
+// for markers, so damage inside of it is not found.
 
 #include <cstddef>
 #include <cstdint>

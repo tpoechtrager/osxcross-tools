@@ -18,7 +18,8 @@
 // zlib. The decoder takes every color type and depth, palettes, tRNS and Adam7
 // interlacing. It checks the CRC of every chunk, the order of the chunks and
 // that the zlib stream has exactly the bytes of the image; nothing may follow
-// IEND.
+// IEND. The IDAT data may only be somewhat larger than the image, and chunk
+// types with the reserved bit are refused.
 //
 // CgBI files of Apple's iOS tools (a CgBI chunk, deflate data without the zlib
 // header, pixels as premultiplied BGRA) are decoded if they have 8 bits, no

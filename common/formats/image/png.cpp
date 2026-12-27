@@ -42,6 +42,8 @@ struct Decoder {
   util::Bytes transparency;
   bool hasTransparency = false;
   util::Bytes compressed;
+  // The bytes that all IDAT chunks together may have.
+  uint64_t compressedLimit = 0;
 
   Decoder(PngImage &image, std::string &error) : image(image), error(error) {}
 
@@ -68,6 +70,7 @@ struct Decoder {
   bool readTransparency(const uint8_t *data, size_t size);
   bool readIcc(const uint8_t *data, size_t size);
   bool readExif(const uint8_t *data, size_t size);
+  void getRawSize(uint64_t &size, uint64_t &rows) const;
   bool decodePixels();
   bool decodePass(const Pass &pass, const uint8_t *&raw, util::Bytes &previous);
   bool storeRow(const Pass &pass, uint32_t y, uint32_t count,
@@ -129,6 +132,12 @@ bool Decoder::readHeader(const uint8_t *data, size_t size) {
                 "color type " + std::to_string(type) + " and depth " +
                 std::to_string(depth));
 
+  // Deflate expands data that does not compress by little: 5 bytes for each
+  // stored block and 1 bit for each byte with the fixed codes. The margin for
+  // each row allows an encoder that flushes after every row.
+  uint64_t rawSize = 0, rows = 0;
+  getRawSize(rawSize, rows);
+  compressedLimit = rawSize + rawSize / 4 + rows * 16 + 65536;
   return true;
 }
 
@@ -186,7 +195,8 @@ bool Decoder::readIcc(const uint8_t *data, size_t size) {
 
   const uint8_t *stream = end + 2;
   const size_t streamSize = data + size - stream;
-  size_t capacity = std::min(MaxIccSize, streamSize * 4 + 4096);
+  size_t capacity = streamSize < MaxIccSize / 4 ? streamSize * 4 + 4096
+                                                 : MaxIccSize;
 
   for (;;) {
     util::Bytes profile(capacity);
@@ -389,21 +399,32 @@ bool Decoder::decodePass(const Pass &pass, const uint8_t *&raw,
   return true;
 }
 
-bool Decoder::decodePixels() {
+// The bytes of the filtered rows of all passes and the number of these rows.
+void Decoder::getRawSize(uint64_t &size, uint64_t &rows) const {
   const unsigned bits = getFileChannels() * image.depth;
   const Pass *passes = image.interlaced ? Adam7 : &WholeImage;
   const size_t passCount = image.interlaced ? 7 : 1;
+  size = 0;
+  rows = 0;
+
   // At most 8 bytes for each pixel and a byte for each row, which the limits
   // on the image keep far below 2^32.
-  uint64_t expected = 0;
-
   for (size_t i = 0; i < passCount; ++i) {
     const uint64_t width = passSize(image.width, passes[i].x, passes[i].dx);
     const uint64_t height = passSize(image.height, passes[i].y, passes[i].dy);
 
-    if (width && height)
-      expected += height * (1 + (width * bits + 7) / 8);
+    if (width && height) {
+      size += height * (1 + (width * bits + 7) / 8);
+      rows += height;
+    }
   }
+}
+
+bool Decoder::decodePixels() {
+  const Pass *passes = image.interlaced ? Adam7 : &WholeImage;
+  const size_t passCount = image.interlaced ? 7 : 1;
+  uint64_t expected = 0, rows = 0;
+  getRawSize(expected, rows);
 
   util::Bytes raw(static_cast<size_t>(expected));
   size_t produced = 0, used = 0;
@@ -490,6 +511,8 @@ bool decodePng(const uint8_t *data, size_t size, PngImage &image,
 
     const uint32_t length = util::readBE32(data + at);
 
+    if (length > 0x7fffffffu)
+      return decoder.fail("chunk length above 2^31 - 1");
     if (length > size - at - 12)
       return decoder.fail("chunk is longer than the file");
 
@@ -499,6 +522,10 @@ bool decodePng(const uint8_t *data, size_t size, PngImage &image,
       if (!((type[i] >= 'A' && type[i] <= 'Z') ||
             (type[i] >= 'a' && type[i] <= 'z')))
         return decoder.fail("invalid chunk type");
+
+    // The bit that PNG reserves, the case of the third letter.
+    if (type[2] & 0x20)
+      return decoder.fail("chunk type with the reserved bit");
 
     const std::string name(type, type + 4);
     const uint8_t *body = type + 4;
@@ -548,12 +575,16 @@ bool decodePng(const uint8_t *data, size_t size, PngImage &image,
       if (image.colorType == PNG_PALETTE && decoder.palette.empty())
         return decoder.fail("no PLTE before IDAT");
       hasData = true;
+      if (length > decoder.compressedLimit - decoder.compressed.size())
+        return decoder.fail("more compressed data than the image can need");
       decoder.compressed.insert(decoder.compressed.end(), body, body + length);
     } else if (name == "IEND") {
       if (length != 0)
         return decoder.fail("IEND is not empty");
       ended = true;
     } else if (name == "tRNS") {
+      if (image.cgbi)
+        return decoder.fail("unsupported CgBI image with a tRNS chunk");
       if (decoder.hasTransparency || hasData)
         return decoder.fail("tRNS is repeated or out of order");
       if (!decoder.readTransparency(body, length))
@@ -590,8 +621,8 @@ bool decodePng(const uint8_t *data, size_t size, PngImage &image,
       color.hasCicp = true;
       std::memcpy(color.cicp, body, 4);
     } else if (name == "eXIf") {
-      if (hasExif)
-        return decoder.fail("second eXIf chunk");
+      if (hasExif || hasData)
+        return decoder.fail("eXIf is repeated or out of order");
       hasExif = true;
       if (!decoder.readExif(body, length))
         return false;

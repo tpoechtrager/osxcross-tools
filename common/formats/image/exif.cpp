@@ -34,19 +34,34 @@ bool readExifOrientation(const uint8_t *data, size_t size,
   const size_t directory =
       big ? util::readBE32(data + 4) : util::readLE32(data + 4);
 
-  if (directory > size - 2)
+  // The directory ends with the offset of the next one, which is not followed.
+  if (directory < 8 || size < 6 || directory > size - 6)
     return false;
 
   const size_t count = read16(directory);
 
-  if (count > (size - directory - 2) / 12)
+  if (count > (size - directory - 6) / 12)
     return false;
+
+  bool found = false;
 
   for (size_t i = 0; i < count; ++i) {
     const size_t entry = directory + 2 + i * 12;
 
-    if (read16(entry) == 0x112)
-      orientation = read16(entry + 8);
+    if (read16(entry) != 0x112)
+      continue;
+
+    const uint32_t values = big ? util::readBE32(data + entry + 4)
+                                : util::readLE32(data + entry + 4);
+    const uint16_t value = read16(entry + 8);
+
+    // The type 3 is a short.
+    if (found || read16(entry + 2) != 3 || values != 1 || value < 1 ||
+        value > 8)
+      return false;
+
+    found = true;
+    orientation = value;
   }
 
   return true;
