@@ -48,7 +48,11 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 - A file name has at most 255 UTF-16 units and must be valid UTF-8.  
   Two names in one folder that differ only in case are an error, except on case-sensitive APFS.
 - APFS: the target of a symbolic link has at most 1023 bytes, an attribute name at most 127, and  
-  the container at most 2 TiB. Names cannot have code points that Unicode 17 does not assign.
+  the container at most 2 TiB. File names and the volume name cannot have code points that Unicode  
+  17 does not assign. A disk image holds at most about 1 TiB of data, for any file system, as the  
+  table of its blocks is limited.
+- APFS: flags such as `hidden` that a source file has on macOS or BSD are not kept. A file whose  
+  Finder information says invisible is hidden, as macOS takes the flag from it.
 - Sockets, pipes and device files are an error.
 - A file that changes while the image is made is an error. The image is no snapshot: files can  
   change between each other.

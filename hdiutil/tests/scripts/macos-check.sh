@@ -1,21 +1,32 @@
 #!/bin/sh
 #
 # Checks an image made by hdiutil of OSXCross with the tools of macOS:
-# hdiutil verify, fsck_hfs, mounting and, with a folder, a comparison of the
-# volume with it (names, modes, sizes, link counts, mtimes, extended
-# attributes and contents). Applications in the volume are checked with
-# codesign. Only for images that are not damaged.
+# hdiutil verify, fsck_hfs or fsck_apfs, mounting and, with a folder, a
+# comparison of the volume with it (names, modes, sizes, link counts, mtimes,
+# extended attributes and contents). Applications in the volume are checked
+# with codesign. Only for images that are not damaged.
 #
-# Usage: macos-check.sh <image.dmg> [<folder>]
+# Usage: macos-check.sh [-w] <image.dmg> [<folder>]
+#
+#   -w  also write to a copy of the image: create, delete and move files, then
+#       check the file system again
 #
 # The image is attached read-only on a mount point of its own and detached
-# again. Exit status 0 if all checks passed.
+# again. An image that fsck rejects is not mounted. Exit status 0 if all
+# checks passed.
+
+write=
+
+if [ "$1" = -w ]; then
+  write=1
+  shift
+fi
 
 image=$1
 expected=$2
 
 if [ "$(uname -s)" != Darwin ] || [ ! -f "$image" ]; then
-  echo "usage (on macOS): $0 <image.dmg> [<folder>]" 1>&2
+  echo "usage (on macOS): $0 [-w] <image.dmg> [<folder>]" 1>&2
   exit 2
 fi
 
@@ -91,16 +102,36 @@ list_entries() {
 
 hdiutil verify -quiet "$image" || fail "hdiutil verify"
 
-if attach -nomount; then
-  slice=$(awk '$2 == "Apple_HFS" { print $1; exit }' "$work/attach")
-  fsck_hfs -n "${slice:-$device}" >"$work/fsck" 2>&1 || {
+# check_file_system: fsck of the attached image
+check_file_system() {
+  # The volume of an APFS container is a disk of its own, with this type.
+  volume=$(awk '$2 ~ /^41504653-/ { print $1; exit }' "$work/attach")
+
+  if [ -n "$volume" ]; then
+    tool=fsck_apfs
+  else
+    tool=fsck_hfs
+    volume=$(awk '$2 == "Apple_HFS" { print $1; exit }' "$work/attach")
+  fi
+
+  $tool -n "${volume:-$device}" >"$work/fsck" 2>&1 || {
     cat "$work/fsck"
-    fail "fsck_hfs"
+    fail "$tool"
+    return 1
   }
+}
+
+if attach -nomount; then
+  check_file_system
+  checked=$?
   detach
 else
   fail "attach -nomount"
+  checked=1
 fi
+
+# The kernel is not given a file system that fsck rejects.
+[ $checked = 0 ] || exit $status
 
 if attach -mountpoint "$work/mnt"; then
   if [ -n "$expected" ]; then
@@ -119,6 +150,40 @@ if attach -mountpoint "$work/mnt"; then
   detach
 else
   fail "mount"
+fi
+
+# Files are written to a copy that the kernel can change.
+write_copy() {
+  hdiutil convert "$image" -format UDRW -o "$work/copy.dmg" >/dev/null ||
+    return 1
+  image=$work/copy.dmg
+  out=$(hdiutil attach -nobrowse -noautoopen -noautofsck -owners off \
+    -mountpoint "$work/mnt" "$image") || return 1
+  device=$(echo "$out" | awk '/^\/dev\/disk/ { print $1; exit }')
+
+  mkdir "$work/mnt/written" &&
+    dd if=/dev/urandom of="$work/mnt/written/file" bs=1048576 count=4 \
+      2>/dev/null &&
+    cp "$work/mnt/written/file" "$work/mnt/written/copy" &&
+    mv "$work/mnt/written/copy" "$work/mnt/moved" &&
+    cmp "$work/mnt/written/file" "$work/mnt/moved" &&
+    rm "$work/mnt/written/file" || return 1
+
+  # One of the files that the image had.
+  old=$(find "$work/mnt" -type f ! -name moved ! -path '*/.fseventsd/*' |
+    head -n 1)
+  [ -z "$old" ] || rm -f "$old" || return 1
+  detach
+
+  attach -nomount || return 1
+  check_file_system
+}
+
+if [ -n "$write" ]; then
+  image_given=$image
+  write_copy || fail "writing to a copy"
+  detach
+  image=$image_given
 fi
 
 [ $status = 0 ] && echo "all checks passed: $image"
