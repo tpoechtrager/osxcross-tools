@@ -51,6 +51,7 @@ MODULE_SRCS_formats = \
   formats/archive/xar.cpp \
   formats/archive/xar-signature.cpp \
   formats/archive/xar-ticket.cpp \
+  formats/archive/zip-writer.cpp \
   formats/compress/adc.cpp \
   formats/compress/bzip2.cpp \
   formats/compress/gzip.cpp \

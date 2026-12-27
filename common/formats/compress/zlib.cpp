@@ -59,8 +59,8 @@ uint32_t crc32Zeros(uint32_t crc, uint64_t length) {
   return ~multiplyModCrc32(factor, ~crc);
 }
 
-bool encodeZlib(int level, const uint8_t *data, size_t size,
-                std::vector<uint8_t> &out, std::string &error) {
+bool encodeDeflate(int level, const uint8_t *data, size_t size,
+                   std::vector<uint8_t> &out, std::string &error) {
   out.clear();
 
   if (level < 1 || level > 12) {
@@ -76,9 +76,9 @@ bool encodeZlib(int level, const uint8_t *data, size_t size,
   }
 
   const size_t bound = libdeflate_deflate_compress_bound(compressor, size);
-  out.resize(2 + bound + 4);
+  out.resize(bound);
   const size_t used = libdeflate_deflate_compress(compressor, data, size,
-                                                  out.data() + 2, bound);
+                                                  out.data(), bound);
   libdeflate_free_compressor(compressor);
 
   if (used == 0) {
@@ -87,15 +87,27 @@ bool encodeZlib(int level, const uint8_t *data, size_t size,
     return false;
   }
 
-  out[0] = 0x78;
-  out[1] = 0xda;
+  out.resize(used);
+  return true;
+}
+
+bool encodeZlib(int level, const uint8_t *data, size_t size,
+                std::vector<uint8_t> &out, std::string &error) {
+  std::vector<uint8_t> deflated;
+  out.clear();
+
+  if (!encodeDeflate(level, data, size, deflated, error))
+    return false;
+
+  out.reserve(2 + deflated.size() + 4);
+  out.push_back(0x78);
+  out.push_back(0xda);
+  out.insert(out.end(), deflated.begin(), deflated.end());
   const uint32_t adler = libdeflate_adler32(1, data, size);
-  uint8_t *tail = out.data() + 2 + used;
-  tail[0] = static_cast<uint8_t>(adler >> 24);
-  tail[1] = static_cast<uint8_t>(adler >> 16);
-  tail[2] = static_cast<uint8_t>(adler >> 8);
-  tail[3] = static_cast<uint8_t>(adler);
-  out.resize(2 + used + 4);
+
+  for (int shift = 24; shift >= 0; shift -= 8)
+    out.push_back(static_cast<uint8_t>(adler >> shift));
+
   return true;
 }
 

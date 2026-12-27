@@ -65,6 +65,11 @@ ZlibResult decodeDeflate(const uint8_t *in, size_t inSize, uint8_t *out,
 bool encodeZlib(int level, const uint8_t *data, size_t size,
                 std::vector<uint8_t> &out, std::string &error);
 
+// The same as encodeZlib(), as a raw deflate stream (RFC 1951) without a
+// header and checksum, as ZIP entries have it.
+bool encodeDeflate(int level, const uint8_t *data, size_t size,
+                   std::vector<uint8_t> &out, std::string &error);
+
 // The CRC-32 of gzip and zlib's crc32() (IEEE 802.3, reflected) of
 // data[0, size), continuing from 'crc', which is 0 at the start.
 uint32_t crc32(uint32_t crc, const uint8_t *data, size_t size);
