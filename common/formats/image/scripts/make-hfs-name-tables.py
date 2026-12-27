@@ -40,6 +40,8 @@ def isKept(code):
 
 
 def decompositions():
+    # macOS does not decompose characters outside of the BMP: HFS+ of macOS 27
+    # stores U+1D15E as it is and tells it apart from U+1D157 U+1D165.
     for code in range(0x10000):
         if isKept(code) or HANGUL[0] <= code <= HANGUL[1]:
             continue
