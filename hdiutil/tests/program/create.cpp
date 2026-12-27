@@ -634,6 +634,9 @@ TEST("hdiutil prints its usage and refuses other verbs") {
   CHECK_EQ(result.status, 0);
   CHECK_CONTAINS(result.out, "Usage: hdiutil create ");
   CHECK_CONTAINS(result.out, "hdiutil verify ");
+  result = harness::runTool({"--help"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "hdiutil help | -help | --help | --version");
   result = harness::runTool({"--version"});
   CHECK_CONTAINS(result.out, "OSXCross hdiutil");
   result = harness::runTool({});

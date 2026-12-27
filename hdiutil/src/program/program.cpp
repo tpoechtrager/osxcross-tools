@@ -26,7 +26,7 @@ const char *const Usage =
     "Usage: hdiutil create [options] -srcfolder <source> "
     "[-srcfolder <source> ...] <image>\n"
     "       hdiutil verify [-quiet] <image>\n"
-    "       hdiutil help | -help | --version\n"
+    "       hdiutil help | -help | --help | --version\n"
     "\n"
     "Options of create:\n"
     "  -volname <name>     name of the volume\n"

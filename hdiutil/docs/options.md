@@ -3,7 +3,7 @@
 ```
 hdiutil create [options] -srcfolder <source> [-srcfolder <source> ...] <image>
 hdiutil verify [-quiet] <image>
-hdiutil help | -help | --version
+hdiutil help | -help | --help | --version
 ```
 
 `.dmg` is added to an image name that does not end in it.
