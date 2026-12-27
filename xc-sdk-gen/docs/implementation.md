@@ -92,7 +92,7 @@ The limits are `RLIMIT_AS` and `RLIMIT_DATA` on POSIX systems, and 2 GiB for a 3
 - **xz at level 5** needs about 300 MB, and 150 MB for each thread.
 - **gzip** needs a block of 4 MiB and 0.2 to 8.6 MiB for the encoder in each thread, depending on the level.
 - **Blocks that wait** are limited to `2 * j + 2` for each tarball, where `j` is the number of threads.
-- **A hard-linked file** is kept in memory while it is written. The largest one in Xcode 27.3 has 15 MB.
+- **A hard-linked file** is kept in memory while it is written. The largest one in Xcode 27.3 has 15 MB, and the limit is 128 MiB.
 
 ## Output files
 
@@ -118,9 +118,11 @@ An input above one of these limits is refused:
 | SDKs | 64 | every input |
 | Links to SDKs | 1,024 | every input |
 | Files added from the toolchain, together | 128 MiB | every input |
+| A hard-linked file with two paths in one SDK | 128 MiB | `.xip`, `.aea`, Command Line Tools, Xcode 1 and 2 |
 | SDK packages | 64 | Xcode 4.1 and 4.2 for Lion |
-| Hard-linked files | 524,288 | Xcode 1 and 2 |
+| Hard-linked files | 524,288 | every input |
 | Links without data | 524,288 | Xcode 1 and 2 |
+| Hard links in the SDKs after the first | 524,288 | `.xip`, `.aea`, Command Line Tools |
 
 ## Signatures
 

@@ -35,6 +35,10 @@
 
 namespace extract {
 
+// The largest hard-linked file that is kept in memory for a second path in
+// the same tarball (the largest one in Xcode 27.3 has 15 MB).
+const uint64_t MaxHeldFileSize = 128u << 20;
+
 // One tarball and what is needed to decide what goes into it.
 struct Target {
   Target() : directory(0), rootTime(0) {}

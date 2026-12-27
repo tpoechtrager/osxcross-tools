@@ -197,6 +197,13 @@ archive::CpioHandler::Action Router::entry(const archive::CpioEntry &e) {
     return READ_DATA;
   }
 
+  for (const Active &item : active) {
+    if (item.deferred && e.isRegular() && e.size > MaxHeldFileSize) {
+      fail("the hard-linked file " + e.name + " is larger than expected");
+      return STOP;
+    }
+  }
+
   for (Active &item : active) {
     if (!item.deferred && !item.target->file->tar().begin(item.entry, error)) {
       fail(error);
