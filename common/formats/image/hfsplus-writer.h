@@ -34,15 +34,6 @@
 
 namespace image {
 
-// Names of the shared input types that hdiutil still uses.
-typedef VolumeInputType HfsEntryType;
-typedef VolumeInputAttribute HfsInputAttribute;
-typedef VolumeInputEntry HfsInputEntry;
-const HfsEntryType HFS_FOLDER = VOLUME_FOLDER;
-const HfsEntryType HFS_FILE = VOLUME_FILE;
-const HfsEntryType HFS_SYMLINK = VOLUME_SYMLINK;
-const size_t HfsNotLinked = NotLinked;
-
 // Extended attributes up to this size are in the attributes tree, larger ones
 // in blocks of their own.
 const size_t MaxInlineAttributeSize = 3802;

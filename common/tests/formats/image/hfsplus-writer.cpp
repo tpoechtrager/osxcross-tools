@@ -407,7 +407,7 @@ TEST("the writer refuses what cannot be a volume") {
   {
     Tree tree("T");
     const size_t file = tree.addFile(0, "f", Bytes());
-    const image::HfsInputAttribute attribute = {"user.a", nullptr};
+    const image::VolumeInputAttribute attribute = {"user.a", nullptr};
     tree.entries[file].attributes.push_back(attribute);
     CHECK_EQ(refusal(tree), "f: the attribute user.a has no value");
   }
