@@ -22,8 +22,8 @@
 //
 // The layout and the numbers were measured with files of actool of Xcode 27.3
 // for macOS, iOS and Mac Catalyst. An attribute or a value whose encoding was
-// not measured is refused. Not supported: slices, atlases, vector images, JPEG
-// and HEIF data, layered icons and localizations.
+// not measured is refused. Not supported: atlases, vector images, HEIF data,
+// layered icons and localizations.
 
 #include <cstddef>
 #include <cstdint>
@@ -92,7 +92,8 @@ enum CarPixelFormat {
   CAR_BGRA8,          // sRGB
   CAR_GRAY_ALPHA8,    // CAR_GRAY
   CAR_RGBA_HALF,      // CAR_EXTENDED_SRGB, 16-bit floats, little-endian
-  CAR_GRAY_ALPHA_HALF // CAR_EXTENDED_GRAY
+  CAR_GRAY_ALPHA_HALF, // CAR_EXTENDED_GRAY
+  CAR_BGRA8_P3         // CAR_DISPLAY_P3
 };
 
 size_t getCarPixelSize(CarPixelFormat format);
@@ -113,6 +114,41 @@ struct CarBitmap {
   util::Bytes pixels; // rows from the top, without padding
   CarIntent intent;   // icons take only CAR_ORIGINAL
   CarCompression compression;
+};
+
+// A part of a sliced image: its left edge, its bottom edge counted from the
+// bottom of the image, its width and its height.
+struct CarRect {
+  uint32_t x, y, width, height;
+};
+
+// The layouts of sliced images. Three parts are listed from left to right or
+// from top to bottom, nine parts row by row from the top.
+enum CarLayout {
+  CAR_UNSLICED = 0,
+  CAR_HORIZONTAL_TILE = 20,
+  CAR_HORIZONTAL_STRETCH = 21,
+  CAR_VERTICAL_TILE = 23,
+  CAR_VERTICAL_STRETCH = 24,
+  CAR_NINE_TILE = 30,
+  CAR_NINE_STRETCH = 31
+};
+
+struct CarSlicing {
+  CarLayout layout;           // CAR_UNSLICED: the other members are not used
+  std::vector<CarRect> parts; // 3 or 9, inside of the size
+  uint32_t width;             // of the sliced image: that of the bitmap, or
+  uint32_t height;            // what a JPEG image is cut to
+};
+
+// A JPEG file, which is stored as it is.
+struct CarJpeg {
+  std::string fileName; // of the source, at most 127 bytes
+  util::Bytes data;
+  uint32_t width; // in pixels, before the orientation
+  uint32_t height;
+  uint16_t orientation; // of Exif, 1 to 8
+  CarIntent intent;
 };
 
 struct CarData {
@@ -144,14 +180,24 @@ public:
   explicit CarWriter(const CarOptions &options);
 
   // Each function adds one rendition of the asset 'name'. An asset has either
-  // colors, bitmaps, data or icons. 'key' has the attributes that select the
+  // colors, images, data or icons; colors and images can share a name, as in
+  // actool. 'key' has the attributes that select the
   // rendition: neither CAR_ELEMENT, CAR_PART nor CAR_IDENTIFIER, and CAR_SCALE
   // only for bitmaps, which need it. The bytes are encoded at once and kept in
-  // memory. If a function fails, nothing was added.
+  // memory. If a function fails, nothing was added. A bitmap or JPEG image
+  // whose 'key' has CAR_DIRECTION with the value 0 is marked as directed
+  // without the attribute, as the copy that actool adds for macOS before 10.12.
   bool addColor(const std::string &name, const CarKey &key,
                 const CarColor &color, std::string &error);
   bool addBitmap(const std::string &name, const CarKey &key,
                  const CarBitmap &bitmap, std::string &error);
+  bool addBitmap(const std::string &name, const CarKey &key,
+                 const CarBitmap &bitmap, const CarSlicing &slicing,
+                 std::string &error);
+  // An image of 'slicing' is not cut: it has all of its pixels, and the parts
+  // are those of the cut image.
+  bool addJpeg(const std::string &name, const CarKey &key, const CarJpeg &jpeg,
+               const CarSlicing &slicing, std::string &error);
   bool addData(const std::string &name, const CarKey &key, const CarData &data,
                std::string &error);
   // The CAR_DIMENSION2 of 'key' is the index of the size.
@@ -185,14 +231,16 @@ private:
   bool checkKey(const CarKey &key, const std::vector<uint16_t> &allowed,
                 std::string &error) const;
   bool encodeBitmap(const CarKey &key, const CarBitmap &bitmap,
-                    util::Bytes &bytes, std::string &error) const;
+                    const CarSlicing &slicing, util::Bytes &bytes,
+                    std::string &error) const;
   bool addPixels(const std::string &name, Kind kind, const CarKey &key,
-                 const CarBitmap &bitmap, std::string &error);
+                 const CarBitmap &bitmap, const CarSlicing &slicing,
+                 std::string &error);
   void add(Kind kind, uint16_t part, Rendition &rendition);
   bool checkIcons(std::string &error) const;
 
   CarOptions options;
-  std::map<std::string, Kind> assets;
+  std::map<std::string, unsigned> assets; // a bit for each Kind
   std::vector<Rendition> renditions;
 };
 

@@ -334,7 +334,9 @@ bool readRendition(const util::Bytes &data, CarRendition &rendition,
     const bool atlas = layout == LAYOUT_ATLAS;
     if (!rendition.width || !rendition.height ||
         rendition.scale != scale * 100u ||
-        rendition.space != findPixelInfo(&data[24])->space)
+        (rendition.space != findPixelInfo(&data[24])->space &&
+         !(rendition.format == "ARGB" &&
+           rendition.space == CAR_DISPLAY_P3)))
       return fail("invalid header of a bitmap");
     if (!isValidSize(*findPixelInfo(&data[24]), rendition.width,
                      rendition.height))

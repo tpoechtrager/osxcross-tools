@@ -27,7 +27,8 @@ namespace {
 const PixelInfo PixelInfos[] = {{"BGRA", 4, 1, CAR_SRGB},
                                 {" 8AG", 2, 1, CAR_GRAY},
                                 {"WBGR", 8, 2, CAR_EXTENDED_SRGB},
-                                {"61AG", 4, 2, CAR_EXTENDED_GRAY}};
+                                {"61AG", 4, 2, CAR_EXTENDED_GRAY},
+                                {"BGRA", 4, 1, CAR_DISPLAY_P3}};
 
 struct FormatEntry {
   uint16_t attribute;

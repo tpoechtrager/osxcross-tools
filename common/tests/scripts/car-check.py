@@ -715,7 +715,10 @@ class Car:
         width, height = rendition["width"], rendition["height"]
         size, space = PIXELS[rendition["pixels"]]
         tlvs = rendition["tlvs"]
-        require(rendition["space"] == space, where + "color space")
+        # ARGB pixels are sRGB or Display P3.
+        require(rendition["space"] == space or
+                rendition["pixels"] == "ARGB" and rendition["space"] == 3,
+                where + "color space")
         require(width > 0 and height > 0, where + "size")
         require(width <= MAX_SIDE and height <= MAX_SIDE and
                 width * height <= MAX_PIXELS and

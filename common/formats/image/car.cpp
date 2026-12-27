@@ -162,6 +162,36 @@ util::Bytes makeRendition(const RenditionHeader &header,
   return bytes;
 }
 
+// The header flag of an image with a direction.
+const uint32_t FlagDirection = 0x40;
+
+// The values of TLV_SLICES, with one part for an image that is not sliced.
+bool makeSlices(const CarSlicing &slicing, uint32_t width, uint32_t height,
+                std::vector<uint32_t> &values) {
+  if (slicing.layout == CAR_UNSLICED) {
+    values = {1, 0, 0, width, height};
+    return true;
+  }
+
+  const CarLayout layout = slicing.layout;
+  const bool nine = layout == CAR_NINE_TILE || layout == CAR_NINE_STRETCH;
+  const bool three = layout == CAR_HORIZONTAL_TILE ||
+                     layout == CAR_HORIZONTAL_STRETCH ||
+                     layout == CAR_VERTICAL_TILE ||
+                     layout == CAR_VERTICAL_STRETCH;
+  if (!(nine || three) || slicing.parts.size() != (nine ? 9u : 3u))
+    return false;
+
+  values = {static_cast<uint32_t>(slicing.parts.size())};
+  for (const CarRect &part : slicing.parts) {
+    if (part.x > width || part.width > width - part.x || part.y > height ||
+        part.height > height - part.y)
+      return false;
+    values.insert(values.end(), {part.x, part.y, part.width, part.height});
+  }
+  return true;
+}
+
 // An envelope without chunks.
 bool makeEnvelope(const CarBitmap &bitmap, util::Bytes &bytes,
                   std::string &error) {
@@ -239,7 +269,9 @@ bool CarWriter::checkAsset(const std::string &name, Kind kind,
     return false;
   }
   const auto found = assets.find(asset);
-  if (found != assets.end() && found->second != kind) {
+  const unsigned mixed = 1u << COLOR | 1u << BITMAP;
+  if (found != assets.end() && found->second != 1u << kind &&
+      ((found->second | 1u << kind) & ~mixed)) {
     error = "two kinds of assets have the name " + asset;
     return false;
   }
@@ -274,7 +306,7 @@ void CarWriter::add(Kind kind, uint16_t part, Rendition &rendition) {
   rendition.key[CAR_PART] = part;
   if (kind == COLOR || kind == DATA || part == PartIconSizes)
     rendition.key[CAR_SCALE] = 1;
-  assets[rendition.asset] = kind;
+  assets[rendition.asset] |= 1u << kind;
   renditions.push_back(std::move(rendition));
 }
 
@@ -328,7 +360,8 @@ bool CarWriter::addColor(const std::string &name, const CarKey &key,
 }
 
 bool CarWriter::encodeBitmap(const CarKey &key, const CarBitmap &bitmap,
-                             util::Bytes &bytes, std::string &error) const {
+                             const CarSlicing &slicing, util::Bytes &bytes,
+                             std::string &error) const {
   if (bitmap.fileName.empty() ||
       !isValidText(bitmap.fileName, MaxCarRenditionName)) {
     error = "the name of a bitmap is empty, longer than 127 bytes or not "
@@ -356,35 +389,47 @@ bool CarWriter::encodeBitmap(const CarKey &key, const CarBitmap &bitmap,
     return false;
   }
 
+  std::vector<uint32_t> slices;
+  if (!makeSlices(slicing, bitmap.width, bitmap.height, slices) ||
+      (slicing.layout != CAR_UNSLICED &&
+       (slicing.width != bitmap.width || slicing.height != bitmap.height))) {
+    error = "invalid slices of " + bitmap.fileName;
+    return false;
+  }
   util::Bytes data;
   if (!makeEnvelope(bitmap, data, error))
     return false;
 
   util::Bytes tlvs;
-  appendTlv(tlvs, TLV_SLICES, numbers({1, 0, 0, bitmap.width, bitmap.height}));
+  appendTlv(tlvs, TLV_SLICES, numbers(slices));
   appendTlv(tlvs, TLV_METRICS,
             numbers({1, 0, 0, 0, 0, bitmap.width, bitmap.height}));
   appendTlv(tlvs, TLV_BLEND, numbers({0, FullOpacity}));
   appendTlv(tlvs, TLV_ORIENTATION, numbers({1}));
   appendTlv(tlvs, TLV_ROW_SIZE,
             numbers({static_cast<uint32_t>(bitmap.width * info.size)}));
-  const RenditionHeader header = {static_cast<uint32_t>(bitmap.intent) << 3,
-                                  bitmap.width,
-                                  bitmap.height,
-                                  scale * 100u,
-                                  info.tag,
-                                  info.space,
-                                  LAYOUT_BITMAP,
-                                  bitmap.fileName};
+  const uint32_t flags = static_cast<uint32_t>(bitmap.intent) << 3 |
+                         (key.count(CAR_DIRECTION) ? FlagDirection : 0);
+  const RenditionHeader header = {
+      flags,
+      bitmap.width,
+      bitmap.height,
+      scale * 100u,
+      info.tag,
+      info.space,
+      slicing.layout == CAR_UNSLICED ? LAYOUT_BITMAP
+                                     : static_cast<Layout>(slicing.layout),
+      bitmap.fileName};
   bytes = makeRendition(header, tlvs, data);
   return true;
 }
 
 bool CarWriter::addPixels(const std::string &name, Kind kind, const CarKey &key,
-                          const CarBitmap &bitmap, std::string &error) {
+                          const CarBitmap &bitmap, const CarSlicing &slicing,
+                          std::string &error) {
   Rendition rendition = Rendition();
   if (!checkAsset(name, kind, rendition.asset, error) ||
-      !encodeBitmap(key, bitmap, rendition.bytes, error))
+      !encodeBitmap(key, bitmap, slicing, rendition.bytes, error))
     return false;
   rendition.key = key;
   rendition.width = bitmap.width;
@@ -395,10 +440,63 @@ bool CarWriter::addPixels(const std::string &name, Kind kind, const CarKey &key,
 
 bool CarWriter::addBitmap(const std::string &name, const CarKey &key,
                           const CarBitmap &bitmap, std::string &error) {
+  return addBitmap(name, key, bitmap, CarSlicing(), error);
+}
+
+bool CarWriter::addBitmap(const std::string &name, const CarKey &key,
+                          const CarBitmap &bitmap, const CarSlicing &slicing,
+                          std::string &error) {
   std::vector<uint16_t> allowed = getAssetAttributes();
   allowed.push_back(CAR_SCALE);
   return checkKey(key, allowed, error) &&
-         addPixels(name, BITMAP, key, bitmap, error);
+         addPixels(name, BITMAP, key, bitmap, slicing, error);
+}
+
+bool CarWriter::addJpeg(const std::string &name, const CarKey &key,
+                        const CarJpeg &jpeg, const CarSlicing &slicing,
+                        std::string &error) {
+  std::vector<uint16_t> allowed = getAssetAttributes();
+  allowed.push_back(CAR_SCALE);
+  Rendition rendition = Rendition();
+  if (!checkKey(key, allowed, error) ||
+      !checkAsset(name, BITMAP, rendition.asset, error))
+    return false;
+
+  const bool sliced = slicing.layout != CAR_UNSLICED;
+  const uint32_t width = sliced ? slicing.width : jpeg.width;
+  const uint32_t height = sliced ? slicing.height : jpeg.height;
+  const uint16_t scale = getValue(key, CAR_SCALE);
+  std::vector<uint32_t> slices;
+  if (jpeg.fileName.empty() ||
+      !isValidText(jpeg.fileName, MaxCarRenditionName) || !scale ||
+      !jpeg.width || !jpeg.height || jpeg.width > MaxCarDimension ||
+      jpeg.height > MaxCarDimension || jpeg.orientation < 1 ||
+      jpeg.orientation > 8 || jpeg.data.size() > MaxCarBitmapSize ||
+      !makeSlices(slicing, width, height, slices)) {
+    error = "invalid JPEG image: " + jpeg.fileName;
+    return false;
+  }
+
+  util::Bytes tlvs;
+  appendTlv(tlvs, TLV_SLICES, numbers(slices));
+  appendTlv(tlvs, TLV_METRICS, numbers({1, 0, 0, 0, 0, width, height}));
+  appendTlv(tlvs, TLV_BLEND, numbers({0, FullOpacity}));
+  appendTlv(tlvs, TLV_ORIENTATION, numbers({jpeg.orientation}));
+  util::Bytes content;
+  appendTag(content, "DWAR");
+  util::append(content,
+               numbers({0, static_cast<uint32_t>(jpeg.data.size())}));
+  util::append(content, jpeg.data);
+  const uint32_t flags = static_cast<uint32_t>(jpeg.intent) << 3 |
+                         (key.count(CAR_DIRECTION) ? FlagDirection : 0);
+  const RenditionHeader header = {
+      flags, 0, 0, scale * 100u, "GEPJ", 0,
+      sliced ? static_cast<Layout>(slicing.layout) : LAYOUT_BITMAP,
+      jpeg.fileName};
+  rendition.key = key;
+  rendition.bytes = makeRendition(header, tlvs, content);
+  add(BITMAP, PartImage, rendition);
+  return true;
 }
 
 bool CarWriter::addIcon(const std::string &name, const CarKey &key,
@@ -412,7 +510,7 @@ bool CarWriter::addIcon(const std::string &name, const CarKey &key,
     error = "an icon is not a template: " + bitmap.fileName;
     return false;
   }
-  return addPixels(name, ICON, key, bitmap, error);
+  return addPixels(name, ICON, key, bitmap, CarSlicing(), error);
 }
 
 bool CarWriter::addData(const std::string &name, const CarKey &key,
@@ -616,10 +714,11 @@ bool CarWriter::write(compress::Sink &output, std::string &error) const {
 
   std::map<std::string, util::Bytes> facets;
   for (const auto &asset : assets) {
+    // The facet of a color and an image of one name is that of the image.
     uint16_t part = PartImage;
-    if (asset.second == COLOR)
+    if (asset.second == 1u << COLOR)
       part = PartColor;
-    else if (asset.second == ICON)
+    else if (asset.second == 1u << ICON)
       part = PartIcon;
     util::Bytes facet;
     for (uint16_t value :

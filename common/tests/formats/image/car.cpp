@@ -419,6 +419,52 @@ TEST("colors, images and data take the classes of the platforms") {
   CHECK_CONTAINS(list(catalog.write()), "facet ");
 }
 
+TEST("sliced, Display P3, JPEG and directed images") {
+  Catalog catalog(CAR_MACOS);
+  std::string error;
+  // 4 by 3 parts around a center of 1 by 1.
+  CarSlicing nine = {CAR_NINE_STRETCH, {}, 8, 6};
+  for (uint32_t y : {4u, 3u, 0u})
+    for (uint32_t x : {0u, 4u, 5u})
+      nine.parts.push_back({x, y, x == 4 ? 1u : x ? 3u : 4u,
+                            y == 3 ? 1u : y ? 2u : 3u});
+  const CarSlicing three = {CAR_HORIZONTAL_TILE,
+                            {{0, 0, 4, 6}, {4, 0, 1, 6}, {5, 0, 3, 6}},
+                            8,
+                            6};
+  REQUIRE(catalog.writer.addBitmap("Nine", {{CAR_SCALE, 1}}, makeBitmap(8, 6),
+                                   nine, error));
+  REQUIRE(catalog.writer.addBitmap("Three", {{CAR_SCALE, 2}},
+                                   makeBitmap(8, 6), three, error));
+  catalog.bitmap("Wide", {{CAR_SCALE, 1}, {CAR_GAMUT, 1}},
+                 makeBitmap(4, 4, true, CAR_BGRA8_P3));
+  catalog.bitmap("Direction", {{CAR_SCALE, 1}, {CAR_DIRECTION, 4}},
+                 makeBitmap(4, 4));
+  // A color and an image of one name, as actool writes them.
+  catalog.color("Wide", {}, 1);
+  const CarJpeg jpeg = {"a.jpg", {0xff, 0xd8, 0xff, 0xd9}, 40, 30, 6,
+                        CAR_AUTOMATIC};
+  REQUIRE(catalog.writer.addJpeg("Jpeg", {{CAR_SCALE, 1}}, jpeg,
+                                 CarSlicing(), error));
+  REQUIRE(catalog.writer.addJpeg("Cut", {{CAR_SCALE, 1}}, jpeg, nine, error));
+
+  const std::string text = list(catalog.write());
+  CHECK_CONTAINS(text, "layout=31 ");
+  CHECK_CONTAINS(text, "layout=20 ");
+  CHECK_CONTAINS(text, "JPEG");
+  CHECK_CONTAINS(text, "flags=0x50 ");
+
+  CarSlicing outside = three;
+  outside.parts[2].width = 4;
+  CHECK(!catalog.writer.addBitmap("A", {{CAR_SCALE, 1}}, makeBitmap(8, 6),
+                                  outside, error));
+  CHECK_EQ(error, "invalid slices of image.png");
+  CarSlicing count = three;
+  count.parts.pop_back();
+  CHECK(!catalog.writer.addJpeg("A", {{CAR_SCALE, 1}}, jpeg, count, error));
+  CHECK_EQ(error, "invalid JPEG image: a.jpg");
+}
+
 TEST("invalid contents of a catalog are refused") {
   CarWriter writer(makeOptions(CAR_IOS));
   std::string error;
