@@ -620,6 +620,11 @@ bool renameFileOver(const std::string &from, const std::string &to) {
   return fail(error);
 }
 
+bool renameFileNew(const std::string &from, const std::string &to) {
+  // Without MOVEFILE_REPLACE_EXISTING, nothing is replaced.
+  return renameFile(from, to);
+}
+
 bool makeHardLink(const std::string &from, const std::string &to) {
   if (!CreateHardLinkW(nativeEntry(to).c_str(), nativeEntry(from).c_str(),
                        nullptr))

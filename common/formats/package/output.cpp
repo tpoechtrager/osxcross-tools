@@ -143,7 +143,7 @@ bool PackageOutput::write(const uint8_t *data, size_t size) {
 }
 
 bool PackageOutput::commit(std::string &message) {
-  return file.commit(message);
+  return file.commit(message, block.get());
 }
 
 bool writePackage(archive::XarWriter &writer, xml::Element toc, int64_t time,

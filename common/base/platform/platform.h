@@ -271,6 +271,12 @@ bool renameFile(const std::string &from, const std::string &to);
 // POSIX keeps both.
 bool renameFileOver(const std::string &from, const std::string &to);
 
+// Moves a file to 'to' on the same filesystem only if nothing is there; fails
+// with EEXIST otherwise. Another process cannot get in between, except on
+// filesystems that offer neither hard links nor a rename that does not
+// replace.
+bool renameFileNew(const std::string &from, const std::string &to);
+
 // Gives a file a second name on the same filesystem. Not every filesystem can
 // do it, and Linux may allow it only for one's own files.
 bool makeHardLink(const std::string &from, const std::string &to);

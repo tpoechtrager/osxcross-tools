@@ -55,11 +55,12 @@ public:
   bool write(const uint8_t *data, size_t size);
 
   // Checks the close of the file and renames it to the destination. Without
-  // 'overwrite' the destination must still not exist; the check and the
-  // rename are two steps, so another process that creates the destination in
-  // between loses its file. The temporary file is gone afterwards in every
-  // case.
-  bool commit(std::string &error);
+  // 'overwrite' nothing that another process made there is replaced
+  // (platform::renameFileNew()). The destination must still not be one of the
+  // inputs, and if 'block' holds a signal back, nothing is renamed. The
+  // temporary file is gone afterwards in every case.
+  bool commit(std::string &error,
+              const platform::SignalBlock *block = nullptr);
 
   // Deletes the temporary file; the destination is as it was.
   void abandon();
@@ -71,6 +72,7 @@ private:
   platform::FileWriter writer;
   std::string destination;
   std::string temporary;
+  std::vector<std::pair<uint64_t, uint64_t> > inputs;
   bool overwrite;
   bool committed;
 };

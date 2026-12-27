@@ -24,18 +24,35 @@ namespace {
 
 std::string describe(int number) { return platform::getErrorMessage(number); }
 
+// Whether 'path', also through symbolic links, is one of the 'inputs'.
+bool isOneOf(const std::string &path,
+             const std::vector<std::pair<uint64_t, uint64_t> > &inputs) {
+  platform::FileInfo info;
+
+  if (!platform::getFileInfo(path, true, info))
+    return false;
+
+  for (const std::pair<uint64_t, uint64_t> &input : inputs) {
+    if (input.first == info.device && input.second == info.file)
+      return true;
+  }
+
+  return false;
+}
+
 } // unnamed namespace
 
 OutputFile::~OutputFile() { abandon(); }
 
 bool OutputFile::open(
     const std::string &path, bool replace,
-    const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
+    const std::vector<std::pair<uint64_t, uint64_t> > &others,
     std::string &error) {
   abandon();
   committed = false;
   destination = path;
   overwrite = replace;
+  inputs = others;
   platform::FileInfo info;
 
   // The destination itself (a link is not followed for the kind of file).
@@ -61,13 +78,9 @@ bool OutputFile::open(
   }
 
   // What it refers to, which the input must not be.
-  if (platform::getFileInfo(destination, true, info)) {
-    for (const std::pair<uint64_t, uint64_t> &input : inputs) {
-      if (input.first == info.device && input.second == info.file) {
-        error = "'" + destination + "' is the input";
-        return false;
-      }
-    }
+  if (isOneOf(destination, inputs)) {
+    error = "'" + destination + "' is the input";
+    return false;
   }
 
   const std::string directory = getDirName(destination);
@@ -107,7 +120,8 @@ bool OutputFile::write(const uint8_t *data, size_t size) {
   return writer.isOpen() && writer.write(data, size);
 }
 
-bool OutputFile::commit(std::string &error) {
+bool OutputFile::commit(std::string &error,
+                        const platform::SignalBlock *block) {
   if (temporary.empty()) {
     error = "no output file";
     return false;
@@ -119,19 +133,29 @@ bool OutputFile::commit(std::string &error) {
     return false;
   }
 
-  platform::FileInfo info;
-
-  if (!overwrite && platform::getFileInfo(destination, false, info)) {
-    error = "'" + destination + "' exists";
+  // Since open(), an input may have been moved there, and a long time may
+  // have passed since the last write.
+  if (isOneOf(destination, inputs)) {
+    error = "'" + destination + "' is the input";
     abandon();
     return false;
   }
 
-  const bool done = platform::renameFileOver(temporary, destination);
+  if (block && block->isPending()) {
+    error = "interrupted";
+    abandon();
+    return false;
+  }
+
+  const bool done = overwrite
+                        ? platform::renameFileOver(temporary, destination)
+                        : platform::renameFileNew(temporary, destination);
   const int number = errno;
 
   if (!done) {
-    error = "cannot create '" + destination + "': " + describe(number);
+    error = !overwrite && number == EEXIST
+                ? "'" + destination + "' exists"
+                : "cannot create '" + destination + "': " + describe(number);
     abandon();
     return false;
   }

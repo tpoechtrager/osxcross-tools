@@ -21,6 +21,10 @@
 
 #ifndef _WIN32
 
+#include <atomic>
+#include <csignal>
+#include <thread>
+
 namespace {
 
 const std::vector<std::pair<uint64_t, uint64_t> > NoInputs;
@@ -145,6 +149,80 @@ TEST("the input is never the destination, also through links") {
 
   CHECK_EQ(contentOf(dir + "/in"), "input");
   CHECK_EQ(namesIn(dir).size(), 3u);
+}
+
+TEST("of two files for one new destination only one is committed") {
+  const std::string dir = dirOf("output-race");
+  const std::string out = dir + "/out";
+
+  for (int round = 0; round < 1000; ++round) {
+    util::OutputFile files[2];
+    std::string errors[2];
+    bool done[2] = {false, false};
+    std::atomic<int> waiting(2);
+
+    for (int i = 0; i < 2; ++i)
+      REQUIRE(files[i].open(out, false, NoInputs, errors[i]));
+
+    const auto commit = [&](int i) {
+      --waiting;
+
+      while (waiting != 0)
+        std::this_thread::yield();
+
+      done[i] = files[i].commit(errors[i]);
+    };
+    std::thread other(commit, 1);
+    commit(0);
+    other.join();
+    REQUIRE(done[0] != done[1]);
+    CHECK_CONTAINS(errors[done[0] ? 1 : 0], "exists");
+    CHECK_EQ(namesIn(dir), std::vector<std::string>(1, "out"));
+    REQUIRE(unlink(out.c_str()) == 0);
+  }
+}
+
+TEST("an input that is moved to the destination is not replaced") {
+  const std::string dir = dirOf("output-moved");
+  REQUIRE(ut::writeFile(dir + "/in", "input"));
+  REQUIRE(ut::writeFile(dir + "/out", "old"));
+  struct stat info;
+  REQUIRE(stat((dir + "/in").c_str(), &info) == 0);
+  const std::vector<std::pair<uint64_t, uint64_t> > inputs(
+      1, std::make_pair(static_cast<uint64_t>(info.st_dev),
+                        static_cast<uint64_t>(info.st_ino)));
+  util::OutputFile file;
+  std::string error;
+  REQUIRE(file.open(dir + "/out", true, inputs, error));
+  CHECK(put(file, "new"));
+  REQUIRE(rename((dir + "/in").c_str(), (dir + "/out").c_str()) == 0);
+  CHECK(!file.commit(error));
+  CHECK_CONTAINS(error, "is the input");
+  CHECK_EQ(contentOf(dir + "/out"), "input");
+  CHECK_EQ(namesIn(dir), std::vector<std::string>(1, "out"));
+}
+
+TEST("nothing is committed while a signal is held back") {
+  const std::string dir = dirOf("output-signal");
+  REQUIRE(ut::writeFile(dir + "/out", "old"));
+  struct sigaction action = {};
+  struct sigaction old;
+  action.sa_handler = [](int) {};
+  REQUIRE(sigaction(SIGTERM, &action, &old) == 0);
+  {
+    const platform::SignalBlock block;
+    util::OutputFile file;
+    std::string error;
+    REQUIRE(file.open(dir + "/out", true, NoInputs, error));
+    CHECK(put(file, "new"));
+    REQUIRE(raise(SIGTERM) == 0);
+    CHECK(!file.commit(error, &block));
+    CHECK_EQ(error, "interrupted");
+  }
+  // The handler got the signal when it was let through.
+  sigaction(SIGTERM, &old, nullptr);
+  CHECK_EQ(contentOf(dir + "/out"), "old");
+  CHECK_EQ(namesIn(dir), std::vector<std::string>(1, "out"));
 }
 
 TEST("a directory that cannot be written is an error") {

@@ -28,6 +28,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
+
 // stat() fails with EOVERFLOW for files above 2 GiB if off_t has 32 bits
 // (LARGEFILE_FLAGS in common/sources.mk).
 static_assert(sizeof(off_t) >= 8, "build with -D_FILE_OFFSET_BITS=64");
@@ -335,6 +339,45 @@ bool renameFile(const std::string &from, const std::string &to) {
 
 bool renameFileOver(const std::string &from, const std::string &to) {
   return !rename(from.c_str(), to.c_str());
+}
+
+bool renameFileNew(const std::string &from, const std::string &to) {
+  // link() never replaces.
+  if (!link(from.c_str(), to.c_str())) {
+    // If this fails, the file keeps its old name too.
+    unlink(from.c_str());
+    return true;
+  }
+
+  if (errno == EEXIST)
+    return false;
+
+#if defined(__linux__) && defined(SYS_renameat2)
+  // 1 is RENAME_NOREPLACE, which older C libraries do not declare.
+  if (!syscall(SYS_renameat2, AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(),
+               1u))
+    return true;
+
+  if (errno == EEXIST)
+    return false;
+#elif defined(__APPLE__) && defined(RENAME_EXCL) &&                           \
+    __MAC_OS_X_VERSION_MIN_REQUIRED >= 101200
+  if (!renamex_np(from.c_str(), to.c_str(), RENAME_EXCL))
+    return true;
+
+  if (errno == EEXIST)
+    return false;
+#endif
+
+  // Neither is there: two steps.
+  struct stat info;
+
+  if (!lstat(to.c_str(), &info)) {
+    errno = EEXIST;
+    return false;
+  }
+
+  return errno == ENOENT && !rename(from.c_str(), to.c_str());
 }
 
 bool makeHardLink(const std::string &from, const std::string &to) {
