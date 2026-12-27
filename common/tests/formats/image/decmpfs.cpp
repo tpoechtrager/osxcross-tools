@@ -136,11 +136,11 @@ TEST("decmpfs refuses a block of type 4 outside the data of the fork") {
   REQUIRE(readAll(entry, fork, 3, out, error));
   CHECK(out == Bytes({'a', 'b', 'c'}));
 
-  // In the block table (the count of the blocks and the row), after the data
-  // part and reaching beyond it. Offset 4 is the offset 4 in the row itself.
-  const uint32_t Bad[][2] = {{4, 4}, {0, 4}, {16, 4}, {13, 4}};
+  // Two blocks in the block table, one behind the data part and one that
+  // reaches beyond it.
+  const uint32_t bad[][2] = {{4, 4}, {0, 4}, {16, 4}, {13, 4}};
 
-  for (const auto &block : Bad) {
+  for (const auto &block : bad) {
     ut::Context context(std::to_string(block[0]));
     fork = resourceFork(block[0], block[1]);
     CHECK(!readAll(entry, fork, 3, out, error));
