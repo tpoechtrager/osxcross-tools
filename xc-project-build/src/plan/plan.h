@@ -130,6 +130,13 @@ struct BuildContext {
   // through others, if that is not its own BUILT_PRODUCTS_DIR: swiftc looks
   // for the modules that it imports there.
   std::vector<std::string> moduleDirs;
+  // The products of other projects, by the id of the file reference (a
+  // PBXReferenceProxy).
+  struct ForeignProduct {
+    std::string path;
+    std::string executablePath; // empty if it has none
+  };
+  std::map<std::string, ForeignProduct> foreignProducts;
 };
 
 // The steps of a target. products describes all targets of the project

@@ -238,6 +238,69 @@ TEST("a framework of another project is linked by the path of its binary") {
   CHECK_NOT_CONTAINS(result.out, " -framework inner ");
 }
 
+TEST("equal products of two projects are linked by their own paths") {
+  // other is a copy of inner, so the file names and the ids of the targets
+  // are the same.
+  const std::string dir = harness::copyProject("nested");
+  REQUIRE(util::copyTree(dir + "/inner", dir + "/other", {}));
+  const std::string file = dir + "/outer.xcodeproj/project.pbxproj";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  const auto add = [&text](const std::string &before,
+                           const std::string &added) {
+    const size_t at = text.find(before);
+    REQUIRE(at != std::string::npos);
+    text.insert(at, added);
+  };
+  add("/* End PBXBuildFile section */",
+      "0A00000000000000000000A2 = { isa = PBXBuildFile;"
+      " fileRef = 0A00000000000000000000B3; };\n");
+  add("/* End PBXContainerItemProxy section */",
+      "0A00000000000000000000C0 = { isa = PBXContainerItemProxy;"
+      " containerPortal = 0A00000000000000000000B1; proxyType = 1;"
+      " remoteGlobalIDString = 21BBE2B80E1C3DE6974102FF;"
+      " remoteInfo = inner; };\n"
+      "0A00000000000000000000C1 = { isa = PBXContainerItemProxy;"
+      " containerPortal = 0A00000000000000000000B1; proxyType = 2;"
+      " remoteGlobalIDString = 792A0FD97BF2F330231A518C;"
+      " remoteInfo = inner; };\n");
+  add("/* End PBXFileReference section */",
+      "0A00000000000000000000B1 = { isa = PBXFileReference;"
+      " lastKnownFileType = \"wrapper.pb-project\";"
+      " path = other/inner.xcodeproj; sourceTree = \"<group>\"; };\n");
+  add("/* End PBXGroup section */",
+      "0A00000000000000000000D2 = { isa = PBXGroup;"
+      " children = (0A00000000000000000000B3); name = Products;"
+      " sourceTree = \"<group>\"; };\n");
+  add("/* End PBXReferenceProxy section */",
+      "0A00000000000000000000B3 = { isa = PBXReferenceProxy;"
+      " fileType = archive.ar; path = libinner.a;"
+      " remoteRef = 0A00000000000000000000C1;"
+      " sourceTree = BUILT_PRODUCTS_DIR; };\n");
+  add("/* End PBXTargetDependency section */",
+      "0A00000000000000000000E0 = { isa = PBXTargetDependency; name = inner;"
+      " targetProxy = 0A00000000000000000000C0; };\n");
+  // The entries of the lists.
+  add("0A0000000000000000000002,", "0A00000000000000000000A2, ");
+  add("0A0000000000000000000060,", "0A00000000000000000000E0, ");
+  add("0A0000000000000000000011,\n", "0A00000000000000000000B1, ");
+  add("{\n\t\t\t\t\tProductGroup",
+      "{ ProductGroup = 0A00000000000000000000D2;"
+      " ProjectRef = 0A00000000000000000000B1; }, ");
+  REQUIRE(ut::writeFile(file, text));
+
+  const ut::RunResult result =
+      build(dir, {"-project", "outer.xcodeproj", "-target", "outer",
+                  "-configuration", "Debug", "ARCHS=x86_64"});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const size_t link = result.out.find("\nLd " + dir + "/build/Debug/outer ");
+  REQUIRE(link != std::string::npos);
+  const std::string command = result.out.substr(link);
+  CHECK_CONTAINS(command, " " + dir + "/inner/build/Debug/libinner.a ");
+  CHECK_CONTAINS(command, " " + dir + "/other/build/Debug/libinner.a ");
+}
+
 TEST("a changed source, header or command line builds again") {
   const std::string dir = harness::copyProject("tool");
   const std::string header = dir + "/extra.h";

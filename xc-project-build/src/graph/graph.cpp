@@ -27,6 +27,34 @@ namespace {
 
 typedef std::pair<const project::Project *, const project::Target *> Key;
 
+// The project whose path is that of the file reference of another
+// project (containerPortal of a proxy).
+const project::Project *
+findProjectByReference(const std::vector<project::Project> &projects,
+                       const project::Project &from,
+                       const std::string &referenceID) {
+  if (referenceID == from.id)
+    return &from;
+
+  project::Location location;
+
+  if (!project::locate(from, referenceID, location))
+    return nullptr;
+
+  const std::string path = platform::getAbsolutePath(
+      location.base.empty()
+          ? location.path
+          : util::joinPath(from.sourceRoot(), location.path));
+  const std::string real = util::getRealPath(path);
+
+  for (const project::Project &project : projects) {
+    if (util::getRealPath(project.path) == real)
+      return &project;
+  }
+
+  return nullptr;
+}
+
 struct Builder {
   const std::vector<project::Project> &projects;
   bool implicitDependencies;
@@ -39,60 +67,10 @@ struct Builder {
       : projects(all), implicitDependencies(implicit), graph(result),
         filter(applies) {}
 
-  // The project whose path is that of the file reference of another
-  // project (containerPortal of a proxy).
-  const project::Project *findProjectByReference(
-      const project::Project &from, const std::string &referenceID) {
-    if (referenceID == from.id)
-      return &from;
-
-    project::Location location;
-
-    if (!project::locate(from, referenceID, location))
-      return nullptr;
-
-    const std::string path = platform::getAbsolutePath(
-        location.base.empty()
-            ? location.path
-            : util::joinPath(from.sourceRoot(), location.path));
-    const std::string real = util::getRealPath(path);
-
-    for (const project::Project &project : projects) {
-      if (util::getRealPath(project.path) == real)
-        return &project;
-    }
-
-    return nullptr;
-  }
-
-  // The target that a proxy points to; nullptr if it cannot be found.
-  Key resolveProxy(const project::Project &from,
-                   const std::string &proxyID) {
-    auto proxy = from.itemProxies.find(proxyID);
-
-    if (proxy == from.itemProxies.end())
-      return Key(nullptr, nullptr);
-
-    const project::Project *project =
-        findProjectByReference(from, proxy->second.containerPortal);
-
-    if (!project)
-      return Key(nullptr, nullptr);
-
-    auto target = project->targetObjects.find(
-        proxy->second.remoteGlobalIDString);
-
-    if (target != project->targetObjects.end())
-      return Key(project, &target->second);
-
-    // The proxy of a PBXReferenceProxy names the product, and remoteInfo can
-    // be an earlier name of the target.
-    for (const project::Target *product : project->getTargets()) {
-      if (product->productReference == proxy->second.remoteGlobalIDString)
-        return Key(project, product);
-    }
-
-    return Key(project, project->findTarget(proxy->second.remoteInfo));
+  Key findByProxy(const project::Project &from,
+                  const std::string &proxyID) const {
+    const Root found = resolveProxy(projects, from, proxyID);
+    return Key(found.project, found.target);
   }
 
   // The target whose product a file reference is, else the first target of
@@ -138,7 +116,7 @@ struct Builder {
       if (target != project.targetObjects.end())
         found = Key(&project, &target->second);
       else if (!dependency->second.targetProxy.empty())
-        found = resolveProxy(project, dependency->second.targetProxy);
+        found = findByProxy(project, dependency->second.targetProxy);
 
       if (found.second)
         keys.push_back(found);
@@ -173,7 +151,7 @@ struct Builder {
         Key found(nullptr, nullptr);
 
         if (ref->second.isa == "PBXReferenceProxy")
-          found = resolveProxy(project, ref->second.remoteRef);
+          found = findByProxy(project, ref->second.remoteRef);
         else if (ref->second.sourceTree == "BUILT_PRODUCTS_DIR")
           found = findProductOwner(project, ref->first,
                                    util::getBaseName(ref->second.path));
@@ -294,6 +272,35 @@ getPhases(const project::Project &project, const project::Target &target) {
   }
 
   return phases;
+}
+
+Root resolveProxy(const std::vector<project::Project> &projects,
+                  const project::Project &from, const std::string &proxyID) {
+  auto proxy = from.itemProxies.find(proxyID);
+
+  if (proxy == from.itemProxies.end())
+    return Root{nullptr, nullptr};
+
+  const project::Project *project =
+      findProjectByReference(projects, from, proxy->second.containerPortal);
+
+  if (!project)
+    return Root{nullptr, nullptr};
+
+  auto target = project->targetObjects.find(
+      proxy->second.remoteGlobalIDString);
+
+  if (target != project->targetObjects.end())
+    return Root{project, &target->second};
+
+  // The proxy of a PBXReferenceProxy names the product, and remoteInfo can
+  // be an earlier name of the target.
+  for (const project::Target *product : project->getTargets()) {
+    if (product->productReference == proxy->second.remoteGlobalIDString)
+      return Root{project, product};
+  }
+
+  return Root{project, project->findTarget(proxy->second.remoteInfo)};
 }
 
 } // namespace graph

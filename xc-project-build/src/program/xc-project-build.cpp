@@ -664,11 +664,8 @@ bool makeTargets(const project::Container &container,
     for (size_t dependency : node.dependencies)
       target.dependencies.push_back(positions[dependency]);
 
-    // A project that the opened project references builds into its own
-    // build/; the products of its targets are linked by path (measured
-    // with nested).
-    std::map<std::string, graph::TargetProduct> nodeProducts = products[key];
-
+    std::map<const project::Target *, plan::BuildContext::ForeignProduct>
+        foreign;
     context.moduleDirs.clear();
 
     for (size_t dependency : getAllDependencies(targetGraph, index)) {
@@ -684,17 +681,36 @@ bool makeTargets(const project::Container &container,
       if (other.project == node.project)
         continue;
 
-      graph::TargetProduct &product = nodeProducts[other.target->id];
-      product.productName = table.get("PRODUCT_NAME");
-      product.productPath = build::getProductPath(table);
-      product.executablePath = util::joinPath(
-          util::getDirName(product.productPath), table.get("EXECUTABLE_PATH"));
-      product.foreign = true;
+      const std::string executable = table.get("EXECUTABLE_PATH");
+      plan::BuildContext::ForeignProduct &product = foreign[other.target];
+      product.path = build::getProductPath(table);
+      product.executablePath =
+          executable.empty()
+              ? std::string()
+              : util::joinPath(util::getDirName(product.path), executable);
+    }
+
+    // A project that the opened project references builds into its own
+    // build/; the products of its targets are linked by path (measured
+    // with nested). Several projects can have a product of the same name.
+    context.foreignProducts.clear();
+
+    for (const auto &ref : node.project->fileReferences) {
+      if (foreign.empty() || ref.second.isa != "PBXReferenceProxy")
+        continue;
+
+      const auto product = foreign.find(
+          graph::resolveProxy(container.projects, *node.project,
+                              ref.second.remoteRef)
+              .target);
+
+      if (product != foreign.end() && !product->second.path.empty())
+        context.foreignProducts[ref.first] = product->second;
     }
 
     for (const plan::Step &step :
          plan::planTarget(*node.project, *node.target, settings.table,
-                          nodeProducts, &target.warnings, context)) {
+                          products[key], &target.warnings, context)) {
       // A step of the whole build is planned by every target that needs it.
       if (!step.global || globalSteps.insert(step.kind + step.title).second)
         target.steps.push_back(step);

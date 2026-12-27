@@ -68,6 +68,11 @@ bool buildGraph(const std::vector<Root> &roots,
                 bool implicitDependencies, Graph &graph, std::string &error,
                 const DependencyFilter &filter = DependencyFilter());
 
+// The target that a PBXContainerItemProxy of a project points to, by its id
+// or by that of its product; null pointers if it cannot be found.
+Root resolveProxy(const std::vector<project::Project> &projects,
+                  const project::Project &from, const std::string &proxyID);
+
 // The build phases of a target in their order.
 std::vector<const project::BuildPhase *>
 getPhases(const project::Project &project, const project::Target &target);

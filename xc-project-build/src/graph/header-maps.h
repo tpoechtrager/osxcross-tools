@@ -56,8 +56,7 @@ struct HeaderMap {
 // What the header maps and the overlay of the product headers need to
 // know of each target of the project.
 struct TargetProduct {
-  TargetProduct()
-      : framework(false), definesModule(false), foreign(false) {}
+  TargetProduct() : framework(false), definesModule(false) {}
 
   std::string productName; // PRODUCT_NAME
   bool framework;          // a framework product type
@@ -69,11 +68,6 @@ struct TargetProduct {
   // product.
   std::string productPath;
   std::string reference;
-  // The product of a target of another project, which a reference proxy of
-  // this project names.
-  bool foreign;
-  // Of a product of another project: the binary, which is linked by path.
-  std::string executablePath;
 };
 
 // True for a header file by its file type or extension.

@@ -437,23 +437,18 @@ struct Planner {
     step.outputs = {dir};
   }
 
-  // The path of the product of another project that a reference proxy
-  // names, or of its binary; empty for other file references.
-  std::string getForeignProduct(const project::FileReference &ref,
-                                const std::string &name,
+  // The path of the product of another project that a file reference stands
+  // for, or of its binary; empty for other references.
+  std::string getForeignProduct(const std::string &id,
                                 bool binary = false) const {
-    if (ref.isa != "PBXReferenceProxy")
+    const auto found = context.foreignProducts.find(id);
+
+    if (found == context.foreignProducts.end())
       return std::string();
 
-    for (const auto &product : products) {
-      if (product.second.foreign &&
-          util::getBaseName(product.second.productPath) == name)
-        return binary && !product.second.executablePath.empty()
-                   ? product.second.executablePath
-                   : product.second.productPath;
-    }
-
-    return std::string();
+    return binary && !found->second.executablePath.empty()
+               ? found->second.executablePath
+               : found->second.path;
   }
 
   // The path of a file. That of a product comes from the settings of its
@@ -464,18 +459,13 @@ struct Planner {
     if (choice != xcframeworks.end())
       return choice->second.product;
 
-    auto ref = project.fileReferences.find(id);
+    const std::string foreign = getForeignProduct(id);
 
-    if (ref != project.fileReferences.end()) {
-      const std::string foreign =
-          getForeignProduct(ref->second, util::getBaseName(ref->second.path));
-
-      if (!foreign.empty())
-        return foreign;
-    }
+    if (!foreign.empty())
+      return foreign;
 
     for (const auto &product : products) {
-      if (!product.second.foreign && product.second.reference == id &&
+      if (product.second.reference == id &&
           !product.second.productPath.empty())
         return product.second.productPath;
     }
@@ -1323,8 +1313,8 @@ struct Planner {
         if (ref == project.fileReferences.end())
           continue;
 
-        const std::string foreign = getForeignProduct(
-            ref->second, util::getBaseName(ref->second.path), /*binary=*/true);
+        const std::string foreign =
+            getForeignProduct(ref->first, /*binary=*/true);
         const std::string path = getFilePath(ref->first);
         const std::string name =
             util::getBaseName(path.empty() ? ref->second.path : path);
