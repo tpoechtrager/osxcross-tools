@@ -73,7 +73,9 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
 # provisioning profiles.
 HARNESS := $(COMMON)/tests/harness
 HARNESS_SRCS := $(HARNESS)/python.cpp $(HARNESS)/openssl.cpp \
-                $(HARNESS)/certificates.cpp $(HARNESS)/profiles.cpp
+                $(HARNESS)/certificates.cpp $(HARNESS)/profiles.cpp \
+                $(HARNESS)/macho-fixtures.cpp
+PYTHON ?= python3
 
 TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
@@ -96,7 +98,15 @@ PROGRAM_BIN = $(OBJ)/xc-project-build
 PROGRAM_LINK = $(OBJ)/xcodebuild
 
 .PHONY: all check clean FORCE
-all: $(TEST_BIN) $(PROGRAM_BIN) $(PROGRAM_LINK)
+all: $(TEST_BIN) $(PROGRAM_BIN) $(PROGRAM_LINK) $(DATA)/.generated
+
+# The Mach-O files of common/, for the archives of the export tests.
+$(DATA)/.generated: $(COMMON)/tests/scripts/gen-fixtures.py \
+  $(wildcard $(COMMON)/tests/scripts/fixtures/*.py)
+	@mkdir -p $(OBJ)
+	$(call show,GEN test fixtures in $(DATA))
+	$(Q)rm -rf $(DATA) && $(PYTHON) -I $< --out $(DATA) >/dev/null && \
+	  touch $@
 
 # Objects are rebuilt if the compiler or its flags change.
 CONFIG = $(CXX)|$(CXX_ID)|$(SANITIZE)|$(OPTIMIZE)|$(COVERAGE)
