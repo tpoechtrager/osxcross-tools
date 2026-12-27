@@ -16,7 +16,8 @@
 // harness/swift.h. In the project swift, run (a tool) imports Kit (a
 // framework), which imports Lib (a static library) and Dep, a static library
 // of a project with its own build directory. A build rule of Lib generates
-// a Swift source and a header.
+// a Swift source and a header. The tools objcuse and vendored have
+// Objective-C sources; they link Lib and a library of the source tree.
 
 #include <ctime>
 #include <string>
@@ -198,6 +199,45 @@ TEST("the link of Swift objects") {
                            "/usr/lib/swift -Xlinker -add_ast_path -Xlinker " +
                            dir + "/build/swift.build/Debug/run.build/"
                                  "Objects-normal/arm64/run.swiftmodule ");
+}
+
+TEST("the Swift runtime of the libraries that a target links") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string swiftDir = "/swift/macosx -L";
+  const auto getLink = []() {
+    const std::string log = harness::readToolLog("clang");
+    const size_t start = log.rfind("\nclang ");
+    return log.substr(start == std::string::npos ? 0 : start + 1);
+  };
+
+  // A Swift library of the build.
+  REQUIRE(build(dir, "objcuse", DebugArm64).exitCode == 0);
+  CHECK_CONTAINS(getLink(), swiftDir);
+  // Only targets with Swift sources get the rest.
+  CHECK_NOT_CONTAINS(getLink(), "-add_ast_path");
+  CHECK_NOT_CONTAINS(getLink(), "/usr/lib/swift -Xlinker -rpath");
+
+  // Libraries that are not built here: with the autolink entry of Swift and
+  // without.
+  const std::string library = dir + "/Vendor/libPre.a";
+  const std::string header = "!<arch>\n";
+
+  for (const bool swift : {false, true}) {
+    ut::Context context(swift ? "Swift" : "C");
+    REQUIRE(ut::writeFile(library, header + (swift ? "-lswiftCore" : "-lc")));
+    REQUIRE(util::removeTree(dir + "/build"));
+    REQUIRE(build(dir, "vendored", DebugArm64).exitCode == 0);
+    CHECK_EQ(getLink().find(swiftDir) != std::string::npos, swift);
+  }
+
+  // Also if a setting names it.
+  Args args = DebugArm64;
+  args.push_back("OTHER_LDFLAGS=-LVendor -lOther");
+  REQUIRE(ut::writeFile(library, header + "-lc"));
+  REQUIRE(ut::writeFile(dir + "/Vendor/libOther.a", header + "__swift5_"));
+  REQUIRE(util::removeTree(dir + "/build"));
+  REQUIRE(build(dir, "vendored", args).exitCode == 0);
+  CHECK_CONTAINS(getLink(), swiftDir);
 }
 
 TEST("the generated files of a build rule are inputs of the Swift compile") {

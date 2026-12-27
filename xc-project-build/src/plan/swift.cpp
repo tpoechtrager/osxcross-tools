@@ -15,11 +15,13 @@
 #include "plan/swift.h"
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 #include "common/base/json/json.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "plan/swift-compiler.h"
 #include "plan/swift-flags.h"
 
@@ -115,6 +117,34 @@ Step makeFileStep(const settings::Table &table, const std::string &path,
   step.content = content;
   step.outputs = {path};
   return step;
+}
+
+// Whether the archive or universal file at path has objects of Swift: their
+// autolink entries or their sections.
+bool hasSwiftObjects(const std::string &path) {
+  static std::map<std::string, bool> found;
+  const auto known = found.find(path);
+
+  if (known != found.end())
+    return known->second;
+
+  util::Bytes data;
+  bool swift = false;
+  const std::string archive = "!<arch>\n";
+
+  // A universal file starts with 0xcafebabe or 0xcafebabf.
+  if (util::isRegularFile(path) && util::readFile(path, data) &&
+      data.size() > archive.size() &&
+      (std::equal(archive.begin(), archive.end(), data.begin()) ||
+       (data[0] == 0xca && data[1] == 0xfe && data[2] == 0xba))) {
+    for (const std::string &entry :
+         {std::string("-lswiftCore"), std::string("_swift_FORCE_LOAD_"),
+          std::string("__swift5_")})
+      swift |= std::search(data.begin(), data.end(), entry.begin(),
+                           entry.end()) != data.end();
+  }
+
+  return found[path] = swift;
 }
 
 } // unnamed namespace
@@ -353,6 +383,79 @@ getSwiftLinkOptions(const settings::Table &archTable, const std::string &arch,
                      ModuleFiles(archTable).module});
 
   return options;
+}
+
+bool linksSwiftLibrary(const settings::Table &table,
+                       const std::vector<std::string> &command,
+                       const std::vector<std::string> &files) {
+  const std::string root = table.get("SRCROOT");
+  const auto getPath = [&root](const std::string &path) {
+    return path[0] == '/' ? path : util::joinPath(root, path);
+  };
+  std::vector<std::string> skipped;
+
+  for (const char *name :
+       {"BUILT_PRODUCTS_DIR", "OBJROOT", "SYMROOT", "SDKROOT"}) {
+    if (!table.get(name).empty())
+      skipped.push_back(getPath(table.get(name)) + "/");
+  }
+
+  const auto isSwiftLibrary = [&](const std::string &name) {
+    const std::string path = getPath(name);
+
+    for (const std::string &dir : skipped) {
+      if (util::startsWith(path, dir))
+        return false;
+    }
+
+    return hasSwiftObjects(path);
+  };
+
+  // What -l and -framework name, in the search paths of the settings and of
+  // the command.
+  const auto isFound = [&](const std::string &setting, const char *option,
+                           const std::string &name) {
+    std::vector<std::string> dirs = getSearchPaths(table, setting);
+
+    for (const std::string &arg : command) {
+      if (util::startsWith(arg, option) && arg.size() > 2)
+        dirs.push_back(arg.substr(2));
+    }
+
+    for (const std::string &dir : dirs) {
+      if (isSwiftLibrary(util::joinPath(dir, name)))
+        return true;
+    }
+
+    return false;
+  };
+
+  for (const std::string &file : files) {
+    if (!file.empty() && isSwiftLibrary(file))
+      return true;
+  }
+
+  for (size_t i = 0; i < command.size(); ++i) {
+    const std::string &arg = command[i];
+
+    if (util::startsWith(arg, "-l") && arg.size() > 2) {
+      if (isFound("LIBRARY_SEARCH_PATHS", "-L",
+                  "lib" + arg.substr(2) + ".a"))
+        return true;
+    } else if ((arg == "-framework" || arg == "-weak_framework") &&
+               i + 1 < command.size()) {
+      const std::string &name = command[++i];
+
+      if (isFound("FRAMEWORK_SEARCH_PATHS", "-F",
+                  name + ".framework/" + name))
+        return true;
+    } else if (util::endsWith(arg, ".a") && arg[0] != '-') {
+      if (isSwiftLibrary(arg))
+        return true;
+    }
+  }
+
+  return false;
 }
 
 } // namespace plan

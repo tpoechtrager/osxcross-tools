@@ -1407,6 +1407,23 @@ struct Planner {
     return flags;
   }
 
+  // The libraries among the files that a link names, for
+  // linksSwiftLibrary(). Those of an XCFramework are copies that the build
+  // makes, so the originals stand for them.
+  std::vector<std::string>
+  getSwiftFiles(const std::vector<std::string> &inputs) const {
+    std::vector<std::string> files = inputs;
+
+    for (const auto &entry : xcframeworks) {
+      const std::string &source = entry.second.source;
+      files.push_back(getSuffix(source) == "framework"
+                          ? util::joinPath(source, getStem(source))
+                          : source);
+    }
+
+    return files;
+  }
+
   // The files that the options of the link name. A relative path is passed
   // as it is; the linker runs in SRCROOT.
   void addLinkInputs(const settings::Table &archTable,
@@ -1502,6 +1519,9 @@ struct Planner {
       // Xcode 27.3 puts the static libraries before -dependency_info.
       const std::vector<std::string> libraries =
           getLinkedLibraries(inputs, /*staticOnly=*/true);
+      step.usesSwiftRuntime = hasSwift || context.swiftInDependencies ||
+                              linksSwiftLibrary(archTable, libraries,
+                                                getSwiftFiles(inputs));
       step.command.insert(std::find(step.command.begin(), step.command.end(),
                                     "-dependency_info"),
                           libraries.begin(), libraries.end());
@@ -1553,10 +1573,8 @@ struct Planner {
     }
 
     append(c, getLinkerDriverOptions(archTable, languages));
-
-    if (hasSwift && machOType != "mh_object")
-      append(c, getSwiftLinkOptions(archTable, arch, /*ownSources=*/true, c));
-
+    // The Swift options go here, once it is known what is linked.
+    const size_t swiftPosition = c.size();
     append(c, getLinkOptions(archTable, LINK_OTHER));
 
     // Test bundles of Swift also need this library of XCTest.
@@ -1596,6 +1614,17 @@ struct Planner {
     }
 
     append(c, {"-o", output});
+
+    if (machOType != "mh_object" &&
+        (hasSwift || context.swiftInDependencies ||
+         linksSwiftLibrary(archTable, c, getSwiftFiles(inputs)))) {
+      const std::vector<std::string> options =
+          getSwiftLinkOptions(archTable, arch, hasSwift, c);
+      c.insert(c.begin() + static_cast<long>(swiftPosition), options.begin(),
+               options.end());
+      step.usesSwiftRuntime = true;
+    }
+
     step.inputs = inputs;
     step.outputs = {output};
     step.dependencyFile = getLinkDependencyFile(c);

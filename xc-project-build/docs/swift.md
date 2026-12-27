@@ -42,6 +42,11 @@ If a module gets another name, or is no longer built for an architecture, the ne
 The link of a target with Swift sources has the runpath `/usr/lib/swift`, the library directories of the  
 Swift runtime and the module of the target for the debugger, as with Xcode.
 
+A target without Swift sources gets the library directories if it links a Swift library (extension):  
+one of a target that it depends on, or a static library that is not built here and has Swift objects.  
+This covers libraries in the Frameworks phase, XCFrameworks and those that `OTHER_LDFLAGS` names.  
+Xcode needs no directories there, as Apple's linker finds the Swift runtime itself.
+
 ## Building again
 
 Run the same command again after a change. A module that changed builds the targets that import it again.  

@@ -667,6 +667,7 @@ bool makeTargets(const project::Container &container,
     std::map<const project::Target *, plan::BuildContext::ForeignProduct>
         foreign;
     context.moduleDirs.clear();
+    context.swiftInDependencies = false;
 
     for (size_t dependency : getAllDependencies(targetGraph, index)) {
       const graph::Node &other = targetGraph.nodes[dependency];
@@ -677,6 +678,10 @@ bool makeTargets(const project::Container &container,
       if (!dir.empty() && dir != settings.table.get("BUILT_PRODUCTS_DIR") &&
           std::find(dirs.begin(), dirs.end(), dir) == dirs.end())
         dirs.push_back(dir);
+
+      for (const plan::Step &step : targets[positions[dependency]].steps)
+        context.swiftInDependencies |=
+            step.usesSwift || step.usesSwiftRuntime;
 
       if (other.project == node.project)
         continue;

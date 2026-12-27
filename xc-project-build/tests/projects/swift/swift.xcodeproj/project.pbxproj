@@ -419,6 +419,169 @@
 			);
 			buildConfigurationList = B993AC264E76F8C9DB6A8455;
 		};
+		AAAAAAAAAAAAAAAAAAAAAA01 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = objc/main.m;
+			sourceTree = "<group>";
+		};
+		AAAAAAAAAAAAAAAAAAAAAA02 = {
+			isa = PBXBuildFile;
+			fileRef = AAAAAAAAAAAAAAAAAAAAAA01;
+		};
+		AAAAAAAAAAAAAAAAAAAAAA03 = {
+			isa = PBXBuildFile;
+			fileRef = 3A2AB53835C91446D81792D8;
+		};
+		AAAAAAAAAAAAAAAAAAAAAA04 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			 	AAAAAAAAAAAAAAAAAAAAAA02,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AAAAAAAAAAAAAAAAAAAAAA05 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			 	AAAAAAAAAAAAAAAAAAAAAA03,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AAAAAAAAAAAAAAAAAAAAAA06 = {
+			isa = PBXTargetDependency;
+			target = 5F3970076D320F11F34AA1E8;
+		};
+		AAAAAAAAAAAAAAAAAAAAAA07 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+		};
+		AAAAAAAAAAAAAAAAAAAAAA08 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+		};
+		AAAAAAAAAAAAAAAAAAAAAA09 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AAAAAAAAAAAAAAAAAAAAAA07,
+				AAAAAAAAAAAAAAAAAAAAAA08,
+			);
+			defaultConfigurationName = Release;
+			defaultConfigurationIsVisible = 0;
+		};
+		AAAAAAAAAAAAAAAAAAAAAA10 = {
+			isa = PBXFileReference;
+			explicitFileType = "compiled.mach-o.executable";
+			path = objcuse;
+			sourceTree = BUILT_PRODUCTS_DIR;
+			includeInIndex = 0;
+		};
+		AAAAAAAAAAAAAAAAAAAAAA11 = {
+			isa = PBXNativeTarget;
+			name = objcuse;
+			productName = objcuse;
+			productType = "com.apple.product-type.tool";
+			productReference = AAAAAAAAAAAAAAAAAAAAAA10;
+			buildPhases = (
+				AAAAAAAAAAAAAAAAAAAAAA04,
+				AAAAAAAAAAAAAAAAAAAAAA05,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AAAAAAAAAAAAAAAAAAAAAA06,
+			);
+			buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA09;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB01 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = objc/main.m;
+			sourceTree = "<group>";
+		};
+		BBBBBBBBBBBBBBBBBBBBBB02 = {
+			isa = PBXBuildFile;
+			fileRef = BBBBBBBBBBBBBBBBBBBBBB01;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB03 = {
+			isa = PBXBuildFile;
+			fileRef = BBBBBBBBBBBBBBBBBBBBBB20;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB04 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			 	BBBBBBBBBBBBBBBBBBBBBB02,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB05 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			 	BBBBBBBBBBBBBBBBBBBBBB03,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB07 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+		};
+		BBBBBBBBBBBBBBBBBBBBBB08 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+		};
+		BBBBBBBBBBBBBBBBBBBBBB09 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BBBBBBBBBBBBBBBBBBBBBB07,
+				BBBBBBBBBBBBBBBBBBBBBB08,
+			);
+			defaultConfigurationName = Release;
+			defaultConfigurationIsVisible = 0;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB10 = {
+			isa = PBXFileReference;
+			explicitFileType = "compiled.mach-o.executable";
+			path = vendored;
+			sourceTree = BUILT_PRODUCTS_DIR;
+			includeInIndex = 0;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB11 = {
+			isa = PBXNativeTarget;
+			name = vendored;
+			productName = vendored;
+			productType = "com.apple.product-type.tool";
+			productReference = BBBBBBBBBBBBBBBBBBBBBB10;
+			buildPhases = (
+				BBBBBBBBBBBBBBBBBBBBBB04,
+				BBBBBBBBBBBBBBBBBBBBBB05,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			buildConfigurationList = BBBBBBBBBBBBBBBBBBBBBB09;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB20 = {
+			isa = PBXFileReference;
+			lastKnownFileType = archive.ar;
+			path = Vendor/libPre.a;
+			sourceTree = "<group>";
+		};
 		BE6AC78F3BA647D96D6D6379 = {
 			isa = PBXGroup;
 			children = (
@@ -426,6 +589,8 @@
 				70F2B59C435655D4DC8CCC89,
 				D977A4F13B0D838CA4BF4DAC,
 				0BFEE94CF5B2FC338817F2FA,
+				AAAAAAAAAAAAAAAAAAAAAA10,
+				BBBBBBBBBBBBBBBBBBBBBB10,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -440,6 +605,9 @@
 				A375E5CC6E88490E6536E0B5,
 				6A6F0E32B959BFFB027B7C08,
 				5F177021383DD5392B4BDC75,
+				AAAAAAAAAAAAAAAAAAAAAA01,
+				BBBBBBBBBBBBBBBBBBBBBB01,
+				BBBBBBBBBBBBBBBBBBBBBB20,
 				D9E62D2226F2B0D7724056EC,
 				BE6AC78F3BA647D96D6D6379,
 			);
@@ -495,6 +663,8 @@
 				749F74F2ED3649CE69F1FF47,
 				734CCE1E5499852FED4E3B1F,
 				E3010FF5E9C2E421BA1B4016,
+				AAAAAAAAAAAAAAAAAAAAAA11,
+				BBBBBBBBBBBBBBBBBBBBBB11,
 			);
 			attributes = {
 				LastUpgradeCheck = 2730;

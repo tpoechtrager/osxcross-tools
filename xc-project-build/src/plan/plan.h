@@ -94,6 +94,9 @@ struct Step {
   // The architecture of a Swift compile, for the checks of the settings and
   // the compiler before the build.
   std::string swiftArch;
+  // The link or the archive of the step takes Swift objects, of this build
+  // or of a library: what links its product needs the Swift runtime too.
+  bool usesSwiftRuntime = false;
   // A line that the log shows before the step, such as Xcode's warning
   // about a script without outputs.
   std::string warning;
@@ -139,6 +142,8 @@ struct BuildContext {
     std::string executablePath; // empty if it has none
   };
   std::map<std::string, ForeignProduct> foreignProducts;
+  // One of those targets has Swift sources or takes Swift objects.
+  bool swiftInDependencies = false;
 };
 
 // The steps of a target. products describes all targets of the project
