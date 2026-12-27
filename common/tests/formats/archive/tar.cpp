@@ -13,6 +13,7 @@
 
 #include "common/formats/archive/tar.h"
 
+#include <algorithm>
 #include <cstring>
 #include <sstream>
 
@@ -183,6 +184,22 @@ void writeAndVerify(const std::string &name, std::vector<Item> items,
     if (!tools)
       break;
 
+    std::string wanted = expected;
+#ifdef __OpenBSD__
+    // The tar of OpenBSD lists directories without the slash and refuses
+    // negative times and pax records of names of 5000 bytes.
+    if (std::string(tool) == "tar") {
+      if (std::any_of(items.begin(), items.end(), [](const Item &item) {
+            return item.entry.mtime < 0 || item.entry.path.size() > 4096 ||
+                   item.entry.link.size() > 4096;
+          }))
+        continue;
+
+      for (size_t pos; (pos = wanted.find("/\n")) != std::string::npos;)
+        wanted.erase(pos, 1);
+    }
+#endif
+
     // The paths are UTF-8; without a locale for it the tools quote or refuse
     // them.
     const ut::RunResult listing = ut::runProcess(
@@ -195,7 +212,7 @@ void writeAndVerify(const std::string &name, std::vector<Item> items,
 
     ut::Context context(tool);
     CHECK_EQ(listing.exitCode, 0);
-    CHECK_EQ(listing.out, expected);
+    CHECK_EQ(listing.out, wanted);
     CHECK_EQ(listing.err, "");
   }
 }
