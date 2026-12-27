@@ -14,7 +14,7 @@ standalone bzip2 files with libbz2 of bzip2 1.0.8 (BSD-style license). Only
 
 `make` runs `../fetch.sh` and compiles the C files into `common/obj/<target>/<key>/o/bzip2/`: the seven files of the library
 (`blocksort.c`, `bzlib.c`, `compress.c`, `crctable.c`, `decompress.c`, `huffman.c`, `randtable.c`).
-The compressor is only there because `bzlib.c` refers to it; the tools only decompress. The Makefile of
+The tools use both directions: `hdiutil` writes `UDBZ` images with the compressor. The Makefile of
 bzip2 and the bzip2 program are not used. The code of bzip2 is compiled with `-w`; the warnings of our
 own code stay on.
 
@@ -30,7 +30,7 @@ own code stay on.
 `probe.cpp` is the test of the system libbz2 (see [../README.md](../README.md)). `bzlib.h` of bzip2 1.0.8
 has no version macro, so the version that `BZ2_bzlibVersion()` reports is only printed. The test decodes two
 streams that Python wrote, checks that a corrupt stream is found, and compresses and decodes a
-fixed buffer. Only the decoder matters to the tool, so the bytes of the compressor are not compared.
+fixed buffer. The bytes of the compressor are not compared, only that the decoder reads them back.
 
 ## Version and signature
 
