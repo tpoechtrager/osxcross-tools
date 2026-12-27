@@ -22,13 +22,28 @@ namespace source {
 
 namespace {
 
+// The time as platform::FileInfo gives it, clamped to what 64 bits of
+// nanoseconds hold (the years 1677 to 2262).
+int64_t toNanoseconds(int64_t seconds, uint32_t nanoseconds) {
+  const int64_t perSecond = 1000000000;
+
+  if (seconds >= INT64_MAX / perSecond)
+    return seconds > INT64_MAX / perSecond ||
+                   nanoseconds > INT64_MAX % perSecond
+               ? INT64_MAX
+               : seconds * perSecond + nanoseconds;
+
+  return seconds < INT64_MIN / perSecond ? INT64_MIN
+                                         : seconds * perSecond + nanoseconds;
+}
+
 bool isUnchanged(const platform::FileReader &reader, const FileState &state) {
   platform::FileInfo info;
   return reader.getInfo(info) && info.type == platform::FILE_REGULAR &&
          info.device == state.device && info.file == state.file &&
          info.size == state.size &&
          info.modificationTime ==
-             state.seconds * 1000000000 + state.nanoseconds;
+             toNanoseconds(state.seconds, state.nanoseconds);
 }
 
 } // unnamed namespace

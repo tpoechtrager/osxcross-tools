@@ -13,6 +13,8 @@
 
 #include "source/file-source.h"
 
+#include <sys/time.h>
+
 #include "common/base/platform/tree.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -51,4 +53,21 @@ TEST("a file of a source is read while it is as collected") {
   ut::removeAll(dir + "/file");
   CHECK(!file.read(0, buffer, sizeof(buffer), error));
   CHECK_EQ(error, dir + "/file: No such file or directory");
+}
+
+TEST("a file dated after 2262 is read") {
+  const std::string path = ut::tmpDir() + "/late";
+  REQUIRE(ut::writeFile(path, "late"));
+  struct timeval times[2];
+  times[0].tv_sec = times[1].tv_sec = static_cast<time_t>(13000000000LL);
+  times[0].tv_usec = times[1].tv_usec = 0;
+
+  if (utimes(path.c_str(), times) != 0 || stateOf(path).seconds < 10000000000)
+    SKIP("the file system has no such dates");
+
+  const source::FileSource file(std::make_shared<const std::string>(path), "",
+                                stateOf(path));
+  uint8_t buffer[4];
+  std::string error;
+  CHECK(file.read(0, buffer, sizeof(buffer), error));
 }
