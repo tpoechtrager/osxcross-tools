@@ -253,3 +253,52 @@ TEST("the modes of a package are set whatever the umask is") {
   CHECK_EQ(modeOf(out + "/Payload/all"), 0777u);
   CHECK_EQ(modeOf(out + "/Payload/none"), 0u);
 }
+
+TEST("--expand-full of a product inside a product") {
+  const std::string payload = makeCpio({{"./f", 0100644, "data"}});
+  const std::string path = writePackage(
+      "n.pkg",
+      "<file id=\"1\"><name>a.pkg</name><type>directory</type>"
+      "<file id=\"2\"><name>b.pkg</name><type>directory</type>" +
+          member("3", "Payload", 0, payload) + "</file></file>",
+      payload);
+  const std::string out = ut::tmpDir() + "/out";
+  harness::Result result = harness::runTool({"--expand-full", path, out});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(contentOf(out + "/a.pkg/b.pkg/Payload/f"), "data");
+  result = harness::runTool({"--payload-files", path});
+  CHECK_EQ(result.out, "./f\n");
+}
+
+TEST("--expand-full fails for a payload that it cannot unpack") {
+  const std::string text = "not a cpio archive";
+  const std::string path = writePackage(
+      "u.pkg", member("1", "Payload", 0, text), text);
+  const std::string out = ut::tmpDir() + "/out";
+  const harness::Result result =
+      harness::runTool({"--expand-full", path, out});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err,
+           "pkgutil: cannot unpack 'Payload': not a cpio archive\n");
+  // --expand keeps it as it is.
+  CHECK_EQ(harness::runTool({"--expand", path, out}).status, 0);
+  CHECK_EQ(contentOf(out + "/Payload"), text);
+}
+
+TEST("a segmented payload needs the mark in the PackageInfo") {
+  // The segments of a real one have 1 GiB; here only the names repeat.
+  const std::string payload =
+      makeCpio({{"./f", 0100644, "a"}, {"./f", 0100644, "b"}});
+  const std::string info = "<pkg-info><payload large-segmented=\"true\" "
+                           "numberOfFiles=\"1\" installKBytes=\"1\"/>"
+                           "</pkg-info>";
+  const std::string path = writePackage(
+      "s.pkg",
+      member("1", "LargeSegmentedPayload", 0, payload) +
+          member("2", "PackageInfo", payload.size(), info),
+      payload + info);
+  const harness::Result result =
+      harness::runTool({"--expand-full", path, ut::tmpDir() + "/out"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "collides with another entry");
+}

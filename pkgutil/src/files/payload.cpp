@@ -45,7 +45,8 @@ int listPayloadFiles(const std::string &path, std::ostream &out,
               return true;
             },
             error)) {
-      err << "Could not open package to list files: " << path << "\n";
+      err << "pkgutil: " << error << "\n"
+          << "Could not open package to list files: " << path << "\n";
       return 1;
     }
   }

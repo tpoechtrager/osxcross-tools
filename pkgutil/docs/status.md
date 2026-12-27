@@ -48,6 +48,11 @@
 | `--expand` | ✅ | |
 | `--expand-full` | ✅ | |
 | Payloads as cpio, plain or packed with gzip, bzip2, xz or pbzx | ✅ | |
+| Payloads packed with pbze (packages for macOS 26.4 and later) | ⚠️ | only in a build with `LZFSE=1`, else an error |
+| A product inside a product | ✅ | expanded and listed |
+| Files of 8 GiB and more (`LargeSegmentedPayload`) | ✅ | joined by `--expand-full`. `--payload-files` names them once per GiB, as Apple's tool does. |
+| A payload that cannot be unpacked | ❌ | `--expand-full` fails, also for one that the archive compressed. Apple's tool fails for those too. |
+| File modes | ✅ | as in the package, whatever the umask, without set-user-ID, set-group-ID and sticky bits |
 | Symbolic links, hard links in a payload | ✅ | |
 | Extended attributes | ⚠️ | restored, also from `._` files with `--expand-full`. On Linux as `user.` attributes, not for symbolic links. If one cannot be set, there is a warning and the `._` file stays, which can break the signature of an app. |
 | Set-user-ID and set-group-ID bits | ❌ | dropped, **no message**, as with Apple's tool |

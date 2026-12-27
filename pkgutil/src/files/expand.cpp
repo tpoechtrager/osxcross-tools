@@ -27,6 +27,8 @@
 #include "common/formats/extract/cpio-extraction.h"
 #include "common/formats/extract/extractor.h"
 #include "common/formats/extract/names.h"
+#include "common/formats/extract/segments.h"
+#include "common/formats/package/package-info.h"
 #include "files/attributes.h"
 
 namespace files {
@@ -60,6 +62,36 @@ bool isPart(const archive::XarFile &file, bool full,
       if (candidate == &file)
         return true;
     }
+  }
+
+  return false;
+}
+
+// Whether 'payload' is a LargeSegmentedPayload that the PackageInfo beside it
+// declares as segmented.
+bool isSegmented(const archive::XarReader &reader,
+                 const archive::XarFile &payload) {
+  const std::string name = "LargeSegmentedPayload";
+
+  if (!archive::isComponentMember(payload, name))
+    return false;
+
+  const std::string infoPath =
+      payload.path.substr(0, payload.path.size() - name.size()) +
+      "PackageInfo";
+
+  for (const archive::XarFile &file : reader.files()) {
+    if (file.path != infoPath || !file.hasData ||
+        file.size > package::MaxPackageInfoSize)
+      continue;
+
+    compress::MemorySink document;
+    package::PackageInfo info;
+    std::string error;
+    return archive::readMember(reader, file, document, archive::MemberChecks(),
+                               error) &&
+           package::readPackageInfo(document.bytes, info, error) &&
+           info.largeSegmented;
   }
 
   return false;
@@ -118,27 +150,45 @@ int expandPackage(const std::string &path, const std::string &directory,
   for (size_t i = 0; i < files.size(); ++i) {
     const archive::XarFile &member = files[i];
 
-    if (member.hasData && isPart(member, full, scripts, payloads) &&
-        member.encoding == archive::XarFile::STORED &&
+    const bool part =
+        member.hasData && isPart(member, full, scripts, payloads);
+    const bool unpackable =
+        part && member.encoding == archive::XarFile::STORED &&
         archive::probePayload(archive::SliceSource(
             source, reader.heapOffset() + member.offset, member.length)) !=
-            archive::PAYLOAD_UNKNOWN) {
+            archive::PAYLOAD_UNKNOWN;
+
+    // --expand-full must not leave a payload packed; an empty one has nothing
+    // to unpack.
+    if (part && full && !unpackable && member.length > 0) {
+      err << "pkgutil: cannot unpack '" << util::escape(member.path) << "': "
+          << (member.encoding == archive::XarFile::STORED
+                  ? "not a cpio archive"
+                  : "compressed by the archive")
+          << "\n";
+      return 1;
+    }
+
+    if (unpackable) {
       if (!archive::checkMember(reader, source, member, checks, error)) {
         err << "pkgutil: " << error << "\n";
         return 1;
       }
 
       isPartMember[i] = 1;
-      const archive::XarFile *part = &member;
+      const archive::XarFile *packed = &member;
+      unpack::CpioFeed feed = [&reader, packed](archive::CpioHandler &handler,
+                                                std::string &reason) {
+        return archive::readPayload(reader, *packed, handler, reason);
+      };
+
+      if (isSegmented(reader, member))
+        feed = unpack::joinSegments(feed);
+
       extractions.push_back(std::unique_ptr<unpack::CpioExtraction>(
           new unpack::CpioExtraction(
-              extractor,
-              [&reader, part](archive::CpioHandler &handler,
-                              std::string &reason) {
-                return archive::readPayload(reader, *part, handler, reason);
-              },
-              member.path, member.hasMtime ? static_cast<uint64_t>(member.mtime)
-                                           : 0)));
+              extractor, feed, member.path,
+              member.hasMtime ? static_cast<uint64_t>(member.mtime) : 0)));
 
       if (!extractions.back()->scan(error)) {
         err << "pkgutil: " << error << "\n";
