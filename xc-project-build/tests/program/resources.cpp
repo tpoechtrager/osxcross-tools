@@ -199,8 +199,10 @@ TEST("a string catalog that is not valid stops the build") {
 namespace {
 
 // An actool that writes Assets.car and a partial Info.plist, and says that it
-// left something out. 'version' goes into the answer to --version.
-std::string writeAssetCompiler(const std::string &version) {
+// left something out. 'version' goes into the answer to --version, 'more' is
+// run with its output directory in $out.
+std::string writeAssetCompiler(const std::string &version,
+                               const std::string &more = std::string()) {
   const std::string path = ut::tmpDir() + "/actool";
   REQUIRE(ut::writeFile(
       path, "#!/bin/sh\n"
@@ -213,7 +215,7 @@ std::string writeAssetCompiler(const std::string &version) {
             "  esac\n"
             "  shift\n"
             "done\n"
-            "echo car > \"$out/Assets.car\"\n"
+            "echo car > \"$out/Assets.car\"\n" + more + "\n"
             "echo '<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>"
             "<key>CFBundleIconName</key><string>FromActool</string>"
             "</dict></plist>' > \"$plist\"\n"
@@ -286,6 +288,134 @@ TEST("actool is strict when the setting or the program says so") {
   result = buildWithActool(dir, ut::tmpDir() + "/missing");
   CHECK(result.exitCode != 0);
   CHECK_CONTAINS(result.out + result.err, "is not a program that can run");
+}
+
+namespace {
+
+// Adds a script phase before or after the Resources phase of the app.
+void addScript(const std::string &dir, const std::string &id,
+               const std::string &script, bool before) {
+  const std::string file = dir + "/app.xcodeproj/project.pbxproj";
+  replaceInFile(file, "/* Begin PBXSourcesBuildPhase section */",
+                id + " = {isa = PBXShellScriptBuildPhase; files = (); "
+                     "inputPaths = (); outputPaths = (); shellPath = /bin/sh; "
+                     "shellScript = \"" + script + "\"; };\n"
+                     "/* Begin PBXSourcesBuildPhase section */");
+  const std::string resources = "87324E4A3C44983F20860A39,";
+  replaceInFile(file, resources,
+                before ? id + ",\n" + resources : resources + "\n" + id + ",");
+}
+
+// Adds a file to the Resources phase of the app.
+void addResource(const std::string &dir, const std::string &name) {
+  const std::string file = dir + "/app.xcodeproj/project.pbxproj";
+  replaceInFile(file, "/* End PBXFileReference section */",
+                "A3 = {isa = PBXFileReference; path = " + name +
+                    "; sourceTree = \"<group>\"; };\n"
+                    "/* End PBXFileReference section */");
+  replaceInFile(file, "/* End PBXBuildFile section */",
+                "B3 = {isa = PBXBuildFile; fileRef = A3; };\n"
+                "/* End PBXBuildFile section */");
+  replaceInFile(file, "B2,\n", "B2,\nB3,\n");
+}
+
+const char *const Ours = "<key>osxcross-version</key>";
+
+} // unnamed namespace
+
+TEST("scripts around the Resources phase and actool") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  // The first one writes into the catalog, the second one reads what actool
+  // wrote.
+  addScript(dir, "C1",
+            "if [ -f again ]; then echo new > Assets.xcassets/new; fi", true);
+  addScript(dir, "C2",
+            "test -f \\\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+            "/Assets.car\\\"",
+            false);
+  const std::string actool = writeAssetCompiler(Ours);
+  ut::RunResult result = buildWithActool(dir, actool);
+  CHECK_EQ(result.exitCode, 0);
+
+  // The catalog is as the script left it in the same build.
+  REQUIRE(ut::writeFile(dir + "/again", ""));
+  result = buildWithActool(dir, actool);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "CompileAssetCatalog ");
+}
+
+TEST("a script creates an asset catalog") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  REQUIRE(rename((dir + "/Assets.xcassets").c_str(),
+                 (dir + "/Source").c_str()) == 0);
+  addScript(dir, "C1", "cp -R Source Assets.xcassets", true);
+  const ut::RunResult result =
+      buildWithActool(dir, writeAssetCompiler(Ours));
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "CompileAssetCatalog ");
+}
+
+TEST("a file of actool that another step makes now is left alone") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  buildWithActool(dir, writeAssetCompiler(
+                           Ours, "echo old > \"$out/AppIcon.icns\""));
+  const std::string icon =
+      dir + "/build/Release/app.app/Contents/Resources/AppIcon.icns";
+  CHECK(ut::pathExists(icon));
+
+  // The project copies the file itself now.
+  addResource(dir, "AppIcon.icns");
+  REQUIRE(ut::writeFile(dir + "/AppIcon.icns", "manual"));
+  REQUIRE(ut::writeFile(dir + "/Assets.xcassets/new", ""));
+  ut::RunResult result = buildWithActool(dir, writeAssetCompiler(Ours));
+  CHECK_EQ(result.exitCode, 0);
+  std::string content;
+  REQUIRE(ut::readFile(icon, content));
+  CHECK_EQ(content, "manual");
+
+  // actool still writes it.
+  result = buildWithActool(
+      dir, writeAssetCompiler(Ours, "echo actool > \"$out/AppIcon.icns\""));
+  CHECK(result.exitCode != 0);
+  CHECK_CONTAINS(result.out + result.err, "Multiple commands produce");
+}
+
+TEST("another selected Xcode makes actool run again") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  const std::string actool = writeAssetCompiler(Ours);
+  const std::string bin = ut::tmpDir() + "/select";
+  REQUIRE(util::makeDirectories(bin));
+  const auto select = [&](const std::string &developerDir) {
+    REQUIRE(ut::writeFile(bin + "/xcode-select",
+                          "#!/bin/sh\necho " + developerDir + "\n"));
+    REQUIRE(chmod((bin + "/xcode-select").c_str(), 0755) == 0);
+    return harness::runProgram(
+        {"-alltargets"}, dir,
+        {"PATH=" + bin + ":" + harness::makeFakeToolchain() +
+             ":/usr/bin:/bin",
+         "ACTOOL=" + actool});
+  };
+  CHECK_CONTAINS(select("/a").out, "CompileAssetCatalog ");
+  CHECK_NOT_CONTAINS(select("/a").out, "CompileAssetCatalog ");
+  CHECK_CONTAINS(select("/b").out, "CompileAssetCatalog ");
+}
+
+TEST("a build rule without a script and actool") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  const std::string file = dir + "/app.xcodeproj/project.pbxproj";
+  replaceInFile(file, "/* Begin PBXBuildFile section */",
+                "/* Begin PBXBuildRule section */\n"
+                "C2 = {isa = PBXBuildRule; fileType = folder.assetcatalog; "
+                "compilerSpec = com.apple.compilers.assetcatalog; "
+                "isEditable = 1; outputFiles = (); };\n"
+                "/* End PBXBuildRule section */\n"
+                "/* Begin PBXBuildFile section */");
+  replaceInFile(file, "buildRules = (", "buildRules = (C2,");
+  const ut::RunResult result =
+      buildWithActool(dir, writeAssetCompiler(Ours));
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "Assets.xcassets is compiled as without it, ");
+  CHECK_CONTAINS(result.out, "CompileAssetCatalog ");
 }
 
 TEST("actool gets the devices and the deployment target of iOS") {

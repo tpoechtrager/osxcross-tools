@@ -13,12 +13,8 @@
 
 #include "plan/asset-catalogs.h"
 
-#include <algorithm>
-#include <cerrno>
-
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
-#include "common/base/util/text.h"
 #include "plan/interface-builder.h"
 #include "plan/paths.h"
 
@@ -34,33 +30,6 @@ bool isStrict(const settings::Table &table) {
 
   std::string value;
   return platform::getEnvironment(StrictSetting, value) && value == "YES";
-}
-
-// Every file of a catalog: a file that is added to it is an input, too.
-bool listInputs(const std::string &dir, std::vector<std::string> &files,
-                std::string &error) {
-  std::vector<platform::DirectoryEntry> entries;
-
-  if (!platform::listDirectory(dir, entries)) {
-    error = "unable to read '" + dir + "': " +
-            platform::getErrorMessage(errno);
-    return false;
-  }
-
-  std::sort(entries.begin(), entries.end(),
-            [](const platform::DirectoryEntry &a,
-               const platform::DirectoryEntry &b) { return a.name < b.name; });
-
-  for (const platform::DirectoryEntry &entry : entries) {
-    const std::string path = util::joinPath(dir, entry.name);
-
-    if (entry.type != platform::FILE_DIRECTORY)
-      files.push_back(path);
-    else if (!listInputs(path, files, error))
-      return false;
-  }
-
-  return true;
 }
 
 } // unnamed namespace
@@ -131,11 +100,7 @@ Step planAssetCatalogs(const std::vector<std::string> &catalogs,
   if (program.isOurs && !isStrict(table))
     step.command.push_back("--skip-unsupported");
 
-  for (const std::string &catalog : catalogs) {
-    if (step.error.empty())
-      listInputs(catalog, step.inputs, step.error);
-  }
-
+  step.inputTrees = catalogs;
   step.external.products = {
       {step.external.stagedRoot, resources, ExternalProduct::TREE},
       {partialPlist, std::string(), ExternalProduct::PLIST}};

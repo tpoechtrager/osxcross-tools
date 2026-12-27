@@ -94,6 +94,12 @@ private:
   std::set<std::string> seen;
 
   std::vector<std::string> getForbidden(const settings::Table &table) const;
+  // What "xcode-select -p" answers, if there is one and DEVELOPER_DIR is not
+  // set: Apple's programs in /usr/bin start those of that directory.
+  std::string
+  getSelectedDeveloperDir(const std::vector<std::string> &forbidden);
+  bool developerDirKnown = false;
+  std::string developerDir;
   std::string getSearchPath(const std::vector<std::string> &forbidden) const;
   std::string findByXcrun(const std::string &name, const settings::Table &table,
                           const std::vector<std::string> &forbidden,

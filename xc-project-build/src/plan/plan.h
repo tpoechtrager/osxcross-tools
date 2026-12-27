@@ -108,6 +108,9 @@ struct Step {
   // output can be a directory that the step creates.
   std::vector<std::string> inputs;
   std::vector<std::string> outputs;
+  // Directories whose files are inputs, as they are when the step runs: a
+  // script before it can add or create them.
+  std::vector<std::string> inputTrees;
   // The file in which the compiler lists the headers that the source
   // includes (-MF); they are inputs, too.
   std::string dependencyFile;

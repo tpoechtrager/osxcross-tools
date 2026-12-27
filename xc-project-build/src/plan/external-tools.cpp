@@ -253,6 +253,29 @@ ExternalTools::findByXcrun(const std::string &name,
   return std::string();
 }
 
+std::string ExternalTools::getSelectedDeveloperDir(
+    const std::vector<std::string> &forbidden) {
+  std::string value;
+
+  if (developerDirKnown ||
+      (platform::getEnvironment("DEVELOPER_DIR", value) && !value.empty()))
+    return developerDir;
+
+  developerDirKnown = true;
+  std::vector<std::string> notes;
+  const std::string program =
+      findInSafePath("xcode-select", forbidden, notes);
+  std::string output;
+  int exitCode = -1;
+
+  if (!program.empty() &&
+      platform::captureOutput({program, "-p"}, output, exitCode) &&
+      exitCode == 0)
+    developerDir = " " + util::trimSpace(output);
+
+  return developerDir;
+}
+
 ExternalProgram ExternalTools::find(const ExternalTool &tool,
                                     const settings::Table &table,
                                     std::vector<std::string> &notes) {
@@ -313,7 +336,7 @@ ExternalProgram ExternalTools::find(const ExternalTool &tool,
   program.status = ExternalProgram::FOUND;
   program.path = path;
   program.command = {path};
-  program.identity = getIdentity(path);
+  program.identity = getIdentity(path) + getSelectedDeveloperDir(forbidden);
   return program;
 }
 
@@ -369,7 +392,7 @@ ExternalTools::findAssetCompiler(const settings::Table &table,
   program.status = ExternalProgram::FOUND;
   program.path = path;
   program.command = {path};
-  program.identity = getIdentity(path);
+  program.identity = getIdentity(path) + getSelectedDeveloperDir(forbidden);
   program.searchPath = getSearchPath(forbidden);
   program.isOurs = own->second;
   return program;

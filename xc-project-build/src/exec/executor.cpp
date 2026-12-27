@@ -199,11 +199,35 @@ std::string getInputState(const plan::Step &step, const std::string &path) {
   return digest(parts);
 }
 
+// The files of a directory and the directories in it.
+void addTree(const plan::Step &step, const std::string &dir, Inputs &inputs) {
+  std::vector<platform::DirectoryEntry> entries;
+
+  if (!platform::listDirectory(dir, entries)) {
+    inputs[dir] = "-";
+    return;
+  }
+
+  inputs[dir] = "d";
+
+  for (const platform::DirectoryEntry &entry : entries) {
+    const std::string path = util::joinPath(dir, entry.name);
+
+    if (entry.type == platform::FILE_DIRECTORY)
+      addTree(step, path, inputs);
+    else
+      inputs[path] = getInputState(step, path);
+  }
+}
+
 Inputs readInputs(const plan::Step &step) {
   Inputs inputs;
 
   for (const std::string &path : step.inputs)
     inputs[path] = getInputState(step, path);
+
+  for (const std::string &tree : step.inputTrees)
+    addTree(step, tree, inputs);
 
   return inputs;
 }
@@ -560,7 +584,8 @@ public:
 
       if (ok && !nodes[entry.node].step->external.scratch.empty()) {
         std::string error;
-        ok = finishExternalRun(*nodes[entry.node].step, error);
+        ok = finishExternalRun(*nodes[entry.node].step,
+                               getOtherOutputs(nodes[entry.node]), error);
 
         if (!ok)
           output += "error: " + error + "\n";
@@ -723,7 +748,13 @@ private:
           paths.insert(paths.end(), parents.begin(), parents.end());
         }
 
-        for (const std::string &input : step.inputs) {
+        paths.insert(paths.end(), step.inputTrees.begin(),
+                     step.inputTrees.end());
+        std::vector<std::string> read = step.inputs;
+        read.insert(read.end(), step.inputTrees.begin(),
+                    step.inputTrees.end());
+
+        for (const std::string &input : read) {
           const std::vector<std::string> parents = getParents(input);
           paths.insert(paths.end(), parents.begin(), parents.end());
         }
@@ -744,6 +775,16 @@ private:
         addEdge(index, ends[t]);
       }
     }
+  }
+
+  // Whether another step of the build writes a path.
+  std::function<bool(const std::string &)>
+  getOtherOutputs(const Node &node) const {
+    const std::string key = getKey(node);
+    return [this, key](const std::string &path) {
+      const auto writers = writerKeys.find(path);
+      return writers != writerKeys.end() && !writers->second.count(key);
+    };
   }
 
   std::string getKey(const Node &node) const {
@@ -1234,7 +1275,8 @@ private:
     return node.step->external.scratch.empty() ||
            prepareExternalRun(
                *node.step,
-               targets[node.target].table.get("TARGET_TEMP_DIR"), error);
+               targets[node.target].table.get("TARGET_TEMP_DIR"),
+               getOtherOutputs(node), error);
   }
 
   std::string getLine(const Node &node) const {

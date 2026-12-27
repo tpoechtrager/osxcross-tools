@@ -291,11 +291,14 @@ void removeEmptyProductDirs(const std::string &path) {
 }
 
 bool prepareExternalRun(const plan::Step &step, const std::string &tempDir,
+                        const std::function<bool(const std::string &)>
+                            &isOtherOutput,
                         std::string &error) {
   const plan::ExternalRun &run = step.external;
 
   for (const std::string &path : getPublishedFiles(step)) {
-    if (getType(path) == platform::FILE_NONE)
+    // A step that has the path now keeps its file.
+    if (getType(path) == platform::FILE_NONE || isOtherOutput(path))
       continue;
 
     if (!isReallyIn(path, run.publishRoot) || util::isDirectory(path)) {
@@ -357,7 +360,10 @@ void writeLeftOut(const std::string &path, const std::string &output) {
     util::writeFile(path, util::toBytes(lines));
 }
 
-bool finishExternalRun(const plan::Step &step, std::string &error) {
+bool finishExternalRun(const plan::Step &step,
+                       const std::function<bool(const std::string &)>
+                           &isOtherOutput,
+                       std::string &error) {
   const plan::ExternalRun &run = step.external;
   const std::string &program = step.command[0];
   // Source and destination of each file to publish.
@@ -401,6 +407,14 @@ bool finishExternalRun(const plan::Step &step, std::string &error) {
 
   if (run.publishRoot.empty())
     return true;
+
+  for (const auto &copy : copies) {
+    if (isOtherOutput(copy.second)) {
+      error = "Multiple commands produce '" + copy.second + "': '" + program +
+              "' and another step";
+      return false;
+    }
+  }
 
   // Before the first copy, so that the next run also removes a part of them.
   std::string manifest;

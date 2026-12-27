@@ -20,6 +20,7 @@
 // to the products. Outside of the private directory only single files are
 // removed, those that a manifest lists.
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -33,7 +34,10 @@ bool isReallyIn(const std::string &path, const std::string &dir);
 
 // Before a run: removes what the last run published and empties the private
 // directory, which has to be in tempDir. False with a message on failure.
+// isOtherOutput: whether another step of the build writes the path.
 bool prepareExternalRun(const plan::Step &step, const std::string &tempDir,
+                        const std::function<bool(const std::string &)>
+                            &isOtherOutput,
                         std::string &error);
 
 // Keeps the lines of the output that name what was left out, in
@@ -42,7 +46,10 @@ void writeLeftOut(const std::string &path, const std::string &output);
 
 // After a run that ended with 0: checks what the program wrote and publishes
 // it. Nothing is published if a check fails.
-bool finishExternalRun(const plan::Step &step, std::string &error);
+bool finishExternalRun(const plan::Step &step,
+                       const std::function<bool(const std::string &)>
+                           &isOtherOutput,
+                       std::string &error);
 
 // The files that the last run of the step published.
 std::vector<std::string> getPublishedFiles(const plan::Step &step);

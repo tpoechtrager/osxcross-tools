@@ -387,6 +387,8 @@ struct Planner {
   // which is looked up once.
   std::vector<std::string> assetCatalogs;
   std::string assetCatalogFolder;
+  // Where the step belongs: after the last Resources phase with catalogs.
+  size_t assetCatalogPosition = 0;
   ExternalProgram assetCompiler;
   bool assetCompilerKnown = false;
   // The settings and values of getProgram() that were reported.
@@ -2822,11 +2824,17 @@ struct Planner {
     assetCatalogFolder = folder;
   }
 
-  void compileAssetCatalogs() {
+  // Xcode compiles the catalogs in the Resources phase, so that the scripts
+  // after it see them. storyboardLinks: a step was inserted before.
+  void compileAssetCatalogs(bool storyboardLinks) {
     if (assetCatalogs.empty())
       return;
 
     const ExternalProgram &program = getAssetCompiler();
+    size_t position = assetCatalogPosition;
+
+    if (storyboardLinks && storyboardPosition <= position)
+      ++position;
 
     if (program.status == ExternalProgram::INVALID) {
       addStep("CompileAssetCatalog", getTitlePath(assetCatalogFolder)).error =
@@ -2842,9 +2850,10 @@ struct Planner {
 
     appIconPlist = util::joinPath(table.get("TARGET_TEMP_DIR"),
                                   "external/assets/partial.plist");
-    steps.push_back(planAssetCatalogs(assetCatalogs, table, program,
-                                      assetCatalogFolder, appIcon,
-                                      appIconPlist));
+    steps.insert(steps.begin() + static_cast<long>(position),
+                 planAssetCatalogs(assetCatalogs, table, program,
+                                   assetCatalogFolder, appIcon,
+                                   appIconPlist));
   }
 
   static bool isInterfaceType(const std::string &type) {
@@ -4562,8 +4571,11 @@ struct Planner {
             sources ? nullptr : findBuildRule(type, path);
 
         if (resourceRule && !selectsClang(*resourceRule)) {
+          const bool compiled =
+              suffix == "xcstrings" || (type == "folder.assetcatalog" &&
+                                        compilesAssetCatalogs());
           warn("warning: " + path +
-               (suffix == "xcstrings" ? " is compiled as without it, "
+               (compiled ? " is compiled as without it, "
                                       : " is copied as it is, ") +
                describeRule(*resourceRule) + " is not run" + where);
           continue;
@@ -5076,9 +5088,15 @@ struct Planner {
       case project::FRAMEWORKS:
         compileAndLink(/*linkNow=*/true, linked);
         break;
-      case project::RESOURCES:
+      case project::RESOURCES: {
+        const size_t catalogs = assetCatalogs.size();
         copyResources(*phase);
+
+        if (assetCatalogs.size() != catalogs)
+          assetCatalogPosition = steps.size();
+
         break;
+      }
       case project::COPY_FILES:
         copyFiles(*phase);
         break;
@@ -5091,7 +5109,7 @@ struct Planner {
     }
 
     linkStoryboards(phases);
-    compileAssetCatalogs();
+    compileAssetCatalogs(!storyboards.empty());
     warnOfExternalProgram();
     copyModuleMaps();
     processInfoPlist();
