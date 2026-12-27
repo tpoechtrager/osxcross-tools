@@ -54,6 +54,29 @@ TEST("a command line tool") {
   CHECK_EQ(table.get("SKIP_INSTALL"), "NO");
 }
 
+// As Xcode 27.3 shows it with -showBuildSettings.
+TEST("the default of SUPPORTS_MACCATALYST is that of the type and of iOS") {
+  for (const char *type : {"tool", "library.static", "library.dynamic",
+                           "framework", "framework.static", "bundle",
+                           "xpc-service", "bundle.unit-test"}) {
+    ut::Context context(type);
+    const std::string identifier =
+        std::string("com.apple.product-type.") + type;
+    CHECK_EQ(makeTable(identifier, "iphoneos").get("SUPPORTS_MACCATALYST"),
+             "YES");
+    CHECK(!makeTable(identifier, "macosx").isDefined("SUPPORTS_MACCATALYST"));
+  }
+
+  for (const char *type :
+       {"application", "app-extension", "extensionkit-extension"}) {
+    ut::Context context(type);
+    CHECK_EQ(makeTable(std::string("com.apple.product-type.") + type,
+                       "iphoneos")
+                 .get("SUPPORTS_MACCATALYST"),
+             "NO");
+  }
+}
+
 TEST("libraries") {
   settings::Table table =
       makeTable("com.apple.product-type.library.static", "macosx");

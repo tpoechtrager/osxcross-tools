@@ -111,7 +111,6 @@ const Default Defaults[] = {
     {"STRINGS_FILE_OUTPUT_ENCODING", "UTF-16"},
     {"STRIP_INSTALLED_PRODUCT", "YES"},
     {"STRIP_STYLE", "all"},
-    {"SUPPORTS_MACCATALYST", "NO"},
     {"SYMROOT", "$(PROJECT_DIR)/build"},
     {"SYSTEM_APPS_DIR", "/Applications"},
     {"SYSTEM_LIBRARY_DIR", "/System/Library"},
@@ -491,6 +490,13 @@ bool isSupportedProductType(const std::string &productType) {
   return false;
 }
 
+bool supportsCatalystByDefault(const std::string &productType) {
+  return isSupportedProductType(productType) &&
+         productType != "com.apple.product-type.application" &&
+         productType != "com.apple.product-type.app-extension" &&
+         productType != "com.apple.product-type.extensionkit-extension";
+}
+
 void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
                              const std::string *projectInstallPath,
@@ -506,6 +512,13 @@ void pushProductTypeDefaults(const std::string &productType,
       pushAll(ShallowBundleFolderDefaults, table);
 
     pushAll(BundleFolderDefaults, table);
+
+    // Targets of macOS have no default (measured with Xcode 27.3).
+    const std::string name = platform.name;
+
+    if (*platform.variant || name == "iphoneos" || name == "iphonesimulator")
+      table.push("SUPPORTS_MACCATALYST",
+                 supportsCatalystByDefault(productType) ? "YES" : "NO");
   }
 
   for (const ProductType &type : ProductTypes) {

@@ -398,3 +398,36 @@ TEST("catalyst: archive and install without a destination") {
                    "macabi");
   }
 }
+
+// As Xcode 27.3: an iOS library that does not set SUPPORTS_MACCATALYST is
+// built for Mac Catalyst, one of macOS is not.
+TEST("catalyst: a library without SUPPORTS_MACCATALYST") {
+  const std::string dir = harness::copyProject("static-libs");
+  const std::string file = dir + "/static-libs.xcodeproj/project.pbxproj";
+  const auto run = [&dir](const std::vector<std::string> &args) {
+    std::vector<std::string> command = {"-scheme", "util", "-configuration",
+                                        "Release"};
+    command.insert(command.end(), args.begin(), args.end());
+    return harness::runProgram(
+        command, dir, {"PATH=" + harness::makeFakeSDKs() + ":/usr/bin:/bin"});
+  };
+  const std::vector<std::string> catalyst = {"-destination", Destination,
+                                             "-showBuildSettings"};
+
+  // macOS, as the project is: no such destination.
+  CHECK_EQ(run(catalyst).exitCode, 64);
+  CHECK_NOT_CONTAINS(run({"-showdestinations"}).out, "Catalyst");
+
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  const size_t at = text.find("SDKROOT = macosx;");
+  REQUIRE(at != std::string::npos);
+  text.replace(at, 17,
+               "SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 15.0;");
+  REQUIRE(ut::writeFile(file, text));
+
+  CHECK_EQ(getSetting(run(catalyst).out, "IS_MACCATALYST"), "YES");
+  CHECK_CONTAINS(run({"-showdestinations"}).out, "Mac Catalyst");
+  CHECK_EQ(getSetting(run({"-showBuildSettings"}).out, "IS_MACCATALYST"),
+           "YES");
+}

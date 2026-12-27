@@ -497,11 +497,24 @@ bool makeSettings(const project::Project &project,
   if (sdkName.empty())
     sdkName = "macosx";
 
-  const bool catalyst =
-      (request.catalyst || probe.get("SDK_VARIANT") == "iosmac") &&
-      probe.isYes("SUPPORTS_MACCATALYST");
   std::string sdkError;
   result.haveSDK = sdk::findSDK(sdkName, result.sdk, sdkError);
+
+  // Without SUPPORTS_MACCATALYST, the product type decides for the targets of
+  // iOS, by the SDK that the command line gives them.
+  const sdk::Platform *given =
+      result.haveSDK ? result.sdk.platform
+                     : sdk::findPlatform(sdk::getPlatformName(
+                           util::getBaseName(sdkName)));
+  const std::string givenName = given ? given->name : "";
+  const bool variant = probe.get("SDK_VARIANT") == "iosmac";
+  const bool supportsCatalyst =
+      probe.isDefined("SUPPORTS_MACCATALYST")
+          ? probe.isYes("SUPPORTS_MACCATALYST")
+          : (variant || givenName == "iphoneos" ||
+             givenName == "iphonesimulator") &&
+                supportsCatalystByDefault(target.productType);
+  const bool catalyst = (request.catalyst || variant) && supportsCatalyst;
 
   // Mac Catalyst builds with the macOS SDK, whatever SDKROOT names.
   if (catalyst && (!result.haveSDK ||

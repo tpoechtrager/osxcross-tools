@@ -39,7 +39,9 @@ You can also pass the path of an SDK.
 
 ## Mac Catalyst
 
-An iOS target with `SUPPORTS_MACCATALYST = YES` also builds for the Mac:
+An iOS target with `SUPPORTS_MACCATALYST = YES` also builds for the Mac. As with Xcode, `YES` is  
+the default for libraries, frameworks, tools, bundles, XPC services and test bundles, not for apps  
+and app extensions:
 
 ```sh
 ./xc-project-build -project MyApp.xcodeproj -scheme MyApp -derivedDataPath DerivedData \
@@ -58,7 +60,7 @@ program that the scheme runs decides. Without one, a target of the scheme that b
 macOS goes first.  
 `archive` and `install` without `-destination` build such a project for iOS; add  
 `-destination 'generic/platform=macOS'` for Mac Catalyst.  
-A dependency without `SUPPORTS_MACCATALYST` is built for iOS, with a warning.
+A dependency that does not support Mac Catalyst is built for iOS, with a warning.
 
 As with Xcode, the products have the hardened runtime. A program that is signed ad hoc then cannot  
 load the frameworks of the project. Add `ENABLE_HARDENED_RUNTIME=NO` to run it.

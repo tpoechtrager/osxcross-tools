@@ -57,6 +57,10 @@ void pushProductTypeDefaults(const std::string &productType,
 // "4.0", "5.9" and "6". Empty for a value that Xcode refuses.
 std::string getSwiftLanguageVersion(const std::string &setting);
 
+// The default of SUPPORTS_MACCATALYST for a target with an iOS SDK: apps and
+// app extensions have to set it (measured with Xcode 27.3).
+bool supportsCatalystByDefault(const std::string &productType);
+
 // True if xc-project-build can build targets of this product type.
 bool isSupportedProductType(const std::string &productType);
 
