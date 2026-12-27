@@ -369,6 +369,7 @@ TEST("a mergeable library gets its data, or a hook for debugging") {
 
   // Once, although two settings ask for it.
   table.push("MAKE_MERGEABLE", "YES");
+  CHECK_CONTAINS(link(), "-make_mergeable");
   CHECK_EQ(link().find("-make_mergeable"), link().rfind("-make_mergeable"));
 
   table.push("SWIFT_OPTIMIZATION_LEVEL", "-Onone");
@@ -405,6 +406,7 @@ TEST("the link gets the options of profiles and fuzzing as Xcode's") {
   table.push("CLANG_LIBFUZZER", "YES");
   const std::string link =
       join(plan::getLinkerDriverOptions(table, {plan::LANGUAGE_C}));
+  CHECK_CONTAINS(link, "-fprofile-instr-generate");
   CHECK_EQ(link.find("-fprofile-instr-generate"),
            link.rfind("-fprofile-instr-generate"));
   CHECK_CONTAINS(link, "-fsanitize=fuzzer");
