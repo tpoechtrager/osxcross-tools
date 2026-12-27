@@ -215,6 +215,15 @@ if "aar" in targets:
                       "wb") as f:
                 f.write(bytes([first]) + raw)
 
+if "car" in targets:
+    # The catalogs that the target makes itself, without and with a change (see
+    # fuzz-car.cpp).
+    for profile in range(3):
+        for name, change in (("plain", b""), ("changed", b"\0\2\0\0\1")):
+            with open(os.path.join(out, "car", "%s-%d" % (name, profile)),
+                      "wb") as f:
+                f.write(bytes([profile]) + change)
+
 if "partitions" in targets:
     # The tables are in the first sectors of a disk of 4 MiB.
     for name, fmt, raw in cases("partitions", 1 << 30):

@@ -20,8 +20,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
+#include <vector>
 
+#include "common/base/util/bytes.h"
 #include "common/formats/archive/bom-store.h"
+#include "common/formats/image/car.h"
 
 namespace image {
 namespace car {
@@ -90,6 +94,29 @@ const size_t GzipSystemOffset = 9;
 // their number.
 const uint16_t SubtypeLargePhone = 1792;
 const unsigned SubtypeLargePhoneBit = 16;
+
+// The attributes of the keys in their order, for macOS or the other platforms.
+// 'used' are the attributes that have a value other than 0 in a rendition;
+// some others are always there.
+std::vector<uint16_t> getKeyFormat(bool mac, const std::set<uint16_t> &used);
+
+// The mask of an attribute in BITMAPKEYS, which has a bit for each value that
+// the renditions of an asset have. Fails for values without a bit.
+bool getMask(uint16_t attribute, const std::set<uint16_t> &values,
+             uint32_t &mask);
+
+struct PixelInfo {
+  char tag[5];
+  size_t size;      // of a pixel
+  size_t alphaSize; // the alpha is the last part of a pixel
+  uint32_t space;   // CarColorSpace
+};
+
+const PixelInfo &getPixelInfo(CarPixelFormat format);
+// Null for other formats; 'tag' has 4 bytes.
+const PixelInfo *findPixelInfo(const uint8_t *tag);
+
+bool isOpaque(const PixelInfo &info, const util::Bytes &pixels);
 
 } // namespace car
 } // namespace image

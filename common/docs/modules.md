@@ -161,6 +161,7 @@ For compiled asset catalogs (`Assets.car`):
 | Header | Contents |
 |---|---|
 | `car.h` | `CarWriter`, which writes catalogs with colors, bitmaps, data and icons for macOS, iOS and Mac Catalyst |
+| `car-reader.h` | `CarReader`, which reads and checks catalogs, and `dumpCar()`, which describes one as text |
 | `car-format.h` | The numbers and sizes of the format that the writer and the reader share |
 | `car-names.h` | The normalization and the identifiers of asset names |
 

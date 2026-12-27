@@ -42,6 +42,7 @@ the others have a file `fuzz-<target>.cpp` with a comment at the start that desc
 | `udif` | a UDIF image or a raw disk: the blocks, the partition table and the files of the HFS volume |
 | `hfsplus`, `partitions` | an HFS+ or HFSX volume; a disk with a partition table |
 | `apfs` | changes of a small APFS container whose checksums and hashes are computed again: the checkpoints, the trees, the files, their content and resource forks; a mode byte first |
+| `car` | changes of a small compiled asset catalog, or a whole one: its structure and the data of its renditions; a mode byte first |
 | `der`, `x509`, `pkcs12`, `cms` | DER; certificates, keys and PEM; PKCS#12 files; CMS signatures and time-stamp tokens |
 | `crypto` | RSA and ECDSA verification, CBC decryption and hashes on every crypto backend, compared; a header first |
 | `requirements`, `blob`, `signature`, `macho`, `ar` | code requirements; super blobs; the parts of a code signature; Mach-O files; static libraries |

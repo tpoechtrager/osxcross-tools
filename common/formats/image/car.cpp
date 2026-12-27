@@ -33,29 +33,6 @@ typedef std::vector<std::pair<std::string, uint16_t>> Names;
 
 const char PixelsTooLarge[] = "the bitmap is too large: ";
 
-// The order of the attributes in the key format. Those that are not needed are
-// there only if a rendition has a value other than 0. Four more that actool
-// can write, 26, 27 and the target, are never used here.
-struct FormatEntry {
-  uint16_t attribute;
-  bool needed;
-};
-
-const FormatEntry MacFormat[] = {
-    {CAR_APPEARANCE, true}, {CAR_LOCALIZATION, true}, {CAR_ELEMENT, true},
-    {CAR_PART, true},       {CAR_SIZE, true},         {CAR_DIRECTION, false},
-    {CAR_IDENTIFIER, true}, {CAR_DIMENSION2, false},  {CAR_LAYER, true},
-    {CAR_SCALE, true},      {CAR_GAMUT, false}};
-
-const FormatEntry MobileFormat[] = {
-    {CAR_APPEARANCE, true},   {CAR_LOCALIZATION, true},
-    {CAR_SCALE, true},        {CAR_IDIOM, true},
-    {CAR_SUBTYPE, true},      {CAR_DIMENSION2, false},
-    {CAR_GAMUT, false},       {CAR_DIRECTION, false},
-    {CAR_WIDTH_CLASS, false}, {CAR_HEIGHT_CLASS, false},
-    {CAR_IDENTIFIER, true},   {CAR_ELEMENT, true},
-    {CAR_PART, true}};
-
 const char *getPlatform(CarProfile profile) {
   switch (profile) {
   case CAR_MACOS:
@@ -66,13 +43,6 @@ const char *getPlatform(CarProfile profile) {
     return "macosx-ios";
   }
   return "";
-}
-
-std::vector<FormatEntry> getFormat(CarProfile profile) {
-  if (profile == CAR_MACOS)
-    return std::vector<FormatEntry>(std::begin(MacFormat), std::end(MacFormat));
-  return std::vector<FormatEntry>(std::begin(MobileFormat),
-                                  std::end(MobileFormat));
 }
 
 bool isSupported(CarProfile profile, uint16_t attribute, uint16_t value) {
@@ -102,19 +72,6 @@ bool isSupported(CarProfile profile, uint16_t attribute, uint16_t value) {
   default:
     return false;
   }
-}
-
-uint32_t getMask(uint16_t attribute, const std::set<uint16_t> &values) {
-  if (attribute == CAR_APPEARANCE || attribute == CAR_ELEMENT ||
-      attribute == CAR_PART || attribute == CAR_IDENTIFIER)
-    return 0xffffffff;
-  uint32_t mask = 0;
-  for (uint16_t value : values)
-    mask |=
-        uint32_t(1) << (attribute == CAR_SUBTYPE && value == SubtypeLargePhone
-                            ? SubtypeLargePhoneBit
-                            : value);
-  return mask;
 }
 
 uint16_t getValue(const CarKey &key, uint16_t attribute) {
@@ -196,32 +153,6 @@ util::Bytes makeRendition(const RenditionHeader &header,
   return bytes;
 }
 
-struct PixelInfo {
-  const char *name; // reversed
-  size_t size;
-  size_t alphaSize;
-  uint32_t space;
-};
-
-const PixelInfo &getPixelInfo(CarPixelFormat format) {
-  static const PixelInfo Infos[] = {{"BGRA", 4, 1, CAR_SRGB},
-                                    {" 8AG", 2, 1, CAR_GRAY},
-                                    {"WBGR", 8, 2, CAR_EXTENDED_SRGB},
-                                    {"61AG", 4, 2, CAR_EXTENDED_GRAY}};
-  return Infos[format];
-}
-
-bool isOpaque(const CarBitmap &bitmap) {
-  const PixelInfo &info = getPixelInfo(bitmap.format);
-  static const uint8_t Full8[] = {0xff};
-  static const uint8_t FullHalf[] = {0x00, 0x3c}; // 1.0
-  const uint8_t *full = info.alphaSize == 1 ? Full8 : FullHalf;
-  for (size_t at = info.size; at <= bitmap.pixels.size(); at += info.size)
-    if (std::memcmp(&bitmap.pixels[at - info.alphaSize], full, info.alphaSize))
-      return false;
-  return true;
-}
-
 // An envelope without chunks.
 bool makeEnvelope(const CarBitmap &bitmap, util::Bytes &bytes,
                   std::string &error) {
@@ -247,9 +178,12 @@ bool makeEnvelope(const CarBitmap &bitmap, util::Bytes &bytes,
   const util::Bytes &data =
       compression == CAR_UNCOMPRESSED ? bitmap.pixels : compressed;
   appendTag(bytes, "MLEC");
-  util::append(bytes, numbers({isOpaque(bitmap) ? EnvelopeOpaque : 0,
-                               static_cast<uint32_t>(compression),
-                               static_cast<uint32_t>(data.size())}));
+  util::append(bytes,
+               numbers({isOpaque(getPixelInfo(bitmap.format), bitmap.pixels)
+                            ? EnvelopeOpaque
+                            : 0,
+                        static_cast<uint32_t>(compression),
+                        static_cast<uint32_t>(data.size())}));
   util::append(bytes, data);
   return true;
 }
@@ -428,7 +362,7 @@ bool CarWriter::encodeBitmap(const CarKey &key, const CarBitmap &bitmap,
                                   bitmap.width,
                                   bitmap.height,
                                   scale * 100u,
-                                  info.name,
+                                  info.tag,
                                   info.space,
                                   LAYOUT_BITMAP,
                                   bitmap.fileName};
@@ -607,10 +541,11 @@ bool CarWriter::write(compress::Sink &output, std::string &error) const {
   for (const Rendition &rendition : renditions)
     for (const auto &entry : rendition.key)
       used[entry.first].insert(entry.second);
-  std::vector<uint16_t> format;
-  for (const FormatEntry &entry : getFormat(options.profile))
-    if (entry.needed || used.count(entry.attribute))
-      format.push_back(entry.attribute);
+  std::set<uint16_t> attributes;
+  for (const auto &attribute : used)
+    attributes.insert(attribute.first);
+  const std::vector<uint16_t> format =
+      getKeyFormat(options.profile == CAR_MACOS, attributes);
 
   // The keys as bytes, and for the masks the values of each asset.
   std::map<util::Bytes, const Rendition *> sorted;
@@ -726,8 +661,14 @@ bool CarWriter::write(compress::Sink &output, std::string &error) const {
   for (const auto &asset : values) {
     const uint32_t count = static_cast<uint32_t>(format.size());
     util::Bytes masks = numbers({1, 0, 4 * (count + 1), count});
-    for (size_t i = 0; i < format.size(); ++i)
-      appendLE32(masks, getMask(format[i], asset.second[i]));
+    for (size_t i = 0; i < format.size(); ++i) {
+      uint32_t mask;
+      if (!getMask(format[i], asset.second[i], mask)) {
+        error = "no mask for the attribute " + std::to_string(format[i]);
+        return false;
+      }
+      appendLE32(masks, mask);
+    }
     archive::BomTreePair pair;
     pair.key = asset.first;
     pair.value = store.add(masks);
