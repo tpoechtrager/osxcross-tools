@@ -42,12 +42,19 @@ enum ZlibResult {
 // 'outSize' is the number of bytes written. Bytes after the end of the
 // stream are ignored. A wrong header, corrupt or cut-off data and a wrong
 // Adler-32 give ZLIB_FAILED with a lower case text without a period.
+// 'used', if not null, gets the number of bytes of the stream on ZLIB_OK.
 // ZLIB_TOO_LARGE sets 'error' to "decompressed data is too large". Cut-off
 // data can give this too, because libdeflate then decodes the missing end as
 // zero bits, which may produce more output than the buffer holds.
 ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
                       size_t outCapacity, size_t &outSize,
-                      std::string &error);
+                      std::string &error, size_t *used = nullptr);
+
+// Like decodeZlib() for a deflate stream without the header and checksum of
+// zlib (RFC 1951).
+ZlibResult decodeDeflate(const uint8_t *in, size_t inSize, uint8_t *out,
+                         size_t outCapacity, size_t &outSize,
+                         std::string &error, size_t *used = nullptr);
 
 // Compresses data[0, size) into one zlib stream (RFC 1950) with the header
 // 78 DA and the Adler-32 of the data, at libdeflate's 'level' (1 to 12). The

@@ -99,9 +99,46 @@ bool encodeZlib(int level, const uint8_t *data, size_t size,
   return true;
 }
 
+ZlibResult decodeDeflate(const uint8_t *in, size_t inSize, uint8_t *out,
+                         size_t outCapacity, size_t &outSize,
+                         std::string &error, size_t *used) {
+  outSize = 0;
+
+  libdeflate_decompressor *decompressor = libdeflate_alloc_decompressor();
+
+  if (decompressor == nullptr) {
+    error = "out of memory";
+    return ZLIB_FAILED;
+  }
+
+  size_t consumed = 0;
+  size_t produced = 0;
+  const libdeflate_result result = libdeflate_deflate_decompress_ex(
+      decompressor, in, inSize, out, outCapacity, &consumed, &produced);
+  libdeflate_free_decompressor(decompressor);
+
+  if (result == LIBDEFLATE_INSUFFICIENT_SPACE) {
+    error = "decompressed data is too large";
+    return ZLIB_TOO_LARGE;
+  }
+
+  if (result != LIBDEFLATE_SUCCESS) {
+    // libdeflate gives the same result for corrupt and for cut-off data.
+    error = "corrupt or cut-off compressed data";
+    return ZLIB_FAILED;
+  }
+
+  outSize = produced;
+
+  if (used)
+    *used = consumed;
+
+  return ZLIB_OK;
+}
+
 ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
                       size_t outCapacity, size_t &outSize,
-                      std::string &error) {
+                      std::string &error, size_t *used) {
   outSize = 0;
 
   if (inSize < 2) {
@@ -127,36 +164,20 @@ ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
     return ZLIB_FAILED;
   }
 
-  libdeflate_decompressor *decompressor = libdeflate_alloc_decompressor();
-
-  if (decompressor == nullptr) {
-    error = "out of memory";
-    return ZLIB_FAILED;
-  }
-
-  size_t used = 0;
+  size_t consumed = 0;
   size_t produced = 0;
-  const libdeflate_result result = libdeflate_deflate_decompress_ex(
-      decompressor, in + 2, inSize - 2, out, outCapacity, &used, &produced);
-  libdeflate_free_decompressor(decompressor);
+  const ZlibResult result = decodeDeflate(in + 2, inSize - 2, out, outCapacity,
+                                          produced, error, &consumed);
 
-  if (result == LIBDEFLATE_INSUFFICIENT_SPACE) {
-    error = "decompressed data is too large";
-    return ZLIB_TOO_LARGE;
-  }
+  if (result != ZLIB_OK)
+    return result;
 
-  if (result != LIBDEFLATE_SUCCESS) {
-    // libdeflate gives the same result for corrupt and for cut-off data.
-    error = "corrupt or cut-off compressed data";
-    return ZLIB_FAILED;
-  }
-
-  if (inSize - 2 - used < 4) {
+  if (inSize - 2 - consumed < 4) {
     error = "unexpected end of compressed data";
     return ZLIB_FAILED;
   }
 
-  const uint8_t *p = in + 2 + used;
+  const uint8_t *p = in + 2 + consumed;
   const uint32_t expected = util::readBE32(p);
 
   if (libdeflate_adler32(1, out, produced) != expected) {
@@ -165,6 +186,10 @@ ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
   }
 
   outSize = produced;
+
+  if (used)
+    *used = 2 + consumed + 4;
+
   return ZLIB_OK;
 }
 

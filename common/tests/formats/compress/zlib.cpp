@@ -158,6 +158,29 @@ TEST("zlib agrees with Python's zlib on the fixtures") {
   CHECK(checked > 50);
 }
 
+TEST("zlib tells the bytes of the stream, also without the zlib header") {
+  Bytes data(Hello, Hello + sizeof(Hello));
+  data.push_back(0x55);
+  Bytes out(5);
+  size_t size = 0, used = 0;
+  std::string error;
+  CHECK_EQ(compress::decodeZlib(data.data(), data.size(), out.data(),
+                                out.size(), size, error, &used),
+           compress::ZLIB_OK);
+  CHECK_EQ(used, sizeof(Hello));
+  CHECK_EQ(compress::decodeDeflate(data.data() + 2, data.size() - 2,
+                                   out.data(), out.size(), size, error, &used),
+           compress::ZLIB_OK);
+  CHECK_EQ(used, sizeof(Hello) - 6);
+  CHECK_EQ(std::string(out.begin(), out.end()), "hello");
+  CHECK_EQ(compress::decodeDeflate(data.data() + 2, 2, out.data(), out.size(),
+                                   size, error),
+           compress::ZLIB_FAILED);
+  CHECK_EQ(compress::decodeDeflate(data.data() + 2, data.size() - 2,
+                                   out.data(), 4, size, error),
+           compress::ZLIB_TOO_LARGE);
+}
+
 TEST("zlib ignores the bytes after the stream") {
   size_t checked = 0;
 
