@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
 #include "harness/xcframework.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -279,4 +280,80 @@ TEST("-create-xcframework needs the interfaces of a Swift framework") {
                            "/fw-ios/Dyn.framework/Modules/"
                            "Dyn.swiftmodule'.\n");
   CHECK(!ut::pathExists(xcDir() + "/Dyn.xcframework"));
+}
+
+namespace {
+
+std::vector<std::string> createFramework(const std::string &input,
+                                         const std::string &output) {
+  return {"-framework", input, "-output", output};
+}
+
+} // unnamed namespace
+
+// The binary modules are removed from the copy, never from the input.
+TEST("-create-xcframework removes nothing through links out of a framework") {
+  const std::string framework = "fw-ios/Dyn.framework";
+
+  for (const bool absolute : {true, false}) {
+    for (const std::string link : {"Modules", "Modules/Dyn.swiftmodule"}) {
+      ut::Context context(link + (absolute ? " absolute" : " relative"));
+      REQUIRE(util::removeTree(xcDir()));
+      writeLibraries();
+      const bool whole = link == "Modules";
+      const std::string original =
+          whole ? "elsewhere/Modules/Dyn.swiftmodule"
+                : "elsewhere/Dyn.swiftmodule";
+      writeSwiftModule(original, true);
+      REQUIRE(util::makeDirectories(
+          util::getDirName(xcDir() + "/" + framework + "/" + link)));
+      const std::string target =
+          whole ? "elsewhere/Modules" : "elsewhere/Dyn.swiftmodule";
+      REQUIRE(ut::makeSymlink(
+          absolute ? xcDir() + "/" + target
+                   : (whole ? "../../" : "../../../") + target,
+          xcDir() + "/" + framework + "/" + link));
+
+      const ut::RunResult result =
+          createXCFramework(createFramework(framework, "Out.xcframework"));
+      CHECK_EQ(result.exitCode, 70);
+      CHECK_CONTAINS(result.err, "is a link out of its framework");
+      CHECK(!ut::pathExists(xcDir() + "/Out.xcframework"));
+      CHECK(ut::pathExists(xcDir() + "/" + original +
+                           "/arm64-apple-macos.swiftmodule"));
+    }
+  }
+}
+
+TEST("-create-xcframework copies a framework or module that is a link") {
+  writeLibraries();
+  writeSwiftModule("fw-ios/Dyn.framework/Modules/Dyn.swiftmodule", true);
+  writeSwiftModule("elsewhere/Greet.swiftmodule", true);
+  REQUIRE(ut::makeSymlink(xcDir() + "/fw-ios/Dyn.framework",
+                          xcDir() + "/linked/Dyn.framework"));
+  REQUIRE(ut::makeSymlink("../elsewhere/Greet.swiftmodule",
+                          xcDir() + "/mac/Greet.swiftmodule"));
+  REQUIRE(createXCFramework(createFramework("linked/Dyn.framework",
+                                            "Dyn.xcframework"))
+              .exitCode == 0);
+  REQUIRE(createXCFramework(
+              {"-library", "mac/libGreet.a", "-output", "Greet.xcframework"})
+              .exitCode == 0);
+
+  for (const std::string module :
+       {"/Dyn.xcframework/ios-arm64/Dyn.framework/Modules/Dyn.swiftmodule",
+        "/Greet.xcframework/macos-arm64_x86_64/Greet.swiftmodule"}) {
+    ut::Context context(module);
+    CHECK(ut::pathExists(xcDir() + module + "/arm64-apple-macos.swiftdoc"));
+    CHECK(
+        !ut::pathExists(xcDir() + module + "/arm64-apple-macos.swiftmodule"));
+  }
+
+  for (const std::string original :
+       {"/fw-ios/Dyn.framework/Modules/Dyn.swiftmodule",
+        "/elsewhere/Greet.swiftmodule"}) {
+    ut::Context context(original);
+    CHECK(
+        ut::pathExists(xcDir() + original + "/arm64-apple-macos.swiftmodule"));
+  }
 }

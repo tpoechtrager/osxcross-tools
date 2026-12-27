@@ -42,4 +42,6 @@ Without a `.swiftinterface` file in its `.swiftmodule` directories, it is refuse
 For a library, the directory `<name>.swiftmodule` next to `lib<name>.a` or `lib<name>.dylib` is taken along.
 
 The binary `.swiftmodule` files are left out of both, as only one compiler version can read them.  
-`-allow-internal-distribution` keeps them and takes frameworks without interfaces.
+`-allow-internal-distribution` keeps them and takes frameworks without interfaces.  
+A framework whose module directory is a link out of the framework is refused (extension), as removing  
+the binary files through it would change the original.

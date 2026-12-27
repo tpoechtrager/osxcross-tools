@@ -390,6 +390,66 @@ std::vector<std::string> getEntries(const std::string &dir,
   return matching;
 }
 
+// Whether the path below root stays below it through its links, also in a
+// copy of root: none of them is absolute or goes above root.
+bool staysInside(const std::string &root, const std::string &relative) {
+  std::vector<std::string> parts = splitPath(relative);
+  std::vector<std::string> done;
+  int links = 0;
+
+  for (size_t i = 0; i < parts.size(); ++i) {
+    if (parts[i] == "..") {
+      if (done.empty())
+        return false;
+
+      done.pop_back();
+      continue;
+    }
+
+    if (parts[i].empty() || parts[i] == ".")
+      continue;
+
+    std::string path = root;
+
+    for (const std::string &part : done)
+      path = util::joinPath(path, part);
+
+    std::string target;
+
+    if (!util::readLink(util::joinPath(path, parts[i]), target)) {
+      done.push_back(parts[i]);
+      continue;
+    }
+
+    if (++links > 16 || target.empty() || target[0] == '/')
+      return false;
+
+    const std::vector<std::string> followed = splitPath(target);
+    parts.insert(parts.begin() + static_cast<ptrdiff_t>(i) + 1,
+                 followed.begin(), followed.end());
+  }
+
+  return true;
+}
+
+// The binary modules are removed from the copy of a framework. Through a
+// link that leads out of it, that would remove the files of the original.
+bool checkModuleLinks(const std::string &framework, std::string &error) {
+  const std::string modules = util::joinPath(framework, "Modules");
+
+  for (const std::string &name : getEntries(modules, ".swiftmodule")) {
+    const std::string module = util::joinPath(modules, name);
+
+    if (!getEntries(module, ".swiftmodule").empty() &&
+        !staysInside(framework, "Modules/" + name)) {
+      error = "'" + module + "' is a link out of its framework.";
+      return false;
+    }
+  }
+
+  return true;
+}
+
 // Without its interfaces, another compiler version cannot import the module
 // of a framework.
 bool checkSwiftModules(const std::string &framework, std::string &error) {
@@ -455,7 +515,8 @@ bool analyze(const Input &input, bool allowInternalDistribution, Entry &entry,
   std::string binaryPath = input.path;
 
   if (input.isFramework && !allowInternalDistribution &&
-      !checkSwiftModules(input.path, error))
+      (!checkSwiftModules(input.path, error) ||
+       !checkModuleLinks(input.path, error)))
     return false;
 
   if (input.isFramework) {
@@ -561,14 +622,21 @@ struct Copy {
 
 std::vector<Copy> getCopies(const Entry &entry) {
   const std::string dir = entry.library.identifier + "/";
-  std::vector<Copy> copies = {{entry.source, dir + entry.library.libraryPath}};
+  // A framework or module that is a link is copied itself: its binary modules
+  // are removed from the copy.
+  const auto follow = [](const std::string &path) {
+    return util::isSymlink(path) ? util::getRealPath(path) : path;
+  };
+  std::vector<Copy> copies = {
+      {entry.input.isFramework ? follow(entry.source) : entry.source,
+       dir + entry.library.libraryPath}};
 
   if (!entry.input.headers.empty())
     copies.push_back({entry.input.headers, dir + "Headers"});
 
   for (const std::string &module : entry.modules)
     copies.push_back(
-        {util::joinPath(util::getDirName(entry.source), module),
+        {follow(util::joinPath(util::getDirName(entry.source), module)),
          dir + module});
 
   for (const std::string &symbols : entry.input.debugSymbols)
