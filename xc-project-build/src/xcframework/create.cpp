@@ -434,27 +434,28 @@ bool staysInside(const std::string &root, const std::string &relative) {
   return true;
 }
 
-// The binary modules are removed from the copy of a framework. Through a
-// link that leads out of it, that would remove the files of the original.
+// The binary modules are removed from the copy of a framework. A link that
+// leads out of it names other files from the copy than from the original,
+// which would be removed, so it is refused also without such files here.
 bool checkModuleLinks(const std::string &framework, std::string &error) {
   const std::string modules = util::joinPath(framework, "Modules");
+  const auto isInside = [&](const std::string &relative) {
+    if (staysInside(framework, relative))
+      return true;
 
-  std::vector<std::string> names, binaries;
+    error = "'" + util::joinPath(framework, relative) +
+            "' is a link out of its framework.";
+    return false;
+  };
+  std::vector<std::string> names;
 
-  if (!getEntries(modules, ".swiftmodule", names, error))
+  if (!isInside("Modules") ||
+      !getEntries(modules, ".swiftmodule", names, error))
     return false;
 
   for (const std::string &name : names) {
-    const std::string module = util::joinPath(modules, name);
-
-    if (!getEntries(module, ".swiftmodule", binaries, error))
+    if (!isInside("Modules/" + name))
       return false;
-
-    if (!binaries.empty() &&
-        !staysInside(framework, "Modules/" + name)) {
-      error = "'" + module + "' is a link out of its framework.";
-      return false;
-    }
   }
 
   return true;

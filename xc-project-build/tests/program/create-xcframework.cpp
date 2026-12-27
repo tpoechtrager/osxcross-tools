@@ -341,6 +341,26 @@ TEST("-create-xcframework reports a directory that it cannot list") {
   CHECK(!ut::pathExists(xcDir() + "/Dyn.xcframework"));
 }
 
+// The same link names another directory from the copy than from the input.
+TEST("-create-xcframework refuses a link that leads elsewhere in the copy") {
+  writeLibraries();
+  // The input's Modules has no binary modules, only interfaces.
+  const std::string modules = "../Shared/Dyn.swiftmodule";
+  REQUIRE(util::makeDirectories(util::getDirName(xcDir() + "/" + modules +
+                                                 "/x")));
+  writeInput(modules + "/arm64-apple-macos.swiftinterface", "//\n");
+  REQUIRE(ut::makeSymlink("../../../Shared",
+                          xcDir() + "/fw-ios/Dyn.framework/Modules"));
+  const std::string other = "out/Shared/Dyn.swiftmodule/other.swiftmodule";
+  REQUIRE(util::makeDirectories(util::getDirName(xcDir() + "/" + other)));
+  writeInput(other, "other\n");
+  const ut::RunResult result = createXCFramework(
+      createFramework("fw-ios/Dyn.framework", "out/Out.xcframework"));
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err, "is a link out of its framework");
+  CHECK(ut::pathExists(xcDir() + "/" + other));
+}
+
 TEST("-create-xcframework copies a framework or module that is a link") {
   writeLibraries();
   writeSwiftModule("fw-ios/Dyn.framework/Modules/Dyn.swiftmodule", true);
