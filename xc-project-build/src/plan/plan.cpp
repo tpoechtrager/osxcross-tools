@@ -332,6 +332,14 @@ struct Source {
   GeneratedSource generated;
   // Of an output of a build rule that runs for each architecture.
   std::string arch;
+  // The architectures for which EXCLUDED_SOURCE_FILE_NAMES names the file.
+  std::vector<std::string> excludedArchs;
+};
+
+// The patterns of EXCLUDED_SOURCE_FILE_NAMES and INCLUDED_SOURCE_FILE_NAMES.
+struct SourcePatterns {
+  std::vector<std::string> excluded;
+  std::vector<std::string> included;
 };
 
 // chown as the steps run it. macOS and the BSDs have it in a directory of the
@@ -390,7 +398,10 @@ struct Planner {
   std::string simulatedEntitlements;
   // The source of lex or yacc for each file that is written from one.
   std::map<std::string, std::string> generatedBy;
-  // How many sources of the target have each name without suffix.
+  // The patterns of each architecture.
+  std::map<std::string, SourcePatterns> archPatterns;
+  // How many sources of an architecture have each name without suffix, at
+  // most.
   std::map<std::string, size_t> stemCounts;
   // The XCFrameworks of the target, by the id of their file reference.
   struct XCFrameworkChoice {
@@ -737,35 +748,82 @@ struct Planner {
     }
   }
 
-  // True if one of the patterns of a setting matches the path.
-  bool matchesPatterns(const std::string &setting,
-                       const std::string &path) const {
-    for (const std::string &pattern : getList(table, setting)) {
-      if (matchesPattern(pattern, path))
-        return true;
-    }
-
-    return false;
+  static bool matchesPatterns(const std::vector<std::string> &patterns,
+                              const std::string &path) {
+    return std::any_of(patterns.begin(), patterns.end(),
+                       [&path](const std::string &pattern) {
+                         return matchesPattern(pattern, path);
+                       });
   }
 
-  bool isExcluded(const std::string &path) const {
-    return matchesPatterns("EXCLUDED_SOURCE_FILE_NAMES", path) &&
-           !matchesPatterns("INCLUDED_SOURCE_FILE_NAMES", path);
+  static SourcePatterns getPatterns(const settings::Table &t) {
+    return SourcePatterns{getList(t, "EXCLUDED_SOURCE_FILE_NAMES"),
+                          getList(t, "INCLUDED_SOURCE_FILE_NAMES")};
+  }
+
+  static bool isExcluded(const std::string &path,
+                         const SourcePatterns &patterns) {
+    return matchesPatterns(patterns.excluded, path) &&
+           !matchesPatterns(patterns.included, path);
+  }
+
+  // The architectures for which a source is left out: the settings can have
+  // the condition arch=, which has no effect in other phases.
+  std::vector<std::string> getExcludedArchs(const std::string &path) {
+    std::vector<std::string> archs;
+
+    for (const std::string &arch : getArchs(table)) {
+      auto patterns = archPatterns.find(arch);
+
+      if (patterns == archPatterns.end())
+        patterns = archPatterns
+                       .emplace(arch, getPatterns(getArchSettings(table, arch)))
+                       .first;
+
+      if (isExcluded(path, patterns->second))
+        archs.push_back(arch);
+    }
+
+    return archs;
   }
 
   // The files of a reference: those of a localized group, or the file.
-  // Without those that EXCLUDED_SOURCE_FILE_NAMES leaves out.
-  std::vector<std::string> getFiles(const std::string &reference) const {
-    std::vector<std::string> files = {reference};
+  std::vector<std::string> getAllFiles(const std::string &reference) const {
     auto ref = project.fileReferences.find(reference);
 
     if (ref != project.fileReferences.end() &&
         ref->second.isa == "PBXVariantGroup")
-      files = ref->second.children;
+      return ref->second.children;
 
+    return {reference};
+  }
+
+  // Without those that EXCLUDED_SOURCE_FILE_NAMES leaves out.
+  std::vector<std::string> getFiles(const std::string &reference) const {
+    std::vector<std::string> files = getAllFiles(reference);
+    const SourcePatterns patterns = getPatterns(table);
     files.erase(std::remove_if(files.begin(), files.end(),
                                [&](const std::string &file) {
-                                 return isExcluded(getFilePath(file));
+                                 return isExcluded(getFilePath(file),
+                                                   patterns);
+                               }),
+                files.end());
+    return files;
+  }
+
+  // The same for the Compile Sources phase: without those that are left out
+  // for every architecture.
+  std::vector<std::string> getSourceFiles(const std::string &reference) {
+    const size_t archs = getArchs(table).size();
+
+    if (!archs)
+      return getFiles(reference);
+
+    std::vector<std::string> files = getAllFiles(reference);
+    files.erase(std::remove_if(files.begin(), files.end(),
+                               [&](const std::string &file) {
+                                 return getExcludedArchs(getFilePath(file))
+                                            .size() == archs;
                                }),
                 files.end());
     return files;
@@ -776,6 +834,11 @@ struct Planner {
   const project::BuildFile *findBuildFile(const std::string &id) const {
     const project::BuildFile *file = findPlatformFile(id);
     return file && !getFiles(file->fileRef).empty() ? file : nullptr;
+  }
+
+  const project::BuildFile *findSourceFile(const std::string &id) {
+    const project::BuildFile *file = findPlatformFile(id);
+    return file && !getSourceFiles(file->fileRef).empty() ? file : nullptr;
   }
 
   const project::BuildFile *findPlatformFile(const std::string &id) const {
@@ -815,6 +878,7 @@ struct Planner {
         Source source = Source();
         source.path = output.path;
         source.arch = run.arch;
+        source.excludedArchs = input.excludedArchs;
         source.compilerFlags = output.compilerFlags;
         source.language = getSuffix(output.path) == "o"
                               ? std::string("object")
@@ -830,7 +894,7 @@ struct Planner {
   // Runs the scripts of the rules for the files of Compile Sources.
   void runRules(const project::BuildPhase &phase) {
     for (const std::string &fileID : phase.files) {
-      const project::BuildFile *file = findBuildFile(fileID);
+      const project::BuildFile *file = findSourceFile(fileID);
 
       if (!file)
         continue;
@@ -876,7 +940,7 @@ struct Planner {
       sourcesPhase = true;
 
       for (const std::string &fileID : phase->files) {
-        const project::BuildFile *file = findBuildFile(fileID);
+        const project::BuildFile *file = findSourceFile(fileID);
 
         if (!file)
           continue;
@@ -891,6 +955,7 @@ struct Planner {
         source.path = getPath(project, table, ref->first);
         source.compilerFlags = file->compilerFlags;
         source.generated = GeneratedSource();
+        source.excludedArchs = getExcludedArchs(source.path);
         const project::BuildRule *rule =
             findScriptRule(ref->second, source.path);
 
@@ -941,7 +1006,7 @@ struct Planner {
       sources.insert(sources.begin(),
                      Source{getVersionSource(), "c", std::string(),
                             std::string(), std::string(), GeneratedSource(),
-                            std::string()});
+                            std::string(), std::vector<std::string>()});
 
     return sources;
   }
@@ -996,12 +1061,20 @@ struct Planner {
       return source.path;
 
     if (stemCounts.empty()) {
-      const std::vector<std::string> archs = getArchs(table);
+      const std::vector<Source> sources = getSources();
 
-      for (const Source &each : getSources()) {
-        if (each.language != "object" &&
-            (archs.empty() || isForArch(each, archs[0])))
-          ++stemCounts[getStem(each.path)];
+      for (const std::string &arch : getArchs(table)) {
+        std::map<std::string, size_t> counts;
+
+        for (const Source &each : sources) {
+          if (each.language != "object" && isForArch(each, arch))
+            ++counts[getStem(each.path)];
+        }
+
+        for (const auto &count : counts) {
+          size_t &largest = stemCounts[count.first];
+          largest = std::max(largest, count.second);
+        }
       }
     }
 
@@ -1064,7 +1137,9 @@ struct Planner {
   }
 
   static bool isForArch(const Source &source, const std::string &arch) {
-    return source.arch.empty() || source.arch == arch;
+    return (source.arch.empty() || source.arch == arch) &&
+           std::find(source.excludedArchs.begin(), source.excludedArchs.end(),
+                     arch) == source.excludedArchs.end();
   }
 
   // Runs lex or yacc, once for all architectures.
@@ -3009,12 +3084,14 @@ struct Planner {
                               "' from project '" + project.name + "')";
 
     for (const std::string &fileID : phase.files) {
-      const project::BuildFile *file = findBuildFile(fileID);
+      const project::BuildFile *file =
+          sources ? findSourceFile(fileID) : findBuildFile(fileID);
 
       if (!file)
         continue;
 
-      for (const std::string &id : getFiles(file->fileRef)) {
+      for (const std::string &id : sources ? getSourceFiles(file->fileRef)
+                                           : getFiles(file->fileRef)) {
         auto ref = project.fileReferences.find(id);
 
         if (ref == project.fileReferences.end())

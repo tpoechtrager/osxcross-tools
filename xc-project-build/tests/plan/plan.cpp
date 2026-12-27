@@ -1043,6 +1043,51 @@ TEST("EXCLUDED_SOURCE_FILE_NAMES and INCLUDED_SOURCE_FILE_NAMES") {
   CHECK(!findStep(p.steps, "CompileC"));
 }
 
+// Measured with a tool with Swift and C sources for arm64 and x86_64, Xcode
+// 27.3.
+TEST("sources that are excluded for one architecture") {
+  static const struct {
+    std::vector<std::pair<std::string, std::string>> settings;
+    const char *archs; // for which the source is compiled
+  } Cases[] = {
+      {{{"EXCLUDED_SOURCE_FILE_NAMES[arch=x86_64]", "*.c"}}, "arm64 "},
+      {{{"EXCLUDED_SOURCE_FILE_NAMES", "*.c"},
+        {"INCLUDED_SOURCE_FILE_NAMES[arch=x86_64]", "main.c"}},
+       "x86_64 "},
+      {{{"EXCLUDED_SOURCE_FILE_NAMES[arch=ppc]", "*.c"}}, "arm64 x86_64 "},
+  };
+
+  for (const auto &c : Cases) {
+    Planned p;
+    makePlan("tool", "tool", {{"ARCHS", "arm64 x86_64"}}, p);
+
+    for (const auto &setting : c.settings) {
+      settings::Assignment assignment;
+      REQUIRE(settings::parseKey(setting.first, /*xcconfig=*/false,
+                                 assignment));
+      assignment.value = setting.second;
+      p.settings.table.push(assignment);
+    }
+
+    const std::map<std::string, graph::TargetProduct> products;
+    p.steps = plan::planTarget(p.project, *p.project.findTarget("tool"),
+                               p.settings.table, products);
+    std::string archs;
+
+    for (const std::string arch : {"arm64", "x86_64"}) {
+      const plan::Step *list = findStep(p.steps, "WriteAuxiliaryFile",
+                                        "/" + arch + "/tool.LinkFileList");
+      REQUIRE(list);
+      const bool compiled =
+          findStep(p.steps, "CompileC", " normal " + arch + " ");
+      CHECK_EQ(!list->content.empty(), compiled);
+      archs += compiled ? arch + " " : "";
+    }
+
+    CHECK_EQ(archs, c.archs);
+  }
+}
+
 TEST("SHALLOW_BUNDLE = YES for macOS") {
   Planned p;
   makePlan("app", "app", {{"SHALLOW_BUNDLE", "YES"}}, p);
