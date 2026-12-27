@@ -13,8 +13,8 @@ The variant for macOS needs kernel functions for thread pools that the loader do
 [mrun-platform.h](../../../src/macho-runtime/dispatch/mrun-platform.h) sets this up.  
 It first includes the system headers and then removes the macros that identify an Apple platform.
 
-Changes to the original sources are marked with `DISPATCH_MRUN`.  
-Keep this mark when you add one, because it shows what to carry over to a new version.  
+Changes to the original sources are marked with `DISPATCH_MRUN` or `OS_OBJECT_MRUN_ISA`.  
+Keep these marks when you add one, because they show what to carry over to a new version.  
 Each changed file says so in a line below its license header, `Changed for macho-run`.  
 Add that line when you change another file.
 
