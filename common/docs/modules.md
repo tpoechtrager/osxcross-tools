@@ -148,6 +148,7 @@ For writing disk images:
 | `hfs-btree-writer.h` | Builds the B-trees of an HFS+ volume |
 | `hfsplus-writer.h` | Writes an HFS+ volume from entries and sources in memory |
 | `disk-volume.h` | What a file system and a disk give to the writers of disks and images |
+| `metadata-limit.h` | The limit for the memory of the metadata of a volume |
 | `gpt-writer.h` | The disk around a volume: a GUID partition table or none |
 | `udif-writer.h` | Writes a UDIF disk image of a disk, compressing in several threads |
 | `udif-checksum.h` | The checksums of a UDIF image |

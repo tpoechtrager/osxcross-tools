@@ -29,6 +29,7 @@
 
 #include "common/formats/archive/source.h"
 #include "common/formats/image/disk-volume.h"
+#include "common/formats/image/metadata-limit.h"
 
 namespace image {
 
@@ -39,8 +40,6 @@ const size_t HfsNotLinked = static_cast<size_t>(-1);
 // in blocks of their own.
 const size_t MaxInlineAttributeSize = 3802;
 const size_t MaxHfsEntries = 10000000;
-// The most memory for the records of the trees.
-const uint64_t MaxHfsMetadata = 1ull << 30;
 
 struct HfsInputAttribute {
   std::string name;
@@ -73,7 +72,7 @@ struct HfsInputEntry {
 };
 
 struct HfsVolumeOptions {
-  HfsVolumeOptions() : time(0), sectors(0), metadataLimit(MaxHfsMetadata) {
+  HfsVolumeOptions() : time(0), sectors(0), metadataLimit(MaxVolumeMetadata) {
     for (uint8_t &byte : volumeId)
       byte = 0;
   }

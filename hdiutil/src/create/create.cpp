@@ -44,6 +44,7 @@ public:
   void derive(const std::vector<image::HfsInputEntry> &entries,
               int64_t time) {
     derived = true;
+    const std::unique_ptr<crypto::Hasher> hasher = createHasher();
     std::vector<uint8_t> bytes;
     util::appendBE64(bytes, static_cast<uint64_t>(time));
 
@@ -68,9 +69,12 @@ public:
         bytes.push_back(0);
         util::appendBE64(bytes, attribute.value->size());
       }
+
+      hasher->update(bytes.data(), bytes.size());
+      bytes.clear();
     }
 
-    seed = hash(bytes);
+    seed = finish(*hasher);
   }
 
   // 'size' bytes (at most 32) for 'purpose'.
@@ -84,19 +88,22 @@ public:
       return false;
     }
 
-    std::vector<uint8_t> bytes = seed;
-    bytes.insert(bytes.end(), purpose, purpose + strlen(purpose));
-    memcpy(out, hash(bytes).data(), size);
+    const std::unique_ptr<crypto::Hasher> hasher = createHasher();
+    hasher->update(seed.data(), seed.size());
+    hasher->update(reinterpret_cast<const uint8_t *>(purpose),
+                   strlen(purpose));
+    memcpy(out, finish(*hasher).data(), size);
     return true;
   }
 
 private:
-  static std::vector<uint8_t> hash(const std::vector<uint8_t> &bytes) {
-    const std::unique_ptr<crypto::Hasher> hasher =
-        crypto::getBackend().createHasher(crypto::SHA256);
+  static std::unique_ptr<crypto::Hasher> createHasher() {
+    return crypto::getBackend().createHasher(crypto::SHA256);
+  }
+
+  static std::vector<uint8_t> finish(crypto::Hasher &hasher) {
     std::vector<uint8_t> digest(crypto::getDigestSize(crypto::SHA256));
-    hasher->update(bytes.data(), bytes.size());
-    hasher->finish(digest.data());
+    hasher.finish(digest.data());
     return digest;
   }
 

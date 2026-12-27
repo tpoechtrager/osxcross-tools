@@ -1019,13 +1019,9 @@ DiskVolume HfsPlusWriter::getDiskVolume() const {
 
 bool HfsPlusWriter::Impl::checkLimit(const HfsVolumeOptions &options,
                                      std::string &error) const {
-  if (catalog.getRecordBytes() + attributes.getRecordBytes() <=
-      options.metadataLimit)
-    return true;
-
-  error = "the names and attributes need more than " +
-          std::to_string(options.metadataLimit) + " bytes of memory";
-  return false;
+  return checkMetadataLimit(
+      catalog.getRecordBytes() + attributes.getRecordBytes(),
+      options.metadataLimit, error);
 }
 
 } // namespace image

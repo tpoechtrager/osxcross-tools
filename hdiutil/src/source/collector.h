@@ -39,7 +39,8 @@ namespace source {
 
 struct CollectOptions {
   CollectOptions()
-      : latestTime(INT64_MAX), hasImage(false), imageDevice(0), imageFile(0) {}
+      : latestTime(INT64_MAX), hasImage(false), imageDevice(0), imageFile(0),
+        metadataLimit(image::MaxVolumeMetadata) {}
 
   std::vector<std::string> sources; // at least one
   // Later modification times are lowered to it.
@@ -49,6 +50,8 @@ struct CollectOptions {
   bool hasImage;
   uint64_t imageDevice;
   uint64_t imageFile;
+  // The most bytes of names, link targets and attributes that are kept.
+  uint64_t metadataLimit;
 };
 
 struct Collection {

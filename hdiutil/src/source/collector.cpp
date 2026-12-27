@@ -74,7 +74,7 @@ public:
             std::string &error)
       : options(options), entries(collection.entries),
         emptyFiles(collection.emptyFiles), error(error),
-        folder(0), cache(std::make_shared<AttributeCache>()) {}
+        folder(0), metadata(0), cache(std::make_shared<AttributeCache>()) {}
 
   bool run() {
     entries.clear();
@@ -240,6 +240,13 @@ private:
     return true;
   }
 
+  // Counts what the collection keeps, so that the memory is bounded before
+  // the writer counts its records.
+  bool keep(uint64_t bytes) {
+    metadata += bytes;
+    return image::checkMetadataLimit(metadata, options.metadataLimit, error);
+  }
+
   bool failAttribute(const std::string &path) {
     error = path + ": " + platform::getErrorMessage(errno);
     return false;
@@ -251,6 +258,12 @@ private:
 
     if (!platform::readEntryAttribute(path, name, value))
       return failAttribute(path + ": " + name);
+
+    // Large values are not kept, they are read again when they are written.
+    if (!keep(name.size() +
+              (value.size() > image::MaxInlineAttributeSize ? 0
+                                                            : value.size())))
+      return false;
 
     if (name == FinderInfoName) {
       // That of a link holds its type, which the writer sets.
@@ -268,7 +281,6 @@ private:
 
     std::shared_ptr<const archive::Source> source;
 
-    // Large values are read again when they are written.
     if (value.size() > image::MaxInlineAttributeSize)
       source = std::make_shared<AttributeSource>(cache, path, name,
                                                  value.size());
@@ -295,6 +307,9 @@ private:
       error = "too many files for a volume";
       return 0;
     }
+
+    if (!keep(name.size() + source.link.size()))
+      return 0;
 
     image::HfsInputEntry entry;
     entry.parent = parent;
@@ -378,6 +393,7 @@ private:
   std::unordered_map<std::string, size_t> folders;
   // The first entries of the files with several names, by device and file.
   std::map<std::pair<uint64_t, uint64_t>, size_t> links;
+  uint64_t metadata; // the bytes counted by keep()
   std::shared_ptr<AttributeCache> cache;
 };
 
