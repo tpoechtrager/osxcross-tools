@@ -69,6 +69,7 @@ check: loader
 	MACHO_RUN_NATIVE=0 MACHO_RUN_ARCH=i386 tests/selftest.sh
 	tests/binfmt-magic.sh
 	tests/fetch-test.sh
+	tests/source-notices.sh
 	python3 tests/split-libc-test.py
 	python3 tests/symbol-variants-test.py
 	python3 tests/symbol-variants-test.py

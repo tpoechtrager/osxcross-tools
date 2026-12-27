@@ -396,17 +396,6 @@ stage_optlib_licenses() { # directory
   fi
 }
 
-# The first comment of every runtime source with a copyright notice: the BSD licenses require it with the binaries.
-source_notices() {
-  local f
-  (cd "$B/src/macho-runtime" && grep -rlI 'Copyright' . | LC_ALL=C sort) | while IFS= read -r f; do
-    awk -v file="${f#./}" '
-      NR == 1 && $0 !~ /^\/\*/ { exit }
-      { text = text $0 "\n" }
-      /\*\// { if (text ~ /Copyright/) printf "==== %s ====\n%s\n", file, text; exit }' "$B/src/macho-runtime/$f"
-  done
-}
-
 # The LLVM version of libc++ in the runtimes (see env.sh).
 libcxx_llvm_version() { bash -c '. "$1/env.sh" >/dev/null && libcxx_version' _ "$B"; }
 
@@ -439,7 +428,8 @@ stage_licenses() { # directory
   done
   # zlib.h starts with its license; the tar file has no other copy.
   sed -n '1,/\*\//p' "$B/tmp/zlib-$(zlib_version)/zlib.h" >"$d/runtime/zlib"
-  source_notices >"$d/runtime/source-notices"
+  # The BSD licenses require the notices of the sources with the binaries.
+  "$B/tools/source-notices.sh" "$rt" >"$d/runtime/source-notices"
   stage_optlib_licenses "$d"
 }
 

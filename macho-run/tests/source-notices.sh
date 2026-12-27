@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Tests tools/source-notices.sh, which tools/release.sh uses for licenses/runtime/source-notices of a package:
+# the notice of every source of the runtime is in it, also one behind another comment. Needs no build.
+# Run: tests/source-notices.sh
+B=$(cd "$(dirname "$0")/.." && pwd)
+T=$(mktemp -d "${TMPDIR:-/tmp}/source-notices.XXXXXX") || exit 1
+trap 'rm -rf "$T"' EXIT
+fail=0
+
+check() { # DESCRIPTION COMMAND...
+  local what=$1
+  shift
+  if "$@"; then echo "ok   $what"; else echo "FAIL $what"; fail=$((fail + 1)); fi
+}
+has() { grep -qF -- "$2" "$1"; }
+hasNot() { ! grep -qF -- "$2" "$1"; }
+block() { awk -v head="==== $2 ====" '/^==== / { on = $0 == head } on' "$1"; } # FILE NAME
+
+"$B/tools/source-notices.sh" "$B/src/macho-runtime" >"$T/notices" || exit 1
+
+# Files that start with a revision id or another comment before the license.
+while IFS='|' read -r file holder; do
+  block "$T/notices" "$file" >"$T/block"
+  check "$file: $holder" has "$T/block" "$holder"
+done <<'LIST'
+libc/bsd/fmtcheck.c|Copyright (c) 2000 The NetBSD Foundation, Inc.
+libc/bsd/ip6opt.c|WIDE Project
+libc/bsd/rb.c|Copyright (c) 2001 The NetBSD Foundation, Inc.
+libc/bsd/rbtree.h|Copyright (c) 2001 The NetBSD Foundation, Inc.
+libc/bsd/rthdr.c|WIDE Project
+libc/bsd/unvis.c|The Regents of the University of California
+libc/bsd/vis.c|Copyright (c) 1999, 2005 The NetBSD Foundation, Inc.
+libc/io/readpassphrase.c|Todd C. Miller
+LIST
+
+# Every copyright line of every C source.
+: >"$T/missing"
+while IFS= read -r f; do
+  grep -I 'Copyright' "$f" | while IFS= read -r line; do
+    grep -qF -- "$line" "$T/notices" || printf '%s: %s\n' "$f" "$line" >>"$T/missing"
+  done
+done < <(find "$B/src/macho-runtime" -type f \( -name '*.[chmS]' -o -name '*.cpp' \))
+cat "$T/missing"
+check "the copyright lines of all C sources" test ! -s "$T/missing"
+
+mkdir "$T/src"
+printf '/* $Id$ */\n\n// more\n/* Copyright A */\n\n/*\n * terms\n */\n#include <x.h>\n/* Copyright B */\n' >"$T/src/two.c"
+printf '#include <x.h>\n/* Copyright C */\n' >"$T/src/late.c"
+"$B/tools/source-notices.sh" "$T/src" >"$T/made"
+check "all comments in front of the code" has "$T/made" "Copyright A"
+check "the comment after the notice" has "$T/made" " * terms"
+check "nothing behind the code" hasNot "$T/made" "Copyright B"
+check "no file without a notice in front" hasNot "$T/made" "late.c"
+
+check "release.sh uses the script" has "$B/tools/release.sh" 'tools/source-notices.sh'
+
+[ "$fail" = 0 ] || { echo "$fail failed"; exit 1; }
