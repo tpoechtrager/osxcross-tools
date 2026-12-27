@@ -55,6 +55,9 @@ Xcode finds the module there only if both projects build into the same directory
 A framework with `DEFINES_MODULE=YES` and no umbrella header gets a module map for the Objective-C header  
 of its Swift code, so that Objective-C code can import it, as with Xcode.
 
+`install` puts no module of a library into `DSTROOT`, and `installhdrs` compiles nothing, so it installs  
+the module map of such a framework without the header that the map names, as Xcode does.
+
 If a module gets another name, or is no longer built for an architecture, the next build removes the old files.
 
 ## Module interfaces

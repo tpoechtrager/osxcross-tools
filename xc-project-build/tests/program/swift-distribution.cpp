@@ -142,3 +142,23 @@ TEST("the interfaces of one architecture") {
   CHECK(util::isRegularFile(module + "arm64-apple-macos.swiftinterface"));
   CHECK(!util::pathExists(module + "x86_64-apple-macos.swiftinterface"));
 }
+
+TEST("installhdrs of a Swift framework") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string dst = dir + "/dst";
+  const ut::RunResult result = build(
+      dir, "Kit",
+      {"installhdrs", "DSTROOT=" + dst, "SKIP_INSTALL=NO",
+       "INSTALL_PATH=/Library/Frameworks", "DEFINES_MODULE=YES"});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const std::string framework = dst + "/Library/Frameworks/Kit.framework";
+  std::string map;
+  REQUIRE(ut::readFile(framework + "/Modules/module.modulemap", map));
+  CHECK_EQ(map, "framework module Kit {\n  header \"Kit-Swift.h\"\n}\n");
+  // As with Xcode, neither the header nor the module is installed.
+  CHECK(!util::pathExists(framework + "/Versions/A/Headers"));
+  CHECK(!util::pathExists(framework + "/Versions/A/Modules/Kit.swiftmodule"));
+  CHECK_EQ(harness::readToolLog("swiftc").find("-emit-module"),
+           std::string::npos);
+}
