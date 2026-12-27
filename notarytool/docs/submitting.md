@@ -78,8 +78,10 @@ Keep the `id`. With it, you can look at the submission later.
 | Option | What it does |
 |---|---|
 | `--wait` | Wait until Apple has processed the submission, as [`wait`](#waiting) does. |
+| `--no-wait` | Do not wait (default). |
 | `--timeout <number>[s\|m\|h]` | With `--wait`: stop waiting after this time. |
 | `--webhook <url>` | Apple calls this address when the submission is processed. |
+| `--s3-acceleration` | Upload to the accelerated address (default). |
 | `--no-s3-acceleration` | Upload to `s3.us-west-2.amazonaws.com` instead of the accelerated address, for example because of a firewall. |
 
 The file goes to Apple's storage at Amazon. If the upload fails, it is tried again twice. After that:
@@ -143,6 +145,7 @@ Apple's log is JSON. Its list `issues` has the reasons if the submission was not
 | `-d`, `--key-id <id>` | The identifier of the key. |
 | `-i`, `--issuer <uuid>` | The issuer, for the key of a team. |
 | `-f`, `--output-format <format>` | `normal` (default), `json` or `plist`. The log itself is always JSON. |
+| `--progress` | Also print the steps of the command (default). |
 | `--no-progress` | Print only the result. |
 | `-v`, `--verbose` | Print each request and how long it took. |
 
