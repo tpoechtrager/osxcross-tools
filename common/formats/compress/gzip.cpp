@@ -141,7 +141,8 @@ public:
         literalCode(&literals), distanceCode(&distances), inputBase(0),
         lastBlock(0) {}
 
-  bool run(std::string &error);
+  // 'single': the input is one gzip member with nothing after it.
+  bool run(bool single, std::string &error);
 
   // Reads one raw deflate stream and returns, in bits, where the header of its
   // last block starts and where the stream ends.
@@ -718,7 +719,7 @@ bool Inflater::blocks() {
   }
 }
 
-bool Inflater::run(std::string &error) {
+bool Inflater::run(bool single, std::string &error) {
   bool good = true;
 
   for (bool first = true; good;) {
@@ -730,6 +731,11 @@ bool Inflater::run(std::string &error) {
     // first member must be there.
     if (!first) {
       refill();
+
+      if (single) {
+        good = !bitCount || fail("data after the gzip member");
+        break;
+      }
 
       if (bitCount < 16 || (bitBuffer & 0xffff) != 0x8b1f)
         break;
@@ -949,13 +955,18 @@ bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
 
 bool decodeGzipStream(GzipInput &input, Sink &output, std::string &error) {
   Inflater inflater(input, output, /*zlib=*/false);
-  return inflater.run(error);
+  return inflater.run(/*single=*/false, error);
+}
+
+bool decodeGzipMember(GzipInput &input, Sink &output, std::string &error) {
+  Inflater inflater(input, output, /*zlib=*/false);
+  return inflater.run(/*single=*/true, error);
 }
 
 bool decodeZlibStream(StreamInput &input, Sink &output, std::string &error) {
   Inflater inflater(input, output, /*zlib=*/true);
 
-  if (inflater.run(error))
+  if (inflater.run(/*single=*/false, error))
     return true;
 
   // The decoder shares its messages with gzip.

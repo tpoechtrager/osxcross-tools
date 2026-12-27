@@ -112,6 +112,10 @@ typedef StreamInput GzipInput;
 // encoder writes.
 bool decodeGzipStream(GzipInput &input, Sink &output, std::string &error);
 
+// Like decodeGzipStream(), but the input must be exactly one member: another
+// one and any other bytes after it are an error.
+bool decodeGzipMember(GzipInput &input, Sink &output, std::string &error);
+
 } // namespace compress
 
 #endif // OSXCROSS_COMMON_FORMATS_COMPRESS_GZIP_H

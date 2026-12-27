@@ -397,6 +397,40 @@ TEST("bytes after the last member of a gzip stream are ignored") {
   }
 }
 
+TEST("bytes after a single gzip member are an error") {
+  const Bytes data = sampleData(5000, 6);
+  Bytes member, empty;
+  std::string error;
+  REQUIRE(compress::encodeGzipBlock(6, data.data(), data.size(), member,
+                                    error));
+  REQUIRE(compress::encodeGzipBlock(6, data.data(), 0, empty, error));
+  const auto join = [](Bytes a, const Bytes &b) {
+    a.insert(a.end(), b.begin(), b.end());
+    return a;
+  };
+
+  // The size of the data, which is also the end of the member.
+  const Bytes size(member.end() - 4, member.end());
+  const struct {
+    Bytes input;
+    bool valid;
+  } cases[] = {{member, true},
+               {empty, true},
+               {join(member, {0}), false},
+               {join(member, size), false},
+               {join(member, member), false},
+               {join(member, empty), false},
+               {join(empty, member), false}};
+  for (const auto &test : cases)
+    for (size_t piece : {size_t(1), size_t(4096), size_t(65536)}) {
+      PieceInput input(test.input, piece);
+      compress::MemorySink sink;
+      error.clear();
+      CHECK_EQ(compress::decodeGzipMember(input, sink, error), test.valid);
+      CHECK_EQ(error, test.valid ? "" : "data after the gzip member");
+    }
+}
+
 TEST("a large gzip stream is decoded in pieces and matches the encoder") {
   // 3 MiB over blocks of 1 MiB: matches reach across the 64 KiB buffer and
   // the data is larger than the window many times.
