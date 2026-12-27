@@ -387,10 +387,11 @@ def pbzx_cases(directory):
               "stream"])
     for magic in (b"pbze", b"pbzz"):
         add(directory, magic.decode() + "-empty", pbzx.stream([], 64, magic))
-    # A sparse file puts the stored length just above the decoder limit.
+    # A sparse file puts the stored length just above the decoder limit, with a
+    # decoded length that allows it.
     stored = (256 << 20) + 1
     with open(os.path.join(directory, "pbzz-large.in"), "wb") as f:
-        f.write(b"pbzz" + struct.pack(">QQQ", 64, 64, stored))
+        f.write(b"pbzz" + struct.pack(">QQQ", 64, 256 << 20, stored))
         f.truncate(28 + stored)
     add(directory, "pbzx-empty", pbzx.stream([]), raw=b"")
     stream = pbzx.stream(pbzx.chunk_bytes(payload, 16384))
