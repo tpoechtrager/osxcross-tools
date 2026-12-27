@@ -92,10 +92,17 @@ TEST("the directory is below the cache directory of the user") {
   std::vector<std::string> environment;
   exec::addScriptTools(environment);
 #if defined(__linux__) || defined(__OpenBSD__)
+  // One directory for each set of programs: a host with a shared home
+  // directory gets only its own.
+#ifdef __linux__
+  const std::string set = "sed-ln";
+#else
+  const std::string set = "sed";
+#endif
   REQUIRE(environment.size() == 1);
   CHECK_EQ(environment[0], "PATH=" + ut::tmpDir() +
-                               "/.cache/xc-project-build/script-tools:"
-                               "/usr/bin:/bin");
+                               "/.cache/xc-project-build/script-tools/" + set +
+                               ":/usr/bin:/bin");
 #else
   CHECK(environment.empty());
 #endif

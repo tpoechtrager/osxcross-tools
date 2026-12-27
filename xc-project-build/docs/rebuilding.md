@@ -29,7 +29,8 @@ Two forms of macOS work anyway (extension):
 
 This applies to *Run Script* phases, build rules with a script, external build tool targets  
 and the pre-actions and post-actions of schemes.  
-A `sed` and an `ln` in `~/.cache/xc-project-build/script-tools/` (or below `XDG_CACHE_HOME`) do this.  
+A `sed` and an `ln` in a directory below `~/.cache/xc-project-build/script-tools/` (or below  
+`XDG_CACHE_HOME`) do this, one directory for each set of programs that a host needs.  
 The directory is in front of the `PATH` of the script. They change only these options and then run  
 the next `sed` or `ln` in `PATH`. If the directory cannot be written, scripts keep their `PATH`.
 

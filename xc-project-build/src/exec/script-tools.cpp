@@ -164,8 +164,10 @@ bool writeProgram(const std::string &path, const std::string &text,
          util::setMode(file.getTemporaryPath(), mode) && file.commit(error);
 }
 
-// The directory of the programs; empty if it cannot be named.
-std::string getToolsDirectory() {
+// The directory of a set of programs; empty if it cannot be named. Each set
+// has its own, so that a host that shares the home directory with another one
+// does not find a program in it that it does not need.
+std::string getToolsDirectory(bool sed, bool ln) {
   std::string cache;
 
   if (!platform::getEnvironment("XDG_CACHE_HOME", cache) || cache.empty() ||
@@ -183,7 +185,8 @@ std::string getToolsDirectory() {
   if (cache.find(':') != std::string::npos)
     return std::string();
 
-  return util::joinPath(cache, "xc-project-build/script-tools");
+  return util::joinPath(util::joinPath(cache, "xc-project-build/script-tools"),
+                        sed && ln ? "sed-ln" : sed ? "sed" : "ln");
 }
 
 } // unnamed namespace
@@ -208,7 +211,7 @@ void addScriptTools(std::vector<std::string> &environment) {
   if (!NeedsSed && !NeedsLn)
     return;
 
-  const std::string dir = getToolsDirectory();
+  const std::string dir = getToolsDirectory(NeedsSed, NeedsLn);
 
   if (dir.empty() || !writeScriptTools(dir, NeedsSed, NeedsLn))
     return;

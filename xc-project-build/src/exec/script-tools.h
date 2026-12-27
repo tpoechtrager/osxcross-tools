@@ -33,9 +33,10 @@ namespace exec {
 bool writeScriptTools(const std::string &dir, bool sed, bool ln);
 
 // Adds a PATH with the programs to the environment of a script. The directory
-// is below XDG_CACHE_HOME or ~/.cache and stays, since a script may record the
-// path of a program, as configure does. Adds nothing if the host needs no
-// program or the directory cannot be written.
+// is below XDG_CACHE_HOME or ~/.cache, one for each set of programs, and
+// stays, since a script may record the path of a program, as configure does.
+// Adds nothing if the host needs no program or the directory cannot be
+// written.
 void addScriptTools(std::vector<std::string> &environment);
 
 } // namespace exec
