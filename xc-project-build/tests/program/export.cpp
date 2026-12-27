@@ -46,6 +46,25 @@ struct Fixture : harness::SignedArchive {
     return file;
   }
 
+  // A tool that fails when it is asked to sign without --timestamp=none, so
+  // that no test asks a timestamp server.
+  std::string offline(const std::string &name, const std::string &program) {
+    const std::string file = work + "/" + name;
+    REQUIRE(ut::writeFile(file,
+                          "#!/bin/sh\n"
+                          "case \" $* \" in\n"
+                          "*\" --sign \"*)\n"
+                          "  case \" $* \" in\n"
+                          "  *\" --timestamp=none \"*) ;;\n"
+                          "  *) echo 'signs with a timestamp' >&2; exit 99 ;;\n"
+                          "  esac ;;\n"
+                          "esac\n"
+                          "exec '" +
+                              program + "' \"$@\"\n",
+                          0755));
+    return file;
+  }
+
   ut::RunResult run(const std::vector<std::string> &args) {
     std::vector<std::string> all = {"-exportArchive", "-archivePath", path,
                                     "-provisioningProfilePath", profiles,
@@ -54,8 +73,8 @@ struct Fixture : harness::SignedArchive {
     all.insert(all.end(), args.begin(), args.end());
     return harness::runProgram(
         all, ut::tmpDir(),
-        {std::string("CODESIGN=") + UT_CODESIGN, "PATH=/usr/bin:/bin",
-         std::string("PRODUCTBUILD=") + UT_PRODUCTBUILD,
+        {"CODESIGN=" + offline("codesign", UT_CODESIGN), "PATH=/usr/bin:/bin",
+         "PRODUCTBUILD=" + offline("productbuild", UT_PRODUCTBUILD),
          "XB_TEST_PROFILE_ROOT=" + pki + "/root.der",
          "SOURCE_DATE_EPOCH=1798329906"});
   }
