@@ -234,3 +234,49 @@ TEST("a large bzip2 stream of several blocks is decoded in pieces") {
   REQUIRE(decodeStream(packed, 65536, output, error));
   CHECK(output == expected);
 }
+
+TEST("bzip2 encoding is read by Python and gives the same output twice") {
+  harness::requirePython();
+  // Empty, compressible, not compressible and more than one block of 100 kB.
+  std::vector<Bytes> inputs;
+  inputs.push_back(Bytes());
+  inputs.push_back(Bytes(1u << 20, 'a'));
+  Bytes noise(250000);
+  uint32_t state = 1;
+
+  for (uint8_t &byte : noise) {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    byte = static_cast<uint8_t>(state >> 24);
+  }
+
+  inputs.push_back(noise);
+
+  for (const Bytes &input : inputs) {
+    Bytes encoded, again;
+    std::string error;
+    REQUIRE(compress::encodeBzip2(1, input.data(), input.size(), encoded,
+                                  error));
+    REQUIRE(compress::encodeBzip2(1, input.data(), input.size(), again, error));
+    CHECK(encoded == again);
+    const std::string packed = ut::tmpDir() + "/packed.bz2";
+    const std::string plain = ut::tmpDir() + "/plain";
+    REQUIRE(util::writeFile(packed, encoded));
+    harness::runPython(
+        "import bz2, sys\n"
+        "data = open(sys.argv[1], 'rb').read()\n"
+        "assert data[:4] == b'BZh1'\n"
+        "open(sys.argv[2], 'wb').write(bz2.decompress(data))\n",
+        {packed, plain});
+    Bytes decoded;
+    REQUIRE(util::readFile(plain, decoded));
+    CHECK(decoded == input);
+  }
+
+  Bytes out;
+  std::string error;
+  CHECK(!compress::encodeBzip2(0, noise.data(), noise.size(), out, error));
+  CHECK_EQ(error, "invalid bzip2 block size");
+  CHECK(!compress::encodeBzip2(10, noise.data(), noise.size(), out, error));
+}

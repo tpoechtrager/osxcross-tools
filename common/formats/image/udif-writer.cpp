@@ -20,6 +20,7 @@
 #include "common/base/udif/trailer.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/ordered-pool.h"
+#include "common/formats/compress/bzip2.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/xz.h"
 #include "common/formats/compress/zlib.h"
@@ -70,14 +71,17 @@ public:
       return;
     }
 
-    // LZFSE has no levels.
-    if (compression == UDIF_RAW || (level == 0 && compression != UDIF_LZFSE))
+    const bool hasLevels = compression == UDIF_ZLIB || compression == UDIF_LZMA;
+
+    if (compression == UDIF_RAW || (hasLevels && level == 0))
       return;
 
     bool ok;
 
     if (compression == UDIF_ZLIB)
       ok = compress::encodeZlib(level, data.data(), size, stored, error);
+    else if (compression == UDIF_BZIP2)
+      ok = compress::encodeBzip2(9, data.data(), size, stored, error);
     else if (compression == UDIF_LZMA)
       ok = compress::encodeXz(level, data.data(), size, stored, error);
     else
@@ -186,6 +190,7 @@ public:
 
   bool run() {
     if (options.compression != UDIF_RAW && options.compression != UDIF_ZLIB &&
+        options.compression != UDIF_BZIP2 &&
         options.compression != UDIF_LZMA &&
         options.compression != UDIF_LZFSE) {
       error = "unknown compression of a disk image";

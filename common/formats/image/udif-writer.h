@@ -35,9 +35,10 @@ namespace image {
 struct UdifWriterOptions {
   UdifWriterOptions() : compression(UDIF_ZLIB), level(1), threads(1) {}
 
-  // UDIF_ZLIB, UDIF_LZMA, UDIF_LZFSE or UDIF_RAW (see udif.h).
+  // UDIF_ZLIB, UDIF_BZIP2, UDIF_LZMA, UDIF_LZFSE or UDIF_RAW (see udif.h).
   uint32_t compression;
-  // Of zlib and xz, 0 to 9. 0 stores the blocks raw. LZFSE takes no level.
+  // Of zlib and xz, 0 to 9. 0 stores the blocks raw. bzip2 (always with
+  // blocks of 900000 bytes) and LZFSE take no level.
   int level;
   unsigned threads;
   // Called with the bytes of the disk that are done, and all of them.

@@ -9,6 +9,7 @@ Prints "sectors=<n> variant=<n>" and per block table
 cannot be decoded.
 """
 
+import bz2
 import lzma
 import plistlib
 import struct
@@ -17,7 +18,7 @@ import zlib
 
 SECTOR = 512
 TYPES = {0: "zero", 1: "raw", 2: "ignore", 0x80000005: "zlib",
-         0x80000008: "xz"}
+         0x80000006: "bzip2", 0x80000008: "xz"}
 
 
 def require(condition, message):
@@ -63,6 +64,8 @@ def decode_table(image, data, sectors_total, fork_length):
                 decoded = stored
             elif kind == 0x80000005:
                 decoded = zlib.decompress(stored)
+            elif kind == 0x80000006:
+                decoded = bz2.decompress(stored)
             elif kind == 0x80000008:
                 decoded = lzma.decompress(stored, lzma.FORMAT_XZ)
             else:

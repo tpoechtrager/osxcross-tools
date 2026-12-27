@@ -92,6 +92,48 @@ bool decodeBzip2(const uint8_t *in, size_t inSize, uint8_t *out,
   }
 }
 
+bool encodeBzip2(int blockSize, const uint8_t *in, size_t inSize,
+                 std::vector<uint8_t> &out, std::string &error) {
+  out.clear();
+
+  if (blockSize < 1 || blockSize > 9) {
+    error = "invalid bzip2 block size";
+    return false;
+  }
+
+  // The bound of libbz2: 1% more than the input and 600 bytes.
+  const uint64_t capacity = static_cast<uint64_t>(inSize) + inSize / 100 + 600;
+
+  if (capacity > UINT_MAX) {
+    error = "bzip2 buffer too large";
+    return false;
+  }
+
+  out.resize(static_cast<size_t>(capacity));
+  unsigned outSize = static_cast<unsigned>(capacity);
+  // libbz2 does not write to the input, but takes it as char *, and refuses a
+  // null pointer for an empty one.
+  static const uint8_t Empty = 0;
+
+  if (inSize == 0)
+    in = &Empty;
+
+  const int result = BZ2_bzBuffToBuffCompress(
+      reinterpret_cast<char *>(out.data()), &outSize,
+      reinterpret_cast<char *>(const_cast<uint8_t *>(in)),
+      static_cast<unsigned>(inSize), blockSize, 0, 0);
+
+  if (result != BZ_OK) {
+    out.clear();
+    error = result == BZ_MEM_ERROR ? "out of memory"
+                                   : "cannot compress with bzip2";
+    return false;
+  }
+
+  out.resize(outSize);
+  return true;
+}
+
 namespace {
 
 // The state of decodeBzip2Stream().

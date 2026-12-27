@@ -14,13 +14,15 @@
 #ifndef OSXCROSS_COMMON_FORMATS_COMPRESS_BZIP2_H
 #define OSXCROSS_COMMON_FORMATS_COMPRESS_BZIP2_H
 
-// A decoder for bzip2 data on top of libbz2, which only bzip2.cpp includes
-// (see third_party/bzip2/README.md). The tools only decode: the blocks of
-// UDIF images, the members of XAR archives and standalone bzip2 files.
+// bzip2 data on top of libbz2, which only bzip2.cpp includes (see
+// third_party/bzip2/README.md): decoding the blocks of UDIF images, the members
+// of XAR archives and standalone bzip2 files, and encoding the blocks of UDIF
+// images.
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "common/formats/compress/sink.h"
 
@@ -35,6 +37,12 @@ namespace compress {
 // unsigned int. Larger lengths fail before any bytes are read or written.
 bool decodeBzip2(const uint8_t *in, size_t inSize, uint8_t *out,
                  size_t outCapacity, size_t &outSize, std::string &error);
+
+// Encodes in[0, inSize) as one bzip2 stream into 'out', with blocks of
+// 'blockSize' times 100000 bytes (1 to 9). The same input gives the same
+// output. 'inSize' must fit in unsigned int, with room for the result.
+bool encodeBzip2(int blockSize, const uint8_t *in, size_t inSize,
+                 std::vector<uint8_t> &out, std::string &error);
 
 // The same for a stream of any size, in pieces: the memory does not depend
 // on the size of the data (libbz2 needs up to 3.7 MB of tables for the block

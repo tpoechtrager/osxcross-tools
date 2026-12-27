@@ -453,6 +453,21 @@ TEST("raw, xz and level 0 disk images") {
   CHECK(raw == expected());
 }
 
+TEST("bzip2 disk images") {
+  harness::requirePython();
+  const SlowSource source;
+  const image::Disk disk = layOut(volume(source), image::LAYOUT_NONE);
+  const Bytes written = write(disk, options(image::UDIF_BZIP2));
+  Bytes raw;
+  // Python's bz2 reads the blocks; the noise does not get smaller.
+  CHECK_CONTAINS(check(written, raw), "types=bzip2,zero,raw,ignore ");
+  CHECK(raw == expected());
+  CHECK(decode(written) == expected());
+  CHECK_EQ(verify(written), image::CHECKSUM_VALID);
+  // bzip2 takes no level and the threads do not matter.
+  CHECK(write(disk, options(image::UDIF_BZIP2, 0, 1)) == written);
+}
+
 TEST("LZFSE disk images") {
   if (!compress::lzfseAvailable())
     SKIP("built without LZFSE");

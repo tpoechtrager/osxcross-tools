@@ -1,5 +1,5 @@
-# Builds libbz2 of bzip2 1.0.8, which xc-sdk-gen uses for the bzip2 blocks of
-# disk images. The Makefile of bzip2 is not used. See README.md.
+# Builds libbz2 of bzip2 1.0.8, which the tools use for the bzip2 blocks of
+# disk images and for bzip2 data. The Makefile of bzip2 is not used. See README.md.
 #
 # The including Makefile sets THIRD_PARTY_OBJ (the directory of the objects),
 # THIRD_PARTY_SRC_ROOT (where the source is unpacked) and CXX before it
@@ -71,8 +71,8 @@ endif
 
 BZIP2_CPPFLAGS := -I$(BZIP2_SRC)
 
-# The library without the bzip2 program. bzlib.c calls the compressor, so its
-# files are needed to link, although xc-sdk-gen only decompresses.
+# The library without the bzip2 program. The compressor writes the blocks of
+# disk images; bzlib.c calls it, so it is needed to link in any case.
 BZIP2_SRCS = \
   blocksort.c bzlib.c compress.c crctable.c decompress.c huffman.c \
   randtable.c
