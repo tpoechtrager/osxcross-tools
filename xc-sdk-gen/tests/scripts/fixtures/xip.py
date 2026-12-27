@@ -444,6 +444,16 @@ def unsafe():
     return t
 
 
+def unsafe_toolchain():
+    """An Xcode with a path of the toolchain that would leave the SDK it is
+    added to."""
+    t = xcode()
+    t.file("Xcode.app/Contents/Developer/Toolchains/"
+           "XcodeDefault.xctoolchain/usr/include/c++/v1/../../../../escape",
+           b"outside")
+    return t
+
+
 def long_link(where):
     """An Xcode with a symbolic link whose target is longer than the tool
     reads: an alias in the SDKs directory, a link inside an SDK, or a link
@@ -582,5 +592,7 @@ def write(directory):
     # A path that leaves the SDK.
     m.add("path-dotdot", "xip", xar(pbzx(cpio(unsafe(), "sorted", 1), 4096)),
           b"")
+    m.add("path-dotdot-toolchain", "xip",
+          xar(pbzx(cpio(unsafe_toolchain(), "sorted", 1), 4096)), b"")
 
     m.close()

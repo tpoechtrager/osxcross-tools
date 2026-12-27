@@ -343,6 +343,9 @@ bool Router::finishTarget(Target &target) {
     entry.gid = source.gid;
     entry.path = target.plan->name + "/" + addition.target;
 
+    if (!isContained(addition.target))
+      return fail("unsafe path in the input: " + source.path);
+
     if (source.type == sdk::ToolchainEntry::DIRECTORY) {
       // An existing directory of the SDK keeps its own mode, as cp does.
       entry.type = archive::TarEntry::DIRECTORY;
