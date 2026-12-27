@@ -70,7 +70,8 @@ public:
       return;
     }
 
-    if (compression == UDIF_RAW || level == 0)
+    // LZFSE has no levels.
+    if (compression == UDIF_RAW || (level == 0 && compression != UDIF_LZFSE))
       return;
 
     bool ok;

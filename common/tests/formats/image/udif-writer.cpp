@@ -419,6 +419,7 @@ TEST("LZFSE disk images") {
   const Bytes written = write(disk, options(image::UDIF_LZFSE));
   CHECK(written.size() < contents().size() / 2);
   CHECK(decode(written) == expected());
+  CHECK(write(disk, options(image::UDIF_LZFSE, 0)) == written);
 }
 
 TEST("a disk image is compressed with zlib unless told otherwise") {

@@ -37,7 +37,7 @@ struct UdifWriterOptions {
 
   // UDIF_ZLIB, UDIF_LZMA, UDIF_LZFSE or UDIF_RAW (see udif.h).
   uint32_t compression;
-  // Of zlib and xz, 0 to 9. 0 stores the blocks raw.
+  // Of zlib and xz, 0 to 9. 0 stores the blocks raw. LZFSE takes no level.
   int level;
   unsigned threads;
   // Called with the bytes of the disk that are done, and all of them.
