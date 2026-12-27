@@ -96,7 +96,15 @@ This writes the `Bom` files to a new directory in `/tmp` and prints their paths:
 /tmp/Example.pkg.boms.eibUv7/Bom
 ```
 
-You have to delete the directory yourself. `pkgutil` does not show the contents of these files.
+You have to delete the directory yourself. `lsbom`, which is built with `pkgutil`, lists such a file:
+
+```sh
+./lsbom /tmp/Example.pkg.boms.eibUv7/Bom
+```
+
+Each line has the path, the mode, the owner and group, and for files and links the size and checksum.  
+It takes the options of Apple's `lsbom`, such as `-s` for the paths only; `--help` lists them.  
+Unlike Apple's tool, it ends with status 1 for a file that it cannot read.
 
 ## Commands for installed packages
 

@@ -1,6 +1,8 @@
 /obj/
 /pkgutil
 /pkgutil.exe
+/lsbom
+/lsbom.exe
 /tests/obj/
 __pycache__/
 /obj-coverage/

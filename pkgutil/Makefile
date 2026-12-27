@@ -1,6 +1,6 @@
 # Builds pkgutil.
 #
-#   make                  builds ./pkgutil
+#   make                  builds ./pkgutil and ./lsbom
 #   make install          installs it into $(DESTDIR)$(PREFIX)/bin
 #   make check            builds and runs the tests (tests/run.sh)
 #   make clean
@@ -63,6 +63,7 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
             $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(CXXFLAGS) \
             $(COMMON_PCH_FLAGS)
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
+LSBOM_OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) lsbom/main.o)
 
 # The libraries of common/, built into common/obj/.
 COMMON_MODULES = formats codesign
@@ -72,7 +73,7 @@ COMMON_PCH = $(PCH)
 include $(COMMON)/library.mk
 
 .PHONY: all install check clean FORCE
-all: $(ROOT)/pkgutil$(EXE)
+all: $(ROOT)/pkgutil$(EXE) $(ROOT)/lsbom$(EXE)
 
 include $(COMMON)/build-info.mk
 
@@ -102,14 +103,21 @@ $(ROOT)/pkgutil$(EXE): $(OBJS) $(COMMON_LIBS) $(OBJ_ROOT)/.link$(EXE)
 	$(Q)$(COMMON_LINK)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
 	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
 
+$(ROOT)/lsbom$(EXE): $(LSBOM_OBJS) $(COMMON_LIBS) $(OBJ_ROOT)/.link$(EXE)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(COMMON_LINK)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(LSBOM_OBJS) \
+	  $(COMMON_LIBS) $(COMMON_LIB_LIBS) $(PLATFORM_LIBS) $(COMMON_LINK_AGAIN)
+
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin
 	cp $(ROOT)/pkgutil$(EXE) $(DESTDIR)$(PREFIX)/bin/pkgutil$(EXE)
+	cp $(ROOT)/lsbom$(EXE) $(DESTDIR)$(PREFIX)/bin/lsbom$(EXE)
 
 check:
 	$(ROOT)/tests/run.sh
 
 clean:
-	rm -rf $(OBJ_ROOT) $(ROOT)/pkgutil $(ROOT)/pkgutil.exe
+	rm -rf $(OBJ_ROOT) $(ROOT)/pkgutil $(ROOT)/pkgutil.exe \
+	  $(ROOT)/lsbom $(ROOT)/lsbom.exe
 
--include $(OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(OBJ)/lsbom/main.d

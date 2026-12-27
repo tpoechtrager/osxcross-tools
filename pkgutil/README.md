@@ -1,7 +1,8 @@
 # pkgutil
 
 `pkgutil` shows what is in a macOS installer package (`.pkg`), checks its signature and unpacks it.  
-It can also build a package again after you changed it.
+It can also build a package again after you changed it.  
+`lsbom`, which is built with it, lists the [bill of materials](docs/commands.md#extracting-the-bill-of-materials) of a package.
 
 It takes the same options as Apple's `pkgutil` and runs on Linux, \*BSD and macOS.
 

@@ -44,7 +44,7 @@ include $(COMMON)/sources.mk
 include $(ROOT)/sources.mk
 
 # The targets, each with a source file of its own: fuzz-<name>.cpp.
-OWN_TARGETS = tool flatten
+OWN_TARGETS = tool flatten bom
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

@@ -7,6 +7,7 @@
 - [Command line](#command-line)
 - [Checking a signature](#checking-a-signature)
 - [Unpacking and listing](#unpacking-and-listing)
+- [lsbom](#lsbom)
 - [Building a package](#building-a-package)
 - [Kinds of packages](#kinds-of-packages)
 - [Options of Apple's pkgutil](#options-of-apples-pkgutil)
@@ -60,7 +61,18 @@
 | Set-user-ID and set-group-ID bits | ❌ | dropped, **no message**, as with Apple's tool |
 | Devices, FIFOs and sockets in a payload | ❌ | the command stops with an error that names the file |
 | `--payload-files` with several packages | ✅ | lists all of them. Apple's tool on macOS 27.3 lists only the first. |
-| `--bom` | ⚠️ | extracts the `Bom` files, their contents cannot be shown |
+| `--bom` | ✅ | extracts the `Bom` files, `lsbom` shows their contents |
+| A file that the package has twice with the same content | ✅ | written once |
+
+## lsbom
+
+| Feature | | Notes |
+|---|---|---|
+| Paths, modes, owners, sizes, checksums | ✅ | |
+| `-s`, `-f`, `-d`, `-l`, `-b`, `-c`, `-m`, `-x`, `--arch`, `-p` | ✅ | |
+| Names of users and groups (`-p U`, `G`, `?`) | ⚠️ | those of the system accounts of macOS; other IDs are `<unknown>` |
+| A file that cannot be read, or that is damaged | ✅ | status 1. Apple's tool ends with 0. |
+| Damaged index of hard links, as Apple's tools write it | ✅ | not read |
 
 ## Building a package
 

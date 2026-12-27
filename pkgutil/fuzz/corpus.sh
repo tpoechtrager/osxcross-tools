@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # corpus.sh <obj> <pkgutil-root>: writes the start corpus of the targets to
-# <obj>/corpus/<target>/. Those of the target flatten are a few trees (see
+# <obj>/corpus/<target>/. Those of the target bom are the Boms of
+# the packages (if pkgutil is built). Those of the target flatten are a few trees (see
 # fuzz-flatten.cpp). Those of the target tool are the installer packages of
 # common/fuzz/pkg-seeds.sh (unsigned, and signed with the test PKI and the
 # test build of productsign), each with every command byte of fuzz-tool.cpp
@@ -15,7 +16,7 @@ work=$obj/corpus-src
 out=$obj/corpus
 
 rm -rf "$work" "$out"
-mkdir -p "$work" "$out/tool" "$out/flatten"
+mkdir -p "$work" "$out/tool" "$out/flatten" "$out/bom"
 
 # Trees: files, directories, symbolic and hard links, modes and times.
 printf '\0\0\1a\5hello\1\3sub\0\1b\0\2\3\4link\1a' \
@@ -42,5 +43,17 @@ for pkg in "$work"/pkgs/*.pkg; do
   done
 done
 
+# Boms: those of the packages.
+for pkg in "$work"/pkgs/*.pkg; do
+  base=$(basename "$pkg" .pkg)
+  rm -rf "$work/x"
+  if "$root/pkgutil" --expand "$pkg" "$work/x" > /dev/null 2>&1; then
+    find "$work/x" -name Bom | while read -r bom; do
+      cp "$bom" "$out/bom/$base-$(echo "$bom" | cksum | cut -d' ' -f1)"
+    done
+  fi
+done
+
+echo "  bom: $(ls "$out/bom" | wc -l) files"
 echo "  tool: $(ls "$out/tool" | wc -l) files"
 echo "  flatten: $(ls "$out/flatten" | wc -l) files"
