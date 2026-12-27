@@ -224,6 +224,27 @@ bool select(const XCFramework &framework, const std::string &name,
   return false;
 }
 
+// The Swift modules that lie next to a library, as -create-xcframework puts
+// them there. A framework has them inside.
+std::vector<std::string> getSwiftModules(const std::string &source,
+                                         const Library &library) {
+  std::vector<std::string> names, modules;
+
+  if (util::endsWith(library.libraryPath, ".framework") ||
+      !util::listDirectory(source, names))
+    return modules;
+
+  std::sort(names.begin(), names.end());
+
+  for (const std::string &name : names) {
+    if (util::endsWith(name, ".swiftmodule") &&
+        util::isDirectory(util::joinPath(source, name)))
+      modules.push_back(name);
+  }
+
+  return modules;
+}
+
 bool getFiles(const std::string &dir, const Library &library,
               const std::string &products, std::vector<File> &files,
               std::string &error) {
@@ -233,6 +254,12 @@ bool getFiles(const std::string &dir, const Library &library,
   if (!addFiles(util::joinPath(source, library.libraryPath),
                 util::joinPath(products, library.libraryPath), files, error))
     return false;
+
+  for (const std::string &module : getSwiftModules(source, library)) {
+    if (!addFiles(util::joinPath(source, module),
+                  util::joinPath(products, module), files, error))
+      return false;
+  }
 
   if (!library.headersPath.empty() &&
       !addFiles(util::joinPath(source, library.headersPath),
@@ -264,6 +291,10 @@ bool process(const std::string &dir, const std::string &identifier,
 
     // A framework of an earlier build may have files that are gone now.
     util::removeTree(util::joinPath(products, library.libraryPath));
+
+    for (const std::string &module :
+         getSwiftModules(util::joinPath(dir, identifier), library))
+      util::removeTree(util::joinPath(products, module));
 
     for (const File &file : files) {
       util::removeTree(file.to);

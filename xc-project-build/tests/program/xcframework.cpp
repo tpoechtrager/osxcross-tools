@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #include "common/base/platform/tree.h"
+#include "common/base/util/file.h"
 #include "harness/program.h"
 #include "harness/toolchain.h"
 #include "harness/xcframework.h"
@@ -225,4 +226,32 @@ TEST("a Mac Catalyst build takes the libraries of Mac Catalyst") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.out, "--library-identifier ios-arm64-maccatalyst");
   CHECK_CONTAINS(result.out, "/Build/Products/Debug-maccatalyst/");
+}
+
+// Xcode 27.3 takes every .swiftmodule directory next to a library.
+TEST("a build takes the Swift modules of a library in an XCFramework") {
+  const std::string project = writeProject();
+  const std::string dir =
+      project + "/Libs/Greet.xcframework/macos-arm64_x86_64/";
+  const std::string file = "Greet.swiftmodule/arm64-apple-macos.swiftinterface";
+  REQUIRE(util::makeDirectories(dir + "Greet.swiftmodule/Project"));
+  REQUIRE(ut::writeFile(dir + file, "// interface\n"));
+  REQUIRE(ut::writeFile(dir + "Greet.swiftmodule/Project/a.swiftsourceinfo",
+                        "info\n"));
+  const std::vector<std::string> args = {"-scheme", "App", "ARCHS=arm64"};
+  ut::RunResult result = build(project, args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const std::string products = ut::tmpDir() + "/dd/Build/Products/Debug/";
+  CHECK(util::isRegularFile(products + file));
+  CHECK(util::isRegularFile(
+      products + "Greet.swiftmodule/Project/a.swiftsourceinfo"));
+
+  // A file that the XCFramework no longer has goes away.
+  REQUIRE(util::removeTree(dir + "Greet.swiftmodule/Project"));
+  REQUIRE(ut::writeFile(dir + file, "// changed\n"));
+  result = build(project, args);
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(result.out, "ProcessXCFramework");
+  CHECK(!util::pathExists(products + "Greet.swiftmodule/Project"));
 }

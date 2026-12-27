@@ -65,8 +65,9 @@ struct File {
 };
 
 // The files of the chosen library in dir that a build puts into the directory
-// of the products: the library or framework, the headers below include/ and
-// the debug symbols. False with a message if they cannot be listed.
+// of the products: the library or framework, the Swift modules next to a
+// library, the headers below include/ and the debug symbols. False with a
+// message if they cannot be listed.
 bool getFiles(const std::string &dir, const Library &library,
               const std::string &products, std::vector<File> &files,
               std::string &error);

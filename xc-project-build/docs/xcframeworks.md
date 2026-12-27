@@ -9,7 +9,8 @@ Add the XCFramework to the frameworks or embed phase of a target, as in Xcode.
 The build takes the library for the platform and variant (such as the iOS simulator) of the target.
 
 - The library or framework is copied into the directory of the products, its headers into `include/`  
-  there, and its debug symbols next to it.
+  there, and its debug symbols next to it. The `.swiftmodule` directories next to a library are  
+  copied with it, so that Swift targets can import it.
 - Frameworks and dynamic libraries in an embed phase go into the app and are signed there.
 - Without a library for the platform, the build stops with an error.
 - A library without one of the architectures of the build gives a note.  
