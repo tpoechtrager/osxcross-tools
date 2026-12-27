@@ -1244,9 +1244,7 @@ struct Planner {
 
   std::string getBridgingHeader(const settings::Table &archTable) const {
     const std::string header = archTable.get("SWIFT_OBJC_BRIDGING_HEADER");
-    return header.empty() || header[0] == '/'
-               ? header
-               : util::joinPath(archTable.get("SRCROOT"), header);
+    return header.empty() ? header : getSourcePath(header);
   }
 
   // The files that swiftc writes for a module have these names, next to the

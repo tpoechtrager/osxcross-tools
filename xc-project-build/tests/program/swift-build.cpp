@@ -778,6 +778,9 @@ TEST("a script writes the bridging header") {
   // it, Xcode 27.3 does not find the header either.
   for (const bool before : {true, false}) {
     ut::Context context(before ? "before" : "after");
+    // Xcode compares the paths without "." and "..".
+    const char *const file =
+        "./build/swift.build/Debug/mixed.build/x/../DerivedSources/b.h";
     const std::string dir = harness::copyProject("swift");
     const std::string project = dir + "/swift.xcodeproj/project.pbxproj";
     const std::string sources = "EE2A4100E7AABA0FC4D930DE,";
@@ -792,7 +795,7 @@ TEST("a script writes the bridging header") {
          "shellScript = \"touch \\\"$SCRIPT_OUTPUT_FILE_0\\\"\";};\n"
          "\t\tEE2A4100E7AABA0FC4D930DE = {");
     Args args = DebugArm64;
-    args.push_back("SWIFT_OBJC_BRIDGING_HEADER=$(DERIVED_FILE_DIR)/b.h");
+    args.push_back(std::string("SWIFT_OBJC_BRIDGING_HEADER=") + file);
     const ut::RunResult result = build(dir, "mixed", args);
 
     if (before) {
