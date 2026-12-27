@@ -33,10 +33,12 @@
 #include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
+#include "plan/interface-builder.h"
 #include "plan/analyze.h"
 #include "plan/build-rules.h"
 #include "plan/legacy.h"
 #include "plan/lex-yacc.h"
+#include "plan/paths.h"
 #include "plan/link-libraries.h"
 #include "plan/program.h"
 #include "plan/resources.h"
@@ -214,12 +216,6 @@ std::string getSuffix(const std::string &path) {
   return dot == std::string::npos ? std::string() : name.substr(dot + 1);
 }
 
-std::string getStem(const std::string &path) {
-  const std::string name = util::getBaseName(path);
-  const size_t dot = name.rfind('.');
-  return dot == std::string::npos ? name : name.substr(0, dot);
-}
-
 // The language of Swift sources, which clang does not compile.
 const char *const Swift = "swift";
 
@@ -389,6 +385,18 @@ struct Planner {
   std::set<std::string> missingPrograms;
   // Folders of the product that something is copied into.
   std::set<std::string> usedDirs;
+  // The program for interface files, looked up once.
+  ExternalProgram interfaceProgram;
+  bool interfaceProgramKnown = false;
+  // The interface files that are compiled.
+  std::set<std::string> compiledInterfaces;
+  // The compiled storyboards, which one step links, and their steps.
+  std::vector<InterfaceFile> storyboards;
+  std::vector<Step> storyboardSteps;
+  // Where the link belongs: after the last Resources phase with storyboards.
+  size_t storyboardPosition = 0;
+  // The partial Info.plist files of the compiled interface files.
+  std::vector<std::string> interfacePlists;
   // The module maps in the directory of intermediate files.
   std::vector<std::string> moduleMaps;
   SwiftUnderlyingModule swiftModule;
@@ -2491,7 +2499,208 @@ struct Planner {
     step.outputs.push_back(appIconPlist);
   }
 
-  void copyResources(const project::BuildPhase &phase) {
+  static bool isInterfaceType(const std::string &type) {
+    return type == "file.xib" || type == "file.storyboard";
+  }
+
+  // The program that compiles interface files; OFF unless the user asked for
+  // one. Each problem is reported once.
+  const ExternalProgram &getInterfaceProgram() {
+    if (interfaceProgramKnown || !context.external)
+      return interfaceProgram;
+
+    interfaceProgramKnown = true;
+    std::vector<std::string> notes;
+    interfaceProgram =
+        context.external->find(InterfaceBuilderTool, table, notes);
+    const std::string tool = InterfaceBuilderTool.name;
+
+    if (interfaceProgram.status == ExternalProgram::NOT_FOUND)
+      notes.push_back("note: no '" + tool + "' found; one with Apple's "
+                      "command line would be used (xcrun, PATH or " +
+                      InterfaceBuilderTool.setting + ")");
+
+    for (const std::string &note : notes) {
+      if (context.external->isFirstTime(note))
+        warn(note);
+    }
+
+    if (interfaceProgram.status == ExternalProgram::INVALID)
+      addError(InterfaceBuilderTool.setting, interfaceProgram.error);
+
+    return interfaceProgram;
+  }
+
+  // Whether the Copy Bundle Resources phase compiles interface files. Another
+  // platform than those with a known command line gets a note.
+  bool compilesInterfaces() {
+    const ExternalProgram::Status status = getInterfaceProgram().status;
+
+    if (status != ExternalProgram::FOUND)
+      return false;
+
+    if (hasInterfaceCompiler(table))
+      return true;
+
+    const std::string note = "note: interface files are not compiled for " +
+                             table.get("PLATFORM_NAME");
+
+    if (context.external->isFirstTime(note))
+      warn(note);
+
+    return false;
+  }
+
+  // What the warning about a copied interface file says about a program that
+  // the user could ask for.
+  std::string getInterfaceHint() {
+    if (!context.external || getInterfaceProgram().status !=
+                                 ExternalProgram::OFF ||
+        !hasInterfaceCompiler(table))
+      return std::string();
+
+    const std::string path =
+        context.external->findAvailable(InterfaceBuilderTool, table);
+
+    if (path.empty())
+      return std::string();
+
+    return std::string("; to compile it with '") + path + "', set " +
+           InterfaceBuilderTool.setting + " or " + ExternalToolsSetting +
+           "=YES";
+  }
+
+  // Whether a build rule takes a file from the compiler for resources.
+  bool hasResourceRule(const std::string &id) const {
+    const auto ref = project.fileReferences.find(id);
+
+    if (ref == project.fileReferences.end())
+      return false;
+
+    const std::string path = getPath(project, table, id);
+    const project::BuildRule *rule = findBuildRule(getType(ref->second), path);
+    return findScriptRule(ref->second, path) || (rule && !selectsClang(*rule));
+  }
+
+  static std::string getLproj(const std::string &path) {
+    const std::string dir = util::getBaseName(util::getDirName(path));
+    return getSuffix(dir) == "lproj" ? dir : std::string();
+  }
+
+  // Compiles the interface files among the files of one build file, which are
+  // those of a localized group or one file. Returns the ids of the files that
+  // need no copy: the compiled ones and the .strings files that go to the
+  // compiler.
+  std::set<std::string>
+  compileInterfaces(const std::vector<std::string> &ids) {
+    std::set<std::string> taken;
+    std::vector<std::pair<std::string, InterfaceFile>> found; // id, file
+    // Folder and name without suffix of each interface file of the group.
+    std::set<std::string> interfaces;
+
+    for (const std::string &id : ids) {
+      const auto ref = project.fileReferences.find(id);
+
+      if (ref == project.fileReferences.end() ||
+          !isInterfaceType(getType(ref->second)) || hasResourceRule(id) ||
+          !compilesInterfaces())
+        continue;
+
+      InterfaceFile file;
+      file.source = getPath(project, table, id);
+
+      if (file.source.empty())
+        continue;
+
+      file.lproj = getLproj(file.source);
+      file.storyboard = getType(ref->second) == "file.storyboard";
+      interfaces.insert(file.lproj + "/" + getStem(file.source));
+      found.push_back(std::make_pair(id, file));
+    }
+
+    for (auto &entry : found) {
+      InterfaceFile &file = entry.second;
+      taken.insert(entry.first);
+
+      // Only a file in Base.lproj is localized with strings.
+      for (const std::string &id : ids) {
+        const std::string path = getPath(project, table, id);
+        const std::string lproj = getLproj(path);
+
+        if (file.lproj != "Base.lproj" || lproj.empty() ||
+            lproj == "Base.lproj" || getSuffix(path) != "strings" ||
+            getStem(path) != getStem(file.source) ||
+            interfaces.count(lproj + "/" + getStem(path)) ||
+            hasResourceRule(id))
+          continue;
+
+        file.strings.push_back(
+            std::make_pair(lproj.substr(0, lproj.size() - 6), path));
+        taken.insert(id);
+      }
+
+      if (compiledInterfaces.insert(file.source).second)
+        addInterfaceSteps(file);
+    }
+
+    return taken;
+  }
+
+  void addInterfaceSteps(const InterfaceFile &file) {
+    const std::string folder =
+        util::joinPath(table.get("TARGET_BUILD_DIR"),
+                       table.get("UNLOCALIZED_RESOURCES_FOLDER_PATH"));
+    makeLayoutDir(folder);
+    usedDirs.insert(folder);
+    const Step step =
+        planInterfaceCompile(file, table, getInterfaceProgram(), folder);
+    steps.push_back(step);
+    interfacePlists.push_back(step.external.scratch + "/PartialInfo.plist");
+
+    if (file.storyboard) {
+      storyboards.push_back(file);
+      storyboardSteps.push_back(step);
+      storyboardPosition = steps.size();
+    }
+  }
+
+  // All storyboards of a target are linked at once, after their Resources
+  // phases, so that a script after them sees the result.
+  void linkStoryboards(const std::vector<const project::BuildPhase *> &phases) {
+    if (storyboards.empty())
+      return;
+
+    const std::string folder =
+        util::joinPath(table.get("TARGET_BUILD_DIR"),
+                       table.get("UNLOCALIZED_RESOURCES_FOLDER_PATH"));
+    const Step link = planStoryboardLink(storyboards, storyboardSteps, table,
+                                         getInterfaceProgram(), folder);
+    steps.insert(steps.begin() + static_cast<long>(storyboardPosition), link);
+
+    // A script between Resources phases with storyboards would see none.
+    bool first = false, script = false;
+
+    for (const project::BuildPhase *phase : phases) {
+      if (!runsInThisBuild(*phase))
+        continue;
+
+      if (phase->type == project::SHELL_SCRIPT) {
+        script = first;
+      } else if (phase->type == project::RESOURCES && hasStoryboard(*phase)) {
+        if (script) {
+          addError("storyboards", "the storyboards of the target '" +
+                                      target.name + "' are in Resources "
+                                      "phases with a script phase between "
+                                      "them; they are linked at once");
+          return;
+        }
+
+        first = true;
+      }
+    }
+  }
+
+  bool hasStoryboard(const project::BuildPhase &phase) const {
     for (const std::string &fileID : phase.files) {
       const project::BuildFile *file = findBuildFile(fileID);
 
@@ -2499,6 +2708,81 @@ struct Planner {
         continue;
 
       for (const std::string &id : getFiles(file->fileRef)) {
+        const std::string path = getPath(project, table, id);
+
+        if (std::any_of(storyboards.begin(), storyboards.end(),
+                        [&path](const InterfaceFile &storyboard) {
+                          return storyboard.source == path;
+                        }))
+          return true;
+      }
+    }
+
+    return false;
+  }
+
+  void warnOfExternalProgram() {
+    if (compiledInterfaces.empty())
+      return;
+
+    const ExternalProgram &program = getInterfaceProgram();
+    std::string ignored;
+
+    for (const std::string &name : getIgnoredInterfaceSettings(table))
+      ignored += (ignored.empty() ? "" : ", ") + name;
+
+    if (!ignored.empty())
+      warn("warning: the build settings " + ignored +
+           " are not passed to '" + program.path + "'" + getWhere());
+
+    const size_t count = compiledInterfaces.size();
+    warn("warning: using the external program '" + program.path + "' for " +
+         std::to_string(count) + (count == 1 ? " file" : " files") +
+         "; xc-project-build checks only that its outputs exist and have the "
+         "expected type" +
+         getWhere());
+  }
+
+  // Two steps that write one file of an external program, or one of it and a
+  // copy, would leave one of the two.
+  void checkExternalOutputs() {
+    std::map<std::string, const Step *> writers;
+    std::vector<std::string> conflicts;
+
+    for (const Step &step : steps) {
+      if (step.kind == "MkDir" || step.kind == "CreateBuildDirectory")
+        continue;
+
+      for (const std::string &path : step.outputs) {
+        const auto other = writers.emplace(path, &step);
+
+        if (!other.second && (!step.external.scratch.empty() ||
+                              !other.first->second->external.scratch.empty()))
+          conflicts.push_back("Multiple commands produce '" + path + "': '" +
+                              other.first->second->kind + " " +
+                              other.first->second->title + "' and '" +
+                              step.kind + " " + step.title + "'");
+      }
+    }
+
+    for (const std::string &conflict : conflicts)
+      addError("outputs", conflict);
+  }
+
+  void copyResources(const project::BuildPhase &phase) {
+    for (const std::string &fileID : phase.files) {
+      const project::BuildFile *file = findBuildFile(fileID);
+
+      if (!file)
+        continue;
+
+      const std::vector<std::string> ids = getFiles(file->fileRef);
+      const std::set<std::string> compiled = compileInterfaces(ids);
+
+      for (const std::string &id : ids) {
+        if (compiled.count(id))
+          continue;
+
         auto ref = project.fileReferences.find(id);
         const std::string path = getPath(project, table, id);
         const project::BuildRule *rule =
@@ -2899,6 +3183,11 @@ struct Planner {
     if (!appIconPlist.empty()) {
       append(c, {"-additionalcontentfile", appIconPlist});
       step.inputs.push_back(appIconPlist);
+    }
+
+    for (const std::string &partial : interfacePlists) {
+      append(c, {"-interfacecontentfile", partial});
+      step.inputs.push_back(partial);
     }
 
     append(c, {"-o", output});
@@ -3921,6 +4210,11 @@ struct Planner {
           continue;
         }
 
+        const bool interface = !sources && isInterfaceType(type);
+
+        if (interface && compilesInterfaces())
+          continue;
+
         if (needsOtherTool(type) || suffix == "icon" ||
             suffix == "rcproject") {
           std::string how =
@@ -3931,6 +4225,9 @@ struct Planner {
             how = "only the app icon '" +
                   table.get("ASSETCATALOG_COMPILER_APPICON_NAME") +
                   "' is taken from it, and it is copied as it is";
+
+          if (interface)
+            how += getInterfaceHint();
 
           warn("warning: " + path + ": " + type + " is not compiled, " + how +
                where);
@@ -4430,6 +4727,8 @@ struct Planner {
       }
     }
 
+    linkStoryboards(phases);
+    warnOfExternalProgram();
     copyModuleMaps();
     processInfoPlist();
 
@@ -4443,6 +4742,7 @@ struct Planner {
     }
 
     moveModuleMaps();
+    checkExternalOutputs();
     addHeaderInputs();
     checkSwiftHeaderPath();
     checkSwiftHeaders();

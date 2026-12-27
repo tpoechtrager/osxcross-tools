@@ -18,6 +18,7 @@
 // The programs that steps run: those that xcrun finds, or those that a
 // build setting such as CC or SWIFT_EXEC names.
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -37,8 +38,15 @@ struct Program {
 bool findProgram(const std::string &value, const std::string &root,
                  const std::string &tool, Program &program);
 
-// The first executable file of that name in PATH; empty if there is none.
-std::string findInPath(const std::string &name);
+// The entries of PATH, also the empty ones.
+std::vector<std::string> getPathEntries();
+
+// The first executable file of that name in PATH, of those that accept takes
+// with their PATH entry; empty if there is none.
+std::string findInPath(
+    const std::string &name,
+    const std::function<bool(const std::string &dir, const std::string &file)>
+        &accept = nullptr);
 
 } // namespace plan
 

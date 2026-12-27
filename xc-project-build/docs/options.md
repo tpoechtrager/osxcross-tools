@@ -105,6 +105,7 @@ Run the build if the project has sources that scripts generate.
 | Variable | Effect |
 |---|---|
 | `CODESIGN=<path>` (extension) | Use this `codesign` instead of the one in `PATH`. |
+| `OSXCROSS_TOOLS_XC_PROJECT_BUILD_EXTERNAL_TOOLS=YES` or `NO` (extension) | Compile [interface files](external-tools.md) with an installed `ibtool`, or never. Also a build setting; the command line wins. |
 | `OSXCROSS_TOOLS_XC_PROJECT_BUILD_PROVISIONING_PROFILES=<paths>` (extension) | More [provisioning profiles](signing.md#provisioning-profiles). |
 | `OSXCROSS_TOOLS_XC_PROJECT_BUILD_TIMESTAMP=none` (extension) | Sign without a timestamp from Apple in an export. |
 | `PRODUCTBUILD=<path>` (extension) | Use this `productbuild` for a [macOS package](exporting.md). |

@@ -31,8 +31,11 @@ ut::RunResult runProgram(const std::vector<std::string> &args,
                                                       : program);
   command.insert(command.end(), args.begin(), args.end());
 
+  // No program of the host is used for files that xc-project-build does not
+  // compile.
   std::vector<std::string> environment = {
-      "PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir(), "USER=tester"};
+      "PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir(), "USER=tester",
+      "OSXCROSS_TOOLS_XC_PROJECT_BUILD_EXTERNAL_TOOLS=NO"};
 
   // The sanitizers of the test build report through the same variables.
   for (const char *name : {"ASAN_OPTIONS", "UBSAN_OPTIONS"}) {

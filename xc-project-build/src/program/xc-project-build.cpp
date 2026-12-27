@@ -38,8 +38,10 @@
 #include "exporting/export.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
+#include "plan/external-tools.h"
 #include "plan/legacy.h"
 #include "plan/plan.h"
+#include "plan/program.h"
 #include "program/compile-commands.h"
 #include "program/info.h"
 #include "program/list.h"
@@ -178,27 +180,8 @@ std::string getProgramPath(const std::string &argv0) {
   if (argv0.find('/') != std::string::npos)
     return resolveProgramPath(argv0);
 
-  const char *path = getenv("PATH");
-  const std::string list = path ? path : "";
-  size_t start = 0;
-
-  while (start <= list.size()) {
-    size_t end = list.find(':', start);
-
-    if (end == std::string::npos)
-      end = list.size();
-
-    const std::string dir = end > start ? list.substr(start, end - start)
-                                        : ".";
-    const std::string candidate = util::joinPath(dir, argv0);
-
-    if (util::isExecutable(candidate) && util::isRegularFile(candidate))
-      return resolveProgramPath(candidate);
-
-    start = end + 1;
-  }
-
-  return argv0;
+  const std::string found = plan::findInPath(argv0);
+  return found.empty() ? argv0 : resolveProgramPath(found);
 }
 
 // An argument as the invocation line shows it: in double quotes, with a
@@ -727,6 +710,7 @@ signing::Provider makeProvider(const Options &options, bool identities) {
 bool makeTargets(const project::Container &container,
                  const Selection &selection, int jobs,
                  signing::Provider &provider,
+                 plan::ExternalTools &external,
                  std::vector<exec::Target> &targets) {
   std::vector<graph::Root> roots;
 
@@ -819,6 +803,7 @@ bool makeTargets(const project::Container &container,
   plan::BuildContext context;
   context.jobs = jobs;
   context.signing = &provider;
+  context.external = &external;
   context.moduleInBuild = std::any_of(
       nodeSettings.begin(), nodeSettings.end(),
       [](const build::TargetSettings &settings) {
@@ -1110,7 +1095,9 @@ int dryRun(const Options &options, const project::Container &container,
   // No keys are read for a dry run.
   signing::Provider provider = makeProvider(options, /*identities=*/false);
 
-  if (!makeTargets(container, selection, getJobs(options), provider,
+  plan::ExternalTools external(/*enabled=*/true);
+
+  if (!makeTargets(container, selection, getJobs(options), provider, external,
                    targets) ||
       !writeCompileCommands(options, targets, commands))
     return FAILED;
@@ -1255,6 +1242,12 @@ int runActions(const Options &options, const project::Container &container,
                              return action != "clean";
                            }));
 
+  // clean alone looks for no external program.
+  plan::ExternalTools external(std::any_of(actions.begin(), actions.end(),
+                                           [](const std::string &action) {
+                                             return action != "clean";
+                                           }));
+
   for (const std::string &action : actions) {
     std::string error;
     SchemeActionOptions actionOptions;
@@ -1273,7 +1266,7 @@ int runActions(const Options &options, const project::Container &container,
     // lists.
     if (targets.empty() &&
         !makeTargets(container, selection, execOptions.jobs, provider,
-                     targets))
+                     external, targets))
       return FAILED;
 
     if (action == "clean") {
@@ -1416,6 +1409,10 @@ int run(int argc, char **argv) {
     printHelp(std::cerr, getOwnName(argv[0]));
     return USAGE_ERROR;
   }
+
+  const std::string programPath = getProgramPath(argv[0]);
+
+  if (programPath.find('/') != std::string::npos)
 
   if (options.version) {
     std::cout << util::formatBuildInfo(ProgramName);

@@ -49,7 +49,8 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | String catalogs (`.xcstrings`) | ✅ | |
 | App icon of an asset catalog, macOS | ✅ | as `.icns` file, without `Assets.car` |
 | App icon of an asset catalog, iOS and iPadOS | ⚠️ | as PNG files of 60, 76 and 83.5 points, without `Assets.car`. A set with only one large image gives a warning. Not tested on a device. |
-| Other content of asset catalogs (`.xcassets`), storyboards, `.xib` | ❌ | copied, not compiled, with a warning. The app cannot use them. |
+| Storyboards, `.xib` | ⚠️ | only with an installed `ibtool`, see [Interface files](external-tools.md), otherwise copied with a warning. No free `ibtool` has been tried. |
+| Other content of asset catalogs (`.xcassets`) | ❌ | copied, not compiled, with a warning. The app cannot use them. |
 | Core Data models, intent definitions, Core ML models, `.scnassets` | ❌ | the same. In *Compile Sources*, they are left out with a warning. |
 | Icon Composer icons (`.icon`), Reality Composer projects (`.rcproject`) | ❌ | copied, not compiled, with a warning |
 

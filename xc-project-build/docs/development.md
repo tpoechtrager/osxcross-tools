@@ -38,6 +38,7 @@ and that a failed build did not replace is left alone.
 - A Swift compile that failed or was interrupted loses the build record of the driver (`.priors`).  
   The driver would otherwise keep objects that are only half written.
 - The compile step of Swift fails if `swiftc` does not write one of its outputs or the dependency file.
+- The results of an [`ibtool`](external-tools.md) are listed in `<step directory>.published`, and only those files are removed.
 - `-jobs` is in the arguments of `swiftc`, but does not count as a change.
 - A target is signed again if any of its steps ran.
 - Copies of embedded frameworks run in every build.

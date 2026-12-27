@@ -31,6 +31,8 @@
 #include "exec/build-directory.h"
 #include "exec/install.h"
 #include "exec/builtin.h"
+#include "exec/external.h"
+#include "plan/paths.h"
 #include "exec/script-tools.h"
 #include "exec/state.h"
 #include "exec/swift.h"
@@ -49,21 +51,6 @@ std::string digest(const std::vector<std::string> &parts) {
   }
 
   return util::toHex(util::toBytes(crypto::md5(text)));
-}
-
-// If path is dir or in it.
-bool isIn(const std::string &path, const std::string &dir) {
-  return path == dir || util::startsWith(path, dir + "/");
-}
-
-// If path is in dir and no link lies between them.
-bool isReallyIn(const std::string &path, const std::string &dir) {
-  if (dir.empty() || path == dir || !isIn(path, dir))
-    return false;
-
-  const std::string parent = util::getDirName(path);
-  return util::getRealPath(parent) ==
-         util::getRealPath(dir) + parent.substr(dir.size());
 }
 
 // If path itself is a directory, not a link to one.
@@ -318,7 +305,7 @@ Outputs getModuleFiles(const Target &target) {
       continue;
 
     for (const std::string &path : step.outputs) {
-      if ((bundle.empty() || !isIn(path, bundle)) &&
+      if ((bundle.empty() || !plan::isIn(path, bundle)) &&
           (!xcframework || path.find(".swiftmodule/") != std::string::npos))
         files[path] = true;
     }
@@ -413,6 +400,9 @@ bool startStep(const plan::Step &step, const Target &target,
 
   environment.insert(environment.end(), step.environment.begin(),
                      step.environment.end());
+
+  if (!step.external.scratch.empty())
+    environment.push_back("PATH=" + step.external.searchPath);
 
   if (runsScript(step))
     addScriptTools(environment);
@@ -564,6 +554,14 @@ public:
 
         if (!ok)
           output += "error: the command did not write " + missing + "\n";
+      }
+
+      if (ok && !nodes[entry.node].step->external.scratch.empty()) {
+        std::string error;
+        ok = finishExternalRun(*nodes[entry.node].step, error);
+
+        if (!ok)
+          output += "error: " + error + "\n";
       }
 
       // Only a linked image has load commands.
@@ -758,8 +756,12 @@ private:
     std::set<std::string> current;
 
     for (const Node &node : nodes) {
-      if (node.step && !makesDirectory(*node.step))
-        current.insert(node.step->outputs.begin(), node.step->outputs.end());
+      if (!node.step || makesDirectory(*node.step))
+        continue;
+
+      current.insert(node.step->outputs.begin(), node.step->outputs.end());
+      const std::vector<std::string> published = getPublishedFiles(*node.step);
+      current.insert(published.begin(), published.end());
     }
 
     for (size_t t = 0; t < targets.size(); ++t) {
@@ -774,14 +776,13 @@ private:
             continue;
 
           for (const std::string &path : step.outputs) {
-            if (path != bundle && isIn(path, bundle))
+            if (path != bundle && plan::isIn(path, bundle) &&
+                !isProduct(step, path))
               files[path] = writesFiles(step);
           }
         }
 
-        updateOutputs(t, digest({targets[t].projectName, targets[t].name,
-                                 bundle}),
-                      {bundle}, current, files);
+        updateOutputs(t, getBundleKey(targets[t]), {bundle}, current, files);
       }
 
       updateOutputs(t, getModuleKey(targets[t]),
@@ -835,8 +836,10 @@ private:
         out << "note: Removed stale file '" << path << "'" << std::endl;
       }
 
-      if (output.second)
+      if (output.second) {
         removeEmptyModule(path);
+        removeEmptyProductDirs(path);
+      }
     }
 
     if (state.getOutputs(key) != kept) {
@@ -875,6 +878,35 @@ private:
       checkState(statePath, getState(node.target)
                                 .addOutputs(statePath, place.first, files));
     }
+
+    if (!finished || getBundle(targets[node.target]).empty())
+      return;
+
+    Outputs published;
+
+    for (const std::string &path : getPublishedFiles(*node.step))
+      published[path] = true;
+
+    if (!published.empty())
+      checkState(statePath,
+                 getState(node.target)
+                     .addOutputs(statePath, getBundleKey(targets[node.target]),
+                                 published));
+  }
+
+  static std::string getBundleKey(const Target &target) {
+    return digest({target.projectName, target.name, getBundle(target)});
+  }
+
+  // Whether path is a product that a step publishes, which can be a
+  // directory; its files are in the state instead.
+  static bool isProduct(const plan::Step &step, const std::string &path) {
+    for (const plan::ExternalProduct &product : step.external.products) {
+      if (product.path == path)
+        return true;
+    }
+
+    return false;
   }
 
   static bool isStale(const std::string &path,
@@ -892,7 +924,7 @@ private:
 
     // A step can make a file in it, or copy a directory around it.
     for (const std::string &output : current) {
-      if (isIn(output, path) || isIn(path, output))
+      if (plan::isIn(output, path) || plan::isIn(path, output))
         return false;
     }
 
@@ -901,7 +933,7 @@ private:
                          // Without access to the file, removing it fails, and
                          // the next build tries it again.
                          return found ? isReallyIn(path, dir)
-                                      : isIn(path, dir);
+                                      : plan::isIn(path, dir);
                        });
   }
 
@@ -1073,6 +1105,9 @@ private:
         return true;
     }
 
+    if (!hasPublishedFiles(step))
+      return true;
+
     if (step.afterChanges && targetRan[node.target])
       return true;
 
@@ -1135,7 +1170,7 @@ private:
     for (const std::string &path : files) {
       if (util::pathExists(path) &&
           (!isReallyIn(path, dir) ||
-           (isIn(path, objRoot) && !isReallyIn(path, objRoot)))) {
+           (plan::isIn(path, objRoot) && !isReallyIn(path, objRoot)))) {
         error = "'" + path + "' is in the way, and not in the build directory";
         return false;
       }
@@ -1187,9 +1222,15 @@ private:
     if (!node.step->always || !node.step->outputs.empty())
       setTargetRan(node.target, index + 1);
 
-    return usable ||
-           removeOutputs(*node.step,
-                         targets[node.target].table.get("OBJROOT"), error);
+    if (!usable &&
+        !removeOutputs(*node.step, targets[node.target].table.get("OBJROOT"),
+                       error))
+      return false;
+
+    return node.step->external.scratch.empty() ||
+           prepareExternalRun(
+               *node.step,
+               targets[node.target].table.get("TARGET_TEMP_DIR"), error);
   }
 
   std::string getLine(const Node &node) const {
@@ -1245,7 +1286,7 @@ private:
         continue;
 
       for (auto &input : node.inputs) {
-        if (isIn(input.first, changed))
+        if (plan::isIn(input.first, changed))
           input.second = getInputState(*node.step, input.first);
       }
 
@@ -1492,7 +1533,7 @@ bool cleanBuild(const std::vector<Target> &targets,
         bool own = written.count(path) != 0;
 
         for (const std::string &dir : ownDirs)
-          own = own || isIn(path, dir);
+          own = own || plan::isIn(path, dir);
 
         if (!own)
           sources.add(path);
@@ -1557,7 +1598,7 @@ bool cleanBuild(const std::vector<Target> &targets,
     const std::string real = util::getRealPath(util::getDirName(path));
     return std::any_of(
         buildDirs.begin(), buildDirs.end(),
-        [&real](const std::string &dir) { return isIn(real, dir); });
+        [&real](const std::string &dir) { return plan::isIn(real, dir); });
   };
 
   for (const Target &target : targets) {
@@ -1622,7 +1663,7 @@ bool cleanBuild(const std::vector<Target> &targets,
       bool inBuildDir = false;
 
       for (const std::string &dir : buildDirs) {
-        if (real == dir || !isIn(real, dir))
+        if (real == dir || !plan::isIn(real, dir))
           continue;
 
         if (sources.has(real)) {
@@ -1639,7 +1680,7 @@ bool cleanBuild(const std::vector<Target> &targets,
         continue;
 
       for (const auto &dir : unmarked) {
-        if (real != dir.first && isIn(real, dir.first)) {
+        if (real != dir.first && plan::isIn(real, dir.first)) {
           error = notCreatedError(dir.second);
           return false;
         }

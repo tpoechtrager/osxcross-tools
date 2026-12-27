@@ -129,8 +129,8 @@ OSXCross has an `xcodebuild` of its own, which only answers questions about the 
 ## Limits
 
 - **Languages:** a target with Metal or `mig` (`.defs`) files cannot be built.
-- **Resources:** storyboards, `.xib` files and asset catalogs are not compiled, so an app cannot use them.  
-  Only the app icon of an asset catalog works.
+- **Resources:** asset catalogs are not compiled, so an app cannot use them. Only their app icon works.  
+  Storyboards and `.xib` files need an installed `ibtool`, see [Interface files](docs/external-tools.md).
 - **Tests:** unit test bundles are built, but not run.
 
 These [open source projects](tests/scripts/real-projects.txt) were built for testing.
@@ -141,6 +141,7 @@ These [open source projects](tests/scripts/real-projects.txt) were built for tes
 |---|---|
 | [docs/status.md](docs/status.md) | What works and what does not. |
 | [docs/swift.md](docs/swift.md) | Building Swift targets. |
+| [docs/external-tools.md](docs/external-tools.md) | Compiling storyboards and `.xib` files with an `ibtool`. |
 | [docs/platforms.md](docs/platforms.md) | Building for iOS and other platforms, and signing. |
 | [docs/signing.md](docs/signing.md) | Certificates and provisioning profiles. |
 | [docs/exporting.md](docs/exporting.md) | Signing an archive again for distribution. |

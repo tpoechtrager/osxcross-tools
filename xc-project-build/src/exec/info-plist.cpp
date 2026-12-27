@@ -445,6 +445,19 @@ void addCatalystKeys(plist::Value &dict, const settings::Table &table) {
   }
 }
 
+// A partial Info.plist file.
+bool readDictionary(const std::string &file, plist::Value &dict,
+                    std::string &error) {
+  util::Bytes content;
+
+  if (util::readFile(file, content) &&
+      plist::parse(util::toString(content), dict) && dict.isDict())
+    return true;
+
+  error = "unable to read the property list '" + file + "'";
+  return false;
+}
+
 } // unnamed namespace
 
 void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
@@ -586,6 +599,8 @@ bool processInfoPlist(const std::vector<std::string> &args,
   std::vector<std::string> requiredArchs;
   bool expandSettings = false;
   std::vector<std::string> additionalFiles;
+  // The partial files of compiled interface files.
+  std::vector<std::string> interfaceFiles;
 
   for (size_t i = 0; i < args.size(); ++i) {
     const std::string &arg = args[i];
@@ -609,6 +624,8 @@ bool processInfoPlist(const std::vector<std::string> &args,
       ++i;
     } else if (arg == "-additionalcontentfile" && hasValue) {
       additionalFiles.push_back(args[++i]);
+    } else if (arg == "-interfacecontentfile" && hasValue) {
+      interfaceFiles.push_back(args[++i]);
     } else if (!arg.empty() && arg[0] != '-' && source.empty()) {
       source = arg;
     } else {
@@ -669,17 +686,35 @@ bool processInfoPlist(const std::vector<std::string> &args,
   // Such as the keys of the app icon, which replace those of the source
   // (measured with Xcode 27.3).
   for (const std::string &file : additionalFiles) {
-    util::Bytes content;
     plist::Value more;
 
-    if (!util::readFile(file, content) ||
-        !plist::parse(util::toString(content), more) || !more.isDict()) {
-      error = "unable to read the property list '" + file + "'";
+    if (!readDictionary(file, more, error))
       return false;
-    }
 
     for (size_t i = 0; i < more.size(); ++i)
       dict.set(more.keys[i], more.values[i]);
+  }
+
+  // How Xcode merges two values of a key from ibtool is not measured, so that
+  // only equal values are taken.
+  for (const std::string &file : interfaceFiles) {
+    plist::Value more;
+
+    if (!readDictionary(file, more, error))
+      return false;
+
+    for (size_t i = 0; i < more.size(); ++i) {
+      const plist::Value &present = dict[more.keys[i].c_str()];
+
+      if (present.type == plist::Value::NONE) {
+        dict.set(more.keys[i], more.values[i]);
+      } else if (plist::writeXML(present) != plist::writeXML(more.values[i])) {
+        error = "'" + more.keys[i] + "' of '" + file + "' differs from the "
+                "value in the Info.plist or from that of another interface "
+                "file";
+        return false;
+      }
+    }
   }
 
   const bool binary = format == "binary" ||

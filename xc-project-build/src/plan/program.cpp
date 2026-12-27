@@ -45,20 +45,31 @@ std::string findByXcrun(const std::string &name) {
 
 } // unnamed namespace
 
-std::string findInPath(const std::string &name) {
+std::vector<std::string> getPathEntries() {
   const char *path = getenv("PATH");
   const std::string list = path ? path : "";
+  std::vector<std::string> entries;
 
   for (size_t start = 0; start <= list.size();) {
     const size_t end = std::min(list.find(':', start), list.size());
-    const std::string dir = list.substr(start, end - start);
+    entries.push_back(list.substr(start, end - start));
+    start = end + 1;
+  }
+
+  return entries;
+}
+
+std::string findInPath(
+    const std::string &name,
+    const std::function<bool(const std::string &dir, const std::string &file)>
+        &accept) {
+  for (const std::string &dir : getPathEntries()) {
     const std::string candidate =
         util::joinPath(dir.empty() ? "." : dir, name);
 
-    if (util::isRegularFile(candidate) && util::isExecutable(candidate))
+    if (util::isRegularFile(candidate) && util::isExecutable(candidate) &&
+        (!accept || accept(dir, candidate)))
       return candidate;
-
-    start = end + 1;
   }
 
   return std::string();

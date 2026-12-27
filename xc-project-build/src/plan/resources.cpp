@@ -13,20 +13,14 @@
 
 #include "plan/resources.h"
 
+#include "plan/paths.h"
+
 #include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 #include "common/formats/resources/icns.h"
 
 namespace plan {
-namespace {
-
-std::string getStem(const std::string &path) {
-  const std::string name = util::getBaseName(path);
-  return name.substr(0, name.rfind('.'));
-}
-
-} // unnamed namespace
 
 bool readStringCatalog(const std::string &path,
                        std::vector<resources::LanguageTables> &tables,

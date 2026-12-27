@@ -33,6 +33,7 @@
 #include "exec/info-plist.h"
 #include "exec/resources.h"
 #include "exec/swift.h"
+#include "plan/paths.h"
 #include "xcframework/xcframework.h"
 #include "signing/provider.h"
 
@@ -56,11 +57,6 @@ bool writeContent(const std::string &path, const std::string &content,
   }
 
   return true;
-}
-
-// If path is dir or in it.
-bool isIn(const std::string &path, const std::string &dir) {
-  return path == dir || util::startsWith(path, dir + "/");
 }
 
 // Gives files the mode 755 or 644, depending on the execute permission of
@@ -337,8 +333,8 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
         util::joinPath(util::getRealPath(util::getDirName(destination)),
                        util::getBaseName(destination));
 
-    if (isIn(realDestination, realSource) ||
-        isIn(realSource, realDestination)) {
+    if (plan::isIn(realDestination, realSource) ||
+        plan::isIn(realSource, realDestination)) {
       error = "unable to copy '" + path + "' into itself ('" + destination +
               "')";
       return false;

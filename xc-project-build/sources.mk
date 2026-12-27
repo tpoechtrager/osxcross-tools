@@ -20,6 +20,9 @@ LIB_SRCS = \
   plan/flags.cpp \
   plan/analyze.cpp \
   plan/build-rules.cpp \
+  plan/external-tools.cpp \
+  plan/interface-builder.cpp \
+  plan/paths.cpp \
   plan/legacy.cpp \
   plan/lex-yacc.cpp \
   plan/link-libraries.cpp \
@@ -35,6 +38,7 @@ LIB_SRCS = \
   exec/info-plist.cpp \
   exec/resources.cpp \
   exec/builtin.cpp \
+  exec/external.cpp \
   exec/build-directory.cpp \
   exec/install.cpp \
   exec/archive.cpp \

@@ -44,6 +44,39 @@ class Provider;
 }
 
 namespace plan {
+class ExternalTools;
+
+
+// What a program that xc-project-build does not know writes
+// (plan/external-tools.h): it writes into a private directory, and checked
+// products are copied from there.
+struct ExternalProduct {
+  enum Type {
+    NIB,         // a file, or a directory with NIB files
+    STORYBOARDC, // a directory
+    PLIST        // a property list with a dictionary
+  };
+
+  std::string staged; // where the program writes it
+  std::string path;   // where it goes; empty if it stays
+  Type type;
+};
+
+struct ExternalRun {
+  // The private directory, which is emptied before each run; empty for steps
+  // of other programs.
+  std::string scratch;
+  std::vector<ExternalProduct> products;
+  // Localized string files, such as "de.lproj/Main.strings". The program
+  // writes them below stagedRoot, and they are copied below publishRoot.
+  std::vector<std::string> strings;
+  std::string stagedRoot;
+  std::string publishRoot;
+  // The list of the files that the last run published.
+  std::string manifest;
+  // PATH without relative entries and directories of the project.
+  std::string searchPath;
+};
 
 struct Step {
   std::string kind;  // "CompileC", "Ld", ...
@@ -78,6 +111,7 @@ struct Step {
   // dependency file. They are removed before a run after one that failed or
   // was interrupted, or had another command.
   bool checksOutputs = false;
+  ExternalRun external;
   // Files that the command reads in its next run to do only what changed,
   // such as the record of the Swift driver. It does not look at its outputs,
   // so that these files are removed in the same cases.
@@ -160,6 +194,9 @@ struct BuildContext {
   Products products;
   // Where the provisioning profiles come from; without one, none are used.
   signing::Provider *signing = nullptr;
+  // The programs for the files that this one does not compile itself;
+  // without it, none are used.
+  ExternalTools *external = nullptr;
   // Who signed a product with a profile.
   struct Provisioned {
     std::string team;        // may be empty
