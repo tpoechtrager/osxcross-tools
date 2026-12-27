@@ -1502,9 +1502,12 @@ bool matchValue(const Operand &match, const plist::Value &value, bool &result) {
 }
 
 const Certificate *getCertificate(const Context &context, int32_t slot) {
-  const int32_t count = static_cast<int32_t>(context.certificates.size());
-  const int32_t index = slot >= 0 ? slot : count + slot;
-  return index >= 0 && index < count ? &context.certificates[index] : nullptr;
+  const size_t count = context.certificates.size();
+  // A negative slot counts from the root. One beyond the leaf wraps around
+  // and is not below count.
+  const size_t index = slot >= 0 ? static_cast<size_t>(slot)
+                                 : count + static_cast<size_t>(slot);
+  return index < count ? &context.certificates[index] : nullptr;
 }
 
 bool hasAppleRoot(const Context &context) {
