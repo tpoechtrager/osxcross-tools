@@ -884,6 +884,42 @@ TEST("the interfaces of a mixed framework are checked with its Swift header") {
   }
 }
 
+TEST("the overlay has the headers of the targets that are built") {
+  // A second target makes a product of the same name, as targets for other
+  // platforms do; with -sdk they all share a products directory.
+  const std::string dir = harness::copyProject("swift-mixed");
+  const std::string project = dir + "/swift-mixed.xcodeproj/project.pbxproj";
+  edit(project, "\t\t0744E4A8E89BFFA94F734643 = {",
+       "\t\tAA0000000000000000000001 = {isa = XCBuildConfiguration; name = "
+       "Release; buildSettings = {PRODUCT_NAME = Fw; DEFINES_MODULE = YES;};};"
+       "\n\t\tAA0000000000000000000002 = {isa = XCConfigurationList; "
+       "buildConfigurations = (AA0000000000000000000001); "
+       "defaultConfigurationName = Release;};\n"
+       "\t\tAA0000000000000000000003 = {isa = PBXNativeTarget; name = Other; "
+       "productName = Fw; productType = "
+       "\"com.apple.product-type.framework\"; "
+       "productReference = CD7F1FF17A1B4F0FA510B9E9; buildPhases = "
+       "(EA46E77D1865A54069CF8FAD, ACD2E906EE76A3F743082EF4); "
+       "buildRules = (); dependencies = (); "
+       "buildConfigurationList = AA0000000000000000000002;};\n"
+       "\t\t0744E4A8E89BFFA94F734643 = {");
+  edit(project, "0AC0040504ECAA445D71B0FD,\n\t\t\t);",
+       "0AC0040504ECAA445D71B0FD,\n\t\t\t\tAA0000000000000000000003,"
+       "\n\t\t\t);");
+  const ut::RunResult result =
+      build(dir, "Fw", {"-configuration", "Release", "-sdk", "macosx"});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const size_t compile = result.out.find("\nCompileC ");
+  REQUIRE(compile != std::string::npos);
+  const size_t vfs = result.out.find(" -ivfsoverlay ", compile);
+  REQUIRE(vfs != std::string::npos);
+  const std::string overlay = getContent(result.out.substr(
+      vfs + 14, result.out.find(' ', vfs + 14) - vfs - 14));
+  CHECK_CONTAINS(overlay, "/Fw.build/module.modulemap");
+  CHECK_NOT_CONTAINS(overlay, "/Other.build/");
+}
+
 TEST("the Swift header is in Headers when the other sources are compiled") {
   const std::string dir = harness::copyProject("swift-mixed");
   const ut::RunResult result = build(dir, "Fw", DebugArm64);

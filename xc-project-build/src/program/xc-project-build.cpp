@@ -388,10 +388,40 @@ int showBuildSettings(const Options &options, const Selection &selection) {
   return SUCCEEDED;
 }
 
+// A header or module map in the products has one source. Targets for other
+// platforms often have products of the same name, so the one that is built
+// takes the place of those that are not.
+void preferBuiltHeaders(const std::set<std::string> &built,
+                        std::map<std::string, graph::TargetProduct> &products) {
+  std::set<std::string> paths;
+
+  for (const auto &product : products) {
+    if (built.count(product.first)) {
+      for (const auto &header : product.second.productHeaders)
+        paths.insert(header.first);
+    }
+  }
+
+  for (auto &product : products) {
+    if (built.count(product.first))
+      continue;
+
+    auto &headers = product.second.productHeaders;
+    headers.erase(std::remove_if(headers.begin(), headers.end(),
+                                 [&paths](const std::pair<std::string,
+                                                          std::string> &each) {
+                                   return paths.count(each.first) != 0;
+                                 }),
+                  headers.end());
+  }
+}
+
 // The products of the targets of a project, for its header maps and the
-// overlay of its product headers.
+// overlay of its product headers. built has the IDs of the targets that the
+// build has.
 std::map<std::string, graph::TargetProduct>
-getProducts(const project::Project &project, const build::Request &request) {
+getProducts(const project::Project &project, const build::Request &request,
+            const std::set<std::string> &built) {
   std::map<std::string, graph::TargetProduct> products;
 
   for (const project::Target *target : project.getTargets()) {
@@ -416,6 +446,7 @@ getProducts(const project::Project &project, const build::Request &request) {
         plan::getProductHeaders(project, *target, settings.table);
   }
 
+  preferBuiltHeaders(built, products);
   return products;
 }
 
@@ -683,8 +714,17 @@ bool makeTargets(const project::Container &container,
         node.project, settings.table.get("SDKROOT") +
                           settings.table.get("EFFECTIVE_PLATFORM_NAME"));
 
-    if (!products.count(key))
-      products[key] = getProducts(*node.project, nodeRequests[index]);
+    if (!products.count(key)) {
+      std::set<std::string> built;
+
+      for (const graph::Node &other : targetGraph.nodes) {
+        if (other.project == node.project)
+          built.insert(other.target->id);
+      }
+
+      products[key] =
+          getProducts(*node.project, nodeRequests[index], built);
+    }
 
     exec::Target target;
     target.name = node.target->name;
