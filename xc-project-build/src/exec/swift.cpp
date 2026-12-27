@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "common/base/macho/file.h"
+#include "common/base/macho/image.h"
 #include "common/base/util/file.h"
 
 namespace exec {
@@ -81,6 +83,69 @@ bool mergeSwiftHeaders(const std::vector<std::string> &args,
 
   content += "#else\n#error unsupported Swift architecture\n#endif\n";
   return true;
+}
+
+std::string getSwiftRuntimeWarnings(const std::string &path) {
+  util::Bytes data;
+  macho::Container container;
+  std::string error;
+
+  if (!util::readFile(path, data) || !macho::isMachO(data) ||
+      !macho::parseContainer(data, container, error))
+    return std::string();
+
+  std::vector<std::string> names;
+
+  for (const macho::Slice &slice : container.slices) {
+    const uint8_t *start = data.data() + slice.offset;
+    macho::Image image;
+
+    if (!macho::parseImage(start, static_cast<size_t>(slice.size), image,
+                           error))
+      continue;
+
+    const auto read = image.bigEndian ? util::readBE32 : util::readLE32;
+    size_t offset = image.headerSize;
+    const size_t end = offset + image.commandsSize;
+
+    for (uint32_t i = 0; i < image.commandCount && offset + 12 <= end; ++i) {
+      const uint32_t command = read(start + offset);
+      const uint32_t size = read(start + offset + 4);
+      const uint32_t name = read(start + offset + 8);
+
+      if (size < 12 || size > end - offset)
+        break;
+
+      // LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB.
+      if ((command == 0xc || command == 0x80000018 || command == 0x8000001f) &&
+          name < size) {
+        const char *text = reinterpret_cast<const char *>(start + offset);
+        const std::string library(
+            text + name, std::find(text + name, text + size, '\0'));
+
+        if (library.compare(0, 15, "@rpath/libswift") == 0 &&
+            std::find(names.begin(), names.end(), library) == names.end())
+          names.push_back(library);
+      }
+
+      offset += size;
+    }
+  }
+
+  std::string warnings;
+
+  for (const std::string &name : names) {
+    warnings += "warning: " + path + " loads " + name +
+                ", which xc-project-build does not embed into the product";
+
+    // The one that a deployment target alone brings in.
+    if (name == "@rpath/libswift_Concurrency.dylib")
+      warnings += "; only macOS 12, iOS 15 and later systems have it";
+
+    warnings += "\n";
+  }
+
+  return warnings;
 }
 
 } // namespace exec

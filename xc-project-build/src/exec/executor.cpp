@@ -33,6 +33,7 @@
 #include "exec/builtin.h"
 #include "exec/script-tools.h"
 #include "exec/state.h"
+#include "exec/swift.h"
 #include "plan/swift.h"
 
 namespace exec {
@@ -531,6 +532,11 @@ public:
         if (!ok)
           output += "error: the command did not write " + missing + "\n";
       }
+
+      if (ok && nodes[entry.node].step->usesSwiftRuntime &&
+          !nodes[entry.node].step->outputs.empty())
+        output +=
+            getSwiftRuntimeWarnings(nodes[entry.node].step->outputs[0]);
 
       if (!ok && output.empty())
         output = "error: " +

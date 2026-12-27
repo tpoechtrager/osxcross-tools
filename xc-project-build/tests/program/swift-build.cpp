@@ -20,6 +20,7 @@
 // Objective-C sources; they link Lib and a library of the source tree.
 
 #include <ctime>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -238,6 +239,27 @@ TEST("the Swift runtime of the libraries that a target links") {
   REQUIRE(util::removeTree(dir + "/build"));
   REQUIRE(build(dir, "vendored", args).exitCode == 0);
   CHECK_CONTAINS(getLink(), swiftDir);
+}
+
+TEST("a link of Swift that loads a library from @rpath") {
+  const std::string dir = harness::copyProject("swift");
+  // The header of a 64-bit Mach-O file with one LC_LOAD_DYLIB.
+  std::string file;
+  const std::string name = "@rpath/libswift_Concurrency.dylib";
+
+  for (const uint32_t field : {0xfeedfacfu, 0x100000cu, 0u, 2u, 1u, 64u, 0u,
+                               0u, 0xcu, 64u, 24u, 0u, 0u, 0u}) {
+    for (int shift = 0; shift < 32; shift += 8)
+      file += static_cast<char>(field >> shift);
+  }
+
+  file += name + std::string(40 - name.size(), '\0');
+  REQUIRE(ut::writeFile(dir + "/linked", file));
+  const Args env = {"FAKE_LINKED=" + dir + "/linked"};
+  const ut::RunResult result = build(dir, "objcuse", DebugArm64, env);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "warning: " + dir + "/build/Debug/objcuse loads " +
+                                 name + ", which");
 }
 
 TEST("the module map of a Swift framework without headers") {

@@ -30,6 +30,12 @@ bool mergeSwiftHeaders(const std::vector<std::string> &args,
                        std::string &output, std::string &content,
                        std::string &error);
 
+// A warning line for each library of the Swift runtime that the linked
+// Mach-O file at path loads through @rpath: such a library has to come with
+// the product on systems that do not have it, and it is not embedded. Empty
+// if there is none, also for a file that is not Mach-O.
+std::string getSwiftRuntimeWarnings(const std::string &path);
+
 } // namespace exec
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_EXEC_SWIFT_H

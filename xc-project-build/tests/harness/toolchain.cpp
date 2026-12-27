@@ -107,6 +107,11 @@ std::string makeFakeToolchain() {
       "    sleep \"$FAKE_SLEEP\"\n"
       "    echo end >> \"$log.parallel\"\n"
       "  fi\n"
+      // What a link writes, for a test that reads the product.
+      "  if [ -z \"$src\" ] && [ -n \"$FAKE_LINKED\" ]; then\n"
+      "    cp \"$FAKE_LINKED\" \"$out\"\n"
+      "    exit 0\n"
+      "  fi\n"
       "  [ -n \"$dep\" ] && echo \"dependencies: $src $FAKE_HEADER\" > "
       "\"$dep\"\n"
       "  echo object > \"$out\" ;;\n"

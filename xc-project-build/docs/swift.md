@@ -4,6 +4,7 @@
 - [Targets](#targets)
 - [Modules](#modules)
 - [Linking](#linking)
+- [Libraries of the Swift runtime](#libraries-of-the-swift-runtime)
 - [Settings without an effect](#settings-without-an-effect)
 - [Building again](#building-again)
 - [What stops the build](#what-stops-the-build)
@@ -50,6 +51,13 @@ A target without Swift sources gets the library directories if it links a Swift 
 one of a target that it depends on, or a static library that is not built here and has Swift objects.  
 This covers libraries in the Frameworks phase, XCFrameworks and those that `OTHER_LDFLAGS` names.  
 Xcode needs no directories there, as Apple's linker finds the Swift runtime itself.
+
+## Libraries of the Swift runtime
+
+The products use the Swift libraries of the system, and none are embedded, also with  
+`ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=YES`. A link that takes Swift objects warns if its product  
+loads a library of Swift from `@rpath`. Code with `async` does that below macOS 12 and iOS 15:  
+`libswift_Concurrency.dylib` is then expected in the product, and Swift toolchains for Linux do not have it.
 
 ## Settings without an effect
 
