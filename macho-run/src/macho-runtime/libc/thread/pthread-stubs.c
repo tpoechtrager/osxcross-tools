@@ -181,12 +181,21 @@ void mrun_lock_user(volatile int* l) {
   lock(l, mrun_fwait_sig);
 }
 
+/* Green threads: the woken waiter runs only when this thread gives up the CPU. A loop that locks and unlocks would
+   otherwise always have the lock again before the waiter runs. Real threads run at the same time and need no yield; only
+   those with mrun_direct are known here. */
+static void yield_to_woken(void) {
+#ifdef __x86_64__
+  if (mrun_direct_yield)
+    return;
+#endif
+  mrun_tyield();
+}
+
 void mrun_unlock(volatile int* l) {
   if (__atomic_exchange_n(l, 0, REL) == 2) {
     mrun_fwake(l, 1);
-    /* Green threads: the woken waiter runs only when this thread gives up the CPU. A loop that locks and unlocks would
-       otherwise always have the lock again before the waiter runs. With --native this is a sched_yield of the host. */
-    mrun_tyield();
+    yield_to_woken();
   }
 }
 
@@ -1421,7 +1430,7 @@ int pthread_mutex_lock(void* m) {
 static void mutex_free(struct mtx* p) {
   if (__atomic_exchange_n(&p->lock, 0, REL) == 2) {
     fwake(&p->lock, 1, p->shared);
-    mrun_tyield(); /* see mrun_unlock */
+    yield_to_woken();
   }
 }
 

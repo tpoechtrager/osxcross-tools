@@ -18,7 +18,7 @@ mrun_restorer:
 # The functions of mrun_direct (mrun-interface.h), called by the C library of the program: system calls that need no
 # SIGSYS, as they are inside the image. They run on the stack of the program, write nothing there and change only the
 # registers that a call may change. Each one ends with the only ret, which leave_direct relies on.
-  .globl    mrun_direct_begin, mrun_direct_end, mrun_direct_clock, mrun_direct_wake
+  .globl    mrun_direct_begin, mrun_direct_end, mrun_direct_clock, mrun_direct_wake, mrun_direct_yield
 mrun_direct_begin:
   .p2align  4
 mrun_direct_clock:
@@ -30,6 +30,11 @@ mrun_direct_wake:
   movl      %esi, %edx
   movl      $1, %esi          # FUTEX_WAKE, not private: see mrun_fwait in local_call
   movl      $202, %eax
+  syscall
+  ret
+  .p2align  4
+mrun_direct_yield:
+  movl      $24, %eax
   syscall
   ret
 mrun_direct_end:

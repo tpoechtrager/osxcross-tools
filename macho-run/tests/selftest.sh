@@ -610,6 +610,14 @@ thread-suspend thread-suspend 0 -- --timeout 120"
 # thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
 TABLE="$TABLE
 thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"
+# The functions of the native helper that replace system calls (mrun_direct): x86_64 programs with real threads have them.
+if [ $KIND = x86_64 ]; then
+  TABLE="$TABLE
+direct-calls direct-calls 0 -- --timeout 120$([ $REAL = 1 ] && echo " --env EXPECT=direct")"
+fi
+# Threads that ask for a mutex get it, although another one locks and unlocks it without a pause.
+TABLE="$TABLE
+mutex-fairness mutex-fairness 0 -- --timeout 120"
 # A thread that makes calls back to back does not keep the others from running (--native --green-threads).
 TABLE="$TABLE
 thread-calls thread-calls 0 -- --timeout 120"

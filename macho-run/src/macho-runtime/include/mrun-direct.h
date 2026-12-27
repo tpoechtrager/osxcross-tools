@@ -7,6 +7,7 @@
 #ifdef __x86_64__
 extern long (*mrun_direct_clock)(long kind, long time[2]);
 extern long (*mrun_direct_wake)(volatile void* addr, long n);
+extern long (*mrun_direct_yield)(void);
 #endif
 
 #endif

@@ -48,7 +48,7 @@
   SYS       _mrun_fwait_raw, 0x1011
   SYS       _mrun_fwait_sig_raw, 0x1100
   SYS       _mrun_fwake_raw, 0x1012
-  SYS       _mrun_tyield, 0x1013
+  SYS       _mrun_tyield_raw, 0x1013
   SYS       _mrun_thread_ctl, 0x1190
   SYS       _mrun_texit, 0x1014
   SYS       _mrun_map_low, 0x1015

@@ -51,6 +51,7 @@ With real threads on x86_64, the C library calls functions in the image of the h
 
 - the clock
 - the wake of other threads in the process
+- `sched_yield`
 
 The system calls in them raise no signal, because the seccomp filter allows system calls from the image.  
 The C library gets the addresses with `mrun_direct` at startup.  

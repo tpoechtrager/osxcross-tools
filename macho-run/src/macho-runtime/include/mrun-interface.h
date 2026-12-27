@@ -15,6 +15,7 @@
  * have, and always without real threads and on other CPUs: the system call remains the way that works everywhere. */
 #define MRUN_DIRECT_CLOCK 0 /* long f(long kind, long time[2]): clock_gettime of Linux */
 #define MRUN_DIRECT_WAKE 1  /* long f(volatile void* address, long n): FUTEX_WAKE of Linux, 0 <= n <= INT_MAX */
+#define MRUN_DIRECT_YIELD 2 /* long f(void): sched_yield of Linux */
 
 /* The end of the main thread's stack (Machine::buildStack). */
 #define MRUN_STACK_TOP 0x70000000

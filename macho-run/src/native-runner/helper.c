@@ -1006,7 +1006,7 @@ static long futex_wait(const reg_t* r, u64 us) {
 
 #if defined(__x86_64__)
 extern char mrun_direct_begin[], mrun_direct_end[];
-extern void mrun_direct_clock(void), mrun_direct_wake(void);
+extern void mrun_direct_clock(void), mrun_direct_wake(void), mrun_direct_yield(void);
 #endif
 
 /* Real threads: the calls of the runtime that the helper does itself. Returns 1 when REGS holds the result, 2 when the
@@ -1083,6 +1083,7 @@ static int local_call(struct hthr* t, reg_t* r) {
     static void (*const functions[])(void) = {
         [MRUN_DIRECT_CLOCK] = mrun_direct_clock,
         [MRUN_DIRECT_WAKE] = mrun_direct_wake,
+        [MRUN_DIRECT_YIELD] = mrun_direct_yield,
     };
 
     r[S_RET] = r[S_A0] < sizeof functions / sizeof *functions ? (reg_t)(uptr)functions[r[S_A0]] : 0;
