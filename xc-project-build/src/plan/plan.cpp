@@ -1957,6 +1957,7 @@ struct Planner {
     step.command = getCopyCommand(source, dir, phase, framework);
     step.inputs = {source};
     step.outputs = {destination};
+    step.copiesFiles = util::isRegularFile(source);
     return step;
   }
 
@@ -1970,6 +1971,7 @@ struct Planner {
     step.command.insert(step.command.end() - 2, "-rename");
     step.inputs = {source};
     step.outputs = {destination};
+    step.copiesFiles = util::isRegularFile(source);
     return step;
   }
 

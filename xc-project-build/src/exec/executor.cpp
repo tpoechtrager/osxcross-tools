@@ -341,7 +341,7 @@ void removeEmptyModule(const std::string &path) {
 // The steps whose outputs are files. A directory in the place of one was
 // not made by a build.
 bool writesFiles(const plan::Step &step) {
-  if (step.usesSwift)
+  if (step.usesSwift || step.copiesFiles)
     return true;
 
   for (const char *kind :

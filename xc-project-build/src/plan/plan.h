@@ -116,6 +116,9 @@ struct Step {
   // such as the record of the Swift driver. It does not look at its outputs,
   // so that these files are removed in the same cases.
   std::vector<std::string> incrementalState;
+  // The outputs of a copy are files, so that a directory in the place of one
+  // is never removed.
+  bool copiesFiles = false;
   // A step for the product as a whole, such as signing it: it runs after
   // the earlier steps of its target and before the later ones.
   bool barrier = false;

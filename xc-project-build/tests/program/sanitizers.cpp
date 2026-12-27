@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 #include "harness/program.h"
 #include "harness/sdk.h"
 #include "harness/toolchain.h"
@@ -223,4 +225,16 @@ TEST("sanitizers: an option that the linker does not take is left out") {
   CHECK_CONTAINS(links, "-o ");
   CHECK_NOT_CONTAINS(links, "-reproducible");
   CHECK_NOT_CONTAINS(links, "duplicate_libraries");
+}
+
+TEST("sanitizers: a directory in the place of a library is kept") {
+  Extensions project;
+  const std::string library =
+      "Host.app/Contents/Frameworks/libclang_rt.tsan_osx_dynamic.dylib";
+  const std::string path = project.dir + "/build/Release/" + library;
+  CHECK_EQ(project.build({"-enableThreadSanitizer", "YES"}).exitCode, 0);
+  REQUIRE(unlink(path.c_str()) == 0);
+  REQUIRE(ut::writeFile(path + "/mine", "mine"));
+  project.build({});
+  CHECK(project.exists(library + "/mine"));
 }
