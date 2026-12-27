@@ -23,8 +23,8 @@
 #include "test-framework/test.h"
 
 #ifndef _WIN32
+#include <fcntl.h>
 #include <sys/stat.h>
-#include <sys/time.h>
 #include <unistd.h>
 #endif
 
@@ -59,10 +59,11 @@ std::string bytesOf(size_t size, unsigned seed) {
 }
 
 void setTime(const std::string &path, long seconds) {
-  struct timeval times[2];
+  struct timespec times[2];
   times[0].tv_sec = times[1].tv_sec = seconds;
-  times[0].tv_usec = times[1].tv_usec = 0;
-  REQUIRE(!lutimes(path.c_str(), times));
+  times[0].tv_nsec = times[1].tv_nsec = 0;
+  // utimensat(), as OpenBSD has no lutimes().
+  REQUIRE(!utimensat(AT_FDCWD, path.c_str(), times, AT_SYMLINK_NOFOLLOW));
 }
 
 void put(const std::string &path, const std::string &content,
