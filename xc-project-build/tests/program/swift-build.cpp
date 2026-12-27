@@ -287,6 +287,75 @@ TEST("a Swift compile that does not write an output") {
   }
 }
 
+TEST("a Swift module that is not made any more is removed") {
+  const std::string dir = harness::copyProject("swift");
+  const std::string products = dir + "/build/Debug";
+  const std::string module = products + "/Lib.swiftmodule";
+  const Args universal = {"-configuration", "Debug"};
+  REQUIRE(build(dir, "Lib", universal).exitCode == 0);
+  CHECK(util::isRegularFile(module + "/x86_64-apple-macos.swiftmodule"));
+
+  // Without an architecture.
+  ut::RunResult result = build(dir, "Lib", DebugArm64);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "note: Removed stale file '" + module +
+                                 "/x86_64-apple-macos.swiftmodule'\n");
+  CHECK(!util::pathExists(module + "/x86_64-apple-macos.swiftmodule"));
+  CHECK(!util::pathExists(module + "/Project/x86_64-apple-macos."
+                                   "swiftsourceinfo"));
+  CHECK(util::isRegularFile(module + "/arm64-apple-macos.swiftmodule"));
+
+  // With another name.
+  const std::string file = dir + "/swift.xcodeproj/project.pbxproj";
+  Args renamed = DebugArm64;
+  renamed.push_back("PRODUCT_MODULE_NAME=New");
+  REQUIRE(build(dir, "Lib", renamed).exitCode == 0);
+  CHECK(!util::pathExists(module));
+  CHECK(util::isRegularFile(products + "/New.swiftmodule/"
+                                       "arm64-apple-macos.swiftmodule"));
+
+  // Without Swift sources.
+  const std::string from = "lastKnownFileType = sourcecode.swift;";
+
+  for (int i = 0; i < 2; ++i) {
+    std::string text = getContent(file);
+    const std::string path = i ? "path = Lib/B.swift;" : "path = Lib/A.swift;";
+    const size_t end = text.find(path);
+    REQUIRE(end != std::string::npos);
+    const size_t start = text.rfind(from, end);
+    REQUIRE(start != std::string::npos);
+    text.replace(start, from.size(), "lastKnownFileType = text;");
+    REQUIRE(ut::writeFile(file, text));
+  }
+
+  edit(file, "$(DERIVED_FILE_DIR)/$(INPUT_FILE_BASE).swift",
+       "$(DERIVED_FILE_DIR)/$(INPUT_FILE_BASE).txt");
+  REQUIRE(ut::writeFile(products + "/New.swiftmodule/mine", ""));
+  CHECK_EQ(build(dir, "Lib", DebugArm64).exitCode, 0);
+  CHECK(!util::pathExists(products + "/New.swiftmodule/"
+                                     "arm64-apple-macos.swiftmodule"));
+  CHECK(util::pathExists(products + "/New.swiftmodule/mine"));
+}
+
+TEST("clean of a scheme removes a Swift module with an old name") {
+  const std::string dir = harness::copyProject("swift");
+  const Args scheme = {"-scheme", "Lib", "SYMROOT=" + dir + "/out",
+                       "OBJROOT=" + dir + "/out", "ARCHS=arm64"};
+  Args renamed = scheme;
+  renamed.push_back("PRODUCT_MODULE_NAME=Old");
+  const std::string old = dir + "/out/Debug/Old.swiftmodule";
+  ut::RunResult result = run(dir, renamed);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  REQUIRE(util::pathExists(old));
+  Args clean = scheme;
+  clean.push_back("clean");
+  result = run(dir, clean);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(!util::pathExists(old));
+}
+
 TEST("an installed Swift framework") {
   const std::string dir = harness::copyProject("swift");
   Args args = DebugArm64;

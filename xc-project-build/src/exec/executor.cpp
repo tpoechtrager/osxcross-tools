@@ -272,6 +272,53 @@ std::string getKey(const Target &target, const plan::Step &step) {
   return digest(parts);
 }
 
+// The bundle of the target, or empty.
+std::string getBundle(const Target &target) {
+  const std::string name = target.table.get("WRAPPER_NAME");
+  return name.empty() ? name
+                      : util::joinPath(target.table.get("TARGET_BUILD_DIR"),
+                                       name);
+}
+
+// The Swift module and the header of a target, as far as they are not in its
+// bundle.
+std::set<std::string> getModuleFiles(const Target &target) {
+  const std::string bundle = getBundle(target);
+  std::set<std::string> files;
+
+  for (const plan::Step &step : target.steps) {
+    if (!step.usesSwift || step.kind == plan::SwiftCompileKind)
+      continue;
+
+    for (const std::string &path : step.outputs) {
+      if (bundle.empty() || !isIn(path, bundle))
+        files.insert(path);
+    }
+  }
+
+  return files;
+}
+
+// The key of getModuleFiles() in the state.
+std::string getModuleKey(const Target &target) {
+  return digest({target.projectName, target.name, "Swift module",
+                 target.table.get("TARGET_TEMP_DIR"),
+                 target.table.get("BUILT_PRODUCTS_DIR")});
+}
+
+// Removes the directories of a Swift module that path was in, if they are
+// empty now: swiftc reports another error for an empty module than for one
+// that is not there.
+void removeEmptyModule(const std::string &path) {
+  std::string dir = util::getDirName(path);
+
+  if (util::getBaseName(dir) == "Project" && platform::removeDirectory(dir))
+    dir = util::getDirName(dir);
+
+  if (util::endsWith(dir, ".swiftmodule"))
+    platform::removeDirectory(dir);
+}
+
 // Starts the command of a step that is not built in.
 bool startStep(const plan::Step &step, const Target &target,
                const Options &options, platform::Process &process,
@@ -590,9 +637,10 @@ private:
     return exec::getKey(targets[node.target], *node.step);
   }
 
-  // Removes the files that an earlier build put into the bundle of a target
-  // and that no step makes any more, such as a resource that the project
-  // does not have now. Files that scripts write are left alone.
+  // Removes the files that an earlier build put into the bundle of a target,
+  // or into the place where others find its Swift module, and that no step
+  // makes any more, such as a resource that the project does not have now.
+  // Files that scripts write are left alone.
   void removeStaleFiles() {
     std::set<std::string> current;
 
@@ -604,49 +652,62 @@ private:
 
     for (size_t t = 0; t < targets.size(); ++t) {
       const settings::Table &table = targets[t].table;
-      const std::string name = table.get("WRAPPER_NAME");
+      const std::string bundle = getBundle(targets[t]);
 
-      if (name.empty())
-        continue;
+      if (!bundle.empty()) {
+        std::set<std::string> files;
 
-      const std::string bundle =
-          util::joinPath(table.get("TARGET_BUILD_DIR"), name);
-      const std::string key =
-          digest({targets[t].projectName, targets[t].name, bundle});
-      std::set<std::string> files;
+        for (const plan::Step &step : targets[t].steps) {
+          if (step.kind == "MkDir" || step.kind == "PhaseScriptExecution")
+            continue;
 
-      for (const plan::Step &step : targets[t].steps) {
-        if (step.kind == "MkDir" || step.kind == "PhaseScriptExecution")
-          continue;
-
-        for (const std::string &path : step.outputs) {
-          if (path != bundle && isIn(path, bundle))
-            files.insert(path);
+          for (const std::string &path : step.outputs) {
+            if (path != bundle && isIn(path, bundle))
+              files.insert(path);
+          }
         }
+
+        updateOutputs(t, digest({targets[t].projectName, targets[t].name,
+                                 bundle}),
+                      {bundle}, current, files);
       }
 
-      State &state = getState(t);
-
-      for (const std::string &path : state.getOutputs(key)) {
-        if (!isStale(path, bundle, current))
-          continue;
-
-        setTargetRan(t, 0);
-
-        if (!util::removeTree(path))
-          files.insert(path);
-        else if (!options.quiet)
-          out << "note: Removed stale file '" << path << "'" << std::endl;
-      }
-
-      if (state.getOutputs(key) != files) {
-        state.setOutputs(key, files);
-        state.save(State::getPath(table.get("OBJROOT")));
-      }
+      updateOutputs(t, getModuleKey(targets[t]),
+                    {table.get("BUILT_PRODUCTS_DIR"), table.get("OBJROOT")},
+                    current, getModuleFiles(targets[t]));
     }
   }
 
-  static bool isStale(const std::string &path, const std::string &bundle,
+  // Replaces the files that the state has for the key and removes the stale
+  // ones in dirs.
+  void updateOutputs(size_t target, const std::string &key,
+                     const std::vector<std::string> &dirs,
+                     const std::set<std::string> &current,
+                     std::set<std::string> files) {
+    State &state = getState(target);
+
+    for (const std::string &path : state.getOutputs(key)) {
+      if (state.isOutputOfOther(path, key) || !isStale(path, dirs, current))
+        continue;
+
+      setTargetRan(target, 0);
+
+      if (!util::removeTree(path))
+        files.insert(path);
+      else if (!options.quiet)
+        out << "note: Removed stale file '" << path << "'" << std::endl;
+
+      removeEmptyModule(path);
+    }
+
+    if (state.getOutputs(key) != files) {
+      state.setOutputs(key, files);
+      state.save(State::getPath(targets[target].table.get("OBJROOT")));
+    }
+  }
+
+  static bool isStale(const std::string &path,
+                      const std::vector<std::string> &dirs,
                       const std::set<std::string> &current) {
     if (current.count(path) || !util::pathExists(path))
       return false;
@@ -658,8 +719,12 @@ private:
     }
 
     // Not through a link or ".." to a place outside.
-    return isIn(util::getRealPath(util::getDirName(path)),
-                util::getRealPath(bundle));
+    const std::string real = util::getRealPath(util::getDirName(path));
+    return std::any_of(dirs.begin(), dirs.end(),
+                       [&real](const std::string &dir) {
+                         return !dir.empty() &&
+                                isIn(real, util::getRealPath(dir));
+                       });
   }
 
   // The version of the compiler, which the command of a step does not show:
@@ -1228,6 +1293,18 @@ bool cleanBuild(const std::vector<Target> &targets,
 
     std::vector<std::string> outputs = {target.table.get("TARGET_TEMP_DIR")};
 
+    // The module may have had another name or architecture.
+    if (lock.holds(target.table.get("OBJROOT"))) {
+      const std::string key = getModuleKey(target);
+      State state;
+      state.load(State::getPath(target.table.get("OBJROOT")));
+
+      for (const std::string &path : state.getOutputs(key)) {
+        if (!state.isOutputOfOther(path, key))
+          outputs.push_back(path);
+      }
+    }
+
     for (const plan::Step &step : target.steps) {
       // The products directory itself stays, as with Xcode.
       if (step.kind != "CreateBuildDirectory")
@@ -1286,6 +1363,8 @@ bool cleanBuild(const std::vector<Target> &targets,
               "': " + platform::getErrorMessage(errno);
       return false;
     }
+
+    removeEmptyModule(path);
   }
 
   // The outputs outside of the build directories are still there, so that

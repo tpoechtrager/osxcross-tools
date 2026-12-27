@@ -108,19 +108,29 @@ void State::append(const std::string &path, const std::string &key) const {
     platform::removeFile(path);
 }
 
-const std::set<std::string> &State::getOutputs(const std::string &bundle) {
-  return outputs[bundle];
+const std::set<std::string> &State::getOutputs(const std::string &place) {
+  return outputs[place];
 }
 
-void State::setOutputs(const std::string &bundle,
+void State::setOutputs(const std::string &place,
                        const std::set<std::string> &paths) {
-  outputs[bundle].clear();
+  outputs[place].clear();
 
   // The file has one line for each path.
   for (const std::string &path : paths) {
     if (path.find('\n') == std::string::npos)
-      outputs[bundle].insert(path);
+      outputs[place].insert(path);
   }
+}
+
+bool State::isOutputOfOther(const std::string &path,
+                            const std::string &place) const {
+  for (const auto &entry : outputs) {
+    if (entry.first != place && entry.second.count(path))
+      return true;
+  }
+
+  return false;
 }
 
 } // namespace exec

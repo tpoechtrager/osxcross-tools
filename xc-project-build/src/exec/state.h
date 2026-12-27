@@ -31,11 +31,13 @@
 // is right if the build is interrupted: "<key> - -" removes a record, and
 // of several lines for a key the last one counts.
 //
-// The files that a target put into its bundle are kept as
+// The files that a target put into its bundle, and those of its Swift module
+// elsewhere, are kept as
 //
-//   output <bundle> <path>
+//   output <place> <path>
 //
-// where <bundle> is a digest that names the target and the bundle.
+// where <place> is a digest that names the target and the bundle or the
+// directories.
 
 #include <map>
 #include <set>
@@ -68,10 +70,12 @@ public:
   // file cannot be written, it is removed: without a state, all steps run.
   void append(const std::string &path, const std::string &key) const;
 
-  // The files that a target put into its bundle.
-  const std::set<std::string> &getOutputs(const std::string &bundle);
-  void setOutputs(const std::string &bundle,
+  // The files that a target put into a place.
+  const std::set<std::string> &getOutputs(const std::string &place);
+  void setOutputs(const std::string &place,
                   const std::set<std::string> &paths);
+  // Whether another place than the given one has the file.
+  bool isOutputOfOther(const std::string &path, const std::string &place) const;
 
 private:
   std::map<std::string, Record> records;

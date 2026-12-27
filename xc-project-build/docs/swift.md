@@ -34,6 +34,8 @@ A target can import the module of another target if it depends on it. The module
 This also works for a target of another project, even if that project has its own `build/` directory (extension).  
 Xcode finds the module there only if both projects build into the same directory.
 
+If a module gets another name, or is no longer built for an architecture, the next build removes the old files.
+
 ## Building again
 
 Run the same command again after a change. A module that changed builds the targets that import it again.  

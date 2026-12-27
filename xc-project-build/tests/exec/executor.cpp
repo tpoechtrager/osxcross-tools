@@ -408,6 +408,38 @@ TEST("files of a bundle that no step makes any more are removed") {
   CHECK_EQ(runSteps({target}), "");
 }
 
+TEST("files of a Swift module that no step makes any more are removed") {
+  const std::string products = ut::tmpDir() + "/products";
+  const auto makeModule = [&products](const std::string &target,
+                                      const std::string &module) {
+    plan::Step step = makeStep(target, "products/" + module +
+                                           ".swiftmodule/Project/arm64");
+    step.usesSwift = true;
+    exec::Target t = makeTarget(target, {step});
+    t.table.push("BUILT_PRODUCTS_DIR", products);
+    return t;
+  };
+
+  runSteps({makeModule("a", "M")});
+  // Another target takes the name over, in a build without the first one.
+  runSteps({makeModule("b", "M")});
+  runSteps({makeModule("a", "N")});
+  CHECK(util::pathExists(products + "/M.swiftmodule/Project/arm64"));
+
+  // The directories go with their last file, as swiftc looks for them.
+  runSteps({makeModule("b", "O")});
+  CHECK(!util::pathExists(products + "/M.swiftmodule"));
+  CHECK(util::pathExists(products + "/N.swiftmodule/Project/arm64"));
+
+  // A file outside of the products and of OBJROOT is left alone.
+  exec::Target target = makeModule("b", "O");
+  target.table.push("BUILT_PRODUCTS_DIR", ut::tmpDir() + "/other");
+  runSteps({target});
+  target.steps.clear();
+  runSteps({target});
+  CHECK(util::pathExists(products + "/O.swiftmodule/Project/arm64"));
+}
+
 TEST("after a failure, only compiling goes on") {
   // Measured with two-src: the other sources are compiled, nothing is
   // linked.
