@@ -336,6 +336,24 @@ TEST("--list -v adds a table with the details of each SDK") {
   CHECK_CONTAINS(verbose.out, "MacOSX27.3.sdk           MacOSX  ");
 }
 
+TEST("--list is an error if the listing cannot be written") {
+  // Takes the text and fails when it is flushed, as a full disk does.
+  struct : std::streambuf {
+    int overflow(int c) override { return c; }
+    int sync() override { return -1; }
+  } full;
+  std::ostringstream err;
+  std::streambuf *oldOut = std::cout.rdbuf(&full);
+  std::streambuf *oldErr = std::cerr.rdbuf(err.rdbuf());
+  const int status = program::run({"--list", xip("sorted")}, false, false,
+                                  nullptr);
+  std::cout.rdbuf(oldOut);
+  std::cerr.rdbuf(oldErr);
+  std::cout.clear();
+  CHECK_EQ(status, 1);
+  CHECK_CONTAINS(err.str(), "cannot write the listing");
+}
+
 TEST("--list shows the SDKs and writes nothing") {
   const std::string dir = freshDir("list");
   Result result = runTool({"--list", "-o", dir, xip("sorted")});

@@ -197,6 +197,11 @@ bool runPlan(const std::string &path, const Index &index,
     if (report.shows(VERBOSE))
       out << "\n" << detailTable(plan);
 
+    if (!out.flush()) {
+      error = "cannot write the listing";
+      return false;
+    }
+
     return true;
   }
 
