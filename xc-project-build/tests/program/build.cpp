@@ -1340,3 +1340,19 @@ TEST("a target of a referenced project is built into its own folder") {
   CHECK_CONTAINS(result.out, " " + dir + "/inner/build/Debug/libinner.a ");
   CHECK_NOT_CONTAINS(result.out, " -linner ");
 }
+
+// Measured with Xcode 27.3.
+TEST("a bundle without architectures is processed and touched, not linked") {
+  const std::string dir = harness::copyProject("app");
+  const std::string bin = harness::makeFakeToolchain();
+  const std::vector<std::string> env = {"PATH=" + bin + ":/usr/bin:/bin"};
+  const ut::RunResult result = harness::runProgram(
+      {"-project", "app.xcodeproj", "-target", "app", "-dry-run",
+       "EXCLUDED_ARCHS=arm64 x86_64"},
+      dir, env);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "ProcessProductPackaging ");
+  CHECK_CONTAINS(result.out, "Touch ");
+  CHECK_NOT_CONTAINS(result.out, "Ld ");
+  CHECK_NOT_CONTAINS(result.out, "CodeSign ");
+}

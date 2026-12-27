@@ -3677,11 +3677,20 @@ struct Planner {
   }
 
   // True if the target links a product and signs it.
-  bool willSign() {
+  bool willSign() { return signsProducts() && !getArchs(table).empty(); }
+
+  bool signsProducts() {
     return isYes(table, "CODE_SIGNING_ALLOWED") &&
            !getIdentity().empty() &&
-           !table.get("MACH_O_TYPE").empty() && !getSources().empty() &&
-           !getArchs(table).empty();
+           !table.get("MACH_O_TYPE").empty() && !getSources().empty();
+  }
+
+  // True if EXCLUDED_ARCHS or VALID_ARCHS leave nothing to compile. Xcode
+  // then still processes the entitlements of a bundle, links the folders of
+  // a framework and touches the bundle.
+  bool hasNoArchs() {
+    return !table.get("MACH_O_TYPE").empty() && !getSources().empty() &&
+           getArchs(table).empty();
   }
 
   // Projects without PRODUCT_BUNDLE_IDENTIFIER have the identifier only in
@@ -3882,7 +3891,8 @@ struct Planner {
   // shows the entitlements when it plans the build; the step fails later if
   // the file cannot be read.
   void processEntitlements() {
-    if (!willSign())
+    if (!signsProducts() ||
+        (getArchs(table).empty() && getWrapperDir().empty()))
       return;
 
     const std::string file = table.get("CODE_SIGN_ENTITLEMENTS");
@@ -4901,6 +4911,10 @@ struct Planner {
       strip();
       setPermissions();
       codeSign();
+      touchWrapper();
+    } else if (hasNoArchs()) {
+      linkProduct();
+      linkFramework(/*withExecutable=*/false);
       touchWrapper();
     }
 
