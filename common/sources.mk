@@ -76,6 +76,8 @@ MODULE_SRCS_formats = \
   formats/image/apfs/volume-info.cpp \
   formats/image/apfs/volume.cpp \
   formats/image/decmpfs.cpp \
+  formats/image/hfs-name-tables.cpp \
+  formats/image/hfs-names.cpp \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \

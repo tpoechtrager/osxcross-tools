@@ -140,6 +140,12 @@ The signing process and the options are in the tool `codesign`.
 and APFS (`apfs/`), and compressed files on them (`decmpfs.h`).  
 `volume.h` is the common interface of the file systems.
 
+For writing disk images:
+
+| Header | Contents |
+|---|---|
+| `hfs-names.h` | The names of HFS+: decomposition, case folding and order |
+
 **`extract/`** writes the files of an archive into a directory:
 
 - `Extractor` checks names, existing files, links and limits. It does not know the format of the archive.
