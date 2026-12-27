@@ -60,11 +60,13 @@
 #include "common/formats/compress/zlib.h"
 #include "common/formats/image/bitmap-ops.h"
 #include "common/formats/image/color-profile.h"
+#include "common/formats/image/disk-copy.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/jpeg-info.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/png.h"
+#include "common/formats/image/raw-writer.h"
 #include "common/formats/image/udif-checksum.h"
 #include "common/formats/image/udif.h"
 #include "common/formats/resources/app-icon.h"
@@ -190,8 +192,8 @@ FUZZ_UNUSED void walkVolume(image::HfsVolume &volume) {
 }
 
 // A UDIF image, or a raw disk if the input is none: reads at the start, the
-// end and in the middle of the disk, the partition table, and the HFS volume
-// of the disk.
+// end and in the middle of the disk, the partition table, the HFS volume of
+// the disk and the parts that convert makes of it.
 FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
   archive::MemorySource source(data, size);
   image::UdifImage udif(1u << 20);
@@ -215,6 +217,16 @@ FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
     // A larger disk, most of it zeros, takes too long for one input.
     if (diskSize <= (1u << 24))
       image::verifyUdif(source, udif, 1, error);
+  }
+
+  image::Disk copy;
+  const bool copied = disk == &udif
+                          ? image::getUdifDisk(source, udif, copy, error)
+                          : image::getRawDisk(source, false, copy, error);
+
+  if (copied && copy.sectors <= (1u << 13)) {
+    compress::MemorySink sink;
+    image::writeRawDisk(copy, nullptr, sink, error);
   }
 
   std::vector<image::Partition> partitions;
