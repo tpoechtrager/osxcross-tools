@@ -13,6 +13,8 @@
 
 #include <cstdio>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 #include "harness/catalog.h"
@@ -354,4 +356,42 @@ TEST("data takes its type from the file name") {
   write("A.xcassets/D.dataset/d.JSON", "{}");
   CHECK_EQ(compile().status, 0);
   CHECK_CONTAINS(harness::dump("out/Assets.car"), " public.json\n");
+}
+
+TEST("macOS before 10.11 gets data as files next to Assets.car") {
+  makeGroup("A.xcassets");
+  makeSet("A.xcassets/D.dataset", "data",
+          {entry("\"filename\":\"other.tar.gz\"")});
+  write("A.xcassets/D.dataset/other.tar.gz", "x");
+  makeSet("A.xcassets/E.dataset", "data", {entry("\"filename\":\"plain\"")});
+  write("A.xcassets/E.dataset/plain", "y");
+  CHECK_EQ(compileFor("macosx", "10.10").status, 0);
+  CHECK_EQ(harness::read("out/D.gz"), "x");
+  CHECK_EQ(harness::read("out/E."), "y");
+  CHECK(!ut::pathExists(path("out/Assets.car")));
+  CHECK_EQ(compileFor("macosx", "10.11").status, 0);
+  CHECK_CONTAINS(harness::dump("out/Assets.car"), "renditions=2 ");
+}
+
+TEST("a damaged image and a read-only output directory leave no output") {
+  makeGroup("A.xcassets");
+  imageSet("I", entry("\"scale\":\"1x\",\"filename\":\"a.png\""));
+  write("A.xcassets/I.imageset/a.png",
+        std::string(SmallPng, sizeof(SmallPng) - 20));
+  harness::Result result = compile();
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "\"a.png\" of the image set \"I\" cannot be read");
+  CHECK(!ut::pathExists(path("out/Assets.car")));
+
+  imageSet("I", entry("\"scale\":\"1x\",\"filename\":\"a.png\""));
+  REQUIRE(ut::makeDirs(path("locked")));
+  REQUIRE(::chmod(path("locked").c_str(), 0500) == 0);
+  // root writes there, too.
+  if (::geteuid() != 0) {
+    result = compile({}, "A.xcassets", "locked");
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "Cannot write");
+    CHECK(!ut::pathExists(path("locked/Assets.car")));
+  }
+  REQUIRE(::chmod(path("locked").c_str(), 0700) == 0);
 }

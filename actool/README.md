@@ -28,6 +28,9 @@ For Mac Catalyst, use `--platform macosx --ui-framework-family uikit`.
 - A run writes all of its files or none. After an error, the files of an earlier run at the output  
   paths are removed, so that they are not taken for new ones.
 - `--platform` and `--minimum-deployment-target` are required, and a missing catalog is an error.
+- Files that old systems load from the app and not from `Assets.car` are written next to it, as  
+  Apple's actool does: data sets for macOS before 10.11 and JPEG images before 10.10. For sets  
+  in a group with a namespace this is not supported yet.
 - Content that is not supported is an error. With `--skip-unsupported` (extension) it is left out  
   and named, and the number of left out items is given.
 - A target device that no entry of the platform can have, such as `mac` for `iphoneos`, is an  

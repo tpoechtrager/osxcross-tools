@@ -32,6 +32,12 @@ size_t addImages(Context &context, image::CarWriter &writer,
                  const std::vector<Choice> &choices,
                  std::vector<LooseFile> &loose);
 
+// Adds a file next to Assets.car, as actool writes what old systems cannot
+// load from it. A name with a '/' or one that is taken is not supported.
+bool addLooseFile(Context &context, const resources::CatalogSet &set,
+                  const resources::CatalogEntry &entry, const std::string &name,
+                  util::Bytes &data, std::vector<LooseFile> &loose);
+
 } // namespace compile
 
 #endif // OSXCROSS_ACTOOL_COMPILE_IMAGES_H

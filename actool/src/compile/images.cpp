@@ -194,17 +194,7 @@ struct Image {
              ? "@" + std::to_string(scale->second) + "x"
              : std::string()) +
         ".jpg";
-
-    bool taken = name.find('/') != std::string::npos;
-    for (const LooseFile &file : loose)
-      taken = taken || file.name == name;
-    if (taken) {
-      context.unsupported(set, describe(*choice.entry) +
-                                   " cannot be written next to Assets.car as \""
-                                   + util::escape(name) + "\".");
-      return;
-    }
-    loose.push_back({name, std::move(data)});
+    addLooseFile(context, set, *choice.entry, name, data, loose);
   }
 
   void add(const Choice &choice, image::ColorTarget target) {
@@ -225,6 +215,23 @@ struct Image {
 };
 
 } // unnamed namespace
+
+bool addLooseFile(Context &context, const CatalogSet &set,
+                  const CatalogEntry &entry, const std::string &name,
+                  util::Bytes &data, std::vector<LooseFile> &loose) {
+  bool taken = name.find('/') != std::string::npos;
+  for (const LooseFile &file : loose)
+    taken = taken || file.name == name;
+  if (taken) {
+    context.unsupported(set, "The file \"" + util::escape(entry.filename) +
+                                 "\" of \"" + util::escape(set.name) +
+                                 "\" cannot be written next to Assets.car "
+                                 "as \"" + util::escape(name) + "\".");
+    return false;
+  }
+  loose.push_back({name, std::move(data)});
+  return true;
+}
 
 size_t addImages(Context &context, image::CarWriter &writer,
                  const CatalogSet &set, const std::vector<Choice> &choices,

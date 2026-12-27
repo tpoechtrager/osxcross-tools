@@ -92,6 +92,18 @@ struct Compiler {
                       : choice.entry->dataType;
       if (!context.readFile(set, *choice.entry, data.data))
         continue;
+      // macOS before 10.11 has no data assets.
+      if (context.isMac() && context.options.targetMajor == 10 &&
+          context.options.targetMinor < 11) {
+        const size_t dot = choice.entry->filename.rfind('.');
+        addLooseFile(context, set, *choice.entry,
+                     set.name + "." +
+                         (dot == std::string::npos
+                              ? std::string()
+                              : choice.entry->filename.substr(dot + 1)),
+                     data.data, loose);
+        continue;
+      }
       std::string error;
       if (writer.addData(set.name, choice.key, data, error))
         ++renditions;
