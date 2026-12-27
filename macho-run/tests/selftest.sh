@@ -1361,6 +1361,8 @@ gdbstub_check() {
       && "$CLANG_REF" -g -O0 $mode -c "$TS/gdbstub-dl.c" -o "$P-dl.o" >> "$L" 2>&1 \
       && "$CLANG_REF" -fuse-ld="$LD" "$P-dl.o" -o "$P-dl" >> "$L" 2>&1
   fi
+  # The host that runs prebuilt programs has lldb, the one that built them may not have had it.
+  [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || [ -x "$P" ] || { echo "selftest: gdbstub skipped, not built"; return; }
   n=$((n+1))
   [ -x "$P" ] || { echo "FAIL gdbstub: does not build (see $L)"; fail=$((fail+1)); return; }
   # gdbstub_run NAME DEBUGGER-COMMAND... (the port is @PORT@) -- PROGRAM-ARGS: the program's output and exit status go
