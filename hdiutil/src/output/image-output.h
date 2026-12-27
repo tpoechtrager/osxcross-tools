@@ -46,7 +46,9 @@ public:
   }
 
   // Renames the temporary file to the image.
-  bool commit(std::string &error) { return file.commit(error); }
+  bool commit(std::string &error) {
+    return file.commit(error, block.get());
+  }
 
 private:
   // Released after 'file' is destroyed, which removes the temporary file.

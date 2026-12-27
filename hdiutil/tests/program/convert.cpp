@@ -16,6 +16,8 @@
 // which shares nothing with the writers, and the sectors are compared with
 // those of the source.
 
+#include <cstring>
+
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -147,7 +149,19 @@ TEST("convert keeps the sectors in every format") {
       ut::Context inner(format);
       succeed({"source.dmg", "-format", format, "-o", format, "-quiet"});
       CHECK(sectors(std::string(format) + ".dmg") == source);
-      harness::listImage(std::string(format) + ".dmg");
+      // The blocks of the image are those of the format.
+      const std::string type = std::string(format) == "UDRO"   ? "raw"
+                               : std::string(format) == "UDZO" ? "zlib"
+                               : std::string(format) == "UDBZ" ? "bzip2"
+                                                               : "xz";
+      const std::string listing =
+          harness::listImage(std::string(format) + ".dmg");
+      CHECK_CONTAINS(listing, type);
+
+      for (const char *other : {"zlib", "bzip2", "xz"}) {
+        if (type != other)
+          CHECK(listing.find(other) == std::string::npos);
+      }
       // Also from the converted image.
       succeed({"-quiet", "-format", "UDZO", std::string(format) + ".dmg",
                "-o", "again", "-ov"});
@@ -350,10 +364,20 @@ TEST("convert never takes a damaged or unsupported image as a raw disk") {
   // Cut off: it starts like a raw disk with a partition map.
   REQUIRE(ut::writeFile("cut.dmg",
                         image.substr(0, (image.size() - 512) / 512 * 512)));
-  const std::string refused = from("cut.dmg", false);
-  CHECK_CONTAINS(refused, "image not recognized (");
-  CHECK_CONTAINS(refused, "partition table");
-  CHECK_CONTAINS(refused, "); -srcimagekey " + force);
+  for (bool forced : {false, true}) {
+    const std::string refused = from("cut.dmg", forced);
+    CHECK_CONTAINS(refused, "(it looks like a damaged UDIF image)\n");
+  }
+
+  // Cut before the list: only the partition map tells, so force takes it.
+  uint8_t trailer[udif::TrailerSize];
+  memcpy(trailer, image.data() + image.size() - sizeof(trailer),
+         sizeof(trailer));
+  const size_t list = static_cast<size_t>(udif::getXmlOffset(trailer));
+  REQUIRE(ut::writeFile("short.dmg", image.substr(0, list / 2 / 512 * 512)));
+  const std::string shorter = from("short.dmg", false);
+  CHECK_CONTAINS(shorter, "partition table");
+  CHECK_CONTAINS(shorter, "); -srcimagekey " + force);
 
   std::string damaged = image;
   damaged[damaged.size() - 512 + 216] = 0x7f; // the place of the list
@@ -377,4 +401,43 @@ TEST("convert never takes a damaged or unsupported image as a raw disk") {
   succeed({"-quiet", "data.bin", "-format", "UDZO", "-o", "out",
            "-imagekey", force});
   CHECK(sectors("out.dmg") == std::string(65536, 'd'));
+}
+
+TEST("convert refuses an image that does not describe all of its sectors") {
+  const Setup setup;
+  // The trailer says more sectors than the tables.
+  std::string image = read("source.dmg");
+  image[image.size() - 512 + 494] = 1;
+  REQUIRE(ut::writeFile("more.dmg", image));
+  CHECK_CONTAINS(failure({"more.dmg", "-format", "UDRW", "-o", "out"}),
+                 "the number of sectors does not match the block tables");
+
+  // A table without blocks, and no checksum that would tell.
+  edit("hole.dmg",
+       "def change(table):\n"
+       "    table = bytearray(table)\n"
+       "    table[64:136] = bytes(72)\n"
+       "    return table\n"
+       "for entry in root['resource-fork']['blkx']:\n"
+       "    entry['Data'] = bytes(change(entry['Data']))\n"
+       "table = bytearray(root['resource-fork']['blkx'][0]['Data'])\n"
+       "table[200:204] = bytes(4)\n"
+       "root['resource-fork']['blkx'][0]['Data'] = bytes(table[:204])\n"
+       "koly[80:216] = bytes(136)\n"
+       "koly[352:488] = bytes(136)\n");
+  CHECK_CONTAINS(failure({"hole.dmg", "-format", "UDZO", "-o", "out"}),
+                 "a block table does not describe all of its sectors");
+  CHECK(!exists("out.dmg"));
+  CHECK(!hasTemporary("."));
+}
+
+TEST("convert takes back an HFS+ volume that ends inside a block") {
+  harness::requirePython();
+  REQUIRE(chdir(ut::tmpDir().c_str()) == 0);
+  REQUIRE(harness::runTool({"create", "-quiet", "-ov", "-layout", "NONE",
+                            "-fs", "HFS+", "-size", "8193b", "blank.dmg"})
+              .status == 0);
+  succeed({"-quiet", "blank.dmg", "-format", "UDZO", "-o", "packed.dmg",
+           "-ov"});
+  CHECK(sectors("packed.dmg") == read("blank.dmg"));
 }

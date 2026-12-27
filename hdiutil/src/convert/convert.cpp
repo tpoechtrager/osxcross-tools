@@ -200,10 +200,12 @@ private:
   }
 
   bool openRaw() {
-    if (!image::getRawDisk(file, options.rawSource, disk, error)) {
+    bool damaged = false;
+
+    if (!image::getRawDisk(file, options.rawSource, disk, error, &damaged)) {
       error = "image not recognized (" + error + ")";
 
-      if (!options.rawSource)
+      if (!options.rawSource && !damaged)
         error += "; -srcimagekey diskimage-class=CRawDiskImage takes it as a "
                  "raw disk";
 
@@ -285,13 +287,19 @@ private:
 
   // Reads the new image back before it gets its name.
   bool checkResult(const output::ImageOutput &target) {
-    if (options.raw)
-      return true;
-
     archive::FileSource result;
 
-    return result.open(target.getTemporaryPath(), error) &&
-           checkImage(result, options.image, nullptr, error);
+    if (!result.open(target.getTemporaryPath(), error))
+      return false;
+
+    if (!options.raw)
+      return checkImage(result, options.image, nullptr, error);
+
+    if (image::checkRawDisk(disk, result, error))
+      return true;
+
+    error = options.image + ": " + error;
+    return false;
   }
 
   const Options &options;

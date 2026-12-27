@@ -708,10 +708,31 @@ TEST("create makes empty images of every file system, layout and format") {
     }
   }
 
-  // The smallest sizes that the writers take, and one sector less.
-  CHECK_EQ(failure({"-size", "40b", "tiny"}),
-           failed("No space left on device"));
-  CHECK(!exists("tiny.dmg"));
+  // The smallest sizes in sectors that the writers take, and one less.
+  const struct {
+    const char *system;
+    const char *layout;
+    unsigned sectors;
+  } smallest[] = {{"HFS+", "NONE", 536},
+                  {"HFS+", "GPTSPUD", 609},
+                  {"APFS", "NONE", 728},
+                  {"APFS", "GPTSPUD", 801},
+                  {"Case-sensitive APFS", "NONE", 728},
+                  {"Case-sensitive APFS", "GPTSPUD", 801}};
+
+  for (const auto &size : smallest) {
+    ut::Context context(std::string(size.system) + " " + size.layout);
+    const auto args = [&](unsigned sectors, const char *name) {
+      return std::vector<std::string>{
+          "-quiet",    "-ov",       "-fs",
+          size.system, "-layout",   size.layout,
+          "-size",     std::to_string(sectors) + "b", name};
+    };
+    create(args(size.sectors, "least"));
+    CHECK_EQ(failure(args(size.sectors - 1, "tiny")),
+             failed("No space left on device"));
+    CHECK(!exists("tiny.dmg"));
+  }
 }
 
 TEST("create of an empty image is the same with SOURCE_DATE_EPOCH") {
