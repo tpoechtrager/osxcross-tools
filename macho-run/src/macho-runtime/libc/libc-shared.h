@@ -40,8 +40,6 @@ extern void __armv7run_exit(int) __attribute__((noreturn));
 extern void mrun_tlv_run_dtors(void);
 /* Writes out the buffers of all streams (libc/stdio/stdio.c). */
 extern void mrun_stdio_exit(void);
-/* Threads started by pthread_create that have not ended (pthread-stubs.c). */
-extern volatile unsigned mrun_threads;
 extern void __armv7run_abort(void) __attribute__((noreturn));
 extern void mrun_abort_signal(void); /* signals.c: a handler of SIGABRT */
 extern long mrun_discard(void*, size_t); /* frees the pages: madvise keeps their contents, as on Darwin */
@@ -52,6 +50,16 @@ struct blk {
   size_t size;
   struct blk* next;
 } __attribute__((aligned(16)));
+
+/* A free block above HEAP_CARVE: these pointers lie in its first page, which mrun_discard does not get. */
+struct big {
+  struct blk h;               /* next links the blocks of a class */
+  struct big *prev;           /* in the class */
+  struct big *older, *newer;  /* in the list of all classes, by the time of free */
+};
+struct big_list {
+  struct big *oldest, *newest;
+};
 
 #define BLK_FREE 1
 #define BLK_ALIGNED 2 /* mrun_aligned result, next is the real block */
@@ -74,13 +82,17 @@ struct blk {
 #define HEAP_NBINS (HEAP_SMALL / 16 + 20)
 #endif
 #define HEAP_CHUNK 0x100000
-#define HEAP_CACHE_MAX 0x40000000 /* free bytes that blocks above HEAP_CARVE may keep mapped */
-#ifndef HEAP_DIRTY_MAX
-#define HEAP_DIRTY_MAX 0x4000000 /* of these, bytes that may keep their pages */
+/* Free blocks above HEAP_CARVE (see heap_limit): the bytes that may stay mapped, and the smallest and the largest limit
+   for those of them that keep their pages. */
+#ifdef __LP64__
+#define HEAP_CACHE_MAX 0x100000000
+#define HEAP_DIRTY_MAX 0x80000000
+#else
+#define HEAP_CACHE_MAX 0x10000000
+#define HEAP_DIRTY_MAX 0x10000000
 #endif
-#ifndef HEAP_DIRTY_THREAD
-#define HEAP_DIRTY_THREAD 0x2000000 /* and further bytes per thread of pthread_create that ran at the same time */
-#endif
+#define HEAP_DIRTY_MIN 0x4000000
+#define HEAP_PERIOD 1000000000 /* ns */
 #define HEAP_PURGE_ALIGN 0x4000 /* the largest page size of a guest */
 
 /* A cache of free blocks of the classes up to HEAP_CARVE in front of the heap (see cache_try). */
@@ -146,14 +158,16 @@ __attribute__((unused)) static inline word word_at(const void* p) {
 
 #define MAXATEXIT 1024
 extern struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS]; /* tails: the last block of a bin above HEAP_CARVE */
+extern struct big_list heap_ages[2]; /* the free blocks above HEAP_CARVE: with pages, and without (BLK_PURGED) */
 extern char *heap_cur, *heap_end;
 extern struct heap_cache heap_caches[HEAP_CACHES];
 /* For malloc_zone_statistics: the blocks in use that did not come from a cache, and the largest sum with the caches. */
 extern size_t heap_blocks, heap_in_use, heap_in_use_max;
 extern size_t heap_in_caches; /* the bytes of the caches when each was at the heap last */
 extern uintptr_t heap_lo, heap_hi; /* span of the memory of the heap */
-extern unsigned heap_threads;
 extern size_t heap_cached, heap_dirty; /* bytes of free blocks above HEAP_CARVE, and of those with pages */
+extern size_t heap_large, heap_peak[2]; /* bytes of blocks above HEAP_CARVE in use, the maximum in this period and the one before */
+extern unsigned long long heap_period; /* its start */
 extern void (*atexit_fn[MAXATEXIT])(void);
 extern int atexit_n;
 extern char** environ;

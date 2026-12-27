@@ -4,14 +4,12 @@
 
 /* Size classes with one free list each, no coalescing.  Small blocks are
    cut from 1 MiB chunks.  Blocks above HEAP_CARVE get their own mmap and stay
-   mapped on their free list for reuse (up to HEAP_CACHE_MAX bytes): a fresh
-   mapping costs a page fault per page and a memfd in the loader.  Free blocks
-   keep their pages up to HEAP_DIRTY_MAX bytes in total, plus HEAP_DIRTY_THREAD
-   per thread; further ones give them back with mrun_discard (BLK_PURGED) and
-   stay mapped.  The largest number of threads that free has seen counts
-   (heap_threads): a program that starts one group of threads after another
-   needs the pages again.  Blocks above HEAP_BIG are mapped and unmapped for
-   each call.  heap_lock protects the lists and the counters.
+   mapped on their free list for reuse: a fresh mapping costs a call of the
+   loader and a page fault per page.  When their pages are more than the
+   program has needed in the last seconds (heap_limit), free gives back those
+   of the oldest blocks with mrun_discard (BLK_PURGED).  These blocks stay
+   mapped, up to HEAP_CACHE_MAX bytes.  Blocks above HEAP_BIG are mapped and
+   unmapped for each call.  heap_lock protects the lists and the counters.
 
    Threads that allocate at the same time would wait for heap_lock most of the
    time, so the blocks up to HEAP_CARVE go through caches (heap_caches), which
@@ -161,20 +159,63 @@ static int heap_bin(size_t n, size_t* sz) {
   return i;
 }
 
+/* Puts the free block B of capacity sz > HEAP_CARVE into its class: one with pages at the front, so that malloc takes
+   the block that was freed last, one without at the end. */
+static void big_link(struct big* b, size_t sz) {
+  size_t c;
+  int i = heap_bin(sz, &c), purged = !!(b->h.size & BLK_PURGED);
+  struct big_list* l = &heap_ages[purged];
+  struct big *first = (struct big*)heap_bins[i], *last = (struct big*)heap_tails[i];
+
+  b->prev = purged ? last : 0;
+  b->h.next = purged ? 0 : &first->h;
+  if (purged && last)
+    last->h.next = &b->h;
+  else
+    heap_bins[i] = &b->h;
+  if (!purged && first)
+    first->prev = b;
+  else
+    heap_tails[i] = &b->h;
+
+  b->newer = 0;
+  b->older = l->newest;
+  *(b->older ? &b->older->newer : &l->oldest) = b;
+  l->newest = b;
+  heap_cached += sz;
+  if (!purged)
+    count_add(&heap_dirty, sz);
+}
+
+static void big_unlink(struct big* b, size_t sz) {
+  size_t c;
+  int i = heap_bin(sz, &c), purged = !!(b->h.size & BLK_PURGED);
+  struct big_list* l = &heap_ages[purged];
+  struct big* next = (struct big*)b->h.next;
+
+  *(b->prev ? &b->prev->h.next : &heap_bins[i]) = b->h.next;
+  if (next)
+    next->prev = b->prev;
+  else
+    heap_tails[i] = b->prev ? &b->prev->h : 0;
+
+  *(b->older ? &b->older->newer : &l->oldest) = b->newer;
+  *(b->newer ? &b->newer->older : &l->newest) = b->older;
+  heap_cached -= sz;
+  if (!purged)
+    count_add(&heap_dirty, -sz);
+}
+
 /* Takes a free block of capacity sz off the list of bin I. */
 static struct blk* heap_pop(int i, size_t sz) {
   struct blk* b = heap_bins[i];
 
   if (!b)
     return 0;
-  heap_bins[i] = b->next;
-  if (sz > HEAP_CARVE) {
-    if (!b->next)
-      heap_tails[i] = 0;
-    heap_cached -= sz;
-    if (!(b->size & BLK_PURGED))
-      heap_dirty -= sz;
-  }
+  if (sz > HEAP_CARVE)
+    big_unlink((struct big*)b, sz);
+  else
+    heap_bins[i] = b->next;
   return b;
 }
 
@@ -300,6 +341,8 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
   if (b) {
     HEAP_TEST(if (sz > HEAP_CARVE && !(b->size & BLK_FREE)) heap_test_blocks++;)
     heap_account(h, 1, sz);
+    if (sz > HEAP_CARVE && sz <= HEAP_BIG && (heap_large += sz) > heap_peak[0])
+      heap_peak[0] = heap_large;
   }
   if (b && h) {
     size_t most = cache_batch(sz);
@@ -436,10 +479,66 @@ static void check_header(const struct blk* b) {
 }
 #endif
 
+extern int mrun_clock_ns(int id, unsigned long long* ns); /* libc/mach/host-info.c */
+
+/* The bytes of free blocks above HEAP_CARVE that may keep their pages.  A program that frees its large blocks and
+   allocates them again soon gets them back without page faults: the blocks in use and the free ones together may have as
+   much as the most that was in use in this period and the one before, and a quarter more, because a free block only fits
+   its class.  When a program needs less than before, the limit falls with the next calls of free.  */
+static size_t heap_limit(unsigned long long now) {
+  if ((long long)(now - heap_period) >= HEAP_PERIOD) { /* another thread can have been here with a later time */
+    heap_peak[1] = heap_peak[0];
+    heap_peak[0] = heap_large;
+    heap_period = now;
+  }
+
+  size_t peak = heap_peak[heap_peak[1] > heap_peak[0]], more = peak - heap_large;
+
+  if (more >= HEAP_DIRTY_MAX || peak / 4 >= HEAP_DIRTY_MAX - more)
+    return HEAP_DIRTY_MAX;
+  more += peak / 4;
+  return more > HEAP_DIRTY_MIN ? more : HEAP_DIRTY_MIN;
+}
+
+/* Under heap_lock, which it releases meanwhile.  Gives back the pages of the oldest free blocks above the limit, and
+   unmaps blocks above HEAP_CACHE_MAX, first those without pages.  After a block of sz bytes was freed, it stops at that
+   and HEAP_DIRTY_MIN more: one call of free does not pay for a much larger use before.  */
+static void heap_trim(size_t sz, size_t limit) {
+  for (size_t done = 0; done < sz + HEAP_DIRTY_MIN;) {
+    int unmap = heap_cached > HEAP_CACHE_MAX;
+    struct big* b = heap_dirty > limit || (unmap && !heap_ages[1].oldest) ? heap_ages[0].oldest : unmap ? heap_ages[1].oldest : 0;
+
+    if (!b)
+      return;
+    size_t cap = blk_cap(&b->h);
+
+    /* The block is on no list until its pages are gone.  With --native, that is a call of the loader (about 1 ms for 1
+       to 16 MB); under the lock it made the other threads wait.  */
+    big_unlink(b, cap);
+    HEAP_TEST(heap_test_blocks -= unmap;)
+    mrun_unlock(&heap_lock);
+    if (unmap) {
+      munmap(b, cap + sizeof b->h);
+    } else {
+      /* The pages from the first boundary after the header to the last one before the end. */
+      uintptr_t lo = ((uintptr_t)(b + 1) + HEAP_PURGE_ALIGN - 1) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
+      uintptr_t hi = ((uintptr_t)b + sizeof b->h + cap) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
+
+      mrun_discard((void*)lo, hi - lo);
+    }
+    mrun_lock(&heap_lock);
+    if (!unmap) {
+      b->h.size |= BLK_PURGED;
+      big_link(b, cap);
+    }
+    done += cap;
+  }
+}
+
 /* Aborts when P is free already, unless two threads free it at the same moment. */
 void free(void* p) {
   struct blk* b;
-  size_t sz, c;
+  size_t sz;
 
   if (!p)
     return;
@@ -457,11 +556,19 @@ void free(void* p) {
     memset(p, 0, (char*)(b + 1) + sz - (char*)p);
   if (sz <= HEAP_CARVE && cache_free(b, sz))
     return;
+
+  /* Up to the smallest limit no time is needed.  Without the lock: the next call corrects a wrong decision. */
+  int trim = sz > HEAP_CARVE && sz <= HEAP_BIG && count_get(&heap_dirty) + sz > HEAP_DIRTY_MIN;
+  unsigned long long now = 0;
+
+  if (trim)
+    mrun_clock_ns(6, &now);
+
   mrun_lock(&heap_lock);
   b->size = sz | BLK_FREE;
   heap_account(0, (size_t)-1, -sz);
 
-  if (sz > HEAP_BIG || (sz > HEAP_CARVE && heap_cached + sz > HEAP_CACHE_MAX)) {
+  if (sz > HEAP_BIG) {
     HEAP_TEST(heap_test_blocks--;)
     mrun_unlock(&heap_lock);
     munmap(b, sz + sizeof *b);
@@ -469,47 +576,17 @@ void free(void* p) {
   }
 
   if (sz > HEAP_CARVE) {
-    unsigned threads = __atomic_load_n(&mrun_threads, __ATOMIC_RELAXED);
+    heap_large -= sz;
+    big_link((struct big*)b, sz);
+    if (trim)
+      heap_trim(sz, heap_limit(now));
+  } else {
+    size_t c;
+    int i = heap_bin(sz, &c);
 
-    if (heap_threads < threads)
-      heap_threads = threads;
-    heap_cached += sz;
-    /* No more than HEAP_CACHE_MAX is kept at all.  126 threads would make the limit 0 in 32 bits. */
-    size_t limit = HEAP_CACHE_MAX;
-
-    if (heap_threads < (HEAP_CACHE_MAX - HEAP_DIRTY_MAX) / HEAP_DIRTY_THREAD)
-      limit = HEAP_DIRTY_MAX + (size_t)heap_threads * HEAP_DIRTY_THREAD;
-    if (heap_dirty + sz > limit) {
-      /* The pages from the first boundary after the header to the last one before the end. */
-      uintptr_t lo = ((uintptr_t)b + sizeof *b + HEAP_PURGE_ALIGN - 1) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
-      uintptr_t hi = ((uintptr_t)b + sizeof *b + sz) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
-
-      /* The block is on no list until it is purged.  With --native, the
-         purge is a call of the loader (about 1 ms for 1 to 16 MB); under the
-         lock it made the other threads wait.  */
-      mrun_unlock(&heap_lock);
-      if (hi > lo)
-        mrun_discard((void*)lo, hi - lo);
-      mrun_lock(&heap_lock);
-      b->size |= BLK_PURGED;
-      /* At the end, so that malloc takes the blocks that have pages first. */
-      int i = heap_bin(sz, &c);
-      b->next = 0;
-      if (heap_tails[i])
-        heap_tails[i]->next = b;
-      else
-        heap_bins[i] = b;
-      heap_tails[i] = b;
-      mrun_unlock(&heap_lock);
-      return;
-    }
-    heap_dirty += sz;
+    b->next = heap_bins[i];
+    heap_bins[i] = b;
   }
-  int i = heap_bin(sz, &c);
-  if (sz > HEAP_CARVE && !heap_bins[i])
-    heap_tails[i] = b;
-  b->next = heap_bins[i];
-  heap_bins[i] = b;
   mrun_unlock(&heap_lock);
 }
 
@@ -554,10 +631,45 @@ static size_t check_list(struct blk* b, size_t sz, int mark) {
   return n;
 }
 
+/* The free blocks above HEAP_CARVE: each is in its class and in the list for its age, those without pages are the last
+   ones of their class, and the totals are right. */
+static void check_big(void) {
+  size_t count[2] = {0}, bytes[2] = {0}, sz;
+
+  for (size_t want = HEAP_CARVE + 1; want <= HEAP_BIG; want = sz + 1) {
+    int i = heap_bin(want, &sz), purged = 0;
+    struct blk* last = 0;
+
+    for (struct blk* b = heap_bins[i]; b; last = b, b = b->next) {
+      if (((struct big*)b)->prev != (struct big*)last || purged > !!(b->size & BLK_PURGED))
+        abort();
+      purged = !!(b->size & BLK_PURGED);
+      count[purged]++;
+      bytes[purged] += sz;
+    }
+    if (heap_tails[i] != last)
+      abort();
+  }
+  if (bytes[0] != heap_dirty || bytes[0] + bytes[1] != heap_cached)
+    abort();
+  for (int purged = 0; purged < 2; purged++) {
+    struct big* last = 0;
+
+    for (struct big* b = heap_ages[purged].oldest; b; last = b, b = b->newer) {
+      if (b->older != last || !!(b->h.size & BLK_PURGED) != purged || !count[purged]--)
+        abort();
+      bytes[purged] -= blk_cap(&b->h);
+    }
+    if (heap_ages[purged].newest != last || count[purged] || bytes[purged])
+      abort();
+  }
+}
+
 /* No other thread may use the heap meanwhile. A cache that is locked then is one that fork left to a child. */
 static void heap_check(size_t in_use) {
   size_t n = 0, sz, locked = 0, held[HEAP_CACHES] = {0};
 
+  check_big();
   for (int mark = 1; mark >= 0; mark--) {
     n = 0;
     for (size_t want = 1; want <= HEAP_BIG; want = sz + 1) {

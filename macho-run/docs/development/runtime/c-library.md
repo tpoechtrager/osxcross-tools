@@ -89,7 +89,12 @@ The heap is in [malloc.c](../../../src/macho-runtime/libc/malloc/malloc.c).
   `malloc_size` reports whole pages as on macOS. `realloc` leaves a block where it is until the capacity is used up.  
   It moves a block of `posix_memalign` that has a header of its own for the alignment and outgrows its `malloc_size`.
 - **Blocks above 128 KB** get their own mapping.  
-  The heap keeps some of them after `free`, because mapping memory again is slow.
+  The heap keeps them after `free`, because mapping memory again and the page faults are slow.  
+  Free blocks keep their pages as long as they and the blocks in use have at most 1.25 times the memory that was in  
+  use at most in the last one or two seconds (`heap_limit`). 64 MB are always allowed, and never more than 2 GB  
+  (256 MB in 32 bits). Above the limit, `free` gives back the pages of the blocks that have been free for the  
+  longest time. Up to 4 GB (256 MB) of free blocks stay mapped.  
+  Only calls of `free` do this. A program that waits keeps what it had then.
 - **Blocks above 1 GB** are always mapped and unmapped.
 
 The memory of small blocks stays with the program and never goes back to the host.

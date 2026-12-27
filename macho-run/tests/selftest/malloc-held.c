@@ -20,6 +20,10 @@ extern size_t heap_test_lost;        // blocks that are neither free nor in use
 extern int heap_test_forked;         // the next count of them may differ
 extern size_t heap_test_locked;      // free blocks in caches that stay locked
 extern size_t heap_dirty;            // bytes of free blocks above 128 KB that have pages
+extern size_t heap_cached;           // and of all of them
+extern size_t heap_large;            // bytes of blocks above 128 KB in use
+extern unsigned long long heap_period; // start of the period that heap_peak[0] is for
+extern size_t heap_test_blocks;      // blocks that the heap has mapped
 
 static pthread_t holder;
 static int held, go_on;
@@ -377,26 +381,152 @@ static void damaged_headers(void) {
   heap_statistics();
 }
 
-/* A freed block with a mapping of its own keeps its pages also after 140 threads ran at the same time: the limit, which
-   grows with their number, does not wrap around in 32 bits. */
-static void many_threads(void) {
-  pthread_t t[140];
+/* Whether the free block at P has given back its pages. */
+static int purged(const void* p) {
+  return !!(*(const size_t*)((const char*)p - 16) & 4);
+}
 
-  pthread_mutex_lock(&gate);
-  for (int i = 0; i < 140; i++) {
-    CHECK(pthread_create(&t[i], NULL, parked, NULL) == 0);
-    void* p = alloc(1 << 20);
-    size_t before = heap_dirty;
-    release(p);
-    CHECK(heap_dirty > before);
+/* The next free that looks at the limit starts a new period. */
+static void end_period(void) {
+  heap_period -= 1000000000;
+}
+
+/* free gives back the pages of the oldest blocks when the free blocks have more than the program needed at most lately. */
+static void oldest_first(void) {
+  enum { N = 40, MB = 1 << 20, SIZE = 4 * MB };
+  void* p[N];
+  size_t in_use = heap_large;
+
+  for (int round = 0; round < 3; round++) {
+    /* All go at once and are needed again: they keep their pages. */
+    for (int i = 0; i < N; i++)
+      CHECK((p[i] = alloc(SIZE)));
+    CHECK(heap_large == in_use + (size_t)N * SIZE);
+    for (int i = 0; i < N; i++)
+      release(p[i]);
+    CHECK(heap_large == in_use);
+    for (int i = 0; i < N; i++)
+      CHECK(!purged(p[i]));
   }
-  pthread_mutex_unlock(&gate);
-  for (int i = 0; i < 140; i++)
+
+  /* The program needs little now. The limit falls when the periods with the large use are over, and one call does not
+     give back everything. */
+  size_t before = heap_dirty;
+  void* hot = alloc(SIZE);
+
+  for (int i = 0; i < 10; i++) {
+    end_period();
+    release(hot);
+    CHECK(!purged(hot));
+    CHECK(alloc(SIZE) == hot);
+    CHECK(i || heap_dirty == before - SIZE); /* the large use was in the period before */
+  }
+  release(hot);
+  heap_statistics();
+  CHECK(heap_dirty <= 64 * MB && heap_dirty > 64 * MB - SIZE);
+  CHECK(hot == p[N - 1]);
+  for (int i = 0; i < N; i++)
+    CHECK(purged(p[i]) == (i < N - 16));
+
+  /* Blocks with pages come first, the one that was freed last before the others. */
+  for (int i = N - 1; i >= N - 16; i--)
+    CHECK(alloc(SIZE) == p[i]);
+  for (int i = 0; i < N - 16; i++)
+    CHECK(alloc(SIZE) == p[i]);
+  for (int i = 0; i < N; i++)
+    release(p[i]);
+}
+
+static void one_call_is_short(void) {
+  enum { N = 80, MB = 1 << 20, SIZE = 4 * MB };
+  void* p[N];
+
+  for (int i = 0; i < N; i++)
+    CHECK((p[i] = alloc(SIZE)));
+  for (int i = 0; i < N; i++)
+    release(p[i]);
+  void* q = alloc(SIZE);
+  end_period();
+  release(q);
+  CHECK(alloc(SIZE) == q);
+  end_period();
+  size_t before = heap_dirty + SIZE;
+  release(q);
+  CHECK(heap_dirty == before - 17 * SIZE); /* 64 MB and the size of the block itself */
+  heap_statistics();
+}
+
+/* The heap unmaps free blocks above 4 GB (256 MB in 32 bits), those without pages first. Nothing writes to them. */
+static void mapped_limit(void) {
+  enum { N = 6 };
+  const size_t size = sizeof(size_t) == 8 ? (size_t)1 << 30 : (size_t)64 << 20;
+  size_t before;
+  void *p[N], *q[3];
+
+  for (int i = 0; i < N; i++)
+    CHECK((p[i] = alloc(size)));
+  before = heap_test_blocks;
+  for (int i = 0; i < N; i++)
+    release(p[i]);
+  CHECK(heap_cached <= 4 * size && heap_cached > 3 * size && heap_test_blocks <= before - 2);
+  CHECK(!purged(p[N - 1]));
+
+  while (heap_dirty >= size) {
+    void* small = alloc(1 << 20);
+    end_period();
+    release(small);
+  }
+  CHECK(heap_cached > 3 * size);
+  for (int i = 0; i < 3; i++)
+    CHECK((q[i] = alloc(size / 2)));
+  for (int i = 0; i < 3; i++)
+    release(q[i]);
+  CHECK(heap_cached <= 4 * size && !purged(q[0]) && !purged(q[1]) && !purged(q[2]));
+  heap_statistics();
+}
+
+/* Several threads free large blocks above the limit, while others take them. */
+static void* large_blocks(void* arg) {
+  unsigned id = (unsigned)(uintptr_t)arg, x = id;
+  size_t* p[8] = {0};
+
+  for (int i = 0; i < 1500; i++) {
+    unsigned k = next_random(&x) % 8;
+    size_t n = ((size_t)200000 << next_random(&x) % 6) / sizeof(size_t);
+
+    if (p[k]) {
+      CHECK(p[k][0] == id + k && p[k][p[k][1]] == id + k);
+      release(p[k]);
+    }
+    CHECK((p[k] = alloc(n * sizeof(size_t))));
+    p[k][0] = p[k][n - 1] = id + k;
+    p[k][1] = n - 1;
+    if (i % 100 == 0 && id == 100)
+      end_period();
+  }
+  for (int k = 0; k < 8; k++)
+    release(p[k]);
+  return NULL;
+}
+
+static void large_threads(void) {
+  size_t in_use = heap_large;
+  pthread_t t[6];
+
+  for (unsigned i = 0; i < 6; i++)
+    CHECK(pthread_create(&t[i], NULL, large_blocks, (void*)(uintptr_t)(i * 100 + 100)) == 0);
+  for (unsigned i = 0; i < 6; i++)
     CHECK(pthread_join(t[i], NULL) == 0);
+  heap_statistics();
+  CHECK(heap_large == in_use && heap_test_lost == 0);
 }
 
 int main(void) {
   clear_once();
+  oldest_first();
+  one_call_is_short();
+  mapped_limit();
+  large_threads();
   batches();
   damaged_headers();
   no_memory();
@@ -405,7 +535,6 @@ int main(void) {
   fork_by_holder(0);
   fork_by_holder(1);
   no_memory();
-  many_threads();
   puts("malloc-held: ok");
   return 0;
 }

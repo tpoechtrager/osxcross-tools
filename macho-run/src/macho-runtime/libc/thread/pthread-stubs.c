@@ -240,7 +240,7 @@ struct thr {
 static struct thr main_thr = {.sig = SIG_THREAD, .id = 1, .state = 1, .tid = 1, .policy = 1, .priority = 31};
 static struct thr* T[MAXT + 1] = {[1] = &main_thr};
 static int tmax = 1; /* the highest slot that has a struct */
-volatile unsigned mrun_threads; /* started by pthread_create and not ended; free scales the pages it keeps by it */
+volatile unsigned mrun_threads; /* started by pthread_create and not ended */
 /* The threads that have not ended, the main thread and the workers included. When the last one ends, the program calls
    exit(0), once: a handler of that call can start threads, and their end must not end the program in its middle.
    The manager thread of libdispatch does not count while it is idle, see mrun_manager_idle. */
