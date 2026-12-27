@@ -138,15 +138,33 @@ bool isChoiceKey(const std::string &key) {
   return key == "com.apple.developer.icloud-container-environment";
 }
 
-// Keys with a string value, for which false means nothing.
-bool isStringKey(const std::string &key) {
-  return key == "application-identifier" ||
-         key == "com.apple.application-identifier" ||
-         key == "com.apple.developer.team-identifier" ||
-         key == "aps-environment" ||
-         key == "com.apple.developer.aps-environment" || isListKey(key) ||
-         isChoiceKey(key) ||
-         key == "com.apple.developer.ubiquity-kvstore-identifier";
+// Capabilities with a boolean value, for which false grants nothing.
+bool isBooleanCapability(const std::string &key) {
+  static const char *const Keys[] = {
+      "beta-reports-active",
+      ("com.apple.developer.authentication-services.autofill-credential-"
+       "provider"),
+      "com.apple.developer.family-controls",
+      "com.apple.developer.group-session",
+      "com.apple.developer.healthkit",
+      "com.apple.developer.healthkit.background-delivery",
+      "com.apple.developer.homekit",
+      "com.apple.developer.kernel.increased-memory-limit",
+      "com.apple.developer.networking.HotspotConfiguration",
+      "com.apple.developer.networking.multicast",
+      "com.apple.developer.networking.multipath",
+      "com.apple.developer.networking.wifi-info",
+      "com.apple.developer.siri",
+      "com.apple.developer.usernotifications.communication",
+      "com.apple.developer.usernotifications.time-sensitive",
+      "com.apple.developer.weatherkit",
+      "com.apple.external-accessory.wireless-configuration",
+      "com.apple.security.get-task-allow",
+      "get-task-allow",
+      "inter-app-audio",
+  };
+
+  return std::find(std::begin(Keys), std::end(Keys), key) != std::end(Keys);
 }
 
 bool isAllowedList(const std::string &key, const plist::Value &allowed,
@@ -177,7 +195,7 @@ bool isAllowedValue(const Profile &profile, const std::string &key,
 
   // A false capability grants nothing.
   if (value.type == plist::Value::BOOLEAN && !value.boolean &&
-      !isStringKey(key) &&
+      isBooleanCapability(key) &&
       (allowed.type == plist::Value::NONE ||
        allowed.type == plist::Value::BOOLEAN))
     return true;

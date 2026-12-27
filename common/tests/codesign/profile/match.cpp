@@ -119,12 +119,14 @@ TEST("the entitlements that a profile allows") {
   CHECK(!allows("com.apple.developer.icloud-container-identifiers",
                 strings({"iCloud.b", "iCloud.c"})));
   CHECK(!allows("org.example.unknown", plist::makeBoolean(true)));
+  // False only stands for a known capability.
+  CHECK(allows("com.apple.developer.healthkit", plist::makeBoolean(false)));
+  CHECK(!allows("org.example.unknown", plist::makeBoolean(false)));
   // False does not stand for a string or a list.
   CHECK(!allows("com.apple.developer.team-identifier",
                 plist::makeBoolean(false)));
   CHECK(!allows("keychain-access-groups", plist::makeBoolean(false)));
   CHECK(!allows("aps-environment", plist::makeBoolean(false)));
-  CHECK(allows("org.example.unknown", plist::makeBoolean(false)));
   // Unknown keys are compared exactly.
   CHECK(allows("org.example.list", strings({"A", "B"})));
   CHECK(!allows("org.example.list", strings({"A"})));
