@@ -1208,18 +1208,22 @@ TEST("the names of the files of a Swift module") {
 }
 
 TEST("a Swift source with the name of the files of the module") {
-  const std::string dir = harness::copyProject("swift");
-  REQUIRE(rename((dir + "/Lib/B.swift").c_str(),
-                 (dir + "/Lib/Lib-primary.swift").c_str()) == 0);
-  edit(dir + "/swift.xcodeproj/project.pbxproj", "Lib/B.swift",
-       "\"Lib/Lib-primary.swift\"");
-  REQUIRE(build(dir, "Lib", DebugArm64).exitCode == 0);
-  const std::string map =
-      getContent(dir + "/build/swift.build/Debug/Lib.build/Objects-normal/"
-                       "arm64/Lib-OutputFileMap.json");
-  const size_t first = map.find("/Lib-primary.swiftdeps\"");
-  REQUIRE(first != std::string::npos);
-  CHECK(map.find("/Lib-primary.swiftdeps\"", first + 1) == std::string::npos);
+  // The second name is the same one for a file system that ignores case.
+  for (const std::string name : {"Lib-primary", "lib-Primary"}) {
+    ut::Context context(name);
+    const std::string dir = harness::copyProject("swift");
+    REQUIRE(rename((dir + "/Lib/B.swift").c_str(),
+                   (dir + "/Lib/" + name + ".swift").c_str()) == 0);
+    edit(dir + "/swift.xcodeproj/project.pbxproj", "Lib/B.swift",
+         "\"Lib/" + name + ".swift\"");
+    REQUIRE(build(dir, "Lib", DebugArm64).exitCode == 0);
+    const std::string map =
+        getContent(dir + "/build/swift.build/Debug/Lib.build/Objects-normal/"
+                         "arm64/Lib-OutputFileMap.json");
+    CHECK_CONTAINS(map, "/Lib-primary.swiftdeps\"");
+    CHECK_CONTAINS(map, "/" + name + "-");
+    CHECK_NOT_CONTAINS(map, "/lib-Primary.swiftdeps\"");
+  }
 }
 
 TEST("a Swift target with a version source") {

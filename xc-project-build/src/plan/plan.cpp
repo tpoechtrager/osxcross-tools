@@ -1094,11 +1094,16 @@ struct Planner {
           swift |= each.language == Swift;
         }
 
-        // The files that swiftc writes for the module as a whole.
+        // The files that swiftc writes for the module as a whole. parser.d
+        // and Parser.d are one file on most volumes of a Mac.
         if (swift) {
           for (const std::string &stem :
-               getSwiftModuleStems(table.get("TARGET_NAME")))
-            ++counts[stem];
+               getSwiftModuleStems(table.get("TARGET_NAME"))) {
+            for (auto &count : counts) {
+              if (util::asciiLower(count.first) == util::asciiLower(stem))
+                ++count.second;
+            }
+          }
         }
 
         for (const auto &count : counts) {
