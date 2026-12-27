@@ -1350,7 +1350,8 @@ struct Planner {
       // wait for the end of the target: a script may stand in between.
       if (installsSwiftHeader(table) && hasVersions()) {
         linkVersion();
-        linkFolder(util::getBaseName(util::getDirName(header)));
+        // The name of the header can have a directory of its own.
+        linkFolder(util::getBaseName(table.get("PUBLIC_HEADERS_FOLDER_PATH")));
       }
 
       steps.push_back(planSwiftHeader(table, archs, header));
@@ -3364,8 +3365,7 @@ struct Planner {
       // The paths through the links make the compile wait for them. The
       // links as inputs would have the time of the directory.
       if (installsSwiftHeader(table) && hasVersions()) {
-        const std::string name =
-            "Headers/" + util::getBaseName(step.outputs[0]);
+        const std::string name = "Headers/" + getSwiftHeaderName(table);
         const std::string wrapper = getWrapperDir();
         append(swiftHeaders,
                {util::joinPath(wrapper, name),
@@ -4123,7 +4123,7 @@ getProductHeaders(const project::Project &project,
     if (step.kind == SwiftHeaderKind && installsSwiftHeader(table)) {
       headers.push_back(std::make_pair(
           step.outputs[0],
-          wrapper + "/Headers/" + util::getBaseName(step.outputs[0])));
+          wrapper + "/Headers/" + getSwiftHeaderName(table)));
       continue;
     }
 

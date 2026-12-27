@@ -1043,6 +1043,28 @@ TEST("the Swift header is in Headers when the other sources are compiled") {
   CHECK_CONTAINS(overlay, "/Fw.framework/Headers/Fw-Swift.h");
 }
 
+// The paths that Xcode 27.3 writes for such a name.
+TEST("a Swift header in a directory of the public headers") {
+  const std::string dir = harness::copyProject("swift-mixed");
+  Args args = DebugArm64;
+  args.push_back("SWIFT_OBJC_INTERFACE_HEADER_NAME=sub/Fw-Swift.h");
+  const ut::RunResult result = build(dir, "Fw", args);
+  REQUIRE(result.exitCode == 0);
+  const std::string framework = dir + "/build/Debug/Fw.framework/";
+  const std::string temp = dir + "/build/swift-mixed.build/Debug/Fw.build";
+  CHECK(util::isRegularFile(framework + "Versions/A/Headers/sub/Fw-Swift.h"));
+  CHECK(!util::pathExists(framework + "sub"));
+  CHECK_CONTAINS(getContent(temp + "/unextended-module-overlay.yaml"),
+                 "\"sub/Fw-Swift.h\"");
+  const size_t compile = result.out.find("\nCompileC ");
+  REQUIRE(compile != std::string::npos);
+  CHECK(result.out.find("\nSymLink " + framework + "Headers ") < compile);
+  const size_t vfs = result.out.find(" -ivfsoverlay ", compile) + 14;
+  const std::string overlay = getContent(
+      result.out.substr(vfs, result.out.find(' ', vfs) - vfs));
+  CHECK_CONTAINS(overlay, "/Fw.framework/Headers/sub/Fw-Swift.h");
+}
+
 TEST("frameworks whose Swift sources get other module arguments") {
   const std::string import = " -import-underlying-module ";
   const std::string unextended = "/unextended-module-overlay.yaml ";
