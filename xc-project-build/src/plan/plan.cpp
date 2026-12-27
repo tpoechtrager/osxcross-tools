@@ -39,6 +39,7 @@
 #include "plan/lex-yacc.h"
 #include "plan/program.h"
 #include "plan/resources.h"
+#include "plan/swift-flags.h"
 #include "plan/swift.h"
 #include "project/sync-folders.h"
 #include "settings/assignment.h"
@@ -2248,7 +2249,8 @@ struct Planner {
   // The module maps of a framework: those of the project (also without
   // DEFINES_MODULE) or the one that Xcode writes with DEFINES_MODULE.
   // Without the umbrella header <module>.h among the public headers, Xcode
-  // writes none (measured).
+  // writes none (measured), except for the Swift header of a target with
+  // Swift sources; see writeSwiftModuleMap().
   void writeModuleMaps() {
     if (table.get("WRAPPER_EXTENSION") != "framework")
       return;
@@ -2262,6 +2264,9 @@ struct Planner {
       return;
 
     if (!hasPublicHeader(name + ".h")) {
+      if (hasSwiftModuleMap())
+        return;
+
       warnings.push_back(project.path + ": warning: DEFINES_MODULE was set, "
                          "but no umbrella header could be found to "
                          "generate the module map (in target '" +
@@ -2275,6 +2280,38 @@ struct Planner {
     Step &step = addStep("WriteAuxiliaryFile", getTitlePath(file));
     step.content = "framework module " + name + " {\n  umbrella header \"" +
                    name + ".h\"\n  export *\n\n  module * { export * }\n}\n";
+    step.outputs = {file};
+    moduleMaps.push_back(file);
+  }
+
+  // Whether the generated module map of a framework without an umbrella
+  // header is the one of the Swift header.
+  bool hasSwiftModuleMap() {
+    if (!installsSwiftHeader(table))
+      return false;
+
+    const std::vector<Source> sources = getSources();
+    return std::any_of(
+        sources.begin(), sources.end(),
+        [](const Source &source) { return source.language == Swift; });
+  }
+
+  // Measured with Xcode 27.3, also with other public headers. It is added
+  // after checkMixedSources(), which refuses the other module maps.
+  void writeSwiftModuleMap() {
+    const std::string name = table.get("PRODUCT_MODULE_NAME");
+
+    if (table.get("WRAPPER_EXTENSION") != "framework" ||
+        !isYes(table, "DEFINES_MODULE") ||
+        !table.get("MODULEMAP_FILE").empty() ||
+        hasPublicHeader(name + ".h") || !hasSwiftModuleMap())
+      return;
+
+    const std::string file =
+        util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
+    Step &step = addStep("WriteAuxiliaryFile", getTitlePath(file));
+    step.content = "framework module " + name + " {\n  header \"" +
+                   getSwiftHeaderName(table) + "\"\n}\n";
     step.outputs = {file};
     moduleMaps.push_back(file);
   }
@@ -3670,6 +3707,7 @@ struct Planner {
     writeHeaderMaps();
     writeModuleMaps();
     checkMixedSources();
+    writeSwiftModuleMap();
     writeVersionSource();
     processEntitlements();
 

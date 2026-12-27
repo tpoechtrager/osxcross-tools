@@ -35,6 +35,9 @@ A target can import the module of another target if it depends on it. The module
 This also works for a target of another project, even if that project has its own `build/` directory (extension).  
 Xcode finds the module there only if both projects build into the same directory.
 
+A framework with `DEFINES_MODULE=YES` and no umbrella header gets a module map for the Objective-C header  
+of its Swift code, so that Objective-C code can import it, as with Xcode.
+
 If a module gets another name, or is no longer built for an architecture, the next build removes the old files.
 
 ## Linking

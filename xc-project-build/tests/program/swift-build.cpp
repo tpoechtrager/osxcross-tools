@@ -240,6 +240,27 @@ TEST("the Swift runtime of the libraries that a target links") {
   CHECK_CONTAINS(getLink(), swiftDir);
 }
 
+TEST("the module map of a Swift framework without headers") {
+  const std::string dir = harness::copyProject("swift");
+  Args args = DebugArm64;
+  args.push_back("DEFINES_MODULE=YES");
+  const ut::RunResult result = build(dir, "Kit", args);
+  CHECK_EQ(result.err, "");
+  CHECK_NOT_CONTAINS(result.out, "umbrella");
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(getContent(dir + "/build/Debug/Kit.framework/Modules/"
+                            "module.modulemap"),
+           "framework module Kit {\n  header \"Kit-Swift.h\"\n}\n");
+
+  // Without the header, Xcode warns as for other targets.
+  REQUIRE(util::removeTree(dir + "/build"));
+  args.push_back("SWIFT_INSTALL_OBJC_HEADER=NO");
+  const ut::RunResult without = build(dir, "Kit", args);
+  CHECK_CONTAINS(without.out, "no umbrella header could be found");
+  CHECK(!util::pathExists(dir + "/build/Debug/Kit.framework/Modules/"
+                                "module.modulemap"));
+}
+
 TEST("the generated files of a build rule are inputs of the Swift compile") {
   const std::string dir = harness::copyProject("swift");
   const Args args = {"-target", "Lib", "-configuration", "Debug",
