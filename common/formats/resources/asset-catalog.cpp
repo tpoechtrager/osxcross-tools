@@ -14,6 +14,7 @@
 #include "common/formats/resources/asset-catalog.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdlib>
 #include <initializer_list>
 #include <map>
@@ -29,9 +30,8 @@ namespace resources {
 namespace {
 
 constexpr int MaxDepth = 64;                      // folders below a catalog
-constexpr uint64_t MaxContentsSize = 16u << 20;   // one Contents.json
+constexpr size_t MaxContentsSize = 16u << 20;     // one Contents.json
 constexpr size_t MaxJsonValues = 1u << 16;        // in one Contents.json
-constexpr size_t MaxFiles = 200000;               // in all catalogs
 
 const char *const ContentsName = "Contents.json";
 
@@ -90,8 +90,17 @@ std::string getSuffix(const std::string &name) {
   return name.substr(dot + 1);
 }
 
-bool isDesignTimeFile(const std::string &name) {
-  return name == ".DS_Store" || util::startsWith(name, "._");
+// Only files: a folder or a link with such a name is read like any other.
+bool isDesignTimeFile(const platform::DirectoryEntry &entry) {
+  return entry.type == platform::FILE_REGULAR &&
+         (entry.name == ".DS_Store" || util::startsWith(entry.name, "._"));
+}
+
+// A regular file or a folder with a name that is not refused.
+bool isReadable(const platform::DirectoryEntry &entry) {
+  return (entry.type == platform::FILE_REGULAR ||
+          entry.type == platform::FILE_DIRECTORY) &&
+         entry.name.find('\\') == std::string::npos;
 }
 
 // The names come from the catalog and are opened as files.
@@ -156,9 +165,110 @@ bool isSize(const std::string &text) {
   return true;
 }
 
+// The limits of one call and what is used of them. 'problems' are added only
+// through add().
+class Budget {
+public:
+  Budget(const CatalogLimits &limits, std::vector<CatalogProblem> &problems)
+      : limits(limits), problems(problems) {}
+
+  bool isExhausted() const { return exhausted; }
+  size_t getFilesLeft() const { return limits.files - files; }
+  void addFiles(size_t count) { files += count; }
+
+  // Ends the reading with a problem.
+  void stop(const std::string &location, const std::string &message) {
+    if (exhausted)
+      return;
+
+    exhausted = true;
+    problems.push_back(
+        {PROBLEM_LIMIT, location, message, "", "", "", ""});
+  }
+
+  // Memory that is kept; false if there is no more.
+  bool charge(const std::string &location, size_t size) {
+    if (!exhausted && size > limits.bytes - bytes)
+      stop(location, "The catalogs need too much memory.");
+
+    if (exhausted)
+      return false;
+
+    bytes += size;
+    return true;
+  }
+
+  bool chargeEntry(const std::string &location, size_t size) {
+    if (entries >= limits.entries)
+      stop(location, "The catalogs have too many entries.");
+
+    ++entries;
+    return charge(location, size);
+  }
+
+  void add(const CatalogProblem &problem) {
+    if (problems.size() >= limits.problems)
+      stop(problem.location, "The catalogs have too many problems.");
+
+    if (charge(problem.location,
+               sizeof(problem) + problem.location.size() +
+                   problem.message.size() + problem.set.size() +
+                   problem.file.size() + problem.key.size() +
+                   problem.value.size()))
+      problems.push_back(problem);
+  }
+
+private:
+  const CatalogLimits limits;
+  std::vector<CatalogProblem> &problems;
+  size_t files = 0;
+  size_t entries = 0;
+  size_t bytes = 0;
+  bool exhausted = false;
+};
+
+size_t getSize(const std::vector<std::string> &strings) {
+  size_t size = 0;
+
+  for (const std::string &text : strings)
+    size += sizeof(text) + text.size();
+
+  return size;
+}
+
+size_t getSize(const CatalogEntry &entry) {
+  size_t size = sizeof(entry);
+
+  for (const std::string *text :
+       {&entry.filename, &entry.requestedFile, &entry.idiom, &entry.platform,
+        &entry.size, &entry.subtype, &entry.role, &entry.screenWidth,
+        &entry.displayGamut, &entry.languageDirection, &entry.widthClass,
+        &entry.heightClass, &entry.graphicsFeatureSet, &entry.memory,
+        &entry.locale, &entry.dataType, &entry.color.colorSpace,
+        &entry.color.platform, &entry.color.reference, &entry.color.red.text,
+        &entry.color.green.text, &entry.color.blue.text,
+        &entry.color.white.text, &entry.color.alpha.text,
+        &entry.resizing.mode, &entry.resizing.centerMode,
+        &entry.resizing.centerWidth.text, &entry.resizing.centerHeight.text,
+        &entry.resizing.top.text, &entry.resizing.left.text,
+        &entry.resizing.bottom.text, &entry.resizing.right.text})
+    size += text->size();
+
+  for (const CatalogAppearance &appearance : entry.appearances)
+    size += sizeof(appearance) + appearance.appearance.size() +
+            appearance.value.size();
+
+  return size;
+}
+
+// "images", "colors" or "data".
+const char *getListName(CatalogSetType type) {
+  return type == SET_COLOR ? "colors" : type == SET_DATA ? "data" : "images";
+}
+
 // Where the problems of one catalog or set go.
 struct Reporter {
-  std::vector<CatalogProblem> &problems;
+  Budget &budget;
   std::string location; // of the catalog, set or group
   std::string set;      // the name of the set; empty otherwise
 
@@ -166,7 +276,7 @@ struct Reporter {
            const std::string &file = std::string(),
            const std::string &key = std::string(),
            const std::string &value = std::string()) {
-    problems.push_back({type, location, message, set, file, key, value});
+    budget.add({type, location, message, set, file, key, value});
   }
 
   void addKey(CatalogProblemClass type, const std::string &what,
@@ -293,6 +403,9 @@ public:
       return;
 
     for (const json::Value &value : list->values) {
+      if (reporter.budget.isExhausted())
+        break;
+
       if (value.isString())
         out.push_back(value.string);
       else
@@ -322,6 +435,11 @@ void parseColor(Reporter &reporter, const json::Value &value,
 
   if (value["reference"].type != json::Value::NONE) {
     members.takeString("reference", color.reference);
+
+    if (value["reference"].isString() && color.reference.empty())
+      reporter.addKey(PROBLEM_DAMAGED, "Empty value of",
+                      members.getKey("reference"), std::string());
+
     members.takeString("platform", color.platform);
     members.finish();
     return;
@@ -382,7 +500,7 @@ void parseResizing(Reporter &reporter, const json::Value &value,
 
 void parseAppearances(Reporter &reporter, const json::Value &list,
                       const std::string &key, CatalogEntry &entry) {
-  for (size_t i = 0; i < list.size(); ++i) {
+  for (size_t i = 0; i < list.size() && !reporter.budget.isExhausted(); ++i) {
     const std::string prefix = key + "[" + std::to_string(i) + "]";
 
     if (!list.values[i].isObject()) {
@@ -435,8 +553,18 @@ void parseEntry(Reporter &reporter, const json::Value &value,
       entry.hasColor = true;
       parseColor(reporter, *color, members.getKey("color."), entry.color);
     }
-  } else {
-    members.takeString("filename", entry.filename);
+  } else if (const json::Value *file =
+                 members.take("filename", json::Value::STRING)) {
+    entry.requestedFile = file->string;
+    // Until the files of the set are checked.
+    entry.filename = file->string;
+    entry.fileStatus = ENTRY_FILE_FOUND;
+
+    if (file->string.empty()) {
+      entry.fileStatus = ENTRY_FILE_REFUSED;
+      reporter.addKey(PROBLEM_DAMAGED, "Empty value of",
+                      members.getKey("filename"), std::string());
+    }
   }
 
   if (type == SET_IMAGE || type == SET_APP_ICON) {
@@ -461,9 +589,12 @@ void parseEntry(Reporter &reporter, const json::Value &value,
   if (type == SET_APP_ICON) {
     members.takeChoice("platform", entry.platform, {"ios", "watchos"});
     members.takeString("role", entry.role);
-    members.takeString("size", entry.size);
+    const json::Value *size = members.take("size", json::Value::STRING);
 
-    if (!entry.size.empty() && !isSize(entry.size))
+    if (size)
+      entry.size = size->string;
+
+    if (size && !isSize(entry.size))
       reporter.addKey(PROBLEM_UNSUPPORTED_VALUE, "Unsupported value of",
                       members.getKey("size"), entry.size);
   }
@@ -519,24 +650,112 @@ void parseSetProperties(Reporter &reporter, const json::Value &value,
   members.finish();
 }
 
-// Reads JSON whose root is an object.
-bool parseJson(const std::string &text, json::Value &root) {
+// Reads JSON whose root is an object, and reports why it cannot. 'catalog' is
+// where actool puts invalid JSON.
+bool parseJson(Reporter &reporter, const std::string &catalog,
+               const std::string &folderName, const std::string &text,
+               json::Value &root) {
   const size_t start = util::startsWith(text, "\xef\xbb\xbf") ? 3 : 0;
+  const std::string what = "The Contents.json describing the \"" +
+                           util::escape(folderName) + "\" ";
+  json::ParseError error = json::PARSE_INVALID;
 
-  return util::isUTF8(text) &&
-         json::parse(text.substr(start), root, MaxJsonValues) &&
-         root.isObject();
+  if (util::isUTF8(text) &&
+      json::parse(text.substr(start), root, MaxJsonValues, &error) &&
+      root.isObject())
+    return true;
+
+  if (error == json::PARSE_TOO_MANY_VALUES) {
+    reporter.add(PROBLEM_LIMIT, what + "has too many values.", ContentsName);
+  } else if (error == json::PARSE_TOO_DEEP) {
+    reporter.add(PROBLEM_LIMIT, what + "is nested too deeply.", ContentsName);
+  } else {
+    Reporter invalid = reporter;
+    invalid.location = catalog;
+    invalid.add(PROBLEM_DAMAGED, what + "is not valid JSON.", ContentsName);
+  }
+
+  return false;
+}
+
+bool parseSet(const std::string &text, const std::string &location,
+              CatalogSet &set, Budget &budget) {
+  Reporter reporter = {budget, location + ":./" + util::escape(set.path),
+                       set.name};
+  const std::string folderName = util::getBaseName(set.path);
+  json::Value root;
+
+  if (!parseJson(reporter, location, folderName, text, root))
+    return false;
+
+  Members members(reporter, root, std::string());
+  std::string infoIntent;
+  parseInfo(members, reporter,
+            set.type == SET_IMAGE ? &infoIntent : nullptr);
+
+  if (const json::Value *properties =
+          members.take("properties", json::Value::OBJECT))
+    parseSetProperties(reporter, *properties, set);
+
+  if (set.templateIntent.empty()) {
+    set.templateIntent = infoIntent;
+  } else if (!infoIntent.empty() && infoIntent != set.templateIntent) {
+    const std::string info = "\"info.template-rendering-intent\" (\"" +
+                             util::escape(infoIntent) + "\")";
+    const std::string properties =
+        "\"properties.template-rendering-intent\" (\"" +
+        util::escape(set.templateIntent) + "\")";
+    reporter.add(PROBLEM_UNSUPPORTED_VALUE,
+                 "Conflicting values of " + info + " and " + properties + ".",
+                 std::string(),
+                 "info.template-rendering-intent, "
+                 "properties.template-rendering-intent",
+                 infoIntent + ", " + set.templateIntent);
+    set.templateIntent.clear();
+  }
+
+  const std::string list = getListName(set.type);
+
+  if (const json::Value *entries = members.take(list, json::Value::ARRAY)) {
+    for (size_t i = 0; i < entries->size() && !budget.isExhausted(); ++i) {
+      const std::string key = list + "[" + std::to_string(i) + "]";
+
+      if (!entries->values[i].isObject()) {
+        reporter.addKey(PROBLEM_DAMAGED, "Wrong type of", key,
+                        getText(entries->values[i]));
+        continue;
+      }
+
+      CatalogEntry entry;
+      entry.index = i;
+      parseEntry(reporter, entries->values[i], key + ".", set.type, entry);
+
+      if (entry.unassigned)
+        reporter.add(PROBLEM_UNASSIGNED_CHILD,
+                     std::string("The ") + getTypeName(set.type) + " \"" +
+                         util::escape(set.name) + "\" has an unassigned entry.",
+                     entry.requestedFile, key);
+
+      if (!budget.chargeEntry(reporter.location, getSize(entry)))
+        break;
+
+      set.entries.push_back(entry);
+    }
+  }
+
+  members.finish();
+  return true;
 }
 
 struct Reader {
-  Reader(CatalogContents &contents, const std::vector<std::string> &catalogs)
-      : contents(contents), catalogs(catalogs) {}
+  Reader(CatalogContents &contents, const std::vector<std::string> &catalogs,
+         Budget &budget)
+      : contents(contents), catalogs(catalogs), budget(budget) {}
 
   CatalogContents &contents;
   const std::vector<std::string> &catalogs;
+  Budget &budget;
   size_t catalog = 0;
-  size_t fileCount = 0;
-  bool stopped = false;
 
   // "<catalog>:./<path>", or "<catalog>" for the catalog itself.
   std::string getLocation(const std::string &path) const {
@@ -545,69 +764,85 @@ struct Reader {
   }
 
   Reporter getReporter(const std::string &path) {
-    return {contents.problems, getLocation(path), std::string()};
+    return {budget, getLocation(path), std::string()};
+  }
+
+  bool addInput(const std::string &path) {
+    if (!budget.charge(path, sizeof(path) + path.size()))
+      return false;
+
+    contents.inputs.push_back(path);
+    return true;
   }
 
   bool list(const std::string &folder, const std::string &path,
             std::vector<platform::DirectoryEntry> &entries) {
-    if (stopped)
+    if (budget.isExhausted())
       return false;
 
-    if (!platform::listDirectory(folder, entries)) {
+    switch (platform::listDirectory(folder, entries, budget.getFilesLeft())) {
+    case platform::LIST_OK:
+      break;
+    case platform::LIST_FAILED:
       getReporter(path).add(PROBLEM_DAMAGED, "The folder cannot be read.");
       return false;
-    }
-
-    fileCount += entries.size();
-
-    if (fileCount > MaxFiles) {
-      getReporter(path).add(PROBLEM_LIMIT, "The catalogs have too many files.");
-      stopped = true;
+    case platform::LIST_TOO_MANY:
+      budget.stop(getLocation(path), "The catalogs have too many files.");
       return false;
     }
 
+    budget.addFiles(entries.size());
+
     for (const platform::DirectoryEntry &entry : entries) {
-      if (!isDesignTimeFile(entry.name))
-        contents.inputs.push_back(util::joinPath(folder, entry.name));
+      if (isReadable(entry) && !isDesignTimeFile(entry) &&
+          !addInput(util::joinPath(folder, entry.name)))
+        return false;
     }
 
     return true;
   }
 
-  // Reports a symbolic link, a FIFO and the like.
+  // Reports a symbolic link, a FIFO, a backslash and the like.
   bool isUsable(Reporter &reporter, const platform::DirectoryEntry &entry) {
-    if (entry.type == platform::FILE_REGULAR ||
-        entry.type == platform::FILE_DIRECTORY)
+    if (isReadable(entry))
       return true;
 
+    const char *what = entry.type == platform::FILE_SYMLINK
+                           ? "is a symbolic link"
+                       : entry.name.find('\\') != std::string::npos
+                           ? "has a backslash in its name"
+                           : "is not a regular file";
     reporter.add(PROBLEM_UNSAFE_PATH,
-                 "\"" + util::escape(entry.name) + "\" is " +
-                     (entry.type == platform::FILE_SYMLINK
-                          ? "a symbolic link"
-                          : "not a regular file") +
+                 "\"" + util::escape(entry.name) + "\" " + what +
                      ", which is not read.",
                  entry.name);
     return false;
   }
 
+  // Whether a folder at this depth below the catalog is read.
+  bool isShallow(const std::string &path, int depth) {
+    if (depth <= MaxDepth)
+      return true;
+
+    getReporter(path).add(PROBLEM_LIMIT, "The folders are nested too deeply.");
+    return false;
+  }
+
   bool readContents(Reporter &reporter, const std::string &folder,
                     const std::string &folderName, std::string &text) {
-    const std::string path = util::joinPath(folder, ContentsName);
-    platform::FileInfo info;
     util::Bytes data;
 
-    if (platform::getFileInfo(path, false, info) &&
-        info.size > MaxContentsSize) {
-      reporter.add(PROBLEM_LIMIT, "The Contents.json is too large.",
-                   ContentsName);
-      return false;
-    }
+    if (!util::readRegularFile(util::joinPath(folder, ContentsName), data,
+                               MaxContentsSize, /*followLinks=*/false)) {
+      if (errno == EFBIG)
+        reporter.add(PROBLEM_LIMIT, "The Contents.json is too large.",
+                     ContentsName);
+      else
+        reporter.add(PROBLEM_DAMAGED,
+                     "The Contents.json describing the \"" +
+                         util::escape(folderName) + "\" cannot be read.",
+                     ContentsName);
 
-    if (!util::readRegularFile(path, data)) {
-      reporter.add(PROBLEM_DAMAGED,
-                   "The Contents.json describing the \"" +
-                       util::escape(folderName) + "\" cannot be read.",
-                   ContentsName);
       return false;
     }
 
@@ -623,17 +858,9 @@ struct Reader {
     std::string text;
     json::Value root;
 
-    if (!readContents(reporter, folder, folderName, text))
+    if (!readContents(reporter, folder, folderName, text) ||
+        !parseJson(reporter, catalogs[catalog], folderName, text, root))
       return;
-
-    if (!parseJson(text, root)) {
-      reporter.location = getLocation(std::string());
-      reporter.add(PROBLEM_DAMAGED,
-                   "The Contents.json describing the \"" +
-                       util::escape(folderName) + "\" is not valid JSON.",
-                   ContentsName);
-      return;
-    }
 
     Members members(reporter, root, std::string());
     parseInfo(members, reporter, nullptr);
@@ -655,16 +882,16 @@ struct Reader {
     members.finish();
   }
 
+  // A catalog or group at this depth. parent is its own index for a catalog.
   void walk(const std::string &folder, const std::string &path,
-            const std::string &prefix, const std::vector<std::string> &tags,
-            int depth) {
+            const std::string &prefix, size_t parent, int depth) {
     std::vector<platform::DirectoryEntry> entries;
 
     if (!list(folder, path, entries))
       return;
 
     std::string groupPrefix = prefix;
-    std::vector<std::string> groupTags = tags;
+    CatalogGroup group = {parent, {}};
     const std::string folderName =
         util::getBaseName(path.empty() ? folder : path);
 
@@ -673,16 +900,27 @@ struct Reader {
         continue;
 
       bool providesNamespace = false;
-      readGroup(folder, path, folderName, providesNamespace, groupTags);
+      readGroup(folder, path, folderName, providesNamespace,
+                group.onDemandTags);
 
       if (providesNamespace && !path.empty())
         groupPrefix += folderName + "/";
     }
 
+    if (!budget.charge(getLocation(path),
+                       sizeof(group) + getSize(group.onDemandTags)))
+      return;
+
+    const size_t index = contents.groups.size();
+    contents.groups.push_back(group);
+
     for (const platform::DirectoryEntry &entry : entries) {
+      if (budget.isExhausted())
+        break;
+
       Reporter reporter = getReporter(path);
 
-      if (isDesignTimeFile(entry.name) || !isUsable(reporter, entry))
+      if (isDesignTimeFile(entry) || !isUsable(reporter, entry))
         continue;
 
       const std::string child = util::joinPath(folder, entry.name);
@@ -700,20 +938,30 @@ struct Reader {
                      "The folder name \"" + util::escape(entry.name) +
                          "\" is not UTF-8.",
                      entry.name);
+      } else if (!isShallow(childPath, depth + 1)) {
+        continue;
       } else if (!getSuffix(entry.name).empty()) {
-        readSet(child, childPath, groupPrefix, entry.name, groupTags);
-      } else if (depth >= MaxDepth) {
-        getReporter(childPath).add(PROBLEM_LIMIT,
-                                   "The folders are nested too deeply.");
+        readSet(child, childPath, groupPrefix, entry.name, index, depth + 1);
       } else {
-        walk(child, childPath, groupPrefix, groupTags, depth + 1);
+        walk(child, childPath, groupPrefix, index, depth + 1);
       }
     }
   }
 
+  void addSet(const CatalogSet &set) {
+    // The entries are charged already.
+    if (budget.charge(getLocation(set.path),
+                      sizeof(set) + set.suffix.size() + set.name.size() +
+                          set.path.size() + set.folder.size() +
+                          set.templateIntent.size() +
+                          set.compressionType.size() +
+                          getSize(set.onDemandTags)))
+      contents.sets.push_back(set);
+  }
+
   void readSet(const std::string &folder, const std::string &path,
                const std::string &prefix, const std::string &folderName,
-               const std::vector<std::string> &tags) {
+               size_t group, int depth) {
     CatalogSet set;
     set.suffix = getSuffix(folderName);
     set.type = getSetType(set.suffix);
@@ -722,7 +970,7 @@ struct Reader {
     set.catalog = catalog;
     set.path = path;
     set.folder = folder;
-    set.onDemandTags = tags;
+    set.group = group;
 
     Reporter reporter = getReporter(path);
     reporter.set = set.name;
@@ -736,8 +984,8 @@ struct Reader {
                    "\"" + util::escape(folderName) +
                        "\" has the unsupported type \"" + set.suffix + "\".",
                    std::string(), std::string(), set.suffix);
-      contents.sets.push_back(set);
-      addInputs(folder, path, 0);
+      addSet(set);
+      addInputs(folder, path, set.name, depth);
       return;
     }
 
@@ -753,15 +1001,21 @@ struct Reader {
     bool hasContents = false;
 
     for (const platform::DirectoryEntry &entry : entries) {
-      if (isDesignTimeFile(entry.name))
+      if (budget.isExhausted())
+        return;
+
+      if (isDesignTimeFile(entry))
         continue;
 
       if (!isUsable(reporter, entry)) {
         refused.insert(entry.name);
       } else if (entry.type == platform::FILE_DIRECTORY) {
+        const std::string childPath = path + "/" + entry.name;
         children.push_back(entry.name);
-        addInputs(util::joinPath(folder, entry.name),
-                  path + "/" + entry.name, 0);
+
+        if (isShallow(childPath, depth + 1))
+          addInputs(util::joinPath(folder, entry.name), childPath, set.name,
+                    depth + 1);
       } else if (entry.name == ContentsName && set.type != SET_ICONSET) {
         hasContents = true;
       } else {
@@ -782,7 +1036,7 @@ struct Reader {
       }
 
       if (!readContents(reporter, folder, folderName, text) ||
-          !parseCatalogSet(text, catalogs[catalog], set, contents.problems))
+          !parseSet(text, catalogs[catalog], set, budget))
         return;
 
       checkFiles(reporter, files, refused, set);
@@ -791,7 +1045,7 @@ struct Reader {
     // .json files, such as copies of Contents.json, are not counted as
     // children by actool.
     for (const auto &file : files) {
-      if (file.second)
+      if (file.second || budget.isExhausted())
         continue;
 
       if (util::endsWith(file.first, ".json"))
@@ -804,20 +1058,34 @@ struct Reader {
     }
 
     reportChildren(reporter, children, set);
-    contents.sets.push_back(set);
+
+    if (!budget.isExhausted())
+      addSet(set);
   }
 
-  // Lists what is in a folder that is not read.
+  // Checks what is in a folder that is not read, and lists it as input.
   void addInputs(const std::string &folder, const std::string &path,
-                 int depth) {
+                 const std::string &setName, int depth) {
     std::vector<platform::DirectoryEntry> entries;
 
-    if (depth >= MaxDepth || !list(folder, path, entries))
+    if (!list(folder, path, entries))
       return;
 
+    Reporter reporter = getReporter(path);
+    reporter.set = setName;
+
     for (const platform::DirectoryEntry &entry : entries) {
-      if (entry.type == platform::FILE_DIRECTORY)
-        addInputs(util::joinPath(folder, entry.name), path + "/" + entry.name,
+      if (budget.isExhausted())
+        break;
+
+      if (isDesignTimeFile(entry) || !isUsable(reporter, entry) ||
+          entry.type != platform::FILE_DIRECTORY)
+        continue;
+
+      const std::string childPath = path + "/" + entry.name;
+
+      if (isShallow(childPath, depth + 1))
+        addInputs(util::joinPath(folder, entry.name), childPath, setName,
                   depth + 1);
     }
   }
@@ -832,6 +1100,7 @@ struct Reader {
 
       name = name.substr(5, name.size() - 9);
       CatalogEntry entry;
+      entry.index = set.entries.size();
       entry.scale = 1;
 
       if (util::endsWith(name, "@2x")) {
@@ -842,10 +1111,15 @@ struct Reader {
       if (!isSize(name))
         continue;
 
-      entry.filename = file.first;
+      entry.filename = entry.requestedFile = file.first;
+      entry.fileStatus = ENTRY_FILE_FOUND;
       entry.idiom = "mac";
       entry.size = name;
       file.second = true;
+
+      if (!budget.chargeEntry(getLocation(set.path), getSize(entry)))
+        break;
+
       set.entries.push_back(entry);
     }
   }
@@ -853,24 +1127,33 @@ struct Reader {
   void checkFiles(Reporter &reporter, std::map<std::string, bool> &files,
                   const std::set<std::string> &refused, CatalogSet &set) {
     for (CatalogEntry &entry : set.entries) {
-      if (entry.filename.empty())
+      if (budget.isExhausted())
+        break;
+
+      if (entry.fileStatus != ENTRY_FILE_FOUND)
         continue;
 
-      const auto found = files.find(entry.filename);
+      const std::string &name = entry.requestedFile;
+      const std::string key = std::string(getListName(set.type)) + "[" +
+                              std::to_string(entry.index) + "].filename";
 
-      if (found != files.end()) {
-        found->second = true;
-        continue;
+      if (isFileName(name)) {
+        const auto found = files.find(name);
+
+        if (found != files.end()) {
+          found->second = true;
+          continue;
+        }
       }
 
-      const std::string name = entry.filename;
       entry.filename.clear();
+      entry.fileStatus = ENTRY_FILE_REFUSED;
 
       if (!isFileName(name)) {
         reporter.add(PROBLEM_UNSAFE_PATH,
                      "The file name \"" + util::escape(name) +
-                         "\" leaves the folder of the set.",
-                     name);
+                         "\" is not the name of a file of the set.",
+                     name, key, name);
         continue;
       }
 
@@ -878,6 +1161,7 @@ struct Reader {
       if (refused.count(name))
         continue;
 
+      entry.fileStatus = ENTRY_FILE_MISSING;
       Reporter missing = reporter;
 
       // The position that actool gives an image.
@@ -891,7 +1175,7 @@ struct Reader {
                   "The file \"" + util::escape(name) + "\" for the " +
                       getTypeName(set.type) + " \"" + util::escape(set.name) +
                       "\" does not exist.",
-                  name);
+                  name, key, name);
     }
   }
 
@@ -915,6 +1199,16 @@ struct Reader {
                  children[0]);
   }
 
+  // A group is walked before a set next to it whose name has the group's name
+  // as a prefix, such as "A/x.imageset" and "A.imageset".
+  void sortSets() {
+    std::sort(contents.sets.begin(), contents.sets.end(),
+              [](const CatalogSet &a, const CatalogSet &b) {
+                return a.catalog != b.catalog ? a.catalog < b.catalog
+                                              : a.path < b.path;
+              });
+  }
+
   // actool warns about each set of a name that is used twice.
   void reportDuplicates() {
     std::map<std::pair<int, std::string>, size_t> counts;
@@ -923,16 +1217,18 @@ struct Reader {
       ++counts[{set.type, set.name}];
 
     for (const CatalogSet &set : contents.sets) {
+      if (budget.isExhausted())
+        break;
+
       if (set.type == SET_UNSUPPORTED || counts[{set.type, set.name}] < 2)
         continue;
 
       const std::string type = getTypeName(set.type);
-      contents.problems.push_back(
-          {PROBLEM_DUPLICATE_NAME,
-           catalogs[set.catalog] + ":./" + util::escape(set.path),
-           "The " + type + " name \"" + util::escape(set.name) +
-               "\" is used by multiple " + type + "s.",
-           set.name, std::string(), std::string(), std::string()});
+      budget.add({PROBLEM_DUPLICATE_NAME,
+                  catalogs[set.catalog] + ":./" + util::escape(set.path),
+                  "The " + type + " name \"" + util::escape(set.name) +
+                      "\" is used by multiple " + type + "s.",
+                  set.name, std::string(), std::string(), std::string()});
     }
   }
 };
@@ -941,69 +1237,18 @@ struct Reader {
 
 bool parseCatalogSet(const std::string &text, const std::string &location,
                      CatalogSet &set, std::vector<CatalogProblem> &problems) {
-  Reporter reporter = {problems, location + ":./" + util::escape(set.path),
-                       set.name};
-  const std::string folderName = util::getBaseName(set.path);
-  json::Value root;
-
-  if (!parseJson(text, root)) {
-    reporter.location = location;
-    reporter.add(PROBLEM_DAMAGED,
-                 "The Contents.json describing the \"" +
-                     util::escape(folderName) + "\" is not valid JSON.",
-                 ContentsName);
-    return false;
-  }
-
-  Members members(reporter, root, std::string());
-  std::string infoIntent;
-  parseInfo(members, reporter,
-            set.type == SET_IMAGE ? &infoIntent : nullptr);
-
-  if (const json::Value *properties =
-          members.take("properties", json::Value::OBJECT))
-    parseSetProperties(reporter, *properties, set);
-
-  if (set.templateIntent.empty())
-    set.templateIntent = infoIntent;
-
-  const std::string list = set.type == SET_COLOR  ? "colors"
-                           : set.type == SET_DATA ? "data"
-                                                  : "images";
-
-  if (const json::Value *entries = members.take(list, json::Value::ARRAY)) {
-    for (size_t i = 0; i < entries->size(); ++i) {
-      const std::string key = list + "[" + std::to_string(i) + "]";
-
-      if (!entries->values[i].isObject()) {
-        reporter.addKey(PROBLEM_DAMAGED, "Wrong type of", key,
-                        getText(entries->values[i]));
-        continue;
-      }
-
-      CatalogEntry entry;
-      parseEntry(reporter, entries->values[i], key + ".", set.type, entry);
-
-      if (entry.unassigned)
-        reporter.add(PROBLEM_UNASSIGNED_CHILD,
-                     std::string("The ") + getTypeName(set.type) + " \"" +
-                         util::escape(set.name) + "\" has an unassigned entry.",
-                     entry.filename, key);
-
-      set.entries.push_back(entry);
-    }
-  }
-
-  members.finish();
-  return true;
+  Budget budget(CatalogLimits(), problems);
+  return parseSet(text, location, set, budget);
 }
 
 void readAssetCatalogs(const std::vector<std::string> &catalogs,
-                       CatalogContents &contents) {
+                       CatalogContents &contents,
+                       const CatalogLimits &limits) {
   contents = CatalogContents();
-  Reader reader(contents, catalogs);
+  Budget budget(limits, contents.problems);
+  Reader reader(contents, catalogs, budget);
 
-  for (size_t i = 0; i < catalogs.size(); ++i) {
+  for (size_t i = 0; i < catalogs.size() && !budget.isExhausted(); ++i) {
     reader.catalog = i;
     platform::FileInfo info;
     const bool found = platform::getFileInfo(catalogs[i], true, info);
@@ -1016,12 +1261,29 @@ void readAssetCatalogs(const std::vector<std::string> &catalogs,
       continue;
     }
 
-    contents.inputs.push_back(catalogs[i]);
-    reader.walk(catalogs[i], std::string(), std::string(),
-                std::vector<std::string>(), 0);
+    if (reader.addInput(catalogs[i]))
+      reader.walk(catalogs[i], std::string(), std::string(),
+                  contents.groups.size(), 0);
   }
 
+  reader.sortSets();
   reader.reportDuplicates();
+}
+
+std::vector<std::string> getOnDemandTags(const CatalogContents &contents,
+                                         const CatalogSet &set) {
+  std::vector<std::string> tags = set.onDemandTags;
+
+  for (size_t group = set.group;; group = contents.groups[group].parent) {
+    const std::vector<std::string> &inherited =
+        contents.groups[group].onDemandTags;
+    tags.insert(tags.begin(), inherited.begin(), inherited.end());
+
+    if (contents.groups[group].parent == group)
+      break;
+  }
+
+  return tags;
 }
 
 } // namespace resources

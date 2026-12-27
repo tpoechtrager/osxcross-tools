@@ -69,6 +69,15 @@ struct Value {
   const Value &operator[](int index) const;
 };
 
+// Why parse() failed. The limits are reached before the rest of the text is
+// checked.
+enum ParseError {
+  PARSE_OK,
+  PARSE_INVALID,
+  PARSE_TOO_MANY_VALUES, // more than maxValues
+  PARSE_TOO_DEEP         // more than 64 nested objects or arrays
+};
+
 // Parses exactly one JSON value with at most 64 nested objects or arrays.
 // Expects UTF-8 without a byte order mark. Unescaped string bytes are copied
 // as supplied. Unicode escapes are decoded and unpaired surrogates rejected.
@@ -78,7 +87,7 @@ struct Value {
 // text from a stranger, 'maxValues' limits their number, objects and arrays
 // included; more are a parse error.
 bool parse(const std::string &text, Value &value,
-           size_t maxValues = SIZE_MAX);
+           size_t maxValues = SIZE_MAX, ParseError *error = nullptr);
 
 // The order of the keys in Apple's output: character by character, '_'
 // before the other punctuation, that before digits, and digits before

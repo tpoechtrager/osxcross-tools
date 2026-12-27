@@ -435,13 +435,20 @@ bool hasFileModes() { return false; }
 
 bool listDirectory(const std::string &path,
                    std::vector<DirectoryEntry> &entries) {
+  return listDirectory(path, entries, SIZE_MAX) == LIST_OK;
+}
+
+ListResult listDirectory(const std::string &path,
+                         std::vector<DirectoryEntry> &entries, size_t limit) {
   WIN32_FIND_DATAW data;
   HANDLE find = FindFirstFileExW(nativePath(path + "/*").c_str(),
                                  FindExInfoBasic, &data, FindExSearchNameMatch,
                                  nullptr, FIND_FIRST_EX_LARGE_FETCH);
 
-  if (find == INVALID_HANDLE_VALUE)
-    return fail(GetLastError());
+  if (find == INVALID_HANDLE_VALUE) {
+    fail(GetLastError());
+    return LIST_FAILED;
+  }
 
   std::vector<DirectoryEntry> result;
 
@@ -452,6 +459,11 @@ bool listDirectory(const std::string &path,
     if (name == "." || name == "..")
       continue;
 
+    if (result.size() >= limit) {
+      FindClose(find);
+      return LIST_TOO_MANY;
+    }
+
     DirectoryEntry item;
     item.name = name;
     item.type = getType(data.dwFileAttributes, data.dwReserved0);
@@ -461,15 +473,17 @@ bool listDirectory(const std::string &path,
   const DWORD error = GetLastError();
   FindClose(find);
 
-  if (error != ERROR_NO_MORE_FILES)
-    return fail(error);
+  if (error != ERROR_NO_MORE_FILES) {
+    fail(error);
+    return LIST_FAILED;
+  }
 
   std::sort(result.begin(), result.end(),
             [](const DirectoryEntry &a, const DirectoryEntry &b) {
               return a.name < b.name;
             });
   entries.swap(result);
-  return true;
+  return LIST_OK;
 }
 
 bool readFile(const std::string &path, std::vector<uint8_t> &data) {

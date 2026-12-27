@@ -18,6 +18,10 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
 #include "common/base/util/file.h"
 #include "common/formats/resources/asset-catalog.h"
 #include "test-framework/files.h"
@@ -78,6 +82,52 @@ std::string number(const resources::CatalogNumber &value) {
   return value.text + "/" + std::to_string(value.form);
 }
 
+std::string join(const std::vector<std::string> &strings) {
+  std::string out;
+
+  for (const std::string &text : strings)
+    out += text + " ";
+
+  return out;
+}
+
+// Index, status, filename and requested name of each entry.
+std::string files(const resources::CatalogSet &set) {
+  std::string out;
+
+  for (const resources::CatalogEntry &entry : set.entries)
+    out += std::to_string(entry.index) + " " +
+           std::to_string(entry.fileStatus) + " '" + entry.filename + "' '" +
+           entry.requestedFile + "'\n";
+
+  return out;
+}
+
+// The inputs below the catalog, sorted.
+std::string inputs(const resources::CatalogContents &contents) {
+  std::vector<std::string> out;
+
+  for (const std::string &path : contents.inputs) {
+    if (path != root())
+      out.push_back(path.substr(root().size() + 1));
+  }
+
+  std::sort(out.begin(), out.end());
+  return join(out);
+}
+
+// The problems of the catalog, read with these limits.
+std::string limited(const resources::CatalogLimits &limits,
+                    size_t *sets = nullptr) {
+  resources::CatalogContents contents;
+  resources::readAssetCatalogs({root()}, contents, limits);
+
+  if (sets)
+    *sets = contents.sets.size();
+
+  return problems(contents);
+}
+
 } // unnamed namespace
 
 TEST("catalog sets, namespaces and the order") {
@@ -101,13 +151,22 @@ TEST("catalog sets, namespaces and the order") {
            "10.9 Fix(imageset) b(imageset) Space/Deep(colorset) "
            "a(appiconset) Zed(dataset) ");
   CHECK_EQ(problems(contents), "");
+  REQUIRE(contents.sets.size() == 5u);
   CHECK_EQ(contents.sets[2].path, "Space/Sub/Deep.colorset");
   CHECK_EQ(contents.sets[2].folder, root() + "/Space/Sub/Deep.colorset");
-  REQUIRE(contents.sets[2].onDemandTags.size() == 1u);
-  CHECK(contents.sets[1].onDemandTags.empty());
-  CHECK(std::find(contents.inputs.begin(), contents.inputs.end(),
-                  root() + "/Plain/b.imageset/Contents.json") !=
-        contents.inputs.end());
+  CHECK(contents.sets[2].onDemandTags.empty());
+  CHECK_EQ(join(resources::getOnDemandTags(contents, contents.sets[2])),
+           "level1 ");
+  CHECK_EQ(join(resources::getOnDemandTags(contents, contents.sets[1])), "");
+  CHECK_EQ(inputs(contents),
+           "10.9 Fix.imageset 10.9 Fix.imageset/Contents.json Contents.json "
+           "Plain Plain/Contents.json Plain/b.imageset "
+           "Plain/b.imageset/Contents.json Space Space/Contents.json "
+           "Space/Sub Space/Sub/Deep.colorset "
+           "Space/Sub/Deep.colorset/Contents.json Version 1.0 "
+           "Version 1.0/Contents.json Version 1.0/a.appiconset "
+           "Version 1.0/a.appiconset/Contents.json Zed.dataset "
+           "Zed.dataset/Contents.json ");
 }
 
 TEST("color set components as written") {
@@ -133,6 +192,12 @@ TEST("color set components as written") {
   CHECK_EQ(number(entries[0].color.blue), "0xFF/3");
   CHECK_EQ(number(entries[0].color.alpha), "0.5/4");
   CHECK_EQ(number(entries[1].color.white), "-0.100/2");
+  CHECK_EQ(number(entries[1].color.alpha), "1/1");
+  CHECK_EQ(entries[0].color.colorSpace, "srgb");
+  CHECK_EQ(entries[1].color.colorSpace, "gray-gamma-22");
+  CHECK_EQ(entries[1].idiom, "mac");
+  REQUIRE(entries[1].appearances.size() == 1u);
+  CHECK_EQ(entries[1].appearances[0].appearance, "luminosity");
   CHECK_EQ(entries[1].appearances[0].value, "dark");
   CHECK_EQ(entries[2].color.reference, "systemBlueColor");
   CHECK_EQ(entries[2].color.platform, "ios");
@@ -178,6 +243,17 @@ TEST("image set entries and properties") {
   CHECK_EQ(entry.heightClass, "compact");
   CHECK_EQ(entry.subtype, "1792");
   CHECK_EQ(entry.screenWidth, "<=145");
+  CHECK_EQ(entry.idiom, "iphone");
+  CHECK_EQ(entry.widthClass, "regular");
+  CHECK_EQ(entry.graphicsFeatureSet, "metal1v2");
+  CHECK_EQ(entry.memory, "1GB");
+  CHECK_EQ(entry.locale, "de");
+  CHECK_EQ(join(set.onDemandTags), "x ");
+  CHECK_EQ(entry.resizing.mode, "9-part");
+  CHECK_EQ(number(entry.resizing.centerWidth), "4/4");
+  CHECK_EQ(number(entry.resizing.centerHeight), "3/4");
+  CHECK_EQ(number(entry.resizing.left), "11/4");
+  CHECK_EQ(number(entry.resizing.bottom), "7/4");
   CHECK(entry.hasResizing);
   CHECK_EQ(entry.resizing.centerMode, "tile");
   CHECK_EQ(number(entry.resizing.top), "10/4");
@@ -205,8 +281,15 @@ TEST("app icon, data and icon sets") {
            "child.\n");
   REQUIRE(contents.sets.size() == 3u);
   CHECK(contents.sets[0].preRendered);
-  CHECK_EQ(contents.sets[0].entries[0].size, "83.5x83.5");
+  REQUIRE(contents.sets[0].entries.size() == 1u);
+  const resources::CatalogEntry &icon = contents.sets[0].entries[0];
+  CHECK_EQ(icon.size, "83.5x83.5");
+  CHECK_EQ(icon.platform, "ios");
+  CHECK_EQ(icon.role, "appLauncher");
+  CHECK_EQ(icon.filename, "i.png");
+  REQUIRE(contents.sets[1].entries.size() == 1u);
   CHECK_EQ(contents.sets[1].entries[0].dataType, "public.plain-text");
+  CHECK_EQ(contents.sets[1].entries[0].filename, "x.bin");
   const resources::CatalogSet &icons = contents.sets[2];
   REQUIRE(icons.entries.size() == 2u);
   CHECK_EQ(icons.entries[0].filename, "icon_16x16.png");
@@ -244,7 +327,8 @@ TEST("missing files, unassigned children and duplicate names") {
       "multiple color sets.\n"
       "7 :./Twin.colorset: The color set name \"Twin\" is used by multiple "
       "color sets.\n");
-  CHECK_EQ(contents.sets[0].entries[0].filename, "");
+  REQUIRE(!contents.sets.empty());
+  CHECK_EQ(files(contents.sets[0]), "0 2 '' 'gone.png'\n");
 }
 
 TEST("unsupported types, keys and values are reported") {
@@ -321,12 +405,13 @@ TEST("references and links that leave a set") {
   CHECK_EQ(problems(contents),
            "6 :./I.imageset: \"link.png\" is a symbolic link, which is not "
            "read.\n"
-           "6 :./I.imageset: The file name \"../../outside.png\" leaves the "
-           "folder of the set.\n"
+           "6 :./I.imageset: The file name \"../../outside.png\" is not the "
+           "name of a file of the set.\n"
            "6 : \"loop\" is a symbolic link, which is not read.\n");
   REQUIRE(contents.sets.size() == 1u);
-  CHECK_EQ(contents.sets[0].entries[0].filename, "");
-  CHECK_EQ(contents.sets[0].entries[1].filename, "");
+  CHECK_EQ(files(contents.sets[0]),
+           "0 3 '' '../../outside.png'\n1 3 '' 'link.png'\n");
+  CHECK_EQ(inputs(contents), "I.imageset I.imageset/Contents.json ");
 }
 
 TEST("limits and missing catalogs") {
@@ -346,4 +431,224 @@ TEST("limits and missing catalogs") {
   CHECK_EQ(contents.problems[0].type, resources::PROBLEM_MISSING_INPUT);
   CHECK_EQ(contents.problems[1].type, resources::PROBLEM_LIMIT);
   CHECK_EQ(contents.problems[2].type, resources::PROBLEM_LIMIT);
+}
+
+TEST("folders and links with the names of design-time files are read") {
+  putSet("._Icons/Gear.imageset", "\"images\": []");
+  putSet("._Gear.imageset", "\"images\": []");
+  put(".DS_Store/loose.png");
+  putSet("I.imageset", "\"images\": []");
+  put("I.imageset/.DS_Store/x");
+  REQUIRE(util::makeSymlink("..", root() + "/._link"));
+  REQUIRE(util::makeSymlink("..", root() + "/I.imageset/.DS_Store.link"));
+
+  const resources::CatalogContents contents = read();
+  CHECK_EQ(names(contents),
+           "._Gear(imageset) Gear(imageset) I(imageset) ");
+  CHECK_EQ(problems(contents),
+           "3 :./.DS_Store: The file \"loose.png\" is not in a set.\n"
+           "6 : \"._link\" is a symbolic link, which is not read.\n"
+           "6 :./I.imageset: \".DS_Store.link\" is a symbolic link, which is "
+           "not read.\n"
+           "3 :./I.imageset/(null)[2d][.DS_Store]: The image set \"I\" has "
+           "an unassigned child.\n");
+}
+
+TEST("folders that are not read are checked like the others") {
+  put("S.symbolset/a/b.svg");
+  put("S.symbolset/back\\slash");
+  put("I.imageset/Contents.json", "{}");
+  REQUIRE(util::makeSymlink("..", root() + "/S.symbolset/link"));
+  REQUIRE(util::makeSymlink("..", root() + "/I.imageset/Contents.link"));
+#ifndef _WIN32
+  REQUIRE(mkfifo((root() + "/S.symbolset/a/pipe").c_str(), 0600) == 0);
+  REQUIRE(util::makeDirectories(root() + "/J.imageset"));
+  REQUIRE(mkfifo((root() + "/J.imageset/Contents.json").c_str(), 0600) == 0);
+#endif
+  REQUIRE(util::makeDirectories(root() + "/K.imageset"));
+  REQUIRE(util::makeSymlink("../I.imageset/Contents.json",
+                            root() + "/K.imageset/Contents.json"));
+
+  const resources::CatalogContents contents = read();
+  const std::string out = problems(contents);
+  CHECK(out.find("6 :./S.symbolset: \"link\" is a symbolic link") !=
+        std::string::npos);
+  CHECK(out.find("6 :./S.symbolset: \"back\\\\slash\" has a backslash") !=
+        std::string::npos);
+  CHECK(out.find("6 :./I.imageset: \"Contents.link\" is a symbolic link") !=
+        std::string::npos);
+  CHECK(out.find("6 :./K.imageset: \"Contents.json\" is a symbolic link") !=
+        std::string::npos);
+  CHECK(out.find("2 :./K.imageset: \"K.imageset\" has no Contents.json.") !=
+        std::string::npos);
+#ifndef _WIN32
+  CHECK(out.find("6 :./S.symbolset/a: \"pipe\" is not a regular file") !=
+        std::string::npos);
+  CHECK(out.find("6 :./J.imageset: \"Contents.json\" is not a regular") !=
+        std::string::npos);
+#endif
+  CHECK_EQ(inputs(contents),
+           "I.imageset I.imageset/Contents.json J.imageset K.imageset "
+           "S.symbolset S.symbolset/a S.symbolset/a/b.svg ");
+}
+
+TEST("the depth is counted through sets") {
+  std::string path = "S.symbolset";
+
+  for (int i = 0; i < 63; ++i)
+    path += "/d";
+
+  put(path + "/x");
+  CHECK_EQ(read().problems.size(), 1u);
+  put(path + "/d/x");
+  const resources::CatalogContents contents = read();
+  REQUIRE(contents.problems.size() == 2u);
+  CHECK_EQ(contents.problems[1].type, resources::PROBLEM_LIMIT);
+}
+
+TEST("entries keep their index, requested file and status") {
+  putSet("AppIcon.appiconset",
+         "\"images\": [1, {\"size\": \"16x16\", \"filename\": "
+         "\"small.png\"}, {\"size\": \"32x32\"}, {\"size\": \"512x512\", "
+         "\"filename\": \"large.png\"}]");
+
+  const resources::CatalogContents contents = read();
+  REQUIRE(contents.sets.size() == 1u);
+  CHECK_EQ(files(contents.sets[0]),
+           "1 2 '' 'small.png'\n2 0 '' ''\n3 2 '' 'large.png'\n");
+  REQUIRE(contents.problems.size() == 3u);
+  CHECK_EQ(contents.problems[1].key, "images[1].filename");
+  CHECK_EQ(contents.problems[1].value, "small.png");
+  CHECK_EQ(contents.problems[2].key, "images[3].filename");
+  CHECK_EQ(contents.problems[2].value, "large.png");
+}
+
+TEST("two template intents are a problem") {
+  put("I.imageset/Contents.json",
+      "{\"info\": {\"template-rendering-intent\": \"template\"}, "
+      "\"properties\": {\"template-rendering-intent\": \"original\"}, "
+      "\"images\": []}");
+  put("J.imageset/Contents.json",
+      "{\"info\": {\"template-rendering-intent\": \"template\"}, "
+      "\"properties\": {\"template-rendering-intent\": \"template\"}}");
+
+  const resources::CatalogContents contents = read();
+  REQUIRE(contents.sets.size() == 2u);
+  CHECK_EQ(contents.sets[0].templateIntent, "");
+  CHECK_EQ(contents.sets[1].templateIntent, "template");
+  REQUIRE(contents.problems.size() == 1u);
+  CHECK_EQ(contents.problems[0].key,
+           "info.template-rendering-intent, "
+           "properties.template-rendering-intent");
+  CHECK_EQ(contents.problems[0].value, "template, original");
+}
+
+TEST("empty names, sizes and references are problems") {
+  putSet("AppIcon.appiconset",
+         "\"images\": [{\"filename\": \"\", \"size\": \"\"}]");
+  putSet("C.colorset",
+         "\"colors\": [{\"color\": {\"reference\": \"\"}}]");
+
+  const resources::CatalogContents contents = read();
+  CHECK_EQ(problems(contents),
+           "2 :./AppIcon.appiconset: Empty value of \"images[0].filename\".\n"
+           "1 :./AppIcon.appiconset: Unsupported value of "
+           "\"images[0].size\".\n"
+           "2 :./C.colorset: Empty value of \"colors[0].color.reference\".\n");
+  REQUIRE(!contents.sets.empty());
+  CHECK_EQ(files(contents.sets[0]), "0 3 '' ''\n");
+}
+
+TEST("the limits of the JSON parser are limits, not damage") {
+  std::string entries = "{}";
+
+  for (int i = 1; i < 65534; ++i)
+    entries += ",{}";
+
+  // The root, the array and 65534 entries are 65536 values.
+  put("A.imageset/Contents.json", "{\"images\": [" + entries + "]}");
+  CHECK_EQ(problems(read()), "");
+  put("A.imageset/Contents.json", "{\"images\": [" + entries + ",{}]}");
+  CHECK_EQ(problems(read()),
+           "8 :./A.imageset: The Contents.json describing the "
+           "\"A.imageset\" has too many values.\n");
+  put("A.imageset/Contents.json",
+      "{\"images\": " + std::string(64, '[') + std::string(64, ']') + "}");
+  CHECK_EQ(problems(read()),
+           "8 :./A.imageset: The Contents.json describing the "
+           "\"A.imageset\" is nested too deeply.\n");
+}
+
+TEST("the order of the sets is that of their paths") {
+  putSet("A/Z.imageset", "");
+  putSet("A.imageset", "");
+  CHECK_EQ(names(read()), "A(imageset) Z(imageset) ");
+}
+
+TEST("the tags of a group are stored once") {
+  put("G/Contents.json",
+      "{\"properties\": {\"on-demand-resource-tags\": [\"" +
+          std::string(1 << 20, 't') + "\"]}}");
+
+  for (int i = 0; i < 20; ++i)
+    put("G/" + std::to_string(i) + ".iconset/x");
+
+  resources::CatalogLimits limits;
+  limits.bytes = 3u << 20;
+  size_t sets = 0;
+  CHECK(limited(limits, &sets).find("memory") == std::string::npos);
+  CHECK_EQ(sets, 20u);
+}
+
+TEST("the limit of the files") {
+  putSet("A.colorset", "");
+  putSet("B.colorset", "");
+  put("S.symbolset/x");
+  // Three folders and three files.
+  resources::CatalogLimits limits;
+  limits.files = 6;
+  CHECK(limited(limits).find("too many") == std::string::npos);
+  limits.files = 5;
+  size_t sets = 0;
+  CHECK(limited(limits, &sets).find("The catalogs have too many files.") !=
+        std::string::npos);
+  CHECK_EQ(sets, 3u);
+  // Nothing is read after the limit.
+  limits.files = 2;
+  CHECK_EQ(limited(limits, &sets),
+           "8 : The catalogs have too many files.\n");
+  CHECK_EQ(sets, 0u);
+}
+
+TEST("the limits of entries, problems and memory") {
+  putSet("A.imageset", "\"images\": [{}, {}]");
+  putSet("B.imageset", "\"images\": [{\"a\": 1, \"b\": 1}]");
+  putSet("C.imageset", "");
+
+  resources::CatalogLimits limits;
+  limits.entries = 3;
+  limits.problems = 2;
+  size_t sets = 0;
+  CHECK(limited(limits, &sets).find("too many") == std::string::npos);
+  CHECK_EQ(sets, 3u);
+
+  limits.entries = 2;
+  CHECK_EQ(limited(limits, &sets),
+           "1 :./B.imageset: Unsupported key \"images[0].a\": \"1\".\n"
+           "1 :./B.imageset: Unsupported key \"images[0].b\": \"1\".\n"
+           "8 :./B.imageset: The catalogs have too many entries.\n");
+  CHECK_EQ(sets, 1u);
+
+  limits.entries = 3;
+  limits.problems = 1;
+  CHECK_EQ(limited(limits, &sets),
+           "1 :./B.imageset: Unsupported key \"images[0].a\": \"1\".\n"
+           "8 :./B.imageset: The catalogs have too many problems.\n");
+  CHECK_EQ(sets, 1u);
+
+  limits.problems = 100;
+  limits.bytes = 2000;
+  CHECK(limited(limits, &sets).find("need too much memory") !=
+        std::string::npos);
+  CHECK(sets < 3u);
 }

@@ -702,3 +702,17 @@ TEST("Directory sets times that the system cannot take as an error") {
 }
 
 #endif
+
+TEST("listDirectory with a limit") {
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/a", "x"));
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/b", "x"));
+  std::vector<platform::DirectoryEntry> entries;
+  CHECK(platform::listDirectory(ut::tmpDir(), entries, 1) ==
+        platform::LIST_TOO_MANY);
+  CHECK(entries.empty());
+  CHECK(platform::listDirectory(ut::tmpDir(), entries, 2) ==
+        platform::LIST_OK);
+  CHECK_EQ(entries.size(), 2u);
+  CHECK(platform::listDirectory(ut::tmpDir() + "/none", entries, 2) ==
+        platform::LIST_FAILED);
+}

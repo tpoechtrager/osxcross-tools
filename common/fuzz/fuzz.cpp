@@ -859,6 +859,29 @@ FUZZ_UNUSED void fuzzCatalog(const util::Bytes &data) {
   std::vector<resources::CatalogProblem> problems;
   resources::parseCatalogSet(std::string(data.begin() + 1, data.end()),
                              "a.xcassets", set, problems);
+
+  // The entries keep the order of the array, the requested files and a valid
+  // template intent, and every problem has a position.
+  size_t next = 0;
+
+  for (const resources::CatalogEntry &entry : set.entries) {
+    if (entry.index < next || entry.filename != entry.requestedFile)
+      abort();
+
+    next = entry.index + 1;
+  }
+
+  if (!set.templateIntent.empty() && set.templateIntent != "template" &&
+      set.templateIntent != "original" && problems.empty())
+    abort();
+
+  for (const resources::CatalogProblem &problem : problems) {
+    if (problem.location.empty() || problem.message.empty())
+      abort();
+  }
+
+  if (problems.size() > resources::CatalogLimits().problems + 1)
+    abort();
 }
 
 FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {

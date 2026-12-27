@@ -112,10 +112,15 @@ bool hasFileModes() { return true; }
 
 bool listDirectory(const std::string &path,
                    std::vector<DirectoryEntry> &entries) {
+  return listDirectory(path, entries, SIZE_MAX) == LIST_OK;
+}
+
+ListResult listDirectory(const std::string &path,
+                         std::vector<DirectoryEntry> &entries, size_t limit) {
   DIR *dir = opendir(path.c_str());
 
   if (!dir)
-    return false;
+    return LIST_FAILED;
 
   std::vector<DirectoryEntry> result;
 
@@ -130,6 +135,11 @@ bool listDirectory(const std::string &path,
 
     if (name == "." || name == "..")
       continue;
+
+    if (result.size() >= limit) {
+      closedir(dir);
+      return LIST_TOO_MANY;
+    }
 
     DirectoryEntry item;
     item.name = name;
@@ -163,7 +173,7 @@ bool listDirectory(const std::string &path,
 
   if (error) {
     errno = error;
-    return false;
+    return LIST_FAILED;
   }
 
   std::sort(result.begin(), result.end(),
@@ -171,7 +181,7 @@ bool listDirectory(const std::string &path,
               return a.name < b.name;
             });
   entries.swap(result);
-  return true;
+  return LIST_OK;
 }
 
 bool readFile(const std::string &path, std::vector<uint8_t> &data) {

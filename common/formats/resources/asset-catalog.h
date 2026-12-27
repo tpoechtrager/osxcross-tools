@@ -21,14 +21,16 @@
 // in the result or in a problem. The exceptions are design-time entries:
 // .DS_Store and "._" files, and "author" and "version" of "info".
 //
-// Catalogs are input from strangers. Symbolic links below a catalog are
-// refused, and a set can refer only to regular files in its own folder. The
-// path of a catalog itself may be a link.
+// Catalogs are input from strangers. Symbolic links below a catalog and names
+// with a backslash are refused, and a set can refer only to regular files in
+// its own folder. The path of a catalog itself may be a link. A catalog that
+// another process changes while it is read is not defended against.
 //
 // A folder is a set, or is refused as a set of an unsupported type, if the
 // text after its last dot consists of ASCII letters. All other folders are
 // groups.
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -103,12 +105,24 @@ struct CatalogResizing {
   CatalogNumber top, left, bottom, right; // the cap insets
 };
 
+enum CatalogFileStatus {
+  ENTRY_NO_FILE,      // the entry has no "filename"
+  ENTRY_FILE_FOUND,   // 'filename' is the file
+  ENTRY_FILE_MISSING, // the set has no such file
+  ENTRY_FILE_REFUSED  // empty, unsafe, a link or not a regular file
+};
+
 // One element of "images", "colors" or "data". The strings are as written and
 // empty if the key is absent.
 struct CatalogEntry {
-  // A regular file in the folder of the set; empty for none, also if the
-  // entry names a file that is missing or may not be read.
+  // In the array of the Contents.json, which may differ from the one in
+  // CatalogSet::entries; in a .iconset the number of the file.
+  size_t index = 0;
+  // A regular file in the folder of the set if fileStatus is ENTRY_FILE_FOUND,
+  // else empty.
   std::string filename;
+  std::string requestedFile; // "filename" as written
+  CatalogFileStatus fileStatus = ENTRY_NO_FILE;
   std::string idiom;    // "universal", "mac", "iphone", "ipad", ...
   std::string platform; // "ios" or "watchos" (app icons)
   int scale = 0;        // 1, 2 or 3; 0 if not given
@@ -142,32 +156,57 @@ struct CatalogSet {
   std::vector<CatalogEntry> entries;
 
   // The "properties". templateIntent is "template", "original" or empty; it
-  // is also taken from "info", which actool honors.
+  // is also taken from "info", which actool honors. It is empty, with a
+  // problem, if the two differ.
   std::string templateIntent;
   std::string compressionType;
   bool preservesVector = false;
   bool localizable = false;
   bool preRendered = false;
-  // Also those of the groups around the set.
+  // Those of the set only; see getOnDemandTags().
+  std::vector<std::string> onDemandTags;
+  size_t group = 0; // the index in CatalogContents::groups
+};
+
+// A catalog or a folder below it that is not a set.
+struct CatalogGroup {
+  size_t parent; // the index of the group around it; its own for a catalog
   std::vector<std::string> onDemandTags;
 };
 
 struct CatalogContents {
-  // In the order of the catalogs, then in the byte order of the paths, so
-  // that the order does not depend on the file system.
+  // In the order of the catalogs, then in the byte order of CatalogSet::path,
+  // so that the order does not depend on the file system.
   std::vector<CatalogSet> sets;
+  std::vector<CatalogGroup> groups;
   std::vector<CatalogProblem> problems;
-  // Every folder and file that was found, for the dependencies of a build.
+  // Every folder and regular file that was found, for the dependencies of a
+  // build.
   std::vector<std::string> inputs;
 };
 
+// What one call reads and keeps. Reading stops with a PROBLEM_LIMIT at the
+// first of these limits, and the contents are incomplete then.
+struct CatalogLimits {
+  size_t files = 200000;    // names in all folders
+  size_t entries = 200000;  // of all sets
+  size_t problems = 10000;  // not counting the one of the limit
+  size_t bytes = 256u << 20; // memory of what is kept
+};
+
 void readAssetCatalogs(const std::vector<std::string> &catalogs,
-                       CatalogContents &contents);
+                       CatalogContents &contents,
+                       const CatalogLimits &limits = CatalogLimits());
+
+// The tags of the set and of the groups around it.
+std::vector<std::string> getOnDemandTags(const CatalogContents &contents,
+                                         const CatalogSet &set);
 
 // Reads the Contents.json of one set into set.entries and its properties; the
 // caller sets set.type, set.name and set.path. Returns false, after adding a
 // problem, if the text is not a JSON object. The files that the entries name
-// are not checked. location is the "<catalog>" of the problems.
+// are not checked: filename and fileStatus say what is written. location
+// is the "<catalog>" of the problems.
 bool parseCatalogSet(const std::string &text, const std::string &location,
                      CatalogSet &set, std::vector<CatalogProblem> &problems);
 

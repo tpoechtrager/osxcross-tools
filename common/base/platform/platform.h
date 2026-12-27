@@ -102,6 +102,14 @@ struct DirectoryEntry {
 bool listDirectory(const std::string &path,
                    std::vector<DirectoryEntry> &entries);
 
+enum ListResult { LIST_OK, LIST_FAILED, LIST_TOO_MANY };
+
+// The same for a directory with at most 'limit' entries. Reading stops at the
+// first entry above it, so that neither memory nor time grow with the
+// directory; 'entries' is not changed then.
+ListResult listDirectory(const std::string &path,
+                         std::vector<DirectoryEntry> &entries, size_t limit);
+
 bool readFile(const std::string &path, std::vector<uint8_t> &data);
 
 // Reads the standard input to its end, without changing line ends.

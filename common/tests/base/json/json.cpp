@@ -471,3 +471,17 @@ TEST("format() keeps what the reader found") {
                                 "  \"a\": false\n"
                                 "}");
 }
+
+TEST("parse says why it failed") {
+  json::Value value;
+  json::ParseError error = json::PARSE_OK;
+  CHECK(json::parse("[1,2]", value, 3, &error));
+  CHECK_EQ(error, json::PARSE_OK);
+  CHECK(!json::parse("[1,2]", value, 2, &error));
+  CHECK_EQ(error, json::PARSE_TOO_MANY_VALUES);
+  CHECK(!json::parse(std::string(65, '[') + std::string(65, ']'), value,
+                     SIZE_MAX, &error));
+  CHECK_EQ(error, json::PARSE_TOO_DEEP);
+  CHECK(!json::parse("[1,", value, 9, &error));
+  CHECK_EQ(error, json::PARSE_INVALID);
+}

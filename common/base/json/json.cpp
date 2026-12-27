@@ -37,6 +37,7 @@ struct Parser {
   const std::string &text;
   size_t pos;
   size_t valuesLeft;
+  ParseError failure = PARSE_INVALID;
 
   bool atEnd() const { return pos >= text.size(); }
   char peek() const { return atEnd() ? '\0' : text[pos]; }
@@ -61,15 +62,27 @@ struct Parser {
   bool parseValue(Value &value, int depth) {
     skipSpace();
 
-    if (atEnd() || !valuesLeft--)
+    if (atEnd())
       return false;
+
+    if (!valuesLeft) {
+      failure = PARSE_TOO_MANY_VALUES;
+      return false;
+    }
+
+    --valuesLeft;
+
+    if ((text[pos] == '{' || text[pos] == '[') && depth >= MaxDepth) {
+      failure = PARSE_TOO_DEEP;
+      return false;
+    }
 
     // depth: the number of objects and arrays this value is nested in.
     switch (text[pos]) {
     case '{':
-      return depth < MaxDepth && parseObject(value, depth);
+      return parseObject(value, depth);
     case '[':
-      return depth < MaxDepth && parseArray(value, depth);
+      return parseArray(value, depth);
     case '"':
       value.type = Value::STRING;
       return parseString(value.string);
@@ -459,7 +472,8 @@ const Value &Value::operator[](int index) const {
   return NoValue;
 }
 
-bool parse(const std::string &text, Value &value, size_t maxValues) {
+bool parse(const std::string &text, Value &value, size_t maxValues,
+           ParseError *error) {
   Parser parser(text, maxValues);
   Value result;
 
@@ -469,9 +483,16 @@ bool parse(const std::string &text, Value &value, size_t maxValues) {
 
     if (parser.atEnd()) {
       value = std::move(result);
+
+      if (error)
+        *error = PARSE_OK;
+
       return true;
     }
   }
+
+  if (error)
+    *error = parser.failure;
 
   value = Value();
   return false;
