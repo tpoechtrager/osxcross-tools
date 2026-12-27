@@ -1249,6 +1249,24 @@ struct Planner {
                : util::joinPath(archTable.get("SRCROOT"), header);
   }
 
+  // The files that swiftc writes for a module have these names, next to the
+  // objects.
+  void checkSwiftNames() {
+    const std::string module = getSwiftModuleName(table);
+    const std::string header = getSwiftHeaderName(table);
+
+    if (module.find('/') != std::string::npos)
+      addError(target.name, "the name of the Swift module is '" + module +
+                                "', which is a path");
+
+    // One in a subdirectory works in Xcode 27.3, but not "../<name>".
+    if (!header.empty() &&
+        platform::getAbsolutePath("/" + header) != "/" + header)
+      addError(target.name, "SWIFT_OBJC_INTERFACE_HEADER_NAME is '" + header +
+                                "', which is not a name for a file in the "
+                                "directory of the objects");
+  }
+
   // Runs swiftc once for each architecture, with all Swift sources of the
   // target, and copies the module and the Objective-C header.
   void compileSwift(const std::vector<Source> &sources) {
@@ -1298,6 +1316,8 @@ struct Planner {
 
     if (archs.empty())
       return;
+
+    checkSwiftNames();
 
     for (const std::string &name : getIgnoredSwiftSettings(table))
       warn("warning: " + name + " has no effect, swiftc does not get it" +

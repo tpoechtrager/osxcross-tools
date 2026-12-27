@@ -268,6 +268,37 @@ TEST("a retry fails if it cannot remove the files of a failed run") {
   CHECK(util::pathExists(dir + "/record/mine"));
 }
 
+TEST("a step only removes old files in the directory of its outputs") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(util::makeDirectories(dir + "/mine"));
+  REQUIRE(ut::writeFile(dir + "/mine/file", "1"));
+  REQUIRE(util::makeDirectories(dir + "/obj/a"));
+  REQUIRE(util::makeSymlink(dir + "/mine", dir + "/obj/a/link"));
+  REQUIRE(util::makeSymlink(dir + "/mine", dir + "/obj/linked"));
+
+  const struct {
+    const char *object;
+    const char *file;
+  } cases[] = {
+      {"obj/a/object", "obj/a/../../mine/file"},
+      {"obj/a/object", "obj/a/link/file"},
+      {"obj/linked/object", "obj/linked/file"},
+  };
+
+  for (const auto &each : cases) {
+    ut::Context context(each.file);
+    plan::Step step = makeStep("swift", each.object);
+    step.outputs.push_back(dir + "/" + each.file);
+    step.checksOutputs = true;
+    std::ostringstream out;
+    CHECK_EQ(exec::runBuild({makeTarget("t", {step})}, exec::Options(), out)
+                 .size(),
+             1u);
+    CHECK_CONTAINS(out.str(), "' is in the way, and not in the build ");
+    CHECK(util::pathExists(dir + "/mine/file"));
+  }
+}
+
 TEST("a retry starts without the state of an incremental compiler") {
   const std::string dir = ut::tmpDir();
   REQUIRE(ut::writeFile(dir + "/input", "1"));

@@ -974,8 +974,11 @@ private:
   }
 
   // Removes what an earlier run of an incremental compiler left, so that the
-  // next one neither builds on it nor passes it off as its own.
-  static bool removeOutputs(const plan::Step &step, std::string &error) {
+  // next one neither builds on it nor passes it off as its own. All of it is
+  // in the directory of the first output; a file elsewhere, also one behind
+  // a link, can be of somebody else.
+  static bool removeOutputs(const plan::Step &step, const std::string &objRoot,
+                            std::string &error) {
     std::vector<std::string> files = step.incrementalState;
 
     if (step.checksOutputs) {
@@ -985,7 +988,17 @@ private:
         files.push_back(step.dependencyFile);
     }
 
+    const std::string dir =
+        step.outputs.empty() ? "" : util::getDirName(step.outputs[0]);
+
     for (const std::string &path : files) {
+      if (util::pathExists(path) &&
+          (!isReallyIn(path, dir) ||
+           (isIn(path, objRoot) && !isReallyIn(path, objRoot)))) {
+        error = "'" + path + "' is in the way, and not in the build directory";
+        return false;
+      }
+
       if (!platform::removeFile(path) && errno != ENOENT) {
         error = "unable to remove '" + path + "', which is from an earlier "
                 "build: " + platform::getErrorMessage(errno);
@@ -1018,7 +1031,9 @@ private:
     if (!node.step->always || !node.step->outputs.empty())
       setTargetRan(node.target, index + 1);
 
-    return usable || removeOutputs(*node.step, error);
+    return usable ||
+           removeOutputs(*node.step,
+                         targets[node.target].table.get("OBJROOT"), error);
   }
 
   std::string getLine(const Node &node) const {

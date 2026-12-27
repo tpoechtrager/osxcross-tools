@@ -1008,6 +1008,26 @@ TEST("a late script writes a header that the Swift sources import") {
                              "Sources writes it");
 }
 
+TEST("the names of the files of a Swift module") {
+  const std::string dir = harness::copyProject("swift");
+  Args args = DebugArm64;
+  args.push_back("SWIFT_OBJC_INTERFACE_HEADER_NAME=sub/H.h");
+  CHECK_EQ(build(dir, "Kit", args).exitCode, 0);
+  CHECK(util::isRegularFile(dir + "/build/Debug/Kit.framework/Versions/A/"
+                                  "Headers/sub/H.h"));
+
+  for (const char *setting :
+       {"SWIFT_OBJC_INTERFACE_HEADER_NAME=../H.h",
+        "SWIFT_OBJC_INTERFACE_HEADER_NAME=/H.h", "SWIFT_MODULE_NAME=../H"}) {
+    ut::Context context(setting);
+    args.back() = setting;
+    const ut::RunResult result = build(dir, "Kit", args);
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.out, ", which is ");
+    CHECK_EQ(getCompiled(result.out), "");
+  }
+}
+
 TEST("a Swift source with the name of the files of the module") {
   const std::string dir = harness::copyProject("swift");
   REQUIRE(rename((dir + "/Lib/B.swift").c_str(),
