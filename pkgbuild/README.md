@@ -31,7 +31,8 @@ The installer puts the contents of `root` into `/`.
 Use `--install-location <path>` for another place.
 
 The files of the package belong to `root:wheel`.  
-`--ownership preserve` keeps the owners and groups of your files.
+`--ownership preserve` keeps the owners and groups of your files.  
+`--quiet` leaves out the messages about the progress. Errors and warnings are still printed.
 
 `.DS_Store`, `.git`, `.hg`, `.svn` and `CVS` are left out.  
 `--filter <regex>` replaces this list. The expression is matched against `./path`.

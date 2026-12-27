@@ -15,6 +15,7 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | `--scripts` | ✅ | `preinstall` and `postinstall` |
 | `--identifier`, `--version`, `--install-location` | ✅ | |
 | `--ownership` | ✅ | |
+| `--quiet` | ✅ | |
 | `--filter` | ✅ | |
 | Hard links, symbolic links, set-ID and sticky bits | ✅ | |
 | Extended attributes | ✅ | |
