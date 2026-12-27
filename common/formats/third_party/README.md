@@ -12,6 +12,10 @@ directory with its version, a make fragment and a probe program, and a README wi
 | Mbed TLS | `https`, in tools with the module `tls` if there is no OpenSSL | [mbedtls/](mbedtls/README.md) |
 | Apple root and intermediate certificates | Trust anchors for AEA, XIP and package signatures, plus issuers for signing identities | [apple-roots/](apple-roots/README.md) |
 
+`compress/lzbitmap.cpp` is our own decoder of LZBITMAP. The format was learned from  
+[libzbitmap](https://github.com/eafer/libzbitmap), Copyright (c) 2022 Corellium LLC, under the MIT license.  
+The license text is in [lzbitmap.h](../compress/lzbitmap.h).
+
 ## System library or pinned version
 
 `SYSTEM_LZMA`, `SYSTEM_LIBDEFLATE`, `SYSTEM_BZIP2` and `SYSTEM_LZFSE` choose for each library (the
