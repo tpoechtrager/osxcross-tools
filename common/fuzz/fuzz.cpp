@@ -57,9 +57,14 @@
 #include "common/formats/compress/lzvn.h"
 #include "common/formats/compress/sink.h"
 #include "common/formats/compress/xz.h"
+#include "common/formats/compress/zlib.h"
+#include "common/formats/image/bitmap-ops.h"
+#include "common/formats/image/color-profile.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
+#include "common/formats/image/jpeg-info.h"
 #include "common/formats/image/partitions.h"
+#include "common/formats/image/png.h"
 #include "common/formats/image/udif-checksum.h"
 #include "common/formats/image/udif.h"
 #include "common/formats/resources/app-icon.h"
@@ -895,6 +900,94 @@ FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
   }
 }
 
+// A decoded image through the color conversion, the scaling and the
+// premultiplication.
+FUZZ_UNUSED void useBitmap(const image::Bitmap &bitmap,
+                           const image::ColorProfile &profile) {
+  image::Bitmap converted, scaled;
+  image::ColorOutput output;
+  bool changed = false;
+  std::string error;
+
+  if (!image::convertColors(bitmap, profile, image::TARGET_SRGB, converted,
+                            output, changed, error))
+    return;
+
+  image::scaleDown(converted, converted.width / 2 + 1,
+                   converted.height / 2 + 1, scaled, error);
+  image::toPremultipliedBgra(image::toColor(converted));
+}
+
+// A mode byte, then a PNG. Bit 0 of the mode corrects the checksums of the
+// chunks, so that changes reach the parsers behind them.
+FUZZ_UNUSED void fuzzPng(util::Bytes data) {
+  if (data.empty())
+    return;
+
+  const bool correct = data[0] & 1;
+  data.erase(data.begin());
+
+  for (size_t at = 8; correct && data.size() >= 12 && at <= data.size() - 12;) {
+    const size_t length = util::readBE32(data.data() + at);
+
+    if (length > data.size() - at - 12)
+      break;
+
+    util::Bytes crc;
+    util::appendBE32(crc, compress::crc32(0, data.data() + at + 4, length + 4));
+    std::copy(crc.begin(), crc.end(), data.begin() + at + 8 + length);
+    at += 12 + length;
+  }
+
+  image::PngImage png;
+  std::string error;
+
+  if (!image::decodePng(data.data(), data.size(), png, error))
+    return;
+
+  image::ColorProfile profile;
+
+  if (png.bitmap.getSampleCount() <= (1u << 18) &&
+      image::getPngColorProfile(png.color, png.bitmap.channels == 2, profile,
+                                error))
+    useBitmap(png.bitmap, profile);
+
+  util::Bytes encoded;
+  image::PngImage again;
+
+  if (png.bitmap.getSampleCount() <= (1u << 16) &&
+      image::encodePng(png.bitmap, image::PNG_ENCODE_SRGB, encoded, error) &&
+      !image::decodePng(encoded.data(), encoded.size(), again, error))
+    std::abort();
+}
+
+FUZZ_UNUSED void fuzzIcc(const util::Bytes &data) {
+  image::ColorProfile profile;
+  std::string error;
+
+  if (!image::parseIccProfile(data.data(), data.size(), profile, error))
+    return;
+
+  image::Bitmap bitmap;
+  bitmap.width = 4;
+  bitmap.height = 4;
+  bitmap.channels = profile.gray ? 2 : 4;
+
+  for (size_t i = 0; i < bitmap.getSampleCount(); ++i)
+    bitmap.samples8.push_back(static_cast<uint8_t>(i * 17));
+
+  useBitmap(bitmap, profile);
+}
+
+FUZZ_UNUSED void fuzzJpeg(const util::Bytes &data) {
+  image::JpegInfo info;
+  std::string error;
+
+  if (image::readJpegInfo(data.data(), data.size(), info, error) &&
+      info.trailing > data.size())
+    std::abort();
+}
+
 } // unnamed namespace
 
 // NOLINTNEXTLINE(readability-identifier-naming)
@@ -949,6 +1042,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzAppIcon(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_CATALOG)
   fuzzCatalog(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_PNG)
+  fuzzPng(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_ICC)
+  fuzzIcc(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_JPEG)
+  fuzzJpeg(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_PLIST)
   fuzzPlist(util::Bytes(data, data + size));
 #else

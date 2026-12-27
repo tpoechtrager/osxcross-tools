@@ -243,6 +243,26 @@ if "catalog" in targets:
         with open(os.path.join(out, "catalog", "set-%d" % kind), "wb") as f:
             f.write(bytes([kind]) + raw)
 
+if "png" in targets:
+    for name, fmt, raw in cases("png", 20000):
+        with open(os.path.join(out, "png", name), "wb") as f:
+            f.write(b"\x01" + raw)
+
+if "icc" in targets:
+    # The profiles of the PNG files of the color tests.
+    for name, fmt, raw in cases("colorprofile", 100000):
+        at = raw.find(b"iCCP")
+        if at >= 0:
+            size = struct.unpack(">I", raw[at - 4:at])[0]
+            body = raw[at + 4:at + 4 + size]
+            with open(os.path.join(out, "icc", name), "wb") as f:
+                f.write(zlib.decompress(body[body.index(0) + 2:]))
+
+if "jpeg" in targets:
+    for name, fmt, raw in cases("jpeg", 20000):
+        with open(os.path.join(out, "jpeg", name), "wb") as f:
+            f.write(raw)
+
 if "partitions" in targets:
     # The tables are in the first sectors of a disk of 4 MiB.
     for name, fmt, raw in cases("partitions", 1 << 30):

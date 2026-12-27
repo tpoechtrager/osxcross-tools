@@ -43,7 +43,7 @@ LDFLAGS =
 TARGETS = xz adc lzvn lzbitmap udif hfsplus xar pbzx cpio macbinary \
           der x509 pkcs12 cms requirements regex http \
           blob signature macho ar openstep plist xcstrings appicon \
-          catalog
+          catalog png icc jpeg
 OWN_TARGETS = aea aar apfs xml partitions gzip known xcode pkg streams crypto \
               xmlwrite xarsign car
 
