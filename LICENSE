@@ -1,7 +1,7 @@
-The tools (codesign, csreq, notarytool, productsign, pkgutil, xc-project-build,
-xc-sdk-gen, xc-unpack), test-framework and common are under the GNU General Public License
-version 2 only (GPL-2.0-only), with an exception that allows linking with
-OpenSSL and LibreSSL. See the COPYING file in each directory.
+The tools (codesign, csreq, hdiutil, notarytool, pkgbuild, pkgutil, productbuild,
+productsign, xc-project-build, xc-sdk-gen, xc-unpack), test-framework and common are under
+the GNU General Public License version 2 only (GPL-2.0-only), with an exception that allows
+linking with OpenSSL and LibreSSL. See the COPYING file in each directory.
 
 macho-run is separate: it is under the GNU General Public License version 2 or
 later (GPL-2.0-or-later), its runtime in macho-run/src/macho-runtime/ under the
