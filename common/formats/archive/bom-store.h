@@ -163,7 +163,7 @@ public:
   // 'alignment', and variables with the same name or without a block.
   // With 'allowFreeBlocks', the block table may have what those of mkbom have:
   // a list of free blocks, which is not read, and unused blocks with all bits
-  // set.
+  // set. A block within the count with all bits set is always taken as deleted.
   bool open(uint32_t alignment, std::string &error,
             bool allowFreeBlocks = false);
 
