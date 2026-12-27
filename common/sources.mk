@@ -85,6 +85,7 @@ MODULE_SRCS_formats = \
   formats/image/apfs/volume.cpp \
   formats/image/apfs/volume-writer.cpp \
   formats/image/car.cpp \
+  formats/image/bitmap-ops.cpp \
   formats/image/car-format.cpp \
   formats/image/car-names.cpp \
   formats/image/car-reader.cpp \

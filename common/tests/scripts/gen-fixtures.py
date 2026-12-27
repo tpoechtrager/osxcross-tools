@@ -45,6 +45,8 @@
 #   pbzkinds/  pbz? streams of Apple Archive (zlib, LZFSE, LZ4, LZBITMAP)
 #   partitions/ disks with GPT and MBR tables (sfdisk) and Apple partition
 #              maps (a small writer), with the expected listing
+#   scaling/   images and what a Catmull-Rom filter of its own scales them to
+#              (manifest.txt; fixtures/scaling.py)
 #   udif/      UDIF disk images that a small writer makes (manifest.txt)
 #   xar/       XAR archives from bsdtar and a small writer (manifest.txt)
 #   xardata/   XAR archives with a member in every encoding, for readData()
@@ -69,7 +71,7 @@ from fixtures import (aar, adc, aea, apfs, colorprofile, common,  # noqa: E402
                       cpio,
                       cpiolinks, hfsdisk, hfsplus, inflate, lzbitmap, lzfse,
                       lzvn,
-                      partitions, pbzx, png, udif, xar,
+                      partitions, pbzx, png, scaling, udif, xar,
                       xardata, xarmeta, xarodd, xml, xz)
 from fixtures.json_cases import generate_json  # noqa: E402
 from fixtures.macho_cases import generate_macho  # noqa: E402
@@ -86,7 +88,7 @@ def main():
     generate_json()
 
     for module in (aar, adc, aea, apfs, colorprofile, cpio, cpiolinks, hfsdisk, hfsplus,
-                   inflate, lzbitmap, lzfse, lzvn, partitions, pbzx, png, udif, xar,
+                   inflate, lzbitmap, lzfse, lzvn, partitions, pbzx, png, scaling, udif, xar,
                    xardata, xarmeta, xarodd, xml, xz):
         module.write(os.path.join(out, module.__name__.split(".")[-1]))
 
