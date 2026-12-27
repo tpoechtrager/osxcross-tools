@@ -51,10 +51,12 @@
 # Of "status": pending, accepted (the same as ok), invalid, rejected, other.
 # Of "submit": bucket (a bucket with another name), shortkey (credentials of a
 # few letters, which are in many other texts).
-# Of "logs": http (an address without TLS).
+# Of "logs": http (an address without TLS), other (the answer for another
+# submission).
 # Of "upload": cut (closes the connection after a part of the file).
 # Of "logfile": expired (403 as S3 does for an old address), long (an issue for
-# each of 50000 files), zeros (a small text with very many values).
+# each of 50000 files), zeros (a small text with very many values), other (the
+# log of another submission), null (only this value).
 #
 # <dir>/clock can have a number of seconds to add to the clock of the server.
 #
@@ -108,6 +110,7 @@ S3_HOSTS = [BUCKET + ".s3-accelerate.amazonaws.com",
 LOG_HOST = "log.example.com"
 HOSTS = [API, LOG_HOST] + S3_HOSTS
 ID = "2efe2717-52ef-43a5-96dc-0797e4ca1041"
+OTHER_ID = "38ce81cc-0bf7-454b-91ef-3f7395bf297b"
 NAME = "OvernightTextEditor_11.6.8.zip"
 SUBMISSIONS = "/notary/v2/submissions"
 OBJECT = "prod/AROARQRX7CZS3PRF6ZA5L:" + ID
@@ -332,8 +335,7 @@ class Server:
     def history(self, request, answer):
         return {"data": [
             self.getSubmission("Accepted"),
-            self.getSubmission("Invalid",
-                               "38ce81cc-0bf7-454b-91ef-3f7395bf297b",
+            self.getSubmission("Invalid", OTHER_ID,
                                "caf\u00e9 \u001b[31m.zip")], "meta": {}}
 
     def logs(self, request, answer):
@@ -343,7 +345,8 @@ class Server:
         return {"data": {"attributes": {
             "developerLogUrl": "%s://%s/a%%20b/log.json?%s" % (
                 "http" if answer == "http" else "https", LOG_HOST, query)},
-                         "id": ID, "type": "submissionsLog"}, "meta": {}}
+                         "id": OTHER_ID if answer == "other" else ID,
+                         "type": "submissionsLog"}, "meta": {}}
 
     def logfile(self, request, answer):
         if (not self.logQueries or
@@ -352,6 +355,9 @@ class Server:
         if answer == "expired":
             raise Refused(403, s3Error("AccessDenied",
                                        "Request has expired"))
+        if answer == "null":
+            return b"null"
+        identifier = OTHER_ID if answer == "other" else ID
         issues = b""
         if answer == "long":
             issues = b"".join(
@@ -360,7 +366,7 @@ class Server:
                 b'"architecture": "arm64"}, ' % i for i in range(50000))
         if answer == "zeros":
             issues = b"0," * 3000000
-        return (b'{"logFormatVersion": 1, "jobId": "' + ID.encode() +
+        return (b'{"logFormatVersion": 1, "jobId": "' + identifier.encode() +
                 b'", "status": "Invalid", "issues": [' + issues +
                 b'{"severity": "error", '
                 b'"path": "a/\xc3\xa9", "code": null}]}')

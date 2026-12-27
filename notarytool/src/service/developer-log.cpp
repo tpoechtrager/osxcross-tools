@@ -30,8 +30,8 @@ constexpr uint64_t MaxSize = 64 << 20;
 constexpr size_t MaxValues = 2000000;
 
 // The address is signed. No login is sent to it.
-bool download(const http::URL &address, const Log &log, json::Value &content,
-              Failure &failure) {
+bool download(const http::URL &address, const std::string &id, const Log &log,
+              json::Value &content, Failure &failure) {
   http::Request request;
   request.url = address;
   request.maxResponseSize = MaxSize;
@@ -57,6 +57,11 @@ bool download(const http::URL &address, const Log &log, json::Value &content,
     return false;
   }
 
+  if (util::asciiLower(content["jobId"].string) != util::asciiLower(id)) {
+    failure.text = address.host + ": the log is not that of the submission";
+    return false;
+  }
+
   return true;
 }
 
@@ -71,7 +76,7 @@ bool getDeveloperLog(Client &client, Clock &clock, const Log &log,
     if (!client.getLogAddress(id, address, failure))
       return false;
 
-    if (download(address, log, content, failure))
+    if (download(address, id, log, content, failure))
       return true;
 
     if (!failure.temporary || attempt == Attempts)

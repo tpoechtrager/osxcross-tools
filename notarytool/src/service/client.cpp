@@ -346,11 +346,12 @@ bool Client::getLogAddress(const std::string &id, http::URL &address,
            failure))
     return false;
 
-  const std::string &text =
-      answer["data"]["attributes"]["developerLogUrl"].string;
+  const json::Value &data = answer["data"];
+  const std::string &text = data["attributes"]["developerLogUrl"].string;
   log.protect(text);
 
-  if (!http::parseURL(text, address) || !address.secure)
+  if (util::asciiLower(data["id"].string) != util::asciiLower(id) ||
+      !http::parseURL(text, address) || !address.secure)
     return setInvalidAnswer(failure);
 
   // A shorter one has no signature.

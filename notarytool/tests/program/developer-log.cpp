@@ -75,6 +75,16 @@ TEST("the address of the log expires") {
                                   "logfile 500\nlogs 200\nlogfile 200\n");
 }
 
+TEST("a log of another submission replaces no file") {
+  harness::NotaryService service({"logfile=other"});
+  const std::string path = ut::tmpDir() + "/log.json";
+  REQUIRE(ut::writeFile(path, "old"));
+  CHECK_EQ(service.run({"log", harness::SubmissionID, path}).status, 1);
+  std::string text;
+  REQUIRE(ut::readFile(path, text));
+  CHECK_EQ(text, "old");
+}
+
 TEST("logs that cannot be read") {
   const struct {
     const char *answer;
@@ -82,11 +92,15 @@ TEST("logs that cannot be read") {
   } cases[] = {
       {"logs=404", "Apple has no log for this submission, or not yet (status"},
       {"logs=empty", "the answer does not have the documented form"},
+      {"logs=other", "the answer does not have the documented form"},
       {"logs=http", "the answer does not have the documented form"},
       {"logfile=expired", "log.example.com: cannot get the log (status 403)"},
       {"logfile=redirect", "log.example.com: cannot get the log (status 307)"},
       {"logfile=broken", "log.example.com: the log is not JSON"},
       {"logfile=zeros", "the log is not JSON or has more than 2000000 values"},
+      {"logfile=other", "the log is not that of the submission"},
+      {"logfile=null", "the log is not that of the submission"},
+      {"logfile=empty", "the log is not that of the submission"},
       {"logfile=huge", "log.example.com: "},
       {"logfile=lost", "log.example.com: "},
   };

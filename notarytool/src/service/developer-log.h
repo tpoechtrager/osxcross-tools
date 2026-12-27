@@ -25,7 +25,7 @@
 namespace service {
 
 // Gets Apple's log of a submission. It has the reasons if the submission was
-// not accepted.
+// not accepted. The log of another submission is a failure.
 bool getDeveloperLog(Client &client, Clock &clock, const Log &log,
                      const std::string &id, json::Value &content,
                      Failure &failure);
