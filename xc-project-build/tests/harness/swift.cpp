@@ -41,7 +41,8 @@ void makeFakeSwiftc(const std::string &bin, const std::string &log) {
       "  triple=$(echo \"$3\" | sed 's/\\(-apple-[a-z]*\\)[0-9.]*/\\1/')\n"
       "  echo '{\"target\": {\"moduleTriple\": \"'\"$triple\"'\"},'\n"
       "  echo ' \"paths\": {\"runtimeLibraryPaths\": [\"" + bin +
-      "/../swift/macosx\", \"/usr/lib/swift\"]}}'\n"
+      "/../swift/macosx\", \"/usr/lib/swift\"],'\n"
+      "  echo '  \"runtimeResourcePath\": \"" + bin + "/../swift\"}}'\n"
       "  exit 0 ;;\n"
       "esac\n"
       "map=; module=; header=; list=; incremental=; interfaces=\n"

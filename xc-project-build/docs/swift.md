@@ -26,7 +26,9 @@ and the iOS Simulator. Other platforms were not tried. Objective-C targets can u
 Debug builds compile only the affected files again. Release builds compile the whole module, as the project sets it.
 
 The programs use the Swift libraries of the system. The deployment target must be macOS 10.14.4 or iOS 12.2  
-or later, and macOS 12 or iOS 15 or later for code with `async`.
+or later, and macOS 12 or iOS 15 or later for code with `async`.  
+For an older one, the build stops before it compiles anything, unless the compiler has the files  
+that it needs for those systems, as Apple's does.
 
 ## Swift with other languages
 

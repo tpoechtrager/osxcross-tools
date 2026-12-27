@@ -185,3 +185,31 @@ TEST("Swift sources cannot be built for Mac Catalyst") {
   // Nothing was compiled.
   CHECK_NOT_CONTAINS(harness::readToolLog("swiftc"), "-emit-module");
 }
+
+TEST("a deployment target that the Swift compiler cannot build for") {
+  const std::string dir = copySwiftProject();
+  const std::string resources = harness::makeFakeToolchain() + "/../swift";
+  const std::vector<std::string> args = {
+      "-alltargets", "ARCHS=arm64 x86_64", "ONLY_ACTIVE_ARCH=NO",
+      "SWIFT_VERSION=5", "MACOSX_DEPLOYMENT_TARGET=10.13"};
+  ut::RunResult result = build(dir, args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out,
+                 "error: MACOSX_DEPLOYMENT_TARGET is 10.13, but the Swift "
+                 "compiler builds for x86_64 only from 10.14.4" +
+                     Where);
+  CHECK_CONTAINS(result.err, "** BUILD FAILED **");
+  CHECK_NOT_CONTAINS(harness::readToolLog("swiftc"), "-emit-module");
+
+  // macOS has had Swift on arm64 from the start.
+  result = build(dir, {"-alltargets", "ARCHS=arm64", "SWIFT_VERSION=5",
+                       "MACOSX_DEPLOYMENT_TARGET=10.13"});
+  CHECK_EQ(result.exitCode, 0);
+
+  // A compiler with the layouts of the old system can.
+  REQUIRE(util::makeDirectories(resources + "/macosx"));
+  REQUIRE(ut::writeFile(resources + "/macosx/layouts-x86_64.yaml", ""));
+  result = build(dir, args);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+}

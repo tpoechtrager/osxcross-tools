@@ -15,13 +15,17 @@
 #include "program/swift-check.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <iostream>
 #include <map>
 #include <set>
 
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "plan/plan.h"
 #include "plan/swift-compiler.h"
 #include "plan/swift-flags.h"
+#include "sdk/sdk.h"
 
 namespace program {
 namespace {
@@ -103,6 +107,63 @@ getSettingErrors(const exec::Target &target,
   return errors;
 }
 
+// The oldest version of the system of a platform that has Swift itself; empty
+// if the architecture has no older ones. For a deployment target below it,
+// the compiler needs a file with the layouts of the types of that system.
+std::string getFirstSwiftSystem(const std::string &platform,
+                                const std::string &arch) {
+  const bool arm64 = util::startsWith(arch, "arm64") && arch != "arm64_32";
+
+  // These systems had Swift before their first version on arm64.
+  if (arm64 &&
+      (platform == "macosx" || util::endsWith(platform, "simulator")))
+    return std::string();
+
+  if (platform == "macosx")
+    return "10.14.4";
+
+  if (util::startsWith(platform, "iphone") ||
+      util::startsWith(platform, "appletv"))
+    return "12.2";
+
+  return util::startsWith(platform, "watch") ? "5.2" : std::string();
+}
+
+long getVersionNumber(const std::string &version) {
+  return std::strtol(sdk::formatVersionNumber(version, 3).c_str(), nullptr,
+                     10);
+}
+
+// Why the compiler cannot build for the deployment target of one of the
+// architectures, which it would only say with the name of a file that it
+// lacks; empty if it can.
+std::string getDeploymentError(const exec::Target &target,
+                               const std::vector<std::string> &archs) {
+  for (const std::string &arch : archs) {
+    const settings::Table archTable =
+        plan::getArchSettings(target.table, arch);
+    const std::string platform = archTable.get("PLATFORM_NAME");
+    const std::string name =
+        archTable.get("DEPLOYMENT_TARGET_SETTING_NAME");
+    const std::string value = archTable.get(name);
+    const std::string first = getFirstSwiftSystem(platform, arch);
+    const std::string resources =
+        plan::getSwiftCompiler(archTable, arch).resourcePath;
+
+    if (value.empty() || first.empty() || resources.empty() ||
+        getVersionNumber(value) >= getVersionNumber(first) ||
+        util::isRegularFile(resources + "/" + platform + "/layouts-" + arch +
+                            ".yaml"))
+      continue;
+
+    return name + " is " + value + ", but the Swift compiler builds for " +
+           arch + " only from " + first + " (in target '" + target.name +
+           "' from project '" + target.projectName + "')";
+  }
+
+  return std::string();
+}
+
 // Why no Swift compiler can build the target; empty if each of the
 // architectures has one.
 std::string getCompilerError(const exec::Target &target,
@@ -149,7 +210,10 @@ bool checkSwift(const std::vector<exec::Target> &targets) {
     if (!errors.empty())
       continue;
 
-    const std::string error = getCompilerError(target, archs);
+    std::string error = getCompilerError(target, archs);
+
+    if (error.empty())
+      error = getDeploymentError(target, archs);
 
     if (!error.empty()) {
       std::cout << "error: " << error << "\n";

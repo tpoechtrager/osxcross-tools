@@ -38,6 +38,9 @@ struct SwiftCompiler {
   std::string moduleTriple;
   // The directories of the Swift runtime, for -L of the link.
   std::vector<std::string> runtimeLibraryPaths;
+  // Where the compiler keeps the files of its platforms; empty if it does not
+  // say.
+  std::string resourcePath;
   // Why the compiler cannot build, such as the first line of the message of
   // xcrun; empty if it can. moduleTriple is then made from the settings.
   std::string error;

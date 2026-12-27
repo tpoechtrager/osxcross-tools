@@ -75,6 +75,11 @@ void readTargetInfo(const std::string &output, SwiftCompiler &compiler) {
 
   for (size_t i = 0; paths.isArray() && i < paths.size(); ++i)
     compiler.runtimeLibraryPaths.push_back(paths.values[i].string);
+
+  const json::Value &resources = root["paths"]["runtimeResourcePath"];
+
+  if (resources.isString())
+    compiler.resourcePath = resources.string;
 }
 
 // What the compiler says about itself; asked once for each command.
