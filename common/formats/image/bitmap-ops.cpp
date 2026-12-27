@@ -77,9 +77,14 @@ bool isOpaque(const Bitmap &bitmap) {
   return true;
 }
 
-Bitmap toColor(const Bitmap &bitmap) {
+bool toColor(Bitmap &bitmap, std::string &error) {
   if (bitmap.channels != 2)
-    return bitmap;
+    return true;
+
+  if (!isImageSizeAllowed(bitmap.width, bitmap.height, 4, bitmap.deep)) {
+    error = "gray image is too large to be turned into colors";
+    return false;
+  }
 
   Bitmap result;
   result.width = bitmap.width;
@@ -103,7 +108,8 @@ Bitmap toColor(const Bitmap &bitmap) {
         result.samples8[i * 4 + c] = bitmap.samples8[from];
     }
 
-  return result;
+  bitmap = std::move(result);
+  return true;
 }
 
 bool scaleDown(const Bitmap &in, uint32_t width, uint32_t height, Bitmap &out,
@@ -162,17 +168,17 @@ bool scaleDown(const Bitmap &in, uint32_t width, uint32_t height, Bitmap &out,
                      line[(columns[x].first + k) * channels + c];
 
       const float alpha = std::min(std::max(sums[colors], 0.0f), 1.0f);
+      const uint16_t storedAlpha = static_cast<uint16_t>(alpha * 65535 + 0.5f);
       const size_t at = (size_t(y) * width + x) * channels;
 
       for (unsigned c = 0; c < colors; ++c) {
         const float color =
-            alpha > 0 ? std::min(std::max(sums[c] / alpha, 0.0f), 1.0f) : 0;
+            storedAlpha ? std::min(std::max(sums[c] / alpha, 0.0f), 1.0f) : 0;
         result.samples16[at + c] =
             static_cast<uint16_t>(color * 65535 + 0.5f);
       }
 
-      result.samples16[at + colors] =
-          static_cast<uint16_t>(alpha * 65535 + 0.5f);
+      result.samples16[at + colors] = storedAlpha;
     }
   }
 

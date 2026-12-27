@@ -66,13 +66,47 @@ TEST("bitmap-ops: gray pixels and deep samples") {
   CHECK(toPremultipliedBgra(gray) ==
         util::Bytes({0, 0, 0, 0, 156, 156, 156, 255, 50, 50, 50, 128}));
 
-  const Bitmap color = toColor(gray);
+  Bitmap color = gray;
+  std::string error;
+  CHECK(toColor(color, error));
   CHECK_EQ(int(color.channels), 4);
   CHECK(color.samples16 ==
         std::vector<uint16_t>({65535, 65535, 65535, 128, 40000, 40000, 40000,
                                65535, 25700, 25700, 25700, 32896}));
   CHECK(toPremultipliedBgra(color) == toPremultipliedBgra(gray));
-  CHECK(toColor(color).samples16 == color.samples16);
+  const uint16_t *samples = color.samples16.data();
+  CHECK(toColor(color, error));
+  CHECK(color.samples16.data() == samples);
+}
+
+TEST("bitmap-ops: gray that is too large as colors stays gray") {
+  Bitmap gray;
+  gray.width = 8000;
+  gray.height = 8000;
+  gray.channels = 2;
+  gray.deep = true;
+  gray.samples16.resize(gray.getSampleCount());
+  std::string error;
+  CHECK(!toColor(gray, error));
+  CHECK_EQ(error, "gray image is too large to be turned into colors");
+  CHECK_EQ(int(gray.channels), 2);
+}
+
+TEST("bitmap-ops: a pixel whose alpha rounds to 0 has no color") {
+  Bitmap in;
+  in.width = 64;
+  in.height = 64;
+  in.channels = 4;
+  in.deep = true;
+  in.samples16.resize(in.getSampleCount());
+  // One red pixel with the smallest alpha in the middle.
+  const size_t at = (32 * 64 + 32) * 4;
+  in.samples16[at] = 65535;
+  in.samples16[at + 3] = 1;
+  Bitmap out;
+  std::string error;
+  CHECK(scaleDown(in, 1, 1, out, error));
+  CHECK(out.samples16 == std::vector<uint16_t>(4, 0));
 }
 
 TEST("bitmap-ops: every 8-bit sample survives 16 bits") {

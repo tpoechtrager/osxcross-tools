@@ -101,30 +101,47 @@ def curve_parametric(function, parameters):
 SRGB_PARAMETERS = (2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045)
 
 
-def profile(tags, space=b"RGB ", pcs=b"XYZ "):
+def text_tag(text):
+    encoded = text.encode("utf-16-be")
+    return (b"mluc" + bytes(4) + struct.pack(">II", 1, 12) + b"enUS" +
+            struct.pack(">II", len(encoded), 28) + encoded)
+
+
+REQUIRED = ((b"desc", text_tag("test")), (b"cprt", text_tag("none")),
+            (b"wtpt", xyz_tag(D50)))
+
+
+def profile(tags, space=b"RGB ", pcs=b"XYZ ", required=REQUIRED, version=4,
+            kind=b"mntr"):
+    """Tags with the same data share it, as in real profiles."""
+    tags = list(required) + list(tags)
     offset = 132 + 12 * len(tags)
     table = b""
     body = b""
+    placed = {}
     for name, data in tags:
-        table += name + struct.pack(">II", offset + len(body), len(data))
-        body += data + bytes(-len(data) % 4)
+        if data not in placed:
+            placed[data] = offset + len(body)
+            body += data + bytes(-len(data) % 4)
+        table += name + struct.pack(">II", placed[data], len(data))
     size = offset + len(body)
     head = bytearray(128)
     head[0:4] = struct.pack(">I", size)
-    head[8] = 4
-    head[12:16] = b"mntr"
+    head[8] = version
+    head[12:16] = kind
     head[16:20] = space
     head[20:24] = pcs
     head[36:40] = b"acsp"
+    head[68:80] = b"".join(fixed(v) for v in D50)
     return bytes(head) + struct.pack(">I", len(tags)) + table + body
 
 
-def rgb_profile(primaries, curve, extra=()):
+def rgb_profile(primaries, curve, extra=(), **options):
     columns = list(zip(*matrix(primaries)))
     tags = [(n, xyz_tag(c)) for n, c in zip((b"rXYZ", b"gXYZ", b"bXYZ"),
                                             columns)]
     tags += [(n, curve) for n in (b"rTRC", b"gTRC", b"bTRC")]
-    return profile(tags + list(extra))
+    return profile(tags + list(extra), **options)
 
 
 def make_png(color, samples, chunks):
@@ -244,6 +261,53 @@ def write(directory):
         matrix(ADOBE), gamma(2.2))
     add("chrm-only", [chrm(GENERIC)], KIND_OTHER, OUT_SRGB, 1, matrix(GENERIC),
         srgb_linear)
+    # Curves that leave the sRGB curve only between 65 even positions: at the
+    # odd entries of a table of 129, and below the limit of a branch.
+    def odd_entries(v):
+        at = v * 128
+        low = min(int(at), 127)
+
+        def entry(i):
+            value = srgb_linear(i / 128) + (0.02 if i % 2 else 0)
+            return int(round(clip(value) * 65535)) / 65535
+        return entry(low) + (entry(low + 1) - entry(low)) * (at - low)
+
+    bumps = curve_table(lambda v: clip(srgb_linear(v) + (
+        0.02 if int(round(v * 128)) % 2 else 0)), 129)
+    add("table-between", [iccp(rgb_profile(SRGB, bumps))], KIND_OTHER,
+        OUT_SRGB, 1, matrix(SRGB), odd_entries)
+    add("table-between-p3", [iccp(rgb_profile(P3, bumps))], KIND_OTHER,
+        OUT_SRGB, 1, p3, odd_entries)
+
+    def gray_bumps(i):
+        value = (i / 128) ** 2.2 + (0.02 if i % 2 else 0)
+        return int(round(clip(value) * 65535)) / 65535
+
+    def gray_between(v):
+        at = v * 128
+        low = min(int(at), 127)
+        return gray_bumps(low) + (gray_bumps(low + 1) -
+                                  gray_bumps(low)) * (at - low)
+
+    add("gray-table-between", [iccp(profile(
+        [(b"kTRC", curve_table(lambda v: gray_bumps(int(round(v * 128))),
+                               129))], b"GRAY"))],
+        KIND_OTHER, OUT_GRAY, 1, curve=gray_between, color=4)
+    branch = curve_parametric(3, (2.4, 1 / 1.055, 0.055 / 1.055, 0.3, 0.015))
+
+    def steep_start(v):
+        c, d = int(round(0.3 * 65536)) / 65536, 0.015
+        return c * v if v < d else srgb_linear(v) if v > 0.04045 else \
+            ((v + 0.055) / 1.055) ** 2.4
+    add("para-branch", [iccp(rgb_profile(SRGB, branch))], KIND_OTHER, OUT_SRGB,
+        1, matrix(SRGB), steep_start)
+    # Accepted: no white point, no illuminant, version 2, a scanner.
+    bare = bytearray(rgb_profile(SRGB, para, required=(), version=2,
+                                 kind=b"scnr"))
+    bare[68:80] = bytes(12)
+    add("no-white-point", [iccp(bytes(bare))], KIND_SRGB, OUT_SRGB, 0)
+    add("gray-cicp", [png.chunk(b"cICP", b"\x01\x0d\0\x01")], KIND_GRAY,
+        OUT_GRAY, 0, color=4)
     # Gray.
     add("gray-none", [], KIND_GRAY, OUT_GRAY, 0, color=4)
     add("gray-srgb", [png.chunk(b"sRGB", b"\0")], KIND_GRAY, OUT_GRAY, 0,
@@ -274,6 +338,31 @@ def write_errors(m, rgb, gray):
     def patch(data, offset, value):
         return data[:offset] + value + data[offset + len(value):]
 
+    def entry(data, name):
+        """The offset of the directory entry of a tag."""
+        for i in range(struct.unpack(">I", data[128:132])[0]):
+            if data[132 + 12 * i:136 + 12 * i] == name:
+                return 132 + 12 * i
+        raise ValueError(name)
+
+    def moved(data, name, offset, size):
+        return patch(data, entry(data, name) + 4,
+                     struct.pack(">II", offset, size))
+
+    at, size = struct.unpack(">II", good[entry(good, b"rXYZ") + 4:][:8])
+    bad("version", "unsupported version 5", patch(good, 8, b"\5"))
+    bad("class", "unsupported profile class 'link'",
+        patch(good, 12, b"link"))
+    bad("duplicate", "two tags with the same name",
+        rgb_profile(ADOBE, curve_gamma(2.2), [(b"rTRC", curve_gamma(1.8))]))
+    bad("overlap", "tags overlap", moved(good, b"gXYZ", at + 4, size))
+    bad("overlap-same-start", "tags overlap", moved(good, b"gXYZ", at, 12))
+    bad("in-header", "misaligned or in the header",
+        moved(good, b"desc", 64, 12))
+    bad("in-table", "misaligned or in the header",
+        moved(good, b"desc", 132, 12))
+    bad("misaligned", "misaligned or in the header",
+        moved(good, b"desc", at + 2, 4))
     bad("cut", "cut off", good[:100])
     bad("size-large", "size does not match",
         patch(good, 0, struct.pack(">I", len(good) + 1)))
@@ -294,7 +383,7 @@ def write_errors(m, rgb, gray):
     bad("no-curve", "no matrix and tone curves",
         profile([(b"rXYZ", xyz_tag((0.4, 0.2, 0.0)))]))
     bad("gray-no-curve", "no matrix and tone curves",
-        profile([(b"wtpt", xyz_tag(D50))], b"GRAY"))
+        profile([(b"bkpt", xyz_tag(D50))], b"GRAY"))
 
     def curves(name, message, curve):
         bad(name, message, rgb_profile(ADOBE, curve))
@@ -319,6 +408,8 @@ def write_errors(m, rgb, gray):
     bad("singular", "do not span", profile(singular))
     bad("colorant", "invalid colorant",
         profile([(b"rXYZ", b"XYZ " + bytes(8))] + singular[1:]))
+    add("gray-cicp-p3", "unsupported cICP chunk 12,13,0,1",
+        png.chunk(b"cICP", b"\x0c\x0d\0\x01"), color=4)
     add("gray-in-rgb", "a gray profile in a color image",
         iccp(profile([(b"kTRC", curve_gamma(2.2))], b"GRAY")))
     add("rgb-in-gray", "an RGB profile in a gray image", iccp(good), color=4)

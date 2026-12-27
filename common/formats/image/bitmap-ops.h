@@ -40,9 +40,11 @@ inline uint8_t premultiply(uint8_t color, uint8_t alpha) {
 
 bool isOpaque(const Bitmap &bitmap);
 
-// Gray and alpha with the gray value as red, green and blue. A color bitmap is
-// returned as it is.
-Bitmap toColor(const Bitmap &bitmap);
+// Turns gray and alpha into red, green and blue with the gray value, and leaves
+// a color bitmap as it is. Fails, without a change, if the color bitmap would
+// be over the limits of bitmap.h. scaleDown() and toPremultipliedBgra() take
+// gray bitmaps, so this is rarely needed.
+bool toColor(Bitmap &bitmap, std::string &error);
 
 // Scales down with the Catmull-Rom cubic (Keys, a = -0.5), whose support is
 // widened by the ratio of the sizes, on the premultiplied sample values as they

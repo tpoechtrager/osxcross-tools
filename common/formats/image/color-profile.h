@@ -65,6 +65,9 @@ struct ColorProfile {
 };
 
 // Returns false and sets 'error' for damaged and for unsupported profiles.
+// Profiles need the version 2 or 4 and a class of monitors, scanners, color
+// spaces or printers. Tags must be aligned, outside of the header and the tag
+// table, have different names and only share data as a whole.
 bool parseIccProfile(const uint8_t *data, size_t size, ColorProfile &profile,
                      std::string &error);
 
@@ -82,12 +85,12 @@ enum ColorTarget {
 
 enum ColorOutput { OUTPUT_SRGB, OUTPUT_DISPLAY_P3, OUTPUT_GRAY_22 };
 
-// Converts 'in' from 'profile'. 'converted' says whether samples had to be
-// changed; 'out' is then deep, else a copy of 'in'. Fails if the profile and
-// the channels of 'in' do not agree about gray.
-bool convertColors(const Bitmap &in, const ColorProfile &profile,
-                   ColorTarget target, Bitmap &out, ColorOutput &output,
-                   bool &converted, std::string &error);
+// Converts 'bitmap' from 'profile' in place. 'converted' says whether samples
+// had to be changed; the bitmap is then deep, else it is left as it is. Fails,
+// without a change, if the profile and the channels do not agree about gray.
+bool convertColors(Bitmap &bitmap, const ColorProfile &profile,
+                   ColorTarget target, ColorOutput &output, bool &converted,
+                   std::string &error);
 
 } // namespace image
 

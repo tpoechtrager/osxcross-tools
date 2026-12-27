@@ -904,18 +904,21 @@ FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
 // premultiplication.
 FUZZ_UNUSED void useBitmap(const image::Bitmap &bitmap,
                            const image::ColorProfile &profile) {
-  image::Bitmap converted, scaled;
+  image::Bitmap converted = bitmap, scaled;
   image::ColorOutput output;
   bool changed = false;
   std::string error;
 
-  if (!image::convertColors(bitmap, profile, image::TARGET_SRGB, converted,
-                            output, changed, error))
+  if (!image::convertColors(converted, profile, image::TARGET_SRGB, output,
+                            changed, error))
     return;
 
   image::scaleDown(converted, converted.width / 2 + 1,
                    converted.height / 2 + 1, scaled, error);
-  image::toPremultipliedBgra(image::toColor(converted));
+  image::toPremultipliedBgra(converted);
+
+  if (image::toColor(converted, error))
+    image::toPremultipliedBgra(converted);
 }
 
 // A mode byte, then a PNG. Bit 0 of the mode corrects the checksums of the

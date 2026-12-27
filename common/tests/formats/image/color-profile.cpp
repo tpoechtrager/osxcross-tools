@@ -36,10 +36,16 @@ namespace {
 const int Tolerance = 64;
 const double LinearTolerance = 0.0002;
 
+// The sRGB curve, written here so that the check does not depend on the code
+// under test.
+double srgbToLinear(double value) {
+  return value <= 0.04045 ? value / 12.92
+                          : std::pow((value + 0.055) / 1.055, 2.4);
+}
+
 bool isClose(int a, int b) {
-  const ToneCurve srgb;
   return std::abs(a - b) <= Tolerance ||
-         std::fabs(srgb.toLinear(a / 65535.0) - srgb.toLinear(b / 65535.0)) <=
+         std::fabs(srgbToLinear(a / 65535.0) - srgbToLinear(b / 65535.0)) <=
              LinearTolerance;
 }
 
@@ -50,14 +56,13 @@ void checkCase(const harness::Case &entry) {
     FAIL(entry.name + ": " + error);
 
   ColorProfile profile;
-  Bitmap out;
+  Bitmap out = png.bitmap;
   ColorOutput output = OUTPUT_SRGB;
   bool converted = false;
   const bool gray = png.bitmap.channels == 2;
   const bool ok =
       getPngColorProfile(png.color, gray, profile, error) &&
-      convertColors(png.bitmap, profile, TARGET_SRGB, out, output, converted,
-                    error);
+      convertColors(out, profile, TARGET_SRGB, output, converted, error);
 
   if (ok != entry.ok)
     FAIL(entry.name + ": " + (ok ? "was converted" : error));
@@ -81,14 +86,18 @@ void checkCase(const harness::Case &entry) {
   for (size_t i = 0; i < out.getSampleCount(); ++i) {
     const int value =
         util::readBE16(entry.expected.data() + head.size() + i * 2);
-    if (converted ? !isClose(out.get(i), value) : out.get(i) != value)
+    const bool alpha = i % out.channels == out.channels - 1u;
+
+    if (converted && !alpha ? !isClose(out.get(i), value)
+                            : out.get(i) != value)
       FAIL(entry.name + ": sample " + std::to_string(i) + " is " +
            std::to_string(out.get(i)) + ", not " + std::to_string(value));
   }
 
   if (profile.kind == COLOR_DISPLAY_P3) {
-    CHECK(convertColors(png.bitmap, profile, TARGET_KEEP_P3, out, output,
-                        converted, error));
+    out = png.bitmap;
+    CHECK(convertColors(out, profile, TARGET_KEEP_P3, output, converted,
+                        error));
     CHECK_EQ(output, OUTPUT_DISPLAY_P3);
     CHECK(!converted);
     CHECK(out.samples16 == png.bitmap.samples16);
@@ -109,25 +118,40 @@ TEST("color-profile: the curve of 8-bit samples and alpha") {
   profile.gray = true;
   profile.curves[0].type = ToneCurve::GAMMA;
   profile.curves[0].gamma = 1.8;
-  Bitmap in;
-  in.width = 6;
-  in.height = 1;
-  in.channels = 2;
-  in.samples8 = {128, 0, 128, 1, 128, 127, 128, 128, 128, 254, 128, 255};
-  Bitmap out;
+  Bitmap bitmap;
+  bitmap.width = 6;
+  bitmap.height = 1;
+  bitmap.channels = 2;
+  bitmap.samples8 = {128, 0,   128, 1,   128, 127,
+                     128, 128, 128, 254, 128, 255};
   ColorOutput output;
   bool converted;
   std::string error;
-  CHECK(convertColors(in, profile, TARGET_SRGB, out, output, converted, error));
-  CHECK(out.deep);
+  CHECK(convertColors(bitmap, profile, TARGET_SRGB, output, converted, error));
+  CHECK(bitmap.deep);
   const uint16_t alphas[] = {0, 257, 32639, 32896, 65278, 65535};
 
   for (unsigned i = 0; i < 6; ++i) {
-    CHECK(std::abs(out.samples16[i * 2] - 37288) <= 1);
-    CHECK_EQ(out.samples16[i * 2 + 1], alphas[i]);
+    CHECK(std::abs(bitmap.samples16[i * 2] - 37288) <= 1);
+    CHECK_EQ(bitmap.samples16[i * 2 + 1], alphas[i]);
   }
 
   profile.gray = false;
-  CHECK(!convertColors(in, profile, TARGET_SRGB, out, output, converted,
-                       error));
+  CHECK(!convertColors(bitmap, profile, TARGET_SRGB, output, converted, error));
+}
+
+TEST("color-profile: an image that needs no conversion is not copied") {
+  Bitmap bitmap;
+  bitmap.width = 2;
+  bitmap.height = 1;
+  bitmap.channels = 4;
+  bitmap.samples8 = {1, 2, 3, 4, 5, 6, 7, 8};
+  const uint8_t *samples = bitmap.samples8.data();
+  ColorOutput output;
+  bool converted = true;
+  std::string error;
+  CHECK(convertColors(bitmap, ColorProfile(), TARGET_SRGB, output, converted,
+                      error));
+  CHECK(!converted);
+  CHECK(bitmap.samples8.data() == samples);
 }

@@ -60,12 +60,33 @@ double clamp(double value) {
   return value >= 1 ? 1 : value > 0 ? value : 0;
 }
 
+// Compares at many positions and where 'curve' can leave the reference between
+// them: at the entries of a table and between these, and on both sides of the
+// limits of the branches of a parametric curve.
 bool isSameCurve(const ToneCurve &curve, const ToneCurve &reference) {
-  for (unsigned i = 0; i <= 64; ++i) {
-    const double value = i / 64.0;
+  const auto isSame = [&](double value) {
+    return std::fabs(curve.toLinear(value) - reference.toLinear(value)) <=
+           CurveTolerance;
+  };
 
-    if (std::fabs(curve.toLinear(value) - reference.toLinear(value)) >
-        CurveTolerance)
+  for (unsigned i = 0; i <= 1024; ++i)
+    if (!isSame(i / 1024.0))
+      return false;
+
+  if (curve.type == ToneCurve::TABLE) {
+    const size_t steps = (curve.table.size() - 1) * 2;
+
+    for (size_t i = 0; i <= steps; ++i)
+      if (!isSame(double(i) / steps))
+        return false;
+  }
+
+  if (curve.type == ToneCurve::PARAMETRIC && curve.function) {
+    const double limit = curve.function < 3
+                             ? -curve.parameters[2] / curve.parameters[1]
+                             : curve.parameters[4];
+
+    if (!isSame(limit - 1e-9) || !isSame(limit) || !isSame(limit + 1e-9))
       return false;
   }
 
@@ -211,6 +232,24 @@ struct Tag {
   size_t size = 0;
 };
 
+// Whether two tags of the directory overlap without being the same data.
+bool overlapsPartly(std::vector<std::pair<size_t, size_t>> &ranges) {
+  std::sort(ranges.begin(), ranges.end());
+  size_t start = 0, end = 0;
+
+  for (const std::pair<size_t, size_t> &range : ranges) {
+    if (range.first == start && range.first + range.second == end)
+      continue;
+    if (range.first < end)
+      return true;
+
+    start = range.first;
+    end = range.first + range.second;
+  }
+
+  return false;
+}
+
 bool readCurve(const Tag &tag, ToneCurve &curve, std::string &error) {
   if (tag.size < 12) {
     error = "tone curve is cut off";
@@ -339,6 +378,17 @@ bool parseIccProfile(const uint8_t *data, size_t size, ColorProfile &profile,
   if (std::memcmp(data + 36, "acsp", 4) != 0)
     return fail("not an ICC profile");
 
+  if (data[8] != 2 && data[8] != 4)
+    return fail("unsupported version " + std::to_string(data[8]));
+
+  const std::string deviceClass(data + 12, data + 16);
+
+  if (deviceClass != "mntr" && deviceClass != "scnr" &&
+      deviceClass != "spac" && deviceClass != "prtr")
+    return fail("unsupported profile class '" + deviceClass + "'");
+
+  // The white point ('wtpt') and the illuminant of the header are not
+  // required: real files lack them, and the result does not depend on them.
   const std::string space(data + 16, data + 20);
 
   if (space != "RGB " && space != "GRAY")
@@ -356,6 +406,9 @@ bool parseIccProfile(const uint8_t *data, size_t size, ColorProfile &profile,
     return fail("tag table is cut off");
 
   Tag matrix[3], curves[3];
+  const size_t directoryEnd = 132 + count * 12;
+  std::vector<std::string> signatures;
+  std::vector<std::pair<size_t, size_t>> ranges;
 
   for (size_t i = 0; i < count; ++i) {
     const uint8_t *entry = data + 132 + i * 12;
@@ -367,7 +420,12 @@ bool parseIccProfile(const uint8_t *data, size_t size, ColorProfile &profile,
     if (offset > total || tag.size > total - offset)
       return fail("tag '" + signature + "' is outside of the profile");
 
+    if (offset < directoryEnd || offset % 4)
+      return fail("tag '" + signature + "' is misaligned or in the header");
+
     tag.data = data + offset;
+    signatures.push_back(signature);
+    ranges.push_back({offset, tag.size});
 
     // Color management prefers these tables to the matrix and the curves.
     if (signature.compare(0, 3, "A2B") == 0 ||
@@ -387,6 +445,14 @@ bool parseIccProfile(const uint8_t *data, size_t size, ColorProfile &profile,
     if (profile.gray && signature == "kTRC")
       curves[0] = tag;
   }
+
+  std::sort(signatures.begin(), signatures.end());
+
+  if (std::adjacent_find(signatures.begin(), signatures.end()) !=
+      signatures.end())
+    return fail("two tags with the same name");
+  if (overlapsPartly(ranges))
+    return fail("tags overlap");
 
   const unsigned channels = profile.gray ? 1 : 3;
 
@@ -424,7 +490,7 @@ bool getPngColorProfile(const PngColor &color, bool gray,
   profile = ColorProfile();
   profile.gray = gray;
   profile.kind = gray ? COLOR_GRAY_22 : COLOR_SRGB;
-  std::copy(&SrgbMatrix[0][0], &SrgbMatrix[0][0] + 9, &profile.toXyz[0][0]);
+  std::memcpy(profile.toXyz, SrgbMatrix, sizeof(SrgbMatrix));
 
   if (color.hasCicp) {
     const uint8_t *cicp = color.cicp;
@@ -432,12 +498,12 @@ bool getPngColorProfile(const PngColor &color, bool gray,
 
     // Primaries 1 (BT.709) or 12 (P3 with D65), the sRGB curve, RGB and the
     // full range.
-    if (!gray && (cicp[0] == 1 || cicp[0] == 12) && cicp[1] == 13 &&
+    // A gray image keeps its values with the sRGB tuple, as with sRGB chunks.
+    if ((cicp[0] == 1 || (cicp[0] == 12 && !gray)) && cicp[1] == 13 &&
         cicp[2] == 0 && cicp[3] == 1) {
       if (cicp[0] == 12) {
         profile.kind = COLOR_DISPLAY_P3;
-        std::copy(&DisplayP3Matrix[0][0], &DisplayP3Matrix[0][0] + 9,
-                  &profile.toXyz[0][0]);
+        std::memcpy(profile.toXyz, DisplayP3Matrix, sizeof(DisplayP3Matrix));
       }
       return true;
     }
@@ -503,12 +569,12 @@ bool getPngColorProfile(const PngColor &color, bool gray,
   return true;
 }
 
-bool convertColors(const Bitmap &in, const ColorProfile &profile,
-                   ColorTarget target, Bitmap &out, ColorOutput &output,
-                   bool &converted, std::string &error) {
+bool convertColors(Bitmap &bitmap, const ColorProfile &profile,
+                   ColorTarget target, ColorOutput &output, bool &converted,
+                   std::string &error) {
   converted = false;
 
-  if ((in.channels == 2) != profile.gray) {
+  if ((bitmap.channels == 2) != profile.gray) {
     error = profile.gray ? "a gray profile needs a gray image"
                          : "an RGB profile needs a color image";
     return false;
@@ -520,10 +586,8 @@ bool convertColors(const Bitmap &in, const ColorProfile &profile,
     output = OUTPUT_DISPLAY_P3;
 
   if (profile.kind == COLOR_SRGB || profile.kind == COLOR_GRAY_22 ||
-      output == OUTPUT_DISPLAY_P3) {
-    out = in;
+      output == OUTPUT_DISPLAY_P3)
     return true;
-  }
 
   double matrix[3][3] = {};
 
@@ -538,14 +602,13 @@ bool convertColors(const Bitmap &in, const ColorProfile &profile,
     multiply(inverse, profile.toXyz, matrix);
   }
 
-  converted = true;
   Bitmap result;
-  result.width = in.width;
-  result.height = in.height;
-  result.channels = in.channels;
+  result.width = bitmap.width;
+  result.height = bitmap.height;
+  result.channels = bitmap.channels;
   result.deep = true;
 
-  if (!isImageSizeAllowed(in.width, in.height, in.channels, true)) {
+  if (!isImageSizeAllowed(bitmap.width, bitmap.height, bitmap.channels, true)) {
     error = "image is too large for a color conversion";
     return false;
   }
@@ -553,8 +616,8 @@ bool convertColors(const Bitmap &in, const ColorProfile &profile,
   result.samples16.resize(result.getSampleCount());
 
   // The curves of all sample values of the input.
-  const unsigned channels = in.channels - 1;
-  const unsigned levels = in.deep ? 65536 : 256;
+  const unsigned channels = bitmap.channels - 1;
+  const unsigned levels = bitmap.deep ? 65536 : 256;
   std::vector<double> linear[3];
 
   for (unsigned c = 0; c < channels; ++c) {
@@ -569,12 +632,12 @@ bool convertColors(const Bitmap &in, const ColorProfile &profile,
   };
   const size_t count = result.getSampleCount();
 
-  for (size_t at = 0; at < count; at += in.channels) {
+  for (size_t at = 0; at < count; at += bitmap.channels) {
     double values[3] = {};
 
     for (unsigned c = 0; c < channels; ++c)
-      values[c] = linear[c][in.deep ? in.samples16[at + c]
-                                    : in.samples8[at + c]];
+      values[c] = linear[c][bitmap.deep ? bitmap.samples16[at + c]
+                                    : bitmap.samples8[at + c]];
 
     if (profile.gray) {
       result.samples16[at] = toSample(std::pow(values[0], 1 / Gray22));
@@ -585,10 +648,11 @@ bool convertColors(const Bitmap &in, const ColorProfile &profile,
             matrix[c][2] * values[2])));
     }
 
-    result.samples16[at + channels] = in.get(at + channels);
+    result.samples16[at + channels] = bitmap.get(at + channels);
   }
 
-  out = std::move(result);
+  converted = true;
+  bitmap = std::move(result);
   return true;
 }
 
