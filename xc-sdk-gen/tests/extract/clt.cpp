@@ -265,13 +265,13 @@ TEST("the report says which checksums were compared") {
 }
 
 TEST("a damaged payload is not taken for one that is not needed") {
-  const char *const Cases[][2] = {
+  const char *const cases[][2] = {
       {"clt-broken-payload", "CLTools_SDK_9.pkg: damaged: "},
       {"clt-broken-tools", "CLTools_Executables.pkg: damaged: "},
       {"clt-big-chunk",
        "CLTools_SDK_9.pkg: damaged: invalid size of a pbzx chunk"}};
 
-  for (const auto &entry : Cases) {
+  for (const auto &entry : cases) {
     ut::Context context(entry[0]);
     const std::string dir = freshDirectory(entry[0]);
     harness::Result result = runTool({"-o", dir, input(entry[0])});

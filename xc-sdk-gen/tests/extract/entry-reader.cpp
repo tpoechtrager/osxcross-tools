@@ -48,12 +48,12 @@ TEST("an Apple Archive record whose type and mode differ is refused") {
     char type;
     uint16_t mode;
     bool ok;
-  } Cases[] = {{'F', 0100644, true},  {'F', 0644, true},
+  } cases[] = {{'F', 0100644, true},  {'F', 0644, true},
                {'D', 040755, true},   {'L', 0120755, true},
                {'F', 040755, false},  {'D', 0100644, false},
                {'L', 0100644, false}, {'P', 040755, false}};
 
-  for (const auto &test : Cases) {
+  for (const auto &test : cases) {
     ut::Context context(std::string(1, test.type) + " " +
                         std::to_string(test.mode));
     Modes modes;
