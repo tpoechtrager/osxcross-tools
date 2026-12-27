@@ -621,6 +621,20 @@ TEST("written XML reads back with the reader") {
 
 // The layout of CoreFoundation's XML writer, as in the CodeResources files
 // of Apple's codesign (taken over with the tests of osxcross-codesign).
+// As plutil of macOS 27 writes it, so that the bytes are those of Apple's
+// tools, for example in the CodeResources file of a signature.
+TEST("written XML has carriage returns as they are") {
+  plist::Value value = plist::makeDict();
+  value.set("k\rk", plist::makeString("a\r\nb"));
+  const std::string xml = plist::writeXML(value);
+  CHECK_CONTAINS(xml, "<key>k\rk</key>");
+  CHECK_CONTAINS(xml, "<string>a\r\nb</string>");
+
+  plist::Value read;
+  REQUIRE(plist::parse(xml, read));
+  CHECK_EQ(read["k\rk"].string, "a\r\nb");
+}
+
 TEST("the layout of written XML") {
   plist::Value root = plist::makeDict();
   plist::Value files = plist::makeDict();

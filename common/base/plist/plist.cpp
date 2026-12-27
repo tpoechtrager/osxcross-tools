@@ -916,6 +916,9 @@ bool parse(const std::string &data, Value &value) {
 
 namespace {
 
+// A carriage return is written as it is, as CoreFoundation does, and not as
+// "&#13;" (measured with plutil of macOS 27). CoreFoundation and parse() keep
+// it; other XML readers turn it into a line feed.
 std::string escapeXML(const std::string &text) {
   std::string out;
 
