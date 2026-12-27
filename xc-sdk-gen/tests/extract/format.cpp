@@ -195,8 +195,8 @@ TEST("--list does not depend on the format, and shows the names") {
 }
 
 // The numbers are the peak RSS of Xcode 27.3 from an .aea with all nine
-// platforms and level 6 (REPORT-AEA-STEP3.md): the estimate must not be
-// below them, and not far above.
+// platforms and level 6: the estimate must not be below them, and not far
+// above.
 TEST("the memory estimate covers gzip output") {
   const struct {
     unsigned threads;
