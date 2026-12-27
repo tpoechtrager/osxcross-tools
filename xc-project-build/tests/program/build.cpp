@@ -302,6 +302,30 @@ TEST("equal products of two projects are linked by their own paths") {
   CHECK_CONTAINS(command, " " + dir + "/other/build/Debug/libinner.a ");
 }
 
+// Measured with Xcode 27.3: CC=clang keeps the order and uses no response
+// file, CC=<path to clang> does not.
+TEST("a compiler set by its name alone keeps the order of the arguments") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string bin = harness::makeFakeToolchain();
+  const std::vector<std::string> env = {"PATH=" + bin + ":/usr/bin:/bin"};
+  const auto compile = [&](const std::string &compiler) {
+    const ut::RunResult result = harness::runProgram(
+        {"-project", "tool.xcodeproj", "-target", "tool", "-dry-run",
+         "CC=" + compiler},
+        dir, env);
+    CHECK_EQ(result.exitCode, 0);
+    const size_t x = result.out.find(" -x c ");
+    REQUIRE(x != std::string::npos);
+    return result.out.substr(x, result.out.find('\n', x) - x);
+  };
+
+  // The dependency options come after those that were sorted.
+  const std::string byName = compile("clang");
+  const std::string byPath = compile(bin + "/clang");
+  CHECK_NE(byName, byPath);
+  CHECK_CONTAINS(byName, " -x c -target ");
+}
+
 TEST("a changed source, header or command line builds again") {
   const std::string dir = harness::copyProject("tool");
   const std::string header = dir + "/extra.h";

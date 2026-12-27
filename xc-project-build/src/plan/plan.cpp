@@ -1222,10 +1222,9 @@ struct Planner {
     parseLanguage(source.language, language);
     const bool cxx = language == LANGUAGE_CXX || language == LANGUAGE_OBJCXX;
     // C++ uses CPLUSPLUS, and CC without it.
-    const Program compiler = getProgram(
-        archTable,
-        cxx && !archTable.get("CPLUSPLUS").empty() ? "CPLUSPLUS" : "CC",
-        "clang");
+    const char *setting =
+        cxx && !archTable.get("CPLUSPLUS").empty() ? "CPLUSPLUS" : "CC";
+    const Program compiler = getProgram(archTable, setting, "clang");
 
     Step &step = addStep(
         "CompileC", getTitlePath(object) + " " + getTitlePath(source.path) +
@@ -1237,7 +1236,13 @@ struct Planner {
     append(c, getHeaderMapFlags(archTable));
     append(c, getSearchPathFlags(archTable));
     append(c, getOtherCompilerFlags(archTable, cxx));
-    c = sortCompilerArguments(c);
+    // Xcode keeps the order for a compiler that is set by its name alone,
+    // such as CC=clang, and then uses no response file.
+    const std::string name = archTable.get(setting);
+
+    if (name.empty() || name.find('/') != std::string::npos)
+      c = sortCompilerArguments(c);
+
     c.insert(c.begin(), {"-x", source.language});
     c.insert(c.begin(), compiler.command.begin(), compiler.command.end());
     append(c, archTable.expandList(source.compilerFlags));
