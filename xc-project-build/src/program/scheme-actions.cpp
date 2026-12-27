@@ -16,6 +16,8 @@
 
 #include <cstdlib>
 
+#include <unistd.h>
+
 #include "build/settings.h"
 #include "common/base/platform/platform.h"
 #include "common/base/platform/process.h"
