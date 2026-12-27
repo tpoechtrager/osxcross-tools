@@ -627,7 +627,7 @@ TEST("paths of a file are links, or files if its owner may not read it") {
     REQUIRE(extractor.finish(error));
     CHECK_EQ(sameFile(target.path + "/one", target.path + "/two"),
              mode != 0200);
-    CHECK_EQ(unpack::Extractor::canLink(one), mode != 0200);
+    CHECK_EQ(extractor.canLink(one), mode != 0200);
     chmod((target.path + "/two").c_str(), 0600);
     CHECK_EQ(contentOf(target.path + "/two"), "abc");
   }

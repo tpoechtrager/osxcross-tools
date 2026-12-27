@@ -168,7 +168,7 @@ public:
     const unpack::Entry entry = convert(e);
 
     if (e.nlink > 1 && e.size > 0) {
-      const bool linkable = unpack::Extractor::canLink(entry);
+      const bool linkable = extractor.canLink(entry);
       carriers[e.headerOffset] = linkable;
       const First first = {e.size, hash, linkable};
       const auto found =
@@ -200,7 +200,7 @@ public:
       first.hasMode = true;
       first.mode = group.modes.front() & 07777;
 
-      if (unpack::Extractor::canLink(first))
+      if (extractor.canLink(first))
         copies = 1;
     }
 

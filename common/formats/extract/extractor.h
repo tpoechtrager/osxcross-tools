@@ -249,7 +249,7 @@ public:
   // Whether later paths of the file that was written for 'source' can be hard
   // links to it. Its owner must be able to read it: a copy, where no link can
   // be made, and beginSameFile() read it again.
-  static bool canLink(const Entry &source);
+  bool canLink(const Entry &source) const;
 
   // Starts a later path of a file that this run completed for 'source', whose
   // data the archive stores again. write() compares the data with that file

@@ -653,7 +653,7 @@ Status XarHandler::extract(Context &context) {
       if (!linked && !extractor.planBytes(x, 1, context.error))
         return FAILED;
 
-      counted.insert(std::make_pair(holder, unpack::Extractor::canLink(x)));
+      counted.insert(std::make_pair(holder, extractor.canLink(x)));
 
       if (holder->hasData && !checkMember(context, reader, *holder))
         return FAILED;
@@ -702,7 +702,7 @@ Status XarHandler::extract(Context &context) {
         const auto first = written.find(data[i]);
 
         if (first != written.end() &&
-            unpack::Extractor::canLink(first->second)) {
+            extractor.canLink(first->second)) {
           if (!extractor.makeHardLink(first->second.path, x, context.error))
             return FAILED;
 

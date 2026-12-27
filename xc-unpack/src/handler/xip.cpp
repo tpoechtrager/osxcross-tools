@@ -211,7 +211,7 @@ public:
 
       // A file that its owner may not read is written at each path, from the
       // data that writePending() reads again.
-      if (carrier->written && unpack::Extractor::canLink(carrier->file))
+      if (carrier->written && extractor.canLink(carrier->file))
         return extractor.makeHardLink(carrier->path, current, error) ||
                (failed = true, false);
 

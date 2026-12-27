@@ -1059,8 +1059,8 @@ bool Extractor::countBytes(uint64_t &total, const Entry &entry, uint64_t count,
   return true;
 }
 
-bool Extractor::canLink(const Entry &source) {
-  const unsigned mask = source.exactMode ? 0 : platform::getUmask();
+bool Extractor::canLink(const Entry &source) const {
+  const unsigned mask = exactModes ? 0 : platform::getUmask();
   return !source.hasMode || (source.mode & 0400 & ~mask) != 0;
 }
 

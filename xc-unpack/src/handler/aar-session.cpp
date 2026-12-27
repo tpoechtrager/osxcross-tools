@@ -249,7 +249,7 @@ archive::AarHandler::Action AarSession::extractLink(
     } else if (cluster.data == 1 && group.size == 0) {
       // Nothing to link or to read again.
       if (!group.file.path.empty() && group.file.size == 0 &&
-          unpack::Extractor::canLink(group.file)) {
+          extractor.canLink(group.file)) {
         ok = extractor.makeHardLink(group.file.path, current, extractError);
       } else {
         if (group.file.path.empty())
@@ -260,7 +260,7 @@ archive::AarHandler::Action AarSession::extractLink(
         inFile = ok;
       }
     } else if (cluster.data == 1 && group.written &&
-               unpack::Extractor::canLink(group.file)) {
+               extractor.canLink(group.file)) {
       current.size = group.size;
       ok = extractor.makeHardLink(group.path, current, extractError);
     } else {
