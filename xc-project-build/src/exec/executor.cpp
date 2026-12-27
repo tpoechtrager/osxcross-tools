@@ -249,7 +249,16 @@ std::string getDigest(const Inputs &inputs) {
   return digest(parts);
 }
 
+// The name of a step in the state.
 std::string getKey(const Target &target, const plan::Step &step) {
+  // A product is linked in place for one architecture and joined for several.
+  // Both steps have one record, so that each replaces the file of the other.
+  if ((step.kind == "Ld" || step.kind == "Libtool" ||
+       step.kind == "CreateUniversalBinary") &&
+      !step.outputs.empty())
+    return digest({target.projectName, target.name, "Binary",
+                   step.outputs[0]});
+
   return digest({step.global ? std::string() : target.projectName,
                  step.global ? std::string() : target.name, step.kind,
                  step.title});

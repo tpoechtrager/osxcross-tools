@@ -400,6 +400,22 @@ TEST("clean removes the build directory") {
   CHECK_CONTAINS(getKinds(again.out), "CompileC,Ld,CodeSign");
 }
 
+TEST("a universal product is made again after a build for one architecture") {
+  for (const char *name : {"tool", "static-lib"}) {
+    ut::Context context(name);
+    const std::string dir = harness::copyProject(name);
+    const std::vector<std::string> universal = {"-alltargets",
+                                                "ARCHS=arm64 x86_64"};
+    REQUIRE(build(dir, universal).exitCode == 0);
+    CHECK_EQ(getKinds(build(dir, universal).out), "");
+
+    // Writes the same file with Ld or Libtool.
+    REQUIRE(build(dir, {"-alltargets", "ARCHS=arm64"}).exitCode == 0);
+    CHECK_CONTAINS(getKinds(build(dir, universal).out),
+                   "CreateUniversalBinary");
+  }
+}
+
 TEST("code that cannot be compiled stops the build") {
   struct Case {
     const char *type;
