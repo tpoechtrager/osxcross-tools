@@ -178,3 +178,34 @@ TEST("bitmap-ops: scaling keeps a flat color and the same size") {
   CHECK_EQ(error, "cannot scale 9x9 to 10x9");
   CHECK(!scaleDown(in, 0, 9, out, error));
 }
+
+TEST("bitmap-ops: scaling up keeps a flat color") {
+  Bitmap in = makeColor({});
+  in.width = 3;
+  in.height = 2;
+  for (unsigned i = 0; i < 6; ++i)
+    in.samples8.insert(in.samples8.end(), {10, 128, 250, 77});
+
+  Bitmap out;
+  std::string error;
+  CHECK(scaleImage(in, 7, 5, out, error));
+  CHECK_EQ(out.getSampleCount(), size_t(7 * 5 * 4));
+  for (unsigned i = 0; i < 7 * 5; ++i) {
+    CHECK_EQ(out.samples16[i * 4], 10 * 257);
+    CHECK_EQ(out.samples16[i * 4 + 3], 77 * 257);
+  }
+  CHECK(!scaleImage(in, 0, 5, out, error));
+}
+
+TEST("bitmap-ops: pixels after premultiplication") {
+  Bitmap in = makeColor({});
+  in.width = 3;
+  in.height = 1;
+  // 53 at alpha 128 comes back as 54, and nothing is left of a color without
+  // alpha.
+  in.samples8 = {53, 255, 0, 128, 53, 255, 0, 255, 53, 255, 7, 0};
+  const Bitmap out = toPremultipliedRoundTrip(in);
+  const std::vector<uint8_t> expected = {54, 255, 0, 128, 53, 255,
+                                         0,  255, 0, 0,   0, 0};
+  CHECK(out.samples8 == expected);
+}

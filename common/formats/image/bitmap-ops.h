@@ -46,6 +46,16 @@ bool isOpaque(const Bitmap &bitmap);
 // gray bitmaps, so this is rarely needed.
 bool toColor(Bitmap &bitmap, std::string &error);
 
+// The 8-bit red, green, blue and alpha, with straight alpha, of the
+// premultiplied 8-bit pixels of 'bitmap', as actool stores the pixels of the
+// files that it derives from an icon. A gray bitmap gives three equal colors.
+Bitmap toPremultipliedRoundTrip(const Bitmap &bitmap);
+
+// As scaleDown(), but also to larger sizes, for which the support of the
+// cubic is not widened.
+bool scaleImage(const Bitmap &in, uint32_t width, uint32_t height, Bitmap &out,
+                std::string &error);
+
 // Scales down with the Catmull-Rom cubic (Keys, a = -0.5), whose support is
 // widened by the ratio of the sizes, on the premultiplied sample values as they
 // are (not in linear light). Pixels outside of the image are those of its

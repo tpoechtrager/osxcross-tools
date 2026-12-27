@@ -42,15 +42,16 @@ std::vector<Weights> getWeights(uint32_t from, uint32_t to) {
 
   for (uint32_t i = 0; i < to; ++i) {
     const double center = (i + 0.5) * ratio - 0.5;
-    const int64_t low = static_cast<int64_t>(std::floor(center - 2 * ratio));
-    const int64_t high = static_cast<int64_t>(std::ceil(center + 2 * ratio));
+    const double width = std::max(ratio, 1.0); // half of the support
+    const int64_t low = static_cast<int64_t>(std::floor(center - 2 * width));
+    const int64_t high = static_cast<int64_t>(std::ceil(center + 2 * width));
     const int64_t first = std::max<int64_t>(low, 0);
     const int64_t last = std::min<int64_t>(high, int64_t(from) - 1);
     std::vector<double> sums(static_cast<size_t>(last - first + 1), 0);
     double total = 0;
 
     for (int64_t j = low; j <= high; ++j) {
-      const double weight = catmullRom((j - center) / ratio);
+      const double weight = catmullRom((j - center) / width);
       sums[static_cast<size_t>(
           std::min(std::max(j, first), last) - first)] += weight;
       total += weight;
@@ -114,9 +115,19 @@ bool toColor(Bitmap &bitmap, std::string &error) {
 
 bool scaleDown(const Bitmap &in, uint32_t width, uint32_t height, Bitmap &out,
                std::string &error) {
-  if (!width || !height || width > in.width || height > in.height) {
+  if (width > in.width || height > in.height) {
     error = "cannot scale " + std::to_string(in.width) + "x" +
             std::to_string(in.height) + " to " + std::to_string(width) + "x" +
+            std::to_string(height);
+    return false;
+  }
+  return scaleImage(in, width, height, out, error);
+}
+
+bool scaleImage(const Bitmap &in, uint32_t width, uint32_t height, Bitmap &out,
+                std::string &error) {
+  if (!width || !height) {
+    error = "cannot scale to " + std::to_string(width) + "x" +
             std::to_string(height);
     return false;
   }
@@ -203,6 +214,28 @@ util::Bytes toPremultipliedBgra(const Bitmap &bitmap) {
   }
 
   return out;
+}
+
+Bitmap toPremultipliedRoundTrip(const Bitmap &bitmap) {
+  const util::Bytes pixels = toPremultipliedBgra(bitmap);
+  Bitmap result;
+  result.width = bitmap.width;
+  result.height = bitmap.height;
+  result.channels = 4;
+  result.samples8.resize(pixels.size());
+
+  for (size_t i = 0; i < pixels.size(); i += 4) {
+    const unsigned alpha = pixels[i + 3];
+
+    for (unsigned c = 0; c < 3; ++c)
+      result.samples8[i + c] = static_cast<uint8_t>(
+          alpha ? std::min((pixels[i + 2 - c] * 255u + alpha / 2) / alpha, 255u)
+                : 0);
+
+    result.samples8[i + 3] = static_cast<uint8_t>(alpha);
+  }
+
+  return result;
 }
 
 util::Bytes toPremultipliedGray(const Bitmap &bitmap) {
