@@ -125,6 +125,8 @@ par clang $FNDF $FNDF_CF -DMRUN_CF_DARLING -fvisibility=hidden -x c -DOS_OBJECT_
   -MD -MF "$D/cfobj/mrun-cf.d" -c "$B/src/macho-runtime/corefoundation/mrun-cf.c" -o "$D/cfobj/mrun-cf.o"
 par clang $FNDF -DNSBUILDINGFOUNDATION=1 -MD -MF "$D/obj/compat-foundation.d" -c "$FND/compat-foundation.m" \
   -o "$D/obj/compat-foundation.o"
+par clang $FNDF -DNSBUILDINGFOUNDATION=1 -MD -MF "$D/obj/url-loading.d" -c "$FND/url-loading.m" \
+  -o "$D/obj/url-loading.o"
 wait_jobs
 
 # No compiled file may depend on a file with a GPL notice.

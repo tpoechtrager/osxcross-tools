@@ -1,0 +1,73 @@
+GET 301 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}[]
+GET 301 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}[]
+GET 302 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}[]
+GET 302 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}[]
+GET 303 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+GET 303 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+GET 307 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}[]
+GET 307 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}[]
+GET 308 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}[]
+GET 308 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}[]
+POST 301 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+POST 301 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+POST 302 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+POST 302 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+POST 303 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+POST 303 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+POST 307 same: 200 A {POST}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+POST 307 other: 200 B {POST}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+POST 308 same: 200 A {POST}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+POST 308 other: 200 B {POST}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PUT 301 same: 200 A {PUT}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PUT 301 other: 200 B {PUT}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PUT 302 same: 200 A {PUT}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PUT 302 other: 200 B {PUT}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PUT 303 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+PUT 303 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+PUT 307 same: 200 A {PUT}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PUT 307 other: 200 B {PUT}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PUT 308 same: 200 A {PUT}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PUT 308 other: 200 B {PUT}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PATCH 301 same: 200 A {PATCH}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PATCH 301 other: 200 B {PATCH}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PATCH 302 same: 200 A {PATCH}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PATCH 302 other: 200 B {PATCH}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PATCH 303 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+PATCH 303 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+PATCH 307 same: 200 A {PATCH}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PATCH 307 other: 200 B {PATCH}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PATCH 308 same: 200 A {PATCH}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+PATCH 308 other: 200 B {PATCH}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}{Content-Type: text/x}{Content-Length: 4}[data]
+HEAD 301 same: 200 A 
+HEAD 301 other: 200 B 
+HEAD 302 same: 200 A 
+HEAD 302 other: 200 B 
+HEAD 303 same: 200 A {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+HEAD 303 other: 200 B {GET}{Host: other}{X-Auth: x}{Content-Encoding: identity}{Cookie: c=1}[]
+HEAD 307 same: 200 A 
+HEAD 307 other: 200 B 
+HEAD 308 same: 200 A 
+HEAD 308 other: 200 B 
+endless: error -1007
+redirects followed: 20
+set all adds: 2
+set all to itself: 2
+values with line breaks: old,two, w
+mutable value: onetwo onetwo
+methods: GET HEAD POST PUT DELETE OPTIONS CONNECT patch Foo
+unsendable fields: 200 A {POST}{X:Colon: v}{Content-Length: 4}{Content-Type: application/x-www-form-urlencoded}[data]
+sent fields: 200 A {POST}{X Space: v}{X-Empty:}{Content-Length: 4}{Content-Type: application/x-www-form-urlencoded}[data]
+sent bytes: 20 e9
+sent bytes: 20 61
+sent bytes:
+unsendable method: error -1
+names: Connection Content-Length Content-Type Etag Www-Authenticate X-mixed-Case
+any case: x 1 text/plain y
+chunked: Identity
+no fields: 204, type 0, length -1
+no fields: 204, type 0, length -1
+time limit of 0.3 s: error -1001
+ended in less than a second: 1
+data every 0.4 s, limit 1 s: 6 bytes
+request: PUT /x, 4 bytes, 2.5 s, policy 1, field 1
+response: 201 /y, text/plain utf-8, length 7, 2 fields

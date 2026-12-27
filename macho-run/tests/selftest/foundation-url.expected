@@ -1,0 +1,29 @@
+defaults: GET, 60 s, policy 0, body nil, field nil
+fields: 1,2, 3, 2
+copies: POST POST 1,2, PUT 1
+post: 201 HTTP, length 115, path /echo
+Content-Length: 10
+Content-Type: application/x-www-form-urlencoded
+POST /echo HTTP/1.1
+X-A: 1,2
+X-B: 3
+[name=value]
+put: 201 HTTP, length 57, path /echo
+Content-Length: 10
+PUT /echo HTTP/1.1
+X-B: 3
+[name=value]
+post without a body: 201 HTTP, length 40, path /echo
+Content-Length: 0
+POST /echo HTTP/1.1
+[]
+get: 200, 5 bytes, one, two, one, two, type text/plain, encoding utf-8
+redirect: 200 HTTP, length 5, path /hello
+hello
+not found: 404 HTTP, length 4, path /missing
+gone
+no reply: NSURLErrorDomain -1005, data nil, response nil
+time limit: NSURLErrorDomain -1001, data nil, response nil
+other scheme: NSURLErrorDomain -1002, data nil, response nil
+can handle: 1 0
+refused: NSURLErrorDomain -1004, data nil, response nil

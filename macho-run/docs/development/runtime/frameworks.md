@@ -75,9 +75,35 @@ These parts do not work or are missing:
 - `NSFileManager` cannot copy directories.
 - A keyed archive with an `NSMutableString` cannot be read.
 - `-description` of `NSData`, arrays and dictionaries prints another format than current macOS versions.
-- `NSURLConnection`, `NSXMLParser`, XPC, Bonjour, `NSMessagePort` and `NSSocketPort` are missing.
+- `NSURLConnection` only loads synchronously, see below.  
+  `NSURLSession`, `NSXMLParser`, XPC, Bonjour, `NSMessagePort` and `NSSocketPort` are missing.
 - `NSDateInterval`, `NSMeasurement`, `NSISO8601DateFormatter`, `NSListFormatter`, distributed objects  
   and scripting are missing, because Darling only has them under the GPL or not at all.
+
+### Loading URLs
+
+Darling takes the loading of URLs from CFNetwork, which there is not.  
+[url-loading.m](../../../src/macho-runtime/optlibs/foundation/url-loading.m) has `NSURLRequest`,  
+`NSHTTPURLResponse` and `+[NSURLConnection sendSynchronousRequest:returningResponse:error:]`  
+for `http` and `https`, with the `libcurl` of the runtime.  
+Certificates are checked [as curl does](dylibs.md#certificates-for-curl).  
+`timeoutInterval` is the longest time without any data sent or received.
+
+Redirects, header fields and time limits behave as on macOS 27:
+
+- Up to 20 redirects are followed. A 303, and a 301 or 302 that answers a `POST`, are followed with `GET`  
+  and without the body. Every redirect drops `Authorization` and `Proxy-Authorization`. `Cookie`, `Host`  
+  and other fields go along, also to another server.
+- `setAllHTTPHeaderFields:` adds to the fields. A value with a line break is ignored.
+- A field is sent in Latin-1, up to its first character outside of it.
+
+`macho-run` differs where macOS would send a broken request. A field with a line break or a NUL, and  
+`Content-Length` and `Transfer-Encoding` of a program, are not sent. A method with a line break fails the  
+request. Permanent redirects are not cached.
+
+There is no loading with a delegate or a block, no cache, no cookies, no authentication and no body from a stream.  
+The system proxy and the proxy variables of the environment are not used.  
+`libcurl` sends other header fields by itself than CFNetwork, for example no `User-Agent`.
 
 ### Licenses
 

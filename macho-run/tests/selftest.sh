@@ -2269,6 +2269,17 @@ if [ -f "$RT/foundation-runtime" ]; then
     -fobjc-arc -framework Foundation
   objc_cf_check foundation-limits "$TS/foundation-limits.m" "$TS/foundation-limits.expected" \
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
+  if [ -f "$RT/libcurl.4.dylib" ]; then
+    objc_cf_check foundation-url "$TS/foundation-url.m" "$TS/foundation-url.expected" \
+      -fobjc-arc -framework Foundation
+    objc_cf_check foundation-url-policy "$TS/foundation-url-policy.m" "$TS/foundation-url-policy.expected" \
+      -fno-objc-arc -framework Foundation
+    [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O1 -fuse-ld="$LD" -dynamiclib \
+      -install_name @rpath/libfoundation-url-memory.dylib "$TS/foundation-url-memory-dylib.c" \
+      -o "$OUT/libfoundation-url-memory.dylib" > "$OUT/foundation-url-memory-dylib.ld.log" 2>&1
+    objc_cf_check foundation-url-memory "$TS/foundation-url-memory.m" "$TS/foundation-url-memory.expected" \
+      -fobjc-arc -framework Foundation "$OUT/libfoundation-url-memory.dylib" -Wl,-rpath,@executable_path
+  fi
   n=$((n+1))
   grep -q 'foundation-basic\[.*\] done with NSLog 5' "$OUT/foundation-basic.err" || {
     echo "FAIL foundation-basic: NSLog wrote no line to stderr"; fail=$((fail+1)); }
