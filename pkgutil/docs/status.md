@@ -55,6 +55,7 @@
 | A payload that cannot be unpacked | ❌ | `--expand-full` fails, also for one that the archive compressed. Apple's tool fails for those too. |
 | File modes | ✅ | as in the package, whatever the umask, without set-user-ID, set-group-ID and sticky bits |
 | Symbolic links, hard links in a payload | ✅ | |
+| `com.apple.PackageKit.PayloadEncoding` on the directory of a component | ❌ | not set, **no message**. Apple's tool sets it. |
 | Extended attributes | ⚠️ | restored, also from `._` files with `--expand-full`. On Linux as `user.` attributes, not for symbolic links. A `._` file whose attributes cannot be read or set stays, with a warning, which can break the signature of an app. |
 | `._` files without a file beside them, or that are not AppleDouble | ⚠️ | kept, as they may be files of the package. Apple's tool removes them. |
 | Damaged attributes in the table, or more than 1 GiB of them | ❌ | the command fails before it writes anything |
@@ -113,7 +114,7 @@
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ✅ | |
-| FreeBSD | ✅ | |
-| OpenBSD | ⚠️ | no extended attributes, so none are restored or stored. Measured at e2b4815b: 43 tests passed, 3 skipped, those of extended attributes. |
-| Windows | ⚠️ | `--expand`, `--expand-full` and `--flatten` do not work. |
+| macOS | ✅ | `lsbom` has not been run there. |
+| FreeBSD | ✅ | `lsbom` has not been run there. |
+| OpenBSD | ⚠️ | no extended attributes, so none are restored or stored. Measured at e2b4815b: 43 tests passed, 3 skipped, those of extended attributes. `lsbom` has not been run there. |
+| Windows | ⚠️ | `--expand`, `--expand-full` and `--flatten` do not work. `lsbom` builds, but has not been run there. |
