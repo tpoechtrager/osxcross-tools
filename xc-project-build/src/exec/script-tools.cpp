@@ -15,10 +15,9 @@
 
 #include <cstdlib>
 
-#include <unistd.h>
-
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
+#include "common/base/util/output-file.h"
 
 namespace exec {
 namespace {
@@ -144,6 +143,8 @@ exit 127
 )sh";
 
 // Replaces the file in one step, since other builds may run it.
+// OutputFile writes a new file of a random name, so nothing that is already
+// there is written to or removed, also not through a symbolic link.
 bool writeProgram(const std::string &path, const std::string &text,
                   unsigned mode) {
   util::Bytes old;
@@ -152,15 +153,13 @@ bool writeProgram(const std::string &path, const std::string &text,
       util::readRegularFile(path, old) && util::toString(old) == text)
     return true;
 
-  const std::string temporary = path + "." + std::to_string(getpid());
+  util::OutputFile file;
+  std::string error;
 
-  if (util::writeFile(temporary, util::toBytes(text)) &&
-      util::setMode(temporary, mode) &&
-      platform::renameFileOver(temporary, path))
-    return true;
-
-  platform::removeFile(temporary);
-  return false;
+  return file.open(path, /*overwrite=*/true, {}, error) &&
+         file.write(reinterpret_cast<const uint8_t *>(text.data()),
+                    text.size()) &&
+         util::setMode(file.getTemporaryPath(), mode) && file.commit(error);
 }
 
 // The directory of the programs; empty if it cannot be named.

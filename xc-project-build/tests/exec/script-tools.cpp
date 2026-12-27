@@ -220,3 +220,20 @@ TEST("the programs are written again only if they differ") {
   CHECK(util::listDirectory(tools, names));
   CHECK_EQ(names.size(), 3u);
 }
+
+TEST("writing the programs does not touch other files") {
+  const std::string tools = ut::tmpDir() + "/tools";
+  REQUIRE(util::makeDirectories(tools));
+  // A link at the name that the program of this process could pick for a
+  // temporary file.
+  const std::string other = ut::tmpDir() + "/other";
+  REQUIRE(ut::writeFile(other, "mine\n", 0600));
+  REQUIRE(util::makeSymlink(other,
+                            tools + "/sed." + std::to_string(getpid())));
+  REQUIRE(exec::writeScriptTools(tools, /*sed=*/true, /*ln=*/false));
+  std::string content;
+  CHECK(ut::readFile(other, content));
+  CHECK_EQ(content, "mine\n");
+  CHECK(util::isSymlink(tools + "/sed." + std::to_string(getpid())));
+  CHECK(util::isExecutable(tools + "/sed"));
+}
