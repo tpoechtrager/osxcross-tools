@@ -116,5 +116,5 @@
 | Linux | ✅ | |
 | macOS | ✅ | `lsbom` has not been run there. |
 | FreeBSD | ✅ | `lsbom` has not been run there. |
-| OpenBSD | ⚠️ | no extended attributes, so none are restored or stored. Measured at e2b4815b: 43 tests passed, 3 skipped, those of extended attributes. `lsbom` has not been run there. |
+| OpenBSD | ⚠️ | no extended attributes, so none are restored or stored. Measured: 43 tests passed, 3 skipped, those of extended attributes. `lsbom` has not been run there. |
 | Windows | ⚠️ | `--expand`, `--expand-full` and `--flatten` do not work. `lsbom` builds, but has not been run there. |
