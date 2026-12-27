@@ -338,6 +338,27 @@ Outputs getModuleFiles(const Target &target) {
   return files;
 }
 
+// The files with the asset symbols of a target.
+Outputs getSymbolFiles(const Target &target) {
+  Outputs files;
+
+  for (const plan::Step &step : target.steps) {
+    if (step.kind != "GenerateAssetSymbols")
+      continue;
+
+    for (const std::string &path : step.outputs)
+      files[path] = false;
+  }
+
+  return files;
+}
+
+// The key of getSymbolFiles() in the state.
+std::string getSymbolKey(const Target &target) {
+  return digest({target.projectName, target.name, "asset symbols",
+                 target.table.get("TARGET_TEMP_DIR")});
+}
+
 // The key of getModuleFiles() in the state.
 std::string getModuleKey(const Target &target) {
   return digest({target.projectName, target.name, "Swift module",
@@ -833,6 +854,9 @@ private:
       updateOutputs(t, getModuleKey(targets[t]),
                     {table.get("BUILT_PRODUCTS_DIR"), table.get("OBJROOT")},
                     current, getModuleFiles(targets[t]));
+      // The sources find a generated header there even without its step.
+      updateOutputs(t, getSymbolKey(targets[t]), {table.get("OBJROOT")},
+                    current, getSymbolFiles(targets[t]));
     }
 
     return failures.empty();
@@ -1151,6 +1175,14 @@ private:
     }
 
     if (!hasPublishedFiles(step))
+      return true;
+
+    // Another step makes a published file now, which the run reports.
+    const std::function<bool(const std::string &)> isOtherOutput =
+        getOtherOutputs(node);
+    const std::vector<std::string> published = getPublishedFiles(step);
+
+    if (std::any_of(published.begin(), published.end(), isOtherOutput))
       return true;
 
     if (step.afterChanges && targetRan[node.target])

@@ -358,6 +358,24 @@ TEST("a script creates an asset catalog") {
   CHECK_CONTAINS(result.out, "CompileAssetCatalog ");
 }
 
+TEST("a script before the sources makes a catalog for the asset symbols") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  REQUIRE(rename((dir + "/Assets.xcassets").c_str(),
+                 (dir + "/Source").c_str()) == 0);
+  addScript(dir, "C1", "cp -R Source Assets.xcassets", true);
+  // Before Compile Sources instead of before Copy Bundle Resources.
+  const std::string file = dir + "/app.xcodeproj/project.pbxproj";
+  replaceInFile(file, "C1,\n", "");
+  replaceInFile(file, "E49E6DFE651CE410CD9D406C,",
+                "C1,\nE49E6DFE651CE410CD9D406C,");
+  const ut::RunResult result =
+      buildWithActool(dir, writeAssetCompiler(Ours));
+  CHECK_EQ(result.exitCode, 0);
+  const size_t symbols = result.out.find("GenerateAssetSymbols ");
+  CHECK(result.out.find("PhaseScriptExecution ") < symbols);
+  CHECK(symbols < result.out.find("CompileC "));
+}
+
 TEST("a file of actool that another step makes now is left alone") {
   const std::string dir = copyAppWithResources(Strings, Image);
   buildWithActool(dir, writeAssetCompiler(
@@ -379,6 +397,19 @@ TEST("a file of actool that another step makes now is left alone") {
   // actool still writes it.
   result = buildWithActool(
       dir, writeAssetCompiler(Ours, "echo actool > \"$out/AppIcon.icns\""));
+  CHECK(result.exitCode != 0);
+  CHECK_CONTAINS(result.out + result.err, "Multiple commands produce");
+}
+
+TEST("a file of actool that a copy makes is found without a changed catalog") {
+  const std::string dir = copyAppWithResources(Strings, Image);
+  const std::string actool =
+      writeAssetCompiler(Ours, "echo actool > \"$out/AppIcon.icns\"");
+  CHECK_EQ(buildWithActool(dir, actool).exitCode, 0);
+
+  addResource(dir, "AppIcon.icns");
+  REQUIRE(ut::writeFile(dir + "/AppIcon.icns", "manual"));
+  const ut::RunResult result = buildWithActool(dir, actool);
   CHECK(result.exitCode != 0);
   CHECK_CONTAINS(result.out + result.err, "Multiple commands produce");
 }
@@ -451,9 +482,16 @@ TEST("the asset symbols are generated before the sources are compiled") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_NOT_CONTAINS(result.out, "GenerateAssetSymbols ");
 
+  const std::string header =
+      dir + "/build/app.build/Release/app.build/DerivedSources/"
+            "GeneratedAssetSymbols.h";
+  CHECK(ut::pathExists(header));
+
   result = buildWithActool(
       dir, actool,
       {"-alltargets", "ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS=NO"});
   CHECK_EQ(result.exitCode, 0);
   CHECK_NOT_CONTAINS(result.out, "GenerateAssetSymbols ");
+  // As after a clean build, no source can include it.
+  CHECK(!ut::pathExists(header));
 }

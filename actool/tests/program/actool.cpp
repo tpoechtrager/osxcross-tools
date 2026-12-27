@@ -340,3 +340,10 @@ TEST("iOS keeps the entries of its devices and the classes") {
   CHECK_CONTAINS(text, "memory=2 ");
   CHECK_CONTAINS(text, "graphics=2 ");
 }
+
+TEST("a catalog that does not exist gives a warning, as with Apple's actool") {
+  const harness::Result result = harness::compile({}, "Missing.xcassets");
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "Missing.xcassets: warning: Failed to read file "
+                             "attributes");
+}

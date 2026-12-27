@@ -15,6 +15,7 @@
 
 #include <map>
 
+#include "common/base/util/file.h"
 #include "common/base/util/text.h"
 
 namespace compile {
@@ -158,12 +159,18 @@ struct Handler {
     const bool compiled = !isSet || isCompiledSet(context, contents.sets[set]);
 
     switch (problem.type) {
-    case resources::PROBLEM_MISSING_INPUT:
-      context.report.add({report::ERRORS, "", "",
-                          "Failed to read file attributes for \"" +
-                              util::escape(problem.location) + "\"",
-                          "", "No such file or directory"});
+    case resources::PROBLEM_MISSING_INPUT: {
+      // For Apple's actool, a catalog that does not exist is no error: a
+      // script of the build may make it later.
+      const bool exists = util::pathExists(problem.location);
+      context.report.add(
+          {exists ? report::ERRORS : report::NOTICES,
+           exists ? "" : problem.location, "",
+           "Failed to read file attributes for \"" +
+               util::escape(problem.location) + "\"",
+           "", exists ? "Not a directory" : "No such file or directory"});
       return;
+    }
 
     case resources::PROBLEM_UNSAFE_PATH:
     case resources::PROBLEM_LIMIT:

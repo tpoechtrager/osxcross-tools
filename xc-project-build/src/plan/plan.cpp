@@ -5135,13 +5135,19 @@ struct Planner {
     for (const project::BuildPhase *phase : phases)
       hasFrameworks |= phase->type == project::FRAMEWORKS;
 
-    if (assetSymbols.generate)
-      steps.push_back(
-          planAssetSymbols(assetSymbols, table, getAssetCompiler()));
+    bool plannedSymbols = !assetSymbols.generate;
 
     for (const project::BuildPhase *phase : phases) {
       if (!runsInThisBuild(*phase))
         continue;
+
+      // As Xcode does: after the phases before the sources, such as a script
+      // that makes a catalog, and before the first source is compiled.
+      if (!plannedSymbols && phase->type == project::SOURCES) {
+        steps.push_back(
+            planAssetSymbols(assetSymbols, table, getAssetCompiler()));
+        plannedSymbols = true;
+      }
 
       switch (phase->type) {
       case project::HEADERS:
