@@ -55,8 +55,8 @@ bool getUdifDisk(const archive::Source &file, const UdifImage &image,
 // The disk of a raw disk image, which must outlive 'disk'. A partitioned disk
 // is cut into parts at the ends of its partitions, as the images of Apple's
 // tools are; another is one part. The file has to be a whole number of sectors
-// with an intact partition map and nothing but zeros behind the disk that it
-// describes, an HFS+ volume or an APFS container that fits into it. 'force'
+// with an intact partition map (only zeros may follow the disk of an MBR or an
+// Apple partition map, nothing the copy of a GPT), an HFS+ volume or an APFS container that fits into it. 'force'
 // takes any file of whole sectors. Neither takes a file that shows what is
 // left of a damaged UDIF image; one that was cut before its property list
 // cannot be told from other data. For those, 'damagedImage' is set.

@@ -66,6 +66,10 @@ bool UdifImage::open(const archive::Source &source, std::string &error,
   tableList.clear();
   blockList.clear();
   others.clear();
+  cache.clear();
+  order.clear();
+  cached = 0;
+  readFailed = false;
   diskSize = 0;
   const uint64_t fileSize = source.size();
 

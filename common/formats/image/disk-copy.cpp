@@ -162,6 +162,7 @@ struct GptCopy {
   uint64_t lastUsable;
   uint8_t guid[16];
   uint32_t entrySize;
+  uint64_t entriesLba;
   std::vector<uint8_t> entries;
 };
 
@@ -191,6 +192,7 @@ bool readGptCopy(const archive::Source &file, uint64_t at, GptCopy &copy,
   const uint64_t lba = util::readLE64(header + 72);
   const uint32_t count = util::readLE32(header + 80);
   copy.entrySize = util::readLE32(header + 84);
+  copy.entriesLba = lba;
 
   // The limits of readPartitions().
   if (count == 0 || count > 4096 || copy.entrySize < 128 ||
@@ -248,6 +250,21 @@ bool checkGpt(const archive::Source &file, uint64_t &end, std::string &error) {
       backup.entrySize != primary.entrySize ||
       backup.entries != primary.entries) {
     error = "the primary and the backup partition table differ";
+    return false;
+  }
+
+  // The primary entries lie between their header and the partitions, those of
+  // the copy between the partitions and its header.
+  const uint64_t length =
+      (primary.entries.size() + SectorBytes - 1) / SectorBytes;
+
+  if (primary.entriesLba < 2 || primary.entriesLba > primary.firstUsable ||
+      length > primary.firstUsable - primary.entriesLba ||
+      primary.firstUsable > primary.lastUsable ||
+      backup.entriesLba <= primary.lastUsable ||
+      backup.entriesLba > primary.other ||
+      length > primary.other - backup.entriesLba) {
+    error = "the partition table entries are in the wrong place";
     return false;
   }
 
@@ -451,6 +468,12 @@ bool recognizeDisk(const archive::Source &file, std::string &type,
   if (memcmp(head + SectorBytes, "EFI PART", 8) == 0) {
     if (!checkGpt(file, end, error))
       return false;
+
+    // The copy has to end the disk, so padding would make a wrong one.
+    if (end != sectors) {
+      error = "the file goes on behind the copy of the partition table";
+      return false;
+    }
 
     partitioned = true;
   } else {

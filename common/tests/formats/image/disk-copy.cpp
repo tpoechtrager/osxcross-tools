@@ -271,6 +271,31 @@ TEST("block tables have to cover the disk and their sectors") {
   }
 }
 
+TEST("a reader that opens another image forgets the one before") {
+  const Bytes small = pattern(8, 1);
+  const Bytes large = pattern(16, 9);
+  archive::MemorySource first(small), second(large);
+  image::Disk disk;
+  image::DiskPart part;
+  part.contents = &first;
+  disk.parts.push_back(part);
+  disk.sectors = 8;
+  const Bytes one = writeImage(disk);
+  disk.parts[0].contents = &second;
+  disk.sectors = 16;
+  const Bytes two = writeImage(disk);
+  image::UdifImage reader;
+  std::string error;
+  Bytes bytes(8 * 512);
+  archive::MemorySource a(one), b(two);
+  REQUIRE(reader.open(a, error));
+  REQUIRE(reader.read(0, bytes.data(), bytes.size(), error));
+  REQUIRE(reader.open(b, error));
+  bytes.resize(16 * 512);
+  REQUIRE(reader.read(0, bytes.data(), bytes.size(), error));
+  CHECK(bytes == large);
+}
+
 TEST("block tables with the same number are numbered anew") {
   harness::requirePython();
   const Volume volume;
@@ -416,6 +441,20 @@ TEST("a GPT has to be intact in both copies") {
   disk = gpt;
   sealGpt(disk);
   CHECK(disk == gpt);
+
+  // The copy uses the entries of the primary header, and a usable range that
+  // reaches into the primary entries.
+  const std::string place =
+      "the partition table entries are in the wrong place";
+  disk = gpt;
+  util::writeLE64(&disk[backup + 72], 2);
+  sealGpt(disk);
+  CHECK_EQ(rawRefusal(disk), place);
+  disk = gpt;
+  util::writeLE64(&disk[512 + 40], 33);
+  util::writeLE64(&disk[backup + 40], 33);
+  sealGpt(disk);
+  CHECK_EQ(rawRefusal(disk), place);
 }
 
 TEST("disks with an MBR or an Apple partition map are cut into regions") {
@@ -454,9 +493,15 @@ TEST("data behind a partitioned disk is not taken without force") {
     longer.resize(disk.size() + 4096);
 
     // Zeros are padding, but not behind a GPT, whose copy ends the disk.
-    CHECK_EQ(rawRefusal(longer), "");
+    const bool gpt = memcmp(&disk[512], "EFI PART", 8) == 0;
+    CHECK_EQ(rawRefusal(longer),
+             gpt ? "the file goes on behind the copy of the partition table"
+                 : "");
+    CHECK_EQ(rawRefusal(longer, true), "");
     longer.back() = 1;
-    CHECK_EQ(rawRefusal(longer), behind);
+    CHECK_EQ(rawRefusal(longer),
+             gpt ? "the file goes on behind the copy of the partition table"
+                 : behind);
     CHECK_EQ(rawRefusal(longer, true), "");
   }
 
