@@ -12,13 +12,13 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 | `UDZO`, `UDRO`, `ULMO` | ✅ | |
 | `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
 | `UDBZ` | ✅ | Apple calls the format deprecated |
-| `UDRW` | ⚠️ | the raw disk; not yet checked on macOS |
+| `UDRW` | ✅ | the raw disk; it has no checksum for `verify` |
 | Other formats | ❌ | |
 | Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
 | Hard links | ✅ | hard linked symbolic links become separate links, as with Apple's |
 | Extended attributes, Finder information, resource forks | ✅ | |
 | APFS and case-sensitive APFS | ✅ | one volume; no snapshots, clones, sparse files or compression |
-| Empty images (`-size` without `-srcfolder`) | ⚠️ | HFS+ and APFS; not yet mounted on macOS |
+| Empty images (`-size` without `-srcfolder`) | ✅ | HFS+ and APFS |
 | Sparse images, `-srcdevice`, `-attach` | ❌ | |
 | Encryption | ❌ | |
 
@@ -27,8 +27,8 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 | Feature | | Notes |
 |---|---|---|
 | `verify` | ✅ | CRC-32 checksums only; all of the contents must have one |
-| `convert` of a UDIF image to `UDRO`, `UDZO`, `ULMO`, `UDBZ`, `UDRW` | ⚠️ | checked on macOS only from HFS+ to `UDBZ` and `ULMO` |
-| `convert` of a raw disk | ⚠️ | not yet working on macOS as far as checked: an HFS+ disk with GPT was not attached; the change that should fix it is not checked |
+| `convert` of a UDIF image to `UDRO`, `UDZO`, `ULMO`, `UDBZ`, `UDRW` | ⚠️ | `UDRO` not checked on macOS |
+| `convert` of a raw disk | ✅ | with GPT, MBR or an Apple partition map; a disk without one is not checked on macOS |
 | `convert` to `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
 | `convert` of signed images | ⚠️ | the new image is not signed |
 | `convert` of encrypted, segmented or sparse images | ❌ | |
