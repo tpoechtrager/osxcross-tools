@@ -2,7 +2,8 @@
 # main.cpp, relative to src/.
 LIB_SRCS = \
   create/create.cpp \
-  create/image-output.cpp \
+  output/image-output.cpp \
+  output/report.cpp \
   program/options.cpp \
   program/program.cpp \
   source/attribute-source.cpp \

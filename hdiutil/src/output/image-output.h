@@ -11,29 +11,39 @@
  *  exception for OpenSSL; see hdiutil/COPYING.                       *
  ***********************************************************************/
 
-#ifndef OSXCROSS_HDIUTIL_CREATE_IMAGE_OUTPUT_H
-#define OSXCROSS_HDIUTIL_CREATE_IMAGE_OUTPUT_H
+#ifndef OSXCROSS_HDIUTIL_OUTPUT_IMAGE_OUTPUT_H
+#define OSXCROSS_HDIUTIL_OUTPUT_IMAGE_OUTPUT_H
 
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/output-file.h"
 #include "common/formats/compress/sink.h"
 
-namespace create {
+namespace output {
 
 // The image, written to a temporary file next to it. SIGINT, SIGTERM, SIGHUP
 // and SIGPIPE are held back while that file exists: the next write fails, and
 // the signal ends the program once the file is gone.
 class ImageOutput : public compress::Sink {
 public:
-  bool open(const std::string &path, bool overwrite, std::string &error);
+  // 'inputs' are the files that 'path' must not be (device and file number).
+  bool open(const std::string &path, bool overwrite,
+            const std::vector<std::pair<uint64_t, uint64_t> > &inputs,
+            std::string &error);
 
   bool write(const uint8_t *data, size_t size) override;
 
   // Whether a signal made a write fail.
   bool isInterrupted() const { return block && block->isPending(); }
+
+  // The file that is written; it exists until commit().
+  const std::string &getTemporaryPath() const {
+    return file.getTemporaryPath();
+  }
 
   // Renames the temporary file to the image.
   bool commit(std::string &error) { return file.commit(error); }
@@ -44,6 +54,6 @@ private:
   util::OutputFile file;
 };
 
-} // namespace create
+} // namespace output
 
-#endif // OSXCROSS_HDIUTIL_CREATE_IMAGE_OUTPUT_H
+#endif // OSXCROSS_HDIUTIL_OUTPUT_IMAGE_OUTPUT_H

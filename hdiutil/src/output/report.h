@@ -11,23 +11,37 @@
  *  exception for OpenSSL; see hdiutil/COPYING.                       *
  ***********************************************************************/
 
-#include "create/image-output.h"
+#ifndef OSXCROSS_HDIUTIL_OUTPUT_REPORT_H
+#define OSXCROSS_HDIUTIL_OUTPUT_REPORT_H
 
-#include <utility>
-#include <vector>
+// What the verbs that write an image print.
 
-namespace create {
+#include <cstdint>
+#include <ostream>
+#include <string>
 
-bool ImageOutput::open(const std::string &path, bool overwrite,
-                       std::string &error) {
-  block.reset(new platform::SignalBlock);
-  // The sources were checked against the path when they were collected.
-  return file.open(path, overwrite,
-                   std::vector<std::pair<uint64_t, uint64_t> >(), error);
-}
+namespace output {
 
-bool ImageOutput::write(const uint8_t *data, size_t size) {
-  return !block->isPending() && file.write(data, size);
-}
+// 'path' with ".dmg" added unless it ends in it, in any case.
+std::string addExtension(const std::string &path);
 
-} // namespace create
+// The progress of -puppetstrings, one line for each percent.
+class Progress {
+public:
+  explicit Progress(std::ostream &out) : out(out), last(-1) {}
+
+  // The line in front of the work whose length is not known yet.
+  void start();
+  void report(uint64_t done, uint64_t total);
+
+private:
+  std::ostream &out;
+  int last;
+};
+
+// "created: <path>", or with 'plist' a property list with the path.
+void printCreated(std::ostream &out, const std::string &image, bool plist);
+
+} // namespace output
+
+#endif // OSXCROSS_HDIUTIL_OUTPUT_REPORT_H

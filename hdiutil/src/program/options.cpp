@@ -17,6 +17,7 @@
 
 #include "common/base/platform/platform.h"
 #include "common/formats/compress/lzfse.h"
+#include "output/report.h"
 
 namespace program {
 
@@ -90,12 +91,7 @@ public:
       return result;
     }
 
-    const std::string extension = ".dmg";
-
-    if (options.image.size() < extension.size() ||
-        toLower(options.image.substr(options.image.size() -
-                                     extension.size())) != extension)
-      options.image += extension;
+    options.image = output::addExtension(options.image);
 
     // -imagekey sets the level of zlib only.
     if (options.compression == image::UDIF_LZMA)

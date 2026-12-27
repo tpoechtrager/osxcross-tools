@@ -18,7 +18,6 @@
 #include <cstring>
 
 #include "common/base/platform/platform.h"
-#include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/civil-time.h"
 #include "common/base/util/signing-time.h"
@@ -27,7 +26,8 @@
 #include "common/formats/image/apfs/volume-writer.h"
 #include "common/formats/image/hfsplus-writer.h"
 #include "common/formats/image/udif-writer.h"
-#include "create/image-output.h"
+#include "output/image-output.h"
+#include "output/report.h"
 #include "source/collector.h"
 
 namespace create {
@@ -115,26 +115,6 @@ private:
   std::vector<uint8_t> seed;
 };
 
-// The progress of -puppetstrings, one line for each percent.
-class Progress {
-public:
-  explicit Progress(std::ostream &out) : out(out), last(-1) {}
-
-  void report(uint64_t done, uint64_t total) {
-    const int percent = static_cast<int>(100.0 * done / total);
-
-    if (percent == last)
-      return;
-
-    last = percent;
-    out << "PERCENT:" << std::to_string(100.0 * done / total) << std::endl;
-  }
-
-private:
-  std::ostream &out;
-  int last;
-};
-
 class Creation {
 public:
   Creation(const Options &options, std::ostream &out, std::string &error)
@@ -184,7 +164,7 @@ private:
       collect.latestTime = time;
 
     if (options.puppetStrings)
-      out << "PERCENT:-1.000000" << std::endl;
+      output::Progress(out).start();
 
     collect.sources = options.sources;
 
@@ -287,43 +267,33 @@ private:
     udif.compression = options.compression;
     udif.level = options.level;
     udif.threads = std::min(platform::getCpuCount(), MaxThreads);
-    Progress progress(out);
+    output::Progress progress(out);
 
     if (options.puppetStrings)
       udif.progress = [&progress](uint64_t done, uint64_t total) {
         progress.report(done, total);
       };
 
-    ImageOutput output;
+    output::ImageOutput target;
 
-    if (!output.open(options.image, options.overwrite, error))
+    // The sources were checked against the path when they were collected.
+    if (!target.open(options.image, options.overwrite, {}, error))
       return false;
 
-    if (!image::writeUdif(disk, udif, output, error)) {
-      if (output.isInterrupted())
+    if (!image::writeUdif(disk, udif, target, error)) {
+      if (target.isInterrupted())
         error = "interrupted";
 
       return false;
     }
 
-    return source::checkEmptyFiles(collection, error) && output.commit(error);
+    return source::checkEmptyFiles(collection, error) && target.commit(error);
   }
 
   bool report() {
-    if (options.quiet)
-      return true;
+    if (!options.quiet)
+      output::printCreated(out, options.image, options.plist);
 
-    // Not lexically: "link/../image" is not beside the link.
-    const std::string path = platform::getRealPath(options.image);
-
-    if (!options.plist) {
-      out << "created: " << path << std::endl;
-      return true;
-    }
-
-    plist::Value list = plist::makeArray();
-    list.append(plist::makeString(path));
-    out << plist::writeXML(list);
     return true;
   }
 
