@@ -213,9 +213,14 @@ FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
     }
 
     disk = &udif;
+    uint64_t stored = 0;
 
-    // A larger disk, most of it zeros, takes too long for one input.
-    if (diskSize <= (1u << 24))
+    for (const image::UdifBlock &block : udif.blocks())
+      stored += block.length;
+
+    // A larger disk, most of it zeros, takes too long for one input, as do
+    // many blocks that share stored data.
+    if (diskSize <= (1u << 24) && stored <= 4 * size + (1u << 20))
       image::verifyUdif(source, udif, 1, error);
   }
 
