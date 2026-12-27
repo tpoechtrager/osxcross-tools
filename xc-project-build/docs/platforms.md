@@ -58,6 +58,8 @@ As with Xcode, such a project builds for Mac Catalyst if you give `-scheme` and 
 or `platform=macOS`, and it has no native macOS destination. With several targets in a scheme, the  
 program that the scheme runs decides. Without one, a target of the scheme that builds natively for  
 macOS goes first.  
+With such a target in the scheme, `platform=macOS` leaves an iOS app without Mac Catalyst an iOS  
+app.  
 `archive` and `install` without `-destination` build such a project for iOS; add  
 `-destination 'generic/platform=macOS'` for Mac Catalyst.  
 A dependency that does not support Mac Catalyst is built for iOS, with a warning.

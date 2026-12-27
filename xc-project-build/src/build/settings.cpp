@@ -475,9 +475,12 @@ std::string getDerivedDataName(const std::string &path) {
   return name + "-" + hash;
 }
 
-bool makeSettings(const project::Project &project,
-                  const project::Target &target, const Request &request,
-                  TargetSettings &result, std::string &error) {
+namespace {
+
+// makeSettings() without request.macSDK.
+bool makeOwnSettings(const project::Project &project,
+                     const project::Target &target, const Request &request,
+                     TargetSettings &result, std::string &error) {
   result = TargetSettings();
   result.configuration = getConfiguration(project, request);
 
@@ -608,6 +611,35 @@ bool makeSettings(const project::Project &project,
 
   filterArchs(table, result.archWarning);
   return true;
+}
+
+} // unnamed namespace
+
+bool supportsMacOS(const settings::Table &table) {
+  const std::vector<std::string> platforms =
+      settings::splitList(table.get("SUPPORTED_PLATFORMS"));
+  return table.get("PLATFORM_NAME") == "macosx" ||
+         std::find(platforms.begin(), platforms.end(), "macosx") !=
+             platforms.end();
+}
+
+bool makeSettings(const project::Project &project,
+                  const project::Target &target, const Request &request,
+                  TargetSettings &result, std::string &error) {
+  if (!makeOwnSettings(project, target, request, result, error))
+    return false;
+
+  if (request.macSDK.empty() || !supportsMacOS(result.table))
+    return true;
+
+  for (const auto &setting : request.overrides) {
+    if (setting.first == "SDKROOT")
+      return true;
+  }
+
+  Request own = request;
+  own.overrides.push_back(std::make_pair("SDKROOT", request.macSDK));
+  return makeOwnSettings(project, target, own, result, error);
 }
 
 void resolveBuildPaths(settings::Table &table) {

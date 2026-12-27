@@ -431,3 +431,42 @@ TEST("catalyst: a library without SUPPORTS_MACCATALYST") {
   CHECK_EQ(getSetting(run({"-showBuildSettings"}).out, "IS_MACCATALYST"),
            "YES");
 }
+
+// As Xcode 27.3: next to a tool of macOS, platform=macOS leaves an iOS app
+// without Mac Catalyst an iOS app.
+TEST("catalyst: platform=macOS with targets of macOS and iOS") {
+  const std::string dir = harness::copyProject("catalyst");
+  const std::string file = dir + "/catalyst.xcodeproj/project.pbxproj";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+
+  const auto add = [&text](const std::string &configuration,
+                           const std::string &settings) {
+    const std::string start = "\"PRODUCT_NAME\" = \"$(TARGET_NAME)\";";
+    const size_t object =
+        text.find(configuration + " = {\n\t\t\tisa = XCBuildConfiguration");
+    REQUIRE(object != std::string::npos);
+    text.insert(text.find(start, object), settings);
+  };
+
+  for (const char *ctool : {"8C4F8D62B16B2CF1FF922CFC",
+                            "3FE1A23E6E0FAF8CE38A4854"})
+    add(ctool, "\"SDKROOT\" = macosx; ");
+
+  REQUIRE(ut::writeFile(file, text));
+  writeScheme(dir, "both", {"capp", "ctool"}, "ctool");
+
+  const std::string out =
+      dryRun({"-scheme", "both", "-destination", "platform=macOS",
+              "SUPPORTS_MACCATALYST=NO"},
+             dir);
+  CHECK_CONTAINS(out, "Debug-iphoneos/capp.app");
+  CHECK_CONTAINS(out, "Debug/ctool");
+  CHECK_NOT_CONTAINS(out, "Debug/capp.app");
+
+  // Without a target of macOS, as before, the destination decides.
+  CHECK_CONTAINS(dryRun({"-scheme", "capp", "-destination", "platform=macOS",
+                         "SUPPORTS_MACCATALYST=NO"},
+                        dir),
+                 "Debug/capp.app");
+}

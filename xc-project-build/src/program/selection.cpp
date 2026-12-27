@@ -117,12 +117,7 @@ MacSupport getMacSupport(const SelectedTarget &selected,
     return support;
 
   const std::string platform = settings.table.get("PLATFORM_NAME");
-  const std::vector<std::string> platforms =
-      settings::splitList(settings.table.get("SUPPORTED_PLATFORMS"));
-  support.native =
-      platform == "macosx" ||
-      std::find(platforms.begin(), platforms.end(), "macosx") !=
-          platforms.end();
+  support.native = build::supportsMacOS(settings.table);
   support.catalyst = !support.native && platform == "iphoneos" &&
                      settings.table.isYes("SUPPORTS_MACCATALYST");
   return support;
@@ -192,6 +187,7 @@ std::string join(const std::vector<std::string> &items) {
 build::Request getProjectRequest(const build::Request &request) {
   build::Request own = request;
   own.catalyst = false;
+  own.macSDK.clear();
   own.overrides.erase(
       std::remove_if(own.overrides.begin(), own.overrides.end(),
                      [](const std::pair<std::string, std::string> &setting) {
@@ -557,10 +553,26 @@ bool applyDestination(const std::string &destination, Selection &selection,
 
     selection.request.catalyst = catalyst;
 
-    // For Mac Catalyst, each target gets the SDK that it needs.
-    if (!catalyst)
-      selection.request.overrides.push_back(
-          std::make_pair("SDKROOT", found.canonicalName));
+    // For Mac Catalyst, each target gets the SDK that it needs. Else the SDK
+    // of the destination is that of every target, except that a scheme with a
+    // target of macOS leaves those that cannot build for macOS with theirs
+    // (measured with Xcode 27.3 with a tool of macOS and an iOS app without
+    // Mac Catalyst).
+    if (!catalyst) {
+      const build::Request project = getProjectRequest(selection.request);
+      const bool hasMacTarget =
+          platformName == "macOS" &&
+          std::any_of(selection.targets.begin(), selection.targets.end(),
+                      [&project](const SelectedTarget &selected) {
+                        return getMacSupport(selected, project).native;
+                      });
+
+      if (hasMacTarget)
+        selection.request.macSDK = found.canonicalName;
+      else
+        selection.request.overrides.push_back(
+            std::make_pair("SDKROOT", found.canonicalName));
+    }
 
     // A scheme builds the active architecture of a destination; a generic
     // one has none, like "Any iOS Device".

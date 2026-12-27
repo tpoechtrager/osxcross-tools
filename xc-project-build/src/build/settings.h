@@ -80,6 +80,10 @@ struct Request {
   // YES is built for it, others for their own SDKROOT. SDK_VARIANT =
   // iosmac on the command line does the same.
   bool catalyst = false;
+  // The SDK of macOS for the targets that can build for it, the others keep
+  // their SDKROOT: platform=macOS with a scheme that has targets of both. An
+  // SDKROOT in the overrides goes first.
+  std::string macSDK;
   // The default of COLOR_DIAGNOSTICS (extension): Apple's xcodebuild has
   // NO also on a terminal, this one YES there.
   bool colorDiagnostics;
@@ -111,6 +115,9 @@ std::string getDerivedDataName(const std::string &path);
 // project of -project keeps its own layout instead of that of derived data,
 // for all projects of the build (measured with Xcode 27.3).
 bool setsBuildRoot(const project::Project &project);
+
+// True if the settings are for macOS or name it in SUPPORTED_PLATFORMS.
+bool supportsMacOS(const settings::Table &table);
 
 // Builds the settings of a target. An SDK that cannot be found is a
 // warning, and the settings of the platform that the SDK name names are
