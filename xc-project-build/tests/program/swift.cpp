@@ -1,0 +1,143 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+
+// The checks of targets with Swift sources before a build. The messages for
+// SWIFT_VERSION are those of Xcode 27.3.
+
+#include <string>
+#include <vector>
+
+#include "common/base/util/file.h"
+#include "harness/program.h"
+#include "harness/toolchain.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+ut::RunResult build(const std::string &dir,
+                    const std::vector<std::string> &args,
+                    const std::vector<std::string> &env =
+                        std::vector<std::string>()) {
+  std::vector<std::string> environment = {
+      "PATH=" + harness::makeFakeToolchain() + ":/usr/bin:/bin"};
+  environment.insert(environment.end(), env.begin(), env.end());
+  return harness::runProgram(args, dir, environment);
+}
+
+// A copy of the tool project whose source is main.swift.
+std::string copySwiftProject() {
+  const std::string dir = harness::copyProject("tool");
+  const std::string file = dir + "/tool.xcodeproj/project.pbxproj";
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+  const std::string from = "lastKnownFileType = sourcecode.c.c;\n\t\t\t"
+                           "path = main.c;";
+  REQUIRE(text.find(from) != std::string::npos);
+  text.replace(text.find(from), from.size(),
+               "lastKnownFileType = sourcecode.swift;\n\t\t\t"
+               "path = main.swift;");
+  REQUIRE(ut::writeFile(file, text));
+  REQUIRE(ut::writeFile(dir + "/main.swift", "print(1)\n"));
+  return dir;
+}
+
+const std::string Where = " (in target 'tool' from project 'tool')\n";
+
+} // unnamed namespace
+
+TEST("a Swift target without a Swift compiler") {
+  const std::string dir = copySwiftProject();
+  const std::vector<std::string> env = {"FAKE_NO_SWIFT=1"};
+  const std::vector<std::string> args = {"-alltargets", "ARCHS=x86_64",
+                                         "SWIFT_VERSION=5.0"};
+  const ut::RunResult result = build(dir, args, env);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out,
+                 "error: target 'tool' has Swift sources, but xcrun finds no "
+                 "Swift compiler for SDK macosx26.5: xcrun: cannot find the "
+                 "Swift toolchain\n");
+  CHECK_CONTAINS(result.err, "** BUILD FAILED **");
+  CHECK(!util::pathExists(dir + "/build"));
+
+  // Only a build needs a compiler.
+  for (const char *action : {"clean", "-dry-run", "-showBuildSettings"}) {
+    ut::Context context(action);
+    std::vector<std::string> other = args;
+    other.push_back(action);
+    const ut::RunResult run = build(dir, other, env);
+    CHECK_EQ(run.exitCode, 0);
+    CHECK_NOT_CONTAINS(run.out, "Swift compiler");
+  }
+}
+
+TEST("a Swift target asks for the compiler of each architecture") {
+  const std::string dir = copySwiftProject();
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "SWIFT_VERSION=5.0"});
+  // The sources cannot be compiled yet, and the compiler has no error.
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "error: cannot compile " + dir + "/main.swift");
+  CHECK_NOT_CONTAINS(result.out, "Swift compiler");
+  const std::string log = harness::readToolLog("swiftc");
+  CHECK_CONTAINS(log, "-target arm64-apple-macos11.0 ");
+  CHECK_CONTAINS(log, "-target x86_64-apple-macos11.0 ");
+}
+
+TEST("the settings of a Swift target") {
+  const std::string dir = copySwiftProject();
+  struct Case {
+    const char *setting;
+    const char *error;
+  };
+
+  for (const Case &row :
+       {Case{"SWIFT_VERSION=",
+             "SWIFT_VERSION '' is unsupported, supported versions are: 4.0, "
+             "4.2, 5.0, 6.0."},
+        Case{"ENABLE_ADDRESS_SANITIZER=YES",
+             "ENABLE_ADDRESS_SANITIZER is 'YES', which xc-project-build does "
+             "not support for Swift"}}) {
+    ut::Context context(row.setting);
+    std::vector<std::string> args = {"-alltargets", "ARCHS=x86_64"};
+
+    if (std::string(row.setting) != "SWIFT_VERSION=")
+      args.push_back("SWIFT_VERSION=5");
+
+    args.push_back(row.setting);
+    const ut::RunResult result = build(dir, args);
+    CHECK_EQ(result.exitCode, 65);
+    CHECK_CONTAINS(result.out, "error: " + std::string(row.error) + Where);
+    CHECK_CONTAINS(result.err, "** BUILD FAILED **");
+  }
+
+  // A target without Swift sources needs neither.
+  const ut::RunResult c = build(harness::copyProject("app"),
+                                {"-alltargets", "ARCHS=x86_64"},
+                                {"FAKE_NO_SWIFT=1"});
+  CHECK_EQ(c.exitCode, 0);
+  CHECK_EQ(harness::readToolLog("swiftc"), "");
+}
+
+TEST("Swift sources cannot be built for Mac Catalyst") {
+  const std::string dir = copySwiftProject();
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "ARCHS=x86_64", "SWIFT_VERSION=5",
+                  "SUPPORTS_MACCATALYST=YES", "SDK_VARIANT=iosmac"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out,
+                 "error: Swift sources cannot be built for Mac Catalyst yet" +
+                     Where);
+  CHECK_EQ(harness::readToolLog("swiftc"), "");
+}

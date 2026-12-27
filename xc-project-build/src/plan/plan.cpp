@@ -3118,6 +3118,7 @@ struct Planner {
 
         Step &step = addStep("Unsupported", getTitlePath(path));
         step.error = error;
+        step.usesSwift = type == "sourcecode.swift";
       }
     }
   }

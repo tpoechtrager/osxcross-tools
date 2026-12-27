@@ -45,6 +45,7 @@
 #include "program/scheme-actions.h"
 #include "program/selection.h"
 #include "program/show-settings.h"
+#include "program/swift-check.h"
 #include "project/container.h"
 #include "sdk/sdk.h"
 #include "xcframework/create.h"
@@ -1043,8 +1044,12 @@ int runActions(const Options &options, const project::Container &container,
     if (!writeCompileCommands(options, targets, commands))
       return FAILED;
 
+    // The other checks run also with Swift errors, whose messages they
+    // follow.
+    const bool swift = checkSwift(targets);
+
     if (!checkToolchain(targets) || !checkSigning(targets) ||
-        !checkSteps(targets)) {
+        !checkSteps(targets) || !swift) {
       std::cerr << "** " << result << " FAILED **\n\n" << std::flush;
       return FAILED;
     }

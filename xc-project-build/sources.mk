@@ -45,4 +45,5 @@ LIB_SRCS = \
   program/selection.cpp \
   program/scheme-actions.cpp \
   program/show-settings.cpp \
+  program/swift-check.cpp \
   program/xc-project-build.cpp
