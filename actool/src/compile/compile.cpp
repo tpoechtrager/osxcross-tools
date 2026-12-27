@@ -23,6 +23,7 @@
 #include "common/formats/image/car.h"
 #include "compile/colors.h"
 #include "compile/context.h"
+#include "compile/icons.h"
 #include "compile/images.h"
 #include "compile/problems.h"
 #include "compile/selection.h"
@@ -65,6 +66,7 @@ struct Compiler {
   std::vector<LooseFile> loose;
   // The colors that are in the catalog, for the accent color.
   std::map<std::string, bool> colors;
+  bool hasAppIcon = false;
 
   void addColors(const CatalogSet &set, const std::vector<Choice> &choices) {
     for (const Choice &choice : choices) {
@@ -115,7 +117,20 @@ struct Compiler {
     }
   }
 
-  void addSet(const CatalogSet &set, const SetState &state) {
+  void addSet(const CatalogSet &set, const SetState &state,
+              plist::Value &partialPlist) {
+    if (set.type == resources::SET_APP_ICON) {
+      hasAppIcon = true;
+      renditions += addAppIcon(context, writer, set, state.omittedEntries,
+                               state.unassignedFiles, loose, partialPlist);
+      return;
+    }
+    if (set.type == resources::SET_ICONSET) {
+      renditions += addIconFolder(context, writer, set, state.omittedEntries,
+                                  state.unassignedFiles);
+      return;
+    }
+
     const std::vector<Choice> choices = selectEntries(
         context, set, state.omittedEntries, state.unassignedFiles);
 
@@ -128,14 +143,15 @@ struct Compiler {
   }
 
   void addSets(const CatalogContents &contents,
-               const std::vector<SetState> &states) {
+               const std::vector<SetState> &states,
+               plist::Value &partialPlist) {
     // The first set of a name and a type counts, as the reader warns.
     std::map<std::pair<std::string, int>, std::string> names;
     bool tagged = false;
 
     for (size_t i = 0; i < contents.sets.size(); ++i) {
       const CatalogSet &set = contents.sets[i];
-      if (states[i].omitted || !isCompiledType(set.type) ||
+      if (states[i].omitted || !isCompiledSet(context, set) ||
           set.type == resources::SET_UNSUPPORTED)
         continue;
 
@@ -165,7 +181,7 @@ struct Compiler {
                      "Unsupported Configuration");
       }
 
-      addSet(set, states[i]);
+      addSet(set, states[i], partialPlist);
     }
   }
 };
@@ -189,15 +205,26 @@ void compileCatalogs(const program::Options &options,
 
   const std::vector<SetState> states = handleProblems(context, contents);
 
-  if (!options.appIcon.empty())
-    report.error("App icons are not supported yet: --app-icon " +
-                 util::escape(options.appIcon) + ".");
+  for (const std::string &name : getAppIconFileNames(context))
+    context.looseNames.insert(name);
 
   const image::CarOptions carOptions = {context.profile,
                                         options.deploymentTarget,
                                         "actool (OSXCross tools)", ""};
   Compiler compiler(context, carOptions);
-  compiler.addSets(contents, states);
+  compiler.addSets(contents, states, compilation.partialPlist);
+
+  if (!options.appIcon.empty() && !compiler.hasAppIcon) {
+    const std::string text =
+        "None of the input catalogs contained a matching stickers icon set, "
+        "app icon set, or icon stack named  \"" +
+        util::escape(options.appIcon) + "\".";
+    // actool says nothing for macOS.
+    if (context.isMac())
+      report.notice(catalogs.front(), text);
+    else
+      report.add({report::ERRORS, catalogs.front(), "", text, "", ""});
+  }
 
   if (!options.accentColor.empty()) {
     if (compiler.colors.count(options.accentColor))

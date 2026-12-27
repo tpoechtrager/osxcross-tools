@@ -76,6 +76,16 @@ struct Handler {
     item.clear();
   }
 
+  // A .icon package of the app icon that an app icon set gives, too.
+  bool isReplacedIcon(const CatalogSet &set) const {
+    if (set.suffix != "icon" || set.name != context.options.appIcon)
+      return false;
+    for (const CatalogSet &other : contents.sets)
+      if (other.type == resources::SET_APP_ICON && other.name == set.name)
+        return true;
+    return false;
+  }
+
   void add(report::Section section, const CatalogProblem &problem,
            const std::string &text, const char *type) {
     report::Message message = {section, "", "", text, type, ""};
@@ -145,7 +155,7 @@ struct Handler {
   void handle(const CatalogProblem &problem) {
     size_t set = 0;
     const bool isSet = findSet(problem.location, set);
-    const bool compiled = !isSet || isCompiledType(contents.sets[set].type);
+    const bool compiled = !isSet || isCompiledSet(context, contents.sets[set]);
 
     switch (problem.type) {
     case resources::PROBLEM_MISSING_INPUT:
@@ -203,6 +213,15 @@ struct Handler {
         warn(problem, problem.message, "Ambiguous Content");
       break;
     case resources::PROBLEM_UNSUPPORTED_TYPE:
+      if (isSet && isReplacedIcon(contents.sets[set])) {
+        states[set].omitted = true;
+        warn(problem,
+             "The .icon package \"" +
+                 util::escape(contents.sets[set].name) +
+                 "\" is not compiled; the app icon set of that name is used.",
+             "Unsupported Configuration");
+        break;
+      }
       refuse(problem, set, isSet);
       break;
     case resources::PROBLEM_UNSUPPORTED_VALUE:
@@ -216,8 +235,9 @@ struct Handler {
 
 } // unnamed namespace
 
-bool isCompiledType(resources::CatalogSetType type) {
-  return type != resources::SET_APP_ICON && type != resources::SET_ICONSET;
+bool isCompiledSet(const Context &context, const CatalogSet &set) {
+  return set.type != resources::SET_APP_ICON ||
+         set.name == context.options.appIcon;
 }
 
 std::vector<SetState>

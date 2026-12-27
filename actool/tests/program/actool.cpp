@@ -88,10 +88,6 @@ TEST("a wrong command line writes nothing") {
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "The output directory \"" + path("none") +
                                  "\" does not exist.");
-
-  result = compile({"--app-icon", "AppIcon"});
-  CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.out, "App icons are not supported yet");
 }
 
 TEST("colors and data sets are compiled, with the plist and dependencies") {

@@ -3,8 +3,8 @@
 `actool` compiles asset catalogs (`.xcassets`) into `Assets.car`, like Apple's tool of that name,  
 on Linux, \*BSD and macOS.
 
-So far it compiles color sets, data sets and image sets of PNG and JPEG files. App icons and  
-other content are refused, or with `--skip-unsupported` left out with a message.
+So far it compiles color sets, data sets, image sets of PNG and JPEG files and app icons of PNG  
+files. Other content is refused, or with `--skip-unsupported` left out with a message.
 
 ## Status
 
@@ -23,6 +23,11 @@ mkdir -p out
 `--platform` is `macosx`, `iphoneos` or `iphonesimulator`. The directory of `--compile` must exist.  
 For Mac Catalyst, use `--platform macosx --ui-framework-family uikit`.
 
+With `--app-icon <name>`, the icon set of that name goes into `Assets.car`. For macOS and Mac  
+Catalyst, `<name>.icns` is written next to it, and for iOS the two PNG files that the home screen  
+loads. `--output-partial-info-plist` gets the keys that name them. Other app icon sets are not  
+compiled. An `.iconset` folder in a catalog for macOS is compiled into `Assets.car` only.
+
 The other options of Apple's actool that are taken are `--target-device`, `--export-dependency-info`,  
 `--output-format`, `--warnings` and `--version`. `--product-type`, which Xcode passes in every call,  
 `--compress-pngs`, `--development-region`, `--enable-on-demand-resources`, `--bundle-identifier`,  
@@ -39,6 +44,12 @@ The other options of Apple's actool that are taken are `--target-device`, `--exp
   in a group with a namespace this is not supported yet.
 - Content that is not supported is an error. With `--skip-unsupported` (extension) it is left out  
   and named, and the number of left out items is given.
+- Icon files that actool has to scale differ slightly in their pixels, because the filter of  
+  Apple's tool is not known.
+- Icons for CarPlay, `.iconset` folders in catalogs for iOS and the options  
+  `--alternate-app-icon` and `--include-all-app-icons` are not supported.
+- The notice that Apple's actool prints about a missing 76x76 icon at 1x is not printed.
+- Mac Catalyst apps built for the Mac idiom are not supported.
 - Target devices none of which the platform has, such as `mac` for `iphoneos`, are an error.
 - One run decodes at most 536870912 pixels (512 times 1024 times 1024). More is an error that  
   names the file. An image that is decoded twice, such as a Display P3 image for its sRGB copy,  
@@ -47,7 +58,7 @@ The other options of Apple's actool that are taken are `--target-device`, `--exp
 - Images are stored as they are or compressed with gzip, one by one. Apple's actool packs small  
   images into atlases and uses its own compressions.
 - iOS builds for 12.0 and older lack the copies of each entry that Apple's actool adds.
-- Gray images are stored with four channels. The pixels are the same.
+- Gray images, also of icons, are stored with four channels. The pixels are the same.
 - A wide-gamut or 16-bit image is stored once, as 8-bit Display P3. Apple's actool also writes an
   sRGB copy and keeps 16 bits. A 16-bit image gives a warning.
 - "Preserve vector data" is not recorded.

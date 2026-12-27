@@ -1,0 +1,219 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see actool/COPYING.                         *
+ ***********************************************************************/
+
+#include <string>
+#include <vector>
+
+#include "common/formats/image/png.h"
+#include "harness/catalog.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+// App icons: Assets.car, the files next to it and the partial Info.plist.
+
+using harness::compile;
+using harness::compileFor;
+using harness::describe;
+using harness::entry;
+using harness::makeGroup;
+using harness::path;
+using harness::read;
+using harness::write;
+
+namespace {
+
+std::string png(uint32_t size, uint8_t red = 10) {
+  image::Bitmap bitmap;
+  bitmap.width = bitmap.height = size;
+  bitmap.channels = 4;
+  for (uint32_t i = 0; i < size * size; ++i)
+    bitmap.samples8.insert(bitmap.samples8.end(), {red, 20, 30, 255});
+  util::Bytes data;
+  std::string error;
+  REQUIRE(image::encodePng(bitmap, image::PNG_ENCODE_PLAIN, data, error));
+  return std::string(data.begin(), data.end());
+}
+
+void iconSet(const std::vector<std::string> &entries) {
+  harness::makeSet("A.xcassets/AppIcon.appiconset", "images", entries);
+}
+
+void file(const std::string &name, const std::string &content) {
+  write("A.xcassets/AppIcon.appiconset/" + name, content);
+}
+
+std::string single(const std::string &name, const std::string &values = "") {
+  return entry("\"platform\":\"ios\",\"size\":\"1024x1024\"" +
+               (name.empty() ? "" : ",\"filename\":\"" + name + "\"") +
+               values);
+}
+
+std::string mac(const std::string &size, const std::string &scale,
+                const std::string &name) {
+  return "{\"idiom\":\"mac\",\"size\":\"" + size + "\",\"scale\":\"" + scale +
+         "\",\"filename\":\"" + name + "\"}";
+}
+
+harness::Result build(const std::string &platform, const std::string &target,
+                      std::vector<std::string> extra = {}) {
+  extra.insert(extra.end(), {"--app-icon", "AppIcon",
+                             "--output-partial-info-plist",
+                             path("out/partial.plist")});
+  return compileFor(platform, target, extra);
+}
+
+// The types of the elements of an .icns file.
+std::string elements(const std::string &data) {
+  std::string types;
+  for (size_t at = 8; at + 8 <= data.size();) {
+    types += data.substr(at, 4) + " ";
+    size_t length = 0;
+    for (size_t i = 4; i < 8; ++i)
+      length = length << 8 | static_cast<unsigned char>(data[at + i]);
+    REQUIRE(length >= 8);
+    at += length;
+  }
+  return types;
+}
+
+bool exists(const std::string &name) { return ut::pathExists(path(name)); }
+
+} // unnamed namespace
+
+TEST("an app icon of one size for iOS") {
+  makeGroup("A.xcassets");
+  iconSet({single("a.png")});
+  file("a.png", png(1024));
+  const harness::Result result = build(
+      "iphoneos", "15.0",
+      {"--target-device", "iphone", "--target-device", "ipad"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(describe("AppIcon"), "idiom=1 ");
+  CHECK_CONTAINS(describe("AppIcon"), "idiom=2 ");
+
+  unsigned width = 0, height = 0;
+  const std::string phone = read("out/AppIcon60x60@2x.png");
+  REQUIRE(image::readPngSize(
+      reinterpret_cast<const uint8_t *>(phone.data()), phone.size(), width,
+      height));
+  CHECK_EQ(width, 120u);
+  CHECK(exists("out/AppIcon76x76@2x~ipad.png"));
+
+  const std::string partial = read("out/partial.plist");
+  for (const char *text : {"CFBundleIcons~ipad", "CFBundlePrimaryIcon",
+                           "AppIcon60x60", "AppIcon76x76", "CFBundleIconName"})
+    CHECK_CONTAINS(partial, text);
+}
+
+TEST("a file of the size of an icon is copied next to Assets.car") {
+  makeGroup("A.xcassets");
+  iconSet({"{\"idiom\":\"iphone\",\"size\":\"60x60\",\"scale\":\"2x\","
+           "\"filename\":\"a.png\"}"});
+  // A chunk that a PNG encoder of actool does not write.
+  std::string content = png(120);
+  content.insert(33, std::string("\x00\x00\x00\x01tESt\x00\x43\x13\x35\x06",
+                                 13));
+  file("a.png", content);
+  build("iphoneos", "15.0", {"--target-device", "iphone"});
+  CHECK_EQ(read("out/AppIcon60x60@2x.png"), content);
+}
+
+TEST("an app icon for macOS is in an .icns file, too") {
+  makeGroup("A.xcassets");
+  iconSet({mac("16x16", "1x", "a.png"), mac("512x512", "2x", "b.png")});
+  file("a.png", png(16));
+  file("b.png", png(1024));
+
+  CHECK_EQ(build("macosx", "13.0").status, 0);
+  CHECK_EQ(elements(read("out/AppIcon.icns")), "ic13 ic11 ic04 ic07 ");
+  CHECK_CONTAINS(read("out/partial.plist"), "CFBundleIconFile");
+
+  CHECK_EQ(build("macosx", "10.12").status, 0);
+  CHECK_EQ(elements(read("out/AppIcon.icns")),
+           "ic12 ic07 ic13 ic08 ic04 ic14 ic09 ic05 ic10 ic11 ");
+}
+
+TEST("an app icon without files is left out without a message") {
+  makeGroup("A.xcassets");
+  iconSet({single("")});
+  const harness::Result result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 0);
+  CHECK_NOT_CONTAINS(result.out, "AppIcon");
+  CHECK_NOT_CONTAINS(read("out/partial.plist"), "CFBundle");
+  CHECK(!exists("out/AppIcon60x60@2x.png"));
+}
+
+TEST("an app icon for another platform is an error for iOS") {
+  makeGroup("A.xcassets");
+  iconSet({mac("16x16", "1x", "a.png")});
+  file("a.png", png(16));
+  const harness::Result result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "did not have any applicable content.");
+
+  CHECK_CONTAINS(compileFor("iphoneos", "15.0", {"--app-icon", "Other"}).out,
+                 "app icon set, or icon stack named  \"Other\".");
+}
+
+TEST("a file of the wrong size is left out of an app icon") {
+  makeGroup("A.xcassets");
+  iconSet({mac("16x16", "1x", "a.png"), mac("32x32", "1x", "b.png")});
+  file("a.png", png(17));
+  file("b.png", png(32));
+  const harness::Result result = build("macosx", "13.0");
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out,
+                 "AppIcon.appiconset/a.png is 17x17 but should be 16x16.");
+}
+
+TEST("an image set and an app icon of one name") {
+  makeGroup("A.xcassets");
+  iconSet({single("a.png")});
+  file("a.png", png(1024));
+  harness::makeSet("A.xcassets/AppIcon.imageset", "images",
+                   {entry("\"scale\":\"1x\",\"filename\":\"b.png\"")});
+  write("A.xcassets/AppIcon.imageset/b.png", png(2));
+  CHECK_EQ(build("iphoneos", "15.0").status, 0);
+  CHECK_CONTAINS(describe("AppIcon"), "b.png");
+  CHECK_CONTAINS(describe("AppIcon"), "a.png");
+}
+
+TEST("Mac Catalyst keeps only the plain icon") {
+  makeGroup("A.xcassets");
+  iconSet({single("a.png"),
+           single("b.png",
+                  ",\"appearances\":[{\"appearance\":\"luminosity\","
+                  "\"value\":\"dark\"}]")});
+  file("a.png", png(1024));
+  file("b.png", png(1024, 200));
+  CHECK_EQ(build("macosx", "14.0", {"--ui-framework-family", "uikit",
+                                    "--target-device", "ipad"})
+               .status,
+           0);
+  CHECK_CONTAINS(describe("AppIcon"), "a.png");
+  CHECK_NOT_CONTAINS(describe("AppIcon"), "b.png");
+  CHECK(exists("out/AppIcon.icns"));
+}
+
+TEST("an icon for CarPlay is not supported") {
+  makeGroup("A.xcassets");
+  iconSet({single("a.png"),
+           "{\"idiom\":\"car\",\"size\":\"60x60\",\"scale\":\"2x\","
+           "\"filename\":\"c.png\"}"});
+  file("a.png", png(1024));
+  file("c.png", png(120));
+  harness::Result result = build("iphoneos", "15.0");
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "CarPlay");
+  CHECK_EQ(build("iphoneos", "15.0", {"--skip-unsupported"}).status, 0);
+}

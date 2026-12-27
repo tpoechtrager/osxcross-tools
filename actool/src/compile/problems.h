@@ -29,9 +29,9 @@ struct SetState {
   unsigned unassignedFiles = 0;
 };
 
-// Whether a set of this type is compiled at all. App icons are only taken by
-// --app-icon.
-bool isCompiledType(resources::CatalogSetType type);
+// Whether a set is compiled at all. Of the app icon sets only the one that
+// --app-icon names is.
+bool isCompiledSet(const Context &context, const resources::CatalogSet &set);
 
 // One state for each set of 'contents'.
 std::vector<SetState>

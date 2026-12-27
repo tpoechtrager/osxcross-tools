@@ -13,14 +13,12 @@
 
 #include "compile/images.h"
 
-#include <cstring>
 #include <set>
 
 #include "common/base/util/text.h"
 #include "common/formats/image/bitmap-ops.h"
-#include "common/formats/image/color-profile.h"
 #include "common/formats/image/jpeg-info.h"
-#include "common/formats/image/png.h"
+#include "compile/decode.h"
 #include "compile/slicing.h"
 
 namespace compile {
@@ -28,21 +26,6 @@ namespace {
 
 using resources::CatalogEntry;
 using resources::CatalogSet;
-
-// The name of the file in a rendition, cut to what fits at a character.
-std::string getRenditionName(const std::string &filename) {
-  size_t length = filename.size();
-  if (length > image::MaxCarRenditionName) {
-    length = image::MaxCarRenditionName;
-    while (length && (filename[length] & 0xc0) == 0x80)
-      --length;
-  }
-  return filename.substr(0, length);
-}
-
-bool isPng(const util::Bytes &data) {
-  return data.size() >= 8 && !std::memcmp(data.data(), "\x89PNG\r\n\x1a\n", 8);
-}
 
 bool isJpeg(const util::Bytes &data) {
   return data.size() >= 3 && data[0] == 0xff && data[1] == 0xd8 &&
@@ -111,34 +94,12 @@ struct Image {
     image::PngImage png;
     image::ColorProfile profile;
     image::ColorOutput output;
-    bool converted = false;
     std::string error;
-    const auto refuse = [&] {
-      context.unsupported(set, describe(entry) + " cannot be read: " + error +
-                                   ".");
-    };
-
-    // An image over the limits of one image is left to the decoder.
-    uint32_t width = 0, height = 0;
-    if (image::readPngSize(data.data(), data.size(), width, height) &&
-        image::isImageSizeAllowed(width, height, 4, false) &&
-        !context.countPixels(set, entry, width, height))
+    if (!decodeSetPng(context, set, entry, data, describe(entry), png,
+                      profile) ||
+        !convertSetColors(context, set, describe(entry), png.depth, profile,
+                          target, png.bitmap, output))
       return;
-
-    if (!image::decodePng(data.data(), data.size(), png, error))
-      return refuse();
-    const bool gray = png.colorType == image::PNG_GRAY ||
-                      png.colorType == image::PNG_GRAY_ALPHA;
-    if (!image::getPngColorProfile(png.color, gray, profile, error) ||
-        !image::convertColors(png.bitmap, profile, target, output, converted,
-                              error))
-      return refuse();
-
-    if (png.depth == 16)
-      warn(describe(entry) + " has 16 bits per sample and is stored with 8.");
-    if (converted)
-      warn(describe(entry) + " has the colors of an " + profile.source +
-           " and is converted to sRGB.");
 
     Slicing slicing;
     if (!getSlicing(entry, png.width, png.height, slicing))

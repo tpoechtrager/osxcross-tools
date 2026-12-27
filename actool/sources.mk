@@ -4,6 +4,8 @@ LIB_SRCS = \
   compile/colors.cpp \
   compile/compile.cpp \
   compile/context.cpp \
+  compile/decode.cpp \
+  compile/icons.cpp \
   compile/images.cpp \
   compile/problems.cpp \
   compile/selection.cpp \
