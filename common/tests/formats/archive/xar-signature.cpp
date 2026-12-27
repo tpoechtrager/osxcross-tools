@@ -1587,4 +1587,26 @@ TEST("time-stamps of other services are trusted only where listed") {
   spec.tsa = harness::makeAppleTSA("plain", "svc-root", "");
   CHECK(check(makeArchive(spec), trust, result, error) ==
         archive::XAR_SIGNATURE_UNTRUSTED);
+
+  // The chain of the authority must be valid at the time of the token, which
+  // the test authority makes now. The root is not in the token, so only the
+  // check of the chain sees its dates.
+  if (!hasNotBefore())
+    SKIP("openssl req has no -not_before");
+
+  for (bool past : {true, false}) {
+    ut::Context context(past ? "expired" : "not valid yet");
+    const std::string root = past ? "old-root" : "new-root";
+    harness::makeCertificate(
+        root, "", RootExt, "3650",
+        {"-not_before", past ? "20200101000000Z" : "20400101000000Z",
+         "-not_after", past ? "20210101000000Z" : "20410101000000Z"});
+    spec.tsa = harness::makeAppleTSA(past ? "oldtsa" : "newtsa", root,
+                                     "extendedKeyUsage=timeStamping\n");
+    trust.otherTimestamps.front().anchors = {
+        util::toBytes(readTmp(root + ".der"))};
+    CHECK(check(makeArchive(spec), trust, result, error) ==
+          archive::XAR_SIGNATURE_UNTRUSTED);
+    CHECK_CONTAINS(error, "untrusted time-stamp authority");
+  }
 }
