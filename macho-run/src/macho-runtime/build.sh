@@ -172,7 +172,7 @@ for f in \
   user/passwd user/utmpx user/membership \
   log/syslog log/os-log log/asl \
   crypto/crypt-des crypto/corecrypto \
-  system/sysctl system/posix-support system/unsupported system/sandbox system/unsupported-posix \
+  system/sysctl system/direct-calls system/posix-support system/unsupported system/sandbox system/unsupported-posix \
   system/posix-misc system/conf system/libsystem-os system/bsd-compat system/old-unix; do
   cc_obj "${f##*/}.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c"
 done

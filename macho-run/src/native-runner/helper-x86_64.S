@@ -15,6 +15,18 @@ mrun_restorer:
   syscall
   ud2
 
+# The functions of mrun_direct (mrun-interface.h), called by the C library of the program: system calls that need no
+# SIGSYS, as they are inside the image. They run on the stack of the program, write nothing there and change only the
+# registers that a call may change. Each one ends with the only ret, which leave_direct relies on.
+  .globl    mrun_direct_begin, mrun_direct_end, mrun_direct_clock
+mrun_direct_begin:
+  .p2align  4
+mrun_direct_clock:
+  movl      $228, %eax
+  syscall
+  ret
+mrun_direct_end:
+
 # mrun_jump(regs): rdi, rsi, rsp and rip from the block (slots 1, 2, 7, 10), the other registers are cleared.
   .globl    mrun_jump
 mrun_jump:

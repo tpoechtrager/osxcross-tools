@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "mrun-direct.h"
 #include "mrun-sysinfo.h"
 
 
@@ -55,6 +56,14 @@ int mrun_clock_ns(int id, uint64_t* ns) {
       return -1;
   }
 
+#ifdef __x86_64__
+  long time[2];
+
+  if (mrun_direct_clock && mrun_direct_clock(kind, time) == 0) {
+    *ns = (uint64_t)time[0] * 1000000000u + (uint64_t)time[1];
+    return 0;
+  }
+#endif
   *ns = mrun_clock(kind);
   return 0;
 }

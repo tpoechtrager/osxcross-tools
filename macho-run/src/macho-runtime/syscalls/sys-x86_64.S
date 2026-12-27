@@ -54,6 +54,7 @@
   SYS       _mrun_map_low, 0x1015
   SYS       _mrun_clock, 0x1016
   SYS       _mrun_host_info, 0x1017
+  SYS       _mrun_direct, 0x1020
   SYS       _mrun_terminal_info, 0x1018
   SYS       _mrun_extras, 0x1160
   SYS       _mrun_process, 0x1030

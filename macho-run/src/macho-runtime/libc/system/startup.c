@@ -70,5 +70,9 @@ char** __libc_init(void* sp) {
   extern void mrun_tsd_main(void);
   mrun_tsd_main();
 #endif
+#ifdef __x86_64__
+  extern void mrun_direct_init(void);
+  mrun_direct_init();
+#endif
   return apple;
 }

@@ -607,6 +607,9 @@ mem-layout mem-layout 0 -- --timeout 60"
 TABLE="$TABLE
 mach-threads mach-threads 0
 thread-suspend thread-suspend 0 -- --timeout 120"
+# thread_suspend, signals and fork with threads that read the clock, yield or wake without a pause.
+TABLE="$TABLE
+thread-frequent-calls thread-frequent-calls 0 -- --timeout 120"
 # A thread that makes calls back to back does not keep the others from running (--native --green-threads).
 TABLE="$TABLE
 thread-calls thread-calls 0 -- --timeout 120"
@@ -647,7 +650,7 @@ wait-fault wait-fault 0 -- --timeout 120"
 TABLE="$TABLE
 setenv-memory setenv-memory 0 -- --timeout 120 --env KEEP=original"
 # The watchOS SDK marks these calls unavailable.
-case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
+case $MACHO_RUN_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-frequent-calls|thread-policy) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"

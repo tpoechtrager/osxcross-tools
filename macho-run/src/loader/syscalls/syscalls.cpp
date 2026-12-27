@@ -508,6 +508,10 @@ void Syscalls::serveCall(uint64_t num) {
       sysClock(r0);
       return;
 
+    case guest::Call::Direct:
+      machine.setRet(0);
+      return;
+
     case guest::Call::HostInfo:
       sysHostInfo(r0);
       return;

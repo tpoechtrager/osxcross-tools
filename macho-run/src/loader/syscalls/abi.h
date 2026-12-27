@@ -62,6 +62,7 @@ enum Call : uint64_t {
   MmapLow = 0x1015,
   Clock = 0x1016,
   HostInfo = 0x1017,
+  Direct = 0x1020, // mrun_direct(function): the helper answers it with real threads, 0 here
   TerminalInfo = 0x1018,
   Net = 0x1019,
   Process = 0x1030, // ids, limits, rusage (syscalls/process.cpp)

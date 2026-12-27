@@ -1004,6 +1004,11 @@ static long futex_wait(const reg_t* r, u64 us) {
   return sc(NR_futex, (long)(r[S_A0] & wmask), 0, (u32)r[S_A0 + 1], us == wmask ? 0 : (long)ts, 0, 0);
 }
 
+#if defined(__x86_64__)
+extern char mrun_direct_begin[], mrun_direct_end[];
+extern void mrun_direct_clock(void);
+#endif
+
 /* Real threads: the calls of the runtime that the helper does itself. Returns 1 when REGS holds the result, 2 when the
  * loader also wants the thread stopped, 0 when the call is one for the loader. */
 static int local_call(struct hthr* t, reg_t* r) {
@@ -1072,6 +1077,15 @@ static int local_call(struct hthr* t, reg_t* r) {
       r[S_A0 + 1] = (reg_t)(ns >> 32);
     return 1;
   }
+
+#if defined(__x86_64__)
+  if (num == 0x1020) { /* mrun_direct(function), see mrun-interface.h */
+    static void (*const functions[])(void) = {[MRUN_DIRECT_CLOCK] = mrun_direct_clock};
+
+    r[S_RET] = r[S_A0] < sizeof functions / sizeof *functions ? (reg_t)(uptr)functions[r[S_A0]] : 0;
+    return 1;
+  }
+#endif
 
   if (num == 0x1014) { /* mrun_texit(tid): the thread ends. The guest does not use its stack any more (the handler
                           runs on the signal stack), so the word *tid can be cleared and its waiters woken now. */
@@ -1226,6 +1240,25 @@ static void leave_stub(void* uc) {
 #endif
 }
 
+/* SIGALRM in a function of mrun_direct, 1 if the program can stop: the system call is done, and the registers in UC
+ * become those after the return. Most signals for a thread that makes one such call after another arrive there. */
+static int leave_direct(void* uc) {
+#if defined(__x86_64__)
+  enum { rip = 16, rsp = 15 };
+  reg_t* r = UC_REGS(uc);
+  const reg_t pc = r[rip];
+
+  if (pc < (uptr)mrun_direct_begin || pc >= (uptr)mrun_direct_end || *(const unsigned char*)pc != 0xc3 /* ret */)
+    return 0;
+  r[rip] = *(const reg_t*)r[rsp];
+  r[rsp] += 8;
+  return 1;
+#else
+  (void)uc;
+  return 0;
+#endif
+}
+
 static void on_alarm(int sig, void* info, void* uc) {
   (void)sig;
 
@@ -1236,7 +1269,7 @@ static void on_alarm(int sig, void* info, void* uc) {
   }
 
   /* An interruption by the loader that arrives before the program runs (or while a thread starts) is dropped. */
-  if (in_helper(uc))
+  if (in_helper(uc) && !leave_direct(uc))
     return;
 
   leave_stub(uc);

@@ -4,11 +4,16 @@
 #ifndef MRUN_INTERFACE_H
 #define MRUN_INTERFACE_H
 
-#define MACHO_RUN_INTERFACE 4
+#define MACHO_RUN_INTERFACE 5
 
 /* The native helpers and the runtime hold a struct mrun_interface. The loader finds the one of a helper by the text,
  * in the first 4096 bytes of the file, and the one of a runtime by the symbol mrun_interface. */
 #define MACHO_RUN_INTERFACE_TAG "macho-run interface"
+
+/* Real threads on x86_64: mrun_direct(function) gives the address of a function in the image of the helper that the C
+ * library calls instead of a system call of the runtime, which costs a SIGSYS. 0 for a number that the helper does not
+ * have, and always without real threads and on other CPUs: the system call remains the way that works everywhere. */
+#define MRUN_DIRECT_CLOCK 0 /* long f(long kind, long time[2]): clock_gettime of Linux */
 
 /* The end of the main thread's stack (Machine::buildStack). */
 #define MRUN_STACK_TOP 0x70000000
