@@ -41,14 +41,14 @@ class Ids {
 public:
   Ids() : derived(false) {}
 
-  void derive(const std::vector<image::HfsInputEntry> &entries,
+  void derive(const std::vector<image::VolumeInputEntry> &entries,
               int64_t time) {
     derived = true;
     const std::unique_ptr<crypto::Hasher> hasher = createHasher();
     std::vector<uint8_t> bytes;
     util::appendBE64(bytes, static_cast<uint64_t>(time));
 
-    for (const image::HfsInputEntry &entry : entries) {
+    for (const image::VolumeInputEntry &entry : entries) {
       bytes.insert(bytes.end(), entry.name.begin(), entry.name.end());
       bytes.push_back(0);
       bytes.insert(bytes.end(), entry.target.begin(), entry.target.end());
@@ -63,7 +63,7 @@ public:
       util::appendBE64(bytes, entry.data ? entry.data->size() : 0);
       util::appendBE64(bytes, entry.hardLinkOf);
 
-      for (const image::HfsInputAttribute &attribute : entry.attributes) {
+      for (const image::VolumeInputAttribute &attribute : entry.attributes) {
         bytes.insert(bytes.end(), attribute.name.begin(),
                      attribute.name.end());
         bytes.push_back(0);
@@ -187,7 +187,7 @@ private:
     if (!source::collect(collect, collection, error))
       return false;
 
-    image::HfsInputEntry &root = collection.entries[0];
+    image::VolumeInputEntry &root = collection.entries[0];
     root.modificationTime = time;
 
     if (options.hasVolumeName)

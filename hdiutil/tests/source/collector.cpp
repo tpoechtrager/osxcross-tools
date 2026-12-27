@@ -13,7 +13,11 @@
 
 #include "source/collector.h"
 
+#include <fcntl.h>
+#include <sys/stat.h>
+
 #include "common/base/platform/attributes.h"
+#include "common/base/platform/tree.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -27,6 +31,13 @@ source::Collection collectFolder(const std::string &path) {
   std::string error;
   REQUIRE(source::collect(options, collection, error));
   return collection;
+}
+
+void setTime(const std::string &path, long seconds, long nanoseconds) {
+  struct timespec times[2];
+  times[0].tv_sec = times[1].tv_sec = seconds;
+  times[0].tv_nsec = times[1].tv_nsec = nanoseconds;
+  REQUIRE(utimensat(AT_FDCWD, path.c_str(), times, 0) == 0);
 }
 
 } // unnamed namespace
@@ -122,4 +133,41 @@ TEST("an attribute that passes the metadata limit is not read") {
   CHECK(!source::collect(options, collection, error));
   CHECK_EQ(error, dir + "/file: com.apple.ResourceFork: the names and "
                         "attributes need more than 1000 bytes of memory");
+}
+
+TEST("times keep their nanoseconds up to the latest time") {
+  const std::string dir = ut::tmpDir() + "/times";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir));
+  const char *const names[] = {"a", "b", "c", "d"};
+
+  for (const char *name : names)
+    REQUIRE(ut::writeFile(dir + "/" + name, name));
+
+  setTime(dir + "/a", 999999999, 750000000);
+  setTime(dir + "/b", 1000000000, 123456789);
+  setTime(dir + "/c", 1000000001, 5);
+  setTime(dir + "/d", -1, 500000000);
+  platform::TreeEntry entry;
+  REQUIRE(platform::getTreeEntry(dir + "/a", false, entry));
+
+  if (entry.nanoseconds != 750000000)
+    SKIP("the file system has no nanoseconds");
+
+  source::CollectOptions options;
+  options.sources.push_back(dir);
+  options.latestTime = 1000000000;
+  source::Collection collection;
+  std::string error;
+  REQUIRE(source::collect(options, collection, error));
+  REQUIRE(collection.entries.size() == 5);
+  const std::vector<image::VolumeInputEntry> &list = collection.entries;
+  CHECK_EQ(list[1].modificationTime, 999999999);
+  CHECK_EQ(list[1].modificationNanoseconds, 750000000u);
+  CHECK_EQ(list[2].modificationTime, 1000000000);
+  CHECK_EQ(list[2].modificationNanoseconds, 0u);
+  CHECK_EQ(list[3].modificationTime, 1000000000);
+  CHECK_EQ(list[3].modificationNanoseconds, 0u);
+  CHECK_EQ(list[4].modificationTime, -1);
+  CHECK_EQ(list[4].modificationNanoseconds, 500000000u);
 }

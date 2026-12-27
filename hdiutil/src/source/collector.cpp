@@ -79,8 +79,8 @@ public:
   bool run() {
     entries.clear();
     emptyFiles.clear();
-    image::HfsInputEntry root;
-    root.type = image::HFS_FOLDER;
+    image::VolumeInputEntry root;
+    root.type = image::VOLUME_FOLDER;
     entries.push_back(root);
 
     if (options.sources.size() > 1) {
@@ -200,7 +200,7 @@ private:
   // The mode and the owner of the root: those of the source folder, or of the
   // first of several sources; a file also gets the search permissions.
   void setRoot(const platform::TreeEntry &source) {
-    image::HfsInputEntry &root = entries[0];
+    image::VolumeInputEntry &root = entries[0];
     root.mode = source.type == platform::FILE_DIRECTORY
                     ? source.mode
                     : source.mode | ((source.mode & 0444) >> 2);
@@ -252,7 +252,7 @@ private:
     return false;
   }
 
-  bool addAttribute(image::HfsInputEntry &entry, const std::string &path,
+  bool addAttribute(image::VolumeInputEntry &entry, const std::string &path,
                     const std::string &name) {
     std::vector<uint8_t> value;
 
@@ -297,13 +297,13 @@ private:
 
     if (name == ResourceForkName) {
       // Only files have a resource fork.
-      if (entry.type == image::HFS_FILE && !value.empty())
+      if (entry.type == image::VOLUME_FILE && !value.empty())
         entry.resourceFork = source;
 
       return true;
     }
 
-    const image::HfsInputAttribute attribute = {name, source};
+    const image::VolumeInputAttribute attribute = {name, source};
     entry.attributes.push_back(attribute);
     return true;
   }
@@ -319,17 +319,20 @@ private:
     if (!keep(name.size() + source.link.size()))
       return 0;
 
-    image::HfsInputEntry entry;
+    image::VolumeInputEntry entry;
     entry.parent = parent;
     entry.name = name;
-    entry.type = source.type == platform::FILE_DIRECTORY ? image::HFS_FOLDER
-                 : source.type == platform::FILE_SYMLINK ? image::HFS_SYMLINK
-                                                         : image::HFS_FILE;
+    entry.type = source.type == platform::FILE_DIRECTORY ? image::VOLUME_FOLDER
+                 : source.type == platform::FILE_SYMLINK ? image::VOLUME_SYMLINK
+                                                         : image::VOLUME_FILE;
     entry.mode = source.mode;
     entry.uid = source.uid;
     entry.gid = source.gid;
+    // A later time is lowered as a whole, with its nanoseconds.
+    const bool late = source.modificationTime >= options.latestTime;
     entry.modificationTime =
-        std::min(source.modificationTime, options.latestTime);
+        late ? options.latestTime : source.modificationTime;
+    entry.modificationNanoseconds = late ? 0 : source.nanoseconds;
     entries.push_back(entry);
     return entries.size() - 1;
   }
@@ -391,7 +394,7 @@ private:
   }
 
   const CollectOptions &options;
-  std::vector<image::HfsInputEntry> &entries;
+  std::vector<image::VolumeInputEntry> &entries;
   std::vector<std::shared_ptr<const FileSource> > &emptyFiles;
   std::string &error;
   // Of the walk: the entry of the folder, its path and the entries of the

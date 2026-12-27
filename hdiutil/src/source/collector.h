@@ -57,7 +57,7 @@ struct CollectOptions {
 struct Collection {
   // Entry 0 is the root; its name, the name of the volume, is that of the
   // sources.
-  std::vector<image::HfsInputEntry> entries;
+  std::vector<image::VolumeInputEntry> entries;
   // The empty files. They have no data that a writer would read.
   std::vector<std::shared_ptr<const FileSource> > emptyFiles;
 };
