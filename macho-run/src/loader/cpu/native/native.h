@@ -285,7 +285,12 @@ private:
   };
 
   static const uint64_t ArenaSize = 1ull << 40;
-  std::shared_ptr<Backing> arena; // where allocate() takes the memory of new mappings from
+  // Where allocate() takes the memory of new mappings from, in turns. The kernel locks a memfd for every page that
+  // is written the first time, so threads that write to mappings of one memfd wait for each other.
+  static const unsigned MaxArenas = 16;
+  std::vector<std::shared_ptr<Backing>> arenas;
+  unsigned nextArena = 0;
+  unsigned arenaCount() const;
   static std::shared_ptr<Backing> newBacking(uint64_t size, uint64_t wanted);
   bool allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off);
   // A mapping without access from this size on is reserved: only the helper has it, until something needs its memory

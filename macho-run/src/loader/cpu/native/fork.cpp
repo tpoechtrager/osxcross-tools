@@ -482,7 +482,8 @@ void NativeCpu::takeCopies(ForkMemory& f) {
     }
   }
 
-  arena = f.targets.back().mem;
+  arenas.assign(1, f.targets.back().mem);
+  nextArena = 0;
 }
 
 // Only for a helper of a fork, which is not a child of this process: whether it still runs.

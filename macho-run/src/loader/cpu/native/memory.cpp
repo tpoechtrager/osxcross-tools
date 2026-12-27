@@ -2,6 +2,7 @@
 #include "support/bus-guard.h"
 #include "support/fds.h"
 #include "native.h"
+#include <algorithm>
 #include <csignal>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -54,6 +55,12 @@ std::shared_ptr<NativeCpu::Backing> NativeCpu::newBacking(uint64_t size, uint64_
   return b->fd >= 0 && ftruncate(b->fd, (off_t)b->size) == 0 ? b : nullptr;
 }
 
+// How many memfds allocate() uses at most: one without real threads, and few with a low limit for descriptors
+// (ulimit -Hn), of which the loader has as many as there are below fdBase().
+unsigned NativeCpu::arenaCount() const {
+  return real ? std::max(1u, std::min((unsigned)MaxArenas, (unsigned)fdBase() / 32)) : 1;
+}
+
 // SIZE bytes of zeros for a mapping: part of a memfd that many mappings share, so that the loader can keep the
 // descriptor (fork copies the memory through it).
 bool NativeCpu::allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off) {
@@ -63,17 +70,31 @@ bool NativeCpu::allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t&
     return mem != nullptr;
   }
 
-  if (!arena || size > arena->size - std::min(arena->used, arena->size)) {
-    auto b = newBacking(size, ArenaSize);
+  auto fits = [size](const std::shared_ptr<Backing>& a) {
+    return size <= a->size - std::min(a->used, a->size);
+  };
+  const unsigned i = nextArena++ % arenaCount();
 
-    if (!b) {
+  if (i < arenas.size() && fits(arenas[i])) {
+    mem = arenas[i];
+  } else if (auto b = newBacking(size, ArenaSize)) {
+    mem = b;
+
+    if (i < arenas.size()) {
+      arenas[i] = b;
+    } else {
+      arenas.push_back(b);
+    }
+  } else { // no descriptor left: any that has room
+    auto a = std::find_if(arenas.begin(), arenas.end(), fits);
+
+    if (a == arenas.end()) {
       return false;
     }
 
-    arena = b;
+    mem = *a;
   }
 
-  mem = arena;
   off = mem->used;
   mem->used += size + PAGE; // the gap keeps the kernel from merging neighbouring mappings, see region()
   return true;

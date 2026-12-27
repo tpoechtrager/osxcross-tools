@@ -603,6 +603,9 @@ fi
 # Where mmap puts the mappings of a 64-bit program, and a MAP_FIXED mapping that crosses the end of its range.
 TABLE="$TABLE
 mem-layout mem-layout 0 -- --timeout 60"
+# The memfds that the memory of --native comes from: several with real threads, one with green threads.
+TABLE="$TABLE
+mem-backings mem-backings 0 -- --timeout 60 --env EXPECT=$([ -z "$NATIVE_OPT" ] && echo 0 || { [ $REAL = 1 ] && echo 16 || echo 1; })"
 # Thread lists and thread_suspend for LeakSanitizer (libc/mach/mach.c).
 TABLE="$TABLE
 mach-threads mach-threads 0
@@ -1784,12 +1787,27 @@ exec_stack_check() {
   ( ulimit -s 512 && exec "$MACHO_RUN_LOADER" $RUN_OPT --env MODE=total "$exe" ) > "$OUT/exec-stack.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL exec-e2big total: exit $rc: $(tail -1 "$OUT/exec-stack.out")"; fail=$((fail+1)); }
 }
+# The loader uses fewer memfds with a low limit for its descriptors, and shares them when none is left
+# (selftest/mem-backings.c).
+backings_check() {
+  local exe=$OUT/mem-backings${MODES%% *} h want rc
+  [ "$(uname -s)" = Linux ] && [ -x "$exe" ] || return 0
+  for h in 128 1024; do
+    [ "$(ulimit -Hn)" = unlimited ] || [ "$(ulimit -Hn)" -ge $h ] || continue
+    want=0; [ -n "$NATIVE_OPT" ] && want=1; [ "$want$REAL" = 11 ] && want=$((h / 64))
+    n=$((n+1))
+    ( ulimit -Sn $h && ulimit -Hn $h && exec "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 --env EXPECT=$want --env NO_DESCRIPTORS=1 "$exe" ) \
+      > "$OUT/mem-backings-$h.out" 2>&1; rc=$?
+    [ $rc = 0 ] || { echo "FAIL mem-backings with $h descriptors: exit $rc: $(tail -1 "$OUT/mem-backings-$h.out")"; fail=$((fail+1)); }
+  done
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$MACHO_RUN_ONLY" ] && ! [[ $id =~ $MACHO_RUN_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
 done
 if [ -z "$MACHO_RUN_ONLY" ] || [[ fork-symbols =~ $MACHO_RUN_ONLY ]]; then fork_symbols_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ exec-e2big =~ $MACHO_RUN_ONLY ]]; then exec_stack_check; fi
+if [ -z "$MACHO_RUN_ONLY" ] || [[ mem-backings =~ $MACHO_RUN_ONLY ]]; then backings_check; fi
 if [ -z "$MACHO_RUN_ONLY" ] || [[ thr-parallel =~ $MACHO_RUN_ONLY ]]; then parallel_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ thr-cxx =~ $MACHO_RUN_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ dlfcn =~ $MACHO_RUN_ONLY ]]; then dlfcn_check; fi

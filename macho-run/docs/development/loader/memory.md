@@ -102,7 +102,10 @@ instructions later.
 ## Native mode
 
 Writable memory comes from memfds that the loader and the native helper both map.  
-Many mappings share one large sparse memfd, because each separate one needs a descriptor.
+Many mappings share one large sparse memfd, because each separate one needs a descriptor.  
+With real threads, new mappings take turns between up to 16 of them (`arenas`), because the kernel locks a memfd  
+for each page that is written the first time. The loader opens the next one when its turn comes, and uses fewer  
+with a low limit for descriptors.
 
 Read-only file mappings, such as the code of dylibs, come directly from the file.  
 `promote` copies a page into shared memory when something is about to write to it.  

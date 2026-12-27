@@ -301,7 +301,7 @@ void NativeCpu::joinParent(Vfork& v) {
   parent.sock = v.childSock;
   parent.count = v.count;
   parent.seen = 0;
-  arena.reset(); // the parent gives out its free part
+  arenas.clear(); // the parent gives out their free parts
 }
 
 // A fork in the child of vfork has made this process: it has memory of its own.
