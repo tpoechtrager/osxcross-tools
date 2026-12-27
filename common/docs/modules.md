@@ -165,6 +165,17 @@ For compiled asset catalogs (`Assets.car`):
 | `car-format.h` | The numbers and sizes of the format that the writer and the reader share |
 | `car-names.h` | The normalization and the identifiers of asset names |
 
+For the images that catalogs are made of:
+
+| Header | Contents |
+|---|---|
+| `bitmap.h` | `Bitmap`, the decoded pixels, and the limits of images |
+| `png.h` | PNG decoder for every color type, depth and interlacing, and an 8-bit encoder |
+| `jpeg-info.h` | Size, components, orientation and profile of a JPEG file, without decoding it |
+| `exif.h` | The orientation in Exif data |
+| `color-profile.h` | ICC matrix profiles and the PNG color chunks, converted to sRGB |
+| `bitmap-ops.h` | Scaling down, gray to color and premultiplied 8-bit pixels |
+
 **`extract/`** writes the files of an archive into a directory:
 
 - `Extractor` checks names, existing files, links and limits. It does not know the format of the archive.
