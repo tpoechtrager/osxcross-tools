@@ -1633,6 +1633,7 @@ struct Planner {
     Step &step =
         addStep("Ld", getTitlePath(output) + " normal" +
                           (single ? "" : " " + arch));
+    step.mappedDependencies = getOwnProductPaths();
     std::vector<std::string> &c = step.command;
     c = linker.command;
 
@@ -2336,6 +2337,24 @@ struct Planner {
   std::string getModuleMapPath(const std::string &setting) const {
     const std::string file = table.get(setting);
     return file.empty() ? file : getSourcePath(file);
+  }
+
+  // The product of the target, as a linker finds it. Code that imports the
+  // module of its own target makes the linker read it.
+  std::vector<std::string> getOwnProductPaths() const {
+    std::vector<std::string> paths;
+    const std::string wrapper = table.get("WRAPPER_NAME");
+
+    for (const char *setting : {"BUILT_PRODUCTS_DIR", "TARGET_BUILD_DIR"}) {
+      const std::string dir = table.get(setting);
+      paths.push_back(util::joinPath(dir, table.get("EXECUTABLE_PATH")));
+
+      if (!wrapper.empty())
+        paths.push_back(util::joinPath(util::joinPath(dir, wrapper),
+                                       table.get("EXECUTABLE_NAME")));
+    }
+
+    return paths;
   }
 
   // A script phase can write the module map of the project. No other step runs

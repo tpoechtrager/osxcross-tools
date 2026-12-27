@@ -67,7 +67,7 @@ std::string makeFakeToolchain() {
       "  *) echo \"error: $tool builds for macOS\"; exit 1 ;;\n"
       "  esac ;;\n"
       "esac\n"
-      "out=; dep=; src=\n"
+      "out=; dep=; src=; info=\n"
       "if [ \"$1\" = -E ] && [ -n \"$FAKE_NO_MACABI\" ]; then\n"
       "  case \"$*\" in *-macabi*) exit 1 ;; esac\n"
       "fi\n"
@@ -92,6 +92,7 @@ std::string makeFakeToolchain() {
       "  -o|-output) out=$2; shift ;;\n"
       "  -MF) dep=$2; shift ;;\n"
       "  -c) src=$2; shift ;;\n"
+      "  -dependency_info) info=$3 ;;\n"
       "  esac\n"
       "  shift\n"
       "done\n"
@@ -106,6 +107,10 @@ std::string makeFakeToolchain() {
       "    echo start >> \"$log.parallel\"\n"
       "    sleep \"$FAKE_SLEEP\"\n"
       "    echo end >> \"$log.parallel\"\n"
+      "  fi\n"
+      // A file that the linker read, as ld writes it.
+      "  if [ -n \"$info\" ] && [ -n \"$FAKE_LINK_INPUT\" ]; then\n"
+      "    printf '\\000ld\\000\\020%s\\000' \"$FAKE_LINK_INPUT\" > \"$info\"\n"
       "  fi\n"
       // What a link writes, for a test that reads the product.
       "  if [ -z \"$src\" ] && [ -n \"$FAKE_LINKED\" ]; then\n"

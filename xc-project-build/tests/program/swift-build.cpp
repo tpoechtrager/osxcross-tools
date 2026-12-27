@@ -887,6 +887,16 @@ TEST("the interfaces of a mixed framework are checked with its Swift header") {
   }
 }
 
+TEST("a link that reads the product of its own target runs once") {
+  // Code that imports the private module of its own framework has the linker
+  // read the framework.
+  const std::string dir = harness::copyProject("swift-mixed");
+  const Args env = {"FAKE_LINK_INPUT=" + dir +
+                    "/build/Debug/Fw.framework/Fw"};
+  REQUIRE(build(dir, "Fw", DebugArm64, env).exitCode == 0);
+  CHECK(!hasSteps(build(dir, "Fw", DebugArm64, env).out));
+}
+
 TEST("the overlay has the headers of the targets that are built") {
   // A second target makes a product of the same name, as targets for other
   // platforms do; with -sdk they all share a products directory.

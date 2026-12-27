@@ -38,6 +38,8 @@ namespace harness {
 //   FAKE_NO_MACABI=1      preprocessing for a macabi target fails
 //   FAKE_LINKED=<file>    a link of clang, libtool and lipo copy the file to
 //                         their output
+//   FAKE_LINK_INPUT=<file>  a link of clang names the file in its
+//                           -dependency_info file as one that it read
 //
 // Returns the bin directory.
 std::string makeFakeToolchain();
