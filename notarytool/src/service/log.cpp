@@ -13,6 +13,8 @@
 
 #include "service/log.h"
 
+#include <algorithm>
+
 #include "common/base/util/text.h"
 
 namespace service {
@@ -29,11 +31,23 @@ void Log::protect(const std::string &secret) {
 }
 
 std::string Log::clean(const std::string &text) const {
-  std::string result = text;
+  std::string result;
+  size_t end = 0; // of the secret that is left out
 
-  for (const std::string &secret : secrets) {
-    for (size_t at = 0; (at = result.find(secret, at)) != std::string::npos;)
-      result.replace(at, secret.size(), "[hidden]");
+  // Every position of the text is looked at, also those in a secret: another
+  // one may start there and end later.
+  for (size_t i = 0; i < text.size(); ++i) {
+    const bool hidden = i < end;
+
+    for (const std::string &secret : secrets) {
+      if (text.compare(i, secret.size(), secret) == 0)
+        end = std::max(end, i + secret.size());
+    }
+
+    if (i >= end)
+      result += text[i];
+    else if (!hidden)
+      result += "[hidden]";
   }
 
   result = util::escape(util::trimSpace(result));

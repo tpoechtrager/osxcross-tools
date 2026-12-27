@@ -130,6 +130,7 @@ TEST("a new submission is asked for only once") {
       {"redirect", "answered with a redirect, which is not followed"},
       {"broken", "the answer does not have the documented form"},
       {"empty", "the answer does not have the documented form"},
+      {"shortkey", "the answer does not have the documented form"},
       {"bucket", "names the storage 'EXAMPLE-BUCKET', which this program does "
                  "not know. Nothing was uploaded. The submission 2efe2717-"},
   };

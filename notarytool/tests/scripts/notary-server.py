@@ -47,7 +47,8 @@
 #   huge         200 with an endless body
 #
 # Of "status": pending, accepted (the same as ok), invalid, rejected, other.
-# Of "submit": bucket (a bucket with another name).
+# Of "submit": bucket (a bucket with another name), shortkey (credentials of a
+# few letters, which are in many other texts).
 # Of "logs": http (an address without TLS).
 # Of "upload": cut (closes the connection after a part of the file).
 # Of "logfile": expired (403 as S3 does for an old address).
@@ -309,6 +310,8 @@ class Server:
         attributes = dict(self.credentials, object=OBJECT, bucket=BUCKET)
         if answer == "bucket":
             attributes["bucket"] = "EXAMPLE-BUCKET"
+        if answer == "shortkey":
+            attributes["awsSecretAccessKey"] = "e"
         return {"data": {"attributes": attributes, "id": ID,
                          "type": "newSubmissions"}, "meta": {}}
 

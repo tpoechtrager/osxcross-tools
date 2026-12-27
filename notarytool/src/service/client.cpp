@@ -31,6 +31,16 @@ constexpr int Attempts = 3;
 // A command does not wait longer than this for another attempt.
 constexpr int MaxDelay = 30;
 constexpr size_t MaxRequestIDSize = 64;
+constexpr size_t MinSecretSize = 16;
+
+// Whether the text can be a part of the credentials that S3 takes. The
+// shortest one, the identifier of the key, has at least 16 characters. A text
+// of a few letters would be hidden everywhere in the messages.
+bool isCredential(const std::string &text) {
+  return text.size() >= MinSecretSize &&
+         std::all_of(text.begin(), text.end(),
+                     [](char c) { return c > 0x20 && c < 0x7f; });
+}
 
 // Reads an element of "data".
 bool readSubmission(const json::Value &data, Submission &submission) {
@@ -293,7 +303,7 @@ bool Client::createSubmission(const std::string &name,
   for (const std::string *secret :
        {&ticket.credentials.accessKeyID, &ticket.credentials.secretAccessKey,
         &ticket.credentials.sessionToken}) {
-    if (secret->empty())
+    if (!isCredential(*secret))
       return setInvalidAnswer(failure);
 
     log.protect(*secret);
@@ -334,7 +344,10 @@ bool Client::getLogAddress(const std::string &id, http::URL &address,
   if (!http::parseURL(text, address) || !address.secure)
     return setInvalidAnswer(failure);
 
-  log.protect(address.path);
+  // A shorter one has no signature.
+  if (address.path.size() >= MinSecretSize)
+    log.protect(address.path);
+
   return true;
 }
 
