@@ -556,6 +556,15 @@ TEST("what an APFS volume cannot store") {
 
   little.metadataLimit = 200000;
   CHECK_CONTAINS(refusal(many, little), "bytes of memory");
+
+  // Of 380000 bytes of values the caller has a copy, too, and the records and
+  // the nodes are two more.
+  little.metadataLimit = 1500000;
+  CHECK_CONTAINS(refusal(many, little), "bytes of memory");
+  little.metadataLimit = 2000000;
+  VolumeWriter writer;
+  std::string error;
+  CHECK(writer.prepare(many.entries, little, error));
 }
 
 TEST("an empty APFS volume and one with many files") {

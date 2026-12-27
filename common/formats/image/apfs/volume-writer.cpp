@@ -73,6 +73,12 @@ const size_t VolumeNameSize = 256;
 
 // The bytes that a record takes in memory besides its key and value.
 const uint64_t RecordOverhead = 128;
+// What a map or set takes for one element besides the element.
+const uint64_t NodeOverhead = 32;
+// The metadata limit counts bytes of names and values that are kept twice: the
+// caller keeps them as long as the writer keeps its copy. The records and the
+// nodes, which are further copies, are counted on their own.
+const uint64_t InputCopies = 2;
 
 uint64_t blocksOf(uint64_t size) {
   return size / WriterBlockSize + (size % WriterBlockSize != 0);
@@ -252,10 +258,13 @@ private:
   bool limited;
 };
 
-// The memory that an entry takes besides its attributes.
+// The memory that an entry takes besides its attributes, with what the writer
+// makes for it: an object and two numbers.
 uint64_t getEntryBytes(const VolumeInputEntry &entry) {
-  return sizeof(VolumeInputEntry) + sizeof(Object) + entry.name.size() +
-         entry.target.size() + entry.finderInfo.size();
+  return sizeof(VolumeInputEntry) + sizeof(Object) +
+         sizeof(size_t) + sizeof(uint64_t) +
+         InputCopies * (entry.name.size() + entry.target.size() +
+                        entry.finderInfo.size());
 }
 
 // Adds the sorted records, which are released as they go.
@@ -337,7 +346,9 @@ struct VolumeWriter::Impl {
         dataBlocks(0), fsNodes(0), extentNodes(0), mapNodes(0) {}
 
   std::string getPath(size_t entry) const;
-  bool checkEntries(std::string &error) const;
+  bool checkEntries(std::string &error);
+  // Counts bytes before they are allocated.
+  bool count(uint64_t bytes, std::string &error);
   bool checkNames(std::string &error) const;
   bool checkAttributes(size_t entry, std::string &error) const;
   bool addObjects(std::string &error);
@@ -367,8 +378,8 @@ struct VolumeWriter::Impl {
   uint64_t folders;
   uint64_t symlinks;
   uint64_t nextInodeId;
-  // What the metadata limit counts: the entries with their attributes, the
-  // records and the nodes of the trees.
+  // What the metadata limit counts, together with the records and the nodes of
+  // the trees: the entries with their attributes.
   uint64_t memory;
   uint64_t recordBytes;
   uint64_t dataBlocks;
@@ -389,7 +400,15 @@ std::string VolumeWriter::Impl::getPath(size_t entry) const {
   return path.empty() ? "/" : path;
 }
 
-bool VolumeWriter::Impl::checkEntries(std::string &error) const {
+bool VolumeWriter::Impl::count(uint64_t bytes, std::string &error) {
+  if (bytes > settings->metadataLimit - memory)
+    return checkMetadataLimit(UINT64_MAX, settings->metadataLimit, error);
+
+  memory += bytes;
+  return true;
+}
+
+bool VolumeWriter::Impl::checkEntries(std::string &error) {
   const std::vector<VolumeInputEntry> &list = *entries;
 
   if (list.empty() || list[0].type != VOLUME_FOLDER) {
@@ -406,6 +425,16 @@ bool VolumeWriter::Impl::checkEntries(std::string &error) const {
 
   for (size_t i = 0; i < list.size(); ++i) {
     const VolumeInputEntry &entry = list[i];
+
+    if (!count(getEntryBytes(entry), error))
+      return false;
+
+    for (const VolumeInputAttribute &attribute : entry.attributes) {
+      if (!count(sizeof(VolumeInputAttribute) +
+                     InputCopies * attribute.name.size(),
+                 error))
+        return false;
+    }
 
     if (i > 0) {
       if (entry.parent >= i || list[entry.parent].type != VOLUME_FOLDER) {
@@ -461,12 +490,19 @@ bool VolumeWriter::Impl::checkEntries(std::string &error) const {
 bool VolumeWriter::Impl::checkNames(std::string &error) const {
   const std::vector<VolumeInputEntry> &list = *entries;
   std::map<std::pair<size_t, std::u32string>, size_t> names;
+  // Of the map, which is gone when the function ends.
+  uint64_t bytes = 0;
 
   for (size_t i = 1; i < list.size(); ++i) {
+    std::u32string key = getNameKey(list[i].name, settings->caseSensitive);
+    bytes += NodeOverhead + sizeof(*names.begin()) +
+             key.size() * sizeof(char32_t);
+
+    if (bytes > settings->metadataLimit - memory)
+      return checkMetadataLimit(UINT64_MAX, settings->metadataLimit, error);
+
     const auto inserted = names.insert(std::make_pair(
-        std::make_pair(list[i].parent,
-                       getNameKey(list[i].name, settings->caseSensitive)),
-        i));
+        std::make_pair(list[i].parent, std::move(key)), i));
 
     if (!inserted.second) {
       error = getPath(inserted.first->second) + " and " + getPath(i) +
@@ -516,6 +552,15 @@ bool VolumeWriter::Impl::checkAttributes(size_t index,
 // their streams.
 bool VolumeWriter::Impl::addAttributes(Object &object, std::string &error) {
   const VolumeInputEntry &entry = (*entries)[object.entry];
+  const size_t expected = entry.attributes.size() +
+                          !entry.finderInfo.empty() +
+                          (entry.resourceFork != nullptr) +
+                          (entry.type == VOLUME_SYMLINK);
+
+  // Their names and values are counted below, before they are read.
+  if (!count(expected * sizeof(Attribute), error))
+    return false;
+
   const auto add = [&object](
                        const std::string &name,
                        const std::shared_ptr<const archive::Source> &source,
@@ -550,10 +595,9 @@ bool VolumeWriter::Impl::addAttributes(Object &object, std::string &error) {
     // A resource fork is a data stream whatever its size.
     const bool read = attribute.source && attribute.name != ResourceForkName &&
                       attribute.size <= MaxEmbeddedAttributeBytes;
-    memory += sizeof(Attribute) + attribute.name.size() +
-              (read ? attribute.size : attribute.value.size());
+    const uint64_t kept = read ? attribute.size : attribute.value.size();
 
-    if (!checkMetadataLimit(memory, settings->metadataLimit, error))
+    if (!count(attribute.name.size() + InputCopies * kept, error))
       return false;
 
     if (!read)
@@ -582,11 +626,6 @@ bool VolumeWriter::Impl::addObjects(std::string &error) {
   siblings.assign(list.size(), 0);
 
   for (size_t i = 0; i < list.size(); ++i) {
-    memory += getEntryBytes(list[i]);
-
-    if (!checkMetadataLimit(memory, settings->metadataLimit, error))
-      return false;
-
     if (i > 0)
       ++objects[objectOf[list[i].parent]].children;
 
@@ -811,7 +850,7 @@ void VolumeWriter::Impl::addObjectRecords(Records &records,
 bool VolumeWriter::Impl::makeTrees(uint64_t dataBlock, BTreeWriter &fsTree,
                                    BTreeWriter &extentTree,
                                    std::string &error) {
-  // addObjects() keeps 'memory' within the limit.
+  // count() keeps 'memory' within the limit.
   Records records(settings->metadataLimit - memory);
   addEntryRecord(records, RootParentId, "root", RootInode, TYPE_DIRECTORY, 0);
   addEntryRecord(records, RootParentId, "private-dir", PrivateFolderId,
@@ -925,6 +964,7 @@ bool VolumeWriter::prepare(const std::vector<VolumeInputEntry> &entries,
   impl.reset(new Impl);
   impl->entries = &entries;
   impl->settings = &settings;
+  impl->memory = 0;
 
   if (!impl->checkEntries(error) || !impl->addObjects(error) ||
       !impl->addStreams(error))
