@@ -48,9 +48,11 @@ An Apple ID with a password and the profiles of a keychain do not work here. The
 
 First check the software, then submit an archive of it:
 
+`$ISSUER` in the commands is the issuer ID that App Store Connect shows with the keys of a team.
+
 ```sh
 notarytool check Example.app
-notarytool submit Example.zip --wait --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer <uuid>
+notarytool submit Example.zip --wait --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer "$ISSUER"
 ```
 
 `submit` takes ZIP archives, disk images and signed installer packages up to 5 GiB. It looks only at the format of the  
@@ -94,9 +96,11 @@ supported here.
 
 ## Looking at submissions
 
+`$ID` is the `id` that `submit` printed.
+
 ```sh
-notarytool history --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer <uuid>
-notarytool info <submission-id> --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer <uuid>
+notarytool history --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer "$ISSUER"
+notarytool info "$ID" --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer "$ISSUER"
 ```
 
 `history` lists the last 100 submissions of the team. `info` shows one of them:
@@ -112,7 +116,7 @@ Successfully received submission info
 ## Waiting
 
 ```sh
-notarytool wait <submission-id> --timeout 30m --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer <uuid>
+notarytool wait "$ID" --timeout 30m --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer "$ISSUER"
 ```
 
 `wait` asks for the status every 5 to 30 seconds until Apple has processed the submission. It goes on after failures  
@@ -125,11 +129,11 @@ server, which has its own limits.
 ## The log
 
 ```sh
-notarytool log <submission-id> [<file>] --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer <uuid>
+notarytool log "$ID" log.json --key AuthKey_2X9R4HXF34.p8 --key-id 2X9R4HXF34 --issuer "$ISSUER"
 ```
 
 Apple's log is JSON. Its list `issues` has the reasons if the submission was not accepted, and may have warnings if it was.  
-Without a file name, `log` prints it. `check` finds many of these [problems](check.md#rules) before you submit.
+`log` writes it to the file named after the ID. Without a file name, it prints it. `check` finds many of these [problems](check.md#rules) before you submit.
 
 ## Options
 
