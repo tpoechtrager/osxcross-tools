@@ -237,7 +237,7 @@ TEST("a step does not take the output of another one for its own") {
   // Directories have no content of their own.
   plan::Step first = makeStep("first", "");
   first.kind = "MkDir";
-  first.command[2] += "; mkdir -p d";
+  first.command = {"/bin/mkdir", "-p", dir + "/d"};
   first.outputs = {dir + "/d"};
   plan::Step second = first;
   second.title = "second";
