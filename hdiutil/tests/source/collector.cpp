@@ -169,7 +169,8 @@ TEST("times keep their nanoseconds up to the latest time") {
   setTime(dir + "/a", 999999999, 750000000);
   setTime(dir + "/b", 1000000000, 123456789);
   setTime(dir + "/c", 1000000001, 5);
-  setTime(dir + "/d", -1, 500000000);
+  // Not -1: FreeBSD takes it as "keep the time".
+  setTime(dir + "/d", -2, 500000000);
   platform::TreeEntry entry;
   REQUIRE(platform::getTreeEntry(dir + "/a", false, entry));
 
@@ -190,6 +191,6 @@ TEST("times keep their nanoseconds up to the latest time") {
   CHECK_EQ(list[2].modificationNanoseconds, 0u);
   CHECK_EQ(list[3].modificationTime, 1000000000);
   CHECK_EQ(list[3].modificationNanoseconds, 0u);
-  CHECK_EQ(list[4].modificationTime, -1);
+  CHECK_EQ(list[4].modificationTime, -2);
   CHECK_EQ(list[4].modificationNanoseconds, 500000000u);
 }
