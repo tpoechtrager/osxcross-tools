@@ -2226,6 +2226,19 @@ int64_t NetCall::doGetAddrInfo() {
       hints.ai_flags |= AI_V4MAPPED;
     }
 #endif
+
+    // AI_ADDRCONFIG does not apply to a numeric address on macOS. glibc fails for it on a host that has only the
+    // loopback interface.
+    in_addr numeric4;
+    in6_addr numeric6;
+    bool mapped = false;
+#ifdef AI_V4MAPPED
+    mapped = hints.ai_flags & AI_V4MAPPED;
+#endif
+    if (hasNode && ((inet_pton(AF_INET, node.c_str(), &numeric4) == 1 && (fam != AF_INET6 || mapped)) ||
+                    (inet_pton(AF_INET6, node.c_str(), &numeric6) == 1 && fam != AF_INET))) {
+      hints.ai_flags &= ~AI_ADDRCONFIG;
+    }
   }
 
   addrinfo* res = nullptr;

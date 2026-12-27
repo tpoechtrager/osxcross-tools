@@ -1734,6 +1734,19 @@ security_verify_check() {
     { echo "FAIL security-go: $(tail -1 "$OUT/security-go.err")"; cat "$OUT/security-go.diff"; fail=$((fail+1)); }
   kill "$pid"; wait "$pid" 2> /dev/null
 }
+# getaddrinfo on a host with only the loopback interface (selftest/net-offline.c), in a network namespace of its own.
+net_offline_check() {
+  local d="$OUT/net-offline"
+  if ! unshare -rn sh -c 'ip link set lo up' > /dev/null 2>&1; then
+    echo "SKIP net-offline: unshare -rn or ip does not work here"; return 0
+  fi
+  n=$((n+1))
+  [ "${MACHO_RUN_PREBUILT:-0}" = 1 ] || { rm -f "$d"; "$CLANG_REF" -O1 -fuse-ld="$LD" "$TS/net-offline.c" -o "$d" > "$d.ld.log" 2>&1; }
+  if [ ! -x "$d" ]; then echo "FAIL net-offline: does not build"; fail=$((fail+1)); return; fi
+  unshare -rn sh -c 'ip link set lo up && exec "$@"' sh "$MACHO_RUN_LOADER" $RUN_OPT "$d" > "$d.out" 2> "$d.err" &&
+    diff -q "$TS/net-offline.expected" "$d.out" > /dev/null ||
+    { echo "FAIL net-offline: $(tail -1 "$d.err")"; diff "$TS/net-offline.expected" "$d.out" | head; fail=$((fail+1)); }
+}
 # The functions that fork calls while it holds the locks of the C library must not call one that the program can replace
 # (memset, for example): the replacement could allocate and wait for a lock forever.
 fork_symbols_check() {
@@ -2145,6 +2158,9 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && os_version_check
 [ -z "$MACHO_RUN_ONLY" ] && system_version_check
 [ -z "$MACHO_RUN_ONLY" ] && framework_standin_check
+if [ "$MACHO_RUN_PLATFORM" = macos ] && { [ -z "$MACHO_RUN_ONLY" ] || [[ net-offline =~ $MACHO_RUN_ONLY ]]; }; then
+  net_offline_check
+fi
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))
