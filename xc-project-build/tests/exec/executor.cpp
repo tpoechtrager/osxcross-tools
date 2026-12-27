@@ -20,6 +20,8 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 #include "common/base/util/file.h"
 #include "exec/executor.h"
 #include "exec/state.h"
@@ -513,6 +515,33 @@ TEST("only the files of a Swift module are removed") {
   REQUIRE(util::makeSymlink("Other.swiftmodule", old));
   rename();
   CHECK(util::pathExists(dir + "/products/Other.swiftmodule/arm64"));
+}
+
+// Another target could still import the old module.
+TEST("a stale file that cannot be removed stops the build") {
+  if (geteuid() == 0)
+    SKIP("root can write everywhere");
+
+  const std::string dir = ut::tmpDir();
+  const std::string old = dir + "/P.app/old";
+  exec::Target target = makeTarget("t", {makeStep("a", "P.app/old/a")});
+  target.table.push("TARGET_BUILD_DIR", dir);
+  target.table.push("WRAPPER_NAME", "P.app");
+  runSteps({target});
+  target.steps = {makeStep("b", "P.app/b")};
+  REQUIRE(util::setMode(old, 0555));
+  std::ostringstream out;
+  const size_t failures =
+      exec::runBuild({target}, exec::Options(), out).size();
+  REQUIRE(util::setMode(old, 0755));
+  CHECK_EQ(failures, 1u);
+  CHECK_CONTAINS(out.str(),
+                 "error: unable to remove the stale file '" + old + "/a': ");
+  CHECK(!util::pathExists(dir + "/P.app/b"));
+
+  // The next build tries it again.
+  CHECK_EQ(runSteps({target}), "b\n");
+  CHECK(!util::pathExists(old + "/a"));
 }
 
 TEST("after a failure, only compiling goes on") {

@@ -431,7 +431,9 @@ public:
 
   std::vector<std::string> run() {
     makeGraph();
-    removeStaleFiles();
+
+    if (!removeStaleFiles())
+      return failures;
 
     for (size_t i = 0; i < nodes.size(); ++i) {
       if (!nodes[i].pending)
@@ -673,8 +675,9 @@ private:
   // Removes the files that an earlier build put into the bundle of a target,
   // or into the place where others find its Swift module, and that no step
   // makes any more, such as a resource that the project does not have now.
-  // Files that scripts write are left alone.
-  void removeStaleFiles() {
+  // Files that scripts write are left alone. False after an error: another
+  // target could use an old file that is still there.
+  bool removeStaleFiles() {
     std::set<std::string> current;
 
     for (const Node &node : nodes) {
@@ -709,6 +712,8 @@ private:
                     {table.get("BUILT_PRODUCTS_DIR"), table.get("OBJROOT")},
                     current, getModuleFiles(targets[t]));
     }
+
+    return failures.empty();
   }
 
   // Replaces the files that the state has for the key and removes the stale
@@ -728,10 +733,16 @@ private:
 
       setTargetRan(target, 0);
 
-      if (!util::removeTree(path))
+      if (!util::removeTree(path)) {
+        const std::string error =
+            "unable to remove the stale file '" + path +
+            "': " + platform::getErrorMessage(errno);
+        out << "error: " << error << std::endl;
+        failures.push_back(error);
         files.insert(output);
-      else if (!options.quiet)
+      } else if (!options.quiet) {
         out << "note: Removed stale file '" << path << "'" << std::endl;
+      }
 
       if (output.second)
         removeEmptyProject(path);
