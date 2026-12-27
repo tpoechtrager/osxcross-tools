@@ -90,18 +90,21 @@ struct Compiler {
       data.type = choice.entry->dataType.empty()
                       ? getDataType(choice.entry->filename)
                       : choice.entry->dataType;
-      if (!context.readFile(set, *choice.entry, data.data))
-        continue;
       // macOS before 10.11 has no data assets.
+      std::string looseName;
       if (context.isMac() && context.options.targetMajor == 10 &&
           context.options.targetMinor < 11) {
         const size_t dot = choice.entry->filename.rfind('.');
-        addLooseFile(context, set, *choice.entry,
-                     set.name + "." +
-                         (dot == std::string::npos
-                              ? std::string()
-                              : choice.entry->filename.substr(dot + 1)),
-                     data.data, loose);
+        looseName = set.name + "." +
+                    (dot == std::string::npos
+                         ? std::string()
+                         : choice.entry->filename.substr(dot + 1));
+        context.looseNames.insert(looseName);
+      }
+      if (!context.readFile(set, *choice.entry, data.data))
+        continue;
+      if (!looseName.empty()) {
+        addLooseFile(context, set, *choice.entry, looseName, data.data, loose);
         continue;
       }
       std::string error;
@@ -208,6 +211,8 @@ void compileCatalogs(const program::Options &options,
   }
 
   compilation.loose = std::move(compiler.loose);
+  compilation.looseNames.assign(context.looseNames.begin(),
+                                context.looseNames.end());
 
   if (context.omitted)
     report.notice("", std::to_string(context.omitted) +

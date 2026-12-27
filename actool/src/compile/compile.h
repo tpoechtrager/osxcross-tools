@@ -30,10 +30,14 @@ namespace compile {
 struct LooseFile {
   std::string name;
   util::Bytes data;
+  std::string source; // the file name in the set
 };
 
 struct Compilation {
   std::vector<LooseFile> loose;
+  // The names of all files next to Assets.car that the catalogs ask for, also
+  // of those that could not be made.
+  std::vector<std::string> looseNames;
   // Assets.car; empty if no set has anything for the platform.
   util::Bytes car;
   plist::Value partialPlist = plist::makeDict();

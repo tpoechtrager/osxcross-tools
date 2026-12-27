@@ -204,8 +204,9 @@ void compileAndWrite(Options &options, report::Report &report,
 
   if (report.failed()) {
     written.clear();
-    for (const compile::LooseFile &file : compilation.loose)
-      paths.push_back(util::joinPath(directory, file.name));
+    for (const std::string &name : compilation.looseNames)
+      if (name.find('/') == std::string::npos)
+        paths.push_back(util::joinPath(directory, name));
     if (!dependencies.empty())
       paths.push_back(dependencies);
     publisher.removeStale(paths);

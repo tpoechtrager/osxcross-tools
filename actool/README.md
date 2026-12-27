@@ -23,18 +23,23 @@ mkdir -p out
 `--platform` is `macosx`, `iphoneos` or `iphonesimulator`. The directory of `--compile` must exist.  
 For Mac Catalyst, use `--platform macosx --ui-framework-family uikit`.
 
+The other options of Apple's actool that are taken are `--target-device`, `--export-dependency-info`,  
+`--output-format`, `--warnings` and `--version`. `--product-type`, which Xcode passes in every call,  
+`--compress-pngs`, `--development-region`, `--enable-on-demand-resources`, `--bundle-identifier`,  
+`--errors` and `--notices` are accepted and have no effect. Any other option is an error.
+
 ## Differences from Apple's actool
 
 - A run writes all of its files or none. After an error, the files of an earlier run at the output  
-  paths are removed, so that they are not taken for new ones.
+  paths are removed, so that they are not taken for new ones. The files next to `Assets.car` are  
+  removed only if the run read the catalogs.
 - `--platform` and `--minimum-deployment-target` are required, and a missing catalog is an error.
 - Files that old systems load from the app and not from `Assets.car` are written next to it, as  
   Apple's actool does: data sets for macOS before 10.11 and JPEG images before 10.10. For sets  
   in a group with a namespace this is not supported yet.
 - Content that is not supported is an error. With `--skip-unsupported` (extension) it is left out  
   and named, and the number of left out items is given.
-- A target device that no entry of the platform can have, such as `mac` for `iphoneos`, is an  
-  error.
+- Target devices none of which the platform has, such as `mac` for `iphoneos`, are an error.
 - The same input gives the same bytes. `Assets.car` has no time stamp.
 - Images are stored as they are or compressed with gzip, one by one. Apple's actool packs small  
   images into atlases and uses its own compressions.
@@ -44,7 +49,8 @@ For Mac Catalyst, use `--platform macosx --ui-framework-family uikit`.
   sRGB copy and keeps 16 bits. A 16-bit image gives a warning.
 - "Preserve vector data" is not recorded.
 - A JPEG file is stored unchanged. Apple's actool reorders some of its markers.
-- Cap insets larger than the image are clipped, with a warning.
+- A center of the resizing that does not fit is made smaller, with a warning. Cap insets that  
+  overlap are cut without one, as by Apple's actool.
 - ICC profiles with lookup tables are refused.
 - Where Apple's result changes from run to run (an entry with and without a language direction or  
   the sRGB gamut), the one without is used, with a warning.

@@ -599,12 +599,30 @@ std::vector<Choice> selectEntries(Context &context,
       // Left to right comes after right to left in the map and wins.
       copies[key] = choice.second;
     }
-    result.insert(copies.begin(), copies.end());
+    // An entry without a direction is that image already, one for Display P3
+    // with the sRGB copy that it gets.
+    for (const auto &copy : copies) {
+      image::CarKey key = copy.first;
+      key.erase(image::CAR_DIRECTION);
+      if (result.count(key))
+        continue;
+      if (!get(key, image::CAR_GAMUT)) {
+        set(key, image::CAR_GAMUT, 1);
+        if (result.count(key))
+          continue;
+      }
+      result.insert(copy);
+    }
   }
 
   std::vector<Choice> choices;
   for (const auto &choice : result)
     choices.push_back({choice.second, choice.first});
+  // The plainer entry gets a file name next to Assets.car first.
+  std::stable_sort(choices.begin(), choices.end(),
+                   [](const Choice &a, const Choice &b) {
+                     return a.key.size() < b.key.size();
+                   });
 
   const std::string type =
       catalogSet.type == resources::SET_COLOR   ? "color set"

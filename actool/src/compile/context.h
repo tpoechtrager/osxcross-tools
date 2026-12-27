@@ -16,6 +16,7 @@
 
 // What the parts of the compiler share.
 
+#include <set>
 #include <string>
 
 #include "common/formats/image/car.h"
@@ -40,6 +41,8 @@ struct Context {
   image::CarProfile profile;
   size_t bytesRead = 0;
   size_t omitted = 0; // what --skip-unsupported left out
+  // The files next to Assets.car that the sets ask for.
+  std::set<std::string> looseNames;
 
   // The file of an entry; says why not.
   bool readFile(const resources::CatalogSet &set,

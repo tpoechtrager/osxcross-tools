@@ -63,6 +63,8 @@ const Definition Definitions[] = {
     {"--development-region", IGNORED_VALUE, true},
     {"--enable-on-demand-resources", IGNORED_VALUE, true},
     {"--bundle-identifier", IGNORED_VALUE, true},
+    // Xcode passes it in every call.
+    {"--product-type", IGNORED_VALUE, true},
     {"--generate-swift-asset-symbols", NOT_YET, true},
     {"--generate-objc-asset-symbols", NOT_YET, true},
     {"--generate-asset-symbol-index", NOT_YET, true}};

@@ -83,17 +83,8 @@ bool Publisher::isSafe(const std::string &path) const {
 bool Publisher::checkDistinct(const std::vector<std::string> &paths,
                               report::Report &report) const {
   std::set<std::string> names;
-  std::set<Identity> files;
-
   for (const std::string &path : paths) {
-    if (isNull(path))
-      continue;
-    platform::FileInfo info;
-    const bool newName = names.insert(getRealOutput(path)).second;
-    const bool newFile =
-        !platform::getFileInfo(path, true, info) ||
-        files.insert(Identity(info.device, info.file)).second;
-    if (!newName || !newFile) {
+    if (!isNull(path) && !names.insert(getRealOutput(path)).second) {
       report.error("Two outputs are the file \"" + util::escape(path) +
                    "\".");
       return false;
@@ -143,12 +134,29 @@ bool Publisher::publish(const std::vector<File> &files,
     beforeCommit();
 
   platform::SignalBlock signals;
+  std::set<Identity> committed;
+  const auto rollBack = [&](size_t count) {
+    for (size_t j = 0; j < count; ++j)
+      platform::removeFile(written[j]);
+  };
   for (size_t i = 0; i < outputs.size(); ++i) {
+    // A file system can take two names for one, such as by ignoring case; the
+    // second file would replace the first. Hard links and symbolic links are
+    // replaced and are no such case.
+    platform::FileInfo info;
+    if (platform::getFileInfo(written[i], false, info) &&
+        committed.count(Identity(info.device, info.file))) {
+      rollBack(i);
+      report.error("The file system takes \"" + util::escape(written[i]) +
+                   "\" and another output for one file.");
+      return false;
+    }
     if (!outputs[i]->commit(error)) {
-      for (size_t j = 0; j < i; ++j)
-        platform::removeFile(written[j]);
+      rollBack(i);
       return fail(written[i]);
     }
+    if (platform::getFileInfo(written[i], false, info))
+      committed.insert(Identity(info.device, info.file));
   }
 
   return true;

@@ -164,10 +164,8 @@ struct Image {
       return;
     }
 
-    // macOS before 10.10 loads JPEG only from a file of its own.
-    if (context.isMac() && context.options.targetMajor == 10 &&
-        context.options.targetMinor < 10 && !entry.hasResizing) {
-      addLoose(choice, data);
+    if (isLooseJpeg(entry)) {
+      addLooseFile(context, set, entry, getLooseName(choice), data, loose);
       return;
     }
 
@@ -186,19 +184,33 @@ struct Image {
           error);
   }
 
-  void addLoose(const Choice &choice, util::Bytes &data) {
+  std::string getLooseName(const Choice &choice) const {
     const auto scale = choice.key.find(image::CAR_SCALE);
-    const std::string name =
-        set.name +
-        (scale != choice.key.end() && scale->second > 1
-             ? "@" + std::to_string(scale->second) + "x"
-             : std::string()) +
-        ".jpg";
-    addLooseFile(context, set, *choice.entry, name, data, loose);
+    return set.name +
+           (scale != choice.key.end() && scale->second > 1
+                ? "@" + std::to_string(scale->second) + "x"
+                : std::string()) +
+           ".jpg";
+  }
+
+  // macOS before 10.10 loads JPEG only from a file of its own.
+  bool isLooseJpeg(const CatalogEntry &entry) const {
+    return context.isMac() && context.options.targetMajor == 10 &&
+           context.options.targetMinor < 10 && !entry.hasResizing;
   }
 
   void add(const Choice &choice, image::ColorTarget target) {
     const CatalogEntry &entry = *choice.entry;
+    // A run that fails removes the file of an earlier one, so the name is
+    // noted before the file is read.
+    const size_t dot = entry.filename.rfind('.');
+    if (dot != std::string::npos && isLooseJpeg(entry)) {
+      const std::string extension =
+          util::asciiLower(entry.filename.substr(dot + 1));
+      if (extension == "jpg" || extension == "jpeg")
+        context.looseNames.insert(getLooseName(choice));
+    }
+
     util::Bytes data;
     if (!context.readFile(set, entry, data))
       return;
@@ -219,17 +231,26 @@ struct Image {
 bool addLooseFile(Context &context, const CatalogSet &set,
                   const CatalogEntry &entry, const std::string &name,
                   util::Bytes &data, std::vector<LooseFile> &loose) {
-  bool taken = name.find('/') != std::string::npos;
-  for (const LooseFile &file : loose)
-    taken = taken || file.name == name;
-  if (taken) {
-    context.unsupported(set, "The file \"" + util::escape(entry.filename) +
-                                 "\" of \"" + util::escape(set.name) +
-                                 "\" cannot be written next to Assets.car "
-                                 "as \"" + util::escape(name) + "\".");
+  const std::string refusal =
+      "The file \"" + util::escape(entry.filename) + "\" of \"" +
+      util::escape(set.name) + "\" cannot be written next to Assets.car as \"" +
+      util::escape(name) + "\"";
+  if (name.find('/') != std::string::npos) {
+    context.unsupported(set, refusal + ".");
     return false;
   }
-  loose.push_back({name, std::move(data)});
+  for (const LooseFile &file : loose) {
+    if (file.name != name)
+      continue;
+    // As the copies of an entry without a direction or for sRGB.
+    if (file.data == data)
+      return true;
+    context.unsupported(set, refusal + ", which has the file \"" +
+                                 util::escape(file.source) + "\".");
+    return false;
+  }
+  context.looseNames.insert(name);
+  loose.push_back({name, std::move(data), entry.filename});
   return true;
 }
 
@@ -243,9 +264,16 @@ size_t addImages(Context &context, image::CarWriter &writer,
                 "\" asks for lossy compression; its images are stored "
                 "without loss.");
 
+  // The copy for macOS before 10.12 has the direction 0.
+  const auto withoutZero = [](image::CarKey key) {
+    const auto direction = key.find(image::CAR_DIRECTION);
+    if (direction != key.end() && !direction->second)
+      key.erase(direction);
+    return key;
+  };
   std::set<image::CarKey> keys;
   for (const Choice &choice : choices)
-    keys.insert(choice.key);
+    keys.insert(withoutZero(choice.key));
 
   for (const Choice &choice : choices) {
     // Catalyst has no gamut, so its Display P3 images are converted.
@@ -256,7 +284,7 @@ size_t addImages(Context &context, image::CarWriter &writer,
 
     // An image for Display P3 only has a copy in sRGB, too.
     image::CarKey plain = choice.key;
-    if (plain.erase(image::CAR_GAMUT) && !keys.count(plain))
+    if (plain.erase(image::CAR_GAMUT) && !keys.count(withoutZero(plain)))
       images.add({choice.entry, plain}, image::TARGET_SRGB);
   }
 

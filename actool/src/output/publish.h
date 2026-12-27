@@ -38,8 +38,9 @@ public:
   Publisher(const std::vector<std::string> &catalogs,
             const std::vector<std::string> &inputs);
 
-  // Whether two of 'paths' are one file; says which. /dev/null may be given
-  // more than once.
+  // Whether two of 'paths' name one file; says which. Names that only the file
+  // system takes for one are found by publish(). /dev/null may be given more
+  // than once.
   bool checkDistinct(const std::vector<std::string> &paths,
                      report::Report &report) const;
 
