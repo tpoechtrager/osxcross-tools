@@ -31,15 +31,20 @@ namespace service {
 // S3 takes no more in one request.
 constexpr uint64_t MaxUploadSize = uint64_t(5) << 30;
 
-// The SHA-256 of the whole file in hexadecimal.
-bool hashFile(const platform::FileReader &file, std::string &hash,
+struct FileState {
+  std::string hash;         // SHA-256 in hexadecimal
+  int64_t modificationTime; // as in platform::FileInfo
+};
+
+// Reads the whole file. It is an error if the file changes meanwhile.
+bool hashFile(const platform::FileReader &file, FileState &state,
               std::string &error);
 
-// 'hash' is that of hashFile(). A file that has changed since then is not
-// accepted. 'accelerated' selects the address for S3 Transfer Acceleration.
-// 'onProgress' gets the number of bytes that were sent; it starts again at 0
-// after a temporary failure.
-bool upload(const platform::FileReader &file, const std::string &hash,
+// 'state' is that of hashFile(). The upload of a file that has changed since
+// then, also in its size, is not completed. 'accelerated' selects the address
+// for S3 Transfer Acceleration. 'onProgress' gets the number of bytes that were
+// sent; it starts again at 0 after a temporary failure.
+bool upload(const platform::FileReader &file, const FileState &state,
             const UploadTicket &ticket, bool accelerated, Clock &clock,
             const Log &log, const std::function<void(uint64_t)> &onProgress,
             Failure &failure);

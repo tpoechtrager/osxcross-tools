@@ -38,6 +38,7 @@ constexpr int TimeoutSeconds = 12 * 60 * 60; // the credentials end then
 // S3 may need some time after the last byte of a large file.
 constexpr int StallSeconds = 5 * 60;
 constexpr size_t BufferSize = 1 << 20;
+const char *const ChangedText = "the file was changed during the upload";
 
 std::string finish(crypto::Hasher &hasher) {
   util::Bytes digest(crypto::getDigestSize(hasher.getAlgorithm()));
@@ -45,12 +46,19 @@ std::string finish(crypto::Hasher &hasher) {
   return util::toHex(digest);
 }
 
+// Whether the file still has the size of the open file and this time.
+bool isUnchanged(const platform::FileReader &file, int64_t modificationTime) {
+  platform::FileInfo info;
+  return file.getInfo(info) && info.size == file.getSize() &&
+         info.modificationTime == modificationTime;
+}
+
 // The file while it is sent.
 class FileBody : public http::BodySource {
 public:
-  FileBody(const platform::FileReader &file, const std::string &hash,
+  FileBody(const platform::FileReader &file, const FileState &state,
            const std::function<void(uint64_t)> &onProgress)
-      : file(file), hash(hash), onProgress(onProgress),
+      : file(file), state(state), onProgress(onProgress),
         hasher(crypto::getBackend().createHasher(crypto::SHA256)), offset(0) {}
 
   bool read(char *buffer, size_t size, size_t &count,
@@ -68,9 +76,11 @@ public:
     offset += count;
 
     // Without its last bytes, the request has no effect.
-    if (count < size || (count > 0 && offset == file.getSize() &&
-                         finish(*hasher) != hash)) {
-      error = failure = "the file was changed during the upload";
+    if (count < size ||
+        (count > 0 && offset == file.getSize() &&
+         (finish(*hasher) != state.hash ||
+          !isUnchanged(file, state.modificationTime)))) {
+      error = failure = ChangedText;
       return false;
     }
 
@@ -83,7 +93,7 @@ public:
 
 private:
   const platform::FileReader &file;
-  const std::string &hash;
+  const FileState &state;
   const std::function<void(uint64_t)> &onProgress;
   std::unique_ptr<crypto::Hasher> hasher;
   uint64_t offset;
@@ -122,8 +132,16 @@ void explain(const http::Response &response, const std::string &host,
 
 } // unnamed namespace
 
-bool hashFile(const platform::FileReader &file, std::string &hash,
+bool hashFile(const platform::FileReader &file, FileState &state,
               std::string &error) {
+  platform::FileInfo info;
+
+  if (!file.getInfo(info)) {
+    error = platform::getErrorMessage(errno);
+    return false;
+  }
+
+  state.modificationTime = info.modificationTime;
   const std::unique_ptr<crypto::Hasher> hasher =
       crypto::getBackend().createHasher(crypto::SHA256);
   std::vector<uint8_t> buffer(BufferSize);
@@ -139,20 +157,23 @@ bool hashFile(const platform::FileReader &file, std::string &hash,
       return false;
     }
 
-    if (count < size) {
-      error = "the file was changed while it was read";
-      return false;
-    }
+    if (count < size)
+      break;
 
     hasher->update(buffer.data(), count);
     offset += count;
   }
 
-  hash = finish(*hasher);
+  if (offset < file.getSize() || !isUnchanged(file, state.modificationTime)) {
+    error = "the file was changed while it was read";
+    return false;
+  }
+
+  state.hash = finish(*hasher);
   return true;
 }
 
-bool upload(const platform::FileReader &file, const std::string &hash,
+bool upload(const platform::FileReader &file, const FileState &state,
             const UploadTicket &ticket, bool accelerated, Clock &clock,
             const Log &log, const std::function<void(uint64_t)> &onProgress,
             Failure &failure) {
@@ -172,7 +193,7 @@ bool upload(const platform::FileReader &file, const std::string &hash,
                                       ".amazonaws.com");
   signature.region = Region;
   signature.path = auth::encodeS3Path(ticket.object);
-  signature.bodyHash = hash;
+  signature.bodyHash = state.hash;
 
   http::Request request;
   request.method = signature.method;
@@ -184,7 +205,13 @@ bool upload(const platform::FileReader &file, const std::string &hash,
   request.stallSeconds = StallSeconds;
 
   for (int attempt = 1;; ++attempt) {
-    FileBody body(file, hash, onProgress);
+    if (!isUnchanged(file, state.modificationTime)) {
+      failure = Failure();
+      failure.text = ChangedText;
+      return false;
+    }
+
+    FileBody body(file, state, onProgress);
     http::Response response;
     request.source = &body;
     request.headers = auth::signS3Request(signature, ticket.credentials,

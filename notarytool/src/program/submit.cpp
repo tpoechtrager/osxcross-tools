@@ -120,16 +120,16 @@ int runSubmit(const Session &session) {
                 << " and initiating connection to the Apple notary service..."
                 << std::endl;
 
-  std::string hash;
+  service::FileState state;
 
-  if (!service::hashFile(file, hash, error))
+  if (!service::hashFile(file, state, error))
     return session.fail(shownPath + ": " + error);
 
   service::UploadTicket ticket;
   service::Failure failure;
 
-  if (!session.client.createSubmission(name, hash, options.webhook, ticket,
-                                       failure))
+  if (!session.client.createSubmission(name, state.hash, options.webhook,
+                                       ticket, failure))
     return session.fail(failure.text);
 
   if (session.showsProgress()) {
@@ -143,7 +143,7 @@ int runSubmit(const Session &session) {
                             ? &session.out
                             : nullptr);
   const bool uploaded = service::upload(
-      file, hash, ticket, options.accelerates, session.clock, session.log,
+      file, state, ticket, options.accelerates, session.clock, session.log,
       [&](uint64_t sent) { progress.show(sent); }, failure);
   progress.finish();
 

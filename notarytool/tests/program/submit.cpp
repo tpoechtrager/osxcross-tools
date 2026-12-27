@@ -11,6 +11,11 @@
  *  exception for OpenSSL; see notarytool/COPYING.                     *
  ***********************************************************************/
 
+#include <fstream>
+#include <functional>
+
+#include <sys/time.h>
+
 #include "common/base/json/json.h"
 #include "common/base/util/text.h"
 #include "harness/notary-service.h"
@@ -201,23 +206,83 @@ TEST("uploads that fail") {
 }
 
 TEST("a file that changes during the upload") {
-  harness::NotaryService service;
+  const std::string path = writeArchive(3000000);
+  const std::string content = readText(path);
+  const auto append = [&] {
+    std::ofstream(path, std::ios::binary | std::ios::app) << "more";
+  };
+  // As if it was written again.
+  const auto setTime = [&] {
+    const timeval times[2] = {{1500000000, 0}, {1500000000, 0}};
+    REQUIRE(utimes(path.c_str(), times) == 0);
+  };
+  const auto nothing = [](uint64_t) {};
+  const struct {
+    const char *name;
+    const char *answers;
+    std::function<void(service::FileState &)> before;
+    std::function<void(uint64_t)> onProgress;
+    const char *requests;
+  } cases[] = {
+      {"other contents", "ok",
+       [](service::FileState &state) {
+         state.hash[0] = state.hash[0] == '0' ? '1' : '0';
+       },
+       nothing, ""},
+      {"larger before", "ok", [&](service::FileState &) { append(); },
+       nothing, ""},
+      {"larger meanwhile", "ok", [](service::FileState &) {},
+       [&](uint64_t sent) {
+         if (sent < 2000000)
+           append();
+       },
+       ""},
+      {"larger before the second attempt", "503,ok",
+       [](service::FileState &) {},
+       [&](uint64_t sent) {
+         if (!sent)
+           append();
+       },
+       "upload 503\n"},
+      {"other time", "ok", [](service::FileState &) {},
+       [&](uint64_t) { setTime(); }, ""},
+  };
+
+  for (const auto &test : cases) {
+    ut::Context context(test.name);
+    ut::removeAll(ut::tmpDir() + "/notary");
+    REQUIRE(ut::writeFile(path, content));
+    harness::NotaryService service({"upload=" + std::string(test.answers)});
+    platform::FileReader file;
+    REQUIRE(file.open(path));
+    std::string error;
+    service::FileState state;
+    REQUIRE(service::hashFile(file, state, error));
+    test.before(state);
+    service::Failure failure;
+    service::UploadTicket ticket;
+    ticket.bucket = "notary-submissions-prod";
+    ticket.object = std::string("prod/AROARQRX7CZS3PRF6ZA5L:") +
+                    harness::SubmissionID;
+    service.call([&] {
+      CHECK(!service::upload(file, state, ticket, true, service.clock,
+                             service::Log(nullptr), test.onProgress,
+                             failure));
+    });
+    CHECK_EQ(failure.text, "the file was changed during the upload");
+    CHECK_EQ(service.getRequests(), test.requests);
+  }
+}
+
+TEST("a file that is larger than when it was opened") {
+  const std::string path = writeArchive();
   platform::FileReader file;
-  REQUIRE(file.open(writeArchive(3000000)));
-  std::string hash, error;
-  REQUIRE(service::hashFile(file, hash, error));
-  hash[0] = hash[0] == '0' ? '1' : '0';
-  service::Failure failure;
-  service::UploadTicket ticket;
-  ticket.bucket = "notary-submissions-prod";
-  ticket.object = std::string("prod/AROARQRX7CZS3PRF6ZA5L:") +
-                  harness::SubmissionID;
-  service.call([&] {
-    CHECK(!service::upload(file, hash, ticket, true, service.clock,
-                           service::Log(nullptr), [](uint64_t) {}, failure));
-  });
-  CHECK_EQ(failure.text, "the file was changed during the upload");
-  CHECK(service.clock.sleeps.empty());
+  REQUIRE(file.open(path));
+  std::ofstream(path, std::ios::binary | std::ios::app) << "more";
+  service::FileState state;
+  std::string error;
+  CHECK(!service::hashFile(file, state, error));
+  CHECK_EQ(error, "the file was changed while it was read");
 }
 
 TEST("the progress of an upload on a terminal") {
