@@ -129,6 +129,33 @@ TEST("the settings of a Swift target") {
   CHECK_EQ(harness::readToolLog("swiftc"), "");
 }
 
+TEST("the Swift settings of one architecture") {
+  const std::string dir = copySwiftProject();
+  const std::vector<std::string> args = {
+      "-alltargets", "ARCHS=arm64 x86_64", "ONLY_ACTIVE_ARCH=NO",
+      "SWIFT_VERSION=5", "-xcconfig", "arch.xcconfig"};
+  REQUIRE(ut::writeFile(dir + "/arch.xcconfig",
+                        "SWIFT_LTO[arch=arm64] = YES\n"));
+  ut::RunResult result = build(dir, args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "error: SWIFT_LTO is 'YES', which "
+                             "xc-project-build does not support for Swift" +
+                                 Where);
+
+  // An architecture without Swift sources needs neither a compiler nor valid
+  // settings.
+  REQUIRE(ut::writeFile(
+      dir + "/arch.xcconfig",
+      "SWIFT_LTO[arch=x86_64] = YES\n"
+      "SWIFT_EXEC[arch=x86_64] = /no/swiftc\n"
+      "EXCLUDED_SOURCE_FILE_NAMES[arch=x86_64] = main.swift\n"
+      "VERSIONING_SYSTEM = apple-generic\n"
+      "CURRENT_PROJECT_VERSION = 1\n"));
+  result = build(dir, args);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+}
+
 TEST("Swift sources cannot be built for Mac Catalyst") {
   const std::string dir = copySwiftProject();
   const ut::RunResult result =

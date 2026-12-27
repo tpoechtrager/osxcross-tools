@@ -154,6 +154,7 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
                inputs.arch + " com.apple.xcode.tools.swift.compiler";
   step.dir = archTable.get("SRCROOT");
   step.usesSwift = true;
+  step.swiftArch = inputs.arch;
   step.toolIdentity = compiler.version;
   step.checksOutputs = true;
   step.dependencyFile = files.dependencies;

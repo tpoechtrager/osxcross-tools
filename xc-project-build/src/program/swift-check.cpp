@@ -24,18 +24,43 @@
 namespace program {
 namespace {
 
-bool hasSwift(const exec::Target &target) {
-  return std::any_of(
-      target.steps.begin(), target.steps.end(),
-      [](const plan::Step &step) { return step.usesSwift; });
+// The architectures with Swift sources; the others need no compiler, and
+// their settings do not matter.
+std::vector<std::string> getSwiftArchs(const exec::Target &target) {
+  std::vector<std::string> archs;
+
+  for (const plan::Step &step : target.steps) {
+    if (!step.swiftArch.empty())
+      archs.push_back(step.swiftArch);
+  }
+
+  return archs;
 }
 
-// Why no Swift compiler can build the target; empty if each architecture
-// has one.
-std::string getCompilerError(const exec::Target &target) {
+// Why the settings stop the build, without repeated messages.
+std::vector<std::string>
+getSettingErrors(const exec::Target &target,
+                 const std::vector<std::string> &archs) {
+  std::vector<std::string> errors;
+
+  for (const std::string &arch : archs) {
+    for (const std::string &error : plan::getSwiftSettingErrors(
+             plan::getArchSettings(target.table, arch))) {
+      if (std::find(errors.begin(), errors.end(), error) == errors.end())
+        errors.push_back(error);
+    }
+  }
+
+  return errors;
+}
+
+// Why no Swift compiler can build the target; empty if each of the
+// architectures has one.
+std::string getCompilerError(const exec::Target &target,
+                             const std::vector<std::string> &archs) {
   const settings::Table &table = target.table;
 
-  for (const std::string &arch : plan::getArchs(table)) {
+  for (const std::string &arch : archs) {
     const settings::Table archTable = plan::getArchSettings(table, arch);
     const plan::SwiftCompiler compiler =
         plan::getSwiftCompiler(archTable, arch);
@@ -61,11 +86,8 @@ bool checkSwift(const std::vector<exec::Target> &targets) {
   bool ok = true;
 
   for (const exec::Target &target : targets) {
-    if (!hasSwift(target))
-      continue;
-
-    const std::vector<std::string> errors =
-        plan::getSwiftSettingErrors(target.table);
+    const std::vector<std::string> archs = getSwiftArchs(target);
+    const std::vector<std::string> errors = getSettingErrors(target, archs);
 
     for (const std::string &error : errors) {
       std::cout << "error: " << error << " (in target '" << target.name
@@ -78,7 +100,7 @@ bool checkSwift(const std::vector<exec::Target> &targets) {
     if (!errors.empty())
       continue;
 
-    const std::string error = getCompilerError(target);
+    const std::string error = getCompilerError(target, archs);
 
     if (!error.empty()) {
       std::cout << "error: " << error << "\n";

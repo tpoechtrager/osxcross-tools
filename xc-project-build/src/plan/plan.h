@@ -89,9 +89,11 @@ struct Step {
   // or the copy of a framework. A script without outputs does not make the
   // product be signed again (measured with script-noout).
   bool always = false;
-  // The target of the step has Swift sources, for the checks of the Swift
-  // compiler and settings before the build.
+  // The step makes the module or the Objective-C header of Swift sources.
   bool usesSwift = false;
+  // The architecture of a Swift compile, for the checks of the settings and
+  // the compiler before the build.
+  std::string swiftArch;
   // A line that the log shows before the step, such as Xcode's warning
   // about a script without outputs.
   std::string warning;
