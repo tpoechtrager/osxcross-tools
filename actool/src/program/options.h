@@ -38,6 +38,15 @@ struct Options {
   bool xml = true;
   bool warnings = false;
   bool skipUnsupported = false;
+
+  // With one of these files and a bundle identifier, only the symbol files
+  // are written.
+  std::string bundleIdentifier;
+  std::string swiftSymbols;
+  std::string objcSymbols;
+  std::string symbolIndex;
+  bool symbolExtensions = true;
+  std::vector<std::string> symbolFrameworks; // empty for all
 };
 
 // Reads the arguments. Errors go into 'report'; --output-format and

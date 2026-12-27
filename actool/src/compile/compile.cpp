@@ -36,15 +36,14 @@ using resources::CatalogSet;
 
 // The type that actool gives data without one, by the extension of its file.
 std::string getDataType(const std::string &filename) {
-  static const char *const Types[][2] = {
-      {"bin", "com.apple.macbinary-archive"},
-      {"json", "public.json"},
-      {"pdf", "com.adobe.pdf"},
-      {"plist", "com.apple.property-list"},
-      {"png", "public.png"},
-      {"txt", "public.plain-text"},
-      {"xml", "public.xml"},
-      {"zip", "public.zip-archive"}};
+  static const char *const Types[][2] = {{"bin", "com.apple.macbinary-archive"},
+                                         {"json", "public.json"},
+                                         {"pdf", "com.adobe.pdf"},
+                                         {"plist", "com.apple.property-list"},
+                                         {"png", "public.png"},
+                                         {"txt", "public.plain-text"},
+                                         {"xml", "public.xml"},
+                                         {"zip", "public.zip-archive"}};
 
   const size_t dot = filename.rfind('.');
   if (dot != std::string::npos) {
@@ -67,6 +66,11 @@ struct Compiler {
   // The colors that are in the catalog, for the accent color.
   std::map<std::string, bool> colors;
   bool hasAppIcon = false;
+  std::vector<SymbolAsset> assets;
+
+  void addAsset(const CatalogSet &set, SymbolKind kind) {
+    assets.push_back({kind, set.name, context.catalogs[set.catalog], set.path});
+  }
 
   void addColors(const CatalogSet &set, const std::vector<Choice> &choices) {
     for (const Choice &choice : choices) {
@@ -97,10 +101,10 @@ struct Compiler {
       if (context.isMac() && context.options.targetMajor == 10 &&
           context.options.targetMinor < 11) {
         const size_t dot = choice.entry->filename.rfind('.');
-        looseName = set.name + "." +
-                    (dot == std::string::npos
-                         ? std::string()
-                         : choice.entry->filename.substr(dot + 1));
+        looseName =
+            set.name + "." +
+            (dot == std::string::npos ? std::string()
+                                      : choice.entry->filename.substr(dot + 1));
         context.looseNames.insert(looseName);
       }
       if (!context.readFile(set, *choice.entry, data.data))
@@ -151,6 +155,10 @@ struct Compiler {
 
     for (size_t i = 0; i < contents.sets.size(); ++i) {
       const CatalogSet &set = contents.sets[i];
+      // Symbol sets are not compiled yet. Their names are generated all the
+      // same, so that the code that uses them compiles.
+      if (set.suffix == "symbolset" && isCompiledSet(context, set))
+        addAsset(set, SYMBOL_SET_SYMBOL);
       if (states[i].omitted || !isCompiledSet(context, set) ||
           set.type == resources::SET_UNSUPPORTED)
         continue;
@@ -167,9 +175,10 @@ struct Compiler {
       if (!added.second) {
         // Two forms of one name would leave an image without a name.
         if (added.first->second != set.name)
-          context.fail(set, "The name \"" + util::escape(set.name) +
-                        "\" is used twice, in composed and in decomposed "
-                        "Unicode form.");
+          context.fail(set,
+                       "The name \"" + util::escape(set.name) +
+                           "\" is used twice, in composed and in decomposed "
+                           "Unicode form.");
         continue;
       }
 
@@ -181,7 +190,13 @@ struct Compiler {
                      "Unsupported Configuration");
       }
 
+      const size_t before = renditions + loose.size();
       addSet(set, states[i], partialPlist);
+      if (renditions + loose.size() > before &&
+          (set.type == resources::SET_COLOR ||
+           set.type == resources::SET_IMAGE))
+        addAsset(set, set.type == resources::SET_COLOR ? COLOR_SYMBOL
+                                                       : IMAGE_SYMBOL);
     }
   }
 };
@@ -209,9 +224,8 @@ void compileCatalogs(const program::Options &options,
   context.looseNames.insert(compilation.iconNames.begin(),
                             compilation.iconNames.end());
 
-  const image::CarOptions carOptions = {context.profile,
-                                        options.deploymentTarget,
-                                        "actool (OSXCross tools)", ""};
+  const image::CarOptions carOptions = {
+      context.profile, options.deploymentTarget, "actool (OSXCross tools)", ""};
   Compiler compiler(context, carOptions);
   compiler.addSets(contents, states, compilation.partialPlist);
 
@@ -238,6 +252,7 @@ void compileCatalogs(const program::Options &options,
                         "\xe2\x80\x99 is not present in any asset catalogs.");
   }
 
+  compilation.assets = std::move(compiler.assets);
   compilation.loose = std::move(compiler.loose);
   compilation.looseNames.assign(context.looseNames.begin(),
                                 context.looseNames.end());

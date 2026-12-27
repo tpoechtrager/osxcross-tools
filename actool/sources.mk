@@ -10,6 +10,8 @@ LIB_SRCS = \
   compile/problems.cpp \
   compile/selection.cpp \
   compile/slicing.cpp \
+  compile/symbol-names.cpp \
+  compile/symbols.cpp \
   compile/system-colors.cpp \
   output/publish.cpp \
   program/options.cpp \

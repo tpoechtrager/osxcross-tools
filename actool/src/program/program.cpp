@@ -106,9 +106,9 @@ void checkDevices(const Options &options, report::Report &report) {
   for (const std::string &device : options.devices)
     if (std::find(fitting.begin(), fitting.end(), device) != fitting.end())
       return;
-  report.error("No target device fits the platform; give " +
-               std::string(options.uikit ? "ipad or mac."
-                                         : "iphone, ipad or car."));
+  report.error(
+      "No target device fits the platform; give " +
+      std::string(options.uikit ? "ipad or mac." : "iphone, ipad or car."));
 }
 
 void setDefaultDevices(Options &options) {
@@ -143,6 +143,52 @@ std::vector<std::string> getCatalogPaths(const Options &options) {
   return catalogs;
 }
 
+bool hasSymbolOutputs(const Options &options) {
+  return !options.swiftSymbols.empty() || !options.objcSymbols.empty() ||
+         !options.symbolIndex.empty();
+}
+
+// Writes the files with the asset symbols, which actool does instead of
+// compiling.
+void writeSymbols(const Options &options,
+                  const std::vector<std::string> &catalogs,
+                  report::Report &report, std::vector<std::string> &written) {
+  compile::Compilation compilation;
+  compile::compileCatalogs(options, catalogs, report, compilation);
+
+  const output::Publisher publisher(catalogs, compilation.inputs);
+  const std::vector<std::string> &names = options.symbolFrameworks;
+  const auto has = [&](const char *name) {
+    return names.empty() ||
+           std::find(names.begin(), names.end(), name) != names.end();
+  };
+
+  std::vector<output::File> files;
+  std::vector<std::string> paths;
+  const auto add = [&](const std::string &path, const std::string &text) {
+    paths.push_back(platform::getAbsolutePath(path));
+    files.push_back({paths.back(), util::Bytes(text.begin(), text.end())});
+  };
+  if (!options.symbolIndex.empty())
+    add(options.symbolIndex, compile::makeSymbolIndex(compilation.assets));
+  if (!options.objcSymbols.empty())
+    add(options.objcSymbols,
+        compile::makeObjcSymbols(compilation.assets, options.bundleIdentifier));
+  if (!options.swiftSymbols.empty())
+    add(options.swiftSymbols,
+        compile::makeSwiftSymbols(
+            compilation.assets, options.symbolExtensions,
+            {has("AppKit"), has("UIKit"), has("SwiftUI")},
+            options.targetMajor <
+                (options.platform == "macosx" && !options.uikit ? 14u : 17u)));
+
+  if (!report.failed() && publisher.checkDistinct(paths, report) &&
+      publisher.publish(files, report))
+    written = paths;
+  if (report.failed())
+    publisher.removeStale(paths);
+}
+
 // Returns whether the output files were compiled and written.
 void compileAndWrite(Options &options, report::Report &report,
                      std::vector<std::string> &written) {
@@ -150,6 +196,16 @@ void compileAndWrite(Options &options, report::Report &report,
       platform::getAbsolutePath(options.compileDirectory);
 
   const std::vector<std::string> catalogs = getCatalogPaths(options);
+
+  if (hasSymbolOutputs(options)) {
+    // Apple's actool compiles as usual without the identifier.
+    if (!options.bundleIdentifier.empty()) {
+      writeSymbols(options, catalogs, report, written);
+      return;
+    }
+    report.notice("", "Asset symbols are generated only with "
+                      "--bundle-identifier.");
+  }
 
   if (!util::isDirectory(directory)) {
     report.error("The output directory \"" + util::escape(directory) +
@@ -227,8 +283,8 @@ void compileAndWrite(Options &options, report::Report &report,
 
 } // unnamed namespace
 
-int run(const std::vector<std::string> &args, std::istream &,
-        std::ostream &out, std::ostream &) {
+int run(const std::vector<std::string> &args, std::istream &, std::ostream &out,
+        std::ostream &) {
   report::Report report;
   Options options;
   parseOptions(args, options, report);

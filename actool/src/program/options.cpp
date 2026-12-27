@@ -34,7 +34,12 @@ enum Option {
   SKIP_UNSUPPORTED,
   IGNORED,       // without a value
   IGNORED_VALUE, // with one
-  NOT_YET
+  BUNDLE_IDENTIFIER,
+  SWIFT_SYMBOLS,
+  OBJC_SYMBOLS,
+  SYMBOL_INDEX,
+  SYMBOL_EXTENSIONS,
+  SYMBOL_FRAMEWORK
 };
 
 struct Definition {
@@ -62,12 +67,14 @@ const Definition Definitions[] = {
     {"--compress-pngs", IGNORED, false},
     {"--development-region", IGNORED_VALUE, true},
     {"--enable-on-demand-resources", IGNORED_VALUE, true},
-    {"--bundle-identifier", IGNORED_VALUE, true},
+    {"--bundle-identifier", BUNDLE_IDENTIFIER, true},
     // Xcode passes it in every call.
     {"--product-type", IGNORED_VALUE, true},
-    {"--generate-swift-asset-symbols", NOT_YET, true},
-    {"--generate-objc-asset-symbols", NOT_YET, true},
-    {"--generate-asset-symbol-index", NOT_YET, true}};
+    {"--generate-swift-asset-symbols", SWIFT_SYMBOLS, true},
+    {"--generate-objc-asset-symbols", OBJC_SYMBOLS, true},
+    {"--generate-asset-symbol-index", SYMBOL_INDEX, true},
+    {"--generate-swift-asset-symbol-extensions", SYMBOL_EXTENSIONS, true},
+    {"--generate-asset-symbol-framework-support", SYMBOL_FRAMEWORK, true}};
 
 // "11", "10.9" or "10.9.5".
 bool parseVersion(const std::string &text, unsigned &major, unsigned &minor) {
@@ -154,8 +161,24 @@ void apply(Option option, const std::string &name, const std::string &value,
   case SKIP_UNSUPPORTED:
     options.skipUnsupported = true;
     break;
-  case NOT_YET:
-    report.error("The argument '" + name + "' is not supported yet.");
+  case BUNDLE_IDENTIFIER:
+    options.bundleIdentifier = value;
+    break;
+  case SWIFT_SYMBOLS:
+    options.swiftSymbols = value;
+    break;
+  case OBJC_SYMBOLS:
+    options.objcSymbols = value;
+    break;
+  case SYMBOL_INDEX:
+    options.symbolIndex = value;
+    break;
+  case SYMBOL_EXTENSIONS:
+    options.symbolExtensions = value != "NO";
+    break;
+  case SYMBOL_FRAMEWORK:
+    if (value == "AppKit" || value == "UIKit" || value == "SwiftUI")
+      options.symbolFrameworks.push_back(value);
     break;
   case IGNORED:
   case IGNORED_VALUE:

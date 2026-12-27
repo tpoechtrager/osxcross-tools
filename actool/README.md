@@ -28,9 +28,16 @@ Catalyst, `<name>.icns` is written next to it, and for iOS the two PNG files tha
 loads. `--output-partial-info-plist` gets the keys that name them. Other app icon sets are not  
 compiled. An `.iconset` folder in a catalog for macOS is compiled into `Assets.car` only.
 
+With `--generate-swift-asset-symbols <file>`, `--generate-objc-asset-symbols <file>` or  
+`--generate-asset-symbol-index <file>` and `--bundle-identifier <id>`, actool writes these files  
+for the colors and images that are in the app, and no `Assets.car`, as Apple's actool does.  
+`--generate-swift-asset-symbol-extensions NO` leaves out the accessors of AppKit, UIKit and  
+SwiftUI, and `--generate-asset-symbol-framework-support <name>` names the frameworks that get them.  
+The names and the files were compared with those of Apple's actool 27.3.
+
 The other options of Apple's actool that are taken are `--target-device`, `--export-dependency-info`,  
 `--output-format`, `--warnings` and `--version`. `--product-type`, which Xcode passes in every call,  
-`--compress-pngs`, `--development-region`, `--enable-on-demand-resources`, `--bundle-identifier`,  
+`--compress-pngs`, `--development-region`, `--enable-on-demand-resources`,  
 `--errors` and `--notices` are accepted and have no effect. Any other option is an error.
 
 ## Differences from Apple's actool
@@ -52,6 +59,9 @@ The other options of Apple's actool that are taken are `--target-device`, `--exp
   locale are ignored, as by Apple's actool.
 - The notice that Apple's actool prints about a missing 76x76 icon at 1x is not printed.
 - Mac Catalyst apps built for the Mac idiom are not supported.
+- Asset symbols are named after the asset for symbol sets too, which are not compiled. In names,  
+  letters outside of Latin, Greek and Cyrillic count as letters without case. Assets of one name  
+  in several namespaces are listed in the order of their full names; Apple's order varies.
 - Target devices none of which the platform has, such as `mac` for `iphoneos`, are an error.
 - One run decodes at most 536870912 pixels (512 times 1024 times 1024). More is an error that  
   names the file. An image that is decoded twice, such as a Display P3 image for its sRGB copy,  

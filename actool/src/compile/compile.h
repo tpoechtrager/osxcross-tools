@@ -21,6 +21,7 @@
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/bytes.h"
+#include "compile/symbols.h"
 #include "program/options.h"
 #include "report/report.h"
 
@@ -43,6 +44,8 @@ struct Compilation {
   // Assets.car; empty if no set has anything for the platform.
   util::Bytes car;
   plist::Value partialPlist = plist::makeDict();
+  // What the generated symbols name: the sets that are in the app.
+  std::vector<SymbolAsset> assets;
   // The catalogs and everything in them, for the dependencies.
   std::vector<std::string> inputs;
 };
