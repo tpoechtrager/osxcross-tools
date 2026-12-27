@@ -78,11 +78,15 @@ struct Setup {
 };
 
 // "mode=... uid=... gid=..." of a file or folder, as hfs-check.py prints it.
+// On the BSDs and macOS a new file has the group of its folder, not that of
+// the process.
 std::string meta(unsigned mode) {
   char text[16];
   snprintf(text, sizeof(text), "%o", mode);
+  struct stat st;
+  REQUIRE(stat(ut::tmpDir().c_str(), &st) == 0);
   return "mode=" + std::string(text) + " uid=" + std::to_string(getuid()) +
-         " gid=" + std::to_string(getgid());
+         " gid=" + std::to_string(st.st_gid);
 }
 
 harness::Result run(std::vector<std::string> args) {
