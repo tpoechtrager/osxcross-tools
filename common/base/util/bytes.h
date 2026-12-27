@@ -53,6 +53,11 @@ inline uint64_t readLE64(const uint8_t *p) {
   return static_cast<uint64_t>(readLE32(p + 4)) << 32 | readLE32(p);
 }
 
+inline void writeBE16(uint8_t *p, uint16_t value) {
+  p[0] = static_cast<uint8_t>(value >> 8);
+  p[1] = static_cast<uint8_t>(value);
+}
+
 inline void writeBE32(uint8_t *p, uint32_t value) {
   p[0] = static_cast<uint8_t>(value >> 24);
   p[1] = static_cast<uint8_t>(value >> 16);

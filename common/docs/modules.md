@@ -145,6 +145,7 @@ For writing disk images:
 | Header | Contents |
 |---|---|
 | `hfs-names.h` | The names of HFS+: decomposition, case folding and order |
+| `hfs-btree-writer.h` | Builds the B-trees of an HFS+ volume |
 
 **`extract/`** writes the files of an archive into a directory:
 
