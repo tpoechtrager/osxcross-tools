@@ -403,6 +403,8 @@ struct Planner {
   std::string simulatedEntitlements;
   // The profile that the product is signed with, if any.
   signing::TargetProfile provisioning;
+  // A Copy Files phase copies code that can have a profile of its own.
+  bool checksDevices = false;
   // The prefix of $(AppIdentifierPrefix), if a profile gives one.
   std::string appPrefix;
   // The source of lex or yacc for each file that is written from one.
@@ -2107,17 +2109,26 @@ struct Planner {
       embeddedFrameworks.push_back(copied);
 
     if (getSuffix(source) != "framework") {
+      const auto dependency = context.provisioned.find(source);
       const bool signs =
-          codeSign && !context.provisioned.count(source) &&
+          codeSign && dependency == context.provisioned.end() &&
           (hasCode(id) || (fromXCFramework && getSuffix(source) != "a"));
 
       // An app or extension with its own profile must fit the product.
+      bool bound = false;
+
       if (getSuffix(source) == "appex" || getSuffix(source) == "app" ||
-          getSuffix(source) == "xpc")
-        checkEmbeddedProfile(source, copied, signs);
+          getSuffix(source) == "xpc") {
+        if (codeSign && dependency != context.provisioned.end())
+          checkDependencySigner(copied, dependency->second);
+
+        bound = checkEmbeddedProfile(
+            source, copied, signs,
+            dependency != context.provisioned.end());
+      }
 
       if (signs)
-        signCopy(copied);
+        signCopy(copied, bound);
 
       return;
     }
@@ -2132,7 +2143,7 @@ struct Planner {
       embeddedFrameworks.push_back(copied);
 
     if (codeSign)
-      signCopy(copied);
+      signCopy(copied, /*bound=*/false);
   }
 
   // The folder in dir for a copy of source: that of its language if source
@@ -2158,45 +2169,132 @@ struct Planner {
            type == "wrapper.cfbundle" || type == "wrapper.xpc-service";
   }
 
-  // The check of the profile that a copied bundle has embedded: one that is
-  // signed again (resigned) needs the identity of this signature in it, and it
-  // must share a device with the profile of the product.
-  void checkEmbeddedProfile(const std::string &source,
-                            const std::string &copied, bool resigned) {
+  // The identity of this target: what codesign gets and the SHA-1 of the
+  // certificate, which is empty for an ad hoc signature or one that is not
+  // looked up.
+  void getSigner(std::string &argument, std::string &fingerprint) {
+    argument = provisioning.found ? provisioning.identity : getIdentity();
+    fingerprint = provisioning.found ? provisioning.fingerprint
+                                     : std::string();
+
+    if (provisioning.found || !context.signing ||
+        !context.signing->resolvesIdentities() || argument.empty() ||
+        argument == "-")
+      return;
+
+    signing::IdentityRequest request;
+    request.selector = argument;
+    request.keychains =
+        signing::getKeychains(getList(table, "OTHER_CODE_SIGN_FLAGS"));
+    request.macOS = table.get("PLATFORM_NAME") == "macosx";
+    std::string found, sha1, ignored;
+
+    // Without one, codesign tells why.
+    if (signing::resolveIdentity(request, found, sha1, ignored)) {
+      argument = found;
+      fingerprint = sha1;
+    }
+  }
+
+  // Adds a step that fails the build.
+  void addCopyError(const std::string &path, const std::string &error) {
+    Step &step = addStep("CheckEmbeddedProfile", getTitlePath(path));
+    step.command = {"builtin-checkEmbeddedProfile", path, "keep"};
+    step.error = error;
+    step.barrier = true;
+    step.afterChanges = true;
+  }
+
+  // A dependency keeps its signature: it must be of the team of the product,
+  // and another certificate of that team is worth a warning.
+  void checkDependencySigner(const std::string &copied,
+                             const BuildContext::Provisioned &signer) {
+    std::string team = provisioning.found ? provisioning.team
+                                          : table.get("DEVELOPMENT_TEAM");
+
+    if (team.empty())
+      team = signing::getSpecifierTeam(
+          table.get("PROVISIONING_PROFILE_SPECIFIER"));
+
+    if (!team.empty() && !signer.team.empty() && team != signer.team) {
+      addCopyError(copied, util::getBaseName(copied) +
+                               " is signed by the team " + signer.team +
+                               ", the product by " + team + ".");
+      return;
+    }
+
+    std::string argument, fingerprint;
+    getSigner(argument, fingerprint);
+
+    if (!fingerprint.empty() && !signer.fingerprint.empty() &&
+        fingerprint != signer.fingerprint)
+      warn("warning: " + util::getBaseName(copied) +
+           " is signed with another certificate than the product" +
+           getWhere());
+  }
+
+  // The check of the profile that a copied bundle has embedded: it must not
+  // have expired, and one that is signed again (resigned) needs the identity
+  // of this signature in it. Returns whether the signature is bound to that.
+  bool checkEmbeddedProfile(const std::string &source,
+                            const std::string &copied, bool resigned,
+                            bool dependency) {
     const std::string identity = getIdentity();
     const bool signs = resigned && isYes(table, "CODE_SIGNING_ALLOWED") &&
                        !identity.empty();
+    const bool embedded =
+        util::pathExists(source + "/embedded.mobileprovision") ||
+        util::pathExists(source + "/Contents/embedded.provisionprofile");
 
-    if (!context.signing || isSimulator() || (!signs && !provisioning.found))
-      return;
+    if (!context.signing || isSimulator() ||
+        (!embedded && !dependency && !provisioning.found))
+      return false;
 
-    std::string fingerprint;
+    checksDevices = true;
+    std::string argument, fingerprint;
 
-    if (signs && provisioning.found) {
-      fingerprint = provisioning.fingerprint;
-    } else if (signs && identity != "-" &&
-               (util::pathExists(source + "/embedded.mobileprovision") ||
-                util::pathExists(source +
-                                 "/Contents/embedded.provisionprofile"))) {
-      signing::IdentityRequest request;
-      request.selector = identity;
-      request.keychains =
-          signing::getKeychains(getList(table, "OTHER_CODE_SIGN_FLAGS"));
-      request.macOS = table.get("PLATFORM_NAME") == "macosx";
-      std::string argument, error;
-      signing::resolveIdentity(request, argument, fingerprint, error);
-    }
+    if (signs)
+      getSigner(argument, fingerprint);
 
     Step &step = addStep("CheckEmbeddedProfile", getTitlePath(copied));
     step.command = {"builtin-checkEmbeddedProfile", copied,
                     signs ? "resign" : "keep"};
     step.content = fingerprint + "\n";
+    step.barrier = true;
+    step.afterChanges = true;
+    return signs && embedded;
+  }
 
-    // The watch app runs on another device.
-    if (provisioning.found && copied.find("/Watch/") == std::string::npos) {
-      for (const std::string &device : provisioning.profile.devices)
-        step.content += device + "\n";
-    }
+  // Signs again what a flag of --deep would sign with the identity and
+  // entitlements of the product: an error if there is code with a profile.
+  void checkDeepSigning(const std::string &path) {
+    if (!signing::hasDeepFlag(getList(table, "OTHER_CODE_SIGN_FLAGS")))
+      return;
+
+    Step &step = addStep("CheckDeepSigning", getTitlePath(path));
+    step.command = {"builtin-checkDeepSigning", path};
+    step.barrier = true;
+    step.afterChanges = true;
+  }
+
+  // The app and its extensions, and apart from them those for the watch,
+  // must have a device in common.
+  void checkProductDevices(const std::string &path) {
+    if (!checksDevices || isSimulator() ||
+        !util::startsWith(table.get("PRODUCT_TYPE"),
+                          "com.apple.product-type.application"))
+      return;
+
+    Step &step = addStep("CheckProductDevices", getTitlePath(path));
+    step.command = {"builtin-checkProductDevices", path};
+
+    for (const std::string &device : context.signing->getDestinationDevices(
+             table.get("PLATFORM_NAME")))
+      step.content += "main " + device + "\n";
+
+    for (const std::string &device :
+         context.signing->getDestinationDevices("watchos"))
+      step.content += "watch " + device + "\n";
 
     step.barrier = true;
     step.afterChanges = true;
@@ -2204,10 +2302,17 @@ struct Planner {
 
   // Signs a file or bundle that was copied into the product. The signature
   // is that of the version folder of a macOS framework. A product with a
-  // profile signs all its code with the identity that was found for it.
-  void signCopy(const std::string &copied) {
-    const std::string identity =
+  // profile signs all its code with the identity that was found for it, and a
+  // copy with a profile of its own (bound) the one that was checked against
+  // it.
+  void signCopy(const std::string &copied, bool bound) {
+    std::string identity =
         provisioning.found ? provisioning.identity : getIdentity();
+    std::string fingerprint = provisioning.fingerprint;
+
+    // A file with another identity at the same path signs again.
+    if (!provisioning.found && (bound || util::isRegularFile(identity)))
+      getSigner(identity, fingerprint);
 
     if (!isYes(table, "CODE_SIGNING_ALLOWED") || identity.empty())
       return;
@@ -2218,14 +2323,15 @@ struct Planner {
             ? util::joinPath(copied,
                              "Versions/" + table.get("FRAMEWORK_VERSION"))
             : copied;
+    checkDeepSigning(path);
     Step &step = addStep("CodeSign", getTitlePath(path));
     step.command = {"codesign", "--force", "--sign", identity};
     append(step.command, getList(table, "OTHER_CODE_SIGN_FLAGS"));
 
-    if (provisioning.found) {
+    if (provisioning.found || bound)
       step.error = getOverrideError();
-      step.toolIdentity = provisioning.fingerprint;
-    }
+
+    step.toolIdentity = fingerprint;
 
     if (isYes(table, "ENABLE_HARDENED_RUNTIME") && !isSimulator())
       append(step.command, {"-o", "runtime"});
@@ -2237,6 +2343,9 @@ struct Planner {
                     "--generate-entitlement-der", path});
     step.barrier = true;
     step.afterChanges = true;
+
+    if (bound && !fingerprint.empty())
+      checkSignature(path, "certificate leaf = H\"" + fingerprint + "\"");
   }
 
   // The steps of Xcode's rules for .plist, .strings and .stringsdict files,
@@ -3447,7 +3556,8 @@ struct Planner {
           candidate, options, candidateSource, candidateValue, error);
 
       for (const std::string &device :
-           context.signing->destinationDevices) {
+           context.signing->getDestinationDevices(
+               table.get("PLATFORM_NAME"))) {
         if (usable && !candidate.provisionsAllDevices &&
             !signing::shareDevice({device}, candidate.devices)) {
           error = "Provisioning profile '" + candidate.name +
@@ -3537,6 +3647,8 @@ struct Planner {
       check.barrier = true;
       check.afterChanges = true;
     }
+
+    checkDeepSigning(path);
     Step &step = addStep("CodeSign", getTitlePath(path));
     step.command = {"codesign", "--force", "--sign",
                     provisioning.found ? provisioning.identity : identity};
@@ -3549,6 +3661,9 @@ struct Planner {
 
       // A file with another identity at the same path signs again.
       step.toolIdentity = provisioning.fingerprint;
+    } else if (util::isRegularFile(identity)) {
+      std::string argument;
+      getSigner(argument, step.toolIdentity);
     }
 
     if (isYes(table, "ENABLE_HARDENED_RUNTIME") && !isSimulator())
@@ -3572,19 +3687,20 @@ struct Planner {
     step.afterChanges = true;
 
     if (provisioning.found && !provisioning.fingerprint.empty())
-      checkSignature(path);
+      checkSignature(path, "identifier \"" + getBundleIdentifier() +
+                               "\" and certificate leaf = H\"" +
+                               provisioning.fingerprint + "\"");
+
+    checkProductDevices(path);
   }
 
   // The signature must have the identifier and the certificate that the
   // profile was chosen for.
-  void checkSignature(const std::string &path) {
+  void checkSignature(const std::string &path,
+                      const std::string &requirement) {
     Step &step = addStep("ValidateProvisionedSignature", getTitlePath(path));
-    step.command = {"codesign", "--verify",
-                    "--test-requirement",
-                    "=identifier \"" + getBundleIdentifier() +
-                        "\" and certificate leaf = H\"" +
-                        provisioning.fingerprint + "\"",
-                    path};
+    step.command = {"codesign", "--verify", "--test-requirement",
+                    "=" + requirement, path};
     step.barrier = true;
     step.afterChanges = true;
   }

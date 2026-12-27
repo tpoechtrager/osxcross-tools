@@ -46,12 +46,22 @@ With a profile, the certificate must be one of the profile's. `Apple Development
 any certificate of the profile of that kind. The profile is not used with an ad hoc signature  
 (`CODE_SIGN_IDENTITY=-`).
 
-All code of the product is signed with this certificate. `OTHER_CODE_SIGN_FLAGS` cannot choose  
-another one: options that change the certificate, identifier or entitlements, such as `--sign` or  
-`--identifier`, fail the build. After signing, the identifier and certificate are checked.
+Frameworks and other copied code are signed with this certificate. `OTHER_CODE_SIGN_FLAGS` cannot  
+choose another one: options that change the certificate, identifier or entitlements, such as  
+`--sign` or `--identifier`, fail the build, and `--deep` does if the product contains code with a  
+profile of its own. After signing, the identifier and certificate are checked. A certificate that  
+does not exist is an error, also if the product would be signed without a profile.
 
-An app extension that is copied into the app must share a device with the app's profile. If it is  
-signed again on copy, its profile must have the certificate of the app.
+For a device, the profiles of code that is copied into the product are checked:
+
+- A target of the build that signed an app extension with a profile keeps its signature. It must  
+  be of the same team. Another certificate of that team gives a warning.
+- A copy with a profile that is signed on copy needs the certificate of the app in that profile.
+- An embedded profile must not have expired.
+- The app and all its extensions must have a device in common, and so must those for the watch.  
+  `-destination id=` counts for the targets of its platform.
+
+A simulator uses no profile, and nothing of this is checked for it.
 
 ## Entitlements
 
@@ -65,8 +75,8 @@ capability and no keychain group is added that the project does not ask for.
 - Xcode creates and downloads profiles with automatic signing. Nothing is loaded from Apple.
 - Without a fitting profile, Xcode stops with an error. `xc-project-build` warns and signs without  
   one, unless `PROVISIONING_PROFILE_REQUIRED=YES`.
-- A copy of an app extension that a target of the build provisions is not signed again with the  
-  certificate of the app.
+- `OTHER_CODE_SIGN_FLAGS` with `--deep` fails the build if the product contains code with its own  
+  profile.
 - The names of the platforms in profiles of tvOS, watchOS and visionOS come from documentation and  
   are not confirmed with profiles of Apple.
 - The profile is checked against Apple's root certificates, but revocation is not checked. The  

@@ -652,7 +652,21 @@ void addProducts(const settings::Table &table,
 // profile.
 void addProvisioned(const settings::Table &table,
                     const std::vector<plan::Step> &steps,
-                    std::set<std::string> &provisioned) {
+                    std::map<std::string, plan::BuildContext::Provisioned>
+                        &provisioned) {
+  plan::BuildContext::Provisioned signer;
+  signer.team = table.get("DEVELOPMENT_TEAM");
+
+  if (signer.team.empty())
+    signer.team = signing::getSpecifierTeam(
+        table.get("PROVISIONING_PROFILE_SPECIFIER"));
+
+  // The product is signed last.
+  for (const plan::Step &step : steps) {
+    if (step.kind == "CodeSign")
+      signer.fingerprint = step.toolIdentity;
+  }
+
   for (const plan::Step &step : steps) {
     if (step.kind != "ProcessProductPackaging" || step.outputs.empty())
       continue;
@@ -663,10 +677,10 @@ void addProvisioned(const settings::Table &table,
         name != "embedded.provisionprofile")
       continue;
 
-    provisioned.insert(table.get("CODESIGNING_FOLDER_PATH"));
-    provisioned.insert(build::getProductPath(table));
-    provisioned.insert(util::joinPath(table.get("BUILT_PRODUCTS_DIR"),
-                                      table.get("FULL_PRODUCT_NAME")));
+    provisioned[table.get("CODESIGNING_FOLDER_PATH")] = signer;
+    provisioned[build::getProductPath(table)] = signer;
+    provisioned[util::joinPath(table.get("BUILT_PRODUCTS_DIR"),
+                               table.get("FULL_PRODUCT_NAME"))] = signer;
   }
 }
 
@@ -677,13 +691,34 @@ signing::Provider makeProvider(const Options &options, bool identities) {
       signing::getProfileTrust(), static_cast<int64_t>(time(nullptr)),
       identities);
 
+  static const std::map<std::string, std::string> Platforms = {
+      {"iOS", "iphoneos"},       {"watchOS", "watchos"},
+      {"tvOS", "appletvos"},     {"macOS", "macosx"},
+      {"visionOS", "xros"},
+  };
+
   for (const std::string &destination : options.destinations) {
     std::istringstream keys(destination);
+    signing::Provider::Destination device;
+    std::string platform;
 
     for (std::string key; std::getline(keys, key, ',');) {
       if (util::startsWith(key, "id="))
-        provider.destinationDevices.push_back(key.substr(3));
+        device.id = key.substr(3);
+      else if (util::startsWith(key, "platform="))
+        platform = key.substr(9);
     }
+
+    const auto found = Platforms.find(platform);
+
+    // A simulator needs no profile, and neither does an unknown platform.
+    if (device.id.empty() || (!platform.empty() && found == Platforms.end()))
+      continue;
+
+    if (found != Platforms.end())
+      device.sdkPlatform = found->second;
+
+    provider.destinations.push_back(device);
   }
 
   return provider;

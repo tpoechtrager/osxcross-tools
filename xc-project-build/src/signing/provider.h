@@ -75,8 +75,18 @@ public:
   // PROVISIONING_PROFILE_REQUIRED=YES is an error.
   TargetProfile resolve(const TargetRequest &request);
 
-  // The devices of "-destination id=", which a profile must have.
-  std::vector<std::string> destinationDevices;
+  // A device of "-destination id=", which the profiles of its platform must
+  // have.
+  struct Destination {
+    std::string sdkPlatform; // empty: any but that of the watch
+    std::string id;
+  };
+  std::vector<Destination> destinations;
+
+  std::vector<std::string>
+  getDestinationDevices(const std::string &sdkPlatform) const;
+
+  bool resolvesIdentities() const { return resolveIdentities; }
 
 private:
   std::vector<std::string> named;
@@ -89,15 +99,25 @@ private:
 };
 
 // The profile that a bundle which was copied into a product has embedded, if
-// it has one. With resigned, the copy is signed again, so that its profile
-// must have the certificate of 'fingerprint' (empty: an ad hoc signature, or
-// one that was not looked up). With devices of the profile of the product,
-// one of them must be in the embedded profile.
+// it has one: it must not have expired. With resigned, the copy is signed
+// again, so that its profile must have the certificate of 'fingerprint'
+// (empty: an ad hoc signature, or one that was not looked up).
 bool checkEmbeddedProfile(const std::string &bundle, bool resigned,
                           const std::string &fingerprint,
-                          const std::vector<std::string> &devices,
                           const profile::TrustSettings &trust, int64_t now,
                           std::string &error);
+
+// The profiles of a whole product must have a device in common, those below
+// Watch/ among themselves; 'main' and 'watch' are devices that each of the two
+// groups must have.
+bool checkProductDevices(const std::string &product,
+                         const std::vector<std::string> &main,
+                         const std::vector<std::string> &watch,
+                         const profile::TrustSettings &trust, int64_t now,
+                         std::string &error);
+
+// Whether code inside the product has a profile of its own.
+bool hasNestedProfile(const std::string &product);
 
 // Whether two profiles with these devices have one in common.
 bool shareDevice(const std::vector<std::string> &a,

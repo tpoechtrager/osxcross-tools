@@ -633,21 +633,37 @@ bool runCheckIdentifier(const std::vector<std::string> &args,
 }
 
 // builtin-checkEmbeddedProfile <bundle> resign|keep, with the fingerprint of
-// the certificate and the devices of the profile of the product as lines of
-// the content.
+// the certificate as the content.
 bool runCheckEmbeddedProfile(const plan::Step &step, std::string &error) {
-  std::vector<std::string> lines;
+  return signing::checkEmbeddedProfile(
+      step.command[1], step.command[2] == "resign",
+      step.content.substr(0, step.content.find('\n')),
+      signing::getProfileTrust(), static_cast<int64_t>(time(nullptr)), error);
+}
+
+// builtin-checkProductDevices <product>, with "main <id>" and "watch <id>"
+// lines of the destination devices as the content.
+bool runCheckProductDevices(const plan::Step &step, std::string &error) {
+  std::vector<std::string> main, watch;
   std::istringstream content(step.content);
 
-  for (std::string line; std::getline(content, line);)
-    lines.push_back(line);
+  for (std::string group, id; content >> group >> id;)
+    (group == "watch" ? watch : main).push_back(id);
 
-  const std::string fingerprint = lines.empty() ? std::string() : lines[0];
-  const std::vector<std::string> devices(
-      lines.begin() + (lines.empty() ? 0 : 1), lines.end());
-  return signing::checkEmbeddedProfile(
-      step.command[1], step.command[2] == "resign", fingerprint, devices,
-      signing::getProfileTrust(), static_cast<int64_t>(time(nullptr)), error);
+  return signing::checkProductDevices(
+      step.command[1], main, watch, signing::getProfileTrust(),
+      static_cast<int64_t>(time(nullptr)), error);
+}
+
+// builtin-checkDeepSigning <product>: codesign --deep would give code with a
+// profile of its own the identity and entitlements of the product.
+bool runCheckDeepSigning(const std::string &product, std::string &error) {
+  if (!signing::hasNestedProfile(product))
+    return true;
+
+  error = "OTHER_CODE_SIGN_FLAGS has '--deep', which would sign the code in " +
+          product + " that has a provisioning profile of its own";
+  return false;
 }
 
 bool runBuiltin(const plan::Step &step, const settings::Table &table,
@@ -697,6 +713,12 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 
   if (name == "builtin-checkEmbeddedProfile")
     return runCheckEmbeddedProfile(step, error);
+
+  if (name == "builtin-checkProductDevices")
+    return runCheckProductDevices(step, error);
+
+  if (name == "builtin-checkDeepSigning")
+    return runCheckDeepSigning(c[1], error);
 
   if (name == "builtin-concatenate")
     return runConcatenate(c, error);

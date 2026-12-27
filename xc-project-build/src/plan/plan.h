@@ -160,9 +160,14 @@ struct BuildContext {
   Products products;
   // Where the provisioning profiles come from; without one, none are used.
   signing::Provider *signing = nullptr;
+  // Who signed a product with a profile.
+  struct Provisioned {
+    std::string team;        // may be empty
+    std::string fingerprint; // of the certificate; empty if not looked up
+  };
   // The products of those targets that are signed with a profile, which a
   // copy does not sign again.
-  std::set<std::string> provisioned;
+  std::map<std::string, Provisioned> provisioned;
 };
 
 // The steps of a target. products describes all targets of the project

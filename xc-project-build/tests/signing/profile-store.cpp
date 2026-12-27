@@ -210,15 +210,68 @@ TEST("the profile of a copied bundle") {
   const int64_t now = static_cast<int64_t>(time(nullptr));
   std::string error;
   // The profile has no certificate of the identity.
-  CHECK(!signing::checkEmbeddedProfile(bundle, true, "00", {}, f.trust, now,
+  CHECK(!signing::checkEmbeddedProfile(bundle, true, "00", f.trust, now,
                                        error));
   CHECK_CONTAINS(error, "cannot be signed again");
-  CHECK(signing::checkEmbeddedProfile(bundle, false, "", {}, f.trust, now,
+  CHECK(signing::checkEmbeddedProfile(bundle, false, "", f.trust, now,
                                       error));
-  CHECK(!signing::checkEmbeddedProfile(bundle, false, "", {"other"}, f.trust,
-                                       now, error));
-  CHECK_CONTAINS(error, "no device in common");
+  // Also a profile that stays with its signature must not have expired.
+  profile::Profile read;
+  util::Bytes bytes(data.begin(), data.end());
+  REQUIRE(profile::read(bytes, f.trust, now, read, error));
+  CHECK(!signing::checkEmbeddedProfile(bundle, false, "", f.trust,
+                                       read.expires, error));
+  CHECK_CONTAINS(error, "has expired");
   // A bundle without a profile has nothing to check.
-  CHECK(signing::checkEmbeddedProfile(ut::tmpDir() + "/none", true, "00", {},
+  CHECK(signing::checkEmbeddedProfile(ut::tmpDir() + "/none", true, "00",
                                       f.trust, now, error));
+}
+
+TEST("a product and its extensions need a device in common") {
+  Fixture f;
+  const std::string app = ut::tmpDir() + "/A.app";
+  const auto embed = [&](const std::string &dir,
+                         const std::vector<std::string> &devices) {
+    std::vector<std::string> all = options("P", "AAAA", "1");
+
+    for (const std::string &device : devices)
+      all.insert(all.end(), {"--device", device});
+
+    const std::string file = f.add("p.mobileprovision", all);
+    std::string data;
+    REQUIRE(ut::readFile(file, data));
+    REQUIRE(ut::makeDirs(app + dir));
+    REQUIRE(ut::writeFile(app + dir + "/embedded.mobileprovision", data));
+  };
+  const int64_t now = static_cast<int64_t>(time(nullptr));
+  std::string error;
+  const auto check = [&](const std::vector<std::string> &main,
+                         const std::vector<std::string> &watch) {
+    error.clear();
+    return signing::checkProductDevices(app, main, watch, f.trust, now,
+                                        error);
+  };
+
+  embed("", {"A", "B"});
+  CHECK(!signing::hasNestedProfile(app));
+  embed("/PlugIns/One.appex", {"A"});
+  CHECK(signing::hasNestedProfile(app));
+  // The watch app is for other devices.
+  embed("/Watch/W.app", {"W"});
+  CHECK(check({"A"}, {"W"}));
+  CHECK(!check({"B"}, {}));
+  CHECK_CONTAINS(error, "doesn't include the device B");
+  CHECK(!check({}, {"X"}));
+  embed("/PlugIns/Two.appex", {"B"});
+  CHECK(!check({}, {}));
+  CHECK_CONTAINS(error, "no device in common");
+}
+
+TEST("a destination counts for its platform only") {
+  Fixture f;
+  signing::Provider provider({}, f.trust, 0, false);
+  provider.destinations = {{"watchos", "W"}, {"iphoneos", "I"}, {"", "A"}};
+  CHECK_EQ(provider.getDestinationDevices("iphoneos").size(), 2u);
+  CHECK_EQ(provider.getDestinationDevices("watchos").size(), 1u);
+  CHECK_EQ(provider.getDestinationDevices("appletvos").size(), 1u);
 }

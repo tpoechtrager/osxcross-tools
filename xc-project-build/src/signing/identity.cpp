@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <sstream>
 
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
@@ -70,7 +71,18 @@ bool hasCertificate(const profile::Profile &profile,
                    leaf.der) != profile.certificates.end();
 }
 
-// The certificates of the profile that the selector names, the newest first.
+// Whether the certificate has the marker and team that the request prefers.
+bool isWanted(const IdentityRequest &request,
+              const x509::Certificate &certificate) {
+  const auto unit = certificate.subject.find("OU");
+  return (request.marker.empty() ||
+          certificate.extensions.count(request.marker)) &&
+         (request.team.empty() || unit == certificate.subject.end() ||
+          unit->second == request.team);
+}
+
+// The certificates of the profile that the selector names, those that are
+// wanted first, then the newest.
 std::vector<x509::Certificate>
 getCandidates(const IdentityRequest &request) {
   identity::Purpose purpose = identity::DEVELOPMENT;
@@ -100,10 +112,42 @@ getCandidates(const IdentityRequest &request) {
               return a.notBefore != b.notBefore ? a.notBefore > b.notBefore
                                                 : a.der < b.der;
             });
+  std::stable_partition(found.begin(), found.end(),
+                        [&](const x509::Certificate &certificate) {
+                          return isWanted(request, certificate);
+                        });
   return found;
 }
 
+// Whether a --preserve-metadata option keeps the identifier, entitlements or
+// requirements of an earlier signature. codesign takes the first part that an
+// item is the start of, and keeps everything without a list.
+bool preservesDecisions(const std::string &flag) {
+  const size_t equals = flag.find('=');
+
+  if (equals == std::string::npos)
+    return true;
+
+  std::istringstream list(flag.substr(equals + 1) + ",");
+
+  for (std::string item; std::getline(list, item, ',');) {
+    for (const char *part : {"identifier", "entitlements", "requirements"}) {
+      if (util::startsWith(part, item))
+        return true;
+    }
+  }
+
+  return false;
+}
+
 } // unnamed namespace
+
+bool hasDeepFlag(const std::vector<std::string> &flags) {
+  return std::any_of(flags.begin(), flags.end(), [](const std::string &flag) {
+    // "--de" is not one option.
+    return flag.size() >= 5 && util::startsWith("--deep", flag);
+  });
+}
 
 std::vector<std::string>
 getKeychains(const std::vector<std::string> &codeSignFlags) {
@@ -124,15 +168,15 @@ getKeychains(const std::vector<std::string> &codeSignFlags) {
 std::string findOverridingFlag(const std::vector<std::string> &flags) {
   // The long names of codesign that change what is signed, or the action.
   static const char *const Long[] = {
-      "detached",          "display",           "entitlements",
-      "file-list",         "force-library-entitlements",
-      "identifier",        "prefix",            "preserve-metadata",
-      "remove-signature",  "sign",              "validate-constraint",
-      "verify",
+      "detached",       "display",
+      "entitlements",   "force-library-entitlements",
+      "identifier",     "prefix",
+      "remove-signature", "sign",
+      "validate-constraint", "verify",
   };
   // Those whose value is the next argument.
   static const char *const WithValue[] = {
-      "architecture",   "bundle-version", "digest-algorithm",
+      "architecture",   "bundle-version", "digest-algorithm", "file-list",
       "keychain",       "launch-constraint-parent",
       "launch-constraint-responsible",    "launch-constraint-self",
       "library-constraint",               "options",
@@ -145,6 +189,10 @@ std::string findOverridingFlag(const std::vector<std::string> &flags) {
 
     if (util::startsWith(flag, "--") && flag.size() > 2) {
       const std::string name = flag.substr(2, flag.find('=') - 2);
+
+      if (util::startsWith("preserve-metadata", name) &&
+          preservesDecisions(flag))
+        return flag;
 
       // codesign takes any abbreviation of a name.
       for (const char *forbidden : Long) {
@@ -219,7 +267,18 @@ bool resolveIdentity(const IdentityRequest &request, std::string &argument,
   }
 
   if (!request.profile) {
-    if (!identity::findIdentity(request.selector, request.keychains, policy,
+    // Of several identities that the selector names, one of the wanted kind;
+    // without one, any of them, so that the reason can be told.
+    identity::LookupPolicy wanted = policy;
+    wanted.isEligible = [&](const x509::Certificate &leaf) {
+      return identity::isCodeSigningCertificate(leaf) &&
+             isWanted(request, leaf);
+    };
+    std::string ignored;
+
+    if (!identity::findIdentity(request.selector, request.keychains, wanted,
+                                identity, ignored) &&
+        !identity::findIdentity(request.selector, request.keychains, policy,
                                 identity, error))
       return false;
 

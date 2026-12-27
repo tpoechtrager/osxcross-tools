@@ -137,14 +137,17 @@ TEST("flags that override what a profile decides") {
   for (const char *flag :
        {"--sign", "-s", "-fs", "--sig=-", "--identifier", "-i",
         "--entitlements=x", "--preserve-metadata", "--remove-signature",
+        "--preserve-metadata=flags,ent", "--preserve-metadata=r",
         "--force-library-entitlements", "-d", "--prefix"}) {
     ut::Context context(flag);
     CHECK_EQ(signing::findOverridingFlag({"--force", flag, "value"}), flag);
   }
 
-  CHECK_EQ(signing::findOverridingFlag(
-               {"--force", "--deep", "--der", "--keychain", "-s", "-o",
-                "runtime", "--options", "-i", "--timestamp=none", "-v",
-                "--requirements=x", "-r", "--sign"}),
-           "");
+  const std::vector<std::string> allowed = {
+      "--force",          "--deep",    "--der",       "--file-list",
+      "-s",               "--keychain", "-s",         "-o",
+      "runtime",          "--options", "-i",          "--timestamp=none",
+      "-v",               "-r",        "--sign",      "--requirements=x",
+      "--preserve-metadata=flags,run"};
+  CHECK_EQ(signing::findOverridingFlag(allowed), "");
 }

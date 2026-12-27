@@ -40,6 +40,54 @@ bool needsProfile(const TargetRequest &request) {
   return false;
 }
 
+// The embedded profiles of a bundle and everything in it, without following
+// links, by their path below it.
+void findEmbedded(const std::string &dir, const std::string &below,
+                  std::vector<std::string> &found) {
+  std::vector<std::string> names;
+
+  if (!util::listDirectory(dir, names))
+    return;
+
+  for (const std::string &name : names) {
+    const std::string path = util::joinPath(dir, name);
+    const std::string relative =
+        below.empty() ? name : util::joinPath(below, name);
+
+    if (util::isSymlink(path))
+      continue;
+
+    if (util::isDirectory(path))
+      findEmbedded(path, relative, found);
+    else if (name == "embedded.mobileprovision" ||
+             name == "embedded.provisionprofile")
+      found.push_back(relative);
+  }
+}
+
+bool readEmbedded(const std::string &path,
+                  const profile::TrustSettings &trust, int64_t now,
+                  profile::Profile &read, std::string &error) {
+  util::Bytes data;
+  std::string problem;
+
+  if (!util::readRegularFile(path, data, profile::MaxSize,
+                             /*followLinks=*/false) ||
+      !profile::read(data, trust, now, read, problem)) {
+    error = path + ": " +
+            (problem.empty() ? "unable to read the file" : problem);
+    return false;
+  }
+
+  if (now >= read.expires) {
+    error = path + ": the provisioning profile '" + read.name +
+            "' has expired.";
+    return false;
+  }
+
+  return true;
+}
+
 } // unnamed namespace
 
 Provider::Provider(const std::vector<std::string> &namedPaths,
@@ -47,6 +95,19 @@ Provider::Provider(const std::vector<std::string> &namedPaths,
                    bool resolve)
     : named(namedPaths), trust(profileTrust), now(time),
       resolveIdentities(resolve), loaded(false) {}
+
+std::vector<std::string>
+Provider::getDestinationDevices(const std::string &sdkPlatform) const {
+  std::vector<std::string> devices;
+
+  for (const Destination &destination : destinations) {
+    if (destination.sdkPlatform == sdkPlatform ||
+        (destination.sdkPlatform.empty() && sdkPlatform != "watchos"))
+      devices.push_back(destination.id);
+  }
+
+  return devices;
+}
 
 TargetProfile Provider::resolve(const TargetRequest &request) {
   const settings::Table &table = *request.table;
@@ -177,7 +238,6 @@ bool shareDevice(const std::vector<std::string> &a,
 
 bool checkEmbeddedProfile(const std::string &bundle, bool resigned,
                           const std::string &fingerprint,
-                          const std::vector<std::string> &devices,
                           const profile::TrustSettings &trust, int64_t now,
                           std::string &error) {
   const std::string contents = util::joinPath(bundle, "Contents");
@@ -189,17 +249,10 @@ bool checkEmbeddedProfile(const std::string &bundle, bool resigned,
   if (!util::pathExists(path))
     return true;
 
-  util::Bytes data;
   profile::Profile read;
-  std::string problem;
 
-  if (!util::readRegularFile(path, data, profile::MaxSize,
-                             /*followLinks=*/false) ||
-      !profile::read(data, trust, now, read, problem)) {
-    error = path + ": " +
-            (problem.empty() ? "unable to read the file" : problem);
+  if (!readEmbedded(path, trust, now, read, error))
     return false;
-  }
 
   if (resigned) {
     const bool found = std::any_of(
@@ -219,14 +272,75 @@ bool checkEmbeddedProfile(const std::string &bundle, bool resigned,
     }
   }
 
-  if (!devices.empty() && !read.devices.empty() &&
-      !shareDevice(devices, read.devices)) {
-    error = bundle + ": its provisioning profile '" + read.name +
-            "' has no device in common with that of the product.";
-    return false;
+  return true;
+}
+
+bool checkProductDevices(const std::string &product,
+                         const std::vector<std::string> &main,
+                         const std::vector<std::string> &watch,
+                         const profile::TrustSettings &trust, int64_t now,
+                         std::string &error) {
+  std::vector<std::string> found;
+  findEmbedded(product, std::string(), found);
+  std::vector<std::string> common[2];
+  bool limited[2] = {false, false};
+
+  for (const std::string &relative : found) {
+    profile::Profile read;
+
+    if (!readEmbedded(util::joinPath(product, relative), trust, now, read,
+                      error))
+      return false;
+
+    // Store and enterprise profiles name no devices.
+    if (read.devices.empty())
+      continue;
+
+    const int group = util::startsWith(relative, "Watch/") ||
+                              relative.find("/Watch/") != std::string::npos
+                          ? 1
+                          : 0;
+
+    for (const std::string &device : group ? watch : main) {
+      if (!shareDevice({device}, read.devices)) {
+        error = relative + ": the provisioning profile '" + read.name +
+                "' doesn't include the device " + device + ".";
+        return false;
+      }
+    }
+
+    if (!limited[group]) {
+      limited[group] = true;
+      common[group] = read.devices;
+      continue;
+    }
+
+    std::vector<std::string> shared;
+
+    for (const std::string &device : common[group]) {
+      if (shareDevice({device}, read.devices))
+        shared.push_back(device);
+    }
+
+    if (shared.empty()) {
+      error = relative + ": the provisioning profile '" + read.name +
+              "' has no device in common with the others of the product.";
+      return false;
+    }
+
+    common[group] = shared;
   }
 
   return true;
+}
+
+bool hasNestedProfile(const std::string &product) {
+  std::vector<std::string> found;
+  findEmbedded(product, std::string(), found);
+  return std::any_of(found.begin(), found.end(), [](const std::string &path) {
+    return path != "embedded.mobileprovision" &&
+           path != "Contents/embedded.provisionprofile";
+  });
 }
 
 } // namespace signing

@@ -35,12 +35,18 @@ struct IdentityRequest {
   // If not empty, the team that a certificate with an organizational unit
   // must be of.
   std::string team;
+  // If not empty, the OID of an extension that the certificate should have;
+  // such certificates are taken first.
+  std::string marker;
   bool macOS;
 };
 
 // The --keychain options of OTHER_CODE_SIGN_FLAGS.
 std::vector<std::string>
 getKeychains(const std::vector<std::string> &codeSignFlags);
+
+// Whether OTHER_CODE_SIGN_FLAGS has --deep, which signs nested code again.
+bool hasDeepFlag(const std::vector<std::string> &flags);
 
 // The first flag of OTHER_CODE_SIGN_FLAGS that would change the identity,
 // identifier or entitlements that were chosen for a provisioning profile, or
