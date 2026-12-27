@@ -17,13 +17,12 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | `--ownership` | ✅ | |
 | `--filter` | ✅ | |
 | Hard links, symbolic links, set-ID and sticky bits | ✅ | |
-| Extended attributes | ⚠️ | none on OpenBSD and Windows |
+| Extended attributes | ✅ | |
 | `--prior`, `--min-os-version` | ✅ | |
 | `--compression legacy` or `latest` | ⚠️ | `latest` gives pbzx from 10.10 on, also where Apple uses LZFSE (26.4 on); installed on macOS 27 |
 | `--large-payload` | ❌ | a file of 8 GiB or more is refused |
 | `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | checked on macOS 27 with test certificates; Apple's `pkgbuild` was not run with one |
 | `--timestamp=<url>` | ✅ | extension, with `http://` or `https://` |
-| Windows | ⚠️ | `--nopayload` without `--scripts` only, run on Windows 11: Windows has no executable bit |
 
 ## Differences from Apple's `pkgbuild`
 
@@ -47,3 +46,13 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | `SOURCE_DATE_EPOCH` (extension) | ignored | used |
 | Output is the identity, keychain, password file or another file that is read | not measured | error |
 | Identity, keychain or password file among the packed files | not measured | error |
+
+## Hosts
+
+| Host | | Notes |
+|---|---|---|
+| Linux | ✅ | |
+| macOS | ❔ | tests not run |
+| FreeBSD | ✅ | |
+| OpenBSD | ⚠️ | no extended attributes |
+| Windows | ⚠️ | only `--nopayload` without `--scripts`, as Windows has no executable bit; run on Windows 11 |

@@ -25,5 +25,5 @@
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ❔ | builds, tests not run (they need OpenSSL 3) |
+| OpenBSD | ⚠️ | tests pass, but most of those for `check` were not run (they need OpenSSL 3) |
 | Windows | ⚠️ | builds. The commands that contact Apple were not tested |

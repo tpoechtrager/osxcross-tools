@@ -14,11 +14,10 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 | `UDRW`, `UDBZ`, other formats | ❌ | |
 | Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
 | Hard links | ✅ | hard linked symbolic links become separate links, as with Apple's |
-| Extended attributes, Finder information, resource forks | ⚠️ | none on OpenBSD |
+| Extended attributes, Finder information, resource forks | ✅ | |
 | APFS and case-sensitive APFS | ✅ | one volume; no snapshots, clones, sparse files or compression |
 | `create` without `-srcfolder` (empty images), `-srcdevice`, `-attach` | ❌ | |
 | Encryption | ❌ | |
-| `create` on Windows | ❌ | `verify` works there |
 
 ## Other verbs
 
@@ -56,3 +55,13 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 - Sockets, pipes and device files are an error.
 - A file that changes while the image is made is an error. The image is no snapshot: files can  
   change between each other.
+
+## Hosts
+
+| Host | | Notes |
+|---|---|---|
+| Linux | ✅ | |
+| macOS | ✅ | |
+| FreeBSD | ✅ | |
+| OpenBSD | ⚠️ | no extended attributes, Finder information or resource forks |
+| Windows | ⚠️ | only `verify` |

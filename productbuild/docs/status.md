@@ -17,7 +17,6 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | `--component`, `--root` | ✅ | |
 | `--component-compression` | ⚠️ | `none` is missing |
 | `--content`, `--plugins`, `--large-payload` | ❌ | |
-| Windows | ⚠️ | finished packages only, no `--component`, `--root` or `--scripts`. Run on Windows 11: `--package`, `--synthesize --product`, `--distribution` with `--resources` and `--sign`. |
 
 ## Differences from Apple's `productbuild`
 
@@ -40,3 +39,13 @@ The Distributions that it writes are compared with those of `productbuild` of ma
 | Encodings other than UTF-8 and Latin-1 | not measured | error |
 | Output is the identity, keychain, password file or another file that is read | not measured | error |
 | Identity, keychain or password file among the packed files | not measured | error |
+
+## Hosts
+
+| Host | | Notes |
+|---|---|---|
+| Linux | ✅ | |
+| macOS | ❔ | tests not run |
+| FreeBSD | ✅ | |
+| OpenBSD | ✅ | |
+| Windows | ⚠️ | finished packages only, no `--component`, `--root` or `--scripts`. Run on Windows 11: `--package`, `--synthesize --product`, `--distribution` with `--resources` and `--sign` |
