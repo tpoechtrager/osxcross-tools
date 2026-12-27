@@ -710,6 +710,28 @@ TEST("written binary reads back with plistlib") {
   CHECK_EQ(read["many"][19].string, "\xf0\x9f\x98\x80");
 }
 
+TEST("a null of a binary property list is written back as null") {
+  plist::Value array = plist::makeArray();
+  array.append(plist::Value());
+  array.append(plist::makeString(""));
+  plist::Value value = plist::makeDict();
+  value.set("list", array);
+  value.set("none", plist::Value());
+
+  plist::Value read;
+  REQUIRE(plist::parse(plist::writeBinary(value), read));
+  CHECK_EQ(read["list"][0].type, plist::Value::NONE);
+  CHECK_EQ(read["list"][1].type, plist::Value::STRING);
+  REQUIRE(read.size() == 2u);
+  CHECK_EQ(read.values[1].type, plist::Value::NONE);
+
+  // A null as the whole document.
+  const std::string root = plist::writeBinary(plist::Value());
+  CHECK_EQ(root.substr(0, 9), std::string("bplist00\0", 9));
+  REQUIRE(plist::parse(root, read));
+  CHECK_EQ(read.type, plist::Value::NONE);
+}
+
 // plutil of macOS 27 reads a leading zero as decimal.
 TEST("written binary integers are decimal unless they start with 0x") {
   plist::Value xml;

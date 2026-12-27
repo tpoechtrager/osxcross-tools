@@ -107,7 +107,8 @@ std::string writeXML(const Value &value);
 
 // Writes the value as a binary property list (bplist00). Equal values are
 // not shared, and dictionary members are in file order; parse() reads it
-// back to the same value. Integers, reals, dates and UIDs are converted
+// back to the same value. A NONE value is written as null, which macOS does
+// not accept in a property list (measured with plutil of macOS 27). Integers, reals, dates and UIDs are converted
 // from their text; a date that parse() would reject is written as
 // 2001-01-01 00:00:00 UTC, an integer or UID as 0.
 std::string writeBinary(const Value &value);

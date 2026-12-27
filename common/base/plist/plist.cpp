@@ -1225,6 +1225,8 @@ struct BinaryWriter {
 
     switch (value.type) {
     case Value::NONE:
+      out += '\x00';
+      break;
     case Value::STRING:
       writeString(out, value.string);
       break;
