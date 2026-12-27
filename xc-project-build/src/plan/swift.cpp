@@ -57,7 +57,8 @@ struct ModuleFiles {
 
 // The files of a run of swiftc that have no option of their own.
 struct OutputFiles {
-  // base is <object directory>/<target>, without ending.
+  // base is <object directory>/<target>, without ending. A source must
+  // not have the name of these files: see getSwiftModuleStems().
   OutputFiles(const std::string &base, bool wholeModule)
       : map(base + "-OutputFileMap.json"), primary(base + "-primary"),
         dependencies(primary + (wholeModule ? ".d" : "-emit-module.d")) {}
@@ -119,6 +120,10 @@ Step makeFileStep(const settings::Table &table, const std::string &path,
 
 const char *const SwiftCompileKind = "SwiftDriver\\ Compilation";
 const char *const SwiftHeaderKind = "SwiftMergeGeneratedHeaders";
+
+std::vector<std::string> getSwiftModuleStems(const std::string &targetName) {
+  return {targetName + "-primary", targetName + "-primary-emit-module"};
+}
 
 std::vector<Step> planSwiftCompile(const settings::Table &archTable,
                                    const SwiftInputs &inputs) {

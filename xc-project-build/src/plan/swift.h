@@ -66,6 +66,10 @@ struct SwiftModuleFile {
   std::string destination;
 };
 
+// The names, without suffix, that files of the module as a whole have in the
+// directory of the objects.
+std::vector<std::string> getSwiftModuleStems(const std::string &targetName);
+
 // archTable has the settings of the architecture. The inputs of the last
 // step are only the files that are known here; the planner adds the headers
 // that it finds through headerArguments.

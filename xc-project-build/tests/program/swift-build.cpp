@@ -484,6 +484,21 @@ TEST("targets with Swift that cannot be built yet") {
                              "supported");
 }
 
+TEST("a Swift source with the name of the files of the module") {
+  const std::string dir = harness::copyProject("swift");
+  REQUIRE(rename((dir + "/Lib/B.swift").c_str(),
+                 (dir + "/Lib/Lib-primary.swift").c_str()) == 0);
+  edit(dir + "/swift.xcodeproj/project.pbxproj", "Lib/B.swift",
+       "\"Lib/Lib-primary.swift\"");
+  REQUIRE(build(dir, "Lib", DebugArm64).exitCode == 0);
+  const std::string map =
+      getContent(dir + "/build/swift.build/Debug/Lib.build/Objects-normal/"
+                       "arm64/Lib-OutputFileMap.json");
+  const size_t first = map.find("/Lib-primary.swiftdeps\"");
+  REQUIRE(first != std::string::npos);
+  CHECK(map.find("/Lib-primary.swiftdeps\"", first + 1) == std::string::npos);
+}
+
 TEST("a Swift target with a version source") {
   const std::string dir = harness::copyProject("swift");
   Args args = DebugArm64;

@@ -1067,10 +1067,21 @@ struct Planner {
 
       for (const std::string &arch : getArchs(table)) {
         std::map<std::string, size_t> counts;
+        bool swift = false;
 
         for (const Source &each : sources) {
-          if (each.language != "object" && isForArch(each, arch))
-            ++counts[getStem(each.path)];
+          if (each.language == "object" || !isForArch(each, arch))
+            continue;
+
+          ++counts[getStem(each.path)];
+          swift |= each.language == Swift;
+        }
+
+        // The files that swiftc writes for the module as a whole.
+        if (swift) {
+          for (const std::string &stem :
+               getSwiftModuleStems(table.get("TARGET_NAME")))
+            ++counts[stem];
         }
 
         for (const auto &count : counts) {
