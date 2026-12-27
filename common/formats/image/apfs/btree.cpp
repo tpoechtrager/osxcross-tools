@@ -16,21 +16,13 @@
 #include <cstring>
 
 #include "common/base/util/bytes.h"
+#include "common/formats/image/apfs/format.h"
 #include "common/formats/image/apfs/object-map.h"
 
 namespace image {
 namespace apfs {
 
 namespace {
-
-enum TreeFlag {
-  TREE_ALLOW_GHOSTS = 0x04,
-  TREE_EPHEMERAL = 0x08,
-  TREE_PHYSICAL = 0x10,
-  TREE_NONPERSISTENT = 0x20,
-  TREE_HASHED = 0x80,
-  TREE_NO_HEADER = 0x100
-};
 
 const uint32_t KnownTreeFlags = 0x1ff;
 

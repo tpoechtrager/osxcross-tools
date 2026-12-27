@@ -70,6 +70,11 @@ inline void writeBE64(uint8_t *p, uint64_t value) {
   writeBE32(p + 4, static_cast<uint32_t>(value));
 }
 
+inline void writeLE16(uint8_t *p, uint16_t value) {
+  p[0] = static_cast<uint8_t>(value);
+  p[1] = static_cast<uint8_t>(value >> 8);
+}
+
 inline void writeLE32(uint8_t *p, uint32_t value) {
   p[0] = static_cast<uint8_t>(value);
   p[1] = static_cast<uint8_t>(value >> 8);

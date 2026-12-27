@@ -30,16 +30,6 @@
 namespace image {
 namespace apfs {
 
-// The values of bt_flags that the trees of a new volume have.
-enum TreeFlag {
-  TREE_UINT64_KEYS = 0x01,
-  TREE_SEQUENTIAL_INSERT = 0x02,
-  TREE_ALLOW_GHOSTS = 0x04,
-  TREE_EPHEMERAL = 0x08,
-  TREE_PHYSICAL = 0x10,
-  TREE_UNALIGNED = 0x40
-};
-
 // What the nodes of one tree have in common.
 struct BTreeKind {
   BTreeKind(uint32_t storage, uint32_t subtype, uint32_t flags,

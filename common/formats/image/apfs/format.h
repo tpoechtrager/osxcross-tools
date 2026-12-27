@@ -34,6 +34,19 @@
 namespace image {
 namespace apfs {
 
+// The flags of a B-tree (bt_flags) in the information at the end of its root.
+enum TreeFlag {
+  TREE_UINT64_KEYS = 0x01,
+  TREE_SEQUENTIAL_INSERT = 0x02,
+  TREE_ALLOW_GHOSTS = 0x04,
+  TREE_EPHEMERAL = 0x08,
+  TREE_PHYSICAL = 0x10,
+  TREE_NONPERSISTENT = 0x20,
+  TREE_UNALIGNED = 0x40,
+  TREE_HASHED = 0x80,
+  TREE_NO_HEADER = 0x100
+};
+
 const uint32_t WriterBlockSize = 4096;
 // The transaction of every object of a new container.
 const uint64_t WriterTransaction = 1;
