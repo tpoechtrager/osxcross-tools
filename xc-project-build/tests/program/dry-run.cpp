@@ -162,3 +162,49 @@ TEST("a dependency is built for the platform of its client if it allows") {
                                  "arm64\\ x86_64 (in target 'single' from "
                                  "project 'specialize')\n");
 }
+
+TEST("platform filters count for the platform that a target is built for") {
+  // multi is a macOS target that is built for iOS for client. Its
+  // dependencies for iOS count then, as with Xcode 27.3, not those for
+  // macOS, also if one of these would close a cycle.
+  const std::string dir = harness::copyProject("specialize");
+  const std::string file = dir + "/specialize.xcodeproj/project.pbxproj";
+  const std::string bin = harness::makeFakeSDKs();
+  std::string text;
+  REQUIRE(ut::readFile(file, text));
+
+  const auto replace = [&text](const std::string &from, const std::string &to) {
+    REQUIRE(text.find(from) != std::string::npos);
+    text.replace(text.find(from), from.size(), to);
+  };
+
+  // client depends on multi only, and multi on single and on client.
+  replace("\t\t\t\t01A870E012EE1049181C7700,\n", "");
+  replace("\t\t\t\t77C2369F2F318F9B40C3A85B,\n", "");
+  replace("name = multi;", "name = multi;\n\t\t\tdependencies = (A1, A2, );");
+  replace("\t\t\tdependencies = (\n\t\t\t);\n\t\t\tname = multi;",
+          "\t\t\tname = multi;");
+  replace("/* Begin PBXTargetDependency section */\n",
+          "/* Begin PBXTargetDependency section */\n"
+          "A1 = {isa = PBXTargetDependency; target = 79E78D8C3DE873B6BAE9AC17; "
+          "platformFilters = (SINGLE, ); };\n"
+          "A2 = {isa = PBXTargetDependency; target = A30B28D6539ECB4EAAAAFA3F; "
+          "platformFilters = (macos, ); };\n");
+
+  const auto dryRun = [&](const std::string &filter) {
+    std::string project = text;
+    project.replace(project.find("SINGLE"), 6, filter);
+    REQUIRE(ut::writeFile(file, project));
+    return harness::runProgram({"-dry-run", "-target", "client"}, dir,
+                               {"PATH=" + bin + ":/usr/bin:/bin"});
+  };
+
+  const ut::RunResult ios = dryRun("ios");
+  CHECK_EQ(ios.exitCode, 0);
+  CHECK_CONTAINS(ios.out, "single.c");
+
+  const ut::RunResult macos = dryRun("macos");
+  CHECK_EQ(macos.exitCode, 0);
+  CHECK_CONTAINS(macos.out, "multi.c");
+  CHECK_NOT_CONTAINS(macos.out, "single.c");
+}

@@ -203,27 +203,26 @@ struct Builder {
   }
 
   // Depth first: dependencies before the node. state: 0 new, 1 on the
-  // stack, 2 done.
-  bool visit(size_t index, std::vector<int> &state, std::string &error) {
+  // stack, 2 done. A cycle sets error and leaves out its last edge.
+  void visit(size_t index, std::vector<int> &state, std::string &error) {
     if (state[index] == 2)
-      return true;
+      return;
 
     if (state[index] == 1) {
-      error = "The target '" + graph.nodes[index].target->name +
-              "' depends on itself through its dependencies.";
-      return false;
+      if (error.empty())
+        error = "The target '" + graph.nodes[index].target->name +
+                "' depends on itself through its dependencies.";
+
+      return;
     }
 
     state[index] = 1;
 
-    for (size_t dependency : graph.nodes[index].dependencies) {
-      if (!visit(dependency, state, error))
-        return false;
-    }
+    for (size_t dependency : graph.nodes[index].dependencies)
+      visit(dependency, state, error);
 
     state[index] = 2;
     graph.order.push_back(index);
-    return true;
   }
 };
 
@@ -251,13 +250,12 @@ bool buildGraph(const std::vector<Root> &roots,
                    });
 
   std::vector<int> state(graph.nodes.size(), 0);
+  error.clear();
 
-  for (size_t index : rootIndexes) {
-    if (!builder.visit(index, state, error))
-      return false;
-  }
+  for (size_t index : rootIndexes)
+    builder.visit(index, state, error);
 
-  return true;
+  return error.empty();
 }
 
 std::vector<const project::BuildPhase *>

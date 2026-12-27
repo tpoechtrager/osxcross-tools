@@ -647,6 +647,15 @@ bool makeTargets(const project::Container &container,
 
   build::Request request = selection.request;
   request.action = getScriptAction(request.action);
+  // The requests of targets that are built for another platform than their
+  // own, as far as known.
+  std::map<const project::Target *, build::Request> targetRequests;
+  const auto getRequest =
+      [&request, &targetRequests](
+          const project::Target &target) -> const build::Request & {
+    const auto it = targetRequests.find(&target);
+    return it == targetRequests.end() ? request : it->second;
+  };
   graph::Graph targetGraph;
   std::string error;
   const bool implicit =
@@ -654,13 +663,15 @@ bool makeTargets(const project::Container &container,
 
   // Whether the platform filters of a dependency have the platform of the
   // target that depends.
-  const auto applies = [&request](const project::Project &project,
-                                  const project::Target &target,
-                                  const project::TargetDependency &dependency) {
+  const auto applies = [&getRequest](
+                           const project::Project &project,
+                           const project::Target &target,
+                           const project::TargetDependency &dependency) {
     build::TargetSettings settings;
     std::string ignored;
 
-    if (!build::makeSettings(project, target, request, settings, ignored))
+    if (!build::makeSettings(project, target, getRequest(target), settings,
+                             ignored))
       return true;
 
     const sdk::Platform *platform = build::getPlatform(settings.table);
@@ -669,20 +680,43 @@ bool makeTargets(const project::Container &container,
                                   platform->platformFilter) != filters.end();
   };
 
-  if (!graph::buildGraph(roots, container.projects, implicit, targetGraph,
-                         error, applies)) {
+  std::vector<build::Request> nodeRequests;
+  std::vector<build::TargetSettings> nodeSettings;
+  bool acyclic;
+
+  // The platform filters of dependencies count for the platform that a target
+  // is built for, which follows from the targets that depend on it (measured
+  // with Xcode 27.3). The graph is made again while a platform changes; each
+  // round settles the targets one dependency further down.
+  for (size_t round = 0;; ++round) {
+    acyclic = graph::buildGraph(roots, container.projects, implicit,
+                                targetGraph, error, applies);
+
+    if (!makeNodeSettings(targetGraph, request, nodeRequests, nodeSettings))
+      return false;
+
+    bool changed = false;
+
+    for (size_t i = 0; i < targetGraph.nodes.size(); ++i) {
+      const project::Target &target = *targetGraph.nodes[i].target;
+
+      if (getRequest(target).overrides != nodeRequests[i].overrides) {
+        targetRequests[&target] = nodeRequests[i];
+        changed = true;
+      }
+    }
+
+    if (!changed || round == targetGraph.nodes.size())
+      break;
+  }
+
+  if (!acyclic) {
     printError(error);
     return false;
   }
 
   for (const std::string &warning : targetGraph.warnings)
     std::cerr << "xcodebuild: warning: " << warning << std::endl;
-
-  std::vector<build::Request> nodeRequests;
-  std::vector<build::TargetSettings> nodeSettings;
-
-  if (!makeNodeSettings(targetGraph, request, nodeRequests, nodeSettings))
-    return false;
 
   for (build::TargetSettings &settings : nodeSettings)
     build::resolveBuildPaths(settings.table);

@@ -62,7 +62,7 @@ using DependencyFilter = std::function<bool(const project::Project &,
 // Builds the graph of the roots and everything they depend on. projects
 // are all projects that dependencies may point into. Without filter, all
 // dependencies apply. False with a message if the dependencies form a
-// cycle.
+// cycle; the graph then has every node in its order.
 bool buildGraph(const std::vector<Root> &roots,
                 const std::vector<project::Project> &projects,
                 bool implicitDependencies, Graph &graph, std::string &error,
