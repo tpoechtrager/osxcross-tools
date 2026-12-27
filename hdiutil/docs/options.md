@@ -58,20 +58,24 @@ builds no partition map and no file system.
 
 The source is a UDIF image (`.dmg`) or a raw disk. Encrypted, segmented and sparse images, sparse
 bundles and devices are refused. A raw disk is taken when it has an intact partition map with nothing
-but zeros behind the disk that it describes, or an HFS+ volume or APFS container that fits into the
-file; anything else only with `diskimage-class=CRawDiskImage`. Both GPT copies have to be intact.
+but zeros behind the disk that it describes (nothing behind the second copy of a GPT), or an HFS+ volume or APFS container that fits into the
+file; anything else only with `diskimage-class=CRawDiskImage`, which keeps every byte. Both GPT
+copies have to be intact.
 
-A file that ends in a UDIF trailer is read as a UDIF image and never as a raw disk. A file that shows
-what is left of one (its property list at the end, or a trailer with data behind it) is refused, also
-with `diskimage-class=CRawDiskImage`. An image that was cut before its property list has no such
-remains and cannot be told from a raw disk: a partition map or file system that says more than the
-file has is then the only sign, and `diskimage-class=CRawDiskImage` takes the file anyway.
+A file that ends in a UDIF trailer is read as a UDIF image and never as a raw disk. To catch damaged
+images, the last 64 MiB are searched for a trailer with data behind it and for an XML property list
+that the file ends in; such a file is refused, also with `diskimage-class=CRawDiskImage`. This does
+not find every damaged image, for example one with much data appended or one that was cut before its
+property list: a partition map or file system that says more than the file has is then the only sign,
+and `diskimage-class=CRawDiskImage` takes the file anyway. A raw disk that looks like this, such as
+one with an image file at its very start and end, is refused too.
 
 The block tables of a UDIF source have to describe every sector up to the number in the trailer.
 
 The checksums of the source are checked first. A wrong checksum is an error, a missing one is a
 warning. The new image is written to a temporary file, read back and then renamed. Without `-ov` it
-never replaces a file that appeared in the meantime.
+does not replace a file that appeared in the meantime (on filesystems with neither hard links nor an
+exclusive rename, a file that appears at the very end can still be replaced).
 
 Two things of the source are not kept, each with a warning: its signature (sign the new image
 again) and other resources of a UDIF image, such as a licence that has to be accepted. A stapled

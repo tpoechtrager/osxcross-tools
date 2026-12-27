@@ -170,8 +170,10 @@ private:
       return false;
     }
 
-    if (!checkImage(file, options.source, &warnings, error) ||
-        !image::getUdifDisk(file, udif, disk, error))
+    // The tables first: a check of all blocks can take long, as blocks may
+    // share their stored data.
+    if (!image::getUdifDisk(file, udif, disk, error) ||
+        !checkImage(file, options.source, &warnings, error))
       return false;
 
     uint8_t trailer[udif::TrailerSize];

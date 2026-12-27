@@ -408,6 +408,8 @@ TEST("convert refuses an image that does not describe all of its sectors") {
   // The trailer says more sectors than the tables.
   std::string image = read("source.dmg");
   image[image.size() - 512 + 494] = 1;
+  // Wrong stored data too: the tables are checked first.
+  image[0] ^= 1;
   REQUIRE(ut::writeFile("more.dmg", image));
   CHECK_CONTAINS(failure({"more.dmg", "-format", "UDRW", "-o", "out"}),
                  "the number of sectors does not match the block tables");
