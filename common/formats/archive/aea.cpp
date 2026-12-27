@@ -184,7 +184,10 @@ bool readTables(const Source &source, AeaInfo &info,
       const uint32_t storedSize = util::readLE32(slot + 4);
 
       if (i >= used) {
-        if (size != 0 || storedSize != 0) {
+        // The sizes and the checksum.
+        static const uint8_t Unused[SlotSize] = {};
+
+        if (memcmp(slot, Unused, sizeof(Unused)) != 0) {
           error = "an unused slot of an AEA cluster is not empty";
           segments.clear();
           return false;

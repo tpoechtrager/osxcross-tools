@@ -318,6 +318,7 @@ def write(directory):
             slot(1) + 4, struct.pack("<I", 5), 4),
         "unused-slot-size": patched(slot(4), struct.pack("<I", 1), 4),
         "unused-slot-stored": patched(slot(100) + 4, struct.pack("<I", 1), 4),
+        "unused-slot-checksum": patched(slot(4) + 39, b"\x01", 1),
         "table-cut": ok[:first + 100],
         "data-cut": ok[:-1],
         "stream-cut-in-data": ok[:len(ok) // 2],
