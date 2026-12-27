@@ -85,5 +85,4 @@ Then pass its name and the ID of your team:
   CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=TEAMID1234
 ```
 
-Provisioning profiles are not supported. The app is signed without one, also if its entitlements need a profile.  
-Xcode reports an error in this case.
+An app for a device can also embed a [provisioning profile](signing.md#provisioning-profiles).

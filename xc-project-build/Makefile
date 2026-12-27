@@ -34,7 +34,8 @@ CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
             $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(CXXFLAGS) \
             $(COMMON_PCH_FLAGS)
-OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
+# trust.cpp is not in LIB_SRCS: the tests replace it.
+OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) signing/trust.o main.o)
 
 # The libraries of common/, built into common/obj/.
 # Provisioning profiles and signing identities need all of the crypto module.

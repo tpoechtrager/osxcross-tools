@@ -21,7 +21,7 @@
 //                    [-scheme S | -target T... | -alltargets]
 //                    [-configuration C] [-sdk SDK] [-arch A]...
 //                    [-destination D] [-xcconfig F] [-derivedDataPath D]
-//                    [-archivePath A]
+//                    [-archivePath A] [-provisioningProfilePath P]...
 //                    [NAME=value]... [-list | -showBuildSettings] [-json]
 //                    [-dry-run] [action]...
 //   xc-project-build --version
@@ -59,6 +59,9 @@ struct Options {
   std::string archivePath;
   // -compileCommands (extension): the compilation database to write.
   std::string compileCommands;
+  // -provisioningProfilePath (extension, repeatable): profiles and
+  // directories of profiles that are searched besides the default ones.
+  std::vector<std::string> provisioningProfilePaths;
   // NAME=value, in the order of the command line.
   std::vector<std::pair<std::string, std::string>> settings;
   // build, clean, ...; unknown names too, which Apple's xcodebuild

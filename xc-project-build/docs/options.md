@@ -48,6 +48,7 @@ It [creates an XCFramework](xcframeworks.md#creating-an-xcframework).
 | `-archivePath <path>` | Write the archive of the `archive` action to this path. It needs `-scheme`. |
 | `-quiet` | Print only warnings, errors and the output of the commands. |
 | `-compileCommands <file>` (extension) | Write the compile commands as a [compilation database](#compilation-database). |
+| `-provisioningProfilePath <path>` (extension) | A [provisioning profile](signing.md#provisioning-profiles) or a directory of them. You can repeat this option. |
 | `-jobs <n>` | Run at most this many commands at the same time. The default is the number of processors. |
 
 A sanitizer option overrides the setting of the project and its `.xcconfig` files,  

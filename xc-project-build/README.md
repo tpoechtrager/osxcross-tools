@@ -139,6 +139,7 @@ These [open source projects](tests/scripts/real-projects.txt) were built for tes
 | [docs/status.md](docs/status.md) | What works and what does not. |
 | [docs/swift.md](docs/swift.md) | Building Swift targets. |
 | [docs/platforms.md](docs/platforms.md) | Building for iOS and other platforms, and signing. |
+| [docs/signing.md](docs/signing.md) | Certificates and provisioning profiles. |
 | [docs/installing.md](docs/installing.md) | The actions `install`, `installhdrs` and `archive`. |
 | [docs/xcframeworks.md](docs/xcframeworks.md) | Building with XCFrameworks and creating them. |
 | [docs/rebuilding.md](docs/rebuilding.md) | What is built again after a change, and how `clean` works. |

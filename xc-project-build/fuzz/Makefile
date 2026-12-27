@@ -41,7 +41,7 @@ FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MD -MP -I$(SRC) -I$(ROOT)/.. \
         $(LARGEFILE_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
         -fno-omit-frame-pointer \
         -fno-sanitize-recover=all
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o) signing/trust.o)
 
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.

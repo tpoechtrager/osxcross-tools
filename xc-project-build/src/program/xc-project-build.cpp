@@ -48,6 +48,7 @@
 #include "program/swift-check.h"
 #include "project/container.h"
 #include "sdk/sdk.h"
+#include "signing/provider.h"
 #include "xcframework/create.h"
 
 namespace program {
@@ -123,6 +124,9 @@ void printHelp(std::ostream &out, const std::string &name) {
          "  -enableUndefinedBehaviorSanitizer YES|NO\n"
          "                             build with that sanitizer\n"
          "  -compileCommands <file>    also write compile_commands.json\n"
+         "  -provisioningProfilePath <path>\n"
+         "                             a provisioning profile or a directory\n"
+         "                             of them to search (extension)\n"
          "  -jobs <number>             commands that run at the same "
          "time\n"
          "  -quiet                     print only warnings and errors\n"
@@ -637,8 +641,39 @@ void addProducts(const settings::Table &table,
 // The targets to build with their dependencies, in build order, with
 // their settings and steps. Prints warnings; false after printing an
 // error.
+// Adds the paths of the product of a target that embeds a provisioning
+// profile.
+void addProvisioned(const settings::Table &table,
+                    const std::vector<plan::Step> &steps,
+                    std::set<std::string> &provisioned) {
+  for (const plan::Step &step : steps) {
+    if (step.kind != "ProcessProductPackaging" || step.outputs.empty())
+      continue;
+
+    const std::string name = util::getBaseName(step.outputs.front());
+
+    if (name != "embedded.mobileprovision" &&
+        name != "embedded.provisionprofile")
+      continue;
+
+    provisioned.insert(table.get("CODESIGNING_FOLDER_PATH"));
+    provisioned.insert(build::getProductPath(table));
+    provisioned.insert(util::joinPath(table.get("BUILT_PRODUCTS_DIR"),
+                                      table.get("FULL_PRODUCT_NAME")));
+  }
+}
+
+// The provisioning profiles of a run.
+signing::Provider makeProvider(const Options &options, bool identities) {
+  return signing::Provider(
+      signing::getNamedProfilePaths(options.provisioningProfilePaths),
+      signing::getProfileTrust(), static_cast<int64_t>(time(nullptr)),
+      identities);
+}
+
 bool makeTargets(const project::Container &container,
                  const Selection &selection, int jobs,
+                 signing::Provider &provider,
                  std::vector<exec::Target> &targets) {
   std::vector<graph::Root> roots;
 
@@ -730,6 +765,7 @@ bool makeTargets(const project::Container &container,
   std::map<size_t, size_t> positions; // graph node -> index in targets
   plan::BuildContext context;
   context.jobs = jobs;
+  context.signing = &provider;
   context.moduleInBuild = std::any_of(
       nodeSettings.begin(), nodeSettings.end(),
       [](const build::TargetSettings &settings) {
@@ -772,6 +808,7 @@ bool makeTargets(const project::Container &container,
         foreign;
     context.moduleDirs.clear();
     context.products.clear();
+    context.provisioned.clear();
 
     for (size_t dependency : getAllDependencies(targetGraph, index)) {
       const graph::Node &other = targetGraph.nodes[dependency];
@@ -785,6 +822,8 @@ bool makeTargets(const project::Container &container,
 
       addProducts(table, targets[positions[dependency]].steps,
                   context.products);
+      addProvisioned(table, targets[positions[dependency]].steps,
+                     context.provisioned);
 
       if (other.project == node.project)
         continue;
@@ -1015,8 +1054,11 @@ int getJobs(const Options &options) {
 int dryRun(const Options &options, const project::Container &container,
            const Selection &selection, CompileCommands &commands) {
   std::vector<exec::Target> targets;
+  // No keys are read for a dry run.
+  signing::Provider provider = makeProvider(options, /*identities=*/false);
 
-  if (!makeTargets(container, selection, getJobs(options), targets) ||
+  if (!makeTargets(container, selection, getJobs(options), provider,
+                   targets) ||
       !writeCompileCommands(options, targets, commands))
     return FAILED;
 
@@ -1153,6 +1195,13 @@ int runActions(const Options &options, const project::Container &container,
   if (actions.empty())
     actions.push_back("build");
 
+  // clean alone reads no key.
+  signing::Provider provider = makeProvider(
+      options, std::any_of(actions.begin(), actions.end(),
+                           [](const std::string &action) {
+                             return action != "clean";
+                           }));
+
   for (const std::string &action : actions) {
     std::string error;
     SchemeActionOptions actionOptions;
@@ -1170,7 +1219,8 @@ int runActions(const Options &options, const project::Container &container,
     // Planned after the first pre-actions, which may write sources or file
     // lists.
     if (targets.empty() &&
-        !makeTargets(container, selection, execOptions.jobs, targets))
+        !makeTargets(container, selection, execOptions.jobs, provider,
+                     targets))
       return FAILED;
 
     if (action == "clean") {

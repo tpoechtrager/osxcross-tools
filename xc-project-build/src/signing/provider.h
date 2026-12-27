@@ -1,0 +1,86 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_XC_PROJECT_BUILD_SIGNING_PROVIDER_H
+#define OSXCROSS_XC_PROJECT_BUILD_SIGNING_PROVIDER_H
+
+// The provisioning profile and identity of the targets of a build.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "common/base/plist/plist.h"
+#include "settings/table.h"
+#include "signing/profile-store.h"
+
+namespace signing {
+
+struct TargetRequest {
+  TargetRequest() : table(nullptr), macOS(false) {}
+
+  const settings::Table *table;
+  std::string target;   // its name, for messages
+  std::string bundleID; // without variables
+  std::string identity; // CODE_SIGN_IDENTITY, not empty and not "-"
+  std::vector<std::string> keychains; // of --keychain
+  bool macOS;
+  // The entitlements without a profile; on macOS they decide whether the
+  // product needs one.
+  plist::Value entitlements;
+};
+
+struct TargetProfile {
+  TargetProfile() : found(false) {}
+
+  bool found;
+  profile::Profile profile;
+  std::string identity; // what codesign gets for --sign
+  std::string warning;  // "warning: ..." for the log, or empty
+  std::string error;    // the build cannot sign the target
+};
+
+class Provider {
+public:
+  // `named` are profile files and directories; the default directories are
+  // searched too. Without resolveIdentities, no identity is looked up (no key
+  // is read), and the identity stays as configured.
+  Provider(const std::vector<std::string> &named,
+           const profile::TrustSettings &trust, int64_t now,
+           bool resolveIdentities);
+
+  // The profile of an app, app extension or XPC service that is signed. A
+  // profile that the settings name must be there and suitable. Without one, a
+  // suitable installed one is used if CODE_SIGN_STYLE is not Manual and the
+  // product needs one: always on the platforms other than macOS, on macOS only
+  // with entitlements that need it. A product that needs one and has none is
+  // signed without it, with a warning, or with
+  // PROVISIONING_PROFILE_REQUIRED=YES is an error.
+  TargetProfile resolve(const TargetRequest &request);
+
+private:
+  std::vector<std::string> named;
+  profile::TrustSettings trust;
+  int64_t now;
+  bool resolveIdentities;
+  bool loaded;
+  std::string loadError;
+  ProfileStore store;
+};
+
+// The trust of the profiles: Apple's roots. Tests build a program with theirs.
+profile::TrustSettings getProfileTrust();
+
+} // namespace signing
+
+#endif // OSXCROSS_XC_PROJECT_BUILD_SIGNING_PROVIDER_H

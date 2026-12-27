@@ -138,6 +138,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       value = &options.archivePath;
     else if (arg == "-compileCommands")
       value = &options.compileCommands;
+    else if (arg == "-provisioningProfilePath")
+      values = &options.provisioningProfilePaths;
     else if (arg == "-enableAddressSanitizer")
       value = &options.addressSanitizer;
     else if (arg == "-enableThreadSanitizer")

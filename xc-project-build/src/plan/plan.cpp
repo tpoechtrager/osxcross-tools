@@ -48,6 +48,10 @@
 #include "settings/plist.h"
 #include "xcframework/xcframework.h"
 #include "common/crypto/md5.h"
+#include "common/codesign/profile/match.h"
+#include "signing/entitlements.h"
+#include "signing/identity.h"
+#include "signing/provider.h"
 
 namespace plan {
 namespace {
@@ -397,6 +401,10 @@ struct Planner {
   std::string entitlements;
   // Those for the sections of a product for a simulator.
   std::string simulatedEntitlements;
+  // The profile that the product is signed with, if any.
+  signing::TargetProfile provisioning;
+  // The prefix of $(AppIdentifierPrefix), if a profile gives one.
+  std::string appPrefix;
   // The source of lex or yacc for each file that is written from one.
   std::map<std::string, std::string> generatedBy;
   // The patterns of each architecture.
@@ -2099,7 +2107,7 @@ struct Planner {
       embeddedFrameworks.push_back(copied);
 
     if (getSuffix(source) != "framework") {
-      if (codeSign &&
+      if (codeSign && !context.provisioned.count(source) &&
           (hasCode(id) || (fromXCFramework && getSuffix(source) != "a")))
         signCopy(copied);
 
@@ -3280,7 +3288,10 @@ struct Planner {
     }
 
     readEntitlements(contents, source);
-    const plist::Value value = getEntitlements(source, /*simulated=*/false);
+    plist::Value value = getEntitlements(source, /*simulated=*/false);
+
+    if (isProvisionable())
+      provision(path, contents, source, value);
 
     // Without any entitlement, Xcode writes no file and signs without.
     if (hasSource || value.size() > 0 ||
@@ -3299,6 +3310,79 @@ struct Planner {
           packEntitlements(simulated, path, "-Simulated", hasSource);
   }
 
+  // True if the product is one that a provisioning profile is embedded in:
+  // an app, app extension or XPC service that is signed with an identity
+  // for a device.
+  bool isProvisionable() {
+    return context.signing && willSign() && !isSimulator() &&
+           !getWrapperDir().empty() &&
+           table.get("MACH_O_TYPE") == "mh_execute" && getIdentity() != "-" &&
+           !getBundleIdentifier().empty();
+  }
+
+  // Looks up the profile of the product and completes its entitlements.
+  // 'file' and 'contents' are the entitlements of the project.
+  void provision(const std::string &file, const std::string &contents,
+                 plist::Value &source, plist::Value &value) {
+    signing::TargetRequest request;
+    request.table = &table;
+    request.target = target.name;
+    request.bundleID = getBundleIdentifier();
+    request.identity = getIdentity();
+    request.keychains =
+        signing::getKeychains(getList(table, "OTHER_CODE_SIGN_FLAGS"));
+    request.macOS = table.get("PLATFORM_NAME") == "macosx";
+    request.entitlements = value;
+    provisioning = context.signing->resolve(request);
+
+    if (!provisioning.warning.empty())
+      warn(provisioning.warning + getWhere());
+
+    if (!provisioning.found)
+      return;
+
+    // The prefix of the profile is not always the team.
+    if (profile::getAppPrefix(provisioning.profile, appPrefix)) {
+      appPrefix += ".";
+      source = plist::makeDict();
+      util::Bytes data;
+
+      if (!file.empty() && util::readFile(file, data))
+        readEntitlements(util::toString(data), source);
+
+      readEntitlements(contents, source);
+      value = getEntitlements(source, /*simulated=*/false);
+    }
+
+    signing::ProfileEntitlements options;
+    options.bundleID = request.bundleID;
+    options.team = table.get("DEVELOPMENT_TEAM");
+    options.macOS = request.macOS;
+    options.injectBase =
+        isYesByDefault(table, "CODE_SIGN_INJECT_BASE_ENTITLEMENTS");
+    options.postprocessing = isYes(table, "DEPLOYMENT_POSTPROCESSING");
+    options.keepGetTaskAllow =
+        isYes(table, "ENTITLEMENTS_DONT_REMOVE_GET_TASK_ALLOW");
+
+    if (!signing::addProfileEntitlements(provisioning.profile, options, source,
+                                         value, provisioning.error))
+      provisioning.found = false;
+  }
+
+  // Embeds the profile into the product and returns the path there.
+  std::string embedProfile(const std::string &product) {
+    const std::string path = util::joinPath(
+        product, table.get("PLATFORM_NAME") == "macosx"
+                     ? "Contents/embedded.provisionprofile"
+                     : "embedded.mobileprovision");
+    Step &step =
+        addStep("ProcessProductPackaging", "\"\" " + getTitlePath(path));
+    step.command = {"builtin-productPackagingUtility", "-o", path};
+    step.content = util::toString(provisioning.profile.data);
+    step.outputs = {path};
+    return path;
+  }
+
   // Adds the entitlements of a property list to value.
   void readEntitlements(const std::string &text, plist::Value &value) {
     const std::string team = table.get("DEVELOPMENT_TEAM");
@@ -3311,7 +3395,8 @@ struct Planner {
     references.push("CFBundleIdentifier", "$(PRODUCT_BUNDLE_IDENTIFIER)");
     references.push("TeamIdentifierPrefix", team.empty() ? "" : team + ".");
     references.push("AppIdentifierPrefix",
-                    !team.empty() ? team + "."
+                    !appPrefix.empty() ? appPrefix
+                    : !team.empty() ? team + "."
                     : isSimulator() ? "FAKETEAMID."
                                     : "");
     settings::expandPropertyList(read, references, /*expandKeys=*/true);
@@ -3334,8 +3419,12 @@ struct Planner {
       return;
 
     const std::string path = table.get("CODESIGNING_FOLDER_PATH");
+    const std::string profile =
+        provisioning.found ? embedProfile(path) : std::string();
     Step &step = addStep("CodeSign", getTitlePath(path));
-    step.command = {"codesign", "--force", "--sign", identity};
+    step.command = {"codesign", "--force", "--sign",
+                    provisioning.found ? provisioning.identity : identity};
+    step.error = provisioning.error;
     append(step.command, getList(table, "OTHER_CODE_SIGN_FLAGS"));
 
     if (isYes(table, "ENABLE_HARDENED_RUNTIME") && !isSimulator())
@@ -3345,6 +3434,9 @@ struct Planner {
       append(step.command, {"--entitlements", entitlements});
       step.inputs = {entitlements};
     }
+
+    if (!profile.empty())
+      step.inputs.push_back(profile);
 
     // A product to install gets a secure timestamp, if the identity is not
     // that for ad-hoc signatures.
@@ -3971,7 +4063,8 @@ struct Planner {
   // Settings that change what Xcode builds and have no effect here. Only
   // values that would change the product are named.
   void checkSettings() {
-    if (willSign() && !getWrapperDir().empty() && getIdentity() != "-") {
+    if (willSign() && !getWrapperDir().empty() && getIdentity() != "-" &&
+        !isProvisionable()) {
       for (const char *setting :
            {"PROVISIONING_PROFILE_SPECIFIER", "PROVISIONING_PROFILE"}) {
         if (table.get(setting).empty())

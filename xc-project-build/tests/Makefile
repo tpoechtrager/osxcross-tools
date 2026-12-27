@@ -166,10 +166,13 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	  $(COVERAGE_LINK) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
 # The program that the tests in tests/program/ run.
-$(PROGRAM_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ) \
-  $(OBJ)/.objects
+# It trusts the profiles of the test PKI (harness/trust.cpp).
+TRUST_OBJ = $(OBJ)/test/harness/trust.o
+$(PROGRAM_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(TRUST_OBJ) $(COMMON_LIBS) \
+  $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o \
+	  $(TRUST_OBJ) \
 	  $(COMMON_LIBS) $(COVERAGE_LINK) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
 $(PROGRAM_LINK): $(PROGRAM_BIN)

@@ -130,7 +130,7 @@ Each platform needs its SDK, which `xcrun` must find.
 | Ad hoc signature | ✅ | default for macOS and simulators |
 | Signature with a certificate | ✅ | from [files of codesign](../../codesign/docs/identities.md#making-a-certificate-available-to-all-builds) |
 | Entitlements | ✅ | |
-| Provisioning profiles | ❌ | the app is signed without one, with a warning |
+| [Provisioning profiles](signing.md#provisioning-profiles) | ⚠️ | from files; tested with a test certificate authority, no device |
 | Automatic signing | ❌ | nothing is loaded from Apple |
 
 ## Building
@@ -153,7 +153,7 @@ Each platform needs its SDK, which `xcrun` must find.
 |---|---|---|
 | `OTHER_CODE_SIGN_FLAGS` | ✅ | passed to `codesign` |
 | `MACOSX_DEPLOYMENT_TARGET` and those of the other platforms | ⚠️ | below the range of the SDK: [a warning](development.md#differences-from-xcode), Xcode stops with an error |
-| `PROVISIONING_PROFILE`, `PROVISIONING_PROFILE_SPECIFIER` | ❌ | no profile is embedded, with a warning |
+| `PROVISIONING_PROFILE`, `PROVISIONING_PROFILE_SPECIFIER` | ✅ | [choose the profile](signing.md#provisioning-profiles) |
 | `CC`, `CPLUSPLUS`, `LD`, `LDPLUSPLUS`, `LIBTOOL` | ✅ | |
 | `ENABLE_DEBUG_DYLIB` | ❌ | the executable is built as with `NO`, with a warning |
 | `TOOLCHAINS` | ❌ | the build runs the tools that `xcrun` finds, with a warning |

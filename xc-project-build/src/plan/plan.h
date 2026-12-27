@@ -39,6 +39,10 @@
 #include "project/project.h"
 #include "settings/table.h"
 
+namespace signing {
+class Provider;
+}
+
 namespace plan {
 
 struct Step {
@@ -154,6 +158,11 @@ struct BuildContext {
   // architectures for which they have Swift objects for what links them.
   typedef std::map<std::string, std::set<std::string>> Products;
   Products products;
+  // Where the provisioning profiles come from; without one, none are used.
+  signing::Provider *signing = nullptr;
+  // The products of those targets that are signed with a profile, which a
+  // copy does not sign again.
+  std::set<std::string> provisioned;
 };
 
 // The steps of a target. products describes all targets of the project
