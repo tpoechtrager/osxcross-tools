@@ -44,6 +44,8 @@ Extracting all 9 SDKs of `Xcode_27.3.aea` on an AMD Ryzen 9000 with 16 cores and
 - 2.2 seconds with gzip
 - 13.7 seconds with xz
 
+From `Xcode_27.3.xip`, it takes 4.2 seconds with gzip.
+
 ## Reproducible tarballs
 
 With `--reproducible`, everyone gets the same tarball from the same download:

@@ -31,7 +31,9 @@ If the file contains only one certificate with a key, you can pass it directly t
 ./codesign -s identity.pem Example.app
 ```
 
-The certificate must be valid now and must be allowed to sign code. A self-signed certificate works too.
+The certificate must be valid now and must be allowed to sign code. A self-signed certificate works too.  
+It needs the key usage `digitalSignature` and the extended key usage `codeSigning`. Otherwise  
+`codesign` prints `no identity found`.
 
 ## File formats
 
