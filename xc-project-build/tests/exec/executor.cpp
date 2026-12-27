@@ -163,6 +163,15 @@ TEST("which steps run again") {
 // The default of COLOR_DIAGNOSTICS depends on whether the output is a
 // terminal; a build into a pipe after one on a terminal runs nothing
 // again.
+TEST("a new version of a tool makes its steps run again") {
+  plan::Step step = makeStep("swift", "module");
+  step.toolIdentity = "Swift version 6.4";
+  CHECK_EQ(runSteps({makeTarget("t", {step})}), "swift\n");
+  CHECK_EQ(runSteps({makeTarget("t", {step})}), "");
+  step.toolIdentity = "Swift version 6.5";
+  CHECK_EQ(runSteps({makeTarget("t", {step})}), "swift\n");
+}
+
 TEST("colors do not make steps run again") {
   plan::Step compile = makeStep("compile", "object");
   compile.command.push_back("sh");

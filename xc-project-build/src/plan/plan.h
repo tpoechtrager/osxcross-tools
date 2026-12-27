@@ -50,6 +50,10 @@ struct Step {
   // NAME=value entries for the environment of the command, in addition to
   // the build settings that a script gets.
   std::vector<std::string> environment;
+  // The version of the program of a step, if the command does not show it
+  // and it can change in place, such as that of swiftc. A change makes the
+  // step run again.
+  std::string toolIdentity;
   // What WriteAuxiliaryFile writes, and the entitlements that
   // ProcessProductPackaging writes.
   std::string content;

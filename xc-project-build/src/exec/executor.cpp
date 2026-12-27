@@ -659,6 +659,10 @@ private:
     const plan::Step &step = *node.step;
     std::vector<std::string> parts = {step.kind, step.title, step.dir,
                                       step.content};
+
+    if (!step.toolIdentity.empty())
+      parts.push_back(step.toolIdentity);
+
     // Colors do not change what a step makes, so that a build on a
     // terminal and one into a pipe do not run each other's steps again.
     for (const std::string &arg : step.command) {
