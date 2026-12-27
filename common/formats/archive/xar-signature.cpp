@@ -81,11 +81,12 @@ XarSignatureStatus fail(XarSignatureStatus status, const std::string &message,
 
 // The CMS signature of a package: detached SignedData over the same digest
 // bytes as the RSA signature, padded with zeros to the size of its slot.
-// Checks the signature and the time-stamp token, not the chains.
+// Checks the signature and the time-stamp token, not the chains. Signed
+// attributes may be missing only with 'allowDirect'.
 XarSignatureStatus readCms(const XarReader &reader,
                            const XarSignature &signature,
-                           const util::Bytes &digest, cms::SignedData &data,
-                           std::string &error) {
+                           const util::Bytes &digest, bool allowDirect,
+                           cms::SignedData &data, std::string &error) {
   const archive::Source &source = reader.getSource();
   const uint64_t heap = reader.heapOffset();
 
@@ -125,7 +126,9 @@ XarSignatureStatus readCms(const XarReader &reader,
     return fail(XAR_SIGNATURE_INVALID, "the CMS signature: " + reason,
                 error);
 
-  if (!data.hasSignedAttributes)
+  if (!data.hasSignedAttributes &&
+      !(allowDirect && data.digestAlgorithm == crypto::SHA1 &&
+        digest.size() == 20))
     return fail(XAR_SIGNATURE_INVALID,
                 "the CMS signature: invalid signed attributes in the CMS "
                 "signature",
@@ -330,9 +333,11 @@ std::vector<x509::Certificate> buildChain(
 
 // Checks the RSA signature of the table digest with the key of its first
 // certificate, not the chain, and sets its certificates and the result in
-// 'detail'.
+// 'detail'. A signature that does not match the digest is not an error:
+// 'detail.rsaValid' stays false and 'value' has the signature for
+// isOldRsaForm().
 XarSignatureStatus readRsa(const XarReader &reader, const XarSignature &rsa,
-                           const util::Bytes &digest,
+                           const util::Bytes &digest, util::Bytes &value,
                            XarSignatureDetail &detail, std::string &error) {
   if (!rsa.valid || rsa.certificates.empty())
     return fail(XAR_SIGNATURE_INVALID,
@@ -379,16 +384,27 @@ XarSignatureStatus readRsa(const XarReader &reader, const XarSignature &rsa,
   const crypto::HashAlgorithm algorithm =
       digest.size() == 20 ? crypto::SHA1 : crypto::SHA256;
   std::string reason;
-
-  if (!crypto::getBackend().verifyRSA(signer.rsaKey, algorithm,
-                                      digest.data(), digest.size(),
-                                      signature, reason))
-    return fail(XAR_SIGNATURE_INVALID,
-                "the RSA signature does not match the table of contents",
-                error);
-
-  detail.rsaValid = true;
+  detail.rsaValid = crypto::getBackend().verifyRSA(
+      signer.rsaKey, algorithm, digest.data(), digest.size(), signature,
+      reason);
+  value.swap(signature);
   return XAR_SIGNATURE_VALID;
+}
+
+// Whether the RSA signature 'value' is the one of an old package (see
+// xar-signature.h): the value of the CMS signature without signed attributes
+// by the same signer, which is over the SHA-1 of the table digest.
+bool isOldRsaForm(const x509::Certificate &signer, const util::Bytes &value,
+                  const util::Bytes &digest, const cms::SignedData &data) {
+  if (data.hasSignedAttributes || data.chain.front().der != signer.der ||
+      value != data.signature || digest.size() != 20)
+    return false;
+
+  const util::Bytes outer = crypto::hash(crypto::SHA1, digest);
+  std::string reason;
+  return crypto::getBackend().verifyRSA(signer.rsaKey, crypto::SHA1,
+                                        outer.data(), outer.size(), value,
+                                        reason);
 }
 
 std::string formatDate(int64_t seconds) {
@@ -481,6 +497,7 @@ XarTrust getInstallerTrust(int64_t time,
   macInstaller.intermediateExtensions.push_back(OIDWWDRCA);
   trust.signers.push_back(macInstaller);
   trust.signerNames.push_back("3rd Party Mac Developer Installer");
+  trust.oldPackageForms = true;
   return trust;
 }
 
@@ -572,12 +589,21 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
                 "which the signature would sign",
                 error);
 
+  const char *const rsaMismatch =
+      "the RSA signature does not match the table of contents";
+  util::Bytes rsaValue;
+
   if (rsa != nullptr) {
     const XarSignatureStatus status =
-        readRsa(reader, *rsa, digest, detail, error);
+        readRsa(reader, *rsa, digest, rsaValue, detail, error);
 
     if (status != XAR_SIGNATURE_VALID)
       return status;
+
+    // Only the old form, which needs the CMS signature, can still pass.
+    if (!detail.rsaValid &&
+        (!trust.oldPackageForms || cmsSignature == nullptr))
+      return fail(XAR_SIGNATURE_INVALID, rsaMismatch, error);
   }
 
   cms::SignedData cmsData;
@@ -586,8 +612,25 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
   if (cmsSignature != nullptr) {
     detail.hasCms = true;
     XarSignatureStatus status =
-        readCms(reader, *cmsSignature, digest, cmsData, error);
+        readCms(reader, *cmsSignature, digest,
+                trust.oldPackageForms && rsa != nullptr, cmsData, error);
     detail.cmsValid = status == XAR_SIGNATURE_VALID;
+
+    if (rsa != nullptr && !detail.rsaValid) {
+      if (!detail.cmsValid ||
+          !isOldRsaForm(detail.certificates.front(), rsaValue, digest,
+                        cmsData))
+        return fail(XAR_SIGNATURE_INVALID, rsaMismatch, error);
+
+      detail.rsaValid = true;
+    } else if (rsa != nullptr && detail.cmsValid &&
+               !cmsData.hasSignedAttributes &&
+               cmsData.chain.front().der != detail.certificates.front().der) {
+      return fail(XAR_SIGNATURE_INVALID,
+                  "the CMS signature without signed attributes is not of the "
+                  "signer of the RSA signature",
+                  error);
+    }
 
     if (rsa == nullptr) {
       detail.certificates = cmsData.certificates;

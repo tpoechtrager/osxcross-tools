@@ -1021,6 +1021,8 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
     result.timestampChain = token.chain;
   }
 
+  result.digestAlgorithm = getDigestAlgorithm(signer.digestAlgorithm);
+  result.signature = signer.signature;
   data = result;
   return true;
 }

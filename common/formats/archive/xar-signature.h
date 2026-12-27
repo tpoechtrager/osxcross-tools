@@ -37,6 +37,14 @@
 // XarTrust::cmsNeedsTimestamp is false, have a time-stamp token. Other styles
 // fail. The CMS signature may be DER or BER with indefinite lengths.
 //
+// Old packages (XarTrust::oldPackageForms): productsign of 2018 to 2021 wrote
+// CMS signatures without signed attributes, so their signature value covers
+// the table digest itself. Some of 2019 to 2021 also put that same value into
+// the RSA slot, where it is a signature over the SHA-1 of the table digest.
+// Both forms are accepted only with SHA-1 and with an RSA signature of the
+// signer of the CMS signature, and the second only if both signature values
+// are equal.
+//
 // Time: with a CMS signature that has a time-stamp token, the token must
 // verify (its authority chains to an anchor, has the extended key usage
 // timeStamping and was valid at the time of the token) and the signer's
@@ -75,7 +83,9 @@ enum XarSignatureStatus {
 };
 
 struct XarTrust {
-  XarTrust() : time(0), allowExpired(true), cmsNeedsTimestamp(true) {}
+  XarTrust()
+      : time(0), allowExpired(true), cmsNeedsTimestamp(true),
+        oldPackageForms(false) {}
 
   // The only certificates that end a path.
   std::vector<util::Bytes> anchors;
@@ -97,6 +107,8 @@ struct XarTrust {
   bool allowExpired;
   // Whether a CMS signature without an RSA signature needs a time-stamp token.
   bool cmsNeedsTimestamp;
+  // Accept the two forms of old packages (see above).
+  bool oldPackageForms;
 };
 
 // The built-in Apple roots (apple-roots.h) with the policies of Apple's
@@ -131,7 +143,8 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time);
 // not accepted by getAppleSoftwareUpdateTrust() and the other way round.
 // 'extraAnchors' are more trusted roots (DER), for test authorities; an
 // intermediate is never an anchor. No revocation check, no trust settings
-// of the user. 'allowExpired' and 'cmsNeedsTimestamp' are true.
+// of the user. 'allowExpired', 'cmsNeedsTimestamp' and 'oldPackageForms' are
+// true.
 XarTrust getInstallerTrust(int64_t time,
                            const std::vector<util::Bytes> &extraAnchors =
                                std::vector<util::Bytes>());

@@ -122,6 +122,10 @@ struct Archive {
   bool attachedCms = false;
   // The CMS signature of openssl has no signed attributes.
   bool directCms = false;
+  std::string cmsDigest = "sha256"; // of openssl
+  // The RSA signature is over the SHA-1 of the table digest, as in some old
+  // packages.
+  bool oldRsa = false;
 };
 
 x509::Identity readIdentity(const std::string &name,
@@ -222,9 +226,15 @@ std::string makeArchive(const Archive &spec) {
   REQUIRE(ut::writeFile(d + "toc.z", compressed));
   harness::runOpenSSL({"dgst", "-sha1", "-binary", "-out", d + "toc.sha1",
                        d + "toc.z"});
+
+  if (spec.oldRsa)
+    harness::runOpenSSL({"dgst", "-sha1", "-binary", "-out", d + "toc.outer",
+                         d + "toc.sha1"});
+
+  const std::string signedFile = spec.oldRsa ? "toc.outer" : "toc.sha1";
   harness::runOpenSSL({"pkeyutl", "-sign", "-inkey", d + spec.signer + ".key",
-                       "-in", d + "toc.sha1", "-pkeyopt", "digest:sha1",
-                       "-out", d + "toc.sig"});
+                       "-in", d + signedFile,
+                       "-pkeyopt", "digest:sha1", "-out", d + "toc.sig"});
   const std::string digest = readTmp("toc.sha1");
   const std::string signature = readTmp("toc.sig");
   REQUIRE(digest.size() == 20);
@@ -257,7 +267,8 @@ std::string makeArchive(const Archive &spec) {
   } else if (spec.cms) {
     // A signer identified by key identifier (-keyid), as in Apple's.
     std::vector<std::string> command = {
-        "cms", "-sign", "-binary", "-nosmimecap", "-keyid", "-md", "sha256",
+        "cms", "-sign", "-binary", "-nosmimecap", "-keyid", "-md",
+        spec.cmsDigest,
         "-in", d + "toc.sha1", "-signer", d + spec.cmsSigner + ".pem",
         "-inkey", d + spec.cmsSigner + ".key", "-certfile", d + "int.pem",
         "-outform", "DER", "-out", d + "toc.cms"};
@@ -1440,4 +1451,98 @@ TEST("the listed chain has the issuer that signed, not only its name") {
         archive::XAR_SIGNATURE_VALID);
   REQUIRE(detail.chain.size() == 3u);
   CHECK_EQ(util::toString(detail.chain[1].der), readTmp("iint-old.der"));
+}
+
+TEST("the CMS signature without signed attributes of old packages") {
+  harness::requireOpenSSL();
+  makePKI();
+  harness::makeCertificate("second", "int", SignerExt);
+  Archive spec;
+  spec.cms = true;
+  spec.directCms = true;
+  spec.cmsDigest = "sha1";
+  const std::string bytes = makeArchive(spec);
+  archive::XarTrust trust = makeTrust();
+  archive::XarSignatureResult result;
+  std::string error;
+
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "invalid signed attributes");
+
+  trust.oldPackageForms = true;
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+  CHECK(result.checkedRsa && result.checkedCms);
+
+  // A byte of the CMS signature value, and one of the RSA signature.
+  std::string changed = bytes;
+  changed[changed.find_last_not_of('\0')] ^= 1;
+  CHECK(check(changed, trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  changed = bytes;
+  changed[changed.find(Content) - 1] ^= 1;
+  CHECK(check(changed, trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "the RSA signature does not match");
+
+  Archive other = spec;
+  other.cmsDigest = "sha256";
+  CHECK(check(makeArchive(other), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+
+  other = spec;
+  other.signature = false;
+  CHECK(check(makeArchive(other), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+
+  other = spec;
+  other.cmsSigner = "second";
+  CHECK(check(makeArchive(other), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "not of the signer of the RSA signature");
+}
+
+TEST("the RSA signature over the SHA-1 of the table digest of old packages") {
+  harness::requireOpenSSL();
+  makePKI();
+  harness::makeCertificate("second", "int", SignerExt);
+  Archive spec;
+  spec.cms = true;
+  spec.directCms = true;
+  spec.cmsDigest = "sha1";
+  spec.oldRsa = true;
+  const std::string bytes = makeArchive(spec);
+  archive::XarTrust trust = makeTrust();
+  archive::XarSignatureResult result;
+  std::string error;
+
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "the RSA signature does not match");
+
+  trust.oldPackageForms = true;
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+  CHECK(result.checkedRsa && result.checkedCms);
+
+  std::string changed = bytes;
+  changed[changed.find(Content) - 1] ^= 1;
+  CHECK(check(changed, trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  changed = bytes;
+  changed[changed.find_last_not_of('\0')] ^= 1;
+  CHECK(check(changed, trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+
+  // Without the CMS signature, with signed attributes, and with another
+  // signer of the CMS signature.
+  Archive other = spec;
+  other.cms = false;
+  CHECK(check(makeArchive(other), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  other = spec;
+  other.directCms = false;
+  CHECK(check(makeArchive(other), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  other = spec;
+  other.cmsSigner = "second";
+  CHECK(check(makeArchive(other), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
 }

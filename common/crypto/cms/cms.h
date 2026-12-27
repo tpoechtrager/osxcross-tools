@@ -71,7 +71,8 @@ struct SignedData {
   SignedData()
       : signingTime(0), hasSigningTime(false), timestamp(0),
         hasCDHashes(false), hasCDHashes2(false), detached(true),
-        hasSignedAttributes(false), strict(false) {}
+        hasSignedAttributes(false), strict(false),
+        digestAlgorithm(crypto::UNKNOWN_HASH_ALGORITHM) {}
 
   std::vector<x509::Certificate> certificates; // in the order of the CMS
   std::vector<x509::Certificate> chain; // the signer and its issuers
@@ -98,6 +99,10 @@ struct SignedData {
   // content type and the message digest, each once and with one value
   // (RFC 5652, 11.1 and 11.2). verify() does not demand that.
   bool strict;
+  // The digest algorithm and the signature value of the signer; only verify()
+  // sets them.
+  crypto::HashAlgorithm digestAlgorithm;
+  util::Bytes signature;
 };
 
 // Reads SignedData without checking it, for codesign -d.
