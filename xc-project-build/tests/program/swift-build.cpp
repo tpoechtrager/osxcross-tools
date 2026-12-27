@@ -115,12 +115,15 @@ std::string getContent(const std::string &path) {
 } // unnamed namespace
 
 TEST("Swift targets are built, and not built again") {
+  REQUIRE(util::removeTree(harness::toolLog()));
   const std::string dir = harness::copyProject("swift");
 
   for (const char *configuration : {"Debug", "Release"}) {
     ut::Context context(configuration);
     const ut::RunResult result =
         build(dir, "run", {"-configuration", configuration});
+    CHECK_CONTAINS(harness::readToolLog("swiftc"),
+                   " -Xfrontend -enable-cross-import-overlays ");
     CHECK_EQ(result.err, "");
     REQUIRE(result.exitCode == 0);
 

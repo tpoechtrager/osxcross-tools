@@ -187,6 +187,9 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
   append(c, {"-sdk", archTable.get("SDKROOT"), "-target", inputs.triple});
   append(c, options.codegen);
   append(c, getSwiftSearchPaths(archTable));
+  // Imports of two modules load the module that joins them, such as that of
+  // SwiftUI and PhotosUI. Apple's swiftc does so by default, others do not.
+  append(c, {"-Xfrontend", "-enable-cross-import-overlays"});
 
   for (const std::string &moduleDir : inputs.moduleDirs)
     append(c, {"-I", moduleDir, "-F", moduleDir});
