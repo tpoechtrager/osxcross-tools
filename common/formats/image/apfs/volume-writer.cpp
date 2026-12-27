@@ -201,7 +201,11 @@ struct Record {
 // The records of the file-system tree and of the extent reference tree.
 class Records {
 public:
-  explicit Records(uint64_t limit) : left(limit), limited(false) {}
+  explicit Records(uint64_t limit)
+      : left(limit), limit(limit), limited(false) {}
+
+  // The memory that the records take.
+  uint64_t bytes() const { return limit - left; }
 
   void add(uint64_t id, RecordType type, const Bytes &keyRest, Bytes value,
            uint64_t number = 0, const std::string &name = std::string()) {
@@ -244,8 +248,15 @@ private:
   }
 
   uint64_t left;
+  uint64_t limit;
   bool limited;
 };
+
+// The memory that an entry takes besides its attributes.
+uint64_t getEntryBytes(const VolumeInputEntry &entry) {
+  return sizeof(VolumeInputEntry) + sizeof(Object) + entry.name.size() +
+         entry.target.size() + entry.finderInfo.size();
+}
 
 // Adds the sorted records, which are released as they go.
 bool fillTree(std::vector<Record> &records, BTreeWriter &tree,
@@ -322,15 +333,15 @@ Block makeObjectMap(uint64_t block, uint64_t tree, uint32_t flags) {
 struct VolumeWriter::Impl {
   Impl()
       : entries(nullptr), settings(nullptr), files(0), folders(0), symlinks(0),
-        nextInodeId(FirstUserInode), dataBlocks(0), fsNodes(0),
-        extentNodes(0), mapNodes(0) {}
+        nextInodeId(FirstUserInode), memory(0), recordBytes(0),
+        dataBlocks(0), fsNodes(0), extentNodes(0), mapNodes(0) {}
 
   std::string getPath(size_t entry) const;
   bool checkEntries(std::string &error) const;
   bool checkNames(std::string &error) const;
   bool checkAttributes(size_t entry, std::string &error) const;
   bool addObjects(std::string &error);
-  bool addAttributes(Object &object, std::string &error) const;
+  bool addAttributes(Object &object, std::string &error);
   bool addStreams(std::string &error);
   void addEntryRecord(Records &records, uint64_t parent,
                       const std::string &name, uint64_t id, FileType type,
@@ -342,7 +353,7 @@ struct VolumeWriter::Impl {
   void addObjectRecords(Records &records, const Object &object) const;
   // Fills and packs the trees, with the data from 'dataBlock' on.
   bool makeTrees(uint64_t dataBlock, BTreeWriter &fsTree,
-                 BTreeWriter &extentTree, std::string &error) const;
+                 BTreeWriter &extentTree, std::string &error);
   Block makeSuperblock(uint64_t block, uint64_t mapBlock, uint64_t extentTree,
                        uint64_t snapshotTree, uint64_t allocated) const;
 
@@ -356,6 +367,10 @@ struct VolumeWriter::Impl {
   uint64_t folders;
   uint64_t symlinks;
   uint64_t nextInodeId;
+  // What the metadata limit counts: the entries with their attributes, the
+  // records and the nodes of the trees.
+  uint64_t memory;
+  uint64_t recordBytes;
   uint64_t dataBlocks;
   size_t fsNodes;
   size_t extentNodes;
@@ -499,8 +514,7 @@ bool VolumeWriter::Impl::checkAttributes(size_t index,
 
 // The attributes of an object as they are written, without the identifiers of
 // their streams.
-bool VolumeWriter::Impl::addAttributes(Object &object,
-                                       std::string &error) const {
+bool VolumeWriter::Impl::addAttributes(Object &object, std::string &error) {
   const VolumeInputEntry &entry = (*entries)[object.entry];
   const auto add = [&object](
                        const std::string &name,
@@ -534,8 +548,15 @@ bool VolumeWriter::Impl::addAttributes(Object &object,
 
   for (Attribute &attribute : object.attributes) {
     // A resource fork is a data stream whatever its size.
-    if (!attribute.source || attribute.name == ResourceForkName ||
-        attribute.size > MaxEmbeddedAttributeBytes)
+    const bool read = attribute.source && attribute.name != ResourceForkName &&
+                      attribute.size <= MaxEmbeddedAttributeBytes;
+    memory += sizeof(Attribute) + attribute.name.size() +
+              (read ? attribute.size : attribute.value.size());
+
+    if (!checkMetadataLimit(memory, settings->metadataLimit, error))
+      return false;
+
+    if (!read)
       continue;
 
     attribute.value.resize(static_cast<size_t>(attribute.size));
@@ -559,9 +580,13 @@ bool VolumeWriter::Impl::addObjects(std::string &error) {
   const std::vector<VolumeInputEntry> &list = *entries;
   objectOf.assign(list.size(), 0);
   siblings.assign(list.size(), 0);
-  uint64_t memory = 0;
 
   for (size_t i = 0; i < list.size(); ++i) {
+    memory += getEntryBytes(list[i]);
+
+    if (!checkMetadataLimit(memory, settings->metadataLimit, error))
+      return false;
+
     if (i > 0)
       ++objects[objectOf[list[i].parent]].children;
 
@@ -591,12 +616,6 @@ bool VolumeWriter::Impl::addObjects(std::string &error) {
     }
 
     if (!addAttributes(object, error))
-      return false;
-
-    for (const Attribute &attribute : object.attributes)
-      memory += attribute.value.size() + attribute.name.size();
-
-    if (!checkMetadataLimit(memory, settings->metadataLimit, error))
       return false;
 
     objectOf[i] = objects.size();
@@ -791,8 +810,9 @@ void VolumeWriter::Impl::addObjectRecords(Records &records,
 
 bool VolumeWriter::Impl::makeTrees(uint64_t dataBlock, BTreeWriter &fsTree,
                                    BTreeWriter &extentTree,
-                                   std::string &error) const {
-  Records records(settings->metadataLimit);
+                                   std::string &error) {
+  // addObjects() keeps 'memory' within the limit.
+  Records records(settings->metadataLimit - memory);
   addEntryRecord(records, RootParentId, "root", RootInode, TYPE_DIRECTORY, 0);
   addEntryRecord(records, RootParentId, "private-dir", PrivateFolderId,
                  TYPE_DIRECTORY, 0);
@@ -831,6 +851,7 @@ bool VolumeWriter::Impl::makeTrees(uint64_t dataBlock, BTreeWriter &fsTree,
   if (records.isOverLimit())
     return checkMetadataLimit(UINT64_MAX, settings->metadataLimit, error);
 
+  recordBytes = records.bytes();
   return fillTree(records.records, fsTree, error) &&
          fillTree(records.extents, extentTree, error);
 }
@@ -920,7 +941,11 @@ bool VolumeWriter::prepare(const std::vector<VolumeInputEntry> &entries,
   impl->extentNodes = extentTree.nodeCount();
   impl->mapNodes =
       makeMapTree(std::vector<uint64_t>(impl->fsNodes), 0).nodeCount();
-  return true;
+
+  // The nodes that build() makes are in memory besides the records.
+  return checkMetadataLimit(impl->memory + impl->recordBytes +
+                                getMetadataBlocks() * WriterBlockSize,
+                            settings.metadataLimit, error);
 }
 
 uint64_t VolumeWriter::getMetadataBlocks() const {
