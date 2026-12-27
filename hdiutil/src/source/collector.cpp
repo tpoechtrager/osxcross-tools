@@ -265,11 +265,8 @@ private:
                                                             : value.size())))
       return false;
 
+    // The writer sets the type and creator of a link in it.
     if (name == FinderInfoName) {
-      // That of a link holds its type, which the writer sets.
-      if (entry.type == image::HFS_SYMLINK)
-        return true;
-
       if (value.size() != FinderInfoSize) {
         error = path + ": " + name + " does not have 32 bytes";
         return false;

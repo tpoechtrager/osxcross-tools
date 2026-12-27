@@ -66,3 +66,18 @@ TEST("collecting stops when the metadata passes its limit") {
                                     std::vector<uint8_t>(1000, 1)))
     CHECK(!source::collect(options, collection, error));
 }
+
+// Linux has no attributes for the users on links.
+TEST("the Finder information of a symbolic link is kept") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::makeSymlink("nowhere", dir + "/link"));
+  const std::vector<uint8_t> info(32, 1);
+
+  if (!platform::writeEntryAttribute(dir + "/link", "com.apple.FinderInfo",
+                                     info))
+    SKIP("no extended attributes of links here");
+
+  const source::Collection collection = collectFolder(dir);
+  REQUIRE(collection.entries.size() == 2);
+  CHECK(collection.entries[1].finderInfo == info);
+}
