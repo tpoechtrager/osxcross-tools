@@ -18,6 +18,7 @@
 
 #include <string>
 
+#include "build/defaults.h"
 #include "build/settings.h"
 #include "harness/program.h"
 #include "harness/sdk.h"
@@ -375,4 +376,58 @@ TEST("a condition on the SDK decides about the default search paths") {
   REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
                               result, error));
   CHECK_EQ(result.table.get("HEADER_SEARCH_PATHS"), "");
+}
+
+// The values are those of -showBuildSettings and of the commands of swiftc
+// with Xcode 27.3 on a generated project.
+TEST("the Swift language version") {
+  struct Case {
+    const char *setting;
+    const char *version;
+  };
+
+  for (const Case &row :
+       {Case{"4", "4"}, Case{"4.0", "4"}, Case{"4.1", "4"}, Case{"4.2", "4.2"},
+        Case{"5", "5"}, Case{"5.0", "5"}, Case{"5.0.1", "5"},
+        Case{"5.5", "5"}, Case{"6", "6"}, Case{"6.0", "6"}, Case{"6.2", "6"},
+        Case{"", ""}, Case{"7", ""}, Case{"7.0", ""}, Case{"  5  ", ""},
+        Case{"abc", ""}}) {
+    ut::Context context(row.setting);
+    CHECK_EQ(build::getSwiftLanguageVersion(row.setting), row.version);
+  }
+}
+
+TEST("Swift settings that the build derives from others") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.configuration = "Release";
+  request.overrides.push_back(std::make_pair("ENABLE_TESTABILITY", "YES"));
+  request.overrides.push_back(
+      std::make_pair("SWIFT_ENABLE_TESTABILITY", "NO"));
+  request.overrides.push_back(std::make_pair("SWIFT_VERSION", "5.0"));
+  request.overrides.push_back(std::make_pair("SWIFT_INCLUDE_PATHS", "inc"));
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+
+  const std::string dir = harness::projectDir("tool");
+  CHECK_EQ(result.table.get("SWIFT_ENABLE_TESTABILITY"), "YES");
+  CHECK_EQ(result.table.get("EFFECTIVE_SWIFT_VERSION"), "5");
+  CHECK_EQ(result.table.get("SWIFT_INCLUDE_PATHS"),
+           dir + "/build/Release inc");
+  CHECK_EQ(result.table.get("ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES"), "NO");
+
+  // Without the other settings, the Swift ones stay undefined or as set.
+  request.overrides.clear();
+  request.overrides.push_back(
+      std::make_pair("SWIFT_ENABLE_TESTABILITY", "YES"));
+  request.overrides.push_back(std::make_pair("SWIFT_VERSION", "7"));
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK_EQ(result.table.get("SWIFT_ENABLE_TESTABILITY"), "YES");
+  CHECK(!result.table.isDefined("EFFECTIVE_SWIFT_VERSION"));
+  CHECK(!result.table.isDefined("SWIFT_INCLUDE_PATHS"));
 }

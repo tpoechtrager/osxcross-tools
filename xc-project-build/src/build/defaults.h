@@ -52,6 +52,11 @@ void pushProductTypeDefaults(const std::string &productType,
                              const std::string *projectInstallPath,
                              settings::Table &table);
 
+// The value of -swift-version that SWIFT_VERSION selects, which Xcode shows
+// as EFFECTIVE_SWIFT_VERSION: "4", "4.2", "5" or "6" for values such as
+// "4.0", "5.9" and "6". Empty for a value that Xcode refuses.
+std::string getSwiftLanguageVersion(const std::string &setting);
+
 // True if xc-project-build can build targets of this product type.
 bool isSupportedProductType(const std::string &productType);
 
@@ -68,7 +73,8 @@ void pushPlatformDefaults(const sdk::Platform &platform,
 // Values that Xcode adds to settings of the project instead of replacing
 // them: HEADER_SEARCH_PATHS starts with $(BUILT_PRODUCTS_DIR)/include,
 // FRAMEWORK_SEARCH_PATHS and LIBRARY_SEARCH_PATHS with
-// $(BUILT_PRODUCTS_DIR). Pushed above the command line.
+// $(BUILT_PRODUCTS_DIR), and so does SWIFT_INCLUDE_PATHS if it is set.
+// Pushed above the command line.
 void pushImplicitSettings(settings::Table &table);
 
 // The settings of Mac Catalyst that do not depend on the levels below the

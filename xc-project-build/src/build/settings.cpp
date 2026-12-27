@@ -290,7 +290,15 @@ void pushDerivedSettings(settings::Table &table) {
   if (table.isYes("ENABLE_TESTABILITY")) {
     table.push("GCC_SYMBOLS_PRIVATE_EXTERN", "NO");
     table.push("LD_EXPORT_GLOBAL_SYMBOLS", "YES");
+    // Also over SWIFT_ENABLE_TESTABILITY = NO (measured with Xcode 27.3).
+    table.push("SWIFT_ENABLE_TESTABILITY", "YES");
   }
+
+  const std::string swiftVersion =
+      getSwiftLanguageVersion(table.get("SWIFT_VERSION"));
+
+  if (!swiftVersion.empty())
+    table.push("EFFECTIVE_SWIFT_VERSION", swiftVersion);
 
   if (table.isYes("ENABLE_TESTABILITY") || table.isYes("MAKE_MERGEABLE"))
     table.push("STRIP_INSTALLED_PRODUCT", "NO");

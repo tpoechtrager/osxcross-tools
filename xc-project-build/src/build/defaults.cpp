@@ -31,6 +31,7 @@ struct Default {
 
 const Default Defaults[] = {
     {"ALWAYS_SEARCH_USER_PATHS", "YES"},
+    {"ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES", "NO"},
     {"ARCHS", "$(ARCHS_STANDARD)"},
     {"ARCHS_BASE", "$(ARCHS)"},
     {"BUILD_DIR", "$(SYMROOT)"},
@@ -463,6 +464,24 @@ void pushDefaults(settings::Table &table) {
   }
 }
 
+std::string getSwiftLanguageVersion(const std::string &setting) {
+  if (setting.find_first_not_of("0123456789.") != std::string::npos)
+    return std::string();
+
+  const size_t dot = setting.find('.');
+  const std::string major = setting.substr(0, dot);
+
+  if (major == "5" || major == "6")
+    return major;
+
+  if (major != "4")
+    return std::string();
+
+  const bool minor2 = dot != std::string::npos &&
+                      setting.compare(dot + 1, std::string::npos, "2") >= 0;
+  return minor2 ? "4.2" : "4";
+}
+
 bool isSupportedProductType(const std::string &productType) {
   for (const ProductType &type : ProductTypes) {
     if (productType == type.identifier)
@@ -667,6 +686,9 @@ void pushImplicitSettings(settings::Table &table) {
              "$(BUILT_PRODUCTS_DIR)/include $(inherited)");
   table.push("FRAMEWORK_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)");
   table.push("LIBRARY_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)");
+
+  if (table.isDefined("SWIFT_INCLUDE_PATHS"))
+    table.push("SWIFT_INCLUDE_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)");
 }
 
 void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table) {
