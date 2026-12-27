@@ -555,6 +555,114 @@ TEST("files of a Swift module that no step makes any more are removed") {
   CHECK(util::pathExists(products + "/O.swiftmodule/Project/arm64"));
 }
 
+TEST("only files that a step has made are removed later") {
+  const std::string dir = ut::tmpDir();
+  const std::string module = dir + "/products/M.swiftmodule";
+  const auto makeSwift = [](const std::string &name,
+                            const std::string &file) {
+    plan::Step step = makeStep(name, "products/M.swiftmodule/" + file);
+    step.usesSwift = true;
+    return step;
+  };
+  const auto makeSwiftTarget = [&](const std::vector<plan::Step> &steps) {
+    exec::Target target = makeTarget("t", steps);
+    target.table.push("BUILT_PRODUCTS_DIR", dir + "/products");
+    return target;
+  };
+  const auto fail = [&](const std::vector<plan::Step> &steps) {
+    std::ostringstream out;
+    exec::Options options;
+    options.jobs = 1;
+    REQUIRE(exec::runBuild({makeSwiftTarget(steps)}, options, out).size() ==
+            1);
+  };
+  plan::Step bad = makeStep("bad", "");
+  bad.command[2] = "exit 1";
+  const plan::Step good = makeSwift("good", "good");
+  REQUIRE(util::makeDirectories(module));
+
+  // Files of somebody else: the step for one does not run, and that for the
+  // other fails.
+  plan::Step broken = makeSwift("broken", "a");
+  broken.command[2] = "exit 1";
+  REQUIRE(ut::writeFile(module + "/a", "mine"));
+  REQUIRE(ut::writeFile(module + "/b", "mine"));
+  fail({good, bad, makeSwift("b", "b")});
+  fail({good, broken});
+  runSteps({makeSwiftTarget({good})});
+  CHECK(util::pathExists(module + "/a"));
+  CHECK(util::pathExists(module + "/b"));
+
+  // Files of a build that failed: before the error and by the step with it.
+  // Those of a successful build stay with the target if the next one fails.
+  plan::Step half = makeSwift("half", "half");
+  half.command[2] += "; exit 1";
+  runSteps({makeSwiftTarget({good, makeSwift("old", "old")})});
+  fail({good, makeSwift("new", "new"), half, makeSwift("old", "old")});
+  CHECK(util::pathExists(module + "/new"));
+  CHECK(util::pathExists(module + "/half"));
+  runSteps({makeSwiftTarget({good})});
+  CHECK(!util::pathExists(module + "/new"));
+  CHECK(!util::pathExists(module + "/half"));
+  CHECK(!util::pathExists(module + "/old"));
+  CHECK(util::pathExists(module + "/good"));
+
+  // A file that a step has replaced.
+  runSteps({makeSwiftTarget({good, makeSwift("a", "a")})});
+  runSteps({makeSwiftTarget({good})});
+  CHECK(!util::pathExists(module + "/a"));
+}
+
+// The new target has not made the file yet.
+TEST("a file that goes to another target is not forgotten") {
+  const std::string products = ut::tmpDir() + "/products";
+  const auto makeSwiftTarget = [&](const std::string &name, bool fails) {
+    plan::Step step = makeStep(name, "products/M.swiftmodule/arm64");
+    step.usesSwift = true;
+
+    if (fails)
+      step.command[2] = "exit 1";
+
+    exec::Target target = makeTarget(name, {step});
+    target.table.push("BUILT_PRODUCTS_DIR", products);
+    return target;
+  };
+  exec::Target a = makeSwiftTarget("a", false);
+  exec::Target b = makeSwiftTarget("b", true);
+  runSteps({a});
+  a.steps.clear();
+  std::ostringstream out;
+  REQUIRE(exec::runBuild({a, b}, exec::Options(), out).size() == 1);
+  b.steps.clear();
+  runSteps({a, b});
+  CHECK(!util::pathExists(products + "/M.swiftmodule"));
+
+  // After the build, it is only one of the new target.
+  a = makeSwiftTarget("a", false);
+  runSteps({a});
+  a.steps.clear();
+  runSteps({a, makeSwiftTarget("b", false)});
+  runSteps({b});
+  CHECK(!util::pathExists(products + "/M.swiftmodule"));
+}
+
+// Two targets have the step; the one that is first in the build runs it.
+TEST("a target has the files of a shared step that was not needed") {
+  const std::string dir = ut::tmpDir() + "/products";
+  plan::Step step = makeStep("shared", "products/M.swiftmodule/arm64");
+  step.kind = "ProcessXCFramework";
+  step.global = true;
+  exec::Target a = makeTarget("a", {step});
+  exec::Target b = makeTarget("b", {step});
+  a.table.push("BUILT_PRODUCTS_DIR", dir);
+  b.table.push("BUILT_PRODUCTS_DIR", dir);
+  runSteps({a});
+  CHECK_EQ(runSteps({b}), "");
+  a.steps.clear();
+  runSteps({a});
+  CHECK(util::pathExists(dir + "/M.swiftmodule/arm64"));
+}
+
 // What lies in the place of a file that a build wrote can be of the user.
 TEST("only the files of a Swift module are removed") {
   const std::string dir = ut::tmpDir();

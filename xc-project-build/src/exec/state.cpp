@@ -172,6 +172,27 @@ void State::setOutputs(const std::string &place, const Outputs &paths) {
   }
 }
 
+bool State::addOutputs(const std::string &path, const std::string &place,
+                       const Outputs &files) {
+  Outputs &known = outputs[place];
+  std::string lines;
+
+  for (const auto &file : files) {
+    const auto found = known.find(file.first);
+
+    // The file has one line for each path.
+    if (file.first.find('\n') != std::string::npos ||
+        (found != known.end() && found->second == file.second))
+      continue;
+
+    known[file.first] = file.second;
+    lines += std::string(file.second ? "file " : "output ") + place + " " +
+             file.first + "\n";
+  }
+
+  return lines.empty() || appendLines(path, lines);
+}
+
 bool State::isOutputOfOther(const std::string &path,
                             const std::string &place) const {
   for (const auto &entry : outputs) {

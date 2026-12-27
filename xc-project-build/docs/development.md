@@ -31,6 +31,10 @@ if a step that this build does not have wrote an output last, such as the compil
 The inputs include the headers in the dependency files of the compiler and the libraries that the linker read.  
 Another compiler version builds everything again.
 
+The state also lists the files that each target made in its bundle and of its Swift module. A build removes those  
+that no step makes any more. A file counts only from the time when a step made it: one that was there before  
+and that a failed build did not replace is left alone.
+
 - A Swift compile that failed or was interrupted loses the build record of the driver (`.priors`).  
   The driver would otherwise keep objects that are only half written.
 - The compile step of Swift fails if `swiftc` does not write one of its outputs or the dependency file.

@@ -502,6 +502,10 @@ public:
         Node &node = nodes[index];
 
         if (!node.step || !needsToRun(node)) {
+          // Another target can have run a step that they share.
+          if (node.step)
+            recordOutputs(node, /*finished=*/true);
+
           finish(index, /*ran=*/false, /*ok=*/true);
           continue;
         }
@@ -579,6 +583,16 @@ public:
       finish(entry.node, /*ran=*/true, ok);
     }
 
+    for (const MovedOutput &output : movedOutputs) {
+      State &state = getState(output.target);
+
+      if (state.isOutputOfOther(output.path, output.place)) {
+        Outputs files = state.getOutputs(output.place);
+        files.erase(output.path);
+        state.setOutputs(output.place, files);
+      }
+    }
+
     for (auto &entry : states) {
       const std::string path = State::getPath(entry.first);
       checkState(path, entry.second.save(path));
@@ -611,6 +625,15 @@ private:
   bool failed;
   std::map<std::string, State> states; // by OBJROOT
   std::set<std::string> badStates;     // files that cannot be written
+  // The files that the steps of each target put into places of the state.
+  std::vector<std::map<std::string, Outputs>> plannedOutputs;
+  // Files in the state of a target that are now those of another one.
+  struct MovedOutput {
+    size_t target;
+    std::string place;
+    std::string path;
+  };
+  std::vector<MovedOutput> movedOutputs;
   std::map<size_t, std::string> settingsDigests;
   bool checkedDsymutil;
   bool haveDsymutil;
@@ -731,6 +754,7 @@ private:
   // Files that scripts write are left alone. False after an error: another
   // target could use an old file that is still there.
   bool removeStaleFiles() {
+    plannedOutputs.resize(targets.size());
     std::set<std::string> current;
 
     for (const Node &node : nodes) {
@@ -768,18 +792,33 @@ private:
     return failures.empty();
   }
 
-  // Replaces the files that the state has for the key and removes the stale
-  // ones in dirs.
+  // Removes the stale files in dirs that the state has for the key. files are
+  // those that the target makes now. The state gets them when a step runs, see
+  // recordOutputs(), and keeps those that it has. It also keeps a file that is
+  // now one of another target, until that has made it.
   void updateOutputs(size_t target, const std::string &key,
                      const std::vector<std::string> &dirs,
                      const std::set<std::string> &current,
-                     Outputs files) {
+                     const Outputs &files) {
     State &state = getState(target);
+    Outputs kept;
+    plannedOutputs[target][key] = files;
 
     for (const auto &output : state.getOutputs(key)) {
       const std::string &path = output.first;
+      const bool other = state.isOutputOfOther(path, key);
 
-      if (state.isOutputOfOther(path, key) || !isStale(path, dirs, current) ||
+      if (files.count(path) || (!other && current.count(path))) {
+        if (exists(path))
+          kept.insert(output);
+
+        if (!files.count(path))
+          movedOutputs.push_back({target, key, path});
+
+        continue;
+      }
+
+      if (other || !isStale(path, dirs, current) ||
           (output.second && isRealDirectory(path)))
         continue;
 
@@ -791,7 +830,7 @@ private:
             "': " + platform::getErrorMessage(errno);
         out << "error: " << error << std::endl;
         failures.push_back(error);
-        files.insert(output);
+        kept.insert(output);
       } else if (!options.quiet) {
         out << "note: Removed stale file '" << path << "'" << std::endl;
       }
@@ -800,9 +839,41 @@ private:
         removeEmptyModule(path);
     }
 
-    if (state.getOutputs(key) != files) {
-      state.setOutputs(key, files);
+    if (state.getOutputs(key) != kept) {
+      state.setOutputs(key, kept);
       checkState(getStatePath(target), state.save(getStatePath(target)));
+    }
+  }
+
+  // Also for a link to nothing, and for a file that cannot be accessed.
+  static bool exists(const std::string &path) {
+    platform::FileInfo info;
+    return platform::getFileInfo(path, /*followLinks=*/false, info) ||
+           (errno != ENOENT && errno != ENOTDIR && errno != ELOOP);
+  }
+
+  // Puts the outputs of a step into the state as files of its target. Before
+  // the step has run, only those that do not exist: another file can be one of
+  // somebody else, which the step does not replace if it fails.
+  void recordOutputs(const Node &node, bool finished) {
+    if (makesDirectory(*node.step) ||
+        node.step->kind == "PhaseScriptExecution")
+      return;
+
+    const std::string statePath = getStatePath(node.target);
+
+    for (const auto &place : plannedOutputs[node.target]) {
+      Outputs files;
+
+      for (const std::string &path : node.step->outputs) {
+        const auto planned = place.second.find(path);
+
+        if (planned != place.second.end() && (finished || !exists(path)))
+          files.insert(*planned);
+      }
+
+      checkState(statePath, getState(node.target)
+                                .addOutputs(statePath, place.first, files));
     }
   }
 
@@ -812,12 +883,12 @@ private:
     if (current.count(path))
       return false;
 
+    if (!exists(path))
+      return false;
+
     platform::FileInfo info;
     const bool found =
         platform::getFileInfo(path, /*followLinks=*/false, info);
-
-    if (!found && (errno == ENOENT || errno == ENOTDIR || errno == ELOOP))
-      return false;
 
     // A step can make a file in it, or copy a directory around it.
     for (const std::string &output : current) {
@@ -1103,6 +1174,8 @@ private:
                                                  getKey(node),
                                                  node.step->outputs));
 
+    recordOutputs(node, /*finished=*/false);
+
     if (badStates.count(getStatePath(node.target))) {
       error = "the step did not run, as the state of the build cannot be "
               "written";
@@ -1199,6 +1272,7 @@ private:
       record.inputs = getDigest(node.inputs);
       getState(node.target).set(getKey(node), record);
       append(node.target, getKey(node));
+      recordOutputs(node, /*finished=*/true);
 
       if (node.step->afterChanges)
         updateInputs(index);

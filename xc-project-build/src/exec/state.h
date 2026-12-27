@@ -45,7 +45,9 @@
 //
 // where <place> is a digest that names the target and the bundle or the
 // directories. "file" instead of "output" stands for one that is a single
-// file: a directory in its place is not from a build.
+// file: a directory in its place is not from a build. The lines are written
+// when a step makes the files. Those that a build only plans to make can be
+// there already, from somebody else.
 
 #include <map>
 #include <string>
@@ -94,6 +96,10 @@ public:
   // The files that a target put into a place.
   const Outputs &getOutputs(const std::string &place);
   void setOutputs(const std::string &place, const Outputs &paths);
+  // Adds files to a place and appends those that change to the file of the
+  // state, as append().
+  bool addOutputs(const std::string &path, const std::string &place,
+                  const Outputs &files);
   // Whether another place than the given one has the file.
   bool isOutputOfOther(const std::string &path, const std::string &place) const;
 
