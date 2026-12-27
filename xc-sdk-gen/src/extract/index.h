@@ -26,8 +26,10 @@
 //    first header in it is, so that the second pass can decode only the
 //    chunks that it needs and start reading in the middle of the stream.
 //
-// No order of the entries is assumed (Xcode 16 and later sort them by base
-// name, older ones have them in the order of the tree).
+// Only the directory of an SDK must come before what is in it, else the
+// index fails. No other order of the entries is assumed (Xcode 16 and later
+// sort them by base name, with the directories first; older ones have them
+// in the order of the tree).
 
 #include <cstdint>
 #include <memory>

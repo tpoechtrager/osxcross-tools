@@ -100,6 +100,8 @@ private:
   std::string &error;
   std::vector<uint64_t> starts;
   std::map<std::string, size_t> directoryIndex;
+  // The SDKs of which an entry came before any entry of their directory.
+  std::set<std::string> early;
   size_t chunk;
   bool failed;
   // The groups of hard links by device and inode.
@@ -191,9 +193,16 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
         directory.app = location.app;
         directory.platform = location.platform;
         directory.name = location.sdk;
-        directoryIndex[makeKey(keyBuffer, location.app, location.platform,
-                               location.sdk)] =
-            index.directories.size();
+        const std::string &key =
+            makeKey(keyBuffer, location.app, location.platform, location.sdk);
+
+        // Its entries so far were not counted to it and would be left out.
+        if (early.count(key)) {
+          fail("entries of " + location.sdk + " come before its directory");
+          return STOP;
+        }
+
+        directoryIndex[key] = index.directories.size();
         index.directories.push_back(directory);
         // The directory entry itself belongs to the SDK.
         index.masks[chunk] |= 1ull << (index.directories.size() - 1);
@@ -223,8 +232,12 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
     auto it = directoryIndex.find(
         makeKey(keyBuffer, location.app, location.platform, location.sdk));
 
-    if (it == directoryIndex.end())
+    if (it == directoryIndex.end()) {
+      if (early.size() < MaxSdkDirectories)
+        early.insert(keyBuffer);
+
       return SKIP_DATA;
+    }
 
     SdkDirectory &directory = index.directories[it->second];
 
