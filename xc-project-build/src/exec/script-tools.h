@@ -39,6 +39,10 @@ bool writeScriptTools(const std::string &dir, bool sed, bool ln);
 // written.
 void addScriptTools(std::vector<std::string> &environment);
 
+// The programs that addScriptTools() gives a script, for the signature of a
+// step that runs one: it runs again if they change. Empty if it adds none.
+std::string getScriptToolsSignature();
+
 } // namespace exec
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_EXEC_SCRIPT_TOOLS_H

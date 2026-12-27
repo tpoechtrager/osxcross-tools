@@ -99,3 +99,28 @@ TEST("a scheme action uses the options of macOS") {
   CHECK_EQ(r.exitCode, 0);
   CHECK_CONTAINS(r.out, "\nb\n");
 }
+
+#if defined(__linux__) || defined(__OpenBSD__)
+TEST("a script runs again when the programs for it change") {
+  const std::string dir = harness::copyProject("rules");
+  const std::string bin = harness::makeFakeToolchain();
+  const auto again = [&dir, &bin](const std::string &cache) {
+    return harness::runProgram(
+        {"-target", "App", "CODE_SIGNING_ALLOWED=NO"}, dir,
+        {"PATH=" + bin + ":/usr/bin:/bin", "XDG_CACHE_HOME=" + cache});
+  };
+
+  // A file in the way of the directory: the scripts get no programs.
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/file", ""));
+  const ut::RunResult without = again(ut::tmpDir() + "/file");
+  CHECK_EQ(without.exitCode, 0);
+  CHECK_CONTAINS(without.out, "RuleScriptExecution");
+  CHECK_NOT_CONTAINS(again(ut::tmpDir() + "/file").out, "RuleScriptExecution");
+
+  const ut::RunResult with = again(ut::tmpDir() + "/cache");
+  CHECK_EQ(with.exitCode, 0);
+  CHECK_CONTAINS(with.out, "RuleScriptExecution");
+  CHECK_NOT_CONTAINS(again(ut::tmpDir() + "/cache").out,
+                     "RuleScriptExecution");
+}
+#endif

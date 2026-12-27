@@ -380,6 +380,13 @@ bool makesDirectory(const plan::Step &step) {
   return step.kind == "MkDir" || step.kind == "CreateBuildDirectory";
 }
 
+// The command of an external build tool often runs scripts of the project.
+bool runsScript(const plan::Step &step) {
+  return step.kind == "PhaseScriptExecution" ||
+         step.kind == "RuleScriptExecution" ||
+         step.kind == "ExternalBuildToolExecution";
+}
+
 // Starts the command of a step that is not built in.
 bool startStep(const plan::Step &step, const Target &target,
                const Options &options, platform::Process &process,
@@ -407,10 +414,7 @@ bool startStep(const plan::Step &step, const Target &target,
   environment.insert(environment.end(), step.environment.begin(),
                      step.environment.end());
 
-  // The command of an external build tool often runs scripts of the project.
-  if (step.kind == "PhaseScriptExecution" ||
-      step.kind == "RuleScriptExecution" ||
-      step.kind == "ExternalBuildToolExecution")
+  if (runsScript(step))
     addScriptTools(environment);
 
   if (platform::startProcess(command, step.dir, environment, process, error))
@@ -898,6 +902,14 @@ private:
     if (step.settingsInEnvironment || step.kind == "PhaseScriptExecution" ||
         step.kind == "ProcessInfoPlistFile")
       parts.push_back(getSettingsDigest(node.target));
+
+    // The sed and ln that the script gets in PATH.
+    if (runsScript(step)) {
+      const std::string tools = getScriptToolsSignature();
+
+      if (!tools.empty())
+        parts.push_back(tools);
+    }
 
     return digest(parts);
   }

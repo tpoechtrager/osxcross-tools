@@ -145,6 +145,14 @@ echo "$xc_name: not found" >&2
 exit 127
 )sh";
 
+std::string getSedProgram() {
+  return std::string(ArgumentsStart) + SedArguments + RunNext;
+}
+
+std::string getLnProgram() {
+  return std::string(ArgumentsStart) + LnArguments + RunNext;
+}
+
 // Replaces the file in one step, since other builds may run it.
 // OutputFile writes a new file of a random name, so nothing that is already
 // there is written to or removed, also not through a symbolic link.
@@ -223,15 +231,11 @@ bool writeScriptTools(const std::string &dir, bool sed, bool ln) {
       !writeProgram(util::joinPath(dir, Marker), "", 0644))
     return false;
 
-  if (sed && !writeProgram(util::joinPath(dir, "sed"),
-                           std::string(ArgumentsStart) + SedArguments + RunNext,
-                           0755))
+  if (sed &&
+      !writeProgram(util::joinPath(dir, "sed"), getSedProgram(), 0755))
     return false;
 
-  return !ln || writeProgram(util::joinPath(dir, "ln"),
-                             std::string(ArgumentsStart) + LnArguments +
-                                 RunNext,
-                             0755);
+  return !ln || writeProgram(util::joinPath(dir, "ln"), getLnProgram(), 0755);
 }
 
 void addScriptTools(std::vector<std::string> &environment) {
@@ -254,6 +258,17 @@ void addScriptTools(std::vector<std::string> &environment) {
     path = "/usr/bin:/bin";
 
   environment.push_back("PATH=" + dir + ":" + path);
+}
+
+std::string getScriptToolsSignature() {
+  std::vector<std::string> environment;
+  addScriptTools(environment);
+
+  if (environment.empty())
+    return std::string();
+
+  return (needsSed() ? getSedProgram() : std::string()) +
+         (NeedsLn ? getLnProgram() : std::string());
 }
 
 } // namespace exec
