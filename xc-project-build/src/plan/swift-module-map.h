@@ -27,6 +27,8 @@
 //   unextended-module.modulemap   the map for its own Swift sources
 //   unextended-module-overlay.yaml
 
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -50,6 +52,20 @@ struct SwiftModuleMap {
 SwiftModuleMap planSwiftModuleMap(const settings::Table &table,
                                   const std::string &map,
                                   const std::string &source);
+
+struct ModuleHeaders {
+  std::set<std::string> files;
+  // False if the module can have others, as a file cannot be read or the
+  // module map has an umbrella directory.
+  bool complete = true;
+};
+
+// The headers that a module map (.modulemap) or an umbrella header names, and
+// those that they include. headers has the headers of the framework, from
+// their names to their files; others are left out.
+ModuleHeaders
+findModuleHeaders(const std::string &file,
+                  const std::map<std::string, std::string> &headers);
 
 } // namespace plan
 

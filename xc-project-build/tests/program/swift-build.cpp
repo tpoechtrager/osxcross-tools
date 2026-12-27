@@ -1134,14 +1134,57 @@ TEST("another step writes the header that swiftc generates") {
   }
 }
 
-TEST("a late script writes a header that the Swift sources import") {
-  const std::string dir = harness::copyProject("swift-mixed");
-  edit(dir + "/swift-mixed.xcodeproj/project.pbxproj",
-       "$(DERIVED_FILE_DIR)/headers.txt", "$(SRCROOT)/Fw/FwOC.h");
-  const ut::RunResult result = build(dir, "Fw", DebugArm64);
-  CHECK_EQ(result.exitCode, 65);
-  CHECK_CONTAINS(result.out, "/Fw/FwOC.h', but a script phase after Compile "
-                             "Sources writes it");
+TEST("a late script writes a header of a framework with Swift sources") {
+  // Xcode 27.3 builds the framework if its module does not have the header.
+  const std::string late = "/Fw/FwOC.h', but a script phase after Compile "
+                           "Sources writes it";
+  const std::string error = "error: the Swift sources need '";
+  const std::string warning = "warning: the Swift sources may need '";
+  const struct {
+    const char *name;
+    const char *umbrella;
+    const char *map; // of the project, empty without one
+    const char *setting;
+    const std::string message;
+  } cases[] = {
+      {"umbrella", "#pragma once\n # import <Fw/FwOC.h> // x\n", "", "",
+       error},
+      {"other", "#import <Foundation/Foundation.h>\n// FwOC.h\n", "", "", ""},
+      {"map", "", "framework module Fw {\n  header \"FwOC.h\"\n}\n",
+       "MODULEMAP_FILE=Fw/late.modulemap", error},
+      {"map through a header", "#include \"FwOC.h\"\n",
+       "framework module Fw { umbrella header \"Fw.h\" }",
+       "MODULEMAP_FILE=Fw/late.modulemap", error},
+      {"other map", "", "framework module Fw { header \"Fw.h\" }",
+       "MODULEMAP_FILE=Fw/late.modulemap", ""},
+      {"directory", "", "framework module Fw { umbrella \"Headers\" }",
+       "MODULEMAP_FILE=Fw/late.modulemap", warning},
+      {"private map", "", "framework module Fw_Private { header \"FwOC.h\" }",
+       "MODULEMAP_PRIVATE_FILE=Fw/late.modulemap", warning},
+      {"no Swift header", "", "", "DEFINES_MODULE=NO", ""},
+  };
+
+  for (const auto &each : cases) {
+    ut::Context context(each.name);
+    const std::string dir = harness::copyProject("swift-mixed");
+    edit(dir + "/swift-mixed.xcodeproj/project.pbxproj",
+         "$(DERIVED_FILE_DIR)/headers.txt", "$(SRCROOT)/Fw/FwOC.h");
+    REQUIRE(ut::writeFile(dir + "/Fw/Fw.h", each.umbrella));
+    REQUIRE(ut::writeFile(dir + "/Fw/late.modulemap", each.map));
+    Args args = DebugArm64;
+
+    if (*each.setting)
+      args.push_back(each.setting);
+
+    const ut::RunResult result = build(dir, "Fw", args);
+    CHECK_EQ(result.exitCode, each.message == error ? 65 : 0);
+    const std::string log = result.out + result.err;
+
+    if (each.message.empty())
+      CHECK_NOT_CONTAINS(log, late);
+    else
+      CHECK_CONTAINS(log, each.message + dir + late);
+  }
 }
 
 TEST("the names of the files of a Swift module") {

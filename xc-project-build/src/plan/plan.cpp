@@ -3636,37 +3636,70 @@ struct Planner {
   // A header that a script writes after the Swift compile is missing in the
   // first build and old in the next ones.
   void checkSwiftHeaders() {
-    std::vector<std::string> headers;
+    std::set<std::string> late, needed, possible;
+    // By name; the overlay maps the headers of the framework to these files.
+    std::map<std::string, std::string> headers;
 
-    // The overlay maps the headers of the framework to their sources.
     for (const Step &step : steps) {
-      if (swiftModule.importsObjC && step.kind == "CpHeader")
-        append(headers, step.inputs);
+      if (step.kind == SwiftCompileKind)
+        needed.insert(
+            getBridgingHeader(getArchSettings(table, step.swiftArch)));
+      else if (step.kind == "PhaseScriptExecution" && !needed.empty())
+        late.insert(step.outputs.begin(), step.outputs.end());
+      else if (step.kind == "CpHeader")
+        headers[util::getBaseName(step.inputs[0])] = step.inputs[0];
     }
 
-    bool compiled = false;
+    if (late.empty())
+      return;
 
-    for (const Step &step : steps) {
-      if (step.kind == SwiftCompileKind) {
-        compiled = true;
-        headers.push_back(
-            getBridgingHeader(getArchSettings(table, step.swiftArch)));
-        continue;
+    if (swiftModule.importsObjC)
+      findNeededHeaders(headers, needed, possible);
+
+    for (const std::string &header : late) {
+      const std::string text = " '" + header +
+                               "', but a script phase after Compile Sources "
+                               "writes it";
+
+      if (needed.count(header)) {
+        addError(target.name, "the Swift sources need" + text);
+        return;
       }
 
-      if (!compiled || step.kind != "PhaseScriptExecution")
-        continue;
+      if (possible.count(header))
+        warn("warning: the Swift sources may need" + text + getWhere());
+    }
+  }
 
-      for (const std::string &header : headers) {
-        if (!header.empty() &&
-            std::find(step.outputs.begin(), step.outputs.end(), header) !=
-                step.outputs.end()) {
-          addError(target.name, "the Swift sources need '" + header +
-                                    "', but a script phase after Compile "
-                                    "Sources writes it");
-          return;
-        }
-      }
+  // The headers of the framework that its Swift sources need, as they are in
+  // its module, and those of which this is not known.
+  void findNeededHeaders(const std::map<std::string, std::string> &headers,
+                         std::set<std::string> &needed,
+                         std::set<std::string> &possible) const {
+    std::string file = getModuleMapPath("MODULEMAP_FILE");
+
+    const auto umbrella =
+        headers.find(table.get("PRODUCT_MODULE_NAME") + ".h");
+
+    if (file.empty() && umbrella != headers.end()) {
+      file = umbrella->second;
+      needed.insert(file);
+    }
+
+    ModuleHeaders module = findModuleHeaders(file, headers);
+    needed.insert(module.files.begin(), module.files.end());
+    const std::string privateMap = getModuleMapPath("MODULEMAP_PRIVATE_FILE");
+
+    // The sources can import the private module or not.
+    if (!privateMap.empty()) {
+      const ModuleHeaders other = findModuleHeaders(privateMap, headers);
+      possible = other.files;
+      module.complete &= other.complete;
+    }
+
+    if (!module.complete) {
+      for (const auto &header : headers)
+        possible.insert(header.second);
     }
   }
 

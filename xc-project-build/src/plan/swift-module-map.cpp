@@ -14,9 +14,12 @@
 
 #include "plan/swift-module-map.h"
 
+#include <sstream>
+
 #include "common/base/json/json.h"
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "plan/swift-flags.h"
 
 namespace plan {
@@ -76,6 +79,55 @@ std::string formatOverlay(const settings::Table &table,
   return json::write(overlay);
 }
 
+// The names in quotes in a module map; one after "umbrella" is a directory.
+std::vector<std::string> parseModuleMap(const std::string &text,
+                                        bool &hasDirectory) {
+  std::vector<std::string> names;
+  size_t end = 0;
+
+  for (size_t start = text.find('"'); start != std::string::npos;
+       start = text.find('"', end + 1)) {
+    const std::string before = util::trimSpace(text.substr(end, start - end));
+    end = text.find('"', start + 1);
+
+    if (end == std::string::npos)
+      break;
+
+    names.push_back(text.substr(start + 1, end - start - 1));
+    hasDirectory |= util::endsWith(before, "umbrella");
+  }
+
+  return names;
+}
+
+// The names in the #include and #import lines of a header.
+std::vector<std::string> parseIncludes(const std::string &text) {
+  std::vector<std::string> names;
+  std::istringstream lines(text);
+  std::string line;
+
+  while (std::getline(lines, line)) {
+    line = util::trimSpace(line);
+
+    if (line.empty() || line[0] != '#')
+      continue;
+
+    line = util::trimSpace(line.substr(1));
+    const size_t start = line.find_first_of("\"<");
+
+    if (start == std::string::npos || (!util::startsWith(line, "import") &&
+                                       !util::startsWith(line, "include")))
+      continue;
+
+    const size_t end = line.find_first_of("\">", start + 1);
+
+    if (end != std::string::npos)
+      names.push_back(line.substr(start + 1, end - start - 1));
+  }
+
+  return names;
+}
+
 } // unnamed namespace
 
 std::string formatSwiftOnlyModuleMap(const settings::Table &table) {
@@ -125,6 +177,40 @@ SwiftModuleMap planSwiftModuleMap(const settings::Table &table,
   overlay.content = formatOverlay(table, result.unextended);
   result.steps.push_back(overlay);
   return result;
+}
+
+ModuleHeaders
+findModuleHeaders(const std::string &file,
+                  const std::map<std::string, std::string> &headers) {
+  ModuleHeaders module;
+  std::vector<std::string> pending = {file};
+
+  while (!pending.empty()) {
+    const std::string path = pending.back();
+    pending.pop_back();
+    util::Bytes data;
+
+    if (!util::readFile(path, data)) {
+      module.complete = false;
+      continue;
+    }
+
+    const std::string text = util::toString(data);
+    bool hasDirectory = false;
+
+    for (const std::string &name :
+         util::endsWith(path, ".modulemap") ? parseModuleMap(text, hasDirectory)
+                                            : parseIncludes(text)) {
+      const auto header = headers.find(util::getBaseName(name));
+
+      if (header != headers.end() && module.files.insert(header->second).second)
+        pending.push_back(header->second);
+    }
+
+    module.complete &= !hasDirectory;
+  }
+
+  return module;
 }
 
 } // namespace plan
