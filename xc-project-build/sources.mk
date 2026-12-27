@@ -43,7 +43,10 @@ LIB_SRCS = \
   exec/swift.cpp \
   exec/executor.cpp \
   exporting/archive.cpp \
+  exporting/codesign.cpp \
   exporting/options.cpp \
+  exporting/sign.cpp \
+  exporting/tree.cpp \
   signing/entitlements.cpp \
   signing/identity.cpp \
   signing/profile-store.cpp \

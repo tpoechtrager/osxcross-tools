@@ -47,6 +47,27 @@ bool addProfileEntitlements(const profile::Profile &profile,
                             const plist::Value &source, plist::Value &value,
                             std::string &error);
 
+struct ExportEntitlements {
+  ExportEntitlements() : macOS(false), debugging(false), appStore(false) {}
+
+  std::string bundleID;
+  std::string team;
+  bool macOS;
+  bool debugging; // the method "debugging"
+  bool appStore;
+  std::string iCloudEnvironment; // of the options, may be empty
+};
+
+// The entitlements of a product of an archive that is signed again. 'source'
+// has those of its signature, 'profile' is the new one or nullptr. With a
+// profile, the values that depend on it follow it, the application identifier
+// keeps its prefix, and the profile must allow all of them. Without one, no
+// entitlement may need one. Debugging rights stay only with "debugging".
+bool getExportEntitlements(const profile::Profile *profile,
+                           const ExportEntitlements &options,
+                           const plist::Value &source, plist::Value &value,
+                           std::string &error);
+
 } // namespace signing
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_SIGNING_ENTITLEMENTS_H

@@ -60,7 +60,7 @@ report() {
 # here.
 FLAGS=(-std=c++11 -Isrc -I..)
 TEST_FLAGS=("${FLAGS[@]}" -Itests -I.. -DUT_COMMON_DIR='"x"'
-  -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
+  -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"' -DUT_CODESIGN='"x"')
 
 # Names and parameter comments. The headers are checked through the sources
 # that include them.

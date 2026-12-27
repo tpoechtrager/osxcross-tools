@@ -1,0 +1,268 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+#include "exporting/tree.h"
+
+#include <set>
+
+#include "common/base/macho/file.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
+#include "common/codesign/bundle/bundle.h"
+
+namespace exporting {
+
+namespace {
+
+bool getType(const std::string &path, platform::FileType &type) {
+  platform::FileInfo info;
+
+  if (!platform::getFileInfo(path, false, info))
+    return false;
+
+  type = info.type;
+  return true;
+}
+
+// Whether the relative target of a link at 'relative' stays in the app.
+bool staysInside(const std::string &relative, const std::string &target) {
+  if (target.empty() || target[0] == '/')
+    return false;
+
+  const std::string path = util::getDirName(relative) + "/" + target;
+  int depth = 0;
+
+  for (size_t start = 0; start < path.size();) {
+    size_t end = path.find('/', start);
+    end = end == std::string::npos ? path.size() : end;
+    const std::string part = path.substr(start, end - start);
+
+    if (part == ".." && --depth < 0)
+      return false;
+
+    if (!part.empty() && part != "." && part != "..")
+      ++depth;
+
+    start = end + 1;
+  }
+
+  return true;
+}
+
+// Checks what copyApp() may copy.
+bool checkEntries(const std::string &root, const std::string &relative,
+                  std::string &error) {
+  const std::string dir =
+      relative.empty() ? root : util::joinPath(root, relative);
+  std::vector<std::string> names;
+
+  if (!util::listDirectory(dir, names)) {
+    error = "unable to read the directory " + dir;
+    return false;
+  }
+
+  for (const std::string &name : names) {
+    const std::string below =
+        relative.empty() ? name : util::joinPath(relative, name);
+    const std::string path = util::joinPath(root, below);
+    platform::FileType type;
+
+    if (!getType(path, type)) {
+      error = "unable to read " + path;
+      return false;
+    }
+
+    if (type == platform::FILE_DIRECTORY) {
+      if (!checkEntries(root, below, error))
+        return false;
+    } else if (type == platform::FILE_SYMLINK) {
+      std::string target;
+      // The resolved path catches a chain of links that leads out.
+      const std::string real = util::getRealPath(path);
+
+      if (!util::readLink(path, target) || !staysInside(below, target) ||
+          !(real == path || util::startsWith(real, root + "/"))) {
+        error = path + ": the link leads out of the app";
+        return false;
+      }
+    } else if (type != platform::FILE_REGULAR) {
+      error = path + ": not a file, directory or symbolic link";
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool isMachOFile(const std::string &path) {
+  util::Bytes data;
+  return util::readFile(path, data) && macho::isMachO(data);
+}
+
+struct Finder {
+  std::string app;
+  std::vector<Unit> &units;
+  std::string &error;
+  std::set<std::string> executables; // those of bundle units
+
+  std::string getRelative(const std::string &path) const {
+    return path.size() > app.size() ? path.substr(app.size() + 1)
+                                    : std::string();
+  }
+
+  bool fail(const std::string &path, const std::string &what) {
+    error = path + ": " + what;
+    return false;
+  }
+
+  void add(const std::string &path, bool isBundle, bool provisionable) {
+    Unit unit;
+    unit.path = path;
+    unit.relative = getRelative(path);
+    unit.bundle = isBundle;
+    unit.provisionable = provisionable;
+    units.push_back(unit);
+  }
+
+  // Adds the units of a directory, and the directory itself if it is a
+  // bundle with code.
+  bool walk(const std::string &dir) {
+    const std::string name = util::getBaseName(dir);
+    const bool top = dir == app;
+    const bool provisionable = util::endsWith(name, ".app") ||
+                               util::endsWith(name, ".appex") ||
+                               util::endsWith(name, ".xpc");
+    const bool framework = util::endsWith(name, ".framework");
+    bool isBundle = provisionable || framework ||
+                    util::endsWith(name, ".bundle") ||
+                    util::endsWith(name, ".plugin");
+
+    if (util::endsWith(name, ".systemextension") ||
+        util::endsWith(name, ".dext") || name == "SystemExtensions" ||
+        name == "AppClips")
+      return fail(dir, "App Clips and system extensions cannot be exported");
+
+    std::string executable;
+
+    if (isBundle) {
+      bundle::Bundle opened;
+      std::string problem;
+
+      if (bundle::openBundle(dir, "", opened, problem))
+        executable = opened.executablePath;
+      else if (provisionable || framework)
+        return fail(dir, problem);
+
+      // A bundle of resources only is not signed by itself.
+      if (executable.empty() || !isMachOFile(executable)) {
+        if (provisionable)
+          return fail(dir, "it has no executable");
+
+        isBundle = false;
+      } else {
+        executables.insert(util::getRealPath(executable));
+      }
+    }
+
+    std::vector<std::string> names;
+
+    if (!util::listDirectory(dir, names))
+      return fail(dir, "unable to read the directory");
+
+    for (const std::string &entry : names) {
+      const std::string path = util::joinPath(dir, entry);
+      platform::FileType type;
+
+      if (!getType(path, type))
+        return fail(path, "unable to read it");
+
+      if (type == platform::FILE_DIRECTORY) {
+        if (framework && entry == "Versions") {
+          if (!walkVersions(path))
+            return false;
+        } else if (!walk(path)) {
+          return false;
+        }
+      } else if (type == platform::FILE_REGULAR &&
+                 !executables.count(util::getRealPath(path)) &&
+                 isMachOFile(path)) {
+        add(path, /*isBundle=*/false, /*provisionable=*/false);
+      }
+    }
+
+    if (isBundle && !top)
+      add(dir, /*isBundle=*/true, provisionable);
+
+    return true;
+  }
+
+  // The current version of a framework is part of the framework.
+  bool walkVersions(const std::string &versions) {
+    const std::string current =
+        util::getRealPath(util::joinPath(versions, "Current"));
+    std::vector<std::string> names;
+
+    if (!util::listDirectory(versions, names))
+      return fail(versions, "unable to read the directory");
+
+    for (const std::string &entry : names) {
+      const std::string path = util::joinPath(versions, entry);
+      platform::FileType type;
+
+      if (!getType(path, type) || type != platform::FILE_DIRECTORY)
+        continue;
+
+      if (util::getRealPath(path) != current)
+        return fail(path, "a framework with several versions cannot be "
+                          "exported");
+
+      if (!walk(path))
+        return false;
+    }
+
+    return true;
+  }
+};
+
+} // unnamed namespace
+
+bool copyApp(const std::string &from, const std::string &to,
+             std::string &error) {
+  const std::string root = util::getRealPath(from);
+
+  if (!checkEntries(root, std::string(), error))
+    return false;
+
+  if (!util::copyTree(root, to, std::vector<std::string>())) {
+    error = "unable to copy " + from + ": " +
+            platform::getErrorMessage(errno);
+    return false;
+  }
+
+  return true;
+}
+
+bool findUnits(const std::string &app, std::vector<Unit> &units,
+               std::string &error) {
+  units.clear();
+  Finder finder = {util::getRealPath(app), units, error, {}};
+
+  if (!finder.walk(finder.app))
+    return false;
+
+  finder.add(finder.app, /*isBundle=*/true, /*provisionable=*/true);
+  return true;
+}
+
+} // namespace exporting

@@ -121,3 +121,86 @@ TEST("macOS keeps the entitlements of the hardened runtime") {
   CHECK(result.value["com.apple.security.get-task-allow"].boolean);
   CHECK(result.value["get-task-allow"].type == plist::Value::NONE);
 }
+
+namespace {
+
+plist::Value strings(const std::vector<std::string> &texts) {
+  plist::Value array = plist::makeArray();
+
+  for (const std::string &text : texts)
+    array.append(plist::makeString(text));
+
+  return array;
+}
+
+Result exportWith(const profile::Profile *profile, const plist::Value &source,
+                  bool debugging, bool macOS = false) {
+  signing::ExportEntitlements options;
+  options.bundleID = "org.a.app";
+  options.team = "TEAM123456";
+  options.debugging = debugging;
+  options.macOS = macOS;
+  Result result;
+  result.ok = signing::getExportEntitlements(profile, options, source,
+                                             result.value, result.error);
+  return result;
+}
+
+} // unnamed namespace
+
+TEST("an export replaces what depends on the profile") {
+  profile::Profile profile = makeProfile(false);
+  profile.entitlements.set("aps-environment",
+                           plist::makeString("production"));
+  profile.entitlements.set(
+      "com.apple.developer.icloud-container-environment",
+      strings({"Development", "Production"}));
+  profile.entitlements.set("com.apple.developer.icloud-container-identifiers",
+                           strings({"iCloud.a"}));
+  plist::Value source = plist::makeDict();
+  source.set("application-identifier",
+             plist::makeString("PREFIX9999.org.a.app"));
+  source.set("get-task-allow", boolean(true));
+  source.set("aps-environment", plist::makeString("development"));
+  source.set("com.apple.developer.icloud-container-identifiers",
+             strings({"iCloud.a"}));
+  const Result result = exportWith(&profile, source, /*debugging=*/false);
+  CHECK(result.ok);
+  CHECK(!result.value["get-task-allow"].boolean);
+  CHECK_EQ(result.value["aps-environment"].string, "production");
+  CHECK_EQ(result.value["com.apple.developer.icloud-container-environment"]
+               .string,
+           "Production");
+
+  // Push is not added to an app that does not ask for it.
+  CHECK(exportWith(&profile, plist::makeDict(), false)
+            .value["aps-environment"]
+            .type == plist::Value::NONE);
+}
+
+TEST("an export keeps the application identifier prefix") {
+  const profile::Profile profile = makeProfile(false);
+  plist::Value source = plist::makeDict();
+  source.set("application-identifier",
+             plist::makeString("OTHER00000.org.a.app"));
+  const Result result = exportWith(&profile, source, false);
+  CHECK(!result.ok);
+  CHECK_CONTAINS(result.error, "OTHER00000.org.a.app");
+  CHECK_CONTAINS(result.error, "PREFIX9999.org.a.app");
+}
+
+TEST("a macOS export without a profile") {
+  plist::Value source = plist::makeDict();
+  source.set("com.apple.security.app-sandbox", boolean(true));
+  source.set("com.apple.security.get-task-allow", boolean(true));
+  Result result = exportWith(nullptr, source, false, /*macOS=*/true);
+  CHECK(result.ok);
+  CHECK(result.value["com.apple.security.get-task-allow"].type ==
+        plist::Value::NONE);
+  CHECK(exportWith(nullptr, source, true, true)
+            .value["com.apple.security.get-task-allow"]
+            .boolean);
+  source.set("com.apple.developer.team-identifier",
+             plist::makeString("TEAM123456"));
+  CHECK(!exportWith(nullptr, source, false, true).ok);
+}
