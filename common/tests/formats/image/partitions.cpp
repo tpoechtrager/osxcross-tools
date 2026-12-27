@@ -13,6 +13,9 @@
 
 #include "common/formats/image/partitions.h"
 
+#include <cstring>
+
+#include "common/base/util/bytes.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
 
@@ -64,4 +67,23 @@ TEST("partitions of a disk that cannot be read") {
   std::string error;
   CHECK(!image::readPartitions(source, partitions, error));
   CHECK_EQ(error, "read failed");
+}
+
+TEST("partitions: a GPT entry whose length would overflow is left out") {
+  std::vector<uint8_t> disk(64 * 512);
+  memcpy(&disk[512], "EFI PART", 8);
+  util::writeLE64(&disk[512 + 72], 2); // the entries
+  util::writeLE32(&disk[512 + 80], 1);
+  util::writeLE32(&disk[512 + 84], 128);
+  uint8_t *entry = &disk[1024];
+  entry[0] = 1;
+  util::writeLE64(entry + 32, 40);
+  // (last - first + 1) * 512 is 2^64 + 512.
+  util::writeLE64(entry + 40, 40 + (uint64_t(1) << 55));
+  archive::MemorySource source(disk);
+  std::vector<image::Partition> partitions;
+  std::string error;
+  REQUIRE(image::readPartitions(source, partitions, error));
+  CHECK_EQ(partitions.size(), 1u);
+  CHECK_EQ(partitions.at(0).scheme, "none");
 }

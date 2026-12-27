@@ -189,7 +189,8 @@ bool readGpt(const archive::Source &disk, const uint8_t *header,
     const uint64_t firstLba = util::readLE64(entry + 32);
     const uint64_t lastLba = util::readLE64(entry + 40);
 
-    if (lastLba < firstLba || firstLba > disk.size() / 512)
+    // Before the length, which could wrap.
+    if (lastLba < firstLba || lastLba >= disk.size() / 512)
       continue;
 
     const uint64_t size = (lastLba - firstLba + 1) * 512;
