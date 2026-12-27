@@ -675,8 +675,8 @@ class Car:
         return list(struct.iter_unpack("<3I", data[12:]))
 
     def check_icons(self):
-        """The icons of all appearances share the sizes. Each size has an icon
-        without an appearance, and each icon has a size."""
+        """The icons of all appearances share the sizes. Each size has an icon,
+        which may be only one of an appearance, and each icon has a size."""
         def group(key, index):
             return (key[IDENTIFIER], key.get(IDIOM, 0), key.get(SUBTYPE, 0),
                     index)
@@ -696,10 +696,7 @@ class Car:
                         where + "index %d twice", index)
                 sizes.add(group(key, index))
                 found = images[group(key, index)]
-                # actool accepts a set with only a dark icon.
-                require(any(other[APPEARANCE] == 0 or not own
-                            for other, _ in found),
-                        where + "there is no image %d", index)
+                require(found, where + "there is no image %d", index)
                 for other, image in found:
                     # 83.5 points are written as 83.
                     require((image["width"] // other[SCALE],

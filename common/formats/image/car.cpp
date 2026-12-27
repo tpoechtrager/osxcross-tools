@@ -269,9 +269,12 @@ bool CarWriter::checkAsset(const std::string &name, Kind kind,
     return false;
   }
   const auto found = assets.find(asset);
-  const unsigned mixed = 1u << COLOR | 1u << BITMAP;
-  if (found != assets.end() && found->second != 1u << kind &&
-      ((found->second | 1u << kind) & ~mixed)) {
+  const unsigned both =
+      (found == assets.end() ? 0 : found->second) | 1u << kind;
+  // One name can be that of an image and of a color or an icon.
+  if (both != 1u << kind && both != (1u << COLOR | 1u << BITMAP) &&
+      both != (1u << ICON | 1u << BITMAP) &&
+      both != (1u << COLOR | 1u << BITMAP | 1u << ICON)) {
     error = "two kinds of assets have the name " + asset;
     return false;
   }
@@ -615,8 +618,8 @@ bool CarWriter::checkIcons(std::string &error) const {
       error = "an icon has none of the sizes of " + rendition.asset;
       return false;
     }
-    if (!getValue(rendition.key, CAR_APPEARANCE))
-      found.insert(size->first);
+    // Of an iOS icon there can be a dark image only.
+    found.insert(size->first);
   }
   for (const auto &size : sizes)
     if (!found.count(size.first)) {
@@ -714,7 +717,7 @@ bool CarWriter::write(compress::Sink &output, std::string &error) const {
 
   std::map<std::string, util::Bytes> facets;
   for (const auto &asset : assets) {
-    // The facet of a color and an image of one name is that of the image.
+    // The facet of an image and a color or icon of one name is the image's.
     uint16_t part = PartImage;
     if (asset.second == 1u << COLOR)
       part = PartColor;

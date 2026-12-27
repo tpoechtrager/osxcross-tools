@@ -497,7 +497,7 @@ TEST("every icon has a size and every size has an icon") {
       [&](harness::CarEditor &editor) {
         editor.set(editor.find("image32.png", 220), CAR_APPEARANCE, 1);
       },
-      "", "sizes 'AppIcon': there is no image 2");
+      "", "");
   check(
       [&](harness::CarEditor &editor) {
         editor.set(editor.find("AppIcon", 218), CAR_APPEARANCE, 1);

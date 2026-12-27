@@ -594,6 +594,22 @@ TEST("a catalog whose renditions do not match is refused") {
     }
 }
 
+TEST("an image and an icon of one name, and an icon that is only dark") {
+  Catalog catalog(CAR_IOS);
+  catalog.sizes("A", {{CAR_IDIOM, 1}}, {{16, 16, 1}});
+  catalog.icon("A", {{CAR_SCALE, 1},
+                     {CAR_IDIOM, 1},
+                     {CAR_DIMENSION2, 1},
+                     {CAR_APPEARANCE, 1}},
+               16);
+  catalog.bitmap("A", {{CAR_SCALE, 1}}, makeBitmap(4, 4));
+  // The facet is that of the image.
+  CHECK_CONTAINS(list(catalog.write()), "part=181 ");
+  std::string error;
+  CHECK(!catalog.writer.addData("A", {}, {{}, "public.data"}, error));
+  CHECK_EQ(error, "two kinds of assets have the name A");
+}
+
 TEST("the name of an asset has a limit") {
   const std::string longest(4096, 'x');
   Catalog catalog(CAR_MACOS);
