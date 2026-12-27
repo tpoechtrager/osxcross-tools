@@ -29,6 +29,7 @@
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 #include "common/crypto/md5.h"
+#include "common/base/util/text.h"
 
 namespace {
 
@@ -607,6 +608,31 @@ TEST("paths of a script phase are relative to SRCROOT") {
   CHECK_EQ(join(run->outputs), dir + "/gen/out.h");
   CHECK_EQ(run->dependencyFile,
            p.settings.table.get("DERIVED_FILE_DIR") + "/script.d");
+}
+
+TEST("a source tree with a relative value is relative to SRCROOT") {
+  Planned p;
+  makePlan("names", "names (Mac)", {{"ARCHS", "x86_64"}}, p);
+  const project::Target *target = p.project.findTarget("names (Mac)");
+  REQUIRE(target);
+  std::string source;
+
+  for (auto &ref : p.project.fileReferences) {
+    if (util::endsWith(ref.second.path, ".c")) {
+      ref.second.sourceTree = "VENDOR_ROOT";
+      ref.second.path = source = "x.c";
+      break;
+    }
+  }
+
+  REQUIRE(!source.empty());
+  p.settings.table.push("VENDOR_ROOT", "vendor");
+  const std::vector<plan::Step> steps =
+      plan::planTarget(p.project, *target, p.settings.table, {});
+  const plan::Step *compile = findStep(steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command),
+                 harness::projectDir("names") + "/vendor/x.c");
 }
 
 // Measured with Xcode 27.3. It keeps the CR of a CRLF line, though, and joins

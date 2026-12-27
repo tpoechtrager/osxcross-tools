@@ -1015,6 +1015,27 @@ TEST("clean of a scheme keeps a folder named like a product") {
   CHECK(util::pathExists(products + "/tool/src.c"));
 }
 
+// The file is found from SRCROOT, also if xc-project-build runs elsewhere.
+TEST("clean keeps a file of a source tree with a relative value") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string file = dir + "/tool.xcodeproj/project.pbxproj";
+  const std::string marker = "/* Begin PBXFileReference section */\n";
+  replaceInFile(file, marker,
+                marker + "\t\tAAAA00000000000000000001 = {isa = "
+                         "PBXFileReference; name = data; path = data; "
+                         "sourceTree = VENDOR_ROOT; };\n");
+  std::vector<std::string> args = {
+      "-project", dir + "/tool.xcodeproj", "-alltargets", "ARCHS=x86_64",
+      "VENDOR_ROOT=vendor", "CONFIGURATION_BUILD_DIR=" + dir + "/vendor"};
+  REQUIRE(build(ut::tmpDir(), args).exitCode == 0);
+  REQUIRE(ut::writeFile(dir + "/vendor/data", "precious"));
+  args.push_back("clean");
+  const ut::RunResult result = build(ut::tmpDir(), args);
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "the sources of the project are in it");
+  CHECK(util::pathExists(dir + "/vendor/data"));
+}
+
 TEST("clean keeps a directory with a file that the project lists") {
   const std::string dir = harness::copyProject("tool");
   const std::string out = ut::tmpDir() + "/out";

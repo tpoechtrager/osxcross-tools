@@ -289,8 +289,13 @@ std::string getPath(const project::Project &project,
   if (base.empty())
     return std::string();
 
+  // A source tree with a relative value is relative to SRCROOT.
+  const std::string path =
+      location.path.empty() ? base : util::joinPath(base, location.path);
   return platform::getAbsolutePath(
-      location.path.empty() ? base : util::joinPath(base, location.path));
+      platform::isAbsolutePath(path)
+          ? path
+          : util::joinPath(table.get("SRCROOT"), path));
 }
 
 // Code that xc-project-build cannot compile: a build that left it out would

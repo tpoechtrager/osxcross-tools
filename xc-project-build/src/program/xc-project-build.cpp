@@ -1047,7 +1047,9 @@ getReferencedFiles(const project::Container &container,
           const std::string value = target.table.get(location.base);
 
           if (!value.empty())
-            bases.push_back(value);
+            bases.push_back(platform::isAbsolutePath(value)
+                                ? value
+                                : util::joinPath(root, value));
         }
       }
 
