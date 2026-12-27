@@ -50,7 +50,7 @@
 |---|---|---|
 | [Checking the signature](../README.md#checking-the-signature) | ✅ | with `pkgutil`. `productsign` does not check the finished package. |
 | Building a package | ✅ | with [pkgbuild](../../pkgbuild/README.md) and [productbuild](../../productbuild/README.md), which can sign too |
-| Notarization | ❌ | [notarytool](../../notarytool/docs/submitting.md) submits packages, but was never tried with Apple's service |
+| Notarization | ❔ | [notarytool](../../notarytool/docs/submitting.md) submits packages, but was never tried with Apple's service |
 
 ## Options of Apple's productsign
 
