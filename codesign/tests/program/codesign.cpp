@@ -17,6 +17,7 @@
 #include <sys/stat.h>
 
 #include "common/base/util/bytes.h"
+#include "common/base/util/file.h"
 #include "harness/bundles.h"
 #include "harness/csverify.h"
 #include "common/tests/harness/macho-fixtures.h"
@@ -232,8 +233,13 @@ TEST("-o linker-signed marks the signature as a linker's") {
   // signature is replaced without -f and nothing of it is preserved.
   const std::string script = ut::tmpDir() + "/script";
   REQUIRE(ut::writeFile(script, "#!/bin/sh\n"));
-  const std::string paths[] = {harness::copyMachO("arm64-exe"),
-                               harness::copyDiskImage("small.dmg"), script};
+  std::vector<std::string> paths = {harness::copyMachO("arm64-exe"),
+                                    harness::copyDiskImage("small.dmg")};
+
+  // The signature of a script goes into extended attributes.
+  if (util::replaceFile(script, util::toBytes("#!/bin/sh\n"),
+                        {{"org.example.test", {1}}}))
+    paths.push_back(script);
 
   for (const std::string &path : paths) {
     ut::Context context(path);
