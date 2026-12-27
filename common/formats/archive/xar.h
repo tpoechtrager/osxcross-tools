@@ -46,7 +46,8 @@ const unsigned MaxXarDepth = 253;
 const uint64_t MaxXarTocSize = 64u << 20;
 const uint64_t MaxXarPathBytes = 256u << 20;
 
-// A number of the table of contents: decimal digits, at most INT64_MAX.
+// A number of the table of contents: decimal digits, at most INT64_MAX, so
+// that the sums of offsets cannot overflow.
 bool parseNumber(const std::string &text, uint64_t &value);
 
 struct XarFile {

@@ -57,9 +57,6 @@ const size_t CopySize = 1u << 20;
 const size_t MaxTocElements = 4u * 1000 * 1000;
 const size_t MaxTocDepth = MaxXarDepth + 4;
 
-// An unsigned decimal number without anything else around it (white space is
-// fine); at most 2^63 - 1, so that the sums of offsets cannot overflow.
-
 // The message for an error of the XML reader, with the byte offset.
 std::string describeXmlError(const xml::Error &error) {
   const char *text;

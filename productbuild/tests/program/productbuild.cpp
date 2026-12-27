@@ -324,6 +324,14 @@ TEST("--component packs bundles and describes the product by the first") {
                  "onConclusion=\"none\">org.example.app.pkg</pkg-ref>");
 }
 
+TEST("a missing output folder is named, also with a folder to pack") {
+  const Setup setup;
+  const harness::Result result =
+      run({"--root", setup.dir, "/", setup.dir + "/no/a.pkg"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "does not exist for writing \"a.pkg\".");
+}
+
 TEST("--root packs a folder under its name") {
   const Setup setup;
   const std::string root = setup.dir + "/root";
