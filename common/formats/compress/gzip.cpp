@@ -806,7 +806,8 @@ bool makeContinuable(std::vector<uint8_t> &block, std::string &error) {
 
   block[static_cast<size_t>(lastHeader / 8)] &=
       static_cast<uint8_t>(~(1u << (lastHeader % 8)));
-  // BFINAL 0 and BTYPE 00 are zero bits, as is the padding behind them.
+  // BFINAL 0 and BTYPE 00 are zero bits, as is the padding behind them:
+  // libdeflate fills the last byte of a stream with zeros.
   block.resize(static_cast<size_t>((end + 3 + 7) / 8), 0);
   static const uint8_t EmptyStored[4] = {0, 0, 0xff, 0xff};
   block.insert(block.end(), EmptyStored, EmptyStored + 4);
