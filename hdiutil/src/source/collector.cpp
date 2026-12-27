@@ -256,14 +256,25 @@ private:
                     const std::string &name) {
     std::vector<uint8_t> value;
 
-    if (!platform::readEntryAttribute(path, name, value))
-      return failAttribute(path + ": " + name);
+    // Each value is read as a whole, so it has to fit into what is left of the
+    // limit before there is memory for it.
+    if (!platform::readEntryAttribute(path, name, value,
+                                      options.metadataLimit - metadata)) {
+      if (errno != EFBIG)
+        return failAttribute(path + ": " + name);
+
+      image::checkMetadataLimit(UINT64_MAX, options.metadataLimit, error);
+      error = path + ": " + name + ": " + error;
+      return false;
+    }
 
     // Large values are not kept, they are read again when they are written.
     if (!keep(name.size() +
               (value.size() > image::MaxInlineAttributeSize ? 0
-                                                            : value.size())))
+                                                            : value.size()))) {
+      error = path + ": " + name + ": " + error;
       return false;
+    }
 
     // The writer sets the type and creator of a link in it.
     if (name == FinderInfoName) {

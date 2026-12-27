@@ -31,8 +31,10 @@ namespace platform {
 // The names, sorted by their bytes.
 bool listAttributes(const std::string &path, std::vector<std::string> &names);
 
+// A value of more than 'limit' bytes is not read: false with errno EFBIG.
 bool readEntryAttribute(const std::string &path, const std::string &name,
-                        std::vector<uint8_t> &data);
+                        std::vector<uint8_t> &data,
+                        uint64_t limit = UINT64_MAX);
 
 // Creates or replaces the attribute. A file or directory without write
 // permission of its owner gets it while the attribute is set. Linux has no

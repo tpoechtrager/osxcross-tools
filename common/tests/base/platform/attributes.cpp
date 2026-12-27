@@ -52,6 +52,9 @@ TEST("attributes of an entry are written, listed and read") {
   std::vector<uint8_t> data;
   REQUIRE(platform::readEntryAttribute(path, "com.example.b", data));
   CHECK(data == value);
+  REQUIRE(platform::readEntryAttribute(path, "com.example.b", data, 3));
+  CHECK(!platform::readEntryAttribute(path, "com.example.b", data, 2));
+  CHECK_EQ(errno, EFBIG);
   REQUIRE(platform::readEntryAttribute(path, "com.example.a", data));
   CHECK(data.empty());
   CHECK(!platform::readEntryAttribute(path, "com.example.c", data));

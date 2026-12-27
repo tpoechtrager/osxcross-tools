@@ -104,3 +104,22 @@ TEST("a large attribute that changed is not read") {
   CHECK_EQ(error,
            dir + "/file: large changed while the image was made");
 }
+
+// The value is too large to be kept, but it is read into memory.
+TEST("an attribute that passes the metadata limit is not read") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/file", "data"));
+
+  if (!platform::writeEntryAttribute(dir + "/file", "com.apple.ResourceFork",
+                                     std::vector<uint8_t>(3900, 1)))
+    SKIP("no extended attributes here");
+
+  source::CollectOptions options;
+  options.sources.push_back(dir);
+  options.metadataLimit = 1000;
+  source::Collection collection;
+  std::string error;
+  CHECK(!source::collect(options, collection, error));
+  CHECK_EQ(error, dir + "/file: com.apple.ResourceFork: the names and "
+                        "attributes need more than 1000 bytes of memory");
+}

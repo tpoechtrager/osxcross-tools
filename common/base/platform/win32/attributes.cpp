@@ -24,7 +24,7 @@ bool listAttributes(const std::string &, std::vector<std::string> &) {
 }
 
 bool readEntryAttribute(const std::string &, const std::string &,
-                        std::vector<uint8_t> &) {
+                        std::vector<uint8_t> &, uint64_t) {
   errno = ENOTSUP;
   return false;
 }

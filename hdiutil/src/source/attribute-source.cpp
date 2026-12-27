@@ -48,12 +48,17 @@ bool AttributeSource::read(uint64_t offset, uint8_t *buffer, size_t count,
   if (cache->owner != this) {
     cache->owner = nullptr;
 
-    if (!platform::readEntryAttribute(path, name, cache->value)) {
+    const bool read =
+        platform::readEntryAttribute(path, name, cache->value, length);
+
+    if (!read && errno != EFBIG) {
       error = path + ": " + name + ": " + platform::getErrorMessage(errno);
       return false;
     }
 
-    if (cache->value.size() != length || getDigest(cache->value) != digest) {
+    // EFBIG: it has grown.
+    if (!read || cache->value.size() != length ||
+        getDigest(cache->value) != digest) {
       error = path + ": " + name + " changed while the image was made";
       return false;
     }

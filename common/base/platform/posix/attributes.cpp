@@ -133,12 +133,17 @@ bool listAttributes(const std::string &path, std::vector<std::string> &names) {
 }
 
 bool readEntryAttribute(const std::string &path, const std::string &name,
-                        std::vector<uint8_t> &data) {
+                        std::vector<uint8_t> &data, uint64_t limit) {
   const std::string stored = Prefix + name;
   ssize_t size = readValue(path.c_str(), stored.c_str(), nullptr, 0);
 
   if (size < 0)
     return false;
+
+  if (static_cast<uint64_t>(size) > limit) {
+    errno = EFBIG;
+    return false;
+  }
 
   data.resize(static_cast<size_t>(size));
 
