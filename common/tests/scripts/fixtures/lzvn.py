@@ -260,6 +260,9 @@ def write(directory):
     # The bytes after the end opcode are not read.
     packed, data = random_stream(1, 300)
     m.add("junk-after-end", "lzvn", packed + b"\x06junk", data)
+    # An end opcode whose last byte is not zero, without output, so that the
+    # one byte of room that the test gives is enough.
+    m.add("nonzero-end-opcode", "lzvn", b"\x06" + bytes(6) + b"\x01", None)
 
     # Every opcode after 64 literal bytes and a match that sets the
     # distance. A defined opcode gets its operands and literal; the others

@@ -165,6 +165,14 @@ bool decodeLzvn(const uint8_t *in, size_t inSize, uint8_t *out,
         return false;
       }
 
+      for (size_t i = 1; i < 8; i++) {
+        if (in[pos + i] != 0) {
+          error = "invalid end of an LZVN stream";
+          outSize = written;
+          return false;
+        }
+      }
+
       outSize = written;
       return true;
 
