@@ -57,5 +57,5 @@ stays, and the build fails.
 ## Differences from Xcode
 
 - `archive` needs `-archivePath`. Nothing is added to the archives of Xcode.
-- `-exportArchive` does not exist.
+- `-exportArchive` makes fewer kinds of output, see [Exporting](exporting.md#differences-from-xcode).
 - There is no validation of the installed app.

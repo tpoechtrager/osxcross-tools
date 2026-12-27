@@ -24,6 +24,8 @@
 //                    [-archivePath A] [-provisioningProfilePath P]...
 //                    [NAME=value]... [-list | -showBuildSettings] [-json]
 //                    [-dry-run] [action]...
+//   xc-project-build -exportArchive -archivePath A -exportPath D
+//                    -exportOptionsPlist F [-provisioningProfilePath P]...
 //   xc-project-build --version
 
 #include <string>
@@ -34,7 +36,7 @@ namespace program {
 
 struct Options {
   Options()
-      : allTargets(false), list(false), json(false),
+      : allTargets(false), exportArchive(false), list(false), json(false),
         showBuildSettings(false), dryRun(false), quiet(false),
         verbose(false), version(false), xcodeVersion(false),
         sdkVersions(false), showSDKs(false), showDestinations(false),
@@ -62,6 +64,10 @@ struct Options {
   // -provisioningProfilePath (extension, repeatable): profiles and
   // directories of profiles that are searched besides the default ones.
   std::vector<std::string> provisioningProfilePaths;
+  // -exportArchive, with the two options that only it has.
+  bool exportArchive;
+  std::string exportPath;
+  std::string exportOptionsPlist;
   // NAME=value, in the order of the command line.
   std::vector<std::pair<std::string, std::string>> settings;
   // build, clean, ...; unknown names too, which Apple's xcodebuild

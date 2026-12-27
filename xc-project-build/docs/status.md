@@ -183,7 +183,8 @@ The options that work are in [Options](options.md). Any other option ends with `
 | `-enableAddressSanitizer`, `-enableThreadSanitizer`, `-enableUndefinedBehaviorSanitizer` | ✅ | |
 | the other `-enable...` options | ❌ | |
 | `-toolchain`, `-userdefault`, `-allowProvisioningUpdates` | ❌ | |
-| `-exportArchive`, `-exportNotarizedApp`, `-exportLocalizations`, `-importLocalizations` | ❌ | |
+| `-exportArchive` | ⚠️ | manual signing, nothing is uploaded, see [Exporting](exporting.md) |
+| `-exportNotarizedApp`, `-exportLocalizations`, `-importLocalizations` | ❌ | |
 | `-create-xcframework` | ✅ | not with `-archive` and `.bcsymbolmap` |
 | `-resolvePackageDependencies` | ❌ | |
 | `-resultBundlePath`, `-testPlan` and the other test options | ❌ | |

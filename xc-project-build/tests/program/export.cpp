@@ -1,0 +1,183 @@
+/***********************************************************************
+ *  OSXCross xc-project-build                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-project-build/COPYING.               *
+ ***********************************************************************/
+
+// -exportArchive with the codesign of this repository and profiles of a test
+// PKI.
+
+#include <map>
+#include <string>
+
+#include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
+#include "common/tests/harness/python.h"
+#include "harness/program.h"
+#include "harness/signed-archive.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+struct Fixture : harness::SignedArchive {
+  // Writes the options with the profile for the app and the extension and
+  // returns their path.
+  std::string options(const std::string &method, const std::string &profile,
+                      const std::string &more = std::string()) {
+    const std::string file = work + "/options.plist";
+    REQUIRE(ut::writeFile(
+        file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist "
+              "version=\"1.0\"><dict><key>method</key><string>" +
+                  method +
+                  "</string><key>provisioningProfiles</key><dict>"
+                  "<key>org.example.a</key><string>" +
+                  profile + "</string><key>org.example.a.s</key><string>" +
+                  profile + "</string></dict>" + more + "</dict></plist>\n"));
+    return file;
+  }
+
+  ut::RunResult run(const std::vector<std::string> &args) {
+    std::vector<std::string> all = {"-exportArchive", "-archivePath", path,
+                                    "-provisioningProfilePath", profiles,
+                                    "OTHER_CODE_SIGN_FLAGS=--keychain " +
+                                        keys + " --timestamp=none"};
+    all.insert(all.end(), args.begin(), args.end());
+    return harness::runProgram(
+        all, ut::tmpDir(),
+        {std::string("CODESIGN=") + UT_CODESIGN, "PATH=/usr/bin:/bin",
+         "XB_TEST_PROFILE_ROOT=" + pki + "/root.der",
+         "SOURCE_DATE_EPOCH=1798329906"});
+  }
+};
+
+plist::Value readPlist(const std::string &path) {
+  std::string text;
+  REQUIRE(ut::readFile(path, text));
+  plist::Value value;
+  REQUIRE(plist::parse(text, value));
+  return value;
+}
+
+} // unnamed namespace
+
+TEST("-exportArchive writes an .ipa and its property lists") {
+  harness::requirePython();
+  Fixture f;
+  const std::string out = ut::tmpDir() + "/out";
+  const std::string manifest =
+      "<key>manifest</key><dict><key>appURL</key><string>https://e/a.ipa"
+      "</string><key>displayImageURL</key><string>https://e/57.png</string>"
+      "<key>fullSizeImageURL</key><string>https://e/512.png</string></dict>";
+  const std::vector<std::string> args = {
+      "-exportPath", out, "-exportOptionsPlist",
+      f.options("release-testing", "adhoc", manifest)};
+  ut::RunResult result = f.run(args);
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
+
+  CHECK_CONTAINS(result.out, "Exported A to: " + out + "\n");
+  CHECK_CONTAINS(result.out, "** EXPORT SUCCEEDED **");
+
+  std::vector<std::string> names;
+  REQUIRE(util::listDirectory(out, names));
+  CHECK(names == std::vector<std::string>(
+                     {"A.ipa", "DistributionSummary.plist",
+                      "ExportOptions.plist", "manifest.plist"}));
+
+  harness::runPython(
+      "import stat, zipfile\n"
+      "z = zipfile.ZipFile('out/A.ipa')\n"
+      "assert z.testzip() is None\n"
+      "n = z.namelist()\n"
+      "assert n[:2] == ['Payload/', 'Payload/A.app/'], n\n"
+      "assert z.getinfo('Payload/A.app/A').external_attr >> 16 == "
+      "stat.S_IFREG | 0o755\n"
+      "for p in ['Payload/A.app/', 'Payload/A.app/PlugIns/S.appex/']:\n"
+      "    assert z.read(p + 'embedded.mobileprovision') == "
+      "open('profiles/adhoc.mobileprovision', 'rb').read()\n"
+      "assert 'Payload/A.app/Frameworks/F.framework/_CodeSignature/"
+      "CodeResources' in n\n");
+
+  const plist::Value summary = readPlist(out + "/DistributionSummary.plist");
+  const plist::Value &app = summary["A.ipa"][0];
+  CHECK_EQ(app["name"].string, "A.app");
+  CHECK_EQ(app["team"]["id"].string, "TEAM123456");
+  CHECK_EQ(app["profile"]["name"].string, "adhoc");
+  CHECK_EQ(app["embeddedBinaries"][0]["name"].string, "S.appex");
+  const plist::Value used = readPlist(out + "/ExportOptions.plist");
+  CHECK_EQ(used["method"].string, "release-testing");
+  CHECK_EQ(used["teamID"].string, "TEAM123456");
+  CHECK_EQ(used["provisioningProfiles"]["org.example.a"].string, "adhoc");
+  const plist::Value items = readPlist(out + "/manifest.plist")["items"];
+  CHECK_EQ(items[0]["metadata"]["platform-identifier"].string,
+           "com.apple.platform.iphoneos");
+
+  // Again into the same directory.
+  result = f.run(args);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(util::listDirectory(out, names));
+  CHECK_EQ(names.size(), 4u);
+}
+
+TEST("a failed export leaves the export path as it was") {
+  Fixture f;
+  const std::string out = ut::tmpDir() + "/out";
+  REQUIRE(ut::makeDirs(out));
+  REQUIRE(ut::writeFile(out + "/A.ipa", "old"));
+  ut::RunResult result = f.run(
+      {"-exportPath", out, "-exportOptionsPlist",
+       f.options("release-testing", "store")});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "error: exportArchive No \"iOS Ad Hoc\"");
+  CHECK_CONTAINS(result.out, "** EXPORT FAILED **");
+  std::vector<std::string> names;
+  REQUIRE(util::listDirectory(out, names));
+  CHECK(names == std::vector<std::string>(1, "A.ipa"));
+  std::string old;
+  CHECK(ut::readFile(out + "/A.ipa", old) && old == "old");
+
+  // A directory in the way of an output file.
+  REQUIRE(ut::makeDirs(out + "/ExportOptions.plist"));
+  result = f.run({"-exportPath", out, "-exportOptionsPlist",
+                  f.options("release-testing", "adhoc")});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.err, "is in the way");
+  CHECK(ut::readFile(out + "/A.ipa", old) && old == "old");
+  REQUIRE(util::listDirectory(out, names));
+  CHECK_EQ(names.size(), 2u);
+
+  result = f.run({"-exportPath", f.path + "/out", "-exportOptionsPlist",
+                  f.options("release-testing", "adhoc")});
+  CHECK_CONTAINS(result.err, "the export path and the archive overlap");
+}
+
+TEST("the command line of -exportArchive") {
+  Fixture f;
+  ut::RunResult result =
+      harness::runProgram({"-exportArchive", "-archivePath", "a"});
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_CONTAINS(result.err, "The flag -exportOptionsPlist is required when "
+                             "specifying -exportArchive.");
+  result = harness::runProgram(
+      {"-exportArchive", "-archivePath", "a", "-exportOptionsPlist", "o"});
+  CHECK_CONTAINS(result.err, "The flag -exportPath is required when "
+                             "specifying -exportArchive. Distribution driver "
+                             "requires destination path.");
+  result = f.run({"-exportPath", "out", "-exportOptionsPlist",
+                  f.work + "/none.plist"});
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err, "error: Couldn't load -exportOptionsPlist");
+  result = f.run({"-exportPath", "out", "-exportOptionsPlist",
+                  f.options("developer-id", "adhoc")});
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err, "expected one {app-store-connect");
+}

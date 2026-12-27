@@ -46,7 +46,7 @@ LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o) signing/trust.o)
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.
 # Provisioning profiles and signing identities need all of the crypto module.
-COMMON_MODULES = resources codesign crypto
+COMMON_MODULES = formats resources codesign crypto
 COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
   -fno-omit-frame-pointer -fno-sanitize-recover=all
 include $(COMMON)/library.mk

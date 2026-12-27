@@ -136,6 +136,10 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       value = &options.derivedDataPath;
     else if (arg == "-archivePath")
       value = &options.archivePath;
+    else if (arg == "-exportPath")
+      value = &options.exportPath;
+    else if (arg == "-exportOptionsPlist")
+      value = &options.exportOptionsPlist;
     else if (arg == "-compileCommands")
       value = &options.compileCommands;
     else if (arg == "-provisioningProfilePath")
@@ -199,6 +203,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       if (i + 1 < args.size() && args[i + 1][0] != '-')
         options.licenseAction = args[++i];
     }
+    else if (arg == "-exportArchive")
+      options.exportArchive = true;
     else if (arg == "-showBuildSettings")
       options.showBuildSettings = true;
     else if (arg == "-dry-run" || arg == "-n")
@@ -228,6 +234,26 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 }
 
 bool checkOptions(const Options &options, std::string &error) {
+  // An export reads no project, so that the checks of builds do not apply.
+  if (options.exportArchive) {
+    const char *const missing =
+        options.exportOptionsPlist.empty() ? "-exportOptionsPlist"
+        : options.archivePath.empty()      ? "-archivePath"
+        : options.exportPath.empty()       ? "-exportPath"
+                                           : nullptr;
+
+    if (!missing)
+      return true;
+
+    error = std::string("The flag ") + missing +
+            " is required when specifying -exportArchive." +
+            (options.exportPath.empty() && !options.archivePath.empty() &&
+                     !options.exportOptionsPlist.empty()
+                 ? " Distribution driver requires destination path."
+                 : "");
+    return false;
+  }
+
   if (options.sdkVersions) {
     error = "option '-sdk' requires an argument";
     return false;

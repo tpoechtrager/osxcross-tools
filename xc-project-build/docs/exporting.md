@@ -1,0 +1,73 @@
+# Exporting
+
+- [Exporting an archive](#exporting-an-archive)
+- [Export options](#export-options)
+- [Differences from Xcode](#differences-from-xcode)
+
+## Exporting an archive
+
+`-exportArchive` signs a copy of the app of an [archive](installing.md#archive) again, for  
+distribution. The archive is not changed. For an app for a device, it writes an `.ipa`.
+
+```sh
+./xc-project-build -exportArchive -archivePath MyApp.xcarchive -exportPath export \
+  -exportOptionsPlist options.plist -provisioningProfilePath MyApp.mobileprovision
+```
+
+`options.plist` names the method, and the profile of the app and of each app extension, by bundle  
+identifier:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>method</key>
+  <string>release-testing</string>
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>com.example.myapp</key>
+    <string>My Ad Hoc Profile</string>
+  </dict>
+</dict>
+</plist>
+```
+
+The profiles are searched in the same places as for a [build](signing.md#provisioning-profiles).  
+Unlike a build, the export does not pick a profile by itself.
+
+The export directory gets these files:
+
+| File | Content |
+|---|---|
+| `MyApp.ipa` | the signed app |
+| `DistributionSummary.plist` | certificate, profile, team and versions of what was signed |
+| `ExportOptions.plist` | the options as they were used |
+| `manifest.plist` | with the `manifest` option, for installing from a web server |
+
+Files of these names are replaced, other files stay. If the export fails, the directory is not  
+changed.
+
+## Export options
+
+| Key | Value |
+|---|---|
+| `method` | `debugging` (default), `release-testing`, `enterprise`, `app-store-connect` or `validation`. The older names `development`, `ad-hoc` and `app-store` work too. |
+| `provisioningProfiles` | the profile (name or UUID) by bundle identifier or by the path below `Products/` |
+| `signingCertificate` | the certificate, as for `CODE_SIGN_IDENTITY`. The default fits the method. `-` (ad hoc) only works with `debugging` and `release-testing`. |
+| `teamID` | the team, instead of the one of the archive |
+| `iCloudContainerEnvironment` | `Development` or `Production` |
+| `stripSwiftSymbols` | remove the symbols of embedded Swift libraries (default) |
+| `manifest` | `appURL`, `displayImageURL` and `fullSizeImageURL` |
+
+`codesign` is found as for a build, see `CODESIGN`. `OTHER_CODE_SIGN_FLAGS` on the command line can  
+name a keychain with `--keychain`.
+
+## Differences from Xcode
+
+- Signing is manual only: `signingStyle` `automatic`, `destination` `upload` and `thinning` are  
+  errors. Nothing is sent to or loaded from Apple.
+- No `Packaging.log`, `Symbols/` or `SwiftSupport/` is written, and the symbols are not uploaded.  
+  An app with embedded Swift libraries cannot be exported for the App Store.
+- The `.plist` files beside the app have fewer keys than Xcode's.
+- This was tested with profiles and certificates of a test certificate authority only, not with  
+  Apple's, and nothing was installed on a device or sent to the App Store.

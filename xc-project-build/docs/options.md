@@ -46,6 +46,8 @@ It [creates an XCFramework](xcframeworks.md#creating-an-xcframework).
 | `-enableUndefinedBehaviorSanitizer YES\|NO` | Build with UndefinedBehaviorSanitizer. |
 | `-derivedDataPath <path>` | Put the products and intermediate files of a scheme into this directory, unless [the project has its own](#derived-data). |
 | `-archivePath <path>` | Write the archive of the `archive` action to this path. It needs `-scheme`. |
+| `-exportArchive` | [Export an archive](exporting.md) instead of building. |
+| `-exportPath <directory>`, `-exportOptionsPlist <file>` | Where the export goes, and its options. |
 | `-quiet` | Print only warnings, errors and the output of the commands. |
 | `-compileCommands <file>` (extension) | Write the compile commands as a [compilation database](#compilation-database). |
 | `-provisioningProfilePath <path>` (extension) | A [provisioning profile](signing.md#provisioning-profiles) or a directory of them. You can repeat this option. |
@@ -103,6 +105,8 @@ Run the build if the project has sources that scripts generate.
 | Variable | Effect |
 |---|---|
 | `CODESIGN=<path>` (extension) | Use this `codesign` instead of the one in `PATH`. |
+| `OSXCROSS_TOOLS_XC_PROJECT_BUILD_PROVISIONING_PROFILES=<paths>` (extension) | More [provisioning profiles](signing.md#provisioning-profiles). |
+| `OSXCROSS_TOOLS_XC_PROJECT_BUILD_TIMESTAMP=none` (extension) | Sign without a timestamp from Apple in an export. |
 | `NO_COLOR=1` (extension) | Turn off colored compiler messages. They are on by default in a terminal. |
 
 To get colors in a log file, pass the build setting `COLOR_DIAGNOSTICS=YES`.

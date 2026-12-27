@@ -16,94 +16,21 @@
 #include <ctime>
 
 #include "common/base/util/file.h"
-#include "common/tests/harness/certificates.h"
-#include "common/tests/harness/openssl.h"
-#include "common/tests/harness/profiles.h"
 #include "exporting/tree.h"
-#include "harness/archive.h"
+#include "harness/signed-archive.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
 namespace {
 
-// An archive signed for development, with an extension and a framework, the
-// identities and the profiles of both purposes.
-struct Fixture {
-  Fixture()
-      : pki(harness::makeApplePKI()), keys(ut::tmpDir() + "/keys"),
-        profiles(ut::tmpDir() + "/profiles"),
-        archivePath(harness::writeArchive()),
-        work(ut::tmpDir() + "/work") {
-    REQUIRE(ut::makeDirs(keys));
-    REQUIRE(ut::makeDirs(profiles));
-    REQUIRE(ut::makeDirs(work));
-
-    for (const char *kind : {"development", "distribution"}) {
-      std::string identity;
-      REQUIRE(ut::readFile(pki + "/" + kind + "-identity.pem", identity));
-      REQUIRE(ut::writeFile(keys + "/" + kind + ".pem", identity));
-    }
-
-    harness::runOpenSSL({"x509", "-in", pki + "/root.pem", "-outform", "DER",
-                         "-out", pki + "/root.der"});
-    const std::string app = archivePath + "/Products/Applications/A.app";
-    harness::writeBundle(app + "/PlugIns/S.appex", "org.example.a.s",
-                         "arm64-ios");
-    harness::writeBundle(app + "/Frameworks/F.framework", "org.example.f",
-                         "arm64-dylib");
-    addProfile("dev", "org.example.*", "development", {"--development",
-                                                       "--device", "0001"});
-    addProfile("adhoc", "org.example.*", "distribution", {"--device", "0001"});
-    addProfile("store", "org.example.*", "distribution", {});
-    sign(app + "/Frameworks/F.framework", "");
-    sign(app + "/PlugIns/S.appex", entitlements("org.example.a.s"));
-    sign(app, entitlements("org.example.a"));
-  }
-
-  void addProfile(const std::string &name, const std::string &appID,
-                  const std::string &kind,
-                  const std::vector<std::string> &options) {
-    std::vector<std::string> all = {
-        "--platform", "iOS",  "--name",        name,
-        "--app-id",   appID,  "--certificate", pki + "/" + kind + ".pem"};
-    all.insert(all.end(), options.begin(), options.end());
-    const std::string path =
-        harness::makeProfile(pki, name + ".mobileprovision", all);
-    std::string data;
-    REQUIRE(ut::readFile(path, data));
-    REQUIRE(ut::writeFile(profiles + "/" + name + ".mobileprovision", data));
-  }
-
-  std::string entitlements(const std::string &bundleID) {
-    plist::Value value = plist::makeDict();
-    value.set("application-identifier",
-              plist::makeString("TEAM123456." + bundleID));
-    value.set("get-task-allow", plist::makeBoolean(true));
-    const std::string path = work + "/" + bundleID + ".xcent";
-    REQUIRE(ut::writeFile(path, plist::writeXML(value)));
-    return path;
-  }
-
-  void sign(const std::string &path, const std::string &file) {
-    std::vector<std::string> args = {"--force",          "--sign",
-                                     "Apple Development", "--keychain",
-                                     keys,               "--timestamp=none"};
-
-    if (!file.empty())
-      args.insert(args.end(), {"--entitlements", file});
-
-    args.push_back(path);
-    std::string error;
-    exporting::Codesign codesign(UT_CODESIGN, work);
-    REQUIRE(codesign.run(args, error));
-  }
-
+struct Fixture : harness::SignedArchive {
   // Signs a copy of the app of the archive for the method.
   bool run(const std::string &method,
            const std::map<std::string, std::string> &mapping,
            const std::string &certificate = std::string()) {
     exporting::SignRequest request;
-    REQUIRE(exporting::openArchive(archivePath, request.archive, error));
+    if (!exporting::openArchive(path, request.archive, error))
+      FAIL(error);
     request.app = ut::tmpDir() + "/copy/A.app";
     ut::removeAll(ut::tmpDir() + "/copy");
     REQUIRE(ut::makeDirs(ut::tmpDir() + "/copy"));
@@ -132,7 +59,7 @@ struct Fixture {
             {"Applications/A.app/PlugIns/S.appex", name}};
   }
 
-  std::string pki, keys, profiles, archivePath, work, error;
+  std::string error;
   exporting::SignResult result;
 };
 
@@ -161,7 +88,7 @@ TEST("an export signs for distribution") {
   exporting::Signature signature;
   std::string error;
   exporting::Codesign codesign(UT_CODESIGN, f.work);
-  const std::string app = f.archivePath + "/Products/Applications/A.app";
+  const std::string app = f.app();
   REQUIRE(codesign.read(app, signature, error));
   CHECK(signature.entitlements["get-task-allow"].boolean);
   CHECK(!util::pathExists(app + "/embedded.mobileprovision"));
@@ -206,7 +133,7 @@ TEST("exports that fail before anything is signed") {
 
 TEST("an archive whose code was changed is not signed again") {
   Fixture f;
-  const std::string app = f.archivePath + "/Products/Applications/A.app";
+  const std::string app = f.app();
   std::string code;
   REQUIRE(ut::readFile(app + "/A", code));
   code[code.size() / 2] ^= 1;

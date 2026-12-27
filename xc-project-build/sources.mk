@@ -44,7 +44,9 @@ LIB_SRCS = \
   exec/executor.cpp \
   exporting/archive.cpp \
   exporting/codesign.cpp \
+  exporting/export.cpp \
   exporting/options.cpp \
+  exporting/output.cpp \
   exporting/sign.cpp \
   exporting/tree.cpp \
   signing/entitlements.cpp \

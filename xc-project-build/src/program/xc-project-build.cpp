@@ -18,8 +18,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -34,6 +36,7 @@
 #include "common/base/util/text.h"
 #include "exec/archive.h"
 #include "exec/executor.h"
+#include "exporting/export.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
 #include "plan/legacy.h"
@@ -48,6 +51,7 @@
 #include "program/swift-check.h"
 #include "project/container.h"
 #include "sdk/sdk.h"
+#include "signing/identity.h"
 #include "signing/provider.h"
 #include "xcframework/create.h"
 
@@ -119,6 +123,10 @@ void printHelp(std::ostream &out, const std::string &name) {
          "                             [,variant=Mac Catalyst]\n"
          "  -xcconfig <file>           more build settings\n"
          "  -archivePath <path>        where archive writes the archive\n"
+         "  -exportArchive             sign the app of -archivePath again\n"
+         "                             for distribution, with\n"
+         "                             -exportOptionsPlist <file> and\n"
+         "                             -exportPath <directory>\n"
          "  -enableAddressSanitizer YES|NO\n"
          "  -enableThreadSanitizer YES|NO\n"
          "  -enableUndefinedBehaviorSanitizer YES|NO\n"
@@ -1311,6 +1319,43 @@ int runActions(const Options &options, const project::Container &container,
 
 } // unnamed namespace
 
+// -exportArchive. Of the settings, only OTHER_CODE_SIGN_FLAGS is used, for
+// its --keychain and --timestamp=none.
+int runExportArchive(const Options &options) {
+  if (!options.actions.empty() || !options.project.empty() ||
+      !options.workspace.empty() || !options.scheme.empty())
+    std::cerr << "xcodebuild: warning: -exportArchive builds nothing, the "
+                 "project, scheme and actions are ignored\n";
+
+  exporting::ExportCommand command;
+  command.archivePath = options.archivePath;
+  command.exportPath = options.exportPath;
+  command.optionsPath = options.exportOptionsPlist;
+  command.profilePaths =
+      signing::getNamedProfilePaths(options.provisioningProfilePaths);
+  const char *codesign = getenv("CODESIGN");
+  command.codesign = codesign && *codesign ? codesign : "codesign";
+  std::vector<std::string> flags;
+
+  for (const auto &setting : options.settings) {
+    if (setting.first != "OTHER_CODE_SIGN_FLAGS")
+      continue;
+
+    std::istringstream words(setting.second);
+    flags.assign(std::istream_iterator<std::string>(words),
+                 std::istream_iterator<std::string>());
+  }
+
+  const char *timestamp =
+      getenv("OSXCROSS_TOOLS_XC_PROJECT_BUILD_TIMESTAMP");
+  command.keychains = signing::getKeychains(flags);
+  command.timestamps =
+      std::find(flags.begin(), flags.end(), "--timestamp=none") ==
+          flags.end() &&
+      !(timestamp && std::string(timestamp) == "none");
+  return exporting::runExport(command);
+}
+
 int run(int argc, char **argv) {
   std::vector<std::string> args(argv + 1, argv + argc);
   Options options;
@@ -1353,6 +1398,11 @@ int run(int argc, char **argv) {
   if (!options.sdk.empty() && !isKnownSDK(options.sdk)) {
     printError("SDK \"" + options.sdk + "\" cannot be located.");
     return USAGE_ERROR;
+  }
+
+  if (options.exportArchive) {
+    std::cout << formatInvocation(argc, argv) << std::flush;
+    return runExportArchive(options);
   }
 
   // Errors from here on come after the invocation, as in Apple's
