@@ -1,12 +1,13 @@
 # xc-sdk-gen
 
-`xc-sdk-gen` extracts SDKs from Xcode and Command Line Tools downloads.  
-It writes them as tarballs that you can use with [OSXCross](https://github.com/tpoechtrager/osxcross).
+`xc-sdk-gen` extracts SDKs from Xcode and Command Line Tools downloads  
+and writes them as tarballs for [OSXCross](https://github.com/tpoechtrager/osxcross).
 
-It runs on Linux, \*BSD, macOS and Windows and does not need a Mac.
+Every version from Xcode 1 to 27.3 is supported. You can find them at [xcodereleases.com](https://xcodereleases.com/).  
+You do not need a Mac. Linux, \*BSD and even Windows work, too.
 
-`xc-sdk-gen` supports Xcode 1 to 27.3.  
-You can find all versions at [xcodereleases.com](https://xcodereleases.com/).
+`xc-sdk-gen` is blazing fast. Extracting all 9 SDKs of Xcode 27.3 takes [**2.2 seconds**](docs/compression.md#speed)  
+on an AMD Ryzen 9000 with 16 cores.
 
 ## Contents
 
