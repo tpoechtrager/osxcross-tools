@@ -494,4 +494,26 @@ bool XzStream::trailer(std::vector<uint8_t> &out, std::string &error) {
   return true;
 }
 
+bool encodeXz(int level, const uint8_t *data, size_t size,
+              std::vector<uint8_t> &out, std::string &error) {
+  XzBlock block;
+  XzStream stream;
+  std::vector<uint8_t> trailer;
+
+  if (!encodeXzBlock(level, data, size, block, error) ||
+      !stream.add(block, error) || !stream.trailer(trailer, error))
+    return false;
+
+  stream.header(out);
+
+  if (out.empty()) {
+    error = "cannot write an xz header";
+    return false;
+  }
+
+  out.insert(out.end(), block.data.begin(), block.data.end());
+  out.insert(out.end(), trailer.begin(), trailer.end());
+  return true;
+}
+
 } // namespace compress

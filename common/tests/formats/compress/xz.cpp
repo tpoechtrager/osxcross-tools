@@ -523,3 +523,21 @@ TEST("a large xz stream is decoded in pieces") {
   REQUIRE(decodeStream(packed, 65536, output, error));
   CHECK(output == data);
 }
+
+// Python's lzma module reads the stream.
+TEST("xz encodes a buffer as one stream") {
+  const Bytes data = sampleData(300000, 7);
+  Bytes stream;
+  std::string error;
+  REQUIRE(compress::encodeXz(5, data.data(), data.size(), stream, error));
+  const std::string path = ut::tmpDir() + "/stream.xz";
+  REQUIRE(platform::writeFile(path, stream));
+  const std::string out = ut::tmpDir() + "/data";
+  harness::runPython("import lzma, sys\n"
+                     "open(sys.argv[2], 'wb').write("
+                     "lzma.decompress(open(sys.argv[1], 'rb').read(), "
+                     "format=lzma.FORMAT_XZ))\n",
+                     {path, out});
+  CHECK(harness::loadFile(out) == data);
+  CHECK(!compress::encodeXz(5, data.data(), 0, stream, error));
+}

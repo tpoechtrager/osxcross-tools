@@ -75,6 +75,12 @@ bool decodeXzStream(StreamInput &input, Sink &output, std::string &error,
                     bool allowLzma = false,
                     uint64_t memoryLimit = DefaultXzMemoryLimit);
 
+// Compresses 'size' bytes (at least 1) into one xz stream of one block, for
+// data of a few megabytes at most, such as the chunks of disk images. 'out'
+// is replaced.
+bool encodeXz(int level, const uint8_t *data, size_t size,
+              std::vector<uint8_t> &out, std::string &error);
+
 // The size of the blocks of a stream at 'level', in bytes of input: three
 // times the dictionary of the level, as "xz -T" chooses it, but at most
 // 64 MiB. It depends on the level only, so the output does not depend on the
