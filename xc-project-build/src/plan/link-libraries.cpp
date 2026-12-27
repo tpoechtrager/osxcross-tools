@@ -19,6 +19,8 @@
 #include <cstdint>
 #include <fstream>
 
+#include "common/base/macho/file.h"
+#include "common/base/macho/macho.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 
@@ -52,30 +54,28 @@ bool isOneOf(const std::string &value,
   return std::find(list.begin(), list.end(), value) != list.end();
 }
 
-uint64_t readBigEndian(const std::string &data, size_t offset, size_t size) {
-  uint64_t value = 0;
+// The slices of a universal file that a link for arch reads: all of them for
+// a name that is not known here.
+std::vector<macho::Slice> getSlices(const macho::Container &container,
+                                    const std::string &arch) {
+  uint32_t type = 0, subtype = 0;
 
-  for (size_t i = 0; i < size; ++i)
-    value = value << 8 | static_cast<unsigned char>(data[offset + i]);
+  if (!macho::parseArchName(arch, type, subtype))
+    return container.slices;
 
-  return value;
-}
+  std::vector<macho::Slice> slices;
 
-// The CPU type of an architecture in a universal file, or 0.
-uint32_t getCPUType(const std::string &arch) {
-  if (util::startsWith(arch, "x86_64"))
-    return 0x1000007;
+  for (const macho::Slice &slice : container.slices) {
+    if (slice.cpuType == type &&
+        (slice.cpuSubtype & macho::CPUSubtypeMask) == subtype)
+      slices.push_back(slice);
+  }
 
-  if (arch == "i386")
-    return 7;
+  // Haswell programs take plain x86_64 code, too.
+  if (slices.empty() && arch == "x86_64h")
+    return getSlices(container, "x86_64");
 
-  if (arch == "arm64_32")
-    return 0x200000c;
-
-  if (util::startsWith(arch, "arm64"))
-    return 0x100000c;
-
-  return util::startsWith(arch, "arm") ? 12 : 0;
+  return slices;
 }
 
 // Whether the bytes of a range of the file name the Swift runtime: the
@@ -136,29 +136,25 @@ bool hasSwiftObjects(const std::string &path, const std::string &arch) {
   if (header == "!<arch>\n")
     return swift = hasSwiftMarker(file, 8, UINT64_MAX);
 
-  // A universal file, with 32 or 64 bit offsets.
-  const uint64_t magic = readBigEndian(header, 0, 4);
-  const uint64_t count = readBigEndian(header, 4, 4);
+  // A universal file: only the slice that the linker takes.
+  util::Bytes start(macho::MaxContainerHeaderSize);
+  file.clear();
+  file.seekg(0, std::ios::end);
+  const uint64_t fileSize = static_cast<uint64_t>(file.tellg());
+  file.seekg(0);
+  file.read(reinterpret_cast<char *>(start.data()),
+            static_cast<std::streamsize>(start.size()));
+  macho::Container container;
+  std::string error;
 
-  if ((magic != 0xcafebabe && magic != 0xcafebabf) || count > 64)
+  if (!macho::parseContainerHeader(start.data(),
+                                   static_cast<size_t>(file.gcount()), fileSize,
+                                   container, error) ||
+      !container.fat)
     return swift;
 
-  const size_t wide = magic == 0xcafebabf ? 8 : 4;
-  std::string entry(magic == 0xcafebabf ? 32 : 20, '\0');
-
-  for (uint64_t i = 0; i < count && !swift; ++i) {
-    file.clear();
-    file.seekg(static_cast<std::streamoff>(8 + i * entry.size()));
-
-    if (!file.read(&entry[0], static_cast<std::streamsize>(entry.size())))
-      break;
-
-    if (getCPUType(arch) && readBigEndian(entry, 0, 4) != getCPUType(arch))
-      continue;
-
-    swift = hasSwiftMarker(file, readBigEndian(entry, 8, wide),
-                           readBigEndian(entry, 8 + wide, wide));
-  }
+  for (const macho::Slice &slice : getSlices(container, arch))
+    swift = swift || hasSwiftMarker(file, slice.offset, slice.size);
 
   return swift;
 }

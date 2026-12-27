@@ -271,7 +271,10 @@ TEST("the Swift runtime of libraries that the options of a link name") {
 
   // Universal files whose x86_64 slice alone, or arm64 slice alone, has
   // Swift objects.
-  const auto makeUniversal = [](uint32_t swiftCPU) {
+  // The two slices have these CPU types and subtypes.
+  const auto makeUniversal = [](uint32_t first, uint32_t firstSubtype,
+                                uint32_t second, uint32_t secondSubtype,
+                                uint32_t swiftSubtype, uint32_t swiftCPU) {
     std::string file;
     const auto add = [&file](uint32_t value) {
       for (int shift = 24; shift >= 0; shift -= 8)
@@ -282,15 +285,20 @@ TEST("the Swift runtime of libraries that the options of a link name") {
     add(2);
     uint32_t offset = 48;
 
-    for (const uint32_t cpu : {0x1000007u, 0x100000cu}) {
-      for (const uint32_t field : {cpu, 0u, offset, 16u, 0u})
+    const std::pair<uint32_t, uint32_t> slices[] = {{first, firstSubtype},
+                                                    {second, secondSubtype}};
+
+    for (const auto &each : slices) {
+      for (const uint32_t field : {each.first, each.second, offset, 16u, 0u})
         add(field);
 
       offset += 16;
     }
 
-    for (const uint32_t cpu : {0x1000007u, 0x100000cu}) {
-      std::string slice = cpu == swiftCPU ? "__swift5_" : "-lc";
+    for (const auto &each : slices) {
+      std::string slice =
+          each.first == swiftCPU && each.second == swiftSubtype ? "__swift5_"
+                                                                : "-lc";
       slice.resize(16);
       file += slice;
     }
@@ -298,8 +306,15 @@ TEST("the Swift runtime of libraries that the options of a link name") {
     return file;
   };
 
-  REQUIRE(ut::writeFile(dir + "/Vendor/libIntel.a", makeUniversal(0x1000007)));
-  REQUIRE(ut::writeFile(dir + "/Vendor/libArm.a", makeUniversal(0x100000c)));
+  const uint32_t intel = 0x1000007, arm = 0x100000c;
+  REQUIRE(ut::writeFile(dir + "/Vendor/libIntel.a",
+                        makeUniversal(intel, 3, arm, 0, 3, intel)));
+  REQUIRE(ut::writeFile(dir + "/Vendor/libArm.a",
+                        makeUniversal(intel, 3, arm, 0, 0, arm)));
+  // arm64 and arm64e, with the capability bits of Xcode's arm64e slices.
+  REQUIRE(ut::writeFile(dir + "/Vendor/libArm64e.a",
+                        makeUniversal(arm, 0, arm, 0x80000002, 0x80000002,
+                                      arm)));
 
   struct Case {
     const char *paths, *flags;
@@ -315,6 +330,7 @@ TEST("the Swift runtime of libraries that the options of a link name") {
       {"Vendor Vendor/c", "-lOther", true},
       {"Vendor", "-lIntel", false},
       {"Vendor", "-lArm", true},
+      {"Vendor", "-lArm64e", false},
   };
 
   for (const Case &item : cases) {
