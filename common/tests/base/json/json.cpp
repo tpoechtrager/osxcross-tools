@@ -291,6 +291,26 @@ TEST("a document of 200000 elements") {
   CHECK_EQ(value.size(), 200000);
 }
 
+TEST("a limit for the number of values") {
+  const struct {
+    const char *text;
+    size_t count;
+  } cases[] = {
+      {"0", 1},
+      {"[]", 1},
+      {"[0, 0, 0]", 4},
+      {"{\"a\": [true, null], \"b\": {\"c\": \"d\"}}", 6},
+  };
+
+  for (const auto &test : cases) {
+    ut::Context context(test.text);
+    json::Value value;
+    CHECK(json::parse(test.text, value, test.count));
+    CHECK(!json::parse(test.text, value, test.count - 1));
+    CHECK_EQ(value.type, json::Value::NONE);
+  }
+}
+
 TEST("input that stops in the middle of every construct") {
   const std::string document =
       "{\"k\": [1, -2.5e3, true, false, null, \"s\\u00e9\\n\"], \"o\": {}}";

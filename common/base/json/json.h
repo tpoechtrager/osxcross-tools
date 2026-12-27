@@ -33,6 +33,7 @@
 // compareKeys(), "/" not escaped, and a line break at the end.
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -72,7 +73,12 @@ struct Value {
 // Expects UTF-8 without a byte order mark. Unescaped string bytes are copied
 // as supplied. Unicode escapes are decoded and unpaired surrogates rejected.
 // Returns false and resets value to NONE on a parse error.
-bool parse(const std::string &text, Value &value);
+//
+// A Value needs far more memory than the shortest text of one ("0,"). For a
+// text from a stranger, 'maxValues' limits their number, objects and arrays
+// included; more are a parse error.
+bool parse(const std::string &text, Value &value,
+           size_t maxValues = SIZE_MAX);
 
 // The order of the keys in Apple's output: character by character, '_'
 // before the other punctuation, that before digits, and digits before

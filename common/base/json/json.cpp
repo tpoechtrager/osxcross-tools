@@ -31,10 +31,12 @@ const Value NoValue;
 
 // Recursive descent over text; pos is the next character to read.
 struct Parser {
-  explicit Parser(const std::string &input) : text(input), pos(0) {}
+  Parser(const std::string &input, size_t maxValues)
+      : text(input), pos(0), valuesLeft(maxValues) {}
 
   const std::string &text;
   size_t pos;
+  size_t valuesLeft;
 
   bool atEnd() const { return pos >= text.size(); }
   char peek() const { return atEnd() ? '\0' : text[pos]; }
@@ -59,7 +61,7 @@ struct Parser {
   bool parseValue(Value &value, int depth) {
     skipSpace();
 
-    if (atEnd())
+    if (atEnd() || !valuesLeft--)
       return false;
 
     // depth: the number of objects and arrays this value is nested in.
@@ -457,8 +459,8 @@ const Value &Value::operator[](int index) const {
   return NoValue;
 }
 
-bool parse(const std::string &text, Value &value) {
-  Parser parser(text);
+bool parse(const std::string &text, Value &value, size_t maxValues) {
+  Parser parser(text, maxValues);
   Value result;
 
   // Read the whole input before changing value, which may own text.
