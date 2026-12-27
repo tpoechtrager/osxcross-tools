@@ -23,7 +23,7 @@ Images were checked on macOS 27 with `hdiutil verify` and `fsck_hfs`, and mounte
 
 | Feature | | Notes |
 |---|---|---|
-| `verify` | ✅ | CRC-32 checksums only; images without one are refused |
+| `verify` | ✅ | CRC-32 checksums only; all of the contents must have one |
 | `attach`, `detach`, `convert`, `makehybrid`, `unflatten` | ❌ | nothing is mounted |
 
 Tools that arrange the window of a mounted image (create-dmg, the DragNDrop generator of CPack,  

@@ -33,7 +33,9 @@ hdiutil help | -help | --version
 ## verify
 
 Checks the CRC-32 checksums of the image, of each of its parts and of the stored data.  
-Images with other checksum types are not supported. `-quiet` prints nothing for an image that is valid.
+Images with other checksum types are not supported. `-quiet` prints nothing for an image that is valid.  
+An image in which something has no checksum is refused; Apple's `hdiutil` reports it as valid when  
+the checksum over the checksums of its parts matches.
 
 ## Build
 
