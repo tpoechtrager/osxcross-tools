@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "common/formats/image/hfsplus-writer.h"
+#include "source/file-source.h"
 
 namespace source {
 
@@ -54,10 +55,16 @@ struct Collection {
   // Entry 0 is the root; its name, the name of the volume, is that of the
   // sources.
   std::vector<image::HfsInputEntry> entries;
+  // The empty files. They have no data that a writer would read.
+  std::vector<std::shared_ptr<const FileSource> > emptyFiles;
 };
 
 bool collect(const CollectOptions &options, Collection &collection,
              std::string &error);
+
+// Whether the empty files can be opened and are as they were collected; to
+// be asked once the image is written.
+bool checkEmptyFiles(const Collection &collection, std::string &error);
 
 } // namespace source
 

@@ -258,7 +258,7 @@ private:
       return false;
     }
 
-    return output.commit(error);
+    return source::checkEmptyFiles(collection, error) && output.commit(error);
   }
 
   bool report() {

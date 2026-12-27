@@ -88,11 +88,13 @@ class Collector : public platform::TreeVisitor {
 public:
   Collector(const CollectOptions &options, Collection &collection,
             std::string &error)
-      : options(options), entries(collection.entries), error(error),
+      : options(options), entries(collection.entries),
+        emptyFiles(collection.emptyFiles), error(error),
         folder(0), cache(std::make_shared<AttributeCache>()) {}
 
   bool run() {
     entries.clear();
+    emptyFiles.clear();
     image::HfsInputEntry root;
     root.type = image::HFS_FOLDER;
     entries.push_back(root);
@@ -327,16 +329,19 @@ private:
 
   void addData(size_t index, const std::shared_ptr<const std::string> &root,
                const std::string &path, const platform::TreeEntry &source) {
-    if (source.size == 0)
-      return;
-
     FileState state;
     state.device = source.device;
     state.file = source.file;
     state.size = source.size;
     state.seconds = source.modificationTime;
     state.nanoseconds = source.nanoseconds;
-    entries[index].data = std::make_shared<FileSource>(root, path, state);
+    const std::shared_ptr<const FileSource> file =
+        std::make_shared<FileSource>(root, path, state);
+
+    if (source.size == 0)
+      emptyFiles.push_back(file);
+    else
+      entries[index].data = file;
   }
 
   // A source as an entry of the root.
@@ -380,6 +385,7 @@ private:
 
   const CollectOptions &options;
   std::vector<image::HfsInputEntry> &entries;
+  std::vector<std::shared_ptr<const FileSource> > &emptyFiles;
   std::string &error;
   // Of the walk: the entry of the folder, its path and the entries of the
   // folders below it.
@@ -397,6 +403,18 @@ bool collect(const CollectOptions &options, Collection &collection,
              std::string &error) {
   error.clear();
   return Collector(options, collection, error).run();
+}
+
+bool checkEmptyFiles(const Collection &collection, std::string &error) {
+  uint8_t none = 0;
+
+  for (const std::shared_ptr<const FileSource> &file :
+       collection.emptyFiles) {
+    if (!file->read(0, &none, 0, error))
+      return false;
+  }
+
+  return true;
 }
 
 } // namespace source

@@ -458,6 +458,11 @@ TEST("create names what cannot be put into a volume") {
     write("src/secret", "x", 0);
     CHECK_EQ(failure({"-srcfolder", "src", "out"}),
              failed("src/secret: Permission denied"));
+    // Nothing of an empty file is read, but it has to be readable.
+    ut::removeAll("src/secret");
+    write("src/secret", "", 0);
+    CHECK_EQ(failure({"-srcfolder", "src", "out"}),
+             failed("src/secret: Permission denied"));
   }
 
   CHECK(!exists("out.dmg"));
