@@ -213,6 +213,7 @@ int checkSignature(const std::string &path, std::ostream &out,
   // but for Apple's own packages the stricter rule stays.
   archive::XarTrust trust = archive::getAppleSoftwareUpdateTrust(now);
   trust.allowExpired = false;
+  trust.oldPackageForms = true;
   archive::XarSignatureStatus status =
       archive::inspectXarSignature(reader, trust, detail, reason);
 

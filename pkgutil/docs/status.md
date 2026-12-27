@@ -28,7 +28,7 @@
 |---|---|---|
 | *Developer ID Installer* | ✅ | |
 | Signature of Apple itself | ✅ | |
-| Some old signatures (seen in packages from 2018 to 2021) | ❌ | reported as `invalid signature`, Apple's tool accepts them |
+| Old signatures, as in packages from 2018 to 2021 | ✅ | two forms that productsign wrote then: a CMS signature without signed attributes, and an RSA signature over the SHA-1 of the table digest |
 | Certificate of the Mac App Store installer | ❔ | only tried with test certificates |
 | Your own certificates | ✅ | name the root in a [variable](signatures.md#trusting-your-own-certificates) (extension) |
 | Unknown issuer, damaged signature, damaged files | ✅ | reported, with status 1 |
