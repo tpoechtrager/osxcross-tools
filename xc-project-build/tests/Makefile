@@ -177,7 +177,7 @@ endif
 # library of another configuration is in another directory and may be older
 # than the programs).
 $(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS) \
-  $(COMMON_LIB_LIBS)
+  $(COMMON_LIB_LIBS) $(LDFLAGS)
 $(OBJ)/.objects: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
@@ -185,7 +185,7 @@ $(OBJ)/.objects: FORCE
 
 $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) \
+	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) \
 	  $(COVERAGE_LINK) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
 # The program that the tests in tests/program/ run.
@@ -194,7 +194,7 @@ TRUST_OBJ = $(OBJ)/test/harness/trust.o
 $(PROGRAM_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(TRUST_OBJ) $(COMMON_LIBS) \
   $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o \
+	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o \
 	  $(TRUST_OBJ) \
 	  $(COMMON_LIBS) $(COVERAGE_LINK) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 

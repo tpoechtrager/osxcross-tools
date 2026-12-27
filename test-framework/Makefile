@@ -61,7 +61,7 @@ $(OBJ)/%.o: $(HERE)%.cpp $(OBJ)/.config
 
 $(BIN): $(OBJS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(OBJS)
+	$(Q)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(OBJS)
 
 check: all
 	$(BIN)

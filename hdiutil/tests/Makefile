@@ -151,7 +151,8 @@ endif
 # library of another configuration, such as LZFSE=1, is in another directory
 # and may be older than the program). The file is not in obj/<target>/: the
 # test program of another target has the same path.
-$(OBJ_ROOT)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS)
+$(OBJ_ROOT)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS) \
+  $(LDFLAGS)
 $(OBJ_ROOT)/.objects: FORCE
 	@mkdir -p $(OBJ_ROOT)
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
@@ -159,7 +160,7 @@ $(OBJ_ROOT)/.objects: FORCE
 
 $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ_ROOT)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
+	$(Q)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
 	  $(COMMON_LIB_LIBS) \
 	  $(PLATFORM_LIBS)
 
