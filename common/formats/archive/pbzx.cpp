@@ -211,7 +211,8 @@ bool listPbzxChunks(const Source &source, std::vector<PbzxChunk> &chunks,
     chunk.kind = static_cast<char>(kind);
 
     if (chunk.size == 0 || chunk.storedSize == 0 ||
-        chunk.size > PbzxMaxChunkSize) {
+        chunk.size > PbzxMaxChunkSize ||
+        chunk.storedSize > pbzxMaxStoredSize(chunk.size)) {
       error = "invalid size of a pbzx chunk";
       chunks.clear();
       return false;

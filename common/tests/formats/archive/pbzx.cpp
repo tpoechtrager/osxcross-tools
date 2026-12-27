@@ -102,6 +102,26 @@ TEST("the pbzx reader lists and decodes the chunks of the fixtures") {
   CHECK_EQ(listed, 16u);
 }
 
+TEST("the pbzx reader limits the stored size of a chunk") {
+  const uint64_t limit = archive::pbzxMaxStoredSize(16);
+
+  for (const uint64_t stored : {limit, limit + 1}) {
+    Bytes stream = {'p', 'b', 'z', 'x', 0, 0, 0, 0, 1, 0, 0, 0};
+
+    for (const uint64_t value : {uint64_t(16), stored}) {
+      for (int shift = 56; shift >= 0; shift -= 8)
+        stream.push_back(static_cast<uint8_t>(value >> shift));
+    }
+
+    stream.resize(stream.size() + static_cast<size_t>(stored));
+    archive::MemorySource source(stream);
+    std::vector<archive::PbzxChunk> chunks;
+    std::string error;
+    CHECK_EQ(archive::listPbzxChunks(source, chunks, error), stored == limit);
+    CHECK_EQ(error, stored == limit ? "" : "invalid size of a pbzx chunk");
+  }
+}
+
 TEST("the pbzx reader works on the Content of a window of a larger file") {
   std::vector<harness::Case> cases = harness::loadCases("pbzx");
 

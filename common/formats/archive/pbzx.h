@@ -53,10 +53,17 @@ struct PbzxChunk {
 // The largest chunk that is accepted (the .xip files have 16 MiB).
 const uint64_t PbzxMaxChunkSize = 1u << 30;
 
+// The most stored bytes of a chunk that decodes to 'size' bytes. Compressed
+// data that does not get smaller is stored raw, so this is generous. It
+// bounds the buffer for the stored bytes by the limit for 'size'.
+inline uint64_t pbzxMaxStoredSize(uint64_t size) {
+  return size + size / 8 + (64u << 10);
+}
+
 // Reads the header and the headers of all chunks, and nothing else. Fails
 // if the magic is wrong, if a chunk header is cut off, if a chunk has no
-// data or more than PbzxMaxChunkSize bytes, or if its stored bytes are not
-// inside the source. The source must end with the last chunk (a XAR file
+// data or more than PbzxMaxChunkSize bytes, if it stores more than
+// pbzxMaxStoredSize() or if its stored bytes are not inside the source. The source must end with the last chunk (a XAR file
 // that is the Content: use a SliceSource).
 bool listPbzxChunks(const Source &source, std::vector<PbzxChunk> &chunks,
                     std::string &error);
