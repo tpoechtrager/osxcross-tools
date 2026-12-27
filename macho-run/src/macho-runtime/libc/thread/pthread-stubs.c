@@ -10,6 +10,7 @@
    the rest is ours. pthread_t is a pointer to the struct thr of the thread, as in Darwin, where the first two words
    of the thread (the signature and the list of cleanup handlers) are what pthread_cleanup_push and pop use. The
    thread number (1 is the main thread) is thr.id. */
+#include <mrun-direct.h>
 #include <mrun-fork.h>
 #include <mrun-interface.h>
 #include <errno.h>
@@ -50,8 +51,8 @@ extern int mrun_fwait_raw(volatile void* addr, unsigned val, unsigned long us);
 extern int mrun_fwake_raw(volatile void* addr, long n);
 extern unsigned long mrun_wait_us(uint64_t ns);
 
-/* The number of threads in mrun_fwait_raw. The wake call is a system call (a trap into the loader or a signal in the
-   helper), and most wake calls (those of the os_sync and __ulock functions that libc++ uses) find nobody waiting: clang
+/* The number of threads in mrun_fwait_raw. The wake call is a system call (also a trap into the loader or a signal in
+   the helper without mrun_direct), and most wake calls (those of the os_sync and __ulock functions that libc++ uses) find nobody waiting: clang
    makes about 1000 of them to compile a small file. A waiter counts itself before it looks at the word and a waker looks at
    the count after it changed the word. Both orders are sequentially consistent, so a waker that reads 0 ran before the
    waiter counted itself, and the waiter then sees the new word and does not sleep. */
@@ -96,6 +97,13 @@ int mrun_fwake(volatile void* addr, long n) { /* wake n (-1: all) waiters of add
   __atomic_thread_fence(SEQ);
   if (!__atomic_load_n(&nwaiters, SEQ))
     return 0;
+#ifdef __x86_64__
+  if (mrun_direct_wake) {
+    long k = mrun_direct_wake(addr, n < 0 || n > 0x7fffffff ? 0x7fffffff : n);
+
+    return k < 0 ? 0 : (int)k; /* a bad address wakes nobody */
+  }
+#endif
   return mrun_fwake_raw(addr, n);
 }
 

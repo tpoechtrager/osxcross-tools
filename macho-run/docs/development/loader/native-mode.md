@@ -44,11 +44,17 @@ Both processes map the file until something writes to a page.
 The helper does the following itself, without the loader:
 
 - wait for a lock and wake other threads (`mrun_fwait`, `mrun_fwake`)
-- read the clock, with real threads  
-  On x86_64, the C library calls a function in the image of the helper (`mrun_direct`, `mrun-direct.h`).  
-  The system call in it raises no signal, because the seccomp filter allows system calls from the image.  
-  Without real threads and on other CPUs, `mrun_direct` returns 0 and the C library makes its own system call.
+- read the clock, with real threads
 - emulate [instructions that the CPU lacks](#emulated-instructions)
+
+With real threads on x86_64, the C library calls functions in the image of the helper for:
+
+- the clock
+- the wake of other threads in the process
+
+The system calls in them raise no signal, because the seccomp filter allows system calls from the image.  
+The C library gets the addresses with `mrun_direct` at startup.  
+`mrun_direct` returns 0 without real threads and on other CPUs. The C library then makes a system call of the runtime.
 
 The code of the helper is in [src/native-runner](../../../src/native-runner).  
 The code for the loader's side is in [src/loader/cpu/native](../../../src/loader/cpu/native).
