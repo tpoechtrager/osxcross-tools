@@ -6,7 +6,7 @@ hdiutil verify [-quiet] <image>
 hdiutil help | -help | --help | --version
 ```
 
-`.dmg` is added to an image name that does not end in it.
+`create` adds `.dmg` to an image name that does not end in it. `verify` takes the name as it is.
 
 ## create
 
@@ -23,7 +23,7 @@ hdiutil help | -help | --help | --version
 | `-ov` | replace an existing image |
 | `-uid <id>`, `-gid <id>`, `-mode <octal>` | owner and permissions of the root folder of the volume |
 | `-o <image>` | the image name |
-| `-quiet` | print nothing on success |
+| `-quiet` | print nothing on success, except the lines of `-puppetstrings` |
 | `-plist` | print the path of the image as a property list |
 | `-puppetstrings` | print `PERCENT:` lines with the progress |
 
@@ -39,4 +39,5 @@ the checksum over the checksums of its parts matches.
 
 ## Build
 
-`ULFO` needs a build with LZFSE support: `make LZFSE=1`, or an LZFSE library of the system.
+`ULFO` needs a build with LZFSE support: `make LZFSE=1`. It uses an LZFSE library of the system  
+if there is a usable one.
