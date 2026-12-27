@@ -20,6 +20,9 @@ DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16),
 PASSES = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
           (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
 
+# Exif data with the orientation 1.
+UPRIGHT = b"MM\0*" + struct.pack(">IHHHIHHI", 8, 1, 0x112, 3, 1, 1, 0, 0)
+
 
 def chunk(name, data, crc=None):
     if crc is None:
@@ -286,9 +289,10 @@ def write_errors(m):
         png(ihdr, struct.pack(">I", 0x80000000) + b"IDAT" + bytes(4)))
     add("reserved-bit", "reserved bit", image(chunk(b"teXt"[:2] + b"xt",
                                                     b"")))
-    add("exif-late", "eXIf is repeated or out of order",
-        png(ihdr, idat, chunk(b"eXIf", b"MM\0*" + struct.pack(
-            ">IHHHIHHI", 8, 1, 0x112, 3, 1, 1, 0, 0)), iend))
+    add("exif-twice", "second eXIf",
+        image(chunk(b"eXIf", UPRIGHT), chunk(b"eXIf", UPRIGHT)))
+    add("exif-late", "unsupported eXIf orientation 3",
+        png(ihdr, idat, chunk(b"eXIf", exif), iend))
     # 68 bytes of rows allow 68 + 17 + 3 * 16 + 65536 bytes of IDAT.
     add("idat-large", "more compressed data",
         png(ihdr, chunk(b"IDAT", zlib.compress(rows) + bytes(40000)),
@@ -342,6 +346,11 @@ def write(directory):
           chunk(b"IEND", b""),
           b"1 3000 2 8\n" + bytes(v for i in range(3000)
                                   for v in (i & 255, 255)))
+    file, out = build(seed + 5, 5, 4, 8, 6)
+    end = chunk(b"IEND", b"")
+    assert file.endswith(end)
+    m.add("exif-after-data", "png",
+          file[:-len(end)] + chunk(b"eXIf", UPRIGHT) + end, out)
     for color in (2, 6):
         file, out = cgbi(9, 7, color, color)
         m.add("cgbi-c%d" % color, "png", file, out)

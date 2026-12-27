@@ -621,8 +621,9 @@ bool decodePng(const uint8_t *data, size_t size, PngImage &image,
       color.hasCicp = true;
       std::memcpy(color.cicp, body, 4);
     } else if (name == "eXIf") {
-      if (hasExif || hasData)
-        return decoder.fail("eXIf is repeated or out of order");
+      // Also accepted after the image data, where some encoders write it.
+      if (hasExif)
+        return decoder.fail("second eXIf chunk");
       hasExif = true;
       if (!decoder.readExif(body, length))
         return false;
