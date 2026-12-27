@@ -24,6 +24,7 @@
 #include "common/formats/archive/bom.h"
 #include "common/formats/archive/source.h"
 #include "common/formats/compress/sink.h"
+#include "common/tests/harness/car-check.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -403,4 +404,73 @@ TEST("the BOMStore reader refuses files that are not consistent") {
   for (size_t size : {size_t(0), size_t(511), size_t(512), file.size() - 1})
     CHECK(!readTreeFile(util::Bytes(file.begin(), file.begin() + size), tree)
                .empty());
+}
+
+TEST("a script finds every key of a BOMStore tree through its branches") {
+  const struct {
+    archive::BomTreeLayout layout;
+    size_t count;
+    bool sameLength;
+  } cases[] = {{CarTree, 0, true},
+               {CarTree, 510, true},
+               {CarTree, 511, true},
+               {CarTree, 1500, false},
+               {CarInlineTree, 126, true},
+               {CarInlineTree, 127, true},
+               {CarInlineTree, 127 * 64, true},
+               {{SmallPage, archive::BOM_KEYS_REPEATED, 0}, 217, true},
+               {{SmallPage, archive::BOM_KEYS_REPEATED, 0}, 217, false},
+               {{SmallPage, archive::BOM_KEYS_INLINE, 0}, 217, true}};
+  for (const auto &test : cases) {
+    const std::string name = std::to_string(test.count) + " entries: ";
+    const util::Bytes file =
+        makeTreeFile(test.layout, test.count, test.sameLength);
+    CHECK_EQ(name + harness::checkCarBom(file).error, name);
+  }
+}
+
+TEST("the script finds one wrong number in the container") {
+  // The blocks are those of the test above for the reader.
+  const util::Bytes file = makeTreeFile(CarTree, 511);
+  const util::Bytes inlined = makeTreeFile(CarInlineTree, 127);
+  const size_t leaf = blockOffset(file, 1023);
+  const size_t branch = blockOffset(file, 1025);
+  // The blocks 1 to 127 are values, then come two leaves and the branch.
+  const size_t inlineLeaf = blockOffset(inlined, 128);
+  const size_t inlineBranch = blockOffset(inlined, 130);
+  const struct {
+    const char *error;
+    const util::Bytes &file;
+    size_t position;
+    uint32_t value;
+  } damages[] = {
+      {"list of free blocks", file, tableEntry(file, 1032), 1},
+      {"TREE: repeated key 0 of the node 1025", file, branch + 24, 0},
+      // The key of another entry, with the links of the leaves unchanged.
+      {"TREE: repeated key 0 of the node 1025", file, branch + 16, 510},
+      {"TREE: separator after the leaf 128", inlined, inlineBranch + 16, 190},
+      // The number of a block instead of the key.
+      {"TREE: order of the keys in the node 128", inlined, inlineLeaf + 16,
+       130},
+      {"TREE node: block 1023 is the TREE node", file, branch + 20, 1023},
+      {"TREE node: block 1 is the TREE value", file, branch + 20, 1},
+      {"TREE: repeated key 0 of the node 1023", file, leaf + 16, 4},
+      {"TREE: links of the leaf 1023", file, leaf + 4, 0}};
+  for (const auto &damage : damages) {
+    util::Bytes changed = damage.file;
+    util::writeBE32(&changed[damage.position], damage.value);
+    CHECK_EQ(harness::checkCarBom(changed).error, std::string(damage.error));
+  }
+
+  // Two entries of a leaf with their copies of the keys.
+  util::Bytes swapped = file;
+  std::swap_ranges(&swapped[leaf + 12], &swapped[leaf + 20],
+                   &swapped[leaf + 20]);
+  std::swap_ranges(&swapped[leaf + 12 + 256 * 8 + 4],
+                   &swapped[leaf + 12 + 256 * 8 + 8],
+                   &swapped[leaf + 12 + 256 * 8 + 8]);
+  CHECK_EQ(harness::checkCarBom(swapped).error,
+           "TREE: order of the keys in the node 1023");
+  archive::BomTree tree;
+  CHECK_EQ(readTreeFile(swapped, tree), "the keys of a tree are not sorted");
 }
