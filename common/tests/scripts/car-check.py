@@ -25,6 +25,10 @@ import unicodedata
 
 ALIGNMENT = 16
 
+# Limits, so that a small file does not need much memory.
+MAX_KEY = 4096
+MAX_PAGE = 65536
+
 APPEARANCE, ELEMENT, PART, SIZE, DIRECTION = 7, 1, 2, 3, 4
 DIM1, DIM2, LAYER, SCALE, LOCALIZATION = 8, 9, 11, 12, 13
 IDIOM, SUBTYPE, IDENTIFIER = 15, 16, 17
@@ -166,6 +170,10 @@ class Bom:
                 number, self.uses.get(number))
         self.uses[number] = what
 
+    def size(self, number):
+        require(0 < number <= self.used, "there is no block %d", number)
+        return self.blocks[number][1]
+
     def block(self, number):
         require(0 < number <= self.used, "there is no block %d", number)
         offset, size = self.blocks[number]
@@ -184,9 +192,10 @@ class Tree:
         inline, self.key_size, zero = struct.unpack(">BiI", head[20:29])
         require(version == 1 and inline <= 1 and zero == 0, "%s: head", name)
         self.inline = inline == 1
-        require(self.page >= 64, "%s: page size", name)
+        require(64 <= self.page <= MAX_PAGE, "%s: page size", name)
         require(self.key_size == 0 if self.inline else
-                self.key_size == -1 or self.key_size > 0, "%s: key length",
+                self.key_size == -1 or 0 < self.key_size <= MAX_KEY,
+                "%s: key length",
                 name)
 
         self.entries = []
@@ -210,7 +219,11 @@ class Tree:
             require(self.find(key) == value, "%s: lookup of %r", name, key)
 
     def key(self, number):
-        return number if self.inline else self.bom.block(number)
+        if self.inline:
+            return number
+        require(self.bom.size(number) <= MAX_KEY, "%s: length of a key",
+                self.name)
+        return self.bom.block(number)
 
     def node(self, number):
         data = self.bom.block(number)
@@ -244,19 +257,23 @@ class Tree:
                     "%s: repeated key %d of the node %d", self.name, i, number)
         last = None if leaf else struct.unpack(
             ">I", data[12 + 8 * count:16 + 8 * count])[0]
-        return leaf, pairs, after, before, last, copies
+        return leaf, pairs, after, before, last
 
     def walk(self, number, depth, low, high):
         """'low' and 'high' are the last keys before and in the node, as far as
         the branches above say."""
         require(depth < 20, "%s: depth", self.name)
         self.bom.use(number, "%s node" % self.name)
-        node = self.nodes[number] = self.node(number)
-        leaf, pairs, after, before, last, _ = node
-        keys = [self.key(key) for _, key in pairs]
-        for a, b in zip([low] + keys, keys):
-            require(a is None or a < b, "%s: order of the keys in the node %d",
-                    self.name, number)
+        leaf, pairs, after, before, last = self.node(number)
+        # The keys are checked one by one: many entries can have the same block.
+        keys = []
+        for _, key in pairs:
+            data = self.key(key)
+            previous = keys[-1] if keys else low
+            require(previous is None or previous < data,
+                    "%s: order of the keys in the node %d", self.name, number)
+            keys.append(data)
+        self.nodes[number] = leaf, pairs, after, before, last, keys
         if leaf:
             require(self.depth in (None, depth), "%s: depth of the leaf %d",
                     self.name, number)
@@ -280,12 +297,11 @@ class Tree:
         self.walk(last, depth + 1, low, high)
 
     def find(self, key):
-        """Looks a key up as a reader does, with the copies of the keys where
-        there are some."""
+        """Looks a key up as a reader does. The copies of the keys in the nodes
+        are known to be the same."""
         number = self.root
         while True:
-            leaf, pairs, _, _, last, copies = self.nodes[number]
-            keys = copies or [self.key(block) for _, block in pairs]
+            leaf, pairs, _, _, last, keys = self.nodes[number]
             i = bisect.bisect_left(keys, key)
             if leaf:
                 if i < len(keys) and keys[i] == key:

@@ -498,3 +498,31 @@ TEST("the script finds one wrong number in the container") {
   archive::BomTree tree;
   CHECK_EQ(readTreeFile(swapped, tree), "the keys of a tree are not sorted");
 }
+
+TEST("the script reads a block for many keys only if it can be one") {
+  const auto check = [](size_t keySize, uint32_t pageSize) {
+    archive::BomStoreWriter store(CarLayout);
+    const uint32_t key = store.add(util::Bytes(keySize, 'k'));
+    util::Bytes node;
+    util::appendBE16(node, 1);
+    util::appendBE16(node, 510);
+    node.resize(12);
+    for (uint32_t i = 0; i < 510; ++i) {
+      util::append(node, number(store.add(number(i))));
+      util::append(node, number(key));
+    }
+    node.resize(pageSize);
+    util::Bytes head = util::toBytes("tree");
+    for (uint32_t value : {1u, store.add(node), pageSize, 510u})
+      util::append(head, number(value));
+    head.push_back(0);
+    util::append(head, number(UINT32_MAX));
+    util::append(head, number(0));
+    std::string error;
+    REQUIRE(store.addVariable("TREE", store.add(head), error));
+    return harness::checkCarBom(writeStore(store)).error;
+  };
+  CHECK_EQ(check(4096, 4096), "TREE: order of the keys in the node 512");
+  CHECK_EQ(check(4097, 4096), "TREE: length of a key");
+  CHECK_EQ(check(4096, 65537), "TREE: page size");
+}
