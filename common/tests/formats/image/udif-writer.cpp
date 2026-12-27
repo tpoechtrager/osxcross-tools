@@ -320,6 +320,24 @@ TEST("LZFSE disk images") {
   CHECK(decode(written) == expected());
 }
 
+TEST("a disk image is compressed with zlib unless told otherwise") {
+  const SlowSource source;
+  const image::Disk disk = layOut(volume(source), image::LAYOUT_NONE);
+  Bytes raw;
+  CHECK_CONTAINS(check(write(disk, image::UdifWriterOptions()), raw),
+                 "types=zlib,zero,raw,ignore ");
+  CHECK(raw == expected());
+
+  compress::MemorySink sink;
+  std::string error;
+  // Zero and ignore are block types, not compressions.
+  for (uint32_t type : {uint32_t(image::UDIF_ZERO),
+                        uint32_t(image::UDIF_IGNORE), 99u}) {
+    CHECK(!image::writeUdif(disk, options(type), sink, error));
+    CHECK_EQ(error, "unknown compression of a disk image");
+  }
+}
+
 TEST("the threads do not change a disk image") {
   const SlowSource source;
   const image::Disk disk = layOut(volume(source), image::LAYOUT_GPT);

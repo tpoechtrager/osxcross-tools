@@ -28,11 +28,12 @@
 
 #include "common/formats/compress/sink.h"
 #include "common/formats/image/disk-volume.h"
+#include "common/formats/image/udif.h"
 
 namespace image {
 
 struct UdifWriterOptions {
-  UdifWriterOptions() : compression(0), level(1), threads(1) {}
+  UdifWriterOptions() : compression(UDIF_ZLIB), level(1), threads(1) {}
 
   // UDIF_ZLIB, UDIF_LZMA, UDIF_LZFSE or UDIF_RAW (see udif.h).
   uint32_t compression;

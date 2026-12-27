@@ -184,6 +184,13 @@ public:
         written(0), done(0) {}
 
   bool run() {
+    if (options.compression != UDIF_RAW && options.compression != UDIF_ZLIB &&
+        options.compression != UDIF_LZMA &&
+        options.compression != UDIF_LZFSE) {
+      error = "unknown compression of a disk image";
+      return false;
+    }
+
     if (!listChunks(disk, chunks, error) || !writeChunks())
       return false;
 
