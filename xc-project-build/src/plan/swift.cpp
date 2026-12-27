@@ -302,7 +302,10 @@ std::vector<Step> planSwiftCompile(const settings::Table &archTable,
     verification.toolIdentity = compiler.version;
     verification.checksOutputs = true;
     verification.inputs = step.inputs;
-    append(verification.inputs, {module.interface, module.privateInterface});
+    // The dependency file is new after each compile. The interfaces are not if
+    // they stay the same, as when a module that they import has changed.
+    append(verification.inputs, {module.interface, module.privateInterface,
+                                 step.dependencyFile});
     verification.outputs = {base + ".swiftmodule"};
   }
 

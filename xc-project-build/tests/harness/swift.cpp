@@ -125,7 +125,7 @@ void makeFakeSwiftc(const std::string &bin, const std::string &log) {
       "  echo 'swiftc end' >> \"$log\"\n"
       "fi\n"
       "for path in $interfaces; do\n"
-      "  write \"$path\" interface\n"
+      "  [ -e \"$path\" ] || write \"$path\" interface\n"
       "done\n"
       "[ -z \"$header\" ] || write \"$header\" \"// $exported\"\n",
       0755));

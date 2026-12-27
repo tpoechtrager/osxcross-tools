@@ -903,6 +903,24 @@ TEST("the interfaces of a mixed framework are checked with its Swift header") {
   }
 }
 
+// swiftc leaves the interfaces alone, but they import the module, too: with
+// another function in it, a call in inlinable code can be ambiguous.
+TEST("the interfaces are checked after a change in an imported module") {
+  const std::string dir = harness::copyProject("swift-mixed");
+  const std::string module = dir + "/Other.swiftmodule";
+  REQUIRE(ut::writeFile(module, "1"));
+  setTime(module, -10);
+  Args args = DebugArm64;
+  args.push_back("BUILD_LIBRARY_FOR_DISTRIBUTION=YES");
+  const Args env = {"FAKE_SWIFT_HEADER=" + module};
+  REQUIRE(build(dir, "Fw", args, env).exitCode == 0);
+  setTime(module, -5);
+  const ut::RunResult result = build(dir, "Fw", args, env);
+  CHECK_EQ(getCompiled(result.out), "Fw arm64;");
+  CHECK_CONTAINS(result.out, "\nSwiftDriver\\ Interface\\ Verification Fw ");
+  CHECK(!hasSteps(build(dir, "Fw", args, env).out));
+}
+
 TEST("a link that reads the product of its own target runs once") {
   // Code that imports the private module of its own framework has the linker
   // read the framework.

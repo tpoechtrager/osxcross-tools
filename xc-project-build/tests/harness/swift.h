@@ -30,8 +30,8 @@ namespace harness {
 // Every other call writes the module, the header (with the lines of the
 // sources that have @objc) and the objects and dependency files of the
 // -output-file-map. As with the real one, -incremental keeps the objects if
-// there is a build record and no source is newer. Variables of the
-// environment change what it does:
+// there is a build record and no source is newer, and interfaces that stay the
+// same are not written again. Variables of the environment change what it does:
 //
 //   FAKE_FAIL=<name>       fails if a source has that file name, and leaves
 //                          the text "broken" in the objects
