@@ -3,8 +3,8 @@
 These tools work with files of Apple's developer platforms on Linux, \*BSD and other systems. You do not need a Mac.  
 For example, you can extract an SDK from Xcode, build an Xcode project, sign an app or run a macOS program.
 
-Most of the tools work on their own. `xc-project-build` runs the compiler and linker of [OSXCross](https://github.com/tpoechtrager/osxcross),  
-or those of Xcode on a Mac.
+Most of the tools work on their own.  
+`xc-project-build` runs the compiler and linker of [OSXCross](https://github.com/tpoechtrager/osxcross), or those of Xcode on a Mac.
 
 ## Contents
 
