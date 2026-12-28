@@ -107,17 +107,17 @@ On an `x86_64` PC:
 
 | Source | Xcode clang, macho-run native | Xcode clang, macho-run Unicorn | Xcode clang, Darling | Linux clang 23.1.6 |
 |---|---:|---:|---:|---:|
-| `hello.c` | 0.04 s | 1.0 s | 0.16 s | 0.02 s |
-| `templates.cpp` (208 lines) | 1.03 s | 68 s | 1.06 s | 0.95 s |
-| SQLite amalgamation (`sqlite3.c`) | 8.7 s | 561 s | 9.7 s | 8.8 s |
+| `hello.c` | 0.04 s | 1.1 s | 0.06 s | 0.02 s |
+| `templates.cpp` (208 lines) | 1.01 s | 70 s | 1.06 s | 1.01 s |
+| SQLite amalgamation (`sqlite3.c`) | 8.3 s | 514 s | 9.7 s | 9.2 s |
 
 On an `arm64` phone (Redmi K50 Pro, Dimensity 9000, fastest core):
 
 | Source | Xcode clang, macho-run native | Xcode clang, macho-run Unicorn | Xcode clang, Darling | Linux clang 23.1.7 |
 |---|---:|---:|---:|---:|
-| `hello.c` | 0.27 s | 2.1 s | 0.28 s | 0.08 s |
-| `templates.cpp` (208 lines) | 3.5 s | 195 s | 3.5 s | 3.8 s |
-| SQLite amalgamation (`sqlite3.c`) | 24.8 s | too long | 28.7 s | 29.2 s |
+| `hello.c` | 0.29 s | 2.1 s | 0.23 s | 0.09 s |
+| `templates.cpp` (208 lines) | 3.4 s | 189 s | 3.4 s | 3.9 s |
+| SQLite amalgamation (`sqlite3.c`) | 23.3 s | too long | 27.9 s | 28.1 s |
 
 ## Tested
 
