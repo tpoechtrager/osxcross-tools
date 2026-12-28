@@ -8,7 +8,7 @@ It takes the same options as Apple's `pkgutil` and runs on Linux, \*BSD and macO
 
 ## Status
 
-See [What works and what does not](docs/status.md).
+See the [status page](docs/status.md) for what is supported.
 
 ## Contents
 
@@ -88,7 +88,7 @@ See [Signatures](docs/signatures.md) for the other results.
 
 | Guide | Covers |
 |---|---|
-| [docs/status.md](docs/status.md) | What works and what does not. |
+| [docs/status.md](docs/status.md) | What is supported. |
 | [docs/commands.md](docs/commands.md) | All commands with their limits. |
 | [docs/signatures.md](docs/signatures.md) | What the results of `--check-signature` mean, and your own certificates. |
 | [docs/development.md](docs/development.md) | Building, tests and a detailed comparison with Apple's tool. |

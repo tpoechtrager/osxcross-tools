@@ -12,10 +12,12 @@ It compiles:
 
 macOS loads the compiled catalogs. Loading them on iOS has not been checked yet.
 
+## Status
+
 PDF, SVG and HEIC images, symbol sets and Icon Composer files (`.icon`) are not supported yet.
 
-- [What works and what does not](docs/status.md)
-- [Differences from Apple's actool](docs/differences.md)
+See the [status page](docs/status.md) for what is supported.  
+[Differences from Apple's actool](docs/differences.md) describes where the results differ.
 
 ## Compiling a catalog
 

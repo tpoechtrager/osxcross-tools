@@ -1,6 +1,6 @@
-# What works and what does not
+# Status
 
-✅ works · ⚠️ works partly · ❌ does not work · ❔ still to be checked
+✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design · ❔ still to be checked
 
 | Feature | | Notes |
 |---|---|---|
@@ -22,6 +22,6 @@
 |---|---|---|
 | Linux | ✅ | |
 | macOS | ❔ | |
-| FreeBSD | ❔ | cross-built, tests not run |
-| OpenBSD | ❔ | cross-built, tests not run |
+| FreeBSD | ❔ | Cross-built, tests not run |
+| OpenBSD | ❔ | Cross-built, tests not run |
 | Windows | ❔ | |

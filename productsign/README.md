@@ -5,7 +5,7 @@ It takes the same options as Apple's `productsign` and runs on Linux, \*BSD and 
 
 ## Status
 
-See [What works and what does not](docs/status.md).
+See the [status page](docs/status.md) for what is supported.
 
 ## Contents
 
@@ -60,7 +60,7 @@ Status: signed by a developer certificate issued by Apple for distribution
 
 | Guide | Covers |
 |---|---|
-| [docs/status.md](docs/status.md) | What works and what does not. |
+| [docs/status.md](docs/status.md) | What is supported. |
 | [docs/signing.md](docs/signing.md) | Options, certificates, passwords and timestamps. |
 | [docs/building.md](docs/building.md) | Building, tests and Windows. |
 | [docs/package-format.md](docs/package-format.md) | For developers: the format of a signed package. |

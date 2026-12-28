@@ -5,7 +5,7 @@ It takes the options of Apple's `hdiutil create`, `convert` and `verify` and run
 
 ## Status
 
-See [What works and what does not](docs/status.md).
+See the [status page](docs/status.md) for what is supported.
 
 ## Contents
 
@@ -74,7 +74,7 @@ An HFS+ volume is as large as its contents, an APFS container has a tenth of fre
 
 ## Reproducible images
 
-With `SOURCE_DATE_EPOCH=<seconds>`, the same sources give the same image, byte for byte.  
+With `SOURCE_DATE_EPOCH=<seconds>`, the same sources always give the same image.  
 Later modification times are lowered to that time.  
 The identifiers of the image then come from the names and metadata of the files, not from their  
 contents, so two images with different contents can have the same identifiers.

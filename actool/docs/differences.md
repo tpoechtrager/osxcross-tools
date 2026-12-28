@@ -1,6 +1,6 @@
 # Differences from Apple's actool
 
-Compared with the actool of Xcode 27.3. For the supported content see [What works and what does not](status.md).
+Compared with the actool of Xcode 27.3. See the [status page](status.md) for the supported content.
 
 ## Options and messages
 

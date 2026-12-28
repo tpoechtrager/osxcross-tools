@@ -40,7 +40,7 @@ It cannot be combined with `--no-verify`.
 | Xcode 6 and 7 | Apple's signature of `Xcode.app`, which covers the files of the SDKs |
 | Xcode 1 to 5.1.1 | A list of known downloads, because these versions have no suitable signature |
 | Command Line Tools | Apple's signature of every package |
-| Installed Xcode | Not possible |
+| Installed Xcode or Command Line Tools | Not possible |
 
 For Xcode 1 to 5.1.1, `xc-sdk-gen` compares the hash of the whole file with a built-in [list](../../common/formats/known-archives/README.md):
 

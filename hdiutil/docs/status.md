@@ -1,6 +1,6 @@
-# What works and what does not
+# Status
 
-✅ works · ⚠️ works partly · ❌ does not work
+✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design
 
 Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs`, and mounted there.
 
@@ -10,14 +10,14 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 |---|---|---|
 | `create -srcfolder` with folders, bundles, files and several sources | ✅ | |
 | `UDZO`, `UDRO`, `ULMO` | ✅ | |
-| `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
+| `ULFO` | ✅ | Needs a build with LZFSE (`LZFSE=1`) |
 | `UDBZ` | ✅ | Apple calls the format deprecated |
-| `UDRW` | ✅ | the raw disk; it has no checksum for `verify` |
+| `UDRW` | ✅ | The raw disk; it has no checksum for `verify` |
 | Other formats | ❌ | |
 | Permissions, owners, modification times, symbolic links, hidden files | ✅ | |
-| Hard links | ✅ | hard linked symbolic links become separate links, as with Apple's |
+| Hard links | ✅ | Hard linked symbolic links become separate links, as with Apple's |
 | Extended attributes, Finder information, resource forks | ✅ | |
-| APFS and case-sensitive APFS | ✅ | one volume; no snapshots, clones, sparse files or compression |
+| APFS and case-sensitive APFS | ✅ | One volume; no snapshots, clones, sparse files or compression |
 | Empty images (`-size` without `-srcfolder`) | ✅ | HFS+ and APFS |
 | Sparse images, `-srcdevice`, `-attach` | ❌ | |
 | Encryption | ❌ | |
@@ -28,11 +28,11 @@ Images were checked on macOS 27 with `hdiutil verify`, `fsck_hfs` and `fsck_apfs
 |---|---|---|
 | `verify` | ✅ | CRC-32 checksums only; all of the contents must have one |
 | `convert` of a UDIF image to `UDRO`, `UDZO`, `ULMO`, `UDBZ`, `UDRW` | ⚠️ | `UDRO` not checked on macOS |
-| `convert` of a raw disk | ✅ | with GPT, MBR or an Apple partition map; a disk without one is not checked on macOS |
-| `convert` to `ULFO` | ⚠️ | only in a build with LZFSE (`LZFSE=1`) |
-| `convert` of signed images | ⚠️ | the new image is not signed |
+| `convert` of a raw disk | ✅ | With GPT, MBR or an Apple partition map; a disk without one is not checked on macOS |
+| `convert` to `ULFO` | ✅ | Needs a build with LZFSE (`LZFSE=1`) |
+| `convert` of signed images | ⚠️ | The new image is not signed |
 | `convert` of encrypted, segmented or sparse images | ❌ | |
-| `attach`, `detach`, `makehybrid`, `unflatten` | ❌ | nothing is mounted |
+| `attach`, `detach`, `makehybrid`, `unflatten` | ❌ | Nothing is mounted |
 
 Tools that arrange the window of a mounted image (create-dmg, the DragNDrop generator of CPack,  
 electron-builder) do not work with this `hdiutil`. A direct `create` from a prepared folder does.
@@ -42,13 +42,13 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 | Case | Apple | Here |
 |---|---|---|
 | File system | APFS by default with a folder | HFS+ by default, APFS with `-fs` |
-| `-fs HFS+J`, `JHFS+` | journaled | written without journal, with a warning |
-| setuid and sticky bits in an APFS volume | dropped | kept |
-| Size of the volume | with much free space | HFS+: only what the contents need; APFS: a tenth free, at least 10 MiB; `-size` for more |
-| `-uid`, `-gid` | ask for authentication | written without a question |
-| Creation date of an HFS+ volume | local time | local time; UTC with `SOURCE_DATE_EPOCH` |
-| `._name` files | the tested ones were left out | copied as ordinary files |
-| `convert` of an image without partition map | adds one (man page) | none is added |
+| `-fs HFS+J`, `JHFS+` | Journaled | Written without journal, with a warning |
+| Setuid and sticky bits in an APFS volume | Dropped | Kept |
+| Size of the volume | With much free space | HFS+: only what the contents need; APFS: a tenth free, at least 10 MiB; `-size` for more |
+| `-uid`, `-gid` | Ask for authentication | Written without a question |
+| Creation date of an HFS+ volume | Local time | Local time; UTC with `SOURCE_DATE_EPOCH` |
+| `._name` files | The tested ones were left out | Copied as ordinary files |
+| `convert` of an image without partition map | Adds one (man page) | None is added |
 
 ## Limits
 
@@ -72,5 +72,5 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ⚠️ | no extended attributes, Finder information or resource forks |
-| Windows | ⚠️ | only `verify` |
+| OpenBSD | ⚠️ | No extended attributes, Finder information or resource forks |
+| Windows | ⚠️ | Only `verify` |

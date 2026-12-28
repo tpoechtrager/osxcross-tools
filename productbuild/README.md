@@ -6,7 +6,7 @@ macOS.
 
 ## Status
 
-See [What works and what does not](docs/status.md).
+See the [status page](docs/status.md) for what is supported.
 
 ## Contents
 

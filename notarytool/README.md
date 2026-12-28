@@ -9,7 +9,7 @@ key of App Store Connect. **They were never tried with Apple's service**, only w
 
 ## Status
 
-See [What works and what does not](docs/status.md).
+See the [status page](docs/status.md) for what is supported.
 
 ## Contents
 
@@ -103,7 +103,7 @@ For Windows, `make CXX=x86_64-w64-mingw32-g++` builds `notarytool.exe`.
 
 | Guide | Covers |
 |---|---|
-| [docs/status.md](docs/status.md) | What works and what does not. |
+| [docs/status.md](docs/status.md) | What is supported. |
 | [docs/check.md](docs/check.md) | All rules, how files are chosen, and the JSON output. |
 | [docs/submitting.md](docs/submitting.md) | The key for Apple's service, submitting software, and looking at the result. |
 | [tests/README.md](tests/README.md) | For developers: the tests and their server. |

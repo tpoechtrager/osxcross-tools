@@ -8,7 +8,7 @@ and runs on Linux, \*BSD, macOS and Windows.
 
 ## Status
 
-See [What works and what does not](docs/status.md).
+See the [status page](docs/status.md) for what is supported.
 
 ## Contents
 
@@ -95,7 +95,7 @@ For a program with an ad hoc signature, the output contains `Signature=adhoc`.
 
 | Guide | Covers |
 |---|---|
-| [docs/status.md](docs/status.md) | What works and what does not. |
+| [docs/status.md](docs/status.md) | What is supported. |
 | [docs/apps.md](docs/apps.md) | Signing apps and frameworks, entitlements and signing again. |
 | [docs/identities.md](docs/identities.md) | Certificates, passwords and timestamps. |
 | [docs/verifying.md](docs/verifying.md) | Checking and showing signatures. |

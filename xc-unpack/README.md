@@ -5,6 +5,10 @@ It opens files such as `Xcode_27.3.xip`, `Example.pkg` and `Example.dmg` on Linu
 
 If you only need the SDKs from Xcode, use [xc-sdk-gen](../xc-sdk-gen/README.md).
 
+## Status
+
+See the [status page](docs/status.md) for what is supported.
+
 ## Contents
 
 - [Supported files](#supported-files)
@@ -122,6 +126,7 @@ See [Checks](docs/checks.md) for disk images and expired certificates.
 
 | Guide | Covers |
 |---|---|
+| [docs/status.md](docs/status.md) | What is supported. |
 | [docs/extracting.md](docs/extracting.md) | Choosing files, replacing files, links and errors. |
 | [docs/disk-images.md](docs/disk-images.md) | Volumes, LZFSE compression and resource forks. |
 | [docs/listing.md](docs/listing.md) | The columns of `ls`, for use in scripts. |

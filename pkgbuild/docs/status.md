@@ -1,6 +1,6 @@
-# What works and what does not
+# Status
 
-✅ works · ⚠️ works partly · ❌ does not work · ❔ still to be checked
+✅ works · ⚠️ works partly · ❌ does not work · ℹ️ by design · ❔ still to be checked
 
 Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 
@@ -11,7 +11,7 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | `--root` | ✅ | |
 | `--nopayload` | ✅ | |
 | `--component`, `--component-plist`, `--analyze` | ✅ | |
-| Bundles inside `--root` | ✅ | listed in `PackageInfo`, sorted by their paths |
+| Bundles inside `--root` | ✅ | Listed in `PackageInfo`, sorted by their paths |
 | `--scripts` | ✅ | `preinstall` and `postinstall` |
 | `--identifier`, `--version`, `--install-location` | ✅ | |
 | `--ownership` | ✅ | |
@@ -21,39 +21,39 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | Extended attributes | ✅ | |
 | `--prior`, `--min-os-version` | ✅ | |
 | `--compression legacy` or `latest` | ⚠️ | `latest` gives pbzx from 10.10 on, also where Apple uses LZFSE (26.4 on); installed on macOS 27 |
-| `--large-payload` | ❌ | a file of 8 GiB or more is refused |
-| `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | checked on macOS 27 with test certificates; Apple's `pkgbuild` was not run with one |
-| `--timestamp=<url>` | ✅ | extension, with `http://` or `https://` |
+| `--large-payload` | ❌ | A file of 8 GiB or more is refused |
+| `--sign`, `--keychain`, `--cert`, `--timestamp` | ✅ | Checked on macOS 27 with test certificates; Apple's `pkgbuild` was not run with one |
+| `--timestamp=<url>` | ✅ | Extension, with `http://` or `https://` |
 
 ## Differences from Apple's `pkgbuild`
 
 | Case | Apple | Here |
 |---|---|---|
-| Owner of names with composed characters such as `ä` | the owner of your file (a defect) | `root:wheel` |
-| Name of 255 bytes | left out of the payload without a message | packed, installed on macOS 27 |
-| FIFO in the folder | hangs | error |
-| Socket in the folder | left out without a message | left out with a warning |
-| Real file whose name starts with `._` | in the `Bom`, not in the payload | in neither, with a warning |
-| Owner of the files in `Scripts` | your user | `root:wheel` |
-| Modification time before 1970 or after 2106 | cut | error |
-| `--scripts` is a file | packed | error |
-| Component script that is missing or without `--scripts` | written into `PackageInfo` | error |
-| `--version` with the identifier of a `--component` bundle | ignored | used |
-| Order of the bundles in `PackageInfo` and in the list of `--analyze` | stable, without a visible rule | sorted by path |
-| Bad `--filter` expression | warning, nothing is left out | error |
-| Unknown option | warning, it is ignored | error |
-| Output is a symbolic link | followed | error |
-| Order of the files | that of the disk | sorted by name |
-| `SOURCE_DATE_EPOCH` (extension) | ignored | used |
-| Output is the identity, keychain, password file or another file that is read | not measured | error |
-| Identity, keychain or password file among the packed files | not measured | error |
+| Owner of names with composed characters such as `ä` | The owner of your file (a defect) | `root:wheel` |
+| Name of 255 bytes | Left out of the payload without a message | Packed, installed on macOS 27 |
+| FIFO in the folder | Hangs | Error |
+| Socket in the folder | Left out without a message | Left out with a warning |
+| Real file whose name starts with `._` | In the `Bom`, not in the payload | In neither, with a warning |
+| Owner of the files in `Scripts` | Your user | `root:wheel` |
+| Modification time before 1970 or after 2106 | Cut | Error |
+| `--scripts` is a file | Packed | Error |
+| Component script that is missing or without `--scripts` | Written into `PackageInfo` | Error |
+| `--version` with the identifier of a `--component` bundle | Ignored | Used |
+| Order of the bundles in `PackageInfo` and in the list of `--analyze` | Stable, without a visible rule | Sorted by path |
+| Bad `--filter` expression | Warning, nothing is left out | Error |
+| Unknown option | Warning, it is ignored | Error |
+| Output is a symbolic link | Followed | Error |
+| Order of the files | That of the disk | Sorted by name |
+| `SOURCE_DATE_EPOCH` (extension) | Ignored | Used |
+| Output is the identity, keychain, password file or another file that is read | Not measured | Error |
+| Identity, keychain or password file among the packed files | Not measured | Error |
 
 ## Hosts
 
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ❔ | tests not run |
+| macOS | ❔ | Tests not run |
 | FreeBSD | ✅ | |
-| OpenBSD | ⚠️ | no extended attributes |
-| Windows | ⚠️ | only `--nopayload` without `--scripts`, as Windows has no executable bit; run on Windows 11 |
+| OpenBSD | ⚠️ | No extended attributes |
+| Windows | ⚠️ | Only `--nopayload` without `--scripts`, as Windows has no executable bit; run on Windows 11 |

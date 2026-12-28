@@ -9,6 +9,10 @@ You do not need a Mac. Linux, \*BSD and even Windows work, too.
 `xc-sdk-gen` is blazing fast. Extracting all 9 SDKs of `Xcode_27.3.aea` takes [**1.9 seconds**](docs/compression.md#speed)  
 on an AMD Ryzen 9 9950X3D with 16 cores.
 
+## Status
+
+See the [status page](docs/status.md) for what is supported.
+
 ## Contents
 
 - [Extracting an SDK from Xcode](#extracting-an-sdk-from-xcode)
@@ -89,6 +93,7 @@ See [Checking downloads](docs/checks.md) for older versions of Xcode.
 
 | Guide | Covers |
 |---|---|
+| [docs/status.md](docs/status.md) | What is supported. |
 | [docs/supported-inputs.md](docs/supported-inputs.md) | Which downloads work, and what you get from old versions of Xcode. |
 | [docs/options.md](docs/options.md) | All options, platform names and exit statuses. |
 | [docs/compression.md](docs/compression.md) | Smaller tarballs, memory use, speed and reproducible tarballs. |

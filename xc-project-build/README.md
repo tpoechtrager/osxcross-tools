@@ -18,7 +18,7 @@ The code can be C, C++, Objective-C, Objective-C++ or assembly, also written by 
 
 ## Status
 
-See [What works and what does not](docs/status.md).
+See the [status page](docs/status.md) for what is supported.
 
 ## Contents
 
@@ -141,7 +141,7 @@ These [open source projects](tests/scripts/real-projects.txt) were built for tes
 
 | Guide | Covers |
 |---|---|
-| [docs/status.md](docs/status.md) | What works and what does not. |
+| [docs/status.md](docs/status.md) | What is supported. |
 | [docs/swift.md](docs/swift.md) | Building Swift targets. |
 | [docs/external-tools.md](docs/external-tools.md) | Compiling storyboards and `.xib` files with an `ibtool`. |
 | [docs/platforms.md](docs/platforms.md) | Building for iOS and other platforms, and signing. |
