@@ -3,6 +3,7 @@
 #include "protocol.h"
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <list>
 #include <map>
 #include <mutex>
 #include <pthread.h>
@@ -60,6 +61,7 @@ typedef void (*DiagnosticHandler)(int severity, const char* text, void* context)
   F(bool, lto_codegen_optimize, (Handle))                                                               \
   F(const void*, lto_codegen_compile_optimized, (Handle, size_t*))                                      \
   F(Handle, thinlto_create_codegen, ())                                                                 \
+  F(void, thinlto_codegen_dispose, (Handle))                                                            \
   F(void, thinlto_codegen_add_module, (Handle, const char*, const char*, int))                          \
   F(void, thinlto_codegen_add_must_preserve_symbol, (Handle, const char*, int))                         \
   F(void, thinlto_codegen_add_cross_referenced_symbol, (Handle, const char*, int))                      \
@@ -130,7 +132,9 @@ struct Connection {
 struct Object {
   uint32_t kind; // the operation that created it
   Handle handle;
-  Memory memory;
+  // What libLTO reads from as long as the object lives: bitcode, and the identifiers of ThinLTO modules.
+  std::vector<Memory> memory;
+  std::list<std::string> identifiers;
   // The code generator: the connection of the call that runs, for its diagnostics.
   std::mutex diagnosticLock;
   Connection* connection = nullptr;
@@ -144,7 +148,7 @@ uint64_t addObject(uint32_t kind, Handle handle, Memory memory = Memory()) {
   Object* o = new Object;
   o->kind = kind;
   o->handle = handle;
-  o->memory = memory;
+  o->memory.push_back(memory);
   std::lock_guard<std::mutex> guard(objectsLock);
   objects[++lastId] = o;
   return lastId;
@@ -161,6 +165,15 @@ Object* findObject(uint32_t kind, uint64_t id) {
   if (i == objects.end() || i->second->kind != kind)
     protocolError("unknown handle");
   return i->second;
+}
+
+// For an object that libLTO has freed.
+void removeObject(uint64_t id, Object* o) {
+  for (Memory& m : o->memory)
+    m.unmap();
+  std::lock_guard<std::mutex> guard(objectsLock);
+  objects.erase(id);
+  delete o;
 }
 
 void onDiagnostic(int severity, const char* text, void* context) {
@@ -310,10 +323,7 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
       uint64_t id = ltoGetNumber(&in);
       Object* o = findObject(OpModuleCreate, id);
       lto_module_dispose(o->handle);
-      o->memory.unmap();
-      std::lock_guard<std::mutex> guard(objectsLock);
-      objects.erase(id);
-      delete o;
+      removeObject(id, o);
       return true;
     }
 
@@ -342,9 +352,14 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
     uint64_t id = ltoGetNumber(&in);
     Object* o = findObject(OpCgCreate, id);
     lto_codegen_dispose(o->handle);
-    std::lock_guard<std::mutex> guard(objectsLock);
-    objects.erase(id);
-    delete o;
+    removeObject(id, o);
+    return true;
+  }
+  if (op == OpThinDispose) {
+    uint64_t id = ltoGetNumber(&in);
+    Object* o = findObject(OpThinCreate, id);
+    thinlto_codegen_dispose(o->handle);
+    removeObject(id, o);
     return true;
   }
 
@@ -369,9 +384,16 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
       }
       case OpCgOptionText: lto_codegen_debug_options(cg, ltoGetString(&in, nullptr)); return true;
       case OpCgAssembler: lto_codegen_set_assembler_path(cg, ltoGetString(&in, nullptr)); return true;
-      case OpCgSetModule:
-        lto_codegen_set_module(cg, findObject(OpModuleCreate, ltoGetNumber(&in))->handle);
+      case OpCgSetModule: {
+        uint64_t id = ltoGetNumber(&in);
+        Object* m = findObject(OpModuleCreate, id);
+        lto_codegen_set_module(cg, m->handle);
+        // The code generator owns the module now, which may still read its bitcode.
+        o->memory.insert(o->memory.end(), m->memory.begin(), m->memory.end());
+        m->memory.clear();
+        removeObject(id, m);
         return true;
+      }
       case OpCgInternalize: lto_codegen_set_should_internalize(cg, ltoGetNumber(&in)); return true;
       case OpCgUselists: lto_codegen_set_should_embed_uselists(cg, ltoGetNumber(&in)); return true;
       case OpCgWriteMerged: return !lto_codegen_write_merged_modules(cg, ltoGetString(&in, nullptr)) || failLto();
@@ -385,23 +407,24 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
   }
 
   if (op >= OpThinAddModule && op <= OpThinObject) {
-    Handle cg = findObject(OpThinCreate, ltoGetNumber(&in))->handle;
+    Object* o = findObject(OpThinCreate, ltoGetNumber(&in));
+    Handle cg = o->handle;
     switch (op) {
       case OpThinAddModule: {
         const char* id = ltoGetString(&in, nullptr);
-        Memory m = takeBuffer(); // stays mapped: the code generator reads it later
+        Memory m = takeBuffer();
+        o->memory.push_back(m);
         if (m.size > INT32_MAX)
           return fail("a module is too large for ThinLTO");
-        // The code generator keeps the pointer to the identifier.
-        thinlto_codegen_add_module(cg, strdup(id ? id : ""), (const char*)m.data, (int)m.size);
+        o->identifiers.emplace_back(id ? id : "");
+        thinlto_codegen_add_module(cg, o->identifiers.back().c_str(), (const char*)m.data, (int)m.size);
         return true;
       }
       case OpThinPreserve:
       case OpThinCrossRef: {
-        // The code generator keeps the pointers to the names as well.
         List l(in);
         for (size_t i = 0; i < l.items.size(); i++) {
-          const char* s = strdup(l.items[i] ? l.items[i] : "");
+          const char* s = l.items[i] ? l.items[i] : "";
           if (op == OpThinPreserve)
             thinlto_codegen_add_must_preserve_symbol(cg, s, (int)l.sizes[i]);
           else

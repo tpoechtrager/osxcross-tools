@@ -78,6 +78,7 @@ enum LtoOp {
   OpThinOptions,      // list
   OpThinProcess,      // cg -> number of objects, list of object files
   OpThinObject,       // cg, index -> size, descriptor
+  OpThinDispose,      // cg
 };
 
 // The function that creates a module. They differ in the context of LLVM.

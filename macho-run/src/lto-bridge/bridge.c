@@ -494,16 +494,20 @@ API Module* lto_module_create_from_memory_with_path(const void* data, size_t siz
   return moduleCreate(ModuleGlobalWithPath, data, size, path, NULL);
 }
 
+static void freeModule(Module* m) {
+  free(m->symbols);
+  free(m->undefs);
+  free(m->reply);
+  free(m);
+}
+
 API void lto_module_dispose(Module* m) {
   struct LtoOut out = {0};
   if (!m)
     return;
   ltoPutNumber(&out, m->id);
   call(OpModuleDispose, &out, NULL, 0, NULL, NULL);
-  free(m->symbols);
-  free(m->undefs);
-  free(m->reply);
-  free(m);
+  freeModule(m);
 }
 
 API const char* lto_module_get_target_triple(Module* m) { return m->triple; }
@@ -633,6 +637,7 @@ API void lto_codegen_set_module(CodeGen* cg, Module* m) {
   ltoPutNumber(&out, m->id);
   if (!cgCall(cg, OpCgSetModule, &out, NULL))
     fatal();
+  freeModule(m); // it belongs to the code generator
 }
 
 API void lto_codegen_set_should_internalize(CodeGen* cg, bool internalize) {
@@ -685,6 +690,24 @@ API ThinCodeGen* thinlto_create_codegen(void) {
   pthread_mutex_init(&cg->lock, NULL);
   free(r.data);
   return cg;
+}
+
+API void thinlto_codegen_dispose(ThinCodeGen* cg) {
+  struct LtoOut out = {0};
+  if (!cg)
+    return;
+  ltoPutNumber(&out, cg->id);
+  call(OpThinDispose, &out, NULL, 0, NULL, NULL);
+  for (unsigned i = 0; i < cg->objectCount; i++)
+    if (cg->objects[i].Buffer)
+      munmap((void*)cg->objects[i].Buffer, cg->objects[i].Size ? cg->objects[i].Size : 1);
+  pthread_mutex_destroy(&cg->lock);
+  free(cg->preserve.out.data);
+  free(cg->crossRef.out.data);
+  free(cg->objects);
+  free(cg->files);
+  free(cg->reply);
+  free(cg);
 }
 
 // REST and BUFFER follow the code generator. Only thinlto_codegen_set_pic_model could report an error, so all end here.
