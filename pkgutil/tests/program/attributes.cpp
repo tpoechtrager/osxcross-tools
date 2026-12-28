@@ -113,6 +113,61 @@ bool exists(const std::string &path) {
 
 } // unnamed namespace
 
+// The numbers are those that Apple's pkgutil sets.
+TEST("--expand-full marks the directory of a component with the kind of its "
+     "payload") {
+  const std::string name = "com.apple.PackageKit.PayloadEncoding";
+  const std::string probe = ut::tmpDir() + "/probe";
+  REQUIRE(ut::writeFile(probe, ""));
+  set(probe, name, "x");
+
+  const std::string cpio = makeCpio({{"./f", "data"}});
+  // A pbz stream of one chunk that is stored as it is.
+  const auto stored = [&](const char *magic) {
+    std::string stream = magic;
+    append32(stream, 0);
+    append32(stream, 1 << 24);
+
+    for (int i = 0; i < 2; ++i) {
+      append32(stream, 0);
+      append32(stream, static_cast<uint32_t>(cpio.size()));
+    }
+
+    return stream + cpio;
+  };
+  const struct {
+    std::string payload;
+    int encoding;
+  } cases[] = {{cpio, 1}, {stored("pbzx"), 4}, {stored("pbzb"), 5},
+               {stored("pbze"), 6}, {stored("pbzz"), 0}};
+
+  for (const auto &entry : cases) {
+    ut::Context context(std::to_string(entry.encoding));
+    const std::string path = writePackage(
+        "e.pkg",
+        "<file id=\"1\"><name>a.pkg</name><type>directory</type>" +
+            harness::makeFileElement("2", "Payload", 0, entry.payload) +
+            "</file>",
+        entry.payload);
+    const std::string out = ut::tmpDir() + "/encoding";
+    const std::string expected =
+        entry.encoding
+            ? std::string(1, static_cast<char>(entry.encoding)) +
+                  std::string(3, '\0')
+            : "(none)";
+    ut::removeAll(out);
+    harness::Result result = harness::runTool({"--expand-full", path, out});
+    CHECK_EQ(result.status, 0);
+    CHECK_EQ(result.err, "");
+    CHECK_EQ(get(out + "/a.pkg", name), expected);
+    CHECK_EQ(get(out, name), "(none)");
+
+    ut::removeAll(out);
+    CHECK_EQ(harness::runTool({"--expand", path, out}).status, 0);
+    CHECK_EQ(get(out + "/a.pkg", name), "(none)");
+  }
+}
+
 TEST("--flatten stores extended attributes and --expand restores them") {
   const std::string dir = ut::tmpDir() + "/xattr";
   ut::removeAll(dir);

@@ -55,7 +55,7 @@
 | A payload that cannot be unpacked | ℹ️ | `--expand-full` fails, also for one that the archive compressed. Apple's tool fails for those too. |
 | File modes | ✅ | As in the package, whatever the umask, without set-user-ID, set-group-ID and sticky bits |
 | Symbolic links, hard links in a payload | ✅ | |
-| `com.apple.PackageKit.PayloadEncoding` on the directory of a component | ❌ | Not set, **no message**. Apple's tool sets it. |
+| `com.apple.PackageKit.PayloadEncoding` on the directory of a component | ✅ | Set by `--expand-full`, where the file system takes extended attributes |
 | Extended attributes | ⚠️ | Restored, also from `._` files with `--expand-full`. On Linux as `user.` attributes, not for symbolic links. A `._` file whose attributes cannot be read or set stays, with a warning, which can break the signature of an app. |
 | `._` files without a file beside them, or that are not AppleDouble | ℹ️ | Kept, as they may be files of the package. Apple's tool removes them. |
 | Damaged attributes in the table, or more than 1 GiB of them | ❌ | The command fails before it writes anything |

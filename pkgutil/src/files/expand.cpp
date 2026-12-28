@@ -19,6 +19,7 @@
 #include <map>
 #include <memory>
 
+#include "common/base/platform/attributes.h"
 #include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/text.h"
@@ -119,6 +120,55 @@ bool isSameFile(const archive::XarFile &a, const archive::XarFile &b) {
          !a.extractedChecksum.empty() &&
          b.extractedChecksumStyle == a.extractedChecksumStyle &&
          b.extractedChecksum == a.extractedChecksum;
+}
+
+// The number that Apple's pkgutil gives the kind of a payload, or 0 for one
+// that it cannot unpack (xz, pbzz, pbz4).
+uint8_t getPayloadEncoding(const archive::XarReader &reader,
+                           const archive::XarFile &payload) {
+  const archive::SliceSource slice(
+      reader.getSource(), reader.heapOffset() + payload.offset, payload.length);
+
+  switch (archive::probePayload(slice)) {
+  case archive::PAYLOAD_CPIO:
+    return 1;
+  case archive::PAYLOAD_GZIP:
+    return 2;
+  case archive::PAYLOAD_BZIP2:
+    return 3;
+  case archive::PAYLOAD_PBZX:
+    break;
+  case archive::PAYLOAD_XZ:
+  case archive::PAYLOAD_UNKNOWN:
+    return 0;
+  }
+
+  uint8_t magic[4];
+  std::string error;
+
+  if (!slice.read(0, magic, sizeof(magic), error))
+    return 0;
+
+  return magic[3] == 'x' ? 4 : magic[3] == 'b' ? 5 : magic[3] == 'e' ? 6 : 0;
+}
+
+// Sets the attribute that Apple's --expand-full leaves on the directory of a
+// component. A file system without attributes is no reason for a warning.
+void setPayloadEncoding(const archive::XarReader &reader,
+                        const archive::XarFile &payload,
+                        const std::string &target) {
+  const size_t slash = payload.path.rfind('/');
+  const std::string name = payload.path.substr(slash + 1);
+  const uint8_t encoding = getPayloadEncoding(reader, payload);
+
+  if (name != "Payload" || !encoding)
+    return;
+
+  // 32 bits, little-endian.
+  platform::writeEntryAttribute(
+      slash == std::string::npos ? target
+                                 : target + "/" + payload.path.substr(0, slash),
+      "com.apple.PackageKit.PayloadEncoding", {encoding, 0, 0, 0});
 }
 
 } // unnamed namespace
@@ -378,6 +428,11 @@ int expandPackage(const std::string &path, const std::string &directory,
   if (!extractor.finish(error)) {
     err << "pkgutil: " << error << "\n";
     return 1;
+  }
+
+  for (size_t i = 0; full && i < files.size(); ++i) {
+    if (isPartMember[i])
+      setPayloadEncoding(reader, files[i], target);
   }
 
   AttributeFailures failures;
