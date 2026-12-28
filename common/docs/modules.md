@@ -19,6 +19,7 @@ The comments in the headers describe the functions.
 | `platform/directory.h` | `Directory`, which writes the files of untrusted archives |
 | `platform/tree.h` | Walks through a directory with owners, times and link targets |
 | `platform/process.h` | Runs programs and collects their output, also from several at once |
+| `platform/sandbox.h` | Runs a program that is not trusted, on Linux only |
 | `platform/lock.h` | Locks a directory against other processes |
 | `platform/net.h` | Network connections |
 | `plist/plist.h` | Reads and writes XML and binary property lists |

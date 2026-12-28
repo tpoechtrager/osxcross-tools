@@ -44,4 +44,4 @@ A program that uses them needs `THREAD_FLAGS` when it is linked.
 | Header | On Windows |
 |---|---|
 | `directory.h`, `tree.h` | Every call returns an error. |
-| `process.h`, `lock.h` | Not available |
+| `process.h`, `sandbox.h`, `lock.h` | Not available |
