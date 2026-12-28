@@ -11,6 +11,8 @@
 #                  cannot be built is left out with a warning. CORE=1 builds core runtimes without them.
 #                  OPTLIBS="names" or OPTLIBS=all selects them for every platform, and a failure is an error
 #   make rt-all    every runtime again
+#   make lto-bridge  build/lto-bridge/libLTO.dylib and lto-helper, with which Apple's ld reads bitcode through the
+#                  libLTO.so of this machine, see docs/using/xcode-tools.md. Not part of "make"
 #   make check     tests/command-line.sh (--version and files that are no Mach-O binary), self tests: arm64, arm64e,
 #                  armv7, x86_64 and i386 in Unicorn (skipped without an SDK), the tests of split-libc.py,
 #                  symbol-variants.py, fetch.sh and the emulated arm64 instructions (tests/native-emulate), on Linux
@@ -59,6 +61,9 @@ rt-all:
 	V=$(V) src/macho-runtime/build-all.sh -f
 endif
 
+lto-bridge: unpack-sdks
+	src/lto-bridge/build.sh
+
 # MACHO_RUN_NATIVE is set for every run, so that one from the environment does not turn the Unicorn runs native.
 check: loader
 	tests/command-line.sh
@@ -93,4 +98,4 @@ endif
 clean:
 	rm -rf build macho-run macho-run-native macho-binfmt
 
-.PHONY: all unpack-sdks loader native rt rt-all check clean
+.PHONY: all unpack-sdks loader native rt rt-all lto-bridge check clean

@@ -394,7 +394,7 @@ API const char* lto_get_version(void) {
     if (call(OpVersion, NULL, NULL, 0, NULL, &r))
       version = ltoGetString(&r.read, NULL); // never freed
     else
-      version = format("libLTO is not available: %s", tLastError);
+      version = "unknown (libLTO is not available)";
   }
   pthread_mutex_unlock(&lock);
   return version;
