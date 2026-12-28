@@ -129,6 +129,29 @@ TEST("targets of Swift packages are built and linked") {
             "Pkg_Lib.bundle/Contents/Resources/data.txt"));
 }
 
+TEST("clean with a scheme removes the products of packages") {
+  const std::string dir = harness::copyProject("packages");
+  const std::string products = dir + "/DD/Build/Products/Debug/";
+
+  // Nothing was built, so there is nothing to resolve either.
+  REQUIRE(util::removeTree(harness::toolLog()));
+  CHECK_EQ(run(dir, scheme({"clean"})).exitCode, 0);
+  CHECK_NOT_CONTAINS(harness::readToolLog("swift"), "swift package");
+
+  REQUIRE(run(dir, scheme({"build"})).exitCode == 0);
+  CHECK(util::pathExists(products + "libCLib.a"));
+  const ut::RunResult result = run(dir, scheme({"clean"}));
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+
+  for (const char *name : {"libCLib.a", "libLib.a", "libDep.a",
+                           "Pkg_Lib.bundle", "Lib.swiftmodule",
+                           "PackageFrameworks/Dyn.framework"}) {
+    ut::Context context(name);
+    CHECK(!util::pathExists(products + name));
+  }
+}
+
 TEST("-resolvePackageDependencies only resolves") {
   REQUIRE(util::removeTree(harness::toolLog()));
   const std::string dir = harness::copyProject("packages");

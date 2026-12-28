@@ -42,7 +42,8 @@ workspace is used and updated.
 `swift` next to `SWIFT_EXEC`, or the one that `xcrun -f swift` finds. Without one, the packages are  
 left out with a warning. `git` fetches the repositories and never asks for a password.
 
-`Package.swift` is a program, and resolving runs it, in [a sandbox](#the-sandbox-for-packageswift).
+`Package.swift` is a program, and resolving runs it, in [a sandbox](#the-sandbox-for-packageswift).  
+`clean` with a scheme does this too, to find the products of the packages, but keeps the resolved versions.
 
 Their targets are built as targets of the project, with its configuration, platform and  
 architectures. As with Xcode, a configuration with `debug` in its name builds them for debugging,  

@@ -944,35 +944,44 @@ void printTargetWarnings(const std::vector<exec::Target> &targets) {
   std::cout << std::flush;
 }
 
+// Where the packages of the container are checked out.
+std::string getSourcePackagesDir(const Options &options,
+                                 const project::Container &container) {
+  std::string dir = options.clonedSourcePackagesDirPath;
+
+  if (dir.empty()) {
+    const char *home = getenv("HOME");
+    std::string derivedData = options.derivedDataPath;
+
+    if (derivedData.empty())
+      derivedData = util::joinPath(
+          home ? home : "", "Library/Developer/Xcode/DerivedData/" +
+                                build::getDerivedDataName(container.path));
+
+    dir = derivedData + "/SourcePackages";
+  }
+
+  return dir[0] == '/' ? dir : util::getRealPath(".") + "/" + dir;
+}
+
 // The packages of the container, before anything that refers to targets.
-bool loadPackages(const Options &options, project::Container &container) {
+// With onlyClean, the versions stay as they are, which needs no network.
+bool loadPackages(const Options &options, bool onlyClean,
+                  project::Container &container) {
   if (!package::hasPackages(container))
     return true;
 
   package::LoadOptions load;
-  const char *home = getenv("HOME");
-  std::string derivedData = options.derivedDataPath;
-
-  if (derivedData.empty())
-    derivedData = util::joinPath(
-        home ? home : "", "Library/Developer/Xcode/DerivedData/" +
-                              build::getDerivedDataName(container.path));
-
-  load.sourcePackagesDir = options.clonedSourcePackagesDirPath.empty()
-                               ? derivedData + "/SourcePackages"
-                               : options.clonedSourcePackagesDirPath;
-
-  if (load.sourcePackagesDir[0] != '/')
-    load.sourcePackagesDir =
-        util::getRealPath(".") + "/" + load.sourcePackagesDir;
+  load.sourcePackagesDir = getSourcePackagesDir(options, container);
 
   for (const auto &setting : options.settings) {
     if (setting.first == "SWIFT_EXEC")
       load.swiftExec = setting.second;
   }
 
-  load.onlyResolvedVersions = options.disableAutomaticPackageResolution;
-  load.skipUpdates = options.skipPackageUpdates;
+  load.onlyResolvedVersions =
+      onlyClean || options.disableAutomaticPackageResolution;
+  load.skipUpdates = onlyClean || options.skipPackageUpdates;
   load.sandbox = !options.disableManifestSandbox;
   load.resolveOnly =
       options.resolvePackageDependencies && options.actions.empty();
@@ -1566,8 +1575,17 @@ int run(int argc, char **argv) {
   if (builds && !checkXCConfig(options.xcconfig, container))
     return FAILED;
 
-  if ((builds || options.resolvePackageDependencies) &&
-      !loadPackages(options, container))
+  // The targets of packages are only known after they are loaded. Without
+  // checkouts, no build made anything of them.
+  const bool cleansPackages =
+      !builds && !options.scheme.empty() && !options.showBuildSettings &&
+      !options.showDestinations &&
+      std::find(options.actions.begin(), options.actions.end(), "clean") !=
+          options.actions.end() &&
+      util::pathExists(getSourcePackagesDir(options, container));
+
+  if ((builds || cleansPackages || options.resolvePackageDependencies) &&
+      !loadPackages(options, cleansPackages, container))
     return FAILED;
 
   if (options.resolvePackageDependencies && options.actions.empty())
