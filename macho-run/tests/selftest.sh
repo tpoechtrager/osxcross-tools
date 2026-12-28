@@ -2388,7 +2388,8 @@ rm -f "$P.in"; mkfifo "$P.in"; : > "$P.out"
 pid=$!
 exec 7> "$P.in"
 for i in $(seq 100); do [ -s "$P.out" ] && break; sleep 0.1; done
-for p in $(cat /proc/$pid/task/*/children); do # the other one is the loader of the child
+# One child is the helper, the other one the loader of the child. Not every kernel has /proc/PID/task/TID/children.
+for p in $(grep -l "^PPid:[[:space:]]*$pid\$" /proc/[0-9]*/status 2> /dev/null | cut -d/ -f3); do
   [ "$(readlink /proc/$p/exe)" = "$(readlink /proc/$pid/exe)" ] || helper=$p
 done
 [ -n "$helper" ] && kill -9 $helper
