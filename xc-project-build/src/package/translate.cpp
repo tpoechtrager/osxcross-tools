@@ -26,6 +26,17 @@ namespace package {
 
 namespace {
 
+// As Xcode: a package is built for debugging in every configuration whose
+// name has "debug" in it, and for release in all others.
+bool isDebug(const std::string &configuration) {
+  std::string lower;
+
+  for (char c : configuration)
+    lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+  return lower.find("debug") != std::string::npos;
+}
+
 const char *const Platforms =
     "macosx iphoneos iphonesimulator appletvos appletvsimulator watchos "
     "watchsimulator xros xrsimulator";
@@ -113,7 +124,7 @@ getSuffixes(const Condition &condition,
 
   for (const std::string &name : configurations) {
     if (!condition.configuration.empty() &&
-        (name == "Debug") == (condition.configuration == "debug"))
+        isDebug(name) == (condition.configuration == "debug"))
       configs.push_back("[config=" + name + "]");
   }
 
@@ -305,7 +316,7 @@ private:
   plist::Value getProjectSettings(const Package &package,
                                   const std::string &configuration) const {
     plist::Value settings = plist::makeDict();
-    const bool debug = configuration == "Debug";
+    const bool debug = isDebug(configuration);
     set(settings, "SDKROOT", "macosx");
     set(settings, "SUPPORTED_PLATFORMS", Platforms);
     set(settings, "ALLOW_TARGET_PLATFORM_SPECIALIZATION", "YES");
@@ -802,9 +813,14 @@ private:
         addTarget(project, node.id, target.name,
                   "com.apple.product-type.library.static", settings);
 
-    if (!resources.empty() &&
-        !addResources(package, target, resources, node, sources))
-      return false;
+    if (!resources.empty()) {
+      if (!addResources(package, target, resources, node, sources))
+        return false;
+
+      result.addedSettings.push_back(
+          {"SWIFT_ACTIVE_COMPILATION_CONDITIONS",
+           {"SWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE"}});
+    }
 
     for (const std::string &source : sources)
       addFile(project, result, project::SOURCES, source);

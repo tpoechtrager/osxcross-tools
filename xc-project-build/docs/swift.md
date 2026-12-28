@@ -45,7 +45,8 @@ left out with a warning. `git` fetches the repositories and never asks for a pas
 so it can read and write whatever you can. Build only packages that you trust.
 
 Their targets are built as targets of the project, with its configuration, platform and  
-architectures. The package products are in the products directory: libraries as `lib<Target>.a`,  
+architectures. As with Xcode, a configuration with `debug` in its name builds them for debugging,  
+every other one for release. The package products are in the products directory: libraries as `lib<Target>.a`,  
 dynamic products as frameworks in `PackageFrameworks`, and resources as `<Package>_<Target>.bundle`,  
 which `Bundle.module` finds. A dynamic product is embedded into an app only if the project has an  
 *Embed Frameworks* phase with it, as with Xcode. A binary target is used as an  

@@ -115,6 +115,8 @@ TEST("targets of Swift packages are built and linked") {
   CHECK_CONTAINS(log, "PackageFrameworks");
   CHECK_CONTAINS(harness::readToolLog("swiftc"), "-package-name pkg");
   CHECK_CONTAINS(harness::readToolLog("swiftc"), "SWIFT_PACKAGE");
+  CHECK_CONTAINS(harness::readToolLog("swiftc"),
+                 "SWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE");
   CHECK(util::isRegularFile(
       dir + "/DD/Build/Products/Debug/App.app/Contents/Resources/"
             "Pkg_Lib.bundle/Contents/Resources/data.txt"));
@@ -240,4 +242,23 @@ TEST("a dynamic product in an Embed Frameworks phase is embedded") {
   const ut::RunResult result = run(dir, scheme({"-dry-run", "build"}));
   REQUIRE(result.exitCode == 0);
   CHECK_CONTAINS(result.out, "App.app/Contents/Frameworks/Dyn.framework");
+}
+
+TEST("configurations with debug in their name build packages for debugging") {
+  const std::string dir = harness::copyProject("packages");
+  const std::string project = dir + "/App.xcodeproj/project.pbxproj";
+
+  for (const char *name : {"MyDebugTest", "Staging"}) {
+    edit(project, "name = Debug;", std::string("name = ") + name + ";");
+    edit(project, "name = Debug;", std::string("name = ") + name + ";");
+    REQUIRE(util::removeTree(harness::toolLog()));
+    const ut::RunResult result =
+        run(dir, scheme({"-configuration", name, "build"}));
+    REQUIRE(result.exitCode == 0);
+    CHECK_EQ(harness::readToolLog("clang").find("-DDEBUG=1") !=
+                 std::string::npos,
+             std::string(name) == "MyDebugTest");
+    edit(project, std::string("name = ") + name + ";", "name = Debug;");
+    edit(project, std::string("name = ") + name + ";", "name = Debug;");
+  }
 }
