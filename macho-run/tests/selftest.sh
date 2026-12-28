@@ -939,8 +939,10 @@ kqueue-turns-green kqueue-turns 0 -- --green-threads --timeout 20
 kqueue-clear-green kqueue-clear 0 -- --green-threads --timeout 120"
 if [ $MACHO_RUN_ARCH = x86_64 ]; then
   TABLE="$TABLE
+zmm-state zmm-state 0 -- --timeout 60@CPUFEATURES@
 ymm-state ymm-state 0 -- --timeout 60@CPUFEATURES@"
   [ -n "$NATIVE_OPT" ] && TABLE="$TABLE
+zmm-state-green zmm-state 0 -- --green-threads --timeout 60@CPUFEATURES@
 ymm-state-green ymm-state 0 -- --green-threads --timeout 60@CPUFEATURES@"
 fi
 TABLE=$(echo "$TABLE" | sed "s/@CPUFEATURES@/$CPUFEATURES/")
