@@ -1558,6 +1558,22 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   ch->regs.assign(slots->nregs, 0);
   Chan* raw = ch.get();
 
+  // The thread of the loader serves the channel; it ends with the thread or the program. The lock is held: the thread has
+  // not looked at anything yet.
+  try {
+    startServer([this, raw] {
+      std::unique_lock<std::mutex> l(lock); // serve starts with the lock held
+      serve(*raw, l);
+      finish(*raw, l);
+      raw->served = true;
+      dropEnded();
+    });
+  } catch (const std::system_error&) {
+    close(sv[0]);
+    close(sv[1]);
+    return 35; // EAGAIN
+  }
+
   if (freeRecords.empty()) {
     ch->record = usedRecords++;
   } else {
@@ -1574,15 +1590,6 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   ops.push_back({SpawnArgs, a0, a1, (uint64_t)raw->record, -1, false, nullptr, false});
   workers.push_back(std::move(ch));
   live++;
-
-  // The thread of the loader serves the channel; it ends with the thread or the program.
-  startServer([this, raw] {
-    std::unique_lock<std::mutex> l(lock); // serve starts with the lock held
-    serve(*raw, l);
-    finish(*raw, l);
-    raw->served = true;
-    dropEnded();
-  });
   return 0;
 }
 } // namespace

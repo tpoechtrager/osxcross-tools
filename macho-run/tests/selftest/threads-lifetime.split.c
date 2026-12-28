@@ -316,6 +316,44 @@ int main(void) {
   }
   return bad;
 }
+//--- thr-create-limit.c
+/* When the host has no thread left, pthread_create returns EAGAIN, and the program goes on. On Linux, RLIMIT_NPROC also
+   counts threads, but not for root. On macOS it does not. */
+#include <errno.h>
+#include <pthread.h>
+#include <sys/resource.h>
+
+static void* work(void* a) {
+  return a;
+}
+
+int main(void) {
+  struct rlimit old, one;
+  pthread_t t;
+  void* r;
+  int e;
+
+  if (getrlimit(RLIMIT_NPROC, &old))
+    return 1;
+  if (setrlimit(RLIMIT_NPROC, &old) || getrlimit(RLIMIT_NPROC, &old)) /* macOS lowers the hard limit */
+    return 1;
+  one = old;
+  one.rlim_cur = 1;
+  for (int i = 0; i < 20; i++) {
+    if (setrlimit(RLIMIT_NPROC, &one))
+      return 2;
+    e = pthread_create(&t, 0, work, &e);
+    if (setrlimit(RLIMIT_NPROC, &old))
+      return 3;
+    if (e && e != EAGAIN)
+      return 4;
+    if (!e && (pthread_join(t, &r) || r != &e))
+      return 5;
+    if (pthread_create(&t, 0, work, &e) || pthread_join(t, &r) || r != &e)
+      return 6;
+  }
+  return 0;
+}
 //--- thr-sleep.c
 /* Sleeping and timed waits. With green threads they run on a virtual clock, where a long sleep costs no time;
    with real threads the sleep takes its time, so the test is told (REAL=1) to sleep one second. */

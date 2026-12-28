@@ -412,6 +412,7 @@ thr-stress thr-stress 0 -- --timeout 120
 thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
 thr-atfork thr-atfork 0 -- --timeout 60
 thr-create-fail thr-create-fail 0 -- --timeout 60
+thr-create-limit thr-create-limit 0 -- --timeout 60
 thr-fork-locks thr-fork-locks 0 -- --timeout 120
 thr-fork-tls thr-fork-tls 0 -- --timeout 30
 thr-zones thr-zones 0 -- --timeout 120
