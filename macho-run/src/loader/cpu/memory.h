@@ -64,7 +64,7 @@ public:
 
   // map, with the N bytes at INIT as the contents and zeros after them.
   virtual bool mapCopy(uint64_t addr, uint64_t size, int prot, const uint8_t* init, size_t n) {
-    return map(addr, size, prot) && write(addr, init, n);
+    return map(addr, size, prot) && (!n || write(addr, init, n));
   }
 
   // mmap(MAP_SHARED) of the host file FD: ADDR..ADDR+SIZE shows the file from OFF on. Writes of the program reach the
