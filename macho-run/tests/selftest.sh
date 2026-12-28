@@ -2375,6 +2375,30 @@ n=$((n+1))
 diff "$TS/$1.expected" "$OUT/$1-no-shm.out" > "$OUT/$1-no-shm.diff" \
   || { echo "FAIL $1 without /dev/shm:"; head "$OUT/$1-no-shm.diff"; fail=$((fail+1)); }
 }
+# The end of the helper while a child of vfork uses the memory of the program: the run ends with an error.
+helper_dies_check() {
+local P=$OUT/vfork-helper-dies hm=${MODES%% *} pid helper= p rc
+[ -n "$NATIVE_OPT" ] && [ $REAL = 1 ] && [ -d /proc/self ] || return 0
+[ "$hm" = none ] && hm=
+n=$((n+1))
+"$CLANG_REF" -O2 $hm -c "$TS/vfork-helper-dies.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
+[ -x "$P" ] || { echo "FAIL vfork-helper-dies: does not build"; fail=$((fail+1)); return; }
+rm -f "$P.in"; mkfifo "$P.in"; : > "$P.out"
+"$MACHO_RUN_LOADER" $RUN_OPT --timeout 0 "$P" < "$P.in" > "$P.out" 2> "$P.err" &
+pid=$!
+exec 7> "$P.in"
+for i in $(seq 100); do [ -s "$P.out" ] && break; sleep 0.1; done
+for p in $(cat /proc/$pid/task/*/children); do # the other one is the loader of the child
+  [ "$(readlink /proc/$p/exe)" = "$(readlink /proc/$pid/exe)" ] || helper=$p
+done
+[ -n "$helper" ] && kill -9 $helper
+echo >&7
+exec 7>&-
+for i in $(seq 100); do kill -0 $pid 2> /dev/null || break; sleep 0.1; done
+if kill -9 $pid 2> /dev/null; then wait $pid 2> /dev/null; echo "FAIL vfork-helper-dies: does not end"; fail=$((fail+1)); return; fi
+wait $pid; rc=$?
+[ -n "$helper" ] && [ $rc != 0 ] && [ -s "$P.err" ] || { echo "FAIL vfork-helper-dies: exit $rc: $(cat "$P.err")"; fail=$((fail+1)); }
+}
 # SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
 # All processes of the run are in a session of their own.
 fork_kill_check() {
@@ -2418,6 +2442,7 @@ stdio_tty_check
 tty_check
 for t in sem-posix posix-fileproc shm-processes; do no_shm_check $t; done
 fork_kill_check
+helper_dies_check
 mach_session_check
 [ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"

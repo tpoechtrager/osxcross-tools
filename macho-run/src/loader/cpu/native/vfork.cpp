@@ -207,6 +207,7 @@ void NativeCpu::serveVfork(Chan& ch, Vfork& v) {
     }
   }
 
+  ::shutdown(v.sock, SHUT_RDWR); // after an error the child may still wait for an answer, and this thread for its end
   vforks.erase(std::find(vforks.begin(), vforks.end(), &v));
 
   for (Op& o : v.changes) {
@@ -223,11 +224,12 @@ void NativeCpu::wakeVforks() {
   }
 }
 
-// Sends the operations and waits until the helper has applied them. Other threads of the parent can use the memory as soon
-// as the child has its answer, and their accesses do not wait for the helper thread of CH. False: the helper has ended, or
-// the time is over.
-bool NativeCpu::applyOps(Chan& ch) {
-  if (!real || ops.empty()) { // without real threads the helper applies them before any other thread runs
+// Sends the operations and waits until the helper has applied them, and those of other threads that the child gets with the
+// answer (V.changes). Other threads of the parent can use the memory as soon as the child has its answer, and their
+// accesses do not wait for the helper. False: the helper has ended, or the time is over.
+bool NativeCpu::applyOps(Chan& ch, const Vfork& v) {
+  // Without real threads the helper applies them before any other thread runs.
+  if (!real || (ops.empty() && v.changes.empty())) {
     sendBlock(ch, false);
     return true;
   }
@@ -244,7 +246,6 @@ bool NativeCpu::applyOps(Chan& ch) {
 bool NativeCpu::answer(Chan& ch, Vfork& v, const Request& q, int fd) {
   Reply last = {};
   int ranges = -1;
-  bool applied = true;
   last.last = true;
 
   while (real && ch.held() && !ended) { // another thread copies the memory for a fork, or has suspended this one
@@ -265,11 +266,9 @@ bool NativeCpu::answer(Chan& ch, Vfork& v, const Request& q, int fd) {
 
     std::copy(ch.regs.begin(), ch.regs.end(), last.regs);
     ch.regs = own;
-    applied = applyOps(ch);
   } else if (q.kind == Request::Promote) {
     promote(q.regs[0], q.regs[1]);
     promoteLazy(q.regs[0], q.regs[1]);
-    applied = applyOps(ch);
   } else if (q.kind == Request::Ranges) {
     std::vector<uint64_t> words = handler->saveRanges();
     size_t n = words.size() * sizeof(uint64_t);
@@ -283,7 +282,11 @@ bool NativeCpu::answer(Chan& ch, Vfork& v, const Request& q, int fd) {
     }
   }
 
-  if (!applied) {
+  if (!applyOps(ch, v)) {
+    if (ranges >= 0) {
+      close(ranges);
+    }
+
     return false; // the next receive on the channel reports why
   }
 

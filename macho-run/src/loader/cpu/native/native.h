@@ -548,7 +548,7 @@ private:
 
   // The pending mapping changes, then the registers: the helper continues the program unless GO is false.
   void sendBlock(Chan& c, bool go = true);
-  bool applyOps(Chan& ch);
+  bool applyOps(Chan& ch, const Vfork& v);
 
   std::vector<uint64_t> stateOf(const std::vector<uint64_t>& regs) const;
   void changeState(std::vector<uint64_t>& regs, const std::vector<uint64_t>& v) const;
