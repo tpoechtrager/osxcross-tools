@@ -71,6 +71,7 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | App extension, ExtensionKit extension, XPC service | ✅ | |
 | System, driver and kernel extension | ❌ | The build stops with an error |
 | App Clip | ✅ | iOS only<br>The entitlements that pair it with the app must be in the project, see [App Clips](exporting.md#app-clips) |
+| Watch app (an app target of watchOS) | ✅ | Also inside an iOS app. A library that both apps use must be one target for each platform, Xcode needs only one. |
 | watchOS 2 watch app, iMessage app | ❌ | The build stops with an error |
 | Unit test bundle | ⚠️ | Built, not run. Needs `XCTest.framework`, which is not in the SDK; give it with `FRAMEWORK_SEARCH_PATHS`. |
 | UI test bundle | ❌ | The build stops with an error |

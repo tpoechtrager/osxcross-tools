@@ -518,6 +518,13 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
       !sdk::isVersionAtLeast(dict["MinimumOSVersion"].string, minimum))
     dict.set("MinimumOSVersion", plist::makeString(minimum));
 
+  // Also in Info.plist of Xcode 27.3 for watch apps, whatever the deployment
+  // target is.
+  if (util::startsWith(platform, "watch") &&
+      dict["CFBundlePackageType"].string == "APPL" &&
+      !hasKey(dict, "MinimumOSVersion~ipad"))
+    dict.set("MinimumOSVersion~ipad", plist::makeString("9.0"));
+
   if (table.isYes("INFOPLIST_ENFORCE_MINIMUM_OS") &&
       dict["CFBundlePackageType"].string == "APPL" &&
       !hasKey(dict, "LSMinimumSystemVersion") && !minimum.empty())

@@ -443,3 +443,39 @@ TEST("-exportArchive checks the pair of an app and its App Clip") {
          std::string("C.app: the ") + ParentKey +
              " entitlement does not name TEAM123456.org.example.a");
 }
+
+TEST("-exportArchive signs an app with a watch app") {
+  harness::requirePython();
+  Fixture f;
+  const std::string watch = f.app() + "/Watch/W.app";
+  const char *const id = "org.example.a.watchkitapp";
+  harness::writeBundle(watch, id, "arm64_32-exe");
+  f.sign(watch, f.writeEntitlements(id));
+  // The app is signed again for its new resources.
+  f.sign(f.app(), f.writeEntitlements("org.example.a"));
+  f.addProfile("app", "org.example.a", "distribution", {"--device", "0001"});
+  f.addProfile("watch", id, "distribution", {"--device", "0002"});
+
+  const std::string file = f.work + "/options.plist";
+  REQUIRE(ut::writeFile(
+      file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist "
+            "version=\"1.0\"><dict><key>method</key><string>release-testing"
+            "</string><key>provisioningProfiles</key><dict>"
+            "<key>org.example.a</key><string>app</string>"
+            "<key>org.example.a.s</key><string>adhoc</string>"
+            "<key>org.example.a.watchkitapp</key><string>watch</string>"
+            "</dict></dict></plist>\n"));
+  const ut::RunResult result =
+      f.run({"-exportPath", ut::tmpDir() + "/out", "-exportOptionsPlist",
+             file});
+
+  if (result.exitCode != 0)
+    FAIL(result.out + result.err);
+
+  harness::runPython(
+      "import zipfile\n"
+      "n = zipfile.ZipFile('out/A.ipa').namelist()\n"
+      "p = 'Payload/A.app/Watch/W.app/'\n"
+      "assert p + 'embedded.mobileprovision' in n, n\n"
+      "assert p + '_CodeSignature/CodeResources' in n, n\n");
+}

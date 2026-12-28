@@ -54,6 +54,10 @@ TEST("an archive of an app with a watch app") {
   // The watch app is not installed by itself.
   CHECK(!ut::pathExists(archive + "/Products/Applications/Watch.app"));
 
+  std::string plist;
+  REQUIRE(ut::readFile(app + "/Watch/Watch.app/Info.plist", plist));
+  CHECK_CONTAINS(plist, "MinimumOSVersion~ipad");
+
   const std::string log = harness::readToolLog("clang");
   CHECK_CONTAINS(log, "arm64_32-apple-watchos10.0");
   CHECK_CONTAINS(log, "arm64-apple-watchos10.0");
