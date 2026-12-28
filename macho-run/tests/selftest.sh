@@ -1270,7 +1270,7 @@ fi
 }
 # The runtime's initializers run before the program's: the program starts without floating point exception flags.
 fp_start_check() {
-[ $KIND = arm64 ] || [ $KIND = x86_64 ] || return 0
+[ $KIND != arm64_32 ] && [ $KIND != i386 ] || return 0
 local rc
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/fp-start-dyn"
@@ -1280,6 +1280,18 @@ n=$((n+1))
 if [ ! -x "$OUT/fp-start-dyn" ]; then echo "FAIL fp-start: does not build"; fail=$((fail+1)); return; fi
 "$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.out" 2>&1; rc=$?
 [ $rc = 0 ] || { echo "FAIL fp-start: check $rc failed"; fail=$((fail+1)); }
+}
+# The same for libdispatch, whose initializer is one of them.
+dispatch_start_check() {
+local rc
+if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
+  rm -f "$OUT/dispatch-start-dyn"
+  "$CLANG_REF" -O2 -fblocks -fuse-ld="$LD" "$TS/dispatch-start.c" -o "$OUT/dispatch-start-dyn" > "$OUT/dispatch-start-dyn.ld.log" 2>&1
+fi
+n=$((n+1))
+if [ ! -x "$OUT/dispatch-start-dyn" ]; then echo "FAIL dispatch-start: does not build"; fail=$((fail+1)); return; fi
+"$MACHO_RUN_LOADER" $RUN_OPT --timeout 60 "$OUT/dispatch-start-dyn" > "$OUT/dispatch-start-dyn.out" 2>&1; rc=$?
+[ $rc = 0 ] || { echo "FAIL dispatch-start: exit $rc: $(tail -1 "$OUT/dispatch-start-dyn.out")"; fail=$((fail+1)); }
 }
 personality_check() {
 # C++ exceptions through C frames with cleanups (___gcc_personality_v0), dynamically linked against the SDK. The C
@@ -1844,6 +1856,7 @@ if [ -n "$MACHO_RUN_ONLY" ] && [[ asan-gcc =~ $MACHO_RUN_ONLY ]]; then asan_gcc_
 if [ -n "$MACHO_RUN_ONLY" ] && [[ arm64e =~ $MACHO_RUN_ONLY ]]; then arm64e_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ backtrace =~ $MACHO_RUN_ONLY ]]; then backtrace_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ fp-start =~ $MACHO_RUN_ONLY ]]; then fp_start_check; fi
+if [ -n "$MACHO_RUN_ONLY" ] && [[ dispatch-start =~ $MACHO_RUN_ONLY ]]; then dispatch_start_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ personality =~ $MACHO_RUN_ONLY ]]; then personality_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ patch =~ $MACHO_RUN_ONLY ]]; then patch_check; fi
 if [ -n "$MACHO_RUN_ONLY" ] && [[ os-version =~ $MACHO_RUN_ONLY ]]; then os_version_check; fi
@@ -2205,6 +2218,7 @@ fi
 [ -z "$MACHO_RUN_ONLY" ] && arm64e_check
 [ -z "$MACHO_RUN_ONLY" ] && backtrace_check
 [ -z "$MACHO_RUN_ONLY" ] && fp_start_check
+[ -z "$MACHO_RUN_ONLY" ] && dispatch_start_check
 [ -z "$MACHO_RUN_ONLY" ] && personality_check
 [ -z "$MACHO_RUN_ONLY" ] && os_version_check
 [ -z "$MACHO_RUN_ONLY" ] && system_version_check

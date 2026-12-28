@@ -1,7 +1,8 @@
 @ Entry point of the C library image that stands in for libSystem when the loader runs a dyld-linked
 @ 32-bit ARM program. The loader binds the imports of the program to the symbols of this image and
 @ starts here with r0 = the initial stack (argc, argv, envp, apple strings) and r1 = main of the program
-@ (bit 0 set for Thumb).
+@ (bit 0 set for Thumb; run_mod_init runs the initializers of this image, then run_mod_init_dyn those of
+@ the program).
   .syntax   unified
   .arm
   .text
@@ -14,6 +15,7 @@ start_dyn:
   mov       r0, r4
   bl        ___libc_init
   mov       r6, r0
+  bl        _run_mod_init
   bl        _run_mod_init_dyn
   ldr       r0, [r4]
   add       r1, r4, #4
