@@ -80,9 +80,11 @@ static void results(void) {
 
 // ---- A handler at the end of a call ----
 
-static volatile sig_atomic_t handled;
+static int handled; // atomic: writes_late() reads it in another thread
 static int other;
 // The thread is in mrun_read, and the value of counter(1) before it. at_end: handlers that ran as the end of that call.
+// It also counts a handler between the end of a call that was moved and the reset of READING, which is much too rare for the
+// 10 that handlers() expects.
 static volatile sig_atomic_t reading, at_end;
 static volatile unsigned moved_before;
 
@@ -91,7 +93,7 @@ static void calls_too(int s) {
   uint32_t w;
 
   (void)s;
-  handled++;
+  __atomic_add_fetch(&handled, 1, __ATOMIC_SEQ_CST);
   if (reading && counter(1) != moved_before)
     at_end++;
   CHECK(mrun_lseek(other, 400, SEEK_SET) == 400 && mrun_read(other, &w, 4) == 4 && w == 100);
@@ -114,10 +116,10 @@ static void handlers(void) {
 
   CHECK((other = open(name, O_RDONLY)) > 0);
   sigaction(SIGUSR1, &sa, NULL);
-  handled = 0;
+  STORE(handled, 0);
   STORE(stop, 0);
   CHECK(pthread_create(&t, NULL, sends, &self) == 0);
-  for (int round = 0; round < 1000 && handled < 300; round++) {
+  for (int round = 0; round < 1000 && LOAD(handled) < 300; round++) {
     CHECK(mrun_lseek(file, 0, SEEK_SET) == 0);
     for (uint32_t i = 0; i < 2000; i++) {
       uint32_t w = ~0u;
@@ -131,7 +133,7 @@ static void handlers(void) {
   }
   STORE(stop, 1);
   CHECK(pthread_join(t, NULL) == 0);
-  CHECK(handled >= 30 && (!direct || at_end >= 10));
+  CHECK(LOAD(handled) >= 30 && (!direct || at_end >= 10));
   close(other);
 }
 
@@ -217,7 +219,8 @@ static void registers(void) {
 static void mappings(void) {
   unsigned moved = 0;
 
-  for (int i = 0; i < 50; i++) {
+  // On a busy computer the loader often sleeps, and the call raises SIGSYS.
+  for (int i = 0; i < 50 || (direct && moved < 10 && i < 5000); i++) {
     uint32_t* p = mmap(NULL, WORDS * 4, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
 
     CHECK(p != MAP_FAILED && p[5000] == 5000);
@@ -237,7 +240,7 @@ static void mappings(void) {
 
 static void nothing(int s) {
   (void)s;
-  handled++;
+  __atomic_add_fetch(&handled, 1, __ATOMIC_SEQ_CST);
 }
 
 static sigjmp_buf out;
@@ -254,7 +257,7 @@ static void* writes_late(void* target) {
   if (target)
     CHECK(pthread_kill(*(pthread_t*)target, SIGUSR2) == 0);
   usleep(3000);
-  STORE(handled_first, handled);
+  STORE(handled_first, LOAD(handled));
   CHECK(write(fds[1], "x", 1) == 1);
   return NULL;
 }
@@ -277,29 +280,31 @@ static void waits(void) {
   }
   CHECK(!direct || moved >= 1);
 
-  // The signal ends or restarts at least one read. On a busy computer it can come before the read or be delivered late.
+  // The signal ends at least one read without SA_RESTART. With it, the handler runs at least once before there is something to
+  // read, and the read still gets the byte. That it ran during the read and not before it is likely (writes_late() waits 3 ms),
+  // but not checked. On a busy computer the signal can come before the read or be delivered late.
   for (int restart = 0; restart < 2; restart++) {
     int seen = 0;
 
     sa.sa_flags = restart ? SA_RESTART : 0;
     sigaction(SIGUSR2, &sa, NULL);
     for (int i = 0; i < 20 || (!seen && i < 1000); i++) {
-      handled = 0;
+      STORE(handled, 0);
       CHECK(pthread_create(&t, NULL, writes_late, &self) == 0);
       ssize_t n = read(fds[0], &c, 1);
       if (restart) {
         CHECK(n == 1);
       } else if (n != 1) {
-        CHECK(n == -1 && errno == EINTR && handled == 1 && read(fds[0], &c, 1) == 1);
+        CHECK(n == -1 && errno == EINTR && LOAD(handled) == 1 && read(fds[0], &c, 1) == 1);
         seen++;
       }
       CHECK(pthread_join(t, NULL) == 0);
       if (restart)
         seen += handled_first; // before there was something to read
       // A signal that finds the thread inside the C library is delivered after it, maybe behind the join.
-      for (int k = 0; !handled && k < 10000; k++)
+      for (int k = 0; !LOAD(handled) && k < 10000; k++)
         usleep(1000);
-      CHECK(handled == 1);
+      CHECK(LOAD(handled) == 1);
     }
     CHECK(seen);
   }
