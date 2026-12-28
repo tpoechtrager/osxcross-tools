@@ -87,8 +87,31 @@ TEST("files of no known format are not detected") {
   CHECK_EQ(detectCase("unknown"), detect::UNKNOWN_FORMAT);
   CHECK_EQ(detectCase("empty"), detect::UNKNOWN_FORMAT);
   CHECK_EQ(detectCase("short"), detect::UNKNOWN_FORMAT);
-  // A disk without the trailer of an image has no format of its own.
-  CHECK_EQ(detectCase("udif-disk"), detect::UNKNOWN_FORMAT);
+}
+
+TEST("a raw disk is detected by its partition table or volume header") {
+  // The disk of the "udif" image, without the trailer of an image.
+  CHECK_EQ(detectCase("udif-disk"), detect::DISK);
+
+  const auto detectBytes = [](size_t offset, const std::string &magic) {
+    std::string bytes(8192, '\0');
+    bytes.replace(offset, magic.size(), magic);
+    archive::MemorySource source(
+        reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
+    return detect::detectFormat(source);
+  };
+
+  CHECK_EQ(detectBytes(512, "EFI PART"), detect::DISK);
+  CHECK_EQ(detectBytes(4096, "EFI PART"), detect::DISK);
+  CHECK_EQ(detectBytes(512, std::string("PM\0\0", 4)), detect::DISK);
+  CHECK_EQ(detectBytes(1024, std::string("H+\0\4", 4)), detect::DISK);
+  CHECK_EQ(detectBytes(1024, std::string("HX\0\5", 4)), detect::DISK);
+  CHECK_EQ(detectBytes(1024, "H+"), detect::UNKNOWN_FORMAT);
+  // An MBR alone does not say what is on the disk.
+  CHECK_EQ(detectBytes(510, "\x55\xaa"), detect::UNKNOWN_FORMAT);
+  CHECK_EQ(detectBytes(450, std::string("\xaf") + std::string(59, '\0') +
+                                "\x55\xaa"),
+           detect::DISK);
 }
 
 TEST("the magic number of APFS does not take files from other formats") {
@@ -121,7 +144,7 @@ TEST("a MacBinary file whose data fork ends with the trailer is MacBinary") {
 }
 
 TEST("the names of the formats round trip") {
-  for (int i = detect::XAR; i <= detect::APFS; i++) {
+  for (int i = detect::XAR; i <= detect::DISK; i++) {
     detect::Format parsed = detect::UNKNOWN_FORMAT;
     const detect::Format format = static_cast<detect::Format>(i);
     REQUIRE(detect::parseFormatName(detect::formatName(format), parsed));

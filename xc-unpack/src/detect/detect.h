@@ -36,6 +36,10 @@
 //      damaged APFS container.
 //   5. A gzip, xz or bzip2 file is a compressed cpio archive if its decoded
 //      bytes start with a cpio magic, else a plain stream.
+//   6. A raw disk without a container, such as a UDRW image: a partition
+//      table (GPT, Apple partition map, or an MBR with an HFS+ partition) or
+//      the header of an HFS or HFS+ volume. It comes last, so that it takes
+//      no file from the other formats.
 //
 // A file that none of these matches is UNKNOWN. A file that matches but is
 // damaged inside is detected as its format, and the commands report the
@@ -67,7 +71,8 @@ enum Format {
   XZ_CPIO,
   BZIP2_CPIO,
   PKG,
-  APFS
+  APFS,
+  DISK
 };
 
 enum Compression { COMPRESSION_GZIP, COMPRESSION_XZ, COMPRESSION_BZIP2 };

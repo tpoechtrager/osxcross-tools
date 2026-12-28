@@ -31,6 +31,10 @@ Otherwise, choose an APFS volume with `--volume` and its name or number.
 
 You can also read APFS containers that are not inside a disk image, such as the cryptexes of macOS and iOS.
 
+A writable image (`UDRW`) is a raw disk without a container. `xc-unpack` reads it like any other image.  
+It recognizes a raw disk by its partition table (GPT, Apple partition map, or MBR with an HFS+  
+partition) or by the header of an HFS+ volume.
+
 ## LZFSE compression
 
 Some disk images and archives use Apple's LZFSE compression. `xc-unpack` then prints this message:

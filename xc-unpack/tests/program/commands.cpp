@@ -431,10 +431,37 @@ TEST("commands that a format does not have exit with 4") {
   CHECK_EQ(bz.status, 4);
 }
 
-TEST("a disk image without an HFS+ volume has no entries to list") {
-  Result result = runTool({"ls", in("udif-disk")});
-  // The disk has no koly trailer: it is not a UDIF image.
-  CHECK_EQ(result.status, 3);
+TEST("a raw disk, as a UDRW image is, is read without a container") {
+  // The disk of the "udif" image: it has no koly trailer.
+  Result disk = runTool({"ls", in("udif-disk")});
+  Result image = runTool({"ls", in("udif")});
+  CHECK_EQ(disk.status, 0);
+  CHECK_EQ(disk.out, image.out);
+  CHECK(disk.err.find("CRC-32") == std::string::npos);
+
+  Result info = runTool({"info", in("udif-disk")});
+  CHECK_EQ(info.status, 0);
+  CHECK_CONTAINS(info.out, "format: raw disk image\n");
+  CHECK_CONTAINS(info.out, "partition 2: ");
+
+  Result dump = runTool({"dump", in("udif-disk"), "2"});
+  CHECK(dump.out == harness::readData("udif.part2"));
+  CHECK_EQ(runTool({"bench", in("udif-disk"), "2"}).status, 0);
+}
+
+TEST("a disk without a file system that can be read") {
+  // An HFS+ header where one would be, and zeros: the format is "disk".
+  std::string data(4096, '\0');
+  data.replace(1024, 4, std::string("H+\0\4", 4));
+  const std::string path = ut::tmpDir() + "/header.img";
+  REQUIRE(ut::writeFile(path, data));
+  Result result = runTool({"ls", path});
+  CHECK_EQ(result.status, 4);
+  CHECK_CONTAINS(result.err, "no HFS+ volume");
+
+  data.replace(1024, 4, std::string(4, '\0'));
+  REQUIRE(ut::writeFile(path, data));
+  CHECK_EQ(runTool({"ls", path}).status, 3);
 }
 
 TEST("info names the APFS volumes of images and containers") {

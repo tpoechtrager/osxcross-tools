@@ -72,86 +72,8 @@ bool hasLargeSectorGpt(const archive::Source &disk) {
          memcmp(magic, "EFI PART", sizeof(magic)) == 0;
 }
 
-class UdifHandler : public Handler {
-public:
-  detect::Format format() const override { return detect::UDIF; }
-
-  Status info(Context &context) override;
-  Status list(Context &context) override;
-  Status cat(Context &context) override;
-  Status extract(Context &context) override;
-  Status dump(Context &context) override;
-  Status bench(Context &context) override;
-  Status rsrc(Context &context) override;
-
-private:
-  static bool openVolume(Context &context, image::UdifImage &udif,
-                         image::HfsDisk &disk, ApfsCommand command,
-                         Status &status);
-};
-
-// True if the command goes on with the HFS+ volume of 'disk'. An image with
-// APFS volumes and no HFS+ volume, or with --volume, runs the command on APFS
-// and ends with 'status'.
-bool UdifHandler::openVolume(Context &context, image::UdifImage &udif,
-                             image::HfsDisk &disk, ApfsCommand command,
-                             Status &status) {
-  if (!udif.open(*context.source, context.error,
-                 &context.unsupportedCompression)) {
-    status = FAILED;
-    return false;
-  }
-
-  const image::HfsDisk::Result result = disk.open(udif, context.error);
-
-  if (result != image::HfsDisk::OPENED &&
-      result != image::HfsDisk::NO_VOLUME) {
-    status = FAILED;
-    return false;
-  }
-
-  std::vector<image::Partition> partitions;
-  std::string error;
-  const bool apfs = image::readPartitions(udif, partitions, error) &&
-                    hasApfs(udif, partitions);
-  const bool hfs = result == image::HfsDisk::OPENED;
-
-  if (apfs && (!hfs || context.request.hasVolume)) {
-    context.error.clear();
-    status = runApfs(context, udif, partitions, command);
-    return false;
-  }
-
-  if (context.request.hasVolume) {
-    context.error = "--volume: the image has no APFS volume";
-    status = UNSUPPORTED;
-    return false;
-  }
-
-  if (hfs) {
-    if (apfs)
-      context.output.printError("the image has an HFS+ and an APFS volume; "
-                                "this is the HFS+ volume (--volume selects "
-                                "an APFS volume)\n");
-
-    return true;
-  }
-
-  context.error = hasLargeSectorGpt(udif)
-                      ? "a partition table with 4096 byte sectors is not "
-                        "supported"
-                      : "no HFS+ volume";
-  status = UNSUPPORTED;
-  return false;
-}
-
-Status UdifHandler::info(Context &context) {
-  image::UdifImage udif;
-
-  if (!udif.open(*context.source, context.error,
-                 &context.unsupportedCompression))
-    return FAILED;
-
+// The trailer and the blocks of a UDIF image.
+Status printImage(Context &context, const image::UdifImage &udif) {
   uint8_t trailer[udif::TrailerSize];
 
   if (!context.source->read(context.source->size() - udif::TrailerSize,
@@ -180,9 +102,136 @@ Status UdifHandler::info(Context &context) {
     out.print(" %s=%llu", kind.first.c_str(), big(kind.second));
 
   out.print("\n");
+  return OK;
+}
+
+// A UDIF image, or with 'raw' the disk of a file that has no container.
+class UdifHandler : public Handler {
+public:
+  explicit UdifHandler(bool raw) : raw(raw) {}
+
+  detect::Format format() const override {
+    return raw ? detect::DISK : detect::UDIF;
+  }
+
+  Status info(Context &context) override;
+  Status list(Context &context) override;
+  Status cat(Context &context) override;
+  Status extract(Context &context) override;
+  Status dump(Context &context) override;
+  Status bench(Context &context) override;
+  Status rsrc(Context &context) override;
+
+private:
+  // The disk: 'udif' once it is open, or the file itself. Null after an
+  // error.
+  const archive::Source *openImage(Context &context,
+                                   image::UdifImage &udif) const;
+
+  bool openVolume(Context &context, image::UdifImage &udif,
+                  image::HfsDisk &disk, ApfsCommand command,
+                  Status &status) const;
+
+  // Raw disks have no checksums to leave unchecked.
+  void noteBlockChecksums(Context &context) const {
+    if (!raw)
+      context.output.notChecked("the CRC-32 of the blocks");
+  }
+
+  bool raw;
+};
+
+// True if the command goes on with the HFS+ volume of 'disk'. An image with
+// APFS volumes and no HFS+ volume, or with --volume, runs the command on APFS
+// and ends with 'status'.
+bool UdifHandler::openVolume(Context &context, image::UdifImage &udif,
+                             image::HfsDisk &disk, ApfsCommand command,
+                             Status &status) const {
+  const archive::Source *opened = openImage(context, udif);
+
+  if (!opened) {
+    status = FAILED;
+    return false;
+  }
+
+  const archive::Source &source = *opened;
+  const image::HfsDisk::Result result = disk.open(source, context.error);
+
+  if (result != image::HfsDisk::OPENED &&
+      result != image::HfsDisk::NO_VOLUME) {
+    status = FAILED;
+    return false;
+  }
+
+  std::vector<image::Partition> partitions;
+  std::string error;
+  const bool apfs = image::readPartitions(source, partitions, error) &&
+                    hasApfs(source, partitions);
+  const bool hfs = result == image::HfsDisk::OPENED;
+
+  if (apfs && (!hfs || context.request.hasVolume)) {
+    context.error.clear();
+    status = runApfs(context, source, partitions, command);
+    return false;
+  }
+
+  if (context.request.hasVolume) {
+    context.error = "--volume: the image has no APFS volume";
+    status = UNSUPPORTED;
+    return false;
+  }
+
+  if (hfs) {
+    if (apfs)
+      context.output.printError("the image has an HFS+ and an APFS volume; "
+                                "this is the HFS+ volume (--volume selects "
+                                "an APFS volume)\n");
+
+    return true;
+  }
+
+  context.error = hasLargeSectorGpt(source)
+                      ? "a partition table with 4096 byte sectors is not "
+                        "supported"
+                      : "no HFS+ volume";
+  status = UNSUPPORTED;
+  return false;
+}
+
+const archive::Source *
+UdifHandler::openImage(Context &context, image::UdifImage &udif) const {
+  if (raw)
+    return context.source;
+
+  return udif.open(*context.source, context.error,
+                   &context.unsupportedCompression)
+             ? &udif
+             : nullptr;
+}
+
+Status UdifHandler::info(Context &context) {
+  image::UdifImage udif;
+  const archive::Source *opened = openImage(context, udif);
+
+  if (!opened)
+    return FAILED;
+
+  const archive::Source &source = *opened;
+  io::Output &out = context.output;
+
+  if (raw) {
+    out.print("format: raw disk image\n");
+    out.print("disk %llu bytes\n", big(source.size()));
+  } else {
+    const Status status = printImage(context, udif);
+
+    if (status != OK)
+      return status;
+  }
+
   std::vector<image::Partition> partitions;
 
-  if (!image::readPartitions(udif, partitions, context.error))
+  if (!image::readPartitions(source, partitions, context.error))
     return FAILED;
 
   for (size_t i = 0; i < partitions.size(); i++) {
@@ -192,20 +241,22 @@ Status UdifHandler::info(Context &context) {
               big(p.size));
   }
 
-  const Status status = describeApfs(context, udif, partitions,
+  const Status status = describeApfs(context, source, partitions,
                                      /*labels=*/true);
 
   if (status != OK)
     return status;
 
-  if (hasLargeSectorGpt(udif)) {
+  if (hasLargeSectorGpt(source)) {
     context.error = "a partition table with 4096 byte sectors is not "
                     "supported";
     return UNSUPPORTED;
   }
 
-  out.checked("the block tables and the position of every block");
-  out.notChecked("the CRC-32 of the data fork and of the blocks");
+  if (!raw) {
+    out.checked("the block tables and the position of every block");
+    out.notChecked("the CRC-32 of the data fork and of the blocks");
+  }
 
   // --verify-signature has already listed the signature of the archive.
   if (!context.request.verifySignature)
@@ -237,7 +288,7 @@ Status UdifHandler::list(Context &context) {
     return FAILED;
   }
 
-  context.output.notChecked("the CRC-32 of the blocks");
+  noteBlockChecksums(context);
   return lister.failed ? PARTIAL : OK;
 }
 
@@ -268,7 +319,7 @@ Status UdifHandler::cat(Context &context) {
     return FAILED;
   }
 
-  context.output.notChecked("the CRC-32 of the blocks");
+  noteBlockChecksums(context);
   return OK;
 }
 
@@ -300,20 +351,20 @@ Status UdifHandler::extract(Context &context) {
     return FAILED;
   }
 
-  context.output.notChecked("the CRC-32 of the blocks");
+  noteBlockChecksums(context);
   return session.finish();
 }
 
 Status UdifHandler::dump(Context &context) {
   image::UdifImage udif;
+  const archive::Source *source = openImage(context, udif);
 
-  if (!udif.open(*context.source, context.error,
-                 &context.unsupportedCompression))
+  if (!source)
     return FAILED;
 
   std::vector<image::Partition> partitions;
 
-  if (!image::readPartitions(udif, partitions, context.error))
+  if (!image::readPartitions(*source, partitions, context.error))
     return FAILED;
 
   if (context.request.partition >= partitions.size()) {
@@ -322,7 +373,7 @@ Status UdifHandler::dump(Context &context) {
   }
 
   const image::Partition &p = partitions[context.request.partition];
-  archive::SliceSource slice(udif, p.offset, p.size);
+  archive::SliceSource slice(*source, p.offset, p.size);
   return archive::copyRange(slice, 0, slice.size(), context.output.out,
                             context.error)
              ? OK
@@ -332,9 +383,9 @@ Status UdifHandler::dump(Context &context) {
 // The threads take the next piece of 4 MiB of the disk until it is read.
 Status UdifHandler::bench(Context &context) {
   image::UdifImage udif;
+  const archive::Source *source = openImage(context, udif);
 
-  if (!udif.open(*context.source, context.error,
-                 &context.unsupportedCompression))
+  if (!source)
     return FAILED;
 
   const unsigned threadCount = context.request.threads;
@@ -354,13 +405,13 @@ Status UdifHandler::bench(Context &context) {
       for (;;) {
         const uint64_t at = next.fetch_add(piece);
 
-        if (at >= udif.size())
+        if (at >= source->size())
           return;
 
         const size_t size = static_cast<size_t>(
-            std::min<uint64_t>(piece, udif.size() - at));
+            std::min<uint64_t>(piece, source->size() - at));
 
-        if (!udif.read(at, buffer.data(), size, error)) {
+        if (!source->read(at, buffer.data(), size, error)) {
           failures++;
           return;
         }
@@ -382,7 +433,7 @@ Status UdifHandler::bench(Context &context) {
       std::chrono::steady_clock::now() - begin).count();
   context.output.print(
       "%u threads: %.1f s, %.0f MB/s of disk (checksum %llu)%s\n",
-      threadCount, seconds, udif.size() / 1e6 / seconds, big(sum.load()),
+      threadCount, seconds, source->size() / 1e6 / seconds, big(sum.load()),
       failures ? ", READ ERRORS" : "");
 
   if (failures) {
@@ -422,7 +473,11 @@ Status UdifHandler::rsrc(Context &context) {
 } // unnamed namespace
 
 std::unique_ptr<Handler> createUdifHandler() {
-  return std::unique_ptr<Handler>(new UdifHandler());
+  return std::unique_ptr<Handler>(new UdifHandler(false));
+}
+
+std::unique_ptr<Handler> createDiskHandler() {
+  return std::unique_ptr<Handler>(new UdifHandler(true));
 }
 
 } // namespace handler

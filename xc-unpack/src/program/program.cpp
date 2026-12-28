@@ -266,7 +266,8 @@ int run(const std::vector<std::string> &args, io::Output &output) {
   }
 
   if (options.request.hasVolume && format != detect::APFS &&
-      format != detect::UDIF && format != detect::MACBINARY) {
+      format != detect::UDIF && format != detect::MACBINARY &&
+      format != detect::DISK) {
     output.printError("xc-unpack: %s: --volume is only for APFS volumes\n",
                       options.file.c_str());
     return handler::UNSUPPORTED;

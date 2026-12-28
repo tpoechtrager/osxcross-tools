@@ -45,6 +45,7 @@ const Name Names[] = {
     {GZIP_CPIO, "gzip-cpio", "gzip-compressed cpio archive"},
     {MACBINARY, "macbinary", "MacBinary file"},
     {UDIF, "udif", "UDIF disk image"},
+    {DISK, "disk", "raw disk image"},
     {XZ, "xz", "xz stream"},
     {BZIP2, "bzip2", "bzip2 stream"},
     {XZ_CPIO, "xz-cpio", "xz-compressed cpio archive"},
@@ -119,6 +120,36 @@ Format classifyXar(const archive::Source &source) {
   }
 
   return isPackage(paths) ? PKG : XAR;
+}
+
+// Whether the source starts like a disk, see detect.h.
+bool isRawDisk(const archive::Source &source) {
+  uint8_t head[4096 + 8] = {};
+  std::string error;
+  const size_t size = static_cast<size_t>(
+      std::min<uint64_t>(sizeof(head), source.size()));
+
+  if (size < 1536 || !source.read(0, head, size, error))
+    return false;
+
+  // GPT with sectors of 512 or 4096 bytes, and an Apple partition map.
+  if (memcmp(head + 512, "EFI PART", 8) == 0 ||
+      memcmp(head + 4096, "EFI PART", 8) == 0 ||
+      memcmp(head + 512, "PM\0\0", 4) == 0)
+    return true;
+
+  if (head[510] == 0x55 && head[511] == 0xaa) {
+    for (size_t entry = 446; entry < 510; entry += 16) {
+      if (head[entry + 4] == 0xaf)
+        return true;
+    }
+  }
+
+  // HFS+ and HFSX with their versions, and an HFS volume that wraps one.
+  const uint8_t *volume = head + 1024;
+  return memcmp(volume, "H+\0\4", 4) == 0 ||
+         memcmp(volume, "HX\0\5", 4) == 0 ||
+         (memcmp(volume, "BD", 2) == 0 && memcmp(volume + 0x7c, "H+", 2) == 0);
 }
 
 } // unnamed namespace
@@ -283,7 +314,7 @@ Format detectFormat(const archive::Source &source) {
       memcmp(magic, "NXSB", sizeof(magic)) == 0)
     return APFS;
 
-  return UNKNOWN_FORMAT;
+  return isRawDisk(source) ? DISK : UNKNOWN_FORMAT;
 }
 
 } // namespace detect
