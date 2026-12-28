@@ -28,6 +28,12 @@ build arm64e arm64e macos
 build i386 i386 macos
 build stat x86_64 macos -DUSE_STAT
 build undefined x86_64 macos -DUSE_UNDEFINED -Wl,-undefined,dynamic_lookup
+# Programs that need a framework and a library that no runtime has.
+QUARTZ=/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore
+build QuartzCore x86_64 macos -dynamiclib -install_name $QUARTZ
+build graphical x86_64 macos "$OUT/QuartzCore"
+build libabsent.dylib x86_64 macos -dynamiclib -install_name /usr/lib/libabsent.dylib
+build absent x86_64 macos "$OUT/libabsent.dylib"
 # The same i386 program as one for the iOS simulator: LC_VERSION_MIN_MACOSX (0x24) becomes LC_VERSION_MIN_IPHONEOS.
 cp "$OUT/i386" "$OUT/i386-sim"
 at=$(LC_ALL=C grep -abo -P '\x24\x00\x00\x00\x10\x00\x00\x00' "$OUT/i386-sim" | head -1 | cut -d: -f1)
@@ -76,8 +82,17 @@ for p in x86_64-macos x86_64-sim arm64-macos arm64-ios i386 stat; do
   t "$p, its runtime is there" 42 "" "${R[@]}" "$OUT/$p"
 done
 t "undefined symbol, its runtime is there" 118 \
-  "macho-run: $OUT/undefined: undefined symbol _mrun_not_there (the small C library of the emulator does not have it)" \
+  "macho-run: $OUT/undefined: undefined symbol _mrun_not_there (the C library of macho-run does not have it)" \
   "${R[@]}" "$OUT/undefined"
+t "a framework for graphical programs" 118 "macho-run: \"graphical\" needs a framework that macho-run does not provide: QuartzCore
+  program: $OUT/graphical
+  library: $QUARTZ
+  runtime: $T/build/macho-runtime/x86_64-macos
+  Programs with a graphical interface do not run in macho-run." "${R[@]}" "$OUT/graphical"
+t "a library that is not there" 118 "macho-run: \"absent\" needs a library that macho-run does not provide: libabsent.dylib
+  program: $OUT/absent
+  library: /usr/lib/libabsent.dylib
+  runtime: $T/build/macho-runtime/x86_64-macos" "${R[@]}" "$OUT/absent"
 
 tree checkout x86_64 arm64 i386-macos
 t "x86_64 without x86_64-macos" 42 "$X86" "${R[@]}" "$OUT/x86_64-macos"

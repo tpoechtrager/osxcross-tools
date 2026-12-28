@@ -4,6 +4,7 @@
 #include <climits>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -403,16 +404,48 @@ void DynLoader::map(Image* img) {
 }
 
 // The option of the build that gives the runtime this dylib, for the message about a missing one.
-static const char* buildOption(const std::string& name, bool armv6) {
+static std::string buildOption(const std::string& name, bool armv6) {
   if (!armv6 && (name == "/usr/lib/libc++.1.dylib" || name == "/usr/lib/libc++abi.dylib")) {
-    return " (build the runtime with make rt LIBCXX=1)";
+    return "make rt LIBCXX=1";
   }
 
   if (name == "/usr/lib/libstdc++.6.dylib") {
-    return " (build the runtime with make rt LIBSTDCXX=1, if its platform has libstdc++)";
+    return "make rt LIBSTDCXX=1 (if its platform has libstdc++)";
   }
 
-  return name == "/usr/lib/libz.1.dylib" ? " (build the runtime with make rt ZLIB=1)" : "";
+  return name == "/usr/lib/libz.1.dylib" ? "make rt ZLIB=1" : "";
+}
+
+static bool isGraphicalFramework(const std::string& name) {
+  static const char* const frameworks[] = {"AppKit", "Cocoa", "MetalKit", "QuartzCore", "SwiftUI", "UIKit", "WebKit"};
+  return std::find(std::begin(frameworks), std::end(frameworks), name) != std::end(frameworks);
+}
+
+// A library or framework of the system that the runtime does not have.
+static Fail missingSystemLibrary(const Image* img, const Image* program, const std::string& path,
+                                 const std::string& rtDir) {
+  const std::string name = baseName(path);
+  const bool framework = path.find(".framework/") != std::string::npos;
+  const std::string option = buildOption(path, program->sub == ARM_V6);
+
+  Fail fail(EXIT_BAD_IMAGE, "\"" + baseName(img->path) + "\" needs a " + (framework ? "framework" : "library") +
+                                " that " + (option.empty() ? "macho-run does not provide" : "the runtime was built without") +
+                                ": " + name);
+  fail.details = "  program: " + program->path + "\n";
+
+  if (img != program) {
+    fail.details += "  needed by: " + img->path + "\n";
+  }
+
+  fail.details += "  library: " + path + "\n  runtime: " + rtDir + "\n";
+
+  if (!option.empty()) {
+    fail.details += "  Build the runtime with: " + option + "\n";
+  } else if (framework && isGraphicalFramework(name)) {
+    fail.details += "  Programs with a graphical interface do not run in macho-run.\n";
+  }
+
+  return fail;
 }
 
 void DynLoader::loadDeps(Image* img) {
@@ -431,9 +464,7 @@ void DynLoader::loadDeps(Image* img) {
         r = nullptr;
       } else if (dep.name.compare(0, 9, "/usr/lib/") == 0 ||
                  dep.name.compare(0, 8, "/System/") == 0) {
-        throw Fail(EXIT_BAD_IMAGE, img->path + ": needs " + dep.name +
-                                       ", which is not in " + rtDir + " and which the C library of the emulator does not stand in for" +
-                                       buildOption(dep.name, images[0]->sub == ARM_V6));
+        throw missingSystemLibrary(img, images[0], dep.name, rtDir);
       } else {
         std::string list;
 

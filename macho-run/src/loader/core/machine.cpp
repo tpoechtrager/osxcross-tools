@@ -260,6 +260,7 @@ void Machine::exitWith(const std::function<int()>& program) {
     }
 
     fprintf(stderr, "%s %s\n", style.error(prefix).c_str(), style.markup(text).c_str());
+    fputs(style.markup(e.details).c_str(), stderr);
     code = e.code;
     faultSig = e.sig ? e.sig : darwinSignalOf(e.code);
 #if HAVE_DYNARMIC

@@ -24,6 +24,7 @@ enum ExitCode {
 struct Fail : std::runtime_error {
   int code;
   int sig; // the Darwin signal of a CPU fault, 0 when the code alone tells it (Machine::exitWith)
+  std::string details; // more lines for the terminal, each with its newline; dlerror() has only what()
 
   Fail(int c, const std::string& m, int s = 0) : std::runtime_error(m), code(c), sig(s) {}
 };

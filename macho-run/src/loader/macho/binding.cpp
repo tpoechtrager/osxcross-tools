@@ -64,7 +64,7 @@ void DynLoader::undefined(Image* img, const std::vector<std::string>& missing) {
 
   bool many = missing.size() > 1;
   const std::string cause = !missingRuntime.empty() ? "probably because " + missingRuntime
-                                                    : std::string("the small C library of the emulator does not have ") +
+                                                    : std::string("the C library of macho-run does not have ") +
                                                           (many ? "them" : "it");
   throw Fail(EXIT_BAD_IMAGE,
              img->path + ": undefined symbol" + (many ? "s " : " ") + names + " (" + cause + ")");

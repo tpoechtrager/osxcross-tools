@@ -177,8 +177,7 @@ void DynLoader::publish(const Bytes& ldImage, const SymMap& ldSyms) {
   tlsNext = t + 1;
   if (table_full) {
     fprintf(stderr,
-            "%s the C library tables of the emulator hold %zu images; the others "
-            "are not "
+            "%s the tables of the C library hold %zu images; the others are not "
             "listed for dyld_image_count, the unwinder, thread-local variables and initializers\n",
             color::Style().warning("macho-run: warning:").c_str(), RT_TABLE_ENTRIES);
   }
