@@ -37,13 +37,15 @@ Options::Options()
       der(false), allArchitectures(false), hasExtractCertificates(false),
       hasTestRequirement(false), continueOnError(false), ignoreResources(false),
       strictSideband(false), noStrict(false), stripXattrs(false),
-      strictSymlinks(false), strictNone(false) {}
+      strictSymlinks(false), strictNone(false), checkProfiles(false) {}
 
 void printUsage() {
   std::cerr << "Usage: codesign -s identity [-fv*] [-o flags] [-r reqs] "
                "[-i ident] path ... # sign\n"
                "       codesign -v [-v*] [-R=<req string>|-R <req file "
                "path>] path ... # verify\n"
+               "       codesign -v --check-profiles path ... # also check "
+               "the provisioning profiles\n"
                "       codesign -d [options] path ... # display contents\n"
                "       codesign --validate-constraint path ... # check the "
                "supplied constraint plist\n"
@@ -173,6 +175,9 @@ class Parser {
 public:
   explicit Parser(Options &options)
       : options(options), vCount(0), explicitAction(false) {}
+
+  // --check-profiles, which is not an option of Apple's codesign.
+  void setCheckProfiles() { options.checkProfiles = true; }
 
   // Returns -1 to go on, or the exit status.
   int apply(const OptionInfo &info, const char *value, bool fromShort) {
@@ -347,6 +352,16 @@ public:
 
     options.verbosity = vCount;
 
+    if (options.checkProfiles) {
+      if (options.action != VERIFY)
+        return usageError("--check-profiles needs --verify");
+
+      if (!options.detachedPath.empty() || options.ignoreResources)
+        return usageError(std::string("--check-profiles cannot be used with ") +
+                          (options.ignoreResources ? "--ignore-resources"
+                                                   : "--detached"));
+    }
+
     if (options.action == NO_ACTION || options.paths.empty()) {
       printUsage();
       return 2;
@@ -444,6 +459,16 @@ int parseOptions(int argc, char **argv, Options &options) {
 
         std::cout << util::formatBuildInfo("codesign");
         return 0;
+      }
+
+      // Not in OptionTable either, for the same reason.
+      if (name == "check-profiles") {
+        if (value)
+          return usageError("option `--check-profiles' doesn't allow an "
+                            "argument");
+
+        parser.setCheckProfiles();
+        continue;
       }
 
       bool ambiguous = false;

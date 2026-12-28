@@ -61,7 +61,9 @@ For a device, the profiles of code that is copied into the product are checked:
 - The app and all its extensions must have a device in common, and so must those for the watch.  
   `-destination id=` counts for the targets of its platform.
 
-A simulator uses no profile, and nothing of this is checked for it.
+A simulator uses no profile, and nothing of this is checked for it.  
+[`codesign -v --check-profiles`](../../codesign/docs/verifying.md#checking-provisioning-profiles)  
+checks all profiles of a finished app.
 
 ## Entitlements
 

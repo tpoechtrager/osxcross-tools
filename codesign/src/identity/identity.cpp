@@ -232,16 +232,6 @@ CertificateSigner::CertificateSigner(const x509::Identity &identity,
       hasTimestampURL(timestampURL != nullptr),
       timestampURL(timestampURL ? *timestampURL : http::URL()) {}
 
-std::string CertificateSigner::getTeamID() const {
-  // Apple's codesign takes the team ID only from Apple's developer
-  // certificates.
-  const auto team = identity.chain.front().subject.find("OU");
-  return team == identity.chain.front().subject.end() ||
-                 !verify::isAppleDeveloperChain(identity.chain)
-             ? std::string()
-             : team->second;
-}
-
 bool CertificateSigner::getDesignatedRequirement(
     const std::string &identifier, util::Bytes &set,
     std::string &error) const {

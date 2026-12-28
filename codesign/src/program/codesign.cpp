@@ -61,6 +61,7 @@
 #include "common/codesign/signature/entitlements.h"
 #include "common/codesign/signature/separate.h"
 #include "verify/dmg.h"
+#include "verify/profiles.h"
 #include "common/codesign/verify/macho.h"
 #include "common/codesign/verify/requirement.h"
 #include "common/tls/tls.h"
@@ -1164,7 +1165,18 @@ int verifyFile(const Options &options, const std::string &path) {
     return 1;
   }
 
-  return checkRequirements(options, path, result.verified);
+  const int status = checkRequirements(options, path, result.verified);
+
+  if (status || !options.checkProfiles)
+    return status;
+
+  if (!isBundle)
+    return fail(path, "--check-profiles needs a bundle");
+
+  return verify::checkProfiles(target, version, verifyOptions,
+                               options.verbosity >= 1)
+             ? 0
+             : 1;
 }
 
 //

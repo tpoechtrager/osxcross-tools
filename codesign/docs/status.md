@@ -128,7 +128,7 @@ In practice this is hardly a drawback:
 | Signature with Developer ID, hardened runtime and timestamp | ✅ | |
 | Notarization | ❔ | [notarytool](../../notarytool/README.md) checks if the software meets the requirements, and submits it. Submitting was never tried with Apple's service |
 | Attaching the ticket (`stapler`) | ❌ | |
-| Provisioning profiles | ⚠️ | A profile in the app is signed with it, but not checked |
+| Provisioning profiles | ✅ | `-v --check-profiles` checks them (extension)<br>System extensions are not covered |
 
 ## Options of Apple's codesign
 

@@ -6,6 +6,7 @@ LIB_SRCS = \
   dmg/encrypted.cpp \
   dmg/write.cpp \
   identity/identity.cpp \
+  identity/team.cpp \
   policy/names.cpp \
   sign/exec-segment.cpp \
   sign/identifier.cpp \
@@ -14,6 +15,8 @@ LIB_SRCS = \
   sign/dmg.cpp \
   sign/detached.cpp \
   verify/dmg.cpp \
+  verify/profiles.cpp \
+  verify/trust.cpp \
   display/display.cpp \
   bundle/resources.cpp \
   bundle/detached.cpp \

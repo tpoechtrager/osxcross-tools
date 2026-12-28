@@ -57,6 +57,7 @@ The exit status is that of the error that ends the run. With `--continue`, it is
 | `--deep` | Check frameworks and plug-ins completely. |
 | `--strict[=all\|symlinks\|sideband\|none]`, `--no-strict` | Choose the [additional checks](verifying.md#checking-an-app) for apps. |
 | `--ignore-resources` | Check only the main program and `Info.plist`. |
+| `--check-profiles` | Also check the [provisioning profiles](verifying.md#checking-provisioning-profiles) of an app (extension). |
 | `-R`, `--test-requirement <file>` | Check a [requirement](verifying.md#checking-who-signed-it). Text needs a `=` in front; `-R-` reads it from the standard input. |
 | `-a`, `--architecture <name>` | Check only this [architecture](#architectures). |
 | `-D`, `--detached <file>` | Use this detached signature. |

@@ -90,6 +90,7 @@ struct Options {
   bool stripXattrs;          // --strip-disallowed-xattrs
   bool strictSymlinks;       // --strict or --strict=symlinks
   bool strictNone;           // --strict=none, only for verification
+  bool checkProfiles;        // --check-profiles (extension)
 };
 
 // Reads the arguments. Returns -1 to go on, or the exit status after

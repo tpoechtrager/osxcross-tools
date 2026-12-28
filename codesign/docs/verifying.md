@@ -2,6 +2,7 @@
 
 - [Checking a signature](#checking-a-signature)
 - [Checking an app](#checking-an-app)
+- [Checking provisioning profiles](#checking-provisioning-profiles)
 - [Checking who signed it](#checking-who-signed-it)
 - [Showing a signature](#showing-a-signature)
 
@@ -72,6 +73,44 @@ file with invalid attached data: Disallowed xattr user.com.apple.FinderInfo foun
 On Linux, `codesign` looks for them with the prefix `user.`, such as `user.com.apple.FinderInfo`.  
 On FreeBSD, it looks for `com.apple.FinderInfo` in the `user` namespace.  
 It cannot check them on Windows and OpenBSD.
+
+## Checking provisioning profiles
+
+A provisioning profile is a file from Apple in an app. It says which certificates, devices and  
+entitlements the app may use. A device refuses an app whose profile does not fit, although its  
+signature is valid. `--check-profiles` (extension) checks the profiles as well:
+
+```sh
+./codesign -v --check-profiles Example.app
+```
+
+It first checks the signature as usual, and then every app, app extension and XPC service in the  
+bundle, also a watch app and an App Clip. It prints nothing if all profiles fit. With `-vv`, it  
+also shows each profile with its name, type and expiry date. The status is 1 if there is a problem:
+
+```text
+Example.app/PlugIns/Share.appex: arm64: the profile "Share" does not include the signing certificate
+```
+
+It finds these problems:
+
+- A device app without a profile. A macOS app needs one only for some entitlements.
+- A profile that is not signed by Apple, has expired or is for another platform.
+- A signing certificate, team, application identifier or entitlement that the profile does not allow.
+- Profiles with lists of devices that have no device in common. Watch apps are compared among  
+  themselves.
+- An App Clip and its app that do not name each other in their entitlements.
+- A single program with entitlements that need a profile, because it cannot have one.
+
+A simulator app needs no profile. System extensions are not covered and are reported as an error.  
+Apps from the App Store have no profile, so the check fails for them.
+
+A success does not mean that a device will accept the app. Revoked certificates are not found, and  
+the second form of the profile (`DER-Encoded-Profile`) is not compared. No particular device is  
+checked. The platform names in profiles of tvOS, watchOS and visionOS were never compared with  
+profiles from Apple.
+
+`--check-profiles` cannot be used with `--detached` or `--ignore-resources`.
 
 ## Checking who signed it
 

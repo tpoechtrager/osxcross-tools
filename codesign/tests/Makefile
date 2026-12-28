@@ -88,10 +88,13 @@ TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
+# The trust of --check-profiles and the team ID of signatures, which
+# harness/trust.cpp and harness/team.cpp replace.
+APPLE_TRUST = $(OBJ)/lib/verify/trust.o $(OBJ)/lib/identity/team.o
 HARNESS_OBJS = $(patsubst $(HARNESS)/%.cpp,$(OBJ)/common-harness/%.o, \
                  $(HARNESS_SRCS))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
-            $(FRAMEWORK_OBJS) $(HARNESS_OBJS) $(LIB_OBJS)
+            $(FRAMEWORK_OBJS) $(HARNESS_OBJS) $(filter-out $(APPLE_TRUST),$(LIB_OBJS))
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
@@ -101,9 +104,11 @@ COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
 include $(COMMON)/library.mk
 
 CODESIGN_BIN = $(OBJ)/codesign
+# The same with Apple's roots, as the installed program has them.
+APPLE_TRUST_BIN = $(OBJ)/codesign-apple-trust
 
 .PHONY: all check clean FORCE
-all: $(TEST_BIN) $(CODESIGN_BIN) $(DATA)/.generated
+all: $(TEST_BIN) $(CODESIGN_BIN) $(APPLE_TRUST_BIN) $(DATA)/.generated
 
 # The test data is written by a script and its modules. It is written again
 # if one of them changes, and it is not part of the repository.
@@ -182,9 +187,16 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
 	  $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
 
-# The program that the tests in tests/program/ run.
-$(CODESIGN_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ) \
-  $(OBJ)/.objects
+# The program that the tests in tests/program/ run, with the roots of the
+# tests for --check-profiles.
+$(CODESIGN_BIN): $(filter-out $(APPLE_TRUST),$(LIB_OBJS)) $(OBJ)/lib/main.o \
+  $(OBJ)/test/harness/trust.o $(OBJ)/test/harness/team.o $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
+	$(call show,LD  $(notdir $@))
+	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(filter-out $(APPLE_TRUST),$(LIB_OBJS)) $(OBJ)/lib/main.o $(OBJ)/test/harness/trust.o $(OBJ)/test/harness/team.o $(COMMON_LIBS) \
+	  $(COVERAGE_LINK) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
+
+$(APPLE_TRUST_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) \
+  $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(COMMON_LINK)$(CXX) $(COMMON_FLAGS) $(LDFLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) \
 	  $(COVERAGE_LINK) $(COMMON_LIB_LIBS) $(COMMON_LINK_AGAIN)
