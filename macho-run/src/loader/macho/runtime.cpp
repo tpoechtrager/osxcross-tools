@@ -144,7 +144,7 @@ void DynLoader::publish(const Bytes& ldImage, const SymMap& ldSyms) {
   if (lsyms.count("_mrun_images")) {
     // the C library image goes last, but at most into the last entry
     for (size_t k = 0; k < images.size() && k < RT_TABLE_ENTRIES - 1; k++) {
-      writeImage(mem, lsyms, (int)k, images[k]->d, images[k]->path, images[k]->slide);
+      writeImage(mem, lsyms, (int)k, images[k]->d, images[k]->realPath, images[k]->slide);
       images[k]->slot = (int)k;
       slots.push_back(images[k]);
     }
@@ -194,7 +194,7 @@ void DynLoader::writeSlot(size_t k) {
   if ((int)k == standinSlot) {
     writeImage(mem, lsyms, (int)k, ld, "/usr/lib/libSystem.B.dylib", 0);
   } else if (slots[k]) {
-    writeImage(mem, lsyms, (int)k, slots[k]->d, slots[k]->path, slots[k]->slide);
+    writeImage(mem, lsyms, (int)k, slots[k]->d, slots[k]->realPath, slots[k]->slide);
   } else {
     int w = images[0]->w;
     Bytes b;

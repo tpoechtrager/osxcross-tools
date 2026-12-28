@@ -1355,7 +1355,7 @@ local D=$OUT/dl L=$OUT/dl.ld.log S=$TS tlv= rc
 case $MACHO_RUN_ARCH in armv6|armv7|armv7s) tlv=-DNO_TLV;; esac
 dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$L" 2>&1; }
 if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
-  rm -rf "$D"; mkdir -p "$D/sub" "$D/envdir" "$D/link"; : > "$L"
+  rm -rf "$D"; mkdir -p "$D/sub" "$D/envdir" "$D/link" "$D/sreal" "$D/slink"; : > "$L"
   dlcc -dynamiclib -install_name @rpath/libdltlv.dylib "$S/dlfcn-tlv.c" -o "$D/sub/libdltlv.dylib" 2> /dev/null
   dlcc -dynamiclib -install_name @rpath/libdldep.dylib "$S/dlfcn-dep.c" -o "$D/sub/libdldep.dylib"
   dlcc -dynamiclib $tlv -install_name @rpath/libdlplugin.dylib "$S/dlfcn-plugin.c" -L"$D/sub" -ldldep \
@@ -1381,6 +1381,9 @@ if [ "${MACHO_RUN_PREBUILT:-0}" != 1 ]; then
   dlcc "$S/dlfcn-many.c" -o "$D/dlfcn-many"
   dlcc -dynamiclib -install_name @rpath/libcxaexit.dylib "$S/cxa-exit-lib.c" -o "$D/sub/libcxaexit.dylib"
   dlcc "$S/cxa-exit.c" "$D/sub/libcxaexit.dylib" -Wl,-rpath,@loader_path/sub -o "$D/cxa-exit"
+  dlcc -dynamiclib -install_name @rpath/libdlsymlink.dylib "$S/dyld-symlink-lib.c" -o "$D/sreal/libdlsymlink.dylib"
+  dlcc "$S/dyld-symlink.c" "$D/sreal/libdlsymlink.dylib" -Wl,-rpath,@executable_path -o "$D/sreal/dyld-symlink"
+  ln -s ../sreal/dyld-symlink "$D/slink/dyld-symlink"; ln -s ../sreal/libdlsymlink.dylib "$D/slink/liblink.dylib"
   dlcc $tlv "$S/dlfcn-main.c" "$D/link/libdlweak.dylib" -Wl,-weak_library,"$D/link/libdlgone.dylib" \
     -Wl,-rpath,/nonexistent/dl -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-main"
 fi
@@ -1400,6 +1403,10 @@ n=$((n+1))
 n=$((n+1))
 "$MACHO_RUN_LOADER" $RUN_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dyld-queries: check $rc failed: $(tail -1 "$OUT/dyld-queries.err")"; fail=$((fail+1)); }
+# A program and a dylib behind symbolic links (selftest/dyld-symlink.c).
+n=$((n+1))
+(cd "$D" && exec "$MACHO_RUN_LOADER" $RUN_OPT ./slink/dyld-symlink slink/liblink.dylib) > "$OUT/dyld-symlink.out" 2> "$OUT/dyld-symlink.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dyld-symlink: check $rc failed: $(tail -1 "$OUT/dyld-symlink.err")"; fail=$((fail+1)); }
 # An initializer that waits for a thread that calls dlsym (selftest/dlfcn-init.c).
 n=$((n+1))
 "$MACHO_RUN_LOADER" $RUN_OPT "$D/dlfcn-init" > "$OUT/dlfcn-init.out" 2> "$OUT/dlfcn-init.err"; rc=$?

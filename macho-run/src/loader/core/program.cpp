@@ -169,8 +169,13 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     provideFrameworksDirectory(g_rt_dir + "/" + runtimeVariant(d, *ai, nullptr));
   }
 
-  char resolved[PATH_MAX];
-  executablePath = realpath(a.program.c_str(), resolved) ? resolved : "";
+  // _NSGetExecutablePath: the path of the launch behind the current directory, with symbolic links and "..".
+  executablePath = a.program.compare(0, 2, "./") == 0 ? a.program.substr(2) : a.program;
+
+  if (executablePath.empty() || executablePath[0] != '/') {
+    char cwd[PATH_MAX];
+    executablePath = joinPath(getcwd(cwd, sizeof cwd) ? cwd : "/", executablePath);
+  }
 
   if (dyn) {
     // No dyld and no libSystem: the C library of macho-runtime is loaded as a static image and the
@@ -248,7 +253,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     if (ai->reg64) {
       syms = machoSymbols(d);
       setTls(m, d, syms);
-      setUnwind(m, d, syms, 0, a.program);
+      setUnwind(m, d, syms, 0, realPath(a.program));
 
       if (!ai->x86) {
         installProcessStubs(syms);

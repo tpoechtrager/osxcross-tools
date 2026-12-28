@@ -13,6 +13,7 @@ extern const char* const FRAMEWORKS_PATH;
 void provideFrameworksDirectory(const std::string& dir);
 bool isFrameworksPath(const std::string& path);
 std::string abspath(const std::string& p); // like Python's os.path.abspath
+std::string realPath(const std::string& p); // without symbolic links; abspath for a missing file
 std::string dirnameOf(const std::string& p);
 
 // The absolute path of the running loader ("" when unknown): /proc/self/exe on Linux,

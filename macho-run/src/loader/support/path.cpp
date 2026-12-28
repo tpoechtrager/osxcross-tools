@@ -1,6 +1,8 @@
 #include "path.h"
 #include "fds.h"
+#include <climits>
 #include <cstdint>
+#include <cstdlib>
 #include <fcntl.h>
 #include <vector>
 #include <unistd.h>
@@ -112,6 +114,11 @@ std::string selfExePath() {
   ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
   return n > 0 ? std::string(self, n) : std::string();
 #endif
+}
+
+std::string realPath(const std::string& p) {
+  char buf[PATH_MAX];
+  return realpath(p.c_str(), buf) ? std::string(buf) : abspath(p);
 }
 
 std::string abspath(const std::string& p) {

@@ -298,14 +298,12 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         path = SYSTEM_VERSION_PATH;
       } else if (query == FileInfo::Realpath && isFrameworksPath(m.path(r0))) {
         path = FRAMEWORKS_PATH;
-      } else if (query == FileInfo::ExecutablePath && !machine.executablePath.empty()) {
+      } else if (query == FileInfo::ExecutablePath) {
         path = machine.executablePath;
       } else {
         char buf[4096];
 
-        if (!realpath(query == FileInfo::ExecutablePath ? machine.options().program.c_str()
-                                                        : hostPathToRead(m.path(r0)).c_str(),
-                      buf)) {
+        if (!realpath(hostPathToRead(m.path(r0)).c_str(), buf)) {
           fail(errno);
           return;
         }

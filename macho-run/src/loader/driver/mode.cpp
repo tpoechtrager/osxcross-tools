@@ -197,11 +197,11 @@ static bool usesSanitizerMemory(const Options& o, const Bytes& d) {
 
     auto expand = [&](const std::string& p) {
       if (p.compare(0, 12, "@loader_path") == 0) {
-        return dirnameOf(abspath(image.path)) + p.substr(12);
+        return dirnameOf(realPath(image.path)) + p.substr(12);
       }
 
       if (p.compare(0, 16, "@executable_path") == 0) {
-        return dirnameOf(abspath(o.program)) + p.substr(16);
+        return dirnameOf(realPath(o.program)) + p.substr(16);
       }
 
       return p;

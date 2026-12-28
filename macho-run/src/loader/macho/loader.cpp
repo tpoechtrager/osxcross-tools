@@ -41,11 +41,11 @@ std::string DynLoader::expand(const std::string& p, Image* img) {
   static const std::string lp = "@loader_path", ep = "@executable_path";
 
   if (p.compare(0, lp.size(), lp) == 0) {
-    return dirnameOf(abspath(img->path)) + p.substr(lp.size());
+    return dirnameOf(img->realPath) + p.substr(lp.size());
   }
 
   if (p.compare(0, ep.size(), ep) == 0) {
-    return dirnameOf(abspath(images[0]->path)) + p.substr(ep.size());
+    return dirnameOf(images[0]->realPath) + p.substr(ep.size());
   }
 
   return p;
@@ -174,11 +174,6 @@ std::vector<std::string> DynLoader::candidates(const std::string& name, Image* i
 static bool isFile(const std::string& p) {
   struct stat st;
   return stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
-}
-
-static std::string realPath(const std::string& p) {
-  char buf[PATH_MAX];
-  return realpath(p.c_str(), buf) ? std::string(buf) : abspath(p);
 }
 
 Image* DynLoader::find(const std::string& name, Image* img, bool& found, bool noload) {
@@ -330,6 +325,7 @@ Image* DynLoader::loadDylib(const std::string& path, const std::string& real, Im
   img->handle = (uint64_t)owned.size() << 4;
   map(img);
   images.push_back(img);
+  img->realPath = real;
   byPath[real] = img;
   return img;
 }
@@ -656,7 +652,8 @@ void DynLoader::load(const Bytes& d, const std::string& path) {
   }
 
   images.push_back(mainimg);
-  byPath[realPath(path)] = mainimg;
+  mainimg->realPath = realPath(path);
+  byPath[mainimg->realPath] = mainimg;
   mainimg->handle = (uint64_t)owned.size() << 4;
   map(mainimg);
   mainimg->stubSize = stubSizeOf(mem, d);

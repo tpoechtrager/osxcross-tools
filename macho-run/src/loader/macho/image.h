@@ -68,6 +68,7 @@ public:
   uint64_t segEnd() const; // highest address (as linked) of the mapped segments
 
   std::string path;
+  std::string realPath; // without symbolic links, as dyld reports it
   Bytes d;
   bool wide;
   int w; // pointer size

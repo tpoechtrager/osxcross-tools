@@ -71,7 +71,8 @@ It is recognized by the missing `src/macho-runtime/build-all.sh`.
 
 1. The file name in each directory of `DYLD_LIBRARY_PATH`.
 2. The path in the image, with `@rpath`, `@loader_path` and `@executable_path` replaced.  
-   `@rpath` stands for the paths of the image itself, then those of the images that loaded it.
+   `@rpath` stands for the paths of the image itself, then those of the images that loaded it.  
+   For an image that is a symbolic link, the directory of the link's target counts, as with dyld.
 3. The directories given with `--lib-dir`.
 4. The runtime directory, for libraries below `/usr/lib` and `/System/Library`.  
    Only the file name counts.

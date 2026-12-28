@@ -366,3 +366,35 @@ int main(int argc, char** argv) {
   printf("dyld-queries: ok\n");
   return 0;
 }
+//--- dyld-symlink-lib.c
+/* libdlsymlink.dylib, next to the program that dyld-symlink.c starts through a link. */
+int symlink_lib(void) { return 7; }
+//--- dyld-symlink.c
+/* Started through a symbolic link in another directory: dyld finds the dylib next to the target of the link and
+   reports the real paths of the images, while _NSGetExecutablePath keeps the link. The exit status is the check
+   that failed. The argument is a link to the dylib. */
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+int symlink_lib(void);
+static int ends(const char *s, const char *end) {
+  size_t n = strlen(s), k = strlen(end);
+  return s[0] == '/' && n >= k && !strcmp(s + n - k, end);
+}
+#define CHECK(n, x) if (!(x)) return n
+int main(int argc, char **argv) {
+  char path[4096];
+  uint32_t size = sizeof path;
+  Dl_info info;
+  CHECK(1, symlink_lib() == 7);
+  void *lib = dlopen(argv[argc - 1], RTLD_NOW);
+  CHECK(2, lib && dlsym(lib, "symlink_lib") == (void *)symlink_lib);
+  CHECK(3, chdir("/") == 0 && _NSGetExecutablePath(path, &size) == 0);
+  CHECK(4, ends(path, "/slink/dyld-symlink") && !strstr(path, "/./"));
+  CHECK(5, ends(_dyld_get_image_name(0), "/sreal/dyld-symlink"));
+  CHECK(6, dladdr((void *)symlink_lib, &info) && ends(info.dli_fname, "/sreal/libdlsymlink.dylib"));
+  return 0;
+}
