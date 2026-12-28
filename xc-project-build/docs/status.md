@@ -190,6 +190,8 @@ The options that work are in [Options](options.md). Any other option ends with `
 | `-exportNotarizedApp`, `-exportLocalizations`, `-importLocalizations` | ❌ | |
 | `-create-xcframework` | ✅ | not with `-archive` and `.bcsymbolmap` |
 | `-resolvePackageDependencies`, `-clonedSourcePackagesDirPath`, `-disableAutomaticPackageResolution`, `-skipPackageUpdates` | ✅ | see [Packages](swift.md#packages) |
+| `-IDEPackageSupportDisableManifestSandbox` | ✅ | [the sandbox for `Package.swift`](swift.md#the-sandbox-for-packageswift) |
+| `-IDEPackageSupportDisablePluginExecutionSandbox` | ⚠️ | accepted without an effect, plugins are not run |
 | `-resultBundlePath`, `-testPlan` and the other test options | ❌ | |
 
 ## Hosts

@@ -3,6 +3,7 @@
 - [Requirements](#requirements)
 - [Targets](#targets)
 - [Packages](#packages)
+- [The sandbox for Package.swift](#the-sandbox-for-packageswift)
 - [Swift with other languages](#swift-with-other-languages)
 - [Modules](#modules)
 - [Module interfaces](#module-interfaces)
@@ -41,8 +42,7 @@ workspace is used and updated.
 `swift` next to `SWIFT_EXEC`, or the one that `xcrun -f swift` finds. Without one, the packages are  
 left out with a warning. `git` fetches the repositories and never asks for a password.
 
-**`Package.swift` is a program, and resolving runs it.** SwiftPM on Linux runs it without a sandbox,  
-so it can read and write whatever you can. Build only packages that you trust.
+`Package.swift` is a program, and resolving runs it, in [a sandbox](#the-sandbox-for-packageswift).
 
 Their targets are built as targets of the project, with its configuration, platform and  
 architectures. As with Xcode, a configuration with `debug` in its name builds them for debugging,  
@@ -61,6 +61,39 @@ Not supported:
 - `Bundle.module` for C and Objective-C targets (a warning).
 - Importing a Swift target of a package into Objective-C.
 - `-list` and `-showBuildSettings` do not resolve the packages.
+
+## The sandbox for Package.swift
+
+On macOS, SwiftPM runs each `Package.swift` in its own sandbox. On Linux it has none, so  
+`xc-project-build` puts the program and its compiler into one. There, a `Package.swift`
+
+- reads only its package directory, the Swift toolchain and system directories such as `/usr`,
+- writes only into an empty `/tmp` of its own,
+- has no network and sees no other processes,
+- gets none of your environment variables except `LD_LIBRARY_PATH`. `HOME` is its `/tmp`.
+
+Processes that it leaves behind are ended. While SwiftPM chooses a version, it also runs manifests that are  
+not checked out yet. These see no package directory, as without the sandbox.
+
+The sandbox needs Linux 5.12 or later on `x86_64` or `arm64`, and user namespaces for normal users.  
+Some systems forbid them, such as Ubuntu 24.04 in its default settings and many containers.  
+There, and on FreeBSD and OpenBSD, resolving stops with an error.  
+`-IDEPackageSupportDisableManifestSandbox=YES`, as with Xcode, runs `Package.swift` without a sandbox.  
+It can then read and write whatever you can.
+
+**The sandbox does not make a package safe to build.** It does not cover:
+
+- SwiftPM itself and `git`, which need the network and your home directory. The package chooses the  
+  addresses of its dependencies and binary targets, so it can make them contact any server.
+- What the manifest says: the sources, compiler flags and binary targets of the package are used in the build.
+- Build script phases of the project, which run without a sandbox.
+- The product, when you run it.
+- Memory and processor time, which are not limited.
+- Everything in the package directory, which the manifest can read. For a package at the top of your  
+  project, that is the whole project with its `.git` directory. The manifest cannot send it anywhere itself, but  
+  its result can contain it, for example in the address of a dependency.
+
+A package directory that is your home directory or contains it is an error.
 
 ## Swift with other languages
 

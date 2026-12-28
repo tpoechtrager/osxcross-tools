@@ -38,6 +38,7 @@ LIB_SRCS = \
   xcframework/xcframework.cpp \
   xcframework/create.cpp \
   package/manifest.cpp \
+  package/manifest-sandbox.cpp \
   package/swiftpm.cpp \
   package/translate.cpp \
   package/packages.cpp \

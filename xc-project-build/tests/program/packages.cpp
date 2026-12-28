@@ -22,6 +22,7 @@
 #include <pwd.h>
 #include <unistd.h>
 
+#include "common/base/platform/sandbox.h"
 #include "common/base/util/file.h"
 #include "harness/program.h"
 #include "harness/sdk.h"
@@ -87,6 +88,12 @@ Args scheme(const Args &more) {
   Args args = {"-project",         "App.xcodeproj", "-scheme", "App",
                "-derivedDataPath", "DD",            "ARCHS=arm64"};
   args.insert(args.end(), more.begin(), more.end());
+  std::string reason;
+
+  // Nothing of a package runs here.
+  if (!platform::isSandboxAvailable(reason))
+    args.push_back("-IDEPackageSupportDisableManifestSandbox=YES");
+
   return args;
 }
 

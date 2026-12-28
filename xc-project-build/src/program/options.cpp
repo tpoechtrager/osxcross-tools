@@ -67,6 +67,33 @@ bool checkSanitizer(const std::string &value, const char *flag,
   return false;
 }
 
+// The user defaults of Xcode that turn off the sandboxes of SwiftPM, as
+// -Name=YES or -Name YES. False for another argument.
+bool parseSandboxDefault(const std::vector<std::string> &args, size_t &i,
+                         Options &options) {
+  const std::string &arg = args[i];
+  const size_t equals = arg.find('=');
+  const std::string name = arg.substr(0, equals);
+  const bool manifest = name == "-IDEPackageSupportDisableManifestSandbox";
+
+  // Plugins are not run.
+  if (!manifest && name != "-IDEPackageSupportDisablePluginExecutionSandbox")
+    return false;
+
+  std::string value;
+
+  if (equals != std::string::npos)
+    value = arg.substr(equals + 1);
+  else if (i + 1 < args.size())
+    value = args[++i];
+
+  if (manifest)
+    options.disableManifestSandbox =
+        value == "YES" || value == "yes" || value == "true" || value == "1";
+
+  return true;
+}
+
 // The last value of a setting counts; $(inherited) in it does not stand for
 // the earlier ones.
 void addSetting(const std::string &name, const std::string &value,
@@ -179,6 +206,9 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
       continue;
     }
+
+    if (parseSandboxDefault(args, i, options))
+      continue;
 
     std::string name;
     std::string settingValue;

@@ -21,6 +21,17 @@ The tests of the code in `../../common/` run with `make -C ../../common check`.
 On failure, the runner writes the failures to `tests/obj/unit-tests-failures.log` and keeps the  
 temporary directory of the test.
 
+## The sandbox for Package.swift
+
+`tests/scripts/manifest-sandbox.py` checks it with a real Swift toolchain. The package in  
+`tests/scripts/hostile-manifest/` tries to read and write files, to connect to local listeners and more.  
+Each attempt must work without the sandbox and fail in it. The script needs no network:
+
+```sh
+make
+tests/scripts/manifest-sandbox.py /path/to/osxcross/target/bin  # the directory with xcrun
+```
+
 ## Comparison with Apple's xcodebuild
 
 The output of Apple's xcodebuild is measured on a Mac for the test projects and kept outside of  

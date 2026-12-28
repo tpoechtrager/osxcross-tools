@@ -135,3 +135,31 @@ TEST("options that exclude or require each other") {
            "when specifying -derivedDataPath.");
   CHECK_EQ(check({"-derivedDataPath", "dd", "-scheme", "s"}), "ok");
 }
+
+TEST("the options for the sandboxes of SwiftPM") {
+  program::Options options;
+  std::string error;
+  const std::string name = "-IDEPackageSupportDisableManifestSandbox";
+  REQUIRE(program::parseOptions({"build"}, options, error));
+  CHECK(!options.disableManifestSandbox);
+
+  for (const char *value : {"YES", "1", "true"}) {
+    REQUIRE(program::parseOptions({name + "=" + value}, options, error));
+    CHECK(options.disableManifestSandbox);
+  }
+
+  REQUIRE(program::parseOptions({name, "YES", "build"}, options, error));
+  CHECK(options.disableManifestSandbox);
+  REQUIRE(options.actions.size() == 1u);
+
+  for (const char *value : {"=NO", "=0", "="}) {
+    REQUIRE(program::parseOptions({name + value}, options, error));
+    CHECK(!options.disableManifestSandbox);
+  }
+
+  // The other sandbox is that of plugins.
+  REQUIRE(program::parseOptions(
+      {"-IDEPackageSupportDisablePluginExecutionSandbox=YES"}, options,
+      error));
+  CHECK(!options.disableManifestSandbox);
+}

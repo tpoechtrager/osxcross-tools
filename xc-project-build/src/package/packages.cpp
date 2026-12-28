@@ -22,6 +22,7 @@
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
 #include "package/manifest.h"
+#include "package/manifest-sandbox.h"
 #include "package/swiftpm.h"
 #include "package/translate.h"
 
@@ -169,10 +170,21 @@ bool getRequirement(const Reference &reference, std::string &text,
   return true;
 }
 
-bool getRootManifest(const std::vector<Reference> &references,
+bool getRootManifest(const std::vector<Reference> &references, bool sandbox,
                      std::string &text, std::string &error) {
-  text = "// swift-tools-version:6.0\nimport PackageDescription\n"
-         "let package = Package(\n  name: \"xc-packages\",\n"
+  text = "// swift-tools-version:6.0\nimport PackageDescription\n";
+
+#ifndef __APPLE__
+  // SwiftPM reads this manifest before all others.
+  if (sandbox)
+    text += std::string("#if !") + SandboxCondition +
+            "\n#error(\"SwiftPM does not use the sandbox of "
+            "xc-project-build\")\n#endif\n";
+#else
+  (void)sandbox;
+#endif
+
+  text += "let package = Package(\n  name: \"xc-packages\",\n"
          "  dependencies: [\n";
 
   for (const Reference &reference : references) {
@@ -328,7 +340,7 @@ bool load(project::Container &container, const LoadOptions &options,
   const std::string root = scratch + "/xc-root";
   std::string manifest;
 
-  if (!getRootManifest(references, manifest, error))
+  if (!getRootManifest(references, options.sandbox, manifest, error))
     return false;
 
   const std::string resolved = getResolvedPath(container);
@@ -353,6 +365,11 @@ bool load(project::Container &container, const LoadOptions &options,
 
   if (!havePins)
     util::removeTree(root + "/Package.resolved");
+
+  if (!swiftpm.setSandbox(options.sandbox, scratch + "/xc-sandbox", error)) {
+    error = "Could not resolve package dependencies:\n  " + error;
+    return false;
+  }
 
   std::vector<std::string> args = {"--scratch-path", scratch};
 

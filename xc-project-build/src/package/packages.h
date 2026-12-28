@@ -32,6 +32,8 @@ struct LoadOptions {
   // -disableAutomaticPackageResolution: only what Package.resolved has.
   bool onlyResolvedVersions = false;
   bool skipUpdates = false; // -skipPackageUpdates
+  // Package.swift runs in a sandbox. Where there is none, load() fails.
+  bool sandbox = true;
   // Makes no targets, for -resolvePackageDependencies.
   bool resolveOnly = false;
 };

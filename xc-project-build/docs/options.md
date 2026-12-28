@@ -49,6 +49,7 @@ It [creates an XCFramework](xcframeworks.md#creating-an-xcframework).
 | `-clonedSourcePackagesDirPath <path>` | Where packages are checked out. The default is `SourcePackages` in the derived data. |
 | `-disableAutomaticPackageResolution` | Use the versions of `Package.resolved` and fail if they do not fit. `-onlyUsePackageVersionsFromResolvedFile` is the same. |
 | `-skipPackageUpdates` | Do not fetch the repositories of the packages again. |
+| `-IDEPackageSupportDisableManifestSandbox=YES` | Run `Package.swift` without [a sandbox](swift.md#the-sandbox-for-packageswift). |
 | `-archivePath <path>` | Write the archive of the `archive` action to this path. It needs `-scheme`. |
 | `-exportArchive` | [Export an archive](exporting.md) instead of building. |
 | `-exportPath <directory>`, `-exportOptionsPlist <file>` | Where the export goes, and its options. |
@@ -102,7 +103,8 @@ Run the build if the project has sources that scripts generate.
 | `-usage`, `-help` | Print the usage, or the usage and the options. |
 | `--version` (extension) | Print the commit and the build date. |
 
-`-verbose`, `-parallelizeTargets` and `-hideShellScriptEnvironment` are accepted, but have no effect.
+`-verbose`, `-parallelizeTargets`, `-hideShellScriptEnvironment` and  
+`-IDEPackageSupportDisablePluginExecutionSandbox` are accepted, but have no effect.
 
 ## Environment variables
 

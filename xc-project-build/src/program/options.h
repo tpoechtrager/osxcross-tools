@@ -63,6 +63,7 @@ struct Options {
   bool resolvePackageDependencies = false;
   bool disableAutomaticPackageResolution = false;
   bool skipPackageUpdates = false;
+  bool disableManifestSandbox = false;
   std::string archivePath;
   // -compileCommands (extension): the compilation database to write.
   std::string compileCommands;

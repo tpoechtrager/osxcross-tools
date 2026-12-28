@@ -18,6 +18,7 @@
 #include "common/base/platform/process.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "package/manifest-sandbox.h"
 
 namespace package {
 
@@ -64,10 +65,35 @@ bool SwiftPM::find(const std::string &swiftExec) {
   return true;
 }
 
+bool SwiftPM::setSandbox(bool enabled, const std::string &dir,
+                         std::string &error) {
+#ifdef __APPLE__
+  (void)dir;
+  (void)error;
+
+  if (!enabled)
+    options.push_back("--disable-sandbox");
+
+  return true;
+#else
+  if (!enabled)
+    return true;
+
+  std::string script;
+
+  if (!prepareManifestSandbox(dir, swift, script, error))
+    return false;
+
+  environment.push_back("SWIFT_EXEC_MANIFEST=" + script);
+  return true;
+#endif
+}
+
 bool SwiftPM::run(const std::string &dir,
                   const std::vector<std::string> &args,
                   std::string &output) const {
   std::vector<std::string> command = {swift, "package"};
+  command.insert(command.end(), options.begin(), options.end());
   command.insert(command.end(), args.begin(), args.end());
   platform::Process process;
   std::string error;

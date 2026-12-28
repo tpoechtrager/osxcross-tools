@@ -33,6 +33,7 @@
 #include "common/base/util/build-info.h"
 #include "common/base/util/file.h"
 #include "common/base/util/text.h"
+#include "package/manifest-sandbox.h"
 #include "package/packages.h"
 #include "exec/archive.h"
 #include "exec/executor.h"
@@ -132,6 +133,8 @@ void printHelp(std::ostream &out, const std::string &name) {
          "  -disableAutomaticPackageResolution\n"
          "                             use the versions of Package.resolved\n"
          "  -skipPackageUpdates        do not fetch the repositories again\n"
+         "  -IDEPackageSupportDisableManifestSandbox=YES\n"
+         "                             run Package.swift without a sandbox\n"
          "  -archivePath <path>        where archive writes the archive\n"
          "  -exportArchive             sign the app of -archivePath again\n"
          "                             for distribution, with\n"
@@ -970,6 +973,7 @@ bool loadPackages(const Options &options, project::Container &container) {
 
   load.onlyResolvedVersions = options.disableAutomaticPackageResolution;
   load.skipUpdates = options.skipPackageUpdates;
+  load.sandbox = !options.disableManifestSandbox;
   load.resolveOnly =
       options.resolvePackageDependencies && options.actions.empty();
   std::vector<std::string> warnings;
@@ -1457,6 +1461,9 @@ int run(int argc, char **argv) {
 
   if (std::find(args.begin(), args.end(), "-create-xcframework") != args.end())
     return xcframework::runCreate(args);
+
+  if (package::isConfinedCall(args))
+    return package::runConfined(args);
 
   if (!parseOptions(args, options, error)) {
     printError(error);
