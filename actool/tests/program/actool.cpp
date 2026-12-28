@@ -130,6 +130,24 @@ TEST("a missing accent color is a notice, and the plist is empty") {
   CHECK_CONTAINS(read("p.plist"), "<dict/>");
 }
 
+// The AccentColor of a new project has one entry without a color.
+TEST("a color set without a color for the platform gets no message") {
+  const std::string entries[] = {"{\"idiom\":\"universal\"}",
+                                 "{\"idiom\":\"ipad\"," + color("1") + "}"};
+
+  for (const std::string &set : entries) {
+    ut::Context context(set);
+    makeSet("A.xcassets/Accent.colorset", "colors", {set});
+    makeGroup("A.xcassets");
+    const harness::Result result =
+        compile({"--accent-color", "Accent", "--output-partial-info-plist",
+                 path("p.plist")});
+    CHECK_EQ(result.status, 0);
+    CHECK_NOT_CONTAINS(result.out, "warning:");
+    CHECK_CONTAINS(read("p.plist"), "<dict/>");
+  }
+}
+
 TEST("the output depends on the content of the catalogs only") {
   makeCatalog("A.xcassets");
   CHECK_EQ(compile().status, 0);
@@ -171,8 +189,7 @@ TEST("a catalog with nothing for the platform removes an old Assets.car") {
           {"{\"idiom\":\"iphone\"," + color("1") + "}"});
   const harness::Result result = compile({}, "E.xcassets");
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.out, "The color set \"Phone\" has nothing for this "
-                             "platform and is left out.");
+  CHECK_NOT_CONTAINS(result.out, "warning:");
   CHECK(!ut::pathExists(path("out/Assets.car")));
 }
 

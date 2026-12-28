@@ -514,16 +514,6 @@ std::vector<Choice> selectEntries(Context &context,
       if (candidate.entry->filename.empty())
         nameless.insert(std::make_pair(candidate.key, candidate.idiom));
 
-  if (catalogSet.type == resources::SET_COLOR &&
-      std::any_of(candidates.begin(), candidates.end(),
-                  [](const Candidate &candidate) {
-                    return !candidate.entry->hasColor;
-                  }))
-    context.warn(catalogSet,
-                 "The color set \"" + util::escape(catalogSet.name) +
-                     "\" has an entry without a color, which is left out.",
-                 "Missing Content");
-
   // An entry without content does not hide one for another idiom.
   candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
                                   [&](const Candidate &candidate) {
@@ -663,7 +653,9 @@ std::vector<Choice> selectEntries(Context &context,
             ? "/(null)[2d][" + util::escape(firstUnassigned) + "]"
             : std::string());
 
-  if (choices.empty())
+  // actool says nothing about a color set, such as the AccentColor of a new
+  // project, whose only entry has no color.
+  if (choices.empty() && catalogSet.type != resources::SET_COLOR)
     context.warn(catalogSet,
                  "The " + type + " \"" + util::escape(catalogSet.name) +
                      "\" has nothing for this platform and is left out.",

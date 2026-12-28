@@ -272,7 +272,7 @@ TEST("Mac Catalyst selects as actool") {
   CHECK_EQ(describe("Sized"), "");
   CHECK_EQ(describe("Gamut"), "scale=1 " + stored(1));
   CHECK_CONTAINS(result.out, "\"Graphics\" has entries for classes");
-  CHECK_CONTAINS(result.out, "\"Sized\" has nothing for this platform");
+  CHECK_CONTAINS(result.out, "\"Sized\" has entries for classes");
 }
 
 TEST("a device that does not fit the platform is an error") {

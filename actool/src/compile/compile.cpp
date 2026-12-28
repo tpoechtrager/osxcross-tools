@@ -13,6 +13,7 @@
 
 #include "compile/compile.h"
 
+#include <algorithm>
 #include <map>
 
 #include "common/base/platform/platform.h"
@@ -253,7 +254,11 @@ void compileCatalogs(const program::Options &options,
     if (compiler.colors.count(options.accentColor))
       compilation.partialPlist.set("NSAccentColorName",
                                    plist::makeString(options.accentColor));
-    else
+    else if (std::none_of(contents.sets.begin(), contents.sets.end(),
+                          [&options](const CatalogSet &set) {
+                            return set.type == resources::SET_COLOR &&
+                                   set.name == options.accentColor;
+                          }))
       report.notice(catalogs.front(),
                     "Accent color \xe2\x80\x98" +
                         util::escape(options.accentColor) +
