@@ -132,6 +132,12 @@ int run(const std::vector<std::string> &args, std::ostream &out,
     return fail(err, "Can't read input product archive \"" + options.input +
                          "\"");
 
+  // Apple's tool asks for the identity first, so its answer is not known.
+  if (!reader.find("Distribution") && !reader.find("PackageInfo"))
+    err << "productsign: warning: \"" << options.input
+        << "\" is a XAR archive but not a package: it has no Distribution "
+           "or PackageInfo file\n";
+
   if (hasStapledTicket(source))
     err << "productsign: warning: the stapled notarization ticket of the "
            "input is not kept; the signed package has to be notarized again\n";

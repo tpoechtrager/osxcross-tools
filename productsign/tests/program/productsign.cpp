@@ -235,7 +235,11 @@ TEST("a package is signed with an installer identity") {
       setup.args("Developer ID Installer: Test Org (TEAM123456)",
                  {"--timestamp=none"}));
   CHECK_EQ(result.status, 0);
+  // The test package has neither Distribution nor PackageInfo.
   CHECK_EQ(result.err,
+           "productsign: warning: \"" + setup.input +
+               "\" is a XAR archive but not a package: it has no "
+               "Distribution or PackageInfo file\n"
            "productsign: signing product with identity \"Developer ID "
            "Installer: Test Org (TEAM123456)\" from keychain " +
                setup.keychain + "\n"
@@ -403,6 +407,18 @@ TEST("a time-stamp service of the user, with http and https") {
     CHECK(hasTimestamp());
   }
 
+  {
+    harness::TestTSAServer server(tsa, "reply");
+    harness::WebServer proxy("proxy");
+    ut::ScopedEnv list("no_proxy", nullptr);
+    ut::ScopedEnv upperList("NO_PROXY", nullptr);
+    ut::ScopedEnv variable("http_proxy",
+                           ("127.0.0.1:" + proxy.getPort()).c_str());
+    CHECK_EQ(sign(server.getURL()).status, 0);
+    CHECK(hasTimestamp());
+    CHECK_CONTAINS(proxy.getRequest(), "POST " + server.getURL());
+  }
+
   if (tls::getBackends().empty()) {
     const harness::Result result = sign("https://localhost:1/ts");
     CHECK_EQ(result.status, 1);
@@ -445,6 +461,31 @@ TEST("a time-stamp service of the user, with http and https") {
     CHECK_EQ(sign(server.getURL("/ts")).status, 0);
     CHECK(hasTimestamp());
     CHECK_CONTAINS(server.getRequest(), "POST /ts HTTP/1.1\n");
+  }
+}
+
+TEST("a warning for a XAR archive that is not a package") {
+  Setup setup;
+  const std::vector<std::string> args =
+      setup.args("Developer ID Installer", {"--timestamp=none"});
+  const std::string warning =
+      "productsign: warning: \"" + setup.input +
+      "\" is a XAR archive but not a package: it has no Distribution or "
+      "PackageInfo file\n";
+  const harness::Result result = harness::runTool(args);
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, warning);
+
+  for (const char *name : {"Distribution", "PackageInfo"}) {
+    ut::Context context(name);
+    const std::string content = "<x/>";
+    REQUIRE(ut::writeFile(
+        setup.input,
+        harness::makeXar(harness::makeFileElement("1", name, 0, content),
+                         content)));
+    const harness::Result package = harness::runTool(args);
+    CHECK_EQ(package.status, 0);
+    CHECK(package.err.find("not a package") == std::string::npos);
   }
 }
 

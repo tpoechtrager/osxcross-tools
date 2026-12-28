@@ -12,7 +12,7 @@
 | Component packages | ✅ | |
 | Already signed packages | ✅ | The signature is replaced |
 | Stapled notarization ticket | ℹ️ | Dropped with a warning. It belongs to the old signature. |
-| Other XAR archives | ⚠️ | Signed like a package, **no message** |
+| Other XAR archives | ℹ️ | Signed like a package, with a warning.<br>What Apple's tool does with them is not known |
 | Damaged files in the package | ✅ | Refused |
 | Old packages that are directories | ❌ | Refused |
 
@@ -41,7 +41,7 @@
 | Timestamp of Apple | ✅ | By default for every certificate. Apple's man page names only *Developer ID*. |
 | Without timestamp (`--timestamp=none`) | ✅ | |
 | Other timestamp services (`--timestamp=<url>`) | ✅ | Extension, with `http://` or `https://`; DigiCert and Sectigo work |
-| Access through a proxy | ⚠️ | Only for `https`, with `https_proxy` (extension). `http_proxy` is ignored, **no message** |
+| Access through a proxy | ✅ | With `http_proxy` or `https_proxy` (extensions) |
 | Same result on every run | ✅ | With `SOURCE_DATE_EPOCH` (extension) and without a timestamp |
 
 ## Related steps
