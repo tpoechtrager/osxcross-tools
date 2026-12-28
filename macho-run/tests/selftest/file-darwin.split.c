@@ -1,12 +1,14 @@
 //--- file-darwin.c
 /* File calls that behave differently on Darwin and Linux: a bad path pointer, lseek with SEEK_HOLE and SEEK_DATA, link
-   and lchmod on a symbolic link, realpath, pathconf, ftruncate and fsync. The .expected file is the output on macOS 27. */
+   and lchmod on a symbolic link, realpath, pathconf, ftruncate, fsync, F_PREALLOCATE,
+   F_NOCACHE and mmap. The .expected file is the output on macOS 27. */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -20,6 +22,15 @@ static void resolve(const char* root, const char* path) {
   size_t n = strlen(root);
 
   printf("realpath %s: %s %s\n", path, r ? "found" : strerror(errno), strncmp(buf, root, n) ? buf : buf + n);
+}
+
+static void special(const char* what, int fd) {
+  fstore_t store = {F_ALLOCATEALL, F_PEOFPOSMODE, 0, 4096, 0};
+
+  printf("%s\n", what);
+  result("  F_PREALLOCATE", fcntl(fd, F_PREALLOCATE, &store));
+  result("  F_NOCACHE", fcntl(fd, F_NOCACHE, 1));
+  result("  mmap", mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, fd, 0) == MAP_FAILED ? -1 : 0);
 }
 
 int main(void) {
@@ -89,6 +100,9 @@ int main(void) {
   result("fsync pipe", fsync(ends[1]));
   result("F_FULLFSYNC /dev/null", fcntl(null, F_FULLFSYNC));
   result("F_FULLFSYNC pipe", fcntl(ends[1], F_FULLFSYNC));
+  special("/dev/null", null);
+  special("pipe", ends[1]);
+  special("directory", open("d", O_RDONLY));
 
   unlink("hardlink");
   unlink("symlink");
@@ -137,3 +151,15 @@ fsync /dev/null: 0
 fsync pipe: -1 Invalid argument
 F_FULLFSYNC /dev/null: -1 Operation not supported by device
 F_FULLFSYNC pipe: -1 Bad file descriptor
+/dev/null
+  F_PREALLOCATE: -1 Operation not supported
+  F_NOCACHE: 0 
+  mmap: -1 Operation not supported by device
+pipe
+  F_PREALLOCATE: -1 Bad file descriptor
+  F_NOCACHE: -1 Bad file descriptor
+  mmap: -1 Invalid argument
+directory
+  F_PREALLOCATE: -1 Bad file descriptor
+  F_NOCACHE: 0 
+  mmap: -1 Invalid argument

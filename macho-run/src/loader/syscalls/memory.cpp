@@ -161,6 +161,10 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
 
     mode &= O_ACCMODE;
 
+    if (S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode) || S_ISDIR(st.st_mode)) {
+      return -Invalid;
+    }
+
     if (mode == O_WRONLY || (shared && (prot & MEM_W) && mode != O_RDWR)) {
       return -Access;
     }

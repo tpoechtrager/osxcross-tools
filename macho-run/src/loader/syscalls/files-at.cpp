@@ -843,7 +843,7 @@ void Syscalls::preallocate(int fd, uint64_t store, bool& ok) {
   }
 
   if (!S_ISREG(st.st_mode)) {
-    return fail(S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode) ? EBADF : ENOTTY);
+    return fail(S_ISCHR(st.st_mode) || S_ISBLK(st.st_mode) ? ENOTSUP : EBADF);
   }
 
   if (s.mode != FromPhysicalEnd || s.offset || s.length < 0) {
@@ -1121,8 +1121,15 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
     case FRdAhead:
     case FNoCache:
     case FGlobalNoCache:
-    case FNoDirect:
+    case FNoDirect: {
+      struct stat st;
+
+      if (fstat(fd, &st) == 0 && (S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode))) {
+        return fail(EBADF); // no vnodes
+      }
+
       return;
+    }
 
     case FPreallocate:
       return preallocate(fd, (uint64_t)arg, ok);
