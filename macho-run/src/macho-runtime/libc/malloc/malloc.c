@@ -336,6 +336,10 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
   else
     i = heap_bin(n, &sz);
 
+  /* Before the lock: armv6 and armv7 divide with a function outside __mrunlibc, where a signal handler that allocates
+     may run. */
+  size_t most = h ? cache_batch(sz) : 0;
+
   mrun_lock(&heap_lock);
   b = n > HEAP_BIG ? heap_map(sz + sizeof *b) : heap_get(i, sz);
   if (b) {
@@ -345,8 +349,6 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
       heap_peak[0] = heap_large;
   }
   if (b && h) {
-    size_t most = cache_batch(sz);
-
     for (count = 1; count < most && (next = heap_pop(i, sz)); count++)
       last = more ? (last->next = next) : (more = next);
     for (c = heap_cur; count + cut < most && heap_cut(sz);)
