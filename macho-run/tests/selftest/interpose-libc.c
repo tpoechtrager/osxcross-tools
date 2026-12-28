@@ -53,11 +53,16 @@ int main(int argc, char** argv) {
   free(s);
 
   FILE* f = fopen(argv[0], "r");
+  if (!f)
+    return 2;
+/* The iOS 4.2 SDK has no getline. */
+#if !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) || __ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__ >= 40300
   char* line = 0;
   size_t cap = 0;
-  if (!f || getline(&line, &cap, f) < 0 || !lib_owned(line))
+  if (getline(&line, &cap, f) < 0 || !lib_owned(line))
     return 2;
   free(line);
+#endif
   fclose(f);
 
   char* r = realpath(".", 0);
