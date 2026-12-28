@@ -248,7 +248,7 @@ bool NativeCpu::commit(uint64_t addr, uint64_t size) {
       --it;
     }
 
-    while (it != regions.end() && (it->second.local || it->second.end <= a)) {
+    while (it != regions.end() && it->first < e && (it->second.local || it->second.end <= a)) {
       ++it;
     }
 
