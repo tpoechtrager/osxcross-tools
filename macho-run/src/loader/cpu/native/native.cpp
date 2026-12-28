@@ -640,6 +640,12 @@ void NativeCpu::launch() {
   mainChan.sock = sv[0];
 }
 
+static void cpuRelax() {
+#if defined(__x86_64__)
+  __builtin_ia32_pause();
+#endif
+}
+
 void NativeCpu::sendBlock(Chan& ch, bool go) {
   if (!go && ops.empty()) {
     return;
@@ -647,7 +653,7 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
 
   ch.running = go;
 
-  if (ch.direct && answerDirect(ch, go)) {
+  if (ch.direct && answerDirect(ch, go && ops.empty())) {
     return;
   }
 
@@ -669,14 +675,7 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
     uint64_t hdr[3] = {k, last && go ? 1u : 0u, real && k ? ++opSeq : 0};
     memcpy(msg.data(), hdr, 24);
 
-    for (int s = 0; s < slots->nregs; s++) {
-      if (slots->wsize == 8) {
-        memcpy(&msg[24 + s * 8], &ch.regs[s], 8);
-      } else {
-        uint32_t v = (uint32_t)ch.regs[s];
-        memcpy(&msg[24 + s * 4], &v, 4);
-      }
-    }
+    storeBlock(&msg[24], ch.regs);
 
     std::vector<int> fds;
 
@@ -749,12 +748,6 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
   } while (i < pending.size());
 }
 
-static void cpuRelax() {
-#if defined(__x86_64__)
-  __builtin_ia32_pause();
-#endif
-}
-
 // Polls of a channel before the loader sleeps in poll(). On an x86_64 PC a wake-up costs about 57 us and the
 // polls save it. On the aarch64 phone (Dimensity 9000) they only cost: compiling hello.cpp took 1.33 s without and
 // 1.53 s with 200 polls, so only x86_64 polls. None with one CPU either, where the helper cannot run during them.
@@ -771,6 +764,47 @@ static int spinTries() {
   return tries;
 }
 
+// Most calls hold the lock for a few microseconds, and to sleep and wake up takes several times that. So the thread first
+// tries again for a while, where the loader polls at all.
+void NativeCpu::takeLock(std::unique_lock<std::mutex>& l) {
+  for (int i = 0; i < spinTries(); i++) {
+    if (l.try_lock()) {
+      return;
+    }
+
+    for (int j = 0; j < 8; j++) {
+      cpuRelax();
+    }
+  }
+
+  l.lock();
+}
+
+// Continues the program after a trap and gives up the lock. An answer without operations needs no order among the
+// threads, so it is sent without the lock: the system call that wakes the program takes most of the time.
+void NativeCpu::answer(Chan& ch, std::unique_lock<std::mutex>& l) {
+  if (!ops.empty()) {
+    sendBlock(ch);
+    l.unlock();
+    return;
+  }
+
+  ch.running = true;
+  l.unlock();
+
+  if (!ch.direct || !answerDirect(ch, true)) {
+    sendRegs(ch);
+  }
+}
+
+void NativeCpu::sendRegs(Chan& ch) {
+  const uint64_t hdr[3] = {0, 1, 0};
+  std::vector<uint8_t> msg(sizeof hdr + (size_t)slots->nregs * slots->wsize);
+  memcpy(msg.data(), hdr, sizeof hdr);
+  storeBlock(&msg[sizeof hdr], ch.regs);
+  send(ch.sock, msg.data(), msg.size(), MSG_NOSIGNAL); // an error: the next receive reports how the helper ended
+}
+
 // The program can change its record at any time: only this copy of the registers counts.
 void NativeCpu::takeDirect(Chan& ch) {
   const DirectAsk* a = directAsk(ch);
@@ -784,11 +818,11 @@ void NativeCpu::takeDirect(Chan& ch) {
   ch.direct = true;
 }
 
-bool NativeCpu::answerDirect(Chan& ch, bool go) {
+bool NativeCpu::answerDirect(Chan& ch, bool last) {
   DirectAnswer* a = directAnswer(ch);
   ch.direct = false;
 
-  if (go && ops.empty()) {
+  if (last) {
     const uint64_t result = ch.regs[slots->ret];
     ch.asked[slots->ret] = result;
 
@@ -908,6 +942,17 @@ void NativeCpu::loadBlock(std::vector<uint64_t>& regs, const uint8_t* p) const {
       uint32_t v;
       memcpy(&v, p + s * 4, 4);
       regs[s] = v;
+    }
+  }
+}
+
+void NativeCpu::storeBlock(uint8_t* p, const std::vector<uint64_t>& regs) const {
+  for (int s = 0; s < slots->nregs; s++) {
+    if (slots->wsize == 8) {
+      memcpy(p + s * 8, &regs[s], 8);
+    } else {
+      uint32_t v = (uint32_t)regs[s];
+      memcpy(p + s * 4, &v, 4);
     }
   }
 }
@@ -1052,7 +1097,7 @@ void NativeCpu::hostWait(bool begin) {
   if (begin) {
     tlk->unlock();
   } else {
-    tlk->lock();
+    takeLock(*tlk);
   }
 }
 
@@ -1266,9 +1311,12 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
     uint64_t kind = 0;
     const double deadline = limitOf(ch);
 
-    l.unlock();
+    if (l.owns_lock()) {
+      l.unlock();
+    }
+
     RecvResult rr = recvBlock(ch, deadline, kind, true);
-    l.lock();
+    takeLock(l);
 
     if (ended) {
       return;
@@ -1299,7 +1347,7 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
     ch.started = true;
 
     if (kind == TrapFault && syncMemory()) { // another thread of the parent of a vfork may have mapped the address
-      sendBlock(ch);
+      answer(ch, l);
       continue;
     }
 
@@ -1312,7 +1360,7 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
 
     try {
       if (kind == TrapFault && fixFault(ch)) {
-        sendBlock(ch);
+        answer(ch, l);
         continue;
       }
 
@@ -1351,7 +1399,7 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
     // Only the thread itself changes its mask, in a system call or when it takes a signal, so this is the one place
     // where the copy of the mask has to follow.
     record(ch)->mask = handler->signalMask();
-    sendBlock(ch);
+    answer(ch, l);
   }
 }
 

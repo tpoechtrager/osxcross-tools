@@ -421,6 +421,7 @@ private:
   void setStop(Chan& c);
   bool waitStopped(Chan& c);
   void dropEnded();
+  void takeLock(std::unique_lock<std::mutex>& l);
   void park(Chan& c, std::unique_lock<std::mutex>& l);
   void threadEnded(Chan& c);
   void wakeAll();
@@ -571,11 +572,14 @@ private:
 
   // The pending mapping changes, then the registers: the helper continues the program unless GO is false.
   void sendBlock(Chan& c, bool go = true);
+  void answer(Chan& c, std::unique_lock<std::mutex>& l);
+  void sendRegs(Chan& c); // the lock is not held
   bool applyOps(Chan& ch, const Vfork& v);
 
   std::vector<uint64_t> stateOf(const std::vector<uint64_t>& regs) const;
   void changeState(std::vector<uint64_t>& regs, const std::vector<uint64_t>& v) const;
   void loadBlock(std::vector<uint64_t>& regs, const uint8_t* p) const;
+  void storeBlock(uint8_t* p, const std::vector<uint64_t>& regs) const;
 
   enum RecvResult { Received, TimedOut, Eof };
 
@@ -583,8 +587,9 @@ private:
   // without the socket.
   RecvResult recvBlock(Chan& c, double deadline, uint64_t& kind, bool direct = false);
   void takeDirect(Chan& c);
-  // Ends the exchange of a direct call without the socket if only its result is new.
-  bool answerDirect(Chan& c, bool go);
+  // Ends the exchange of a direct call without the socket if only its result is new. LAST: no operations or messages
+  // follow. The lock need not be held.
+  bool answerDirect(Chan& c, bool last);
 
   Fault faultOf(const Chan& c);
   Fail helperFailure();
