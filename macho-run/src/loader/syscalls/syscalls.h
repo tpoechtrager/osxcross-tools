@@ -94,6 +94,8 @@ private:
     ino_t ino;
   };
 
+  // A private mapping up to this size keeps its contents when the program itself changes the file.
+  static const uint64_t KeptMax = 1 << 20;
   std::map<uint64_t, PrivateMap> privateMaps; // those of Memory::mapPrivateFile, by start
   std::map<uint64_t, uint64_t> shmMaps; // the sizes of the attached System V segments, by address
   std::map<uint64_t, int> shmIds;       // and their ids
@@ -160,6 +162,8 @@ private:
   void forgetFileMaps(uint64_t a, uint64_t e);
   bool fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly);
   void beforeCut(const struct stat& st, uint64_t size);
+  void beforeWriting(const struct stat& st);
+  bool mayWrite(const struct stat& st) const;
   bool mapPrivate(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes);
   // vm-region.cpp: the address space as the Mach VM calls of Darwin see it
   uint64_t darwinMax();

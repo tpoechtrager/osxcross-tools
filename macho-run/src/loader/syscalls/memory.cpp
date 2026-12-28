@@ -1,4 +1,5 @@
 #include "core/machine.h"
+#include <algorithm>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -268,17 +269,56 @@ void Syscalls::beforeCut(const struct stat& st, uint64_t size) {
   }
 }
 
+// The program is about to open the file ST for writing. Larger mappings follow the file, see mapPrivate.
+void Syscalls::beforeWriting(const struct stat& st) {
+  for (auto it = privateMaps.begin(); it != privateMaps.end();) {
+    if (it->second.ino == st.st_ino && it->second.dev == st.st_dev && it->second.end - it->first <= KeptMax) {
+      machine.mem().keepContents(it->first, it->second.end - it->first);
+      it = privateMaps.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+// Whether the program can write to the file ST now. With many descriptors, it does not look at them all.
+bool Syscalls::mayWrite(const struct stat& st) const {
+  const size_t LookMax = 100;
+
+  if (files.size() > LookMax) {
+    return true;
+  }
+
+  for (const auto& f : fileMaps) {
+    if (f.second.writable) {
+      return true;
+    }
+  }
+
+  auto writes = [&](int fd) {
+    struct stat other;
+    int mode = fcntl(fd, F_GETFL);
+    return mode >= 0 && (mode & O_ACCMODE) != O_RDONLY && fstat(fd, &other) == 0 && other.st_ino == st.st_ino &&
+           other.st_dev == st.st_dev;
+  };
+
+  return writes(0) || writes(1) || writes(2) || std::any_of(files.begin(), files.end(), writes);
+}
+
 // mmap(MAP_PRIVATE) of a file with FILEBYTES bytes from OFF on.
 bool Syscalls::mapPrivate(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes) {
-  // On macOS, changes of the file after the mmap do not show. That needs a copy of the file, which a small one gets.
-  const uint64_t CopyMax = 1 << 20;
+  // On macOS, changes of the file after the mmap do not show. That needs a copy of the file. A small file gets it now,
+  // one up to KeptMax when the program opens the file for writing. Copying them all at once would be slow for a
+  // linker, which maps thousands of object files.
+  const uint64_t CopyMax = 16 << 10;
   Memory& m = machine.mem();
+  struct stat st;
+  const bool known = fstat(fd, &st) == 0;
+  const bool follow = filebytes > KeptMax || (filebytes > CopyMax && !(prot & MEM_W) && known && !mayWrite(st));
 
   // Not for code: the file system may be mounted with noexec.
-  if (filebytes > CopyMax && !(prot & MEM_X) && m.mapPrivateFile(addr, size, prot, fd, off)) {
-    struct stat st;
-
-    if (fstat(fd, &st) == 0) {
+  if (follow && !(prot & MEM_X) && m.mapPrivateFile(addr, size, prot, fd, off)) {
+    if (known) {
       privateMaps[addr] = {addr + size, st.st_dev, st.st_ino};
     }
 

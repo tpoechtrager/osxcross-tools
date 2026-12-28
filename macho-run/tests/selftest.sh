@@ -584,6 +584,7 @@ fault-border fault-border 0
 protected-buffers protected-buffers 0
 file-ends file-ends 0
 private-file private-file 0
+private-file-kept private-file-kept 0
 code-again code-again 0
 many-mappings many-mappings 0 -- --timeout 120
 host-mappings host-mappings 0 -- --timeout 120"

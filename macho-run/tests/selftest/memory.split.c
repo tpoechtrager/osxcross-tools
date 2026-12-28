@@ -857,6 +857,142 @@ shared, after it: -1 -1 0
 shared, protected: 0 0 -1 msync: 0 munmap: 0
 empty: -1 0 0 0
 read only: 1 -1 3 2 -1 -14
+//--- private-file-kept.c
+// A private mapping keeps the contents of a file up to 1 MB when the program changes the file in one of these ways.
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+static char name[] = "/tmp/private-file-kept-XXXXXX";
+static size_t size;
+
+static void fill(int fd, char v) {
+  char* data = malloc(size);
+  memset(data, v, size);
+  pwrite(fd, data, size, 0);
+  free(data);
+}
+
+static char* map(int fd) {
+  char* m = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+
+  if (m == MAP_FAILED) {
+    perror("mmap");
+    exit(1);
+  }
+
+  return m;
+}
+
+static void check(const char* what, char* m) {
+  size_t kept = 0;
+
+  for (size_t i = 0; i < size; i += 512) {
+    kept += m[i] == 1;
+  }
+
+  printf("%zu KB, %s: %s\n", size >> 10, what, kept == (size + 511) / 512 ? "kept" : "changed");
+  munmap(m, size);
+}
+
+// A new file with ones, open for reading only.
+static int start(void) {
+  int fd = open(name, O_RDWR | O_CREAT | O_TRUNC, 0600);
+  fill(fd, 1);
+  close(fd);
+  return open(name, O_RDONLY);
+}
+
+int main(void) {
+  static const size_t sizes[] = {40 << 10, 300 << 10, 1000 << 10};
+  close(mkstemp(name));
+
+  for (int i = 0; i < 3; i++) {
+    size = sizes[i];
+    int fd = start(), out;
+    char* m = map(fd);
+    out = open(name, O_WRONLY);
+    fill(out, 2);
+    check("opened for writing after the mmap", m);
+    close(out);
+    close(fd);
+
+    fd = start();
+    out = open(name, O_RDWR);
+    m = map(fd);
+    fill(out, 2);
+    check("open for writing before the mmap", m);
+    close(out);
+    close(fd);
+
+    fd = start();
+    out = open(name, O_RDWR);
+    m = map(out);
+    fill(out, 2);
+    check("the same descriptor", m);
+    close(out);
+    close(fd);
+
+    fd = start();
+    out = open(name, O_RDWR);
+    char* shared = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, out, 0);
+    close(out);
+    m = map(fd);
+    m[0] == 1 ? (void)0 : (void)puts("wrong contents");
+    memset(shared, 2, size);
+    check("a shared mapping", m);
+    munmap(shared, size);
+    close(fd);
+
+    fd = start();
+    m = map(fd);
+    out = open(name, O_WRONLY | O_TRUNC);
+    check("O_TRUNC", m);
+    close(out);
+    close(fd);
+
+    fd = start();
+    m = map(fd);
+    truncate(name, 100);
+    check("truncate", m);
+    close(fd);
+
+    fd = start();
+    m = map(fd);
+    close(fd);
+    unlink(name);
+    close(start());
+    check("another file with the name", m);
+  }
+
+  unlink(name);
+  return 0;
+}
+//--- private-file-kept.expected
+40 KB, opened for writing after the mmap: kept
+40 KB, open for writing before the mmap: kept
+40 KB, the same descriptor: kept
+40 KB, a shared mapping: kept
+40 KB, O_TRUNC: kept
+40 KB, truncate: kept
+40 KB, another file with the name: kept
+300 KB, opened for writing after the mmap: kept
+300 KB, open for writing before the mmap: kept
+300 KB, the same descriptor: kept
+300 KB, a shared mapping: kept
+300 KB, O_TRUNC: kept
+300 KB, truncate: kept
+300 KB, another file with the name: kept
+1000 KB, opened for writing after the mmap: kept
+1000 KB, open for writing before the mmap: kept
+1000 KB, the same descriptor: kept
+1000 KB, a shared mapping: kept
+1000 KB, O_TRUNC: kept
+1000 KB, truncate: kept
+1000 KB, another file with the name: kept
 //--- private-file.c
 // A private mapping of a large file: only the pages that are used are read, and only those that are written are copied.
 #include <errno.h>

@@ -64,9 +64,10 @@ a function the runtime lacks does not start, and the message names the function.
 ## Memory
 
 - `mmap` ignores the address hint, except with `MAP_FIXED`.
-- A private mapping of a file above 1 MB shows changes of the file in pages that the program has not written.  
+- A private mapping of a file above 16 KB shows changes of the file in pages that the program has not written.  
   On macOS, it keeps the contents from the time of the `mmap`. When another process cuts the file,  
-  the program gets `SIGBUS` for the pages that are gone.
+  the program gets `SIGBUS` for the pages that are gone. A mapping up to 1 MB keeps its contents  
+  if the program itself changes the file, or if the mapping was writable from the start.
 - Memory can be writable and executable at the same time. `MAP_JIT` has no effect.
 - A system call can write into a read-only page of the program. On macOS, it fails with `EFAULT`.
 - `mlock` and `minherit` have no effect.

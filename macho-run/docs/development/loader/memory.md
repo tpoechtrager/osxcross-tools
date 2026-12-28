@@ -95,9 +95,11 @@ so that new pages of the file appear by themselves.
 - **The last page:** macOS shows zeros behind the end of the file up to the next page border.  
   A page of an `arm64` program has 16 KB, but one of the host often has 4 KB. `Memory::coverTail` maps zeros over  
   the pages of the host in between, and `checkTails` removes them when the file has grown.
-- **`MAP_PRIVATE`:** the program gets a copy of a file up to 1 MB. A larger one is mapped,  
-  and a page is copied when something writes to it. Before the program itself cuts the file, `keepContents` copies  
-  the rest.
+- **`MAP_PRIVATE`:** the program gets a copy of a file up to 16 KB. A larger one is mapped,  
+  and a page is copied when something writes to it.  
+  Before the program itself cuts the file, `keepContents` copies the rest.  
+  A mapping up to 1 MB is also copied when the program opens the file for writing (`beforeWriting`),  
+  and at once if the program can already write to the file or if the mapping is writable.
 
 Unicorn cannot leave an access that raises `SIGBUS`, so it only gets the pages that the file has.  
 If another process cuts the file later, the access goes on with zeros. The program gets the signal a few  

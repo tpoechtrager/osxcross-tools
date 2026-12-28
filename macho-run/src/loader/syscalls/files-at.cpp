@@ -333,8 +333,14 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
         return (int)g;
       }
     } else {
-      if (hf & O_TRUNC && !privateMaps.empty() && fstatat(dirfd, path, &st, 0) == 0) {
-        beforeCut(st, 0);
+      const bool changes = (hf & O_ACCMODE) != O_RDONLY || (hf & O_TRUNC);
+
+      if (changes && !privateMaps.empty() && fstatat(dirfd, path, &st, 0) == 0) {
+        beforeWriting(st);
+
+        if (hf & O_TRUNC) {
+          beforeCut(st, 0);
+        }
       }
 
       // Other opens can block too, on a slow file system.
