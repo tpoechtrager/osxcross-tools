@@ -7,6 +7,11 @@ std::string hostPath(const std::string& path);
 // The file to read for PATH, a result of hostPath. /etc/ssl/cert.pem has the root certificates on macOS; distributions keep
 // them under other names. A call that writes, removes or renames must not get those.
 std::string hostPathToRead(const std::string& path);
+// /System/Library/Frameworks exists on every Mac, and programs look for it. DIR stands in for it from now on, unless the
+// host has the directory.
+extern const char* const FRAMEWORKS_PATH;
+void provideFrameworksDirectory(const std::string& dir);
+bool isFrameworksPath(const std::string& path);
 std::string abspath(const std::string& p); // like Python's os.path.abspath
 std::string dirnameOf(const std::string& p);
 

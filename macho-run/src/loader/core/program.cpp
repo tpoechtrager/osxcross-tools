@@ -2,6 +2,7 @@
 #include "core/cpu-features.h"
 #include "core/runtime-choice.h"
 #include "support/color.h"
+#include "support/path.h"
 #include "syscalls/system-version.h"
 #include "../../macho-runtime/include/mrun-sysinfo.h"
 #include "../../macho-runtime/include/mrun-interface.h"
@@ -165,6 +166,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
 
   if (forMacOS(d)) {
     provideSystemVersion(a.osVersion ? a.osVersion : MRUN_MACOS_VERSION);
+    provideFrameworksDirectory(g_rt_dir + "/" + runtimeVariant(d, *ai, nullptr));
   }
 
   char resolved[PATH_MAX];

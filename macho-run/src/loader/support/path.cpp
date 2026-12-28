@@ -34,7 +34,25 @@ std::string hostPath(const std::string& path) {
   return p;
 }
 
+const char* const FRAMEWORKS_PATH = "/System/Library/Frameworks";
+static std::string g_frameworks;
+
+void provideFrameworksDirectory(const std::string& dir) {
+  if (access(FRAMEWORKS_PATH, F_OK) != 0 && access(dir.c_str(), F_OK) == 0) {
+    g_frameworks = dir;
+  }
+}
+
+bool isFrameworksPath(const std::string& path) {
+  return !g_frameworks.empty() && path[0] == '/' && path.find("Frameworks") != std::string::npos &&
+         abspath(path) == FRAMEWORKS_PATH;
+}
+
 std::string hostPathToRead(const std::string& path) {
+  if (isFrameworksPath(path)) {
+    return g_frameworks;
+  }
+
   if (path == "/etc/ssl/cert.pem" && access(path.c_str(), F_OK) != 0) {
     for (const char* file : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt"}) {
       if (access(file, F_OK) == 0) {

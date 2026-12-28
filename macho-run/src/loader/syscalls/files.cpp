@@ -296,6 +296,8 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         path = buf;
       } else if (query == FileInfo::Realpath && isSystemVersionPath(m.path(r0).c_str())) {
         path = SYSTEM_VERSION_PATH;
+      } else if (query == FileInfo::Realpath && isFrameworksPath(m.path(r0))) {
+        path = FRAMEWORKS_PATH;
       } else if (query == FileInfo::ExecutablePath && !machine.executablePath.empty()) {
         path = machine.executablePath;
       } else {

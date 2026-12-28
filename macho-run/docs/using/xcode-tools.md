@@ -96,8 +96,7 @@ The `arm64` slices of
 both toolchains run natively if the host CPU supports `arm64`, and with Unicorn on any host.
 
 **Matching command output:** Of 1168 command lines, 1151 give the same result on the PC as on an Intel Mac.  
-The differences in the other 17 can all be explained: Linux has no `/System/Library/Frameworks/`, for
-example, so `ld-classic` warns about the missing directory.
+The differences in the other 17 can all be explained.
 
 ## Speed
 

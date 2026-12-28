@@ -1,6 +1,6 @@
 /* /System/Library/CoreServices/SystemVersion.plist, which the loader provides to macOS programs: it has the version of
    kern.osproductversion, is read-only and works with every way of reading a file, also in a child process. Other
-   platforms have no such file from the loader. */
+   platforms have no such file from the loader. /System/Library/Frameworks exists as well. */
 #include <TargetConditionals.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -75,6 +75,11 @@ static int check(const char* self) {
   CHECK(open(PATH, O_RDONLY | O_DIRECTORY) == -1 && errno == ENOTDIR);
   CHECK(realpath(PATH, resolved) && !strcmp(resolved, PATH));
   CHECK(readlink(PATH, resolved, sizeof resolved) == -1 && errno == EINVAL);
+
+  /* the directory of the frameworks */
+  CHECK(!stat("/System/Library/Frameworks/", &st2) && S_ISDIR(st2.st_mode) && !access("/System/Library/Frameworks", R_OK));
+  CHECK(realpath("/System/Library/Frameworks", resolved) && !strcmp(resolved, "/System/Library/Frameworks"));
+  CHECK(stat("/System/Library/Frameworks/None.framework", &st2) == -1 && errno == ENOENT);
 
   /* read-only */
   CHECK(!access(PATH, F_OK) && !access(PATH, R_OK) && !faccessat(AT_FDCWD, PATH, R_OK, 0));

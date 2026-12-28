@@ -48,6 +48,9 @@ The version appears in several places, which all have to agree:
 [system-version.cpp](../../../src/loader/syscalls/system-version.cpp) creates the plist for macOS programs.  
 The file only exists for functions that open exactly this path. It does not appear in a directory listing.
 
+`/System/Library/Frameworks` exists as well if a program asks for exactly this path, because `ld` warns without it.  
+It is the directory of the runtime, so a listing shows the files there.
+
 The default is `MRUN_MACOS_VERSION` in `mrun-sysinfo.h`.
 
 ## Processes and threads
