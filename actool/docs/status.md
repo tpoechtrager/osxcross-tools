@@ -12,7 +12,7 @@
 | Symbol sets, stickers, stacks, `.icon` | ❌ | |
 | `--accent-color`, partial `Info.plist`, dependency file | ✅ | |
 | Messages as `xml1` and as text | ✅ | own texts where Apple's were not measured |
-| Asset symbols (`--generate-swift-asset-symbols`, Objective-C, index) | ✅ | files as Apple's actool 27.3 writes them for the measured names; [differences](../README.md) where its files do not compile |
+| Asset symbols (`--generate-swift-asset-symbols`, Objective-C, index) | ✅ | files as Apple's actool 27.3 writes them for the measured names; [differences](differences.md#asset-symbols) where its files do not compile |
 | Loading the result on Apple's systems | ⚠️ | colors, images, slices and data on macOS 27; iOS not checked |
 
 ## Hosts
