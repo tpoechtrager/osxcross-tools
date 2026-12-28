@@ -70,7 +70,8 @@ Tables about your project come first. Check [settings](#build-settings) and [opt
 | Aggregate target | ✅ | |
 | App extension, ExtensionKit extension, XPC service | ✅ | |
 | System, driver and kernel extension | ❌ | The build stops with an error |
-| watchOS 2 watch app, iMessage app, App Clip | ❌ | The same |
+| App Clip | ⚠️ | iOS only<br>Build and archive work, export does not |
+| watchOS 2 watch app, iMessage app | ❌ | The build stops with an error |
 | Unit test bundle | ⚠️ | Built, not run. Needs `XCTest.framework`, which is not in the SDK; give it with `FRAMEWORK_SEARCH_PATHS`. |
 | UI test bundle | ❌ | The build stops with an error |
 | External build system (legacy target) | ✅ | The command runs, also for `clean` |
@@ -164,7 +165,7 @@ Each platform needs its SDK, which `xcrun` must find.
 | `ENABLE_DEBUG_DYLIB` | ❌ | The executable is built as with `NO`, with a warning |
 | `TOOLCHAINS` | ❌ | The build runs the tools that `xcrun` finds, with a warning |
 | `CLANG_ANALYZER_*`, `CLANG_STATIC_ANALYZER_MODE*` | ✅ | |
-| `ASSETCATALOG_*` | ⚠️ | For compiling the catalogs `ASSETCATALOG_COMPILER_APPICON_NAME`, `..._ALTERNATE_APPICON_NAMES`, `..._INCLUDE_ALL_APPICON_ASSETS`, `..._GLOBAL_ACCENT_COLOR_NAME`, `..._COMPRESS_PNGS`, `..._INCLUDE_INFOPLIST_LOCALIZATIONS` and `ASSETCATALOG_OTHER_FLAGS`. For asset symbols `ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS`, `..._GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`, `..._GENERATE_ASSET_SYMBOL_FRAMEWORKS` and `..._BUNDLE_IDENTIFIER` |
+| `ASSETCATALOG_*` | ⚠️ | For compiling the catalogs `ASSETCATALOG_COMPILER_APPICON_NAME`, `..._STANDALONE_ICON_BEHAVIOR`, `..._ALTERNATE_APPICON_NAMES`, `..._INCLUDE_ALL_APPICON_ASSETS`, `..._GLOBAL_ACCENT_COLOR_NAME`, `..._COMPRESS_PNGS`, `..._INCLUDE_INFOPLIST_LOCALIZATIONS` and `ASSETCATALOG_OTHER_FLAGS`. For asset symbols `ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS`, `..._GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`, `..._GENERATE_ASSET_SYMBOL_FRAMEWORKS` and `..._BUNDLE_IDENTIFIER` |
 | `ENABLE_ON_DEMAND_RESOURCES`, `MERGED_BINARY_TYPE` | ❌ | No effect |
 | `ENABLE_USER_SCRIPT_SANDBOXING` | ❌ | Scripts run without a sandbox |
 

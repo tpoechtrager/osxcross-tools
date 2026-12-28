@@ -67,6 +67,10 @@ bool isSupportedProductType(const std::string &productType);
 // True for the product types of apps.
 bool isApplication(const std::string &productType);
 
+// The entitlement that every program of the product type has, with the
+// value true, or nullptr.
+const char *getDefaultEntitlement(const std::string &productType);
+
 // The platform that the settings are for: the one of PLATFORM_NAME, or Mac
 // Catalyst.
 const sdk::Platform *getPlatform(const settings::Table &table);

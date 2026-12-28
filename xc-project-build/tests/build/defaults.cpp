@@ -152,6 +152,23 @@ TEST("applications and bundles") {
   CHECK_EQ(table.get("SKIP_INSTALL"), "NO");
 }
 
+TEST("an App Clip is an app with settings of its own") {
+  const char *const type =
+      "com.apple.product-type.application.on-demand-install-capable";
+  const settings::Table table = makeTable(type, "iphoneos");
+  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "Thing.app");
+  CHECK_EQ(table.get("MACH_O_TYPE"), "mh_execute");
+  CHECK_EQ(table.get("SKIP_INSTALL"), "YES");
+  CHECK_EQ(table.get("PRODUCT_SPECIFIC_LDFLAGS"), "-framework AppClip");
+  CHECK_EQ(table.get("ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR"),
+           "none");
+  CHECK_EQ(table.get("SUPPORTS_ON_DEMAND_RESOURCES"), "NO");
+  CHECK_EQ(table.get("SUPPORTS_MACCATALYST"), "NO");
+  CHECK(build::isApplication(type));
+  CHECK_EQ(std::string(build::getDefaultEntitlement(type)),
+           "com.apple.developer.on-demand-install-capable");
+}
+
 TEST("only bundles of device platforms are shallow") {
   const char *app = "com.apple.product-type.application";
   const char *tool = "com.apple.product-type.tool";

@@ -250,6 +250,8 @@ struct ProductType {
   unsigned traits; // ProductTrait
   const Default *own;
   size_t ownCount;
+  // An entitlement that every program of the type has, or nullptr.
+  const char *entitlement;
 };
 
 const Default ToolDefaults[] = {
@@ -341,6 +343,15 @@ const Default ApplicationDefaults[] = {
     {"INSTALL_PATH", "$(LOCAL_APPS_DIR)"},
 };
 
+// An app with these settings of its own is an App Clip.
+const Default AppClipDefaults[] = {
+    {"SKIP_INSTALL", "YES"},
+    {"PRODUCT_SPECIFIC_LDFLAGS", "-framework AppClip"},
+    {"ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR", "none"},
+    {"ENABLE_ON_DEMAND_RESOURCES", "NO"},
+    {"SUPPORTS_ON_DEMAND_RESOURCES", "NO"},
+};
+
 const Default BundleDefaults[] = {
     {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_bundle"},
@@ -420,31 +431,39 @@ const Default BundleFolderDefaults[] = {
 };
 
 #define DEFAULTS(array) array, sizeof(array) / sizeof(array[0])
+#define NO_DEFAULTS nullptr, 0
 
 const ProductType ProductTypes[] = {
-    {"com.apple.product-type.tool", 0, DEFAULTS(ToolDefaults)},
+    {"com.apple.product-type.tool", 0, DEFAULTS(ToolDefaults), nullptr},
     {"com.apple.product-type.library.static", 0,
-     DEFAULTS(StaticLibraryDefaults)},
-    {"com.apple.product-type.objfile", 0, DEFAULTS(ObjectFileDefaults)},
+     DEFAULTS(StaticLibraryDefaults), nullptr},
+    {"com.apple.product-type.objfile", 0, DEFAULTS(ObjectFileDefaults),
+     nullptr},
     {"com.apple.product-type.library.dynamic", DYLIB,
-     DEFAULTS(DynamicLibraryDefaults)},
+     DEFAULTS(DynamicLibraryDefaults), nullptr},
     {"com.apple.product-type.framework", WRAPPER | FRAMEWORK | DYLIB,
-     DEFAULTS(FrameworkDefaults)},
+     DEFAULTS(FrameworkDefaults), nullptr},
     {"com.apple.product-type.framework.static", WRAPPER | FRAMEWORK,
-     DEFAULTS(StaticFrameworkDefaults)},
-    {"com.apple.product-type.application", WRAPPER | APPLICATION | NO_CATALYST,
-     DEFAULTS(ApplicationDefaults)},
-    {"com.apple.product-type.bundle", WRAPPER, DEFAULTS(BundleDefaults)},
+     DEFAULTS(StaticFrameworkDefaults), nullptr},
+    {"com.apple.product-type.application",
+     WRAPPER | APPLICATION | NO_CATALYST,
+     NO_DEFAULTS, nullptr},
+    {"com.apple.product-type.application.on-demand-install-capable",
+     WRAPPER | APPLICATION | NO_CATALYST, DEFAULTS(AppClipDefaults),
+     "com.apple.developer.on-demand-install-capable"},
+    {"com.apple.product-type.bundle", WRAPPER, DEFAULTS(BundleDefaults),
+     nullptr},
     {"com.apple.product-type.app-extension", WRAPPER | NO_CATALYST,
-     DEFAULTS(AppExtensionDefaults)},
+     DEFAULTS(AppExtensionDefaults), nullptr},
     {"com.apple.product-type.extensionkit-extension", WRAPPER | NO_CATALYST,
-     DEFAULTS(ExtensionKitDefaults)},
+     DEFAULTS(ExtensionKitDefaults), nullptr},
     {"com.apple.product-type.xpc-service", WRAPPER,
-     DEFAULTS(XPCServiceDefaults)},
-    {UnitTestProductType, WRAPPER, DEFAULTS(UnitTestDefaults)},
+     DEFAULTS(XPCServiceDefaults), nullptr},
+    {UnitTestProductType, WRAPPER, DEFAULTS(UnitTestDefaults), nullptr},
 };
 
 #undef DEFAULTS
+#undef NO_DEFAULTS
 
 template <size_t count>
 void pushAll(const Default (&defaults)[count], settings::Table &table) {
@@ -524,6 +543,11 @@ bool isApplication(const std::string &productType) {
   return type && (type->traits & APPLICATION);
 }
 
+const char *getDefaultEntitlement(const std::string &productType) {
+  const ProductType *type = findProductType(productType);
+  return type ? type->entitlement : nullptr;
+}
+
 bool supportsCatalystByDefault(const std::string &productType) {
   const ProductType *type = findProductType(productType);
   return type && !(type->traits & NO_CATALYST);
@@ -563,6 +587,9 @@ void pushProductTypeDefaults(const std::string &productType,
       if (type->traits & FRAMEWORK)
         pushAll(FrameworkLayoutDefaults, table);
     }
+
+    if (type->traits & APPLICATION)
+      pushAll(ApplicationDefaults, table);
 
     if (type->traits & DYLIB)
       pushAll(DylibDefaults, table);

@@ -338,6 +338,26 @@ TEST("the entitlements of libraries, apps and frameworks") {
   CHECK_NOT_CONTAINS(join(sign->command), "--entitlements");
 }
 
+// Xcode 27.3 adds the entitlement of the product type to an App Clip, also
+// without CODE_SIGN_INJECT_BASE_ENTITLEMENTS.
+TEST("the entitlements of an App Clip") {
+  for (const char *inject : {"YES", "NO"}) {
+    Planned clip;
+    makePlan("app-clip", "Clip",
+             {{"SDKROOT", "iphoneos"},
+              {"CODE_SIGN_INJECT_BASE_ENTITLEMENTS", inject}},
+             clip);
+    const plan::Step *step = findStep(clip.steps, "ProcessProductPackaging");
+    REQUIRE(step);
+    CHECK_CONTAINS(step->content,
+                   "<key>com.apple.developer.on-demand-install-capable</key>"
+                   "\n\t<true/>");
+    CHECK_CONTAINS(step->content,
+                   "<key>com.apple.developer.parent-application-identifiers"
+                   "</key>");
+  }
+}
+
 TEST("inputs and outputs of the steps") {
   Planned p;
   makePlan("tool", "tool", {{"ARCHS", "x86_64"}}, p);

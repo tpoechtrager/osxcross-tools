@@ -4041,6 +4041,7 @@ struct Planner {
         value.set("keychain-access-groups", groups);
       }
 
+      addTypeEntitlement(value);
       return value;
     }
 
@@ -4048,6 +4049,7 @@ struct Planner {
       return value;
 
     value = source;
+    addTypeEntitlement(value);
 
     if (addIdentifier)
       value.set("com.apple.application-identifier",
@@ -4065,6 +4067,16 @@ struct Planner {
 
     addCapabilities(value);
     return value;
+  }
+
+  // The product types of some apps have an entitlement of their own, which
+  // does not depend on CODE_SIGN_INJECT_BASE_ENTITLEMENTS.
+  void addTypeEntitlement(plist::Value &value) const {
+    const char *const key =
+        build::getDefaultEntitlement(table.get("PRODUCT_TYPE"));
+
+    if (key && value[key].type == plist::Value::NONE)
+      value.set(key, plist::makeBoolean(true));
   }
 
   // Adds the entitlements of the settings for the sandbox and the hardened

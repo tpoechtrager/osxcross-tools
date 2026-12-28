@@ -138,6 +138,13 @@ Step planAssetCatalogs(const std::vector<std::string> &catalogs,
 
   addCatalogSettings(step.command, table);
 
+  const std::string standalone =
+      table.get("ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR");
+
+  if (!standalone.empty())
+    step.command.insert(step.command.end(),
+                        {"--standalone-icon-behavior", standalone});
+
   const std::string accent =
       table.get("ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME");
 
