@@ -255,6 +255,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.dryRun = true;
     else if (arg == "-quiet")
       options.quiet = true;
+    else if (arg == "-showBuildTimingSummary")
+      options.showBuildTimingSummary = true;
     else if (arg == "-verbose")
       options.verbose = true;
     else if (arg == "--version") {

@@ -179,7 +179,8 @@ The options that work are in [Options](options.md). Any other option ends with `
 | `-destination` | ⚠️ | Platform, `arch=` and `variant=Mac Catalyst`. `name=`, `id=` and `OS=` have no effect, with a warning; other variants are an error. Several build one after the other. |
 | `-verbose`, `-parallelizeTargets`, `-hideShellScriptEnvironment` | ⚠️ | Accepted without an effect |
 | `-showdestinations` | ⚠️ | Generic destinations only, no devices |
-| `-showTestPlans`, `-showBuildTimingSummary` | ❌ | |
+| `-showBuildTimingSummary` | ✅ | With `-scheme`, as with Xcode |
+| `-showTestPlans` | ❌ | |
 | `-version`, `-showsdks`, `-help`, `-usage` | ✅ | |
 | `-license check`, `-license accept` | ✅ | There is nothing to accept |
 | `-archivePath` | ✅ | |

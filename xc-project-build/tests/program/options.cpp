@@ -42,7 +42,8 @@ TEST("options with values, repeated options and flags") {
        "-configuration", "Debug", "-sdk", "macosx", "-arch", "x86_64",
        "-arch", "arm64", "-xcconfig", "x.xcconfig", "-derivedDataPath", "dd",
        "-jobs", "4", "-showBuildSettings", "-json", "-dry-run", "-quiet",
-       "-verbose", "-parallelizeTargets", "build", "clean"},
+       "-verbose", "-parallelizeTargets", "-showBuildTimingSummary", "build",
+       "clean"},
       options, error));
   CHECK_EQ(options.project, "tool.xcodeproj");
   REQUIRE(options.targets.size() == 2u);
@@ -59,6 +60,7 @@ TEST("options with values, repeated options and flags") {
   CHECK(options.dryRun);
   CHECK(options.quiet);
   CHECK(options.verbose);
+  CHECK(options.showBuildTimingSummary);
   CHECK(!options.list);
   REQUIRE(options.actions.size() == 2u);
   CHECK_EQ(options.actions[1], "clean");

@@ -491,6 +491,7 @@ struct Node {
   State state;
   bool ran;
   int64_t startTime;
+  std::chrono::steady_clock::time_point started; // for the timing summary
   Inputs inputs; // as they were when the step started
 };
 
@@ -1275,6 +1276,7 @@ private:
       util::makeDirectories(util::getDirName(path));
 
     node.startTime = getTime();
+    node.started = std::chrono::steady_clock::now();
     node.inputs = readInputs(*node.step);
     Record record;
     const bool usable = getState(node.target).find(getKey(node), record) &&
@@ -1395,6 +1397,14 @@ private:
     Node &node = nodes[index];
     node.state = Node::DONE;
     node.ran = ran;
+
+    if (ran && ok && node.step && options.timings) {
+      Timing &timing = (*options.timings)[node.step->kind];
+      ++timing.tasks;
+      timing.seconds += std::chrono::duration<double>(
+                            std::chrono::steady_clock::now() - node.started)
+                            .count();
+    }
 
     if (ran && ok && node.step) {
       addDependencies(*node.step, node.startTime, node.inputs);

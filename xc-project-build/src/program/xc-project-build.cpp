@@ -151,6 +151,7 @@ void printHelp(std::ostream &out, const std::string &name) {
          "  -jobs <number>             commands that run at the same "
          "time\n"
          "  -quiet                     print only warnings and errors\n"
+         "  -showBuildTimingSummary    with a scheme, print the run times\n"
          "  -dry-run, -n               print the steps without running "
          "them\n"
          "  -showBuildSettings [-json] print the build settings\n"
@@ -1279,6 +1280,28 @@ std::string getArchivePath(const Options &options) {
              : util::joinPath(getCurrentDir(), options.archivePath);
 }
 
+// The block of -showBuildTimingSummary, the slowest kind of step first.
+void printTimingSummary(const std::map<std::string, exec::Timing> &timings) {
+  std::vector<std::pair<std::string, exec::Timing>> rows(timings.begin(),
+                                                         timings.end());
+  std::stable_sort(rows.begin(), rows.end(),
+                   [](const std::pair<std::string, exec::Timing> &a,
+                      const std::pair<std::string, exec::Timing> &b) {
+                     return a.second.seconds > b.second.seconds;
+                   });
+  std::cout << "Build Timing Summary\n\n";
+
+  for (const auto &row : rows) {
+    char seconds[32];
+    snprintf(seconds, sizeof(seconds), "%.3f", row.second.seconds);
+    std::cout << row.first << " (" << row.second.tasks
+              << (row.second.tasks == 1 ? " task" : " tasks") << ") | "
+              << seconds << " seconds\n\n";
+  }
+
+  std::cout << std::flush;
+}
+
 // Runs the actions in the order of the command line.
 int runActions(const Options &options, const project::Container &container,
                const Selection &selection, CompileCommands &commands) {
@@ -1323,6 +1346,11 @@ int runActions(const Options &options, const project::Container &container,
     actionOptions.quiet = options.quiet;
     std::vector<std::string> scriptFailures;
     const std::string result = getResultName(action);
+    // Xcode 27.3 prints the summary only with a scheme and without -quiet.
+    const bool summary = options.showBuildTimingSummary && !options.quiet &&
+                         selection.scheme != nullptr;
+    std::map<std::string, exec::Timing> timings;
+    execOptions.timings = summary ? &timings : nullptr;
 
     if (!runSchemeActions(container, selection, /*post=*/false, actionOptions,
                           std::cout, scriptFailures)) {
@@ -1357,6 +1385,9 @@ int runActions(const Options &options, const project::Container &container,
         return FAILED;
       }
 
+      if (summary)
+        printTimingSummary(timings);
+
       if (!options.quiet)
         std::cout << "** CLEAN SUCCEEDED **\n\n" << std::flush;
 
@@ -1386,6 +1417,10 @@ int runActions(const Options &options, const project::Container &container,
 
     const std::vector<std::string> failures =
         exec::runBuild(targets, execOptions, std::cout);
+
+    if (summary)
+      printTimingSummary(timings);
+
     printTargetWarnings(targets);
 
     if (failures.empty()) {

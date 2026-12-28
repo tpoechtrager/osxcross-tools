@@ -38,8 +38,9 @@ struct Options {
   Options()
       : allTargets(false), exportArchive(false), list(false), json(false),
         showBuildSettings(false), dryRun(false), quiet(false),
-        verbose(false), version(false), xcodeVersion(false),
-        sdkVersions(false), showSDKs(false), showDestinations(false),
+        showBuildTimingSummary(false), verbose(false), version(false),
+        xcodeVersion(false), sdkVersions(false), showSDKs(false),
+        showDestinations(false),
         help(false), usage(false), license(false), jobs(0) {}
 
   std::string project;
@@ -84,6 +85,7 @@ struct Options {
   bool showBuildSettings;
   bool dryRun;
   bool quiet;
+  bool showBuildTimingSummary;
   bool verbose;
   // --version, which Apple's xcodebuild does not have; the arguments
   // after it are not read. Its -version is something else.

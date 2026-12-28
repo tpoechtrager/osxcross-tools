@@ -54,6 +54,7 @@ It [creates an XCFramework](xcframeworks.md#creating-an-xcframework).
 | `-exportArchive` | [Export an archive](exporting.md) instead of building. |
 | `-exportPath <directory>`, `-exportOptionsPlist <file>` | Where the export goes, and its options. |
 | `-quiet` | Print only warnings, errors and the output of the commands. |
+| `-showBuildTimingSummary` | With `-scheme`, print how long each kind of step took. |
 | `-compileCommands <file>` (extension) | Write the compile commands as a [compilation database](#compilation-database). |
 | `-provisioningProfilePath <path>` (extension) | A [provisioning profile](signing.md#provisioning-profiles) or a directory of them. You can repeat this option. |
 | `-jobs <n>` | Run at most this many commands at the same time. The default is the number of processors. |

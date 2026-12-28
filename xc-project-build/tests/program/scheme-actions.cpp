@@ -114,3 +114,26 @@ TEST("-dry-run lists the scheme actions without running them") {
   CHECK_CONTAINS(build.result.out, "SchemeAction Pre ");
   CHECK_EQ(build.actions, "");
 }
+
+TEST("-showBuildTimingSummary with a scheme") {
+  const Run build = run({"-scheme", "Actions", "-showBuildTimingSummary"});
+  CHECK_EQ(build.result.exitCode, 0);
+  const size_t summary = build.result.out.find("Build Timing Summary\n\n");
+  REQUIRE(summary != std::string::npos);
+  CHECK_CONTAINS(build.result.out.substr(summary),
+                 "ExternalBuildToolExecution (1 task) | 0.");
+  CHECK_CONTAINS(build.result.out.substr(summary), " seconds\n\n");
+  CHECK(summary < build.result.out.find("** BUILD SUCCEEDED **"));
+
+  const Run clean =
+      run({"-scheme", "Actions", "clean", "-showBuildTimingSummary"});
+  CHECK_CONTAINS(clean.result.out, "Build Timing Summary\n\n");
+
+  const Run quiet =
+      run({"-scheme", "Actions", "-quiet", "-showBuildTimingSummary"});
+  CHECK_EQ(quiet.result.exitCode, 0);
+  CHECK_NOT_CONTAINS(quiet.result.out, "Build Timing Summary");
+
+  const Run target = run({"-target", "Actions", "-showBuildTimingSummary"});
+  CHECK_NOT_CONTAINS(target.result.out, "Build Timing Summary");
+}

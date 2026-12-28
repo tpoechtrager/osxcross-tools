@@ -27,6 +27,7 @@
 // and an earlier step of its target ran. What ran is recorded in the
 // build directory (src/exec/state.h).
 
+#include <map>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -51,14 +52,23 @@ struct Target {
   std::vector<std::string> warnings;
 };
 
+// The steps of one kind that ran and succeeded, for
+// -showBuildTimingSummary.
+struct Timing {
+  int tasks = 0;
+  double seconds = 0; // the sum of their run times
+};
+
 struct Options {
-  Options() : jobs(1), codesign("codesign"), quiet(false) {}
+  Options() : jobs(1), codesign("codesign"), quiet(false), timings(nullptr) {}
 
   int jobs; // how many programs run at the same time
   // The program that signs, for the "codesign" of the plan.
   std::string codesign;
   // Print only what the commands print, warnings and errors.
   bool quiet;
+  // If set, runBuild() adds to it, by the kind of the step.
+  std::map<std::string, Timing> *timings;
 };
 
 // Runs the steps of the targets, which are in build order. The steps that
