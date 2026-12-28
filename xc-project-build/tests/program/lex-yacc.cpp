@@ -137,3 +137,74 @@ TEST("two grammars in one target are an error") {
   CHECK_EQ(r.exitCode, 65);
   CHECK_CONTAINS(r.out + r.err, "multiple commands produce");
 }
+
+namespace {
+
+// A copy of the lexyacc project in which build rules write the sources of
+// lex and yacc of the target Parser: gram.lpp from scan.l and scan.ypp from
+// gram.y. With perArch, a rule runs for each architecture.
+std::string copyProjectWithRules(bool perArch) {
+  const std::string dir = harness::copyProject("lexyacc");
+  const std::string file = dir + "/lexyacc.xcodeproj/project.pbxproj";
+  std::string project;
+  REQUIRE(ut::readFile(file, project));
+
+  const auto rule = [perArch](const std::string &id,
+                              const std::string &pattern,
+                              const std::string &output) {
+    return "\t\t" + id +
+           " = {isa = PBXBuildRule; compilerSpec = "
+           "com.apple.compilers.proxy.script; fileType = pattern.proxy; "
+           "filePatterns = \"" + pattern + "\"; outputFiles = (\"" +
+           (perArch ? "$(DERIVED_FILE_DIR)/$(CURRENT_ARCH)/"
+                    : "$(DERIVED_FILE_DIR)/") +
+           output +
+           "\"); outputFilesCompilerFlags = (\"-DOUTPUT\"); "
+           "runOncePerArchitecture = " + (perArch ? "1" : "0") +
+           "; script = \"cp $INPUT_FILE_PATH $SCRIPT_OUTPUT_FILE_0\"; };\n";
+  };
+
+  const std::string section = "/* Begin PBXFileReference section */\n";
+  project.insert(project.find(section) + section.size(),
+                 rule("BBBB00000000000000000001", "*.l", "other.lpp") +
+                     rule("BBBB00000000000000000002", "*.y", "other.ym"));
+  const size_t parser = project.find("C54EFBF777B78C5191164603 = {");
+  const std::string rules = "buildRules = (\n";
+  project.insert(project.find(rules, parser) + rules.size(),
+                 "BBBB00000000000000000001,\nBBBB00000000000000000002,\n");
+  REQUIRE(ut::writeFile(file, project));
+  return dir;
+}
+
+} // unnamed namespace
+
+TEST("lex and yacc run on the outputs of build rules") {
+  const std::string dir = copyProjectWithRules(false);
+  const std::string bin = harness::makeFakeToolchain();
+  makeTools(bin, "yacc", "lex");
+  const ut::RunResult r = build(dir, "Parser", bin + ":/bin:/usr/bin");
+  CHECK_EQ(r.exitCode, 0);
+  const std::string derived =
+      dir + "/build/lexyacc.build/Release/Parser.build/DerivedSources";
+
+  // The flags of the output are for the tool, not for the compiler.
+  CHECK_CONTAINS(r.out, "lex -i -DOUTPUT -o " + derived + "/other.yy.cpp " +
+                            derived + "/other.lpp");
+  CHECK_CONTAINS(r.out, "yacc -DOUTPUT -d -b " + derived + "/y " +
+                            derived + "/other.ym");
+
+  const std::string log = harness::readToolLog("clang");
+  CHECK_CONTAINS(log, "-c " + derived + "/other.yy.cpp -o ");
+  CHECK_CONTAINS(log, "-c " + derived + "/y.tab.m -o ");
+  CHECK(log.find("-DOUTPUT") == std::string::npos);
+}
+
+TEST("two architectures cannot write one file with lex or yacc") {
+  const std::string dir = copyProjectWithRules(true);
+  const std::string bin = harness::makeFakeToolchain();
+  makeTools(bin, "yacc", "lex");
+  const ut::RunResult r = build(dir, "Parser", bin + ":/bin:/usr/bin",
+                                {"ARCHS=arm64 x86_64"});
+  CHECK_EQ(r.exitCode, 65);
+  CHECK_CONTAINS(r.out, "error: multiple commands produce '");
+}

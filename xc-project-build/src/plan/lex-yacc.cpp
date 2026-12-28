@@ -20,6 +20,12 @@
 namespace plan {
 namespace {
 
+std::string getNameSuffix(const std::string &path) {
+  const std::string name = util::getBaseName(path);
+  const size_t dot = name.rfind('.');
+  return dot == std::string::npos ? std::string() : name.substr(dot + 1);
+}
+
 std::string getName(const std::string &path) {
   const std::string name = util::getBaseName(path);
   return name.substr(0, name.rfind('.'));
@@ -32,12 +38,26 @@ std::string getTable(const settings::Table &table, const std::string &suffix) {
 
 } // unnamed namespace
 
+std::string getLexYaccType(const std::string &path) {
+  const std::string suffix = getNameSuffix(path);
+
+  // What Xcode 27.3 runs lex and yacc on; .ll and .lex are not among them.
+  for (const char *lex : {"l", "lm", "lpp", "lmm", "lxx"}) {
+    if (suffix == lex)
+      return "sourcecode.lex";
+  }
+
+  for (const char *yacc : {"y", "ym", "yy", "ypp", "ymm", "yxx", "yp"}) {
+    if (suffix == yacc)
+      return "sourcecode.yacc";
+  }
+
+  return std::string();
+}
+
 bool getGeneratedSource(const std::string &type, const std::string &path,
                         const settings::Table &table, GeneratedSource &out) {
-  const std::string name = util::getBaseName(path);
-  const size_t dot = name.rfind('.');
-  const std::string suffix =
-      dot == std::string::npos ? std::string() : name.substr(dot + 1);
+  const std::string suffix = getNameSuffix(path);
 
   // The suffix says which language the tool writes.
   std::string extension = "c";
@@ -48,6 +68,12 @@ bool getGeneratedSource(const std::string &type, const std::string &path,
     out.language = "objective-c";
   } else if (suffix == "lpp" || suffix == "ll" || suffix == "ypp") {
     extension = "cpp";
+    out.language = "c++";
+  } else if (suffix == "lxx" || suffix == "yxx") {
+    extension = "cxx";
+    out.language = "c++";
+  } else if (suffix == "yp") {
+    extension = "cp";
     out.language = "c++";
   } else if (suffix == "lmm" || suffix == "ymm") {
     extension = "mm";

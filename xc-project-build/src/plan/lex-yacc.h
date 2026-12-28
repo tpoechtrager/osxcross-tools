@@ -33,6 +33,10 @@ struct GeneratedSource {
   std::string language; // of the output, for -x
 };
 
+// The file type of a source of lex or yacc that a build rule writes, by the
+// suffix of its name; empty for other files.
+std::string getLexYaccType(const std::string &path);
+
 // False if a file of this type is not a source of lex or yacc.
 bool getGeneratedSource(const std::string &type, const std::string &path,
                         const settings::Table &table, GeneratedSource &out);

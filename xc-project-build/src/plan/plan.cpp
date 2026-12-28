@@ -921,6 +921,15 @@ struct Planner {
     return rule && isScriptRule(*rule) && !path.empty() ? rule : nullptr;
   }
 
+  // Turns a source of lex or yacc into the one that is compiled. Its flags
+  // are for lex or yacc.
+  static void runGenerator(Source &source) {
+    source.origin = source.path;
+    source.path = source.generated.output;
+    source.language = source.generated.language;
+    source.originFlags.swap(source.compilerFlags);
+  }
+
   // The outputs of a rule that are compiled or linked.
   void addRuleOutputs(const project::BuildRule &rule, const Source &input,
                       std::vector<Source> &sources) {
@@ -937,6 +946,10 @@ struct Planner {
                               ? std::string("object")
                               : getLanguageOfType(project::getFileTypeByName(
                                     util::getBaseName(output.path)));
+
+        if (getGeneratedSource(getLexYaccType(output.path), output.path, table,
+                               source.generated))
+          runGenerator(source);
 
         if (!source.language.empty())
           sources.push_back(source);
@@ -1020,11 +1033,7 @@ struct Planner {
         if (!source.path.empty() &&
             getGeneratedSource(getType(ref->second), source.path, table,
                                source.generated)) {
-          // The flags of the file are for lex or yacc.
-          source.origin = source.path;
-          source.path = source.generated.output;
-          source.language = source.generated.language;
-          source.originFlags.swap(source.compilerFlags);
+          runGenerator(source);
         }
 
         if (source.language.empty() || source.path.empty())
@@ -4563,11 +4572,22 @@ struct Planner {
     for (const RuleRun &run :
          planRuleScript(rule, path, std::string(), archs, table)) {
       for (const RuleOutput &output : run.outputs) {
-        const auto other = generatedBy.emplace(output.path, path);
+        std::vector<std::string> paths = {output.path};
+        GeneratedSource generated;
 
-        if (!other.second && error.empty())
-          error = "multiple commands produce '" + output.path + "': " +
-                  other.first->second + " and " + path;
+        // lex and yacc write one file for all architectures.
+        if (sources &&
+            getGeneratedSource(getLexYaccType(output.path), output.path, table,
+                               generated))
+          paths.push_back(generated.output);
+
+        for (const std::string &written : paths) {
+          const auto other = generatedBy.emplace(written, path);
+
+          if (!other.second && error.empty())
+            error = "multiple commands produce '" + written + "': " +
+                    other.first->second + " and " + path;
+        }
       }
     }
 
