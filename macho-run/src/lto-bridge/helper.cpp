@@ -140,6 +140,10 @@ struct Object {
   Connection* connection = nullptr;
 };
 
+// libLTO keeps its error message in one global string, which failures in parallel calls mix up. So a failed creation of
+// a module is repeated while no other module is created.
+pthread_rwlock_t createLock = PTHREAD_RWLOCK_INITIALIZER;
+
 std::mutex objectsLock;
 std::map<uint64_t, Object*> objects;
 uint64_t lastId;
@@ -286,25 +290,38 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
       Object* cg = id ? findObject(OpCgCreate, id) : nullptr;
       DiagnosticScope scope(cg, &c);
       Memory m = takeBuffer();
-      Handle h = nullptr;
-      switch (kind) {
-        case ModuleLocal: h = lto_module_create_in_local_context(m.data, m.size, path); break;
-        case ModuleInCodeGen:
-          h = lto_module_create_in_codegen_context(m.data, m.size, path, cg ? cg->handle : nullptr);
-          break;
-        case ModuleGlobal: h = lto_module_create_from_memory(m.data, m.size); break;
-        case ModuleGlobalWithPath: h = lto_module_create_from_memory_with_path(m.data, m.size, path); break;
-        default: protocolError("unknown kind of module");
-      }
+      auto create = [&]() -> Handle {
+        switch (kind) {
+          case ModuleLocal: return lto_module_create_in_local_context(m.data, m.size, path);
+          case ModuleInCodeGen:
+            return lto_module_create_in_codegen_context(m.data, m.size, path, cg ? cg->handle : nullptr);
+          case ModuleGlobal: return lto_module_create_from_memory(m.data, m.size);
+          case ModuleGlobalWithPath: return lto_module_create_from_memory_with_path(m.data, m.size, path);
+          default: protocolError("unknown kind of module");
+        }
+      };
+      pthread_rwlock_rdlock(&createLock);
+      Handle h = create();
+      pthread_rwlock_unlock(&createLock);
       if (!h) {
-        m.unmap();
-        return failLto();
+        pthread_rwlock_wrlock(&createLock);
+        // Not with a code generator: its diagnostic handler would get the message twice.
+        if (!cg)
+          h = create();
+        if (!h)
+          failLto();
+        pthread_rwlock_unlock(&createLock);
+        if (!h) {
+          m.unmap();
+          return false;
+        }
       }
       ltoPutNumber(&out, addObject(OpModuleCreate, h, m));
       ltoPutString(&out, lto_module_get_target_triple(h));
       ltoPutNumber(&out, lto_module_is_thinlto(h));
       unsigned cpu = 0, subtype = 0;
-      ltoPutNumber(&out, lto_module_get_macho_cputype(h, &cpu, &subtype));
+      bool noCpu = lto_module_get_macho_cputype(h, &cpu, &subtype);
+      ltoPutString(&out, noCpu ? lto_get_error_message() : nullptr);
       ltoPutNumber(&out, cpu);
       ltoPutNumber(&out, subtype);
       unsigned n = lto_module_get_num_symbols(h);
@@ -368,7 +385,11 @@ bool run(Connection& c, uint32_t op, LtoIn in, LtoOut& out, int& fd, std::string
     Handle cg = o->handle;
     DiagnosticScope scope(o, &c);
     switch (op) {
-      case OpCgDiagnostics: lto_codegen_set_diagnostic_handler(cg, onDiagnostic, o); return true;
+      case OpCgDiagnostics: {
+        bool on = ltoGetNumber(&in);
+        lto_codegen_set_diagnostic_handler(cg, on ? onDiagnostic : nullptr, on ? o : nullptr);
+        return true;
+      }
       case OpCgPreserve:
         for (const char* s : List(in).items)
           lto_codegen_add_must_preserve_symbol(cg, s);
@@ -527,9 +548,13 @@ int main() {
     pthread_t t;
     free(data);
     out.size = 0;
-    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, s) ||
-        pthread_create(&t, &attr, serve, (void*)(intptr_t)s[0])) {
-      ltoPutString(&out, strerror(errno));
+    int e = socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, s) ? errno : 0;
+    if (!e && (e = pthread_create(&t, &attr, serve, (void*)(intptr_t)s[0]))) {
+      close(s[0]);
+      close(s[1]);
+    }
+    if (e) {
+      ltoPutString(&out, strerror(e));
       ltoSend(LTO_SOCKET_FD, OpConnect, 1, &out, -1);
       continue;
     }

@@ -37,7 +37,8 @@ typedef struct Module {
   uint64_t id;
   char* reply; // the strings below point into it
   const char* triple;
-  bool thin, hasCpu;
+  bool thin;
+  const char* cpuError; // why it has no CPU type, or null
   unsigned cpu, cpuSubtype;
   unsigned symbolCount, undefCount;
   struct Symbol {
@@ -170,11 +171,33 @@ static char* startHelper(void) {
   free(data);
   if (error) {
     close(s[0]);
-    waitpid(gPid, NULL, 0);
+    while (waitpid(gPid, NULL, 0) == -1 && errno == EINTR) {
+    }
     return error;
   }
   gMain = s[0];
   return NULL;
+}
+
+// The helper is gone. All its modules are lost, so it is not started again. Called with gLock held.
+static void helperGone(void) {
+  if (gState == 1) {
+    // It may still run if only the connection broke.
+    kill(gPid, SIGKILL);
+    int status = 0;
+    pid_t r;
+    do
+      r = waitpid(gPid, &status, 0);
+    while (r == -1 && errno == EINTR);
+    if (r == gPid && WIFSIGNALED(status))
+      gStartError = format("lto-helper was ended by signal %d (%s)", WTERMSIG(status), strsignal(WTERMSIG(status)));
+    else if (r == gPid)
+      gStartError = format("lto-helper ended with status %d; LLVM may have printed the reason", WEXITSTATUS(status));
+    else
+      gStartError = format("lto-helper ended");
+    gState = -1;
+  }
+  setError(gStartError);
 }
 
 // Takes an idle connection or asks for a new one. Starts the helper at the first call.
@@ -194,12 +217,18 @@ static Connection* acquire(void) {
     struct LtoHeader h;
     char* data = NULL;
     int fd = -1;
-    if (!ltoSend(gMain, OpConnect, 0, NULL, -1) && !ltoReceive(gMain, &h, &data, &fd) && fd != -1) {
+    if (ltoSend(gMain, OpConnect, 0, NULL, -1) || ltoReceive(gMain, &h, &data, &fd)) {
+      helperGone();
+    } else if (!h.status && fd != -1) {
       fcntl(fd, F_SETFD, FD_CLOEXEC);
       c = malloc(sizeof *c);
       c->fd = fd;
     } else {
-      setError("lto-helper gave no connection");
+      struct LtoIn in = {data, data + h.size, 0};
+      const char* why = h.status ? ltoGetString(&in, NULL) : NULL;
+      char* text = format("lto-helper gave no connection%s%s", why ? ": " : "", why ? why : "");
+      setError(text);
+      free(text);
     }
     free(data);
   }
@@ -214,28 +243,12 @@ static void release(Connection* c) {
   pthread_mutex_unlock(&gLock);
 }
 
-// The helper is gone. All its modules are lost, so it is not started again.
+// A connection broke.
 static void lost(Connection* c) {
   close(c->fd);
   free(c);
   pthread_mutex_lock(&gLock);
-  if (gState == 1) {
-    // It may still run if only the connection broke.
-    kill(gPid, SIGKILL);
-    int status = 0;
-    pid_t r;
-    do
-      r = waitpid(gPid, &status, 0);
-    while (r == -1 && errno == EINTR);
-    if (r == gPid && WIFSIGNALED(status))
-      gStartError = format("lto-helper was ended by signal %d (%s)", WTERMSIG(status), strsignal(WTERMSIG(status)));
-    else if (r == gPid)
-      gStartError = format("lto-helper ended with status %d; LLVM may have printed the reason", WEXITSTATUS(status));
-    else
-      gStartError = format("lto-helper ended");
-    gState = -1;
-  }
-  setError(gStartError);
+  helperGone();
   pthread_mutex_unlock(&gLock);
 }
 
@@ -462,7 +475,7 @@ static Module* moduleCreate(uint64_t kind, const void* data, size_t size, const 
   m->id = ltoGetNumber(&r.read);
   m->triple = ltoGetString(&r.read, NULL);
   m->thin = ltoGetNumber(&r.read);
-  m->hasCpu = !ltoGetNumber(&r.read);
+  m->cpuError = ltoGetString(&r.read, NULL);
   m->cpu = (unsigned)ltoGetNumber(&r.read);
   m->cpuSubtype = (unsigned)ltoGetNumber(&r.read);
   m->symbolCount = (unsigned)ltoGetNumber(&r.read);
@@ -512,8 +525,10 @@ API void lto_module_dispose(Module* m) {
 
 API const char* lto_module_get_target_triple(Module* m) { return m->triple; }
 API bool lto_module_get_macho_cputype(Module* m, unsigned* cpu, unsigned* subtype) {
-  if (!m->hasCpu)
+  if (m->cpuError) {
+    setError(m->cpuError);
     return true;
+  }
   *cpu = m->cpu;
   *subtype = m->cpuSubtype;
   return false;
@@ -584,7 +599,9 @@ API void lto_codegen_dispose(CodeGen* cg) {
 API void lto_codegen_set_diagnostic_handler(CodeGen* cg, DiagnosticHandler handler, void* context) {
   cg->context = context;
   cg->handler = handler;
-  if (!cgCall(cg, OpCgDiagnostics, NULL, NULL))
+  struct LtoOut out = {0};
+  ltoPutNumber(&out, handler != NULL);
+  if (!cgCall(cg, OpCgDiagnostics, &out, NULL))
     fatal();
 }
 
@@ -684,7 +701,7 @@ API const void* lto_codegen_compile(CodeGen* cg, size_t* size) { return cgCompil
 API ThinCodeGen* thinlto_create_codegen(void) {
   Reply r;
   if (!call(OpThinCreate, NULL, NULL, 0, NULL, &r))
-    fatal();
+    return NULL;
   ThinCodeGen* cg = calloc(1, sizeof *cg);
   cg->id = ltoGetNumber(&r.read);
   pthread_mutex_init(&cg->lock, NULL);
@@ -710,7 +727,7 @@ API void thinlto_codegen_dispose(ThinCodeGen* cg) {
   free(cg);
 }
 
-// REST and BUFFER follow the code generator. Only thinlto_codegen_set_pic_model could report an error, so all end here.
+// REST and BUFFER follow the code generator. For the calls that cannot report an error.
 static void thinCall(ThinCodeGen* cg, uint32_t op, struct LtoOut* rest, const void* buffer, size_t size, Reply* reply) {
   struct LtoOut out = {0};
   ltoPutNumber(&out, cg->id);
@@ -749,8 +766,10 @@ API void thinlto_codegen_add_cross_referenced_symbol(ThinCodeGen* cg, const char
 }
 
 API bool thinlto_codegen_set_pic_model(ThinCodeGen* cg, int model) {
-  thinNumber(cg, OpThinPicModel, (uint64_t)model);
-  return false;
+  struct LtoOut out = {0};
+  ltoPutNumber(&out, cg->id);
+  ltoPutNumber(&out, (uint64_t)model);
+  return !call(OpThinPicModel, &out, NULL, 0, NULL, NULL);
 }
 
 API void thinlto_codegen_set_cpu(ThinCodeGen* cg, const char* cpu) {

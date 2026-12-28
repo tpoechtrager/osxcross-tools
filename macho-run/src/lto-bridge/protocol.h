@@ -45,7 +45,7 @@ enum LtoOp {
   OpModuleDispose, // module
 
   OpCgCreate, // whether it gets a context of its own
-  OpCgDiagnostics, // cg
+  OpCgDiagnostics, // cg, whether the linker has a handler
   OpCgPreserve,    // cg, list
   OpCgAddModule,   // cg, module
   OpCgPicModel,    // cg, number
