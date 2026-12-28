@@ -87,6 +87,23 @@ TEST("errors of merging Swift headers") {
   CHECK_CONTAINS(error, "/none.h");
 }
 
+TEST("macros without a plugin") {
+  const std::string line =
+      "a.swift:3:4: error: external macro implementation type "
+      "'SwiftUIMacros.StateMacro' could not be found for macro 'State()'; "
+      "plugin for module 'SwiftUIMacros' not found\n";
+  const std::string errors = exec::getMissingMacroErrors(
+      line + line + "error: plugin for module 'Own' not found\n");
+  CHECK_EQ(errors,
+           "error: the Swift toolchain has no plugin for the macros of 'Own'\n"
+           "error: the Swift toolchain has no plugin for the macros of "
+           "'SwiftUIMacros', which comes only with Xcode; @State is such a "
+           "macro since the SDKs of version 27, but not in those of version "
+           "26\n");
+  CHECK_EQ(exec::getMissingMacroErrors("error: plugin for module 'Own"), "");
+  CHECK_EQ(exec::getMissingMacroErrors("error: no such module 'Own'\n"), "");
+}
+
 TEST("the libraries of the Swift runtime that a file loads from @rpath") {
   // A 64-bit Mach-O file of arm64 with the load commands of the libraries.
   const auto write = [](const std::vector<std::string> &libraries) {

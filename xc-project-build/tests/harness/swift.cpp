@@ -98,7 +98,7 @@ void makeFakeSwiftc(const std::string &bin, const std::string &log) {
       "  exported=$exported$(grep @objc \"$path\")\n"
       "  [ \"$path\" -nt \"$priors\" ] && keep=\n"
       "  if [ \"${path##*/}\" = \"$FAKE_FAIL\" ]; then\n"
-      "    echo \"$path:1:1: error: fake failure\"\n"
+      "    echo \"$path:1:1: error: ${FAKE_ERROR:-fake failure}\"\n"
       "    status=1; content=broken\n"
       "  fi\n"
       "done < \"$list\"\n"

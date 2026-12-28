@@ -36,6 +36,11 @@ bool mergeSwiftHeaders(const std::vector<std::string> &args,
 // if there is none, also for a file that is not Mach-O.
 std::string getSwiftRuntimeWarnings(const std::string &path);
 
+// An error line for each module whose macros a failed swiftc could not expand
+// for lack of a plugin, from its output. swiftc does not say where a plugin
+// comes from.
+std::string getMissingMacroErrors(const std::string &output);
+
 } // namespace exec
 
 #endif // OSXCROSS_XC_PROJECT_BUILD_EXEC_SWIFT_H

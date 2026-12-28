@@ -612,6 +612,18 @@ TEST("a build after a failed Swift compile starts from scratch") {
   }
 }
 
+TEST("a missing macro plugin is explained after the errors of swiftc") {
+  const std::string dir = harness::copyProject("swift");
+  const ut::RunResult failed =
+      build(dir, "Lib", DebugArm64,
+            {"FAKE_FAIL=B.swift",
+             "FAKE_ERROR=plugin for module 'SwiftUIMacros' not found"});
+  CHECK_EQ(failed.exitCode, 65);
+  CHECK_CONTAINS(failed.out, "not found\nerror: the Swift toolchain has no "
+                             "plugin for the macros of 'SwiftUIMacros', which "
+                             "comes only with Xcode; ");
+}
+
 TEST("a Swift compile in another mode starts from scratch") {
   const std::string dir = harness::copyProject("swift") + "/Dep";
   const std::string object =

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <set>
 #include <utility>
 
 #include "common/base/util/file.h"
@@ -201,6 +202,39 @@ std::string getSwiftRuntimeWarnings(const std::string &path) {
   }
 
   return warnings;
+}
+
+std::string getMissingMacroErrors(const std::string &output) {
+  const std::string start = "plugin for module '";
+  const std::string end = "' not found";
+  std::set<std::string> modules;
+
+  for (size_t at = output.find(start); at != std::string::npos;
+       at = output.find(start, at)) {
+    at += start.size();
+    const size_t quote = output.find('\'', at);
+
+    if (quote != std::string::npos &&
+        output.compare(quote, end.size(), end) == 0)
+      modules.insert(output.substr(at, quote - at));
+  }
+
+  std::string errors;
+
+  for (const std::string &module : modules) {
+    errors += "error: the Swift toolchain has no plugin for the macros of '" +
+              module + "'";
+
+    if (module == "SwiftUIMacros")
+      errors += ", which comes only with Xcode; @State is such a macro since "
+                "the SDKs of version 27, but not in those of version 26";
+    else if (module == "PreviewsMacros")
+      errors += ", which comes only with Xcode; #Preview needs it";
+
+    errors += "\n";
+  }
+
+  return errors;
 }
 
 } // namespace exec

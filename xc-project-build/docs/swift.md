@@ -11,6 +11,7 @@
 - [Libraries of the Swift runtime](#libraries-of-the-swift-runtime)
 - [Settings without an effect](#settings-without-an-effect)
 - [Building again](#building-again)
+- [Macros of SwiftUI](#macros-of-swiftui)
 - [What stops the build](#what-stops-the-build)
 
 ## Requirements
@@ -168,6 +169,20 @@ The debug dylib of Xcode serves its previews.
 
 Run the same command again after a change. A module that changed builds the targets that import it again.  
 After an error, the next build compiles all Swift files of the target.
+
+## Macros of SwiftUI
+
+Some macros need a compiler plugin that Apple ships only with Xcode, not with the SDK or the  
+Swift toolchain. A target that uses one fails to compile, with a line that names the missing plugin:
+
+| Macro | Plugin | Needed with |
+|---|---|---|
+| `@State` | `SwiftUIMacros` | SDKs of version 27; in version 26 it is no macro |
+| `@Entry`, `@Animatable` | `SwiftUIMacros` | SDKs of version 26 and 27 |
+| `#Preview`, `@Previewable` | `PreviewsMacros` | SDKs of version 26 and 27 |
+
+This includes the packages of a project. `@Observable` and `#Predicate` work, their plugins are part of the  
+Swift toolchain. To build an app with `@State`, use an SDK of version 26.
 
 ## What stops the build
 

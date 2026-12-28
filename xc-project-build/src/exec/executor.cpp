@@ -621,6 +621,9 @@ public:
         output +=
             getSwiftRuntimeWarnings(nodes[entry.node].step->outputs[0]);
 
+      if (!ok)
+        output += getMissingMacroErrors(output);
+
       if (!ok && output.empty())
         output = "error: " +
                  (options.quiet ? getLine(nodes[entry.node]) + ": " : "") +
