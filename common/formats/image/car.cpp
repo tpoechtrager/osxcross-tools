@@ -243,12 +243,14 @@ const Names &getCarAppearances(CarProfile profile) {
                             {"NSAppearanceNameAccessibilitySystem", 3},
                             {"NSAppearanceNameAccessibilityDarkAqua", 6},
                             {"NSAppearanceNameAqua", 8},
+                            {"NSAppearanceNameAccessibilityAqua", 9},
                             {"ISAppearanceTintable", 10}};
   static const Names Mobile = {{"UIAppearanceAny", 0},
                                {"UIAppearanceDark", 1},
                                {"UIAppearanceHighContrastAny", 2},
                                {"UIAppearanceHighContrastDark", 3},
                                {"UIAppearanceLight", 4},
+                               {"UIAppearanceHighContrastLight", 5},
                                {"ISAppearanceTintable", 10}};
   return profile == CAR_MACOS ? Mac : Mobile;
 }

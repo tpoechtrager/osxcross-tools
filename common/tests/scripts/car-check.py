@@ -73,10 +73,13 @@ PLATFORMS = {"macosx": (2, 1), "ios": (2, 2), "macosx-ios": (2, 2),
 MAC_APPEARANCES = {"NSAppearanceNameSystem": 0, "NSAppearanceNameDarkAqua": 1,
                    "NSAppearanceNameAccessibilitySystem": 3,
                    "NSAppearanceNameAccessibilityDarkAqua": 6,
-                   "NSAppearanceNameAqua": 8, "ISAppearanceTintable": 10}
+                   "NSAppearanceNameAqua": 8,
+                   "NSAppearanceNameAccessibilityAqua": 9,
+                   "ISAppearanceTintable": 10}
 IOS_APPEARANCES = {"UIAppearanceAny": 0, "UIAppearanceDark": 1,
                    "UIAppearanceHighContrastAny": 2,
                    "UIAppearanceHighContrastDark": 3, "UIAppearanceLight": 4,
+                   "UIAppearanceHighContrastLight": 5,
                    "ISAppearanceTintable": 10}
 
 # Bytes of a pixel and color space.
