@@ -203,6 +203,7 @@ enum TokenKind {
 struct Token {
   TokenKind kind;
   std::string text;
+  size_t line, column;
 };
 
 bool isLetter(char c) {
@@ -226,15 +227,82 @@ size_t scanIdent(const std::string &text, size_t i) {
   return i;
 }
 
+bool isPrintableChar(char c) { return c >= ' ' && c <= '~'; }
+
+// A character as Apple's lexer shows it: 'x' or 0x0A.
+std::string quoteChar(char c) {
+  if (isPrintableChar(c))
+    return std::string("'") + c + "'";
+
+  char hex[5];
+  snprintf(hex, sizeof(hex), "0x%02X", static_cast<uint8_t>(c));
+  return hex;
+}
+
+// The line and column of an offset, both from 1. Offsets must not go back.
+struct Position {
+  size_t offset = 0, line = 1, column = 1;
+
+  void advance(const std::string &text, size_t end) {
+    for (; offset < end; ++offset)
+      column = offset < text.size() && text[offset] == '\t'
+                   ? (column + 7) / 8 * 8 + 1
+                   : column + 1;
+  }
+
+  void startLine(const std::string &text, size_t newline) {
+    advance(text, newline);
+    offset = newline + 1;
+    ++line;
+    column = 1;
+  }
+
+  std::string prefix() const {
+    return "line " + std::to_string(line) + ":" + std::to_string(column) +
+           ": ";
+  }
+};
+
 bool tokenize(const std::string &text, std::vector<Token> &tokens,
               std::string &error, bool escapedBackslash = false) {
   size_t i = 0;
+  // Lines and columns are those of Apple's lexer: tab stops every 8 columns,
+  // and no new line for a newline in a comment or string.
+  Position position;
+  const auto fail = [&](size_t offset, const std::string &message) {
+    position.advance(text, offset);
+    error = position.prefix() + message;
+    return false;
+  };
+  const auto unexpected = [&](size_t offset) {
+    return fail(offset, "unexpected char: " +
+                            (offset >= text.size() ? std::string("EOF")
+                                                   : quoteChar(text[offset])));
+  };
+  const auto expecting = [&](char wanted, size_t offset) {
+    std::string found = "'EOF'";
+
+    // As Apple's: ''x'' for a character, '0x0A' for another byte.
+    if (offset < text.size())
+      found = "'" + quoteChar(text[offset]) + "'";
+
+    return fail(offset, std::string("expecting ''") + wanted + "'', found " +
+                            found);
+  };
+  const auto add = [&](TokenKind kind, size_t offset,
+                       const std::string &value) {
+    position.advance(text, offset);
+    tokens.push_back({kind, value, position.line, position.column});
+  };
 
   while (i < text.size()) {
     const char c = text[i];
     const char next = i + 1 < text.size() ? text[i + 1] : '\0';
 
     if (c == ' ' || c == '\n' || c == '\t') {
+      if (c == '\n')
+        position.startLine(text, i);
+
       ++i;
     } else if (c == '#' || (c == '/' && next == '/')) {
       while (i < text.size() && text[i] != '\n')
@@ -245,10 +313,11 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
       i += 2;
 
       for (;;) {
-        if (i >= text.size()) {
-          error = "unterminated comment";
-          return false;
-        }
+        if (i >= text.size())
+          return expecting('*', i);
+
+        if (text[i] == '*' && i + 1 == text.size())
+          return expecting('/', i + 1);
 
         if (text[i] == '*' && i + 1 < text.size() && text[i + 1] == '/') {
           i += 2;
@@ -265,21 +334,17 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
       while (i < text.size() && text[i] == '/') {
         const size_t end = scanIdent(text, i + 1);
 
-        if (end == std::string::npos) {
-          error = "invalid path " + text.substr(start, i + 1 - start);
-          return false;
-        }
+        if (end == std::string::npos)
+          return unexpected(i + 1);
 
         i = end;
         ++parts;
       }
 
-      if (parts < 2) {
-        error = "invalid path " + text.substr(start, i - start);
-        return false;
-      }
+      if (parts < 2)
+        return unexpected(i);
 
-      tokens.push_back({PATHNAME, text.substr(start, i - start)});
+      add(PATHNAME, start, text.substr(start, i - start));
     } else if ((c == 'H' && next == '"') || (c == '0' && next == 'x')) {
       const size_t start = i + 2;
       i = start;
@@ -289,12 +354,13 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
 
       const bool hash = c == 'H';
 
-      if (i == start || (hash && (i == text.size() || text[i] != '"'))) {
-        error = hash ? "invalid hash constant" : "invalid hex constant";
-        return false;
-      }
+      if (i == start)
+        return unexpected(i);
 
-      tokens.push_back({hash ? HASH : HEX, text.substr(start, i - start)});
+      if (hash && (i == text.size() || text[i] != '"'))
+        return expecting('"', i);
+
+      add(hash ? HASH : HEX, start - 2, text.substr(start, i - start));
       i += hash ? 1 : 0;
     } else if (isDigit(c)) {
       const size_t start = i;
@@ -302,7 +368,7 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
       while (i < text.size() && isDigit(text[i]))
         ++i;
 
-      tokens.push_back({INTEGER, text.substr(start, i - start)});
+      add(INTEGER, start, text.substr(start, i - start));
     } else if (isLetter(c)) {
       const size_t start = i;
       i = scanIdent(text, i);
@@ -318,19 +384,17 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
             ++end;
         }
 
-        if (end == std::string::npos) {
-          error = "unexpected character after '" +
-                  text.substr(start, i + 1 - start) + "'";
-          return false;
-        }
+        if (end == std::string::npos)
+          return unexpected(i + 1);
 
         i = end;
       }
 
       const std::string word = text.substr(start, i - start);
-      tokens.push_back({isKeyword(word) ? KEYWORD : DOTKEY, word});
+      add(isKeyword(word) ? KEYWORD : DOTKEY, start, word);
     } else if (c == '"') {
       // The only escape is \" for a quote, unless 'escapedBackslash'.
+      const size_t start = i;
       std::string value;
       ++i;
 
@@ -338,10 +402,8 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
         if (text[i] == '\\') {
           if (i + 1 == text.size() ||
               (text[i + 1] != '"' &&
-               !(escapedBackslash && text[i + 1] == '\\'))) {
-            error = "invalid escape in a string (only \\\" is allowed)";
-            return false;
-          }
+               !(escapedBackslash && text[i + 1] == '\\')))
+            return expecting('"', i + 1);
 
           ++i;
         }
@@ -349,13 +411,11 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
         value += text[i++];
       }
 
-      if (i == text.size()) {
-        error = "unterminated string";
-        return false;
-      }
+      if (i == text.size())
+        return expecting('"', i);
 
       ++i;
-      tokens.push_back({STRING, value});
+      add(STRING, start, value);
     } else {
       static const char *const Symbols[] = {
           "=>", "==", "<=", ">=", ";", "(", ")", "[", "]",
@@ -364,21 +424,19 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
 
       for (const char *symbol : Symbols) {
         if (!text.compare(i, strlen(symbol), symbol)) {
-          tokens.push_back({SYMBOL, symbol});
+          add(SYMBOL, i, symbol);
           i += strlen(symbol);
           found = true;
           break;
         }
       }
 
-      if (!found) {
-        error = std::string("unexpected character '") + c + "'";
-        return false;
-      }
+      if (!found)
+        return unexpected(i);
     }
   }
 
-  tokens.push_back({END, ""});
+  add(END, text.size(), "");
   return true;
 }
 
@@ -520,6 +578,37 @@ public:
 
   bool atEnd() const { return tokens[pos].kind == END; }
 
+  // The messages of Apple's parser.
+  static std::string locate(const Token &token) {
+    return "line " + std::to_string(token.line) + ":" +
+           std::to_string(token.column) + ": ";
+  }
+
+  static bool unexpected(const Token &token, std::string &error) {
+    error = locate(token) + (token.kind == END
+                                 ? std::string("unexpected end of file")
+                                 : "unexpected token: " + token.text);
+    return false;
+  }
+
+  bool expecting(const char *what, std::string &error) const {
+    error = locate(tokens[pos]) + "expecting " + what + ", found '" +
+            tokens[pos].text + "'";
+    return false;
+  }
+
+  // The error for a token that cannot follow the last primary. After some,
+  // Apple's parser would still take a name, and says so for a word.
+  bool failAfterPrimary(const char *wanted, std::string &error) const {
+    const TokenKind kind = tokens[pos].kind;
+
+    if (mayTakeName &&
+        (kind == DOTKEY || kind == STRING || kind == KEYWORD || isSymbol("(")))
+      return unexpected(tokens[pos], error);
+
+    return expecting(wanted, error);
+  }
+
 private:
   bool parseTerm(util::Bytes &out, std::string &error) {
     util::Bytes left;
@@ -563,9 +652,10 @@ private:
 
   bool expectSymbol(const char *symbol, std::string &error) {
     if (!isSymbol(symbol)) {
-      error = std::string("expected '") + symbol + "' instead of '" +
-              tokens[pos].text + "'";
-      return false;
+      if (*symbol == ')')
+        return failAfterPrimary("RPAREN", error);
+
+      return expecting(*symbol == '[' ? "LBRACK" : "RBRACK", error);
     }
 
     ++pos;
@@ -575,10 +665,8 @@ private:
   // A name or a quoted string (identifierString and stringvalue in the
   // grammar).
   bool readString(std::string &value, std::string &error) {
-    if (tokens[pos].kind != DOTKEY && tokens[pos].kind != STRING) {
-      error = "expected a string instead of '" + tokens[pos].text + "'";
-      return false;
-    }
+    if (tokens[pos].kind != DOTKEY && tokens[pos].kind != STRING)
+      return unexpected(tokens[pos], error);
 
     value = tokens[pos++].text;
     return true;
@@ -604,11 +692,8 @@ private:
 
   // A SHA-1 as H"...", of a CDHash or a certificate.
   bool readHash(util::Bytes &hash, std::string &error) {
-    if (tokens[pos].kind != HASH) {
-      error = "expected a hash H\"...\" instead of '" + tokens[pos].text +
-              "'";
-      return false;
-    }
+    if (tokens[pos].kind != HASH)
+      return unexpected(tokens[pos], error);
 
     if (tokens[pos].text.size() != 40 ||
         !util::fromHex(tokens[pos].text, hash)) {
@@ -643,7 +728,8 @@ private:
   }
 
   // leaf, root, or a number from the leaf (negative: from the root).
-  bool readSlot(uint32_t &slot, std::string &error) {
+  // 'keyword' is the "certificate" before it.
+  bool readSlot(const Token &keyword, uint32_t &slot, std::string &error) {
     const Token &token = tokens[pos];
     const bool negative = isSymbol("-") && peek(1).kind == INTEGER;
 
@@ -657,9 +743,11 @@ private:
 
       slot = toInt32(tokens[pos].text);
       slot = negative ? 0 - slot : slot;
+    } else if (isSymbol("-")) {
+      ++pos;
+      return expecting("INTEGER", error);
     } else {
-      error = "expected a certificate slot instead of '" + token.text + "'";
-      return false;
+      return unexpected(keyword, error);
     }
 
     ++pos;
@@ -698,20 +786,21 @@ private:
     else if (isSymbol(">="))
       match = MATCH_GREATER_EQUAL;
 
-    if (match == UNKNOWN_MATCH) {
-      error = "expected a match instead of '" + tokens[pos].text + "'";
-      return false;
-    }
+    if (match == UNKNOWN_MATCH)
+      return unexpected(tokens[pos], error);
 
-    ++pos;
+    const Token &matchToken = tokens[pos++];
+
+    // Apple's parser reports the operator itself if no value follows, but
+    // not for '~'.
+    if (match != MATCH_CONTAINS && !isValueStart(match))
+      return unexpected(matchToken, error);
 
     if (match != MATCH_CONTAINS && isWord("timestamp")) {
       ++pos;
 
-      if (tokens[pos].kind != STRING) {
-        error = "expected a date in quotes after 'timestamp'";
-        return false;
-      }
+      if (tokens[pos].kind != STRING)
+        return expecting("STRING", error);
 
       // The match on a date that corresponds to each operator.
       util::appendBE32(out, match == MATCH_EQUAL       ? MATCH_ON
@@ -741,6 +830,8 @@ private:
     if (begins)
       ++pos;
 
+    mayTakeName = match == MATCH_EQUAL && !begins;
+
     if (begins && ends)
       match = MATCH_CONTAINS;
     else if (begins)
@@ -751,6 +842,12 @@ private:
     util::appendBE32(out, match);
     appendString(out, value);
     return true;
+  }
+
+  bool isValueStart(Match match) const {
+    const TokenKind kind = tokens[pos].kind;
+    return kind == DOTKEY || kind == STRING || kind == HEX ||
+           isWord("timestamp") || (match == MATCH_EQUAL && isSymbol("*"));
   }
 
   bool atEndOfOperand() const {
@@ -826,6 +923,7 @@ private:
     const Token &token = tokens[pos];
 
     treeHeight = 0;
+    mayTakeName = false;
 
     if (isSymbol("!")) {
       ++pos;
@@ -860,20 +958,27 @@ private:
     }
 
     if (isSymbol("(")) {
+      const Token &next = peek(1);
+
+      // What cannot start an expression is reported at the '('.
+      if (next.kind == END || next.kind == INTEGER || next.text == ")" ||
+          (next.kind == KEYWORD && (next.text == "and" || next.text == "or")))
+        return unexpected(token, error);
+
       ++pos;
       util::Bytes inner;
 
       if (!parseExpression(inner, error) || !expectSymbol(")", error))
         return false;
 
+      mayTakeName = false;
+
       util::append(out, inner);
       return true;
     }
 
-    if (token.kind != KEYWORD) {
-      error = "unexpected '" + token.text + "'";
-      return false;
-    }
+    if (token.kind != KEYWORD)
+      return unexpected(token, error);
 
     const std::string word = token.text;
     ++pos;
@@ -895,6 +1000,11 @@ private:
       skipEquals();
       util::Bytes hash;
 
+      const TokenKind kind = tokens[pos].kind;
+
+      if (kind == DOTKEY || kind == STRING || kind == INTEGER)
+        return expecting("HASHCONSTANT", error);
+
       if (!readHash(hash, error))
         return false;
 
@@ -912,14 +1022,13 @@ private:
           appendString(out, tokens[pos++].text);
         } else {
           util::appendBE32(out, OP_APPLE_ANCHOR);
+          mayTakeName = true;
         }
       } else if (isWord("generic")) {
         ++pos;
 
-        if (!isWord("apple")) {
-          error = "expected 'apple' after 'anchor generic'";
-          return false;
-        }
+        if (!isWord("apple"))
+          return expecting("\"apple\"", error);
 
         ++pos;
         util::appendBE32(out, OP_APPLE_GENERIC_ANCHOR);
@@ -927,6 +1036,13 @@ private:
         ++pos;
         util::appendBE32(out, OP_TRUSTED_CERTS);
       } else {
+        const TokenKind kind = tokens[pos].kind;
+
+        if (!isSymbol("[") && !isSymbol("=") && !isSymbol("==") &&
+            kind != HASH && kind != DOTKEY && kind != STRING &&
+            kind != PATHNAME)
+          return unexpected(token, error);
+
         return parseCertificate(static_cast<uint32_t>(SlotRoot), out, error);
       }
     } else if (word == "certificate" || word == "cert") {
@@ -938,7 +1054,7 @@ private:
 
       uint32_t slot = 0;
 
-      if (!readSlot(slot, error))
+      if (!readSlot(token, slot, error))
         return false;
 
       if (!isWord("trusted"))
@@ -959,11 +1075,14 @@ private:
       appendString(out, key);
       return parseMatch(out, error);
     } else if (word == "platform") {
+      const bool equals = isSymbol("=") || isSymbol("==");
       skipEquals();
 
       if (tokens[pos].kind != INTEGER) {
-        error = "expected a number instead of '" + tokens[pos].text + "'";
-        return false;
+        if (atEnd() && !equals)
+          return unexpected(tokens[pos], error);
+
+        return expecting("INTEGER", error);
       }
 
       util::appendBE32(out, static_cast<uint32_t>(OP_PLATFORM));
@@ -973,8 +1092,7 @@ private:
     } else if (word == "legacy") {
       util::appendBE32(out, OP_LEGACY_DEV_ID);
     } else {
-      error = "unexpected '" + word + "'";
-      return false;
+      return unexpected(token, error);
     }
 
     return true;
@@ -986,6 +1104,7 @@ private:
   // Height of the operator tree that the last parse function produced. The
   // decompiler limits the depth to MaxDepth, so the parser must too.
   int treeHeight = 0;
+  bool mayTakeName = false;
 };
 
 util::Bytes wrapExpression(const util::Bytes &expression) {
@@ -1009,6 +1128,16 @@ bool getTypeOfName(const std::string &name, uint32_t &type) {
   }
 
   return false;
+}
+
+// The type before "=>" in a requirement set.
+bool isRequirementType(const Token &token, uint32_t &type) {
+  if (token.kind == INTEGER) {
+    type = toInt32(token.text);
+    return true;
+  }
+
+  return token.kind == KEYWORD && getTypeOfName(token.text, type);
 }
 
 // As Apple's decompiler writes the type: 0 is "invalid", which cannot be
@@ -1777,10 +1906,8 @@ bool compileExpression(const std::string &text, util::Bytes &requirement,
 
   parser.skipSemicolons();
 
-  if (!parser.atEnd()) {
-    error = "unexpected '" + parser.peek().text + "'";
-    return false;
-  }
+  if (!parser.atEnd())
+    return parser.failAfterPrimary("EOF", error);
 
   requirement = wrapExpression(expression);
   return true;
@@ -1792,9 +1919,14 @@ bool compile(const std::string &text, util::Bytes &blob, std::string &error) {
   if (!tokenize(text, tokens, error))
     return false;
 
-  if (!(tokens.size() > 1 && tokens[1].kind == SYMBOL &&
-        tokens[1].text == "=>"))
+  uint32_t type = 0;
+
+  if (!isRequirementType(tokens[0], type)) {
+    if (tokens.size() > 1 && tokens[1].kind == SYMBOL && tokens[1].text == "=>")
+      return Parser::unexpected(tokens[0], error);
+
     return compileExpression(text, blob, error);
+  }
 
   // Ordered by type; a later requirement of a type replaces an earlier
   // one, as in Apple's Requirements::Maker.
@@ -1802,22 +1934,13 @@ bool compile(const std::string &text, util::Bytes &blob, std::string &error) {
   std::map<uint32_t, util::Bytes> requirements;
 
   while (!parser.atEnd()) {
-    uint32_t type = 0;
-    const Token &name = parser.peek();
-
-    if (name.kind == INTEGER) {
-      type = toInt32(name.text);
-    } else if (name.kind != KEYWORD || !getTypeOfName(name.text, type)) {
-      error = "unknown requirement type '" + name.text + "'";
-      return false;
-    }
+    if (!isRequirementType(parser.peek(), type))
+      return parser.failAfterPrimary("EOF", error);
 
     parser.skip();
 
-    if (!parser.isSymbol("=>")) {
-      error = "expected '=>'";
-      return false;
-    }
+    if (!parser.isSymbol("=>"))
+      return parser.expecting("ARROW", error);
 
     parser.skip();
     util::Bytes expression;
