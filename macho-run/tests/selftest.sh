@@ -1234,24 +1234,33 @@ if [ $REAL = 1 ] && [ "$(nproc)" -ge 4 ]; then
 fi
 }
 libstdcxx_check() {
-# libstdc++ of the armv6 runtime (LIBCXX=1). Its headers and the stub are those of the SDK, or, without them, the headers
-# that the runtime was built with and its dylib.
-[ $MACHO_RUN_ARCH = armv6 ] && [ -f "$RT/libstdc++.6.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return 0
-local opt x rc inc=(-isystem "$SDK/usr/include/c++/4.2.1") lib=-lstdc++.6
-if [ ! -d "$SDK/usr/include/c++/4.2.1" ]; then
-  # cxxabi.h is among the files of libsupc++.
-  inc=(-isystem "$(ls -d "$TMPDIR"/libstdcxx-*/include/c++/4.2.1 | tail -1)" -idirafter "$RT/libstdcxx/supc++")
+# Apple's libstdc++ 4.2.1 of the runtime (LIBSTDCXX=1). Its headers and the stub are those of the SDK, or, without them,
+# the headers that the runtime was built with and its dylib. cxxabi.h is in libstdc++ or in libc++abi.
+[ -f "$RT/libstdc++.6.dylib" ] && [ "${MACHO_RUN_PREBUILT:-0}" != 1 ] || return 0
+local opt mode m x rc inc d lib=-lstdc++.6 more=() h=$SDK/usr/include/c++/4.2.1
+if [ -d "$h" ]; then
+  inc=(-isystem "$h")
+  # The headers that depend on the architecture are the same for all of them.
+  for d in "$h"/*-apple-darwin*; do [ ! -f "$d/bits/c++config.h" ] || { inc+=(-isystem "$d"); break; }; done
+else
+  inc=(-isystem "$(ls -d "$TMPDIR"/libstdcxx-*/include/c++/4.2.1 | tail -1)")
   lib=$RT/libstdc++.6.dylib
+  if [ $MACHO_RUN_ARCH = armv6 ]; then inc+=(-idirafter "$RT/libstdcxx/supc++")
+  else inc+=(-idirafter "$(ls -d "$TMPDIR"/llvm-project-*/libcxxabi/include | tail -1)"); fi
 fi
-for opt in -O0 -O2; do
-  x=$OUT/libstdcxx$opt
-  rm -f "$x"
-  "$CLANG_REF" --driver-mode=g++ $opt -std=gnu++98 -marm -nostdinc++ -nostdlib++ "${inc[@]}" -fuse-ld="$LD" \
-    "$TS/libstdcxx.cpp" "$lib" -lgcc_s.1 -o "$x" > "$x.ld.log" 2>&1
-  n=$((n+1))
-  if [ ! -x "$x" ]; then echo "FAIL libstdcxx $opt: does not build"; fail=$((fail+1)); continue; fi
-  "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$x" > "$x.out" 2> "$x.err"; rc=$?
-  [ $rc = 0 ] || { echo "FAIL libstdcxx $opt: exit $rc: $(grep FAIL "$x.out" | tr '\n' ' ')$(tail -1 "$x.err")"; fail=$((fail+1)); }
+[ $MACHO_RUN_ARCH != armv6 ] || more=(-lgcc_s.1)
+for mode in $MODES; do
+  m=$mode; [ $m = none ] && m=
+  for opt in -O0 -O2; do
+    x=$OUT/libstdcxx$mode$opt
+    rm -f "$x"
+    "$CLANG_REF" --driver-mode=g++ $opt -std=gnu++98 $m -nostdinc++ -nostdlib++ "${inc[@]}" -fuse-ld="$LD" \
+      "$TS/libstdcxx.cpp" "$lib" "${more[@]}" -o "$x" > "$x.ld.log" 2>&1
+    n=$((n+1))
+    if [ ! -x "$x" ]; then echo "FAIL libstdcxx $mode $opt: does not build"; fail=$((fail+1)); continue; fi
+    "$MACHO_RUN_LOADER" $RUN_OPT --timeout 120 "$x" > "$x.out" 2> "$x.err"; rc=$?
+    [ $rc = 0 ] || { echo "FAIL libstdcxx $mode $opt: exit $rc: $(grep FAIL "$x.out" | tr '\n' ' ')$(tail -1 "$x.err")"; fail=$((fail+1)); }
+  done
 done
 }
 cxx_threads_check() {

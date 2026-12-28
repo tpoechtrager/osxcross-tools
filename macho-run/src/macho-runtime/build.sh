@@ -584,13 +584,14 @@ if [ $A64 = 1 ] && [ "$MACHO_RUN_PLATFORM" = macos ]; then
   dylib_link_as CoreServices /System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices "$O/usrlib/coreservices.o"
 fi
 [ "${ZLIB:-1}" = 1 ] && . "$B/src/macho-runtime/usrlib/build-zlib.sh"
-if [ "${LIBCXX:-1}" = 1 ]; then
-  if [ "$MACHO_RUN_ARCH" = armv6 ]; then
-    . "$B/src/macho-runtime/libstdcxx/build-libstdcxx.sh"
-  else
-    . "$B/src/macho-runtime/libcxx/build-libcxx.sh"
-  fi
-fi
+[ "${LIBCXX:-1}" = 1 ] && [ "$MACHO_RUN_ARCH" != armv6 ] && . "$B/src/macho-runtime/libcxx/build-libcxx.sh"
+# libstdc++ for the platforms whose SDKs had it.
+case $MACHO_RUN_ARCH:$MACHO_RUN_PLATFORM in
+  armv6:* | armv7:* | armv7s:* | arm64:ios | i386:macos | x86_64:macos)
+    if [ "${LIBSTDCXX:-1}" = 1 ] && { [ "$MACHO_RUN_ARCH" = armv6 ] || [ -f "$O/libc++abi.dylib" ]; }; then
+      . "$B/src/macho-runtime/libstdcxx/build-libstdcxx.sh"
+    fi ;;
+esac
 # The Objective-C runtime (with libc++abi for its exceptions) of the 64-bit variants and CoreFoundation of macOS
 # replace the stand-ins: OBJC=0 and COREFOUNDATION=0 keep the stand-ins.
 if [ $A64 = 1 ] && [ "${OBJC:-1}" = 1 ] && [ -f "$O/libc++abi.dylib" ]; then

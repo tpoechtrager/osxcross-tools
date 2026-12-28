@@ -260,7 +260,7 @@ build_all() {
   [ -n "$2" ] || core=1
   # The ld64 of an earlier build in tmp/cctools may have an outdated RUNPATH.
   run "$1" env -u MACHO_RUN_ARCH -u MACHO_RUN_PLATFORM -u MACHO_RUN_CPU -u MACHO_RUN_VERSION_MIN -u MACHO_RUN_LDFLAGS -u OBJC \
-    -u COREFOUNDATION -u LIBCXX -u ZLIB -u SDKROOT -u MACOSX_DEPLOYMENT_TARGET \
+    -u COREFOUNDATION -u LIBCXX -u LIBSTDCXX -u ZLIB -u SDKROOT -u MACOSX_DEPLOYMENT_TARGET \
     LD_LIBRARY_PATH="$B/tmp/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     MACHO_RUN_SDK_DIR="$SDKDIR" MACHO_RUN_BUILD_DIR="$RTDIR" V=1 CORE="$core" OPTLIBS="$2" MACHO_RUN_VARIANTS="$3" \
     "$B/src/macho-runtime/build-all.sh"
@@ -426,14 +426,26 @@ stage_licenses() { # directory
   for p in libcxx libcxxabi libc; do
     cp "$cxx/$p/LICENSE.TXT" "$d/runtime/llvm-$p"
   done
-  case " $RUNTIMES " in *" armv6 "*)
-    cp "$B"/tmp/libstdcxx-39/COPYING "$d/runtime/GPL-2.0-libstdc++-armv6" ;;
-  esac
+  if has_libstdcxx; then
+    cp "$B/COPYING" "$d/runtime/GPL-2.0-libstdc++"
+    # The notice of its files, with the exception for libraries.
+    sed -n '3,/^$/p' "$B/tmp/libstdcxx-$(libstdcxx_version)/src/string-inst.cc" >"$d/runtime/libstdc++-exception"
+  fi
   # zlib.h starts with its license; the tar file has no other copy.
   sed -n '1,/\*\//p' "$B/tmp/zlib-$(zlib_version)/zlib.h" >"$d/runtime/zlib"
   # The BSD licenses require the notices of the sources with the binaries.
   "$B/tools/source-notices.sh" "$rt" >"$d/runtime/source-notices"
   stage_optlib_licenses "$d"
+}
+
+libstdcxx_version() { sed -n 's/^CXV=//p' "$B/src/macho-runtime/libstdcxx/build-libstdcxx.sh"; }
+
+has_libstdcxx() { # does a runtime have Apple's libstdc++?
+  local r
+  for r in $RUNTIMES; do
+    [ ! -f "$RTDIR/macho-runtime/$r/libstdc++.6.dylib" ] || return 0
+  done
+  return 1
 }
 
 zlib_version() { sed -n 's/^ZV=//p' "$B/src/macho-runtime/usrlib/build-zlib.sh"; }
@@ -456,9 +468,9 @@ stage_sources_file() { # file host
     echo "Runtime ($RUNTIMES):"
     echo "  compiler-rt, libunwind: https://github.com/llvm/llvm-project, tag llvmorg-$llvm_version"
     echo "  libc++: https://github.com/llvm/llvm-project, tag llvmorg-$(libcxx_llvm_version)"
-    case " $RUNTIMES " in *" armv6 "*)
-      echo "  libstdc++ of armv6: https://github.com/apple-oss-distributions/libstdcxx, tags libstdcxx-104.1 and libstdcxx-39" ;;
-    esac
+    ! has_libstdcxx ||
+      echo "  Apple's libstdc++: https://github.com/apple-oss-distributions/libstdcxx, tag libstdcxx-$(libstdcxx_version)"
+    case " $RUNTIMES " in *" armv6 "*) echo "  libstdc++ of armv6: also tag libstdcxx-39" ;; esac
     echo "  zlib: https://zlib.net/fossils/zlib-$(zlib_version).tar.gz"
     echo "  CoreFoundation: https://github.com/swiftlang/swift-corelibs-foundation, tag swift-$scf-RELEASE"
     if [ "$SDKS" = open ]; then

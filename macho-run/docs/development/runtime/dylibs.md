@@ -15,7 +15,7 @@ The loader [finds them by their file name](../loader/images.md#finding-dylibs).
 | Library | Content | Left out with |
 |---|---|---|
 | `libc++.1`, `libc++abi` | from the llvm-project version of your Clang, not for `armv6` | `LIBCXX=0` |
-| `libstdc++.6` | libstdc++ 4.2.1 of iOS, only for `armv6` | `LIBCXX=0` |
+| `libstdc++.6` | [Apple's libstdc++ 4.2.1](#libstdc-of-apple), only where the SDKs had it | `LIBSTDCXX=0`, or `LIBCXX=0` except for `armv6` |
 | `libz.1` | zlib | `ZLIB=0` |
 | `libobjc.A` | the [Objective-C runtime](frameworks.md#objective-c-runtime), 64-bit and arm64_32 only | `OBJC=0` or `LIBCXX=0` |
 | `CoreFoundation` | [CoreFoundation](frameworks.md#corefoundation), 64-bit macOS only | `COREFOUNDATION=0` |
@@ -116,7 +116,8 @@ If a program only needs a few functions of a library, a stand-in is enough:
 
 A C++ program needs one of these:
 
-- the libc++ of the runtime, which Clang uses by default (`armv6`: [libstdc++](#libstdc-for-armv6))
+- the libc++ of the runtime, which Clang uses by default (`armv6` has none)
+- [Apple's libstdc++](#libstdc-of-apple) of the runtime, for older programs
 - GCC's libstdc++, linked statically or as a dylib with `--lib-dir`
 
 Clang and the runtime have to use the same kind of exceptions:
@@ -133,17 +134,21 @@ and LLVM's libunwind cannot read it for this architecture.
 The iPhoneOS SDKs for `armv7` have no usable libc++.  
 The self-tests take the headers from llvm-project instead.
 
-### libstdc++ for armv6
+### libstdc++ of Apple
 
-iOS 4.2 has no libc++. Its C++ library is libstdc++ 4.2.1, which supports C++98.  
-[build-libstdcxx.sh](../../../src/macho-runtime/libstdcxx/build-libstdcxx.sh) builds it from Apple's sources:
+Before libc++, the C++ library of macOS and iOS was libstdc++ 4.2.1, which supports C++98.  
+These runtimes have it: `i386` and `x86_64` for macOS, `armv6`, `armv7`, `armv7s` and `arm64` for iOS.
 
-- `libstdcxx-104.1` has the library, but not the part for exceptions and RTTI.
-- A few files of `libstdcxx-39` have that part. The build downloads only these, not the large archive.
+[build-libstdcxx.sh](../../../src/macho-runtime/libstdcxx/build-libstdcxx.sh) builds it from Apple's `libstdcxx-104.1`.  
+Exceptions and RTTI come from `libc++abi`, as in Apple's systems. iOS 4.2 (`armv6`) has no `libc++abi`:  
+there they come from a few files of `libstdcxx-39`. The build downloads only these, not the large archive.
 
 The sources go into `tmp/`, not into the repository, and the build checks their SHA-256.  
-The dylib exports the symbols of Apple's list for iOS, except for eight that only GCC emits  
+The dylib exports the symbols of Apple's list for the platform, except for eight that only GCC emits  
 and that programs do not import.
+
+On `arm64`, a program cannot catch `std::out_of_range` and similar classes by their own type when the library  
+throws them, only by a base class such as `std::logic_error`. Apple's library behaves the same.
 
 A program from GCC that needs its own `libstdc++.6.dylib` still gets that one with `--lib-dir`,  
 because the loader searches there before the runtime.

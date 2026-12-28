@@ -1,5 +1,5 @@
-// A C++98 program that uses the libstdc++ 4.2.1 of the armv6 runtime: strings, containers, streams, files, exceptions,
-// RTTI and threads with pthreads. It prints one line per check and the exit code is the number of failed checks.
+// A C++98 program that uses the libstdc++ 4.2.1 of the runtime: strings, containers, streams, files, exceptions, RTTI
+// and threads with pthreads. It prints one line per check and the exit code is the number of failed checks.
 #include <algorithm>
 #include <cstdio>
 #include <exception>
@@ -52,6 +52,14 @@ static __attribute__((noinline)) int deep(int n, int& destroyed) {
 static void throwDouble() throw(int, std::bad_exception) { throw 1.5; }
 static void rethrow() { throw; }
 
+// The headers define the destructor of std::out_of_range inline, so the program has its own type_info for it. On arm64,
+// Clang hides that copy and libc++abi does not match it with the one of the dylib. The base class has only one.
+#ifdef __arm64__
+typedef std::logic_error OutOfRange;
+#else
+typedef std::out_of_range OutOfRange;
+#endif
+
 static void exceptions() {
   bool caught = false;
   int destroyed = 0;
@@ -77,7 +85,7 @@ static void exceptions() {
   caught = false;
   try {
     std::vector<int>().at(3);
-  } catch (const std::out_of_range&) { // thrown by the dylib
+  } catch (const OutOfRange&) { // thrown by the dylib
     caught = true;
   }
   check("out_of_range", caught);

@@ -408,11 +408,12 @@ void DynLoader::map(Image* img) {
 
 // The option of the build that gives the runtime this dylib, for the message about a missing one.
 static const char* buildOption(const std::string& name, bool armv6) {
-  bool cxx = armv6 ? name == "/usr/lib/libstdc++.6.dylib"
-                   : name == "/usr/lib/libc++.1.dylib" || name == "/usr/lib/libc++abi.dylib";
-
-  if (cxx) {
+  if (!armv6 && (name == "/usr/lib/libc++.1.dylib" || name == "/usr/lib/libc++abi.dylib")) {
     return " (build the runtime with make rt LIBCXX=1)";
+  }
+
+  if (name == "/usr/lib/libstdc++.6.dylib") {
+    return " (build the runtime with make rt LIBSTDCXX=1, if its platform has libstdc++)";
   }
 
   return name == "/usr/lib/libz.1.dylib" ? " (build the runtime with make rt ZLIB=1)" : "";
