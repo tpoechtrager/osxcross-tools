@@ -1406,6 +1406,10 @@ static void on_fault(int sig, void* info, void* uc) {
   }
 #endif
 
+  /* An si_code that is not positive: sent with kill. The helper needs its handler for the next ud2 of mrun_direct_call. */
+  if (in_helper(uc) && *(int*)((char*)info + 8) <= 0)
+    return;
+
   if (in_helper(uc)) { /* the default action: the fault happens again and ends the helper */
     uptr dfl[5] = {0, 0, 0, 0, 0}; /* a struct ksigaction with SIG_DFL */
 
