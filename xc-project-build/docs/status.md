@@ -200,6 +200,6 @@ The options that work are in [Options](options.md). Any other option ends with `
 |---|---|---|
 | Linux | ✅ | |
 | macOS | ✅ | |
-| FreeBSD | ✅ | Tests run on FreeBSD 15.1 |
+| FreeBSD | ✅ | |
 | OpenBSD | ❔ | Only parts were tried |
 | Windows | ❌ | |

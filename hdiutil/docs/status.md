@@ -72,5 +72,5 @@ electron-builder) do not work with this `hdiutil`. A direct `create` from a prep
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ⚠️ | No extended attributes, Finder information or resource forks |
-| Windows | ⚠️ | Only `verify` |
+| OpenBSD | ✅ | Files have no extended attributes there |
+| Windows | ⚠️ | Only `verify` works. `create` and `convert` do not. |

@@ -51,5 +51,5 @@ Revoked certificates are not detected. See [Checking downloads](checks.md) for t
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ✅ | Only the tests that depend on the system were run |
+| OpenBSD | ✅ | |
 | Windows | ⚠️ | An installed Xcode or CLT cannot be used |

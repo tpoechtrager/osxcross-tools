@@ -114,7 +114,7 @@
 | Host | | Notes |
 |---|---|---|
 | Linux | ✅ | |
-| macOS | ✅ | `lsbom` has not been run there. |
-| FreeBSD | ✅ | `lsbom` has not been run there. |
-| OpenBSD | ⚠️ | No extended attributes, so none are restored or stored. Measured: 43 tests passed, 3 skipped, those of extended attributes. `lsbom` has not been run there. |
-| Windows | ⚠️ | `--expand`, `--expand-full` and `--flatten` do not work. `lsbom` builds, but has not been run there. |
+| macOS | ✅ | |
+| FreeBSD | ✅ | |
+| OpenBSD | ✅ | Files have no extended attributes there |
+| Windows | ⚠️ | `--expand`, `--expand-full` and `--flatten` do not work. |

@@ -151,4 +151,4 @@ All others work as described in [Options](options.md). An option that does not w
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
 | OpenBSD | ⚠️ | [Scripts and static libraries](file-types.md#scripts-and-static-libraries) only with a detached signature, no check for Finder information |
-| Windows | ⚠️ | The same |
+| Windows | ⚠️ | As on OpenBSD |

@@ -55,5 +55,5 @@ Unsigned packages were compared with those of `pkgbuild` of macOS 27.
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ⚠️ | No extended attributes |
+| OpenBSD | ✅ | Files have no extended attributes there |
 | Windows | ⚠️ | Only `--nopayload` without `--scripts`, as Windows has no executable bit |

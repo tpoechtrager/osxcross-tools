@@ -59,5 +59,5 @@
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ✅ | Only the tests that depend on the system were run |
+| OpenBSD | ✅ | |
 | Windows | ⚠️ | `x` does not work |

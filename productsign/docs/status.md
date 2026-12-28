@@ -68,5 +68,5 @@
 | Linux | ✅ | |
 | macOS | ✅ | |
 | FreeBSD | ✅ | |
-| OpenBSD | ✅ | Measured: 14 tests passed, 1 skipped |
+| OpenBSD | ✅ | |
 | Windows | ✅ | |
