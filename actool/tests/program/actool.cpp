@@ -272,6 +272,8 @@ TEST("a wrong command line removes the outputs of an earlier run") {
 }
 
 TEST("errors in xml1 name their place, and the text is UTF-8") {
+  if (!ut::makeDirs(path("B\xff\xc2\x85.xcassets")))
+    SKIP("the file system refuses names that are not UTF-8");
   makeCatalog("B\xff\xc2\x85.xcassets");
   write("B\xff\xc2\x85.xcassets/Accent.colorset/Contents.json", "{");
   REQUIRE(ut::makeDirs(path("out")));

@@ -343,6 +343,8 @@ TEST("macOS before 10.12 has an image without a direction, too") {
 TEST("sets of one name are refused in composed and decomposed form") {
   makeGroup("A.xcassets");
   colors("\xc3\xa9", {entry(shade(1))});
+  if (ut::pathExists(path("A.xcassets/e\xcc\x81.colorset")))
+    SKIP("the file system takes both forms of a name for one");
   colors("e\xcc\x81", {entry(shade(2))});
   const harness::Result result = compile();
   CHECK_EQ(result.status, 1);
