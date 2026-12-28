@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build release packages of macho-run on an x86_64 Linux PC. The programs are static (glibc of Debian 13, with
-# Unicorn built in) and the packages unpack to /opt/macho-run. See docs/building/releases.md.
+# Unicorn built in), except the lto-helper of the libLTO bridge. The packages unpack to /opt/macho-run.
+# See docs/building/releases.md.
 set -euo pipefail
 
 B=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -117,7 +118,7 @@ unpack_debs() {
   local dir=$1 sha path file id=
   local list
   list=$(cat)
-  id=$(printf '%s\n' "$list" | sha256sum | cut -c1-12)
+  id=$(printf '%s\n' "$list" lib64 | sha256sum | cut -c1-12)
   [ "$(cat "$dir/.unpacked" 2>/dev/null)" = "$id" ] && return 0
   rm -rf "${dir:?}"
   mkdir -p "$dir"
@@ -128,6 +129,7 @@ unpack_debs() {
   done <<<"$list"
   # The packages of Debian have usr/lib only.
   ln -s usr/lib "$dir/lib"
+  [ ! -d "$dir/usr/lib64" ] || ln -s usr/lib64 "$dir/lib64" # the dynamic linker of x86_64
   echo "$id" >"$dir/.unpacked"
 }
 
@@ -147,10 +149,10 @@ host_info() { # host; sets DARCH TRIPLE GCCTRIPLE PROCESSOR MARCH MACHINE
 
 # ---- loader and helpers ----------------------------------------------------------------------------------------------
 
-write_compiler() { # file clang-program sysroot
+write_compiler() { # file clang-program sysroot link-options
   cat >"$1" <<EOF
 #!/bin/sh
-exec '$2' --target=$TRIPLE $MARCH --sysroot='$3' --gcc-install-dir='$3/usr/lib/gcc/$GCCTRIPLE/14' -fuse-ld=lld -static \\
+exec '$2' --target=$TRIPLE $MARCH --sysroot='$3' --gcc-install-dir='$3/usr/lib/gcc/$GCCTRIPLE/14' -fuse-ld=lld $4 \\
   -ffile-prefix-map='$B'=macho-run -Wno-unused-command-line-argument "\$@"
 EOF
   chmod +x "$1"
@@ -163,8 +165,9 @@ build_loader() { # host; sets LOADER
   debian_packages "$DARCH" | unpack_debs "$sysroot"
   bin=$WORK/bin/$1
   mkdir -p "$bin"
-  write_compiler "$bin/cc" "$(command -v clang)" "$sysroot"
-  write_compiler "$bin/c++" "$(command -v clang++)" "$sysroot"
+  write_compiler "$bin/cc" "$(command -v clang)" "$sysroot" -static
+  write_compiler "$bin/c++" "$(command -v clang++)" "$sysroot" -static
+  write_compiler "$bin/c++-lto-helper" "$(command -v clang++)" "$sysroot" "-static-libstdc++ -static-libgcc"
   # A new directory when the compiler, the sysroot or Unicorn change; make sees changed sources itself.
   dir=$WORK/loader/$1-$({
     cat "$bin/cc" "$sysroot/.unpacked" "$B/src/loader/Makefile"
@@ -365,6 +368,17 @@ select_runtimes() { # open | local
   [ -n "$RUNTIMES" ] || die "no runtime was built (is there an SDK?)"
 }
 
+# ---- libLTO bridge ---------------------------------------------------------------------------------------------------
+
+# lto-helper is not static: it loads the libLTO.so of the system, which needs the C library of the system.
+build_lto_bridge() { # host, after build_loader; sets LTODIR
+  LTODIR=$WORK/lto-bridge/$1
+  step "Building the libLTO bridge for $1"
+  run "lto-bridge-$1" env -u MACHO_RUN_ARCH -u MACHO_RUN_PLATFORM -u MACHO_RUN_VERSION_MIN -u SDKROOT -u MACOSX_DEPLOYMENT_TARGET \
+    LD_LIBRARY_PATH="$B/tmp/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" MACHO_RUN_SDK_DIR="$SDKDIR" \
+    CXX="$WORK/bin/$1/c++-lto-helper" LTO_OUT="$LTODIR" LTO_ARCHS="x86_64 arm64" "$B/src/lto-bridge/build.sh"
+}
+
 # ---- package content -------------------------------------------------------------------------------------------------
 
 stage_runtimes() { # package directory
@@ -519,10 +533,12 @@ stage_package() { # host; sets STAGE
   STAGE=$WORK/stage/$1
   rm -rf "${STAGE:?}"
   local p=$STAGE/macho-run
-  mkdir -p "$p/build/loader" "$p/build/native-runner" "$p/tools"
+  mkdir -p "$p/build/loader" "$p/build/native-runner" "$p/build/lto-bridge" "$p/tools"
   cp "$LOADER" "$p/build/loader/macho-run"
   llvm-strip "$p/build/loader/macho-run"
   cp "$WORK"/native/{arm,arm64,x86_64,i386} "$p/build/native-runner/"
+  cp "$LTODIR/libLTO.dylib" "$LTODIR/lto-helper" "$p/build/lto-bridge/"
+  llvm-strip "$p/build/lto-bridge/lto-helper"
   ln -s build/loader/macho-run "$p/macho-run"
   ln -s build/loader/macho-run "$p/macho-binfmt"
   cp "$B/tools/binfmt.sh" "$p/tools/"
@@ -544,8 +560,13 @@ check_package() { # host
     out=$(llvm-readelf -l -d "$f")
     case $out in *INTERP* | *NEEDED*) die "$f is not static" ;; esac
   done
-  out=$(llvm-readelf -h "$p/build/loader/macho-run")
-  case $out in *"$MACHINE"*) ;; *) die "the loader of $1 has the wrong architecture" ;; esac
+  for f in "$p/build/loader/macho-run" "$p/build/lto-bridge/lto-helper"; do
+    out=$(llvm-readelf -h "$f")
+    case $out in *"$MACHINE"*) ;; *) die "$f has the wrong architecture" ;; esac
+  done
+  out=$(llvm-readelf -d "$p/build/lto-bridge/lto-helper" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' |
+    grep -v -e '^libc\.so\.' -e '^libm\.so\.' -e '^ld-linux' || true)
+  [ -z "$out" ] || die "lto-helper of $1 needs $out"
   grep -qF "${COMMIT%% *}" "$p/build/loader/macho-run" || die "the loader of $1 lacks the commit (--version)"
   out=$(grep -rlF -e "$B" -e "$HOME" "$p" || true)
   [ -z "$out" ] || die "paths of this machine in: $out"
@@ -656,6 +677,7 @@ debian_license_packages | unpack_debs "$WORK/sysroot/licenses"
 made=()
 for h in $HOSTS; do
   build_loader "$h"
+  build_lto_bridge "$h"
   step "Packaging for $h"
   stage_package "$h"
   check_package "$h"

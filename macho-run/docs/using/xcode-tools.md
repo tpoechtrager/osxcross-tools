@@ -98,6 +98,7 @@ DYLD_LIBRARY_PATH=$PWD/build/lto-bridge ./macho-run "$TC/bin/ld" -arch arm64 \
 - `MACHO_RUN_LIBLTO` names the library. It needs LLVM 5 or later, and its LLVM must not be older than the Clang that  
   wrote the bitcode. Before LLVM 21, `ld` is not told which symbols module-level inline assembly refers to, and before  
   LLVM 10 not which functions of the C library LLVM itself can call.
+- The [release packages](../building/releases.md) already contain the bridge, in `/opt/macho-run/build/lto-bridge/`.
 - `build/lto-bridge/` contains `libLTO.dylib` and `lto-helper`, which have to stay in one directory.  
   Instead of setting `DYLD_LIBRARY_PATH`, you can replace `lib/libLTO.dylib` in a copy of the toolchain by a symlink to  
   the bridge.
