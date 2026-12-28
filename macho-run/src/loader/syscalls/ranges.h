@@ -1,6 +1,8 @@
 // The address ranges of mmap: a first-fit allocator over [lo, hi) with a list of the free ranges that
 // merges neighbours, and the list of the blocks in use (what the program has mapped).
 #pragma once
+#include "core/arch.h"
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -29,8 +31,22 @@ public:
 
   // The lowest range of SIZE bytes (a multiple of PAGE) that fits, followed by one page that
   // stays unmapped, or false. The block in use is [*addr, *addr + size).
+  // ALIGN, a multiple of PAGE: the range starts at a multiple of it if there is such a range. A size that is up to 64 KB
+  // more than a multiple of ALIGN is that of a block with a header: what follows the header is aligned then.
+  bool alloc(uint64_t size, uint64_t page, uint64_t* addr, uint64_t align) {
+    const uint64_t lead = size % align <= 0x10000 ? size % align : 0;
+
+    for (uint64_t from : {floor_, (uint64_t)0}) {
+      if (allocFrom(from, size, page, addr, align, lead) || allocFrom(from, size, page, addr, page, 0)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   bool alloc(uint64_t size, uint64_t page, uint64_t* addr) {
-    return allocFrom(floor_, size, page, addr) || (floor_ && allocFrom(0, size, page, addr));
+    return alloc(size, page, addr, page);
   }
 
   // While ON, alloc returns a range that has been released since then only when no other fits.
@@ -178,9 +194,10 @@ private:
     bool guard; // the page after end is reserved and stays unmapped
   };
 
-  bool allocFrom(uint64_t from, uint64_t size, uint64_t page, uint64_t* addr) {
+  // The range is LEAD bytes before a multiple of ALIGN.
+  bool allocFrom(uint64_t from, uint64_t size, uint64_t page, uint64_t* addr, uint64_t align, uint64_t lead) {
     for (auto it = free_.begin(); it != free_.end(); ++it) {
-      const uint64_t s = it->first, e = it->second, a = s > from ? s : from;
+      const uint64_t s = it->first, e = it->second, a = roundup(std::max(s, from) + lead, align) - lead;
 
       if (a >= e || e - a < size + page) {
         continue;

@@ -47,6 +47,10 @@ Without it, a device offers 15 GB or less, which is too little for this layout.
 It uses the lowest free range that is large enough and leaves one page unmapped behind it,  
 so that a write beyond the end of a block causes a fault.
 
+Anonymous mappings of 2 MB and more in a 64-bit program start at a multiple of 2 MB if there is room, so that the host  
+can use huge pages for them. If such a mapping has up to 64 KB more than a multiple of 2 MB, as a large block of `malloc`  
+with its header has, the part after these bytes starts there instead. Smaller mappings fill the gaps.
+
 `vm_allocate` uses its own range first. What does not fit there gets addresses of the `mmap` range.
 
 `mmap` ignores the address hint. `MAP_FIXED` works in two places:
@@ -106,6 +110,12 @@ Many mappings share one large sparse memfd, because each separate one needs a de
 With real threads, new mappings take turns between up to 16 of them (`arenas`), because the kernel locks a memfd  
 for each page that is written the first time. The loader opens the next one when its turn comes, and uses fewer  
 with a low limit for descriptors.
+
+The kernel can only use a huge page where the address and the offset in the memfd have the same place within 2 MB.  
+`allocate` chooses the offset of a mapping of 2 MB and more in this way.  
+The loader does not ask for huge pages. The host uses them if  
+`/sys/kernel/mm/transparent_hugepage/shmem_enabled` is `always` or `within_size`.  
+There are fewer page faults then, but a program that writes only a part of 2 MB needs more memory.
 
 Read-only file mappings, such as the code of dylibs, come directly from the file.  
 `promote` copies a page into shared memory when something is about to write to it.  

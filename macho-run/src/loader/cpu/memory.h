@@ -16,6 +16,10 @@ struct AuthPointer {
   uint8_t key;
 };
 
+// The kernel can use a huge page of x86_64 (and of ARM with pages of 4 KB) for a part of a memfd that is at the same place
+// within one as the address where it is mapped.
+const uint64_t HugePage = 2ull << 20;
+
 class Memory {
 public:
   virtual ~Memory() {}

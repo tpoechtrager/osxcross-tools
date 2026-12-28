@@ -20,6 +20,7 @@ extern size_t heap_test_lost;        // blocks that are neither free nor in use
 extern int heap_test_forked;         // the next count of them may differ
 extern size_t heap_test_locked;      // free blocks in caches that stay locked
 extern size_t heap_dirty;            // bytes of free blocks above 128 KB that have pages
+extern char *heap_cur, *heap_end;    // the rest of the chunk
 extern size_t heap_cached;           // and of all of them
 extern size_t heap_large;            // bytes of blocks above 128 KB in use
 extern unsigned long long heap_period; // start of the period that heap_peak[0] is for
@@ -332,6 +333,21 @@ static void larger_batches(void) {
     CHECK(cached_blocks() == before + (i ? 84 : 255)); /* 65536 / 768 */
     release(p);
   }
+
+  /* The next chunk has 4 MB in a 64-bit program, for huge pages. */
+  if (sizeof(void*) == 8) {
+    char *end = heap_end, *p = NULL, *next;
+
+    for (; heap_end == end; p = next) {
+      next = alloc(30000);
+      *(char**)next = p;
+    }
+    CHECK(heap_end - heap_cur > 3 << 20 && (uintptr_t)heap_end % (2 << 20) == 0);
+    for (; p; p = next) {
+      next = *(char**)p;
+      release(p);
+    }
+  }
   release(much);
 }
 
@@ -497,6 +513,28 @@ static void oldest_first(void) {
     release(p[i]);
 }
 
+/* The mapping of a free block gives back all pages behind the first one: without the last, the kernel keeps a whole huge
+   page. */
+static void whole_mapping(void) {
+  enum { N = 24, MB = 1 << 20, SIZE = 4 * MB };
+  char* p[N];
+
+  for (int i = 0; i < N; i++) {
+    CHECK((p[i] = alloc(SIZE)));
+    memset(p[i] + SIZE - 16, 1, 16);
+  }
+  for (int i = 0; i < N; i++)
+    release(p[i]);
+  for (int i = 0; i < 4; i++) {
+    void* q = alloc(SIZE);
+    end_period();
+    release(q);
+  }
+  CHECK(purged(p[0]) && !purged(p[N - 1]));
+  for (int k = SIZE - 16; k < SIZE; k++)
+    CHECK(!p[0][k] && p[N - 1][k]);
+}
+
 static void one_call_is_short(void) {
   enum { N = 80, MB = 1 << 20, SIZE = 4 * MB };
   void* p[N];
@@ -584,6 +622,7 @@ static void large_threads(void) {
 int main(void) {
   clear_once();
   oldest_first();
+  whole_mapping();
   one_call_is_short();
   mapped_limit();
   large_threads();

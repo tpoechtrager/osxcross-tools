@@ -82,6 +82,11 @@ struct big_list {
 #define HEAP_NBINS (HEAP_SMALL / 16 + 20)
 #endif
 #define HEAP_CHUNK 0x100000
+#ifdef __LP64__
+#define HEAP_CHUNK_LARGE 0x400000 /* while the program uses more than HEAP_FEW: the loader aligns it for huge pages */
+#else
+#define HEAP_CHUNK_LARGE HEAP_CHUNK
+#endif
 /* Free blocks above HEAP_CARVE (see heap_limit): the bytes that may stay mapped, and the smallest and the largest limit
    for those of them that keep their pages. */
 #ifdef __LP64__

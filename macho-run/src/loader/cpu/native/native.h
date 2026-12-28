@@ -316,7 +316,8 @@ private:
   unsigned nextArena = 0;
   unsigned arenaCount() const;
   static std::shared_ptr<Backing> newBacking(uint64_t size, uint64_t wanted);
-  bool allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off);
+  static uint64_t hugeGap(uint64_t addr, uint64_t size, uint64_t off);
+  bool allocate(uint64_t addr, uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off);
   // A mapping without access from this size on is reserved: only the helper has it, until something needs its memory
   // (commit). ThreadSanitizer blocks 75 TB in this way, for which this process has no room beside 41 TB of shadow memory.
   static const uint64_t ReserveSize = 1ull << 40;

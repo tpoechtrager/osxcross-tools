@@ -5,9 +5,9 @@
 #include <mrun-direct.h>
 
 /* Size classes with one free list each, no coalescing.  Small blocks are
-   cut from 1 MiB chunks.  Blocks above HEAP_CARVE get their own mmap and stay
-   mapped on their free list for reuse: a fresh mapping costs a call of the
-   loader and a page fault per page.  When their pages are more than the
+   cut from chunks of 1 or 4 MiB.  Blocks above HEAP_CARVE get their own mmap
+   and stay mapped on their free list for reuse: a fresh mapping costs a call
+   of the loader and a page fault per page.  When their pages are more than the
    program has needed in the last seconds (heap_limit), free gives back those
    of the oldest blocks with mrun_discard (BLK_PURGED).  These blocks stay
    mapped, up to HEAP_CACHE_MAX bytes.  Blocks above HEAP_BIG are mapped and
@@ -228,6 +228,11 @@ static void big_unlink(struct big* b, size_t sz) {
     count_add(&heap_dirty, -sz);
 }
 
+/* Whether the program uses little memory. */
+static int heap_few(void) {
+  return count_get(&heap_in_use) + count_get(&heap_in_caches) <= HEAP_FEW;
+}
+
 /* Takes a free block of capacity sz off the list of bin I. */
 static struct blk* heap_pop(int i, size_t sz) {
   struct blk* b = heap_bins[i];
@@ -262,12 +267,13 @@ static struct blk* heap_get(int i, size_t sz) {
   if ((b = heap_cut(sz)))
     return b;
 
-  char* c = heap_map(HEAP_CHUNK);
+  size_t size = heap_few() ? HEAP_CHUNK : HEAP_CHUNK_LARGE;
+  char* c = heap_map(size);
 
   if (!c)
     return 0;
   heap_cur = c;
-  heap_end = c + HEAP_CHUNK;
+  heap_end = c + size;
   return heap_cut(sz);
 }
 
@@ -409,7 +415,7 @@ static void* heap_alloc(size_t n, struct heap_cache* h) {
      may run. */
   size_t most = h ? cache_batch(sz) : 0, few = most / HEAP_LESS;
 
-  if (count_get(&heap_in_use) + count_get(&heap_in_caches) <= HEAP_FEW)
+  if (heap_few())
     most = few;
 
   heap_enter();
@@ -606,9 +612,10 @@ static void heap_trim(size_t sz, size_t limit) {
     if (unmap) {
       munmap(b, cap + sizeof b->h);
     } else {
-      /* The pages from the first boundary after the header to the last one before the end. */
+      /* The pages from the first boundary after the header to the end of the mapping. The last page holds only a few bytes
+         of the block, but a huge page goes back only as a whole. */
       uintptr_t lo = ((uintptr_t)(b + 1) + HEAP_PURGE_ALIGN - 1) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
-      uintptr_t hi = ((uintptr_t)b + sizeof b->h + cap) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
+      uintptr_t page = (uintptr_t)getpagesize(), hi = ((uintptr_t)(b + 1) + cap + page - 1) & ~(page - 1);
 
       mrun_discard((void*)lo, hi - lo);
     }

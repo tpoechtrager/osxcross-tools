@@ -120,7 +120,12 @@ int NativeCpu::copyMemory(ForkMemory& f) {
   // Neighbours in one memfd stay neighbours, so that the kernel lists them as before (region()). Others get a gap.
   auto place = [&](uint64_t start, uint64_t size, bool adjacent) {
     ForkMemory::Target& t = f.targets.back();
-    t.used += adjacent || !t.used ? 0 : PAGE;
+
+    if (!adjacent) {
+      t.used += t.used ? PAGE : 0;
+      t.used += hugeGap(start, size, t.used);
+    }
+
     f.parts.push_back({start, start + size, t.used, f.targets.size() - 1});
     t.used += size;
   };

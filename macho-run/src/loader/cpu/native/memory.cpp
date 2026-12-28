@@ -61,9 +61,14 @@ unsigned NativeCpu::arenaCount() const {
   return real ? std::max(1u, std::min((unsigned)MaxArenas, (unsigned)fdBase() / 32)) : 1;
 }
 
-// SIZE bytes of zeros for a mapping: part of a memfd that many mappings share, so that the loader can keep the
+// What to add to OFF, the offset for a mapping of SIZE bytes at ADDR, so that the kernel can use huge pages for it.
+uint64_t NativeCpu::hugeGap(uint64_t addr, uint64_t size, uint64_t off) {
+  return size >= HugePage ? (addr - off) % HugePage : 0;
+}
+
+// SIZE bytes of zeros for a mapping at ADDR: part of a memfd that many mappings share, so that the loader can keep the
 // descriptor (fork copies the memory through it).
-bool NativeCpu::allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off) {
+bool NativeCpu::allocate(uint64_t addr, uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off) {
   if (size > ArenaSize / 4) {
     mem = newBacking(size, size);
     off = 0;
@@ -95,8 +100,14 @@ bool NativeCpu::allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t&
     mem = *a;
   }
 
+  const uint64_t gap = hugeGap(addr, size, mem->used);
   off = mem->used;
-  mem->used += size + PAGE; // the gap keeps the kernel from merging neighbouring mappings, see region()
+
+  if (gap + size <= mem->size - off) { // not with a low limit for the size of files
+    off += gap;
+  }
+
+  mem->used = off + size + PAGE; // the gap keeps the kernel from merging neighbouring mappings, see region()
   return true;
 }
 
@@ -167,7 +178,7 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
   std::shared_ptr<Backing> mem;
   uint64_t off = 0;
 
-  if (shared ? !(mem = newBacking(size, size)) : !allocate(size, mem, off)) {
+  if (shared ? !(mem = newBacking(size, size)) : !allocate(addr, size, mem, off)) {
     return false;
   }
 
@@ -251,7 +262,7 @@ bool NativeCpu::commit(uint64_t addr, uint64_t size) {
     Region r = regions[s];
     const uint64_t n = r.end - r.start;
 
-    if (!allocate(n, r.mem, r.off)) {
+    if (!allocate(s, n, r.mem, r.off)) {
       return false;
     }
 
@@ -406,7 +417,7 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, 
     rest.prot = prot;
     rest.local = p + fp;
 
-    if (!allocate(size - fp, rest.mem, rest.off) || !mapLocal(rest)) {
+    if (!allocate(rest.start, size - fp, rest.mem, rest.off) || !mapLocal(rest)) {
       close(ffd);
       munmap(p, size);
       return false;
@@ -473,7 +484,7 @@ bool NativeCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint
 bool NativeCpu::mapPrivateFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off) {
   Region r;
 
-  if (off % PAGE || !vacant(addr, size) || !allocate(size, r.mem, r.off)) {
+  if (off % PAGE || !vacant(addr, size) || !allocate(addr, size, r.mem, r.off)) {
     return false;
   }
 
@@ -536,7 +547,7 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
     rest.end = end;
     rest.prot = prot;
     rest.local = p + fb;
-    ok = allocate(size - fb, rest.mem, rest.off) && mapLocal(rest);
+    ok = allocate(rest.start, size - fb, rest.mem, rest.off) && mapLocal(rest);
   }
 
   if (!ok) {
@@ -971,7 +982,7 @@ void NativeCpu::promote(uint64_t addr, uint64_t n) {
       uint64_t k = r.end - r.start;
       void* t = MAP_FAILED;
 
-      if (allocate(k, r.mem, r.off)) {
+      if (allocate(r.start, k, r.mem, r.off)) {
         t = mmap(nullptr, k, PROT_READ | PROT_WRITE, MAP_SHARED, r.mem->fd, (off_t)r.off);
       }
 
@@ -1126,7 +1137,7 @@ bool NativeCpu::putZeros(uint64_t addr, uint64_t size) {
   for (auto it = regions.find(addr); it != regions.end() && it->first < addr + size; ++it) {
     Region r = it->second;
 
-    if (!r.lazy && !allocate(r.end - r.start, r.mem, r.off)) {
+    if (!r.lazy && !allocate(r.start, r.end - r.start, r.mem, r.off)) {
       return false;
     }
 

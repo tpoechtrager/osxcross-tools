@@ -100,6 +100,8 @@ The heap is in [malloc.c](../../../src/macho-runtime/libc/malloc/malloc.c).
   (256 MB in 32 bits). Above the limit, `free` gives back the pages of the blocks that have been free for the  
   longest time. Up to 4 GB (256 MB) of free blocks stay mapped.  
   Only calls of `free` do this. A program that waits keeps what it had then.
+- **Chunks:** blocks up to 128 KB are cut from mappings of 1 MB, or of 4 MB in a 64-bit program that uses more than  
+  16 MB, so that the host can use huge pages (see [Memory](../loader/memory.md#allocating-addresses)).
 - **Blocks above 1 GB** are always mapped and unmapped.
 
 The memory of small blocks stays with the program and never goes back to the host.

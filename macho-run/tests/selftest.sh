@@ -606,7 +606,8 @@ TABLE="$TABLE
 mem-layout mem-layout 0 -- --timeout 60"
 # The memfds that the memory of --native comes from: several with real threads, one with green threads.
 TABLE="$TABLE
-mem-backings mem-backings 0 -- --timeout 60 --env EXPECT=$([ -z "$NATIVE_OPT" ] && echo 0 || { [ $REAL = 1 ] && echo 16 || echo 1; })"
+mem-backings mem-backings 0 -- --timeout 60 --env EXPECT=$([ -z "$NATIVE_OPT" ] && echo 0 || { [ $REAL = 1 ] && echo 16 || echo 1; })
+huge-pages huge-pages 0 -- --timeout 60 --env EXPECT=$([ -z "$NATIVE_OPT" ] && echo 0 || echo 1)"
 # Thread lists and thread_suspend for LeakSanitizer (libc/mach/mach.c).
 TABLE="$TABLE
 mach-threads mach-threads 0

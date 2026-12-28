@@ -215,7 +215,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
             releaseFar(s, t);
             releaseVm(s, t);
           });
-  } else if (!r->alloc(size, page, &addr)) {
+  } else if (!r->alloc(size, page, &addr, anon && r == &highMap && size >= HugePage ? HugePage : page)) {
     return -NoMemory;
   }
 
