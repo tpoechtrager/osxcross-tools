@@ -845,7 +845,7 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 
   pid_t pid;
   auto spawn = [&] { return posix_spawn(&pid, path.c_str(), &fa, &sa, av.data(), ev.data()); };
-  int rc = waits ? machine.unlocked(spawn) : spawn();
+  int rc = waits ? machine.unlocked(spawn, false) : spawn();
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&sa);
 
@@ -888,7 +888,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction>& actions, const Spawn
 
       case Action::Open: {
         // The open of a FIFO waits, maybe for another thread of the program.
-        int fd = machine.unlocked([&] { return open(a.path.c_str(), a.arg | O_CLOEXEC, (mode_t)a.mode); });
+        int fd = machine.unlocked([&] { return open(a.path.c_str(), a.arg | O_CLOEXEC, (mode_t)a.mode); }, false);
 
         if (fd < 0) {
           fail(errno);

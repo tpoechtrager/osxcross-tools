@@ -99,12 +99,16 @@ public:
   int exitStatus = -1; // set by exit/abort
 
   // A host call that can block runs with the lock of the loader state released (real threads), or while other green
-  // threads run (HostCalls).
+  // threads run (HostCalls). PROMPT: it may take long, but waits for no other process.
   struct HostWait {
-    explicit HostWait(Machine& m) : m(m) {
+    explicit HostWait(Machine& m, bool prompt = false) : m(m) {
       if (HostCalls::onWorker()) {
         m.hostCalls.waitBegins();
       } else {
+        if (!prompt) {
+          m.cpu().watchProgram();
+        }
+
         m.cpu().hostWait(true);
       }
     }
@@ -122,8 +126,8 @@ public:
 
   // A host call that can take long, or blocks and is not interrupted by signals of the guest. CALL must not use the
   // state of the loader.
-  template <class F> auto unlocked(F call) -> decltype(call()) {
-    HostWait w(*this);
+  template <class F> auto unlocked(F call, bool prompt = true) -> decltype(call()) {
+    HostWait w(*this, prompt);
     return call();
   }
 

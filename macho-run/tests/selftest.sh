@@ -666,6 +666,9 @@ signal-blocked signal-blocked 0 -- --timeout 60"
 BUSY=; [ "$(uname -s)" = Linux ] && { [ -z "$NATIVE_OPT" ] || [ $REAL = 0 ]; } && BUSY=" --env BUSY=1"
 TABLE="$TABLE
 exec-fails exec-fails 0 -- --timeout 60$BUSY"
+# A read that waits while the descriptor limit is 0. Green threads need a descriptor to wait.
+[ $REAL = 1 ] && TABLE="$TABLE
+read-no-descriptors read-no-descriptors 0 -- --timeout 30"
 # vfork shares the memory with --native, with green threads only while the program has one thread.
 VFORK=copy; [ -n "$NATIVE_OPT" ] && { VFORK=real; [ "${MACHO_RUN_GREEN:-0}" = 1 ] && VFORK=green; }
 TABLE="$TABLE
@@ -2405,6 +2408,49 @@ if kill -9 $pid 2> /dev/null; then wait $pid 2> /dev/null; echo "FAIL vfork-help
 wait $pid; rc=$?
 [ -n "$helper" ] && [ $rc != 0 ] && [ -s "$P.err" ] || { echo "FAIL vfork-helper-dies: exit $rc: $(cat "$P.err")"; fail=$((fail+1)); }
 }
+# The end of the helper while the loader waits in a host call that does not return.
+helper_dies_waiting_check() {
+local P=$OUT/helper-dies hm=${MODES%% *} pid loader threads waits helper p rc mode want text
+[ -n "$NATIVE_OPT" ] && [ $REAL = 1 ] && [ -d /proc/self ] || return 0
+[ "$hm" = none ] && hm=
+"$CLANG_REF" -O2 $hm -c "$TS/helper-dies.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
+rm -f "$P.in"; mkfifo "$P.in"
+for mode in read recv accept wait thread vfork child; do
+n=$((n+1)); helper=
+[ -x "$P" ] || { echo "FAIL helper-dies $mode: does not build"; fail=$((fail+1)); continue; }
+: > "$P.out"
+"$MACHO_RUN_LOADER" $RUN_OPT --timeout 0 "$P" $mode < "$P.in" > "$P.out" 2> "$P.err" &
+pid=$!
+exec 7> "$P.in"
+for i in $(seq 100); do [ -s "$P.out" ] && break; sleep 0.1; done
+# The loader starts a thread that watches the helper right before such a call. In a child, the program has printed the
+# number of its loader.
+loader=$pid threads=2
+[ $mode = thread ] && threads=3
+[ $mode = child ] && loader=$(head -1 "$P.out")
+waits=
+for i in $(seq 250); do
+  [ "$(ls "/proc/$loader/task" 2> /dev/null | wc -l)" -ge $threads ] && { waits=1; break; }
+  sleep 0.02
+done
+# The helper of a child is a child of the other helper.
+for p in $(grep -l "^PPid:[[:space:]]*$pid\$" /proc/[0-9]*/status 2> /dev/null | cut -d/ -f3); do
+  [ "$(readlink /proc/$p/exe)" = "$(readlink /proc/$pid/exe)" ] || helper=$p
+done
+[ $mode = child ] && [ -n "$helper" ] && helper=$(grep -l "^PPid:[[:space:]]*$helper\$" /proc/[0-9]*/status 2> /dev/null | cut -d/ -f3 | head -1)
+[ -n "$helper" ] && kill -9 $helper
+for i in $(seq 100); do kill -0 $pid 2> /dev/null || break; sleep 0.1; done
+rc=ended; kill -9 $pid 2> /dev/null && rc="does not end"
+exec 7>&-
+[ "$rc" = ended ] || { wait $pid 2> /dev/null; echo "FAIL helper-dies $mode: $rc"; fail=$((fail+1)); continue; }
+wait $pid; rc=$?
+[ -n "$waits" ] || { echo "FAIL helper-dies $mode: the loader does not watch the helper"; fail=$((fail+1)); continue; }
+# The program is the parent of the child, sees that it fails and ends with 0.
+want=119 text="program terminated by SIGKILL"
+[ $mode = child ] && want=0 text="the helper of the forked process ended"
+[ -n "$helper" ] && [ $rc = $want ] && [ "$(cat "$P.err")" = "macho-run: $text" ] || { echo "FAIL helper-dies $mode: exit $rc: $(cat "$P.err")"; fail=$((fail+1)); }
+done
+}
 # SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
 # All processes of the run are in a session of their own.
 fork_kill_check() {
@@ -2449,6 +2495,7 @@ tty_check
 for t in sem-posix posix-fileproc shm-processes; do no_shm_check $t; done
 fork_kill_check
 helper_dies_check
+helper_dies_waiting_check
 mach_session_check
 [ -z "$NATIVE_OPT" ] && [ "$EMULATOR" = --unicorn ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"

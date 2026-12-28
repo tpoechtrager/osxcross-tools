@@ -14,6 +14,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/mman.h>
+#include <sys/select.h>
 #include <sys/sendfile.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -218,11 +219,30 @@ int NativeCpu::copyMemory(ForkMemory& f) {
   return 0;
 }
 
-static void waitEnd(int pidfd) {
-  pollfd p = {pidfd, POLLIN, 0};
+int waitReadable(int fd, int ms) {
+  pollfd p = {fd, POLLIN, 0};
+  int r = poll(&p, 1, ms);
 
-  while (poll(&p, 1, -1) < 0 && errno == EINTR) {
+  if (r >= 0 || errno != EINVAL) {
+    return r;
   }
+
+  // The program has set its descriptor limit to 0, and poll takes no more descriptors than that. select looks only at
+  // the size of the descriptor table. An fd_set is too small for the descriptors of the loader.
+  const size_t bits = 8 * sizeof(unsigned long);
+  std::vector<unsigned long> set((size_t)fd / bits + 1);
+  timeval limit = {ms / 1000, ms % 1000 * 1000};
+  set[(size_t)fd / bits] = 1ul << (size_t)fd % bits;
+  return select(fd + 1, (fd_set*)set.data(), nullptr, nullptr, ms < 0 ? nullptr : &limit);
+}
+
+bool waitProcess(int pidfd) {
+  int r;
+
+  while ((r = waitReadable(pidfd, -1)) < 0 && errno == EINTR) {
+  }
+
+  return r > 0;
 }
 
 // Real threads: stops the other threads of the program, also those that start meanwhile. They are in the loader or
@@ -388,7 +408,7 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()>& hostFork, Vfork* shar
 
     if (!ended) {
       hostWait(true);
-      waitEnd(helperFd); // when its loader was killed, the new helper runs the program a moment longer
+      waitProcess(helperFd); // when its loader was killed, the new helper runs the program a moment longer
       hostWait(false);
     }
   }
@@ -451,6 +471,15 @@ void NativeCpu::becomeChild(Chan& ch, int table) {
     ch.newState.clear();
     new (&ch.cv) std::condition_variable;
     new (&endCv) std::condition_variable;
+    new (&goneCv) std::condition_variable;
+    hostWaits = 0;
+    watched = helperGone = false;
+
+    if (watchFd >= 0) {
+      close(watchFd);
+      watchFd = -1;
+    }
+
     primary = &ch;
 
     if (mmap(shared, (size_t)SharedCount * SharedSize, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, table, 0) ==
@@ -495,12 +524,7 @@ void NativeCpu::takeCopies(ForkMemory& f) {
 
 // Only for a helper of a fork, which is not a child of this process: whether it still runs.
 bool NativeCpu::helperRuns() const {
-  if (pidFd < 0) {
-    return true;
-  }
-
-  pollfd p = {pidFd, POLLIN, 0};
-  return poll(&p, 1, 0) == 0;
+  return pidFd < 0 || waitReadable(pidFd, 0) == 0;
 }
 
 void NativeCpu::closeLife() {
@@ -536,7 +560,7 @@ void NativeCpu::killForkedHelper(bool wait) {
   signalHelper(SIGKILL);
 
   if (wait && pidFd >= 0) {
-    waitEnd(pidFd);
+    waitProcess(pidFd);
   }
 }
 } // namespace native

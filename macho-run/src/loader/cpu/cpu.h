@@ -258,6 +258,10 @@ public:
     (void)begin;
   }
 
+  // Before hostWait(true), for a call that may never return: a CPU that runs the program in another process has to
+  // notice from now on when that process ends.
+  virtual void watchProgram() {}
+
   // fork(): HOSTFORK forks this process. A runner that has the program in another process copies that one too. Returns
   // what fork does, with errno. In the child, only the calling thread exists.
   virtual pid_t forkProcess(const std::function<pid_t()>& hostFork) {

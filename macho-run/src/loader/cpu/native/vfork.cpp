@@ -189,6 +189,7 @@ void NativeCpu::serveVfork(Chan& ch, Vfork& v) {
   close(v.childSock);
   v.childSock = -1;
   vforks.push_back(&v);
+  watchProgram();
 
   for (bool more = true; more && !ended;) {
     Request q;

@@ -11,6 +11,9 @@
 #include <sys/resource.h>
 
 namespace native {
+int waitReadable(int fd, int ms); // as poll; MS < 0: no time limit
+bool waitProcess(int pidfd); // until it has ended; false: it cannot wait
+
 // The address range of the helper (native-runner/build.sh).
 struct Area {
   uint64_t lo, hi;
@@ -223,6 +226,7 @@ public:
   int accessThread(uint64_t id, std::vector<uint64_t>& state, bool write) override;
 
   void hostWait(bool begin) override;
+  void watchProgram() override;
 
   void shutdown() override;
 
@@ -497,6 +501,11 @@ private:
   std::mutex lock;                // real threads: the lock of the loader state
   std::condition_variable endCv;  // the program ended, or a thread ended
   int live = 1;                   // threads of the program that have not ended
+  int hostWaits = 0;              // threads in a host call that can block (hostWait)
+  bool watched = false;           // watchProgram() has run for this helper
+  int watchFd = -1;               // its pidfd, open until the process ends
+  bool helperGone = false;        // the helper has ended, and its thread waits for hostWaits
+  std::condition_variable goneCv; // for that
   bool ended = false;             // the thread that sets it keeps the lock and ends the process (finish)
   bool exited = false;            // by exit or abort
   bool timedOut = false;
