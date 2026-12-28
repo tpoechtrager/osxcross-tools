@@ -3,7 +3,7 @@
 Apple's `ld` loads `@rpath/libLTO.dylib` and calls the C interface of LLVM's libLTO, and so do `ld-classic` and the  
 tools of cctools. The bridge in  
 [src/lto-bridge](../../src/lto-bridge) is a small Mach-O library with these functions. It passes the calls to a  
-program of the host that has loaded the host's own `libLTO.so`. [Xcode's clang and ld](../using/xcode-tools.md#link-time-optimization-with-another-clang)  
+program of the host that has loaded the host's own `libLTO.so`. [Xcode's clang and ld](../using/xcode-tools.md#link-time-optimization-with-xcodes-ld-and-a-non-xcode-clang)  
 describes how to use it.
 
 | File | Contents |
@@ -67,6 +67,19 @@ same time, as they do in a linker that loads libLTO itself.
 Most functions of ThinLTO and the setters return nothing. If one of them fails, the bridge prints the message and ends  
 the linker with status 1. With an empty result, `ld` could write a program with parts missing. LLVM does the same when  
 such a call fails in the process of the linker.
+
+## Limits
+
+- Before LLVM 21, `ld` is not told which symbols module-level inline assembly refers to. Before LLVM 10, it is not told  
+  which functions of the C library LLVM itself can call.
+- Bitcode of Apple's `clang` for `arm64` fails with "Unsupported stack probing method", because LLVM 23 does not know  
+  Apple's method.
+- The bridge has the functions that `ld`, `ld-classic`, `libtool` and the tools of cctools in Xcode 26.6 use for  
+  bitcode. It has no disassembler, so `otool-classic -tV` needs Apple's libLTO.
+- `libLTO.dylib` and `lto-helper` have to stay in one directory. Instead of setting `DYLD_LIBRARY_PATH`, you can replace  
+  `lib/libLTO.dylib` in a copy of the toolchain by a symlink to the bridge.
+
+`ld -v` prints the version of the LLVM in use.
 
 ## Tests
 

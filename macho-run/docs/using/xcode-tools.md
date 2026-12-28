@@ -3,7 +3,7 @@
 - [Which slice runs where](#which-slice-runs-where)
 - [Setup](#setup)
 - [Compile and link](#compile-and-link)
-- [Link-time optimization with another Clang](#link-time-optimization-with-another-clang)
+- [Link-time optimization with Xcode's ld and a non-Xcode Clang](#link-time-optimization-with-xcodes-ld-and-a-non-xcode-clang)
 - [Other tools](#other-tools)
 - [Speed](#speed)
 - [Tested](#tested)
@@ -11,11 +11,11 @@
 macho-run runs `clang` and `ld` from Xcode and the Command Line Tools.  
 You can run them in two ways:
 
-- **Native (Linux only):** The host CPU runs the slice for its architecture.
-  On `arm64`, `macho-run` emulates [supported instructions the CPU lacks](native-mode.md#missing-arm64-instructions) at a performance cost.
+- **Native (Linux only):** The host CPU runs the slice for its architecture.  
+  On `arm64`, `macho-run` emulates [supported instructions the CPU lacks](native-mode.md#missing-arm64-instructions)  
+  at a performance cost.
 - **Unicorn:** Unicorn emulates the CPU.  
-  It runs any slice on Linux and macOS hosts, but is much
-  slower.
+  It runs any slice on Linux and macOS hosts, but is much slower.
 
 The Xcode and Command Line Tools license agreements govern where you may use the tools.  
 Check the agreements before running the tools on other hardware.
@@ -51,9 +51,8 @@ The `clang` of Xcode 12.2, for example, needs `libncurses`.
 
 Keep the directory layout under `$TC` intact.  
 `clang` needs `lib/clang/<version>`.  
-`ld` loads
-`lib/libtapi.dylib`, `lib/libcodedirectory.dylib` and `lib/libLTO.dylib` relative to its own
-location.
+`ld` loads `lib/libtapi.dylib`, `lib/libcodedirectory.dylib` and `lib/libLTO.dylib` relative to  
+its own location.
 
 On Linux, `macho-run` runs the tools natively when a host-compatible slice is available.  
 Use `--native` to require native execution or `--unicorn` to force emulation.
@@ -68,8 +67,7 @@ Use `--native` to require native execution or `--unicorn` to force emulation.
   -syslibroot "$SDK" -lSystem hello.o -o hello
 ```
 
-The two versions after `-platform_version` are the minimum version and the SDK version, in that
-order.  
+The two versions after `-platform_version` are the minimum version and the SDK version.  
 If you omit `-c`, the driver calls `ld` for you.  
 `-flto` and `-flto=thin` work.
 
@@ -77,15 +75,15 @@ If you omit `-c`, the driver calls `ld` for you.
 For iOS and `x86_64` macOS, `ld` signs programs only if you pass `-adhoc_codesign`.  
 For an iOS device, sign the program with `codesign` afterwards.
 
-For both `arm64` and `x86_64` targets, the object files and programs were byte-for-byte identical to
-those produced by the same tools on a Mac.  
-Native mode and Unicorn also produced identical files.
+`clang` and `ld` produce the same files in macho-run as on a Mac.  
+This was tested for `arm64` and `x86_64` targets, natively and with Unicorn.
 
-## Link-time optimization with another Clang
+## Link-time optimization with Xcode's ld and a non-Xcode Clang
 
-`ld` reads bitcode with the `libLTO.dylib` of Xcode. Its LLVM can be older than the Clang of your system, and then  
-the link of files that this Clang compiled with `-flto` fails, for example with "Broken module found".  
-The bridge lets `ld` use the `libLTO.so` of that Clang instead (Linux only):
+`ld` uses the `libLTO.dylib` of Xcode for `-flto`.  
+It often cannot read the object files of a newer Clang.  
+On Linux, macho-run has a replacement for this library, the libLTO bridge.  
+It passes the work to the `libLTO.so` of your Clang:
 
 ```sh
 make lto-bridge
@@ -95,43 +93,34 @@ DYLD_LIBRARY_PATH=$PWD/build/lto-bridge ./macho-run "$TC/bin/ld" -arch arm64 \
   -platform_version macos 14.0 27.3 -syslibroot "$SDK" -lSystem hello.o -o hello
 ```
 
-- `MACHO_RUN_LIBLTO` names the library. It needs LLVM 5 or later, and its LLVM must not be older than the Clang that  
-  wrote the bitcode. Before LLVM 21, `ld` is not told which symbols module-level inline assembly refers to, and before  
-  LLVM 10 not which functions of the C library LLVM itself can call.
-- The [release packages](../building/releases.md) already contain the bridge, in `/opt/macho-run/build/lto-bridge/`.
-- `build/lto-bridge/` contains `libLTO.dylib` and `lto-helper`, which have to stay in one directory.  
-  Instead of setting `DYLD_LIBRARY_PATH`, you can replace `lib/libLTO.dylib` in a copy of the toolchain by a symlink to  
-  the bridge.
-- `ld -v` prints the version of the LLVM in use.
-- Bitcode of Apple's `clang` for `arm64` needs Apple's libLTO: LLVM 23 does not know its method of stack probing and  
-  ends with "Unsupported stack probing method".
-- The bridge has the functions that `ld`, `ld-classic`, `libtool` and the tools of cctools in Xcode 26.6 use for  
-  bitcode. It has no disassembler: use Apple's libLTO for `otool-classic -tV`.
+`libLTO.so` must be from LLVM 5 or later, and not older than the Clang that compiled the files.  
+Files that Apple's `clang` compiled for `arm64` still need Xcode's own library.
 
-[The libLTO bridge](../development/lto-bridge.md) describes how it works.
+The [release packages](../building/releases.md) contain the bridge in `/opt/macho-run/build/lto-bridge/`.  
+[The libLTO bridge](../development/lto-bridge.md) describes the limits and how it works.
 
 ## Other tools
 
 The other command-line tools of the toolchains run in the same ways as `clang` and `ld`:
 
 - **Archives and universal binaries:** `ar`, `ranlib`, `libtool -static`, `lipo`
-- **Inspection:** `nm`, `llvm-nm`, `otool` (`otool-classic` and `llvm-otool`, also `-tV`), `llvm-objdump`,
-  `size`, `llvm-size`, `strings`, `dyld_info`, `c++filt`
+- **Inspection:** `nm`, `llvm-nm`, `otool` (`otool-classic` and `llvm-otool`, also `-tV`),  
+  `llvm-objdump`, `size`, `llvm-size`, `strings`, `dyld_info`, `c++filt`
 - **Editing Mach-O files:** `strip`, `nmedit`, `install_name_tool`, `vtool`, `segedit`, `codesign_allocate`
 - **Debug information:** `dsymutil`, `dwarfdump`
 - **Source code:** `clang-format`, `clangd`
 
 Natively on an `x86_64` host they run the `x86_64` slices of the Command Line Tools 26.3.  
-The `arm64` slices of
-both toolchains run natively if the host CPU supports `arm64`, and with Unicorn on any host.
+The `arm64` slices of both toolchains run natively if the host CPU supports `arm64`, and with  
+Unicorn on any host.
 
 **Matching command output:** Of 1168 command lines, 1151 give the same result on the PC as on an Intel Mac.  
 The differences in the other 17 can all be explained.
 
 ## Speed
 
-Compile times of Xcode's `clang` in macho-run, with [Darling](https://www.darlinghq.org/) and a Linux
-`clang` for comparison (`-O2 -c`, target `arm64-apple-macos14`, same SDK).
+Compile times of Xcode's `clang` in macho-run, with [Darling](https://www.darlinghq.org/) and a  
+Linux `clang` for comparison (`-O2 -c`, target `arm64-apple-macos14`, same SDK).
 
 On an `x86_64` PC:
 
@@ -151,18 +140,17 @@ On an `arm64` phone (Redmi K50 Pro, Dimensity 9000, fastest core):
 
 ## Tested
 
-On a Redmi K50 Pro (Dimensity 9000) running Arch Linux in a chroot on Android, Xcode 27.3's
+On a Redmi K50 Pro (Dimensity 9000) running Arch Linux in a chroot on Android, Xcode 27.3's  
 `arm64` `clang` successfully built a native Linux toolchain using macho-run's `--native` mode.  
 The build used CMake and Ninja to compile LLVM 23.1.7, including Clang, LLD and clang-tools-extra.
 
-Xcode's `clang` targeted Linux with `--target=aarch64-unknown-linux-gnu` and used the host's
+Xcode's `clang` targeted Linux with `--target=aarch64-unknown-linux-gnu` and used the host's  
 linker via `--ld-path=/usr/bin/ld`.  
 The resulting Linux Clang runs without any issues.
 
-This works because programs running under macho-run have direct access to the host's file
-system and can launch native host programs.  
-Xcode's `clang` can therefore use the host's
-headers and libraries, including glibc and libstdc++, and invoke the system linker just like
-a native Linux compiler.
+This works because programs running under macho-run have direct access to the host's file system  
+and can launch native host programs.  
+Xcode's `clang` can therefore use the host's headers and libraries, including glibc and libstdc++,  
+and invoke the system linker just like a native Linux compiler.
 
 The funny thing is: The Clang we built runs faster than the host’s own Clang.

@@ -34,7 +34,7 @@ The Debian package also creates `/usr/bin/macho-run`. With the archive, run `/op
 To run programs for other platforms, [build `macho-run`](setup.md) with the matching SDK.  
 A package cannot build runtimes. It says which one it does not contain.
 
-The packages also contain the [libLTO bridge](../using/xcode-tools.md#link-time-optimization-with-another-clang) in  
+The packages also contain the [libLTO bridge](../using/xcode-tools.md#link-time-optimization-with-xcodes-ld-and-a-non-xcode-clang) in  
 `/opt/macho-run/build/lto-bridge/`. It uses the `libLTO.so` of the system and needs glibc 2.38 or later (Debian 13,  
 Ubuntu 24.04). For an older system, build it there with `make lto-bridge`.
 
