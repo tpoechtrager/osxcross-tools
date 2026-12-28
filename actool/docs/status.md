@@ -9,7 +9,7 @@
 | Data files (`.dataset`) | ✅ | Stored unchanged. A data set must not have the same name as a color or image set. |
 | App icons (`--app-icon`) | ⚠️ | PNG files work. Alternate icons, CarPlay icons and Display P3 work. Not supported: entries for a language direction. |
 | Symbol sets, stickers, image stacks, Icon Composer files (`.icon`) | ❌ | |
-| Localized colors, images and data | ❌ | Entries for a language are refused, or left out with `--skip-unsupported`. |
+| Localized colors, images and data | ✅ | For data sets a locale is ignored, as by Apple's `actool`. |
 | Accent color, `Info.plist` keys, dependency file | ✅ | |
 | Swift and Objective-C symbols for colors and images | ✅ | Same as from Xcode 27.3, except for [some unusual names](differences.md#asset-symbols). |
 | Messages as text and as XML (`--output-format`) | ✅ | Same format as Apple's. The wording of some messages differs. |

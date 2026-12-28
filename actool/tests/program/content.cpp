@@ -32,6 +32,7 @@ using harness::entry;
 using harness::makeGroup;
 using harness::makeSet;
 using harness::path;
+using harness::read;
 using harness::write;
 
 namespace {
@@ -324,23 +325,54 @@ TEST("a device that does not fit the platform is an error") {
   CHECK_EQ(describe("C"), "scale=1 " + stored(1));
 }
 
-TEST("localized content is refused") {
+TEST("entries with a locale are stored for that locale") {
   makeGroup("A.xcassets");
-  colors("Locale", {entry(shade(1)), entry(shade(2, "\"locale\":\"de\""))});
-  // "localizable" alone changes nothing, as in actool.
+  colors("Locale", {entry(shade(1)), entry(shade(2, "\"locale\":\"de\"")),
+                    entry(shade(3, "\"locale\":\"fr\""))});
+  colors("Only", {entry(shade(4, "\"locale\":\"de\""))});
+  // Of two entries for one locale the first counts.
+  colors("Twice", {entry(shade(5, "\"locale\":\"de\"")),
+                   entry(shade(6, "\"locale\":\"de\""))});
+  // "localizable" alone changes nothing.
   write("A.xcassets/Localizable.colorset/Contents.json",
         "{" + harness::Info + ",\"properties\":{\"localizable\":true},"
-        "\"colors\":[" + entry(shade(3)) + "]}");
+        "\"colors\":[" + entry(shade(7)) + "]}");
 
-  harness::Result result = compile();
-  CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.out, "has an entry for the locale \"de\"");
-
-  result = compile({"--skip-unsupported"});
+  const harness::Result result =
+      compile({"--output-partial-info-plist", path("out/partial.plist")});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.out, "1 item was left out.");
-  CHECK_EQ(describe("Locale"), "scale=1 " + stored(1));
-  CHECK_EQ(describe("Localizable"), "scale=1 " + stored(3));
+  CHECK_CONTAINS(result.out, "\"Twice\" has an unassigned child.");
+  // The numbers are the hashes of "de" and "fr".
+  CHECK_EQ(describe("Locale"),
+           "scale=1 " + stored(1) + "scale=1 locale=25626 " + stored(3) +
+               "scale=1 locale=4651 " + stored(2));
+  CHECK_EQ(describe("Only"), "scale=1 locale=4651 " + stored(4));
+  CHECK_EQ(describe("Twice"), "scale=1 locale=4651 " + stored(5));
+  CHECK_EQ(describe("Localizable"), "scale=1 " + stored(7));
+
+  const std::string partial = read("out/partial.plist");
+  CHECK_CONTAINS(partial, "CFBundleLocalizations");
+  CHECK_CONTAINS(partial, "<string>de</string>");
+  CHECK_CONTAINS(partial, "<string>fr</string>");
+}
+
+TEST("an image for a locale, and a data set whose locale is ignored") {
+  makeGroup("A.xcassets");
+  imageSet("I", entry("\"scale\":\"1x\",\"filename\":\"a.png\"") + "," +
+                    entry("\"scale\":\"1x\",\"filename\":\"b.png\","
+                          "\"locale\":\"de\""));
+  harness::makeSet("A.xcassets/D.dataset", "data",
+                   {entry("\"filename\":\"a\",\"locale\":\"de\""),
+                    entry("\"filename\":\"b\"")});
+  write("A.xcassets/D.dataset/a", "first");
+  write("A.xcassets/D.dataset/b", "second");
+
+  const harness::Result result =
+      compile({"--output-partial-info-plist", path("out/partial.plist")});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(describe("I"), "scale=1 : a.png\nscale=1 locale=4651 : b.png\n");
+  CHECK_CONTAINS(result.out, "The data set \"D\" has an unassigned child.");
+  CHECK_NOT_CONTAINS(describe("D"), "locale=");
 }
 
 TEST("images are stored with their scales and intent") {

@@ -119,6 +119,11 @@ bool getMask(uint16_t attribute, const std::set<uint16_t> &values,
   }
   mask = 0;
   for (uint16_t value : values) {
+    // The bit says whether there is a locale, not which one.
+    if (attribute == CAR_LOCALIZATION) {
+      mask |= value ? 2 : 1;
+      continue;
+    }
     const int subtype = attribute == CAR_SUBTYPE ? getSubtypeBit(value) : -1;
     const unsigned bit = subtype < 0 ? value : static_cast<unsigned>(subtype);
     if (bit > 31)

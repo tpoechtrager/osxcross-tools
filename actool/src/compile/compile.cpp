@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
@@ -68,6 +69,7 @@ struct Compiler {
   std::map<std::string, bool> colors;
   bool hasAppIcon = false;
   std::vector<std::string> alternates; // app icons with renditions
+  std::set<std::string> locales;       // of colors and images in Assets.car
   std::vector<SymbolAsset> assets;
 
   void addAsset(const CatalogSet &set, SymbolKind kind) {
@@ -145,12 +147,28 @@ struct Compiler {
     const std::vector<Choice> choices = selectEntries(
         context, set, state.omittedEntries, state.unassignedFiles);
 
+    if (set.type == resources::SET_DATA)
+      return addData(set, choices);
+
+    std::vector<std::string> added;
+    for (const Choice &choice : choices) {
+      const std::string &locale = choice.entry->locale;
+      uint16_t number;
+      std::string error;
+      if (locale.empty())
+        continue;
+      if (!writer.addLocalization(locale, number, error))
+        return context.fail(set, error);
+      added.push_back(locale);
+    }
+
+    const size_t before = renditions;
     if (set.type == resources::SET_COLOR)
       addColors(set, choices);
-    else if (set.type == resources::SET_IMAGE)
-      renditions += addImages(context, writer, set, choices, loose);
     else
-      addData(set, choices);
+      renditions += addImages(context, writer, set, choices, loose);
+    if (renditions > before)
+      locales.insert(added.begin(), added.end());
   }
 
   void addSets(const CatalogContents &contents,
@@ -260,6 +278,13 @@ void compileCatalogs(const program::Options &options,
       report.notice(catalogs.front(), text);
     else
       report.add({report::ERRORS, catalogs.front(), "", text, "", ""});
+  }
+
+  if (!compiler.locales.empty()) {
+    plist::Value list = plist::makeArray();
+    for (const std::string &locale : compiler.locales)
+      list.append(plist::makeString(locale));
+    compilation.partialPlist.set("CFBundleLocalizations", list);
   }
 
   if (!options.accentColor.empty()) {

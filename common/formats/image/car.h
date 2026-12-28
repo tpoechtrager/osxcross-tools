@@ -22,8 +22,8 @@
 //
 // The layout and the numbers were measured with files of actool of Xcode 27.3
 // for macOS, iOS and Mac Catalyst. An attribute or a value whose encoding was
-// not measured is refused. Not supported: atlases, vector images, HEIF data,
-// layered icons and localizations.
+// not measured is refused. Not supported: atlases, vector images, HEIF data and
+// layered icons.
 
 #include <cstddef>
 #include <cstdint>
@@ -189,6 +189,9 @@ public:
   // memory. If a function fails, nothing was added. A bitmap or JPEG image
   // whose 'key' has CAR_DIRECTION with the value 0 is marked as directed
   // without the attribute, as the copy that actool adds for macOS before 10.12.
+  // A locale that keys name with CAR_LOCALIZATION. 'value' is its number.
+  bool addLocalization(const std::string &locale, uint16_t &value,
+                       std::string &error);
   bool addColor(const std::string &name, const CarKey &key,
                 const CarColor &color, std::string &error);
   bool addBitmap(const std::string &name, const CarKey &key,
@@ -244,6 +247,7 @@ private:
   CarOptions options;
   std::map<std::string, unsigned> assets; // a bit for each Kind
   std::vector<Rendition> renditions;
+  std::map<uint16_t, std::string> localizations; // by their numbers
 };
 
 } // namespace image

@@ -55,6 +55,8 @@ bool isSupported(CarProfile profile, uint16_t attribute, uint16_t value) {
     return false;
   case CAR_SCALE:
     return value >= 1 && value <= (mac ? 2 : 3);
+  case CAR_LOCALIZATION:
+    return true; // checkKey() knows the locales
   case CAR_IDIOM:
     return !mac && (value <= 2 || value == 4 || value == 6 || value == 7);
   case CAR_SUBTYPE:
@@ -81,9 +83,10 @@ bool isSupported(CarProfile profile, uint16_t attribute, uint16_t value) {
 // The attributes that select among the renditions of an image, a color or
 // data. The values that a platform does not have are refused.
 std::vector<uint16_t> getAssetAttributes() {
-  return {CAR_APPEARANCE,  CAR_IDIOM,        CAR_SUBTYPE,
-          CAR_GAMUT,       CAR_DIRECTION,    CAR_WIDTH_CLASS,
-          CAR_HEIGHT_CLASS, CAR_MEMORY,      CAR_GRAPHICS};
+  return {CAR_APPEARANCE,   CAR_LOCALIZATION, CAR_IDIOM,
+          CAR_SUBTYPE,      CAR_GAMUT,        CAR_DIRECTION,
+          CAR_WIDTH_CLASS,  CAR_HEIGHT_CLASS, CAR_MEMORY,
+          CAR_GRAPHICS};
 }
 
 uint16_t getValue(const CarKey &key, uint16_t attribute) {
@@ -289,7 +292,9 @@ bool CarWriter::checkKey(const CarKey &key,
       continue;
     if (std::find(allowed.begin(), allowed.end(), entry.first) ==
             allowed.end() ||
-        !isSupported(options.profile, entry.first, entry.second)) {
+        !isSupported(options.profile, entry.first, entry.second) ||
+        (entry.first == CAR_LOCALIZATION &&
+         !localizations.count(entry.second))) {
       error = "unsupported value " + std::to_string(entry.second) +
               " of the attribute " + std::to_string(entry.first);
       return false;
@@ -311,6 +316,20 @@ void CarWriter::add(Kind kind, uint16_t part, Rendition &rendition) {
     rendition.key[CAR_SCALE] = 1;
   assets[rendition.asset] |= 1u << kind;
   renditions.push_back(std::move(rendition));
+}
+
+bool CarWriter::addLocalization(const std::string &locale, uint16_t &value,
+                                std::string &error) {
+  if (!checkCarName(locale, error))
+    return false;
+  value = hashCarName(composeCarName(locale));
+  const auto added = localizations.insert(std::make_pair(value, locale));
+  if (!added.second && added.first->second != locale) {
+    error = "the locales " + added.first->second + " and " + locale +
+            " have the same number";
+    return false;
+  }
+  return true;
 }
 
 bool CarWriter::addColor(const std::string &name, const CarKey &key,
@@ -750,6 +769,19 @@ bool CarWriter::write(compress::Sink &output, std::string &error) const {
       pairs.push_back(
           addPair(store, util::toBytes(appearance.first), appearance.second));
     if (!addTree("APPEARANCEKEYS", TreeLayout, pairs))
+      return false;
+  }
+
+  if (used.count(CAR_LOCALIZATION)) {
+    std::map<std::string, util::Bytes> table;
+    for (const auto &locale : localizations)
+      if (used[CAR_LOCALIZATION].count(locale.first))
+        appendLE16(table[locale.second], locale.first);
+    pairs.clear();
+    for (const auto &locale : table)
+      pairs.push_back(
+          addPair(store, util::toBytes(locale.first), locale.second));
+    if (!table.empty() && !addTree("LOCALIZATIONKEYS", TreeLayout, pairs))
       return false;
   }
 

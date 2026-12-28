@@ -129,7 +129,8 @@ std::string describe(const std::string &name) {
                     {image::CAR_WIDTH_CLASS, "width"},
                     {image::CAR_MEMORY, "memory"},
                     {image::CAR_GRAPHICS, "graphics"},
-                    {image::CAR_GAMUT, "gamut"}};
+                    {image::CAR_GAMUT, "gamut"},
+                    {image::CAR_LOCALIZATION, "locale"}};
 
   std::vector<std::string> lines;
   for (const image::CarRendition &rendition : reader.getRenditions()) {

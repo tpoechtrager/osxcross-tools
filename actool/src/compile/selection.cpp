@@ -18,6 +18,7 @@
 #include <set>
 
 #include "common/base/util/text.h"
+#include "common/formats/image/car-names.h"
 
 namespace compile {
 namespace {
@@ -146,17 +147,19 @@ Outcome classify(Context &context, const CatalogSet &catalogSet,
   candidate.gamutRank = 0;
   candidate.appearanceRank = 0;
 
-  if (!entry.locale.empty()) {
-    context.unsupported(catalogSet,
-                        "The set \"" + util::escape(catalogSet.name) +
-                            "\" has an entry for the locale \"" +
-                            util::escape(entry.locale) +
-                            "\", which is not supported yet.");
-    return DROP;
-  }
-
   if (!entry.screenWidth.empty())
     return UNASSIGNED;
+
+  // actool ignores the locales of data sets.
+  if (!entry.locale.empty() && catalogSet.type != resources::SET_DATA) {
+    std::string error;
+    if (!image::checkCarName(entry.locale, error)) {
+      context.fail(catalogSet, error);
+      return DROP;
+    }
+    set(candidate.key, image::CAR_LOCALIZATION,
+        image::hashCarName(image::composeCarName(entry.locale)));
+  }
 
   if (image) {
     if (entry.scale == 3 && context.profile != image::CAR_IOS)

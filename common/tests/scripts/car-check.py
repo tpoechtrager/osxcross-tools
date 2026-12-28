@@ -359,6 +359,8 @@ def expected_mask(attribute, values):
         bits = {568: 1, 569: 2, 570: 3, 2732: 4, 2436: 11, 2688: 12, 1792: 16,
                 32401: 17}
         values = {bits.get(value, value) for value in values}
+    if attribute == LOCALIZATION:  # whether there is one, not which one
+        values = {1 if value else 0 for value in values}
     if any(value >= 32 for value in values):
         return None
     return sum(1 << value for value in values)
@@ -385,6 +387,7 @@ class Car:
         self.read_renditions()
         self.read_key_format()
         self.read_appearances()
+        self.read_localizations()
         self.read_facets()
         self.read_masks()
         self.check_icons()
@@ -466,6 +469,17 @@ class Car:
                 not own and set(self.appearances.values()) == by_images,
                 "appearances %s, but the renditions have %s",
                 sorted(self.appearances.values()), sorted(used))
+
+    def read_localizations(self):
+        self.localizations = {}
+        tree = self.trees.get("LOCALIZATIONKEYS")
+        for key, value in tree.entries if tree else ():
+            require(len(value) == 2, "size of a localization")
+            self.localizations[key.decode("utf-8")] = value[0] | value[1] << 8
+        require(set(self.localizations.values()) == self.used(LOCALIZATION) - {0},
+                "localizations %s, but the renditions have %s",
+                sorted(self.localizations.values()),
+                sorted(self.used(LOCALIZATION)))
 
     def read_facets(self):
         self.facets = []
@@ -807,6 +821,8 @@ class Car:
         for name, number in sorted(self.appearances.items(),
                                    key=lambda item: item[1]):
             print("appearance %d %s" % (number, name))
+        for name, number in sorted(self.localizations.items()):
+            print("localization %d %s" % (number, ascii(name)))
         for name, identifier, part in self.facets:
             print("facet %d part=%d masks=%s %s" % (
                 identifier, part,

@@ -350,6 +350,26 @@ TEST("the bytes of a catalog do not depend on the order of the calls") {
   CHECK_CONTAINS(list(file), "facet 1000 part=181 ");
 }
 
+TEST("colors for locales and the tree that names them") {
+  Catalog catalog(CAR_IOS);
+  uint16_t german = 0, unused = 0;
+  std::string error;
+  REQUIRE(catalog.writer.addLocalization("de", german, error));
+  REQUIRE(catalog.writer.addLocalization("fr", unused, error));
+  CHECK_EQ(german, 4651);
+  CHECK(!catalog.writer.addLocalization("", unused, error));
+  CHECK(!catalog.writer.addColor("C", {{CAR_LOCALIZATION, 1}}, makeColor(1),
+                                 error));
+  catalog.color("C", {}, 1);
+  catalog.color("C", {{CAR_LOCALIZATION, german}}, 0);
+  const std::string listing = list(catalog.write());
+  CHECK_CONTAINS(listing, "localization 4651 'de'\n");
+  // Only the locales of renditions are in the file.
+  CHECK(listing.find("'fr'") == std::string::npos);
+  CHECK_CONTAINS(listing, "masks=ffffffff,3,");
+  CHECK_CONTAINS(listing, " localization=4651 ");
+}
+
 TEST("attributes that were not measured are refused") {
   const CarBitmap image = makeBitmap(4, 4);
   const struct {
